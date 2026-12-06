@@ -195,6 +195,178 @@ def read_frontmatter(text: str) -> Frontmatter:
     return Frontmatter(fields, "\n".join(lines[end + 1 :]))
 
 
+# ------------------------------------------------------------ story checks
+
+REQUIRED = (
+    "id", "context", "epic", "title", "type", "wave", "branch", "model_tier",
+    "paths", "depends_on", "decisions", "blocked_by_oq", "acceptance", "tasks",
+)
+OPTIONAL = ("security", "human_gate")
+TEMPLATE_KEYS = frozenset(REQUIRED) | {"security"}
+TYPES = ("domain", "platform", "edge", "infra", "spike", "security")
+MODEL_TIERS = ("mid", "top")
+# D-31's contexts, Platform, and Motif (D-35). A constant, not read from
+# D-31's table: check_contexts_table makes a decision edit fail loudly.
+ALLOWED_CONTEXTS = ("Contract", "Gateway", "Access", "Profile", "Ranking", "Site", "Platform", "Motif")
+# D-35: stories in these contexts carry attacker scenarios.
+BOUNDARY_CONTEXTS = ("Contract", "Gateway", "Access", "Motif")
+STORY_ID = re.compile(r"^[A-Z]{2,5}-\d{4}$")
+DECISION_ID = re.compile(r"^D-\d+$")
+OQ_ID = re.compile(r"^OQ-\d+$")
+SLUG = r"[a-z0-9]+(-[a-z0-9]+)*"
+
+
+@dataclass(frozen=True)
+class Story:
+    rel: str
+    id: str
+    title: str
+    context: str
+    wave: int | None
+    human_gate: bool
+    paths: tuple[str, ...]
+    depends_on: tuple[str, ...]
+    decisions: tuple[str, ...]
+    blocked_by_oq: tuple[str, ...]
+
+
+def _str(v: Value) -> str:
+    return v if isinstance(v, str) else ""
+
+
+def _ids(v: Value) -> tuple[str, ...]:
+    return v if isinstance(v, tuple) else ()
+
+
+def to_story(rel: str, fm: Frontmatter) -> Story:
+    f = fm.fields
+    wave = f.get("wave")
+    return Story(
+        rel=rel,
+        id=_str(f.get("id")),
+        title=_str(f.get("title")),
+        context=_str(f.get("context")),
+        wave=wave if isinstance(wave, int) and not isinstance(wave, bool) else None,
+        human_gate=f.get("human_gate") is True,
+        paths=_ids(f.get("paths")),
+        depends_on=_ids(f.get("depends_on")),
+        decisions=_ids(f.get("decisions")),
+        blocked_by_oq=_ids(f.get("blocked_by_oq")),
+    )
+
+
+def intent_problem(body: str) -> str | None:
+    lines = body.split("\n")
+    starts = [i for i, line in enumerate(lines) if line.rstrip() == "## Intent"]
+    if not starts:
+        return "no ## Intent section"
+    if len(starts) > 1:
+        return "more than one ## Intent section"
+    text = []
+    for line in lines[starts[0] + 1 :]:
+        if line.startswith("## "):
+            break
+        text.append(line)
+    if not "".join(text).strip():
+        return "the ## Intent section is empty"
+    return None
+
+
+def check_story(rel: str, fm: Frontmatter) -> list[Finding]:
+    f = fm.fields
+    out: list[Finding] = []
+
+    def bad(rule: str, detail: str) -> None:
+        out.append(Finding(rel, rule, detail))
+
+    for key in REQUIRED:
+        if key not in f:
+            bad("missing-field", key)
+    for key in f:
+        if key not in REQUIRED and key not in OPTIONAL:
+            bad("unknown-field", f"{key} is not a story field (STORY-TEMPLATE)")
+
+    sid = f.get("id")
+    name = rel.rsplit("/", 1)[-1]
+    if "id" in f:
+        if not isinstance(sid, str) or not STORY_ID.match(sid):
+            bad("bad-value", f"id must look like ABC-0001, not {sid!r}")
+        elif not re.fullmatch(re.escape(sid) + "-" + SLUG + r"\.md", name):
+            bad("file-name", f"a story with id {sid} is named {sid}-<slug>.md")
+    if not ("id" in f and isinstance(sid, str) and STORY_ID.match(sid)):
+        if not re.fullmatch(r"[A-Z]{2,5}-\d{4}-" + SLUG + r"\.md", name):
+            bad("file-name", "a story is named <ID>-<slug>.md")
+    for key in ("epic", "title", "branch", "context"):
+        if key in f and (not isinstance(f[key], str) or not f[key]):
+            bad("bad-value", f"{key} must be non-empty text")
+    if "type" in f and f["type"] not in TYPES:
+        bad("bad-value", f"type must be one of {', '.join(TYPES)}")
+    if "model_tier" in f and f["model_tier"] not in MODEL_TIERS:
+        bad("bad-value", f"model_tier must be one of {', '.join(MODEL_TIERS)}")
+    if "wave" in f and not (f["wave"] is None or (isinstance(f["wave"], int) and not isinstance(f["wave"], bool))):
+        bad("bad-value", "wave must be a whole number or null")
+    if "human_gate" in f and not isinstance(f["human_gate"], bool):
+        bad("bad-value", "human_gate must be true or false")
+    for key in ("paths", "acceptance", "tasks", "security"):
+        if key in f and (not isinstance(f[key], tuple) or not f[key]):
+            bad("bad-value", f"{key} must be a non-empty list")
+    for key, shape in (("depends_on", STORY_ID), ("decisions", DECISION_ID), ("blocked_by_oq", OQ_ID)):
+        if key in f:
+            v = f[key]
+            if not isinstance(v, tuple):
+                bad("bad-value", f"{key} must be a list")
+            else:
+                for item in v:
+                    if not shape.match(item):
+                        bad("bad-value", f"{key} has {item!r}, which isn't an id")
+
+    ctx = f.get("context")
+    if isinstance(ctx, str) and ctx:
+        if ctx not in ALLOWED_CONTEXTS:
+            bad("context", f"{ctx} is not a context named in D-31, Platform or Motif (D-35)")
+        elif ctx in BOUNDARY_CONTEXTS and "security" not in f:
+            bad("security-missing", f"{ctx} is a boundary context (D-35): add a security: list of attacker scenarios")
+
+    problem = intent_problem(fm.body)
+    if problem:
+        bad("intent", problem)
+    return out
+
+
+def check_contexts_table(decisions_text: str) -> list[Finding]:
+    """Every context in D-31's table must be one the lint allows."""
+    lines = decisions_text.split("\n")
+    start = next((i for i, line in enumerate(lines) if line.startswith("### D-31 ")), None)
+    if start is None:
+        return [Finding(DECISIONS, "contexts-table", "no ### D-31 section")]
+    section = []
+    for line in lines[start + 1 :]:
+        if line.startswith("### "):
+            break
+        section.append(line)
+    head = next((i for i, line in enumerate(section) if re.match(r"^\|\s*Context\s*\|", line)), None)
+    if head is None:
+        return [Finding(DECISIONS, "contexts-table", "no | Context | table under ### D-31")]
+    out = []
+    for line in section[head + 2 :]:
+        if not line.startswith("|"):
+            break
+        ctx = line.strip("|").split("|")[0].strip()
+        if ctx not in ALLOWED_CONTEXTS:
+            out.append(Finding(DECISIONS, "contexts-table", f"{ctx} is in D-31's table but not in the lint's ALLOWED_CONTEXTS"))
+    return out
+
+
+def check_template(keys: frozenset[str]) -> list[Finding]:
+    """STORY-TEMPLATE's keys must be exactly the lint's, so neither drifts."""
+    out = []
+    for key in sorted(keys - TEMPLATE_KEYS):
+        out.append(Finding(STORY_TEMPLATE, "template", f"{key} is a template field the lint doesn't check"))
+    for key in sorted(TEMPLATE_KEYS - keys):
+        out.append(Finding(STORY_TEMPLATE, "template", f"{key} is checked by the lint but not in the template"))
+    return out
+
+
 # ------------------------------------------------------------------- shell
 
 
@@ -257,15 +429,23 @@ def main(argv: list[str]) -> int:
         return 2
     findings: list[Finding] = []
     try:
-        for rel in (DECISIONS, OPEN_QUESTIONS, STORY_TEMPLATE, PLAN_TEMPLATE, READINESS):
-            read_text(root, rel)
+        texts = {rel: read_text(root, rel) for rel in (DECISIONS, OPEN_QUESTIONS, STORY_TEMPLATE, PLAN_TEMPLATE, READINESS)}
         story_files = markdown_files(root, STORIES, findings)
         plan_files = [(r, d) for r, d in markdown_files(root, PLANS, findings) if r != PLAN_TEMPLATE]
     except UsageError as e:
         print(f"backlog-lint: {e}", file=sys.stderr)
         return 2
 
-    parse_files(story_files, findings)
+    try:
+        findings.extend(check_template(frozenset(read_frontmatter(texts[STORY_TEMPLATE]).fields)))
+    except ReadError as e:
+        findings.append(Finding(STORY_TEMPLATE, "frontmatter", str(e)))
+    findings.extend(check_contexts_table(texts[DECISIONS]))
+
+    stories = []
+    for rel, fm in parse_files(story_files, findings):
+        findings.extend(check_story(rel, fm))
+        stories.append(to_story(rel, fm))
     parse_files(plan_files, findings)
 
     for f in sorted(set(findings)):
