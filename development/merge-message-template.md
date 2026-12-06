@@ -1,6 +1,6 @@
 # Squash commit message
 
-Every PR becomes one commit on `main` (D-43). This is its message. For a story PR, `review-and-merge.sh` fills it in; for any other PR, the author does, in the PR description. Wrap the body at 72 characters. Leave out a section only where it says so; never leave one empty.
+Every PR becomes one commit on `main` (D-43). The repo squashes with the PR title and description, so this is what the PR title and description must hold; `.github/pull_request_template.md` starts every PR with it. For a story PR, `review-and-merge.sh` rewrites the description from the story's files before merging; for any other PR, the author fills it in. The `<trailers>` line below is added by whoever merges. Wrap the body at 72 characters. Leave out a section only where it says so; never leave one empty.
 
 ```text
 <type>(<ID>): <story title> (#<PR>)

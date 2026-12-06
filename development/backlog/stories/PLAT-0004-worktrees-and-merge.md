@@ -24,7 +24,7 @@ acceptance:
   - "review-and-merge.sh refuses a branch where a test or code commit comes before the commit that records the plan's APPROVE"
   - "review-and-merge.sh refuses a branch that changes requirements/ unless Stephen has approved the PR"
   - "review-and-merge.sh refuses when the PR's CI check is not green"
-  - "review-and-merge.sh squash-merges through GitHub with a message built from the story, the approved plan, the PR notes and the review verdicts, following merge-message-template.md, and never force-pushes"
+  - "review-and-merge.sh rebuilds the PR description from the story, the approved plan, the PR notes and the review verdicts in the PR template's layout, updates the PR, then squash-merges with that title and body, and never force-pushes"
   - "review-and-merge.sh refuses to merge when any required section of the message would be empty, naming the missing section"
   - "the built message's subject is <type>(<ID>): <story title> (#<PR>) and is at most 72 characters, shortening the title rather than dropping the id"
   - "orchestrator.md has a State section and a table of where state lives"

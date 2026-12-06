@@ -36,7 +36,7 @@ Note every place where the story disagrees with what is now true. The current st
 4. If building shows the plan was wrong, update the plan file with what changed and why. A big change (new bounded context, new trust boundary, dropping an acceptance line, changing intent) goes back to plan review first.
 5. Run `development/scripts/check.sh --fast` until green, then the full gate.
 6. Write `development/backlog/pr-notes/<ID>.md`: what was built, how it's tested, deviations from the approved plan, new dependencies with reasons, blockers, and **Surprises** (D-19).
-7. Fill the PR description from `development/merge-message-template.md`, so it already reads as the squash commit message. Mark the PR ready for review. Do not merge.
+7. Fill the PR description from the PR template (`.github/pull_request_template.md`); it becomes the squash commit message on `main`, so every section must be true and complete. Mark the PR ready for review. Do not merge.
 
 Never invent product behaviour: if the intent can't be met without a product choice, say so in the plan and let the Plan reviewer ESCALATE. Never disable a lint, skip a test, weaken an assertion or add `#[allow]` to get green. Never put a secret, an email address or a limit number in the repo.
 
