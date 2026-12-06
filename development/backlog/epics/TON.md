@@ -1,45 +1,49 @@
 # TON: Tonic
 
-The profile Motif (bounded context **Profile**, D-31). Visitors and their AI clients, and Overture's chat, ask it about Stephen: who he is, his work history, his skills, his projects and how to reach him. It is the first real Motif and the first public launch (with CAD-0005).
+The profile Motif (bounded context **Profile**, D-31). Visitors and their AI clients, and Overture's chat, ask it about Stephen: who he is, his work history, his skills, his projects, what agent reviews of his work found, and where to find him. It is the first real Motif and the first public launch (with CAD-0005).
 
-## Shape (D-48, D-49)
+## Shape (D-48 to D-51)
 
-- **Tonic says only what Stephen published.** One **Profile document**, written by Stephen outside this repo, validated against the schema in this repo, and published by a command into Tonic's own KV namespace as an immutable, content-addressed **Profile version** with a `current` pointer. Rollback is moving the pointer.
-- **Tonic generates nothing.** No model runs in Tonic. Each Tool returns a section of the current Profile document as plain data, with its version and as-of date. The visitor's own model (or Overture's) does the talking.
+- **Only public sources, and every claim names one (D-50).** Each item cites a public link anyone can check, or an agent review of Stephen's private work, which Tonic labels as exactly that.
+- **Nothing useful for social engineering (D-51).** The schema has no place for other people, internal names, phone numbers, email addresses, precise location or schedules; contact is links only. Stephen's review before publishing is the boundary; the validator catches slips.
+- **Tonic says only what Stephen published (D-48).** One **Profile document**, written by Stephen outside this repo, validated against the schema in this repo, signed by his content source's CI, and published into Tonic's own KV namespace as an immutable, content-addressed **Profile version** with a `current` pointer. Staging first; production after his approval. Rollback moves the pointer; withdraw deletes an old version.
+- **Tonic generates nothing (D-49).** No model runs in Tonic. Each Tool returns a section of the current Profile document as plain data, with its version, as-of date and sources. The visitor's own model (or Overture's) does the talking.
 - **Every Tool is read-only and needs only `tonic:read`**, the Public scope. Tool arguments are small optional filters with closed schemas. So whatever reaches Tonic, including a model acting on injected text (D-38), can at most read what is already public.
-- **Publishing never changes a Tool.** Tool names, descriptions and schemas are code, fixed per deploy; content changes only the data behind them.
-- **Nothing private goes in.** The schema is closed and has no place for private notes. What isn't meant for the public stays out of the document.
+- **Publishing never changes a Tool.** Tool names, descriptions and schemas are code, fixed per deploy.
 - TypeScript Worker, functional core in an imperative shell (D-24, D-30), started from the Motif template (MOT-0001). No Rust crate.
 
 ## Stories
 
-| Id | Title | Tier | Depends on | Status |
-| --- | --- | --- | --- | --- |
-| TON-0001 | Profile document: schema, validation and section answers | mid (top plan review) | MOT-0001 | written |
-| TON-0002 | Tonic Worker: verified Tool calls over the current Profile version | top | TON-0001, CTR-0003 | written |
-| TON-0003 | Publish command: validated, idempotent, versioned, promote and roll back | top | TON-0001, INFRA-0002, INFRA-0003 | written |
-| TON-0004 | `tonic.search`: find sections by words | mid (top plan review) | TON-0001 | written |
-| TON-0005 | Tonic behind Cadence on staging, with live checks | top | TON-0002, TON-0003, CAD-0003, CTR-0005, OPS-0003 | written |
-| TON-0006 | Public GitHub projects feed | top | TON-0002, TON-0005 | gathering (OQ-15) |
+The stories share the `motif-tonic` package, so they run one at a time after TON-0001.
 
-Launch: CAD-0005 (first production deploy of `/mcp`) follows TON-0005 and FER-0006.
+| Id | Title | Tier | Depends on |
+| --- | --- | --- | --- |
+| TON-0001 | Profile document: schema, validation, sources and section answers | mid (top plan review) | MOT-0001 |
+| TON-0002 | Tonic Worker: verified Tool calls over the current signed Profile version | top | TON-0001, CTR-0003 |
+| TON-0003 | Publish command: validated, signed, idempotent; promote, roll back and withdraw | top | TON-0002, INFRA-0002, 0003, 0004 |
+| TON-0004 | `tonic.search`: find items by words | mid (top plan review) | TON-0002 |
+| TON-0005 | Tonic behind Cadence on staging, deployed by the pipeline, with live checks | top | TON-0003, CAD-0003, CTR-0005, OPS-0003 |
+| TON-0006 | Public GitHub projects feed (after launch) | top | TON-0005 |
+
+**Launch:** CAD-0005 (first production deploy of `/mcp`) follows TON-0005 and FER-0006. Before it, Stephen (HUMAN): creates the private content source, completes the bootstrap handover (D-48), and writes, checks against the D-51 list, and approves the first real Profile document.
 
 ## Tools (best guess; TON-0001's plan settles them)
 
 | Tool | Arguments | Returns |
 | --- | --- | --- |
-| `tonic.profile` | none | name, headline, summary, coarse location, links |
-| `tonic.work_history` | `since_year?` | roles, newest first: organisation as Stephen describes it, title, dates, summary, highlights, skills used |
-| `tonic.skills` | `area?` | skill groups |
-| `tonic.projects` | none | projects with summary, links and skills |
-| `tonic.contact` | none | the contact methods Stephen published |
-| `tonic.search` | `query` | the sections and items that match, ranked (TON-0004) |
+| `tonic.profile` | none | name, headline, summary, region, links |
+| `tonic.work_history` | `since_year?` | roles, newest first: organisation, title, months, summary, highlights, skills, sources |
+| `tonic.skills` | `area?` | skill groups with sources |
+| `tonic.projects` | none | projects with summary, links, skills and sources |
+| `tonic.review_findings` | none | what agent reviews of his private work found, with the fixed attribution |
+| `tonic.contact` | none | the public profile links Stephen chose |
+| `tonic.search` | `query` | the items that match, ranked, with sources (TON-0004) |
 
 ## Not in this epic
 
-- Any write Tool, public or private (product non-goals). Updating the profile from an MCP client is a later idea and would be a Private scope.
+- Any write Tool, public or private (product non-goals).
 - Free-text answers generated by a model inside Tonic (D-49).
-- What the profile says. That is Stephen's, in the content source (D-48).
+- What the profile says. That is Stephen's, in the content source (D-48), within D-50 and D-51.
 - Overture's chat (OVT-0003), which reads Tonic through Overture's service Grant (OQ-01, D-38).
 
 ## Contract needs
