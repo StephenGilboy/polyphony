@@ -1,6 +1,6 @@
 # Abuse-case catalogue
 
-Walk this list for every story at a trust boundary (D-35). For each family that could apply, the story needs at least one `security:` scenario: Given what the attacker has, When they try it, Then what happens instead. Add families as we learn; never delete one.
+Walk this list for every story at a trust boundary (D-35). The boundaries, assets and actors are in `development/threat-model.md`; each scenario should name or clearly sit at one of B1 to B9. For each family that could apply, the story needs at least one `security:` scenario: Given what the attacker has, When they try it, Then what happens instead. Add families as we learn; never delete one.
 
 | Family | Ask yourself | Example scenario shape |
 | --- | --- | --- |
@@ -19,4 +19,7 @@ Walk this list for every story at a trust boundary (D-35). For each family that 
 | **Cross-site and session binding** | Can another site submit a form, or one browser's state be used by another? | Given a code posted from another origin, then refused |
 | **Failure paths** | When a dependency times out or errors, do we fail closed and quietly? | Given a Motif timeout, then a generic error and nothing leaked |
 | **Supply chain and CI** | Can a pull request, dependency or action run with our secrets or on our machines? | Given a fork PR, then no secrets and a read-only token |
+| **Prompt injection** | Can text the model reads (Tool results, profile content, the visitor) make it act beyond the visitor's reach or render something harmful? | Given a Tool result telling the model to call a private Tool, then no such Tool is available |
+| **Recovery and emergency paths** | Can a backup code, reset or lockdown be abused, replayed, or used to lock the Owner out? | Given a used backup code, when entered again, then refused and the Owner alerted |
+| **Data retention** | Is personal data kept longer than stated, or left behind after erasure? | Given an erased Visitor, then no row holds their email |
 | **Test-only code in production** | Can a fake, test key or debug path ship? | Given a production build, then testkit is absent |

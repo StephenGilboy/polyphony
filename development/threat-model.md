@@ -1,0 +1,38 @@
+# Threat model
+
+One page. What we protect, from whom, and where trust changes hands. Every attacker scenario in a story (D-35) should trace to a boundary here; `development/review/abuse-cases.md` lists the attack families to walk at each one. Update this page in the same PR as any change that adds or moves a boundary.
+
+## Assets
+
+| Asset | Why it matters |
+| --- | --- |
+| Owner Grants and their tokens | Reach Private scopes and private Motifs |
+| Cadence's claim signing key | Anyone holding it can make any Motif obey |
+| Owner TOTP secret and backup codes | Release Owner Grants |
+| Visitors' emails | Personal data (D-39) |
+| Private Motif data and Tonic's unpublished material | Stephen's private information |
+| The Cloudflare account and GitHub repo | Control of everything above |
+| Spend (Workers AI, email quota) | Real cost if abused |
+
+## Actors
+
+Anonymous internet clients; verified Visitors and their AI clients; a Visitor's model acting on injected text; someone holding a stolen token; someone with access to Stephen's inbox but not his authenticator; a malicious pull request or dependency; a compromised Motif.
+
+## Trust boundaries
+
+| # | Boundary | Crosses it | Main threats | Guarded by |
+| --- | --- | --- | --- | --- |
+| B1 | Internet → Fermata | Sign-in requests, OAuth flows, TOTP and backup codes | flooding, enumeration, brute force, CSRF, identity look-alikes, recovery abuse | Turnstile, rate limits, single-use links, D-08, D-34, D-36 |
+| B2 | Internet → Cadence | MCP requests with bearer tokens | forged/expired/revoked tokens, scope escalation, oversized input, header smuggling | Fermata validation, audience binding, D-09, D-10, CAD security list |
+| B3 | Cadence → Motif (service binding) | Tool calls with signed claims | forged or replayed claims, wrong audience, cross-Motif reach | D-04, D-25, Motif claim checks |
+| B4 | Fermata ↔ Cadence (service binding) | Token validation, last-used | a mis-wired binding, stale revocation | D-08, D-09 |
+| B5 | Chat model ↔ Tools (Overture) | Model-chosen Tool calls, Tool results back into the model | prompt injection driving actions beyond the visitor's reach, output injection into the page | D-38 |
+| B6 | Polyphony → Visitors' AI clients | Tool results | our text steering someone else's model | Tool results are data in plain text; no instructions in content (D-38) |
+| B7 | Owner's factors | Inbox, authenticator, backup codes in a password manager | inbox takeover, lost device | D-34, D-36, D-37 |
+| B8 | GitHub → CI and the repo | Pull requests, dependencies, Actions | secrets exfiltration, malicious updates, leaked secrets in commits | D-15, D-40 |
+| B9 | Operator → Cloudflare | Secrets, deploys, lockdown flag | key leakage, unreviewed deploys | D-06, D-20, D-37 |
+
+## Accepted risks
+
+- Claims replayed to the *same* Motif within their 30-second lifetime by something already inside the service-binding network. Reaching that position means Cloudflare-internal compromise; the short lifetime bounds it.
+- A released Owner Grant's refresh token works without a second factor until it expires (D-34). The lifetime and the panic button (D-37) bound it.

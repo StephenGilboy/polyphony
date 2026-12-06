@@ -24,5 +24,7 @@ The words are defined in `GLOSSARY.md`; use them in code.
 
 - `requirements/`: what we're building and why (`product.md`), decisions (`decisions.md`), open questions (`open-questions.md`), engineering standards (`development.md`).
 - `development/architecture.md`: crates, Workers, and which may depend on which.
+- `development/threat-model.md`: assets, actors and trust boundaries; `development/review/abuse-cases.md` is the attack checklist that hangs off it.
+- `SECURITY.md` (from PLAT-0005): how to report a vulnerability.
 - `development/backlog/`: epics, stories and the wave table.
 - `AGENTS.md`: how agents work here.

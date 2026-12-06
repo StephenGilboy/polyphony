@@ -186,3 +186,36 @@ Compute, storage, auth, email, bot checks, AI and rate limiting use Cloudflare p
 Every story whose `context` is Contract, Gateway, Access or Motif (or that touches CI or secrets) has a `security:` list in its frontmatter beside `acceptance:`. Each line is one attacker scenario: *Given* what the attacker has or controls, *When* they try something, *Then* what the system does instead. Each becomes a test, written first like any acceptance line (D-32), and lives in a `security` test group so the suite shows them together.
 Writing them starts from `development/review/abuse-cases.md`, a catalogue of attack families to walk through for the story; the planner adds the ones that apply, and the implementer may add more (never remove). The backlog lint fails a boundary story with no `security:` list. The reviewer walks the catalogue against the diff and returns CHANGES for any family that applies but has no scenario.
 *Why:* behaviour tests ask "does it do what we meant?"; attacker scenarios ask "what else can someone make it do?". Writing them in the same Given/When/Then form keeps them readable by the same people.
+
+## 2026-12-06 hardening
+
+### D-36 Offline backup codes recover the second factor [DECIDED 2026-12-06 by Stephen; mechanics PROPOSED]
+Ten single-use backup codes, each 16 base32 characters (80 bits), shown once when generated and kept by Stephen offline (his password manager). Fermata stores only `HMAC-SHA256(pepper, code)` per code in D1, never the codes; nothing about them is in the repo. A backup code may stand in for a TOTP code anywhere one is asked for, including releasing a Pending owner grant and the panic button. Using one marks it spent, sends an immediate Owner alert (never folded into the digest) naming how many remain, and writes `owner_backup_code_used` to the Audit log. Wrong backup codes count toward the same per-Owner lockout as wrong TOTP codes (D-34). Generating a new set needs a valid TOTP or backup code and voids the old set. Losing both the authenticator and all codes is recovered only by Stephen resetting `OWNER_TOTP_SECRET` and the backup set from the Cloudflare account (B9).
+*Why:* the authenticator becomes a single point of failure the moment it is the only way in; high-entropy codes make a fast keyed hash enough, so no password-hashing service is needed (D-33).
+
+### D-37 The panic button locks everything down; claim keys rotate routinely [DECIDED 2026-12-06 by Stephen; mechanics PROPOSED]
+*Panic:* one Owner action, confirmed with a TOTP or backup code, sets **Lockdown**: every Grant is revoked (Visitors' and the Owner's), Cadence refuses every call with 503, and Fermata issues nothing. Lockdown is a flag in a Durable Object both Workers read on each request. It is cleared only by the Owner with a fresh code, after which people reconnect. Stephen can also set or clear it from the command line (`wrangler`) if the web path is unusable. Entering and leaving Lockdown alerts the Owner and is audited.
+*Rotation:* Cadence's claim signing key rotates every 90 days and at once after any Lockdown. A script generates a new Ed25519 pair, adds the new public key to every Motif's verifying set first, then switches Cadence's secret to the new key and key id, then removes the old public key after the claim lifetime has passed. The script prints only key ids and runs only on Stephen's machine; the private key goes straight into `wrangler secret put`.
+*Why:* if a token or key may be loose, the safest first move must be one action that works even when the attacker holds an Owner token, because it needs the second factor rather than a token.
+
+### D-38 The chat's model can never act beyond the visitor's reach [DECIDED 2026-12-06 by Stephen; mechanics PROPOSED]
+Prompt injection is assumed to succeed; the limit is what the model can reach. Overture's chat model gets Tools only through Overture's service Grant, which holds the Public scope and nothing else (OQ-01), and every public Tool is read-only (product non-goals). So whatever a Tool result, profile text or visitor says, the model can at most read public material. The system prompt is not a security boundary and no rule depends on it. Model output is rendered as escaped text; links render only for an allowlist of hosts in config; no HTML, images or scripts from model output. Tool results we return to anyone's client are plain data in text content, never phrased as instructions (B6). A daily cap (D-29) bounds cost.
+*Why:* filters for injected text fail open; removing the capability does not.
+
+### D-39 Visitor data: what we keep, for how long, and forgetting [DECIDED 2026-12-06 by Stephen; mechanics PROPOSED; closes OQ-09]
+Per email Fermata keeps: the email, its SubjectId, Grants (the OAuth library's store), last-used per Grant, Audit log entries, and Sign-in link records (hashed token, expiry, used flag). Rate-limit counters are short-lived and keyed by hashed IP or SubjectId.
+| Data | Kept for |
+| --- | --- |
+| Sign-in link records | 24 hours |
+| Email, SubjectId, last-used | until 90 days after the Visitor's last Grant ends |
+| Audit log entries | 1 year, then deleted |
+| Pending owner grants | 24 hours after they end |
+A daily job deletes what has expired. **Forget me:** a Visitor who signs in by email link can press one button that revokes their Grants and deletes their email, SubjectId row and last-used rows at once; their Audit log entries keep the SubjectId only, with the email gone, so the Owner can still see that an erased Subject existed. The sign-in page links a short privacy note saying exactly this. The Owner can't be erased this way.
+*Why:* keep the least data for the shortest time that still lets Stephen see who connected and spot abuse.
+
+### D-40 Open-source hygiene [DECIDED 2026-12-06 by Stephen; mechanics PROPOSED]
+- `SECURITY.md`: report vulnerabilities through GitHub private vulnerability reporting, not issues; what's in scope; a response-time goal; no bounty.
+- Every GitHub Action pinned to a full commit SHA (already in PLAT-0002); workflows default to read-only permissions.
+- Dependabot opens weekly update PRs for Cargo, npm and GitHub Actions, keeping exact pins. Updates go through the gate and review like any change; nothing auto-merges.
+- Stephen turns on, in repo settings: private vulnerability reporting, secret scanning with push protection, branch protection on `main` (PRs only, gate required, no force pushes). These are HUMAN items in PLAT-0005.
+*Why:* a public repo is a public attack surface (B8); the cheapest controls are the platform's own.

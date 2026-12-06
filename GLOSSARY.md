@@ -28,6 +28,9 @@ Each term belongs to a bounded context (D-31): Contract (Counterpoint), Gateway 
 | **Pending owner grant** | `PendingOwnerGrant` | An Owner Grant with Private scopes that exists but is not released: the client has no code or token until the Owner enters a valid TOTP code (D-34). Expires after 10 minutes. |
 | **Owner alert** | `OwnerAlert` | The email Fermata sends the Owner when a Pending owner grant is created or denied. |
 | **TOTP code** | `TotpStep` | The 6-digit code from the Owner's authenticator app, one per 30-second step. |
+| **Backup code** | `BackupCode` | One of ten single-use offline codes that can stand in for a TOTP code (D-36). |
+| **Lockdown** | `LockdownState` | The state the panic button sets: every Grant revoked, Cadence refuses all calls, Fermata issues nothing, until the Owner clears it with a code (D-37). |
+| **Forget me** | | A Visitor's one-step erasure of their email and Subject records (D-39). |
 | **Sign-in link** | `SignInLink` | The one-time link Fermata emails after a Turnstile-checked request. Single use, short-lived. |
 | **Grant** | `GrantId` | One authorization of one MCP client for one Subject, with a Scope set and an expiry. What a person sees as "a connection" and can revoke. Tokens hang off a Grant. |
 | **Access token** | `AccessToken` | Short-lived bearer token an MCP client sends to Cadence. Bound to Cadence's URL as its audience. |

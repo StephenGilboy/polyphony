@@ -6,15 +6,15 @@
 | --- | --- | --- |
 | 0 | PLAT-0001 workspace; INFRA-0001 route spike (human-gated) | now |
 | 1 | PLAT-0002 gate and CI | PLAT-0001 merged |
-| 2 | PLAT-0003 backlog lint; CTR-0001 contract types | PLAT-0002 merged |
+| 2 | PLAT-0003 backlog lint; CTR-0001 contract types; PLAT-0005 open-source hygiene | PLAT-0002 merged |
 | 3 | PLAT-0004 merge scripts; CTR-0002 claims and signing | CTR-0001 merged |
 | 4 | CTR-0004 call rules | CTR-0002 merged |
 | 5 | CTR-0003 WASM and TS package | CTR-0004 merged |
 | 6 | MOT-0001 Echo | CTR-0003 merged |
 | 7 | CAD-0002 walking skeleton | MOT-0001 merged |
-| next | CTR-0005 access policy, FER epic, then CAD-0003..0005, TON, OVT, JR | stories written from the epic outlines |
+| next | CTR-0005 access policy, FER epic (FER-0007..0010 already written), OPS-0001, then CAD-0003..0005, TON, OVT, JR | stories written from the epic outlines |
 
-At most two implementers at once (AGENTS.md).
+At most two implementers at once (AGENTS.md), so wave 2 runs two of its three stories first.
 
 ## Why this order
 

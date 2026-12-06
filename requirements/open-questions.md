@@ -12,7 +12,7 @@ Each question has a default the plan follows until it's answered, and the storie
 | OQ-06 | How do private Motif repos get a pinned Counterpoint? | Rust: a git dependency on Polyphony at tag `counterpoint-vX.Y.Z`. TS: the `@polyphony/counterpoint` tarball attached to the same GitHub release. No registry publishing until there's a reason. | First private Motif |
 | OQ-07 | Which private Motif comes first? | Not decided; Job Ranker's write Tools are the first Private scope either way. | None yet |
 | OQ-08 | Can Polyphony's Workers own their paths on `stephengilboy.com` while the rest of the host is served by something else, given Cloudflare's precedence between Custom Domains and routes? | Yes, with Polyphony's Workers on path routes more specific than whatever serves the rest. If not, fall back to `mcp.stephengilboy.com` for Cadence and Fermata. | INFRA-0001 |
-| OQ-09 | What does Fermata keep about a Visitor, for how long, and what does a privacy note say? | Email, SubjectId, Grants and last-used; deleted 90 days after the Visitor's last Grant ends; a short privacy note on the sign-in page. | FER-0002 |
+| OQ-09 | What does Fermata keep about a Visitor, for how long, and what does a privacy note say? | **Closed: D-39.** | none |
 | OQ-10 | What may Tonic say? Where does its material come from? | Only material Stephen has approved for public use, kept in Tonic's private storage (not the repo), loaded by a script he runs. | TON-0001 |
 | OQ-11 | License. | Dual MIT / Apache-2.0, the Rust convention. | PLAT-0001 |
 | OQ-12 | Target date for the first public launch (Tonic live). | None. Thorough over fast. | None |
