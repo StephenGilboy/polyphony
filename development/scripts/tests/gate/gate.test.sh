@@ -81,9 +81,12 @@ workflow() {
         "$on" "$top_perms" "$runs_on" "$job_extra" "$steps"
 }
 
-# Adds a file to a fresh scratch repo and expects the workflows step to fail.
+# Adds a file to a fresh scratch repo and expects the workflows step to fail
+# for the given reason (an extended regex the output must match: a policy
+# rule or a zizmor audit id), so a refusal for some other reason can't pass.
+# Usage: expect_workflows_to_refuse <name> <reason-regex> <path> <content>
 expect_workflows_to_refuse() {
-    local name="$1" path="$2" content="$3" ws out
+    local name="$1" reason="$2" path="$3" content="$4" ws out
     ws="$SCRATCH/wf-$name"
     repo_copy "$ws"
     mkdir -p "$(dirname "$ws/$path")"
@@ -92,6 +95,10 @@ expect_workflows_to_refuse() {
     if out="$(gate_in "$ws" --only workflows)"; then
         printf '%s\n' "$out" | sed 's/^/      | /'
         fail "workflows step passed $name"
+    fi
+    if ! grep -Eq -- "$reason" <<<"$out"; then
+        printf '%s\n' "$out" | sed 's/^/      | /'
+        fail "$name was refused, but not for: $reason"
     fi
 }
 
@@ -112,35 +119,35 @@ security_given_a_dangerous_or_unlisted_trigger_when_the_gate_runs_then_it_fails(
     given "workflows triggered by pull_request_target, workflow_run or issue_comment"
     when "the gate runs"
     then_ "each fails: only pull_request and push are allowed"
-    expect_workflows_to_refuse prt .github/workflows/fx.yml "$(workflow "  pull_request_target:")"
-    expect_workflows_to_refuse wfrun .github/workflows/fx.yml "$(workflow "  workflow_run:
+    expect_workflows_to_refuse prt "policy: .*trigger pull_request_target" .github/workflows/fx.yml "$(workflow "  pull_request_target:")"
+    expect_workflows_to_refuse wfrun "policy: .*trigger workflow_run" .github/workflows/fx.yml "$(workflow "  workflow_run:
     workflows: [check]")"
-    expect_workflows_to_refuse comment .github/workflows/fx.yml "$(workflow "  issue_comment:")"
+    expect_workflows_to_refuse comment "policy: .*trigger issue_comment" .github/workflows/fx.yml "$(workflow "  issue_comment:")"
 }
 
 security_given_a_self_hosted_or_unlisted_runner_when_the_gate_runs_then_it_fails() {
     given "runs-on self-hosted, an expression, a group, a list, or ubuntu-latest"
     when "the gate runs"
     then_ "each fails: runs-on must be exactly ubuntu-24.04"
-    expect_workflows_to_refuse selfhosted .github/workflows/fx.yml "$(workflow "" "self-hosted")"
+    expect_workflows_to_refuse selfhosted "policy: .*runs-on must be" .github/workflows/fx.yml "$(workflow "" "self-hosted")"
     # shellcheck disable=SC2016 # a literal GitHub expression
-    expect_workflows_to_refuse expr .github/workflows/fx.yml "$(workflow "" '${{ matrix.os }}')"
-    expect_workflows_to_refuse group .github/workflows/fx.yml "$(workflow "" "{ group: x }")"
-    expect_workflows_to_refuse list .github/workflows/fx.yml "$(workflow "" "[self-hosted, linux]")"
-    expect_workflows_to_refuse latest .github/workflows/fx.yml "$(workflow "" "ubuntu-latest")"
+    expect_workflows_to_refuse expr "policy: .*runs-on must be" .github/workflows/fx.yml "$(workflow "" '${{ matrix.os }}')"
+    expect_workflows_to_refuse group "policy: .*(runs-on must be|unsupported YAML)" .github/workflows/fx.yml "$(workflow "" "{ group: x }")"
+    expect_workflows_to_refuse list "policy: .*runs-on must be" .github/workflows/fx.yml "$(workflow "" "[self-hosted, linux]")"
+    expect_workflows_to_refuse latest "policy: .*runs-on must be" .github/workflows/fx.yml "$(workflow "" "ubuntu-latest")"
 }
 
 security_given_an_action_not_pinned_to_a_full_sha_when_the_gate_runs_then_it_fails() {
     given "an action at a tag, an action at a short SHA, and a tag with an inline zizmor ignore comment"
     when "the gate runs"
     then_ "each fails"
-    expect_workflows_to_refuse tag .github/workflows/fx.yml "$(workflow "" "" "" "" "      - uses: actions/checkout@v7
+    expect_workflows_to_refuse tag "unpinned-uses" .github/workflows/fx.yml "$(workflow "" "" "" "" "      - uses: actions/checkout@v7
         with:
           persist-credentials: false")"
-    expect_workflows_to_refuse shortsha .github/workflows/fx.yml "$(workflow "" "" "" "" "      - uses: actions/checkout@3d3c42e
+    expect_workflows_to_refuse shortsha "unpinned-uses|impostor-commit" .github/workflows/fx.yml "$(workflow "" "" "" "" "      - uses: actions/checkout@3d3c42e
         with:
           persist-credentials: false")"
-    expect_workflows_to_refuse ignorecomment .github/workflows/fx.yml "$(workflow "" "" "" "" "      - uses: actions/checkout@v7 # zizmor: ignore[unpinned-uses]
+    expect_workflows_to_refuse ignorecomment "unpinned-uses" .github/workflows/fx.yml "$(workflow "" "" "" "" "      - uses: actions/checkout@v7 # zizmor: ignore[unpinned-uses]
         with:
           persist-credentials: false")"
 }
@@ -149,7 +156,7 @@ security_given_a_sha_pinned_action_outside_the_allowlist_when_the_gate_runs_then
     given "a third-party action pinned to a full SHA"
     when "the gate runs"
     then_ "it fails: only actions/checkout and actions/setup-node are allowed"
-    expect_workflows_to_refuse thirdparty .github/workflows/fx.yml "$(workflow "" "" "" "" "      - uses: $CHECKOUT
+    expect_workflows_to_refuse thirdparty "forbidden-uses" .github/workflows/fx.yml "$(workflow "" "" "" "" "      - uses: $CHECKOUT
         with:
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1")"
@@ -169,9 +176,10 @@ security_given_a_local_reusable_or_docker_action_when_the_gate_runs_then_it_fail
     when "the gate runs"
     then_ "it fails"
     if out="$(gate_in "$ws" --only workflows)"; then fail "local action passed: $out"; fi
+    grep -Eq "policy: .*local actions are not allowed" <<<"$out" || fail "refused for another reason: $out"
 
     given "a root action.yml that is a Docker action on a mutable image"
-    expect_workflows_to_refuse rootdocker action.yml "name: x
+    expect_workflows_to_refuse rootdocker "policy: .*Docker actions are not allowed" action.yml "name: x
 description: x
 runs:
   using: docker
@@ -179,7 +187,7 @@ runs:
 
     given "a reusable workflow with secrets: inherit, a docker:// step, a container and a service image"
     then_ "each fails"
-    expect_workflows_to_refuse reusable .github/workflows/fx.yml "name: fx
+    expect_workflows_to_refuse reusable "policy: .*reusable workflows" .github/workflows/fx.yml "name: fx
 on:
   pull_request:
 permissions:
@@ -188,10 +196,10 @@ jobs:
   fx:
     uses: someone/repo/.github/workflows/w.yml@v1
     secrets: inherit"
-    expect_workflows_to_refuse dockerstep .github/workflows/fx.yml "$(workflow "" "" "" "" "      - uses: docker://alpine:latest")"
-    expect_workflows_to_refuse container .github/workflows/fx.yml "$(workflow "" "" "" "    container: node:latest
+    expect_workflows_to_refuse dockerstep "policy: .*docker:// actions" .github/workflows/fx.yml "$(workflow "" "" "" "" "      - uses: docker://alpine:latest")"
+    expect_workflows_to_refuse container "policy: .*job containers" .github/workflows/fx.yml "$(workflow "" "" "" "    container: node:latest
 ")"
-    expect_workflows_to_refuse services .github/workflows/fx.yml "$(workflow "" "" "" "    services:
+    expect_workflows_to_refuse services "policy: .*services are not allowed" .github/workflows/fx.yml "$(workflow "" "" "" "    services:
       db:
         image: postgres:latest
 ")"
@@ -201,9 +209,9 @@ security_given_broader_permissions_when_the_gate_runs_then_it_fails() {
     given "no top-level permissions, write-all at the top, or contents: read at the top and write-all on the job"
     when "the gate runs"
     then_ "each fails"
-    expect_workflows_to_refuse noperms .github/workflows/fx.yml "$(workflow "" "" "")"
-    expect_workflows_to_refuse writeall .github/workflows/fx.yml "$(workflow "" "" "permissions: write-all")"
-    expect_workflows_to_refuse jobperms .github/workflows/fx.yml "$(workflow "" "" "permissions:
+    expect_workflows_to_refuse noperms "policy: .*permissions: missing" .github/workflows/fx.yml "$(workflow "" "" "")"
+    expect_workflows_to_refuse writeall "policy: .*permissions" .github/workflows/fx.yml "$(workflow "" "" "permissions: write-all")"
+    expect_workflows_to_refuse jobperms "policy: .*jobs\.fx\.permissions" .github/workflows/fx.yml "$(workflow "" "" "permissions:
   contents: read" "    permissions: write-all
 ")"
 }
@@ -212,7 +220,7 @@ security_given_checkout_that_keeps_credentials_when_the_gate_runs_then_it_fails(
     given "checkout without persist-credentials: false"
     when "the gate runs"
     then_ "it fails"
-    expect_workflows_to_refuse persist .github/workflows/fx.yml "$(workflow "" "" "" "" "      - uses: $CHECKOUT")"
+    expect_workflows_to_refuse persist "artipacked" .github/workflows/fx.yml "$(workflow "" "" "" "" "      - uses: $CHECKOUT")"
 }
 
 security_given_a_pull_request_title_or_branch_name_with_shell_syntax_then_it_is_never_interpolated_into_a_run_step() {
@@ -220,18 +228,18 @@ security_given_a_pull_request_title_or_branch_name_with_shell_syntax_then_it_is_
     when "the gate runs"
     then_ "each fails: contexts reach run steps only through env"
     # shellcheck disable=SC2016 # literal GitHub expressions
-    expect_workflows_to_refuse title .github/workflows/fx.yml "$(workflow "" "" "" "" '      - run: echo "${{ github.event.pull_request.title }}"')"
+    expect_workflows_to_refuse title "policy: .*in run:" .github/workflows/fx.yml "$(workflow "" "" "" "" '      - run: echo "${{ github.event.pull_request.title }}"')"
     # shellcheck disable=SC2016
-    expect_workflows_to_refuse headref .github/workflows/fx.yml "$(workflow "" "" "" "" '      - run: echo ${{ github.head_ref }}')"
+    expect_workflows_to_refuse headref "policy: .*in run:" .github/workflows/fx.yml "$(workflow "" "" "" "" '      - run: echo ${{ github.head_ref }}')"
     # shellcheck disable=SC2016
-    expect_workflows_to_refuse input .github/workflows/fx.yml "$(workflow "" "" "" "" '      - run: echo ${{ inputs.x }}')"
+    expect_workflows_to_refuse input "policy: .*in run:" .github/workflows/fx.yml "$(workflow "" "" "" "" '      - run: echo ${{ inputs.x }}')"
 }
 
 security_given_yaml_the_policy_reader_does_not_model_when_the_gate_runs_then_it_fails() {
     given "a workflow using an anchor and alias, a flow mapping, or a file that doesn't parse"
     when "the gate runs"
     then_ "each fails instead of slipping by"
-    expect_workflows_to_refuse anchor .github/workflows/fx.yml "name: fx
+    expect_workflows_to_refuse anchor "policy: .*unsupported YAML" .github/workflows/fx.yml "name: fx
 on:
   pull_request:
 permissions: &p
@@ -242,8 +250,8 @@ jobs:
     permissions: *p
     steps:
       - run: echo ok"
-    expect_workflows_to_refuse flow .github/workflows/fx.yml "$(workflow "" "" "permissions: { contents: read }")"
-    expect_workflows_to_refuse unparsable .github/workflows/fx.yml "name: fx
+    expect_workflows_to_refuse flow "policy: .*unsupported YAML" .github/workflows/fx.yml "$(workflow "" "" "permissions: { contents: read }")"
+    expect_workflows_to_refuse unparsable "policy reader refuses|failed to (load|parse)|syntax" .github/workflows/fx.yml "name: fx
 on: [pull_request
 jobs: {"
 }
@@ -259,6 +267,7 @@ security_given_a_bad_workflow_force_added_under_an_ignored_name_when_the_gate_ru
     when "the gate runs"
     then_ "it fails"
     if out="$(gate_in "$ws" --only workflows)"; then fail "ignored workflow passed: $out"; fi
+    grep -Eq "policy: .*hidden.yml.*trigger pull_request_target" <<<"$out" || fail "refused for another reason: $out"
 }
 
 security_given_a_secret_added_then_removed_on_a_branch_when_the_gate_runs_in_ci_then_it_fails() {
@@ -553,7 +562,13 @@ scenarios=(
 
 for s in "${scenarios[@]}"; do
     echo "scenario: $s"
-    if (set -e; "$s"); then
+    # A subshell outside any `if`, so set -e really stops a scenario at its
+    # first failing command (inside an `if` condition it would be ignored).
+    set +e
+    (set -e; "$s")
+    rc=$?
+    set -e
+    if ((rc == 0)); then
         echo "  ok"
         passed=$((passed + 1))
     else
