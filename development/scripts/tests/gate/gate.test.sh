@@ -590,11 +590,17 @@ given_domain_code_that_imports_the_shell_a_platform_or_an_sdk_when_the_gate_runs
         given "an edge workspace whose only source file is a .$ext domain file importing the shell"
         repo_copy "$ws2"
         mkdir -p "$ws2/edge/workers/fx/src/domain"
-        printf 'import { x } from "../shell/db";\nexport const y = x;\n' >"$ws2/edge/workers/fx/src/domain/bad.$ext"
-        then_ "the lint step runs on it (not skipped as nothing to do) and fails"
+        if [[ "$ext" == cjs ]]; then
+            # A .cjs file is CommonJS: import syntax there is a parse error, so
+            # the fixture uses require, which domain code may not use at all.
+            printf 'const { x } = require("../shell/db");\nmodule.exports = { y: x };\n' >"$ws2/edge/workers/fx/src/domain/bad.$ext"
+        else
+            printf 'import { x } from "../shell/db";\nexport const y = x;\n' >"$ws2/edge/workers/fx/src/domain/bad.$ext"
+        fi
+        then_ "the lint step runs on it (not skipped as nothing to do) and fails on the boundary"
         if out="$(gate_in "$ws2" --only edge-lint)"; then fail ".$ext was not linted: $out"; fi
         if grep -q "nothing to do" <<<"$out"; then fail ".$ext was skipped as nothing to do: $out"; fi
-        grep -Eq "no-restricted-imports" <<<"$out" || fail ".$ext refused for another reason: $out"
+        grep -Eq "no-restricted-imports|no-commonjs|require\(\) and dynamic import\(\) are not allowed" <<<"$out" || fail ".$ext refused for another reason: $out"
     done
 }
 
@@ -638,6 +644,7 @@ security_given_domain_code_hidden_from_or_escaping_the_lint_when_the_gate_runs_t
                 ;;
             template-import)
                 given "a domain file that imports the shell through a template literal"
+                # shellcheck disable=SC2016 # a JavaScript template literal, not shell
                 printf 'export const m = import(`../shell/db`);\n' >"$dom/bad.ts"
                 ;;
             variable-import)

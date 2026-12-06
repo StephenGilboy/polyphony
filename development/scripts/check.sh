@@ -166,25 +166,59 @@ step_edge_typecheck() {
     (cd "$ROOT/edge" && pnpm -r run typecheck)
 }
 
-EDGE_SOURCE=(-name '*.ts' -o -name '*.tsx' -o -name '*.mts' -o -name '*.cts' -o -name '*.js' -o -name '*.jsx' -o -name '*.mjs' -o -name '*.cjs')
+EDGE_SOURCE_RE='\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$'
+
+# Edge sources as git sees them: tracked files (even ones .gitignore would
+# hide) plus untracked ones not ignored, never node_modules. Linting this
+# explicit list with --no-ignore means no ignore file a change adds
+# (.gitignore, .eslintignore, ...) can hide a file from the lint.
+edge_sources() {
+    git ls-files --cached --others --exclude-standard -- edge |
+        grep -Ev '(^|/)node_modules/' | grep -E "$EDGE_SOURCE_RE" | sort -u || true
+}
 
 step_edge_lint() {
-    if [[ -z "$(find "$ROOT/edge" -name node_modules -prune -o -type f \( "${EDGE_SOURCE[@]}" \) -print -quit)" ]]; then
+    local bad=0 links
+    # A symlink can make shell code look like domain code (or hide a file
+    # from every check that reads paths), so the repo has none.
+    links="$(git ls-files -s | awk '$1 == "120000" { sub(/^[^\t]*\t/, ""); print }')"
+    if [[ -n "$links" ]]; then
+        echo "symlinks are not allowed in the repo:"
+        printf '%s\n' "$links"
+        bad=1
+    fi
+    local files=()
+    local f
+    while IFS= read -r f; do files+=("$f"); done < <(edge_sources)
+    if ((${#files[@]} == 0)); then
         echo "nothing to do (no TypeScript or JavaScript under edge/ yet)"
-        return 0
+        return "$bad"
     fi
     # Oxlint honours inline disable comments and has no switch to stop that,
     # so domain code may not carry any (D-30): the boundary rule can't be
-    # turned off from inside the file it guards.
-    local disables
-    disables="$(find "$ROOT/edge" -name node_modules -prune -o -type f -path '*/src/domain/*' \( "${EDGE_SOURCE[@]}" \) -print0 |
-        xargs -0 -r grep -nE '(eslint|oxlint)-(disable|enable)' || true)"
-    if [[ -n "$disables" ]]; then
-        echo "lint directives are not allowed in domain code:"
-        printf '%s\n' "$disables"
-        return 1
+    # turned off from inside the file it guards. Domain code also has no
+    # require() and no dynamic import(): every import is a static one the
+    # boundary rule can read.
+    local domain=() hits
+    for f in "${files[@]}"; do [[ "$f" == */src/domain/* ]] && domain+=("$f"); done
+    if ((${#domain[@]} > 0)); then
+        hits="$(grep -nE '(eslint|oxlint)-(disable|enable)' "${domain[@]}" || true)"
+        if [[ -n "$hits" ]]; then
+            echo "lint directives are not allowed in domain code:"
+            printf '%s\n' "$hits"
+            bad=1
+        fi
+        hits="$(grep -nE '(^|[^A-Za-z0-9_$.])(require|import)[[:space:]]*\(' "${domain[@]}" || true)"
+        if [[ -n "$hits" ]]; then
+            echo "require() and dynamic import() are not allowed in domain code:"
+            printf '%s\n' "$hits"
+            bad=1
+        fi
     fi
-    (cd "$ROOT/edge" && pnpm exec oxlint --config .oxlintrc.json --deny-warnings --ignore-pattern '**/node_modules/**' .)
+    local rel=()
+    for f in "${files[@]}"; do rel+=("${f#edge/}"); done
+    (cd "$ROOT/edge" && pnpm exec oxlint --config .oxlintrc.json --deny-warnings --no-ignore "${rel[@]}") || bad=1
+    return "$bad"
 }
 
 step_edge_test() {

@@ -3,7 +3,10 @@
   "overrides": [
     {
       "files": ["**/src/domain/**"],
+      "plugins": ["import"],
       "rules": {
+        "import/no-commonjs": "error",
+        "import/no-dynamic-require": ["error", { "esmodule": true }],
         "no-restricted-imports": [
           "error",
           {
