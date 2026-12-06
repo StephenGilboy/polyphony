@@ -63,13 +63,13 @@ Bounded contexts and their language are in D-31. Every Worker is a functional co
 | Fermata | Grants, Sign-in links, Subjects, Owner allowlist | OAuth library's KV namespace (Grants and tokens); D1 for Subjects, last-used and the audit log | Email Service, Turnstile |
 | Tonic | Public profile answers | its own KV: signed, content-addressed Profile versions published from a private content source (D-48) | none |
 | Overture | Connection page, chat | none of its own | Fermata, Cadence, Workers AI |
-| Arpeggio | Rubrics, Options, Criterion scores, the Owner's Shortlists | its own D1, Owner's Shortlists only; public calls store nothing (D-71, D-72) | none; never fetches |
+| Arpeggio | Boards: Rubrics, Options, Criterion scores, Visibility | its own D1; only the Owner writes, try-your-own calls store nothing (D-71, D-72) | none; never fetches |
 
 IDs cross context boundaries; aggregates don't.
 
 ## State
 
-No event sourcing in v1 (D-26). A Grant's state is the OAuth library's record; Fermata keeps an append-only audit log (`granted`, `refreshed`, `revoked`, `expired`) beside it for the Owner's view and the connection page, and a last-used row per Grant written at most once a minute. Arpeggio's Shortlists are plain rows; its scores are recomputed by the pure core.
+No event sourcing in v1 (D-26). A Grant's state is the OAuth library's record; Fermata keeps an append-only audit log (`granted`, `refreshed`, `revoked`, `expired`) beside it for the Owner's view and the connection page, and a last-used row per Grant written at most once a minute. Arpeggio's Boards are plain rows; its scores are recomputed by the pure core.
 
 ## Testing
 

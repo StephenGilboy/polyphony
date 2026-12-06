@@ -1,61 +1,66 @@
 # ARP: Arpeggio
 
-The ranking Motif (bounded context **Ranking**, D-31). Called Job Ranker until D-70. A general-purpose, open-source rubric ranker: write down what matters as weighted criteria and must-haves, score each option, and get a ranked list that says why. An arpeggio plays a chord's notes one at a time, in order; Arpeggio plays your options back one at a time, best first.
+The ranking Motif (bounded context **Ranking**, D-31). A general-purpose, open-source rubric ranker for any decision that fits the same pattern: write down what matters as weighted criteria and must-haves, score each option, and get a ranked list that says why. An arpeggio plays a chord's notes one at a time, in order; Arpeggio plays your options back one at a time, best first.
 
 It is the first app Motif, the first Motif with a Rust core (D-24), and the first with Private scopes (O1).
 
-## Shape (D-70 to D-74)
+## Shape (D-70 to D-75)
 
-- **The rules are pure Rust (D-24, D-73).** `arpeggio-core` holds the Rubric, its validation, scoring, must-have gates and ranking, with property tests for every rule. It reaches the Worker as WASM through `arpeggio-wasm`. The Worker is TypeScript: a functional core over the WASM in an imperative shell (D-30).
-- **Arpeggio does the arithmetic; the caller does the judging (D-73).** No model runs in Arpeggio and it fetches nothing. The caller's model (or the person) reads an option and proposes Criterion scores 0 to 5, each with a short Evidence quote and a Guess flag when nothing supports it. Arpeggio checks them, totals them exactly and ranks. Numeric criteria (a price, a battery life) are computed from the option's own numbers, never judged.
-- **Public use is stateless (D-71).** With the Public scope `arpeggio:rank`, a Visitor's client sends a Rubric and its Options in each call and gets back the Ranking and the reasons. Nothing they send is stored or logged beyond the standard call line.
-- **Saved Shortlists are the Owner's alone (D-72).** With Private scopes `arpeggio:read` and `arpeggio:write`, Stephen's client keeps Shortlists (a Rubric, its Options and their Criterion scores) in Arpeggio's own D1 in production. The code is public; the data never enters the repo. Staging holds synthetic Shortlists only.
-- **Every answer names its Rubric version** (a content hash of the canonical Rubric), so a Ranking can always be traced to the exact rules that produced it.
-- **Measured, in public (D-74).** A Scoring consistency eval runs an agent's scoring of a synthetic sample many times and publishes how often it agrees with itself and how honestly it marks Guesses, with the method and results in the repo.
+- **Everything is a Board (D-71).** A Board is one decision: its own Rubric (the rules) and its own Options and scores (the data). Stephen keeps as many as he likes, each **public** or **private**. Public Boards are ones he chooses to show, such as music he likes for the car; private Boards are never shown to anyone but him. A new Board is private until he publishes it.
+- **Visitors read public Boards.** With the Public scope `arpeggio:read`, a Visitor's client can list Stephen's public Boards, see a Board's Rubric and Ranking, and ask why an Option sits where it does. Option notes are the Owner's and never appear in a public view. A private Board is indistinguishable from one that doesn't exist.
+- **Visitors can also try it on their own choices.** `arpeggio.rank` takes a Rubric and Options in the call and returns the Ranking, storing nothing (D-71).
+- **Every public answer says it is open source (D-75):** "This is open source. Please take a look if you're curious how this works." with a link to the repository.
+- **Only the Owner writes (D-72).** With Private scopes `arpeggio:read_private` and `arpeggio:write`, Stephen's client creates Boards, edits Rubrics, adds Options, records scores, and publishes or unpublishes Boards. All Boards live in Arpeggio's own D1 in production; the code is public and the data never enters the repo. Staging holds synthetic Boards only.
+- **The rules are pure Rust (D-24, D-73).** `arpeggio-core` holds the Rubric, scoring, Must-haves, Tiers, ranking, and which Boards a caller may see, with property tests for every rule. It reaches the TypeScript Worker as WASM through `arpeggio-wasm`; the Worker is a functional core in an imperative shell (D-30), and makes no access decision of its own.
+- **Arpeggio does the arithmetic; the caller does the judging (D-73).** No model runs in Arpeggio and it fetches nothing. The caller's model (or the person) proposes Criterion scores 0 to 5 with Evidence and a Guess flag; Numeric criteria are computed from the Option's own numbers. Every answer names its Rubric version.
+- **Measured, in public (D-74).** A Scoring consistency eval publishes how consistently an agent scores with Arpeggio's scoring skill and how honestly it marks Guesses.
 
 ## Stories
 
 | Id | Title | Tier | Depends on |
 | --- | --- | --- | --- |
-| ARP-0001 | Rubric and Ranking core: validation, exact scoring, must-haves, tiers and explanations | mid (top plan review) | CTR-0001 |
+| ARP-0001 | Rubric and Ranking core: validation, exact scoring, Must-haves, Tiers, explanations, Board visibility | mid (top plan review) | CTR-0001 |
 | ARP-0002 | `arpeggio-wasm` and the TS binding the Worker uses | mid (top plan review) | ARP-0001, CTR-0003 |
-| ARP-0003 | Arpeggio Worker: stateless public Tools under `arpeggio:rank` | top | ARP-0002, MOT-0001 |
-| ARP-0004 | Saved Shortlists: Owner-only Tools over Arpeggio's D1 | top | ARP-0003, CTR-0005 |
-| ARP-0005 | Arpeggio behind Cadence on staging, deployed by the pipeline, with live checks | top | ARP-0004, CAD-0003, OPS-0003 |
+| ARP-0003 | Arpeggio Worker: public Boards and try-your-own ranking under `arpeggio:read` | top | ARP-0002, MOT-0001 |
+| ARP-0004 | The Owner's Tools: Boards, Rubrics, Options, scores, publishing, private reads | top | ARP-0003, CTR-0005 |
+| ARP-0005 | Arpeggio behind Cadence on staging, deployed by the pipeline, with live checks | top | ARP-0004, CAD-0003, OPS-0003, FER-0007 |
 | ARP-0006 | Scoring consistency eval: the scoring skill, a synthetic sample, 20 runs, published results | mid (top plan review) | ARP-0003 |
 
-ARP-0001 touches only its own crate and `Cargo.lock`, so it can run beside the Counterpoint chain as soon as the Orchestrator places it. Production for the public Tools follows CAD-0005 (the first production deploy of `/mcp`); the Owner Tools also need the Owner's second factor (FER-0007) live, since they are Private scopes (D-34).
+ARP-0001 touches only its own crate and `Cargo.lock`, so it can run beside the Counterpoint chain as soon as the Orchestrator places it. Production follows CAD-0005 (the first production deploy of `/mcp`); the Owner's Tools also need the Owner's second factor (FER-0007) live, since they are Private scopes (D-34). Stephen's real Boards, public and private, are created through the Tools in production after that.
 
 ## Tools (best guess; the plans settle them)
 
-Public, `arpeggio:rank` (stateless, D-71):
+Public, `arpeggio:read`:
 
 | Tool | Arguments | Returns |
 | --- | --- | --- |
-| `arpeggio.rank` | `rubric`, `options` | the Ranking: each Option's place, Tier, Total, failed or unknown Must-haves, missing criteria and Guess count; the Rubric version |
-| `arpeggio.explain` | `rubric`, `options`, `option` | one Option's breakdown: each Criterion's score, weight, contribution, Evidence and Guess flag, and each Must-have's result |
-| `arpeggio.check_rubric` | `rubric` | the canonical Rubric and its version, or every problem with its path |
-| `arpeggio.example` | none | a small synthetic Rubric and Options (choosing a laptop) showing every feature |
+| `arpeggio.boards` | none | the Boards the caller may see: id, title, summary, Option count, last change |
+| `arpeggio.board` | `board` | the Board's Rubric, its Rubric version and its Ranking |
+| `arpeggio.explain` | `board`, `option` | one Option's breakdown: each Criterion's score, weight, contribution, Evidence and Guess flag, and each Must-have's result |
+| `arpeggio.rank` | `rubric`, `options` | try-your-own: the Ranking for the caller's own Rubric and Options, nothing stored |
+| `arpeggio.example` | none | a small synthetic Rubric and Options showing every feature, for `arpeggio.rank` |
+
+Every public answer carries the open-source line and the repository link (D-75).
 
 Private (Owner only, D-72):
 
 | Tool | Scope | Does |
 | --- | --- | --- |
-| `arpeggio.shortlists` | `arpeggio:read` | lists the Owner's Shortlists with counts and last change |
-| `arpeggio.shortlist_rank`, `arpeggio.shortlist_explain` | `arpeggio:read` | as `rank` and `explain`, over a saved Shortlist |
-| `arpeggio.shortlist_create`, `arpeggio.rubric_update` | `arpeggio:write` | create a Shortlist; replace its Rubric (with the revision it expects) |
+| `arpeggio.boards`, `arpeggio.board`, `arpeggio.explain` | `arpeggio:read_private` | the same Tools also show his private Boards, and Option notes, when the claims carry it |
+| `arpeggio.board_create`, `arpeggio.rubric_update` | `arpeggio:write` | create a private Board; replace its Rubric (with the revision it expects) |
+| `arpeggio.board_visibility` | `arpeggio:write` | publish or unpublish a Board (with the revision it expects) |
 | `arpeggio.option_add`, `arpeggio.option_archive` | `arpeggio:write` | add an Option (label, optional https link, numbers, notes); archive one |
 | `arpeggio.scores_propose`, `arpeggio.score_set` | `arpeggio:write` | record an agent's proposed scores with Evidence and Guess flags; record a person's score, which later proposals never overwrite |
 
 ## Not in this epic
 
-- Fetching pages, scraping or reading links. The caller's client reads an option; Arpeggio never makes an outbound request (no SSRF surface).
+- Fetching pages, scraping or reading links. The caller's client reads an Option; Arpeggio never makes an outbound request (no SSRF surface).
 - A model inside Arpeggio, or "what would change this ranking" suggestions.
-- Public saved lists or per-Visitor storage (D-71).
+- Boards owned by Visitors, or any Visitor writes (D-71).
 - An interactive ranked-table UI in the chat client: that builds on the Motif UI stories (epic MUI) when they exist.
 - Import from a spreadsheet file. The Owner's client adds Options through the Tools.
-- Anything about what the Owner ranks. That is data in production D1, never in this repo (D-06, D-72).
+- What any Board contains. That is data in production D1, never in this repo (D-06, D-72).
 
 ## Contract needs
 
-Like Tonic, Arpeggio would use Tool `annotations` (`readOnlyHint` on the public and read Tools), an `outputSchema` and `structuredContent` (FU-011). It works with JSON in one text block until they land. Private scopes need CTR-0005's `grantable_scopes`.
+Arpeggio would use Tool `annotations` (`readOnlyHint` on the read Tools), an `outputSchema` and `structuredContent` (FU-011, FU-072). It works with JSON in one text block until they land. Private scopes need CTR-0005's policy (FU-071).

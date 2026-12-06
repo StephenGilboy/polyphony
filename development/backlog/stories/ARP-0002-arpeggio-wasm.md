@@ -15,7 +15,7 @@ paths:
   - edge/workers/motif-arpeggio/test/domain/**
   - Cargo.lock
 depends_on: [ARP-0001, CTR-0003]
-decisions: [D-24, D-25, D-30, D-32, D-35, D-70, D-73]
+decisions: [D-24, D-25, D-30, D-32, D-35, D-70, D-71, D-73]
 blocked_by_oq: []
 acceptance:
   - "Given a Rubric and Options as JSON, when ranked through the binding, then the Ranking equals the Rust core's for the shared fixtures, byte for byte"
@@ -24,8 +24,8 @@ acceptance:
   - "The binding is built the same way as counterpoint-wasm (CTR-0003), and its size and per-call cost are recorded in the PR notes"
 security:
   - "Given input over the core's byte limit, when passed to the binding, then it is refused before it is copied into WASM memory"
-  - "Given a panic or trap inside WASM, when it happens, then the binding returns an internal error value, the Worker isolate is not reused with corrupt state, and nothing from the input is echoed"
-  - "Given the binding, then it exposes only check_rubric, rank and explain: no allocator or memory export is reachable from domain code"
+  - "Given a panic or trap inside WASM, when it happens, then the binding returns an internal error value, drops and re-creates the WASM instance before the next call (tested), and echoes nothing from the input"
+  - "Given the binding, then it exposes only check_rubric, rank, explain, may_see and publish_check: no allocator or memory export is reachable from domain code"
 tasks:
   - crates/arpeggio-wasm with wasm-bindgen, mirroring counterpoint-wasm's build and size budget
   - the Worker package skeleton (domain half only) with src/domain/ranking/ wrapping the WASM in result values

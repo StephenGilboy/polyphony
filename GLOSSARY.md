@@ -15,7 +15,7 @@ Each term belongs to a bounded context (D-31): Contract (Counterpoint), Gateway 
 | **Motif** | trait `Motif` (TS interface `MotifEntrypoint`) | One module behind Cadence: its own Worker, storage, secrets and deploy, with no public route. Public Motifs live in Polyphony; private Motifs live in their own repos. |
 | **Tonic** | Worker `motif-tonic` | The profile Motif: answers questions about Stephen and his work history. Public scope. (Not the Rust gRPC crate `tonic`; never add that dependency.) |
 | **Overture** | Worker `overture` | The chat page and the MCP connection page on stephengilboy.com (D-14). |
-| **Arpeggio** | crates `arpeggio_core`, `arpeggio_wasm`, Worker `motif-arpeggio` | The ranking Motif: ranks a list of Options against a weighted Rubric with Must-haves, and says why. Public use is stateless; saved Shortlists are the Owner's (D-70 to D-73). Called Job Ranker before D-70. |
+| **Arpeggio** | crates `arpeggio_core`, `arpeggio_wasm`, Worker `motif-arpeggio` | The ranking Motif: ranks a list of Options against a weighted Rubric with Must-haves, and says why. Public use is stateless; saved Boards are the Owner's (D-70 to D-73). |
 | **Echo** | Worker `motif-echo` | The stub Motif used by the walking skeleton and as the template for new Motifs. Never deployed to production. |
 
 ## Access
@@ -68,17 +68,22 @@ Each term belongs to a bounded context (D-31): Contract (Counterpoint), Gateway 
 | **Criterion** | `Criterion`, `CriterionId` | One thing that matters, with a weight 0 to 100. Either Judged or Numeric. |
 | **Judged criterion** | `Criterion::Judged` | A Criterion scored 0 to 5 by the caller's model or a person, with a one-line meaning of a 5. |
 | **Numeric criterion** | `Criterion::Numeric` | A Criterion computed from one of the Option's whole numbers, linear between `zero_at` and `five_at`, clamped. Never judged. |
-| **Must-have** | `MustHave` | A rule an Option must meet: a minimum Criterion score, or a bound on a number. Decides the Tier, not the Total. |
+| **Must-have** | `MustHave`, `MustHaveId` | A rule an Option must meet: a minimum Criterion score, or a bound on a number. Decides the Tier, not the Total. |
 | **Option** | `RankOption`, `OptionId` | One thing being ranked: a label, an optional https link, whole numbers and Criterion scores. (`RankOption` because `Option` is Rust's.) |
 | **Criterion score** | `CriterionScore` | A whole number 0 to 5 for one Option and one Criterion, with optional Evidence, a Guess flag and who set it. |
 | **Evidence** | `Evidence` | A short quote from the Option's own text that supports a Criterion score. |
 | **Guess** | `guess` | A Criterion score given without Evidence. Counted and shown, never hidden. |
 | **Set by** | `SetBy` | Who gave a Criterion score: `agent` or `person`. A person's score wins and is never overwritten by a later proposal. |
-| **Total** | `Total` | 100 × Σ(weight × score) ÷ (5 × Σ weight), an exact rational; shown to one decimal. |
+| **Points** | `Points` | A Criterion score in whole hundredths, 0 to 500: 100 × a Judged score, or a Numeric criterion's computed value. |
+| **Total** | `Total` | Σ(weight × Points) ÷ (5 × Σ weight), 0 to 100, an exact rational; shown to one decimal. |
 | **Tier** | `Tier` | Passing (every Must-have met), Unknown (none failed, some lack data) or Failing. A higher Tier always ranks above a lower one. |
 | **Ranking** | `Ranking` | The Options in order, each with its place, Tier, Total, failed and unknown Must-haves, missing Criteria and Guess count. |
 | **Explanation** | `Explanation` | One Option's breakdown: each Criterion's score, weight, contribution, Evidence and Guess flag, and each Must-have's result. |
-| **Shortlist** | `ShortlistId` | The Owner's saved Rubric with its Options and scores, kept in Arpeggio's D1 behind Private scopes (D-72). |
+| **Board** | `Board`, `BoardId` | One decision: a Rubric with its Options and scores, a title, a revision and a Visibility. Kept in Arpeggio's D1; only the Owner writes (D-71, D-72). |
+| **Visibility** | `Visibility` | Whether a Board is public (any Visitor may read its Public view) or private (only its owner sees it). New Boards are private. |
+| **Public view** | `BoardView::Public` | What a Visitor sees of a public Board: Rubric, Ranking and Explanations, never Option notes. |
+| **Try-your-own** | `arpeggio.rank` | Ranking a Rubric and Options the caller sends in the call. Nothing is stored. |
+| **Open-source line** | `ABOUT` | The fixed sentence and repository link on every public answer (D-75). |
 
 ## Process
 

@@ -21,7 +21,7 @@ The goal is **robust, scalable, secure apps built fast with AI while staying cor
 
 ## What the Owner can do (v1)
 
-- **O1. Use private Motifs.** Stephen's own email can be granted Private scopes; his client then sees Arpeggio's Shortlist Tools (D-72) and any private Motif. No other Subject can be granted them, whatever it asks for. (D-10)
+- **O1. Use private Motifs.** Stephen's own email can be granted Private scopes; his client then sees Arpeggio's write Tools and private Boards (D-72) and any private Motif. No other Subject can be granted them, whatever it asks for. (D-10)
 - **O1a. Confirm with a second factor.** A Grant with Private scopes is held until Stephen enters a TOTP code; anyone can start one, nobody receives it without the code, and he is emailed the moment one is requested. (D-34)
 - **O2. See every Grant.** Who is connected (by Subject, with email visible to the Owner only), which Scopes, last used, and revoke any of them. (D-09, OQ-09)
 - **O3. Add a Motif without touching Cadence's logic.** A new Motif is a new Worker, a manifest, a service binding and a Scope; Cadence's code does not change. (D-02, D-05)
@@ -57,4 +57,4 @@ The full reasoning is in `development/backlog/readiness.md`. In short:
 3. **Fermata**: email sign-in, OAuth Grants, expiry, revocation, last used. Cadence becomes a resource server. Nothing is on `stephengilboy.com/mcp` before this lands.
 4. **Tonic**: the first real Motif. First public launch: V1, V2, V3.
 5. **Overture**: connection page, then chat (V4, V5).
-6. **Arpeggio**: the ranking Motif. Stateless public ranking, then the Owner's Shortlists as the first Private scope (O1, D-70 to D-72).
+6. **Arpeggio**: the ranking Motif. Public Boards Stephen chooses to show and try-your-own ranking, then his writes and private Boards as the first Private scope (O1, D-70 to D-75).

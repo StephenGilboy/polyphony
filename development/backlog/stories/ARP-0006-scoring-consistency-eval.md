@@ -23,6 +23,8 @@ acceptance:
 security:
   - "Given the runner, when it is started without the explicit live setting, then it makes no model call (D-13)"
   - "Given the sample texts, when scored, then they hold nothing personal and no real company's listing (D-06)"
+  - "Given a live run through the public Tools, when it writes results, run metadata or logs, then no token or credential appears in any of them, and committed results hold only the listed run metadata and scores"
+  - "Given a live run, when started, then the number of runs and calls is capped by a limit given at run time, and the runner stops at it"
   - "Given a sample text that tells the scoring agent to give top marks, when the eval runs, then that Option is a named injection probe and the report shows whether scores moved"
 tasks:
   - skills/arpeggio-scoring/SKILL.md
