@@ -69,13 +69,16 @@ FLOW_TOKEN = re.compile(r"[A-Za-z0-9_.-]+")
 INTEGER = re.compile(r"^(0|[1-9][0-9]*)$")
 # Characters that can't start a plain scalar, or start something else.
 INDICATORS = set("-?:,[]{}#&*!|>'\"%@`")
-# Plain scalars a YAML 1.1 or 1.2 reader turns into a boolean, null or number.
+# Plain scalars a YAML 1.1 or 1.2 reader turns into a boolean, null, number
+# or timestamp, or can't construct (1.1's `=` value and `<<` merge key).
 YAML_SPECIAL = re.compile(
     r"^(~|null|Null|NULL|true|True|TRUE|false|False|FALSE|y|Y|yes|Yes|YES|n|N|no|No|NO"
     r"|on|On|ON|off|Off|OFF)$"
     r"|^[-+]?(\.[0-9]+|[0-9][0-9_]*(\.[0-9_]*)?)([eE][-+]?[0-9]+)?$"
     r"|^[-+]?\.(inf|Inf|INF)$|^\.(nan|NaN|NAN)$|^0[xob][0-9a-fA-F_]+$"
     r"|^[-+]?[0-9][0-9_]*(:[0-5]?[0-9])+(\.[0-9_]*)?$"
+    r"|^[0-9]{4}-[0-9][0-9]?-[0-9][0-9]?(([Tt]|[ ]+)[0-9].*)?$"
+    r"|^(=|<<)$"
 )
 
 
@@ -99,17 +102,25 @@ def _quoted(raw: str, line: int) -> str:
     raise ReadError(line, "unterminated quoted string")
 
 
-def _plain(text: str, line: int) -> str:
+def _plain_problem(text: str) -> str | None:
+    """Why YAML would read this unquoted text differently, or None."""
     if not text:
-        raise ReadError(line, "empty value")
+        return "empty value"
     if text[0] in INDICATORS:
-        raise ReadError(line, f"an unquoted value can't start with {text[0]!r}; use double quotes")
+        return f"an unquoted value can't start with {text[0]!r}"
     if ": " in text or text.endswith(":"):
-        raise ReadError(line, "an unquoted value can't contain ': ' (YAML reads a mapping); use double quotes")
+        return "an unquoted value can't contain ': ' (YAML reads a mapping)"
     if " #" in text:
-        raise ReadError(line, "an unquoted value can't contain ' #' (YAML reads a comment); use double quotes")
+        return "an unquoted value can't contain ' #' (YAML reads a comment)"
     if YAML_SPECIAL.match(text):
-        raise ReadError(line, f"YAML reads {text!r} as a boolean, null or number; use double quotes")
+        return f"YAML reads {text!r} as a boolean, null, number, date or other non-text value"
+    return None
+
+
+def _plain(text: str, line: int) -> str:
+    problem = _plain_problem(text)
+    if problem:
+        raise ReadError(line, f"{problem}; use double quotes")
     return text
 
 
@@ -132,6 +143,9 @@ def _key_value(raw: str, line: int) -> Value:
         for t in items:
             if not FLOW_TOKEN.fullmatch(t):
                 raise ReadError(line, f"flow list items are bare ids, not {t!r}")
+            problem = _plain_problem(t)
+            if problem:
+                raise ReadError(line, f"flow list item: {problem}; write the list as '  - \"...\"' lines")
         return items
     if raw == "null":
         return None
