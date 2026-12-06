@@ -20,7 +20,7 @@ cd "$ROOT"
 # shellcheck source=development/scripts/lib/tools.sh
 source "$ROOT/development/scripts/lib/tools.sh"
 
-STEPS=(pins fetch tools fmt clippy test doc wasm32 edge-scripts edge-typecheck edge-lint edge-test workflows shellcheck secrets suites)
+STEPS=(pins fetch tools backlog fmt clippy test doc wasm32 edge-scripts edge-typecheck edge-lint edge-test workflows shellcheck secrets suites)
 FAST_SKIPS=(doc wasm32)
 NETWORK_STEPS=(fetch tools)
 BIN="$ROOT/target/gate/bin"
@@ -122,6 +122,10 @@ PY
 step_tools() {
     fetch_tools "$ROOT"
 }
+
+# The backlog lint (PLAT-0003): stories, plans and the generated table in
+# readiness.md. Offline, stdlib only, before anything slow.
+step_backlog() { python3 -I "$ROOT/development/scripts/backlog-lint.py"; }
 
 step_fmt() { cargo fmt --all --check; }
 step_clippy() { cargo clippy --workspace --all-targets --locked -- -D warnings; }
