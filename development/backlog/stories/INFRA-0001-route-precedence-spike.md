@@ -10,16 +10,21 @@ model_tier: top
 human_gate: true
 paths:
   - infra/spikes/route-precedence/**
+  - requirements/decisions.md
+  - requirements/open-questions.md
+  - development/backlog/plans/INFRA-0001.md
+  - development/backlog/pr-notes/INFRA-0001.md
+  - development/backlog/stories/INFRA-0001-route-precedence-spike.md
 depends_on: []
 decisions: [D-14, D-06, D-20]
 blocked_by_oq: [OQ-08]
 acceptance:
   - "a written finding, with Cloudflare doc links, on whether a Worker route for a path beats a Custom Domain on the same host, and which wins between overlapping routes"
-  - "a throwaway set of four hello Workers (cadence, fermata, overture, and a catch-all standing in for the rest of the host) with routes, and a script that curls each path and prints which Worker answered"
-  - "a recommended routing table for D-14, or the fallback to mcp.stephengilboy.com, recorded as a proposed decision"
+  - "a throwaway set of four hello Workers (cadence, fermata, overture, and a catch-all standing in for the rest of the host) with routes, deployed on a throwaway subdomain by default, in both a Custom Domain and a catch-all route layout, and a script that curls each path and prints which Worker answered"
+  - "a recommended routing table for D-14, naming the exact .well-known paths and which Worker owns each, or the fallback to mcp.stephengilboy.com, recorded as a proposed decision"
 tasks:
   - read Cloudflare docs on routes vs custom domains and route matching
-  - write the hello Workers and the check script; Stephen deploys them to stephengilboy.com and runs the script (human gate), then deletes them
+  - write the hello Workers and the route-precedence check; Stephen runs preflight.sh, then deploy.sh and check.sh for each layout and route set on the spike host, pastes the output, and runs teardown.sh, which verifies nothing is left (human gate)
   - write the finding
 ---
 
