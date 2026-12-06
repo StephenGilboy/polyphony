@@ -20,7 +20,7 @@ It is the first app Motif, the first Motif with a Rust core (D-24), and the firs
 | Id | Title | Tier | Depends on |
 | --- | --- | --- | --- |
 | ARP-0001 | Rubric and Ranking core: validation, exact scoring, Must-haves, Tiers, explanations, Board visibility | mid (top plan review) | CTR-0001 |
-| ARP-0002 | `arpeggio-wasm` and the TS binding the Worker uses | mid (top plan review) | ARP-0001, CTR-0003 |
+| ARP-0002 | `arpeggio-wasm` and the TS binding the Worker uses | mid (top plan review) | ARP-0001, CTR-0003, MOT-0001 |
 | ARP-0003 | Arpeggio Worker: public Boards and try-your-own ranking under `arpeggio:read` | top | ARP-0002, MOT-0001 |
 | ARP-0004 | The Owner's Tools: Boards, Rubrics, Options, scores, publishing, private reads | top | ARP-0003, CTR-0005 |
 | ARP-0005 | Arpeggio behind Cadence on staging, deployed by the pipeline, with live checks | top | ARP-0004, CAD-0003, OPS-0003, FER-0007 |

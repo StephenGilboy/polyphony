@@ -46,7 +46,7 @@ polyphony/
 ## Dependency rules
 
 - Rust is used only where rules are dense (D-24). Pure crates (`counterpoint`, `arpeggio-core`) have no IO, no async runtime, no clock reads (time is passed in), no randomness (passed in). They compile for `wasm32-unknown-unknown`.
-- `arpeggio-core` may depend on `counterpoint` (for its refused-character table). Nothing depends on a core crate except its own wasm wrapper and tests.
+- `arpeggio-core` may depend on `counterpoint` (its refused-character table, `SubjectId` and `ScopeSet`). Nothing depends on a core crate except its own wasm wrapper and tests.
 - No access decision is made in TypeScript: visibility, routing, claim contents and checks, grantable Scopes are Counterpoint calls. Signatures themselves use native Web Crypto Ed25519 inside `@polyphony/counterpoint` (D-25).
 - `counterpoint` depends on nothing in this repo.
 - Workers depend on `@polyphony/counterpoint` (and Arpeggio on its own WASM). A Worker never imports another Worker's code; they talk only over bindings.

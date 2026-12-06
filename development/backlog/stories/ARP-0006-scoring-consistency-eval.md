@@ -38,6 +38,7 @@ Measure, in public and repeatably, how consistently an agent scores options with
 
 ## Notes
 - The default is 20 runs per Option. Who pays for live runs and with which model is Stephen's call at run time (D-20); the plan proposes the cheapest way that keeps the numbers meaningful.
+- Dry runs and local runs need only ARP-0003; live runs through the public Tools need staging (ARP-0005) or production.
 - The eval measures the skill and model, not Arpeggio's arithmetic, which ARP-0001's property tests already pin down.
 - An injection probe in the sample doubles as a regression check for the skill's instructions.
 

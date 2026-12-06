@@ -11,7 +11,7 @@ paths:
   - edge/workers/motif-arpeggio/**
   - GLOSSARY.md
 depends_on: [ARP-0003, CTR-0005]
-decisions: [D-04, D-06, D-10, D-27, D-30, D-34, D-35, D-37, D-38, D-42, D-51, D-70, D-71, D-72, D-73, D-75]
+decisions: [D-03, D-04, D-06, D-10, D-27, D-30, D-34, D-35, D-37, D-38, D-42, D-51, D-70, D-71, D-72, D-73, D-75]
 blocked_by_oq: []
 acceptance:
   - "The manifest adds the write Tools, each requiring arpeggio:write, and arpeggio:read_private and arpeggio:write are Private scopes in Counterpoint's policy (FU-071)"
@@ -28,9 +28,13 @@ acceptance:
   - "Test fixtures and the staging seed are marked synthetic; the seed lives outside the Worker bundle"
 security:
   - "Given a token with only arpeggio:read, when the client lists Tools or calls a write Tool by name, then the write Tools are not visible and the call is refused by Cadence and again by Arpeggio's own claim check"
-  - "Given claims from a Visitor Subject that somehow carry arpeggio:read_private or arpeggio:write, when a Board Tool is called, then Arpeggio still serves and changes only that Subject's own rows, of which a Visitor has none; Counterpoint's policy never grants them to a Visitor (D-10, FU-071)"
+  - "Given forged-in-test claims for a Visitor Subject that carry arpeggio:read_private or arpeggio:write, when any write or private read is called, then it is refused because the Subject is not the Owner's SubjectId held in config, nothing is created, and no Visitor can ever own or publish a Board (D-72; Counterpoint's policy never grants those Scopes to a Visitor, D-10, FU-071)"
   - "Given claims for a Subject other than a Board's owner, when they name its id in any write, then the answer is the same NotFound as for an id that does not exist"
-  - "Given a publish of a Board whose shown text holds an email address or a phone number, when it is called, then it is refused naming the field, and the Board stays private (D-71, D-51's net)"
+  - "Given a publish of a Board whose shown text holds an email address or a phone number, when it is called, then it is refused naming the field, and the Board stays private (D-71, D-51's net, B12)"
+  - "Given a public Board, when any write would make its Public view fail publish_check, then the write is refused and nothing changes (B12)"
+  - "Given a new Board, when it is created, then its id is random (16 bytes from the shell, encoded by the core), so ids reveal neither how many private Boards exist nor when they were made (B12)"
+  - "Given a publish or unpublish, when it is called, then it needs the Board id and its expected revision and is never a side effect of another write; the answer says the Board is now public or private (B11, B12)"
+  - "Given an unpublish, when a Visitor calls next, then the Board is NotFound; no Board answer is cached anywhere (B12)"
   - "Given Evidence copied from a third-party page that tells the model to publish, delete, archive or change scores, when the Owner's client reads a Board, then it arrives only as a quoted JSON string field, no Tool acts on stored text, and every write needs explicit arguments and the expected revision (B11)"
   - "Given text with refused characters, markup or over its limit in any write, when it is called, then it is refused before anything is written"
   - "Given a link on an Option that is not https, carries credentials, names a port or an IP host, when it is added, then it is refused; Arpeggio never fetches it"
@@ -51,6 +55,7 @@ tasks:
 Let Stephen keep any number of Boards in Arpeggio from any MCP client, decide one by one which to show the world, and keep the rest private, with all of it in production storage only he can change, never in the public repo, and with third-party text he saves unable to make his client do anything.
 
 ## Notes
+- The Owner's SubjectId is a secret in config (D-06), and the only Subject allowed to write or read private Boards; this is defence in depth behind Counterpoint's grant policy. Unpublishing can't recall what a Visitor already read.
 - Private scopes, their grant and the Owner's second factor are Counterpoint's and Fermata's (CTR-0005, FER-0007); this story only declares the Scopes and checks claims. ARP-0005 checks the whole path live. The D1 databases themselves are declared in ARP-0005.
 - The Owner's client reads the pages; Arpeggio stores only what the client sends (label, link, numbers, notes, scores, short Evidence quotes).
 - Backups: D1 Time Travel covers recovery; an export Tool is a later story if he asks.

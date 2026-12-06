@@ -328,8 +328,8 @@ The D-30 rule (`src/domain/` imports nothing from `src/shell/`, `cloudflare:*`, 
 
 ## 2026-12-06 Arpeggio
 
-### D-70 Job Ranker is renamed Arpeggio [PROPOSED 2026-12-06; amends D-22, D-24, D-31's Ranking row and D-10's scope examples]
-The ranking Motif is **Arpeggio**: Motif id `arpeggio`, crates `arpeggio-core` and `arpeggio-wasm`, Worker `motif-arpeggio`, Scopes `arpeggio:read`, `arpeggio:read_private`, `arpeggio:write`, epic ARP. The bounded context keeps its name, Ranking. Earlier entries that say Job Ranker, `job-ranker-core` or `jobranker:*` mean Arpeggio and its names.
+### D-70 The ranking Motif is named Arpeggio [PROPOSED 2026-12-06; amends D-22, D-24, D-31's Ranking row and D-10's scope examples]
+The ranking Motif is **Arpeggio**: Motif id `arpeggio`, crates `arpeggio-core` and `arpeggio-wasm`, Worker `motif-arpeggio`, Scopes `arpeggio:read`, `arpeggio:read_private`, `arpeggio:write`, epic ARP. The bounded context keeps its name, Ranking. Earlier entries that use the Motif's first working name and its identifiers mean Arpeggio and its names.
 *Why:* the Motif ranks anything against a rubric, so its name shouldn't suggest one use. An arpeggio plays a chord's notes one at a time, in order, which is what a ranking does with options, and it keeps the music theme (D-22).
 
 ### D-71 Every ranking is a Board, public or private; Visitors read public Boards [DECIDED 2026-12-06 by Stephen; mechanics PROPOSED; amends the JR outline's "read on public sample data"]
@@ -338,12 +338,13 @@ The ranking Motif is **Arpeggio**: Motif id `arpeggio`, crates `arpeggio-core` a
 - The Public scope `arpeggio:read` lets any Visitor list Stephen's public Boards, read a public Board's Rubric and Ranking, and explain an Option on it. The **Public view** of a Board leaves out Option notes, which are the Owner's own. A private Board answers exactly as a Board that doesn't exist.
 - `arpeggio:read` also covers **try-your-own** ranking: `arpeggio.rank` takes a Rubric and Options in the call and returns the Ranking. Arpeggio stores nothing from it, and its log line holds counts, never arguments.
 - Visitors never write. Which Boards a caller may see, and which fields, is a pure function in `arpeggio-core` (D-24), not a decision in the Worker.
-- Public Boards are Stephen's own content, published through the Tools into production storage, never into this repo. Before a Board is published, its shown text is checked like Tonic's (no email addresses or phone numbers, D-51's net); what he chooses to show is his call.
+- Public Boards are Stephen's own content, published through the Tools into production storage, never into this repo. A Board's Public view is checked like Tonic's text (no email addresses or phone numbers, D-51's net) when it is published and on every later write while it is public; what he chooses to show is his call.
+- Board ids are random, so they reveal nothing about private Boards. No Board answer is cached, so unpublishing takes effect on the next call; it can't recall what a Visitor already read.
 *Why:* one model serves fun public rankings and private ones alike; Visitors see the engine working on real, harmless examples and can try it on their own choices, while Arpeggio still holds no Visitor data, so D-39 has nothing new to cover.
 *Alternatives:* try-your-own only (shows the engine but nothing of Stephen's); saved Boards for every Visitor (adds personal data, retention, erasure and storage abuse for little gain in a showcase).
 
 ### D-72 All Boards live in Arpeggio's own D1; writes and private reads are Private scopes; the code is public and the data never is [PROPOSED 2026-12-06; applies D-06, D-10, O1]
-`arpeggio:read_private` and `arpeggio:write` are Private scopes. With them the Owner's client sees his private Boards and Option notes, and creates, edits, scores, publishes and unpublishes Boards. Every Board row is keyed by the owning SubjectId from verified claims. What any Board holds is entered through the Tools in production and never appears in the repo, its fixtures, its examples or its logs. Staging holds synthetic Boards only. Production's database is created empty by OpenTofu (D-47).
+`arpeggio:read_private` and `arpeggio:write` are Private scopes. With them the Owner's client sees his private Boards and Option notes, and creates, edits, scores, publishes and unpublishes Boards. Every Board row is keyed by the owning SubjectId from verified claims, and Arpeggio also holds the Owner's SubjectId as a secret: any other Subject is refused writes and private reads even if its claims somehow carry those Scopes, and only the Owner's public Boards are listed. What any Board holds is entered through the Tools in production and never appears in the repo, its fixtures, its examples or its logs. Staging holds synthetic Boards only. Production's database is created empty by OpenTofu (D-47).
 *Why:* only the data is private; the Tools and rules are part of the showcase. One public Motif with Private scopes is the shape O1 already describes, and it needs no second repo or release pipeline (OQ-06).
 *Alternatives:* private Boards in a separate private Motif repo depending on a pinned `arpeggio-core` (more isolation for code that isn't secret, two stores to keep in step, and it waits on OQ-06); a spreadsheet kept outside Polyphony (no Private scope to show).
 

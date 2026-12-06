@@ -23,7 +23,7 @@ acceptance:
   - "Production deploys only through the approved production job, after CAD-0005"
 security:
   - "Given a public token on staging, when it calls a write Tool or names the synthetic private Board, then it is refused or gets NotFound, checked live"
-  - "Given a Visitor who asks for arpeggio:read or arpeggio:write at consent on staging, when the Grant is made, then it holds neither, and an Owner Grant holding them is released only after the TOTP code (D-10, D-34), checked live"
+  - "Given a Visitor who asks for arpeggio:read_private or arpeggio:write at consent on staging, when the Grant is made, then it holds neither, and an Owner Grant holding them is released only after the TOTP code (D-10, D-34), checked live"
   - "Given Arpeggio's Worker, when probed from the internet on staging or production, then it has no route and answers nothing"
   - "Given staging's D1, when the live checks finish, then it holds only synthetic Boards"
   - "Given the production job, when it runs, then it refuses unless its commit is the newest that passed staging (D-47)"

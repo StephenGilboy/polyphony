@@ -17,7 +17,7 @@ acceptance:
   - "Every Criterion score is held as Points, whole hundredths from 0 to 500: a Judged score s is 100 times s, and a Numeric criterion's Points are computed as below"
   - "Given a Numeric criterion with zero_at and five_at, when an Option's number is scored, then its Points are floor(500 x (number - zero_at) / (five_at - zero_at)) clamped to 0 to 500, in either direction (lower can be better)"
   - "Given a Rubric and Options, when ranked, then each Total is the exact rational sum(weight x Points) / (5 x sum(weight)), between 0 and 100, and within a Tier Options are ordered by Total, highest first"
-  - "Given a Criterion with no score for an Option, Must-have or not, when ranked, then it counts as 0 Points in the Total and the entry lists it as missing"
+  - "Given a Criterion with no score for an Option, or a Numeric criterion whose number the Option lacks, Must-have or not, when ranked, then it counts as 0 Points in the Total and the entry lists it as missing"
   - "Given two Options in the same Tier with equal Totals, when ranked, then the one with fewer Guesses comes first, and then the one with the smaller Option id, so every Ranking is fully determined by its input"
   - "Guesses are counted only on Criteria with weight above 0, and only on the score in effect for that Criterion"
   - "Given a score set by a person and another proposed by an agent for the same Option and Criterion, when ranked, then the person's score is the one in effect and the Explanation says so"
@@ -33,13 +33,13 @@ acceptance:
   - "Property: multiplying every weight by the same positive whole number, while every result stays within the weight limit, never changes the Ranking or any Total"
   - "Property: raising the Points of a score that is already present, keeping its Guess flag and setter, never lowers the Option's Total and never moves it down within its Tier; it can move it up a Tier, never down"
   - "Property: every Passing Option ranks above every Unknown Option, which ranks above every Failing Option"
-  - "Property: a Criterion with weight 0 changes no Total, no Guess count and no order"
+  - "Property: a Criterion with weight 0 that no Must-have names changes no Total, no Guess count and no order (it can still appear in the missing list)"
   - "Property: checking a canonical Rubric returns it unchanged (canonical form is a fixed point)"
   - "Property: at the largest allowed counts, weights and numbers, every intermediate value fits its integer type (the bound is stated in the crate docs and tested)"
   - "Given a public Board, when a caller with arpeggio:read asks, then may_see returns the Public view; given a private Board, then it returns not found, exactly as for a Board that doesn't exist"
   - "Given a private Board, when its owning Subject asks with arpeggio:read_private, then may_see returns the Owner view, with Option notes; any other Subject gets not found, whatever its Scopes"
   - "The Public view of a Board has no Option notes, no proposal history and no setter details beyond agent or person; it is built by one function, so no caller can forget a field"
-  - "Given a Board's shown text (title, summary, Rubric labels, Option labels and Evidence) holding an email address or a phone number, when it is checked for publishing, then it is refused naming the field (D-71)"
+  - "publish_check walks every text and link field of the PublicBoard type (title, summary, Criterion labels and five_means, number names, Option labels, links and Evidence), so a field added to the Public view is checked without a second list; given any of them holding an email address or a phone number, then it is refused naming the field (D-71)"
   - "The Rubric, Options, Ranking and Explanation JSON Schemas are exported to schema/ and a test fails when they drift from the types"
 security:
   - "Given a Rubric or Options with an unknown field at any depth, when parsed, then they are rejected naming the field's path"
@@ -59,7 +59,7 @@ tasks:
   - option.rs - RankOption (Option is a Rust keyword), OptionId, CriterionScore with Evidence, Guess and SetBy (agent | person), numbers
   - score.rs - exact rational Totals, numeric criterion mapping, Tier
   - rank.rs - rank(rubric, options) -> Ranking; explain(rubric, options, id) -> Explanation
-  - board.rs - Visibility, BoardView (Public | Owner), may_see(board, subject, scopes), publish_check(board)
+  - board.rs - Visibility, BoardView (Public | Owner), may_see(board, subject, scopes), publish_check(public view), new_board_id(random)
   - error.rs - one RankingError enum with path, rule and a capped sample
   - schema export and drift test; property tests named for the rule they protect
 ---
@@ -98,7 +98,8 @@ pub struct RankingEntry { place: u32, option: OptionId, tier: Tier, total: Total
 pub enum Visibility { Public, Private }
 pub enum BoardView { Public(PublicBoard), Owner(OwnerBoard) }   // PublicBoard has no notes field at all
 pub fn may_see(board: &Board, subject: &SubjectId, scopes: &ScopeSet) -> Option<BoardView>;
-pub fn publish_check(board: &Board) -> Result<(), Vec<RankingError>>;
+pub fn publish_check(view: &PublicBoard) -> Result<(), Vec<RankingError>>;
+pub fn new_board_id(random: [u8; 16]) -> BoardId;   // randomness passed in (D-03)
 
 pub fn check_rubric(json: &str) -> Result<(Rubric, CanonicalBytes), Vec<RankingError>>;
 pub fn rank(rubric: &Rubric, options: &[RankOption]) -> Ranking;

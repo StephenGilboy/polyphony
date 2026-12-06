@@ -4,7 +4,7 @@ context: Ranking
 epic: ARP
 title: arpeggio-wasm and the TS binding the Worker uses
 type: domain
-wave: null   # after ARP-0001 and CTR-0003
+wave: null   # after ARP-0001, CTR-0003 and MOT-0001
 branch: story/ARP-0002-arpeggio-wasm
 model_tier: mid
 paths:
@@ -14,7 +14,7 @@ paths:
   - edge/workers/motif-arpeggio/src/domain/ranking/**
   - edge/workers/motif-arpeggio/test/domain/**
   - Cargo.lock
-depends_on: [ARP-0001, CTR-0003]
+depends_on: [ARP-0001, CTR-0003, MOT-0001]
 decisions: [D-24, D-25, D-30, D-32, D-35, D-70, D-71, D-73]
 blocked_by_oq: []
 acceptance:
