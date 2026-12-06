@@ -3,11 +3,11 @@
 spike_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 export WRANGLER_SEND_METRICS=false
 
-# Test hooks: SPIKE_WRANGLER points at a fake wrangler and SPIKE_TIME_SCALE
-# scales every wait (0 in tests). Neither may change what runs on a CI
+# Test hooks: SPIKE_WRANGLER points at a fake wrangler, SPIKE_CHECK at a
+# fake check.sh, and SPIKE_TIME_SCALE scales every wait (0 in tests). Neither may change what runs on a CI
 # runner that holds a real token, so both are refused there.
 if [[ ${CI:-} == true || ${GITHUB_ACTIONS:-} == true ]]; then
-  for hook in SPIKE_WRANGLER SPIKE_TIME_SCALE; do
+  for hook in SPIKE_WRANGLER SPIKE_CHECK SPIKE_TIME_SCALE; do
     if [[ -n ${!hook:-} ]]; then
       echo "error: $hook is a test hook and is refused on CI" >&2
       exit 2
@@ -27,6 +27,8 @@ require_env() {
     fi
   done
 }
+
+check_bin() { printf '%s' "${SPIKE_CHECK:-$spike_dir/check.sh}"; }
 
 wrangler_bin() { printf '%s' "${SPIKE_WRANGLER:-$spike_dir/node_modules/.bin/wrangler}"; }
 

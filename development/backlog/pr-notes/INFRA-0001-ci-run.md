@@ -14,7 +14,7 @@ Plan: `development/backlog/plans/INFRA-0001-ci-run.md` (plan review round 2 APPR
 - `FINDING.md` runbook rewritten for the automated run; story task and paths amended.
 
 ## How it's tested
-- `tests/run.test.sh` (43 checks) against a stateful fake Cloudflare API (`tests/stub/cloudflare.mjs`), a fake edge that routes by longest matching pattern, then Custom Domain, then origin (`tests/stub-edge/curl`), and a fake wrangler (`tests/stub-edge/wrangler`), all sharing one state file: dry run changes nothing; a documented edge passes every section and leaves nothing; a wrong owner is a FAIL with a second check and exit 0; a missing nonce, an unreachable host and a deploy failing part-way exit non-zero and leave nothing; leftovers from an aborted run are cleaned before the first inventory; a Custom Domain DNS record that lingers is waited out; a zero budget starts nothing; a host something else serves is refused with only reads; the backstop verifies; the wrangler hook is refused on CI before any API call.
+- `tests/run.test.sh` (53 checks) against a stateful fake Cloudflare API (`tests/stub/cloudflare.mjs`), a fake edge that routes by longest matching pattern, then Custom Domain, then origin (`tests/stub-edge/curl`), and a fake wrangler (`tests/stub-edge/wrangler`), all sharing one state file: dry run changes nothing; a documented edge passes every section and leaves nothing; a wrong owner is a FAIL with a second check and exit 0; a missing nonce, an unreachable host and a deploy failing part-way exit non-zero and leave nothing; leftovers from an aborted run are cleaned before the first inventory; a Custom Domain DNS record that lingers is waited out; a zero budget starts nothing; a host something else serves is refused with only reads; the backstop verifies; the wrangler hook is refused on CI before any API call; one unreachable asserted path fails A and B even with every stand-in live; a C origin that times out is recorded without failing the run or the teardown after it; a `check.sh` that breaks without its summary line fails the run.
 - `tests/project.test.sh` (32): IPv4, IPv6, CIDR, DNS comments, TXT and CNAME contents, private subdomains, other hosts' Custom Domains, foreign Worker names, rule literals and other hosts' Page Rules never print; what the finding needs does; diffs.
 - `tests/bootstrap.test.sh` (20): permission-group selection.
 - The existing suites still pass (check 28, guard 30, render 28). shellcheck 0.12.0 (`-x`, from the spike directory) is clean on every script. The workflow passes `main`'s `workflow-policy.mjs` and zizmor 1.33.1 at the gate's settings and with the auditor persona.
@@ -22,6 +22,9 @@ Plan: `development/backlog/plans/INFRA-0001-ci-run.md` (plan review round 2 APPR
 
 ## Deviations from the approved plan
 - Round 2's two fix-while-building items: the budget check now asks whether a whole section plus a teardown (15 min) fit before starting, with a 50-minute budget and a 60-minute job timeout; the backstop is `run.sh --backstop` (`cf.mjs teardown all` and its check, no probes), not `teardown.sh --force`.
+- Teardowns inside `run.sh` delete and verify through the API and wait for an empty host, without `teardown.sh`'s `--expect-none` probing (code review round 1: after layout C every probe may time out). `teardown.sh` keeps the probing for hand runs.
+- `check.sh` is treated as broken (run fails) unless its output ends with its summary line; tests can point at a fake via `SPIKE_CHECK`, refused on CI like the other hooks.
+- The per-section budget reserve is 20 minutes, not 15.
 - Unreachable asserted cases fail the run only in layouts A and B (round 2 suggestion 4); in C they are recorded.
 - `bootstrap.sh --remove` is GitHub-only unless a bootstrap token is present (round 2 suggestion 5); the bootstrap token is revoked only after every other step succeeded.
 - `check.sh` is unchanged (the plan mentioned an optional nonce column; readiness already proves the nonce).
@@ -36,6 +39,8 @@ None.
 - PR 3 must bring in `main` before merging (see its notes).
 
 ## Follow-ups
+- If INFRA-0004 ever adds repository-level `CLOUDFLARE_*` secrets, a run in an auto-created, unprotected `route-spike` environment (before the bootstrap, or after `--remove` while the workflow still exists) would receive them. Keep Cloudflare secrets environment-scoped (as D-47 says), and delete `route-spike.yml` in the follow-up PR.
+- The guard's refusal message names foreign Workers in full; `run.sh` stops at the masked empty-host wait first, but a change between layouts could still print one. Masking it means changing the guard tests' expected text.
 - `main`'s gate runs neither `infra/spikes/**` tests nor shellcheck on them, yet these scripts run in CI with a token for the production zone.
 - INFRA-0004's credentials table uses the older Workers permission names; Cloudflare now has Workers roles (Admin to create or delete Workers).
 - Repeated Custom Domain creation on the same hostname across reruns issues a new certificate each time; many reruns could meet certificate-authority limits. The final check doesn't look for a leftover certificate (needs an SSL read permission).

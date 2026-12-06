@@ -14,8 +14,8 @@
 # 60 s later if anything FAILed, to tell propagation from precedence) and
 # record it; tear down and wait for an empty host between layouts; take the
 # "after" inventory and compare. An exit trap always tears everything down.
-# No section starts unless it and a teardown fit in the budget (default 50
-# minutes). The report is printed between fixed markers, written to
+# No section starts unless it and a teardown (20 minutes, generously) fit in
+# the budget (default 50 minutes). The report is printed between fixed markers, written to
 # $SPIKE_REPORT_DIR/report.md (default .report/) and appended to
 # $GITHUB_STEP_SUMMARY when set. Inventories are printed only as an
 # allowlisted projection (lib/project.mjs): CI logs are public (D-06).
@@ -23,7 +23,7 @@
 # Exit 0: every section became ready and every asserted case got an answer,
 # whoever answered it (a wrong owner is a recorded FAIL, a result).
 # Non-zero: a section never became ready, an asserted case was UNREACHABLE
-# in layout A or B, a step broke, the budget ran out, the teardown left
+# in layout A or B, check.sh broke (no summary line), another step broke, the budget ran out, the teardown left
 # something, or the before and after inventories differ.
 #
 # --backstop only tears down and verifies (the workflow's always() step).
@@ -82,7 +82,7 @@ report=$report_dir/report.md
 : >"$report"
 t0=$SECONDS
 budget=$((budget_min * 60))
-section_need=$((15 * 60)) # one section (at most about 8 min) and a teardown (about 7)
+section_need=$((20 * 60)) # one section (readiness <= 6 min, two checks, waits) and a teardown
 failed_reason='' torn_down=false
 summary=()
 
@@ -156,8 +156,12 @@ wait_ready() { # $1 layout, $2 nonce
   echo "not ready"
 }
 
+# Between layouts and at the end: delete everything and verify it through
+# the API, then wait for an empty host. No probing: after layout C every
+# request goes to an origin that may time out rather than answer, and the
+# next layout's nonce wait already guards against stale state.
 teardown_layout() {
-  "$spike_dir/teardown.sh" "$host" --zone "$zone" --yes || stop "teardown failed; the exit trap removes what is left"
+  cf teardown "$host" "$zone" all || stop "teardown failed; the exit trap removes what is left"
   cf wait-empty "$host" "$zone" 18 10 || stop "$host did not become empty after teardown"
 }
 
@@ -168,19 +172,26 @@ run_section() { # $1 layout, $2 routeset
   ready=$(wait_ready "$layout" "$nonce")
   nap 20
   set +e
-  first=$("$spike_dir/check.sh" "$host" "$routeset" "$layout" 2>&1)
+  first=$("$(check_bin)" "$host" "$routeset" "$layout" 2>&1)
   rc=$?
   set -e
   final=$first
   if [[ $rc -ne 0 ]] && grep -qE ' FAIL$' <<<"$first"; then
     nap 60
     set +e
-    second=$("$spike_dir/check.sh" "$host" "$routeset" "$layout" 2>&1)
+    second=$("$(check_bin)" "$host" "$routeset" "$layout" 2>&1)
+    rc=$?
     set -e
     final=$second
   fi
-  local result
-  result=$(tail -n 1 <<<"$final" | sed -E 's/^route-precedence check: //; s/ \(host .*$//')
+  local result last
+  last=$(tail -n 1 <<<"$final")
+  if [[ $last != "route-precedence check: "* ]] || { [[ $rc -ne 0 ]] && ! grep -qE ' (FAIL|UNREACHABLE)$' <<<"$final"; }; then
+    result="check.sh broke (exit $rc)"
+    failed_reason="check.sh broke in layout $layout, $routeset"
+  else
+    result=$(sed -E 's/^route-precedence check: //; s/ \(host .*$//' <<<"$last")
+  fi
   if [[ $ready == "not ready" ]]; then
     title="not ready after 360 s (nonce never seen); $result"
     failed_reason="layout $layout, $routeset never became ready"

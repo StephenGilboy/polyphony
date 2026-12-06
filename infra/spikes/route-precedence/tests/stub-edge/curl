@@ -6,7 +6,9 @@
 // case-sensitive); then a Custom Domain Worker; then, if the host has a DNS
 // record, the origin (a 522 with no spike header); else a DNS failure.
 // Knobs: STUB_EDGE_SWAP=<path> answers that exact path with the rest of the
-// host (a precedence failure); STUB_EDGE_DOWN=1 makes every host unreachable.
+// host (a precedence failure); STUB_EDGE_DOWN=1 makes every host unreachable;
+// STUB_EDGE_UNREACHABLE=<path> makes that exact path time out;
+// STUB_EDGE_ORIGIN_DOWN=1 makes the origin time out instead of answering 522.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -27,6 +29,7 @@ const m = url.match(/^(https?):\/\/([^/]+)(\/.*)?$/);
 if (!m) fail();
 const host = m[2].toLowerCase(), rest = m[3] ?? "/";
 const target = host + rest;
+if (process.env.STUB_EDGE_UNREACHABLE && rest === process.env.STUB_EDGE_UNREACHABLE) fail();
 
 const answer = (worker, nonce) => {
   process.stdout.write(`HTTP/2 200\r\nx-spike-worker: ${worker}\r\n${nonce ? `x-spike-deploy: ${nonce}\r\n` : ""}content-type: application/json\r\n\r\n`);
@@ -50,7 +53,7 @@ for (const [w, cfg] of Object.entries(s.workers)) {
   if (cfg.routes.some((r) => r.custom_domain && r.pattern === host)) answer(name(w), cfg.nonce);
 }
 const hasDns = s.records.some((r) => r.name === host);
-if (hasDns) {
+if (hasDns && process.env.STUB_EDGE_ORIGIN_DOWN !== "1") {
   process.stdout.write("HTTP/2 522\r\ncontent-type: text/html\r\n\r\n");
   process.exit(0);
 }

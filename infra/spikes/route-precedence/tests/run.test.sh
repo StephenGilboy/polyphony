@@ -92,6 +92,30 @@ STUB_EDGE_DOWN=1 run "$host" --yes
 then_ "then the run fails" test "$status" -ne 0
 then_ "then nothing is left" nothing_left
 
+printf '\nGiven one asserted path that is unreachable while every stand-in is live, when the run executes\n'
+world
+STUB_EDGE_UNREACHABLE=/about run "$host" --yes
+then_ "then the unreachable case is in the report" report_has 'UNREACHABLE'
+then_ "then the run fails, because layouts A and B were not really checked" test "$status" -ne 0
+then_ "then nothing is left" nothing_left
+
+printf '\nGiven the C origin times out instead of answering, when the run executes\n'
+world
+STUB_EDGE_ORIGIN_DOWN=1 run "$host" --yes
+then_ "then layout C records the unreachable cases" report_has '^### Layout C, prefix: .*failed'
+then_ "then the run still exits 0, because C is observe-only for reachability" test "$status" -eq 0
+then_ "then the teardown after C does not depend on reaching the host" report_has 'Inventory before and after: identical'
+then_ "then nothing is left" nothing_left
+
+printf '\nGiven check.sh breaks without a summary line, when the run executes\n'
+world
+printf '#!/usr/bin/env bash\necho "KIND METHOD URL"\nexit 2\n' >"$STUB_STATE/check-broken"
+chmod +x "$STUB_STATE/check-broken"
+SPIKE_CHECK=$STUB_STATE/check-broken run "$host" --yes
+then_ "then the section says check.sh broke" report_has 'check.sh broke'
+then_ "then the run fails" test "$status" -ne 0
+then_ "then nothing is left" nothing_left
+
 printf '\nGiven a deploy that breaks part-way, when the run executes\n'
 world
 STUB_WRANGLER_FAIL=fermata run "$host" --yes

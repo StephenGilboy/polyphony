@@ -81,7 +81,12 @@ function environment(repo) {
 }
 
 async function revokeCiTokens() {
-  const tokens = await cf("GET", "/user/tokens?per_page=50");
+  const tokens = [];
+  for (let page = 1; ; page++) {
+    const batch = await cf("GET", `/user/tokens?per_page=50&page=${page}`);
+    tokens.push(...batch);
+    if (batch.length < 50) break;
+  }
   for (const t of tokens.filter((t) => t.name === TOKEN_NAME)) {
     await cf("DELETE", `/user/tokens/${t.id}`);
     console.log(`revoked earlier ${TOKEN_NAME} token (${t.id})`);
