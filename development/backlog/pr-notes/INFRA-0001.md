@@ -24,8 +24,9 @@ All are recorded with reasons in the plan's "Changes during build" section.
 - `wrangler` 4.171.0 (exact), in the spike's own `package.json` and `pnpm-lock.yaml`, not the edge workspace. It is needed to deploy the hello Workers. `pnpm audit` found no known vulnerabilities on 2026-12-06. `allowBuilds` sets `esbuild` and `workerd` to false: deploying needs neither install script.
 
 ## Blockers
-- **Stephen's live run** (FINDING.md, Runbook) on `route-spike.stephengilboy.com`. Then D-44 [PROPOSED] and OQ-08 closed, both needing his OK.
-- **Acceptance line 3 is open until then** (code review round 1, item 4): this PR must not merge until D-44 and the OQ-08 close-out are written from the observed output, `FINDING.md`'s Observed sections are filled in (redacted per D-06), and the code is re-reviewed.
+- **The live run is automated now** (amendment in PR 10, `pr-notes/INFRA-0001-ci-run.md`): Stephen runs `bootstrap.sh` once, this PR merges, and he approves the `route-spike` run. That replaces the hand-run runbook.
+- **Acceptance line 3 stays open after this PR merges** (changes code review round 1, item 4): the run can only happen from `main`, so this PR merges with Observed pending and the story stays open. A follow-up PR copies the run's report into Observed, writes D-44 [PROPOSED] and the OQ-08 close-out (both need Stephen's OK), deletes `route-spike.yml`, and gets the code re-review.
+- Before merging, bring `main` into this branch: the workflow installs pnpm through `main`'s `development/scripts/lib/bootstrap` and is checked by `main`'s gate.
 - Branch is `claude/project-thread-z21whi-infra-0001`, not `story/INFRA-0001-routes`, because this session can only push `claude/` branches.
 - For the Orchestrator: PLAT-0001's plan says the spike Workers "are deleted after the spike". This story keeps the spike directory as the record, and nothing in it is deployed afterwards. PLAT-0002's gate should decide whether it runs `infra/spikes/**` tests and shellcheck (follow-up).
 

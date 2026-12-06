@@ -103,6 +103,9 @@ Offline, committed failing first, using the existing stub `curl` and stub Cloudf
 - A later push touching the spike creates a run that waits for approval; a newer one replaces a still-pending one. Stephen can reject it.
 - Custom Domain certificate issuance could exceed 6 min; the section then fails as not-ready (an infrastructure failure, not a result) and a re-run usually succeeds.
 
+## Changes during build
+Recorded in `development/backlog/pr-notes/INFRA-0001-ci-run.md`, Deviations: round 2's two fix-while-building items (section-plus-teardown budget check with a 50-minute budget and a 60-minute job timeout; `run.sh --backstop` instead of `teardown.sh --force`), unreachable cases failing only A and B, a GitHub-only `--remove`, `check.sh` unchanged, read-before-delete in teardown.
+
 ## Plan review
 
 ### Round 1: CHANGES (2026-12-06)

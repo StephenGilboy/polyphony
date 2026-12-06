@@ -1,6 +1,6 @@
 # INFRA-0001 finding: can Polyphony's Workers own their paths on stephengilboy.com?
 
-Status: **draft.** The documentation evidence and the provisional table are below. The observed results come from Stephen's live run of the route-precedence check (Runbook) and are pasted into the "Observed" sections. The recommendation becomes D-44 [PROPOSED] only after that run.
+Status: **draft.** The documentation evidence and the provisional table are below. The observed results come from the automated run (`run.sh`, from the `route-spike` workflow once Stephen approves it; see Runbook) and are copied from its report into the "Observed" sections. The recommendation becomes D-44 [PROPOSED] only after that run.
 
 ## Short answer (from the docs, to be confirmed by the run)
 
@@ -44,18 +44,15 @@ Layouts for the rest of the host: **A** a Custom Domain Worker, **B** a `HOST/*`
 
 ## Observed
 
-<!-- Stephen: paste each command's full output below, as is. -->
+<!-- Filled from the route-spike run's report (job summary, or the log between the BEGIN/END ROUTE-SPIKE REPORT markers) by the follow-up PR. -->
 
-### Pre-flight (before)
-_Pending Stephen's run._
+### Inventory before
+_Pending the route-spike run._
 
 ### Layout A, prefix
 _Pending._
 
 ### Layout A, exact
-_Pending._
-
-### Layout A, teardown
 _Pending._
 
 ### Layout B, prefix
@@ -64,13 +61,13 @@ _Pending._
 ### Layout B, exact
 _Pending._
 
-### Layout B, teardown
+### Layout C, prefix
 _Pending._
 
-### Layout C (only if needed)
+### Teardowns and empty-host waits
 _Pending._
 
-### Pre-flight (after), diff against before
+### Inventory after, compared with before
 _Pending._
 
 ## Recommendation (provisional)
@@ -93,47 +90,39 @@ Every Polyphony Worker also sets `workers_dev: false` and `preview_urls: false`,
 
 ## Runbook
 
-Agents never run these (D-20). About twenty minutes.
+The run is automated (D-47): `run.sh` does every step below in order, waits for each deploy to be live instead of sleeping, always tears down (an exit trap, plus the workflow's `always()` backstop step), and fails if anything is left or the zone's inventory changed. Agents never run it against Cloudflare (D-20); CI runs it after Stephen approves.
 
-Before starting, check four things:
-- The `stephengilboy.com` zone is in your Cloudflare account.
-- You have Node and pnpm 12.26.0.
-- You have an API token for the zone with: Zone Read, DNS Edit, Workers Routes Edit, account Workers Scripts Edit, plus read access to Zone Settings, Page Rules and the rulesets. A separate read-only token is enough for `preflight.sh`.
-- `route-spike.stephengilboy.com` doesn't exist yet. `deploy.sh` checks this itself and refuses, before changing anything, if the host has any DNS record, Custom Domain or Workers route the spike didn't create.
+**Once, on Stephen's machine (the only manual step besides the approval):**
 
-**These scripts don't support the apex.** Because of that guard, `deploy.sh` refuses `stephengilboy.com` itself whenever anything already serves it. An apex run (only the three Polyphony stand-ins, with the real site as the rest of the host) would also put a hello Worker on `stephengilboy.com/mcp`, against D-18; it isn't scripted here.
+1. In the Cloudflare dashboard, create a token from the **Create Additional Tokens** template and add **Zone > Zone > Read** for `stephengilboy.com`. Give it a short expiry; the bootstrap revokes it anyway.
+2. With the GitHub CLI signed in as a repo admin:
+   ```sh
+   cd infra/spikes/route-precedence
+   export CLOUDFLARE_BOOTSTRAP_TOKEN=...   # in your shell only
+   ./bootstrap.sh            # prints the plan
+   ./bootstrap.sh --yes
+   ```
+   It creates the `route-spike` GitHub environment (you as required reviewer, admins can't bypass, `main` only), mints a 7-day `polyphony-route-spike` token limited to the zone and its account (DNS, Workers routes, Workers create/delete, and reads for the inventory; it logs the exact permission groups), stores it and the account id as that environment's secrets without printing them, and revokes the bootstrap token. Running it again replaces the CI token.
+
+Do this before the spike merges to `main`: a job that names a missing environment would create it unprotected (it would then fail for want of secrets; run the bootstrap and use **Re-run jobs**).
+
+**Each run:** a push to `main` that touches this directory (other than this file) or the workflow starts `.github/workflows/route-spike.yml`, which waits for Stephen's approval of the `route-spike` environment. A newer push replaces a run still waiting. To run again, use **Re-run jobs** on the last run. The job takes about 20 to 30 minutes and stops starting new layouts after 50.
+
+**The report** is in the run's job summary and in its log between `----- BEGIN ROUTE-SPIKE REPORT -----` and `----- END ROUTE-SPIKE REPORT -----`. It holds every `check.sh` table (and a second table 60 s later for any layout with a FAIL, to tell propagation lag from precedence), how long each deploy took to go live, and the zone inventory before and after. CI logs are public, so the inventory is an allowlisted projection (`lib/project.mjs`): record types and proxy status, routes and Custom Domains on the apex or the spike host with other Workers shown as `<worker>`, which hosts each rule applies to (never its expression), and the zone settings. Nothing in it needs redacting.
+
+**Afterwards:** a follow-up PR copies the report into Observed above, writes D-44 [PROPOSED] and closes OQ-08, and deletes `route-spike.yml`. Then `./bootstrap.sh --remove --yes` deletes the environment; the CI token expires on its own within 7 days (or set `CLOUDFLARE_BOOTSTRAP_TOKEN` to revoke it at once).
+
+**Locally, by hand (fallback).** The same run from a laptop, with `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` exported (the CI token's permissions):
 
 ```sh
 cd infra/spikes/route-precedence
 pnpm install --frozen-lockfile
-export CLOUDFLARE_API_TOKEN=...      # in your shell only
-export CLOUDFLARE_ACCOUNT_ID=...
-HOST=route-spike.stephengilboy.com
-
-./preflight.sh "$HOST" | tee /tmp/preflight-before.txt
-
-./deploy.sh "$HOST" A prefix          # read the plan, then:
-./deploy.sh "$HOST" A prefix --yes
-sleep 30; ./check.sh "$HOST" prefix A
-./deploy.sh "$HOST" A exact --yes
-sleep 30; ./check.sh "$HOST" exact A
-./teardown.sh "$HOST" --yes
-
-./deploy.sh "$HOST" B prefix --yes
-sleep 30; ./check.sh "$HOST" prefix B
-./deploy.sh "$HOST" B exact --yes
-sleep 30; ./check.sh "$HOST" exact B
-./teardown.sh "$HOST" --yes
-
-# Only if pre-flight shows the apex is a proxied non-Worker origin:
-# ./deploy.sh "$HOST" C prefix --yes; sleep 30; ./check.sh "$HOST" prefix C; ./teardown.sh "$HOST" --yes
-
-./preflight.sh "$HOST" | tee /tmp/preflight-after.txt
-diff /tmp/preflight-before.txt /tmp/preflight-after.txt
+./run.sh route-spike.stephengilboy.com          # prints the plan
+./run.sh route-spike.stephengilboy.com --yes    # report also in .report/report.md
 ```
 
-Paste every output into the Observed sections, or into the PR. A FAIL from `check.sh` is a result, not a mistake: paste it too. If `teardown.sh` stops at its `--expect-none` step, leave things as they are and paste the output. If a deploy failed part-way (for example the Custom Domain never came up), `./teardown.sh "$HOST" --yes --force` finishes the teardown; it still ends by verifying nothing is left.
+The single steps still work on their own (`preflight.sh`, `deploy.sh`, `check.sh`, `teardown.sh`; `teardown.sh --yes --force` finishes a teardown after a failed deploy). `preflight.sh` prints raw DNS contents and rule expressions, so its output must be redacted (D-06) before it goes anywhere public; `run.sh` never calls it.
 
-**Redact before pasting (D-06).** This repo will be public. `preflight.sh` prints DNS record contents and rule expressions: replace origin IP addresses, hostnames of other services and anything else private with `<redacted>` before the output goes into this file or the PR. `check.sh` output is safe to paste as it is.
+**These scripts don't support the apex.** `deploy.sh`'s guard, and `run.sh`'s empty-host check, refuse a host that anything else serves, so `stephengilboy.com` itself is refused whenever anything serves it. An apex run would also put a hello Worker on `stephengilboy.com/mcp`, against D-18.
 
 The directory stays in the repo as the record of this finding. Nothing in it is deployed after the spike.
