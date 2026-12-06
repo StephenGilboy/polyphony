@@ -174,7 +174,7 @@ EDGE_SOURCE_RE='\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$'
 # (.gitignore, .eslintignore, ...) can hide a file from the lint.
 edge_sources() {
     git ls-files --cached --others --exclude-standard -- edge |
-        grep -Ev '(^|/)node_modules/' | grep -E "$EDGE_SOURCE_RE" | sort -u || true
+        grep -Ev '(^|/)node_modules/' | grep -Ei "$EDGE_SOURCE_RE" | sort -u || true
 }
 
 step_edge_lint() {
@@ -187,9 +187,30 @@ step_edge_lint() {
         printf '%s\n' "$links"
         bad=1
     fi
+    # A tracked node_modules/ path is never linted, and a bundler resolves a
+    # package import to it, so domain code could import "the one allowed
+    # package" and get whatever was planted there. Nothing under node_modules
+    # is ever committed, anywhere in the repo.
+    local planted
+    planted="$(git ls-files --cached --others --exclude-standard | grep -E '(^|/)node_modules(/|$)' || true)"
+    if [[ -n "$planted" ]]; then
+        echo "node_modules paths are not allowed in the repo:"
+        printf '%s\n' "$planted"
+        bad=1
+    fi
     local files=()
     local f
     while IFS= read -r f; do files+=("$f"); done < <(edge_sources)
+    # Oxlint and the bundler may not treat .TS as TypeScript, so a file could
+    # skip the lint and still be loaded by a custom module rule; extensions
+    # are lower case only.
+    local upper=()
+    for f in "${files[@]}"; do [[ "$f" =~ $EDGE_SOURCE_RE ]] || upper+=("$f"); done
+    if ((${#upper[@]} > 0)); then
+        echo "source file extensions must be lower case:"
+        printf '%s\n' "${upper[@]}"
+        bad=1
+    fi
     if ((${#files[@]} == 0)); then
         echo "nothing to do (no TypeScript or JavaScript under edge/ yet)"
         return "$bad"
