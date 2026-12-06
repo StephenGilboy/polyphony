@@ -31,7 +31,9 @@ security:
   - "Given an unknown Tool and a known Tool without its Scope, when each is called with otherwise bad claims, then the refusals are identical, so the manifest can't be probed through Tonic"
   - "Given Tool arguments over 4 KiB, when called, then InvalidArguments is returned before parsing them"
   - "Given someone who can write Tonic's KV but does not hold the publish signing key, when they store any document, even a well-formed one, and point current at it, then Tonic never serves it (D-48)"
-  - "Given a version signed with a key id not in Tonic's publish verifying keys, or a signature over different bytes, when read, then it is refused as Unavailable"
+  - "Given a version signed with a key id not in Tonic's publish verifying keys (including one removed by rotation), or a signature over different bytes, when read, then it is refused as Unavailable"
+  - "Given a current pointer that is unsigned, signed for another environment, or names a version other than the one its signature covers, when read, then it is refused as Unavailable"
+  - "Given a version signed with staging's publish key, when production reads it, then it is refused"
   - "Given a KV read that fails or times out, when a Tool is called, then the client gets Unavailable with no internal detail"
   - "Given any Tool result, then it holds no claims, key id, KV key name or stack trace"
   - "Given a production build, when it is inspected, then testkit keys and the synthetic fixture are absent"
@@ -57,9 +59,10 @@ export class TonicMotif extends WorkerEntrypoint<Env> {
 interface Env {
   PROFILE: KVNamespace;
   CADENCE_VERIFYING_KEYS: string;   // var: claim keys (D-04, D-25)
-  PUBLISH_VERIFYING_KEYS: string;   // var: publish keys, kid + base64url Ed25519 public key (D-48)
+  PUBLISH_VERIFYING_KEYS: string;   // var set by the deploy from an OpenTofu output: kid + base64url Ed25519 public key (D-48)
 }
-// KV layout from TON-0001's domain/storage-keys.ts: a current pointer, and per version its canonical bytes plus { kid, signature }.
+// KV layout from TON-0001's domain/storage-keys.ts: a signed current pointer { environment, version, kid, signature },
+// and per version its canonical bytes plus { kid, signature }.
 ```
 
 ## Notes

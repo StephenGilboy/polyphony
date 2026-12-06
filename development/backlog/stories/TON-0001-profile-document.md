@@ -23,9 +23,10 @@ acceptance:
   - "Given the same document with its keys in a different order or different whitespace, when it is parsed, then its canonical bytes are identical"
   - "Given a document with a field the schema does not name, at any depth, when it is parsed, then it is rejected naming the field's path"
   - "Given a role whose end month is before its start month, when it is parsed, then it is rejected"
-  - "Given a role, highlight, project, skill group or review finding with no source, when the document is parsed, then it is rejected naming the item"
-  - "Given a public source, then it is an https link; given an agent-review source, then it has a month and a short description of the kind of work reviewed, and no link"
-  - "Given a parsed document, when any Tool answers, then each item carries its sources, and each agent-review source carries Tonic's fixed attribution: agent reviews of Stephen's private work have demonstrated this"
+  - "Given a headline, summary, role, highlight, project, skill group or review finding with no source, when the document is parsed, then it is rejected naming the item"
+  - "Given a role, project or skill group whose only source is Stephen's statement, when the document is parsed, then it is rejected: it also needs a public source"
+  - "Given a public source, then it is an https link; given an agent-review source, then it has a month and a short description of the kind of work reviewed, and no link; given a Stephen's-statement source, then it has nothing else"
+  - "Given a parsed document, when any Tool answers, then each item carries its sources; each agent-review source carries the fixed attribution 'agent reviews of Stephen's private work have demonstrated this' and each Stephen's-statement source carries 'Stephen's own statement'"
   - "Given a parsed document, when tonic.profile is answered, then the answer holds the name, headline, summary, region and links, plus the version and as-of date"
   - "Given a parsed document, when tonic.work_history is answered, then roles come newest first, an ongoing role first of all, and since_year leaves out roles that ended before that year"
   - "Given a parsed document, when tonic.skills is answered with an area, then only that area's group is returned, and an unknown area returns an empty list rather than an error"
@@ -34,12 +35,12 @@ acceptance:
   - "The Tool manifest is built in the domain from code: six Tools named tonic.<tool>, each requiring tonic:read, each with a closed input schema"
   - "The KV key layout (current pointer and version keys) is defined once in the domain and used by TON-0002 and TON-0003"
   - "The Profile document's JSON Schema is exported to schema/ and a test fails when it drifts from the parser"
-  - "Glossary gains Profile document, Profile version, Profile section, Source, Review finding, Content source and Publish under the Profile context"
+  - "Glossary gains Profile document, Profile version, Profile section, Source, Stephen's statement, Review finding, Content source and Publish under the Profile context"
 security:
   - "Given a text field containing HTML or markup tags, when the document is parsed, then it is rejected naming the field's path"
   - "Given a text field containing control characters, zero-width characters or bidirectional overrides, when the document is parsed, then it is rejected"
   - "Given a link that is not https, carries a username or password, names a port, has an IP address as its host, or has a non-ASCII or punycode (xn--) host, when the document is parsed, then it is rejected"
-  - "Given an email address or a phone number anywhere in the document's text, when it is parsed, then it is rejected (D-51)"
+  - "Given an email address or a phone number anywhere in the document, including link labels and link URLs with their paths and query strings, when it is parsed, then it is rejected (D-51)"
   - "Given a contact method that is not a link, when the document is parsed, then it is rejected: the schema has no email, phone or address kind (D-51)"
   - "Given a document larger than the size limit, a field longer than its limit, or a list longer than its limit, when it is parsed, then it is rejected before any section is built"
   - "Given a document with a __proto__, constructor or prototype key, when it is parsed, then it is rejected and no object's prototype changes"
@@ -69,20 +70,23 @@ type SafeText = Brand<string, "SafeText">;              // plain text, rules abo
 type HttpsLink = { readonly label: SafeText; readonly url: Brand<string, "HttpsUrl"> };
 
 type Source =
-  | { readonly kind: "public"; readonly link: HttpsLink }                       // LinkedIn, GitHub, an article...
-  | { readonly kind: "agent_review"; readonly reviewed: SafeText; readonly month: YearMonth };
+  | { readonly kind: "public"; readonly link: HttpsLink }                       // professional profile, public repo, article
+  | { readonly kind: "agent_review"; readonly reviewed: SafeText; readonly month: YearMonth }
+  | { readonly kind: "stephen" };                                              // his own statement (D-50)
 
 interface ProfileDocument {
   readonly schema: 1;
   readonly synthetic: boolean;                 // true only for test fixtures (TON-0003 refuses to publish it)
   readonly as_of: string;                      // ISO date Stephen last reviewed it
-  readonly person: { name; headline; summary; region?: SafeText; links: readonly HttpsLink[] };
-  readonly roles: readonly Role[];             // organisation, title, start, end, summary, highlights[], skills[], sources[]
+  readonly person: { name; headline: Sourced; summary: Sourced; region?: SafeText; links: readonly HttpsLink[] };
+  readonly roles: readonly Role[];             // organisation, title, start, end, summary, highlights: Sourced[], skills[], sources[]
   readonly skills: readonly SkillGroup[];      // area, items[], sources[]
   readonly projects: readonly Project[];       // name, summary, links[], skills[], sources[]
   readonly review_findings: readonly ReviewFinding[]; // statement, area, sources[] (agent_review)
   readonly contact: readonly HttpsLink[];      // links only (D-51)
 }
+
+type Sourced = { readonly text: SafeText; readonly sources: readonly Source[] };
 
 type ParseResult = { ok: true; document: ProfileDocument; canonical: Uint8Array }
                  | { ok: false; error: { path: string; rule: string; sample: string } };

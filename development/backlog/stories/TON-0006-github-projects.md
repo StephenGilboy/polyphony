@@ -26,6 +26,7 @@ security:
   - "Given a redirect or a response from a host other than api.github.com, when fetched, then it is refused"
   - "Given a response larger than the size limit, when fetched, then it is dropped without parsing"
   - "Given a repository not listed and without a named topic, when the snapshot is built, then it is left out, so a new repository is never published by accident"
+  - "Given a snapshot in KV, when it is read, then it is re-validated, and any repository the current signed Profile document doesn't list or match by topic is never served, so a forged snapshot can at most change fields of repositories Stephen named"
 tasks:
   - outlined by the plan; adds a PROPOSED D-33 exception for the outbound GitHub call and a threat-model boundary
 ---
@@ -34,4 +35,4 @@ tasks:
 Keep Tonic's list of projects current with what Stephen actually ships in public, without him editing the profile each time. Public repositories are a public source (D-50).
 
 ## Notes
-Adds Tonic's first outbound call, a new boundary (GitHub to Tonic), so the threat model gains a row and D-33 a PROPOSED exception in this story's PR. The snapshot is Tonic's first KV write; it is stored apart from signed Profile versions and never replaces them.
+Adds Tonic's first outbound call, a new boundary (GitHub to Tonic), so the threat model gains a row and D-33 a PROPOSED exception in this story's PR. The snapshot is Tonic's first KV write and is not signed by the content source, so this story's PR adds a PROPOSED amendment to D-48 (unsigned, Tonic-written snapshot limited to repositories the signed document names) and updates the B10 accepted risk.
