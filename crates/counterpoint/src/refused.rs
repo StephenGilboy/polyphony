@@ -20,13 +20,42 @@
 
 /// Refused code points as inclusive ranges: sorted, non-overlapping, adjacent
 /// ranges merged. 19 ranges, 4,244 code points.
-pub const REFUSED: &[(u32, u32)] = &[];
+pub const REFUSED: &[(u32, u32)] = &[
+    (0x0000, 0x001F),   // C0 controls
+    (0x007F, 0x009F),   // DEL, C1 controls
+    (0x00AD, 0x00AD),   // soft hyphen
+    (0x034F, 0x034F),   // combining grapheme joiner
+    (0x061C, 0x061C),   // Arabic letter mark
+    (0x115F, 0x1160),   // Hangul choseong and jungseong fillers
+    (0x17B4, 0x17B5),   // Khmer inherent vowels
+    (0x180B, 0x180F),   // Mongolian variation selectors, vowel separator
+    (0x200B, 0x200F),   // zero-width space, joiners, LRM, RLM
+    (0x2028, 0x202E),   // line and paragraph separators, bidi embeddings and overrides
+    (0x2060, 0x206F),   // word joiner, invisible operators, bidi isolates, deprecated formats
+    (0x3164, 0x3164),   // Hangul filler
+    (0xFE00, 0xFE0F),   // variation selectors
+    (0xFEFF, 0xFEFF),   // zero-width no-break space (BOM)
+    (0xFFA0, 0xFFA0),   // halfwidth Hangul filler
+    (0xFFF0, 0xFFFB),   // unassigned specials, interlinear annotation characters
+    (0x1BCA0, 0x1BCA3), // shorthand format controls
+    (0x1D173, 0x1D17A), // musical symbol format controls
+    (0xE0000, 0xE0FFF), // tags, variation selectors supplement
+];
 
 /// Whether `c` is in the refused table ([`REFUSED`]).
 pub fn is_refused(c: char) -> bool {
-    // Stub until the implementation commit.
-    let _ = c;
-    false
+    let c = u32::from(c);
+    REFUSED
+        .binary_search_by(|&(first, last)| {
+            if last < c {
+                std::cmp::Ordering::Less
+            } else if first > c {
+                std::cmp::Ordering::Greater
+            } else {
+                std::cmp::Ordering::Equal
+            }
+        })
+        .is_ok()
 }
 
 #[cfg(test)]
