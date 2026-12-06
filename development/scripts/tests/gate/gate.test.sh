@@ -159,6 +159,29 @@ security_given_an_action_not_pinned_to_a_full_sha_when_the_gate_runs_then_it_fai
           persist-credentials: false")"
 }
 
+security_given_a_workflow_lockfile_or_an_unpinned_ref_when_the_gate_runs_then_the_policy_refuses_it_itself() {
+    given "a pull request that adds .github/workflows/actions.lock (which tells zizmor to skip its pin audit)"
+    when "the gate runs"
+    then_ "it fails while workflow lockfiles are not adopted (FU-002)"
+    local ws="$SCRATCH/wf-lock" out
+    repo_copy "$ws"
+    printf 'version: 1\n' >"$ws/.github/workflows/actions.lock"
+    workflow "" "" "" "" "      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false" >"$ws/.github/workflows/fx.yml"
+    commit_all "$ws" "lockfile"
+    if out="$(gate_in "$ws" --only workflows)"; then fail "lockfile plus a tag passed: $out"; fi
+    grep -q "actions.lock" <<<"$out" || fail "refused for another reason: $out"
+    then_ "the policy itself also refuses the tag, not only zizmor"
+    grep -Eq "policy: .*must be pinned to a full commit SHA" <<<"$out" || fail "policy did not refuse the tag: $out"
+
+    given "an allowed action pinned to a full SHA other than the reviewed one (e.g. an impostor commit from a fork)"
+    then_ "it fails: only the two exact reviewed SHAs are allowed"
+    expect_workflows_to_refuse othersha "policy: .*not an allowed action" .github/workflows/fx.yml "$(workflow "" "" "" "" "      - uses: actions/checkout@0123456789abcdef0123456789abcdef01234567
+        with:
+          persist-credentials: false")"
+}
+
 security_given_a_sha_pinned_action_outside_the_allowlist_when_the_gate_runs_then_it_fails() {
     given "a third-party action pinned to a full SHA"
     when "the gate runs"
@@ -544,6 +567,7 @@ scenarios=(
     security_given_a_self_hosted_or_unlisted_runner_when_the_gate_runs_then_it_fails
     security_given_a_workflow_named_action_yml_when_the_gate_runs_then_it_gets_the_workflow_rules
     security_given_an_action_not_pinned_to_a_full_sha_when_the_gate_runs_then_it_fails
+    security_given_a_workflow_lockfile_or_an_unpinned_ref_when_the_gate_runs_then_the_policy_refuses_it_itself
     security_given_a_sha_pinned_action_outside_the_allowlist_when_the_gate_runs_then_it_fails
     security_given_a_local_reusable_or_docker_action_when_the_gate_runs_then_it_fails
     security_given_broader_permissions_when_the_gate_runs_then_it_fails

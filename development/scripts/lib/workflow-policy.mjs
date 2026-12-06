@@ -3,6 +3,7 @@
 // zizmor audits pins, permissions, injection and images; this check adds:
 //   - triggers only from ALLOWED_TRIGGERS,
 //   - runs-on only a plain scalar from ALLOWED_RUNNERS,
+//   - every uses: one of ALLOWED_USES, at its exact reviewed full SHA,
 //   - no local (./), docker:// or reusable-workflow (jobs.<id>.uses) actions,
 //     no job containers or services, no Docker action.yml,
 //   - no "${{" anywhere in a run: value (contexts go through env:),
@@ -22,6 +23,16 @@ import { fileURLToPath } from "node:url";
 
 const ALLOWED_TRIGGERS = new Set(["pull_request", "push"]);
 const ALLOWED_RUNNERS = new Set(["ubuntu-24.04"]);
+// The only actions a workflow may use, each at the exact commit we reviewed.
+// Any other ref (a tag, a short SHA, another full SHA such as an impostor
+// commit pushed to a fork) is refused here as well as by zizmor, so a PR that
+// switches zizmor's pin audit off (e.g. with a workflow lockfile) still fails.
+// Updating an action means editing this list.
+const ALLOWED_USES = new Set([
+  "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1", // v7.0.1
+  "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce", // v7.2.0
+]);
+const FULL_SHA = /^[^@\s]+@[0-9a-f]{40}$/;
 
 class Unreadable extends Error {}
 
@@ -197,9 +208,12 @@ function checkSteps(steps, where, problems) {
   steps.forEach((step, k) => {
     const at = `${where}.steps[${k}]`;
     if (!isObj(step)) return problems.push(`${at}: a step must be a mapping`);
-    if (typeof step.uses === "string") {
-      if (step.uses.startsWith("./") || step.uses.startsWith("../")) problems.push(`${at}: local actions are not allowed`);
-      if (step.uses.startsWith("docker://")) problems.push(`${at}: docker:// actions are not allowed`);
+    if (step.uses !== undefined) {
+      const uses = String(step.uses);
+      if (uses.startsWith("./") || uses.startsWith("../")) problems.push(`${at}: local actions are not allowed`);
+      else if (uses.startsWith("docker://")) problems.push(`${at}: docker:// actions are not allowed`);
+      else if (!FULL_SHA.test(uses)) problems.push(`${at}: ${uses} must be pinned to a full commit SHA`);
+      else if (!ALLOWED_USES.has(uses)) problems.push(`${at}: ${uses} is not an allowed action at a reviewed commit`);
     }
     if (step.run !== undefined && String(step.run).includes("${{")) {
       problems.push(`${at}: "\${{" in run: (pass contexts through env:)`);

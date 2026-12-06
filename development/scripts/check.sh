@@ -180,11 +180,19 @@ workflow_files() {
 
 step_workflows() {
     need_tool zizmor
+    local locks bad=0
+    # zizmor skips its pin audit for anything a workflow lockfile lists, and
+    # finds the lockfile by itself. Until lockfiles are adopted (FU-002), a
+    # tracked one fails the gate (and the policy still checks every pin).
+    locks="$(git ls-files -- '.github/workflows/actions.lock*' ':(glob)**/actions.lock*')"
+    if [[ -n "$locks" ]]; then
+        echo "workflow lockfiles are not adopted yet (FU-002); remove: $locks"
+        bad=1
+    fi
     local files=()
     local f
     while IFS= read -r f; do files+=("$f"); done < <(workflow_files)
     ((${#files[@]} > 0)) || { echo "no workflows found"; return 1; }
-    local bad=0
     "$BIN/zizmor" --offline --no-ignores --strict-collection --min-severity low \
         --config .github/zizmor.yml "${files[@]}" || bad=1
     node development/scripts/lib/workflow-policy.mjs "${files[@]}" || bad=1
