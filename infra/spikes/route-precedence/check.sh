@@ -104,11 +104,16 @@ owner_of() { # $1 method, $2 url
   esac
 }
 
-matches() { # $1 expected, $2 actual; strict_rest decides what "rest" means
-  [[ $2 == "$1" ]] || { [[ $1 == rest ]] && [[ $strict_rest == false ]] && [[ $2 == rest\(* ]]; }
+matches() { # $1 expected, $2 actual; rest_kind decides what "rest" means
+  if [[ $1 != rest ]]; then [[ $2 == "$1" ]]; return; fi
+  case $rest_kind in
+    worker) [[ $2 == rest ]] ;;        # layouts A, B: the rest Worker must answer
+    origin) [[ $2 == rest\(* ]] ;;     # layout C: an origin, never a leftover rest Worker
+    *) [[ $2 == rest || $2 == rest\(* ]] ;;
+  esac
 }
 
-mode=run label='' layout='' strict_rest=false
+mode=run label='' layout='' rest_kind=any
 if [[ ${1:-} == --dry-run ]]; then mode=dry; shift
 elif [[ ${1:-} == --expect-none ]]; then mode=none; shift
 fi
@@ -123,7 +128,7 @@ else
   [[ $# -eq 3 ]] || usage
   host=$1 routeset=$2 layout=$3 label="$2, layout $3"
   [[ $layout == A || $layout == B || $layout == C ]] || usage
-  [[ $layout == C ]] || strict_rest=true
+  if [[ $layout == C ]]; then rest_kind=origin; else rest_kind=worker; fi
 fi
 [[ $routeset == prefix || $routeset == exact ]] || usage
 

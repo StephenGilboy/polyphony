@@ -56,6 +56,12 @@ scenario "Given layout C, where the rest of the host is an origin that answers /
 run_check spike.test prefix C
 then_ "then it counts as the rest of the host" has 'https://spike.test/ +rest +rest\(301\) +PASS$'
 
+scenario "Given layout C, but a rest Worker left over from layout B still answers, when the check runs"
+rules_matching_expectations prefix >"$STUB_RULES"
+run_check spike.test prefix C
+then_ "then it exits 1" exits 1
+then_ "then a rest-expected case reports FAIL" has 'https://spike.test/ +rest +rest +FAIL$'
+
 scenario "Given layout B and the rest Worker is missing, so the placeholder origin answers with 522, when the check runs"
 { "$check" --dry-run prefix | awk 'NR>1 && $4=="rest" {u=$3; sub(/^https?:\/\/HOST/, "", u); gsub(/[][?*]/, "\\\\&", u); printf "%s *://spike.test%s\tstatus:522\n", $2, u}'; rules_matching_expectations prefix; } >"$STUB_RULES"
 run_check spike.test prefix B
