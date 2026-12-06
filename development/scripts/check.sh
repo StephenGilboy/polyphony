@@ -262,7 +262,11 @@ offline_env() {
 
 failed=""
 for s in "${selected[@]}"; do
-    if ! contains "$s" "${NETWORK_STEPS[@]}"; then offline_env; fi
+    if contains "$s" "${NETWORK_STEPS[@]}"; then
+        unset CARGO_NET_OFFLINE pnpm_config_offline
+    else
+        offline_env
+    fi
     echo "▶ $s"
     start=$SECONDS
     fn="step_${s//-/_}"
