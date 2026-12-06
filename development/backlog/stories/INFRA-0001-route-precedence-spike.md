@@ -1,5 +1,6 @@
 ---
 id: INFRA-0001
+context: Platform
 epic: INFRA
 title: Spike - can Polyphony's Workers own their paths on stephengilboy.com?
 type: spike

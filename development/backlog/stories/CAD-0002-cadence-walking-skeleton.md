@@ -1,5 +1,6 @@
 ---
 id: CAD-0002
+context: Gateway
 epic: CAD
 title: Cadence walking skeleton - MCP endpoint to Echo over a service binding
 type: edge
@@ -9,7 +10,7 @@ model_tier: top
 paths:
   - edge/workers/cadence/**
 depends_on: [CTR-0003, MOT-0001]
-decisions: [D-02, D-03, D-04, D-17, D-18, D-24, D-25, D-27, D-30, D-32]
+decisions: [D-02, D-03, D-04, D-17, D-18, D-24, D-25, D-27, D-30, D-32, D-35]
 blocked_by_oq: []
 acceptance:
   - "an MCP initialize then tools/list over Streamable HTTP returns echo.say when the request's scopes include echo:read"
@@ -22,6 +23,14 @@ acceptance:
   - "wrangler.jsonc has workers_dev false and no routes"
   - "Cadence's src/domain holds no IO and the shell makes no access decision of its own"
   - "a manual check with Claude Code against wrangler dev lists and calls echo.say (HUMAN step recorded in PR notes)"
+security:
+  - "Given a client sends headers that look like claims or forwarding metadata, when Cadence calls a Motif, then no client header is forwarded and the Motif sees only Cadence's signed claims"
+  - "Given a token in the query string instead of the Authorization header, when a request arrives, then it is rejected"
+  - "Given a request body larger than the configured limit, when it arrives, then it is refused with 413 before parsing"
+  - "Given a Motif returns an error with internal detail, when Cadence answers the client, then the client gets a generic MCP error and the detail goes only to the log"
+  - "Given a Motif that does not answer within the configured timeout, when a Tool is called, then Cadence returns an error and the request id is logged"
+  - "Given a token scoped to one Motif, when the client calls a Tool of another Motif by name, then it gets 403 insufficient_scope and the other Motif is never contacted"
+  - "Given a production build, when it is inspected, then the test TokenAuthority is absent"
 tasks:
   - signing key imported from a secret as a non-extractable Ed25519 CryptoKey once per isolate
   - Worker with createMcpHandler (stateless) and @modelcontextprotocol/server, a fresh McpServer per request built from visible tools

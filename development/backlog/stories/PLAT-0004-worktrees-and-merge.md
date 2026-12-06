@@ -1,5 +1,6 @@
 ---
 id: PLAT-0004
+context: Platform
 epic: PLAT
 title: Worktree and review-and-merge scripts
 type: platform

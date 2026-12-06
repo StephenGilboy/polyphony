@@ -1,5 +1,6 @@
 ---
 id: PLAT-0001
+context: Platform
 epic: PLAT
 title: Workspace, toolchain pins and licences
 type: platform

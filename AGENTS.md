@@ -8,7 +8,7 @@ You get one story id.
 
 1. Read only: the principles at the top of `requirements/decisions.md`, the story file, the decisions its frontmatter lists, `requirements/development.md`, `development/implementer-brief.md` and `GLOSSARY.md`. Needing anything else is a planning defect: stop and report a Blocker in your PR notes. Never invent product behaviour.
 2. Work on the story's branch in its own worktree. Touch only files matching the story's `paths:` globs.
-3. Write the acceptance tests first, one or more per `acceptance:` line, each a behaviour scenario in the story's domain language (D-32). Commit them failing: `test(<ID>): acceptance tests`.
+3. Write the acceptance tests first, one or more per `acceptance:` line, each a behaviour scenario in the story's domain language (D-32), plus one or more per `security:` line, grouped as security tests (D-35). Add attacker scenarios you think of from `development/review/abuse-cases.md`; never remove one. Commit them failing: `test(<ID>): acceptance tests`.
 4. Do the tasks in order, one commit each: `<type>(<ID>): <what>`, type in feat, fix, refactor, docs, chore.
 5. Run `development/scripts/check.sh --fast` until green, then the full gate.
 6. Write `development/backlog/pr-notes/<ID>.md`: what was built, how it's tested, deviations, new dependencies with reasons, blockers, and **Surprises** (D-19).

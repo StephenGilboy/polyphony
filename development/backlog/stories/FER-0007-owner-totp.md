@@ -15,7 +15,7 @@ paths:
   - edge/workers/fermata/test/owner_grant/**
   - edge/workers/fermata/migrations/*_owner_grants.sql
 depends_on: [FER-0003, FER-0004, CTR-0005]
-decisions: [D-08, D-10, D-25, D-30, D-32, D-34, D-06]
+decisions: [D-08, D-10, D-25, D-30, D-32, D-34, D-06, D-35]
 blocked_by_oq: []
 acceptance:
   - "Given the Owner signed in by email and the client asks for a Private scope, when the consent page loads, then a Pending owner grant is created, the client receives no authorization code, and the page asks for a TOTP code"
@@ -36,6 +36,15 @@ acceptance:
   - "Given the Owner signs in asking for Public scopes only, when the consent page loads, then no code is asked for"
   - "Given any Visitor other than the Owner asks for a Private scope, when the consent page loads, then the Private scope is not offered and no Pending owner grant is created"
   - "Given any request, when Fermata logs or responds, then the TOTP secret and submitted codes never appear"
+security:
+  - "Given an attacker with the Owner's inbox but not the authenticator, when they spread wrong codes across successive Pending owner grants, then the failed-code count is kept per Owner per hour, all releases lock after 5 failures, and the Owner is alerted"
+  - "Given a code with spaces, fewer or more than 6 digits, or non-ASCII digits, when it is entered, then it is refused and counts as a failure"
+  - "Given a submitted code, when it is compared, then the comparison is constant-time"
+  - "Given an attacker edits the Pending owner grant id in the code form, when the code is submitted, then it is refused because the pending id is bound to the browser that created it"
+  - "Given a code is posted from another origin, when Fermata receives it, then it is refused as cross-site"
+  - "Given the Scopes requested are changed after the Pending owner grant was created, when it is released, then the released Scopes are exactly those shown when it was created"
+  - "Given an address that only resembles the Owner's (different case in the domain is normalised, but a plus tag or extra dot is not), when it signs in, then it is not treated as the Owner"
+  - "Given an authorization code released for one client, when another client presents it, then the token exchange fails"
 tasks:
   - owner_totp.rs in Counterpoint - TotpStep newtype, candidate_steps(now), accept_code(matched_step, last_used_step, failed_attempts) -> Decision, pending_expired(created_at, now); property tests
   - Fermata domain - PendingOwnerGrant type and transitions (pending -> released | denied | expired) as pure functions over immutable values
