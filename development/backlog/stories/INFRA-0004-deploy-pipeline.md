@@ -68,7 +68,7 @@ GitHub *Environment* secrets. Cloudflare API tokens have an expiry and the minim
 | `CLOUDFLARE_API_TOKEN_READONLY` | `drift` (no secrets beyond this, no reviewer) | API token `polyphony-drift-readonly` | the Read form of every permission above | bootstrap |
 | `GH_SETTINGS_READ_TOKEN` | `drift` | fine-grained GitHub token, this repo only | Administration: Read, Environments: Read | Stephen |
 
-The `shared` root runs in the production job, behind its approval. The bootstrap command needs one short-lived token on Stephen's machine only, from the "Create Additional Tokens" template (User: API Tokens Edit); it is never stored in GitHub. With a separate staging account (D-47's open choice) the staging token is scoped to that account and zone instead, which removes the shared-account risk.
+The `shared` root runs in the production job, behind its approval. The bootstrap command needs one short-lived token on Stephen's machine only, from the "Create Additional Tokens" template (User: API Tokens Edit); it is never stored in GitHub. Staging shares the account (D-47's accepted risk, Stephen 2026-12-06), so both deploy tokens are account-wide.
 
 ## Out of scope
 The live check suite itself (OPS-0003); infrastructure modules (INFRA-0002).
