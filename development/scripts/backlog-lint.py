@@ -367,6 +367,96 @@ def check_template(keys: frozenset[str]) -> list[Finding]:
     return out
 
 
+# ------------------------------------------------- references and cycles
+
+
+def decision_ids(decisions_text: str) -> frozenset[str]:
+    return frozenset(re.findall(r"^### (D-\d+) ", decisions_text, flags=re.M))
+
+
+def open_question_rows(oq_text: str) -> dict[str, bool]:
+    """Each OQ id in the table, and whether it is still open (not Closed)."""
+    rows = {}
+    for m in re.finditer(r"^\|\s*(OQ-\d+)\s*\|(.*)$", oq_text, flags=re.M):
+        rows[m.group(1)] = not re.search(r"\bClosed\b", m.group(2))
+    return rows
+
+
+def planned_ids(epics: dict[str, str]) -> frozenset[str]:
+    """Ids an epic file names for its own prefix (epics/<PREFIX>.md)."""
+    out: set[str] = set()
+    for prefix, text in epics.items():
+        out.update(re.findall(r"\b" + re.escape(prefix) + r"-\d{4}\b", text))
+    return frozenset(out)
+
+
+def check_refs(
+    stories: list[Story], decisions: frozenset[str], questions: dict[str, bool], planned: frozenset[str]
+) -> list[Finding]:
+    out = []
+    by_id: dict[str, list[str]] = {}
+    for s in stories:
+        if s.id:
+            by_id.setdefault(s.id, []).append(s.rel)
+    for sid, rels in by_id.items():
+        if len(rels) > 1:
+            for rel in rels:
+                others = ", ".join(r for r in rels if r != rel)
+                out.append(Finding(rel, "duplicate-id", f"{sid} is also the id of {others}"))
+    for s in stories:
+        for dep in s.depends_on:
+            if dep not in by_id and dep not in planned:
+                prefix = dep.split("-")[0]
+                out.append(Finding(s.rel, "depends-on", f"{dep} is neither a story nor planned in {EPICS}/{prefix}.md"))
+        for d in s.decisions:
+            if d not in decisions:
+                out.append(Finding(s.rel, "decision", f"{d} has no ### {d} heading in {DECISIONS}"))
+        for q in s.blocked_by_oq:
+            if q not in questions:
+                out.append(Finding(s.rel, "open-question", f"{q} has no row in {OPEN_QUESTIONS}"))
+    return out
+
+
+def written(stories: list[Story]) -> dict[str, Story]:
+    """Stories by id; the first file wins when an id is duplicated (a finding)."""
+    out: dict[str, Story] = {}
+    for s in stories:
+        if s.id and s.id not in out:
+            out[s.id] = s
+    return out
+
+
+def find_cycles(stories: list[Story]) -> list[Finding]:
+    """Every depends_on cycle among written stories, each reported once."""
+    by_id = written(stories)
+    state: dict[str, int] = {}
+    path: list[str] = []
+    cycles: set[tuple[str, ...]] = set()
+
+    def visit(sid: str) -> None:
+        state[sid] = 1
+        path.append(sid)
+        for dep in by_id[sid].depends_on:
+            if dep not in by_id:
+                continue
+            if state.get(dep) == 1:
+                cyc = path[path.index(dep) :]
+                k = cyc.index(min(cyc))
+                cycles.add(tuple(cyc[k:] + cyc[:k]))
+            elif dep not in state:
+                visit(dep)
+        path.pop()
+        state[sid] = 2
+
+    for sid in sorted(by_id):
+        if sid not in state:
+            visit(sid)
+    out = []
+    for cyc in sorted(cycles):
+        out.append(Finding(by_id[cyc[0]].rel, "cycle", " -> ".join(cyc + (cyc[0],))))
+    return out
+
+
 # ------------------------------------------------------------------- shell
 
 
@@ -431,6 +521,12 @@ def main(argv: list[str]) -> int:
     try:
         texts = {rel: read_text(root, rel) for rel in (DECISIONS, OPEN_QUESTIONS, STORY_TEMPLATE, PLAN_TEMPLATE, READINESS)}
         story_files = markdown_files(root, STORIES, findings)
+        epics = {}
+        for rel, data in markdown_files(root, EPICS, []):
+            try:
+                epics[rel.rsplit("/", 1)[-1][: -len(".md")]] = data.decode("utf-8")
+            except UnicodeDecodeError:
+                raise UsageError(f"{rel}: not UTF-8") from None
         plan_files = [(r, d) for r, d in markdown_files(root, PLANS, findings) if r != PLAN_TEMPLATE]
     except UsageError as e:
         print(f"backlog-lint: {e}", file=sys.stderr)
@@ -447,6 +543,12 @@ def main(argv: list[str]) -> int:
         findings.extend(check_story(rel, fm))
         stories.append(to_story(rel, fm))
     parse_files(plan_files, findings)
+
+    questions = open_question_rows(texts[OPEN_QUESTIONS])
+    planned = planned_ids(epics)
+    findings.extend(check_refs(stories, decision_ids(texts[DECISIONS]), questions, planned))
+    cycles = find_cycles(stories)
+    findings.extend(cycles)
 
     for f in sorted(set(findings)):
         print(f)
