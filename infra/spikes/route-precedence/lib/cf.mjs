@@ -8,11 +8,15 @@
 //   guard <host> <zone>                                 read-only: refuse if anything non-spike serves host
 //   dns-create <host> <zone>                            proxied AAAA 100:: marked as the spike's
 //   teardown <host> <zone> <polyphony|all>              delete spike routes, Workers, domain, DNS
+//   wait-empty <host> <zone> <attempts> <seconds>       read-only: poll until nothing at all serves host
+//   inventory <host> <zone> <out.json>                  read-only: full inventory to a local file;
+//                                                       prints only the projection (lib/project.mjs)
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { POLYPHONY_WORKERS, LAYOUTS, ROUTESETS, routesFor } from "./routes.mjs";
-import { conflicts, DNS_MARK, SPIKE_PREFIX } from "./guard.mjs";
+import { conflicts, presence, DNS_MARK, SPIKE_PREFIX } from "./guard.mjs";
+import { project } from "./project.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -91,15 +95,7 @@ async function preflight(host, zone) {
   for (const d of domains) show(d.hostname, `${d.service} (${d.environment ?? "production"})`);
 
   console.log("\n## Rules that can act before or around a route");
-  const phases = [
-    "http_request_dynamic_redirect",
-    "http_request_transform",
-    "http_request_late_transform",
-    "http_request_origin",
-    "http_config_settings",
-    "http_request_redirect",
-  ];
-  for (const phase of phases) {
+  for (const phase of PHASES) {
     const r = await api("GET", `/zones/${zid}/rulesets/phases/${phase}/entrypoint`);
     if (!r.ok) { show(phase, r.status === 404 ? "(no rules)" : `(could not read: HTTP ${r.status})`); continue; }
     const rules = r.result?.rules ?? [];
@@ -118,22 +114,83 @@ async function preflight(host, zone) {
   show("URL normalization", norm.ok ? `type=${norm.result.type} scope=${norm.result.scope}` : `(could not read: HTTP ${norm.status})`);
 }
 
-async function guard(host, zone) {
+// What is on `host` now: its DNS records plus a wildcard one level up (which
+// serves the host today if no explicit record exists), the zone's Custom
+// Domains and its Workers routes.
+async function hostState(host, zone) {
   const zid = await zoneId(zone);
   const account = env("CLOUDFLARE_ACCOUNT_ID");
   const records = await must("GET", `/zones/${zid}/dns_records?name=${encodeURIComponent(host)}`);
-  // A wildcard record one level up (`*.<parent>`) serves the host today if
-  // no explicit record exists; a spike record would silently shadow it.
   const wildcard = `*.${host.split(".").slice(1).join(".")}`;
   const wild = (await must("GET", `/zones/${zid}/dns_records?name=${encodeURIComponent(wildcard)}`)).filter((r) => String(r.name).startsWith("*."));
   records.push(...wild);
   const domains = await must("GET", `/accounts/${account}/workers/domains?zone_name=${encodeURIComponent(zone)}`);
   const routes = await must("GET", `/zones/${zid}/workers/routes`);
-  const found = conflicts(host, { records, domains, routes });
+  return { records, domains, routes };
+}
+
+async function guard(host, zone) {
+  const found = conflicts(host, await hostState(host, zone));
   if (found.length) {
     throw new Error(`${host} is already served by something the spike did not create; refusing to deploy:\n  ${found.join("\n  ")}`);
   }
   console.log(`${host}: nothing but the spike serves it; safe to deploy`);
+}
+
+const scale = () => Number(process.env.SPIKE_TIME_SCALE ?? 1);
+const nap = (seconds) => new Promise((r) => setTimeout(r, seconds * 1000 * scale()));
+
+// Polls until nothing at all is on `host`: after a teardown, Cloudflare
+// removes a Custom Domain's DNS record a little later, and the next
+// layout's guard would refuse it.
+async function waitEmpty(host, zone, attempts, seconds) {
+  let found = [];
+  for (let i = 0; i < Number(attempts); i++) {
+    found = presence(host, await hostState(host, zone));
+    if (!found.length) {
+      console.log(`${host}: empty${i ? ` after ${i} poll(s)` : ""}`);
+      return;
+    }
+    if (i + 1 < Number(attempts)) await nap(Number(seconds));
+  }
+  throw new Error(`${host} is still not empty:\n  ${found.join("\n  ")}`);
+}
+
+const PHASES = [
+  "http_request_dynamic_redirect",
+  "http_request_transform",
+  "http_request_late_transform",
+  "http_request_origin",
+  "http_config_settings",
+  "http_request_redirect",
+];
+
+// The full inventory goes to a runner-local file; only the projection is
+// printed, because CI logs are public (D-06).
+async function inventory(host, zone, out) {
+  const zid = await zoneId(zone);
+  const account = env("CLOUDFLARE_ACCOUNT_ID");
+  const wildcard = `*.${host.split(".").slice(1).join(".")}`;
+  const inv = { zone, host, wildcard, dns: {}, rules: {}, settings: {} };
+  for (const name of new Set([zone, host, wildcard])) {
+    inv.dns[name] = (await must("GET", `/zones/${zid}/dns_records?name=${encodeURIComponent(name)}`))
+      .filter((r) => String(r.name).toLowerCase() === name.toLowerCase())
+      .map(({ type, name: n, content, proxied, comment }) => ({ type, name: n, content, proxied, comment }));
+  }
+  inv.routes = (await must("GET", `/zones/${zid}/workers/routes`)).map(({ pattern, script }) => ({ pattern, script }));
+  inv.domains = (await must("GET", `/accounts/${account}/workers/domains?zone_name=${encodeURIComponent(zone)}`)).map(({ hostname, service }) => ({ hostname, service }));
+  for (const phase of PHASES) {
+    const r = await api("GET", `/zones/${zid}/rulesets/phases/${phase}/entrypoint`);
+    inv.rules[phase] = r.ok ? { status: 200, rules: (r.result?.rules ?? []).map(({ action, enabled, expression }) => ({ action, enabled, expression })) } : { status: r.status };
+  }
+  const pr = await api("GET", `/zones/${zid}/pagerules`);
+  inv.pageRules = pr.ok ? { status: 200, list: pr.result.map(({ status, targets }) => ({ status, targets })) } : { status: pr.status };
+  const https = await api("GET", `/zones/${zid}/settings/always_use_https`);
+  inv.settings.always_use_https = https.ok ? { status: 200, value: https.result.value } : { status: https.status };
+  const norm = await api("GET", `/zones/${zid}/url_normalization`);
+  inv.settings.url_normalization = norm.ok ? { status: 200, type: norm.result.type, scope: norm.result.scope } : { status: norm.status };
+  writeFileSync(out, JSON.stringify(inv, null, 2));
+  console.log(project(inv).join("\n"));
 }
 
 async function dnsCreate(host, zone) {
@@ -167,6 +224,9 @@ async function teardown(host, zone, scope) {
     }
   }
   for (const name of names) {
+    // Read first, so a teardown of a clean host only reads.
+    const exists = await api("GET", `/accounts/${account}/workers/scripts/${name}/settings`);
+    if (exists.status === 404) { console.log(`Worker ${name} not present`); continue; }
     const r = await api("DELETE", `/accounts/${account}/workers/scripts/${name}?force=true`);
     if (r.ok) console.log(`deleted Worker ${name}`);
     else if (r.status === 404) console.log(`Worker ${name} not present`);
@@ -206,9 +266,11 @@ const commands = {
   guard: () => guard(...args),
   "dns-create": () => dnsCreate(...args),
   teardown: () => teardown(...args),
+  "wait-empty": () => waitEmpty(...args),
+  inventory: () => inventory(...args),
 };
 if (!commands[command]) {
-  console.error("usage: node lib/cf.mjs render|preflight|guard|dns-create|teardown ...");
+  console.error("usage: node lib/cf.mjs render|preflight|guard|dns-create|teardown|wait-empty|inventory ...");
   process.exit(2);
 }
 try {
