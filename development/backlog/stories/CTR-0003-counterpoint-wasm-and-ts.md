@@ -14,7 +14,7 @@ paths:
   - crates/counterpoint/schema/**
   - Cargo.toml
   - development/scripts/check.sh
-depends_on: [CTR-0004]
+depends_on: [CTR-0004, INFRA-0003]
 decisions: [D-03, D-04, D-16, D-24, D-25, D-35]
 blocked_by_oq: []
 acceptance:
