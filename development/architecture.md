@@ -39,7 +39,8 @@ polyphony/
     packages/testkit/      fakes for bindings, claim builders for tests
     workers/cadence/  workers/fermata/  workers/overture/
     workers/motif-echo/  workers/motif-tonic/  workers/motif-job-ranker/
-  (no infra/ in v1: routes and bindings live in each wrangler.jsonc; account steps are HUMAN items, D-28)
+  infra/                   OpenTofu: DNS, zone settings, Access, Turnstile, email, storage, per environment (D-47);
+                           Workers' routes and bindings stay in each wrangler.jsonc
 ```
 
 ## Dependency rules
