@@ -178,14 +178,29 @@ security_given_a_story_or_plan_the_lint_cant_read_when_the_gate_runs_then_it_fai
     b="$(backlog planfm)"
     printf '# Plan with no frontmatter\n' >"$b/$PLANS/TST-0002.md"
     expect_finding "$b" "^$PLANS/TST-0002\.md: frontmatter: "
+    given "a control character (C0, DEL, C1 such as U+0085) or a Unicode line or paragraph separator inside a value, quoted or not"
+    then_ "each fails naming the line: YAML would break the line there or refuse it"
+    local cp quote
+    for cp in 0001 001b 007f 0085 009b 2028 2029; do
+        for quote in '' '"'; do
+            b="$(backlog "ctrl-$cp-${#quote}")"
+            python3 -I -c '
+import sys
+p, cp, q = sys.argv[1], int(sys.argv[2], 16), sys.argv[3]
+s = open(p, encoding="utf-8").read()
+open(p, "w", encoding="utf-8").write(s.replace("title: First story", "title: " + q + "First" + chr(cp) + "story" + q, 1))
+' "$b/$STORIES/TST-0001-first.md" "$cp" "$quote"
+            expect_finding "$b" "^$STORIES/TST-0001-first\.md: frontmatter: line 5: .*U\+${cp^^}"
+        done
+    done
 }
 
 security_given_a_file_folder_or_symlink_that_isnt_a_markdown_story_or_plan_when_the_gate_runs_then_it_fails() {
     local b d
-    given "a non-Markdown file, a folder or a symlink (tracked or not) in stories/ or plans/"
+    given "a non-Markdown file, a folder or a symlink (tracked or not) in stories/, plans/ or epics/"
     when "the lint runs"
     then_ "each fails naming it: nothing in those folders hides from the lint"
-    for d in "$STORIES" "$PLANS"; do
+    for d in "$STORIES" "$PLANS" development/backlog/epics; do
         b="$(backlog "txt-${d##*/}")"
         printf 'notes\n' >"$b/$d/notes.txt"
         expect_finding "$b" "^$d/notes\.txt: unexpected-file: "
@@ -237,10 +252,10 @@ EOF
 
 security_given_a_paths_glob_the_overlap_check_cant_reason_about_when_the_gate_runs_then_it_fails() {
     local b g i=0
-    given "a paths glob with ? [ ] { } or a backslash, a leading or trailing slash, an empty, . or .. segment, ** inside a segment, or nothing at all"
+    given "a paths glob with ? [ ] { } or a backslash, a leading or trailing slash, an empty, . or .. segment, ** inside a segment, nothing at all, or whitespace at either end of it or of a segment"
     when "the lint runs"
     then_ "each fails instead of being treated as no overlap"
-    for g in 'm/f?.md' 'm/f[ab].md' 'm/fa].md' 'm/{a,b}.md' 'm/a}.md' 'm/a\b.md' '/m/a.md' 'm/a/' 'm//a.md' 'm/./a.md' 'm/../a.md' 'm/a**/b' '""'; do
+    for g in 'm/f?.md' 'm/f[ab].md' 'm/fa].md' 'm/{a,b}.md' 'm/a}.md' 'm/a\b.md' '/m/a.md' 'm/a/' 'm//a.md' 'm/./a.md' 'm/../a.md' 'm/a**/b' '""' '" m/a.md"' '"m/a.md "' '"m/ a.md"'; do
         i=$((i + 1))
         b="$(backlog "glob-$i")"
         story "$b" TST-0005 5 Platform "$g"
@@ -256,6 +271,16 @@ security_given_a_hand_edit_inside_the_generated_table_or_its_markers_removed_whe
     b="$(backlog handedit)"
     replace_in "$b/$READINESS" "| 0 | TST-0001 First story | now |" "| 0 | TST-0001 First story | whenever |"
     expect_finding "$b" "^$READINESS: table-drift: "
+    given "readiness.md is a symlink to a file elsewhere, with a stale table"
+    then_ "the lint fails naming it, and --write refuses and doesn't write through the link"
+    b="$(backlog readinesslink)"
+    replace_in "$b/$READINESS" "| 0 | TST-0001 First story | now |" "| 0 | TST-0001 First story | whenever |"
+    mv "$b/$READINESS" "$SCRATCH/elsewhere.md"
+    cp "$SCRATCH/elsewhere.md" "$SCRATCH/elsewhere.before"
+    ln -s "$SCRATCH/elsewhere.md" "$b/$READINESS"
+    expect_finding "$b" "^$READINESS: readiness: .*symlink"
+    expect_finding "$b" "^$READINESS: readiness: .*symlink" -- --write
+    cmp -s "$SCRATCH/elsewhere.md" "$SCRATCH/elsewhere.before" || fail "--write wrote through the symlink"
     given "the begin marker, the end marker, or both removed, or a marker repeated"
     then_ "each fails naming the markers, and --write refuses to guess"
     b="$(backlog nobegin)"
@@ -314,6 +339,13 @@ given_a_story_missing_a_required_field_when_the_lint_runs_then_it_fails() {
     b="$(backlog emptysecurity)"
     replace_in "$b/$STORIES/TST-0002-second.md" $'security:\n  - "Given an attacker, when they try, then it fails closed"' "security: []"
     expect_finding "$b" "^$STORIES/TST-0002-second\.md: bad-value: security"
+    given "an empty or blank quoted item in acceptance, tasks or security"
+    then_ "each fails naming the story and the field"
+    b="$(backlog emptyitems)"
+    replace_in "$b/$STORIES/TST-0002-second.md" $'security:\n' $'security:\n  - ""\n'
+    replace_in "$b/$STORIES/TST-0001-first.md" $'acceptance:\n' $'acceptance:\n  - "  "\n'
+    replace_in "$b/$STORIES/TST-0001-first.md" $'tasks:\n' $'tasks:\n  - ""\n'
+    expect_finding "$b" "^$STORIES/TST-0002-second\.md: bad-value: security has an empty item" "^$STORIES/TST-0001-first\.md: bad-value: acceptance has an empty item" "^$STORIES/TST-0001-first\.md: bad-value: tasks has an empty item"
 }
 
 given_a_template_with_a_field_the_lint_doesnt_know_when_the_lint_runs_then_it_fails() {
@@ -459,6 +491,11 @@ given_a_plan_for_a_story_that_doesnt_exist_or_missing_a_template_heading_when_th
     b="$(backlog planround)"
     replace_in "$b/$PLANS/TST-0001.md" "plan_round: 1" "plan_round: one"
     expect_finding "$b" "^$PLANS/TST-0001\.md: plan: .*plan_round"
+    given "a plan template with no ## heading"
+    then_ "it fails naming the template: plans would be checked against nothing"
+    b="$(backlog plantemplate)"
+    sed -i 's/^## /### /' "$b/$PLANS/TEMPLATE.md"
+    expect_finding "$b" "^$PLANS/TEMPLATE\.md: template: "
     given "a plan with an extra heading (such as Changes during build)"
     then_ "it passes"
     b="$(backlog planextra)"
@@ -489,9 +526,12 @@ flow-number|acceptance:\n  - "the first story does its thing"|acceptance: [1.5]
 flow-date|tasks:\n  - do the thing|tasks: [2026-12-06]
 date|title: First story|title: 2026-12-06
 item-date|  - do the thing|  - 2026-12-06
+datetime|title: First story|title: 2026-12-06T10:00:00Z
+equals|title: First story|title: =
+merge|title: First story|title: <<
 EOF
     b="$(backlog yaml-quoted)"
-    replace_in "$b/$STORIES/TST-0001-first.md" "  - do the thing" $'  - "runbook: sources, cadence"\n  - "and #![forbid(unsafe_code)]"\n  - "yes"\n  - "true"\n  - "1.5"\n  - "2026-12-06"'
+    replace_in "$b/$STORIES/TST-0001-first.md" "  - do the thing" $'  - "runbook: sources, cadence"\n  - "and #![forbid(unsafe_code)]"\n  - "yes"\n  - "true"\n  - "1.5"\n  - "2026-12-06"\n  - "="\n  - "<<"'
     replace_in "$b/$STORIES/TST-0001-first.md" "title: First story" 'title: "2026-12-06"'
     expect_clean "$b"
 }
