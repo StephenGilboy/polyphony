@@ -59,6 +59,21 @@ Each term belongs to a bounded context (D-31): Contract (Counterpoint), Gateway 
 | **Contract version** | `ContractVersion`, `CONTRACT_VERSION` | The Counterpoint semver a manifest declares. Two Contract versions are compatible when they are in the same compatibility class: equal major from 1.0, equal major and minor for 0.y, identical for 0.0.z. The rule is symmetric (not Cargo's one-way caret). Cadence refuses a Motif whose version is not compatible with its own. |
 | **Visible tools** | `visible_tools` | The Tools a Scope set may see: from manifests with a compatible Contract version, whose required Scope the set allows, in Tool name order. |
 
+## Site
+
+Overture's words (D-31, D-80 to D-89).
+
+| Term | Code identifier | Meaning |
+| --- | --- | --- |
+| **Home page** | | `/`. Leads with connecting your own agent; the chat is the fallback (D-80). |
+| **Connection page** | | `/connect`. The MCP URL, per-client steps, the Scopes that exist and how the lockdown works, with the Public Tools read live (OVT-0004). |
+| **Markdown twin** | | The same page as Markdown, for agents, built from the same page model as the HTML (D-80). |
+| **Chat** | | `/chat`. A browser conversation with a Workers AI model that reads Public Tools through PublicChat (D-82). |
+| **Chat session** | `ChatSession` | What passing Turnstile once gives a chat visitor: a short-lived signed `__Host-` cookie. Not a Grant, and carries no Scopes (D-83). |
+| **PublicChat** | `PublicChat` | Cadence's RPC entrypoint for Overture, whose Scope set is always the Public scope (D-82). |
+| **Model list** | `MODEL_LIST` | The models the chat offers: callable Workers AI models and disabled entries for other providers (D-85). |
+| **Daily cap** | `DailyCap` | The per-model limit on chat requests and tokens per day, held in a Durable Object counter (D-29, D-83). |
+
 ## Process
 
 | Term | Meaning |

@@ -325,3 +325,64 @@ The D-30 rule (`src/domain/` imports nothing from `src/shell/`, `cloudflare:*`, 
 - **Stephen's review is the boundary.** The content source's README carries a checklist (no people, no internal names, nothing that answers a security question, nothing about where he is or when) that he works through before approving a production publish.
 - The abuse-case catalogue gains a family for this, walked for every Profile story.
 *Why:* a public profile that a model can query exhaustively is a reconnaissance tool if it carries the details pretexting relies on; leaving them out of the schema removes them rather than filtering them.
+
+## 2026-12-06 Overture
+
+Overture is the Site context (D-31): the home page, the connection page and the public chat on `stephengilboy.com`. Stephen's direction for it: agents are first class, and a web interface exists only where it helps; Motifs that render interactive UI inside a visitor's own AI client are the model to follow.
+
+### D-80 Overture serves the home page, and the home page is for connecting an agent [DECIDED 2026-12-06 by Stephen; mechanics PROPOSED; amends D-14]
+*Stephen's choice:* Overture owns `/`, and the page leads with connecting your own agent; the chat is the fallback for people without one.
+- **What the home page says, in order:** what this is (Stephen's personal MCP server) in one or two sentences; the MCP URL with a copy button and "add it to your agent"; what a connected agent can ask; how the lockdown works, in short (Scopes, expiry, revocation, last used), linking to `/connect` for the full story; then "no agent? use the chat". Links to other parts of the host come from config, not from this repo.
+- **Paths (amends D-14):** Overture's routes are `/` (exact), `/connect*`, `/chat*`, `/llms.txt` and `/.well-known/ai-catalog.json` (D-81). Everything else on the host stays outside this repo's concern. INFRA-0001's route table gains these rows; an exact route on `/` must not catch other paths, and the spike's check proves it.
+- **Agents read the same pages:** every page has a Markdown twin, served for `Accept: text/markdown` and at the same path with `.md`, built from the same page model as the HTML, so the two can't say different things. `/llms.txt` lists the pages and the MCP URL.
+- **No JavaScript needed** to read any page or connect an agent; the copy button is an enhancement. Only the chat needs scripts.
+*Why:* the product's first Visitor story (V1) is connecting an AI client; a home page that leads with it says what the project is about. Markdown twins mean an agent that fetches the site gets the facts without scraping HTML.
+
+### D-81 Agents can discover the server: MCP Server Card and AI Catalog [PROPOSED 2026-12-06]
+Overture serves `/.well-known/ai-catalog.json` linking Polyphony's MCP Server Card (SEP-2127, Final, Extensions Track). The card describes the remote endpoint, supported protocol versions, name, description, repository and website, and **lists no Tools**, as the extension requires: what a client sees depends on its Scopes and is only ever learned live from `tools/list`. Where the card is hosted (the extension recommends `<MCP URL>/server-card`, which is Cadence's path) is settled by OVT-0002's plan against the extension's current discovery document; if Cadence serves it, it is static JSON built from config, with no access decision in it. Both documents carry public metadata only, open CORS, cache headers and a rate limit.
+*Why:* clients and registries are starting to configure themselves from cards; being discoverable is part of "agents are first class". Leaving Tools out keeps the card from becoming a second, stale source of truth about access.
+
+### D-82 The chat reaches Tools through Cadence's public entrypoint, fixed to the Public scope [PROPOSED 2026-12-06; answers OQ-01]
+Cadence exposes a second RPC entrypoint, `PublicChat` (a `WorkerEntrypoint`), on a service binding that only Overture holds. It lists and calls Tools exactly as the MCP endpoint does, through the same Counterpoint functions, with one difference: its Scope set is not an argument and not a token. It is Counterpoint's Public scope set, computed inside Cadence. Claims it signs carry a reserved Subject (`site:overture-chat`) and Grant (`chat`) so Motifs and logs can tell chat calls apart. It honours Lockdown (D-37) like every other path. Overture never holds a token, never sees claims, and never talks to a Motif directly.
+Chat visitors give no email (OQ-01 default kept); they pass Turnstile (D-83).
+*Why:* the binding is the capability, and the capability is exactly what any verified Visitor already gets, so a Fermata token for Overture would add a credential to protect and rotate without narrowing anything. Keeping the Scope set inside Cadence means no Overture bug can widen it. D-38 still holds: the model can at most read public material.
+*Alternatives:* a Fermata client-credentials Grant for Overture (a stored secret and a refresh path for no extra limit); Overture speaking MCP over HTTP to `/mcp` (a public round trip and a token anyway).
+
+### D-83 Chat sessions, limits and the cap [PROPOSED 2026-12-06; applies D-29, D-38, OQ-05]
+- **Session.** A visitor passes Turnstile once per chat session. Overture then sets a `__Host-` cookie (HttpOnly, Secure, SameSite=Strict, Path=/chat) holding an HMAC-signed session id and expiry; the key is a Worker secret. The session lasts a short time set in config and is never renewed silently.
+- **Every chat request** must carry the cookie, an `Origin` equal to the page's own, and `Content-Type: application/json`; anything else is refused before any model or Tool call.
+- **Limits, all in config outside the repo (D-06):** requests per session and per hashed client IP (Workers Rate Limiting binding); characters per message; turns of history accepted; Tool calls per turn; output tokens per answer. A request over any limit is refused or trimmed before the model runs.
+- **Cap (D-29).** One Durable Object holds today's requests and tokens per model and refuses past the daily cap before calling the model. Refusals say so plainly and point to `/connect`.
+*Why:* the chat is the only place anyone can make us spend without verifying an email; every limit sits before the paid call.
+
+### D-84 The chat keeps no transcripts [PROPOSED 2026-12-06; applies D-39]
+The conversation lives only in the visitor's page and is sent with each turn (within D-83's limits). Overture stores no message text, Tool arguments or answers. Its one log line per turn holds request id, hashed session id, model, token counts, Tools called, outcome and duration. The page says so in one line beside the input.
+*Why:* least data for the shortest time (D-39): nothing stored means nothing to leak, erase or govern. The cost is that abusive content can't be reviewed after the fact; the limits and cap bound abuse without it.
+
+### D-85 The dropdown offers several Workers AI models and shows others it can't call [DECIDED 2026-12-06 by Stephen; mechanics PROPOSED; answers OQ-02, refines D-12]
+*Stephen's choice:* two to four Workers AI models are selectable; models from other providers are listed but disabled with "connect your own agent to use this model".
+- The list (model id, label, whether callable) is a domain constant in Overture, reviewed like code; a selectable model must support Tool calling. One fast model is the default. Each callable model has its own daily cap in config (D-29).
+- Disabled entries link to `/connect`. No call ever goes to a third-party provider; there is no AI Gateway route to one and no key for one.
+- Staging's live checks (OPS-0003) ask each selectable model one question that needs a Tool, so a model Cloudflare retires or breaks fails staging rather than production.
+*Why:* real choice at Workers AI cost, the counter cap (D-29) stays enough, and the disabled entries point people at the agent-first path.
+
+### D-86 Pages are rendered by pure functions; model output is built as text, never HTML [PROPOSED 2026-12-06; applies D-30, D-38]
+- Every page is server-rendered: a pure function turns a page model into HTML (and Markdown, D-80), with escaping on by default. Static assets ship with the Worker (Workers static assets).
+- **Headers** come from one module: a CSP with no inline script or style and no `eval` (`default-src 'self'`; Turnstile's origin only where the chat needs it), `frame-ancestors 'none'`, HSTS, `nosniff`, a strict referrer policy and a narrow permissions policy.
+- **The chat page** is one ES module, no framework. Answers stream as Server-Sent Events of plain text. The page builds what it shows with DOM nodes and `textContent` only, never `innerHTML`, from a small Markdown subset (paragraphs, lists, emphasis, inline and block code, links). A link becomes live only if its host is on the allowlist in config and it is `https`; anything else shows as text. No images, ever.
+- **Accessibility is a gate:** WCAG 2.2 AA, axe on every page in light and dark and at phone width, streamed answers announced through a polite live region, every colour pair contrast-tested.
+*Why:* D-38 says rendering is where injected text could become active; building nodes from text closes that by construction, and pure render functions are testable without a browser.
+
+### D-87 The Grants page belongs to Fermata [PROPOSED 2026-12-06; refines V3 and the OVT outline]
+Seeing and revoking your own Grants (V3, O2) needs the email sign-in session, which only Fermata has. So FER-0005 serves the page under Fermata's paths, and Overture links to it from `/` and `/connect`. Fermata's pages use Overture's stylesheet and tokens, served at an Overture path on the same origin, so the site looks like one site without the two Workers sharing code or cookies.
+*Why:* a page that shows Grants should live with the session that proves whose they are; splitting it would mean passing Fermata's session to another Worker.
+
+### D-88 Look and feel comes from a design board Stephen approves [DECIDED 2026-12-06 by Stephen; the look itself is open]
+*Stephen's requirement:* the pages are laid out on a design board, and the look is chosen from what he can see, before any page story is built.
+- OVT-0001's plan starts from the approved board: its layout, colours and type become the page models and the token stylesheet. The board is not in this repo; the plan records what was chosen in words.
+- Whatever the look: light and dark from the system setting, colours as tokens in one stylesheet with every text and background pairing contrast-tested (D-86), touch targets at least 44 px, and pages that work at phone width.
+*Why:* a look agreed on from pictures saves a review round per page, and the agents building the pages get one reference instead of guessing.
+
+### D-89 Overture's chat will host Motif UIs as an MCP Apps host [PROPOSED 2026-12-06; direction only; depends on the MUI epic]
+Stephen likes Motifs rendering interactive UI inside the visitor's own client. When Motifs offer UIs as MCP Apps (`ui://` resources, the official extension), Overture's chat renders them the same way any MCP Apps host does: in a sandboxed iframe on a separate origin, talking to the page only through the extension's JSON-RPC over `postMessage`. A UI's Tool calls go through `PublicChat` (D-82) and D-83's limits, and only after a visitor's click. The details (sandbox origin, CSP for UI content, which UI actions are allowed) are OVT-0008's plan, against the extension's spec at that time.
+*Why:* one rendering path for Motif UIs in every host, ours included, instead of a web page per Motif.
