@@ -1,0 +1,36 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "overrides": [
+    {
+      "files": ["**/src/domain/**"],
+      "plugins": ["import"],
+      "rules": {
+        "import/no-commonjs": "error",
+        "import/no-dynamic-require": ["error", { "esmodule": true }],
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "regex": "(^|/)shell(/|$)",
+                "message": "Domain code must not import the shell (D-30)."
+              },
+              {
+                "regex": "(^|/)node_modules(/|$)",
+                "message": "Domain code must not reach into node_modules (D-30)."
+              },
+              {
+                "regex": "^(cloudflare|node):",
+                "message": "Domain code must not import the platform (D-30)."
+              },
+              {
+                "group": ["*", "!./**", "!../**", "!@polyphony/counterpoint"],
+                "message": "Domain code may import only domain code and @polyphony/counterpoint (D-30)."
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

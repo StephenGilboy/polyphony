@@ -1,0 +1,4 @@
+# Tracked binary files the gate allows, one exact repo-relative path per line.
+# gitleaks can't read most binaries, so each entry is a file a reviewer has
+# opened and checked holds no secret. Adding a line needs the same review as
+# code (FU-005). Empty on purpose: the repo has no binaries.

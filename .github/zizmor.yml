@@ -1,0 +1,10 @@
+# zizmor configuration for the gate (PLAT-0002). The gate passes this file
+# explicitly with --config, and runs with --no-ignores, so inline ignore
+# comments and other config files have no effect. The exact reviewed SHAs
+# of these two actions are enforced by development/scripts/lib/workflow-policy.mjs.
+rules:
+  forbidden-uses:
+    config:
+      allow:
+        - actions/checkout
+        - actions/setup-node
