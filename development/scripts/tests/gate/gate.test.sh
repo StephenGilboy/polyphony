@@ -594,6 +594,69 @@ given_domain_code_that_imports_the_shell_a_platform_or_an_sdk_when_the_gate_runs
         then_ "the lint step runs on it (not skipped as nothing to do) and fails"
         if out="$(gate_in "$ws2" --only edge-lint)"; then fail ".$ext was not linted: $out"; fi
         if grep -q "nothing to do" <<<"$out"; then fail ".$ext was skipped as nothing to do: $out"; fi
+        grep -Eq "no-restricted-imports" <<<"$out" || fail ".$ext refused for another reason: $out"
+    done
+}
+
+security_given_domain_code_hidden_from_or_escaping_the_lint_when_the_gate_runs_then_the_boundary_lint_still_fails() {
+    local case ws dom out
+    for case in ignored-dir gitignore-added eslintignore symlink require-cjs require-ts template-import variable-import; do
+        ws="$SCRATCH/escape-$case"
+        repo_copy "$ws"
+        dom="$ws/edge/workers/fx/src/domain"
+        mkdir -p "$dom" "$ws/edge/workers/fx/src/shell"
+        printf 'export const x = 1;\n' >"$ws/edge/workers/fx/src/shell/db.ts"
+        printf 'export const ok = 1;\n' >"$dom/ok.ts"
+        case "$case" in
+            ignored-dir)
+                given "domain code that imports the shell, force-added under a folder .gitignore hides (dist/)"
+                mkdir -p "$dom/dist"
+                printf 'import { x } from "../../shell/db";\nexport const y = x;\n' >"$dom/dist/a.ts"
+                ;;
+            gitignore-added)
+                given "domain code that imports the shell, which the same change adds to .gitignore"
+                printf 'import { x } from "../shell/db";\nexport const y = x;\n' >"$dom/hidden.ts"
+                printf 'edge/workers/fx/src/domain/hidden.ts\n' >>"$ws/.gitignore"
+                ;;
+            eslintignore)
+                given "domain code that imports the shell, plus an edge/.eslintignore listing it"
+                printf 'import { x } from "../shell/db";\nexport const y = x;\n' >"$dom/hidden.ts"
+                printf 'workers/fx/src/domain/hidden.ts\n' >"$ws/edge/.eslintignore"
+                ;;
+            symlink)
+                given "a symlink inside domain pointing at the shell, imported as if it were domain code"
+                ln -s ../shell "$dom/s"
+                printf 'import { x } from "./s/db";\nexport const y = x;\n' >"$dom/via-link.ts"
+                ;;
+            require-cjs)
+                given "a CommonJS domain file that requires the shell"
+                printf 'const { x } = require("../shell/db");\nmodule.exports = { y: x };\n' >"$dom/bad.cjs"
+                ;;
+            require-ts)
+                given "a TypeScript domain file that declares require and calls it"
+                printf 'declare const require: (m: string) => { x: number };\nexport const y = require("../shell/db").x;\n' >"$dom/bad.ts"
+                ;;
+            template-import)
+                given "a domain file that imports the shell through a template literal"
+                printf 'export const m = import(`../shell/db`);\n' >"$dom/bad.ts"
+                ;;
+            variable-import)
+                given "a domain file that imports a path held in a variable"
+                printf 'const p = "../shell/db";\nexport const m = import(p);\n' >"$dom/bad.ts"
+                ;;
+        esac
+        (cd "$ws" && git add -A && git add -f edge/workers/fx)
+        commit_all "$ws" "escape $case"
+        when "the edge-lint step runs"
+        then_ "it fails, naming the boundary rule, the module ban or the symlink ban"
+        if out="$(gate_in "$ws" --only edge-lint)"; then
+            printf '%s\n' "$out" | sed 's/^/      | /'
+            fail "boundary escaped by: $case"
+        fi
+        grep -Eq "no-restricted-imports|no-commonjs|no-dynamic-require|not allowed in domain code|symlinks are not allowed" <<<"$out" || {
+            printf '%s\n' "$out" | sed 's/^/      | /'
+            fail "$case refused for another reason"
+        }
     done
 }
 
@@ -655,6 +718,7 @@ scenarios=(
     given_node_or_pnpm_other_than_the_pins_when_the_gate_runs_then_it_fails
     given_an_edge_package_without_typecheck_or_test_scripts_when_the_gate_runs_then_it_fails
     given_domain_code_that_imports_the_shell_a_platform_or_an_sdk_when_the_gate_runs_then_the_boundary_lint_fails
+    security_given_domain_code_hidden_from_or_escaping_the_lint_when_the_gate_runs_then_the_boundary_lint_still_fails
     given_the_fetched_gate_when_the_network_is_gone_then_every_later_step_still_passes
     given_the_current_tree_when_the_whole_gate_runs_then_it_passes
 )
