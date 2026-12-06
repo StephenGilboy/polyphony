@@ -226,9 +226,12 @@ step_edge_test() {
     (cd "$ROOT/edge" && pnpm -r run test)
 }
 
+# Every file directly under .github/workflows/, whatever its extension or
+# case (the policy refuses anything that isn't .yml/.yaml), and every action
+# file anywhere, matched without regard to case.
 workflow_files() {
-    git ls-files -- '.github/workflows/*.yml' '.github/workflows/*.yaml' \
-        'action.yml' 'action.yaml' ':(glob)**/action.yml' ':(glob)**/action.yaml'
+    git ls-files -- ':(glob).github/workflows/*' ':(icase,glob)**/action.yml' ':(icase,glob)**/action.yaml' \
+        ':(icase)action.yml' ':(icase)action.yaml' | sort -u
 }
 
 step_workflows() {
@@ -246,8 +249,12 @@ step_workflows() {
     local f
     while IFS= read -r f; do files+=("$f"); done < <(workflow_files)
     ((${#files[@]} > 0)) || { echo "no workflows found"; return 1; }
-    "$BIN/zizmor" --offline --no-ignores --strict-collection --min-severity low \
-        --config .github/zizmor.yml "${files[@]}" || bad=1
+    local yaml=()
+    for f in "${files[@]}"; do [[ "$f" =~ \.ya?ml$ ]] && yaml+=("$f"); done
+    if ((${#yaml[@]} > 0)); then
+        "$BIN/zizmor" --offline --no-ignores --strict-collection --min-severity low \
+            --config .github/zizmor.yml "${yaml[@]}" || bad=1
+    fi
     node development/scripts/lib/workflow-policy.mjs "${files[@]}" || bad=1
     return "$bad"
 }

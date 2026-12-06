@@ -287,6 +287,12 @@ function main(argv) {
   }
   let problems = [];
   for (const file of argv) {
+    // Only lower-case .yml/.yaml files belong in .github/workflows/; anything
+    // else there is refused rather than guessed about (and isn't skipped).
+    if (isWorkflowPath(file) && !/\.ya?ml$/.test(file)) {
+      problems.push(`${file}: only .yml or .yaml files may sit in .github/workflows/`);
+      continue;
+    }
     try {
       const doc = readYaml(readFileSync(file, "utf8"), file);
       const isAction = !isWorkflowPath(file) && /^action\.ya?ml$/.test(basename(file));
