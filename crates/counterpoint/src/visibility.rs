@@ -25,7 +25,12 @@ use crate::version::CONTRACT_VERSION;
 /// assert_eq!(names, ["tonic.ask"]);
 /// ```
 pub fn visible_tools<'a>(manifests: &'a [ToolManifest], scopes: &ScopeSet) -> Vec<&'a ToolSpec> {
-    // Stub until the implementation commit.
-    let _ = (manifests, scopes, CONTRACT_VERSION);
-    Vec::new()
+    let mut tools: Vec<&ToolSpec> = manifests
+        .iter()
+        .filter(|m| m.contract().is_compatible_with(&CONTRACT_VERSION))
+        .flat_map(ToolManifest::tools)
+        .filter(|t| scopes.allows(t.required_scope()))
+        .collect();
+    tools.sort_by(|a, b| a.name().cmp(b.name()));
+    tools
 }
