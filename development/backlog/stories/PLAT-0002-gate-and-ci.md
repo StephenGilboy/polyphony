@@ -49,6 +49,8 @@ security:
   - "Given a change that tries to silence the secret scan (an inline allow comment, its own gitleaks config or ignore file, GITLEAKS_CONFIG) or puts the secret where gitleaks' defaults don't look (node_modules/, a lockfile, an image, a file named gitleaks.toml, inside an archive), when the gate runs, then it still fails"
   - "Given domain code that imports the shell, a platform module or an SDK, and tries to hide it (a lint directive, an ignore file, a force-added ignored path, a symlink, require() or a dynamic import()), when the gate runs, then the boundary lint still fails"
   - "Given a workflow file with an unusual name or extension under .github/workflows/, or a workflow lockfile, when the gate runs, then it is refused, not skipped"
+  - "Given domain code that imports the allowed package after planting it in a force-added node_modules/, or a source file with an upper-case extension, when the gate runs, then it fails"
+  - "Given a tracked binary file that gitleaks cannot read (an Office document, a jar, a zip or gzip under any name), when the gate runs, then it fails unless its path is on the reviewed binary allowlist"
 tasks:
   - check.sh with set -euo pipefail, named steps, timing per step, --fast
   - gitleaks, shellcheck and zizmor binaries pinned by version and sha256, fetched by the gate; gitleaks over tracked files and every branch commit
