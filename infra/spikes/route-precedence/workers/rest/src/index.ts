@@ -2,8 +2,14 @@
 // whatever serves the rest of the host. No bindings, no secrets, no state.
 const WORKER = "rest";
 
+// SPIKE_DEPLOY is a per-deploy nonce (run.sh passes it with --var) so the
+// run can tell this deploy's answers from a previous one's.
+interface Env {
+  SPIKE_DEPLOY?: string;
+}
+
 export default {
-  fetch(request: Request): Response {
+  fetch(request: Request, env: Env): Response {
     const url = new URL(request.url);
     const body = JSON.stringify({ worker: WORKER, method: request.method, path: url.pathname + url.search });
     return new Response(body, {
@@ -12,6 +18,7 @@ export default {
         "x-content-type-options": "nosniff",
         "cache-control": "no-store",
         "x-spike-worker": WORKER,
+        "x-spike-deploy": env.SPIKE_DEPLOY ?? "",
       },
     });
   },

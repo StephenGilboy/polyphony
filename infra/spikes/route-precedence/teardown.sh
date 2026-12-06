@@ -32,7 +32,7 @@ done
 
 echo "Plan for $host (zone $zone):"
 echo "  1. delete routes and Workers route-spike-{cadence,fermata,overture}"
-echo "  2. ./check.sh --expect-none $host  (stops here if anything still reaches them)"
+echo "  2. ./check.sh --expect-none $host, retried for up to 3 minutes (stops here if anything still reaches them)"
 echo "  3. delete route-spike-rest, its Custom Domain or route, and the spike's DNS record"
 echo "  4. verify no spike Worker, Custom Domain, route or DNS record is left"
 [[ $force != true ]] || echo "  (--force: step 2 failing does not stop steps 3 and 4)"
@@ -44,9 +44,16 @@ fi
 require_env CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID
 
 node "$spike_dir/lib/cf.mjs" teardown "$host" "$zone" polyphony
+# Route deletions take a while to reach the edge: retry the check every
+# 15 s for up to 3 minutes before treating it as a failure.
 echo "waiting 30s for route changes to reach the edge"
-sleep 30
-if ! "$spike_dir/check.sh" --expect-none "$host"; then
+nap 30
+none=false
+for attempt in $(seq 1 12); do
+  if "$spike_dir/check.sh" --expect-none "$host"; then none=true; break; fi
+  [[ $attempt -eq 12 ]] || { echo "something still reaches a stand-in; retrying in 15s ($attempt/12)"; nap 15; }
+done
+if [[ $none != true ]]; then
   if [[ $force != true ]]; then
     echo "error: something still reaches a Polyphony stand-in, or the host is unreachable; rest left in place to inspect." >&2
     echo "       After a failed deploy, re-run with --force to finish the teardown." >&2

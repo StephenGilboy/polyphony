@@ -13,10 +13,12 @@ paths:
   - requirements/decisions.md
   - requirements/open-questions.md
   - development/backlog/plans/INFRA-0001.md
+  - development/backlog/plans/INFRA-0001-ci-run.md
+  - .github/workflows/route-spike.yml
   - development/backlog/pr-notes/INFRA-0001.md
   - development/backlog/stories/INFRA-0001-route-precedence-spike.md
 depends_on: []
-decisions: [D-14, D-06, D-20]
+decisions: [D-14, D-06, D-20, D-47, D-15]
 blocked_by_oq: [OQ-08]
 acceptance:
   - "a written finding, with Cloudflare doc links, on whether a Worker route for a path beats a Custom Domain on the same host, and which wins between overlapping routes"
@@ -24,7 +26,8 @@ acceptance:
   - "a recommended routing table for D-14, naming the exact .well-known paths and which Worker owns each, or the fallback to mcp.stephengilboy.com, recorded as a proposed decision"
 tasks:
   - read Cloudflare docs on routes vs custom domains and route matching
-  - write the hello Workers and the route-precedence check; Stephen runs preflight.sh, then deploy.sh and check.sh for each layout and route set on the spike host, pastes the output, and runs teardown.sh, which verifies nothing is left (human gate)
+  - write the hello Workers and the route-precedence check; run.sh deploys, checks and tears down every layout and route set on the spike host from the temporary route-spike workflow, after Stephen approves its environment (human gate, D-47); Stephen runs bootstrap.sh once for the credential
+  - a follow-up PR writes FINDING.md's Observed sections, D-44 [PROPOSED] and the OQ-08 close-out from the run's report, removes route-spike.yml, and gets the code re-review; the story stays open until then
   - write the finding
 ---
 
