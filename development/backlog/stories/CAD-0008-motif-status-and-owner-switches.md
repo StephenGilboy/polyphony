@@ -31,6 +31,10 @@ security:
   - "Given any token, when a client calls a Tool named cadence.enable_motif or any other unlisted cadence Tool, then it is unknown and nothing changes"
   - "Given a Visitor token, when it asks for the status of a private Motif by name, then the answer is the same as for a Motif that doesn't exist"
   - "Given a Tool result or profile text telling the Owner's model to enable a Motif, when the model tries, then no Tool can do it"
+  - "Given cadence.disable_motif names cadence, an unknown Motif, a private Motif the caller can't see, or a look-alike name, when it is called, then it is refused and nothing changes"
+  - "Given the registry can't be written, when cadence.disable_motif is called, then it reports failure and never claims success"
+  - "Given someone without Stephen's own Cloudflare credentials, when they try the command-line path, then it is unreachable: no public route, no workers.dev, nothing in CI can run it"
+  - "Given the command-line path is used, when it changes a Motif, then the history records how = command line, and during Lockdown it changes the registry without lifting Lockdown"
   - "Given an attacker with a stolen Owner token, when they disable Motifs over and over, then each is logged, the history stays bounded, and the Owner re-enables from the command line"
   - "Given a Motif disabled through a Tool, when Lockdown is cleared later, then the Motif stays Disabled"
   - "Given a Motif bound under the name cadence, when Cadence starts, then the binding is refused and Cadence's own Tools are unaffected"
@@ -38,7 +42,7 @@ security:
 tasks:
   - "Cadence's own manifest and handlers in its domain and shell"
   - "add cadence:read and cadence:admin to Counterpoint's grantable scopes, with CTR-0005's tests"
-  - "command-line Disable and Enable through FER-0009's mechanism, and a runbook"
+  - "command-line Disable and Enable built like FER-0009's Lockdown command (the plan names the mechanism, e.g. a script run with Stephen's own credentials against a non-routable entrypoint), and a runbook"
 ---
 
 ## Intent

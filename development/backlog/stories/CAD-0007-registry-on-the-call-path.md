@@ -27,6 +27,8 @@ security:
   - "Given a token without a Motif's Scope, when it calls that Motif's Tool, then the answer is the same 403 whether the Motif is Online, Offline or Disabled"
   - "Given the registry can't be read and the isolate holds no snapshot, or one older than the maximum age, when a Tool call arrives, then Cadence refuses it with 503 instead of ignoring a possible Disabled flag"
   - "Given a Visitor sending calls built to fail (bad arguments, refused input, Tool errors), when they are answered, then the Motif's state does not move for anyone"
+  - "Given a Visitor whose calls time out by design, when the isolate breaker opens, then the effect stays within that isolate and ends at the capped cool-down or the next snapshot"
+  - "Given an open isolate breaker, when the registry says Disabled or the snapshot changes, then the breaker never re-enables a Motif and only narrows"
   - "Given a client that sends many calls to an Offline Motif, when they arrive, then none reaches the Motif and none writes to the registry"
   - "Given a Motif that answers slowly on purpose, when calls time out, then the isolate breaker opens for that Motif and other Motifs' calls are unaffected"
   - "Given a temporarily-unavailable answer, when the client reads it, then it names no internal reason, threshold or probe detail"

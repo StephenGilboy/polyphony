@@ -28,7 +28,7 @@ acceptance:
 security:
   - "Given a Motif that returns a huge or deeply nested manifest to the probe, when it is read, then it is refused by the size and depth limits before parsing finishes, and counted as a failed probe"
   - "Given a Motif that never answers, when the probe runs, then the probe ends at its timeout and the run still finishes for every other Motif"
-  - "Given anything other than Cadence's own code, when it tries to reach the registry Durable Object, then there is no route or binding that lets it"
+  - "Given anything other than Cadence's own code or the Owner's command-line path (CAD-0008), when it tries to reach the registry Durable Object, then there is no route or binding that lets it"
   - "Given a probe or Owner action, when it is stored or logged, then it holds no Subject, Grant, token, Tool arguments or result text"
   - "Given a Motif's probe error carries internal detail, when it is stored as a reason, then only a reason code is kept and the detail goes to the log"
   - "Given many Disable and Enable actions or probe runs, when they are stored, then storage grows only by the bounded history"
@@ -37,7 +37,7 @@ security:
 tasks:
   - "MotifRegistry Durable Object: snapshot, fold events through Counterpoint, bounded history"
   - "scheduled handler: probe every MOTIF_* binding in parallel with a timeout"
-  - "Owner Disable and Enable as RPC methods on the Durable Object, reached only from Cadence's code (no HTTP route)"
+  - "Owner Disable and Enable as RPC methods on the Durable Object, reached only from Cadence's code and the command-line path (no public route)"
   - "wrangler.jsonc: Durable Object binding, migration, Cron Trigger per environment; config keys for thresholds"
 ---
 
@@ -46,7 +46,7 @@ Cadence knows, from one shared place, whether each Motif is up, without asking i
 
 ## Notes
 - D-60 chose a Cron Trigger over a Durable Object alarm because the trigger is declared in config; the plan may revisit with a reason.
-- Workers Cron Triggers run at most once a minute; if that is too coarse, call outcomes cover the gap.
+- Workers Cron Triggers run at most once a minute; if that is too coarse, the isolate breakers cover the gap (FU-064 if not enough).
 - The registry is per environment (D-46): `polyphony-cadence-<environment>`'s own Durable Object namespace.
 
 ## Out of scope

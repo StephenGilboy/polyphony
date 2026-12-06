@@ -22,7 +22,7 @@ acceptance:
   - "Given an Online Motif, when a probe fails, then it becomes Degraded with the probe's reason"
   - "Given a Degraded Motif, when failed probes reach the opening threshold, then it becomes Offline"
   - "Given an Offline Motif, when a probe succeeds, then it becomes Degraded, and it becomes Online only after the closing threshold of successful probes"
-  - "Given any state, when the Owner disables a Motif, then it is Disabled, and no probe or call outcome moves it out"
+  - "Given any state, when the Owner disables a Motif, then it is Disabled, and no probe or isolate breaker moves it out"
   - "Given a Disabled Motif, when the Owner enables it, then it becomes Offline with a probe due at once"
   - "Given a probe whose manifest is malformed, names another Motif or has an incompatible Contract version, then it counts as a failed probe with that reason"
   - "Given a successful probe whose manifest digest differs from the last accepted one, then the transition records manifest_changed"

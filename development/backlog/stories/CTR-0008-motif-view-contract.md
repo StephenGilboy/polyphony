@@ -34,6 +34,7 @@ security:
   - "Given a UI resource that declares any connect, resource, frame or base-URI domain, or any permission, when it is checked, then it is refused"
   - "Given a view URI that differs from a listed one by case, a trailing slash, percent-encoding, a query, a fragment or a look-alike character, when it is resolved, then it is not found"
   - "Given a Scope set that sees no Tool naming a view, when it asks to read the view, then it is refused the same way as for a view that doesn't exist"
+  - "Given HTML with a CSP meta tag that is weaker (connect-src *, an outside host) or a second, laxer meta tag, when it is checked, then it is refused"
   - "Given a UI resource larger than the limit, or HTML holding a refused character, when it is checked, then it is refused before anything else reads it"
   - "Given an app-only Tool, when its Scope is checked, then the rule is exactly the same as for any Tool"
 tasks:

@@ -17,7 +17,7 @@ decisions: [D-64, D-61, D-62, D-63, D-30, D-32, D-35, D-38]
 blocked_by_oq: []
 acceptance:
   - "cadence.motifs names a view, ui://cadence/motifs, that shows each Motif the caller can see with its state and when it last changed"
-  - "Given the Owner's Grant, when the view shows, then it also shows reasons and recent transitions, a Disable button that calls the app-only Tool, and for a Disabled Motif the command that enables it"
+  - "Given the Owner's Grant, when the view shows, then it also shows reasons and recent transitions, a Disable button that calls the app-only Tool, and for a Disabled Motif the enable command as static text from the public runbook"
   - "the view refreshes by calling cadence.motifs again, never by reaching anything else"
   - "the state is shown by text and shape as well as colour, and axe finds no WCAG 2.2 AA violation in light and dark host themes and at a phone width"
 security:
