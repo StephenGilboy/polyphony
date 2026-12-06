@@ -13,7 +13,7 @@ export PATH="$here/stub-edge:$PATH"
 export CLOUDFLARE_API_TOKEN=stub-token CLOUDFLARE_ACCOUNT_ID=stub-account
 export SPIKE_WRANGLER="$here/stub-edge/wrangler" SPIKE_TIME_SCALE=0
 export GITHUB_RUN_ID=77 GITHUB_RUN_ATTEMPT=1
-unset CI GITHUB_ACTIONS STUB_EDGE_SWAP STUB_EDGE_DOWN STUB_WRANGLER_FAIL STUB_WRANGLER_NO_NONCE STUB_DNS_LAG
+unset CI GITHUB_ACTIONS SPIKE_CHECK STUB_EDGE_SWAP STUB_EDGE_DOWN STUB_EDGE_UNREACHABLE STUB_EDGE_ORIGIN_DOWN STUB_WRANGLER_FAIL STUB_WRANGLER_NO_NONCE STUB_DNS_LAG
 passed=0 failed=0
 then_() { local outcome=$1; shift; if "$@"; then printf '  ok: %s\n' "$outcome"; passed=$((passed + 1)); else printf '  NOT OK: %s\n' "$outcome"; failed=$((failed + 1)); fi; }
 has() { grep -qE -- "$1" <<<"$out"; }
@@ -116,6 +116,15 @@ then_ "then the section says check.sh broke" report_has 'check.sh broke'
 then_ "then the run fails" test "$status" -ne 0
 then_ "then nothing is left" nothing_left
 
+printf '\nGiven check.sh dies part-way after printing a FAIL row but no summary line, when the run executes\n'
+world
+printf '#!/usr/bin/env bash\necho "KIND METHOD URL"\necho "assert GET https://x/mcp cadence rest FAIL"\nexit 1\n' >"$STUB_STATE/check-dies"
+chmod +x "$STUB_STATE/check-dies"
+SPIKE_CHECK=$STUB_STATE/check-dies run "$host" --yes
+then_ "then the section says check.sh broke" report_has 'check.sh broke \(exit 1\)'
+then_ "then the run fails" test "$status" -ne 0
+then_ "then nothing is left" nothing_left
+
 printf '\nGiven a deploy that breaks part-way, when the run executes\n'
 world
 STUB_WRANGLER_FAIL=fermata run "$host" --yes
@@ -162,6 +171,15 @@ CI=true run "$host" --yes
 then_ "then it refuses" has 'SPIKE_WRANGLER is a test hook'
 then_ "then it exits 2" test "$status" -eq 2
 then_ "then it made no API call" test ! -s "$STUB_STATE/api.log"
+
+printf '\nGiven a CI runner, when a test hook would swap check.sh\n'
+world
+unset SPIKE_WRANGLER
+CI=true SPIKE_CHECK=/bin/true SPIKE_TIME_SCALE='' run "$host" --yes
+then_ "then it refuses" has 'SPIKE_CHECK is a test hook'
+then_ "then it exits 2" test "$status" -eq 2
+then_ "then it made no API call" test ! -s "$STUB_STATE/api.log"
+export SPIKE_WRANGLER="$here/stub-edge/wrangler"
 
 printf '\n%d passed, %d failed\n' "$passed" "$failed"
 [[ $failed -eq 0 ]]

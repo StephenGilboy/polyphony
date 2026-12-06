@@ -133,8 +133,9 @@ probe_path() {
 }
 
 # Polls until every stand-in deployed in this layout answers its probe with
-# its own name and this deploy's nonce: every 10 s, up to 6 minutes (a
-# Custom Domain's certificate takes minutes). Prints seconds waited, or
+# its own name and this deploy's nonce: 37 polls 10 s apart, each probe
+# allowed 10 s, so 6 to 12 minutes in all (a Custom Domain's certificate
+# takes minutes). Prints seconds waited, or
 # "not ready". The nonce proves which Worker version answers, not that every
 # route has caught up; check.sh's second run 60 s later covers that.
 wait_ready() { # $1 layout, $2 nonce
@@ -193,7 +194,7 @@ run_section() { # $1 layout, $2 routeset
     result=$(sed -E 's/^route-precedence check: //; s/ \(host .*$//' <<<"$last")
   fi
   if [[ $ready == "not ready" ]]; then
-    title="not ready after 360 s (nonce never seen); $result"
+    title="not ready after 37 polls (nonce never seen); $result"
     failed_reason="layout $layout, $routeset never became ready"
   else
     title=$result

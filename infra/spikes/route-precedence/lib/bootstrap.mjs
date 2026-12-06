@@ -82,7 +82,7 @@ function environment(repo) {
 
 async function revokeCiTokens() {
   const tokens = [];
-  for (let page = 1; ; page++) {
+  for (let page = 1; page <= 20; page++) {
     const batch = await cf("GET", `/user/tokens?per_page=50&page=${page}`);
     tokens.push(...batch);
     if (batch.length < 50) break;
