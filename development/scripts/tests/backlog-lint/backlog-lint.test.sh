@@ -93,6 +93,12 @@ expect_clean() {
     ((rc == 0)) || { show "$out"; fail "lint exited $rc after --write"; }
 }
 
+# Prints a table cell with its \n and \uXXXX escapes turned into characters
+# (Python, not printf %b, which older bash reads without \u).
+unescape() {
+    python3 -I -c 'import sys; sys.stdout.write(sys.argv[1].encode("ascii").decode("unicode_escape"))' "$1"
+}
+
 # Replaces exact text in a file; the text must be there.
 replace_in() {
     python3 -I -c '
@@ -178,10 +184,10 @@ security_given_a_story_or_plan_the_lint_cant_read_when_the_gate_runs_then_it_fai
     b="$(backlog planfm)"
     printf '# Plan with no frontmatter\n' >"$b/$PLANS/TST-0002.md"
     expect_finding "$b" "^$PLANS/TST-0002\.md: frontmatter: "
-    given "a control character (C0, DEL, C1 such as U+0085) or a Unicode line or paragraph separator inside a value, quoted or not"
+    given "a control character (C0, DEL, C1 such as U+0085), a Unicode line or paragraph separator, or U+FFFE or U+FFFF inside a value, quoted or not"
     then_ "each fails naming the line: YAML would break the line there or refuse it"
     local cp quote
-    for cp in 0001 001b 007f 0085 009b 2028 2029; do
+    for cp in 0001 001b 007f 0085 009b 2028 2029 fffe ffff; do
         for quote in '' '"'; do
             b="$(backlog "ctrl-$cp-${#quote}")"
             python3 -I -c '
@@ -505,12 +511,12 @@ given_a_plan_for_a_story_that_doesnt_exist_or_missing_a_template_heading_when_th
 
 given_frontmatter_that_yaml_reads_differently_than_written_when_the_lint_runs_then_it_fails() {
     local b name old new
-    given "an unquoted value, list item or flow-list item containing ': ' or ' #', or one YAML reads as a boolean, a number or a date"
+    given "an unquoted value, list item or flow-list item containing ': ' or ' #', one YAML reads as a boolean, a number or a date, or one starting or ending in whitespace other than a space (U+00A0)"
     when "the lint runs"
     then_ "each fails naming the line; the same text in double quotes passes"
     while IFS='|' read -r name old new; do
         b="$(backlog "yaml-$name")"
-        replace_in "$b/$STORIES/TST-0001-first.md" "$(printf '%b' "$old")" "$(printf '%b' "$new")"
+        replace_in "$b/$STORIES/TST-0001-first.md" "$(unescape "$old")" "$(unescape "$new")"
         expect_finding "$b" "^$STORIES/TST-0001-first\.md: frontmatter: line [0-9]+"
     done <<'EOF'
 item-colon|  - do the thing|  - runbook: sources, cadence
@@ -529,9 +535,18 @@ item-date|  - do the thing|  - 2026-12-06
 datetime|title: First story|title: 2026-12-06T10:00:00Z
 equals|title: First story|title: =
 merge|title: First story|title: <<
+hex-signed|title: First story|title: +0x1F
+bin-signed|title: First story|title: +0b1
+hex-signed-empty|title: First story|title: +0x_
+float-dot-under|title: First story|title: .5_
+float-dot-under-mid|title: First story|title: .0_1
+flow-float-dot-under|tasks:\n  - do the thing|tasks: [.5_]
+nbsp-int|wave: 0|wave: 0\u00a0
+nbsp-text|title: First story|title: First story\u00a0
+nbsp-flow|tasks:\n  - do the thing|tasks: [\u00a0]
 EOF
     b="$(backlog yaml-quoted)"
-    replace_in "$b/$STORIES/TST-0001-first.md" "  - do the thing" $'  - "runbook: sources, cadence"\n  - "and #![forbid(unsafe_code)]"\n  - "yes"\n  - "true"\n  - "1.5"\n  - "2026-12-06"\n  - "="\n  - "<<"'
+    replace_in "$b/$STORIES/TST-0001-first.md" "  - do the thing" $'  - "runbook: sources, cadence"\n  - "and #![forbid(unsafe_code)]"\n  - "yes"\n  - "true"\n  - "1.5"\n  - "2026-12-06"\n  - "="\n  - "<<"\n  - "+0x1F"\n  - ".5_"'
     replace_in "$b/$STORIES/TST-0001-first.md" "title: First story" 'title: "2026-12-06"'
     expect_clean "$b"
 }
