@@ -7,11 +7,12 @@
 | 0 | PLAT-0001 workspace; INFRA-0001 route spike (human-gated) | now |
 | 1 | PLAT-0002 gate and CI | PLAT-0001 merged |
 | 2 | PLAT-0003 backlog lint; CTR-0001 contract types; PLAT-0005 open-source hygiene | PLAT-0002 merged |
-| 3 | PLAT-0004 merge scripts; CTR-0002 claims and signing; INFRA-0002 infrastructure as code; INFRA-0003 environment config | CTR-0001 merged (INFRA stories: PLAT-0002 merged) |
+| 3 | PLAT-0004 merge scripts; CTR-0002 claims and signing; INFRA-0002 infrastructure as code; INFRA-0003 environment config | CTR-0001 merged (INFRA stories: PLAT-0002 and INFRA-0001 merged) |
 | 4 | CTR-0004 call rules; INFRA-0004 deploy pipeline; INFRA-0005 staging behind Access | CTR-0002 merged (INFRA-0004: INFRA-0002 and 0003; INFRA-0005: INFRA-0002) |
 | 5 | CTR-0003 WASM and TS package | CTR-0004 merged |
 | 6 | MOT-0001 Echo | CTR-0003 merged |
-| 7 | CAD-0002 walking skeleton, deployed to staging; OPS-0003 live checks | MOT-0001 merged; INFRA-0004 and 0005 merged |
+| 7 | CAD-0002 walking skeleton, deployed to staging | MOT-0001, INFRA-0003, 0004 and 0005 merged |
+| 8 | OPS-0003 live checks | CAD-0002 merged |
 | next | CTR-0005 access policy, FER epic (FER-0007..0010 already written), OPS-0001, OPS-0002, then CAD-0003..0005, TON, OVT, JR | stories written from the epic outlines |
 
 At most two implementers at once (AGENTS.md), so waves 2 to 4 run two stories at a time; the INFRA stories touch no Counterpoint paths, so they fill the second slot while the Counterpoint chain runs one at a time.

@@ -17,6 +17,6 @@ Each question has a default the plan follows until it's answered, and the storie
 | OQ-11 | License. | Dual MIT / Apache-2.0, the Rust convention. | PLAT-0001 |
 | OQ-12 | Target date for the first public launch (Tonic live). | None. Thorough over fast. | None |
 | OQ-13 | Where should Polyphony's repo live? | **Closed: D-23**, `StephenGilboy/polyphony`. | none |
+| OQ-14 | Do Cloudflare Access and Polyphony's own OAuth discovery coexist on staging (Access sits in front of `/.well-known/*` and `/mcp`, and may answer 401s itself)? | Yes: Access admits the service token or Stephen first, then every request reaches the Workers unchanged; INFRA-0005 proves it with a real MCP client. If not, a Service Auth policy on the metadata paths; never Bypass. | INFRA-0005 |
 
 Mapping to the original architecture sketch: its seven open questions are OQ-01, OQ-02, OQ-03 (with D-10 for scope names), D-04 (claim signing), OQ-04, OQ-05 and OQ-07.
-| OQ-14 | Do Cloudflare Access and Polyphony's own OAuth discovery coexist on staging (Access sits in front of `/.well-known/*` and `/mcp`, and may answer 401s itself)? | Yes: Access admits the service token or Stephen first, then every request reaches the Workers unchanged; INFRA-0005 proves it with a real MCP client. If not, staging's metadata paths get an Access bypass for the service-token policy only. | INFRA-0005 |

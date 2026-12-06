@@ -15,30 +15,35 @@ paths:
   - development/scripts/tests/deploy/**
   - development/scripts/tests/gate/**
   - development/runbooks/bootstrap.md
+  - development/scripts/bootstrap/**
+  - development/live/hook/**
   - development/runbooks/deploy.md
   - development/scripts/repo-settings/**
 depends_on: [INFRA-0002, INFRA-0003]
-decisions: [D-46, D-47, D-15, D-20, D-06, D-35, D-42]
+decisions: [D-46, D-47, D-15, D-20, D-33, D-37, D-06, D-35, D-42]
 blocked_by_oq: []
 acceptance:
-  - "Given a merge to main, when the deploy workflow runs, then it applies staging's infrastructure, deploys every changed Worker to staging, runs the live checks, and stops at the production approval"
-  - "Given Stephen approves the production environment, when the job resumes, then the same commit is applied and deployed to production and the production smoke checks run"
-  - "Given a commit that failed staging's live checks, then it cannot be promoted"
-  - "Given a deploy run with nothing changed, then it changes nothing and says so"
-  - "Generated secrets (claim keys, peppers, staging's TOTP secret and backup codes) are created on first deploy and written only to Worker secrets; a later run leaves them alone"
-  - "The remaining human steps (creating the per-environment API tokens and the CI service token, approving production, enrolling production's TOTP secret) are each one documented command in the bootstrap runbook"
-  - "GitHub repo settings are applied from a committed file by an idempotent script, and a scheduled check fails if they drift"
+  - "Given a merge to main, when the deploy workflow runs, then it applies staging's infrastructure, deploys Workers to staging, runs the live-check hook, posts the production plan summary, and stops at the production approval"
+  - "Given the live-check hook, then it ships with a minimal probe (each staging host answers through Access with the CI token and refuses without it); OPS-0003 fills it later"
+  - "Given Stephen approves the production environment, when the job resumes, then it applies the saved plan he saw, deploys the same commit, and runs production's unauthenticated smoke checks"
+  - "Given a commit that failed staging's live checks, or one older than the newest commit that passed staging, then the production job refuses it; production runs in one concurrency group"
+  - "Given a Worker whose live version is already tagged with this commit SHA, then the deploy skips it; a run with nothing changed changes nothing and says so"
+  - "Generated secrets (claim keys, peppers, staging's TOTP secret and backup codes) are created on first deploy and written to Worker secrets, staging's TOTP secret also to the staging environment for the live checks; a later run leaves them alone"
+  - "The local bootstrap command creates the per-environment API tokens and the state key, generates production's TOTP secret and backup codes and shows them once to Stephen; approving production and running bootstrap are the only human steps"
+  - "GitHub repo settings live in a committed file; changes are applied by the bootstrap command or a job behind the production approval, and a weekly job with a read-only GitHub token fails if they drift"
 security:
   - "Given a pull request (including from a fork), when any workflow runs, then no deploy job runs and no environment secret is available"
   - "Given a branch other than main, when it tries to use the production environment, then GitHub refuses it"
-  - "Given the staging job, then it can read only staging's secrets; production's exist only in the production environment"
+  - "Given the staging job, then it holds only staging's environment secrets; production's are in the production environment, behind approval (the shared-account limit is D-47's accepted risk)"
+  - "Given any job not behind the production approval, then it cannot change repo settings, secrets or the production protection rule; drift checks use read-only tokens outside the gated environment"
   - "Given a deploy log, then no secret, token or generated key appears in it"
-  - "Given the workflow policy, then a deploy workflow is allowed only with on: push to main (and workflow_dispatch restricted to main), environment-scoped secrets, and the gate's other rules unchanged"
+  - "Given the workflow policy, then a deploy workflow is allowed only with on: push to main (and workflow_dispatch restricted to main), environment-scoped secrets, and every wrangler deploy carrying --env; the gate's other rules are unchanged"
 tasks:
   - deploy workflow with staging and production jobs (GitHub Environments, required reviewer on production)
   - workflow policy and zizmor config updated for the deploy workflow; fixtures for each refusal
-  - idempotent secret generation; repo-settings script and its drift check
-  - bootstrap and deploy runbooks
+  - idempotent secret generation; version tagging by commit SHA; repo-settings file, apply path and weekly drift check
+  - live-check hook with its minimal probe
+  - local bootstrap command; bootstrap and deploy runbooks
 ---
 
 ## Intent

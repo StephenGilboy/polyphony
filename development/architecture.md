@@ -39,7 +39,7 @@ polyphony/
     packages/testkit/      fakes for bindings, claim builders for tests
     workers/cadence/  workers/fermata/  workers/overture/
     workers/motif-echo/  workers/motif-tonic/  workers/motif-job-ranker/
-  infra/                   OpenTofu: DNS, zone settings, Access, Turnstile, email, storage, per environment (D-47);
+  infra/                   OpenTofu: DNS, Access, Turnstile, email, storage; roots staging, production, shared (D-47);
                            Workers' routes and bindings stay in each wrangler.jsonc
 ```
 

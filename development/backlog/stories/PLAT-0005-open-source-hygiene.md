@@ -30,8 +30,8 @@ tasks:
   - a hygiene test that fails if dependabot.yml enables auto-merge or drops an ecosystem
 ---
 
-## Notes on D-47
-The HUMAN repo-settings lines here become a committed settings file applied by INFRA-0004's script. If PLAT-0005 lands first, Stephen applies them by hand once and INFRA-0004 takes them over.
-
 ## Intent
 The public repo is easy to report problems to, stays up to date, and uses GitHub's own guards.
+
+## Notes on D-47
+The HUMAN repo-settings lines here become a committed settings file applied by INFRA-0004's bootstrap command. If PLAT-0005 lands first, Stephen applies them by hand once and INFRA-0004 takes them over.
