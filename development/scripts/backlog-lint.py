@@ -602,6 +602,45 @@ def check_overlap(stories: list[Story]) -> list[Finding]:
     return out
 
 
+# -------------------------------------------------------------------- plans
+
+
+def template_headings(plan_template_text: str) -> tuple[str, ...]:
+    return tuple(line.rstrip() for line in plan_template_text.split("\n") if line.startswith("## "))
+
+
+def check_plan(rel: str, fm: Frontmatter, headings: tuple[str, ...], story_ids: frozenset[str]) -> list[Finding]:
+    out = []
+
+    def bad(detail: str) -> None:
+        out.append(Finding(rel, "plan", detail))
+
+    name = rel.rsplit("/", 1)[-1]
+    m = re.fullmatch(r"([A-Z]{2,5}-\d{4})\.md", name)
+    if not m:
+        out.append(Finding(rel, "file-name", "a plan is named <ID>.md"))
+    f = fm.fields
+    for key in f:
+        if key not in ("story", "plan_round"):
+            bad(f"{key} is not a plan field (story, plan_round)")
+    story = f.get("story")
+    if not isinstance(story, str) or not STORY_ID.match(story):
+        bad("story: must name a story id")
+    else:
+        if m and story != m.group(1):
+            bad(f"story: {story} but the file is {name}")
+        if story not in story_ids:
+            bad(f"story {story} has no story file")
+    rnd = f.get("plan_round")
+    if not isinstance(rnd, int) or isinstance(rnd, bool) or rnd < 1:
+        bad("plan_round must be a whole number from 1")
+    lines = {line.rstrip() for line in fm.body.split("\n")}
+    for h in headings:
+        if h not in lines:
+            bad(f"missing the template heading {h}")
+    return out
+
+
 # ------------------------------------------------------------------- shell
 
 
@@ -687,7 +726,10 @@ def main(argv: list[str]) -> int:
     for rel, fm in parse_files(story_files, findings):
         findings.extend(check_story(rel, fm))
         stories.append(to_story(rel, fm))
-    parse_files(plan_files, findings)
+    headings = template_headings(texts[PLAN_TEMPLATE])
+    story_ids = frozenset(written(stories))
+    for rel, fm in parse_files(plan_files, findings):
+        findings.extend(check_plan(rel, fm, headings, story_ids))
 
     questions = open_question_rows(texts[OPEN_QUESTIONS])
     planned = planned_ids(epics)
