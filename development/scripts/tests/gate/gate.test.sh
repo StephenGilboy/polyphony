@@ -353,6 +353,45 @@ security_given_a_committed_file_with_a_secret_when_the_gate_runs_then_it_fails()
     if out="$(cd "$ws" && env -u CI development/scripts/check.sh --only secrets 2>&1)"; then fail "tracked secret passed: $out"; fi
 }
 
+security_given_a_pull_request_that_tries_to_silence_the_secret_scan_when_the_gate_runs_then_it_still_fails() {
+    local ws out case envcfg
+    printf '[extend]\nuseDefault = true\n\n[allowlist]\npaths = ['"'leak\\.txt'"']\n' >"$SCRATCH/allow-all.toml"
+    for case in inline config ignorefile env; do
+        ws="$SCRATCH/silence-$case"
+        envcfg=""
+        repo_copy "$ws"
+        case "$case" in
+            inline)
+                given "a secret on a line ending in a gitleaks:allow comment"
+                printf 'token = "%s" # gitleaks:allow\n' "$(fake_github_token)" >"$ws/leak.txt"
+                ;;
+            config)
+                given "a secret plus a root .gitleaks.toml that allowlists its file"
+                printf 'token = "%s"\n' "$(fake_github_token)" >"$ws/leak.txt"
+                printf '[extend]\nuseDefault = true\n\n[allowlist]\npaths = ['"'leak\\.txt'"']\n' >"$ws/.gitleaks.toml"
+                ;;
+            ignorefile)
+                given "a secret plus a .gitleaksignore"
+                printf 'token = "%s"\n' "$(fake_github_token)" >"$ws/leak.txt"
+                printf 'leak.txt:github-pat:1\n' >"$ws/.gitleaksignore"
+                ;;
+            env)
+                given "a secret, and GITLEAKS_CONFIG in the environment pointing at a config that allowlists it"
+                printf 'token = "%s"\n' "$(fake_github_token)" >"$ws/leak.txt"
+                envcfg="$SCRATCH/allow-all.toml"
+                ;;
+        esac
+        commit_all "$ws" "silence $case"
+        when "the secrets step runs"
+        then_ "it fails"
+        if out="$(cd "$ws" && env -u CI ${envcfg:+GITLEAKS_CONFIG="$envcfg"} development/scripts/check.sh --only secrets 2>&1)"; then
+            printf '%s\n' "$out" | sed 's/^/      | /'
+            fail "secret scan silenced by: $case"
+        fi
+        grep -Eqi "leaks found|gitleaks config files are not allowed" <<<"$out" || { printf "%s\n" "$out" | sed "s/^/      | /"; fail "failed for another reason"; }
+    done
+}
+
 security_given_a_tampered_tool_checksum_when_fetching_then_the_tool_is_refused() {
     local tool ws out
     for tool in gitleaks shellcheck zizmor; do
@@ -578,6 +617,7 @@ scenarios=(
     security_given_a_secret_added_then_removed_on_a_branch_when_the_gate_runs_in_ci_then_it_fails
     security_given_ci_and_no_base_commit_when_secrets_runs_then_it_fails_and_locally_it_says_so
     security_given_a_committed_file_with_a_secret_when_the_gate_runs_then_it_fails
+    security_given_a_pull_request_that_tries_to_silence_the_secret_scan_when_the_gate_runs_then_it_still_fails
     security_given_a_tampered_tool_checksum_when_fetching_then_the_tool_is_refused
     given_the_committed_ci_workflow_then_it_runs_the_gate_on_pull_requests_and_main_on_a_pinned_hosted_runner
     given_the_committed_workflows_when_the_gate_runs_then_they_pass_the_workflow_checks

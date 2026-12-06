@@ -208,13 +208,33 @@ step_shellcheck() {
     "$BIN/shellcheck" -x "${files[@]}"
 }
 
+# gitleaks with only the gate's own config: no inline gitleaks:allow, no
+# config or ignore file a pull request could add, none from the environment.
+gitleaks_gate() {
+    local noignore
+    noignore="$(mktemp -d)"
+    env -u GITLEAKS_CONFIG -u GITLEAKS_CONFIG_TOML "$BIN/gitleaks" "$@" \
+        --config "$ROOT/development/scripts/lib/gitleaks.toml" \
+        --ignore-gitleaks-allow --gitleaks-ignore-path "$noignore" \
+        --no-banner --redact --exit-code 1
+    local rc=$?
+    rmdir "$noignore"
+    return "$rc"
+}
+
 step_secrets() {
     need_tool gitleaks
-    local tree bad=0 base=""
+    local tree bad=0 base="" others f
+    others="$( { git ls-files -- ':(glob)**/.gitleaks.toml' ':(glob)**/.gitleaksignore' '.gitleaks.toml' '.gitleaksignore'
+        for f in .gitleaks.toml .gitleaksignore; do if [[ -e "$f" ]]; then echo "$f"; fi; done; } | sort -u)"
+    if [[ -n "$others" ]]; then
+        echo "gitleaks config files are not allowed outside development/scripts/lib/gitleaks.toml: $others"
+        bad=1
+    fi
     tree="$(mktemp -d)"
     # Tracked files only, so target/ and node_modules/ are never scanned.
     git ls-files -z | tar --null -T - -cf - | tar -xf - -C "$tree"
-    "$BIN/gitleaks" dir --no-banner --redact --exit-code 1 "$tree" || bad=1
+    gitleaks_gate dir "$tree" || bad=1
     rm -rf "$tree"
 
     if [[ "$(git rev-parse --is-shallow-repository)" == true ]]; then
@@ -246,7 +266,7 @@ step_secrets() {
         return "$bad"
     fi
     if [[ -n "$(git rev-list "$base..HEAD")" ]]; then
-        "$BIN/gitleaks" git --no-banner --redact --exit-code 1 --log-opts="$base..HEAD" . || bad=1
+        gitleaks_gate git --log-opts="$base..HEAD" . || bad=1
     fi
     return "$bad"
 }
