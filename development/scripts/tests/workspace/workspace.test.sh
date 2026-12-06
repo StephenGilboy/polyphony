@@ -73,13 +73,13 @@ pub fn denied(a: Option<u8>, b: Result<u8, ()>) -> u8 {
     a.unwrap() + b.expect("b")
 }
 RS
-    when "clippy runs on the workspace"
-    if out="$(cd "$ws" && cargo clippy -p probe --offline -q -- -D warnings 2>&1)"; then
+    when "clippy runs with no extra flags (so the denial comes from the workspace lints)"
+    if out="$(cd "$ws" && cargo clippy -p probe --offline -q 2>&1)"; then
         fail "clippy passed library code that unwraps"
     fi
     then_ "clippy denies unwrap_used, expect_used and panic"
-    for lint in unwrap_used expect_used panic; do
-        grep -q "clippy::$lint" <<<"$out" || fail "clippy output does not name clippy::$lint"
+    for lint in unwrap.used expect.used panic; do
+        grep -Eq "clippy::$lint" <<<"$out" || fail "clippy output does not name clippy::$lint"
     done
 
     given "the same calls inside #[cfg(test)]"
@@ -87,14 +87,16 @@ RS
 //! Probe.
 #[cfg(test)]
 mod tests {
-    #[test]
-    fn allowed_in_tests() {
-        let a: Option<u8> = Some(1);
-        let b: Result<u8, ()> = Ok(1);
+    fn sum(a: Option<u8>, b: Result<u8, ()>) -> u8 {
         if a == Some(0) {
             panic!("no");
         }
-        assert_eq!(a.unwrap() + b.expect("b"), 2);
+        a.unwrap() + b.expect("b")
+    }
+
+    #[test]
+    fn allowed_in_tests() {
+        assert_eq!(sum(Some(1), Ok(1)), 2);
     }
 }
 RS
@@ -108,8 +110,8 @@ RS
     if out="$(cd "$ws" && cargo build -p probe --offline -q 2>&1)"; then
         fail "unsafe code compiled"
     fi
-    then_ "the build fails on unsafe_code"
-    grep -q "unsafe_code" <<<"$out" || fail "error does not name unsafe_code"
+    then_ "the build fails on unsafe_code (forbidden by the workspace lints)"
+    grep -Eq "unsafe.code" <<<"$out" || fail "error does not name unsafe_code"
 }
 
 given_the_counterpoint_crate_when_built_for_wasm32_then_it_compiles() {
@@ -164,7 +166,6 @@ given_the_base_tsconfig_then_strictness_flags_are_on() {
 
     when "code that indexes without a check and sets an optional property to undefined is type-checked"
     mkdir -p "$probe"
-    trap 'rm -rf "$SCRATCH" "$probe"' EXIT
     printf '{ "extends": "../tsconfig.base.json", "include": ["probe.ts"] }\n' >"$probe/tsconfig.json"
     cat >"$probe/probe.ts" <<'TS'
 const xs: readonly number[] = [1];
@@ -208,7 +209,7 @@ PY
     workspace_copy "$ws"
     mkdir -p "$ws/crates/pinprobe/src"
     {
-        printf '[package]\nname = "pinprobe"\nversion = "0.0.0"\nedition.workspace = true\npublish = false\n\n[dependencies]\n'
+        printf '[package]\nname = "pinprobe"\nversion = "0.0.0"\nedition.workspace = true\npublish = false\n\n[lints]\nworkspace = true\n\n[dependencies]\n'
         for d in $deps; do [[ "$d" == proptest ]] || printf '%s.workspace = true\n' "$d"; done
         printf '\n[dev-dependencies]\nproptest.workspace = true\n'
     } >"$ws/crates/pinprobe/Cargo.toml"
@@ -229,9 +230,11 @@ given_a_different_pnpm_than_the_pin_when_installing_then_it_fails() {
     ' "$ws/edge/package.json"
     when "pnpm $pinned runs install"
     then_ "it fails instead of switching versions"
-    if (cd "$ws/edge" && pnpm install --frozen-lockfile --silent >/dev/null 2>&1); then
+    local out
+    if out="$(cd "$ws/edge" && pnpm install --frozen-lockfile 2>&1)"; then
         fail "install succeeded with a mismatched packageManager"
     fi
+    grep -q "configured to use 11.0.0 of pnpm" <<<"$out" || fail "failed for another reason: $out"
 }
 
 given_the_empty_workspace_then_format_and_lint_are_clean() {
