@@ -1,5 +1,6 @@
 ---
 id: CTR-0001
+context: Contract
 epic: CTR
 title: Counterpoint types - ids, Scopes, Tool manifests, contract version
 type: domain
@@ -12,7 +13,7 @@ paths:
   - crates/counterpoint/Cargo.toml
   - GLOSSARY.md
 depends_on: [PLAT-0002]
-decisions: [D-03, D-05, D-10, D-17]
+decisions: [D-03, D-05, D-10, D-17, D-35]
 blocked_by_oq: []
 acceptance:
   - "MotifId accepts lowercase ascii letters digits and underscores starting with a letter, up to 32 chars, and rejects anything else"
@@ -27,6 +28,12 @@ acceptance:
   - "every public type round-trips through serde_json unchanged (property test)"
   - "JSON Schema is exported for ToolManifest, Scope, ScopeSet and ToolName"
   - "visible_tools returns exactly the Tools whose required Scope the ScopeSet allows, from manifests compatible with CONTRACT_VERSION, in name order"
+security:
+  - "Given a manifest with a Tool or Motif name using uppercase, Unicode look-alikes or zero-width characters, when it is parsed, then it is rejected rather than normalised"
+  - "Given a manifest whose Tool requires a Scope belonging to another Motif, when it is parsed, then it is rejected with ScopeOutsideMotif"
+  - "Given a manifest larger than 64 KiB or an input schema nested deeper than 32 levels, when it is parsed, then it is rejected without panicking"
+  - "Given a Scope string with surrounding whitespace, a second colon or an empty verb, when it is parsed, then it is rejected"
+  - "Given any rejected input, when the error is displayed, then it echoes at most the first 64 characters of the input"
 tasks:
   - ids.rs - MotifId, ToolName, SubjectId, GrantId, RequestId, KeyId newtypes with TryFrom<&str> and Display
   - scope.rs - Scope, Verb, ScopeSet (BTreeSet-backed), intersection, allows
@@ -38,7 +45,7 @@ tasks:
   - schema export via schemars, written by a test-only binary to crates/counterpoint/schema/
 ---
 
-## Goal
+## Intent
 The vocabulary every other part speaks, with invalid values impossible to construct.
 
 ## Interface

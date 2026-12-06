@@ -24,6 +24,7 @@ Read before any story. These standards apply the four principles at the top of `
 
 ## Tests
 - Acceptance tests first, committed failing. Each pins one behaviour from an acceptance line and is named for it in domain words: TS `describe(<context and situation>)` / `it(<outcome>)`, Rust `given_..._when_..._then_...`. Given/When/Then where it fits (D-32). No coverage targets.
+- Stories at a trust boundary also have `security:` scenarios written from the attacker's side (D-35). Their tests are grouped (`describe("security: ...")`, Rust `mod security`) and written first like the rest.
 - No network in tests. Workers are tested with Vitest's Workers pool against real local D1, KV, Durable Objects and service bindings; only Turnstile, Email Sending and Workers AI are faked (D-27). Tests never read real secrets.
 - Property tests (proptest) for every invariant in Counterpoint and Job Ranker: scope intersection, claim round-trips, signature tamper detection, scoring monotonicity.
 - Security refusals are tested one by one: missing token, wrong audience, expired, revoked, wrong Scope, tampered claim, wrong Motif, replayed Sign-in link.
@@ -32,8 +33,9 @@ Read before any story. These standards apply the four principles at the top of `
 - One JSON log line per request: `request_id`, `subject` (SubjectId, never email), `grant_id`, `motif`, `tool`, `outcome`, `duration_ms`. A test proves tokens, emails and keys never appear.
 
 ## Git
-- One story = one branch `story/<ID>-<slug>` = one worktree = one PR.
-- Commits `<type>(<ID>): <what>`. No "wip". Docs and backlog may go to main directly; code only through `review-and-merge.sh`.
+- One story = one branch `story/<ID>-<slug>` = one worktree = one PR. The plan (`development/backlog/plans/<ID>.md`) is the first commit, then tests, then code (D-41).
+- Commits `<type>(<ID>): <what>`, type in plan, backlog, test, feat, fix, refactor, docs, chore. No "wip". These are branch commits; nothing is committed to `main` directly.
+- Every PR is squash-merged into one commit on `main`, with a message from `development/merge-message-template.md` (D-43). Story PRs merge only through `review-and-merge.sh`, which writes that message.
 - No force pushes to main. Never disable or cancel CI.
 
 ## Secrets

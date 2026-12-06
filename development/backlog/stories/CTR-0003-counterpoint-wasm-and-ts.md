@@ -1,5 +1,6 @@
 ---
 id: CTR-0003
+context: Contract
 epic: CTR
 title: Counterpoint for Workers - WASM wrapper and generated TS types
 type: edge
@@ -14,7 +15,7 @@ paths:
   - Cargo.toml
   - development/scripts/check.sh
 depends_on: [CTR-0004]
-decisions: [D-03, D-04, D-16, D-24, D-25]
+decisions: [D-03, D-04, D-16, D-24, D-25, D-35]
 blocked_by_oq: []
 acceptance:
   - "the TS package exposes signClaims, verifyClaims, authorizeCall, parseManifest, visibleTools, route, claimsForCall and lastUsedDue, with every decision made in WASM and no rule re-implemented in TS"
@@ -24,6 +25,11 @@ acceptance:
   - "TS types for ToolManifest, Scope, ScopeSet, ToolName and ScopeClaims are generated from the JSON Schema and gen:check fails when they drift"
   - "WASM errors surface in TS as a discriminated union with the same variant names as CounterpointError"
   - "testkit provides a test signing key pair and a claims builder that are importable only from test files"
+security:
+  - "Given a signature that verifies but a payload that fails a Counterpoint check, when verifyClaims runs, then it returns an error and never a claims object"
+  - "Given malformed input that makes the WASM error, when a TS caller passes it, then the caller gets an error value, the isolate keeps serving, and the input is not logged"
+  - "Given the signing key imported from a secret, when anything tries to export it, then exportKey fails because the key is non-extractable"
+  - "Given a production build of any Worker, when its bundle is inspected, then the testkit keys and claims builder are absent"
 tasks:
   - counterpoint-wasm crate with wasm-bindgen (pinned), JSON in and out
   - edge/packages/counterpoint wrapper and json-schema-to-typescript generation
@@ -32,7 +38,7 @@ tasks:
   - testkit package
 ---
 
-## Goal
+## Intent
 Workers use Counterpoint's rules without re-writing any of them.
 
 ## Notes

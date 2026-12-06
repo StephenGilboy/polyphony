@@ -1,5 +1,6 @@
 ---
 id: INFRA-0001
+context: Platform
 epic: INFRA
 title: Spike - can Polyphony's Workers own their paths on stephengilboy.com?
 type: spike
@@ -22,5 +23,5 @@ tasks:
   - write the finding
 ---
 
-## Goal
+## Intent
 Settle OQ-08 before Fermata and Overture pick their URLs, since the canonical MCP URL is the token audience and is painful to change later.

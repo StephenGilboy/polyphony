@@ -1,5 +1,6 @@
 ---
 id: MOT-0001
+context: Motif
 epic: CAD
 title: Echo - the stub Motif and Motif template
 type: edge
@@ -10,7 +11,7 @@ paths:
   - edge/workers/motif-echo/**
   - development/templates/motif/**
 depends_on: [CTR-0003]
-decisions: [D-02, D-03, D-04, D-17, D-25, D-27, D-30, D-32]
+decisions: [D-02, D-03, D-04, D-17, D-25, D-27, D-30, D-32, D-35]
 blocked_by_oq: []
 acceptance:
   - "manifest returns a ToolManifest for motif echo with one Tool echo.say requiring echo:read"
@@ -21,6 +22,12 @@ acceptance:
   - "wrangler.jsonc has workers_dev false and no routes"
   - "the template's src/domain imports nothing from src/shell, cloudflare:* or any SDK, and the lint rule fails the gate when it does"
   - "the Worker logs one JSON line per call with request id, subject, tool and outcome and no claims string"
+security:
+  - "Given a caller other than Cadence with a binding to Echo, when it calls without claims or with claims for another Motif, then the call is refused and nothing runs"
+  - "Given Tool arguments containing HTML, script tags or control characters, when echoed, then they come back as plain text content and the log line escapes them"
+  - "Given Tool arguments larger than 64 KiB, when called, then the call is refused with InvalidArguments before any processing"
+  - "Given valid claims for echo but a Tool name not in its manifest, when called, then the call is refused with NotFound"
+  - "Given claims with an unknown key id, when called, then the call is refused and the log line holds the key id but not the claims string"
 tasks:
   - WorkerEntrypoint class EchoMotif with manifest() and call(signedClaims, tool, argsJson)
   - verifying keys from a plain var (JSON list of kid and base64url public key), imported once per isolate as CryptoKeys
@@ -28,7 +35,7 @@ tasks:
   - copy as development/templates/motif with placeholders and a README
 ---
 
-## Goal
+## Intent
 The smallest real Motif, so the skeleton has something to call, and the template every later Motif starts from.
 
 ## Interface

@@ -1,5 +1,6 @@
 ---
 id: PLAT-0002
+context: Platform
 epic: PLAT
 title: The gate (check.sh) and CI on hosted runners
 type: platform
@@ -13,7 +14,7 @@ paths:
   - .github/workflows/**
   - .gitleaks.toml
 depends_on: [PLAT-0001]
-decisions: [D-15, D-16, D-06, D-21]
+decisions: [D-15, D-16, D-06, D-21, D-35]
 blocked_by_oq: []
 acceptance:
   - "check.sh runs fmt check, clippy -D warnings, cargo test, cargo doc, the wasm32 build, the edge typecheck and Vitest, and fails if any step fails"
@@ -24,6 +25,9 @@ acceptance:
   - "no workflow uses pull_request_target or a self-hosted runner label"
   - "workflow actions are pinned to full commit SHAs"
   - "the gate runs ESLint with a no-restricted-imports rule that forbids src/domain from importing src/shell, cloudflare:* or SDK packages"
+security:
+  - "Given a pull request from a fork, when its workflows run, then they have a read-only token and no repository secrets"
+  - "Given a change that adds a third-party action not pinned to a full SHA, when the gate runs, then it fails"
 tasks:
   - check.sh with set -euo pipefail, named steps, timing per step, --fast
   - gitleaks (pinned) over the working tree and the PR diff
@@ -31,7 +35,7 @@ tasks:
   - .github/workflows/check.yml with permissions read-all and SHA-pinned actions
 ---
 
-## Goal
+## Intent
 One command decides whether code may merge, and it runs the same locally and in CI, from the same pinned versions.
 
 ## Notes
