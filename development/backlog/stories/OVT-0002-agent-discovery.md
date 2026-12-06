@@ -9,7 +9,7 @@ branch: story/OVT-0002-discovery
 model_tier: mid
 paths:
   - edge/workers/overture/**
-  - edge/workers/cadence/src/shell/server-card.ts   # only if the plan puts the card on Cadence's path
+  - edge/workers/cadence/src/shell/**   # only if the plan puts the card on Cadence's path (handler and router)
 depends_on: [OVT-0001, CAD-0003]
 decisions: [D-06, D-14, D-35, D-42, D-80, D-81]
 blocked_by_oq: []
@@ -24,6 +24,7 @@ security:
   - "Given any request, then the card and catalog carry no Tool, Scope list, user data, internal host or secret"
   - "Given a flood of requests for discovery documents, then they are rate-limited and served from cache without touching Cadence's MCP handling or any Motif"
   - "Given a request with crafted Host or forwarding headers, then no URL in a document comes from a request header"
+  - "Given the card on Cadence's path, when a non-GET request, an encoded or dot-segment path, or a suffix on server-card arrives, then OAuth still applies and only the exact GET path is public"
   - "Given the card, when a client connects, then access still comes only from tools/list under the client's own Scopes (the card cannot widen anything)"
 tasks:
   - survey the Server Card extension's current schema and discovery document (D-42: record sources with dates)

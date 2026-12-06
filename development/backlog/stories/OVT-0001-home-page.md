@@ -15,6 +15,7 @@ blocked_by_oq: []
 acceptance:
   - "Given a visitor opens /, then the page leads with what this is, the MCP URL with a copy button, how to add it to an agent, what an agent can ask, how the lockdown works, and a link to the chat, in that order (D-80)"
   - "Given a request for / with Accept text/markdown, or for /index.md, then the Markdown twin says the same things as the HTML, built from the same page model"
+  - "responses that depend on Accept carry Vary: Accept, so a cache never gives Markdown to a browser or HTML to an agent"
   - "Given JavaScript is off, when a visitor reads / and copies the URL by hand, then nothing is missing but the copy button"
   - "the MCP URL and the links to the rest of the host come from environment config, so staging shows staging's URL"
   - "every response carries the headers from one security-headers module: a CSP with no inline script or style, frame-ancestors none, HSTS, nosniff, a strict referrer policy and a narrow permissions policy"
@@ -29,7 +30,7 @@ security:
   - "Given a request with a crafted Host or X-Forwarded-Host header, when a page renders, then no URL on the page comes from a request header"
   - "Given another site framing the page, then the browser refuses (frame-ancestors none)"
   - "Given a production build, when it is inspected, then no test fixture, preview banner or source map is served"
-  - "Given any response, then it sets no cookie"
+  - "Given any page outside /chat, then the response sets no cookie"
 tasks:
   - scaffold edge/workers/overture with src/domain (page models, render to HTML and Markdown, escaping) and src/shell (fetch handler, static assets, headers)
   - translate the approved design board into the token stylesheet and the home page model

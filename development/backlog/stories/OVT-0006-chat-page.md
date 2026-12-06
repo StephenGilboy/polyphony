@@ -25,7 +25,7 @@ security:
   - "Given model output containing HTML, script, an image, an iframe or a javascript: or data: link, when it renders, then it is plain text with no live link and nothing loads"
   - "Given model output with a link to a host not on the allowlist, or a look-alike host, then it shows as text"
   - "Given model output with bidirectional-override or zero-width characters, then they are shown visibly or removed, so text can't disguise a link"
-  - "Given the page's CSP, then no inline script, no eval and no third-party script but Turnstile's runs"
+  - "Given the page's CSP, then no inline script, no eval and no third-party script but Turnstile's runs, and Trusted Types refuse any HTML sink (the Turnstile sources are checked against Cloudflare's current docs)"
   - "Given the page, then it never writes the conversation to localStorage, sessionStorage or a cookie"
 tasks:
   - one ES module, no framework: picker, form, SSE reader, renderer

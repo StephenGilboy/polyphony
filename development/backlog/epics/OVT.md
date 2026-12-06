@@ -21,12 +21,12 @@ The Site context (D-31): the home page, the connection page and the public chat 
 | --- | --- | --- | --- | --- |
 | OVT-0001 | Overture Worker, the home page and Markdown twins | Site | top | INFRA-0001, INFRA-0003, the approved design board (HUMAN) |
 | OVT-0002 | Agent discovery: llms.txt, AI Catalog, MCP Server Card | Site | mid (top plan review) | OVT-0001, CAD-0003 |
-| OVT-0003 | Cadence's PublicChat entrypoint, fixed to the Public scope | Gateway | top | CAD-0003, CTR-0005 |
+| OVT-0003 | Cadence's PublicChat entrypoint, fixed to the Public scope | Gateway | top | CAD-0003, CAD-0004, CTR-0005 (FU-082, FU-084) |
 | OVT-0004 | The connection page, with Scopes and Tools read live | Site | top | OVT-0001, OVT-0003 |
 | OVT-0005 | Chat service: sessions, limits, cap and the Tool loop | Site | top | OVT-0003 |
 | OVT-0006 | Chat page: model picker, streaming, safe rendering | Site | top | OVT-0005 |
 | OVT-0007 | Overture on staging and production, with live checks | Site | top | OVT-0006, INFRA-0004, INFRA-0005, OPS-0003, TON-0005 |
-| OVT-0008 | Motif UIs in the chat, as an MCP Apps host | Site | top | OVT-0006 and the MUI epic |
+| OVT-0008 | Motif UIs in the chat, as an MCP Apps host | Site | top | OVT-0006 and the MUI epic (FU-085) |
 
 OVT-0001 and OVT-0003 can run in parallel (different Workers). OVT-0004 and OVT-0005 can run in parallel after OVT-0003. Overture's pages can go live before the chat: OVT-0007 may ship the pages first and the chat after, each behind its own production approval.
 

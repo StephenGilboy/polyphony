@@ -4,7 +4,7 @@ Each question has a default the plan follows until it's answered, and the storie
 
 | Id | Question | Default until answered | Blocks |
 | --- | --- | --- | --- |
-| OQ-01 | How does Overture's browser chat reach the Tools? Must a chat Visitor verify an email first? | **Answered by D-82 (proposed 2026-12-06):** through Cadence's `PublicChat` entrypoint, fixed to the Public scope; no email, Turnstile per session (D-83). Closes when Stephen accepts D-82. | OVT-0003, OVT-0005 |
+| OQ-01 | How does Overture's browser chat reach the Tools? Must a chat Visitor verify an email first? | **Answered by D-82 (proposed 2026-12-06):** through Cadence's `PublicChat` entrypoint, fixed to the Public scope; no email, Turnstile per session (D-83). Closes when Stephen accepts D-82. | none (D-82 is followed) |
 | OQ-02 | Which models go in the chat dropdown, and can non-Workers-AI models actually be called or only shown? | **Closed: D-85** (Stephen, 2026-12-06): two to four Workers AI models are selectable; other providers are shown, disabled. | none |
 | OQ-03 | How long does a Grant last? | 30 days for Visitors; 30 days for the Owner, since each new Owner Grant needs a TOTP code and a shorter life limits a stolen refresh token (D-34). Access tokens 1 hour; Sign-in links 15 minutes, single use. | FER-0001 |
 | OQ-04 | Which service sends the Sign-in link? | Cloudflare Email Service (Email Sending, public beta, Workers binding, needs Workers Paid). Send from `access@stephengilboy.com`; restrict the binding with `allowed_sender_addresses`. | FER-0003 |
