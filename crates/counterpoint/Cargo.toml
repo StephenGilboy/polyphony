@@ -1,0 +1,11 @@
+[package]
+name = "counterpoint"
+version = "0.0.0"
+description = "The contract between Cadence and every Motif."
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

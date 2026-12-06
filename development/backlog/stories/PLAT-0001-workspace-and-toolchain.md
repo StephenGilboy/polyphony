@@ -19,16 +19,20 @@ paths:
   - edge/package.json
   - edge/pnpm-workspace.yaml
   - edge/pnpm-lock.yaml
-  - edge/.npmrc
   - edge/tsconfig.base.json
   - .node-version
   - LICENSE-MIT
   - LICENSE-APACHE
   - .gitignore
   - .editorconfig
+  - development/scripts/tests/workspace/**
+  - development/backlog/plans/PLAT-0001.md
+  - development/backlog/pr-notes/PLAT-0001.md
+  - development/backlog/stories/PLAT-0001-workspace-and-toolchain.md
+  - development/backlog/stories/PLAT-0002-gate-and-ci.md
 depends_on: []
 decisions: [D-01, D-16, D-28, D-06]
-blocked_by_oq: [OQ-11, OQ-13]
+blocked_by_oq: [OQ-11]
 acceptance:
   - "cargo build --workspace succeeds offline after cargo fetch"
   - "clippy denies unwrap_used, expect_used and panic outside tests and forbids unsafe_code"
@@ -37,10 +41,11 @@ acceptance:
   - "tsconfig.base.json enables strict, noUncheckedIndexedAccess, exactOptionalPropertyTypes and verbatimModuleSyntax"
   - "Node and pnpm versions are pinned by .node-version and the packageManager field, and nothing else declares them"
 tasks:
-  - Cargo workspace (edition 2024, resolver 3), [workspace.lints], [workspace.dependencies] with serde, serde_json, thiserror, schemars, ed25519-dalek, base64, sha2, hmac, proptest pinned exactly
+  - Cargo workspace (edition 2024, resolver 3), [workspace.lints], [workspace.dependencies] with serde, serde_json, thiserror, schemars, ed25519-dalek, base64, sha2, hmac, proptest, wasm-bindgen pinned exactly
   - rust-toolchain.toml with wasm32-unknown-unknown target, rustfmt, clippy
   - empty counterpoint crate with a doc comment and #![forbid(unsafe_code)]
-  - pnpm workspace with savePrefix '' and tsconfig.base.json
+  - pnpm workspace with savePrefix '' in pnpm-workspace.yaml (pnpm no longer reads its settings from .npmrc), pmOnFail error, dependency build scripts blocked by default; tsconfig.base.json
+  - shell suite development/scripts/tests/workspace/ with one scenario per acceptance line, plus exact Rust pins and clean fmt/clippy
   - .node-version and packageManager pins
   - licences per OQ-11 default
 ---
