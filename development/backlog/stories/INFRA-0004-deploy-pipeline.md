@@ -53,5 +53,22 @@ Nobody deploys by hand: every merge goes to staging and is checked there, and pr
 - Replaces PLAT-0005's HUMAN repo-settings line with the repo-settings script (the settings themselves are unchanged).
 - Research (D-42): GitHub Environments protection rules and secret scoping on public repos, Cloudflare API token scoping, wrangler's non-interactive deploy and secret commands.
 
+## Credentials (names fixed here; values never in the repo)
+GitHub *Environment* secrets. Cloudflare API tokens have an expiry and the minimum permissions; "account" means the Polyphony Cloudflare account, "zone" means `stephengilboy.com`.
+
+| Secret | Environment | What it is | Minimum scope | Made by |
+|---|---|---|---|---|
+| `CLOUDFLARE_ACCOUNT_ID` | staging, production | account id (D-06 keeps it out of the repo) | n/a | Stephen copies it |
+| `CLOUDFLARE_API_TOKEN` | staging | API token `polyphony-deploy-staging` | Account: Workers Scripts Edit, D1 Edit, Workers KV Storage Edit, Workers R2 Storage Edit, Access: Apps and Policies Edit, Access: Service Tokens Edit, Turnstile Sites Edit, Account Settings Read. Zone: Workers Routes Edit, DNS Edit, Email Routing Rules Edit, Zone Read, Zone Settings Read | bootstrap |
+| `CLOUDFLARE_API_TOKEN` | production | API token `polyphony-deploy-production` | as staging, without the Access permissions (production has no Access app) | bootstrap |
+| `TF_STATE_R2_ACCESS_KEY_ID`, `TF_STATE_R2_SECRET_ACCESS_KEY` | staging, production | R2 S3 credentials | Object Read & Write on `polyphony-tfstate-<root>` only | bootstrap |
+| `TF_STATE_PASSPHRASE` | staging, production | OpenTofu state encryption key, one per root | n/a | bootstrap (generated) |
+| `CF_ACCESS_CLIENT_ID`, `CF_ACCESS_CLIENT_SECRET` | staging | Access service token `polyphony-ci-staging` | Service Auth on the staging Access app only | OpenTofu (INFRA-0005) |
+| `STAGING_TOTP_SECRET` | staging | staging Owner TOTP secret for live checks | n/a | first deploy (generated) |
+| `CLOUDFLARE_API_TOKEN_READONLY` | `drift` (no secrets beyond this, no reviewer) | API token `polyphony-drift-readonly` | the Read form of every permission above | bootstrap |
+| `GH_SETTINGS_READ_TOKEN` | `drift` | fine-grained GitHub token, this repo only | Administration: Read, Environments: Read | Stephen |
+
+The `shared` root runs in the production job, behind its approval. The bootstrap command needs one short-lived token on Stephen's machine only, from the "Create Additional Tokens" template (User: API Tokens Edit); it is never stored in GitHub. Staging shares the account (D-47's accepted risk, Stephen 2026-12-06), so both deploy tokens are account-wide.
+
 ## Out of scope
 The live check suite itself (OPS-0003); infrastructure modules (INFRA-0002).

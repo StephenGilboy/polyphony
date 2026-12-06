@@ -36,6 +36,6 @@ Anonymous internet clients; verified Visitors and their AI clients; a Visitor's 
 
 ## Accepted risks
 
-- Staging and production share one Cloudflare account and zone, so API tokens can't be truly scoped per environment (D-47). Mitigations: staging deploys only reviewed `main`, actions are SHA-pinned, tokens are minimal and expire, and staging Workers verify the `Cf-Access-Jwt-Assertion` JWT as defence in depth. The stronger alternative, staging in its own Cloudflare account on its own domain, is pending Stephen's choice.
+- Staging and production share one Cloudflare account and zone, so API tokens can't be truly scoped per environment (D-47). Mitigations: staging deploys only reviewed `main`, actions are SHA-pinned, tokens are minimal and expire, and staging Workers verify the `Cf-Access-Jwt-Assertion` JWT as defence in depth. Accepted by Stephen on 2026-12-06; a separate account and domain is not needed.
 - Claims replayed to the *same* Motif within their 30-second lifetime by something already inside the service-binding network. Reaching that position means Cloudflare-internal compromise; the short lifetime bounds it.
 - A released Owner Grant's refresh token works without a second factor until it expires (D-34). The lifetime and the panic button (D-37) bound it.
