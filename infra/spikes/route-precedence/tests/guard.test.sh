@@ -69,6 +69,16 @@ guard
 then_ "then it allows the deploy" test "$status" -eq 0
 then_ "then it only read" no_writes
 
+printf '\nGiven the DNS record that a spike Custom Domain created on %s (no spike comment), when the guard runs\n' "$host"
+api "[{\"type\":\"AAAA\",\"name\":\"$host\",\"content\":\"100::\",\"proxied\":true}]" "[{\"hostname\":\"$host\",\"service\":\"route-spike-rest\"}]" '[]'
+guard
+then_ "then it allows the next deploy (A exact after A prefix)" test "$status" -eq 0
+
+printf '\nGiven an unmarked DNS record on %s and a Custom Domain on another host, when the guard runs\n' "$host"
+api "[{\"type\":\"A\",\"name\":\"$host\",\"content\":\"192.0.2.1\",\"proxied\":true}]" '[{"hostname":"other.example.test","service":"route-spike-rest"}]' '[]'
+guard
+then_ "then it refuses" test "$status" -ne 0
+
 printf '\nGiven the guard sees the apex, when deploy.sh targets it with layout A\n'
 host=example.test
 api "[{\"type\":\"AAAA\",\"name\":\"example.test\",\"content\":\"2001:db8::1\",\"proxied\":true}]" '[]' '[]'

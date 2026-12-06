@@ -17,8 +17,13 @@ export function routeCoversHost(pattern, host) {
 // Returns one line per thing on `host` that the spike did not create.
 export function conflicts(host, { records, domains, routes }) {
   const found = [];
+  // A Workers Custom Domain creates its own DNS record. If the Custom Domain
+  // on this host belongs to a spike Worker, that record is the spike's too.
+  const spikeDomainHosts = new Set(
+    domains.filter((d) => String(d.service).startsWith(SPIKE_PREFIX)).map((d) => d.hostname.toLowerCase()),
+  );
   for (const r of records) {
-    if (r.comment !== DNS_MARK) found.push(`DNS ${r.type} ${r.name} (not created by the spike)`);
+    if (r.comment !== DNS_MARK && !spikeDomainHosts.has(String(r.name).toLowerCase())) found.push(`DNS ${r.type} ${r.name} (not created by the spike)`);
   }
   for (const d of domains) {
     if (d.hostname.toLowerCase() === host.toLowerCase() && !String(d.service).startsWith(SPIKE_PREFIX)) {
