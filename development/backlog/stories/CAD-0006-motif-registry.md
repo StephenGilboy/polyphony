@@ -20,7 +20,7 @@ acceptance:
   - "Given two bound Motifs, when the scheduled probe runs, then each Motif's manifest is fetched on its own with a timeout and its health is folded with Counterpoint and stored"
   - "Given one Motif that times out, when the probe runs, then the other Motif's result is still stored"
   - "Given a probe run, when it ends, then each state change is one structured log line with Motif, from, to and reason"
-  - "Given isolates report call outcomes, when the registry folds them, then reports are counts only and the state follows Counterpoint's fold"
+  - "Given the Owner disables or enables a Motif, when the registry records it, then the state follows Counterpoint's fold and the history keeps who and how"
   - "the registry snapshot can be read in one call and carries a version that increases on every change"
   - "wrangler.jsonc declares the Durable Object, its migration and the Cron Trigger in every environment, and the thresholds and cache time come from environment config, not code"
   - "development/architecture.md shows the registry as Cadence's storage"
@@ -29,13 +29,15 @@ security:
   - "Given a Motif that returns a huge or deeply nested manifest to the probe, when it is read, then it is refused by the size and depth limits before parsing finishes, and counted as a failed probe"
   - "Given a Motif that never answers, when the probe runs, then the probe ends at its timeout and the run still finishes for every other Motif"
   - "Given anything other than Cadence's own code, when it tries to reach the registry Durable Object, then there is no route or binding that lets it"
-  - "Given a call outcome report, when it is stored or logged, then it holds no Subject, Grant, token, Tool arguments or result text"
+  - "Given a probe or Owner action, when it is stored or logged, then it holds no Subject, Grant, token, Tool arguments or result text"
   - "Given a Motif's probe error carries internal detail, when it is stored as a reason, then only a reason code is kept and the detail goes to the log"
-  - "Given many outcome reports arriving at once, when the registry stores them, then storage grows only by the bounded history and counters, not per report"
+  - "Given many Disable and Enable actions or probe runs, when they are stored, then storage grows only by the bounded history"
+  - "Given the Durable Object errors partway through a probe run, when the run ends, then the previous snapshot stands whole and no half-written state is read"
+  - "Given staging or production, when anyone requests the scheduled handler over HTTP, then nothing runs; the local test path for Cron Triggers works only under wrangler dev"
 tasks:
   - "MotifRegistry Durable Object: snapshot, fold events through Counterpoint, bounded history"
   - "scheduled handler: probe every MOTIF_* binding in parallel with a timeout"
-  - "report endpoint for batched call outcomes (RPC on the Durable Object, no HTTP route)"
+  - "Owner Disable and Enable as RPC methods on the Durable Object, reached only from Cadence's code (no HTTP route)"
   - "wrangler.jsonc: Durable Object binding, migration, Cron Trigger per environment; config keys for thresholds"
 ---
 

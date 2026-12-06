@@ -17,12 +17,11 @@ decisions: [D-64, D-61, D-62, D-63, D-30, D-32, D-35, D-38]
 blocked_by_oq: []
 acceptance:
   - "cadence.motifs names a view, ui://cadence/motifs, that shows each Motif the caller can see with its state and when it last changed"
-  - "Given the Owner's Grant, when the view shows, then it also shows reasons and recent transitions, and Disable and Enable buttons that call the app-only Tools"
-  - "Given Enable is pressed, when the view asks for a code, then the code goes only into the cadence.enable_motif call and is not kept in the view"
+  - "Given the Owner's Grant, when the view shows, then it also shows reasons and recent transitions, a Disable button that calls the app-only Tool, and for a Disabled Motif the command that enables it"
   - "the view refreshes by calling cadence.motifs again, never by reaching anything else"
   - "the state is shown by text and shape as well as colour, and axe finds no WCAG 2.2 AA violation in light and dark host themes and at a phone width"
 security:
-  - "Given a Visitor's view, when it is rendered, then no Disable or Enable control exists in its markup, and calling those Tools from it is refused by Scope anyway"
+  - "Given a Visitor's view, when it is rendered, then the page shows no Disable control, and a Disable call sent from it anyway is refused by Scope (the view's HTML is the same for everyone, so the Scope check is the guard)"
   - "Given a Motif's reason text, when it is shown, then it is rendered as text"
   - "Given the view is read by a Grant that can see no Motif, when it shows, then it says so and reveals no Motif name"
 tasks:

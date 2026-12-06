@@ -22,10 +22,11 @@ decisions: [D-62, D-63, D-17, D-24, D-32, D-35, D-42]
 blocked_by_oq: []
 acceptance:
   - "a ToolSpec may carry a ui reference naming a view and a visibility of model, app or both, defaulting to both"
-  - "a Tool manifest lists its views, and every ui reference names a view in the same manifest"
+  - "a Tool manifest lists its views, each with the SHA-256 of its HTML, and every ui reference names a view in the same manifest"
   - "a view's URI is ui://<motif>/<view>, where motif is the manifest's Motif id and view uses the Motif id charset"
-  - "a UI resource has MIME type text/html;profile=mcp-app exactly, HTML text within the size limit, and no csp domains, permissions or domain"
+  - "a UI resource has MIME type text/html;profile=mcp-app exactly, HTML text within the size limit, no csp domains, permissions or domain, a CSP meta tag with default-src 'none' and connect-src 'none', and a SHA-256 equal to the one its manifest lists"
   - "view_scopes returns the Scopes of the Tools that name a view, and a Scope set may read a view only if it allows one of them"
+  - "a ToolSpec may carry the MCP annotations readOnlyHint and destructiveHint (from FU-011, if it has not landed)"
   - "the Contract version gains a minor version, and a manifest without views stays valid"
   - "the generated JSON Schemas and TypeScript types include the view fields"
 security:

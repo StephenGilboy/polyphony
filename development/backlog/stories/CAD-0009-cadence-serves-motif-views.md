@@ -4,7 +4,7 @@ context: Gateway
 epic: CAD
 title: Cadence serves Motif views - MCP Apps through the gateway
 type: security
-wave: null   # after CTR-0008, CTR-0003 and CAD-0002
+wave: null   # after CTR-0008, CTR-0003 and CAD-0007
 branch: story/CAD-0009-serve-views
 model_tier: top
 paths:
@@ -15,14 +15,14 @@ paths:
   - development/threat-model.md
   - development/review/abuse-cases.md
   - development/architecture.md
-depends_on: [CTR-0008, CTR-0003, CAD-0002]
-decisions: [D-62, D-63, D-02, D-04, D-24, D-25, D-30, D-32, D-35, D-38, D-42]
+depends_on: [CTR-0008, CTR-0003, CAD-0007]
+decisions: [D-62, D-63, D-60, D-02, D-04, D-24, D-25, D-30, D-32, D-35, D-38, D-42]
 blocked_by_oq: []
 acceptance:
   - "Cadence declares the io.modelcontextprotocol/ui extension as the MCP Apps spec says"
   - "Given a Tool with a view, when it is listed, then its _meta.ui carries the resourceUri and visibility from the manifest and nothing else"
   - "Given a caller that may see a Tool naming a view, when it reads ui://<motif>/<view>, then Cadence routes the read to that Motif's resource RPC with signed claims and returns the resource"
-  - "Given a resource returned by a Motif, when Cadence passes it on, then it has been checked by Counterpoint's check_ui_resource"
+  - "Given a resource returned by a Motif, when Cadence passes it on, then it has been checked by Counterpoint's check_ui_resource, including the SHA-256 listed in the manifest"
   - "views are left out of resources/list"
   - "Given a view's tools/call from the host, when it reaches Cadence, then it is handled exactly like any Tool call (Scope, availability, claims)"
   - "the threat model gains B11 (Motif view and the visitor's host) and the abuse-case catalogue gains a family for views"
@@ -33,6 +33,7 @@ security:
   - "Given an app-only Tool, when any client calls it directly without its Scope, then it gets 403 insufficient_scope"
   - "Given a Motif that returns an oversized resource or answers slowly, when it is read, then Cadence stops at the size limit or the timeout and returns a generic error"
   - "Given a Motif that is Offline or Disabled, when its view is read, then the answer is temporarily unavailable without contacting the Motif, and the Scope check still runs first"
+  - "Given a Motif that returns view HTML differing from the hash in its manifest, when Cadence receives it, then Cadence refuses to serve it and logs the mismatch"
   - "Given the resource's _meta from a Motif, when it is passed on, then only the fields D-63 allows reach the client"
 tasks:
   - "extension declaration and _meta.ui pass-through on tools/list"
