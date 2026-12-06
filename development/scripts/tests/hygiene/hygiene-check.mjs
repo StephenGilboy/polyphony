@@ -3,13 +3,15 @@
 // that live in the repo, so they can't quietly be weakened later.
 //   - .github/dependabot.yml: version 2, the four ecosystems weekly, every
 //     tracked lockfile covered, a versioning strategy that moves exact
-//     pins (VERSIONING), only
-//     allowlisted keys, and zizmor's dependabot audits (cooldown, execution);
+//     pins (VERSIONING), a cooldown of at least COOLDOWN_DAYS on every
+//     entry (the check's own rule, so editing zizmor's config can't weaken
+//     it), only allowlisted keys, and zizmor's dependabot audits;
 //   - every workflow: triggers only from ALLOWED_TRIGGERS; jobs a pull
 //     request reaches ask for no write permission, environment or secret;
 //     no merge automation in any step;
-//   - .github/CODEOWNERS: the gate's own files have an owner, with a minimal
-//     pattern matcher; no second CODEOWNERS file;
+//   - .github/CODEOWNERS: every tracked file under OWNED_DIRS (and the
+//     GATE_FILES floor) has an owner, with a minimal pattern matcher; one
+//     rule per line, no trailing comments; no second CODEOWNERS file;
 //   - SECURITY.md: the private reporting link, its sections, no address.
 // YAML is read only through the gate's strict reader
 // (development/scripts/lib/workflow-policy.mjs --dump), which refuses
@@ -44,7 +46,19 @@ const REQUIRED_ECOSYSTEMS = ["cargo", "npm", "rust-toolchain", "github-actions"]
 // requirement, and auto raises it. The workspace suite re-checks that every
 // pin is still exact on each update PR.
 const VERSIONING = { cargo: "auto", npm: "increase" };
-const LOCKFILES = { "Cargo.lock": "cargo", "pnpm-lock.yaml": "npm", "package-lock.json": "npm" };
+// Every lockfile name Dependabot's npm ecosystem reads (npm, pnpm, yarn, bun).
+const LOCKFILES = {
+  "Cargo.lock": "cargo",
+  "pnpm-lock.yaml": "npm",
+  "package-lock.json": "npm",
+  "npm-shrinkwrap.json": "npm",
+  "yarn.lock": "npm",
+  "bun.lock": "npm",
+  "bun.lockb": "npm",
+};
+// Days every entry waits before an update PR (D-40). default-days is
+// required; any semver-*-days given must be at least this too.
+const COOLDOWN_DAYS = 7;
 const TOP_KEYS = new Set(["version", "updates"]);
 const ENTRY_KEYS = new Set(["package-ecosystem", "directory", "directories", "schedule", "versioning-strategy", "cooldown", "commit-message", "groups"]);
 const NESTED_KEYS = {
@@ -61,6 +75,11 @@ const GROUP_KEYS = new Set(["patterns", "exclude-patterns", "update-types", "dep
 const MERGE_RUN = [
   [/\bgh\s+pr\s+merge\b/i, "gh pr merge"],
   [/\bgh\s+pr\s+review\b[^\n]*(--approve|\s-a\b)/i, "gh pr review --approve"],
+  // A REST call to a pull request's reviews (create, or submit a pending
+  // one at /reviews/<id>/events) anywhere in a run: that also says APPROVE.
+  [/^(?=[\s\S]*\/pulls\/[^\s/]+\/reviews\b)(?=[\s\S]*\bapprove\b)/i, "an approving pull request review API call"],
+  [/addPullRequestReview/i, "addPullRequestReview"],
+  [/submitPullRequestReview/i, "submitPullRequestReview"],
   [/enablePullRequestAutoMerge/i, "enablePullRequestAutoMerge"],
   [/mergePullRequest/i, "mergePullRequest"],
   [/\/pulls\/[^\s/]+\/merge\b/i, "a pull request merge API call"],
@@ -69,6 +88,9 @@ const MERGE_RUN = [
 const MERGE_USES = new Set(["dependabot/fetch-metadata", "actions/github-script"]);
 
 const CODEOWNERS = ".github/CODEOWNERS";
+// Every tracked file under these needs an owner; GATE_FILES is a floor that
+// holds even if one of them is missing from the tree.
+const OWNED_DIRS = [".github/", "development/scripts/"];
 const SHADOW_CODEOWNERS = ["CODEOWNERS", "docs/CODEOWNERS"];
 const GATE_FILES = [
   ".github/workflows/check.yml",
@@ -100,10 +122,13 @@ const normDir = (d) => "/" + String(d).replace(/^\/+|\/+$/g, "");
 
 // ---------------------------------------------------------------- pure core
 
-export function dependabotFindings(doc, trackedFiles) {
+// raw is the file's text: the reader gives every scalar as a string, so
+// only the text tells version: 2 from version: "2".
+export function dependabotFindings(doc, trackedFiles, raw) {
   const out = [];
   const f = (rule, detail) => out.push({ path: ".github/dependabot.yml", rule, detail });
   if (String(doc.version) !== "2") f("dependabot-version", `version is ${doc.version}, expected 2`);
+  else if (typeof raw === "string" && !/^version:[ \t]+2[ \t]*(#.*)?$/m.test(raw)) f("dependabot-version", "version must be the number 2 (unquoted)");
   for (const k of Object.keys(doc)) if (!TOP_KEYS.has(k)) f("dependabot-key", `top-level key ${k} is not allowed`);
   const updates = Array.isArray(doc.updates) ? doc.updates : [];
   if (!Array.isArray(doc.updates)) f("dependabot-ecosystem", "updates must be a list");
@@ -137,6 +162,15 @@ export function dependabotFindings(doc, trackedFiles) {
     else f("dependabot-ecosystem", `${at} (${eco}): schedule.interval is ${interval}, expected weekly`);
     if (Object.hasOwn(VERSIONING, eco) && u["versioning-strategy"] !== VERSIONING[eco]) {
       f("dependabot-versioning", `${at} (${eco}): versioning-strategy is ${u["versioning-strategy"]}, expected ${VERSIONING[eco]} (moves exact pins)`);
+    }
+    const cd = u.cooldown;
+    if (!isObj(cd)) f("dependabot-cooldown", `${at} (${eco}): no cooldown; default-days must be at least ${COOLDOWN_DAYS}`);
+    else {
+      if (cd["default-days"] === undefined) f("dependabot-cooldown", `${at} (${eco}): cooldown.default-days is missing`);
+      for (const [k, v] of Object.entries(cd)) {
+        if (!/^(default|semver-(major|minor|patch))-days$/.test(k)) continue; // other keys: dependabot-key
+        if (!/^\d+$/.test(String(v)) || Number(v) < COOLDOWN_DAYS) f("dependabot-cooldown", `${at} (${eco}): cooldown.${k} is ${v}, expected at least ${COOLDOWN_DAYS}`);
+      }
     }
     covered[eco] ??= new Set();
     for (const d of [...asList(u.directory), ...asList(u.directories)]) covered[eco].add(normDir(d));
@@ -193,7 +227,8 @@ function mergeUses(uses) {
   const name = low.split("@")[0];
   const action = name.split("/").slice(0, 2).join("/");
   if (MERGE_USES.has(action)) return `${action} (can merge or approve)`;
-  if (/merge|approve/.test(action)) return `${action} (a merge or approve action)`;
+  // The whole path before @, so a sub-path action (owner/repo/auto-merge) counts.
+  if (/merge|approve/.test(name)) return `${name} (a merge or approve action)`;
   return null;
 }
 
@@ -251,7 +286,9 @@ export function workflowFindings(doc, path) {
   return out;
 }
 
-export function codeownersFindings(text, shadows) {
+// tracked is run()'s git ls-files list; every file in it under OWNED_DIRS,
+// plus GATE_FILES, must have an owner.
+export function codeownersFindings(text, shadows, tracked = []) {
   const out = [];
   const f = (rule, detail, path = CODEOWNERS) => out.push({ path, rule, detail });
   for (const s of shadows) f("codeowners-shadow", "a second CODEOWNERS file; keep only .github/CODEOWNERS", s);
@@ -263,9 +300,14 @@ export function codeownersFindings(text, shadows) {
   text.split("\n").forEach((raw, i) => {
     const line = raw.trim();
     if (line === "" || line.startsWith("#")) return;
-    const tokens = line.split(/\s+/);
-    const cut = tokens.findIndex((t) => t.startsWith("#"));
-    const [pattern, ...owners] = cut === -1 ? tokens : tokens.slice(0, cut);
+    // How GitHub reads a # after a rule (inline comment, escaped \#, mid-
+    // token) is not modelled here; a comment goes on its own line, so the
+    // check and GitHub can't read a line differently.
+    if (line.includes("#")) {
+      f("codeowners-pattern", `line ${i + 1}: a trailing comment; put comments on their own line`);
+      return;
+    }
+    const [pattern, ...owners] = line.split(/\s+/);
     if (!DIR_PATTERN.test(pattern) && !FILE_PATTERN.test(pattern)) {
       f("codeowners-pattern", `line ${i + 1}: ${pattern} is not an absolute /dir/ or /path/file (globs and relative patterns are not supported)`);
       return;
@@ -277,7 +319,8 @@ export function codeownersFindings(text, shadows) {
     }
     rules.push({ pattern, owners, n: i + 1 });
   });
-  for (const file of GATE_FILES) {
+  const files = new Set([...GATE_FILES, ...tracked.filter((p) => OWNED_DIRS.some((d) => p.startsWith(d)))]);
+  for (const file of [...files].sort()) {
     let last = null;
     for (const r of rules) {
       const p = r.pattern.slice(1);
@@ -328,7 +371,7 @@ function run(root, zizmor) {
     const r = readYamlViaGate(dep);
     if (r.error) findings.push({ path: ".github/dependabot.yml", rule: "dependabot-parse", detail: r.error });
     else {
-      findings.push(...dependabotFindings(r.doc, tracked));
+      findings.push(...dependabotFindings(r.doc, tracked, readText(dep)));
       const z = spawnSync(zizmor ?? "", ["--offline", "--no-ignores", "--strict-collection", "--min-severity", "low", "--config", ".github/zizmor.yml", ".github/dependabot.yml"], {
         cwd: root,
         encoding: "utf8",
@@ -349,7 +392,7 @@ function run(root, zizmor) {
   }
 
   const shadows = SHADOW_CODEOWNERS.filter((p) => existsSync(join(root, p)));
-  findings.push(...codeownersFindings(readText(join(root, CODEOWNERS)), shadows));
+  findings.push(...codeownersFindings(readText(join(root, CODEOWNERS)), shadows, tracked));
   findings.push(...securityMdFindings(readText(join(root, "SECURITY.md"))));
   return findings;
 }
