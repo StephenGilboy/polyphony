@@ -1,0 +1,267 @@
+#!/usr/bin/env node
+// Workflow policy: the allowlists zizmor can't express (PLAT-0002, D-15).
+// zizmor audits pins, permissions, injection and images; this check adds:
+//   - triggers only from ALLOWED_TRIGGERS,
+//   - runs-on only a plain scalar from ALLOWED_RUNNERS,
+//   - no local (./), docker:// or reusable-workflow (jobs.<id>.uses) actions,
+//     no job containers or services, no Docker action.yml,
+//   - no "${{" anywhere in a run: value (contexts go through env:).
+// Its YAML reader accepts only the plain style our workflows use and rejects
+// everything else (tabs, anchors, aliases, merges, flow mappings, quoted keys,
+// multiple documents, block scalars outside run:), so a construct it can't
+// read fails the gate instead of slipping past it.
+//
+// Usage: workflow-policy.mjs <file>...        exit 1 on any violation
+//        workflow-policy.mjs --dump <file>    print the parsed file as JSON
+
+import { readFileSync } from "node:fs";
+import { basename, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ALLOWED_TRIGGERS = new Set(["pull_request", "push"]);
+const ALLOWED_RUNNERS = new Set(["ubuntu-24.04"]);
+
+class Unreadable extends Error {}
+
+// ------------------------------------------------------------------ reader
+
+const KEY = /^([A-Za-z0-9_][A-Za-z0-9_.\-/]*):(?:[ ](.*))?$/;
+
+function stripComment(text) {
+  let quote = null;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quote) {
+      if (c === quote) quote = null;
+    } else if (c === '"' || c === "'") {
+      quote = c;
+    } else if (c === "#" && (i === 0 || text[i - 1] === " ")) {
+      return text.slice(0, i).trimEnd();
+    }
+  }
+  return text.trimEnd();
+}
+
+function parseScalar(raw, where) {
+  const s = raw.trim();
+  if (s === "") return null;
+  const first = s[0];
+  if (first === "&" || first === "*" || first === "!" || first === "{" || first === "%" || first === "@" || first === "`") {
+    throw new Unreadable(`${where}: unsupported YAML (${first}...)`);
+  }
+  if (first === '"') {
+    if (s.length < 2 || !s.endsWith('"')) throw new Unreadable(`${where}: unterminated string`);
+    try {
+      return JSON.parse(s);
+    } catch {
+      throw new Unreadable(`${where}: unsupported escape in string`);
+    }
+  }
+  if (first === "'") {
+    if (s.length < 2 || !s.endsWith("'")) throw new Unreadable(`${where}: unterminated string`);
+    const body = s.slice(1, -1);
+    if (/(^|[^'])'([^']|$)/.test(body)) throw new Unreadable(`${where}: stray quote`);
+    return body.replaceAll("''", "'");
+  }
+  if (first === "[") {
+    if (!s.endsWith("]")) throw new Unreadable(`${where}: unterminated list`);
+    const inner = s.slice(1, -1).trim();
+    if (inner === "") return [];
+    return inner.split(",").map((part) => {
+      const v = parseScalar(part, where);
+      if (Array.isArray(v) || v === null) throw new Unreadable(`${where}: nested or empty list item`);
+      return v;
+    });
+  }
+  if (first === "|" || first === ">") throw new Unreadable(`${where}: block scalar outside run:`);
+  if (/: |:$/.test(s) || s.includes(" #")) throw new Unreadable(`${where}: ambiguous plain scalar`);
+  return s;
+}
+
+export function readYaml(text, name = "input") {
+  if (text.includes("\t")) throw new Unreadable(`${name}: tab character`);
+  const lines = text.split("\n").map((raw, i) => ({ raw, n: i + 1 }));
+  let i = 0;
+
+  const indentOf = (raw) => raw.length - raw.trimStart().length;
+  const isSkippable = (raw) => raw.trim() === "" || raw.trimStart().startsWith("#");
+
+  // Next structural line, skipping blanks and full-line comments.
+  function peek() {
+    while (i < lines.length && isSkippable(lines[i].raw)) i++;
+    if (i >= lines.length) return null;
+    const { raw, n } = lines[i];
+    const content = stripComment(raw.trimStart());
+    if (content === "---" || content === "..." || content.startsWith("--- ") || content.startsWith("%")) {
+      throw new Unreadable(`${name}:${n}: multiple documents or directives`);
+    }
+    return { indent: lines[i].indentOverride ?? indentOf(raw), content: lines[i].contentOverride ?? content, n };
+  }
+
+  function blockScalar(parentIndent) {
+    const out = [];
+    i++;
+    while (i < lines.length) {
+      const { raw } = lines[i];
+      if (raw.trim() !== "" && indentOf(raw) <= parentIndent) break;
+      out.push(raw);
+      i++;
+    }
+    const nonEmpty = out.filter((l) => l.trim() !== "");
+    const cut = nonEmpty.length ? Math.min(...nonEmpty.map(indentOf)) : 0;
+    return out.map((l) => l.slice(cut)).join("\n").replace(/\n+$/, "") + "\n";
+  }
+
+  function parseBlock(indent) {
+    const line = peek();
+    if (!line || line.indent !== indent) return null;
+    return line.content === "-" || line.content.startsWith("- ") ? parseSeq(indent) : parseMap(indent);
+  }
+
+  function parseValueAfterKey(key, rest, indent, n) {
+    if (rest !== undefined && rest !== "") {
+      if (/^[|>][-+]?$/.test(rest)) {
+        if (key !== "run") throw new Unreadable(`${name}:${n}: block scalar outside run:`);
+        return blockScalar(indent);
+      }
+      i++;
+      return parseScalar(rest, `${name}:${n}`);
+    }
+    i++;
+    const next = peek();
+    if (!next) return null;
+    if (next.indent > indent) return parseBlock(next.indent);
+    if (next.indent === indent && (next.content === "-" || next.content.startsWith("- "))) return parseSeq(indent);
+    return null;
+  }
+
+  function parseMap(indent) {
+    const out = {};
+    for (;;) {
+      const line = peek();
+      if (!line || line.indent < indent) break;
+      if (line.indent > indent) throw new Unreadable(`${name}:${line.n}: unexpected indentation`);
+      if (line.content === "-" || line.content.startsWith("- ")) break;
+      const m = KEY.exec(line.content);
+      if (!m) throw new Unreadable(`${name}:${line.n}: unsupported key syntax`);
+      const key = m[1];
+      if (Object.hasOwn(out, key)) throw new Unreadable(`${name}:${line.n}: duplicate key ${key}`);
+      out[key] = parseValueAfterKey(key, m[2], indent, line.n);
+    }
+    return out;
+  }
+
+  function parseSeq(indent) {
+    const out = [];
+    for (;;) {
+      const line = peek();
+      if (!line || line.indent !== indent || !(line.content === "-" || line.content.startsWith("- "))) break;
+      const rest = line.content === "-" ? "" : line.content.slice(2).trimStart();
+      if (rest === "") {
+        i++;
+        const next = peek();
+        out.push(next && next.indent > indent ? parseBlock(next.indent) : null);
+      } else if (KEY.test(rest)) {
+        // "- key: value" starts a mapping whose keys sit where "key" does.
+        const childIndent = indent + (line.content.length - rest.length);
+        lines[i].indentOverride = childIndent;
+        lines[i].contentOverride = rest;
+        out.push(parseMap(childIndent));
+      } else {
+        i++;
+        out.push(parseScalar(rest, `${name}:${line.n}`));
+      }
+    }
+    return out;
+  }
+
+  const first = peek();
+  if (!first) throw new Unreadable(`${name}: empty`);
+  if (first.indent !== 0) throw new Unreadable(`${name}:${first.n}: top level must not be indented`);
+  const doc = parseBlock(0);
+  const rest = peek();
+  if (rest) throw new Unreadable(`${name}:${rest.n}: could not read this line`);
+  if (doc === null || typeof doc !== "object" || Array.isArray(doc)) throw new Unreadable(`${name}: top level must be a mapping`);
+  return doc;
+}
+
+// ------------------------------------------------------------------- rules
+
+const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+
+function checkSteps(steps, where, problems) {
+  if (steps === undefined || steps === null) return;
+  if (!Array.isArray(steps)) return problems.push(`${where}: steps must be a list`);
+  steps.forEach((step, k) => {
+    const at = `${where}.steps[${k}]`;
+    if (!isObj(step)) return problems.push(`${at}: a step must be a mapping`);
+    if (typeof step.uses === "string") {
+      if (step.uses.startsWith("./") || step.uses.startsWith("../")) problems.push(`${at}: local actions are not allowed`);
+      if (step.uses.startsWith("docker://")) problems.push(`${at}: docker:// actions are not allowed`);
+    }
+    if (step.run !== undefined && String(step.run).includes("${{")) {
+      problems.push(`${at}: "\${{" in run: (pass contexts through env:)`);
+    }
+  });
+}
+
+export function checkWorkflow(doc, name) {
+  const problems = [];
+  const on = doc.on;
+  const triggers = typeof on === "string" ? [on] : Array.isArray(on) ? on : isObj(on) ? Object.keys(on) : [];
+  if (triggers.length === 0) problems.push(`${name}: no triggers (on:)`);
+  for (const t of triggers) if (!ALLOWED_TRIGGERS.has(String(t))) problems.push(`${name}: trigger ${t} is not allowed`);
+  if (!isObj(doc.jobs)) problems.push(`${name}: jobs must be a mapping`);
+  for (const [id, job] of Object.entries(isObj(doc.jobs) ? doc.jobs : {})) {
+    const at = `${name}: jobs.${id}`;
+    if (!isObj(job)) {
+      problems.push(`${at}: a job must be a mapping`);
+      continue;
+    }
+    if (job.uses !== undefined) problems.push(`${at}: reusable workflows (jobs.<id>.uses) are not allowed`);
+    if (job.container !== undefined) problems.push(`${at}: job containers are not allowed`);
+    if (job.services !== undefined) problems.push(`${at}: services are not allowed`);
+    if (job.uses === undefined && !(typeof job["runs-on"] === "string" && ALLOWED_RUNNERS.has(job["runs-on"]))) {
+      problems.push(`${at}: runs-on must be one of ${[...ALLOWED_RUNNERS].join(", ")}`);
+    }
+    checkSteps(job.steps, at, problems);
+  }
+  return problems;
+}
+
+export function checkAction(doc, name) {
+  const problems = [];
+  const runs = isObj(doc.runs) ? doc.runs : {};
+  if (String(runs.using) === "docker") problems.push(`${name}: Docker actions are not allowed`);
+  if (typeof runs.image === "string") problems.push(`${name}: action images are not allowed`);
+  checkSteps(runs.steps, `${name}: runs`, problems);
+  return problems;
+}
+
+function main(argv) {
+  if (argv[0] === "--dump") {
+    const file = argv[1];
+    if (!file) return 2;
+    try {
+      console.log(JSON.stringify(readYaml(readFileSync(file, "utf8"), file), null, 2));
+      return 0;
+    } catch (e) {
+      console.error(e instanceof Unreadable ? e.message : String(e));
+      return 1;
+    }
+  }
+  let problems = [];
+  for (const file of argv) {
+    try {
+      const doc = readYaml(readFileSync(file, "utf8"), file);
+      const isAction = /^action\.ya?ml$/.test(basename(file));
+      problems = problems.concat(isAction ? checkAction(doc, file) : checkWorkflow(doc, file));
+    } catch (e) {
+      problems.push(e instanceof Unreadable ? `${e.message} (the policy reader refuses what it doesn't model)` : `${file}: ${e}`);
+    }
+  }
+  for (const p of problems) console.error(`policy: ${p}`);
+  return problems.length ? 1 : 0;
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) process.exit(main(process.argv.slice(2)));
