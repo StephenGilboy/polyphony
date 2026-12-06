@@ -421,27 +421,29 @@ given_a_tracked_lockfile_dependabot_does_not_cover_when_the_gate_runs_then_it_fa
     label=ignoredlock passes
 }
 
-given_a_versioning_strategy_other_than_increase_when_the_gate_runs_then_it_fails() {
-    local eco
-    for eco in cargo npm; do
-        given "versioning-strategy: auto on $eco"
+given_a_versioning_strategy_that_would_not_move_exact_pins_when_the_gate_runs_then_it_fails() {
+    local spec eco from to
+    for spec in cargo:auto:lockfile-only cargo:auto: npm:increase:auto npm:increase:lockfile-only; do
+        IFS=: read -r eco from to <<<"$spec"
+        given "versioning-strategy ${to:-left out} on $eco"
         when "the hygiene check runs"
-        then_ "it fails: exact pins move to the new exact version only with increase"
-        fixture "dep-auto-$eco"
-        python3 -I - "$ws/$DEP" "$eco" <<'PY'
+        then_ "it fails: only $from moves $eco's exact pins to the new exact version"
+        fixture "dep-versioning-$eco-${to:-none}"
+        python3 -I - "$ws/$DEP" "$eco" "$from" "$to" <<'PY'
 import sys
-path, eco = sys.argv[1:3]
+path, eco, old, new = sys.argv[1:5]
 head, *entries = open(path).read().split("\n  - package-ecosystem: ")
 out = []
 for e in entries:
     if e.split("\n", 1)[0].strip() == eco:
-        if "versioning-strategy: increase" not in e:
-            sys.exit("fixture: no increase on " + eco)
-        e = e.replace("versioning-strategy: increase", "versioning-strategy: auto")
+        line = "    versioning-strategy: " + old + "\n"
+        if line not in e:
+            sys.exit(f"fixture: no {old} on {eco}")
+        e = e.replace(line, "    versioning-strategy: " + new + "\n" if new else "")
     out.append(e)
 open(path, "w").write("\n  - package-ecosystem: ".join([head] + out))
 PY
-        refused dependabot-versioning "auto $eco"
+        refused dependabot-versioning "$eco ${to:-none}"
     done
 }
 
@@ -570,7 +572,7 @@ scenarios=(
     given_the_committed_repo_when_the_hygiene_check_runs_then_it_passes
     given_an_ecosystem_left_out_or_not_weekly_when_the_gate_runs_then_it_fails
     given_a_tracked_lockfile_dependabot_does_not_cover_when_the_gate_runs_then_it_fails
-    given_a_versioning_strategy_other_than_increase_when_the_gate_runs_then_it_fails
+    given_a_versioning_strategy_that_would_not_move_exact_pins_when_the_gate_runs_then_it_fails
     given_a_dependabot_config_version_other_than_2_when_the_gate_runs_then_it_fails
     given_codeowners_that_leave_the_gates_own_files_unowned_when_the_gate_runs_then_it_fails
     given_codeowners_with_a_pattern_the_check_does_not_support_when_the_gate_runs_then_it_fails

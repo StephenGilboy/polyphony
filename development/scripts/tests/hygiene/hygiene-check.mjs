@@ -2,7 +2,8 @@
 // Open-source hygiene check (PLAT-0005, D-40): the parts of GitHub's guards
 // that live in the repo, so they can't quietly be weakened later.
 //   - .github/dependabot.yml: version 2, the four ecosystems weekly, every
-//     tracked lockfile covered, versioning-strategy increase, only
+//     tracked lockfile covered, a versioning strategy that moves exact
+//     pins (VERSIONING), only
 //     allowlisted keys, and zizmor's dependabot audits (cooldown, execution);
 //   - every workflow: triggers only from ALLOWED_TRIGGERS; jobs a pull
 //     request reaches ask for no write permission, environment or secret;
@@ -37,7 +38,12 @@ const ALLOWED_TRIGGERS = new Set(["pull_request", "push", "workflow_dispatch", "
 const PUSH_KEYS = new Set(["branches", "paths"]);
 
 const REQUIRED_ECOSYSTEMS = ["cargo", "npm", "rust-toolchain", "github-actions"];
-const EXACT_ECOSYSTEMS = new Set(["cargo", "npm"]);
+// The versioning strategy that moves an exact pin to the new exact version.
+// npm: increase. Cargo accepts only auto and lockfile-only (GitHub's own
+// validation refused increase); lockfile-only would never touch a =x.y.z
+// requirement, and auto raises it. The workspace suite re-checks that every
+// pin is still exact on each update PR.
+const VERSIONING = { cargo: "auto", npm: "increase" };
 const LOCKFILES = { "Cargo.lock": "cargo", "pnpm-lock.yaml": "npm", "package-lock.json": "npm" };
 const TOP_KEYS = new Set(["version", "updates"]);
 const ENTRY_KEYS = new Set(["package-ecosystem", "directory", "directories", "schedule", "versioning-strategy", "cooldown", "commit-message", "groups"]);
@@ -129,8 +135,8 @@ export function dependabotFindings(doc, trackedFiles) {
     const interval = isObj(u.schedule) ? u.schedule.interval : undefined;
     if (interval === "weekly") weekly.add(eco);
     else f("dependabot-ecosystem", `${at} (${eco}): schedule.interval is ${interval}, expected weekly`);
-    if (EXACT_ECOSYSTEMS.has(eco) && u["versioning-strategy"] !== "increase") {
-      f("dependabot-versioning", `${at} (${eco}): versioning-strategy is ${u["versioning-strategy"]}, expected increase (keeps exact pins exact)`);
+    if (Object.hasOwn(VERSIONING, eco) && u["versioning-strategy"] !== VERSIONING[eco]) {
+      f("dependabot-versioning", `${at} (${eco}): versioning-strategy is ${u["versioning-strategy"]}, expected ${VERSIONING[eco]} (moves exact pins)`);
     }
     covered[eco] ??= new Set();
     for (const d of [...asList(u.directory), ...asList(u.directories)]) covered[eco].add(normDir(d));

@@ -31,7 +31,7 @@ security:
   - "Given a dependabot.yml change that allows external code execution, adds a registry, an ignore or allow rule, a zero PR limit, an unknown key or a cooldown under 7 days, when the gate runs, then it fails"
 tasks:
   - "SECURITY.md"
-  - "dependabot.yml for cargo, npm, rust-toolchain and github-actions, weekly, 7-day cooldown, versioning-strategy increase, block style"
+  - "dependabot.yml for cargo, npm, rust-toolchain and github-actions, weekly, 7-day cooldown, a versioning strategy that moves exact pins (cargo auto, npm increase), block style"
   - "CODEOWNERS for .github/** and development/scripts/**"
   - "a hygiene check and suite (development/scripts/tests/hygiene/) over dependabot.yml, every workflow, CODEOWNERS and SECURITY.md"
   - "PR notes with the HUMAN settings checklist table"

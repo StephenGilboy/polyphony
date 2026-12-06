@@ -1,5 +1,6 @@
 # Dependabot version updates (PLAT-0005, D-40). Weekly, after a 7-day
-# cooldown (security updates are not delayed), keeping exact pins exact.
+# cooldown (security updates are not delayed), moving exact pins to the
+# new exact version (cargo: auto, npm: increase).
 # Every update is an ordinary pull request: it runs the gate with a
 # read-only token and no secrets, goes through review, and nothing merges
 # automatically (no workflow merges, and "Allow auto-merge" is off).
@@ -23,7 +24,8 @@ updates:
       interval: weekly
     cooldown:
       default-days: 7
-    versioning-strategy: increase
+    # Cargo offers only auto and lockfile-only; auto raises =x.y.z pins.
+    versioning-strategy: auto
     commit-message:
       prefix: "chore(deps)"
     groups:
