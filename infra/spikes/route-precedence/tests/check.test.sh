@@ -38,7 +38,7 @@ run_check() { # args...; sets out and status
 for routeset in prefix exact; do
   scenario "Given a host that routes every case as documented for the $routeset route set, when the check runs"
   rules_matching_expectations "$routeset" >"$STUB_RULES"
-  run_check spike.test "$routeset"
+  run_check spike.test "$routeset" B
   then_ "then it exits 0" exits 0
   then_ "then no case fails" lacks 'FAIL|UNREACHABLE'
   then_ "then asserted cases report PASS" has '^assert .* PASS$'
@@ -47,18 +47,35 @@ done
 
 scenario "Given /mcp?x=1 is answered by the rest of the host, when the check runs with the prefix route set"
 { printf 'GET https://spike.test/mcp\\?x=1\trest\n'; rules_matching_expectations prefix; } >"$STUB_RULES"
-run_check spike.test prefix
+run_check spike.test prefix B
 then_ "then it exits 1" exits 1
 then_ "then that case reports FAIL" has 'mcp\?x=1 +cadence +rest +FAIL$'
 
-scenario "Given the rest of the host answers / with a redirect and no spike header, when the check runs"
+scenario "Given layout C, where the rest of the host is an origin that answers / with a redirect and no spike header, when the check runs"
 { printf 'GET https://spike.test/\tstatus:301\n'; rules_matching_expectations prefix; } >"$STUB_RULES"
-run_check spike.test prefix
+run_check spike.test prefix C
 then_ "then it counts as the rest of the host" has 'https://spike.test/ +rest +rest\(301\) +PASS$'
+
+scenario "Given layout B and the rest Worker is missing, so the placeholder origin answers with 522, when the check runs"
+{ "$check" --dry-run prefix | awk 'NR>1 && $4=="rest" {u=$3; sub(/^https?:\/\/HOST/, "", u); gsub(/[][?*]/, "\\\\&", u); printf "%s *://spike.test%s\tstatus:522\n", $2, u}'; rules_matching_expectations prefix; } >"$STUB_RULES"
+run_check spike.test prefix B
+then_ "then it exits 1" exits 1
+then_ "then a rest-expected case reports FAIL" has 'https://spike.test/MCP +rest +rest\(522\) +FAIL$'
+then_ "then the root protected-resource URL reports FAIL" has 'oauth-protected-resource +rest +rest\(522\) +FAIL$'
+
+scenario "Given layout A and a Polyphony stand-in throws (Cloudflare 1101 as a 500 with no spike header), when the check runs"
+{ printf 'GET https://spike.test/mcpx\tstatus:500\n'; rules_matching_expectations exact; } >"$STUB_RULES"
+run_check spike.test exact A
+then_ "then it exits 1" exits 1
+then_ "then that case reports FAIL rather than counting as the rest of the host" has 'https://spike.test/mcpx +rest +rest\(500\) +FAIL$'
+
+scenario "Given an unknown layout, when the check runs"
+run_check spike.test prefix D
+then_ "then it refuses with usage" exits 2
 
 scenario "Given the host does not resolve, when the check runs"
 printf '*\tunreachable\n' >"$STUB_RULES"
-run_check spike.test exact
+run_check spike.test exact A
 then_ "then it exits 1" exits 1
 then_ "then asserted cases report UNREACHABLE" has '^assert .* UNREACHABLE +UNREACHABLE$'
 then_ "then observe-only cases are recorded, not failed" has '^observe .* UNREACHABLE +OBSERVED$'

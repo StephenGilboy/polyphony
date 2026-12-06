@@ -51,4 +51,4 @@ for worker in rest cadence fermata overture; do
   (cd "$rendered/$worker" && "$spike_dir/node_modules/.bin/wrangler" deploy --config wrangler.jsonc)
 done
 echo
-echo "Deployed. Next: ./check.sh $host $routeset"
+echo "Deployed. Next: ./check.sh $host $routeset $layout"

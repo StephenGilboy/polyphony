@@ -112,19 +112,19 @@ HOST=route-spike.stephengilboy.com
 
 ./deploy.sh "$HOST" A prefix          # read the plan, then:
 ./deploy.sh "$HOST" A prefix --yes
-sleep 30; ./check.sh "$HOST" prefix
+sleep 30; ./check.sh "$HOST" prefix A
 ./deploy.sh "$HOST" A exact --yes
-sleep 30; ./check.sh "$HOST" exact
+sleep 30; ./check.sh "$HOST" exact A
 ./teardown.sh "$HOST" --yes
 
 ./deploy.sh "$HOST" B prefix --yes
-sleep 30; ./check.sh "$HOST" prefix
+sleep 30; ./check.sh "$HOST" prefix B
 ./deploy.sh "$HOST" B exact --yes
-sleep 30; ./check.sh "$HOST" exact
+sleep 30; ./check.sh "$HOST" exact B
 ./teardown.sh "$HOST" --yes
 
 # Only if pre-flight shows the apex is a proxied non-Worker origin:
-# ./deploy.sh "$HOST" C prefix --yes; sleep 30; ./check.sh "$HOST" prefix; ./teardown.sh "$HOST" --yes
+# ./deploy.sh "$HOST" C prefix --yes; sleep 30; ./check.sh "$HOST" prefix C; ./teardown.sh "$HOST" --yes
 
 ./preflight.sh "$HOST" | tee /tmp/preflight-after.txt
 diff /tmp/preflight-before.txt /tmp/preflight-after.txt

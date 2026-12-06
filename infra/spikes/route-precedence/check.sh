@@ -9,14 +9,18 @@
 #
 # Usage:
 #   check.sh --dry-run ROUTESET            print the cases, no network
-#   check.sh HOST ROUTESET                 run the cases against HOST
+#   check.sh HOST ROUTESET LAYOUT          run the cases against HOST
 #   check.sh --expect-none HOST            after teardown of the Polyphony
 #                                          Workers: no case may reach one
-# ROUTESET is "prefix" or "exact" (see FINDING.md).
+# ROUTESET is "prefix" or "exact"; LAYOUT is A, B or C (see FINDING.md).
 #
 # Owners: cadence, fermata, overture (the Polyphony stand-ins) and rest
-# (the rest of the host: the "rest" Worker, or any response that carries
-# no x-spike-worker header, such as an origin error or a redirect).
+# (the rest of the host). In layouts A and B the rest of the host is the
+# "rest" Worker, so an asserted rest case passes only when it answers with
+# x-spike-worker: rest; an origin error or anything without the header is a
+# FAIL there, so a missing rest Worker can't pass silently. In layout C,
+# for observe-only cases and for --expect-none, any HTTP answer without a
+# spike header (shown as rest(<status>)) counts as the rest of the host.
 #
 # Results: PASS, FAIL (asserted case answered by the wrong owner),
 # OBSERVED (the docs don't settle it; recorded, never fails), UNREACHABLE
@@ -100,11 +104,11 @@ owner_of() { # $1 method, $2 url
   esac
 }
 
-matches() { # $1 expected, $2 actual
-  [[ $2 == "$1" ]] || { [[ $1 == rest ]] && [[ $2 == rest\(* ]]; }
+matches() { # $1 expected, $2 actual; strict_rest decides what "rest" means
+  [[ $2 == "$1" ]] || { [[ $1 == rest ]] && [[ $strict_rest == false ]] && [[ $2 == rest\(* ]]; }
 }
 
-mode=run label=
+mode=run label= layout= strict_rest=false
 if [[ ${1:-} == --dry-run ]]; then mode=dry; shift
 elif [[ ${1:-} == --expect-none ]]; then mode=none; shift
 fi
@@ -116,8 +120,10 @@ elif [[ $mode == none ]]; then
   [[ $# -eq 1 ]] || usage
   host=$1 routeset=prefix label=expect-none
 else
-  [[ $# -eq 2 ]] || usage
-  host=$1 routeset=$2 label=$2
+  [[ $# -eq 3 ]] || usage
+  host=$1 routeset=$2 layout=$3 label="$2, layout $3"
+  [[ $layout == A || $layout == B || $layout == C ]] || usage
+  [[ $layout == C ]] || strict_rest=true
 fi
 [[ $routeset == prefix || $routeset == exact ]] || usage
 
