@@ -16,32 +16,52 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::CounterpointError;
 
+/// The most characters in a Motif id, a Verb or the tool part of a Tool name.
+pub(crate) const MAX_NAME_CHARS: usize = 32;
+
 /// `^[a-z][a-z0-9_]{0,31}$`: Motif ids, Verbs and the tool part of a Tool name.
 pub(crate) fn is_name(s: &str) -> bool {
-    // Stub until the implementation commit.
-    let _ = s;
-    false
+    let b = s.as_bytes();
+    match b.split_first() {
+        Some((first, rest)) => {
+            b.len() <= MAX_NAME_CHARS
+                && first.is_ascii_lowercase()
+                && rest
+                    .iter()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == b'_')
+        }
+        None => false,
+    }
+}
+
+/// `[A-Za-z0-9_-]`: the base64url alphabet, also used by Grant and request ids.
+fn is_base64url(c: u8) -> bool {
+    c.is_ascii_alphanumeric() || c == b'_' || c == b'-'
 }
 
 fn is_opaque(s: &str) -> bool {
-    // Stub until the implementation commit.
-    let _ = s;
-    false
+    (1..=64).contains(&s.len()) && s.bytes().all(is_base64url)
 }
 
 /// A SubjectId is an HMAC-SHA256 (32 bytes) in unpadded base64url: 43
 /// characters, the last carrying 4 data bits and 2 spare bits that must be
 /// zero, so its index in the alphabet is a multiple of 4.
 fn is_subject(s: &str) -> bool {
-    // Stub until the implementation commit.
-    let _ = s;
-    false
+    let b = s.as_bytes();
+    match b.split_last() {
+        Some((last, rest)) => {
+            b.len() == 43
+                && rest.iter().all(|c| is_base64url(*c))
+                && b"AEIMQUYcgkosw048".contains(last)
+        }
+        None => false,
+    }
 }
 
 fn is_key_id(s: &str) -> bool {
-    // Stub until the implementation commit.
-    let _ = s;
-    false
+    (1..=32).contains(&s.len())
+        && s.bytes()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-')
 }
 
 /// Implements the string traits, serde and a hand-written JSON Schema for a
@@ -212,8 +232,12 @@ impl ToolName {
     }
 
     fn parse(s: &str) -> Option<MotifId> {
-        let _ = s;
-        None
+        let (motif, tool) = s.split_once('.')?;
+        if is_name(tool) {
+            MotifId::try_from(motif).ok()
+        } else {
+            None
+        }
     }
 }
 
