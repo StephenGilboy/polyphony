@@ -16,5 +16,6 @@ CHANGES if any of these fail:
 10. The test plan pins behaviours, not coverage, and starts with the security and acceptance scenarios.
 11. Nothing in the plan puts a secret, an email address, a limit number or personal information in the repo.
 12. Risks and questions are honest; anything only Stephen can answer is ESCALATE, not a guess.
+13. For a security story, `## Research` cites primary, current sources with dates; nothing superseded is relied on; advisories for the pinned versions were checked; and the findings show up in the approach, abuse cases and `security:` lines (D-42). Spot-check at least two sources yourself.
 
 Also suggest improvements even when you APPROVE: a better name, a test you'd add, a follow-up worth filing.

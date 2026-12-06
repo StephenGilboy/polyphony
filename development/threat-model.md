@@ -1,5 +1,7 @@
 # Threat model
 
+Last research refresh: 2026-12-06 (initial; see `development/security/research-log.md`, D-42).
+
 One page. What we protect, from whom, and where trust changes hands. Every attacker scenario in a story (D-35) should trace to a boundary here; `development/review/abuse-cases.md` lists the attack families to walk at each one. Update this page in the same PR as any change that adds or moves a boundary.
 
 ## Assets

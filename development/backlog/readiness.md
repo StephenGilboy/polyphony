@@ -12,7 +12,7 @@
 | 5 | CTR-0003 WASM and TS package | CTR-0004 merged |
 | 6 | MOT-0001 Echo | CTR-0003 merged |
 | 7 | CAD-0002 walking skeleton | MOT-0001 merged |
-| next | CTR-0005 access policy, FER epic (FER-0007..0010 already written), OPS-0001, then CAD-0003..0005, TON, OVT, JR | stories written from the epic outlines |
+| next | CTR-0005 access policy, FER epic (FER-0007..0010 already written), OPS-0001, OPS-0002, then CAD-0003..0005, TON, OVT, JR | stories written from the epic outlines |
 
 At most two implementers at once (AGENTS.md), so wave 2 runs two of its three stories first.
 
