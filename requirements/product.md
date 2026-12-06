@@ -21,7 +21,7 @@ The goal is **robust, scalable, secure apps built fast with AI while staying cor
 
 ## What the Owner can do (v1)
 
-- **O1. Use private Motifs.** Stephen's own email can be granted Private scopes; his client then sees Job Ranker's write Tools and any private Motif. No other Subject can be granted them, whatever it asks for. (D-10)
+- **O1. Use private Motifs.** Stephen's own email can be granted Private scopes; his client then sees Arpeggio's Shortlist Tools (D-72) and any private Motif. No other Subject can be granted them, whatever it asks for. (D-10)
 - **O1a. Confirm with a second factor.** A Grant with Private scopes is held until Stephen enters a TOTP code; anyone can start one, nobody receives it without the code, and he is emailed the moment one is requested. (D-34)
 - **O2. See every Grant.** Who is connected (by Subject, with email visible to the Owner only), which Scopes, last used, and revoke any of them. (D-09, OQ-09)
 - **O3. Add a Motif without touching Cadence's logic.** A new Motif is a new Worker, a manifest, a service binding and a Scope; Cadence's code does not change. (D-02, D-05)
@@ -42,7 +42,7 @@ The goal is **robust, scalable, secure apps built fast with AI while staying cor
 | **Revocation is prompt** | A revoked Grant is refused on its very next call. | Integration test: revoke, then call. |
 | **Isolation** | A Motif has its own storage and secrets; one Motif's compromise does not give access to another's data. | Each Worker's bindings are listed in its story and checked by a test against `wrangler.jsonc`. |
 | **No secrets or personal data in the repo** | Keys, the Owner's email, rate-limit numbers and Tonic's private notes live in secrets or private storage. | Gate runs a secret scan; a test fails if `wrangler.jsonc` holds a value marked secret. (D-15) |
-| **Correct by construction** | Every access rule (visibility, routing, claim checks, grantable Scopes, expiry) lives in Counterpoint, pure Rust reaching the Workers as WASM; Job Ranker's scoring likewise. Glue is TypeScript. | Reviewer checklist item; an access decision in TS is a BLOCKING finding. (D-03, D-24) |
+| **Correct by construction** | Every access rule (visibility, routing, claim checks, grantable Scopes, expiry) lives in Counterpoint, pure Rust reaching the Workers as WASM; Arpeggio's scoring likewise. Glue is TypeScript. | Reviewer checklist item; an access decision in TS is a BLOCKING finding. (D-03, D-24) |
 | **Spend is capped** | Chat model calls stop at a daily cap held in config. | Tests on the counter at, below and past the cap. (D-29) |
 | **Accessible** | Overture meets WCAG 2.2 AA. | axe in the e2e suite. |
 | **Observable** | Every call has one structured log line with request id, Subject hash, Grant, Motif, Tool, outcome, duration. No email addresses or tokens in logs. | Redaction test. |
@@ -57,4 +57,4 @@ The full reasoning is in `development/backlog/readiness.md`. In short:
 3. **Fermata**: email sign-in, OAuth Grants, expiry, revocation, last used. Cadence becomes a resource server. Nothing is on `stephengilboy.com/mcp` before this lands.
 4. **Tonic**: the first real Motif. First public launch: V1, V2, V3.
 5. **Overture**: connection page, then chat (V4, V5).
-6. **Job Ranker**: the first app Motif, and the first Private scope (O1).
+6. **Arpeggio**: the ranking Motif. Stateless public ranking, then the Owner's Shortlists as the first Private scope (O1, D-70 to D-72).

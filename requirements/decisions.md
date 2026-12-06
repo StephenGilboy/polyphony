@@ -325,3 +325,32 @@ The D-30 rule (`src/domain/` imports nothing from `src/shell/`, `cloudflare:*`, 
 - **Stephen's review is the boundary.** The content source's README carries a checklist (no people, no internal names, nothing that answers a security question, nothing about where he is or when) that he works through before approving a production publish.
 - The abuse-case catalogue gains a family for this, walked for every Profile story.
 *Why:* a public profile that a model can query exhaustively is a reconnaissance tool if it carries the details pretexting relies on; leaving them out of the schema removes them rather than filtering them.
+
+## 2026-12-06 Arpeggio
+
+### D-70 Job Ranker is renamed Arpeggio [PROPOSED 2026-12-06; amends D-22, D-24, D-31's Ranking row and D-10's scope examples]
+The ranking Motif is **Arpeggio**: Motif id `arpeggio`, crates `arpeggio-core` and `arpeggio-wasm`, Worker `motif-arpeggio`, Scopes `arpeggio:rank`, `arpeggio:read`, `arpeggio:write`, epic ARP. The bounded context keeps its name, Ranking. Earlier entries that say Job Ranker, `job-ranker-core` or `jobranker:*` mean Arpeggio and its names.
+*Why:* the Motif ranks anything against a rubric, so its name shouldn't suggest one use. An arpeggio plays a chord's notes one at a time, in order, which is what a ranking does with options, and it keeps the music theme (D-22).
+
+### D-71 Public use of Arpeggio is stateless [PROPOSED 2026-12-06; amends the JR outline's "read on public sample data"]
+The Public scope `arpeggio:rank` lets a Visitor's client send a Rubric and its Options in each call and get the Ranking and Explanations back. Arpeggio stores nothing from these calls: no rows, no cache keyed by input, and the call's log line holds counts, never arguments. The public Tools are read-only and closed-world.
+*Why:* Visitors can try the real engine on their own choices while Arpeggio holds no Visitor data, so D-39's retention and erasure rules have nothing to cover here and there is no storage to flood. Per-Grant rate limits are Cadence's (OQ-05).
+*Alternatives:* a fixed public sample list only (safe, but nobody can try it on their own problem); saved lists for every Visitor (adds personal data, retention, erasure and storage abuse for little gain in a showcase).
+
+### D-72 The Owner's Shortlists live in Arpeggio's own D1 behind Private scopes; the code is public and the data never is [PROPOSED 2026-12-06; applies D-06, D-10, O1]
+`arpeggio:read` and `arpeggio:write` are Private scopes. With them the Owner's client keeps Shortlists (a Rubric, its Options and their Criterion scores) in Arpeggio's D1 database for that environment, every row keyed by the SubjectId from verified claims. What the Owner ranks is entered through the Tools in production and never appears in the repo, its fixtures, its examples or its logs. Staging holds synthetic Shortlists only. Production's database is created empty by OpenTofu (D-47).
+*Why:* only the data is private; the Tools and rules are part of the showcase. One public Motif with Private scopes is the shape O1 already describes, and it needs no second repo or release pipeline (OQ-06).
+*Alternatives:* a separate private Motif repo depending on a pinned `arpeggio-core` (more isolation for code that isn't secret, and it waits on OQ-06); a spreadsheet kept outside Polyphony (no Private scope to show).
+
+### D-73 Arpeggio does exact arithmetic on scores it is given; it judges nothing and fetches nothing [PROPOSED 2026-12-06; applies D-24, D-38, D-49]
+- A **Rubric** has Criteria and Must-haves. A **Judged criterion** has a weight (whole number 0 to 100) and a one-line meaning of a 5. A **Numeric criterion** maps one of the Option's whole numbers linearly from `zero_at` to `five_at`, clamped, in either direction. A **Must-have** is a minimum Criterion score or a bound on a number.
+- **Criterion scores** are whole numbers 0 to 5, each with optional Evidence (a short quote) and a Guess flag, and say who set them (agent or person). A person's score wins over an agent's.
+- **Total** = 100 · Σ(weight · score) / (5 · Σ weight), kept as an exact rational; a missing non-Must-have score counts as 0 and is listed. Display rounds to one decimal.
+- **Tiers:** Passing (every Must-have met), Unknown (none failed, at least one has no data), Failing (any failed). A higher Tier always ranks above a lower one; within a Tier, higher Total, then fewer Guesses, then Option id.
+- All of this is `arpeggio-core`, pure Rust with property tests (ARP-0001). Every answer carries its **Rubric version**, the hash of the canonical Rubric.
+- No model runs in Arpeggio and it makes no outbound requests. The caller's model reads an Option and proposes scores.
+*Why:* rankings that are exact, explainable and reproducible from their inputs; an Option missing data can never outrank one that has it by accident; scoring by the caller's model costs Polyphony nothing and keeps injected text with nothing to act through. Whole numbers and rationals avoid float drift in comparisons.
+
+### D-74 Scoring consistency is measured and published [PROPOSED 2026-12-06]
+A scoring skill in the repo tells an agent how to score an Option against a Rubric (score, Evidence, Guess). An eval (ARP-0006) runs it on a synthetic sample, 20 runs per Option by default, and reports rank stability, Criterion agreement and Guess honesty against hand labels. Method, sample, runner, analysis and results are all in the repo. Live runs spend money, so they run only with an explicit live setting and Stephen's approval of the spend (D-13, D-20); dry runs are the default.
+*Why:* "agents can judge this reliably" should be a number anyone can check and rerun, including where it is weak.
