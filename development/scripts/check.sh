@@ -1,0 +1,421 @@
+#!/usr/bin/env bash
+# The gate (PLAT-0002, D-21): one command decides whether a change may merge.
+# Runs the same on a laptop and in CI, from the repo's pins. Only the fetch
+# and tools steps use the network; every later step, suites included, runs
+# offline (CI runs them in a network namespace with no network).
+#
+# Usage: check.sh [--fast] [--after-fetch] [--only <step>]... [--list]
+#   --fast         skip doc and wasm32
+#   --after-fetch  skip fetch and tools (CI runs these first, then the rest
+#                  of the gate with no network at all)
+#   --only <step>  run only the named step(s), in gate order (repeatable)
+#   --list         print the steps that would run, one per line, and exit
+#
+# Environment: GATE_BASE_SHA (base commit for the secret scan of branch
+# commits; CI passes it), CI (set by CI: a missing or shallow base fails).
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+cd "$ROOT"
+# shellcheck source=development/scripts/lib/tools.sh
+source "$ROOT/development/scripts/lib/tools.sh"
+
+STEPS=(pins fetch tools backlog fmt clippy test doc wasm32 edge-scripts edge-typecheck edge-lint edge-test workflows shellcheck secrets suites)
+FAST_SKIPS=(doc wasm32)
+NETWORK_STEPS=(fetch tools)
+BIN="$ROOT/target/gate/bin"
+
+fast=0
+after_fetch=0
+list=0
+only=()
+while (($# > 0)); do
+    case "$1" in
+        --fast) fast=1 ;;
+        --after-fetch) after_fetch=1 ;;
+        --list) list=1 ;;
+        --only)
+            shift
+            [[ $# -gt 0 ]] || { echo "--only needs a step name" >&2; exit 2; }
+            only+=("$1")
+            ;;
+        *) echo "unknown argument: $1" >&2; exit 2 ;;
+    esac
+    shift
+done
+
+contains() {
+    local needle="$1" item
+    shift
+    for item in "$@"; do [[ "$item" == "$needle" ]] && return 0; done
+    return 1
+}
+
+for s in "${only[@]}"; do
+    contains "$s" "${STEPS[@]}" || { echo "unknown step: $s" >&2; exit 2; }
+done
+
+selected=()
+for s in "${STEPS[@]}"; do
+    if ((${#only[@]} > 0)); then
+        contains "$s" "${only[@]}" || continue
+    fi
+    if ((fast)) && contains "$s" "${FAST_SKIPS[@]}"; then continue; fi
+    if ((after_fetch)) && contains "$s" "${NETWORK_STEPS[@]}"; then continue; fi
+    selected+=("$s")
+done
+
+if ((list)); then
+    printf '%s\n' "${selected[@]}"
+    exit 0
+fi
+
+need_tool() {
+    [[ -x "$BIN/$1" ]] || { echo "$1 is not fetched; run check.sh --only tools first" >&2; return 1; }
+}
+
+edge_packages() {
+    local d
+    for d in "$ROOT"/edge/packages/*/ "$ROOT"/edge/workers/*/; do
+        [[ -f "$d/package.json" ]] && printf '%s\n' "${d%/}"
+    done
+    return 0
+}
+
+# ------------------------------------------------------------------- steps
+
+step_pins() {
+    local want_node have_node want_pnpm have_pnpm
+    want_node="v$(tr -d '[:space:]' <.node-version)"
+    have_node="$(node --version)"
+    want_pnpm="$(node -p 'require("./edge/package.json").packageManager.split("@")[1]')"
+    have_pnpm="$(pnpm --version)"
+    local bad=0
+    [[ "$have_node" == "$want_node" ]] || { echo "node is $have_node, the pin (.node-version) is $want_node"; bad=1; }
+    [[ "$have_pnpm" == "$want_pnpm" ]] || { echo "pnpm is $have_pnpm, the pin (packageManager) is $want_pnpm"; bad=1; }
+    return "$bad"
+}
+
+step_fetch() {
+    rustup toolchain install
+    cargo fetch --locked
+    # The pinned set: every [workspace.dependencies] entry, so suites that
+    # resolve crates no member uses yet still run offline.
+    local pinset="$ROOT/target/gate/pinset"
+    mkdir -p "$pinset/src"
+    python3 - "$ROOT/Cargo.toml" "$pinset/Cargo.toml" <<'PY'
+import sys, tomllib
+deps = tomllib.load(open(sys.argv[1], "rb")).get("workspace", {}).get("dependencies", {})
+out = ['[package]', 'name = "gate-pinset"', 'version = "0.0.0"', 'edition = "2024"', 'publish = false', '', '[workspace]', '', '[dependencies]']
+for name, spec in deps.items():
+    if isinstance(spec, str):
+        spec = {"version": spec}
+    parts = [f'{k} = {repr(v).replace(chr(39), chr(34)) if not isinstance(v, bool) else str(v).lower()}' for k, v in spec.items()]
+    out.append(f'{name} = {{ {", ".join(parts)} }}')
+open(sys.argv[2], "w").write("\n".join(out) + "\n")
+PY
+    : >"$pinset/src/lib.rs"
+    (cd "$pinset" && cargo fetch -q)
+    (cd "$ROOT/edge" && pnpm install --frozen-lockfile)
+}
+
+step_tools() {
+    fetch_tools "$ROOT"
+}
+
+# The backlog lint (PLAT-0003): stories, plans and the generated table in
+# readiness.md. Offline, stdlib only, before anything slow.
+step_backlog() { python3 -I "$ROOT/development/scripts/backlog-lint.py"; }
+
+step_fmt() { cargo fmt --all --check; }
+step_clippy() { cargo clippy --workspace --all-targets --locked -- -D warnings; }
+step_test() { cargo test --workspace --locked; }
+step_doc() { RUSTDOCFLAGS='-D warnings' cargo doc --workspace --no-deps --locked; }
+
+step_wasm32() {
+    local pkgs
+    pkgs="$(cargo metadata --offline --no-deps --format-version 1 | node -e '
+      let s=""; process.stdin.on("data",d=>s+=d).on("end",()=>{
+        const m=JSON.parse(s);
+        for (const p of m.packages) {
+          const opt = p.metadata && p.metadata.polyphony && p.metadata.polyphony.wasm32;
+          if (opt === false) { console.error("  skipping " + p.name + " (wasm32 = false)"); continue; }
+          console.log(p.name);
+        }
+      });')"
+    [[ -n "$pkgs" ]] || { echo "nothing to do"; return 0; }
+    local args=()
+    local p
+    while read -r p; do args+=(-p "$p"); done <<<"$pkgs"
+    cargo build --target wasm32-unknown-unknown --locked "${args[@]}"
+}
+
+step_edge_scripts() {
+    local pkgs bad=0 d
+    pkgs="$(edge_packages)"
+    [[ -n "$pkgs" ]] || { echo "nothing to do (no edge packages yet)"; return 0; }
+    while read -r d; do
+        # shellcheck disable=SC2016 # a JavaScript template literal, not shell
+        node -e '
+          const p=require(process.argv[1]+"/package.json"), s=p.scripts||{};
+          const missing=["typecheck","test"].filter(k=>typeof s[k]!=="string"||!s[k].trim());
+          if(missing.length){console.log(`${p.name||process.argv[1]}: missing ${missing.join(" and ")} script`);process.exit(1);}
+        ' "$d" || bad=1
+    done <<<"$pkgs"
+    return "$bad"
+}
+
+step_edge_typecheck() {
+    [[ -n "$(edge_packages)" ]] || { echo "nothing to do (no edge packages yet)"; return 0; }
+    (cd "$ROOT/edge" && pnpm -r run typecheck)
+}
+
+EDGE_SOURCE_RE='\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$'
+
+# Edge sources as git sees them: tracked files (even ones .gitignore would
+# hide) plus untracked ones not ignored, never node_modules. Linting this
+# explicit list with --no-ignore means no ignore file a change adds
+# (.gitignore, .eslintignore, ...) can hide a file from the lint.
+edge_sources() {
+    git ls-files --cached --others --exclude-standard -- edge |
+        grep -Ev '(^|/)node_modules/' | grep -Ei "$EDGE_SOURCE_RE" | sort -u || true
+}
+
+step_edge_lint() {
+    local bad=0 links
+    # A symlink can make shell code look like domain code (or hide a file
+    # from every check that reads paths), so the repo has none.
+    links="$(git ls-files -s | awk '$1 == "120000" { sub(/^[^\t]*\t/, ""); print }')"
+    if [[ -n "$links" ]]; then
+        echo "symlinks are not allowed in the repo:"
+        printf '%s\n' "$links"
+        bad=1
+    fi
+    # A tracked node_modules/ path is never linted, and a bundler resolves a
+    # package import to it, so domain code could import "the one allowed
+    # package" and get whatever was planted there. Nothing under node_modules
+    # is ever committed, anywhere in the repo.
+    local planted
+    planted="$(git ls-files --cached --others --exclude-standard | grep -E '(^|/)node_modules(/|$)' || true)"
+    if [[ -n "$planted" ]]; then
+        echo "node_modules paths are not allowed in the repo:"
+        printf '%s\n' "$planted"
+        bad=1
+    fi
+    local files=()
+    local f
+    while IFS= read -r f; do files+=("$f"); done < <(edge_sources)
+    # Oxlint and the bundler may not treat .TS as TypeScript, so a file could
+    # skip the lint and still be loaded by a custom module rule; extensions
+    # are lower case only.
+    local upper=()
+    for f in "${files[@]}"; do [[ "$f" =~ $EDGE_SOURCE_RE ]] || upper+=("$f"); done
+    if ((${#upper[@]} > 0)); then
+        echo "source file extensions must be lower case:"
+        printf '%s\n' "${upper[@]}"
+        bad=1
+    fi
+    if ((${#files[@]} == 0)); then
+        echo "nothing to do (no TypeScript or JavaScript under edge/ yet)"
+        return "$bad"
+    fi
+    # Oxlint honours inline disable comments and has no switch to stop that,
+    # so domain code may not carry any (D-30): the boundary rule can't be
+    # turned off from inside the file it guards. Domain code also has no
+    # require() and no dynamic import(): every import is a static one the
+    # boundary rule can read.
+    local domain=() hits
+    for f in "${files[@]}"; do [[ "$f" == */src/domain/* ]] && domain+=("$f"); done
+    if ((${#domain[@]} > 0)); then
+        hits="$(grep -nE '(eslint|oxlint)-(disable|enable)' "${domain[@]}" || true)"
+        if [[ -n "$hits" ]]; then
+            echo "lint directives are not allowed in domain code:"
+            printf '%s\n' "$hits"
+            bad=1
+        fi
+        hits="$(grep -nE '(^|[^A-Za-z0-9_$.])(require|import)[[:space:]]*\(' "${domain[@]}" || true)"
+        if [[ -n "$hits" ]]; then
+            echo "require() and dynamic import() are not allowed in domain code:"
+            printf '%s\n' "$hits"
+            bad=1
+        fi
+    fi
+    local rel=()
+    for f in "${files[@]}"; do rel+=("${f#edge/}"); done
+    (cd "$ROOT/edge" && pnpm exec oxlint --config .oxlintrc.json --deny-warnings --no-ignore "${rel[@]}") || bad=1
+    return "$bad"
+}
+
+step_edge_test() {
+    [[ -n "$(edge_packages)" ]] || { echo "nothing to do (no edge packages yet)"; return 0; }
+    (cd "$ROOT/edge" && pnpm -r run test)
+}
+
+# Every file directly under .github/workflows/, whatever its extension or
+# case (the policy refuses anything that isn't .yml/.yaml), and every action
+# file anywhere, matched without regard to case.
+workflow_files() {
+    git ls-files -- ':(glob).github/workflows/*' ':(icase,glob)**/action.yml' ':(icase,glob)**/action.yaml' \
+        ':(icase)action.yml' ':(icase)action.yaml' | sort -u
+}
+
+step_workflows() {
+    need_tool zizmor
+    local locks bad=0
+    # zizmor skips its pin audit for anything a workflow lockfile lists, and
+    # finds the lockfile by itself. Until lockfiles are adopted (FU-002), a
+    # tracked one fails the gate (and the policy still checks every pin).
+    locks="$(git ls-files -- '.github/workflows/actions.lock*' ':(glob)**/actions.lock*')"
+    if [[ -n "$locks" ]]; then
+        echo "workflow lockfiles are not adopted yet (FU-002); remove: $locks"
+        bad=1
+    fi
+    local files=()
+    local f
+    while IFS= read -r f; do files+=("$f"); done < <(workflow_files)
+    ((${#files[@]} > 0)) || { echo "no workflows found"; return 1; }
+    local yaml=()
+    for f in "${files[@]}"; do [[ "$f" =~ \.ya?ml$ ]] && yaml+=("$f"); done
+    if ((${#yaml[@]} > 0)); then
+        "$BIN/zizmor" --offline --no-ignores --strict-collection --min-severity low \
+            --config .github/zizmor.yml "${yaml[@]}" || bad=1
+    fi
+    node development/scripts/lib/workflow-policy.mjs "${files[@]}" || bad=1
+    return "$bad"
+}
+
+step_shellcheck() {
+    need_tool shellcheck
+    local files=()
+    local f
+    while IFS= read -r f; do files+=("$f"); done < <(git ls-files -- 'development/scripts/*.sh' 'development/scripts/**/*.sh')
+    ((${#files[@]} > 0)) || { echo "nothing to do"; return 0; }
+    "$BIN/shellcheck" -x "${files[@]}"
+}
+
+# gitleaks with only the gate's own config, built from gitleaks' pinned
+# default rules with every path allowlist removed (lib/gitleaks-rules.py):
+# no inline gitleaks:allow, no config or ignore file a change could add, none
+# from the environment, and archives are opened.
+gitleaks_gate() {
+    local work rc
+    work="$(mktemp -d)"
+    python3 -I "$ROOT/development/scripts/lib/gitleaks-rules.py" "$BIN/gitleaks-rules" "$work/config.toml" || { rm -rf "$work"; return 1; }
+    mkdir "$work/noignore"
+    set +e
+    env -u GITLEAKS_CONFIG -u GITLEAKS_CONFIG_TOML "$BIN/gitleaks" "$@" \
+        --config "$work/config.toml" \
+        --ignore-gitleaks-allow --gitleaks-ignore-path "$work/noignore" \
+        --max-archive-depth 8 \
+        --no-banner --redact --exit-code 1
+    rc=$?
+    set -e
+    rm -rf "$work"
+    return "$rc"
+}
+
+step_secrets() {
+    need_tool gitleaks
+    tool_ok "$ROOT" gitleaks
+    tool_ok "$ROOT" gitleaks-rules
+    local tree bad=0 base="" others f
+    others="$( { git ls-files -- ':(glob)**/.gitleaks.toml' ':(glob)**/.gitleaksignore' '.gitleaks.toml' '.gitleaksignore'
+        for f in .gitleaks.toml .gitleaksignore; do if [[ -e "$f" ]]; then echo "$f"; fi; done; } | sort -u)"
+    if [[ -n "$others" ]]; then
+        echo "gitleaks config files are not allowed (the gate builds its own): $others"
+        bad=1
+    fi
+    # gitleaks skips binaries it doesn't recognise as archives by extension,
+    # so tracked binaries need a reviewed allowlist entry (lib/binary-files.py).
+    local binaries
+    if ! binaries="$(git ls-files -z | python3 -I "$ROOT/development/scripts/lib/binary-files.py" "$ROOT/development/scripts/lib/binary-allowlist.txt")"; then
+        echo "binary files are not allowed unless listed in development/scripts/lib/binary-allowlist.txt:"
+        printf '%s\n' "$binaries"
+        bad=1
+    fi
+    tree="$(mktemp -d)"
+    # Tracked files only, so target/ and node_modules/ are never scanned.
+    git ls-files -z | tar --null -T - -cf - | tar --no-same-owner -xf - -C "$tree"
+    gitleaks_gate dir "$tree" || bad=1
+    rm -rf "$tree"
+
+    if [[ "$(git rev-parse --is-shallow-repository)" == true ]]; then
+        if [[ "${CI:-}" == true ]]; then
+            echo "the repository is shallow: a secret added and removed on the branch could be hidden; fetch full history"
+            return 1
+        fi
+        echo "shallow repository: branch commits not scanned"
+        return "$bad"
+    fi
+    if [[ -n "${GATE_BASE_SHA:-}" && ! "$GATE_BASE_SHA" =~ ^0+$ ]]; then
+        base="$GATE_BASE_SHA"
+    elif [[ -n "${GATE_BASE_SHA:-}" ]] && git rev-parse -q --verify HEAD~1 >/dev/null; then
+        base="$(git rev-parse HEAD~1)" # first push to a branch: before is all zeros
+    elif git rev-parse -q --verify origin/main >/dev/null; then
+        base="$(git merge-base HEAD origin/main)"
+    fi
+    if [[ -n "$base" ]] && ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+        echo "base commit $base is not in this repository"
+        base=""
+        [[ "${CI:-}" == true ]] && return 1
+    fi
+    if [[ -z "$base" ]]; then
+        if [[ "${CI:-}" == true ]]; then
+            echo "no base commit (GATE_BASE_SHA or origin/main): branch commits can't be scanned in CI"
+            return 1
+        fi
+        echo "no base commit: branch commits not scanned (set GATE_BASE_SHA or fetch origin/main)"
+        return "$bad"
+    fi
+    if [[ -n "$(git rev-list "$base..HEAD")" ]]; then
+        gitleaks_gate git --log-opts="$base..HEAD" . || bad=1
+    fi
+    return "$bad"
+}
+
+step_suites() {
+    local t bad=0
+    for t in development/scripts/tests/*/*.test.sh; do
+        [[ -f "$t" ]] || continue
+        echo "  suite: $t"
+        GATE_IN_SUITES=1 "$t" || bad=1
+    done
+    return "$bad"
+}
+
+# --------------------------------------------------------------------- run
+
+offline_env() {
+    export CARGO_NET_OFFLINE=true
+    export pnpm_config_offline=true
+}
+
+failed=""
+for s in "${selected[@]}"; do
+    if contains "$s" "${NETWORK_STEPS[@]}"; then
+        unset CARGO_NET_OFFLINE pnpm_config_offline
+    else
+        offline_env
+    fi
+    echo "▶ $s"
+    start=$SECONDS
+    fn="step_${s//-/_}"
+    # A subshell outside any `if`, so set -e stops the step at its first failure.
+    set +e
+    (set -e; "$fn")
+    rc=$?
+    set -e
+    if ((rc == 0)); then
+        echo "✓ $s ($((SECONDS - start))s)"
+    else
+        echo "✗ $s ($((SECONDS - start))s)"
+        failed="$s"
+        break
+    fi
+done
+
+if [[ -n "$failed" ]]; then
+    echo "gate failed at: $failed"
+    exit 1
+fi
+echo "gate passed (${#selected[@]} steps)"

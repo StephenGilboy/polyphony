@@ -1,0 +1,13 @@
+packages:
+  - packages/*
+  - workers/*
+
+# Exact versions only (D-16).
+savePrefix: ''
+
+# A pnpm other than packageManager's version fails instead of downloading one.
+pmOnFail: error
+
+# Dependency install scripts fail the install unless the package is listed
+# in allowBuilds, with the reason in the story's PR notes.
+strictDepBuilds: true

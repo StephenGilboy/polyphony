@@ -39,7 +39,8 @@ polyphony/
     packages/testkit/      fakes for bindings, claim builders for tests
     workers/cadence/  workers/fermata/  workers/overture/
     workers/motif-echo/  workers/motif-tonic/  workers/motif-job-ranker/
-  (no infra/ in v1: routes and bindings live in each wrangler.jsonc; account steps are HUMAN items, D-28)
+  infra/                   OpenTofu: DNS, Access, Turnstile, email, storage; roots staging, production, shared (D-47);
+                           Workers' routes and bindings stay in each wrangler.jsonc
 ```
 
 ## Dependency rules
@@ -60,7 +61,7 @@ Bounded contexts and their language are in D-31. Every Worker is a functional co
 | Counterpoint | The contract | none | none |
 | Cadence | MCP protocol surface, Tool visibility, routing, claim signing, last-used writes | none of its own; calls Fermata to record last-used | Fermata, every Motif |
 | Fermata | Grants, Sign-in links, Subjects, Owner allowlist | OAuth library's KV namespace (Grants and tokens); D1 for Subjects, last-used and the audit log | Email Service, Turnstile |
-| Tonic | Public profile answers | its own D1 or KV, private content | none |
+| Tonic | Public profile answers | its own KV: signed, content-addressed Profile versions published from a private content source (D-48) | none |
 | Overture | Connection page, chat | none of its own | Fermata, Cadence, Workers AI |
 | Job Ranker | Rubric, postings, scores | its own D1 | none |
 

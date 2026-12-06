@@ -1,0 +1,104 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ToolResult",
+  "description": "A Tool result: what a Motif returns for a Tool call, tagged by `kind`\n(`ok` or `err`).\n\nThe text and message are typed here, not bounded or filtered: they come\nfrom a Motif and must be checked before they reach a model.",
+  "oneOf": [
+    {
+      "description": "The call succeeded.",
+      "type": "object",
+      "properties": {
+        "content": {
+          "description": "What the Tool returned.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Content"
+          }
+        },
+        "kind": {
+          "type": "string",
+          "const": "ok"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "content"
+      ]
+    },
+    {
+      "description": "The call failed.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "description": "Why.",
+          "$ref": "#/$defs/ToolErrorCode"
+        },
+        "kind": {
+          "type": "string",
+          "const": "err"
+        },
+        "message": {
+          "description": "A message for the caller.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "code",
+        "message"
+      ]
+    }
+  ],
+  "$defs": {
+    "Content": {
+      "description": "One piece of a Tool result's content, in MCP's content shape.",
+      "oneOf": [
+        {
+          "description": "Plain text: `{\"type\": \"text\", \"text\": ...}`.",
+          "type": "object",
+          "properties": {
+            "text": {
+              "description": "The text.",
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "text"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "text"
+          ]
+        }
+      ]
+    },
+    "ToolErrorCode": {
+      "description": "Why a Tool call failed, as the Motif reports it.",
+      "oneOf": [
+        {
+          "description": "The arguments don't fit the Tool's input schema or meaning.",
+          "type": "string",
+          "const": "invalid_arguments"
+        },
+        {
+          "description": "The thing asked about doesn't exist.",
+          "type": "string",
+          "const": "not_found"
+        },
+        {
+          "description": "The Motif can't answer right now.",
+          "type": "string",
+          "const": "unavailable"
+        },
+        {
+          "description": "The Motif failed.",
+          "type": "string",
+          "const": "internal"
+        }
+      ]
+    }
+  }
+}

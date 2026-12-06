@@ -26,7 +26,7 @@ security:
   - "Given a refresh that would delete an abuse-case family, when it is reviewed, then it is refused; families are only added or reworded"
   - "Given a refresh PR, when it is reviewed, then it changes only documents under its paths, with no code, config or dependency change"
 tasks:
-  - runbook: sources, cadence, triggers, how to scope a triggered refresh, how to file findings
+  - "runbook: sources, cadence, triggers, how to scope a triggered refresh, how to file findings"
   - orchestrator.md State gains "last security refresh" and the next due date
   - first refresh against the standing source list
 ---

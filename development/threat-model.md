@@ -13,6 +13,7 @@ One page. What we protect, from whom, and where trust changes hands. Every attac
 | Owner TOTP secret and backup codes | Release Owner Grants |
 | Visitors' emails | Personal data (D-39) |
 | Private Motif data and Tonic's unpublished material | Stephen's private information |
+| Tonic's current Profile version and its publish signing key | What every Visitor is told about Stephen; whoever holds the key can put words in his mouth |
 | The Cloudflare account and GitHub repo | Control of everything above |
 | Spend (Workers AI, email quota) | Real cost if abused |
 
@@ -31,10 +32,14 @@ Anonymous internet clients; verified Visitors and their AI clients; a Visitor's 
 | B5 | Chat model ↔ Tools (Overture) | Model-chosen Tool calls, Tool results back into the model | prompt injection driving actions beyond the visitor's reach, output injection into the page | D-38 |
 | B6 | Polyphony → Visitors' AI clients | Tool results | our text steering someone else's model | Tool results are data in plain text; no instructions in content (D-38) |
 | B7 | Owner's factors | Inbox, authenticator, backup codes in a password manager | inbox takeover, lost device | D-34, D-36, D-37 |
-| B8 | GitHub → CI and the repo | Pull requests, dependencies, Actions | secrets exfiltration, malicious updates, leaked secrets in commits | D-15, D-40 |
-| B9 | Operator → Cloudflare | Secrets, deploys, lockdown flag | key leakage, unreviewed deploys | D-06, D-20, D-37 |
+| B8 | GitHub → CI and the repo | Pull requests, dependencies, Actions, deploy workflow and its environment secrets | secrets exfiltration, malicious updates, leaked secrets in commits, an unapproved job changing settings or deploying to production | D-15, D-40, D-47 |
+| B9 | Operator and CI → Cloudflare | Secrets, deploys, OpenTofu state, API and service tokens, lockdown flag | key leakage, unreviewed deploys, readable state, a staging token reaching production | D-06, D-20, D-37, D-46, D-47 |
+| B10 | Content source → Tonic storage (publish) | Signed Profile documents, the KV write credential, the publish signing key, rollbacks and withdrawals | unreviewed or tampered content, private or social-engineering detail published (D-51), a synthetic fixture shipped, rollback to a bad version, a leaked credential writing KV directly | D-48 (signed versions; Tonic verifies and re-validates on read), D-49, D-51, staging-first promotion with required reviewer, TON-0003 |
 
 ## Accepted risks
 
+- Cloudflare can't scope an API token to one KV namespace, so Tonic's publish credential could write other KV namespaces in the account. Because Tonic serves only signed versions, a leaked credential can't make Tonic say anything new; it can stop Tonic answering, or bring back an older signed version. Rotating the publish key (D-48) makes older versions unservable when that matters. Mitigations: per-environment tokens with an expiry, held only as GitHub Environment secrets in the private content source, usable only from its protected branch. Accepted by Stephen on 2026-12-06, with the manual handover of the token and signing key to the content source (D-48).
+
+- Staging and production share one Cloudflare account and zone, so API tokens can't be truly scoped per environment (D-47). Mitigations: staging deploys only reviewed `main`, actions are SHA-pinned, tokens are minimal and expire, and staging Workers verify the `Cf-Access-Jwt-Assertion` JWT as defence in depth. Accepted by Stephen on 2026-12-06; a separate account and domain is not needed.
 - Claims replayed to the *same* Motif within their 30-second lifetime by something already inside the service-binding network. Reaching that position means Cloudflare-internal compromise; the short lifetime bounds it.
 - A released Owner Grant's refresh token works without a second factor until it expires (D-34). The lifetime and the panic button (D-37) bound it.

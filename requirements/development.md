@@ -3,7 +3,7 @@
 Read before any story. These standards apply the four principles at the top of `requirements/decisions.md`: functional core, domain-driven design, behaviour-style TDD, Cloudflare first.
 
 ## Structure (D-30, D-31)
-- Every Worker: `src/domain/` is pure (no IO, no `cloudflare:*`, no SDK imports, no clock or randomness), `src/shell/` does the IO. The shell reads, calls the domain, writes. ESLint `no-restricted-imports` enforces the split.
+- Every Worker: `src/domain/` is pure (no IO, no `cloudflare:*`, no SDK imports, no clock or randomness), `src/shell/` does the IO. The shell reads, calls the domain, writes. Oxlint's `no-restricted-imports` enforces the split (D-45; ESLint until typescript-eslint supports TypeScript 7).
 - Data is immutable: `readonly` types in TS; no shared mutable state in Rust beyond what a function owns.
 - Errors are values: `Result` in Rust, discriminated unions in TS. Throw only for bugs.
 - Names come from the Glossary entry for the story's bounded context.

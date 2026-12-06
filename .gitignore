@@ -1,0 +1,15 @@
+# Build output
+target/
+node_modules/
+dist/
+.wrangler/
+
+# Local secrets and env (never committed, D-06)
+.dev.vars*
+.env*
+*.local
+
+# Editors and OS
+.DS_Store
+.idea/
+.vscode/

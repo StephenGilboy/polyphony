@@ -1,0 +1,905 @@
+#!/usr/bin/env bash
+# PLAT-0002 scenarios for the gate (check.sh) and the CI workflow.
+# Security scenarios first (D-35), then acceptance. Each runs check.sh with
+# --only <step> on a scratch copy of the repo, so the gate never runs itself
+# in full here except in one scenario, which is skipped under GATE_IN_SUITES=1
+# (set by the gate's own `suites` step) so it never recurses.
+# Needs what the gate needs, plus `unshare` for the offline scenario.
+# Usage: gate.test.sh [scenario-name ...]
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
+SCRATCH="$(mktemp -d)"
+trap 'rm -rf "$SCRATCH"' EXIT
+
+passed=0
+failed=0
+failures=()
+
+say() { printf '    %s\n' "$*"; }
+given() { say "Given $*"; }
+when() { say "When $*"; }
+then_() { say "Then $*"; }
+
+# Scenarios run in a subshell; exit ends only the scenario.
+fail() {
+    say "FAIL: $*"
+    exit 1
+}
+
+# A scratch git repo holding the committed tree, the edge install and the
+# gate's fetched tools (so --only steps run without the network).
+repo_copy() {
+    local dest="$1"
+    mkdir -p "$dest"
+    (cd "$ROOT" && git ls-files -z --cached --others --exclude-standard | tar --null -T - -cf -) | (cd "$dest" && tar --no-same-owner -xf -)
+    if [[ -d "$ROOT/edge/node_modules" ]]; then
+        (cd "$ROOT/edge" && tar -cf - node_modules) | (cd "$dest/edge" && tar --no-same-owner -xf -)
+    fi
+    if [[ -d "$ROOT/target/gate" ]]; then
+        mkdir -p "$dest/target"
+        (cd "$ROOT/target" && tar -cf - gate) | (cd "$dest/target" && tar --no-same-owner -xf -)
+    fi
+    commit_all "$dest" "base"
+}
+
+commit_all() {
+    (cd "$1" && {
+        [[ -d .git ]] || git init -q -b main
+        git add -A
+        git -c user.name=gate-test -c user.email=gate-test@example.invalid -c commit.gpgsign=false commit -q --allow-empty -m "$2"
+    })
+}
+
+# Runs check.sh in a scratch repo; prints its output; returns its status.
+gate_in() {
+    local dir="$1"
+    shift
+    (cd "$dir" && env -u GATE_BASE_SHA development/scripts/check.sh "$@" 2>&1)
+}
+
+# A secret-shaped string built at run time, so none is ever committed.
+fake_github_token() {
+    local body
+    body="$(LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c 36)"
+    printf '%s%s' "gh" "p_$body"
+}
+
+# A minimal workflow that passes both workflow checks; fixtures change one thing.
+CHECKOUT='actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1'
+workflow() {
+    local on="${1:-"  pull_request:"}"
+    local runs_on="${2:-ubuntu-24.04}"
+    local top_perms="${3-"permissions:
+  contents: read"}"
+    local job_extra="${4:-}"
+    local steps="${5:-"      - uses: $CHECKOUT
+        with:
+          persist-credentials: false
+      - run: echo ok"}"
+    printf 'name: fx\non:\n%s\n%s\njobs:\n  fx:\n    runs-on: %s\n%s    steps:\n%s\n' \
+        "$on" "$top_perms" "$runs_on" "$job_extra" "$steps"
+}
+
+# Adds a file to a fresh scratch repo and expects the workflows step to fail
+# for the given reason (an extended regex the output must match: a policy
+# rule or a zizmor audit id), so a refusal for some other reason can't pass.
+# Usage: expect_workflows_to_refuse <name> <reason-regex> <path> <content>
+expect_workflows_to_refuse() {
+    local name="$1" reason="$2" path="$3" content="$4" ws out
+    ws="$SCRATCH/wf-$name"
+    repo_copy "$ws"
+    mkdir -p "$(dirname "$ws/$path")"
+    printf '%s\n' "$content" >"$ws/$path"
+    commit_all "$ws" "fixture $name"
+    if out="$(gate_in "$ws" --only workflows)"; then
+        printf '%s\n' "$out" | sed 's/^/      | /'
+        fail "workflows step passed $name"
+    fi
+    if ! grep -Eq -- "$reason" <<<"$out"; then
+        printf '%s\n' "$out" | sed 's/^/      | /'
+        fail "$name was refused, but not for: $reason"
+    fi
+}
+
+# ---------------------------------------------------------------- security
+
+security_given_a_clean_fixture_workflow_then_the_workflow_checks_pass() {
+    local ws="$SCRATCH/wf-clean" out
+    given "a fixture workflow with nothing wrong (the baseline every refusal below changes one thing in)"
+    repo_copy "$ws"
+    workflow >"$ws/.github/workflows/fx.yml"
+    commit_all "$ws" "clean fixture"
+    when "the workflows step runs"
+    then_ "it passes, so each refusal below is caused by its one change"
+    out="$(gate_in "$ws" --only workflows)" || { printf '%s\n' "$out" | sed 's/^/      | /'; fail "clean fixture refused"; }
+}
+
+security_given_a_dangerous_or_unlisted_trigger_when_the_gate_runs_then_it_fails() {
+    given "workflows triggered by pull_request_target, workflow_run or issue_comment"
+    when "the gate runs"
+    then_ "each fails: only pull_request and push are allowed"
+    expect_workflows_to_refuse prt "policy: .*trigger pull_request_target" .github/workflows/fx.yml "$(workflow "  pull_request_target:")"
+    expect_workflows_to_refuse wfrun "policy: .*trigger workflow_run" .github/workflows/fx.yml "$(workflow "  workflow_run:
+    workflows: [check]")"
+    expect_workflows_to_refuse comment "policy: .*trigger issue_comment" .github/workflows/fx.yml "$(workflow "  issue_comment:")"
+}
+
+security_given_a_self_hosted_or_unlisted_runner_when_the_gate_runs_then_it_fails() {
+    given "runs-on self-hosted, an expression, a group, a list, or ubuntu-latest"
+    when "the gate runs"
+    then_ "each fails: runs-on must be exactly ubuntu-24.04"
+    expect_workflows_to_refuse selfhosted "policy: .*runs-on must be" .github/workflows/fx.yml "$(workflow "" "self-hosted")"
+    # shellcheck disable=SC2016 # a literal GitHub expression
+    expect_workflows_to_refuse expr "policy: .*runs-on must be" .github/workflows/fx.yml "$(workflow "" '${{ matrix.os }}')"
+    expect_workflows_to_refuse group "policy: .*(runs-on must be|unsupported YAML)" .github/workflows/fx.yml "$(workflow "" "{ group: x }")"
+    expect_workflows_to_refuse list "policy: .*runs-on must be" .github/workflows/fx.yml "$(workflow "" "[self-hosted, linux]")"
+    expect_workflows_to_refuse latest "policy: .*runs-on must be" .github/workflows/fx.yml "$(workflow "" "ubuntu-latest")"
+}
+
+security_given_a_workflow_named_action_yml_when_the_gate_runs_then_it_gets_the_workflow_rules() {
+    given "a workflow saved as .github/workflows/action.yml with a self-hosted runner and write-all"
+    when "the gate runs"
+    then_ "it fails: anything directly under .github/workflows/ is a workflow, whatever its name"
+    expect_workflows_to_refuse wfnamedaction "policy: .*workflows/action.yml.*runs-on must be" .github/workflows/action.yml "$(workflow "" "self-hosted" "permissions: write-all")"
+}
+
+security_given_an_action_not_pinned_to_a_full_sha_when_the_gate_runs_then_it_fails() {
+    given "an action at a tag, an action at a short SHA, and a tag with an inline zizmor ignore comment"
+    when "the gate runs"
+    then_ "each fails"
+    expect_workflows_to_refuse tag "unpinned-uses" .github/workflows/fx.yml "$(workflow "" "" "" "" "      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false")"
+    expect_workflows_to_refuse shortsha "unpinned-uses|impostor-commit" .github/workflows/fx.yml "$(workflow "" "" "" "" "      - uses: actions/checkout@3d3c42e
+        with:
+          persist-credentials: false")"
+    expect_workflows_to_refuse ignorecomment "unpinned-uses" .github/workflows/fx.yml "$(workflow "" "" "" "" "      - uses: actions/checkout@v7 # zizmor: ignore[unpinned-uses]
+        with:
+          persist-credentials: false")"
+}
+
+security_given_a_workflow_lockfile_or_an_unpinned_ref_when_the_gate_runs_then_the_policy_refuses_it_itself() {
+    given "a pull request that adds .github/workflows/actions.lock (which tells zizmor to skip its pin audit)"
+    when "the gate runs"
+    then_ "it fails while workflow lockfiles are not adopted (FU-002)"
+    local ws="$SCRATCH/wf-lock" out
+    repo_copy "$ws"
+    printf 'version: 1\n' >"$ws/.github/workflows/actions.lock"
+    workflow "" "" "" "" "      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false" >"$ws/.github/workflows/fx.yml"
+    commit_all "$ws" "lockfile"
+    if out="$(gate_in "$ws" --only workflows)"; then fail "lockfile plus a tag passed: $out"; fi
+    grep -q "actions.lock" <<<"$out" || fail "refused for another reason: $out"
+    then_ "the policy itself also refuses the tag, not only zizmor"
+    grep -Eq "policy: .*must be pinned to a full commit SHA" <<<"$out" || fail "policy did not refuse the tag: $out"
+
+    given "an allowed action pinned to a full SHA other than the reviewed one (e.g. an impostor commit from a fork)"
+    then_ "it fails: only the two exact reviewed SHAs are allowed"
+    expect_workflows_to_refuse othersha "policy: .*not an allowed action" .github/workflows/fx.yml "$(workflow "" "" "" "" "      - uses: actions/checkout@0123456789abcdef0123456789abcdef01234567
+        with:
+          persist-credentials: false")"
+}
+
+security_given_a_sha_pinned_action_outside_the_allowlist_when_the_gate_runs_then_it_fails() {
+    given "a third-party action pinned to a full SHA"
+    when "the gate runs"
+    then_ "it fails: only actions/checkout and actions/setup-node are allowed"
+    expect_workflows_to_refuse thirdparty "forbidden-uses" .github/workflows/fx.yml "$(workflow "" "" "" "" "      - uses: $CHECKOUT
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1")"
+}
+
+security_given_a_local_reusable_or_docker_action_when_the_gate_runs_then_it_fails() {
+    local ws="$SCRATCH/wf-local" out
+    given "a local composite action that uses a tag-pinned action"
+    repo_copy "$ws"
+    mkdir -p "$ws/.github/actions/x"
+    printf 'name: x\ndescription: x\nruns:\n  using: composite\n  steps:\n    - uses: actions/setup-node@v7\n' >"$ws/.github/actions/x/action.yml"
+    workflow "" "" "" "" "      - uses: $CHECKOUT
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/x" >"$ws/.github/workflows/fx.yml"
+    commit_all "$ws" "local action"
+    when "the gate runs"
+    then_ "it fails"
+    if out="$(gate_in "$ws" --only workflows)"; then fail "local action passed: $out"; fi
+    grep -Eq "policy: .*local actions are not allowed" <<<"$out" || fail "refused for another reason: $out"
+
+    given "a root action.yml that is a Docker action on a mutable image"
+    expect_workflows_to_refuse rootdocker "policy: .*Docker actions are not allowed" action.yml "name: x
+description: x
+runs:
+  using: docker
+  image: docker://alpine:latest"
+
+    given "a reusable workflow with secrets: inherit, a docker:// step, a container and a service image"
+    then_ "each fails"
+    expect_workflows_to_refuse reusable "policy: .*reusable workflows" .github/workflows/fx.yml "name: fx
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  fx:
+    uses: someone/repo/.github/workflows/w.yml@v1
+    secrets: inherit"
+    expect_workflows_to_refuse dockerstep "policy: .*docker:// actions" .github/workflows/fx.yml "$(workflow "" "" "" "" "      - uses: docker://alpine:latest")"
+    expect_workflows_to_refuse container "policy: .*job containers" .github/workflows/fx.yml "$(workflow "" "" "" "    container: node:latest
+")"
+    expect_workflows_to_refuse services "policy: .*services are not allowed" .github/workflows/fx.yml "$(workflow "" "" "" "    services:
+      db:
+        image: postgres:latest
+")"
+}
+
+security_given_broader_permissions_when_the_gate_runs_then_it_fails() {
+    given "no top-level permissions, write-all at the top, or contents: read at the top and write-all on the job"
+    when "the gate runs"
+    then_ "each fails"
+    expect_workflows_to_refuse noperms "policy: .*permissions: missing" .github/workflows/fx.yml "$(workflow "" "" "")"
+    expect_workflows_to_refuse writeall "policy: .*permissions" .github/workflows/fx.yml "$(workflow "" "" "permissions: write-all")"
+    expect_workflows_to_refuse jobperms "policy: .*jobs\.fx\.permissions" .github/workflows/fx.yml "$(workflow "" "" "permissions:
+  contents: read" "    permissions: write-all
+")"
+}
+
+security_given_checkout_that_keeps_credentials_when_the_gate_runs_then_it_fails() {
+    given "checkout without persist-credentials: false"
+    when "the gate runs"
+    then_ "it fails"
+    expect_workflows_to_refuse persist "artipacked" .github/workflows/fx.yml "$(workflow "" "" "" "" "      - uses: $CHECKOUT")"
+}
+
+security_given_a_pull_request_title_or_branch_name_with_shell_syntax_then_it_is_never_interpolated_into_a_run_step() {
+    given "run steps that interpolate the PR title, the head ref or an input"
+    when "the gate runs"
+    then_ "each fails: contexts reach run steps only through env"
+    # shellcheck disable=SC2016 # literal GitHub expressions
+    expect_workflows_to_refuse title "policy: .*in run:" .github/workflows/fx.yml "$(workflow "" "" "" "" '      - run: echo "${{ github.event.pull_request.title }}"')"
+    # shellcheck disable=SC2016
+    expect_workflows_to_refuse headref "policy: .*in run:" .github/workflows/fx.yml "$(workflow "" "" "" "" '      - run: echo ${{ github.head_ref }}')"
+    # shellcheck disable=SC2016
+    expect_workflows_to_refuse input "policy: .*in run:" .github/workflows/fx.yml "$(workflow "" "" "" "" '      - run: echo ${{ inputs.x }}')"
+}
+
+security_given_yaml_the_policy_reader_does_not_model_when_the_gate_runs_then_it_fails() {
+    given "a workflow using an anchor and alias, a flow mapping, or a file that doesn't parse"
+    when "the gate runs"
+    then_ "each fails instead of slipping by"
+    expect_workflows_to_refuse anchor "policy: .*unsupported YAML" .github/workflows/fx.yml "name: fx
+on:
+  pull_request:
+permissions: &p
+  contents: read
+jobs:
+  fx:
+    runs-on: ubuntu-24.04
+    permissions: *p
+    steps:
+      - run: echo ok"
+    expect_workflows_to_refuse flow "policy: .*unsupported YAML" .github/workflows/fx.yml "$(workflow "" "" "permissions: { contents: read }")"
+    expect_workflows_to_refuse unparsable "policy reader refuses|failed to (load|parse)|syntax" .github/workflows/fx.yml "name: fx
+on: [pull_request
+jobs: {"
+}
+
+security_given_a_bad_workflow_force_added_under_an_ignored_name_when_the_gate_runs_then_it_is_still_audited() {
+    local ws="$SCRATCH/wf-ignored" out
+    given "a .gitignore that hides a workflow, and a bad workflow force-added under that name"
+    repo_copy "$ws"
+    printf '.github/workflows/hidden.yml\n' >>"$ws/.gitignore"
+    workflow "  pull_request_target:" >"$ws/.github/workflows/hidden.yml"
+    (cd "$ws" && git add -f .github/workflows/hidden.yml)
+    commit_all "$ws" "hidden workflow"
+    when "the gate runs"
+    then_ "it fails"
+    if out="$(gate_in "$ws" --only workflows)"; then fail "ignored workflow passed: $out"; fi
+    grep -Eq "policy: .*hidden.yml.*trigger pull_request_target" <<<"$out" || fail "refused for another reason: $out"
+}
+
+security_given_a_secret_added_then_removed_on_a_branch_when_the_gate_runs_in_ci_then_it_fails() {
+    local ws="$SCRATCH/sec" base out
+    given "a branch with one commit that adds a secret-shaped token and a later one that removes it"
+    repo_copy "$ws"
+    base="$(cd "$ws" && git rev-parse HEAD)"
+    printf 'token = "%s"\n' "$(fake_github_token)" >"$ws/leak.txt"
+    commit_all "$ws" "add"
+    rm "$ws/leak.txt"
+    commit_all "$ws" "remove"
+
+    when "the secrets step runs in CI with the base commit, on a full clone"
+    then_ "gitleaks finds it in the branch commits and the step fails"
+    if out="$(cd "$ws" && CI=true GATE_BASE_SHA="$base" development/scripts/check.sh --only secrets 2>&1)"; then
+        fail "secret in branch history passed: $out"
+    fi
+    grep -qi "leak" <<<"$out" || fail "failed for another reason: $out"
+
+    when "the same branch is checked out shallow (depth 1)"
+    git clone -q --depth=1 "file://$ws" "$ws-shallow"
+    if [[ -d "$ws/target/gate" ]]; then mkdir -p "$ws-shallow/target" && cp -R "$ws/target/gate" "$ws-shallow/target/"; fi
+    then_ "the step fails because a shallow history can hide a removed secret"
+    if out="$(cd "$ws-shallow" && CI=true GATE_BASE_SHA="$base" development/scripts/check.sh --only secrets 2>&1)"; then
+        fail "shallow clone passed: $out"
+    fi
+    grep -q "shallow" <<<"$out" || fail "failed for another reason: $out"
+}
+
+security_given_ci_and_no_base_commit_when_secrets_runs_then_it_fails_and_locally_it_says_so() {
+    local ws="$SCRATCH/nobase" out
+    given "a repo with no origin/main and no GATE_BASE_SHA"
+    repo_copy "$ws"
+    when "the secrets step runs in CI"
+    then_ "it fails"
+    if out="$(cd "$ws" && CI=true development/scripts/check.sh --only secrets 2>&1)"; then
+        fail "CI without a base passed: $out"
+    fi
+    when "it runs locally"
+    then_ "it scans the tree, passes, and says branch commits were not scanned"
+    out="$(cd "$ws" && env -u CI development/scripts/check.sh --only secrets 2>&1)" || fail "local tree scan failed: $out"
+    grep -q "not scanned" <<<"$out" || fail "no 'not scanned' notice: $out"
+}
+
+security_given_a_committed_file_with_a_secret_when_the_gate_runs_then_it_fails() {
+    local ws="$SCRATCH/tree" out
+    given "a tracked file containing a secret-shaped token"
+    repo_copy "$ws"
+    printf 'token = "%s"\n' "$(fake_github_token)" >"$ws/leak.txt"
+    commit_all "$ws" "leak"
+    when "the secrets step runs"
+    then_ "it fails"
+    if out="$(cd "$ws" && env -u CI development/scripts/check.sh --only secrets 2>&1)"; then fail "tracked secret passed: $out"; fi
+}
+
+security_given_a_pull_request_that_tries_to_silence_the_secret_scan_when_the_gate_runs_then_it_still_fails() {
+    local ws out case envcfg
+    printf '[extend]\nuseDefault = true\n\n[allowlist]\npaths = ['"'leak\\.txt'"']\n' >"$SCRATCH/allow-all.toml"
+    for case in inline config ignorefile env; do
+        ws="$SCRATCH/silence-$case"
+        envcfg=""
+        repo_copy "$ws"
+        case "$case" in
+            inline)
+                given "a secret on a line ending in a gitleaks:allow comment"
+                printf 'token = "%s" # gitleaks:allow\n' "$(fake_github_token)" >"$ws/leak.txt"
+                ;;
+            config)
+                given "a secret plus a root .gitleaks.toml that allowlists its file"
+                printf 'token = "%s"\n' "$(fake_github_token)" >"$ws/leak.txt"
+                printf '[extend]\nuseDefault = true\n\n[allowlist]\npaths = ['"'leak\\.txt'"']\n' >"$ws/.gitleaks.toml"
+                ;;
+            ignorefile)
+                given "a secret plus a .gitleaksignore"
+                printf 'token = "%s"\n' "$(fake_github_token)" >"$ws/leak.txt"
+                printf 'leak.txt:github-pat:1\n' >"$ws/.gitleaksignore"
+                ;;
+            env)
+                given "a secret, and GITLEAKS_CONFIG in the environment pointing at a config that allowlists it"
+                printf 'token = "%s"\n' "$(fake_github_token)" >"$ws/leak.txt"
+                envcfg="$SCRATCH/allow-all.toml"
+                ;;
+        esac
+        commit_all "$ws" "silence $case"
+        when "the secrets step runs"
+        then_ "it fails"
+        if out="$(cd "$ws" && env -u CI ${envcfg:+GITLEAKS_CONFIG="$envcfg"} development/scripts/check.sh --only secrets 2>&1)"; then
+            printf '%s\n' "$out" | sed 's/^/      | /'
+            fail "secret scan silenced by: $case"
+        fi
+        grep -Eqi "leaks found|gitleaks config files are not allowed" <<<"$out" || { printf "%s\n" "$out" | sed "s/^/      | /"; fail "failed for another reason"; }
+    done
+}
+
+security_given_a_secret_placed_where_default_rules_look_away_when_the_gate_runs_then_it_still_fails() {
+    local ws out place
+    for place in node_modules/pkg/a.txt x/gitleaks.toml docs/a.png edge/pnpm-lock.yaml go.sum archive; do
+        ws="$SCRATCH/place-${place//\//-}"
+        repo_copy "$ws"
+        if [[ "$place" == archive ]]; then
+            given "a secret inside a tracked .tar.gz"
+            mkdir -p "$SCRATCH/arc-src"
+            printf 'token = "%s"\n' "$(fake_github_token)" >"$SCRATCH/arc-src/inner.txt"
+            tar -czf "$ws/bundle.tar.gz" -C "$SCRATCH/arc-src" inner.txt
+        else
+            given "a secret in $place (a path gitleaks' default allowlist skips)"
+            mkdir -p "$(dirname "$ws/$place")"
+            printf 'token = "%s"\n' "$(fake_github_token)" >>"$ws/$place"
+        fi
+        if [[ "$place" == archive ]]; then
+            (cd "$ws" && git add -A)
+        else
+            (cd "$ws" && git add -A && git add -f -- "$place")
+        fi
+        commit_all "$ws" "secret in $place"
+        when "the secrets step runs"
+        then_ "it fails, finding the leak"
+        if out="$(cd "$ws" && env -u CI development/scripts/check.sh --only secrets 2>&1)"; then
+            printf '%s\n' "$out" | sed 's/^/      | /'
+            fail "secret in $place passed"
+        fi
+        grep -Eqi "leaks found" <<<"$out" || { printf '%s\n' "$out" | sed 's/^/      | /'; fail "$place refused for another reason"; }
+        if [[ "$place" == archive ]]; then
+            grep -q "binary files are not allowed" <<<"$out" || { printf '%s\n' "$out" | sed 's/^/      | /'; fail "archive not refused as a binary"; }
+        fi
+    done
+}
+
+security_given_a_workflow_file_with_an_unusual_extension_when_the_gate_runs_then_it_is_refused() {
+    given "a bad workflow named with an upper-case .YML extension, and a non-YAML file in .github/workflows"
+    when "the gate runs"
+    then_ "each is refused, not skipped"
+    expect_workflows_to_refuse upper "policy: .*\\.github/workflows/fx\\.YML" .github/workflows/fx.YML "$(workflow "  pull_request_target:")"
+    expect_workflows_to_refuse other "policy: .*\\.github/workflows/notes\\.txt" .github/workflows/notes.txt "not a workflow"
+}
+
+security_given_a_tampered_tool_checksum_when_fetching_then_the_tool_is_refused() {
+    local tool ws out
+    for tool in gitleaks shellcheck zizmor; do
+        ws="$SCRATCH/tamper-$tool"
+        given "the pinned sha256 for $tool changed by one character"
+        repo_copy "$ws"
+        node -e '
+          const fs=require("fs"),[p,t]=process.argv.slice(1);
+          const lines=fs.readFileSync(p,"utf8").split("\n");
+          let n=0;
+          const out=lines.map(l=>{ if(l.startsWith(t+" ")){ n++; const f=l.split(/\s+/); f[3]=(f[3][0]==="0"?"1":"0")+f[3].slice(1); return f.join(" "); } return l; });
+          if(!n){ console.error("no rows for "+t); process.exit(2); }
+          fs.writeFileSync(p,out.join("\n"));
+        ' "$ws/development/scripts/lib/tools.table" "$tool" || fail "could not tamper with the table"
+        when "the gate fetches its tools"
+        then_ "it refuses $tool"
+        if out="$(gate_in "$ws" --only tools)"; then fail "$tool with a wrong sha256 was accepted: $out"; fi
+        grep -q "sha256 mismatch for $tool" <<<"$out" || fail "failed for another reason: $out"
+    done
+}
+
+# -------------------------------------------------------------- acceptance
+
+given_the_committed_ci_workflow_then_it_runs_the_gate_on_pull_requests_and_main_on_a_pinned_hosted_runner() {
+    local wf="$ROOT/.github/workflows/check.yml"
+    given "the committed .github/workflows/check.yml"
+    [[ -f "$wf" ]] || fail "check.yml missing"
+    then_ "it triggers on pull_request and on push to main only"
+    node "$ROOT/development/scripts/lib/workflow-policy.mjs" --dump "$wf" >"$SCRATCH/wf.json" || fail "policy reader rejected check.yml"
+    node -e '
+      const w=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));
+      const on=w.on, keys=Object.keys(on).sort().join(",");
+      const fail=(m)=>{console.error(m);process.exit(1);};
+      if(keys!=="pull_request,push") fail("triggers: "+keys);
+      const br=(on.push&&on.push.branches)||[];
+      if(br.length!==1||br[0]!=="main") fail("push branches: "+JSON.stringify(br));
+      const jobs=Object.values(w.jobs);
+      if(jobs.length!==1) fail("expected one job");
+      const j=jobs[0];
+      if(j["runs-on"]!=="ubuntu-24.04") fail("runs-on: "+j["runs-on"]);
+      const steps=j.steps, last=steps[steps.length-1], runOf=(s)=>String((s&&s.run)||"").trim();
+      if(runOf(last)!=="unshare -rn development/scripts/check.sh --after-fetch") fail("last step must run the gate after fetch with no network: "+runOf(last));
+      const iFetch=steps.findIndex(s=>runOf(s)==="development/scripts/check.sh --only pins --only fetch --only tools");
+      if(iFetch<0||iFetch!==steps.length-2) fail("the fetch step must come just before the offline gate");
+      const co=steps.find(s=>String(s.uses||"").startsWith("actions/checkout@"));
+      if(!co||String(co.with&&co.with["fetch-depth"])!=="0") fail("checkout must have fetch-depth: 0");
+      const iSys=steps.findIndex(s=>/apparmor_restrict_unprivileged_userns=0/.test(String(s.run||"")));
+      if(iSys<0||iSys>iFetch) fail("the userns sysctl step must come before the gate");
+    ' "$SCRATCH/wf.json" || fail "check.yml is not as required"
+}
+
+given_the_committed_workflows_when_the_gate_runs_then_they_pass_the_workflow_checks() {
+    local ws="$SCRATCH/wf-committed" out
+    given "the repo as committed"
+    repo_copy "$ws"
+    when "the workflows step runs"
+    then_ "it passes"
+    out="$(gate_in "$ws" --only workflows)" || { printf '%s\n' "$out" | sed 's/^/      | /'; fail "committed workflows refused"; }
+}
+
+given_the_gate_when_listing_steps_then_every_named_step_is_there_and_fast_skips_only_doc_and_wasm32() {
+    local all fast
+    given "check.sh"
+    when "it lists its steps, with and without --fast"
+    all="$("$ROOT/development/scripts/check.sh" --list)" || fail "--list failed"
+    fast="$("$ROOT/development/scripts/check.sh" --fast --list)" || fail "--fast --list failed"
+    then_ "all steps are named, in order"
+    [[ "$(tr '\n' ' ' <<<"$all")" == "pins fetch tools backlog fmt clippy test doc wasm32 edge-scripts edge-typecheck edge-lint edge-test workflows shellcheck secrets suites " ]] ||
+        fail "steps: $(tr '\n' ' ' <<<"$all")"
+    then_ "--fast drops exactly doc and wasm32"
+    [[ "$(grep -vxE 'doc|wasm32' <<<"$all")" == "$fast" ]] || fail "--fast: $(tr '\n' ' ' <<<"$fast")"
+    then_ "--after-fetch drops exactly fetch and tools"
+    [[ "$(grep -vxE 'fetch|tools' <<<"$all")" == "$("$ROOT/development/scripts/check.sh" --after-fetch --list)" ]] || fail "--after-fetch"
+}
+
+given_a_failing_step_when_the_gate_runs_then_it_fails() {
+    local ws="$SCRATCH/fail" out
+    given "a scratch repo with a crate that is mis-formatted, breaks clippy and fails a test"
+    repo_copy "$ws"
+    mkdir -p "$ws/crates/bad/src"
+    printf '[package]\nname = "bad"\nversion = "0.0.0"\nedition.workspace = true\npublish = false\n\n[lints]\nworkspace = true\n' >"$ws/crates/bad/Cargo.toml"
+    printf '//! Bad.\n/// Ok.\npub fn ok() -> u8 {\n    1\n}\n' >"$ws/crates/bad/src/lib.rs"
+    (cd "$ws" && cargo generate-lockfile --offline -q) || fail "lockfile"
+    commit_all "$ws" "bad crate"
+    out="$(gate_in "$ws" --only fmt --only clippy --only test)" || fail "the clean crate failed: $out"
+
+    when "the code is mis-formatted"
+    printf '//! Bad.\n/// Ok.\npub fn ok()->u8{1}\n' >"$ws/crates/bad/src/lib.rs"
+    then_ "fmt fails"
+    if gate_in "$ws" --only fmt >/dev/null; then fail "fmt passed"; fi
+
+    when "library code unwraps"
+    printf '//! Bad.\n/// Ok.\npub fn ok(a: Option<u8>) -> u8 {\n    a.unwrap()\n}\n' >"$ws/crates/bad/src/lib.rs"
+    then_ "clippy fails"
+    if gate_in "$ws" --only clippy >/dev/null; then fail "clippy passed"; fi
+
+    when "a test fails"
+    printf '//! Bad.\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn fails() {\n        assert_eq!(1, 2);\n    }\n}\n' >"$ws/crates/bad/src/lib.rs"
+    then_ "test fails, and a run of several steps stops there"
+    if out="$(gate_in "$ws" --only fmt --only test --only doc)"; then fail "test passed"; fi
+    grep -q "✗ test" <<<"$out" || fail "no failed-step marker: $out"
+    if grep -q "▶ doc" <<<"$out"; then fail "kept going after a failed step"; fi
+}
+
+given_a_crate_that_opts_out_of_wasm32_when_the_gate_runs_then_only_other_crates_are_built_for_wasm32() {
+    local ws="$SCRATCH/wasm"
+    given "a native-only crate that can't compile for wasm32"
+    repo_copy "$ws"
+    mkdir -p "$ws/crates/native/src"
+    printf '[package]\nname = "native"\nversion = "0.0.0"\nedition.workspace = true\npublish = false\n\n[lints]\nworkspace = true\n' >"$ws/crates/native/Cargo.toml"
+    printf '//! Native.\n#[cfg(target_arch = "wasm32")]\ncompile_error!("native only");\n' >"$ws/crates/native/src/lib.rs"
+    (cd "$ws" && cargo generate-lockfile --offline -q) || fail "lockfile"
+    commit_all "$ws" "native crate"
+    when "it has no opt-out"
+    then_ "the wasm32 step fails"
+    if gate_in "$ws" --only wasm32 >/dev/null; then fail "wasm32 built a native-only crate"; fi
+    when "its Cargo.toml says [package.metadata.polyphony] wasm32 = false"
+    printf '\n[package.metadata.polyphony]\nwasm32 = false\n' >>"$ws/crates/native/Cargo.toml"
+    then_ "the wasm32 step passes"
+    gate_in "$ws" --only wasm32 >/dev/null || fail "opt-out ignored"
+}
+
+given_node_or_pnpm_other_than_the_pins_when_the_gate_runs_then_it_fails() {
+    local bin="$SCRATCH/fakebin" out
+    mkdir -p "$bin"
+    given "a node on PATH that reports another version"
+    # shellcheck disable=SC2016 # $1 and $@ belong to the fake node script
+    printf '#!/bin/sh\n[ "$1" = --version ] && { echo v1.2.3; exit 0; }\nexec %s "$@"\n' "$(command -v node)" >"$bin/node"
+    chmod +x "$bin/node"
+    when "the pins step runs"
+    then_ "it fails naming both versions"
+    if out="$(cd "$ROOT" && PATH="$bin:$PATH" development/scripts/check.sh --only pins 2>&1)"; then fail "wrong node passed"; fi
+    grep -q "v1.2.3" <<<"$out" || fail "output doesn't name the found version: $out"
+    rm "$bin/node"
+    given "a pnpm on PATH that reports another version"
+    printf '#!/bin/sh\necho 9.9.9\n' >"$bin/pnpm"
+    chmod +x "$bin/pnpm"
+    then_ "it fails"
+    if (cd "$ROOT" && PATH="$bin:$PATH" development/scripts/check.sh --only pins >/dev/null 2>&1); then fail "wrong pnpm passed"; fi
+}
+
+given_an_edge_package_without_typecheck_or_test_scripts_when_the_gate_runs_then_it_fails() {
+    local ws="$SCRATCH/edge" out
+    given "the edge workspace with no packages"
+    repo_copy "$ws"
+    then_ "edge-scripts passes and says there is nothing to do"
+    out="$(gate_in "$ws" --only edge-scripts)" || fail "empty workspace failed: $out"
+    grep -q "nothing to do" <<<"$out" || fail "no 'nothing to do': $out"
+    when "a Worker package has a typecheck script but no test script"
+    mkdir -p "$ws/edge/workers/fx"
+    printf '{ "name": "fx", "private": true, "scripts": { "typecheck": "tsc -p ." } }\n' >"$ws/edge/workers/fx/package.json"
+    then_ "edge-scripts fails naming it"
+    if out="$(gate_in "$ws" --only edge-scripts)"; then fail "missing test script passed"; fi
+    grep -q "fx" <<<"$out" || fail "doesn't name the package: $out"
+}
+
+given_domain_code_that_imports_the_shell_a_platform_or_an_sdk_when_the_gate_runs_then_the_boundary_lint_fails() {
+    local ws="$SCRATCH/lint" dom spec i=0 out
+    repo_copy "$ws"
+    dom="$ws/edge/workers/fx/src/domain"
+    mkdir -p "$dom/a/b" "$ws/edge/workers/fx/src/shell"
+    printf 'export const x = 1;\n' >"$ws/edge/workers/fx/src/shell/db.ts"
+    given "domain code importing only domain code and @polyphony/counterpoint"
+    printf 'import { y } from "./a/b/y.ts";\nimport type { Scope } from "@polyphony/counterpoint";\nexport const z: Scope | number = y;\n' >"$dom/ok.ts"
+    printf 'export const y = 1;\n' >"$dom/a/b/y.ts"
+    then_ "the boundary lint passes"
+    out="$(gate_in "$ws" --only edge-lint)" || fail "clean domain code refused: $out"
+    for spec in \
+        'import { x } from "../shell/db";' \
+        'import { x } from "../../../shell";' \
+        'import { env } from "cloudflare:workers";' \
+        'import { readFileSync } from "node:fs";' \
+        'import { OAuthProvider } from "@cloudflare/workers-oauth-provider";' \
+        'export const m = import("../../../shell/db");' \
+        'export * from "../../../shell/db";' \
+        'import type { X } from "../../../shell/db";' \
+        'import { O } from "../../../../../../node_modules/@cloudflare/workers-oauth-provider/dist/index.js";' \
+        $'/* eslint-disable */\nimport { env } from "cloudflare:workers";' \
+        $'// oxlint-disable-next-line no-restricted-imports\nimport { x } from "../../../shell/db";' \
+        $'import { x } from "../../../shell/db"; // eslint-disable-line'; do
+        i=$((i + 1))
+        given "domain code (nested two folders deep) with: $spec"
+        rm -f "$dom/a/b/bad"*.ts
+        printf '%s\nexport const n%s = 1;\n' "$spec" "$i" >"$dom/a/b/bad$i.ts"
+        then_ "the boundary lint fails"
+        if out="$(gate_in "$ws" --only edge-lint)"; then fail "allowed: $spec"; fi
+        # The fixture's unused import would also fail under --deny-warnings,
+        # so the refusal must name the boundary rule or the directive ban.
+        grep -Eq "no-restricted-imports|lint directives are not allowed in domain code" <<<"$out" ||
+            fail "refused for another reason: $out"
+    done
+
+    local ext ws2
+    for ext in tsx cts mts cjs mjs jsx; do
+        ws2="$SCRATCH/lint-$ext"
+        given "an edge workspace whose only source file is a .$ext domain file importing the shell"
+        repo_copy "$ws2"
+        mkdir -p "$ws2/edge/workers/fx/src/domain"
+        if [[ "$ext" == cjs ]]; then
+            # A .cjs file is CommonJS: import syntax there is a parse error, so
+            # the fixture uses require, which domain code may not use at all.
+            printf 'const { x } = require("../shell/db");\nmodule.exports = { y: x };\n' >"$ws2/edge/workers/fx/src/domain/bad.$ext"
+        else
+            printf 'import { x } from "../shell/db";\nexport const y = x;\n' >"$ws2/edge/workers/fx/src/domain/bad.$ext"
+        fi
+        then_ "the lint step runs on it (not skipped as nothing to do) and fails on the boundary"
+        if out="$(gate_in "$ws2" --only edge-lint)"; then fail ".$ext was not linted: $out"; fi
+        if grep -q "nothing to do" <<<"$out"; then fail ".$ext was skipped as nothing to do: $out"; fi
+        grep -Eq "no-restricted-imports|no-commonjs|require\(\) and dynamic import\(\) are not allowed" <<<"$out" || fail ".$ext refused for another reason: $out"
+    done
+}
+
+security_given_domain_code_hidden_from_or_escaping_the_lint_when_the_gate_runs_then_the_boundary_lint_still_fails() {
+    local case ws dom out
+    for case in ignored-dir gitignore-added eslintignore symlink require-cjs require-ts template-import variable-import; do
+        ws="$SCRATCH/escape-$case"
+        repo_copy "$ws"
+        dom="$ws/edge/workers/fx/src/domain"
+        mkdir -p "$dom" "$ws/edge/workers/fx/src/shell"
+        printf 'export const x = 1;\n' >"$ws/edge/workers/fx/src/shell/db.ts"
+        printf 'export const ok = 1;\n' >"$dom/ok.ts"
+        case "$case" in
+            ignored-dir)
+                given "domain code that imports the shell, force-added under a folder .gitignore hides (dist/)"
+                mkdir -p "$dom/dist"
+                printf 'import { x } from "../../shell/db";\nexport const y = x;\n' >"$dom/dist/a.ts"
+                ;;
+            gitignore-added)
+                given "domain code that imports the shell, which the same change adds to .gitignore"
+                printf 'import { x } from "../shell/db";\nexport const y = x;\n' >"$dom/hidden.ts"
+                printf 'edge/workers/fx/src/domain/hidden.ts\n' >>"$ws/.gitignore"
+                ;;
+            eslintignore)
+                given "domain code that imports the shell, plus an edge/.eslintignore listing it"
+                printf 'import { x } from "../shell/db";\nexport const y = x;\n' >"$dom/hidden.ts"
+                printf 'workers/fx/src/domain/hidden.ts\n' >"$ws/edge/.eslintignore"
+                ;;
+            symlink)
+                given "a symlink inside domain pointing at the shell, imported as if it were domain code"
+                ln -s ../shell "$dom/s"
+                printf 'import { x } from "./s/db";\nexport const y = x;\n' >"$dom/via-link.ts"
+                ;;
+            require-cjs)
+                given "a CommonJS domain file that requires the shell"
+                printf 'const { x } = require("../shell/db");\nmodule.exports = { y: x };\n' >"$dom/bad.cjs"
+                ;;
+            require-ts)
+                given "a TypeScript domain file that declares require and calls it"
+                printf 'declare const require: (m: string) => { x: number };\nexport const y = require("../shell/db").x;\n' >"$dom/bad.ts"
+                ;;
+            template-import)
+                given "a domain file that imports the shell through a template literal"
+                # shellcheck disable=SC2016 # a JavaScript template literal, not shell
+                printf 'export const m = import(`../shell/db`);\n' >"$dom/bad.ts"
+                ;;
+            variable-import)
+                given "a domain file that imports a path held in a variable"
+                printf 'const p = "../shell/db";\nexport const m = import(p);\n' >"$dom/bad.ts"
+                ;;
+        esac
+        (cd "$ws" && git add -A && git add -f edge/workers/fx)
+        commit_all "$ws" "escape $case"
+        when "the edge-lint step runs"
+        then_ "it fails, naming the boundary rule, the module ban or the symlink ban"
+        if out="$(gate_in "$ws" --only edge-lint)"; then
+            printf '%s\n' "$out" | sed 's/^/      | /'
+            fail "boundary escaped by: $case"
+        fi
+        grep -Eq "no-restricted-imports|no-commonjs|no-dynamic-require|not allowed in domain code|symlinks are not allowed" <<<"$out" || {
+            printf '%s\n' "$out" | sed 's/^/      | /'
+            fail "$case refused for another reason"
+        }
+    done
+}
+
+given_the_fetched_gate_when_the_network_is_gone_then_every_later_step_still_passes() {
+    local steps
+    given "the gate has fetched (this test's caller ran the fetch step or the full gate)"
+    command -v unshare >/dev/null || fail "unshare is not available; the offline proof needs a network namespace"
+    unshare -rn true 2>/dev/null || fail "unprivileged network namespaces are blocked here (on ubuntu-24.04 runners, the workflow's sysctl step allows them)"
+    if [[ "${GATE_IN_SUITES:-}" == 1 ]]; then
+        say "(the outer gate has already fetched; no network is used here)"
+    else
+        (cd "$ROOT" && development/scripts/check.sh --only pins --only fetch --only tools) >/dev/null || fail "fetch failed"
+    fi
+    when "every step after fetch runs inside a namespace with no network, with nothing pre-set by this test"
+    steps="$(cd "$ROOT" && development/scripts/check.sh --list | grep -vxE 'pins|fetch|tools|suites' | sed 's/^/--only /' | tr '\n' ' ')"
+    then_ "they all pass"
+    # shellcheck disable=SC2086 # word-splitting the --only list is intended
+    (cd "$ROOT" && env -u CARGO_NET_OFFLINE unshare -rn development/scripts/check.sh $steps) ||
+        fail "a step needed the network"
+}
+
+given_the_current_tree_when_the_whole_gate_runs_then_it_passes() {
+    given "the repository as it is"
+    if [[ "${GATE_IN_SUITES:-}" == 1 ]]; then
+        say "skipped inside the gate's own suites step (it is the gate already running)"
+        return 0
+    fi
+    when "check.sh runs with no flags"
+    then_ "it passes"
+    (cd "$ROOT" && development/scripts/check.sh) || fail "the gate failed on the current tree"
+}
+
+# ---------------------------------------------------------------------------
+
+security_given_domain_code_planted_in_a_tracked_node_modules_or_an_upper_case_extension_when_the_gate_runs_then_it_fails() {
+    local case ws dom out
+    for case in planted-package root-node-modules upper-case-ext; do
+        ws="$SCRATCH/plant-$case"
+        repo_copy "$ws"
+        dom="$ws/edge/workers/fx/src/domain"
+        mkdir -p "$dom" "$ws/edge/workers/fx/src/shell"
+        printf 'export const x = 1;\n' >"$ws/edge/workers/fx/src/shell/db.ts"
+        case "$case" in
+            planted-package)
+                given "a force-added domain/node_modules/@polyphony/counterpoint that re-exports the shell, imported by domain code as the one allowed package"
+                mkdir -p "$dom/node_modules/@polyphony/counterpoint"
+                printf 'export * from "../../../../shell/db";\n' >"$dom/node_modules/@polyphony/counterpoint/index.ts"
+                printf 'import { x } from "@polyphony/counterpoint";\nexport const y = x;\n' >"$dom/uses.ts"
+                ;;
+            root-node-modules)
+                given "a force-added node_modules/ file at the repo root"
+                mkdir -p "$ws/node_modules/pkg"
+                printf 'module.exports = 1;\n' >"$ws/node_modules/pkg/index.js"
+                printf 'export const ok = 1;\n' >"$dom/ok.ts"
+                ;;
+            upper-case-ext)
+                given "a domain file with an upper-case .TS extension that imports the shell"
+                printf 'import { x } from "../shell/db";\nexport const y = x;\n' >"$dom/bad.TS"
+                ;;
+        esac
+        (cd "$ws" && git add -A && git add -f edge/workers/fx && { [[ ! -d node_modules ]] || git add -f node_modules; })
+        commit_all "$ws" "plant $case"
+        when "the edge-lint step runs"
+        then_ "it fails, naming the node_modules ban or the extension rule"
+        if out="$(gate_in "$ws" --only edge-lint)"; then
+            printf '%s\n' "$out" | sed 's/^/      | /'
+            fail "boundary escaped by: $case"
+        fi
+        grep -Eq "node_modules paths are not allowed|source file extensions must be lower case" <<<"$out" || {
+            printf '%s\n' "$out" | sed 's/^/      | /'
+            fail "$case refused for another reason"
+        }
+    done
+}
+
+# Writes one binary fixture of the given kind to the given path (python, so
+# no binary is ever committed to this repo).
+make_binary() {
+    python3 -I - "$1" "$2" <<'PY'
+import gzip, io, struct, sys, zipfile, zlib
+kind, path = sys.argv[1], sys.argv[2]
+def zipped(stored=False):
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED if stored else zipfile.ZIP_DEFLATED) as z:
+        z.writestr("word/document.xml" if kind == "docx" else "inner.txt", "hello")
+    return buf.getvalue()
+if kind in ("docx", "jar", "zip"):
+    data = zipped()
+elif kind == "stored-zip":
+    data = zipped(stored=True)
+elif kind == "gzip":
+    data = gzip.compress(b"hello", mtime=1234567890)
+elif kind == "png":
+    def chunk(t, d):
+        return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d))
+    data = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 0, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(b"\x00\x00")) + chunk(b"IEND", b""))
+else:
+    sys.exit("unknown kind " + kind)
+open(path, "wb").write(data)
+PY
+}
+
+security_given_a_tracked_binary_not_on_the_allowlist_when_the_gate_runs_then_it_fails() {
+    local spec kind path ws out
+    for spec in docx:report.docx jar:lib/app.jar zip:data.bin stored-zip:stored.bin zip:blob gzip:dump.dat png:img/real.png; do
+        kind="${spec%%:*}"
+        path="${spec#*:}"
+        ws="$SCRATCH/bin-${path//\//-}"
+        repo_copy "$ws"
+        given "a tracked $kind file at $path (gitleaks skips binaries it doesn't recognise as archives)"
+        mkdir -p "$(dirname "$ws/$path")"
+        make_binary "$kind" "$ws/$path"
+        commit_all "$ws" "binary $path"
+        when "the secrets step runs"
+        then_ "it fails: binaries must be on the reviewed allowlist"
+        if out="$(cd "$ws" && env -u CI development/scripts/check.sh --only secrets 2>&1)"; then
+            printf '%s\n' "$out" | sed 's/^/      | /'
+            fail "binary $path passed"
+        fi
+        grep -q "binary files are not allowed" <<<"$out" || { printf '%s\n' "$out" | sed 's/^/      | /'; fail "$path refused for another reason"; }
+    done
+
+    ws="$SCRATCH/bin-allowed"
+    repo_copy "$ws"
+    given "a real PNG whose path is on development/scripts/lib/binary-allowlist.txt"
+    mkdir -p "$ws/img"
+    make_binary png "$ws/img/real.png"
+    printf 'img/real.png\n' >>"$ws/development/scripts/lib/binary-allowlist.txt"
+    commit_all "$ws" "allowlisted binary"
+    when "the secrets step runs"
+    then_ "it passes"
+    out="$(cd "$ws" && env -u CI development/scripts/check.sh --only secrets 2>&1)" || { printf '%s\n' "$out" | sed 's/^/      | /'; fail "allowlisted binary refused"; }
+}
+
+scenarios=(
+    security_given_a_clean_fixture_workflow_then_the_workflow_checks_pass
+    security_given_a_dangerous_or_unlisted_trigger_when_the_gate_runs_then_it_fails
+    security_given_a_self_hosted_or_unlisted_runner_when_the_gate_runs_then_it_fails
+    security_given_a_workflow_named_action_yml_when_the_gate_runs_then_it_gets_the_workflow_rules
+    security_given_an_action_not_pinned_to_a_full_sha_when_the_gate_runs_then_it_fails
+    security_given_a_workflow_lockfile_or_an_unpinned_ref_when_the_gate_runs_then_the_policy_refuses_it_itself
+    security_given_a_sha_pinned_action_outside_the_allowlist_when_the_gate_runs_then_it_fails
+    security_given_a_local_reusable_or_docker_action_when_the_gate_runs_then_it_fails
+    security_given_broader_permissions_when_the_gate_runs_then_it_fails
+    security_given_checkout_that_keeps_credentials_when_the_gate_runs_then_it_fails
+    security_given_a_pull_request_title_or_branch_name_with_shell_syntax_then_it_is_never_interpolated_into_a_run_step
+    security_given_yaml_the_policy_reader_does_not_model_when_the_gate_runs_then_it_fails
+    security_given_a_bad_workflow_force_added_under_an_ignored_name_when_the_gate_runs_then_it_is_still_audited
+    security_given_a_secret_added_then_removed_on_a_branch_when_the_gate_runs_in_ci_then_it_fails
+    security_given_ci_and_no_base_commit_when_secrets_runs_then_it_fails_and_locally_it_says_so
+    security_given_a_committed_file_with_a_secret_when_the_gate_runs_then_it_fails
+    security_given_a_pull_request_that_tries_to_silence_the_secret_scan_when_the_gate_runs_then_it_still_fails
+    security_given_a_secret_placed_where_default_rules_look_away_when_the_gate_runs_then_it_still_fails
+    security_given_a_workflow_file_with_an_unusual_extension_when_the_gate_runs_then_it_is_refused
+    security_given_a_tampered_tool_checksum_when_fetching_then_the_tool_is_refused
+    given_the_committed_ci_workflow_then_it_runs_the_gate_on_pull_requests_and_main_on_a_pinned_hosted_runner
+    given_the_committed_workflows_when_the_gate_runs_then_they_pass_the_workflow_checks
+    given_the_gate_when_listing_steps_then_every_named_step_is_there_and_fast_skips_only_doc_and_wasm32
+    given_a_failing_step_when_the_gate_runs_then_it_fails
+    given_a_crate_that_opts_out_of_wasm32_when_the_gate_runs_then_only_other_crates_are_built_for_wasm32
+    given_node_or_pnpm_other_than_the_pins_when_the_gate_runs_then_it_fails
+    given_an_edge_package_without_typecheck_or_test_scripts_when_the_gate_runs_then_it_fails
+    given_domain_code_that_imports_the_shell_a_platform_or_an_sdk_when_the_gate_runs_then_the_boundary_lint_fails
+    security_given_domain_code_hidden_from_or_escaping_the_lint_when_the_gate_runs_then_the_boundary_lint_still_fails
+    security_given_domain_code_planted_in_a_tracked_node_modules_or_an_upper_case_extension_when_the_gate_runs_then_it_fails
+    security_given_a_tracked_binary_not_on_the_allowlist_when_the_gate_runs_then_it_fails
+    given_the_fetched_gate_when_the_network_is_gone_then_every_later_step_still_passes
+    given_the_current_tree_when_the_whole_gate_runs_then_it_passes
+)
+(($# > 0)) && scenarios=("$@")
+
+for s in "${scenarios[@]}"; do
+    echo "scenario: $s"
+    # A subshell outside any `if`, so set -e really stops a scenario at its
+    # first failing command (inside an `if` condition it would be ignored).
+    set +e
+    (set -e; "$s")
+    rc=$?
+    set -e
+    # Each scratch copy holds the edge install and the gate's tools (well
+    # over 100 MB), so copies go as soon as their scenario ends; keeping them
+    # all filled a hosted runner's disk.
+    find "$SCRATCH" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+    if ((rc == 0)); then
+        echo "  ok"
+        passed=$((passed + 1))
+    else
+        echo "  FAILED"
+        failed=$((failed + 1))
+        failures+=("$s")
+    fi
+done
+
+echo
+echo "gate: $passed passed, $failed failed"
+((failed == 0)) || { printf '  %s\n' "${failures[@]}"; exit 1; }

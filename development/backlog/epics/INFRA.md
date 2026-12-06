@@ -1,3 +1,4 @@
 # INFRA: Infrastructure
-Routes and bindings live in each Worker's wrangler.jsonc; no Terraform in v1 (D-28). Written: INFRA-0001 route spike.
-Planned: INFRA-0002 HUMAN checklist for account steps (email domain, Turnstile keys, secrets).
+Environments and how they're built (D-46, D-47). Workers' routes and bindings live in each `wrangler.jsonc`; everything else in Cloudflare is OpenTofu under `infra/`, applied by CI.
+Written: INFRA-0001 route spike; INFRA-0002 infrastructure as code; INFRA-0003 environment config and naming; INFRA-0004 deploy pipeline; INFRA-0005 staging behind Access.
+The old INFRA-0002 outline (a HUMAN checklist for account steps) is replaced by INFRA-0002 and INFRA-0004: each step it listed is now declared or automated, and the steps that stay human are listed in INFRA-0004's bootstrap.

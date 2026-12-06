@@ -53,7 +53,7 @@ The full reasoning is in `development/backlog/readiness.md`. In short:
 
 0. **Platform**: the workspace, toolchain pins, gate, CI and backlog lint, so agents can work at all.
 1. **Counterpoint**, thin: the types and signing the skeleton needs.
-2. **Walking skeleton**: Cadence lists and calls Echo's Tool over a service binding, locally and in a preview environment, with signed claims. No auth yet, never on the production domain.
+2. **Walking skeleton**: Cadence lists and calls Echo's Tool over a service binding, locally and on staging behind Cloudflare Access (D-46), with signed claims. No auth of its own yet, never on the production host.
 3. **Fermata**: email sign-in, OAuth Grants, expiry, revocation, last used. Cadence becomes a resource server. Nothing is on `stephengilboy.com/mcp` before this lands.
 4. **Tonic**: the first real Motif. First public launch: V1, V2, V3.
 5. **Overture**: connection page, then chat (V4, V5).
