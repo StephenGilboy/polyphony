@@ -36,7 +36,7 @@ for layout in A B C; do
     else
       then_ "then rest has only spike-host routes and no workers.dev or preview URL" only_spike_host "$out/rest/wrangler.jsonc"
     fi
-    if [[ $layout == B && $routeset == exact ]]; then
+    if [[ ( $layout == B && $routeset == exact ) || ( $layout == A && $routeset == prefix ) ]]; then
       for worker in cadence rest; do
         then_ "then wrangler accepts the $worker config" bash -c "cd '$out/$worker' && '$spike/node_modules/.bin/wrangler' deploy --dry-run --outdir '$work/dist-$worker' >/dev/null 2>&1"
       done

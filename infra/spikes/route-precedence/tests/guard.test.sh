@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Behaviour tests for the deploy guard: the spike never takes over a host
-# that something else already serves. The Cloudflare API is a stub
+# Behaviour tests for the deploy guard (the spike never takes over a host
+# that something else already serves) and for teardown's final check. The Cloudflare API is a stub
 # (tests/stub/fetch.mjs); no network, no real credentials.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
@@ -74,6 +74,26 @@ host=example.test
 api "[{\"type\":\"AAAA\",\"name\":\"example.test\",\"content\":\"2001:db8::1\",\"proxied\":true}]" '[]' '[]'
 deploy A
 then_ "then it refuses before any write" no_writes
+then_ "then it exits non-zero" test "$status" -ne 0
+
+teardown_all() {
+  set +e
+  out=$(NODE_OPTIONS="--import $here/stub/fetch.mjs" node "$spike/lib/cf.mjs" teardown "$host" "$zone" all 2>&1); status=$?
+  set -e
+}
+host=route-spike.example.test
+
+printf '\nGiven every spike resource deletes cleanly, when a full teardown runs\n'
+api '[]' '[]' '[]'
+teardown_all
+then_ "then it verifies nothing is left" has 'verified: no spike Worker'
+then_ "then it exits 0" test "$status" -eq 0
+
+printf '\nGiven a spike Worker survives its deletion, when a full teardown runs\n'
+printf '{"/zones?name=":[{"id":"z1"}],"/zones/z1/dns_records":[],"/accounts/stub-account/workers/domains":[],"/zones/z1/workers/routes":[],"/accounts/stub-account/workers/scripts/route-spike-rest":{}}\n' >"$STUB_API"; : >"$STUB_LOG"
+teardown_all
+then_ "then it reports the teardown incomplete" has 'teardown incomplete.*'
+then_ "then it names the Worker" has 'Worker route-spike-rest'
 then_ "then it exits non-zero" test "$status" -ne 0
 
 printf '\n%d passed, %d failed\n' "$passed" "$failed"

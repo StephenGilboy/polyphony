@@ -176,6 +176,22 @@ async function teardown(host, zone, scope) {
   }
   const left = (await must("GET", `/zones/${zid}/workers/routes`)).filter((r) => names.includes(r.script));
   if (left.length) throw new Error(`routes still present: ${left.map((r) => r.pattern).join(", ")}`);
+  if (scope === "all") await verifyGone(host, zid, account, names);
+}
+
+// After a full teardown: no spike Worker, Custom Domain or DNS record is left.
+async function verifyGone(host, zid, account, names) {
+  const leftovers = [];
+  for (const name of names) {
+    const r = await api("GET", `/accounts/${account}/workers/scripts/${name}/settings`);
+    if (r.status !== 404) leftovers.push(`Worker ${name} (HTTP ${r.status})`);
+  }
+  const domains = await must("GET", `/accounts/${account}/workers/domains?hostname=${encodeURIComponent(host)}`);
+  for (const d of domains.filter((d) => d.service.startsWith(SPIKE_PREFIX))) leftovers.push(`Custom Domain ${d.hostname} -> ${d.service}`);
+  const records = await must("GET", `/zones/${zid}/dns_records?name=${encodeURIComponent(host)}`);
+  for (const rec of records.filter((rec) => rec.comment === DNS_MARK)) leftovers.push(`DNS ${rec.type} ${rec.name}`);
+  if (leftovers.length) throw new Error(`teardown incomplete, still present:\n  ${leftovers.join("\n  ")}`);
+  console.log(`verified: no spike Worker, Custom Domain or DNS record left for ${host}`);
 }
 
 const [command, ...args] = process.argv.slice(2);
