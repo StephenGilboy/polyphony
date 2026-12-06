@@ -1,0 +1,73 @@
+# Dependabot version updates (PLAT-0005, D-40). Weekly, after a 7-day
+# cooldown (security updates are not delayed), keeping exact pins exact.
+# Every update is an ordinary pull request: it runs the gate with a
+# read-only token and no secrets, goes through review, and nothing merges
+# automatically (no workflow merges, and "Allow auto-merge" is off).
+#
+# Two kinds of update PR are red by design until a reviewer finishes them in
+# the same PR:
+#   - GitHub Actions: add the new SHA to ALLOWED_USES in
+#     development/scripts/lib/workflow-policy.mjs (checking it is the commit
+#     the tag points at), so a hijacked tag never lands unreviewed;
+#   - pnpm in development/scripts/lib/bootstrap: match packageManager in
+#     edge/package.json, or the gate's pins step fails.
+#
+# Block style only (no flow [ ] or { }, anchors or aliases). Checked by
+# development/scripts/tests/hygiene/; every tracked lockfile's directory
+# must be listed here.
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    versioning-strategy: increase
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      cargo-minor-and-patch:
+        patterns:
+          - "*"
+        update-types:
+          - minor
+          - patch
+  - package-ecosystem: npm
+    directories:
+      - "/edge"
+      - "/development/scripts/lib/bootstrap"
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    versioning-strategy: increase
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      npm-minor-and-patch:
+        patterns:
+          - "*"
+        update-types:
+          - minor
+          - patch
+  - package-ecosystem: rust-toolchain
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "chore(deps)"
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      github-actions:
+        patterns:
+          - "*"
