@@ -9,7 +9,7 @@ branch: story/CAD-0002-skeleton
 model_tier: top
 paths:
   - edge/workers/cadence/**
-depends_on: [CTR-0003, MOT-0001]
+depends_on: [CTR-0003, MOT-0001, INFRA-0003, INFRA-0004, INFRA-0005]
 decisions: [D-02, D-03, D-04, D-17, D-18, D-24, D-25, D-27, D-30, D-32, D-35]
 blocked_by_oq: []
 acceptance:
@@ -20,7 +20,8 @@ acceptance:
   - "tools/call for an unknown Tool returns an MCP error without contacting any Motif"
   - "a Motif whose manifest has an incompatible contract version is left out of tools/list and logged once"
   - "the request's scopes come only from an injected TokenAuthority interface, and the production entry point cannot be built without a Fermata binding"
-  - "wrangler.jsonc has workers_dev false and no routes"
+  - "wrangler.jsonc has workers_dev false in every environment, and routes only under env.staging and env.production"
+  - "on staging, Cadence refuses a request without a valid Cf-Access-Jwt-Assertion for the staging Access application"
   - "Cadence's src/domain holds no IO and the shell makes no access decision of its own"
   - "a manual check with Claude Code against wrangler dev lists and calls echo.say (HUMAN step recorded in PR notes)"
 security:

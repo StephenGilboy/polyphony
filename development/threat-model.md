@@ -31,10 +31,11 @@ Anonymous internet clients; verified Visitors and their AI clients; a Visitor's 
 | B5 | Chat model ↔ Tools (Overture) | Model-chosen Tool calls, Tool results back into the model | prompt injection driving actions beyond the visitor's reach, output injection into the page | D-38 |
 | B6 | Polyphony → Visitors' AI clients | Tool results | our text steering someone else's model | Tool results are data in plain text; no instructions in content (D-38) |
 | B7 | Owner's factors | Inbox, authenticator, backup codes in a password manager | inbox takeover, lost device | D-34, D-36, D-37 |
-| B8 | GitHub → CI and the repo | Pull requests, dependencies, Actions | secrets exfiltration, malicious updates, leaked secrets in commits | D-15, D-40 |
-| B9 | Operator → Cloudflare | Secrets, deploys, lockdown flag | key leakage, unreviewed deploys | D-06, D-20, D-37 |
+| B8 | GitHub → CI and the repo | Pull requests, dependencies, Actions, deploy workflow and its environment secrets | secrets exfiltration, malicious updates, leaked secrets in commits, an unapproved job changing settings or deploying to production | D-15, D-40, D-47 |
+| B9 | Operator and CI → Cloudflare | Secrets, deploys, OpenTofu state, API and service tokens, lockdown flag | key leakage, unreviewed deploys, readable state, a staging token reaching production | D-06, D-20, D-37, D-46, D-47 |
 
 ## Accepted risks
 
+- Staging and production share one Cloudflare account and zone, so API tokens can't be truly scoped per environment (D-47). Mitigations: staging deploys only reviewed `main`, actions are SHA-pinned, tokens are minimal and expire, and staging Workers verify the `Cf-Access-Jwt-Assertion` JWT as defence in depth. The stronger alternative, staging in its own Cloudflare account on its own domain, is pending Stephen's choice.
 - Claims replayed to the *same* Motif within their 30-second lifetime by something already inside the service-binding network. Reaching that position means Cloudflare-internal compromise; the short lifetime bounds it.
 - A released Owner Grant's refresh token works without a second factor until it expires (D-34). The lifetime and the panic button (D-37) bound it.

@@ -72,4 +72,4 @@ Runs waves from `development/backlog/readiness.md`: at most two stories in fligh
 
 ## Human-gated
 
-Creating repos, deploying anywhere public, adding secrets, spending beyond the agreed budget, onboarding the email domain, and merging any change to `requirements/` (a story PR may propose one; it merges only with Stephen's OK).
+Creating repos, deploying to production (Stephen's approval in the deploy workflow, D-47), creating bootstrap secrets and tokens (Stephen's local bootstrap command), spending beyond the agreed budget, onboarding the email domain, and merging any change to `requirements/` (a story PR may propose one; it merges only with Stephen's OK).

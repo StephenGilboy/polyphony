@@ -7,14 +7,15 @@
 | 0 | PLAT-0001 workspace; INFRA-0001 route spike (human-gated) | now |
 | 1 | PLAT-0002 gate and CI | PLAT-0001 merged |
 | 2 | PLAT-0003 backlog lint; CTR-0001 contract types; PLAT-0005 open-source hygiene | PLAT-0002 merged |
-| 3 | PLAT-0004 merge scripts; CTR-0002 claims and signing | CTR-0001 merged |
-| 4 | CTR-0004 call rules | CTR-0002 merged |
+| 3 | PLAT-0004 merge scripts; CTR-0002 claims and signing; INFRA-0002 infrastructure as code; INFRA-0003 environment config | CTR-0001 merged (INFRA stories: PLAT-0002 and INFRA-0001 merged) |
+| 4 | CTR-0004 call rules; INFRA-0004 deploy pipeline; INFRA-0005 staging behind Access | CTR-0002 merged (INFRA-0004: INFRA-0002 and 0003; INFRA-0005: INFRA-0002) |
 | 5 | CTR-0003 WASM and TS package | CTR-0004 merged |
 | 6 | MOT-0001 Echo | CTR-0003 merged |
-| 7 | CAD-0002 walking skeleton | MOT-0001 merged |
+| 7 | CAD-0002 walking skeleton, deployed to staging | MOT-0001, INFRA-0003, 0004 and 0005 merged |
+| 8 | OPS-0003 live checks | CAD-0002 merged |
 | next | CTR-0005 access policy, FER epic (FER-0007..0010 already written), OPS-0001, OPS-0002, then CAD-0003..0005, TON, OVT, JR | stories written from the epic outlines |
 
-At most two implementers at once (AGENTS.md), so wave 2 runs two of its three stories first.
+At most two implementers at once (AGENTS.md), so waves 2 to 4 run two stories at a time; the INFRA stories touch no Counterpoint paths, so they fill the second slot while the Counterpoint chain runs one at a time.
 
 ## Why this order
 
@@ -23,7 +24,8 @@ The first proposed order was Counterpoint, walking skeleton, token issuance and 
 1. **Platform first (wave 0-1).** Agents are only as disciplined as the gate they must pass; without it the first stories would set conventions by accident.
 2. **Counterpoint is cut thin.** Only what the skeleton needs (types, claims, signing, call rules, WASM). Release tagging for private repos waits until a private Motif exists.
 3. **The route spike runs alongside wave 0.** The MCP URL is the token audience; it must be settled before Fermata is built (OQ-08).
-4. **Nothing public until Fermata.** The skeleton runs locally and in tests only (D-18), so the first deploy is already locked down.
+4. **Nothing public until Fermata.** The skeleton runs locally and on staging behind Access (D-18 as amended by D-46), so the first production deploy is already locked down.
+5. **Staging and automation before the skeleton (D-46, D-47).** Infrastructure as code, environment config, the deploy pipeline and staging's Access land alongside the Counterpoint chain, so the walking skeleton is the first thing deployed, and it goes to staging through CI.
 
 After the fit review (D-24 to D-29), the Counterpoint chain is sequential because all four stories edit the same crate; Cadence, Fermata, Tonic and Overture have no Rust crates of their own.
 
