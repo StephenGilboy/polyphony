@@ -5,7 +5,9 @@
 //   - runs-on only a plain scalar from ALLOWED_RUNNERS,
 //   - no local (./), docker:// or reusable-workflow (jobs.<id>.uses) actions,
 //     no job containers or services, no Docker action.yml,
-//   - no "${{" anywhere in a run: value (contexts go through env:).
+//   - no "${{" anywhere in a run: value (contexts go through env:),
+//   - permissions, at the top and on any job, only as a mapping of read/none
+//     (zizmor 1.33.1 at default settings let a top-level write-all through).
 // Its YAML reader accepts only the plain style our workflows use and rejects
 // everything else (tabs, anchors, aliases, merges, flow mappings, quoted keys,
 // multiple documents, block scalars outside run:), so a construct it can't
@@ -205,12 +207,24 @@ function checkSteps(steps, where, problems) {
   });
 }
 
+function checkPermissions(perms, where, required, problems) {
+  if (perms === undefined) {
+    if (required) problems.push(`${where}: missing (declare contents: read)`);
+    return;
+  }
+  if (!isObj(perms)) return problems.push(`${where}: must be a mapping of scopes to read or none`);
+  for (const [scope, level] of Object.entries(perms)) {
+    if (level !== "read" && level !== "none") problems.push(`${where}.${scope}: ${level} is broader than read`);
+  }
+}
+
 export function checkWorkflow(doc, name) {
   const problems = [];
   const on = doc.on;
   const triggers = typeof on === "string" ? [on] : Array.isArray(on) ? on : isObj(on) ? Object.keys(on) : [];
   if (triggers.length === 0) problems.push(`${name}: no triggers (on:)`);
   for (const t of triggers) if (!ALLOWED_TRIGGERS.has(String(t))) problems.push(`${name}: trigger ${t} is not allowed`);
+  checkPermissions(doc.permissions, `${name}: permissions`, true, problems);
   if (!isObj(doc.jobs)) problems.push(`${name}: jobs must be a mapping`);
   for (const [id, job] of Object.entries(isObj(doc.jobs) ? doc.jobs : {})) {
     const at = `${name}: jobs.${id}`;
@@ -218,6 +232,7 @@ export function checkWorkflow(doc, name) {
       problems.push(`${at}: a job must be a mapping`);
       continue;
     }
+    checkPermissions(job.permissions, `${at}.permissions`, false, problems);
     if (job.uses !== undefined) problems.push(`${at}: reusable workflows (jobs.<id>.uses) are not allowed`);
     if (job.container !== undefined) problems.push(`${at}: job containers are not allowed`);
     if (job.services !== undefined) problems.push(`${at}: services are not allowed`);
