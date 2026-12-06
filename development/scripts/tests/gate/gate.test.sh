@@ -32,13 +32,13 @@ fail() {
 repo_copy() {
     local dest="$1"
     mkdir -p "$dest"
-    (cd "$ROOT" && git ls-files -z --cached --others --exclude-standard | tar --null -T - -cf -) | (cd "$dest" && tar -xf -)
+    (cd "$ROOT" && git ls-files -z --cached --others --exclude-standard | tar --null -T - -cf -) | (cd "$dest" && tar --no-same-owner -xf -)
     if [[ -d "$ROOT/edge/node_modules" ]]; then
-        (cd "$ROOT/edge" && tar -cf - node_modules) | (cd "$dest/edge" && tar -xf -)
+        (cd "$ROOT/edge" && tar -cf - node_modules) | (cd "$dest/edge" && tar --no-same-owner -xf -)
     fi
     if [[ -d "$ROOT/target/gate" ]]; then
         mkdir -p "$dest/target"
-        (cd "$ROOT/target" && tar -cf - gate) | (cd "$dest/target" && tar -xf -)
+        (cd "$ROOT/target" && tar -cf - gate) | (cd "$dest/target" && tar --no-same-owner -xf -)
     fi
     commit_all "$dest" "base"
 }
@@ -47,7 +47,7 @@ commit_all() {
     (cd "$1" && {
         [[ -d .git ]] || git init -q -b main
         git add -A
-        git -c user.name=gate-test -c user.email=gate-test@example.invalid commit -q --allow-empty -m "$2"
+        git -c user.name=gate-test -c user.email=gate-test@example.invalid -c commit.gpgsign=false commit -q --allow-empty -m "$2"
     })
 }
 
@@ -432,12 +432,14 @@ given_the_committed_ci_workflow_then_it_runs_the_gate_on_pull_requests_and_main_
       if(jobs.length!==1) fail("expected one job");
       const j=jobs[0];
       if(j["runs-on"]!=="ubuntu-24.04") fail("runs-on: "+j["runs-on"]);
-      const steps=j.steps, last=steps[steps.length-1];
-      if(!/^development\/scripts\/check\.sh\b/.test(String(last.run||"").trim())) fail("last step is not check.sh");
+      const steps=j.steps, last=steps[steps.length-1], runOf=(s)=>String((s&&s.run)||"").trim();
+      if(runOf(last)!=="unshare -rn development/scripts/check.sh --after-fetch") fail("last step must run the gate after fetch with no network: "+runOf(last));
+      const iFetch=steps.findIndex(s=>runOf(s)==="development/scripts/check.sh --only pins --only fetch --only tools");
+      if(iFetch<0||iFetch!==steps.length-2) fail("the fetch step must come just before the offline gate");
       const co=steps.find(s=>String(s.uses||"").startsWith("actions/checkout@"));
       if(!co||String(co.with&&co.with["fetch-depth"])!=="0") fail("checkout must have fetch-depth: 0");
       const iSys=steps.findIndex(s=>/apparmor_restrict_unprivileged_userns=0/.test(String(s.run||"")));
-      if(iSys<0||iSys>steps.length-2) fail("the userns sysctl step must come before the gate");
+      if(iSys<0||iSys>iFetch) fail("the userns sysctl step must come before the gate");
     ' "$SCRATCH/wf.json" || fail "check.yml is not as required"
 }
 
@@ -461,6 +463,8 @@ given_the_gate_when_listing_steps_then_every_named_step_is_there_and_fast_skips_
         fail "steps: $(tr '\n' ' ' <<<"$all")"
     then_ "--fast drops exactly doc and wasm32"
     [[ "$(grep -vxE 'doc|wasm32' <<<"$all")" == "$fast" ]] || fail "--fast: $(tr '\n' ' ' <<<"$fast")"
+    then_ "--after-fetch drops exactly fetch and tools"
+    [[ "$(grep -vxE 'fetch|tools' <<<"$all")" == "$("$ROOT/development/scripts/check.sh" --after-fetch --list)" ]] || fail "--after-fetch"
 }
 
 given_a_failing_step_when_the_gate_runs_then_it_fails() {
@@ -598,7 +602,11 @@ given_the_fetched_gate_when_the_network_is_gone_then_every_later_step_still_pass
     given "the gate has fetched (this test's caller ran the fetch step or the full gate)"
     command -v unshare >/dev/null || fail "unshare is not available; the offline proof needs a network namespace"
     unshare -rn true 2>/dev/null || fail "unprivileged network namespaces are blocked here (on ubuntu-24.04 runners, the workflow's sysctl step allows them)"
-    (cd "$ROOT" && development/scripts/check.sh --only pins --only fetch --only tools) >/dev/null || fail "fetch failed"
+    if [[ "${GATE_IN_SUITES:-}" == 1 ]]; then
+        say "(the outer gate has already fetched; no network is used here)"
+    else
+        (cd "$ROOT" && development/scripts/check.sh --only pins --only fetch --only tools) >/dev/null || fail "fetch failed"
+    fi
     when "every step after fetch runs inside a namespace with no network, with nothing pre-set by this test"
     steps="$(cd "$ROOT" && development/scripts/check.sh --list | grep -vxE 'pins|fetch|tools|suites' | sed 's/^/--only /' | tr '\n' ' ')"
     then_ "they all pass"

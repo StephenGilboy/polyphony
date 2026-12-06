@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
 # The gate (PLAT-0002, D-21): one command decides whether a change may merge.
 # Runs the same on a laptop and in CI, from the repo's pins. Only the fetch
-# and tools steps use the network; every later step runs offline.
+# and tools steps use the network; every later step, suites included, runs
+# offline (CI runs them in a network namespace with no network).
 #
-# Usage: check.sh [--fast] [--only <step>]... [--list]
+# Usage: check.sh [--fast] [--after-fetch] [--only <step>]... [--list]
 #   --fast         skip doc and wasm32
+#   --after-fetch  skip fetch and tools (CI runs these first, then the rest
+#                  of the gate with no network at all)
 #   --only <step>  run only the named step(s), in gate order (repeatable)
 #   --list         print the steps that would run, one per line, and exit
 #
@@ -23,11 +26,13 @@ NETWORK_STEPS=(fetch tools)
 BIN="$ROOT/target/gate/bin"
 
 fast=0
+after_fetch=0
 list=0
 only=()
 while (($# > 0)); do
     case "$1" in
         --fast) fast=1 ;;
+        --after-fetch) after_fetch=1 ;;
         --list) list=1 ;;
         --only)
             shift
@@ -56,6 +61,7 @@ for s in "${STEPS[@]}"; do
         contains "$s" "${only[@]}" || continue
     fi
     if ((fast)) && contains "$s" "${FAST_SKIPS[@]}"; then continue; fi
+    if ((after_fetch)) && contains "$s" "${NETWORK_STEPS[@]}"; then continue; fi
     selected+=("$s")
 done
 
@@ -246,7 +252,7 @@ step_secrets() {
     fi
     tree="$(mktemp -d)"
     # Tracked files only, so target/ and node_modules/ are never scanned.
-    git ls-files -z | tar --null -T - -cf - | tar -xf - -C "$tree"
+    git ls-files -z | tar --null -T - -cf - | tar --no-same-owner -xf - -C "$tree"
     gitleaks_gate dir "$tree" || bad=1
     rm -rf "$tree"
 

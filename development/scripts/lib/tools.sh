@@ -51,8 +51,8 @@ fetch_tools() {
         fi
         if [[ ! -x "$bin/$tool" || "$(cat "$bin/$tool.sha256" 2>/dev/null)" != "$sha" ]]; then
             case "$file" in
-                *.tar.gz) tar -xzf "$file" -C "$dl" "$member" ;;
-                *.tar.xz) tar -xJf "$file" -C "$dl" "$member" ;;
+                *.tar.gz) tar --no-same-owner -xzf "$file" -C "$dl" "$member" ;;
+                *.tar.xz) tar --no-same-owner -xJf "$file" -C "$dl" "$member" ;;
                 *.whl) unzip -oq "$file" "$member" -d "$dl" ;;
                 *) echo "unknown archive type: $file" >&2; return 1 ;;
             esac

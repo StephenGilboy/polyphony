@@ -29,7 +29,7 @@ fail() {
 workspace_copy() {
     local dest="$1"
     mkdir -p "$dest"
-    (cd "$ROOT" && tar --exclude=./target --exclude=./edge/node_modules --exclude=./.git -cf - .) | (cd "$dest" && tar -xf -)
+    (cd "$ROOT" && tar --exclude=./target --exclude=./edge/node_modules --exclude=./.git -cf - .) | (cd "$dest" && tar --no-same-owner -xf -)
 }
 
 pnpm_version_pinned() {

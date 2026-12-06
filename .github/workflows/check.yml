@@ -1,5 +1,7 @@
 # The merge gate (PLAT-0002). Runs development/scripts/check.sh, the same
-# command as on a laptop, on a GitHub-hosted runner with a read-only token.
+# command as on a laptop, on a GitHub-hosted runner with a read-only token:
+# first the steps that fetch, then every other step (the suites included)
+# inside a network namespace with no network, which proves the gate offline.
 # Fork pull requests get no secrets under pull_request (D-15).
 name: check
 
@@ -30,7 +32,9 @@ jobs:
           echo "$PWD/development/scripts/lib/bootstrap/node_modules/.bin" >> "$GITHUB_PATH"
       - name: Allow unprivileged network namespaces (for the gate's offline test)
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - name: Gate
+      - name: Gate, network steps (pins, fetch, tools)
+        run: development/scripts/check.sh --only pins --only fetch --only tools
+      - name: Gate, every later step with no network at all
         env:
           GATE_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: development/scripts/check.sh
+        run: unshare -rn development/scripts/check.sh --after-fetch
