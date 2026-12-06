@@ -110,6 +110,15 @@ The spike's test is `check.sh` against the deployed layouts; its expected table 
 6. **Consistency with PLAT-0001:** the spike directory stays in the repo as the record of the finding (scripts and Workers are tiny); nothing in it is deployed after the spike. Noted in PR notes for the Orchestrator.
 7. The check is called the **route-precedence check** in FINDING.md.
 
+## Changes during build
+Deviations from the approved plan, each with its reason (recorded after code review round 1):
+1. **Cloudflare API calls go through a small Node helper** (`lib/cf.mjs`, no dependencies) instead of `curl` plus `jq`. Only Node and pnpm are needed, and the token only ever sits in an `Authorization` header.
+2. **`deploy.sh` removes any spike Polyphony Workers before deploying**, so moving from the prefix to the exact route set within a layout needs no manual step and the two sets never overlap.
+3. **D-44 and the OQ-08 close-out are deferred until after Stephen's live run.** Their text depends on what is observed. They land in this PR before merge, with the Observed sections of `FINDING.md` filled in and a fresh code review; acceptance line 3 is open until then.
+4. **`check.sh` takes the layout** (code review round 1). In layouts A and B, asserted rest-of-host cases must be answered by the `rest` Worker, so a missing `rest` or a stand-in that throws fails instead of passing as "rest". A header-less answer counts as the rest of the host only in layout C, for observe-only cases and for `--expect-none`.
+5. **`deploy.sh` runs a read-only guard before any write, for every layout** (code review round 1): it refuses if the host has a DNS record, Custom Domain or Workers route the spike didn't create, including zone-wide and Worker-less routes. The rule is a pure function (`lib/guard.mjs`); tests drive `deploy.sh` against a stubbed API (`tests/stub/fetch.mjs`) and prove nothing is written. Consequence: the scripts don't support the apex, which `FINDING.md` says.
+6. **Teardown has `--force` and a final verification** (code review round 1, non-blocking): `--force` finishes a teardown after a failed deploy; a full teardown ends by checking that no spike Worker, Custom Domain or DNS record is left.
+
 ## Plan review
 
 Round 1, CHANGES, top tier, 2026-12-06

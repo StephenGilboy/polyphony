@@ -99,7 +99,9 @@ Before starting, check four things:
 - The `stephengilboy.com` zone is in your Cloudflare account.
 - You have Node and pnpm 12.26.0.
 - You have an API token for the zone with: Zone Read, DNS Edit, Workers Routes Edit, account Workers Scripts Edit, plus read access to Zone Settings, Page Rules and the rulesets. A separate read-only token is enough for `preflight.sh`.
-- `route-spike.stephengilboy.com` doesn't exist yet.
+- `route-spike.stephengilboy.com` doesn't exist yet. `deploy.sh` checks this itself and refuses, before changing anything, if the host has any DNS record, Custom Domain or Workers route the spike didn't create.
+
+**These scripts don't support the apex.** Because of that guard, `deploy.sh` refuses `stephengilboy.com` itself whenever anything already serves it. An apex run (only the three Polyphony stand-ins, with the real site as the rest of the host) would also put a hello Worker on `stephengilboy.com/mcp`, against D-18; it isn't scripted here.
 
 ```sh
 cd infra/spikes/route-precedence
@@ -130,6 +132,8 @@ sleep 30; ./check.sh "$HOST" exact B
 diff /tmp/preflight-before.txt /tmp/preflight-after.txt
 ```
 
-Paste every output into the Observed sections, or into the PR. A FAIL from `check.sh` is a result, not a mistake: paste it too. If `teardown.sh` stops at its `--expect-none` step, leave things as they are and paste the output.
+Paste every output into the Observed sections, or into the PR. A FAIL from `check.sh` is a result, not a mistake: paste it too. If `teardown.sh` stops at its `--expect-none` step, leave things as they are and paste the output. If a deploy failed part-way (for example the Custom Domain never came up), `./teardown.sh "$HOST" --yes --force` finishes the teardown; it still ends by verifying nothing is left.
+
+**Redact before pasting (D-06).** This repo will be public. `preflight.sh` prints DNS record contents and rule expressions: replace origin IP addresses, hostnames of other services and anything else private with `<redacted>` before the output goes into this file or the PR. `check.sh` output is safe to paste as it is.
 
 The directory stays in the repo as the record of this finding. Nothing in it is deployed after the spike.
