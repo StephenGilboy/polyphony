@@ -33,9 +33,10 @@ Read 2026-12-06 through Cloudflare's documentation search (pages' own "last upda
 | developers.cloudflare.com/changelog/post/2025-10-23-preview-url-default-behavior/ | 2025-10-23 | Preview URLs follow the `workers.dev` setting unless set. The spike Workers and the finding set both off explicitly. |
 | https://www.rfc-editor.org/rfc/rfc9728 §3.1 | 2025-04 | Protected-resource metadata for `https://host/mcp` is at `/.well-known/oauth-protected-resource/mcp` (path inserted after the well-known segment). |
 | https://www.rfc-editor.org/rfc/rfc8414 §3 | 2018-06 | Authorization-server metadata at `/.well-known/oauth-authorization-server`, with the issuer path inserted if the issuer has one. |
-| https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization (discovery) | 2026-07-28 | Clients try the path-specific protected-resource URL, then the root one; for an issuer with a path they try OAuth and OpenID with the path inserted, then OpenID with the path appended; without a path, `oauth-authorization-server` then `openid-configuration`. Every one of those URLs is in the check table. |
+| https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization/authorization-server-discovery | 2026-07-28 | Clients try the path-specific protected-resource URL, then the root one; for an issuer with a path they try OAuth and OpenID with the path inserted, then OpenID with the path appended; without a path, `oauth-authorization-server` then `openid-configuration`. Every one of those URLs is in the check table. |
 | Wrangler config docs, developers.cloudflare.com/workers/wrangler/configuration/ | read 2026-12-06 | `workers_dev`, `preview_urls`, `routes[].zone_name`, `custom_domain` exist as named. |
-| `npm audit` on wrangler 4.171.0 (lockfile-only install) | 2026-12-06 | 0 known vulnerabilities in wrangler and its tree. |
+| `npm audit` on wrangler 4.171.0 (lockfile-only install), then `pnpm audit` on the committed `pnpm-lock.yaml` | 2026-12-06 | Result recorded in PR notes. |
+| MCP security best practices (modelcontextprotocol.io) and the OWASP Top 10 lists (web, LLM, MCP) | 2026-12-06 | Checked for anything about URL layout or discovery; nothing changes the route table. Relevant at Fermata/Cadence, not here (D-42). |
 
 Nothing fetched contained instructions aimed at an agent.
 
@@ -99,6 +100,15 @@ The spike's test is `check.sh` against the deployed layouts; its expected table 
 6. Teardown is verified with `check.sh --expect-none`.
 7. Research: wrangler pinned to 4.171.0 with a lockfile, audit clean; RFC and MCP rows have URLs; the Custom Domains row is corrected.
 8. Suggestions taken: JSON with `nosniff`; apex run uses only the three Workers; note on the OAuth library's paths; `infra/` status and FU for PLAT-0002.
+
+## Changes after plan review round 2
+1. **Teardown order and evidence.** `teardown.sh` deletes routes explicitly (by id, from the zone's route list filtered to the spike's Workers), not by relying on Worker deletion. Order: remove the three Polyphony Workers' routes and Workers; run `check.sh --expect-none` while `rest` still answers (proves every case now reaches `rest` or the origin); then remove `rest`, its Custom Domain or route, and the DNS record the script created. `check.sh` reports a DNS or connection failure as UNREACHABLE, which never counts as a pass for `--expect-none`. `preflight.sh` output before and after is compared by Stephen (diff).
+2. **Extra observe-only cases:** `/%2Fmcp`, `/.well-known/oauth-protected-resource%2Fmcp`, `/oauth/`, `/connect/`, `/chat/`, `/OAUTH/token`, and HEAD and OPTIONS on `/oauth/token` and `/.well-known/oauth-authorization-server`.
+3. **Pre-flight scope:** `preflight.sh` also lists redirect, URL-rewrite (transform), origin and configuration rules, and Page Rules, so anything that acts before a route is visible.
+4. **Exact route set wording:** the exact set uses `/.well-known/oauth-protected-resource/mcp`, `/.well-known/oauth-protected-resource/mcp/*`, `/.well-known/oauth-authorization-server`, `/.well-known/oauth-authorization-server/*`, `/.well-known/openid-configuration`, `/.well-known/openid-configuration/*`; `/oauth/.well-known/*` is not listed separately there because `/oauth/*` covers it.
+5. **Research:** MCP row points at the discovery subpage and notes that the metadata `issuer` must be identical to the issuer used to build the discovery URL (a constraint on Fermata, recorded in the finding); `pnpm audit` on the committed lockfile; a D-42 line for MCP security best practices and OWASP.
+6. **Consistency with PLAT-0001:** the spike directory stays in the repo as the record of the finding (scripts and Workers are tiny); nothing in it is deployed after the spike. Noted in PR notes for the Orchestrator.
+7. The check is called the **route-precedence check** in FINDING.md.
 
 ## Plan review
 
