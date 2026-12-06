@@ -468,12 +468,12 @@ given_a_plan_for_a_story_that_doesnt_exist_or_missing_a_template_heading_when_th
 
 given_frontmatter_that_yaml_reads_differently_than_written_when_the_lint_runs_then_it_fails() {
     local b name old new
-    given "an unquoted value or list item containing ': ' or ' #', or one YAML reads as a boolean or a number"
+    given "an unquoted value, list item or flow-list item containing ': ' or ' #', or one YAML reads as a boolean, a number or a date"
     when "the lint runs"
     then_ "each fails naming the line; the same text in double quotes passes"
     while IFS='|' read -r name old new; do
         b="$(backlog "yaml-$name")"
-        replace_in "$b/$STORIES/TST-0001-first.md" "$old" "$new"
+        replace_in "$b/$STORIES/TST-0001-first.md" "$(printf '%b' "$old")" "$(printf '%b' "$new")"
         expect_finding "$b" "^$STORIES/TST-0001-first\.md: frontmatter: line [0-9]+"
     done <<'EOF'
 item-colon|  - do the thing|  - runbook: sources, cadence
@@ -483,9 +483,16 @@ bool|title: First story|title: yes
 number|title: First story|title: 1.5
 tilde|title: First story|title: ~
 indent|  - do the thing|    - do the thing
+flow-bool|tasks:\n  - do the thing|tasks: [yes]
+flow-true|paths:\n  - tools/one/**|paths: [true]
+flow-number|acceptance:\n  - "the first story does its thing"|acceptance: [1.5]
+flow-date|tasks:\n  - do the thing|tasks: [2026-12-06]
+date|title: First story|title: 2026-12-06
+item-date|  - do the thing|  - 2026-12-06
 EOF
     b="$(backlog yaml-quoted)"
-    replace_in "$b/$STORIES/TST-0001-first.md" "  - do the thing" $'  - "runbook: sources, cadence"\n  - "and #![forbid(unsafe_code)]"\n  - "yes"'
+    replace_in "$b/$STORIES/TST-0001-first.md" "  - do the thing" $'  - "runbook: sources, cadence"\n  - "and #![forbid(unsafe_code)]"\n  - "yes"\n  - "true"\n  - "1.5"\n  - "2026-12-06"'
+    replace_in "$b/$STORIES/TST-0001-first.md" "title: First story" 'title: "2026-12-06"'
     expect_clean "$b"
 }
 
