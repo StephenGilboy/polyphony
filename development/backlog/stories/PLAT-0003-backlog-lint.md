@@ -18,6 +18,8 @@ paths:
   - development/backlog/stories/PLAT-0001-workspace-and-toolchain.md
   - development/backlog/stories/PLAT-0002-gate-and-ci.md
   - development/backlog/stories/CTR-0003-counterpoint-wasm-and-ts.md
+  - development/backlog/stories/TON-0002-tonic-worker.md
+  - development/backlog/stories/TON-0003-publish-command.md
   - development/backlog/followups.md
   - development/backlog/plans/PLAT-0003.md
   - development/backlog/pr-notes/PLAT-0003.md
@@ -46,7 +48,7 @@ tasks:
   - "backlog-lint.py, Python stdlib only, with a strict frontmatter reader; exit codes 0 ok, 1 findings, 2 usage"
   - "fixture backlogs for each failure under tests"
   - "add the lint and the readiness drift check as a step in check.sh, and its name to the gate test's step list"
-  - "quote the task lines in OPS-0002, PLAT-0001 and PLAT-0002 that YAML reads differently; CTR-0003 depends on INFRA-0003"
+  - "quote the task lines in OPS-0002, PLAT-0001, PLAT-0002, TON-0002 and TON-0003 that YAML reads differently; CTR-0003 depends on INFRA-0003"
 ---
 
 ## Intent
