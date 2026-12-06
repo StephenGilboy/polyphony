@@ -420,6 +420,9 @@ security_given_a_secret_placed_where_default_rules_look_away_when_the_gate_runs_
             fail "secret in $place passed"
         fi
         grep -Eqi "leaks found" <<<"$out" || { printf '%s\n' "$out" | sed 's/^/      | /'; fail "$place refused for another reason"; }
+        if [[ "$place" == archive ]]; then
+            grep -q "binary files are not allowed" <<<"$out" || { printf '%s\n' "$out" | sed 's/^/      | /'; fail "archive not refused as a binary"; }
+        fi
     done
 }
 
@@ -737,6 +740,107 @@ given_the_current_tree_when_the_whole_gate_runs_then_it_passes() {
 
 # ---------------------------------------------------------------------------
 
+security_given_domain_code_planted_in_a_tracked_node_modules_or_an_upper_case_extension_when_the_gate_runs_then_it_fails() {
+    local case ws dom out
+    for case in planted-package root-node-modules upper-case-ext; do
+        ws="$SCRATCH/plant-$case"
+        repo_copy "$ws"
+        dom="$ws/edge/workers/fx/src/domain"
+        mkdir -p "$dom" "$ws/edge/workers/fx/src/shell"
+        printf 'export const x = 1;\n' >"$ws/edge/workers/fx/src/shell/db.ts"
+        case "$case" in
+            planted-package)
+                given "a force-added domain/node_modules/@polyphony/counterpoint that re-exports the shell, imported by domain code as the one allowed package"
+                mkdir -p "$dom/node_modules/@polyphony/counterpoint"
+                printf 'export * from "../../../../shell/db";\n' >"$dom/node_modules/@polyphony/counterpoint/index.ts"
+                printf 'import { x } from "@polyphony/counterpoint";\nexport const y = x;\n' >"$dom/uses.ts"
+                ;;
+            root-node-modules)
+                given "a force-added node_modules/ file at the repo root"
+                mkdir -p "$ws/node_modules/pkg"
+                printf 'module.exports = 1;\n' >"$ws/node_modules/pkg/index.js"
+                printf 'export const ok = 1;\n' >"$dom/ok.ts"
+                ;;
+            upper-case-ext)
+                given "a domain file with an upper-case .TS extension that imports the shell"
+                printf 'import { x } from "../shell/db";\nexport const y = x;\n' >"$dom/bad.TS"
+                ;;
+        esac
+        (cd "$ws" && git add -A && git add -f edge/workers/fx && { [[ ! -d node_modules ]] || git add -f node_modules; })
+        commit_all "$ws" "plant $case"
+        when "the edge-lint step runs"
+        then_ "it fails, naming the node_modules ban or the extension rule"
+        if out="$(gate_in "$ws" --only edge-lint)"; then
+            printf '%s\n' "$out" | sed 's/^/      | /'
+            fail "boundary escaped by: $case"
+        fi
+        grep -Eq "node_modules paths are not allowed|source file extensions must be lower case" <<<"$out" || {
+            printf '%s\n' "$out" | sed 's/^/      | /'
+            fail "$case refused for another reason"
+        }
+    done
+}
+
+# Writes one binary fixture of the given kind to the given path (python, so
+# no binary is ever committed to this repo).
+make_binary() {
+    python3 -I - "$1" "$2" <<'PY'
+import gzip, io, struct, sys, zipfile, zlib
+kind, path = sys.argv[1], sys.argv[2]
+def zipped(stored=False):
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED if stored else zipfile.ZIP_DEFLATED) as z:
+        z.writestr("word/document.xml" if kind == "docx" else "inner.txt", "hello")
+    return buf.getvalue()
+if kind in ("docx", "jar", "zip"):
+    data = zipped()
+elif kind == "stored-zip":
+    data = zipped(stored=True)
+elif kind == "gzip":
+    data = gzip.compress(b"hello", mtime=1234567890)
+elif kind == "png":
+    def chunk(t, d):
+        return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d))
+    data = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 0, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(b"\x00\x00")) + chunk(b"IEND", b""))
+else:
+    sys.exit("unknown kind " + kind)
+open(path, "wb").write(data)
+PY
+}
+
+security_given_a_tracked_binary_not_on_the_allowlist_when_the_gate_runs_then_it_fails() {
+    local spec kind path ws out
+    for spec in docx:report.docx jar:lib/app.jar zip:data.bin stored-zip:stored.bin zip:blob gzip:dump.dat png:img/real.png; do
+        kind="${spec%%:*}"
+        path="${spec#*:}"
+        ws="$SCRATCH/bin-${path//\//-}"
+        repo_copy "$ws"
+        given "a tracked $kind file at $path (gitleaks skips binaries it doesn't recognise as archives)"
+        mkdir -p "$(dirname "$ws/$path")"
+        make_binary "$kind" "$ws/$path"
+        commit_all "$ws" "binary $path"
+        when "the secrets step runs"
+        then_ "it fails: binaries must be on the reviewed allowlist"
+        if out="$(cd "$ws" && env -u CI development/scripts/check.sh --only secrets 2>&1)"; then
+            printf '%s\n' "$out" | sed 's/^/      | /'
+            fail "binary $path passed"
+        fi
+        grep -q "binary files are not allowed" <<<"$out" || { printf '%s\n' "$out" | sed 's/^/      | /'; fail "$path refused for another reason"; }
+    done
+
+    ws="$SCRATCH/bin-allowed"
+    repo_copy "$ws"
+    given "a real PNG whose path is on development/scripts/lib/binary-allowlist.txt"
+    mkdir -p "$ws/img"
+    make_binary png "$ws/img/real.png"
+    printf 'img/real.png\n' >>"$ws/development/scripts/lib/binary-allowlist.txt"
+    commit_all "$ws" "allowlisted binary"
+    when "the secrets step runs"
+    then_ "it passes"
+    out="$(cd "$ws" && env -u CI development/scripts/check.sh --only secrets 2>&1)" || { printf '%s\n' "$out" | sed 's/^/      | /'; fail "allowlisted binary refused"; }
+}
+
 scenarios=(
     security_given_a_clean_fixture_workflow_then_the_workflow_checks_pass
     security_given_a_dangerous_or_unlisted_trigger_when_the_gate_runs_then_it_fails
@@ -767,6 +871,8 @@ scenarios=(
     given_an_edge_package_without_typecheck_or_test_scripts_when_the_gate_runs_then_it_fails
     given_domain_code_that_imports_the_shell_a_platform_or_an_sdk_when_the_gate_runs_then_the_boundary_lint_fails
     security_given_domain_code_hidden_from_or_escaping_the_lint_when_the_gate_runs_then_the_boundary_lint_still_fails
+    security_given_domain_code_planted_in_a_tracked_node_modules_or_an_upper_case_extension_when_the_gate_runs_then_it_fails
+    security_given_a_tracked_binary_not_on_the_allowlist_when_the_gate_runs_then_it_fails
     given_the_fetched_gate_when_the_network_is_gone_then_every_later_step_still_passes
     given_the_current_tree_when_the_whole_gate_runs_then_it_passes
 )
