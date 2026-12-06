@@ -32,7 +32,7 @@ fail() {
 repo_copy() {
     local dest="$1"
     mkdir -p "$dest"
-    (cd "$ROOT" && git ls-files -z | tar --null -T - -cf -) | (cd "$dest" && tar -xf -)
+    (cd "$ROOT" && git ls-files -z --cached --others --exclude-standard | tar --null -T - -cf -) | (cd "$dest" && tar -xf -)
     if [[ -d "$ROOT/edge/node_modules" ]]; then
         (cd "$ROOT/edge" && tar -cf - node_modules) | (cd "$dest/edge" && tar -xf -)
     fi
