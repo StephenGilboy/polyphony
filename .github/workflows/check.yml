@@ -24,8 +24,10 @@ jobs:
         with:
           node-version-file: .node-version
           package-manager-cache: false
-      - name: Install pnpm at the pinned version
-        run: npm install --global "pnpm@$(node -p "require('./edge/package.json').packageManager.split('@')[1]")"
+      - name: Install the pinned pnpm from its lockfile
+        run: |
+          npm ci --prefix development/scripts/lib/bootstrap --no-audit --no-fund
+          echo "$PWD/development/scripts/lib/bootstrap/node_modules/.bin" >> "$GITHUB_PATH"
       - name: Allow unprivileged network namespaces (for the gate's offline test)
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Gate
