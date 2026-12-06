@@ -38,19 +38,26 @@ Each term belongs to a bounded context (D-31): Contract (Counterpoint), Gateway 
 | **Revocation** | audit entry `revoked` | Ending a Grant before its expiry. Takes effect on the next call (D-09). |
 | **Audit log** | `AuditEntry` | Fermata's append-only record of Grants being granted, refreshed, revoked and expired, and of Owner grants being requested, released, denied or expired (D-26, D-34). Not the Grant's state; the OAuth library's record is. |
 | **Last used** | `last_used_at` | When a Grant's tokens were last accepted by Cadence. Shown to the Grant's Subject and the Owner. |
-| **Scope** | `Scope` | A named permission, `<motif>:<verb>`, e.g. `tonic:read`. |
 | **Public scope** | `ScopeSet::public()` | The Scopes any verified Visitor may be granted. |
 | **Private scope** | `Scope::is_private` | A Scope only the Owner may be granted. |
-| **Scope claims** | `ScopeClaims`, `SignedClaims` | What Cadence tells a Motif about a call: Subject, Grant, Scopes, audience Motif, issue and expiry times, request id. Signed by Cadence, verified by the Motif. |
 
-## Tools
+## Contract
 
 | Term | Code identifier | Meaning |
 | --- | --- | --- |
-| **Tool** | `ToolName` | One MCP tool, named `<motif>.<tool>` (D-17). |
-| **Tool manifest** | `ToolManifest` | A Motif's list of Tools, each with description, input JSON Schema and required Scope, plus the Counterpoint version it was built against. |
+| **Motif id** | `MotifId` | A Motif's name in the contract: 1 to 32 lower-case ASCII letters, digits and `_`, starting with a letter. Look-alikes are refused, never normalised. |
+| **Tool** | `ToolName` | One MCP tool, named `<motif>.<tool>` (D-17): a Motif id, one `.`, and a tool part with the same charset. |
+| **Verb** | `Verb` | What a Scope lets its holder do within one Motif, e.g. `read`. Same charset as a Motif id. |
+| **Scope** | `Scope` | A named permission, `<motif>:<verb>`, e.g. `tonic:read`. Exact: no hierarchy, no wildcard. Scopes sort as their strings. |
+| **Scope set** | `ScopeSet` | A set of Scopes. Allows a Scope only if it holds exactly that Scope. Written for OAuth as single-space separated Scopes; in JSON as a strictly ascending array, so one set has one spelling. |
+| **Scope claims** | `ScopeClaims`, `SignedClaims` | What Cadence tells a Motif about a call: Subject, Grant, Scopes, audience Motif, issue and expiry times, request id. Signed by Cadence, verified by the Motif. |
+| **Tool spec** | `ToolSpec` | One Tool in a Tool manifest: name, description, input JSON Schema and the Scope a caller needs, which belongs to the Tool's own Motif. |
+| **Tool manifest** | `ToolManifest` | A Motif's list of Tool specs, plus the Contract version it was built against. Every Tool is named under the manifest's Motif, once. |
+| **Refused characters** | `refused::REFUSED` | Characters a Tool description or input schema may not hold: invisible, bidi, variation-selector, tag and control characters (one table, from Unicode). |
 | **Tool call** | `ToolCall` | One invocation forwarded from Cadence to a Motif. |
-| **Contract version** | `ContractVersion` | The Counterpoint semver a manifest declares. Cadence refuses a Motif whose major version differs from its own. |
+| **Tool result** | `ToolResult` | What a Motif returns for a Tool call: `ok` with text content, or `err` with a code and message. |
+| **Contract version** | `ContractVersion`, `CONTRACT_VERSION` | The Counterpoint semver a manifest declares. Two Contract versions are compatible when they are in the same compatibility class: equal major from 1.0, equal major and minor for 0.y, identical for 0.0.z. The rule is symmetric (not Cargo's one-way caret). Cadence refuses a Motif whose version is not compatible with its own. |
+| **Visible tools** | `visible_tools` | The Tools a Scope set may see: from manifests with a compatible Contract version, whose required Scope the set allows, in Tool name order. |
 
 ## Process
 
