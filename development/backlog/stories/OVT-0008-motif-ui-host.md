@@ -18,6 +18,7 @@ acceptance:
   - "the UI talks to the page only through the extension's JSON-RPC over postMessage, and every message is logged by type"
   - "a Tool call the UI asks for goes through PublicChat and the same D-83 limits, and only after the visitor clicks"
   - "the host frame around each UI names the Motif it came from, so a UI can't pass itself off as the page"
+  - "views are read through PublicChat, so only views of Public Tools ever reach the page, and a view whose SHA-256 doesn't match its manifest pin is refused"
   - "the threat model gains the boundary between Motif UI content and the page"
 security:
   - "Given UI content that tries to read the page, its cookies or storage, then the sandbox and origin separation stop it"
@@ -35,4 +36,4 @@ tasks:
 Let the chat show the same interactive Motif UIs a visitor's own agent would, so the browser path and the agent path look alike, without giving UI content any reach into the page or beyond the Public scope.
 
 ## Notes
-Direction only until the MUI epic settles how Motifs declare UIs (FU-085).
+How Motifs declare views is proposed in the MUI planning (D-62, D-63, in review as of 2026-12-06): view URIs `ui://<motif>/<view>`, MIME `text/html;profile=mcp-app`, read through Cadence's `resources/read` with signed claims and only when the caller can see a Tool naming the view; views carry their own strict CSP, declare no extra domains or permissions, are pinned by SHA-256 in the manifest, and never use `ui/message` or `ui/update-model-context`. The MCP Apps spec (2026-01-26) has web hosts use a separate-origin sandbox proxy, so Overture needs its own sandbox origin, not `stephengilboy.com`; the plan names it (D-46 naming) and adds it to INFRA's route table. For PublicChat (D-82) this means a `readView()` beside `listTools()`, still fixed to the Public scope. Re-survey D-62 and D-63 as merged (FU-085).
