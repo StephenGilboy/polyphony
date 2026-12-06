@@ -4,6 +4,9 @@
 # gitleaks: sha256 from the release's checksums file. shellcheck: no published
 # checksums; recorded from our own downloads on 2026-12-06. zizmor: the PyPI
 # wheel's sha256 (a wheel is a zip holding one static binary).
+# gitleaks-rules: gitleaks' default rules at the pinned gitleaks tag, sha256
+# from our own download on 2026-12-06; bump it with gitleaks. The secrets step
+# builds the gate's config from it (lib/gitleaks-rules.py). Platform "any".
 gitleaks linux-x64 gitleaks 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
 gitleaks linux-arm64 gitleaks e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3aee62570fb4b080 https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_arm64.tar.gz
 gitleaks darwin-arm64 gitleaks b40ab0ae55c505963e365f271a8d3846efbc170aa17f2607f13df610a9aeb6a5 https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_darwin_arm64.tar.gz
@@ -16,3 +19,4 @@ zizmor linux-x64 zizmor-1.33.1.data/scripts/zizmor 49eb92a95347e7da58c3123e4d5b2
 zizmor linux-arm64 zizmor-1.33.1.data/scripts/zizmor 0927b0f2f86d67a98444ae7fe2529963e29ffc3acff73e588f479f33361c926c https://files.pythonhosted.org/packages/9f/34/17f1f41e41c9ca5a2f8e9f9b33a9f439d2838a339cf774ded871e69197b1/zizmor-1.33.1-py3-none-manylinux_2_24_aarch64.whl
 zizmor darwin-arm64 zizmor-1.33.1.data/scripts/zizmor eaaeb5c4c4947fe4a29d69e90f45cd31bd68a7cb99f3171e4d32199761cb8aba https://files.pythonhosted.org/packages/e1/fa/6e0fe9169c5675614767b120a0d34f42c30f7858beb3b2121d9fd798275d/zizmor-1.33.1-py3-none-macosx_11_0_arm64.whl
 zizmor darwin-x64 zizmor-1.33.1.data/scripts/zizmor f4458e4d845075a2238aee01874d1fbab4e4ba3983d844415dcb4f7bcd61ee08 https://files.pythonhosted.org/packages/0d/54/697841064465eefacbbb425a364dc008a4e4ac4d96ced7b704d4a2932d06/zizmor-1.33.1-py3-none-macosx_10_12_x86_64.whl
+gitleaks-rules any gitleaks.toml e163e53b9e7e8a8511e77271e2b323ed057759542a6d988258afe3a1fa329caf https://raw.githubusercontent.com/gitleaks/gitleaks/v8.30.1/config/gitleaks.toml

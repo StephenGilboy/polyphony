@@ -268,27 +268,36 @@ step_shellcheck() {
     "$BIN/shellcheck" -x "${files[@]}"
 }
 
-# gitleaks with only the gate's own config: no inline gitleaks:allow, no
-# config or ignore file a pull request could add, none from the environment.
+# gitleaks with only the gate's own config, built from gitleaks' pinned
+# default rules with every path allowlist removed (lib/gitleaks-rules.py):
+# no inline gitleaks:allow, no config or ignore file a change could add, none
+# from the environment, and archives are opened.
 gitleaks_gate() {
-    local noignore
-    noignore="$(mktemp -d)"
+    local work rc
+    work="$(mktemp -d)"
+    python3 -I "$ROOT/development/scripts/lib/gitleaks-rules.py" "$BIN/gitleaks-rules" "$work/config.toml" || { rm -rf "$work"; return 1; }
+    mkdir "$work/noignore"
+    set +e
     env -u GITLEAKS_CONFIG -u GITLEAKS_CONFIG_TOML "$BIN/gitleaks" "$@" \
-        --config "$ROOT/development/scripts/lib/gitleaks.toml" \
-        --ignore-gitleaks-allow --gitleaks-ignore-path "$noignore" \
+        --config "$work/config.toml" \
+        --ignore-gitleaks-allow --gitleaks-ignore-path "$work/noignore" \
+        --max-archive-depth 8 \
         --no-banner --redact --exit-code 1
-    local rc=$?
-    rmdir "$noignore"
+    rc=$?
+    set -e
+    rm -rf "$work"
     return "$rc"
 }
 
 step_secrets() {
     need_tool gitleaks
+    tool_ok "$ROOT" gitleaks
+    tool_ok "$ROOT" gitleaks-rules
     local tree bad=0 base="" others f
     others="$( { git ls-files -- ':(glob)**/.gitleaks.toml' ':(glob)**/.gitleaksignore' '.gitleaks.toml' '.gitleaksignore'
         for f in .gitleaks.toml .gitleaksignore; do if [[ -e "$f" ]]; then echo "$f"; fi; done; } | sort -u)"
     if [[ -n "$others" ]]; then
-        echo "gitleaks config files are not allowed outside development/scripts/lib/gitleaks.toml: $others"
+        echo "gitleaks config files are not allowed (the gate builds its own): $others"
         bad=1
     fi
     tree="$(mktemp -d)"

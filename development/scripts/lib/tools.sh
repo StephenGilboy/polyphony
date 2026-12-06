@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Fetches the gate's tools (gitleaks, shellcheck, zizmor) for this platform
-# into target/gate/bin, refusing any archive whose sha256 isn't the pinned one
-# in tools.table. Archives are kept in target/gate/dl and re-verified on every
+# Fetches the gate's tools (gitleaks, its default rules, shellcheck, zizmor)
+# for this platform into target/gate/bin, refusing any file whose sha256
+# isn't the pinned one in tools.table. Archives are kept in target/gate/dl and re-verified on every
 # run, so a cached archive that changed is refused too. Sourced by check.sh.
 
 gate_platform() {
@@ -36,7 +36,8 @@ fetch_tools() {
     bin="$root/target/gate/bin"
     mkdir -p "$dl" "$bin"
     while read -r tool plat member sha url; do
-        [[ -z "$tool" || "$tool" == \#* || "$plat" != "$platform" ]] && continue
+        [[ -z "$tool" || "$tool" == \#* ]] && continue
+        [[ "$plat" == "$platform" || "$plat" == any ]] || continue
         found=$((found + 1))
         file="$dl/${url##*/}"
         if [[ ! -f "$file" ]]; then
@@ -54,13 +55,32 @@ fetch_tools() {
                 *.tar.gz) tar --no-same-owner -xzf "$file" -C "$dl" "$member" ;;
                 *.tar.xz) tar --no-same-owner -xJf "$file" -C "$dl" "$member" ;;
                 *.whl) unzip -oq "$file" "$member" -d "$dl" ;;
+                *.toml) cp "$file" "$dl/$member.extracted" && member="$member.extracted" ;;
                 *) echo "unknown archive type: $file" >&2; return 1 ;;
             esac
             mv "$dl/$member" "$bin/$tool"
-            chmod +x "$bin/$tool"
+            [[ "$file" == *.toml ]] || chmod +x "$bin/$tool"
             printf '%s\n' "$sha" >"$bin/$tool.sha256"
         fi
         echo "  $tool ok ($platform)"
     done <"$table"
-    ((found == 3)) || { echo "tools.table has $found tools for $platform, expected 3" >&2; return 1; }
+    ((found == 4)) || { echo "tools.table has $found tools for $platform, expected 4" >&2; return 1; }
+}
+
+# tool_ok <repo-root> <tool>: re-hashes a fetched tool's source file against
+# tools.table, so a file changed after fetching is refused at use, not only
+# at fetch.
+tool_ok() {
+    local root="$1" want="$2" platform tool plat member sha url file
+    platform="$(gate_platform)" || return 1
+    while read -r tool plat member sha url; do
+        [[ "$tool" == "$want" ]] || continue
+        [[ "$plat" == "$platform" || "$plat" == any ]] || continue
+        file="$root/target/gate/dl/${url##*/}"
+        [[ -f "$file" && "$(sha256_of "$file")" == "$sha" && "$(cat "$root/target/gate/bin/$tool.sha256" 2>/dev/null)" == "$sha" ]] && return 0
+        echo "$tool is missing or changed since it was fetched; run check.sh --only tools" >&2
+        return 1
+    done <"$root/development/scripts/lib/tools.table"
+    echo "$want has no row in tools.table for $platform" >&2
+    return 1
 }

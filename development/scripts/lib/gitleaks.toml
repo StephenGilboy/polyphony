@@ -1,7 +1,0 @@
-# The gate's gitleaks configuration (PLAT-0002). check.sh always passes this
-# file with --config, runs with --ignore-gitleaks-allow, clears GITLEAKS_CONFIG
-# and GITLEAKS_CONFIG_TOML, and refuses any other .gitleaks.toml or
-# .gitleaksignore in the repo, so a pull request can't allowlist its own
-# secret. Add an allowlist here only with a reason in the story's PR notes.
-[extend]
-useDefault = true
