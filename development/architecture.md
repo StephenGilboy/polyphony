@@ -1,0 +1,75 @@
+# Architecture
+
+Orientation for implementers. Stories win where they're more specific.
+
+## Request path
+
+```
+AI client ──MCP + Bearer──▶ Cadence (stephengilboy.com/mcp)
+                              │ 1. validateToken ──service binding──▶ Fermata   (audience = Cadence URL)
+                              │ 2. counterpoint: tools visible to these Scopes
+                              │ 3. sign ScopeClaims (aud = Motif)
+                              ▼
+                         ──service binding RPC──▶ Motif Worker (no route)
+                                                   └ verify claims, check Tool's Scope, run core
+Browser ──▶ Fermata /oauth/authorize: Turnstile → email → Sign-in link → consent → Grant
+Browser ──▶ Overture /connect (Grants, revoke) and /chat (OQ-01)
+```
+
+## Repo layout
+
+```
+polyphony/
+  AGENTS.md  GLOSSARY.md  README.md  LICENSE-MIT  LICENSE-APACHE
+  Cargo.toml  rust-toolchain.toml  clippy.toml  rustfmt.toml  .node-version
+  requirements/   product.md  decisions.md  open-questions.md  development.md
+  development/
+    architecture.md  orchestrator.md  implementer-brief.md
+    backlog/  readiness.md (generated)  epics/  stories/  pr-notes/  followups.md
+    review/checklist.md
+    scripts/  bootstrap.sh  check.sh  new-worktree.sh  review-and-merge.sh  backlog-lint.py  tests/
+  crates/
+    counterpoint/          contract, access policy and call rules: ids, Scope, ToolManifest, ScopeClaims,
+                           visibility, routing, claim checks, grantable scopes (pure)
+    counterpoint-wasm/     the one wasm-bindgen wrapper every Worker uses
+    job-ranker-core/       rubric and ranking (pure)
+    job-ranker-wasm/       its wrapper, for the Job Ranker Worker only
+  edge/                    pnpm workspace
+    packages/counterpoint/ wraps counterpoint-wasm + generated TS types (@polyphony/counterpoint)
+    packages/testkit/      fakes for bindings, claim builders for tests
+    workers/cadence/  workers/fermata/  workers/overture/
+    workers/motif-echo/  workers/motif-tonic/  workers/motif-job-ranker/
+  (no infra/ in v1: routes and bindings live in each wrangler.jsonc; account steps are HUMAN items, D-28)
+```
+
+## Dependency rules
+
+- Rust is used only where rules are dense (D-24). Pure crates (`counterpoint`, `job-ranker-core`) have no IO, no async runtime, no clock reads (time is passed in), no randomness (passed in). They compile for `wasm32-unknown-unknown`.
+- `job-ranker-core` may depend on `counterpoint`. Nothing depends on a core crate except its own wasm wrapper and tests.
+- No access decision is made in TypeScript: visibility, routing, claim contents and checks, grantable Scopes are Counterpoint calls. Signatures themselves use native Web Crypto Ed25519 inside `@polyphony/counterpoint` (D-25).
+- `counterpoint` depends on nothing in this repo.
+- Workers depend on `@polyphony/counterpoint` (and Job Ranker on its own WASM). A Worker never imports another Worker's code; they talk only over bindings.
+- Private Motif repos depend only on a tagged Counterpoint (OQ-06).
+
+## Contexts
+
+Bounded contexts and their language are in D-31. Every Worker is a functional core (`src/domain/`) in an imperative shell (`src/shell/`), D-30.
+
+| Context | Owns | Storage | Talks to |
+| --- | --- | --- | --- |
+| Counterpoint | The contract | none | none |
+| Cadence | MCP protocol surface, Tool visibility, routing, claim signing, last-used writes | none of its own; calls Fermata to record last-used | Fermata, every Motif |
+| Fermata | Grants, Sign-in links, Subjects, Owner allowlist | OAuth library's KV namespace (Grants and tokens); D1 for Subjects, last-used and the audit log | Email Service, Turnstile |
+| Tonic | Public profile answers | its own D1 or KV, private content | none |
+| Overture | Connection page, chat | none of its own | Fermata, Cadence, Workers AI |
+| Job Ranker | Rubric, postings, scores | its own D1 | none |
+
+IDs cross context boundaries; aggregates don't.
+
+## State
+
+No event sourcing in v1 (D-26). A Grant's state is the OAuth library's record; Fermata keeps an append-only audit log (`granted`, `refreshed`, `revoked`, `expired`) beside it for the Owner's view and the connection page, and a last-used row per Grant written at most once a minute. Job Ranker's data is plain rows; its scores are recomputed by the pure core.
+
+## Testing
+
+Pure crates: unit and property tests. Workers: Vitest's Workers pool with real local D1, KV, Durable Objects and service bindings. Fakes only for Turnstile, Email Sending and Workers AI (D-27).

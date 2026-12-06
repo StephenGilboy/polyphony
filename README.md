@@ -1,0 +1,28 @@
+# Polyphony
+
+Stephen Gilboy's personal MCP server, open source. Any AI client can connect to `stephengilboy.com`, ask about Stephen and his work, and (with the right token) use the apps that sit behind it. The site's chat shows the same thing to people without an AI client.
+
+It is also a worked example: a small, secure, multi-service system on Cloudflare, planned in stories and built by coding agents under review gates, with a Rust core for every rule.
+
+> **Status (Dec 6, 2026):** planning. No code yet. Start with `requirements/product.md`, then `requirements/decisions.md`.
+
+## The parts
+
+| Name | What it is |
+| --- | --- |
+| **Cadence** | The gateway Worker. The only public MCP endpoint. Checks the token, shows only the tools in its scope, forwards each call to a Motif with signed scope claims. |
+| **Fermata** | The authorization server Worker. Signs people in by email link, issues tokens, expires and revokes them, and records when each was last used. |
+| **Counterpoint** | The contract crate: tool manifests, scopes, scope claims and their signatures. Cadence and every Motif depend on it. |
+| **Motif** | One app behind Cadence, as its own Worker with no public route. |
+| **Tonic** | The profile Motif: answers questions about Stephen. |
+| **Overture** | The chat page and MCP connection page on stephengilboy.com. |
+| **Job Ranker** | The first app Motif. |
+
+The words are defined in `GLOSSARY.md`; use them in code.
+
+## Where things are
+
+- `requirements/`: what we're building and why (`product.md`), decisions (`decisions.md`), open questions (`open-questions.md`), engineering standards (`development.md`).
+- `development/architecture.md`: crates, Workers, and which may depend on which.
+- `development/backlog/`: epics, stories and the wave table.
+- `AGENTS.md`: how agents work here.

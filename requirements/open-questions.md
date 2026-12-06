@@ -1,0 +1,21 @@
+# Open questions
+
+Each question has a default the plan follows until it's answered, and the stories it blocks. When one is answered it becomes a decision in `decisions.md` and is marked closed here with the D number.
+
+| Id | Question | Default until answered | Blocks |
+| --- | --- | --- | --- |
+| OQ-01 | How does Overture's browser chat reach the Tools? Must a chat Visitor verify an email first? | Overture's backend is an MCP client of Cadence over a service binding, using its own service Grant limited to the Public scope. Chat Visitors pass Turnstile but don't give an email. Chat is rate-limited per visitor and capped by D-13. | OVT-0003 |
+| OQ-02 | Which models go in the chat dropdown, and can non-Workers-AI models actually be called or only shown? | One Workers AI model selected by default; others shown but disabled with "connect your own client to use this model". No paid third-party calls. | OVT-0003 |
+| OQ-03 | How long does a Grant last? | 30 days for Visitors; 90 days for the Owner. Access tokens 1 hour; Sign-in links 15 minutes, single use. | FER-0001 |
+| OQ-04 | Which service sends the Sign-in link? | Cloudflare Email Service (Email Sending, public beta, Workers binding, needs Workers Paid). Send from `access@stephengilboy.com`; restrict the binding with `allowed_sender_addresses`. | FER-0003 |
+| OQ-05 | Where are rate limits enforced, and on what keys? | Fermata limits link requests per email and per IP; Cadence limits calls per Grant; both with the Workers Rate Limiting binding; numbers in config outside the repo (D-06). | FER-0003, CAD-0004 |
+| OQ-06 | How do private Motif repos get a pinned Counterpoint? | Rust: a git dependency on Polyphony at tag `counterpoint-vX.Y.Z`. TS: the `@polyphony/counterpoint` tarball attached to the same GitHub release. No registry publishing until there's a reason. | First private Motif |
+| OQ-07 | Which private Motif comes first? | Not decided; Job Ranker's write Tools are the first Private scope either way. | None yet |
+| OQ-08 | Can Polyphony's Workers own their paths on `stephengilboy.com` while the rest of the host is served by something else, given Cloudflare's precedence between Custom Domains and routes? | Yes, with Polyphony's Workers on path routes more specific than whatever serves the rest. If not, fall back to `mcp.stephengilboy.com` for Cadence and Fermata. | INFRA-0001 |
+| OQ-09 | What does Fermata keep about a Visitor, for how long, and what does a privacy note say? | Email, SubjectId, Grants and last-used; deleted 90 days after the Visitor's last Grant ends; a short privacy note on the sign-in page. | FER-0002 |
+| OQ-10 | What may Tonic say? Where does its material come from? | Only material Stephen has approved for public use, kept in Tonic's private storage (not the repo), loaded by a script he runs. | TON-0001 |
+| OQ-11 | License. | Dual MIT / Apache-2.0, the Rust convention. | PLAT-0001 |
+| OQ-12 | Target date for the first public launch (Tonic live). | None. Thorough over fast. | None |
+| OQ-13 | Where should Polyphony's repo live? | **Closed: D-23**, `StephenGilboy/polyphony`. | none |
+
+Mapping to the original architecture sketch: its seven open questions are OQ-01, OQ-02, OQ-03 (with D-10 for scope names), D-04 (claim signing), OQ-04, OQ-05 and OQ-07.

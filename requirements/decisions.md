@@ -1,0 +1,168 @@
+# Decisions
+
+Numbered, never renumbered, never edited away. A decision changes only by a new entry that says which one it amends. Each entry says who decided and why.
+
+- **[DECIDED]**: Stephen decided it (date given).
+- **[CARRIED]**: carried over from Stephen's standard engineering guidelines; change only by a new entry.
+- **[PROPOSED]**: the planner's recommendation. Treated as decided for planning; Stephen can overturn it by saying so, and stories that rely on it list it.
+
+## Principles
+
+These outrank every decision below. Each decision serves them; where one doesn't, the principle wins and a new decision records the fix. They exist to deliver software that is correct, maintainable, scalable and secure.
+
+- **P-1 Functional programming.** Pure functions over immutable data hold the logic; side effects live at the edges. Errors are values, not exceptions. This keeps the system resilient and simple to understand.
+- **P-2 Domain-driven design.** The system is split into bounded contexts, each with its own model and a ubiquitous language (`GLOSSARY.md`) that code, tests, stories and conversations all use, so the design can be reasoned about with non-technical owners as well as engineers.
+- **P-3 Test-driven, behaviour-style.** Tests are written first and describe behaviour in domain language (Given/When/Then where it fits), so we know what we are testing for rather than chasing coverage.
+- **P-4 Cloudflare first.** Cloudflare's products are the first choice for anything we build on. Anything else needs a decision that says why.
+
+**The test of all four:** the code reads and flows so that you can reason about it with others, clearly. When it does, we're doing it right.
+
+---
+
+### D-01 Rust for every rule, TypeScript only at the edge [CARRIED]
+Logic lives in Rust crates (edition 2024, pinned toolchain, `unsafe_code = "forbid"`, clippy `unwrap_used`/`expect_used` denied outside tests). TypeScript appears only in Cloudflare Workers.
+*Why:* strong types guide agents through the compiler.
+
+### D-02 Path B: one gateway Worker, one Worker per Motif, joined by service bindings [DECIDED 2026-12-05]
+Cadence is the only public MCP endpoint. Each Motif is its own Worker with no public route, its own storage, its own secrets and its own deploy. Cadence reaches Motifs over service bindings using RPC (`WorkerEntrypoint`).
+*Why:* each Motif's blast radius is its own; adding a Motif doesn't change Cadence's code; and the shape is what scales. Alternatives considered on Dec 5: one Worker with modules (simpler, but one compromise reaches everything), and separate public MCP servers per Motif (no single connection point).
+
+### D-03 Rules in pure Rust, compiled to WASM for the Workers [CARRIED]
+Scope checks, Tool routing, Grant lifetime, revocation, rate-limit decisions and spend caps are pure functions in Rust crates with no IO. Workers load them as WASM. TypeScript routes requests, reads and writes storage, calls providers and sequences steps. A rule written in TS is a BLOCKING review finding.
+*Why:* one tested source of truth for every rule.
+
+### D-04 Cadence signs Scope claims; Motifs verify them [DECIDED 2026-12-05; details PROPOSED 2026-12-06]
+Every Tool call Cadence forwards carries `SignedClaims`: Subject, Grant, Scopes, audience (the Motif's id), issued-at, expiry and request id. A Motif refuses a call whose claims are unsigned, expired, addressed to another Motif or missing the Tool's Scope.
+*Proposed details:* Ed25519 (`ed25519-dalek`, builds for wasm32); claims expire 60 seconds after issue; canonical encoding is the claims' JSON with sorted keys, base64url-encoded, signed as bytes; Cadence holds the private key as a secret; each Motif holds the public key as a plain var, with a key id so keys can rotate. This answers the architecture sketch's open question "How are scope claims signed?".
+*Why:* service bindings are already private, so the signature is defence in depth: a Motif in a private repo trusts nothing it can't verify, and a mis-wired binding fails closed. Asymmetric keys mean no Motif can mint claims.
+
+### D-05 Repos: one public monorepo; private Motifs in their own repos [DECIDED 2026-12-05]
+Polyphony holds Cadence, Fermata, Counterpoint, Overture and the public Motifs (Tonic, Job Ranker, Echo). Each private Motif is its own private repo, depending on a pinned Counterpoint version.
+*Why:* the public repo shows the whole architecture; private work stays private without forking the contract. How the pin is distributed is OQ-06.
+
+### D-06 Open source, with secrets, personal data and limits kept out [DECIDED 2026-12-05]
+The repo is public. Signing keys, OAuth secrets, the Owner's email, the Subject pepper, rate-limit numbers, spend caps and any profile material Stephen hasn't published live in Worker secrets or private storage, never in the repo or its history.
+*Why:* publishing limits tells an attacker exactly how far to push.
+
+### D-07 Access is requested by email, gated by Turnstile, confirmed by a one-time link [DECIDED 2026-12-05]
+A Visitor passes Turnstile, enters an email, receives a single-use Sign-in link, and the resulting access is tied to that email.
+
+### D-08 D-07 is implemented as standard MCP OAuth, with Fermata as the authorization server [PROPOSED 2026-12-06]
+Amends nothing; refines D-07. Fermata is an OAuth 2.1 authorization server built on `@cloudflare/workers-oauth-provider` 1.x (`OAuthAuthorizationServer`). Its `/authorize` page is the D-07 flow: Turnstile, email, Sign-in link, consent screen listing the Scopes, then `completeAuthorization()`. Cadence is the resource server (`OAuthResourceServer`), checks each token with Fermata over a service binding, and accepts only tokens whose audience is Cadence's own URL. Client ID Metadata Documents are on; Dynamic Client Registration is on for older clients.
+The library owns the protocol (PKCE, discovery, client registration, token endpoint, audience binding). The Rust core `fermata_core` owns the policy: which Scopes a Subject may be granted, Grant lifetime, Sign-in link expiry and single use, revocation and last-used.
+*Why:* the MCP authorization spec (2026-07-28) has HTTP servers use OAuth 2.1 with protected resource metadata, and Claude, ChatGPT and other clients run that flow themselves. A token a Visitor copies and pastes would shut those clients out and would mean writing our own token security. Cloudflare's library implements exactly this split (auth server and MCP servers as separate Workers over a service binding).
+*Alternatives:* our own bearer-token format (rejected: clients can't obtain it, and hand-rolled token security is where bugs live); a hosted identity provider such as Stytch or Descope (rejected: it hides the part this project exists to show, and a vendor would hold Visitors' emails).
+*Consequence:* Fermata owns issuance as well as revocation; the glossary says so.
+
+### D-09 Tokens expire, can be revoked, and show when they were last used [DECIDED 2026-12-05]
+Showing the permission lockdown is a main point of the project. Under D-08: Access tokens live 1 hour; a Grant (and its Refresh token) expires after its lifetime (OQ-03) and can be revoked by its Subject or the Owner at any time; a revoked or expired Grant fails on its next call. Cadence records last-used per Grant, written at most once a minute per Grant so a busy client doesn't turn every call into a write.
+
+### D-10 Public scope for any verified Visitor; private Scopes only for the Owner [DECIDED 2026-12-05]
+Scopes are named `<motif>:<verb>` (e.g. `tonic:read`, `jobranker:read`, `jobranker:write`). `fermata_core::grantable_scopes(subject)` is the only place that decides what a Subject may be granted: the Public scope set for everyone, plus Private scopes when the Subject is the Owner. A client that asks for more gets the intersection, and the consent screen shows what will actually be granted.
+*Proposed detail:* the scope naming above answers the architecture sketch's open question on scope names.
+
+### D-11 The Subject id is derived from the email; the email stays in Fermata [PROPOSED 2026-12-06]
+`SubjectId = HMAC-SHA256(pepper, normalised email)`, base64url. Tokens, claims, Motif storage and logs carry only the SubjectId. Fermata's own store keeps the email (needed to send links and for the Owner's view of Grants). Normalisation: trim, lowercase the whole address; no plus-tag or dot stripping.
+*Why:* Motifs never need an email, so they never get one; the open-source code can't be used to reverse a SubjectId without the pepper.
+
+### D-12 The public chat uses Workers AI, with a dropdown that shows other models [DECIDED 2026-12-05]
+Which models, and whether non-Workers-AI models are callable or only shown, is OQ-02.
+
+### D-13 Every model call is reserved against a cap [CARRIED, applied 2026-12-06]
+The standard rule: reserve before a paid call, commit or release on every path, hard daily cap (number in a secret, D-06). Mock mode is the default in tests and local dev; spending needs an explicit live setting. Money is integer micro-dollars, never floats.
+
+### D-14 Polyphony serves only its own paths on stephengilboy.com [DECIDED 2026-12-06]
+Workers routes give each Worker its paths: Cadence `stephengilboy.com/mcp*` and its protected-resource metadata, Fermata `/oauth/*` and its `.well-known` metadata, Overture `/connect*` and `/chat*`. Everything else on the host is outside this repo's concern. Whether Cloudflare's route precedence allows this is checked in INFRA-0001 before anything depends on it (OQ-08).
+*Why:* the MCP URL is the token audience, so it must be fixed early; the repo owns no more of the host than it needs.
+
+### D-15 CI for the public repo runs on GitHub-hosted runners only [PROPOSED 2026-12-06]
+Polyphony's merge gate must not run on a self-hosted runner: on a public repo, a fork's pull request can run code on a self-hosted runner. Public repos get hosted runners free. The gate script is the same either way, so it still runs locally inside the pinned toolchain image.
+*Why:* a public repo plus a self-hosted runner is a known way into the runner's machine.
+
+### D-16 Toolchain and pinning [CARRIED]
+Cargo workspace, edition 2024, resolver 3, toolchain pinned in `rust-toolchain.toml`; every Rust dependency declared once in `[workspace.dependencies]`; pnpm with `savePrefix: ''`; TypeScript strict with `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `verbatimModuleSyntax`; Vitest with the Workers pool; tool versions in `development/toolchain.versions`; Docker toolchain image.
+
+### D-17 Tool names are `<motif>.<tool>` [PROPOSED 2026-12-06]
+Lowercase, matching `^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$` (e.g. `tonic.work_history`). Cadence routes a call by the part before the dot. The walking skeleton checks that Claude Code and one other client accept dotted names (CAD-0001); if one doesn't, a new entry changes the separator.
+*Why:* routing needs no lookup table, and two Motifs can't collide.
+
+### D-18 Nothing serves `stephengilboy.com/mcp` until Fermata guards it [PROPOSED 2026-12-06]
+The walking skeleton runs locally and in tests only. The first deploy of Cadence is the one that requires tokens. Deploys are human-gated (D-20).
+
+### D-19 Each story records what surprised us [DECIDED 2026-12-05]
+Every story's PR notes end with a Surprises section: platform behaviour, spec details, bug classes, or a plan that changed because of what we found. Small is fine.
+
+### D-20 Humans gate deploys, spend and scope [CARRIED]
+Agents never deploy to production, spend beyond an approved budget, create repos or change product scope. Stephen does or approves those.
+
+### D-21 Planning and review process [CARRIED]
+Stories with YAML frontmatter; acceptance lines become test names; tests committed first; one story = branch = worktree = PR = agent session = review; reviewer returns APPROVE, CHANGES or ESCALATE, at most two fix rounds; merges only through the review-and-merge script. See `AGENTS.md`.
+
+### D-22 Names follow a music theme [DECIDED 2026-12-05]
+Polyphony (monorepo), Cadence (gateway), Fermata (tokens), Counterpoint (contract), Motif (a module), Tonic (profile), Overture (home/chat).
+
+### D-23 Polyphony lives at github.com/StephenGilboy/polyphony [DECIDED 2026-12-06]
+Under Stephen's personal account, matching the personal brand. Closes OQ-13.
+
+---
+
+## 2026-12-06 fit review
+
+Stephen asked whether the plan forces his standard engineering guidelines onto a project they don't fit. Those guidelines were shaped by long-running, paid pipelines with a lot of domain rules. Polyphony is mostly protocol glue around Cloudflare's own libraries, with two places where the rules are dense: the contract between Cadence and the Motifs, and Job Ranker's scoring. The entries below keep the reasons behind his guidelines and drop the parts whose reasons don't apply here.
+
+### D-24 Rust where the rules are dense; TypeScript Workers elsewhere [DECIDED 2026-12-06, amends D-01 and D-03]
+Two Rust crates hold rules: `counterpoint` (the contract, access policy and the call rules Cadence needs) and `job-ranker-core` (rubric and scoring). Cadence, Fermata, Tonic and Overture are TypeScript Workers, each still a functional core inside an imperative shell (D-30), built on Cloudflare's MCP and OAuth libraries plus `@polyphony/counterpoint`. There is no `cadence-core`, `fermata-core` or `tonic-core`.
+The D-03 rule narrows to: **no access decision in TypeScript.** Which Tools a token sees, routing, claim contents, claim checks and which Scopes a Subject may be granted are all Counterpoint functions. Each Worker's own domain logic (what a Grant's state means, what a profile answer contains) is pure TS in its domain module, tested in TS; IO (requests, storage, rendering) is shell.
+*Why:* Cadence's own rules are about five functions and Fermata's policy about three; a Rust crate and a WASM wrapper per Worker for that would add build steps, bundle weight and a language boundary to cross on every call, and protect nothing the Counterpoint crate doesn't already. Rust earns its place where a compiler-checked model of many rules matters: the contract every Motif (including private ones) is built against, and a scoring engine with invariants worth property-testing.
+*Kept from D-01:* Rust is still where the security-relevant rules live, and the contract is still Rust-first with generated TS types.
+
+### D-25 Signatures use the Workers' native Ed25519; Counterpoint defines everything around them [DECIDED 2026-12-06, amends D-04 details]
+Workers support Ed25519 in Web Crypto. At the edge, Cadence holds its signing key as a non-extractable `CryptoKey` and signs with `crypto.subtle`; Motifs verify the same way. Counterpoint (through WASM) still builds the canonical bytes to sign and decides everything about a verified claim: shape, key id, audience, expiry, Scope. `@polyphony/counterpoint` exposes one `verifyClaims()` that does both halves, so no caller can skip one. The Rust crate keeps a full native sign/verify (`ed25519-dalek`) for Rust Motifs and tests, and parity fixtures prove both produce and accept identical bytes.
+*Why:* native crypto is faster, already audited, and lets the private key never exist as bytes in the Worker's memory, which is a security improvement over passing key bytes into WASM.
+CTR-0003 also measures the WASM package's size and per-call cost; if it is material, a new entry decides.
+
+### D-26 Fermata's Grants are the OAuth library's records, not an event stream [DECIDED 2026-12-06, amends architecture's event sourcing]
+`workers-oauth-provider` already stores Grants and tokens and can list and revoke them. Fermata uses that store as the state of a Grant. Fermata adds two small D1 tables: last-used per Grant (D-09) and an append-only audit log (granted, refreshed, revoked, expired, with Subject, client and Scopes) that the Owner's view and the connection page read.
+*Why:* an event-sourced Grant fold beside the library's own store would be two sources of truth for the one thing that must never disagree: whether a token is still good. Event sourcing earns its keep where an entity's history is the product; here the history is an audit trail, so it is kept as one, not as the state.
+
+### D-27 No ports layer; Workers are tested against real local bindings [DECIDED 2026-12-06]
+The Rust crates are pure and do no IO, so they need no ports. TS Workers are tested in Vitest's Workers pool against real local D1, KV, Durable Objects and service bindings. Fakes exist only for services outside Cloudflare's local runtime: Turnstile, Email Sending and Workers AI.
+*Why:* ports exist so application code can be tested without real adapters. Here the local runtime is the real thing, so hand-written fakes would test our fakes, not our Workers.
+
+### D-28 No Docker toolchain image or Terraform in v1 [DECIDED 2026-12-06, amends D-16]
+Pins live in `rust-toolchain.toml`, `.node-version` and the `packageManager` field; hosted CI reads the same files. Each Worker's routes and bindings live in its `wrangler.jsonc`. The few account steps wrangler can't do (onboarding the email domain, DNS for it, Turnstile site keys) are HUMAN checklist items in the story that needs them.
+*Why:* a toolchain image earns its keep when it pins native tools and a self-hosted runner, and Terraform when there are containers and machines to manage. Polyphony has neither; an image and a Terraform state would be two more things to keep in sync with wrangler for no gain. Revisit if config drift ever bites.
+
+### D-29 The chat's spend cap is a counter, not a ledger [DECIDED 2026-12-06, amends D-13]
+While the chat calls only Workers AI (OQ-02 default), the cap is a daily counter of requests and tokens per model in one Durable Object, refusing past a limit kept in config (D-06). The reserve/commit/release ledger in micro-dollars (D-13) comes back only if a paid third-party model becomes callable.
+*Why:* the ledger exists to stop real money leaking on retries and partial failures across a long pipeline. A per-request Workers AI call has no partial state to release; the risk is abuse volume, which a counter caps.
+
+### Kept as they are
+Newtypes for ids and Scopes; test-first stories with acceptance lines as test names; one story per branch, PR and review; tiered reviewers; the gate and the backlog lint; generated contract types; signed claims; secrets and limits out of the repo; PR notes with Surprises. These protect correctness and make the agent-built process visible, which is half of what this project is for.
+
+## 2026-12-06 principles
+
+Stephen restated the principles above (decided). The entries below are proposals for how the plan applies them where it was vague or had drifted.
+
+### D-30 Every Worker and crate is a functional core in an imperative shell [PROPOSED 2026-12-06, applies P-1, clarifies D-24 and D-27]
+Each TypeScript Worker has `src/domain/` (pure functions and immutable types, named in Glossary words, returning results as values) and `src/shell/` (handlers, storage, bindings, clock, randomness). Domain code imports nothing from `src/shell/`, from `cloudflare:*` or from any SDK; a lint rule enforces it. The shell reads, calls the domain, then writes; it makes no decisions of its own. Rust crates are pure by construction (D-03).
+*Why:* "no ports layer" (D-27) and "TypeScript elsewhere" (D-24) must not turn into handlers where logic and IO are tangled. Without a ports layer, the boundary is the module split and the import rule.
+
+### D-31 Bounded contexts and their language [PROPOSED 2026-12-06, applies P-2]
+| Context | System | Its core words |
+| --- | --- | --- |
+| Contract | Counterpoint | Tool manifest, Scope, Scope claims, Contract version |
+| Gateway | Cadence | Tool call, routing, visibility, Last used |
+| Access | Fermata | Visitor, Owner, Subject, Sign-in link, Grant, Revocation, Audit log |
+| Profile | Tonic | profile section, answer |
+| Ranking | Job Ranker | rubric, criterion, weight, must-have, option, score |
+| Site | Overture | connection page, chat |
+Each context owns its model and storage. Only ids and Counterpoint types cross a boundary. A word means one thing inside its context; the Glossary lists it under that context. Stories name their context, and their Goal and acceptance lines read in its language, so an owner who doesn't read code can follow them.
+*Why:* P-2. The contexts already existed as Workers; naming them makes the language explicit and keeps a word from drifting between contexts.
+
+### D-32 Acceptance criteria are behaviours, tests are scenarios [PROPOSED 2026-12-06, applies P-3, amends D-21]
+Every acceptance line states one observable behaviour in domain language. Where it fits, it is written Given/When/Then. Its test is written first and named for the behaviour (TS: `describe` the context and situation, `it` the outcome; Rust: `given_..._when_..._then_...` or a module per situation). Property tests state the rule they protect in their name. There is no coverage target; a reviewer asks "which behaviour does this test pin down?" of any test that can't answer it.
+*Why:* P-3: tests should say what the system does, not how much of it ran.
+
+### D-33 Cloudflare first, exceptions recorded [PROPOSED 2026-12-06, applies P-4]
+Compute, storage, auth, email, bot checks, AI and rate limiting use Cloudflare products (Workers, D1, KV, Durable Objects, Workers OAuth Provider, Email Service, Turnstile, Workers AI, Rate Limiting). Current exceptions, each with its reason: GitHub for source and CI (D-15: the code is public on GitHub, and hosted runners are free for public repos); Rust and wasm-bindgen as a language, not a service (D-24).

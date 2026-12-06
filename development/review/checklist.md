@@ -1,0 +1,19 @@
+# Review checklist
+
+BLOCKING if any of these fail:
+
+1. Every `acceptance:` line has a test named after it, and the test fails without the change.
+2. Only files matching the story's `paths:` changed.
+3. No access decision (visibility, routing, claim contents or checks, grantable Scopes, expiry) is made in TypeScript (D-03, D-24).
+4. No secret, email address, limit number or private profile text in the diff (D-06).
+5. Every refusal path the story names is tested, and fails closed.
+6. No `unwrap`/`expect`/`panic!`/`unsafe` outside tests; no new `#[allow]`; no weakened lint or test.
+7. Ids and units are newtypes; wire types are generated, not hand-written.
+8. New Glossary words added; code uses Glossary words.
+9. Logs carry no token, email or key; the redaction test covers new fields.
+10. New dependencies are justified in PR notes and pinned exactly.
+11. PR notes include a Surprises section (D-19).
+12. Domain modules are pure and import nothing from the shell, `cloudflare:*` or an SDK; the shell makes no decisions (D-30).
+13. Code, tests and story words match the Glossary for the story's bounded context (D-31).
+14. Each test names the behaviour it pins down, in domain words (D-32).
+15. A non-Cloudflare service or tool not already listed in D-33 has its own decision (D-33).

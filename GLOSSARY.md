@@ -1,0 +1,55 @@
+# Glossary
+
+The ubiquitous language of Polyphony. Use these words, and the code identifiers beside them, in code, tests, docs and commit messages. A story that adds a concept adds its word here in the same PR. Where two meanings could collide, both are listed.
+
+Each term belongs to a bounded context (D-31): Contract (Counterpoint), Gateway (Cadence), Access (Fermata), Profile (Tonic), Ranking (Job Ranker), Site (Overture).
+
+## Systems (the music names)
+
+| Term | Code identifier | Meaning |
+| --- | --- | --- |
+| **Polyphony** | repo `polyphony` | The public open-source monorepo. Holds Cadence, Fermata, Counterpoint, Overture and the public Motifs. |
+| **Cadence** | Worker `cadence` | The gateway. The only public MCP endpoint. Validates the access token with Fermata, lists only the tools the token's scopes allow, and forwards each tool call to a Motif over a service binding with signed Scope claims. |
+| **Fermata** | Worker `fermata` | The authorization server. Runs the email sign-in, issues and refreshes tokens, expires and revokes Grants, and records last-used times. (First sketched as "revocation" only; it owns the whole token lifecycle, see D-08.) |
+| **Counterpoint** | crate `counterpoint`, npm `@polyphony/counterpoint` | The contract between Cadence and Motifs, and every access rule: Tool manifests, Scopes, Scope claims, visibility, routing, claim checks and grantable Scopes (D-24). Versioned with semver; private Motifs pin a version. |
+| **Motif** | trait `Motif` (TS interface `MotifEntrypoint`) | One module behind Cadence: its own Worker, storage, secrets and deploy, with no public route. Public Motifs live in Polyphony; private Motifs live in their own repos. |
+| **Tonic** | Worker `motif-tonic` | The profile Motif: answers questions about Stephen and his work history. Public scope. (Not the Rust gRPC crate `tonic`; never add that dependency.) |
+| **Overture** | Worker `overture` | The chat page and the MCP connection page on stephengilboy.com (D-14). |
+| **Job Ranker** | crate `job_ranker_core`, Worker `motif-job-ranker` | The first app Motif: a general-purpose tool that ranks a list of options against a weighted rubric with must-have gates. |
+| **Echo** | Worker `motif-echo` | The stub Motif used by the walking skeleton and as the template for new Motifs. Never deployed to production. |
+
+## Access
+
+| Term | Code identifier | Meaning |
+| --- | --- | --- |
+| **Visitor** | | A person who requests access with an email address. |
+| **Owner** | `Subject::is_owner` | Stephen. The only Subject that may be granted private Scopes. Identified by an allowlisted email held in a secret. |
+| **Subject** | `SubjectId` | Who a token acts for. Derived from the verified email (D-11); the email itself is not in the token. |
+| **Sign-in link** | `SignInLink` | The one-time link Fermata emails after a Turnstile-checked request. Single use, short-lived. |
+| **Grant** | `GrantId` | One authorization of one MCP client for one Subject, with a Scope set and an expiry. What a person sees as "a connection" and can revoke. Tokens hang off a Grant. |
+| **Access token** | `AccessToken` | Short-lived bearer token an MCP client sends to Cadence. Bound to Cadence's URL as its audience. |
+| **Refresh token** | `RefreshToken` | Longer-lived token the client trades for new Access tokens until the Grant expires or is revoked. |
+| **Revocation** | audit entry `revoked` | Ending a Grant before its expiry. Takes effect on the next call (D-09). |
+| **Audit log** | `AuditEntry` | Fermata's append-only record of Grants being granted, refreshed, revoked and expired (D-26). Not the Grant's state; the OAuth library's record is. |
+| **Last used** | `last_used_at` | When a Grant's tokens were last accepted by Cadence. Shown to the Grant's Subject and the Owner. |
+| **Scope** | `Scope` | A named permission, `<motif>:<verb>`, e.g. `tonic:read`. |
+| **Public scope** | `ScopeSet::public()` | The Scopes any verified Visitor may be granted. |
+| **Private scope** | `Scope::is_private` | A Scope only the Owner may be granted. |
+| **Scope claims** | `ScopeClaims`, `SignedClaims` | What Cadence tells a Motif about a call: Subject, Grant, Scopes, audience Motif, issue and expiry times, request id. Signed by Cadence, verified by the Motif. |
+
+## Tools
+
+| Term | Code identifier | Meaning |
+| --- | --- | --- |
+| **Tool** | `ToolName` | One MCP tool, named `<motif>.<tool>` (D-17). |
+| **Tool manifest** | `ToolManifest` | A Motif's list of Tools, each with description, input JSON Schema and required Scope, plus the Counterpoint version it was built against. |
+| **Tool call** | `ToolCall` | One invocation forwarded from Cadence to a Motif. |
+| **Contract version** | `ContractVersion` | The Counterpoint semver a manifest declares. Cadence refuses a Motif whose major version differs from its own. |
+
+## Process
+
+| Term | Meaning |
+| --- | --- |
+| **Story** | One unit of work: one branch, one worktree, one agent session, one PR, one review. Ids like `CTR-0002`. |
+| **Wave** | Stories with no unmet dependencies, built in parallel. |
+| **Gate** | `development/scripts/check.sh`. Green gate or no merge. |
