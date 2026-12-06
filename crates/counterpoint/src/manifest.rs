@@ -6,6 +6,7 @@
 //! variant, and `MalformedManifest` means only JSON syntax or shape.
 
 use std::borrow::Cow;
+use std::collections::BTreeSet;
 use std::fmt;
 
 use schemars::{JsonSchema, Schema, SchemaGenerator};
@@ -15,6 +16,7 @@ use serde_json::{Map, Value};
 
 use crate::error::CounterpointError;
 use crate::ids::{MotifId, ToolName};
+use crate::refused::is_refused;
 use crate::scope::Scope;
 use crate::version::ContractVersion;
 
@@ -27,6 +29,10 @@ pub const MAX_SCHEMA_DEPTH: usize = 32;
 
 /// The longest Tool description, in characters.
 pub const MAX_DESCRIPTION_CHARS: usize = 1024;
+
+/// The one `$schema` an input schema may declare: JSON Schema 2020-12, MCP's
+/// default dialect.
+const SCHEMA_DIALECT: &str = "https://json-schema.org/draft/2020-12/schema";
 
 /// Brackets above a schema's root in a manifest: the manifest object, the
 /// `tools` array and the Tool object.
@@ -111,15 +117,111 @@ impl ToolSpec {
 }
 
 fn check_description(description: &str) -> Result<(), CounterpointError> {
-    // Stub until the implementation commit.
-    let _ = description;
-    Err(CounterpointError::InvalidDescription("not checked yet"))
+    let chars = description.chars().count();
+    if chars == 0 {
+        return Err(CounterpointError::InvalidDescription("it is empty"));
+    }
+    if chars > MAX_DESCRIPTION_CHARS {
+        return Err(CounterpointError::InvalidDescription("it is too long"));
+    }
+    if !is_clean_text(description) {
+        return Err(CounterpointError::InvalidDescription(
+            "it holds a refused character",
+        ));
+    }
+    Ok(())
+}
+
+/// No refused character other than tab and newline.
+fn is_clean_text(s: &str) -> bool {
+    !s.chars().any(|c| c != '\t' && c != '\n' && is_refused(c))
 }
 
 fn check_input_schema(schema: &Value) -> Result<(), CounterpointError> {
-    // Stub until the implementation commit.
-    let _ = schema;
-    Err(CounterpointError::InvalidInputSchema("not checked yet"))
+    let Value::Object(root) = schema else {
+        return Err(CounterpointError::InvalidInputSchema("it is not an object"));
+    };
+    if root.get("type").and_then(Value::as_str) != Some("object") {
+        return Err(CounterpointError::InvalidInputSchema(
+            "its type is not \"object\"",
+        ));
+    }
+    let mut stack: Vec<(&Value, usize)> = vec![(schema, 1)];
+    while let Some((value, depth)) = stack.pop() {
+        match value {
+            Value::Object(map) => {
+                for (key, child) in map {
+                    check_key(key, child)?;
+                    push_child(&mut stack, child, depth)?;
+                }
+            }
+            Value::Array(items) => {
+                for child in items {
+                    push_child(&mut stack, child, depth)?;
+                }
+            }
+            Value::String(s) => {
+                if !is_clean_text(s) {
+                    return Err(CounterpointError::InvalidInputSchema(
+                        "a string holds a refused character",
+                    ));
+                }
+            }
+            Value::Null | Value::Bool(_) | Value::Number(_) => {}
+        }
+    }
+    Ok(())
+}
+
+fn push_child<'a>(
+    stack: &mut Vec<(&'a Value, usize)>,
+    child: &'a Value,
+    depth: usize,
+) -> Result<(), CounterpointError> {
+    match child {
+        Value::Object(_) | Value::Array(_) => {
+            let child_depth = depth + 1;
+            if child_depth > MAX_SCHEMA_DEPTH {
+                return Err(CounterpointError::NestingTooDeep);
+            }
+            stack.push((child, child_depth));
+        }
+        Value::String(_) => stack.push((child, depth)),
+        Value::Null | Value::Bool(_) | Value::Number(_) => {}
+    }
+    Ok(())
+}
+
+fn check_key(key: &str, value: &Value) -> Result<(), CounterpointError> {
+    if key.chars().any(is_refused) {
+        return Err(CounterpointError::InvalidInputSchema(
+            "a key holds a refused character",
+        ));
+    }
+    match key {
+        "$ref" | "$dynamicRef" | "$recursiveRef" => {
+            if !value.as_str().is_some_and(|r| r.starts_with('#')) {
+                return Err(CounterpointError::InvalidInputSchema(
+                    "a reference is not local (it must start with #)",
+                ));
+            }
+        }
+        "$id" => return Err(CounterpointError::InvalidInputSchema("$id is not allowed")),
+        "$schema" => {
+            if value.as_str() != Some(SCHEMA_DIALECT) {
+                return Err(CounterpointError::InvalidInputSchema(
+                    "$schema is not the 2020-12 dialect",
+                ));
+            }
+        }
+        "x-mcp-header" => {
+            return Err(CounterpointError::InvalidInputSchema(
+                "x-mcp-header is not allowed",
+            ));
+        }
+        _ => {}
+    }
+    Ok(())
 }
 
 /// A Motif's list of Tools, plus the Contract version it was built against.
@@ -143,8 +245,23 @@ impl ToolManifest {
         contract: ContractVersion,
         tools: Vec<ToolSpec>,
     ) -> Result<Self, CounterpointError> {
-        let _ = (motif, contract, tools);
-        Err(CounterpointError::DuplicateSchemaKey)
+        let mut seen = BTreeSet::new();
+        for tool in &tools {
+            if tool.name().motif() != &motif {
+                return Err(CounterpointError::ToolOutsideMotif {
+                    tool: tool.name().clone(),
+                    motif,
+                });
+            }
+            if !seen.insert(tool.name()) {
+                return Err(CounterpointError::DuplicateTool(tool.name().clone()));
+            }
+        }
+        Ok(Self {
+            motif,
+            contract,
+            tools,
+        })
     }
 
     /// Reads a Tool manifest from JSON. Use this for untrusted input.
@@ -203,9 +320,35 @@ impl ToolManifest {
 /// parser to report. UTF-8 continuation bytes are all >= 0x80, so they never
 /// look like `"`, `\`, a bracket or a brace.
 fn scan_nesting(bytes: &[u8], limit: usize) -> Option<usize> {
-    // Stub until the implementation commit.
-    let _ = (bytes, limit);
-    None
+    let mut in_string = false;
+    let mut escaped = false;
+    let mut depth: usize = 0;
+    let mut deepest: usize = 0;
+    for &b in bytes {
+        if in_string {
+            if escaped {
+                escaped = false;
+            } else if b == b'\\' {
+                escaped = true;
+            } else if b == b'"' {
+                in_string = false;
+            }
+        } else {
+            match b {
+                b'"' => in_string = true,
+                b'[' | b'{' => {
+                    depth += 1;
+                    if depth > limit {
+                        return None;
+                    }
+                    deepest = deepest.max(depth);
+                }
+                b']' | b'}' => depth = depth.saturating_sub(1),
+                _ => {}
+            }
+        }
+    }
+    Some(deepest)
 }
 
 // A Tool manifest as it arrives: shape only. Every rule runs in
@@ -391,8 +534,19 @@ impl<'de> Visitor<'de> for StrictVisitor {
     }
 
     fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<StrictValue, A::Error> {
-        let _ = &mut map;
-        Err(de::Error::custom("not read yet"))
+        let mut object = Map::new();
+        let mut duplicate_key = false;
+        while let Some(key) = map.next_key::<String>()? {
+            let item = map.next_value::<StrictValue>()?;
+            duplicate_key |= item.duplicate_key;
+            if object.insert(key, item.value).is_some() {
+                duplicate_key = true;
+            }
+        }
+        Ok(StrictValue {
+            value: Value::Object(object),
+            duplicate_key,
+        })
     }
 }
 
