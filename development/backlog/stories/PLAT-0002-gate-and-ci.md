@@ -40,6 +40,7 @@ One command decides whether code may merge, and it runs the same locally and in 
 
 ## Notes
 - D-15: hosted runners only. A test greps the workflows for `self-hosted` and `pull_request_target` and fails if found.
+- PLAT-0001 added `development/scripts/tests/workspace/workspace.test.sh` (one scenario per PLAT-0001 acceptance line). The gate runs it; it needs `rustup`, `cargo` and pnpm at the `packageManager` version on the runner, and network for its fetch step. Node 25+ reportedly ships without Corepack, so install pnpm by version rather than `corepack enable`.
 - Steps that don't apply yet (no Workers) must be present and succeed on an empty edge workspace, so later stories don't have to edit check.sh.
 
 ## Out of scope
