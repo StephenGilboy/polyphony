@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ToolManifest",
+  "description": "A Motif's list of Tools, plus the Contract version it was built against.\nEvery Tool is named under the manifest's Motif, and no Tool appears twice.",
+  "type": "object",
+  "properties": {
+    "contract": {
+      "description": "The Contract version the Motif was built against.",
+      "$ref": "#/$defs/ContractVersion"
+    },
+    "motif": {
+      "description": "The Motif these Tools belong to.",
+      "$ref": "#/$defs/MotifId"
+    },
+    "tools": {
+      "description": "The Tools.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ToolSpec"
+      }
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "motif",
+    "contract",
+    "tools"
+  ],
+  "$defs": {
+    "ContractVersion": {
+      "description": "MAJOR.MINOR.PATCH, each 0..=65535 with no leading zeros.",
+      "type": "string",
+      "maxLength": 17,
+      "pattern": "^(0|[1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5])\\.(0|[1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5])\\.(0|[1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5])$"
+    },
+    "MotifId": {
+      "type": "string",
+      "maxLength": 32,
+      "minLength": 1,
+      "pattern": "^[a-z][a-z0-9_]{0,31}$"
+    },
+    "Scope": {
+      "type": "string",
+      "maxLength": 65,
+      "minLength": 3,
+      "pattern": "^[a-z][a-z0-9_]{0,31}:[a-z][a-z0-9_]{0,31}$"
+    },
+    "ToolName": {
+      "type": "string",
+      "maxLength": 65,
+      "minLength": 3,
+      "pattern": "^[a-z][a-z0-9_]{0,31}\\.[a-z][a-z0-9_]{0,31}$"
+    },
+    "ToolSpec": {
+      "description": "One Tool: its name, description, input JSON Schema and the Scope a caller\nneeds to see and call it.",
+      "type": "object",
+      "properties": {
+        "description": {
+          "description": "What the Tool does. No invisible, bidi, variation-selector, tag or\ncontrol characters other than tab and newline.",
+          "type": "string",
+          "maxLength": 1024,
+          "minLength": 1
+        },
+        "input_schema": {
+          "description": "The JSON Schema of the Tool's arguments: an object with \"type\":\n\"object\", nested at most 32 deep, only local references, no $id, no\nx-mcp-header, no duplicate keys.",
+          "type": "object",
+          "additionalProperties": true
+        },
+        "name": {
+          "description": "The Tool's name, under the manifest's Motif.",
+          "$ref": "#/$defs/ToolName"
+        },
+        "required_scope": {
+          "description": "The Scope a caller needs, belonging to the Tool's Motif.",
+          "$ref": "#/$defs/Scope"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "description",
+        "input_schema",
+        "required_scope"
+      ]
+    }
+  }
+}
