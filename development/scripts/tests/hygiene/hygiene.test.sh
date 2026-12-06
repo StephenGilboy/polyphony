@@ -169,7 +169,7 @@ security_given_a_pull_request_job_that_asks_for_write_permissions_when_the_gate_
 }
 
 security_given_a_pull_request_job_with_an_environment_or_a_secret_when_the_gate_runs_then_it_fails() {
-    given "a pull request job with an environment, a secret in env:, a secret in if:, or secrets: inherit"
+    given "a pull request job with an environment, a secret in a step's env:, in if: or in the workflow-level env:, or secrets: inherit"
     when "the hygiene check runs"
     then_ "each fails: no job a pull request triggers can see a secret"
     wf_refused workflow-pr-environment environment "$(workflow "" "" "    environment: staging
@@ -180,6 +180,19 @@ security_given_a_pull_request_job_with_an_environment_or_a_secret_when_the_gate_
           TOKEN: ${{ secrets.DEPLOY_TOKEN }}')"
     wf_refused workflow-pr-secrets secretif "$(workflow "" "" "" "      - run: echo ok
         if: secrets.DEPLOY_TOKEN != ''")"
+    # shellcheck disable=SC2016 # literal GitHub expressions
+    wf_refused workflow-pr-secrets workflowenv 'name: fx
+on:
+  pull_request:
+permissions:
+  contents: read
+env:
+  T: ${{ secrets.X }}
+jobs:
+  fx:
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo ok'
     wf_refused workflow-pr-secrets inherit "name: fx
 on:
   pull_request:
@@ -225,6 +238,14 @@ security_given_merge_automation_in_any_workflow_step_when_the_gate_runs_then_it_
     wf_refused workflow-merge-automation ghmerge "$(workflow "" "" "" "      - run: gh pr merge --auto --squash")"
     wf_refused workflow-merge-automation ghmergepush "$(workflow "$PUSH_MAIN" "" "" "      - run: gh pr merge 1 --squash")"
     wf_refused workflow-merge-automation ghapprove "$(workflow "" "" "" "      - run: gh pr review 1 --approve")"
+    wf_refused workflow-merge-automation ghapiapprove "$(workflow "" "" "" "      - run: gh api repos/o/r/pulls/1/reviews -f event=APPROVE")"
+    wf_refused workflow-merge-automation curlapprove "$(workflow "" "" "" "      - run: |
+          curl -X POST -d '{\"event\":\"approve\"}' https://api.github.com/repos/o/r/pulls/1/reviews")"
+    wf_refused workflow-merge-automation reviewevents "$(workflow "" "" "" "      - run: gh api -X POST repos/o/r/pulls/1/reviews/2/events -f event=APPROVE")"
+    wf_refused workflow-merge-automation gqladdreview "$(workflow "" "" "" "      - run: |
+          gh api graphql -f query='mutation { addPullRequestReview(input: {}) { clientMutationId } }'")"
+    wf_refused workflow-merge-automation gqlsubmitreview "$(workflow "" "" "" "      - run: |
+          gh api graphql -f query='mutation { submitPullRequestReview(input: {}) { clientMutationId } }'")"
     wf_refused workflow-merge-automation automerge "$(workflow "" "" "" "      - run: |
           gh api graphql -f query='mutation { enablePullRequestAutoMerge(input: {}) { clientMutationId } }'")"
     wf_refused workflow-merge-automation mergepr "$(workflow "" "" "" "      - run: |
@@ -237,6 +258,7 @@ security_given_merge_automation_in_any_workflow_step_when_the_gate_runs_then_it_
     wf_refused workflow-merge-automation githubscript "$(workflow "" "" "" "      - uses: actions/github-script@0123456789abcdef0123456789abcdef01234567")"
     wf_refused workflow-merge-automation mergeaction "$(workflow "" "" "" "      - uses: someone/Auto-Merge-Action@0123456789abcdef0123456789abcdef01234567")"
     wf_refused workflow-merge-automation approveaction "$(workflow "" "" "" "      - uses: someone/auto-approve-action@0123456789abcdef0123456789abcdef01234567")"
+    wf_refused workflow-merge-automation subpathmerge "$(workflow "" "" "" "      - uses: someone/tools/auto-merge@0123456789abcdef0123456789abcdef01234567")"
     wf_refused workflow-merge-automation localaction "$(workflow "" "" "" "      - uses: ./.github/actions/x")"
     wf_refused workflow-merge-automation dockeraction "$(workflow "" "" "" "      - uses: docker://alpine:3")"
     wf_refused workflow-merge-automation reusablemerge "name: fx
@@ -256,6 +278,10 @@ security_given_harmless_mentions_and_the_allowed_deploy_shape_when_the_gate_runs
     wf_passes mention "$(workflow "" "" "" "      # gh pr merge --auto is never run here
       - name: gh pr merge --auto is not run
         run: echo ok")"
+
+    given "a step that lists a pull request's reviews through the API, without approving"
+    then_ "it passes: a /reviews call is refused only with APPROVE"
+    wf_passes listreviews "$(workflow "" "" "" "      - run: gh api repos/o/r/pulls/1/reviews")"
 
     given "the allowed deploy shape: push to main, workflow_dispatch and schedule, with contents: write, an environment and a secret"
     then_ "it passes: a workflow no pull request reaches may deploy"
@@ -277,7 +303,7 @@ security_given_harmless_mentions_and_the_allowed_deploy_shape_when_the_gate_runs
 }
 
 security_given_a_dependabot_change_that_widens_what_it_may_do_when_the_gate_runs_then_it_fails() {
-    given "dependabot.yml with a registry, external code execution, an ignore or allow rule, a zero PR limit or an unknown key"
+    given "dependabot.yml with a registry, external code execution, an ignore or allow rule, a zero PR limit, an unknown key, an unknown group key or cooldown.exclude"
     when "the hygiene check runs"
     then_ "each fails"
     fixture dep-registries
@@ -312,6 +338,13 @@ updates:
     dep_add_to rust-toolchain "    vendor: true"
     refused dependabot-key unknown
 
+    fixture dep-group-key
+    dep_replace "      cargo-minor-and-patch:
+" "      cargo-minor-and-patch:
+        vendor: true
+"
+    refused dependabot-key groupkey
+
     fixture dep-cooldown-exclude
     dep_replace "    cooldown:
       default-days: 7
@@ -335,6 +368,47 @@ security_given_a_short_or_missing_cooldown_when_the_gate_runs_then_zizmor_fails_
     then_ "the check fails rather than skipping the audit"
     fixture dep-nozizmor
     refused dependabot-zizmor nozizmor "$SCRATCH/no-such-zizmor"
+}
+
+security_given_a_cooldown_weakened_in_a_way_zizmor_allows_when_the_gate_runs_then_the_check_fails_it() {
+    given "an entry without cooldown, default-days: 6, default-days left out, or a semver-*-days under 7"
+    when "the hygiene check runs"
+    then_ "each fails as dependabot-cooldown: the week's wait is the check's own rule, not only zizmor's config"
+    fixture dep-cooldown-none
+    dep_replace "  - package-ecosystem: rust-toolchain
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+" "  - package-ecosystem: rust-toolchain
+    directory: /
+    schedule:
+      interval: weekly
+"
+    refused dependabot-cooldown nocooldown
+
+    fixture dep-cooldown-six
+    dep_replace "default-days: 7" "default-days: 6"
+    refused dependabot-cooldown six
+
+    fixture dep-cooldown-nodefault
+    dep_replace "    cooldown:
+      default-days: 7
+" "    cooldown:
+      semver-major-days: 7
+"
+    refused dependabot-cooldown nodefault
+
+    local key
+    for key in semver-major-days semver-minor-days semver-patch-days; do
+        fixture "dep-cooldown-$key"
+        dep_replace "      default-days: 7
+" "      default-days: 7
+      $key: 1
+"
+        refused dependabot-cooldown "$key"
+    done
 }
 
 security_given_yaml_the_reader_does_not_model_when_the_gate_runs_then_it_fails_as_unreadable() {
@@ -414,6 +488,15 @@ given_a_tracked_lockfile_dependabot_does_not_cover_when_the_gate_runs_then_it_fa
     put tools/crate/Cargo.lock "version = 4"
     refused dependabot-lockfile newcargo
 
+    local lock
+    for lock in yarn.lock npm-shrinkwrap.json bun.lock bun.lockb; do
+        given "a tracked $lock in a new directory"
+        then_ "it fails: every npm lockfile name counts"
+        fixture "lock-$lock"
+        put "tools/jspkg/$lock" "x"
+        refused dependabot-lockfile "$lock"
+    done
+
     given "an untracked, ignored package-lock.json under node_modules"
     then_ "it passes: only tracked lockfiles count"
     fixture lock-ignored
@@ -454,6 +537,12 @@ given_a_dependabot_config_version_other_than_2_when_the_gate_runs_then_it_fails(
     fixture dep-v1
     dep_replace "version: 2" "version: 1"
     refused dependabot-version v1
+
+    given 'version: "2", a string'
+    then_ "it fails: Dependabot wants the number 2"
+    fixture dep-vstring
+    dep_replace "version: 2" 'version: "2"'
+    refused dependabot-version vstring
 }
 
 given_codeowners_that_leave_the_gates_own_files_unowned_when_the_gate_runs_then_it_fails() {
@@ -482,6 +571,12 @@ PY
     fixture co-ownerless
     printf '/.github/workflows/\n' >>"$ws/.github/CODEOWNERS"
     refused codeowners-coverage ownerless
+
+    given "a later ownerless /development/scripts/lib/tools.table line"
+    then_ "it fails: every tracked file under .github/ and development/scripts/ needs an owner, not only a fixed list"
+    fixture co-toolstable
+    printf '/development/scripts/lib/tools.table\n' >>"$ws/.github/CODEOWNERS"
+    refused codeowners-coverage toolstable
 }
 
 given_codeowners_with_a_pattern_the_check_does_not_support_when_the_gate_runs_then_it_fails() {
@@ -498,6 +593,11 @@ given_codeowners_with_a_pattern_the_check_does_not_support_when_the_gate_runs_th
     fixture co-owner
     printf '/README.md someone\n' >>"$ws/.github/CODEOWNERS"
     refused codeowners-pattern badowner
+    given "a rule with a trailing comment"
+    then_ "it fails: one rule per line, comments on their own lines"
+    fixture co-comment
+    printf '/README.md @someone # docs\n' >>"$ws/.github/CODEOWNERS"
+    refused codeowners-pattern trailingcomment
 }
 
 given_a_second_codeowners_file_when_the_gate_runs_then_it_fails() {
@@ -540,6 +640,11 @@ PY
     sed -i 's#/security/advisories/new#/issues#g' "$ws/SECURITY.md"
     refused security-md nolink
 
+    given "SECURITY.md that no longer says there is no bounty"
+    fixture sec-bounty
+    sed -i 's/no bounty/a bounty/I' "$ws/SECURITY.md"
+    refused security-md bounty
+
     given "SECURITY.md with an email address"
     fixture sec-email
     addr="$(printf '%s@%s' reports example.invalid)"
@@ -567,6 +672,7 @@ scenarios=(
     security_given_harmless_mentions_and_the_allowed_deploy_shape_when_the_gate_runs_then_the_hygiene_check_passes
     security_given_a_dependabot_change_that_widens_what_it_may_do_when_the_gate_runs_then_it_fails
     security_given_a_short_or_missing_cooldown_when_the_gate_runs_then_zizmor_fails_it
+    security_given_a_cooldown_weakened_in_a_way_zizmor_allows_when_the_gate_runs_then_the_check_fails_it
     security_given_yaml_the_reader_does_not_model_when_the_gate_runs_then_it_fails_as_unreadable
     security_given_a_vulnerability_reported_publicly_then_security_md_tells_the_maintainer_how_to_move_it_private
     given_the_committed_repo_when_the_hygiene_check_runs_then_it_passes
