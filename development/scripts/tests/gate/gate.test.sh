@@ -886,6 +886,10 @@ for s in "${scenarios[@]}"; do
     (set -e; "$s")
     rc=$?
     set -e
+    # Each scratch copy holds the edge install and the gate's tools (well
+    # over 100 MB), so copies go as soon as their scenario ends; keeping them
+    # all filled a hosted runner's disk.
+    find "$SCRATCH" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
     if ((rc == 0)); then
         echo "  ok"
         passed=$((passed + 1))
