@@ -39,6 +39,7 @@ updates:
     directories:
       - "/edge"
       - "/development/scripts/lib/bootstrap"
+      - "/infra/spikes/route-precedence"
     schedule:
       interval: weekly
     cooldown:

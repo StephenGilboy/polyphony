@@ -13,11 +13,13 @@ paths:
   - requirements/decisions.md
   - requirements/open-questions.md
   - development/backlog/plans/INFRA-0001.md
-  - development/backlog/plans/INFRA-0001-ci-run.md
   - .github/workflows/route-spike.yml
+  - .github/dependabot.yml
+  - development/backlog/pr-notes/INFRA-0001-ci-run.md
+  - development/backlog/readiness.md
   - development/backlog/pr-notes/INFRA-0001.md
   - development/backlog/stories/INFRA-0001-route-precedence-spike.md
-depends_on: []
+depends_on: [PLAT-0002, PLAT-0003, PLAT-0005]
 decisions: [D-14, D-06, D-20, D-47, D-15]
 blocked_by_oq: [OQ-08]
 acceptance:
