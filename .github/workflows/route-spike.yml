@@ -1,9 +1,11 @@
 # The INFRA-0001 route-precedence run, temporary. Deploys four hello
 # Workers on a throwaway subdomain, checks which Worker answers each path in
 # every layout, and tears everything down (infra/spikes/route-precedence/
-# run.sh). It runs only from main and only after Stephen approves the
-# route-spike environment, which holds the run's only credential; pull
-# requests never run it (D-15). The report is in the job summary and in the
+# run.sh). It runs only from main, in the route-spike environment, which
+# holds the run's only credential and needs Stephen's approval (while the
+# repository is private and the plan has no required reviewers, the
+# environment is main-only and the merge is the approval; see FINDING.md).
+# Pull requests never run it (D-15). The report is in the job summary and in the
 # log between "BEGIN ROUTE-SPIKE REPORT" markers. The follow-up PR that
 # writes the finding deletes this file.
 name: route-spike

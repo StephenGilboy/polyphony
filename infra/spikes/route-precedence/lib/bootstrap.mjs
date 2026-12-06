@@ -1,9 +1,11 @@
 // One-time setup for the CI run (INFRA-0001), run by Stephen on his own
 // machine through bootstrap.sh. Idempotent: running it again converges.
 //
-// setup <zone> <owner/repo>:
+// setup <zone> <owner/repo> [--no-reviewer]:
 //   1. GitHub: create or update the route-spike environment (Stephen as the
-//      required reviewer, admins can't bypass, deployments from main only).
+//      required reviewer, admins can't bypass, deployments from main only;
+//      with --no-reviewer, main only and the merge is the approval), and
+//      store the account id as an environment secret.
 //   2. Cloudflare: delete any earlier polyphony-route-spike token, create a
 //      fresh one limited to the zone and its account (lib/permissions.mjs),
 //      expiring in 7 days.
@@ -58,16 +60,37 @@ function gh(args, input) {
   return r.stdout;
 }
 
-function environment(repo) {
+// The approval gate. With reviewers (the default), every run waits for
+// Stephen's approval. GitHub offers required reviewers on private
+// repositories only on Enterprise plans, so --no-reviewer keeps the rest
+// (main only, environment secrets) and makes merging the spike to main the
+// approval. Never drops the reviewer silently: without the flag a refusal
+// stops the bootstrap before anything in Cloudflare changes.
+function environment(repo, withReviewer) {
   const me = Number(gh(["api", "user", "--jq", ".id"]).trim());
   if (!Number.isInteger(me)) throw new Error("could not read your GitHub user id");
   const settings = {
     wait_timer: 0,
     prevent_self_review: false, // Stephen approves runs from merges he makes
-    reviewers: [{ type: "User", id: me }],
+    reviewers: withReviewer ? [{ type: "User", id: me }] : [],
     deployment_branch_policy: { protected_branches: false, custom_branch_policies: true },
+    ...(withReviewer ? { can_admins_bypass: false } : {}),
   };
-  gh(["api", "-X", "PUT", `repos/${repo}/environments/${ENVIRONMENT}`, "--input", "-"], JSON.stringify({ ...settings, can_admins_bypass: false }));
+  try {
+    gh(["api", "-X", "PUT", `repos/${repo}/environments/${ENVIRONMENT}`, "--input", "-"], JSON.stringify(settings));
+  } catch (e) {
+    if (withReviewer && /billing plan|protection rule|422/i.test(e.stderr ?? e.message)) {
+      throw new Error(
+        `GitHub refused a required reviewer on ${repo}'s ${ENVIRONMENT} environment: on a private repository ` +
+          "that needs an Enterprise plan (public repositories have it on every plan).\n" +
+          "Nothing in Cloudflare was changed and your bootstrap token is still live. Either:\n" +
+          "  - make the repository public, then run this again unchanged; or\n" +
+          "  - run it again with --no-reviewer: the run then starts when the spike merges to main,\n" +
+          "    so that merge is the approval (main only; needs GitHub Pro or Team for environment secrets).",
+      );
+    }
+    throw e;
+  }
   const base = `repos/${repo}/environments/${ENVIRONMENT}/deployment-branch-policies`;
   const policies = JSON.parse(gh(["api", base])).branch_policies ?? [];
   for (const p of policies.filter((p) => !(p.name === "main" && (p.type ?? "branch") === "branch"))) {
@@ -77,7 +100,11 @@ function environment(repo) {
   if (!policies.some((p) => p.name === "main" && (p.type ?? "branch") === "branch")) {
     gh(["api", "-X", "POST", base, "-f", "name=main", "-f", "type=branch"]);
   }
-  console.log(`GitHub environment ${ENVIRONMENT}: you are the required reviewer, admins can't bypass, main only`);
+  console.log(
+    withReviewer
+      ? `GitHub environment ${ENVIRONMENT}: you are the required reviewer, admins can't bypass, main only`
+      : `GitHub environment ${ENVIRONMENT}: main only, no reviewer (merging the spike to main starts the run)`,
+  );
 }
 
 async function revokeCiTokens() {
@@ -93,7 +120,7 @@ async function revokeCiTokens() {
   }
 }
 
-async function setup(zone, repo) {
+async function setup(zone, repo, withReviewer) {
   const self = await cf("GET", "/user/tokens/verify");
   const zones = await cf("GET", `/zones?name=${encodeURIComponent(zone)}`);
   if (!zones?.length) throw new Error(`zone ${zone} not visible to the bootstrap token (it needs Zone Read on ${zone})`);
@@ -102,7 +129,10 @@ async function setup(zone, repo) {
   const groups = selectGroups(await cf("GET", "/user/tokens/permission_groups"));
   console.log(`CI token ${TOKEN_NAME} will get:\n  ${describe(groups).split("\n").join("\n  ")}`);
 
-  environment(repo);
+  environment(repo, withReviewer);
+  // The account id first: if this plan can't hold environment secrets, the
+  // bootstrap stops here, before a Cloudflare token exists.
+  gh(["secret", "set", "CLOUDFLARE_ACCOUNT_ID", "--env", ENVIRONMENT, "--repo", repo], account);
   await revokeCiTokens();
   const expires = new Date(Date.now() + LIFETIME_DAYS * 86400e3).toISOString().replace(/\.\d+Z$/, "Z");
   const created = await cf("POST", "/user/tokens", {
@@ -116,7 +146,6 @@ async function setup(zone, repo) {
   if (!created?.value) throw new Error("token created but no value returned; run bootstrap again");
   console.log(`created ${TOKEN_NAME} (${created.id}), expires ${expires}`);
   gh(["secret", "set", "CLOUDFLARE_API_TOKEN", "--env", ENVIRONMENT, "--repo", repo], created.value);
-  gh(["secret", "set", "CLOUDFLARE_ACCOUNT_ID", "--env", ENVIRONMENT, "--repo", repo], account);
   console.log(`stored CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID in the ${ENVIRONMENT} environment`);
   await cf("DELETE", `/user/tokens/${self.id}`);
   console.log("revoked the bootstrap token; nothing left to clean up on your side");
@@ -136,10 +165,10 @@ async function remove(repo) {
 
 const [cmd, ...args] = process.argv.slice(2);
 try {
-  if (cmd === "setup" && args.length === 2) await setup(args[0], args[1]);
+  if (cmd === "setup" && (args.length === 2 || (args.length === 3 && args[2] === "--no-reviewer"))) await setup(args[0], args[1], args.length === 2);
   else if (cmd === "remove" && args.length === 1) await remove(args[0]);
   else {
-    console.error("usage: node lib/bootstrap.mjs setup <zone> <owner/repo> | remove <owner/repo>");
+    console.error("usage: node lib/bootstrap.mjs setup <zone> <owner/repo> [--no-reviewer] | remove <owner/repo>");
     process.exit(2);
   }
 } catch (e) {

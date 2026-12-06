@@ -104,6 +104,8 @@ The run is automated (D-47): `run.sh` does every step below in order, waits for 
    ```
    It creates the `route-spike` GitHub environment (you as required reviewer, admins can't bypass, `main` only), mints a 7-day `polyphony-route-spike` token limited to the zone and its account (DNS, Workers routes, Workers create/delete, and reads for the inventory; it logs the exact permission groups), stores it and the account id as that environment's secrets without printing them, and revokes the bootstrap token. Running it again replaces the CI token.
 
+**While the repository is private:** GitHub offers required reviewers on a private repository only on Enterprise plans, and refuses them otherwise (the bootstrap then stops before changing anything in Cloudflare, and the bootstrap token stays live for the rerun). Either make the repository public and run `./bootstrap.sh --yes` again, or run `./bootstrap.sh --no-reviewer --yes`: the environment keeps `main` only and its secrets (that needs GitHub Pro or Team on a private repository), and merging the spike to `main` is the approval that starts the run. Once the repository is public, run `./bootstrap.sh --yes` again to add the reviewer.
+
 Do this before the spike merges to `main`: a job that names a missing environment would create it unprotected (it would then fail for want of secrets; run the bootstrap and use **Re-run jobs**).
 
 **Each run:** a push to `main` that touches this directory (other than this file) or the workflow starts `.github/workflows/route-spike.yml`, which waits for Stephen's approval of the `route-spike` environment. A newer push replaces a run still waiting. To run again, use **Re-run jobs** on the last run. The job takes about 20 to 30 minutes and stops starting new layouts after 50.

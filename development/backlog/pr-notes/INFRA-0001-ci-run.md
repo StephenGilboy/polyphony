@@ -46,6 +46,7 @@ None.
 - Repeated Custom Domain creation on the same hostname across reruns issues a new certificate each time; many reruns could meet certificate-authority limits. The final check doesn't look for a leftover certificate (needs an SSL read permission).
 
 ## Surprises
+- GitHub refuses required reviewers on environments of a private repository except on Enterprise plans (HTTP 422 "billing plan"); Stephen's first bootstrap stopped there, before any Cloudflare change. `bootstrap.sh --no-reviewer` keeps `main`-only and environment secrets and makes the merge the approval; making the repository public restores the reviewer.
 - Cloudflare removes a Custom Domain's DNS record a little after the domain, so a layout change straight after teardown trips the "not created by the spike" guard.
 - A nonce proves which version of a Worker answered, not that the routes caught up: between route sets the Worker names stay the same, so a stale route still reaches the new version. The second check 60 s later is what separates lag from precedence.
 - shellcheck reports a function used only by `trap` as never invoked when the script ends with a bare `exit 0`.
