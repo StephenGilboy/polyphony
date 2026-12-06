@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ScopeSet",
+  "description": "Scopes, sorted ascending by string, each once.",
+  "type": "array",
+  "items": {
+    "$ref": "#/$defs/Scope"
+  },
+  "uniqueItems": true,
+  "$defs": {
+    "Scope": {
+      "type": "string",
+      "maxLength": 65,
+      "minLength": 3,
+      "pattern": "^[a-z][a-z0-9_]{0,31}:[a-z][a-z0-9_]{0,31}$"
+    }
+  }
+}
