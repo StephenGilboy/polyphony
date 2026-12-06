@@ -25,12 +25,15 @@ Each term belongs to a bounded context (D-31): Contract (Counterpoint), Gateway 
 | **Visitor** | | A person who requests access with an email address. |
 | **Owner** | `Subject::is_owner` | Stephen. The only Subject that may be granted private Scopes. Identified by an allowlisted email held in a secret. |
 | **Subject** | `SubjectId` | Who a token acts for. Derived from the verified email (D-11); the email itself is not in the token. |
+| **Pending owner grant** | `PendingOwnerGrant` | An Owner Grant with Private scopes that exists but is not released: the client has no code or token until the Owner enters a valid TOTP code (D-34). Expires after 10 minutes. |
+| **Owner alert** | `OwnerAlert` | The email Fermata sends the Owner when a Pending owner grant is created or denied. |
+| **TOTP code** | `TotpStep` | The 6-digit code from the Owner's authenticator app, one per 30-second step. |
 | **Sign-in link** | `SignInLink` | The one-time link Fermata emails after a Turnstile-checked request. Single use, short-lived. |
 | **Grant** | `GrantId` | One authorization of one MCP client for one Subject, with a Scope set and an expiry. What a person sees as "a connection" and can revoke. Tokens hang off a Grant. |
 | **Access token** | `AccessToken` | Short-lived bearer token an MCP client sends to Cadence. Bound to Cadence's URL as its audience. |
 | **Refresh token** | `RefreshToken` | Longer-lived token the client trades for new Access tokens until the Grant expires or is revoked. |
 | **Revocation** | audit entry `revoked` | Ending a Grant before its expiry. Takes effect on the next call (D-09). |
-| **Audit log** | `AuditEntry` | Fermata's append-only record of Grants being granted, refreshed, revoked and expired (D-26). Not the Grant's state; the OAuth library's record is. |
+| **Audit log** | `AuditEntry` | Fermata's append-only record of Grants being granted, refreshed, revoked and expired, and of Owner grants being requested, released, denied or expired (D-26, D-34). Not the Grant's state; the OAuth library's record is. |
 | **Last used** | `last_used_at` | When a Grant's tokens were last accepted by Cadence. Shown to the Grant's Subject and the Owner. |
 | **Scope** | `Scope` | A named permission, `<motif>:<verb>`, e.g. `tonic:read`. |
 | **Public scope** | `ScopeSet::public()` | The Scopes any verified Visitor may be granted. |
