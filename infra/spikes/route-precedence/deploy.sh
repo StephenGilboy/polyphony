@@ -30,6 +30,7 @@ done
 rendered=$spike_dir/.rendered
 rm -rf "$rendered"
 echo "Plan: layout $layout, route set $routeset, host $host, zone $zone"
+echo "  refuse if $host has any DNS record, Custom Domain or route the spike did not create"
 [[ $layout == A ]] || echo "  ensure a proxied AAAA 100:: record for $host (created only if $host has no records)"
 echo "  remove any spike Polyphony Workers and their routes"
 echo "  deploy, rest of host first:"
@@ -41,6 +42,7 @@ if [[ $yes != true ]]; then
   exit 0
 fi
 require_env CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID
+node "$spike_dir/lib/cf.mjs" guard "$host" "$zone"
 require_install
 
 if [[ $layout != A ]]; then node "$spike_dir/lib/cf.mjs" dns-create "$host" "$zone"; fi

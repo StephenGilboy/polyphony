@@ -108,7 +108,7 @@ matches() { # $1 expected, $2 actual; strict_rest decides what "rest" means
   [[ $2 == "$1" ]] || { [[ $1 == rest ]] && [[ $strict_rest == false ]] && [[ $2 == rest\(* ]]; }
 }
 
-mode=run label= layout= strict_rest=false
+mode=run label='' layout='' strict_rest=false
 if [[ ${1:-} == --dry-run ]]; then mode=dry; shift
 elif [[ ${1:-} == --expect-none ]]; then mode=none; shift
 fi

@@ -5,16 +5,16 @@
 // Usage: node lib/cf.mjs <command> [args]
 //   render <host> <zone> <layout> <routeset> <outdir>   write wrangler.jsonc files (no network)
 //   preflight <host> <zone>                             read-only inventory
+//   guard <host> <zone>                                 read-only: refuse if anything non-spike serves host
 //   dns-create <host> <zone>                            proxied AAAA 100:: marked as the spike's
 //   teardown <host> <zone> <polyphony|all>              delete spike routes, Workers, domain, DNS
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { POLYPHONY_WORKERS, LAYOUTS, ROUTESETS, routesFor } from "./routes.mjs";
+import { conflicts, DNS_MARK, SPIKE_PREFIX } from "./guard.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const SPIKE_PREFIX = "route-spike-";
-const DNS_MARK = "INFRA-0001 route-precedence spike";
 
 function env(name) {
   const value = process.env[name];
@@ -118,6 +118,19 @@ async function preflight(host, zone) {
   show("URL normalization", norm.ok ? `type=${norm.result.type} scope=${norm.result.scope}` : `(could not read: HTTP ${norm.status})`);
 }
 
+async function guard(host, zone) {
+  const zid = await zoneId(zone);
+  const account = env("CLOUDFLARE_ACCOUNT_ID");
+  const records = await must("GET", `/zones/${zid}/dns_records?name=${encodeURIComponent(host)}`);
+  const domains = await must("GET", `/accounts/${account}/workers/domains?zone_name=${encodeURIComponent(zone)}`);
+  const routes = await must("GET", `/zones/${zid}/workers/routes`);
+  const found = conflicts(host, { records, domains, routes });
+  if (found.length) {
+    throw new Error(`${host} is already served by something the spike did not create; refusing to deploy:\n  ${found.join("\n  ")}`);
+  }
+  console.log(`${host}: nothing but the spike serves it; safe to deploy`);
+}
+
 async function dnsCreate(host, zone) {
   const zid = await zoneId(zone);
   const existing = await must("GET", `/zones/${zid}/dns_records?name=${encodeURIComponent(host)}`);
@@ -169,11 +182,12 @@ const [command, ...args] = process.argv.slice(2);
 const commands = {
   render: () => render(...args),
   preflight: () => preflight(...args),
+  guard: () => guard(...args),
   "dns-create": () => dnsCreate(...args),
   teardown: () => teardown(...args),
 };
 if (!commands[command]) {
-  console.error("usage: node lib/cf.mjs render|preflight|dns-create|teardown ...");
+  console.error("usage: node lib/cf.mjs render|preflight|guard|dns-create|teardown ...");
   process.exit(2);
 }
 try {
