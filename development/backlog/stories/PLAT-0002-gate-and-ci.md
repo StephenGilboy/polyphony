@@ -12,7 +12,6 @@ paths:
   - development/scripts/lib/**
   - development/scripts/tests/**
   - .github/workflows/**
-  - .gitleaks.toml
   - .github/zizmor.yml
   - edge/package.json
   - edge/pnpm-lock.yaml
@@ -47,6 +46,9 @@ security:
   - "Given a commit that adds a self-hosted or non-allowlisted runner label, a pull_request_target or workflow_run trigger, or broader permissions, when the gate runs, then it fails"
   - "Given a change that adds a local, reusable or Docker action, job-level permissions, a container or service image, an unlisted trigger or a ${{ in a run step, when the gate runs, then it fails"
   - "Given a secret committed in one commit and removed in a later one on the branch, when the gate runs in CI, then it fails"
+  - "Given a change that tries to silence the secret scan (an inline allow comment, its own gitleaks config or ignore file, GITLEAKS_CONFIG) or puts the secret where gitleaks' defaults don't look (node_modules/, a lockfile, an image, a file named gitleaks.toml, inside an archive), when the gate runs, then it still fails"
+  - "Given domain code that imports the shell, a platform module or an SDK, and tries to hide it (a lint directive, an ignore file, a force-added ignored path, a symlink, require() or a dynamic import()), when the gate runs, then the boundary lint still fails"
+  - "Given a workflow file with an unusual name or extension under .github/workflows/, or a workflow lockfile, when the gate runs, then it is refused, not skipped"
 tasks:
   - check.sh with set -euo pipefail, named steps, timing per step, --fast
   - gitleaks, shellcheck and zizmor binaries pinned by version and sha256, fetched by the gate; gitleaks over tracked files and every branch commit
