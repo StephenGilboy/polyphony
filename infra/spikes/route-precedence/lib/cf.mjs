@@ -74,7 +74,7 @@ async function preflight(host, zone) {
   console.log(`# Pre-flight inventory for ${host} (zone ${zone}), read-only\n`);
 
   console.log("## DNS records");
-  for (const name of new Set([zone, host])) {
+  for (const name of new Set([zone, host, `*.${host.split(".").slice(1).join(".")}`])) {
     const records = await must("GET", `/zones/${zid}/dns_records?name=${encodeURIComponent(name)}`);
     if (!records.length) show(name, "(none)");
     for (const r of records) show(name, `${r.type} ${r.content} proxied=${r.proxied}${r.comment ? ` comment="${r.comment}"` : ""}`);
@@ -122,6 +122,11 @@ async function guard(host, zone) {
   const zid = await zoneId(zone);
   const account = env("CLOUDFLARE_ACCOUNT_ID");
   const records = await must("GET", `/zones/${zid}/dns_records?name=${encodeURIComponent(host)}`);
+  // A wildcard record one level up (`*.<parent>`) serves the host today if
+  // no explicit record exists; a spike record would silently shadow it.
+  const wildcard = `*.${host.split(".").slice(1).join(".")}`;
+  const wild = (await must("GET", `/zones/${zid}/dns_records?name=${encodeURIComponent(wildcard)}`)).filter((r) => String(r.name).startsWith("*."));
+  records.push(...wild);
   const domains = await must("GET", `/accounts/${account}/workers/domains?zone_name=${encodeURIComponent(zone)}`);
   const routes = await must("GET", `/zones/${zid}/workers/routes`);
   const found = conflicts(host, { records, domains, routes });

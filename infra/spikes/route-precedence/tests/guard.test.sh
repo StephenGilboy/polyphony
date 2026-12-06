@@ -79,6 +79,12 @@ api "[{\"type\":\"A\",\"name\":\"$host\",\"content\":\"192.0.2.1\",\"proxied\":t
 guard
 then_ "then it refuses" test "$status" -ne 0
 
+printf '\nGiven a wildcard DNS record serves %s today, when the guard runs\n' "$host"
+printf '{"/zones?name=":[{"id":"z1"}],"/zones/z1/dns_records?name=*.":[{"type":"A","name":"*.example.test","content":"192.0.2.1","proxied":true}],"/zones/z1/dns_records":[],"/accounts/stub-account/workers/domains":[],"/zones/z1/workers/routes":[]}\n' >"$STUB_API"; : >"$STUB_LOG"
+guard
+then_ "then it refuses" test "$status" -ne 0
+then_ "then it names the wildcard record" has 'DNS A \*\.example\.test'
+
 printf '\nGiven the guard sees the apex, when deploy.sh targets it with layout A\n'
 host=example.test
 api "[{\"type\":\"AAAA\",\"name\":\"example.test\",\"content\":\"2001:db8::1\",\"proxied\":true}]" '[]' '[]'
