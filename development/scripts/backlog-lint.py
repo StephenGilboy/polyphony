@@ -67,6 +67,9 @@ KEY_LINE = re.compile(r"^([a-z_][a-z0-9_]*):(?: (.*))?$")
 ITEM_LINE = re.compile(r"^  - (.*)$")
 FLOW_TOKEN = re.compile(r"[A-Za-z0-9_.-]+")
 INTEGER = re.compile(r"^(0|[1-9][0-9]*)$")
+# C0 (tab and LF are handled apart), DEL, C1 (U+0085 is a YAML line break)
+# and the Unicode line and paragraph separators.
+CONTROL = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f\u2028\u2029]")
 # Characters that can't start a plain scalar, or start something else.
 INDICATORS = set("-?:,[]{}#&*!|>'\"%@`")
 # Plain scalars a YAML 1.1 or 1.2 reader turns into a boolean, null, number
@@ -177,6 +180,10 @@ def read_frontmatter(text: str) -> Frontmatter:
         end = lines.index("---", 1)
     except ValueError:
         raise ReadError(1, "frontmatter is not closed by a --- line") from None
+    for n in range(2, end + 1):
+        m = CONTROL.search(lines[n - 1])
+        if m:
+            raise ReadError(n, f"control character U+{ord(m.group()):04X}; YAML breaks the line there or refuses it")
     fields: dict[str, Value] = {}
     i = 1
     while i < end:
@@ -324,6 +331,10 @@ def check_story(rel: str, fm: Frontmatter) -> list[Finding]:
     for key in ("paths", "acceptance", "tasks", "security"):
         if key in f and (not isinstance(f[key], tuple) or not f[key]):
             bad("bad-value", f"{key} must be a non-empty list")
+    for key in ("acceptance", "tasks", "security"):
+        v = f.get(key)
+        if isinstance(v, tuple) and any(not item.strip() for item in v):
+            bad("bad-value", f"{key} has an empty item")
     for key, shape in (("depends_on", STORY_ID), ("decisions", DECISION_ID), ("blocked_by_oq", OQ_ID)):
         if key in f:
             v = f[key]
@@ -493,6 +504,8 @@ def glob_problem(glob: str) -> str | None:
     """Why the overlap check can't reason about a glob, or None."""
     if not glob:
         return "empty"
+    if any(seg != seg.strip() for seg in glob.split("/")):
+        return "whitespace at the start or end of a segment"
     for c in UNSUPPORTED_GLOB_CHARS:
         if c in glob:
             return f"{c!r} is not supported (use * and ** only)"
@@ -623,6 +636,13 @@ def template_headings(plan_template_text: str) -> tuple[str, ...]:
     return tuple(line.rstrip() for line in plan_template_text.split("\n") if line.startswith("## "))
 
 
+def check_plan_template(headings: tuple[str, ...]) -> list[Finding]:
+    """A plan template with no ## heading would check plans against nothing."""
+    if headings:
+        return []
+    return [Finding(PLAN_TEMPLATE, "template", "no ## heading; every plan would pass the heading check")]
+
+
 def check_plan(rel: str, fm: Frontmatter, headings: tuple[str, ...], story_ids: frozenset[str]) -> list[Finding]:
     out = []
 
@@ -716,6 +736,14 @@ def read_text(root: Path, rel: str) -> str:
         raise UsageError(f"{rel}: not UTF-8") from None
 
 
+def write_plain(path: Path, text: str) -> None:
+    """Writes a file that must not be a symlink (O_NOFOLLOW where the OS has it)."""
+    flags = os.O_WRONLY | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(path, flags)
+    with os.fdopen(fd, "wb") as f:
+        f.write(text.encode("utf-8"))
+
+
 def markdown_files(root: Path, rel_dir: str, findings: list[Finding]) -> list[tuple[str, bytes]]:
     """Every plain .md file directly in the folder; anything else is a finding."""
     d = root / rel_dir
@@ -725,9 +753,9 @@ def markdown_files(root: Path, rel_dir: str, findings: list[Finding]) -> list[tu
     for entry in sorted(os.scandir(d), key=lambda e: e.name):
         rel = f"{rel_dir}/{entry.name}"
         if entry.is_symlink():
-            findings.append(Finding(rel, "unexpected-file", "a symlink; stories and plans are plain files"))
+            findings.append(Finding(rel, "unexpected-file", "a symlink; stories, plans and epics are plain files"))
         elif entry.is_dir(follow_symlinks=False):
-            findings.append(Finding(rel, "unexpected-file", "a folder; stories and plans are files directly in their folder"))
+            findings.append(Finding(rel, "unexpected-file", "a folder; stories, plans and epics are files directly in their folder"))
         elif not entry.is_file(follow_symlinks=False) or not entry.name.endswith(".md"):
             findings.append(Finding(rel, "unexpected-file", "not a Markdown (.md) file"))
         else:
@@ -764,7 +792,7 @@ def main(argv: list[str]) -> int:
         texts = {rel: read_text(root, rel) for rel in (DECISIONS, OPEN_QUESTIONS, STORY_TEMPLATE, PLAN_TEMPLATE, READINESS)}
         story_files = markdown_files(root, STORIES, findings)
         epics = {}
-        for rel, data in markdown_files(root, EPICS, []):
+        for rel, data in markdown_files(root, EPICS, findings):
             try:
                 epics[rel.rsplit("/", 1)[-1][: -len(".md")]] = data.decode("utf-8")
             except UnicodeDecodeError:
@@ -785,6 +813,7 @@ def main(argv: list[str]) -> int:
         findings.extend(check_story(rel, fm))
         stories.append(to_story(rel, fm))
     headings = template_headings(texts[PLAN_TEMPLATE])
+    findings.extend(check_plan_template(headings))
     story_ids = frozenset(written(stories))
     for rel, fm in parse_files(plan_files, findings):
         findings.extend(check_plan(rel, fm, headings, story_ids))
@@ -799,12 +828,14 @@ def main(argv: list[str]) -> int:
         findings.extend(check_overlap(stories))
 
     open_oqs = frozenset(q for q, is_open in questions.items() if is_open)
+    if (root / READINESS).is_symlink():
+        findings.append(Finding(READINESS, "readiness", "a symlink; it must be a plain file, and --write won't write through it"))
     spliced = splice(texts[READINESS], render_table(stories, planned, open_oqs))
     if isinstance(spliced, Finding):
         findings.append(spliced)
     elif args.write and not findings:
         if spliced != texts[READINESS]:
-            (root / READINESS).write_bytes(spliced.encode("utf-8"))
+            write_plain(root / READINESS, spliced)
     elif spliced != texts[READINESS]:
         findings.append(Finding(READINESS, "table-drift", (
             "the generated table differs from the stories; run python3 -I development/scripts/backlog-lint.py --write"
