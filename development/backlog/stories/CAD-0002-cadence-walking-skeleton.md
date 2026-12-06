@@ -39,7 +39,7 @@ tasks:
   - integration tests in the Workers pool with Echo bound
 ---
 
-## Goal
+## Intent
 Prove the shape end to end: MCP in, scope-filtered Tools, a signed call over a service binding, a Motif that checks it. Locally and in tests only (D-18).
 
 ## Interface

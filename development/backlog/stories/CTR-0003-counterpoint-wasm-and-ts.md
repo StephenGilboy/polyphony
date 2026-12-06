@@ -38,7 +38,7 @@ tasks:
   - testkit package
 ---
 
-## Goal
+## Intent
 Workers use Counterpoint's rules without re-writing any of them.
 
 ## Notes

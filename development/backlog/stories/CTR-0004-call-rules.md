@@ -35,7 +35,7 @@ tasks:
   - CallError variants added to CounterpointError
 ---
 
-## Goal
+## Intent
 Every decision Cadence makes about a call, as pure Counterpoint functions Cadence's Worker calls through the one WASM package (D-24). They live in Counterpoint rather than a Cadence crate so there is one Rust core and one WASM build, and so private Motifs' tests can use the same rules.
 
 ## Interface

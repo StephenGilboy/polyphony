@@ -23,5 +23,5 @@ tasks:
   - write the finding
 ---
 
-## Goal
+## Intent
 Settle OQ-08 before Fermata and Overture pick their URLs, since the canonical MCP URL is the token audience and is painful to change later.

@@ -33,8 +33,8 @@ Read before any story. These standards apply the four principles at the top of `
 - One JSON log line per request: `request_id`, `subject` (SubjectId, never email), `grant_id`, `motif`, `tool`, `outcome`, `duration_ms`. A test proves tokens, emails and keys never appear.
 
 ## Git
-- One story = one branch `story/<ID>-<slug>` = one worktree = one PR.
-- Commits `<type>(<ID>): <what>`. No "wip". Docs and backlog may go to main directly; code only through `review-and-merge.sh`.
+- One story = one branch `story/<ID>-<slug>` = one worktree = one PR. The plan (`development/backlog/plans/<ID>.md`) is the first commit, then tests, then code (D-41).
+- Commits `<type>(<ID>): <what>`, type in plan, backlog, test, feat, fix, refactor, docs, chore. No "wip". Docs and backlog may go to main directly; code only through `review-and-merge.sh`.
 - No force pushes to main. Never disable or cancel CI.
 
 ## Secrets

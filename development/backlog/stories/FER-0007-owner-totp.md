@@ -52,7 +52,7 @@ tasks:
   - Owner alert email through the Email Service binding restricted to the Owner's address (destination held as a secret, D-06)
 ---
 
-## Goal
+## Intent
 The most powerful Grant in the system needs something an attacker with Stephen's inbox doesn't have, and any attempt to get one is visible to him straight away.
 
 ## Interface

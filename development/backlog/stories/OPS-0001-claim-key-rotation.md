@@ -29,5 +29,5 @@ tasks:
   - runbook, including the 90-day reminder and the after-Lockdown rotation
 ---
 
-## Goal
+## Intent
 Routine and emergency key rotation is one command, with no downtime and nothing secret on screen.

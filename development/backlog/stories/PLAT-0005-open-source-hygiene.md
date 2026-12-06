@@ -29,5 +29,5 @@ tasks:
   - a hygiene test that fails if dependabot.yml enables auto-merge or drops an ecosystem
 ---
 
-## Goal
+## Intent
 The public repo is easy to report problems to, stays up to date, and uses GitHub's own guards.

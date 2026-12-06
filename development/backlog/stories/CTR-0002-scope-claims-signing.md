@@ -44,7 +44,7 @@ tasks:
   - property tests for tamper, round trip, determinism
 ---
 
-## Goal
+## Intent
 A Motif can prove a call came from Cadence, for itself, recently, with the Scope the Tool needs, using only pure functions.
 
 ## Interface

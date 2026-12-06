@@ -45,7 +45,7 @@ tasks:
   - licences per OQ-11 default
 ---
 
-## Goal
+## Intent
 A workspace an agent can build in, with every version pinned and the strictness from D-16 switched on before any real code exists.
 
 ## Interface

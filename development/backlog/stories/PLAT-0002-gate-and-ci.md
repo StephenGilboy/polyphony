@@ -35,7 +35,7 @@ tasks:
   - .github/workflows/check.yml with permissions read-all and SHA-pinned actions
 ---
 
-## Goal
+## Intent
 One command decides whether code may merge, and it runs the same locally and in CI, from the same pinned versions.
 
 ## Notes

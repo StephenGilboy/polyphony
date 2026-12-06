@@ -38,5 +38,5 @@ tasks:
   - runbook with the wrangler command to set and clear the flag
 ---
 
-## Goal
+## Intent
 If anything might be loose, one action confirmed by the second factor stops everything at once.

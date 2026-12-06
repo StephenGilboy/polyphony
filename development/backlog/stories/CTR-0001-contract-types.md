@@ -45,7 +45,7 @@ tasks:
   - schema export via schemars, written by a test-only binary to crates/counterpoint/schema/
 ---
 
-## Goal
+## Intent
 The vocabulary every other part speaks, with invalid values impossible to construct.
 
 ## Interface

@@ -35,7 +35,7 @@ tasks:
   - copy as development/templates/motif with placeholders and a README
 ---
 
-## Goal
+## Intent
 The smallest real Motif, so the skeleton has something to call, and the template every later Motif starts from.
 
 ## Interface

@@ -26,5 +26,5 @@ The words are defined in `GLOSSARY.md`; use them in code.
 - `development/architecture.md`: crates, Workers, and which may depend on which.
 - `development/threat-model.md`: assets, actors and trust boundaries; `development/review/abuse-cases.md` is the attack checklist that hangs off it.
 - `SECURITY.md` (from PLAT-0005): how to report a vulnerability.
-- `development/backlog/`: epics, stories and the wave table.
-- `AGENTS.md`: how agents work here.
+- `development/backlog/`: epics, stories, the wave table, `STORY-TEMPLATE.md`, and `plans/` (one reviewed plan per story, D-41).
+- `AGENTS.md`: how agents work here: survey, plan, plan review, then build and review.

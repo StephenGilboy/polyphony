@@ -35,5 +35,5 @@ tasks:
   - privacy note page
 ---
 
-## Goal
+## Intent
 Keep the least personal data for the shortest time, and let a Visitor remove theirs in one step.

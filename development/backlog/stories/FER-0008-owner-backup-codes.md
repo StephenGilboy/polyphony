@@ -35,5 +35,5 @@ tasks:
   - Fermata shell - generation with crypto.getRandomValues, HMAC-SHA256 with the pepper as a non-extractable key, D1 table, show-once page, alert email
 ---
 
-## Goal
+## Intent
 Stephen can still release his own Grants and press the panic button if his authenticator is lost, and every use of a code is loud.
