@@ -253,6 +253,12 @@ export function checkAction(doc, name) {
   return problems;
 }
 
+// GitHub (and zizmor) treat every file directly under .github/workflows/ as a
+// workflow, whatever its name, so the path decides before the file name does.
+export function isWorkflowPath(file) {
+  return /(^|\/)\.github\/workflows\/[^/]+$/.test(file.replaceAll("\\", "/"));
+}
+
 function main(argv) {
   if (argv[0] === "--dump") {
     const file = argv[1];
@@ -269,7 +275,7 @@ function main(argv) {
   for (const file of argv) {
     try {
       const doc = readYaml(readFileSync(file, "utf8"), file);
-      const isAction = /^action\.ya?ml$/.test(basename(file));
+      const isAction = !isWorkflowPath(file) && /^action\.ya?ml$/.test(basename(file));
       problems = problems.concat(isAction ? checkAction(doc, file) : checkWorkflow(doc, file));
     } catch (e) {
       problems.push(e instanceof Unreadable ? `${e.message} (the policy reader refuses what it doesn't model)` : `${file}: ${e}`);

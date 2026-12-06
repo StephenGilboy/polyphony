@@ -137,6 +137,13 @@ security_given_a_self_hosted_or_unlisted_runner_when_the_gate_runs_then_it_fails
     expect_workflows_to_refuse latest "policy: .*runs-on must be" .github/workflows/fx.yml "$(workflow "" "ubuntu-latest")"
 }
 
+security_given_a_workflow_named_action_yml_when_the_gate_runs_then_it_gets_the_workflow_rules() {
+    given "a workflow saved as .github/workflows/action.yml with a self-hosted runner and write-all"
+    when "the gate runs"
+    then_ "it fails: anything directly under .github/workflows/ is a workflow, whatever its name"
+    expect_workflows_to_refuse wfnamedaction "policy: .*workflows/action.yml.*runs-on must be" .github/workflows/action.yml "$(workflow "" "self-hosted" "permissions: write-all")"
+}
+
 security_given_an_action_not_pinned_to_a_full_sha_when_the_gate_runs_then_it_fails() {
     given "an action at a tag, an action at a short SHA, and a tag with an inline zizmor ignore comment"
     when "the gate runs"
@@ -535,6 +542,7 @@ scenarios=(
     security_given_a_clean_fixture_workflow_then_the_workflow_checks_pass
     security_given_a_dangerous_or_unlisted_trigger_when_the_gate_runs_then_it_fails
     security_given_a_self_hosted_or_unlisted_runner_when_the_gate_runs_then_it_fails
+    security_given_a_workflow_named_action_yml_when_the_gate_runs_then_it_gets_the_workflow_rules
     security_given_an_action_not_pinned_to_a_full_sha_when_the_gate_runs_then_it_fails
     security_given_a_sha_pinned_action_outside_the_allowlist_when_the_gate_runs_then_it_fails
     security_given_a_local_reusable_or_docker_action_when_the_gate_runs_then_it_fails
