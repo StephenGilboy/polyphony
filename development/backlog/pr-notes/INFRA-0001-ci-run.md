@@ -1,6 +1,6 @@
 # PR notes: INFRA-0001 amendment, the route-precedence run from CI
 
-Plan: `development/backlog/plans/INFRA-0001.md (section "Amendment: run the route-precedence check from CI")` (plan review round 2 APPROVE). Stacked on PR 3.
+Plan: `development/backlog/plans/INFRA-0001.md`, section "Amendment: run the route-precedence check from CI" (plan review round 2 APPROVE). Stacked on PR 3.
 
 ## What was built
 - `run.sh HOST --yes`: the whole experiment as one idempotent run. Cleans up anything an earlier run left and waits until the host is empty; takes the "before" inventory; guards; runs layouts A prefix, A exact, B prefix, B exact and C prefix, each deployed with a nonce and checked only once every stand-in answers with it; repeats `check.sh` after 60 s for any section with a FAIL; tears down and waits for an empty host between layouts; takes the "after" inventory and compares. An exit trap tears everything down on any path. No section starts unless it and a teardown fit in the budget (50 min). The report goes to the log between fixed markers, to `.report/report.md` and to the job summary. `--backstop` only tears down and verifies.
