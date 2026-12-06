@@ -392,6 +392,45 @@ security_given_a_pull_request_that_tries_to_silence_the_secret_scan_when_the_gat
     done
 }
 
+security_given_a_secret_placed_where_default_rules_look_away_when_the_gate_runs_then_it_still_fails() {
+    local ws out place
+    for place in node_modules/pkg/a.txt x/gitleaks.toml docs/a.png edge/pnpm-lock.yaml go.sum archive; do
+        ws="$SCRATCH/place-${place//\//-}"
+        repo_copy "$ws"
+        if [[ "$place" == archive ]]; then
+            given "a secret inside a tracked .tar.gz"
+            mkdir -p "$SCRATCH/arc-src"
+            printf 'token = "%s"\n' "$(fake_github_token)" >"$SCRATCH/arc-src/inner.txt"
+            tar -czf "$ws/bundle.tar.gz" -C "$SCRATCH/arc-src" inner.txt
+        else
+            given "a secret in $place (a path gitleaks' default allowlist skips)"
+            mkdir -p "$(dirname "$ws/$place")"
+            printf 'token = "%s"\n' "$(fake_github_token)" >>"$ws/$place"
+        fi
+        if [[ "$place" == archive ]]; then
+            (cd "$ws" && git add -A)
+        else
+            (cd "$ws" && git add -A && git add -f -- "$place")
+        fi
+        commit_all "$ws" "secret in $place"
+        when "the secrets step runs"
+        then_ "it fails, finding the leak"
+        if out="$(cd "$ws" && env -u CI development/scripts/check.sh --only secrets 2>&1)"; then
+            printf '%s\n' "$out" | sed 's/^/      | /'
+            fail "secret in $place passed"
+        fi
+        grep -Eqi "leaks found" <<<"$out" || { printf '%s\n' "$out" | sed 's/^/      | /'; fail "$place refused for another reason"; }
+    done
+}
+
+security_given_a_workflow_file_with_an_unusual_extension_when_the_gate_runs_then_it_is_refused() {
+    given "a bad workflow named with an upper-case .YML extension, and a non-YAML file in .github/workflows"
+    when "the gate runs"
+    then_ "each is refused, not skipped"
+    expect_workflows_to_refuse upper "policy: .*\\.github/workflows/fx\\.YML" .github/workflows/fx.YML "$(workflow "  pull_request_target:")"
+    expect_workflows_to_refuse other "policy: .*\\.github/workflows/notes\\.txt" .github/workflows/notes.txt "not a workflow"
+}
+
 security_given_a_tampered_tool_checksum_when_fetching_then_the_tool_is_refused() {
     local tool ws out
     for tool in gitleaks shellcheck zizmor; do
@@ -716,6 +755,8 @@ scenarios=(
     security_given_ci_and_no_base_commit_when_secrets_runs_then_it_fails_and_locally_it_says_so
     security_given_a_committed_file_with_a_secret_when_the_gate_runs_then_it_fails
     security_given_a_pull_request_that_tries_to_silence_the_secret_scan_when_the_gate_runs_then_it_still_fails
+    security_given_a_secret_placed_where_default_rules_look_away_when_the_gate_runs_then_it_still_fails
+    security_given_a_workflow_file_with_an_unusual_extension_when_the_gate_runs_then_it_is_refused
     security_given_a_tampered_tool_checksum_when_fetching_then_the_tool_is_refused
     given_the_committed_ci_workflow_then_it_runs_the_gate_on_pull_requests_and_main_on_a_pinned_hosted_runner
     given_the_committed_workflows_when_the_gate_runs_then_they_pass_the_workflow_checks
