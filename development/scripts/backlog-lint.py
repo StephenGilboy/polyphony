@@ -457,6 +457,151 @@ def find_cycles(stories: list[Story]) -> list[Finding]:
     return out
 
 
+# ------------------------------------------------------------------ overlap
+
+# Exact paths two stories in flight together may both list. A glob pair is
+# not an overlap when one side is exactly an entry, so the only shared path
+# is that file; a broader glob on both sides still is. Adding an entry is a
+# change to the lint, reviewed like code.
+_STEP_REGISTRY = (
+    "the gate's step registry: each story that adds a gate step appends its own named step and one "
+    "name to the expected list; concurrent edits are additive, the second to merge rebases, and "
+    "gate.test.sh's exact step list fails if a step is lost"
+)
+SHARED_PATHS = {
+    "development/scripts/check.sh": _STEP_REGISTRY,
+    "development/scripts/tests/gate/gate.test.sh": _STEP_REGISTRY,
+}
+UNSUPPORTED_GLOB_CHARS = "?[]{}\\"
+
+
+def glob_problem(glob: str) -> str | None:
+    """Why the overlap check can't reason about a glob, or None."""
+    if not glob:
+        return "empty"
+    for c in UNSUPPORTED_GLOB_CHARS:
+        if c in glob:
+            return f"{c!r} is not supported (use * and ** only)"
+    if glob.startswith("/"):
+        return "a leading / (paths are relative to the repo root)"
+    if glob.endswith("/"):
+        return "a trailing / (write dir/** for a folder)"
+    for seg in glob.split("/"):
+        if seg == "":
+            return "an empty segment (//)"
+        if seg in (".", ".."):
+            return f"a {seg} segment"
+        if "**" in seg and seg != "**":
+            return "** must be a whole segment"
+    return None
+
+
+def _segments(glob: str) -> list[list[str]]:
+    """A glob as segments, case-folded; a glob not ending in /** also
+    covers <glob>/** (a bare name may be a folder)."""
+    segs = glob.casefold().split("/")
+    return [segs] if segs[-1] == "**" else [segs, segs + ["**"]]
+
+
+def _star_match(pattern: str, text: str) -> bool:
+    return re.fullmatch(".*".join(re.escape(p) for p in pattern.split("*")), text, flags=re.S) is not None
+
+
+def _segment_overlap(a: str, b: str) -> bool:
+    """Whether some single path segment matches both (no / inside)."""
+    if "*" not in a and "*" not in b:
+        return a == b
+    if "*" not in a:
+        return _star_match(b, a)
+    if "*" not in b:
+        return _star_match(a, b)
+    pa, pb = a.split("*")[0], b.split("*")[0]
+    sa, sb = a.split("*")[-1], b.split("*")[-1]
+    return (pa.startswith(pb) or pb.startswith(pa)) and (sa.endswith(sb) or sb.endswith(sa))
+
+
+def _sequence_overlap(a: list[str], b: list[str]) -> bool:
+    seen: dict[tuple[int, int], bool] = {}
+
+    def go(i: int, j: int) -> bool:
+        key = (i, j)
+        if key in seen:
+            return seen[key]
+        if i == len(a) and j == len(b):
+            r = True
+        elif i < len(a) and a[i] == "**":
+            r = go(i + 1, j) or (j < len(b) and go(i, j + 1))
+        elif j < len(b) and b[j] == "**":
+            r = go(i, j + 1) or (i < len(a) and go(i + 1, j))
+        elif i < len(a) and j < len(b) and _segment_overlap(a[i], b[j]):
+            r = go(i + 1, j + 1)
+        else:
+            r = False
+        seen[key] = r
+        return r
+
+    return go(0, 0)
+
+
+def globs_overlap(a: str, b: str) -> bool:
+    """Whether some path matches both globs. `*` stays within a segment,
+    `**` is any number of whole segments, case is ignored (macOS)."""
+    return any(_sequence_overlap(x, y) for x in _segments(a) for y in _segments(b))
+
+
+def check_globs(stories: list[Story]) -> list[Finding]:
+    out = []
+    for s in stories:
+        for g in s.paths:
+            problem = glob_problem(g)
+            if problem:
+                out.append(Finding(s.rel, "glob", f"{g!r}: {problem}; the overlap check can't reason about it"))
+    return out
+
+
+def reach(stories: list[Story]) -> dict[str, frozenset[str]]:
+    """Each written story's transitive depends_on, over written stories only
+    (a planned id carries no order yet). Call only when there is no cycle."""
+    by_id = written(stories)
+    memo: dict[str, frozenset[str]] = {}
+
+    def go(sid: str) -> frozenset[str]:
+        if sid not in memo:
+            deps = [d for d in by_id[sid].depends_on if d in by_id]
+            acc: set[str] = set(deps)
+            for d in deps:
+                acc |= go(d)
+            memo[sid] = frozenset(acc)
+        return memo[sid]
+
+    return {sid: go(sid) for sid in by_id}
+
+
+def check_overlap(stories: list[Story]) -> list[Finding]:
+    """Placed stories that could be in flight together (neither reaches the
+    other through depends_on) must not list overlapping globs."""
+    by_id = written(stories)
+    closure = reach(stories)
+    placed = sorted((s for s in by_id.values() if s.wave is not None), key=lambda s: s.id)
+    out = []
+    for i, a in enumerate(placed):
+        for b in placed[i + 1 :]:
+            if b.id in closure[a.id] or a.id in closure[b.id]:
+                continue
+            for ga in a.paths:
+                for gb in b.paths:
+                    if glob_problem(ga) or glob_problem(gb):
+                        continue
+                    if ga in SHARED_PATHS or gb in SHARED_PATHS:
+                        continue
+                    if globs_overlap(ga, gb):
+                        out.append(Finding(a.rel, "overlap", (
+                            f"{a.id} {ga} and {b.id} {gb} could be in flight together "
+                            f"(neither depends on the other); order them with depends_on or narrow the paths"
+                        )))
+    return out
+
+
 # ------------------------------------------------------------------- shell
 
 
@@ -510,10 +655,10 @@ def parse_files(files: list[tuple[str, bytes]], findings: list[Finding]) -> list
 
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(prog="backlog-lint.py", description="Lint the backlog and its wave table.")
-    parser.add_argument("--root", default=str(Path(__file__).resolve().parents[2]), help="repo root")
+    parser.add_argument("--root", help="repo root (default: this script's repo)")
     parser.add_argument("--write", action="store_true", help="regenerate the table in readiness.md")
     args = parser.parse_args(argv)
-    root = Path(args.root)
+    root = Path(args.root) if args.root is not None else Path(__file__).resolve().parents[2]
     if not root.is_dir():
         print(f"backlog-lint: --root {args.root}: not a directory", file=sys.stderr)
         return 2
@@ -549,6 +694,9 @@ def main(argv: list[str]) -> int:
     findings.extend(check_refs(stories, decision_ids(texts[DECISIONS]), questions, planned))
     cycles = find_cycles(stories)
     findings.extend(cycles)
+    findings.extend(check_globs(stories))
+    if not cycles:
+        findings.extend(check_overlap(stories))
 
     for f in sorted(set(findings)):
         print(f)
