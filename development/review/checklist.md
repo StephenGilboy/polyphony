@@ -21,5 +21,5 @@ BLOCKING if any of these fail:
 17. `development/backlog/plans/<ID>.md` exists and ends with a Plan review of APPROVE dated before the first test commit (D-41).
 18. The code does what the approved plan says, or each difference is in the plan file with a reason; a big difference went back through plan review.
 19. The story file matches what was built: changed acceptance, security, paths and Interface are updated in this PR; no security line dropped.
-20. A change to `requirements/` is a new PROPOSED entry, not an edit to an old one, and the PR is flagged for Stephen.
+20. A change to `requirements/decisions.md` is a new PROPOSED entry, never an edit to an old one; any other change under `requirements/` says why in the PR notes. Either way the PR is flagged for Stephen (D-20, D-41).
 21. For a security story, the code follows the plan's `## Research` findings; any dependency added or upgraded was checked against current advisories, recorded in the plan (D-42).
