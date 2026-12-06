@@ -36,7 +36,7 @@ Note every place where the story disagrees with what is now true. The current st
 4. If building shows the plan was wrong, update the plan file with what changed and why. A big change (new bounded context, new trust boundary, dropping an acceptance line, changing intent) goes back to plan review first.
 5. Run `development/scripts/check.sh --fast` until green, then the full gate.
 6. Write `development/backlog/pr-notes/<ID>.md`: what was built, how it's tested, deviations from the approved plan, new dependencies with reasons, blockers, and **Surprises** (D-19).
-7. Mark the PR ready for review. Do not merge.
+7. Fill the PR description from `development/merge-message-template.md`, so it already reads as the squash commit message. Mark the PR ready for review. Do not merge.
 
 Never invent product behaviour: if the intent can't be met without a product choice, say so in the plan and let the Plan reviewer ESCALATE. Never disable a lint, skip a test, weaken an assertion or add `#[allow]` to get green. Never put a secret, an email address or a limit number in the repo.
 
@@ -60,7 +60,7 @@ A higher-tier model that did not see the code being written. Read the story, its
 
 ## Orchestrator
 
-Runs waves from `development/backlog/readiness.md`: at most two stories in flight at once. For each: spawn the Implementer to survey and plan, then a Plan reviewer, then the Implementer to build, then the Reviewer; at most two fix rounds at each review, then ESCALATE. A story whose plan changes another waiting story's assumptions gets a note in that story's follow-ups so its own survey picks it up. Merges only through `development/scripts/review-and-merge.sh`; until PLAT-0003 and PLAT-0004 land, the Orchestrator checks the plan-before-code order and scope by hand. Keeps `development/orchestrator.md` current (State section rewritten on every change) so a new session, another model or Stephen can pick up. Records process decisions in `requirements/decisions.md`. Files follow-ups as `FU-nnn` in `development/backlog/followups.md`.
+Runs waves from `development/backlog/readiness.md`: at most two stories in flight at once. For each: spawn the Implementer to survey and plan, then a Plan reviewer, then the Implementer to build, then the Reviewer; at most two fix rounds at each review, then ESCALATE. A story whose plan changes another waiting story's assumptions gets a note in that story's follow-ups so its own survey picks it up. Merges only through `development/scripts/review-and-merge.sh`, as a squash with the message from `development/merge-message-template.md` (D-43); until PLAT-0003 and PLAT-0004 land, the Orchestrator checks the plan-before-code order and scope by hand. Keeps `development/orchestrator.md` current (State section rewritten on every change) so a new session, another model or Stephen can pick up. Records process decisions in `requirements/decisions.md`. Files follow-ups as `FU-nnn` in `development/backlog/followups.md`.
 
 ## Model tiers
 

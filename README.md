@@ -28,3 +28,4 @@ The words are defined in `GLOSSARY.md`; use them in code.
 - `SECURITY.md` (from PLAT-0005): how to report a vulnerability.
 - `development/backlog/`: epics, stories, the wave table, `STORY-TEMPLATE.md`, and `plans/` (one reviewed plan per story, D-41).
 - `AGENTS.md`: how agents work here: survey, plan, plan review, then build and review.
+- `development/merge-message-template.md`: every PR is squash-merged into one commit with this message (D-43).

@@ -12,13 +12,13 @@ paths:
   - .github/dependabot.yml
   - development/scripts/tests/hygiene/**
 depends_on: [PLAT-0002]
-decisions: [D-40, D-15, D-16, D-35]
+decisions: [D-40, D-43, D-15, D-16, D-35]
 blocked_by_oq: []
 acceptance:
   - "Given the repo, when someone looks for how to report a vulnerability, then SECURITY.md says to use private vulnerability reporting, what is in scope, and the response-time goal"
   - "Given a week has passed, when Dependabot runs, then it opens update PRs for Cargo, npm and GitHub Actions that keep exact versions"
   - "Given a Dependabot PR, when it opens, then it goes through the gate and review like any other change and nothing merges automatically"
-  - "HUMAN: private vulnerability reporting, secret scanning with push protection, and branch protection on main (PRs only, gate required, no force pushes) are on, recorded in PR notes"
+  - "HUMAN: private vulnerability reporting, secret scanning with push protection, and branch protection on main (PRs only, gate required, linear history, no force pushes), squash merging only with the PR title and description as the default message, and head branches deleted after merge (D-43) are on, recorded in PR notes"
 security:
   - "Given a dependency update PR, when its workflows run, then they have a read-only token and no secrets"
   - "Given a commit that contains something shaped like a secret, when it is pushed, then push protection blocks it"

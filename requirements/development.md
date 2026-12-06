@@ -34,7 +34,8 @@ Read before any story. These standards apply the four principles at the top of `
 
 ## Git
 - One story = one branch `story/<ID>-<slug>` = one worktree = one PR. The plan (`development/backlog/plans/<ID>.md`) is the first commit, then tests, then code (D-41).
-- Commits `<type>(<ID>): <what>`, type in plan, backlog, test, feat, fix, refactor, docs, chore. No "wip". Docs and backlog may go to main directly; code only through `review-and-merge.sh`.
+- Commits `<type>(<ID>): <what>`, type in plan, backlog, test, feat, fix, refactor, docs, chore. No "wip". These are branch commits; nothing is committed to `main` directly.
+- Every PR is squash-merged into one commit on `main`, with a message from `development/merge-message-template.md` (D-43). Story PRs merge only through `review-and-merge.sh`, which writes that message.
 - No force pushes to main. Never disable or cancel CI.
 
 ## Secrets
