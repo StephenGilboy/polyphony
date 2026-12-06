@@ -563,13 +563,33 @@ given_domain_code_that_imports_the_shell_a_platform_or_an_sdk_when_the_gate_runs
         'import { OAuthProvider } from "@cloudflare/workers-oauth-provider";' \
         'export const m = import("../../../shell/db");' \
         'export * from "../../../shell/db";' \
-        'import type { X } from "../../../shell/db";'; do
+        'import type { X } from "../../../shell/db";' \
+        'import { O } from "../../../../../../node_modules/@cloudflare/workers-oauth-provider/dist/index.js";' \
+        $'/* eslint-disable */\nimport { env } from "cloudflare:workers";' \
+        $'// oxlint-disable-next-line no-restricted-imports\nimport { x } from "../../../shell/db";' \
+        $'import { x } from "../../../shell/db"; // eslint-disable-line'; do
         i=$((i + 1))
         given "domain code (nested two folders deep) with: $spec"
         rm -f "$dom/a/b/bad"*.ts
         printf '%s\nexport const n%s = 1;\n' "$spec" "$i" >"$dom/a/b/bad$i.ts"
         then_ "the boundary lint fails"
         if out="$(gate_in "$ws" --only edge-lint)"; then fail "allowed: $spec"; fi
+        # The fixture's unused import would also fail under --deny-warnings,
+        # so the refusal must name the boundary rule or the directive ban.
+        grep -Eq "no-restricted-imports|lint directives are not allowed in domain code" <<<"$out" ||
+            fail "refused for another reason: $out"
+    done
+
+    local ext ws2
+    for ext in tsx cts mts cjs mjs jsx; do
+        ws2="$SCRATCH/lint-$ext"
+        given "an edge workspace whose only source file is a .$ext domain file importing the shell"
+        repo_copy "$ws2"
+        mkdir -p "$ws2/edge/workers/fx/src/domain"
+        printf 'import { x } from "../shell/db";\nexport const y = x;\n' >"$ws2/edge/workers/fx/src/domain/bad.$ext"
+        then_ "the lint step runs on it (not skipped as nothing to do) and fails"
+        if out="$(gate_in "$ws2" --only edge-lint)"; then fail ".$ext was not linted: $out"; fi
+        if grep -q "nothing to do" <<<"$out"; then fail ".$ext was skipped as nothing to do: $out"; fi
     done
 }
 

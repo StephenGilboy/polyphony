@@ -160,10 +160,23 @@ step_edge_typecheck() {
     (cd "$ROOT/edge" && pnpm -r run typecheck)
 }
 
+EDGE_SOURCE=(-name '*.ts' -o -name '*.tsx' -o -name '*.mts' -o -name '*.cts' -o -name '*.js' -o -name '*.jsx' -o -name '*.mjs' -o -name '*.cjs')
+
 step_edge_lint() {
-    if [[ -z "$(find "$ROOT/edge" -name node_modules -prune -o -type f \( -name '*.ts' -o -name '*.mts' -o -name '*.js' -o -name '*.mjs' \) -print -quit)" ]]; then
+    if [[ -z "$(find "$ROOT/edge" -name node_modules -prune -o -type f \( "${EDGE_SOURCE[@]}" \) -print -quit)" ]]; then
         echo "nothing to do (no TypeScript or JavaScript under edge/ yet)"
         return 0
+    fi
+    # Oxlint honours inline disable comments and has no switch to stop that,
+    # so domain code may not carry any (D-30): the boundary rule can't be
+    # turned off from inside the file it guards.
+    local disables
+    disables="$(find "$ROOT/edge" -name node_modules -prune -o -type f -path '*/src/domain/*' \( "${EDGE_SOURCE[@]}" \) -print0 |
+        xargs -0 -r grep -nE '(eslint|oxlint)-(disable|enable)' || true)"
+    if [[ -n "$disables" ]]; then
+        echo "lint directives are not allowed in domain code:"
+        printf '%s\n' "$disables"
+        return 1
     fi
     (cd "$ROOT/edge" && pnpm exec oxlint --config .oxlintrc.json --deny-warnings --ignore-pattern '**/node_modules/**' .)
 }

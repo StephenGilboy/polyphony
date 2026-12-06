@@ -13,6 +13,10 @@
                 "message": "Domain code must not import the shell (D-30)."
               },
               {
+                "regex": "(^|/)node_modules(/|$)",
+                "message": "Domain code must not reach into node_modules (D-30)."
+              },
+              {
                 "regex": "^(cloudflare|node):",
                 "message": "Domain code must not import the platform (D-30)."
               },
