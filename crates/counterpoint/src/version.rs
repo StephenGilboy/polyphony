@@ -95,13 +95,32 @@ impl ContractVersion {
     /// assert!(!v("0.0.1").is_compatible_with(&v("0.0.2")));
     /// ```
     pub fn is_compatible_with(&self, other: &ContractVersion) -> bool {
-        let _ = other;
-        false
+        if self.major != other.major {
+            false
+        } else if self.major > 0 {
+            true
+        } else if self.minor != other.minor {
+            false
+        } else if self.minor > 0 {
+            true
+        } else {
+            self.patch == other.patch
+        }
     }
 
     fn parse(s: &str) -> Option<Self> {
-        let _ = s;
-        None
+        let mut parts = s.split('.');
+        let major = parse_u16(parts.next()?)?;
+        let minor = parse_u16(parts.next()?)?;
+        let patch = parse_u16(parts.next()?)?;
+        if parts.next().is_some() {
+            return None;
+        }
+        Some(Self {
+            major,
+            minor,
+            patch,
+        })
     }
 }
 
