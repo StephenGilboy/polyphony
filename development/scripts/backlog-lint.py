@@ -68,8 +68,9 @@ ITEM_LINE = re.compile(r"^  - (.*)$")
 FLOW_TOKEN = re.compile(r"[A-Za-z0-9_.-]+")
 INTEGER = re.compile(r"^(0|[1-9][0-9]*)$")
 # C0 (tab and LF are handled apart), DEL, C1 (U+0085 is a YAML line break)
-# and the Unicode line and paragraph separators.
-CONTROL = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f\u2028\u2029]")
+# the Unicode line and paragraph separators, and U+FFFE and U+FFFF, which
+# YAML doesn't allow.
+CONTROL = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f\u2028\u2029\ufffe\uffff]")
 # Characters that can't start a plain scalar, or start something else.
 INDICATORS = set("-?:,[]{}#&*!|>'\"%@`")
 # Plain scalars a YAML 1.1 or 1.2 reader turns into a boolean, null, number
@@ -77,8 +78,8 @@ INDICATORS = set("-?:,[]{}#&*!|>'\"%@`")
 YAML_SPECIAL = re.compile(
     r"^(~|null|Null|NULL|true|True|TRUE|false|False|FALSE|y|Y|yes|Yes|YES|n|N|no|No|NO"
     r"|on|On|ON|off|Off|OFF)$"
-    r"|^[-+]?(\.[0-9]+|[0-9][0-9_]*(\.[0-9_]*)?)([eE][-+]?[0-9]+)?$"
-    r"|^[-+]?\.(inf|Inf|INF)$|^\.(nan|NaN|NAN)$|^0[xob][0-9a-fA-F_]+$"
+    r"|^[-+]?(\.[0-9_]+|[0-9][0-9_]*(\.[0-9_]*)?)([eE][-+]?[0-9]+)?$"
+    r"|^[-+]?\.(inf|Inf|INF)$|^\.(nan|NaN|NAN)$|^[-+]?0[xob][0-9a-fA-F_]+$"
     r"|^[-+]?[0-9][0-9_]*(:[0-5]?[0-9])+(\.[0-9_]*)?$"
     r"|^[0-9]{4}-[0-9][0-9]?-[0-9][0-9]?(([Tt]|[ ]+)[0-9].*)?$"
     r"|^(=|<<)$"
@@ -97,7 +98,7 @@ def _quoted(raw: str, line: int) -> str:
                 continue
             raise ReadError(line, 'only \\" and \\\\ escapes are supported in a quoted string')
         if c == '"':
-            if raw[i + 1 :].strip():
+            if raw[i + 1 :].strip(" "):
                 raise ReadError(line, "text after the closing quote")
             return "".join(out)
         out.append(c)
@@ -111,6 +112,8 @@ def _plain_problem(text: str) -> str | None:
         return "empty value"
     if text[0] in INDICATORS:
         return f"an unquoted value can't start with {text[0]!r}"
+    if text != text.strip():
+        return "an unquoted value can't start or end with whitespace other than a space (YAML keeps it)"
     if ": " in text or text.endswith(":"):
         return "an unquoted value can't contain ': ' (YAML reads a mapping)"
     if " #" in text:
@@ -135,14 +138,14 @@ def _without_comment(raw: str) -> str:
 def _key_value(raw: str, line: int) -> Value:
     if raw.startswith('"'):
         return _quoted(raw, line)
-    raw = _without_comment(raw).strip()
+    raw = _without_comment(raw).strip(" ")
     if raw.startswith("["):
         if not raw.endswith("]"):
             raise ReadError(line, "a flow list must be one line, [a, b]")
-        inner = raw[1:-1].strip()
+        inner = raw[1:-1].strip(" ")
         if not inner:
             return ()
-        items = tuple(t.strip() for t in inner.split(","))
+        items = tuple(t.strip(" ") for t in inner.split(","))
         for t in items:
             if not FLOW_TOKEN.fullmatch(t):
                 raise ReadError(line, f"flow list items are bare ids, not {t!r}")
@@ -160,7 +163,7 @@ def _key_value(raw: str, line: int) -> Value:
 
 
 def _item(raw: str, line: int) -> str:
-    raw = raw.strip()
+    raw = raw.strip(" ")
     if raw.startswith('"'):
         return _quoted(raw, line)
     return _plain(raw, line)
@@ -188,7 +191,7 @@ def read_frontmatter(text: str) -> Frontmatter:
     i = 1
     while i < end:
         line, n = lines[i], i + 1
-        if not line.strip():
+        if not line.strip(" "):
             i += 1
             continue
         m = KEY_LINE.match(line)
@@ -197,8 +200,8 @@ def read_frontmatter(text: str) -> Frontmatter:
         key, raw = m.group(1), (m.group(2) or "")
         if key in fields:
             raise ReadError(n, f"duplicate key {key}")
-        if raw.strip():
-            fields[key] = _key_value(raw.strip(), n)
+        if raw.strip(" "):
+            fields[key] = _key_value(raw.strip(" "), n)
             i += 1
             continue
         items = []
