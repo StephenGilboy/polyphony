@@ -321,6 +321,14 @@ step_secrets() {
         echo "gitleaks config files are not allowed (the gate builds its own): $others"
         bad=1
     fi
+    # gitleaks skips binaries it doesn't recognise as archives by extension,
+    # so tracked binaries need a reviewed allowlist entry (lib/binary-files.py).
+    local binaries
+    if ! binaries="$(git ls-files -z | python3 -I "$ROOT/development/scripts/lib/binary-files.py" "$ROOT/development/scripts/lib/binary-allowlist.txt")"; then
+        echo "binary files are not allowed unless listed in development/scripts/lib/binary-allowlist.txt:"
+        printf '%s\n' "$binaries"
+        bad=1
+    fi
     tree="$(mktemp -d)"
     # Tracked files only, so target/ and node_modules/ are never scanned.
     git ls-files -z | tar --null -T - -cf - | tar --no-same-owner -xf - -C "$tree"
