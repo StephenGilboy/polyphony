@@ -1,0 +1,39 @@
+[workspace]
+members = ["crates/*"]
+resolver = "3"
+
+[workspace.package]
+edition = "2024"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/StephenGilboy/polyphony"
+publish = false
+
+# Every dependency is declared once, here, at an exact version (D-16).
+# A story that starts using one turns on only the features it needs.
+[workspace.dependencies]
+base64 = { version = "=0.23.1", default-features = false }
+ed25519-dalek = { version = "=3.0.0", default-features = false }
+hmac = { version = "=0.13.0", default-features = false }
+proptest = { version = "=1.12.0", default-features = false, features = ["std"] }
+schemars = { version = "=1.2.3", default-features = false }
+serde = { version = "=1.0.229", default-features = false }
+serde_json = { version = "=1.0.154", default-features = false }
+sha2 = { version = "=0.11.3", default-features = false }
+thiserror = { version = "=2.0.21", default-features = false }
+wasm-bindgen = { version = "=0.2.130", default-features = false }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+dbg_macro = "deny"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
