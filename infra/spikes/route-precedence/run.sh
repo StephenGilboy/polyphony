@@ -110,7 +110,9 @@ finish() {
     for line in "${summary[@]}"; do say "$line"; done
   fi
   say ""
-  say "Run $( ((rc == 0)) && echo completed || echo FAILED ) in $(((SECONDS - t0) / 60)) min."
+  local outcome=completed
+  [[ $rc -eq 0 ]] || outcome=FAILED
+  say "Run $outcome in $(((SECONDS - t0) / 60)) min."
   echo
   echo "----- BEGIN ROUTE-SPIKE REPORT -----"
   cat "$report"
@@ -118,7 +120,7 @@ finish() {
   if [[ -n ${GITHUB_STEP_SUMMARY:-} ]]; then cat "$report" >>"$GITHUB_STEP_SUMMARY"; fi
   exit "$rc"
 }
-trap finish EXIT
+trap 'finish' EXIT
 
 # Probe path per stand-in: one every route set and layout gives that Worker.
 probe_path() {
@@ -243,5 +245,4 @@ if [[ $diff_rc -eq 0 ]]; then say "$(cat "$report_dir/diff.txt")"; else
   fence <"$report_dir/diff.txt"
   failed_reason=${failed_reason:-"the inventory changed"}
 fi
-[[ -z $failed_reason ]] || exit 1
-exit 0
+if [[ -n $failed_reason ]]; then exit 1; fi

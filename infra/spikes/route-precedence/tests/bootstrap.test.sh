@@ -13,7 +13,13 @@ then_() { local outcome=$1; shift; if "$@"; then printf '  ok: %s\n' "$outcome";
 has() { grep -qF -- "$1" <<<"$out"; }
 lacks() { ! grep -qF -- "$1" <<<"$out"; }
 
-Z='["com.cloudflare.api.account.zone"]' A='["com.cloudflare.api.account"]' U='["com.cloudflare.api.user"]'
+scopes_of() { # Z zone, A account, U user
+  case $1 in
+    Z) printf '["com.cloudflare.api.account.zone"]' ;;
+    A) printf '["com.cloudflare.api.account"]' ;;
+    U) printf '["com.cloudflare.api.user"]' ;;
+  esac
+}
 groups() { # names... as "scope:name"
   local first=1
   printf '['
@@ -21,7 +27,7 @@ groups() { # names... as "scope:name"
     local scope=${g%%:*} name=${g#*:}
     [[ $first -eq 1 ]] || printf ','
     first=0
-    printf '{"id":"id-%s","name":"%s","scopes":%s}' "${name// /-}" "$name" "${!scope}"
+    printf '{"id":"id-%s","name":"%s","scopes":%s}' "${name// /-}" "$name" "$(scopes_of "$scope")"
   done
   printf ']'
 }
