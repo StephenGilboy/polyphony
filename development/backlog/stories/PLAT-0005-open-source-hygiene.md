@@ -19,6 +19,7 @@ acceptance:
   - "Given a week has passed, when Dependabot runs, then it opens update PRs for Cargo, npm and GitHub Actions that keep exact versions"
   - "Given a Dependabot PR, when it opens, then it goes through the gate and review like any other change and nothing merges automatically"
   - "HUMAN: private vulnerability reporting, secret scanning with push protection, and branch protection on main (PRs only, gate required, linear history, no force pushes), squash merging only with the PR title and description as the default message (default message already set 2026-12-06), and head branches deleted after merge (D-43) are on, recorded in PR notes"
+  - "HUMAN (from PLAT-0002): the repo Actions policy requires actions pinned to a full-length commit SHA; fork pull request workflows need approval for all outside collaborators; `check` is the required status check on main; a CODEOWNERS file covers .github/** and development/scripts/** with review from code owners required, because the gate cannot protect its own files"
 security:
   - "Given a dependency update PR, when its workflows run, then they have a read-only token and no secrets"
   - "Given a commit that contains something shaped like a secret, when it is pushed, then push protection blocks it"
