@@ -141,8 +141,8 @@ impl Scope {
     }
 
     fn parse(s: &str) -> Option<(MotifId, Verb)> {
-        let _ = s;
-        None
+        let (motif, verb) = s.split_once(':')?;
+        Some((MotifId::try_from(motif).ok()?, Verb::try_from(verb).ok()?))
     }
 }
 
@@ -266,8 +266,7 @@ impl ScopeSet {
 
     /// The Scopes in both sets.
     pub fn intersection(&self, other: &ScopeSet) -> ScopeSet {
-        let _ = other;
-        Self::empty()
+        Self(self.0.intersection(&other.0).cloned().collect())
     }
 
     /// Whether the set holds exactly this Scope. No hierarchy, no wildcard,
@@ -283,8 +282,7 @@ impl ScopeSet {
     /// assert!(!set.allows(&read_all));
     /// ```
     pub fn allows(&self, scope: &Scope) -> bool {
-        let _ = scope;
-        false
+        self.0.contains(scope)
     }
 
     /// The Scopes in ascending string order.
@@ -305,7 +303,14 @@ impl ScopeSet {
     /// The OAuth `scope` form (RFC 6749 §3.3): the Scopes in ascending string
     /// order, separated by single spaces. The empty set gives `""`.
     pub fn to_oauth_string(&self) -> String {
-        String::new()
+        let mut out = String::new();
+        for (i, scope) in self.0.iter().enumerate() {
+            if i > 0 {
+                out.push(' ');
+            }
+            out.push_str(scope.as_str());
+        }
+        out
     }
 
     /// Parses the OAuth `scope` form: Scopes separated by single spaces, in
@@ -318,7 +323,10 @@ impl ScopeSet {
     /// trips. RFC 6749 needs at least one token when `scope` is present, so an
     /// empty request is the caller's to treat as "nothing requested".
     pub fn parse_oauth_string(s: &str) -> Result<Self, CounterpointError> {
-        Err(CounterpointError::invalid_name("Scope", s))
+        if s.is_empty() {
+            return Ok(Self::empty());
+        }
+        s.split(' ').map(Scope::try_from).collect()
     }
 }
 
@@ -339,8 +347,20 @@ impl<'a> IntoIterator for &'a ScopeSet {
 impl TryFrom<Vec<String>> for ScopeSet {
     type Error = CounterpointError;
     fn try_from(items: Vec<String>) -> Result<Self, Self::Error> {
-        let _ = items;
-        Err(CounterpointError::UnsortedScopeSet)
+        let mut set = BTreeSet::new();
+        let mut previous: Option<Scope> = None;
+        for item in items {
+            let scope = Scope::try_from(item)?;
+            if set.contains(&scope) {
+                return Err(CounterpointError::DuplicateScope(scope));
+            }
+            if previous.as_ref().is_some_and(|p| scope < *p) {
+                return Err(CounterpointError::UnsortedScopeSet);
+            }
+            previous = Some(scope.clone());
+            set.insert(scope);
+        }
+        Ok(Self(set))
     }
 }
 
