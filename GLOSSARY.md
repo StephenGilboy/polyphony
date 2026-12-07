@@ -17,6 +17,7 @@ Each term belongs to a bounded context (D-31): Contract (Counterpoint), Gateway 
 | **Overture** | Worker `overture` | The chat page and the MCP connection page on stephengilboy.com (D-14). |
 | **Arpeggio** | crates `arpeggio_core`, `arpeggio_wasm`, Worker `motif-arpeggio` | The ranking Motif: ranks a list of Options against a weighted Rubric with Must-haves, and says why. Public use is stateless; saved Boards are the Owner's (D-70 to D-73). |
 | **Antiphon** | crates `antiphon_core`, `antiphon_wasm`, Worker `motif-antiphon` | The contact Motif, Stephen's switchboard: takes a Visitor's Message, asks back for what's missing, triages it and tells the Owner at the pace its Priority deserves (D-90 to D-99). |
+| **Fugue** | crates `fugue_core`, `fugue_wasm`, Worker `motif-fugue` | The writing Motif: Stephen's Posts and Notes, which readers' agents follow and answer. Hate and spam are dropped; constructive Responses are collected; only Responses Stephen features, with their sender's consent, are ever public (D-110 to D-119). |
 | **Echo** | Worker `motif-echo` | The stub Motif used by the walking skeleton and as the template for new Motifs. Never deployed to production. |
 
 ## Access
@@ -134,6 +135,31 @@ Overture's words (D-31, D-80 to D-89).
 | **Digest** | `Digest` | One daily email listing the Normal Messages since the last one. |
 | **Flood mode** | `FloodMode` | The state when Messages arrive faster than a threshold: no per-Message emails, one flood alert, Digests only (D-97). |
 | **Handled** | `MessageState::Handled` | The Owner has dealt with a Message. Starts its retention clock (D-99). A sender sees received, read or handled. |
+
+## Publishing
+
+Fugue's words (D-110 to D-119).
+
+| Term | Code identifier | Meaning |
+| --- | --- | --- |
+| **Post** | `Post`, `PostSlug` | A long piece of Stephen's writing: title, summary, Tags, dates, revision and Blocks. Published from his private content source as a signed Post version (D-112). |
+| **Note** | `Note`, `NoteId` | A short piece of Stephen's writing, one Text block, published from his own client after he confirms it (D-112). |
+| **Block** | `Block` | One part of a Post: Text, Code, Quote, Image, Prompt or Poll. A closed set, checked in `fugue-core` (D-111). |
+| **Prompt** | `Block::Prompt`, `PromptId` | A question Stephen asks readers inside a Post. A Response may name it. |
+| **Poll** | `Block::Poll`, `PollId` | A question with two to six fixed choices. Each Subject has at most one Vote. |
+| **Index** | `PostIndex` | The signed list of current Posts and their versions that Fugue serves. Unpublishing removes a Post from it. |
+| **Response** | `Response`, `ResponseRef` | What a reader sends about a Post or one of its Prompts: kind, text, optional stated display name and featuring consent. Owned by the sender's Subject; private unless featured (D-113, D-115). |
+| **Featuring consent** | `FeatureConsent` | The sender's yes or no to Stephen showing their Response publicly. Without a yes it can never be featured. |
+| **Reaction** | `Reaction` | A Subject's one reaction to a Post: useful, more please or disagree. Replaceable. |
+| **Vote** | `Vote` | A Subject's one choice on a Poll. Replaceable. |
+| **Disposition** | `Disposition` | What moderation made of a Response: Dropped, Held or Collected. Decided by `fugue-core` from the models' output and facts they can't change (D-114). Never shown to the sender. |
+| **Dropped** | `Disposition::Dropped` | Confident hate, harassment, threats or spam. Text deleted at once; only a count and a short-lived hash remain. |
+| **Held** | `Disposition::Held` | Moderation wasn't sure, failed, or was over its cap. Waits for Stephen. |
+| **Collected** | `Disposition::Collected` | Clearly constructive and safe; disagreement included. |
+| **Muted sender** | `MutedSender` | A Subject whose Responses are dropped without a model call, after repeated drops or by Stephen's choice. They get the same answer as everyone. |
+| **Feature** | `fugue.feature` | Stephen's choice to show a consenting Response publicly under its Post. Undone by unfeature. |
+| **Feed cursor** | `FeedCursor` | An opaque signed position an agent keeps so `fugue.latest` returns only what is new since (D-116). |
+| **Content licence** | `CONTENT_LICENCE` | CC BY-NC 4.0, carried by every public answer, page and feed (D-119). |
 
 ## Process
 
