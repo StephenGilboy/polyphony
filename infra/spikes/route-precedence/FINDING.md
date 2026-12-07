@@ -63,16 +63,17 @@ In layout C, `rest(522)` means the request reached the placeholder origin, which
 - **Routes beat a Custom Domain, and a more specific route beats `HOST/*`**, for every one of our patterns (layouts A and B). The fallback host in OQ-08 isn't needed.
 - **The prefix set over-matches, as expected:** `/mcpx` reaches Cadence and `/chatter` reaches Overture. **The exact set drops real requests:** `/mcp?x=1`, `/chat?x=1` and bare `/oauth` go to the rest of the host.
 - **Paths are case-sensitive:** `/MCP` and `/OAUTH/token` go to the rest of the host.
-- **Odd spellings are normalized before routing:** `/%6Dcp`, `//mcp` and `/x/../mcp` reach Cadence in every layout. An encoded slash is not decoded: `/%2Fmcp` and `/.well-known/oauth-protected-resource%2Fmcp` go to the rest of the host, and `/mcp%2Fx` reaches Cadence under the prefix set (it starts with `/mcp`) but not the exact set.
-- **Every method follows the same route:** HEAD and OPTIONS (CORS preflight) on `/mcp`, `/oauth/token` and the authorization-server metadata reach their owner.
+- **Odd spellings reach the owner:** `/%6Dcp`, `//mcp` and `/x/../mcp` reach Cadence in every layout, including the exact set, so they look normalized before routing (inferred: the check records which Worker answered, not the path it received). An encoded slash is not decoded: `/%2Fmcp` and `/.well-known/oauth-protected-resource%2Fmcp` go to the rest of the host, and `/mcp%2Fx` reaches Cadence under the prefix set (it starts with `/mcp`) but not the exact set.
+- **HEAD, OPTIONS and POST follow the same route:** HEAD and OPTIONS (CORS preflight) on `/mcp`, `/oauth/token` and the authorization-server metadata reach their owner.
 - **Plain `http://` reaches the route's Worker:** `http://…/mcp` reached Cadence. Always Use HTTPS is off on the zone today, so nothing redirects first.
 - **Every discovery URL an MCP client tries reaches its owner** in both sets: `/.well-known/oauth-protected-resource/mcp` (with or without a trailing slash) is Cadence's, the root `/.well-known/oauth-protected-resource` is left to the rest of the host, and all five authorization-server forms (with and without the `/oauth` issuer path) are Fermata's.
 - **New routes were live within about 10 seconds.** No layout needed the 60-second recheck.
 
 ### Limits of this run
 
-- **The apex has no DNS record today.** The spike host had nothing on it either, and no Page Rule, dynamic redirect or origin rule covers either name, so the subdomain stood in for the apex as planned. A route on the apex runs only once the apex has a proxied record (D-44).
-- **The spike's token couldn't read every zone setting:** URL normalization and the transform rulesets returned HTTP 403, and the single-redirect ruleset HTTP 400. The normalization rows above show what the zone does today; they don't show which setting causes it. INFRA-0002's read-only check reads these with the right permission (D-44).
+- **The apex has no DNS record today.** The spike host had nothing on it either, and no Page Rule, dynamic redirect or origin rule covers either name, so the subdomain stood in for the apex as planned, as far as the token could read (see the next point). A route on the apex runs only once the apex has a proxied record (D-44).
+- **The spike's token couldn't read every zone setting:** URL normalization and the transform rulesets returned HTTP 403, and the `http_request_redirect` (Bulk Redirects) phase HTTP 400. The normalization rows above show what the zone does today; they don't show which setting causes it. INFRA-0002's read-only check reads these with the right permission (D-44).
+- **The path a Worker receives wasn't recorded.** The hello Workers report only who they are, so whether Cadence sees `//mcp` or `/mcp` is unknown. D-44's exact-match-plus-404 rule fails closed either way.
 
 ### Cleanup of earlier runs
 ```
@@ -345,7 +346,7 @@ route-precedence check: all asserted cases passed (host route-spike.stephengilbo
 ```
 
 ### Teardowns and empty-host waits
-These aren't in the report; they are in the job's log. After each of the five layouts the log lists every route, Custom Domain, placeholder DNS record and Worker the teardown deleted, then `verified: no spike Worker, Custom Domain or DNS record left for route-spike.stephengilboy.com` and `route-spike.stephengilboy.com: empty` before the next layout started. The workflow's `always()` backstop step then found nothing left to delete.
+These aren't in the report; they are in the job's log. Between layouts (after A exact, B exact and C prefix) the log lists every route, Custom Domain, placeholder AAAA record and Worker deleted, then `verified: no spike Worker, Custom Domain or DNS record left for route-spike.stephengilboy.com` and `route-spike.stephengilboy.com: empty`. Between the two route sets of one layout, the deploy step removed only the three Polyphony Workers and their routes, and the rest of the host stayed up. The workflow's `always()` backstop step then found nothing left to delete.
 
 ### Inventory after, compared with before
 ```
@@ -369,7 +370,7 @@ Inventory before and after: identical.
 
 ## Recommendation (D-44 [PROPOSED])
 
-**Use the prefix form, and have each Worker answer 404 for any path it doesn't own.** The run confirmed the trade-off below: the exact form sent `/mcp?x=1`, `/chat?x=1` and `/oauth` to the rest of the host.
+**Use the prefix form, and have each Worker answer 404 for any path it doesn't own.** The run confirmed the trade-off below: the exact form sent `/mcp?x=1` and `/chat?x=1` to the rest of the host (a pattern matches the query string), and bare `/oauth` too (the exact set had only `/oauth/*`).
 
 | Worker | Routes on `stephengilboy.com` | Paths it serves; everything else under its routes is 404 |
 | --- | --- | --- |
@@ -381,7 +382,7 @@ The trade-off: the exact form never over-matches, but `/mcp?x=1` or `/chat?ref=.
 
 Every Polyphony Worker also sets `workers_dev: false` and `preview_urls: false`, so the routed host is the only way in.
 
-**Plain HTTP and odd spellings.** The run showed that a route's Worker receives plain `http://` requests (Always Use HTTPS is off on the zone today), and that `/%6Dcp`, `//mcp` and `/x/../mcp` arrive at Cadence while an encoded slash stays encoded. So each Worker refuses plain HTTP itself, whatever the zone setting, and matches its paths exactly, answering 404 to anything else that reaches it (`/mcpx`, `/mcp%2Fx`). Always Use HTTPS on is still wanted as a second layer (Stephen, in the dashboard; INFRA-0002 asserts it, D-47).
+**Plain HTTP and odd spellings.** The run showed that a route's Worker receives plain `http://` requests (Always Use HTTPS is off on the zone today), and that `/%6Dcp`, `//mcp` and `/x/../mcp` arrive at Cadence while an encoded slash stays encoded. So each Worker refuses plain HTTP itself, whatever the zone setting, and matches its paths exactly, answering 404 to anything else that reaches it (`/mcpx`, `/mcp%2Fx`). Always Use HTTPS is a zone-wide setting: if it is turned on, the edge redirects plain HTTP on every path, very likely before the route's Worker runs, so it pre-empts the Workers' refusal. D-44 doesn't require it; the protection that matters is that every URL Polyphony advertises is `https://`.
 
 **For the Fermata stories:** `@cloudflare/workers-oauth-provider` chooses its own endpoint and metadata paths and may derive the issuer from the request. Fermata must configure them to sit inside its routes, and the issuer it advertises must be identical to the one clients build the discovery URL from.
 
