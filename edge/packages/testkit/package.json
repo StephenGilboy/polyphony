@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./environments": "./src/environments.ts"
+    "./environments": "./src/environments.ts",
+    "./claims": "./src/claims.ts"
   },
   "scripts": {
     "typecheck": "tsc -p .",

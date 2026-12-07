@@ -1,0 +1,5 @@
+{
+  "name": "fixture-clean",
+  "main": "worker.ts",
+  "compatibility_date": "2026-12-01"
+}
