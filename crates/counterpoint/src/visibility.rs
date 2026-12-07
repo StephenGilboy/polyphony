@@ -7,7 +7,8 @@ use crate::version::CONTRACT_VERSION;
 /// The Tools whose required Scope `scopes` allows, from manifests whose
 /// Contract version is compatible with [`CONTRACT_VERSION`], sorted by Tool
 /// name. Duplicate names across manifests are not refused here; binding
-/// Motifs refuses them first.
+/// Motifs refuses them first (`BoundMotifs::accept_manifest` holds one
+/// manifest per Motif id).
 ///
 /// ```
 /// use counterpoint::{ScopeSet, ToolManifest, visible_tools};
@@ -25,8 +26,17 @@ use crate::version::CONTRACT_VERSION;
 /// assert_eq!(names, ["tonic.ask"]);
 /// ```
 pub fn visible_tools<'a>(manifests: &'a [ToolManifest], scopes: &ScopeSet) -> Vec<&'a ToolSpec> {
+    visible_in(manifests, scopes)
+}
+
+/// [`visible_tools`] over any manifests: the one filter both it and
+/// `BoundMotifs::visible_tools` use.
+pub(crate) fn visible_in<'a>(
+    manifests: impl IntoIterator<Item = &'a ToolManifest>,
+    scopes: &ScopeSet,
+) -> Vec<&'a ToolSpec> {
     let mut tools: Vec<&ToolSpec> = manifests
-        .iter()
+        .into_iter()
         .filter(|m| m.contract().is_compatible_with(&CONTRACT_VERSION))
         .flat_map(ToolManifest::tools)
         .filter(|t| scopes.allows(t.required_scope()))
