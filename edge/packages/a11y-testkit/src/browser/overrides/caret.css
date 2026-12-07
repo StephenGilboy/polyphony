@@ -1,0 +1,5 @@
+/* Keeps a blinking caret out of the focus measures' screenshots. Linked as a
+   same-origin stylesheet because the CSP refuses Playwright's injected style. */
+* {
+  caret-color: transparent !important;
+}
