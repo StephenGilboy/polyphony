@@ -63,12 +63,14 @@ export interface FixtureView {
   readonly assets: AssetIntegrity;
   readonly title: string;
   readonly heading: string;
+  /** false leaves lang off the document (the missing-lang defect). */
+  readonly lang?: false;
 }
 
 /** A view (D-62): a document inside a host's iframe, so no skip link and no site chrome. */
 export function renderView(model: FixtureView): string {
   return `<!DOCTYPE html>
-<html lang="en">
+<html${model.lang === false ? "" : ' lang="en"'}>
 ${head(model.title, model.assets)}
 <body>
 <main>

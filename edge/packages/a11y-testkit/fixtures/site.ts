@@ -115,9 +115,49 @@ export const defectSites: readonly DefectFixture[] = [
     expect: ["text:clipped-text on / at p.clip"],
   },
   {
-    name: "unregistered page",
-    site: onePage({ body: '<p>See the <a href="/hidden">hidden page</a> too.</p>' }, { htmlRoutes: ["/", "/hidden"] }),
-    expect: ["registry:unregistered-page on (site) at /hidden", "registry:unregistered-page on / at /hidden"],
+    name: "unregistered page served",
+    // The Worker serves /hidden as HTML, the registry doesn't list it, and nothing links to it.
+    site: onePage({ body: "<p>Nothing links anywhere else.</p>" }, { htmlRoutes: ["/", "/hidden"] }),
+    expect: ["registry:unregistered-page on (site) at /hidden"],
+  },
+  {
+    name: "link to an unregistered page",
+    // The page links to /hidden, which is neither registered nor routed.
+    site: onePage({ body: '<p>See the <a href="/hidden">hidden page</a> too.</p>' }),
+    expect: ["registry:unregistered-page on / at /hidden"],
+  },
+  {
+    name: "unrouted entry",
+    // The registry lists /extra, a clean page, but the Worker serves no such route.
+    site: {
+      ...base,
+      htmlRoutes: ["/"],
+      registry: [page("/", "Fixture page - Fixture"), page("/extra", "Extra page - Fixture")],
+      samples: {
+        "/": [{ assets, title: "Fixture page - Fixture", heading: "Fixture page", body: "<p>One.</p>" } satisfies FixturePage],
+        "/extra": [{ assets, title: "Extra page - Fixture", heading: "Extra page", body: "<p>Two.</p>" } satisfies FixturePage],
+      },
+    },
+    expect: ["registry:unrouted-entry on /extra at /extra"],
+  },
+  {
+    name: "title not naming the page",
+    site: onePage({ title: "Welcome - Fixture", heading: "Fixture page", body: "<p>The title names something else.</p>" }),
+    expect: ["registry:title-names-page on / at title"],
+  },
+  {
+    name: "view without lang",
+    site: {
+      ...base,
+      htmlRoutes: ["/", "/view"],
+      registry: [page("/", "Fixture page - Fixture"), { path: "/view", kind: "view", title: "Fixture view - Fixture", render: renderView }],
+      samples: {
+        "/": [{ assets, title: "Fixture page - Fixture", heading: "Fixture page", body: "<p>One.</p>" } satisfies FixturePage],
+        "/view": [{ assets, title: "Fixture view - Fixture", heading: "Fixture view", lang: false } satisfies FixtureView],
+      },
+    },
+    // axe's html-has-lang names it too.
+    expect: ["registry:missing-lang on /view at html", "axe:html-has-lang on /view at html"],
   },
   {
     name: "positive tabindex",
