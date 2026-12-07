@@ -301,7 +301,10 @@ mod entry_points {
         );
         let fugue = Manifest::new(&manifest_json(
             "fugue",
-            &[("fugue.ask", "fugue:read"), ("fugue.reply", "fugue:respond")],
+            &[
+                ("fugue.ask", "fugue:read"),
+                ("fugue.reply", "fugue:respond"),
+            ],
         ));
         let fugue_read = signed_by(
             &SEED,
@@ -597,7 +600,10 @@ mod entry_points {
     #[test]
     fn given_a_token_path_call_context_whose_subject_is_chat_or_near_it_when_parsed_then_refused() {
         let mut bound = Bound::new();
-        ok(&bound.accept_manifest("MOTIF_FUGUE", &manifest_json("fugue", &[("fugue.edit", "fugue:write")])));
+        ok(&bound.accept_manifest(
+            "MOTIF_FUGUE",
+            &manifest_json("fugue", &[("fugue.edit", "fugue:write")]),
+        ));
         for subject in ["chat", "Chat", " chat", "chat "] {
             let ctx = json!({"issuer": ISSUER, "subject": subject, "grant": "grant-1", "token_scopes": "fugue:write", "request": "req-1"}).to_string();
             assert_eq!(
@@ -613,18 +619,25 @@ mod entry_points {
     // Scope"; with Public Scopes it gives claims whose subject is chat.
     #[test]
     fn given_a_chat_call_context_when_claims_are_built_then_public_scopes_only_and_the_subject_is_chat()
-    {
+     {
         let mut bound = Bound::new();
         ok(&bound.accept_manifest(
             "MOTIF_FUGUE",
-            &manifest_json("fugue", &[("fugue.ask", "fugue:read"), ("fugue.edit", "fugue:write")]),
+            &manifest_json(
+                "fugue",
+                &[("fugue.ask", "fugue:read"), ("fugue.edit", "fugue:write")],
+            ),
         ));
         let ctx = |scopes: &str| {
             json!({"issuer": ISSUER, "grant": "grant-1", "token_scopes": scopes, "request": "req-1"}).to_string()
         };
         for extra in ["fugue:write", "fugue:read_private", "tonic:read"] {
             assert_eq!(
-                err(&bound.chat_claims_for_call(&ctx(&format!("fugue:read {extra}")), "fugue.ask", NOW)),
+                err(&bound.chat_claims_for_call(
+                    &ctx(&format!("fugue:read {extra}")),
+                    "fugue.ask",
+                    NOW
+                )),
                 json!({"type": "ScopesNotGrantable", "detail": extra}),
                 "{extra}"
             );
@@ -644,27 +657,57 @@ mod entry_points {
     fn given_the_policy_entry_points_then_they_answer_counterpoints_policy() {
         assert_eq!(
             ok(&public_scopes()),
-            json!(["antiphon:send", "arpeggio:read", "echo:read", "fugue:read", "fugue:respond"])
+            json!([
+                "antiphon:send",
+                "arpeggio:read",
+                "echo:read",
+                "fugue:read",
+                "fugue:respond"
+            ])
         );
         assert_eq!(
             ok(&chat_model_scopes()),
             json!(["arpeggio:read", "echo:read", "fugue:read"])
         );
-        assert_eq!(ok(&grantable_scopes(VISITOR, owner())), ok(&public_scopes()));
+        assert_eq!(
+            ok(&grantable_scopes(VISITOR, owner())),
+            ok(&public_scopes())
+        );
         assert_eq!(ok(&grantable_scopes("chat", owner())), ok(&public_scopes()));
         assert_eq!(ok(&grantable_scopes(OWNER, None)), ok(&public_scopes()));
-        assert_eq!(ok(&grantable_scopes(OWNER, owner())).as_array().unwrap().len(), 11);
         assert_eq!(
-            ok(&grant_scopes("arpeggio:read arpeggio:write tonic:read", VISITOR, owner())),
+            ok(&grantable_scopes(OWNER, owner()))
+                .as_array()
+                .unwrap()
+                .len(),
+            11
+        );
+        assert_eq!(
+            ok(&grant_scopes(
+                "arpeggio:read arpeggio:write tonic:read",
+                VISITOR,
+                owner()
+            )),
             json!(["arpeggio:read"])
         );
         assert_eq!(
-            ok(&grant_scopes("arpeggio:read arpeggio:write", OWNER, owner())),
+            ok(&grant_scopes(
+                "arpeggio:read arpeggio:write",
+                OWNER,
+                owner()
+            )),
             json!(["arpeggio:read", "arpeggio:write"])
         );
-        assert_eq!(ok(&check_held_scopes("arpeggio:write", OWNER, owner())), Value::Null);
         assert_eq!(
-            err(&check_held_scopes("arpeggio:read arpeggio:write", VISITOR, owner())),
+            ok(&check_held_scopes("arpeggio:write", OWNER, owner())),
+            Value::Null
+        );
+        assert_eq!(
+            err(&check_held_scopes(
+                "arpeggio:read arpeggio:write",
+                VISITOR,
+                owner()
+            )),
             json!({"type": "ScopesNotGrantable", "detail": "arpeggio:write"})
         );
         assert_eq!(ok(&is_owner(OWNER, owner())), json!(true));
@@ -672,7 +715,9 @@ mod entry_points {
         assert_eq!(ok(&is_owner("chat", owner())), json!(false));
         assert_eq!(ok(&is_owner(OWNER, None)), json!(false));
         assert_eq!(
-            ok(&split_scope_request(Some("fugue:read offline_access".to_owned()))),
+            ok(&split_scope_request(Some(
+                "fugue:read offline_access".to_owned()
+            ))),
             json!({"scopes": ["fugue:read"], "offline_access": true, "defaulted": false})
         );
         assert_eq!(
@@ -722,6 +767,9 @@ mod entry_points {
             err(&split_scope_request(Some(long))),
             json!({"type": "ScopeRequestTooLarge", "detail": {"len": MAX_SCOPE_REQUEST_BYTES + 1}})
         );
-        assert_eq!(err_type(&split_scope_request(Some("Fugue:read".to_owned()))), "InvalidName");
+        assert_eq!(
+            err_type(&split_scope_request(Some("Fugue:read".to_owned()))),
+            "InvalidName"
+        );
     }
 }
