@@ -66,7 +66,7 @@ describe("the chat check (D-122)", () => {
   });
 
   it("given a partial paragraph announced before the whole one, then it fails as partial", () => {
-    const rec = [...good.slice(0, 2), say("The first paragraph", 1500), ...good.slice(2).map((a) => ({ ...a, at: a.at + 500 }))];
+    const rec = [...good.slice(0, 2), say("The first paragraph", 2000), ...good.slice(2).map((a) => ({ ...a, at: a.at + 1000 }))];
     expect(names(checkChat(rec, { tools, paragraphs }, where))).toEqual(["chat:partial"]);
   });
 
