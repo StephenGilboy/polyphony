@@ -1,0 +1,185 @@
+#!/usr/bin/env node
+// The resolving domain-import check (MOT-0001, FU-006): a Worker's
+// src/domain may import, at runtime and as types, only files in that same
+// src/domain and @polyphony/counterpoint's src/, as they really resolve.
+// edge-lint runs it for every edge/workers/* with a wrangler.jsonc, after
+// edge-wasm (the bundle needs Counterpoint's WASM build).
+//
+//   node development/scripts/edge/domain-imports.mjs <edge dir> <worker dir>...
+//
+// For each Worker:
+//   - package.json: @polyphony/counterpoint is `workspace:*`; no `link:` or
+//     `file:` dependency and no `imports` map (package-name redirects);
+//   - tsconfig.json and every file it extends: no `paths`, `baseUrl` or
+//     `rootDirs`;
+//   - runtime: the production bundle's metafile (wrangler's own bundler, so
+//     aliases, conditions and re-exports resolve as they will deploy): every
+//     import from a domain file resolves inside the allowed roots, and none
+//     is external (`cloudflare:*`, `node:*`);
+//   - types: TypeScript's own resolution (`tsc --explainFiles`), which sees
+//     type-only imports the bundle erases: every file a domain file imports
+//     or references is inside the allowed roots.
+// Exit 0 when every Worker passes; 1 with every finding printed otherwise.
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve, sep } from "node:path";
+import { dryRunBundle } from "./bundle.mjs";
+
+const [edgeArg, ...workerArgs] = process.argv.slice(2);
+if (!edgeArg || workerArgs.length === 0) {
+  console.error("usage: domain-imports.mjs <edge dir> <worker dir>...");
+  process.exit(2);
+}
+const edgeDir = realpathSync(edgeArg);
+const counterpointSrc = join(edgeDir, "packages", "counterpoint", "src");
+const wasm = join(edgeDir, "packages", "counterpoint", "wasm", "counterpoint_wasm_bg.wasm");
+if (!existsSync(wasm)) {
+  console.error("Counterpoint's WASM build is missing (edge/packages/counterpoint/wasm): run the edge-wasm step first (check.sh --only edge-wasm)");
+  process.exit(1);
+}
+
+function inside(file, root) {
+  return file === root || file.startsWith(root + sep);
+}
+
+function real(p) {
+  try {
+    return realpathSync(p);
+  } catch {
+    return undefined;
+  }
+}
+
+function readJson(file, findings, what) {
+  try {
+    return JSON.parse(readFileSync(file, "utf8"));
+  } catch {
+    findings.push(`${what}: not readable as plain JSON (the check reads it as JSON; comments are not allowed here)`);
+    return undefined;
+  }
+}
+
+function checkPackage(workerDir, findings) {
+  const pkg = readJson(join(workerDir, "package.json"), findings, "package.json");
+  if (!pkg) return;
+  if (pkg.imports !== undefined) findings.push("package.json: an `imports` map is not allowed (it redirects module names)");
+  let counterpoint;
+  for (const field of ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"]) {
+    for (const [name, spec] of Object.entries(pkg[field] ?? {})) {
+      if (name === "@polyphony/counterpoint") counterpoint = spec;
+      if (typeof spec !== "string" || /^(link|file):/.test(spec) || /^[./~]/.test(spec)) {
+        findings.push(`package.json: ${name} is ${JSON.stringify(spec)}; link:, file: and path dependencies are not allowed`);
+      }
+    }
+  }
+  if (counterpoint !== undefined && counterpoint !== "workspace:*") {
+    findings.push(`package.json: @polyphony/counterpoint must be "workspace:*", not ${JSON.stringify(counterpoint)}`);
+  }
+}
+
+function checkTsconfig(workerDir, findings) {
+  let file = join(workerDir, "tsconfig.json");
+  const seen = new Set();
+  while (file && !seen.has(file)) {
+    seen.add(file);
+    const cfg = readJson(file, findings, file.startsWith(workerDir) ? file.slice(workerDir.length + 1) : file);
+    if (!cfg) return;
+    for (const key of ["paths", "baseUrl", "rootDirs"]) {
+      if (cfg.compilerOptions?.[key] !== undefined) findings.push(`${file}: compilerOptions.${key} is not allowed (it redirects module names)`);
+    }
+    if (cfg.extends === undefined) break;
+    if (typeof cfg.extends !== "string" || !cfg.extends.startsWith(".")) {
+      findings.push(`${file}: extends must be one relative path`);
+      break;
+    }
+    file = resolve(dirname(file), cfg.extends);
+  }
+}
+
+function checkRuntime(workerDir, domain, findings) {
+  const scratch = mkdtempSync(join(tmpdir(), "domain-imports-"));
+  try {
+    let meta;
+    try {
+      ({ meta } = dryRunBundle(edgeDir, workerDir, scratch, "production"));
+    } catch (e) {
+      const why = String(e.stderr ?? e).split("\n").filter((l) => l.trim()).slice(-5).join("\n    ");
+      findings.push(`the production bundle failed to build:\n    ${why}`);
+      return;
+    }
+    for (const [input, info] of Object.entries(meta.inputs ?? {})) {
+      const from = real(resolve(workerDir, input));
+      if (from === undefined || !inside(from, domain)) continue;
+      for (const imp of info.imports ?? []) {
+        const spec = imp.original ?? imp.path;
+        if (imp.external) {
+          if (imp.path === "<runtime>") continue;
+          findings.push(`${input}: imports ${JSON.stringify(spec)}, a module outside the bundle (runtime)`);
+          continue;
+        }
+        const to = real(resolve(workerDir, imp.path));
+        if (to === undefined || !(inside(to, domain) || inside(to, counterpointSrc))) {
+          findings.push(`${input}: imports ${JSON.stringify(spec)}, which resolves to ${imp.path}, outside src/domain and @polyphony/counterpoint (runtime)`);
+        }
+      }
+    }
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+}
+
+function checkTypes(workerDir, domain, findings) {
+  const tsc = join(edgeDir, "node_modules", ".bin", "tsc");
+  let out;
+  try {
+    out = execFileSync(tsc, ["-p", ".", "--explainFiles", "--noEmit", "--pretty", "false"], { cwd: workerDir, encoding: "utf8", stdio: "pipe" });
+  } catch (e) {
+    // Type errors exit non-zero; the file list is still printed (typecheck reports the errors).
+    out = String(e.stdout ?? "");
+  }
+  if (!out.trim()) {
+    findings.push("tsc printed no file list (is tsconfig.json there?)");
+    return;
+  }
+  let target;
+  for (const line of out.split("\n")) {
+    if (line.length > 0 && !/^\s/.test(line)) {
+      target = line.trim();
+      continue;
+    }
+    const m = /via (["'])(.*?)\1 from file '(.*?)'/.exec(line);
+    if (!m || target === undefined) continue;
+    const from = real(resolve(workerDir, m[3]));
+    if (from === undefined || !inside(from, domain)) continue;
+    const to = real(resolve(workerDir, target));
+    if (to === undefined || !(inside(to, domain) || inside(to, counterpointSrc))) {
+      findings.push(`${m[3]}: imports ${JSON.stringify(m[2])}, which resolves to ${target}, outside src/domain and @polyphony/counterpoint (types)`);
+    }
+  }
+}
+
+let bad = 0;
+for (const arg of workerArgs) {
+  const workerDir = realpathSync(arg);
+  const domain = join(workerDir, "src", "domain");
+  const findings = [];
+  if (!existsSync(join(workerDir, "wrangler.jsonc"))) {
+    console.log(`${arg}: skipped (no wrangler.jsonc; the environments check refuses such a Worker)`);
+    continue;
+  }
+  checkPackage(workerDir, findings);
+  checkTsconfig(workerDir, findings);
+  if (existsSync(domain)) {
+    checkRuntime(workerDir, realpathSync(domain), findings);
+    checkTypes(workerDir, realpathSync(domain), findings);
+  }
+  if (findings.length > 0) {
+    bad = 1;
+    console.log(`${arg}: domain imports refused:`);
+    for (const f of findings) console.log(`  ${f}`);
+  } else {
+    console.log(`${arg}: domain imports ok`);
+  }
+}
+process.exit(bad);
