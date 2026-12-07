@@ -117,17 +117,24 @@ export function planWranglerCall(argv, processEnv, facts) {
     const eq = body.indexOf("=");
     const name = eq < 0 ? body : body.slice(0, eq);
     const inline = eq < 0 ? undefined : body.slice(eq + 1);
+    // A value never starts with "-": Wrangler would read it as a second flag
+    // (--message=--temporary reaches wrangler as --message --temporary), so a
+    // refused flag could ride in as a value.
     const takeValue = () => {
-      if (inline !== undefined) return inline;
-      const next = rest[i + 1];
-      if (next === undefined || next.startsWith("-")) return undefined;
-      i++;
-      return next;
+      let v = inline;
+      if (v === undefined) {
+        v = rest[i + 1];
+        if (v === undefined) return { missing: true };
+        i++;
+      }
+      if (v.startsWith("-")) return { error: `${tok}: a value may not start with "-" (${JSON.stringify(v)}): Wrangler would read it as a flag` };
+      return { value: v };
     };
     if ((tok.startsWith("--") && name === "env") || (!tok.startsWith("--") && name === "e")) {
       const v = takeValue();
-      if (v === undefined) return refuse(`${tok} needs a value: --env staging or --env production`);
-      envs.push(v);
+      if (v.error) return refuse(v.error);
+      if (v.missing) return refuse(`${tok} needs a value: --env staging or --env production`);
+      envs.push(v.value);
       continue;
     }
     if (Object.prototype.hasOwnProperty.call(OVERRIDES, name) && !(name in cmd.flags)) {
@@ -142,8 +149,9 @@ export function planWranglerCall(argv, processEnv, facts) {
       flags.push(tok);
     } else {
       const v = takeValue();
-      if (v === undefined) return refuse(`${tok} needs a value`);
-      flags.push(`--${name}`, v);
+      if (v.error) return refuse(v.error);
+      if (v.missing) return refuse(`${tok} needs a value`);
+      flags.push(`--${name}`, v.value);
     }
   }
   if (envs.length === 0) return refuse("--env staging or --env production is required");

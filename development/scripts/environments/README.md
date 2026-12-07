@@ -59,9 +59,10 @@ Each finding names its rule in brackets.
 | `unknown-key` | Anything outside the allowlist | Fails closed: a key nobody has written a rule for doesn't slip through. |
 | `unreadable-config` | `wrangler.jsonc` is strict JSONC: comments and trailing commas only; no duplicate keys, BOM or trailing text | A duplicated `workers_dev` could be read either way. |
 | `other-config-format`, `missing-config`, `component-name` | One `wrangler.jsonc` per Worker directory, under a component name | One file to check. |
-| `wrangler-state` | No tracked `.wrangler/` path under `edge/`; no `.wrangler/deploy/` in a Worker directory | `.wrangler/deploy/config.json` redirects `wrangler deploy` to another, unchecked config. Local `wrangler dev` state (`.wrangler/state`) is fine untracked. |
+| `not-a-directory` | Everything under `edge/workers/` is a real directory: no symlink, no file | A symlinked Worker would be skipped by the check yet followed by the deploy. |
+| `wrangler-state` | No tracked `.wrangler/` path under `edge/`; no `.wrangler/deploy/` in a Worker directory | `.wrangler/deploy/config.json` redirects `wrangler deploy` to another, unchecked config. Local `wrangler dev` state (`.wrangler/state`) is fine untracked. The check looks for `.wrangler/deploy/` only in each Worker's directory; the guard walks up from it to `/`. |
 
-Residual, not checkable offline: a KV id that belongs to a production namespace but appears nowhere else in the repo. INFRA-0004 looks up bound ids' names before a deploy.
+Residual, not checkable offline: a KV `id` or D1 `database_id` that belongs to a production resource but appears nowhere else in the repo (the D1 `database_name` is checked, but the deploy uses the id). INFRA-0004 looks up bound ids' names before a deploy.
 
 ### The allowlist
 
@@ -84,10 +85,10 @@ node -- development/scripts/environments/wrangler.mjs edge/workers/cadence deplo
 Start it with `node --`: without the `--`, Node itself looks for an `--env-file` anywhere in the arguments.
 
 The guard, in order:
-1. refuses a `.wrangler/deploy/config.json` in the Worker's directory or any directory above it;
-2. runs the check over the whole tree and refuses on any finding;
+1. refuses a Worker directory that is a symlink or not a directory, resolves its real path, and refuses a `.wrangler/deploy/config.json` in it or any directory above it;
+2. runs the check over the whole tree, refuses on any finding, and refuses unless the Worker's real path is one of the directories the check read;
 3. refuses `CLOUDFLARE_ENV` if it is set at all, and any call without exactly one `--env staging` or `--env production` (`--env x`, `--env=x`, `-e x`, `-e=x`);
-4. allows only `deploy`, `versions upload`, `versions deploy`, `secret put|bulk|delete|list`, `tail`, `rollback` and `d1 migrations apply`, each with its own short flag list; refuses `preview`, `dev` (local `wrangler dev` is run directly and never with `--remote`), `--`, and every flag that overrides the checked config (`--config`, `--cwd`, `--name`, `--route(s)`, `--env-file`, `--temporary`, provisioning flags, `--var`, `--keep-vars`, and others);
+4. allows only `deploy`, `versions upload`, `versions deploy`, `secret put|bulk|delete|list`, `tail`, `rollback` and `d1 migrations apply`, each with its own short flag list; refuses `preview`, `dev` (local `wrangler dev` is run directly and never with `--remote`), `--`, and every flag that overrides the checked config (`--config`, `--cwd`, `--name`, `--route(s)`, `--env-file`, `--temporary`, provisioning flags, `--var`, `--keep-vars`, and others); refuses any flag value, inline (`--message=--temporary`) or as the next argument, that starts with `-`, since Wrangler would read it as another flag;
 5. refuses a staging or production call while a `.env*` or `.dev.vars*` file is in the Worker's directory or `edge/`;
 6. runs `pnpm exec wrangler` from `edge/` with the caller's command, `--env`, its allowed flags, then `--config <worker>/wrangler.jsonc`, `--no-x-provision --no-x-auto-create`, and `--strict` for `deploy`, and passes wrangler's exit code through.
 

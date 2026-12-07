@@ -307,6 +307,53 @@ given_a_wrangler_call_that_overrides_the_checked_config_when_it_goes_through_the
     then_ "each is refused"
 }
 
+given_a_value_flag_whose_value_is_another_flag_when_it_goes_through_the_guard_then_it_is_refused() {
+    local t w
+    t="$(tree)"
+    w="$t/edge/workers/cadence"
+    given "a value flag whose value starts with -, inline or as the next argument"
+    when "the call goes through the guard"
+    then_ "it is refused: wrangler would read the value as a second flag"
+    expect_refused "may not start with" "$w" deploy --env staging --message=--temporary
+    expect_refused "may not start with" "$w" deploy --env staging --tag=--name=polyphony-cadence-production
+    expect_refused "may not start with" "$w" deploy --env staging '--message=--route=stephengilboy.com/*'
+    expect_refused "may not start with" "$w" deploy --env staging --message=--x-provision
+    expect_refused "may not start with" "$w" deploy --env staging --message --temporary
+    expect_refused "may not start with" "$w" deploy --env staging --message=-c
+    expect_refused "may not start with" "$w" deploy --env staging --message=-
+    expect_refused "may not start with" "$w" versions deploy --env staging --version-id=--name=x
+    expect_refused "may not start with" "$w" tail --env staging --search=--format=pretty
+    expect_refused "may not start with" "$w" deploy --env=--temporary
+    expect_refused "may not start with" "$w" deploy -e --env=production
+}
+
+given_a_symlink_or_file_under_edge_workers_when_the_gate_or_the_guard_runs_then_it_is_refused() {
+    local t elsewhere
+    given "edge/workers/evil, a symlink to an unchecked Worker with workers_dev on"
+    t="$(tree)"
+    elsewhere="$(mktemp -d "$SCRATCH/elsewhere.XXXXXX")"
+    cp -R "$t/edge/workers/motif-echo/." "$elsewhere/"
+    jmut "$elsewhere/wrangler.jsonc" 'c.workers_dev = true'
+    ln -s "$elsewhere" "$t/edge/workers/evil"
+    when "the gate runs"
+    then_ "it fails and names the symlink"
+    expect_finding "$t" not-a-directory "edge/workers/evil"
+    when "a deploy of it goes through the guard"
+    then_ "the guard refuses it before running anything"
+    expect_refused "not a real directory" "$t/edge/workers/evil" deploy --env staging
+
+    given "edge/workers/alias, a symlink to the checked Cadence directory"
+    t="$(tree)"
+    ln -s cadence "$t/edge/workers/alias"
+    expect_finding "$t" not-a-directory "edge/workers/alias"
+    expect_refused "not a real directory" "$t/edge/workers/alias" deploy --env staging
+
+    given "a plain file under edge/workers"
+    t="$(tree)"
+    printf 'x\n' >"$t/edge/workers/notes.txt"
+    expect_finding "$t" not-a-directory "edge/workers/notes.txt"
+}
+
 given_cloudflare_env_set_when_a_call_goes_through_the_guard_then_it_is_refused() {
     local t
     t="$(tree)"
@@ -678,6 +725,8 @@ scenarios=(
     given_a_deployed_binding_with_no_id_or_name_when_the_gate_runs_then_it_fails
     given_a_redirected_deploy_config_when_the_guard_or_the_gate_runs_then_it_refuses
     given_a_wrangler_call_that_overrides_the_checked_config_when_it_goes_through_the_guard_then_it_is_refused
+    given_a_value_flag_whose_value_is_another_flag_when_it_goes_through_the_guard_then_it_is_refused
+    given_a_symlink_or_file_under_edge_workers_when_the_gate_or_the_guard_runs_then_it_is_refused
     given_cloudflare_env_set_when_a_call_goes_through_the_guard_then_it_is_refused
     given_an_env_file_beside_the_worker_when_a_deployed_call_goes_through_the_guard_then_it_is_refused
     given_a_malformed_or_unconventional_config_when_the_gate_runs_then_it_fails

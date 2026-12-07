@@ -2,7 +2,11 @@
 // rules over them (INFRA-0003). The only file-reading part of the checker;
 // shared by check-workers.mjs and the wrangler guard.
 //
-// checkTree(root) -> { workers: number, findings: [{ file, path, rule, message }] }
+// checkTree(root) -> { workers: number, dirs: [realpath], findings: [{ file, path, rule, message }] }
+// dirs lists the real directories it checked, so the guard deploys only one
+// of them. Anything under edge/workers/ that isn't a real directory (a
+// symlink, a file) is a finding: it would be skipped here but could still be
+// handed to the guard or followed by Wrangler.
 
 import { spawnSync } from "node:child_process";
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
@@ -33,14 +37,21 @@ export function checkTree(root) {
   }
 
   const dir = join(root, "edge", "workers");
-  if (!existsSync(dir)) return { workers: 0, findings };
+  if (!existsSync(dir)) return { workers: 0, dirs: [], findings };
   const workers = [];
+  const dirs = [];
   let count = 0;
   for (const entry of readdirSync(dir).sort()) {
     const wdir = join(dir, entry);
-    if (!lstatSync(wdir).isDirectory()) continue;
-    count++;
     const rel = `edge/workers/${entry}`;
+    const st = lstatSync(wdir);
+    if (!st.isDirectory()) {
+      const what = st.isSymbolicLink() ? "a symlink" : "not a directory";
+      add(rel, "", "not-a-directory", `${rel} is ${what}: only real Worker directories may sit under edge/workers/, so the check and the deploy see the same files`);
+      continue;
+    }
+    count++;
+    dirs.push(realpathSync(wdir));
     if (!COMPONENT_RE.test(entry)) {
       add(rel, "", "component-name", `${JSON.stringify(entry)} is not a component name (${COMPONENT_RE.source})`);
       continue;
@@ -73,7 +84,7 @@ export function checkTree(root) {
     workers.push({ file, component: entry, config: parsed.value });
   }
   findings.push(...checkAll(workers));
-  return { workers: count, findings };
+  return { workers: count, dirs, findings };
 }
 
 export function formatFinding(f) {
