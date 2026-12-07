@@ -353,6 +353,12 @@ pub fn check_board(json: &str) -> Result<Board, Vec<RankingError>> {
 
 fn walk_board(p: &mut Problems, v: &J) -> Option<Board> {
     let path = "$";
+    // A Board that isn't an object echoes nothing: the shell could pass the
+    // wrong text here, and a sample of it might be the Owner's SubjectId.
+    if !matches!(v, J::Obj(_)) {
+        p.push(RankingError::new(path, Rule::WrongType));
+        return None;
+    }
     let obj = json::object(
         p,
         v,

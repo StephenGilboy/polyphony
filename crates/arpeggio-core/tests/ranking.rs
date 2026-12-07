@@ -843,6 +843,21 @@ mod security {
     }
 
     #[test]
+    fn given_board_text_that_is_not_an_object_when_checked_then_the_error_holds_no_sample() {
+        let secretish = "q".repeat(43);
+        for v in [json!(secretish), json!([secretish]), json!(7)] {
+            assert_eq!(
+                board_errors(&v),
+                vec![RankingError {
+                    path: "$".into(),
+                    rule: Rule::WrongType,
+                    sample: None
+                }]
+            );
+        }
+    }
+
+    #[test]
     fn given_a_malformed_owner_or_board_id_when_the_error_is_rendered_then_it_holds_no_sample_and_debug_never_shows_the_owner()
      {
         let secretish = format!("{}B", "q".repeat(42)); // spare bits set: invalid
