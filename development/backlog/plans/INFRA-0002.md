@@ -260,3 +260,13 @@ Survey: `origin/main` is now 70205f5 (OVT, D-80..D-89), plus the plan's sources.
 5. **Close the reviewer's-call items.** Use follow-ups, not edits to INFRA-0004 and INFRA-0005's story files. Keep `polyphony-tfstate-<root>-readonly`: API tokens are outside D-46's list and the gate rule, and `polyphony-drift-readonly` is the precedent.
 
 Suggestions: consider taking FU-001 here (the new `infra` step is its natural home). To let this PR merge without waiting for Stephen, D-100's (c)/(d) could move to INFRA-0004's plan, with (a)/(e) kept as security lines.
+
+### Round 2: APPROVE (2026-12-07)
+Survey: `origin/main` 5d24304 (Antiphon D-90..D-99 and FU-090..FU-097, PR #22's shared paths), the other wave-3 branches' plans, and the ANT stories. Every round-1 finding is addressed: no decision is needed now (finding 1 moot), `turnstile` is called by no root and takes a component (2), Q1-Q3 are defaults recorded in Risks (3), the `drift` read-secrets risk is stated with mitigations (4), and follow-ups replace edits to other stories (5). FU-001 taken with a sound plan. Wave-3 overlap: only `check.sh`, `gate.test.sh` and `followups.md`, all shared paths; INFRA-0003 ships `environments/check.sh` with exit 0/1, which this step's "non-zero fails" contract covers. No secrets, emails, ids or limits.
+
+Notes the Implementer applies at build (no re-review):
+1. **State of the world is stale.** Main is 5d24304: Antiphon (D-90..D-99) and PR #22 are merged, so `followups.md` is a shared path. Update the bullet and drop "D-90..D-99 taken by the unmerged Antiphon branch".
+2. **Follow-up numbers.** Use FU-130..FU-139 only (wave-3 block); the nine follow-ups listed fit.
+3. **Antiphon consumers.** ANT-0005 (Email Service send binding, `infra/**`) and ANT-0008 (Antiphon's D1 per environment in OpenTofu) build on this story. Add them to "Later stories", name ANT-0005 beside FER-0003 as an `email` consumer in the Changes row and the Q3 follow-up, and ANT-0008 as a `storage` consumer.
+
+Suggestion: in the advisory re-check at build, also confirm whether 1.13.12 has shipped, and say which pin was chosen and why in the pr-notes.
