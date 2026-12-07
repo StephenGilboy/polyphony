@@ -23,3 +23,5 @@ BLOCKING if any of these fail:
 19. The story file matches what was built: changed acceptance, security, paths and Interface are updated in this PR; no security line dropped.
 20. A change to `requirements/decisions.md` is a new PROPOSED entry, never an edit to an old one; any other change under `requirements/` says why in the PR notes. Either way the PR is flagged for Stephen (D-20, D-41).
 21. For a security story, the code follows the plan's `## Research` findings; any dependency added or upgraded was checked against current advisories, recorded in the plan (D-42).
+
+Copilot also reviews every PR (a repository ruleset requests it on each push; `.github/copilot-instructions.md` points it at this checklist). Its comments are a third input: the Implementer answers each one, fixing it or saying why not in the PR notes, before the code review verdict. They never block a merge on their own.
