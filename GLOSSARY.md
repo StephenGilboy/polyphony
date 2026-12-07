@@ -39,7 +39,7 @@ Each term belongs to a bounded context (D-31): Contract (Counterpoint), Gateway 
 | **Refresh token** | `RefreshToken` | Longer-lived token the client trades for new Access tokens until the Grant expires or is revoked. |
 | **Revocation** | audit entry `revoked` | Ending a Grant before its expiry. Takes effect on the next call (D-09). |
 | **Audit log** | `AuditEntry` | Fermata's append-only record of Grants being granted, refreshed, revoked and expired, and of Owner grants being requested, released, denied or expired (D-26, D-34). Not the Grant's state; the OAuth library's record is. |
-| **Last used** | `last_used_at` | When a Grant's tokens were last accepted by Cadence. Shown to the Grant's Subject and the Owner. |
+| **Last used** | `last_used_at`, `last_used_due` | When a Grant's tokens were last accepted by Cadence. Shown to the Grant's Subject and the Owner. Written at most once a minute (D-09): due when nothing was written, the last write is a minute or more old, or the last write is after now. |
 | **Public scope** | `ScopeSet::public()` | The Scopes any verified Visitor may be granted. |
 | **Private scope** | `Scope::is_private` | A Scope only the Owner may be granted. |
 
@@ -63,10 +63,22 @@ Each term belongs to a bounded context (D-31): Contract (Counterpoint), Gateway 
 | **Tool spec** | `ToolSpec` | One Tool in a Tool manifest: name, description, input JSON Schema and the Scope a caller needs, which belongs to the Tool's own Motif. |
 | **Tool manifest** | `ToolManifest` | A Motif's list of Tool specs, plus the Contract version it was built against. Every Tool is named under the manifest's Motif, once. |
 | **Refused characters** | `refused::REFUSED` | Characters a Tool description or input schema may not hold: invisible, bidi, variation-selector, tag and control characters (one table, from Unicode). |
-| **Tool call** | `ToolCall` | One invocation forwarded from Cadence to a Motif. |
 | **Tool result** | `ToolResult` | What a Motif returns for a Tool call: `ok` with text content, or `err` with a code and message. |
 | **Contract version** | `ContractVersion`, `CONTRACT_VERSION` | The Counterpoint semver a manifest declares. Two Contract versions are compatible when they are in the same compatibility class: equal major from 1.0, equal major and minor for 0.y, identical for 0.0.z. The rule is symmetric (not Cargo's one-way caret). Cadence refuses a Motif whose version is not compatible with its own. |
 | **Visible tools** | `visible_tools` | The Tools a Scope set may see: from manifests with a compatible Contract version, whose required Scope the set allows, in Tool name order. |
+
+## Gateway
+
+Cadence's rules for one Tool call (D-31). Pure functions in Counterpoint (D-24); Cadence only reads, calls and writes.
+
+| Term | Code identifier | Meaning |
+| --- | --- | --- |
+| **Tool call** | `ToolCall` | One invocation forwarded from Cadence to a Motif. |
+| **Binding name** | `motif_for_binding` | The name of a Motif's service binding in Cadence: `MOTIF_` and the upper-case form of the Motif id, exactly (`MOTIF_ECHO` is `echo`). Any other spelling is refused, never normalised; `MOTIF_CADENCE` is refused because `cadence` is Cadence's own (D-61). |
+| **Bound Motifs** | `BoundMotifs` | The Motifs Cadence can route to, each with the one Tool manifest it accepted: its Motif must be the binding's, its Contract version compatible, its Motif id not already bound. A refused manifest skips that Motif only (D-60). |
+| **Route** | `BoundMotifs::route` | Finding the bound Motif and Tool spec for a Tool name: the Motif id before the dot (D-17), then the Tool in that Motif's accepted manifest, both exact. An unbound Motif and an unlisted Tool get the same answer, `UnknownTool`. |
+| **Call context** | `CallContext` | What Cadence knows about a call before issuing claims: its Issuer, the token's Subject, Grant and Scopes, and the request id. Never the client's token itself. |
+| **Claims for a call** | `BoundMotifs::claims_for_call`, `CLAIM_LIFETIME_SECS` | The Scope claims Cadence issues for one Tool call: after routing (`UnknownTool`) and the Scope check (`ScopeNotGranted`, naming the required Scope), audience the routed Motif, Scopes the token's Scopes of that Motif only, lifetime 30 seconds. |
 
 ## Ranking
 

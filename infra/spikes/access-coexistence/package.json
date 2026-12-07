@@ -1,0 +1,12 @@
+{
+  "name": "access-coexistence-spike",
+  "private": true,
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "description": "INFRA-0005's OQ-14 probe kit: a probe Worker behind Access and the scripts Stephen runs. Not part of the edge workspace.",
+  "type": "module",
+  "devDependencies": {
+    "@cloudflare/workers-oauth-provider": "1.4.0",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "wrangler": "4.171.0"
+  }
+}

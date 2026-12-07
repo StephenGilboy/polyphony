@@ -1,7 +1,11 @@
 //! Why a Counterpoint value was refused.
 
+use schemars::JsonSchema;
+use serde::Serialize;
+
 use crate::ids::{KeyId, MotifId, ToolName};
 use crate::scope::Scope;
+use crate::version::ContractVersion;
 
 /// The most characters of a refused name an error echoes back.
 pub const MAX_ECHO_CHARS: usize = 64;
@@ -16,7 +20,13 @@ pub const MAX_ECHO_CHARS: usize = 64;
 /// a token or a slice of one must not reach a log. Scope-claim refusals never
 /// carry claim content beyond Motif ids, Scopes and vetted key ids, nor any
 /// payload or key bytes.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+///
+/// On the wire (CTR-0003: the WASM wrapper hands errors to TypeScript) each
+/// error is `{"type": "<Variant>", "detail": ...}`, the detail being what
+/// the variant already holds and nothing more; a variant with nothing has
+/// no detail.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error, Serialize, JsonSchema)]
+#[serde(tag = "type", content = "detail")]
 #[non_exhaustive]
 pub enum CounterpointError {
     /// A name we choose (`MotifId`, `ToolName`, `Verb`, `Scope`, `KeyId`,
@@ -161,10 +171,40 @@ pub enum CounterpointError {
     /// A time is above `UnixSeconds::MAX` (2^53 - 1).
     #[error("time out of range")]
     TimeOutOfRange,
+    /// No bound Motif's accepted manifest lists this Tool. The same refusal
+    /// whether the Tool's Motif is not bound or its manifest doesn't list the
+    /// Tool, so it doesn't tell which Motifs are bound.
+    #[error("unknown tool {0}")]
+    UnknownTool(ToolName),
+    /// A Tool manifest names another Motif than the binding it came from.
+    #[error("manifest for motif {manifest} came from binding {binding}")]
+    ManifestMotifMismatch {
+        /// The Motif id of the binding.
+        binding: MotifId,
+        /// The Motif id the manifest names.
+        manifest: MotifId,
+    },
+    /// A Tool manifest's Contract version is not compatible with
+    /// `CONTRACT_VERSION`.
+    #[error("motif {motif} speaks contract {theirs}, not compatible with {ours}")]
+    IncompatibleContract {
+        /// The Motif.
+        motif: MotifId,
+        /// The manifest's Contract version.
+        theirs: ContractVersion,
+        /// This build's Contract version.
+        ours: ContractVersion,
+    },
+    /// A Motif id is already bound to an accepted manifest.
+    #[error("motif {0} is already bound")]
+    MotifAlreadyBound(MotifId),
+    /// A Motif id is reserved for Cadence's own Tools (D-61).
+    #[error("motif {0} is reserved")]
+    ReservedMotif(MotifId),
 }
 
 /// What kind of JSON error made a Tool manifest malformed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
 pub enum JsonErrorCategory {
     /// Not valid JSON.
     Syntax,

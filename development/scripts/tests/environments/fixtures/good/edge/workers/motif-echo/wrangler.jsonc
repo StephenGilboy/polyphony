@@ -1,0 +1,23 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "polyphony-motif-echo-local",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-30",
+  "workers_dev": false,
+  "preview_urls": false,
+  "vars": { "POLYPHONY_ENVIRONMENT": "local" },
+  "env": {
+    "staging": {
+      "name": "polyphony-motif-echo-staging",
+      "workers_dev": false,
+      "preview_urls": false,
+      "vars": { "POLYPHONY_ENVIRONMENT": "staging" }
+    },
+    "production": {
+      "name": "polyphony-motif-echo-production",
+      "workers_dev": false,
+      "preview_urls": false,
+      "vars": { "POLYPHONY_ENVIRONMENT": "production" }
+    }
+  }
+}

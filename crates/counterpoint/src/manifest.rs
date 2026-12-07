@@ -71,8 +71,8 @@ impl ToolSpec {
     ///   refused character other than tab and newline;
     /// - `required_scope` must belong to the Tool's Motif (`ScopeOutsideMotif`).
     ///
-    /// The schema is walked with an explicit stack, so a caller-built
-    /// `Value` of any depth is refused without recursion.
+    /// The schema is walked with an explicit stack, so for a caller-built
+    /// `Value` of any depth the check itself does not recurse.
     pub fn new(
         name: ToolName,
         description: String,
@@ -240,6 +240,9 @@ impl ToolManifest {
     /// A Tool manifest. Each Tool in turn must be named under `motif`
     /// (`ToolOutsideMotif`) and not repeat an earlier Tool's name
     /// (`DuplicateTool`).
+    ///
+    /// The [`MAX_MANIFEST_BYTES`] limit is [`ToolManifest::from_json`]'s: a
+    /// manifest built in code is not size-checked here.
     pub fn new(
         motif: MotifId,
         contract: ContractVersion,
@@ -495,9 +498,12 @@ impl<'de> Visitor<'de> for StrictVisitor {
     }
 
     fn visit_f64<E: de::Error>(self, v: f64) -> Result<StrictValue, E> {
-        Ok(StrictValue::plain(
-            serde_json::Number::from_f64(v).map_or(Value::Null, Value::Number),
-        ))
+        // serde_json's text parser refuses numbers out of f64's range itself,
+        // so this refusal is for any other deserializer: a non-finite number
+        // has no JSON form and is never quietly turned into null.
+        serde_json::Number::from_f64(v)
+            .map(|n| StrictValue::plain(Value::Number(n)))
+            .ok_or_else(|| E::custom("non-finite number"))
     }
 
     fn visit_str<E: de::Error>(self, v: &str) -> Result<StrictValue, E> {
@@ -552,14 +558,39 @@ impl<'de> Visitor<'de> for StrictVisitor {
 
 #[cfg(test)]
 mod tests {
-    use super::{LEVELS_ABOVE_SCHEMA, MAX_SCHEMA_DEPTH, scan_nesting};
+    use super::{LEVELS_ABOVE_SCHEMA, MAX_SCHEMA_DEPTH, StrictVisitor, scan_nesting};
     use proptest::prelude::*;
+    use serde::de::Visitor;
     use serde_json::Value;
 
     const LIMIT: usize = MAX_SCHEMA_DEPTH + LEVELS_ABOVE_SCHEMA;
 
     fn deep(n: usize) -> String {
         "[".repeat(n)
+    }
+
+    #[test]
+    fn a_non_finite_number_is_refused_not_turned_into_null() {
+        for v in [f64::INFINITY, f64::NEG_INFINITY, f64::NAN] {
+            assert!(
+                StrictVisitor.visit_f64::<serde_json::Error>(v).is_err(),
+                "{v}"
+            );
+        }
+        let finite = StrictVisitor.visit_f64::<serde_json::Error>(1.5).unwrap();
+        assert_eq!(finite.value, serde_json::json!(1.5));
+    }
+
+    #[test]
+    fn a_number_out_of_range_in_manifest_text_is_malformed() {
+        let json = format!(
+            r#"{{"motif":"echo","contract":"{}","tools":[{{"name":"echo.say","description":"Say.","input_schema":{{"type":"object","default":1e400}},"required_scope":"echo:read"}}]}}"#,
+            crate::CONTRACT_VERSION
+        );
+        assert!(matches!(
+            crate::ToolManifest::from_json(&json),
+            Err(crate::CounterpointError::MalformedManifest { .. })
+        ));
     }
 
     #[test]

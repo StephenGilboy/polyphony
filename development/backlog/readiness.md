@@ -20,12 +20,16 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | 3 | PLAT-0004 Worktree and review-and-merge scripts | PLAT-0002, PLAT-0003 and PLAT-0005 merged |
 | 4 | ANT-0001 Contact core - Message validation, intake, triage check, priority policy, notification plan, flood mode and retention | CTR-0001 and ARP-0001 merged |
 | 4 | CTR-0004 Counterpoint call rules - routing, manifest checks and claim issuing | CTR-0002 merged |
-| 4 | INFRA-0004 Deploy pipeline - main to staging, live checks, approved promotion to production | INFRA-0002 and INFRA-0003 merged |
+| 4 | INFRA-0004 Deploy pipeline - main to staging, live checks, approved promotion to production | INFRA-0002, INFRA-0003 and ACC-0001 merged |
 | 4 | INFRA-0005 Staging behind Cloudflare Access, with CI service tokens | INFRA-0002 merged; OQ-14 open |
-| 5 | CTR-0003 Counterpoint for Workers - WASM wrapper and generated TS types | CTR-0004 and INFRA-0003 merged |
+| 5 | CTR-0003 Counterpoint for Workers - WASM wrapper and generated TS types | CTR-0004, INFRA-0003, INFRA-0002 and ACC-0001 merged |
+| 6 | CTR-0005 Counterpoint access policy - Public and Private scopes, grantable Scopes, the Owner and Subject derivation | CTR-0004 and CTR-0003 merged |
 | 6 | MOT-0001 Echo - the "Hello, World!" Motif and Motif template | CTR-0003 merged |
 | 7 | CAD-0002 Cadence walking skeleton - MCP endpoint to Echo over a service binding | CTR-0003, MOT-0001, INFRA-0003, INFRA-0004 and INFRA-0005 merged |
+| 7 | FER-0001 Fermata Worker and its access rules - Subjects, Sign-in link and Grant lifetimes | CTR-0005 merged; OQ-03 open |
+| 8 | FER-0002 Fermata storage - Subjects, last-used and the Audit log in D1 | FER-0001 and INFRA-0005 merged |
 | 8 | OPS-0003 Live checks - smoke and attacker scenarios against a deployed environment | INFRA-0004, INFRA-0005 and CAD-0002 merged |
+| 9 | FER-0004 Fermata as the OAuth authorization server - metadata, clients, tokens and the TokenAuthority entrypoint | FER-0002, INFRA-0004 and OPS-0003 merged |
 | unplaced | ACC-0002 Live regions, forms and ARIA snapshots in the testkit, with a virtual screen reader | ACC-0001 merged |
 | unplaced | ACC-0003 Real screen readers on hosted runners - VoiceOver and NVDA, nightly and on page changes | ACC-0002 and INFRA-0004 merged |
 | unplaced | ACC-0004 Live sweeps - the testkit against staging before promotion, and production daily | ACC-0003 and OPS-0003 merged |
@@ -34,60 +38,73 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | ANT-0003 Antiphon Worker - intake, send and my_messages under antiphon:send | ANT-0002 and MOT-0001 merged |
 | unplaced | ANT-0004 Triage - the Queue consumer, Workers AI in JSON mode and the daily cap | ANT-0003 merged |
 | unplaced | ANT-0005 Notifications - the Owner's email, Digests and flood mode | ANT-0004 merged |
-| unplaced | ANT-0006 The Owner's switchboard Tools and the Vocabulary | ANT-0003 and CTR-0005 (not yet written) merged |
+| unplaced | ANT-0006 The Owner's switchboard Tools and the Vocabulary | ANT-0003 and CTR-0005 merged |
 | unplaced | ANT-0007 Retention, the daily purge and Antiphon's side of Forget me | ANT-0003 merged |
-| unplaced | ANT-0008 Antiphon behind Cadence on staging, deployed by the pipeline, with live checks | ANT-0005, ANT-0006, CAD-0003 (not yet written), OPS-0003 and FER-0007 merged |
+| unplaced | ANT-0008 Antiphon behind Cadence on staging, deployed by the pipeline, with live checks | ANT-0005, ANT-0006, CAD-0003, OPS-0003 and FER-0007 merged |
 | unplaced | ARP-0002 arpeggio-wasm and the TS binding the Worker uses | ARP-0001, CTR-0003 and MOT-0001 merged |
 | unplaced | ARP-0003 Arpeggio Worker - public Boards and try-your-own ranking under arpeggio:read | ARP-0002 and MOT-0001 merged |
-| unplaced | ARP-0004 The Owner's Tools - Boards, Rubrics, Options, scores, publishing and private reads | ARP-0003 and CTR-0005 (not yet written) merged |
-| unplaced | ARP-0005 Arpeggio behind Cadence on staging, deployed by the pipeline, with live checks | ARP-0004, CAD-0003 (not yet written), OPS-0003 and FER-0007 merged |
+| unplaced | ARP-0004 The Owner's Tools - Boards, Rubrics, Options, scores, publishing and private reads | ARP-0003 and CTR-0005 merged |
+| unplaced | ARP-0005 Arpeggio behind Cadence on staging, deployed by the pipeline, with live checks | ARP-0004, CAD-0003, OPS-0003 and FER-0007 merged |
 | unplaced | ARP-0006 Scoring consistency eval - the scoring skill, a synthetic sample, 20 runs, published results | ARP-0003 merged |
+| unplaced | CAD-0003 Cadence as OAuth resource server - protected resource metadata, audience check, TokenAuthority backed by Fermata | CAD-0002, FER-0004, CTR-0005 and INFRA-0003 merged |
+| unplaced | CAD-0004 Per-Grant rate limits and last-used recording | CAD-0003, FER-0002 and FER-0004 merged |
+| unplaced | CAD-0005 First production deploy of the MCP endpoint, approved by the Owner after staging's live checks (human-gated) | CAD-0003, CAD-0004, FER-0006, FER-0007, FER-0008, FER-0009, FER-0010, TON-0005, OPS-0003 and INFRA-0004 merged |
 | unplaced | CAD-0006 Motif registry - a Durable Object and a scheduled probe | CTR-0007 and CAD-0002 merged |
 | unplaced | CAD-0007 Registry on the call path - fail fast and skip a failing manifest | CAD-0006 merged |
-| unplaced | CAD-0008 Cadence's own Tools - Motif status and the Owner's Disable | CAD-0007, CAD-0003 (not yet written), CTR-0005 (not yet written), CTR-0008 and FER-0009 merged |
+| unplaced | CAD-0008 Cadence's own Tools - Motif status and the Owner's Disable | CAD-0007, CAD-0003, CTR-0005, CTR-0008 and FER-0009 merged |
 | unplaced | CAD-0009 Cadence serves Motif views - MCP Apps through the gateway | CTR-0008, CTR-0003 and CAD-0007 merged |
-| unplaced | CTR-0007 Motif health rules - states, circuit breaker and what is routable | CTR-0004 merged |
-| unplaced | CTR-0008 Contract for Motif views - UI resources, _meta.ui and their checks | CTR-0004 merged |
-| unplaced | FER-0007 Owner Grants are held until confirmed with a TOTP code | FER-0003 (not yet written), FER-0004 (not yet written), CTR-0005 (not yet written) and ACC-0002 merged |
+| unplaced | CTR-0007 Motif health rules - states, circuit breaker and what is routable | CTR-0004 and CTR-0005 merged |
+| unplaced | CTR-0008 Contract for Motif views - UI resources, _meta.ui and their checks | CTR-0004, CTR-0005 and CTR-0007 merged |
+| unplaced | FER-0003 Sign-in - Turnstile, email, a single-use Sign-in link and the consent screen | FER-0004, ACC-0001, ACC-0002 and OVT-0001 merged; OQ-04 open; OQ-05 open |
+| unplaced | FER-0005 Grants page - see and revoke your own Grants; the Owner sees all | FER-0003 and ACC-0002 merged |
+| unplaced | FER-0006 Security review of Fermata and Cadence's token path, and an attack pass on staging | FER-0007, FER-0008, FER-0009, FER-0010, CAD-0003, CAD-0004 and OPS-0003 merged |
+| unplaced | FER-0007 Owner Grants are held until confirmed with a TOTP code | FER-0003, FER-0004, CTR-0005 and ACC-0002 merged |
 | unplaced | FER-0008 Offline backup codes stand in for the Owner's TOTP code | FER-0007 and ACC-0002 merged |
-| unplaced | FER-0009 Panic button - Lockdown revokes every Grant and stops all calls | FER-0005 (not yet written), FER-0007 and CAD-0003 (not yet written) merged |
-| unplaced | FER-0010 Visitor data retention and Forget me | FER-0002 (not yet written) and FER-0005 (not yet written) merged |
+| unplaced | FER-0009 Panic button - Lockdown revokes every Grant and stops all calls | FER-0005, FER-0007, FER-0008 and CAD-0003 merged |
+| unplaced | FER-0010 Visitor data retention and Forget me | FER-0002, FER-0005 and FER-0009 merged |
 | unplaced | FUG-0001 Publishing core - Blocks, the Markdown subset, Posts, Notes, the Post index and the public frame | CTR-0001 and ANT-0001 merged |
 | unplaced | FUG-0002 fugue-wasm and the TS binding the Worker uses | FUG-0001, FUG-0013, CTR-0003 and MOT-0001 merged |
 | unplaced | FUG-0003 Fugue Worker - reading Tools over signed Post versions and the Post index | FUG-0002 and MOT-0001 merged |
 | unplaced | FUG-0004 Publish command for Posts - validated, signed, idempotent; staging then production | FUG-0003, TON-0003 and INFRA-0004 merged |
 | unplaced | FUG-0005 Responses, Reactions and Votes under fugue:respond | FUG-0004 merged |
 | unplaced | FUG-0006 Moderation - the Queue consumer, two no-Tool models, Dispositions, muting, the cap and the eval set | FUG-0005 merged |
-| unplaced | FUG-0007 Stephen's Tools - Responses, featuring, muting, Notes and the daily Digest | FUG-0006 and CTR-0005 (not yet written) merged |
+| unplaced | FUG-0007 Stephen's Tools - Responses, featuring, muting, Notes and the daily Digest | FUG-0006 and CTR-0005 merged |
 | unplaced | FUG-0008 Views - the post view and the responses view as MCP Apps | FUG-0009, MUI-0001, CTR-0008 and ACC-0002 merged |
 | unplaced | FUG-0009 Retention, the daily purge and Fugue's side of Forget me | FUG-0007 merged |
 | unplaced | FUG-0010 Overture's reading pages, feeds and robots.txt | FUG-0012, OVT-0007 and OVT-0008 merged |
-| unplaced | FUG-0011 Fugue behind Cadence on staging, deployed by the pipeline, with live checks | FUG-0004, FUG-0008, FUG-0010, CAD-0003 (not yet written), OPS-0003 and FER-0007 merged |
-| unplaced | FUG-0012 Cadence's PublicChat methods for Fugue - a read-only reader for pages and the click-only writes | FUG-0005, OVT-0003 and CTR-0005 (not yet written) merged |
+| unplaced | FUG-0011 Fugue behind Cadence on staging, deployed by the pipeline, with live checks | FUG-0004, FUG-0008, FUG-0010, CAD-0003, OPS-0003 and FER-0007 merged |
+| unplaced | FUG-0012 Cadence's PublicChat methods for Fugue - a read-only reader for pages and the click-only writes | FUG-0005, OVT-0003 and CTR-0005 merged |
 | unplaced | FUG-0013 Publishing core for readers' words - Responses, the Disposition policy, featuring, limits, Reactions, Votes, the Feed cursor and retention | FUG-0001 merged |
 | unplaced | MUI-0001 The view bridge and Echo's view, the template for every Motif view | CAD-0009, MOT-0001 and ACC-0001 merged |
 | unplaced | MUI-0002 The Motif status view | MUI-0001 and CAD-0008 merged |
 | unplaced | OPS-0001 Rotate Cadence's claim signing key without dropping calls | CAD-0002 merged |
 | unplaced | OPS-0002 Quarterly and on-advisory security research refresh | CAD-0002 merged |
+| unplaced | OPS-0004 Observability and alerts - logs without personal data, error and spend alerts to the Owner | INFRA-0004 and INFRA-0005 merged |
+| unplaced | OPS-0005 Backups and restore - scheduled exports, a restore drill on staging, and backups that respect Forget me | INFRA-0004 and FER-0002 merged |
+| unplaced | OPS-0006 Incident runbooks - what to do when something leaks, floods or costs too much | INFRA-0002 merged |
+| unplaced | OPS-0007 Rotate every other secret on a schedule - API and service tokens, Turnstile, peppers, the state passphrase | INFRA-0004, INFRA-0005 and FER-0001 merged |
+| unplaced | OPS-0008 One spend ceiling for every model call, shared across the chat and every Motif | CAD-0002 and OPS-0004 merged |
 | unplaced | OVT-0001 Overture Worker, the home page and Markdown twins | INFRA-0001, INFRA-0003 and ACC-0001 merged |
-| unplaced | OVT-0002 Agent discovery - llms.txt, AI Catalog and MCP Server Card | OVT-0001 and CAD-0003 (not yet written) merged |
-| unplaced | OVT-0003 Cadence's PublicChat entrypoint, fixed to the Public scope | CAD-0003 (not yet written), CAD-0004 (not yet written) and CTR-0005 (not yet written) merged |
+| unplaced | OVT-0002 Agent discovery - llms.txt, AI Catalog and MCP Server Card | OVT-0001 and CAD-0003 merged |
+| unplaced | OVT-0003 Cadence's PublicChat entrypoint, fixed to the Public scope | CAD-0003, CAD-0004 and CTR-0005 merged |
 | unplaced | OVT-0004 The connection page, with Scopes and Tools read live | OVT-0001, OVT-0003 and ACC-0001 merged |
 | unplaced | OVT-0005 Chat service - sessions, limits, the daily cap and the Tool loop | OVT-0003 merged |
 | unplaced | OVT-0006 Chat page - model picker, streaming and safe rendering | OVT-0005 and ACC-0002 merged |
 | unplaced | OVT-0007 Overture on staging and production, with live checks (human-gated) | OVT-0006, INFRA-0004, INFRA-0005, OPS-0003, TON-0005 and ACC-0004 merged |
 | unplaced | OVT-0008 Motif UIs in the chat, as an MCP Apps host | OVT-0006 and ACC-0002 merged |
+| unplaced | PLAT-0006 Hosts and the Owner's identity are deploy config, and a check keeps them out of code | INFRA-0003 merged |
+| unplaced | PLAT-0007 Dependency advisories fail the gate | ACC-0001 merged |
 | unplaced | TON-0001 Profile document - schema, validation, sources and section answers | MOT-0001 merged |
 | unplaced | TON-0002 Tonic Worker - verified Tool calls over the current signed Profile version | TON-0001, CTR-0003 and MOT-0001 merged |
 | unplaced | TON-0003 Publish command - validated, signed, idempotent; promote, roll back and withdraw | TON-0002, INFRA-0002, INFRA-0003 and INFRA-0004 merged |
 | unplaced | TON-0004 tonic.search - find items by words | TON-0001 and TON-0002 merged |
-| unplaced | TON-0005 Tonic behind Cadence on staging, deployed by the pipeline, with live checks | TON-0002, TON-0003, CAD-0003 (not yet written), CTR-0005 (not yet written) and OPS-0003 merged |
+| unplaced | TON-0005 Tonic behind Cadence on staging, deployed by the pipeline, with live checks | TON-0002, TON-0003, CAD-0003, CTR-0005 and OPS-0003 merged |
 | unplaced | TON-0006 Public GitHub projects feed | TON-0002 and TON-0005 merged |
-| planned | CAD-0003, CAD-0004, CAD-0005, CTR-0005, CTR-0006, FER-0001, FER-0002, FER-0003, FER-0004, FER-0005, FER-0006 | story not yet written |
+| planned | CTR-0006 | story not yet written |
 
 <!-- backlog-lint:end -->
 
-Beyond the table: CTR-0005 access policy, the FER epic (FER-0007..0010 already written), then CAD-0003..0005, TON, OVT and ARP, written from the epic outlines.
+Beyond the table: every planned Cadence, Counterpoint and Fermata story is written (2026-12-07 gap review). CTR-0006 (release tagging for private repos) waits for OQ-06.
 
 At most two implementers at once (AGENTS.md), so waves 2 to 4 run two stories at a time; the INFRA stories touch no Counterpoint paths, so they fill the second slot while the Counterpoint chain runs one at a time.
 

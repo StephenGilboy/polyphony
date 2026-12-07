@@ -17,7 +17,7 @@ paths:
   - crates/counterpoint/tests/contract.rs
   - crates/counterpoint/schema/**
   - GLOSSARY.md
-depends_on: [CTR-0004]
+depends_on: [CTR-0004, CTR-0005, CTR-0007]
 decisions: [D-62, D-63, D-17, D-24, D-32, D-35, D-42]
 blocked_by_oq: []
 acceptance:

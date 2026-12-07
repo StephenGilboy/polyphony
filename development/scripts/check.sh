@@ -20,7 +20,7 @@ cd "$ROOT"
 # shellcheck source=development/scripts/lib/tools.sh
 source "$ROOT/development/scripts/lib/tools.sh"
 
-STEPS=(pins fetch tools backlog fmt clippy test doc wasm32 edge-scripts edge-typecheck edge-lint edge-test workflows shellcheck infra secrets suites)
+STEPS=(pins fetch tools backlog fmt clippy test doc wasm32 edge-wasm edge-scripts edge-typecheck edge-gen edge-lint edge-test a11y workflows shellcheck infra secrets suites)
 FAST_SKIPS=(doc wasm32)
 NETWORK_STEPS=(fetch tools)
 BIN="$ROOT/target/gate/bin"
@@ -128,6 +128,7 @@ PY
 
 step_tools() {
     fetch_tools "$ROOT"
+    fetch_browsers "$ROOT"
 }
 
 # The backlog lint (PLAT-0003): stories, plans and the generated table in
@@ -157,6 +158,47 @@ step_wasm32() {
     cargo build --target wasm32-unknown-unknown --locked "${args[@]}"
 }
 
+# Counterpoint for Workers (CTR-0003): only counterpoint-wasm may turn on
+# Counterpoint's edge feature (its post-signature checks are safe only after
+# Web Crypto verified the signature, FU-111); then the release WASM build and
+# the pinned wasm-bindgen CLI's glue, which edge/packages/counterpoint loads
+# (git-ignored, rebuilt every run). Not skipped by --fast: the edge
+# typecheck and tests need it.
+COUNTERPOINT_WASM_OUT=edge/packages/counterpoint/wasm
+
+edge_feature_check() {
+    cargo metadata --offline --no-deps --format-version 1 | node -e '
+      let s=""; process.stdin.on("data",d=>s+=d).on("end",()=>{
+        const m=JSON.parse(s); let bad=false;
+        for (const p of m.packages) {
+          if (p.name === "counterpoint-wasm") continue;
+          const why=[];
+          for (const d of p.dependencies) {
+            if (d.name !== "counterpoint" || !(d.features||[]).includes("edge")) continue;
+            // Counterpoint'"'"'s own tests turn it on through a dev self-reference.
+            if (p.name === "counterpoint" && d.kind === "dev") continue;
+            why.push("a dependency");
+          }
+          for (const [f, list] of Object.entries(p.features||{})) {
+            if (list.some(x => /^counterpoint\??\/edge$/.test(x))) why.push("feature " + f);
+          }
+          if (why.length) { bad=true; console.log(p.name + " enables counterpoint'"'"'s edge feature (" + why.join(", ") + "); only counterpoint-wasm may (FU-111)"); }
+        }
+        process.exit(bad?1:0);
+      });'
+}
+
+step_edge_wasm() {
+    edge_feature_check
+    need_tool wasm-bindgen
+    tool_ok "$ROOT" wasm-bindgen
+    cargo build -p counterpoint-wasm --release --target wasm32-unknown-unknown --locked
+    rm -rf "${ROOT:?}/$COUNTERPOINT_WASM_OUT"
+    "$BIN/wasm-bindgen" --target web --experimental-reset-state-function \
+        --out-dir "$ROOT/$COUNTERPOINT_WASM_OUT" \
+        "$ROOT/target/wasm32-unknown-unknown/release/counterpoint_wasm.wasm"
+}
+
 step_edge_scripts() {
     local pkgs bad=0 d
     pkgs="$(edge_packages)"
@@ -175,6 +217,13 @@ step_edge_scripts() {
 step_edge_typecheck() {
     [[ -n "$(edge_packages)" ]] || { echo "nothing to do (no edge packages yet)"; return 0; }
     (cd "$ROOT/edge" && pnpm -r run typecheck)
+}
+
+# Generated TypeScript (CTR-0003) must equal what the JSON Schemas give:
+# every package's gen:check, where it has one.
+step_edge_gen() {
+    [[ -n "$(edge_packages)" ]] || { echo "nothing to do (no edge packages yet)"; return 0; }
+    (cd "$ROOT/edge" && pnpm -r --if-present run gen:check)
 }
 
 EDGE_SOURCE_RE='\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$'
@@ -253,9 +302,53 @@ step_edge_lint() {
     return "$bad"
 }
 
+# The Workers pool (CTR-0003) talks to workerd over loopback. A fresh
+# network namespace (CI's `unshare -rn`) has loopback down; bring it up so
+# the offline steps run there too. Loopback reaches nothing outside the
+# machine. On a host where it is already up this does nothing.
+loopback_up() {
+    python3 -I - <<'PY'
+import fcntl, socket, struct
+SIOCGIFFLAGS, SIOCSIFFLAGS, IFF_UP = 0x8913, 0x8914, 0x1
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+ifr = struct.pack("16sH14s", b"lo", 0, b"")
+flags = struct.unpack("16sH14s", fcntl.ioctl(s, SIOCGIFFLAGS, ifr))[1]
+if not flags & IFF_UP:
+    fcntl.ioctl(s, SIOCSIFFLAGS, struct.pack("16sH14s", b"lo", flags | IFF_UP, b""))
+    print("  loopback was down (a fresh network namespace); brought it up")
+PY
+}
+
 step_edge_test() {
     [[ -n "$(edge_packages)" ]] || { echo "nothing to do (no edge packages yet)"; return 0; }
+    loopback_up
     (cd "$ROOT/edge" && pnpm -r run test)
+}
+
+# The a11y step (ACC-0001, D-121 layer 2): every edge package's a11y script
+# (Playwright over its page registry), offline, with the browsers the tools
+# step installed and verified. Fails closed: a package with a page registry
+# and no a11y script is refused before any browser is looked at.
+step_a11y() {
+    local pkgs d bad=0 any=0 has dl trees
+    pkgs="$(edge_packages)"
+    [[ -n "$pkgs" ]] || { echo "nothing to do (no edge packages yet)"; return 0; }
+    while read -r d; do
+        has="$(node -e 'const s=(require(process.argv[1]+"/package.json").scripts)||{};process.stdout.write(typeof s.a11y==="string"&&s.a11y.trim()?"yes":"no")' "$d")"
+        if [[ "$has" == yes ]]; then
+            any=1
+        elif [[ -f "$d/src/domain/pages.ts" ]]; then
+            echo "$(basename "$d"): has src/domain/pages.ts but no a11y script"
+            bad=1
+        fi
+    done <<<"$pkgs"
+    ((bad == 0)) || return 1
+    ((any)) || { echo "nothing to do (no package has an a11y script)"; return 0; }
+    read -r dl trees <<<"$(browsers_dirs "$ROOT")"
+    mkdir -p "$ROOT/target/browsers"
+    browsers_current_plan "$ROOT"
+    browsers_ok "$ROOT/target/browsers/plan" "$dl" "$trees"
+    (cd "$ROOT/edge" && PLAYWRIGHT_BROWSERS_PATH="$trees" PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 pnpm -r run a11y)
 }
 
 # Every file directly under .github/workflows/, whatever its extension or

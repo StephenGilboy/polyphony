@@ -1,0 +1,153 @@
+//! The Gateway's call rules (CTR-0004): binding names, Bound Motifs,
+//! routing, claims for a call, last-used. Tools are named, never passed as a
+//! spec, so the shell can't hand in a spec routing didn't return (FU-140).
+
+use counterpoint::{
+    BoundMotifs, CallContext, CounterpointError, GrantId, Issuer, MotifId, RequestId, ScopeClaims,
+    ScopeSet, SubjectId, ToolManifest, ToolName, ToolSpec,
+};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use wasm_bindgen::prelude::wasm_bindgen;
+
+use crate::envelope::{answer, unix_seconds};
+
+/// The Motif id a binding name stands for (`MOTIF_ECHO` is `echo`).
+#[wasm_bindgen]
+pub fn motif_for_binding(name: &str) -> String {
+    answer(counterpoint::motif_for_binding(name))
+}
+
+/// Whether last-used is due again: `last_written` and `now` in Unix seconds,
+/// whole numbers only.
+#[wasm_bindgen]
+pub fn last_used_due(last_written: Option<f64>, now: f64) -> String {
+    answer(due(last_written, now))
+}
+
+fn due(last_written: Option<f64>, now: f64) -> Result<bool, CounterpointError> {
+    let last = last_written.map(unix_seconds).transpose()?;
+    Ok(counterpoint::last_used_due(last, unix_seconds(now)?))
+}
+
+/// Call context as it travels from the Gateway's shell: Cadence's own facts
+/// about a Tool call, never the client's token. Every field goes through
+/// Counterpoint's own parser.
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(rename = "CallContext")]
+pub struct CallContextWire {
+    /// Cadence's issuer in this environment, from config (D-104).
+    #[schemars(with = "Issuer")]
+    pub issuer: String,
+    /// Who the token acts for.
+    #[schemars(with = "SubjectId")]
+    pub subject: String,
+    /// The Grant the token belongs to.
+    #[schemars(with = "GrantId")]
+    pub grant: String,
+    /// Every Scope the token holds, of any Motif, as the OAuth scope string
+    /// (space-separated, ascending, each once).
+    pub token_scopes: String,
+    /// The request the call belongs to.
+    #[schemars(with = "RequestId")]
+    pub request: String,
+}
+
+impl CallContextWire {
+    fn parse(json: &str) -> Result<CallContext, CounterpointError> {
+        let wire: CallContextWire = serde_json::from_str(json).map_err(|_| {
+            CounterpointError::MalformedClaims("call context is not of the right shape")
+        })?;
+        Ok(CallContext {
+            issuer: Issuer::try_from(wire.issuer)?,
+            subject: SubjectId::try_from(wire.subject)?,
+            grant: GrantId::try_from(wire.grant)?,
+            token_scopes: ScopeSet::parse_oauth_string(&wire.token_scopes)?,
+            request: RequestId::try_from(wire.request)?,
+        })
+    }
+}
+
+/// A routed Tool: its Motif and its spec.
+#[derive(Serialize)]
+struct Routed<'a> {
+    motif: &'a MotifId,
+    tool: &'a ToolSpec,
+}
+
+/// Bound Motifs, kept in WASM for the isolate's life.
+#[wasm_bindgen]
+pub struct Bound(BoundMotifs);
+
+#[wasm_bindgen]
+impl Bound {
+    /// No Motif bound.
+    #[wasm_bindgen(constructor)]
+    #[must_use]
+    pub fn new() -> Bound {
+        Bound(BoundMotifs::new())
+    }
+
+    /// Binds the manifest `manifest_json` (parsed by `from_json`) to the
+    /// Motif the binding name `binding` stands for. A refusal binds nothing.
+    pub fn accept_manifest(&mut self, binding: &str, manifest_json: &str) -> String {
+        answer(self.accept(binding, manifest_json))
+    }
+
+    /// The Tools of every bound Motif the OAuth scope string allows.
+    pub fn visible_tools(&self, scopes: &str) -> String {
+        answer(ScopeSet::parse_oauth_string(scopes).map(|scopes| {
+            self.0
+                .visible_tools(&scopes)
+                .into_iter()
+                .cloned()
+                .collect::<Vec<_>>()
+        }))
+    }
+
+    /// The Motif and spec a Tool name routes to.
+    pub fn route(&self, tool: &str) -> String {
+        let tool = match ToolName::try_from(tool) {
+            Ok(tool) => tool,
+            Err(e) => return answer::<()>(Err(e)),
+        };
+        answer(
+            self.0
+                .route(&tool)
+                .map(|(motif, tool)| Routed { motif, tool }),
+        )
+    }
+
+    /// The Scope claims to sign for calling `tool` with the call context
+    /// `ctx_json` at `now`.
+    pub fn claims_for_call(&self, ctx_json: &str, tool: &str, now: f64) -> String {
+        answer(self.claims(ctx_json, tool, now))
+    }
+}
+
+impl Default for Bound {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Bound {
+    fn accept(&mut self, binding: &str, manifest_json: &str) -> Result<(), CounterpointError> {
+        let motif = counterpoint::motif_for_binding(binding)?;
+        let manifest = ToolManifest::from_json(manifest_json)?;
+        self.0.accept_manifest(motif, manifest)
+    }
+
+    fn claims(
+        &self,
+        ctx_json: &str,
+        tool: &str,
+        now: f64,
+    ) -> Result<ScopeClaims, CounterpointError> {
+        let tool = ToolName::try_from(tool)?;
+        let now = unix_seconds(now)?;
+        let ctx = CallContextWire::parse(ctx_json)?;
+        self.0.claims_for_call(&ctx, &tool, now)
+    }
+}
