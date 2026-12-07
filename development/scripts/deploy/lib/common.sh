@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Sourced by the deploy jobs' scripts (INFRA-0004): runs only in GitHub
+# Actions, checks the job's names (lib/config.mjs), masks every secret value
+# the job holds before anything else runs, and runs each root's command with
+# that root's credentials only.
+
+DEPLOY_REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
+DEPLOY_LIB="$DEPLOY_REPO/development/scripts/deploy/lib"
+INFRA_SCRIPTS="$DEPLOY_REPO/development/scripts/infra"
+
+# deploy_init <job>
+deploy_init() {
+    local job="$1" n
+    cd "$DEPLOY_REPO" || return 1
+    if [[ "${GITHUB_ACTIONS:-}" != true ]]; then
+        echo "deploy: the $job job runs only in GitHub Actions" >&2
+        return 1
+    fi
+    # Mask first, so no later line can print a value in the clear.
+    while IFS= read -r n; do
+        [[ -n "${!n:-}" ]] && printf '::add-mask::%s\n' "${!n}"
+    done < <(node "$DEPLOY_LIB/config.mjs" secret-names "$job")
+    node "$DEPLOY_LIB/config.mjs" check "$job"
+}
+
+# deploy_root <job> <root> <command> [args...]: the command with the root's
+# credentials mapped to the names the infra scripts read.
+deploy_root() {
+    local job="$1" root="$2"
+    shift 2
+    node "$DEPLOY_LIB/config.mjs" exec "$job" "$root" -- "$@"
+}
+
+# deploy_workdir: a new 0700 directory for plans and plan JSON (never printed).
+deploy_workdir() {
+    local d
+    mkdir -p "$DEPLOY_REPO/target/deploy"
+    d="$(mktemp -d "$DEPLOY_REPO/target/deploy/run.XXXXXX")"
+    chmod 700 "$d"
+    printf '%s\n' "$d"
+}
