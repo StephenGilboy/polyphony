@@ -93,3 +93,23 @@ What holds: environments only in deploy/drift from `main`; secrets only in envir
 - D-171/D-172: the agent account can merge to `main` with no human review (FU-271), so "a malicious change merged to main" includes an agent merge with nobody approving. Say so.
 - A new Worker serves briefly without its generated secrets (deploy, then bulk, then redeploy). Note it for FU-270.
 - `deploy.test.sh:51`: use a reserved domain (`example.net`), not `fixture-host.net`.
+
+### Round 2: CHANGES (2026-12-07)
+Survey: fix commits 095933f and 06919fa against round 1, and CI on 06919fa (`gate`, `a11y` and `check` all green). There are no Copilot comments. I ran these offline: backlog lint (clean), 88 unit tests, and the deploy (13), repo-settings (4), bootstrap (4) and hygiene (21) suites, all passing. `gate.test.sh` failed here only because the proxy blocks the Playwright Chromium download; CI passes it. Paths stay inside `paths:`. No lint was weakened and no test was skipped.
+
+Mutation testing on the fixes: 21 mutants, 20 caught.
+- Caught: the creator filter on deployments; the creator filter on statuses (both `[0]` and "any success"); the bootstrap's Deployments finding, and the probe's call to it; `shell:`, `working-directory:`, workflow and job `defaults:`; startup env at workflow, job and step level; `BASH_ENV`/`ENV`, `NODE_OPTIONS` and `PATH` dropped from the list; the `workflow_dispatch`-inputs refusal; the workflow-level secrets refusal (both removed, and narrowed to `defaults`); the multi-line mask, both reverted to the first line and with empty masks allowed.
+- Survived: `|| [[ -n "$line" ]]` in `common.sh`. That is equivalent: a here-string always ends in a newline.
+
+Round-1 blocking 2 is fixed. Round-1 blocking 1 is fixed for a token's own API calls, but not for the agent account.
+
+The Deployments-write probe (`bootstrap.mjs:213`) holds up. `..polyphony-bootstrap-probe..` is not a valid ref name, so GitHub can't create a deployment or its environment from it. GitHub checks a fine-grained token's permission before it reads the body, so a token without Deployments gets 403 and a token with it gets 422. The code never relies on telling 409 from 422: anything other than 403 or 404 counts as write, so an unexpected answer refuses.
+
+**BLOCKING**
+1. `development/scripts/deploy/lib/promotion.mjs:22-25`, `development/runbooks/deploy.md:35` and D-172 (`requirements/decisions.md:841`): the creator rule doesn't stop the agent account. The agent token has Contents and Workflows write, so the agent can push a branch whose workflow runs on `push` with `permissions: deployments: write`. That workflow's `GITHUB_TOKEN` can then post a `success` status on a failed `staging-live` deployment, or create a deployment with `ref: main`. Either record's creator is `github-actions[bot]`. The workflow runs before any PR exists, so the gate's workflow policy never sees it. "So a token that can write deployments still can't mark a commit as passed" and "the agent account ... can't mark a commit as passed" are therefore false. Fix, either way:
+   - (a) Read the result from Actions, not deployments. Take the `deploy.yml` runs with `event=push`, `branch=main` and `head_sha=<sha>`, and require that run's `staging-live` job to have `conclusion: success`. Nobody can write a job result through the API. Give the production job `actions: read`, and add a unit test that a branch-workflow-shaped record is ignored.
+   - (b) State it as an accepted risk in all three places. A write collaborator can still forge a pass through a branch workflow's `GITHUB_TOKEN`; this has the same reach as FU-271's unreviewed merge, which could also rewrite `promotion.mjs`; Stephen's approval is the control.
+
+**Non-blocking**
+- `bootstrap.mjs:213`: a 403 from secondary rate limiting reads as "no write", and a 401 (an expired token) reads as "can create deployments". Check the 403's message (`Resource not accessible`), and report anything else as "couldn't check", not as write. The status-to-finding mapping is also untested. Move it into a pure function with a test.
+- `origin/main` (71e8ceb, CTR-0003) now conflicts in `development/backlog/followups.md`. CTR-0003 added the gate steps `edge-wasm` and `edge-gen`. After the merge, check that `check.yml`'s `--only` lists still match `check.sh --list`, which `gate.test.sh` asserts.
