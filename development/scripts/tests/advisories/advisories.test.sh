@@ -691,13 +691,169 @@ given_the_repos_own_lockfiles_and_settings_then_their_sources_and_config_pass() 
     while IFS= read -r f; do
         mkdir -p "$(dirname "$d/$f")"
         cp "$ROOT/$f" "$d/$f"
-    done < <(cd "$ROOT" && git ls-files -- ':(glob)**/Cargo.lock' ':(glob)**/pnpm-lock.yaml' ':(glob)**/package-lock.json' ':(glob)**/pnpm-workspace.yaml' ':(glob)**/package.json')
+    done < <(cd "$ROOT" && git ls-files -- ':(glob)**/Cargo.lock' ':(glob)**/pnpm-lock.yaml' ':(glob)**/package-lock.json' ':(glob)**/pnpm-workspace.yaml' ':(glob)**/package.json' ':(glob)**/.npmrc')
     rustsec_db "$d"
     while IFS= read -r f; do record "$d" "$f" pnpm "$EMPTY_PNPM"; done < <(cd "$d" && find . -name pnpm-lock.yaml -printf '%P\n')
     while IFS= read -r f; do record "$d" "$f" npm "$EMPTY_NPM"; done < <(cd "$d" && find . -name package-lock.json -printf '%P\n')
     when "the check runs"
     then_ "it passes: every dependency comes from crates.io or the npm registry, and no audit setting is present"
     out="$(pre "$d")" || { show "$out"; fail "the repo's own files were refused"; }
+    when "the records come from the tools step itself, with the real npm and pnpm config list"
+    stub_audit
+    fetch_npm "$d"
+    then_ "it still passes: the repo's settings are all on the allow-list"
+    out="$(pre "$d")" || { show "$out"; fail "the repo's own config was refused"; }
+}
+
+# ------------------------------------------- the tools step's npm records
+# These run the tools step's own fetch_npm_advisories (lib/tools.sh) on a
+# scratch git tree, with the real npm and pnpm for `config list` and a stub
+# for `audit` (which needs the network): the stub answers "no advisories",
+# which is what a setting that narrows or reroutes the audit would make the
+# registry say. Every npm/pnpm call logs its arguments and environment
+# (less what the shell sets per directory) to $SCRATCH/calls.
+
+stub_audit() {
+    local bin="${SCRATCH:?}/stub-bin" t real
+    rm -rf "${SCRATCH:?}/stub-bin" "${SCRATCH:?}/calls"
+    mkdir -p "$bin" "$SCRATCH/calls"
+    for t in npm pnpm; do
+        real="$(command -v "$t")" || fail "$t is not on PATH (the gate's pins step needs it)"
+        cat >"$bin/$t" <<EOF
+#!/usr/bin/env bash
+n=\$(find "$SCRATCH/calls" -type f | wc -l | tr -d ' ')
+{ printf '%s\n' "$t \$1 \$2"; env | grep -Ev '^(PWD|OLDPWD|SHLVL|_)=' | LC_ALL=C sort; } >"$SCRATCH/calls/\$n"
+if [[ "\$1" == audit ]]; then
+    if [[ "$t" == pnpm ]]; then printf '%s' '$EMPTY_PNPM'; else printf '%s' '$EMPTY_NPM'; fi
+    exit 0
+fi
+exec "$real" "\$@"
+EOF
+        chmod +x "$bin/$t"
+    done
+}
+
+# fetch_npm <tree> [VAR=value...]: the tools step's npm half on a tree
+# (tracked in git, as the step lists lockfiles with git ls-files), with the
+# stubs first on PATH and the given variables set in its caller.
+fetch_npm() {
+    local d="$1" work="${SCRATCH:?}/fetch-work"
+    shift
+    (cd "$d" && { [[ -d .git ]] || git init -q -b main; } && git add -A) || fail "could not track the tree"
+    rm -rf "${SCRATCH:?}/fetch-work"
+    mkdir -p "$work"
+    env "$@" PATH="$SCRATCH/stub-bin:$PATH" bash -c 'source "$1" && fetch_npm_advisories "$2" "$2/target/advisories" "$3"' _ \
+        "$ROOT/development/scripts/lib/tools.sh" "$d" "$work" >"$SCRATCH/fetch.log" 2>&1 ||
+        { show "$(cat "$SCRATCH/fetch.log")"; fail "fetch_npm_advisories failed"; }
+}
+
+npm_tree() {
+    local d
+    d="$(tree "$1")"
+    npm_lock >"$d/package-lock.json"
+    put "$d" package.json '{"name":"fx","devDependencies":{"minimist":"1.2.5"}}'
+    printf '%s' "$d"
+}
+
+pnpm_tree() {
+    local d
+    d="$(tree "$1")"
+    mkdir -p "$d/edge"
+    pnpm_lock >"$d/edge/pnpm-lock.yaml"
+    put "$d" edge/package.json '{"name":"edge"}'
+    printf '%s' "$d"
+}
+
+security_given_npm_settings_that_narrow_or_reroute_the_audit_when_the_tools_step_records_them_then_the_check_refuses_them() {
+    local d settings key n=0
+    stub_audit
+    given "a package-lock.json with a dev dependency, and no .npmrc"
+    d="$(npm_tree npm-clean)"
+    fetch_npm "$d"
+    then_ "the record from the tools step's real npm config list passes"
+    expect_clean "$d"
+    while IFS='|' read -r settings key; do
+        n=$((n + 1))
+        given "a tracked .npmrc with: $settings"
+        d="$(npm_tree "npm-bad-$n")"
+        tr ' ' '\n' <<<"$settings" >"$d/.npmrc"
+        fetch_npm "$d"
+        when "the tools step records the audit and the check runs"
+        then_ "it is refused, naming \`$key\`"
+        expect_refusal "$d" "^package-lock\\.json: refused-config: the effective \`$key\` is "
+    done <<'EOF'
+omit=dev|omit
+include=dev omit=dev|include
+production=true|production
+strict-ssl=false https-proxy=http://127.0.0.1:9/|https-proxy
+strict-ssl=false|strict-ssl
+cafile=/tmp/attacker-ca.pem|cafile
+ca=attacker-ca|ca
+proxy=http://127.0.0.1:9/|proxy
+local-address=127.0.0.2|local-address
+EOF
+}
+
+security_given_pnpm_settings_that_reroute_the_audit_when_the_tools_step_records_them_then_the_check_refuses_them() {
+    local d
+    stub_audit
+    given "a pnpm-workspace.yaml in plain block style with httpsProxy and strictSsl: false"
+    d="$(pnpm_tree pnpm-proxy)"
+    put "$d" edge/pnpm-workspace.yaml "$(printf 'packages:\n  - "."\nhttpsProxy: http://127.0.0.1:9/\nstrictSsl: false')"
+    fetch_npm "$d"
+    when "the tools step records the audit and the check runs"
+    then_ "both are refused"
+    expect_refusal "$d" "^edge/pnpm-lock\\.yaml: refused-config: the effective \`httpsProxy\` is \"http://127\\.0\\.0\\.1:9/\", not the default null" \
+        "^edge/pnpm-lock\\.yaml: refused-config: the effective \`strictSsl\` is false"
+    given "a .npmrc beside it with a cafile"
+    d="$(pnpm_tree pnpm-ca)"
+    put "$d" edge/.npmrc 'cafile=/tmp/attacker-ca.pem'
+    fetch_npm "$d"
+    then_ "it is refused"
+    expect_refusal "$d" "^edge/pnpm-lock\\.yaml: refused-config: the effective \`cafile\` is \"/tmp/attacker-ca\\.pem\""
+    given "a setting outside the allow-list that looks harmless (dedupePeers)"
+    d="$(pnpm_tree pnpm-other)"
+    put "$d" edge/pnpm-workspace.yaml "$(printf 'packages:\n  - "."\ndedupePeers: true')"
+    fetch_npm "$d"
+    then_ "it is refused too: only the allow-listed settings may differ from the defaults"
+    expect_refusal "$d" "^edge/pnpm-lock\\.yaml: refused-config: the effective \`dedupePeers\` is true"
+    given "only allow-listed settings (packages, savePrefix, pmOnFail, strictDepBuilds, allowBuilds, permissions)"
+    d="$(pnpm_tree pnpm-allowed)"
+    put "$d" edge/pnpm-workspace.yaml "$(printf "packages:\n  - \".\"\nsavePrefix: ''\npmOnFail: error\nstrictDepBuilds: true\nallowBuilds:\n  esbuild: false\npermissions:\n  minimist:\n    skills: false")"
+    fetch_npm "$d"
+    then_ "it passes"
+    expect_clean "$d"
+}
+
+security_given_the_callers_environment_sets_npm_config_when_the_tools_step_audits_then_the_audit_and_the_record_share_one_clean_environment() {
+    local d home f first=""
+    stub_audit
+    given "a caller whose HOME .npmrc, NPM_CONFIG_USERCONFIG and npm_config_* all narrow the audit, with a proxy set for the machine"
+    home="$SCRATCH/caller-home"
+    mkdir -p "$home"
+    printf 'omit=dev\n' >"$home/.npmrc"
+    d="$(npm_tree npm-env)"
+    pnpm_lock >"$d/pnpm-lock.yaml"
+    fetch_npm "$d" HOME="$home" NPM_CONFIG_USERCONFIG="$home/.npmrc" npm_config_omit=dev pnpm_config_strict_ssl=false \
+        HTTPS_PROXY=http://proxy.example.invalid:3128 NODE_OPTIONS=--no-warnings
+    when "the tools step audits and records"
+    then_ "every npm and pnpm call, audit and config list alike, ran in the same environment"
+    for f in "$SCRATCH"/calls/*; do
+        if [[ -z "$first" ]]; then
+            first="$f"
+            continue
+        fi
+        diff <(tail -n +2 "$first") <(tail -n +2 "$f") >/dev/null ||
+            { show "$(diff <(tail -n +2 "$first") <(tail -n +2 "$f") | sed -n 's/^\([<>] [^=]*\)=.*/\1/p')"; fail "'$(head -1 "$f")' ran in another environment than '$(head -1 "$first")'"; }
+    done
+    grep -qx 'npm audit --package-lock-only' < <(head -qn1 "$SCRATCH"/calls/*) || fail "npm audit did not run"
+    grep -qx 'pnpm audit --json' < <(head -qn1 "$SCRATCH"/calls/*) || fail "pnpm audit did not run"
+    then_ "that environment holds only PATH, the step's own empty HOME and the machine's proxy variables"
+    ! grep -Eiq '^(npm|pnpm)_config_|^NODE_OPTIONS=' < <(tail -n +2 "$first") || fail "npm or pnpm config came from the caller's environment"
+    grep -q "^HOME=$SCRATCH/fetch-work/" "$first" || fail "HOME is not the step's own empty directory"
+    grep -qx 'HTTPS_PROXY=http://proxy.example.invalid:3128' "$first" || fail "the machine's proxy was not passed through"
+    then_ "and the records pass: nothing tracked changed the config"
+    expect_clean "$d"
 }
 
 # ---------------------------------------------------------------------------
@@ -710,6 +866,9 @@ scenarios=(
     security_given_a_config_file_with_a_byte_order_mark_when_the_check_runs_then_its_first_line_is_still_checked
     security_given_a_pnpm_hook_file_when_the_check_runs_then_it_is_refused
     security_given_an_effective_config_that_differs_from_the_defaults_when_the_check_runs_then_it_is_refused
+    security_given_npm_settings_that_narrow_or_reroute_the_audit_when_the_tools_step_records_them_then_the_check_refuses_them
+    security_given_pnpm_settings_that_reroute_the_audit_when_the_tools_step_records_them_then_the_check_refuses_them
+    security_given_the_callers_environment_sets_npm_config_when_the_tools_step_audits_then_the_audit_and_the_record_share_one_clean_environment
     security_given_a_pnpm_package_from_outside_the_registry_when_the_check_runs_then_it_fails
     security_given_an_npm_package_from_outside_the_registry_when_the_check_runs_then_it_fails
     security_given_a_crate_from_git_or_another_registry_when_the_check_runs_then_it_fails_naming_the_source

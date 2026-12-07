@@ -633,9 +633,24 @@ def config_inputs(lockfile: str) -> list[str]:
         d = posixpath.dirname(d)
 
 
-# Effective settings that decide where packages come from, what the audit
-# leaves out, or which hooks run. Each must match the tool's own defaults.
-GUARDED_SETTING = re.compile(r"registr|^audit|pnpmfile|hook", re.IGNORECASE)
+# The only effective settings that may differ from the tool's own defaults
+# (`config list --json` in an empty directory, same environment). Every
+# other setting must match them, whatever it is: an unknown setting fails
+# closed, so a setting that narrows the audit (`omit`, `include`,
+# `production`, `workspace`), reroutes it (`registry`, proxies, `strictSsl`,
+# `ca`/`cafile`/`cert`/`key`, `local-address`) or runs code (`pnpmfile`,
+# hooks) never needs a name here to be refused. Each entry is a pnpm setting
+# that the repo uses and that changes neither where packages come from nor
+# what the audit reports (the audit reads the lockfile); a new one needs a
+# reason here, in a reviewed change to this file.
+ALLOWED_SETTINGS = {
+    "packages": "the workspace's member directories (pnpm-workspace.yaml); the lockfile lists the same importers",
+    "savePrefix": "the range `pnpm add` writes into package.json (D-16: exact versions)",
+    "pmOnFail": "what pnpm does when its version isn't packageManager's (error, not download)",
+    "strictDepBuilds": "a dependency's install script fails the install unless allowBuilds names it",
+    "allowBuilds": "which dependencies' install scripts may run (each is set to false here)",
+    "permissions": "per-package capability switches, each turning one off",
+}
 
 
 def config_findings(config: object, lockfile: str, files: dict[str, str | None]) -> list[Finding]:
@@ -643,9 +658,10 @@ def config_findings(config: object, lockfile: str, files: dict[str, str | None])
     (`<tool> config list --json` in its directory, with an empty HOME and no
     npm_config_* variables), tied to the sha256 of each config file it read
     (`files`, None where absent). The registry must be npmjs, and every
-    registry, audit and hook setting must match the tool's defaults
-    (`baseline`, the same command in an empty directory): the second layer
-    behind the line checks, whatever spelling a config file uses."""
+    setting outside ALLOWED_SETTINGS must match the tool's defaults
+    (`baseline`, the same command in an empty directory, same environment):
+    the second layer behind the line checks, whatever spelling or setting a
+    config file uses."""
     hint = "run check.sh --only tools"
     if not isinstance(config, dict) or not isinstance(config.get("effective"), dict) or not isinstance(config.get("baseline"), dict):
         return [Finding(lockfile, "no-advisory-data", f"the audit record has no effective config; {hint}")]
@@ -656,10 +672,15 @@ def config_findings(config: object, lockfile: str, files: dict[str, str | None])
     if str(eff.get("registry", "")).rstrip("/") != NPM_REGISTRY.rstrip("/"):
         out.append(Finding(lockfile, "refused-config", f"the effective `registry` is {clean(eff.get('registry'), 120)} (dependencies come only from {NPM_REGISTRY})"))
     for key in sorted(set(eff) | set(base)):
-        if key == "registry" or not GUARDED_SETTING.search(key):
+        if key == "registry" or key in ALLOWED_SETTINGS:
             continue
         if eff.get(key) != base.get(key):
-            why = f"ignores go in {IGNORES}" if key.lower().startswith("audit") else f"dependencies come only from {NPM_REGISTRY}"
+            if key.lower().startswith("audit"):
+                why = f"ignores go in {IGNORES}"
+            elif re.search(r"registr", key, re.IGNORECASE):
+                why = f"dependencies come only from {NPM_REGISTRY}"
+            else:
+                why = "only the settings in advisories.py's ALLOWED_SETTINGS may differ from the defaults"
             out.append(
                 Finding(
                     lockfile,

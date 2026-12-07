@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Fetches the gate's tools (gitleaks, its default rules, shellcheck, zizmor,
-# tofu, the Cloudflare provider, the wasm-bindgen CLI and cargo-deny) for this platform into target/gate/bin,
-# refusing any file whose sha256 isn't the pinned one in tools.table. A .zip
+# tofu, the Cloudflare provider, the wasm-bindgen CLI and cargo-deny) for
+# this platform into target/gate/bin, refusing any file whose sha256 isn't the pinned one in tools.table. A .zip
 # with member "-" is a provider package: it is kept whole in the provider
 # mirror, target/gate/providers, where tofu installs it from (INFRA-0002). Archives are kept in target/gate/dl and re-verified on every
 # run, so a cached archive that changed is refused too. Sourced by check.sh.
@@ -158,15 +158,31 @@ tool_unreleased() {
 # the RustSec URL in the gate's own config) and, for every tracked pnpm and
 # npm lockfile, the npm registry's audit answer, recorded against the
 # lockfile's sha256, with the tool's effective config in the lockfile's
-# directory and the tool's defaults (both from `config list --json` with an
-# empty HOME and only PATH set, so only tracked files can set it). The
-# advisories step judges all of it offline.
+# directory and the tool's defaults (both from `config list --json`). The
+# audits and every `config list` run in one environment (advisories_env):
+# an empty HOME, PATH and the machine's own proxy and CA variables, so only
+# tracked files can set the config, and the recorded config is the one the
+# audit used. The advisories step judges all of it offline.
 
 NPM_AUDIT_REGISTRY=https://registry.npmjs.org/
 
+# advisories_env <home>: sets ADV_ENV, the command prefix every npm and pnpm
+# call of the tools step runs under: `env -i` with PATH, the given (empty)
+# HOME, and only the machine's network variables (proxy, no-proxy, extra CA
+# bundle), which no tracked file can set and which `config list` doesn't
+# report. Nothing else passes: no npm_config_*/pnpm_config_*, no
+# NPM_CONFIG_USERCONFIG, no NODE_OPTIONS.
+advisories_env() {
+    local v
+    ADV_ENV=(env -i "PATH=$PATH" "HOME=$1")
+    for v in HTTPS_PROXY https_proxy HTTP_PROXY http_proxy NO_PROXY no_proxy NODE_EXTRA_CA_CERTS SSL_CERT_FILE; do
+        if [[ -n "${!v:-}" ]]; then ADV_ENV+=("$v=${!v}"); fi
+    done
+}
+
 # fetch_advisories <repo-root>
 fetch_advisories() {
-    local root="$1" adv py work lock rc tool t
+    local root="$1" adv py work
     adv="$root/target/advisories"
     py="$root/development/scripts/advisories/advisories.py"
     work="$(mktemp -d)"
@@ -189,35 +205,39 @@ fetch_advisories() {
         rm -rf "$work"
         return 1
     fi
+    fetch_npm_advisories "$root" "$adv" "$work" || { rm -rf "$work"; return 1; }
+    rm -rf "$work"
+}
+
+# fetch_npm_advisories <repo-root> <advisories-dir> <work-dir>: the npm half
+# of fetch_advisories, for every tracked pnpm and npm lockfile.
+fetch_npm_advisories() {
+    local root="$1" adv="$2" work="$3" lock rc tool t audit=()
+    # This file's own advisories.py, so the tests can run it on a scratch tree.
+    local py
+    py="$(cd "$(dirname "${BASH_SOURCE[0]}")/../advisories" && pwd)/advisories.py"
     rm -rf "$adv/npm"
     mkdir -p "$adv/npm" "$work/home" "$work/empty"
+    advisories_env "$work/home"
     for t in pnpm npm; do
-        (cd "$work/empty" && env -i PATH="$PATH" HOME="$work/home" "$t" config list --json) >"$work/baseline-$t.json" ||
-            { echo "$t config list failed in an empty directory" >&2; rm -rf "$work"; return 1; }
+        (cd "$work/empty" && "${ADV_ENV[@]}" "$t" config list --json) >"$work/baseline-$t.json" ||
+            { echo "$t config list failed in an empty directory" >&2; return 1; }
     done
     while IFS= read -r lock; do
         rc=0
         case "$lock" in
-            pnpm-lock.yaml | */pnpm-lock.yaml)
-                tool=pnpm
-                (cd "$root/$(dirname "$lock")" && env -u npm_config_registry -u NPM_CONFIG_REGISTRY -u pnpm_config_registry -u PNPM_CONFIG_REGISTRY \
-                    pnpm audit --json --registry="$NPM_AUDIT_REGISTRY") >"$work/report.json" || rc=$?
-                ;;
-            *)
-                tool=npm
-                (cd "$root/$(dirname "$lock")" && env -u npm_config_registry -u NPM_CONFIG_REGISTRY \
-                    npm audit --package-lock-only --json --registry="$NPM_AUDIT_REGISTRY") >"$work/report.json" || rc=$?
-                ;;
+            pnpm-lock.yaml | */pnpm-lock.yaml) tool=pnpm audit=(audit --json) ;;
+            *) tool=npm audit=(audit --package-lock-only --json) ;;
         esac
-        (cd "$root/$(dirname "$lock")" && env -i PATH="$PATH" HOME="$work/home" "$tool" config list --json) >"$work/config.json" ||
-            { echo "$lock: $tool config list failed" >&2; rm -rf "$work"; return 1; }
+        (cd "$root/$(dirname "$lock")" && "${ADV_ENV[@]}" "$tool" "${audit[@]}" --registry="$NPM_AUDIT_REGISTRY") >"$work/report.json" || rc=$?
+        (cd "$root/$(dirname "$lock")" && "${ADV_ENV[@]}" "$tool" config list --json) >"$work/config.json" ||
+            { echo "$lock: $tool config list failed" >&2; return 1; }
         # Exit 1 means "advisories found"; the record keeps them for the
         # advisories step to judge. Anything else, or no report, fails here.
         python3 -I "$py" record --root "$root" --lockfile "$lock" --tool "$tool" --rc "$rc" --report "$work/report.json" \
             --config "$work/config.json" --baseline "$work/baseline-$tool.json" --out-dir "$adv/npm" ||
-            { rm -rf "$work"; return 1; }
+            return 1
     done < <(cd "$root" && git ls-files -- 'pnpm-lock.yaml' 'package-lock.json' ':(glob)**/pnpm-lock.yaml' ':(glob)**/package-lock.json' | sort -u)
-    rm -rf "$work"
 }
 
 # ---------------------------------------------------------------- browsers
