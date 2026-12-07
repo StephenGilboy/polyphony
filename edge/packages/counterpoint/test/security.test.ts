@@ -15,7 +15,7 @@ import { OTHER_TEST_KEY, TEST_ISSUER, TEST_KEY, TEST_NOW, testClaims } from "@po
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as raw from "../wasm/counterpoint_wasm.js";
 import { Live } from "../src/runtime";
-import { ECHO, attackerKey, errorOf, keyEntry, manifestJson, reachable, signer, testKeys, value } from "./helpers";
+import { ECHO, attackerKey, constructorsReachable, errorOf, keyEntry, manifestJson, reachable, signer, testKeys, value } from "./helpers";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -286,6 +286,126 @@ describe("security: an attacker who holds a key set, manifest or signer the pack
       const hasPointer = v !== null && typeof v === "object" && "__wbg_ptr" in v;
       expect(isRaw || hasPointer).toBe(false);
     }
+  });
+});
+
+/** A raw handle that says yes to everything, as an attacker would build one. */
+function yesHandle(claims: object) {
+  const yes = JSON.stringify({ ok: true, value: claims });
+  const nullYes = JSON.stringify({ ok: true, value: null });
+  const handle = {
+    check_signed_payload: () => yes,
+    authorize: () => nullYes,
+    status: () => JSON.stringify({ ok: true, value: { issuer: TEST_ISSUER, kids: [TEST_KEY.kid] } }),
+    free: () => undefined,
+  };
+  return { get: () => handle };
+}
+
+describe("security: an attacker who calls every constructor reachable from what the package returns", () => {
+  it("gets a throw or a value every function refuses: never a branded key set, manifest or signer", async () => {
+    // Given everything the package hands a caller, and the attacker's own key,
+    const keys = await testKeys();
+    const real = await signer(TEST_KEY, keys);
+    const manifest = value(parseManifest(ECHO));
+    const verified = value(await verifyClaims(value(await signClaims(testClaims(), real)), keys, "echo", TEST_NOW));
+    const bound = new BoundMotifs();
+    value(bound.acceptManifest("MOTIF_ECHO", ECHO));
+    const attacker = await attackerKey();
+    const attackerVerify = attacker.keys.cryptoKeys()[0];
+    const wide = testClaims({ scopes: ["echo:read", "echo:write"] });
+    const forgedClaims = value(await signClaims(wide, attacker.signer));
+    const honest = value(await signClaims(testClaims(), real));
+    const fakeLive = yesHandle(wide);
+    const attackerMap = new Map([[TEST_KEY.kid, { bytes: attacker.publicKey, cryptoKey: attackerVerify }]]);
+    const argLists: unknown[][] = [
+      [],
+      [fakeLive, attackerMap],
+      [fakeLive, new Map()],
+      [value(parseManifest(ECHO)).manifest, fakeLive],
+      [TEST_KEY.kid, attacker.signer.cryptoKey],
+      [wide],
+      [fakeLive],
+    ];
+    const ctors = constructorsReachable(keys, real, manifest, verified, bound);
+    expect(ctors.length).toBeGreaterThan(0);
+    // when they construct each one (directly, through a subclass, and with
+    // another new.target) with the attacker's own arguments,
+    const made: unknown[] = [];
+    for (const C of ctors as (new (...a: unknown[]) => object)[]) {
+      for (const args of argLists) {
+        const ways = [
+          () => Reflect.construct(C, args),
+          () => Reflect.construct(C, args, function Other() {}),
+          () => {
+            class Sub extends C {
+              constructor() {
+                super(...args);
+              }
+            }
+            return new Sub();
+          },
+        ];
+        for (const make of ways) {
+          try {
+            made.push(make());
+          } catch {
+            // Refused: the constructor is not the attacker's to call.
+          }
+        }
+      }
+    }
+    // then nothing they made is accepted anywhere a branded value is needed:
+    // each call gives MalformedInput (never ok, never another error, never a throw).
+    const outcome = async (call: () => unknown): Promise<string> => {
+      try {
+        const r = (await call()) as { ok: boolean; error?: { type: string } };
+        return r.ok ? "accepted" : (r.error?.type ?? "?");
+      } catch (e) {
+        return `threw ${String(e)}`;
+      }
+    };
+    const wrong: string[][] = [];
+    for (const fake of made as never[]) {
+      const got = [
+        await outcome(() => verifyClaims(forgedClaims, fake, "echo", TEST_NOW)),
+        await outcome(() => verifyClaims(honest, fake, "echo", TEST_NOW)),
+        await outcome(() => importSigningKey(attacker.jwk, TEST_KEY.kid, fake)),
+        await outcome(() => authorizeCall(fake, "echo.write", verified)),
+        await outcome(() => authorizeCall(manifest, "echo.write", fake)),
+        await outcome(() => signClaims(wide, fake)),
+      ];
+      if (got.some((g) => g !== "MalformedInput")) wrong.push(got);
+    }
+    expect(made.length).toBeGreaterThan(0);
+    expect(wrong).toEqual([]);
+    // and the real values still work.
+    expect(value(authorizeCall(manifest, "echo.say", verified))).toBeNull();
+  });
+
+  it("reaches no private state through a static method or a constructor", async () => {
+    const keys = await testKeys();
+    const s = await signer(TEST_KEY, keys);
+    const manifest = value(parseManifest(ECHO));
+    const all = [keys, s, manifest].flatMap((root) => reachable(root));
+    for (const v of all) {
+      expect(v instanceof Live).toBe(false);
+      // A key set's private state holds the key-id map; a signer's, its kid with its key.
+      expect(v instanceof Map).toBe(false);
+      const o = v as { kid?: unknown; cryptoKey?: unknown } | null;
+      if (o !== null && typeof o === "object" && o !== s) expect("kid" in o && "cryptoKey" in o).toBe(false);
+    }
+  });
+});
+
+describe("security: a parsed manifest", () => {
+  it("is frozen all the way down", () => {
+    const manifest = value(parseManifest(ECHO));
+    expect(Object.isFrozen(manifest)).toBe(true);
+    expect(Object.isFrozen(manifest.manifest)).toBe(true);
+    expect(Object.isFrozen(manifest.manifest.tools)).toBe(true);
+    expect(Object.isFrozen(manifest.manifest.tools[0])).toBe(true);
+    expect(Object.isFrozen(manifest.manifest.tools[0]?.input_schema)).toBe(true);
   });
 });
 

@@ -78,41 +78,91 @@ const BUILTIN_PROTOTYPES = new Set<unknown>([
 /**
  * Every value reachable from `root` the way a caller could reach it: own
  * properties (string and symbol keys, getters read), prototypes that aren't
- * built-ins, and the results of the zero-argument methods those prototypes
- * define.
+ * built-ins with their `constructor`, the results of the zero-argument methods
+ * those prototypes define, and what every reached function (statics and
+ * constructors included) gives when called with any reached object.
  */
 export function reachable(root: unknown): unknown[] {
   const seen = new Set<unknown>();
   const queue: unknown[] = [root];
-  while (queue.length > 0) {
-    const v = queue.shift();
-    if (v === null || (typeof v !== "object" && typeof v !== "function") || seen.has(v) || BUILTIN_PROTOTYPES.has(v)) continue;
-    seen.add(v);
-    for (const key of Reflect.ownKeys(v)) {
-      const d = Reflect.getOwnPropertyDescriptor(v, key);
-      if (d === undefined) continue;
-      if ("value" in d) queue.push(d.value);
-      if (d.get) {
-        try {
-          queue.push(d.get.call(v));
-        } catch {
-          // A getter that refuses this receiver gives nothing.
+  const tried = new Set<string>();
+  const pairs = new Map<unknown, number>();
+  const id = (v: unknown) => {
+    if (!pairs.has(v)) pairs.set(v, pairs.size);
+    return pairs.get(v);
+  };
+  for (let round = 0; queue.length > 0 && round < 4; round++) {
+    while (queue.length > 0) {
+      const v = queue.shift();
+      if (v === null || (typeof v !== "object" && typeof v !== "function") || seen.has(v) || BUILTIN_PROTOTYPES.has(v)) continue;
+      seen.add(v);
+      for (const key of Reflect.ownKeys(v)) {
+        const d = Reflect.getOwnPropertyDescriptor(v, key);
+        if (d === undefined) continue;
+        if ("value" in d) queue.push(d.value);
+        if (d.get) {
+          try {
+            queue.push(d.get.call(v));
+          } catch {
+            // A getter that refuses this receiver gives nothing.
+          }
+        }
+      }
+      const proto = Object.getPrototypeOf(v) as unknown;
+      if (proto !== null && !BUILTIN_PROTOTYPES.has(proto)) {
+        queue.push(proto);
+        for (const key of Reflect.ownKeys(proto as object)) {
+          const d = Reflect.getOwnPropertyDescriptor(proto as object, key);
+          if (d === undefined || typeof d.value !== "function" || d.value.length !== 0) continue;
+          try {
+            queue.push(d.value.call(v));
+          } catch {
+            // Likewise (a class constructor refuses a call without new).
+          }
         }
       }
     }
-    const proto = Object.getPrototypeOf(v) as unknown;
-    if (proto !== null && !BUILTIN_PROTOTYPES.has(proto)) {
-      queue.push(proto);
-      for (const key of Reflect.ownKeys(proto as object)) {
-        const d = Reflect.getOwnPropertyDescriptor(proto as object, key);
-        if (key === "constructor" || d === undefined || typeof d.value !== "function" || d.value.length !== 0) continue;
-        try {
-          queue.push(d.value.call(v));
-        } catch {
-          // Likewise.
+    // Every reached function, called with each reached object as its argument
+    // and as its receiver: a static such as `constructor.state(keys)` that
+    // hands back private state shows up here.
+    const values = [...seen];
+    for (const f of values) {
+      if (typeof f !== "function") continue;
+      for (const x of values) {
+        if (x === f || (typeof x !== "object" && typeof x !== "function")) continue;
+        const k = `${id(f)}:${id(x)}`;
+        if (tried.has(k)) continue;
+        tried.add(k);
+        for (const call of [() => Reflect.apply(f, undefined, [x]), () => Reflect.apply(f, x, [])]) {
+          try {
+            queue.push(call());
+          } catch {
+            // Refused.
+          }
         }
       }
     }
   }
   return [...seen];
+}
+
+/** Every function reachable from `roots` that `new` accepts: each class, and each constructor a prototype names. */
+export function constructorsReachable(...roots: unknown[]): Function[] {
+  const out = new Set<Function>();
+  for (const v of roots.flatMap((r) => reachable(r))) {
+    if (typeof v !== "function") continue;
+    try {
+      // A function `new` refuses (an arrow, a method) has no [[Construct]].
+      Reflect.construct(String, [], v);
+      out.add(v);
+    } catch {
+      // Not a constructor.
+    }
+  }
+  // The one a returned value's own prototype names, even if the walk stopped short.
+  for (const r of roots) {
+    const c = (Object.getPrototypeOf(r) as { constructor?: unknown } | null)?.constructor;
+    if (typeof c === "function") out.add(c);
+  }
+  return [...out];
 }

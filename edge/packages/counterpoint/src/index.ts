@@ -56,22 +56,28 @@ function json(value: unknown): string | undefined {
 
 // ----------------------------------------------------------- manifests
 
-// The package's own objects keep their state in #private fields, and the
-// brand check is `#field in o`: a caller can't read or replace that state, and
-// an object made with Object.create from the prototype has none of it. No raw
-// WASM handle (nor the Live that holds it) is reachable from a returned value.
+// The values this package returns (parsed manifests, key sets, signers,
+// verified claims) are plain frozen objects made by module-private factories.
+// Their state lives in module-private WeakMaps keyed by the object, and the
+// brand check is membership there. So there is no class to reach: a returned
+// value's prototype is Object.prototype, whose constructor makes only unbranded
+// objects, and there is no static, constructor or subclass that could make or
+// read a branded one (Reflect.construct, `class extends` and Symbol.species
+// have nothing of ours to work on). Object.create from a returned value, or a
+// copy of one, is not in the map either. No raw WASM handle (nor the Live that
+// holds it) is reachable from a returned value.
 
-class ParsedManifestImpl {
-  readonly #live: Live<raw.Manifest>;
-  readonly manifest: ToolManifest;
-  constructor(manifest: ToolManifest, live: Live<raw.Manifest>) {
-    this.#live = live;
-    this.manifest = manifest;
-    Object.freeze(this);
-  }
-  static live(o: unknown): Live<raw.Manifest> | undefined {
-    return o !== null && typeof o === "object" && #live in o ? (o as ParsedManifestImpl).#live : undefined;
-  }
+/** The brand: an object is ours only if the factory put it in `map`. */
+function stateOf<S>(map: WeakMap<object, S>, o: unknown): S | undefined {
+  return o !== null && typeof o === "object" ? map.get(o) : undefined;
+}
+
+const manifests = new WeakMap<object, Live<raw.Manifest>>();
+
+function makeParsedManifest(manifest: ToolManifest, live: Live<raw.Manifest>): ParsedManifest {
+  const o: ParsedManifest = Object.freeze({ manifest: deepFreeze(manifest) });
+  manifests.set(o, live);
+  return o;
 }
 
 /** A Tool manifest Counterpoint accepted (`parseManifest`). */
@@ -83,7 +89,7 @@ export function parseManifest(manifestJson: string): Result<ParsedManifest> {
   if (problem) return fail(problem);
   const live = rt.live(() => new raw.Manifest(manifestJson));
   const r = rt.call<ToolManifest>(() => live.get().status());
-  return r.ok ? ok(new ParsedManifestImpl(r.value, live)) : r;
+  return r.ok ? ok(makeParsedManifest(r.value, live)) : r;
 }
 
 /** The Tools of `manifests` (JSON text each) that the OAuth scope string `scopes` allows. */
@@ -171,23 +177,18 @@ type KeyEntry = { readonly bytes: Uint8Array<ArrayBuffer>; readonly cryptoKey: C
 
 type KeysState = { readonly live: Live<raw.Keys>; readonly byKid: ReadonlyMap<string, KeyEntry> };
 
-class VerifyingKeysImpl {
-  readonly #state: KeysState;
-  constructor(live: Live<raw.Keys>, byKid: Map<string, KeyEntry>) {
-    this.#state = Object.freeze({ live, byKid });
-    Object.freeze(this);
-  }
-  static state(o: unknown): KeysState | undefined {
-    return o !== null && typeof o === "object" && #state in o ? (o as VerifyingKeysImpl).#state : undefined;
-  }
-  /** The key ids, in Counterpoint's order. */
-  kids(): string[] {
-    return [...this.#state.byKid.keys()];
-  }
-  /** The imported Web Crypto keys (non-extractable, verify only). */
-  cryptoKeys(): CryptoKey[] {
-    return [...this.#state.byKid.values()].map((e) => e.cryptoKey);
-  }
+const keySets = new WeakMap<object, KeysState>();
+
+function makeVerifyingKeys(live: Live<raw.Keys>, byKid: Map<string, KeyEntry>): VerifyingKeys {
+  const state: KeysState = Object.freeze({ live, byKid });
+  const o: VerifyingKeys = Object.freeze({
+    /** The key ids, in Counterpoint's order. */
+    kids: (): string[] => [...byKid.keys()],
+    /** The imported Web Crypto keys (non-extractable, verify only). */
+    cryptoKeys: (): CryptoKey[] => [...byKid.values()].map((e) => e.cryptoKey),
+  });
+  keySets.set(o, state);
+  return o;
 }
 
 /** The keys a Motif trusts for one issuer: Counterpoint's key set and the same bytes in Web Crypto. */
@@ -226,15 +227,7 @@ export async function createVerifyingKeys(
       return fail({ type: "Internal" });
     }
   }
-  return ok(new VerifyingKeysImpl(live, byKid));
-}
-
-class VerifiedClaimsImpl {
-  readonly claims: ScopeClaims;
-  constructor(claims: ScopeClaims) {
-    this.claims = claims;
-    Object.freeze(this);
-  }
+  return ok(makeVerifyingKeys(live, byKid));
 }
 
 /** Claims verifyClaims checked: both the signature (Web Crypto) and every Counterpoint check after it. */
@@ -252,7 +245,7 @@ const checked = new WeakMap<object, Checked>();
  * halves pass.
  */
 export async function verifyClaims(signed: string, keySet: VerifyingKeys, audience: string, now: number): Promise<Result<VerifiedClaims>> {
-  const keys = VerifyingKeysImpl.state(keySet);
+  const keys = stateOf(keySets, keySet);
   if (keys === undefined || !isTime(now)) return fail(MALFORMED);
   const problem = firstProblem(rt.check(signed, "claims"), rt.check(audience));
   if (problem) return fail(problem);
@@ -274,7 +267,7 @@ export async function verifyClaims(signed: string, keySet: VerifyingKeys, audien
   if (!good) return fail({ type: "BadSignature" });
   const r = rt.call<ScopeClaims>(() => keys.live.get().check_signed_payload(signed, audience, now));
   if (!r.ok) return r;
-  const verified = new VerifiedClaimsImpl(deepFreeze(r.value));
+  const verified: VerifiedClaims = Object.freeze({ claims: deepFreeze(r.value) });
   checked.set(verified, { signed, keys, audience, now });
   return ok(verified);
 }
@@ -286,33 +279,22 @@ export async function verifyClaims(signed: string, keySet: VerifyingKeys, audien
  * exact signed text, keys, audience and time verifyClaims used.
  */
 export function authorizeCall(manifest: ParsedManifest, toolName: string, verified: VerifiedClaims): Result<null> {
-  const c = verified !== null && typeof verified === "object" ? checked.get(verified) : undefined;
-  const live = ParsedManifestImpl.live(manifest);
+  const c = stateOf(checked, verified);
+  const live = stateOf(manifests, manifest);
   if (live === undefined || c === undefined) return fail(MALFORMED);
   const problem = rt.check(toolName);
   if (problem) return fail(problem);
   return rt.call(() => c.keys.live.get().authorize(c.signed, c.audience, c.now, live.get(), toolName));
 }
 
-class SignerImpl {
-  readonly #kid: string;
-  readonly #cryptoKey: CryptoKey;
-  constructor(kid: string, cryptoKey: CryptoKey) {
-    this.#kid = kid;
-    this.#cryptoKey = cryptoKey;
-    Object.freeze(this);
-  }
-  static parts(o: unknown): { kid: string; cryptoKey: CryptoKey } | undefined {
-    return o !== null && typeof o === "object" && #kid in o ? { kid: (o as SignerImpl).#kid, cryptoKey: (o as SignerImpl).#cryptoKey } : undefined;
-  }
-  /** The key id claims are signed under. */
-  get kid(): string {
-    return this.#kid;
-  }
-  /** The imported key (non-extractable, sign only). */
-  get cryptoKey(): CryptoKey {
-    return this.#cryptoKey;
-  }
+type SignerState = { readonly kid: string; readonly cryptoKey: CryptoKey };
+const signers = new WeakMap<object, SignerState>();
+
+function makeSigner(kid: string, cryptoKey: CryptoKey): Signer {
+  // The map keeps its own record: signClaims never reads the returned object.
+  const o: Signer = Object.freeze({ kid, cryptoKey });
+  signers.set(o, Object.freeze({ kid, cryptoKey }));
+  return o;
 }
 
 /** A signing key imported by importSigningKey (non-extractable, sign only). */
@@ -334,7 +316,7 @@ function base64url(bytes: Uint8Array): string {
  * public half alone doesn't prove the private half matches).
  */
 export async function importSigningKey(jwk: JsonWebKey, kid: string, keySet: VerifyingKeys): Promise<Result<Signer>> {
-  const keys = VerifyingKeysImpl.state(keySet);
+  const keys = stateOf(keySets, keySet);
   if (keys === undefined || rt.check(kid) || jwk === null || typeof jwk !== "object") return fail(MALFORMED);
   const entry = keys.byKid.get(kid);
   if (entry === undefined) return fail({ type: "UnknownKey", detail: kid });
@@ -354,12 +336,12 @@ export async function importSigningKey(jwk: JsonWebKey, kid: string, keySet: Ver
   } catch {
     return fail({ type: "Internal" });
   }
-  return ok(new SignerImpl(kid, cryptoKey));
+  return ok(makeSigner(kid, cryptoKey));
 }
 
 /** Signs Scope claims: Counterpoint gives the bytes, Web Crypto signs them, Counterpoint assembles the result. */
 export async function signClaims(claims: ScopeClaims, signerIn: Signer): Promise<Result<string>> {
-  const signer = SignerImpl.parts(signerIn);
+  const signer = stateOf(signers, signerIn);
   if (signer === undefined || claims === null || typeof claims !== "object") return fail(MALFORMED);
   const claimsJson = json(claims);
   if (claimsJson === undefined) return fail(MALFORMED);
