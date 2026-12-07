@@ -1,0 +1,412 @@
+#!/usr/bin/env bash
+# INFRA-0004 scenarios: the deploy jobs' scripts (staging, staging-live,
+# production-plan, production) and the live-check hook, against a stub tofu
+# and a stub fetch for GitHub's and Cloudflare's APIs. Security scenarios
+# first (D-35), then acceptance. Every secret is a sentinel made at run time,
+# and every scenario fails if one appears in any output a log could show.
+# Nothing here reaches GitHub or Cloudflare.
+# Usage: deploy.test.sh [scenario-name ...]
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
+HERE="$ROOT/development/scripts/tests/deploy"
+DEPLOY="$ROOT/development/scripts/deploy"
+mkdir -p "$ROOT/target"
+SCRATCH="$(mktemp -d "$ROOT/target/deploy-test.XXXXXX")"
+trap 'rm -rf "$SCRATCH"' EXIT
+
+passed=0
+failed=0
+failures=()
+
+say() { printf '    %s\n' "$*"; }
+given() { say "Given $*"; }
+when() { say "When $*"; }
+then_() { say "Then $*"; }
+fail() {
+    say "FAIL: $*"
+    exit 1
+}
+show() { printf '%s\n' "$1" | sed 's/^/      | /'; }
+
+RUN_ID="$(LC_ALL=C tr -dc 'a-z0-9' </dev/urandom | head -c 10 || true)"
+SENTINEL="sentinel-$RUN_ID"
+SHA_NEW="$(printf 'c%.0s' {1..40})"
+SHA_OLD="$(printf 'b%.0s' {1..40})"
+
+# A clean environment for one job: every name the job reads holds a sentinel
+# (hosts and the Owner's identity hold usable, non-secret fixture values).
+job_env() {
+    local job="$1" n
+    for n in $(compgen -e); do
+        case "$n" in
+            TF_* | AWS_* | CLOUDFLARE_* | SHARED_* | STAGING_* | PRODUCTION_* | POLYPHONY_* | GH_* | GITHUB_* | CF_ACCESS_* | STUB_* | CI | NODE_OPTIONS | EXPECTED_* | INFRA_TOFU) unset "$n" ;;
+        esac
+    done
+    while IFS= read -r n; do export "$n=$SENTINEL-$n"; done < <(node "$DEPLOY/lib/config.mjs" names "$job")
+    export POLYPHONY_STAGING_HOST=staging.example.net POLYPHONY_STAGING_ZONE=example.net
+    export POLYPHONY_PRODUCTION_HOST=example.net POLYPHONY_PRODUCTION_ZONE=example.net
+    export POLYPHONY_OWNER_DISPLAY_NAME="Fixture Owner" POLYPHONY_SITE_NAME="Fixture Site" POLYPHONY_OWNER_SUBJECT_ID=fixture-subject
+    export POLYPHONY_LICENCE_HOLDER="Fixture Owner" POLYPHONY_CONTENT_LICENCE="Fixture licence" POLYPHONY_LICENCE_REQUEST_POINTER="Fixture pointer"
+    [[ -n "${POLYPHONY_OWNER_EMAIL:-}" ]] && export POLYPHONY_OWNER_EMAIL="owner@example.net"
+    [[ -n "${POLYPHONY_ACCESS_OWNER_IDENTITY:-}" ]] && export POLYPHONY_ACCESS_OWNER_IDENTITY="owner@example.net"
+    export INFRA_TOFU="$HERE/stub/tofu" STUB_DIR="$SCRATCH/stub" STUB_LOG="$SCRATCH/tofu.log"
+    export NODE_OPTIONS="--import=$HERE/stub/fetch.mjs" STUB_API="$SCRATCH/api.json" STUB_API_LOG="$SCRATCH/api.log"
+    export GITHUB_ACTIONS=true CI=true GITHUB_REPOSITORY=example-owner/example-repo GITHUB_SHA="$SHA_NEW" GITHUB_TOKEN="$SENTINEL-GITHUB_TOKEN"
+    export GITHUB_ENV="$SCRATCH/github_env" GITHUB_OUTPUT="$SCRATCH/github_output" GITHUB_STEP_SUMMARY="$SCRATCH/summary.md"
+    mkdir -p "$STUB_DIR"
+    : >"$STUB_LOG"
+    : >"$STUB_API_LOG"
+    : >"$GITHUB_ENV"
+    : >"$GITHUB_OUTPUT"
+    : >"$GITHUB_STEP_SUMMARY"
+    printf '[%s]\n' "$PAGE_RULES" >"$STUB_API"
+    for r in staging production shared; do plan_json "$STUB_DIR/$r.plan.json" "$r"; done
+}
+
+# plan_json <file> <root> [resource_changes-json] [resource_drift-json]: a plan
+# that passes the zone and Access checks (as the infra suite's fixture).
+plan_json() {
+    # shellcheck disable=SC2016 # a JavaScript template literal, not shell
+    node -e '
+      const [file, root, changes, drift] = process.argv.slice(1);
+      const facts = { host: "staging.example.net", always_use_https: "off", url_normalization: { type: "cloudflare", scope: "incoming" }, rulesets: [] };
+      const day = 86400000, at = (d) => new Date(Date.now() + d * day).toISOString();
+      const id = (x) => "0".repeat(30) + x;
+      const r = (o) => ({ any_valid_service_token: false, everyone: false, service_token: null, service_token_tag: null, group: null, ...o });
+      const a = { host: "staging.example.net", production_host: "example.net", tag: { key: "environment", value: "staging" }, expiry_warning_days: 30, strict_service_token_auth: false,
+        names: { application: "polyphony-access-staging", tokens: { ci: "polyphony-ci-staging", owner: "polyphony-owner-staging", canary: "polyphony-canary-staging" } },
+        applications: [{ id: "app-ours", name: "polyphony-access-staging", domains: ["staging.example.net"], policies: [{ id: "pol-tokens", name: "polyphony-accesstokens-staging", decision: "non_identity", include: [] }] }],
+        policies: [{ id: "pol-tokens", name: "polyphony-accesstokens-staging", decision: "non_identity", include: [r({ service_token: id("c1") }), r({ service_token: id("c2") }), r({ service_token: id("c3") })] }],
+        groups: [],
+        tokens: [["ci", "c1"], ["owner", "c2"], ["canary", "c3"]].map(([k, i]) => ({ id: id(i), name: `polyphony-${k}-staging`, expires_at: at(80), tags: { environment: "staging" } })) };
+      const outputs = root === "shared" ? {} : { zone_facts: { value: facts }, zone_id: { value: "zone", sensitive: true } };
+      if (root === "staging") outputs.access_facts = { value: a };
+      const dflt = JSON.stringify([{ address: `module.x.cloudflare_dns_record.this["${root}"]`, mode: "managed", type: "cloudflare_dns_record", change: { actions: ["update"], after: { comment: process.env.PLAN_VALUE || "v1" }, after_unknown: {} } }]);
+      require("fs").writeFileSync(file, JSON.stringify({ format_version: "1.2", timestamp: new Date().toISOString(),
+        resource_changes: JSON.parse(changes || dflt), resource_drift: JSON.parse(drift || "[]"),
+        planned_values: { outputs } }));
+    ' "$@"
+}
+
+# The zone check reads Page Rules through the API (INFRA-0002): none.
+PAGE_RULES='{"url":"/zones/[^/]+/pagerules$","body":{"success":true,"result":[]}}'
+
+# api <json>: the stub API's routes for this scenario.
+api() { printf '%s\n' "$1" >"$STUB_API"; }
+# gh_routes [drift-state] [runs]: GitHub's answers. runs is a space-separated
+# list of <sha>:<staging-live conclusion>[:<head_branch>[:<workflow path>]],
+# each a deploy.yml push run (default: the newest commit, passed). Every commit
+# on main also carries a forged staging-live deployment with a success status
+# by github-actions[bot] (what a branch workflow's token can write), which the
+# rule must not read.
+gh_routes() {
+    local drift_state="${1:-active}" spec="${2:-$SHA_NEW:success}" runs="" jobs="" item rsha concl branch path wid id=7
+    for item in $spec; do
+        IFS=: read -r rsha concl branch path <<<"$item"
+        branch="${branch:-main}" path="${path:-.github/workflows/deploy.yml}" wid=42
+        [[ "$path" == .github/workflows/deploy.yml ]] || wid=99
+        runs+="${runs:+,}{\"id\":$id,\"head_sha\":\"$rsha\",\"head_branch\":\"$branch\",\"event\":\"push\",\"workflow_id\":$wid,\"path\":\"$path\",\"repository\":{\"full_name\":\"example-owner/example-repo\"},\"head_repository\":{\"full_name\":\"example-owner/example-repo\"}}"
+        jobs+="{\"url\":\"/repos/example-owner/example-repo/actions/runs/$id/jobs\\\\?filter=latest\",\"body\":{\"jobs\":[{\"run_id\":$id,\"name\":\"staging-live\",\"head_sha\":\"$rsha\",\"conclusion\":\"$concl\",\"run_attempt\":1}]}},"
+        id=$((id + 1))
+    done
+    printf '[{"url":"/repos/example-owner/example-repo$","body":{"default_branch":"main"}},
+      {"url":"/repos/example-owner/example-repo/actions/workflows/drift\\\\.yml$","body":{"id":41,"path":".github/workflows/drift.yml","state":"%s"}},
+      {"url":"/repos/example-owner/example-repo/actions/workflows/deploy\\\\.yml$","body":{"id":42,"path":".github/workflows/deploy.yml","state":"active"}},
+      {"url":"/repos/example-owner/example-repo/actions/workflows/deploy\\\\.yml/runs\\\\?event=push&branch=main&","body":{"workflow_runs":[%s]}},
+      %s
+      {"url":"/repos/example-owner/example-repo/commits\\\\?sha=main","body":[{"sha":"%s"},{"sha":"%s"}]},
+      {"url":"/repos/example-owner/example-repo/deployments\\\\?environment=staging-live","body":[{"id":1,"sha":"%s","creator":{"login":"github-actions[bot]"}},{"id":2,"sha":"%s","creator":{"login":"github-actions[bot]"}}]},
+      {"url":"/repos/example-owner/example-repo/deployments/[0-9]+/statuses","body":[{"state":"success","creator":{"login":"github-actions[bot]"}}]},
+      %s]' \
+        "$drift_state" "$runs" "$jobs" "$SHA_NEW" "$SHA_OLD" "$SHA_NEW" "$SHA_OLD" "$PAGE_RULES"
+}
+
+# no_sentinel <text...>: fails if any sentinel appears outside ::add-mask::.
+no_sentinel() {
+    local where
+    for where in "$@"; do
+        if grep -q "$SENTINEL" < <(grep -v '^::add-mask::' <<<"$where"); then
+            show "$(grep -v '^::add-mask::' <<<"$where" | grep "$SENTINEL" | head -5)"
+            fail "a secret appears in the output"
+        fi
+    done
+}
+no_sentinel_in_files() {
+    local f
+    for f in "$GITHUB_STEP_SUMMARY" "$GITHUB_OUTPUT"; do
+        if grep -q "$SENTINEL" "$f"; then fail "a secret appears in $(basename "$f")"; fi
+    done
+}
+
+run() { "$@" 2>&1; }
+
+# ---------------------------------------------------------------- security
+
+security_given_the_staging_live_job_then_it_reads_the_ci_pair_from_state_with_no_api_token() {
+    local out
+    given "the staging-live job's environment: staging's read-only state credential and passphrase only"
+    job_env staging-live
+    printf '{"access_secrets":{"sensitive":true,"value":{"ci":{"client_id":"ci.access","client_secret":"%s-ci"}}}}' "$SENTINEL" >"$STUB_DIR/output.json"
+    when "staging-live.sh token runs"
+    out="$(run "$DEPLOY/staging-live.sh" token)" || { show "$out"; fail "it failed"; }
+    then_ "tofu read staging's outputs with no Cloudflare API token in its environment, and the pair went only to GITHUB_ENV, masked"
+    grep -q '^output root=staging api_token= ' "$STUB_LOG" || { show "$(cat "$STUB_LOG")"; fail "outputs not read without a token"; }
+    if grep -q 'api_token=yes' "$STUB_LOG"; then fail "an API token reached tofu"; fi
+    grep -qx "CF_ACCESS_CLIENT_SECRET=$SENTINEL-ci" "$GITHUB_ENV" || fail "the pair isn't in GITHUB_ENV"
+    no_sentinel "$out"
+    no_sentinel_in_files
+}
+
+security_given_an_api_token_or_write_credential_in_staging_live_then_it_refuses() {
+    local out v
+    for v in CLOUDFLARE_API_TOKEN TF_STATE_R2_ACCESS_KEY_ID; do
+        given "the staging-live job with $v also set"
+        job_env staging-live
+        export "$v=$SENTINEL-extra"
+        when "staging-live.sh token runs"
+        if out="$(run "$DEPLOY/staging-live.sh" token)"; then show "$out"; fail "it ran"; fi
+        then_ "it refuses, naming $v, before tofu runs"
+        grep -q "$v" <<<"$out" || { show "$out"; fail "doesn't name $v"; }
+        [[ ! -s "$STUB_LOG" ]] || fail "tofu ran"
+        no_sentinel "$out"
+    done
+}
+
+security_given_a_missing_secret_then_each_job_refuses_naming_it_and_runs_nothing() {
+    local out job
+    for job in staging production-plan production; do
+        given "the $job job without TF_STATE_PASSPHRASE"
+        job_env "$job"
+        api "$(gh_routes)"
+        unset TF_STATE_PASSPHRASE
+        when "$job.sh runs"
+        if out="$(run "$DEPLOY/$job.sh")"; then show "$out"; fail "it ran"; fi
+        then_ "it names the variable, never a value, and tofu never ran"
+        grep -q 'TF_STATE_PASSPHRASE' <<<"$out" || { show "$out"; fail "the variable isn't named"; }
+        [[ ! -s "$STUB_LOG" ]] || fail "tofu ran"
+        no_sentinel "$out"
+    done
+}
+
+security_given_the_production_plan_job_then_it_plans_read_only_without_a_lock_and_shows_no_value() {
+    local out
+    given "the production-plan job with a plan whose change holds a secret value"
+    job_env production-plan
+    api "$(gh_routes)"
+    PLAN_VALUE="$SENTINEL-in-plan" plan_json "$STUB_DIR/production.plan.json" production
+    when "production-plan.sh runs"
+    out="$(run "$DEPLOY/production-plan.sh")" || { show "$out"; fail "it failed"; }
+    then_ "shared and production were planned with -lock=false, the summary names addresses and actions, and the digest is a job output"
+    [[ "$(grep -c '^plan .*-lock=false' "$STUB_LOG")" == 2 ]] || { show "$(cat "$STUB_LOG")"; fail "not two lock-free plans"; }
+    if grep -vq -- '-lock=false' < <(grep '^plan ' "$STUB_LOG"); then fail "a plan took the lock"; fi
+    grep -q 'update module.x.cloudflare_dns_record.this\["production"\]' "$GITHUB_STEP_SUMMARY" || { show "$(cat "$GITHUB_STEP_SUMMARY")"; fail "summary missing the change"; }
+    grep -Eq '^digest=[0-9a-f]{64}$' "$GITHUB_OUTPUT" || { show "$(cat "$GITHUB_OUTPUT")"; fail "no digest output"; }
+    no_sentinel "$out"
+    no_sentinel_in_files
+}
+
+security_given_drift_yml_disabled_then_production_plan_fails() {
+    local out
+    given "drift.yml disabled (the agent token's Actions write could do it)"
+    job_env production-plan
+    api "$(gh_routes disabled_manually)"
+    when "production-plan.sh runs"
+    if out="$(run "$DEPLOY/production-plan.sh")"; then show "$out"; fail "it passed"; fi
+    then_ "it fails, naming the workflow and its state"
+    grep -q 'drift.yml is disabled_manually' <<<"$out" || { show "$out"; fail "not named"; }
+}
+
+security_given_a_plan_that_changed_after_approval_then_production_refuses_and_applies_nothing() {
+    local out digest
+    given "the digest Stephen saw, and a production plan that changed since"
+    job_env production-plan
+    api "$(gh_routes)"
+    run "$DEPLOY/production-plan.sh" >/dev/null || fail "production-plan failed"
+    digest="$(sed -n 's/^digest=//p' "$GITHUB_OUTPUT")"
+    job_env production
+    api "$(gh_routes)"
+    PLAN_VALUE=v2 plan_json "$STUB_DIR/production.plan.json" production
+    export EXPECTED_DIGEST="$digest"
+    when "production.sh runs"
+    if out="$(run "$DEPLOY/production.sh")"; then show "$out"; fail "it applied"; fi
+    then_ "it refuses, asks for a re-run, and nothing is applied"
+    grep -q 'plan changed since it was shown' <<<"$out" || { show "$out"; fail "wrong refusal"; }
+    if grep -q '^apply ' "$STUB_LOG"; then fail "something was applied"; fi
+    no_sentinel "$out"
+}
+
+security_given_a_commit_without_a_passing_staging_live_run_or_an_older_one_then_production_refuses() {
+    local out
+    given "a commit whose staging-live job failed, though a forged staging-live deployment status says success"
+    job_env production
+    api "$(gh_routes active "$SHA_NEW:failure $SHA_OLD:success")"
+    export EXPECTED_DIGEST=0000
+    when "production.sh runs for the newest commit"
+    if out="$(run "$DEPLOY/production.sh")"; then show "$out"; fail "it ran"; fi
+    then_ "it refuses before tofu runs, and never read the deployments"
+    grep -q 'no passing staging-live run' <<<"$out" || { show "$out"; fail "wrong refusal"; }
+    [[ ! -s "$STUB_LOG" ]] || fail "tofu ran"
+    if grep -q '/deployments' "$STUB_API_LOG"; then fail "the rule read deployment records"; fi
+    grep -q '/actions/runs/7/jobs' "$STUB_API_LOG" || { show "$(cat "$STUB_API_LOG")"; fail "the staging-live job was not read"; }
+    given "an older commit while a newer one passed staging-live"
+    job_env production
+    api "$(gh_routes active "$SHA_NEW:success $SHA_OLD:success")"
+    export EXPECTED_DIGEST=0000 GITHUB_SHA="$SHA_OLD"
+    if out="$(run "$DEPLOY/production.sh")"; then show "$out"; fail "it ran"; fi
+    grep -q 'older than' <<<"$out" || { show "$out"; fail "wrong refusal"; }
+    [[ ! -s "$STUB_LOG" ]] || fail "tofu ran"
+}
+
+security_given_a_passing_staging_live_job_outside_main_s_deploy_yml_then_production_refuses() {
+    local out spec
+    for spec in "$SHA_NEW:success:agent-branch" "$SHA_NEW:success:main:.github/workflows/forge.yml"; do
+        given "the newest commit's only passing staging-live job is in a run that isn't deploy.yml on main ($spec)"
+        job_env production
+        api "$(gh_routes active "$spec")"
+        export EXPECTED_DIGEST=0000
+        when "production.sh runs"
+        if out="$(run "$DEPLOY/production.sh")"; then show "$out"; fail "it ran"; fi
+        then_ "it refuses before tofu runs"
+        grep -q 'no passing staging-live run' <<<"$out" || { show "$out"; fail "wrong refusal"; }
+        [[ ! -s "$STUB_LOG" ]] || fail "tofu ran"
+    done
+}
+
+security_given_a_multi_line_secret_then_every_line_is_masked_before_anything_else_runs() {
+    local out n first
+    given "the staging-live job, with a three-line passphrase"
+    job_env staging-live
+    export TF_STATE_PASSPHRASE="$SENTINEL-line1"$'\n'"$SENTINEL-line2"$'\n\n'"$SENTINEL-line3"
+    when "a job's script starts (common.sh's deploy_init)"
+    out="$(run bash -c 'source "$1"; deploy_init staging-live' _ "$DEPLOY/lib/common.sh")" || { show "$out"; fail "it failed"; }
+    then_ "each line of each secret has its own ::add-mask::, no mask is empty, and the masks come first"
+    for n in line1 line2 line3; do
+        grep -qx "::add-mask::$SENTINEL-$n" <<<"$out" || { show "$out"; fail "$n is not masked on its own"; }
+    done
+    while IFS= read -r n; do
+        grep -qx "::add-mask::$SENTINEL-$n" <<<"$out" || { show "$out"; fail "$n is not masked"; }
+    done < <(node "$DEPLOY/lib/config.mjs" secret-names staging-live | grep -vx TF_STATE_PASSPHRASE)
+    if grep -qx '::add-mask::' <<<"$out"; then fail "an empty mask"; fi
+    first="$( (grep -nv '^::add-mask::' <<<"$out" || true) | head -1 | cut -d: -f1)"
+    if [[ -n "$first" ]] && [[ -n "$(grep -n '^::add-mask::' <<<"$out" | awk -F: -v f="$first" '$1 > f')" ]]; then show "$out"; fail "a mask came after other output"; fi
+    no_sentinel "$out"
+}
+
+# -------------------------------------------------------------- acceptance
+
+given_the_unit_checks_when_they_run_then_they_pass() {
+    given "the deploy library's, the probe's and the workflow policy's unit tests"
+    when "node --test runs them"
+    then_ "they pass"
+    (cd "$ROOT" && node --test development/scripts/tests/deploy/unit/*.test.mjs >"$SCRATCH/unit.log" 2>&1) || { show "$(grep -E '^not ok|fail|Error' "$SCRATCH/unit.log" | head -40)"; fail "unit tests failed"; }
+    say "$(grep -E '^ℹ (pass|fail) ' "$SCRATCH/unit.log" | tr '\n' ' ')"
+}
+
+given_a_merge_to_main_when_the_staging_job_runs_then_it_applies_staging_and_says_there_are_no_workers() {
+    local out
+    given "the staging job, a staging plan with a change, and no edge/workers/"
+    job_env staging
+    when "staging.sh runs"
+    out="$(run "$DEPLOY/staging.sh")" || { show "$out"; fail "it failed"; }
+    then_ "it plans and applies staging only, deploys nothing and says so"
+    grep -q '^plan root=staging api_token=yes' "$STUB_LOG" || { show "$(cat "$STUB_LOG")"; fail "staging not planned"; }
+    grep -q '^apply root=staging' "$STUB_LOG" || fail "staging not applied"
+    if grep -Eq 'root=(production|shared)' "$STUB_LOG"; then fail "another root ran"; fi
+    grep -q 'no Workers under edge/workers/: nothing to deploy' <<<"$out" || { show "$out"; fail "doesn't say so"; }
+    no_sentinel "$out"
+    no_sentinel_in_files
+}
+
+given_nothing_changed_when_the_staging_job_runs_then_it_changes_nothing_and_says_so() {
+    local out
+    given "a staging plan with no changes and no Workers"
+    job_env staging
+    printf '0\n' >"$STUB_DIR/staging.plan.rc"
+    plan_json "$STUB_DIR/staging.plan.json" staging "[]"
+    when "staging.sh runs"
+    out="$(run "$DEPLOY/staging.sh")" || { show "$out"; fail "it failed"; }
+    then_ "it says nothing changed"
+    grep -q 'staging: nothing changed' <<<"$out" || { show "$out"; fail "doesn't say so"; }
+    if grep -q '^apply ' "$STUB_LOG"; then fail "something was applied"; fi
+}
+
+given_the_plan_stephen_saw_when_production_runs_then_it_applies_shared_then_production_even_with_refresh_only_drift() {
+    local out digest
+    given "the production-plan job's digest"
+    job_env production-plan
+    api "$(gh_routes)"
+    run "$DEPLOY/production-plan.sh" >/dev/null || fail "production-plan failed"
+    digest="$(sed -n 's/^digest=//p' "$GITHUB_OUTPUT")"
+    given "the approved production job, whose plan now also reports refresh-only drift"
+    job_env production
+    api "$(gh_routes)"
+    plan_json "$STUB_DIR/production.plan.json" production "" '[{"address":"a.q","mode":"managed","change":{"actions":["update"],"after":{"v":5}}}]'
+    export EXPECTED_DIGEST="$digest"
+    when "production.sh runs"
+    out="$(run "$DEPLOY/production.sh")" || { show "$out"; fail "it failed"; }
+    then_ "it applies shared, then production, deploys nothing (no Workers) and smoke-checks nothing"
+    [[ "$(grep '^apply ' "$STUB_LOG" | sed 's/.*root=\([a-z]*\).*/\1/' | tr '\n' ' ')" == "shared production " ]] || { show "$(cat "$STUB_LOG")"; fail "wrong apply order"; }
+    grep -q 'no Workers under edge/workers/: nothing to deploy' <<<"$out" || { show "$out"; fail "workers line missing"; }
+    grep -q 'no Workers: nothing to smoke-check' <<<"$out" || { show "$out"; fail "smoke line missing"; }
+    no_sentinel "$out"
+}
+
+given_the_live_check_hook_on_staging_when_access_admits_only_the_ci_token_then_it_passes_and_otherwise_fails() {
+    local out
+    given "staging answering through Access: refused without the CI token, through with it"
+    job_env staging-live
+    export CF_ACCESS_CLIENT_ID=ci.access CF_ACCESS_CLIENT_SECRET="$SENTINEL-ci"
+    api '[{"url":"^https://staging\\.example\\.net/","withHeader":"CF-Access-Client-Id","status":404},
+          {"url":"^https://staging\\.example\\.net/","status":302,"location":"https://team.cloudflareaccess.com/cdn-cgi/access/login"}]'
+    when "the hook runs"
+    out="$(run "$ROOT/development/live/hook/run.sh" staging)" || { show "$out"; fail "it failed"; }
+    then_ "it passes, and never prints the CI token"
+    no_sentinel "$out"
+    given "Access refusing the CI token too"
+    api '[{"url":"^https://staging\\.example\\.net/","status":302,"location":"https://team.cloudflareaccess.com/cdn-cgi/access/login"}]'
+    when "the hook runs"
+    if out="$(run "$ROOT/development/live/hook/run.sh" staging)"; then show "$out"; fail "it passed"; fi
+    then_ "it fails, naming the refusal"
+    grep -q 'refused the CI token' <<<"$out" || { show "$out"; fail "not named"; }
+    no_sentinel "$out"
+}
+
+scenarios=(
+    security_given_the_staging_live_job_then_it_reads_the_ci_pair_from_state_with_no_api_token
+    security_given_an_api_token_or_write_credential_in_staging_live_then_it_refuses
+    security_given_a_missing_secret_then_each_job_refuses_naming_it_and_runs_nothing
+    security_given_the_production_plan_job_then_it_plans_read_only_without_a_lock_and_shows_no_value
+    security_given_drift_yml_disabled_then_production_plan_fails
+    security_given_a_plan_that_changed_after_approval_then_production_refuses_and_applies_nothing
+    security_given_a_commit_without_a_passing_staging_live_run_or_an_older_one_then_production_refuses
+    security_given_a_passing_staging_live_job_outside_main_s_deploy_yml_then_production_refuses
+    security_given_a_multi_line_secret_then_every_line_is_masked_before_anything_else_runs
+    given_the_unit_checks_when_they_run_then_they_pass
+    given_a_merge_to_main_when_the_staging_job_runs_then_it_applies_staging_and_says_there_are_no_workers
+    given_nothing_changed_when_the_staging_job_runs_then_it_changes_nothing_and_says_so
+    given_the_plan_stephen_saw_when_production_runs_then_it_applies_shared_then_production_even_with_refresh_only_drift
+    given_the_live_check_hook_on_staging_when_access_admits_only_the_ci_token_then_it_passes_and_otherwise_fails
+)
+(($# > 0)) && scenarios=("$@")
+
+for s in "${scenarios[@]}"; do
+    echo "scenario: $s"
+    set +e
+    (set -e; "$s")
+    rc=$?
+    set -e
+    find "$SCRATCH" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+    if ((rc == 0)); then
+        echo "  ok"
+        passed=$((passed + 1))
+    else
+        echo "  FAILED"
+        failed=$((failed + 1))
+        failures+=("$s")
+    fi
+done
+
+echo
+echo "deploy: $passed passed, $failed failed"
+((failed == 0)) || { printf '  %s\n' "${failures[@]}"; exit 1; }
