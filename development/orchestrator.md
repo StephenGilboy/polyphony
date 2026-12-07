@@ -28,4 +28,6 @@ As of 2026-12-07, `main` at 5d24304.
 
 ## Merging
 
-`development/scripts/review-and-merge.sh <PR>` is the only way. Run `--dry-run` first: it prints the squash message and every problem, and writes nothing. It refuses a PR out of order (tests or code before the plan's APPROVE), out of scope (outside the story's `paths:` as frozen at approval), with a red or missing `check`, with an empty required section, or that changes `requirements/` without the owner's approval of the head. See `development/merge-message-template.md` for the message.
+`development/scripts/review-and-merge.sh <PR>` is the only way. Run `--dry-run` first: it prints the squash message and every problem, and writes nothing. It refuses a PR out of order (tests or code before the plan's APPROVE, or after the Code review's APPROVE; a merge of `main` counts by what it adds itself), out of scope (outside the story's `paths:` as frozen at approval), with a red or missing `check`, with an empty required section, or that changes `requirements/` without the owner's approval of the head. See `development/merge-message-template.md` for the message.
+
+What it does not check: a story widened between the plan's APPROVE and the first code commit is trusted as the Implementer's update from the approved plan, not compared with the plan's "Changes to the story" table. The Code reviewer compares them. An APPROVE is pinned to the commit that first recorded that round's APPROVE, so rewording the line moves nothing, but a new round number is taken as a new review until verdicts carry their author (FU-029).

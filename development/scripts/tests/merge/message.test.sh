@@ -131,6 +131,22 @@ PY
     grep -qE '^- Link: https://example.test/a{90}$' "$SCRATCH/f/out/message.txt" || fail "the link was broken"
 }
 
+given_a_deviations_section_of_two_paragraphs_when_the_message_is_built_then_both_paragraphs_stay_apart() {
+    facts "$SCRATCH/f"
+    replace_in "$SCRATCH/f/notes.md" "## Deviations from the approved plan
+none" "## Deviations from the approved plan
+First paragraph.
+
+Second paragraph."
+    given "a Deviations section of two paragraphs"
+    build "$SCRATCH/f"
+    expect_rc 0
+    then_ "the message keeps them as two paragraphs under the label"
+    grep -qx 'Deviations from the story:' "$SCRATCH/f/out/message.txt" || { show "$(cat "$SCRATCH/f/out/message.txt")"; fail "the label is not on its own line"; }
+    grep -qx 'First paragraph.' "$SCRATCH/f/out/message.txt" || fail "first paragraph lost"
+    grep -qx 'Second paragraph.' "$SCRATCH/f/out/message.txt" || fail "second paragraph lost"
+}
+
 given_new_decisions_in_the_diff_when_the_message_is_built_then_they_are_marked_new() {
     facts "$SCRATCH/f"
     printf 'D-100\nD-101\n' >"$SCRATCH/f/decisions_added"
@@ -222,6 +238,7 @@ scenarios=(
     security_given_a_session_link_in_a_commit_when_the_message_is_built_then_it_is_never_copied
     given_a_title_of_any_length_when_the_subject_is_built_then_it_is_72_or_fewer_and_keeps_type_id_and_pr
     given_paragraphs_lists_and_links_when_the_message_is_built_then_it_wraps_at_72_with_hanging_indents
+    given_a_deviations_section_of_two_paragraphs_when_the_message_is_built_then_both_paragraphs_stay_apart
     given_new_decisions_in_the_diff_when_the_message_is_built_then_they_are_marked_new
     given_a_story_without_security_lines_and_a_plan_with_sources_when_the_message_is_built_then_it_says_so_and_lists_them
     given_a_missing_or_not_approved_plan_verdict_or_missing_intent_when_the_message_is_built_then_it_names_the_section

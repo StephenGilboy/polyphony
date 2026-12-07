@@ -160,7 +160,7 @@ rules_out="$("${PY[@]}" "$rules" check "$facts" "$id" "$story_rel" "$plan_rel" "
 [[ -z "$rules_out" ]] || printf '%s\n' "$rules_out" >>"$work/problems"
 
 if [[ -f "$facts/frozen-story.md" ]]; then
-    scope_args=(--story-file "$facts/frozen-story.md" --story-id "$id")
+    scope_args=(--story-file "$facts/frozen-story.md" --story-id "$id" --story-path "$story_rel")
     [[ ! -f "$work/base-readiness.md" ]] || scope_args+=(--base-readiness "$work/base-readiness.md")
     [[ ! -f "$work/head-readiness.md" ]] || scope_args+=(--head-readiness "$work/head-readiness.md")
     scope_out="$("${PY[@]}" "$SCRIPTS/changed-scope.py" "${scope_args[@]}" <"$facts/changed")" && rc=0 || rc=$?

@@ -153,7 +153,7 @@ def render(text: str, first: str = "") -> str:
 def labelled(label: str, text: str) -> str:
     """`Label: text` for one paragraph, else `Label:` and the block below."""
     body = text.strip()
-    simple = body and "\n" not in body.replace("\n\n", "\x00").replace("\x00", "") and not LIST_ITEM.match(body)
+    simple = body and "\n" not in body and not LIST_ITEM.match(body)
     if simple and not body.startswith(("|", "#", "```")):
         flat = " ".join(body.split())
         return f"{label}: {flat}" if "://" in flat else _wrap(flat, f"{label}: ", "  ")

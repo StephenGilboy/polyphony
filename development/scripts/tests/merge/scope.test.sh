@@ -23,7 +23,8 @@ scope() {
     local p
     OUT="$(for p in "$@"; do printf '%s\0' "$p"; done |
         python3 -I "$SCOPE" --story-file "$STORY_FILE" --story-id TST-0001 \
-            --base-readiness "$BASE_READINESS" --head-readiness "$HEAD_READINESS" 2>&1)" && RC=0 || RC=$?
+            --base-readiness "$BASE_READINESS" --head-readiness "$HEAD_READINESS" \
+            ${STORY_PATH:+--story-path "$STORY_PATH"} 2>&1)" && RC=0 || RC=$?
 }
 
 expect_in_scope() {
@@ -73,6 +74,14 @@ security_given_another_storys_files_when_the_scope_is_checked_then_they_are_viol
     expect_violation "TST-0002" development/backlog/plans/TST-0002.md
     expect_violation "TST-0002" development/backlog/stories/TST-0002-other.md
     expect_violation "TST-0002" development/backlog/pr-notes/TST-0002.md
+}
+
+security_given_a_new_story_file_for_the_same_id_when_the_story_path_is_known_then_it_is_a_violation() {
+    given "the story file on main is stories/TST-0001-demo.md"
+    when "the branch also adds stories/TST-0001-copy.md"
+    STORY_PATH=development/backlog/stories/TST-0001-demo.md expect_violation "TST-0001-copy.md" development/backlog/stories/TST-0001-copy.md
+    then_ "it is a violation, and the story's own file still passes"
+    STORY_PATH=development/backlog/stories/TST-0001-demo.md expect_in_scope development/backlog/stories/TST-0001-demo.md
 }
 
 security_given_a_glob_the_lint_refuses_in_the_story_when_the_scope_is_checked_then_it_refuses_the_story() {
@@ -186,6 +195,7 @@ scenarios=(
     security_given_paths_with_glob_characters_when_the_scope_is_checked_then_they_are_violations
     security_given_a_path_differing_only_in_case_when_the_scope_is_checked_then_it_is_a_violation
     security_given_another_storys_files_when_the_scope_is_checked_then_they_are_violations
+    security_given_a_new_story_file_for_the_same_id_when_the_story_path_is_known_then_it_is_a_violation
     security_given_a_glob_the_lint_refuses_in_the_story_when_the_scope_is_checked_then_it_refuses_the_story
     given_in_scope_paths_when_the_scope_is_checked_then_it_passes
     given_the_storys_own_files_when_the_scope_is_checked_then_they_are_allowed

@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """Which changed paths a story may touch (PLAT-0004).
 
-Usage: changed-scope.py --story-file FILE --story-id ID
+Usage: changed-scope.py --story-file FILE --story-id ID [--story-path PATH]
            [--base-readiness FILE --head-readiness FILE] < changed-paths
+
+--story-path names the story's file on main: then only that story file is
+the story's own, not any other stories/<ID>-*.md.
 
 Reads NUL-separated changed paths on stdin (git diff -z --name-only
 --no-renames, so a move is a delete and an add) and the story's `paths:`
@@ -109,8 +112,14 @@ def scope_violations(
     changed: list[str],
     base_readiness: str | None = None,
     head_readiness: str | None = None,
+    story_path: str | None = None,
 ) -> list[str]:
-    own_story = re.compile(rf"{re.escape(STORIES)}{re.escape(story_id)}-[^/]+\.md")
+    """With story_path (the story's file on main), only that story file is
+    the story's own; without it, any stories/<ID>-*.md is."""
+    if story_path is not None:
+        own_story = re.compile(re.escape(story_path))
+    else:
+        own_story = re.compile(rf"{re.escape(STORIES)}{re.escape(story_id)}-[^/]+\.md")
     own = {f"{PLANS}{story_id}.md", f"{PR_NOTES}{story_id}.md", FOLLOWUPS}
     story_changed = any(p.startswith(STORIES) for p in changed)
     out: list[str] = []
@@ -137,6 +146,7 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--story-id", required=True)
     ap.add_argument("--base-readiness")
     ap.add_argument("--head-readiness")
+    ap.add_argument("--story-path")
     try:
         args = ap.parse_args(argv[1:])
     except SystemExit:
@@ -164,7 +174,7 @@ def main(argv: list[str]) -> int:
 
     raw = sys.stdin.buffer.read()
     changed = [b.decode("utf-8", "replace") for b in raw.split(b"\0") if b]
-    problems = scope_violations(args.story_id, globs, changed, read(args.base_readiness), read(args.head_readiness))
+    problems = scope_violations(args.story_id, globs, changed, read(args.base_readiness), read(args.head_readiness), args.story_path)
     for line in problems:
         print(line)
     return 1 if problems else 0
