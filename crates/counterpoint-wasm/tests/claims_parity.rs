@@ -96,8 +96,10 @@ mod claims_parity {
 
     /// Whether a lax (cofactorless, no small-order checks) verifier accepts.
     fn lax_accepts(key: &[u8; 32], msg: &[u8], sig: &[u8; 64]) -> bool {
-        ed25519_dalek::VerifyingKey::from_bytes(key)
-            .is_ok_and(|k| k.verify(msg, &ed25519_dalek::Signature::from_bytes(sig)).is_ok())
+        ed25519_dalek::VerifyingKey::from_bytes(key).is_ok_and(|k| {
+            k.verify(msg, &ed25519_dalek::Signature::from_bytes(sig))
+                .is_ok()
+        })
     }
 
     /// Rust's verdict: the key set's, then strict verification's.
@@ -126,8 +128,9 @@ mod claims_parity {
         require_lax: bool,
         make: impl Fn(&[u8], &[u8; 32]) -> [u8; 64],
     ) -> Value {
+        let slug: String = name.chars().filter(char::is_ascii_alphanumeric).collect();
         for i in 0..256 {
-            let c = claims("echo", &["echo:read"], &format!("req-{name}-{i}"));
+            let c = claims("echo", &["echo:read"], &format!("req-{slug}-{i}"));
             let input = signing_input(&c, &kid(edge_kid));
             let sig = make(input.as_bytes(), &key);
             if !require_lax || lax_accepts(&key, input.as_bytes(), &sig) {
@@ -175,32 +178,56 @@ mod claims_parity {
 
         let edge = vec![
             // RUSTSEC-2026-0240's case: the identity key, R = B, S = 1.
-            lax_vector("identity key, R = B, S = 1", false, identity, "edge", true, |_, _| {
-                signature(&basepoint, &one)
-            }),
+            lax_vector(
+                "identity key, R = B, S = 1",
+                false,
+                identity,
+                "edge",
+                true,
+                |_, _| signature(&basepoint, &one),
+            ),
             // A small-order key: R = identity, S = 0 holds when k's torsion part vanishes.
-            lax_vector("small-order key, R = identity, S = 0", false, order_two, "edge", true, |_, _| {
-                signature(&identity, &[0u8; 32])
-            }),
+            lax_vector(
+                "small-order key, R = identity, S = 0",
+                false,
+                order_two,
+                "edge",
+                true,
+                |_, _| signature(&identity, &[0u8; 32]),
+            ),
             // An honest signature with L added to S (malleability, no key needed).
-            lax_vector("S + L under the honest key", false, public, KID, false, |msg, _| {
-                let sig = ed25519_dalek::SigningKey::from_bytes(&SEED).sign_raw(msg);
-                let mut s = [0u8; 32];
-                let mut carry = 0u16;
-                for i in 0..32 {
-                    let t = u16::from(sig[32 + i]) + u16::from(L[i]) + carry;
-                    s[i] = (t & 0xff) as u8;
-                    carry = t >> 8;
-                }
-                let mut r = [0u8; 32];
-                r.copy_from_slice(&sig[..32]);
-                signature(&r, &s)
-            }),
+            lax_vector(
+                "S + L under the honest key",
+                false,
+                public,
+                KID,
+                false,
+                |msg, _| {
+                    let sig = ed25519_dalek::SigningKey::from_bytes(&SEED).sign_raw(msg);
+                    let mut s = [0u8; 32];
+                    let mut carry = 0u16;
+                    for i in 0..32 {
+                        let t = u16::from(sig[32 + i]) + u16::from(L[i]) + carry;
+                        s[i] = (t & 0xff) as u8;
+                        carry = t >> 8;
+                    }
+                    let mut r = [0u8; 32];
+                    r.copy_from_slice(&sig[..32]);
+                    signature(&r, &s)
+                },
+            ),
             // Needs the honest private key: R = identity, S = k * a.
-            lax_vector("small-order R under the honest key", true, public, KID, true, |msg, key| {
-                let k = challenge(&identity, key, msg);
-                signature(&identity, &(k * a).to_bytes())
-            }),
+            lax_vector(
+                "small-order R under the honest key",
+                true,
+                public,
+                KID,
+                true,
+                |msg, key| {
+                    let k = challenge(&identity, key, msg);
+                    signature(&identity, &(k * a).to_bytes())
+                },
+            ),
             // Needs a private key and a key set we configured: A' = A + T8.
             lax_vector("mixed-order key", true, mixed, "edge", true, |msg, key| {
                 let r = challenge(&[7u8; 32], key, msg);
@@ -255,7 +282,10 @@ mod claims_parity {
             fs::write(path(), &built).unwrap();
             panic!("rewrote {}; review and commit it", path().display());
         }
-        panic!("{} differs from what Counterpoint signs; to refresh: {REFRESH}", path().display());
+        panic!(
+            "{} differs from what Counterpoint signs; to refresh: {REFRESH}",
+            path().display()
+        );
     }
 
     #[test]
@@ -266,13 +296,27 @@ mod claims_parity {
             assert!(verdict != "accepted", "{e}");
         }
         for (name, want) in [
-            ("identity key, R = B, S = 1", "key set refused: WeakVerifyingKey"),
-            ("small-order key, R = identity, S = 0", "key set refused: WeakVerifyingKey"),
+            (
+                "identity key, R = B, S = 1",
+                "key set refused: WeakVerifyingKey",
+            ),
+            (
+                "small-order key, R = identity, S = 0",
+                "key set refused: WeakVerifyingKey",
+            ),
             ("mixed-order key", "key set refused: WeakVerifyingKey"),
             ("S + L under the honest key", "refused: BadSignature"),
-            ("small-order R under the honest key", "refused: BadSignature"),
+            (
+                "small-order R under the honest key",
+                "refused: BadSignature",
+            ),
         ] {
-            let e = v["edge"].as_array().unwrap().iter().find(|e| e["name"] == name).unwrap();
+            let e = v["edge"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|e| e["name"] == name)
+                .unwrap();
             assert!(e["rust"].as_str().unwrap().starts_with(want), "{name}: {e}");
         }
     }
@@ -288,7 +332,12 @@ mod claims_parity {
         for h in v["honest"].as_array().unwrap() {
             let c: ScopeClaims = serde_json::from_value(h["claims"].clone()).unwrap();
             let signed = SignedClaims::from_wire(h["signed"].as_str().unwrap().to_owned());
-            let got = verify(&signed, &set, c.audience(), UnixSeconds::try_from(NOW).unwrap());
+            let got = verify(
+                &signed,
+                &set,
+                c.audience(),
+                UnixSeconds::try_from(NOW).unwrap(),
+            );
             assert_eq!(got.unwrap().into_claims(), c);
         }
     }

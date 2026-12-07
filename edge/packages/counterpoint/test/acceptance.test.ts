@@ -24,7 +24,7 @@ describe("a Motif's Tool manifest, parsed by Counterpoint", () => {
     const m = value(parseManifest(ECHO));
     expect(m.manifest.motif).toBe("echo");
     expect(m.manifest.tools.map((t) => t.name)).toEqual(["echo.say", "echo.write"]);
-    expect(errorOf(parseManifest(manifestJson("echo", [["tonic.ask", "echo:read"]])))).toEqual({
+    expect(errorOf(parseManifest(manifestJson("echo", [["tonic.ask", "tonic:read"]])))).toEqual({
       type: "ToolOutsideMotif",
       detail: { tool: "tonic.ask", motif: "echo" },
     });
