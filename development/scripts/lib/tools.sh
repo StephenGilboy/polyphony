@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Fetches the gate's tools (gitleaks, its default rules, shellcheck, zizmor,
-# tofu and the Cloudflare provider) for this platform into target/gate/bin,
+# tofu, the Cloudflare provider and cargo-deny) for this platform into target/gate/bin,
 # refusing any file whose sha256 isn't the pinned one in tools.table. A .zip
 # with member "-" is a provider package: it is kept whole in the provider
 # mirror, target/gate/providers, where tofu installs it from (INFRA-0002). Archives are kept in target/gate/dl and re-verified on every
@@ -29,11 +29,45 @@ sha256_of() {
     fi
 }
 
+# tools_expected_count <table>: the number of distinct tools in the table.
+# Each tool has exactly one "any" row or exactly one row for each of the four
+# platforms (a row whose sha256 is "none" says there is no release for that
+# platform); otherwise it fails naming the tool and what is wrong. Computed,
+# so two changes that each add a tool can't merge into a stale number.
+tools_expected_count() {
+    awk '
+      /^[[:space:]]*(#|$)/ { next }
+      {
+        if (!($1 in rows)) order[++n] = $1
+        rows[$1]++
+        has[$1, $2]++
+      }
+      END {
+        bad = 0
+        split("linux-x64 linux-arm64 darwin-x64 darwin-arm64", plats, " ")
+        for (i = 1; i <= n; i++) {
+          t = order[i]
+          if (has[t, "any"]) {
+            if (rows[t] != 1) { print "tools.table: " t " has an any row and other rows" > "/dev/stderr"; bad = 1 }
+            continue
+          }
+          for (j = 1; j <= 4; j++) {
+            if (!has[t, plats[j]]) { print "tools.table: " t " has no row for " plats[j] " (each tool needs one any row or a row for every platform)" > "/dev/stderr"; bad = 1 }
+            else if (has[t, plats[j]] > 1) { print "tools.table: " t " has " has[t, plats[j]] " rows for " plats[j] > "/dev/stderr"; bad = 1 }
+          }
+          if (rows[t] > 4) { print "tools.table: " t " has rows for unknown platforms" > "/dev/stderr"; bad = 1 }
+        }
+        if (bad) exit 1
+        print n
+      }' "$1"
+}
+
 # fetch_tools <repo-root>
 fetch_tools() {
-    local root="$1" platform table dl bin tool plat member sha url file actual found=0
+    local root="$1" platform table dl bin tool plat member sha url file actual found=0 expected
     platform="$(gate_platform)" || return 1
     table="$root/development/scripts/lib/tools.table"
+    expected="$(tools_expected_count "$table")" || return 1
     dl="$root/target/gate/dl"
     bin="$root/target/gate/bin"
     mkdir -p "$dl" "$bin"
@@ -42,6 +76,11 @@ fetch_tools() {
         [[ -z "$tool" || "$tool" == \#* ]] && continue
         [[ "$plat" == "$platform" || "$plat" == any ]] || continue
         found=$((found + 1))
+        if [[ "$sha" == none ]]; then
+            rm -f "$bin/$tool" "$bin/$tool.sha256"
+            echo "  $tool: no release for $platform; the steps that use it fail here"
+            continue
+        fi
         file="$dl/${url##*/}"
         if [[ ! -f "$file" ]]; then
             curl -fsSL --retry 3 -o "$file.part" "$url" || { echo "download failed for $tool: $url" >&2; return 1; }
@@ -78,7 +117,7 @@ fetch_tools() {
         fi
         echo "  $tool ok ($platform)"
     done <"$table"
-    ((found == 6)) || { echo "tools.table has $found tools for $platform, expected 6" >&2; return 1; }
+    ((found == expected)) || { echo "tools.table has $found tools for $platform, expected $expected" >&2; return 1; }
 }
 
 # tool_ok <repo-root> <tool>: re-hashes a fetched tool's source file against
@@ -90,6 +129,7 @@ tool_ok() {
     while read -r tool plat member sha url; do
         [[ "$tool" == "$want" ]] || continue
         [[ "$plat" == "$platform" || "$plat" == any ]] || continue
+        [[ "$sha" != none ]] || { echo "$tool has no release for $platform (tools.table); this step runs on CI" >&2; return 1; }
         file="$root/target/gate/dl/${url##*/}"
         # A provider package is used from the mirror, so that copy is checked too.
         [[ "$member" != - ]] || file="$root/target/gate/providers/registry.opentofu.org/cloudflare/cloudflare/${url##*/}"
