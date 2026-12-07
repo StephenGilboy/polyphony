@@ -36,19 +36,21 @@ polyphony/
     arpeggio-wasm/         its wrapper, for the Arpeggio Worker only
     antiphon-core/         Message validation, intake, priority policy, notification plan, retention (pure)
     antiphon-wasm/         its wrapper, for the Antiphon Worker only
+    fugue-core/            Blocks, Responses, Disposition policy, featuring, Feed cursor, retention (pure)
+    fugue-wasm/            its wrapper, for the Fugue Worker only
   edge/                    pnpm workspace
     packages/counterpoint/ wraps counterpoint-wasm + generated TS types (@polyphony/counterpoint)
     packages/testkit/      fakes for bindings, claim builders for tests
     workers/cadence/  workers/fermata/  workers/overture/
-    workers/motif-echo/  workers/motif-tonic/  workers/motif-arpeggio/  workers/motif-antiphon/
+    workers/motif-echo/  workers/motif-tonic/  workers/motif-arpeggio/  workers/motif-antiphon/  workers/motif-fugue/
   infra/                   OpenTofu: DNS, Access, Turnstile, email, storage; roots staging, production, shared (D-47);
                            Workers' routes and bindings stay in each wrangler.jsonc
 ```
 
 ## Dependency rules
 
-- Rust is used only where rules are dense (D-24). Pure crates (`counterpoint`, `arpeggio-core`, `antiphon-core`) have no IO, no async runtime, no clock reads (time is passed in), no randomness (passed in). They compile for `wasm32-unknown-unknown`.
-- `antiphon-core` may depend on `counterpoint` in the same way.
+- Rust is used only where rules are dense (D-24). Pure crates (`counterpoint`, `arpeggio-core`, `antiphon-core`, `fugue-core`) have no IO, no async runtime, no clock reads (time is passed in), no randomness (passed in). They compile for `wasm32-unknown-unknown`.
+- `antiphon-core` and `fugue-core` may depend on `counterpoint` in the same way.
 - `arpeggio-core` may depend on `counterpoint` (its refused-character table, `SubjectId` and `ScopeSet`). Nothing depends on a core crate except its own wasm wrapper and tests.
 - No access decision is made in TypeScript: visibility, routing, claim contents and checks, grantable Scopes are Counterpoint calls. Signatures themselves use native Web Crypto Ed25519 inside `@polyphony/counterpoint` (D-25).
 - `counterpoint` depends on nothing in this repo.
@@ -65,9 +67,10 @@ Bounded contexts and their language are in D-31. Every Worker is a functional co
 | Cadence | MCP protocol surface, Tool visibility, routing, claim signing, last-used writes | none of its own; calls Fermata to record last-used | Fermata, every Motif |
 | Fermata | Grants, Sign-in links, Subjects, Owner allowlist | OAuth library's KV namespace (Grants and tokens); D1 for Subjects, last-used and the audit log | Email Service, Turnstile |
 | Tonic | Public profile answers | its own KV: signed, content-addressed Profile versions published from a private content source (D-48) | none |
-| Overture | Connection page, chat | none of its own | Fermata, Cadence, Workers AI |
+| Overture | Connection page, chat, Fugue's reading pages and feeds (D-117) | none of its own | Fermata, Cadence, Workers AI |
 | Arpeggio | Boards: Rubrics, Options, Criterion scores, Visibility | its own D1; only the Owner writes, try-your-own calls store nothing (D-71, D-72) | none; never fetches |
 | Antiphon | Messages, Triage, Vocabulary, Known and Blocked senders, Notifications | its own D1; a Queue for Triage and Notifications; a Durable Object counter for the triage cap and flood mode (D-93, D-97) | Workers AI (no Tools), Email Service bound to the Owner's address only (D-94); called by Fermata to forget a Subject (D-99) |
+| Fugue | Posts, Notes, Responses, Reactions, Votes, Dispositions, muted senders | its own KV or R2 for signed Post versions and the Post index, published from a private content source (D-112); its own D1 for Notes, Responses, Reactions and Votes; a Queue for moderation; a Durable Object counter for the moderation cap (D-114) | Workers AI (no Tools, two models), Email Service bound to the Owner's address only (D-115); called by Fermata to forget a Subject (D-118) |
 
 IDs cross context boundaries; aggregates don't.
 
@@ -77,4 +80,4 @@ No event sourcing in v1 (D-26). A Grant's state is the OAuth library's record; F
 
 ## Testing
 
-Pure crates: unit and property tests. Workers: Vitest's Workers pool with real local D1, KV, Durable Objects and service bindings. Fakes only for Turnstile, Email Sending and Workers AI (D-27); Antiphon's Triage tests use a fake model that returns attacker-chosen JSON.
+Pure crates: unit and property tests. Workers: Vitest's Workers pool with real local D1, KV, Durable Objects and service bindings. Fakes only for Turnstile, Email Sending and Workers AI (D-27); Antiphon's Triage tests and Fugue's moderation tests use a fake model that returns attacker-chosen JSON.
