@@ -66,7 +66,7 @@ export const fieldSite: Site = cleanSite;
 export interface DefectFixture {
   readonly name: string;
   readonly site: Site;
-  /** Every finding name (check:rule) the run must yield, and nothing else. */
+  /** Every finding (`check:rule on <page> at <selector>`, findingKey) the run must yield, and nothing else. */
   readonly expect: readonly string[];
 }
 
@@ -74,12 +74,12 @@ export const defectSites: readonly DefectFixture[] = [
   {
     name: "missing label",
     site: onePage({ body: '<p><input class="input" id="q" type="text"></p>' }),
-    expect: ["axe:label"],
+    expect: ["axe:label on / at #q"],
   },
   {
     name: "low contrast",
     site: onePage({ body: '<p class="faint">Hard to read.</p>' }),
-    expect: ["axe:color-contrast"],
+    expect: ["axe:color-contrast on / at .faint"],
   },
   {
     name: "focus trap",
@@ -87,53 +87,53 @@ export const defectSites: readonly DefectFixture[] = [
       head: trapScript(assets),
       body: '<p><button class="button" id="trap" type="button">Stuck</button></p>\n<p><a class="nav" href="/">After the trap</a></p>',
     }),
-    expect: ["walk:focus-trap"],
+    expect: ["walk:focus-trap on / at #trap"],
   },
   {
     name: "hidden focus ring",
-    site: onePage({ body: '<p><button class="button nofocus" type="button">No ring</button></p>' }),
-    expect: ["focus:focus-not-visible"],
+    site: onePage({ body: '<p><button class="button nofocus" id="no-ring" type="button">No ring</button></p>' }),
+    expect: ["focus:focus-not-visible on / at #no-ring"],
   },
   {
     name: "sticky header covering focus",
-    site: onePage({ body: '<div class="cover"></div>\n<p><a class="nav" href="/">Under the cover</a></p>' }),
-    expect: ["walk:focus-obscured"],
+    site: onePage({ body: '<div class="cover"></div>\n<p><a class="nav" id="under" href="/">Under the cover</a></p>' }),
+    expect: ["walk:focus-obscured on / at #under"],
   },
   {
     name: "small target",
-    site: onePage({ body: '<p><button class="small" type="button" aria-label="Close">x</button></p>' }),
-    expect: ["targets:target-size"],
+    site: onePage({ body: '<p><button class="small" id="close" type="button" aria-label="Close">x</button></p>' }),
+    expect: ["targets:target-size on / at #close"],
   },
   {
     name: "animation under reduced motion",
     site: onePage({ body: '<p><span class="spin">Spinning</span></p>' }),
-    expect: ["motion:animation"],
+    expect: ["motion:animation on / at span.spin"],
   },
   {
     name: "clipped text under text spacing",
     site: onePage({ body: '<p class="clip">Fits until spaced.</p>' }),
-    expect: ["text:clipped-text"],
+    expect: ["text:clipped-text on / at p.clip"],
   },
   {
     name: "unregistered page",
     site: onePage({ body: '<p>See the <a href="/hidden">hidden page</a> too.</p>' }, { htmlRoutes: ["/", "/hidden"] }),
-    expect: ["registry:unregistered-page"],
+    expect: ["registry:unregistered-page on (site) at /hidden", "registry:unregistered-page on / at /hidden"],
   },
   {
     name: "positive tabindex",
-    site: onePage({ body: '<p><button class="button" type="button" tabindex="1">First</button></p>' }),
+    site: onePage({ body: '<p><button class="button" id="first" type="button" tabindex="1">First</button></p>' }),
     // axe's best-practice tabindex rule names it too, on pages.
-    expect: ["walk:positive-tabindex", "axe:tabindex"],
+    expect: ["walk:positive-tabindex on / at #first", "axe:tabindex on / at #first"],
   },
   {
     name: "sideways scroll at 320",
     site: onePage({ body: '<p class="wide">A paragraph set wider than a phone.</p>' }),
-    expect: ["reflow:sideways-scroll"],
+    expect: ["reflow:sideways-scroll on / at html"],
   },
   {
     name: "no skip link",
     site: onePage({ body: "<p>Nothing to skip to.</p>", skipLink: false }),
-    expect: ["walk:no-skip-link"],
+    expect: ["walk:no-skip-link on / at #nav-home"],
   },
   {
     name: "duplicate title",
@@ -146,7 +146,7 @@ export const defectSites: readonly DefectFixture[] = [
         "/again": [{ assets, title: "Fixture", heading: "Fixture", body: "<p>Two.</p>" } satisfies FixturePage],
       },
     },
-    expect: ["registry:duplicate-title"],
+    expect: ["registry:duplicate-title on /#0, /again#0 at title"],
   },
   {
     name: "outside request",
@@ -156,6 +156,6 @@ export const defectSites: readonly DefectFixture[] = [
       { body: '<p><img src="https://outside.example/pixel.png" alt="A pixel" width="1" height="1"></p>' },
       { headers: { ...fixtureHeaders, "content-security-policy": CSP.replace("img-src 'self'", "img-src 'self' https://outside.example") } },
     ),
-    expect: ["network:outside-request"],
+    expect: ["network:outside-request on / at https://outside.example"],
   },
 ];

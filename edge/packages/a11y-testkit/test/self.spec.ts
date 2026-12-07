@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import { checkSite, engineOf, focusStopMeasures, walkOrder } from "../src/browser/run.ts";
-import { describeFindings, findingName } from "../src/findings.ts";
+import { describeFindings, findingKey } from "../src/findings.ts";
 import { cleanSite, defectSites, fieldSite } from "../fixtures/site.ts";
 
 const distinct = (names: readonly string[]) => [...new Set(names)].sort();
@@ -53,9 +53,11 @@ test.describe("the clean fixture", () => {
 
 test.describe("each defect fixture", () => {
   for (const fx of defectSites) {
-    test(`given the "${fx.name}" fixture, when every check runs, then exactly ${fx.expect.join(", ")} is found`, async ({ browser, browserName }) => {
+    test(`given the "${fx.name}" fixture, when every check runs, then exactly ${fx.expect.join("; ")} is found`, async ({ browser, browserName }) => {
       const { findings } = await checkSite(browser, fx.site, engineOf(browserName));
-      expect(distinct(findings.map(findingName)), describeFindings(findings)).toEqual(distinct(fx.expect));
+      // Each finding by its page and selector, not just its name: a fixture
+      // whose defect shows in two places proves both are found.
+      expect(distinct(findings.map(findingKey)), describeFindings(findings)).toEqual(distinct(fx.expect));
     });
   }
 });

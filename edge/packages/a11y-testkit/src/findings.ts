@@ -24,6 +24,11 @@ export function findingName(f: Pick<Finding, "check" | "rule">): string {
   return `${f.check}:${f.rule}`;
 }
 
+/** What a fixture expects of one finding, `check:rule on <page> at <selector>` (the mode left out: it varies by engine). */
+export function findingKey(f: Pick<Finding, "check" | "rule" | "page" | "selector">): string {
+  return `${findingName(f)} on ${f.page || "(site)"} at ${f.selector}`;
+}
+
 /** One line per finding, for a failing test's message. */
 export function describeFindings(findings: readonly Finding[]): string {
   return findings
