@@ -26,7 +26,7 @@ mod support {
                     "notice": "Free to read and share; other uses need the Owner's permission.",
                     "requests": "Ask your agent to get in touch, or use the chat on the home page; reason: licence request."
                 },
-                "about": "Example Site, the writing of Example Owner, served by open-source code.",
+                "about": "Example Site, the writing of Example Owner, whose source code is public.",
                 "source": "https://code.example.com/example-site"
             }
         })

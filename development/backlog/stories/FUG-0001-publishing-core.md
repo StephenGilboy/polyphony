@@ -11,7 +11,7 @@ paths:
   - crates/fugue-core/**
   - Cargo.lock
 depends_on: [CTR-0001, ANT-0001]   # ANT-0001 first: both add a crate to Cargo.lock
-decisions: [D-24, D-30, D-32, D-35, D-51, D-103, D-104, D-110, D-111, D-112, D-119]
+decisions: [D-24, D-30, D-32, D-35, D-51, D-103, D-104, D-110, D-111, D-112, D-119, D-121, D-130]
 blocked_by_oq: []
 acceptance:
   - "Given a Post document (JSON, as the publish command writes it) with Text, Code, Quote, Prompt and Poll Blocks, when checked, then it becomes a typed Block tree whose author-written Prompt and Poll ids are kept and unique across the Post"
@@ -22,6 +22,7 @@ acceptance:
   - "Given two texts that differ only in case, whitespace, composed or decomposed Latin letters or full-width forms, when folded, then they are equal, and folding again changes nothing"
   - "Given a Post index and Post version with their signatures already verified, when accepted, then the environment must match and every listed version's hash, slug and revision must match its content; otherwise it is refused with the rule it broke"
   - "Every public answer builder in this story (a Post's Blocks, a Note, not found) adds the licence, licence notice and licence-request pointer, `about` and `source`, from required config (D-103, D-104), through one public answer type"
+  - "Given a Post or Note whose Blocks skip a heading level, have a link whose text is empty, a bare URL or a word like 'here', or a Poll option without a label, when it is checked, then it is refused with the Block and the reason (D-121's content rules)"
 security:
   - "Given raw HTML, an HTML character reference, a script tag or a javascript:, vbscript: or data: link anywhere in a Post or Note outside a Code Block or code span, when checked, then it is refused, not escaped and kept (B16)"
   - "Given markup or a script link hidden by a backslash escape, an unclosed code span or a split across inline nodes, when parsed, then it is refused, because the check runs on the parsed tree"

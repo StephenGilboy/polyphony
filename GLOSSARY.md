@@ -8,7 +8,7 @@ Each term belongs to a bounded context (D-31): Contract (Counterpoint), Gateway 
 
 | Term | Code identifier | Meaning |
 | --- | --- | --- |
-| **Polyphony** | repo `polyphony` | The public open-source monorepo. Holds Cadence, Fermata, Counterpoint, Overture and the public Motifs. |
+| **Polyphony** | repo `polyphony` | The public, source-available monorepo (D-130). Holds Cadence, Fermata, Counterpoint, Overture and the public Motifs. |
 | **Cadence** | Worker `cadence` | The gateway. The only public MCP endpoint. Validates the access token with Fermata, lists only the tools the token's scopes allow, and forwards each tool call to a Motif over a service binding with signed Scope claims. |
 | **Fermata** | Worker `fermata` | The authorization server. Runs the email sign-in, issues and refreshes tokens, expires and revokes Grants, and records last-used times. (First sketched as "revocation" only; it owns the whole token lifecycle, see D-08.) |
 | **Counterpoint** | crate `counterpoint`, npm `@polyphony/counterpoint` | The contract between Cadence and Motifs, and every access rule: Tool manifests, Scopes, Scope claims, visibility, routing, claim checks and grantable Scopes (D-24). Versioned with semver; private Motifs pin a version. |
@@ -92,7 +92,7 @@ Each term belongs to a bounded context (D-31): Contract (Counterpoint), Gateway 
 | **Visibility** | `Visibility` | Whether a Board is public (any Visitor may read its Public view) or private (only its owner sees it). New Boards are private. |
 | **Public view** | `BoardView::Public` | What a Visitor sees of a public Board: Rubric, Ranking and Explanations, never Option notes. |
 | **Try-your-own** | `arpeggio.rank` | Ranking a Rubric and Options the caller sends in the call. Nothing is stored. |
-| **Open-source line** | `ABOUT` | The fixed sentence and repository link on every public answer (D-75). |
+| **Source line** | `ABOUT` | The fixed sentence and repository link on every public answer (D-75, worded by D-130). |
 
 ## Site
 
@@ -108,6 +108,9 @@ Overture's words (D-31, D-80 to D-89).
 | **PublicChat** | `PublicChat` | Cadence's RPC entrypoint for Overture, whose Scope set is always the Public scope (D-82). |
 | **Model list** | `MODEL_LIST` | The models the chat offers: callable Workers AI models and disabled entries for other providers (D-85). |
 | **Daily cap** | `DailyCap` | The per-model limit on chat requests and tokens per day, held in a Durable Object counter (D-29, D-83). |
+| **Page registry** | `pageRegistry` | The list a Worker exports of every HTML page and view it serves, each marked page or view, with its title and sample page models, so the a11y testkit checks each one; a page left out fails the gate (D-121). |
+| **Announcement** | | Something a screen reader says because a live region changed. The chat makes one per Tool call and per finished paragraph, never per token (D-122). |
+| **Focus indicator** | | The one outline style that shows which control has keyboard focus, from tokens, meeting WCAG 2.4.13 and 1.4.11 (D-124). |
 
 ## Contact
 
@@ -171,7 +174,7 @@ Fugue's words (D-110 to D-119).
 | **Muted sender** | `MutedSender` | A Subject (or, for chat and web visitors, a chat session) whose Responses are dropped without a model call, after repeated drops or by Stephen's choice. They get the same answer as everyone. |
 | **Feature** | `fugue.feature` | Stephen's choice to show a consenting Response publicly under its Post. Undone by unfeature. |
 | **Feed cursor** | `FeedCursor` | An opaque signed position an agent keeps so `fugue.latest` returns only what is new since (D-116). |
-| **Content licence** | `PublicFrame` | From required config, in `PublicFrame`; carried by every public answer, page and feed (D-119, D-104). |
+| **Content licence** | `PublicFrame` | From required config, in `PublicFrame`; carried by every public answer, page and feed. Upstream's is CC BY-NC-SA 4.0 (D-119, amended by D-130; config per D-104). |
 | **Public frame** | `PublicFrame`, `PublicAnswer` | The licence, licence notice, licence-request pointer, `about` sentence and `source` URL, from checked required config, that every public answer carries; a public answer can only be built with it (D-103, D-104, D-119). |
 | **Fold** | `fold` | The comparison form of a text: lower case, whitespace collapsed, full-width ASCII to ASCII, combining marks dropped, precomposed Latin letters to their base letter, and a fixed table of Cyrillic and Greek look-alikes mapped. Latin-script look-alikes only; not a UTS #39 skeleton. |
 
@@ -187,3 +190,5 @@ Fugue's words (D-110 to D-119).
 | **Squash commit** | The one commit a PR becomes on `main`, with a message from `development/merge-message-template.md` (D-43). |
 | **Wave** | Stories with no unmet dependencies, built in parallel. |
 | **Gate** | `development/scripts/check.sh`. Green gate or no merge. |
+| **a11y testkit** | `edge/packages/a11y-testkit`: the shared Playwright, axe and screen reader checks that prove D-120's bar for every registered page and view (D-121). |
+| **Accessibility pass** | The Reviewer's check of what tools can't judge, from `development/review/accessibility.md` (D-125). |

@@ -1,6 +1,7 @@
 {
   "name": "route-precedence-spike",
   "private": true,
+  "license": "PolyForm-Noncommercial-1.0.0",
   "description": "Throwaway Workers and scripts for INFRA-0001. Not part of the edge workspace.",
   "devDependencies": {
     "wrangler": "4.171.0"

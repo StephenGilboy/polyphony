@@ -1,6 +1,6 @@
 # ARP: Arpeggio
 
-The ranking Motif (bounded context **Ranking**, D-31). A general-purpose, open-source rubric ranker for any decision that fits the same pattern: write down what matters as weighted criteria and must-haves, score each option, and get a ranked list that says why. An arpeggio plays a chord's notes one at a time, in order; Arpeggio plays your options back one at a time, best first.
+The ranking Motif (bounded context **Ranking**, D-31). A general-purpose, source-available rubric ranker for any decision that fits the same pattern: write down what matters as weighted criteria and must-haves, score each option, and get a ranked list that says why. An arpeggio plays a chord's notes one at a time, in order; Arpeggio plays your options back one at a time, best first.
 
 It is the first app Motif, the first Motif with a Rust core (D-24), and the first with Private scopes (O1).
 
@@ -9,7 +9,7 @@ It is the first app Motif, the first Motif with a Rust core (D-24), and the firs
 - **Everything is a Board (D-71).** A Board is one decision: its own Rubric (the rules) and its own Options and scores (the data). Stephen keeps as many as he likes, each **public** or **private**. Public Boards are ones he chooses to show, such as music he likes for the car; private Boards are never shown to anyone but him. A new Board is private until he publishes it.
 - **Visitors read public Boards.** With the Public scope `arpeggio:read`, a Visitor's client can list Stephen's public Boards, see a Board's Rubric and Ranking, and ask why an Option sits where it does. Option notes are the Owner's and never appear in a public view. A private Board is indistinguishable from one that doesn't exist.
 - **Visitors can also try it on their own choices.** `arpeggio.rank` takes a Rubric and Options in the call and returns the Ranking, storing nothing (D-71).
-- **Every public answer says it is open source (D-75):** "This is open source. Please take a look if you're curious how this works." with a link to the repository.
+- **Every public answer says its source is public (D-75, worded by D-130):** "The source code is public. Please take a look if you're curious how this works." with a link to the repository.
 - **Only the Owner writes (D-72).** With Private scopes `arpeggio:read_private` and `arpeggio:write`, Stephen's client creates Boards, edits Rubrics, adds Options, records scores, and publishes or unpublishes Boards. All Boards live in Arpeggio's own D1 in production; the code is public and the data never enters the repo. Staging holds synthetic Boards only.
 - **The rules are pure Rust (D-24, D-73).** `arpeggio-core` holds the Rubric, scoring, Must-haves, Tiers, ranking, and which Boards a caller may see, with property tests for every rule. It reaches the TypeScript Worker as WASM through `arpeggio-wasm`; the Worker is a functional core in an imperative shell (D-30), and makes no access decision of its own.
 - **Arpeggio does the arithmetic; the caller does the judging (D-73).** No model runs in Arpeggio and it fetches nothing. The caller's model (or the person) proposes Criterion scores 0 to 5 with Evidence and a Guess flag; Numeric criteria are computed from the Option's own numbers. Every answer names its Rubric version.
@@ -40,7 +40,7 @@ Public, `arpeggio:read`:
 | `arpeggio.rank` | `rubric`, `options` | try-your-own: the Ranking for the caller's own Rubric and Options, nothing stored |
 | `arpeggio.example` | none | a small synthetic Rubric and Options showing every feature, for `arpeggio.rank` |
 
-Every public answer carries the open-source line and the repository link (D-75).
+Every public answer carries the Source line and the repository link (D-75, D-130).
 
 Private (Owner only, D-72):
 

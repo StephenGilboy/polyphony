@@ -14,8 +14,8 @@ paths:
   - edge/workers/fermata/src/shell/owner_grant/**
   - edge/workers/fermata/test/owner_grant/**
   - edge/workers/fermata/migrations/*_owner_grants.sql
-depends_on: [FER-0003, FER-0004, CTR-0005]
-decisions: [D-08, D-10, D-25, D-30, D-32, D-34, D-06, D-35]
+depends_on: [FER-0003, FER-0004, CTR-0005, ACC-0002]
+decisions: [D-08, D-10, D-25, D-30, D-32, D-34, D-06, D-35, D-120, D-123]
 blocked_by_oq: []
 acceptance:
   - "Given the Owner signed in by email and the client asks for a Private scope, when the consent page loads, then a Pending owner grant is created, the client receives no authorization code, and the page asks for a TOTP code"
@@ -36,6 +36,7 @@ acceptance:
   - "Given the Owner signs in asking for Public scopes only, when the consent page loads, then no code is asked for"
   - "Given any Visitor other than the Owner asks for a Private scope, when the consent page loads, then the Private scope is not offered and no Pending owner grant is created"
   - "Given any request, when Fermata logs or responds, then the TOTP secret and submitted codes never appear"
+  - "the code form is a native labelled field with autocomplete one-time-code that accepts paste and password managers; a wrong code shows an error summary that takes focus and names the field, and the page passes the a11y testkit (D-123, 3.3.8)"
 security:
   - "Given an attacker with the Owner's inbox but not the authenticator, when they spread wrong codes across successive Pending owner grants, then the failed-code count is kept per Owner per hour, all releases lock after 5 failures, and the Owner is alerted"
   - "Given a code with spaces, fewer or more than 6 digits, or non-ASCII digits, when it is entered, then it is refused and counts as a failure"
