@@ -208,28 +208,30 @@ PY
 # browsers_install <plan> <dl> <trees>: refuses an archive whose sha256
 # differs, extracts it (unzip restores no owners) into the install location
 # Playwright expects under <trees>, writes Playwright's marker and the tree's
-# manifest. Offline.
+# manifest (beside <trees>, in manifests/: Playwright's installer deletes
+# anything in <trees> it doesn't know as a browser). Offline.
 browsers_install() {
-    local plan="$1" dl="$2" trees="$3" name plat rev sha url loc file dir actual
+    local plan="$1" dl="$2" trees="$3" name plat rev sha url loc file dir man actual
     mkdir -p "$trees"
     while read -r name plat rev sha url loc; do
         file="$(browser_archive "$dl" "$name" "$rev" "$url")"
         dir="$trees/${loc##*/}"
+        man="$(dirname "$trees")/manifests/${loc##*/}"
         actual="$( [[ -f "$file" ]] && sha256_of "$file" || echo missing)"
         if [[ "$actual" != "$sha" ]]; then
             echo "sha256 mismatch for $name ($plat): expected $sha, got $actual; refusing it" >&2
-            rm -rf "$dir" "$dir.manifest"
+            rm -rf "$dir" "$man"
             return 1
         fi
-        if [[ -f "$dir/INSTALLATION_COMPLETE" && "$(head -1 "$dir.manifest" 2>/dev/null)" == "$sha" ]]; then
+        if [[ -f "$dir/INSTALLATION_COMPLETE" && "$(head -1 "$man" 2>/dev/null)" == "$sha" ]]; then
             echo "  $name r$rev ok"
             continue
         fi
-        rm -rf "$dir" "$dir.manifest"
-        mkdir -p "$dir"
+        rm -rf "$dir" "$man"
+        mkdir -p "$dir" "$(dirname "$man")"
         unzip -q "$file" -d "$dir" || { echo "could not extract $name" >&2; rm -rf "$dir"; return 1; }
         : >"$dir/INSTALLATION_COMPLETE"
-        printf '%s\n%s\n' "$sha" "$(browser_tree_hash "$dir")" >"$dir.manifest"
+        printf '%s\n%s\n' "$sha" "$(browser_tree_hash "$dir")" >"$man"
         echo "  $name r$rev installed"
     done <"$plan"
 }
@@ -237,12 +239,13 @@ browsers_install() {
 # browsers_ok <plan> <dl> <trees>: at use, like tool_ok. Each archive still
 # matches its row and each tree its manifest.
 browsers_ok() {
-    local plan="$1" dl="$2" trees="$3" name plat rev sha url loc file dir
+    local plan="$1" dl="$2" trees="$3" name plat rev sha url loc file dir man
     while read -r name plat rev sha url loc; do
         file="$(browser_archive "$dl" "$name" "$rev" "$url")"
         dir="$trees/${loc##*/}"
-        if [[ ! -f "$file" || "$(sha256_of "$file")" != "$sha" || ! -f "$dir/INSTALLATION_COMPLETE" || ! -f "$dir.manifest" ||
-            "$(head -1 "$dir.manifest")" != "$sha" || "$(sed -n 2p "$dir.manifest")" != "$(browser_tree_hash "$dir")" ]]; then
+        man="$(dirname "$trees")/manifests/${loc##*/}"
+        if [[ ! -f "$file" || "$(sha256_of "$file")" != "$sha" || ! -f "$dir/INSTALLATION_COMPLETE" || ! -f "$man" ||
+            "$(head -1 "$man")" != "$sha" || "$(sed -n 2p "$man")" != "$(browser_tree_hash "$dir")" ]]; then
             echo "$name changed since it was fetched; run check.sh --only tools" >&2
             return 1
         fi
