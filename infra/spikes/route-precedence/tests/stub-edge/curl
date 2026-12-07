@@ -1,0 +1,60 @@
+#!/usr/bin/env node
+// Test stub (INFRA-0001 CI run): a fake edge standing in for curl. It reads
+// the fake Cloudflare state ($STUB_STATE/cf.json, see ../stub/cloudflare.mjs)
+// and answers as the documented routing would: the longest matching route
+// pattern wins (the query string is part of the match, paths are
+// case-sensitive); then a Custom Domain Worker; then, if the host has a DNS
+// record, the origin (a 522 with no spike header); else a DNS failure.
+// Knobs: STUB_EDGE_SWAP=<path> answers that exact path with the rest of the
+// host (a precedence failure); STUB_EDGE_DOWN=1 makes every host unreachable;
+// STUB_EDGE_UNREACHABLE=<path> makes that exact path time out;
+// STUB_EDGE_ORIGIN_DOWN=1 makes the origin time out instead of answering 522.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+const args = process.argv.slice(2);
+let method = "GET", url = "";
+for (let i = 0; i < args.length; i++) {
+  const a = args[i];
+  if (a === "--head") method = "HEAD";
+  else if (a === "--request") method = args[++i];
+  else if (["--header", "--max-time", "--output", "--dump-header"].includes(a)) i++;
+  else if (!a.startsWith("-")) url = a;
+}
+const fail = () => { process.stderr.write("curl: (6) Could not resolve host\n"); process.exit(6); };
+if (process.env.STUB_EDGE_DOWN === "1") fail();
+
+const s = JSON.parse(readFileSync(join(process.env.STUB_STATE, "cf.json"), "utf8"));
+const m = url.match(/^(https?):\/\/([^/]+)(\/.*)?$/);
+if (!m) fail();
+const host = m[2].toLowerCase(), rest = m[3] ?? "/";
+const target = host + rest;
+if (process.env.STUB_EDGE_UNREACHABLE && rest === process.env.STUB_EDGE_UNREACHABLE) fail();
+
+const answer = (worker, nonce) => {
+  process.stdout.write(`HTTP/2 200\r\nx-spike-worker: ${worker}\r\n${nonce ? `x-spike-deploy: ${nonce}\r\n` : ""}content-type: application/json\r\n\r\n`);
+  process.exit(0);
+};
+const name = (w) => w.replace(/^route-spike-/, "");
+
+const swapped = process.env.STUB_EDGE_SWAP && rest === process.env.STUB_EDGE_SWAP;
+let best = null;
+for (const [w, cfg] of Object.entries(s.workers)) {
+  if (swapped && name(w) !== "rest") continue;
+  for (const r of cfg.routes) {
+    if (r.custom_domain) continue;
+    const p = r.pattern;
+    const hit = p.endsWith("*") ? target.startsWith(p.slice(0, -1)) : target === p;
+    if (hit && (!best || p.length > best.p.length)) best = { p, w, nonce: cfg.nonce };
+  }
+}
+if (best) answer(name(best.w), best.nonce);
+for (const [w, cfg] of Object.entries(s.workers)) {
+  if (cfg.routes.some((r) => r.custom_domain && r.pattern === host)) answer(name(w), cfg.nonce);
+}
+const hasDns = s.records.some((r) => r.name === host);
+if (hasDns && process.env.STUB_EDGE_ORIGIN_DOWN !== "1") {
+  process.stdout.write("HTTP/2 522\r\ncontent-type: text/html\r\n\r\n");
+  process.exit(0);
+}
+fail();

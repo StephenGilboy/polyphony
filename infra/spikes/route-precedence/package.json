@@ -1,0 +1,8 @@
+{
+  "name": "route-precedence-spike",
+  "private": true,
+  "description": "Throwaway Workers and scripts for INFRA-0001. Not part of the edge workspace.",
+  "devDependencies": {
+    "wrangler": "4.171.0"
+  }
+}

@@ -1,0 +1,30 @@
+#!/usr/bin/env node
+// Test stub (INFRA-0001 CI run): a fake `wrangler deploy --config FILE
+// [--var SPIKE_DEPLOY:N]` that records the Worker, its routes and its nonce
+// in the fake Cloudflare state ($STUB_STATE/cf.json). Knobs:
+// STUB_WRANGLER_FAIL=<worker> fails that Worker's deploy part-way;
+// STUB_WRANGLER_NO_NONCE=1 deploys without the nonce (a stale edge).
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+const args = process.argv.slice(2);
+if (args[0] !== "deploy") { process.stderr.write("stub wrangler: only deploy\n"); process.exit(2); }
+let config = "wrangler.jsonc", nonce;
+for (let i = 1; i < args.length; i++) {
+  if (args[i] === "--config") config = args[++i];
+  else if (args[i] === "--var") {
+    const [k, ...v] = args[++i].split(":");
+    if (k === "SPIKE_DEPLOY") nonce = v.join(":");
+  }
+}
+const cfg = JSON.parse(readFileSync(config, "utf8").replace(/^\s*\/\/.*$/gm, ""));
+appendFileSync(join(process.env.STUB_STATE, "wrangler.log"), `deploy ${cfg.name} ${nonce ?? "-"}\n`);
+if (process.env.STUB_WRANGLER_FAIL && cfg.name === `route-spike-${process.env.STUB_WRANGLER_FAIL}`) {
+  process.stderr.write("✘ [ERROR] stub deploy failure\n");
+  process.exit(1);
+}
+const file = join(process.env.STUB_STATE, "cf.json");
+const s = JSON.parse(readFileSync(file, "utf8"));
+s.workers[cfg.name] = { routes: cfg.routes, nonce: process.env.STUB_WRANGLER_NO_NONCE === "1" ? undefined : nonce };
+writeFileSync(file, JSON.stringify(s, null, 2));
+console.log(`Uploaded ${cfg.name}`);
