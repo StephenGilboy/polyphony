@@ -107,3 +107,48 @@ test.describe("text checks measure layout, not an animation frame", () => {
     }
   });
 });
+
+test.describe("text checks measure the settled layout", () => {
+  const openPlain = async (browser: import("@playwright/test").Browser, browserName: string) => {
+    const [sample] = renderSamples(cleanSite);
+    if (!sample) throw new Error("the clean fixture has no sample");
+    const mode = { engine: engineOf(browserName), scheme: "light", width: 1280, accent: cleanSite.accents[0] ?? "", forcedColors: false, reducedMotion: true, contrastMore: false } as const;
+    return openSample(browser, cleanSite, sample, mode, () => undefined);
+  };
+
+  test("given a paragraph whose font size transitions slowly, when the 200% override applies and the text check runs, then the paragraph is measured at its overridden size", async ({ browser, browserName }) => {
+    const { context, page } = await openPlain(browser, browserName);
+    try {
+      const before = await page.evaluate(() => {
+        const p = document.createElement("p");
+        p.id = "slow";
+        p.textContent = "Grows slowly.";
+        p.style.fontSize = "1rem";
+        p.style.transition = "font-size 60s linear";
+        document.querySelector("main")?.append(p);
+        return parseFloat(getComputedStyle(p).fontSize);
+      });
+      expect(await page.evaluate(inpage.linkStylesheet, "/__a11y/text-200.css")).toBe(true);
+      await page.evaluate(inpage.textProblems);
+      const after = await page.evaluate(() => parseFloat(getComputedStyle(document.getElementById("slow") as Element).fontSize));
+      expect(after).toBe(before * 2);
+    } finally {
+      await context.close();
+    }
+  });
+
+  test("given an animation driven by scrolling, when the text check runs, then it returns its findings instead of throwing", async ({ browser, browserName }) => {
+    const { context, page } = await openPlain(browser, browserName);
+    try {
+      // Engines without scroll timelines have nothing to settle; the check must still return.
+      await page.evaluate(() => {
+        const ScrollTimelineCtor = (globalThis as { ScrollTimeline?: new (o: { source: Element }) => AnimationTimeline }).ScrollTimeline;
+        if (!ScrollTimelineCtor) return;
+        document.querySelector("h1")?.animate([{ opacity: 0.5 }, { opacity: 1 }], { timeline: new ScrollTimelineCtor({ source: document.documentElement }) });
+      });
+      expect(await page.evaluate(inpage.textProblems)).toEqual([]);
+    } finally {
+      await context.close();
+    }
+  });
+});
