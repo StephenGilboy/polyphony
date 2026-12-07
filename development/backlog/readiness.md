@@ -17,7 +17,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | 3 | CTR-0002 Scope claims, Ed25519 signing and verification | CTR-0001 merged |
 | 3 | INFRA-0002 Cloudflare infrastructure as code with OpenTofu, state in R2, drift check | PLAT-0002 and INFRA-0001 merged |
 | 3 | INFRA-0003 Environment config and naming for every Worker | PLAT-0002 and INFRA-0001 merged |
-| 3 | PLAT-0004 Worktree and review-and-merge scripts | PLAT-0002 and PLAT-0003 merged |
+| 3 | PLAT-0004 Worktree and review-and-merge scripts | PLAT-0002, PLAT-0003 and PLAT-0005 merged |
 | 4 | ANT-0001 Contact core - Message validation, intake, triage check, priority policy, notification plan, flood mode and retention | CTR-0001 and ARP-0001 merged |
 | 4 | CTR-0004 Counterpoint call rules - routing, manifest checks and claim issuing | CTR-0002 merged |
 | 4 | INFRA-0004 Deploy pipeline - main to staging, live checks, approved promotion to production | INFRA-0002 and INFRA-0003 merged |
