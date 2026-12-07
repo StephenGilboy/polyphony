@@ -6,7 +6,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 
 | Wave | Story | Can start when |
 | --- | --- | --- |
-| 0 | INFRA-0001 Spike - can Polyphony's Workers own their paths on stephengilboy.com? (human-gated) | PLAT-0002, PLAT-0003 and PLAT-0005 merged; OQ-08 open |
+| 0 | INFRA-0001 Spike - can Polyphony's Workers own their paths on stephengilboy.com? (human-gated) | PLAT-0002, PLAT-0003 and PLAT-0005 merged |
 | 0 | PLAT-0001 Workspace, toolchain pins and licences | now |
 | 1 | PLAT-0002 The gate (check.sh) and CI on hosted runners | PLAT-0001 merged |
 | 2 | ACC-0001 The a11y testkit and the gate's a11y step - axe matrix, keyboard walk, reflow, targets, motion, contrast table | PLAT-0002 and INFRA-0002 merged |
@@ -52,8 +52,8 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | FER-0008 Offline backup codes stand in for the Owner's TOTP code | FER-0007 and ACC-0002 merged |
 | unplaced | FER-0009 Panic button - Lockdown revokes every Grant and stops all calls | FER-0005 (not yet written), FER-0007 and CAD-0003 (not yet written) merged |
 | unplaced | FER-0010 Visitor data retention and Forget me | FER-0002 (not yet written) and FER-0005 (not yet written) merged |
-| unplaced | FUG-0001 Publishing core - Blocks, Posts, Notes, Responses, the Disposition policy, featuring, Reactions, Votes, the Feed cursor and retention | CTR-0001 and ANT-0001 merged |
-| unplaced | FUG-0002 fugue-wasm and the TS binding the Worker uses | FUG-0001, CTR-0003 and MOT-0001 merged |
+| unplaced | FUG-0001 Publishing core - Blocks, the Markdown subset, Posts, Notes, the Post index and the public frame | CTR-0001 and ANT-0001 merged |
+| unplaced | FUG-0002 fugue-wasm and the TS binding the Worker uses | FUG-0001, FUG-0013, CTR-0003 and MOT-0001 merged |
 | unplaced | FUG-0003 Fugue Worker - reading Tools over signed Post versions and the Post index | FUG-0002 and MOT-0001 merged |
 | unplaced | FUG-0004 Publish command for Posts - validated, signed, idempotent; staging then production | FUG-0003, TON-0003 and INFRA-0004 merged |
 | unplaced | FUG-0005 Responses, Reactions and Votes under fugue:respond | FUG-0004 merged |
@@ -64,6 +64,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | FUG-0010 Overture's reading pages, feeds and robots.txt | FUG-0012, OVT-0007 and OVT-0008 merged |
 | unplaced | FUG-0011 Fugue behind Cadence on staging, deployed by the pipeline, with live checks | FUG-0004, FUG-0008, FUG-0010, CAD-0003 (not yet written), OPS-0003 and FER-0007 merged |
 | unplaced | FUG-0012 Cadence's PublicChat methods for Fugue - a read-only reader for pages and the click-only writes | FUG-0005, OVT-0003 and CTR-0005 (not yet written) merged |
+| unplaced | FUG-0013 Publishing core for readers' words - Responses, the Disposition policy, featuring, limits, Reactions, Votes, the Feed cursor and retention | FUG-0001 merged |
 | unplaced | MUI-0001 The view bridge and Echo's view, the template for every Motif view | CAD-0009, MOT-0001 and ACC-0001 merged |
 | unplaced | MUI-0002 The Motif status view | MUI-0001 and CAD-0008 merged |
 | unplaced | OPS-0001 Rotate Cadence's claim signing key without dropping calls | CAD-0002 merged |
