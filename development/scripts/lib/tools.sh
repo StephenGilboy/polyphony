@@ -326,9 +326,11 @@ fetch_browsers() {
     browsers_download "$root/target/browsers/plan" "$dl" || return 1
     browsers_install "$root/target/browsers/plan" "$dl" "$trees" || return 1
     # Proof that nothing is left for Playwright to fetch: its own installer,
-    # pointed at a host that refuses every connection, has nothing to do.
+    # pointed at a host that refuses every connection, has nothing to do. It
+    # must succeed and must not even start a download (a fallback host could
+    # otherwise let one through).
     if ! out="$(cd "$root/$A11Y_TESTKIT" && PLAYWRIGHT_DOWNLOAD_HOST=http://127.0.0.1:9 PLAYWRIGHT_BROWSERS_PATH="$trees" \
-        pnpm exec playwright install --only-shell "${BROWSER_ENGINES[@]}" 2>&1)"; then
+        pnpm exec playwright install --only-shell "${BROWSER_ENGINES[@]}" 2>&1)" || grep -qi 'downloading' <<<"$out"; then
         echo "Playwright still wanted to download after the pinned install:" >&2
         printf '%s\n' "$out" >&2
         return 1
