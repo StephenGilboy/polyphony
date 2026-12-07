@@ -579,6 +579,9 @@ given_an_edge_package_without_typecheck_or_test_scripts_when_the_gate_runs_then_
     local ws="$SCRATCH/edge" out
     given "the edge workspace with no packages"
     repo_copy "$ws"
+    # The repo has edge packages now (INFRA-0003's testkit), so remove them
+    # from the copy to get the empty workspace this case is about.
+    rm -rf "$ws/edge/packages" "$ws/edge/workers"
     then_ "edge-scripts passes and says there is nothing to do"
     out="$(gate_in "$ws" --only edge-scripts)" || fail "empty workspace failed: $out"
     grep -q "nothing to do" <<<"$out" || fail "no 'nothing to do': $out"

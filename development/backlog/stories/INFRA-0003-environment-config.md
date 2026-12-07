@@ -14,6 +14,7 @@ paths:
   - development/backlog/STORY-TEMPLATE.md
   - edge/pnpm-lock.yaml
   - development/backlog/followups.md
+  - development/scripts/tests/gate/gate.test.sh
   - development/backlog/stories/INFRA-0003-environment-config.md
   - development/backlog/plans/INFRA-0003.md
   - development/backlog/pr-notes/INFRA-0003.md
