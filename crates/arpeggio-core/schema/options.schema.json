@@ -1,0 +1,136 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Options",
+  "description": "The Options being ranked, in the order given, with unique ids.\nObtained only from `check_options` or a Board.",
+  "type": "array",
+  "items": {
+    "$ref": "#/$defs/RankOption"
+  },
+  "$defs": {
+    "CriterionId": {
+      "type": "string",
+      "maxLength": 32,
+      "minLength": 1,
+      "pattern": "^[a-z][a-z0-9_]{0,31}$"
+    },
+    "CriterionScore": {
+      "description": "A score from 0 to 5 for one Option and one Judged criterion.",
+      "type": "object",
+      "properties": {
+        "criterion": {
+          "description": "The Criterion.",
+          "$ref": "#/$defs/CriterionId"
+        },
+        "evidence": {
+          "description": "A short quote from the Option's own text that backs the score.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 300,
+          "minLength": 1
+        },
+        "guess": {
+          "description": "Whether the setter marks this score as a Guess: not backed by the\nOption's own text.",
+          "type": "boolean"
+        },
+        "score": {
+          "description": "The score, 0 to 5.",
+          "$ref": "#/$defs/Score"
+        },
+        "set_by": {
+          "description": "Who gave it.",
+          "$ref": "#/$defs/SetBy"
+        }
+      },
+      "required": [
+        "criterion",
+        "score",
+        "guess",
+        "set_by"
+      ]
+    },
+    "Link": {
+      "type": "string",
+      "maxLength": 2048,
+      "pattern": "^https://[^@/?#]+([/?#].*)?$"
+    },
+    "OptionId": {
+      "type": "string",
+      "maxLength": 32,
+      "minLength": 1,
+      "pattern": "^[a-z][a-z0-9_]{0,31}$"
+    },
+    "RankOption": {
+      "description": "One thing being ranked: a label, an optional link, whole numbers and\nCriterion scores. (`RankOption` because `Option` is Rust's.)",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "The Option's id.",
+          "$ref": "#/$defs/OptionId"
+        },
+        "label": {
+          "description": "What the Option is called.",
+          "type": "string",
+          "maxLength": 120,
+          "minLength": 1
+        },
+        "link": {
+          "description": "Where it can be seen.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Link"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "numbers": {
+          "description": "Its whole numbers, by name, in the unit the Rubric chooses.",
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^[a-z][a-z0-9_]{0,31}$": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        },
+        "scores": {
+          "description": "Its Criterion scores.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CriterionScore"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "numbers",
+        "scores"
+      ]
+    },
+    "Score": {
+      "type": "integer",
+      "maximum": 5,
+      "minimum": 0
+    },
+    "SetBy": {
+      "description": "Who gave a Criterion score, as the caller declares it.",
+      "oneOf": [
+        {
+          "description": "The caller's model proposed it.",
+          "type": "string",
+          "const": "agent"
+        },
+        {
+          "description": "A person gave it. A person's score is the one in effect.",
+          "type": "string",
+          "const": "person"
+        }
+      ]
+    }
+  }
+}
