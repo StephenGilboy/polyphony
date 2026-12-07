@@ -19,11 +19,22 @@ export function mayPromote({ sha, history, passed }) {
   return { ok: true };
 }
 
-/** Commits whose deployment's latest status (GitHub lists newest first) is success. */
+// Only the workflow's own records count: a write collaborator (the agent
+// account included) with Deployments write could otherwise create a
+// staging-live deployment or a success status for an unchecked commit.
+export const WORKFLOW_ACTOR = "github-actions[bot]";
+const ours = (x) => x?.creator?.login === WORKFLOW_ACTOR;
+
+/**
+ * Commits whose deployment was created by the workflow and whose latest
+ * status from the workflow (GitHub lists newest first) is success. Anyone
+ * else's deployments and statuses are ignored.
+ */
 export function passedShas(deployments, statusesById) {
   const out = [];
   for (const d of deployments) {
-    const latest = (statusesById[d.id] ?? [])[0];
+    if (!ours(d)) continue;
+    const latest = (statusesById[d.id] ?? []).find(ours);
     if (latest && latest.state === "success") out.push(d.sha);
   }
   return out;

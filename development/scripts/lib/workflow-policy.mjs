@@ -13,7 +13,9 @@
 //     deploy.yml and drift.yml, only by the names listed in DEPLOY_WORKFLOWS;
 //     deploy.yml only on push to main (and workflow_dispatch), drift.yml only
 //     on schedule (and workflow_dispatch); every job there runs on main only
-//     and its run: lines only call the deploy, hook and drift scripts; secrets
+//     and its run: lines only call the deploy, hook and drift scripts, with no
+//     shell:, working-directory:, defaults: or interpreter-startup env names
+//     (BASH_ENV, NODE_OPTIONS, PATH, LD_*, ...) there; secrets
 //     are read only in a job with an environment, never inherited; the
 //     production job has its own concurrency group that never cancels; and
 //     no workflow names wrangler (it runs only through the guard).
@@ -258,6 +260,14 @@ function strings(v, out = []) {
   return out;
 }
 
+// Names that change what a run: line's interpreter loads or finds, refused in
+// deploy and drift workflows so the run: allow-list means what it says.
+const STARTUP_ENV = /^(BASH_ENV|ENV|SHELLOPTS|BASHOPTS|PS4|PATH|IFS|NODE_OPTIONS|NODE_PATH|LD_[A-Z_]+|DYLD_[A-Z_]+|BASH_FUNC_.*|PYTHON[A-Z_]*|PERL5[A-Z_]*|RUBYOPT|GIT_[A-Z_]+)$/;
+function checkStartupEnv(env, at, problems) {
+  if (!isObj(env)) return;
+  for (const k of Object.keys(env)) if (STARTUP_ENV.test(k)) problems.push(`${at}: env ${k} is not allowed in a deploy or drift workflow (it changes what the scripts' interpreter loads)`);
+}
+
 const readsSecrets = (v) => strings(v).some((s) => /\$\{\{[^}]*\bsecrets\b/.test(s));
 
 // The deploy shape (INFRA-0004): see the header.
@@ -282,6 +292,8 @@ function checkDeployShape(doc, name, problems) {
     }
     if (ok && triggers.includes("workflow_dispatch") && on.workflow_dispatch !== null && on.workflow_dispatch !== undefined) ok = false;
     if (!ok) problems.push(`${name}: ${base}: on: must be ${shape.say}, with no workflow_dispatch inputs`);
+    if (doc.defaults !== undefined) problems.push(`${name}: defaults: is not allowed in ${base} (shell and working directory stay GitHub's)`);
+    checkStartupEnv(doc.env, name, problems);
   }
   for (const [id, job] of Object.entries(isObj(doc.jobs) ? doc.jobs : {})) {
     if (!isObj(job)) continue;
@@ -303,8 +315,14 @@ function checkDeployShape(doc, name, problems) {
     }
     if (!shape) continue;
     if (typeof job.if !== "string" || job.if.trim() !== MAIN_ONLY) problems.push(`${at}: if: must be exactly ${MAIN_ONLY}`);
+    if (job.defaults !== undefined) problems.push(`${at}: defaults: is not allowed in ${base} (shell and working directory stay GitHub's)`);
+    checkStartupEnv(job.env, at, problems);
     (Array.isArray(job.steps) ? job.steps : []).forEach((step, k) => {
-      if (!isObj(step) || step.run === undefined) return;
+      if (!isObj(step)) return;
+      checkStartupEnv(step.env, `${at}.steps[${k}]`, problems);
+      if (step.shell !== undefined) problems.push(`${at}.steps[${k}]: shell: is not allowed in ${base}`);
+      if (step["working-directory"] !== undefined) problems.push(`${at}.steps[${k}]: working-directory: is not allowed in ${base}`);
+      if (step.run === undefined) return;
       for (const line of String(step.run).split("\n").map((l) => l.trim()).filter((l) => l !== "")) {
         if (!DEPLOY_RUN.test(line)) problems.push(`${at}.steps[${k}]: run: may only call development/scripts/deploy/*.sh, development/live/hook/run.sh or development/scripts/repo-settings/drift.sh, got: ${line.slice(0, 80)}`);
       }

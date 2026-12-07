@@ -18,7 +18,7 @@ export function ghApi({ token, repo, fetchImpl = globalThis.fetch, base = proces
     async deploymentsWithStatuses(environment) {
       const deployments = await get(`/deployments?environment=${encodeURIComponent(environment)}&per_page=${PAGE}`);
       const statuses = {};
-      for (const d of deployments) statuses[d.id] = await get(`/deployments/${d.id}/statuses?per_page=1`);
+      for (const d of deployments) statuses[d.id] = await get(`/deployments/${d.id}/statuses?per_page=${PAGE}`);
       return { deployments, statuses };
     },
     async workflowState(file) {

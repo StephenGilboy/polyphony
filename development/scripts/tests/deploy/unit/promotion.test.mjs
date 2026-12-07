@@ -5,6 +5,8 @@ import assert from "node:assert/strict";
 import { mayPromote, passedShas } from "../../../deploy/lib/promotion.mjs";
 
 const sha = (c) => c.repeat(40);
+const BOT = { login: "github-actions[bot]" };
+const AGENT = { login: "example-agent" };
 const history = [sha("d"), sha("c"), sha("b"), sha("a")]; // newest first
 
 test("given the newest commit that passed staging-live, promotion is allowed", () => {
@@ -35,11 +37,36 @@ test("given a malformed sha, promotion is refused", () => {
 
 test("given deployments and their statuses, only those whose latest status is success count as passed", () => {
   const deployments = [
-    { id: 1, sha: sha("a") },
-    { id: 2, sha: sha("b") },
-    { id: 3, sha: sha("c") },
-    { id: 4, sha: sha("d") },
+    { id: 1, sha: sha("a"), creator: BOT },
+    { id: 2, sha: sha("b"), creator: BOT },
+    { id: 3, sha: sha("c"), creator: BOT },
+    { id: 4, sha: sha("d"), creator: BOT },
   ];
-  const statuses = { 1: [{ state: "success" }], 2: [{ state: "failure" }, { state: "success" }], 3: [{ state: "in_progress" }], 4: [] };
+  const ok = (state) => ({ state, creator: BOT });
+  const statuses = { 1: [ok("success")], 2: [ok("failure"), ok("success")], 3: [ok("in_progress")], 4: [] };
+  assert.deepEqual(passedShas(deployments, statuses), [sha("a")]);
+});
+
+test("security: given a deployment created by anyone but github-actions[bot], it never counts as passed", () => {
+  const deployments = [
+    { id: 1, sha: sha("a"), creator: AGENT },
+    { id: 2, sha: sha("b") },
+  ];
+  const statuses = { 1: [{ state: "success", creator: BOT }], 2: [{ state: "success", creator: BOT }] };
+  assert.deepEqual(passedShas(deployments, statuses), []);
+});
+
+test("security: given a foreign success status on top of a failed run, the run still counts as failed", () => {
+  const deployments = [{ id: 1, sha: sha("a"), creator: BOT }, { id: 2, sha: sha("b"), creator: BOT }];
+  const statuses = {
+    1: [{ state: "success", creator: AGENT }, { state: "failure", creator: BOT }],
+    2: [{ state: "success", creator: { login: "github-actions" } }],
+  };
+  assert.deepEqual(passedShas(deployments, statuses), []);
+});
+
+test("given a foreign status on top of a passed run, the workflow's own latest status decides", () => {
+  const deployments = [{ id: 1, sha: sha("a"), creator: BOT }];
+  const statuses = { 1: [{ state: "failure", creator: AGENT }, { state: "success", creator: BOT }] };
   assert.deepEqual(passedShas(deployments, statuses), [sha("a")]);
 });

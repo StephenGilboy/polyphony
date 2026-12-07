@@ -41,12 +41,15 @@ export function tokenSpecs() {
 }
 
 /** D-172: the agent account and its token, checked before prevent self-review goes on. */
-export function agentFindings({ role, reviewerOn = [], tokenReadsSecrets, tokenIsAdmin = false }) {
+export function agentFindings({ role, reviewerOn = [], tokenReadsSecrets, tokenIsAdmin = false, tokenWritesDeployments = false }) {
   const out = [];
   if (role !== "write") out.push(`the agent account's role is ${role ?? "none"}; it must be write (never maintain or admin)`);
   for (const env of reviewerOn) out.push(`the agent account is a reviewer on ${env}; it must never be`);
   if (tokenReadsSecrets) out.push("the agent token can read environment secrets' names; it must have no Secrets or Environments permission");
   if (tokenIsAdmin) out.push("the agent token has Administration permission; it must not");
+  // The promotion rule counts only github-actions[bot]'s records, but a token
+  // that can write deployments has no business here either.
+  if (tokenWritesDeployments) out.push("the agent token can create deployments; it must have no Deployments permission");
   return out;
 }
 
@@ -90,10 +93,11 @@ export async function runBootstrap({ gh, cf, state, show, log = console.log, inp
       reviewerOn: Object.entries(reviewers).filter(([, list]) => list.includes(inputs.agent)).map(([env]) => env),
       tokenReadsSecrets: await gh.agentTokenReadsSecrets(),
       tokenIsAdmin: await gh.agentTokenIsAdmin(),
+      tokenWritesDeployments: await gh.agentTokenWritesDeployments(),
     });
     if (findings.length) throw new Error(`agent identity: ${findings.join("; ")}`);
     agent = inputs.agent;
-    log("agent identity: write, not a reviewer, and its token can't read secrets or administer the repo");
+    log("agent identity: write, not a reviewer, and its token can't read secrets, write deployments or administer the repo");
   } else {
     log("agent identity: none yet; prevent self-review stays off and D-172's fallback (an accepted risk) holds until the agent account exists");
   }
@@ -173,8 +177,12 @@ const ghJson = (args) => {
 };
 
 function realGh({ repo, agent, agentToken }) {
-  const asAgent = (path, method = "GET") =>
-    fetch(`https://api.github.com${path}`, { method, headers: { Authorization: `Bearer ${agentToken}`, Accept: "application/vnd.github+json" } });
+  const asAgent = (path, method = "GET", body) =>
+    fetch(`https://api.github.com${path}`, {
+      method,
+      headers: { Authorization: `Bearer ${agentToken}`, Accept: "application/vnd.github+json", ...(body ? { "Content-Type": "application/json" } : {}) },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
   return {
     workflowState: async (file) => ghJson(["api", `repos/${repo}/actions/workflows/${file}`]).state,
     agentRole: async () => {
@@ -198,6 +206,14 @@ function realGh({ repo, agent, agentToken }) {
     },
     agentTokenReadsSecrets: async () => (await asAgent(`/repos/${repo}/environments/production/secrets`)).status === 200,
     agentTokenIsAdmin: async () => (await asAgent(`/repos/${repo}/actions/permissions`)).status === 200,
+    // A write probe that can't create anything: the ref is not a valid name,
+    // so a token with Deployments write gets 409/422 and one without gets 403
+    // (GitHub checks the permission first). Anything but 403 or 404 counts
+    // as write, so an unexpected answer refuses rather than passes.
+    agentTokenWritesDeployments: async () => {
+      const res = await asAgent(`/repos/${repo}/deployments`, "POST", { ref: "..polyphony-bootstrap-probe..", environment: "polyphony-bootstrap-probe", auto_merge: false, required_contexts: [] });
+      return res.status !== 403 && res.status !== 404;
+    },
     applySettings: async (desired) => applySettings(desired, repo, (method, path, body) => {
       const args = ["api", "--method", method, path.replace(/^\//, "")];
       if (body !== undefined) args.push("--input", "-");
@@ -258,7 +274,7 @@ function realCf({ token, accountId, zoneId }) {
 function dryRun() {
   const lines = [
     "check drift.yml is enabled (D-172)",
-    "check the agent account: invite it with write, accept with the agent token, and confirm it is no reviewer and its token can't read secrets or administer the repo",
+    "check the agent account: invite it with write, accept with the agent token, and confirm it is no reviewer and its token can't read secrets, write deployments or administer the repo",
     "apply development/scripts/repo-settings/settings.json (prevent self-review on only once the agent checks pass)",
     ...plannedSteps(),
     ...Object.entries(tokenSpecs()).map(([n, t]) => `ensure API token ${n} (${t.permissions.length} permissions, ${t.expiresInDays} days) as ${t.env}/${t.secret}`),

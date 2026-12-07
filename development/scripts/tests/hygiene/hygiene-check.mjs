@@ -95,8 +95,8 @@ const MERGE_RUN = [
   // own API call is stopped by its identity (D-172), not by this.
   [/pending_deployments\b/i, "a pending deployment review API call"],
   [/deployment_protection_rule\b/i, "a deployment protection rule review API call"],
-  [/^(?=[\s\S]*\/environments\/[^\s/]+)(?=[\s\S]*(?:-X|--method)\s*(?:PUT|POST|PATCH|DELETE)\b)/i, "an environment write API call"],
-  [/^(?=[\s\S]*\/collaborators\/[^\s/]+)(?=[\s\S]*(?:-X|--method)\s*(?:PUT|POST|PATCH|DELETE)\b)/i, "a collaborator write API call"],
+  [/^(?=[\s\S]*\/environments\/[^\s/]+)(?=[\s\S]*(?:-X|--method|--request)(?:\s+|=)?["']?(?:PUT|POST|PATCH|DELETE)\b)/i, "an environment write API call"],
+  [/^(?=[\s\S]*\/collaborators\/[^\s/]+)(?=[\s\S]*(?:-X|--method|--request)(?:\s+|=)?["']?(?:PUT|POST|PATCH|DELETE)\b)/i, "a collaborator write API call"],
 ];
 const MERGE_USES = new Set(["dependabot/fetch-metadata", "actions/github-script"]);
 

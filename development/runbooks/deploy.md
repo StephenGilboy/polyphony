@@ -32,6 +32,10 @@ The run stops at `production`. Open the run's summary: the `production-plan` job
 
 `production` refuses a commit without a passing `staging-live` run, or one older than the newest commit that passed. Let the newest run go through instead; one concurrency group means production never runs twice at once, and a waiting run isn't cancelled.
 
+Only the workflow's own records count: a `staging-live` deployment and its statuses must be created by `github-actions[bot]`. A deployment or status anyone else created (the agent account, or Stephen through the API) is ignored, so it can't mark a commit as passed.
+
+When a newer `staging-live` deployment succeeds, GitHub marks the earlier ones `inactive`. So an older commit is usually refused as "has no passing staging-live run", not "is older than". Both are refusals of the same thing; promote the newest commit that passed.
+
 ## A run Stephen started himself
 
 Prevent self-review stops Stephen approving a run he started (a direct push, a merge he made, or a re-run he clicked). The agent account then starts a fresh run on `main` with `workflow_dispatch` (Actions write), which Stephen can approve. Agents never approve.

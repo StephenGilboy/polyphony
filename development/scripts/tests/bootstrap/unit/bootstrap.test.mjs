@@ -41,10 +41,11 @@ test("security: given the agent with maintain or admin, as a reviewer, or with a
   assert.match(agentFindings({ role: "write", reviewerOn: ["production"], tokenReadsSecrets: false }).join(), /reviewer on production/);
   assert.match(agentFindings({ role: "write", reviewerOn: [], tokenReadsSecrets: true }).join(), /can read environment secrets/);
   assert.match(agentFindings({ role: "write", reviewerOn: [], tokenReadsSecrets: false, tokenIsAdmin: true }).join(), /Administration/);
+  assert.match(agentFindings({ role: "write", reviewerOn: [], tokenReadsSecrets: false, tokenWritesDeployments: true }).join(), /Deployments/);
 });
 
 // A fake world: GitHub secrets by environment, Cloudflare tokens by name.
-function world({ secrets = {}, tokens = {}, agent = "agent-login", drift = "active" } = {}) {
+function world({ secrets = {}, tokens = {}, agent = "agent-login", drift = "active", deploymentsWrite = false } = {}) {
   const calls = [];
   const shown = [];
   const gh = {
@@ -59,6 +60,7 @@ function world({ secrets = {}, tokens = {}, agent = "agent-login", drift = "acti
     reviewersByEnv: async () => ({}),
     agentTokenReadsSecrets: async () => false,
     agentTokenIsAdmin: async () => false,
+    agentTokenWritesDeployments: async () => deploymentsWrite,
     workflowState: async () => drift,
     applySettings: async (d) => calls.push(["applySettings", d.environments.production.prevent_self_review]),
     inviteAgent: async () => calls.push(["inviteAgent"]),
@@ -105,6 +107,12 @@ test("given a second run, nothing is created or written again and it says so", a
   const again = w.calls.slice(before).filter((c) => c[0] !== "applySettings");
   assert.deepEqual(again, []);
   assert.match(lines.join("\n"), /nothing to do/);
+});
+
+test("security: given an agent token with Deployments write (it could mark a commit as passed), the bootstrap refuses before any setting changes", async () => {
+  const w = world({ deploymentsWrite: true });
+  await assert.rejects(runBootstrap({ ...w, log: () => {}, inputs, rotate: [] }), /agent identity: .*Deployments/);
+  assert.ok(!w.calls.some((c) => c[0] === "applySettings"), "no settings applied");
 });
 
 test("given no agent account yet, the bootstrap applies the settings with prevent self-review off and says D-172's fallback holds", async () => {

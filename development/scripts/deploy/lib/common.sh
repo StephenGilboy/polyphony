@@ -11,15 +11,20 @@ export INFRA_SCRIPTS="$DEPLOY_REPO/development/scripts/infra"
 
 # deploy_init <job>
 deploy_init() {
-    local job="$1" n
+    local job="$1" n line
     cd "$DEPLOY_REPO" || return 1
     if [[ "${GITHUB_ACTIONS:-}" != true ]]; then
         echo "deploy: the $job job runs only in GitHub Actions" >&2
         return 1
     fi
-    # Mask first, so no later line can print a value in the clear.
+    # Mask first, so no later line can print a value in the clear. A mask
+    # covers one line, so each line of a multi-line value gets its own (as
+    # cli.mjs's mask() does).
     while IFS= read -r n; do
-        [[ -n "${!n:-}" ]] && printf '::add-mask::%s\n' "${!n}"
+        [[ -n "${!n:-}" ]] || continue
+        while IFS= read -r line || [[ -n "$line" ]]; do
+            [[ -n "$line" ]] && printf '::add-mask::%s\n' "$line"
+        done <<<"${!n}"
     done < <(node "$DEPLOY_LIB/config.mjs" secret-names "$job")
     node "$DEPLOY_LIB/config.mjs" check "$job"
 }

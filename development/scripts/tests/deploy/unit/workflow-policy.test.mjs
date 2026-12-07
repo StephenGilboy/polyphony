@@ -70,6 +70,31 @@ test("security: given a drift workflow with any trigger but schedule and workflo
   refused(drift("  push:\n    branches: [main]"), /drift\.yml: on: must be schedule/, ".github/workflows/drift.yml");
 });
 
+test("security: given workflow_dispatch with inputs in deploy.yml or drift.yml, it is refused", () => {
+  refused(deployYaml({ on: "  push:\n    branches: [main]\n  workflow_dispatch:\n    inputs:\n      sha:\n        type: string" }), /with no workflow_dispatch inputs/);
+  const drift = deployYaml({ on: "  schedule:\n    - cron: '0 6 * * 1'\n  workflow_dispatch:\n    inputs:\n      root:\n        type: string", env: "drift", run: "development/scripts/repo-settings/drift.sh" });
+  refused(drift, /with no workflow_dispatch inputs/, ".github/workflows/drift.yml");
+});
+
+test("security: given a workflow-level env: or defaults: reading secrets, it is refused in any workflow", () => {
+  // eslint-disable-next-line no-template-curly-in-string
+  refused(deployYaml({ top: "env:\n  TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}\n" }), /never at the workflow level/);
+  // eslint-disable-next-line no-template-curly-in-string
+  refused(deployYaml({ top: "env:\n  TOKEN: ${{ secrets.X }}\n" }), /never at the workflow level/, ".github/workflows/check.yml");
+});
+
+test("security: given a deploy or drift step or job that changes the shell, the working directory or the interpreter's startup environment, it is refused", () => {
+  const step = (extra) => deployYaml().replace("        run: development/scripts/deploy/staging.sh", `${extra}        run: development/scripts/deploy/staging.sh`);
+  refused(step("        shell: python {0}\n"), /shell: is not allowed/);
+  refused(step("        working-directory: development/scripts/deploy\n"), /working-directory: is not allowed/);
+  refused(deployYaml({ job: "    defaults:\n      run:\n        shell: bash\n" }), /defaults: is not allowed/);
+  refused(deployYaml({ top: "defaults:\n  run:\n    working-directory: x\n" }), /defaults: is not allowed/);
+  refused(step("          BASH_ENV: development/scripts/deploy/x\n"), /env BASH_ENV is not allowed/);
+  refused(deployYaml({ job: "    env:\n      NODE_OPTIONS: --require ./x.js\n" }), /env NODE_OPTIONS is not allowed/);
+  refused(deployYaml({ top: "env:\n  LD_PRELOAD: x.so\n" }), /env LD_PRELOAD is not allowed/);
+  refused(deployYaml({ top: "env:\n  PATH: /tmp\n" }), /env PATH is not allowed/);
+});
+
 test("security: given workflow_dispatch or schedule in any other workflow, it is refused", () => {
   refused(deployYaml({ on: "  workflow_dispatch:", env: "staging" }).replace(/    environment: staging\n/, "").replace(/      - env:\n.*\n/, "      - "), /trigger workflow_dispatch is allowed only in deploy\.yml and drift\.yml/, ".github/workflows/other.yml");
 });

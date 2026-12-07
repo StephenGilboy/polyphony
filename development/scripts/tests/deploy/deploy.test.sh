@@ -44,12 +44,12 @@ job_env() {
         esac
     done
     while IFS= read -r n; do export "$n=$SENTINEL-$n"; done < <(node "$DEPLOY/lib/config.mjs" names "$job")
-    export POLYPHONY_STAGING_HOST=staging.fixture-host.net POLYPHONY_STAGING_ZONE=fixture-host.net
-    export POLYPHONY_PRODUCTION_HOST=fixture-host.net POLYPHONY_PRODUCTION_ZONE=fixture-host.net
+    export POLYPHONY_STAGING_HOST=staging.example.net POLYPHONY_STAGING_ZONE=example.net
+    export POLYPHONY_PRODUCTION_HOST=example.net POLYPHONY_PRODUCTION_ZONE=example.net
     export POLYPHONY_OWNER_DISPLAY_NAME="Fixture Owner" POLYPHONY_SITE_NAME="Fixture Site" POLYPHONY_OWNER_SUBJECT_ID=fixture-subject
     export POLYPHONY_LICENCE_HOLDER="Fixture Owner" POLYPHONY_CONTENT_LICENCE="Fixture licence" POLYPHONY_LICENCE_REQUEST_POINTER="Fixture pointer"
-    [[ -n "${POLYPHONY_OWNER_EMAIL:-}" ]] && export POLYPHONY_OWNER_EMAIL="owner@fixture-host.net"
-    [[ -n "${POLYPHONY_ACCESS_OWNER_IDENTITY:-}" ]] && export POLYPHONY_ACCESS_OWNER_IDENTITY="owner@fixture-host.net"
+    [[ -n "${POLYPHONY_OWNER_EMAIL:-}" ]] && export POLYPHONY_OWNER_EMAIL="owner@example.net"
+    [[ -n "${POLYPHONY_ACCESS_OWNER_IDENTITY:-}" ]] && export POLYPHONY_ACCESS_OWNER_IDENTITY="owner@example.net"
     export INFRA_TOFU="$HERE/stub/tofu" STUB_DIR="$SCRATCH/stub" STUB_LOG="$SCRATCH/tofu.log"
     export NODE_OPTIONS="--import=$HERE/stub/fetch.mjs" STUB_API="$SCRATCH/api.json" STUB_API_LOG="$SCRATCH/api.log"
     export GITHUB_ACTIONS=true CI=true GITHUB_REPOSITORY=example-owner/example-repo GITHUB_SHA="$SHA_NEW" GITHUB_TOKEN="$SENTINEL-GITHUB_TOKEN"
@@ -70,13 +70,13 @@ plan_json() {
     # shellcheck disable=SC2016 # a JavaScript template literal, not shell
     node -e '
       const [file, root, changes, drift] = process.argv.slice(1);
-      const facts = { host: "staging.fixture-host.net", always_use_https: "off", url_normalization: { type: "cloudflare", scope: "incoming" }, rulesets: [] };
+      const facts = { host: "staging.example.net", always_use_https: "off", url_normalization: { type: "cloudflare", scope: "incoming" }, rulesets: [] };
       const day = 86400000, at = (d) => new Date(Date.now() + d * day).toISOString();
       const id = (x) => "0".repeat(30) + x;
       const r = (o) => ({ any_valid_service_token: false, everyone: false, service_token: null, service_token_tag: null, group: null, ...o });
-      const a = { host: "staging.fixture-host.net", production_host: "fixture-host.net", tag: { key: "environment", value: "staging" }, expiry_warning_days: 30, strict_service_token_auth: false,
+      const a = { host: "staging.example.net", production_host: "example.net", tag: { key: "environment", value: "staging" }, expiry_warning_days: 30, strict_service_token_auth: false,
         names: { application: "polyphony-access-staging", tokens: { ci: "polyphony-ci-staging", owner: "polyphony-owner-staging", canary: "polyphony-canary-staging" } },
-        applications: [{ id: "app-ours", name: "polyphony-access-staging", domains: ["staging.fixture-host.net"], policies: [{ id: "pol-tokens", name: "polyphony-accesstokens-staging", decision: "non_identity", include: [] }] }],
+        applications: [{ id: "app-ours", name: "polyphony-access-staging", domains: ["staging.example.net"], policies: [{ id: "pol-tokens", name: "polyphony-accesstokens-staging", decision: "non_identity", include: [] }] }],
         policies: [{ id: "pol-tokens", name: "polyphony-accesstokens-staging", decision: "non_identity", include: [r({ service_token: id("c1") }), r({ service_token: id("c2") }), r({ service_token: id("c3") })] }],
         groups: [],
         tokens: [["ci", "c1"], ["owner", "c2"], ["canary", "c3"]].map(([k, i]) => ({ id: id(i), name: `polyphony-${k}-staging`, expires_at: at(80), tags: { environment: "staging" } })) };
@@ -97,13 +97,13 @@ api() { printf '%s\n' "$1" >"$STUB_API"; }
 gh_routes() {
     local drift_state="${1:-active}" passed="${2:-$SHA_NEW}" deployments="" sha id=7
     for sha in $passed; do
-        deployments+="${deployments:+,}{\"id\":$id,\"sha\":\"$sha\"}"
+        deployments+="${deployments:+,}{\"id\":$id,\"sha\":\"$sha\",\"creator\":{\"login\":\"github-actions[bot]\"}}"
         id=$((id + 1))
     done
     printf '[{"url":"/repos/example-owner/example-repo/actions/workflows/drift\\\\.yml$","body":{"state":"%s"}},
       {"url":"/repos/example-owner/example-repo/commits\\\\?sha=main","body":[{"sha":"%s"},{"sha":"%s"}]},
       {"url":"/repos/example-owner/example-repo/deployments\\\\?environment=staging-live","body":[%s]},
-      {"url":"/repos/example-owner/example-repo/deployments/[0-9]+/statuses","body":[{"state":"success"}]},
+      {"url":"/repos/example-owner/example-repo/deployments/[0-9]+/statuses","body":[{"state":"success","creator":{"login":"github-actions[bot]"}}]},
       %s]' \
         "$drift_state" "$SHA_NEW" "$SHA_OLD" "$deployments" "$PAGE_RULES"
 }
@@ -242,6 +242,26 @@ security_given_a_commit_without_a_passing_staging_live_run_or_an_older_one_then_
     [[ ! -s "$STUB_LOG" ]] || fail "tofu ran"
 }
 
+security_given_a_multi_line_secret_then_every_line_is_masked_before_anything_else_runs() {
+    local out n first
+    given "the staging-live job, with a three-line passphrase"
+    job_env staging-live
+    export TF_STATE_PASSPHRASE="$SENTINEL-line1"$'\n'"$SENTINEL-line2"$'\n\n'"$SENTINEL-line3"
+    when "a job's script starts (common.sh's deploy_init)"
+    out="$(run bash -c 'source "$1"; deploy_init staging-live' _ "$DEPLOY/lib/common.sh")" || { show "$out"; fail "it failed"; }
+    then_ "each line of each secret has its own ::add-mask::, no mask is empty, and the masks come first"
+    for n in line1 line2 line3; do
+        grep -qx "::add-mask::$SENTINEL-$n" <<<"$out" || { show "$out"; fail "$n is not masked on its own"; }
+    done
+    while IFS= read -r n; do
+        grep -qx "::add-mask::$SENTINEL-$n" <<<"$out" || { show "$out"; fail "$n is not masked"; }
+    done < <(node "$DEPLOY/lib/config.mjs" secret-names staging-live | grep -vx TF_STATE_PASSPHRASE)
+    if grep -qx '::add-mask::' <<<"$out"; then fail "an empty mask"; fi
+    first="$( (grep -nv '^::add-mask::' <<<"$out" || true) | head -1 | cut -d: -f1)"
+    if [[ -n "$first" ]] && grep -n '^::add-mask::' <<<"$out" | awk -F: -v f="$first" '$1 > f' | grep -q .; then show "$out"; fail "a mask came after other output"; fi
+    no_sentinel "$out"
+}
+
 # -------------------------------------------------------------- acceptance
 
 given_the_unit_checks_when_they_run_then_they_pass() {
@@ -306,14 +326,14 @@ given_the_live_check_hook_on_staging_when_access_admits_only_the_ci_token_then_i
     given "staging answering through Access: refused without the CI token, through with it"
     job_env staging-live
     export CF_ACCESS_CLIENT_ID=ci.access CF_ACCESS_CLIENT_SECRET="$SENTINEL-ci"
-    api '[{"url":"^https://staging\\.fixture-host\\.net/","withHeader":"CF-Access-Client-Id","status":404},
-          {"url":"^https://staging\\.fixture-host\\.net/","status":302,"location":"https://team.cloudflareaccess.com/cdn-cgi/access/login"}]'
+    api '[{"url":"^https://staging\\.example\\.net/","withHeader":"CF-Access-Client-Id","status":404},
+          {"url":"^https://staging\\.example\\.net/","status":302,"location":"https://team.cloudflareaccess.com/cdn-cgi/access/login"}]'
     when "the hook runs"
     out="$(run "$ROOT/development/live/hook/run.sh" staging)" || { show "$out"; fail "it failed"; }
     then_ "it passes, and never prints the CI token"
     no_sentinel "$out"
     given "Access refusing the CI token too"
-    api '[{"url":"^https://staging\\.fixture-host\\.net/","status":302,"location":"https://team.cloudflareaccess.com/cdn-cgi/access/login"}]'
+    api '[{"url":"^https://staging\\.example\\.net/","status":302,"location":"https://team.cloudflareaccess.com/cdn-cgi/access/login"}]'
     when "the hook runs"
     if out="$(run "$ROOT/development/live/hook/run.sh" staging)"; then show "$out"; fail "it passed"; fi
     then_ "it fails, naming the refusal"
@@ -329,6 +349,7 @@ scenarios=(
     security_given_drift_yml_disabled_then_production_plan_fails
     security_given_a_plan_that_changed_after_approval_then_production_refuses_and_applies_nothing
     security_given_a_commit_without_a_passing_staging_live_run_or_an_older_one_then_production_refuses
+    security_given_a_multi_line_secret_then_every_line_is_masked_before_anything_else_runs
     given_the_unit_checks_when_they_run_then_they_pass
     given_a_merge_to_main_when_the_staging_job_runs_then_it_applies_staging_and_says_there_are_no_workers
     given_nothing_changed_when_the_staging_job_runs_then_it_changes_nothing_and_says_so

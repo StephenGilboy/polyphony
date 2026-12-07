@@ -280,6 +280,10 @@ security_given_a_deployment_approval_or_a_hidden_merge_in_a_step_when_the_gate_r
     wf_refused workflow-merge-automation protectionrule "$(workflow "$PUSH_MAIN" "" "" "      - run: gh api -X POST repos/o/r/actions/runs/1/deployment_protection_rule -f state=approved")"
     wf_refused workflow-merge-automation envwrite "$(workflow "$PUSH_MAIN" "" "" "      - run: gh api -X PUT repos/o/r/environments/production -F prevent_self_review=false")"
     wf_refused workflow-merge-automation collabwrite "$(workflow "$PUSH_MAIN" "" "" "      - run: gh api -X PUT repos/o/r/collaborators/someone -f permission=admin")"
+    wf_refused workflow-merge-automation envwriteeq "$(workflow "$PUSH_MAIN" "" "" "      - run: gh api --method=PUT repos/o/r/environments/production -F prevent_self_review=false")"
+    wf_refused workflow-merge-automation curlrequest "$(workflow "$PUSH_MAIN" "" "" "      - run: curl --request PUT https://api.github.com/repos/o/r/collaborators/someone -d '{}'")"
+    wf_refused workflow-merge-automation curlrequesteq "$(workflow "$PUSH_MAIN" "" "" "      - run: curl --request=DELETE https://api.github.com/repos/o/r/environments/production")"
+    wf_refused workflow-merge-automation curlx "$(workflow "$PUSH_MAIN" "" "" "      - run: curl -X PUT https://api.github.com/repos/o/r/environments/production -d '{}'")"
     wf_refused workflow-merge-automation continuation "$(workflow "" "" "" "      - run: |
           gh pr review 1 \\
             --approve")"
