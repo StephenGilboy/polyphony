@@ -275,3 +275,13 @@ Suggestions:
 - Generate staging's TOTP secret and backup codes in OpenTofu state instead of a custom AES-GCM vault.
 - Drop the Access reads from the `production-plan` token.
 - Test a stable digest across refresh-only changes.
+
+### Round 2: APPROVE (2026-12-07)
+Survey: `main` d8a9cb9, INFRA-0005's branch (`access-token.sh` needs only the passphrase, the read-only state pair and the endpoint, so `staging-live` holds exactly what it needs), FU-158, and the remote branches (no other branch writes D-150). Numbers stay in the blocks: D-150 (ruling), D-170..172, FU-270/271.
+
+All six round-1 changes are addressed: Q3 and the abuse case now say the tripwire doesn't cover sessions; `staging-live` exists, holds no API token, and `mayPromote` keys on it; security line 3 is in the table, split per job; `drift` gets the host variables and `TF_VAR_host` is never set; `check.yml` is ruled; D-150 is a build precondition with a fallback. The suggestions were taken: staging TOTP is derived instead of stored in a vault, Access reads are gone from the production read token, and there is a refresh-only digest test. D-150's text matches FU-158. D-171 lists what production and shared state hold. The Q-A design is honest: (a) is primary, (b) is folded into the token scope, and (c) is written out word for word as the fallback.
+
+Notes for the Implementer (apply at build):
+1. The agent token has Actions **read**, but the runbook has the agent account start a `workflow_dispatch`, which needs Actions **write**. Grant it, and say in D-172 that it also lets the agent cancel runs and disable workflows. Have `drift.sh` (or bootstrap) check that `drift.yml` is enabled, since a disabled drift check can't report itself.
+2. D-172 says the drift check fails "if any of that changes". Drift can see roles, reviewers and settings, but not the agent token's permissions, or whether agent sessions really moved off Stephen's login. Narrow the sentence to the settings, and say the token scope is checked only by bootstrap.
+3. D-170's cost line should also say that `staging-live` can sign in as the staging Owner with the derived TOTP. Its credentials are read-only toward Cloudflare and state, but not toward staging's data. `staging-live` doesn't need the backup codes, so derive only the TOTP there.
