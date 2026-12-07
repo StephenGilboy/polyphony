@@ -4,7 +4,7 @@
 //! Everything a reader writes is refused, never escaped and kept (B16), with
 //! a hint and no sample. Renderers escape it anyway (FU-209).
 //!
-//! A link-like token (see `is_link_like` for the whole rule) is judged by
+//! A link-like token (see [`contains_link_like`] for the whole rule) is judged by
 //! the leading letters of its last domain label, so punctuation or letters
 //! run on after a domain (`evil.example's`, `evil.example…`) don't hide it; a
 //! punycode `xn--` label counts as letters, and a scheme followed by one
@@ -123,8 +123,37 @@ const LEGACY_ENTITIES: [&str; 106] = [
     "yacute", "yen", "yuml",
 ];
 
-/// Whether `s` holds a link or link-like token. See [`is_link_like`] for the
-/// rule, judged on each whitespace-separated token.
+/// Whether `s` holds a link or link-like token, judged on each
+/// whitespace-separated token. After `。`, `．` and `｡` become `.` and the
+/// token is lower-cased, it is one when:
+///
+/// 1. it holds `://`;
+/// 2. it starts with a scheme-like prefix (a letter, then letters, digits,
+///    `+`, `-` or `.`, then `:`) followed by `/` or `\`, as in
+///    `http:/evil.example` or `https:\\evil.example`, which browsers mend;
+/// 3. after the wrapping punctuation is trimmed from its edges, it starts
+///    `www.`;
+/// 4. its host part (up to the first `/`, `\`, `?`, `#` or `:`; after a
+///    scheme-like prefix, the part after it is judged too, so both
+///    `see:evil.example` and `evil.example:8080` count) has two or more
+///    non-empty dot-separated labels and the last label **starts** with two
+///    or more letters, or is an `xn--` (punycode) label. Judging only the leading
+///    letters means nothing attached after a domain hides it:
+///    `evil.example's`, `evil.example…`, `evil.example—really` and
+///    `evil.example2` are all link-like;
+/// 5. or its host is four dot-separated labels whose first three are digits
+///    and whose last starts with a digit (`192.0.2.1`, `192.0.2.1's`); a
+///    four-part version number such as `1.2.3.4` is one too.
+///
+/// Ordinary prose is left alone because the rule needs two letters to start
+/// the last label and no empty label: abbreviations (`e.g.`, `i.e.`, `U.S.`,
+/// `a.m.`) end with one-letter labels once the trailing dot is trimmed;
+/// version numbers and measures (`1.2`, `1.2.3`, `3.5mm`, `No.1`, `fig.2a`)
+/// have a last label starting with a digit; ellipses (`wait...`,
+/// `wait...what`) are trimmed or leave empty labels; and times and ratios
+/// (`10:30`, `3:2`) have no scheme-like prefix. Words run together after a
+/// full stop with no space (`end.Then`) are link-like, as a linkifier would
+/// treat them; featuring removes them, which errs on the safe side.
 pub fn contains_link_like(s: &str) -> bool {
     s.split_whitespace().any(is_link_like)
 }
@@ -163,36 +192,8 @@ fn is_wrapper(c: char) -> bool {
     ) || is_dot(c)
 }
 
-/// Whether one whitespace-free token is a link or looks like one. After
-/// `。`, `．` and `｡` become `.` and the token is lower-cased, it is one when:
-///
-/// 1. it holds `://`;
-/// 2. it starts with a scheme-like prefix (a letter, then letters, digits,
-///    `+`, `-` or `.`, then `:`) followed by `/` or `\`, as in
-///    `http:/evil.example` or `https:\\evil.example`, which browsers mend;
-/// 3. after the wrapping punctuation is trimmed from its edges, it starts
-///    `www.`;
-/// 4. its host part (up to the first `/`, `\`, `?`, `#` or `:`; after a
-///    scheme-like prefix, the part after it is judged too, so both
-///    `see:evil.example` and `evil.example:8080` count) has two or more
-///    non-empty dot-separated labels and the last label **starts** with two or more
-///    letters, or is an `xn--` (punycode) label. Judging only the leading
-///    letters means nothing attached after a domain hides it:
-///    `evil.example's`, `evil.example…`, `evil.example—really` and
-///    `evil.example2` are all link-like;
-/// 5. or its host is four dot-separated labels whose first three are digits
-///    and whose last starts with a digit (`192.0.2.1`, `192.0.2.1's`); a
-///    four-part version number such as `1.2.3.4` is one too.
-///
-/// Ordinary prose is left alone because the rule needs two letters to start
-/// the last label and no empty label: abbreviations (`e.g.`, `i.e.`, `U.S.`,
-/// `a.m.`) end with one-letter labels once the trailing dot is trimmed;
-/// version numbers and measures (`1.2`, `1.2.3`, `3.5mm`, `No.1`, `fig.2a`)
-/// have a last label starting with a digit; ellipses (`wait...`,
-/// `wait...what`) are trimmed or leave empty labels; and times and ratios
-/// (`10:30`, `3:2`) have no scheme-like prefix. Words run together after a
-/// full stop with no space (`end.Then`) are link-like, as a linkifier would
-/// treat them; featuring removes them, which errs on the safe side.
+/// Whether one whitespace-free token is a link or looks like one, by the
+/// rule on [`contains_link_like`].
 pub(crate) fn is_link_like(token: &str) -> bool {
     let dotted: String = token
         .chars()
@@ -223,7 +224,7 @@ pub(crate) fn is_link_like(token: &str) -> bool {
     is_host_like(core)
 }
 
-/// Rules 4 and 5 of [`is_link_like`] on `s`'s host part.
+/// Rules 4 and 5 of [`contains_link_like`] on `s`'s host part.
 fn is_host_like(s: &str) -> bool {
     let host = s
         .split(['/', '\\', '?', '#', ':'])
