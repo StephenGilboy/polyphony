@@ -274,6 +274,9 @@ export async function openHeard(browser: Browser, site: Site, path: string, html
   }
 }
 
+/** How long the no-JavaScript answer gets for the browser to apply `autofocus` after load. */
+const AUTOFOCUS_SETTLE_MS = 2_000;
+
 /** D-123's error flow for one form, with JavaScript and without. */
 export async function checkFormFlow(browser: Browser, site: Site, form: FormCase, engine: Engine): Promise<Finding[]> {
   const sample = sampleOf(site, form.path);
@@ -299,9 +302,16 @@ export async function checkFormFlow(browser: Browser, site: Site, form: FormCase
         await heardChecks(page, fields, afterSubmit, f, form.form);
       } else {
         const posted = page.waitForResponse((r) => r.request().method() === "POST");
+        // The answer is a new document: wait for its own load event (the
+        // first page is already loaded, so waitForLoadState would return at
+        // once), then for the browser to apply autofocus, which it does at a
+        // later rendering step, not at load. A page with no autofocus waits
+        // the bound and gets its summary-focus finding.
+        const loaded = page.waitForEvent("load");
         const fields = await fillAndSubmit(page, form);
         await posted;
-        await page.waitForLoadState("load");
+        await loaded;
+        await page.locator(":focus").waitFor({ state: "attached", timeout: AUTOFOCUS_SETTLE_MS }).catch(() => undefined);
         await flowChecks(page, form, fields, f);
         if ((await page.locator('noscript [data-error], noscript a[href^="#"]').count()) > 0) f("noscript-unheard", form.form, D123, "the summary or a message is inside <noscript>, so a visitor with JavaScript never hears it; render it for everyone");
         if (answer === null) {
