@@ -125,10 +125,10 @@ Overture's words (D-31, D-80 to D-89).
 | **Acknowledgement** | `ACK` | The fixed answer to a send: delivered, its reference, a person reads every Message, no reply time promised (D-104). |
 | **Reply contact** | `ReplyContact` | How the sender asks to be answered: an email address or an https link they chose to share. Unverified. Antiphon never sends to it (D-95). |
 | **Triage** | `Triage`, `TriageSuggestion` | Working out a Message's Category, Tags, suggested Priority, spam likelihood and machine summary. The model suggests; `antiphon-core` decides (D-93). |
-| **Untriaged** | `TriageState::Untriaged` | A Message whose Triage failed or wasn't run (cap reached, schema miss). Delivered at Normal. |
+| **Untriaged** | `TriageState::Untriaged` | A Message whose Triage failed or wasn't run (cap reached, schema miss). Starts at Normal; a met Fit hint can raise it, never above the cap. |
 | **Category** | `Category` | What kind of Message it is, from the Owner's Vocabulary. One per Message. Each has its own Intake form and Closing line (D-100). |
 | **Intake form** | `IntakeForm` | A Category's Fields: what Antiphon asks for once it knows the reason. Defined by the Owner, checked in Rust, never in the repo (D-100). |
-| **Field** | `Field`, `FieldId` | One question on an Intake form: label, Field kind, required or not, a one-line hint. |
+| **Field** | `Field`, `FieldId` | One question on an Intake form: label, Field kind, required or not, one line of help text. |
 | **Field kind** | `FieldKind` | The closed set of answer types a Field may take, each a flat primitive MCP form elicitation can render: short text, long text, whole number, money range, date, choice, several choices, https link, yes or no. |
 | **Answers** | `Answers` | A Message's checked values, Field id to value, with the form revision they were given against. |
 | **Closing line** | `ClosingLine` | The Owner's fixed sentence per Category, returned with the Acknowledgement, e.g. "If it's a good fit, Stephen will be in touch." |
@@ -136,13 +136,13 @@ Overture's words (D-31, D-80 to D-89).
 | **Tag** | `Tag` | A finer label from the Owner's Vocabulary. A few per Message. |
 | **Vocabulary** | `Vocabulary` | The Owner's Categories (each with a default Priority suggestion, an Intake form, a Closing line and Fit hints) and Tags; set through his Tools, never in the repo (D-98, D-100). |
 | **Priority** | `Priority` | Urgent, High, Normal or Low, plus Spam. Decides how soon the Owner hears. The Priority in effect is the suggestion after the caps (D-93). |
-| **Priority cap** | `priority_cap` | The highest Priority a Message can have given facts Triage can't change: Known, Recognised or Blocked sender, chat, flood mode. Nothing lifts a Priority above it. |
+| **Priority cap** | `priority_cap` | The highest Priority a Message can have given facts Triage can't change: a Known, Recognised, first-time or Blocked sender, or a chat sender (D-102). Nothing lifts a Priority above it. |
 | **Known sender** | `KnownSender` | A Subject the Owner has marked as someone he knows; only their Messages can be Urgent. |
 | **Recognised sender** | `RecognisedSender` | A verified Subject one of whose earlier Messages the Owner marked handled. Their Messages can be High. |
 | **Chat model Scope set** | `ScopeSet::chat_model()` | The Public scope set minus every Scope that allows a write; what Overture's chat model can list and call (D-91). |
 | **Blocked sender** | `BlockedSender` | A Subject the Owner has blocked. Their Messages are accepted with the same answer and stored as Spam. |
 | **Notification** | `Notification` | One email to the Owner about one Message, or a Digest. Recorded so it is sent at most once. |
-| **Digest** | `Digest` | One daily email listing the Normal Messages since the last one. |
+| **Digest** | `Digest` | One daily email listing the Normal Messages since the last one, and in flood mode or past the Urgent daily cap the High and Urgent ones too. Never Low or Spam. |
 | **Flood mode** | `FloodMode` | The state when Messages arrive faster than a threshold: no per-Message emails, one flood alert, Digests only (D-97). |
 | **Handled** | `MessageState::Handled` | The Owner has dealt with a Message. Starts its retention clock (D-99). A sender sees received, read or handled. |
 
