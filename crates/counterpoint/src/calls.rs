@@ -8,7 +8,7 @@
 use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
 
-use crate::claims::{Issuer, ScopeClaims, UnixSeconds};
+use crate::claims::{ClaimsFields, Issuer, ScopeClaims, UnixSeconds};
 use crate::error::CounterpointError;
 use crate::ids::{GrantId, MotifId, RequestId, SubjectId, ToolName};
 use crate::manifest::{ToolManifest, ToolSpec};
@@ -16,7 +16,8 @@ use crate::scope::ScopeSet;
 use crate::version::CONTRACT_VERSION;
 use crate::visibility::visible_in;
 
-/// How long claims for a call live, in seconds.
+/// How long claims for a call live, in seconds: well inside
+/// `ScopeClaims::MAX_LIFETIME_SECS`.
 pub const CLAIM_LIFETIME_SECS: u64 = 30;
 
 /// How often last-used is written, at most, in seconds (D-09).
@@ -73,18 +74,20 @@ pub struct BoundMotifs {
     motifs: BTreeMap<MotifId, ToolManifest>,
 }
 
-/// Stub.
+/// Call context: what Cadence knows about a Tool call before it issues
+/// claims for it. Cadence's own facts, never the client's token (MCP forbids
+/// passing a token through).
 #[derive(Debug, Clone)]
 pub struct CallContext {
-    /// Stub.
+    /// Cadence's issuer in this environment, from config (D-104).
     pub issuer: Issuer,
-    /// Stub.
+    /// Who the token acts for.
     pub subject: SubjectId,
-    /// Stub.
+    /// The Grant the token belongs to.
     pub grant: GrantId,
-    /// Stub.
+    /// Every Scope the token holds, of any Motif.
     pub token_scopes: ScopeSet,
-    /// Stub.
+    /// The request the call belongs to.
     pub request: RequestId,
 }
 
@@ -186,15 +189,103 @@ impl BoundMotifs {
         Ok((motif, spec))
     }
 
-    /// Stub.
+    /// Claims for a call: routes `tool` and checks Scope in D-60's order,
+    /// then builds the Scope claims Cadence signs for the call.
+    ///
+    /// 1. A Tool [`BoundMotifs::route`] doesn't find is `UnknownTool`,
+    ///    whatever the token holds.
+    /// 2. A Tool whose required Scope the token doesn't allow is
+    ///    `ScopeNotGranted`, naming that Scope (the step-up challenge).
+    /// 3. Otherwise the claims' audience is the Motif the Tool routed to,
+    ///    their Scopes are the token's Scopes of that Motif only (never
+    ///    another Motif's: a Motif doesn't learn what else the caller may
+    ///    do), issued at `now` for [`CLAIM_LIFETIME_SECS`]. A `now` whose
+    ///    expiry would pass `UnixSeconds::MAX` is `TimeOutOfRange`. Every
+    ///    rule of `ScopeClaims::new` applies too.
+    ///
+    /// Lockdown is checked before this and availability after it, both
+    /// outside this function. The Motif checks the Scope again with
+    /// `authorize_call`.
+    ///
+    /// ```
+    /// use counterpoint::{
+    ///     BoundMotifs, CallContext, CounterpointError, GrantId, Issuer, MotifId, RequestId,
+    ///     Scope, ScopeSet, SubjectId, ToolManifest, ToolName, UnixSeconds,
+    /// };
+    ///
+    /// let manifest = ToolManifest::from_json(&format!(
+    ///     r#"{{"motif":"echo","contract":"{}","tools":[
+    ///         {{"name":"echo.say","description":"Say.","input_schema":{{"type":"object"}},"required_scope":"echo:read"}}]}}"#,
+    ///     counterpoint::CONTRACT_VERSION,
+    /// ))
+    /// .unwrap();
+    /// let mut motifs = BoundMotifs::new();
+    /// motifs.accept_manifest(MotifId::try_from("echo").unwrap(), manifest).unwrap();
+    ///
+    /// let ctx = |scopes: &str| CallContext {
+    ///     issuer: Issuer::try_from("https://example.test/mcp").unwrap(),
+    ///     subject: SubjectId::try_from("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA").unwrap(),
+    ///     grant: GrantId::try_from("grant-1").unwrap(),
+    ///     token_scopes: ScopeSet::parse_oauth_string(scopes).unwrap(),
+    ///     request: RequestId::try_from("req-1").unwrap(),
+    /// };
+    /// let say = ToolName::try_from("echo.say").unwrap();
+    /// let now = UnixSeconds::try_from(1_765_000_000).unwrap();
+    ///
+    /// let claims = motifs.claims_for_call(&ctx("echo:read tonic:read"), &say, now).unwrap();
+    /// assert_eq!(claims.audience().as_str(), "echo");
+    /// assert_eq!(claims.scopes().to_oauth_string(), "echo:read");
+    /// assert_eq!(claims.expires_at().get() - claims.issued_at().get(), 30);
+    ///
+    /// assert_eq!(
+    ///     motifs.claims_for_call(&ctx("tonic:read"), &say, now),
+    ///     Err(CounterpointError::ScopeNotGranted(Scope::try_from("echo:read").unwrap()))
+    /// );
+    /// ```
     pub fn claims_for_call(
         &self,
-        _ctx: &CallContext,
+        ctx: &CallContext,
         tool: &ToolName,
-        _now: UnixSeconds,
+        now: UnixSeconds,
     ) -> Result<ScopeClaims, CounterpointError> {
-        Err(CounterpointError::UnknownTool(tool.clone()))
+        let (_, spec) = self.route(tool)?;
+        claims_for_routed(ctx, spec, now)
     }
+}
+
+/// The Scope check and claims for a Tool [`BoundMotifs::route`] returned.
+/// Crate-private, so no caller can pass a spec routing didn't return.
+fn claims_for_routed(
+    ctx: &CallContext,
+    spec: &ToolSpec,
+    now: UnixSeconds,
+) -> Result<ScopeClaims, CounterpointError> {
+    let required = spec.required_scope();
+    if !ctx.token_scopes.allows(required) {
+        return Err(CounterpointError::ScopeNotGranted(required.clone()));
+    }
+    let audience = spec.name().motif();
+    let scopes: ScopeSet = ctx
+        .token_scopes
+        .iter()
+        .filter(|scope| scope.motif() == audience)
+        .cloned()
+        .collect();
+    let expires_at = now
+        .get()
+        .checked_add(CLAIM_LIFETIME_SECS)
+        .ok_or(CounterpointError::TimeOutOfRange)
+        .and_then(UnixSeconds::try_from)?;
+    ScopeClaims::new(ClaimsFields {
+        issuer: ctx.issuer.clone(),
+        audience: audience.clone(),
+        subject: ctx.subject.clone(),
+        grant: ctx.grant.clone(),
+        scopes,
+        issued_at: now,
+        expires_at,
+        request: ctx.request.clone(),
+    })
 }
 
 /// Stub.
