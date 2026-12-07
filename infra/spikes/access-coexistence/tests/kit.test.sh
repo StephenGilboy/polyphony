@@ -36,7 +36,7 @@ printf '[{"name":"polyphony-canary-staging","expires_at":"2099-01-01T00:00:00Z"}
 export STUB_ROUTES="$scratch/routes.json" STUB_TOKENS="$scratch/tokens.json"
 if out="$("$spike/preflight.sh" staging.example.test 2>&1)"; then fail "preflight passed: $out"; fi
 grep -q "a real Worker holds staging.example.test/mcp\* -> polyphony-cadence-staging" <<<"$out" || fail "not named: $out"
-grep -q "token-for-tests-only" <<<"$out" && fail "the token was printed"
+if grep -q "token-for-tests-only" <<<"$out"; then fail "the token was printed"; fi
 
 echo "scenario: given free routes and a current canary, preflight passes"
 printf '[]' >"$scratch/routes.json"
@@ -47,6 +47,6 @@ if out="$("$spike/run.sh" staging.example.test 2>&1)"; then fail "run.sh ran"; f
 grep -q "is not set" <<<"$out" || fail "refused for another reason: $out"
 
 echo "scenario: the pure parts"
-(cd "$spike" && NODE_OPTIONS= node --test tests/kit.test.mjs) >"$scratch/unit.log" 2>&1 || { cat "$scratch/unit.log"; fail "kit.test.mjs"; }
+(cd "$spike" && NODE_OPTIONS='' node --test tests/kit.test.mjs) >"$scratch/unit.log" 2>&1 || { cat "$scratch/unit.log"; fail "kit.test.mjs"; }
 
-((failed == 0)) && echo "probe kit: ok" || { echo "probe kit: FAILED"; exit 1; }
+if ((failed == 0)); then echo "probe kit: ok"; else echo "probe kit: FAILED"; exit 1; fi

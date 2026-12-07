@@ -96,6 +96,7 @@ stub_env() {
 # Polyphony's application on the staging host, tokens 80 days from expiry.
 # $ACCESS_FACTS_EDIT, if set, is a JS expression that edits `a` first.
 plan_json() {
+    # shellcheck disable=SC2016 # a JavaScript template literal, not shell
     node -e '
       const [file, changes, drift, rules] = process.argv.slice(1);
       const facts = { host: "staging.example.test", always_use_https: "off", url_normalization: { type: "cloudflare", scope: "incoming" },
@@ -564,6 +565,7 @@ given_the_unit_checks_when_they_run_then_they_pass() {
 
 # outputs_json <file> <secret>: `tofu output -json` with the three pairs.
 outputs_json() {
+    # shellcheck disable=SC2016 # a JavaScript template literal, not shell
     node -e '
       const [file, s] = process.argv.slice(1);
       const pair = (k) => ({ client_id: `${k}.access`, client_secret: `${s}-${k}` });
@@ -586,7 +588,7 @@ security_given_ci_tokens_reader_in_github_actions_then_it_masks_both_values_befo
     then_ "it prints ::add-mask:: for the client id and the secret, and writes both only to \$GITHUB_ENV"
     [[ "$(grep -c '^::add-mask::' <<<"$out")" == 2 ]] || { show "$out"; fail "not two masks"; }
     grep -qx "::add-mask::$secret-ci" <<<"$out" || fail "the secret isn't masked"
-    if grep -v '^::add-mask::' <<<"$out" | grep -q "$secret"; then show "$out"; fail "the secret appears outside a mask command"; fi
+    if grep -q "$secret" < <(grep -v '^::add-mask::' <<<"$out"); then show "$out"; fail "the secret appears outside a mask command"; fi
     grep -qx "CF_ACCESS_CLIENT_SECRET=$secret-ci" "$GITHUB_ENV" || fail "the secret isn't in GITHUB_ENV"
     grep -qx "CF_ACCESS_CLIENT_ID=ci.access" "$GITHUB_ENV" || fail "the client id isn't in GITHUB_ENV"
     if grep -q -e "$secret-owner" -e "$secret-canary" "$GITHUB_ENV"; then fail "another token's secret was written"; fi
@@ -761,7 +763,7 @@ security_given_an_unreadable_access_fact_then_the_plan_fails_naming_the_permissi
 # ----------------------------------------------- INFRA-0005: Access, acceptance
 
 given_the_rotation_command_when_it_runs_then_it_edits_only_the_access_lines_and_running_it_again_changes_nothing() {
-    local ws="$SCRATCH/rot" out first
+    local ws="$SCRATCH/rot" out first other
     need_tofu
     given "the committed staging tfvars"
     rotate_tree "$ws"
@@ -770,7 +772,8 @@ given_the_rotation_command_when_it_runs_then_it_edits_only_the_access_lines_and_
     then_ "it prints the PR-ready diff, which changes only the owner's secret version and grace"
     grep -q '^+.*owner *= *2' <<<"$out" || { show "$out"; fail "no version line in the diff"; }
     grep -q '^+.*owner *= *"2027-01-08T00:00:00Z"' <<<"$out" || { show "$out"; fail "no grace line in the diff"; }
-    if (cd "$ws" && git diff -U0 | grep -E '^[-+][^-+]' | grep -vE 'access_secret_versions|access_previous_secret_expires_at|owner|^[-+]\}$|^[-+]$' | grep -q .); then show "$(cd "$ws" && git diff)"; fail "other lines changed"; fi
+    other="$(cd "$ws" && git diff -U0 | grep -E '^[-+][^-+]' | grep -vE 'access_secret_versions|access_previous_secret_expires_at|owner|^[-+]\}$|^[-+]$' || true)"
+    [[ -z "$other" ]] || { show "$(cd "$ws" && git diff)"; fail "other lines changed"; }
     then_ "the file stays tofu fmt'ed"
     gate_tofu fmt -check -diff "$ws/infra/roots/staging/terraform.tfvars" >/dev/null || { show "$(gate_tofu fmt -diff "$ws/infra/roots/staging/terraform.tfvars")"; fail "not fmt'ed"; }
     first="$(cat "$ws/infra/roots/staging/terraform.tfvars")"
