@@ -1,0 +1,500 @@
+#!/usr/bin/env bash
+# PLAT-0007 scenarios for the advisories check's core
+# (development/scripts/advisories/advisories.py). Security scenarios first
+# (D-35), then acceptance. Each builds a small scratch tree (never a tracked
+# lockfile: every lockfile here is written at run time), runs the check's
+# CLI on it, and checks the exit code and that each finding names the file
+# and the rule (`<path>: <rule>: <detail>`), so a refusal for some other
+# reason can't pass. Offline; python3 (3.11+) and git only.
+# Usage: advisories.test.sh [scenario-name ...]
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
+ADV="$ROOT/development/scripts/advisories/advisories.py"
+FIX="$ROOT/development/scripts/tests/advisories/fixtures"
+SCRATCH="$(mktemp -d)"
+trap 'rm -rf "$SCRATCH"' EXIT
+TODAY=2026-12-07
+RUSTSEC_URL=https://github.com/rustsec/advisory-db
+INTEGRITY='sha512-FM9nNUYrRBAELZQT3xeZQ7fmMOBg6nWNmJKTcgsJeaLstP/UODVpGsr5OhXhhXg6f+qtJ8uiZ+PUxkDWcgIXLw=='
+
+passed=0
+failed=0
+failures=()
+
+say() { printf '    %s\n' "$*"; }
+given() { say "Given $*"; }
+when() { say "When $*"; }
+then_() { say "Then $*"; }
+fail() {
+    say "FAIL: $*"
+    exit 1
+}
+show() { printf '%s\n' "$1" | sed 's/^/      | /'; }
+
+# A fresh scratch tree with an empty ignore file; prints its path.
+tree() {
+    local d="$SCRATCH/$1"
+    rm -rf "$d"
+    mkdir -p "$d/development/scripts/advisories"
+    printf '# no ignores\n' >"$d/development/scripts/advisories/ignores.toml"
+    printf '%s' "$d"
+}
+
+put() { mkdir -p "$(dirname "$1/$2")" && printf '%s\n' "$3" >"$1/$2"; }
+
+sha_of() { python3 -I -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$1"; }
+
+# A pnpm lockfile resolving one registry package; an optional resolution
+# replaces the integrity one.
+pnpm_lock() {
+    local res="${1:-"{integrity: $INTEGRITY}"}"
+    printf "lockfileVersion: '9.0'\n\nimporters:\n\n  .:\n    dependencies:\n      minimist:\n        specifier: 1.2.5\n        version: 1.2.5\n\npackages:\n\n  minimist@1.2.5:\n    resolution: %s\n\nsnapshots:\n\n  minimist@1.2.5: {}\n" "$res"
+}
+
+npm_lock() {
+    local resolved="${1:-https://registry.npmjs.org/minimist/-/minimist-1.2.5.tgz}" integrity="${2-$INTEGRITY}"
+    printf '{"name":"fx","lockfileVersion":3,"requires":true,"packages":{"":{"name":"fx"},"node_modules/minimist":{"version":"1.2.5","resolved":"%s","integrity":"%s"}}}\n' "$resolved" "$integrity"
+}
+
+# record <tree> <lockfile> <tool> <report-json> [fetched_at] [sha]: an audit
+# record as the tools step writes it.
+record() {
+    local d="$1" lock="$2" tool="$3" report="$4" at="${5:-${TODAY}T08:00:00+00:00}" sha="${6:-}"
+    [[ -n "$sha" ]] || sha="$(sha_of "$d/$lock")"
+    mkdir -p "$d/target/advisories/npm"
+    python3 -I -c '
+import json, sys
+lock, tool, report, at, sha, out = sys.argv[1:]
+json.dump({"lockfile": lock, "sha256": sha, "fetched_at": at, "tool": tool, "report": json.loads(report)}, open(out, "w"))
+' "$lock" "$tool" "$report" "$at" "$sha" "$d/target/advisories/npm/${lock//\//__}.json"
+}
+
+EMPTY_PNPM='{"advisories":{}}'
+EMPTY_NPM='{"auditReportVersion":2,"vulnerabilities":{}}'
+GHSA=GHSA-xvch-5gv4-984h
+PNPM_REPORT='{"advisories":{"1097678":{"id":1097678,"github_advisory_id":"'$GHSA'","module_name":"minimist","severity":"critical","title":"Prototype Pollution in minimist","findings":[{"version":"1.2.5","paths":[".>minimist"]}]}}}'
+NPM_REPORT='{"auditReportVersion":2,"vulnerabilities":{"minimist":{"name":"minimist","severity":"critical","range":"1.0.0 - 1.2.5","via":[{"source":1097678,"name":"minimist","title":"Prototype Pollution in minimist","url":"https://github.com/advisories/'$GHSA'","severity":"critical"}]}}}'
+
+# A RustSec-shaped database: a git repo cloned (as far as the check can
+# tell) from the RustSec URL, committed at the given date.
+rustsec_db() {
+    local d="$1" when="${2:-${TODAY}T08:00:00+00:00}" origin="${3:-$RUSTSEC_URL}" db
+    db="$d/target/advisories/db/advisory-db-3157b0e258782691"
+    mkdir -p "$db/crates"
+    (cd "$db" && git init -q -b main && git remote add origin "$origin" &&
+        GIT_COMMITTER_DATE="$when" GIT_AUTHOR_DATE="$when" git -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false commit -q --allow-empty -m db)
+}
+
+cargo_lock() {
+    printf 'version = 4\n\n[[package]]\nname = "fx"\nversion = "0.1.0"\n\n[[package]]\nname = "itoa"\nversion = "1.0.19"\nsource = "%s"\nchecksum = "00"\n' "${1:-registry+https://github.com/rust-lang/crates.io-index}"
+}
+
+# pre <tree> [today]: runs the check's offline part on a tree's files;
+# prints its output; returns its status.
+pre() {
+    local d="$1" today="${2:-$TODAY}"
+    (cd "$d" && find . -type f ! -path './target/*' ! -path '*/.git/*' -printf '%P\0' | sort -z >"$SCRATCH/tracked")
+    rm -f "$SCRATCH/ready"
+    python3 -I "$ADV" pre --root "$d" --tracked "$SCRATCH/tracked" --today "$today" \
+        --deny-config "$SCRATCH/deny.toml" --cargo-ready "$SCRATCH/ready" 2>&1
+}
+
+# expect_refusal <tree> <regex>...: pre fails, and every regex matches a line.
+expect_refusal() {
+    local d="$1" out re
+    shift
+    if out="$(pre "$d")"; then show "$out"; fail "the check passed"; fi
+    for re in "$@"; do
+        grep -Eq -- "$re" <<<"$out" || { show "$out"; fail "no finding matching: $re"; }
+    done
+}
+
+expect_clean() {
+    local out
+    out="$(pre "$1")" || { show "$out"; fail "the check refused a clean tree"; }
+}
+
+# ---------------------------------------------------------------- security
+
+security_given_a_committed_checker_config_when_the_check_runs_then_it_is_refused() {
+    local d
+    given "a tracked deny.toml that ignores everything, and a .cargo/audit.toml"
+    d="$(tree cfg)"
+    put "$d" deny.toml '[advisories]
+ignore = ["RUSTSEC-2026-0649"]'
+    put "$d" .cargo/audit.toml '[advisories]
+ignore = ["RUSTSEC-2026-0649"]'
+    when "the check runs"
+    then_ "both are refused: the gate builds its own config"
+    expect_refusal "$d" '^deny\.toml: refused-config: ' '^\.cargo/audit\.toml: refused-config: '
+}
+
+security_given_pnpm_audit_settings_in_the_workspace_when_the_check_runs_then_they_are_refused() {
+    local d
+    given "pnpm-workspace.yaml files with auditConfig.ignoreGhsas and audit.ignore, and a package.json with pnpm.auditConfig"
+    d="$(tree wscfg)"
+    put "$d" edge/pnpm-workspace.yaml "packages:
+  - packages/*
+auditConfig:
+  ignoreGhsas:
+    - $GHSA"
+    put "$d" spike/pnpm-workspace.yaml "'audit':
+  ignore: [$GHSA]"
+    put "$d" tool/package.json '{"name":"x","pnpm":{"auditConfig":{"ignoreCves":["CVE-1"]}}}'
+    when "the check runs"
+    then_ "each is refused: ignores live only in ignores.toml"
+    expect_refusal "$d" '^edge/pnpm-workspace\.yaml: refused-config: line 3: `auditConfig`' \
+        '^spike/pnpm-workspace\.yaml: refused-config: line 1: `audit`' '^tool/package\.json: refused-config: `pnpm\.auditConfig`'
+}
+
+security_given_a_pnpm_package_from_outside_the_registry_when_the_check_runs_then_it_fails() {
+    local d res
+    for res in "{integrity: $INTEGRITY, tarball: https://evil.example/m.tgz}" "{type: git, repo: https://evil.example/m.git, commit: abc}" "{directory: ../outside, type: directory}" "{tarball: file:m.tgz}"; do
+        given "a pnpm lockfile whose package resolves to $res"
+        d="$(tree pnpm-src)"
+        pnpm_lock "$res" >"$d/pnpm-lock.yaml"
+        record "$d" pnpm-lock.yaml pnpm "$EMPTY_PNPM"
+        when "the check runs"
+        then_ "it fails naming the package and the resolution"
+        expect_refusal "$d" '^pnpm-lock\.yaml: source: line [0-9]+: minimist@1\.2\.5 resolves to '
+    done
+    given "a pnpm importer that links outside the workspace"
+    d="$(tree pnpm-link)"
+    pnpm_lock | sed 's/version: 1.2.5$/version: link:..\/..\/elsewhere/' >"$d/pnpm-lock.yaml"
+    record "$d" pnpm-lock.yaml pnpm "$EMPTY_PNPM"
+    then_ "it fails"
+    expect_refusal "$d" '^pnpm-lock\.yaml: source: line [0-9]+: \. links outside the workspace: link:\.\./\.\./elsewhere'
+    given "a workspace link inside it (packages/a -> ../b)"
+    d="$(tree pnpm-wslink)"
+    pnpm_lock | sed "s/^  \.:/  packages\/a:/; s/version: 1.2.5$/version: link:..\/b/" >"$d/pnpm-lock.yaml"
+    record "$d" pnpm-lock.yaml pnpm "$EMPTY_PNPM"
+    then_ "it passes"
+    expect_clean "$d"
+}
+
+security_given_an_npm_package_from_outside_the_registry_when_the_check_runs_then_it_fails() {
+    local d
+    given "an npm lockfile resolving from another host, from git, and with no integrity"
+    d="$(tree npm-src)"
+    mkdir -p "$d/a" "$d/b" "$d/c"
+    npm_lock https://evil.example/minimist-1.2.5.tgz >"$d/a/package-lock.json"
+    npm_lock git+ssh://git@evil.example/m.git >"$d/b/package-lock.json"
+    npm_lock https://registry.npmjs.org/minimist/-/minimist-1.2.5.tgz "" >"$d/c/package-lock.json"
+    local l
+    for l in a b c; do record "$d" "$l/package-lock.json" npm "$EMPTY_NPM"; done
+    when "the check runs"
+    then_ "each fails naming the package"
+    expect_refusal "$d" '^a/package-lock\.json: source: node_modules/minimist resolves to https://evil\.example' \
+        '^b/package-lock\.json: source: node_modules/minimist resolves to git\+ssh' '^c/package-lock\.json: source: node_modules/minimist has no integrity hash'
+}
+
+security_given_a_crate_from_git_or_another_registry_when_the_check_runs_then_it_fails_naming_the_source() {
+    local d src
+    for src in "git+https://evil.example/itoa.git#0123abc" "registry+https://evil.example/index" "sparse+https://evil.example/"; do
+        given "a Cargo.lock whose itoa comes from $src"
+        d="$(tree cargo-src)"
+        cargo_lock "$src" >"$d/Cargo.lock"
+        rustsec_db "$d"
+        when "the check runs"
+        then_ "it fails naming the crate, its version and its source, and cargo-deny is not run"
+        expect_refusal "$d" "^Cargo\\.lock: source: itoa 1\\.0\\.19 comes from ${src//+/\\+}"
+        [[ ! -e "$SCRATCH/ready" ]] || fail "cargo-deny would run on a git-sourced crate"
+    done
+    for src in "registry+https://github.com/rust-lang/crates.io-index" "sparse+https://index.crates.io/"; do
+        given "a Cargo.lock whose itoa comes from crates.io ($src), beside a path crate"
+        d="$(tree cargo-ok)"
+        cargo_lock "$src" >"$d/Cargo.lock"
+        rustsec_db "$d"
+        then_ "it passes and cargo-deny may run"
+        expect_clean "$d"
+        [[ -e "$SCRATCH/ready" ]] || fail "cargo-deny would not run"
+    done
+}
+
+security_given_an_audit_record_that_does_not_match_when_the_check_runs_then_it_fails() {
+    local d
+    given "a pnpm lockfile whose record is for another lockfile version"
+    d="$(tree rec-sha)"
+    pnpm_lock >"$d/pnpm-lock.yaml"
+    record "$d" pnpm-lock.yaml pnpm "$EMPTY_PNPM" "" 0000000000000000000000000000000000000000000000000000000000000000
+    then_ "it fails: the record is for another version"
+    expect_refusal "$d" '^pnpm-lock\.yaml: no-advisory-data: the audit record is for another version'
+    given "a record fetched 8 days ago"
+    record "$d" pnpm-lock.yaml pnpm "$EMPTY_PNPM" 2026-11-29T08:00:00+00:00
+    then_ "it fails as stale"
+    expect_refusal "$d" '^pnpm-lock\.yaml: stale-advisory-data: the audit record is from 2026-11-29'
+    given "a record fetched 7 days ago"
+    record "$d" pnpm-lock.yaml pnpm "$EMPTY_PNPM" 2026-11-30T08:00:00+00:00
+    then_ "it passes"
+    expect_clean "$d"
+    given "no record at all"
+    rm -rf "$d/target"
+    then_ "it fails: it never passes without data"
+    expect_refusal "$d" '^pnpm-lock\.yaml: no-advisory-data: no audit record'
+    given "a record that holds the registry's error"
+    record "$d" pnpm-lock.yaml pnpm '{"message":"request to the registry failed","error":{"summary":""}}'
+    then_ "it fails naming the error"
+    expect_refusal "$d" '^pnpm-lock\.yaml: no-advisory-data: the registry answered with an error'
+    given "a record that is not JSON"
+    printf 'not json' >"$d/target/advisories/npm/pnpm-lock.yaml.json"
+    then_ "it fails"
+    expect_refusal "$d" '^pnpm-lock\.yaml: no-advisory-data: the audit record is malformed'
+}
+
+security_given_the_registry_errs_or_says_nothing_when_recording_then_nothing_is_recorded() {
+    local d out
+    d="$(tree recording)"
+    pnpm_lock >"$d/pnpm-lock.yaml"
+    given "audits that exited 2, printed no JSON, or printed an error object"
+    printf '{}' >"$SCRATCH/r"
+    when "the tools step records them"
+    then_ "each is refused and no record is written"
+    if out="$(python3 -I "$ADV" record --root "$d" --lockfile pnpm-lock.yaml --tool pnpm --rc 2 --report "$SCRATCH/r" --out-dir "$d/out")"; then fail "exit 2 recorded"; fi
+    grep -q 'pnpm-lock.yaml: audit-failed: pnpm audit exited 2' <<<"$out" || fail "$out"
+    printf 'ERR_PNPM_AUDIT_BAD_RESPONSE' >"$SCRATCH/r"
+    if out="$(python3 -I "$ADV" record --root "$d" --lockfile pnpm-lock.yaml --tool pnpm --rc 1 --report "$SCRATCH/r" --out-dir "$d/out")"; then fail "non-JSON recorded"; fi
+    grep -q 'audit-failed: pnpm audit.s output is not JSON' <<<"$out" || fail "$out"
+    printf '{"message":"request failed, reason: ECONNREFUSED","error":{"summary":""}}' >"$SCRATCH/r"
+    if out="$(python3 -I "$ADV" record --root "$d" --lockfile pnpm-lock.yaml --tool npm --rc 1 --report "$SCRATCH/r" --out-dir "$d/out")"; then fail "error recorded"; fi
+    grep -q 'audit-failed: the registry answered with an error: request failed' <<<"$out" || fail "$out"
+    [[ ! -e "$d/out" ]] || fail "a record was written"
+    given "an audit that found an advisory (exit 1)"
+    printf '%s' "$PNPM_REPORT" >"$SCRATCH/r"
+    then_ "it is recorded against the lockfile's sha256, and the check then names the advisory"
+    python3 -I "$ADV" record --root "$d" --lockfile pnpm-lock.yaml --tool pnpm --rc 1 --report "$SCRATCH/r" --out-dir "$d/target/advisories/npm" >/dev/null || fail "not recorded"
+    grep -q "\"sha256\": \"$(sha_of "$d/pnpm-lock.yaml")\"" "$d/target/advisories/npm/pnpm-lock.yaml.json" || fail "sha256 not recorded"
+    expect_refusal "$d" "^pnpm-lock\\.yaml: advisory: $GHSA minimist@1\\.2\\.5"
+}
+
+security_given_the_advisory_database_is_missing_foreign_or_stale_when_the_check_runs_then_it_fails() {
+    local d
+    given "a Cargo.lock and no RustSec database"
+    d="$(tree db)"
+    cargo_lock >"$d/Cargo.lock"
+    then_ "it fails, and cargo-deny is not run"
+    expect_refusal "$d" '^target/advisories/db: no-advisory-data: no RustSec database'
+    [[ ! -e "$SCRATCH/ready" ]] || fail "cargo-deny would run"
+    given "a database cloned from another URL"
+    rustsec_db "$d" "" https://evil.example/advisory-db
+    then_ "it fails naming the URL"
+    expect_refusal "$d" '^target/advisories/db: no-advisory-data: the database was cloned from https://evil\.example/advisory-db'
+    given "a database whose newest commit is 30 days old"
+    rm -rf "$d/target"
+    rustsec_db "$d" 2026-11-07T08:00:00+00:00
+    then_ "it fails as stale"
+    expect_refusal "$d" '^target/advisories/db: stale-advisory-data: the newest advisory commit is from 2026-11-07'
+    given "two databases"
+    rm -rf "$d/target"
+    rustsec_db "$d"
+    mkdir "$d/target/advisories/db/advisory-db-0000000000000000"
+    then_ "it fails"
+    expect_refusal "$d" '^target/advisories/db: no-advisory-data: 2 databases'
+}
+
+security_given_advisory_text_with_control_characters_when_printed_then_they_are_replaced() {
+    local d out
+    given "an npm advisory whose title holds an escape sequence and a newline"
+    d="$(tree ctl)"
+    pnpm_lock >"$d/pnpm-lock.yaml"
+    record "$d" pnpm-lock.yaml pnpm "${PNPM_REPORT/Prototype Pollution in minimist/x\\u001b[2Jy\\nGHSA-fake}"
+    when "the check prints it"
+    out="$(pre "$d")" && fail "passed"
+    then_ "the finding is one line with the control characters replaced"
+    [[ "$(grep -c '' <<<"$out")" == 1 ]] || { show "$out"; fail "more than one line"; }
+    grep -q 'x?\[2Jy?GHSA-fake' <<<"$out" || { show "$out"; fail "not replaced"; }
+    LC_ALL=C grep -q $'\x1b' <<<"$out" && fail "an escape reached the output"
+    return 0
+}
+
+security_given_cargo_deny_output_the_check_cannot_read_when_judged_then_it_fails() {
+    local out
+    given "cargo-deny output that is not JSON, output with no summary, and a failing exit with no diagnostic"
+    then_ "each is a finding"
+    out="$(printf 'garbage\n' | python3 -I "$ADV" cargo --rc 0)" && fail "garbage passed"
+    grep -q '^Cargo.lock: cargo-deny: unreadable output: garbage' <<<"$out" || fail "$out"
+    out="$(printf '' | python3 -I "$ADV" cargo --rc 0)" && fail "empty passed"
+    grep -q '^Cargo.lock: cargo-deny: no summary' <<<"$out" || fail "$out"
+    out="$(printf '{"type":"summary","fields":{}}\n' | python3 -I "$ADV" cargo --rc 1)" && fail "rc 1 passed"
+    grep -q '^Cargo.lock: cargo-deny: exited 1 with no diagnostic' <<<"$out" || fail "$out"
+    given "cargo-deny's stale-database error log"
+    out="$(printf '{"fields":{"level":"ERROR","message":"repository is stale (last update: 2026-11-07T11:03:15Z)"},"type":"log"}\n' | python3 -I "$ADV" cargo --rc 1)" && fail "stale passed"
+    grep -q '^Cargo.lock: cargo-deny: repository is stale' <<<"$out" || fail "$out"
+    given "a clean summary and exit 0"
+    then_ "it passes"
+    printf '{"type":"summary","fields":{"advisories":{"errors":0}}}\n' | python3 -I "$ADV" cargo --rc 0 >/dev/null || fail "clean output refused"
+}
+
+security_given_ignores_when_building_the_cargo_deny_config_then_only_the_gate_decides_it() {
+    local d cfg
+    given "an ignore file with one cargo and one npm entry"
+    d="$(tree denycfg)"
+    printf '[[ignore]]\nid = "RUSTSEC-2026-0001"\necosystem = "cargo"\nreason = "not reachable: \\"quoted\\""\nadded = 2026-12-01\nexpires = 2027-01-01\n\n[[ignore]]\nid = "%s"\necosystem = "npm"\nreason = "dev only"\nadded = 2026-12-01\nexpires = 2027-01-01\n' "$GHSA" >"$d/development/scripts/advisories/ignores.toml"
+    when "the gate builds its cargo-deny config"
+    python3 -I "$ADV" deny-config --root "$d" --db-path /db --out "$SCRATCH/cfg.toml" >/dev/null || fail "deny-config failed"
+    cfg="$(cat "$SCRATCH/cfg.toml")"
+    then_ "it is valid TOML with the fixed URL, a 7-day staleness bound, every advisory kind, crates.io only, and only the cargo ignore"
+    python3 -I -c '
+import sys, tomllib
+c = tomllib.load(open(sys.argv[1], "rb"))
+a, s = c["advisories"], c["sources"]
+assert a["db-urls"] == ["https://github.com/rustsec/advisory-db"], a
+assert a["db-path"] == "/db" and a["maximum-db-staleness"] == "P7D"
+assert a["unmaintained"] == "all" and a["unsound"] == "all" and a["yanked"] == "deny"
+assert a["unused-ignored-advisory"] == "deny"
+assert [i["id"] for i in a["ignore"]] == ["RUSTSEC-2026-0001"], a["ignore"]
+assert a["ignore"][0]["reason"] == "not reachable: \"quoted\""
+assert s == {"unknown-registry": "deny", "unknown-git": "deny", "allow-registry": ["https://github.com/rust-lang/crates.io-index"], "allow-git": []}, s
+' "$SCRATCH/cfg.toml" || { show "$cfg"; fail "config is not as required"; }
+}
+
+# -------------------------------------------------------------- acceptance
+
+given_a_cargo_deny_report_of_rustsec_2026_0649_when_judged_then_the_check_fails_naming_it() {
+    local out
+    given "cargo-deny 0.22.3's real JSON output for main's Cargo.lock before the serde_json bump (#50), trimmed"
+    when "the check judges it"
+    out="$(python3 -I "$ADV" cargo --rc 1 <"$FIX/cargo-deny-rustsec-2026-0649.jsonl")" && fail "passed"
+    then_ "it fails naming each advisory, the crate and its version, and the title"
+    grep -q '^Cargo.lock: advisory: RUSTSEC-2026-0649 serde_json 1.0.154: Deserializing RawValue from Map skips JSON validation (vulnerability)$' <<<"$out" || { show "$out"; fail "0649 not named"; }
+    grep -q '^Cargo.lock: advisory: RUSTSEC-2026-0650 serde_json 1.0.154: ' <<<"$out" || { show "$out"; fail "0650 not named"; }
+}
+
+given_an_unused_cargo_ignore_when_judged_then_it_fails() {
+    local out
+    given "cargo-deny reporting an ignore that matched nothing"
+    out="$(printf '%s\n%s\n' '{"type":"diagnostic","fields":{"severity":"error","code":"advisory-not-detected","message":"advisory was not encountered","labels":[{"span":"RUSTSEC-2020-0071","message":"no crate matched advisory criteria"}]}}' '{"type":"summary","fields":{}}' | python3 -I "$ADV" cargo --rc 1)" && fail "passed"
+    then_ "the ignore file is named"
+    grep -q '^development/scripts/advisories/ignores.toml: unused-ignore: RUSTSEC-2020-0071 matches no advisory' <<<"$out" || fail "$out"
+}
+
+given_an_npm_lockfile_with_an_advisory_when_the_check_runs_then_it_fails_naming_it() {
+    local d
+    given "a pnpm lockfile and an npm lockfile whose recorded audits each name $GHSA"
+    d="$(tree npm-adv)"
+    pnpm_lock >"$d/pnpm-lock.yaml"
+    mkdir -p "$d/boot"
+    npm_lock >"$d/boot/package-lock.json"
+    record "$d" pnpm-lock.yaml pnpm "$PNPM_REPORT"
+    record "$d" boot/package-lock.json npm "$NPM_REPORT"
+    when "the check runs"
+    then_ "it fails naming the advisory, the package and the version for each lockfile"
+    expect_refusal "$d" "^pnpm-lock\\.yaml: advisory: $GHSA minimist@1\\.2\\.5 \\(critical\\): Prototype Pollution in minimist" \
+        "^boot/package-lock\\.json: advisory: $GHSA minimist@1\\.0\\.0 - 1\\.2\\.5 \\(critical\\): Prototype Pollution in minimist"
+}
+
+given_an_ignore_when_the_check_runs_then_it_must_be_reviewed_short_lived_and_used() {
+    local d ign="development/scripts/advisories/ignores.toml"
+    entry() { printf '[[ignore]]\nid = "%s"\necosystem = "npm"\nreason = "%s"\nadded = %s\nexpires = %s\n%s\n' "$GHSA" "$1" "$2" "$3" "${4:-}"; }
+    d="$(tree ignores)"
+    pnpm_lock >"$d/pnpm-lock.yaml"
+    record "$d" pnpm-lock.yaml pnpm "$PNPM_REPORT"
+    given "a valid ignore for the advisory, expiring today"
+    entry "only in a dev tool" 2026-11-01 "$TODAY" >"$d/$ign"
+    then_ "the check passes"
+    expect_clean "$d"
+    given "the same ignore, expired yesterday"
+    entry "only in a dev tool" 2026-11-01 2026-12-06 >"$d/$ign"
+    then_ "it fails even though the advisory still applies"
+    expect_refusal "$d" "^$ign: expired: $GHSA expired on 2026-12-06"
+    given "an ignore with no reason"
+    entry " " 2026-12-01 2027-01-01 >"$d/$ign"
+    expect_refusal "$d" "^$ign: no-reason: "
+    given "an ignore expiring 91 days after it was added"
+    entry "x" 2026-12-01 2027-03-02 >"$d/$ign"
+    expect_refusal "$d" "^$ign: expiry-too-far: .*91 days"
+    given "an ignore with an unknown key"
+    entry "x" 2026-12-01 2027-01-01 'severity = "low"' >"$d/$ign"
+    expect_refusal "$d" "^$ign: unknown-key: .*severity"
+    given "an ignore with a missing key"
+    printf '[[ignore]]\nid = "%s"\necosystem = "npm"\nreason = "x"\nadded = 2026-12-01\n' "$GHSA" >"$d/$ign"
+    expect_refusal "$d" "^$ign: missing-key: .*expires"
+    given "the same id twice"
+    { entry "x" 2026-12-01 2027-01-01; entry "y" 2026-12-01 2027-01-01; } >"$d/$ign"
+    expect_refusal "$d" "^$ign: duplicate: "
+    given "a cargo ignore naming a GHSA id"
+    printf '[[ignore]]\nid = "%s"\necosystem = "cargo"\nreason = "x"\nadded = 2026-12-01\nexpires = 2027-01-01\n' "$GHSA" >"$d/$ign"
+    expect_refusal "$d" "^$ign: bad-id: "
+    given "an npm ignore that matches no advisory"
+    record "$d" pnpm-lock.yaml pnpm "$EMPTY_PNPM"
+    entry "x" 2026-12-01 2027-01-01 >"$d/$ign"
+    then_ "it fails, so the file stays honest"
+    expect_refusal "$d" "^$ign: unused-ignore: $GHSA matches no advisory"
+    given "no ignore file at all"
+    rm "$d/$ign"
+    expect_refusal "$d" "^$ign: missing: "
+}
+
+given_a_lockfile_kind_the_gate_cannot_audit_when_the_check_runs_then_it_fails_naming_it() {
+    local d
+    given "a yarn.lock, a bun.lock, a bun.lockb, an npm-shrinkwrap.json and a nested Cargo.lock"
+    d="$(tree kinds)"
+    put "$d" web/yarn.lock '# yarn'
+    put "$d" web/bun.lock '{}'
+    put "$d" web/bun.lockb 'bin'
+    put "$d" web/npm-shrinkwrap.json '{}'
+    put "$d" crates/sub/Cargo.lock 'version = 4'
+    when "the check runs"
+    then_ "each is named"
+    expect_refusal "$d" '^web/yarn\.lock: unaudited-lockfile: ' '^web/bun\.lock: unaudited-lockfile: ' '^web/bun\.lockb: unaudited-lockfile: ' \
+        '^web/npm-shrinkwrap\.json: unaudited-lockfile: ' '^crates/sub/Cargo\.lock: unaudited-lockfile: a nested Cargo\.lock'
+}
+
+given_the_repos_own_lockfiles_and_settings_then_their_sources_and_config_pass() {
+    local d f out
+    given "a copy of every tracked lockfile, pnpm-workspace.yaml and package.json in this repo, with fresh records and database"
+    d="$(tree repo)"
+    while IFS= read -r f; do
+        mkdir -p "$(dirname "$d/$f")"
+        cp "$ROOT/$f" "$d/$f"
+    done < <(cd "$ROOT" && git ls-files -- ':(glob)**/Cargo.lock' ':(glob)**/pnpm-lock.yaml' ':(glob)**/package-lock.json' ':(glob)**/pnpm-workspace.yaml' ':(glob)**/package.json')
+    rustsec_db "$d"
+    while IFS= read -r f; do record "$d" "$f" pnpm "$EMPTY_PNPM"; done < <(cd "$d" && find . -name pnpm-lock.yaml -printf '%P\n')
+    while IFS= read -r f; do record "$d" "$f" npm "$EMPTY_NPM"; done < <(cd "$d" && find . -name package-lock.json -printf '%P\n')
+    when "the check runs"
+    then_ "it passes: every dependency comes from crates.io or the npm registry, and no audit setting is present"
+    out="$(pre "$d")" || { show "$out"; fail "the repo's own files were refused"; }
+}
+
+# ---------------------------------------------------------------------------
+
+scenarios=(
+    security_given_a_committed_checker_config_when_the_check_runs_then_it_is_refused
+    security_given_pnpm_audit_settings_in_the_workspace_when_the_check_runs_then_they_are_refused
+    security_given_a_pnpm_package_from_outside_the_registry_when_the_check_runs_then_it_fails
+    security_given_an_npm_package_from_outside_the_registry_when_the_check_runs_then_it_fails
+    security_given_a_crate_from_git_or_another_registry_when_the_check_runs_then_it_fails_naming_the_source
+    security_given_an_audit_record_that_does_not_match_when_the_check_runs_then_it_fails
+    security_given_the_registry_errs_or_says_nothing_when_recording_then_nothing_is_recorded
+    security_given_the_advisory_database_is_missing_foreign_or_stale_when_the_check_runs_then_it_fails
+    security_given_advisory_text_with_control_characters_when_printed_then_they_are_replaced
+    security_given_cargo_deny_output_the_check_cannot_read_when_judged_then_it_fails
+    security_given_ignores_when_building_the_cargo_deny_config_then_only_the_gate_decides_it
+    given_a_cargo_deny_report_of_rustsec_2026_0649_when_judged_then_the_check_fails_naming_it
+    given_an_unused_cargo_ignore_when_judged_then_it_fails
+    given_an_npm_lockfile_with_an_advisory_when_the_check_runs_then_it_fails_naming_it
+    given_an_ignore_when_the_check_runs_then_it_must_be_reviewed_short_lived_and_used
+    given_a_lockfile_kind_the_gate_cannot_audit_when_the_check_runs_then_it_fails_naming_it
+    given_the_repos_own_lockfiles_and_settings_then_their_sources_and_config_pass
+)
+(($# > 0)) && scenarios=("$@")
+
+for s in "${scenarios[@]}"; do
+    echo "scenario: $s"
+    set +e
+    (set -e; "$s")
+    rc=$?
+    set -e
+    if ((rc == 0)); then
+        echo "  ok"
+        passed=$((passed + 1))
+    else
+        echo "  FAILED"
+        failed=$((failed + 1))
+        failures+=("$s")
+    fi
+done
+
+echo
+echo "advisories: $passed passed, $failed failed"
+((failed == 0)) || { printf '  %s\n' "${failures[@]}"; exit 1; }
