@@ -1022,7 +1022,8 @@ security_given_worker_source_that_imports_the_testkit_or_test_code_when_the_gate
         'import { checkMarkup } from "@polyphony/a11y-testkit/markup";' \
         'import { sample } from "../../test/samples";' \
         'import { sample } from "../../fixtures/page";' \
-        'import { testClaims } from "@polyphony/testkit/claims";'; do
+        'import { testClaims } from "@polyphony/testkit/claims";' \
+        'import { split } from "../../../../packages/counterpoint/wasm/counterpoint_wasm.js";'; do
         i=$((i + 1))
         given "Worker source (src/shell, not domain) with: $spec"
         rm -f "$ws/edge/workers/fx/src/shell/"*.ts
@@ -1062,6 +1063,7 @@ given_the_committed_tools_table_then_the_expected_count_is_its_distinct_tool_nam
     got="$(source "$ROOT/development/scripts/lib/tools.sh" && tools_expected_count "$table")" || fail "the table's shape was refused"
     then_ "the tools step expects one tool per distinct name ($want), not a typed-in number"
     [[ "$got" == "$want" ]] || fail "expected $want, got $got"
+    ! grep -Eq 'found == [0-9]' "$ROOT/development/scripts/lib/tools.sh" || fail "tools.sh still has a literal tool count"
 }
 
 security_given_a_crate_other_than_counterpoint_wasm_enabling_counterpoints_edge_feature_when_the_gate_runs_then_edge_wasm_fails() {

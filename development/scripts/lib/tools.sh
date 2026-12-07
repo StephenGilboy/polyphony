@@ -29,36 +29,36 @@ sha256_of() {
     fi
 }
 
-# The platforms every tool must cover (or be "any").
-GATE_PLATFORMS=(linux-x64 linux-arm64 darwin-x64 darwin-arm64)
-
-# tools_expected_count <table>: how many tools the tools step must find for
-# any platform, computed from the table, never typed in: the number of
-# distinct tool names. Fails naming the tool and platform when a tool has
-# neither exactly one "any" row nor exactly one row for each platform in
-# GATE_PLATFORMS (CTR-0003 and PLAT-0007 make this same change).
+# tools_expected_count <table>: the number of distinct tools in the table.
+# Each tool has exactly one "any" row or exactly one row for each of the four
+# platforms (a row whose sha256 is "none" says there is no release for that
+# platform); otherwise it fails naming the tool and what is wrong. Computed,
+# so two changes that each add a tool can't merge into a stale number.
 tools_expected_count() {
-    awk -v plats="${GATE_PLATFORMS[*]}" '
-      BEGIN { n = split(plats, p, " "); for (i = 1; i <= n; i++) known[p[i]] = 1 }
-      $1 ~ /^#/ || NF == 0 { next }
-      $2 != "any" && !($2 in known) { printf "tools.table: %s has a row for unknown platform %s\n", $1, $2 > "/dev/stderr"; unknown = 1 }
-      { rows[$1 " " $2]++; names[$1] = 1; if ($2 == "any") anys[$1]++; else specific[$1]++ }
+    awk '
+      /^[[:space:]]*(#|$)/ { next }
+      {
+        if (!($1 in rows)) order[++n] = $1
+        rows[$1]++
+        has[$1, $2]++
+      }
       END {
-        bad = unknown; count = 0
-        for (t in names) {
-          count++
-          if (anys[t] > 0) {
-            if (anys[t] != 1 || specific[t] > 0) { printf "tools.table: %s has an \"any\" row and other rows; it needs exactly one any row or one row per platform\n", t > "/dev/stderr"; bad = 1 }
+        bad = 0
+        split("linux-x64 linux-arm64 darwin-x64 darwin-arm64", plats, " ")
+        for (i = 1; i <= n; i++) {
+          t = order[i]
+          if (has[t, "any"]) {
+            if (rows[t] != 1) { print "tools.table: " t " has an any row and other rows" > "/dev/stderr"; bad = 1 }
             continue
           }
-          for (i = 1; i <= n; i++) {
-            k = t " " p[i]
-            if (rows[k] == 0) { printf "tools.table: %s has no row for %s\n", t, p[i] > "/dev/stderr"; bad = 1 }
-            else if (rows[k] > 1) { printf "tools.table: %s has %d rows for %s\n", t, rows[k], p[i] > "/dev/stderr"; bad = 1 }
+          for (j = 1; j <= 4; j++) {
+            if (!has[t, plats[j]]) { print "tools.table: " t " has no row for " plats[j] " (each tool needs one any row or a row for every platform)" > "/dev/stderr"; bad = 1 }
+            else if (has[t, plats[j]] > 1) { print "tools.table: " t " has " has[t, plats[j]] " rows for " plats[j] > "/dev/stderr"; bad = 1 }
           }
+          if (rows[t] > 4) { print "tools.table: " t " has rows for unknown platforms" > "/dev/stderr"; bad = 1 }
         }
         if (bad) exit 1
-        print count
+        print n
       }' "$1"
 }
 
@@ -67,7 +67,6 @@ fetch_tools() {
     local root="$1" platform table dl bin tool plat member sha url file actual found=0 expected
     platform="$(gate_platform)" || return 1
     table="$root/development/scripts/lib/tools.table"
-    # The table's shape first, offline, before anything is downloaded.
     expected="$(tools_expected_count "$table")" || return 1
     dl="$root/target/gate/dl"
     bin="$root/target/gate/bin"
@@ -77,6 +76,11 @@ fetch_tools() {
         [[ -z "$tool" || "$tool" == \#* ]] && continue
         [[ "$plat" == "$platform" || "$plat" == any ]] || continue
         found=$((found + 1))
+        if [[ "$sha" == none ]]; then
+            rm -f "$bin/$tool" "$bin/$tool.sha256"
+            echo "  $tool: no release for $platform; the steps that use it fail here"
+            continue
+        fi
         file="$dl/${url##*/}"
         if [[ ! -f "$file" ]]; then
             curl -fsSL --retry 3 -o "$file.part" "$url" || { echo "download failed for $tool: $url" >&2; return 1; }
@@ -113,7 +117,7 @@ fetch_tools() {
         fi
         echo "  $tool ok ($platform)"
     done <"$table"
-    ((found == expected)) || { echo "tools.table has $found tools for $platform, expected $expected (its distinct tool names)" >&2; return 1; }
+    ((found == expected)) || { echo "tools.table has $found tools for $platform, expected $expected" >&2; return 1; }
 }
 
 # tool_ok <repo-root> <tool>: re-hashes a fetched tool's source file against
@@ -125,6 +129,7 @@ tool_ok() {
     while read -r tool plat member sha url; do
         [[ "$tool" == "$want" ]] || continue
         [[ "$plat" == "$platform" || "$plat" == any ]] || continue
+        [[ "$sha" != none ]] || { echo "$tool has no release for $platform (tools.table); this step runs on CI" >&2; return 1; }
         file="$root/target/gate/dl/${url##*/}"
         # A provider package is used from the mirror, so that copy is checked too.
         [[ "$member" != - ]] || file="$root/target/gate/providers/registry.opentofu.org/cloudflare/cloudflare/${url##*/}"

@@ -56,13 +56,21 @@ function json(value: unknown): string | undefined {
 
 // ----------------------------------------------------------- manifests
 
+// The package's own objects keep their state in #private fields, and the
+// brand check is `#field in o`: a caller can't read or replace that state, and
+// an object made with Object.create from the prototype has none of it. No raw
+// WASM handle (nor the Live that holds it) is reachable from a returned value.
+
 class ParsedManifestImpl {
+  readonly #live: Live<raw.Manifest>;
   readonly manifest: ToolManifest;
-  readonly live: Live<raw.Manifest>;
   constructor(manifest: ToolManifest, live: Live<raw.Manifest>) {
+    this.#live = live;
     this.manifest = manifest;
-    this.live = live;
     Object.freeze(this);
+  }
+  static live(o: unknown): Live<raw.Manifest> | undefined {
+    return o !== null && typeof o === "object" && #live in o ? (o as ParsedManifestImpl).#live : undefined;
   }
 }
 
@@ -103,8 +111,13 @@ export function lastUsedDue(lastWritten: number | undefined, now: number): Resul
 
 /** Bound Motifs at the Gateway: one accepted manifest per Motif binding. */
 export class BoundMotifs {
-  #accepted: [string, string][] = [];
-  #live: Live<raw.Bound>;
+  readonly #accepted: [string, string][] = [];
+  readonly #live: Live<raw.Bound>;
+
+  /** This instance's handle, or undefined for a receiver the constructor didn't make. */
+  static #of(o: unknown): Live<raw.Bound> | undefined {
+    return o !== null && typeof o === "object" && #live in o ? (o as BoundMotifs).#live : undefined;
+  }
 
   constructor() {
     this.#live = rt.live(() => {
@@ -116,32 +129,39 @@ export class BoundMotifs {
 
   /** Binds a Tool manifest to the Motif its binding name stands for. A refusal binds nothing. */
   acceptManifest(binding: string, manifestJson: string): Result<null> {
+    const live = BoundMotifs.#of(this);
+    if (live === undefined) return fail(MALFORMED);
     const problem = firstProblem(rt.check(binding), rt.check(manifestJson, "manifest"));
     if (problem) return fail(problem);
-    const r = rt.call<null>(() => this.#live.get().accept_manifest(binding, manifestJson));
+    const r = rt.call<null>(() => live.get().accept_manifest(binding, manifestJson));
     if (r.ok) this.#accepted.push([binding, manifestJson]);
     return r;
   }
 
   /** The Tools of every bound Motif that the OAuth scope string allows. */
   visibleTools(scopes: string): Result<ToolSpec[]> {
+    const live = BoundMotifs.#of(this);
+    if (live === undefined) return fail(MALFORMED);
     const problem = rt.check(scopes);
-    return problem ? fail(problem) : rt.call(() => this.#live.get().visible_tools(scopes));
+    return problem ? fail(problem) : rt.call(() => live.get().visible_tools(scopes));
   }
 
   /** The Motif and spec a Tool name routes to. */
   route(toolName: string): Result<{ motif: string; tool: ToolSpec }> {
+    const live = BoundMotifs.#of(this);
+    if (live === undefined) return fail(MALFORMED);
     const problem = rt.check(toolName);
-    return problem ? fail(problem) : rt.call(() => this.#live.get().route(toolName));
+    return problem ? fail(problem) : rt.call(() => live.get().route(toolName));
   }
 
   /** The Scope claims to sign for calling `toolName` (a name, never a spec) in this call context at `now`. */
   claimsForCall(ctx: CallContext, toolName: string, now: number): Result<ScopeClaims> {
+    const live = BoundMotifs.#of(this);
     const ctxJson = ctx !== null && typeof ctx === "object" ? json(ctx) : undefined;
-    if (ctxJson === undefined || !isTime(now)) return fail(MALFORMED);
+    if (live === undefined || ctxJson === undefined || !isTime(now)) return fail(MALFORMED);
     const problem = firstProblem(rt.check(toolName), rt.check(ctxJson));
     if (problem) return fail(problem);
-    return rt.call(() => this.#live.get().claims_for_call(ctxJson, toolName, now));
+    return rt.call(() => live.get().claims_for_call(ctxJson, toolName, now));
   }
 }
 
@@ -149,21 +169,24 @@ export class BoundMotifs {
 
 type KeyEntry = { readonly bytes: Uint8Array<ArrayBuffer>; readonly cryptoKey: CryptoKey };
 
+type KeysState = { readonly live: Live<raw.Keys>; readonly byKid: ReadonlyMap<string, KeyEntry> };
+
 class VerifyingKeysImpl {
-  readonly live: Live<raw.Keys>;
-  readonly byKid: ReadonlyMap<string, KeyEntry>;
+  readonly #state: KeysState;
   constructor(live: Live<raw.Keys>, byKid: Map<string, KeyEntry>) {
-    this.live = live;
-    this.byKid = byKid;
+    this.#state = Object.freeze({ live, byKid });
     Object.freeze(this);
+  }
+  static state(o: unknown): KeysState | undefined {
+    return o !== null && typeof o === "object" && #state in o ? (o as VerifyingKeysImpl).#state : undefined;
   }
   /** The key ids, in Counterpoint's order. */
   kids(): string[] {
-    return [...this.byKid.keys()];
+    return [...this.#state.byKid.keys()];
   }
   /** The imported Web Crypto keys (non-extractable, verify only). */
   cryptoKeys(): CryptoKey[] {
-    return [...this.byKid.values()].map((e) => e.cryptoKey);
+    return [...this.#state.byKid.values()].map((e) => e.cryptoKey);
   }
 }
 
@@ -218,7 +241,7 @@ class VerifiedClaimsImpl {
 export type VerifiedClaims = { readonly claims: ScopeClaims };
 
 /** What verifyClaims checked, for authorizeCall; never given by a caller. */
-type Checked = { signed: string; keys: VerifyingKeysImpl; audience: string; now: number };
+type Checked = { signed: string; keys: KeysState; audience: string; now: number };
 const checked = new WeakMap<object, Checked>();
 
 /**
@@ -228,8 +251,9 @@ const checked = new WeakMap<object, Checked>();
  * Counterpoint's post-signature checks run. Claims come back only when both
  * halves pass.
  */
-export async function verifyClaims(signed: string, keys: VerifyingKeys, audience: string, now: number): Promise<Result<VerifiedClaims>> {
-  if (!(keys instanceof VerifyingKeysImpl) || !isTime(now)) return fail(MALFORMED);
+export async function verifyClaims(signed: string, keySet: VerifyingKeys, audience: string, now: number): Promise<Result<VerifiedClaims>> {
+  const keys = VerifyingKeysImpl.state(keySet);
+  if (keys === undefined || !isTime(now)) return fail(MALFORMED);
   const problem = firstProblem(rt.check(signed, "claims"), rt.check(audience));
   if (problem) return fail(problem);
   const parts = rt.call<{ kid: string; signing_input: string; signature: number[] }>(() => raw.split(signed));
@@ -263,19 +287,31 @@ export async function verifyClaims(signed: string, keys: VerifyingKeys, audience
  */
 export function authorizeCall(manifest: ParsedManifest, toolName: string, verified: VerifiedClaims): Result<null> {
   const c = verified !== null && typeof verified === "object" ? checked.get(verified) : undefined;
-  if (!(manifest instanceof ParsedManifestImpl) || c === undefined) return fail(MALFORMED);
+  const live = ParsedManifestImpl.live(manifest);
+  if (live === undefined || c === undefined) return fail(MALFORMED);
   const problem = rt.check(toolName);
   if (problem) return fail(problem);
-  return rt.call(() => c.keys.live.get().authorize(c.signed, c.audience, c.now, manifest.live.get(), toolName));
+  return rt.call(() => c.keys.live.get().authorize(c.signed, c.audience, c.now, live.get(), toolName));
 }
 
 class SignerImpl {
-  readonly kid: string;
-  readonly cryptoKey: CryptoKey;
+  readonly #kid: string;
+  readonly #cryptoKey: CryptoKey;
   constructor(kid: string, cryptoKey: CryptoKey) {
-    this.kid = kid;
-    this.cryptoKey = cryptoKey;
+    this.#kid = kid;
+    this.#cryptoKey = cryptoKey;
     Object.freeze(this);
+  }
+  static parts(o: unknown): { kid: string; cryptoKey: CryptoKey } | undefined {
+    return o !== null && typeof o === "object" && #kid in o ? { kid: (o as SignerImpl).#kid, cryptoKey: (o as SignerImpl).#cryptoKey } : undefined;
+  }
+  /** The key id claims are signed under. */
+  get kid(): string {
+    return this.#kid;
+  }
+  /** The imported key (non-extractable, sign only). */
+  get cryptoKey(): CryptoKey {
+    return this.#cryptoKey;
   }
 }
 
@@ -297,8 +333,9 @@ function base64url(bytes: Uint8Array): string {
  * signed with it verifies under the set's key (BadSignature otherwise: the
  * public half alone doesn't prove the private half matches).
  */
-export async function importSigningKey(jwk: JsonWebKey, kid: string, keys: VerifyingKeys): Promise<Result<Signer>> {
-  if (!(keys instanceof VerifyingKeysImpl) || rt.check(kid) || jwk === null || typeof jwk !== "object") return fail(MALFORMED);
+export async function importSigningKey(jwk: JsonWebKey, kid: string, keySet: VerifyingKeys): Promise<Result<Signer>> {
+  const keys = VerifyingKeysImpl.state(keySet);
+  if (keys === undefined || rt.check(kid) || jwk === null || typeof jwk !== "object") return fail(MALFORMED);
   const entry = keys.byKid.get(kid);
   if (entry === undefined) return fail({ type: "UnknownKey", detail: kid });
   const { kty, crv, d, x } = jwk;
@@ -321,8 +358,9 @@ export async function importSigningKey(jwk: JsonWebKey, kid: string, keys: Verif
 }
 
 /** Signs Scope claims: Counterpoint gives the bytes, Web Crypto signs them, Counterpoint assembles the result. */
-export async function signClaims(claims: ScopeClaims, signer: Signer): Promise<Result<string>> {
-  if (!(signer instanceof SignerImpl) || claims === null || typeof claims !== "object") return fail(MALFORMED);
+export async function signClaims(claims: ScopeClaims, signerIn: Signer): Promise<Result<string>> {
+  const signer = SignerImpl.parts(signerIn);
+  if (signer === undefined || claims === null || typeof claims !== "object") return fail(MALFORMED);
   const claimsJson = json(claims);
   if (claimsJson === undefined) return fail(MALFORMED);
   const problem = rt.check(claimsJson, "claims");

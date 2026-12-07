@@ -19,6 +19,10 @@
                 "message": "Worker source must not import the testkit's test signing keys or claims builder; they are for test files only (CTR-0003)."
               },
               {
+                "regex": "^\\.\\.?/(.*/)?counterpoint/wasm(/|$)",
+                "message": "Worker source must not import Counterpoint's raw WASM bindings by path; use @polyphony/counterpoint, whose checked API is the only way in (CTR-0003)."
+              },
+              {
                 "regex": "^\\.\\.?/(.*/)?(test|fixtures)(/|$)",
                 "message": "Worker source must not import test code, fixtures or sample page models (ACC-0001 security 4)."
               }
@@ -53,6 +57,10 @@
               {
                 "regex": "^@polyphony/testkit/claims$",
                 "message": "Worker source must not import the testkit's test signing keys or claims builder; they are for test files only (CTR-0003)."
+              },
+              {
+                "regex": "^\\.\\.?/(.*/)?counterpoint/wasm(/|$)",
+                "message": "Worker source must not import Counterpoint's raw WASM bindings by path; use @polyphony/counterpoint, whose checked API is the only way in (CTR-0003)."
               },
               {
                 "regex": "^\\.\\.?/(.*/)?(test|fixtures)(/|$)",

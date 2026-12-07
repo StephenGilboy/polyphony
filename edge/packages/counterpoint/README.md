@@ -25,7 +25,12 @@ come from the JSON Schemas: never edit them, run `pnpm run gen`.
   (input that can't reach Rust unchanged, such as a lone surrogate) and
   `Internal` (a WASM failure: the module is reset and the next call
   answers). Nothing here throws or logs.
+- Key sets, parsed manifests, signers and `BoundMotifs` keep their state in
+  private fields: it can't be read or replaced, an object made with
+  `Object.create` from their prototype is refused (`MalformedInput`), and
+  no raw WASM handle is reachable from anything returned.
 - The raw bindings (`wasm/`, built by the gate's `edge-wasm` step) are not
-  exported. Test keys and a claims builder live in
+  exported, and `edge-lint` refuses a relative import of them from any
+  other package's `src/`. Test keys and a claims builder live in
   `@polyphony/testkit/claims`, for test files only; a Worker story runs
   `assertNoTestMaterial` on its production bundle.

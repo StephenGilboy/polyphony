@@ -13,7 +13,9 @@ import {
 } from "@polyphony/counterpoint";
 import { OTHER_TEST_KEY, TEST_ISSUER, TEST_KEY, TEST_NOW, testClaims } from "@polyphony/testkit/claims";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ECHO, errorOf, keyEntry, signer, testKeys, value } from "./helpers";
+import * as raw from "../wasm/counterpoint_wasm.js";
+import { Live } from "../src/runtime";
+import { ECHO, attackerKey, errorOf, keyEntry, manifestJson, reachable, signer, testKeys, value } from "./helpers";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -167,6 +169,123 @@ describe("security: VerifiedClaims that verifyClaims didn't return", () => {
     expect(value(authorizeCall(manifest, "echo.say", verified))).toBeNull();
     expect(errorOf(authorizeCall(manifest, "echo.write", verified))).toEqual({ type: "ScopeNotGranted", detail: "echo:write" });
     expect(errorOf(authorizeCall(manifest, "tonic.ask", verified))).toEqual({ type: "UnknownTool", detail: "tonic.ask" });
+  });
+});
+
+/** Copies every own property of `from` onto `to`, ignoring refusals (a frozen target). */
+function overwrite(to: object, from: object): void {
+  for (const key of Reflect.ownKeys(from)) {
+    try {
+      Reflect.defineProperty(to, key, { value: Reflect.get(from, key), writable: true, configurable: true });
+      Reflect.set(to, key, Reflect.get(from, key));
+    } catch {
+      // A frozen object refuses; that is the point.
+    }
+  }
+}
+
+/** Puts every entry of the attacker's Maps into each Map reachable from `target`. */
+function poisonMaps(target: object, attacker: object): void {
+  const theirs = reachable(attacker).filter((v): v is Map<unknown, unknown> => v instanceof Map);
+  for (const map of reachable(target)) {
+    if (!(map instanceof Map)) continue;
+    for (const m of theirs) for (const [k, v] of m) map.set(k, v);
+  }
+}
+
+/** Object.create forgeries of `real`: bare, with the attacker's own properties, and with the real one's. */
+function forgeries(real: object, attacker: object): object[] {
+  const proto = Object.getPrototypeOf(real) as object;
+  const withTheirs = Object.create(proto) as object;
+  overwrite(withTheirs, attacker);
+  const withReal = Object.create(proto) as object;
+  overwrite(withReal, real);
+  return [Object.create(proto) as object, withTheirs, withReal];
+}
+
+describe("security: an attacker who holds a key set, manifest or signer the package returned", () => {
+  it("can't change a key set so that it trusts the attacker's key", async () => {
+    const keys = await testKeys();
+    const attacker = await attackerKey();
+    const forged = value(await signClaims(testClaims(), attacker.signer));
+    // Given claims signed by the attacker's key under the real set's kid,
+    // when the attacker writes their own key into the real set's state,
+    overwrite(keys, attacker.keys);
+    poisonMaps(keys, attacker.keys);
+    // then the real set still refuses them, and still accepts honest claims.
+    expect(errorOf(await verifyClaims(forged, keys, "echo", TEST_NOW)).type).toBe("BadSignature");
+    expect(errorOf(await importSigningKey(attacker.jwk, TEST_KEY.kid, keys)).type).toBe("BadSignature");
+    const honest = value(await signClaims(testClaims(), await signer(TEST_KEY, keys)));
+    expect(value(await verifyClaims(honest, keys, "echo", TEST_NOW)).claims.scopes).toEqual(testClaims().scopes);
+  });
+
+  it("can't change the key bytes after the set was made: the set keeps its own copy", async () => {
+    const entry = keyEntry(TEST_KEY);
+    const keys = value(await createVerifyingKeys(TEST_ISSUER, [entry]));
+    entry.publicKey.set((await attackerKey()).publicKey);
+    const honest = value(await signClaims(testClaims(), await signer(TEST_KEY, keys)));
+    expect(value(await verifyClaims(honest, keys, "echo", TEST_NOW)).claims.subject).toBe(testClaims().subject);
+  });
+
+  it("can't forge a key set with Object.create: verifyClaims and importSigningKey refuse it", async () => {
+    const keys = await testKeys();
+    const attacker = await attackerKey();
+    const forged = value(await signClaims(testClaims(), attacker.signer));
+    const honest = value(await signClaims(testClaims(), await signer(TEST_KEY, keys)));
+    for (const fake of forgeries(keys, attacker.keys) as never[]) {
+      expect(errorOf(await verifyClaims(forged, fake, "echo", TEST_NOW)).type).toBe("MalformedInput");
+      expect(errorOf(await verifyClaims(honest, fake, "echo", TEST_NOW)).type).toBe("MalformedInput");
+      expect(errorOf(await importSigningKey(TEST_KEY.jwk, TEST_KEY.kid, fake)).type).toBe("MalformedInput");
+    }
+  });
+
+  it("can't forge or change a parsed manifest so that a Tool needs a Scope the claims hold", async () => {
+    const keys = await testKeys();
+    const manifest = value(parseManifest(ECHO));
+    const loose = value(parseManifest(manifestJson("echo", [["echo.write", "echo:read"]])));
+    const verified = value(await verifyClaims(value(await signClaims(testClaims(), await signer(TEST_KEY, keys))), keys, "echo", TEST_NOW));
+    for (const fake of forgeries(manifest, loose) as never[]) {
+      expect(errorOf(authorizeCall(fake, "echo.write", verified)).type).toBe("MalformedInput");
+    }
+    overwrite(manifest, loose);
+    expect(errorOf(authorizeCall(manifest, "echo.write", verified))).toEqual({ type: "ScopeNotGranted", detail: "echo:write" });
+    expect(value(authorizeCall(loose, "echo.write", verified))).toBeNull();
+  });
+
+  it("can't forge or change a signer so that it signs with another key", async () => {
+    const keys = await testKeys();
+    const real = await signer(TEST_KEY, keys);
+    const attacker = await attackerKey();
+    for (const fake of forgeries(real, attacker.signer) as never[]) {
+      expect(errorOf(await signClaims(testClaims(), fake)).type).toBe("MalformedInput");
+    }
+    overwrite(real, attacker.signer);
+    const signed = value(await signClaims(testClaims(), real));
+    expect(value(await verifyClaims(signed, keys, "echo", TEST_NOW)).claims.subject).toBe(testClaims().subject);
+  });
+
+  it("gets an error value, never a throw, from BoundMotifs methods called on an Object.create forgery", () => {
+    const fake = Object.create(BoundMotifs.prototype) as BoundMotifs;
+    expect(errorOf(fake.acceptManifest("MOTIF_ECHO", ECHO)).type).toBe("MalformedInput");
+    expect(errorOf(fake.visibleTools("echo:read")).type).toBe("MalformedInput");
+    expect(errorOf(fake.route("echo.say")).type).toBe("MalformedInput");
+    expect(errorOf(fake.claimsForCall({} as never, "echo.say", TEST_NOW)).type).toBe("MalformedInput");
+  });
+
+  it("reaches no raw WASM handle from anything the package returns", async () => {
+    const keys = await testKeys();
+    const s = await signer(TEST_KEY, keys);
+    const manifest = value(parseManifest(ECHO));
+    const verified = value(await verifyClaims(value(await signClaims(testClaims(), s)), keys, "echo", TEST_NOW));
+    const bound = new BoundMotifs();
+    value(bound.acceptManifest("MOTIF_ECHO", ECHO));
+    const all = [keys, s, manifest, verified, bound].flatMap((root) => reachable(root));
+    expect(all.length).toBeGreaterThan(5);
+    for (const v of all) {
+      const isRaw = v instanceof raw.Keys || v instanceof raw.Manifest || v instanceof raw.Bound || v instanceof Live;
+      const hasPointer = v !== null && typeof v === "object" && "__wbg_ptr" in v;
+      expect(isRaw || hasPointer).toBe(false);
+    }
   });
 });
 
