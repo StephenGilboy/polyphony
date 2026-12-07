@@ -40,11 +40,14 @@ acceptance:
   - "Given a client asks for more Scopes than the Subject may be granted, when the granted Scopes are worked out, then the result is the intersection of what was asked and what is grantable (property test)"
   - "Given a scope request that adds offline_access to Scopes, when it is split, then the Scopes form a Scope set and offline_access is passed to the OAuth layer, never into the Scope set (FU-022)"
   - "Given the policy, when the chat model Scope set is built, then it is the Public scope set minus every Scope that allows a write (property test)"
-  - "Given the policy, then arpeggio:read, antiphon:send, fugue:read and fugue:respond are Public; antiphon:send and fugue:respond are writes; arpeggio:read_private, arpeggio:write, antiphon:read_private, antiphon:write, fugue:read_private and fugue:write are Private"
+  - "Given the policy, then arpeggio:read, antiphon:send, echo:read, fugue:read and fugue:respond are Public; antiphon:send and fugue:respond are writes; echo:read is a read; arpeggio:read_private, arpeggio:write, antiphon:read_private, antiphon:write, fugue:read_private and fugue:write are Private"
   - "Given an email typed with surrounding spaces or upper-case letters, when it is normalised, then the result is trimmed and lower-cased and keeps any plus tag and dots (D-11)"
   - "Given a 32-byte digest, when it becomes a SubjectId, then it is the unpadded base64url form that SubjectId already accepts, and the same digest always gives the same SubjectId"
-  - "Given the reserved chat Subject, when it is compared with any SubjectId derived from a digest, then they are never equal (property test), and its grantable Scopes are the Public scope set at most"
-  - "the TS package exposes grantableScopes, grantScopes, splitScopeRequest, publicScopes, chatModelScopes, normaliseEmail, subjectIdFromDigest and isOwner, with every decision made in WASM and none re-implemented in TS"
+  - "Given the chat Subject, when it is compared with any Subject from a digest, then they are never equal (property test), its grantable Scopes are the Public scope set, and asking it for a verified SubjectId gives none"
+  - "Given a scope request with no Scope (omitted, empty, or only offline_access), when it is split, then its Scopes are the Public scope set, for the Owner too, and no Private scope is granted"
+  - "Given held Scopes that include one the Subject may not be granted, when check_held_scopes runs, then it is refused naming that Scope"
+  - "Given a token without a Tool's required Scope, when it calls the Tool, then a Public Scope gives ScopeNotGranted naming it and any other Scope gives the same UnknownTool as a Tool no Motif lists"
+  - "the TS package exposes grantableScopes, grantScopes, checkHeldScopes, splitScopeRequest, publicScopes, chatModelScopes, normaliseEmail, subjectIdFromDigest, isOwner and chatClaimsForCall, with every decision made in WASM and none re-implemented in TS"
 security:
   - "Given a client asks for a Private scope for a Subject that is not the Owner, when the granted Scopes are worked out, then the Private scope is silently left out and nothing else changes"
   - "Given a scope string with a Scope that differs from a Private scope only by case, whitespace, a look-alike character or a wildcard, when it is parsed, then it is refused or matches nothing, never the Private scope"
@@ -53,6 +56,14 @@ security:
   - "Given no Owner SubjectId is configured, when grantable_scopes runs, then no Subject is the Owner and no Private scope is grantable"
   - "Given the reserved chat Subject, when it is checked against the configured Owner, then it is never the Owner, even if the configured value is the chat Subject's spelling"
   - "Given a Scope listed as both Public and Private, or a write Scope missing from the policy, when the crate's tests run, then they fail"
+  - "Given an address with a full-width or look-alike @, a second @ after normalising, or any non-ASCII character, when it is normalised, then it is refused (validated after normalising)"
+  - "Given an address holding the Kelvin sign, a dotless i or another character that Unicode lower-cases to ASCII, when it is normalised, then it is refused and never yields an ASCII address"
+  - "Given claims or a call context whose Subject is a spelling near chat (case, padding, 43 characters ending in chat), when parsed, then it is refused or is a verified SubjectId, never the chat Subject"
+  - "Given a configured Owner value that is empty, malformed or chat, when it is parsed, then it is refused and the error echoes none of it"
+  - "Given a scope request over the size limit, when it is split, then it is refused by length before any parsing"
+  - "Given a token-path call context whose subject is chat, when it is parsed, then it is refused"
+  - "Given a chat call context holding a Private scope or a Scope the policy doesn't list, when it is built, then it is refused naming that Scope"
+  - "Given a token without a Private Tool's Scope, when the Motif checks verified claims with authorize_call, then it answers UnknownTool, the same as Cadence"
 tasks:
   - policy module in Counterpoint with each Motif's Scopes, Public or Private, read or write, as one reviewed table
   - ScopeSet public and chat_model, Scope is_private, OwnerSubject from config, grantable_scopes and grant_scopes
@@ -60,6 +71,8 @@ tasks:
   - email normalisation and SubjectId from an HMAC digest; the HMAC itself stays in the caller (Web Crypto, D-25)
   - reserved chat Subject in ids.rs with its property test (FU-084)
   - WASM exports and TS wrappers; Glossary rows for any new word
+  - Subject (verified SubjectId or the chat Subject) in claims and call context; CallContext::verified and CallContext::chat, and the chat_claims_for_call export
+  - D-196 in claims_for_call and authorize_call; check_held_scopes
 ---
 
 ## Intent
@@ -72,16 +85,26 @@ One place decides which Scopes any Subject may hold, who the Owner is and how an
 pub enum Reach { Public, Private }
 pub enum Effect { Read, Write }
 pub fn scope_policy(scope: &Scope) -> Option<(Reach, Effect)>;   // None: unknown, never grantable
-impl ScopeSet { pub fn public() -> ScopeSet; pub fn chat_model() -> ScopeSet; }
-impl Scope { pub fn is_private(&self) -> bool; }
+impl ScopeSet { pub fn public() -> ScopeSet; pub fn chat_model() -> ScopeSet; pub fn is_subset(&self, of: &ScopeSet) -> bool; }
+impl Scope { pub fn is_private(&self) -> bool; pub fn is_public(&self) -> bool; }
+
+// crates/counterpoint/src/ids.rs (D-198)
+pub enum Subject { Verified(SubjectId), Chat }   // wire: a SubjectId or exactly "chat"
+impl Subject { pub fn chat() -> Subject; pub fn verified(&self) -> Option<&SubjectId>; pub fn is_chat(&self) -> bool; }
 
 pub struct OwnerSubject(/* SubjectId from config, D-104 */);
-pub fn is_owner(subject: &SubjectId, owner: Option<&OwnerSubject>) -> bool;
-pub fn grantable_scopes(subject: &SubjectId, owner: Option<&OwnerSubject>) -> ScopeSet;
-pub fn grant_scopes(requested: &ScopeSet, subject: &SubjectId, owner: Option<&OwnerSubject>) -> ScopeSet;
+pub fn is_owner(subject: &Subject, owner: Option<&OwnerSubject>) -> bool;
+pub fn grantable_scopes(subject: &Subject, owner: Option<&OwnerSubject>) -> ScopeSet;
+pub fn grant_scopes(requested: &ScopeSet, subject: &Subject, owner: Option<&OwnerSubject>) -> ScopeSet;
+pub fn check_held_scopes(held: &ScopeSet, subject: &Subject, owner: Option<&OwnerSubject>) -> Result<(), CounterpointError>;
 
-pub struct ScopeRequest { pub scopes: ScopeSet, pub offline_access: bool }
-pub fn split_scope_request(oauth: &str) -> Result<ScopeRequest, CounterpointError>;
+pub struct ScopeRequest { pub scopes: ScopeSet, pub offline_access: bool, pub defaulted: bool }
+pub fn split_scope_request(oauth: Option<&str>) -> Result<ScopeRequest, CounterpointError>;   // D-195
+
+// crates/counterpoint/src/calls.rs: fields private; the token path holds a SubjectId,
+// a chat context only Public Scopes (check_held_scopes for the chat Subject)
+impl CallContext { pub fn verified(issuer, subject: SubjectId, grant, token_scopes, request) -> CallContext;
+                   pub fn chat(issuer, grant, token_scopes, request) -> Result<CallContext, CounterpointError>; }
 
 pub struct NormalisedEmail(/* trimmed, lower-cased */);
 pub fn normalise_email(raw: &str) -> Result<NormalisedEmail, CounterpointError>;
