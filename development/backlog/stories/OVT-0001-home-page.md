@@ -20,6 +20,7 @@ acceptance:
   - "the MCP URL and the links to the rest of the host come from environment config, so staging shows staging's URL"
   - "every response carries the headers from one security-headers module: a CSP with no inline script or style, frame-ancestors none, HSTS, nosniff, a strict referrer policy and a narrow permissions policy"
   - "the page renders in light and dark from the system setting, from colour tokens in one stylesheet, and every text and background pairing has a contrast test at WCAG AA"
+  - "Given a visitor picks an accent from the fixed set, then every page uses it in light and dark, it persists in that browser only, and with storage or JavaScript off the default accent is used (D-88)"
   - "the e2e suite runs axe on / in light and dark and at phone width, with no rule disabled"
   - "the stylesheet is served at a stable Overture path that Fermata's pages can link (D-87)"
   - "wrangler.jsonc has workers_dev false, no routes at the top level, and in env.staging and env.production routes for exactly Overture's paths from INFRA-0001's table"
@@ -31,6 +32,7 @@ security:
   - "Given another site framing the page, then the browser refuses (frame-ancestors none)"
   - "Given a production build, when it is inspected, then no test fixture, preview banner or source map is served"
   - "Given any page outside /chat, then the response sets no cookie"
+  - "Given a stored accent value that isn't one of the fixed set, then it is ignored and the default used, so storage can't inject a colour or CSS"
 tasks:
   - scaffold edge/workers/overture with src/domain (page models, render to HTML and Markdown, escaping) and src/shell (fetch handler, static assets, headers)
   - translate the approved design board into the token stylesheet and the home page model
