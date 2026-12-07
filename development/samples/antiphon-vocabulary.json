@@ -69,7 +69,6 @@
     }
   ],
   "tags": [
-    {"id": "redistribution", "label": "Redistribution"},
-    {"id": "fits", "label": "Fits"}
+    {"id": "redistribution", "label": "Redistribution"}
   ]
 }
