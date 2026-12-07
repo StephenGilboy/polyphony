@@ -12,27 +12,45 @@ paths:
   - development/scripts/tests/environments/**
   - edge/packages/testkit/**
   - development/backlog/STORY-TEMPLATE.md
+  - edge/pnpm-lock.yaml
+  - development/backlog/followups.md
+  - development/backlog/stories/INFRA-0003-environment-config.md
+  - development/backlog/plans/INFRA-0003.md
+  - development/backlog/pr-notes/INFRA-0003.md
 depends_on: [PLAT-0002, INFRA-0001]
-decisions: [D-46, D-47, D-14, D-18]
+decisions: [D-46, D-47, D-14, D-18, D-02, D-06, D-80, D-82]
 blocked_by_oq: []
 acceptance:
-  - "Given a Worker's wrangler.jsonc, then its top level is named polyphony-<component>-local with no routes, and env.staging and env.production each set their own name, polyphony-<component>-<environment>"
-  - "Given a deploy without --env, then the deploy script refuses it (INFRA-0004 enforces the same in the workflow policy)"
-  - "Given a Worker, then workers_dev and preview_urls are false in every environment"
-  - "Given the route table, then staging's routes equal production's with only the host changed"
-  - "Given a Worker's bindings, then each environment points at its own resources and no resource id appears in two environments"
-  - "The gate checks all of the above for every wrangler.jsonc in edge/workers, so the first Worker story inherits it"
+  - "Given a Worker's wrangler.jsonc, then its top level is named polyphony-<component>-local with no routes, and env.staging and env.production each set their own name, polyphony-<component>-<environment>; component is the Worker's directory under edge/workers/; the top level and each env set vars.POLYPHONY_ENVIRONMENT to their environment"
+  - "Given a wrangler command that reaches Cloudflare without --env staging or --env production, or with CLOUDFLARE_ENV set, when it goes through the wrangler guard (development/scripts/environments/wrangler.mjs), then it is refused; INFRA-0004's deploy script runs every wrangler command through the guard and its workflow policy enforces the same"
+  - "Given a Worker, then workers_dev and preview_urls are false in every environment, written explicitly at the top level and in each env"
+  - "Given the route table (D-44, with D-80/D-81's Overture rows), then each env's routes equal the table's for its component with that env's host, prefix patterns (HOST/mcp*) and exact ones (HOST/, HOST/llms.txt) alike; the top level has none; a Worker with no row (every Motif) has none in any env; and no env has a whole-host route (HOST/*)"
+  - "Given a Worker's bindings, then each environment points at its own resources: every staging and production binding names its resource explicitly; resource and Worker names a binding references end in that env; the same binding names exist in every env; no resource id or name appears in two environments across all Workers"
+  - "The gate checks all of the above for every wrangler.jsonc in edge/workers, so the first Worker story inherits it, through development/scripts/tests/environments/, which checks the real edge/workers/ tree; INFRA-0002 adds a named gate step that runs development/scripts/environments/check.sh (exit 0 pass, 1 fail)"
+  - "The testkit's environment helpers give each environment's host, origin, MCP resource URL (the token audience), Worker name and routes from one table"
+  - "The conventions are written in development/scripts/environments/README.md and STORY-TEMPLATE points Worker stories to them; STORY-TEMPLATE's type list includes security (FU-012)"
 security:
-  - "Given a wrangler.jsonc whose staging env binds a production resource, when the gate runs, then it fails"
-  - "Given a Worker with a workers.dev or preview URL on, when the gate runs, then it fails"
-  - "Given a staging token, when it is presented to production's Cadence, then it is refused because its audience is the staging URL (pinned as a test fixture for CAD-0003)"
+  - "Given a wrangler.jsonc whose staging env binds a production resource, or a service binding to a production Worker, when the gate runs, then it fails"
+  - "Given a Worker with a workers.dev or preview URL on, or a previews block, or a route that is a custom domain or enables Previews, when the gate runs, then it fails"
+  - "Given the testkit's staging and production audiences, then they differ and each is the full https MCP URL of its own host, and AUDIENCE_FIXTURES gives CAD-0003 the pair for its test that a staging token is refused by production's Cadence"
+  - "Given a staging or production binding with no id or name, when the gate runs, then it fails (Wrangler would create an unmanaged resource on deploy)"
+  - "Given a .wrangler/deploy/config.json in or above a Worker's directory, or a tracked .wrangler/ path, when the guard or the gate runs, then it refuses (it would redirect the deploy to an unchecked config)"
+  - "Given a wrangler call with --config, --cwd, --name, --route(s), --env-file, --temporary, provisioning flags, preview, dev --remote or --env local, when it goes through the guard, then it is refused; so is a staging or production call with a .env* or .dev.vars* file in the Worker's directory"
+  - "Given a wrangler.jsonc with a duplicated key, a wrangler.toml or wrangler.json beside or instead of it, an account_id, or a key outside the conventions' allowlist, when the gate runs, then it fails"
+  - "Given a top-level (local) binding marked remote, or a preview_id-style field, when the gate runs, then it fails (local must never reach a deployed resource)"
 tasks:
-  - wrangler config conventions written down and checked by development/scripts/environments/ over a fixture Worker (INFRA-0002 wires it into check.sh)
-  - testkit helpers that build per-environment URLs and audiences
+  - "testkit environment facts: environments, hosts, origins, MCP resource URL and audience, route table (D-44), Worker names, AUDIENCE_FIXTURES"
+  - "testkit package (node --test, @types/node) and lockfile"
+  - "pure checks in development/scripts/environments/lib: strict JSONC reader, per-Worker rules, cross-Worker rule, wrangler guard planner"
+  - "shells: environments/check.sh (stable entry), check-workers.mjs, wrangler.mjs"
+  - "conventions in development/scripts/environments/README.md; STORY-TEMPLATE type list and Notes line (FU-012)"
 ---
 
 ## Intent
 Every Worker is born with the same environment shape, so no story has to remember it and no deploy can land in the wrong place.
 
+## Notes
+The route table follows D-44 (PROPOSED in PR #16, not yet on `main`, so the backlog lint can't list it under `decisions:` until it merges; add it then). If Stephen changes D-44, `ROUTE_TABLE` in `edge/packages/testkit/src/environments.ts` and its tests change and nothing else does.
+
 ## Out of scope
-Deploying (INFRA-0004); Cloudflare resources outside wrangler (INFRA-0002).
+Deploying (INFRA-0004); Cloudflare resources outside wrangler (INFRA-0002); the named check.sh gate step (INFRA-0002); the config keys Overture and Antiphon need beyond `services[].entrypoint` (their stories, per the follow-up).
