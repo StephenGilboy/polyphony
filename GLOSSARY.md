@@ -2,7 +2,7 @@
 
 The ubiquitous language of Polyphony. Use these words, and the code identifiers beside them, in code, tests, docs and commit messages. A story that adds a concept adds its word here in the same PR. Where two meanings could collide, both are listed.
 
-Each term belongs to a bounded context (D-31): Contract (Counterpoint), Gateway (Cadence), Access (Fermata), Profile (Tonic), Ranking (Arpeggio), Site (Overture).
+Each term belongs to a bounded context (D-31): Contract (Counterpoint), Gateway (Cadence), Access (Fermata), Profile (Tonic), Ranking (Arpeggio), Contact (Antiphon), Publishing (Fugue), Site (Overture).
 
 ## Systems (the music names)
 
@@ -16,6 +16,8 @@ Each term belongs to a bounded context (D-31): Contract (Counterpoint), Gateway 
 | **Tonic** | Worker `motif-tonic` | The profile Motif: answers questions about Stephen and his work history. Public scope. (Not the Rust gRPC crate `tonic`; never add that dependency.) |
 | **Overture** | Worker `overture` | The chat page and the MCP connection page on stephengilboy.com (D-14). |
 | **Arpeggio** | crates `arpeggio_core`, `arpeggio_wasm`, Worker `motif-arpeggio` | The ranking Motif: ranks a list of Options against a weighted Rubric with Must-haves, and says why. Public use is stateless; saved Boards are the Owner's (D-70 to D-73). |
+| **Antiphon** | crates `antiphon_core`, `antiphon_wasm`, Worker `motif-antiphon` | The contact Motif, Stephen's switchboard: takes a Visitor's Message, asks back for what's missing, triages it and tells the Owner at the pace its Priority deserves (D-90 to D-99). |
+| **Fugue** | crates `fugue_core`, `fugue_wasm`, Worker `motif-fugue` | The writing Motif: Stephen's Posts and Notes, which readers' agents follow and answer. Hate and spam are dropped; constructive Responses are collected; only Responses Stephen features, with their sender's consent, are ever public (D-110 to D-119). |
 | **Echo** | Worker `motif-echo` | The stub Motif used by the walking skeleton and as the template for new Motifs. Never deployed to production. |
 
 ## Access
@@ -23,7 +25,7 @@ Each term belongs to a bounded context (D-31): Contract (Counterpoint), Gateway 
 | Term | Code identifier | Meaning |
 | --- | --- | --- |
 | **Visitor** | | A person who requests access with an email address. |
-| **Owner** | `Subject::is_owner` | Stephen. The only Subject that may be granted private Scopes. Identified by an allowlisted email held in a secret. |
+| **Owner** | `Subject::is_owner` | Whoever deploys Polyphony (for the upstream site, Stephen); their identity is config, never code (D-104). The only Subject that may be granted private Scopes. Identified by an allowlisted email held in a secret. |
 | **Subject** | `SubjectId` | Who a token acts for. Derived from the verified email (D-11); the email itself is not in the token. |
 | **Pending owner grant** | `PendingOwnerGrant` | An Owner Grant with Private scopes that exists but is not released: the client has no code or token until the Owner enters a valid TOTP code (D-34). Expires after 10 minutes. |
 | **Owner alert** | `OwnerAlert` | The email Fermata sends the Owner when a Pending owner grant is created or denied. |
@@ -50,7 +52,14 @@ Each term belongs to a bounded context (D-31): Contract (Counterpoint), Gateway 
 | **Verb** | `Verb` | What a Scope lets its holder do within one Motif, e.g. `read`. Same charset as a Motif id. |
 | **Scope** | `Scope` | A named permission, `<motif>:<verb>`, e.g. `tonic:read`. Exact: no hierarchy, no wildcard. Scopes sort as their strings. |
 | **Scope set** | `ScopeSet` | A set of Scopes. Allows a Scope only if it holds exactly that Scope. Written for OAuth as single-space separated Scopes; in JSON as a strictly ascending array, so one set has one spelling. |
-| **Scope claims** | `ScopeClaims`, `SignedClaims` | What Cadence tells a Motif about a call: Subject, Grant, Scopes, audience Motif, issue and expiry times, request id. Signed by Cadence, verified by the Motif. |
+| **Scope claims** | `ScopeClaims`, `ClaimsFields` | What Cadence tells a Motif about a call: issuer, audience Motif, Subject, Grant, Scopes (at least one, all of the audience), issue and expiry times (lifetime at most 60 seconds), request id. Signed by Cadence's Claim signing key, verified by the Motif. |
+| **Signed claims** | `SignedClaims` | Scope claims on the wire: `scope-claims-v1.<key id>.<payload>.<signature>`, payload the canonical JSON (sorted keys, no whitespace) and signature the Ed25519 signature, both unpadded base64url; at most 4 KiB. |
+| **Signing input** | `SigningInput` | The bytes a claims signature covers: everything before the last `.`. What Web Crypto signs and verifies at the edge. |
+| **Verified claims** | `VerifiedClaims` | Scope claims that passed verification. Only verification makes them, and only they can authorize a Tool call (`authorize_call`). |
+| **Issuer** | `Issuer` | Cadence's canonical MCP URL in one environment, as named in Scope claims. Compared byte for byte, never normalised. |
+| **Key id** | `KeyId` | The name of one claim key, carried in Signed claims so several keys can be live during rotation. |
+| **Claim signing key** | `SigningKey` | Cadence's Ed25519 secret for signing Scope claims, with its Key id. Never printed. |
+| **Verifying key set** | `VerifyingKeySet` | The public keys a Motif trusts for one Issuer, by Key id. Refuses weak, non-canonical and mixed-order keys, so lax and strict verifiers agree. |
 | **Tool spec** | `ToolSpec` | One Tool in a Tool manifest: name, description, input JSON Schema and the Scope a caller needs, which belongs to the Tool's own Motif. |
 | **Tool manifest** | `ToolManifest` | A Motif's list of Tool specs, plus the Contract version it was built against. Every Tool is named under the manifest's Motif, once. |
 | **Refused characters** | `refused::REFUSED` | Characters a Tool description or input schema may not hold: invisible, bidi, variation-selector, tag and control characters (one table, from Unicode). |
@@ -99,6 +108,70 @@ Overture's words (D-31, D-80 to D-89).
 | **PublicChat** | `PublicChat` | Cadence's RPC entrypoint for Overture, whose Scope set is always the Public scope (D-82). |
 | **Model list** | `MODEL_LIST` | The models the chat offers: callable Workers AI models and disabled entries for other providers (D-85). |
 | **Daily cap** | `DailyCap` | The per-model limit on chat requests and tokens per day, held in a Durable Object counter (D-29, D-83). |
+
+## Contact
+
+| Term | Code identifier | Meaning |
+| --- | --- | --- |
+| **Message** | `Message`, `MessageRef` | What a sender wants Stephen to know: free text, their stated name and optional organisation and role, a Category they picked, any timing, and an optional Reply contact. Owned by the sender's Subject. Its reference is random and is what the sender and the Owner use to name it. |
+| **Sender** | `SubjectId` | The Subject that sent a Message: a verified Visitor, or the reserved chat Subject for chat sends. |
+| **Stated** | `Stated<T>` | A value the sender typed about themselves (name, organisation, role). Always shown labelled as stated, never as fact. |
+| **Intake** | `antiphon.intake`, `IntakeGaps` | Checking a partial Message and returning what is still missing: first the Categories to choose from, then the chosen Category's Intake form and its open Fields. Stores nothing. |
+| **Confirmed** | `Confirmation` | A Message the sender accepted (and may have edited) in their own client's elicitation form before it was stored (D-92). Otherwise `unconfirmed`. Shown to the Owner; never raises a Priority cap. |
+| **Unverified** | | A Message sent through the chat, whose sender gave no email (D-97). |
+| **Acknowledgement** | `ACK` | The fixed answer to a send: delivered, its reference, a person reads every Message, no reply time promised (D-104). |
+| **Reply contact** | `ReplyContact` | How the sender asks to be answered: an email address or an https link they chose to share. Unverified. Antiphon never sends to it (D-95). |
+| **Triage** | `Triage`, `TriageSuggestion` | Working out a Message's Category, Tags, suggested Priority, spam likelihood and machine summary. The model suggests; `antiphon-core` decides (D-93). |
+| **Untriaged** | `TriageState::Untriaged` | A Message whose Triage failed or wasn't run (cap reached, schema miss). Delivered at Normal. |
+| **Category** | `Category` | What kind of Message it is, from the Owner's Vocabulary. One per Message. Each has its own Intake form and Closing line (D-100). |
+| **Intake form** | `IntakeForm` | A Category's Fields: what Antiphon asks for once it knows the reason. Defined by the Owner, checked in Rust, never in the repo (D-100). |
+| **Field** | `Field`, `FieldId` | One question on an Intake form: label, Field kind, required or not, a one-line hint. |
+| **Field kind** | `FieldKind` | The closed set of answer types a Field may take, each a flat primitive MCP form elicitation can render: short text, long text, whole number, money range, date, choice, several choices, https link, yes or no. |
+| **Answers** | `Answers` | A Message's checked values, Field id to value, with the form revision they were given against. |
+| **Closing line** | `ClosingLine` | The Owner's fixed sentence per Category, returned with the Acknowledgement, e.g. "If it's a good fit, Stephen will be in touch." |
+| **Fit hint** | `FitHint` | An Owner rule on a Field's answer that adds a Tag and may raise the suggested Priority, never above the cap (D-101). |
+| **Tag** | `Tag` | A finer label from the Owner's Vocabulary. A few per Message. |
+| **Vocabulary** | `Vocabulary` | The Owner's Categories (each with a default Priority suggestion, an Intake form, a Closing line and Fit hints) and Tags; set through his Tools, never in the repo (D-98, D-100). |
+| **Priority** | `Priority` | Urgent, High, Normal or Low, plus Spam. Decides how soon the Owner hears. The Priority in effect is the suggestion after the caps (D-93). |
+| **Priority cap** | `priority_cap` | The highest Priority a Message can have given facts Triage can't change: Known, Recognised or Blocked sender, chat, flood mode. Nothing lifts a Priority above it. |
+| **Known sender** | `KnownSender` | A Subject the Owner has marked as someone he knows; only their Messages can be Urgent. |
+| **Recognised sender** | `RecognisedSender` | A verified Subject one of whose earlier Messages the Owner marked handled. Their Messages can be High. |
+| **Chat model Scope set** | `ScopeSet::chat_model()` | The Public scope set minus every Scope that allows a write; what Overture's chat model can list and call (D-91). |
+| **Blocked sender** | `BlockedSender` | A Subject the Owner has blocked. Their Messages are accepted with the same answer and stored as Spam. |
+| **Notification** | `Notification` | One email to the Owner about one Message, or a Digest. Recorded so it is sent at most once. |
+| **Digest** | `Digest` | One daily email listing the Normal Messages since the last one. |
+| **Flood mode** | `FloodMode` | The state when Messages arrive faster than a threshold: no per-Message emails, one flood alert, Digests only (D-97). |
+| **Handled** | `MessageState::Handled` | The Owner has dealt with a Message. Starts its retention clock (D-99). A sender sees received, read or handled. |
+
+## Publishing
+
+Fugue's words (D-110 to D-119).
+
+| Term | Code identifier | Meaning |
+| --- | --- | --- |
+| **Post** | `Post`, `PostSlug` | A long piece of Stephen's writing: title, summary, Tags, dates, revision and Blocks. Published from his private content source as a signed Post version (D-112). |
+| **Note** | `Note`, `NoteId` | A short piece of Stephen's writing, one Text block, published from his own client after he confirms it (D-112). |
+| **Block** | `Block` | One part of a Post: Text, Code, Quote, Prompt or Poll. A closed set, checked in `fugue-core` (D-111). |
+| **Prompt** | `Block::Prompt`, `PromptId` | A question Stephen asks readers inside a Post. A Response may name it. |
+| **Poll** | `Block::Poll`, `PollId` | A question with two to six fixed choices. Each Subject has at most one Vote. |
+| **Post index** | `PostIndex` | The signed list of current Posts and their versions that Fugue serves, signed together with its environment. Unpublishing removes a Post from it. |
+| **Content source** | | Stephen's private repository where Posts are written, drafts included, and from whose CI they are signed and published (D-112). Not named in this repo. |
+| **Response** | `Response`, `ResponseRef` | What a reader sends about a Post or one of its Prompts: kind, text, optional stated display name and featuring consent. Owned by the sender's Subject; private unless featured (D-113, D-115). |
+| **Featuring consent** | `FeatureConsent` | The sender's yes or no to Stephen showing their Response publicly. Only a yes the person gave (in their client's confirmation form, or on the chat send card) allows featuring (D-115). |
+| **Withdraw** | `fugue.withdraw` | A sender deleting one of their own Responses, unfeaturing it first. |
+| **Reaction** | `Reaction` | A Subject's (or chat session's) one reaction to a Post: useful, more please or disagree. Replaceable. Verified and web tallies are kept apart. |
+| **Vote** | `Vote` | A Subject's (or chat session's) one choice on a Poll. Replaceable. Verified and web tallies are kept apart. |
+| **Safety classifier** | | The Workers AI model that flags hate, harassment, threats and other unsafe categories in a Response. No Tools (D-114). |
+| **Sorter** | | The Workers AI model, in JSON mode, that judges spam, off-topic and constructiveness and writes a one-line summary. No Tools (D-114). |
+| **Moderation cap** | | The daily limit on moderation model calls; past it, Responses are Held (D-114). |
+| **Disposition** | `Disposition` | What moderation made of a Response: Dropped, Held or Collected. Decided by `fugue-core` from the models' output and facts they can't change (D-114). Never shown to the sender. |
+| **Dropped** | `Disposition::Dropped` | Confident hate, harassment, threats or spam. Text deleted at once; only a count and a short-lived hash remain. |
+| **Held** | `Disposition::Held` | Moderation wasn't sure, failed, or was over its cap. Waits for Stephen. |
+| **Collected** | `Disposition::Collected` | Clearly constructive and safe; disagreement included. |
+| **Muted sender** | `MutedSender` | A Subject (or, for chat and web visitors, a chat session) whose Responses are dropped without a model call, after repeated drops or by Stephen's choice. They get the same answer as everyone. |
+| **Feature** | `fugue.feature` | Stephen's choice to show a consenting Response publicly under its Post. Undone by unfeature. |
+| **Feed cursor** | `FeedCursor` | An opaque signed position an agent keeps so `fugue.latest` returns only what is new since (D-116). |
+| **Content licence** | `CONTENT_LICENCE` | CC BY-NC 4.0, carried by every public answer, page and feed (D-119). |
 
 ## Process
 

@@ -229,11 +229,11 @@ OPTIONAL = ("security", "human_gate")
 TEMPLATE_KEYS = frozenset(REQUIRED) | {"security"}
 TYPES = ("domain", "platform", "edge", "infra", "spike", "security")
 MODEL_TIERS = ("mid", "top")
-# D-31's contexts, Platform, and Motif (D-35). A constant, not read from
+# D-31's contexts, Contact (D-90), Publishing (D-110), Platform, and Motif (D-35). A constant, not read from
 # D-31's table: check_contexts_table makes a decision edit fail loudly.
-ALLOWED_CONTEXTS = ("Contract", "Gateway", "Access", "Profile", "Ranking", "Site", "Platform", "Motif")
-# D-35: stories in these contexts carry attacker scenarios.
-BOUNDARY_CONTEXTS = ("Contract", "Gateway", "Access", "Motif")
+ALLOWED_CONTEXTS = ("Contract", "Gateway", "Access", "Profile", "Ranking", "Contact", "Publishing", "Site", "Platform", "Motif")
+# D-35 (and D-90 for Contact, D-110 for Publishing): stories in these contexts carry attacker scenarios.
+BOUNDARY_CONTEXTS = ("Contract", "Gateway", "Access", "Motif", "Contact", "Publishing")
 STORY_ID = re.compile(r"^[A-Z]{2,5}-\d{4}$")
 DECISION_ID = re.compile(r"^D-\d+$")
 OQ_ID = re.compile(r"^OQ-\d+$")
@@ -496,9 +496,24 @@ _STEP_REGISTRY = (
     "name to the expected list; concurrent edits are additive, the second to merge rebases, and "
     "gate.test.sh's exact step list fails if a step is lost"
 )
+_LOCKFILE = (
+    "Cargo's lockfile: every story that adds or changes a Rust dependency touches it; the second to "
+    "merge rebases and lets Cargo re-resolve, and the gate's locked build fails if the lockfile is stale"
+)
+_FOLLOWUPS = (
+    "the follow-up log: stories only append rows or change a row's status; concurrent appends "
+    "conflict in git, so the second to merge rebases and renumbers its rows if needed"
+)
+_READINESS = (
+    "the generated readiness table: the second to merge rebases and reruns --write, and the lint's "
+    "table-drift check fails until it does"
+)
 SHARED_PATHS = {
     "development/scripts/check.sh": _STEP_REGISTRY,
     "development/scripts/tests/gate/gate.test.sh": _STEP_REGISTRY,
+    "Cargo.lock": _LOCKFILE,
+    "development/backlog/followups.md": _FOLLOWUPS,
+    "development/backlog/readiness.md": _READINESS,
 }
 UNSUPPORTED_GLOB_CHARS = "?[]{}\\"
 
