@@ -229,6 +229,11 @@
           "const": "spam_is_not_a_suggested_priority"
         },
         {
+          "description": "A checked value that could not be written as canonical JSON. Not\nexpected for any input; refused rather than given empty bytes.",
+          "type": "string",
+          "const": "unwritable"
+        },
+        {
           "description": "There were more problems than `MAX_PROBLEMS`.",
           "type": "string",
           "const": "too_many_problems"

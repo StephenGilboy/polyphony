@@ -64,7 +64,9 @@ impl ConfirmClaim {
             "nonce": hex(&self.nonce.0),
             "sender": sender,
         });
-        serde_json::to_vec(&value).unwrap_or_default()
+        // `Value`'s Display is compact JSON and cannot fail; without
+        // `preserve_order` its objects are BTreeMaps, so keys are in byte order.
+        value.to_string().into_bytes()
     }
 
     /// Reads claim bytes this core wrote; `None` for anything else.

@@ -88,6 +88,11 @@ pub struct Message {
     pub(crate) reply_to: Option<ReplyContact>,
     /// The Answers to the Category's Intake form.
     pub(crate) answers: Answers,
+    /// The canonical bytes, computed once when the Message is checked. Not
+    /// part of the Message as written; a function of the fields above, so it
+    /// never makes two otherwise equal Messages unequal.
+    #[serde(skip)]
+    pub(crate) canonical: Vec<u8>,
 }
 
 /// Shows the Category and how many Answers, never the sender's words
@@ -134,12 +139,12 @@ impl Message {
     /// The canonical bytes: compact JSON, keys in byte order. What is
     /// stored, and what [`MessageHash`] covers.
     pub fn canonical_bytes(&self) -> Vec<u8> {
-        crate::form::canonical(self)
+        self.canonical.clone()
     }
 
     /// The hash of the canonical bytes.
     pub fn hash(&self) -> MessageHash {
-        MessageHash(hex(&sha256(&self.canonical_bytes())))
+        MessageHash(hex(&sha256(&self.canonical)))
     }
 }
 
@@ -355,7 +360,7 @@ fn walk_message(
     if p.seen() != before {
         return None;
     }
-    Some(Message {
+    let mut message = Message {
         category: category?.id().clone(),
         request: base.request?,
         name: Stated::new(base.name?),
@@ -363,7 +368,16 @@ fn walk_message(
         role: base.role.map(Stated::new),
         reply_to: base.reply_to,
         answers: answers?,
-    })
+        canonical: Vec::new(),
+    };
+    // `canonical` is skipped when serialising, so the empty placeholder is
+    // not part of the bytes it is set to.
+    let Ok(bytes) = crate::form::canonical(&message) else {
+        p.push(ContactError::new("$", Rule::Unwritable));
+        return None;
+    };
+    message.canonical = bytes;
+    Some(message)
 }
 
 /// The normalised request text the duplicate key reads: trimmed, every

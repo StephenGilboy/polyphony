@@ -117,6 +117,9 @@ pub enum Rule {
     ReleaseAboveFlood,
     /// A Triage suggestion naming Spam as its Priority; Spam comes only from the spam flag.
     SpamIsNotASuggestedPriority,
+    /// A checked value that could not be written as canonical JSON. Not
+    /// expected for any input; refused rather than given empty bytes.
+    Unwritable,
     /// There were more problems than `MAX_PROBLEMS`.
     TooManyProblems,
 }
@@ -154,6 +157,7 @@ impl Rule {
             Self::MinAboveMax => "min_above_max",
             Self::ReleaseAboveFlood => "release_above_flood",
             Self::SpamIsNotASuggestedPriority => "spam_is_not_a_suggested_priority",
+            Self::Unwritable => "unwritable",
             Self::TooManyProblems => "too_many_problems",
         }
     }

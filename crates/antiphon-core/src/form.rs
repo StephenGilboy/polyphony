@@ -185,8 +185,9 @@ pub struct Field {
 #[serde(transparent)]
 pub struct IntakeForm {
     fields: Vec<Field>,
+    /// Computed once from `fields` when the form is checked.
     #[serde(skip)]
-    revision: Option<FormRevision>,
+    revision: FormRevision,
 }
 
 impl IntakeForm {
@@ -203,24 +204,30 @@ impl IntakeForm {
     /// The form's revision: the first 16 hex characters of the SHA-256 of
     /// its canonical bytes (compact JSON of its Fields, keys in byte order).
     pub fn revision(&self) -> FormRevision {
-        match &self.revision {
-            Some(r) => r.clone(),
-            None => FormRevision::of(&canonical(&self.fields)),
-        }
+        self.revision.clone()
     }
 
-    fn new(fields: Vec<Field>) -> Self {
-        let revision = Some(FormRevision::of(&canonical(&fields)));
-        Self { fields, revision }
+    /// The form with its revision, or `unwritable` at `path` if its Fields
+    /// cannot be written as canonical JSON.
+    fn new(p: &mut Problems, path: &str, fields: Vec<Field>) -> Option<Self> {
+        let Ok(bytes) = canonical(&fields) else {
+            p.push(ContactError::new(path, Rule::Unwritable));
+            return None;
+        };
+        Some(Self {
+            fields,
+            revision: FormRevision::of(&bytes),
+        })
     }
 }
 
 /// Compact JSON with keys in byte order, written through a
-/// `serde_json::Value`.
-pub(crate) fn canonical<T: Serialize>(value: &T) -> Vec<u8> {
-    serde_json::to_value(value)
-        .and_then(|v| serde_json::to_vec(&v))
-        .unwrap_or_default()
+/// `serde_json::Value` (whose objects are BTreeMaps: the workspace does not
+/// enable `preserve_order`). Fails only if `value` cannot be represented as
+/// a `Value`; callers refuse with [`Rule::Unwritable`] rather than writing
+/// empty bytes.
+pub(crate) fn canonical<T: Serialize>(value: &T) -> Result<Vec<u8>, serde_json::Error> {
+    serde_json::to_value(value).map(|v| v.to_string().into_bytes())
 }
 
 /// One checked answer.
@@ -336,7 +343,10 @@ pub(crate) fn walk_form(p: &mut Problems, v: &J, path: &str) -> Option<IntakeFor
             fields.push(f);
         }
     }
-    (p.seen() == before).then(|| IntakeForm::new(fields))
+    if p.seen() != before {
+        return None;
+    }
+    IntakeForm::new(p, path, fields)
 }
 
 const KINDS: [&str; 9] = [
