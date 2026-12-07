@@ -104,8 +104,9 @@ browsers_host_platform() {
     local root="$1"
     (cd "$root/$A11Y_TESTKIT" && node -e '
       const path = require("path");
-      const pw = path.dirname(require.resolve("playwright/package.json", { paths: [process.cwd()] }));
-      const core = path.dirname(require.resolve("playwright-core/package.json", { paths: [pw] }));
+      const from = (name, dir) => path.dirname(require.resolve(name + "/package.json", { paths: [dir] }));
+      const pw = from("playwright", from("@playwright/test", process.cwd()));
+      const core = from("playwright-core", pw);
       process.stdout.write(require(path.join(core, "lib/coreBundle.js")).utils.hostPlatform + "\n");
     ')
 }
