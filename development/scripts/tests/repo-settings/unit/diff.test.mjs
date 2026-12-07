@@ -111,3 +111,12 @@ test("security: given the apply calls, none writes a secret value, and the agent
   assert.deepEqual(prod.body.deployment_branch_policy, { protected_branches: false, custom_branch_policies: true });
   assert.ok(text.includes("deployment-branch-policies"));
 });
+
+test("given the deploy jobs' credential map, each environment's expected secret names are exactly the job's", async () => {
+  const { secretNames } = await import("../../../deploy/lib/config.mjs");
+  const identity = ["POLYPHONY_OWNER_EMAIL", "POLYPHONY_ACCESS_OWNER_IDENTITY"];
+  for (const [name, e] of Object.entries(desired().environments)) {
+    const want = [...secretNames(name), ...(["staging", "production"].includes(name) ? identity : [])].sort();
+    assert.deepEqual([...e.secrets].sort(), want, name);
+  }
+});
