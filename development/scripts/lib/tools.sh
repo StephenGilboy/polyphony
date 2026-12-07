@@ -250,27 +250,35 @@ browsers_ok() {
 
 # browsers_os_deps <repo-root>: on CI (Linux) only, outside the network
 # namespace and never inside the gate's own suites, installs the OS packages
-# Playwright lists for its engines that dpkg says are missing, after
-# apt-get update, and records every listed package's version. On a laptop it
+# Playwright's engines need that apt says are missing (Playwright's own
+# simulation, `install-deps --dry-run`), after apt-get update, then checks
+# nothing is missing and records the versions it installed. On a laptop it
 # does nothing: the a11y step's preflight names what is missing instead.
 browsers_os_deps() {
-    local root="$1" list pkgs=() missing=() p status
+    local root="$1" out missing=() rec
+    rec="$root/target/browsers/os-deps.txt"
     [[ "${CI:-}" == true && -z "${GATE_IN_SUITES:-}" && "$(uname -s)" == Linux ]] || return 0
-    list="$(cd "$root/$A11Y_TESTKIT" && pnpm exec playwright install-deps --dry-run "${BROWSER_ENGINES[@]}")" || return 1
-    read -r -a pkgs <<<"$(sed -n 's/.*--no-install-recommends \([^"]*\).*/\1/p' <<<"$list" | tail -1)"
-    ((${#pkgs[@]} > 0)) || { echo "could not read Playwright's OS package list: $list" >&2; return 1; }
-    for p in "${pkgs[@]}"; do
-        status="$(dpkg-query -W -f='${db:Status-Status}' "$p" 2>/dev/null || true)"
-        [[ "$status" == installed ]] || missing+=("$p")
-    done
-    if ((${#missing[@]} > 0)); then
-        echo "  installing OS packages: ${missing[*]}"
-        sudo -n apt-get update -qq
-        sudo -n env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends "${missing[@]}"
-    fi
     mkdir -p "$root/target/browsers"
-    dpkg-query -W -f='${Package} ${Version}\n' "${pkgs[@]}" >"$root/target/browsers/os-deps.txt"
-    echo "  OS packages for the browsers: ${#pkgs[@]} listed, ${#missing[@]} installed now (target/browsers/os-deps.txt)"
+    if out="$(browsers_missing_os_deps "$root")"; then
+        echo "  OS packages for the browsers: none missing"
+        printf 'none missing on %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >"$rec"
+        return 0
+    fi
+    sudo -n apt-get update -qq
+    out="$(browsers_missing_os_deps "$root")" && return 0
+    read -r -a missing <<<"$(sed -n 's/^  \([^ ]*\)$/\1/p' <<<"$out" | tr '\n' ' ')"
+    ((${#missing[@]} > 0)) || { echo "could not read Playwright's missing OS packages:" >&2; printf '%s\n' "$out" >&2; return 1; }
+    echo "  installing ${#missing[@]} OS packages: ${missing[*]}"
+    sudo -n env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends "${missing[@]}" >/dev/null
+    out="$(browsers_missing_os_deps "$root")" || { echo "OS packages still missing after install:" >&2; printf '%s\n' "$out" >&2; return 1; }
+    dpkg-query -W -f='${Package} ${Version}\n' "${missing[@]}" >"$rec"
+    echo "  OS packages for the browsers installed (versions in target/browsers/os-deps.txt)"
+}
+
+# Succeeds when apt says nothing is missing; otherwise prints Playwright's
+# list ("Missing system dependencies (n):" then one package per line).
+browsers_missing_os_deps() {
+    (cd "$1/$A11Y_TESTKIT" && pnpm exec playwright install-deps --dry-run "${BROWSER_ENGINES[@]}" 2>&1)
 }
 
 browsers_dirs() { printf '%s %s\n' "$1/target/browsers/dl" "$1/target/browsers/trees"; }

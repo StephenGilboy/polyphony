@@ -121,14 +121,7 @@ PY
 
 step_tools() {
     fetch_tools "$ROOT"
-    # TEMPORARY (ACC-0001): record the browsers table's rows on a runner,
-    # because the build container cannot reach cdn.playwright.dev. Reverted
-    # in the next commit.
-    local p
-    for p in ubuntu24.04-x64 mac15-arm64 mac26-arm64; do
-        record_browsers "$ROOT" "$p" | sed 's/^/ROW /'
-    done
-    return 1
+    fetch_browsers "$ROOT"
 }
 
 # The backlog lint (PLAT-0003): stories, plans and the generated table in
