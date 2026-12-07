@@ -1,0 +1,187 @@
+// The wrangler guard's plan (INFRA-0003; D-46, D-47). Pure: decides whether
+// a wrangler call may run and builds the exact argument list it runs with.
+//
+// planWranglerCall(argv, processEnv, { workerDir })
+//   -> { ok: true, env, args, configPath, hosts } | { ok: false, reason }
+//
+// Only the commands below, each with its own flag allowlist, and always
+// exactly one --env staging|production, and a complete deploy config in the
+// process environment (D-104: hosts and the Owner's identity; nothing falls
+// back to a default). The guard adds --config (the config it generates from
+// the checked file for that env, at configPath), turns automatic provisioning
+// off and adds --strict to deploy. Any flag that would override the checked
+// config is refused.
+
+import { join } from "node:path";
+import { DEPLOYED_ENVIRONMENTS, readDeployConfig } from "../../../../edge/packages/testkit/src/environments.ts";
+
+/** Where the guard writes the generated config: beside wrangler.jsonc, so relative paths resolve the same. */
+export function generatedConfigPath(workerDir, env) {
+  return join(workerDir, `wrangler.deploy.${env}.json`);
+}
+
+// The provisioning off-switch, as the 2025-10-24 changelog spells it. The
+// first Worker story pins this against its installed wrangler's --help.
+export const PROVISIONING_OFF = ["--no-x-provision", "--no-x-auto-create"];
+
+const IDENT = /^[A-Za-z_][A-Za-z0-9_]*$/;
+const VERSION = /^[A-Za-z0-9-]+$/;
+const VERSION_SPEC = /^[A-Za-z0-9-]+(@[0-9]{1,3}(\.[0-9]+)?%?)?$/;
+const FILE = /^[A-Za-z0-9_./][A-Za-z0-9_./-]*$/;
+
+const COMMANDS = [
+  { words: ["deploy"], flags: { tag: "value", message: "value", "dry-run": "bool" }, positionals: [], strict: true },
+  { words: ["versions", "upload"], flags: { tag: "value", message: "value", "dry-run": "bool" }, positionals: [] },
+  {
+    words: ["versions", "deploy"],
+    flags: { "version-id": "value", percentage: "value", message: "value", yes: "bool", y: "bool" },
+    positionals: [VERSION_SPEC, VERSION_SPEC],
+  },
+  { words: ["secret", "put"], flags: {}, positionals: [IDENT] },
+  { words: ["secret", "bulk"], flags: {}, positionals: [FILE] },
+  { words: ["secret", "delete"], flags: {}, positionals: [IDENT] },
+  { words: ["secret", "list"], flags: { format: "value" }, positionals: [] },
+  {
+    words: ["tail"],
+    flags: { format: "value", status: "value", method: "value", search: "value", "sampling-rate": "value" },
+    positionals: [],
+    positionalReason: "tail takes no Worker name: the guard tails the checked Worker of the chosen environment",
+  },
+  { words: ["rollback"], flags: { message: "value", yes: "bool", y: "bool" }, positionals: [VERSION] },
+  { words: ["d1", "migrations", "apply"], flags: { remote: "bool", local: "bool" }, positionals: [IDENT] },
+];
+
+// Flags refused whatever the command, with why.
+const OVERRIDES = {
+  config: "the guard passes the checked wrangler.jsonc itself",
+  c: "the guard passes the checked wrangler.jsonc itself",
+  cwd: "the guard chooses where wrangler runs",
+  name: "the Worker's name comes from the checked config",
+  route: "routes come from the checked config (D-44)",
+  routes: "routes come from the checked config (D-44)",
+  "env-file": "the environment comes from the deploy job, never a file",
+  temporary: "it deploys to a throwaway account",
+  "x-provision": "the guard turns automatic provisioning off",
+  "experimental-provision": "the guard turns automatic provisioning off",
+  "no-x-provision": "the guard turns automatic provisioning off",
+  "x-auto-create": "the guard turns automatic provisioning off",
+  "experimental-auto-create": "the guard turns automatic provisioning off",
+  "no-x-auto-create": "the guard turns automatic provisioning off",
+  var: "vars come from the checked config",
+  define: "it changes the code the checked config deploys",
+  alias: "it changes the code the checked config deploys",
+  "keep-vars": "vars come only from the checked config",
+  assets: "assets come from the checked config",
+  site: "assets come from the checked config",
+  "compatibility-date": "it comes from the checked config",
+  "compatibility-flags": "it comes from the checked config",
+  triggers: "it comes from the checked config",
+  "legacy-env": "environments are always separate Workers (D-46)",
+  remote: "only d1 migrations apply may reach a remote database",
+};
+
+function refuse(reason) {
+  return { ok: false, reason };
+}
+
+export function planWranglerCall(argv, processEnv, facts) {
+  if (processEnv && Object.prototype.hasOwnProperty.call(processEnv, "CLOUDFLARE_ENV")) {
+    return refuse("CLOUDFLARE_ENV is set: Wrangler would pick an environment from it; unset it and pass --env");
+  }
+  if (!facts || typeof facts.workerDir !== "string" || facts.workerDir === "") {
+    return refuse("no checked Worker directory");
+  }
+  if (argv.length === 0) return refuse("no wrangler command given");
+  if (argv[0].startsWith("-")) return refuse(`the command comes first, not ${argv[0]}`);
+  if (argv[0] === "preview") {
+    return refuse('"wrangler preview" is not allowed: Worker Previews run outside the environments and outside Access');
+  }
+  if (argv[0] === "dev") {
+    if (argv.some((a) => a === "--remote" || a.startsWith("--remote=") || a === "-r")) {
+      return refuse('"wrangler dev --remote" is not allowed: local development never reaches deployed resources');
+    }
+    return refuse('"wrangler dev" is local only and does not go through the guard; run it directly');
+  }
+  const cmd = COMMANDS.find((c) => c.words.every((w, i) => argv[i] === w));
+  if (!cmd) {
+    const allowed = COMMANDS.map((c) => c.words.join(" ")).join(", ");
+    return refuse(`"wrangler ${argv.slice(0, 3).filter((a) => !a.startsWith("-")).join(" ")}" is not allowed through the guard; allowed: ${allowed}`);
+  }
+  const label = `wrangler ${cmd.words.join(" ")}`;
+  const envs = [];
+  const positionals = [];
+  const flags = [];
+  const rest = argv.slice(cmd.words.length);
+  for (let i = 0; i < rest.length; i++) {
+    const tok = rest[i];
+    if (tok === "--") return refuse('"--" is not allowed');
+    if (!tok.startsWith("-")) {
+      const re = cmd.positionals[positionals.length];
+      if (re === undefined) return refuse(cmd.positionalReason ?? `argument ${JSON.stringify(tok)} is not allowed for "${label}"`);
+      if (!re.test(tok)) return refuse(`argument ${JSON.stringify(tok)} is not allowed for "${label}"`);
+      positionals.push(tok);
+      continue;
+    }
+    const body = tok.startsWith("--") ? tok.slice(2) : tok.slice(1);
+    const eq = body.indexOf("=");
+    const name = eq < 0 ? body : body.slice(0, eq);
+    const inline = eq < 0 ? undefined : body.slice(eq + 1);
+    // A value never starts with "-": Wrangler would read it as a second flag
+    // (--message=--temporary reaches wrangler as --message --temporary), so a
+    // refused flag could ride in as a value.
+    const takeValue = () => {
+      let v = inline;
+      if (v === undefined) {
+        v = rest[i + 1];
+        if (v === undefined) return { missing: true };
+        i++;
+      }
+      if (v.startsWith("-")) return { error: `${tok}: a value may not start with "-" (${JSON.stringify(v)}): Wrangler would read it as a flag` };
+      return { value: v };
+    };
+    if ((tok.startsWith("--") && name === "env") || (!tok.startsWith("--") && name === "e")) {
+      const v = takeValue();
+      if (v.error) return refuse(v.error);
+      if (v.missing) return refuse(`${tok} needs a value: --env staging or --env production`);
+      envs.push(v.value);
+      continue;
+    }
+    if (Object.prototype.hasOwnProperty.call(OVERRIDES, name) && !(name in cmd.flags)) {
+      return refuse(`${tok} is not allowed: ${OVERRIDES[name]}`);
+    }
+    const kind = Object.prototype.hasOwnProperty.call(cmd.flags, name) ? cmd.flags[name] : undefined;
+    if (kind === undefined || tok.startsWith("--") !== name.length > 1) {
+      return refuse(`${tok} is not allowed for "${label}"`);
+    }
+    if (kind === "bool") {
+      if (inline !== undefined) return refuse(`${tok}: write the flag without a value`);
+      flags.push(tok);
+    } else {
+      const v = takeValue();
+      if (v.error) return refuse(v.error);
+      if (v.missing) return refuse(`${tok} needs a value`);
+      flags.push(`--${name}`, v.value);
+    }
+  }
+  if (envs.length === 0) return refuse("--env staging or --env production is required");
+  if (envs.length > 1) return refuse("--env given more than once");
+  const env = envs[0];
+  if (!DEPLOYED_ENVIRONMENTS.includes(env)) {
+    return refuse(`--env ${env} is not allowed: only staging and production reach Cloudflare`);
+  }
+  const config = readDeployConfig(processEnv ?? {});
+  if (!config.ok) return refuse(config.reason);
+  const configPath = generatedConfigPath(facts.workerDir, env);
+  const args = [
+    ...cmd.words,
+    ...positionals,
+    "--env",
+    env,
+    ...flags,
+    "--config",
+    configPath,
+    ...PROVISIONING_OFF,
+    ...(cmd.strict ? ["--strict"] : []),
+  ];
+  return { ok: true, env, args, configPath, hosts: config.value.hosts };
+}

@@ -1,0 +1,8 @@
+# Throwaway spike, separate from edge/. Install scripts stay off: deploy
+# only needs the prebuilt esbuild binary, not workerd or esbuild setup.
+allowBuilds:
+  esbuild: false
+  workerd: false
+permissions:
+  '@cloudflare/workers-oauth-provider':
+    skills: false

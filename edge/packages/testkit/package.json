@@ -1,0 +1,17 @@
+{
+  "name": "@polyphony/testkit",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./environments": "./src/environments.ts",
+    "./claims": "./src/claims.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.11"
+  }
+}

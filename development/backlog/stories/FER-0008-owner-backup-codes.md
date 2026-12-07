@@ -14,6 +14,9 @@ paths:
   - edge/workers/fermata/src/shell/owner_backup/**
   - edge/workers/fermata/test/owner_backup/**
   - edge/workers/fermata/migrations/*_owner_backup_codes.sql
+  - crates/counterpoint/src/lib.rs
+  - crates/counterpoint-wasm/src/**
+  - edge/packages/counterpoint/**
 depends_on: [FER-0007, ACC-0002]
 decisions: [D-34, D-36, D-06, D-25, D-30, D-32, D-35, D-120, D-123]
 blocked_by_oq: []

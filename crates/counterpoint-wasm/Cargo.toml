@@ -1,0 +1,31 @@
+[package]
+name = "counterpoint-wasm"
+version = "0.1.0"
+description = "Counterpoint for Workers: the one WASM build every Worker uses (D-24, D-25)."
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# The only crate that turns on Counterpoint's edge feature (FU-111; the
+# gate's edge-wasm step refuses any other).
+counterpoint = { path = "../counterpoint", features = ["edge"] }
+schemars = { workspace = true, features = ["std", "derive"] }
+serde = { workspace = true, features = ["std", "derive"] }
+serde_json = { workspace = true, features = ["std"] }
+wasm-bindgen = { workspace = true, features = ["std"] }
+
+[dev-dependencies]
+# Builds the parity fixtures' edge-case vectors (small-order and
+# mixed-order keys, small-order R): point and scalar arithmetic only.
+curve25519-dalek = { workspace = true }
+ed25519-dalek = { workspace = true }
+proptest = { workspace = true }
+sha2 = { workspace = true }
+
+[lints]
+workspace = true
