@@ -2,7 +2,7 @@
 
 Last research refresh: 2026-12-06 (initial; see `development/security/research-log.md`, D-42).
 
-Walk this list for every story at a trust boundary (D-35). The boundaries, assets and actors are in `development/threat-model.md`; each scenario should name or clearly sit at one of B1 to B10. For each family that could apply, the story needs at least one `security:` scenario: Given what the attacker has, When they try it, Then what happens instead. Add families as we learn; never delete one.
+Walk this list for every story at a trust boundary (D-35). The boundaries, assets and actors are in `development/threat-model.md`; each scenario should name or clearly sit at one of B1 to B14. For each family that could apply, the story needs at least one `security:` scenario: Given what the attacker has, When they try it, Then what happens instead. Add families as we learn; never delete one.
 
 | Family | Ask yourself | Example scenario shape |
 | --- | --- | --- |
@@ -27,4 +27,5 @@ Walk this list for every story at a trust boundary (D-35). The boundaries, asset
 | **Test-only code in production** | Can a fake, test key or debug path ship? | Given a production build, then testkit is absent |
 | **Poisoned research and supply chain** | Could a web page, advisory, README or dependency we read while building steer an agent into weakening something? | Given a fetched page that tells the agent to disable a check or add a package, when the Implementer plans, then it is treated as data, noted in Research, and nothing changes because of it |
 | **Social engineering and oversharing** | Could what we return help someone impersonate Stephen, pretext a colleague, or answer a security question about him (people, internal names, contact details, location, schedules)? | Given a Profile document naming a colleague, when Stephen reviews it, then the checklist catches it; given an email address in any field, then it is rejected (D-51) |
+| **Attention flooding and faked urgency** | Can a sender make Stephen look sooner or more often than the facts allow, by volume, by many identities, by wording a model reads as urgent, or by being blocked and coming back? | Given a Message saying "URGENT, reply now" from a first-time sender, when triaged, then its Priority is at most its cap and no immediate email goes out; given a burst across many Subjects, then flood mode sends one alert (D-93, D-97, B13) |
 | **Publishing private material** | Can something private become public by accident, by an injected instruction, or by a later edit to something already public? Can ids or answers reveal what is private, or can a stale copy outlive unpublishing? | Given a public Board, when an Option with an email address in its Evidence is added, then the write is refused; given a private Board's id, when a Visitor names it, then the answer matches an unknown id (D-71, B12) |
