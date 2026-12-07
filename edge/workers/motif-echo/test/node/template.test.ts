@@ -65,8 +65,16 @@ describe("the rendered Worker", () => {
 
   it("passes its own Workers tests (the template's pins and the generic ones)", () => {
     const vitest = join(scratch, "node_modules", ".bin", "vitest");
-    const out = execFileSync(vitest, ["run", "--project", "staging", "--project", "local", "--project", "production"], { cwd: scratch, encoding: "utf8", stdio: "pipe" });
-    expect(out).toMatch(/Tests\s+\d+ passed/);
+    const report = join(scratch, "vitest-report.json");
+    // Throws if any test fails; the JSON report (not the coloured console) shows they ran.
+    execFileSync(vitest, ["run", "--project", "staging", "--project", "local", "--project", "production", "--reporter=json", `--outputFile=${report}`], {
+      cwd: scratch,
+      stdio: "pipe",
+    });
+    const r = JSON.parse(readFileSync(report, "utf8")) as { numTotalTests: number; numFailedTests: number; success: boolean };
+    expect(r.success).toBe(true);
+    expect(r.numFailedTests).toBe(0);
+    expect(r.numTotalTests).toBeGreaterThan(0);
   });
 
   it("passes the domain-import check", () => {
