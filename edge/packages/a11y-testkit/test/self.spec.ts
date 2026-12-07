@@ -6,7 +6,9 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { checkSite, engineOf, focusStopMeasures, walkOrder } from "../src/browser/run.ts";
+import * as inpage from "../src/browser/inpage.ts";
+import { checkSite, engineOf, focusStopMeasures, openSample, walkOrder } from "../src/browser/run.ts";
+import { renderSamples } from "../src/browser/site.ts";
 import { describeFindings, findingKey } from "../src/findings.ts";
 import { cleanSite, defectSites, fieldSite } from "../fixtures/site.ts";
 
@@ -78,5 +80,75 @@ test.describe("output", () => {
   test("given a run, then nothing is written inside the package (outputs go under target/a11y)", () => {
     expect(existsSync(new URL("../test-results", import.meta.url))).toBe(false);
     expect(existsSync(new URL("../playwright-report", import.meta.url))).toBe(false);
+  });
+});
+
+test.describe("text checks measure layout, not an animation frame", () => {
+  test("given the spinning fixture parked mid-turn under 200% text, when the text check runs, then no overlap is found", async ({ browser, browserName }) => {
+    const fx = defectSites.find((d) => d.name === "animation under reduced motion");
+    if (!fx) throw new Error("the animation fixture is missing");
+    const [sample] = renderSamples(fx.site);
+    if (!sample) throw new Error("the animation fixture has no sample");
+    const mode = { engine: engineOf(browserName), scheme: "light", width: 1280, accent: fx.site.accents[0] ?? "", forcedColors: false, reducedMotion: true, contrastMore: false } as const;
+    const { context, page } = await openSample(browser, fx.site, sample, mode, () => undefined);
+    try {
+      expect(await page.evaluate(inpage.linkStylesheet, "/__a11y/text-200.css")).toBe(true);
+      // An eighth of a turn: the rotated text's box is at its widest, as a
+      // slow engine on a busy runner can catch it.
+      await page.evaluate(() => {
+        for (const a of document.getAnimations()) {
+          a.pause();
+          a.currentTime = 250;
+        }
+      });
+      expect(await page.evaluate(inpage.textProblems)).toEqual([]);
+    } finally {
+      await context.close();
+    }
+  });
+});
+
+test.describe("text checks measure the settled layout", () => {
+  const openPlain = async (browser: import("@playwright/test").Browser, browserName: string) => {
+    const [sample] = renderSamples(cleanSite);
+    if (!sample) throw new Error("the clean fixture has no sample");
+    const mode = { engine: engineOf(browserName), scheme: "light", width: 1280, accent: cleanSite.accents[0] ?? "", forcedColors: false, reducedMotion: true, contrastMore: false } as const;
+    return openSample(browser, cleanSite, sample, mode, () => undefined);
+  };
+
+  test("given a paragraph whose font size transitions slowly, when the 200% override applies and the text check runs, then the paragraph is measured at its overridden size", async ({ browser, browserName }) => {
+    const { context, page } = await openPlain(browser, browserName);
+    try {
+      const before = await page.evaluate(() => {
+        const p = document.createElement("p");
+        p.id = "slow";
+        p.textContent = "Grows slowly.";
+        p.style.fontSize = "1rem";
+        p.style.transition = "font-size 60s linear";
+        document.querySelector("main")?.append(p);
+        return parseFloat(getComputedStyle(p).fontSize);
+      });
+      expect(await page.evaluate(inpage.linkStylesheet, "/__a11y/text-200.css")).toBe(true);
+      await page.evaluate(inpage.textProblems);
+      const after = await page.evaluate(() => parseFloat(getComputedStyle(document.getElementById("slow") as Element).fontSize));
+      expect(after).toBe(before * 2);
+    } finally {
+      await context.close();
+    }
+  });
+
+  test("given an animation driven by scrolling, when the text check runs, then it returns its findings instead of throwing", async ({ browser, browserName }) => {
+    const { context, page } = await openPlain(browser, browserName);
+    try {
+      // Engines without scroll timelines have nothing to settle; the check must still return.
+      await page.evaluate(() => {
+        const ScrollTimelineCtor = (globalThis as { ScrollTimeline?: new (o: { source: Element }) => AnimationTimeline }).ScrollTimeline;
+        if (!ScrollTimelineCtor) return;
+        document.querySelector("h1")?.animate([{ opacity: 0.5 }, { opacity: 1 }], { timeline: new ScrollTimelineCtor({ source: document.documentElement }) });
+      });
+      expect(await page.evaluate(inpage.textProblems)).toEqual([]);
+    } finally {
+      await context.close();
+    }
   });
 });

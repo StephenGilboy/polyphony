@@ -12,7 +12,7 @@ paths:
   - Cargo.lock
   - GLOSSARY.md
 depends_on: [FUG-0001]   # same crate; adds hmac to Cargo.lock
-decisions: [D-24, D-30, D-32, D-35, D-42, D-51, D-82, D-103, D-104, D-110, D-113, D-114, D-115, D-116, D-118, D-119, D-121, D-130]   # D-131 and D-132 (PR #35) join when that PR merges
+decisions: [D-24, D-30, D-32, D-35, D-42, D-51, D-82, D-103, D-104, D-110, D-113, D-114, D-115, D-116, D-118, D-119, D-121, D-130, D-131, D-132]
 blocked_by_oq: []
 acceptance:
   - "Given a Response naming a Post and a Prompt that Post has, with a kind, text, optional display name and featuring consent, when checked, then it is accepted; naming a Prompt the Post doesn't have, or another Post, it is refused"
