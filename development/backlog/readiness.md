@@ -23,10 +23,18 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | 6 | MOT-0001 Echo - the stub Motif and Motif template | CTR-0003 merged |
 | 7 | CAD-0002 Cadence walking skeleton - MCP endpoint to Echo over a service binding | CTR-0003, MOT-0001, INFRA-0003, INFRA-0004 and INFRA-0005 merged |
 | 8 | OPS-0003 Live checks - smoke and attacker scenarios against a deployed environment | INFRA-0004, INFRA-0005 and CAD-0002 merged |
+| unplaced | CAD-0006 Motif registry - a Durable Object and a scheduled probe | CTR-0007 and CAD-0002 merged |
+| unplaced | CAD-0007 Registry on the call path - fail fast and skip a failing manifest | CAD-0006 merged |
+| unplaced | CAD-0008 Cadence's own Tools - Motif status and the Owner's Disable | CAD-0007, CAD-0003 (not yet written), CTR-0005 (not yet written), CTR-0008 and FER-0009 merged |
+| unplaced | CAD-0009 Cadence serves Motif views - MCP Apps through the gateway | CTR-0008, CTR-0003 and CAD-0007 merged |
+| unplaced | CTR-0007 Motif health rules - states, circuit breaker and what is routable | CTR-0004 merged |
+| unplaced | CTR-0008 Contract for Motif views - UI resources, _meta.ui and their checks | CTR-0004 merged |
 | unplaced | FER-0007 Owner Grants are held until confirmed with a TOTP code | FER-0003 (not yet written), FER-0004 (not yet written) and CTR-0005 (not yet written) merged |
 | unplaced | FER-0008 Offline backup codes stand in for the Owner's TOTP code | FER-0007 merged |
 | unplaced | FER-0009 Panic button - Lockdown revokes every Grant and stops all calls | FER-0005 (not yet written), FER-0007 and CAD-0003 (not yet written) merged |
 | unplaced | FER-0010 Visitor data retention and Forget me | FER-0002 (not yet written) and FER-0005 (not yet written) merged |
+| unplaced | MUI-0001 The view bridge and Echo's view, the template for every Motif view | CAD-0009 and MOT-0001 merged |
+| unplaced | MUI-0002 The Motif status view | MUI-0001 and CAD-0008 merged |
 | unplaced | OPS-0001 Rotate Cadence's claim signing key without dropping calls | CAD-0002 merged |
 | unplaced | OPS-0002 Quarterly and on-advisory security research refresh | CAD-0002 merged |
 | unplaced | TON-0001 Profile document - schema, validation, sources and section answers | MOT-0001 merged |
