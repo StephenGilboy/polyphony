@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# Fetches the gate's tools (gitleaks, its default rules, shellcheck, zizmor)
-# for this platform into target/gate/bin, refusing any file whose sha256
-# isn't the pinned one in tools.table. Archives are kept in target/gate/dl and re-verified on every
+# Fetches the gate's tools (gitleaks, its default rules, shellcheck, zizmor,
+# tofu and the Cloudflare provider) for this platform into target/gate/bin,
+# refusing any file whose sha256 isn't the pinned one in tools.table. A .zip
+# with member "-" is a provider package: it is kept whole in the provider
+# mirror, target/gate/providers, where tofu installs it from (INFRA-0002). Archives are kept in target/gate/dl and re-verified on every
 # run, so a cached archive that changed is refused too. Sourced by check.sh.
 
 gate_platform() {
@@ -35,6 +37,7 @@ fetch_tools() {
     dl="$root/target/gate/dl"
     bin="$root/target/gate/bin"
     mkdir -p "$dl" "$bin"
+    local providers="$root/target/gate/providers/registry.opentofu.org/cloudflare/cloudflare"
     while read -r tool plat member sha url; do
         [[ -z "$tool" || "$tool" == \#* ]] && continue
         [[ "$plat" == "$platform" || "$plat" == any ]] || continue
@@ -50,6 +53,17 @@ fetch_tools() {
             rm -f "$bin/$tool"
             return 1
         fi
+        if [[ "$file" == *.zip && "$member" == - ]]; then
+            mkdir -p "$providers"
+            # Only this tool's packages live in the mirror: an older pin's zip
+            # is removed, so tofu can't pick it.
+            find "$providers" -maxdepth 1 -type f -name '*.zip' ! -name "${url##*/}" -delete
+            cp "$file" "$providers/${url##*/}.part"
+            mv "$providers/${url##*/}.part" "$providers/${url##*/}"
+            printf '%s\n' "$sha" >"$bin/$tool.sha256"
+            echo "  $tool ok ($platform, provider mirror)"
+            continue
+        fi
         if [[ ! -x "$bin/$tool" || "$(cat "$bin/$tool.sha256" 2>/dev/null)" != "$sha" ]]; then
             case "$file" in
                 *.tar.gz) tar --no-same-owner -xzf "$file" -C "$dl" "$member" ;;
@@ -64,7 +78,7 @@ fetch_tools() {
         fi
         echo "  $tool ok ($platform)"
     done <"$table"
-    ((found == 4)) || { echo "tools.table has $found tools for $platform, expected 4" >&2; return 1; }
+    ((found == 6)) || { echo "tools.table has $found tools for $platform, expected 6" >&2; return 1; }
 }
 
 # tool_ok <repo-root> <tool>: re-hashes a fetched tool's source file against
@@ -77,6 +91,8 @@ tool_ok() {
         [[ "$tool" == "$want" ]] || continue
         [[ "$plat" == "$platform" || "$plat" == any ]] || continue
         file="$root/target/gate/dl/${url##*/}"
+        # A provider package is used from the mirror, so that copy is checked too.
+        [[ "$member" != - ]] || file="$root/target/gate/providers/registry.opentofu.org/cloudflare/cloudflare/${url##*/}"
         [[ -f "$file" && "$(sha256_of "$file")" == "$sha" && "$(cat "$root/target/gate/bin/$tool.sha256" 2>/dev/null)" == "$sha" ]] && return 0
         echo "$tool is missing or changed since it was fetched; run check.sh --only tools" >&2
         return 1

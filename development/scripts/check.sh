@@ -20,7 +20,7 @@ cd "$ROOT"
 # shellcheck source=development/scripts/lib/tools.sh
 source "$ROOT/development/scripts/lib/tools.sh"
 
-STEPS=(pins fetch tools backlog fmt clippy test doc wasm32 edge-scripts edge-typecheck edge-lint edge-test a11y workflows shellcheck secrets suites)
+STEPS=(pins fetch tools backlog fmt clippy test doc wasm32 edge-scripts edge-typecheck edge-lint edge-test a11y workflows shellcheck infra secrets suites)
 FAST_SKIPS=(doc wasm32)
 NETWORK_STEPS=(fetch tools)
 BIN="$ROOT/target/gate/bin"
@@ -117,6 +117,13 @@ PY
     : >"$pinset/src/lib.rs"
     (cd "$pinset" && cargo fetch -q)
     (cd "$ROOT/edge" && pnpm install --frozen-lockfile)
+    # INFRA-0001's spike has its own locked dependencies (wrangler), which its
+    # suites use offline in the infra step (FU-001).
+    local spike
+    for spike in "$ROOT"/infra/spikes/*/; do
+        [[ -f "$spike/pnpm-lock.yaml" ]] || continue
+        (cd "$spike" && pnpm install --frozen-lockfile)
+    done
 }
 
 step_tools() {
@@ -315,9 +322,21 @@ step_shellcheck() {
     need_tool shellcheck
     local files=()
     local f
-    while IFS= read -r f; do files+=("$f"); done < <(git ls-files -- 'development/scripts/*.sh' 'development/scripts/**/*.sh')
+    while IFS= read -r f; do files+=("$f"); done < <(git ls-files -- 'development/scripts/*.sh' 'development/scripts/**/*.sh' 'infra/*.sh' 'infra/**/*.sh')
     ((${#files[@]} > 0)) || { echo "nothing to do"; return 0; }
-    "$BIN/shellcheck" -x "${files[@]}"
+    # -P SCRIPTDIR: a script that sources a file beside it (the spike's
+    # `source "$(dirname "$0")/lib/common.sh"`) is followed, not skipped.
+    "$BIN/shellcheck" -x -P SCRIPTDIR "${files[@]}"
+}
+
+# OpenTofu (INFRA-0002, D-47): static checks, fmt, validate, module tests,
+# INFRA-0003's environment check when present, and INFRA-0001's spike
+# suites (FU-001). Offline: providers come from the pinned local mirror.
+step_infra() {
+    need_tool tofu
+    tool_ok "$ROOT" tofu
+    tool_ok "$ROOT" tofu-provider-cloudflare
+    "$ROOT/development/scripts/infra/gate-infra.sh"
 }
 
 # gitleaks with only the gate's own config, built from gitleaks' pinned

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Open-source hygiene check (PLAT-0005, D-40): the parts of GitHub's guards
+// Public-repo hygiene check (PLAT-0005, D-40, D-130): the parts of GitHub's guards
 // that live in the repo, so they can't quietly be weakened later.
 //   - .github/dependabot.yml: version 2, the four ecosystems weekly, every
 //     tracked lockfile covered, a versioning strategy that moves exact
@@ -74,6 +74,8 @@ const GROUP_KEYS = new Set(["patterns", "exclude-patterns", "update-types", "dep
 // main ruleset, and the workflow policy's ALLOWED_USES.
 const MERGE_RUN = [
   [/\bgh\s+pr\s+merge\b/i, "gh pr merge"],
+  // The repo's own merge script (PLAT-0004): a person's session runs it.
+  [/\breview-and-merge\b/i, "the review-and-merge script"],
   [/\bgh\s+pr\s+review\b[^\n]*(--approve|\s-a\b)/i, "gh pr review --approve"],
   // A REST call to a pull request's reviews (create, or submit a pending
   // one at /reviews/<id>/events) anywhere in a run: that also says APPROVE.

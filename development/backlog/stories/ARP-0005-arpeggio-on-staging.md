@@ -17,7 +17,7 @@ decisions: [D-02, D-10, D-18, D-20, D-34, D-46, D-47, D-70, D-71, D-72, D-75]
 blocked_by_oq: []
 acceptance:
   - "Given a merge to main, when the deploy workflow runs, then Arpeggio and its D1 are applied and deployed to staging, and Cadence on staging gains its service binding"
-  - "Given staging, when the live checks run through Access with the CI service token, then a public token sees only the public Arpeggio Tools, lists only the synthetic public Board, and arpeggio.example ranks without error with arpeggio.rank, each answer carrying the open-source line"
+  - "Given staging, when the live checks run through Access with the CI service token, then a public token sees only the public Arpeggio Tools, lists only the synthetic public Board, and arpeggio.example ranks without error with arpeggio.rank, each answer carrying the Source line"
   - "Given staging and a test Owner Grant, when the live checks run, then a synthetic Board round-trips: create, add, propose, set, rank, publish, unpublish, archive"
   - "Arpeggio's D1 database per environment is declared in OpenTofu (D-47); production's is created empty and nothing seeds it"
   - "Production deploys only through the approved production job, after CAD-0005"
