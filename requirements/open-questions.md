@@ -4,8 +4,8 @@ Each question has a default the plan follows until it's answered, and the storie
 
 | Id | Question | Default until answered | Blocks |
 | --- | --- | --- | --- |
-| OQ-01 | How does Overture's browser chat reach the Tools? Must a chat Visitor verify an email first? | Overture's backend is an MCP client of Cadence over a service binding, using its own service Grant limited to the Public scope. Chat Visitors pass Turnstile but don't give an email. Chat is rate-limited per visitor and capped by D-13. | OVT-0003 |
-| OQ-02 | Which models go in the chat dropdown, and can non-Workers-AI models actually be called or only shown? | One Workers AI model selected by default; others shown but disabled with "connect your own client to use this model". No paid third-party calls. | OVT-0003 |
+| OQ-01 | How does Overture's browser chat reach the Tools? Must a chat Visitor verify an email first? | **Answered by D-82 (proposed 2026-12-06):** through Cadence's `PublicChat` entrypoint, fixed to the Public scope; no email, Turnstile per session (D-83). Closes when Stephen accepts D-82. | none (D-82 is followed) |
+| OQ-02 | Which models go in the chat dropdown, and can non-Workers-AI models actually be called or only shown? | **Closed: D-85** (Stephen, 2026-12-06): two to four Workers AI models are selectable; other providers are shown, disabled. | none |
 | OQ-03 | How long does a Grant last? | 30 days for Visitors; 30 days for the Owner, since each new Owner Grant needs a TOTP code and a shorter life limits a stolen refresh token (D-34). Access tokens 1 hour; Sign-in links 15 minutes, single use. | FER-0001 |
 | OQ-04 | Which service sends the Sign-in link? | Cloudflare Email Service (Email Sending, public beta, Workers binding, needs Workers Paid). Send from `access@stephengilboy.com`; restrict the binding with `allowed_sender_addresses`. | FER-0003 |
 | OQ-05 | Where are rate limits enforced, and on what keys? | Fermata limits link requests per email and per IP; Cadence limits calls per Grant; both with the Workers Rate Limiting binding; numbers in config outside the repo (D-06). | FER-0003, CAD-0004 |
@@ -19,5 +19,9 @@ Each question has a default the plan follows until it's answered, and the storie
 | OQ-13 | Where should Polyphony's repo live? | **Closed: D-23**, `StephenGilboy/polyphony`. | none |
 | OQ-14 | Do Cloudflare Access and Polyphony's own OAuth discovery coexist on staging (Access sits in front of `/.well-known/*` and `/mcp`, and may answer 401s itself)? | Yes: Access admits the service token or Stephen first, then every request reaches the Workers unchanged; INFRA-0005 proves it with a real MCP client. If not, a Service Auth policy on the metadata paths; never Bypass. | INFRA-0005 |
 | OQ-15 | Should Tonic list Stephen's public GitHub repositories automatically? | **Closed: D-50.** Public repositories are a public source; TON-0006 adds the feed after launch, keeping only repositories the Profile document names. | none |
+| OQ-16 | Where should Antiphon tell Stephen about a Message: email, a push to his phone, a chat app, SMS? | **Closed: D-94**, email (Stephen, 2026-12-07). | none |
+| OQ-17 | May chat visitors, who give no email, send a Message? | **Closed: D-97**, yes through the send card, capped at Normal (Stephen, 2026-12-07). | none |
+| OQ-18 | Does a visitor get anything back beyond the acknowledgement? | **Closed: D-95**, Stephen replies by hand; Antiphon never sends to visitors (2026-12-07). | none |
+| OQ-19 | Which Categories and Priorities matter to Stephen, and what should be Urgent? | Synthetic example set in the repo; his real vocabulary is set through the Owner's Tools in production and never committed (D-98). Urgent only for Known senders; High only for Known or Recognised senders, so a first-time sender is at most Normal (daily Digest) unless he raises that cap in config (D-93; Stephen kept Normal, 2026-12-07). His real Categories remain content he sets after launch. | ANT-0006 (content only; nothing waits on it) |
 
 Mapping to the original architecture sketch: its seven open questions are OQ-01, OQ-02, OQ-03 (with D-10 for scope names), D-04 (claim signing), OQ-04, OQ-05 and OQ-07.

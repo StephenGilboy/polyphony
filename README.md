@@ -17,6 +17,7 @@ It is also a worked example: a small, secure, multi-service system on Cloudflare
 | **Tonic** | The profile Motif: answers questions about Stephen. |
 | **Overture** | The chat page and MCP connection page on stephengilboy.com. |
 | **Arpeggio** | The ranking Motif: ranks options against a weighted rubric with must-haves, and says why. |
+| **Antiphon** | The contact Motif: a switchboard instead of a contact form. Takes a visitor's message, asks back for what's missing, triages it and tells Stephen at the pace it deserves. |
 
 The words are defined in `GLOSSARY.md`; use them in code.
 
