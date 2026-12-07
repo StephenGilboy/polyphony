@@ -186,7 +186,9 @@ Fugue's words (D-110 to D-119).
 | **Muted sender** | `MutedSender` | A Subject (or, for chat and web visitors, a chat session) whose Responses are dropped without a model call, after repeated drops or by Stephen's choice. They get the same answer as everyone. |
 | **Feature** | `fugue.feature` | Stephen's choice to show a consenting Response publicly under its Post. Undone by unfeature. |
 | **Feed cursor** | `FeedCursor` | An opaque signed position an agent keeps so `fugue.latest` returns only what is new since (D-116). |
-| **Content licence** | `CONTENT_LICENCE` | CC BY-NC-SA 4.0, carried by every public answer, page and feed (D-119, amended by D-130). |
+| **Content licence** | `PublicFrame` | From required config, in `PublicFrame`; carried by every public answer, page and feed. Upstream's is CC BY-NC-SA 4.0 (D-119, amended by D-130; config per D-104). |
+| **Public frame** | `PublicFrame`, `PublicAnswer` | The licence, licence notice, licence-request pointer, `about` sentence and `source` URL, from checked required config, that every public answer carries; a public answer can only be built with it (D-103, D-104, D-119). |
+| **Fold** | `fold` | The comparison form of a text: lower case, whitespace collapsed, full-width ASCII to ASCII, combining marks dropped, precomposed Latin letters to their base letter, and a fixed table of Cyrillic and Greek look-alikes mapped. Latin-script look-alikes only; not a UTS #39 skeleton. |
 
 ## Process
 

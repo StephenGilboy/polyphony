@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PostIndex",
+  "description": "The list of current Posts and their versions, for one environment. Only\n[`accept_post_index`] makes one.",
+  "type": "object",
+  "properties": {
+    "environment": {
+      "description": "The environment it was signed for.",
+      "$ref": "#/$defs/Environment"
+    },
+    "posts": {
+      "description": "The listed Posts.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/IndexEntry"
+      }
+    }
+  },
+  "required": [
+    "environment",
+    "posts"
+  ],
+  "$defs": {
+    "ContentHash": {
+      "type": "string",
+      "maxLength": 64,
+      "minLength": 64,
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "Environment": {
+      "description": "Where a Post index is served: its signature covers this, so an index for\nstaging can't be served in production (D-112).",
+      "oneOf": [
+        {
+          "description": "A developer's machine.",
+          "type": "string",
+          "const": "local"
+        },
+        {
+          "description": "Staging.",
+          "type": "string",
+          "const": "staging"
+        },
+        {
+          "description": "Production.",
+          "type": "string",
+          "const": "production"
+        }
+      ]
+    },
+    "IndexEntry": {
+      "description": "One Post in the index: its slug, the hash of its current version's bytes\nand that version's revision.",
+      "type": "object",
+      "properties": {
+        "revision": {
+          "description": "The revision.",
+          "$ref": "#/$defs/Revision"
+        },
+        "slug": {
+          "description": "The slug.",
+          "$ref": "#/$defs/PostSlug"
+        },
+        "version": {
+          "description": "The SHA-256 of the current version's bytes.",
+          "$ref": "#/$defs/ContentHash"
+        }
+      },
+      "required": [
+        "slug",
+        "version",
+        "revision"
+      ]
+    },
+    "PostSlug": {
+      "type": "string",
+      "maxLength": 64,
+      "minLength": 1,
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "Revision": {
+      "description": "A Post's revision: a whole number from 1 to 2^53 − 1.",
+      "type": "integer",
+      "format": "uint64",
+      "maximum": 9007199254740991,
+      "minimum": 1
+    }
+  }
+}

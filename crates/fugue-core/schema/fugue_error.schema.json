@@ -1,0 +1,289 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "FugueError",
+  "description": "One problem with an input: where it is (`path`), which rule it breaks\n(`rule`) and, for most scalar values, the first [`MAX_SAMPLE_CHARS`]\ncharacters of the offending value (`sample`).\n\nA sample is escaped to printable ASCII (`\\\"`, `\\\\` and `\\uXXXX` for\neverything else), so a newline, a bidi override or a terminal escape in the\ninput can't reach a log or a model as itself. There is no sample for\nstructure problems.",
+  "type": "object",
+  "properties": {
+    "path": {
+      "description": "Where the problem is, as a JSON path from `$`, e.g.\n`$.blocks[2].choices[0].label`. Keys that aren't ids are written\n`[\"…\"]`, escaped and cut to 64 characters.",
+      "type": "string"
+    },
+    "rule": {
+      "description": "The rule that was broken.",
+      "$ref": "#/$defs/Rule"
+    },
+    "sample": {
+      "description": "The first characters of the offending value, escaped.",
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "path",
+    "rule"
+  ],
+  "$defs": {
+    "Rule": {
+      "description": "Which rule an input broke.",
+      "oneOf": [
+        {
+          "description": "The input is longer than its byte cap.",
+          "type": "string",
+          "const": "too_large"
+        },
+        {
+          "description": "The input is not valid UTF-8.",
+          "type": "string",
+          "const": "invalid_utf8"
+        },
+        {
+          "description": "The input is nested deeper than `MAX_DEPTH`, or a Text's inline nesting is deeper than `MAX_INLINE_DEPTH`.",
+          "type": "string",
+          "const": "too_deep"
+        },
+        {
+          "description": "The input is not JSON. The sample gives the line and column only.",
+          "type": "string",
+          "const": "malformed_json"
+        },
+        {
+          "description": "An object has the same key twice.",
+          "type": "string",
+          "const": "duplicate_key"
+        },
+        {
+          "description": "A `__proto__`, `constructor` or `prototype` key.",
+          "type": "string",
+          "const": "reserved_key"
+        },
+        {
+          "description": "A field this object doesn't have.",
+          "type": "string",
+          "const": "unknown_field"
+        },
+        {
+          "description": "A field this object needs is absent.",
+          "type": "string",
+          "const": "missing_field"
+        },
+        {
+          "description": "A value of the wrong JSON type, or a word outside its fixed set.",
+          "type": "string",
+          "const": "wrong_type"
+        },
+        {
+          "description": "A number with a fraction or exponent, or past the integer range.",
+          "type": "string",
+          "const": "not_an_integer"
+        },
+        {
+          "description": "A whole number outside its range.",
+          "type": "string",
+          "const": "out_of_range"
+        },
+        {
+          "description": "A list longer than its limit; its items aren't checked.",
+          "type": "string",
+          "const": "too_many"
+        },
+        {
+          "description": "A list shorter than its minimum.",
+          "type": "string",
+          "const": "too_few"
+        },
+        {
+          "description": "A text longer than its limit.",
+          "type": "string",
+          "const": "too_long"
+        },
+        {
+          "description": "An empty text, heading, link text or code span.",
+          "type": "string",
+          "const": "empty"
+        },
+        {
+          "description": "A text holding a refused character (Counterpoint's table), or a line break or tab where none is allowed.",
+          "type": "string",
+          "const": "refused_character"
+        },
+        {
+          "description": "An id, slug or code language that is not in its one canonical form.",
+          "type": "string",
+          "const": "invalid_id"
+        },
+        {
+          "description": "A time that is not a real UTC `YYYY-MM-DDTHH:MM:SSZ` from 1970 on.",
+          "type": "string",
+          "const": "invalid_timestamp"
+        },
+        {
+          "description": "A content hash that is not 64 lower-case hex characters.",
+          "type": "string",
+          "const": "invalid_hash"
+        },
+        {
+          "description": "A link that is not an allowed `https` URL.",
+          "type": "string",
+          "const": "invalid_link"
+        },
+        {
+          "description": "The same id twice where ids must be unique.",
+          "type": "string",
+          "const": "duplicate_id"
+        },
+        {
+          "description": "Two Poll choices whose labels are equal after the fold.",
+          "type": "string",
+          "const": "duplicate_label"
+        },
+        {
+          "description": "Text holding an email address (D-51).",
+          "type": "string",
+          "const": "email_address"
+        },
+        {
+          "description": "Text holding a phone number (D-51).",
+          "type": "string",
+          "const": "phone_number"
+        },
+        {
+          "description": "Text holding an HTML tag, comment, declaration or character reference outside Code. Refused, never escaped and kept (B16).",
+          "type": "string",
+          "const": "raw_html"
+        },
+        {
+          "description": "Text or a link holding a `javascript:`, `vbscript:` or `data:` scheme outside Code.",
+          "type": "string",
+          "const": "script_link"
+        },
+        {
+          "description": "A line starting with `>`: block quotes are not in the subset.",
+          "type": "string",
+          "const": "block_quote"
+        },
+        {
+          "description": "A line starting with a code fence: use a Code Block.",
+          "type": "string",
+          "const": "code_fence"
+        },
+        {
+          "description": "A line indented by four or more spaces outside a list item: use a Code Block.",
+          "type": "string",
+          "const": "indented_code"
+        },
+        {
+          "description": "A line of `-`, `*` or `_` only: thematic breaks are not in the subset.",
+          "type": "string",
+          "const": "thematic_break"
+        },
+        {
+          "description": "A line of `=` or one or two `-` only: write headings with `##`.",
+          "type": "string",
+          "const": "setext_heading"
+        },
+        {
+          "description": "A `[label]: …` line: reference links are not in the subset.",
+          "type": "string",
+          "const": "reference_definition"
+        },
+        {
+          "description": "A `[^label]` footnote: footnotes are not in the subset.",
+          "type": "string",
+          "const": "footnote"
+        },
+        {
+          "description": "A heading of level 1, 5 or more: only `##`, `###` and `####`.",
+          "type": "string",
+          "const": "heading_level"
+        },
+        {
+          "description": "An indented list marker: lists have one level.",
+          "type": "string",
+          "const": "nested_list"
+        },
+        {
+          "description": "A run of three or more `*` or `_`, two runs of different marks touching, or emphasis inside emphasis (strong inside strong).",
+          "type": "string",
+          "const": "ambiguous_emphasis"
+        },
+        {
+          "description": "An emphasis mark with no closer in the same block, or two emphases crossing.",
+          "type": "string",
+          "const": "unclosed_emphasis"
+        },
+        {
+          "description": "A link destination with no closing `)`.",
+          "type": "string",
+          "const": "unclosed_link"
+        },
+        {
+          "description": "A link with a title after its URL.",
+          "type": "string",
+          "const": "link_title"
+        },
+        {
+          "description": "An image (`![…](…)`): images are not in v1 (FU-175).",
+          "type": "string",
+          "const": "image_not_supported"
+        },
+        {
+          "description": "A code span whose content starts or ends with a backtick.",
+          "type": "string",
+          "const": "code_span_backtick"
+        },
+        {
+          "description": "A Post's `updated` time is before its `published` time.",
+          "type": "string",
+          "const": "updated_before_published"
+        },
+        {
+          "description": "A Note with anything but exactly one Text Block.",
+          "type": "string",
+          "const": "note_one_text_block"
+        },
+        {
+          "description": "A Post index signed for another environment.",
+          "type": "string",
+          "const": "wrong_environment"
+        },
+        {
+          "description": "A Post the Post index doesn't list.",
+          "type": "string",
+          "const": "not_listed"
+        },
+        {
+          "description": "A Post version whose SHA-256 is not the one the Post index lists.",
+          "type": "string",
+          "const": "hash_mismatch"
+        },
+        {
+          "description": "A Post version whose slug is not the one the Post index lists.",
+          "type": "string",
+          "const": "slug_mismatch"
+        },
+        {
+          "description": "A Post version whose revision is not the one the Post index lists.",
+          "type": "string",
+          "const": "revision_mismatch"
+        },
+        {
+          "description": "A heading more than one level deeper than the one before it; a Post's\nor Note's first heading is level 2, under the page's title (D-121).",
+          "type": "string",
+          "const": "heading_skipped"
+        },
+        {
+          "description": "Link text that is a bare URL or says only \"here\", \"link\", \"read more\"\nor the like, which tells a screen-reader user nothing (D-121).",
+          "type": "string",
+          "const": "vague_link_text"
+        },
+        {
+          "description": "There were more problems than `MAX_PROBLEMS`.",
+          "type": "string",
+          "const": "too_many_problems"
+        }
+      ]
+    }
+  }
+}
