@@ -5,7 +5,7 @@
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { engineOf } from "../src/browser/run.ts";
 import { ariaSnapshotFile, checkAriaSnapshot, checkChatCase, checkFormAudit, checkFormFlow, recordChat } from "../src/browser/sound.ts";
 import { renderSamples } from "../src/browser/site.ts";
@@ -71,9 +71,9 @@ test.describe("ARIA snapshots", () => {
   });
 
   for (const [what, change] of [
-    ["an added element", "add"],
-    ["a changed name", "rename"],
-    ["a two-digit number that changed (Step 12 of 20 to Step 13 of 20)", "number"],
+    ["an added element", (page: Page) => page.evaluate(() => document.querySelector("main")?.append(Object.assign(document.createElement("p"), { textContent: "One more line." })))],
+    ["a changed name", (page: Page) => page.evaluate(() => void ((document.getElementById("next") as HTMLElement).textContent = "Go on"))],
+    ["a two-digit number that changed (Step 12 of 20 to Step 13 of 20)", (page: Page) => page.evaluate(() => void ((document.querySelector("h1") as HTMLElement).textContent = "Step 13 of 20"))],
   ] as const) {
     test(`given ${what}, then the snapshot fails as changed and names the file`, async ({ browser, browserName }) => {
       if (!sample) throw new Error("no sample");

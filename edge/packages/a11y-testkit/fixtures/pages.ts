@@ -8,6 +8,8 @@ export interface AssetIntegrity {
   readonly site: string;
   readonly accent: string;
   readonly trap: string;
+  readonly form: string;
+  readonly chat: string;
 }
 
 export interface FixturePage {
@@ -29,6 +31,10 @@ const head = (title: string, assets: AssetIntegrity, extra = "") => `<head>
 <link rel="stylesheet" href="/assets/site.css" integrity="${assets.site}">
 <script src="/assets/accent.js" integrity="${assets.accent}"></script>${extra}
 </head>`;
+
+/** The deferred scripts of the form and chat fixtures. */
+export const formScript = (assets: AssetIntegrity) => `\n<script src="/assets/form.js" integrity="${assets.form}" defer></script>`;
+export const chatScript = (assets: AssetIntegrity) => `\n<script src="/assets/chat.js" integrity="${assets.chat}" defer></script>`;
 
 /** The deferred script of the focus-trap fixture. */
 export const trapScript = (assets: AssetIntegrity) => `\n<script src="/assets/trap.js" integrity="${assets.trap}" defer></script>`;
@@ -87,3 +93,103 @@ export const CLEAN_BODY = `<p>Some text with an <a id="inline" href="/">inline l
 <p><button class="button" id="press" type="button">Press</button></p>
 <p><label for="name">Your name</label> <input class="input" id="name" type="text" autocomplete="name"></p>
 <pre class="code" id="code" tabindex="0" aria-label="Example code"><code>const message = "a line of code that is wider than a phone screen, so it scrolls";</code></pre>`;
+
+// ------------------------------------------------------------ the form
+
+/** One defect for a form fixture, on both the server's answer and the client (form.js). */
+export type FormDefect = "" | "no-label" | "no-fieldset" | "disabled-submit" | "colour-only" | "no-focus" | "lose-input" | "block-paste" | "block-beforeinput" | "noscript";
+
+export interface FormState {
+  readonly email: string;
+  readonly code: string;
+  /** Field names the server refused. */
+  readonly failed: readonly ("email" | "code")[];
+}
+
+const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+const MESSAGES = { email: ["Email", "Enter an address like name@example.com"], code: ["Sign-in code", "Enter the six digits from your authenticator app"] } as const;
+
+/** The form's markup: blank, or the server's answer to a refused POST (D-123: summary first, values kept). */
+export function formMarkup(defect: FormDefect, state: FormState | null, action = "/form"): string {
+  const failed = state?.failed ?? [];
+  const value = (name: "email" | "code") => {
+    const v = state?.[name] ?? "";
+    return v === "" || (defect === "lose-input" && failed.includes(name)) ? "" : ` value="${escapeHtml(v)}"`;
+  };
+  const marked = (name: "email" | "code") => failed.includes(name) && defect !== "colour-only";
+  const field = (name: "email" | "code", label: string, hint: string, attrs: string) => {
+    const error = marked(name) ? `\n<p class="error" id="${name}-error" data-error>${MESSAGES[name][1]}</p>` : "";
+    const invalid = marked(name) ? ' aria-invalid="true"' : "";
+    const border = failed.includes(name) && defect === "colour-only" ? " error-border" : "";
+    const described = marked(name) ? `${name}-hint ${name}-error` : `${name}-hint`;
+    const labelled = defect === "no-label" && name === "email" ? "" : `<label for="${name}">${label} (required)</label>\n`;
+    const placeholder = defect === "no-label" && name === "email" ? ' placeholder="Email (required)"' : "";
+    return `<div class="field">
+${labelled}<p class="hint" id="${name}-hint" data-hint>${hint}</p>
+<input class="input${border}" id="${name}" name="${name}" ${attrs} required aria-describedby="${described}"${invalid}${value(name)}${placeholder}>${error}
+</div>`;
+  };
+  const summaryBody = failed.length === 0 || defect === "colour-only" ? "" : `<div class="summary" id="error-summary" tabindex="-1"${defect === "no-focus" ? "" : " autofocus"} aria-labelledby="error-summary-title">
+<h2 id="error-summary-title">There is a problem</h2>
+<ul>
+${failed.map((n) => `<li><a href="#${n}">${MESSAGES[n][0]}: ${MESSAGES[n][1]}</a></li>`).join("\n")}
+</ul>
+</div>
+`;
+  const summary = defect === "noscript" && summaryBody !== "" ? `<noscript>${summaryBody}</noscript>\n` : summaryBody;
+  const choices = `<label class="choice"><input id="reply-email" name="reply" type="radio" value="email" checked> By email</label>
+<label class="choice"><input id="reply-none" name="reply" type="radio" value="none"> No reply needed</label>`;
+  const group = defect === "no-fieldset" ? `<div class="field">\n<p>Reply</p>\n${choices}\n</div>` : `<fieldset class="field">\n<legend>Reply (required)</legend>\n${choices}\n</fieldset>`;
+  const disabled = defect === "disabled-submit" ? " disabled" : "";
+  return `${summary}<form class="form" action="${action}" method="post" novalidate data-fixture-form${defect === "" ? "" : ` data-defect="${defect}"`}>
+${field("email", "Email", "We reply to this address.", 'type="email" autocomplete="email"')}
+${field("code", "Sign-in code", "Six digits from your authenticator app.", 'type="text" inputmode="numeric" autocomplete="one-time-code"')}
+${group}
+<p><button class="button" type="submit"${disabled}>Send</button></p>
+</form>`;
+}
+
+/** The fixture Worker's validation: which fields it refuses. */
+export function refusedFields(body: URLSearchParams): ("email" | "code")[] {
+  const out: ("email" | "code")[] = [];
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.get("email") ?? "")) out.push("email");
+  if (!/^[0-9]{6}$/.test(body.get("code") ?? "")) out.push("code");
+  return out;
+}
+
+// ------------------------------------------------------------ the chat
+
+export type ChatMode = "clean" | "every-token" | "partial" | "live-article";
+
+/** The chat's markup: turns, two polite regions (the second only for the two-region defect), the question box. */
+export function chatMarkup(mode: ChatMode, endpoint?: string): string {
+  const chatter = mode === "every-token" ? '\n<p class="status" role="status" id="chatter"></p>' : "";
+  return `<section class="chat" aria-labelledby="chat-title" data-chat="${mode}"${endpoint ? ` data-endpoint="${endpoint}"` : ""}>
+<h2 id="chat-title">Ask the fixture</h2>
+<div id="turns"></div>
+<p class="status" role="status" id="status"></p>${chatter}
+<form class="ask" action="/chat" method="post">
+<div class="field">
+<label for="question">Your question</label>
+<input class="input" id="question" name="question" type="text">
+</div>
+<p><button class="button" type="submit">Ask</button></p>
+</form>
+</section>`;
+}
+
+/** The fixture chat's answer, as the events chat.js plays. */
+export const CHAT_TOOL = "Looked up the profile";
+export const CHAT_PARAGRAPHS = ["The fixture answers in two short paragraphs.", "This is the second one, and it is complete."] as const;
+
+/** The fixture Worker's stream answer: Server-Sent Events, one per line. */
+export function chatStream(): string {
+  const events: object[] = [{ type: "tool", line: CHAT_TOOL }];
+  CHAT_PARAGRAPHS.forEach((p, i) => {
+    if (i > 0) events.push({ type: "token", text: "\n\n" });
+    for (const word of p.split(" ")) events.push({ type: "token", text: word });
+  });
+  events.push({ type: "done" });
+  return events.map((e) => `data: ${JSON.stringify(e)}\n\n`).join("");
+}
