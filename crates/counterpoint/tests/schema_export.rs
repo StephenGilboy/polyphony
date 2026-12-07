@@ -20,7 +20,7 @@ mod schema_export {
     use std::fs;
     use std::path::{Path, PathBuf};
 
-    use counterpoint::{Scope, ScopeSet, ToolManifest, ToolName, ToolResult};
+    use counterpoint::{Scope, ScopeClaims, ScopeSet, ToolManifest, ToolName, ToolResult};
     use schemars::{JsonSchema, schema_for};
 
     const REFRESH: &str =
@@ -36,6 +36,7 @@ mod schema_export {
     fn rendered() -> Vec<(&'static str, String)> {
         vec![
             ("scope.schema.json", render::<Scope>()),
+            ("scope_claims.schema.json", render::<ScopeClaims>()),
             ("scope_set.schema.json", render::<ScopeSet>()),
             ("tool_manifest.schema.json", render::<ToolManifest>()),
             ("tool_name.schema.json", render::<ToolName>()),
@@ -115,7 +116,7 @@ mod schema_export {
         let outcome = export(&dir, write, ci);
         assert_eq!(
             outcome,
-            Ok(Outcome { checked: 5 }),
+            Ok(Outcome { checked: 6 }),
             "{}",
             outcome.as_ref().err().map_or("", String::as_str)
         );
@@ -152,8 +153,8 @@ mod schema_export {
     #[test]
     fn given_matching_files_when_compared_then_it_passes() {
         let s = Scratch::filled("matching");
-        assert_eq!(export(&s.0, false, false), Ok(Outcome { checked: 5 }));
-        assert_eq!(export(&s.0, false, true), Ok(Outcome { checked: 5 }));
+        assert_eq!(export(&s.0, false, false), Ok(Outcome { checked: 6 }));
+        assert_eq!(export(&s.0, false, true), Ok(Outcome { checked: 6 }));
     }
 
     #[test]
@@ -213,13 +214,13 @@ mod schema_export {
         let s = Scratch::new("write");
         let error = export(&s.0, true, false).unwrap_err();
         assert!(
-            error.contains("rewrote 5 schema files; review and commit them"),
+            error.contains("rewrote 6 schema files; review and commit them"),
             "{error}"
         );
         fs::write(s.0.join("scope.schema.json"), "{}\n").unwrap();
         let error = export(&s.0, true, false).unwrap_err();
         assert!(error.contains("rewrote 1 schema files"), "{error}");
-        assert_eq!(export(&s.0, true, false), Ok(Outcome { checked: 5 }));
-        assert_eq!(export(&s.0, false, false), Ok(Outcome { checked: 5 }));
+        assert_eq!(export(&s.0, true, false), Ok(Outcome { checked: 6 }));
+        assert_eq!(export(&s.0, false, false), Ok(Outcome { checked: 6 }));
     }
 }
