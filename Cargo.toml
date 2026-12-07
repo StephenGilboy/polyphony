@@ -12,6 +12,7 @@ publish = false
 # A story that starts using one turns on only the features it needs.
 [workspace.dependencies]
 base64 = { version = "=0.23.1", default-features = false }
+curve25519-dalek = { version = "=5.1.0", default-features = false }
 ed25519-dalek = { version = "=3.0.0", default-features = false }
 hmac = { version = "=0.13.0", default-features = false }
 proptest = { version = "=1.12.0", default-features = false, features = ["std"] }

@@ -1,0 +1,428 @@
+//! CTR-0003: the WASM entry points, run natively. Every entry point takes
+//! JSON text (or plain strings and numbers) and answers with one envelope,
+//! `{"ok": true, "value": ...}` or `{"ok": false, "error": {"type": ...}}`,
+//! whose error is Counterpoint's own. Security scenarios first (D-35).
+
+// Everything sits in a cfg(test) module so the workspace lints treat it as
+// test code (unwrap and panic are allowed only there).
+#[cfg(test)]
+mod entry_points {
+    use counterpoint::{
+        CONTRACT_VERSION, KeyId, MAX_MANIFEST_BYTES, MAX_SIGNED_CLAIMS_BYTES, ScopeClaims,
+        SigningKey, sign,
+    };
+    use counterpoint_wasm::{
+        Bound, Keys, Manifest, assemble, last_used_due, limits, motif_for_binding,
+        signing_input, split, visible_tools,
+    };
+    use proptest::prelude::*;
+    use serde_json::{Value, json};
+
+    const ISSUER: &str = "https://cadence.example.test/mcp";
+    const SUBJECT: &str = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+    const NOW: f64 = 1_765_000_000.0;
+    /// RFC 8032 section 7.1, TEST 1: a published vector, never a real key.
+    const SEED: [u8; 32] = [
+        0x9d, 0x61, 0xb1, 0x9d, 0xef, 0xfd, 0x5a, 0x60, 0xba, 0x84, 0x4a, 0xf4, 0x92, 0xec, 0x2c,
+        0xc4, 0x44, 0x49, 0xc5, 0x69, 0x7b, 0x32, 0x69, 0x19, 0x70, 0x3b, 0xac, 0x03, 0x1c, 0xae,
+        0x7f, 0x60,
+    ];
+    /// RFC 8032 section 7.1, TEST 2's seed: another published vector.
+    const OTHER_SEED: [u8; 32] = [
+        0x4c, 0xcd, 0x08, 0x9b, 0x28, 0xff, 0x96, 0xda, 0x9d, 0xb6, 0xc3, 0x46, 0xec, 0x11, 0x4e,
+        0x0f, 0x5b, 0x8a, 0x31, 0x9f, 0x35, 0xab, 0xa6, 0x24, 0xda, 0x8c, 0xf6, 0xed, 0x4f, 0xb8,
+        0xa6, 0xfb,
+    ];
+
+    fn parse(envelope: &str) -> Value {
+        serde_json::from_str(envelope).unwrap()
+    }
+
+    fn ok(envelope: &str) -> Value {
+        let v = parse(envelope);
+        assert_eq!(v["ok"], json!(true), "{envelope}");
+        assert!(v.get("error").is_none(), "{envelope}");
+        v["value"].clone()
+    }
+
+    fn err(envelope: &str) -> Value {
+        let v = parse(envelope);
+        assert_eq!(v["ok"], json!(false), "{envelope}");
+        assert!(v.get("value").is_none(), "{envelope}");
+        v["error"].clone()
+    }
+
+    fn err_type(envelope: &str) -> String {
+        err(envelope)["type"].as_str().unwrap().to_owned()
+    }
+
+    fn manifest_json(motif: &str, tools: &[(&str, &str)]) -> String {
+        let tools: Vec<Value> = tools
+            .iter()
+            .map(|(name, scope)| {
+                json!({"name": name, "description": "A tool.", "input_schema": {"type": "object"}, "required_scope": scope})
+            })
+            .collect();
+        json!({"motif": motif, "contract": CONTRACT_VERSION.to_string(), "tools": tools}).to_string()
+    }
+
+    fn echo_manifest() -> String {
+        manifest_json("echo", &[("echo.say", "echo:read"), ("echo.write", "echo:write")])
+    }
+
+    fn claims(audience: &str, scopes: &[&str], issued_at: f64, expires_at: f64) -> String {
+        json!({
+            "issuer": ISSUER, "audience": audience, "subject": SUBJECT, "grant": "grant-1",
+            "scopes": scopes, "issued_at": issued_at as u64, "expires_at": expires_at as u64,
+            "request": "req-1",
+        })
+        .to_string()
+    }
+
+    fn public(seed: &[u8; 32]) -> [u8; 32] {
+        SigningKey::from_bytes(KeyId::try_from("k").unwrap(), seed).verifying_key()
+    }
+
+    fn keys_json(pairs: &[(&str, [u8; 32])]) -> String {
+        let pairs: Vec<Value> = pairs
+            .iter()
+            .map(|(kid, key)| json!({"kid": kid, "public_key": key.to_vec()}))
+            .collect();
+        Value::Array(pairs).to_string()
+    }
+
+    fn test_keys() -> Keys {
+        Keys::new(ISSUER, &keys_json(&[("test-1", public(&SEED)), ("test-2", public(&OTHER_SEED))]))
+    }
+
+    /// Claims signed natively by Counterpoint, as Cadence would.
+    fn signed_by(seed: &[u8; 32], kid: &str, claims_json: &str) -> String {
+        let claims: ScopeClaims = serde_json::from_str(claims_json).unwrap();
+        let key = SigningKey::from_bytes(KeyId::try_from(kid).unwrap(), seed);
+        String::from(sign(&claims, &key))
+    }
+
+    // ------------------------------------------------------------ security
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(256))]
+
+        #[test]
+        fn given_any_string_when_passed_to_any_entry_point_then_an_envelope_comes_back_and_nothing_panics(s in any::<String>(), n in any::<f64>()) {
+            let keys = test_keys();
+            let manifest = Manifest::new(&s);
+            let mut bound = Bound::new();
+            let answers = vec![
+                manifest.status(),
+                visible_tools(vec![s.clone()], &s),
+                motif_for_binding(&s),
+                last_used_due(Some(n), n),
+                bound.accept_manifest(&s, &s),
+                bound.visible_tools(&s),
+                bound.route(&s),
+                bound.claims_for_call(&s, &s, n),
+                signing_input(&s, &s),
+                assemble(&s, &s, s.as_bytes()),
+                split(&s),
+                Keys::new(&s, &s).status(),
+                keys.check_signed_payload(&s, &s, n),
+                keys.authorize(&s, &s, n, &manifest, &s),
+            ];
+            for answer in answers {
+                let v: Value = serde_json::from_str(&answer).unwrap();
+                prop_assert!(v["ok"].is_boolean(), "{}", answer);
+            }
+        }
+    }
+
+    #[test]
+    fn given_a_signature_that_verified_and_a_payload_that_fails_a_check_when_checked_then_an_error_and_no_claims()
+     {
+        let keys = test_keys();
+        let cases = [
+            (claims("tonic", &["tonic:read"], NOW, NOW + 30.0), "echo", "WrongAudience"),
+            (claims("echo", &["echo:read"], NOW - 60.0, NOW - 30.0), "echo", "Expired"),
+            (claims("echo", &["echo:read"], NOW + 60.0, NOW + 90.0), "echo", "IssuedInFuture"),
+        ];
+        for (c, audience, want) in cases {
+            let signed = signed_by(&SEED, "test-1", &c);
+            assert_eq!(err_type(&keys.check_signed_payload(&signed, audience, NOW)), want);
+        }
+        let other_issuer = Keys::new(
+            "https://other.example.test/mcp",
+            &keys_json(&[("test-1", public(&SEED))]),
+        );
+        let signed = signed_by(&SEED, "test-1", &claims("echo", &["echo:read"], NOW, NOW + 30.0));
+        assert_eq!(
+            err_type(&other_issuer.check_signed_payload(&signed, "echo", NOW)),
+            "WrongIssuer"
+        );
+    }
+
+    #[test]
+    fn given_signed_claims_whose_kid_the_set_does_not_hold_when_checked_then_unknown_key() {
+        let signed = signed_by(&SEED, "gone", &claims("echo", &["echo:read"], NOW, NOW + 30.0));
+        let e = err(&test_keys().check_signed_payload(&signed, "echo", NOW));
+        assert_eq!(e, json!({"type": "UnknownKey", "detail": "gone"}));
+    }
+
+    #[test]
+    fn given_a_fermata_forget_request_when_checked_then_malformed_claims() {
+        let keys = test_keys();
+        // Another type tag, as D-99's own message type would carry.
+        let parts = split(&signed_by(&SEED, "test-1", &claims("echo", &["echo:read"], NOW, NOW + 30.0)));
+        let sig: Vec<u8> = serde_json::from_value(ok(&parts)["signature"].clone()).unwrap();
+        let payload = "eyJmb3JnZXQiOiJBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBIn0";
+        let sig_b64 = {
+            let v: Value = parse(&assemble(
+                &claims("echo", &["echo:read"], NOW, NOW + 30.0),
+                "test-1",
+                &sig,
+            ));
+            v["value"].as_str().unwrap().rsplit('.').next().unwrap().to_owned()
+        };
+        let forget = format!("forget-request-v1.test-1.{payload}.{sig_b64}");
+        assert_eq!(err_type(&keys.check_signed_payload(&forget, "echo", NOW)), "MalformedClaims");
+        // The right tag, but a forget body instead of claims.
+        let forget = format!("scope-claims-v1.test-1.{payload}.{sig_b64}");
+        assert_eq!(err_type(&keys.check_signed_payload(&forget, "echo", NOW)), "MalformedClaims");
+    }
+
+    #[test]
+    fn given_weak_or_mixed_order_or_duplicate_keys_when_a_key_set_is_built_then_it_is_refused() {
+        let identity = {
+            let mut k = [0u8; 32];
+            k[0] = 1;
+            k
+        };
+        let mixed = (curve25519_dalek::edwards::CompressedEdwardsY(public(&SEED))
+            .decompress()
+            .unwrap()
+            + curve25519_dalek::constants::EIGHT_TORSION[1])
+            .compress()
+            .to_bytes();
+        for (key, why) in [(identity, "identity"), (mixed, "mixed order")] {
+            let e = err(&Keys::new(ISSUER, &keys_json(&[("edge", key)])).status());
+            assert_eq!(e, json!({"type": "WeakVerifyingKey", "detail": "edge"}), "{why}");
+        }
+        let dup = Keys::new(ISSUER, &keys_json(&[("a", public(&SEED)), ("b", public(&SEED))]));
+        assert_eq!(err_type(&dup.status()), "DuplicateKey");
+        assert_eq!(err_type(&Keys::new(ISSUER, "[]").status()), "EmptyKeySet");
+        // A failed set answers every later call with its own error.
+        let weak = Keys::new(ISSUER, &keys_json(&[("edge", identity)]));
+        assert_eq!(err_type(&weak.check_signed_payload("x", "echo", NOW)), "WeakVerifyingKey");
+    }
+
+    #[test]
+    fn given_authorize_when_the_claims_lack_the_scope_or_the_tool_is_not_listed_then_it_is_refused()
+    {
+        let keys = test_keys();
+        let manifest = Manifest::new(&echo_manifest());
+        let read_only =
+            signed_by(&SEED, "test-1", &claims("echo", &["echo:read"], NOW, NOW + 30.0));
+        assert_eq!(
+            ok(&keys.authorize(&read_only, "echo", NOW, &manifest, "echo.say")),
+            Value::Null
+        );
+        assert_eq!(
+            err(&keys.authorize(&read_only, "echo", NOW, &manifest, "echo.write")),
+            json!({"type": "ScopeNotGranted", "detail": "echo:write"})
+        );
+        assert_eq!(
+            err(&keys.authorize(&read_only, "echo", NOW, &manifest, "tonic.ask")),
+            json!({"type": "UnknownTool", "detail": "tonic.ask"})
+        );
+        // authorize re-runs every post-signature check with the time it is given.
+        assert_eq!(
+            err_type(&keys.authorize(&read_only, "echo", NOW + 30.0, &manifest, "echo.say")),
+            "Expired"
+        );
+        let bad = Manifest::new("{");
+        assert_eq!(
+            err_type(&keys.authorize(&read_only, "echo", NOW, &bad, "echo.say")),
+            "MalformedManifest"
+        );
+    }
+
+    #[test]
+    fn given_oversized_input_when_passed_then_the_size_error_names_the_byte_length() {
+        let big = "x".repeat(MAX_MANIFEST_BYTES + 1);
+        assert_eq!(
+            err(&Manifest::new(&big).status()),
+            json!({"type": "ManifestTooLarge", "detail": {"len": MAX_MANIFEST_BYTES + 1}})
+        );
+        let big = "é".repeat(MAX_SIGNED_CLAIMS_BYTES);
+        let len = big.len();
+        assert_eq!(
+            err(&test_keys().check_signed_payload(&big, "echo", NOW)),
+            json!({"type": "ClaimsTooLarge", "detail": {"len": len}})
+        );
+        assert_eq!(
+            err(&signing_input(&big, "test-1")),
+            json!({"type": "ClaimsTooLarge", "detail": {"len": len}})
+        );
+    }
+
+    #[test]
+    fn given_a_time_that_is_not_a_whole_number_of_seconds_in_range_then_time_out_of_range() {
+        for bad in [-1.0, 0.5, f64::NAN, f64::INFINITY, 9_007_199_254_740_992.0] {
+            assert_eq!(err_type(&last_used_due(None, bad)), "TimeOutOfRange", "{bad}");
+            assert_eq!(err_type(&last_used_due(Some(bad), 10.0)), "TimeOutOfRange", "{bad}");
+        }
+        assert_eq!(ok(&last_used_due(None, 9_007_199_254_740_991.0)), json!(true));
+    }
+
+    #[test]
+    fn given_a_signature_that_is_not_64_bytes_when_assembled_then_malformed_claims() {
+        let c = claims("echo", &["echo:read"], NOW, NOW + 30.0);
+        assert_eq!(err_type(&assemble(&c, "test-1", &[0u8; 63])), "MalformedClaims");
+    }
+
+    #[test]
+    fn the_wasm_crate_never_turns_on_serde_jsons_raw_value() {
+        let out = std::process::Command::new(env!("CARGO"))
+            .args([
+                "tree",
+                "--offline",
+                "--locked",
+                "-p",
+                "counterpoint-wasm",
+                "-e",
+                "features,normal",
+                "-i",
+                "serde_json",
+            ])
+            .current_dir(env!("CARGO_MANIFEST_DIR"))
+            .output()
+            .unwrap();
+        let tree = String::from_utf8(out.stdout).unwrap();
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        assert!(tree.contains("serde_json"), "{tree}");
+        assert!(!tree.contains("raw_value"), "{tree}");
+    }
+
+    // ---------------------------------------------------------- acceptance
+
+    #[test]
+    fn given_the_limits_and_contract_version_then_they_are_counterpoints_own() {
+        assert_eq!(
+            parse(&limits()),
+            json!({
+                "max_manifest_bytes": MAX_MANIFEST_BYTES,
+                "max_signed_claims_bytes": MAX_SIGNED_CLAIMS_BYTES,
+                "contract_version": CONTRACT_VERSION.to_string(),
+            })
+        );
+    }
+
+    #[test]
+    fn given_a_manifest_when_parsed_then_it_comes_back_in_counterpoints_shape() {
+        let v = ok(&Manifest::new(&echo_manifest()).status());
+        assert_eq!(v["motif"], json!("echo"));
+        assert_eq!(v["tools"][1]["required_scope"], json!("echo:write"));
+        let e = err(&Manifest::new(&manifest_json("echo", &[("tonic.ask", "echo:read")])).status());
+        assert_eq!(e["type"], json!("ToolOutsideMotif"));
+        assert_eq!(e["detail"], json!({"tool": "tonic.ask", "motif": "echo"}));
+        let e = err(&Manifest::new("{").status());
+        assert_eq!(e, json!({"type": "MalformedManifest", "detail": {"line": 1, "column": 1, "category": "Eof"}}));
+    }
+
+    #[test]
+    fn given_manifests_and_an_oauth_scope_string_when_visible_tools_runs_then_only_granted_tools() {
+        let manifests = vec![echo_manifest(), manifest_json("tonic", &[("tonic.ask", "tonic:read")])];
+        let v = ok(&visible_tools(manifests.clone(), "echo:read tonic:read"));
+        let names: Vec<&str> = v.as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
+        assert_eq!(names, ["echo.say", "tonic.ask"]);
+        assert_eq!(err_type(&visible_tools(manifests.clone(), "echo:read  tonic:read")), "InvalidName");
+        assert_eq!(err_type(&visible_tools(vec!["{".to_owned()], "echo:read")), "MalformedManifest");
+    }
+
+    #[test]
+    fn given_a_binding_name_when_mapped_then_counterpoints_rule_decides() {
+        assert_eq!(ok(&motif_for_binding("MOTIF_ECHO")), json!("echo"));
+        assert_eq!(ok(&motif_for_binding("MOTIF_ECHO_")), json!("echo_"));
+        assert_eq!(err_type(&motif_for_binding("MOTIF_Echo")), "InvalidName");
+        assert_eq!(
+            err(&motif_for_binding("MOTIF_CADENCE")),
+            json!({"type": "ReservedMotif", "detail": "cadence"})
+        );
+    }
+
+    #[test]
+    fn given_bound_motifs_when_routing_and_issuing_claims_then_counterpoints_call_rules_apply() {
+        let mut bound = Bound::new();
+        assert_eq!(ok(&bound.accept_manifest("MOTIF_ECHO", &echo_manifest())), Value::Null);
+        assert_eq!(
+            err_type(&bound.accept_manifest("MOTIF_TONIC", &echo_manifest())),
+            "ManifestMotifMismatch"
+        );
+        assert_eq!(err_type(&bound.accept_manifest("MOTIF_ECHO", &echo_manifest())), "MotifAlreadyBound");
+        assert_eq!(err_type(&bound.accept_manifest("motif_echo", &echo_manifest())), "InvalidName");
+
+        let routed = ok(&bound.route("echo.say"));
+        assert_eq!(routed["motif"], json!("echo"));
+        assert_eq!(routed["tool"]["name"], json!("echo.say"));
+        assert_eq!(err(&bound.route("tonic.ask")), json!({"type": "UnknownTool", "detail": "tonic.ask"}));
+
+        let seen = ok(&bound.visible_tools("echo:read"));
+        assert_eq!(seen.as_array().unwrap().len(), 1);
+
+        let ctx = |scopes: &str| {
+            json!({"issuer": ISSUER, "subject": SUBJECT, "grant": "grant-1", "token_scopes": scopes, "request": "req-1"})
+                .to_string()
+        };
+        let c = ok(&bound.claims_for_call(&ctx("echo:read tonic:read"), "echo.say", NOW));
+        assert_eq!(c["audience"], json!("echo"));
+        assert_eq!(c["scopes"], json!(["echo:read"]), "never another Motif's Scopes");
+        assert_eq!(c["issued_at"], json!(NOW as u64));
+        assert_eq!(c["expires_at"], json!(NOW as u64 + 30));
+        assert_eq!(
+            err(&bound.claims_for_call(&ctx("tonic:read"), "echo.say", NOW)),
+            json!({"type": "ScopeNotGranted", "detail": "echo:read"})
+        );
+        assert_eq!(err_type(&bound.claims_for_call(&ctx("tonic:read"), "tonic.ask", NOW)), "UnknownTool");
+        let extra = json!({"issuer": ISSUER, "subject": SUBJECT, "grant": "grant-1", "token_scopes": "echo:read", "request": "req-1", "admin": true}).to_string();
+        assert_eq!(err_type(&bound.claims_for_call(&extra, "echo.say", NOW)), "MalformedClaims");
+    }
+
+    #[test]
+    fn given_claims_when_signing_input_and_assemble_run_then_the_result_is_counterpoints_own_signed_claims()
+     {
+        let c = claims("echo", &["echo:read"], NOW, NOW + 30.0);
+        let native = signed_by(&SEED, "test-1", &c);
+        let input = ok(&signing_input(&c, "test-1"));
+        assert!(native.starts_with(&format!("{}.", input.as_str().unwrap())));
+        let parts = ok(&split(&native));
+        assert_eq!(parts["kid"], json!("test-1"));
+        assert_eq!(parts["signing_input"], input);
+        let sig: Vec<u8> = serde_json::from_value(parts["signature"].clone()).unwrap();
+        assert_eq!(sig.len(), 64);
+        assert_eq!(ok(&assemble(&c, "test-1", &sig)), json!(native));
+        assert_eq!(
+            ok(&test_keys().check_signed_payload(&native, "echo", NOW)),
+            serde_json::from_str::<Value>(&c).unwrap()
+        );
+    }
+
+    #[test]
+    fn given_a_key_set_when_built_then_its_status_names_the_issuer_and_key_ids() {
+        assert_eq!(
+            ok(&test_keys().status()),
+            json!({"issuer": ISSUER, "kids": ["test-1", "test-2"]})
+        );
+    }
+
+    #[test]
+    fn given_errors_when_serialized_then_each_has_a_type_and_only_its_own_detail() {
+        assert_eq!(err(&split("a.b")), json!({"type": "MalformedClaims", "detail": "not four dot-separated segments"}));
+        assert_eq!(
+            err(&test_keys().check_signed_payload("a.b", "Echo", NOW)),
+            json!({"type": "MalformedClaims", "detail": "not four dot-separated segments"})
+        );
+        let signed = signed_by(&SEED, "test-1", &claims("echo", &["echo:read"], NOW, NOW + 30.0));
+        assert_eq!(
+            err(&test_keys().check_signed_payload(&signed, "Echo", NOW)),
+            json!({"type": "InvalidName", "detail": {"kind": "MotifId", "value": "Echo"}})
+        );
+    }
+}
