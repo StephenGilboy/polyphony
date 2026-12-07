@@ -16,7 +16,6 @@ const VAGUE_LINK_TEXTS: &[&str] = &[
     "here",
     "click here",
     "click",
-    "go",
     "go here",
     "link",
     "this link",
@@ -93,7 +92,7 @@ fn read(content: &[Inline], out: &mut String) {
 
 fn is_vague(text: &str, url: &str) -> bool {
     let folded = fold(text);
-    let words = folded.trim_matches(|c: char| c.is_ascii_punctuation() || c == ' ');
+    let words = folded.trim_matches(|c: char| !c.is_alphanumeric());
     if VAGUE_LINK_TEXTS.contains(&words) {
         return true;
     }
@@ -102,8 +101,9 @@ fn is_vague(text: &str, url: &str) -> bool {
         return true;
     }
     // The URL written without its scheme: no space, a dot, and the start of
-    // the link's own address.
-    let bare = folded.trim_end_matches('/');
+    // the link's own address. A name that is also the domain (`Fly.io` for
+    // `https://fly.io/`) counts as a bare URL: write what it is instead.
+    let bare = folded.trim_end_matches(['/', '.']);
     let address = fold(url.strip_prefix("https://").unwrap_or(url));
     !bare.is_empty() && !bare.contains(' ') && bare.contains('.') && address.starts_with(bare)
 }

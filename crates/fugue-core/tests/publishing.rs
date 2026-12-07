@@ -955,6 +955,21 @@ mod acceptance {
             {"kind": "text", "text": "## D\n\n### E"},
         ]);
         assert!(check_post(&bytes(&v)).is_ok());
+        for (quote, at) in [("#### Too deep", 2), ("### Fine", 2)] {
+            let mut v = post_json();
+            v["blocks"][2]["text"] = json!(quote);
+            let r = check_post(&bytes(&v));
+            if quote == "### Fine" {
+                assert!(r.is_ok(), "quote {quote:?}");
+            } else {
+                let errs = r.unwrap_err();
+                assert_eq!(
+                    errs.iter().map(|e| e.rule).collect::<Vec<_>>(),
+                    vec![Rule::HeadingSkipped]
+                );
+                assert_eq!(errs[0].path, format!("$.blocks[{at}].text"));
+            }
+        }
         let r = check_note(&bytes(&note_json("### Too deep")), &config());
         assert_eq!(rules(r), vec![Rule::HeadingSkipped]);
         assert!(check_note(&bytes(&note_json("## Fine\n\nWords.")), &config()).is_ok());
@@ -972,6 +987,8 @@ mod acceptance {
             "[https://e.example.com/](https://e.example.com/)",
             "[e.example.com/a](https://e.example.com/a)",
             "[www.example.com](https://www.example.com/)",
+            "[\u{201C}here\u{201D}](https://e.example.com/)",
+            "[e.example.com.](https://e.example.com/)",
         ] {
             let mut v = post_json();
             v["blocks"][0]["text"] = json!(text);
@@ -992,12 +1009,20 @@ mod acceptance {
             "[the release notes](https://e.example.com/)",
             "[where the data lives](https://e.example.com/)",
             "[the `fold` function](https://e.example.com/)",
+            "[Go](https://go.dev/)",
         ] {
             let mut v = post_json();
             v["blocks"][0]["text"] = json!(text);
             assert!(check_post(&bytes(&v)).is_ok(), "{text:?}");
         }
         assert_eq!(text_rule("[](https://e.example.com)"), Rule::Empty);
+        let mut v = post_json();
+        v["blocks"][0]["text"] = json!("[](https://e.example.com)");
+        let errs = check_post(&bytes(&v)).unwrap_err();
+        assert_eq!(
+            (errs[0].rule, errs[0].path.as_str()),
+            (Rule::Empty, "$.blocks[0].text")
+        );
     }
 
     #[test]

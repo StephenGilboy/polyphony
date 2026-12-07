@@ -366,14 +366,13 @@ fn blocks(p: &mut Problems, v: &J) -> Option<Vec<Block>> {
 }
 
 /// D-121's content rules for one Block: the heading outline runs across the
-/// Post's Text Blocks; every Text and Quote has its link texts checked.
+/// Post's Text and Quote Blocks, and each has its link texts checked.
 fn content_rules(block: &Block, level: &mut u8) -> Result<(), (Rule, String)> {
     match block {
-        Block::Text { text } => {
+        Block::Text { text } | Block::Quote { text, .. } => {
             heading_outline(text, level)?;
             link_texts(text)
         }
-        Block::Quote { text, .. } => link_texts(text),
         Block::Code { .. } | Block::Prompt { .. } | Block::Poll { .. } => Ok(()),
     }
 }
