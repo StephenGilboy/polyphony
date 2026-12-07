@@ -1,13 +1,15 @@
-//! Rankings and Explanations. Stub: nothing is ranked yet.
+//! Rankings and Explanations.
+
+use std::num::NonZeroU64;
 
 use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::error::{RankingError, Rule};
 use crate::ids::{CriterionId, MustHaveId, OptionId};
-use crate::option::{Options, SetBy};
-use crate::rubric::{Rubric, Score, Weight};
-use crate::score::{Points, Tier, Total};
+use crate::option::{Options, RankOption, SetBy};
+use crate::rubric::{CriterionKind, MustHaveRule, Rubric, Score, Weight};
+use crate::score::{Points, Tier, Total, effective_score};
 use crate::text::{Evidence, Label};
 
 /// The Options in order: by Tier, then Total (highest first), then fewer
@@ -129,18 +131,211 @@ pub struct Explanation {
     pub must_haves: Vec<MustHaveLine>,
 }
 
-/// Ranks Options against a Rubric (stub: an empty Ranking).
-pub fn rank(_rubric: &Rubric, _options: &Options) -> Ranking {
-    Ranking {
-        entries: Vec::new(),
+/// Everything about one Option against one Rubric.
+struct Assessment<'a> {
+    option: &'a RankOption,
+    tier: Tier,
+    total: Total,
+    failed: Vec<MustHaveId>,
+    unknown: Vec<MustHaveId>,
+    missing: Vec<CriterionId>,
+    guesses: u32,
+    lines: Vec<CriterionLine>,
+    must_haves: Vec<MustHaveLine>,
+}
+
+fn assess<'a>(rubric: &Rubric, option: &'a RankOption) -> Assessment<'a> {
+    let weight_sum: u64 = rubric
+        .criteria()
+        .iter()
+        .map(|c| u64::from(c.weight().value()))
+        .sum();
+    let denominator = NonZeroU64::new(5 * weight_sum);
+    let share = |n: u64| denominator.map_or(Total::ZERO, |d| Total::new(n, d));
+    let mut numerator: u64 = 0;
+    let mut missing = Vec::new();
+    let mut guesses: u32 = 0;
+    let mut lines = Vec::new();
+    for c in rubric.criteria() {
+        let weight = c.weight();
+        let w = u64::from(weight.value());
+        let mut line = CriterionLine {
+            criterion: c.id().clone(),
+            kind: CriterionKindName::Judged,
+            weight,
+            points: Points::ZERO,
+            score: None,
+            number: None,
+            contribution: Total::ZERO,
+            evidence: None,
+            guess: false,
+            set_by: None,
+            overrides_agent: false,
+            missing: false,
+        };
+        match c.kind() {
+            CriterionKind::Judged { id, .. } => match effective_score(option, id) {
+                Some((s, overrides)) => {
+                    line.points = Points::judged(s.score());
+                    line.score = Some(s.score());
+                    line.evidence = s.evidence().cloned();
+                    line.guess = s.guess();
+                    line.set_by = Some(s.set_by());
+                    line.overrides_agent = overrides;
+                    if s.guess() && w > 0 {
+                        guesses += 1;
+                    }
+                }
+                None => line.missing = true,
+            },
+            CriterionKind::Numeric {
+                number,
+                zero_at,
+                five_at,
+                ..
+            } => {
+                line.kind = CriterionKindName::Numeric;
+                match option.numbers().get(number) {
+                    Some(n) => {
+                        line.points = Points::numeric(*n, *zero_at, *five_at);
+                        line.number = Some(*n);
+                    }
+                    None => line.missing = true,
+                }
+            }
+        }
+        if line.missing {
+            missing.push(c.id().clone());
+        }
+        let part = w * u64::from(line.points.value());
+        numerator += part;
+        line.contribution = share(part);
+        lines.push(line);
+    }
+    let mut failed = Vec::new();
+    let mut unknown = Vec::new();
+    let mut must_haves = Vec::new();
+    for m in rubric.must_haves() {
+        let result = match m.rule() {
+            MustHaveRule::MinScore { criterion, min } => {
+                match lines.iter().find(|l| &l.criterion == criterion) {
+                    Some(l) if !l.missing => {
+                        if l.points.value() >= 100 * u16::from(min.value()) {
+                            MustHaveResult::Met
+                        } else {
+                            MustHaveResult::Failed
+                        }
+                    }
+                    _ => MustHaveResult::Unknown,
+                }
+            }
+            MustHaveRule::AtLeast { number, value } => match option.numbers().get(number) {
+                Some(n) if n >= value => MustHaveResult::Met,
+                Some(_) => MustHaveResult::Failed,
+                None => MustHaveResult::Unknown,
+            },
+            MustHaveRule::AtMost { number, value } => match option.numbers().get(number) {
+                Some(n) if n <= value => MustHaveResult::Met,
+                Some(_) => MustHaveResult::Failed,
+                None => MustHaveResult::Unknown,
+            },
+        };
+        match result {
+            MustHaveResult::Failed => failed.push(m.id().clone()),
+            MustHaveResult::Unknown => unknown.push(m.id().clone()),
+            MustHaveResult::Met => {}
+        }
+        must_haves.push(MustHaveLine {
+            must_have: m.id().clone(),
+            result,
+        });
+    }
+    let tier = if !failed.is_empty() {
+        Tier::Failing
+    } else if !unknown.is_empty() {
+        Tier::Unknown
+    } else {
+        Tier::Passing
+    };
+    // The Rubric's lists are sorted by id, so these are too; sorting again
+    // keeps the promise even for a Rubric built another way.
+    failed.sort();
+    unknown.sort();
+    missing.sort();
+    Assessment {
+        option,
+        tier,
+        total: share(numerator),
+        failed,
+        unknown,
+        missing,
+        guesses,
+        lines,
+        must_haves,
     }
 }
 
-/// Explains one Option's place (stub: never finds it).
+fn ordered<'a>(rubric: &Rubric, options: &'a Options) -> Vec<Assessment<'a>> {
+    let mut all: Vec<Assessment<'a>> = options
+        .as_slice()
+        .iter()
+        .map(|o| assess(rubric, o))
+        .collect();
+    all.sort_by(|a, b| {
+        b.tier
+            .cmp(&a.tier)
+            .then(b.total.cmp(&a.total))
+            .then(a.guesses.cmp(&b.guesses))
+            .then(a.option.id().cmp(b.option.id()))
+    });
+    all
+}
+
+fn place(i: usize) -> u32 {
+    u32::try_from(i + 1).unwrap_or(u32::MAX)
+}
+
+/// Ranks Options against a Rubric. Total over any checked Rubric and Options:
+/// it never divides by zero and never overflows.
+pub fn rank(rubric: &Rubric, options: &Options) -> Ranking {
+    let entries = ordered(rubric, options)
+        .into_iter()
+        .enumerate()
+        .map(|(i, a)| RankingEntry {
+            place: place(i),
+            option: a.option.id().clone(),
+            label: a.option.label().clone(),
+            tier: a.tier,
+            total: a.total,
+            failed: a.failed,
+            unknown: a.unknown,
+            missing: a.missing,
+            guesses: a.guesses,
+        })
+        .collect();
+    Ranking { entries }
+}
+
+/// Explains one Option's place. `unknown_option` at `$.option` if it isn't
+/// among the Options.
 pub fn explain(
-    _rubric: &Rubric,
-    _options: &Options,
-    _option: &OptionId,
+    rubric: &Rubric,
+    options: &Options,
+    option: &OptionId,
 ) -> Result<Explanation, RankingError> {
-    Err(RankingError::new("$", Rule::UnknownOption))
+    ordered(rubric, options)
+        .into_iter()
+        .enumerate()
+        .find(|(_, a)| a.option.id() == option)
+        .map(|(i, a)| Explanation {
+            option: a.option.id().clone(),
+            label: a.option.label().clone(),
+            place: place(i),
+            tier: a.tier,
+            total: a.total,
+            guesses: a.guesses,
+            criteria: a.lines,
+            must_haves: a.must_haves,
+        })
+        .ok_or_else(|| RankingError::with_sample("$.option", Rule::UnknownOption, option.as_str()))
 }
