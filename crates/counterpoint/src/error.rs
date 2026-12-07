@@ -1,5 +1,8 @@
 //! Why a Counterpoint value was refused.
 
+use schemars::JsonSchema;
+use serde::Serialize;
+
 use crate::ids::{KeyId, MotifId, ToolName};
 use crate::scope::Scope;
 use crate::version::ContractVersion;
@@ -17,7 +20,13 @@ pub const MAX_ECHO_CHARS: usize = 64;
 /// a token or a slice of one must not reach a log. Scope-claim refusals never
 /// carry claim content beyond Motif ids, Scopes and vetted key ids, nor any
 /// payload or key bytes.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+///
+/// On the wire (CTR-0003: the WASM wrapper hands errors to TypeScript) each
+/// error is `{"type": "<Variant>", "detail": ...}`, the detail being what
+/// the variant already holds and nothing more; a variant with nothing has
+/// no detail.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error, Serialize, JsonSchema)]
+#[serde(tag = "type", content = "detail")]
 #[non_exhaustive]
 pub enum CounterpointError {
     /// A name we choose (`MotifId`, `ToolName`, `Verb`, `Scope`, `KeyId`,
@@ -195,7 +204,7 @@ pub enum CounterpointError {
 }
 
 /// What kind of JSON error made a Tool manifest malformed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
 pub enum JsonErrorCategory {
     /// Not valid JSON.
     Syntax,
