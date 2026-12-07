@@ -1,5 +1,6 @@
-// The infra gate step's static checks (INFRA-0002): naming (D-46), where the
-// access module may be called, identical backend and encryption blocks in
+// The infra gate step's static checks (INFRA-0002, INFRA-0005): naming
+// (D-46), where the access module may be called, what an Access policy and
+// application may never hold (INFRA-0005), identical backend and encryption blocks in
 // every root (D-47), no account-private value in the repo (D-06), lock files
 // that agree with tools.table, and a CLI config that installs providers only
 // from the local mirror. Pure functions over file text, plus a CLI.
@@ -29,6 +30,7 @@ export const NAME_ATTRIBUTE = {
   cloudflare_zero_trust_access_application: "name",
   cloudflare_zero_trust_access_policy: "name",
   cloudflare_zero_trust_access_service_token: "name",
+  cloudflare_notification_policy: "name",
 };
 // Their `name` is a hostname Polyphony owns, not a resource name (reviewed).
 export const HOSTNAME_TYPES = new Set(["cloudflare_dns_record", "cloudflare_email_sending_subdomain", "cloudflare_email_routing_dns"]);
@@ -36,8 +38,11 @@ export const HOSTNAME_TYPES = new Set(["cloudflare_dns_record", "cloudflare_emai
 export const UNNAMED_TYPES = new Set(["cloudflare_email_routing_settings"]);
 
 // Templates a module may use; var.component and the storage map's keys are
-// validated against COMPONENT, var.environment against the environments.
-const MODULE_TEMPLATES = ["polyphony-${var.component}-${var.environment}", "polyphony-${each.key}-${var.environment}"];
+// validated against COMPONENT, var.environment against the environments. A
+// fixed lower-case suffix may follow the component, for a module that names
+// more than one thing (the access module's polyphony-accessowner-staging),
+// and the result is still one component.
+const MODULE_TEMPLATE = /^polyphony-\$\{(var\.component|each\.key)\}[a-z0-9]*-\$\{var\.environment\}$/;
 // The shared root's state buckets, one per root: for_each over ROOTS.
 const STATE_BUCKET_TEMPLATE = "polyphony-tfstate-${each.key}";
 
@@ -95,7 +100,7 @@ export function checkNames(files) {
 }
 
 export function nameAllowed(value, place) {
-  if (place.kind === "module") return MODULE_TEMPLATES.includes(value);
+  if (place.kind === "module") return MODULE_TEMPLATE.test(value);
   if (place.kind !== "root" || !ROOTS.includes(place.root)) return false;
   if (place.root === "shared" && value === STATE_BUCKET_TEMPLATE) return true;
   return new RegExp(`^polyphony-${COMPONENT}-${place.root}$`).test(value);
@@ -134,6 +139,45 @@ export function checkModuleCalls(files) {
   for (const m of staging) {
     if (!(byRoot.production ?? new Set()).has(m) && !stagingOnly.has(m)) {
       out.push(finding("same-modules", "infra/roots/staging", `staging calls module ${m}, which production doesn't (only dns and access are staging's own)`));
+    }
+  }
+  return out;
+}
+
+// INFRA-0005: what no Access policy, group or application may hold (no
+// bypass, no everyone, no any valid service token, no Managed OAuth, no
+// preflight bypass), and the lifecycles that keep renewal reviewed.
+const ACCESS_TYPES = new Set(["cloudflare_zero_trust_access_application", "cloudflare_zero_trust_access_policy", "cloudflare_zero_trust_access_group"]);
+const ACCESS_FORBIDDEN = [
+  [/\bdecision\s*=\s*"bypass"/, 'decision = "bypass": Polyphony never bypasses Access (OQ-14)'],
+  [/\beveryone\b/, "everyone: a policy admits named identities or tokens only"],
+  [/\bany_valid_service_token\b/, "any_valid_service_token: every token on a shared account would get in"],
+  [/\boauth_configuration\b/, "oauth_configuration: Managed OAuth would answer Polyphony's own OAuth metadata and 401s (OQ-14)"],
+  [/\boptions_preflight_bypass\s*=\s*true\b/, "options_preflight_bypass = true: no request skips Access"],
+];
+const GENERATION_TRIGGER = "[terraform_data.generation[each.key]]";
+
+export function checkAccess(files) {
+  const out = [];
+  for (const f of files) {
+    if (!f.path.endsWith(".tf")) continue;
+    const text = stripComments(f.text);
+    if (/\bprevent_destroy\s*=\s*false\b/.test(text)) out.push(finding("access", f.path, "prevent_destroy = false is not allowed: leave it out or set it true"));
+    for (const b of blocks(text)) {
+      if (b.type !== "resource") continue;
+      const [type, label] = b.labels;
+      const where = `${f.path}:${b.line} ${type}.${label}`;
+      if (ACCESS_TYPES.has(type)) for (const [re, why] of ACCESS_FORBIDDEN) if (re.test(b.body)) out.push(finding("access", where, why));
+      const life = blocks(b.body).find((x) => x.type === "lifecycle");
+      const la = life ? attributes(life.body) : {};
+      if (type === "cloudflare_zero_trust_access_application" && la.prevent_destroy !== "true") {
+        out.push(finding("access", where, "the Access application needs lifecycle { prevent_destroy = true }: its audience tag is what the Workers check"));
+      }
+      if (type === "cloudflare_zero_trust_access_service_token") {
+        if ((la.replace_triggered_by ?? "").replace(/\s+/g, "") !== GENERATION_TRIGGER) out.push(finding("access", where, `a token's only replace_triggered_by is ${GENERATION_TRIGGER} (renewal through a reviewed generation bump)`));
+        if (la.create_before_destroy !== "true") out.push(finding("access", where, "a token needs create_before_destroy = true, so a renewal never leaves a gap"));
+        if ("prevent_destroy" in la) out.push(finding("access", where, "no prevent_destroy on a token: it would make renewal impossible; infra-apply.sh guards replacement"));
+      }
     }
   }
   return out;
@@ -315,6 +359,7 @@ export function checkTree(repo, cliConfigPath) {
   const findings = [
     ...checkNames(tf),
     ...checkModuleCalls(tf),
+    ...checkAccess(tf),
     ...checkBackends(tf, rootDirs),
     ...checkPrivate(hcl.filter((f) => !f.path.endsWith(".terraform.lock.hcl"))),
     ...checkLocks(locks, toolsTable, tf.filter((f) => placeOf(f.path).kind === "root")),
