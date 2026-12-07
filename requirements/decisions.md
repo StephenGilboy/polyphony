@@ -811,3 +811,20 @@ INFRA-0001's run (2026-12-07, `infra/spikes/route-precedence/FINDING.md`) confir
 - `workers_dev: false` and `preview_urls: false` on every Polyphony Worker, so the routed host is the only way in (as D-46).
 *Why:* the MCP URL is the token audience, so the routes must be settled before Fermata and Overture choose URLs. A lost request is a silent failure on someone else's server; an over-match is a loud 404 in our own code with a test behind it.
 *Alternatives:* the exact form (rejected: it silently drops requests with a query string, and needs an extra route for every bare prefix such as `/oauth`); `mcp.stephengilboy.com` for Cadence and Fermata (OQ-08's fallback, not needed: precedence works on the apex, and one host keeps the discovery URLs simple).
+
+## 2026-12-07 Fugue moderation and the Feed
+
+### D-131 Harassment the safety model can't name is dropped through the sorter [DECIDED 2026-12-07 by Stephen; amends D-114]
+- Workers AI's safety classifier (`@cf/meta/llama-guard-3-8b`) has no category for general harassment: threats and intimidation sit in S2, sexual harassment in S3, hate in S10 (model card and Cloudflare's guardrails page, read 2026-12-07). So D-114's "harassment" can't come from the safety model alone.
+- The sorter's closed output schema gains an optional `harassment` flag. A flagged Response is never Collected. With `moderation.sorter_harassment_drops` (required config) true, it is Dropped; false, Held. Upstream's sample config sets it true.
+- The drop set always includes S1, S2, S3 and S10 (`check_config` refuses one without them); other categories are config. Upstream's sample adds S4. S11 (self-harm) is never in the drop set (`check_config` refuses it), and a Response the safety model flags S11 is Held whatever the sorter says (spam or harassment), so a person in distress reaches a human; a muted sender is still dropped without a model call.
+- D-114's evaluation set gains harsh-but-civil criticism aimed at the Owner's work as must-keep cases for the harassment flag; a release that drops any of them fails, as before.
+*Why:* Stephen wants harassment dropped on the floor like hate. The must-keep cases are what stop "harassment" from eating blunt critics.
+*Alternatives:* hold it for Stephen to see (he chose drop); a custom Llama Guard category (unproven on Workers AI; FUG-0006 may still test it).
+
+### D-132 An edited Post goes back into the Feed only when its edit says so [DECIDED 2026-12-07 by Stephen; mechanics PROPOSED; amends D-116]
+- Feed items are ordered by a **feed time**, not by `published`. A new Post enters the Feed once, at publish.
+- Saving a revision offers **push to feed**; the publish command's default comes from required Owner config (`feed.push_edits_default`, on or off), and the Owner can override it for each edit. A pushed revision enters the Feed once more, at its own feed time; an unpushed one changes the Post in place and an agent's cursor doesn't see it again.
+- The Post index entry records which revision last entered the Feed and when, so the choice is signed with the index and checked in `fugue-core`. A feed time can't be set later than now or earlier than the last entry, so a back- or future-dated edit can't jump the cursor or pin itself to the top.
+*Why:* Stephen's words: "so it isn't stuck one way or the other". Typo fixes shouldn't ping every follower; real updates should be able to.
+*Alternatives:* edits never re-enter (an update nobody sees); every edit re-enters (noise).
