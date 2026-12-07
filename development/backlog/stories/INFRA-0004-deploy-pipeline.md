@@ -19,7 +19,7 @@ paths:
   - development/live/hook/**
   - development/runbooks/deploy.md
   - development/scripts/repo-settings/**
-depends_on: [INFRA-0002, INFRA-0003]
+depends_on: [INFRA-0002, INFRA-0003, ACC-0001]   # ACC-0001 first: both edit check.yml; FU-217 then moves a11y to its own job
 decisions: [D-46, D-47, D-15, D-20, D-33, D-37, D-06, D-35, D-42]
 blocked_by_oq: []
 acceptance:

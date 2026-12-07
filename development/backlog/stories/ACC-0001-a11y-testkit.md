@@ -18,6 +18,7 @@ paths:
   - development/scripts/lib/browsers.table
   - edge/.oxlintrc.json
   - development/backlog/followups.md
+  - .github/workflows/check.yml
 depends_on: [PLAT-0002, INFRA-0002]
 decisions: [D-120, D-121, D-124, D-86, D-88, D-30, D-32, D-35, D-45, D-47]
 blocked_by_oq: []
@@ -62,7 +63,7 @@ Give every story that builds a page or view one tested, shared way to prove D-12
 - Playwright's WebKit on Linux moves focus with Tab differently from Safari's defaults; the plan confirms the keyboard walk holds there or runs it on Chromium and Firefox only.
 - Forced-colours emulation is checked in each engine at plan time; where an engine lacks it, that mode runs on Chromium only.
 - The story is large; the plan may split the no-browser layer (contrast table, html-validate) into its own story.
-- The check workflow has a 30-minute limit; the plan measures the step and, if three engines in one step don't fit, proposes a separate job (which then needs ordering against INFRA-0004, which owns `.github/workflows/**`).
+- The check workflow had a 30-minute limit. With three engines run twice (the nested offline proof), the job took about 27 minutes, so this story raises the limit to 45 minutes to keep headroom for the Rust crates landing alongside it; splitting a11y into its own job is FU-217, for INFRA-0004.
 - The Motif template's view wiring is MUI-0001's, which depends on this story.
 - The focus token's shape follows D-124: two rings, page colour inside accent, Stephen's pick.
 
