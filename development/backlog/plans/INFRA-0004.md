@@ -252,6 +252,18 @@ Tests come first. Every scenario uses stubs and runs offline in the gate's `suit
 ## Changes during build
 Applied the round-2 reviewer's three notes: the agent token gets Actions write, and D-172 says what that allows; `production-plan` and the bootstrap check `drift.yml` is enabled; D-172's drift sentence covers the settings only; D-170's cost line names `staging-live`'s Owner sign-in, and `staging-live` derives only the TOTP secret.
 
+Found while building (none changes intent, a trust boundary or an acceptance line):
+1. **Secrets with the code.** The guard (`environments/**`, not this story's) has no secrets-file flag for `versions upload`. So a Worker is deployed with `deploy --env <env> --tag <sha>`; missing generated secrets then go in with `secret bulk` (a 0600 file, removed at once), which makes an untagged version, so the tagged code is deployed again. One run still ends with the tag live, and a second changes nothing.
+2. **The live tag** is read through Cloudflare's API (deployments, then the version's `workers/tag`), since the guard allows no `versions list` or `deployments status`.
+3. **Promotion data.** Main's history comes from GitHub's commits API (the newest 100 commits on `main`) rather than `git merge-base`, so the rule needs no particular checkout.
+4. **Production's TOTP secret and backup codes** are kept as `production` environment secrets (behind the approval), so a re-run of the bootstrap can tell they exist, and the Worker story that signs the Owner in can put them (FU-270). Staging's stay derived and unstored (D-170).
+5. **The a11y job (FU-217).** `check.yml` has three jobs: `gate` (every offline step but a11y, listed with `--only`, since `check.sh` isn't this story's), `a11y`, and `check`, which needs both, runs `if: always()` and fails unless both succeeded. The required check keeps its name, and a gate test keeps the two lists covering `check.sh --list`.
+6. **Permission names.** The token specs use Cloudflare's API names ("Write"), not the dashboard's "Edit"; a name the account doesn't list fails the run, naming it.
+7. **Passphrase rotation** (Approach 8.9's last sentence) isn't in the bootstrap: a new passphrase would leave existing state unreadable. Filed as FU-272 (OPS-0007).
+8. **The drift check** doesn't repeat FU-105's bound-name check; the deploy does it before each Worker deploy.
+9. `workflow_dispatch` and `schedule` are allowed only in `deploy.yml` and `drift.yml`. ACC-0003/ACC-0004 extend the list for their scheduled workflows (D-126).
+10. The deployment-approval patterns join the hygiene check's existing `workflow-merge-automation` rule.
+
 ## Plan review
 <!-- The Plan reviewer writes here: round, verdict (APPROVE / CHANGES / ESCALATE), numbered findings, date. Keep earlier rounds. -->
 
