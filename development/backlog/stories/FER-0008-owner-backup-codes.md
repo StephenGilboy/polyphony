@@ -14,14 +14,15 @@ paths:
   - edge/workers/fermata/src/shell/owner_backup/**
   - edge/workers/fermata/test/owner_backup/**
   - edge/workers/fermata/migrations/*_owner_backup_codes.sql
-depends_on: [FER-0007]
-decisions: [D-34, D-36, D-06, D-25, D-30, D-32, D-35]
+depends_on: [FER-0007, ACC-0002]
+decisions: [D-34, D-36, D-06, D-25, D-30, D-32, D-35, D-120, D-123]
 blocked_by_oq: []
 acceptance:
   - "Given a Pending owner grant, when an unused backup code is entered instead of a TOTP code, then the Grant is released and the code is marked spent"
   - "Given a backup code is used, when it is accepted, then the Owner is emailed at once with the number of codes left and owner_backup_code_used is in the Audit log"
   - "Given the Owner enters a valid TOTP code, when a new backup set is generated, then ten codes are shown once and every code from the old set stops working"
   - "Given a backup set exists, when Fermata stores it, then only keyed hashes are stored"
+  - "the code form is a native labelled field with autocomplete one-time-code that accepts paste and password managers; a wrong code shows an error summary that takes focus and names the field, and the page passes the a11y testkit (D-123, 3.3.8)"
 security:
   - "Given a backup code was already spent, when it is entered again, then it is refused, counts as a failure, and the Owner is alerted"
   - "Given an attacker with the Owner's inbox, when they guess backup codes, then wrong backup codes count toward the same per-Owner lockout as wrong TOTP codes"
