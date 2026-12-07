@@ -85,6 +85,21 @@ Each term belongs to a bounded context (D-31): Contract (Counterpoint), Gateway 
 | **Try-your-own** | `arpeggio.rank` | Ranking a Rubric and Options the caller sends in the call. Nothing is stored. |
 | **Open-source line** | `ABOUT` | The fixed sentence and repository link on every public answer (D-75). |
 
+## Site
+
+Overture's words (D-31, D-80 to D-89).
+
+| Term | Code identifier | Meaning |
+| --- | --- | --- |
+| **Home page** | | `/`. Leads with connecting your own agent; the chat is the fallback (D-80). |
+| **Connection page** | | `/connect`. The MCP URL, per-client steps, the Scopes that exist and how the lockdown works, with the Public Tools read live (OVT-0004). |
+| **Markdown twin** | | The same page as Markdown, for agents, built from the same page model as the HTML (D-80). |
+| **Chat** | | `/chat`. A browser conversation with a Workers AI model that reads Public Tools through PublicChat (D-82). |
+| **Chat session** | `ChatSession` | What passing Turnstile once gives a chat visitor: a short-lived signed `__Host-overture-chat` cookie. Not a Grant, and carries no Scopes (D-83). |
+| **PublicChat** | `PublicChat` | Cadence's RPC entrypoint for Overture, whose Scope set is always the Public scope (D-82). |
+| **Model list** | `MODEL_LIST` | The models the chat offers: callable Workers AI models and disabled entries for other providers (D-85). |
+| **Daily cap** | `DailyCap` | The per-model limit on chat requests and tokens per day, held in a Durable Object counter (D-29, D-83). |
+
 ## Process
 
 | Term | Meaning |
