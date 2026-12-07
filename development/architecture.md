@@ -70,7 +70,7 @@ Bounded contexts and their language are in D-31. Every Worker is a functional co
 | Overture | Connection page, chat, Fugue's reading pages and feeds (D-117) | none of its own | Fermata, Cadence, Workers AI |
 | Arpeggio | Boards: Rubrics, Options, Criterion scores, Visibility | its own D1; only the Owner writes, try-your-own calls store nothing (D-71, D-72) | none; never fetches |
 | Antiphon | Messages, Triage, Vocabulary, Known and Blocked senders, Notifications | its own D1; a Queue for Triage and Notifications; a Durable Object counter for the triage cap and flood mode (D-93, D-97) | Workers AI (no Tools), Email Service bound to the Owner's address only (D-94); called by Fermata to forget a Subject (D-99) |
-| Fugue | Posts, Notes, Responses, Reactions, Votes, Dispositions, muted senders | its own KV or R2 for signed Post versions and the Index, published from a private content source (D-112); its own D1 for Notes, Responses, Reactions and Votes; a Queue for moderation; a Durable Object counter for the moderation cap (D-114) | Workers AI (no Tools, two models), Email Service bound to the Owner's address only (D-115); called by Fermata to forget a Subject (D-118) |
+| Fugue | Posts, Notes, Responses, Reactions, Votes, Dispositions, muted senders | its own KV or R2 for signed Post versions and the Post index, published from a private content source (D-112); its own D1 for Notes, Responses, Reactions and Votes; a Queue for moderation; a Durable Object counter for the moderation cap (D-114) | Workers AI (no Tools, two models), Email Service bound to the Owner's address only (D-115); called by Fermata to forget a Subject (D-118) |
 
 IDs cross context boundaries; aggregates don't.
 

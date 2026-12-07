@@ -4,12 +4,12 @@ context: Gateway
 epic: FUG
 title: Cadence's PublicChat methods for Fugue - a read-only reader for pages and the click-only writes
 type: edge
-wave: null   # after FUG-0005 and OVT-0003
+wave: null   # after FUG-0005, OVT-0003 and CTR-0005
 branch: story/FUG-0012-publicchat-for-fugue
 model_tier: top
 paths:
   - edge/workers/cadence/**
-depends_on: [FUG-0005, OVT-0003]
+depends_on: [FUG-0005, OVT-0003, CTR-0005]
 decisions: [D-04, D-37, D-38, D-82, D-83, D-91, D-97, D-113, D-117]
 blocked_by_oq: []
 acceptance:

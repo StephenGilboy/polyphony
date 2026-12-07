@@ -2,7 +2,7 @@
 
 The ubiquitous language of Polyphony. Use these words, and the code identifiers beside them, in code, tests, docs and commit messages. A story that adds a concept adds its word here in the same PR. Where two meanings could collide, both are listed.
 
-Each term belongs to a bounded context (D-31): Contract (Counterpoint), Gateway (Cadence), Access (Fermata), Profile (Tonic), Ranking (Arpeggio), Contact (Antiphon), Site (Overture).
+Each term belongs to a bounded context (D-31): Contract (Counterpoint), Gateway (Cadence), Access (Fermata), Profile (Tonic), Ranking (Arpeggio), Contact (Antiphon), Publishing (Fugue), Site (Overture).
 
 ## Systems (the music names)
 

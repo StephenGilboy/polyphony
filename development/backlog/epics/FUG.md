@@ -44,7 +44,7 @@ The Worker stories share `edge/workers/motif-fugue`, so they run one after anoth
 | FUG-0007 | Stephen's Tools: Responses, featuring, muting, Notes and the daily Digest | top | FUG-0006, CTR-0005 |
 | FUG-0008 | Views: the post view and the responses view as MCP Apps | top | FUG-0009, MUI-0001, CTR-0008 |
 | FUG-0009 | Retention, the daily purge and Fugue's side of Forget me | top | FUG-0007 |
-| FUG-0012 | Cadence's PublicChat methods for Fugue: a read-only reader for pages and the click-only writes | top | FUG-0005, OVT-0003 |
+| FUG-0012 | Cadence's PublicChat methods for Fugue: a read-only reader for pages and the click-only writes | top | FUG-0005, OVT-0003, CTR-0005 |
 | FUG-0010 | Overture's reading pages, feeds and robots.txt | top | FUG-0012, OVT-0007, OVT-0008 |
 | FUG-0011 | Fugue behind Cadence on staging, deployed by the pipeline, with live checks | top | FUG-0004, FUG-0008, FUG-0010, CAD-0003, OPS-0003, FER-0007 |
 
@@ -102,5 +102,5 @@ B15 (reader to Fugue) and B16 (Fugue to every Visitor), both added to `developme
 - A comment box, or any web form that posts text without the chat's send card (D-117).
 - Email or any message to a reader (D-115).
 - Threads of Responses to Responses. Readers answer Stephen, not each other.
-- Images in Posts, push to agents (FU-173), syndication to other networks (FU-174), Image and Board Blocks (FU-175).
+- Push to agents (FU-173), syndication to other networks (FU-174), Image and Board Blocks (FU-175).
 - What Stephen writes. Posts live in his private content source; Notes and Responses in production D1; never this repo (D-06, D-112).
