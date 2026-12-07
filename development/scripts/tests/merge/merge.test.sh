@@ -1,0 +1,539 @@
+#!/usr/bin/env bash
+# PLAT-0004 scenarios for review-and-merge.sh, against throwaway repos with a
+# bare origin and a stub `gh`. Security scenarios first (D-35), then
+# acceptance. Every refusal also checks that nothing was written to GitHub.
+# Usage: merge.test.sh [scenario-name ...]
+set -euo pipefail
+# shellcheck source=development/scripts/tests/merge/lib.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+
+widen_story() {
+    replace_in "$STORY_REL" "  - tools/*.txt" "  - tools/*.txt
+  - $1"
+    commit_all "backlog(TST-0001): story updated from approved plan"
+}
+
+dry() {
+    publish "${1:-7}"
+    run_merge --dry-run "${1:-7}"
+}
+
+# payload_of <METHOD>: the JSON file the stub saved for that write.
+payload_of() {
+    local n
+    n="$(grep -nE "^$1 " "$GH_LOG" | head -1 | cut -d: -f1)"
+    printf '%s' "$GH_LOG.$n"
+}
+
+json_get() {
+    python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$1" "$2"
+}
+
+# ------------------------------------------------------------------ security
+
+security_given_a_branch_that_edits_outside_its_paths_when_it_is_merged_then_each_file_is_named() {
+    new_world scope
+    good_branch
+    put docs/x.md "new"
+    put other/o.txt "changed"
+    g mv other/p.txt elsewhere/p.txt 2>/dev/null || { mkdir -p elsewhere; g mv other/p.txt elsewhere/p.txt; }
+    commit_all "feat(TST-0001): wandering"
+    given "a branch that adds, edits and moves files outside its story's paths"
+    when "it is merged"
+    dry
+    then_ "it is refused naming the new file, the edited file, and both halves of the move"
+    expect_refused 'docs/x\.md' 'other/o\.txt' 'elsewhere/p\.txt' 'other/p\.txt'
+}
+
+security_given_a_branch_that_widens_its_paths_after_its_first_code_commit_when_it_is_merged_then_the_frozen_scope_applies() {
+    new_world frozen
+    start_branch
+    step_plan
+    step_approve
+    step_tests
+    step_code
+    widen_story 'docs/**'
+    put docs/x.md "late"
+    commit_all "feat(TST-0001): uses the widened scope"
+    step_notes
+    given "a branch that adds docs/** to its paths after it started writing code"
+    when "it is merged"
+    dry
+    then_ "the scope is the one frozen before the first code commit, and docs/x.md is refused"
+    expect_refused 'docs/x\.md'
+}
+
+security_given_a_changed_path_with_glob_characters_or_a_different_case_when_the_scope_is_checked_then_it_is_a_violation() {
+    new_world chars
+    good_branch
+    put 'src/we?rd.txt' "q"
+    put 'src/a*b.txt' "s"
+    put 'src/[x].txt' "b"
+    put 'SRC/upper.txt' "u"
+    put 'Tools/a.txt' "t"
+    commit_all "feat(TST-0001): odd names"
+    given "files named with ? * [ ] or differing from an allowed folder only in case"
+    when "the scope is checked"
+    dry
+    then_ "each is a violation"
+    expect_refused 'we\?rd' 'a\*b' '\[x\]' 'SRC/upper' 'Tools/a'
+}
+
+security_given_a_pr_title_naming_another_story_than_the_plan_it_changes_when_it_is_merged_then_it_is_refused() {
+    new_world identity
+    good_branch
+    given "a PR titled for a story that does not exist"
+    PR_TITLE='chore(OTH-0009): borrowed scope' dry
+    then_ "it is refused naming the id"
+    expect_refused 'OTH-0009'
+    given "a PR whose branch changes a second story's plan"
+    put development/backlog/plans/TST-0002.md "x"
+    commit_all "plan(TST-0002): sneaky"
+    dry
+    then_ "it is refused: exactly one plan may change"
+    expect_refused 'plan'
+}
+
+security_given_tests_or_code_before_the_plans_approve_when_it_is_merged_then_it_is_refused() {
+    new_world order
+    start_branch
+    step_plan
+    step_tests
+    step_approve
+    step_code
+    step_notes
+    given "tests committed before the commit that records APPROVE"
+    when "it is merged"
+    dry
+    then_ "it is refused naming the commit that came first"
+    expect_refused 'before.*APPROVE|APPROVE.*before'
+
+    new_world samecommit
+    start_branch
+    step_plan
+    put_plan "$GOOD_APPROVE"
+    put src/a.test.txt "t"
+    commit_all "test(TST-0001): approve and test in one commit"
+    step_notes
+    given "tests committed in the same commit as the APPROVE"
+    dry
+    then_ "it is refused"
+    expect_refused 'before.*APPROVE|APPROVE.*before'
+
+    new_world changes
+    start_branch
+    step_plan
+    put_plan "### Round 1: CHANGES (2026-12-07)"
+    commit_all "plan(TST-0001): review"
+    step_tests
+    step_notes
+    given "code committed while the plan's last verdict is CHANGES"
+    dry
+    then_ "it is refused"
+    expect_refused 'CHANGES'
+}
+
+security_given_a_merge_commit_from_another_branch_or_an_ambiguous_verdict_when_it_is_merged_then_it_is_refused() {
+    new_world mergecommit
+    good_branch
+    g checkout -q -b side main
+    put side.txt "s"
+    commit_all "side work"
+    g checkout -q claude/tst
+    g merge -q --no-ff --no-edit side >/dev/null
+    given "a branch that merges in another unmerged branch"
+    dry
+    then_ "it is refused, since the merge hides the order"
+    expect_refused 'merge commit'
+
+    new_world ambiguous
+    start_branch
+    step_plan
+    put_plan "### Round 1: APPROVE or CHANGES (2026-12-07)"
+    commit_all "plan(TST-0001): muddled"
+    step_tests
+    step_notes
+    given "a verdict line holding two verdict words"
+    dry
+    then_ "it is refused as ambiguous"
+    expect_refused 'ambiguous'
+}
+
+security_given_a_change_to_requirements_without_the_owners_approval_of_the_head_when_it_is_merged_then_it_is_refused() {
+    new_world requirements
+    start_branch
+    step_plan
+    step_approve
+    widen_story 'requirements/decisions.md'
+    step_tests
+    put requirements/decisions.md "### D-21 Changed [DECIDED]"
+    commit_all "docs(TST-0001): a decision"
+    step_notes
+    local owner_ok='[{"state":"APPROVED","user":{"login":"octo"},"commit_id":"@HEAD@"}]'
+    given "a PR that changes requirements/ with no review"
+    dry
+    then_ "it is refused naming requirements/"
+    expect_refused 'requirements/'
+    given "an owner review on an older commit"
+    REVIEWS_JSON='[{"state":"APPROVED","user":{"login":"octo"},"commit_id":"deadbeef"}]' dry
+    expect_refused 'requirements/'
+    given "an approval by someone who is not the owner"
+    REVIEWS_JSON='[{"state":"APPROVED","user":{"login":"mallory"},"commit_id":"@HEAD@"}]' dry
+    expect_refused 'requirements/'
+    given "a review by the owner that only comments"
+    REVIEWS_JSON='[{"state":"COMMENTED","user":{"login":"octo"},"commit_id":"@HEAD@"}]' dry
+    expect_refused 'requirements/'
+    given "the owner approving their own PR"
+    PR_USER=octo REVIEWS_JSON="$owner_ok" dry
+    expect_refused 'requirements/'
+    given "the owner approving the current head of someone else's PR"
+    REVIEWS_JSON="$owner_ok" dry
+    then_ "the requirements gate passes"
+    expect_rc 0
+}
+
+security_given_a_failing_pending_missing_or_foreign_check_when_it_is_merged_then_it_is_refused() {
+    new_world ci
+    good_branch
+    local case
+    for case in "failure github-actions check" "- github-actions check" "success some-app check" "success github-actions other-job" "cancelled github-actions check"; do
+        # shellcheck disable=SC2086 # the three words are separate arguments
+        CHECKS_JSON="$(checks_json $case)"
+        export CHECKS_JSON
+        given "a check run: $case"
+        dry
+        then_ "it is refused naming check"
+        expect_refused 'check'
+    done
+    CHECKS_JSON='{"total_count":0,"check_runs":[]}'
+    export CHECKS_JSON
+    given "no check run at all"
+    dry
+    expect_refused 'check'
+    CHECKS_JSON='{"total_count":2,"check_runs":[{"name":"check","status":"completed","conclusion":"success","app":{"slug":"github-actions"}},{"name":"other","status":"completed","conclusion":"failure","app":{"slug":"github-actions"}}]}'
+    given "check green but another run failed"
+    dry
+    expect_refused 'other'
+}
+
+security_given_notes_with_a_session_link_an_email_or_a_rule_line_or_a_bad_trailer_when_the_message_is_built_then_it_is_refused() {
+    local bad
+    for bad in 'see https://claude.ai/code/session_x for more' 'ask someone@example.invalid about it' '---'; do
+        new_world "notes"
+        good_branch
+        replace_in "$NOTES_REL" "Because one door" "$bad
+
+Because one door"
+        commit_all "docs(TST-0001): notes"
+        given "PR notes containing: $bad"
+        dry
+        then_ "it is refused and nothing reaches the history"
+        expect_refused 'claude\.ai|email|---'
+        find "$SCRATCH" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+    done
+
+    new_world trailers
+    good_branch
+    given "a commit with a malformed Co-Authored-By trailer"
+    g commit -q --allow-empty -m "$(printf 'feat(TST-0001): x\n\nCo-Authored-By: broken')"
+    dry
+    then_ "it is refused naming the trailer"
+    expect_refused 'trailer'
+    given "a --co-author carrying a second trailer"
+    publish 7
+    run_merge --dry-run --co-author $'Evil <evil@example.invalid>\nSigned-off-by: x' 7
+    expect_refused 'trailer'
+    given "a --co-author that is not Name <address>"
+    run_merge --dry-run --co-author "Plain Name" 7
+    expect_refused 'trailer'
+}
+
+security_given_shell_syntax_in_the_title_or_notes_when_the_script_runs_then_it_is_only_data() {
+    new_world shell
+    good_branch
+    replace_in "$NOTES_REL" "Because one door" '$(touch pwned) `touch pwned2` ; touch pwned3
+
+Because one door'
+    commit_all "docs(TST-0001): notes"
+    given "a PR title and notes holding command substitutions"
+    PR_TITLE='chore(TST-0001): $(touch pwned4) `touch pwned5`; touch pwned6' publish 7
+    run_merge 7
+    then_ "the merge goes ahead with the text as data, and no command ran"
+    expect_rc 0
+    local f
+    for f in pwned pwned2 pwned3 pwned4 pwned5 pwned6; do
+        [[ ! -e "$W/$f" && ! -e "$f" ]] || fail "$f was created: the text was evaluated"
+    done
+    grep -qF '$(touch pwned)' "$(payload_of PUT)" || fail "the notes text is not in the message verbatim"
+}
+
+security_given_the_script_run_inside_ci_when_it_starts_then_it_refuses() {
+    new_world inci
+    good_branch
+    publish 7
+    local v
+    for v in CI GITHUB_ACTIONS; do
+        given "$v set"
+        capture env "$v=true" bash "$MERGE" --repo "$OWNER/$REPO" 7
+        then_ "it refuses before calling GitHub"
+        expect_refused 'CI|workflow'
+        [[ ! -s "$GH_LOG" ]] || fail "gh was called under $v"
+    done
+}
+
+security_given_a_pr_that_is_a_draft_closed_for_another_base_or_from_another_repo_when_it_is_merged_then_it_is_refused() {
+    new_world prstate
+    good_branch
+    given "a draft PR"
+    PR_DRAFT=true dry
+    expect_refused 'draft'
+    given "a closed PR"
+    PR_STATE=closed dry
+    expect_refused 'open|closed'
+    given "a PR into another base"
+    PR_BASE=release dry
+    expect_refused 'base'
+    given "a PR whose head lives in a fork"
+    PR_HEAD_REPO=mallory/demo dry
+    expect_refused 'fork|repo'
+}
+
+# ---------------------------------------------------------------- acceptance
+
+given_a_good_story_branch_when_it_is_dry_run_then_it_prints_the_expected_message_and_writes_nothing() {
+    new_world golden
+    good_branch
+    publish 7
+    given "a story branch with an approved plan, tests first, notes and a green check"
+    when "the script runs with --dry-run"
+    bash "$MERGE" --repo "$OWNER/$REPO" --dry-run 7 >"$WD/out.txt" 2>"$WD/err.txt" || { show "$(cat "$WD/err.txt")"; fail "dry run failed"; }
+    then_ "stdout is exactly the squash message and nothing was written"
+    diff -u "$HERE/golden/message.txt" "$WD/out.txt" || fail "message differs from the golden file"
+    expect_no_writes
+}
+
+given_a_good_story_branch_when_it_is_merged_then_the_pr_is_updated_once_and_squash_merged_with_the_head_sha() {
+    new_world merge
+    good_branch
+    publish 7
+    local sha
+    sha="$(head_sha)"
+    when "the script merges a good PR"
+    run_merge 7
+    expect_rc 0
+    then_ "it patches the PR then squash-merges, in that order, once each"
+    [[ "$(writes_logged)" == "PATCH repos/$OWNER/$REPO/pulls/7
+PUT repos/$OWNER/$REPO/pulls/7/merge" ]] || { show "$(writes_logged)"; fail "unexpected writes"; }
+    local put patch
+    put="$(payload_of PUT)"
+    patch="$(payload_of PATCH)"
+    [[ "$(json_get "$put" merge_method)" == squash ]] || fail "merge_method is not squash"
+    [[ "$(json_get "$put" sha)" == "$sha" ]] || fail "the head sha is not sent"
+    [[ "$(json_get "$put" commit_title)" == "chore(TST-0001): Demo story for the merge script (#7)" ]] || fail "commit_title"
+    [[ "$(json_get "$put" commit_message)" == "$(tail -n +3 "$HERE/golden/message.txt")" ]] || fail "commit_message is not the built message"
+    [[ "$(json_get "$patch" title)" == "chore(TST-0001): Demo story for the merge script (#7)" ]] || fail "PR title"
+    json_get "$patch" body | grep -q 'claude\.ai' && fail "the rebuilt description has a session link"
+    json_get "$patch" body | grep -q '^Intent$' || fail "the rebuilt description has no Intent"
+    json_get "$patch" body | grep -q '^PR: ' && fail "the PR line belongs only in the commit message"
+    true
+}
+
+given_the_merge_api_refuses_when_the_script_merges_then_it_reports_and_does_not_retry() {
+    new_world refused
+    good_branch
+    publish 7
+    GH_WRITE_FAIL=PUT:405 run_merge 7
+    given "GitHub answering 405 to the merge"
+    then_ "the script exits 1 naming 405 and called the merge once"
+    expect_rc 1
+    expect_out '405'
+    [[ "$(grep -c '^PUT ' "$GH_LOG")" == 1 ]] || fail "the merge was retried"
+}
+
+given_the_script_when_it_is_read_then_it_has_no_push_and_no_force() {
+    [[ -f "$MERGE" ]] || fail "review-and-merge.sh does not exist"
+    ! grep -nE 'git +push|--force|-f +(origin|HEAD)|force-with-lease' "$MERGE" || fail "review-and-merge.sh pushes or forces"
+}
+
+given_no_plan_file_or_a_plans_last_review_not_approve_when_it_is_merged_then_it_is_refused() {
+    new_world noplan
+    start_branch
+    step_code
+    given "a branch with no plan file"
+    dry
+    then_ "it is refused naming the plan"
+    expect_refused 'plan'
+
+    new_world lastchanges
+    start_branch
+    step_plan
+    step_approve
+    step_tests
+    put_plan "$GOOD_APPROVE" "### Round 2: CHANGES (2026-12-08)"
+    commit_all "plan(TST-0001): a later review"
+    step_notes
+    given "a plan whose last Plan review is CHANGES"
+    dry
+    then_ "it is refused"
+    expect_refused 'CHANGES|APPROVE'
+}
+
+given_a_re_review_after_code_exists_when_it_is_merged_then_it_passes() {
+    new_world rereview
+    start_branch
+    step_plan
+    step_approve
+    step_tests
+    step_code
+    put_plan "$GOOD_APPROVE" "### Round 2: CHANGES (2026-12-08)"
+    commit_all "plan(TST-0001): re-review CHANGES"
+    put_plan "$GOOD_APPROVE" "### Round 2: CHANGES (2026-12-08)" "### Round 3: APPROVE (2026-12-09)"
+    commit_all "plan(TST-0001): re-review APPROVE"
+    step_notes
+    given "a plan sent back to review after code exists and then approved again"
+    dry
+    then_ "it passes"
+    expect_rc 0
+}
+
+given_a_widening_of_paths_before_the_first_code_commit_when_it_is_merged_then_it_passes() {
+    new_world widen_early
+    start_branch
+    step_plan
+    step_approve
+    widen_story 'docs/**'
+    step_tests
+    put docs/x.md "ok"
+    commit_all "feat(TST-0001): docs"
+    step_notes
+    given "a story updated from the approved plan before any test or code"
+    dry
+    then_ "the widened paths apply"
+    expect_rc 0
+}
+
+given_a_sync_merge_of_main_when_it_is_merged_then_it_passes() {
+    new_world sync
+    good_branch
+    g checkout -q main
+    put main-new.txt "n"
+    commit_all "other work on main"
+    g push -q origin main 2>/dev/null
+    g checkout -q claude/tst
+    g merge -q --no-edit main >/dev/null
+    given "a branch that merged the current main into itself"
+    dry
+    then_ "it passes: the merge brings in only what main already has"
+    expect_rc 0
+}
+
+given_followups_readiness_and_own_files_when_the_branch_changes_them_then_they_are_allowed() {
+    new_world shared
+    good_branch
+    echo "| FU-120 | new | later | open |" >>"$FOLLOWUPS_REL"
+    replace_in "$READINESS_REL" "| 1 | TST-0001 |" "| 1 | TST-0001 changed |"
+    replace_in "$STORY_REL" "wave: 1" "wave: 2"
+    commit_all "backlog(TST-0001): wave"
+    given "a branch that changes a story's wave, regenerates the table and files a follow-up"
+    dry
+    then_ "it passes"
+    expect_rc 0
+
+    new_world shared_bad
+    good_branch
+    replace_in "$READINESS_REL" "intro" "intro edited"
+    commit_all "backlog(TST-0001): hand edit"
+    given "a branch that edits readiness.md outside the generated block"
+    dry
+    then_ "it is refused"
+    expect_refused 'readiness'
+}
+
+given_a_notes_file_with_a_missing_or_empty_required_section_when_it_is_merged_then_it_names_the_section() {
+    local pair heading label
+    for pair in "What was built|What changed" "Why|Why" "How it's tested|Tests" "Deviations from the approved plan|Deviations" "Surprises|Surprises"; do
+        heading="${pair%%|*}"
+        label="${pair##*|}"
+        new_world notes_missing
+        good_branch
+        python3 -I -c '
+import re, sys
+p, h = sys.argv[1], sys.argv[2]
+s = open(p, encoding="utf-8").read()
+s = re.sub(r"(## " + re.escape(h) + r"\n)(.*?)(?=\n## |\Z)", r"\1", s, flags=re.S)
+open(p, "w", encoding="utf-8").write(s)
+' "$NOTES_REL" "$heading"
+        commit_all "docs(TST-0001): notes"
+        given "PR notes whose \"$heading\" section is empty"
+        dry
+        then_ "it is refused naming \"$label\""
+        expect_refused "required section \"$label\""
+        find "$SCRATCH" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+    done
+
+    new_world no_code_review
+    good_branch
+    python3 -I -c '
+import sys
+p = sys.argv[1]
+s = open(p, encoding="utf-8").read()
+open(p, "w", encoding="utf-8").write(s[: s.index("## Code review")])
+' "$NOTES_REL"
+    commit_all "docs(TST-0001): notes without a verdict"
+    given "PR notes with no Code review section"
+    dry
+    then_ "it is refused naming the code review"
+    expect_refused 'Code review'
+
+    new_world code_changes
+    good_branch
+    replace_in "$NOTES_REL" "### Round 1: APPROVE (mid tier, 2026-12-07)" "### Round 1: CHANGES (mid tier, 2026-12-07)"
+    commit_all "docs(TST-0001): review said changes"
+    given "a Code review whose last verdict is CHANGES"
+    dry
+    then_ "it is refused"
+    expect_refused 'Code review'
+}
+
+given_a_title_with_another_type_or_a_non_story_pr_when_it_is_merged_then_it_is_refused_or_uses_the_type() {
+    new_world types
+    good_branch
+    given "a PR title with the type feat"
+    PR_TITLE='feat(TST-0001): x' dry
+    expect_rc 0
+    expect_out '^feat\(TST-0001\): Demo story for the merge script \(#7\)$'
+    given "a PR title with an unknown type"
+    PR_TITLE='wip(TST-0001): x' dry
+    expect_refused 'type'
+    given "a PR that is not a story"
+    PR_TITLE='docs: tidy the readme' dry
+    expect_refused 'not a story'
+}
+
+scenarios=(
+    security_given_a_branch_that_edits_outside_its_paths_when_it_is_merged_then_each_file_is_named
+    security_given_a_branch_that_widens_its_paths_after_its_first_code_commit_when_it_is_merged_then_the_frozen_scope_applies
+    security_given_a_changed_path_with_glob_characters_or_a_different_case_when_the_scope_is_checked_then_it_is_a_violation
+    security_given_a_pr_title_naming_another_story_than_the_plan_it_changes_when_it_is_merged_then_it_is_refused
+    security_given_tests_or_code_before_the_plans_approve_when_it_is_merged_then_it_is_refused
+    security_given_a_merge_commit_from_another_branch_or_an_ambiguous_verdict_when_it_is_merged_then_it_is_refused
+    security_given_a_change_to_requirements_without_the_owners_approval_of_the_head_when_it_is_merged_then_it_is_refused
+    security_given_a_failing_pending_missing_or_foreign_check_when_it_is_merged_then_it_is_refused
+    security_given_notes_with_a_session_link_an_email_or_a_rule_line_or_a_bad_trailer_when_the_message_is_built_then_it_is_refused
+    security_given_shell_syntax_in_the_title_or_notes_when_the_script_runs_then_it_is_only_data
+    security_given_the_script_run_inside_ci_when_it_starts_then_it_refuses
+    security_given_a_pr_that_is_a_draft_closed_for_another_base_or_from_another_repo_when_it_is_merged_then_it_is_refused
+    given_a_good_story_branch_when_it_is_dry_run_then_it_prints_the_expected_message_and_writes_nothing
+    given_a_good_story_branch_when_it_is_merged_then_the_pr_is_updated_once_and_squash_merged_with_the_head_sha
+    given_the_merge_api_refuses_when_the_script_merges_then_it_reports_and_does_not_retry
+    given_the_script_when_it_is_read_then_it_has_no_push_and_no_force
+    given_no_plan_file_or_a_plans_last_review_not_approve_when_it_is_merged_then_it_is_refused
+    given_a_re_review_after_code_exists_when_it_is_merged_then_it_passes
+    given_a_widening_of_paths_before_the_first_code_commit_when_it_is_merged_then_it_passes
+    given_a_sync_merge_of_main_when_it_is_merged_then_it_passes
+    given_followups_readiness_and_own_files_when_the_branch_changes_them_then_they_are_allowed
+    given_a_notes_file_with_a_missing_or_empty_required_section_when_it_is_merged_then_it_names_the_section
+    given_a_title_with_another_type_or_a_non_story_pr_when_it_is_merged_then_it_is_refused_or_uses_the_type
+)
+(($# > 0)) && scenarios=("$@")
+run_suite merge "${scenarios[@]}"

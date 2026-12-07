@@ -236,6 +236,7 @@ security_given_merge_automation_in_any_workflow_step_when_the_gate_runs_then_it_
     when "the hygiene check runs"
     then_ "each fails: nothing merges by itself (a tripwire, backed by the repo settings and ALLOWED_USES)"
     wf_refused workflow-merge-automation ghmerge "$(workflow "" "" "" "      - run: gh pr merge --auto --squash")"
+    wf_refused workflow-merge-automation reviewandmerge "$(workflow "" "" "" "      - run: development/scripts/review-and-merge.sh 12")"
     wf_refused workflow-merge-automation ghmergepush "$(workflow "$PUSH_MAIN" "" "" "      - run: gh pr merge 1 --squash")"
     wf_refused workflow-merge-automation ghapprove "$(workflow "" "" "" "      - run: gh pr review 1 --approve")"
     wf_refused workflow-merge-automation ghapiapprove "$(workflow "" "" "" "      - run: gh api repos/o/r/pulls/1/reviews -f event=APPROVE")"
