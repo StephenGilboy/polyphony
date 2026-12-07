@@ -20,7 +20,7 @@ Browser ──▶ Overture /connect (Grants, revoke) and /chat (OQ-01)
 
 ```
 polyphony/
-  AGENTS.md  GLOSSARY.md  README.md  LICENSE-MIT  LICENSE-APACHE
+  AGENTS.md  GLOSSARY.md  README.md  CONTRIBUTING.md  LICENSE  LICENSE-CONTENT
   Cargo.toml  rust-toolchain.toml  clippy.toml  rustfmt.toml  .node-version
   requirements/   product.md  decisions.md  open-questions.md  development.md
   development/

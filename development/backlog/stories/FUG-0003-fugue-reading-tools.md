@@ -18,7 +18,7 @@ acceptance:
   - "Given a slug not in the Post index, including an unpublished Post, when fugue.read is called, then the answer is the same not-found as for a slug that never existed"
   - "Given Notes and Posts published at different times, when fugue.latest is called with and without a cursor, then items come newest first, once each, with a new cursor"
   - "Given published Posts and Notes, when fugue.search is called with words, then matches come back from a D1 full-text index built from the accepted Post index and published Notes only"
-  - "Every answer carries the Content licence and the open-source line"
+  - "Every answer carries the Content licence and the Source line"
   - "The D1 schema and migrations for Notes, Responses, Reactions, Votes, muted senders and drop counts are created here, so reads return empty sets until the writes land"
   - "wrangler.jsonc has workers_dev false, no routes, Fugue's own storage bindings and no others"
   - "The Worker logs one JSON line per call with request id, subject, tool, outcome, duration and counts"

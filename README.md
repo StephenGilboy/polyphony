@@ -1,6 +1,6 @@
 # Polyphony
 
-Stephen Gilboy's personal MCP server, open source. Any AI client can connect to `stephengilboy.com`, ask about Stephen and his work, and (with the right token) use the apps that sit behind it. The site's chat shows the same thing to people without an AI client.
+Stephen Gilboy's personal MCP server, source-available. Any AI client can connect to `stephengilboy.com`, ask about Stephen and his work, and (with the right token) use the apps that sit behind it. The site's chat shows the same thing to people without an AI client.
 
 It is also a worked example: a small, secure, multi-service system on Cloudflare, planned in stories and built by coding agents under review gates, with a Rust core for every rule.
 
