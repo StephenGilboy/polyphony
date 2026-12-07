@@ -93,7 +93,13 @@ mod acceptance {
     #[test]
     fn given_a_scope_the_policy_does_not_list_when_asked_then_it_is_neither_public_nor_private_and_never_grantable()
      {
-        for s in ["echo:write", "tonic:read", "cadence:admin", "arpeggio:read_all", "x:y"] {
+        for s in [
+            "echo:write",
+            "tonic:read",
+            "cadence:admin",
+            "arpeggio:read_all",
+            "x:y",
+        ] {
             let s = scope(s);
             assert_eq!(scope_policy(&s), None, "{s}");
             assert!(!s.is_private(), "{s}");
@@ -141,7 +147,12 @@ mod acceptance {
     // intersection of what was asked and what is grantable (property test)"
     #[test]
     fn given_a_request_for_more_than_is_grantable_when_granted_then_the_intersection() {
-        let asked = scopes(&["arpeggio:read", "arpeggio:write", "fugue:read", "tonic:read"]);
+        let asked = scopes(&[
+            "arpeggio:read",
+            "arpeggio:write",
+            "fugue:read",
+            "tonic:read",
+        ]);
         assert_eq!(
             grant_scopes(&asked, &subject(VISITOR), Some(&owner())),
             scopes(&["arpeggio:read", "fugue:read"])
@@ -170,8 +181,9 @@ mod acceptance {
         assert!(!without.offline_access);
         assert_eq!(without.scopes, scopes(&["fugue:read"]));
         // Duplicates collapse, as in parse_oauth_string.
-        let twice = split_scope_request(Some("fugue:read fugue:read offline_access offline_access"))
-            .unwrap();
+        let twice =
+            split_scope_request(Some("fugue:read fugue:read offline_access offline_access"))
+                .unwrap();
         assert_eq!(twice.scopes, scopes(&["fugue:read"]));
         assert!(twice.offline_access);
         // parse_oauth_string still refuses offline_access, and "" is still
@@ -229,12 +241,18 @@ mod acceptance {
     fn given_an_email_with_spaces_and_capitals_when_normalised_then_trimmed_lower_cased_with_plus_tag_and_dots_kept()
      {
         for (raw, want) in [
-            ("  Visitor.Name+Tag@Example.TEST  ", "visitor.name+tag@example.test"),
+            (
+                "  Visitor.Name+Tag@Example.TEST  ",
+                "visitor.name+tag@example.test",
+            ),
             ("\tVISITOR@EXAMPLE.TEST\r\n", "visitor@example.test"),
             ("v.i.s.i.t.o.r@example.test", "v.i.s.i.t.o.r@example.test"),
             ("a+b+c@sub.example.test", "a+b+c@sub.example.test"),
             ("x@xn--bcher-kva.example", "x@xn--bcher-kva.example"),
-            ("o'brien!#$%&*/=?^_`{|}~-@example.test", "o'brien!#$%&*/=?^_`{|}~-@example.test"),
+            (
+                "o'brien!#$%&*/=?^_`{|}~-@example.test",
+                "o'brien!#$%&*/=?^_`{|}~-@example.test",
+            ),
         ] {
             assert_eq!(normalise_email(raw).unwrap().as_str(), want, "{raw:?}");
         }
@@ -247,10 +265,20 @@ mod acceptance {
     fn given_addresses_at_the_size_limits_when_normalised_then_254_bytes_pass_and_255_are_refused()
     {
         let local = "l".repeat(64);
-        let at_254 = format!("{local}@{}.{}.{}", "a".repeat(63), "b".repeat(63), "c".repeat(61));
+        let at_254 = format!(
+            "{local}@{}.{}.{}",
+            "a".repeat(63),
+            "b".repeat(63),
+            "c".repeat(61)
+        );
         assert_eq!(at_254.len(), 254);
         assert_eq!(normalise_email(&at_254).unwrap().as_str(), at_254);
-        let at_255 = format!("{local}@{}.{}.{}", "a".repeat(63), "b".repeat(63), "c".repeat(62));
+        let at_255 = format!(
+            "{local}@{}.{}.{}",
+            "a".repeat(63),
+            "b".repeat(63),
+            "c".repeat(62)
+        );
         assert!(matches!(
             normalise_email(&at_255),
             Err(CounterpointError::InvalidEmail(_))
@@ -331,7 +359,10 @@ mod acceptance {
             serde_json::from_str::<Subject>(&format!("\"{VISITOR}\"")).unwrap(),
             verified
         );
-        assert_eq!(Subject::from(SubjectId::try_from(VISITOR).unwrap()), verified);
+        assert_eq!(
+            Subject::from(SubjectId::try_from(VISITOR).unwrap()),
+            verified
+        );
     }
 
     // "Given a scope request with no Scope (omitted, empty, or only
@@ -339,7 +370,7 @@ mod acceptance {
     // set, for the Owner too, and no Private scope is granted" (D-195)
     #[test]
     fn given_a_scope_request_naming_no_scope_when_split_then_the_public_scope_set_for_the_owner_too()
-    {
+     {
         for (raw, offline) in [
             (None, false),
             (Some(""), false),
@@ -367,7 +398,9 @@ mod acceptance {
         let held = scopes(&["arpeggio:read", "arpeggio:write", "fugue:write"]);
         assert_eq!(
             check_held_scopes(&held, &subject(VISITOR), Some(&owner())),
-            Err(CounterpointError::ScopesNotGrantable(scope("arpeggio:write")))
+            Err(CounterpointError::ScopesNotGrantable(scope(
+                "arpeggio:write"
+            )))
         );
         assert_eq!(
             check_held_scopes(&held, &subject(OWNER), Some(&owner())),
@@ -375,7 +408,9 @@ mod acceptance {
         );
         assert_eq!(
             check_held_scopes(&held, &subject(OWNER), None),
-            Err(CounterpointError::ScopesNotGrantable(scope("arpeggio:write")))
+            Err(CounterpointError::ScopesNotGrantable(scope(
+                "arpeggio:write"
+            )))
         );
         assert_eq!(
             check_held_scopes(&scopes(&["tonic:read"]), &subject(OWNER), Some(&owner())),
@@ -493,7 +528,7 @@ mod properties {
                 let once = email.as_str().to_owned();
                 prop_assert!(once.is_ascii());
                 prop_assert_eq!(once.to_ascii_lowercase(), once.clone());
-                prop_assert_eq!(normalise_email(&once).unwrap().as_str(), once.as_str());
+                prop_assert_eq!(normalise_email(&once).unwrap().as_str().to_owned(), once);
             }
         }
 
@@ -506,7 +541,7 @@ mod properties {
         ) {
             let raw = format!("{before}{local}@{domain}{after}");
             let want = format!("{local}@{domain}").to_ascii_lowercase();
-            prop_assert_eq!(normalise_email(&raw).unwrap().as_str(), want.as_str());
+            prop_assert_eq!(normalise_email(&raw).unwrap().as_str().to_owned(), want);
         }
 
         #[test]

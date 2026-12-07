@@ -10,9 +10,9 @@
 use counterpoint::edge::check_signed_payload;
 use counterpoint::{
     ClaimsFields, CounterpointError, GrantId, Issuer, KeyId, MAX_SIGNED_CLAIMS_BYTES, MotifId,
-    RequestId, Scope, ScopeClaims, ScopeSet, SignedClaims, SigningKey, Subject, SubjectId, ToolSpec,
-    UnixSeconds, VerifiedClaims, VerifyingKeySet, assemble, authorize_call, sign, signing_input,
-    split, verify,
+    RequestId, Scope, ScopeClaims, ScopeSet, SignedClaims, SigningKey, Subject, SubjectId,
+    ToolSpec, UnixSeconds, VerifiedClaims, VerifyingKeySet, assemble, authorize_call, sign,
+    signing_input, split, verify,
 };
 
 // ------------------------------------------------------------------ helpers
@@ -606,7 +606,13 @@ mod acceptance {
     fn given_verified_claims_without_the_tools_public_scope_when_authorized_then_scope_not_granted()
     {
         let fugue = claims_at("fugue", &["fugue:read"], NOW);
-        let verified = verify(&sign(&fugue, &key("k1", 1)), fixture_set(), &motif("fugue"), secs(NOW)).unwrap();
+        let verified = verify(
+            &sign(&fugue, &key("k1", 1)),
+            fixture_set(),
+            &motif("fugue"),
+            secs(NOW),
+        )
+        .unwrap();
         assert_eq!(
             authorize_call(&tool("fugue.reply", "fugue:respond"), &verified),
             Err(CounterpointError::ScopeNotGranted(scope("fugue:respond")))
@@ -630,8 +636,17 @@ mod acceptance {
             );
         }
         let fugue = claims_at("fugue", &["fugue:read", "fugue:respond"], NOW);
-        let verified = verify(&sign(&fugue, &key("k1", 1)), fixture_set(), &motif("fugue"), secs(NOW)).unwrap();
-        for (name, required) in [("fugue.edit", "fugue:write"), ("fugue.inbox", "fugue:read_private")] {
+        let verified = verify(
+            &sign(&fugue, &key("k1", 1)),
+            fixture_set(),
+            &motif("fugue"),
+            secs(NOW),
+        )
+        .unwrap();
+        for (name, required) in [
+            ("fugue.edit", "fugue:write"),
+            ("fugue.inbox", "fugue:read_private"),
+        ] {
             assert_eq!(
                 authorize_call(&tool(name, required), &verified),
                 Err(CounterpointError::UnknownTool(

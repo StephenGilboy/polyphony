@@ -10,7 +10,7 @@ use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::{Deserialize, Serialize};
 
 use crate::error::CounterpointError;
-use crate::ids::{GrantId, MotifId, RequestId, SubjectId};
+use crate::ids::{GrantId, MotifId, RequestId, Subject};
 use crate::scope::ScopeSet;
 use crate::signing::wire_len_for_payload;
 
@@ -163,8 +163,8 @@ pub struct ClaimsFields {
     pub issuer: Issuer,
     /// The Motif the claims are meant for.
     pub audience: MotifId,
-    /// Who the call is for.
-    pub subject: SubjectId,
+    /// Who the call is for: a verified Subject or the chat Subject (D-198).
+    pub subject: Subject,
     /// The Grant the call is made under.
     pub grant: GrantId,
     /// The Scopes, all of the audience Motif.
@@ -189,7 +189,7 @@ pub struct ClaimsFields {
 pub struct ScopeClaims {
     issuer: Issuer,
     audience: MotifId,
-    subject: SubjectId,
+    subject: Subject,
     grant: GrantId,
     scopes: ScopeSet,
     issued_at: UnixSeconds,
@@ -258,8 +258,8 @@ impl ScopeClaims {
         &self.audience
     }
 
-    /// Who the call is for.
-    pub fn subject(&self) -> &SubjectId {
+    /// Who the call is for: a verified Subject or the chat Subject (D-198).
+    pub fn subject(&self) -> &Subject {
         &self.subject
     }
 
@@ -328,8 +328,9 @@ pub(crate) struct RawScopeClaims {
     /// The Scopes: at least one, sorted ascending, each once.
     #[schemars(with = "ScopeSet")]
     scopes: Vec<String>,
-    /// Who the call is for.
-    #[schemars(with = "SubjectId")]
+    /// Who the call is for: a SubjectId, or exactly `chat` for the chat
+    /// Subject.
+    #[schemars(with = "Subject")]
     subject: String,
 }
 
@@ -360,7 +361,7 @@ impl TryFrom<RawScopeClaims> for ScopeClaims {
         Self::new(ClaimsFields {
             issuer: Issuer::try_from(raw.issuer)?,
             audience: MotifId::try_from(raw.audience)?,
-            subject: SubjectId::try_from(raw.subject)?,
+            subject: Subject::try_from(raw.subject)?,
             grant: GrantId::try_from(raw.grant)?,
             scopes: ScopeSet::try_from(raw.scopes)?,
             issued_at: UnixSeconds::try_from(raw.issued_at)?,

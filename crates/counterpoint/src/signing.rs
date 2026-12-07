@@ -23,6 +23,7 @@ use base64::alphabet;
 use base64::engine::{DecodePaddingMode, GeneralPurpose, GeneralPurposeConfig};
 use ed25519_dalek::Signer;
 
+use crate::calls::missing_scope;
 use crate::claims::{Issuer, MAX_SIGNED_CLAIMS_BYTES, ScopeClaims, UnixSeconds, decode_canonical};
 use crate::error::CounterpointError;
 use crate::ids::{KeyId, MotifId};
@@ -376,7 +377,8 @@ pub fn verify(
 
 /// Whether verified claims let their holder call `tool`: the Tool must belong
 /// to the claims' audience (`WrongAudience`) and the claims must allow its
-/// required Scope exactly (`ScopeNotGranted`).
+/// required Scope exactly: else `ScopeNotGranted` for a Public Scope and
+/// `UnknownTool` for any other, the same answers Cadence gives (D-196).
 ///
 /// Only [`VerifiedClaims`] are accepted; claims built in code are not:
 ///
@@ -406,11 +408,10 @@ pub fn authorize_call(tool: &ToolSpec, claims: &VerifiedClaims) -> Result<(), Co
             got: claims.audience().clone(),
         });
     }
-    let required = tool.required_scope();
-    if claims.scopes().allows(required) {
+    if claims.scopes().allows(tool.required_scope()) {
         Ok(())
     } else {
-        Err(CounterpointError::ScopeNotGranted(required.clone()))
+        Err(missing_scope(tool))
     }
 }
 

@@ -53,10 +53,8 @@ mod helpers {
     pub(crate) fn never_grants(raw: &str, target: &str) -> bool {
         match split_scope_request(Some(raw)) {
             Err(_) => true,
-            Ok(request) => {
-                !grant_scopes(&request.scopes, &subject(OWNER), Some(&owner()))
-                    .allows(&scope(target))
-            }
+            Ok(request) => !grant_scopes(&request.scopes, &subject(OWNER), Some(&owner()))
+                .allows(&scope(target)),
         }
     }
 
@@ -106,7 +104,7 @@ mod security {
             let (motif, verb) = private.split_once(':').unwrap();
             let variants = [
                 private.to_uppercase(),
-                format!("{}{}", &private[..1].to_uppercase(), &private[1..]),
+                format!("{}{}", private[..1].to_uppercase(), &private[1..]),
                 format!(" {private}"),
                 format!("{private} "),
                 format!("{private}\t"),
@@ -126,10 +124,14 @@ mod security {
                 format!("{motif}::{verb}"),
                 format!("{private}  fugue:read"),
             ];
-            for v in &variants {
+            // A replace that found nothing to replace is no near spelling.
+            for v in variants.iter().filter(|v| v.as_str() != private) {
                 assert!(never_grants(v, private), "{v:?} grants {private}");
             }
-            assert!(!never_grants(private, private), "the exact spelling must work");
+            assert!(
+                !never_grants(private, private),
+                "the exact spelling must work"
+            );
         }
     }
 
@@ -231,8 +233,7 @@ mod security {
     // configured Owner, then it is never the Owner, even if the configured
     // value is the chat Subject's spelling"
     #[test]
-    fn given_the_chat_subject_then_it_is_never_the_owner_and_chat_can_not_be_configured_as_owner()
-    {
+    fn given_the_chat_subject_then_it_is_never_the_owner_and_chat_can_not_be_configured_as_owner() {
         assert!(!is_owner(&Subject::chat(), Some(&owner())));
         assert!(!is_owner(&Subject::chat(), None));
         assert!(OwnerSubject::try_from("chat").is_err());
@@ -283,8 +284,7 @@ mod security {
     // normalising, or any non-ASCII character, when it is normalised, then
     // it is refused (validated after normalising)"
     #[test]
-    fn given_a_look_alike_at_a_second_at_or_any_non_ascii_character_when_normalised_then_refused()
-    {
+    fn given_a_look_alike_at_a_second_at_or_any_non_ascii_character_when_normalised_then_refused() {
         for bad in [
             "owner.marker\u{ff20}example.test",
             "owner.marker\u{fe6b}example.test",
@@ -300,7 +300,10 @@ mod security {
             "\u{3000}owner@example.test",
         ] {
             assert!(
-                matches!(normalise_email(bad), Err(CounterpointError::InvalidEmail(_))),
+                matches!(
+                    normalise_email(bad),
+                    Err(CounterpointError::InvalidEmail(_))
+                ),
                 "{bad:?}"
             );
         }
@@ -321,7 +324,10 @@ mod security {
             "\u{212b}ngstrom@example.test",
         ] {
             assert!(
-                matches!(normalise_email(bad), Err(CounterpointError::InvalidEmail(_))),
+                matches!(
+                    normalise_email(bad),
+                    Err(CounterpointError::InvalidEmail(_))
+                ),
                 "{bad:?}"
             );
         }
@@ -361,7 +367,12 @@ mod security {
                 Err(e) => assert_no_echo(&e, near),
             }
         }
-        assert!(Subject::try_from(chat_then_valid.as_str()).unwrap().verified().is_some());
+        assert!(
+            Subject::try_from(chat_then_valid.as_str())
+                .unwrap()
+                .verified()
+                .is_some()
+        );
 
         // In claims JSON too: only exactly "chat" is the chat Subject.
         let claims_with = |sub: &str| {
@@ -371,7 +382,14 @@ mod security {
                 "request": "req-1", "scopes": ["fugue:read"], "subject": sub,
             })
         };
-        for near in ["Chat", "CHAT", " chat", "chat ", "ch\u{430}t", ends_in_chat_43.as_str()] {
+        for near in [
+            "Chat",
+            "CHAT",
+            " chat",
+            "chat ",
+            "ch\u{430}t",
+            ends_in_chat_43.as_str(),
+        ] {
             assert!(
                 serde_json::from_value::<ScopeClaims>(claims_with(near)).is_err(),
                 "{near:?}"
@@ -473,7 +491,10 @@ mod security {
                 RequestId::try_from("req-1").unwrap(),
             )
         };
-        for extra in private_scopes().into_iter().chain(["tonic:read", "echo:write"]) {
+        for extra in private_scopes()
+            .into_iter()
+            .chain(["tonic:read", "echo:write"])
+        {
             assert_eq!(
                 chat(&["antiphon:send", "fugue:read", extra]).map(|_| ()),
                 Err(CounterpointError::ScopesNotGrantable(scope(extra))),
@@ -482,7 +503,10 @@ mod security {
         }
         let ok = chat(&["antiphon:send", "arpeggio:read", "fugue:read"]).unwrap();
         assert!(ok.subject().is_chat());
-        assert_eq!(ok.token_scopes(), &scopes(&["antiphon:send", "arpeggio:read", "fugue:read"]));
+        assert_eq!(
+            ok.token_scopes(),
+            &scopes(&["antiphon:send", "arpeggio:read", "fugue:read"])
+        );
         // D-91's chat-model set is within what a chat context may hold.
         assert!(chat(&["arpeggio:read", "echo:read", "fugue:read"]).is_ok());
     }
@@ -496,7 +520,9 @@ mod security {
         runner
             .run(&"[ -~\t\r\n]{0,80}", |raw| {
                 if let Ok(e) = normalise_email(&raw) {
-                    for c in ['\r', '\n', '<', '>', ',', ';', '"', ':', ' ', '\t', '(', ')', '\\'] {
+                    for c in [
+                        '\r', '\n', '<', '>', ',', ';', '"', ':', ' ', '\t', '(', ')', '\\',
+                    ] {
                         prop_assert!(!e.as_str().contains(c), "{:?}", raw);
                     }
                     prop_assert_eq!(e.as_str().matches('@').count(), 1);
@@ -520,7 +546,13 @@ mod security {
     #[test]
     fn the_oauth_level_tokens_are_exactly_offline_access() {
         assert_eq!(OAUTH_LEVEL_TOKENS, &["offline_access"]);
-        for other in ["openid", "profile", "email", "Offline_access", "offline_access "] {
+        for other in [
+            "openid",
+            "profile",
+            "email",
+            "Offline_access",
+            "offline_access ",
+        ] {
             assert!(split_scope_request(Some(other)).is_err(), "{other:?}");
         }
     }
@@ -536,7 +568,9 @@ mod properties {
         let n = s.chars().count();
         let chars = prop_oneof![
             any::<char>(),
-            proptest::sample::select(vec![' ', '\t', '*', ':', '_', 'A', '\u{200b}', '\u{430}', '\u{ff1a}', '@', '.', '+']),
+            proptest::sample::select(vec![
+                ' ', '\t', '*', ':', '_', 'A', '\u{200b}', '\u{430}', '\u{ff1a}', '@', '.', '+'
+            ]),
         ];
         (0..=n, chars, 0..3u8).prop_map(move |(i, c, op)| {
             let mut v: Vec<char> = s.chars().collect();

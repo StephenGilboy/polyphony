@@ -325,9 +325,16 @@ mod acceptance {
      {
         let motifs = bound();
         let shout = motifs.claims_for_call(&ctx(&["echo:read"]), &tool("echo.shout"), secs(NOW));
-        assert_eq!(shout, Err(CounterpointError::UnknownTool(tool("echo.shout"))));
-        let unlisted = motifs.claims_for_call(&ctx(&["echo:read"]), &tool("echo.whisper"), secs(NOW));
-        assert_eq!(unlisted, Err(CounterpointError::UnknownTool(tool("echo.whisper"))));
+        assert_eq!(
+            shout,
+            Err(CounterpointError::UnknownTool(tool("echo.shout")))
+        );
+        let unlisted =
+            motifs.claims_for_call(&ctx(&["echo:read"]), &tool("echo.whisper"), secs(NOW));
+        assert_eq!(
+            unlisted,
+            Err(CounterpointError::UnknownTool(tool("echo.whisper")))
+        );
         // A Private Scope answers the same, the Owner's token included: the
         // call path never looks at who the Subject is.
         let mut with_arpeggio = bound();
@@ -336,16 +343,27 @@ mod acceptance {
                 motif("arpeggio"),
                 manifest(
                     "arpeggio",
-                    &[("arpeggio.board", "arpeggio:read"), ("arpeggio.pin", "arpeggio:write")],
+                    &[
+                        ("arpeggio.board", "arpeggio:read"),
+                        ("arpeggio.pin", "arpeggio:write"),
+                    ],
                 ),
             )
             .unwrap();
         assert_eq!(
-            with_arpeggio.claims_for_call(&ctx(&["arpeggio:read"]), &tool("arpeggio.pin"), secs(NOW)),
+            with_arpeggio.claims_for_call(
+                &ctx(&["arpeggio:read"]),
+                &tool("arpeggio.pin"),
+                secs(NOW)
+            ),
             Err(CounterpointError::UnknownTool(tool("arpeggio.pin")))
         );
         assert_eq!(
-            with_arpeggio.claims_for_call(&ctx(&["fugue:read"]), &tool("arpeggio.board"), secs(NOW)),
+            with_arpeggio.claims_for_call(
+                &ctx(&["fugue:read"]),
+                &tool("arpeggio.board"),
+                secs(NOW)
+            ),
             Err(CounterpointError::ScopeNotGranted(scope("arpeggio:read")))
         );
         assert!(
@@ -365,12 +383,19 @@ mod acceptance {
             RequestId::try_from(REQUEST).unwrap(),
         )
         .unwrap();
-        let claims = bound().claims_for_call(&chat, &tool("echo.say"), secs(NOW)).unwrap();
+        let claims = bound()
+            .claims_for_call(&chat, &tool("echo.say"), secs(NOW))
+            .unwrap();
         assert!(claims.subject().is_chat());
         assert_eq!(claims.subject().as_str(), "chat");
         assert_eq!(claims.scopes(), &scopes(&["echo:read"]));
-        let verified = bound().claims_for_call(&ctx(&["echo:read"]), &tool("echo.say"), secs(NOW)).unwrap();
-        assert_eq!(verified.subject().verified().map(SubjectId::as_str), Some(SUBJECT));
+        let verified = bound()
+            .claims_for_call(&ctx(&["echo:read"]), &tool("echo.say"), secs(NOW))
+            .unwrap();
+        assert_eq!(
+            verified.subject().verified().map(SubjectId::as_str),
+            Some(SUBJECT)
+        );
     }
 
     // last_used_due is true when nothing was written, the last write is 60
