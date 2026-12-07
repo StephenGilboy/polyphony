@@ -227,3 +227,27 @@ Tests come first. Every scenario uses stubs and runs offline in the gate's `suit
 
 ## Plan review
 <!-- The Plan reviewer writes here: round, verdict (APPROVE / CHANGES / ESCALATE), numbered findings, date. Keep earlier rounds. -->
+
+### Round 1: ESCALATE (2026-12-07)
+Survey: `main` d8a9cb9, the story, D-20/D-46/D-47, `followups.md`, INFRA-0005's branch (FU-150..159), PR #44 as expected, and the PLAT-0006, PLAT-0007, OPS-0006 and CTR-0003 plans. Spot-checked GitHub's environments page (no admin bypass when disabled, prevent self-review, secrets locked until approval) and Cloudflare's versions page (a secret change makes a new version). Both match the plan. Blocks are respected (D-170..172, FU-270).
+
+**For Stephen:**
+- **Q-A (FU-029, D-20):** any agent session holding your GitHub login can approve a production deployment through the API. The hygiene tripwire only scans committed files, so it can't see a direct `gh api` call from a session. Today, D-20 is kept only because agents are told to keep it. Options:
+  - (a) agents get their own write-only GitHub identity, which is never a reviewer, and prevent self-review is turned on (bootstrap step; closes FU-029 here, the story that `followups.md` assigns it to);
+  - (b) the agents' credential lacks Deployments write;
+  - (c) accept this in D-172 in plain words.
+  Recommend (a).
+- **Q-B (D-171):** `production-plan` decrypts production and shared state on every merge to main, with no approval, running whatever merged code is on main. That widens security line 3. Accept this, or plan after approval and click twice? Recommend accept, provided the plan lists what that state holds.
+
+**Changes for round 2:**
+1. Rewrite Q3 and the abuse case honestly. Say that the tripwire does not cover sessions.
+2. Add a separate staging live-check job (its own environment) that holds only the read-only state credential and the passphrase, as Drift 1, FU-150(c) and D-150 already say. `mayPromote` should key on that job's deployment status.
+3. Add security line 3's change to the "Changes to the story" table.
+4. Give `drift` the `POLYPHONY_*` host variables, which `infra-plan.sh` needs once PLAT-0006 lands.
+5. Resolve the `check.yml` overlap with PLAT-0006 through a `depends_on` order.
+6. Make D-150 a precondition for the build.
+
+Suggestions:
+- Generate staging's TOTP secret and backup codes in OpenTofu state instead of a custom AES-GCM vault.
+- Drop the Access reads from the `production-plan` token.
+- Test a stable digest across refresh-only changes.
