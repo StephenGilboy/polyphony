@@ -8,6 +8,7 @@
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
+mod calls;
 mod claims;
 mod error;
 mod ids;
@@ -19,6 +20,10 @@ mod signing;
 mod version;
 mod visibility;
 
+pub use calls::{
+    BoundMotifs, CLAIM_LIFETIME_SECS, CallContext, LAST_USED_INTERVAL_SECS, last_used_due,
+    motif_for_binding,
+};
 pub use claims::{ClaimsFields, Issuer, MAX_SIGNED_CLAIMS_BYTES, ScopeClaims, UnixSeconds};
 pub use error::{CounterpointError, JsonErrorCategory, MAX_ECHO_CHARS};
 pub use ids::{GrantId, KeyId, MotifId, RequestId, SubjectId, ToolName};
