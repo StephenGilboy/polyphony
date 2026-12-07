@@ -1,4 +1,4 @@
-//! The JSON Schemas of the wrapper's own wire types (the call context),
+//! The JSON Schemas of the wrapper's own wire types (the call contexts),
 //! committed under `crates/counterpoint-wasm/schema/` for the TypeScript
 //! generator, checked byte for byte like Counterpoint's. To refresh:
 //!
@@ -13,7 +13,7 @@ mod schema_export {
     use std::fs;
     use std::path::Path;
 
-    use counterpoint_wasm::CallContextWire;
+    use counterpoint_wasm::{CallContextWire, ChatCallContextWire};
     use schemars::schema_for;
 
     #[test]
@@ -21,7 +21,12 @@ mod schema_export {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("schema");
         let mut text = serde_json::to_string_pretty(&schema_for!(CallContextWire)).unwrap();
         text.push('\n');
-        let files = [("call_context.schema.json", text)];
+        let mut chat = serde_json::to_string_pretty(&schema_for!(ChatCallContextWire)).unwrap();
+        chat.push('\n');
+        let files = [
+            ("call_context.schema.json", text),
+            ("chat_call_context.schema.json", chat),
+        ];
         let write = std::env::var("COUNTERPOINT_WRITE_SCHEMA").is_ok_and(|v| !v.is_empty());
         let ci = std::env::var("CI").is_ok_and(|v| !v.is_empty());
         let mut problems = Vec::new();

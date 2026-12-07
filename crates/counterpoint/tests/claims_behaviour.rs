@@ -10,7 +10,7 @@
 use counterpoint::edge::check_signed_payload;
 use counterpoint::{
     ClaimsFields, CounterpointError, GrantId, Issuer, KeyId, MAX_SIGNED_CLAIMS_BYTES, MotifId,
-    RequestId, Scope, ScopeClaims, ScopeSet, SignedClaims, SigningKey, SubjectId, ToolSpec,
+    RequestId, Scope, ScopeClaims, ScopeSet, SignedClaims, SigningKey, Subject, SubjectId, ToolSpec,
     UnixSeconds, VerifiedClaims, VerifyingKeySet, assemble, authorize_call, sign, signing_input,
     split, verify,
 };
@@ -71,7 +71,7 @@ mod helpers {
         ScopeClaims::new(ClaimsFields {
             issuer: issuer(issuer_url),
             audience: motif(audience),
-            subject: SubjectId::try_from(SUBJECT).unwrap(),
+            subject: Subject::Verified(SubjectId::try_from(SUBJECT).unwrap()),
             grant: GrantId::try_from(GRANT).unwrap(),
             scopes: scopes(scope_items),
             issued_at: secs(issued_at),
@@ -601,15 +601,67 @@ mod acceptance {
         );
     }
 
+    // ... naming the Scope when it is Public (D-196) ...
     #[test]
-    fn given_verified_claims_without_the_tools_scope_when_authorized_then_scope_not_granted() {
+    fn given_verified_claims_without_the_tools_public_scope_when_authorized_then_scope_not_granted()
+    {
+        let fugue = claims_at("fugue", &["fugue:read"], NOW);
+        let verified = verify(&sign(&fugue, &key("k1", 1)), fixture_set(), &motif("fugue"), secs(NOW)).unwrap();
+        assert_eq!(
+            authorize_call(&tool("fugue.reply", "fugue:respond"), &verified),
+            Err(CounterpointError::ScopeNotGranted(scope("fugue:respond")))
+        );
+    }
+
+    // ... and otherwise answering UnknownTool, as Cadence does (CTR-0005,
+    // D-196: "Given a token without a Private Tool's Scope, when the Motif
+    // checks verified claims with authorize_call, then it answers
+    // UnknownTool, the same as Cadence").
+    #[test]
+    fn given_verified_claims_without_a_non_public_scope_when_authorized_then_unknown_tool() {
         let verified = verify_fixture(&sign(&claims(), &key("k1", 1))).unwrap();
         for required in ["echo:write", "echo:read_all", "echo:rea"] {
             assert_eq!(
                 authorize_call(&tool("echo.say", required), &verified),
-                Err(CounterpointError::ScopeNotGranted(scope(required)))
+                Err(CounterpointError::UnknownTool(
+                    counterpoint::ToolName::try_from("echo.say").unwrap()
+                )),
+                "{required}"
             );
         }
+        let fugue = claims_at("fugue", &["fugue:read", "fugue:respond"], NOW);
+        let verified = verify(&sign(&fugue, &key("k1", 1)), fixture_set(), &motif("fugue"), secs(NOW)).unwrap();
+        for (name, required) in [("fugue.edit", "fugue:write"), ("fugue.inbox", "fugue:read_private")] {
+            assert_eq!(
+                authorize_call(&tool(name, required), &verified),
+                Err(CounterpointError::UnknownTool(
+                    counterpoint::ToolName::try_from(name).unwrap()
+                )),
+                "{required}"
+            );
+        }
+    }
+
+    // CTR-0005, D-198: claims carry a Subject, a SubjectId or exactly chat,
+    // and a verified Subject's canonical bytes are unchanged.
+    #[test]
+    fn given_claims_for_the_chat_subject_when_signed_and_verified_then_their_subject_is_chat() {
+        let chat = ScopeClaims::new(ClaimsFields {
+            issuer: issuer(ISSUER),
+            audience: motif("echo"),
+            subject: Subject::chat(),
+            grant: GrantId::try_from(GRANT).unwrap(),
+            scopes: scopes(&["echo:read"]),
+            issued_at: secs(NOW),
+            expires_at: secs(NOW + 30),
+            request: RequestId::try_from(REQUEST).unwrap(),
+        })
+        .unwrap();
+        let verified = verify_fixture(&sign(&chat, &key("k1", 1))).unwrap();
+        assert!(verified.claims().subject().is_chat());
+        assert_eq!(verified.claims().subject().verified(), None);
+        let json = serde_json::to_string(&chat).unwrap();
+        assert!(json.contains(r#""subject":"chat""#), "{json}");
     }
 
     #[test]
@@ -1493,7 +1545,7 @@ mod properties {
                 ScopeClaims::new(ClaimsFields {
                     issuer: Issuer::try_from(iss.as_str()).unwrap(),
                     audience,
-                    subject: SubjectId::try_from(sub.as_str()).unwrap(),
+                    subject: Subject::Verified(SubjectId::try_from(sub.as_str()).unwrap()),
                     grant: GrantId::try_from(grant.as_str()).unwrap(),
                     scopes: set,
                     issued_at: secs(issued),

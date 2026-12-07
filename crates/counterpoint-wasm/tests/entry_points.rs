@@ -8,12 +8,14 @@
 #[cfg(test)]
 mod entry_points {
     use counterpoint::{
-        CONTRACT_VERSION, KeyId, MAX_MANIFEST_BYTES, MAX_SIGNED_CLAIMS_BYTES, ScopeClaims,
-        SigningKey, sign,
+        CONTRACT_VERSION, KeyId, MAX_EMAIL_BYTES, MAX_MANIFEST_BYTES, MAX_SCOPE_REQUEST_BYTES,
+        MAX_SIGNED_CLAIMS_BYTES, ScopeClaims, SigningKey, sign,
     };
     use counterpoint_wasm::{
-        Bound, Keys, Manifest, assemble, last_used_due, limits, motif_for_binding, signing_input,
-        split, visible_tools,
+        Bound, Keys, Manifest, assemble, chat_model_scopes, check_held_scopes, grant_scopes,
+        grantable_scopes, is_owner, last_used_due, limits, motif_for_binding, normalise_email,
+        public_scopes, signing_input, split, split_scope_request, subject_id_from_digest,
+        visible_tools,
     };
     use proptest::prelude::*;
     use serde_json::{Value, json};
@@ -134,6 +136,14 @@ mod entry_points {
                 Keys::new(&s, &s).status(),
                 keys.check_signed_payload(&s, &s, n),
                 keys.authorize(&s, &s, n, &manifest, &s),
+                bound.chat_claims_for_call(&s, &s, n),
+                grantable_scopes(&s, Some(s.clone())),
+                grant_scopes(&s, &s, Some(s.clone())),
+                check_held_scopes(&s, &s, None),
+                split_scope_request(Some(s.clone())),
+                normalise_email(&s),
+                subject_id_from_digest(s.as_bytes()),
+                is_owner(&s, Some(s.clone())),
             ];
             for answer in answers {
                 let v: Value = serde_json::from_str(&answer).unwrap();
@@ -283,9 +293,24 @@ mod entry_points {
             ok(&keys.authorize(&read_only, "echo", NOW, &manifest, "echo.say")),
             Value::Null
         );
+        // D-196: echo:write is not Public, so the answer is UnknownTool,
+        // as for a Tool the manifest doesn't list.
         assert_eq!(
             err(&keys.authorize(&read_only, "echo", NOW, &manifest, "echo.write")),
-            json!({"type": "ScopeNotGranted", "detail": "echo:write"})
+            json!({"type": "UnknownTool", "detail": "echo.write"})
+        );
+        let fugue = Manifest::new(&manifest_json(
+            "fugue",
+            &[("fugue.ask", "fugue:read"), ("fugue.reply", "fugue:respond")],
+        ));
+        let fugue_read = signed_by(
+            &SEED,
+            "test-1",
+            &claims("fugue", &["fugue:read"], NOW, NOW + 30.0),
+        );
+        assert_eq!(
+            err(&keys.authorize(&fugue_read, "fugue", NOW, &fugue, "fugue.reply")),
+            json!({"type": "ScopeNotGranted", "detail": "fugue:respond"})
         );
         assert_eq!(
             err(&keys.authorize(&read_only, "echo", NOW, &manifest, "tonic.ask")),
@@ -387,6 +412,8 @@ mod entry_points {
             json!({
                 "max_manifest_bytes": MAX_MANIFEST_BYTES,
                 "max_signed_claims_bytes": MAX_SIGNED_CLAIMS_BYTES,
+                "max_email_bytes": MAX_EMAIL_BYTES,
+                "max_scope_request_bytes": MAX_SCOPE_REQUEST_BYTES,
                 "contract_version": CONTRACT_VERSION.to_string(),
             })
         );
@@ -491,6 +518,11 @@ mod entry_points {
             err(&bound.claims_for_call(&ctx("tonic:read"), "echo.say", NOW)),
             json!({"type": "ScopeNotGranted", "detail": "echo:read"})
         );
+        // D-196: a non-Public Scope answers as an unlisted Tool.
+        assert_eq!(
+            err(&bound.claims_for_call(&ctx("echo:read"), "echo.write", NOW)),
+            json!({"type": "UnknownTool", "detail": "echo.write"})
+        );
         assert_eq!(
             err_type(&bound.claims_for_call(&ctx("tonic:read"), "tonic.ask", NOW)),
             "UnknownTool"
@@ -548,5 +580,148 @@ mod entry_points {
             err(&test_keys().check_signed_payload(&signed, "Echo", NOW)),
             json!({"type": "InvalidName", "detail": {"kind": "MotifId", "value": "Echo"}})
         );
+    }
+
+    // ------------------------------------------------------ policy (CTR-0005)
+
+    const OWNER: &str = "OwnerMarkerOwnerMarkerOwnerMarkerOwnerMarkA";
+    const VISITOR: &str = "VisitorMarkerVisitorMarkerVisitorMarkerVisA";
+
+    fn owner() -> Option<String> {
+        Some(OWNER.to_owned())
+    }
+
+    // "Given a token-path call context whose subject is chat, when it is
+    // parsed, then it is refused" (D-198): the token path's subject is a
+    // SubjectId, and every near spelling is refused the same way.
+    #[test]
+    fn given_a_token_path_call_context_whose_subject_is_chat_or_near_it_when_parsed_then_refused() {
+        let mut bound = Bound::new();
+        ok(&bound.accept_manifest("MOTIF_FUGUE", &manifest_json("fugue", &[("fugue.edit", "fugue:write")])));
+        for subject in ["chat", "Chat", " chat", "chat "] {
+            let ctx = json!({"issuer": ISSUER, "subject": subject, "grant": "grant-1", "token_scopes": "fugue:write", "request": "req-1"}).to_string();
+            assert_eq!(
+                err(&bound.claims_for_call(&ctx, "fugue.edit", NOW)),
+                json!({"type": "InvalidOpaqueId", "detail": {"kind": "SubjectId", "len": subject.len()}}),
+                "{subject:?}"
+            );
+        }
+    }
+
+    // "Given a chat call context holding a Private scope or a Scope the
+    // policy doesn't list, when it is built, then it is refused naming that
+    // Scope"; with Public Scopes it gives claims whose subject is chat.
+    #[test]
+    fn given_a_chat_call_context_when_claims_are_built_then_public_scopes_only_and_the_subject_is_chat()
+    {
+        let mut bound = Bound::new();
+        ok(&bound.accept_manifest(
+            "MOTIF_FUGUE",
+            &manifest_json("fugue", &[("fugue.ask", "fugue:read"), ("fugue.edit", "fugue:write")]),
+        ));
+        let ctx = |scopes: &str| {
+            json!({"issuer": ISSUER, "grant": "grant-1", "token_scopes": scopes, "request": "req-1"}).to_string()
+        };
+        for extra in ["fugue:write", "fugue:read_private", "tonic:read"] {
+            assert_eq!(
+                err(&bound.chat_claims_for_call(&ctx(&format!("fugue:read {extra}")), "fugue.ask", NOW)),
+                json!({"type": "ScopesNotGrantable", "detail": extra}),
+                "{extra}"
+            );
+        }
+        let c = ok(&bound.chat_claims_for_call(&ctx("antiphon:send fugue:read"), "fugue.ask", NOW));
+        assert_eq!(c["subject"], json!("chat"));
+        assert_eq!(c["scopes"], json!(["fugue:read"]));
+        // A chat context can't carry a subject at all.
+        let with_subject = json!({"issuer": ISSUER, "subject": SUBJECT, "grant": "grant-1", "token_scopes": "fugue:read", "request": "req-1"}).to_string();
+        assert_eq!(
+            err_type(&bound.chat_claims_for_call(&with_subject, "fugue.ask", NOW)),
+            "MalformedClaims"
+        );
+    }
+
+    #[test]
+    fn given_the_policy_entry_points_then_they_answer_counterpoints_policy() {
+        assert_eq!(
+            ok(&public_scopes()),
+            json!(["antiphon:send", "arpeggio:read", "echo:read", "fugue:read", "fugue:respond"])
+        );
+        assert_eq!(
+            ok(&chat_model_scopes()),
+            json!(["arpeggio:read", "echo:read", "fugue:read"])
+        );
+        assert_eq!(ok(&grantable_scopes(VISITOR, owner())), ok(&public_scopes()));
+        assert_eq!(ok(&grantable_scopes("chat", owner())), ok(&public_scopes()));
+        assert_eq!(ok(&grantable_scopes(OWNER, None)), ok(&public_scopes()));
+        assert_eq!(ok(&grantable_scopes(OWNER, owner())).as_array().unwrap().len(), 11);
+        assert_eq!(
+            ok(&grant_scopes("arpeggio:read arpeggio:write tonic:read", VISITOR, owner())),
+            json!(["arpeggio:read"])
+        );
+        assert_eq!(
+            ok(&grant_scopes("arpeggio:read arpeggio:write", OWNER, owner())),
+            json!(["arpeggio:read", "arpeggio:write"])
+        );
+        assert_eq!(ok(&check_held_scopes("arpeggio:write", OWNER, owner())), Value::Null);
+        assert_eq!(
+            err(&check_held_scopes("arpeggio:read arpeggio:write", VISITOR, owner())),
+            json!({"type": "ScopesNotGrantable", "detail": "arpeggio:write"})
+        );
+        assert_eq!(ok(&is_owner(OWNER, owner())), json!(true));
+        assert_eq!(ok(&is_owner(VISITOR, owner())), json!(false));
+        assert_eq!(ok(&is_owner("chat", owner())), json!(false));
+        assert_eq!(ok(&is_owner(OWNER, None)), json!(false));
+        assert_eq!(
+            ok(&split_scope_request(Some("fugue:read offline_access".to_owned()))),
+            json!({"scopes": ["fugue:read"], "offline_access": true, "defaulted": false})
+        );
+        assert_eq!(
+            ok(&split_scope_request(None)),
+            json!({"scopes": ok(&public_scopes()), "offline_access": false, "defaulted": true})
+        );
+        assert_eq!(
+            ok(&normalise_email("  Visitor+Tag@Example.TEST ")),
+            json!("visitor+tag@example.test")
+        );
+        assert_eq!(
+            ok(&subject_id_from_digest(&[0; 32])),
+            json!("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
+        );
+    }
+
+    #[test]
+    fn given_bad_policy_input_when_passed_then_counterpoints_refusal_without_echo() {
+        assert_eq!(
+            err(&grantable_scopes(VISITOR, Some("chat".to_owned()))),
+            json!({"type": "InvalidOpaqueId", "detail": {"kind": "OwnerSubject", "len": 4}})
+        );
+        assert_eq!(
+            err(&grantable_scopes(VISITOR, Some(String::new()))),
+            json!({"type": "InvalidOpaqueId", "detail": {"kind": "OwnerSubject", "len": 0}})
+        );
+        assert_eq!(
+            err(&is_owner("Chat", owner())),
+            json!({"type": "InvalidOpaqueId", "detail": {"kind": "Subject", "len": 4}})
+        );
+        for len in [0, 31, 33, 64] {
+            assert_eq!(
+                err(&subject_id_from_digest(&vec![7; len])),
+                json!({"type": "InvalidOpaqueId", "detail": {"kind": "SubjectDigest", "len": len}})
+            );
+        }
+        let e = err(&normalise_email("zqx\u{212a}marker@example.test"));
+        assert_eq!(e["type"], json!("InvalidEmail"));
+        assert!(!e.to_string().contains("zqx"), "{e}");
+        let long = " ".repeat(MAX_EMAIL_BYTES + 1);
+        assert_eq!(
+            err(&normalise_email(&long)),
+            json!({"type": "EmailTooLong", "detail": {"len": MAX_EMAIL_BYTES + 1}})
+        );
+        let long = "x".repeat(MAX_SCOPE_REQUEST_BYTES + 1);
+        assert_eq!(
+            err(&split_scope_request(Some(long))),
+            json!({"type": "ScopeRequestTooLarge", "detail": {"len": MAX_SCOPE_REQUEST_BYTES + 1}})
+        );
+        assert_eq!(err_type(&split_scope_request(Some("Fugue:read".to_owned()))), "InvalidName");
     }
 }
