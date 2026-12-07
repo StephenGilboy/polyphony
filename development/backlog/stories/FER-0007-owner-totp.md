@@ -14,6 +14,9 @@ paths:
   - edge/workers/fermata/src/shell/owner_grant/**
   - edge/workers/fermata/test/owner_grant/**
   - edge/workers/fermata/migrations/*_owner_grants.sql
+  - crates/counterpoint/src/lib.rs
+  - crates/counterpoint-wasm/src/**
+  - edge/packages/counterpoint/**
 depends_on: [FER-0003, FER-0004, CTR-0005, ACC-0002]
 decisions: [D-08, D-10, D-25, D-30, D-32, D-34, D-06, D-35, D-120, D-123]
 blocked_by_oq: []
