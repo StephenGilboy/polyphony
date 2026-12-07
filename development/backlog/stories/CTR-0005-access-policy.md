@@ -63,6 +63,7 @@ security:
   - "Given a scope request over the size limit, when it is split, then it is refused by length before any parsing"
   - "Given a token-path call context whose subject is chat, when it is parsed, then it is refused"
   - "Given a chat call context holding a Private scope or a Scope the policy doesn't list, when it is built, then it is refused naming that Scope"
+  - "Given Scope claims whose Subject is chat and that hold a Scope beyond the Public scope set, when built, deserialised or verified, then they are refused naming it"
   - "Given a token without a Private Tool's Scope, when the Motif checks verified claims with authorize_call, then it answers UnknownTool, the same as Cadence"
 tasks:
   - policy module in Counterpoint with each Motif's Scopes, Public or Private, read or write, as one reviewed table

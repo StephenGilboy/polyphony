@@ -653,6 +653,39 @@ mod entry_points {
         );
     }
 
+    // CTR-0005 code review round 1: "Given Scope claims whose Subject is
+    // chat and that hold a Scope beyond the Public scope set, when built,
+    // deserialised or verified, then they are refused naming it". At the
+    // edge, nothing signs them. Claims JSON that breaks any claims rule is
+    // refused here as MalformedClaims (as for a lifetime over 60 seconds);
+    // the Rust tests pin the named ScopesNotGrantable.
+    #[test]
+    fn given_chat_claims_holding_more_than_public_scopes_when_signing_input_or_assemble_runs_then_refused()
+     {
+        let chat_claims = |scopes: &[&str]| {
+            json!({
+                "issuer": ISSUER, "audience": "fugue", "subject": "chat", "grant": "grant-1",
+                "scopes": scopes, "issued_at": NOW as u64, "expires_at": NOW as u64 + 30,
+                "request": "req-1",
+            })
+            .to_string()
+        };
+        for extra in ["fugue:read_private", "fugue:write"] {
+            let c = chat_claims(&["fugue:read", extra]);
+            let refused =
+                json!({"type": "MalformedClaims", "detail": "claims are not of the right shape"});
+            assert_eq!(err(&signing_input(&c, "test-1")), refused, "{extra}");
+            assert_eq!(err(&assemble(&c, "test-1", &[0; 64])), refused, "{extra}");
+        }
+        assert!(
+            ok(&signing_input(
+                &chat_claims(&["fugue:read", "fugue:respond"]),
+                "test-1"
+            ))
+            .is_string()
+        );
+    }
+
     #[test]
     fn given_the_policy_entry_points_then_they_answer_counterpoints_policy() {
         assert_eq!(

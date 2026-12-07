@@ -6,7 +6,7 @@
 //! and TypeScript entry points repeat the edge-facing ones.
 
 use counterpoint::{
-    CallContext, CounterpointError, Effect, GrantId, Issuer, MAX_SCOPE_REQUEST_BYTES,
+    CallContext, ClaimsFields, CounterpointError, Effect, GrantId, Issuer, MAX_SCOPE_REQUEST_BYTES,
     OAUTH_LEVEL_TOKENS, OwnerSubject, Reach, RequestId, SCOPE_POLICY, Scope, ScopeClaims, ScopeSet,
     Subject, SubjectId, grant_scopes, grantable_scopes, is_owner, normalise_email,
     split_scope_request,
@@ -509,6 +509,61 @@ mod security {
         );
         // D-91's chat-model set is within what a chat context may hold.
         assert!(chat(&["arpeggio:read", "echo:read", "fugue:read"]).is_ok());
+    }
+
+    // "Given Scope claims whose Subject is chat and that hold a Scope beyond
+    // the Public scope set, when built, deserialised or verified, then they
+    // are refused naming it" (code review round 1). Verifying a signed
+    // payload is in `claims_behaviour.rs`.
+    #[test]
+    fn given_chat_claims_holding_more_than_public_scopes_when_built_or_deserialised_then_refused_naming_the_scope()
+     {
+        let fields = |audience: &str, held: &[&str]| ClaimsFields {
+            issuer: Issuer::try_from("https://example.test/mcp").unwrap(),
+            audience: counterpoint::MotifId::try_from(audience).unwrap(),
+            subject: Subject::chat(),
+            grant: GrantId::try_from("grant-1").unwrap(),
+            scopes: scopes(held),
+            issued_at: counterpoint::UnixSeconds::try_from(1_765_000_000).unwrap(),
+            expires_at: counterpoint::UnixSeconds::try_from(1_765_000_030).unwrap(),
+            request: RequestId::try_from("req-1").unwrap(),
+        };
+        let json = |audience: &str, held: &[&str]| {
+            serde_json::json!({
+                "audience": audience, "expires_at": 1_765_000_030_u64, "grant": "grant-1",
+                "issued_at": 1_765_000_000_u64, "issuer": "https://example.test/mcp",
+                "request": "req-1", "scopes": held, "subject": "chat",
+            })
+        };
+        for extra in private_scopes()
+            .into_iter()
+            .chain(["tonic:read", "echo:write"])
+        {
+            let audience = extra.split(':').next().unwrap();
+            let public = ScopeSet::public();
+            let mut held: Vec<&str> = public
+                .iter()
+                .map(|s| s.as_str())
+                .filter(|s| s.starts_with(&format!("{audience}:")))
+                .collect();
+            held.push(extra);
+            held.sort_unstable();
+            let refused = Err(CounterpointError::ScopesNotGrantable(scope(extra)));
+            assert_eq!(
+                ScopeClaims::new(fields(audience, &held)),
+                refused,
+                "{extra}"
+            );
+            let decoded = serde_json::from_value::<ScopeClaims>(json(audience, &held));
+            let err = decoded.unwrap_err().to_string();
+            assert!(err.contains(extra), "{extra}: {err}");
+        }
+        // Public scopes, and the same Private scope for a verified Subject,
+        // are still accepted.
+        assert!(ScopeClaims::new(fields("arpeggio", &["arpeggio:read"])).is_ok());
+        let mut verified = fields("arpeggio", &["arpeggio:read", "arpeggio:write"]);
+        verified.subject = subject(VISITOR);
+        assert!(ScopeClaims::new(verified).is_ok());
     }
 
     // Abuse case: injection through inputs. An accepted address holds no

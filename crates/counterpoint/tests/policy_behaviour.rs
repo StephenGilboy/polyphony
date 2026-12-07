@@ -258,6 +258,46 @@ mod acceptance {
         }
     }
 
+    // D-197 (code review round 1): the non-ASCII refusal has its own reason
+    // code, so the ASCII check is observable on its own; and the last domain
+    // label holds a letter, so an all-numeric top-level label is refused.
+    #[test]
+    fn given_a_non_ascii_address_or_an_all_numeric_top_level_label_when_normalised_then_refused_with_its_reason()
+     {
+        for raw in [
+            "vis\u{0131}tor@example.test",
+            "visitor@ex\u{0430}mple.test",
+            "visitor@example.t\u{00e9}st",
+            " \u{212a}elvin@example.test ",
+        ] {
+            assert_eq!(
+                normalise_email(raw).map(|_| ()),
+                Err(CounterpointError::InvalidEmail("non-ASCII character")),
+                "{raw:?}"
+            );
+        }
+        for raw in [
+            "owner@1.2",
+            "owner@example.123",
+            "owner@10.0.0.1",
+            "owner@a-b.0",
+        ] {
+            assert_eq!(
+                normalise_email(raw).map(|_| ()),
+                Err(CounterpointError::InvalidEmail("domain is not valid")),
+                "{raw:?}"
+            );
+        }
+        for ok in [
+            "owner@1.test",
+            "owner@123.example",
+            "owner@example.t3st",
+            "owner@x.xn--p1ai",
+        ] {
+            assert_eq!(normalise_email(ok).unwrap().as_str(), ok);
+        }
+    }
+
     // D-197's sizes: the normalised address is at most 254 bytes, its local
     // part at most 64 and each domain label at most 63; the raw input is
     // checked against MAX_EMAIL_BYTES before anything else.
@@ -535,7 +575,8 @@ mod properties {
         #[test]
         fn a_well_formed_address_normalises_to_its_lower_case_form(
             local in "[A-Za-z0-9+_-]{1,20}(\\.[A-Za-z0-9+_-]{1,10}){0,2}",
-            domain in "[A-Za-z0-9]{1,20}(\\.[A-Za-z0-9]{1,10}){1,3}",
+            // The last label holds a letter (D-197, code review round 1).
+            domain in "[A-Za-z0-9]{1,20}(\\.[A-Za-z0-9]{1,10}){0,2}\\.[A-Za-z0-9]{0,5}[A-Za-z][A-Za-z0-9]{0,4}",
             before in "[ \t]{0,3}",
             after in "[ \t\r\n]{0,3}",
         ) {

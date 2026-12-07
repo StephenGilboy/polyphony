@@ -58,8 +58,16 @@ fn is_dot_atom(s: &str) -> bool {
         .all(|atom| !atom.is_empty() && atom.bytes().all(is_atext))
 }
 
-/// A domain of at least two labels of letters, digits and inner hyphens.
+/// A domain of at least two labels of letters, digits and inner hyphens,
+/// the last holding a letter (no all-numeric top-level label).
 fn is_domain(s: &str) -> bool {
+    let tld_has_letter = s
+        .rsplit('.')
+        .next()
+        .is_some_and(|tld| tld.bytes().any(|c| c.is_ascii_alphabetic()));
+    if !tld_has_letter {
+        return false;
+    }
     let mut labels = 0;
     for label in s.split('.') {
         let b = label.as_bytes();
@@ -86,7 +94,7 @@ fn is_domain(s: &str) -> bool {
 /// 5. then the result is validated: at most 254 bytes; exactly one `@`; a
 ///    local part of at most 64 bytes in dot-atom form; a domain of at least
 ///    two labels of letters, digits and inner hyphens, each at most 63
-///    bytes. Plus tags and dots are kept (D-11).
+///    bytes, the last holding a letter. Plus tags and dots are kept (D-11).
 ///
 /// Refusals are `InvalidEmail` with a reason code, never the input.
 ///

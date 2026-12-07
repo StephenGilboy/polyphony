@@ -679,6 +679,43 @@ mod acceptance {
         assert!(json.contains(r#""subject":"chat""#), "{json}");
     }
 
+    // CTR-0005 code review round 1: "Given Scope claims whose Subject is
+    // chat and that hold a Scope beyond the Public scope set, when built,
+    // deserialised or verified, then they are refused naming it". A validly
+    // signed payload of such claims is refused by both verify paths.
+    #[test]
+    fn given_validly_signed_chat_claims_holding_more_than_public_scopes_when_verified_then_not_grantable()
+     {
+        for (audience, held, extra) in [
+            ("echo", vec!["echo:read", "echo:write"], "echo:write"),
+            (
+                "arpeggio",
+                vec!["arpeggio:read", "arpeggio:write"],
+                "arpeggio:write",
+            ),
+            ("fugue", vec!["fugue:read_private"], "fugue:read_private"),
+        ] {
+            let mut v = payload_value();
+            v.insert("audience".into(), audience.into());
+            v.insert("scopes".into(), serde_json::json!(held));
+            v.insert("subject".into(), "chat".into());
+            let text = serde_json::to_string(&v).unwrap();
+            let signed = sign_payload("k1", text.as_bytes(), 1);
+            let refused = Err(CounterpointError::ScopesNotGrantable(scope(extra)));
+            assert_eq!(
+                verify(&signed, fixture_set(), &motif(audience), secs(NOW)),
+                refused,
+                "{extra}"
+            );
+            let parts = split(&signed).unwrap();
+            assert_eq!(
+                check_signed_payload(&parts, fixture_set(), &motif(audience), secs(NOW)),
+                refused,
+                "{extra}"
+            );
+        }
+    }
+
     #[test]
     fn given_verified_claims_for_one_motif_when_a_tool_of_another_motif_is_authorized_then_wrong_audience()
      {

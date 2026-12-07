@@ -18,7 +18,7 @@ import {
   subjectIdFromDigest,
   verifyClaims,
 } from "@polyphony/counterpoint";
-import { TEST_ISSUER, TEST_KEY, TEST_NOW, TEST_SUBJECT } from "@polyphony/testkit/claims";
+import { TEST_ISSUER, TEST_KEY, TEST_NOW, TEST_SUBJECT, testClaims } from "@polyphony/testkit/claims";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { errorOf, manifestJson, signer, testKeys, value } from "./helpers";
 
@@ -93,6 +93,21 @@ describe("security: identity confusion", () => {
       const ctx = { issuer: TEST_ISSUER, grant: "grant-1", token_scopes: `fugue:read ${extra}`.split(" ").sort().join(" "), request: "req-1" };
       expect(errorOf(bound.chatClaimsForCall(ctx, "fugue.ask", TEST_NOW))).toEqual({ type: "ScopesNotGrantable", detail: extra });
     }
+  });
+});
+
+describe("security: chat claims (code review round 1)", () => {
+  it("refuses to sign claims whose Subject is chat and that hold a Scope beyond the Public scope set", async () => {
+    const s = await signer(TEST_KEY, await testKeys());
+    const chat = (scopes: string[]) => ({ ...testClaims(), audience: "fugue", subject: "chat", scopes });
+    for (const extra of ["fugue:read_private", "fugue:write"]) {
+      const r = await signClaims(chat(["fugue:read", extra].sort()), s);
+      expect(r.ok).toBe(false);
+      expect("value" in r).toBe(false);
+      // Claims JSON that breaks a claims rule is MalformedClaims at the edge; Rust names the Scope.
+      expect(errorOf(r)).toEqual({ type: "MalformedClaims", detail: "claims are not of the right shape" });
+    }
+    expect(typeof value(await signClaims(chat(["fugue:read", "fugue:respond"]), s))).toBe("string");
   });
 });
 

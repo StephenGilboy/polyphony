@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::CounterpointError;
 use crate::ids::{GrantId, MotifId, RequestId, Subject};
+use crate::policy::check_held_scopes;
 use crate::scope::ScopeSet;
 use crate::signing::wire_len_for_payload;
 
@@ -206,6 +207,8 @@ impl ScopeClaims {
     /// - a lifetime over [`ScopeClaims::MAX_LIFETIME_SECS`] (`LifetimeTooLong`);
     /// - an empty Scope set (`NoScopes`);
     /// - a Scope of another Motif than `audience` (`ScopeOutsideAudience`);
+    /// - for the chat Subject, a Scope beyond the Public scope set
+    ///   (`ScopesNotGrantable`, naming the first, D-198);
     /// - claims whose signed form with the longest key id would be over
     ///   [`MAX_SIGNED_CLAIMS_BYTES`] (`ClaimsTooLarge`).
     pub fn new(fields: ClaimsFields) -> Result<Self, CounterpointError> {
@@ -230,6 +233,11 @@ impl ScopeClaims {
         }
         if let Some(outside) = scopes.iter().find(|s| s.motif() != &audience) {
             return Err(CounterpointError::ScopeOutsideAudience(outside.clone()));
+        }
+        // D-198: the chat Subject holds Public scopes at most, here too, so
+        // claims that are signed and verified can't carry more.
+        if subject.is_chat() {
+            check_held_scopes(&scopes, &subject, None)?;
         }
         let claims = Self {
             issuer,
