@@ -39,6 +39,20 @@ PR: #<PR>
 <trailers, e.g. Co-Authored-By>
 ```
 
+Where each part comes from (`review-and-merge.sh` reads these; an empty or missing one refuses the merge, naming it):
+
+| Part | Source |
+| --- | --- |
+| Intent | the story's `## Intent` |
+| What changed, Why, Deviations, Tests, Surprises | the PR notes' `## What was built`, `## Why`, `## Deviations from the approved plan`, `## How it's tested`, `## Surprises` |
+| Decisions | the story's `decisions:` plus each `### D-nn` heading the PR adds to `requirements/decisions.md`, marked "new" |
+| Security | the story's `security:` lines |
+| Research | the plan's `## Research` (a table of sources and read-on dates, or "Not a security story") |
+| Reviews | the last verdict line in the plan's `## Plan review` and in the PR notes' `## Code review` |
+| Follow-ups | the FU numbers in the PR notes' `## Follow-ups` |
+| Subject | the PR title's `<type>`, the story's id and title, the PR number; the title is shortened at a word with `...` to fit 72 |
+| Trailers | the `Co-Authored-By` lines of the branch's commits; never a session link |
+
 Rules:
 - Subject at most 72 characters. Shorten the title, never the id. `type` is the story's main kind of change: feat, fix, refactor, docs, chore, test.
 - A PR that isn't a story (docs, Dependabot): subject `<type>: <what> (#<PR>)`; leave out Intent, Deviations, Reviews' plan line and the Story, Plan and Notes links; keep the rest.

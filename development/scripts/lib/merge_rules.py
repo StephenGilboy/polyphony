@@ -1,0 +1,356 @@
+#!/usr/bin/env python3
+"""The pure rules behind review-and-merge.sh (PLAT-0004): what a story branch
+must look like before it may be squash-merged.
+
+No IO and no clock in the rules: they take text and dataclasses and return
+problems (strings, one per finding; an empty list means the rule passes).
+The command line (`merge_rules.py check DIR ...`) only reads a facts folder
+that review-and-merge.sh gathered with git and gh, runs every rule, writes
+DIR/frozen-story.md and prints the problems. Python stdlib only, run as
+`python3 -I`.
+
+Facts folder: pr.json, reviews.json and checks.json (GitHub's answers; paged
+answers may be concatenated), owner (the repository owner's login), changed
+(NUL-separated paths changed since the merge base) and commits/NNN/ for each
+commit, oldest first: sha, files (NUL-separated; for a merge of main, only
+the paths it adds itself, `git diff-tree --cc`), plan, story and notes (the
+files as of that commit, absent when the commit has none).
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+
+REQUIRED_CHECK = "check"
+REQUIRED_CHECK_APP = "github-actions"
+BASE_BRANCH = "main"
+TYPES = ("feat", "fix", "refactor", "docs", "chore", "test")
+FOLLOWUPS = "development/backlog/followups.md"
+READINESS = "development/backlog/readiness.md"
+DECISIONS = "requirements/decisions.md"
+
+VERDICT_WORD = re.compile(r"\b(APPROVE|CHANGES|ESCALATE)\b")
+VERDICT_LINE = re.compile(r"^\s*#*\s*Round\s+(\d+)\b(.*)$")
+TIER = re.compile(r"\b(top|mid) tier\b")
+TITLE = re.compile(r"^(?P<type>[a-z]+)\((?P<id>[A-Z]{2,5}-[0-9]{4})\): ")
+
+
+class AmbiguousVerdict(ValueError):
+    pass
+
+
+@dataclass(frozen=True)
+class Verdict:
+    round: int
+    word: str
+    tier: str | None
+    line: str
+
+    def describe(self) -> str:
+        return f"{self.word} in round {self.round}" + (f", {self.tier}" if self.tier else "")
+
+
+@dataclass(frozen=True)
+class Commit:
+    sha: str
+    files: tuple[str, ...]
+    plan: str | None
+    story: str | None
+    notes: str | None = None
+
+
+# ------------------------------------------------------------------ sections
+
+
+def section(text: str, heading: str) -> str:
+    """The body under `## heading` up to the next `## ` heading ('' if none)."""
+    out: list[str] = []
+    inside = False
+    for line in text.split("\n"):
+        if line.startswith("## "):
+            if inside:
+                break
+            inside = line[3:].strip() == heading
+            continue
+        if inside:
+            out.append(line)
+    return "\n".join(out)
+
+
+def plan_review_section(plan_text: str) -> str:
+    return section(plan_text, "Plan review")
+
+
+def parse_verdict(section_text: str) -> Verdict | None:
+    """The last verdict line of a review section, or None. A verdict line
+    starts (after any #s) with `Round <n>` and holds exactly one of APPROVE,
+    CHANGES or ESCALATE as an upper-case word; two different ones raise
+    AmbiguousVerdict. A tier is `top tier` or `mid tier` on the same line."""
+    last: Verdict | None = None
+    for line in section_text.split("\n"):
+        m = VERDICT_LINE.match(line)
+        if not m:
+            continue
+        words = set(VERDICT_WORD.findall(m.group(2)))
+        if len(words) > 1:
+            raise AmbiguousVerdict(f"ambiguous verdict line: {line.strip()}")
+        if words:
+            tier = TIER.search(m.group(2))
+            last = Verdict(int(m.group(1)), words.pop(), tier.group(0) if tier else None, line.strip())
+    return last
+
+
+def parse_title(title: str) -> tuple[str, str] | str:
+    """(type, story id) from `<type>(<ID>): ...`, or a problem string."""
+    m = TITLE.match(title)
+    if not m:
+        return f"not a story PR: the title {title!r} is not <type>(<ID>): <title>"
+    if m.group("type") not in TYPES:
+        return f"the title's type {m.group('type')!r} is not one of {', '.join(TYPES)}"
+    return m.group("type"), m.group("id")
+
+
+# --------------------------------------------------------------------- order
+
+
+def _verdict_at(c: Commit) -> tuple[Verdict | None, str | None]:
+    if c.plan is None:
+        return None, None
+    try:
+        return parse_verdict(plan_review_section(c.plan)), None
+    except AmbiguousVerdict as e:
+        return None, str(e)
+
+
+def _code_review_at(c: Commit) -> Verdict | None:
+    if c.notes is None:
+        return None
+    try:
+        return parse_verdict(section(c.notes, "Code review"))
+    except AmbiguousVerdict:
+        return None
+
+
+def approval_index(verdicts: list[Verdict | None]) -> int | None:
+    """The index of the commit that added the last verdict's APPROVE: walk
+    back while the verdict before is an APPROVE of the same round, so
+    rewording the line (tier, date) does not move the approval. None when
+    the last verdict is not APPROVE."""
+    if not verdicts or verdicts[-1] is None or verdicts[-1].word != "APPROVE":
+        return None
+    rnd = verdicts[-1].round
+    k = len(verdicts) - 1
+    while k > 0 and verdicts[k - 1] is not None and verdicts[k - 1].word == "APPROVE" and verdicts[k - 1].round == rnd:
+        k -= 1
+    return k
+
+
+def check_order(
+    commits: list[Commit], story_id: str, plan_rel: str, story_rel: str, notes_rel: str
+) -> tuple[list[str], str | None]:
+    """Problems with the order of work, and the story text frozen for the
+    scope check: the story as of the last commit before the first code commit
+    that follows the commit adding the latest APPROVE (the head's when there
+    is none). A code commit at or after the commit that adds the PR notes'
+    latest Code review APPROVE is refused: it was never reviewed."""
+    if not commits:
+        return ["the branch has no commits of its own"], None
+    paperwork = {plan_rel, story_rel, notes_rel, DECISIONS, FOLLOWUPS, READINESS}
+    problems: list[str] = []
+    verdicts: list[Verdict | None] = []
+    head_ambiguity: str | None = None
+    for c in commits:
+        v, amb = _verdict_at(c)
+        verdicts.append(v)
+        head_ambiguity = amb
+    head = commits[-1]
+    hv = verdicts[-1]
+    if head.plan is None:
+        problems.append(f"no plan file at the head: {plan_rel}")
+    elif head_ambiguity:
+        problems.append(f"the plan's Plan review is {head_ambiguity}")
+    elif hv is None:
+        problems.append("the plan has no Plan review verdict (a `Round <n>: APPROVE` line)")
+    elif hv.word != "APPROVE":
+        problems.append(f"the plan's last Plan review is {hv.word} (round {hv.round}), not APPROVE")
+    for i, c in enumerate(commits):
+        if all(f in paperwork for f in c.files):
+            continue
+        prev = verdicts[i - 1] if i > 0 else None
+        if prev is None or prev.word != "APPROVE":
+            state = "no verdict yet" if prev is None else f"{prev.word} in round {prev.round}"
+            problems.append(
+                f"commit {c.sha[:7]} changes {_first_code_file(c, paperwork)} before the plan's APPROVE "
+                f"(the plan's last verdict before it: {state})"
+            )
+    frozen = head.story
+    k = approval_index(verdicts)
+    if k is not None:
+        for j in range(k + 1, len(commits)):
+            if not all(f in paperwork for f in commits[j].files):
+                frozen = commits[j - 1].story
+                break
+    r = approval_index([_code_review_at(c) for c in commits])
+    if r is not None:
+        for c in commits[r:]:
+            if not all(f in paperwork for f in c.files):
+                problems.append(
+                    f"commit {c.sha[:7]} changes {_first_code_file(c, paperwork)} after the Code review APPROVE "
+                    f"(added in {commits[r].sha[:7]}); ask for another Code review round"
+                )
+    if frozen is None:
+        problems.append(f"no story file at {story_rel}")
+    return problems, frozen
+
+
+def _first_code_file(c: Commit, paperwork: set[str]) -> str:
+    return next((f for f in c.files if f not in paperwork), "files")
+
+
+# ------------------------------------------------------------ PR, CI, review
+
+
+def check_pr_state(pr: dict, repo: str) -> list[str]:
+    problems = []
+    if pr.get("state") != "open":
+        problems.append(f"the PR is not open (it is {pr.get('state')})")
+    if pr.get("draft"):
+        problems.append("the PR is a draft; mark it ready for review first")
+    base = (pr.get("base") or {}).get("ref")
+    if base != BASE_BRANCH:
+        problems.append(f"the PR's base is {base}, not {BASE_BRANCH}")
+    head_repo = ((pr.get("head") or {}).get("repo") or {}).get("full_name")
+    if not isinstance(head_repo, str) or head_repo.lower() != repo.lower():
+        problems.append(f"the PR's head is in {head_repo} (a fork or a deleted repo), not in {repo}")
+    return problems
+
+
+def check_ci(check_runs: list[dict]) -> list[str]:
+    """The `check` run from github-actions must be completed and green, and
+    no other run may be pending or failed."""
+    problems = []
+    found = False
+    for r in check_runs:
+        name = r.get("name")
+        app = (r.get("app") or {}).get("slug")
+        status, conclusion = r.get("status"), r.get("conclusion")
+        if name == REQUIRED_CHECK and app == REQUIRED_CHECK_APP:
+            found = True
+            if status != "completed":
+                problems.append(f"check run {name!r} is {status}, not completed")
+                continue
+            if conclusion != "success":
+                problems.append(f"check run {name!r} ended {conclusion}, not success")
+            continue
+        if status != "completed":
+            problems.append(f"check run {name!r} (from {app}) is {status}, not completed")
+        elif conclusion not in ("success", "neutral", "skipped"):
+            problems.append(f"check run {name!r} (from {app}) ended {conclusion}")
+    if not found:
+        apps = sorted({(r.get("app") or {}).get("slug") or "?" for r in check_runs if r.get("name") == REQUIRED_CHECK})
+        extra = f" (a run named {REQUIRED_CHECK} exists from {', '.join(apps)} only)" if apps else ""
+        problems.append(f"no check run named {REQUIRED_CHECK!r} from {REQUIRED_CHECK_APP} on the head{extra}")
+    return problems
+
+
+def check_requirements_gate(changed: list[str], reviews: list[dict], pr_author: str, owner: str, head_sha: str) -> list[str]:
+    paths = [p for p in changed if p.startswith("requirements/")]
+    if not paths:
+        return []
+    verdict = None
+    for r in reviews:
+        if (r.get("user") or {}).get("login") == owner and r.get("state") in ("APPROVED", "CHANGES_REQUESTED", "DISMISSED"):
+            verdict = r
+    ok = (
+        verdict is not None
+        and verdict.get("state") == "APPROVED"
+        and verdict.get("commit_id") == head_sha
+        and owner != pr_author
+    )
+    if ok:
+        return []
+    return [
+        f"requirements/ changed ({', '.join(paths[:3])}{'...' if len(paths) > 3 else ''}) but the repository owner "
+        "has not approved this head, as someone other than the PR's author; merge it in the GitHub UI"
+    ]
+
+
+# --------------------------------------------------------------------- shell
+
+
+def load_pages(text: str) -> list:
+    """GitHub's answer as one list: a JSON array, an object holding
+    `check_runs`, or several of them concatenated (--paginate)."""
+    dec = json.JSONDecoder()
+    out: list = []
+    i, n = 0, len(text)
+    while i < n:
+        while i < n and text[i].isspace():
+            i += 1
+        if i >= n:
+            break
+        obj, i = dec.raw_decode(text, i)
+        if isinstance(obj, list):
+            out.extend(obj)
+        elif isinstance(obj, dict) and "check_runs" in obj:
+            out.extend(obj["check_runs"])
+        else:
+            out.append(obj)
+    return out
+
+
+def _read(p: Path) -> str | None:
+    return p.read_text(encoding="utf-8") if p.exists() else None
+
+
+def check_facts(d: Path, story_id: str, plan_rel: str, story_rel: str, notes_rel: str) -> list[str]:
+    pr = json.loads((d / "pr.json").read_text(encoding="utf-8"))
+    owner = (d / "owner").read_text(encoding="utf-8").strip()
+    repo = (d / "repo").read_text(encoding="utf-8").strip()
+    head_sha = (pr.get("head") or {}).get("sha", "")
+    changed = [p for p in (d / "changed").read_bytes().decode("utf-8", "backslashreplace").split("\0") if p]
+    problems = check_pr_state(pr, repo)
+    commits = []
+    for cd in sorted((d / "commits").iterdir()):
+        files = tuple(p for p in (cd / "files").read_bytes().decode("utf-8", "backslashreplace").split("\0") if p)
+        commits.append(
+            Commit((cd / "sha").read_text(encoding="utf-8").strip(), files, _read(cd / "plan"), _read(cd / "story"), _read(cd / "notes"))
+        )
+    order, frozen = check_order(commits, story_id, plan_rel, story_rel, notes_rel)
+    problems += order
+    if frozen is not None:
+        (d / "frozen-story.md").write_text(frozen, encoding="utf-8")
+    problems += check_ci(load_pages((d / "checks.json").read_text(encoding="utf-8")))
+    reviews = load_pages((d / "reviews.json").read_text(encoding="utf-8"))
+    problems += check_requirements_gate(changed, reviews, (pr.get("user") or {}).get("login", ""), owner, head_sha)
+    return problems
+
+
+def main(argv: list[str]) -> int:
+    if len(argv) == 3 and argv[1] == "title":
+        parsed = parse_title(argv[2])
+        if isinstance(parsed, str):
+            print(parsed)
+            return 1
+        print(f"{parsed[0]} {parsed[1]}")
+        return 0
+    if len(argv) != 7 or argv[1] != "check":
+        print("usage: merge_rules.py title TITLE | check DIR STORY_ID STORY_REL PLAN_REL NOTES_REL", file=sys.stderr)
+        return 2
+    _, _, d, story_id, story_rel, plan_rel, notes_rel = argv
+    try:
+        problems = check_facts(Path(d), story_id, plan_rel, story_rel, notes_rel)
+    except (OSError, ValueError, KeyError) as e:
+        print(f"cannot read the facts: {e}", file=sys.stderr)
+        return 2
+    for p in problems:
+        print(p)
+    return 1 if problems else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

@@ -15,7 +15,7 @@ paths:
   - development/scripts/check.sh
   - development/scripts/tests/gate/gate.test.sh
   - development/scripts/lib/tools.sh
-depends_on: [PLAT-0002]
+depends_on: [PLAT-0002, INFRA-0002]
 decisions: [D-120, D-121, D-124, D-86, D-88, D-30, D-32, D-35, D-45, D-47]
 blocked_by_oq: []
 acceptance:
