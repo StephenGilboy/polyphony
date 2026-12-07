@@ -378,6 +378,8 @@ Inventory before and after: identical.
 | Fermata | `/oauth*`, `/.well-known/oauth-authorization-server*`, `/.well-known/openid-configuration*` | `/oauth/...` endpoints, the two metadata documents (with or without a `/oauth` issuer path suffix) |
 | Overture | `/connect*`, `/chat*` | `/connect`, `/connect/...`, `/chat`, `/chat/...` |
 
+D-80 (decided after this run) adds Overture's exact routes `/`, `/llms.txt` and `/.well-known/ai-catalog.json`. The run didn't include them: D-44 carries them, notes that an exact route misses `/?ref=x`, and leaves proving that an exact `/` catches no other path to a later run (FU-081).
+
 The trade-off: the exact form never over-matches, but `/mcp?x=1` or `/chat?ref=...` would fall through to whatever serves the rest of the host, which breaks real requests in a way nobody notices until a client adds a query string. The prefix form over-matches (`/mcpx`, `/chatter`), but that is harmless when the owning Worker refuses any path it doesn't serve, and the refusal is a few lines in each shell plus a test. A lost request is a silent failure; an over-match is a loud 404 in our own code.
 
 Every Polyphony Worker also sets `workers_dev: false` and `preview_urls: false`, so the routed host is the only way in.

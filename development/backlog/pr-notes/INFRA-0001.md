@@ -46,6 +46,7 @@ The `route-spike` run (GitHub Actions run 47720179951, 2026-12-07, approved by S
 - Follow-ups to file in `followups.md` with the next backlog docs PR (that file isn't in this story's paths): INFRA-0002's read-only check reads URL normalization, transform and Bulk Redirect rules and Always Use HTTPS, and asserts nothing rewrites or redirects Polyphony's paths; INFRA-0004's production deploy stops with a clear message if the apex isn't proxied; each Worker's first story adds the plain-HTTP refusal, the exact-path 404 and the `https://`-only URL test from D-44.
 - `requirements/open-questions.md`: OQ-08 closed by D-44. `readiness.md` regenerated (INFRA-0001 no longer waits on OQ-08).
 - `.github/workflows/route-spike.yml` deleted, as planned; `run.sh`'s header now says it ran once from it. The `route-spike` environment and its secrets are removed after merge (`bootstrap.sh --remove --yes`, or the API); the CI token expires 2026-12-13 regardless.
+- D-80 (merged while this PR was open) moved Overture onto `/` (exact), `/llms.txt` and `/.well-known/ai-catalog.json`. D-44's table carries those rows. The run didn't test them, so FU-081's proof that an exact `/` route catches no other path stays open, for a re-run before Overture's first deploy. An exact `/` misses `/?ref=x`, which D-44 accepts for the home page.
 - This PR touches `requirements/`, so Stephen merges it. With it, acceptance line 3 is met and the story is done.
 - FU-025 (dependabot directory for the spike) was done in PR 3; it can be marked done the next time `followups.md` is edited.
 
