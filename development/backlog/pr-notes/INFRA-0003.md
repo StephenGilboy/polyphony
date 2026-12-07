@@ -50,3 +50,15 @@ Blocking:
 Notes (non-blocking):
 - The FU-105 residual applies to D1 `database_id` as well as KV ids (the name is checked, not the id the deploy uses); say so in FU-105 or the README.
 - The gate checks `.wrangler/deploy` only in the Worker's directory; the guard covers the walk up. The security line reads as if both did; fine as the plan's change explains, but worth one README line.
+
+### Round 2: APPROVE (2026-12-07)
+Reviewed the fix commit `57bb619` and the merge of `main` (`b49945d`, which brings only other stories' files; nothing in this story's paths changed). Ran `environments.test.sh` (25 passed), the testkit's `node --test` (14 passed), `gate.test.sh` (33 passed) and `backlog-lint.py` (exit 0). All changed paths stay inside `paths:`; no test skipped, no lint weakened, no secrets, addresses or private links.
+
+Round-1 blocking items:
+1. Fixed. `lib/guard.mjs` `takeValue` refuses any value, inline or the next argument, `--env`/`-e` included, that starts with `-`. Mutation (drop that check) turns `given_a_value_flag_whose_value_is_another_flag_...` red on `--message=--temporary`.
+2. Fixed. `lib/tree.mjs` reports every non-directory entry under `edge/workers/` as `not-a-directory`; `wrangler.mjs` refuses a symlinked or non-directory Worker path, takes its real path and requires it among the directories `checkTree` read. Mutations (skip the finding; drop the guard's `lstat` check) each turn `given_a_symlink_or_file_under_edge_workers_...` red.
+
+Round-1 notes: both addressed (README residual and FU-105 name D1 `database_id`; the `wrangler-state` row says where the check and the guard look).
+
+Notes (non-blocking):
+- The guard's `dirs.includes(workerDir)` check survives mutation: once the `lstat` check and the `not-a-directory` finding are in place, no scenario reaches it. It is sound defence in depth (for example a case-different path on a case-insensitive disk), so keep it; a test isn't needed.
