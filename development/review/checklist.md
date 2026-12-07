@@ -23,3 +23,4 @@ BLOCKING if any of these fail:
 19. The story file matches what was built: changed acceptance, security, paths and Interface are updated in this PR; no security line dropped.
 20. A change to `requirements/decisions.md` is a new PROPOSED entry, never an edit to an old one; any other change under `requirements/` says why in the PR notes. Either way the PR is flagged for Stephen (D-20, D-41).
 21. For a security story, the code follows the plan's `## Research` findings; any dependency added or upgraded was checked against current advisories, recorded in the plan (D-42).
+22. A change to a page, a view, the chat, a form, or words shown in someone else's client (Field labels, hints, choices, refusals) passes the a11y testkit, has its ARIA snapshot updated on purpose, and has had the accessibility pass in `development/review/accessibility.md`; a failed item there is BLOCKING (D-120, D-121, D-125). No axe, html-validate or testkit rule disabled.

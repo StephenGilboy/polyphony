@@ -1,0 +1,417 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Intake",
+  "description": "What intake answers.",
+  "oneOf": [
+    {
+      "description": "No Category yet: choose one of these.",
+      "type": "object",
+      "properties": {
+        "categories": {
+          "description": "The Categories, in the Owner's order.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PublicCategory"
+          }
+        },
+        "step": {
+          "type": "string",
+          "const": "choose_category"
+        }
+      },
+      "required": [
+        "step",
+        "categories"
+      ]
+    },
+    {
+      "description": "The chosen Category's form, what is still open, and its Closing line.",
+      "type": "object",
+      "properties": {
+        "closing": {
+          "description": "The Closing line.",
+          "type": "string",
+          "maxLength": 200,
+          "minLength": 1
+        },
+        "form": {
+          "description": "The form as a visitor sees it.",
+          "$ref": "#/$defs/PublicForm"
+        },
+        "gaps": {
+          "description": "The open gaps, in order: request, name, reply contact, then the\nform's Fields. Empty for a complete Message.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Gap"
+          }
+        },
+        "step": {
+          "type": "string",
+          "const": "form"
+        }
+      },
+      "required": [
+        "step",
+        "form",
+        "gaps",
+        "closing"
+      ]
+    }
+  ],
+  "$defs": {
+    "CategoryId": {
+      "type": "string",
+      "maxLength": 32,
+      "minLength": 1,
+      "pattern": "^[a-z][a-z0-9_]{0,31}$"
+    },
+    "ChoiceOption": {
+      "description": "One option of a choice or several-choices Field.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "The option's id: what an answer names.",
+          "$ref": "#/$defs/OptionId"
+        },
+        "label": {
+          "description": "What the visitor sees.",
+          "type": "string",
+          "maxLength": 80,
+          "minLength": 1
+        }
+      },
+      "required": [
+        "id",
+        "label"
+      ]
+    },
+    "Field": {
+      "description": "One question on an Intake form.",
+      "type": "object",
+      "properties": {
+        "help": {
+          "description": "One line of help text.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 160,
+          "minLength": 1
+        },
+        "id": {
+          "description": "The Field's id: what an answer names.",
+          "$ref": "#/$defs/FieldId"
+        },
+        "label": {
+          "description": "What the visitor sees.",
+          "type": "string",
+          "maxLength": 80,
+          "minLength": 1
+        },
+        "required": {
+          "description": "Whether a Message needs an answer.",
+          "type": "boolean"
+        }
+      },
+      "oneOf": [
+        {
+          "description": "One line of text, at most `max` characters.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "short_text"
+            },
+            "max": {
+              "description": "The most characters.",
+              "type": "integer",
+              "format": "uint16",
+              "maximum": 65535,
+              "minimum": 0
+            }
+          },
+          "required": [
+            "kind",
+            "max"
+          ]
+        },
+        {
+          "description": "Text that may hold line breaks, at most `max` characters.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "long_text"
+            },
+            "max": {
+              "description": "The most characters.",
+              "type": "integer",
+              "format": "uint16",
+              "maximum": 65535,
+              "minimum": 0
+            }
+          },
+          "required": [
+            "kind",
+            "max"
+          ]
+        },
+        {
+          "description": "A whole number from `min` to `max`.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "whole_number"
+            },
+            "max": {
+              "description": "The highest value.",
+              "type": "integer",
+              "format": "int64"
+            },
+            "min": {
+              "description": "The lowest value.",
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "required": [
+            "kind",
+            "min",
+            "max"
+          ]
+        },
+        {
+          "description": "Two whole amounts, from and to, each from `min` to `max`, and a\ncurrency from the fixed list.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "money_range"
+            },
+            "max": {
+              "description": "The highest amount.",
+              "type": "integer",
+              "format": "int64"
+            },
+            "min": {
+              "description": "The lowest amount.",
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "required": [
+            "kind",
+            "min",
+            "max"
+          ]
+        },
+        {
+          "description": "A day, `YYYY-MM-DD`.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "date"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "description": "One of the options.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "choice"
+            },
+            "options": {
+              "description": "The options.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/ChoiceOption"
+              }
+            }
+          },
+          "required": [
+            "kind",
+            "options"
+          ]
+        },
+        {
+          "description": "Up to `max_picks` of the options, each at most once.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "choices"
+            },
+            "max_picks": {
+              "description": "The most options one answer may pick.",
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            },
+            "options": {
+              "description": "The options.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/ChoiceOption"
+              }
+            }
+          },
+          "required": [
+            "kind",
+            "options",
+            "max_picks"
+          ]
+        },
+        {
+          "description": "An `https` link, shown as plain text, never clickable.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "link"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "description": "Yes or no.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "yes_no"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        }
+      ],
+      "required": [
+        "id",
+        "label",
+        "required"
+      ]
+    },
+    "FieldId": {
+      "type": "string",
+      "maxLength": 32,
+      "minLength": 1,
+      "pattern": "^[a-z][a-z0-9_]{0,31}$"
+    },
+    "FormRevision": {
+      "type": "string",
+      "maxLength": 16,
+      "minLength": 16,
+      "pattern": "^[0-9a-f]{16}$"
+    },
+    "Gap": {
+      "description": "One open gap: a key of the Message still to fill.",
+      "type": "object",
+      "properties": {
+        "field": {
+          "description": "The Message key: `request`, `name`, `reply_to` or a Field id.",
+          "type": "string"
+        },
+        "kind": {
+          "description": "Why it is open.",
+          "$ref": "#/$defs/GapKind"
+        }
+      },
+      "required": [
+        "field",
+        "kind"
+      ]
+    },
+    "GapKind": {
+      "description": "Why a gap is open.",
+      "oneOf": [
+        {
+          "description": "Not answered yet.",
+          "type": "string",
+          "const": "missing"
+        },
+        {
+          "description": "A reply contact that is neither an email address nor an `https` link.",
+          "type": "string",
+          "const": "not_a_reply_contact"
+        }
+      ]
+    },
+    "OptionId": {
+      "type": "string",
+      "maxLength": 32,
+      "minLength": 1,
+      "pattern": "^[a-z][a-z0-9_]{0,31}$"
+    },
+    "PublicCategory": {
+      "description": "A Category as a visitor sees it before choosing: id and label only.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "The Category's id.",
+          "$ref": "#/$defs/CategoryId"
+        },
+        "label": {
+          "description": "The label.",
+          "type": "string",
+          "maxLength": 80,
+          "minLength": 1
+        }
+      },
+      "required": [
+        "id",
+        "label"
+      ]
+    },
+    "PublicForm": {
+      "description": "A Category's Intake form as a visitor sees it: no Fit hints and no\ndefault suggestion.",
+      "type": "object",
+      "properties": {
+        "category": {
+          "description": "The Category's id.",
+          "$ref": "#/$defs/CategoryId"
+        },
+        "closing": {
+          "description": "The Closing line.",
+          "type": "string",
+          "maxLength": 200,
+          "minLength": 1
+        },
+        "fields": {
+          "description": "The Fields, in order.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Field"
+          }
+        },
+        "label": {
+          "description": "The Category's label.",
+          "type": "string",
+          "maxLength": 80,
+          "minLength": 1
+        },
+        "revision": {
+          "description": "The form's revision.",
+          "$ref": "#/$defs/FormRevision"
+        }
+      },
+      "required": [
+        "category",
+        "label",
+        "revision",
+        "fields",
+        "closing"
+      ]
+    }
+  }
+}
