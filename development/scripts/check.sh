@@ -20,7 +20,7 @@ cd "$ROOT"
 # shellcheck source=development/scripts/lib/tools.sh
 source "$ROOT/development/scripts/lib/tools.sh"
 
-STEPS=(pins fetch tools backlog fmt clippy test doc wasm32 edge-scripts edge-typecheck edge-lint edge-test workflows shellcheck secrets suites)
+STEPS=(pins fetch tools backlog fmt clippy test doc wasm32 edge-scripts edge-typecheck edge-lint edge-test a11y workflows shellcheck secrets suites)
 FAST_SKIPS=(doc wasm32)
 NETWORK_STEPS=(fetch tools)
 BIN="$ROOT/target/gate/bin"
@@ -250,6 +250,32 @@ step_edge_lint() {
 step_edge_test() {
     [[ -n "$(edge_packages)" ]] || { echo "nothing to do (no edge packages yet)"; return 0; }
     (cd "$ROOT/edge" && pnpm -r run test)
+}
+
+# The a11y step (ACC-0001, D-121 layer 2): every edge package's a11y script
+# (Playwright over its page registry), offline, with the browsers the tools
+# step installed and verified. Fails closed: a package with a page registry
+# and no a11y script is refused before any browser is looked at.
+step_a11y() {
+    local pkgs d bad=0 any=0 has dl trees
+    pkgs="$(edge_packages)"
+    [[ -n "$pkgs" ]] || { echo "nothing to do (no edge packages yet)"; return 0; }
+    while read -r d; do
+        has="$(node -e 'const s=(require(process.argv[1]+"/package.json").scripts)||{};process.stdout.write(typeof s.a11y==="string"&&s.a11y.trim()?"yes":"no")' "$d")"
+        if [[ "$has" == yes ]]; then
+            any=1
+        elif [[ -f "$d/src/domain/pages.ts" ]]; then
+            echo "$(basename "$d"): has src/domain/pages.ts but no a11y script"
+            bad=1
+        fi
+    done <<<"$pkgs"
+    ((bad == 0)) || return 1
+    ((any)) || { echo "nothing to do (no package has an a11y script)"; return 0; }
+    read -r dl trees <<<"$(browsers_dirs "$ROOT")"
+    mkdir -p "$ROOT/target/browsers"
+    browsers_current_plan "$ROOT"
+    browsers_ok "$ROOT/target/browsers/plan" "$dl" "$trees"
+    (cd "$ROOT/edge" && PLAYWRIGHT_BROWSERS_PATH="$trees" PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 pnpm -r run a11y)
 }
 
 # Every file directly under .github/workflows/, whatever its extension or
