@@ -11,7 +11,9 @@ use crate::limits::{
     MAX_ATTRIBUTION_CHARS, MAX_BLOCK_CHARS, MAX_CHOICE_LABEL_CHARS, MAX_FRAME_TEXT_CHARS,
     MAX_LICENCE_NAME_CHARS, MAX_QUESTION_CHARS, MAX_SUMMARY_CHARS, MAX_TITLE_CHARS,
 };
-use crate::net::{contains_email_address, contains_markup, contains_phone_number, contains_script_scheme};
+use crate::net::{
+    contains_email_address, contains_markup, contains_phone_number, contains_script_scheme,
+};
 
 /// The email address and phone number net (D-51), as a rule.
 pub(crate) fn net(s: &str) -> Result<(), Rule> {
@@ -44,8 +46,7 @@ pub(crate) fn shape(s: &str, max: usize, allowed: impl Fn(char) -> bool) -> Resu
     if s.chars().count() > max {
         return Err(Rule::TooLong);
     }
-    if s
-        .chars()
+    if s.chars()
         .any(|c| !allowed(c) && counterpoint::refused::is_refused(c))
     {
         return Err(Rule::RefusedCharacter);

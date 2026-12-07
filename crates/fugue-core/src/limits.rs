@@ -118,9 +118,8 @@ const QUOTE_BLOCK: usize = object(
         + field("text", text(MAX_BLOCK_CHARS))
         + field("attribution", text(MAX_ATTRIBUTION_CHARS)),
 );
-const PROMPT_BLOCK: usize = object(
-    field("kind", KIND) + field("id", ID) + field("question", text(MAX_QUESTION_CHARS)),
-);
+const PROMPT_BLOCK: usize =
+    object(field("kind", KIND) + field("id", ID) + field("question", text(MAX_QUESTION_CHARS)));
 const CHOICE: usize = object(field("id", ID) + field("label", text(MAX_CHOICE_LABEL_CHARS)));
 const POLL_BLOCK: usize = object(
     field("kind", KIND)

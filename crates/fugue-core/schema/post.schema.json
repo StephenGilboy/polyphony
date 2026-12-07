@@ -1,0 +1,496 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Post",
+  "description": "A checked Post: slug, title, summary, Tags, dates, revision and Blocks.\nOnly [`check_post`] (or [`accept_post_version`](crate::accept_post_version))\nmakes one.",
+  "type": "object",
+  "properties": {
+    "blocks": {
+      "description": "The Blocks, in order.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Block"
+      }
+    },
+    "published": {
+      "description": "When it was first published.",
+      "$ref": "#/$defs/Timestamp"
+    },
+    "revision": {
+      "description": "The revision.",
+      "$ref": "#/$defs/Revision"
+    },
+    "slug": {
+      "description": "The slug.",
+      "$ref": "#/$defs/PostSlug"
+    },
+    "summary": {
+      "description": "The summary.",
+      "type": "string",
+      "maxLength": 300,
+      "minLength": 1
+    },
+    "tags": {
+      "description": "The Tags, in order.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/TagId"
+      }
+    },
+    "title": {
+      "description": "The title.",
+      "type": "string",
+      "maxLength": 120,
+      "minLength": 1
+    },
+    "updated": {
+      "description": "When it was last updated; never before `published`.",
+      "$ref": "#/$defs/Timestamp"
+    }
+  },
+  "required": [
+    "slug",
+    "title",
+    "summary",
+    "tags",
+    "published",
+    "updated",
+    "revision",
+    "blocks"
+  ],
+  "$defs": {
+    "Block": {
+      "description": "One part of a Post. A closed set: a new kind is a code change here, with\nits own tests (D-111).",
+      "oneOf": [
+        {
+          "description": "Text in the Markdown subset, as its checked tree.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "text"
+            },
+            "text": {
+              "description": "The tree.",
+              "$ref": "#/$defs/TextBlock"
+            }
+          },
+          "required": [
+            "kind",
+            "text"
+          ]
+        },
+        {
+          "description": "Code. Renderers escape its text and put it only in a code element; it\nis never markup, and a bare URL in it is never made a link.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "code"
+            },
+            "language": {
+              "description": "The language, for highlighting.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/CodeLanguage"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "text": {
+              "description": "The code.",
+              "type": "string",
+              "maxLength": 20000,
+              "minLength": 1
+            }
+          },
+          "required": [
+            "kind",
+            "text"
+          ]
+        },
+        {
+          "description": "A quotation, with an optional attribution.",
+          "type": "object",
+          "properties": {
+            "attribution": {
+              "description": "Who said it.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 200,
+              "minLength": 1
+            },
+            "kind": {
+              "type": "string",
+              "const": "quote"
+            },
+            "text": {
+              "description": "What is quoted, as a checked tree.",
+              "$ref": "#/$defs/TextBlock"
+            }
+          },
+          "required": [
+            "kind",
+            "text"
+          ]
+        },
+        {
+          "description": "A question the Owner asks readers; a Response may name it.",
+          "type": "object",
+          "properties": {
+            "id": {
+              "description": "The author's id, stable across revisions.",
+              "$ref": "#/$defs/PromptId"
+            },
+            "kind": {
+              "type": "string",
+              "const": "prompt"
+            },
+            "question": {
+              "description": "The question.",
+              "type": "string",
+              "maxLength": 280,
+              "minLength": 1
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "question"
+          ]
+        },
+        {
+          "description": "A question with two to six fixed choices.",
+          "type": "object",
+          "properties": {
+            "choices": {
+              "description": "The choices, in order.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Choice"
+              }
+            },
+            "id": {
+              "description": "The author's id, stable across revisions.",
+              "$ref": "#/$defs/PollId"
+            },
+            "kind": {
+              "type": "string",
+              "const": "poll"
+            },
+            "question": {
+              "description": "The question.",
+              "type": "string",
+              "maxLength": 280,
+              "minLength": 1
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "question",
+            "choices"
+          ]
+        }
+      ]
+    },
+    "Choice": {
+      "description": "One of a Poll's choices.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "Its id, unique within the Poll.",
+          "$ref": "#/$defs/ChoiceId"
+        },
+        "label": {
+          "description": "Its label, unique within the Poll after the fold.",
+          "type": "string",
+          "maxLength": 80,
+          "minLength": 1
+        }
+      },
+      "required": [
+        "id",
+        "label"
+      ]
+    },
+    "ChoiceId": {
+      "type": "string",
+      "maxLength": 32,
+      "minLength": 1,
+      "pattern": "^[a-z][a-z0-9_]{0,31}$"
+    },
+    "CodeLanguage": {
+      "type": "string",
+      "maxLength": 32,
+      "minLength": 1,
+      "pattern": "^[a-z0-9][a-z0-9+#.-]{0,31}$"
+    },
+    "HttpsUrl": {
+      "type": "string",
+      "maxLength": 2048,
+      "pattern": "^https://[a-z0-9.-]+([/?#][A-Za-z0-9._~:/?#@!$&'()*+,;=%\\[\\]-]*)?$"
+    },
+    "Inline": {
+      "description": "One inline node of a Text. In a canonical tree no two `Text` nodes are\nadjacent and no `Text` is empty.",
+      "oneOf": [
+        {
+          "description": "Plain text. Renderers escape this text. It is never markup, and a\nbare URL in it is never made a link. Only [`Inline::Link`] is a link.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "text"
+            },
+            "text": {
+              "description": "The text, unescaped.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "text"
+          ]
+        },
+        {
+          "description": "Emphasis.",
+          "type": "object",
+          "properties": {
+            "content": {
+              "description": "What is emphasised.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Inline"
+              }
+            },
+            "kind": {
+              "type": "string",
+              "const": "emphasis"
+            }
+          },
+          "required": [
+            "kind",
+            "content"
+          ]
+        },
+        {
+          "description": "Strong emphasis.",
+          "type": "object",
+          "properties": {
+            "content": {
+              "description": "What is emphasised.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Inline"
+              }
+            },
+            "kind": {
+              "type": "string",
+              "const": "strong"
+            }
+          },
+          "required": [
+            "kind",
+            "content"
+          ]
+        },
+        {
+          "description": "Inline code. Renderers escape this text and put it only in a code\nelement. It is never markup, and a bare URL in it is never made a\nlink. Only [`Inline::Link`] is a link.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "code"
+            },
+            "text": {
+              "description": "The code, exactly as written between the backticks.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "text"
+          ]
+        },
+        {
+          "description": "A link: its text and an `https` URL, kept as data.",
+          "type": "object",
+          "properties": {
+            "content": {
+              "description": "The link text; never holds a link.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Inline"
+              }
+            },
+            "kind": {
+              "type": "string",
+              "const": "link"
+            },
+            "url": {
+              "description": "Where it points.",
+              "$ref": "#/$defs/HttpsUrl"
+            }
+          },
+          "required": [
+            "kind",
+            "content",
+            "url"
+          ]
+        },
+        {
+          "description": "A line break inside a paragraph or list item, shown as a space or a\nline break as the renderer likes.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "soft_break"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        }
+      ]
+    },
+    "Node": {
+      "description": "One block-level node of a Text.",
+      "oneOf": [
+        {
+          "description": "A paragraph.",
+          "type": "object",
+          "properties": {
+            "content": {
+              "description": "Its inline content.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Inline"
+              }
+            },
+            "kind": {
+              "type": "string",
+              "const": "paragraph"
+            }
+          },
+          "required": [
+            "kind",
+            "content"
+          ]
+        },
+        {
+          "description": "A heading of level 2 to 4.",
+          "type": "object",
+          "properties": {
+            "content": {
+              "description": "Its inline content, on one line.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Inline"
+              }
+            },
+            "kind": {
+              "type": "string",
+              "const": "heading"
+            },
+            "level": {
+              "description": "2, 3 or 4.",
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            }
+          },
+          "required": [
+            "kind",
+            "level",
+            "content"
+          ]
+        },
+        {
+          "description": "A one-level list.",
+          "type": "object",
+          "properties": {
+            "items": {
+              "description": "Each item's inline content.",
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/Inline"
+                }
+              }
+            },
+            "kind": {
+              "type": "string",
+              "const": "list"
+            },
+            "ordered": {
+              "description": "Numbered (`1.`) rather than bulleted (`-`).",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "kind",
+            "ordered",
+            "items"
+          ]
+        }
+      ]
+    },
+    "PollId": {
+      "type": "string",
+      "maxLength": 32,
+      "minLength": 1,
+      "pattern": "^[a-z][a-z0-9_]{0,31}$"
+    },
+    "PostSlug": {
+      "type": "string",
+      "maxLength": 64,
+      "minLength": 1,
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "PromptId": {
+      "type": "string",
+      "maxLength": 32,
+      "minLength": 1,
+      "pattern": "^[a-z][a-z0-9_]{0,31}$"
+    },
+    "Revision": {
+      "description": "A Post's revision: a whole number from 1 to 2^53 − 1.",
+      "type": "integer",
+      "format": "uint64",
+      "maximum": 9007199254740991,
+      "minimum": 1
+    },
+    "TagId": {
+      "type": "string",
+      "maxLength": 32,
+      "minLength": 1,
+      "pattern": "^[a-z][a-z0-9_]{0,31}$"
+    },
+    "TextBlock": {
+      "description": "A Text Block's checked tree.",
+      "type": "object",
+      "properties": {
+        "nodes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Node"
+          }
+        }
+      },
+      "required": [
+        "nodes"
+      ]
+    },
+    "Timestamp": {
+      "type": "string",
+      "maxLength": 20,
+      "minLength": 20,
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+    }
+  }
+}

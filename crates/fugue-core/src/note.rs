@@ -16,7 +16,9 @@ use crate::post::{text_block, timestamp};
 /// [`check_note`] makes one.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct Note {
+    /// When it was first published.
     published: Timestamp,
+    /// Its one Text Block.
     text: TextBlock,
 }
 
@@ -36,13 +38,20 @@ impl Note {
 /// Block (anything else is `note_one_text_block`) of at most the configured
 /// number of characters.
 pub fn check_note(bytes: &[u8], config: &FugueConfig) -> Result<Note, Vec<FugueError>> {
-    let _ = (bytes, config, note_fields, MAX_NOTE_BYTES);
-    Err(vec![FugueError::new("$", Rule::TooLarge)])
+    let root = json::read(bytes, MAX_NOTE_BYTES)?;
+    let mut p = Problems::new();
+    let note = note_fields(&mut p, &root, config);
+    match note {
+        Some(note) if p.is_empty() => Ok(note),
+        _ => Err(p.into_vec()),
+    }
 }
 
 fn note_fields(p: &mut Problems, root: &J, config: &FugueConfig) -> Option<Note> {
     let o = json::object(p, root, "$", &["published", "blocks"], &[])?;
-    let published = o.get("published").and_then(|v| timestamp(p, v, "$.published"));
+    let published = o
+        .get("published")
+        .and_then(|v| timestamp(p, v, "$.published"));
     let text = o.get("blocks").and_then(|v| one_text_block(p, v, config));
     Some(Note {
         published: published?,

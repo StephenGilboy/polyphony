@@ -19,9 +19,13 @@ use crate::url::HttpsUrl;
 /// [`check_config`](crate::check_config) makes.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct PublicAnswer<T> {
+    /// The answer's body.
     body: T,
+    /// The content licence.
     licence: Licence,
+    /// The `about` sentence.
     about: FrameText,
+    /// Where the code that serves this is.
     source: HttpsUrl,
 }
 
@@ -57,13 +61,21 @@ impl<T> PublicAnswer<T> {
 /// counts, Reaction tallies and featured Responses.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct PublicPost {
+    /// The slug.
     slug: PostSlug,
+    /// The title.
     title: Title,
+    /// The summary.
     summary: Summary,
+    /// The Tags, in order.
     tags: Vec<TagId>,
+    /// When it was first published.
     published: Timestamp,
+    /// When it was last updated; never before `published`.
     updated: Timestamp,
+    /// The revision.
     revision: Revision,
+    /// The Blocks, in order.
     blocks: Vec<Block>,
 }
 
@@ -81,7 +93,9 @@ impl PublicPost {
 /// A Note as a reader sees it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct PublicNote {
+    /// When it was first published.
     published: Timestamp,
+    /// Its one Text Block.
     text: TextBlock,
 }
 
@@ -96,6 +110,7 @@ impl PublicNote {
 /// never existed, was unpublished or is not listed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct NotFound {
+    /// The fixed wording.
     message: String,
 }
 

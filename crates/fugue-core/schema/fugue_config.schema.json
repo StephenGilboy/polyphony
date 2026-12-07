@@ -1,0 +1,102 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "FugueConfig",
+  "description": "Checked config. Only [`check_config`] makes one.",
+  "type": "object",
+  "properties": {
+    "frame": {
+      "description": "The public frame.",
+      "$ref": "#/$defs/PublicFrame"
+    },
+    "notes": {
+      "description": "How Notes are checked.",
+      "$ref": "#/$defs/NotesConfig"
+    }
+  },
+  "required": [
+    "notes",
+    "frame"
+  ],
+  "$defs": {
+    "HttpsUrl": {
+      "type": "string",
+      "maxLength": 2048,
+      "pattern": "^https://[a-z0-9.-]+([/?#][A-Za-z0-9._~:/?#@!$&'()*+,;=%\\[\\]-]*)?$"
+    },
+    "Licence": {
+      "description": "The content licence, as the Owner's config names it.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "description": "The licence's name.",
+          "type": "string",
+          "maxLength": 120,
+          "minLength": 1
+        },
+        "notice": {
+          "description": "The notice a reader sees, for example what needs permission.",
+          "type": "string",
+          "maxLength": 400,
+          "minLength": 1
+        },
+        "requests": {
+          "description": "The licence-request pointer: how to ask for other terms, through\nAntiphon; never an email address (D-103).",
+          "type": "string",
+          "maxLength": 400,
+          "minLength": 1
+        },
+        "url": {
+          "description": "Where its text is.",
+          "$ref": "#/$defs/HttpsUrl"
+        }
+      },
+      "required": [
+        "name",
+        "url",
+        "notice",
+        "requests"
+      ]
+    },
+    "NotesConfig": {
+      "description": "How Notes are checked.",
+      "type": "object",
+      "properties": {
+        "note_max_chars": {
+          "description": "The most characters a Note's text may have.",
+          "type": "integer",
+          "format": "uint",
+          "maximum": 2000,
+          "minimum": 1
+        }
+      },
+      "required": [
+        "note_max_chars"
+      ]
+    },
+    "PublicFrame": {
+      "description": "What every public answer carries (D-103, D-104, D-119): the content\nlicence, `about` and `source`. Only [`check_config`] makes one, so its\ntexts are plain text (no markup, no email address or phone number) and\nits URLs are `https`.",
+      "type": "object",
+      "properties": {
+        "about": {
+          "description": "The `about` sentence.",
+          "type": "string",
+          "maxLength": 400,
+          "minLength": 1
+        },
+        "licence": {
+          "description": "The content licence.",
+          "$ref": "#/$defs/Licence"
+        },
+        "source": {
+          "description": "Where the code that serves this is.",
+          "$ref": "#/$defs/HttpsUrl"
+        }
+      },
+      "required": [
+        "licence",
+        "about",
+        "source"
+      ]
+    }
+  }
+}

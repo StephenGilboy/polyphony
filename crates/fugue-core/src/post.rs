@@ -23,13 +23,21 @@ use crate::text::{CodeText, PlainText, net};
 /// makes one.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct Post {
+    /// The slug.
     slug: PostSlug,
+    /// The title.
     title: crate::text::Title,
+    /// The summary.
     summary: crate::text::Summary,
+    /// The Tags, in order.
     tags: Vec<TagId>,
+    /// When it was first published.
     published: Timestamp,
+    /// When it was last updated; never before `published`.
     updated: Timestamp,
+    /// The revision.
     revision: Revision,
+    /// The Blocks, in order.
     blocks: Vec<Block>,
 }
 
@@ -225,8 +233,13 @@ fn poll_choices(p: &mut Problems, v: &J, path: &str) -> Option<Vec<Choice>> {
 /// and refused characters first, then every field. Every problem comes back
 /// with its path, up to [`MAX_PROBLEMS`](crate::limits::MAX_PROBLEMS).
 pub fn check_post(bytes: &[u8]) -> Result<Post, Vec<FugueError>> {
-    let _ = (bytes, post_fields, MAX_POST_BYTES);
-    Err(vec![FugueError::new("$", Rule::TooLarge)])
+    let root = json::read(bytes, MAX_POST_BYTES)?;
+    let mut p = Problems::new();
+    let post = post_fields(&mut p, &root);
+    match post {
+        Some(post) if p.is_empty() => Ok(post),
+        _ => Err(p.into_vec()),
+    }
 }
 
 fn post_fields(p: &mut Problems, root: &J) -> Option<Post> {
@@ -247,12 +260,16 @@ fn post_fields(p: &mut Problems, root: &J) -> Option<Post> {
         &[],
     )?;
     let slug = o.get("slug").and_then(|v| {
-        json::parsed(p, v, "$.slug", |s| PostSlug::parse(s).ok_or(Rule::InvalidId))
+        json::parsed(p, v, "$.slug", |s| {
+            PostSlug::parse(s).ok_or(Rule::InvalidId)
+        })
     });
     let title = o.get("title").and_then(|v| plain(p, v, "$.title"));
     let summary = o.get("summary").and_then(|v| plain(p, v, "$.summary"));
     let tags = o.get("tags").and_then(|v| tags(p, v));
-    let published = o.get("published").and_then(|v| timestamp(p, v, "$.published"));
+    let published = o
+        .get("published")
+        .and_then(|v| timestamp(p, v, "$.published"));
     let updated = o.get("updated").and_then(|v| timestamp(p, v, "$.updated"));
     if let (Some(published), Some(updated)) = (&published, &updated)
         && updated < published

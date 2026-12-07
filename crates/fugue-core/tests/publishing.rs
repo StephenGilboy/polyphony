@@ -146,7 +146,13 @@ mod security {
 
     #[test]
     fn given_an_html_character_reference_when_checked_then_it_is_refused() {
-        for text in ["a &lt; b", "&#106;avascript:x", "&#x6A;", "&#106 no semicolon", "&amp;"] {
+        for text in [
+            "a &lt; b",
+            "&#106;avascript:x",
+            "&#x6A;",
+            "&#106 no semicolon",
+            "&amp;",
+        ] {
             assert_eq!(text_rule(text), Rule::RawHtml, "{text}");
         }
     }
@@ -198,7 +204,13 @@ mod security {
         got.sort();
         assert_eq!(
             got,
-            vec![Rule::RawHtml, Rule::RawHtml, Rule::RawHtml, Rule::RawHtml, Rule::ScriptLink]
+            vec![
+                Rule::RawHtml,
+                Rule::RawHtml,
+                Rule::RawHtml,
+                Rule::RawHtml,
+                Rule::ScriptLink
+            ]
         );
     }
 
@@ -244,7 +256,10 @@ mod security {
 
     #[test]
     fn given_markup_in_link_text_when_parsed_then_it_is_refused() {
-        assert_eq!(text_rule("[<b>x</b>](https://e.example.com)"), Rule::RawHtml);
+        assert_eq!(
+            text_rule("[<b>x</b>](https://e.example.com)"),
+            Rule::RawHtml
+        );
     }
 
     #[test]
@@ -257,7 +272,10 @@ mod security {
         for text in ["x `` `a `` y", "` `` `", "x ``` `` ``` y", "`a``"] {
             for node in paragraph(text) {
                 if let Inline::Code { text: code } = node {
-                    assert!(!code.is_empty() && !code.starts_with('`') && !code.ends_with('`'), "{text:?}");
+                    assert!(
+                        !code.is_empty() && !code.starts_with('`') && !code.ends_with('`'),
+                        "{text:?}"
+                    );
                 }
             }
         }
@@ -315,14 +333,19 @@ mod security {
     }
 
     #[test]
-    fn given_an_email_address_or_phone_number_anywhere_in_a_post_when_checked_then_it_is_refused()
-    {
+    fn given_an_email_address_or_phone_number_anywhere_in_a_post_when_checked_then_it_is_refused() {
         let cases = [
             ("/title", json!("Mail someone@example.com")),
             ("/summary", json!("Call (555) 123-4567")),
-            ("/blocks/0/text", json!("Write to someone@example.com today")),
+            (
+                "/blocks/0/text",
+                json!("Write to someone@example.com today"),
+            ),
             ("/blocks/0/text", json!("Call 555\\-123\\-4567")),
-            ("/blocks/0/text", json!("[me](https://e.example.com/someone@example.com)")),
+            (
+                "/blocks/0/text",
+                json!("[me](https://e.example.com/someone@example.com)"),
+            ),
             ("/blocks/0/text", json!("Call `555-123-4567`")),
             ("/blocks/1/text", json!("let phone = \"555 123 4567\";")),
             ("/blocks/2/attribution", json!("someone@example.org")),
@@ -352,25 +375,52 @@ mod security {
     fn given_a_frame_text_holding_an_email_address_phone_number_or_markup_when_checked_then_it_is_refused()
      {
         for (at, value, rule) in [
-            ("/frame/licence/requests", "Write to owner@example.com", Rule::EmailAddress),
-            ("/frame/licence/requests", "Call 555-123-4567", Rule::PhoneNumber),
+            (
+                "/frame/licence/requests",
+                "Write to owner@example.com",
+                Rule::EmailAddress,
+            ),
+            (
+                "/frame/licence/requests",
+                "Call 555-123-4567",
+                Rule::PhoneNumber,
+            ),
             ("/frame/licence/notice", "<b>Free</b>", Rule::RawHtml),
             ("/frame/about", "javascript:alert(1)", Rule::ScriptLink),
             ("/frame/licence/name", "", Rule::Empty),
-            ("/frame/licence/url", "http://licence.example.org/", Rule::InvalidLink),
-            ("/frame/source", "ftp://code.example.com/", Rule::InvalidLink),
-            ("/frame/source", "https://code.example.com/?x=javascript:1", Rule::ScriptLink),
+            (
+                "/frame/licence/url",
+                "http://licence.example.org/",
+                Rule::InvalidLink,
+            ),
+            (
+                "/frame/source",
+                "ftp://code.example.com/",
+                Rule::InvalidLink,
+            ),
+            (
+                "/frame/source",
+                "https://code.example.com/?x=javascript:1",
+                Rule::ScriptLink,
+            ),
         ] {
             let mut v = config_json();
             *v.pointer_mut(at).unwrap() = json!(value);
-            assert_eq!(rules(check_config(&bytes(&v))), vec![rule], "{at} = {value}");
+            assert_eq!(
+                rules(check_config(&bytes(&v))),
+                vec![rule],
+                "{at} = {value}"
+            );
         }
     }
 
     #[test]
     fn given_a_config_missing_a_frame_field_when_checked_then_it_is_refused() {
         let mut v = config_json();
-        v["frame"]["licence"].as_object_mut().unwrap().remove("requests");
+        v["frame"]["licence"]
+            .as_object_mut()
+            .unwrap()
+            .remove("requests");
         assert_eq!(rules(check_config(&bytes(&v))), vec![Rule::MissingField]);
     }
 
@@ -381,7 +431,10 @@ mod security {
         let mut b = bytes(&text_post("<b>x</b>"));
         b.push(0xFF);
         assert_eq!(rules(check_post(&b)), vec![Rule::InvalidUtf8]);
-        assert_eq!(rules(check_note(&[0xC0, 0x80], &config())), vec![Rule::InvalidUtf8]);
+        assert_eq!(
+            rules(check_note(&[0xC0, 0x80], &config())),
+            vec![Rule::InvalidUtf8]
+        );
         assert_eq!(
             rules(accept_post_index(&[0xFE], Environment::Staging)),
             vec![Rule::InvalidUtf8]
@@ -396,14 +449,19 @@ mod security {
         assert_eq!(post_rules(&v), vec![Rule::RefusedCharacter]);
         let r = check_note(&bytes(&note_json("a\u{200B}<b>")), &config());
         assert_eq!(rules(r), vec![Rule::RefusedCharacter]);
-        let r = check_config(&bytes(&json!({"notes": {"note_max_chars": 1}, "\u{200B}": 1})));
+        let r = check_config(&bytes(
+            &json!({"notes": {"note_max_chars": 1}, "\u{200B}": 1}),
+        ));
         assert_eq!(rules(r), vec![Rule::RefusedCharacter]);
     }
 
     #[test]
     fn given_a_tab_or_carriage_return_in_text_when_checked_then_it_is_refused() {
         assert_eq!(post_rules(&text_post("a\tb")), vec![Rule::RefusedCharacter]);
-        assert_eq!(post_rules(&text_post("a\r\nb")), vec![Rule::RefusedCharacter]);
+        assert_eq!(
+            post_rules(&text_post("a\r\nb")),
+            vec![Rule::RefusedCharacter]
+        );
         let mut v = post_json();
         v["title"] = json!("two\nlines");
         assert_eq!(post_rules(&v), vec![Rule::RefusedCharacter]);
@@ -418,7 +476,10 @@ mod security {
         let big = vec![b' '; MAX_CONFIG_BYTES + 1];
         assert_eq!(rules(check_config(&big)), vec![Rule::TooLarge]);
         let big = vec![b' '; MAX_INDEX_BYTES + 1];
-        assert_eq!(rules(accept_post_index(&big, Environment::Staging)), vec![Rule::TooLarge]);
+        assert_eq!(
+            rules(accept_post_index(&big, Environment::Staging)),
+            vec![Rule::TooLarge]
+        );
     }
 
     #[test]
@@ -436,7 +497,10 @@ mod security {
     fn given_deep_nesting_when_checked_then_it_is_refused_before_parsing() {
         let deep = format!("{}{}", "[".repeat(MAX_DEPTH + 1), "]".repeat(MAX_DEPTH + 1));
         assert_eq!(rules(check_post(deep.as_bytes())), vec![Rule::TooDeep]);
-        assert_eq!(rules(check_note(deep.as_bytes(), &config())), vec![Rule::TooDeep]);
+        assert_eq!(
+            rules(check_note(deep.as_bytes(), &config())),
+            vec![Rule::TooDeep]
+        );
         assert_eq!(rules(check_config(deep.as_bytes())), vec![Rule::TooDeep]);
         assert_eq!(
             rules(accept_post_index(deep.as_bytes(), Environment::Staging)),
@@ -470,7 +534,11 @@ mod security {
             let text = serde_json::to_string(&post_json())
                 .unwrap()
                 .replace("\"revision\":2", &format!("\"revision\":{revision}"));
-            assert_eq!(rules(check_post(text.as_bytes())), vec![Rule::NotAnInteger], "{revision}");
+            assert_eq!(
+                rules(check_post(text.as_bytes())),
+                vec![Rule::NotAnInteger],
+                "{revision}"
+            );
         }
     }
 
@@ -478,7 +546,10 @@ mod security {
     fn given_an_error_when_shown_then_its_sample_is_escaped_printable_ascii() {
         let e = &check_post(&bytes(&text_post("a <b>\u{202E}"))).unwrap_err()[0];
         let sample = e.sample.as_deref().unwrap();
-        assert!(sample.bytes().all(|b| (0x20..0x7F).contains(&b)), "{sample}");
+        assert!(
+            sample.bytes().all(|b| (0x20..0x7F).contains(&b)),
+            "{sample}"
+        );
     }
 }
 
@@ -502,7 +573,9 @@ mod acceptance {
         assert!(
             matches!(&post.blocks()[2], Block::Quote { attribution: Some(a), .. } if a.as_str() == "A teacher")
         );
-        assert!(matches!(&post.blocks()[3], Block::Prompt { id, .. } if id.as_str() == "what_next"));
+        assert!(
+            matches!(&post.blocks()[3], Block::Prompt { id, .. } if id.as_str() == "what_next")
+        );
         let Block::Poll { id, choices, .. } = &post.blocks()[4] else {
             panic!()
         };
@@ -531,9 +604,11 @@ mod acceptance {
     #[test]
     fn given_more_prompts_and_polls_than_the_limit_when_checked_then_it_is_refused() {
         let mut v = post_json();
-        v["blocks"] = json!((0..=MAX_INTERACTIVE_BLOCKS)
-            .map(|i| json!({"kind": "prompt", "id": format!("p{i}"), "question": "Why?"}))
-            .collect::<Vec<_>>());
+        v["blocks"] = json!(
+            (0..=MAX_INTERACTIVE_BLOCKS)
+                .map(|i| json!({"kind": "prompt", "id": format!("p{i}"), "question": "Why?"}))
+                .collect::<Vec<_>>()
+        );
         assert_eq!(post_rules(&v), vec![Rule::TooMany]);
     }
 
@@ -621,8 +696,8 @@ mod acceptance {
 
     #[test]
     fn given_a_link_when_parsed_then_it_is_kept_as_text_and_url_never_markup() {
-        let json = serde_json::to_value(parse_text("[home](https://www.example.com/)").unwrap())
-            .unwrap();
+        let json =
+            serde_json::to_value(parse_text("[home](https://www.example.com/)").unwrap()).unwrap();
         assert_eq!(
             json,
             json!({"nodes": [{"kind": "paragraph", "content": [
@@ -653,7 +728,10 @@ mod acceptance {
             ("    indented code", Rule::IndentedCode),
             ("- a\n  - nested", Rule::NestedList),
             ("- a\n 1. nested", Rule::NestedList),
-            ("![alt](https://img.example.com/a.png)", Rule::ImageNotSupported),
+            (
+                "![alt](https://img.example.com/a.png)",
+                Rule::ImageNotSupported,
+            ),
             ("[ref]: https://e.example.com", Rule::ReferenceDefinition),
             ("[^1]: a footnote", Rule::Footnote),
             ("# Level one", Rule::HeadingLevel),
@@ -679,7 +757,10 @@ mod acceptance {
 
     #[test]
     fn given_snake_case_and_a_spaced_star_when_parsed_then_they_stay_text() {
-        assert_eq!(paragraph("call snake_case_name now"), vec![t("call snake_case_name now")]);
+        assert_eq!(
+            paragraph("call snake_case_name now"),
+            vec![t("call snake_case_name now")]
+        );
         assert_eq!(paragraph("2 * 3 = 6"), vec![t("2 * 3 = 6")]);
         assert_eq!(paragraph("\\*not emphasis\\*"), vec![t("*not emphasis*")]);
         assert_eq!(paragraph("[sic] as written"), vec![t("[sic] as written")]);
@@ -708,7 +789,10 @@ mod acceptance {
     {
         assert!(parse_text("[w](https://w.example.org/A_(b)_c)").is_ok());
         assert!(parse_text("[w](https://w.example.org/A_%29)").is_ok());
-        assert_eq!(text_rule("[w](https://w.example.org/A_(b)"), Rule::UnclosedLink);
+        assert_eq!(
+            text_rule("[w](https://w.example.org/A_(b)"),
+            Rule::UnclosedLink
+        );
     }
 
     #[test]
@@ -749,7 +833,11 @@ mod acceptance {
         ] {
             let tree = parse_text(text).unwrap();
             let printed = to_subset_markdown(tree.nodes());
-            assert_eq!(parse_text(&printed).unwrap(), tree, "{text:?} printed as {printed:?}");
+            assert_eq!(
+                parse_text(&printed).unwrap(),
+                tree,
+                "{text:?} printed as {printed:?}"
+            );
         }
     }
 
@@ -818,7 +906,13 @@ mod acceptance {
         let mut v = post_json();
         v["blocks"][4]["choices"][1]["id"] = json!("intro");
         assert_eq!(post_rules(&v), vec![Rule::DuplicateId]);
-        for label in ["the INTRODUCTION", "The  introduction ", "Th\u{e9} introduction", "Ｔｈｅ introduction", "The intr\u{043E}duction"] {
+        for label in [
+            "the INTRODUCTION",
+            "The  introduction ",
+            "Th\u{e9} introduction",
+            "Ｔｈｅ introduction",
+            "The intr\u{043E}duction",
+        ] {
             let mut v = post_json();
             v["blocks"][4]["choices"][1]["label"] = json!(label);
             assert_eq!(post_rules(&v), vec![Rule::DuplicateLabel], "{label:?}");
@@ -851,9 +945,11 @@ mod acceptance {
     #[test]
     fn given_a_verified_index_and_a_matching_version_when_accepted_then_the_post_comes_back() {
         let b = bytes(&post_json());
-        let index =
-            accept_post_index(&bytes(&index_json("staging", &[("first-post", &b, 2)])), Environment::Staging)
-                .unwrap();
+        let index = accept_post_index(
+            &bytes(&index_json("staging", &[("first-post", &b, 2)])),
+            Environment::Staging,
+        )
+        .unwrap();
         assert_eq!(index.environment(), Environment::Staging);
         let slug = PostSlug::try_from("first-post").unwrap();
         assert_eq!(accept_post_version(&index, &slug, &b).unwrap(), post());
@@ -862,7 +958,10 @@ mod acceptance {
     #[test]
     fn given_an_index_for_another_environment_when_accepted_then_it_is_refused() {
         let b = bytes(&post_json());
-        let r = accept_post_index(&bytes(&index_json("staging", &[("first-post", &b, 2)])), Environment::Production);
+        let r = accept_post_index(
+            &bytes(&index_json("staging", &[("first-post", &b, 2)])),
+            Environment::Production,
+        );
         assert_eq!(rules(r), vec![Rule::WrongEnvironment]);
     }
 
@@ -870,13 +969,19 @@ mod acceptance {
     fn given_an_index_listing_a_slug_twice_or_a_bad_hash_when_accepted_then_it_is_refused() {
         let b = bytes(&post_json());
         let r = accept_post_index(
-            &bytes(&index_json("staging", &[("first-post", &b, 2), ("first-post", &b, 2)])),
+            &bytes(&index_json(
+                "staging",
+                &[("first-post", &b, 2), ("first-post", &b, 2)],
+            )),
             Environment::Staging,
         );
         assert_eq!(rules(r), vec![Rule::DuplicateId]);
         let mut v = index_json("staging", &[("first-post", &b, 2)]);
         v["posts"][0]["version"] = json!("ABC");
-        assert_eq!(rules(accept_post_index(&bytes(&v), Environment::Staging)), vec![Rule::InvalidHash]);
+        assert_eq!(
+            rules(accept_post_index(&bytes(&v), Environment::Staging)),
+            vec![Rule::InvalidHash]
+        );
     }
 
     #[test]
@@ -885,7 +990,11 @@ mod acceptance {
         let b = bytes(&post_json());
         let slug = PostSlug::try_from("first-post").unwrap();
         let index = |entries: &[(&str, &[u8], u64)]| {
-            accept_post_index(&bytes(&index_json("staging", entries)), Environment::Staging).unwrap()
+            accept_post_index(
+                &bytes(&index_json("staging", entries)),
+                Environment::Staging,
+            )
+            .unwrap()
         };
         // Hash: a byte changed after signing.
         let mut edited = b.clone();
@@ -917,7 +1026,11 @@ mod acceptance {
             serde_json::to_value(not_found(&frame)).unwrap(),
         ];
         for answer in answers {
-            assert_eq!(answer["licence"], config_json()["frame"]["licence"], "{answer}");
+            assert_eq!(
+                answer["licence"],
+                config_json()["frame"]["licence"],
+                "{answer}"
+            );
             assert_eq!(answer["about"], config_json()["frame"]["about"]);
             assert_eq!(answer["source"], config_json()["frame"]["source"]);
             assert!(answer["body"].is_object());
@@ -936,7 +1049,16 @@ mod acceptance {
         keys.sort_unstable();
         assert_eq!(
             keys,
-            ["blocks", "published", "revision", "slug", "summary", "tags", "title", "updated"]
+            [
+                "blocks",
+                "published",
+                "revision",
+                "slug",
+                "summary",
+                "tags",
+                "title",
+                "updated"
+            ]
         );
     }
 
@@ -1032,7 +1154,10 @@ mod properties {
             }
             if links {
                 options.push(
-                    (inlines_in(depth - 1, false, breaks, in_em, in_strong), link_url())
+                    (
+                        inlines_in(depth - 1, false, breaks, in_em, in_strong),
+                        link_url(),
+                    )
                         .prop_map(|(content, url)| Inline::Link { content, url })
                         .boxed(),
                 );
@@ -1067,7 +1192,10 @@ mod properties {
             inlines(2, true, true).prop_map(|content| Node::Paragraph { content }),
             (2u8..=4, inlines(2, true, false))
                 .prop_map(|(level, content)| Node::Heading { level, content }),
-            (any::<bool>(), prop::collection::vec(inlines(1, true, true), 1..4))
+            (
+                any::<bool>(),
+                prop::collection::vec(inlines(1, true, true), 1..4)
+            )
                 .prop_map(|(ordered, items)| Node::List { ordered, items }),
         ];
         prop::collection::vec(node, 1..4).prop_filter("no two lists of one kind in a row", |n| {
@@ -1128,15 +1256,16 @@ mod properties {
     }
 
     fn canonical(content: &[Inline]) -> bool {
-        content.windows(2).all(|w| {
-            !matches!((&w[0], &w[1]), (Inline::Text { .. }, Inline::Text { .. }))
-        }) && content.iter().all(|node| match node {
-            Inline::Text { text } => !text.is_empty(),
-            Inline::Emphasis { content }
-            | Inline::Strong { content }
-            | Inline::Link { content, .. } => canonical(content),
-            _ => true,
-        })
+        content
+            .windows(2)
+            .all(|w| !matches!((&w[0], &w[1]), (Inline::Text { .. }, Inline::Text { .. })))
+            && content.iter().all(|node| match node {
+                Inline::Text { text } => !text.is_empty(),
+                Inline::Emphasis { content }
+                | Inline::Strong { content }
+                | Inline::Link { content, .. } => canonical(content),
+                _ => true,
+            })
     }
 
     fn contents(tree: &TextBlock) -> Vec<&Vec<Inline>> {

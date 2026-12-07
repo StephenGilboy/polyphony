@@ -297,8 +297,7 @@ impl Problems {
         if self.list.len() + 1 < MAX_PROBLEMS {
             self.list.push(e);
         } else if self.list.len() + 1 == MAX_PROBLEMS {
-            self.list
-                .push(FugueError::new("$", Rule::TooManyProblems));
+            self.list.push(FugueError::new("$", Rule::TooManyProblems));
         }
     }
 

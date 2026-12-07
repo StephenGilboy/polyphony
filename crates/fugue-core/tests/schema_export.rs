@@ -21,13 +21,12 @@ mod schema_export {
     use std::path::{Path, PathBuf};
 
     use fugue_core::{
-        FugueConfig, FugueError, Note, NotFound, Post, PostIndex, PublicAnswer, PublicNote,
+        FugueConfig, FugueError, NotFound, Note, Post, PostIndex, PublicAnswer, PublicNote,
         PublicPost,
     };
     use schemars::{JsonSchema, schema_for};
 
-    const REFRESH: &str =
-        "FUGUE_WRITE_SCHEMA=1 cargo test -p fugue-core --test schema_export";
+    const REFRESH: &str = "FUGUE_WRITE_SCHEMA=1 cargo test -p fugue-core --test schema_export";
 
     fn render<T: JsonSchema>() -> String {
         let mut json = serde_json::to_string_pretty(&schema_for!(T)).unwrap();
@@ -44,8 +43,14 @@ mod schema_export {
             ("note.schema.json", render::<Note>()),
             ("post.schema.json", render::<Post>()),
             ("post_index.schema.json", render::<PostIndex>()),
-            ("public_note.schema.json", render::<PublicAnswer<PublicNote>>()),
-            ("public_post.schema.json", render::<PublicAnswer<PublicPost>>()),
+            (
+                "public_note.schema.json",
+                render::<PublicAnswer<PublicNote>>(),
+            ),
+            (
+                "public_post.schema.json",
+                render::<PublicAnswer<PublicPost>>(),
+            ),
         ]
     }
 

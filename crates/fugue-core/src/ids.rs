@@ -53,9 +53,9 @@ fn is_language(s: &str) -> bool {
         Some((first, rest)) => {
             b.len() <= MAX_LANGUAGE_CHARS
                 && (first.is_ascii_lowercase() || first.is_ascii_digit())
-                && rest.iter().all(|c| {
-                    c.is_ascii_lowercase() || c.is_ascii_digit() || b"+#.-".contains(c)
-                })
+                && rest
+                    .iter()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || b"+#.-".contains(c))
         }
         None => false,
     }
@@ -310,7 +310,9 @@ fn digits(s: &str) -> Option<u32> {
 
 fn days_in_month(year: u32, month: u32) -> u32 {
     match month {
-        2 if (year % 4 == 0 && year % 100 != 0) || year % 400 == 0 => 29,
+        2 if (year.is_multiple_of(4) && !year.is_multiple_of(100)) || year.is_multiple_of(400) => {
+            29
+        }
         2 => 28,
         4 | 6 | 9 | 11 => 30,
         _ => 31,

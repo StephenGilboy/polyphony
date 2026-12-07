@@ -71,7 +71,6 @@ pub use public::{
     public_post,
 };
 pub use text::{
-    Attribution, ChoiceLabel, CodeText, FrameText, LicenceName, PlainText, Question, Summary,
-    Title,
+    Attribution, ChoiceLabel, CodeText, FrameText, LicenceName, PlainText, Question, Summary, Title,
 };
 pub use url::HttpsUrl;

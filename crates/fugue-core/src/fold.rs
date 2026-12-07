@@ -213,8 +213,18 @@ fn push_folded(out: &mut String, c: char) {
 /// The folded form of `s`; see the module docs. Whitespace runs become one
 /// space, and leading and trailing whitespace goes.
 pub fn fold(s: &str) -> String {
-    let _ = (push_folded, narrow);
-    s.to_owned()
+    let mut folded = String::with_capacity(s.len());
+    for c in s.chars() {
+        push_folded(&mut folded, narrow(c));
+    }
+    let mut out = String::with_capacity(folded.len());
+    for word in folded.split_whitespace() {
+        if !out.is_empty() {
+            out.push(' ');
+        }
+        out.push_str(word);
+    }
+    out
 }
 
 #[cfg(test)]

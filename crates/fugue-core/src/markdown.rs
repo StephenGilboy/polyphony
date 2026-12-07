@@ -145,8 +145,9 @@ pub enum Inline {
 /// offending line or text as the sample. The email and phone net is not part
 /// of this function; the Post and Note checks run it.
 pub fn parse_text(s: &str) -> Result<TextBlock, FugueError> {
-    let _ = (s, parse);
-    Err(FugueError::new("$", Rule::TooLarge))
+    shape(s, MAX_BLOCK_CHARS, |c| c == '\n')
+        .map_err(|rule| FugueError::with_sample("$", rule, s))?;
+    parse(s).map_err(|(rule, sample)| FugueError::with_sample("$", rule, &sample))
 }
 
 type Failure = (Rule, String);
@@ -184,9 +185,9 @@ fn ordered_marker(rest: &str) -> Option<&str> {
 
 fn is_reference_definition(rest: &str) -> bool {
     rest.strip_prefix('[').is_some_and(|inner| {
-        inner
-            .find(']')
-            .is_some_and(|end| end > 0 && !inner[..end].contains('[') && inner[end + 1..].starts_with(':'))
+        inner.find(']').is_some_and(|end| {
+            end > 0 && !inner[..end].contains('[') && inner[end + 1..].starts_with(':')
+        })
     })
 }
 
@@ -351,7 +352,11 @@ fn block_inlines(text: &str) -> Result<Vec<Inline>, Failure> {
 #[derive(Debug, Clone)]
 enum Tok {
     /// A character; `escaped` ones are never syntax.
-    Ch { c: char, escaped: bool, start: usize },
+    Ch {
+        c: char,
+        escaped: bool,
+        start: usize,
+    },
     /// A code span's content, and where its opening run starts.
     Code { text: String, start: usize },
     /// A line break.
@@ -655,9 +660,9 @@ fn emphasis(items: Vec<Item>, base_depth: usize) -> Result<Vec<Inline>, Rule> {
         let top = stack.last_mut().ok_or(Rule::UnclosedEmphasis)?;
         match items.get(i) {
             Some(Item::Tok(Tok::Ch { c, .. })) => push_text(&mut top.content, &c.to_string()),
-            Some(Item::Tok(Tok::Code { text, .. })) => top.content.push(Inline::Code {
-                text: text.clone(),
-            }),
+            Some(Item::Tok(Tok::Code { text, .. })) => {
+                top.content.push(Inline::Code { text: text.clone() })
+            }
             Some(Item::Tok(Tok::Nl { .. })) => top.content.push(Inline::SoftBreak),
             Some(Item::Link(toks, url)) => {
                 if depth > MAX_INLINE_DEPTH {
@@ -755,8 +760,44 @@ pub(crate) fn net_strings(block: &TextBlock) -> Vec<String> {
 /// escaped. For any tree [`parse_text`] returns,
 /// `parse_text(&to_subset_markdown(t.nodes()))` gives the same tree.
 pub fn to_subset_markdown(nodes: &[Node]) -> String {
-    let _ = nodes;
-    String::new()
+    let mut p = Printer {
+        out: String::new(),
+        line_start: true,
+        heading: false,
+    };
+    for (n, node) in nodes.iter().enumerate() {
+        if n > 0 {
+            p.out.push_str("\n\n");
+        }
+        match node {
+            Node::Paragraph { content } => {
+                p.begin_line("");
+                p.inlines(content);
+            }
+            Node::Heading { level, content } => {
+                p.begin_line(&"#".repeat(usize::from(*level)));
+                p.out.push(' ');
+                p.heading = true;
+                p.inlines(content);
+                p.heading = false;
+            }
+            Node::List { ordered, items } => {
+                for (k, item) in items.iter().enumerate() {
+                    if k > 0 {
+                        p.out.push('\n');
+                    }
+                    let marker: Cow<'_, str> = if *ordered {
+                        Cow::Owned(format!("{}. ", k + 1))
+                    } else {
+                        Cow::Borrowed("- ")
+                    };
+                    p.begin_line(&marker);
+                    p.inlines(item);
+                }
+            }
+        }
+    }
+    p.out
 }
 
 struct Printer {
@@ -852,10 +893,7 @@ impl Printer {
                 }
                 '#' if self.heading => true,
                 '!' => before_link && k + 1 == chars.len(),
-                _ => {
-                    (k == 0 && self.line_start && LINE_START.contains(&c))
-                        || marker_at == Some(k)
-                }
+                _ => (k == 0 && self.line_start && LINE_START.contains(&c)) || marker_at == Some(k),
             };
             if escape {
                 self.out.push('\\');

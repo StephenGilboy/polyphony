@@ -16,7 +16,9 @@ use crate::post::{Post, check_post};
 /// [`accept_post_index`] makes one.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct PostIndex {
+    /// The environment it was signed for.
     environment: Environment,
+    /// The listed Posts.
     posts: Vec<IndexEntry>,
 }
 
@@ -24,8 +26,11 @@ pub struct PostIndex {
 /// and that version's revision.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct IndexEntry {
+    /// The slug.
     slug: PostSlug,
+    /// The SHA-256 of the current version's bytes.
     version: ContentHash,
+    /// The revision.
     revision: Revision,
 }
 
@@ -67,8 +72,13 @@ pub fn accept_post_index(
     verified_bytes: &[u8],
     expected: Environment,
 ) -> Result<PostIndex, Vec<FugueError>> {
-    let _ = (verified_bytes, expected, index_fields, MAX_INDEX_BYTES);
-    Err(vec![FugueError::new("$", Rule::TooLarge)])
+    let root = json::read(verified_bytes, MAX_INDEX_BYTES)?;
+    let mut p = Problems::new();
+    let index = index_fields(&mut p, &root, expected);
+    match index {
+        Some(index) if p.is_empty() => Ok(index),
+        _ => Err(p.into_vec()),
+    }
 }
 
 fn index_fields(p: &mut Problems, root: &J, expected: Environment) -> Option<PostIndex> {
@@ -149,6 +159,38 @@ pub fn accept_post_version(
     slug: &PostSlug,
     bytes: &[u8],
 ) -> Result<Post, Vec<FugueError>> {
-    let _ = (index, slug, bytes, check_post, MAX_POST_BYTES);
-    Err(vec![FugueError::new("$", Rule::TooLarge)])
+    let Some(entry) = index.entry(slug) else {
+        return Err(vec![FugueError::with_sample(
+            "$",
+            Rule::NotListed,
+            slug.as_str(),
+        )]);
+    };
+    if bytes.len() > MAX_POST_BYTES {
+        return Err(vec![FugueError::new("$", Rule::TooLarge)]);
+    }
+    if ContentHash::of(bytes) != entry.version {
+        return Err(vec![FugueError::new("$", Rule::HashMismatch)]);
+    }
+    let post = check_post(bytes)?;
+    let mut problems = Vec::new();
+    if post.slug() != &entry.slug {
+        problems.push(FugueError::with_sample(
+            "$.slug",
+            Rule::SlugMismatch,
+            post.slug().as_str(),
+        ));
+    }
+    if post.revision() != entry.revision {
+        problems.push(FugueError::with_sample(
+            "$.revision",
+            Rule::RevisionMismatch,
+            &post.revision().get().to_string(),
+        ));
+    }
+    if problems.is_empty() {
+        Ok(post)
+    } else {
+        Err(problems)
+    }
 }
