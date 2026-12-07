@@ -1,6 +1,7 @@
 {
   "name": "polyphony-ci-bootstrap",
   "private": true,
+  "license": "PolyForm-Noncommercial-1.0.0",
   "description": "Installs the pinned pnpm in CI from a lockfile (npm ci), so the package and its platform binary are integrity-checked. Must match edge/package.json packageManager.",
   "dependencies": {
     "pnpm": "12.26.0"

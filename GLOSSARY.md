@@ -8,7 +8,7 @@ Each term belongs to a bounded context (D-31): Contract (Counterpoint), Gateway 
 
 | Term | Code identifier | Meaning |
 | --- | --- | --- |
-| **Polyphony** | repo `polyphony` | The public open-source monorepo. Holds Cadence, Fermata, Counterpoint, Overture and the public Motifs. |
+| **Polyphony** | repo `polyphony` | The public, source-available monorepo (D-130). Holds Cadence, Fermata, Counterpoint, Overture and the public Motifs. |
 | **Cadence** | Worker `cadence` | The gateway. The only public MCP endpoint. Validates the access token with Fermata, lists only the tools the token's scopes allow, and forwards each tool call to a Motif over a service binding with signed Scope claims. |
 | **Fermata** | Worker `fermata` | The authorization server. Runs the email sign-in, issues and refreshes tokens, expires and revokes Grants, and records last-used times. (First sketched as "revocation" only; it owns the whole token lifecycle, see D-08.) |
 | **Counterpoint** | crate `counterpoint`, npm `@polyphony/counterpoint` | The contract between Cadence and Motifs, and every access rule: Tool manifests, Scopes, Scope claims, visibility, routing, claim checks and grantable Scopes (D-24). Versioned with semver; private Motifs pin a version. |
@@ -92,7 +92,7 @@ Each term belongs to a bounded context (D-31): Contract (Counterpoint), Gateway 
 | **Visibility** | `Visibility` | Whether a Board is public (any Visitor may read its Public view) or private (only its owner sees it). New Boards are private. |
 | **Public view** | `BoardView::Public` | What a Visitor sees of a public Board: Rubric, Ranking and Explanations, never Option notes. |
 | **Try-your-own** | `arpeggio.rank` | Ranking a Rubric and Options the caller sends in the call. Nothing is stored. |
-| **Open-source line** | `ABOUT` | The fixed sentence and repository link on every public answer (D-75). |
+| **Source line** | `ABOUT` | The fixed sentence and repository link on every public answer (D-75, worded by D-130). |
 
 ## Site
 
@@ -174,7 +174,7 @@ Fugue's words (D-110 to D-119).
 | **Muted sender** | `MutedSender` | A Subject (or, for chat and web visitors, a chat session) whose Responses are dropped without a model call, after repeated drops or by Stephen's choice. They get the same answer as everyone. |
 | **Feature** | `fugue.feature` | Stephen's choice to show a consenting Response publicly under its Post. Undone by unfeature. |
 | **Feed cursor** | `FeedCursor` | An opaque signed position an agent keeps so `fugue.latest` returns only what is new since (D-116). |
-| **Content licence** | `CONTENT_LICENCE` | CC BY-NC 4.0, carried by every public answer, page and feed (D-119). |
+| **Content licence** | `CONTENT_LICENCE` | CC BY-NC-SA 4.0, carried by every public answer, page and feed (D-119, amended by D-130). |
 
 ## Process
 
