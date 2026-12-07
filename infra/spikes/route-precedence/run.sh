@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # The whole route-precedence experiment as one idempotent run (INFRA-0001).
-# CI runs it from .github/workflows/route-spike.yml after Stephen approves
-# the route-spike environment; it also runs from a laptop. Without --yes it
+# CI ran it once from the temporary route-spike workflow, after Stephen
+# approved the route-spike environment (deleted after the 2026-12-07 run;
+# see FINDING.md, Runbook); it also runs from a laptop. Without --yes it
 # only prints what it would do.
 #
 # Usage: run.sh HOST [--zone ZONE] [--budget-min N] [--yes]
@@ -26,7 +27,7 @@
 # in layout A or B, check.sh broke (no summary line), another step broke, the budget ran out, the teardown left
 # something, or the before and after inventories differ.
 #
-# --backstop only tears down and verifies (the workflow's always() step).
+# --backstop only tears down and verifies (was the workflow's always() step).
 # Needs CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID, as for deploy.sh.
 set -euo pipefail
 source "$(dirname "$0")/lib/common.sh"
