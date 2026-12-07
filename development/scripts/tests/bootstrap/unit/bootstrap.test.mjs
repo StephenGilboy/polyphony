@@ -21,8 +21,8 @@ test("given AWS's published SigV4 example (GET object), the signature matches", 
 test("given the token specs, staging's deploy token has the Access and notification permissions, production's doesn't, and every read-only token is Read only", () => {
   const s = tokenSpecs();
   const names = (k) => s[k].permissions.map((p) => p.name);
-  assert.ok(names("polyphony-deploy-staging").includes("Access: Service Tokens Edit"));
-  assert.ok(names("polyphony-deploy-staging").includes("Notifications Edit"));
+  assert.ok(names("polyphony-deploy-staging").includes("Access: Service Tokens Write"));
+  assert.ok(names("polyphony-deploy-staging").includes("Notifications Write"));
   assert.ok(!names("polyphony-deploy-production").some((n) => /^Access|Notifications/.test(n)));
   for (const k of ["polyphony-drift-readonly", "polyphony-plan-readonly-production"]) {
     for (const n of names(k)) assert.match(n, /Read$/, `${k}: ${n}`);

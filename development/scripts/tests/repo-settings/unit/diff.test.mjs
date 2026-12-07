@@ -38,7 +38,10 @@ test("security: given the environments, the read-only ones hold no write credent
   }
   assert.ok(!desired().environments["staging-live"].secrets.some((s) => /API_TOKEN/.test(s)));
   assert.ok(!Object.values(desired().environments).some((e) => e.secrets.includes("CF_ACCESS_CLIENT_SECRET")), "D-150: never a GitHub secret");
-  assert.ok(!Object.values(desired().environments).some((e) => e.secrets.some((s) => /TOTP|BACKUP/.test(s))), "D-170: never a GitHub secret");
+  for (const name of ["staging", "staging-live", "production-plan", "drift"]) {
+    assert.ok(!desired().environments[name].secrets.some((s) => /TOTP|BACKUP/.test(s)), `D-170: staging's are derived, never a GitHub secret (${name})`);
+  }
+  assert.deepEqual(desired().environments.production.secrets.filter((s) => /TOTP|BACKUP/.test(s)).sort(), ["POLYPHONY_OWNER_BACKUP_CODES", "POLYPHONY_OWNER_TOTP_SECRET"], "production's are random, from the bootstrap, behind the approval");
 });
 
 test("security: given an extra collaborator, the agent with maintain or admin, or the agent as a reviewer, drift fails naming it", () => {

@@ -35,7 +35,10 @@ export const JOBS = {
   staging: { token: "CLOUDFLARE_API_TOKEN", roots: { staging: RW() }, ids: true, extra: ACCESS_EMAILS, vars: [...DEPLOY_CONFIG_VARS], deployConfig: true },
   "staging-live": { token: null, roots: { staging: RO() }, ids: false, extra: [], vars: ["POLYPHONY_STAGING_HOST"] },
   "production-plan": { token: "CLOUDFLARE_API_TOKEN_READONLY_PRODUCTION", roots: { production: RO(), shared: RO("SHARED_") }, ids: true, extra: [], vars: HOSTS },
-  production: { token: "CLOUDFLARE_API_TOKEN", roots: { production: RW(), shared: RW("SHARED_") }, ids: true, extra: [], vars: [...DEPLOY_CONFIG_VARS], deployConfig: true },
+  // Production's Owner TOTP secret and backup codes: random, made by the
+  // bootstrap and shown once (D-170), kept here for the deploy to put into
+  // the Worker that signs the Owner in (FU-270).
+  production: { token: "CLOUDFLARE_API_TOKEN", roots: { production: RW(), shared: RW("SHARED_") }, ids: true, extra: ["POLYPHONY_OWNER_TOTP_SECRET", "POLYPHONY_OWNER_BACKUP_CODES"], vars: [...DEPLOY_CONFIG_VARS], deployConfig: true },
   drift: {
     token: "CLOUDFLARE_API_TOKEN_READONLY",
     roots: { staging: RO("STAGING_"), production: RO("PRODUCTION_"), shared: RO("SHARED_") },
