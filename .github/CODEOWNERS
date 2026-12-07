@@ -1,0 +1,7 @@
+# Code owners (PLAT-0005, FU-005). The gate can't protect its own files, so
+# changes to them request the owner's review. Whether that review is
+# required on main is a repo setting (see the PLAT-0005 PR notes), not this
+# file. Patterns are absolute /dir/ or /path/file only; the hygiene check
+# (development/scripts/tests/hygiene/) refuses any other form.
+/.github/ @StephenGilboy
+/development/scripts/ @StephenGilboy

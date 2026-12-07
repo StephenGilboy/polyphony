@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Stand-in for curl in check.test.sh. Reads rules from $STUB_RULES, one per
+# line: "<glob for 'METHOD URL'><TAB><answer>", first match wins. Answers:
+# a Worker name (answers with its x-spike-worker header), "status:<code>"
+# (an HTTP answer with no spike header), or "unreachable" (exit 6).
+set -euo pipefail
+method=GET url=
+while [[ $# -gt 0 ]]; do
+  case $1 in
+    --head) method=HEAD ;;
+    --request) method=$2; shift ;;
+    --header|--max-time|--output|--dump-header) shift ;;
+    -*) ;;
+    *) url=$1 ;;
+  esac
+  shift
+done
+key="$method $url"
+while IFS=$'\t' read -r glob answer; do
+  [[ -n $glob ]] || continue
+  # shellcheck disable=SC2053 # glob match is the point
+  if [[ $key == $glob ]]; then
+    case $answer in
+      unreachable) echo "curl: (6) Could not resolve host" >&2; exit 6 ;;
+      status:*) printf 'HTTP/2 %s\r\ncontent-type: text/html\r\n\r\n' "${answer#status:}" ;;
+      *) printf 'HTTP/2 200\r\nx-spike-worker: %s\r\ncontent-type: application/json\r\n\r\n' "$answer" ;;
+    esac
+    exit 0
+  fi
+done <"$STUB_RULES"
+echo "stub curl: no rule for $key" >&2
+exit 99

@@ -43,7 +43,7 @@ acceptance:
 tasks:
   - Cargo workspace (edition 2024, resolver 3), [workspace.lints], [workspace.dependencies] with serde, serde_json, thiserror, schemars, ed25519-dalek, base64, sha2, hmac, proptest, wasm-bindgen pinned exactly
   - rust-toolchain.toml with wasm32-unknown-unknown target, rustfmt, clippy
-  - empty counterpoint crate with a doc comment and #![forbid(unsafe_code)]
+  - "empty counterpoint crate with a doc comment and #![forbid(unsafe_code)]"
   - pnpm workspace with savePrefix '' in pnpm-workspace.yaml (pnpm no longer reads its settings from .npmrc), pmOnFail error, dependency build scripts blocked by default; tsconfig.base.json
   - shell suite development/scripts/tests/workspace/ with one scenario per acceptance line, plus exact Rust pins and clean fmt/clippy
   - .node-version and packageManager pins
