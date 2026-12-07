@@ -7,6 +7,15 @@
 # gitleaks-rules: gitleaks' default rules at the pinned gitleaks tag, sha256
 # from our own download on 2026-12-06; bump it with gitleaks. The secrets step
 # builds the gate's config from it (lib/gitleaks-rules.py). Platform "any".
+# tofu (INFRA-0002): sha256 from tofu_1.13.11_SHA256SUMS, whose cosign
+# signature was checked against its Sigstore certificate (identity: OpenTofu's
+# release workflow on refs/heads/v1.13) on 2026-12-07.
+# tofu-provider-cloudflare: the provider's release zip, kept whole (member "-")
+# in the gate's provider mirror, target/gate/providers; sha256 from
+# terraform-provider-cloudflare_5.30.0_SHA256SUMS, whose GPG signature was
+# checked on 2026-12-07 (key 5251A4978B9A4CD40C865BC3C76001609EE3B136). The
+# roots' .terraform.lock.hcl files carry exactly these four sha256 as zh:
+# hashes; the infra step checks that they agree.
 gitleaks linux-x64 gitleaks 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
 gitleaks linux-arm64 gitleaks e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3aee62570fb4b080 https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_arm64.tar.gz
 gitleaks darwin-arm64 gitleaks b40ab0ae55c505963e365f271a8d3846efbc170aa17f2607f13df610a9aeb6a5 https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_darwin_arm64.tar.gz
@@ -20,3 +29,11 @@ zizmor linux-arm64 zizmor-1.33.1.data/scripts/zizmor 0927b0f2f86d67a98444ae7fe25
 zizmor darwin-arm64 zizmor-1.33.1.data/scripts/zizmor eaaeb5c4c4947fe4a29d69e90f45cd31bd68a7cb99f3171e4d32199761cb8aba https://files.pythonhosted.org/packages/e1/fa/6e0fe9169c5675614767b120a0d34f42c30f7858beb3b2121d9fd798275d/zizmor-1.33.1-py3-none-macosx_11_0_arm64.whl
 zizmor darwin-x64 zizmor-1.33.1.data/scripts/zizmor f4458e4d845075a2238aee01874d1fbab4e4ba3983d844415dcb4f7bcd61ee08 https://files.pythonhosted.org/packages/0d/54/697841064465eefacbbb425a364dc008a4e4ac4d96ced7b704d4a2932d06/zizmor-1.33.1-py3-none-macosx_10_12_x86_64.whl
 gitleaks-rules any gitleaks.toml e163e53b9e7e8a8511e77271e2b323ed057759542a6d988258afe3a1fa329caf https://raw.githubusercontent.com/gitleaks/gitleaks/v8.30.1/config/gitleaks.toml
+tofu linux-x64 tofu a1a6709a90d0e83a8ad8108df9a1aeec7e9d33127670e5a4ccbe244125a79e44 https://github.com/opentofu/opentofu/releases/download/v1.13.11/tofu_1.13.11_linux_amd64.tar.gz
+tofu linux-arm64 tofu f161e2190a1b1c743748bc73acb2a0d9f139e01334d10fbf5213ced0cf7484aa https://github.com/opentofu/opentofu/releases/download/v1.13.11/tofu_1.13.11_linux_arm64.tar.gz
+tofu darwin-arm64 tofu c8ee182ccaef2385133724d5267143aa209908f959abfa90be327348f21d9c4e https://github.com/opentofu/opentofu/releases/download/v1.13.11/tofu_1.13.11_darwin_arm64.tar.gz
+tofu darwin-x64 tofu d0710fc9792e7a5ff5b4d5e04a60c509c0bcb36cb85dbcb7c762e63a8c64597b https://github.com/opentofu/opentofu/releases/download/v1.13.11/tofu_1.13.11_darwin_amd64.tar.gz
+tofu-provider-cloudflare linux-x64 - e6396e475cb58c23f1069328251c73435cc61af3d592201024eb66bc54831e88 https://github.com/cloudflare/terraform-provider-cloudflare/releases/download/v5.30.0/terraform-provider-cloudflare_5.30.0_linux_amd64.zip
+tofu-provider-cloudflare linux-arm64 - b746bc5455cff876a5609ddfa79cb55c79fa2532fa7c3b073b7df1146716946e https://github.com/cloudflare/terraform-provider-cloudflare/releases/download/v5.30.0/terraform-provider-cloudflare_5.30.0_linux_arm64.zip
+tofu-provider-cloudflare darwin-arm64 - eb54bc62f198588d0b03c671395e03fdc6500b706b9b9f25b5a535e9c6c65941 https://github.com/cloudflare/terraform-provider-cloudflare/releases/download/v5.30.0/terraform-provider-cloudflare_5.30.0_darwin_arm64.zip
+tofu-provider-cloudflare darwin-x64 - 873edc434aca74b7ff6e8fa4176f11b0c7524c7aa33b3cc663d62de59c48bf75 https://github.com/cloudflare/terraform-provider-cloudflare/releases/download/v5.30.0/terraform-provider-cloudflare_5.30.0_darwin_amd64.zip

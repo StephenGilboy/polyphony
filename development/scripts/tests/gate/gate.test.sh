@@ -436,7 +436,7 @@ security_given_a_workflow_file_with_an_unusual_extension_when_the_gate_runs_then
 
 security_given_a_tampered_tool_checksum_when_fetching_then_the_tool_is_refused() {
     local tool ws out
-    for tool in gitleaks shellcheck zizmor; do
+    for tool in gitleaks shellcheck zizmor tofu tofu-provider-cloudflare; do
         ws="$SCRATCH/tamper-$tool"
         given "the pinned sha256 for $tool changed by one character"
         repo_copy "$ws"
@@ -501,7 +501,7 @@ given_the_gate_when_listing_steps_then_every_named_step_is_there_and_fast_skips_
     all="$("$ROOT/development/scripts/check.sh" --list)" || fail "--list failed"
     fast="$("$ROOT/development/scripts/check.sh" --fast --list)" || fail "--fast --list failed"
     then_ "all steps are named, in order"
-    [[ "$(tr '\n' ' ' <<<"$all")" == "pins fetch tools backlog fmt clippy test doc wasm32 edge-scripts edge-typecheck edge-lint edge-test workflows shellcheck secrets suites " ]] ||
+    [[ "$(tr '\n' ' ' <<<"$all")" == "pins fetch tools backlog fmt clippy test doc wasm32 edge-scripts edge-typecheck edge-lint edge-test workflows shellcheck infra secrets suites " ]] ||
         fail "steps: $(tr '\n' ' ' <<<"$all")"
     then_ "--fast drops exactly doc and wasm32"
     [[ "$(grep -vxE 'doc|wasm32' <<<"$all")" == "$fast" ]] || fail "--fast: $(tr '\n' ' ' <<<"$fast")"

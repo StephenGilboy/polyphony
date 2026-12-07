@@ -1,0 +1,124 @@
+// What a plan would do, without any value (INFRA-0002). Reads `tofu show
+// -json` output and returns resource addresses and actions only, so a log
+// never shows an attribute, sensitive or not. An import counts as a change
+// (OpenTofu's JSON plan marks it `no-op` with `change.importing`), and so does
+// an output that isn't `no-op`, so neither can hide behind "no changes".
+// Whether a change destroys something is decided from tofu's own actions
+// (any "delete"), never from the label, so an import that also replaces is
+// refused like any other replace.
+//
+// Usage:
+//   node plan-summary.mjs <plan.json> [--tofu-exit <rc>] [--drift]
+//     prints the summary; exit 0 = no changes, 2 = changes (in --drift mode
+//     any change or drift is a failure: exit 1, naming each resource).
+//     --tofu-exit is `tofu plan -detailed-exitcode`'s code: 2 means changes
+//     even when the summary finds none, so it never says "no changes" then.
+//   node plan-summary.mjs <plan.json> --apply-check [--tofu-exit <rc>] [--allow-destroy <address>]...
+//     exit 0 = may apply, 3 = nothing to apply, 1 = refused (a delete or
+//     replace not named with --allow-destroy, or tofu's exit 2 with nothing
+//     the summary can name). Without --tofu-exit an empty summary says only
+//     that nothing it can name changes, never "no changes".
+import { readFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
+
+const ACTION = (actions) => {
+  const a = [...actions].sort().join(",");
+  if (a === "no-op" || a === "read") return null;
+  if (a === "create,delete") return "replace";
+  return actions.join(",");
+};
+
+/** { changes: [{address, action, destroys}], drift: [{address, action}], outputs: [{name, action}] } */
+export function summarizePlan(plan) {
+  const changes = [];
+  for (const rc of plan.resource_changes ?? []) {
+    if (rc.mode === "data") continue;
+    const actions = rc.change?.actions ?? [];
+    let action = ACTION(actions);
+    if (rc.change?.importing) action = action ? `import,${action}` : "import";
+    if (action) changes.push({ address: rc.address, action, destroys: actions.includes("delete") });
+  }
+  const outputs = [];
+  for (const [name, oc] of Object.entries(plan.output_changes ?? {})) {
+    const action = ACTION(oc?.actions ?? []);
+    if (action) outputs.push({ name, action });
+  }
+  const drift = [];
+  for (const rd of plan.resource_drift ?? []) {
+    if (rd.mode === "data") continue;
+    const actions = rd.change?.actions ?? [];
+    drift.push({ address: rd.address, action: actions.join(",") || "changed" });
+  }
+  return { changes, drift, outputs };
+}
+
+/** Every change and output change, as one list (outputs as `output.<name>`). */
+export const allChanges = (summary) => [...summary.changes, ...(summary.outputs ?? []).map((o) => ({ address: `output.${o.name}`, action: o.action }))];
+
+/** Addresses whose change deletes something, unless named in `allow`. Outputs delete nothing in the account. */
+export function refusedDestroys(summary, allow = []) {
+  return summary.changes
+    .filter((c) => c.destroys)
+    .filter((c) => !allow.includes(c.address));
+}
+
+export function formatSummary(summary) {
+  const lines = [];
+  for (const d of summary.drift) lines.push(`  drifted: ${d.address} (${d.action})`);
+  for (const c of summary.changes) lines.push(`  ${c.action}: ${c.address}`);
+  for (const o of summary.outputs ?? []) lines.push(`  output ${o.action}: ${o.name}`);
+  return lines;
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+  const args = process.argv.slice(2);
+  const file = args.shift();
+  if (!file) { console.error("usage: plan-summary.mjs <plan.json> [--tofu-exit <rc>] [--drift | --apply-check [--allow-destroy <address>]...]"); process.exit(2); }
+  let drift = false;
+  let applyCheck = false;
+  let tofuExit = null;
+  const allow = [];
+  while (args.length) {
+    const a = args.shift();
+    if (a === "--drift") drift = true;
+    else if (a === "--apply-check") applyCheck = true;
+    else if (a === "--tofu-exit") tofuExit = args.shift() ?? "";
+    else if (a === "--allow-destroy") allow.push(args.shift() ?? "");
+    else { console.error(`unknown argument: ${a}`); process.exit(2); }
+  }
+  let plan;
+  try { plan = JSON.parse(readFileSync(file, "utf8")); } catch { console.error("the plan JSON could not be read"); process.exit(1); }
+  const s = summarizePlan(plan);
+  for (const l of formatSummary(s)) console.log(l);
+  if (applyCheck) {
+    const refused = refusedDestroys(s, allow);
+    if (refused.length) {
+      for (const r of refused) console.log(`refused: ${r.address} would be ${r.action.endsWith("replace") ? "replaced" : "deleted"}; name it with --allow-destroy ${r.address} to allow it`);
+      process.exit(1);
+    }
+    if (!allChanges(s).length) {
+      if (tofuExit === "2") { console.log("refused: tofu reports changes the summary doesn't name; read tofu's own plan output"); process.exit(1); }
+      console.log(tofuExit === "0" ? "no changes: nothing to apply" : "nothing the summary can name changes: nothing to apply");
+      process.exit(3);
+    }
+    process.exit(0);
+  }
+  const unnamed = tofuExit === "2" && !s.drift.length && !allChanges(s).length;
+  if (unnamed) {
+    console.log(`${drift ? "drift: " : ""}tofu reports changes the summary doesn't name; read tofu's own plan output${drift ? "" : " before applying"}`);
+    process.exit(drift ? 1 : 2);
+  }
+  if (drift) {
+    const differ = [...s.drift, ...allChanges(s)];
+    if (differ.length) {
+      console.log(`drift: ${differ.length} resource(s) or output(s) differ from the repo: ${differ.map((x) => x.address).join(", ")}`);
+      process.exit(1);
+    }
+    console.log("no changes: the account matches the repo");
+    process.exit(0);
+  }
+  const n = allChanges(s).length;
+  if (!n) { console.log("no changes: the account matches the repo"); process.exit(0); }
+  console.log(`${n} change(s) planned`);
+  process.exit(2);
+}
