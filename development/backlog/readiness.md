@@ -7,7 +7,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | Wave | Story | Can start when |
 | --- | --- | --- |
 | 0 | INFRA-0001 Spike - can Polyphony's Workers own their paths on stephengilboy.com? (human-gated) | PLAT-0002, PLAT-0003 and PLAT-0005 merged; OQ-08 open |
-| 0 | PLAT-0001 Workspace, toolchain pins and licences | now; OQ-11 open |
+| 0 | PLAT-0001 Workspace, toolchain pins and licences | now |
 | 1 | PLAT-0002 The gate (check.sh) and CI on hosted runners | PLAT-0001 merged |
 | 2 | ACC-0001 The a11y testkit and the gate's a11y step - axe matrix, keyboard walk, reflow, targets, motion, contrast table | PLAT-0002 and INFRA-0002 merged |
 | 2 | CTR-0001 Counterpoint types - ids, Scopes, Tool manifests, contract version | PLAT-0002 merged |
@@ -17,13 +17,13 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | 3 | CTR-0002 Scope claims, Ed25519 signing and verification | CTR-0001 merged |
 | 3 | INFRA-0002 Cloudflare infrastructure as code with OpenTofu, state in R2, drift check | PLAT-0002 and INFRA-0001 merged |
 | 3 | INFRA-0003 Environment config and naming for every Worker | PLAT-0002 and INFRA-0001 merged |
-| 3 | PLAT-0004 Worktree and review-and-merge scripts | PLAT-0002 and PLAT-0003 merged |
+| 3 | PLAT-0004 Worktree and review-and-merge scripts | PLAT-0002, PLAT-0003 and PLAT-0005 merged |
 | 4 | ANT-0001 Contact core - Message validation, intake, triage check, priority policy, notification plan, flood mode and retention | CTR-0001 and ARP-0001 merged |
 | 4 | CTR-0004 Counterpoint call rules - routing, manifest checks and claim issuing | CTR-0002 merged |
 | 4 | INFRA-0004 Deploy pipeline - main to staging, live checks, approved promotion to production | INFRA-0002 and INFRA-0003 merged |
 | 4 | INFRA-0005 Staging behind Cloudflare Access, with CI service tokens | INFRA-0002 merged; OQ-14 open |
 | 5 | CTR-0003 Counterpoint for Workers - WASM wrapper and generated TS types | CTR-0004 and INFRA-0003 merged |
-| 6 | MOT-0001 Echo - the stub Motif and Motif template | CTR-0003 merged |
+| 6 | MOT-0001 Echo - the "Hello, World!" Motif and Motif template | CTR-0003 merged |
 | 7 | CAD-0002 Cadence walking skeleton - MCP endpoint to Echo over a service binding | CTR-0003, MOT-0001, INFRA-0003, INFRA-0004 and INFRA-0005 merged |
 | 8 | OPS-0003 Live checks - smoke and attacker scenarios against a deployed environment | INFRA-0004, INFRA-0005 and CAD-0002 merged |
 | unplaced | ACC-0002 Live regions, forms and ARIA snapshots in the testkit, with a virtual screen reader | ACC-0001 merged |

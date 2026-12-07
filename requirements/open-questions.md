@@ -14,7 +14,7 @@ Each question has a default the plan follows until it's answered, and the storie
 | OQ-08 | Can Polyphony's Workers own their paths on `stephengilboy.com` while the rest of the host is served by something else, given Cloudflare's precedence between Custom Domains and routes? | Yes, with Polyphony's Workers on path routes more specific than whatever serves the rest. If not, fall back to `mcp.stephengilboy.com` for Cadence and Fermata. | INFRA-0001 |
 | OQ-09 | What does Fermata keep about a Visitor, for how long, and what does a privacy note say? | **Closed: D-39.** | none |
 | OQ-10 | What may Tonic say? Where does its material come from? | **Answered by D-50 and D-51 (Stephen, 2026-12-06); mechanics proposed in D-48 and D-49.** Closes when Stephen accepts D-48. | TON-0001 |
-| OQ-11 | License. | Dual MIT / Apache-2.0, the Rust convention. | PLAT-0001 |
+| OQ-11 | License. | **Closed: D-130** (Stephen, 2026-12-07): PolyForm Noncommercial 1.0.0 for code, CC BY-NC-SA 4.0 for content, commercial licences by his approval. | none |
 | OQ-12 | Target date for the first public launch (Tonic live). | None. Thorough over fast. | None |
 | OQ-13 | Where should Polyphony's repo live? | **Closed: D-23**, `StephenGilboy/polyphony`. | none |
 | OQ-14 | Do Cloudflare Access and Polyphony's own OAuth discovery coexist on staging (Access sits in front of `/.well-known/*` and `/mcp`, and may answer 401s itself)? | Yes: Access admits the service token or Stephen first, then every request reaches the Workers unchanged; INFRA-0005 proves it with a real MCP client. If not, a Service Auth policy on the metadata paths; never Bypass. | INFRA-0005 |
