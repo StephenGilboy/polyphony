@@ -32,3 +32,16 @@ None for merging. The route table follows D-44, PROPOSED in PR #16; if Stephen c
 - The gate suite's "edge workspace with no packages" case relied on the repo having none; the first edge package broke it.
 - The backlog lint refuses a decision id without a heading on `main`, so a story can't cite a PROPOSED decision that is still in another PR.
 - Residual (known, from the plan): a staging config naming a production KV namespace's id that appears nowhere else in the repo can't be caught offline; FU-105 has INFRA-0004 look ids up before deploying.
+
+## Code review
+
+### Round 1: CHANGES (2026-12-07)
+Read the story, the plan (rounds 1-2 and "Changes during build"), D-46, D-47, D-44 on PR #16's branch (the `ROUTE_TABLE` matches it row for row, Overture's five D-80 rows included, prefix and exact), the pr-notes and the full diff. Ran `environments.test.sh` (23 passed), the testkit's `node --test` (14 passed), `backlog-lint.py` (exit 0) and `gate.test.sh` (33 passed). Mutations in a scratch copy: dropping the cross-environment `shared-resource` check, the guard's tree check, and the `remote` refusal each turned the suite red. Paths stay inside `paths:`; ids in fixtures are placeholders; no secrets, addresses or private links. The JSONC reader is sound (duplicate keys compared after unescaping, BOM, trailing text, bare words and bad numbers refused, depth capped). The rules match the 24 in the README, and the `gate.test.sh` change is the minimal one its case needs.
+
+Blocking:
+1. **The guard lets a value flag smuggle another flag past it.** `lib/guard.mjs:120-126,144-146`: an inline value (`--message=--temporary`, `--tag=--name=polyphony-cadence-production`, `--message=--route=stephengilboy.com/*`, `--message=--x-provision`) is re-emitted as two tokens (`--message`, `--temporary`), and Wrangler's parser reads the second as a flag. Checked with `planWranglerCall`: all four return `ok: true`. Fix: refuse any value (inline or next token) that starts with `-`, or emit value flags as one `--name=value` token; add a scenario per form.
+2. **A symlinked Worker directory skips the gate and still deploys.** `lib/tree.mjs:41` skips anything `lstat` doesn't call a directory, so `edge/workers/evil -> elsewhere` (git tracks symlinks) is never checked, while `wrangler.mjs:195-198` follows it with `statSync`. Reproduced: a symlinked Worker with `workers_dev: true` gave "1 Worker(s), no findings" and the guard ran `wrangler deploy` with its config. Fix: report any non-directory entry under `edge/workers/` (symlinks included) as a finding, and have the guard `realpath` the Worker directory and refuse unless it is a real directory that `checkTree` checked under that root; add both scenarios.
+
+Notes (non-blocking):
+- The FU-105 residual applies to D1 `database_id` as well as KV ids (the name is checked, not the id the deploy uses); say so in FU-105 or the README.
+- The gate checks `.wrangler/deploy` only in the Worker's directory; the guard covers the walk up. The security line reads as if both did; fine as the plan's change explains, but worth one README line.
