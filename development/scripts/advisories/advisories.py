@@ -5,13 +5,17 @@ Usage:
   advisories.py pre --root DIR --tracked FILE --today YYYY-MM-DD
                     --deny-config OUT --cargo-ready FLAG
       Everything the advisories step decides before cargo-deny runs: the
-      tracked lockfile set, refused config files, dependency sources, the
-      ignore file, the RustSec database's origin and age, and the npm audit
+      tracked lockfile set, refused config files (checker config and
+      registry overrides), dependency sources, the ignore file, the RustSec
+      database's origin, fetch stamp and age, and the npm audit
       records against each npm lockfile. Writes the gate's own cargo-deny
       config to OUT, and creates FLAG when cargo-deny may run. --tracked is
       `git ls-files -z` output.
   advisories.py cargo --rc N < cargo-deny-json
       Judges cargo-deny's JSON output (stderr of `--format json check`).
+  advisories.py stamp --root DIR
+      Writes the RustSec database's fetch stamp (the time, and the clone's
+      HEAD) after the tools step fetched it.
   advisories.py deny-config --root DIR --db-path DIR --out FILE
       Writes the gate's cargo-deny config (used by the tools step to fetch
       the database).
@@ -50,7 +54,11 @@ CRATES_IO_SOURCES = (
 )
 MAX_IGNORE_DAYS = 90
 MAX_DATA_AGE_DAYS = 7
+# The newest RustSec commit may be older than the fetch: upstream can be quiet
+# for weeks. This looser bound only catches a frozen mirror.
+MAX_DB_COMMIT_AGE_DAYS = 45
 DB_DIR = "target/advisories/db"
+DB_STAMP = "target/advisories/db.fetched"
 NPM_RECORDS = "target/advisories/npm"
 
 RUSTSEC_ID = re.compile(r"^RUSTSEC-[0-9]{4}-[0-9]{4}$")
@@ -62,6 +70,7 @@ CONTROL = re.compile("[\x00-\x1f\x7f-\x9f  ‎‏‪-‮⁦-⁩]")
 
 REFUSED_LOCKFILES = {"yarn.lock", "bun.lock", "bun.lockb", "npm-shrinkwrap.json"}
 REFUSED_CONFIGS = {"deny.toml", "audit.toml"}
+GIT_SHA = re.compile(r"^[0-9a-f]{40}([0-9a-f]{24})?$")
 
 
 @dataclass(frozen=True, order=True)
@@ -189,7 +198,11 @@ def deny_config(entries: list[Ignore], db_path: str) -> str:
             "[advisories]",
             f"db-path = {toml_str(db_path)}",
             f"db-urls = [{toml_str(RUSTSEC_URL)}]",
-            f'maximum-db-staleness = "P{MAX_DATA_AGE_DAYS}D"',
+            # The gate checks the fetch stamp (7 days) and the newest commit
+            # (45 days) itself; cargo-deny's bound, the newer of the clone's
+            # mtimes and its newest commit, is set to the looser one so it
+            # never fails a database the gate accepts.
+            f'maximum-db-staleness = "P{MAX_DB_COMMIT_AGE_DAYS}D"',
             'unmaintained = "all"',
             'unsound = "all"',
             'yanked = "deny"',
@@ -302,6 +315,50 @@ def workspace_audit_config(text: str, path: str) -> list[Finding]:
         if m:
             out.append(Finding(path, "refused-config", f"line {n}: `{m.group(1)}` (ignores go in {IGNORES})"))
     return out
+
+
+def workspace_registry_config(text: str, path: str) -> list[Finding]:
+    """A registry override in a pnpm-workspace.yaml makes installs resolve
+    from elsewhere while the lockfile (integrity only) and the audit (asked of
+    npmjs) both look clean, so it is refused."""
+    out = []
+    for n, line in enumerate(text.splitlines(), 1):
+        m = re.match(r"""^\s*["']?((?:@[^\s:'"]+:)?registry|registries)["']?\s*:""", line)
+        if m:
+            out.append(Finding(path, "refused-config", f"line {n}: `{m.group(1)}` (dependencies come only from {NPM_REGISTRY})"))
+    return out
+
+
+def npmrc_registry(text: str, path: str) -> list[Finding]:
+    """The same for a tracked .npmrc: `registry` or `@scope:registry`."""
+    out = []
+    for n, line in enumerate(text.splitlines(), 1):
+        t = line.strip()
+        if not t or t[0] in "#;" or "=" not in t:
+            continue
+        key = t.split("=", 1)[0].strip().strip("'\"")
+        if re.fullmatch(r"(@[^\s:]+:)?registry", key, re.IGNORECASE):
+            out.append(Finding(path, "refused-config", f"line {n}: `{clean(key, 80)}` (dependencies come only from {NPM_REGISTRY})"))
+    return out
+
+
+def is_cargo_config(path: str) -> bool:
+    return posixpath.basename(posixpath.dirname(path)) == ".cargo" and posixpath.basename(path) in ("config", "config.toml")
+
+
+def cargo_config_registry(text: str, path: str) -> list[Finding]:
+    """A tracked .cargo/config(.toml) with [source] (source replacement: the
+    lockfile still says crates.io), [registry] or [registries] is refused.
+    One that can't be read is refused too (fail closed)."""
+    try:
+        doc = tomllib.loads(text)
+    except tomllib.TOMLDecodeError as e:
+        return [Finding(path, "refused-config", f"unreadable, so its registry settings can't be checked: {clean(e)}")]
+    return [
+        Finding(path, "refused-config", f"`[{k}]` (crates come only from crates.io)")
+        for k in ("registries", "registry", "source")
+        if k in doc
+    ]
 
 
 def package_json_audit_config(text: str, path: str) -> list[Finding]:
@@ -490,6 +547,8 @@ def npm_findings(
         fetched = dt.datetime.fromisoformat(str(record.get("fetched_at"))).astimezone(dt.timezone.utc).date()
     except ValueError:
         return [Finding(lockfile, "no-advisory-data", f"the audit record has no readable fetched_at; {hint}")], used
+    if fetched > today:
+        return [Finding(lockfile, "no-advisory-data", f"the audit record is dated in the future ({fetched.isoformat()}); {hint}")], used
     if (today - fetched).days > MAX_DATA_AGE_DAYS:
         return [Finding(lockfile, "stale-advisory-data", f"the audit record is from {fetched.isoformat()}, over {MAX_DATA_AGE_DAYS} days old; {hint}")], used
     tool = str(record.get("tool"))
@@ -517,9 +576,26 @@ def unused_npm_ignores(ignores: list[Ignore], used: set[str]) -> list[Finding]:
 # ----------------------------------------------------------- advisory DB
 
 
-def db_findings(dirs: list[str], origin: str | None, head_date: dt.date | None, today: dt.date) -> list[Finding]:
+def stamp_date(stamp: object) -> tuple[dt.date | None, str | None]:
+    """(fetch date, HEAD sha) from a fetch stamp, or (None, None)."""
+    if not isinstance(stamp, dict) or not isinstance(stamp.get("head"), str) or not GIT_SHA.match(stamp["head"]):
+        return None, None
+    try:
+        when = dt.datetime.fromisoformat(str(stamp.get("fetched_at")))
+    except ValueError:
+        return None, None
+    if when.tzinfo is None:
+        return None, None
+    return when.astimezone(dt.timezone.utc).date(), stamp["head"]
+
+
+def db_findings(
+    dirs: list[str], origin: str | None, head: str | None, head_date: dt.date | None, stamp: object, today: dt.date
+) -> list[Finding]:
     """The RustSec database the tools step cloned: exactly one, from the
-    RustSec URL, whose newest commit is at most 7 days old."""
+    RustSec URL, stamped by the tools step at the HEAD it still has, fetched
+    at most 7 days ago, and whose newest commit is at most 45 days old (a
+    frozen mirror; upstream can be quiet for weeks)."""
     p = DB_DIR
     hint = "run check.sh --only tools"
     if not dirs:
@@ -528,10 +604,27 @@ def db_findings(dirs: list[str], origin: str | None, head_date: dt.date | None, 
         return [Finding(p, "no-advisory-data", f"{len(dirs)} databases where one is expected: {', '.join(sorted(dirs))}; delete {p} and {hint}")]
     if origin != RUSTSEC_URL:
         return [Finding(p, "no-advisory-data", f"the database was cloned from {clean(origin)}, not {RUSTSEC_URL}; delete {p} and {hint}")]
-    if head_date is None:
+    if head is None or head_date is None:
         return [Finding(p, "no-advisory-data", f"the database has no readable commit; delete {p} and {hint}")]
-    if (today - head_date).days > MAX_DATA_AGE_DAYS:
-        return [Finding(p, "stale-advisory-data", f"the newest advisory commit is from {head_date.isoformat()}, over {MAX_DATA_AGE_DAYS} days old; {hint}")]
+    if stamp is None:
+        return [Finding(p, "no-advisory-data", f"the database has no fetch stamp ({DB_STAMP}); {hint}")]
+    fetched, stamped_head = stamp_date(stamp)
+    if fetched is None:
+        return [Finding(p, "no-advisory-data", f"the fetch stamp is malformed; {hint}")]
+    if stamped_head != head:
+        return [Finding(p, "no-advisory-data", f"the database changed since it was fetched (stamped {clean(stamped_head, 12)}, now {clean(head, 12)}); {hint}")]
+    if fetched > today:
+        return [Finding(p, "no-advisory-data", f"the fetch stamp is dated in the future ({fetched.isoformat()}); {hint}")]
+    if (today - fetched).days > MAX_DATA_AGE_DAYS:
+        return [Finding(p, "stale-advisory-data", f"the database was fetched on {fetched.isoformat()}, over {MAX_DATA_AGE_DAYS} days ago; {hint}")]
+    if (today - head_date).days > MAX_DB_COMMIT_AGE_DAYS:
+        return [
+            Finding(
+                p,
+                "stale-advisory-data",
+                f"the newest advisory commit is from {head_date.isoformat()}, over {MAX_DB_COMMIT_AGE_DAYS} days old; is {RUSTSEC_URL} a frozen mirror? delete {p} and {hint}",
+            )
+        ]
     return []
 
 
@@ -579,7 +672,13 @@ def cmd_pre(a: argparse.Namespace) -> int:
     for path in tracked:
         base = posixpath.basename(path)
         if base == "pnpm-workspace.yaml":
-            findings += workspace_audit_config(read_text(os.path.join(root, path)), path)
+            text = read_text(os.path.join(root, path))
+            findings += workspace_audit_config(text, path)
+            findings += workspace_registry_config(text, path)
+        elif base == ".npmrc":
+            findings += npmrc_registry(read_text(os.path.join(root, path)), path)
+        elif is_cargo_config(path):
+            findings += cargo_config_registry(read_text(os.path.join(root, path)), path)
         elif base == "package.json" and "/node_modules/" not in f"/{path}":
             findings += package_json_audit_config(read_text(os.path.join(root, path)), path)
     entries, fs = load_ignores(root)
@@ -592,16 +691,24 @@ def cmd_pre(a: argparse.Namespace) -> int:
         findings += fs
         db_root = os.path.join(root, DB_DIR)
         dirs = sorted(d for d in os.listdir(db_root) if d.startswith("advisory-db-")) if os.path.isdir(db_root) else []
-        origin = head = None
+        origin = head = head_date = stamp = None
         if len(dirs) == 1:
             db = os.path.join(db_root, dirs[0])
             origin = git_out(["-C", db, "config", "--get", "remote.origin.url"])
-            stamp = git_out(["-C", db, "log", "-1", "--format=%cI"])
-            try:
-                head = dt.datetime.fromisoformat(stamp).astimezone(dt.timezone.utc).date() if stamp else None
-            except ValueError:
-                head = None
-        dbf = db_findings(dirs, origin, head, today)
+            line = git_out(["-C", db, "log", "-1", "--format=%H %cI"])
+            if line and " " in line:
+                head, when = line.split(" ", 1)
+                try:
+                    head_date = dt.datetime.fromisoformat(when).astimezone(dt.timezone.utc).date()
+                except ValueError:
+                    head_date = None
+            stamp_path = os.path.join(root, DB_STAMP)
+            if os.path.isfile(stamp_path):
+                try:
+                    stamp = json.loads(read_text(stamp_path))
+                except (json.JSONDecodeError, UnicodeDecodeError):
+                    stamp = "malformed"
+        dbf = db_findings(dirs, origin, head, head_date, stamp, today)
         findings += dbf
         cargo_ready = not fs and not dbf
         with open(a.deny_config, "w", encoding="utf-8") as f:
@@ -636,6 +743,26 @@ def cmd_cargo(a: argparse.Namespace) -> int:
     for f in findings:
         print(f)
     return 1 if findings else 0
+
+
+def cmd_stamp(a: argparse.Namespace) -> int:
+    """After the tools step fetched the database: when, and at which HEAD."""
+    db_root = os.path.join(a.root, DB_DIR)
+    dirs = sorted(d for d in os.listdir(db_root) if d.startswith("advisory-db-")) if os.path.isdir(db_root) else []
+    if len(dirs) != 1:
+        print(Finding(DB_DIR, "no-advisory-data", f"{len(dirs)} databases where one is expected; nothing stamped"))
+        return 1
+    head = git_out(["-C", os.path.join(db_root, dirs[0]), "rev-parse", "HEAD"])
+    if not head or not GIT_SHA.match(head):
+        print(Finding(DB_DIR, "no-advisory-data", "the database has no readable commit; nothing stamped"))
+        return 1
+    out = os.path.join(a.root, DB_STAMP)
+    stamp = {"fetched_at": dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat(), "head": head}
+    with open(out + ".part", "w", encoding="utf-8") as f:
+        json.dump(stamp, f)
+        f.write("\n")
+    os.replace(out + ".part", out)
+    return 0
 
 
 def cmd_deny_config(a: argparse.Namespace) -> int:
@@ -690,6 +817,8 @@ def main(argv: list[str]) -> int:
     p.add_argument("--cargo-ready", required=True)
     p = sub.add_parser("cargo")
     p.add_argument("--rc", type=int, required=True)
+    p = sub.add_parser("stamp")
+    p.add_argument("--root", required=True)
     p = sub.add_parser("deny-config")
     p.add_argument("--root", required=True)
     p.add_argument("--db-path", required=True)
@@ -705,7 +834,7 @@ def main(argv: list[str]) -> int:
         a = ap.parse_args(argv)
     except SystemExit as e:
         return 2 if e.code else 0
-    return {"pre": cmd_pre, "cargo": cmd_cargo, "deny-config": cmd_deny_config, "record": cmd_record}[a.cmd](a)
+    return {"pre": cmd_pre, "cargo": cmd_cargo, "stamp": cmd_stamp, "deny-config": cmd_deny_config, "record": cmd_record}[a.cmd](a)
 
 
 if __name__ == "__main__":

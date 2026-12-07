@@ -1047,6 +1047,8 @@ advisories_fixture() {
     mv "$ws/$RUSTSEC_DB/crates/RUSTSEC-2999-0000.md.tmp" "$ws/$RUSTSEC_DB/crates/gate-test-unused-crate/RUSTSEC-2999-0000.md"
     (cd "$ws/$RUSTSEC_DB" && git init -q -b main && git remote add origin https://github.com/rustsec/advisory-db && git add -A &&
         GIT_COMMITTER_DATE="$when" GIT_AUTHOR_DATE="$when" git -c user.name=gate-test -c user.email=gate-test@example.invalid -c commit.gpgsign=false commit -q -m "fixture db")
+    # The tools step's fetch stamp (when, and the HEAD it fetched).
+    python3 -I "$ws/development/scripts/advisories/advisories.py" stamp --root "$ws" >/dev/null || fail "could not stamp the database"
     while IFS= read -r f; do
         case "$f" in
             */pnpm-lock.yaml | pnpm-lock.yaml) tool=pnpm empty='{"advisories":{}}' ;;
@@ -1085,6 +1087,8 @@ fixture_advisory() {
     mkdir -p "$ws/$RUSTSEC_DB/crates/$crate"
     advisory_md "$id" "$crate" >"$ws/$RUSTSEC_DB/crates/$crate/$id.md"
     (cd "$ws/$RUSTSEC_DB" && git add -A && git -c user.name=gate-test -c user.email=gate-test@example.invalid -c commit.gpgsign=false commit -q -m "$id")
+    # As if the tools step had fetched it.
+    python3 -I "$ws/development/scripts/advisories/advisories.py" stamp --root "$ws" >/dev/null || fail "could not stamp the database"
 }
 
 expect_advisories_to_refuse() {
@@ -1152,31 +1156,57 @@ security_given_a_pull_request_that_weakens_the_advisory_check_through_config_whe
     commit_all "$ws" "auditConfig"
     then_ "it is refused"
     expect_advisories_to_refuse "$ws" "^edge/pnpm-workspace\\.yaml: refused-config: line [0-9]+: \`auditConfig\`"
+    given "an edge/.npmrc that points installs at another registry (the lockfile and the audit stay clean)"
+    git -C "$ws" checkout -q HEAD~1 -- edge/pnpm-workspace.yaml
+    printf 'registry=https://evil.example/\n' >"$ws/edge/.npmrc"
+    commit_all "$ws" ".npmrc"
+    then_ "it is refused"
+    expect_advisories_to_refuse "$ws" "^edge/\\.npmrc: refused-config: line 1: \`registry\`"
 }
 
 given_no_or_stale_advisory_data_when_the_gate_runs_offline_then_the_advisories_step_fails() {
-    local ws="$SCRATCH/adv-offline"
+    local ws="$SCRATCH/adv-offline" out
     given "a scratch copy whose tools step never fetched advisory data"
     repo_copy "$ws"
     then_ "the step fails and says to run the tools step"
     expect_advisories_to_refuse "$ws" 'no-advisory-data: no RustSec database; run check.sh --only tools'
-    given "a database whose newest commit is 30 days old"
-    advisories_fixture "$ws" "$(date -u -d '-30 days' +%Y-%m-%dT%H:%M:%SZ)"
-    then_ "the step fails as stale (the gate's own bound, on the database's content)"
-    expect_advisories_to_refuse "$ws" 'stale-advisory-data: the newest advisory commit is from'
-    given "the same database, also not fetched for 30 days (its .git/HEAD untouched since)"
-    touch -d '-30 days' "$ws/$RUSTSEC_DB/.git/HEAD"
-    then_ "the step still fails on the gate's own bound, before cargo-deny runs"
-    # cargo-deny 0.22.3's own P7D bound measures the newer of .git/HEAD's
-    # mtime (or FETCH_HEAD's) and the HEAD commit, so it adds nothing once the
-    # gate has checked the commit date; it stays as a second layer.
-    expect_advisories_to_refuse "$ws" 'stale-advisory-data: the newest advisory commit is from'
+    given "a fresh database whose fetch stamp says it was fetched 8 days ago"
+    advisories_fixture "$ws"
+    printf '{"fetched_at": "%s", "head": "%s"}\n' "$(date -u -d '-8 days' +%Y-%m-%dT%H:%M:%S+00:00)" \
+        "$(git -C "$ws/$RUSTSEC_DB" rev-parse HEAD)" >"$ws/target/advisories/db.fetched"
+    then_ "the step fails as stale: the 7-day bound is on when the tools step fetched"
+    expect_advisories_to_refuse "$ws" 'stale-advisory-data: the database was fetched on [0-9-]+, over 7 days ago'
+    given "a database fetched now whose newest commit is 20 days old (a quiet stretch upstream)"
+    advisories_fixture "$ws" "$(date -u -d '-20 days' +%Y-%m-%dT%H:%M:%SZ)"
+    then_ "the step passes, cargo-deny included"
+    out="$(gate_in "$ws" --only advisories)" || { printf '%s\n' "$out" | sed 's/^/      | /'; fail "a quiet upstream week failed the gate"; }
+    given "a database fetched now whose newest commit is 50 days old (a frozen mirror)"
+    advisories_fixture "$ws" "$(date -u -d '-50 days' +%Y-%m-%dT%H:%M:%SZ)"
+    then_ "the step fails on the looser, frozen-mirror bound"
+    expect_advisories_to_refuse "$ws" 'stale-advisory-data: the newest advisory commit is from [0-9-]+, over 45 days old'
     given "fresh data, then edge/pnpm-lock.yaml changed after the registry was asked"
     advisories_fixture "$ws"
     printf '\n' >>"$ws/edge/pnpm-lock.yaml"
     commit_all "$ws" "changed lockfile"
     then_ "the step fails: the record is for another version of the lockfile"
     expect_advisories_to_refuse "$ws" '^edge/pnpm-lock\.yaml: no-advisory-data: the audit record is for another version'
+}
+
+given_a_platform_with_no_cargo_deny_release_when_the_advisories_step_runs_then_it_says_so_first() {
+    local ws="$SCRATCH/adv-norelease" plat out
+    # shellcheck source=development/scripts/lib/tools.sh
+    plat="$(source "$ROOT/development/scripts/lib/tools.sh" && gate_platform)"
+    given "a tools.table with no cargo-deny release for this platform ($plat), as for darwin-x64"
+    repo_copy "$ws"
+    advisories_fixture "$ws"
+    sed -i "s/^\(cargo-deny $plat [^ ]*\) [0-9a-f]\{64\} /\1 none /" "$ws/development/scripts/lib/tools.table"
+    grep -q "^cargo-deny $plat [^ ]* none " "$ws/development/scripts/lib/tools.table" || fail "could not set the row to none"
+    commit_all "$ws" "no release"
+    when "the advisories step runs"
+    then_ "it fails, and its first line says there is no cargo-deny release here and names FU-302"
+    if out="$(gate_in "$ws" --only advisories)"; then fail "the step passed with no cargo-deny"; fi
+    [[ "$(grep -m1 '^advisories: ' <<<"$out")" == "advisories: cargo-deny has no release for $plat (FU-302)"* ]] ||
+        { printf '%s\n' "$out" | sed 's/^/      | /'; fail "the missing release is not said first"; }
 }
 
 given_tools_table_then_the_expected_tool_count_is_computed_and_every_tool_covers_every_platform() {
@@ -1247,6 +1277,7 @@ scenarios=(
     security_given_a_crate_from_git_when_the_gate_runs_then_the_advisories_step_fails_naming_its_source
     security_given_a_pull_request_that_weakens_the_advisory_check_through_config_when_the_gate_runs_then_it_is_refused
     given_no_or_stale_advisory_data_when_the_gate_runs_offline_then_the_advisories_step_fails
+    given_a_platform_with_no_cargo_deny_release_when_the_advisories_step_runs_then_it_says_so_first
     given_tools_table_then_the_expected_tool_count_is_computed_and_every_tool_covers_every_platform
     given_a_scratch_copy_of_the_repo_then_it_carries_no_advisory_data
     given_an_edge_package_with_a_page_registry_and_no_a11y_script_when_the_gate_runs_then_it_fails

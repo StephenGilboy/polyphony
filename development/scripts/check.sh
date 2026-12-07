@@ -145,6 +145,12 @@ step_backlog() { python3 -I "$ROOT/development/scripts/backlog-lint.py"; }
 step_advisories() {
     local work rc=0 bad=0
     work="$(mktemp -d)"
+    # Said first, as the "no RustSec database" finding below would send
+    # someone to the tools step, which can't help here.
+    if tool_unreleased "$ROOT" cargo-deny; then
+        echo "advisories: cargo-deny has no release for $(gate_platform) (FU-302); Cargo.lock can't be checked on this machine, CI checks it"
+        bad=1
+    fi
     git ls-files -z >"$work/tracked"
     python3 -I "$ROOT/development/scripts/advisories/advisories.py" pre --root "$ROOT" --tracked "$work/tracked" \
         --today "$(date -u +%F)" --deny-config "$work/deny.toml" --cargo-ready "$work/cargo-ready" || bad=1

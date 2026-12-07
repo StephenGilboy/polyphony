@@ -77,13 +77,24 @@ PNPM_REPORT='{"advisories":{"1097678":{"id":1097678,"github_advisory_id":"'$GHSA
 NPM_REPORT='{"auditReportVersion":2,"vulnerabilities":{"minimist":{"name":"minimist","severity":"critical","range":"1.0.0 - 1.2.5","via":[{"source":1097678,"name":"minimist","title":"Prototype Pollution in minimist","url":"https://github.com/advisories/'$GHSA'","severity":"critical"}]}}}'
 
 # A RustSec-shaped database: a git repo cloned (as far as the check can
-# tell) from the RustSec URL, committed at the given date.
+# tell) from the RustSec URL, committed at the given date, and stamped as
+# fetched today (as the tools step does).
+DB_REL=target/advisories/db/advisory-db-3157b0e258782691
 rustsec_db() {
     local d="$1" when="${2:-${TODAY}T08:00:00+00:00}" origin="${3:-$RUSTSEC_URL}" db
-    db="$d/target/advisories/db/advisory-db-3157b0e258782691"
+    db="$d/$DB_REL"
     mkdir -p "$db/crates"
     (cd "$db" && git init -q -b main && git remote add origin "$origin" &&
         GIT_COMMITTER_DATE="$when" GIT_AUTHOR_DATE="$when" git -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false commit -q --allow-empty -m db)
+    db_stamp "$d"
+}
+
+# db_stamp <tree> [fetched_at] [head]: the tools step's fetch stamp,
+# target/advisories/db.fetched; head defaults to the clone's HEAD.
+db_stamp() {
+    local d="$1" at="${2:-${TODAY}T08:00:00+00:00}" head="${3:-}"
+    [[ -n "$head" ]] || head="$(git -C "$d/$DB_REL" rev-parse HEAD)"
+    printf '{"fetched_at": "%s", "head": "%s"}\n' "$at" "$head" >"$d/target/advisories/db.fetched"
 }
 
 cargo_lock() {
@@ -146,6 +157,47 @@ auditConfig:
     then_ "each is refused: ignores live only in ignores.toml"
     expect_refusal "$d" "^edge/pnpm-workspace\\.yaml: refused-config: line 3: \`auditConfig\`" \
         "^spike/pnpm-workspace\\.yaml: refused-config: line 1: \`audit\`" "^tool/package\\.json: refused-config: \`pnpm\\.auditConfig\`"
+}
+
+security_given_a_tracked_registry_override_when_the_check_runs_then_it_is_refused() {
+    local d
+    given "a .npmrc with registry=, a .npmrc with @acme:registry, a pnpm-workspace.yaml with registry and one with registries, and .cargo configs with [source], [registries] and [registry]"
+    d="$(tree registry)"
+    put "$d" edge/.npmrc 'registry=https://evil.example/'
+    put "$d" web/.npmrc '# a scoped registry
+  @acme:registry = https://evil.example/'
+    put "$d" edge/pnpm-workspace.yaml 'registry: https://evil.example/
+packages:
+  - packages/*'
+    put "$d" spike/pnpm-workspace.yaml 'packages: []
+registries:
+  default: https://evil.example/'
+    put "$d" .cargo/config.toml '[source.crates-io]
+replace-with = "evil"
+
+[source.evil]
+registry = "sparse+https://evil.example/"'
+    put "$d" crates/x/.cargo/config '[registries.evil]
+index = "sparse+https://evil.example/"'
+    put "$d" tools/.cargo/config.toml '[registry]
+default = "evil"'
+    put "$d" bad/.cargo/config.toml '[source'
+    when "the check runs"
+    then_ "each is refused: installs would resolve from another registry while the lockfile and the audit look clean"
+    expect_refusal "$d" "^edge/\\.npmrc: refused-config: line 1: \`registry\`" "^web/\\.npmrc: refused-config: line 2: \`@acme:registry\`" \
+        "^edge/pnpm-workspace\\.yaml: refused-config: line 1: \`registry\`" "^spike/pnpm-workspace\\.yaml: refused-config: line 2: \`registries\`" \
+        "^\\.cargo/config\\.toml: refused-config: \`\\[source\\]\`" "^crates/x/\\.cargo/config: refused-config: \`\\[registries\\]\`" \
+        "^tools/\\.cargo/config\\.toml: refused-config: \`\\[registry\\]\`" '^bad/\.cargo/config\.toml: refused-config: unreadable'
+    given "a .npmrc with other settings and commented-out registries, and a .cargo/config.toml with only [build]"
+    d="$(tree registry-ok)"
+    put "$d" edge/.npmrc 'engine-strict=true
+# registry=https://evil.example/
+; @acme:registry=https://evil.example/
+//registry.npmjs.org/:_authToken=x'
+    put "$d" .cargo/config.toml '[build]
+rustflags = []'
+    then_ "it passes"
+    expect_clean "$d"
 }
 
 security_given_a_pnpm_package_from_outside_the_registry_when_the_check_runs_then_it_fails() {
@@ -228,6 +280,10 @@ security_given_an_audit_record_that_does_not_match_when_the_check_runs_then_it_f
     record "$d" pnpm-lock.yaml pnpm "$EMPTY_PNPM" 2026-11-30T08:00:00+00:00
     then_ "it passes"
     expect_clean "$d"
+    given "a record dated tomorrow"
+    record "$d" pnpm-lock.yaml pnpm "$EMPTY_PNPM" 2026-12-08T08:00:00+00:00
+    then_ "it fails: a fetch in the future is not a fetch"
+    expect_refusal "$d" '^pnpm-lock\.yaml: no-advisory-data: the audit record is dated in the future \(2026-12-08\)'
     given "no record at all"
     rm -rf "$d/target"
     then_ "it fails: it never passes without data"
@@ -279,17 +335,64 @@ security_given_the_advisory_database_is_missing_foreign_or_stale_when_the_check_
     rustsec_db "$d" "" https://evil.example/advisory-db
     then_ "it fails naming the URL"
     expect_refusal "$d" '^target/advisories/db: no-advisory-data: the database was cloned from https://evil\.example/advisory-db'
-    given "a database whose newest commit is 30 days old"
-    rm -rf "$d/target"
-    rustsec_db "$d" 2026-11-07T08:00:00+00:00
-    then_ "it fails as stale"
-    expect_refusal "$d" '^target/advisories/db: stale-advisory-data: the newest advisory commit is from 2026-11-07'
     given "two databases"
     rm -rf "$d/target"
     rustsec_db "$d"
     mkdir "$d/target/advisories/db/advisory-db-0000000000000000"
     then_ "it fails"
     expect_refusal "$d" '^target/advisories/db: no-advisory-data: 2 databases'
+}
+
+security_given_the_advisory_database_was_fetched_too_long_ago_or_not_by_the_tools_step_when_the_check_runs_then_it_fails() {
+    local d
+    d="$(tree db-fetch)"
+    cargo_lock >"$d/Cargo.lock"
+    given "a database with a fresh commit, fetched 8 days ago"
+    rustsec_db "$d"
+    db_stamp "$d" 2026-11-29T08:00:00+00:00
+    then_ "it fails as stale: the bound is on when we fetched"
+    expect_refusal "$d" '^target/advisories/db: stale-advisory-data: the database was fetched on 2026-11-29, over 7 days ago'
+    [[ ! -e "$SCRATCH/ready" ]] || fail "cargo-deny would run"
+    given "the same database fetched 7 days ago"
+    db_stamp "$d" 2026-11-30T08:00:00+00:00
+    then_ "it passes"
+    expect_clean "$d"
+    given "no fetch stamp"
+    rm "$d/target/advisories/db.fetched"
+    then_ "it fails: it never passes without knowing when the data was fetched"
+    expect_refusal "$d" '^target/advisories/db: no-advisory-data: the database has no fetch stamp'
+    given "a stamp that is not JSON"
+    printf 'today' >"$d/target/advisories/db.fetched"
+    expect_refusal "$d" '^target/advisories/db: no-advisory-data: the fetch stamp is malformed'
+    given "a stamp for another HEAD (the clone changed after it was fetched)"
+    db_stamp "$d" "" 0123456789abcdef0123456789abcdef01234567
+    then_ "it fails"
+    expect_refusal "$d" '^target/advisories/db: no-advisory-data: the database changed since it was fetched'
+    given "a stamp dated tomorrow"
+    db_stamp "$d" 2026-12-08T08:00:00+00:00
+    then_ "it fails: a fetch in the future is not a fetch"
+    expect_refusal "$d" '^target/advisories/db: no-advisory-data: the fetch stamp is dated in the future \(2026-12-08\)'
+}
+
+security_given_a_quiet_or_frozen_advisory_database_when_the_check_runs_then_only_a_frozen_one_fails() {
+    local d
+    d="$(tree db-age)"
+    cargo_lock >"$d/Cargo.lock"
+    given "a database fetched today whose newest commit is 20 days old (a quiet stretch upstream)"
+    rustsec_db "$d" 2026-11-17T08:00:00+00:00
+    then_ "it passes: nothing a pull request could do would fix a quiet upstream"
+    expect_clean "$d"
+    [[ -e "$SCRATCH/ready" ]] || fail "cargo-deny would not run"
+    given "a database fetched today whose newest commit is 45 days old"
+    rm -rf "$d/target"
+    rustsec_db "$d" 2026-10-23T08:00:00+00:00
+    then_ "it passes"
+    expect_clean "$d"
+    given "a database fetched today whose newest commit is 46 days old (a frozen mirror)"
+    rm -rf "$d/target"
+    rustsec_db "$d" 2026-10-22T08:00:00+00:00
+    then_ "it fails as stale"
+    expect_refusal "$d" '^target/advisories/db: stale-advisory-data: the newest advisory commit is from 2026-10-22, over 45 days old'
 }
 
 security_given_advisory_text_with_control_characters_when_printed_then_they_are_replaced() {
@@ -333,13 +436,13 @@ security_given_ignores_when_building_the_cargo_deny_config_then_only_the_gate_de
     when "the gate builds its cargo-deny config"
     python3 -I "$ADV" deny-config --root "$d" --db-path /db --out "$SCRATCH/cfg.toml" >/dev/null || fail "deny-config failed"
     cfg="$(cat "$SCRATCH/cfg.toml")"
-    then_ "it is valid TOML with the fixed URL, a 7-day staleness bound, every advisory kind, crates.io only, and only the cargo ignore"
+    then_ "it is valid TOML with the fixed URL, the frozen-mirror (45-day) staleness bound, every advisory kind, crates.io only, and only the cargo ignore"
     python3 -I -c '
 import sys, tomllib
 c = tomllib.load(open(sys.argv[1], "rb"))
 a, s = c["advisories"], c["sources"]
 assert a["db-urls"] == ["https://github.com/rustsec/advisory-db"], a
-assert a["db-path"] == "/db" and a["maximum-db-staleness"] == "P7D"
+assert a["db-path"] == "/db" and a["maximum-db-staleness"] == "P45D"
 assert a["unmaintained"] == "all" and a["unsound"] == "all" and a["yanked"] == "deny"
 assert a["unused-ignored-advisory"] == "deny"
 assert [i["id"] for i in a["ignore"]] == ["RUSTSEC-2026-0001"], a["ignore"]
@@ -461,12 +564,15 @@ given_the_repos_own_lockfiles_and_settings_then_their_sources_and_config_pass() 
 scenarios=(
     security_given_a_committed_checker_config_when_the_check_runs_then_it_is_refused
     security_given_pnpm_audit_settings_in_the_workspace_when_the_check_runs_then_they_are_refused
+    security_given_a_tracked_registry_override_when_the_check_runs_then_it_is_refused
     security_given_a_pnpm_package_from_outside_the_registry_when_the_check_runs_then_it_fails
     security_given_an_npm_package_from_outside_the_registry_when_the_check_runs_then_it_fails
     security_given_a_crate_from_git_or_another_registry_when_the_check_runs_then_it_fails_naming_the_source
     security_given_an_audit_record_that_does_not_match_when_the_check_runs_then_it_fails
     security_given_the_registry_errs_or_says_nothing_when_recording_then_nothing_is_recorded
     security_given_the_advisory_database_is_missing_foreign_or_stale_when_the_check_runs_then_it_fails
+    security_given_the_advisory_database_was_fetched_too_long_ago_or_not_by_the_tools_step_when_the_check_runs_then_it_fails
+    security_given_a_quiet_or_frozen_advisory_database_when_the_check_runs_then_only_a_frozen_one_fails
     security_given_advisory_text_with_control_characters_when_printed_then_they_are_replaced
     security_given_cargo_deny_output_the_check_cannot_read_when_judged_then_it_fails
     security_given_ignores_when_building_the_cargo_deny_config_then_only_the_gate_decides_it

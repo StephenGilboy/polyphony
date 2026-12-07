@@ -141,6 +141,16 @@ tool_ok() {
     return 1
 }
 
+# tool_unreleased <repo-root> <tool>: true when tools.table says the tool has
+# no release for this platform (a "none" row), as for cargo-deny on
+# darwin-x64 (FU-302).
+tool_unreleased() {
+    local platform
+    platform="$(gate_platform)" || return 1
+    awk -v t="$2" -v p="$platform" '$1 == t && $2 == p && $4 == "none" { found = 1 } END { exit !found }' \
+        "$1/development/scripts/lib/tools.table"
+}
+
 # ------------------------------------------------------------- advisories
 # The advisories step's data (PLAT-0007, D-185), fetched by the tools step
 # into target/advisories, outside target/gate, so the gate's scratch copies
@@ -158,15 +168,23 @@ fetch_advisories() {
     py="$root/development/scripts/advisories/advisories.py"
     work="$(mktemp -d)"
     mkdir -p "$adv"
-    if tool_ok "$root" cargo-deny 2>/dev/null; then
+    # The stamp says when this step fetched the database, and at which HEAD;
+    # the advisories step's 7-day bound is on it. A failed fetch leaves none.
+    rm -f "$adv/db.fetched"
+    if tool_unreleased "$root" cargo-deny; then
+        echo "  cargo-deny has no release for $(gate_platform) (FU-302): RustSec database not fetched; the advisories step fails here"
+    elif tool_ok "$root" cargo-deny 2>/dev/null; then
         python3 -I "$py" deny-config --root "$root" --db-path "$adv/db" --out "$work/deny.toml" >/dev/null &&
             [[ -s "$work/deny.toml" ]] || { echo "could not build the cargo-deny config" >&2; rm -rf "$work"; return 1; }
         env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_OBJECT_DIRECTORY -u GIT_ALTERNATE_OBJECT_DIRECTORIES \
             "$root/target/gate/bin/cargo-deny" --config "$work/deny.toml" fetch db ||
             { echo "could not fetch the RustSec database" >&2; rm -rf "$work"; return 1; }
-        echo "  RustSec database ok ($(git -C "$adv"/db/advisory-db-* log -1 --format='%h, %cI'))"
+        python3 -I "$py" stamp --root "$root" || { rm -rf "$work"; return 1; }
+        echo "  RustSec database ok ($(git -C "$adv"/db/advisory-db-* log -1 --format='%h, %cI'), fetched now)"
     else
-        echo "  no cargo-deny for $(gate_platform): RustSec database not fetched; the advisories step fails here"
+        echo "cargo-deny is missing or changed since it was fetched" >&2
+        rm -rf "$work"
+        return 1
     fi
     rm -rf "$adv/npm"
     mkdir -p "$adv/npm"

@@ -16,7 +16,8 @@ dependency with a published advisory.
 The `tools` step (network) fetches the data into `target/advisories/`:
 
 - `db/advisory-db-*`: the RustSec database, cloned by cargo-deny from
-  `https://github.com/rustsec/advisory-db` only;
+  `https://github.com/rustsec/advisory-db` only, and `db.fetched`, the
+  stamp that says when the step fetched it and at which HEAD;
 - `npm/<lockfile path>.json`: for each npm lockfile, the registry's answer to
   `pnpm audit --json` or `npm audit --package-lock-only --json`, asked of
   `https://registry.npmjs.org/` whatever the environment or `.npmrc` says,
@@ -25,12 +26,15 @@ The `tools` step (network) fetches the data into `target/advisories/`:
 The `advisories` step (offline, right after `backlog`) then fails on any of:
 
 - an advisory against a resolved version, unless `ignores.toml` sets it aside;
-- missing data, a database cloned from elsewhere, a record for another
-  version of a lockfile, or data over 7 days old (the RustSec database's
-  newest commit, or the time the registry was asked). cargo-deny's own
-  7-day bound stays on as a second layer, but it measures the newer of the
-  clone's `.git/HEAD` mtime and its newest commit, so the gate checks the
-  commit date itself;
+- missing data, a database cloned from elsewhere, a database with no
+  fetch stamp or one that changed since its stamp, a record for another
+  version of a lockfile, or data fetched over 7 days ago (the stamp, or the
+  time the registry was asked) or dated in the future. The bound is on when
+  *we* fetched, never on upstream activity: RustSec can go weeks without a
+  commit, and that must not turn the gate red. Separately, a database whose
+  newest commit is over 45 days old fails, as a frozen mirror. cargo-deny's
+  own staleness bound is set to the same 45 days, so it never fails a
+  database the gate accepts;
 - a lockfile kind it can't audit (`yarn.lock`, `bun.lock`, `bun.lockb`,
   `npm-shrinkwrap.json`, a `Cargo.lock` below the root);
 - a dependency from anywhere but crates.io or registry.npmjs.org (git,
@@ -38,7 +42,16 @@ The `advisories` step (offline, right after `backlog`) then fails on any of:
 - checker config a change could use to weaken it: a tracked `deny.toml` or
   `audit.toml` anywhere, or `audit`/`auditConfig` in a `pnpm-workspace.yaml`
   or a `package.json`'s `pnpm` field. The gate builds its own cargo-deny
-  config (`advisories.py deny-config`) for every run.
+  config (`advisories.py deny-config`) for every run;
+- a tracked registry override, which would make installs resolve from
+  another registry while the lockfile and the audit still look clean: a
+  `.npmrc` with a `registry` or `@scope:registry` key, `registry` or
+  `registries` in a `pnpm-workspace.yaml`, or `[source]`, `[registry]` or
+  `[registries]` in a `.cargo/config` or `.cargo/config.toml` (one that
+  can't be parsed is refused too).
+
+Yanked crates fail too, and can't be set aside: `ignores.toml` takes
+advisory ids only, so the fix is to move off the yanked version.
 
 If it says the data is missing or stale, run `development/scripts/check.sh
 --only tools` (that needs the network) and run the step again.
@@ -55,7 +68,8 @@ fixing the dependency.
 
 cargo-deny publishes no x86_64 macOS build after the 0.19 series, so on an
 Intel Mac the `tools` step skips the RustSec database and the `advisories`
-step fails; CI (Linux) runs it.
+step fails, saying first `cargo-deny has no release for darwin-x64
+(FU-302)`; CI (Linux) runs it.
 
 ## Files
 
