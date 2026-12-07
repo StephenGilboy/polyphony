@@ -285,7 +285,11 @@ browsers_os_deps() {
         return 0
     fi
     sudo -n apt-get update -qq
-    out="$(browsers_missing_os_deps "$root")" && return 0
+    if out="$(browsers_missing_os_deps "$root")"; then
+        echo "  OS packages for the browsers: none missing after apt-get update"
+        printf 'none missing after apt-get update on %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >"$rec"
+        return 0
+    fi
     read -r -a missing <<<"$(sed -n 's/^  \([^ ]*\)$/\1/p' <<<"$out" | tr '\n' ' ')"
     ((${#missing[@]} > 0)) || { echo "could not read Playwright's missing OS packages:" >&2; printf '%s\n' "$out" >&2; return 1; }
     echo "  installing ${#missing[@]} OS packages: ${missing[*]}"
