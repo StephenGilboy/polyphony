@@ -1,15 +1,24 @@
 // The wrangler guard's plan (INFRA-0003; D-46, D-47). Pure: decides whether
 // a wrangler call may run and builds the exact argument list it runs with.
 //
-// planWranglerCall(argv, processEnv, { configPath })
-//   -> { ok: true, env, args } | { ok: false, reason }
+// planWranglerCall(argv, processEnv, { workerDir })
+//   -> { ok: true, env, args, configPath, hosts } | { ok: false, reason }
 //
 // Only the commands below, each with its own flag allowlist, and always
-// exactly one --env staging|production. The guard adds --config (the checked
-// file), turns automatic provisioning off and adds --strict to deploy. Any
-// flag that would override the checked config is refused.
+// exactly one --env staging|production, and a complete deploy config in the
+// process environment (D-104: hosts and the Owner's identity; nothing falls
+// back to a default). The guard adds --config (the config it generates from
+// the checked file for that env, at configPath), turns automatic provisioning
+// off and adds --strict to deploy. Any flag that would override the checked
+// config is refused.
 
-import { DEPLOYED_ENVIRONMENTS } from "../../../../edge/packages/testkit/src/environments.ts";
+import { join } from "node:path";
+import { DEPLOYED_ENVIRONMENTS, readDeployConfig } from "../../../../edge/packages/testkit/src/environments.ts";
+
+/** Where the guard writes the generated config: beside wrangler.jsonc, so relative paths resolve the same. */
+export function generatedConfigPath(workerDir, env) {
+  return join(workerDir, `wrangler.deploy.${env}.json`);
+}
 
 // The provisioning off-switch, as the 2025-10-24 changelog spells it. The
 // first Worker story pins this against its installed wrangler's --help.
@@ -79,8 +88,8 @@ export function planWranglerCall(argv, processEnv, facts) {
   if (processEnv && Object.prototype.hasOwnProperty.call(processEnv, "CLOUDFLARE_ENV")) {
     return refuse("CLOUDFLARE_ENV is set: Wrangler would pick an environment from it; unset it and pass --env");
   }
-  if (!facts || typeof facts.configPath !== "string" || facts.configPath === "") {
-    return refuse("no checked config to pass");
+  if (!facts || typeof facts.workerDir !== "string" || facts.workerDir === "") {
+    return refuse("no checked Worker directory");
   }
   if (argv.length === 0) return refuse("no wrangler command given");
   if (argv[0].startsWith("-")) return refuse(`the command comes first, not ${argv[0]}`);
@@ -160,6 +169,9 @@ export function planWranglerCall(argv, processEnv, facts) {
   if (!DEPLOYED_ENVIRONMENTS.includes(env)) {
     return refuse(`--env ${env} is not allowed: only staging and production reach Cloudflare`);
   }
+  const config = readDeployConfig(processEnv ?? {});
+  if (!config.ok) return refuse(config.reason);
+  const configPath = generatedConfigPath(facts.workerDir, env);
   const args = [
     ...cmd.words,
     ...positionals,
@@ -167,9 +179,9 @@ export function planWranglerCall(argv, processEnv, facts) {
     env,
     ...flags,
     "--config",
-    facts.configPath,
+    configPath,
     ...PROVISIONING_OFF,
     ...(cmd.strict ? ["--strict"] : []),
   ];
-  return { ok: true, env, args };
+  return { ok: true, env, args, configPath, hosts: config.value.hosts };
 }

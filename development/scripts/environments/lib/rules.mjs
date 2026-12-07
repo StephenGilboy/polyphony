@@ -6,12 +6,18 @@
 // checkAll([{ file, component, config }]) -> findings, each with its file,
 //   including the cross-Worker rule: no resource id or name in two
 //   environments.
+// deployConfigFor(component, env, config, hosts) -> { ok, value } | { ok, reason }:
+//   the config the guard hands wrangler: the checked config with only the
+//   chosen env, its routes on that env's configured host and zone (D-104).
 // A finding is { path, rule, message }. The rules are listed, with why, in
 // development/scripts/environments/README.md.
 
 import {
   COMPONENT_RE,
   DEPLOYED_ENVIRONMENTS,
+  HOST_PLACEHOLDER,
+  ZONE_PLACEHOLDER,
+  routeTemplateFor,
   routesFor,
   workerName,
 } from "../../../../edge/packages/testkit/src/environments.ts";
@@ -230,12 +236,19 @@ function checkRoutes(component, env, level, prefix, f) {
       f.add(at, "route-shape", "a route needs a string pattern and a string zone_name");
       return;
     }
+    if (!r.pattern.startsWith(`${HOST_PLACEHOLDER}/`) || r.zone_name !== ZONE_PLACEHOLDER) {
+      f.add(
+        at,
+        "route-host-placeholder",
+        `${r.pattern} (zone ${r.zone_name}): hosts and zones are deploy config, never in the repo; write ${HOST_PLACEHOLDER}/<path> and ${ZONE_PLACEHOLDER} (D-104)`,
+      );
+    }
     if (isWholeHost(r.pattern)) {
       f.add(at, "whole-host-route", `${r.pattern} takes the whole host; nothing on the host but the route table's paths is Polyphony's (D-44)`);
     }
     got.push(`${r.pattern} (zone ${r.zone_name})`);
   });
-  const want = routesFor(component, env);
+  const want = routeTemplateFor(component, env);
   if (!want.ok) {
     f.add(path, "route-table", want.reason);
     return;
@@ -416,4 +429,22 @@ export function checkAll(workers) {
     }
   }
   return out;
+}
+
+export function deployConfigFor(component, env, config, hosts) {
+  if (!DEPLOYED_ENVIRONMENTS.includes(env)) return { ok: false, reason: `${env} is not deployed` };
+  if (!isObject(config) || !isObject(config.env) || !isObject(config.env[env])) {
+    return { ok: false, reason: `the config has no env.${env}` };
+  }
+  const routes = routesFor(component, env, hosts);
+  if (!routes.ok) return routes;
+  const top = { ...config };
+  delete top.env;
+  const level = { ...config.env[env] };
+  if (routes.value.length > 0 || has(level, "routes")) level.routes = routes.value;
+  const out = { ...top, env: { [env]: level } };
+  if (JSON.stringify(out).includes("{{")) {
+    return { ok: false, reason: "a placeholder is left in the generated config" };
+  }
+  return { ok: true, value: out };
 }

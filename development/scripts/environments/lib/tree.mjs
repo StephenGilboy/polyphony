@@ -16,6 +16,8 @@ import { readJsonc } from "./jsonc.mjs";
 import { checkAll } from "./rules.mjs";
 
 const WRANGLER_STATE = /(^|\/)\.wrangler(\/|$)/;
+// The guard's generated per-env config (it holds the deploy's real hosts).
+const GENERATED_CONFIG = /(^|\/)wrangler\.deploy\.[^/]*\.json$/;
 
 // Tracked .wrangler/ paths under edge/, when root is a git work tree's top.
 function trackedWranglerState(root) {
@@ -23,7 +25,8 @@ function trackedWranglerState(root) {
   if (top.status !== 0 || realpathSync(top.stdout.trim()) !== realpathSync(root)) return { paths: [] };
   const ls = spawnSync("git", ["-C", root, "ls-files", "-z", "--", "edge"], { encoding: "utf8" });
   if (ls.status !== 0) return { error: "git ls-files failed" };
-  return { paths: ls.stdout.split("\0").filter((p) => p && WRANGLER_STATE.test(p)) };
+  const all = ls.stdout.split("\0").filter((p) => p);
+  return { paths: all.filter((p) => WRANGLER_STATE.test(p)), generated: all.filter((p) => GENERATED_CONFIG.test(p)) };
 }
 
 export function checkTree(root) {
@@ -34,6 +37,9 @@ export function checkTree(root) {
   if (tracked.error) add("edge", "", "wrangler-state", tracked.error);
   for (const p of tracked.paths ?? []) {
     add(p, "", "wrangler-state", `${p} is tracked: Wrangler's state, including a redirected deploy config, is never committed`);
+  }
+  for (const p of tracked.generated ?? []) {
+    add(p, "", "generated-config", `${p} is tracked: the guard's generated config holds a deploy's hosts and is never committed (D-104)`);
   }
 
   const dir = join(root, "edge", "workers");

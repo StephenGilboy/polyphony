@@ -21,20 +21,41 @@ A Worker lives in `edge/workers/<component>/`, where `<component>` is lower-case
       "workers_dev": false,
       "preview_urls": false,
       "routes": [
-        { "pattern": "staging.stephengilboy.com/mcp*", "zone_name": "stephengilboy.com" },
-        { "pattern": "staging.stephengilboy.com/.well-known/oauth-protected-resource/mcp*", "zone_name": "stephengilboy.com" }
+        { "pattern": "{{host}}/mcp*", "zone_name": "{{zone}}" },   // placeholders: the guard fills them at deploy
+        { "pattern": "{{host}}/.well-known/oauth-protected-resource/mcp*", "zone_name": "{{zone}}" }
       ],
       "vars": { "POLYPHONY_ENVIRONMENT": "staging" },
       "kv_namespaces": [{ "binding": "REGISTRY", "id": "<staging id>" }]
     },
-    "production": { "...": "the same, with production's name, host, var and ids" }
+    "production": { "...": "the same, with production's name, var and ids" }
   }
 }
 ```
 
 The full good examples are the fixtures in `development/scripts/tests/environments/fixtures/good/` (Cadence, Overture with its exact `/` route and `PublicChat` service binding, and a Motif with no routes).
 
-Environment facts (hosts, the MCP resource URL that is the token audience, Worker names, the route table) live once, in `edge/packages/testkit/src/environments.ts`. The checker imports them from there.
+Environment facts (the MCP resource URL that is the token audience, Worker names, the route table, the deploy config's variables and its synthetic sample) live once, in `edge/packages/testkit/src/environments.ts`. The checker imports them from there.
+
+## Hosts and the Owner's identity are deploy config
+
+Whoever deploys Polyphony is its Owner, and nothing of anyone else's is forced on them (D-104). So no host, zone or Owner detail is in the repo: committed routes hold `{{host}}` and `{{zone}}`, and every call through the guard needs these variables in its environment (INFRA-0004's deploy job sets them per GitHub Environment; the identity values that are secrets come from secrets, D-06). Nothing falls back to a default: a missing, empty or placeholder value refuses the call, naming the variable and never printing its value.
+
+| Variable | What it is | Synthetic sample (never deployed) |
+| --- | --- | --- |
+| `POLYPHONY_STAGING_HOST` | staging's host: a lower-case DNS name, the zone or a name under it | `staging.example.com` |
+| `POLYPHONY_STAGING_ZONE` | the Cloudflare zone staging's routes are on, by name (D-06) | `example.com` |
+| `POLYPHONY_PRODUCTION_HOST` | production's host; must differ from staging's, so their token audiences differ (D-46) | `example.com` |
+| `POLYPHONY_PRODUCTION_ZONE` | the zone production's routes are on | `example.com` |
+| `POLYPHONY_OWNER_DISPLAY_NAME` | how the Owner is named wherever code would name them | `Example Owner` |
+| `POLYPHONY_SITE_NAME` | the site's name | `Example Site` |
+| `POLYPHONY_OWNER_EMAIL` | the Owner's email (a secret) | `owner@example.com` |
+| `POLYPHONY_OWNER_SUBJECT_ID` | the Owner's SubjectId | `example-owner-subject` |
+| `POLYPHONY_ACCESS_OWNER_IDENTITY` | the identity the Access policy allows (a secret) | `owner@example.com` |
+| `POLYPHONY_LICENCE_HOLDER` | who holds the content's licence | `Example Owner` |
+| `POLYPHONY_CONTENT_LICENCE` | the content licence in force (D-119) | `Example licence` |
+| `POLYPHONY_LICENCE_REQUEST_POINTER` | where to ask for a commercial licence (D-103) | `Example pointer` |
+
+Both environments' hosts are needed on every call, so the guard can check they differ. A host on a reserved name (`.test`, `.example`, `.invalid`, `.localhost`) or any value equal to the sample's is refused: the sample is a starting point, never deployed. The guard uses the hosts now; the identity values are required now so no deploy goes out without them, and the stories that use them read them from config (FU-200 to FU-208).
 
 ## The rules, and why
 
@@ -47,7 +68,8 @@ Each finding names its rule in brackets.
 | `workers-dev`, `preview-urls` | `false`, written at the top level and in each env | D-46. `workers_dev` defaults to true with no routes; `preview_urls` left out keeps the remote setting. |
 | `environment-var` | `vars.POLYPHONY_ENVIRONMENT` is the level's environment | The same word in logs and code (D-46); `vars` aren't inherited. |
 | `missing-env`, `unknown-env` | Exactly `env.staging` and `env.production` | D-46. |
-| `route-table` | Each env's routes equal the table's for its component with that env's host, in any order; a component with no row (every Motif, D-02) has none | D-44 (with D-80/D-81's Overture rows). |
+| `route-table` | Each env's routes equal the table's for its component with `{{host}}` and `{{zone}}`, in any order; a component with no row (every Motif, D-02) has none | D-44 (with D-80/D-81's Overture rows). |
+| `route-host-placeholder` | Every committed route is `{{host}}/<path>` on zone `{{zone}}`: no literal host or zone | D-104: hosts are deploy config; the guard fills each env's at deploy. |
 | `whole-host-route` | No route whose path is `/*`, `*` or empty | D-44: nothing else on the host is Polyphony's. |
 | `route-shape` | A route is `{ pattern, zone_name }` only: no `custom_domain`, `zone_id`, `previews_enabled`, `enabled`, no bare strings | Custom domains and Previews routes bypass the table; zones are named, never by id (D-06). |
 | `binding-names` | Every level declares the same bindings | Bindings aren't inherited, so a missing one is a runtime surprise. |
@@ -60,6 +82,7 @@ Each finding names its rule in brackets.
 | `unreadable-config` | `wrangler.jsonc` is strict JSONC: comments and trailing commas only; no duplicate keys, BOM or trailing text | A duplicated `workers_dev` could be read either way. |
 | `other-config-format`, `missing-config`, `component-name` | One `wrangler.jsonc` per Worker directory, under a component name | One file to check. |
 | `not-a-directory` | Everything under `edge/workers/` is a real directory: no symlink, no file | A symlinked Worker would be skipped by the check yet followed by the deploy. |
+| `generated-config` | No tracked `wrangler.deploy.<env>.json` under `edge/` | The guard's generated config holds a deploy's real hosts (D-104). |
 | `wrangler-state` | No tracked `.wrangler/` path under `edge/`; no `.wrangler/deploy/` in a Worker directory | `.wrangler/deploy/config.json` redirects `wrangler deploy` to another, unchecked config. Local `wrangler dev` state (`.wrangler/state`) is fine untracked. The check looks for `.wrangler/deploy/` only in each Worker's directory; the guard walks up from it to `/`. |
 
 Residual, not checkable offline: a KV `id` or D1 `database_id` that belongs to a production resource but appears nowhere else in the repo (the D1 `database_name` is checked, but the deploy uses the id). INFRA-0004 looks up bound ids' names before a deploy.
@@ -87,9 +110,10 @@ Start it with `node --`: without the `--`, Node itself looks for an `--env-file`
 The guard, in order:
 1. refuses a Worker directory that is a symlink or not a directory, resolves its real path, and refuses a `.wrangler/deploy/config.json` in it or any directory above it;
 2. runs the check over the whole tree, refuses on any finding, and refuses unless the Worker's real path is one of the directories the check read;
-3. refuses `CLOUDFLARE_ENV` if it is set at all, and any call without exactly one `--env staging` or `--env production` (`--env x`, `--env=x`, `-e x`, `-e=x`);
+3. refuses `CLOUDFLARE_ENV` if it is set at all, and any call without exactly one `--env staging` or `--env production` (`--env x`, `--env=x`, `-e x`, `-e=x`), or without a complete deploy config (above);
 4. allows only `deploy`, `versions upload`, `versions deploy`, `secret put|bulk|delete|list`, `tail`, `rollback` and `d1 migrations apply`, each with its own short flag list; refuses `preview`, `dev` (local `wrangler dev` is run directly and never with `--remote`), `--`, and every flag that overrides the checked config (`--config`, `--cwd`, `--name`, `--route(s)`, `--env-file`, `--temporary`, provisioning flags, `--var`, `--keep-vars`, and others); refuses any flag value, inline (`--message=--temporary`) or as the next argument, that starts with `-`, since Wrangler would read it as another flag;
 5. refuses a staging or production call while a `.env*` or `.dev.vars*` file is in the Worker's directory or `edge/`;
-6. runs `pnpm exec wrangler` from `edge/` with the caller's command, `--env`, its allowed flags, then `--config <worker>/wrangler.jsonc`, `--no-x-provision --no-x-auto-create`, and `--strict` for `deploy`, and passes wrangler's exit code through.
+6. writes `<worker>/wrangler.deploy.<env>.json` (refusing if one is already there): the checked `wrangler.jsonc` with only that env, its routes the table's on that env's configured host and zone, and no placeholder left;
+7. runs `pnpm exec wrangler` from `edge/` with the caller's command, `--env`, its allowed flags, then `--config <worker>/wrangler.deploy.<env>.json`, `--no-x-provision --no-x-auto-create`, and `--strict` for `deploy`; removes the generated file whatever happens; and passes wrangler's exit code through.
 
-A generated deploy config (D-94's Owner address) is made only by the guard, never passed in with `--config`; that is still to be built (see the follow-ups).
+A generated config is made only by the guard, never passed in with `--config`. Other placeholders (D-94's Owner address) are filled the same way by the story that adds their key.

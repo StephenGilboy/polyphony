@@ -1,6 +1,7 @@
 // Environment facts (INFRA-0003): the one place that says what each
-// environment is called, where it lives, what its token audience is and which
-// routes each Worker has (D-44, D-46). The environments checker
+// environment is called, what its token audience is and which routes each
+// Worker has (D-44, D-46). Where a deployed environment lives is the
+// deploying Owner's config, never a constant here (D-104). The environments checker
 // (development/scripts/environments/) imports this file directly, so it is
 // erasable TypeScript only, with no imports: Node strips the types and runs it.
 // Errors are values, never throws.
@@ -13,16 +14,178 @@ export type DeployedEnvironment = (typeof DEPLOYED_ENVIRONMENTS)[number];
 
 export type Result<T> = { ok: true; value: T } | { ok: false; reason: string };
 
-/** The Cloudflare zone every route is on (by name; never an id, D-06). */
-export const ZONE_NAME = "stephengilboy.com";
+// RFC 6761 reserves .test: it never resolves, so a local test can't reach a
+// real host by accident. Local is the only host that is a constant.
+export const LOCAL_HOST = "polyphony.test";
 
-const HOSTS: Readonly<Record<Environment, string>> = {
-  // RFC 6761 reserves .test: it never resolves, so a local test can't reach
-  // a real host by accident.
-  local: "polyphony.test",
-  staging: "staging.stephengilboy.com",
-  production: "stephengilboy.com",
+// Hosts and the Owner's identity are deploy config, never constants (D-104):
+// whoever deploys Polyphony is its Owner, and nothing falls back to anyone
+// else's values. The committed wrangler.jsonc holds these placeholders; the
+// wrangler guard fills them for the chosen environment at deploy.
+export const HOST_PLACEHOLDER = "{{host}}";
+export const ZONE_PLACEHOLDER = "{{zone}}";
+
+/** A deployed environment's host and the Cloudflare zone it is on (by name; never an id, D-06). */
+export type EnvHost = { readonly host: string; readonly zone: string };
+export type Hosts = Readonly<Record<DeployedEnvironment, EnvHost>>;
+
+/** The variables that carry each deployed environment's host and zone. Every call needs both envs', so they can be compared. */
+export const HOST_VARS = {
+  staging: { host: "POLYPHONY_STAGING_HOST", zone: "POLYPHONY_STAGING_ZONE" },
+  production: { host: "POLYPHONY_PRODUCTION_HOST", zone: "POLYPHONY_PRODUCTION_ZONE" },
+} as const;
+
+/** The Owner's identity (D-104), set per environment by whoever deploys. Some are secrets (D-06): errors name them, never their values. */
+export const IDENTITY_VARS = [
+  "POLYPHONY_OWNER_DISPLAY_NAME",
+  "POLYPHONY_SITE_NAME",
+  "POLYPHONY_OWNER_EMAIL",
+  "POLYPHONY_OWNER_SUBJECT_ID",
+  "POLYPHONY_ACCESS_OWNER_IDENTITY",
+  "POLYPHONY_LICENCE_HOLDER",
+  "POLYPHONY_CONTENT_LICENCE",
+  "POLYPHONY_LICENCE_REQUEST_POINTER",
+] as const;
+export type IdentityVar = (typeof IDENTITY_VARS)[number];
+
+export const DEPLOY_CONFIG_VARS: readonly string[] = [
+  HOST_VARS.staging.host,
+  HOST_VARS.staging.zone,
+  HOST_VARS.production.host,
+  HOST_VARS.production.zone,
+  ...IDENTITY_VARS,
+];
+
+/**
+ * SYNTHETIC SAMPLE, never deployed: the neutral starting point the repo
+ * ships (D-104). readDeployConfig refuses any of its values, and its hosts
+ * are on example.com, which nobody can route.
+ */
+export const SAMPLE_DEPLOY_CONFIG: Readonly<Record<string, string>> = {
+  POLYPHONY_STAGING_HOST: "staging.example.com",
+  POLYPHONY_STAGING_ZONE: "example.com",
+  POLYPHONY_PRODUCTION_HOST: "example.com",
+  POLYPHONY_PRODUCTION_ZONE: "example.com",
+  POLYPHONY_OWNER_DISPLAY_NAME: "Example Owner",
+  POLYPHONY_SITE_NAME: "Example Site",
+  POLYPHONY_OWNER_EMAIL: "owner@example.com",
+  POLYPHONY_OWNER_SUBJECT_ID: "example-owner-subject",
+  POLYPHONY_ACCESS_OWNER_IDENTITY: "owner@example.com",
+  POLYPHONY_LICENCE_HOLDER: "Example Owner",
+  POLYPHONY_CONTENT_LICENCE: "Example licence",
+  POLYPHONY_LICENCE_REQUEST_POINTER: "Example pointer",
 };
+
+/** The sample's hosts, for tests that need a pair (synthetic). */
+export const SAMPLE_HOSTS: Hosts = {
+  staging: { host: "staging.example.com", zone: "example.com" },
+  production: { host: "example.com", zone: "example.com" },
+};
+
+export type DeployConfig = { hosts: Hosts; identity: Readonly<Record<IdentityVar, string>> };
+type Vars = Readonly<Record<string, string | undefined>>;
+
+// A lower-case DNS name of at least two labels whose last label starts with a
+// letter: no scheme, port, path, wildcard, trailing dot or IP address.
+const LABEL = "[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?";
+const HOSTNAME_RE = new RegExp(`^(?=.{1,253}$)(?:${LABEL}\\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$`);
+// RFC 2606 and RFC 6761 top-level names: never an Owner's real host.
+const RESERVED_TLDS = ["test", "example", "invalid", "localhost"];
+const MAX_VALUE = 500;
+
+function isRealValue(v: string | undefined): v is string {
+  return typeof v === "string" && v.trim() !== "";
+}
+
+function valueProblem(name: string, v: string | undefined): string | undefined {
+  if (!isRealValue(v)) return `${name} is not set`;
+  if (v !== v.trim()) return `${name} has leading or trailing space`;
+  if (v.length > MAX_VALUE) return `${name} is longer than ${MAX_VALUE} characters`;
+  for (let i = 0; i < v.length; i++) {
+    const c = v.charCodeAt(i);
+    if (c < 0x20 || c === 0x7f) return `${name} holds a control character`;
+  }
+  if (v.includes("{{")) return `${name} is still a placeholder`;
+  return undefined;
+}
+
+function fail(problems: string[]): { ok: false; reason: string } {
+  return { ok: false, reason: `deploy config (D-104): ${problems.join("; ")}` };
+}
+
+/**
+ * Each deployed environment's host and zone from the variables. Checks shape
+ * only; readDeployConfig adds what a real deploy needs. Errors name the
+ * variables, never their values.
+ */
+export function readHosts(vars: Vars): Result<Hosts> {
+  const problems: string[] = [];
+  const out: Partial<Record<DeployedEnvironment, EnvHost>> = {};
+  for (const env of DEPLOYED_ENVIRONMENTS) {
+    const names = HOST_VARS[env];
+    const host = vars[names.host];
+    const zone = vars[names.zone];
+    let ok = true;
+    for (const [name, v] of [
+      [names.host, host],
+      [names.zone, zone],
+    ] as const) {
+      const p = valueProblem(name, v);
+      if (p !== undefined) {
+        problems.push(p);
+        ok = false;
+      } else if (!HOSTNAME_RE.test(v as string)) {
+        problems.push(`${name} is not a lower-case DNS name (no scheme, port, path, wildcard, trailing dot or IP address)`);
+        ok = false;
+      }
+    }
+    if (!ok) continue;
+    const h = host as string;
+    const z = zone as string;
+    if (h !== z && !h.endsWith(`.${z}`)) {
+      problems.push(`${names.host} is not ${names.zone} or a name under it`);
+      continue;
+    }
+    out[env] = { host: h, zone: z };
+  }
+  if (out.staging && out.production && out.staging.host === out.production.host) {
+    problems.push(`${HOST_VARS.staging.host} equals ${HOST_VARS.production.host}: each environment has its own host, so a staging token can't pass in production (D-46)`);
+  }
+  if (problems.length > 0 || !out.staging || !out.production) return fail(problems);
+  return { ok: true, value: { staging: out.staging, production: out.production } };
+}
+
+/**
+ * Everything a deployed environment needs (D-104): both environments' hosts
+ * and zones and the Owner's identity. Refuses a missing, empty or placeholder
+ * value, a reserved host, and any value of the synthetic sample. Nothing
+ * falls back to a default.
+ */
+export function readDeployConfig(vars: Vars): Result<DeployConfig> {
+  const problems: string[] = [];
+  const hosts = readHosts(vars);
+  if (!hosts.ok) problems.push(hosts.reason.replace(/^deploy config \(D-104\): /, ""));
+  else {
+    for (const env of DEPLOYED_ENVIRONMENTS) {
+      for (const key of ["host", "zone"] as const) {
+        const tld = hosts.value[env][key].split(".").pop() ?? "";
+        if (RESERVED_TLDS.includes(tld)) problems.push(`${HOST_VARS[env][key]} is a reserved name (.${tld}) that can't be deployed`);
+      }
+    }
+  }
+  const identity: Partial<Record<IdentityVar, string>> = {};
+  for (const name of IDENTITY_VARS) {
+    const p = valueProblem(name, vars[name]);
+    if (p !== undefined) problems.push(p);
+    else identity[name] = vars[name] as string;
+  }
+  const sampled = DEPLOY_CONFIG_VARS.filter((n) => isRealValue(vars[n]) && vars[n] === SAMPLE_DEPLOY_CONFIG[n]);
+  if (sampled.length > 0) {
+    problems.push(`${sampled.join(", ")} still hold the synthetic sample's values; the sample is a starting point, never deployed`);
+  }
+  if (problems.length > 0 || !hosts.ok) return fail(problems);
+  return { ok: true, value: { hosts: hosts.value, identity: identity as Record<IdentityVar, string> } };
+}
 
 /** A component is a Worker's directory name under edge/workers/. */
 export const COMPONENT_RE = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
@@ -72,27 +235,37 @@ function badComponent(component: string): { ok: false; reason: string } {
   };
 }
 
-export function hostFor(env: string): Result<string> {
-  if (!isEnvironment(env)) return unknownEnvironment(env);
-  return { ok: true, value: HOSTS[env] };
+function noHosts(env: string): { ok: false; reason: string } {
+  return {
+    ok: false,
+    reason: `${env}'s host comes from the deploy config (D-104): pass the hosts read by readHosts or readDeployConfig`,
+  };
 }
 
-export function originFor(env: string): Result<string> {
-  const host = hostFor(env);
+/** local's host is the reserved LOCAL_HOST; a deployed env's comes from the deploy config. */
+export function hostFor(env: string, hosts?: Hosts): Result<string> {
+  if (!isEnvironment(env)) return unknownEnvironment(env);
+  if (env === "local") return { ok: true, value: LOCAL_HOST };
+  if (hosts === undefined) return noHosts(env);
+  return { ok: true, value: hosts[env].host };
+}
+
+export function originFor(env: string, hosts?: Hosts): Result<string> {
+  const host = hostFor(env, hosts);
   if (!host.ok) return host;
   return { ok: true, value: `https://${host.value}` };
 }
 
 /** The MCP resource URL, which is also the token audience (D-46). */
-export function mcpResourceUrl(env: string): Result<string> {
-  const origin = originFor(env);
+export function mcpResourceUrl(env: string, hosts?: Hosts): Result<string> {
+  const origin = originFor(env, hosts);
   if (!origin.ok) return origin;
   return { ok: true, value: `${origin.value}/mcp` };
 }
 
 /** The `aud` a token for this environment carries: its MCP resource URL. */
-export function audienceFor(env: string): Result<string> {
-  return mcpResourceUrl(env);
+export function audienceFor(env: string, hosts?: Hosts): Result<string> {
+  return mcpResourceUrl(env, hosts);
 }
 
 export function workerName(component: string, env: string): Result<string> {
@@ -101,28 +274,38 @@ export function workerName(component: string, env: string): Result<string> {
   return { ok: true, value: `polyphony-${component}-${env}` };
 }
 
-/** The routes a Worker must have in an environment: none for local. */
-export function routesFor(component: string, env: string): Result<Route[]> {
+function buildRoutes(component: string, env: string, host: string, zone: string): Result<Route[]> {
   if (!COMPONENT_RE.test(component)) return badComponent(component);
   if (!isEnvironment(env)) return unknownEnvironment(env);
   const rows = Object.hasOwn(ROUTE_TABLE, component) ? ROUTE_TABLE[component] : undefined;
   if (env === "local" || rows === undefined) return { ok: true, value: [] };
-  const host = HOSTS[env];
   return {
     ok: true,
-    value: rows.map((r) => ({
-      pattern: `${host}${r.path}${r.match === "prefix" ? "*" : ""}`,
-      zone_name: ZONE_NAME,
-    })),
+    value: rows.map((r) => ({ pattern: `${host}${r.path}${r.match === "prefix" ? "*" : ""}`, zone_name: zone })),
   };
+}
+
+/** The routes a Worker's committed wrangler.jsonc holds: the table with {{host}} and {{zone}} (D-104); none for local. */
+export function routeTemplateFor(component: string, env: string): Result<Route[]> {
+  return buildRoutes(component, env, HOST_PLACEHOLDER, ZONE_PLACEHOLDER);
+}
+
+/** The routes a Worker is deployed with: the table on the env's configured host and zone; none for local. */
+export function routesFor(component: string, env: string, hosts?: Hosts): Result<Route[]> {
+  if (env === "staging" || env === "production") {
+    if (!COMPONENT_RE.test(component)) return badComponent(component);
+    if (hosts === undefined) return noHosts(env);
+    return buildRoutes(component, env, hosts[env].host, hosts[env].zone);
+  }
+  return buildRoutes(component, env, "", "");
 }
 
 /**
  * For CAD-0003's test that a staging token is refused by production's
  * Cadence: the audience a staging token carries, and the one production
- * expects.
+ * expects. Synthetic: built from the sample's example.com hosts.
  */
 export const AUDIENCE_FIXTURES = {
-  stagingTokenAudience: `https://${HOSTS.staging}/mcp`,
-  productionExpectedAudience: `https://${HOSTS.production}/mcp`,
+  stagingTokenAudience: `https://${SAMPLE_HOSTS.staging.host}/mcp`,
+  productionExpectedAudience: `https://${SAMPLE_HOSTS.production.host}/mcp`,
 } as const;

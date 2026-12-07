@@ -3,16 +3,21 @@
 // wrangler against Cloudflare. In order, it refuses a redirected deploy
 // config in or above the Worker's directory, runs the environments check
 // over the whole tree, plans the call (lib/guard.mjs: exactly one --env
-// staging|production, no overrides) and refuses .env*/.dev.vars* files
-// Wrangler could read. Then it runs `pnpm exec wrangler` from edge/ with the
-// checked config and provisioning off, and passes wrangler's exit code
-// through. It never prints the process environment.
+// staging|production, no overrides, a complete deploy config in the process
+// environment, D-104) and refuses .env*/.dev.vars* files Wrangler could read.
+// Then it writes the config for that env (the checked file with only that
+// env, its routes on the configured host and zone) beside wrangler.jsonc,
+// runs `pnpm exec wrangler` from edge/ with it and provisioning off, removes
+// it, and passes wrangler's exit code through. It never prints the process
+// environment or a deploy config value.
 // Usage: wrangler.mjs <edge/workers/component> <wrangler args...>
 
 import { spawnSync } from "node:child_process";
-import { existsSync, lstatSync, readdirSync, realpathSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { planWranglerCall } from "./lib/guard.mjs";
+import { readJsonc } from "./lib/jsonc.mjs";
+import { deployConfigFor } from "./lib/rules.mjs";
 import { checkTree, formatFinding } from "./lib/tree.mjs";
 
 function refuse(reason) {
@@ -55,7 +60,7 @@ if (!dirs.includes(workerDir)) {
   refuse(`${dirArg} is not a real directory the environments check checked`);
 }
 
-const plan = planWranglerCall(wranglerArgs, process.env, { configPath: join(workerDir, "wrangler.jsonc") });
+const plan = planWranglerCall(wranglerArgs, process.env, { workerDir });
 if (!plan.ok) refuse(plan.reason);
 
 for (const d of [workerDir, edgeDir]) {
@@ -66,6 +71,23 @@ for (const d of [workerDir, edgeDir]) {
   }
 }
 
-const run = spawnSync("pnpm", ["exec", "wrangler", ...plan.args], { cwd: edgeDir, stdio: "inherit" });
+// The checked file, read again and filled for this env only (D-104).
+const parsed = readJsonc(readFileSync(join(workerDir, "wrangler.jsonc"), "utf8"));
+if (!parsed.ok) refuse(`wrangler.jsonc: line ${parsed.line}: ${parsed.error}`);
+const generated = deployConfigFor(basename(workerDir), plan.env, parsed.value, plan.hosts);
+if (!generated.ok) refuse(generated.reason);
+try {
+  // wx: never overwrite one that is already there (a running or interrupted
+  // deploy, or a planted file); the caller removes it after checking it.
+  writeFileSync(plan.configPath, `${JSON.stringify(generated.value, null, 2)}\n`, { flag: "wx", mode: 0o600 });
+} catch (e) {
+  refuse(`cannot write ${plan.configPath} (${e.code ?? e.message}): if one is left from an interrupted run, check and remove it`);
+}
+let run;
+try {
+  run = spawnSync("pnpm", ["exec", "wrangler", ...plan.args], { cwd: edgeDir, stdio: "inherit" });
+} finally {
+  unlinkSync(plan.configPath);
+}
 if (run.error) refuse(`could not run pnpm: ${run.error.code ?? run.error.message}`);
 process.exit(run.status ?? 1);
