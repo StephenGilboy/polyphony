@@ -6,6 +6,7 @@
   "packageManager": "pnpm@12.26.0",
   "devDependencies": {
     "oxlint": "1.96.0",
-    "typescript": "7.0.2"
+    "typescript": "7.0.2",
+    "wrangler": "4.171.0"
   }
 }
