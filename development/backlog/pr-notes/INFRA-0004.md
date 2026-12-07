@@ -56,3 +56,29 @@ None. Node built-ins only (crypto, child_process, fetch); `gh` on Stephen's mach
 - The guard allows no `versions list`, `deployments status` or secrets file on `versions upload`, so the tag check reads Cloudflare's API and secrets go through `secret bulk`.
 - `check.sh` has no "skip a step" flag, so CI's gate job lists its offline steps with `--only`; a gate test keeps that list equal to `check.sh --list` minus the network steps and a11y.
 - A required status check that is skipped counts as passing on GitHub, so the aggregating `check` job runs `if: always()` and fails unless both jobs succeeded.
+
+## Code review
+
+### Round 1: CHANGES (2026-12-07)
+Survey: the story, the approved plan (round 2 and "Changes during build"), D-47/D-150/D-170..172, the full diff against `origin/main`, and CI on 66dda20 (`gate`, `a11y` and `check` all green). There were no Copilot comments. I ran these offline: backlog lint (clean), 81 unit tests, and the deploy (12), repo-settings (4), bootstrap (4) and hygiene (21) suites, all passing. Paths stay inside the story's `paths:`. No lint was weakened and no test was skipped.
+
+Mutation testing: 33 mutants, 30 caught.
+- Workflow policy, caught: environment outside deploy/drift, extra triggers, the `branches: [main]` check, secrets in a job without an environment, `wrangler`, the `run:` allow-list, the main-only `if`, production concurrency, `secrets:`, `workflow_dispatch` elsewhere, environment names, plain-name environments.
+- `mayPromote`/`passedShas`, caught: passed check, newer-commit check, on-main check, `success` state, latest status. The malformed-SHA mutant survives, but it is equivalent to the original.
+- Deploy scripts, caught: digest compare, may-promote call, refresh-only exclusion, staging-live token refusal, `-lock=false`, per-root isolation, drift-enabled check, skip-by-tag, secrets-file removal, redeploy after `secret bulk`.
+- **Survived:** (a) the `workflow_dispatch`-inputs refusal; (b) the workflow-level secrets refusal; (c) the `::add-mask::` loop in `common.sh`.
+
+What holds: environments only in deploy/drift from `main`; secrets only in environment jobs; deploy jobs only call reviewed scripts; `staging-live` has no API token and refuses one; production's digest is checked before apply and binds the applied plan file. Generated secrets go in by `secret bulk` from a 0600 file, then the tagged code is redeployed, and no value is printed. Bootstrap stores no GitHub admin token. The `check` job keeps the required name. D-150 and D-170..172 are honest about the fallback and `staging-live`'s Owner sign-in.
+
+**BLOCKING**
+1. `development/scripts/deploy/lib/promotion.mjs:23` (`passedShas`) and `lib/github.mjs:18`: the promotion rule counts any deployment and status in `staging-live`, whoever created them. Anyone whose token has Deployments write can mark an unchecked commit as passed. That includes the agent account, a write collaborator. Its token's lack of Deployments is a runbook instruction: bootstrap's `agentFindings` checks only Secrets and Administration, yet D-172 says "the bootstrap checks the token's scope". Fix: count only deployments and statuses whose `creator.login` is `github-actions[bot]`, with unit tests for a foreign deployment and a foreign success status on a failed run. Then either have bootstrap probe the token's Deployments write as well, or narrow D-172's sentence to the permissions it actually checks.
+2. `development/scripts/tests/deploy/unit/workflow-policy.test.mjs`: add fixtures for `workflow_dispatch` with `inputs` in `deploy.yml`, and for a workflow-level `env:` reading `secrets.*`. Mutants (a) and (b) survive every suite. The story's task asks for a fixture per refusal.
+
+**Non-blocking**
+- `lib/common.sh:22`: one `::add-mask::` for the whole value, so lines 2+ of a multi-line secret would print. Split lines as `cli.mjs` `mask()` does, and assert the masks in the deploy suite (mutant (c)).
+- Hygiene tripwire: `gh api --method=PUT` and `curl --request PUT` on `/environments/` or `/collaborators/` slip past it.
+- Deploy and drift jobs don't restrict a step's `shell:`, `working-directory` or step `env:` (`BASH_ENV`, `NODE_OPTIONS`). This is a way around the `run:` allow-list's intent, though it grants nothing a script edit couldn't. Consider refusing `shell:` there.
+- When a newer deployment succeeds, GitHub marks the earlier ones `inactive`. An older commit is therefore refused as "no passing staging-live run", not "older than". The result is still a refusal; say so in `deploy.md`.
+- D-171/D-172: the agent account can merge to `main` with no human review (FU-271), so "a malicious change merged to main" includes an agent merge with nobody approving. Say so.
+- A new Worker serves briefly without its generated secrets (deploy, then bulk, then redeploy). Note it for FU-270.
+- `deploy.test.sh:51`: use a reserved domain (`example.net`), not `fixture-host.net`.
