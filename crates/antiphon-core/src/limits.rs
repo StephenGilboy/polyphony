@@ -9,6 +9,8 @@
 //! typed in), so that anything built within the limits can always be read
 //! back. The `const` assertions at the end of this file check the arithmetic.
 
+use crate::calendar::{Days, MINUTES_PER_DAY, Minutes};
+
 /// The most Categories in a Vocabulary.
 pub const MAX_CATEGORIES: usize = 16;
 /// The most Tags in a Vocabulary.
@@ -47,13 +49,13 @@ pub const MAX_EMAIL_BYTES: usize = 254;
 /// hint's value.
 pub const MAX_NUMBER: i64 = 1_000_000_000_000_000;
 /// The most days ahead a date Fit hint may ask for (about ten years).
-pub const MAX_HINT_DAYS: i64 = 3_660;
+pub const MAX_HINT_DAYS: Days = Days(3_660);
 /// The most a config count (flood threshold, release threshold, Urgent daily
 /// cap) may be. A ceiling on the type, not a suggested value.
 pub const MAX_CONFIG_COUNT: i64 = 1_000_000;
-/// The longest a confirmation claim may live, in minutes (one day). A
-/// ceiling on the config value, not a suggested one.
-pub const MAX_CLAIM_LIFETIME_MINUTES: u64 = 1_440;
+/// The longest a confirmation claim may live (one day). A ceiling on the
+/// config value, not a suggested one.
+pub const MAX_CLAIM_LIFETIME: Minutes = Minutes(1_440);
 
 /// The most characters of the request text an Owner email shows.
 pub const MAX_EMAIL_REQUEST_CHARS: usize = 1_500;
@@ -200,3 +202,4 @@ const _: () = assert!(MAX_SUGGESTED_TAGS <= MAX_TAGS);
 const _: () = assert!(MAX_VOCABULARY_BYTES < 2 * 1024 * 1024);
 const _: () = assert!(MAX_MESSAGE_BYTES < 256 * 1024);
 const _: () = assert!(MAX_EMAIL_REQUEST_CHARS < MAX_EMAIL_BODY_CHARS);
+const _: () = assert!(MAX_CLAIM_LIFETIME.0 <= MINUTES_PER_DAY);

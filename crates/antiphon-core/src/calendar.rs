@@ -1,5 +1,7 @@
 //! Days and minutes: whole UTC days and minutes since 1970-01-01, passed in
-//! by the shell (the core reads no clock).
+//! by the shell (the core reads no clock), and the durations between them.
+//! An instant ([`Day`], [`Minute`]) and a duration ([`Days`], [`Minutes`])
+//! are different types, so one can't be passed for the other.
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -19,7 +21,35 @@ pub struct Day(pub u32);
 )]
 pub struct Minute(pub u64);
 
+/// A number of whole days: a duration, not a [`Day`].
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
+)]
+#[serde(transparent)]
+pub struct Days(pub u32);
+
+/// A number of minutes: a duration, not a [`Minute`].
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
+)]
+#[serde(transparent)]
+pub struct Minutes(pub u64);
+
+impl Day {
+    /// The days from `earlier` to this day, or `None` when `earlier` is
+    /// after it.
+    pub fn since(self, earlier: Day) -> Option<Days> {
+        self.0.checked_sub(earlier.0).map(Days)
+    }
+}
+
 impl Minute {
+    /// The minutes from `earlier` to this minute, or `None` when `earlier`
+    /// is after it.
+    pub fn since(self, earlier: Minute) -> Option<Minutes> {
+        self.0.checked_sub(earlier.0).map(Minutes)
+    }
+
     /// The day this minute falls on.
     pub fn day(self) -> Day {
         Day(u32::try_from(self.0 / MINUTES_PER_DAY).unwrap_or(u32::MAX))

@@ -6,14 +6,15 @@ use std::collections::BTreeSet;
 use schemars::JsonSchema;
 use serde::Serialize;
 
-use crate::calendar::Day;
+use crate::calendar::{Day, Days};
 use crate::error::{ContactError, Problems, Rule, field, index};
-use crate::form::{AnswerValue, Answers, Currency, IntakeForm};
+use crate::form::{AnswerValue, Currency, IntakeForm};
 use crate::ids::{FieldId, OptionId, TagId};
 use crate::json::{self, J};
 use crate::limits::{MAX_HINT_DAYS, MAX_NUMBER, MAX_OPTIONS};
+use crate::message::Message;
 use crate::triage::SuggestedPriority;
-use crate::vocabulary::Category;
+use crate::vocabulary::{Category, Vocabulary};
 
 /// What a Fit hint asks of its Field's answer. Each condition fits one
 /// Field kind.
@@ -62,7 +63,7 @@ pub enum Condition {
     /// A date at least `days` days after today.
     DateAtLeastDaysAway {
         /// The days.
-        days: u16,
+        days: Days,
     },
 }
 
@@ -92,12 +93,20 @@ pub struct HintResult {
     pub suggest: Option<SuggestedPriority>,
 }
 
-/// Evaluates the chosen Category's Fit hints over checked Answers. `today`
-/// is passed in (the core reads no clock). An unanswered Field meets no hint.
-pub fn evaluate_hints(category: &Category, answers: &Answers, today: Day) -> HintResult {
+/// Evaluates the Fit hints of the Category the visitor chose (the
+/// Message's own Category, D-30) over the Message's checked Answers. The
+/// Category is looked up in `vocabulary`, never passed separately, so another
+/// Category's hints can't be applied. `today` is passed in (the core reads no
+/// clock). An unanswered Field meets no hint; a Category the Vocabulary
+/// doesn't hold has none.
+pub fn evaluate_hints(vocabulary: &Vocabulary, message: &Message, today: Day) -> HintResult {
     let mut tags = BTreeSet::new();
     let mut suggest = None;
-    for hint in category.hints() {
+    let hints = vocabulary
+        .category(message.category().as_str())
+        .map_or(&[][..], Category::hints);
+    let answers = message.answers();
+    for hint in hints {
         let met = answers
             .get(&hint.field)
             .is_some_and(|answer| meets(&hint.condition, answer, today));
@@ -136,7 +145,7 @@ fn meets(condition: &Condition, answer: &AnswerValue, today: Day) -> bool {
         }
         (Condition::YesIs { value }, AnswerValue::YesNo { value: v }) => v == value,
         (Condition::DateAtLeastDaysAway { days }, AnswerValue::Date { day, .. }) => {
-            i64::from(day.0) - i64::from(today.0) >= i64::from(*days)
+            day.since(today).is_some_and(|away| away >= *days)
         }
         _ => false,
     }
@@ -296,9 +305,9 @@ pub(crate) fn walk_hint(
             .get("value")
             .and_then(|v| json::boolean(p, v, &field(path, "value")))
             .map(|value| Condition::YesIs { value }),
-        _ => int(p, "days", 0, MAX_HINT_DAYS)
-            .and_then(|d| u16::try_from(d).ok())
-            .map(|days| Condition::DateAtLeastDaysAway { days }),
+        _ => int(p, "days", 0, i64::from(MAX_HINT_DAYS.0))
+            .and_then(|d| u32::try_from(d).ok())
+            .map(|d| Condition::DateAtLeastDaysAway { days: Days(d) }),
     };
     if p.seen() != before {
         return None;

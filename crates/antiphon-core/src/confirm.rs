@@ -10,12 +10,12 @@ use schemars::JsonSchema;
 use serde::Serialize;
 use serde_json::json;
 
-use crate::calendar::Minute;
+use crate::calendar::{Minute, Minutes};
 use crate::digest::hex;
 use crate::error::Problems;
 use crate::ids::{CategoryId, ChatSession, FormRevision};
 use crate::json::{self, J};
-use crate::limits::{MAX_CLAIM_BYTES, MAX_CLAIM_LIFETIME_MINUTES};
+use crate::limits::{MAX_CLAIM_BYTES, MAX_CLAIM_LIFETIME};
 use crate::message::{MessageHash, Sender};
 
 /// A nonce: 16 random bytes the shell draws, written as 32 hex characters.
@@ -184,24 +184,27 @@ pub enum ClaimRefusal {
 }
 
 /// Checks verified claim bytes against what the retried call must match.
-/// `max_lifetime` (minutes) is config, never above
-/// [`MAX_CLAIM_LIFETIME_MINUTES`]; `nonce_used` comes from the shell's nonce
+/// `max_lifetime` is config, clamped to [`MAX_CLAIM_LIFETIME`]; `nonce_used` comes from the shell's nonce
 /// record. Refusals are checked in this order: malformed, used nonce, issued
 /// after now, lifetime, expiry, sender, Category, form revision, Message.
 pub fn check_claim(
     verified_bytes: &[u8],
     expected: &Expected,
     now: Minute,
-    max_lifetime: u64,
+    max_lifetime: Minutes,
     nonce_used: bool,
 ) -> Result<ConfirmClaim, ClaimRefusal> {
     let claim = ConfirmClaim::read(verified_bytes).ok_or(ClaimRefusal::Malformed)?;
-    let max_lifetime = max_lifetime.min(MAX_CLAIM_LIFETIME_MINUTES);
+    let max_lifetime = max_lifetime.min(MAX_CLAIM_LIFETIME);
     let refusal = if nonce_used {
         Some(ClaimRefusal::UsedNonce)
     } else if claim.issued > now {
         Some(ClaimRefusal::IssuedInFuture)
-    } else if claim.expires < claim.issued || claim.expires.0 - claim.issued.0 > max_lifetime {
+    } else if claim
+        .expires
+        .since(claim.issued)
+        .is_none_or(|lifetime| lifetime > max_lifetime)
+    {
         Some(ClaimRefusal::LifetimeTooLong)
     } else if now > claim.expires {
         Some(ClaimRefusal::Expired)

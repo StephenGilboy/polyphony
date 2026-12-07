@@ -155,6 +155,12 @@
         }
       ]
     },
+    "Days": {
+      "description": "A number of whole days: a duration, not a [`Day`].",
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
     "Field": {
       "description": "One question on an Intake form.",
       "type": "object",
@@ -552,10 +558,7 @@
           "properties": {
             "days": {
               "description": "The days.",
-              "type": "integer",
-              "format": "uint16",
-              "maximum": 65535,
-              "minimum": 0
+              "$ref": "#/$defs/Days"
             },
             "when": {
               "type": "string",

@@ -98,7 +98,8 @@ fn is_message_ref(s: &str) -> bool {
 macro_rules! string_id {
     (
         $(#[$meta:meta])*
-        $name:ident, $valid:path, $pattern:literal, $min:literal, $max:literal, $echo:literal
+        $name:ident, $valid:path, $pattern:literal, $min:literal, $max:literal, $echo:literal,
+        $show:literal
     ) => {
         $(#[$meta])*
         #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -156,7 +157,11 @@ macro_rules! string_id {
 
         impl fmt::Debug for $name {
             fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-                write!(f, "{}({:?})", stringify!($name), self.0)
+                if $show {
+                    write!(f, "{}({:?})", stringify!($name), self.0)
+                } else {
+                    write!(f, "{}(..)", stringify!($name))
+                }
             }
         }
 
@@ -184,6 +189,7 @@ string_id!(
     "^[a-z][a-z0-9_]{0,31}$",
     1,
     32,
+    true,
     true
 );
 
@@ -194,6 +200,7 @@ string_id!(
     "^[a-z][a-z0-9_]{0,31}$",
     1,
     32,
+    true,
     true
 );
 
@@ -206,6 +213,7 @@ string_id!(
     "^[a-z][a-z0-9_]{0,31}$",
     1,
     32,
+    true,
     true
 );
 
@@ -216,6 +224,7 @@ string_id!(
     "^[a-z][a-z0-9_]{0,31}$",
     1,
     32,
+    true,
     true
 );
 
@@ -227,7 +236,8 @@ string_id!(
     "^AN-[0-9A-F][0-9A-HJKMNP-TV-Z]{12}$",
     16,
     16,
-    false
+    false,
+    true
 );
 
 string_id!(
@@ -239,6 +249,7 @@ string_id!(
     "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$",
     43,
     43,
+    false,
     false
 );
 
@@ -250,6 +261,7 @@ string_id!(
     "^[0-9a-f]{16}$",
     16,
     16,
+    true,
     true
 );
 

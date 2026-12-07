@@ -4,14 +4,14 @@
 use schemars::JsonSchema;
 use serde::Serialize;
 
-use crate::calendar::Day;
+use crate::calendar::{Day, Days};
 
 /// Days a handled Message is kept after it was handled.
-pub const HANDLED_KEEP_DAYS: u32 = 180;
+pub const HANDLED_KEEP_DAYS: Days = Days(180);
 /// Days a Message not handled is kept after it arrived (one year).
-pub const UNHANDLED_KEEP_DAYS: u32 = 365;
+pub const UNHANDLED_KEEP_DAYS: Days = Days(365);
 /// Days a Message stored as spam is kept after it arrived.
-pub const SPAM_KEEP_DAYS: u32 = 30;
+pub const SPAM_KEEP_DAYS: Days = Days(30);
 
 /// Keep or delete.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, JsonSchema)]
@@ -27,7 +27,7 @@ pub enum Retention {
 /// from arrival (Spam wins over handled), handled past 180 days from being
 /// handled, otherwise past 365 days from arrival.
 pub fn retention(spam: bool, arrived: Day, handled: Option<Day>, today: Day) -> Retention {
-    let past = |since: Day, days: u32| today.0.checked_sub(since.0).is_some_and(|d| d > days);
+    let past = |since: Day, keep: Days| today.since(since).is_some_and(|d| d > keep);
     let delete = if spam {
         past(arrived, SPAM_KEEP_DAYS)
     } else if let Some(h) = handled {

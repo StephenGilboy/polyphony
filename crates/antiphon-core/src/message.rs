@@ -69,7 +69,7 @@ impl fmt::Debug for Sender {
 
 /// A checked Message. Obtained only from [`check_message`] or
 /// [`check_elicited_reply`].
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
+#[derive(Clone, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct Message {
     /// The Category the visitor chose.
     pub(crate) category: CategoryId,
@@ -88,6 +88,17 @@ pub struct Message {
     pub(crate) reply_to: Option<ReplyContact>,
     /// The Answers to the Category's Intake form.
     pub(crate) answers: Answers,
+}
+
+/// Shows the Category and how many Answers, never the sender's words
+/// (request, stated values, reply contact or answers).
+impl fmt::Debug for Message {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Message")
+            .field("category", &self.category)
+            .field("answers", &self.answers.values().len())
+            .finish_non_exhaustive()
+    }
 }
 
 impl Message {

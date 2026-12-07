@@ -274,12 +274,12 @@ pub struct EmailInput<'a> {
     pub message: &'a Message,
     /// Its reference.
     pub reference: &'a MessageRef,
-    /// The decision.
+    /// The decision. The sender's label (verified Visitor or chat visitor)
+    /// comes from it: its cap was set from the [`Facts`](crate::Facts), so
+    /// the email can't say otherwise.
     pub decision: &'a Decision,
     /// The Triage result, for the machine summary.
     pub triage: &'a Triage,
-    /// Whether the sender is a verified Visitor (or a chat visitor).
-    pub verified: bool,
     /// Whether the sender confirmed it.
     pub confirmation: Confirmation,
 }
@@ -345,10 +345,10 @@ pub fn render_owner_email(input: &EmailInput<'_>) -> OwnerEmail {
         }
     ));
     lines.push(
-        if input.verified {
-            "Sender: verified Visitor"
-        } else {
+        if d.cap.by == CapBy::ChatSender {
             "Sender: chat visitor (unverified)"
+        } else {
+            "Sender: verified Visitor"
         }
         .to_owned(),
     );

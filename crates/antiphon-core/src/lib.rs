@@ -56,7 +56,7 @@ mod text;
 mod triage;
 mod vocabulary;
 
-pub use calendar::{Day, MINUTES_PER_DAY, Minute};
+pub use calendar::{Day, Days, MINUTES_PER_DAY, Minute, Minutes};
 pub use confirm::{ClaimRefusal, ConfirmClaim, Expected, Nonce, check_claim};
 pub use error::{ContactError, Rule};
 pub use form::{AnswerValue, Answers, ChoiceOption, Currency, Field, FieldKind, IntakeForm};

@@ -494,10 +494,14 @@ mod security {
             reference: &reference,
             decision: &d,
             triage: &triage,
-            verified: true,
             confirmation: Confirmation::Unconfirmed,
         });
         assert!(email.body.contains("Summary (machine)"), "{}", email.body);
+        assert!(
+            email.body.contains("Sender: verified Visitor"),
+            "{}",
+            email.body
+        );
         assert!(!email.body.contains("https://"), "{}", email.body);
         assert!(!email.body.contains("evil.example.com"), "{}", email.body);
         assert!(!email.body.contains("boss@example.com"), "{}", email.body);
@@ -542,7 +546,7 @@ mod security {
             })
             .unwrap();
             let _ = subject(c);
-            let hints = evaluate_hints(speaking(&v), m.answers(), TODAY);
+            let hints = evaluate_hints(&v, &m, TODAY);
             let d = decide(
                 &suggested(&v, "urgent", false),
                 &hints,
@@ -666,6 +670,129 @@ mod security {
         assert!(!shown.contains("ada@example.org"), "{shown}");
         assert!(!shown.contains(&"s".repeat(42)), "{shown}");
         assert!(!shown.contains(&"c".repeat(42)), "{shown}");
+    }
+
+    #[test]
+    fn given_a_message_a_chat_session_or_a_claim_when_debug_printed_then_no_words_or_hash_are_shown()
+     {
+        let v = vocabulary();
+        let m = message(&v);
+        let session = chat("c");
+        let claim = claim_for(&v, Sender::Chat(session.clone()), &m, 9);
+        let shown = format!("{m:?} {session:?} {claim:?}");
+        for secret in [
+            "Ada Example",
+            "sorting algorithms",
+            "Example Meetup",
+            "Organiser",
+            "ada@example.org",
+            "Sorting night",
+            "in_person",
+            &"c".repeat(42),
+        ] {
+            assert!(!shown.contains(secret), "{secret} in {shown}");
+        }
+        assert!(shown.contains("speaking"), "{shown}");
+        assert!(shown.contains("ChatSession(..)"), "{shown}");
+    }
+
+    #[test]
+    fn given_a_claim_whose_json_is_valid_but_not_the_exact_bytes_written_when_checked_then_it_is_malformed()
+     {
+        let v = vocabulary();
+        let m = message(&v);
+        let s = Sender::Verified(subject("s"));
+        let claim = claim_for(&v, s.clone(), &m, 5);
+        let bytes = claim.to_bytes();
+        let expected = expected_for(&v, s, &m);
+        let Value::Object(map) = serde_json::from_slice::<Value>(&bytes).unwrap() else {
+            panic!("a claim is an object")
+        };
+        let join = |pairs: Vec<(&String, &Value)>| {
+            let inner: Vec<String> = pairs
+                .iter()
+                .map(|(k, v)| format!("{}:{v}", json!(k)))
+                .collect();
+            format!("{{{}}}", inner.join(","))
+        };
+        // Written back in the same order, the bytes are the claim's own.
+        assert_eq!(join(map.iter().collect()).into_bytes(), bytes);
+        let reordered = join(map.iter().rev().collect());
+        let spaced = serde_json::to_string_pretty(&map).unwrap();
+        for other in [
+            reordered,
+            spaced,
+            format!(" {}", join(map.iter().collect())),
+        ] {
+            assert_eq!(
+                check_claim(other.as_bytes(), &expected, NOW, Minutes(30), false),
+                Err(ClaimRefusal::Malformed),
+                "{other}"
+            );
+        }
+        assert_eq!(
+            check_claim(&bytes, &expected, NOW, Minutes(30), false),
+            Ok(claim)
+        );
+    }
+
+    #[test]
+    fn given_a_link_with_userinfo_when_checked_then_it_is_refused() {
+        let v = vocabulary();
+        for link in [
+            "https://user@meetup.example.com/sorting",
+            "https://user:secret@meetup.example.com",
+            "https://@meetup.example.com",
+        ] {
+            refused_with(
+                check_message(
+                    &v,
+                    &message_with(|m| {
+                        m.insert("event_page".into(), json!(link));
+                    }),
+                ),
+                "$.event_page",
+                Rule::InvalidLink,
+            );
+        }
+        // An at-sign after the host is part of the path.
+        assert!(
+            check_message(
+                &v,
+                &message_with(|m| {
+                    m.insert(
+                        "event_page".into(),
+                        json!("https://meetup.example.com/@sorting"),
+                    );
+                }),
+            )
+            .is_ok()
+        );
+    }
+
+    #[test]
+    fn given_an_address_written_with_a_full_width_or_small_at_sign_when_netted_or_defanged_then_it_is_caught()
+     {
+        for at in ['\u{FF20}', '\u{FE6B}'] {
+            let address = format!("ada{at}example.org");
+            assert!(contains_email_address(&address), "{address}");
+            assert!(
+                contains_email_address(&format!("write to {address} please")),
+                "{address}"
+            );
+            assert_eq!(
+                defang(&format!("mail {address}"), 100, false),
+                "mail ada[at]example[.]org"
+            );
+            assert!(!contains_email_address(&format!("{at}handle")));
+        }
+        refused_with(
+            check_vocabulary(&vocabulary_with(|v| {
+                v["categories"][0]["label"] = json!("Talks: ada\u{FF20}example.org");
+            })),
+            "$.categories[0].label",
+            Rule::EmailAddress,
+        );
     }
 
     #[test]
@@ -898,7 +1025,7 @@ mod security {
     fn given_a_blocked_sender_whose_answers_meet_every_hint_when_decided_then_spam() {
         let v = vocabulary();
         let m = check_message(&v, &every_hint_json().to_string()).unwrap();
-        let hints = evaluate_hints(speaking(&v), m.answers(), TODAY);
+        let hints = evaluate_hints(&v, &m, TODAY);
         assert_eq!(hints.suggest, Some(SuggestedPriority::High));
         let d = decide(
             &suggested(&v, "high", false),
@@ -948,11 +1075,11 @@ mod security {
         let claim = claim_for(&v, sender.clone(), &m, 1);
         let expected = expected_for(&v, sender, &m);
         assert_eq!(
-            check_claim(&claim.to_bytes(), &expected, NOW, 30, false),
+            check_claim(&claim.to_bytes(), &expected, NOW, Minutes(30), false),
             Ok(claim.clone())
         );
         assert_eq!(
-            check_claim(&claim.to_bytes(), &expected, NOW, 30, true),
+            check_claim(&claim.to_bytes(), &expected, NOW, Minutes(30), true),
             Err(ClaimRefusal::UsedNonce)
         );
     }
@@ -977,7 +1104,7 @@ mod security {
             ..expected_for(&v, sender, &m)
         };
         assert_eq!(
-            check_claim(&claim.to_bytes(), &expected, NOW, 30, false),
+            check_claim(&claim.to_bytes(), &expected, NOW, Minutes(30), false),
             Err(ClaimRefusal::FormChanged)
         );
     }
@@ -988,7 +1115,7 @@ mod security {
         let v = vocabulary();
         let reference = MessageRef::from_random([5; 8]);
         let plain = check_message(&v, &every_hint_json().to_string()).unwrap();
-        let hints = evaluate_hints(speaking(&v), plain.answers(), TODAY);
+        let hints = evaluate_hints(&v, &plain, TODAY);
         assert!(!hints.tags.is_empty());
         let blocked = decide(
             &Triage::not_run(),
@@ -1082,6 +1209,20 @@ mod acceptance {
                 {"id": "collaboration", "label": "Collaboration"},
                 {"id": "question", "label": "A question"}]})
         );
+    }
+
+    #[test]
+    fn given_answers_sent_before_a_category_is_chosen_when_intake_checks_them_then_each_is_an_unknown_field()
+     {
+        let v = vocabulary();
+        let errors = intake(
+            &v,
+            &json!({"request": "Hello", "audience": 50, "topics": ["writing"]}).to_string(),
+        )
+        .unwrap_err();
+        assert!(has(&errors, "$.audience", Rule::UnknownField), "{errors:?}");
+        assert!(has(&errors, "$.topics", Rule::UnknownField), "{errors:?}");
+        assert!(!errors.iter().any(|e| e.path == "$.request"), "{errors:?}");
     }
 
     #[test]
@@ -1404,6 +1545,29 @@ mod acceptance {
     }
 
     #[test]
+    fn given_a_prefilled_message_when_rendered_for_elicitation_then_the_request_is_a_default_and_another_categorys_message_prefills_nothing()
+     {
+        let v = vocabulary();
+        let m = message(&v);
+        let s = elicitation_schema(speaking(&v), Some(&m));
+        assert_eq!(
+            s["properties"]["request"]["default"],
+            "Would you give a talk on sorting algorithms at our meetup?"
+        );
+        assert_eq!(s["properties"]["name"]["default"], "Ada Example");
+        assert_eq!(s["properties"]["reply_to"]["default"], "ada@example.org");
+        // A speaking Message never prefills another Category's form.
+        let other = elicitation_schema(v.category("collaboration").unwrap(), Some(&m));
+        let mut strings = Vec::new();
+        every_string(&other, &mut strings);
+        assert!(!strings.iter().any(|k| k == "default"), "{other}");
+        assert_eq!(
+            other,
+            elicitation_schema(v.category("collaboration").unwrap(), None)
+        );
+    }
+
+    #[test]
     fn given_answers_for_a_category_when_checked_then_each_value_is_checked_by_its_kind() {
         let v = vocabulary();
         let cases: Vec<(&str, Value, &str, Rule)> = vec![
@@ -1507,7 +1671,7 @@ mod acceptance {
      {
         let v = vocabulary();
         let m = check_message(&v, &every_hint_json().to_string()).unwrap();
-        let r = evaluate_hints(speaking(&v), m.answers(), TODAY);
+        let r = evaluate_hints(&v, &m, TODAY);
         let tags: Vec<&str> = r.tags.iter().map(TagId::as_str).collect();
         assert_eq!(
             tags,
@@ -1520,7 +1684,7 @@ mod acceptance {
             ]
         );
         assert_eq!(r.suggest, Some(SuggestedPriority::High));
-        let plain = evaluate_hints(speaking(&v), message(&v).answers(), TODAY);
+        let plain = evaluate_hints(&v, &message(&v), TODAY);
         let tags: Vec<&str> = plain.tags.iter().map(TagId::as_str).collect();
         assert_eq!(tags, ["planned_ahead"]);
         assert_eq!(plain.suggest, Some(SuggestedPriority::Normal));
@@ -1533,7 +1697,7 @@ mod acceptance {
                 }),
             )
             .unwrap();
-            evaluate_hints(speaking(&v), m.answers(), TODAY).tags.len()
+            evaluate_hints(&v, &m, TODAY).tags.len()
         };
         assert_eq!(soon("2027-01-15"), 1);
         assert_eq!(soon("2027-01-14"), 0);
@@ -1545,8 +1709,69 @@ mod acceptance {
         let mut j = every_hint_json();
         j["ticket_price.currency"] = json!("GBP");
         let m = check_message(&v, &j.to_string()).unwrap();
-        let r = evaluate_hints(speaking(&v), m.answers(), TODAY);
+        let r = evaluate_hints(&v, &m, TODAY);
         assert!(!r.tags.iter().any(|t| t.as_str() == "low_cost"));
+    }
+
+    #[test]
+    fn given_a_money_from_at_least_hint_when_evaluated_then_it_is_met_only_in_its_currency() {
+        let v = check_vocabulary(&vocabulary_with(|v| {
+            v["categories"][0]["hints"].as_array_mut().unwrap().push(
+                json!({"field": "ticket_price", "when": "money_from_at_least",
+                             "value": 15, "currency": "EUR", "tag": "curious"}),
+            );
+        }))
+        .unwrap();
+        let with = |from: i64, currency: &str| {
+            let mut j = every_hint_json();
+            j["ticket_price.from"] = json!(from);
+            j["ticket_price.to"] = json!(40);
+            j["ticket_price.currency"] = json!(currency);
+            let m = check_message(&v, &j.to_string()).unwrap();
+            evaluate_hints(&v, &m, TODAY)
+                .tags
+                .iter()
+                .any(|t| t.as_str() == "curious")
+        };
+        assert!(with(15, "EUR"));
+        assert!(with(30, "EUR"));
+        assert!(!with(14, "EUR"));
+        assert!(!with(15, "GBP"));
+        assert!(!with(30, "USD"));
+    }
+
+    #[test]
+    fn given_a_message_when_its_hints_are_evaluated_then_only_its_own_categorys_hints_apply() {
+        let v = vocabulary();
+        let research = check_message(
+            &v,
+            &json!({"category": "collaboration", "request": "Let us write", "name": "Ada Example",
+                    "topics": ["research"]})
+            .to_string(),
+        )
+        .unwrap();
+        let r = evaluate_hints(&v, &research, TODAY);
+        assert_eq!(
+            r.tags.iter().map(TagId::as_str).collect::<Vec<_>>(),
+            ["fits"]
+        );
+        assert_eq!(r.suggest, Some(SuggestedPriority::High));
+        let speaking = check_message(&v, &every_hint_json().to_string()).unwrap();
+        let r = evaluate_hints(&v, &speaking, TODAY);
+        assert!(!r.tags.iter().any(|t| t.as_str() == "fits"), "{r:?}");
+        assert!(
+            r.tags.iter().any(|t| t.as_str() == "large_audience"),
+            "{r:?}"
+        );
+        // A Vocabulary without the Message's Category applies no hints.
+        let without = check_vocabulary(&vocabulary_with(|v| {
+            v["categories"].as_array_mut().unwrap().remove(1);
+        }))
+        .unwrap();
+        assert_eq!(
+            evaluate_hints(&without, &research, TODAY),
+            HintResult::default()
+        );
     }
 
     #[test]
@@ -1554,7 +1779,7 @@ mod acceptance {
      {
         let v = vocabulary();
         let m = check_message(&v, &every_hint_json().to_string()).unwrap();
-        let hints = evaluate_hints(speaking(&v), m.answers(), TODAY);
+        let hints = evaluate_hints(&v, &m, TODAY);
         let other = check_suggestion(&v, &suggestion_json("question", &["curious"], "low", false));
         let d = decide(&other, &hints, verified(Standing::Recognised));
         assert_eq!(d.priority, Priority::High);
@@ -1870,12 +2095,12 @@ mod acceptance {
             let triage = suggested(&v, "urgent", false);
             let a = decide(
                 &triage,
-                &evaluate_hints(speaking(&v), confirmed.answers(), TODAY),
+                &evaluate_hints(&v, &confirmed, TODAY),
                 verified(standing),
             );
             let b = decide(
                 &triage,
-                &evaluate_hints(speaking(&v), direct.answers(), TODAY),
+                &evaluate_hints(&v, &direct, TODAY),
                 verified(standing),
             );
             assert_eq!(a, b);
@@ -2117,7 +2342,7 @@ mod acceptance {
         assert_eq!(retention(true, arrived, None, Day(19_000)), Retention::Keep);
         assert_eq!(
             (HANDLED_KEEP_DAYS, UNHANDLED_KEEP_DAYS, SPAM_KEEP_DAYS),
-            (180, 365, 30)
+            (Days(180), Days(365), Days(30))
         );
     }
 
@@ -2214,7 +2439,7 @@ mod acceptance {
         let bytes = claim.to_bytes();
         let expected = expected_for(&v, s.clone(), &m);
         assert_eq!(
-            check_claim(&bytes, &expected, NOW, 30, false),
+            check_claim(&bytes, &expected, NOW, Minutes(30), false),
             Ok(claim.clone())
         );
         let other_message = check_message(
@@ -2255,39 +2480,79 @@ mod acceptance {
             ),
         ];
         for (e, refusal) in cases {
-            assert_eq!(check_claim(&bytes, &e, NOW, 30, false), Err(refusal));
+            assert_eq!(
+                check_claim(&bytes, &e, NOW, Minutes(30), false),
+                Err(refusal)
+            );
         }
         assert_eq!(
-            check_claim(&bytes, &expected, Minute(NOW.0 + 11), 30, false),
+            check_claim(&bytes, &expected, Minute(NOW.0 + 11), Minutes(30), false),
             Err(ClaimRefusal::Expired)
         );
         assert_eq!(
-            check_claim(&bytes, &expected, Minute(NOW.0 + 10), 30, false),
+            check_claim(&bytes, &expected, Minute(NOW.0 + 10), Minutes(30), false),
             Ok(claim.clone())
         );
         assert_eq!(
-            check_claim(&bytes, &expected, Minute(NOW.0 - 6), 30, false),
+            check_claim(&bytes, &expected, Minute(NOW.0 - 6), Minutes(30), false),
             Err(ClaimRefusal::IssuedInFuture)
         );
         assert_eq!(
-            check_claim(&bytes, &expected, NOW, 14, false),
+            check_claim(&bytes, &expected, NOW, Minutes(14), false),
             Err(ClaimRefusal::LifetimeTooLong)
         );
         assert_eq!(
-            check_claim(&bytes, &expected, NOW, 15, false),
+            check_claim(&bytes, &expected, NOW, Minutes(15), false),
             Ok(claim.clone())
         );
         assert_eq!(
-            check_claim(b"{}", &expected, NOW, 30, false),
+            check_claim(b"{}", &expected, NOW, Minutes(30), false),
             Err(ClaimRefusal::Malformed)
         );
         let mut tampered = bytes.clone();
         tampered.push(b' ');
         tampered.insert(0, b'[');
         assert_eq!(
-            check_claim(&tampered, &expected, NOW, 30, false),
+            check_claim(&tampered, &expected, NOW, Minutes(30), false),
             Err(ClaimRefusal::Malformed)
         );
+    }
+
+    #[test]
+    fn given_a_configured_claim_lifetime_above_one_day_when_checked_then_the_one_day_ceiling_holds()
+    {
+        let v = vocabulary();
+        let m = message(&v);
+        let s = Sender::Verified(subject("s"));
+        let expected = expected_for(&v, s.clone(), &m);
+        let issued = Minute(NOW.0 - 5);
+        let lasting = |minutes: u64| ConfirmClaim {
+            issued,
+            expires: Minute(issued.0 + minutes),
+            ..claim_for(&v, s.clone(), &m, 7)
+        };
+        assert_eq!(MAX_CLAIM_LIFETIME, Minutes(MINUTES_PER_DAY));
+        for configured in [
+            Minutes(MINUTES_PER_DAY + 1),
+            Minutes(10_000),
+            Minutes(u64::MAX),
+        ] {
+            let day = lasting(MINUTES_PER_DAY);
+            assert_eq!(
+                check_claim(&day.to_bytes(), &expected, NOW, configured, false),
+                Ok(day)
+            );
+            assert_eq!(
+                check_claim(
+                    &lasting(MINUTES_PER_DAY + 1).to_bytes(),
+                    &expected,
+                    NOW,
+                    configured,
+                    false
+                ),
+                Err(ClaimRefusal::LifetimeTooLong)
+            );
+        }
     }
 
     #[test]
@@ -2328,7 +2593,7 @@ mod acceptance {
                 &claim.to_bytes(),
                 &expected_for(&v, s.clone(), &retried),
                 NOW,
-                30,
+                Minutes(30),
                 false
             ),
             Ok(claim.clone())
@@ -2338,7 +2603,7 @@ mod acceptance {
                 &claim.to_bytes(),
                 &expected_for(&v, s, &changed),
                 NOW,
-                30,
+                Minutes(30),
                 false
             ),
             Err(ClaimRefusal::OtherMessage)
@@ -2380,7 +2645,7 @@ mod acceptance {
         )
         .unwrap();
         let triage = Triage::not_run();
-        let d = decide(&triage, &hint(None), verified(Standing::FirstTime));
+        let d = decide(&triage, &hint(None), Facts::Chat);
         let reference = MessageRef::from_random([2; 8]);
         let email = render_owner_email(&EmailInput {
             vocabulary: &v,
@@ -2388,7 +2653,6 @@ mod acceptance {
             reference: &reference,
             decision: &d,
             triage: &triage,
-            verified: false,
             confirmation: Confirmation::Confirmed,
         });
         assert_eq!(email.subject, "New Normal Message: Speaking at an event");
@@ -2614,7 +2878,7 @@ mod properties {
         }
 
         #[test]
-        fn check_answers_accepts_only_field_ids_the_chosen_form_defines(
+        fn check_message_accepts_only_field_ids_the_chosen_form_defines(
             key in "[a-z_.]{1,40}",
             category in prop::sample::select(vec!["speaking", "collaboration", "question"]),
         ) {
@@ -2804,7 +3068,7 @@ mod properties {
                 form_revision: speaking(&v).form().revision(),
                 message_hash: message(&v).hash(),
             };
-            let _ = check_claim(text.as_bytes(), &e, NOW, 30, false);
+            let _ = check_claim(text.as_bytes(), &e, NOW, Minutes(30), false);
             let _ = defang(&text, 50, true);
         }
 
