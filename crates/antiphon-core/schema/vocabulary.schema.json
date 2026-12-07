@@ -1,0 +1,644 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Vocabulary",
+  "description": "The Owner's Categories and Tags. Obtained only from\n[`check_vocabulary`].",
+  "type": "object",
+  "properties": {
+    "categories": {
+      "description": "The Categories, in the Owner's order.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Category"
+      }
+    },
+    "tags": {
+      "description": "The Tags, in the Owner's order.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Tag"
+      }
+    }
+  },
+  "required": [
+    "categories",
+    "tags"
+  ],
+  "$defs": {
+    "Category": {
+      "description": "One Category.",
+      "type": "object",
+      "properties": {
+        "closing": {
+          "description": "The Owner's sentence returned with the Acknowledgement.",
+          "type": "string",
+          "maxLength": 200,
+          "minLength": 1
+        },
+        "default_suggestion": {
+          "description": "The Priority the model is shown as this Category's default (D-98).\nNever part of the Priority in effect.",
+          "$ref": "#/$defs/SuggestedPriority"
+        },
+        "form": {
+          "description": "The Intake form.",
+          "$ref": "#/$defs/IntakeForm"
+        },
+        "hints": {
+          "description": "The Fit hints. Never shown to a visitor or a model.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FitHint"
+          }
+        },
+        "id": {
+          "description": "The Category's id.",
+          "$ref": "#/$defs/CategoryId"
+        },
+        "label": {
+          "description": "What the visitor sees, and what an Owner email's subject names.",
+          "type": "string",
+          "maxLength": 80,
+          "minLength": 1
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "default_suggestion",
+        "closing",
+        "form",
+        "hints"
+      ]
+    },
+    "CategoryId": {
+      "type": "string",
+      "maxLength": 32,
+      "minLength": 1,
+      "pattern": "^[a-z][a-z0-9_]{0,31}$"
+    },
+    "ChoiceOption": {
+      "description": "One option of a choice or several-choices Field.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "The option's id: what an answer names.",
+          "$ref": "#/$defs/OptionId"
+        },
+        "label": {
+          "description": "What the visitor sees.",
+          "type": "string",
+          "maxLength": 80,
+          "minLength": 1
+        }
+      },
+      "required": [
+        "id",
+        "label"
+      ]
+    },
+    "Currency": {
+      "description": "The currencies a money range may be given in: a fixed list in code.",
+      "oneOf": [
+        {
+          "description": "Australian dollar.",
+          "type": "string",
+          "const": "AUD"
+        },
+        {
+          "description": "Canadian dollar.",
+          "type": "string",
+          "const": "CAD"
+        },
+        {
+          "description": "Swiss franc.",
+          "type": "string",
+          "const": "CHF"
+        },
+        {
+          "description": "Danish krone.",
+          "type": "string",
+          "const": "DKK"
+        },
+        {
+          "description": "Euro.",
+          "type": "string",
+          "const": "EUR"
+        },
+        {
+          "description": "Pound sterling.",
+          "type": "string",
+          "const": "GBP"
+        },
+        {
+          "description": "Japanese yen.",
+          "type": "string",
+          "const": "JPY"
+        },
+        {
+          "description": "Norwegian krone.",
+          "type": "string",
+          "const": "NOK"
+        },
+        {
+          "description": "New Zealand dollar.",
+          "type": "string",
+          "const": "NZD"
+        },
+        {
+          "description": "Swedish krona.",
+          "type": "string",
+          "const": "SEK"
+        },
+        {
+          "description": "US dollar.",
+          "type": "string",
+          "const": "USD"
+        }
+      ]
+    },
+    "Days": {
+      "description": "A number of whole days: a duration, not a [`Day`].",
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "Field": {
+      "description": "One question on an Intake form.",
+      "type": "object",
+      "properties": {
+        "help": {
+          "description": "One line of help text.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 160,
+          "minLength": 1
+        },
+        "id": {
+          "description": "The Field's id: what an answer names.",
+          "$ref": "#/$defs/FieldId"
+        },
+        "label": {
+          "description": "What the visitor sees.",
+          "type": "string",
+          "maxLength": 80,
+          "minLength": 1
+        },
+        "required": {
+          "description": "Whether a Message needs an answer.",
+          "type": "boolean"
+        }
+      },
+      "oneOf": [
+        {
+          "description": "One line of text, at most `max` characters.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "short_text"
+            },
+            "max": {
+              "description": "The most characters.",
+              "type": "integer",
+              "format": "uint16",
+              "maximum": 65535,
+              "minimum": 0
+            }
+          },
+          "required": [
+            "kind",
+            "max"
+          ]
+        },
+        {
+          "description": "Text that may hold line breaks, at most `max` characters.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "long_text"
+            },
+            "max": {
+              "description": "The most characters.",
+              "type": "integer",
+              "format": "uint16",
+              "maximum": 65535,
+              "minimum": 0
+            }
+          },
+          "required": [
+            "kind",
+            "max"
+          ]
+        },
+        {
+          "description": "A whole number from `min` to `max`.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "whole_number"
+            },
+            "max": {
+              "description": "The highest value.",
+              "type": "integer",
+              "format": "int64"
+            },
+            "min": {
+              "description": "The lowest value.",
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "required": [
+            "kind",
+            "min",
+            "max"
+          ]
+        },
+        {
+          "description": "Two whole amounts, from and to, each from `min` to `max`, and a\ncurrency from the fixed list.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "money_range"
+            },
+            "max": {
+              "description": "The highest amount.",
+              "type": "integer",
+              "format": "int64"
+            },
+            "min": {
+              "description": "The lowest amount.",
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "required": [
+            "kind",
+            "min",
+            "max"
+          ]
+        },
+        {
+          "description": "A day, `YYYY-MM-DD`.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "date"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "description": "One of the options.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "choice"
+            },
+            "options": {
+              "description": "The options.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/ChoiceOption"
+              }
+            }
+          },
+          "required": [
+            "kind",
+            "options"
+          ]
+        },
+        {
+          "description": "Up to `max_picks` of the options, each at most once.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "choices"
+            },
+            "max_picks": {
+              "description": "The most options one answer may pick.",
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            },
+            "options": {
+              "description": "The options.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/ChoiceOption"
+              }
+            }
+          },
+          "required": [
+            "kind",
+            "options",
+            "max_picks"
+          ]
+        },
+        {
+          "description": "An `https` link, shown as plain text, never clickable.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "link"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "description": "Yes or no.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "yes_no"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        }
+      ],
+      "required": [
+        "id",
+        "label",
+        "required"
+      ]
+    },
+    "FieldId": {
+      "type": "string",
+      "maxLength": 32,
+      "minLength": 1,
+      "pattern": "^[a-z][a-z0-9_]{0,31}$"
+    },
+    "FitHint": {
+      "description": "One Fit hint.",
+      "type": "object",
+      "properties": {
+        "field": {
+          "description": "The Field it reads, on the same Category's form.",
+          "$ref": "#/$defs/FieldId"
+        },
+        "suggest": {
+          "description": "The Priority a met hint suggests, if any.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SuggestedPriority"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tag": {
+          "description": "The Tag a met hint adds.",
+          "$ref": "#/$defs/TagId"
+        }
+      },
+      "oneOf": [
+        {
+          "description": "A whole number at least `value`.",
+          "type": "object",
+          "properties": {
+            "value": {
+              "description": "The threshold.",
+              "type": "integer",
+              "format": "int64"
+            },
+            "when": {
+              "type": "string",
+              "const": "number_at_least"
+            }
+          },
+          "required": [
+            "when",
+            "value"
+          ]
+        },
+        {
+          "description": "A whole number at most `value`.",
+          "type": "object",
+          "properties": {
+            "value": {
+              "description": "The threshold.",
+              "type": "integer",
+              "format": "int64"
+            },
+            "when": {
+              "type": "string",
+              "const": "number_at_most"
+            }
+          },
+          "required": [
+            "when",
+            "value"
+          ]
+        },
+        {
+          "description": "A money range whose `from` is at least `value`, in `currency` only.",
+          "type": "object",
+          "properties": {
+            "currency": {
+              "description": "The currency it applies to.",
+              "$ref": "#/$defs/Currency"
+            },
+            "value": {
+              "description": "The threshold.",
+              "type": "integer",
+              "format": "int64"
+            },
+            "when": {
+              "type": "string",
+              "const": "money_from_at_least"
+            }
+          },
+          "required": [
+            "when",
+            "value",
+            "currency"
+          ]
+        },
+        {
+          "description": "A money range whose `to` is at most `value`, in `currency` only.",
+          "type": "object",
+          "properties": {
+            "currency": {
+              "description": "The currency it applies to.",
+              "$ref": "#/$defs/Currency"
+            },
+            "value": {
+              "description": "The threshold.",
+              "type": "integer",
+              "format": "int64"
+            },
+            "when": {
+              "type": "string",
+              "const": "money_to_at_most"
+            }
+          },
+          "required": [
+            "when",
+            "value",
+            "currency"
+          ]
+        },
+        {
+          "description": "A choice that is one of `options`.",
+          "type": "object",
+          "properties": {
+            "options": {
+              "description": "The options that meet it.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/OptionId"
+              }
+            },
+            "when": {
+              "type": "string",
+              "const": "choice_in"
+            }
+          },
+          "required": [
+            "when",
+            "options"
+          ]
+        },
+        {
+          "description": "Several choices that include `option`.",
+          "type": "object",
+          "properties": {
+            "option": {
+              "description": "The option that meets it.",
+              "$ref": "#/$defs/OptionId"
+            },
+            "when": {
+              "type": "string",
+              "const": "choices_contains"
+            }
+          },
+          "required": [
+            "when",
+            "option"
+          ]
+        },
+        {
+          "description": "A yes or no that is `value`.",
+          "type": "object",
+          "properties": {
+            "value": {
+              "description": "The answer that meets it.",
+              "type": "boolean"
+            },
+            "when": {
+              "type": "string",
+              "const": "yes_is"
+            }
+          },
+          "required": [
+            "when",
+            "value"
+          ]
+        },
+        {
+          "description": "A date at least `days` days after today.",
+          "type": "object",
+          "properties": {
+            "days": {
+              "description": "The days.",
+              "$ref": "#/$defs/Days"
+            },
+            "when": {
+              "type": "string",
+              "const": "date_at_least_days_away"
+            }
+          },
+          "required": [
+            "when",
+            "days"
+          ]
+        }
+      ],
+      "required": [
+        "field",
+        "tag"
+      ]
+    },
+    "IntakeForm": {
+      "description": "A Category's Fields, in the order they are asked, and the form's\nrevision.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Field"
+      }
+    },
+    "OptionId": {
+      "type": "string",
+      "maxLength": 32,
+      "minLength": 1,
+      "pattern": "^[a-z][a-z0-9_]{0,31}$"
+    },
+    "SuggestedPriority": {
+      "description": "A Priority a suggestion, a Fit hint or a Category's default may name: Low\nto Urgent. Spam is never suggested; it comes only from the spam flag or a\nBlocked sender.",
+      "oneOf": [
+        {
+          "description": "Low.",
+          "type": "string",
+          "const": "low"
+        },
+        {
+          "description": "Normal.",
+          "type": "string",
+          "const": "normal"
+        },
+        {
+          "description": "High.",
+          "type": "string",
+          "const": "high"
+        },
+        {
+          "description": "Urgent.",
+          "type": "string",
+          "const": "urgent"
+        }
+      ]
+    },
+    "Tag": {
+      "description": "One Tag.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "The Tag's id.",
+          "$ref": "#/$defs/TagId"
+        },
+        "label": {
+          "description": "What the Owner sees.",
+          "type": "string",
+          "maxLength": 80,
+          "minLength": 1
+        }
+      },
+      "required": [
+        "id",
+        "label"
+      ]
+    },
+    "TagId": {
+      "type": "string",
+      "maxLength": 32,
+      "minLength": 1,
+      "pattern": "^[a-z][a-z0-9_]{0,31}$"
+    }
+  }
+}

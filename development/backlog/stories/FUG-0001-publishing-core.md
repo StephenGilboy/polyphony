@@ -11,7 +11,7 @@ paths:
   - crates/fugue-core/**
   - Cargo.lock
 depends_on: [CTR-0001, ANT-0001]   # ANT-0001 first: both add a crate to Cargo.lock
-decisions: [D-24, D-30, D-32, D-35, D-51, D-110, D-111, D-112, D-113, D-114, D-115, D-116, D-118, D-119]
+decisions: [D-24, D-30, D-32, D-35, D-51, D-110, D-111, D-112, D-113, D-114, D-115, D-116, D-118, D-119, D-121]
 blocked_by_oq: []
 acceptance:
   - "Given a Post document with Text, Code, Quote, Prompt and Poll Blocks, when checked, then it becomes a typed Block tree with stable Prompt and Poll ids"
@@ -32,7 +32,8 @@ acceptance:
   - "Given a Subject's earlier Reaction or Vote, when they set another, then it replaces the first and the counts change by exactly one move"
   - "Given a Feed cursor, when the next page is computed over items published since, then each item appears once across pages, newest first, and a new cursor is returned"
   - "Given a Response's Disposition, state and age, when the retention schedule runs, then it says purge exactly when the configured period for that state has passed"
-  - "Every public answer builder adds the Content licence and the open-source line as fixed fields"
+  - "Given a Post or Note whose Blocks skip a heading level, have a link whose text is empty, a bare URL or a word like 'here', or a Poll option without a label, when it is checked, then it is refused with the Block and the reason (D-121's content rules)"
+  - "Every public answer builder adds the Content licence and the Source line as fixed fields"
 security:
   - "Given raw HTML, a script tag or a javascript: link anywhere in a Post, Note or Response, when checked, then it is refused, not escaped and kept (B16)"
   - "Given an email address or phone number in a Post, Note or a Response about to be featured, when checked, then it is refused by the same net as Tonic and Arpeggio (D-51, FU-074's vectors)"

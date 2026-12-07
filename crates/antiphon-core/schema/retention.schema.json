@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Retention",
+  "description": "Keep or delete.",
+  "oneOf": [
+    {
+      "description": "Keep it.",
+      "type": "string",
+      "const": "keep"
+    },
+    {
+      "description": "Delete it, with its Triage result and Notification records.",
+      "type": "string",
+      "const": "delete"
+    }
+  ]
+}

@@ -1,0 +1,36 @@
+chore(TST-0001): Demo story for the merge script (#7)
+
+Intent
+Merges happen one way, through a script that checks scope and CI.
+
+What changed
+- Added src/b.txt.
+- Added the tests.
+
+Why
+Because one door means one set of checks, and a person can read every
+refusal before anything lands on the main branch of the repository.
+
+Decisions: D-21, D-43
+Deviations from the story: none
+
+Security
+- Given an attacker, when they try, then it fails
+Research: not a security story
+
+Tests
+Scenario tests run against a throwaway repo.
+
+Reviews
+Plan review: APPROVE in round 1, top tier
+Code review: APPROVE in round 1, mid tier
+
+Follow-ups: FU-200
+Surprises: none
+
+Story: development/backlog/stories/TST-0001-demo.md
+Plan: development/backlog/plans/TST-0001.md
+Notes: development/backlog/pr-notes/TST-0001.md
+PR: #7
+
+Co-Authored-By: Test Agent <agent@example.invalid>
