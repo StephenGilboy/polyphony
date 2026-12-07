@@ -920,6 +920,101 @@ mod acceptance {
         }
     }
 
+    // -- D-121's content rules.
+
+    #[test]
+    fn given_a_post_or_note_that_skips_a_heading_level_when_checked_then_it_is_refused_with_the_block()
+     {
+        // The page's title is the level 1 heading, so a Post or Note starts at
+        // level 2 and each heading goes at most one level deeper, across Blocks.
+        for (texts, at) in [
+            (vec!["### Too deep"], 0),
+            (vec!["#### Too deep"], 0),
+            (vec!["## A\n\n#### C"], 0),
+            (vec!["## A", "#### C"], 1),
+            (vec!["## A\n\n### B", "Words.", "## C\n\n#### E"], 2),
+        ] {
+            let mut v = post_json();
+            v["blocks"] = json!(
+                texts
+                    .iter()
+                    .map(|t| json!({"kind": "text", "text": t}))
+                    .collect::<Vec<_>>()
+            );
+            let errs = check_post(&bytes(&v)).unwrap_err();
+            assert_eq!(
+                errs.iter().map(|e| e.rule).collect::<Vec<_>>(),
+                vec![Rule::HeadingSkipped],
+                "{texts:?}"
+            );
+            assert_eq!(errs[0].path, format!("$.blocks[{at}].text"), "{texts:?}");
+        }
+        let mut v = post_json();
+        v["blocks"] = json!([
+            {"kind": "text", "text": "## A\n\n### B\n\n#### C"},
+            {"kind": "text", "text": "## D\n\n### E"},
+        ]);
+        assert!(check_post(&bytes(&v)).is_ok());
+        let r = check_note(&bytes(&note_json("### Too deep")), &config());
+        assert_eq!(rules(r), vec![Rule::HeadingSkipped]);
+        assert!(check_note(&bytes(&note_json("## Fine\n\nWords.")), &config()).is_ok());
+    }
+
+    #[test]
+    fn given_a_post_or_note_with_link_text_that_is_a_bare_url_or_says_here_when_checked_then_it_is_refused_with_the_block()
+     {
+        for text in [
+            "[here](https://e.example.com/)",
+            "[Click HERE](https://e.example.com/)",
+            "Read it [ *here* ](https://e.example.com/).",
+            "[read more](https://e.example.com/)",
+            "[link](https://e.example.com/)",
+            "[https://e.example.com/](https://e.example.com/)",
+            "[e.example.com/a](https://e.example.com/a)",
+            "[www.example.com](https://www.example.com/)",
+        ] {
+            let mut v = post_json();
+            v["blocks"][0]["text"] = json!(text);
+            let errs = check_post(&bytes(&v)).unwrap_err();
+            assert_eq!(
+                errs.iter().map(|e| e.rule).collect::<Vec<_>>(),
+                vec![Rule::VagueLinkText],
+                "{text:?}"
+            );
+            assert_eq!(errs[0].path, "$.blocks[0].text", "{text:?}");
+            let mut v = post_json();
+            v["blocks"][2]["text"] = json!(text);
+            assert_eq!(post_rules(&v), vec![Rule::VagueLinkText], "quote {text:?}");
+            let r = check_note(&bytes(&note_json(text)), &config());
+            assert_eq!(rules(r), vec![Rule::VagueLinkText], "note {text:?}");
+        }
+        for text in [
+            "[the release notes](https://e.example.com/)",
+            "[where the data lives](https://e.example.com/)",
+            "[`example.com`](https://e.example.com/)",
+        ] {
+            let mut v = post_json();
+            v["blocks"][0]["text"] = json!(text);
+            assert!(check_post(&bytes(&v)).is_ok(), "{text:?}");
+        }
+        assert_eq!(text_rule("[](https://e.example.com)"), Rule::Empty);
+    }
+
+    #[test]
+    fn given_a_poll_option_without_a_label_when_checked_then_it_is_refused() {
+        for label in ["", "   "] {
+            let mut v = post_json();
+            v["blocks"][4]["choices"][1]["label"] = json!(label);
+            assert_eq!(post_rules(&v), vec![Rule::Empty], "{label:?}");
+        }
+        let mut v = post_json();
+        v["blocks"][4]["choices"][1]
+            .as_object_mut()
+            .unwrap()
+            .remove("label");
+        assert_eq!(post_rules(&v), vec![Rule::MissingField]);
+    }
+
     // -- The fold.
 
     #[test]

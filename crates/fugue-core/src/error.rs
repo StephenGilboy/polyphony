@@ -154,6 +154,12 @@ pub enum Rule {
     SlugMismatch,
     /// A Post version whose revision is not the one the Post index lists.
     RevisionMismatch,
+    /// A heading more than one level deeper than the one before it; a Post's
+    /// or Note's first heading is level 2, under the page's title (D-121).
+    HeadingSkipped,
+    /// Link text that is a bare URL or says only "here", "link", "read more"
+    /// or the like, which tells a screen-reader user nothing (D-121).
+    VagueLinkText,
     /// There were more problems than `MAX_PROBLEMS`.
     TooManyProblems,
 }
@@ -210,6 +216,8 @@ impl Rule {
             Self::HashMismatch => "hash_mismatch",
             Self::SlugMismatch => "slug_mismatch",
             Self::RevisionMismatch => "revision_mismatch",
+            Self::HeadingSkipped => "heading_skipped",
+            Self::VagueLinkText => "vague_link_text",
             Self::TooManyProblems => "too_many_problems",
         }
     }
