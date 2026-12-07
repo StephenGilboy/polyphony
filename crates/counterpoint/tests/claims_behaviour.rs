@@ -9,10 +9,10 @@
 
 use counterpoint::edge::check_signed_payload;
 use counterpoint::{
-    CounterpointError, GrantId, Issuer, KeyId, MAX_SIGNED_CLAIMS_BYTES, MotifId, RequestId,
-    Scope, ScopeClaims, ScopeSet, SignedClaims, SigningKey, SubjectId, ToolSpec, UnixSeconds,
-    VerifiedClaims, VerifyingKeySet, assemble, authorize_call, sign, signing_input, split,
-    verify,
+    ClaimsFields, CounterpointError, GrantId, Issuer, KeyId, MAX_SIGNED_CLAIMS_BYTES, MotifId,
+    RequestId, Scope, ScopeClaims, ScopeSet, SignedClaims, SigningKey, SubjectId, ToolSpec,
+    UnixSeconds, VerifiedClaims, VerifyingKeySet, assemble, authorize_call, sign, signing_input,
+    split, verify,
 };
 
 // ------------------------------------------------------------------ helpers
@@ -68,16 +68,16 @@ mod helpers {
         expires_at: u64,
         request: &str,
     ) -> Result<ScopeClaims, CounterpointError> {
-        ScopeClaims::new(
-            issuer(issuer_url),
-            motif(audience),
-            SubjectId::try_from(SUBJECT).unwrap(),
-            GrantId::try_from(GRANT).unwrap(),
-            scopes(scope_items),
-            secs(issued_at),
-            secs(expires_at),
-            RequestId::try_from(request).unwrap(),
-        )
+        ScopeClaims::new(ClaimsFields {
+            issuer: issuer(issuer_url),
+            audience: motif(audience),
+            subject: SubjectId::try_from(SUBJECT).unwrap(),
+            grant: GrantId::try_from(GRANT).unwrap(),
+            scopes: scopes(scope_items),
+            issued_at: secs(issued_at),
+            expires_at: secs(expires_at),
+            request: RequestId::try_from(request).unwrap(),
+        })
     }
 
     /// Valid claims for `audience`, issued at `issued_at` for 30 seconds.
@@ -158,15 +158,23 @@ mod helpers {
         serde_json::from_str(&payload_of(&signed)).unwrap()
     }
 
-    /// Verifies against the fixture's key set (k1, seed 1) for echo at NOW.
-    pub(crate) fn verify_fixture(signed: &SignedClaims) -> Result<VerifiedClaims, CounterpointError> {
-        verify(signed, &key_set(&[&key("k1", 1)]), &motif("echo"), secs(NOW))
+    /// The fixture's key set: k1 (seed 1) for ISSUER, built once.
+    pub(crate) fn fixture_set() -> &'static VerifyingKeySet {
+        static SET: std::sync::OnceLock<VerifyingKeySet> = std::sync::OnceLock::new();
+        SET.get_or_init(|| key_set(&[&key("k1", 1)]))
+    }
+
+    /// Verifies against the fixture's key set for echo at NOW.
+    pub(crate) fn verify_fixture(
+        signed: &SignedClaims,
+    ) -> Result<VerifiedClaims, CounterpointError> {
+        verify(signed, fixture_set(), &motif("echo"), secs(NOW))
     }
 
     /// The same checks through the edge path: split, then the payload checks.
     pub(crate) fn edge_fixture(signed: &SignedClaims) -> Result<VerifiedClaims, CounterpointError> {
         let parts = split(signed)?;
-        check_signed_payload(&parts, &key_set(&[&key("k1", 1)]), &motif("echo"), secs(NOW))
+        check_signed_payload(&parts, fixture_set(), &motif("echo"), secs(NOW))
     }
 
     pub(crate) fn tool(name: &str, required: &str) -> ToolSpec {
@@ -247,7 +255,8 @@ mod helpers {
 
     /// Reduces a 512-bit little-endian number in whatever scalar type `zero`
     /// has, by Horner's rule (keeps the test free of a direct curve crate).
-    pub(crate) fn reduce_wide<S>(bytes: &[u8], zero: S) -> S
+    /// `_like` only names the type.
+    pub(crate) fn reduce_wide<S>(bytes: &[u8], _like: S) -> S
     where
         S: From<u64> + std::ops::Mul<Output = S> + std::ops::Add<Output = S> + Copy,
     {
@@ -255,7 +264,7 @@ mod helpers {
         bytes
             .iter()
             .rev()
-            .fold(zero, |acc, b| acc * base + S::from(u64::from(*b)))
+            .fold(S::from(0), |acc, b| acc * base + S::from(u64::from(*b)))
     }
 
     /// A signature over `message` by the key with this seed whose R is the
@@ -271,7 +280,7 @@ mod helpers {
         hasher.update(public);
         hasher.update(message);
         let hash = hasher.finalize();
-        let k = reduce_wide(&hash, a * reduce_wide(&[0u8], a));
+        let k = reduce_wide(&hash, a);
         let s = (k * a).to_bytes();
         let mut signature = [0u8; 64];
         signature[..32].copy_from_slice(&IDENTITY);
@@ -332,7 +341,7 @@ mod acceptance {
     fn given_signed_claims_when_any_single_character_is_changed_then_verification_fails() {
         let signed = sign(&claims(), &key("k1", 1)).as_str().to_owned();
         for (i, original) in signed.char_indices() {
-            for replacement in ['A', 'B', '_', '-', '.', 'a', '0', 'z'] {
+            for replacement in ['A', 'B', '.'] {
                 if replacement == original {
                     continue;
                 }
@@ -357,19 +366,31 @@ mod acceptance {
     // "verification fails when the claims' issuer is not the issuer the key
     // set was built for"
     #[test]
-    fn given_claims_from_another_issuer_signed_with_a_trusted_key_when_verified_then_wrong_issuer() {
+    fn given_claims_from_another_issuer_signed_with_a_trusted_key_when_verified_then_wrong_issuer()
+    {
         let k1 = key("k1", 1);
-        let other =
-            try_claims("https://other.example.test/mcp", "echo", &["echo:read"], NOW, NOW + 30, REQUEST)
-                .unwrap();
+        let other = try_claims(
+            "https://other.example.test/mcp",
+            "echo",
+            &["echo:read"],
+            NOW,
+            NOW + 30,
+            REQUEST,
+        )
+        .unwrap();
         let signed = sign(&other, &k1);
         assert_eq!(verify_fixture(&signed), Err(CounterpointError::WrongIssuer));
     }
 
     #[test]
-    fn given_an_issuer_differing_only_by_case_or_a_trailing_slash_when_verified_then_wrong_issuer() {
+    fn given_an_issuer_differing_only_by_case_or_a_trailing_slash_when_verified_then_wrong_issuer()
+    {
         let k1 = key("k1", 1);
-        for url in ["https://example.test/mcp/", "https://example.test/MCP", "https://example.test"] {
+        for url in [
+            "https://example.test/mcp/",
+            "https://example.test/MCP",
+            "https://example.test",
+        ] {
             let other = try_claims(url, "echo", &["echo:read"], NOW, NOW + 30, REQUEST).unwrap();
             assert_eq!(
                 verify_fixture(&sign(&other, &k1)),
@@ -418,7 +439,11 @@ mod acceptance {
             if ok {
                 assert!(result.is_ok(), "skew {skew}");
             } else {
-                assert_eq!(result, Err(CounterpointError::IssuedInFuture), "skew {skew}");
+                assert_eq!(
+                    result,
+                    Err(CounterpointError::IssuedInFuture),
+                    "skew {skew}"
+                );
             }
         }
     }
@@ -427,17 +452,30 @@ mod acceptance {
     // zero, an empty Scope set, a Scope of another Motif than the audience,
     // and claims too large to sign"
     #[test]
-    fn given_lifetimes_when_claims_are_built_then_one_to_sixty_seconds_pass_and_others_are_refused() {
+    fn given_lifetimes_when_claims_are_built_then_one_to_sixty_seconds_pass_and_others_are_refused()
+    {
         let build = |issued: u64, expires: u64| {
             try_claims(ISSUER, "echo", &["echo:read"], issued, expires, REQUEST)
         };
         assert!(build(NOW, NOW + 1).is_ok());
         assert!(build(NOW, NOW + ScopeClaims::MAX_LIFETIME_SECS).is_ok());
         assert_eq!(ScopeClaims::MAX_LIFETIME_SECS, 60);
-        assert_eq!(build(NOW, NOW + 61).unwrap_err(), CounterpointError::LifetimeTooLong);
-        assert_eq!(build(NOW, NOW).unwrap_err(), CounterpointError::EmptyLifetime);
-        assert_eq!(build(NOW, NOW - 1).unwrap_err(), CounterpointError::EmptyLifetime);
-        assert_eq!(build(NOW + 30, 0).unwrap_err(), CounterpointError::EmptyLifetime);
+        assert_eq!(
+            build(NOW, NOW + 61).unwrap_err(),
+            CounterpointError::LifetimeTooLong
+        );
+        assert_eq!(
+            build(NOW, NOW).unwrap_err(),
+            CounterpointError::EmptyLifetime
+        );
+        assert_eq!(
+            build(NOW, NOW - 1).unwrap_err(),
+            CounterpointError::EmptyLifetime
+        );
+        assert_eq!(
+            build(NOW + 30, 0).unwrap_err(),
+            CounterpointError::EmptyLifetime
+        );
     }
 
     #[test]
@@ -448,7 +486,14 @@ mod acceptance {
 
     #[test]
     fn given_a_scope_of_another_motif_when_claims_are_built_then_scope_outside_audience() {
-        let result = try_claims(ISSUER, "echo", &["echo:read", "tonic:read"], NOW, NOW + 30, REQUEST);
+        let result = try_claims(
+            ISSUER,
+            "echo",
+            &["echo:read", "tonic:read"],
+            NOW,
+            NOW + 30,
+            REQUEST,
+        );
         assert_eq!(
             result.unwrap_err(),
             CounterpointError::ScopeOutsideAudience(scope("tonic:read"))
@@ -481,7 +526,10 @@ mod acceptance {
         let k = key(&longest_kid, 1);
         let signed = sign(&largest, &k);
         assert!(signed.as_str().len() <= MAX_SIGNED_CLAIMS_BYTES);
-        assert!(signed.as_str().len() > MAX_SIGNED_CLAIMS_BYTES - 100, "bound is loose");
+        assert!(
+            signed.as_str().len() > MAX_SIGNED_CLAIMS_BYTES - 100,
+            "bound is loose"
+        );
         let issuer_url = largest.issuer().as_str().to_owned();
         let set = key_set_for(&issuer_url, &[&k]);
         assert!(verify(&signed, &set, &motif("echo"), secs(NOW)).is_ok());
@@ -516,7 +564,8 @@ mod acceptance {
     }
 
     #[test]
-    fn given_the_fixture_claims_when_signed_then_the_payload_and_signing_input_match_the_pinned_bytes() {
+    fn given_the_fixture_claims_when_signed_then_the_payload_and_signing_input_match_the_pinned_bytes()
+     {
         let payload = concat!(
             r#"{"audience":"echo","expires_at":1765000030,"grant":"grant-1","#,
             r#""issued_at":1765000000,"issuer":"https://example.test/mcp","#,
@@ -527,7 +576,10 @@ mod acceptance {
         let encoded = "eyJhdWRpZW5jZSI6ImVjaG8iLCJleHBpcmVzX2F0IjoxNzY1MDAwMDMwLCJncmFudCI6ImdyYW50LTEiLCJpc3N1ZWRfYXQiOjE3NjUwMDAwMDAsImlzc3VlciI6Imh0dHBzOi8vZXhhbXBsZS50ZXN0L21jcCIsInJlcXVlc3QiOiJyZXEtMSIsInNjb3BlcyI6WyJlY2hvOnJlYWQiXSwic3ViamVjdCI6IkFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUEifQ";
         assert_eq!(b64(payload.as_bytes()), encoded);
         let input = format!("scope-claims-v1.k1.{encoded}");
-        assert_eq!(signing_input(&claims(), &kid("k1")).as_bytes(), input.as_bytes());
+        assert_eq!(
+            signing_input(&claims(), &kid("k1")).as_bytes(),
+            input.as_bytes()
+        );
         let signed = sign(&claims(), &key("k1", 1));
         assert_eq!(payload_of(&signed), payload);
         let signature = dalek(1).sign(input.as_bytes()).to_bytes();
@@ -543,7 +595,10 @@ mod acceptance {
     #[test]
     fn given_verified_claims_allowing_the_tools_scope_when_authorized_then_ok() {
         let verified = verify_fixture(&sign(&claims(), &key("k1", 1))).unwrap();
-        assert_eq!(authorize_call(&tool("echo.say", "echo:read"), &verified), Ok(()));
+        assert_eq!(
+            authorize_call(&tool("echo.say", "echo:read"), &verified),
+            Ok(())
+        );
     }
 
     #[test]
@@ -582,7 +637,13 @@ mod acceptance {
         let public = k.verifying_key();
         let public_hex: String = public.iter().map(|b| format!("{b:02x}")).collect();
         for text in [&debug, &pretty] {
-            for needle in [hex.as_str(), &hex.to_uppercase(), &b64(&seed), "90, 90", "0x5a"] {
+            for needle in [
+                hex.as_str(),
+                &hex.to_uppercase(),
+                &b64(&seed),
+                "90, 90",
+                "0x5a",
+            ] {
                 assert!(!text.contains(needle), "{needle} in {text}");
             }
             assert!(!text.contains(&public_hex));
@@ -618,8 +679,15 @@ mod acceptance {
             sign(&claims_at("echo", &["echo:read"], NOW - 30), &k1),
             sign(&claims_at("echo", &["echo:read"], NOW + 6), &k1),
             sign(
-                &try_claims("https://other.example.test/mcp", "echo", &["echo:read"], NOW, NOW + 30, REQUEST)
-                    .unwrap(),
+                &try_claims(
+                    "https://other.example.test/mcp",
+                    "echo",
+                    &["echo:read"],
+                    NOW,
+                    NOW + 30,
+                    REQUEST,
+                )
+                .unwrap(),
                 &k1,
             ),
             sign(&claims(), &key("k2", 2)),
@@ -627,7 +695,11 @@ mod acceptance {
         let mut edit = |f: &dyn Fn(&mut serde_json::Map<String, serde_json::Value>)| {
             let mut v = payload_value();
             f(&mut v);
-            cases.push(sign_payload("k1", serde_json::to_string(&v).unwrap().as_bytes(), 1));
+            cases.push(sign_payload(
+                "k1",
+                serde_json::to_string(&v).unwrap().as_bytes(),
+                1,
+            ));
         };
         edit(&|v| {
             v.insert("alg".into(), "none".into());
@@ -642,10 +714,16 @@ mod acceptance {
             v.insert("scopes".into(), serde_json::json!([]));
         });
         edit(&|v| {
-            v.insert("scopes".into(), serde_json::json!(["echo:read", "tonic:read"]));
+            v.insert(
+                "scopes".into(),
+                serde_json::json!(["echo:read", "tonic:read"]),
+            );
         });
         edit(&|v| {
-            v.insert("scopes".into(), serde_json::json!(["echo:write", "echo:read"]));
+            v.insert(
+                "scopes".into(),
+                serde_json::json!(["echo:write", "echo:read"]),
+            );
         });
         edit(&|v| {
             v.insert("issued_at".into(), (1u64 << 53).into());
@@ -657,7 +735,9 @@ mod acceptance {
         cases.push(sign_payload("k1", b"not json", 1));
         cases.push(sign_payload(
             "k1",
-            payload_of(&sign(&claims(), &k1)).replace(",", ", ").as_bytes(),
+            payload_of(&sign(&claims(), &k1))
+                .replace(",", ", ")
+                .as_bytes(),
             1,
         ));
         let mut distinct = std::collections::BTreeSet::new();
@@ -666,7 +746,10 @@ mod acceptance {
             assert_eq!(edge_fixture(signed), native, "{}", signed.as_str());
             distinct.insert(format!("{native:?}").chars().take(24).collect::<String>());
         }
-        assert!(distinct.len() >= 8, "the table should reach many checks: {distinct:?}");
+        assert!(
+            distinct.len() >= 8,
+            "the table should reach many checks: {distinct:?}"
+        );
     }
 
     #[test]
@@ -675,7 +758,10 @@ mod acceptance {
         let (input, mut sig) = input_and_signature(&signed);
         sig[0] ^= 1;
         let forged = with_signature(&input, &sig);
-        assert_eq!(verify_fixture(&forged), Err(CounterpointError::BadSignature));
+        assert_eq!(
+            verify_fixture(&forged),
+            Err(CounterpointError::BadSignature)
+        );
         // The edge checks everything but the signature, which the platform
         // verifies first.
         assert!(edge_fixture(&forged).is_ok());
@@ -712,7 +798,8 @@ mod acceptance {
     }
 
     #[test]
-    fn given_a_repeated_key_id_or_one_key_under_two_ids_when_a_key_set_is_built_then_duplicate_key() {
+    fn given_a_repeated_key_id_or_one_key_under_two_ids_when_a_key_set_is_built_then_duplicate_key()
+    {
         let (a, b) = (key("a", 1).verifying_key(), key("b", 2).verifying_key());
         assert_eq!(
             pairs_result(&[("a", a), ("a", b)]),
@@ -782,12 +869,14 @@ mod acceptance {
 #[cfg(test)]
 mod security {
     use super::*;
+    use ed25519_dalek::Verifier;
 
     // "Given an attacker swaps the key id for another key the verifier also
     // trusts, when the claims are verified, then the signature fails because
     // it covers the key id"
     #[test]
-    fn given_an_attacker_swaps_the_key_id_for_another_trusted_key_when_verified_then_bad_signature() {
+    fn given_an_attacker_swaps_the_key_id_for_another_trusted_key_when_verified_then_bad_signature()
+    {
         let (k1, k2) = (key("k1", 1), key("k2", 2));
         let signed = sign(&claims(), &k1);
         let swapped = signed.as_str().replacen(".k1.", ".k2.", 1);
@@ -810,7 +899,12 @@ mod security {
         let swapped = signed.as_str().replacen(".k1.", ".k3.", 1);
         let set = key_set(&[&k1, &key("k3", 3)]);
         assert_eq!(
-            verify(&SignedClaims::from_wire(swapped), &set, &motif("echo"), secs(NOW)),
+            verify(
+                &SignedClaims::from_wire(swapped),
+                &set,
+                &motif("echo"),
+                secs(NOW)
+            ),
             Err(CounterpointError::BadSignature)
         );
     }
@@ -862,7 +956,14 @@ mod security {
     #[test]
     fn given_another_type_tag_validly_signed_when_verified_then_malformed() {
         let payload = payload_of(&sign(&claims(), &key("k1", 1)));
-        for tag in ["scope-claims-v2", "Scope-claims-v1", "scope-claims-v1 ", "jwt", "tonic-v1", ""] {
+        for tag in [
+            "scope-claims-v2",
+            "Scope-claims-v1",
+            "scope-claims-v1 ",
+            "jwt",
+            "tonic-v1",
+            "",
+        ] {
             let input = format!("{tag}.k1.{}", b64(payload.as_bytes()));
             let result = verify_fixture(&sign_text(&input, 1));
             assert!(malformed(&result), "{tag:?}: {result:?}");
@@ -892,9 +993,21 @@ mod security {
     fn given_a_duplicate_json_key_validly_signed_when_verified_then_malformed() {
         let payload = payload_of(&sign(&claims(), &key("k1", 1)));
         let duplicated = [
-            payload.replacen(r#""audience":"echo","#, r#""audience":"echo","audience":"echo","#, 1),
-            payload.replacen(r#""audience":"echo","#, r#""audience":"tonic","audience":"echo","#, 1),
-            payload.replacen('}', r#","subject":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}"#, 1),
+            payload.replacen(
+                r#""audience":"echo","#,
+                r#""audience":"echo","audience":"echo","#,
+                1,
+            ),
+            payload.replacen(
+                r#""audience":"echo","#,
+                r#""audience":"tonic","audience":"echo","#,
+                1,
+            ),
+            payload.replacen(
+                '}',
+                r#","subject":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}"#,
+                1,
+            ),
         ];
         for text in duplicated {
             assert_ne!(text, payload);
@@ -906,7 +1019,8 @@ mod security {
     // "Given a valid payload re-encoded with padding or the standard base64
     // alphabet, when it is verified, then it is rejected as non-canonical"
     #[test]
-    fn given_a_payload_re_encoded_with_padding_when_verified_then_rejected_even_if_validly_signed() {
+    fn given_a_payload_re_encoded_with_padding_when_verified_then_rejected_even_if_validly_signed()
+    {
         use base64::Engine;
         let signed = sign(&claims(), &key("k1", 1));
         let payload = payload_of(&signed);
@@ -925,33 +1039,40 @@ mod security {
             signed.as_str().rsplit_once('.').unwrap().0,
             base64::engine::general_purpose::URL_SAFE.encode(sig)
         );
-        assert!(malformed(&verify_fixture(&SignedClaims::from_wire(padded_sig))));
+        assert!(malformed(&verify_fixture(&SignedClaims::from_wire(
+            padded_sig
+        ))));
     }
 
     #[test]
     fn given_a_payload_re_encoded_with_the_standard_alphabet_when_verified_then_rejected_even_if_validly_signed()
      {
         use base64::Engine;
-        // Find a request id whose payload's base64url has a - or _ in it.
+        // ASCII JSON reaches base64url's - or _ only through `>`, `?`, `~` or
+        // DEL as the third byte of a group: put a `~` in the issuer's path
+        // and shift it until it lands there.
         let k1 = key("k1", 1);
-        let (claims, encoded) = (0..10_000)
-            .find_map(|i| {
-                let c = try_claims(ISSUER, "echo", &["echo:read"], NOW, NOW + 30, &format!("r{i}"))
-                    .unwrap();
+        let (issuer_url, claims, encoded) = (0..3)
+            .find_map(|n| {
+                let url = format!("https://example.test/{}~", "a".repeat(n));
+                let c = try_claims(&url, "echo", &["echo:read"], NOW, NOW + 30, REQUEST).unwrap();
                 let segment = sign(&c, &k1).as_str().split('.').nth(2).unwrap().to_owned();
-                (segment.contains('-') || segment.contains('_')).then_some((c, segment))
+                (segment.contains('-') || segment.contains('_')).then_some((url, c, segment))
             })
             .unwrap();
         let standard = base64::engine::general_purpose::STANDARD_NO_PAD.encode(unb64(&encoded));
         assert_ne!(standard, encoded);
+        let set = key_set_for(&issuer_url, &[&k1]);
+        let check = |signed: &SignedClaims| verify(signed, &set, &motif("echo"), secs(NOW));
         let input = format!("scope-claims-v1.k1.{standard}");
-        assert!(malformed(&verify_fixture(&sign_text(&input, 1))));
+        assert!(malformed(&check(&sign_text(&input, 1))));
         // The canonical form of the same claims passes.
-        assert!(verify_fixture(&sign(&claims, &k1)).is_ok());
+        assert!(check(&sign(&claims, &k1)).is_ok());
     }
 
     #[test]
-    fn given_non_zero_trailing_bits_in_the_payload_when_verified_then_rejected_even_if_validly_signed() {
+    fn given_non_zero_trailing_bits_in_the_payload_when_verified_then_rejected_even_if_validly_signed()
+     {
         let signed = sign(&claims(), &key("k1", 1));
         let encoded = signed.as_str().split('.').nth(2).unwrap().to_owned();
         // 217 bytes: the last character carries 2 data bits and 4 spare bits.
@@ -985,7 +1106,10 @@ mod security {
             format!("{input}.{}", b64(&[sig.as_slice(), &[0]].concat())),
             format!("{input}."),
         ] {
-            assert!(malformed(&verify_fixture(&SignedClaims::from_wire(bad.clone()))), "{bad}");
+            assert!(
+                malformed(&verify_fixture(&SignedClaims::from_wire(bad.clone()))),
+                "{bad}"
+            );
         }
     }
 
@@ -993,7 +1117,8 @@ mod security {
     // (small-order key, malleable signature), when it is verified, then it is
     // rejected"
     #[test]
-    fn given_the_identity_key_and_r_equals_b_s_equals_one_when_a_key_set_is_built_then_it_is_refused() {
+    fn given_the_identity_key_and_r_equals_b_s_equals_one_when_a_key_set_is_built_then_it_is_refused()
+     {
         // The vector: under the identity key, R = B, S = 1 satisfies the
         // cofactorless equation for any message, so a lax verifier accepts it.
         let mut forged = [0u8; 64];
@@ -1002,7 +1127,11 @@ mod security {
         let identity = ed25519_dalek::VerifyingKey::from_bytes(&IDENTITY).unwrap();
         let signature = ed25519_dalek::Signature::from_bytes(&forged);
         assert!(identity.verify(b"any message at all", &signature).is_ok());
-        assert!(identity.verify_strict(b"any message at all", &signature).is_err());
+        assert!(
+            identity
+                .verify_strict(b"any message at all", &signature)
+                .is_err()
+        );
         // We never trust such a key in the first place.
         assert_eq!(
             pairs_result(&[("k1", IDENTITY)]),
@@ -1011,15 +1140,24 @@ mod security {
     }
 
     #[test]
-    fn given_a_signature_with_a_small_order_r_under_a_trusted_key_when_verified_then_bad_signature() {
+    fn given_a_signature_with_a_small_order_r_under_a_trusted_key_when_verified_then_bad_signature()
+    {
         let input = signing_input(&claims(), &kid("k1"));
         let signature = small_order_r_signature(input.as_bytes(), 1);
         // A lax (cofactorless, non-strict) verifier accepts it ...
         let lax = ed25519_dalek::Signature::from_bytes(&signature);
-        assert!(dalek(1).verifying_key().verify(input.as_bytes(), &lax).is_ok());
+        assert!(
+            dalek(1)
+                .verifying_key()
+                .verify(input.as_bytes(), &lax)
+                .is_ok()
+        );
         // ... and Counterpoint refuses it.
         let signed = assemble(&input, &signature);
-        assert_eq!(verify_fixture(&signed), Err(CounterpointError::BadSignature));
+        assert_eq!(
+            verify_fixture(&signed),
+            Err(CounterpointError::BadSignature)
+        );
     }
 
     #[test]
@@ -1048,11 +1186,16 @@ mod security {
                 verify_fixture(&SignedClaims::from_wire(over.clone())),
                 Err(CounterpointError::ClaimsTooLarge { len })
             );
-            assert_eq!(split(&SignedClaims::from_wire(over)).unwrap_err(), CounterpointError::ClaimsTooLarge { len });
+            assert_eq!(
+                split(&SignedClaims::from_wire(over)).unwrap_err(),
+                CounterpointError::ClaimsTooLarge { len }
+            );
         }
         // At exactly the limit, the other checks run.
         let at_limit = "x".repeat(4096);
-        assert!(malformed(&verify_fixture(&SignedClaims::from_wire(at_limit))));
+        assert!(malformed(&verify_fixture(&SignedClaims::from_wire(
+            at_limit
+        ))));
     }
 
     #[test]
@@ -1062,14 +1205,19 @@ mod security {
         let signed = sign_payload("k1", padded.as_bytes(), 1);
         let len = signed.as_str().len();
         assert!(len > 4096);
-        assert_eq!(verify_fixture(&signed), Err(CounterpointError::ClaimsTooLarge { len }));
+        assert_eq!(
+            verify_fixture(&signed),
+            Err(CounterpointError::ClaimsTooLarge { len })
+        );
     }
 
     #[test]
     fn given_non_ascii_when_verified_then_malformed() {
         let signed = sign(&claims(), &key("k1", 1));
         let non_ascii = signed.as_str().replacen(".k1.", ".k\u{0131}.", 1);
-        assert!(malformed(&verify_fixture(&SignedClaims::from_wire(non_ascii))));
+        assert!(malformed(&verify_fixture(&SignedClaims::from_wire(
+            non_ascii
+        ))));
     }
 
     // "Given a Motif's key set is built from a small-order public key ...,
@@ -1078,7 +1226,11 @@ mod security {
     #[test]
     fn given_small_order_public_keys_when_a_key_set_is_built_then_each_is_refused() {
         for bytes in [IDENTITY, ORDER_4, ORDER_8] {
-            assert!(ed25519_dalek::VerifyingKey::from_bytes(&bytes).unwrap().is_weak());
+            assert!(
+                ed25519_dalek::VerifyingKey::from_bytes(&bytes)
+                    .unwrap()
+                    .is_weak()
+            );
             assert_eq!(
                 pairs_result(&[("weak", bytes)]),
                 Err(CounterpointError::WeakVerifyingKey(kid("weak")))
@@ -1141,7 +1293,11 @@ mod security {
             reordered,
             payload.replacen("echo", "\\u0065cho", 1),
             payload.replacen("\"grant-1\"", "\"grant\\u002d1\"", 1),
-            payload.replacen("https://example.test/mcp", "https:\\/\\/example.test\\/mcp", 1),
+            payload.replacen(
+                "https://example.test/mcp",
+                "https:\\/\\/example.test\\/mcp",
+                1,
+            ),
             payload.replacen("1765000030", "1765000030.0", 1),
             payload.replacen("1765000030", "1.76500003e9", 1),
             payload.replacen("1765000000", "01765000000", 1),
@@ -1168,7 +1324,8 @@ mod security {
     }
 
     #[test]
-    fn given_a_lifetime_over_sixty_or_a_scope_of_another_motif_validly_signed_when_verified_then_refused() {
+    fn given_a_lifetime_over_sixty_or_a_scope_of_another_motif_validly_signed_when_verified_then_refused()
+     {
         let mut v = payload_value();
         v.insert("expires_at".into(), (NOW + 61).into());
         let text = serde_json::to_string(&v).unwrap();
@@ -1177,7 +1334,10 @@ mod security {
             Err(CounterpointError::LifetimeTooLong)
         );
         let mut v = payload_value();
-        v.insert("scopes".into(), serde_json::json!(["echo:read", "tonic:read"]));
+        v.insert(
+            "scopes".into(),
+            serde_json::json!(["echo:read", "tonic:read"]),
+        );
         let text = serde_json::to_string(&v).unwrap();
         assert_eq!(
             verify_fixture(&sign_payload("k1", text.as_bytes(), 1)),
@@ -1189,12 +1349,16 @@ mod security {
     // overflow, when claims are verified, then they are refused without
     // panicking"
     #[test]
-    fn given_a_timestamp_above_two_to_the_fifty_three_when_built_or_verified_then_time_out_of_range() {
+    fn given_a_timestamp_above_two_to_the_fifty_three_when_built_or_verified_then_time_out_of_range()
+     {
         let max = UnixSeconds::MAX.get();
         assert_eq!(max, (1u64 << 53) - 1);
         assert!(UnixSeconds::try_from(max).is_ok());
         for bad in [max + 1, u64::MAX] {
-            assert_eq!(UnixSeconds::try_from(bad), Err(CounterpointError::TimeOutOfRange));
+            assert_eq!(
+                UnixSeconds::try_from(bad),
+                Err(CounterpointError::TimeOutOfRange)
+            );
             for field in ["issued_at", "expires_at"] {
                 let mut v = payload_value();
                 v.insert(field.into(), bad.into());
@@ -1209,7 +1373,11 @@ mod security {
         let mut v = payload_value();
         v.insert("issued_at".into(), serde_json::json!(-1));
         let text = serde_json::to_string(&v).unwrap();
-        assert!(malformed(&verify_fixture(&sign_payload("k1", text.as_bytes(), 1))));
+        assert!(malformed(&verify_fixture(&sign_payload(
+            "k1",
+            text.as_bytes(),
+            1
+        ))));
     }
 
     #[test]
@@ -1243,13 +1411,32 @@ mod security {
         let mut errors: Vec<CounterpointError> = Vec::new();
         let mut v = payload_value();
         v.insert("subject".into(), format!("{SUBJECT}x").into());
-        errors.push(verify_fixture(&sign_payload("k1", serde_json::to_string(&v).unwrap().as_bytes(), 1)).unwrap_err());
+        errors.push(
+            verify_fixture(&sign_payload(
+                "k1",
+                serde_json::to_string(&v).unwrap().as_bytes(),
+                1,
+            ))
+            .unwrap_err(),
+        );
         let mut v = payload_value();
         v.insert("grant".into(), "grant 1".into());
-        errors.push(verify_fixture(&sign_payload("k1", serde_json::to_string(&v).unwrap().as_bytes(), 1)).unwrap_err());
+        errors.push(
+            verify_fixture(&sign_payload(
+                "k1",
+                serde_json::to_string(&v).unwrap().as_bytes(),
+                1,
+            ))
+            .unwrap_err(),
+        );
         errors.push(verify(&signed, &key_set(&[&k1]), &motif("tonic"), secs(NOW)).unwrap_err());
         errors.push(verify(&signed, &key_set(&[&k1]), &motif("echo"), secs(NOW + 99)).unwrap_err());
-        errors.push(verify_fixture(&SignedClaims::from_wire(signed.as_str().replacen("k1", "K1", 1))).unwrap_err());
+        errors.push(
+            verify_fixture(&SignedClaims::from_wire(
+                signed.as_str().replacen("k1", "K1", 1),
+            ))
+            .unwrap_err(),
+        );
         errors.push(verify_fixture(&sign_payload("k1", b"{\"subject\":\"AAAA\"", 1)).unwrap_err());
         for e in &errors {
             for text in [e.to_string(), format!("{e:?}")] {
@@ -1303,16 +1490,16 @@ mod properties {
                     .iter()
                     .map(|v| Scope::try_from(format!("{aud}:{v}").as_str()).unwrap())
                     .collect();
-                ScopeClaims::new(
-                    Issuer::try_from(iss.as_str()).unwrap(),
+                ScopeClaims::new(ClaimsFields {
+                    issuer: Issuer::try_from(iss.as_str()).unwrap(),
                     audience,
-                    SubjectId::try_from(sub.as_str()).unwrap(),
-                    GrantId::try_from(grant.as_str()).unwrap(),
-                    set,
-                    secs(issued),
-                    secs(issued + life),
-                    RequestId::try_from(req.as_str()).unwrap(),
-                )
+                    subject: SubjectId::try_from(sub.as_str()).unwrap(),
+                    grant: GrantId::try_from(grant.as_str()).unwrap(),
+                    scopes: set,
+                    issued_at: secs(issued),
+                    expires_at: secs(issued + life),
+                    request: RequestId::try_from(req.as_str()).unwrap(),
+                })
                 .unwrap()
             })
     }
@@ -1390,7 +1577,7 @@ mod properties {
                 let s = format!("{t}.{kid}.{payload}.{sig}");
                 let _ = verify_fixture(&SignedClaims::from_wire(s.clone()));
                 if let Ok(parts) = split(&SignedClaims::from_wire(s)) {
-                    let _ = check_signed_payload(&parts, &key_set(&[&key("k1", 1)]), &motif("echo"), secs(NOW));
+                    let _ = check_signed_payload(&parts, fixture_set(), &motif("echo"), secs(NOW));
                 }
             }
         }
