@@ -35,8 +35,9 @@ The Worker stories share `edge/workers/motif-fugue`, so they run one after anoth
 
 | Id | Title | Tier | Depends on |
 | --- | --- | --- | --- |
-| FUG-0001 | Publishing core: Blocks, Posts, Notes, Responses, the Disposition policy, featuring, Reactions, Votes, the Feed cursor and retention | top | CTR-0001, ANT-0001 (both change `Cargo.lock`) |
-| FUG-0002 | `fugue-wasm` and the TS binding the Worker uses | mid (top plan review) | FUG-0001, CTR-0003, MOT-0001 |
+| FUG-0001 | Publishing core: Blocks, the Markdown subset, Posts, Notes, the Post index and the public frame | top | CTR-0001, ANT-0001 (both change `Cargo.lock`) |
+| FUG-0013 | Publishing core for readers' words: Responses, the Disposition policy, featuring, limits, Reactions, Votes, the Feed cursor and retention | top | FUG-0001 |
+| FUG-0002 | `fugue-wasm` and the TS binding the Worker uses | mid (top plan review) | FUG-0001, FUG-0013, CTR-0003, MOT-0001 |
 | FUG-0003 | Fugue Worker: reading Tools over signed Post versions and the Post index | top | FUG-0002, MOT-0001 |
 | FUG-0004 | Publish command for Posts: validated, signed, idempotent; staging then production | top | FUG-0003, TON-0003, INFRA-0004 |
 | FUG-0005 | Responses, Reactions and Votes under `fugue:respond` | top | FUG-0004 |
