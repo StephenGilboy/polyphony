@@ -252,7 +252,10 @@ async function newContext(browser: Browser, site: Site, mode: Mode, scripts: boo
     reducedMotion: "no-preference",
     serviceWorkers: "block",
     javaScriptEnabled: scripts,
-    storageState: { cookies: [], origins: [{ origin: ORIGIN, localStorage: [{ name: site.accentStorageKey, value: mode.accent }] }] },
+    // Firefox seeds localStorage by loading the origin with script, which
+    // never finishes when JavaScript is off; and with JavaScript off no
+    // accent script runs to read it, so the no-JS context gets none.
+    ...(scripts ? { storageState: { cookies: [], origins: [{ origin: ORIGIN, localStorage: [{ name: site.accentStorageKey, value: mode.accent }] }] } } : {}),
   });
 }
 
