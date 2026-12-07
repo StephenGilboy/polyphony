@@ -6,12 +6,15 @@
 //! `signing.rs`'s.
 
 use std::collections::BTreeMap;
+use std::collections::btree_map::Entry;
 
 use crate::claims::{Issuer, ScopeClaims, UnixSeconds};
 use crate::error::CounterpointError;
 use crate::ids::{GrantId, MotifId, RequestId, SubjectId, ToolName};
 use crate::manifest::{ToolManifest, ToolSpec};
 use crate::scope::ScopeSet;
+use crate::version::CONTRACT_VERSION;
+use crate::visibility::visible_in;
 
 /// How long claims for a call live, in seconds.
 pub const CLAIM_LIFETIME_SECS: u64 = 30;
@@ -60,7 +63,11 @@ pub fn motif_for_binding(name: &str) -> Result<MotifId, CounterpointError> {
     Ok(motif)
 }
 
-/// Stub.
+/// Bound Motifs: the Motifs Cadence can route to, each with the one Tool
+/// manifest it accepted for that Motif id.
+///
+/// Built Motif by Motif through [`BoundMotifs::accept_manifest`]; a refused
+/// manifest skips that Motif and leaves the others bound (D-60).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct BoundMotifs {
     motifs: BTreeMap<MotifId, ToolManifest>,
@@ -82,33 +89,101 @@ pub struct CallContext {
 }
 
 impl BoundMotifs {
-    /// Stub.
+    /// No Motif bound.
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// Stub.
+    /// Binds `manifest` to the Motif id `binding` (from
+    /// [`motif_for_binding`]), refusing, in this order:
+    /// - a manifest for another Motif (`ManifestMotifMismatch`);
+    /// - a Contract version not compatible with [`CONTRACT_VERSION`]
+    ///   (`IncompatibleContract`);
+    /// - a Motif id already bound (`MotifAlreadyBound`).
+    ///
+    /// A refusal changes nothing. A manifest whose Tools sit under another
+    /// Motif's name never gets here: [`ToolManifest`] refuses it
+    /// (`ToolOutsideMotif`).
     pub fn accept_manifest(
         &mut self,
-        _binding: MotifId,
-        _manifest: ToolManifest,
+        binding: MotifId,
+        manifest: ToolManifest,
     ) -> Result<(), CounterpointError> {
-        Ok(())
+        if manifest.motif() != &binding {
+            return Err(CounterpointError::ManifestMotifMismatch {
+                binding,
+                manifest: manifest.motif().clone(),
+            });
+        }
+        if !manifest.contract().is_compatible_with(&CONTRACT_VERSION) {
+            return Err(CounterpointError::IncompatibleContract {
+                motif: binding,
+                theirs: *manifest.contract(),
+                ours: CONTRACT_VERSION,
+            });
+        }
+        match self.motifs.entry(binding) {
+            Entry::Occupied(bound) => {
+                Err(CounterpointError::MotifAlreadyBound(bound.key().clone()))
+            }
+            Entry::Vacant(free) => {
+                free.insert(manifest);
+                Ok(())
+            }
+        }
     }
 
-    /// Stub.
+    /// The accepted manifests, in Motif id order.
     pub fn manifests(&self) -> impl Iterator<Item = &ToolManifest> {
         self.motifs.values()
     }
 
-    /// Stub.
-    pub fn visible_tools(&self, _scopes: &ScopeSet) -> Vec<&ToolSpec> {
-        Vec::new()
+    /// The Tools of the accepted manifests whose required Scope `scopes`
+    /// allows, sorted by Tool name: the same filter as
+    /// [`crate::visible_tools`].
+    pub fn visible_tools(&self, scopes: &ScopeSet) -> Vec<&ToolSpec> {
+        visible_in(self.motifs.values(), scopes)
     }
 
-    /// Stub.
+    /// Routes a Tool call: the bound Motif a Tool belongs to (the part of its
+    /// name before the dot, D-17) and the Tool's spec from that Motif's
+    /// accepted manifest. Both lookups are exact.
+    ///
+    /// A Tool whose Motif is not bound and a Tool the bound Motif's manifest
+    /// doesn't list get the same refusal, `UnknownTool`, so the answer
+    /// doesn't tell which Motifs are bound.
+    ///
+    /// ```
+    /// use counterpoint::{BoundMotifs, CounterpointError, MotifId, ToolManifest, ToolName};
+    ///
+    /// let manifest = ToolManifest::from_json(&format!(
+    ///     r#"{{"motif":"echo","contract":"{}","tools":[
+    ///         {{"name":"echo.say","description":"Say.","input_schema":{{"type":"object"}},"required_scope":"echo:read"}}]}}"#,
+    ///     counterpoint::CONTRACT_VERSION,
+    /// ))
+    /// .unwrap();
+    /// let echo = MotifId::try_from("echo").unwrap();
+    /// let mut motifs = BoundMotifs::new();
+    /// motifs.accept_manifest(echo.clone(), manifest).unwrap();
+    ///
+    /// let (motif, spec) = motifs.route(&ToolName::try_from("echo.say").unwrap()).unwrap();
+    /// assert_eq!((motif, spec.required_scope().as_str()), (&echo, "echo:read"));
+    ///
+    /// let unknown = ToolName::try_from("tonic.ask").unwrap();
+    /// assert_eq!(motifs.route(&unknown), Err(CounterpointError::UnknownTool(unknown.clone())));
+    /// ```
     pub fn route(&self, tool: &ToolName) -> Result<(&MotifId, &ToolSpec), CounterpointError> {
-        Err(CounterpointError::UnknownTool(tool.clone()))
+        let unknown = || CounterpointError::UnknownTool(tool.clone());
+        let (motif, manifest) = self
+            .motifs
+            .get_key_value(tool.motif())
+            .ok_or_else(unknown)?;
+        let spec = manifest
+            .tools()
+            .iter()
+            .find(|spec| spec.name() == tool)
+            .ok_or_else(unknown)?;
+        Ok((motif, spec))
     }
 
     /// Stub.
