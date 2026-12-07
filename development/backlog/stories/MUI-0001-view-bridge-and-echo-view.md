@@ -42,7 +42,7 @@ tasks:
 ---
 
 ## Intent
-Give every Motif one safe, tested way to show a view, proven on Echo, so Tonic, Job Ranker and private Motifs start from a template that is already locked down (D-62, D-63).
+Give every Motif one safe, tested way to show a view, proven on Echo, so Tonic, Arpeggio and private Motifs start from a template that is already locked down (D-62, D-63).
 
 ## Notes
 - Research (D-42): the MCP Apps spec's View protocol and its SDK (`@modelcontextprotocol/ext-apps`): current version, size, advisories, and whether its App class can be used without its framework examples. Hosts' default CSP and theme variables.

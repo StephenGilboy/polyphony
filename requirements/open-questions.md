@@ -4,13 +4,13 @@ Each question has a default the plan follows until it's answered, and the storie
 
 | Id | Question | Default until answered | Blocks |
 | --- | --- | --- | --- |
-| OQ-01 | How does Overture's browser chat reach the Tools? Must a chat Visitor verify an email first? | Overture's backend is an MCP client of Cadence over a service binding, using its own service Grant limited to the Public scope. Chat Visitors pass Turnstile but don't give an email. Chat is rate-limited per visitor and capped by D-13. | OVT-0003 |
-| OQ-02 | Which models go in the chat dropdown, and can non-Workers-AI models actually be called or only shown? | One Workers AI model selected by default; others shown but disabled with "connect your own client to use this model". No paid third-party calls. | OVT-0003 |
+| OQ-01 | How does Overture's browser chat reach the Tools? Must a chat Visitor verify an email first? | **Answered by D-82 (proposed 2026-12-06):** through Cadence's `PublicChat` entrypoint, fixed to the Public scope; no email, Turnstile per session (D-83). Closes when Stephen accepts D-82. | none (D-82 is followed) |
+| OQ-02 | Which models go in the chat dropdown, and can non-Workers-AI models actually be called or only shown? | **Closed: D-85** (Stephen, 2026-12-06): two to four Workers AI models are selectable; other providers are shown, disabled. | none |
 | OQ-03 | How long does a Grant last? | 30 days for Visitors; 30 days for the Owner, since each new Owner Grant needs a TOTP code and a shorter life limits a stolen refresh token (D-34). Access tokens 1 hour; Sign-in links 15 minutes, single use. | FER-0001 |
 | OQ-04 | Which service sends the Sign-in link? | Cloudflare Email Service (Email Sending, public beta, Workers binding, needs Workers Paid). Send from `access@stephengilboy.com`; restrict the binding with `allowed_sender_addresses`. | FER-0003 |
 | OQ-05 | Where are rate limits enforced, and on what keys? | Fermata limits link requests per email and per IP; Cadence limits calls per Grant; both with the Workers Rate Limiting binding; numbers in config outside the repo (D-06). | FER-0003, CAD-0004 |
 | OQ-06 | How do private Motif repos get a pinned Counterpoint? | Rust: a git dependency on Polyphony at tag `counterpoint-vX.Y.Z`. TS: the `@polyphony/counterpoint` tarball attached to the same GitHub release. No registry publishing until there's a reason. | First private Motif |
-| OQ-07 | Which private Motif comes first? | Not decided; Job Ranker's write Tools are the first Private scope either way. | None yet |
+| OQ-07 | Which private Motif comes first? | Not decided; Arpeggio's Board Tools (D-72) are the first Private scope either way. | None yet |
 | OQ-08 | Can Polyphony's Workers own their paths on `stephengilboy.com` while the rest of the host is served by something else, given Cloudflare's precedence between Custom Domains and routes? | **Closed: D-44** (INFRA-0001's run, 2026-12-07). Yes: prefix routes, each Worker refusing paths it doesn't own; no `mcp.` fallback. | none |
 | OQ-09 | What does Fermata keep about a Visitor, for how long, and what does a privacy note say? | **Closed: D-39.** | none |
 | OQ-10 | What may Tonic say? Where does its material come from? | **Answered by D-50 and D-51 (Stephen, 2026-12-06); mechanics proposed in D-48 and D-49.** Closes when Stephen accepts D-48. | TON-0001 |
