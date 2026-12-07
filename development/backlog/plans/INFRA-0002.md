@@ -236,3 +236,17 @@ Security and acceptance first. All offline, in `development/scripts/tests/infra/
 
 ## Plan review
 <!-- The Plan reviewer writes here: round, verdict (APPROVE / CHANGES / ESCALATE), numbered findings, date. Keep earlier rounds. -->
+
+### Round 1: CHANGES (2026-12-07)
+Survey: `origin/main` is now 70205f5 (OVT, D-80..D-89), plus the plan's sources. Spot-checked OpenTofu `v1.13/version/VERSION` (1.13.11) and the provider CHANGELOG (5.30.0, 2026-12-04, turnstile and `zone_setting` breaking changes): both match. Intent, approach, paths, abuse cases and the test plan are sound. Q1-Q3 each have a defensible default, so none goes to Stephen before build.
+
+1. **Decision number.** Unmerged branch `claude/project-thread-fsyi6a` (Antiphon) already takes D-90..D-99. Fix: use **D-100**; whichever merges second renumbers.
+2. **Turnstile collides with OVT-0007.** OVT-0007 declares "its Turnstile widget" in OpenTofu, and `polyphony-turnstile-production` names no component (D-46 says component = the Worker). Fix: ship the `turnstile` module with tests and call it from no root; consumers (OVT-0007, Fermata) instantiate `polyphony-<component>-<environment>`. Add OVT-0007 (Turnstile, Rate Limiting, DO) to "Later stories" and update `main`'s commit.
+3. **Turn Q1-Q3 into defaults**, recorded in Risks and pr-notes:
+   - Q1: yes. Merge on stubs (INFRA-0001 pattern). List the live lines as pending in pr-notes, and file an FU making them acceptance for INFRA-0004's first approved run.
+   - Q2: option (a). The `drift` environment holds the per-root read-only R2 credential and passphrase. This only spells out D-47's "scheduled job with read-only tokens", and D-100 records it as PROPOSED (D-20 gates the merge, not the build).
+   - Q3: the email module is built and tested, and no root calls it. Production sending belongs to the human-gated email-domain onboarding and FER-0003 (OQ-04). File an FU to ask there, and note that staging capture can likely live on `staging.`, which is Polyphony's own.
+4. **Honest risk for Q2.** Once INFRA-0005 and TON-0003 land, the decrypted state holds the Access service-token secret and the KV write token. So `drift` can read secrets without an approval. Fix: say so in Risks and D-100. Mitigation: `drift` allows `main` only, and INFRA-0004's policy lets only the drift workflow name it. The FU must also amend INFRA-0004's "no secrets beyond this" row.
+5. **Close the reviewer's-call items.** Use follow-ups, not edits to INFRA-0004 and INFRA-0005's story files. Keep `polyphony-tfstate-<root>-readonly`: API tokens are outside D-46's list and the gate rule, and `polyphony-drift-readonly` is the precedent.
+
+Suggestions: consider taking FU-001 here (the new `infra` step is its natural home). To let this PR merge without waiting for Stephen, D-100's (c)/(d) could move to INFRA-0004's plan, with (a)/(e) kept as security lines.
