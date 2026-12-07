@@ -41,7 +41,7 @@ Cloudflare may disable a token whose secret is reported as leaked and refuses to
 
 1. `development/scripts/infra/access-rotate.sh <ci|owner> --leaked` (it refuses `--grace`), PR, apply.
 2. If the token is still disabled after the apply, run the apply again (the first leak drill records which is needed; FU-153).
-3. If the PR can't wait, rotate in the dashboard, then open the matching `--leaked` PR at once so the drift check goes green again.
+3. If the PR can't wait, rotate in the dashboard, then open the matching `--leaked` PR at once so the drift check goes green again. A dashboard rotation has already moved the token's `client_secret_version` on the account, so the command's committed value + 1 may rotate a second time or merely match: in that PR, set the token's entry in `access_secret_versions` to the account's value (the drift plan shows it as the value the apply would change), so the apply rotates nothing more. The first leak drill confirms this (FU-153).
 4. Then the Owner re-reads his pair, and CI picks its new secret up on its next run.
 
 To switch a token off without rotating it (for example the owner token while it is unused), add it to `access_disabled_tokens` in `infra/roots/staging/terraform.tfvars` in a PR; that is not the response to a leak.

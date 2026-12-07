@@ -149,7 +149,8 @@ output "access_team_domain" {
 }
 
 output "access_strict_service_token_auth" {
-  value = module.access.strict_service_token_auth
+  description = "The account-wide strict service token setting; reported by the Access check, not required (Q3)."
+  value       = module.access.strict_service_token_auth
 }
 
 output "access_tokens" {

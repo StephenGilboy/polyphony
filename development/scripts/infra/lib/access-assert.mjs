@@ -99,24 +99,28 @@ export function assertAccess(facts, { now = Date.now(), drift = false, renewing 
   if (ours.length > 1) findings.push(`more than one application is named ${names.application} on ${host}: ${ours.map((a) => a.id).join(", ")}; only one can be Polyphony's`);
   const oursId = ours.length === 1 ? ours[0].id : null;
 
+  // Non-failing lines give counts only: the plan's log is public (D-06), so
+  // another application's or token's name or id appears only on a FAIL line.
+  let partlyRead = 0;
   for (const a of facts.applications ?? []) {
     if (a.id === oursId) continue;
     const label = `application ${a.name} (${a.id})`;
     for (const d of a.domains ?? []) {
       for (const h of [host, prod].filter(Boolean)) if (hostCovers(d, h)) findings.push(`${label} covers ${h} (${d}); only Polyphony's own application may cover the staging host, and none the production host`);
     }
+    let inline = false;
     for (const p of a.policies ?? []) {
       const full = reusable.get(p.id);
-      if (!full) report.push(`${label} policy ${p.name ?? ""} (${p.id}): an application-only policy; its tag selectors aren't readable through the provider (FU-159)`);
+      if (!full) inline = true;
       const why = [...new Set((full ?? p).include?.flatMap((r) => admits(r)) ?? [])];
       if (why.length && p.decision !== "deny") findings.push(`${label} policy ${p.name ?? p.id} admits ${why.join(", ")}: Polyphony's staging tokens must grant nothing outside its own application`);
     }
+    if (inline) partlyRead++;
   }
+  if (partlyRead) report.push(`${partlyRead} other application${partlyRead === 1 ? " has" : "s have"} application-only policies; their tag selectors aren't readable through the provider (FU-159)`);
 
-  for (const t of tokens) {
-    if (ourTokenNames.has(t.name)) continue;
-    if (t.tags?.[tag.key] === tag.value) report.push(`service token ${t.name} (${t.id}) is tagged ${tag.key}=${tag.value} but not admitted: Polyphony's policy includes its own tokens by id`);
-  }
+  const tagged = tokens.filter((t) => !ourTokenNames.has(t.name) && t.tags?.[tag.key] === tag.value).length;
+  if (tagged) report.push(`${tagged} other service token${tagged === 1 ? " is" : "s are"} tagged ${tag.key}=${tag.value} but not admitted: Polyphony's policy includes its own tokens by id`);
 
   const days = Number(facts.expiry_warning_days);
   for (const key of LIVE) {

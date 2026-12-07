@@ -107,7 +107,8 @@ test("security: given a token outside ours tagged environment=staging, it is rep
   f.tokens.push({ id: "0".repeat(30) + "ff", name: "a-robot", expires_at: at(300), tags: { environment: "staging" } });
   const { findings, report } = run(f);
   assert.deepEqual(findings, []);
-  assert.ok(report.some((r) => /a-robot.*tagged environment=staging.*not admitted/.test(r)), report.join("\n"));
+  assert.ok(report.some((r) => /^1 other service token is tagged environment=staging but not admitted/.test(r)), report.join("\n"));
+  assert.ok(!report.some((r) => /a-robot|0{30}ff/.test(r)), `a non-failing line names another token: ${report.join("\n")}`);
 });
 
 test("security: given an application policy the provider shows without tag selectors, it is reported as not fully read", () => {
@@ -115,7 +116,34 @@ test("security: given an application policy the provider shows without tag selec
   f.applications.push(other([{ id: "inline-1", name: "inline", decision: "allow", include: [rule()] }]));
   const { findings, report } = run(f);
   assert.deepEqual(findings, []);
-  assert.ok(report.some((r) => /inline-1.*tag selectors aren't readable/.test(r)), report.join("\n"));
+  assert.ok(report.some((r) => /^1 other application has application-only policies.*tag selectors aren't readable.*FU-159/.test(r)), report.join("\n"));
+  assert.ok(!report.some((r) => /someone-else|app-other|inline/.test(r)), `a non-failing line names another application: ${report.join("\n")}`);
+});
+
+test("security: the non-failing lines (report and warnings) give counts and never name or identify another application, policy or token (D-06: the logs are public)", () => {
+  const f = facts();
+  f.applications.push({ id: "app-a", name: "secret-app-a", domains: ["a.other.test"], policies: [{ id: "pol-a1", name: "pol-name-a1", decision: "allow", include: [rule()] }, { id: "pol-a2", name: "pol-name-a2", decision: "allow", include: [rule()] }] });
+  f.applications.push({ id: "app-b", name: "secret-app-b", domains: ["b.other.test"], policies: [{ id: "pol-b1", name: "pol-name-b1", decision: "allow", include: [rule()] }] });
+  f.tokens.push({ id: "tok-x", name: "secret-token-x", expires_at: at(300), tags: { environment: "staging" } });
+  f.tokens.push({ id: "tok-y", name: "secret-token-y", expires_at: at(300), tags: { environment: "staging" } });
+  f.tokens.push({ id: "tok-z", name: "secret-token-z", expires_at: at(300), tags: { environment: "prod" } });
+  for (const drift of [true, false]) {
+    const { findings, warnings, report } = run(f, { drift });
+    assert.deepEqual(findings, []);
+    const lines = [...report, ...warnings].join("\n");
+    assert.doesNotMatch(lines, /secret-|app-a|app-b|pol-|tok-/);
+    assert.match(lines, /2 other applications have application-only policies/);
+    assert.match(lines, /2 other service tokens are tagged environment=staging but not admitted/);
+  }
+});
+
+test("security: a FAIL line still names the other application it is about", () => {
+  const f = facts();
+  f.applications.push(other([{ id: "inline-1", name: "inline", decision: "allow", include: [rule({ any_valid_service_token: true })] }]));
+  const { findings, report } = run(f);
+  assert.equal(findings.length, 1, findings.join("\n"));
+  assert.match(findings[0], /application someone-else \(app-other\)/);
+  assert.ok(!report.some((r) => /someone-else|app-other/.test(r)), report.join("\n"));
 });
 
 test("security: given a token expiring 29 days out with a 30-day window, the drift check fails; 31 days out passes", () => {
