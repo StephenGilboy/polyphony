@@ -114,9 +114,11 @@ pub fn intake(vocabulary: &Vocabulary, json: &str) -> Result<Intake, Vec<Contact
     }
 }
 
-/// The fixed sentence of every Acknowledgement.
+/// The fixed sentence of every Acknowledgement. It names no one: whoever
+/// deploys Antiphon is the Owner, and the code carries no Owner's name
+/// (D-104).
 pub const DELIVERED: &str =
-    "Your Message was delivered. Stephen reads every Message; no reply time is promised.";
+    "Your Message was delivered. A person reads every Message; no reply time is promised.";
 
 /// The fixed answer to a send. It depends on the Category and the reference
 /// only, so every sender gets the same answer whatever Triage, standing or
@@ -182,7 +184,7 @@ pub fn elicitation_schema(category: &Category, prefill: Option<&Message>) -> Val
     put(
         "reply_to",
         json!({"type": "string",
-               "title": "How should Stephen reply? An email address or an https link",
+               "title": "Where should a reply go? An email address or an https link",
                "maxLength": MAX_LINK_BYTES}),
         prefill
             .and_then(|m| m.reply_to())

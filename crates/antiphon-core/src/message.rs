@@ -1,4 +1,4 @@
-//! Messages: what a sender wants Stephen to know, checked; the duplicate
+//! Messages: what a sender wants the Owner to know, checked; the duplicate
 //! key; the Message hash a confirmation claim binds.
 
 use std::fmt;

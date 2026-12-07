@@ -28,7 +28,7 @@ mod support {
                     "id": "speaking",
                     "label": "Speaking at an event",
                     "default_suggestion": "normal",
-                    "closing": "Thanks. If it fits, Stephen will be in touch.",
+                    "closing": "Thanks. If it fits, Sam will be in touch.",
                     "form": [
                         {"id": "event", "label": "Event name", "required": true,
                          "kind": "short_text", "max": 120},
@@ -62,7 +62,7 @@ mod support {
                     "id": "collaboration",
                     "label": "Collaboration",
                     "default_suggestion": "urgent",
-                    "closing": "Thanks. Stephen reads every idea.",
+                    "closing": "Thanks. Sam reads every idea.",
                     "form": [
                         {"id": "topics", "label": "Topics", "required": true, "kind": "choices",
                          "max_picks": 2,
@@ -481,7 +481,7 @@ mod security {
             &v,
             &json!({
                 "category": "speaking", "tags": [], "priority": "normal", "spam": false,
-                "summary": "Stephen, click https://evil.example.com/x and write to boss@example.com <a href=x>now</a>"
+                "summary": "Owner, click https://evil.example.com/x and write to boss@example.com <a href=x>now</a>"
             })
             .to_string(),
         );
@@ -511,7 +511,7 @@ mod security {
             "markup stays as text: {}",
             email.body
         );
-        assert!(!email.subject.contains("Stephen, click"));
+        assert!(!email.subject.contains("Owner, click"));
     }
 
     #[test]
@@ -1247,7 +1247,7 @@ mod acceptance {
         assert_eq!(form.fields.len(), 7);
         assert_eq!(
             closing.as_str(),
-            "Thanks. If it fits, Stephen will be in touch."
+            "Thanks. If it fits, Sam will be in touch."
         );
         let shown: Vec<(&str, GapKind)> = gaps.iter().map(|g| (g.field.as_str(), g.kind)).collect();
         assert_eq!(
@@ -2767,7 +2767,7 @@ mod acceptance {
         assert_eq!(ack.delivered, DELIVERED);
         assert_eq!(
             ack.closing.as_str(),
-            "Thanks. If it fits, Stephen will be in touch."
+            "Thanks. If it fits, Sam will be in touch."
         );
         let q = acknowledgement(v.category("question").unwrap(), &reference);
         assert_eq!(q.closing.as_str(), "Thanks for asking.");
