@@ -20,6 +20,7 @@ paths:
   - GLOSSARY.md
   - crates/counterpoint/src/claims.rs
   - crates/counterpoint/src/calls.rs
+  - crates/counterpoint/src/signing.rs
   - crates/counterpoint/tests/calls_behaviour.rs
   - crates/counterpoint/tests/claims_behaviour.rs
   - crates/counterpoint/tests/schema_export.rs
