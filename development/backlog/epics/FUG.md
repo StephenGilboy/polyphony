@@ -14,7 +14,7 @@ It is the second Motif a Visitor can write to (after Antiphon), the first whose 
 - **Agents follow along (D-116).** `fugue.latest` with a Feed cursor; Atom and JSON Feed for everything else. Push waits for Cadence streams (FU-173).
 - **Hybrid (D-117).** Overture serves `/posts`, `/notes` and the feeds as pages with Markdown twins, read through a read-only PublicChat method. No comment box: "answer with your agent" or "answer in the chat". MCP App views for the post and Stephen's responses list.
 - **Personal data, kept briefly (D-118).** Dropped text is never kept; the rest is purged on a schedule; Forget me reaches Fugue.
-- **Non-commercial (D-119).** Posts and Notes are CC BY-NC 4.0; every answer, page and feed says so; robots.txt carries Content Signals with `ai-train=no`.
+- **Non-commercial (D-119, D-130).** Posts and Notes are CC BY-NC-SA 4.0; every answer, page and feed says so; robots.txt carries Content Signals with `ai-train=no`.
 
 ## How a Response flows
 
@@ -70,7 +70,7 @@ Public, `fugue:respond` (never in the chat model Scope set):
 | `fugue.my_responses` | none | the caller's own Responses: Post, sent, received or seen; refused for the shared chat Subject |
 | `fugue.withdraw` | a Response reference from `my_responses` | deletes it, unfeaturing first; refused for the shared chat Subject |
 
-Every public answer carries the Content licence and the open-source line (D-119, D-75's mechanics).
+Every public answer carries the Content licence and the Source line (D-119, D-130, D-75's mechanics).
 
 Private (Owner only, D-115):
 
@@ -95,7 +95,7 @@ B15 (reader to Fugue) and B16 (Fugue to every Visitor), both added to `developme
 - Workers AI Llama Guard 3 (`@cf/meta/llama-guard-3-8b`): a safety classifier for prompts and responses that answers safe or unsafe with violated categories. https://developers.cloudflare.com/workers-ai/models/llama-guard-3-8b/
 - Workers AI JSON mode (as Antiphon's epic): not guaranteed; a miss is Held, never Collected.
 - Cloudflare Content Signals Policy and managed robots.txt: `Content-Signal: search=yes, ai-input=yes, ai-train=no` in robots.txt, with AI crawler blocking on the zone. https://blog.cloudflare.com/content-signals-policy/ and https://developers.cloudflare.com/bots/additional-configurations/managed-robots-txt/
-- Creative Commons BY-NC 4.0. https://creativecommons.org/licenses/by-nc/4.0/
+- Creative Commons BY-NC-SA 4.0. https://creativecommons.org/licenses/by-nc-sa/4.0/
 - OWASP Top 10 for LLM Applications (prompt injection, excessive agency, improper output handling): the reason the moderation models get no Tools and featured text is labelled data.
 
 ## Not in this epic
