@@ -11,7 +11,7 @@ paths:
   - edge/workers/motif-antiphon/**
   - GLOSSARY.md
 depends_on: [ANT-0002, MOT-0001]
-decisions: [D-02, D-04, D-06, D-10, D-11, D-17, D-27, D-30, D-32, D-35, D-38, D-75, D-90, D-91, D-92, D-95, D-97, D-99]
+decisions: [D-02, D-04, D-06, D-10, D-11, D-17, D-27, D-30, D-32, D-35, D-38, D-75, D-82, D-90, D-91, D-92, D-95, D-97, D-99]
 blocked_by_oq: []
 acceptance:
   - "The Tool manifest is built in the domain from code: antiphon.intake, antiphon.send and antiphon.my_messages, each requiring antiphon:send, each with a closed input schema"
@@ -58,7 +58,7 @@ Let anyone connected with the Public scope tell Stephen what they want in a few 
 ## Notes
 - If Cadence can't pass elicitation through yet (FU-090), build the round trip against a test client and ship with every Message unconfirmed; the caps make that safe.
 - OQ-17 and OQ-18 have defaults (D-97, D-95); build to them; an answer from Stephen changes the plan, not the start.
-- Chat sends arrive through Overture's `PublicChat` entrypoint with its reserved chat Subject (D-82, proposed in the Overture planning); the survey checks how that landed.
+- Chat sends arrive through Overture's `PublicChat` entrypoint with its reserved chat Subject (D-82, OVT-0003); the survey checks how that was built.
 
 ## Out of scope
 Triage (ANT-0004), email (ANT-0005), the Owner's Tools (ANT-0006), the purge (ANT-0007), deploys (ANT-0008), Overture's send card (FU-091).

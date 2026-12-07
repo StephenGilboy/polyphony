@@ -51,13 +51,21 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | MUI-0002 The Motif status view | MUI-0001 and CAD-0008 merged |
 | unplaced | OPS-0001 Rotate Cadence's claim signing key without dropping calls | CAD-0002 merged |
 | unplaced | OPS-0002 Quarterly and on-advisory security research refresh | CAD-0002 merged |
+| unplaced | OVT-0001 Overture Worker, the home page and Markdown twins | INFRA-0001 and INFRA-0003 merged |
+| unplaced | OVT-0002 Agent discovery - llms.txt, AI Catalog and MCP Server Card | OVT-0001 and CAD-0003 (not yet written) merged |
+| unplaced | OVT-0003 Cadence's PublicChat entrypoint, fixed to the Public scope | CAD-0003 (not yet written), CAD-0004 (not yet written) and CTR-0005 (not yet written) merged |
+| unplaced | OVT-0004 The connection page, with Scopes and Tools read live | OVT-0001 and OVT-0003 merged |
+| unplaced | OVT-0005 Chat service - sessions, limits, the daily cap and the Tool loop | OVT-0003 merged |
+| unplaced | OVT-0006 Chat page - model picker, streaming and safe rendering | OVT-0005 merged |
+| unplaced | OVT-0007 Overture on staging and production, with live checks (human-gated) | OVT-0006, INFRA-0004, INFRA-0005, OPS-0003 and TON-0005 merged |
+| unplaced | OVT-0008 Motif UIs in the chat, as an MCP Apps host | OVT-0006 merged |
 | unplaced | TON-0001 Profile document - schema, validation, sources and section answers | MOT-0001 merged |
 | unplaced | TON-0002 Tonic Worker - verified Tool calls over the current signed Profile version | TON-0001, CTR-0003 and MOT-0001 merged |
 | unplaced | TON-0003 Publish command - validated, signed, idempotent; promote, roll back and withdraw | TON-0002, INFRA-0002, INFRA-0003 and INFRA-0004 merged |
 | unplaced | TON-0004 tonic.search - find items by words | TON-0001 and TON-0002 merged |
 | unplaced | TON-0005 Tonic behind Cadence on staging, deployed by the pipeline, with live checks | TON-0002, TON-0003, CAD-0003 (not yet written), CTR-0005 (not yet written) and OPS-0003 merged |
 | unplaced | TON-0006 Public GitHub projects feed | TON-0002 and TON-0005 merged |
-| planned | CAD-0003, CAD-0004, CAD-0005, CTR-0005, CTR-0006, FER-0001, FER-0002, FER-0003, FER-0004, FER-0005, FER-0006, OVT-0001, OVT-0002, OVT-0003 | story not yet written |
+| planned | CAD-0003, CAD-0004, CAD-0005, CTR-0005, CTR-0006, FER-0001, FER-0002, FER-0003, FER-0004, FER-0005, FER-0006 | story not yet written |
 
 <!-- backlog-lint:end -->
 
