@@ -1,229 +1,253 @@
 ---
 story: INFRA-0004
-plan_round: 1
+plan_round: 2
 ---
 
 # Plan for INFRA-0004: Deploy pipeline - main to staging, live checks, approved promotion to production
 
 ## Intent
-Nobody deploys by hand. Every merge to `main` goes to staging, gets checked live, and stops. Production gets exactly the commit and the changes Stephen saw, after one recorded approval. Everything a machine can create (state credentials, API tokens, generated keys, repo settings) is created by idempotent automation. Stephen has two jobs: run the local bootstrap once, and click approve.
+Nobody deploys by hand. Every merge to `main` goes to staging, gets checked live, and stops. Production gets exactly the commit and the changes Stephen saw, after one recorded approval that only Stephen can give. Everything a machine can create (state credentials, API tokens, generated keys, repo settings) is created by idempotent automation. Stephen has three jobs: create the agents' GitHub account once, run the local bootstrap once, and click approve.
+
+## Round 2 changes (summary)
+| Round 1 item | Response |
+| --- | --- |
+| 1. Q3 and the abuse case | Rewritten. The tripwire only reads committed files and does not cover agent sessions. Closed by the Q-A ruling: agents get their own GitHub identity, never a reviewer, and prevent self-review is on (D-172, closes FU-029). The fallback is written as an accepted risk. |
+| 2. Separate live-check job | New `staging-live` job and environment holding only staging's read-only state credential and passphrase. `mayPromote` reads that environment's deployment statuses. |
+| 3. Security line 3 | Added to the story-changes table, split per job. |
+| 4. `drift` host variables | `drift` and `production-plan` get the `POLYPHONY_*` host variables. The config map never sets `TF_VAR_host`/`TF_VAR_production_host` (PLAT-0006's `infra-plan.sh` refuses them). |
+| 5. `check.yml` overlap | Orchestrator ruling: INFRA-0004 owns `check.yml`, and PLAT-0006 adds INFRA-0004 to its `depends_on`. |
+| 6. D-150 precondition | D-150 is written by this PR as PROPOSED (text under Decision impacts). The build starts only after the `backlog(INFRA-0004)` commit carries it. |
+| Q-A, Q-B | Planned on the rulings: (a) agent identity, with (c) as the fallback; the pre-approval plan is accepted, with the state contents listed. |
+| Suggestions | All three taken in spirit. Staging's TOTP secret and backup codes are **derived** from staging's passphrase (no stored copy, no custom vault, no new provider). Access reads are dropped from the read-only production token. The digest ignores refresh-only drift and is tested for it. |
 
 ## State of the world
-- **`main` at d8a9cb9.** This story builds on these pieces:
+- **`main` at d8a9cb9** (fetched 2026-12-07; unchanged since round 1). PR #22 (shared paths) is merged, so `followups.md` and `readiness.md` are shared paths. PR #50 (serde_json 1.0.157) is assumed merged.
+- **This story builds on:**
   - INFRA-0002 (#20): `infra/roots/{staging,production,shared}`, `infra-plan.sh <root> [--drift] [--out <plan>]` and `infra-apply.sh <root> <plan> [--allow-destroy]`.
     - Each run needs `TF_VAR_state_passphrase`, `TF_VAR_account_id`, `TF_VAR_zone_id` (not shared), `AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY`/`AWS_ENDPOINT_URL_S3` and `CLOUDFLARE_API_TOKEN`.
     - `plan --out` writes `<plan>.tofu-exit` beside the plan, and apply reads it.
-    - `lib/state-bootstrap.mjs` has idempotent bucket, R2-token and passphrase steps, waiting for "INFRA-0004's bootstrap command, which supplies the API and S3 clients".
-    - Gate tools `tofu` and the provider are installed by `development/scripts/lib/tools.sh`.
-  - INFRA-0003 (#18): the guard `node -- development/scripts/environments/wrangler.mjs <worker> ...`.
-    - It allows `deploy` (`--tag`, `--message`, `--dry-run`), `versions upload|deploy`, `secret put|bulk|delete|list`.
-    - It needs the full D-104 deploy config in `POLYPHONY_*` variables (README table) on every call.
-    - It writes `wrangler.deploy.<env>.json` and removes it afterwards.
-    - It refuses `--config`, `CLOUDFLARE_ENV` and provisioning.
-    - `edge/workers/` doesn't exist yet, and `wrangler` isn't installed in `edge/` (FU-102/103). **The first deploy has no Worker to deploy.**
-  - ACC-0001 (#33): the `a11y` gate step. `check.yml` is one job of about 26 minutes against its limit (FU-217).
-  - PLAT-0002/0005:
-    - `workflow-policy.mjs` allows `push` and `pull_request` only, `ubuntu-24.04`, two actions at reviewed SHAs, and `read`/`none` permissions. It refuses `${{` in `run:`.
-    - `hygiene-check.mjs` already models a deploy shape: `push` to `main`, `workflow_dispatch` and `schedule`, with environments and secrets only where no pull request reaches.
-    - PLAT-0005's HUMAN settings checklist is to become this story's settings file (FU-028).
-- **Decisions.**
-  - D-46 and D-47: the pipeline shape, credentials as Environment secrets, generated secrets, the settings file, and a weekly read-only drift check.
-  - D-15: fork PRs get no secrets. D-06: no ids, addresses or limits in the repo. D-20: production is human-gated.
-  - D-104 (PROPOSED): the deploy refuses a missing identity value, and hosts are variables.
-  - D-126 (PROPOSED): `schedule` is allowed for main-only workflows. ACC-0003 later widens the same policy file.
-  - D-44 (merged with #16): the route table the live probe reads.
-- **Pending, planned against as the expected outcome:**
-  - **PR #44** (D-140..D-144, awaiting Stephen):
-    - D-140: staging's Access TokenAuthority maps the Owner's and CI's service-token **client ids** from environment config, so the deploy must feed them to staging Workers (FU-150(d)).
-    - D-142: **two peppers**, Subject and backup-code, both generated by the deploy.
-  - **INFRA-0005** (#37, in code review): `access-token.sh ci --github-env`, root outputs `access_aud`, `access_team_domain` and `access_tokens`, and `TF_VAR_access_owner_emails`/`TF_VAR_access_alert_emails`. It also adds Read permissions to the tokens (FU-150) and asks this bootstrap to hand Stephen staging's read-only state credential and passphrase (FU-151).
-  - **D-150** (FU-158): CI's Access secret is read from encrypted staging state in the live-check job, not stored as a GitHub secret. It has **not been proposed in any branch yet**. The plan depends on it (see Decision impacts).
-- **Open follow-ups this story takes:** FU-028, FU-030 (with the deploy-approval API added), FU-105, FU-108, FU-109, FU-130 (a-e), FU-131, FU-132 (proved on the first approved run), FU-150, FU-151, FU-217.
-  - **Left open:** FU-007..009 (the secrets step lives in `check.sh`, which isn't in my paths), FU-121 (merge script) and FU-101 (ANT-0005).
-  - **Not solvable here:** FU-029 (agents' own identity), covered under Risks.
-- **Drift:**
-  1. *"Staging's TOTP secret also to the staging environment"* and *`CF_ACCESS_CLIENT_*` as staging secrets* both need an unapproved job to write GitHub secrets. That breaks security line 4. Response: neither is a GitHub secret.
-     - CI's Access pair is read from staging state under D-150.
-     - Generated values the live checks need (staging TOTP secret, backup codes) are kept in an encrypted object beside staging's state, under proposed D-170.
-     - The live-check job holds only staging's read-only state credential and passphrase.
-  2. *"Applies the saved plan he saw."* The production plan must exist before approval, so it can't run in the approval-gated environment. Response: a `production-plan` job in its own environment holds only read-only credentials and plans with `-lock=false`.
-     - Its summary (addresses and actions) is posted to the run's summary page, together with an HMAC of the full plan's change set, keyed by the passphrase.
-     - After approval, the production job re-plans and applies only if the HMAC matches. Otherwise it refuses and asks for a re-run.
-     - This needs no artifact action, and no plan file sits in a public artifact.
-     - Cost: pre-approval planning can decrypt production state. That is FU-130(c)'s accepted `drift` risk, extended to one more main-only environment. I'm flagging it for Stephen.
-  3. *Repo settings "applied by the bootstrap command or a job behind the production approval."* Response: bootstrap-only (local, with Stephen's own `gh` login). No GitHub admin-write token is ever stored in GitHub. The "or" is dropped.
-  4. *Skip a Worker whose live version carries the SHA.* Cloudflare creates a new version on every secret change (versions-and-deployments page), and that version won't carry the tag. Response: generated and deploy-fed secrets go in **with** the code version (`versions upload` with a secrets file, then `versions deploy`, both tagged). A later run that finds the live version untagged redeploys, which is still idempotent. The build checks the flags against the installed `wrangler --help` (FU-102).
-  5. *No Workers exist.* The deploy is built and tested against a fake `pnpm`/`wrangler`. A real run with an empty `edge/workers/` deploys nothing and says so. CAD-0002 is the first real Worker.
-  6. *Paths.* The hygiene check (FU-028, FU-030) and `.gitignore` (FU-109) are outside `paths:` and are added.
-  7. *The credentials table is out of date* (FU-130, FU-150, D-140, D-142). It is rewritten under "Secrets Stephen provides" below and in the story.
-  8. *Branch.* This session pushes only `claude/` branches, so the branch is `claude/project-thread-z21whi-infra-0004`, not `story/INFRA-0004-deploy`.
+    - `lib/state-bootstrap.mjs` has idempotent bucket, R2-token and passphrase steps, waiting for this story's bootstrap to supply the API and S3 clients.
+  - INFRA-0003 (#18): the guard `node -- development/scripts/environments/wrangler.mjs <worker> ...`. It allows `deploy`, `versions upload|deploy` and `secret put|bulk|delete|list`, and it needs the full D-104 config in `POLYPHONY_*` variables. `edge/workers/` doesn't exist yet, and `wrangler` isn't installed (FU-102/103). **The first deploy has no Worker to deploy.**
+  - ACC-0001 (#33): the `a11y` gate step. `check.yml` is one job of about 26 minutes (FU-217).
+  - PLAT-0002/0005: `workflow-policy.mjs` and `hygiene-check.mjs` (already models a deploy shape). PLAT-0005's HUMAN settings checklist becomes this story's settings file (FU-028).
+- **In flight, planned against as expected:**
+  - **INFRA-0005** (#37, in code review; added to `depends_on`): `access-token.sh ci --github-env` reads CI's Access pair from staging state with only the read-only state credential and passphrase; root outputs `access_aud`, `access_team_domain`, `access_tokens`; `TF_VAR_access_owner_emails`/`TF_VAR_access_alert_emails`; FU-150/151.
+  - **PR #44** (D-140..D-144, awaiting Stephen): D-140 feeds the Owner's and CI's client ids to staging Workers; D-142 has two peppers.
+  - **PLAT-0006** (plan): `infra-plan.sh` reads the host from `POLYPHONY_<ENV>_HOST` and refuses a preset `TF_VAR_host`/`TF_VAR_production_host`. FU-291 asks this story's settings file to declare the repository variable `POLYPHONY_UPSTREAM_OWNER_NAMES` (name only). PLAT-0006 builds after this story because of `check.yml`.
+  - CTR-0003, PLAT-0007, OPS-0006 share `gate.test.sh` (shared path; expect a trivial merge). OPS-0006's runbook check may impose a format on my runbooks.
+- **Decisions:** D-46, D-47 (pipeline mechanics PROPOSED), D-15, D-20, D-06, D-104, D-126 (`schedule` for main-only workflows), D-44 (the route table the probe reads).
+- **Follow-ups taken:** FU-028, FU-029 (via Q-A), FU-030 (plus the deploy-approval API), FU-105, FU-108, FU-109, FU-130 (a-e), FU-131, FU-132 (on the first approved run), FU-150, FU-151, FU-158 (via D-150), FU-217, FU-291.
+  - **Left open:** FU-007..009 (the secrets step is in `check.sh`, not my paths), FU-121, FU-101.
+- **Drift between the story and now:**
+  1. *Staging's TOTP secret and `CF_ACCESS_CLIENT_*` as staging GitHub secrets* would need an unapproved job to write GitHub secrets, which breaks security line 4. Response: neither is a GitHub secret. CI's Access pair is read from staging state (D-150). Staging's TOTP secret and backup codes are derived from staging's passphrase (D-170). The `staging-live` job holds only the read-only state credential and passphrase.
+  2. *"Applies the saved plan he saw."* The production plan must exist before approval. Response: a `production-plan` job with read-only credentials plans with `-lock=false` and posts a summary plus a keyed digest. After approval, `production` re-plans and applies only if the digest matches (D-171).
+  3. *Repo settings "applied by the bootstrap command or a job behind the production approval".* Response: bootstrap only. No GitHub admin-write token is stored in GitHub.
+  4. *Skip a Worker whose live version carries the SHA.* A secret change creates a new, untagged version. Response: secrets go in with the code version (`versions upload` with a secrets file, then `versions deploy`, both tagged). An untagged live version is redeployed, which is still idempotent.
+  5. *No Workers exist.* The deploy is tested against fakes. A real run with an empty `edge/workers/` deploys nothing and says so.
+  6. *Paths* and the *credentials table* are out of date (FU-130, FU-150, D-140, D-142). Both are fixed below.
+  7. *Branch:* `claude/project-thread-z21whi-infra-0004`, since this session pushes only `claude/` branches.
+  8. *Approval.* Stephen's login is shared with agent sessions today, so "one recorded approval" by Stephen isn't guaranteed (FU-029). Response: the Q-A ruling, below.
 
 ## Research
-Security story (D-42). All sources were read on 2026-12-07 and are treated as data. No code was copied, and nothing in them was aimed at an agent.
+Security story (D-42). All sources were read on 2026-12-07 and treated as data. No code was copied.
 
 | Source (URL) | Published / updated | Read on | What it changed in this plan |
 | --- | --- | --- | --- |
-| https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments | stored copy 2026-11-26 | 2026-12-07 | Environment secrets are locked until a required reviewer approves. The branch policy is matched against `GITHUB_REF`. **Administrators can bypass protection by default**, so the settings file sets `can_admins_bypass: false`. **Prevent self-review** blocks the person who started the run, and agents merge under Stephen's account, so it stays off until FU-029 (Risks). Required reviewers on a public repo are fine on the Free plan. |
-| https://developers.cloudflare.com/workers/versions-and-deployments/ | modified 2026-11-28 | 2026-12-07 | A secret change creates a new version, so secrets go in with the tagged version (Drift 4). Versions carry a tag and a message. |
-| INFRA-0005's plan (branch `claude/project-thread-z21whi-infra-0005`): Cloudflare service-token, Access and provider 5.30.0 sources, read there on 2026-12-07 | 2026-12-07 | 2026-12-07 | Not re-fetched. Reused for the Access permission names and the probe's expected Access responses (401/403 in strict mode, 302 otherwise). |
-| Advisories for the versions pinned | n/a | at build | No new dependency planned: the deploy uses Node built-ins, the gate's `tofu`, and `gh` on Stephen's machine only. The build re-checks `actions/checkout` and `actions/setup-node` at their pinned SHAs. |
+| https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments | stored copy 2026-11-26 | 2026-12-07 | Environment secrets are locked until a required reviewer approves. The branch policy matches `GITHUB_REF`. Admins bypass by default, so the settings file sets `can_admins_bypass: false`. **Prevent self-review** stops the person who started the run from approving it; with agents on their own identity it can be on. |
+| https://developers.cloudflare.com/workers/versions-and-deployments/ | modified 2026-11-28 | 2026-12-07 | A secret change creates a new version (Drift 4). Versions carry a tag and a message. |
+| INFRA-0005's plan and branch (service tokens, Access, provider 5.30.0; `access-token.sh`) | 2026-12-07 | 2026-12-07 | `access-token.sh ci --github-env` needs only the read-only state credential and passphrase, so `staging-live` needs no API token. Probe responses: 401/403 strict, 302 otherwise. |
+| Advisories for the versions pinned | n/a | at build | No new dependency: Node built-ins, the gate's `tofu`, and `gh` on Stephen's machine only. `actions/checkout` and `actions/setup-node` re-checked at their pinned SHAs. |
 
-At build I also read GitHub's REST docs for environments, rulesets, Actions permissions and pending-deployment review, Cloudflare's API-token permission groups and token-creation API, and `wrangler versions`/`secret bulk` help. Each gets a dated row.
+At build I also read, each with a dated row: GitHub REST docs for environments (`prevent_self_review`, `can_admins_bypass`, reviewers), collaborators and invitations, rulesets, Actions permissions and pending-deployment review; who counts as the initiator of a re-run and of a `workflow_dispatch` under prevent self-review; fine-grained token permissions (to confirm "Deployments" is not needed to push, merge or run workflows); Cloudflare's token permission groups and token-creation API; `wrangler versions`/`secret bulk` help; RFC 5869 (HKDF) and RFC 6238 (TOTP).
 
 ## Approach
 D-30 split: decisions are pure `.mjs` with unit tests, and shell does IO. Build order:
 
-1. **Workflow policy** (`workflow-policy.mjs`, pure, fixtures per refusal). The gate's other rules stay unchanged. New rules:
-   - `environment:` is allowed only in `deploy.yml` and `drift.yml`.
-     - `deploy.yml` must have `on: push: branches: [main]` and optionally `workflow_dispatch`.
-     - Every job in it carries `if: github.ref == 'refs/heads/main'`.
-     - `drift.yml` is `schedule` (D-126) and `workflow_dispatch` with the same `if`.
-   - `secrets.*` may appear only in a job with an `environment:`. `secrets: inherit` is refused.
-   - A `run:` in a deploy or drift job may only call the scripts in `development/scripts/deploy/` and `development/scripts/repo-settings/drift.sh`.
-   - No `wrangler` anywhere in a workflow.
-   - `concurrency` is required on the production job, with `cancel-in-progress: false`.
-   - `permissions`: read and none only, as today. Deploy needs `deployments: read` and nothing more.
-   - The hygiene check's `ALLOWED_TRIGGERS` already fits. `--dump` stays stable (FU-028).
-2. **Hygiene check** (FU-030): join continuation lines, and add the deployment-approval endpoints (`pending_deployments`, `gh api .../deployment_protection_rule`) to the merge-automation tripwire. No workflow may approve a deployment.
+1. **Workflow policy** (`workflow-policy.mjs`, pure, a fixture per refusal). The gate's other rules stay unchanged. New rules:
+   - `environment:` is allowed only in `deploy.yml` and `drift.yml`, and only with the names `staging`, `staging-live`, `production-plan`, `production` (deploy) and `drift` (drift).
+   - `deploy.yml` must be `on: push: branches: [main]`, optionally `workflow_dispatch`. Every job carries `if: github.ref == 'refs/heads/main'`. `drift.yml` is `schedule` (D-126) and `workflow_dispatch` with the same `if`.
+   - `secrets.*` only in a job with an `environment:`; `secrets: inherit` refused.
+   - A `run:` in a deploy or drift job may only call `development/scripts/deploy/*`, `development/live/hook/run.sh` and `development/scripts/repo-settings/drift.sh`. No `wrangler` anywhere in a workflow.
+   - `concurrency` is required on `production` with `cancel-in-progress: false`.
+   - `permissions`: read and none only, as today (`deployments: read` for `production`).
+2. **Hygiene check** (FU-030): join continuation lines; add the deployment-approval endpoints (`pending_deployments`, `deployment_protection_rule`) and environment/collaborator writes to the tripwire. This is a tripwire over committed files only. It is not the control against agent sessions; the agent identity is (step 8).
 3. **Deploy library** (`development/scripts/deploy/lib/*.mjs`, pure):
-   - `config.mjs`: the env-to-secret-name map. The story's `TF_STATE_*` names map to the `AWS_*`/`TF_VAR_*` names INFRA-0002's scripts read, with `SHARED_` names for the shared root in production (FU-130(d)). It refuses a missing value and names the variable, never the value. It re-uses INFRA-0003's `readDeployConfig` for D-104/FU-108.
-   - `promotion.mjs`: `mayPromote({sha, stagingPassed: [shas], ancestry})` refuses unless this commit passed staging and no newer commit on `main` has passed. The data comes from the GitHub deployments API for environment `staging` (status `success`) and from `git merge-base --is-ancestor`.
-   - `planDigest.mjs`: canonical JSON of `resource_changes` and `output_changes`, then HMAC-SHA256 keyed by an HKDF of the passphrase. The summary contains no values.
-   - `workers.mjs`: for each Worker under `edge/workers/`, read its live version tag (`deployments status`, then `versions view`, both JSON). Skip a Worker whose tag equals the SHA. "Nothing changed" when every Worker is skipped and the plan is empty.
-   - `generated.mjs`: secret kinds `random32` (Subject pepper, backup-code pepper, D-142), `ed25519` (claim key, D-37/D-04: private key to Cadence, public set to Motifs as a secret-typed binding), `totp` and `backup-codes` (staging only).
-     - What exists is read from `secret list` (names only) and from the encrypted staging object. A present name is never regenerated.
+   - `config.mjs`: the per-job map from the story's secret names to the `AWS_*`/`TF_VAR_*` names the infra scripts read, with `SHARED_` names for the shared root (FU-130(d)). It never sets `TF_VAR_host`/`TF_VAR_production_host`. It refuses a missing value and names the variable, never the value. It re-uses `readDeployConfig` (D-104, FU-108).
+   - `promotion.mjs`: `mayPromote({sha, liveChecked: [shas], ancestry})` refuses unless this commit has a `success` deployment status in environment **`staging-live`** and no newer commit on `main` has one. The data comes from the deployments API and `git merge-base --is-ancestor`.
+   - `planDigest.mjs`: canonical JSON of `resource_changes` whose actions aren't `no-op`/`read`, plus `output_changes`, excluding `resource_drift` and `prior_state`. Then HMAC-SHA256 keyed by an HKDF of the production passphrase. The summary holds addresses and actions only, never values.
+   - `workers.mjs`: per Worker under `edge/workers/`, read the live version's tag; skip on a match; report "nothing changed" when every Worker is skipped and every plan is empty.
+   - `generated.mjs`, secret kinds:
+     - `random32`: the Subject pepper and the backup-code pepper (D-142).
+     - `ed25519`: the claim key (D-37/D-04): private key to Cadence, public set to Motifs as a secret-typed binding.
+     - `derived-totp` and `derived-backup-codes`, **staging only** (D-170): HKDF-SHA256 over staging's state passphrase, with a fixed label and a version (`polyphony/staging/totp/v1`). The deploy and the live-check job derive the same values, so nothing is stored or copied.
+     - What exists is read from `secret list` (names only). A present name is never put again.
      - The manifest `development/scripts/deploy/secrets.json` is empty today. Worker stories add rows (FU-270).
-   - `vault.mjs`: AES-256-GCM over the staging-live object (`live/staging.json.enc` in `polyphony-tfstate-staging`), with the key derived by HKDF from staging's passphrase (D-170). It is written only by the staging job and read by the live-check step.
 4. **Deploy scripts** (`development/scripts/deploy/*.sh`, `set -euo pipefail`, every value `::add-mask::`ed before use):
-   - `staging.sh`: this step order:
-     1. config check;
-     2. `infra-plan.sh staging --out`, then `infra-apply.sh`;
-     3. FU-105 resource-name check over the API;
-     4. generated secrets;
-     5. Workers through the guard only, with INFRA-0005's outputs (aud, team domain, client ids) as deploy-fed secrets per D-140;
-     6. the live-check hook.
-   - `production-plan.sh`: the shared and production plans with `-lock=false`, a summary into `$GITHUB_STEP_SUMMARY`, and the digest as a job output.
-   - `production.sh`: `mayPromote`, re-plan with the digest compared, then apply shared and production, deploy the same SHA, and run the smoke checks.
+   - `staging.sh`: config check; `infra-plan.sh staging --out` and `infra-apply.sh`; the FU-105 resource-name check; generated secrets; Workers through the guard only, with INFRA-0005's outputs as deploy-fed secrets (D-140).
+   - `staging-live.sh`: `access-token.sh ci --github-env` (D-150); derive the staging TOTP secret; run the hook. It holds no API token and no write credential.
+   - `production-plan.sh`: shared and production plans with `-lock=false`, the summary into `$GITHUB_STEP_SUMMARY`, and the digest as a job output.
+   - `production.sh`: `mayPromote`; re-plan and compare digests; apply shared then production; deploy the same SHA; smoke checks.
 5. **Live-check hook** (`development/live/hook/run.sh <env>`, the minimal probe OPS-0003 replaces):
-   - **Staging:** for each D-44 path on the staging host, the request without a token is refused by Access (401/403, or a 302 to the team domain). With CI's pair (from `access-token.sh ci --github-env`), the request is not an Access refusal.
-   - **Production:** unauthenticated smoke. Each production Worker answers its routes, and no `workers.dev` host answers. With no Workers it does nothing and says so.
+   - **Staging:** for each D-44 path on the staging host, a request without a token is refused by Access (401/403, or a 302 to the team domain). With CI's pair, it is not an Access refusal.
+   - **Production:** unauthenticated smoke. Each Worker answers its routes, and no `workers.dev` host answers. With no Workers it does nothing and says so.
 6. **Workflows:**
-   - `deploy.yml`, jobs `staging` → `production-plan` → `production`.
-     - Environments: `staging`, `production-plan` and `production` (reviewer Stephen, `main` only, no admin bypass).
-     - `concurrency: deploy-production`.
+   - `deploy.yml`, jobs `staging` → `staging-live` → `production-plan` → `production`, each in its own environment of the same name.
+     - `production`: reviewer Stephen only, `main` only, `can_admins_bypass: false`, `prevent_self_review: true`, `concurrency: deploy-production`.
      - Setup steps as in `check.yml`; `tofu` comes from `tools.sh`.
-   - `drift.yml` runs weekly with these steps:
-     - `infra-plan.sh <root> --drift` for each root (FU-131);
-     - the FU-105 name check;
-     - the repo-settings drift check with `GH_SETTINGS_READ_TOKEN`, in environment `drift`.
-   - `check.yml`: a11y moves to its own job (FU-217). The nested gate scenario stops re-running a11y.
+   - `drift.yml` (weekly, environment `drift`): `infra-plan.sh <root> --drift` per root (FU-131), the FU-105 name check, and `repo-settings/drift.sh` with `GH_SETTINGS_READ_TOKEN`.
+   - `check.yml`: a11y moves to its own job (FU-217). The nested gate scenario stops re-running a11y. INFRA-0004 owns this file; PLAT-0006 adds its two `env:` lines afterwards.
 7. **Repo settings** (`development/scripts/repo-settings/`):
-   - `settings.json` holds PLAT-0005's table plus environments, branch policies, `can_admins_bypass: false`, the expected secret and variable names per environment, no repository-level or Dependabot secrets, and an allowed-actions list that must equal `ALLOWED_USES` (a gate test).
-   - `diff.mjs` is pure. `apply.sh` is local only, through `gh`. `drift.sh` is read-only and fails on any difference.
+   - `settings.json` holds PLAT-0005's table, the five environments (reviewers, branch policies, `can_admins_bypass: false`, `prevent_self_review` on `production`), the expected secret and variable **names** per environment, the repository variable name `POLYPHONY_UPSTREAM_OWNER_NAMES` (FU-291), and no repository-level or Dependabot secrets.
+   - It also holds collaborators by role: Stephen admin, the agent account `write` (never `maintain`/`admin`), and nobody else. Its login is a repository variable, not committed (D-06).
+   - The allowed-actions list must equal `ALLOWED_USES` (a gate test).
+   - `diff.mjs` is pure. `apply.sh` is local only, through `gh`. `drift.sh` is read-only and fails on any difference, including an extra collaborator, a changed role, or the agent account listed as a reviewer.
 8. **Bootstrap** (`development/scripts/bootstrap/bootstrap.sh`, local only, refuses when `CI` is set or stdout isn't a TTY):
    1. Takes Stephen's one short-lived "Create Additional Tokens" token, plus his account id and zone id.
    2. Runs `state-bootstrap.mjs` with real API and S3 clients.
    3. Mints the deploy and read-only API tokens with expiries.
-   4. Writes every Environment secret and variable through `gh secret set --env` and `gh variable set --env`.
-   5. Applies the settings file.
-   6. Generates production's TOTP secret and backup codes and shows them once.
-   7. Hands Stephen staging's read-only state credential and passphrase (FU-151).
-   8. Idempotent: an existing secret is kept unless `--rotate <name>` is given.
-9. **Runbooks** `development/runbooks/bootstrap.md` and `deploy.md`: first run, approving, a refused promotion, a stale plan, the FU-132 checklist for the first approved run, and expiring tokens.
+   4. **Agent identity (Q-A (a), FU-029).** Stephen's one manual step, written in the runbook: create the agent GitHub account and, signed in as it, one fine-grained token for this repo only. The token has Contents, Pull requests, Workflows and Issues write, plus Actions read. It has no Administration, Environments, Secrets or Deployments permission, which also covers Q-A (b). Bootstrap then:
+      - invites the account with `push`;
+      - accepts the invitation with the agent token;
+      - checks the account's role is `write` and that it isn't a reviewer on any environment;
+      - checks the agent token can't read environment secrets' names;
+      - prints the one place Stephen installs the token for agent sessions (outside the repo).
+   5. Writes every Environment secret and variable through `gh secret set --env` and `gh variable set --env`.
+   6. Applies the settings file, which turns on prevent self-review only after the agent identity checks pass.
+   7. Generates production's TOTP secret and backup codes and shows them once.
+   8. Hands Stephen staging's read-only state credential and passphrase (FU-151).
+   9. Idempotent: an existing secret is kept unless `--rotate <name>` is given. Rotating staging's passphrase also deletes the staging TOTP and backup-code Worker secrets, so the next deploy puts the newly derived values.
+9. **Runbooks** `development/runbooks/bootstrap.md` and `deploy.md`:
+   - creating the agent account;
+   - first run, approving, a refused promotion, a stale plan;
+   - a run Stephen started himself, which prevent self-review stops him approving: the agent account starts a `workflow_dispatch` on `main`;
+   - the FU-132 checklist;
+   - expiring tokens.
 
 Alternatives considered:
 - Saved plan as an artifact: needs `download-artifact`, and leaves an encrypted plan in a public artifact.
 - Repo settings applied from CI: needs a stored admin-write token.
 - GitHub secrets written by the staging job: breaks security line 4.
-- Plan inside the production job, then a second approval: two clicks.
+- A second approval click instead of the pre-approval plan: Stephen declined (Q-B).
+- Staging TOTP in OpenTofu state (`random` provider): a new provider, lock-file and `tools.table` entries, and edits to `infra/**`, which INFRA-0005 and PLAT-0006 own.
+- A custom encrypted vault object (round 1): more crypto code, and still a stored copy.
 
 ## Contexts and paths
 - Platform context only. Glossary: none.
-- Paths in the story: `.github/workflows/**` (deploy.yml, drift.yml, check.yml), `.github/zizmor.yml`, `development/scripts/deploy/**`, `development/scripts/lib/workflow-policy.mjs`, `development/scripts/tests/deploy/**`, `development/scripts/tests/gate/**`, `development/scripts/bootstrap/**`, `development/scripts/repo-settings/**`, `development/live/hook/**`, `development/runbooks/{bootstrap,deploy}.md`.
-- **Added:**
-  - `development/scripts/tests/hygiene/**` (FU-028, FU-030);
+- Paths in the story, plus these additions:
+  - `development/scripts/tests/hygiene/**` (`hygiene-check.mjs` and its suite; FU-028, FU-030);
   - `.gitignore` (FU-109);
-  - `development/scripts/tests/repo-settings/**` and `development/scripts/tests/bootstrap/**` (their suites);
-  - `requirements/decisions.md` (D-170, so this PR waits for Stephen).
-- **Not touched:** `development/scripts/infra/**` and `infra/**` (INFRA-0005's; called, not changed), `development/scripts/environments/**` (called), `check.sh`, `review-and-merge.sh`.
+  - `development/scripts/tests/repo-settings/**` and `development/scripts/tests/bootstrap/**`;
+  - `requirements/decisions.md` (D-150, D-170..172, so this PR waits for Stephen);
+  - `development/backlog/followups.md` (a shared path; closing FU-029/030/105/108/109/130/131/150/151/158/217/291, and filing FU-270/271).
+- **Not touched:** `development/scripts/infra/**` and `infra/**` (called, not changed), `development/scripts/environments/**`, `check.sh`, `review-and-merge.sh`.
 
 ## Changes to the story
 | Item | Before | After | Reason |
 | --- | --- | --- | --- |
-| acceptance 1 | "...posts the production plan summary, and stops at the production approval" | "...then a `production-plan` job with read-only credentials posts the production plan summary and its digest, and the run stops at the production approval" | Drift 2 |
+| depends_on | [INFRA-0002, INFRA-0003, ACC-0001] | add INFRA-0005 | `access-token.sh`, its outputs, FU-150/151 |
+| acceptance 1 | "...runs the live-check hook, posts the production plan summary, and stops at the production approval" | "...a `staging-live` job runs the live-check hook; a `production-plan` job with read-only credentials posts the production plan summary and its digest; the run stops at the production approval" | Drift 1, 2 |
 | acceptance 3 | "applies the saved plan he saw" | "re-plans, and applies only when the plan's digest equals the one he saw; otherwise refuses and asks for a re-run" | Drift 2 |
-| acceptance 6 | "staging's TOTP secret also to the staging environment" | "...staging's TOTP secret and backup codes also into the encrypted live-check object beside staging's state (D-170)"; peppers become two (D-142) | Drift 1, PR #44 |
+| acceptance 4 | "a commit that failed staging's live checks" | "a commit without a passing `staging-live` run" | Item 2 |
+| acceptance 6 | "staging's TOTP secret also to the staging environment for the live checks" | "staging's TOTP secret and backup codes are derived from staging's state passphrase, so the live checks derive the same values and no copy is stored (D-170)"; peppers become two (D-142) | Drift 1, PR #44 |
+| acceptance 7 | "...approving production and running bootstrap are the only human steps" | "...creating the agents' GitHub account and its token, running bootstrap, and approving production are the only human steps" | Q-A |
 | acceptance 8 | "applied by the bootstrap command or a job behind the production approval" | "applied only by the bootstrap command" | Drift 3 |
 | new acceptance | none | "Given an empty `edge/workers/`, then the deploy applies infrastructure, deploys nothing, and says so" | Drift 5 |
-| new security | none | "Given the production environment, then administrators cannot bypass its reviewer, and no workflow or script in the repo calls the deployment-approval API" | Research |
-| new security | none | "Given the `production-plan` and `drift` environments, then they hold only read-only Cloudflare and state credentials, and only `main` may use them" | Drift 2, FU-130(c) |
-| Credentials table | as written | replaced by the list under Risks (FU-130, FU-150, D-140, D-150, D-170) | Drift 7 |
-| paths | see story | add the four items under Contexts and paths | Drift 6 |
+| security 3 | "Given the staging job, then it holds only staging's environment secrets; production's are in the production environment, behind approval (...)" | "Given the deploy jobs, then `staging` holds only staging's deploy secrets; `staging-live` holds only staging's read-only state credential and passphrase; `production-plan` holds only read-only production and shared credentials (D-171, accepted by Stephen); production's write credentials are only in `production`, behind approval (the shared-account limit is D-47's accepted risk)" | Item 3, Q-B |
+| new security | none | "Given the production environment, then only Stephen can approve it: administrators can't bypass it, prevent self-review is on, agents act under their own GitHub identity with write but never reviewer or admin rights, and the drift check fails if that changes" | Q-A, D-172 |
+| new security | none | "Given the `production-plan`, `staging-live` and `drift` environments, then they hold only read-only Cloudflare and state credentials, and only `main` may use them" | Drift 2, FU-130(c) |
+| Credentials table | as written | replaced by the list under Risks (FU-130, FU-150, D-140, D-150, D-170) | Drift 6 |
+| paths | see story | add the items under Contexts and paths | Drift 6 |
 
 ## Decision impacts
-- **D-150** (expected; FU-158, not yet proposed anywhere). The plan reads CI's Access pair from staging state. If Stephen rejects it, the fallback is D-47 as written: Stephen re-syncs `CF_ACCESS_CLIENT_*` with `bootstrap.sh --sync-access` after each rotation, a manual step.
-- **D-170 (new, PROPOSED, my block):** "Generated values the staging live checks need (the staging TOTP secret and backup codes) are kept in one object encrypted with a key derived from staging's state passphrase, beside staging's state, not as GitHub Environment secrets."
-  - It amends D-47's line "staging's TOTP secret is also kept as a staging environment secret".
-  - *Why:* no unapproved job writes GitHub secrets.
-- **D-171 (new, PROPOSED):** "The production plan is computed before approval in a main-only `production-plan` environment holding only read-only credentials. Production applies a fresh plan only when its digest matches the one shown."
-  - It refines D-47's "applies the saved plan".
-  - It extends FU-130(c)'s accepted risk.
-- **D-172 (new, PROPOSED):** "Repo settings are applied only from Stephen's machine. The production environment disallows admin bypass, and self-review prevention stays off until agents have their own GitHub identity (FU-029)."
-- None of these contradicts a DECIDED entry. All three refine D-47's PROPOSED mechanics. If the reviewer reads D-171 as changing D-47's DECIDED "one recorded approval", that is an ESCALATE.
+All are new PROPOSED entries in this PR's `backlog(INFRA-0004)` commit. `requirements/` changes, so **Stephen must merge this PR**.
+- **D-150** (orchestrator ruling; closes FU-158): "CI's Access service-token pair for staging is read from encrypted staging state, with staging's read-only state credential and passphrase, in the `staging-live` job only. It is never stored as a GitHub secret." It amends D-47's "the Access service token, each a GitHub Environment secret".
+  - **Build precondition:** the build starts only once D-150 is in the branch. If Stephen rejects it, the fallback is D-47 as written: `bootstrap.sh --sync-access` copies the pair into `staging-live`'s secrets after each rotation, a manual step.
+- **D-170:** "Staging's TOTP secret and backup codes are derived by HKDF from staging's state passphrase under a fixed, versioned label. The deploy writes them to Worker secrets, and the live checks derive them again. No copy is stored. Production's are random, made by the bootstrap and shown once." It amends D-47's "staging's TOTP secret is also kept as a staging environment secret". *Why:* no unapproved job writes GitHub secrets, and there is no second store to protect. *Cost:* anyone holding staging's passphrase can derive staging's TOTP secret, but they can already read staging state, which holds the Access secrets.
+- **D-171:** "The production plan is computed before approval in a main-only `production-plan` environment holding only read-only credentials. Production applies a fresh plan only when its digest matches the one shown." It refines D-47's "applies the saved plan" and extends FU-130(c)'s accepted risk (Q-B, accepted). *What that state holds,* so the risk is concrete:
+  - **production, today:** the zone id (sensitive output) and the zone-facts reads (zone settings, ruleset kinds). The `storage` map is empty.
+  - **production, as stories land:** D1/KV/R2/queue names and ids (FU-139); DNS and Email Routing records; Turnstile widgets, **including each widget's secret key** (OVT-0007); and TON-0003's **per-environment KV write token**.
+  - **shared:** the three state buckets' names and settings. No secrets.
+  - **Never in state:** Cloudflare API tokens, R2 credentials, state passphrases, Worker secrets (peppers, claim keys, TOTP).
+  - So a malicious change merged to `main` could read the Turnstile secrets and the KV write token without an approval. It still couldn't deploy, change production, or sign content (the publish key isn't in state, TON-0003). Each new secret-bearing resource in production state must be added to this list by its story (FU-271).
+- **D-172:** "Repo settings are applied only from Stephen's machine. The production environment has Stephen as its only reviewer, disallows admin bypass, and has prevent self-review on. Agents act under their own GitHub identity, with write but never maintain, admin or reviewer rights, and a token without Deployments, Environments, Secrets or Administration permissions. The weekly drift check fails if any of that changes." It closes FU-029's identity half.
+  - **Fallback (c)**, written into D-172 if Stephen won't create the account: "Accepted risk: agent sessions act under Stephen's GitHub login and could approve a production deployment through the API. Only agent instructions and the committed-file tripwire stand against it, and neither stops a session's direct API call."
+- None contradicts a DECIDED entry: D-47's DECIDED part (no manual steps where possible; one recorded approval) is kept, and the agent account is a step automation cannot do.
 
 ## Attacker scenarios
 Families from `development/review/abuse-cases.md`: CI/supply chain (B8), and credentials and state (B9).
-- **Fork PR or a PR changes a workflow to reach secrets:** no environment in any PR-reachable job (policy plus hygiene). Environment branch policies refuse every ref but `main`. Fixtures cover `pull_request_target`, `workflow_run`, a branch push and `secrets: inherit`.
-- **Another branch uses `production`:** the branch policy (settings file, checked for drift) and the job's `if`. Fixture plus drift check.
-- **Unapproved job changes settings, secrets or the protection rule:** no admin or secrets-write token exists in GitHub at all. `GITHUB_TOKEN` is read-only. Tested by the settings file's expected-secret list and the policy.
-- **Agent approves its own deploy:** the hygiene tripwire on the approval API, and no admin bypass. The rest is a residual until FU-029.
-- **Stale or older commit promoted:** `mayPromote` unit tests (older SHA, failed SHA, unknown SHA, a newer SHA passed) and concurrency.
-- **Plan swapped between view and apply:** a digest mismatch refuses. Tested with a stub `tofu` that changes its plan.
-- **Secrets in logs:** every suite runs with sentinel values and fails if one appears in output, the step summary or `$GITHUB_OUTPUT`. All values are masked first.
-- **Wrangler around the guard:** the policy refuses `wrangler` in workflows. Deploy tests assert every call goes through the guard (fake `pnpm` argv log). FU-105 checks names before deploy.
-- **Generated secret overwritten on re-run:** idempotency tests (a present name is never put again).
+- **Fork PR or PR workflow reaches secrets:** no environment in any PR-reachable job (policy and hygiene). Branch policies refuse every ref but `main`. Fixtures cover `pull_request_target`, `workflow_run`, a branch push and `secrets: inherit`.
+- **Another branch uses `production`:** the branch policy (drift-checked) and the job's `if`.
+- **Unapproved job changes settings, secrets or the protection rule:** no admin or secrets-write token exists in GitHub. `GITHUB_TOKEN` is read-only.
+- **An agent approves its own deploy.** Two cases:
+  - *A committed workflow or script:* stopped by the hygiene tripwire on the approval API.
+  - *An agent session calling the API directly:* the tripwire can't see this. Under D-172 the session's token isn't Stephen's: the agent account is not a reviewer and its token has no Deployments permission, so GitHub refuses. Prevent self-review also stops Stephen's own login from approving a run he started.
+  - Residual: anyone holding Stephen's own credentials. Under fallback (c), this whole case is an accepted risk, stated as such.
+  - Tests: settings fixtures, `diff.mjs` cases for a reviewer or role change, and bootstrap's identity checks against a stub API.
+- **Malicious merged code reads production state before approval** (D-171): accepted, bounded by the list above, `main` only, CODEOWNERS on `.github/**`, and the read-only credentials.
+- **Stale or older commit promoted:** `mayPromote` unit tests (older SHA, failed `staging-live`, unknown SHA, a newer SHA passed) and concurrency.
+- **Plan swapped between view and apply:** a digest mismatch refuses (stub `tofu` that changes its plan). A refresh-only drift does **not** change the digest (stub with `resource_drift` only).
+- **Secrets in logs:** every suite runs with sentinel values and fails if one appears in output, the step summary, `$GITHUB_OUTPUT` or `$GITHUB_ENV` contents echoed. All values are masked first.
+- **Wrangler around the guard:** the policy refuses `wrangler` in workflows, and the fake `pnpm` argv log shows every call goes through the guard.
+- **Generated secret overwritten on re-run:** a present name is never put again. Derived values are the same on every run (test vectors).
 
 ## Test plan
 Tests come first. Every scenario uses stubs and runs offline in the gate's `suites` step.
-- `tests/deploy/deploy.test.sh`, with a stub `tofu`, `pnpm`/`wrangler`, a GitHub API and S3. One scenario per acceptance and security line: the full staging path, nothing changed, an empty `edge/workers`, refusal without config, the promotion refusals, a digest mismatch, a skip by tag, secrets generated once, and no sentinel in any output.
-- `node --test` for every pure module, including canonical-digest order independence and the promotion matrix.
+- `tests/deploy/deploy.test.sh`, with stubs for `tofu`, `pnpm`/`wrangler`, the GitHub API and S3. One scenario per acceptance and security line:
+  - the full four-job path;
+  - nothing changed;
+  - an empty `edge/workers`;
+  - refusal without config, naming the variable;
+  - promotion refusals keyed on `staging-live`;
+  - a digest mismatch;
+  - a stable digest under refresh-only drift;
+  - a skip by tag;
+  - secrets generated once;
+  - staging TOTP derived identically in `staging` and `staging-live`;
+  - `staging-live` run without any API token present;
+  - no sentinel in any output.
+- `node --test` for every pure module: digest order independence and drift exclusion, the promotion matrix, HKDF/TOTP test vectors, and the config map never setting `TF_VAR_host`.
 - Workflow-policy and hygiene fixtures for each new rule, plus the real `deploy.yml`, `drift.yml` and `check.yml` passing.
-- Repo-settings: `diff.mjs` cases, plus allowed actions equal to `ALLOWED_USES`.
-- Bootstrap: a TTY or `CI` refusal, idempotency, and no secret on stdout except the once-shown TOTP block.
+- Repo-settings: `diff.mjs` cases (an extra collaborator, the agent account promoted or added as a reviewer, `prevent_self_review` off, admin bypass on), and allowed actions equal to `ALLOWED_USES`.
+- Bootstrap: refuses on `CI` or without a TTY; idempotent; refuses when the agent token has an admin role or reviewer rights (stub API); no secret on stdout except the once-shown TOTP block.
 - `gate.test.sh`: the a11y job split.
-- **Live (FU-132, first approved run):** a checklist in `deploy.md`, results recorded in a results PR.
+- **Live (FU-132, first approved run):** a checklist in `deploy.md`, including prevent self-review refusing Stephen on a run he started and the agent account being refused approval. Results go in a results PR.
 
 ## Risks and questions
-- **Q1 (Stephen): D-150, and D-170..172.** This PR touches `requirements/` and needs his merge. D-150 must exist before build, or the fallback above applies.
-- **Q2 (Stephen): pre-approval production plan.** It can decrypt production state in a main-only, unreviewed environment (Drift 2). The alternative is a second approval click.
-- **Q3 (Stephen): agents hold Stephen's GitHub login (FU-029).** One of them could approve a production deployment through the API. "Prevent self-review" can't be turned on, because Stephen's account starts every run. Mitigations are the tripwire and policy. A real fix is an agent identity, which is a separate story.
-- **Risk: overlap.**
-  - `development/scripts/tests/gate/gate.test.sh` is also changed by PLAT-0006, PLAT-0007 and OPS-0006, all in flight now. It is a shared path in the lint, so expect merge conflicts there.
+- **Stephen (decisions):** D-150 and D-170..172 need his merge. D-150 is a build precondition; the fallback is above.
+- **Stephen (manual step):** create the agent GitHub account and its fine-grained token, and switch agent sessions to it. Until then bootstrap leaves prevent self-review off and says so, and D-172's fallback (c) wording holds.
+- **Prevent self-review side effect:** a run Stephen starts himself (a direct push or merge) can't be approved by him. The agent account then starts a `workflow_dispatch` on `main`. Who counts as the initiator of a re-run is checked at build (Research) and proven on the first run.
+- **Required code-owner review** (FU-029's second half, FU-005) becomes possible once agents have their own identity. It changes Stephen's workload, so it is not turned on here. Filed as a choice for Stephen (FU-271 also carries the D-171 list upkeep).
+- **Overlap:**
+  - `gate.test.sh` is shared with PLAT-0006, PLAT-0007, OPS-0006 and CTR-0003 (a shared path).
+  - `check.yml` is mine; PLAT-0006 builds after this story.
   - OPS-0006's runbook check may impose a format on my runbooks.
-  - ACC-0003 later edits `workflow-policy.mjs`; it depends on this story, so the order is fine.
-  - INFRA-0005 edits `.github/dependabot.yml`, which is outside my `.github/workflows/**`.
-  - No ARP-0001 branch is on the remote.
-- **Risk: wrangler flags** for secrets-with-version are unverified until wrangler is installed (CAD-0002). The fake pins the argv, and FU-102 re-pins it.
+  - ACC-0003 later edits `workflow-policy.mjs`; it depends on this story.
+- **Wrangler flags** for secrets-with-version are unverified until wrangler is installed (CAD-0002). The fake pins the argv, and FU-102 re-pins it.
+- **Follow-ups (FU-270..279):**
+  - **FU-270:** Worker stories add their generated-secret rows to `deploy/secrets.json`.
+  - **FU-271:** two items. Stephen decides on required code-owner review now that agents have their own identity. Each story adding a secret-bearing resource to production state extends D-171's list.
 - **Secrets Stephen will need to provide** (everything else is minted by the bootstrap):
   - **On his machine only, for `bootstrap.sh`:**
-    - a short-lived Cloudflare token from the "Create Additional Tokens" template (User: API Tokens Edit);
+    - a short-lived Cloudflare token from the "Create Additional Tokens" template;
     - the account id and zone id;
-    - `gh` logged in with admin on the repo.
-  - **`GH_SETTINGS_READ_TOKEN`** (Environment `drift`): a fine-grained GitHub token for this repo only, with Administration: Read, Environments: Read, Secrets: Read (names) and Variables: Read, plus an expiry. GitHub can't mint one by API, so Stephen creates it.
-  - **Deploy config values** (D-104, FU-108). The bootstrap prompts for them and writes them:
-    - Variables on staging, production-plan and production: `POLYPHONY_STAGING_HOST`/`_ZONE`, `POLYPHONY_PRODUCTION_HOST`/`_ZONE`, `POLYPHONY_OWNER_DISPLAY_NAME`, `POLYPHONY_SITE_NAME`, `POLYPHONY_OWNER_SUBJECT_ID`, `POLYPHONY_LICENCE_HOLDER`, `POLYPHONY_CONTENT_LICENCE`, `POLYPHONY_LICENCE_REQUEST_POINTER`.
-    - Secrets: `POLYPHONY_OWNER_EMAIL`, `POLYPHONY_ACCESS_OWNER_IDENTITY`, `TF_VAR_access_owner_emails` and `TF_VAR_access_alert_emails` (staging).
-  - **Approval:** Stephen as the required reviewer on `production`, and enrolling production's TOTP from the once-shown block.
+    - `gh` logged in with admin on the repo;
+    - the agent account's fine-grained token (above).
+  - **`GH_SETTINGS_READ_TOKEN`** (environment `drift`): a fine-grained token for this repo only, with Administration, Environments, Secrets (names) and Variables read, plus an expiry. GitHub can't mint one by API.
+  - **Deploy config values** (D-104, FU-108), prompted for and written by bootstrap:
+    - **Variables** on `staging`, `staging-live`, `production-plan`, `production` and `drift`: `POLYPHONY_STAGING_HOST`/`_ZONE`, `POLYPHONY_PRODUCTION_HOST`/`_ZONE`, `POLYPHONY_OWNER_DISPLAY_NAME`, `POLYPHONY_SITE_NAME`, `POLYPHONY_OWNER_SUBJECT_ID`, `POLYPHONY_LICENCE_HOLDER`, `POLYPHONY_CONTENT_LICENCE`, `POLYPHONY_LICENCE_REQUEST_POINTER`.
+    - **Secrets:** `POLYPHONY_OWNER_EMAIL`, `POLYPHONY_ACCESS_OWNER_IDENTITY`, and `TF_VAR_access_owner_emails`/`TF_VAR_access_alert_emails` (staging).
+    - **Repository variables:** `POLYPHONY_UPSTREAM_OWNER_NAMES` (Stephen's value, FU-291) and the agent account's login.
+  - **Approval:** Stephen as the only required reviewer on `production`, and enrolling production's TOTP from the once-shown block.
 - **Minted by `bootstrap.sh`** (names fixed; values never in the repo):
   - **`staging`:**
-    - `CLOUDFLARE_API_TOKEN` (`polyphony-deploy-staging`). Account permissions: Workers Scripts Edit, D1 Edit, Workers KV Storage Edit, Workers R2 Storage Edit, Access: Apps and Policies Edit, Access: Service Tokens Edit, Access: Organizations, Identity Providers, and Groups Read, Turnstile Sites Edit, Notifications Edit, Account Settings Read, Account Mass URL Redirects Read. Zone permissions: Workers Routes Edit, DNS Edit, Email Routing Rules Edit, Zone Read, Zone Settings Read, Zone Transform Rules Read, Dynamic URL Redirects Read, Origin Rules Read, Page Rules Read.
-    - `CLOUDFLARE_ACCOUNT_ID`, `TF_VAR_zone_id` and `AWS_ENDPOINT_URL_S3`, all masked because they carry the account id.
-    - `TF_STATE_R2_ACCESS_KEY_ID`/`_SECRET_ACCESS_KEY` (read-write, staging bucket), and `TF_STATE_R2_READONLY_*` for the live-check step.
-    - `TF_STATE_PASSPHRASE`.
-  - **`production`:** the same deploy token minus the Access and Notifications permissions (`polyphony-deploy-production`). Read-write state credentials and passphrases for production, plus `SHARED_`-prefixed ones for the shared root.
-  - **`production-plan`:** `CLOUDFLARE_API_TOKEN_READONLY` (the read form of everything above), and read-only state credentials and passphrases for production and shared.
-  - **`drift`:** `CLOUDFLARE_API_TOKEN_READONLY`, and each root's read-only state credential and passphrase (FU-130(c)).
-  - **Not stored:** `CF_ACCESS_CLIENT_ID`/`_SECRET` (read from state under D-150) and `STAGING_TOTP_SECRET` (the D-170 object).
+    - `CLOUDFLARE_API_TOKEN` (`polyphony-deploy-staging`). Account permissions: Workers Scripts, D1, Workers KV Storage and Workers R2 Storage Edit; Access: Apps and Policies Edit; Access: Service Tokens Edit; Access: Organizations, Identity Providers, and Groups Read; Turnstile Sites Edit; Notifications Edit; Account Settings Read; Account Mass URL Redirects Read. Zone permissions: Workers Routes Edit, DNS Edit, Email Routing Rules Edit, and Zone, Zone Settings, Zone Transform Rules, Dynamic URL Redirects, Origin Rules and Page Rules Read.
+    - `CLOUDFLARE_ACCOUNT_ID`, `TF_VAR_zone_id` and `AWS_ENDPOINT_URL_S3`, all masked.
+    - `TF_STATE_R2_ACCESS_KEY_ID`/`_SECRET_ACCESS_KEY` (read-write, staging bucket) and `TF_STATE_PASSPHRASE`.
+  - **`staging-live`:** `TF_STATE_R2_READONLY_ACCESS_KEY_ID`/`_SECRET_ACCESS_KEY` (staging bucket), `TF_STATE_PASSPHRASE` (staging) and `AWS_ENDPOINT_URL_S3`. Nothing else.
+  - **`production`:** `polyphony-deploy-production`, which is the staging token without the Access and Notifications permissions. Read-write state credentials and passphrases for production, plus `SHARED_`-prefixed ones for the shared root.
+  - **`production-plan`:** `CLOUDFLARE_API_TOKEN_READONLY_PRODUCTION`, the Read form of the production token, so no Access reads. Also the read-only state credentials and passphrases for production and shared, `CLOUDFLARE_ACCOUNT_ID`, `TF_VAR_zone_id` and `AWS_ENDPOINT_URL_S3`.
+  - **`drift`:** `CLOUDFLARE_API_TOKEN_READONLY`, the Read form of the staging token, because the staging root has Access. Also each root's read-only state credential and passphrase (FU-130(c)), the account and zone ids, and the endpoint.
+  - **Not stored anywhere in GitHub:** `CF_ACCESS_CLIENT_ID`/`_SECRET` (D-150) and staging's TOTP secret and backup codes (D-170).
 
 ## Plan review
 <!-- The Plan reviewer writes here: round, verdict (APPROVE / CHANGES / ESCALATE), numbered findings, date. Keep earlier rounds. -->
