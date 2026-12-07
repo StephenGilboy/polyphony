@@ -131,3 +131,12 @@ Non-blocking:
 5. `infra-apply.sh` shows and applies the caller's plan file in place. Copy it into `$w` first.
 6. The init and plan error output can include the R2 endpoint, which carries the account id. INFRA-0004 should mask it in public logs (add to FU-130).
 7. The static check doesn't require the `pbkdf2` passphrase to be a variable.
+
+### Round 2: CHANGES (2026-12-07)
+Reviewed the fix commit e113f17 and the merges of `main` (5297ce9, 70b52b6). Ran `infra.test.sh` (21 passed), the unit tests (61 passed) and `backlog-lint.py` (clean). `main` has moved on by CTR-0002 since, and it still merges cleanly. Both round-1 blocking items are fixed, and each has a test that fails without its fix. I checked that by removing each piece and running the tests: the `importing` tag, the output changes, the own-bucket read and the read-only write check each turned one unit test red. The stub scenarios cover tofu's exit 2 when nothing is named, and an import-only plan being applied. The non-blocking items are done or filed in FU-130 and FU-132. Paths stay inside `paths:`. No test is skipped and no lint is weakened. The diff has no secrets, emails, account ids or limits, only public keys and checksums.
+
+Blocking:
+1. **An import that also replaces gets past the destroy refusal.** This was introduced by the round-1 fix. In `development/scripts/infra/lib/plan-summary.mjs:31`, the action becomes `import,${action}`, so an import that also replaces is labelled `import,replace`. `refusedDestroys` (`plan-summary.mjs:54`) checks for `=== "replace"` and `.includes("delete")`, so it doesn't catch `import,replace`. I tried it: importing with `actions: ["delete","create"]` gives `refusedDestroys(...) = []`, and `infra-apply.sh` would apply it without `--allow-destroy`. That breaks the acceptance line "deletes or replaces anything ... refuses". OpenTofu does plan an import plus a replace when the config forces a new resource. Fix: decide whether something is destroyed from the raw `change.actions` (`actions.includes("delete")`), or match `/(^|,)(delete|replace)(,|$)/`. Add a unit test for an import with `["delete","create"]` that must be refused, and one for the same change when it is named with `--allow-destroy`.
+
+Non-blocking:
+1. `--apply-check` doesn't get tofu's exit code. If a plan has changes the summary can't name, apply prints "no changes; nothing applied". That is safe, because it applies nothing, but the message is misleading. Consider saying "nothing the summary can name" in that case.
