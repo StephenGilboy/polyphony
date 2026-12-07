@@ -72,7 +72,7 @@ json.dump({"lockfile": lock, "sha256": sha, "fetched_at": at, "tool": tool, "rep
 
 EMPTY_PNPM='{"advisories":{}}'
 EMPTY_NPM='{"auditReportVersion":2,"vulnerabilities":{}}'
-GHSA=GHSA-xvch-5gv4-984h
+GHSA='GHSA-xvch-5gv4-984h'
 PNPM_REPORT='{"advisories":{"1097678":{"id":1097678,"github_advisory_id":"'$GHSA'","module_name":"minimist","severity":"critical","title":"Prototype Pollution in minimist","findings":[{"version":"1.2.5","paths":[".>minimist"]}]}}}'
 NPM_REPORT='{"auditReportVersion":2,"vulnerabilities":{"minimist":{"name":"minimist","severity":"critical","range":"1.0.0 - 1.2.5","via":[{"source":1097678,"name":"minimist","title":"Prototype Pollution in minimist","url":"https://github.com/advisories/'$GHSA'","severity":"critical"}]}}}'
 
@@ -144,8 +144,8 @@ auditConfig:
     put "$d" tool/package.json '{"name":"x","pnpm":{"auditConfig":{"ignoreCves":["CVE-1"]}}}'
     when "the check runs"
     then_ "each is refused: ignores live only in ignores.toml"
-    expect_refusal "$d" '^edge/pnpm-workspace\.yaml: refused-config: line 3: `auditConfig`' \
-        '^spike/pnpm-workspace\.yaml: refused-config: line 1: `audit`' '^tool/package\.json: refused-config: `pnpm\.auditConfig`'
+    expect_refusal "$d" "^edge/pnpm-workspace\\.yaml: refused-config: line 3: \`auditConfig\`" \
+        "^spike/pnpm-workspace\\.yaml: refused-config: line 1: \`audit\`" "^tool/package\\.json: refused-config: \`pnpm\\.auditConfig\`"
 }
 
 security_given_a_pnpm_package_from_outside_the_registry_when_the_check_runs_then_it_fails() {

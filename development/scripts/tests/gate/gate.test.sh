@@ -1059,8 +1059,23 @@ advisories_fixture() {
 }
 
 advisory_md() {
-    printf '```toml\n[advisory]\nid = "%s"\npackage = "%s"\ndate = "2026-12-01"\nurl = "https://example.invalid/%s"\n\n[versions]\npatched = []\n```\n\n# Fixture advisory against %s\n\nA gate test fixture.\n' \
-        "$1" "$2" "$1" "$2"
+    local fence='```'
+    cat <<EOF
+${fence}toml
+[advisory]
+id = "$1"
+package = "$2"
+date = "2026-12-01"
+url = "https://example.invalid/$1"
+
+[versions]
+patched = []
+${fence}
+
+# Fixture advisory against $2
+
+A gate test fixture.
+EOF
 }
 
 # fixture_advisory <ws> <crate> <id>: an advisory, in RustSec's format,
@@ -1136,7 +1151,7 @@ security_given_a_pull_request_that_weakens_the_advisory_check_through_config_whe
     printf 'auditConfig:\n  ignoreGhsas:\n    - GHSA-xvch-5gv4-984h\n' >>"$ws/edge/pnpm-workspace.yaml"
     commit_all "$ws" "auditConfig"
     then_ "it is refused"
-    expect_advisories_to_refuse "$ws" '^edge/pnpm-workspace\.yaml: refused-config: line [0-9]+: `auditConfig`'
+    expect_advisories_to_refuse "$ws" "^edge/pnpm-workspace\\.yaml: refused-config: line [0-9]+: \`auditConfig\`"
 }
 
 given_no_or_stale_advisory_data_when_the_gate_runs_offline_then_the_advisories_step_fails() {
