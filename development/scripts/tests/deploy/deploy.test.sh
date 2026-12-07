@@ -258,7 +258,7 @@ security_given_a_multi_line_secret_then_every_line_is_masked_before_anything_els
     done < <(node "$DEPLOY/lib/config.mjs" secret-names staging-live | grep -vx TF_STATE_PASSPHRASE)
     if grep -qx '::add-mask::' <<<"$out"; then fail "an empty mask"; fi
     first="$( (grep -nv '^::add-mask::' <<<"$out" || true) | head -1 | cut -d: -f1)"
-    if [[ -n "$first" ]] && grep -n '^::add-mask::' <<<"$out" | awk -F: -v f="$first" '$1 > f' | grep -q .; then show "$out"; fail "a mask came after other output"; fi
+    if [[ -n "$first" ]] && [[ -n "$(grep -n '^::add-mask::' <<<"$out" | awk -F: -v f="$first" '$1 > f')" ]]; then show "$out"; fail "a mask came after other output"; fi
     no_sentinel "$out"
 }
 
