@@ -25,7 +25,7 @@ Each term belongs to a bounded context (D-31): Contract (Counterpoint), Gateway 
 | Term | Code identifier | Meaning |
 | --- | --- | --- |
 | **Visitor** | | A person who requests access with an email address. |
-| **Owner** | `Subject::is_owner` | Stephen. The only Subject that may be granted private Scopes. Identified by an allowlisted email held in a secret. |
+| **Owner** | `Subject::is_owner` | Whoever deploys Polyphony (for the upstream site, Stephen); their identity is config, never code (D-104). The only Subject that may be granted private Scopes. Identified by an allowlisted email held in a secret. |
 | **Subject** | `SubjectId` | Who a token acts for. Derived from the verified email (D-11); the email itself is not in the token. |
 | **Pending owner grant** | `PendingOwnerGrant` | An Owner Grant with Private scopes that exists but is not released: the client has no code or token until the Owner enters a valid TOTP code (D-34). Expires after 10 minutes. |
 | **Owner alert** | `OwnerAlert` | The email Fermata sends the Owner when a Pending owner grant is created or denied. |
