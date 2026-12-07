@@ -1013,7 +1013,7 @@ security_given_worker_source_that_imports_the_testkit_or_test_code_when_the_gate
         i=$((i + 1))
         given "Worker source (src/shell, not domain) with: $spec"
         rm -f "$ws/edge/workers/fx/src/shell/"*.ts
-        printf '%s\nexport const n%s = [%s];\n' "$spec" "$i" "$(sed -E 's/import \{ ([A-Za-z]+) \}.*/\1/' <<<"$spec")" >"$ws/edge/workers/fx/src/shell/x.ts"
+        printf '%s\nexport const n%s = [%s];\n' "$spec" "$i" "$(sed -E 's/import \{ ([A-Za-z0-9]+) \}.*/\1/' <<<"$spec")" >"$ws/edge/workers/fx/src/shell/x.ts"
         commit_all "$ws" "import $i"
         then_ "edge-lint fails on the import, so a production build can't include it"
         if out="$(gate_in "$ws" --only edge-lint)"; then fail "allowed in src/: $spec"; fi
