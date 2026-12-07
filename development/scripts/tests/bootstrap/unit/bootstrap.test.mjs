@@ -1,7 +1,7 @@
 // INFRA-0004: the local bootstrap's pieces (D-47, D-172, FU-130, FU-150, FU-151).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { agentFindings, tokenSpecs, runBootstrap } from "../../../bootstrap/lib/bootstrap.mjs";
+import { agentFindings, probeAnswer, tokenSpecs, runBootstrap } from "../../../bootstrap/lib/bootstrap.mjs";
 import { signV4 } from "../../../bootstrap/lib/s3.mjs";
 
 test("given AWS's published SigV4 example (GET object), the signature matches", () => {
@@ -126,4 +126,45 @@ test("given no agent account yet, the bootstrap applies the settings with preven
 test("security: given drift.yml disabled, the bootstrap fails", async () => {
   const w = world({ drift: "disabled_manually" });
   await assert.rejects(runBootstrap({ ...w, inputs, rotate: [] }), /drift\.yml is disabled_manually/);
+});
+
+// The agent-token probes (round 2): an answer means "allowed" or "refused" only
+// when GitHub said so; an expired token or a rate limit stops the bootstrap.
+const NO_PERMISSION = "Resource not accessible by personal access token";
+
+test("given the deployments write probe's answers, 403 for lack of permission and 404 mean no write, and 409, 422 or a 2xx mean write", () => {
+  assert.equal(probeAnswer("write", 403, NO_PERMISSION), false);
+  assert.equal(probeAnswer("write", 404, "Not Found"), false);
+  for (const status of [201, 202, 409, 422]) assert.equal(probeAnswer("write", status, "Reference does not exist"), true, String(status));
+});
+
+test("given the read probes' answers, 200 means allowed, and 403 for lack of permission or 404 mean refused", () => {
+  assert.equal(probeAnswer("read", 200, ""), true);
+  assert.equal(probeAnswer("read", 403, NO_PERMISSION), false);
+  assert.equal(probeAnswer("read", 404, "Not Found"), false);
+});
+
+test("security: given a 401 (expired or revoked token), a rate-limit 403, a 429 or a 5xx, every probe fails closed saying it couldn't check", () => {
+  const cases = [
+    [401, "Bad credentials", /couldn't check.*401.*expired or revoked/],
+    [403, "You have exceeded a secondary rate limit. Please wait a few minutes before you try again.", /couldn't check.*403.*rate limit/],
+    [403, "API rate limit exceeded for user ID 1.", /couldn't check.*403/],
+    [403, "", /couldn't check.*403/],
+    [429, "", /couldn't check.*429/],
+    [500, "", /couldn't check.*500/],
+    [502, "", /couldn't check.*502/],
+  ];
+  for (const kind of ["read", "write"]) {
+    for (const [status, message, re] of cases) assert.throws(() => probeAnswer(kind, status, message), re, `${kind} ${status} ${message}`);
+  }
+  assert.throws(() => probeAnswer("read", 302, ""), /couldn't check.*302/);
+  assert.throws(() => probeAnswer("read", 422, ""), /couldn't check.*422/);
+  assert.throws(() => probeAnswer("other", 200, ""), /probe kind/);
+});
+
+test("security: given a probe that couldn't check, the bootstrap refuses before any setting changes", async () => {
+  const w = world();
+  w.gh.agentTokenWritesDeployments = async () => probeAnswer("write", 401, "Bad credentials");
+  await assert.rejects(runBootstrap({ ...w, log: () => {}, inputs, rotate: [] }), /couldn't check/);
+  assert.ok(!w.calls.some((c) => c[0] === "applySettings"), "no settings applied");
 });

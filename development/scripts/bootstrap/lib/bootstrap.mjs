@@ -47,10 +47,45 @@ export function agentFindings({ role, reviewerOn = [], tokenReadsSecrets, tokenI
   for (const env of reviewerOn) out.push(`the agent account is a reviewer on ${env}; it must never be`);
   if (tokenReadsSecrets) out.push("the agent token can read environment secrets' names; it must have no Secrets or Environments permission");
   if (tokenIsAdmin) out.push("the agent token has Administration permission; it must not");
-  // The promotion rule counts only github-actions[bot]'s records, but a token
-  // that can write deployments has no business here either.
+  // The promotion rule reads job results, not deployments, but a token that
+  // can write deployments has no business here either.
   if (tokenWritesDeployments) out.push("the agent token can create deployments; it must have no Deployments permission");
   return out;
+}
+
+/**
+ * What an agent-token probe's answer means (D-172). kind "read": a GET the
+ * token must not be allowed; "write": the deployments POST for an invalid ref,
+ * which creates nothing. true: allowed; false: GitHub refused it for lack of
+ * permission (403 "Resource not accessible...") or doesn't show it (404).
+ * Anything else that isn't a clear answer (401 for an expired or revoked
+ * token, any other 403 such as a rate limit, 429, a 5xx, an unexpected code)
+ * throws, so the bootstrap stops instead of reading it as "no access".
+ */
+export function probeAnswer(kind, status, message = "") {
+  if (kind !== "read" && kind !== "write") throw new Error(`unknown probe kind ${kind}`);
+  if (status === 403 && /^Resource not accessible\b/.test(String(message))) return false;
+  if (status === 404) return false;
+  if (kind === "read" && status === 200) return true;
+  // A token with Deployments write gets past the permission check, then the
+  // invalid ref is refused (409/422) or, unexpectedly, accepted (2xx).
+  if (kind === "write" && ((status >= 200 && status < 300) || status === 409 || status === 422)) return true;
+  const why =
+    status === 401 ? "the token was refused (401): expired or revoked? Make a new agent token"
+    : status === 403 ? `GitHub answered 403 without refusing the permission${/rate limit/i.test(String(message)) ? " (a rate limit: wait and run again)" : ""}`
+    : status === 429 ? "GitHub rate-limited the probe (429): wait and run again"
+    : `GitHub answered ${status}`;
+  throw new Error(`agent identity: couldn't check the agent token's permissions: ${why}`);
+}
+
+async function probe(kind, res) {
+  let message = "";
+  try {
+    message = String((await res.json())?.message ?? "");
+  } catch {
+    // no JSON body: the status alone decides
+  }
+  return probeAnswer(kind, res.status, message);
 }
 
 // Which state credential goes to which environment secret.
@@ -204,16 +239,13 @@ function realGh({ repo, agent, agentToken }) {
       }
       return out;
     },
-    agentTokenReadsSecrets: async () => (await asAgent(`/repos/${repo}/environments/production/secrets`)).status === 200,
-    agentTokenIsAdmin: async () => (await asAgent(`/repos/${repo}/actions/permissions`)).status === 200,
+    agentTokenReadsSecrets: async () => probe("read", await asAgent(`/repos/${repo}/environments/production/secrets`)),
+    agentTokenIsAdmin: async () => probe("read", await asAgent(`/repos/${repo}/actions/permissions`)),
     // A write probe that can't create anything: the ref is not a valid name,
     // so a token with Deployments write gets 409/422 and one without gets 403
-    // (GitHub checks the permission first). Anything but 403 or 404 counts
-    // as write, so an unexpected answer refuses rather than passes.
-    agentTokenWritesDeployments: async () => {
-      const res = await asAgent(`/repos/${repo}/deployments`, "POST", { ref: "..polyphony-bootstrap-probe..", environment: "polyphony-bootstrap-probe", auto_merge: false, required_contexts: [] });
-      return res.status !== 403 && res.status !== 404;
-    },
+    // (GitHub checks the permission first). probeAnswer maps the rest.
+    agentTokenWritesDeployments: async () =>
+      probe("write", await asAgent(`/repos/${repo}/deployments`, "POST", { ref: "..polyphony-bootstrap-probe..", environment: "polyphony-bootstrap-probe", auto_merge: false, required_contexts: [] })),
     applySettings: async (desired) => applySettings(desired, repo, (method, path, body) => {
       const args = ["api", "--method", method, path.replace(/^\//, "")];
       if (body !== undefined) args.push("--input", "-");

@@ -32,9 +32,9 @@ The run stops at `production`. Open the run's summary: the `production-plan` job
 
 `production` refuses a commit without a passing `staging-live` run, or one older than the newest commit that passed. Let the newest run go through instead; one concurrency group means production never runs twice at once, and a waiting run isn't cancelled.
 
-Only the workflow's own records count: a `staging-live` deployment and its statuses must be created by `github-actions[bot]`. A deployment or status anyone else created (the agent account, or Stephen through the API) is ignored, so it can't mark a commit as passed.
+"Passed" is read from the Actions API, never from deployments: the `staging-live` job's conclusion (its latest attempt) must be `success` in a `deploy.yml` run triggered by a `push` to `main` for that exact commit. The run must be `.github/workflows/deploy.yml` by workflow id and path, its `head_branch` must be `main`, `main` must be the repo's default branch, and the run must be in this repo. Deployment records and their statuses are ignored: any workflow with `deployments: write`, including one the agent account pushes on a branch before any PR exists, can create them as `github-actions[bot]`, but nobody can write a job's result. A branch's runs carry that branch's name, and a commit's push runs use that commit's own `deploy.yml`, so a pass can only come from `main`'s workflow. The `production` job has `actions: read` for this.
 
-When a newer `staging-live` deployment succeeds, GitHub marks the earlier ones `inactive`. So an older commit is usually refused as "has no passing staging-live run", not "is older than". Both are refusals of the same thing; promote the newest commit that passed.
+A `workflow_dispatch` run's own `staging-live` doesn't count; the commit needs a passing `staging-live` in its push run. If that job failed for a reason that has gone (a flaky check), re-run it in the push run, then start a fresh run as below.
 
 ## A run Stephen started himself
 

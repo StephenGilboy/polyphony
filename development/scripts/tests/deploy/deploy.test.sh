@@ -94,18 +94,32 @@ PAGE_RULES='{"url":"/zones/[^/]+/pagerules$","body":{"success":true,"result":[]}
 
 # api <json>: the stub API's routes for this scenario.
 api() { printf '%s\n' "$1" >"$STUB_API"; }
+# gh_routes [drift-state] [runs]: GitHub's answers. runs is a space-separated
+# list of <sha>:<staging-live conclusion>[:<head_branch>[:<workflow path>]],
+# each a deploy.yml push run (default: the newest commit, passed). Every commit
+# on main also carries a forged staging-live deployment with a success status
+# by github-actions[bot] (what a branch workflow's token can write), which the
+# rule must not read.
 gh_routes() {
-    local drift_state="${1:-active}" passed="${2:-$SHA_NEW}" deployments="" sha id=7
-    for sha in $passed; do
-        deployments+="${deployments:+,}{\"id\":$id,\"sha\":\"$sha\",\"creator\":{\"login\":\"github-actions[bot]\"}}"
+    local drift_state="${1:-active}" spec="${2:-$SHA_NEW:success}" runs="" jobs="" item rsha concl branch path wid id=7
+    for item in $spec; do
+        IFS=: read -r rsha concl branch path <<<"$item"
+        branch="${branch:-main}" path="${path:-.github/workflows/deploy.yml}" wid=42
+        [[ "$path" == .github/workflows/deploy.yml ]] || wid=99
+        runs+="${runs:+,}{\"id\":$id,\"head_sha\":\"$rsha\",\"head_branch\":\"$branch\",\"event\":\"push\",\"workflow_id\":$wid,\"path\":\"$path\",\"repository\":{\"full_name\":\"example-owner/example-repo\"},\"head_repository\":{\"full_name\":\"example-owner/example-repo\"}}"
+        jobs+="{\"url\":\"/repos/example-owner/example-repo/actions/runs/$id/jobs\\\\?filter=latest\",\"body\":{\"jobs\":[{\"run_id\":$id,\"name\":\"staging-live\",\"head_sha\":\"$rsha\",\"conclusion\":\"$concl\",\"run_attempt\":1}]}},"
         id=$((id + 1))
     done
-    printf '[{"url":"/repos/example-owner/example-repo/actions/workflows/drift\\\\.yml$","body":{"state":"%s"}},
+    printf '[{"url":"/repos/example-owner/example-repo$","body":{"default_branch":"main"}},
+      {"url":"/repos/example-owner/example-repo/actions/workflows/drift\\\\.yml$","body":{"id":41,"path":".github/workflows/drift.yml","state":"%s"}},
+      {"url":"/repos/example-owner/example-repo/actions/workflows/deploy\\\\.yml$","body":{"id":42,"path":".github/workflows/deploy.yml","state":"active"}},
+      {"url":"/repos/example-owner/example-repo/actions/workflows/deploy\\\\.yml/runs\\\\?event=push&branch=main&","body":{"workflow_runs":[%s]}},
+      %s
       {"url":"/repos/example-owner/example-repo/commits\\\\?sha=main","body":[{"sha":"%s"},{"sha":"%s"}]},
-      {"url":"/repos/example-owner/example-repo/deployments\\\\?environment=staging-live","body":[%s]},
+      {"url":"/repos/example-owner/example-repo/deployments\\\\?environment=staging-live","body":[{"id":1,"sha":"%s","creator":{"login":"github-actions[bot]"}},{"id":2,"sha":"%s","creator":{"login":"github-actions[bot]"}}]},
       {"url":"/repos/example-owner/example-repo/deployments/[0-9]+/statuses","body":[{"state":"success","creator":{"login":"github-actions[bot]"}}]},
       %s]' \
-        "$drift_state" "$SHA_NEW" "$SHA_OLD" "$deployments" "$PAGE_RULES"
+        "$drift_state" "$runs" "$jobs" "$SHA_NEW" "$SHA_OLD" "$SHA_NEW" "$SHA_OLD" "$PAGE_RULES"
 }
 
 # no_sentinel <text...>: fails if any sentinel appears outside ::add-mask::.
@@ -224,22 +238,39 @@ security_given_a_plan_that_changed_after_approval_then_production_refuses_and_ap
 
 security_given_a_commit_without_a_passing_staging_live_run_or_an_older_one_then_production_refuses() {
     local out
-    given "a commit whose staging-live run didn't pass"
+    given "a commit whose staging-live job failed, though a forged staging-live deployment status says success"
     job_env production
-    api "$(gh_routes active "$SHA_OLD")"
+    api "$(gh_routes active "$SHA_NEW:failure $SHA_OLD:success")"
     export EXPECTED_DIGEST=0000
     when "production.sh runs for the newest commit"
     if out="$(run "$DEPLOY/production.sh")"; then show "$out"; fail "it ran"; fi
-    then_ "it refuses before tofu runs"
+    then_ "it refuses before tofu runs, and never read the deployments"
     grep -q 'no passing staging-live run' <<<"$out" || { show "$out"; fail "wrong refusal"; }
     [[ ! -s "$STUB_LOG" ]] || fail "tofu ran"
+    if grep -q '/deployments' "$STUB_API_LOG"; then fail "the rule read deployment records"; fi
+    grep -q '/actions/runs/7/jobs' "$STUB_API_LOG" || { show "$(cat "$STUB_API_LOG")"; fail "the staging-live job was not read"; }
     given "an older commit while a newer one passed staging-live"
     job_env production
-    api "$(gh_routes active "$SHA_NEW $SHA_OLD")"
+    api "$(gh_routes active "$SHA_NEW:success $SHA_OLD:success")"
     export EXPECTED_DIGEST=0000 GITHUB_SHA="$SHA_OLD"
     if out="$(run "$DEPLOY/production.sh")"; then show "$out"; fail "it ran"; fi
     grep -q 'older than' <<<"$out" || { show "$out"; fail "wrong refusal"; }
     [[ ! -s "$STUB_LOG" ]] || fail "tofu ran"
+}
+
+security_given_a_passing_staging_live_job_outside_main_s_deploy_yml_then_production_refuses() {
+    local out spec
+    for spec in "$SHA_NEW:success:agent-branch" "$SHA_NEW:success:main:.github/workflows/forge.yml"; do
+        given "the newest commit's only passing staging-live job is in a run that isn't deploy.yml on main ($spec)"
+        job_env production
+        api "$(gh_routes active "$spec")"
+        export EXPECTED_DIGEST=0000
+        when "production.sh runs"
+        if out="$(run "$DEPLOY/production.sh")"; then show "$out"; fail "it ran"; fi
+        then_ "it refuses before tofu runs"
+        grep -q 'no passing staging-live run' <<<"$out" || { show "$out"; fail "wrong refusal"; }
+        [[ ! -s "$STUB_LOG" ]] || fail "tofu ran"
+    done
 }
 
 security_given_a_multi_line_secret_then_every_line_is_masked_before_anything_else_runs() {
@@ -349,6 +380,7 @@ scenarios=(
     security_given_drift_yml_disabled_then_production_plan_fails
     security_given_a_plan_that_changed_after_approval_then_production_refuses_and_applies_nothing
     security_given_a_commit_without_a_passing_staging_live_run_or_an_older_one_then_production_refuses
+    security_given_a_passing_staging_live_job_outside_main_s_deploy_yml_then_production_refuses
     security_given_a_multi_line_secret_then_every_line_is_masked_before_anything_else_runs
     given_the_unit_checks_when_they_run_then_they_pass
     given_a_merge_to_main_when_the_staging_job_runs_then_it_applies_staging_and_says_there_are_no_workers

@@ -1,7 +1,7 @@
 // The GitHub API reads the deploy needs (INFRA-0004), with the job's
-// read-only GITHUB_TOKEN: main's newest commits and the staging-live
-// deployments (the promotion rule), and a workflow's state (D-172: drift.yml
-// must stay enabled).
+// read-only GITHUB_TOKEN: main's newest commits, the default branch, and
+// deploy.yml's runs and their jobs (the promotion rule, D-172), and a
+// workflow's state (D-172: drift.yml must stay enabled).
 const PAGE = 100;
 
 export function ghApi({ token, repo, fetchImpl = globalThis.fetch, base = process.env.GITHUB_API_URL || "https://api.github.com" }) {
@@ -15,11 +15,19 @@ export function ghApi({ token, repo, fetchImpl = globalThis.fetch, base = proces
     async mainHistory() {
       return (await get(`/commits?sha=main&per_page=${PAGE}`)).map((c) => c.sha);
     },
-    async deploymentsWithStatuses(environment) {
-      const deployments = await get(`/deployments?environment=${encodeURIComponent(environment)}&per_page=${PAGE}`);
-      const statuses = {};
-      for (const d of deployments) statuses[d.id] = await get(`/deployments/${d.id}/statuses?per_page=${PAGE}`);
-      return { deployments, statuses };
+    async defaultBranch() {
+      return (await get("")).default_branch;
+    },
+    async workflow(file) {
+      const w = await get(`/actions/workflows/${encodeURIComponent(file)}`);
+      return { id: w.id, path: w.path, state: w.state };
+    },
+    async mainPushRuns(file) {
+      return (await get(`/actions/workflows/${encodeURIComponent(file)}/runs?event=push&branch=main&per_page=${PAGE}`)).workflow_runs ?? [];
+    },
+    async runJobs(id) {
+      if (!Number.isInteger(id)) throw new Error("a run id must be an integer");
+      return (await get(`/actions/runs/${id}/jobs?filter=latest&per_page=${PAGE}`)).jobs ?? [];
     },
     async workflowState(file) {
       return (await get(`/actions/workflows/${encodeURIComponent(file)}`)).state;

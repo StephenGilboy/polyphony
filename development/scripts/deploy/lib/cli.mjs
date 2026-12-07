@@ -17,7 +17,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { planDigest, summaryLines } from "./plan-digest.mjs";
-import { mayPromote, passedShas } from "./promotion.mjs";
+import { isMainPushRun, mayPromote, passedFromRuns } from "./promotion.mjs";
 import { ghApi } from "./github.mjs";
 import { cfApi } from "./cf-api.mjs";
 import { boundNameProblems, deployWorkers, listComponents } from "./workers.mjs";
@@ -59,8 +59,16 @@ const commands = {
   async "may-promote"() {
     const api = gh();
     const history = await api.mainHistory();
-    const { deployments, statuses } = await api.deploymentsWithStatuses("staging-live");
-    const r = mayPromote({ sha: process.env.GITHUB_SHA, history, passed: passedShas(deployments, statuses) });
+    const sha = process.env.GITHUB_SHA;
+    // The staging-live job's result in deploy.yml's push runs on main (D-172),
+    // read only for this commit and newer ones on main (what the rule looks at).
+    const ctx = { repo: process.env.GITHUB_REPOSITORY, defaultBranch: await api.defaultBranch(), workflow: await api.workflow("deploy.yml") };
+    const at = history.indexOf(sha);
+    const wanted = new Set(at < 0 ? [] : history.slice(0, at + 1));
+    const runs = (await api.mainPushRuns("deploy.yml")).filter((r) => wanted.has(r.head_sha) && isMainPushRun(r, ctx));
+    const jobsByRun = {};
+    for (const r of runs) jobsByRun[r.id] = await api.runJobs(r.id);
+    const r = mayPromote({ sha, history, passed: passedFromRuns({ ...ctx, runs, jobsByRun }) });
     if (!r.ok) {
       console.error(`production: refused: ${r.reason}`);
       return 1;
