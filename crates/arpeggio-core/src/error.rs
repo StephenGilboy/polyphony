@@ -5,7 +5,7 @@ use std::fmt;
 use schemars::JsonSchema;
 use serde::Serialize;
 
-use crate::limits::MAX_SAMPLE_CHARS;
+use crate::limits::{MAX_ID_CHARS, MAX_SAMPLE_CHARS};
 
 /// One problem with an input: where it is (`path`), which rule it breaks
 /// (`rule`) and, for most scalar values, the first [`MAX_SAMPLE_CHARS`]
@@ -41,6 +41,15 @@ impl RankingError {
             path: path.into(),
             rule,
             sample: None,
+        }
+    }
+
+    /// A problem echoing the first characters of `value`, escaped.
+    pub(crate) fn with_sample(path: impl Into<String>, rule: Rule, value: &str) -> Self {
+        Self {
+            path: path.into(),
+            rule,
+            sample: Some(escape(value)),
         }
     }
 }
@@ -141,5 +150,102 @@ impl Rule {
 impl fmt::Display for Rule {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(self.as_str())
+    }
+}
+
+/// The first [`MAX_SAMPLE_CHARS`] characters of `s`, escaped to printable
+/// ASCII: `"` and `\` with a backslash, every other character outside
+/// U+0020..U+007E as `\uXXXX` (UTF-16, so the result reads back as a JSON
+/// string body).
+pub(crate) fn escape(s: &str) -> String {
+    let mut out = String::new();
+    for c in s.chars().take(MAX_SAMPLE_CHARS) {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            ' '..='~' => out.push(c),
+            _ => {
+                let mut units = [0u16; 2];
+                for unit in c.encode_utf16(&mut units) {
+                    out.push_str(&format!("\\u{unit:04x}"));
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Whether `key` may be written in a path as `.key`: an id-shaped name.
+fn is_plain_key(key: &str) -> bool {
+    let b = key.as_bytes();
+    match b.split_first() {
+        Some((first, rest)) => {
+            b.len() <= MAX_ID_CHARS
+                && first.is_ascii_lowercase()
+                && rest
+                    .iter()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == b'_')
+        }
+        None => false,
+    }
+}
+
+/// The path of a field we name: `parent.name`.
+pub(crate) fn field(parent: &str, name: &str) -> String {
+    format!("{parent}.{name}")
+}
+
+/// The path of a list item: `parent[index]`.
+pub(crate) fn index(parent: &str, i: usize) -> String {
+    format!("{parent}[{i}]")
+}
+
+/// The path of a key that may be anything: `.key` when it is id-shaped and
+/// not `data`, otherwise `["…"]`, escaped and cut to 64 characters. Data keys
+/// (number names) are always bracketed, so a number named like a field can't
+/// read as that field.
+pub(crate) fn key(parent: &str, key: &str, data: bool) -> String {
+    if !data && is_plain_key(key) {
+        field(parent, key)
+    } else {
+        format!("{parent}[\"{}\"]", escape(key))
+    }
+}
+
+/// Problems found so far, at most [`MAX_PROBLEMS`](crate::limits::MAX_PROBLEMS):
+/// once full, the last is `too_many_problems` and later ones are dropped.
+#[derive(Debug, Default)]
+pub(crate) struct Problems {
+    list: Vec<RankingError>,
+    seen: usize,
+}
+
+impl Problems {
+    pub(crate) fn new() -> Self {
+        Self::default()
+    }
+
+    pub(crate) fn push(&mut self, e: RankingError) {
+        use crate::limits::MAX_PROBLEMS;
+        self.seen += 1;
+        if self.list.len() + 1 < MAX_PROBLEMS {
+            self.list.push(e);
+        } else if self.list.len() + 1 == MAX_PROBLEMS {
+            self.list
+                .push(RankingError::new("$", Rule::TooManyProblems));
+        }
+    }
+
+    /// How many problems were pushed, including dropped ones.
+    pub(crate) fn seen(&self) -> usize {
+        self.seen
+    }
+
+    pub(crate) fn is_empty(&self) -> bool {
+        self.seen == 0
+    }
+
+    pub(crate) fn into_vec(self) -> Vec<RankingError> {
+        self.list
     }
 }
