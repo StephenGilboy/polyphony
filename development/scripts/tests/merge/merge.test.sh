@@ -205,12 +205,13 @@ security_given_a_failing_pending_missing_or_foreign_check_when_it_is_merged_then
         then_ "it is refused naming check"
         expect_refused 'check'
     done
-    CHECKS_JSON='{"total_count":0,"check_runs":[]}'
+    CHECKS_JSON="$(checks_none)"
     export CHECKS_JSON
     given "no check run at all"
     dry
     expect_refused 'check'
-    CHECKS_JSON='{"total_count":2,"check_runs":[{"name":"check","status":"completed","conclusion":"success","app":{"slug":"github-actions"}},{"name":"other","status":"completed","conclusion":"failure","app":{"slug":"github-actions"}}]}'
+    CHECKS_JSON="$(checks_two_one_failing)"
+    export CHECKS_JSON
     given "check green but another run failed"
     dry
     expect_refused 'other'
@@ -251,12 +252,10 @@ Because one door"
 security_given_shell_syntax_in_the_title_or_notes_when_the_script_runs_then_it_is_only_data() {
     new_world shell
     good_branch
-    replace_in "$NOTES_REL" "Because one door" '$(touch pwned) `touch pwned2` ; touch pwned3
-
-Because one door'
+    replace_in "$NOTES_REL" "Because one door" $'$(touch pwned) `touch pwned2` ; touch pwned3\n\nBecause one door'
     commit_all "docs(TST-0001): notes"
     given "a PR title and notes holding command substitutions"
-    PR_TITLE='chore(TST-0001): $(touch pwned4) `touch pwned5`; touch pwned6' publish 7
+    PR_TITLE=$'chore(TST-0001): $(touch pwned4) `touch pwned5`; touch pwned6' publish 7
     run_merge 7
     then_ "the merge goes ahead with the text as data, and no command ran"
     expect_rc 0
@@ -264,7 +263,7 @@ Because one door'
     for f in pwned pwned2 pwned3 pwned4 pwned5 pwned6; do
         [[ ! -e "$W/$f" && ! -e "$f" ]] || fail "$f was created: the text was evaluated"
     done
-    grep -qF '$(touch pwned)' "$(payload_of PUT)" || fail "the notes text is not in the message verbatim"
+    grep -qF $'$(touch pwned)' "$(payload_of PUT)" || fail "the notes text is not in the message verbatim"
 }
 
 security_given_the_script_run_inside_ci_when_it_starts_then_it_refuses() {

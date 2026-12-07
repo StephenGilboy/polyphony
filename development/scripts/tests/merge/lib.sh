@@ -208,7 +208,6 @@ $body"
 GOOD_APPROVE='### Round 1, APPROVE, top tier, 2026-12-07'
 
 put_notes() {
-    local code_review="${1-### Round 1: APPROVE (mid tier, 2026-12-07)}"
     put "$NOTES_REL" "# PR notes: TST-0001 Demo
 
 ## What was built
@@ -234,7 +233,7 @@ FU-200
 none
 
 ## Code review
-$code_review"
+### Round 1: APPROVE (mid tier, 2026-12-07)"
 }
 
 # Branch steps. good_branch makes the usual history: plan, APPROVE, tests,
@@ -244,7 +243,7 @@ step_plan() { put_plan; commit_all "plan(TST-0001): implementation plan"; }
 step_approve() { put_plan "$GOOD_APPROVE"; commit_all "plan(TST-0001): plan review round 1 - APPROVE"; }
 step_tests() { put src/a.test.txt "test"; commit_all "test(TST-0001): acceptance tests"; }
 step_code() { put src/b.txt "b"; commit_all "feat(TST-0001): the work"; }
-step_notes() { put_notes "$@"; commit_all "docs(TST-0001): pr notes"; }
+step_notes() { put_notes; commit_all "docs(TST-0001): pr notes"; }
 good_branch() {
     start_branch
     step_plan
@@ -287,6 +286,13 @@ checks_json() {
     else
         printf '{"total_count":1,"check_runs":[{"name":"%s","status":"completed","conclusion":"%s","app":{"slug":"%s"}}]}' "$3" "$1" "$2"
     fi
+}
+
+checks_none() { printf '{"total_count":0,"check_runs":[]}'; }
+checks_two_one_failing() {
+    printf '{"total_count":2,"check_runs":[%s,%s]}' \
+        '{"name":"check","status":"completed","conclusion":"success","app":{"slug":"github-actions"}}' \
+        '{"name":"other","status":"completed","conclusion":"failure","app":{"slug":"github-actions"}}'
 }
 
 run_merge() { capture bash "$MERGE" --repo "$OWNER/$REPO" "$@"; }

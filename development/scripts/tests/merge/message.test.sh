@@ -36,7 +36,7 @@ build() {
 }
 
 py() {
-    python3 -I - "$MESSAGE" "$RULES" "$@"
+    python3 -I - "$MESSAGE" "$RULES"
 }
 
 security_given_notes_with_a_session_link_an_email_a_robot_or_a_rule_line_when_the_message_is_built_then_it_is_refused() {
