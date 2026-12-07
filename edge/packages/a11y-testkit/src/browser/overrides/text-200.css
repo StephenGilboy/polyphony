@@ -1,0 +1,4 @@
+/* WCAG 1.4.4 Resize Text: text at 200%, from the root (D-124: type in rem). */
+html {
+  font-size: 200% !important;
+}

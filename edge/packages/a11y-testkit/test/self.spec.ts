@@ -1,0 +1,82 @@
+// The testkit proves itself on fixture pages (ACC-0001 acceptance 12, and
+// security 2's "outside request"): the clean fixture yields no finding in
+// any engine, and each defect fixture yields exactly its named findings and
+// nothing else, so a false positive fails here too.
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { expect, test } from "@playwright/test";
+import { checkSite, engineOf, focusStopMeasures, walkOrder } from "../src/browser/run.ts";
+import { describeFindings, findingKey } from "../src/findings.ts";
+import { cleanSite, defectSites, fieldSite } from "../fixtures/site.ts";
+
+const distinct = (names: readonly string[]) => [...new Set(names)].sort();
+
+test.describe("the clean fixture", () => {
+  test("given the clean fixture site, when every check runs, then nothing is found", async ({ browser, browserName }) => {
+    const out = mkdtempSync(join(tmpdir(), "a11y-self-"));
+    try {
+      const result = await checkSite(browser, cleanSite, engineOf(browserName), { outDir: out });
+      expect(result.findings, describeFindings(result.findings)).toEqual([]);
+      // Acceptance 14: the axe report (violations and incomplete) and, in
+      // Chromium, the screenshots of every entry in every listed mode.
+      const report = JSON.parse(readFileSync(join(out, "axe-report.json"), "utf8")) as { runs: { violations: unknown[]; incomplete: unknown[] }[] };
+      expect(report.runs.length).toBeGreaterThan(0);
+      expect(report.runs.every((r) => Array.isArray(r.violations) && Array.isArray(r.incomplete))).toBe(true);
+      if (browserName === "chromium") {
+        const shots = readdirSync(join(out, "screenshots"));
+        for (const entry of cleanSite.registry) {
+          const slug = entry.path === "/" ? "index" : entry.path.replace(/^\//, "").replace(/\//g, "-");
+          for (const mode of ["light", "dark", "320", "forced-colors", "text-200", "contrast-more"]) {
+            expect(shots, `${slug} ${mode}`).toContain(`${slug}.0.${mode}.png`);
+          }
+        }
+      }
+    } finally {
+      rmSync(out, { recursive: true, force: true });
+    }
+  });
+
+  test("given the clean fixture, then the keyboard walk visits the stops in DOM order in this engine", async ({ browser, browserName }) => {
+    const order = await walkOrder(browser, cleanSite, "/", engineOf(browserName));
+    expect(order).toEqual(["skip", "nav-home", "inline", "press", "name", "code"]);
+  });
+
+  test("given forced-colors active and prefers-reduced-motion reduce, then this engine applies both media", async ({ browser }) => {
+    const ctx = await browser.newContext({ forcedColors: "active", reducedMotion: "reduce" });
+    const page = await ctx.newPage();
+    const media = await page.evaluate(() => [matchMedia("(forced-colors: active)").matches, matchMedia("(prefers-reduced-motion: reduce)").matches]);
+    await ctx.close();
+    expect(media).toEqual([true, true]);
+  });
+});
+
+test.describe("each defect fixture", () => {
+  for (const fx of defectSites) {
+    test(`given the "${fx.name}" fixture, when every check runs, then exactly ${fx.expect.join("; ")} is found`, async ({ browser, browserName }) => {
+      const { findings } = await checkSite(browser, fx.site, engineOf(browserName));
+      // Each finding by its page and selector, not just its name: a fixture
+      // whose defect shows in two places proves both are found.
+      expect(distinct(findings.map(findingKey)), describeFindings(findings)).toEqual(distinct(fx.expect));
+    });
+  }
+});
+
+test.describe("the focus measures are stable", () => {
+  test("given the field's focus stop, then three runs give the same measures and no caret blinks into them", async ({ browser, browserName }) => {
+    const engine = engineOf(browserName);
+    const runs = [];
+    for (let i = 0; i < 3; i++) runs.push(await focusStopMeasures(browser, fieldSite, "/", "#name", engine, { pauseMs: 0 }));
+    expect(runs[1]).toEqual(runs[0]);
+    expect(runs[2]).toEqual(runs[0]);
+    const later = await focusStopMeasures(browser, fieldSite, "/", "#name", engine, { pauseMs: 600 });
+    expect(later.afterPng).toEqual(runs[0]?.afterPng);
+  });
+});
+
+test.describe("output", () => {
+  test("given a run, then nothing is written inside the package (outputs go under target/a11y)", () => {
+    expect(existsSync(new URL("../test-results", import.meta.url))).toBe(false);
+    expect(existsSync(new URL("../playwright-report", import.meta.url))).toBe(false);
+  });
+});
