@@ -597,6 +597,23 @@ given_two_placed_stories_that_could_be_in_flight_together_with_overlapping_paths
     expect_clean "$b"
 }
 
+given_the_lockfile_followups_or_readiness_on_both_sides_when_the_lint_runs_then_they_are_shared() {
+    local b
+    given "two stories in flight together that both list Cargo.lock, followups.md and readiness.md"
+    when "the lint runs"
+    then_ "it passes: each is a named shared path"
+    b="$(backlog sharedlogs)"
+    story "$b" TST-0005 5 Platform "Cargo.lock,development/backlog/followups.md,development/backlog/readiness.md"
+    story "$b" TST-0006 5 Platform "Cargo.lock,development/backlog/followups.md,development/backlog/readiness.md"
+    expect_clean "$b"
+    given "development/backlog/** on both sides"
+    then_ "it still fails: only the exact files are shared"
+    b="$(backlog sharedlogsbroad)"
+    story "$b" TST-0005 5 Platform "development/backlog/**"
+    story "$b" TST-0006 5 Platform "development/backlog/**"
+    expect_finding "$b" "overlap: TST-0005 development/backlog/\\*\\* and TST-0006 development/backlog/\\*\\*"
+}
+
 given_the_gates_step_registry_on_both_sides_when_the_lint_runs_then_only_that_exact_file_is_shared() {
     local b
     given "two stories in flight together that both list development/scripts/check.sh, or both list the gate test"
@@ -768,6 +785,7 @@ scenarios=(
     given_frontmatter_that_yaml_reads_differently_than_written_when_the_lint_runs_then_it_fails
     given_two_placed_stories_that_could_be_in_flight_together_with_overlapping_paths_when_the_lint_runs_then_it_fails
     given_the_gates_step_registry_on_both_sides_when_the_lint_runs_then_only_that_exact_file_is_shared
+    given_the_lockfile_followups_or_readiness_on_both_sides_when_the_lint_runs_then_they_are_shared
     given_pairs_of_globs_when_the_overlap_check_compares_them_then_it_finds_every_shared_path
     given_the_backlog_when_writing_the_table_then_readiness_shows_each_story_and_what_must_merge_first
     given_the_lint_when_it_runs_then_its_exit_code_says_clean_findings_or_usage

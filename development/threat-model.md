@@ -14,12 +14,14 @@ One page. What we protect, from whom, and where trust changes hands. Every attac
 | Visitors' emails | Personal data (D-39) |
 | Private Motif data and Tonic's unpublished material | Stephen's private information |
 | Tonic's current Profile version and its publish signing key | What every Visitor is told about Stephen; whoever holds the key can put words in his mouth |
+| Visitors' Messages and reply contacts | Personal data a stranger trusted us with (D-99) |
+| Stephen's attention | A contact point is a way to make a human look; flooding or faked urgency spends it (D-93, D-97) |
 | The Cloudflare account and GitHub repo | Control of everything above |
 | Spend (Workers AI, email quota) | Real cost if abused |
 
 ## Actors
 
-Anonymous internet clients; verified Visitors and their AI clients; a Visitor's model acting on injected text; someone holding a stolen token; someone with access to Stephen's inbox but not his authenticator; a malicious pull request or dependency; a compromised Motif.
+Anonymous internet clients; chat visitors; verified Visitors and their AI clients; a Visitor's model acting on injected text; someone holding a stolen token; someone with access to Stephen's inbox but not his authenticator; a malicious pull request or dependency; a compromised Motif.
 
 ## Trust boundaries
 
@@ -37,6 +39,8 @@ Anonymous internet clients; verified Visitors and their AI clients; a Visitor's 
 | B10 | Content source → Tonic storage (publish) | Signed Profile documents, the KV write credential, the publish signing key, rollbacks and withdrawals | unreviewed or tampered content, private or social-engineering detail published (D-51), a synthetic fixture shipped, rollback to a bad version, a leaked credential writing KV directly | D-48 (signed versions; Tonic verifies and re-validates on read), D-49, D-51, staging-first promotion with required reviewer, TON-0003 |
 | B11 | Owner's client ↔ Arpeggio's Board Tools | Saved Options whose text (labels, notes, Evidence) was copied from third-party pages, returned into a client that holds write Scopes | prompt injection steering the Owner's client to change, archive or publish Boards; a private Board shown publicly; cross-Subject reads; injected markup | D-72, D-73 (no stored text is ever acted on; writes need explicit arguments; text is plain, refused characters rejected), D-10, D-34, ARP-0004 |
 | B12 | Owner → public Boards (publish) | Board text made visible to every Visitor | oversharing, an accidental or injected publish, enumeration of private Board ids, stale copies after unpublish | D-71 (publish_check on publish and every later write, random ids, no caching), D-72 (Owner's SubjectId check), ARP-0003, ARP-0004 |
+| B13 | Sender → Antiphon (Message, intake, Triage) | A stranger's free text, stated identity and reply contact; that text read by Antiphon's triage model | spam and flooding, faked urgency, prompt injection steering Triage, oversized or malformed input, sending in someone else's name, using Antiphon to mail third parties, probing Triage | D-91 (append-only, own Subject), D-92 (fixed intake wording, confirmation), D-93 (no-Tool model, Rust caps), D-95 (no outbound to senders), D-97 (limits, flood mode), ANT-0001, ANT-0003, ANT-0004 |
+| B14 | Antiphon → the Owner (email and Owner's client) | Message text, stated names and machine summaries, in his inbox and in the client that holds his Private scopes | phishing links, a Message steering the Owner's model to act (re-tag, mark Known, or reach other Motifs' private data and send it out), urgency used to pressure him | D-94 (binding reaches only his address, plain text, defanged links), D-95 (no reply Tool), D-96 (stored text is data; writes name their target; inbox lists no raw text), D-34, ANT-0005, ANT-0006; residual risk below |
 
 ## Accepted risks
 
@@ -44,5 +48,6 @@ Anonymous internet clients; verified Visitors and their AI clients; a Visitor's 
 
 - Staging and production share one Cloudflare account and zone, so API tokens can't be truly scoped per environment (D-47). Mitigations: staging deploys only reviewed `main`, actions are SHA-pinned, tokens are minimal and expire, and staging Workers verify the `Cf-Access-Jwt-Assertion` JWT as defence in depth. Accepted by Stephen on 2026-12-06; a separate account and domain is not needed.
 - A prompt-injected model in the Owner's own client, on a host that ignores app-only visibility, could call `cadence.disable_motif` (D-61). One Motif is unavailable until Stephen re-enables it from the command line; the registry history shows it, and Enable is never reachable from a chat client. Accepted by Stephen on 2026-12-06.
+- If the Owner asks his model to act on a Message's full text, an injected Message could steer that model to use *other* Tools in the same client (another Motif's Private reads, a mail connector he has added). Antiphon can't see or stop that. Mitigations: the inbox list holds no raw text; full text is in the email and, where the host supports it, an app-only view; Antiphon's own Tools reach nothing outward (D-95, D-96). Accepted by Stephen on 2026-12-07.
 - Claims replayed to the *same* Motif within their 30-second lifetime by something already inside the service-binding network. Reaching that position means Cloudflare-internal compromise; the short lifetime bounds it.
 - A released Owner Grant's refresh token works without a second factor until it expires (D-34). The lifetime and the panic button (D-37) bound it.
