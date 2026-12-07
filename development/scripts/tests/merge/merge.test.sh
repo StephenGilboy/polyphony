@@ -273,7 +273,7 @@ security_given_the_script_run_inside_ci_when_it_starts_then_it_refuses() {
     local v
     for v in CI GITHUB_ACTIONS; do
         given "$v set"
-        capture env "$v=true" bash "$MERGE" --repo "$OWNER/$REPO" 7
+        capture env -u CI -u GITHUB_ACTIONS "$v=true" bash "$MERGE" --repo "$OWNER/$REPO" 7
         then_ "it refuses before calling GitHub"
         expect_refused 'CI|workflow'
         [[ ! -s "$GH_LOG" ]] || fail "gh was called under $v"
@@ -305,7 +305,7 @@ given_a_good_story_branch_when_it_is_dry_run_then_it_prints_the_expected_message
     publish 7
     given "a story branch with an approved plan, tests first, notes and a green check"
     when "the script runs with --dry-run"
-    bash "$MERGE" --repo "$OWNER/$REPO" --dry-run 7 >"$WD/out.txt" 2>"$WD/err.txt" || { show "$(cat "$WD/err.txt")"; fail "dry run failed"; }
+    env -u CI -u GITHUB_ACTIONS bash "$MERGE" --repo "$OWNER/$REPO" --dry-run 7 >"$WD/out.txt" 2>"$WD/err.txt" || { show "$(cat "$WD/err.txt")"; fail "dry run failed"; }
     then_ "stdout is exactly the squash message and nothing was written"
     diff -u "$HERE/golden/message.txt" "$WD/out.txt" || fail "message differs from the golden file"
     expect_no_writes

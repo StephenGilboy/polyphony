@@ -295,7 +295,9 @@ checks_two_one_failing() {
         '{"name":"other","status":"completed","conclusion":"failure","app":{"slug":"github-actions"}}'
 }
 
-run_merge() { capture bash "$MERGE" --repo "$OWNER/$REPO" "$@"; }
+# The script refuses inside CI, and the gate runs these suites in CI: take
+# the CI variables away unless a scenario sets them on purpose.
+run_merge() { capture env -u CI -u GITHUB_ACTIONS bash "$MERGE" --repo "$OWNER/$REPO" "$@"; }
 
 # writes_logged: the write calls the stub saw, one per line.
 writes_logged() { grep -E '^(PATCH|PUT|POST|DELETE) ' "$GH_LOG" || true; }
