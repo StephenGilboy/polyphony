@@ -57,17 +57,26 @@ npm_lock() {
     printf '{"name":"fx","lockfileVersion":3,"requires":true,"packages":{"":{"name":"fx"},"node_modules/minimist":{"version":"1.2.5","resolved":"%s","integrity":"%s"}}}\n' "$resolved" "$integrity"
 }
 
-# record <tree> <lockfile> <tool> <report-json> [fetched_at] [sha]: an audit
-# record as the tools step writes it.
+DEFAULT_CONFIG='{"registry":"https://registry.npmjs.org/","@jsr:registry":"https://npm.jsr.io/"}'
+
+# record <tree> <lockfile> <tool> <report-json> [fetched_at] [sha]
+# [effective-config-json]: an audit record as the tools step writes it, with
+# the config files' hashes as they are in the tree now. The tool's defaults
+# are DEFAULT_CONFIG, and so is the effective config unless given.
 record() {
-    local d="$1" lock="$2" tool="$3" report="$4" at="${5:-${TODAY}T08:00:00+00:00}" sha="${6:-}"
+    local d="$1" lock="$2" tool="$3" report="$4" at="${5:-${TODAY}T08:00:00+00:00}" sha="${6:-}" config="${7:-$DEFAULT_CONFIG}"
     [[ -n "$sha" ]] || sha="$(sha_of "$d/$lock")"
     mkdir -p "$d/target/advisories/npm"
     python3 -I -c '
-import json, sys
-lock, tool, report, at, sha, out = sys.argv[1:]
-json.dump({"lockfile": lock, "sha256": sha, "fetched_at": at, "tool": tool, "report": json.loads(report)}, open(out, "w"))
-' "$lock" "$tool" "$report" "$at" "$sha" "$d/target/advisories/npm/${lock//\//__}.json"
+import importlib.util, json, sys
+adv, root, lock, tool, report, at, sha, config, baseline, out = sys.argv[1:]
+spec = importlib.util.spec_from_file_location("advisories", adv)
+m = importlib.util.module_from_spec(spec)
+sys.modules["advisories"] = m
+spec.loader.exec_module(m)
+cfg = {"files": m.config_hashes(root, lock), "effective": json.loads(config), "baseline": json.loads(baseline)}
+json.dump({"lockfile": lock, "sha256": sha, "fetched_at": at, "tool": tool, "report": json.loads(report), "config": cfg}, open(out, "w"))
+' "$ADV" "$d" "$lock" "$tool" "$report" "$at" "$sha" "$config" "$DEFAULT_CONFIG" "$d/target/advisories/npm/${lock//\//__}.json"
 }
 
 EMPTY_PNPM='{"advisories":{}}'
@@ -200,6 +209,127 @@ rustflags = []'
     expect_clean "$d"
 }
 
+security_given_a_workspace_file_that_is_not_plain_block_yaml_when_the_check_runs_then_it_is_refused() {
+    local d
+    d="$(tree yaml-style)"
+    given "a flow-style pnpm-workspace.yaml that sets registry (pnpm honours it)"
+    put "$d" a/pnpm-workspace.yaml '{packages: ["."], registry: "https://evil.example/"}'
+    given "one that sets registry through an explicit ? key"
+    put "$d" b/pnpm-workspace.yaml 'packages: ["."]
+? registry
+: https://evil.example/'
+    given "a flow-style one that sets auditConfig.ignoreGhsas (pnpm reads it as audit.ignore)"
+    put "$d" c/pnpm-workspace.yaml "{packages: [\".\"], auditConfig: {ignoreGhsas: [$GHSA]}}"
+    given "one with a << merge of an anchored mapping, one with a tab, one with two documents, one indented, one with a tagged key"
+    put "$d" e/pnpm-workspace.yaml 'base: &b
+  strictDepBuilds: true
+<<: *b'
+    mkdir -p "$d/f"
+    printf 'packages:\n\t- "."\n' >"$d/f/pnpm-workspace.yaml"
+    put "$d" g/pnpm-workspace.yaml 'packages: []
+---
+registry: https://evil.example/'
+    put "$d" h/pnpm-workspace.yaml '  packages: []'
+    put "$d" i/pnpm-workspace.yaml '!!str registry: https://evil.example/'
+    when "the check runs"
+    then_ "each is refused: only plain block-style YAML is read, so no spelling hides a key"
+    expect_refusal "$d" '^a/pnpm-workspace\.yaml: refused-config: line 1: not a plain top-level key' \
+        '^b/pnpm-workspace\.yaml: refused-config: line 2: not a plain top-level key' '^b/pnpm-workspace\.yaml: refused-config: line 2: a `\?` key' \
+        '^c/pnpm-workspace\.yaml: refused-config: line 1: not a plain top-level key' \
+        '^e/pnpm-workspace\.yaml: refused-config: line 1: an anchor or alias' '^e/pnpm-workspace\.yaml: refused-config: line 3: not a plain top-level key' \
+        '^e/pnpm-workspace\.yaml: refused-config: line 3: a `<<` merge key' \
+        '^f/pnpm-workspace\.yaml: refused-config: line 2: a tab' \
+        '^g/pnpm-workspace\.yaml: refused-config: line 2: a second document' \
+        '^h/pnpm-workspace\.yaml: refused-config: line 1: the top level must start at column 0' \
+        '^i/pnpm-workspace\.yaml: refused-config: line 1: not a plain top-level key'
+    given "a block-style file with comments, quoted keys, globs and a leading ---"
+    d="$(tree yaml-style-ok)"
+    put "$d" edge/pnpm-workspace.yaml "---
+# a comment: with {braces} & *stars
+packages:
+  - packages/*
+  - 'workers/*'
+savePrefix: ''
+permissions:
+  '@cloudflare/x':
+    skills: false"
+    then_ "it passes"
+    expect_clean "$d"
+}
+
+security_given_a_config_file_with_a_byte_order_mark_when_the_check_runs_then_its_first_line_is_still_checked() {
+    local d
+    given "a .npmrc and a pnpm-workspace.yaml that start with a UTF-8 BOM and set registry on line 1"
+    d="$(tree bom)"
+    mkdir -p "$d/edge" "$d/web"
+    printf '\xef\xbb\xbfregistry=https://evil.example/\n' >"$d/edge/.npmrc"
+    printf '\xef\xbb\xbfregistry: https://evil.example/\npackages: []\n' >"$d/web/pnpm-workspace.yaml"
+    when "the check runs"
+    then_ "both are refused, as npm and pnpm skip the BOM"
+    expect_refusal "$d" "^edge/\\.npmrc: refused-config: line 1: \`registry\`" "^web/pnpm-workspace\\.yaml: refused-config: line 1: \`registry\`"
+}
+
+security_given_a_pnpm_hook_file_when_the_check_runs_then_it_is_refused() {
+    local d
+    given "a tracked .pnpmfile.cjs and .pnpmfile.mjs (hooks can resolve packages from anywhere)"
+    d="$(tree pnpmfile)"
+    put "$d" edge/.pnpmfile.cjs 'module.exports = { hooks: {} }'
+    put "$d" spike/.pnpmfile.mjs 'export const hooks = {}'
+    when "the check runs"
+    then_ "both are refused"
+    expect_refusal "$d" '^edge/\.pnpmfile\.cjs: refused-config: pnpm hooks' '^spike/\.pnpmfile\.mjs: refused-config: pnpm hooks'
+}
+
+security_given_an_effective_config_that_differs_from_the_defaults_when_the_check_runs_then_it_is_refused() {
+    local d cfg
+    d="$(tree effective)"
+    mkdir -p "$d/edge"
+    pnpm_lock >"$d/edge/pnpm-lock.yaml"
+    put "$d" edge/package.json '{"name":"edge"}'
+    given "a recorded effective config whose registry is not npmjs (whatever spelling set it)"
+    record "$d" edge/pnpm-lock.yaml pnpm "$EMPTY_PNPM" "" "" '{"registry":"https://evil.example/","@jsr:registry":"https://npm.jsr.io/"}'
+    then_ "it is refused"
+    expect_refusal "$d" '^edge/pnpm-lock\.yaml: refused-config: the effective `registry` is https://evil\.example/'
+    given "one that adds a scoped registry"
+    record "$d" edge/pnpm-lock.yaml pnpm "$EMPTY_PNPM" "" "" '{"registry":"https://registry.npmjs.org/","@jsr:registry":"https://npm.jsr.io/","@acme:registry":"https://evil.example/"}'
+    expect_refusal "$d" '^edge/pnpm-lock\.yaml: refused-config: the effective `@acme:registry` is "https://evil\.example/"'
+    given "one that changes pnpm's own scoped registry"
+    record "$d" edge/pnpm-lock.yaml pnpm "$EMPTY_PNPM" "" "" '{"registry":"https://registry.npmjs.org/","@jsr:registry":"https://evil.example/"}'
+    expect_refusal "$d" '^edge/pnpm-lock\.yaml: refused-config: the effective `@jsr:registry` is "https://evil\.example/", not the default "https://npm\.jsr\.io/"'
+    given "one with audit.ignore (from auditConfig in any spelling)"
+    record "$d" edge/pnpm-lock.yaml pnpm "$EMPTY_PNPM" "" "" '{"registry":"https://registry.npmjs.org/","@jsr:registry":"https://npm.jsr.io/","audit":{"ignore":["'$GHSA'"]}}'
+    expect_refusal "$d" '^edge/pnpm-lock\.yaml: refused-config: the effective `audit` is \{"ignore"'
+    given "one with a pnpmfile setting"
+    record "$d" edge/pnpm-lock.yaml pnpm "$EMPTY_PNPM" "" "" '{"registry":"https://registry.npmjs.org/","@jsr:registry":"https://npm.jsr.io/","pnpmfile":"hooks.cjs"}'
+    expect_refusal "$d" '^edge/pnpm-lock\.yaml: refused-config: the effective `pnpmfile` is "hooks\.cjs"'
+    given "the defaults, recorded"
+    record "$d" edge/pnpm-lock.yaml pnpm "$EMPTY_PNPM"
+    then_ "it passes"
+    expect_clean "$d"
+    given "a config file that changed after the config was recorded (a new .npmrc in a directory above)"
+    put "$d" .npmrc 'engine-strict=true'
+    then_ "it fails: the recorded config is not for these files"
+    expect_refusal "$d" '^edge/pnpm-lock\.yaml: no-advisory-data: the recorded config is for other versions of the config files'
+    given "a record with no effective config"
+    rm "$d/.npmrc"
+    record "$d" edge/pnpm-lock.yaml pnpm "$EMPTY_PNPM"
+    python3 -I -c 'import json,sys; p=sys.argv[1]; r=json.load(open(p)); del r["config"]; json.dump(r, open(p, "w"))' "$d/target/advisories/npm/edge__pnpm-lock.yaml.json"
+    then_ "it fails"
+    expect_refusal "$d" '^edge/pnpm-lock\.yaml: no-advisory-data: the audit record has no effective config'
+}
+
+security_given_a_fetch_stamp_without_a_timezone_when_the_check_runs_then_it_fails() {
+    local d
+    given "a database fetched today, stamped without a timezone"
+    d="$(tree db-naive)"
+    cargo_lock >"$d/Cargo.lock"
+    rustsec_db "$d"
+    db_stamp "$d" "${TODAY}T08:00:00"
+    when "the check runs"
+    then_ "it fails: a stamp that could be any timezone is not a fetch time"
+    expect_refusal "$d" '^target/advisories/db: no-advisory-data: the fetch stamp is malformed'
+}
+
 security_given_a_pnpm_package_from_outside_the_registry_when_the_check_runs_then_it_fails() {
     local d res
     for res in "{integrity: $INTEGRITY, tarball: https://evil.example/m.tgz}" "{type: git, repo: https://evil.example/m.git, commit: abc}" "{directory: ../outside, type: directory}" "{tarball: file:m.tgz}"; do
@@ -304,22 +434,33 @@ security_given_the_registry_errs_or_says_nothing_when_recording_then_nothing_is_
     pnpm_lock >"$d/pnpm-lock.yaml"
     given "audits that exited 2, printed no JSON, or printed an error object"
     printf '{}' >"$SCRATCH/r"
+    printf '%s' "$DEFAULT_CONFIG" >"$SCRATCH/config.json"
     when "the tools step records them"
     then_ "each is refused and no record is written"
-    if out="$(python3 -I "$ADV" record --root "$d" --lockfile pnpm-lock.yaml --tool pnpm --rc 2 --report "$SCRATCH/r" --out-dir "$d/out")"; then fail "exit 2 recorded"; fi
+    if out="$(python3 -I "$ADV" record --root "$d" --lockfile pnpm-lock.yaml --tool pnpm --rc 2 --report "$SCRATCH/r" --config "$SCRATCH/config.json" --baseline "$SCRATCH/config.json" --out-dir "$d/out")"; then fail "exit 2 recorded"; fi
     grep -q 'pnpm-lock.yaml: audit-failed: pnpm audit exited 2' <<<"$out" || fail "$out"
     printf 'ERR_PNPM_AUDIT_BAD_RESPONSE' >"$SCRATCH/r"
-    if out="$(python3 -I "$ADV" record --root "$d" --lockfile pnpm-lock.yaml --tool pnpm --rc 1 --report "$SCRATCH/r" --out-dir "$d/out")"; then fail "non-JSON recorded"; fi
+    if out="$(python3 -I "$ADV" record --root "$d" --lockfile pnpm-lock.yaml --tool pnpm --rc 1 --report "$SCRATCH/r" --config "$SCRATCH/config.json" --baseline "$SCRATCH/config.json" --out-dir "$d/out")"; then fail "non-JSON recorded"; fi
     grep -q 'audit-failed: pnpm audit.s output is not JSON' <<<"$out" || fail "$out"
     printf '{"message":"request failed, reason: ECONNREFUSED","error":{"summary":""}}' >"$SCRATCH/r"
-    if out="$(python3 -I "$ADV" record --root "$d" --lockfile pnpm-lock.yaml --tool npm --rc 1 --report "$SCRATCH/r" --out-dir "$d/out")"; then fail "error recorded"; fi
+    if out="$(python3 -I "$ADV" record --root "$d" --lockfile pnpm-lock.yaml --tool npm --rc 1 --report "$SCRATCH/r" --config "$SCRATCH/config.json" --baseline "$SCRATCH/config.json" --out-dir "$d/out")"; then fail "error recorded"; fi
     grep -q 'audit-failed: the registry answered with an error: request failed' <<<"$out" || fail "$out"
+    given "a clean audit whose config list printed no JSON object"
+    printf '%s' "$EMPTY_PNPM" >"$SCRATCH/r"
+    printf 'ERR_PNPM_CONFIG' >"$SCRATCH/bad-config.json"
+    if out="$(python3 -I "$ADV" record --root "$d" --lockfile pnpm-lock.yaml --tool pnpm --rc 0 --report "$SCRATCH/r" --config "$SCRATCH/bad-config.json" --baseline "$SCRATCH/config.json" --out-dir "$d/out")"; then fail "no config recorded"; fi
+    grep -q 'audit-failed: pnpm config list.s output is not JSON' <<<"$out" || fail "$out"
+    printf '[]' >"$SCRATCH/bad-config.json"
+    if out="$(python3 -I "$ADV" record --root "$d" --lockfile pnpm-lock.yaml --tool pnpm --rc 0 --report "$SCRATCH/r" --config "$SCRATCH/config.json" --baseline "$SCRATCH/bad-config.json" --out-dir "$d/out")"; then fail "a list recorded"; fi
+    grep -q 'audit-failed: pnpm config list.s output is not a JSON object' <<<"$out" || fail "$out"
     [[ ! -e "$d/out" ]] || fail "a record was written"
     given "an audit that found an advisory (exit 1)"
     printf '%s' "$PNPM_REPORT" >"$SCRATCH/r"
     then_ "it is recorded against the lockfile's sha256, and the check then names the advisory"
-    python3 -I "$ADV" record --root "$d" --lockfile pnpm-lock.yaml --tool pnpm --rc 1 --report "$SCRATCH/r" --out-dir "$d/target/advisories/npm" >/dev/null || fail "not recorded"
+    python3 -I "$ADV" record --root "$d" --lockfile pnpm-lock.yaml --tool pnpm --rc 1 --report "$SCRATCH/r" --config "$SCRATCH/config.json" --baseline "$SCRATCH/config.json" --out-dir "$d/target/advisories/npm" >/dev/null || fail "not recorded"
     grep -q "\"sha256\": \"$(sha_of "$d/pnpm-lock.yaml")\"" "$d/target/advisories/npm/pnpm-lock.yaml.json" || fail "sha256 not recorded"
+    python3 -I -c 'import json,sys; c=json.load(open(sys.argv[1]))["config"]; assert c["files"] == {"package.json": None, ".npmrc": None, "pnpm-workspace.yaml": None} and c["effective"]["registry"] == "https://registry.npmjs.org/", c' \
+        "$d/target/advisories/npm/pnpm-lock.yaml.json" || fail "config not recorded"
     expect_refusal "$d" "^pnpm-lock\\.yaml: advisory: $GHSA minimist@1\\.2\\.5"
 }
 
@@ -565,6 +706,10 @@ scenarios=(
     security_given_a_committed_checker_config_when_the_check_runs_then_it_is_refused
     security_given_pnpm_audit_settings_in_the_workspace_when_the_check_runs_then_they_are_refused
     security_given_a_tracked_registry_override_when_the_check_runs_then_it_is_refused
+    security_given_a_workspace_file_that_is_not_plain_block_yaml_when_the_check_runs_then_it_is_refused
+    security_given_a_config_file_with_a_byte_order_mark_when_the_check_runs_then_its_first_line_is_still_checked
+    security_given_a_pnpm_hook_file_when_the_check_runs_then_it_is_refused
+    security_given_an_effective_config_that_differs_from_the_defaults_when_the_check_runs_then_it_is_refused
     security_given_a_pnpm_package_from_outside_the_registry_when_the_check_runs_then_it_fails
     security_given_an_npm_package_from_outside_the_registry_when_the_check_runs_then_it_fails
     security_given_a_crate_from_git_or_another_registry_when_the_check_runs_then_it_fails_naming_the_source
@@ -573,6 +718,7 @@ scenarios=(
     security_given_the_advisory_database_is_missing_foreign_or_stale_when_the_check_runs_then_it_fails
     security_given_the_advisory_database_was_fetched_too_long_ago_or_not_by_the_tools_step_when_the_check_runs_then_it_fails
     security_given_a_quiet_or_frozen_advisory_database_when_the_check_runs_then_only_a_frozen_one_fails
+    security_given_a_fetch_stamp_without_a_timezone_when_the_check_runs_then_it_fails
     security_given_advisory_text_with_control_characters_when_printed_then_they_are_replaced
     security_given_cargo_deny_output_the_check_cannot_read_when_judged_then_it_fails
     security_given_ignores_when_building_the_cargo_deny_config_then_only_the_gate_decides_it

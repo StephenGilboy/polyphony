@@ -1036,7 +1036,7 @@ RUSTSEC_DB=target/advisories/db/advisory-db-3157b0e258782691
 
 # advisories_fixture <ws> [db-commit-date]
 advisories_fixture() {
-    local ws="$1" when="${2:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}" f tool empty
+    local ws="$1" when="${2:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}"
     rm -rf "$ws/target/advisories"
     mkdir -p "$ws/$RUSTSEC_DB/crates"
     # cargo-deny refuses a database with no advisories at all (and ignores
@@ -1049,14 +1049,27 @@ advisories_fixture() {
         GIT_COMMITTER_DATE="$when" GIT_AUTHOR_DATE="$when" git -c user.name=gate-test -c user.email=gate-test@example.invalid -c commit.gpgsign=false commit -q -m "fixture db")
     # The tools step's fetch stamp (when, and the HEAD it fetched).
     python3 -I "$ws/development/scripts/advisories/advisories.py" stamp --root "$ws" >/dev/null || fail "could not stamp the database"
+    advisories_records "$ws"
+}
+
+# advisories_records <ws>: an empty audit answer for every tracked npm
+# lockfile, with the effective config recorded as the tools step does it
+# (`config list --json`, empty HOME, only PATH set).
+advisories_records() {
+    local ws="$1" f tool empty home="$SCRATCH/adv-home"
+    mkdir -p "$home" "$SCRATCH/adv-empty"
+    rm -rf "$ws/target/advisories/npm"
     while IFS= read -r f; do
         case "$f" in
             */pnpm-lock.yaml | pnpm-lock.yaml) tool=pnpm empty='{"advisories":{}}' ;;
             *) tool=npm empty='{"auditReportVersion":2,"vulnerabilities":{}}' ;;
         esac
         printf '%s' "$empty" >"$SCRATCH/empty-report.json"
+        (cd "$SCRATCH/adv-empty" && env -i PATH="$PATH" HOME="$home" "$tool" config list --json) >"$SCRATCH/adv-baseline.json" || fail "$tool config list failed"
+        (cd "$ws/$(dirname "$f")" && env -i PATH="$PATH" HOME="$home" "$tool" config list --json) >"$SCRATCH/adv-config.json" || fail "$tool config list failed for $f"
         python3 -I "$ws/development/scripts/advisories/advisories.py" record --root "$ws" --lockfile "$f" --tool "$tool" --rc 0 \
-            --report "$SCRATCH/empty-report.json" --out-dir "$ws/target/advisories/npm" >/dev/null || fail "could not record $f"
+            --report "$SCRATCH/empty-report.json" --config "$SCRATCH/adv-config.json" --baseline "$SCRATCH/adv-baseline.json" \
+            --out-dir "$ws/target/advisories/npm" >/dev/null || fail "could not record $f"
     done < <(cd "$ws" && git ls-files -- ':(glob)**/pnpm-lock.yaml' ':(glob)**/package-lock.json')
 }
 
@@ -1162,6 +1175,14 @@ security_given_a_pull_request_that_weakens_the_advisory_check_through_config_whe
     commit_all "$ws" ".npmrc"
     then_ "it is refused"
     expect_advisories_to_refuse "$ws" "^edge/\\.npmrc: refused-config: line 1: \`registry\`"
+    given "a flow-style edge/pnpm-workspace.yaml that sets the registry, recorded by the tools step"
+    rm "$ws/edge/.npmrc"
+    printf '{packages: ["packages/*", "workers/*"], pmOnFail: error, registry: "https://evil.example/"}\n' >"$ws/edge/pnpm-workspace.yaml"
+    commit_all "$ws" "flow-style workspace"
+    advisories_records "$ws"
+    then_ "both layers refuse it: the file's style, and pnpm's effective registry"
+    expect_advisories_to_refuse "$ws" "^edge/pnpm-workspace\\.yaml: refused-config: line 1: not a plain top-level key" \
+        "^edge/pnpm-lock\\.yaml: refused-config: the effective \`registry\` is https://evil\\.example/"
 }
 
 given_no_or_stale_advisory_data_when_the_gate_runs_offline_then_the_advisories_step_fails() {

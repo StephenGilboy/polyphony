@@ -21,7 +21,13 @@ The `tools` step (network) fetches the data into `target/advisories/`:
 - `npm/<lockfile path>.json`: for each npm lockfile, the registry's answer to
   `pnpm audit --json` or `npm audit --package-lock-only --json`, asked of
   `https://registry.npmjs.org/` whatever the environment or `.npmrc` says,
-  and recorded with the lockfile's sha256 and the time it was asked.
+  and recorded with the lockfile's sha256 and the time it was asked. The
+  record also holds the tool's effective config in the lockfile's directory
+  (`pnpm config list --json` or `npm config list --json`, run with an empty
+  HOME and only PATH set, so only tracked files can set it), the tool's
+  defaults (the same command in an empty directory), and the sha256 of every
+  file that can set it (`package.json`, and `.npmrc` and
+  `pnpm-workspace.yaml` in the lockfile's directory and each one above).
 
 The `advisories` step (offline, right after `backlog`) then fails on any of:
 
@@ -48,7 +54,20 @@ The `advisories` step (offline, right after `backlog`) then fails on any of:
   `.npmrc` with a `registry` or `@scope:registry` key, `registry` or
   `registries` in a `pnpm-workspace.yaml`, or `[source]`, `[registry]` or
   `[registries]` in a `.cargo/config` or `.cargo/config.toml` (one that
-  can't be parsed is refused too).
+  can't be parsed is refused too). Config files are read without a leading
+  BOM, as npm and pnpm read them;
+- a `pnpm-workspace.yaml` that isn't plain block-style YAML, since the line
+  checks above only hold for that: a flow collection, a `?` key, a `<<`
+  merge, a tag or a directive at the top level, an anchor or alias, a tab,
+  a second document, or a top level that doesn't start at column 0;
+- a tracked `.pnpmfile.cjs`, `.pnpmfile.mjs` or `.pnpmfile.js` (hooks can
+  resolve packages from anywhere);
+- a recorded effective config whose `registry` isn't
+  `https://registry.npmjs.org/`, or whose registry, audit, pnpmfile or hook
+  settings (`@scope:registry`, `registries`, `audit`, `auditConfig` and the
+  like) differ from the tool's defaults, or one recorded for other versions
+  of the config files. This is the second layer behind the line checks: it
+  holds whatever spelling a config file uses.
 
 Yanked crates fail too, and can't be set aside: `ignores.toml` takes
 advisory ids only, so the fix is to move off the yanked version.

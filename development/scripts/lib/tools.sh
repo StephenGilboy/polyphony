@@ -157,13 +157,16 @@ tool_unreleased() {
 # never carry it: the RustSec database (cloned by the pinned cargo-deny from
 # the RustSec URL in the gate's own config) and, for every tracked pnpm and
 # npm lockfile, the npm registry's audit answer, recorded against the
-# lockfile's sha256. The advisories step judges both offline.
+# lockfile's sha256, with the tool's effective config in the lockfile's
+# directory and the tool's defaults (both from `config list --json` with an
+# empty HOME and only PATH set, so only tracked files can set it). The
+# advisories step judges all of it offline.
 
 NPM_AUDIT_REGISTRY=https://registry.npmjs.org/
 
 # fetch_advisories <repo-root>
 fetch_advisories() {
-    local root="$1" adv py work lock rc tool
+    local root="$1" adv py work lock rc tool t
     adv="$root/target/advisories"
     py="$root/development/scripts/advisories/advisories.py"
     work="$(mktemp -d)"
@@ -187,7 +190,11 @@ fetch_advisories() {
         return 1
     fi
     rm -rf "$adv/npm"
-    mkdir -p "$adv/npm"
+    mkdir -p "$adv/npm" "$work/home" "$work/empty"
+    for t in pnpm npm; do
+        (cd "$work/empty" && env -i PATH="$PATH" HOME="$work/home" "$t" config list --json) >"$work/baseline-$t.json" ||
+            { echo "$t config list failed in an empty directory" >&2; rm -rf "$work"; return 1; }
+    done
     while IFS= read -r lock; do
         rc=0
         case "$lock" in
@@ -202,9 +209,12 @@ fetch_advisories() {
                     npm audit --package-lock-only --json --registry="$NPM_AUDIT_REGISTRY") >"$work/report.json" || rc=$?
                 ;;
         esac
+        (cd "$root/$(dirname "$lock")" && env -i PATH="$PATH" HOME="$work/home" "$tool" config list --json) >"$work/config.json" ||
+            { echo "$lock: $tool config list failed" >&2; rm -rf "$work"; return 1; }
         # Exit 1 means "advisories found"; the record keeps them for the
         # advisories step to judge. Anything else, or no report, fails here.
-        python3 -I "$py" record --root "$root" --lockfile "$lock" --tool "$tool" --rc "$rc" --report "$work/report.json" --out-dir "$adv/npm" ||
+        python3 -I "$py" record --root "$root" --lockfile "$lock" --tool "$tool" --rc "$rc" --report "$work/report.json" \
+            --config "$work/config.json" --baseline "$work/baseline-$tool.json" --out-dir "$adv/npm" ||
             { rm -rf "$work"; return 1; }
     done < <(cd "$root" && git ls-files -- 'pnpm-lock.yaml' 'package-lock.json' ':(glob)**/pnpm-lock.yaml' ':(glob)**/package-lock.json' | sort -u)
     rm -rf "$work"

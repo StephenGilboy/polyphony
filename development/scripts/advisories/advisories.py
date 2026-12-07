@@ -20,9 +20,11 @@ Usage:
       Writes the gate's cargo-deny config (used by the tools step to fetch
       the database).
   advisories.py record --root DIR --lockfile PATH --tool pnpm|npm --rc N
-                       --report FILE --out-dir DIR
+                       --report FILE --config FILE --baseline FILE --out-dir DIR
       Checks one npm registry audit answer and records it for PATH, keyed
-      by the lockfile's sha256 (the tools step).
+      by the lockfile's sha256, with the tool's effective config in PATH's
+      directory (`config list --json`), its defaults, and the sha256 of
+      every config file that can set it (the tools step).
 
 Prints one finding per line, `path: rule: detail`. Exit 0 clean, 1 findings,
 2 usage. Python stdlib only; run with -I. Functional core (pure functions
@@ -70,6 +72,9 @@ CONTROL = re.compile("[\x00-\x1f\x7f-\x9f  ‎‏‪-‮⁦-⁩]")
 
 REFUSED_LOCKFILES = {"yarn.lock", "bun.lock", "bun.lockb", "npm-shrinkwrap.json"}
 REFUSED_CONFIGS = {"deny.toml", "audit.toml"}
+# pnpm hooks can resolve or fetch packages from anywhere (FU-303 records the
+# rest of pnpm's plugin surface).
+REFUSED_HOOKS = {".pnpmfile.cjs", ".pnpmfile.mjs", ".pnpmfile.js"}
 GIT_SHA = re.compile(r"^[0-9a-f]{40}([0-9a-f]{24})?$")
 
 
@@ -298,12 +303,62 @@ def lockfile_set(tracked: list[str]) -> tuple[dict[str, list[str]], list[Finding
 
 
 def refused_configs(tracked: list[str]) -> list[Finding]:
-    """Checker config a PR could weaken: the gate builds its own."""
-    return [
-        Finding(path, "refused-config", "advisory-checker config is not allowed (the gate builds its own; ignores go in " + IGNORES + ")")
-        for path in sorted(tracked)
-        if posixpath.basename(path) in REFUSED_CONFIGS
-    ]
+    """Checker config a PR could weaken: the gate builds its own. And pnpm
+    hook files, which can resolve packages from anywhere."""
+    out = []
+    for path in sorted(tracked):
+        base = posixpath.basename(path)
+        if base in REFUSED_CONFIGS:
+            out.append(Finding(path, "refused-config", "advisory-checker config is not allowed (the gate builds its own; ignores go in " + IGNORES + ")"))
+        elif base in REFUSED_HOOKS:
+            out.append(Finding(path, "refused-config", f"pnpm hooks can change where packages come from (dependencies come only from {NPM_REGISTRY})"))
+    return out
+
+
+# A top-level key of a plain block-style YAML mapping, at column 0.
+YAML_TOP_KEY = re.compile(r"""^(?:[A-Za-z0-9_][A-Za-z0-9_.-]*|'[^']*'|"[^"\\]*")[ ]*:(?:[ ]|$)""")
+YAML_EXPLICIT_KEY = re.compile(r"(?:^|\s)\?(?:\s|$)")
+YAML_MERGE_KEY = re.compile(r"""(?:^|[\s{,])["']?<<["']?\s*:""")
+YAML_ANCHOR_OR_ALIAS = re.compile(r"(?:^|[\s\[{,])[&*][^\s\[\]{},]")
+YAML_TAG = re.compile(r"(?:^|[\s\[{,])!")
+
+
+def workspace_yaml_style(text: str, path: str) -> list[Finding]:
+    """The line checks below only hold for plain block-style YAML, so a
+    pnpm-workspace.yaml in any other style is refused (fail closed): a flow
+    collection or anything but a plain or quoted key at the top level (a
+    `{...}` document, a `? key`, a `<<` merge, a tag), an anchor or alias,
+    a tab, more than one document, or a top level that isn't at column 0."""
+    out = []
+    seen_content = seen_marker = False
+    for n, line in enumerate(text.splitlines(), 1):
+        if "\t" in line:
+            out.append(Finding(path, "refused-config", f"line {n}: a tab (only plain block-style YAML is read)"))
+            continue
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        content = re.sub(r"\s#.*$", "", line)
+        if line == "---" or line.startswith("--- "):
+            if seen_content or seen_marker or line != "---":
+                out.append(Finding(path, "refused-config", f"line {n}: a second document or content after `---` (only one plain block-style document is read)"))
+            seen_marker = True
+            continue
+        if line[0] != " ":
+            if not YAML_TOP_KEY.match(line):
+                out.append(Finding(path, "refused-config", f"line {n}: not a plain top-level key (flow collections, `?` keys, `<<`, tags, directives and document markers are refused)"))
+        elif not seen_content:
+            out.append(Finding(path, "refused-config", f"line {n}: the top level must start at column 0"))
+        seen_content = True
+        for pattern, what in (
+            (YAML_EXPLICIT_KEY, "a `?` key"),
+            (YAML_MERGE_KEY, "a `<<` merge key"),
+            (YAML_ANCHOR_OR_ALIAS, "an anchor or alias"),
+            (YAML_TAG, "a tag"),
+        ):
+            if pattern.search(content):
+                out.append(Finding(path, "refused-config", f"line {n}: {what} (only plain block-style YAML is read)"))
+    return out
 
 
 def workspace_audit_config(text: str, path: str) -> list[Finding]:
@@ -565,6 +620,64 @@ def npm_findings(
     return sorted(set(out)), used
 
 
+def config_inputs(lockfile: str) -> list[str]:
+    """The tracked files that can set an npm or pnpm lockfile's effective
+    config: `.npmrc` and `pnpm-workspace.yaml` in its directory and every
+    directory above it, and its own `package.json`."""
+    d = posixpath.dirname(lockfile)
+    out = [posixpath.join(d, "package.json")]
+    while True:
+        out += [posixpath.join(d, ".npmrc"), posixpath.join(d, "pnpm-workspace.yaml")]
+        if not d:
+            return out
+        d = posixpath.dirname(d)
+
+
+# Effective settings that decide where packages come from, what the audit
+# leaves out, or which hooks run. Each must match the tool's own defaults.
+GUARDED_SETTING = re.compile(r"registr|^audit|pnpmfile|hook", re.IGNORECASE)
+
+
+def config_findings(config: object, lockfile: str, files: dict[str, str | None]) -> list[Finding]:
+    """Judges the effective config the tools step recorded for one lockfile
+    (`<tool> config list --json` in its directory, with an empty HOME and no
+    npm_config_* variables), tied to the sha256 of each config file it read
+    (`files`, None where absent). The registry must be npmjs, and every
+    registry, audit and hook setting must match the tool's defaults
+    (`baseline`, the same command in an empty directory): the second layer
+    behind the line checks, whatever spelling a config file uses."""
+    hint = "run check.sh --only tools"
+    if not isinstance(config, dict) or not isinstance(config.get("effective"), dict) or not isinstance(config.get("baseline"), dict):
+        return [Finding(lockfile, "no-advisory-data", f"the audit record has no effective config; {hint}")]
+    if config.get("files") != files:
+        return [Finding(lockfile, "no-advisory-data", f"the recorded config is for other versions of the config files; {hint}")]
+    eff, base = config["effective"], config["baseline"]
+    out = []
+    if str(eff.get("registry", "")).rstrip("/") != NPM_REGISTRY.rstrip("/"):
+        out.append(Finding(lockfile, "refused-config", f"the effective `registry` is {clean(eff.get('registry'), 120)} (dependencies come only from {NPM_REGISTRY})"))
+    for key in sorted(set(eff) | set(base)):
+        if key == "registry" or not GUARDED_SETTING.search(key):
+            continue
+        if eff.get(key) != base.get(key):
+            why = f"ignores go in {IGNORES}" if key.lower().startswith("audit") else f"dependencies come only from {NPM_REGISTRY}"
+            out.append(
+                Finding(
+                    lockfile,
+                    "refused-config",
+                    f"the effective `{clean(key, 60)}` is {clean(json.dumps(eff.get(key)), 120)}, not the default {clean(json.dumps(base.get(key)), 120)} ({why})",
+                )
+            )
+    return out
+
+
+def config_hashes(root: str, lockfile: str) -> dict[str, str | None]:
+    out: dict[str, str | None] = {}
+    for rel in config_inputs(lockfile):
+        p = os.path.join(root, rel)
+        out[rel] = sha256_file(p) if os.path.isfile(p) else None
+    return out
+
+
 def unused_npm_ignores(ignores: list[Ignore], used: set[str]) -> list[Finding]:
     return [
         Finding(IGNORES, "unused-ignore", f"{e.id} matches no advisory in any npm lockfile; remove it")
@@ -640,7 +753,9 @@ def sha256_file(path: str) -> str:
 
 
 def read_text(path: str) -> str:
-    with open(path, encoding="utf-8") as f:
+    """utf-8, without a leading BOM (which would hide a config file's first
+    key from the line checks, while npm and pnpm skip it)."""
+    with open(path, encoding="utf-8-sig") as f:
         return f.read()
 
 
@@ -673,6 +788,7 @@ def cmd_pre(a: argparse.Namespace) -> int:
         base = posixpath.basename(path)
         if base == "pnpm-workspace.yaml":
             text = read_text(os.path.join(root, path))
+            findings += workspace_yaml_style(text, path)
             findings += workspace_audit_config(text, path)
             findings += workspace_registry_config(text, path)
         elif base == ".npmrc":
@@ -729,6 +845,8 @@ def cmd_pre(a: argparse.Namespace) -> int:
             fs, u = npm_findings(record, lock, sha256_file(os.path.join(root, lock)), today, entries)
             findings += fs
             used |= u
+            if not fs or all(f.rule == "advisory" for f in fs):
+                findings += config_findings(record.get("config"), lock, config_hashes(root, lock))
     findings += unused_npm_ignores(entries, used)
 
     if cargo_ready:
@@ -788,6 +906,15 @@ def cmd_record(a: argparse.Namespace) -> int:
     if problem:
         print(Finding(lock, "audit-failed", problem))
         return 1
+    try:
+        effective = json.loads(read_text(a.config))
+        baseline = json.loads(read_text(a.baseline))
+    except (json.JSONDecodeError, UnicodeDecodeError, OSError) as e:
+        print(Finding(lock, "audit-failed", f"{a.tool} config list's output is not JSON: {clean(e)}"))
+        return 1
+    if not isinstance(effective, dict) or not isinstance(baseline, dict):
+        print(Finding(lock, "audit-failed", f"{a.tool} config list's output is not a JSON object"))
+        return 1
     record = {
         "lockfile": lock,
         "sha256": sha256_file(os.path.join(a.root, lock)),
@@ -795,6 +922,7 @@ def cmd_record(a: argparse.Namespace) -> int:
         "tool": a.tool,
         "registry": NPM_REGISTRY,
         "report": report,
+        "config": {"files": config_hashes(a.root, lock), "effective": effective, "baseline": baseline},
     }
     os.makedirs(a.out_dir, exist_ok=True)
     out = os.path.join(a.out_dir, record_slug(lock))
@@ -829,6 +957,8 @@ def main(argv: list[str]) -> int:
     p.add_argument("--tool", choices=("pnpm", "npm"), required=True)
     p.add_argument("--rc", type=int, required=True)
     p.add_argument("--report", required=True)
+    p.add_argument("--config", required=True)
+    p.add_argument("--baseline", required=True)
     p.add_argument("--out-dir", required=True)
     try:
         a = ap.parse_args(argv)
