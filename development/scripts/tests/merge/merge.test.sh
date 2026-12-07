@@ -159,6 +159,99 @@ security_given_a_merge_commit_from_another_branch_or_an_ambiguous_verdict_when_i
     expect_refused 'ambiguous'
 }
 
+security_given_code_staged_into_a_merge_of_main_before_the_approve_when_it_is_merged_then_it_is_refused() {
+    new_world evilmerge
+    start_branch
+    step_plan
+    g checkout -q main
+    put main-new.txt "n"
+    commit_all "other work on main"
+    g push -q origin main 2>/dev/null
+    g checkout -q claude/tst
+    g merge -q --no-ff --no-commit main >/dev/null 2>&1 || true
+    put src/evil.txt "evil"
+    commit_all "Merge main into claude/tst"
+    step_approve
+    step_tests
+    step_code
+    step_notes
+    given "a merge of main, before the plan's APPROVE, that also adds src/evil.txt"
+    dry
+    then_ "the merge is judged like any commit: it adds code before the APPROVE"
+    expect_refused 'src/evil\.txt before the plan.s APPROVE'
+
+    new_world evilmerge_late
+    good_branch
+    g checkout -q main
+    put main-new.txt "n"
+    commit_all "other work on main"
+    g push -q origin main 2>/dev/null
+    g checkout -q claude/tst
+    g merge -q --no-ff --no-commit main >/dev/null 2>&1 || true
+    put src/late.txt "late"
+    commit_all "Merge main into claude/tst"
+    given "a merge of main, after the Code review APPROVE, that also adds src/late.txt"
+    dry
+    then_ "it is refused as code after the Code review"
+    expect_refused 'src/late\.txt after the Code review'
+}
+
+security_given_an_edited_approve_line_after_a_widening_when_it_is_merged_then_the_scope_stays_frozen() {
+    new_world reword
+    start_branch
+    step_plan
+    step_approve
+    step_tests
+    step_code
+    widen_story 'docs/**'
+    put docs/x.md "late"
+    commit_all "feat(TST-0001): uses the widened scope"
+    put_plan "### Round 1, APPROVE, mid tier, 2026-12-08"
+    commit_all "plan(TST-0001): reword the verdict"
+    step_notes
+    given "a branch that widens its paths after code, then rewrites the round 1 APPROVE line's tier and date"
+    when "it is merged"
+    dry
+    then_ "the APPROVE is still the commit that first recorded round 1's APPROVE, and docs/x.md is refused"
+    expect_refused 'docs/x\.md'
+}
+
+security_given_code_after_the_code_review_approve_when_it_is_merged_then_it_is_refused() {
+    new_world after_review
+    good_branch
+    put src/late.txt "late"
+    commit_all "feat(TST-0001): one more thing"
+    given "a code commit after the commit that records the Code review APPROVE"
+    dry
+    then_ "it is refused naming the commit's file"
+    expect_refused 'src/late\.txt after the Code review'
+
+    new_world review_same_commit
+    start_branch
+    step_plan
+    step_approve
+    step_tests
+    step_code
+    put_notes
+    put src/sneak.txt "s"
+    commit_all "docs(TST-0001): notes, Code review APPROVE and code in one commit"
+    given "code committed in the same commit as the Code review APPROVE"
+    dry
+    then_ "it is refused"
+    expect_refused 'src/sneak\.txt after the Code review'
+
+    new_world review_reworded
+    good_branch
+    put src/late.txt "late"
+    commit_all "feat(TST-0001): one more thing"
+    replace_in "$NOTES_REL" "### Round 1: APPROVE (mid tier, 2026-12-07)" "### Round 1: APPROVE (top tier, 2026-12-08)"
+    commit_all "docs(TST-0001): reword the code review"
+    given "code after the Code review APPROVE, then the APPROVE line reworded"
+    dry
+    then_ "the APPROVE still dates from the commit that first recorded it, and the code is refused"
+    expect_refused 'src/late\.txt after the Code review'
+}
+
 security_given_a_change_to_requirements_without_the_owners_approval_of_the_head_when_it_is_merged_then_it_is_refused() {
     new_world requirements
     start_branch
@@ -397,6 +490,28 @@ given_a_re_review_after_code_exists_when_it_is_merged_then_it_passes() {
     expect_rc 0
 }
 
+given_a_code_review_changes_then_fixes_then_approve_when_it_is_merged_then_it_passes() {
+    new_world review_rounds
+    good_branch
+    replace_in "$NOTES_REL" "### Round 1: APPROVE (mid tier, 2026-12-07)" "### Round 1: CHANGES (mid tier, 2026-12-07)"
+    commit_all "docs(TST-0001): code review round 1 - CHANGES"
+    put src/b.txt "b fixed"
+    commit_all "fix(TST-0001): round 1 fixes"
+    replace_in "$NOTES_REL" "### Round 1: CHANGES (mid tier, 2026-12-07)" "### Round 1: CHANGES (mid tier, 2026-12-07)
+### Round 2: APPROVE (mid tier, 2026-12-08)"
+    commit_all "docs(TST-0001): code review round 2 - APPROVE"
+    g checkout -q main
+    put main-new.txt "n"
+    commit_all "other work on main"
+    g push -q origin main 2>/dev/null
+    g checkout -q claude/tst
+    g merge -q --no-edit main >/dev/null
+    given "a Code review CHANGES, a fix, a round 2 APPROVE, then a clean merge of main"
+    dry
+    then_ "it passes"
+    expect_rc 0
+}
+
 given_a_widening_of_paths_before_the_first_code_commit_when_it_is_merged_then_it_passes() {
     new_world widen_early
     start_branch
@@ -518,6 +633,9 @@ scenarios=(
     security_given_a_pr_title_naming_another_story_than_the_plan_it_changes_when_it_is_merged_then_it_is_refused
     security_given_tests_or_code_before_the_plans_approve_when_it_is_merged_then_it_is_refused
     security_given_a_merge_commit_from_another_branch_or_an_ambiguous_verdict_when_it_is_merged_then_it_is_refused
+    security_given_code_staged_into_a_merge_of_main_before_the_approve_when_it_is_merged_then_it_is_refused
+    security_given_an_edited_approve_line_after_a_widening_when_it_is_merged_then_the_scope_stays_frozen
+    security_given_code_after_the_code_review_approve_when_it_is_merged_then_it_is_refused
     security_given_a_change_to_requirements_without_the_owners_approval_of_the_head_when_it_is_merged_then_it_is_refused
     security_given_a_failing_pending_missing_or_foreign_check_when_it_is_merged_then_it_is_refused
     security_given_notes_with_a_session_link_an_email_or_a_rule_line_or_a_bad_trailer_when_the_message_is_built_then_it_is_refused
@@ -530,6 +648,7 @@ scenarios=(
     given_the_script_when_it_is_read_then_it_has_no_push_and_no_force
     given_no_plan_file_or_a_plans_last_review_not_approve_when_it_is_merged_then_it_is_refused
     given_a_re_review_after_code_exists_when_it_is_merged_then_it_passes
+    given_a_code_review_changes_then_fixes_then_approve_when_it_is_merged_then_it_passes
     given_a_widening_of_paths_before_the_first_code_commit_when_it_is_merged_then_it_passes
     given_a_sync_merge_of_main_when_it_is_merged_then_it_passes
     given_followups_readiness_and_own_files_when_the_branch_changes_them_then_they_are_allowed
