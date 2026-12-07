@@ -39,7 +39,7 @@ Each term belongs to a bounded context (D-31): Contract (Counterpoint), Gateway 
 | **Refresh token** | `RefreshToken` | Longer-lived token the client trades for new Access tokens until the Grant expires or is revoked. |
 | **Revocation** | audit entry `revoked` | Ending a Grant before its expiry. Takes effect on the next call (D-09). |
 | **Audit log** | `AuditEntry` | Fermata's append-only record of Grants being granted, refreshed, revoked and expired, and of Owner grants being requested, released, denied or expired (D-26, D-34). Not the Grant's state; the OAuth library's record is. |
-| **Last used** | `last_used_at` | When a Grant's tokens were last accepted by Cadence. Shown to the Grant's Subject and the Owner. |
+| **Last used** | `last_used_at`, `last_used_due` | When a Grant's tokens were last accepted by Cadence. Shown to the Grant's Subject and the Owner. Written at most once a minute (D-09): due when nothing was written, the last write is a minute or more old, or the last write is after now. |
 | **Public scope** | `ScopeSet::public()` | The Scopes any verified Visitor may be granted. |
 | **Private scope** | `Scope::is_private` | A Scope only the Owner may be granted. |
 
@@ -63,10 +63,22 @@ Each term belongs to a bounded context (D-31): Contract (Counterpoint), Gateway 
 | **Tool spec** | `ToolSpec` | One Tool in a Tool manifest: name, description, input JSON Schema and the Scope a caller needs, which belongs to the Tool's own Motif. |
 | **Tool manifest** | `ToolManifest` | A Motif's list of Tool specs, plus the Contract version it was built against. Every Tool is named under the manifest's Motif, once. |
 | **Refused characters** | `refused::REFUSED` | Characters a Tool description or input schema may not hold: invisible, bidi, variation-selector, tag and control characters (one table, from Unicode). |
-| **Tool call** | `ToolCall` | One invocation forwarded from Cadence to a Motif. |
 | **Tool result** | `ToolResult` | What a Motif returns for a Tool call: `ok` with text content, or `err` with a code and message. |
 | **Contract version** | `ContractVersion`, `CONTRACT_VERSION` | The Counterpoint semver a manifest declares. Two Contract versions are compatible when they are in the same compatibility class: equal major from 1.0, equal major and minor for 0.y, identical for 0.0.z. The rule is symmetric (not Cargo's one-way caret). Cadence refuses a Motif whose version is not compatible with its own. |
 | **Visible tools** | `visible_tools` | The Tools a Scope set may see: from manifests with a compatible Contract version, whose required Scope the set allows, in Tool name order. |
+
+## Gateway
+
+Cadence's rules for one Tool call (D-31). Pure functions in Counterpoint (D-24); Cadence only reads, calls and writes.
+
+| Term | Code identifier | Meaning |
+| --- | --- | --- |
+| **Tool call** | `ToolCall` | One invocation forwarded from Cadence to a Motif. |
+| **Binding name** | `motif_for_binding` | The name of a Motif's service binding in Cadence: `MOTIF_` and the upper-case form of the Motif id, exactly (`MOTIF_ECHO` is `echo`). Any other spelling is refused, never normalised; `MOTIF_CADENCE` is refused because `cadence` is Cadence's own (D-61). |
+| **Bound Motifs** | `BoundMotifs` | The Motifs Cadence can route to, each with the one Tool manifest it accepted: its Motif must be the binding's, its Contract version compatible, its Motif id not already bound. A refused manifest skips that Motif only (D-60). |
+| **Route** | `BoundMotifs::route` | Finding the bound Motif and Tool spec for a Tool name: the Motif id before the dot (D-17), then the Tool in that Motif's accepted manifest, both exact. An unbound Motif and an unlisted Tool get the same answer, `UnknownTool`. |
+| **Call context** | `CallContext` | What Cadence knows about a call before issuing claims: its Issuer, the token's Subject, Grant and Scopes, and the request id. Never the client's token itself. |
+| **Claims for a call** | `BoundMotifs::claims_for_call`, `CLAIM_LIFETIME_SECS` | The Scope claims Cadence issues for one Tool call: after routing (`UnknownTool`) and the Scope check (`ScopeNotGranted`, naming the required Scope), audience the routed Motif, Scopes the token's Scopes of that Motif only, lifetime 30 seconds. |
 
 ## Ranking
 
@@ -166,7 +178,7 @@ Fugue's words (D-110 to D-119).
 | **Vote** | `Vote` | A Subject's (or chat session's) one choice on a Poll. Replaceable. Verified and web tallies are kept apart. |
 | **Safety classifier** | | The Workers AI model that flags hate, harassment, threats and other unsafe categories in a Response. No Tools (D-114). |
 | **Sorter** | | The Workers AI model, in JSON mode, that judges spam, off-topic and constructiveness and writes a one-line summary. No Tools (D-114). |
-| **Moderation cap** | `moderation.daily_call_cap` | The daily limit on moderation model calls; past it, Responses are Held without a model call (D-114). Separate from the daily cap on stored Responses (`limits.daily_stored_cap`, "the inbox is full today", D-113). |
+| **Moderation cap** | | The daily limit on moderation model calls; past it, Responses are Held (D-114). |
 | **Disposition** | `Disposition` | What moderation made of a Response: Dropped, Held or Collected. Decided by `fugue-core` from the models' output and facts they can't change (D-114). Never shown to the sender. |
 | **Dropped** | `Disposition::Dropped` | Confident hate, harassment, threats or spam. Text deleted at once; only a count and a short-lived hash remain. |
 | **Held** | `Disposition::Held` | Moderation wasn't sure, failed, or was over its cap. Waits for Stephen. |
@@ -174,16 +186,6 @@ Fugue's words (D-110 to D-119).
 | **Muted sender** | `MutedSender` | A Subject (or, for chat and web visitors, a chat session) whose Responses are dropped without a model call, after repeated drops or by Stephen's choice. They get the same answer as everyone. |
 | **Feature** | `fugue.feature` | Stephen's choice to show a consenting Response publicly under its Post. Undone by unfeature. |
 | **Feed cursor** | `FeedCursor` | An opaque signed position an agent keeps so `fugue.latest` returns only what is new since (D-116). |
-| **Sender** | `Sender` | Publishing's sender of a Response, Reaction or Vote: a verified Subject, or a chat session with its hashed IP when the call came through the chat Subject. Built only by `Sender::from_call`. Not Contact's `Sender`, which is Antiphon's own type. |
-| **Sender key** | `SenderKey`, `sender_key` | The one key for every stored row about a sender (limits, mutes, duplicates, Reactions, Votes): `v1:verified:<subject>` or `v1:chat:<session>`. The kind tag keeps a Subject and a chat session with the same characters apart; the chat Subject itself is never a key. |
-| **Drop set** | `DropSet` | The safety classifier's category codes whose unsafe verdict drops a Response. From config; always holds the floor S1, S2, S3 and S10 (hate, threats, sexual harassment in Llama Guard 3's terms) and never S11, self-harm, which is Held (D-114, D-131). |
-| **Name skeleton** | `name_skeleton` | A display name's comparison form for impersonation: the fold, then `0`→`o`, `1`/`i`/`\|`→`l`, only letters and digits kept, `rn`→`m`, `vv`→`w`. A name whose skeleton holds a protected name's (from config) or "a reader"'s is refused. Latin script only. |
-| **Feed entry** | `FeedEntry` | One line of the feed log: an increasing `seq`, a feed time and an item (a Post at a feed revision, with the index generation that produced it; a Note; a newly featured Response). The Feed cursor pages over `seq`. |
-| **Feed time** | `feed_at` | When an item entered the Feed: a Post's published time, or a pushed revision's updated time, clamped at append to no later than now and no earlier than the last entry (D-132). |
-| **Push to feed** | `PushToFeed` | The publish command's per-revision choice whether a revised Post re-enters the Feed; the default is the required config value `feed.push_edits_default` (D-132). |
-| **Index generation** | `Generation` | The Post index's number, one more than the last signed index's; each Post feed entry records it, so a page given an older index is refused as stale rather than skipping entries. |
-| **Unpublished record** | `UnpublishedEntry` | What the signed Post index keeps of an unpublished Post: its last revision, feed revision and feed time, never its content. Never dropped, so a republished Post isn't new to the Feed. |
-| **Featured form** | `FeaturedResponse` | A featured Response as readers see it: the stated name or "a reader", kind and text with every link and link-like token removed, cut to length, labelled as the reader's words and theirs, not under the content licence (D-115, D-119). |
 | **Content licence** | `PublicFrame` | From required config, in `PublicFrame`; carried by every public answer, page and feed. Upstream's is CC BY-NC-SA 4.0 (D-119, amended by D-130; config per D-104). |
 | **Public frame** | `PublicFrame`, `PublicAnswer` | The licence, licence notice, licence-request pointer, `about` sentence and `source` URL, from checked required config, that every public answer carries; a public answer can only be built with it (D-103, D-104, D-119). |
 | **Fold** | `fold` | The comparison form of a text: lower case, whitespace collapsed, full-width ASCII to ASCII, combining marks dropped, precomposed Latin letters to their base letter, and a fixed table of Cyrillic and Greek look-alikes mapped. Latin-script look-alikes only; not a UTS #39 skeleton. |
