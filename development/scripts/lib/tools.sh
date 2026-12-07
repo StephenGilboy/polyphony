@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Fetches the gate's tools (gitleaks, its default rules, shellcheck, zizmor,
-# tofu and the Cloudflare provider) for this platform into target/gate/bin,
+# tofu, the Cloudflare provider and the wasm-bindgen CLI) for this platform into target/gate/bin,
 # refusing any file whose sha256 isn't the pinned one in tools.table. A .zip
 # with member "-" is a provider package: it is kept whole in the provider
 # mirror, target/gate/providers, where tofu installs it from (INFRA-0002). Archives are kept in target/gate/dl and re-verified on every
@@ -29,11 +29,46 @@ sha256_of() {
     fi
 }
 
+# The platforms every tool must cover (or be "any").
+GATE_PLATFORMS=(linux-x64 linux-arm64 darwin-x64 darwin-arm64)
+
+# tools_expected_count <table>: how many tools the tools step must find for
+# any platform, computed from the table, never typed in: the number of
+# distinct tool names. Fails naming the tool and platform when a tool has
+# neither exactly one "any" row nor exactly one row for each platform in
+# GATE_PLATFORMS (CTR-0003 and PLAT-0007 make this same change).
+tools_expected_count() {
+    awk -v plats="${GATE_PLATFORMS[*]}" '
+      BEGIN { n = split(plats, p, " "); for (i = 1; i <= n; i++) known[p[i]] = 1 }
+      $1 ~ /^#/ || NF == 0 { next }
+      $2 != "any" && !($2 in known) { printf "tools.table: %s has a row for unknown platform %s\n", $1, $2 > "/dev/stderr"; unknown = 1 }
+      { rows[$1 " " $2]++; names[$1] = 1; if ($2 == "any") anys[$1]++; else specific[$1]++ }
+      END {
+        bad = unknown; count = 0
+        for (t in names) {
+          count++
+          if (anys[t] > 0) {
+            if (anys[t] != 1 || specific[t] > 0) { printf "tools.table: %s has an \"any\" row and other rows; it needs exactly one any row or one row per platform\n", t > "/dev/stderr"; bad = 1 }
+            continue
+          }
+          for (i = 1; i <= n; i++) {
+            k = t " " p[i]
+            if (rows[k] == 0) { printf "tools.table: %s has no row for %s\n", t, p[i] > "/dev/stderr"; bad = 1 }
+            else if (rows[k] > 1) { printf "tools.table: %s has %d rows for %s\n", t, rows[k], p[i] > "/dev/stderr"; bad = 1 }
+          }
+        }
+        if (bad) exit 1
+        print count
+      }' "$1"
+}
+
 # fetch_tools <repo-root>
 fetch_tools() {
-    local root="$1" platform table dl bin tool plat member sha url file actual found=0
+    local root="$1" platform table dl bin tool plat member sha url file actual found=0 expected
     platform="$(gate_platform)" || return 1
     table="$root/development/scripts/lib/tools.table"
+    # The table's shape first, offline, before anything is downloaded.
+    expected="$(tools_expected_count "$table")" || return 1
     dl="$root/target/gate/dl"
     bin="$root/target/gate/bin"
     mkdir -p "$dl" "$bin"
@@ -78,7 +113,7 @@ fetch_tools() {
         fi
         echo "  $tool ok ($platform)"
     done <"$table"
-    ((found == 6)) || { echo "tools.table has $found tools for $platform, expected 6" >&2; return 1; }
+    ((found == expected)) || { echo "tools.table has $found tools for $platform, expected $expected (its distinct tool names)" >&2; return 1; }
 }
 
 # tool_ok <repo-root> <tool>: re-hashes a fetched tool's source file against
