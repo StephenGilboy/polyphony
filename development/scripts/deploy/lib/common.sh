@@ -5,8 +5,9 @@
 # that root's credentials only.
 
 DEPLOY_REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
-DEPLOY_LIB="$DEPLOY_REPO/development/scripts/deploy/lib"
-INFRA_SCRIPTS="$DEPLOY_REPO/development/scripts/infra"
+# Used by the scripts that source this file.
+export DEPLOY_LIB="$DEPLOY_REPO/development/scripts/deploy/lib"
+export INFRA_SCRIPTS="$DEPLOY_REPO/development/scripts/infra"
 
 # deploy_init <job>
 deploy_init() {

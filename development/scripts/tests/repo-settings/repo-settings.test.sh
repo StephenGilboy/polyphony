@@ -72,7 +72,7 @@ security_given_the_drift_check_then_it_only_reads() {
     out="$(drift)" || { show "$out"; fail "drift failed on a clean world"; }
     then_ "it passes, every call was a GET with the read token, and it says so"
     grep -q 'no drift' <<<"$out" || { show "$out"; fail "doesn't say so"; }
-    if grep -v '^GET ' "$STUB_API_LOG" | grep -q .; then show "$(cat "$STUB_API_LOG")"; fail "a non-GET call"; fi
+    if grep -q . < <(grep -v '^GET ' "$STUB_API_LOG"); then show "$(cat "$STUB_API_LOG")"; fail "a non-GET call"; fi
     if grep -q 'auth=no' "$STUB_API_LOG"; then fail "a call without the token"; fi
     given "no GH_SETTINGS_READ_TOKEN"
     unset GH_SETTINGS_READ_TOKEN

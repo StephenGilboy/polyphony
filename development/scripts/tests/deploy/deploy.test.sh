@@ -112,7 +112,7 @@ gh_routes() {
 no_sentinel() {
     local where
     for where in "$@"; do
-        if grep -v '^::add-mask::' <<<"$where" | grep -q "$SENTINEL"; then
+        if grep -q "$SENTINEL" < <(grep -v '^::add-mask::' <<<"$where"); then
             show "$(grep -v '^::add-mask::' <<<"$where" | grep "$SENTINEL" | head -5)"
             fail "a secret appears in the output"
         fi
@@ -185,7 +185,7 @@ security_given_the_production_plan_job_then_it_plans_read_only_without_a_lock_an
     out="$(run "$DEPLOY/production-plan.sh")" || { show "$out"; fail "it failed"; }
     then_ "shared and production were planned with -lock=false, the summary names addresses and actions, and the digest is a job output"
     [[ "$(grep -c '^plan .*-lock=false' "$STUB_LOG")" == 2 ]] || { show "$(cat "$STUB_LOG")"; fail "not two lock-free plans"; }
-    if grep '^plan ' "$STUB_LOG" | grep -vq -- '-lock=false'; then fail "a plan took the lock"; fi
+    if grep -vq -- '-lock=false' < <(grep '^plan ' "$STUB_LOG"); then fail "a plan took the lock"; fi
     grep -q 'update module.x.cloudflare_dns_record.this\["production"\]' "$GITHUB_STEP_SUMMARY" || { show "$(cat "$GITHUB_STEP_SUMMARY")"; fail "summary missing the change"; }
     grep -Eq '^digest=[0-9a-f]{64}$' "$GITHUB_OUTPUT" || { show "$(cat "$GITHUB_OUTPUT")"; fail "no digest output"; }
     no_sentinel "$out"
