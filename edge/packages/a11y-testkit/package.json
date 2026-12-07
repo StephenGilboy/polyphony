@@ -1,0 +1,23 @@
+{
+  "name": "@polyphony/a11y-testkit",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./contrast": "./src/contrast.ts",
+    "./markup": "./src/markup.ts",
+    "./browser": "./src/browser/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "test": "vitest run",
+    "a11y": "playwright test"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.65.2",
+    "@types/node": "26.6.11",
+    "axe-core": "4.14.1",
+    "html-validate": "11.25.0",
+    "vitest": "5.1.2"
+  }
+}
