@@ -501,7 +501,7 @@ given_the_gate_when_listing_steps_then_every_named_step_is_there_and_fast_skips_
     all="$("$ROOT/development/scripts/check.sh" --list)" || fail "--list failed"
     fast="$("$ROOT/development/scripts/check.sh" --fast --list)" || fail "--fast --list failed"
     then_ "all steps are named, in order"
-    [[ "$(tr '\n' ' ' <<<"$all")" == "pins fetch tools backlog fmt clippy test doc wasm32 edge-scripts edge-typecheck edge-lint edge-test workflows shellcheck infra secrets suites " ]] ||
+    [[ "$(tr '\n' ' ' <<<"$all")" == "pins fetch tools backlog fmt clippy test doc wasm32 edge-scripts edge-typecheck edge-lint edge-test a11y workflows shellcheck infra secrets suites " ]] ||
         fail "steps: $(tr '\n' ' ' <<<"$all")"
     then_ "--fast drops exactly doc and wasm32"
     [[ "$(grep -vxE 'doc|wasm32' <<<"$all")" == "$fast" ]] || fail "--fast: $(tr '\n' ' ' <<<"$fast")"
@@ -579,6 +579,8 @@ given_an_edge_package_without_typecheck_or_test_scripts_when_the_gate_runs_then_
     local ws="$SCRATCH/edge" out
     given "the edge workspace with no packages"
     repo_copy "$ws"
+    rm -rf "$ws/edge/packages/a11y-testkit"
+    commit_all "$ws" "no edge packages"
     then_ "edge-scripts passes and says there is nothing to do"
     out="$(gate_in "$ws" --only edge-scripts)" || fail "empty workspace failed: $out"
     grep -q "nothing to do" <<<"$out" || fail "no 'nothing to do': $out"
@@ -725,6 +727,11 @@ given_the_fetched_gate_when_the_network_is_gone_then_every_later_step_still_pass
     # shellcheck disable=SC2086 # word-splitting the --only list is intended
     (cd "$ROOT" && env -u CARGO_NET_OFFLINE unshare -rn development/scripts/check.sh $steps) ||
         fail "a step needed the network"
+    then_ "the a11y step ran among them and left nothing untracked in the testkit package (its outputs go under target/a11y)"
+    grep -q -- "--only a11y" <<<"$steps" || fail "the a11y step was not among the offline steps: $steps"
+    local stray
+    stray="$(cd "$ROOT" && git status --porcelain --untracked-files=all -- edge/packages/a11y-testkit | grep '^??' || true)"
+    [[ -z "$stray" ]] || fail "the a11y step left untracked files in the package: $stray"
 }
 
 given_the_current_tree_when_the_whole_gate_runs_then_it_passes() {
@@ -841,6 +848,179 @@ security_given_a_tracked_binary_not_on_the_allowlist_when_the_gate_runs_then_it_
     out="$(cd "$ws" && env -u CI development/scripts/check.sh --only secrets 2>&1)" || { printf '%s\n' "$out" | sed 's/^/      | /'; fail "allowlisted binary refused"; }
 }
 
+# ------------------------------------------------------------------- a11y (ACC-0001)
+
+# A fixture for the browser functions in tools.sh: a table, Playwright's
+# --dry-run output (with its fallback lines), and zip archives of a few bytes,
+# so the scenarios never download and never call apt.
+# Usage: browser_fixture <dir> <host-platform>
+browser_fixture() {
+    local dir="$1" plat="$2" name rev url zip sha
+    mkdir -p "$dir/dl" "$dir/trees"
+    python3 -I - "$dir" <<'PY'
+import sys, zipfile
+d = sys.argv[1]
+for name, member, body in [("shell", "chrome-headless-shell-linux64/chrome-headless-shell", b"fake shell\n"),
+                           ("firefox", "firefox/firefox", b"fake firefox\n")]:
+    with zipfile.ZipFile(f"{d}/{name}.zip", "w") as z:
+        z.writestr(member, body)
+PY
+    : >"$dir/table"
+    : >"$dir/dry"
+    for name in chromium-headless-shell:1255:shell:builds/cft/159.0.8154.6/linux64/chrome-headless-shell-linux64.zip \
+        firefox:1572:firefox:dbazure/download/playwright/builds/firefox/1572/firefox-ubuntu-24.04.zip; do
+        IFS=: read -r name rev zip url <<<"$name"
+        url="https://cdn.playwright.dev/$url"
+        sha="$(sha256_of "$dir/$zip.zip")"
+        printf '%s %s %s %s %s\n' "$name" "$plat" "$rev" "$sha" "$url" >>"$dir/table"
+        printf '%s (playwright %s v%s)\n  Install location:    %s/%s-%s\n  Download url:        %s\n  Download fallback 1: https://playwright.download.prss.microsoft.com/x/%s\n  Download fallback 2: https://cdn.playwright.dev/y/%s\n\n' \
+            "$name" "$name" "$rev" "$dir/trees" "${name//-/_}" "$rev" "$url" "${url##*/}" "${url##*/}" >>"$dir/dry"
+        cp "$dir/$zip.zip" "$dir/dl/$name-$rev-${url##*/}"
+    done
+}
+
+security_given_browser_archives_when_installing_then_only_pinned_ones_matching_playwright_are_used() {
+    local fx="$SCRATCH/browsers" out plat=ubuntu24.04-x64
+    # shellcheck source=development/scripts/lib/tools.sh
+    source "$ROOT/development/scripts/lib/tools.sh"
+    given "a browsers table, Playwright's dry-run output and archives that match it"
+    browser_fixture "$fx" "$plat"
+    when "the plan is made, the archives installed and checked at use"
+    then_ "each browser is installed with Playwright's marker and passes the at-use check"
+    browsers_plan "$fx/table" "$fx/dry" "$plat" >"$fx/plan" || fail "the clean plan was refused"
+    [[ "$(wc -l <"$fx/plan")" -eq 2 ]] || fail "plan: $(cat "$fx/plan")"
+    out="$(browsers_install "$fx/plan" "$fx/dl" "$fx/trees" 2>&1)" || fail "clean install refused: $out"
+    [[ -f "$fx/trees/chromium_headless_shell-1255/INSTALLATION_COMPLETE" ]] || fail "no marker: $(ls -R "$fx/trees")"
+    [[ -f "$fx/trees/firefox-1572/firefox/firefox" ]] || fail "not extracted: $(ls -R "$fx/trees")"
+    out="$(browsers_ok "$fx/plan" "$fx/dl" "$fx/trees" 2>&1)" || fail "at-use check refused a clean install: $out"
+
+    when "an extracted file changes after the fetch"
+    printf 'planted\n' >>"$fx/trees/firefox-1572/firefox/firefox"
+    then_ "the at-use check refuses it by name"
+    if out="$(browsers_ok "$fx/plan" "$fx/dl" "$fx/trees" 2>&1)"; then fail "a changed tree passed"; fi
+    grep -q "firefox changed since it was fetched; run check.sh --only tools" <<<"$out" || fail "refused for another reason: $out"
+
+    when "a file is added to a tree after the fetch"
+    browsers_install "$fx/plan" "$fx/dl" "$fx/trees" >/dev/null 2>&1 || true
+    rm -rf "$fx/trees"/*
+    browsers_install "$fx/plan" "$fx/dl" "$fx/trees" >/dev/null 2>&1 || fail "reinstall failed"
+    printf 'x\n' >"$fx/trees/chromium_headless_shell-1255/extra.so"
+    then_ "the at-use check refuses that too"
+    if out="$(browsers_ok "$fx/plan" "$fx/dl" "$fx/trees" 2>&1)"; then fail "an added file passed"; fi
+    grep -q "chromium-headless-shell changed since it was fetched" <<<"$out" || fail "refused for another reason: $out"
+
+    when "a fetched archive changes"
+    rm -rf "$fx/trees"/*
+    printf 'tampered\n' >>"$fx/dl/firefox-1572-firefox-ubuntu-24.04.zip"
+    then_ "install refuses it by name and the at-use check does too"
+    if out="$(browsers_install "$fx/plan" "$fx/dl" "$fx/trees" 2>&1)"; then fail "a tampered archive was installed"; fi
+    grep -q "sha256 mismatch for firefox ($plat)" <<<"$out" || fail "refused for another reason: $out"
+    [[ ! -e "$fx/trees/firefox-1572" ]] || fail "a refused archive left a tree behind"
+    if out="$(browsers_ok "$fx/plan" "$fx/dl" "$fx/trees" 2>&1)"; then fail "a tampered archive passed at use"; fi
+}
+
+security_given_a_browsers_table_that_disagrees_with_playwright_when_planning_then_it_is_refused() {
+    local fx="$SCRATCH/plan" out plat=ubuntu24.04-x64
+    # shellcheck source=development/scripts/lib/tools.sh
+    source "$ROOT/development/scripts/lib/tools.sh"
+    browser_fixture "$fx" "$plat"
+
+    given "a table row whose URL is not the one Playwright asks for"
+    sed 's#/linux64/#/linux64-other/#' "$fx/table" >"$fx/table.url"
+    then_ "the plan is refused naming the URL mismatch"
+    if out="$(browsers_plan "$fx/table.url" "$fx/dry" "$plat" 2>&1)"; then fail "a URL mismatch passed"; fi
+    grep -q "URL mismatch for chromium-headless-shell" <<<"$out" || fail "refused for another reason: $out"
+
+    given "a Playwright version that asks for a revision the table has no row for"
+    sed 's/v1572/v1573/; s#firefox-1572#firefox-1573#' "$fx/dry" >"$fx/dry.bump"
+    then_ "the plan is refused naming the missing row and how to record it"
+    if out="$(browsers_plan "$fx/table" "$fx/dry.bump" "$plat" 2>&1)"; then fail "a revision without a row passed"; fi
+    grep -q "no row for firefox r1573 on $plat" <<<"$out" || fail "refused for another reason: $out"
+    grep -q "record-browsers $plat" <<<"$out" || fail "doesn't say how to record it: $out"
+
+    given "a table with rows for this host platform's browsers missing"
+    grep -v '^firefox ' "$fx/table" >"$fx/table.short"
+    then_ "the plan is refused"
+    if out="$(browsers_plan "$fx/table.short" "$fx/dry" "$plat" 2>&1)"; then fail "a missing row passed"; fi
+    grep -q "no row for firefox r1572 on $plat" <<<"$out" || fail "refused for another reason: $out"
+
+    given "a host platform with no rows at all"
+    then_ "the plan is refused with the record-browsers command for it"
+    if out="$(browsers_plan "$fx/table" "$fx/dry" mac14-arm64 2>&1)"; then fail "an unknown platform passed"; fi
+    grep -q "no pinned browsers for mac14-arm64: run \`development/scripts/lib/tools.sh record-browsers mac14-arm64\`" <<<"$out" || fail "refused for another reason: $out"
+
+    given "the committed browsers table"
+    then_ "it has a row per browser for CI's platform and Stephen's Mac (mac15-arm64 and mac26-arm64), each a 64-hex sha256 and a cdn.playwright.dev URL"
+    local p n
+    for p in ubuntu24.04-x64 mac15-arm64 mac26-arm64; do
+        n="$(awk -v p="$p" '$2 == p && $4 ~ /^[0-9a-f]{64}$/ && $5 ~ /^https:\/\/cdn\.playwright\.dev\// { n++ } END { print n + 0 }' "$ROOT/development/scripts/lib/browsers.table")"
+        [[ "$n" -eq 4 ]] || fail "browsers.table has $n good rows for $p, expected 4"
+    done
+}
+
+security_given_the_gate_suites_or_a_laptop_when_os_libraries_are_considered_then_sudo_is_never_called() {
+    local bin="$SCRATCH/sudobin" out
+    # shellcheck source=development/scripts/lib/tools.sh
+    source "$ROOT/development/scripts/lib/tools.sh"
+    mkdir -p "$bin"
+    printf '#!/bin/sh\necho called >"%s/called"\nexit 1\n' "$bin" >"$bin/sudo"
+    printf '#!/bin/sh\necho called >"%s/called"\nexit 1\n' "$bin" >"$bin/apt-get"
+    chmod +x "$bin/sudo" "$bin/apt-get"
+    given "CI=true inside the gate's own suites (GATE_IN_SUITES=1)"
+    then_ "the OS-library step returns without calling sudo or apt"
+    out="$(PATH="$bin:$PATH" CI=true GATE_IN_SUITES=1 browsers_os_deps "$ROOT" 2>&1)" || fail "it failed: $out"
+    [[ ! -e "$bin/called" ]] || fail "sudo or apt was called inside the suites"
+    given "a laptop (no CI)"
+    then_ "it returns without calling sudo or apt"
+    out="$(PATH="$bin:$PATH" env -u CI -u GATE_IN_SUITES bash -c "source '$ROOT/development/scripts/lib/tools.sh'; browsers_os_deps '$ROOT'" 2>&1)" || fail "it failed: $out"
+    [[ ! -e "$bin/called" ]] || fail "sudo or apt was called on a laptop"
+}
+
+given_a_scratch_copy_of_the_repo_then_it_carries_no_browsers_and_no_test_results() {
+    local ws="$SCRATCH/copy"
+    given "a scratch copy, as every scenario here makes one"
+    repo_copy "$ws"
+    then_ "it holds no browser trees or archives and no Playwright output"
+    [[ ! -e "$ws/target/browsers" ]] || fail "a scratch copy carries target/browsers"
+    [[ -z "$(find "$ws" -name test-results -o -name playwright-report | head -1)" ]] || fail "a scratch copy carries Playwright output"
+}
+
+given_an_edge_package_with_a_page_registry_and_no_a11y_script_when_the_gate_runs_then_it_fails() {
+    local ws="$SCRATCH/a11y-script" out
+    given "a Worker package with src/domain/pages.ts, typecheck and test scripts, and no a11y script"
+    repo_copy "$ws"
+    mkdir -p "$ws/edge/workers/fx/src/domain"
+    printf '{ "name": "fx", "private": true, "scripts": { "typecheck": "tsc -p .", "test": "vitest run" } }\n' >"$ws/edge/workers/fx/package.json"
+    printf 'export const pages = [];\n' >"$ws/edge/workers/fx/src/domain/pages.ts"
+    commit_all "$ws" "pages without a11y"
+    when "the a11y step runs"
+    then_ "it fails naming the package, before it looks at any browser"
+    if out="$(gate_in "$ws" --only a11y)"; then fail "a registry without an a11y script passed: $out"; fi
+    grep -q "fx: has src/domain/pages.ts but no a11y script" <<<"$out" || fail "refused for another reason: $out"
+}
+
+security_given_worker_source_that_imports_the_testkit_or_test_code_when_the_gate_runs_then_edge_lint_fails() {
+    local ws="$SCRATCH/testkit-import" spec out i=0
+    repo_copy "$ws"
+    mkdir -p "$ws/edge/workers/fx/src/shell" "$ws/edge/workers/fx/test" "$ws/edge/workers/fx/fixtures"
+    printf 'export const sample = 1;\n' >"$ws/edge/workers/fx/test/samples.ts"
+    printf 'export const sample = 1;\n' >"$ws/edge/workers/fx/fixtures/page.ts"
+    for spec in \
+        'import { a11ySuite } from "@polyphony/a11y-testkit/browser";' \
+        'import { checkMarkup } from "@polyphony/a11y-testkit/markup";' \
+        'import { sample } from "../../test/samples";' \
+        'import { sample } from "../../fixtures/page";'; do
+        i=$((i + 1))
+        given "Worker source (src/shell, not domain) with: $spec"
+        rm -f "$ws/edge/workers/fx/src/shell/"*.ts
+        printf '%s\nexport const n%s = [%s];\n' "$spec" "$i" "$(sed -E 's/import \{ ([A-Za-z0-9]+) \}.*/\1/' <<<"$spec")" >"$ws/edge/workers/fx/src/shell/x.ts"
+        commit_all "$ws" "import $i"
+        then_ "edge-lint fails on the import, so a production build can't include it"
+        if out="$(gate_in "$ws" --only edge-lint)"; then fail "allowed in src/: $spec"; fi
+        grep -q "no-restricted-imports" <<<"$out" || fail "refused for another reason: $out"
+    done
+}
+
 scenarios=(
     security_given_a_clean_fixture_workflow_then_the_workflow_checks_pass
     security_given_a_dangerous_or_unlisted_trigger_when_the_gate_runs_then_it_fails
@@ -873,6 +1053,12 @@ scenarios=(
     security_given_domain_code_hidden_from_or_escaping_the_lint_when_the_gate_runs_then_the_boundary_lint_still_fails
     security_given_domain_code_planted_in_a_tracked_node_modules_or_an_upper_case_extension_when_the_gate_runs_then_it_fails
     security_given_a_tracked_binary_not_on_the_allowlist_when_the_gate_runs_then_it_fails
+    security_given_browser_archives_when_installing_then_only_pinned_ones_matching_playwright_are_used
+    security_given_a_browsers_table_that_disagrees_with_playwright_when_planning_then_it_is_refused
+    security_given_the_gate_suites_or_a_laptop_when_os_libraries_are_considered_then_sudo_is_never_called
+    security_given_worker_source_that_imports_the_testkit_or_test_code_when_the_gate_runs_then_edge_lint_fails
+    given_a_scratch_copy_of_the_repo_then_it_carries_no_browsers_and_no_test_results
+    given_an_edge_package_with_a_page_registry_and_no_a11y_script_when_the_gate_runs_then_it_fails
     given_the_fetched_gate_when_the_network_is_gone_then_every_later_step_still_passes
     given_the_current_tree_when_the_whole_gate_runs_then_it_passes
 )
