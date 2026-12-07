@@ -73,3 +73,14 @@ Non-blocking
 - Runbook step 3 under "A leaked secret": a dashboard rotation already moves the account's `client_secret_version`, so the `--leaked` PR (committed value + 1) may rotate again or match. Say to set `access_secret_versions` to the account's value, and add this to FU-153's leak drill.
 - `renewalsFromPlan` treats any change to a token (for example toggling `disabled`) as a renewal, which mutes the warning on that PR plan. This is harmless while it only warns.
 - The `access_strict_service_token_auth` output has no description.
+
+### Round 2: APPROVE (2026-12-07)
+Reviewed 3316341 (the round-1 fix) against main d8a9cb9, which the branch already contains; the PR is mergeable and CI `check` passed on 3316341.
+
+Round-1 BLOCKING item 1 is fixed. `access-assert.mjs` now reports other applications with application-only policies and other tokens tagged `environment=staging` as counts (lines 120 and 123). Every other report and warning line names only Polyphony's own tokens or account-wide settings, so another application's or token's name or id appears only on a FAIL line. `infra-plan.sh` prints neither the plan log nor the `access_facts` output, only the checkers' lines. The tests fail without the fix: with the pre-fix `access-assert.mjs` put back, 4 of the 25 `access.test.mjs` tests fail (the two report tests, the new all-lines test over drift and PR plans, and the FAIL-line test). With the fix, all 25 pass.
+
+The two other round-1 notes are addressed: the runbook's leaked-secret step 3 now sets `access_secret_versions` to the account's value, FU-153 records the check, and the strict-mode output has a description. `renewalsFromPlan` is unchanged, as agreed; it only mutes a warning.
+
+Ran: backlog lint (clean); infra unit tests (102 passed); `infra.test.sh` (31 passed). The fix commit touches only files in the story's `paths:`. It skips no test and weakens no lint. The diff has no secret, email (only `example.invalid` in a test), account id or private link. Copilot left no comments on #37 (`pulls/37/comments` is empty), and the PR has no reviews.
+
+Nothing new is blocking.
