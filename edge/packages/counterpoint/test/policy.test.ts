@@ -101,7 +101,8 @@ describe("security: enumeration (D-196)", () => {
     const bound = new BoundMotifs();
     value(bound.acceptManifest("MOTIF_FUGUE", FUGUE));
     const ctx = (token_scopes: string) => ({ issuer: TEST_ISSUER, subject: TEST_SUBJECT, grant: "grant-1", token_scopes, request: "req-1" });
-    expect(errorOf(bound.claimsForCall(ctx("fugue:read"), "fugue.edit", TEST_NOW))).toEqual(errorOf(bound.claimsForCall(ctx("fugue:read"), "fugue.gone", TEST_NOW)));
+    // The same answer as a Tool the manifest doesn't list, naming only the Tool asked for.
+    expect(errorOf(bound.claimsForCall(ctx("fugue:read"), "fugue.gone", TEST_NOW))).toEqual({ type: "UnknownTool", detail: "fugue.gone" });
     expect(errorOf(bound.claimsForCall(ctx("fugue:read"), "fugue.edit", TEST_NOW))).toEqual({ type: "UnknownTool", detail: "fugue.edit" });
     expect(errorOf(bound.claimsForCall(ctx("fugue:read"), "fugue.reply", TEST_NOW))).toEqual({ type: "ScopeNotGranted", detail: "fugue:respond" });
 

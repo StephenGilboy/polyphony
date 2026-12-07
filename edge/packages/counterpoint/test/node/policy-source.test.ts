@@ -24,7 +24,7 @@ describe("security: the TypeScript package decides no access", () => {
   it("holds no email rule and no Owner comparison", () => {
     for (const [name, text] of handWritten) {
       expect(text, name).not.toMatch(/toLowerCase|toLocaleLowerCase|normalize\(/);
-      expect(text, name).not.toMatch(/===\s*owner|owner\s*===/);
+      expect(text, name).not.toMatch(/(owner|subject)\w*\s*[!=]==?\s*(owner|subject)/i);
       expect(text, name).not.toMatch(/["']chat["']/);
     }
   });

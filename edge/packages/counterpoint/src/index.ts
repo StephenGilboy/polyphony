@@ -12,11 +12,16 @@
 import * as raw from "../wasm/counterpoint_wasm.js";
 import wasmModule from "../wasm/counterpoint_wasm_bg.wasm";
 import type { CallContext } from "./generated/call_context.ts";
+import type { ChatCallContext } from "./generated/chat_call_context.ts";
 import type { ScopeClaims } from "./generated/scope_claims.ts";
+import type { ScopeRequest } from "./generated/scope_request.ts";
+import type { ScopeSet } from "./generated/scope_set.ts";
 import type { ToolManifest, ToolSpec } from "./generated/tool_manifest.ts";
 import { type CounterpointError, Live, MALFORMED, type Result, Runtime, deepFreeze, fail } from "./runtime.ts";
 
 export type { CallContext } from "./generated/call_context.ts";
+export type { ChatCallContext } from "./generated/chat_call_context.ts";
+export type { ScopeRequest } from "./generated/scope_request.ts";
 export type { ScopeClaims } from "./generated/scope_claims.ts";
 export type { Scope, ScopeSet } from "./generated/scope_set.ts";
 export type { ToolManifest, ToolSpec } from "./generated/tool_manifest.ts";
@@ -169,6 +174,96 @@ export class BoundMotifs {
     if (problem) return fail(problem);
     return rt.call(() => live.get().claims_for_call(ctxJson, toolName, now));
   }
+
+  /**
+   * The Scope claims to sign for calling `toolName` from the public chat
+   * (D-198): the Subject is the chat Subject, and a context holding a Scope
+   * the chat Subject may not hold (anything beyond the Public scope set) is
+   * refused before routing.
+   */
+  chatClaimsForCall(ctx: ChatCallContext, toolName: string, now: number): Result<ScopeClaims> {
+    const live = BoundMotifs.#of(this);
+    const ctxJson = ctx !== null && typeof ctx === "object" ? json(ctx) : undefined;
+    if (live === undefined || ctxJson === undefined || !isTime(now)) return fail(MALFORMED);
+    const problem = firstProblem(rt.check(toolName), rt.check(ctxJson));
+    if (problem) return fail(problem);
+    return rt.call(() => live.get().chat_claims_for_call(ctxJson, toolName, now));
+  }
+}
+
+// ------------------------------------------------------- access policy
+//
+// CTR-0005: who may hold which Scopes, scope requests, email normalisation
+// and SubjectIds. Subjects are a SubjectId or `chat`; `owner` is the
+// configured Owner's SubjectId, or undefined when none is configured (any
+// string, empty included, is parsed and refused if malformed). Scopes go in
+// as the OAuth scope string and come back as Scope sets. Every decision is
+// Counterpoint's.
+
+/** `undefined`, or a string fit to copy into WASM. */
+function checkOwner(owner: unknown): CounterpointError | undefined {
+  return owner === undefined ? undefined : rt.check(owner);
+}
+
+/** The Public scope set. */
+export function publicScopes(): Result<ScopeSet> {
+  return rt.call(() => raw.public_scopes());
+}
+
+/** The chat model's Scope set: the Public scope set minus every write Scope (D-91). */
+export function chatModelScopes(): Result<ScopeSet> {
+  return rt.call(() => raw.chat_model_scopes());
+}
+
+/** The Scopes `subject` may be granted: Public, plus every Private Scope for the Owner. */
+export function grantableScopes(subject: string, owner: string | undefined): Result<ScopeSet> {
+  const problem = firstProblem(rt.check(subject), checkOwner(owner));
+  return problem ? fail(problem) : rt.call(() => raw.grantable_scopes(subject, owner));
+}
+
+/** The Scopes granted for the OAuth scope string `scope`: what was asked for that `subject` may be granted. */
+export function grantScopes(scope: string, subject: string, owner: string | undefined): Result<ScopeSet> {
+  const problem = firstProblem(rt.check(scope, "scopeRequest"), rt.check(subject), checkOwner(owner));
+  return problem ? fail(problem) : rt.call(() => raw.grant_scopes(scope, subject, owner));
+}
+
+/** Refuses held Scopes (the OAuth scope string) that `subject` may not be granted, naming the first. */
+export function checkHeldScopes(scope: string, subject: string, owner: string | undefined): Result<null> {
+  const problem = firstProblem(rt.check(scope, "scopeRequest"), rt.check(subject), checkOwner(owner));
+  return problem ? fail(problem) : rt.call(() => raw.check_held_scopes(scope, subject, owner));
+}
+
+/** Whether `subject` is the configured Owner (never the chat Subject, never with no Owner configured). */
+export function isOwner(subject: string, owner: string | undefined): Result<boolean> {
+  const problem = firstProblem(rt.check(subject), checkOwner(owner));
+  return problem ? fail(problem) : rt.call(() => raw.is_owner(subject, owner));
+}
+
+/**
+ * A client's OAuth `scope` parameter (undefined when absent), split into
+ * Scopes and OAuth-level tokens (D-195): a request naming no Scope asks for
+ * the Public scope set.
+ */
+export function splitScopeRequest(scope: string | undefined): Result<ScopeRequest> {
+  const problem = scope === undefined ? undefined : rt.check(scope, "scopeRequest");
+  return problem ? fail(problem) : rt.call(() => raw.split_scope_request(scope));
+}
+
+/** An email address in its one normalised form (D-197); mail, store and derive from this form only. */
+export function normaliseEmail(address: string): Result<string> {
+  const problem = rt.check(address, "email");
+  return problem ? fail(problem) : rt.call(() => raw.normalise_email(address));
+}
+
+/**
+ * The SubjectId of a 32-byte HMAC-SHA256 digest, computed by the caller in
+ * Web Crypto with the Subject pepper as a non-extractable key (D-25): the
+ * pepper never reaches WASM.
+ */
+export function subjectIdFromDigest(digest: Uint8Array): Result<string> {
+  if (!(digest instanceof Uint8Array)) return fail(MALFORMED);
+  const copy = new Uint8Array(digest);
+  return rt.call(() => raw.subject_id_from_digest(copy));
 }
 
 // ------------------------------------------------------------- claims
