@@ -11,7 +11,7 @@ paths:
   - edge/workers/motif-antiphon/**
   - GLOSSARY.md
 depends_on: [ANT-0002, MOT-0001]
-decisions: [D-100, D-101, D-02, D-04, D-06, D-10, D-11, D-17, D-27, D-30, D-32, D-35, D-38, D-75, D-82, D-90, D-91, D-92, D-95, D-97, D-99, D-123]
+decisions: [D-02, D-04, D-06, D-10, D-11, D-17, D-27, D-30, D-32, D-35, D-38, D-75, D-82, D-90, D-91, D-92, D-95, D-97, D-99, D-100, D-101, D-103, D-104, D-123]
 blocked_by_oq: []
 acceptance:
   - "The Tool manifest is built in the domain from code: antiphon.intake, antiphon.send and antiphon.my_messages, each requiring antiphon:send, each with a closed input schema"
@@ -28,6 +28,8 @@ acceptance:
   - "The D1 schema and migrations for Messages, Triage results, Notifications, Known and Blocked senders and the Vocabulary are created here; every Message row is keyed by the sender's SubjectId"
   - "wrangler.jsonc has workers_dev false, no routes, one D1 binding, one Queue producer, and rate-limit bindings whose numbers come from config outside the repo"
   - "The Worker logs one JSON line per call with request id, subject, tool, outcome, duration and counts, never Message text, names or reply contacts"
+  - "Given no Vocabulary set, when antiphon.intake or antiphon.send is called, then the answer is a fixed 'not taking Messages yet' and nothing is stored (D-104)"
+  - "The shipped sample Vocabulary, development/samples/antiphon-vocabulary.json, passes check_vocabulary in a test, including its commercial licence request Category (D-103)"
   - "The elicitation form gives every Field a title from its label and, where its kind needs one, a description saying the format; choices are titled enums (oneOf with const and title); a refused answer names the Field by its label and says what is accepted (D-123, FU-190)"
 security:
   - "Given claims signed for another Motif, missing, expired, tampered or with an unknown key, when any Tool is called, then it is refused and nothing is read or written (B3)"
