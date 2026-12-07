@@ -1,5 +1,4 @@
 //! Ids: Criterion, Must-have, Option and number names, and Board ids.
-//! Stub: nothing is accepted yet.
 //!
 //! Every id is checked byte by byte against an ASCII charset, so case
 //! variants, look-alikes and anything non-ASCII are refused before any
@@ -12,11 +11,38 @@ use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::{Deserialize, Serialize};
 
 use crate::error::{RankingError, Rule};
+use crate::limits::MAX_ID_CHARS;
+
+/// Ids that would reach a JavaScript prototype if used as an object key.
+const RESERVED_IDS: [&str; 2] = ["constructor", "prototype"];
+
+/// `^[a-z][a-z0-9_]{0,31}$`, minus `constructor` and `prototype`.
+pub(crate) fn is_id(s: &str) -> bool {
+    let b = s.as_bytes();
+    let shaped = match b.split_first() {
+        Some((first, rest)) => {
+            b.len() <= MAX_ID_CHARS
+                && first.is_ascii_lowercase()
+                && rest
+                    .iter()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == b'_')
+        }
+        None => false,
+    };
+    shaped && !RESERVED_IDS.contains(&s)
+}
+
+/// Exactly 32 characters of `[0-9a-f]`.
+fn is_board_id(s: &str) -> bool {
+    s.len() == 32
+        && s.bytes()
+            .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
+}
 
 macro_rules! string_id {
     (
         $(#[$meta:meta])*
-        $name:ident, $pattern:literal, $min:literal, $max:literal
+        $name:ident, $valid:path, $pattern:literal, $min:literal, $max:literal, $echo:literal
     ) => {
         $(#[$meta])*
         #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -29,12 +55,21 @@ macro_rules! string_id {
                 &self.0
             }
 
+            pub(crate) fn parse(s: &str) -> Option<Self> {
+                $valid(s).then(|| Self(s.to_owned()))
+            }
         }
 
         impl TryFrom<&str> for $name {
             type Error = RankingError;
-            fn try_from(_: &str) -> Result<Self, Self::Error> {
-                Err(RankingError::new("$", Rule::InvalidId))
+            fn try_from(s: &str) -> Result<Self, Self::Error> {
+                Self::parse(s).ok_or_else(|| {
+                    if $echo {
+                        RankingError::with_sample("$", Rule::InvalidId, s)
+                    } else {
+                        RankingError::new("$", Rule::InvalidId)
+                    }
+                })
             }
         }
 
@@ -89,25 +124,31 @@ string_id!(
     /// A Criterion's id: 1 to 32 characters, lower-case ASCII letters, digits
     /// and `_`, starting with a letter; never `constructor` or `prototype`.
     CriterionId,
+    is_id,
     "^[a-z][a-z0-9_]{0,31}$",
     1,
-    32
+    32,
+    true
 );
 
 string_id!(
     /// A Must-have's id, with the same rule as a [`CriterionId`].
     MustHaveId,
+    is_id,
     "^[a-z][a-z0-9_]{0,31}$",
     1,
-    32
+    32,
+    true
 );
 
 string_id!(
     /// An Option's id, with the same rule as a [`CriterionId`].
     OptionId,
+    is_id,
     "^[a-z][a-z0-9_]{0,31}$",
     1,
-    32
+    32,
+    true
 );
 
 string_id!(
@@ -115,9 +156,11 @@ string_id!(
     /// `price_cents` or `battery_hours`, with the same rule as a
     /// [`CriterionId`].
     NumberName,
+    is_id,
     "^[a-z][a-z0-9_]{0,31}$",
     1,
-    32
+    32,
+    true
 );
 
 string_id!(
@@ -125,12 +168,18 @@ string_id!(
     /// shell passes to [`new_board_id`](crate::new_board_id). Refusals echo
     /// none of the input.
     BoardId,
+    is_board_id,
     "^[0-9a-f]{32}$",
     32,
-    32
+    32,
+    false
 );
 
 /// A new Board id from 16 random bytes, which the shell draws (D-03).
-pub fn new_board_id(_random: [u8; 16]) -> BoardId {
-    BoardId(String::new())
+pub fn new_board_id(random: [u8; 16]) -> BoardId {
+    let mut s = String::with_capacity(32);
+    for b in random {
+        s.push_str(&format!("{b:02x}"));
+    }
+    BoardId(s)
 }
