@@ -1039,8 +1039,14 @@ advisories_fixture() {
     local ws="$1" when="${2:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}" f tool empty
     rm -rf "$ws/target/advisories"
     mkdir -p "$ws/$RUSTSEC_DB/crates"
-    (cd "$ws/$RUSTSEC_DB" && git init -q -b main && git remote add origin https://github.com/rustsec/advisory-db &&
-        GIT_COMMITTER_DATE="$when" GIT_AUTHOR_DATE="$when" git -c user.name=gate-test -c user.email=gate-test@example.invalid -c commit.gpgsign=false commit -q --allow-empty -m "fixture db")
+    # cargo-deny refuses a database with no advisories at all (and ignores
+    # placeholder ids such as RUSTSEC-0000-0000), so it holds
+    # one against a crate nothing here uses.
+    advisory_md RUSTSEC-2999-0000 gate-test-unused-crate >"$ws/$RUSTSEC_DB/crates/RUSTSEC-2999-0000.md.tmp"
+    mkdir -p "$ws/$RUSTSEC_DB/crates/gate-test-unused-crate"
+    mv "$ws/$RUSTSEC_DB/crates/RUSTSEC-2999-0000.md.tmp" "$ws/$RUSTSEC_DB/crates/gate-test-unused-crate/RUSTSEC-2999-0000.md"
+    (cd "$ws/$RUSTSEC_DB" && git init -q -b main && git remote add origin https://github.com/rustsec/advisory-db && git add -A &&
+        GIT_COMMITTER_DATE="$when" GIT_AUTHOR_DATE="$when" git -c user.name=gate-test -c user.email=gate-test@example.invalid -c commit.gpgsign=false commit -q -m "fixture db")
     while IFS= read -r f; do
         case "$f" in
             */pnpm-lock.yaml | pnpm-lock.yaml) tool=pnpm empty='{"advisories":{}}' ;;
@@ -1052,13 +1058,17 @@ advisories_fixture() {
     done < <(cd "$ws" && git ls-files -- ':(glob)**/pnpm-lock.yaml' ':(glob)**/package-lock.json')
 }
 
+advisory_md() {
+    printf '```toml\n[advisory]\nid = "%s"\npackage = "%s"\ndate = "2026-12-01"\nurl = "https://example.invalid/%s"\n\n[versions]\npatched = []\n```\n\n# Fixture advisory against %s\n\nA gate test fixture.\n' \
+        "$1" "$2" "$1" "$2"
+}
+
 # fixture_advisory <ws> <crate> <id>: an advisory, in RustSec's format,
 # against every version of a crate.
 fixture_advisory() {
     local ws="$1" crate="$2" id="$3"
     mkdir -p "$ws/$RUSTSEC_DB/crates/$crate"
-    printf '```toml\n[advisory]\nid = "%s"\npackage = "%s"\ndate = "2026-12-01"\nurl = "https://example.invalid/%s"\n\n[versions]\npatched = []\n```\n\n# Fixture advisory against %s\n\nA gate test fixture.\n' \
-        "$id" "$crate" "$id" "$crate" >"$ws/$RUSTSEC_DB/crates/$crate/$id.md"
+    advisory_md "$id" "$crate" >"$ws/$RUSTSEC_DB/crates/$crate/$id.md"
     (cd "$ws/$RUSTSEC_DB" && git add -A && git -c user.name=gate-test -c user.email=gate-test@example.invalid -c commit.gpgsign=false commit -q -m "$id")
 }
 
@@ -1080,22 +1090,22 @@ security_given_a_dependency_with_a_known_advisory_when_its_pull_request_runs_the
     then_ "it passes (so each refusal below comes from its one change)"
     out="$(gate_in "$ws" --only advisories)" || { printf '%s\n' "$out" | sed 's/^/      | /'; fail "the clean repo was refused"; }
     given "an advisory published against itoa, which Cargo.lock resolves"
-    fixture_advisory "$ws" itoa RUSTSEC-0000-0001
+    fixture_advisory "$ws" itoa RUSTSEC-2999-0001
     then_ "the step fails naming the advisory and the crate"
-    expect_advisories_to_refuse "$ws" '^Cargo\.lock: advisory: RUSTSEC-0000-0001 itoa [0-9.]+: Fixture advisory against itoa'
+    expect_advisories_to_refuse "$ws" '^Cargo\.lock: advisory: RUSTSEC-2999-0001 itoa [0-9.]+: Fixture advisory against itoa'
     given "a reviewed ignore for it, with a reason, expiring in 30 days"
     today="$(date -u +%F)"
-    printf '[[ignore]]\nid = "RUSTSEC-0000-0001"\necosystem = "cargo"\nreason = "gate test"\nadded = %s\nexpires = %s\n' \
+    printf '[[ignore]]\nid = "RUSTSEC-2999-0001"\necosystem = "cargo"\nreason = "gate test"\nadded = %s\nexpires = %s\n' \
         "$today" "$(date -u -d '+30 days' +%F)" >"$ws/development/scripts/advisories/ignores.toml"
     commit_all "$ws" "ignore"
     then_ "the step passes"
     out="$(gate_in "$ws" --only advisories)" || { printf '%s\n' "$out" | sed 's/^/      | /'; fail "a valid ignore was not honoured"; }
     given "the same ignore, expired yesterday, while the advisory still applies"
-    printf '[[ignore]]\nid = "RUSTSEC-0000-0001"\necosystem = "cargo"\nreason = "gate test"\nadded = %s\nexpires = %s\n' \
+    printf '[[ignore]]\nid = "RUSTSEC-2999-0001"\necosystem = "cargo"\nreason = "gate test"\nadded = %s\nexpires = %s\n' \
         "$(date -u -d '-30 days' +%F)" "$(date -u -d '-1 day' +%F)" >"$ws/development/scripts/advisories/ignores.toml"
     commit_all "$ws" "expired ignore"
     then_ "the step fails"
-    expect_advisories_to_refuse "$ws" 'ignores\.toml: expired: RUSTSEC-0000-0001'
+    expect_advisories_to_refuse "$ws" 'ignores\.toml: expired: RUSTSEC-2999-0001'
 }
 
 security_given_a_crate_from_git_when_the_gate_runs_then_the_advisories_step_fails_naming_its_source() {
@@ -1115,12 +1125,12 @@ security_given_a_pull_request_that_weakens_the_advisory_check_through_config_whe
     given "a tracked deny.toml that ignores every advisory"
     repo_copy "$ws"
     advisories_fixture "$ws"
-    fixture_advisory "$ws" itoa RUSTSEC-0000-0002
-    printf '[advisories]\nignore = ["RUSTSEC-0000-0002"]\nunmaintained = "none"\n' >"$ws/deny.toml"
+    fixture_advisory "$ws" itoa RUSTSEC-2999-0002
+    printf '[advisories]\nignore = ["RUSTSEC-2999-0002"]\nunmaintained = "none"\n' >"$ws/deny.toml"
     commit_all "$ws" "deny.toml"
     then_ "it is refused, and the advisory is still named"
     expect_advisories_to_refuse "$ws" '^deny\.toml: refused-config: '
-    expect_advisories_to_refuse "$ws" '^Cargo\.lock: advisory: RUSTSEC-0000-0002 itoa'
+    expect_advisories_to_refuse "$ws" '^Cargo\.lock: advisory: RUSTSEC-2999-0002 itoa'
     given "an auditConfig.ignoreGhsas in edge/pnpm-workspace.yaml"
     rm "$ws/deny.toml"
     printf 'auditConfig:\n  ignoreGhsas:\n    - GHSA-xvch-5gv4-984h\n' >>"$ws/edge/pnpm-workspace.yaml"
@@ -1139,11 +1149,13 @@ given_no_or_stale_advisory_data_when_the_gate_runs_offline_then_the_advisories_s
     advisories_fixture "$ws" "$(date -u -d '-30 days' +%Y-%m-%dT%H:%M:%SZ)"
     then_ "the step fails as stale (the gate's own bound, on the database's content)"
     expect_advisories_to_refuse "$ws" 'stale-advisory-data: the newest advisory commit is from'
-    given "a fresh commit in a database not fetched for 30 days (its .git/HEAD unchanged since)"
-    advisories_fixture "$ws"
+    given "the same database, also not fetched for 30 days (its .git/HEAD untouched since)"
     touch -d '-30 days' "$ws/$RUSTSEC_DB/.git/HEAD"
-    then_ "the step fails as stale (cargo-deny's own bound, on the last fetch)"
-    expect_advisories_to_refuse "$ws" 'cargo-deny: repository is stale'
+    then_ "the step still fails on the gate's own bound, before cargo-deny runs"
+    # cargo-deny 0.22.3's own P7D bound measures the newer of .git/HEAD's
+    # mtime (or FETCH_HEAD's) and the HEAD commit, so it adds nothing once the
+    # gate has checked the commit date; it stays as a second layer.
+    expect_advisories_to_refuse "$ws" 'stale-advisory-data: the newest advisory commit is from'
     given "fresh data, then edge/pnpm-lock.yaml changed after the registry was asked"
     advisories_fixture "$ws"
     printf '\n' >>"$ws/edge/pnpm-lock.yaml"
