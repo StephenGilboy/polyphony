@@ -654,11 +654,20 @@ def config_inputs(lockfile: str) -> list[str]:
 ALLOWED_SETTINGS = {
     "packages": "the workspace's member directories (pnpm-workspace.yaml); the lockfile lists the same importers",
     "savePrefix": "the range `pnpm add` writes into package.json (D-16: exact versions)",
-    "pmOnFail": "what pnpm does when its version isn't packageManager's (error, not download)",
+    "pmOnFail": "what pnpm does when its version isn't the project's pin; only `error` (ALLOWED_VALUES)",
     "strictDepBuilds": "a dependency's install script fails the install unless allowBuilds names it",
-    "allowBuilds": "which dependencies' install scripts may run (each is set to false here)",
-    "permissions": "per-package capability switches, each turning one off",
+    "allowBuilds": "which dependencies' install scripts may run; the audit runs none (whether a script may run is for review)",
+    "permissions": "per-package capability switches; the audit reads only the lockfile (what they allow is for review)",
 }
+
+# Allow-listed settings that may differ from the defaults only with one of
+# these values. Any other pmOnFail (download, ignore, warn) lets a project's
+# packageManager or devEngines pin pick the pnpm that audits: with download,
+# `pnpm audit` fetches and runs another pnpm while `config list` runs this
+# one, so the recorded config isn't the audit's (D-185). The tools step also
+# passes --pm-on-fail=error to every pnpm call; this catches a record made
+# without it.
+ALLOWED_VALUES = {"pmOnFail": ("error",)}
 
 
 def config_findings(config: object, lockfile: str, files: dict[str, str | None]) -> list[Finding]:
@@ -680,10 +689,14 @@ def config_findings(config: object, lockfile: str, files: dict[str, str | None])
     if str(eff.get("registry", "")).rstrip("/") != NPM_REGISTRY.rstrip("/"):
         out.append(Finding(lockfile, "refused-config", f"the effective `registry` is {clean(eff.get('registry'), 120)} (dependencies come only from {NPM_REGISTRY})"))
     for key in sorted(set(eff) | set(base)):
-        if key == "registry" or key in ALLOWED_SETTINGS:
+        if key == "registry":
+            continue
+        if key in ALLOWED_SETTINGS and (key not in ALLOWED_VALUES or eff.get(key) in ALLOWED_VALUES[key]):
             continue
         if eff.get(key) != base.get(key):
-            if key.lower().startswith("audit"):
+            if key in ALLOWED_VALUES:
+                why = f"{key} may differ from the defaults only as " + " or ".join(f"`{v}`" for v in ALLOWED_VALUES[key])
+            elif key.lower().startswith("audit"):
                 why = f"ignores go in {IGNORES}"
             elif re.search(r"registr", key, re.IGNORECASE):
                 why = f"dependencies come only from {NPM_REGISTRY}"

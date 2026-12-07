@@ -212,15 +212,23 @@ fetch_advisories() {
 # fetch_npm_advisories <repo-root> <advisories-dir> <work-dir>: the npm half
 # of fetch_advisories, for every tracked pnpm and npm lockfile.
 fetch_npm_advisories() {
-    local root="$1" adv="$2" work="$3" lock rc tool t audit=()
+    local root="$1" adv="$2" work="$3" lock rc tool t audit=() pin=()
     # This file's own advisories.py, so the tests can run it on a scratch tree.
     local py
     py="$(cd "$(dirname "${BASH_SOURCE[0]}")/../advisories" && pwd)/advisories.py"
     rm -rf "$adv/npm"
     mkdir -p "$adv/npm" "$work/home" "$work/empty"
     advisories_env "$work/home"
+    # pnpm_pin <tool>: the options that keep every pnpm call on the pnpm on
+    # PATH. A project's packageManager or devEngines pin, with pmOnFail or
+    # onFail set to download, would otherwise make `pnpm audit` fetch and run
+    # another pnpm (one that honours `production`, say) while `config list`
+    # still runs this one (D-185). On the command line it wins over every
+    # config file, so a pin to another pnpm fails the step instead.
+    pnpm_pin() { if [[ "$1" == pnpm ]]; then pin=(--pm-on-fail=error); else pin=(); fi; }
     for t in pnpm npm; do
-        (cd "$work/empty" && "${ADV_ENV[@]}" "$t" config list --json) >"$work/baseline-$t.json" ||
+        pnpm_pin "$t"
+        (cd "$work/empty" && "${ADV_ENV[@]}" "$t" config list --json "${pin[@]}") >"$work/baseline-$t.json" ||
             { echo "$t config list failed in an empty directory" >&2; return 1; }
     done
     while IFS= read -r lock; do
@@ -229,8 +237,9 @@ fetch_npm_advisories() {
             pnpm-lock.yaml | */pnpm-lock.yaml) tool=pnpm audit=(audit --json) ;;
             *) tool=npm audit=(audit --package-lock-only --json) ;;
         esac
-        (cd "$root/$(dirname "$lock")" && "${ADV_ENV[@]}" "$tool" "${audit[@]}" --registry="$NPM_AUDIT_REGISTRY") >"$work/report.json" || rc=$?
-        (cd "$root/$(dirname "$lock")" && "${ADV_ENV[@]}" "$tool" config list --json) >"$work/config.json" ||
+        pnpm_pin "$tool"
+        (cd "$root/$(dirname "$lock")" && "${ADV_ENV[@]}" "$tool" "${audit[@]}" --registry="$NPM_AUDIT_REGISTRY" "${pin[@]}") >"$work/report.json" || rc=$?
+        (cd "$root/$(dirname "$lock")" && "${ADV_ENV[@]}" "$tool" config list --json "${pin[@]}") >"$work/config.json" ||
             { echo "$lock: $tool config list failed" >&2; return 1; }
         # Exit 1 means "advisories found"; the record keeps them for the
         # advisories step to judge. Anything else, or no report, fails here.

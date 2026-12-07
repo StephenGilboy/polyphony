@@ -714,15 +714,24 @@ given_the_repos_own_lockfiles_and_settings_then_their_sources_and_config_pass() 
 
 stub_audit() {
     local bin="${SCRATCH:?}/stub-bin" t real
-    rm -rf "${SCRATCH:?}/stub-bin" "${SCRATCH:?}/calls"
-    mkdir -p "$bin" "$SCRATCH/calls"
+    rm -rf "${SCRATCH:?}/stub-bin" "${SCRATCH:?}/calls" "${SCRATCH:?}/argv"
+    mkdir -p "$bin" "$SCRATCH/calls" "$SCRATCH/argv"
     for t in npm pnpm; do
         real="$(command -v "$t")" || fail "$t is not on PATH (the gate's pins step needs it)"
         cat >"$bin/$t" <<EOF
 #!/usr/bin/env bash
 n=\$(find "$SCRATCH/calls" -type f | wc -l | tr -d ' ')
 { printf '%s\n' "$t \$1 \$2"; env | grep -Ev '^(PWD|OLDPWD|SHLVL|_)=' | LC_ALL=C sort; } >"$SCRATCH/calls/\$n"
+printf '%s\n' "$t" "\$@" >"$SCRATCH/argv/\$n"
 if [[ "\$1" == audit ]]; then
+    # pnpm checks the project's pinned pnpm (packageManager, devEngines)
+    # before any command, and may switch to another pnpm; --version, with the
+    # audit's own options, runs that check offline and names the pnpm that
+    # would have audited.
+    if [[ "$t" == pnpm ]]; then
+        v="\$("$real" --version "\${@:2}")" || exit \$?
+        [[ "\$v" == "\$(cd / && "$real" --version)" ]] || { echo "pnpm audit would run pnpm \$v" >&2; exit 2; }
+    fi
     if [[ "$t" == pnpm ]]; then printf '%s' '$EMPTY_PNPM'; else printf '%s' '$EMPTY_NPM'; fi
     exit 0
 fi
@@ -744,6 +753,22 @@ fetch_npm() {
     env "$@" PATH="$SCRATCH/stub-bin:$PATH" bash -c 'source "$1" && fetch_npm_advisories "$2" "$2/target/advisories" "$3"' _ \
         "$ROOT/development/scripts/lib/tools.sh" "$d" "$work" >"$SCRATCH/fetch.log" 2>&1 ||
         { show "$(cat "$SCRATCH/fetch.log")"; fail "fetch_npm_advisories failed"; }
+}
+
+# fetch_npm_fails <tree> <pattern>: like fetch_npm, but the step must fail,
+# with output matching the pattern, and leave no record behind.
+fetch_npm_fails() {
+    local d="$1" pat="$2" work="${SCRATCH:?}/fetch-work"
+    (cd "$d" && { [[ -d .git ]] || git init -q -b main; } && git add -A) || fail "could not track the tree"
+    rm -rf "${SCRATCH:?}/fetch-work"
+    mkdir -p "$work"
+    if PATH="$SCRATCH/stub-bin:$PATH" bash -c 'source "$1" && fetch_npm_advisories "$2" "$2/target/advisories" "$3"' _ \
+        "$ROOT/development/scripts/lib/tools.sh" "$d" "$work" >"$SCRATCH/fetch.log" 2>&1; then
+        show "$(cat "$SCRATCH/fetch.log")"
+        fail "fetch_npm_advisories passed"
+    fi
+    grep -Eq -- "$pat" "$SCRATCH/fetch.log" || { show "$(cat "$SCRATCH/fetch.log")"; fail "the failure does not match $pat"; }
+    [[ -z "$(find "$d/target/advisories/npm" -name '*.json' 2>/dev/null)" ]] || fail "a record was written"
 }
 
 npm_tree() {
@@ -824,6 +849,41 @@ security_given_pnpm_settings_that_reroute_the_audit_when_the_tools_step_records_
     expect_clean "$d"
 }
 
+security_given_a_project_that_pins_another_pnpm_when_the_tools_step_audits_then_it_fails_instead_of_running_that_pnpm() {
+    local d argv n v
+    stub_audit
+    given "an edge/package.json pinning pnpm@10.20.0, and a pnpm-workspace.yaml with pmOnFail: download and production: true (pnpm 10 would skip dev dependencies; pnpm 12's config list shows neither)"
+    d="$(pnpm_tree pnpm-pin)"
+    put "$d" edge/package.json '{"name":"edge","packageManager":"pnpm@10.20.0"}'
+    put "$d" edge/pnpm-workspace.yaml "$(printf 'packages:\n  - "."\npmOnFail: download\nproduction: true')"
+    when "the tools step audits it"
+    then_ "it fails with pnpm's version error, and records nothing"
+    fetch_npm_fails "$d" 'ERR_PNPM_BAD_PM_VERSION'
+    given "the same pin through devEngines.packageManager with onFail: download"
+    d="$(pnpm_tree pnpm-devengines)"
+    put "$d" edge/package.json '{"name":"edge","devEngines":{"packageManager":{"name":"pnpm","version":"10.20.0","onFail":"download"}}}'
+    then_ "it fails the same way"
+    fetch_npm_fails "$d" 'ERR_PNPM_BAD_PM_VERSION'
+    given "a pnpm tree with no pin"
+    stub_audit
+    d="$(pnpm_tree pnpm-nopin)"
+    fetch_npm "$d"
+    then_ "every pnpm call (the baseline and the lockfile's config list, and the audit) carried --pm-on-fail=error"
+    n=0
+    for argv in "$SCRATCH"/argv/*; do
+        [[ "$(head -1 "$argv")" == pnpm ]] || continue
+        n=$((n + 1))
+        grep -qx -- '--pm-on-fail=error' "$argv" || fail "'$(tr '\n' ' ' <"$argv")' ran without --pm-on-fail=error"
+    done
+    ((n == 3)) || fail "expected 3 pnpm calls, saw $n"
+    given "records whose effective pmOnFail is download, ignore or warn (as a tools step without the flag would record them)"
+    for v in download ignore warn; do
+        record "$d" edge/pnpm-lock.yaml pnpm "$EMPTY_PNPM" "" "" '{"registry":"https://registry.npmjs.org/","@jsr:registry":"https://npm.jsr.io/","pmOnFail":"'$v'"}'
+        then_ "$v is refused: pmOnFail may differ from the defaults only as error"
+        expect_refusal "$d" "^edge/pnpm-lock\\.yaml: refused-config: the effective \`pmOnFail\` is \"$v\""
+    done
+}
+
 security_given_a_tracked_npmrc_with_any_setting_when_the_check_runs_then_it_is_refused() {
     local d
     stub_audit
@@ -893,6 +953,7 @@ scenarios=(
     security_given_an_effective_config_that_differs_from_the_defaults_when_the_check_runs_then_it_is_refused
     security_given_npm_settings_that_narrow_or_reroute_the_audit_when_the_tools_step_records_them_then_the_check_refuses_them
     security_given_pnpm_settings_that_reroute_the_audit_when_the_tools_step_records_them_then_the_check_refuses_them
+    security_given_a_project_that_pins_another_pnpm_when_the_tools_step_audits_then_it_fails_instead_of_running_that_pnpm
     security_given_a_tracked_npmrc_with_any_setting_when_the_check_runs_then_it_is_refused
     security_given_the_callers_environment_sets_npm_config_when_the_tools_step_audits_then_the_audit_and_the_record_share_one_clean_environment
     security_given_a_pnpm_package_from_outside_the_registry_when_the_check_runs_then_it_fails

@@ -31,7 +31,11 @@ The `tools` step (network) fetches the data into `target/advisories/`:
   (`advisories_env` in `lib/tools.sh`): `env -i` with PATH, an empty HOME
   and only the machine's proxy and CA variables (`HTTPS_PROXY`, `NO_PROXY`,
   `NODE_EXTRA_CA_CERTS` and the like), so only tracked files can set the
-  config, and the recorded config is the one the audit used.
+  config. Every pnpm call also gets `--pm-on-fail=error`, which wins over
+  any config file: a `packageManager` or `devEngines` pin to another pnpm
+  fails the step, where `pmOnFail: download` would have made `pnpm audit`
+  fetch and run that pnpm while `config list` ran this one. So the
+  recorded config is the one the audit used.
 
 The `advisories` step (offline, right after `backlog`) then fails on any of:
 
@@ -77,7 +81,8 @@ The `advisories` step (offline, right after `backlog`) then fails on any of:
   allow-list holds only pnpm settings the repo uses that change neither
   where packages come from nor what the audit reports (`packages`,
   `savePrefix`, `pmOnFail`, `strictDepBuilds`, `allowBuilds`,
-  `permissions`), each with its reason; anything else fails closed, so a
+  `permissions`), each with its reason, and `pmOnFail` only as `error`
+  (`ALLOWED_VALUES`); anything else fails closed, so a
   setting that narrows the audit (`omit`, `include`, `production`,
   `workspace`), reroutes it (registries, proxies, `strictSsl`,
   `ca`/`cafile`, `local-address`) or runs code (`pnpmfile`, hooks) is
