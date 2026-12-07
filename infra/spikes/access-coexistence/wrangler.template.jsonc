@@ -1,0 +1,14 @@
+// The probe Worker's config (INFRA-0005). deploy.sh renders it to
+// .rendered/wrangler.jsonc with the host, the team domain, the AUD and the
+// KV namespace id; nothing account-specific is committed (D-06).
+{
+  "name": "polyphony-accessprobe-staging",
+  "main": "../worker/probe.mjs",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": "__ROUTES__",
+  "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "__KV_ID__" }],
+  "vars": { "ACCESS_TEAM_DOMAIN": "__TEAM_DOMAIN__", "ACCESS_AUD": "__AUD__", "PROBE_ORIGIN": "__ORIGIN__" }
+}

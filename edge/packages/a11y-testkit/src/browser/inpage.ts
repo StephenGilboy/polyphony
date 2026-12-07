@@ -175,6 +175,21 @@ export interface TextProblem {
 export function textProblems(): TextProblem[] {
   const nameOf = (el: Element) => (el.id ? `#${el.id}` : `${el.tagName.toLowerCase()}${el.classList.length ? `.${[...el.classList].join(".")}` : ""}`);
   const out: TextProblem[] = [];
+  // Measure the settled layout, not whichever animation frame the engine
+  // happens to be on: a transform mid-animation (a spinner's eighth of a
+  // turn) widens its text's boxes for a moment, so a slow engine could catch
+  // an overlap that isn't there. A transition or a finite animation on the
+  // document timeline is finished, so its end state (the overridden font
+  // size, a faded-in paragraph) is what gets measured; anything else
+  // (infinite, or driven by scrolling) is cancelled, leaving the style it
+  // animates from. Setting an absolute time would throw on a scroll-driven
+  // animation and rewinding would measure text before the override applied.
+  for (const a of document.getAnimations()) {
+    const end = a.effect?.getComputedTiming().endTime;
+    const finite = typeof end === "number" && Number.isFinite(end);
+    if (a.timeline === document.timeline && (a instanceof CSSTransition || finite)) a.finish();
+    else a.cancel();
+  }
   for (const el of document.body.querySelectorAll("*")) {
     const cs = getComputedStyle(el);
     const clipX = cs.overflowX === "hidden" || cs.overflowX === "clip";

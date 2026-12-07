@@ -205,3 +205,67 @@ test("given a root pinning another tofu or provider version than tools.table, th
   edit(t, "infra/roots/staging/backend.tf", (s) => s.replace('required_version = "1.13.11"', 'required_version = ">= 1.13"'));
   expectRule(t, "locks", /required_version/);
 });
+
+// ------------------------------------------------- INFRA-0005: Access rules
+
+const ACCESS = "infra/modules/access/main.tf";
+
+test("security: given an Access policy that bypasses, admits everyone or admits any valid service token, the gate fails", () => {
+  for (const [from, to] of [
+    ['decision   = "non_identity"', 'decision   = "bypass"'],
+    ["{ service_token = { token_id", "{ everyone = {}, service_token = { token_id"],
+    ["{ service_token = { token_id", "{ any_valid_service_token = {}, service_token = { token_id"],
+  ]) {
+    const t = tree();
+    edit(t, ACCESS, (s) => { assert.ok(s.includes(from), from); return s.replace(from, to); });
+    expectRule(t, "access", /bypass|everyone|any_valid_service_token/);
+  }
+});
+
+test("security: given Managed OAuth or a preflight bypass on the Access application, the gate fails", () => {
+  for (const extra of ["  oauth_configuration = { enabled = true }\n", "  options_preflight_bypass = true\n"]) {
+    const t = tree();
+    edit(t, ACCESS, (s) => s.replace('  app_launcher_visible = false\n', `  app_launcher_visible = false\n${extra}`));
+    expectRule(t, "access", /oauth_configuration|options_preflight_bypass/);
+  }
+});
+
+test("security: given the Access application without prevent_destroy, or any prevent_destroy = false, the gate fails", () => {
+  let t = tree();
+  edit(t, ACCESS, (s) => s.replace("prevent_destroy = true", "prevent_destroy = false"));
+  expectRule(t, "access", /prevent_destroy/);
+  t = tree();
+  edit(t, ACCESS, (s) => s.replace("    prevent_destroy = true\n", ""));
+  expectRule(t, "access", /prevent_destroy/);
+});
+
+test("security: given a token replaced by anything but its own generation, or kept from replacement, the gate fails", () => {
+  for (const [from, to] of [
+    ["replace_triggered_by  = [terraform_data.generation[each.key]]", 'replace_triggered_by  = [terraform_data.generation["ci"]]'],
+    ["replace_triggered_by  = [terraform_data.generation[each.key]]", "replace_triggered_by  = [terraform_data.generation[each.key], cloudflare_zero_trust_access_policy.owner]"],
+    ["    create_before_destroy = true\n    replace_triggered_by", "    prevent_destroy = true\n    replace_triggered_by"],
+  ]) {
+    const t = tree();
+    edit(t, ACCESS, (s) => { assert.ok(s.includes(from), from); return s.replace(from, to); });
+    expectRule(t, "access", /replace_triggered_by|create_before_destroy|prevent_destroy/);
+  }
+});
+
+test("security: given an owner-email variable in the staging root that isn't sensitive, the gate fails", () => {
+  const t = tree();
+  edit(t, "infra/roots/staging/main.tf", (s) => s.replace(/(variable "access_owner_emails" \{[^}]*?)  sensitive   = true\n/, "$1"));
+  expectRule(t, "private", /access_owner_emails/);
+});
+
+test("given the committed Access module, its policies and its alert follow the naming rule", () => {
+  const t = tree();
+  const got = rules(t).filter((g) => g.startsWith("naming:") || g.startsWith("access:"));
+  rmSync(t, { recursive: true, force: true });
+  assert.deepEqual(got, []);
+});
+
+test("given a notification policy whose name breaks the rule, the gate fails", () => {
+  const t = tree();
+  edit(t, ACCESS, (s) => s.replace('"polyphony-${var.component}expiry-${var.environment}"', '"expiry-alert"'));
+  expectRule(t, "naming", /expiry-alert/);
+});

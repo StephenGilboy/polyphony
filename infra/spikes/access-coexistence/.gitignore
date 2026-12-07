@@ -1,0 +1,4 @@
+node_modules/
+.rendered/
+.wrangler/
+.report/
