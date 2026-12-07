@@ -82,9 +82,42 @@ mkdir -p "$FAKEBIN"
 cat >"$FAKEBIN/pnpm" <<'SH'
 #!/usr/bin/env bash
 { printf 'cwd=%s\n' "$PWD"; printf '%s\n' "$@"; } >"$FAKE_PNPM_LOG"
+prev=""
+for a in "$@"; do
+    [[ "$prev" == "--config" ]] && cp "$a" "$FAKE_PNPM_LOG.config"
+    prev="$a"
+done
 exit "${FAKE_PNPM_EXIT:-0}"
 SH
 chmod +x "$FAKEBIN/pnpm"
+
+# The deploy config every guarded call needs (D-104): hosts and the Owner's
+# identity, from the environment, never the repo. A fixture: not the sample,
+# not a reserved name, nobody's real config; nothing here resolves.
+DEPLOY_VARS=(
+    POLYPHONY_STAGING_HOST=staging.owner-fixture.net
+    POLYPHONY_STAGING_ZONE=owner-fixture.net
+    POLYPHONY_PRODUCTION_HOST=owner-fixture.net
+    POLYPHONY_PRODUCTION_ZONE=owner-fixture.net
+    "POLYPHONY_OWNER_DISPLAY_NAME=Fixture Owner"
+    "POLYPHONY_SITE_NAME=Fixture Site"
+    POLYPHONY_OWNER_EMAIL=owner@owner-fixture.net
+    POLYPHONY_OWNER_SUBJECT_ID=subject-fixture-0001
+    POLYPHONY_ACCESS_OWNER_IDENTITY=owner@owner-fixture.net
+    "POLYPHONY_LICENCE_HOLDER=Fixture Owner"
+    "POLYPHONY_CONTENT_LICENCE=All rights reserved"
+    "POLYPHONY_LICENCE_REQUEST_POINTER=Ask your agent to get in touch; reason: Commercial licence request"
+)
+# The same, with one variable replaced (NAME=value) or removed (-u NAME).
+deploy_vars_with() {
+    local name="${1%%=*}" v out=()
+    [[ "$1" == "-u" ]] && name="$2"
+    for v in "${DEPLOY_VARS[@]}"; do
+        [[ "${v%%=*}" == "$name" ]] || out+=("$v")
+    done
+    [[ "$1" == "-u" ]] || out+=("$1")
+    DEPLOY_VARS=("${out[@]}")
+}
 
 # guard <worker-dir> <args...>: runs the guard with the fake pnpm, as the
 # README says to (`node -- wrangler.mjs`: without the `--`, Node 26 itself
@@ -93,11 +126,11 @@ chmod +x "$FAKEBIN/pnpm"
 # GUARD_OUT, GUARD_RC and leaves the fake's log at $FAKE_PNPM_LOG.
 guard() {
     export FAKE_PNPM_LOG="$SCRATCH/pnpm.log"
-    rm -f "$FAKE_PNPM_LOG"
+    rm -f "$FAKE_PNPM_LOG" "$FAKE_PNPM_LOG.config"
     local extra=()
     [[ -n "${GUARD_ENV:-}" ]] && extra=("$GUARD_ENV")
     set +e
-    GUARD_OUT="$(env -u CLOUDFLARE_ENV PATH="$FAKEBIN:$PATH" "${extra[@]}" node -- "$GUARD" "$@" 2>&1)"
+    GUARD_OUT="$(env -u CLOUDFLARE_ENV "${DEPLOY_VARS[@]}" PATH="$FAKEBIN:$PATH" "${extra[@]}" node -- "$GUARD" "$@" 2>&1)"
     GUARD_RC=$?
     set -e
 }
@@ -279,8 +312,8 @@ given_a_wrangler_call_that_overrides_the_checked_config_when_it_goes_through_the
     expect_refused "--config" "$w" deploy --env staging --config=other.jsonc
     expect_refused "--cwd" "$w" deploy --env staging --cwd /tmp
     expect_refused "--name" "$w" deploy --env staging --name polyphony-cadence-production
-    expect_refused "--routes" "$w" deploy --env staging --routes 'stephengilboy.com/*'
-    expect_refused "--route" "$w" deploy --env staging --route 'stephengilboy.com/*'
+    expect_refused "--routes" "$w" deploy --env staging --routes 'owner-fixture.net/*'
+    expect_refused "--route" "$w" deploy --env staging --route 'owner-fixture.net/*'
     expect_refused "--env-file" "$w" deploy --env staging --env-file prod.env
     expect_refused "--temporary" "$w" deploy --env staging --temporary
     given "the guard started without node's --, and an --env-file that doesn't exist"
@@ -316,7 +349,7 @@ given_a_value_flag_whose_value_is_another_flag_when_it_goes_through_the_guard_th
     then_ "it is refused: wrangler would read the value as a second flag"
     expect_refused "may not start with" "$w" deploy --env staging --message=--temporary
     expect_refused "may not start with" "$w" deploy --env staging --tag=--name=polyphony-cadence-production
-    expect_refused "may not start with" "$w" deploy --env staging '--message=--route=stephengilboy.com/*'
+    expect_refused "may not start with" "$w" deploy --env staging '--message=--route=owner-fixture.net/*'
     expect_refused "may not start with" "$w" deploy --env staging --message=--x-provision
     expect_refused "may not start with" "$w" deploy --env staging --message --temporary
     expect_refused "may not start with" "$w" deploy --env staging --message=-c
@@ -512,13 +545,8 @@ given_the_route_table_when_an_env_routes_differ_from_it_then_the_gate_fails() {
     local t f
     given "a Motif with a route (Motifs have no public route, D-02)"
     t="$(tree)"
-    jmut "$t/edge/workers/motif-echo/wrangler.jsonc" 'c.env.production.routes = [{ pattern: "stephengilboy.com/echo*", zone_name: "stephengilboy.com" }]'
-    expect_finding "$t" route-table "stephengilboy.com/echo*"
-
-    given "a staging route on the production host"
-    t="$(tree)"
-    jmut "$t/edge/workers/cadence/wrangler.jsonc" 'c.env.staging.routes[0].pattern = "stephengilboy.com/mcp*"'
-    expect_finding "$t" route-table "staging.stephengilboy.com/mcp*"
+    jmut "$t/edge/workers/motif-echo/wrangler.jsonc" 'c.env.production.routes = [{ pattern: "{{host}}/echo*", zone_name: "{{zone}}" }]'
+    expect_finding "$t" route-table "{{host}}/echo*"
 
     given "a production env missing one of Cadence's routes"
     t="$(tree)"
@@ -534,25 +562,40 @@ given_the_route_table_when_an_env_routes_differ_from_it_then_the_gate_fails() {
     f="edge/workers/overture/wrangler.jsonc"
     given "Overture's exact home page route widened to the whole host"
     t="$(tree)"
-    sed -i 's#"staging.stephengilboy.com/"#"staging.stephengilboy.com/*"#' "$t/$f"
-    grep -Fq '"staging.stephengilboy.com/*"' "$t/$f" || fail "fixture mutation did not apply"
-    expect_finding "$t" whole-host-route "staging.stephengilboy.com/*"
+    sed -i '0,/"{{host}}\/"/s##"{{host}}/*"#' "$t/$f"
+    grep -Fq '"{{host}}/*"' "$t/$f" || fail "fixture mutation did not apply"
+    expect_finding "$t" whole-host-route "{{host}}/*"
 
     given "a stray whole-host route added to Cadence in production"
     t="$(tree)"
-    jmut "$t/edge/workers/cadence/wrangler.jsonc" 'c.env.production.routes.push({ pattern: "stephengilboy.com/*", zone_name: "stephengilboy.com" })'
-    expect_finding "$t" whole-host-route "stephengilboy.com/*"
+    jmut "$t/edge/workers/cadence/wrangler.jsonc" 'c.env.production.routes.push({ pattern: "{{host}}/*", zone_name: "{{zone}}" })'
+    expect_finding "$t" whole-host-route "{{host}}/*"
 
     given "Overture's /connect* prefix route written as an exact /connect"
     t="$(tree)"
-    sed -i 's#"stephengilboy.com/connect\*"#"stephengilboy.com/connect"#' "$t/$f"
-    grep -Fq '"stephengilboy.com/connect"' "$t/$f" || fail "fixture mutation did not apply"
-    expect_finding "$t" route-table "stephengilboy.com/connect*"
+    sed -i 's#"{{host}}/connect\*"#"{{host}}/connect"#' "$t/$f"
+    grep -Fq '"{{host}}/connect"' "$t/$f" || fail "fixture mutation did not apply"
+    expect_finding "$t" route-table "{{host}}/connect*"
+}
 
-    given "a route on another zone"
+given_a_committed_route_that_names_a_host_or_zone_when_the_gate_runs_then_it_fails() {
+    local t
+    given "Cadence's staging route written with a literal host instead of {{host}} (D-104: hosts are deploy config)"
     t="$(tree)"
-    jmut "$t/edge/workers/cadence/wrangler.jsonc" 'c.env.production.routes[0].zone_name = "example.com"'
-    expect_finding "$t" route-table
+    jmut "$t/edge/workers/cadence/wrangler.jsonc" 'c.env.staging.routes[0].pattern = "staging.owner-fixture.net/mcp*"'
+    when "the gate runs"
+    then_ "it fails and says hosts are placeholders"
+    expect_finding "$t" route-host-placeholder "staging.owner-fixture.net/mcp*"
+
+    given "a production route on a literal zone"
+    t="$(tree)"
+    jmut "$t/edge/workers/cadence/wrangler.jsonc" 'c.env.production.routes[0].zone_name = "owner-fixture.net"'
+    expect_finding "$t" route-host-placeholder "owner-fixture.net"
+
+    given "every route of Overture's production env on a literal host"
+    t="$(tree)"
+    sed -i 's#"{{host}}/#"owner-fixture.net/#g' "$t/edge/workers/overture/wrangler.jsonc"
+    expect_finding "$t" route-host-placeholder "owner-fixture.net/connect*"
 }
 
 given_overture_s_service_binding_when_its_entrypoint_or_target_is_wrong_then_the_gate_fails() {
@@ -616,16 +659,16 @@ given_a_good_call_when_it_goes_through_the_guard_then_wrangler_runs_with_the_che
     given "the good Cadence Worker and a staging deploy"
     guard "$w" deploy --env staging --tag abc123
     ((GUARD_RC == 0)) || { say "$GUARD_OUT"; fail "the guard refused a good call"; }
-    then_ "pnpm runs wrangler from edge/ with --config, provisioning off and --strict"
+    then_ "pnpm runs wrangler from edge/ with the generated staging config, provisioning off and --strict"
     expected="$(printf '%s\n' "cwd=$t/edge" exec wrangler deploy --env staging --tag abc123 \
-        --config "$w/wrangler.jsonc" --no-x-provision --no-x-auto-create --strict)"
+        --config "$w/wrangler.deploy.staging.json" --no-x-provision --no-x-auto-create --strict)"
     [[ "$(cat "$FAKE_PNPM_LOG")" == "$expected" ]] || { say "got:"; say "$(cat "$FAKE_PNPM_LOG")"; fail "unexpected wrangler call"; }
 
     given "the other spellings of --env"
     guard "$w" versions upload -e=production
     ((GUARD_RC == 0)) || { say "$GUARD_OUT"; fail "-e=production refused"; }
     expected="$(printf '%s\n' "cwd=$t/edge" exec wrangler versions upload --env production \
-        --config "$w/wrangler.jsonc" --no-x-provision --no-x-auto-create)"
+        --config "$w/wrangler.deploy.production.json" --no-x-provision --no-x-auto-create)"
     [[ "$(cat "$FAKE_PNPM_LOG")" == "$expected" ]] || { say "$(cat "$FAKE_PNPM_LOG")"; fail "unexpected wrangler call for versions upload"; }
     guard "$w" secret put SIGNING_KEY -e production
     ((GUARD_RC == 0)) || { say "$GUARD_OUT"; fail "-e production refused"; }
@@ -638,6 +681,136 @@ given_a_good_call_when_it_goes_through_the_guard_then_wrangler_runs_with_the_che
     FAKE_PNPM_EXIT=3 guard "$w" deploy --env production
     then_ "the guard passes its exit code through"
     ((GUARD_RC == 3)) || fail "exit code $GUARD_RC, expected 3"
+}
+
+given_a_good_deploy_config_when_the_guard_runs_then_wrangler_gets_only_the_chosen_env_with_its_configured_hosts() {
+    local t w
+    t="$(tree)"
+    w="$t/edge/workers/cadence"
+    given "the good Cadence Worker, whose committed routes hold {{host}} and {{zone}}, and a complete deploy config"
+    when "a staging deploy goes through the guard"
+    guard "$w" deploy --env staging
+    ((GUARD_RC == 0)) || { say "$GUARD_OUT"; fail "the guard refused a good call"; }
+    then_ "wrangler is given a config with staging's routes on the configured staging host and zone, and no other env"
+    node -e '
+      const c = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+      const want = [
+        { pattern: "staging.owner-fixture.net/mcp*", zone_name: "owner-fixture.net" },
+        { pattern: "staging.owner-fixture.net/.well-known/oauth-protected-resource/mcp*", zone_name: "owner-fixture.net" },
+      ];
+      const fail = (m) => { console.log("    " + m); process.exit(1); };
+      if (JSON.stringify(c.env.staging.routes) !== JSON.stringify(want)) fail("routes: " + JSON.stringify(c.env.staging.routes));
+      if (Object.keys(c.env).join() !== "staging") fail("envs: " + Object.keys(c.env).join());
+      if (c.name !== "polyphony-cadence-local" || c.env.staging.name !== "polyphony-cadence-staging") fail("names changed");
+      if (c.env.staging.kv_namespaces[0].id !== "0000000000000000000000000000b001") fail("bindings changed");
+      if (JSON.stringify(c).includes("{{")) fail("a placeholder is left");
+    ' "$FAKE_PNPM_LOG.config" || fail "unexpected generated config"
+    then_ "and the generated config is removed afterwards"
+    [[ ! -e "$w/wrangler.deploy.staging.json" ]] || fail "the generated config was left behind"
+
+    when "a production deploy goes through the guard"
+    guard "$w" deploy --env production
+    ((GUARD_RC == 0)) || { say "$GUARD_OUT"; fail "the guard refused a production call"; }
+    grep -Fq '"pattern": "owner-fixture.net/mcp*"' "$FAKE_PNPM_LOG.config" || fail "production routes not on the production host"
+    grep -Fq 'staging' <(node -e 'console.log(Object.keys(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).env).join())' "$FAKE_PNPM_LOG.config") \
+        && fail "the production config carries staging"
+
+    given "wrangler fails"
+    FAKE_PNPM_EXIT=3 guard "$w" deploy --env staging
+    then_ "the generated config is still removed"
+    [[ ! -e "$w/wrangler.deploy.staging.json" ]] || fail "the generated config was left behind after a failure"
+
+    given "a Motif with no routes"
+    guard "$t/edge/workers/motif-echo" deploy --env production
+    ((GUARD_RC == 0)) || { say "$GUARD_OUT"; fail "the guard refused a Motif"; }
+    grep -Fq '"routes"' "$FAKE_PNPM_LOG.config" && ! grep -Fq '"routes": []' "$FAKE_PNPM_LOG.config" && fail "a Motif got routes"
+    true
+}
+
+given_a_missing_sample_or_unsafe_deploy_config_when_a_call_goes_through_the_guard_then_it_is_refused() {
+    local t w saved name
+    t="$(tree)"
+    w="$t/edge/workers/cadence"
+    saved=("${DEPLOY_VARS[@]}")
+    for name in POLYPHONY_STAGING_HOST POLYPHONY_PRODUCTION_ZONE POLYPHONY_OWNER_DISPLAY_NAME POLYPHONY_OWNER_EMAIL \
+        POLYPHONY_ACCESS_OWNER_IDENTITY POLYPHONY_CONTENT_LICENCE POLYPHONY_LICENCE_REQUEST_POINTER; do
+        given "no $name (D-104: nothing falls back to a default)"
+        DEPLOY_VARS=("${saved[@]}")
+        deploy_vars_with -u "$name"
+        then_ "every call is refused, naming the variable"
+        expect_refused "$name" "$w" deploy --env staging
+        expect_refused "$name" "$w" secret put SIGNING_KEY --env production
+    done
+
+    given "an empty Owner display name"
+    DEPLOY_VARS=("${saved[@]}")
+    deploy_vars_with "POLYPHONY_OWNER_DISPLAY_NAME="
+    expect_refused "POLYPHONY_OWNER_DISPLAY_NAME" "$w" deploy --env production
+
+    given "the repo's sample config (Example Owner on example.com)"
+    DEPLOY_VARS=(
+        POLYPHONY_STAGING_HOST=staging.example.com POLYPHONY_STAGING_ZONE=example.com
+        POLYPHONY_PRODUCTION_HOST=example.com POLYPHONY_PRODUCTION_ZONE=example.com
+        "POLYPHONY_OWNER_DISPLAY_NAME=Example Owner" "POLYPHONY_SITE_NAME=Example Site"
+        POLYPHONY_OWNER_EMAIL=owner@example.com POLYPHONY_OWNER_SUBJECT_ID=example-owner-subject
+        POLYPHONY_ACCESS_OWNER_IDENTITY=owner@example.com "POLYPHONY_LICENCE_HOLDER=Example Owner"
+        "POLYPHONY_CONTENT_LICENCE=Example licence" "POLYPHONY_LICENCE_REQUEST_POINTER=Example pointer"
+    )
+    then_ "it is refused: a sample is a starting point, never deployed"
+    expect_refused "sample" "$w" deploy --env production
+
+    given "staging configured on production's host"
+    DEPLOY_VARS=("${saved[@]}")
+    deploy_vars_with POLYPHONY_STAGING_HOST=owner-fixture.net
+    then_ "it is refused: a staging token would carry production's audience"
+    expect_refused "POLYPHONY_STAGING_HOST" "$w" deploy --env staging
+
+    given "a host outside its zone, and a host with a path"
+    DEPLOY_VARS=("${saved[@]}")
+    deploy_vars_with POLYPHONY_PRODUCTION_HOST=other-fixture.net
+    expect_refused "POLYPHONY_PRODUCTION_ZONE" "$w" deploy --env production
+    DEPLOY_VARS=("${saved[@]}")
+    deploy_vars_with "POLYPHONY_STAGING_HOST=staging.owner-fixture.net/*"
+    expect_refused "POLYPHONY_STAGING_HOST" "$w" deploy --env staging
+
+    given "an Owner email with a control character in it"
+    DEPLOY_VARS=("${saved[@]}")
+    deploy_vars_with "POLYPHONY_OWNER_EMAIL=$(printf 'secret-owner\a@owner-fixture.net')"
+    then_ "the refusal names the variable, never its value"
+    expect_refused "POLYPHONY_OWNER_EMAIL" "$w" deploy --env staging
+    grep -Fq "secret-owner" <<<"$GUARD_OUT" && fail "the refusal printed the value"
+    DEPLOY_VARS=("${saved[@]}")
+    true
+}
+
+given_a_generated_deploy_config_left_behind_or_tracked_when_the_guard_or_the_gate_runs_then_it_refuses() {
+    local t w
+    given "a wrangler.deploy.staging.json already beside Cadence's wrangler.jsonc"
+    t="$(tree)"
+    w="$t/edge/workers/cadence"
+    echo '{}' >"$w/wrangler.deploy.staging.json"
+    when "a staging deploy goes through the guard"
+    then_ "it is refused and the file is left as it was (never overwritten, never deployed)"
+    expect_refused "wrangler.deploy.staging.json" "$w" deploy --env staging
+    [[ "$(cat "$w/wrangler.deploy.staging.json")" == "{}" ]] || fail "the guard changed the file"
+
+    given "a tracked wrangler.deploy.production.json (it would put a real host in the repo)"
+    t="$(tree)"
+    echo '{}' >"$t/edge/workers/cadence/wrangler.deploy.production.json"
+    git -C "$t" init -q
+    git -C "$t" add -f -A
+    when "the gate runs"
+    then_ "it fails"
+    expect_finding "$t" generated-config "edge/workers/cadence/wrangler.deploy.production.json"
+}
+
+given_the_conventions_when_a_new_owner_reads_them_then_every_required_deploy_variable_is_listed() {
+    local name
+    given "the README and the testkit's list of required deploy variables"
+    for name in $(node -e 'import("'"$ROOT"'/edge/packages/testkit/src/environments.ts").then((m) => console.log(m.DEPLOY_CONFIG_VARS.join(" ")))'); do
+        grep -Fq "\`$name\`" "$ENVDIR/README.md" || fail "README does not list $name"
+    done
+    then_ "each is in the README"
 }
 
 given_a_tree_that_fails_the_check_when_a_call_goes_through_the_guard_then_it_is_refused() {
@@ -731,6 +904,9 @@ scenarios=(
     given_an_env_file_beside_the_worker_when_a_deployed_call_goes_through_the_guard_then_it_is_refused
     given_a_malformed_or_unconventional_config_when_the_gate_runs_then_it_fails
     given_a_local_binding_that_reaches_a_deployed_resource_when_the_gate_runs_then_it_fails
+    given_a_committed_route_that_names_a_host_or_zone_when_the_gate_runs_then_it_fails
+    given_a_missing_sample_or_unsafe_deploy_config_when_a_call_goes_through_the_guard_then_it_is_refused
+    given_a_generated_deploy_config_left_behind_or_tracked_when_the_guard_or_the_gate_runs_then_it_refuses
     given_the_good_fixture_tree_when_the_gate_runs_then_it_passes
     given_the_top_level_when_it_is_not_local_only_then_the_gate_fails
     given_an_env_that_does_not_set_its_own_name_when_the_gate_runs_then_it_fails
@@ -740,6 +916,8 @@ scenarios=(
     given_a_worker_directory_that_breaks_the_naming_rules_when_the_gate_runs_then_it_fails
     given_several_problems_when_the_gate_runs_then_every_one_is_reported
     given_a_good_call_when_it_goes_through_the_guard_then_wrangler_runs_with_the_checked_config_and_provisioning_off
+    given_a_good_deploy_config_when_the_guard_runs_then_wrangler_gets_only_the_chosen_env_with_its_configured_hosts
+    given_the_conventions_when_a_new_owner_reads_them_then_every_required_deploy_variable_is_listed
     given_a_tree_that_fails_the_check_when_a_call_goes_through_the_guard_then_it_is_refused
     given_the_entry_script_when_it_runs_then_it_exits_0_on_pass_and_1_on_fail
     given_the_real_edge_workers_tree_when_the_gate_runs_then_it_passes
