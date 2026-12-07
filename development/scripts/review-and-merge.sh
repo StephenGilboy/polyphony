@@ -114,7 +114,10 @@ plans_changed="$(git diff --no-renames --name-only "$merge_base" "$head_sha" -- 
 [[ -z "$plans_changed" ]] || problem "the branch changes a plan other than $plan_rel ($(head -n1 <<<"$plans_changed")); exactly one plan, the story's, may change"
 [[ -n "$(git diff --no-renames --name-only "$merge_base" "$head_sha" -- "$plan_rel")" ]] || problem "the branch does not change its plan $plan_rel (the PR title names $id)"
 
-# Commits oldest first. A merge commit is fine only when it brings in main.
+# Commits oldest first. A merge commit is fine only when it brings in main,
+# and it is judged like any other commit by what it adds itself: the paths
+# whose merged content differs from every parent (`--cc`: content staged
+# into the merge and conflict resolutions). A clean merge of main adds none.
 n=0
 while read -r sha parents; do
     read -ra ps <<<"$parents"
@@ -122,19 +125,21 @@ while read -r sha parents; do
         problem "root commit ${sha:0:7} in the branch"
         continue
     fi
-    if ((${#ps[@]} > 1)); then
-        for p in "${ps[@]:1}"; do
-            git merge-base --is-ancestor "$p" "$base_tip" || problem "merge commit ${sha:0:7} merges ${p:0:7}, which is not on main; the order of work can't be checked"
-        done
-        continue
-    fi
     d="$(printf '%s/commits/%04d' "$facts" "$n")"
     n=$((n + 1))
     mkdir -p "$d"
     printf '%s\n' "$sha" >"$d/sha"
-    git diff-tree --no-commit-id --name-only -r -z --no-renames "$sha" >"$d/files"
+    if ((${#ps[@]} > 1)); then
+        for p in "${ps[@]:1}"; do
+            git merge-base --is-ancestor "$p" "$base_tip" || problem "merge commit ${sha:0:7} merges ${p:0:7}, which is not on main; the order of work can't be checked"
+        done
+        git diff-tree --no-commit-id --cc --name-only -r -z --no-renames "$sha" >"$d/files"
+    else
+        git diff-tree --no-commit-id --name-only -r -z --no-renames "$sha" >"$d/files"
+    fi
     git cat-file -e "$sha:$plan_rel" 2>/dev/null && git show "$sha:$plan_rel" >"$d/plan"
     git cat-file -e "$sha:$story_rel" 2>/dev/null && git show "$sha:$story_rel" >"$d/story"
+    git cat-file -e "$sha:$notes_rel" 2>/dev/null && git show "$sha:$notes_rel" >"$d/notes"
 done < <(git rev-list --reverse --topo-order --parents "$base_tip..$head_sha")
 
 git cat-file -e "$merge_base:$readiness_rel" 2>/dev/null && git show "$merge_base:$readiness_rel" >"$work/base-readiness.md"

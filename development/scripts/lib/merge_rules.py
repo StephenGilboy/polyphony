@@ -12,8 +12,9 @@ DIR/frozen-story.md and prints the problems. Python stdlib only, run as
 Facts folder: pr.json, reviews.json and checks.json (GitHub's answers; paged
 answers may be concatenated), owner (the repository owner's login), changed
 (NUL-separated paths changed since the merge base) and commits/NNN/ for each
-non-merge commit, oldest first: sha, files (NUL-separated), plan and story
-(the files as of that commit, absent when the commit has none).
+commit, oldest first: sha, files (NUL-separated; for a merge of main, only
+the paths it adds itself, `git diff-tree --cc`), plan, story and notes (the
+files as of that commit, absent when the commit has none).
 """
 
 from __future__ import annotations
@@ -59,6 +60,7 @@ class Commit:
     files: tuple[str, ...]
     plan: str | None
     story: str | None
+    notes: str | None = None
 
 
 # ------------------------------------------------------------------ sections
@@ -124,12 +126,37 @@ def _verdict_at(c: Commit) -> tuple[Verdict | None, str | None]:
         return None, str(e)
 
 
+def _code_review_at(c: Commit) -> Verdict | None:
+    if c.notes is None:
+        return None
+    try:
+        return parse_verdict(section(c.notes, "Code review"))
+    except AmbiguousVerdict:
+        return None
+
+
+def approval_index(verdicts: list[Verdict | None]) -> int | None:
+    """The index of the commit that added the last verdict's APPROVE: walk
+    back while the verdict before is an APPROVE of the same round, so
+    rewording the line (tier, date) does not move the approval. None when
+    the last verdict is not APPROVE."""
+    if not verdicts or verdicts[-1] is None or verdicts[-1].word != "APPROVE":
+        return None
+    rnd = verdicts[-1].round
+    k = len(verdicts) - 1
+    while k > 0 and verdicts[k - 1] is not None and verdicts[k - 1].word == "APPROVE" and verdicts[k - 1].round == rnd:
+        k -= 1
+    return k
+
+
 def check_order(
     commits: list[Commit], story_id: str, plan_rel: str, story_rel: str, notes_rel: str
 ) -> tuple[list[str], str | None]:
     """Problems with the order of work, and the story text frozen for the
     scope check: the story as of the last commit before the first code commit
-    that follows the latest APPROVE (the head's when there is none)."""
+    that follows the commit adding the latest APPROVE (the head's when there
+    is none). A code commit at or after the commit that adds the PR notes'
+    latest Code review APPROVE is refused: it was never reviewed."""
     if not commits:
         return ["the branch has no commits of its own"], None
     paperwork = {plan_rel, story_rel, notes_rel, DECISIONS, FOLLOWUPS, READINESS}
@@ -161,14 +188,20 @@ def check_order(
                 f"(the plan's last verdict before it: {state})"
             )
     frozen = head.story
-    if hv is not None and hv.word == "APPROVE":
-        k = len(commits) - 1
-        while k > 0 and verdicts[k - 1] == hv:
-            k -= 1
+    k = approval_index(verdicts)
+    if k is not None:
         for j in range(k + 1, len(commits)):
             if not all(f in paperwork for f in commits[j].files):
                 frozen = commits[j - 1].story
                 break
+    r = approval_index([_code_review_at(c) for c in commits])
+    if r is not None:
+        for c in commits[r:]:
+            if not all(f in paperwork for f in c.files):
+                problems.append(
+                    f"commit {c.sha[:7]} changes {_first_code_file(c, paperwork)} after the Code review APPROVE "
+                    f"(added in {commits[r].sha[:7]}); ask for another Code review round"
+                )
     if frozen is None:
         problems.append(f"no story file at {story_rel}")
     return problems, frozen
@@ -284,7 +317,9 @@ def check_facts(d: Path, story_id: str, plan_rel: str, story_rel: str, notes_rel
     commits = []
     for cd in sorted((d / "commits").iterdir()):
         files = tuple(p for p in (cd / "files").read_bytes().decode("utf-8", "backslashreplace").split("\0") if p)
-        commits.append(Commit((cd / "sha").read_text(encoding="utf-8").strip(), files, _read(cd / "plan"), _read(cd / "story")))
+        commits.append(
+            Commit((cd / "sha").read_text(encoding="utf-8").strip(), files, _read(cd / "plan"), _read(cd / "story"), _read(cd / "notes"))
+        )
     order, frozen = check_order(commits, story_id, plan_rel, story_rel, notes_rel)
     problems += order
     if frozen is not None:
