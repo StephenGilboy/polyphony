@@ -1,9 +1,9 @@
 # FER: Fermata
-The authorization server (D-08). Not yet broken into full stories; outline:
-- FER-0001 policy in Counterpoint (CTR-0005): grantable_scopes(subject), Grant and Sign-in link lifetimes (OQ-03), SubjectId derivation (D-11). Pure, property-tested. Fermata itself is a TypeScript Worker (D-24).
+The authorization server (D-08). All stories written (FER-0001..0006 on 2026-12-07). Outline:
+- CTR-0005 holds the policy other Workers also need: grantable_scopes(subject), the Scope table, email normalisation and SubjectId derivation (D-11). FER-0001 is the Fermata Worker itself plus the Fermata-only rules: Grant and Sign-in link lifetimes and link state (OQ-03), in Counterpoint. Fermata is a TypeScript Worker (D-24).
 - FER-0002 Storage: D1 tables for Subjects, last-used and the audit log; Grants stay in the OAuth library's store (D-26). Retention is FER-0010.
 - FER-0003 Sign-in: /authorize page with Turnstile, email form, Sign-in link via Email Service (OQ-04), single-use check, rate limits (OQ-05), consent screen showing granted Scopes.
-- FER-0004 OAuth wiring: OAuthAuthorizationServer with Client ID Metadata Documents and DCR, completeAuthorization with SubjectId and Scopes as props, validateToken RPC entrypoint, revocation hooks; Cadence's TokenAuthority (with CAD-0003).
+- FER-0004 OAuth wiring: OAuthAuthorizationServer with Client ID Metadata Documents and DCR, completeAuthorization with SubjectId and Scopes as props, validateToken RPC entrypoint, revocation hooks; Fermata's validation entrypoint; Cadence's TokenAuthority side is CAD-0003.
 - FER-0005 Grants view: list and revoke own Grants; Owner sees all (O2).
 - FER-0007 Owner Grants held until a TOTP code confirms them; owner alerts (D-34). Written in full.
 - FER-0008 Offline backup codes (D-36). Written in full.
