@@ -41,5 +41,8 @@ tasks:
 ## Intent
 Let any connected agent see what Stephen has published since it last looked and read a Post as clean data, from storage it can trust only through signatures.
 
+## Notes
+- From FUG-0013's approved plan (D-132): fugue.latest's line becomes "newest first by feed time, once per feed entry; a Post re-enters only when a revision was pushed to feed". The Worker appends the feed log through `feed_candidates` and `feed_append`; the D1 feed log has `UNIQUE(slug, feed_revision)` for Post entries and stores each entry's index generation. On `stale_index` it reloads the signed index from storage and retries once, and if still stale answers with an error and no cursor change; on `feed_tail_after_now` it doesn't append and retries on a later call (FU-218).
+
 ## Out of scope
 Publishing (FUG-0004), answering (FUG-0005), views (FUG-0008), pages (FUG-0010).

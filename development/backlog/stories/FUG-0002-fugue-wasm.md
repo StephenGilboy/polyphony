@@ -29,5 +29,9 @@ tasks:
 ## Intent
 Give the Worker the Rust rules without letting any rule drift into TypeScript.
 
+## Notes
+- From FUG-0013's approved plan: bind `moderate` as the one call that gives a Disposition, and `before_models` only to decide whether to call the models. Don't expose `decide` or `ModelsAllowed` across the binding, so the TS shell can't reorder the gate and the decision (D-30).
+- From FUG-0013: provision the duplicate-key key and the Feed cursor key from two separate secrets (FU-217).
+
 ## Out of scope
 The Worker's behaviour.
