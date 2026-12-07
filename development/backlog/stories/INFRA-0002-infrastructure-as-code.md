@@ -26,7 +26,7 @@ acceptance:
   - "Given the modules, then staging and production share them; they differ in variables (hostname, names, allowlists) and in what only staging has (its Access application and service tokens)"
   - "Given three roots (staging, production, shared), then each has its own state bucket and R2 token, and shared holds only what both environments use"
   - "Given zone settings the route table relies on (INFRA-0001) but the repo does not own, then they are read, never changed: no transform, redirect, origin or Bulk Redirect rule or Page Rule may touch a Polyphony route prefix on its host (fail, naming the rule); Always Use HTTPS and URL normalization are reported (D-44); an unreadable setting fails; only Polyphony's own records are managed"
-  - "Every resource name follows polyphony-<component>-<environment>, and the gate fails on one that doesn't; resources in the shared root end in -shared"
+  - "Every resource name follows polyphony-<component>-<environment>, and the gate fails on one that doesn't; resources in the shared root end in -shared, except the state buckets, which end in the root they serve (polyphony-tfstate-<root>, D-47)"
   - "Given a plan that deletes or replaces anything, when the apply command runs, then it refuses unless that resource is named with --allow-destroy"
   - "OpenTofu and the Cloudflare provider are pinned exactly and checksum-verified like the gate's other tools; the gate runs tofu fmt -check and tofu validate offline"
 security:

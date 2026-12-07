@@ -1,0 +1,101 @@
+# PR notes: INFRA-0002 Cloudflare infrastructure as code
+
+## What was built
+- **Roots** `infra/roots/{staging,production,shared}`. Each has the same `backend "s3"` block (R2, bucket `polyphony-tfstate-<root>`, key `<root>.tfstate`, `use_lockfile = true`; the endpoint and credentials come from the environment) and the same `encryption` block (`pbkdf2` from the sensitive `var.state_passphrase`, `aes_gcm`, `enforced = true` for state and plan). Staging and production have identical `main.tf` files apart from staging's own `dns` call, and differ only in `terraform.tfvars` (environment, host, storage map). The shared root imports the three state buckets with `prevent_destroy`. Lock files are committed.
+- **Modules** `infra/modules/`, each with `tofu test`s on a mock provider:
+  - `dns`: Polyphony's own records. Staging's proxied `AAAA 100::` host record.
+  - `zone-facts`: reads, never changes. It reads Always Use HTTPS, URL normalization, the zone's transform, late transform, dynamic redirect and origin rulesets, and the account's Bulk Redirect ruleset.
+  - `turnstile`: one widget, `polyphony-<component>-<environment>`.
+  - `email`: Email Sending subdomain, optional Email Routing DNS.
+  - `storage`: at most one D1, KV, R2 and queue per component, ids out by component.
+  - No root calls `turnstile` or `email` yet. `access` is INFRA-0005's.
+- **Commands** `development/scripts/infra/`:
+  - `infra-plan.sh <root> [--drift] [--out]`: prints addresses and actions only, then runs the zone check. In `--drift` mode it uses `-lock=false` and fails naming each drifted resource.
+  - `infra-apply.sh <root> <planfile> [--allow-destroy <addr>]...`: refuses deletes and replaces unless named. When there is nothing to change it applies nothing and says so.
+  - Both refuse to run without the root's state credential, passphrase and token.
+- **Libraries** (Node, no dependencies):
+  - `hcl.mjs`: a small block reader.
+  - `static-checks.mjs`: the gate's rules.
+  - `plan-summary.mjs`.
+  - `zone-assert.mjs`: D-44's route table and the rule prover.
+  - `zone-facts.mjs`: Page Rules over the API, because there is no data source for them.
+  - `state-bootstrap.mjs`: idempotent bucket, token and passphrase steps for INFRA-0004's bootstrap command, ending with a cross-root fence check.
+- **Gate:**
+  - `tofu` and `tofu-provider-cloudflare` are in `tools.table` for four platforms.
+  - `tools.sh` keeps provider zips in `target/gate/providers` and expects six tools.
+  - A new `infra` step, between `shellcheck` and `secrets`. It runs the static checks, `tofu fmt -check`, `init -backend=false -lockfile=readonly` plus `validate` per root, `tofu test` per module, INFRA-0003's `development/scripts/environments/check.sh` when it exists, and INFRA-0001's spike suites (FU-001).
+  - `fetch` installs the spike's locked dependencies.
+  - `shellcheck` covers `infra/**/*.sh` with `-P SCRIPTDIR`.
+
+## How it's tested
+- `development/scripts/tests/infra/infra.test.sh` (17 scenarios, run by the gate's `suites` step):
+  - Real `tofu`, offline:
+    - State and a saved plan are encrypted at rest with the roots' own encryption block (no sentinel, `encrypted_data`).
+    - A missing or wrong passphrase is refused, and the state is left unchanged.
+    - Plan and apply output never shows a sensitive sentinel.
+    - The provider installs from the mirror with no network.
+    - A swapped zip in the mirror is refused by the lock file.
+  - A stub `tofu` and a stub `fetch`:
+    - The plan command prints no value, passphrase or token.
+    - Drift uses `-lock=false`, never applies, and names the drifted resource.
+    - A missing credential stops it before `tofu` runs.
+    - No changes exits 0 for each root.
+    - A second apply applies nothing and says so.
+    - Deletes and replaces are refused unless named.
+    - A rule touching `/mcp` fails, naming the rule.
+    - A 403 names the missing permission, both from a tofu data source and from Page Rules.
+  - The infra step on a scratch tree, offline:
+    - A clean tree passes, and nothing is written in `infra/`.
+    - fmt drift, a bad name and a failing module test each fail.
+    - The environment check is honoured: failing fails the step, passing passes it, and an absent one is reported as "not present".
+    - A failing spike suite fails the step.
+    - A spike script with a shellcheck finding fails `shellcheck`.
+- `development/scripts/tests/infra/unit/*.test.mjs` (54 tests, `node --test`):
+  - Every naming case: `polyphony-cadence-prod`, upper case, hyphenated component, shared-root suffix, a hard-coded name in a module, an unreviewed type.
+  - `access` outside staging, and modules that differ between staging and production.
+  - Private values: a 32-hex id, an email, a default or a non-sensitive private variable, `account_id` in tfvars.
+  - Backend and encryption: missing `use_lockfile`, missing `enforced`, `unencrypted`, a key in the backend, differing roots, a fourth root.
+  - Lock and version mismatches, and CLI configs with `direct`, `network_mirror` or `host`.
+  - The zone prover's safe and unsafe expressions, Page Rule patterns, and unreadable facts.
+  - The state bootstrap: one-bucket policies, a fence leak fails, an existing token without credentials fails, a second run creates nothing, no secret in the log.
+- `gate.test.sh`: the step list includes `infra`, and the tamper scenario covers `tofu` and the provider.
+- **Pending live (Q1 default, FU-132):**
+  - `tofu plan` with no changes against the account.
+  - An idempotent second apply.
+  - Staging's credential refused on production's bucket.
+  - R2 locking under two writers.
+  - The state-bucket import.
+  - The zone-facts data sources' real output shape.
+
+  These are proven on INFRA-0004's first approved run. Nothing here ran against Cloudflare.
+
+## Deviations from the approved plan
+All are in the plan's "Changes during build":
+- The lock files carry `h1:` hashes as well as the pinned `zh:` hashes, because validate checks the unpacked provider.
+- Shared-root names: the state buckets end in the root they serve. The acceptance line now says so.
+- `storage` is one of each kind per component, not lists.
+- One fixture-id shape is allowed in tests.
+- tofu working files go to `target/tofu/`.
+- The passphrase is needed at `init` with a backend.
+
+## New dependencies
+- OpenTofu 1.13.11. 1.13.12 is not released yet; its changelog lists two CVE fixes (FU-138). The `SHA256SUMS` signature was checked against its Sigstore certificate's key; the certificate identity is OpenTofu's release workflow on `v1.13`. `cosign` wasn't available, so the Fulcio chain and Rekor entry were not checked.
+- Cloudflare provider 5.30.0. `SHA256SUMS` is GPG-verified with key `5251A4978B9A4CD40C865BC3C76001609EE3B136`.
+- Both are needed for D-47's IaC. They come only from `tools.table`, checksum-pinned, and the provider is installed only from the local mirror.
+- The advisory databases (OSV, GitHub) were unreachable from this session (FU-138).
+
+## Blockers
+- None for merge. The live lines wait for INFRA-0004 (FU-130..FU-132).
+- Round-1 Q1-Q3 took the Plan reviewer's defaults, and Stephen can overturn any of them here:
+  - Q1: merge on stubs.
+  - Q2: `drift` holds the per-root read-only state credential and passphrase. The read-secrets risk is spelled out in FU-130.
+  - Q3: the email module is built and no root calls it.
+- INFRA-0003 runs in parallel. Its `environments/check.sh` is called by path when present, and nothing in INFRA-0003's files is touched. Whichever PR merges second merges `main` into its branch: `check.sh`, `gate.test.sh` and `followups.md` are shared paths.
+- Branch is `claude/project-thread-z21whi-infra-0002`, not `story/INFRA-0002-iac`.
+
+## Surprises
+- A lock file with only `zh:` hashes installs from a packed mirror but fails `validate`. The unpacked provider is checked against `h1:`.
+- `tofu init` evaluates the encryption block whenever a backend is configured, so the passphrase must be present at init and not only at plan.
+- The provider validates every id as 32 hex digits, even under a mock provider, and mock data can't call functions. Fixture ids therefore had to be literals.
+- `cloudflare_rulesets.result` is deprecated in 5.30.0 in favour of `rulesets`.
+- The spike's `run.test.sh` is most of the infra step's time (about 2 of 4 minutes). Each root's `init` unpacks a 200 MB provider.

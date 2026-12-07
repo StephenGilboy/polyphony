@@ -244,6 +244,18 @@ No open questions for Stephen before build. Round 1's Q1-Q3 take the Plan review
   - The advisory-database re-check for the pinned versions, if it is still unreachable at build.
   - Close FU-001 (or narrow it to `render` if wrangler's dry-run needs the network).
 
+## Changes during build
+Small changes, none touching intent, a trust boundary or an acceptance line's meaning:
+1. **Pins.** OpenTofu **1.13.11** (1.13.12 is still unreleased: its release assets 404 on 2026-12-07) and the Cloudflare provider **5.30.0**. The OpenTofu `SHA256SUMS` signature was checked with `openssl` against the public key in its Sigstore certificate, whose identity is OpenTofu's release workflow on `refs/heads/v1.13`; `cosign` isn't installed here, so the certificate's chain to Fulcio and the Rekor entry were not checked. The provider's `SHA256SUMS` GPG signature verified with key `5251A4978B9A4CD40C865BC3C76001609EE3B136` from the OpenTofu registry's key file. OSV and GitHub's advisory API were still unreachable (FU-138).
+2. **Lock files carry `h1:` too.** A lock file with only the four `zh:` zip hashes installs from the mirror, but `tofu validate` then refuses the unpacked provider (it checks `h1:`). So each root's lock file has the four `zh:` hashes (exactly `tools.table`'s) and four `h1:` hashes computed with `tofu providers lock -fs-mirror` over all four zips; the static check requires exactly that. `init` always runs with `-lockfile=readonly`.
+3. **Shared-root naming.** The state buckets live in the shared root but are named for the root they serve (`polyphony-tfstate-<root>`, D-47), so the acceptance line reads "resources in the shared root end in -shared, except the state buckets, which end in the root they serve". The naming check allows the template `polyphony-tfstate-${each.key}` in the shared root only.
+4. **Storage is one of each kind per component.** `storage` takes `component => {d1, kv, r2, queue}` booleans, not lists, so every name is exactly `polyphony-<component>-<environment>` (D-46). A component that needs two of a kind extends the module and the naming rule first (FU-139).
+5. **Fixture ids.** The provider validates ids as 32 hex digits, and mock data can't call functions, so the private-value check allows one fixture shape, 30 zeros then two hex digits, which no real id has.
+6. **Work files.** tofu's working directories (each holds a 200 MB unpacked provider) go to `target/tofu/`, not `target/gate/`, and are removed when the step ends, because the gate's own suite copies `target/gate` per scenario.
+7. **Encryption needs the passphrase at `init`** whenever a backend is configured (the encryption block is evaluated for the backend). The plan and apply commands already require it; the gate's `init -backend=false` doesn't need it.
+8. **Zone-facts reads `rulesets`,** not the deprecated `result`, from `cloudflare_rulesets`; it reads zone rulesets of kind `zone` in the four phases and account rulesets of kind `root` in `http_request_redirect`. Whether live data matches is in FU-132.
+9. **Tests.** Unit tests are Node's built-in runner (`node --test`), run from `infra.test.sh`; the plan and apply commands are tested with a stub `tofu` and a stub `fetch` preloaded with `--import` (as INFRA-0001's tests do), so no test can reach the network. The infra step's scenarios run `gate-infra.sh` on a scratch tree with a fake spike suite, since the real one takes about two minutes.
+
 ## Plan review
 <!-- The Plan reviewer writes here: round, verdict (APPROVE / CHANGES / ESCALATE), numbered findings, date. Keep earlier rounds. -->
 
