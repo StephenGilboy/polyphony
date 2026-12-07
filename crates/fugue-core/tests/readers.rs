@@ -1854,6 +1854,7 @@ mod acceptance {
             ("Go http:/evil.example now", "Go [link removed] now"),
             ("Go https:\\evil.example now", "Go [link removed] now"),
             ("Go see:evil.example now", "Go [link removed] now"),
+            ("Port evil.example:8080/x now", "Port [link removed] now"),
             ("Shop shop.xn--p1ai now", "Shop [link removed] now"),
             ("Shop SHOP.XN--P1AI now", "Shop [link removed] now"),
             ("At 192.0.2.1's door", "At [link removed] door"),

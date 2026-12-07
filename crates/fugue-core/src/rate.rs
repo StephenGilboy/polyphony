@@ -67,7 +67,13 @@ pub fn check_response_limits(
     config: &FugueConfig,
 ) -> Result<LimitAnswer, FugueError> {
     let l = config.limits();
-    let ip = ip_counts(sender, counts.ip_hour.zip(counts.ip_day))?;
+    // Both IP counts or neither: one alone is a mismatch for any sender.
+    let both = match (counts.ip_hour, counts.ip_day) {
+        (Some(hour), Some(day)) => Some((hour, day)),
+        (None, None) => None,
+        _ => return Err(FugueError::new("$", Rule::CountsMismatch)),
+    };
+    let ip = ip_counts(sender, both)?;
     if stored_today >= l.daily_stored_cap {
         return Ok(LimitAnswer::Full);
     }
