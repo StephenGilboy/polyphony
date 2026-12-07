@@ -75,3 +75,4 @@ Filed by stories and reviews; each names the story or trigger that picks it up. 
 | FU-177 | FU-093's forget fan-out includes Fugue: Responses, Reactions and Votes of the Subject, unfeaturing first (D-118). | FER-0010's successor; FUG-0009 builds Fugue's side | open |
 | FU-178 | Overture's home page and `tonic.contact` mention the latest Post and how to follow it (`fugue.latest`, `/feed.xml`). | OVT and TON stories after FUG-0011 | open |
 | FU-179 | TON-0003's publish command is written so Fugue's Posts can reuse it (a signed, content-addressed collection with a signed pointer or Post index); FUG-0004 reuses it rather than copying it. | TON-0003's plan; FUG-0004 | open |
+| FU-180 | Ask the blog: semantic search over published Posts and Notes with Cloudflare Vectorize and Workers AI embeddings, rebuilt on publish, published text only, behind `fugue:read` with its own spend cap (D-116). | When there are enough Posts that `fugue.search` stops being enough | open |

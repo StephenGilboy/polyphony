@@ -57,6 +57,7 @@ Public, `fugue:read`:
 | Tool | Arguments | Returns |
 | --- | --- | --- |
 | `fugue.latest` | optional Feed cursor, optional kinds | what was published since: Posts (title, summary, slug), Notes, newly featured Responses; a new cursor |
+| `fugue.search` | words, optional kinds | matching Posts and Notes with slugs and a short excerpt; D1 full-text search over published text only |
 | `fugue.read` | a Post slug | the Post's Blocks, Polls with counts, Reaction counts, featured Responses, licence and how to answer; post view where the host supports MCP Apps |
 
 Public, `fugue:respond` (never in the chat model Scope set):

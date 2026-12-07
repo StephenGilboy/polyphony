@@ -13,10 +13,11 @@ depends_on: [FUG-0002, MOT-0001]
 decisions: [D-02, D-04, D-17, D-25, D-30, D-48, D-62, D-75, D-110, D-111, D-112, D-116, D-119]
 blocked_by_oq: []
 acceptance:
-  - "The Tool manifest is built in the domain from code: fugue.latest and fugue.read, each requiring fugue:read, with closed input schemas and readOnlyHint"
+  - "The Tool manifest is built in the domain from code: fugue.latest, fugue.search and fugue.read, each requiring fugue:read, with closed input schemas and readOnlyHint"
   - "Given a signed Post index and signed Post versions in Fugue's storage, when fugue.read is called with a slug in the Post index, then the Post's Blocks, Poll and Reaction counts, featured Responses, licence and the how-to-answer sentence come back as data"
   - "Given a slug not in the Post index, including an unpublished Post, when fugue.read is called, then the answer is the same not-found as for a slug that never existed"
   - "Given Notes and Posts published at different times, when fugue.latest is called with and without a cursor, then items come newest first, once each, with a new cursor"
+  - "Given published Posts and Notes, when fugue.search is called with words, then matches come back from a D1 full-text index built from the accepted Post index and published Notes only"
   - "Every answer carries the Content licence and the open-source line"
   - "The D1 schema and migrations for Notes, Responses, Reactions, Votes, muted senders and drop counts are created here, so reads return empty sets until the writes land"
   - "wrangler.jsonc has workers_dev false, no routes, Fugue's own storage bindings and no others"
@@ -26,6 +27,8 @@ security:
   - "Given a Post version or Post index whose signature fails, whose key id is unknown or that is signed for the other environment, when read, then it is not served and the Tool answers as if unpublished (B16)"
   - "Given a Post index signed with a key id that has been removed from the verifying keys, when read, then nothing in it is served (the answer to a rolled-back Post index, D-112)"
   - "Given text in a Post that tells a model to call a Tool, when returned, then it appears only inside the Post's Block data and Fugue's own fields never address a model (B6)"
+  - "Given a draft, unpublished or withdrawn Post, when fugue.search is called with its exact words, then it is not found"
+  - "Given FTS5 query syntax, quotes or SQL metacharacters in the words, when searched, then they are treated as plain words through a parameterised query"
   - "Given a Tool name not in the manifest, including the Owner's Tools, when called with only fugue:read, then it is refused"
 tasks:
   - start from the Motif template (MOT-0001)
