@@ -302,8 +302,26 @@ step_edge_lint() {
     return "$bad"
 }
 
+# The Workers pool (CTR-0003) talks to workerd over loopback. A fresh
+# network namespace (CI's `unshare -rn`) has loopback down; bring it up so
+# the offline steps run there too. Loopback reaches nothing outside the
+# machine. On a host where it is already up this does nothing.
+loopback_up() {
+    python3 -I - <<'PY'
+import fcntl, socket, struct
+SIOCGIFFLAGS, SIOCSIFFLAGS, IFF_UP = 0x8913, 0x8914, 0x1
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+ifr = struct.pack("16sH14s", b"lo", 0, b"")
+flags = struct.unpack("16sH14s", fcntl.ioctl(s, SIOCGIFFLAGS, ifr))[1]
+if not flags & IFF_UP:
+    fcntl.ioctl(s, SIOCSIFFLAGS, struct.pack("16sH14s", b"lo", flags | IFF_UP, b""))
+    print("  loopback was down (a fresh network namespace); brought it up")
+PY
+}
+
 step_edge_test() {
     [[ -n "$(edge_packages)" ]] || { echo "nothing to do (no edge packages yet)"; return 0; }
+    loopback_up
     (cd "$ROOT/edge" && pnpm -r run test)
 }
 
