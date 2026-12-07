@@ -112,7 +112,7 @@ Overture's words (D-31, D-80 to D-89).
 | **Intake** | `antiphon.intake`, `IntakeGaps` | Checking a partial Message and returning what is still missing: first the Categories to choose from, then the chosen Category's Intake form and its open Fields. Stores nothing. |
 | **Confirmed** | `Confirmation` | A Message the sender accepted (and may have edited) in their own client's elicitation form before it was stored (D-92). Otherwise `unconfirmed`. Shown to the Owner; never raises a Priority cap. |
 | **Unverified** | | A Message sent through the chat, whose sender gave no email (D-97). |
-| **Acknowledgement** | `ACK` | The fixed answer to a send: delivered, its reference, Stephen reads every Message, no reply time promised. |
+| **Acknowledgement** | `ACK` | The fixed answer to a send: delivered, its reference, a person reads every Message, no reply time promised (D-104). |
 | **Reply contact** | `ReplyContact` | How the sender asks to be answered: an email address or an https link they chose to share. Unverified. Antiphon never sends to it (D-95). |
 | **Triage** | `Triage`, `TriageSuggestion` | Working out a Message's Category, Tags, suggested Priority, spam likelihood and machine summary. The model suggests; `antiphon-core` decides (D-93). |
 | **Untriaged** | `TriageState::Untriaged` | A Message whose Triage failed or wasn't run (cap reached, schema miss). Delivered at Normal. |

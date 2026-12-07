@@ -6,6 +6,10 @@
       "default_suggestion": "normal",
       "closing": "Thanks. Licence requests are read and answered by hand.",
       "form": [
+        {"id": "licensed_work", "label": "What you want to license", "required": true, "kind": "choice",
+         "options": [{"id": "code", "label": "The code"},
+                     {"id": "writing", "label": "The writing"},
+                     {"id": "both", "label": "Both"}]},
         {"id": "licensee", "label": "Organisation to be licensed", "required": true,
          "kind": "short_text", "max": 120},
         {"id": "org_size", "label": "Organisation size", "help": "People in the organisation to be licensed",

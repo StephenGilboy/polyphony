@@ -21,7 +21,7 @@ acceptance:
   - "Given staging, when a synthetic Message is triaged, then the Owner's staging address (a test inbox, from a secret) receives one plain-text email, and a test Owner Grant reads it and marks it handled"
   - "Antiphon's D1 per environment is declared in OpenTofu (D-47); production's is created empty and nothing seeds it"
   - "Production deploys only through the approved production job, after CAD-0005"
-  - "Staging's Vocabulary is the shipped sample (development/samples/antiphon-vocabulary.json, D-104); a live check sends a synthetic commercial licence request (D-103)"
+  - "Staging's Vocabulary is the shipped sample (development/samples/antiphon-vocabulary.json, D-104), set by the live checks' test Owner Grant through antiphon.vocabulary_set; a live check sends a synthetic commercial licence request (D-103)"
 security:
   - "Given a public token on staging, when it calls an Owner Tool, then it is refused, checked live"
   - "Given a Visitor who asks for antiphon:read_private or antiphon:write at consent, when the Grant is made, then it holds neither (D-10), checked live"
