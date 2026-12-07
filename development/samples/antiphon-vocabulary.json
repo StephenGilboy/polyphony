@@ -1,0 +1,74 @@
+{
+  "categories": [
+    {
+      "id": "commercial_licence",
+      "label": "Commercial licence request",
+      "default_suggestion": "normal",
+      "closing": "Thanks. Licence requests are read and answered by hand.",
+      "form": [
+        {"id": "licensed_work", "label": "What you want to license", "required": true, "kind": "choice",
+         "options": [{"id": "code", "label": "The code"},
+                     {"id": "writing", "label": "The writing"},
+                     {"id": "both", "label": "Both"}]},
+        {"id": "licensee", "label": "Organisation to be licensed", "required": true,
+         "kind": "short_text", "max": 120},
+        {"id": "org_size", "label": "Organisation size", "help": "People in the organisation to be licensed",
+         "required": true, "kind": "choice",
+         "options": [{"id": "solo", "label": "Just me"},
+                     {"id": "small", "label": "2 to 50"},
+                     {"id": "medium", "label": "51 to 1,000"},
+                     {"id": "large", "label": "More than 1,000"}]},
+        {"id": "intended_use", "label": "What you want to use it for", "required": true,
+         "kind": "long_text", "max": 1500},
+        {"id": "scope", "label": "Scope", "help": "Pick every way it would be used",
+         "required": true, "kind": "choices", "max_picks": 4,
+         "options": [{"id": "internal", "label": "Internal tools only"},
+                     {"id": "product", "label": "In a product or service you sell"},
+                     {"id": "hosted", "label": "Hosted for other people"},
+                     {"id": "redistribute", "label": "Redistributed or resold"}]},
+        {"id": "start", "label": "When you would start", "required": false, "kind": "date"}
+      ],
+      "hints": [
+        {"field": "scope", "when": "choices_contains", "option": "redistribute",
+         "tag": "redistribution"}
+      ]
+    },
+    {
+      "id": "collaboration",
+      "label": "Working together",
+      "default_suggestion": "normal",
+      "closing": "Thanks. If it fits, you'll hear back.",
+      "form": [
+        {"id": "details", "label": "What you have in mind", "required": true,
+         "kind": "long_text", "max": 1500},
+        {"id": "project_page", "label": "Project page", "required": false, "kind": "link"}
+      ],
+      "hints": []
+    },
+    {
+      "id": "speaking",
+      "label": "Speaking at an event",
+      "default_suggestion": "normal",
+      "closing": "Thanks. If it fits, you'll hear back.",
+      "form": [
+        {"id": "event", "label": "Event name", "required": true, "kind": "short_text", "max": 120},
+        {"id": "date", "label": "Date", "required": true, "kind": "date"},
+        {"id": "format", "label": "Format", "required": true, "kind": "choice",
+         "options": [{"id": "in_person", "label": "In person"},
+                     {"id": "online", "label": "Online"}]}
+      ],
+      "hints": []
+    },
+    {
+      "id": "question",
+      "label": "A question",
+      "default_suggestion": "low",
+      "closing": "Thanks for asking.",
+      "form": [],
+      "hints": []
+    }
+  ],
+  "tags": [
+    {"id": "redistribution", "label": "Redistribution"}
+  ]
+}
