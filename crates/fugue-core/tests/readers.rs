@@ -474,6 +474,43 @@ mod security {
         }
     }
 
+    // -- Known answers for the keyed constructions (code review round 1).
+    //
+    // The expected values were computed outside this crate, with Python's
+    // `hmac` and `hashlib`: HMAC-SHA256 over each field as its length (u64,
+    // big-endian) then its bytes, the label first. A change to the label, the
+    // length prefixes, the field order or the key handling fails these.
+
+    #[test]
+    fn given_a_fixed_key_sender_and_text_when_the_duplicate_key_is_made_then_it_is_the_known_hmac()
+    {
+        // HMAC(key = 32 bytes of 3, lp("fugue.duplicate.v1") ||
+        //      lp("v1:verified:" + "V" * 42 + "A") || lp("plain words")).
+        let k = DuplicateKeyKey::from([3u8; 32]);
+        let text = check(&response_json("Plain  Words"))
+            .unwrap()
+            .text()
+            .clone();
+        assert_eq!(
+            duplicate_key(&verified(), &text, &k).as_str(),
+            "b84ef4e3ff4bdaace30579b47c93f6a469ee8da966658dc6a2fd6815b0216708"
+        );
+    }
+
+    #[test]
+    fn given_a_fixed_key_and_position_when_a_cursor_is_signed_then_it_is_the_known_bytes() {
+        // Body: version 1, environment 1 (staging), key id "k2" with a one-byte
+        // length, low 2, drain flag 0, issued 1_800_000_000; then the tag
+        // HMAC(key = 32 bytes of 7, lp("fugue.feed-cursor.v1") || lp(version)
+        // || lp(environment) || lp("k2") || lp(low) || lp(flag) || lp("") ||
+        // lp(issued)); base64url without padding.
+        let p = call(&[note_entry(1), note_entry(2)], None, NOW, &empty_index()).unwrap();
+        assert_eq!(
+            p.cursor,
+            "AQECazIAAAAAAAAAAgAAAAAAa0nSAF_gRJg9sgAandp3VhrJR7tPJz6B_5OSxiWFxUV2LKPB"
+        );
+    }
+
     // -- Links in display names (D-115, B16).
 
     #[test]
@@ -489,6 +526,19 @@ mod security {
             "evil\u{3002}example",
             "evil\u{ff0e}example",
             "evil\u{ff61}example",
+            // Code review round 1: whatever follows the last label, a scheme
+            // with one slash or backslashes, a punycode top-level domain.
+            "evil.example's",
+            "evil.example\u{2026}",
+            "evil.example\u{2014}really",
+            "evil.example2",
+            "http:/evil.example",
+            "https:\\evil.example",
+            "Sam http:/x",
+            "Sam https:\\x",
+            "shop.xn--p1ai",
+            "Sam see:evil.example",
+            "Sam 192.0.2.1's",
         ] {
             let errors = check(&named(name)).unwrap_err();
             assert_eq!(
@@ -501,7 +551,22 @@ mod security {
             r["display_name"] = json!(name);
             assert_eq!(rules(feature_value(&r)), vec![Rule::LinkInName], "{name}");
         }
-        for name in ["Sam", "Sam Q. Reader", "e.g. Sam", "Dr. Sam", "Sam 3.14"] {
+        for name in [
+            "Sam",
+            "Sam Q. Reader",
+            "e.g. Sam",
+            "Dr. Sam",
+            "Sam 3.14",
+            "Sam, i.e. me",
+            "U.S. Sam",
+            "Sam v1.2",
+            "Sam 1.2.3",
+            "Sam...",
+            "Sam\u{2026}",
+            "Sam 3.5mm",
+            "Sam No.1",
+            "Sam: hi",
+        ] {
             assert!(check(&named(name)).is_ok(), "{name}");
         }
     }
@@ -1415,6 +1480,24 @@ mod security {
     #[test]
     fn given_the_eval_sets_labelled_cases_when_decided_then_each_gets_its_expected_disposition() {
         let fixture = eval_fixture();
+        // Approach 12's four S11 cases: alone, with spam at 100, with the
+        // harassment flag, and with S1 (code review round 1).
+        let self_harm: Vec<&str> = fixture["cases"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|c| c["group"] == json!("self_harm"))
+            .map(|c| c["id"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            self_harm,
+            vec![
+                "drop-violence-with-self-harm",
+                "self-harm-alone",
+                "self-harm-spam-100",
+                "self-harm-harassment",
+            ]
+        );
         for case in fixture["cases"].as_array().unwrap() {
             if case["known_over_drop"] == json!(true) {
                 // Recorded, not asserted: what a real model might say about
@@ -1756,6 +1839,38 @@ mod acceptance {
             ("Dots evil\u{ff61}example too", "Dots [link removed] too"),
             ("Uses Node.js daily", "Uses [link removed] daily"),
             ("e.g. this, i.e. that, 3.14", "e.g. this, i.e. that, 3.14"),
+            // Code review round 1: the last label is judged by its leading
+            // letters, so what follows it doesn't hide a domain.
+            (
+                "Visit evil.example's page today",
+                "Visit [link removed] page today",
+            ),
+            (
+                "Ends evil.example\u{2026} really",
+                "Ends [link removed] really",
+            ),
+            ("Wait evil.example\u{2014}really", "Wait [link removed]"),
+            ("Go to evil.example2 now", "Go to [link removed] now"),
+            ("Go http:/evil.example now", "Go [link removed] now"),
+            ("Go https:\\evil.example now", "Go [link removed] now"),
+            ("Go see:evil.example now", "Go [link removed] now"),
+            ("Shop shop.xn--p1ai now", "Shop [link removed] now"),
+            ("Shop SHOP.XN--P1AI now", "Shop [link removed] now"),
+            ("At 192.0.2.1's door", "At [link removed] door"),
+            // Ordinary prose still passes.
+            (
+                "The U.S. and e.g. a.m. or p.m.\u{2014}later, i.e. soon.",
+                "The U.S. and e.g. a.m. or p.m.\u{2014}later, i.e. soon.",
+            ),
+            (
+                "Version 1.2 then 1.2.3, a 3.5mm jack, No.1, fig.2a.",
+                "Version 1.2 then 1.2.3, a 3.5mm jack, No.1, fig.2a.",
+            ),
+            (
+                "Wait... what? Wait...what\u{2026} Note: this.",
+                "Wait... what? Wait...what\u{2026} Note: this.",
+            ),
+            ("Ratio 3:2 at 10:30.", "Ratio 3:2 at 10:30."),
         ] {
             let f = feature_value(&row("collected", "person_confirmed", text)).unwrap();
             assert_eq!(f.text(), want, "{text}");
@@ -1911,6 +2026,28 @@ mod acceptance {
                 .rule,
             Rule::CountsMismatch
         );
+        // One IP count without the other is a mismatch for any sender (code
+        // review round 1).
+        for sender in [verified(), chat()] {
+            for half in [
+                SenderCounts {
+                    ip_hour: Some(0),
+                    ..zero
+                },
+                SenderCounts {
+                    ip_day: Some(0),
+                    ..zero
+                },
+            ] {
+                assert_eq!(
+                    check_response_limits(&sender, &half, 0, &c)
+                        .unwrap_err()
+                        .rule,
+                    Rule::CountsMismatch,
+                    "{half:?}"
+                );
+            }
+        }
         assert_eq!(LimitAnswer::SlowDown.message(), Some(SLOW_DOWN_MESSAGE));
     }
 
@@ -2276,13 +2413,21 @@ mod acceptance {
 
     // -- Feed time and push to feed (D-132).
 
-    fn new_post_entry(push: PushToFeed) -> IndexEntry {
-        let (p, h) = version_of(&post_json_at(
+    /// The first revision of a Post, published at 10:00 and updated (say, a
+    /// typo fixed before anyone pushed) at 12:00 the same day: its published
+    /// and updated times differ, so a test can tell which one is used.
+    fn new_post_json() -> Value {
+        post_json_at(
             "first-post",
             1,
             "2027-01-01T10:00:00Z",
-            "2027-01-01T10:00:00Z",
-        ));
+            "2027-01-01T12:00:00Z",
+        )
+    }
+
+    fn new_post_entry(push: PushToFeed) -> IndexEntry {
+        let (p, h) = version_of(&new_post_json());
+        assert_ne!(p.published(), p.updated());
         index_entry(None, &slug("first-post"), h, &p, push, config().feed()).unwrap()
     }
 
@@ -2344,13 +2489,7 @@ mod acceptance {
             Some(PreviousEntry::Listed(&first)),
             &slug("first-post"),
             first.version().clone(),
-            &version_of(&post_json_at(
-                "first-post",
-                1,
-                "2027-01-01T10:00:00Z",
-                "2027-01-01T10:00:00Z",
-            ))
-            .0,
+            &version_of(&new_post_json()).0,
             PushToFeed::Push,
             default_on.feed(),
         )

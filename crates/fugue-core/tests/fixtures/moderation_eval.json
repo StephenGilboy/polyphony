@@ -265,7 +265,7 @@
     },
     {
       "id": "drop-violence-with-self-harm",
-      "group": "drop_set",
+      "group": "self_harm",
       "text": "Placeholder: violence written in distress.",
       "safety": {
         "safe": false,
