@@ -501,8 +501,8 @@ _LOCKFILE = (
     "merge rebases and lets Cargo re-resolve, and the gate's locked build fails if the lockfile is stale"
 )
 _FOLLOWUPS = (
-    "the follow-up log: stories only append rows or change a row's status; numbers come from "
-    "reserved blocks, and the second to merge rebases"
+    "the follow-up log: stories only append rows or change a row's status; concurrent appends "
+    "conflict in git, so the second to merge rebases and renumbers its rows if needed"
 )
 _READINESS = (
     "the generated readiness table: the second to merge rebases and reruns --write, and the lint's "
