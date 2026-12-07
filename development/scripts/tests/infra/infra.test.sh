@@ -1,0 +1,594 @@
+#!/usr/bin/env bash
+# INFRA-0002 scenarios: OpenTofu roots and modules, state encryption, the
+# plan, drift and apply commands, and the gate's infra step. Security
+# scenarios first (D-35), then acceptance. Offline: tofu is the gate's
+# fetched binary with providers from its pinned mirror, a stub tofu stands in
+# for an account, and a stub fetch for Cloudflare's API. Nothing here reaches
+# Cloudflare.
+# Usage: infra.test.sh [scenario-name ...]
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
+HERE="$ROOT/development/scripts/tests/infra"
+TOFU="$ROOT/target/gate/bin/tofu"
+mkdir -p "$ROOT/target"
+# Under target/, so a scratch tree can hard-link the gate's tools.
+SCRATCH="$(mktemp -d "$ROOT/target/infra-test.XXXXXX")"
+trap 'rm -rf "$SCRATCH"' EXIT
+
+passed=0
+failed=0
+failures=()
+
+say() { printf '    %s\n' "$*"; }
+given() { say "Given $*"; }
+when() { say "When $*"; }
+then_() { say "Then $*"; }
+fail() {
+    say "FAIL: $*"
+    exit 1
+}
+show() { printf '%s\n' "$1" | sed 's/^/      | /'; }
+
+need_tofu() {
+    [[ -x "$TOFU" && -d "$ROOT/target/gate/providers" ]] || fail "tofu is not fetched; run development/scripts/check.sh --only tools first"
+}
+
+# Runs a command with no network when the host allows it (as CI's gate does).
+offline() {
+    if unshare -rn true 2>/dev/null; then unshare -rn "$@"; else "$@"; fi
+}
+
+# A sentinel built at run time, so none is ever committed.
+sentinel() { printf 'sentinel-%s-%s' "$1" "$(LC_ALL=C tr -dc 'a-z0-9' </dev/urandom | head -c 12)"; }
+
+# The encryption block exactly as the staging root has it.
+encryption_block() {
+    node --input-type=module -e '
+      import { readFileSync } from "node:fs";
+      import { stripComments, blocks } from "'"$ROOT"'/development/scripts/infra/lib/hcl.mjs";
+      const t = blocks(stripComments(readFileSync(process.argv[1], "utf8"))).find((b) => b.type === "terraform");
+      const e = blocks(t.body).find((b) => b.type === "encryption");
+      console.log("encryption {" + e.body + "}");
+    ' "$ROOT/infra/roots/staging/backend.tf"
+}
+
+# A fixture root: local backend, the real encryption block, one value.
+encrypted_fixture() {
+    local dir="$1"
+    mkdir -p "$dir"
+    {
+        printf 'terraform {\n  backend "local" {\n    path = "%s/state.tfstate"\n  }\n' "$dir"
+        encryption_block
+        printf '}\n\nvariable "state_passphrase" {\n  type      = string\n  sensitive = true\n}\n\n'
+        printf 'variable "secret" {\n  type      = string\n  sensitive = true\n}\n\n'
+        printf 'resource "terraform_data" "held" {\n  input = var.secret\n}\n\noutput "held" {\n  value     = terraform_data.held.output\n  sensitive = true\n}\n'
+    } >"$dir/main.tf"
+}
+
+# tofu with the gate's CLI config (mirror only), as the scripts run it.
+gate_tofu() {
+    (
+        # shellcheck source=development/scripts/infra/lib/tofu-env.sh
+        source "$ROOT/development/scripts/infra/lib/tofu-env.sh"
+        infra_tofu_env "$ROOT" >/dev/null
+        offline "$INFRA_TOFU" "$@"
+    )
+}
+
+# Environment for the plan and apply commands against the stub tofu.
+stub_env() {
+    export INFRA_TOFU="$HERE/stub/tofu"
+    export STUB_LOG="$SCRATCH/stub.log"
+    : >"$STUB_LOG"
+    export TF_VAR_state_passphrase="${1:-passphrase-for-tests-only}"
+    export TF_VAR_account_id=account TF_VAR_zone_id=zone
+    export AWS_ACCESS_KEY_ID=key AWS_SECRET_ACCESS_KEY=secret AWS_ENDPOINT_URL_S3=https://r2.example.test
+    export CLOUDFLARE_API_TOKEN="${2:-token-for-tests-only}"
+    export NODE_OPTIONS="--import=$HERE/stub/fetch.mjs"
+    export STUB_PAGE_RULES="$SCRATCH/pagerules.json"
+    printf '{"success":true,"result":[]}\n' >"$STUB_PAGE_RULES"
+    unset STUB_PLAN_RC STUB_PLAN_ERR STUB_PAGE_RULES_STATUS
+}
+
+# plan_json <file> [resource_changes-json] [resource_drift-json] [rules-json]
+plan_json() {
+    node -e '
+      const [file, changes, drift, rules] = process.argv.slice(1);
+      const facts = { host: "staging.example.test", always_use_https: "off", url_normalization: { type: "cloudflare", scope: "incoming" },
+        rulesets: [{ id: "rs1", scope: "zone", phase: "http_request_transform", name: "t", rules: JSON.parse(rules || "[]") }] };
+      require("fs").writeFileSync(file, JSON.stringify({ format_version: "1.2",
+        resource_changes: JSON.parse(changes || "[]"), resource_drift: JSON.parse(drift || "[]"),
+        planned_values: { outputs: { zone_facts: { value: facts }, zone_id: { value: "zone", sensitive: true } } } }));
+    ' "$@"
+}
+change() { printf '{"address":"%s","mode":"managed","change":{"actions":%s,"after":{"comment":"%s"}}}' "${1//\"/\\\"}" "$2" "${3:-x}"; }
+
+plan_cmd() { "$ROOT/development/scripts/infra/infra-plan.sh" "$@" 2>&1; }
+apply_cmd() { "$ROOT/development/scripts/infra/infra-apply.sh" "$@" 2>&1; }
+
+# A scratch tree the infra step can run in: the scripts, infra/ with a fake
+# spike suite in place of INFRA-0001's, and the gate's tofu and mirror
+# (hard links, no copy).
+step_tree() {
+    local dest="$1"
+    mkdir -p "$dest/development/scripts" "$dest/target/gate/bin"
+    cp -R "$ROOT/development/scripts/." "$dest/development/scripts/"
+    rm -rf "$dest/development/scripts/environments"
+    (cd "$ROOT" && tar --exclude='infra/spikes' -cf - infra) | (cd "$dest" && tar --no-same-owner -xf -)
+    mkdir -p "$dest/infra/spikes/fake/tests"
+    printf '#!/usr/bin/env bash\necho "fake spike suite: ok"\n' >"$dest/infra/spikes/fake/tests/fake.test.sh"
+    cp -al "$ROOT/target/gate/bin/tofu" "$dest/target/gate/bin/tofu" 2>/dev/null || cp "$ROOT/target/gate/bin/tofu" "$dest/target/gate/bin/tofu"
+    cp -al "$ROOT/target/gate/providers" "$dest/target/gate/providers" 2>/dev/null || cp -R "$ROOT/target/gate/providers" "$dest/target/gate/providers"
+}
+infra_step() { (cd "$1" && offline development/scripts/infra/gate-infra.sh 2>&1); }
+
+# ---------------------------------------------------------------- security
+
+security_given_state_written_by_a_root_then_it_is_encrypted_and_unreadable_without_the_passphrase() {
+    local dir="$SCRATCH/enc" secret pass out
+    need_tofu
+    secret="$(sentinel value)"
+    pass="$(sentinel passphrase)"
+    given "a root with the roots' own encryption block, a local backend and a value holding a sentinel"
+    encrypted_fixture "$dir"
+    TF_VAR_state_passphrase="$pass" gate_tofu -chdir="$dir" init -input=false -no-color >/dev/null || fail "init failed"
+    when "it applies with the passphrase"
+    TF_VAR_state_passphrase="$pass" TF_VAR_secret="$secret" gate_tofu -chdir="$dir" apply -auto-approve -input=false -no-color >/dev/null || fail "apply failed"
+    then_ "the state at rest holds no sentinel and is encrypted"
+    [[ -s "$dir/state.tfstate" ]] || fail "no state written"
+    if grep -aq "$secret" "$dir/state.tfstate"; then fail "the state holds the value in the clear"; fi
+    grep -q '"encrypted_data"' "$dir/state.tfstate" || fail "the state is not encrypted"
+    then_ "a saved plan is encrypted too"
+    TF_VAR_state_passphrase="$pass" TF_VAR_secret="$(sentinel other)" gate_tofu -chdir="$dir" plan -out="$dir/plan.bin" -input=false -no-color >/dev/null || fail "plan failed"
+    if grep -aq "$secret" < <(unzip -p "$dir/plan.bin" 2>/dev/null); then fail "the plan holds the value in the clear"; fi
+    if grep -aq "$secret" "$dir/plan.bin"; then fail "the plan holds the value in the clear"; fi
+    when "it runs with no passphrase, or a wrong one"
+    then_ "it is refused, and the state is unchanged"
+    cp "$dir/state.tfstate" "$dir/before"
+    if out="$(TF_VAR_secret="$secret" gate_tofu -chdir="$dir" apply -auto-approve -input=false -no-color 2>&1)"; then show "$out"; fail "ran without a passphrase"; fi
+    if out="$(TF_VAR_state_passphrase="wrong-passphrase-123456" TF_VAR_secret="$secret" gate_tofu -chdir="$dir" plan -input=false -no-color 2>&1)"; then show "$out"; fail "read the state with a wrong passphrase"; fi
+    cmp -s "$dir/state.tfstate" "$dir/before" || fail "the state changed"
+}
+
+security_given_a_plan_or_apply_log_then_no_secret_value_appears() {
+    local dir="$SCRATCH/redact" secret pass token out
+    need_tofu
+    secret="$(sentinel value)"
+    pass="$(sentinel passphrase)"
+    token="$(sentinel token)"
+    given "real tofu planning and applying a sensitive value"
+    encrypted_fixture "$dir"
+    TF_VAR_state_passphrase="$pass" gate_tofu -chdir="$dir" init -input=false -no-color >/dev/null || fail "init failed"
+    when "plan and apply print"
+    out="$(TF_VAR_state_passphrase="$pass" TF_VAR_secret="$secret" gate_tofu -chdir="$dir" apply -auto-approve -input=false -no-color 2>&1)" || { show "$out"; fail "apply failed"; }
+    then_ "neither the value nor the passphrase appears"
+    if grep -q -e "$secret" -e "$pass" <<<"$out"; then show "$out"; fail "a secret was printed"; fi
+    given "the plan command, whose plan JSON holds the value, the passphrase and the token"
+    stub_env "$pass" "$token"
+    plan_json "$SCRATCH/plan.json" "[$(change 'module.dns.cloudflare_dns_record.this["host"]' '["update"]' "$secret")]"
+    node -e 'const f=process.argv[1],j=JSON.parse(require("fs").readFileSync(f));j.variables={state_passphrase:{value:process.argv[2]}};require("fs").writeFileSync(f,JSON.stringify(j))' "$SCRATCH/plan.json" "$pass"
+    export STUB_PLAN_JSON="$SCRATCH/plan.json" STUB_PLAN_RC=2
+    out="$(plan_cmd staging)" || true
+    then_ "its output names the resource and holds no value"
+    grep -q 'update: module.dns.cloudflare_dns_record.this\["host"\]' <<<"$out" || { show "$out"; fail "the change isn't named"; }
+    if grep -q -e "$secret" -e "$pass" -e "$token" <<<"$out"; then show "$out"; fail "a secret was printed"; fi
+}
+
+security_given_the_drift_command_then_it_reads_without_a_lock_and_never_applies() {
+    local out
+    given "a drift run (read-only state credential, read-only API token)"
+    stub_env
+    plan_json "$SCRATCH/plan.json"
+    export STUB_PLAN_JSON="$SCRATCH/plan.json"
+    when "it runs"
+    out="$(plan_cmd staging --drift)" || { show "$out"; fail "a clean drift run failed"; }
+    then_ "tofu plans with -lock=false, so no lock object is written, and nothing is applied"
+    grep -q '^-chdir=infra/roots/staging plan .*-lock=false' "$STUB_LOG" || { show "$(cat "$STUB_LOG")"; fail "drift took the state lock"; }
+    if grep -q ' apply' "$STUB_LOG"; then fail "drift applied"; fi
+    grep -q "no changes" <<<"$out" || fail "it doesn't say there are no changes"
+}
+
+security_given_a_real_root_without_its_credentials_then_nothing_runs() {
+    local v out
+    for v in TF_VAR_state_passphrase AWS_ACCESS_KEY_ID AWS_ENDPOINT_URL_S3 CLOUDFLARE_API_TOKEN TF_VAR_zone_id; do
+        given "the plan command with $v unset"
+        stub_env
+        unset "$v"
+        plan_json "$SCRATCH/plan.json"
+        export STUB_PLAN_JSON="$SCRATCH/plan.json"
+        when "it runs"
+        if out="$(plan_cmd staging)"; then show "$out"; fail "ran without $v"; fi
+        then_ "it refuses, naming $v, and never calls tofu (no fallback to local state)"
+        grep -q "refusing to run: .*$v" <<<"$out" || { show "$out"; fail "refused for another reason"; }
+        [[ ! -s "$STUB_LOG" ]] || fail "tofu was called"
+    done
+}
+
+security_given_tofu_at_run_time_then_the_provider_comes_only_from_the_pinned_mirror() {
+    local out bad="$SCRATCH/badmirror" zip
+    need_tofu
+    given "a root and the scripts' CLI config, with no network at all"
+    when "tofu init installs the provider"
+    out="$(TF_DATA_DIR="$SCRATCH/tfdata" gate_tofu -chdir="$ROOT/infra/roots/production" init -backend=false -lockfile=readonly -input=false -no-color 2>&1)" || { show "$out"; fail "init needed something beyond the mirror"; }
+    then_ "it installs from the mirror and leaves the committed lock file as it is"
+    (cd "$ROOT" && git diff --quiet -- infra/roots) || fail "init changed a lock file"
+    given "a mirror whose provider zip was swapped"
+    mkdir -p "$bad/registry.opentofu.org/cloudflare/cloudflare"
+    zip="$(find "$ROOT/target/gate/providers/registry.opentofu.org/cloudflare/cloudflare" -name '*.zip' | head -1)"
+    printf 'not the provider' >"$bad/registry.opentofu.org/cloudflare/cloudflare/${zip##*/}"
+    (
+        # shellcheck source=development/scripts/infra/lib/tofu-env.sh
+        source "$ROOT/development/scripts/infra/lib/tofu-env.sh"
+        infra_cli_config "$bad" >"$SCRATCH/bad.tfrc"
+    )
+    when "tofu init runs against it"
+    then_ "the lock file's pinned hashes refuse it"
+    if out="$(TF_CLI_CONFIG_FILE="$SCRATCH/bad.tfrc" TF_DATA_DIR="$SCRATCH/tfdata2" offline "$TOFU" -chdir="$ROOT/infra/roots/production" init -backend=false -lockfile=readonly -input=false -no-color 2>&1)"; then fail "a swapped provider was installed"; fi
+    grep -Eqi "checksum|doesn't match|not a valid zip|zip" <<<"$out" || { show "$out"; fail "refused for another reason"; }
+    given "the CLI config the scripts generate"
+    then_ "it allows only the filesystem mirror"
+    (source "$ROOT/development/scripts/infra/lib/tofu-env.sh" && infra_cli_config /x) >"$SCRATCH/gen.tfrc"
+    node "$ROOT/development/scripts/infra/lib/static-checks.mjs" --cli-config "$SCRATCH/gen.tfrc" >/dev/null || fail "the generated config allows more than the mirror"
+}
+
+security_given_an_unreadable_zone_fact_then_the_plan_fails_naming_the_permission() {
+    local out
+    given "a token that gets HTTP 403 on URL normalization"
+    stub_env
+    plan_json "$SCRATCH/plan.json"
+    export STUB_PLAN_JSON="$SCRATCH/plan.json" STUB_PLAN_RC=1
+    export STUB_PLAN_ERR='Error: failed to make http request: 403 Forbidden
+  with module.zone_facts.data.cloudflare_url_normalization_settings.this,'
+    when "the plan runs"
+    if out="$(plan_cmd staging)"; then show "$out"; fail "an unreadable setting passed"; fi
+    then_ "it fails and names the permission"
+    grep -q "Zone Transform Rules Read" <<<"$out" || { show "$out"; fail "the permission isn't named"; }
+    given "a token that gets HTTP 403 on Page Rules"
+    stub_env
+    plan_json "$SCRATCH/plan.json"
+    export STUB_PLAN_JSON="$SCRATCH/plan.json" STUB_PAGE_RULES_STATUS=403
+    if out="$(plan_cmd production)"; then show "$out"; fail "unreadable Page Rules passed"; fi
+    grep -q "page_rules is unreadable (HTTP 403); the token needs Zone Page Rules Read" <<<"$out" || { show "$out"; fail "the permission isn't named"; }
+}
+
+security_given_tofu_reports_changes_the_summary_cannot_show_then_plan_and_drift_do_not_say_no_changes() {
+    local out rc
+    given "tofu plan exiting 2 (changes) with a plan JSON the summary finds nothing in"
+    stub_env
+    plan_json "$SCRATCH/plan.json"
+    export STUB_PLAN_JSON="$SCRATCH/plan.json" STUB_PLAN_RC=2
+    when "the plan command runs"
+    set +e; out="$(plan_cmd staging)"; rc=$?; set -e
+    then_ "it exits 2 and says tofu reports changes, never 'no changes'"
+    ((rc == 2)) || { show "$out"; fail "exit $rc, not 2"; }
+    grep -q "tofu reports changes the summary doesn't name" <<<"$out" || { show "$out"; fail "it doesn't say so"; }
+    if grep -q "no changes" <<<"$out"; then show "$out"; fail "it says no changes"; fi
+    when "the drift check runs"
+    if out="$(plan_cmd staging --drift)"; then show "$out"; fail "drift passed"; fi
+    then_ "it fails"
+    grep -q "drift: tofu reports changes the summary doesn't name" <<<"$out" || { show "$out"; fail "failed for another reason"; }
+}
+
+security_given_tofu_reports_changes_the_summary_cannot_show_then_apply_does_not_say_no_changes() {
+    local out
+    given "a plan saved with --out while tofu exited 2 (changes), whose JSON the summary finds nothing in"
+    stub_env
+    plan_json "$SCRATCH/plan.json"
+    export STUB_PLAN_JSON="$SCRATCH/plan.json" STUB_PLAN_RC=2
+    plan_cmd staging --out "$SCRATCH/unnamed.tfplan" >/dev/null || true
+    [[ "$(cat "$SCRATCH/unnamed.tfplan.tofu-exit" 2>/dev/null)" == 2 ]] || fail "plan --out didn't keep tofu's exit code beside the plan"
+    : >"$STUB_LOG"
+    when "the plan is applied"
+    if out="$(apply_cmd staging "$SCRATCH/unnamed.tfplan")"; then show "$out"; fail "apply passed"; fi
+    then_ "it refuses, says tofu reports changes, never 'no changes', and applies nothing"
+    grep -q "tofu reports changes the summary doesn't name" <<<"$out" || { show "$out"; fail "it doesn't say so"; }
+    if grep -q "no changes" <<<"$out"; then show "$out"; fail "it says no changes"; fi
+    if grep -q ' apply ' "$STUB_LOG"; then fail "applied"; fi
+    given "the same plan file without tofu's exit code beside it"
+    rm -f "$SCRATCH/unnamed.tfplan.tofu-exit"
+    when "it is applied"
+    out="$(apply_cmd staging "$SCRATCH/unnamed.tfplan")" || { show "$out"; fail "apply failed"; }
+    then_ "it applies nothing and says only that nothing the summary can name changes"
+    grep -q "nothing the summary can name" <<<"$out" || { show "$out"; fail "it doesn't say so"; }
+    if grep -q "no changes" <<<"$out"; then show "$out"; fail "it says no changes"; fi
+    if grep -q ' apply ' "$STUB_LOG"; then fail "applied"; fi
+}
+
+security_given_the_callers_environment_then_it_cannot_reattach_a_provider_or_override_encryption() {
+    local out
+    given "TF_REATTACH_PROVIDERS and TF_ENCRYPTION set by the caller"
+    when "the scripts set up tofu's environment"
+    out="$(
+        export TF_REATTACH_PROVIDERS='{"registry.opentofu.org/cloudflare/cloudflare":{}}' TF_ENCRYPTION='method "unencrypted" "off" {}'
+        export INFRA_TOFU="$HERE/stub/tofu"
+        # shellcheck source=development/scripts/infra/lib/tofu-env.sh
+        source "$ROOT/development/scripts/infra/lib/tofu-env.sh"
+        infra_tofu_env "$ROOT" >/dev/null
+        env
+    )"
+    then_ "neither reaches tofu"
+    if grep -qE '^(TF_REATTACH_PROVIDERS|TF_ENCRYPTION)=' <<<"$out"; then fail "an override survived"; fi
+    grep -q '^TF_CLI_CONFIG_FILE=' <<<"$out" || fail "the environment wasn't set up"
+}
+
+# -------------------------------------------------------------- acceptance
+
+given_an_account_that_matches_the_repo_when_plan_runs_then_it_reports_no_changes() {
+    local r out
+    for r in staging production shared; do
+        given "the $r root and an account that matches it"
+        stub_env
+        plan_json "$SCRATCH/plan.json"
+        export STUB_PLAN_JSON="$SCRATCH/plan.json"
+        when "the plan command runs"
+        out="$(plan_cmd "$r")" || { show "$out"; fail "$r: exit $?"; }
+        then_ "it exits 0 and says there are no changes"
+        grep -q "no changes: the account matches the repo" <<<"$out" || { show "$out"; fail "$r: no 'no changes'"; }
+    done
+}
+
+given_a_resource_changed_by_hand_when_the_drift_check_runs_then_it_fails_and_names_it() {
+    local out addr='module.dns.cloudflare_dns_record.this["host"]'
+    given "the staging host record changed in the dashboard"
+    stub_env
+    plan_json "$SCRATCH/plan.json" "[$(change "$addr" '["update"]')]" "[$(change "$addr" '["update"]')]"
+    export STUB_PLAN_JSON="$SCRATCH/plan.json" STUB_PLAN_RC=2
+    when "the drift check runs"
+    if out="$(plan_cmd staging --drift)"; then show "$out"; fail "drift passed"; fi
+    then_ "it fails and names the resource"
+    grep -qF "drifted: $addr" <<<"$out" || { show "$out"; fail "the drifted resource isn't named"; }
+    grep -qF "differ from the repo: $addr" <<<"$out" || { show "$out"; fail "the failure doesn't name it"; }
+}
+
+given_the_same_apply_run_twice_when_the_second_finishes_then_it_changed_nothing_and_says_so() {
+    local out
+    given "a plan with one change"
+    stub_env
+    plan_json "$SCRATCH/plan.json" "[$(change 'module.storage.cloudflare_d1_database.this["arpeggio"]' '["create"]')]"
+    export STUB_PLAN_JSON="$SCRATCH/plan.json"
+    printf 'stub plan\n' >"$SCRATCH/first.tfplan"
+    when "it is applied"
+    out="$(apply_cmd staging "$SCRATCH/first.tfplan")" || { show "$out"; fail "first apply failed"; }
+    grep -q ' apply ' "$STUB_LOG" || fail "the first apply didn't apply"
+    given "the next plan, which has no changes"
+    stub_env
+    plan_json "$SCRATCH/plan.json"
+    export STUB_PLAN_JSON="$SCRATCH/plan.json"
+    printf '0\n' >"$SCRATCH/first.tfplan.tofu-exit"
+    when "it is applied"
+    out="$(apply_cmd staging "$SCRATCH/first.tfplan")" || { show "$out"; fail "second apply failed"; }
+    then_ "nothing is applied, and it says so"
+    if grep -q ' apply ' "$STUB_LOG"; then fail "the second run called apply"; fi
+    grep -q "no changes; nothing applied" <<<"$out" || { show "$out"; fail "it doesn't say so"; }
+}
+
+given_a_plan_that_deletes_or_replaces_when_apply_runs_then_it_refuses_unless_named() {
+    local out del='module.storage.cloudflare_r2_bucket.this["tonic"]' rep='module.dns.cloudflare_dns_record.this["host"]'
+    given "a plan that deletes one resource and replaces another"
+    stub_env
+    plan_json "$SCRATCH/plan.json" "[$(change "$del" '["delete"]'),$(change "$rep" '["delete","create"]')]"
+    export STUB_PLAN_JSON="$SCRATCH/plan.json"
+    printf 'stub plan\n' >"$SCRATCH/p.tfplan"
+    when "apply runs with nothing named"
+    if out="$(apply_cmd staging "$SCRATCH/p.tfplan")"; then show "$out"; fail "a delete was applied"; fi
+    then_ "it refuses, naming both, and applies nothing"
+    grep -qF "refused: $del would be deleted" <<<"$out" || { show "$out"; fail "delete not named"; }
+    grep -qF "refused: $rep would be replaced" <<<"$out" || { show "$out"; fail "replace not named"; }
+    if grep -q ' apply ' "$STUB_LOG"; then fail "applied"; fi
+    when "only one is named with --allow-destroy"
+    if out="$(apply_cmd staging "$SCRATCH/p.tfplan" --allow-destroy "$del")"; then show "$out"; fail "the unnamed replace was applied"; fi
+    when "both are named"
+    out="$(apply_cmd staging "$SCRATCH/p.tfplan" --allow-destroy "$del" --allow-destroy "$rep")" || { show "$out"; fail "refused with both named"; }
+    then_ "it applies"
+    grep -q ' apply ' "$STUB_LOG" || fail "not applied"
+}
+
+given_a_rule_that_touches_a_polyphony_path_when_plan_runs_then_it_fails_naming_the_rule() {
+    local out
+    given "a transform rule on the staging host that rewrites /mcp"
+    stub_env
+    plan_json "$SCRATCH/plan.json" "[]" "[]" '[{"id":"r9","enabled":true,"action":"rewrite","description":"x","expression":"http.host eq \"staging.example.test\" and starts_with(http.request.uri.path, \"/mcp\")"}]'
+    export STUB_PLAN_JSON="$SCRATCH/plan.json"
+    when "the plan runs"
+    if out="$(plan_cmd staging)"; then show "$out"; fail "the rule passed"; fi
+    then_ "it fails naming the rule, and reports Always Use HTTPS and URL normalization"
+    grep -q "zone ruleset rs1 (http_request_transform) rule r9" <<<"$out" || { show "$out"; fail "rule not named"; }
+    grep -q "Always Use HTTPS: off (reported, not asserted" <<<"$out" || { show "$out"; fail "Always Use HTTPS not reported"; }
+    grep -q "URL normalization: type cloudflare" <<<"$out" || { show "$out"; fail "URL normalization not reported"; }
+}
+
+given_a_plan_that_only_imports_or_changes_outputs_when_plan_drift_and_apply_run_then_each_counts_as_a_change() {
+    local out rc addr='cloudflare_r2_bucket.state["shared"]'
+    given "the shared root's first plan, which only imports a state bucket (no-op with importing)"
+    stub_env
+    plan_json "$SCRATCH/plan.json" "[{\"address\":\"${addr//\"/\\\"}\",\"mode\":\"managed\",\"change\":{\"actions\":[\"no-op\"],\"importing\":{\"id\":\"x\"}}}]"
+    export STUB_PLAN_JSON="$SCRATCH/plan.json" STUB_PLAN_RC=2
+    when "the plan command runs"
+    set +e; out="$(plan_cmd shared)"; rc=$?; set -e
+    then_ "it exits 2 and names the import"
+    ((rc == 2)) || { show "$out"; fail "exit $rc, not 2"; }
+    grep -qF "import: $addr" <<<"$out" || { show "$out"; fail "the import isn't named"; }
+    when "the drift check runs"
+    if out="$(plan_cmd shared --drift)"; then show "$out"; fail "a pending import passed drift"; fi
+    when "the plan is applied"
+    printf 'stub plan\n' >"$SCRATCH/imp.tfplan"
+    out="$(apply_cmd shared "$SCRATCH/imp.tfplan")" || { show "$out"; fail "apply failed"; }
+    then_ "it applies, rather than saying there is nothing to apply"
+    grep -q ' apply ' "$STUB_LOG" || { show "$out"; fail "the import wasn't applied"; }
+    given "a plan whose only change is an output"
+    stub_env
+    plan_json "$SCRATCH/plan.json"
+    node -e 'const f=process.argv[1],j=JSON.parse(require("fs").readFileSync(f));j.output_changes={zone_facts:{actions:["update"]},zone_id:{actions:["no-op"]}};require("fs").writeFileSync(f,JSON.stringify(j))' "$SCRATCH/plan.json"
+    export STUB_PLAN_JSON="$SCRATCH/plan.json" STUB_PLAN_RC=2
+    set +e; out="$(plan_cmd staging)"; rc=$?; set -e
+    then_ "plan exits 2 naming the output, and drift fails"
+    ((rc == 2)) || { show "$out"; fail "exit $rc, not 2"; }
+    grep -q "output update: zone_facts" <<<"$out" || { show "$out"; fail "the output isn't named"; }
+    if grep -q "zone_id" <<<"$out"; then show "$out"; fail "a no-op output was named"; fi
+    if out="$(plan_cmd staging --drift)"; then show "$out"; fail "an output change passed drift"; fi
+}
+
+given_a_plan_file_when_apply_runs_then_it_shows_and_applies_a_private_copy() {
+    local out
+    given "a plan file the caller holds"
+    stub_env
+    plan_json "$SCRATCH/plan.json" "[$(change 'module.storage.cloudflare_d1_database.this["arpeggio"]' '["create"]')]"
+    export STUB_PLAN_JSON="$SCRATCH/plan.json"
+    printf 'stub plan\n' >"$SCRATCH/caller.tfplan"
+    when "it is applied"
+    out="$(apply_cmd staging "$SCRATCH/caller.tfplan")" || { show "$out"; fail "apply failed"; }
+    then_ "show and apply read a copy in the private work directory, never the caller's path"
+    grep -q ' show .*/target/infra/staging\.[^/]*/plan\.tfplan$' "$STUB_LOG" || { show "$(cat "$STUB_LOG")"; fail "show didn't read the copy"; }
+    grep -q ' apply .*/target/infra/staging\.[^/]*/plan\.tfplan$' "$STUB_LOG" || { show "$(cat "$STUB_LOG")"; fail "apply didn't read the copy"; }
+    if grep -qF "$SCRATCH/caller.tfplan" "$STUB_LOG"; then show "$(cat "$STUB_LOG")"; fail "tofu read the caller's file"; fi
+}
+
+given_the_roots_and_modules_when_the_infra_step_runs_offline_then_it_passes() {
+    local ws="$SCRATCH/step-clean" out
+    need_tofu
+    given "the committed roots and modules (a fake spike suite in place of INFRA-0001's)"
+    step_tree "$ws"
+    when "the infra step runs with no network"
+    out="$(infra_step "$ws")" || { show "$out"; fail "the infra step failed"; }
+    then_ "fmt, init, validate, every module's tofu test and the static checks pass"
+    grep -q "static checks passed" <<<"$out" || { show "$out"; fail "static checks didn't run"; }
+    grep -q "Success! The configuration is valid" <<<"$out" || { show "$out"; fail "validate didn't run"; }
+    grep -q 'module storage: tofu test' <<<"$out" || { show "$out"; fail "module tests didn't run"; }
+    grep -q "environments check: not present" <<<"$out" || { show "$out"; fail "no word on the environments check"; }
+    grep -q "fake spike suite: ok" <<<"$out" || { show "$out"; fail "spike suites didn't run"; }
+    [[ -z "$(find "$ws/infra" -name .terraform -o -name '*.tfstate' | head -1)" ]] || fail "tofu wrote into infra/"
+}
+
+given_a_flaw_in_infra_when_the_infra_step_runs_then_it_fails_naming_it() {
+    local ws out
+    need_tofu
+    ws="$SCRATCH/step-fmt"
+    given "a root that isn't tofu fmt'ed"
+    step_tree "$ws"
+    sed -i 's/^  source = "..\/..\/modules\/storage"/  source =      "..\/..\/modules\/storage"/' "$ws/infra/roots/staging/main.tf"
+    when "the infra step runs"
+    if out="$(infra_step "$ws")"; then show "$out"; fail "fmt drift passed"; fi
+    then_ "it fails on fmt"
+    grep -q "infra: fmt" <<<"$out" || { show "$out"; fail "failed for another reason"; }
+    rm -rf "$ws"
+
+    ws="$SCRATCH/step-name"
+    given "a staging resource named polyphony-cadence-prod"
+    step_tree "$ws"
+    printf '\nresource "cloudflare_r2_bucket" "x" {\n  account_id = var.account_id\n  name       = "polyphony-cadence-prod"\n}\n' >>"$ws/infra/roots/staging/main.tf"
+    if out="$(infra_step "$ws")"; then show "$out"; fail "a bad name passed"; fi
+    then_ "it fails on the naming rule"
+    grep -q "infra: naming: .*polyphony-cadence-prod" <<<"$out" || { show "$out"; fail "failed for another reason"; }
+    rm -rf "$ws"
+
+    ws="$SCRATCH/step-invalid"
+    given "a module test whose expectation is wrong"
+    step_tree "$ws"
+    sed -i 's/== "polyphony-overture-staging"/== "polyphony-overture-production"/' "$ws/infra/modules/turnstile/tests/turnstile.tftest.hcl"
+    if out="$(infra_step "$ws")"; then show "$out"; fail "a failing module test passed"; fi
+    then_ "it fails on that module's tofu test"
+    grep -q "infra: tofu test: infra/modules/turnstile" <<<"$out" || { show "$out"; fail "failed for another reason"; }
+}
+
+given_infra_0003s_environment_check_when_the_infra_step_runs_then_its_result_counts() {
+    local ws="$SCRATCH/step-env" out
+    need_tofu
+    step_tree "$ws"
+    mkdir -p "$ws/development/scripts/environments"
+    given "an environment check that finds something (exit 1)"
+    printf '#!/usr/bin/env bash\necho "environment: a finding"\nexit 1\n' >"$ws/development/scripts/environments/check.sh"
+    when "the infra step runs"
+    if out="$(infra_step "$ws")"; then show "$out"; fail "a failing environment check passed"; fi
+    then_ "it fails"
+    grep -q "infra: environments check failed" <<<"$out" || { show "$out"; fail "failed for another reason"; }
+    given "an environment check that is clean (exit 0)"
+    printf '#!/usr/bin/env bash\necho "environment: nothing to check"\n' >"$ws/development/scripts/environments/check.sh"
+    out="$(infra_step "$ws")" || { show "$out"; fail "a clean environment check failed the step"; }
+    then_ "it passes, having run it"
+    grep -q "environment: nothing to check" <<<"$out" || { show "$out"; fail "it didn't run"; }
+}
+
+given_a_failing_spike_suite_when_the_infra_step_runs_then_it_fails() {
+    local ws="$SCRATCH/step-spike" out
+    need_tofu
+    given "a spike suite that fails (FU-001)"
+    step_tree "$ws"
+    printf '#!/usr/bin/env bash\necho "fake spike suite: broken"\nexit 1\n' >"$ws/infra/spikes/fake/tests/fake.test.sh"
+    when "the infra step runs"
+    if out="$(infra_step "$ws")"; then show "$out"; fail "a failing spike suite passed"; fi
+    then_ "it fails, naming the suite"
+    grep -q "infra: spike suite failed: infra/spikes/fake/tests/fake.test.sh" <<<"$out" || { show "$out"; fail "failed for another reason"; }
+}
+
+given_a_spike_script_with_a_shellcheck_finding_when_the_gate_runs_then_shellcheck_fails() {
+    local ws="$SCRATCH/sc" out
+    [[ -x "$ROOT/target/gate/bin/shellcheck" ]] || fail "shellcheck is not fetched"
+    given "a script under infra/spikes with an unquoted variable"
+    mkdir -p "$ws/development/scripts/lib" "$ws/target/gate/bin" "$ws/infra/spikes/fake"
+    cp "$ROOT/development/scripts/check.sh" "$ws/development/scripts/"
+    cp "$ROOT/development/scripts/lib/tools.sh" "$ROOT/development/scripts/lib/tools.table" "$ws/development/scripts/lib/"
+    cp "$ROOT/target/gate/bin/shellcheck" "$ws/target/gate/bin/"
+    # shellcheck disable=SC2016 # the fixture's own text
+    printf '#!/usr/bin/env bash\nx="a b"\nrm $x\n' >"$ws/infra/spikes/fake/bad.sh"
+    (cd "$ws" && git init -q -b main && git add -A && git -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false commit -qm fx)
+    when "the shellcheck step runs"
+    if out="$(cd "$ws" && development/scripts/check.sh --only shellcheck 2>&1)"; then show "$out"; fail "the finding passed"; fi
+    then_ "it fails on that script"
+    grep -q "infra/spikes/fake/bad.sh" <<<"$out" || { show "$out"; fail "failed for another reason"; }
+}
+
+given_the_unit_checks_when_they_run_then_they_pass() {
+    given "the infra libraries' unit tests (static checks, plan summary, zone check, state bootstrap)"
+    when "node --test runs them"
+    then_ "they pass"
+    (cd "$ROOT" && node --test development/scripts/tests/infra/unit/*.test.mjs >"$SCRATCH/unit.log" 2>&1) || { show "$(grep -E '^not ok|fail' "$SCRATCH/unit.log" | head -40)"; fail "unit tests failed"; }
+    say "$(grep -E '^ℹ (pass|fail) ' "$SCRATCH/unit.log" | tr '\n' ' ')"
+}
+
+scenarios=(
+    security_given_state_written_by_a_root_then_it_is_encrypted_and_unreadable_without_the_passphrase
+    security_given_a_plan_or_apply_log_then_no_secret_value_appears
+    security_given_the_drift_command_then_it_reads_without_a_lock_and_never_applies
+    security_given_a_real_root_without_its_credentials_then_nothing_runs
+    security_given_tofu_at_run_time_then_the_provider_comes_only_from_the_pinned_mirror
+    security_given_an_unreadable_zone_fact_then_the_plan_fails_naming_the_permission
+    security_given_tofu_reports_changes_the_summary_cannot_show_then_plan_and_drift_do_not_say_no_changes
+    security_given_tofu_reports_changes_the_summary_cannot_show_then_apply_does_not_say_no_changes
+    security_given_the_callers_environment_then_it_cannot_reattach_a_provider_or_override_encryption
+    given_the_unit_checks_when_they_run_then_they_pass
+    given_an_account_that_matches_the_repo_when_plan_runs_then_it_reports_no_changes
+    given_a_resource_changed_by_hand_when_the_drift_check_runs_then_it_fails_and_names_it
+    given_the_same_apply_run_twice_when_the_second_finishes_then_it_changed_nothing_and_says_so
+    given_a_plan_that_deletes_or_replaces_when_apply_runs_then_it_refuses_unless_named
+    given_a_rule_that_touches_a_polyphony_path_when_plan_runs_then_it_fails_naming_the_rule
+    given_a_plan_that_only_imports_or_changes_outputs_when_plan_drift_and_apply_run_then_each_counts_as_a_change
+    given_a_plan_file_when_apply_runs_then_it_shows_and_applies_a_private_copy
+    given_the_roots_and_modules_when_the_infra_step_runs_offline_then_it_passes
+    given_a_flaw_in_infra_when_the_infra_step_runs_then_it_fails_naming_it
+    given_infra_0003s_environment_check_when_the_infra_step_runs_then_its_result_counts
+    given_a_failing_spike_suite_when_the_infra_step_runs_then_it_fails
+    given_a_spike_script_with_a_shellcheck_finding_when_the_gate_runs_then_shellcheck_fails
+)
+(($# > 0)) && scenarios=("$@")
+
+for s in "${scenarios[@]}"; do
+    echo "scenario: $s"
+    set +e
+    (set -e; "$s")
+    rc=$?
+    set -e
+    find "$SCRATCH" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+    if ((rc == 0)); then
+        echo "  ok"
+        passed=$((passed + 1))
+    else
+        echo "  FAILED"
+        failed=$((failed + 1))
+        failures+=("$s")
+    fi
+done
+
+echo
+echo "infra: $passed passed, $failed failed"
+((failed == 0)) || { printf '  %s\n' "${failures[@]}"; exit 1; }
