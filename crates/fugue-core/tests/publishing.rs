@@ -296,6 +296,7 @@ mod security {
     fn given_a_link_url_holding_attribute_breakers_when_checked_then_it_is_refused() {
         for u in [
             "https://e.example.com/\"x",
+            "https://e.example.com/it's",
             "https://e.example.com/<x>",
             "https://e.example.com/{x}",
             "https://e.example.com/`x`",
@@ -1345,7 +1346,7 @@ mod properties {
         fn an_accepted_url_holds_only_rfc3986_characters(s in "https://[a-z.]{1,12}[ -~]{0,20}") {
             if let Ok(u) = HttpsUrl::try_from(s.as_str()) {
                 prop_assert!(u.as_str().bytes().all(|c| c.is_ascii_alphanumeric()
-                    || b"-._~:/?#[]@!$&'()*+,;=%".contains(&c)));
+                    || b"-._~:/?#[]@!$&()*+,;=%".contains(&c)));
             }
         }
     }

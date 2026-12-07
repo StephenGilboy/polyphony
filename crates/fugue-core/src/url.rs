@@ -27,9 +27,10 @@ use crate::limits::MAX_URL_BYTES;
 #[serde(transparent)]
 pub struct HttpsUrl(String);
 
-/// RFC 3986 unreserved and reserved characters, and `%`.
+/// RFC 3986 unreserved and reserved characters, and `%`, except `'`,
+/// which could close a single-quoted attribute (authors write `%27`).
 fn is_url_byte(c: u8) -> bool {
-    c.is_ascii_alphanumeric() || b"-._~:/?#[]@!$&'()*+,;=%".contains(&c)
+    c.is_ascii_alphanumeric() || b"-._~:/?#[]@!$&()*+,;=%".contains(&c)
 }
 
 fn percent_ok(b: &[u8]) -> bool {
@@ -108,7 +109,7 @@ impl JsonSchema for HttpsUrl {
     fn json_schema(_: &mut SchemaGenerator) -> Schema {
         json_schema!({
             "type": "string",
-            "pattern": "^https://[a-z0-9.-]+([/?#][A-Za-z0-9._~:/?#@!$&'()*+,;=%\\[\\]-]*)?$",
+            "pattern": "^https://[a-z0-9.-]+([/?#][A-Za-z0-9._~:/?#@!$&()*+,;=%\\[\\]-]*)?$",
             "maxLength": MAX_URL_BYTES,
         })
     }

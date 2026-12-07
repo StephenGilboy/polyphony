@@ -21,7 +21,7 @@
     "HttpsUrl": {
       "type": "string",
       "maxLength": 2048,
-      "pattern": "^https://[a-z0-9.-]+([/?#][A-Za-z0-9._~:/?#@!$&'()*+,;=%\\[\\]-]*)?$"
+      "pattern": "^https://[a-z0-9.-]+([/?#][A-Za-z0-9._~:/?#@!$&()*+,;=%\\[\\]-]*)?$"
     },
     "Inline": {
       "description": "One inline node of a Text. In a canonical tree no two `Text` nodes are\nadjacent and no `Text` is empty.",

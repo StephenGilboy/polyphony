@@ -36,7 +36,7 @@ impl FugueConfig {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct NotesConfig {
     /// The most characters a Note's text may have.
-    #[schemars(range(min = 1, max = 2000))]
+    #[schemars(range(min = 1, max = MAX_NOTE_CHARS))]
     note_max_chars: usize,
 }
 
