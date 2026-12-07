@@ -119,3 +119,23 @@ The Deployments-write probe (`bootstrap.mjs:213`) holds up. `..polyphony-bootstr
 **Non-blocking**
 - `bootstrap.mjs:213`: a 403 from secondary rate limiting reads as "no write", and a 401 (an expired token) reads as "can create deployments". Check the 403's message (`Resource not accessible`), and report anything else as "couldn't check", not as write. The status-to-finding mapping is also untested. Move it into a pure function with a test.
 - `origin/main` (71e8ceb, CTR-0003) now conflicts in `development/backlog/followups.md`. CTR-0003 added the gate steps `edge-wasm` and `edge-gen`. After the merge, check that `check.yml`'s `--only` lists still match `check.sh --list`, which `gate.test.sh` asserts.
+
+### Round 3: APPROVE (2026-12-07)
+Survey: 31afac0 (the round-2 fixes) and the 0056e43 merge of `origin/main` (71e8ceb). CI on 31afac0 is green (`gate`, `a11y`, `check`), and there are no Copilot comments. I ran these offline: backlog lint (clean), 86 unit tests, and the deploy (14) and bootstrap (4) suites, all passing. Paths and public-repo rules hold.
+
+Round-2 blocker (a forged staging pass) is fixed. Mutation testing of `promotion.mjs`, 10 mutants, all caught: the event, `head_branch`, workflow id, path, repository, head repository, default-branch and job-name checks, the job's `head_sha`, and the latest-attempt sort. Mutation testing of `probeAnswer`, 2 mutants, both caught: treating 401, 429 or 5xx as "can't", and treating any 403 as "can't".
+
+I tried to forge a pass. Each attempt is refused:
+- **A copied `deploy.yml` pushed on another branch:** it has the same workflow id and path, but `head_branch` is that branch. The deploy suite's `agent-branch` scenario covers this.
+- **Another workflow file:** its id and path differ (the `forge.yml` scenario).
+- **`workflow_run`, `repository_dispatch`, `workflow_dispatch`, `pull_request`:** the event isn't `push`.
+- **A fork with a branch named `main`:** its push runs live in the fork, and `repository`/`head_repository` must be this repo.
+- **A tag named `main`:** `main`'s `deploy.yml` filters on `branches: [main]`, so a tag push doesn't run it. A tag on a branch commit whose `deploy.yml` has no filter could produce a push run reporting `head_branch` `main`. Its `head_sha` isn't on `main`, though, so `may-promote` drops it before the rule and `mayPromote` never sees it.
+- **Re-running an old failed attempt:** only the latest attempt counts. A re-run really executes the check, and nobody can write a job's conclusion.
+- **Deployment records and statuses:** they are no longer read.
+- **A modified `deploy.yml` merged or pushed to `main` by the agent account without review:** this is FU-271's accepted risk. D-171 says it in so many words, D-172 repeats it, and FU-271 is open in `followups.md`. Stephen's production approval still stands in its way.
+
+Notes (non-blocking):
+1. **Re-running only `staging-live` checks whatever staging runs now, which may be a newer commit's code.** `deploy.md` advises this re-run for a flaky failure. Suggested follow-up (INFRA-0004's block, e.g. FU-273): `staging-live` asserts that staging's live version tag equals `GITHUB_SHA` (`workers.mjs`'s `liveTagFrom` already reads it). Alternatively, the runbook says "re-run all jobs", so the old commit is redeployed first. Stephen's approval bounds the risk today.
+2. **`cli.mjs may-promote` filters the runs before `passedFromRuns`, so the check runs twice.** Removing the first filter fails no test, because `passedFromRuns` checks again. Its only effect is fewer API calls. That's harmless.
+3. **Only the newest 100 push runs and 100 commits are read.** An older commit is refused, which fails closed.
