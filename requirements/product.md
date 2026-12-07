@@ -25,7 +25,7 @@ The goal is **robust, scalable, secure apps built fast with AI while staying cor
 - **O1. Use private Motifs.** Stephen's own email can be granted Private scopes; his client then sees Arpeggio's write Tools and private Boards (D-72) and any private Motif. No other Subject can be granted them, whatever it asks for. (D-10)
 - **O1a. Confirm with a second factor.** A Grant with Private scopes is held until Stephen enters a TOTP code; anyone can start one, nobody receives it without the code, and he is emailed the moment one is requested. (D-34)
 - **O2. See every Grant.** Who is connected (by Subject, with email visible to the Owner only), which Scopes, last used, and revoke any of them. (D-09, OQ-09)
-- **O2a. Work the switchboard.** Stephen's client lists Messages by Priority, Category and Tag, reads them, re-tags them, marks them handled, and marks senders Known or Blocked. Urgent and High Messages reach him by email at once; the rest arrive in Digests. (D-93, D-94, D-96)
+- **O2a. Work the switchboard.** Stephen's client lists Messages by Priority, Category and Tag, reads them, re-tags them, marks them handled, and marks senders Known or Blocked. Urgent and High Messages reach him by email at once; Normal arrives in a daily Digest; Low waits in the inbox. (D-93, D-94, D-96)
 - **O3. Add a Motif without touching Cadence's logic.** A new Motif is a new Worker, a manifest, a service binding and a Scope; Cadence's code does not change. (D-02, D-05)
 
 ## Non-goals for v1

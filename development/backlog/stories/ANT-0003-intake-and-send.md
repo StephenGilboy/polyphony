@@ -11,7 +11,7 @@ paths:
   - edge/workers/motif-antiphon/**
   - GLOSSARY.md
 depends_on: [ANT-0002, MOT-0001]
-decisions: [D-02, D-04, D-06, D-10, D-17, D-27, D-30, D-32, D-35, D-38, D-75, D-90, D-91, D-92, D-95, D-97, D-99]
+decisions: [D-02, D-04, D-06, D-10, D-11, D-17, D-27, D-30, D-32, D-35, D-38, D-75, D-90, D-91, D-92, D-95, D-97, D-99]
 blocked_by_oq: []
 acceptance:
   - "The Tool manifest is built in the domain from code: antiphon.intake, antiphon.send and antiphon.my_messages, each requiring antiphon:send, each with a closed input schema"

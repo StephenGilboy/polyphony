@@ -15,7 +15,8 @@ decisions: [D-06, D-24, D-30, D-31, D-32, D-35, D-90, D-91, D-92, D-93, D-94, D-
 blocked_by_oq: []
 acceptance:
   - "Given a partial Message, when intake checks it, then it returns every gap (no request text, no Category, a Category not in the Vocabulary, a reply contact that is neither an email address nor an https link) as fixed questions from code, in a fixed order, and an empty list for a complete Message"
-  - "Given a complete Message, when it is checked, then it returns the canonical Message (fields trimmed, Unicode NFC, text kept exactly otherwise) and a duplicate key computed from the sender and the normalised text"
+  - "Given a complete Message, when it is checked, then it returns the canonical Message (fields trimmed, Unicode NFC, text kept exactly otherwise) and a duplicate key computed from the sender (for a chat send, the hashed chat session id passed in instead of the shared chat Subject) and the normalised text"
+  - "Given the same text from two chat sessions, when checked, then their duplicate keys differ"
   - "Stated name, organisation and role are typed as Stated values, so no function can treat them as verified"
   - "Given a Triage suggestion as JSON, when checked against the Vocabulary, then a Category or Tag not in it, more Tags than the limit, an unknown field or a summary over its limit makes the whole suggestion invalid and the Message Untriaged"
   - "Given a valid suggestion and the facts (Known, Recognised or Blocked sender, chat or not, recent count, flood mode), when the Priority in effect is decided, then it is the suggestion lowered to the Priority cap, and the reason lists each cap that applied"

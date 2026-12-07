@@ -15,7 +15,7 @@ blocked_by_oq: []
 acceptance:
   - "With antiphon:read_private, antiphon.inbox lists Messages filtered by Priority, Category, Tag and state, newest first within Priority, each with reference, stated sender, verified or not, confirmed or not, machine summary and why the Priority, and never the Message's own text"
   - "antiphon.message returns one Message in full by reference, its text labelled as the sender's words, with its Triage and Notifications, and marks it read; where the contract supports it, the Tool is app-only (D-63) so hosts with MCP Apps show it in a view rather than to the model"
-  - "Given a Message the Owner marks handled, when its sender sends again, then that sender is Recognised (D-93)"
+  - "Given a Message the Owner marks handled, when its sender (a verified Subject, never the shared chat Subject) sends again, then that sender is Recognised (D-93)"
   - "With antiphon:write, antiphon.triage_set, antiphon.state_set and antiphon.sender_set change exactly the Message or sender they name by reference, and each records who, when and the previous value"
   - "antiphon.vocabulary_set replaces the Vocabulary only with the revision it expects, after antiphon-core accepts it; Messages keep the Category they had"
   - "Marking a sender Known or Blocked stores the SubjectId behind the reference; no Tool returns a SubjectId or takes one as an argument"
@@ -27,7 +27,7 @@ security:
   - "Given every Owner Tool, when its result is built, then Message text, names and summaries are JSON string values in their own fields and Antiphon's own words never address a model"
   - "Given the Owner's Tools, when the manifest is inspected, then none sends email, fetches a URL or reaches another Motif"
   - "Given an unknown or malformed reference, when named, then the same NotFound comes back"
-  - "Given a Vocabulary with refused characters, more Categories than the limit or a routing hint naming an unknown Category, when set, then it is refused naming the path"
+  - "Given a Vocabulary with refused characters, more Categories than the limit or a field the Vocabulary schema doesn't define (a routing rule, say), when set, then it is refused naming the path"
 tasks:
   - Owner Tools, Owner SubjectId secret check
   - change records

@@ -483,7 +483,7 @@ The Category set and the Tag vocabulary (each Category with a default Priority s
 Nothing in the Vocabulary can lift a Priority above its cap (D-93). Routing rules beyond that ("anything about X is at least High for Recognised senders") wait for a need (FU-097).
 *Why:* what Stephen wants to hear about, and how urgently, is his to change without a deploy, and some of it is nobody else's business.
 
-### D-99 Messages are personal data: what Antiphon keeps, for how long, and forgetting [PROPOSED 2026-12-07; extends D-39]
+### D-99 Messages are personal data: what Antiphon keeps, for how long, and forgetting [PROPOSED 2026-12-07; extends D-39; amends D-04 for the forget request]
 | Data | Kept for |
 | --- | --- |
 | Messages marked handled | 180 days after being handled |
