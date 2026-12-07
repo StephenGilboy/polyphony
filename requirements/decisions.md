@@ -376,3 +376,44 @@ Stephen asked how Motifs come online and go offline safely, and whether a Motif 
 ### D-64 Motif health and views are part of the showcase [PROPOSED 2026-12-06]
 The first view is Cadence's own Motif status view (`cadence.motifs`), so the registry and the views prove each other: a visitor sees which public Motifs are up, and the Owner manages them from the same view. Echo's view is the template every Motif's view starts from (MUI-0001).
 *Why:* it shows the robustness and the lockdown working, which is what the project is for, without needing a real Motif's data first.
+
+## 2026-12-06 Arpeggio
+
+### D-70 The ranking Motif is named Arpeggio [DECIDED 2026-12-06 by Stephen; amends D-22, D-24, D-31's Ranking row and D-10's scope examples]
+The ranking Motif is **Arpeggio**: Motif id `arpeggio`, crates `arpeggio-core` and `arpeggio-wasm`, Worker `motif-arpeggio`, Scopes `arpeggio:read`, `arpeggio:read_private`, `arpeggio:write`, epic ARP. The bounded context keeps its name, Ranking. Earlier entries that use the Motif's first working name and its identifiers mean Arpeggio and its names.
+*Why:* the Motif ranks anything against a rubric, so its name shouldn't suggest one use. An arpeggio plays a chord's notes one at a time, in order, which is what a ranking does with options, and it keeps the music theme (D-22).
+
+### D-71 Every ranking is a Board, public or private; Visitors read public Boards [DECIDED 2026-12-06 by Stephen; mechanics PROPOSED; amends the JR outline's "read on public sample data"]
+*Stephen's requirement:* generalise the ranker so anything that follows the same pattern can use it. Each ranking is its own project with its own data and rules. Some are public ones he shows (fun ones, such as music he likes for the car or for work); some are private lists he doesn't show.
+- A **Board** is one decision: a Rubric, its Options and their Criterion scores, a title and summary, a revision, and a **Visibility**, public or private. A new Board is private; only an explicit publish makes it public, and unpublishing makes it private again at once.
+- The Public scope `arpeggio:read` lets any Visitor list Stephen's public Boards, read a public Board's Rubric and Ranking, and explain an Option on it. The **Public view** of a Board leaves out Option notes, which are the Owner's own. A private Board answers exactly as a Board that doesn't exist.
+- `arpeggio:read` also covers **try-your-own** ranking: `arpeggio.rank` takes a Rubric and Options in the call and returns the Ranking. Arpeggio stores nothing from it, and its log line holds counts, never arguments.
+- Visitors never write. Which Boards a caller may see, and which fields, is a pure function in `arpeggio-core` (D-24), not a decision in the Worker.
+- Public Boards are Stephen's own content, published through the Tools into production storage, never into this repo. A Board's Public view is checked like Tonic's text (no email addresses or phone numbers, D-51's net) when it is published and on every later write while it is public; what he chooses to show is his call.
+- Board ids are random, so they reveal nothing about private Boards. No Board answer is cached, so unpublishing takes effect on the next call; it can't recall what a Visitor already read.
+*Why:* one model serves fun public rankings and private ones alike; Visitors see the engine working on real, harmless examples and can try it on their own choices, while Arpeggio still holds no Visitor data, so D-39 has nothing new to cover.
+*Alternatives:* try-your-own only (shows the engine but nothing of Stephen's); saved Boards for every Visitor (adds personal data, retention, erasure and storage abuse for little gain in a showcase).
+
+### D-72 All Boards live in Arpeggio's own D1; writes and private reads are Private scopes; the code is public and the data never is [DECIDED 2026-12-06 by Stephen; mechanics PROPOSED; applies D-06, D-10, O1]
+`arpeggio:read_private` and `arpeggio:write` are Private scopes. With them the Owner's client sees his private Boards and Option notes, and creates, edits, scores, publishes and unpublishes Boards. Every Board row is keyed by the owning SubjectId from verified claims, and Arpeggio also holds the Owner's SubjectId as a secret: any other Subject is refused writes and private reads even if its claims somehow carry those Scopes, and only the Owner's public Boards are listed. What any Board holds is entered through the Tools in production and never appears in the repo, its fixtures, its examples or its logs. Staging holds synthetic Boards only. Production's database is created empty by OpenTofu (D-47).
+*Why:* only the data is private; the Tools and rules are part of the showcase. One public Motif with Private scopes is the shape O1 already describes, and it needs no second repo or release pipeline (OQ-06).
+*Alternatives:* private Boards in a separate private Motif repo depending on a pinned `arpeggio-core` (more isolation for code that isn't secret, two stores to keep in step, and it waits on OQ-06); a spreadsheet kept outside Polyphony (no Private scope to show).
+
+### D-73 Arpeggio does exact arithmetic on scores it is given; it judges nothing and fetches nothing [PROPOSED 2026-12-06; applies D-24, D-38, D-49]
+- A **Rubric** has Criteria and Must-haves. A **Judged criterion** has a weight (whole number 0 to 100) and a one-line meaning of a 5. A **Numeric criterion** maps one of the Option's whole numbers linearly from `zero_at` to `five_at` (which must differ), clamped, in either direction. A **Must-have** has an id and is a minimum Criterion score or a bound on a number.
+- **Criterion scores** are whole numbers 0 to 5, each with optional Evidence (a short quote) and a Guess flag, and say who set them (agent or person). A person's score wins over an agent's.
+- Every score is held as **Points**, whole hundredths 0 to 500: a Judged score is 100 × the score; a Numeric criterion's Points are floor(500 × (number − zero_at) / (five_at − zero_at)), clamped.
+- **Total** = Σ(weight · Points) / (5 · Σ weight), from 0 to 100, kept as an exact rational; a missing score counts as 0 and is listed. Display rounds to one decimal. Guesses count only on Criteria with weight above 0 and only on the score in effect.
+- **Tiers:** Passing (every Must-have met), Unknown (none failed, at least one has no data), Failing (any failed). A higher Tier always ranks above a lower one; within a Tier, higher Total, then fewer Guesses, then Option id.
+- All of this is `arpeggio-core`, pure Rust with property tests (ARP-0001). Every answer carries its **Rubric version**, the hash of the canonical Rubric.
+- No model runs in Arpeggio and it makes no outbound requests. The caller's model reads an Option and proposes scores.
+*Why:* rankings that are exact, explainable and reproducible from their inputs; an Option missing data can never outrank one that has it by accident; scoring by the caller's model costs Polyphony nothing and keeps injected text with nothing to act through. Whole numbers and rationals avoid float drift in comparisons.
+
+### D-74 Scoring consistency is measured and published [PROPOSED 2026-12-06]
+A scoring skill in the repo tells an agent how to score an Option against a Rubric (score, Evidence, Guess). An eval (ARP-0006) runs it on a synthetic sample, 20 runs per Option by default, and reports rank stability, Criterion agreement and Guess honesty against hand labels. Method, sample, runner, analysis and results are all in the repo. Live runs spend money, so they run only with an explicit live setting and Stephen's approval of the spend (D-13, D-20); dry runs are the default.
+*Why:* "agents can judge this reliably" should be a number anyone can check and rerun, including where it is weak.
+
+### D-75 Every public answer says Arpeggio is open source [DECIDED 2026-12-06 by Stephen; mechanics PROPOSED]
+*Stephen's requirement:* answers carry "This is open source. Please take a look if you're curious how this works."
+Every answer to a Public-scope call, including the NotFound for an unknown or private Board, carries a fixed `about` field holding exactly that sentence and a `source` field holding the repository's URL. Both are constants in code, fixed per deploy.
+*Why:* the code is half of what the showcase is for. A fixed sentence addressed to the person, with a link they can check, describes the data and gives no instruction to a model (B6, D-49's rule for Tonic's own words).

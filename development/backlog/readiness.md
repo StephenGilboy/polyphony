@@ -12,6 +12,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | 2 | CTR-0001 Counterpoint types - ids, Scopes, Tool manifests, contract version | PLAT-0002 merged |
 | 2 | PLAT-0003 Backlog lint, generated wave table | PLAT-0002 merged |
 | 2 | PLAT-0005 Open-source hygiene - disclosure policy and dependency updates | PLAT-0002 merged |
+| 3 | ARP-0001 Rubric and Ranking core - validation, exact scoring, must-haves, tiers, explanations and Board visibility | CTR-0001 merged |
 | 3 | CTR-0002 Scope claims, Ed25519 signing and verification | CTR-0001 merged |
 | 3 | INFRA-0002 Cloudflare infrastructure as code with OpenTofu, state in R2, drift check | PLAT-0002 and INFRA-0001 merged |
 | 3 | INFRA-0003 Environment config and naming for every Worker | PLAT-0002 and INFRA-0001 merged |
@@ -23,6 +24,11 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | 6 | MOT-0001 Echo - the stub Motif and Motif template | CTR-0003 merged |
 | 7 | CAD-0002 Cadence walking skeleton - MCP endpoint to Echo over a service binding | CTR-0003, MOT-0001, INFRA-0003, INFRA-0004 and INFRA-0005 merged |
 | 8 | OPS-0003 Live checks - smoke and attacker scenarios against a deployed environment | INFRA-0004, INFRA-0005 and CAD-0002 merged |
+| unplaced | ARP-0002 arpeggio-wasm and the TS binding the Worker uses | ARP-0001, CTR-0003 and MOT-0001 merged |
+| unplaced | ARP-0003 Arpeggio Worker - public Boards and try-your-own ranking under arpeggio:read | ARP-0002 and MOT-0001 merged |
+| unplaced | ARP-0004 The Owner's Tools - Boards, Rubrics, Options, scores, publishing and private reads | ARP-0003 and CTR-0005 (not yet written) merged |
+| unplaced | ARP-0005 Arpeggio behind Cadence on staging, deployed by the pipeline, with live checks | ARP-0004, CAD-0003 (not yet written), OPS-0003 and FER-0007 merged |
+| unplaced | ARP-0006 Scoring consistency eval - the scoring skill, a synthetic sample, 20 runs, published results | ARP-0003 merged |
 | unplaced | CAD-0006 Motif registry - a Durable Object and a scheduled probe | CTR-0007 and CAD-0002 merged |
 | unplaced | CAD-0007 Registry on the call path - fail fast and skip a failing manifest | CAD-0006 merged |
 | unplaced | CAD-0008 Cadence's own Tools - Motif status and the Owner's Disable | CAD-0007, CAD-0003 (not yet written), CTR-0005 (not yet written), CTR-0008 and FER-0009 merged |
@@ -43,17 +49,17 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | TON-0004 tonic.search - find items by words | TON-0001 and TON-0002 merged |
 | unplaced | TON-0005 Tonic behind Cadence on staging, deployed by the pipeline, with live checks | TON-0002, TON-0003, CAD-0003 (not yet written), CTR-0005 (not yet written) and OPS-0003 merged |
 | unplaced | TON-0006 Public GitHub projects feed | TON-0002 and TON-0005 merged |
-| planned | CAD-0003, CAD-0004, CAD-0005, CTR-0005, CTR-0006, FER-0001, FER-0002, FER-0003, FER-0004, FER-0005, FER-0006, JR-0001, JR-0002, JR-0003, OVT-0001, OVT-0002, OVT-0003 | story not yet written |
+| planned | CAD-0003, CAD-0004, CAD-0005, CTR-0005, CTR-0006, FER-0001, FER-0002, FER-0003, FER-0004, FER-0005, FER-0006, OVT-0001, OVT-0002, OVT-0003 | story not yet written |
 
 <!-- backlog-lint:end -->
 
-Beyond the table: CTR-0005 access policy, the FER epic (FER-0007..0010 already written), then CAD-0003..0005, TON, OVT and JR, written from the epic outlines.
+Beyond the table: CTR-0005 access policy, the FER epic (FER-0007..0010 already written), then CAD-0003..0005, TON, OVT and ARP, written from the epic outlines.
 
 At most two implementers at once (AGENTS.md), so waves 2 to 4 run two stories at a time; the INFRA stories touch no Counterpoint paths, so they fill the second slot while the Counterpoint chain runs one at a time.
 
 ## Why this order
 
-The first proposed order was Counterpoint, walking skeleton, token issuance and Fermata, Tonic, Overture, Job Ranker. The plan keeps that spine with four changes:
+The first proposed order was Counterpoint, walking skeleton, token issuance and Fermata, Tonic, Overture, Arpeggio. The plan keeps that spine with four changes:
 
 1. **Platform first (wave 0-1).** Agents are only as disciplined as the gate they must pass; without it the first stories would set conventions by accident.
 2. **Counterpoint is cut thin.** Only what the skeleton needs (types, claims, signing, call rules, WASM). Release tagging for private repos waits until a private Motif exists.

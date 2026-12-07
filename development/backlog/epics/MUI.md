@@ -25,7 +25,7 @@ Views add a boundary to `development/threat-model.md` (B11, added by CAD-0009 wh
 
 ## Likely users
 
-Tonic (a profile card) and Job Ranker (a ranked table with criteria) are the first real Motifs to want views; their own epics write those stories, starting from MUI-0001's template.
+Tonic (a profile card) and Arpeggio (a ranked table with criteria) are the first real Motifs to want views; their own epics write those stories, starting from MUI-0001's template.
 
 ## Not in this epic
 
