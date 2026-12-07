@@ -36,3 +36,20 @@ All are recorded with reasons in the plan's "Changes during build" section.
 - MCP discovery now spans up to three authorization-server URLs and two protected-resource URLs, and the issuer string must match exactly. That ties Fermata's issuer choice to the routes.
 - pnpm 12 refuses to finish an install with unapproved dependency build scripts. Setting them to `false` in `allowBuilds` is the explicit "no".
 - A `/*` route on a host with no real origin needs a proxied `AAAA 100::` placeholder record; without it, the route never runs.
+
+## Follow-up: the run's results, D-44 and OQ-08
+
+The `route-spike` run (GitHub Actions run 47720179951, 2026-12-07, approved by Stephen) passed every asserted case in all five layout and route-set combinations in 4 minutes, left the spike host empty, and found the zone's inventory identical before and after.
+
+- `FINDING.md`: Observed sections filled from the report (tables copied as printed), a summary of what the observed rows show and the run's limits, status set to done, recommendation and runbook updated.
+- `requirements/decisions.md`: D-44 [PROPOSED], the route table. It keeps the provisional recommendation (prefix routes, each Worker 404s anything it doesn't own) and adds what the run showed: each Worker refuses plain HTTP itself (Always Use HTTPS is off today and `http://` reaches the Worker), matches paths case-sensitively and treats an encoded slash as not its path, and answers `OPTIONS` and `HEAD`; the apex needs a proxied record that isn't Polyphony's; INFRA-0002 asserts the zone rules and settings the spike's token couldn't read.
+- `requirements/open-questions.md`: OQ-08 closed by D-44. `readiness.md` regenerated (INFRA-0001 no longer waits on OQ-08).
+- `.github/workflows/route-spike.yml` deleted, as planned. The `route-spike` environment and its secrets are removed after merge (`bootstrap.sh --remove --yes`, or the API); the CI token expires 2026-12-13 regardless.
+- This PR touches `requirements/`, so Stephen merges it. With it, acceptance line 3 is met and the story is done.
+- FU-025 (dependabot directory for the spike) was done in PR 3; it can be marked done the next time `followups.md` is edited.
+
+### Surprises (from the run)
+- Always Use HTTPS is off on the zone, and a route's Worker gets plain `http://` requests. A Worker can't rely on the zone to keep tokens off plain HTTP.
+- The edge normalizes `/%6Dcp`, `//mcp` and `/x/../mcp` before matching routes, but leaves `%2F` encoded, so `/mcp%2Fx` matches `/mcp*` and lands in Cadence as a path Cadence must refuse.
+- The apex has no DNS record yet. Routes on it won't run until something gives it a proxied record.
+- A token with Zone Read and DNS/Workers permissions still can't read URL normalization or the transform and redirect rulesets.

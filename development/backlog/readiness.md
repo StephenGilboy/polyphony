@@ -6,7 +6,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 
 | Wave | Story | Can start when |
 | --- | --- | --- |
-| 0 | INFRA-0001 Spike - can Polyphony's Workers own their paths on stephengilboy.com? (human-gated) | PLAT-0002, PLAT-0003 and PLAT-0005 merged; OQ-08 open |
+| 0 | INFRA-0001 Spike - can Polyphony's Workers own their paths on stephengilboy.com? (human-gated) | PLAT-0002, PLAT-0003 and PLAT-0005 merged |
 | 0 | PLAT-0001 Workspace, toolchain pins and licences | now; OQ-11 open |
 | 1 | PLAT-0002 The gate (check.sh) and CI on hosted runners | PLAT-0001 merged |
 | 2 | CTR-0001 Counterpoint types - ids, Scopes, Tool manifests, contract version | PLAT-0002 merged |

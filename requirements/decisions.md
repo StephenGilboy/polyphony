@@ -376,3 +376,27 @@ Stephen asked how Motifs come online and go offline safely, and whether a Motif 
 ### D-64 Motif health and views are part of the showcase [PROPOSED 2026-12-06]
 The first view is Cadence's own Motif status view (`cadence.motifs`), so the registry and the views prove each other: a visitor sees which public Motifs are up, and the Owner manages them from the same view. Echo's view is the template every Motif's view starts from (MUI-0001).
 *Why:* it shows the robustness and the lockdown working, which is what the project is for, without needing a real Motif's data first.
+
+## 2026-12-07 routes
+
+### D-44 Polyphony's route table: prefix routes, and each Worker refuses what it doesn't own [PROPOSED 2026-12-07; amends D-14's patterns, keeps its intent; closes OQ-08]
+INFRA-0001's run (2026-12-07, `infra/spikes/route-precedence/FINDING.md`) confirmed that a Workers route wins over a Custom Domain on the same host, that a more specific route wins over `HOST/*`, and that both hold for every pattern below. Polyphony's Workers therefore own their paths on the apex, and `mcp.stephengilboy.com` is not needed.
+- **Routes.** One table, with the host as its only variable (D-46: `stephengilboy.com` for production, `staging.stephengilboy.com` for staging):
+
+  | Worker | Routes | Paths it serves |
+  | --- | --- | --- |
+  | Cadence | `HOST/mcp*`, `HOST/.well-known/oauth-protected-resource/mcp*` | `/mcp`, `/mcp/...`, `/.well-known/oauth-protected-resource/mcp` |
+  | Fermata | `HOST/oauth*`, `HOST/.well-known/oauth-authorization-server*`, `HOST/.well-known/openid-configuration*` | its `/oauth/...` endpoints and authorization-server metadata, at the URLs its issuer implies |
+  | Overture | `HOST/connect*`, `HOST/chat*` | `/connect`, `/connect/...`, `/chat`, `/chat/...` |
+
+  Nothing else on the host is Polyphony's. Cadence doesn't claim the root `/.well-known/oauth-protected-resource`, which describes the whole host; MCP clients try the path-specific URL first.
+- **Prefix routes, not exact ones.** A route pattern matches the query string too, so the exact form (`/mcp` plus `/mcp/*`) sent `/mcp?x=1`, `/chat?x=1` and `/oauth` to the rest of the host in the run. The prefix form over-matches instead (`/mcpx` reached Cadence, `/chatter` Overture), which each Worker turns into a 404.
+- **Each Worker matches its paths exactly and answers 404 to anything else that reaches it**, including over-matches (`/mcpx`, `/chatter`) and encoded slashes (`/mcp%2Fx`, which the edge leaves encoded). Matching is case-sensitive, as the routes are (`/MCP` goes to the rest of the host). A behaviour test per Worker covers these spellings.
+- **Each Worker refuses plain HTTP itself.** The run showed `http://` requests reach the route's Worker, and Always Use HTTPS is off on the zone today. Cadence and Fermata answer plain HTTP with an error and never a redirect, since a bearer token or code may already have crossed in the clear; Overture redirects a plain-HTTP `GET` to HTTPS and refuses other methods. Always Use HTTPS on is a second layer: Stephen turns it on in the dashboard, and INFRA-0002 asserts it (D-47: zone settings are read and asserted, never changed).
+- **Every method follows the route**, so each Worker answers `OPTIONS` (CORS preflight) and `HEAD` for its own paths.
+- **Fermata's issuer sits inside its routes.** The routes cover the authorization-server metadata with and without an issuer path (`/.well-known/oauth-authorization-server/oauth`, `/oauth/.well-known/openid-configuration`), so the Fermata stories choose the issuer; the issuer it advertises must be identical to the one clients build the discovery URL from, and a test pins it.
+- **The host needs a proxied DNS record before any route on it runs.** The apex has none today. That record belongs to whatever serves the rest of the host, not to Polyphony (D-14); INFRA-0004's production deploy checks that the apex is proxied and stops with a clear message if it isn't. Staging's record is Polyphony's own (INFRA-0002).
+- **INFRA-0002's read-only check also asserts** that no transform, redirect or origin rule and no Page Rule touches Polyphony's paths, and reads URL normalization. The spike's token couldn't read those (HTTP 403 or 400); the run showed `/%6Dcp`, `//mcp` and `/x/../mcp` reaching Cadence today, so normalization happens before routing, but not which setting does it.
+- `workers_dev: false` and `preview_urls: false` on every Polyphony Worker, so the routed host is the only way in (as D-46).
+*Why:* the MCP URL is the token audience, so the routes must be settled before Fermata and Overture choose URLs. A lost request is a silent failure on someone else's server; an over-match is a loud 404 in our own code with a test behind it.
+*Alternatives:* the exact form (rejected: it silently drops requests with a query string and bare `/oauth`); `mcp.stephengilboy.com` for Cadence and Fermata (OQ-08's fallback, not needed: precedence works on the apex, and one host keeps the discovery URLs simple).
