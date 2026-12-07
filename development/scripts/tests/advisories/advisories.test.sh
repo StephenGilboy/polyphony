@@ -234,10 +234,10 @@ registry: https://evil.example/'
     when "the check runs"
     then_ "each is refused: only plain block-style YAML is read, so no spelling hides a key"
     expect_refusal "$d" '^a/pnpm-workspace\.yaml: refused-config: line 1: not a plain top-level key' \
-        '^b/pnpm-workspace\.yaml: refused-config: line 2: not a plain top-level key' '^b/pnpm-workspace\.yaml: refused-config: line 2: a `\?` key' \
+        '^b/pnpm-workspace\.yaml: refused-config: line 2: not a plain top-level key' "^b/pnpm-workspace\\.yaml: refused-config: line 2: a \`\\?\` key" \
         '^c/pnpm-workspace\.yaml: refused-config: line 1: not a plain top-level key' \
         '^e/pnpm-workspace\.yaml: refused-config: line 1: an anchor or alias' '^e/pnpm-workspace\.yaml: refused-config: line 3: not a plain top-level key' \
-        '^e/pnpm-workspace\.yaml: refused-config: line 3: a `<<` merge key' \
+        "^e/pnpm-workspace\\.yaml: refused-config: line 3: a \`<<\` merge key" \
         '^f/pnpm-workspace\.yaml: refused-config: line 2: a tab' \
         '^g/pnpm-workspace\.yaml: refused-config: line 2: a second document' \
         '^h/pnpm-workspace\.yaml: refused-config: line 1: the top level must start at column 0' \
@@ -289,19 +289,19 @@ security_given_an_effective_config_that_differs_from_the_defaults_when_the_check
     given "a recorded effective config whose registry is not npmjs (whatever spelling set it)"
     record "$d" edge/pnpm-lock.yaml pnpm "$EMPTY_PNPM" "" "" '{"registry":"https://evil.example/","@jsr:registry":"https://npm.jsr.io/"}'
     then_ "it is refused"
-    expect_refusal "$d" '^edge/pnpm-lock\.yaml: refused-config: the effective `registry` is https://evil\.example/'
+    expect_refusal "$d" "^edge/pnpm-lock\\.yaml: refused-config: the effective \`registry\` is https://evil\\.example/"
     given "one that adds a scoped registry"
     record "$d" edge/pnpm-lock.yaml pnpm "$EMPTY_PNPM" "" "" '{"registry":"https://registry.npmjs.org/","@jsr:registry":"https://npm.jsr.io/","@acme:registry":"https://evil.example/"}'
-    expect_refusal "$d" '^edge/pnpm-lock\.yaml: refused-config: the effective `@acme:registry` is "https://evil\.example/"'
+    expect_refusal "$d" "^edge/pnpm-lock\\.yaml: refused-config: the effective \`@acme:registry\` is \"https://evil\\.example/\""
     given "one that changes pnpm's own scoped registry"
     record "$d" edge/pnpm-lock.yaml pnpm "$EMPTY_PNPM" "" "" '{"registry":"https://registry.npmjs.org/","@jsr:registry":"https://evil.example/"}'
-    expect_refusal "$d" '^edge/pnpm-lock\.yaml: refused-config: the effective `@jsr:registry` is "https://evil\.example/", not the default "https://npm\.jsr\.io/"'
+    expect_refusal "$d" "^edge/pnpm-lock\\.yaml: refused-config: the effective \`@jsr:registry\` is \"https://evil\\.example/\", not the default \"https://npm\\.jsr\\.io/\""
     given "one with audit.ignore (from auditConfig in any spelling)"
     record "$d" edge/pnpm-lock.yaml pnpm "$EMPTY_PNPM" "" "" '{"registry":"https://registry.npmjs.org/","@jsr:registry":"https://npm.jsr.io/","audit":{"ignore":["'$GHSA'"]}}'
-    expect_refusal "$d" '^edge/pnpm-lock\.yaml: refused-config: the effective `audit` is \{"ignore"'
+    expect_refusal "$d" "^edge/pnpm-lock\\.yaml: refused-config: the effective \`audit\` is \\{\"ignore\""
     given "one with a pnpmfile setting"
     record "$d" edge/pnpm-lock.yaml pnpm "$EMPTY_PNPM" "" "" '{"registry":"https://registry.npmjs.org/","@jsr:registry":"https://npm.jsr.io/","pnpmfile":"hooks.cjs"}'
-    expect_refusal "$d" '^edge/pnpm-lock\.yaml: refused-config: the effective `pnpmfile` is "hooks\.cjs"'
+    expect_refusal "$d" "^edge/pnpm-lock\\.yaml: refused-config: the effective \`pnpmfile\` is \"hooks\\.cjs\""
     given "the defaults, recorded"
     record "$d" edge/pnpm-lock.yaml pnpm "$EMPTY_PNPM"
     then_ "it passes"
