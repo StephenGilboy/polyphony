@@ -12,16 +12,18 @@ paths:
   - GLOSSARY.md
 depends_on: [ANT-0002, MOT-0001]
 decisions: [D-02, D-04, D-06, D-10, D-17, D-27, D-30, D-32, D-35, D-38, D-75, D-90, D-91, D-92, D-95, D-97, D-99]
-blocked_by_oq: [OQ-17, OQ-18]
+blocked_by_oq: []
 acceptance:
   - "The Tool manifest is built in the domain from code: antiphon.intake, antiphon.send and antiphon.my_messages, each requiring antiphon:send, each with a closed input schema"
   - "Given a partial Message, when antiphon.intake is called, then the Categories a sender may pick and the gaps come back, and nothing is written anywhere"
-  - "Given a complete Message and a client that declares elicitation form support, when antiphon.send is called, then it returns an elicitation request showing the Message exactly as it will be delivered; on accept it stores the Message as confirmed; on decline or cancel it stores nothing and says so"
+  - "Given a complete Message and a request whose _meta io.modelcontextprotocol/clientCapabilities declares elicitation (an empty object meaning form), when antiphon.send is called, then it returns an InputRequiredResult with a form-mode elicitation/create: the Message's fields as a flat, pre-filled form of strings and enums with no clickable links, and a signed requestState"
+  - "Given the retried call with an accept, when received, then the accepted content (which the person may have edited) is checked again by antiphon-core and stored as confirmed; on decline or cancel nothing is stored and the answer says so"
   - "Given a complete Message and a client without elicitation, when antiphon.send is called, then it stores the Message as unconfirmed"
   - "Given a stored Message, when antiphon.send returns, then the answer is the fixed acknowledgement with the Message reference and the open-source line, and holds no Category, Tag, Priority or summary"
   - "Given a stored Message, when it is stored, then a Triage job is put on the Queue with its reference only"
   - "Given claims with the reserved chat Subject, when antiphon.send stores a Message, then it is marked unverified"
   - "Given a sender with Messages, when antiphon.my_messages is called, then only that Subject's Messages come back, each with reference, sent time and state (received, read, handled)"
+  - "Given a chat send (reserved chat Subject with a hashed chat session id), when stored, then limits and duplicate detection are keyed by the session id, not the shared Subject"
   - "Given a duplicate Message within the window, when sent, then the existing Message's count rises, no new Triage job is queued, and the answer is the same acknowledgement with the existing reference"
   - "The D1 schema and migrations for Messages, Triage results, Notifications, Known and Blocked senders and the Vocabulary are created here; every Message row is keyed by the sender's SubjectId"
   - "wrangler.jsonc has workers_dev false, no routes, one D1 binding, one Queue producer, and rate-limit bindings whose numbers come from config outside the repo"
@@ -36,13 +38,17 @@ security:
   - "Given Message text that tells a model to call another Tool, reveal data or mark the sender Known, when stored and returned to its sender, then it appears only as a JSON string value, and Antiphon's own text never addresses a model (B6)"
   - "Given SQL metacharacters in any field, when stored, then every statement is parameterised and the text is stored as given"
   - "Given D1 or the Queue unavailable, when antiphon.send is called, then an internal error comes back, nothing is half-stored, and intake still works"
-  - "Given an elicitation response whose content differs from the Message it was asked about, or that arrives without the request state the Worker issued, or for another Subject, when received, then it is refused and nothing is stored"
+  - "Given an elicitation response without the requestState the Worker issued, with a tampered or expired one, one issued to another Subject, or one already used, when received, then it is refused and nothing is stored, so a replay never stores twice"
+  - "Given an accepted form whose content was edited into something invalid (refused characters, over a limit, unknown field), when received, then it is refused like a direct send"
+  - "Given the shared chat Subject, when antiphon.my_messages is called, then it is refused, so no chat visitor sees another's Messages"
+  - "Given two chat visitors sending the same text, when stored, then they are two Messages, not one duplicate"
+  - "Given a reply contact, when any log line or error is written, then it holds no part of it (redaction test, D-95)"
   - "Given a Tool name not in the manifest, including the Owner's Tools, when called with only antiphon:send, then it is refused"
 tasks:
   - start from the Motif template (MOT-0001); the claim check is unchanged
   - D1 schema and migrations
   - src/domain - manifest, argument schemas, answer builders, acknowledgement and about constants
-  - src/shell - WorkerEntrypoint manifest() and call(), elicitation round trip (if FU-090 has landed; otherwise unconfirmed only, with the round trip behind a test), D1 writes, Queue send, rate limits, the log line
+  - src/shell - WorkerEntrypoint manifest() and call(), elicitation round trip with the HMAC requestState (key a Worker secret) and a used-state record (if FU-090 has landed; otherwise unconfirmed only, with the round trip behind a test), D1 writes, Queue send, rate limits, the log line
   - synthetic fixtures - a synthetic Vocabulary, Messages from three synthetic Subjects
 ---
 
@@ -51,7 +57,7 @@ Let anyone connected with the Public scope tell Stephen what they want in a few 
 
 ## Notes
 - If Cadence can't pass elicitation through yet (FU-090), build the round trip against a test client and ship with every Message unconfirmed; the caps make that safe.
-- OQ-17 and OQ-18 have defaults (D-97, D-95); build to them.
+- OQ-17 and OQ-18 have defaults (D-97, D-95); build to them; an answer from Stephen changes the plan, not the start.
 - Chat sends arrive through Overture's `PublicChat` entrypoint with its reserved chat Subject (D-82, proposed in the Overture planning); the survey checks how that landed.
 
 ## Out of scope

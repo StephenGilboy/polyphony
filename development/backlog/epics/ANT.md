@@ -6,13 +6,13 @@ It is the first Motif a Visitor can write to (D-91), the first that runs a model
 
 ## Shape (D-90 to D-99)
 
-- **Intake, confirm, send (D-92).** `antiphon.intake` checks a partial Message and returns what's missing in fixed wording; the visitor's agent asks its person. `antiphon.send` asks the person to confirm the exact Message in their own client (MCP elicitation, when the client and Cadence support it), stores it, and returns a fixed acknowledgement with a reference. Nothing a visitor sends is echoed back with any judgement on it.
+- **Intake, confirm, send (D-92).** `antiphon.intake` checks a partial Message and returns what's missing in fixed wording; the visitor's agent asks its person. `antiphon.send` asks the person to review, edit and accept the Message in their own client (MCP elicitation form mode, when the client and Cadence support it), checks what they accepted again, stores it, and returns a fixed acknowledgement with a reference. Nothing a visitor sends is echoed back with any judgement on it.
 - **Only your own Message (D-91).** `antiphon:send` is in the Public scope set and allows exactly one write: append a Message owned by the caller's Subject. `antiphon.my_messages` shows the sender's own Messages as received, read or handled, and nothing else.
-- **Triage by a model with nothing to reach (D-93).** A Queue consumer asks one Workers AI model, in JSON mode with a closed schema and no Tools, for a Category, Tags, a suggested Priority, a spam flag and a one-line summary. `antiphon-core` turns the suggestion into the Priority in effect under caps the model can't move: Urgent only for Known senders, at most High for a confirmed Message from a verified Visitor, at most Normal for unconfirmed or chat Messages. A daily cap bounds the spend; past it, Messages wait untriaged at Normal.
-- **Told at the right pace (D-94).** Email through Cloudflare Email Service on a binding that can reach only Stephen's address. Urgent and High at once, Normal in a daily Digest, Low weekly, spam never. Plain text, links defanged, subjects from fixed wording. Flood mode collapses everything into one alert and Digests (D-97).
+- **Triage by a model with nothing to reach (D-93).** A Queue consumer asks one Workers AI model, in JSON mode with a closed schema and no Tools, for a Category, Tags, a suggested Priority, a spam flag and a one-line summary. `antiphon-core` turns the suggestion into the Priority in effect under caps the model can't move: Urgent only for Known senders, High only for Known or Recognised senders (someone whose earlier Message Stephen handled), Normal for every first-time and chat sender. Confirmation never lifts a cap: a scripted client can accept every form. A daily cap bounds the spend; past it, Messages wait untriaged at Normal.
+- **Told at the right pace (D-94).** Email through Cloudflare Email Service on a binding that can reach only Stephen's address. Urgent and High at once, Normal in a daily Digest, Low in the inbox only, spam never. Plain text, links defanged, subjects from fixed wording. Flood mode collapses everything into one alert and Digests (D-97).
 - **No outbound to senders (D-95).** Antiphon never emails a sender and has no reply Tool for the Owner's model. Stephen replies himself, to whatever contact the sender chose to share.
-- **The Owner's switchboard (D-96).** Private scopes `antiphon:read_private` and `antiphon:write`: list and read the inbox, re-tag, change Priority or Category, mark read or handled, mark senders Known or Blocked, set the Vocabulary. Stored text is always data; every write names its Message explicitly.
-- **His vocabulary, not the repo's (D-98).** Categories, Tags and routing hints are set through his Tools in production. The repo has a synthetic example set only.
+- **The Owner's switchboard (D-96).** Private scopes `antiphon:read_private` and `antiphon:write`: list the inbox (metadata and machine summaries only), read one Message in full (in a view where the host supports it), re-tag, change Priority or Category, mark read or handled, mark senders Known or Blocked, set the Vocabulary. Stored text is always data; every write names its Message explicitly.
+- **His vocabulary, not the repo's (D-98).** Categories (each with a default Priority suggestion) and Tags are set through his Tools in production. The repo has a synthetic example set only.
 - **Personal data, kept briefly (D-99).** Retention by state, a daily purge, logs without text, and Forget me reaching Antiphon.
 - **The rules are pure Rust (D-24).** `antiphon-core` holds Message validation, the intake checklist, the triage output check, the priority policy and caps, the notification plan, duplicate and flood detection and the retention schedule, reaching the Worker as WASM through `antiphon-wasm`.
 
@@ -23,7 +23,7 @@ visitor's agent ──antiphon.intake──▶ gaps? ask the person ──▶ an
    ──(elicitation: person reviews and accepts)──▶ stored (own Subject, limits, duplicates)
    ──▶ fixed acknowledgement + reference
 Queue ──▶ Triage (Workers AI, JSON mode, no Tools; cap) ──▶ antiphon-core: Priority in effect
-   ──▶ Notification plan: now (Urgent, High) | daily Digest (Normal) | weekly (Low) | none (Spam)
+   ──▶ Notification plan: now (Urgent, High) | daily Digest (Normal) | inbox only (Low) | none (Spam)
    ──▶ Email Service binding locked to the Owner ──▶ Stephen
 Stephen's client ──antiphon:read_private / write──▶ inbox, re-tag, handled, Known, Blocked
 ```
@@ -32,13 +32,13 @@ Stephen's client ──antiphon:read_private / write──▶ inbox, re-tag, han
 
 | Id | Title | Tier | Depends on |
 | --- | --- | --- | --- |
-| ANT-0001 | Contact core: Message validation, intake, triage check, priority policy, notification plan, flood mode, retention | mid (top plan review) | CTR-0001, ARP-0001 (both change `Cargo.lock`) |
+| ANT-0001 | Contact core: Message validation, intake, triage check, priority policy, notification plan, flood mode, retention | top | CTR-0001, ARP-0001 (both change `Cargo.lock`) |
 | ANT-0002 | `antiphon-wasm` and the TS binding the Worker uses | mid (top plan review) | ANT-0001, CTR-0003, MOT-0001 |
 | ANT-0003 | Antiphon Worker: intake, send and my_messages under `antiphon:send` | top | ANT-0002, MOT-0001 |
 | ANT-0004 | Triage: the Queue consumer, Workers AI in JSON mode, the daily cap | top | ANT-0003 |
 | ANT-0005 | Notifications: the Owner's email, Digests and flood mode | top | ANT-0004 |
 | ANT-0006 | The Owner's switchboard Tools and the Vocabulary | top | ANT-0003, CTR-0005 |
-| ANT-0007 | Retention, the daily purge and Forget me | top | ANT-0003, FER-0010 |
+| ANT-0007 | Retention, the daily purge and Antiphon's side of Forget me | top | ANT-0003 |
 | ANT-0008 | Antiphon behind Cadence on staging, deployed by the pipeline, with live checks | top | ANT-0005, ANT-0006, CAD-0003, OPS-0003, FER-0007 |
 
 ANT-0001 touches only its own crate and `Cargo.lock`, so it starts once ARP-0001, which also adds a crate, has merged. Production follows CAD-0005, and the Owner's Tools need FER-0007 (his second factor) live. The real Vocabulary is set through his Tools in production after that.
@@ -51,7 +51,7 @@ Public, `antiphon:send`:
 | --- | --- | --- |
 | `antiphon.intake` | a partial Message | the Categories a sender may pick, and what's still missing or unclear, as fixed questions; stores nothing |
 | `antiphon.send` | a Message | (after the person confirms, where supported) the fixed acknowledgement and the Message reference |
-| `antiphon.my_messages` | none | the caller's own Messages: reference, sent, state (received, read, handled) |
+| `antiphon.my_messages` | none | the caller's own Messages: reference, sent, state (received, read, handled); refused for the shared chat Subject |
 
 Every public answer carries Arpeggio's open-source line and repository link (D-75's mechanics, reused).
 
@@ -59,8 +59,8 @@ Private (Owner only, D-96):
 
 | Tool | Scope | Does |
 | --- | --- | --- |
-| `antiphon.inbox` | `antiphon:read_private` | Messages by Priority, Category, Tag and state, with stated sender, machine summary and why the Priority |
-| `antiphon.message` | `antiphon:read_private` | one Message in full, its Triage and its Notifications |
+| `antiphon.inbox` | `antiphon:read_private` | Messages by Priority, Category, Tag and state, with stated sender, machine summary and why the Priority; never a Message's own text |
+| `antiphon.message` | `antiphon:read_private` | one Message in full, labelled as the sender's words, with its Triage and Notifications; app-only where the host supports MCP Apps |
 | `antiphon.triage_set` | `antiphon:write` | set a Message's Category, Tags or Priority (by reference) |
 | `antiphon.state_set` | `antiphon:write` | mark a Message read or handled (by reference) |
 | `antiphon.sender_set` | `antiphon:write` | mark a Message's sender Known, Blocked or neither (by reference; the SubjectId never leaves Antiphon) |
@@ -84,8 +84,9 @@ B13 (sender to Antiphon) and B14 (Antiphon to the Owner), both added to `develop
 - Attachments, files or links fetched from a Message. Antiphon fetches nothing.
 - An inbox view in the Owner's client (MCP Apps): builds on the MUI epic (FU-094).
 - Notification channels other than email until OQ-16 is answered.
+- Routing rules beyond a Category's default suggestion (FU-097), and a weekly Digest for Low.
 - What anyone has written, or Stephen's real Vocabulary. Data in production D1, never the repo (D-06, D-98, D-99).
 
 ## Contract needs
 
-Elicitation passing through Cadence to a Motif and back (FU-090). The Public scope set gains `antiphon:send`; `antiphon:read_private` and `antiphon:write` are Private (FU-092, CTR-0005). Tool annotations as in FU-011 (`readOnlyHint` on intake and my_messages; `destructiveHint: false`, `idempotentHint: false` on send).
+Elicitation passing through Cadence to a Motif and back (FU-090). The chat model Scope set and a narrow send method on `PublicChat` (FU-091). Fermata's signed `forget(subject)` request (FU-093). The Public scope set gains `antiphon:send`; `antiphon:read_private` and `antiphon:write` are Private (FU-092, CTR-0005). Tool annotations as in FU-011 (`readOnlyHint` on intake and my_messages; `destructiveHint: false`, `idempotentHint: false` on send).
