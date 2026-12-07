@@ -53,3 +53,18 @@ FU-150 (INFRA-0004's credentials and deploy outputs), FU-151 (Stephen's read-onl
 - `prevent_destroy` on the application makes `tofu test`'s `apply` runs fail at cleanup, so the module tests plan only.
 - `@cloudflare/workers-oauth-provider` 1.4.0 requires `resourceMetadata.resource` as an absolute HTTPS URL at construction, so the probe builds its provider per origin at request time.
 - pnpm 12 asks to approve "skills" that the OAuth library ships; the spike denies them.
+
+## Code review
+
+### Round 1: CHANGES (2026-12-07)
+Reviewed cecd819 against main d8a9cb9: the story, the plan (with "Changes during build" and both plan reviews), the PR notes and the full diff. Ran: backlog lint (clean); `changed-scope.py` (every path in scope); gate steps `shellcheck`, `infra` (static checks, every root's validate, the access module's 12 `tofu test` runs, both probe-kit suites) and `secrets`, all green; `infra.test.sh` (31 passed); the infra unit tests (100 passed). The `tools` step can't fetch Chromium here (proxy 403); CI `check` passed on cecd819. Mutations, each caught: dropping the any-valid-token rule, the group walk or the expiry window in `access-assert.mjs`; letting another token's generation allow a replace in `plan-summary.mjs`; dropping the Managed OAuth rule in `static-checks.mjs`; dropping the tag `require` and enabling the canary in the module. A real `tofu` plan shows a `terraform_data` input change is an `update` and the triggered token is `create,delete`, which `plan-summary.mjs` reads as `replace`, so the renewal rule matches what tofu produces. The plan was followed, and each deviation is recorded with a reason. No lint weakened, no test skipped, no secret, email, account id or private link in the diff. No Copilot comments on #37.
+
+`.github/dependabot.yml`: fine. One additive line, required by the hygiene suite's lockfile rule, recorded in the plan (change 9) and the story's `paths:`, with INFRA-0001's spike as precedent. No open branch touches that file.
+
+BLOCKING
+1. `development/scripts/infra/lib/access-assert.mjs:104,110` (and `:118`): every staging plan prints, as a non-failing report line, the name and id of every other Access application on the shared account that has an application-only policy. INFRA-0004 runs these plans in a public repo's Actions logs, so the names of unrelated applications would be published on every run (D-06). Fix: report lines give a count, for example "2 other applications have application-only policies (FU-159)". Keep the name only on a FAIL line, which the acceptance requires, and apply the same rule to line 118. Update the unit test at `access.test.mjs:113` (and `:105`).
+
+Non-blocking
+- Runbook step 3 under "A leaked secret": a dashboard rotation already moves the account's `client_secret_version`, so the `--leaked` PR (committed value + 1) may rotate again or match. Say to set `access_secret_versions` to the account's value, and add this to FU-153's leak drill.
+- `renewalsFromPlan` treats any change to a token (for example toggling `disabled`) as a renewal, which mutes the warning on that PR plan. This is harmless while it only warns.
+- The `access_strict_service_token_auth` output has no description.
