@@ -115,16 +115,22 @@ Overture's words (D-31, D-80 to D-89).
 | **Message** | `Message`, `MessageRef` | What a sender wants Stephen to know: free text, their stated name and optional organisation and role, a Category they picked, any timing, and an optional Reply contact. Owned by the sender's Subject. Its reference is random and is what the sender and the Owner use to name it. |
 | **Sender** | `SubjectId` | The Subject that sent a Message: a verified Visitor, or the reserved chat Subject for chat sends. |
 | **Stated** | `Stated<T>` | A value the sender typed about themselves (name, organisation, role). Always shown labelled as stated, never as fact. |
-| **Intake** | `antiphon.intake`, `IntakeGaps` | Checking a partial Message and returning, in fixed wording, what is still missing or unclear. Stores nothing. |
+| **Intake** | `antiphon.intake`, `IntakeGaps` | Checking a partial Message and returning what is still missing: first the Categories to choose from, then the chosen Category's Intake form and its open Fields. Stores nothing. |
 | **Confirmed** | `Confirmation` | A Message the sender accepted (and may have edited) in their own client's elicitation form before it was stored (D-92). Otherwise `unconfirmed`. Shown to the Owner; never raises a Priority cap. |
 | **Unverified** | | A Message sent through the chat, whose sender gave no email (D-97). |
 | **Acknowledgement** | `ACK` | The fixed answer to a send: delivered, its reference, Stephen reads every Message, no reply time promised. |
 | **Reply contact** | `ReplyContact` | How the sender asks to be answered: an email address or an https link they chose to share. Unverified. Antiphon never sends to it (D-95). |
 | **Triage** | `Triage`, `TriageSuggestion` | Working out a Message's Category, Tags, suggested Priority, spam likelihood and machine summary. The model suggests; `antiphon-core` decides (D-93). |
 | **Untriaged** | `TriageState::Untriaged` | A Message whose Triage failed or wasn't run (cap reached, schema miss). Delivered at Normal. |
-| **Category** | `Category` | What kind of Message it is, from the Owner's Vocabulary. One per Message. |
+| **Category** | `Category` | What kind of Message it is, from the Owner's Vocabulary. One per Message. Each has its own Intake form and Closing line (D-100). |
+| **Intake form** | `IntakeForm` | A Category's Fields: what Antiphon asks for once it knows the reason. Defined by the Owner, checked in Rust, never in the repo (D-100). |
+| **Field** | `Field`, `FieldId` | One question on an Intake form: label, Field kind, required or not, a one-line hint. |
+| **Field kind** | `FieldKind` | The closed set of answer types a Field may take, each a flat primitive MCP form elicitation can render: short text, long text, whole number, money range, date, choice, several choices, https link, yes or no. |
+| **Answers** | `Answers` | A Message's checked values, Field id to value, with the form revision they were given against. |
+| **Closing line** | `ClosingLine` | The Owner's fixed sentence per Category, returned with the Acknowledgement, e.g. "If it's a good fit, Stephen will be in touch." |
+| **Fit hint** | `FitHint` | An Owner rule on a Field's answer that adds a Tag and may raise the suggested Priority, never above the cap (D-101). |
 | **Tag** | `Tag` | A finer label from the Owner's Vocabulary. A few per Message. |
-| **Vocabulary** | `Vocabulary` | The Owner's Categories (each with a default Priority suggestion) and Tags; set through his Tools, never in the repo (D-98). |
+| **Vocabulary** | `Vocabulary` | The Owner's Categories (each with a default Priority suggestion, an Intake form, a Closing line and Fit hints) and Tags; set through his Tools, never in the repo (D-98, D-100). |
 | **Priority** | `Priority` | Urgent, High, Normal or Low, plus Spam. Decides how soon the Owner hears. The Priority in effect is the suggestion after the caps (D-93). |
 | **Priority cap** | `priority_cap` | The highest Priority a Message can have given facts Triage can't change: Known, Recognised or Blocked sender, chat, flood mode. Nothing lifts a Priority above it. |
 | **Known sender** | `KnownSender` | A Subject the Owner has marked as someone he knows; only their Messages can be Urgent. |

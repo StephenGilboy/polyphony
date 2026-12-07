@@ -1,0 +1,438 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Board",
+  "description": "One decision: a Rubric with its Options and scores, a title, a summary, a\nrevision and a Visibility, owned by one Subject. Obtained only from\n`check_board`.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "description": "The Board's id.",
+      "$ref": "#/$defs/BoardId"
+    },
+    "options": {
+      "description": "What is being ranked, with notes.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/BoardOption"
+      }
+    },
+    "owner": {
+      "description": "The Subject that owns it.",
+      "$ref": "#/$defs/SubjectId"
+    },
+    "revision": {
+      "description": "How many times it has been changed.",
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "rubric": {
+      "description": "What matters.",
+      "$ref": "#/$defs/Rubric"
+    },
+    "summary": {
+      "description": "Its summary.",
+      "type": "string",
+      "maxLength": 1000,
+      "minLength": 1
+    },
+    "title": {
+      "description": "Its title.",
+      "type": "string",
+      "maxLength": 120,
+      "minLength": 1
+    },
+    "visibility": {
+      "description": "Public or private.",
+      "$ref": "#/$defs/Visibility"
+    }
+  },
+  "required": [
+    "id",
+    "owner",
+    "title",
+    "summary",
+    "visibility",
+    "revision",
+    "rubric",
+    "options"
+  ],
+  "$defs": {
+    "BoardId": {
+      "type": "string",
+      "maxLength": 32,
+      "minLength": 32,
+      "pattern": "^[0-9a-f]{32}$"
+    },
+    "BoardOption": {
+      "description": "An Option on a Board, with the Owner's notes.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "The Option's id.",
+          "$ref": "#/$defs/OptionId"
+        },
+        "label": {
+          "description": "What the Option is called.",
+          "type": "string",
+          "maxLength": 120,
+          "minLength": 1
+        },
+        "link": {
+          "description": "Where it can be seen.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Link"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "notes": {
+          "description": "The Owner's notes. Never in the Public view.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 2000,
+          "minLength": 1
+        },
+        "numbers": {
+          "description": "Its whole numbers, by name, in the unit the Rubric chooses.",
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^[a-z][a-z0-9_]{0,31}$": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        },
+        "scores": {
+          "description": "Its Criterion scores.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CriterionScore"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "numbers",
+        "scores"
+      ]
+    },
+    "Criterion": {
+      "description": "One thing that matters, with a weight: Judged or Numeric.",
+      "oneOf": [
+        {
+          "description": "Scored 0 to 5 by the caller's model or a person.",
+          "type": "object",
+          "properties": {
+            "five_means": {
+              "description": "What a 5 means, in one line.",
+              "type": "string",
+              "maxLength": 200,
+              "minLength": 1
+            },
+            "id": {
+              "description": "The Criterion's id.",
+              "$ref": "#/$defs/CriterionId"
+            },
+            "kind": {
+              "type": "string",
+              "const": "judged"
+            },
+            "label": {
+              "description": "What the Criterion is called.",
+              "type": "string",
+              "maxLength": 120,
+              "minLength": 1
+            },
+            "weight": {
+              "description": "How much it counts, 0 to 100.",
+              "$ref": "#/$defs/Weight"
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "label",
+            "weight",
+            "five_means"
+          ]
+        },
+        {
+          "description": "Computed from one of the Option's numbers; never judged.",
+          "type": "object",
+          "properties": {
+            "five_at": {
+              "description": "The number that scores 500 Points (a 5). Lower than `zero_at` when\nlower is better.",
+              "type": "integer",
+              "format": "int64"
+            },
+            "id": {
+              "description": "The Criterion's id.",
+              "$ref": "#/$defs/CriterionId"
+            },
+            "kind": {
+              "type": "string",
+              "const": "numeric"
+            },
+            "label": {
+              "description": "What the Criterion is called.",
+              "type": "string",
+              "maxLength": 120,
+              "minLength": 1
+            },
+            "number": {
+              "description": "Which of the Option's numbers it reads.",
+              "$ref": "#/$defs/NumberName"
+            },
+            "weight": {
+              "description": "How much it counts, 0 to 100.",
+              "$ref": "#/$defs/Weight"
+            },
+            "zero_at": {
+              "description": "The number that scores 0 Points.",
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "label",
+            "weight",
+            "number",
+            "zero_at",
+            "five_at"
+          ]
+        }
+      ]
+    },
+    "CriterionId": {
+      "type": "string",
+      "maxLength": 32,
+      "minLength": 1,
+      "pattern": "^[a-z][a-z0-9_]{0,31}$"
+    },
+    "CriterionScore": {
+      "description": "A score from 0 to 5 for one Option and one Judged criterion.",
+      "type": "object",
+      "properties": {
+        "criterion": {
+          "description": "The Criterion.",
+          "$ref": "#/$defs/CriterionId"
+        },
+        "evidence": {
+          "description": "A short quote from the Option's own text that backs the score.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 300,
+          "minLength": 1
+        },
+        "guess": {
+          "description": "Whether the setter marks this score as a Guess: not backed by the\nOption's own text.",
+          "type": "boolean"
+        },
+        "score": {
+          "description": "The score, 0 to 5.",
+          "$ref": "#/$defs/Score"
+        },
+        "set_by": {
+          "description": "Who gave it.",
+          "$ref": "#/$defs/SetBy"
+        }
+      },
+      "required": [
+        "criterion",
+        "score",
+        "guess",
+        "set_by"
+      ]
+    },
+    "Link": {
+      "type": "string",
+      "maxLength": 2048,
+      "pattern": "^https://[^@/?#]+([/?#].*)?$"
+    },
+    "MustHave": {
+      "description": "A rule an Option must meet. It decides the Tier, never the Total.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "The Must-have's id.",
+          "$ref": "#/$defs/MustHaveId"
+        }
+      },
+      "oneOf": [
+        {
+          "description": "The Criterion's Points are at least 100 × `min`.",
+          "type": "object",
+          "properties": {
+            "criterion": {
+              "description": "The Criterion.",
+              "$ref": "#/$defs/CriterionId"
+            },
+            "kind": {
+              "type": "string",
+              "const": "min_score"
+            },
+            "min": {
+              "description": "The lowest score that meets it.",
+              "$ref": "#/$defs/Score"
+            }
+          },
+          "required": [
+            "kind",
+            "criterion",
+            "min"
+          ]
+        },
+        {
+          "description": "The Option's number is at least `value`.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "at_least"
+            },
+            "number": {
+              "description": "The number.",
+              "$ref": "#/$defs/NumberName"
+            },
+            "value": {
+              "description": "The lowest value that meets it.",
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "required": [
+            "kind",
+            "number",
+            "value"
+          ]
+        },
+        {
+          "description": "The Option's number is at most `value`.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "at_most"
+            },
+            "number": {
+              "description": "The number.",
+              "$ref": "#/$defs/NumberName"
+            },
+            "value": {
+              "description": "The highest value that meets it.",
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "required": [
+            "kind",
+            "number",
+            "value"
+          ]
+        }
+      ],
+      "required": [
+        "id"
+      ]
+    },
+    "MustHaveId": {
+      "type": "string",
+      "maxLength": 32,
+      "minLength": 1,
+      "pattern": "^[a-z][a-z0-9_]{0,31}$"
+    },
+    "NumberName": {
+      "type": "string",
+      "maxLength": 32,
+      "minLength": 1,
+      "pattern": "^[a-z][a-z0-9_]{0,31}$"
+    },
+    "OptionId": {
+      "type": "string",
+      "maxLength": 32,
+      "minLength": 1,
+      "pattern": "^[a-z][a-z0-9_]{0,31}$"
+    },
+    "Rubric": {
+      "description": "What matters, written down: Criteria with weights, and Must-haves, each\nsorted by id. At least one weight is above 0, and no Numeric criterion has\n`zero_at` equal to `five_at`, so nothing divides by zero.\nObtained only from `check_rubric` or `check_board`.",
+      "type": "object",
+      "properties": {
+        "criteria": {
+          "description": "The Criteria, sorted by id.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Criterion"
+          }
+        },
+        "must_haves": {
+          "description": "The Must-haves, sorted by id.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MustHave"
+          }
+        }
+      },
+      "required": [
+        "criteria",
+        "must_haves"
+      ]
+    },
+    "Score": {
+      "type": "integer",
+      "maximum": 5,
+      "minimum": 0
+    },
+    "SetBy": {
+      "description": "Who gave a Criterion score, as the caller declares it.",
+      "oneOf": [
+        {
+          "description": "The caller's model proposed it.",
+          "type": "string",
+          "const": "agent"
+        },
+        {
+          "description": "A person gave it. A person's score is the one in effect.",
+          "type": "string",
+          "const": "person"
+        }
+      ]
+    },
+    "SubjectId": {
+      "type": "string",
+      "maxLength": 43,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"
+    },
+    "Visibility": {
+      "description": "Whether a Board is public (any Visitor may read its Public view) or\nprivate (only the Owner sees it).",
+      "oneOf": [
+        {
+          "description": "Anyone with `arpeggio:read` sees the Public view.",
+          "type": "string",
+          "const": "public"
+        },
+        {
+          "description": "Only the Owner sees it.",
+          "type": "string",
+          "const": "private"
+        }
+      ]
+    },
+    "Weight": {
+      "type": "integer",
+      "maximum": 100,
+      "minimum": 0
+    }
+  }
+}
