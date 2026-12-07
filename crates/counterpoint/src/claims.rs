@@ -328,8 +328,7 @@ pub(crate) struct RawScopeClaims {
     /// The Scopes: at least one, sorted ascending, each once.
     #[schemars(with = "ScopeSet")]
     scopes: Vec<String>,
-    /// Who the call is for: a SubjectId, or exactly `chat` for the chat
-    /// Subject.
+    /// Who the call is for.
     #[schemars(with = "Subject")]
     subject: String,
 }

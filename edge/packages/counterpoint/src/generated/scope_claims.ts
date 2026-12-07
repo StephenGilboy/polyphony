@@ -39,8 +39,7 @@ export interface ScopeClaims {
   request: string;
   scopes: ScopeSet;
   /**
-   * Who the call is for: a SubjectId, or exactly `chat` for the chat
-   * Subject.
+   * Who the call is for.
    */
   subject: SubjectId | "chat";
 }

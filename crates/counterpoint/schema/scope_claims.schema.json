@@ -33,7 +33,7 @@
       "$ref": "#/$defs/ScopeSet"
     },
     "subject": {
-      "description": "Who the call is for: a SubjectId, or exactly `chat` for the chat\nSubject.",
+      "description": "Who the call is for.",
       "$ref": "#/$defs/Subject"
     }
   },
