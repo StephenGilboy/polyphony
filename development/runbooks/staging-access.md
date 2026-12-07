@@ -44,7 +44,7 @@ Cloudflare may disable a token whose secret is reported as leaked and refuses to
 3. If the PR can't wait, rotate in the dashboard, then open the matching `--leaked` PR at once so the drift check goes green again.
 4. Then the Owner re-reads his pair, and CI picks its new secret up on its next run.
 
-To switch a token off without rotating it (for example the owner token while it is unused), set `enabled = false` for it in a PR; that is not the response to a leak.
+To switch a token off without rotating it (for example the owner token while it is unused), add it to `access_disabled_tokens` in `infra/roots/staging/terraform.tfvars` in a PR; that is not the response to a leak.
 
 ## The probe (OQ-14)
 

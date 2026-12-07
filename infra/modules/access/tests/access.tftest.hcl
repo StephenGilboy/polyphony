@@ -178,6 +178,18 @@ run "the_tokens_are_tagged_named_and_expire" {
   }
 }
 
+run "a_live_token_can_be_switched_off_without_rotating_it" {
+  command = plan
+  variables {
+    disabled = ["owner"]
+  }
+
+  assert {
+    condition     = cloudflare_zero_trust_access_service_token.this["owner"].enabled == false && cloudflare_zero_trust_access_service_token.this["ci"].enabled
+    error_message = "only the listed token is off"
+  }
+}
+
 run "a_forever_token_is_refused" {
   command = plan
   variables {

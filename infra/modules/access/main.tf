@@ -123,6 +123,16 @@ variable "generations" {
   }
 }
 
+variable "disabled" {
+  description = "Live tokens switched off without rotating them (for example the owner token while unused); the canary is always off."
+  type        = list(string)
+  default     = []
+  validation {
+    condition     = alltrue([for k in var.disabled : contains(["ci", "owner"], k)])
+    error_message = "disabled lists ci and owner only."
+  }
+}
+
 variable "expiry_warning_days" {
   description = "The drift check fails when the CI or owner token expires within this many days."
   type        = number
@@ -153,7 +163,7 @@ resource "cloudflare_zero_trust_access_service_token" "this" {
   name                              = "polyphony-${each.key}-${var.environment}"
   duration                          = var.token_duration
   tags                              = { (local.tag.key) = local.tag.value }
-  enabled                           = each.key != "canary"
+  enabled                           = each.key != "canary" && !contains(var.disabled, each.key)
   client_secret_version             = lookup(var.secret_versions, each.key, null)
   previous_client_secret_expires_at = lookup(var.previous_secret_expires_at, each.key, null)
 

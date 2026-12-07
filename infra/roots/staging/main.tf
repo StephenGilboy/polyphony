@@ -112,6 +112,11 @@ variable "access_generations" {
   type        = map(number)
 }
 
+variable "access_disabled_tokens" {
+  description = "Live tokens switched off without rotating them (ci, owner)."
+  type        = list(string)
+}
+
 variable "access_expiry_warning_days" {
   description = "The drift check fails when the CI or owner token expires within this many days (an operational window)."
   type        = number
@@ -129,6 +134,7 @@ module "access" {
   secret_versions            = var.access_secret_versions
   previous_secret_expires_at = var.access_previous_secret_expires_at
   generations                = var.access_generations
+  disabled                   = var.access_disabled_tokens
   expiry_warning_days        = var.access_expiry_warning_days
 }
 
