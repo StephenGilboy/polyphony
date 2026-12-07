@@ -384,16 +384,24 @@ def workspace_registry_config(text: str, path: str) -> list[Finding]:
     return out
 
 
-def npmrc_registry(text: str, path: str) -> list[Finding]:
-    """The same for a tracked .npmrc: `registry` or `@scope:registry`."""
+def npmrc_settings(text: str, path: str) -> list[Finding]:
+    """A tracked .npmrc may hold comments and blank lines only. pnpm honours
+    settings from it that `pnpm config list` doesn't report (`https-proxy`
+    and `strict-ssl` route the audit through another host; checked with
+    pnpm 12.26.0), so the effective-config check can't be trusted with one,
+    and pnpm's own settings go in pnpm-workspace.yaml. Every other line is
+    refused, whatever its key (`registry`, `omit`, a bare key, a section)."""
     out = []
     for n, line in enumerate(text.splitlines(), 1):
         t = line.strip()
-        if not t or t[0] in "#;" or "=" not in t:
+        if not t or t[0] in "#;":
             continue
         key = t.split("=", 1)[0].strip().strip("'\"")
         if re.fullmatch(r"(@[^\s:]+:)?registry", key, re.IGNORECASE):
-            out.append(Finding(path, "refused-config", f"line {n}: `{clean(key, 80)}` (dependencies come only from {NPM_REGISTRY})"))
+            why = f"dependencies come only from {NPM_REGISTRY}"
+        else:
+            why = "a tracked .npmrc may hold no settings: pnpm honours proxy and TLS settings from it that its config list doesn't show; pnpm settings go in pnpm-workspace.yaml"
+        out.append(Finding(path, "refused-config", f"line {n}: `{clean(key, 80)}` ({why})"))
     return out
 
 
@@ -813,7 +821,7 @@ def cmd_pre(a: argparse.Namespace) -> int:
             findings += workspace_audit_config(text, path)
             findings += workspace_registry_config(text, path)
         elif base == ".npmrc":
-            findings += npmrc_registry(read_text(os.path.join(root, path)), path)
+            findings += npmrc_settings(read_text(os.path.join(root, path)), path)
         elif is_cargo_config(path):
             findings += cargo_config_registry(read_text(os.path.join(root, path)), path)
         elif base == "package.json" and "/node_modules/" not in f"/{path}":

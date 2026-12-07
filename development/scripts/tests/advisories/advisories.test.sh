@@ -197,12 +197,11 @@ default = "evil"'
         "^edge/pnpm-workspace\\.yaml: refused-config: line 1: \`registry\`" "^spike/pnpm-workspace\\.yaml: refused-config: line 2: \`registries\`" \
         "^\\.cargo/config\\.toml: refused-config: \`\\[source\\]\`" "^crates/x/\\.cargo/config: refused-config: \`\\[registries\\]\`" \
         "^tools/\\.cargo/config\\.toml: refused-config: \`\\[registry\\]\`" '^bad/\.cargo/config\.toml: refused-config: unreadable'
-    given "a .npmrc with other settings and commented-out registries, and a .cargo/config.toml with only [build]"
+    given "a .npmrc with only comments and blank lines (commented-out registries), and a .cargo/config.toml with only [build]"
     d="$(tree registry-ok)"
-    put "$d" edge/.npmrc 'engine-strict=true
-# registry=https://evil.example/
-; @acme:registry=https://evil.example/
-//registry.npmjs.org/:_authToken=x'
+    put "$d" edge/.npmrc '# registry=https://evil.example/
+
+; @acme:registry=https://evil.example/'
     put "$d" .cargo/config.toml '[build]
 rustflags = []'
     then_ "it passes"
@@ -825,6 +824,32 @@ security_given_pnpm_settings_that_reroute_the_audit_when_the_tools_step_records_
     expect_clean "$d"
 }
 
+security_given_a_tracked_npmrc_with_any_setting_when_the_check_runs_then_it_is_refused() {
+    local d
+    stub_audit
+    given "an edge/.npmrc with https-proxy and strict-ssl=false beside the pnpm lockfile (pnpm honours both, and its config list shows neither)"
+    d="$(pnpm_tree npmrc-proxy)"
+    put "$d" edge/.npmrc 'https-proxy=http://127.0.0.1:9/
+strict-ssl=false'
+    fetch_npm "$d"
+    when "the tools step records the audit and the check runs"
+    then_ "each line is refused: a tracked .npmrc may hold no settings"
+    expect_refusal "$d" "^edge/\\.npmrc: refused-config: line 1: \`https-proxy\` \\(a tracked \\.npmrc may hold no settings" \
+        "^edge/\\.npmrc: refused-config: line 2: \`strict-ssl\`"
+    given "a .npmrc with a setting that looks harmless, a bare key, an auth line, a section and a setting after a BOM"
+    d="$(tree npmrc-other)"
+    put "$d" a/.npmrc 'engine-strict=true'
+    put "$d" b/.npmrc 'omit'
+    put "$d" c/.npmrc '//registry.npmjs.org/:_authToken=x'
+    put "$d" d/.npmrc '[section]'
+    mkdir -p "$d/e"
+    printf '\xef\xbb\xbfomit=dev\n' >"$d/e/.npmrc"
+    then_ "each is refused too"
+    expect_refusal "$d" "^a/\\.npmrc: refused-config: line 1: \`engine-strict\`" "^b/\\.npmrc: refused-config: line 1: \`omit\`" \
+        "^c/\\.npmrc: refused-config: line 1: \`//registry\\.npmjs\\.org/:_authToken\`" "^d/\\.npmrc: refused-config: line 1: \`\\[section\\]\`" \
+        "^e/\\.npmrc: refused-config: line 1: \`omit\`"
+}
+
 security_given_the_callers_environment_sets_npm_config_when_the_tools_step_audits_then_the_audit_and_the_record_share_one_clean_environment() {
     local d home f first=""
     stub_audit
@@ -868,6 +893,7 @@ scenarios=(
     security_given_an_effective_config_that_differs_from_the_defaults_when_the_check_runs_then_it_is_refused
     security_given_npm_settings_that_narrow_or_reroute_the_audit_when_the_tools_step_records_them_then_the_check_refuses_them
     security_given_pnpm_settings_that_reroute_the_audit_when_the_tools_step_records_them_then_the_check_refuses_them
+    security_given_a_tracked_npmrc_with_any_setting_when_the_check_runs_then_it_is_refused
     security_given_the_callers_environment_sets_npm_config_when_the_tools_step_audits_then_the_audit_and_the_record_share_one_clean_environment
     security_given_a_pnpm_package_from_outside_the_registry_when_the_check_runs_then_it_fails
     security_given_an_npm_package_from_outside_the_registry_when_the_check_runs_then_it_fails
