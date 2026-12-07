@@ -9,8 +9,8 @@ branch: story/OVT-0001-home
 model_tier: top
 paths:
   - edge/workers/overture/**
-depends_on: [INFRA-0001, INFRA-0003]
-decisions: [D-06, D-14, D-24, D-27, D-30, D-32, D-35, D-40, D-46, D-80, D-86, D-87, D-88]
+depends_on: [INFRA-0001, INFRA-0003, ACC-0001]
+decisions: [D-06, D-14, D-24, D-27, D-30, D-32, D-35, D-40, D-46, D-80, D-86, D-87, D-88, D-120, D-121, D-124]
 blocked_by_oq: []
 acceptance:
   - "Given a visitor opens /, then the page leads with what this is, then the MCP URL with a copy button and the chat offered beside it as the no-install option, then how to add it to an agent, what an agent can ask and how the lockdown works, in that order (D-80)"
@@ -25,6 +25,10 @@ acceptance:
   - "the stylesheet is served at a stable Overture path that Fermata's pages can link (D-87)"
   - "wrangler.jsonc has workers_dev false, no routes at the top level, and in env.staging and env.production routes for exactly Overture's paths from INFRA-0001's table"
   - "src/domain holds the page models and pure render functions to HTML and Markdown; src/shell holds only request handling and assets"
+  - "the page passes the a11y testkit (D-121): axe in every mode, the keyboard walk with a skip link first, reflow at 320 px, text spacing and 200% text, 44 px targets, no motion under reduced motion, and forced colours"
+  - "the token stylesheet's contrast table covers every pairing for light, dark and every accent, including the two-ring focus indicator Stephen picked (D-124)"
+  - "type is sized in rem and the copy button's confirmation is announced through a polite status, not only shown"
+  - "the page registry lists / so the testkit checks it, and the Markdown twin keeps the HTML's heading order"
 security:
   - "Given a request to any path Overture doesn't own that still reaches it, when it arrives, then 404 with no detail, and the route check proves / catches no other path"
   - "Given a config value with markup or a non-https link, when a page renders, then it is escaped text and the link isn't live"

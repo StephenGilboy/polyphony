@@ -10,8 +10,8 @@ model_tier: top
 paths:
   - edge/workers/overture/**
   - development/threat-model.md
-depends_on: [OVT-0006]
-decisions: [D-35, D-38, D-42, D-82, D-83, D-86, D-89]
+depends_on: [OVT-0006, ACC-0002]
+decisions: [D-35, D-38, D-42, D-82, D-83, D-86, D-89, D-120, D-121]
 blocked_by_oq: []
 acceptance:
   - "Given a Public Tool whose manifest declares a ui:// resource, when the chat calls it, then the chat renders that UI the way the MCP Apps extension specifies, in a sandboxed iframe"
@@ -20,6 +20,7 @@ acceptance:
   - "the host frame around each UI names the Motif it came from, so a UI can't pass itself off as the page"
   - "views are read through PublicChat, so only views of Public Tools ever reach the page, and a view whose SHA-256 doesn't match its manifest pin is refused"
   - "the threat model gains the boundary between Motif UI content and the page"
+  - "each hosted Motif UI's iframe has a title naming the Motif and the view, focus moves into it and back out by keyboard without a trap, and the host chrome around it passes the a11y testkit"
 security:
   - "Given UI content that tries to read the page, its cookies or storage, then the sandbox and origin separation stop it"
   - "Given UI content that asks for a Tool outside the Public scope, then PublicChat refuses it"
