@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "OwnerEmail",
+  "description": "A plain-text email to the Owner.",
+  "type": "object",
+  "properties": {
+    "body": {
+      "description": "Plain text, defanged, capped.",
+      "type": "string"
+    },
+    "subject": {
+      "description": "Fixed wording, the Priority and the Category label only.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "subject",
+    "body"
+  ]
+}
