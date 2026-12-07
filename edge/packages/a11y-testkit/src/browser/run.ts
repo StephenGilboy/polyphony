@@ -12,6 +12,7 @@ import { TESTKIT_HELP, WCAG, type Finding } from "../findings.ts";
 import * as inpage from "./inpage.ts";
 import { decodePng, focusFindings, measureFocus, type FocusMeasure } from "./pixels.ts";
 import { ORIGIN, serveSite } from "./serve.ts";
+import { checkChatCase, checkFormAudit, checkFormFlow } from "./sound.ts";
 import { renderSamples, slugOf, type RenderedSample, type Site } from "./site.ts";
 
 export type Engine = "chromium" | "firefox" | "webkit";
@@ -452,7 +453,10 @@ export async function checkSite(browser: Browser, site: Site, engine: Engine, ou
     runs.push(...axe.runs);
     findings.push(...(await checkWalk(browser, site, sample, engine)));
     findings.push(...(await checkLayout(browser, site, sample, engine, out)));
+    findings.push(...(await checkFormAudit(browser, site, sample, engine)));
   }
+  for (const form of site.forms) findings.push(...(await checkFormFlow(browser, site, form, engine)));
+  for (const chat of site.chats) findings.push(...(await checkChatCase(browser, site, chat, engine)).findings);
   if (out.outDir) writeAxeReport(join(out.outDir, "axe-report.json"), engine, runs);
   return { findings, runs };
 }
