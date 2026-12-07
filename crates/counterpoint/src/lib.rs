@@ -2,21 +2,24 @@
 //!
 //! The Contract context's vocabulary as types that cannot hold an invalid
 //! value: Motif ids, Tool names, Scopes and Scope sets, Tool manifests, Tool
-//! results and the Contract version. Every function is pure: no IO, no clock,
+//! results, the Contract version, and signed Scope claims. Every function is pure: no IO, no clock,
 //! no randomness. Nothing is normalised: a look-alike name is refused, never
 //! quietly fixed.
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
+mod claims;
 mod error;
 mod ids;
 mod manifest;
 pub mod refused;
 mod result;
 mod scope;
+mod signing;
 mod version;
 mod visibility;
 
+pub use claims::{ClaimsFields, Issuer, MAX_SIGNED_CLAIMS_BYTES, ScopeClaims, UnixSeconds};
 pub use error::{CounterpointError, JsonErrorCategory, MAX_ECHO_CHARS};
 pub use ids::{GrantId, KeyId, MotifId, RequestId, SubjectId, ToolName};
 pub use manifest::{
@@ -24,5 +27,11 @@ pub use manifest::{
 };
 pub use result::{Content, ToolErrorCode, ToolResult};
 pub use scope::{Scope, ScopeSet, Verb};
+#[cfg(feature = "edge")]
+pub use signing::edge;
+pub use signing::{
+    SignatureParts, SignedClaims, SigningInput, SigningKey, VerifiedClaims, VerifyingKeySet,
+    assemble, authorize_call, sign, signing_input, split, verify,
+};
 pub use version::{CONTRACT_VERSION, ContractVersion};
 pub use visibility::visible_tools;
