@@ -20,7 +20,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | 3 | PLAT-0004 Worktree and review-and-merge scripts | PLAT-0002, PLAT-0003 and PLAT-0005 merged |
 | 4 | ANT-0001 Contact core - Message validation, intake, triage check, priority policy, notification plan, flood mode and retention | CTR-0001 and ARP-0001 merged |
 | 4 | CTR-0004 Counterpoint call rules - routing, manifest checks and claim issuing | CTR-0002 merged |
-| 4 | INFRA-0004 Deploy pipeline - main to staging, live checks, approved promotion to production | INFRA-0002, INFRA-0003 and ACC-0001 merged |
+| 4 | INFRA-0004 Deploy pipeline - main to staging, live checks, approved promotion to production | INFRA-0002 and INFRA-0003 merged |
 | 4 | INFRA-0005 Staging behind Cloudflare Access, with CI service tokens | INFRA-0002 merged; OQ-14 open |
 | 5 | CTR-0003 Counterpoint for Workers - WASM wrapper and generated TS types | CTR-0004 and INFRA-0003 merged |
 | 6 | MOT-0001 Echo - the "Hello, World!" Motif and Motif template | CTR-0003 merged |
