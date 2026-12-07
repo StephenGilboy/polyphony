@@ -1,7 +1,43 @@
 # OVT: Overture
-Outline: OVT-0001 /connect page (MCP URL, Scopes, how the lockdown works; plain HTML/CSS, axe gate), OVT-0002 Grants page UI over FER-0005, OVT-0003 /chat with Workers AI and the model dropdown (OQ-01, OQ-02, D-29 spend cap, D-38 injection limits). Its security list, to carry into the full story:
-  - Given a Tool result or profile text that tells the model to call a private or writing Tool, when the model acts on it, then no such Tool exists in its list and nothing outside the Public scope is reached
-  - Given a visitor asks the model to reveal its system prompt or service credentials, when it answers, then no credential is in its context to reveal
-  - Given model output containing HTML, script, images or a link to an unlisted host, when it is shown, then it renders as escaped text with no live link
-  - Given a visitor sends many chat messages, when the daily cap is reached, then further messages are refused without calling the model
-  - Given a chat request from another site, when it arrives, then it is refused (Turnstile token and same-origin check)
+
+The Site context (D-31): the home page, the connection page and the public chat on `stephengilboy.com`. Agents are first class: the home page's first job is getting a visitor's own agent connected, and the chat is the fallback for people without one (D-80).
+
+## Shape (D-80 to D-89)
+
+- **Overture owns `/`, `/connect*`, `/chat*`, `/llms.txt` and `/.well-known/ai-catalog.json` (D-80, amends D-14).** Nothing else on the host.
+- **Every page reads without JavaScript and has a Markdown twin** built from the same page model (D-80). Agents can also find the server through an AI Catalog and an MCP Server Card that lists no Tools (D-81).
+- **The look is console style, Darcula dark and IntelliJ Light, with a visitor-chosen accent** (D-88, from the design board Stephen approved). Accessibility is a gate: WCAG 2.2 AA, axe on every page, contrast-tested tokens (D-86).
+- **The chat reaches Tools only through Cadence's `PublicChat` entrypoint**, whose Scope set is the Public scope, computed inside Cadence (D-82, answers OQ-01). Overture holds no token, sees no claims, and never calls a Motif.
+- **Chat visitors pass Turnstile once per session**, and every limit (per session, per IP hash, message size, history, Tool calls per turn, output tokens, daily cap per model) is checked before the model runs (D-83, D-29).
+- **No transcripts** (D-84). **Several Workers AI models are selectable; other providers are shown but disabled** with a pointer to connecting your own agent (D-85, answers OQ-02).
+- **Model output is built as text, never HTML** (D-86, D-38).
+- **The Grants page is Fermata's** (FER-0005); Overture links to it and lends it the stylesheet (D-87).
+- **Later, the chat hosts Motif UIs as an MCP Apps host** (D-89, OVT-0008), after the MUI epic.
+- TypeScript Worker, functional core in an imperative shell (D-24, D-30). No Rust crate; access decisions stay in Counterpoint, inside Cadence.
+
+## Stories
+
+| Id | Title | Context | Tier | Depends on |
+| --- | --- | --- | --- | --- |
+| OVT-0001 | Overture Worker, the home page and Markdown twins | Site | top | INFRA-0001, INFRA-0003 |
+| OVT-0002 | Agent discovery: llms.txt, AI Catalog, MCP Server Card | Site | mid (top plan review) | OVT-0001, CAD-0003 |
+| OVT-0003 | Cadence's PublicChat entrypoint, fixed to the Public scope | Gateway | top | CAD-0003, CAD-0004, CTR-0005 (FU-082, FU-084) |
+| OVT-0004 | The connection page, with Scopes and Tools read live | Site | top | OVT-0001, OVT-0003 |
+| OVT-0005 | Chat service: sessions, limits, cap and the Tool loop | Site | top | OVT-0003 |
+| OVT-0006 | Chat page: model picker, streaming, safe rendering | Site | top | OVT-0005 |
+| OVT-0007 | Overture on staging and production, with live checks | Site | top | OVT-0006, INFRA-0004, INFRA-0005, OPS-0003, TON-0005 |
+| OVT-0008 | Motif UIs in the chat, as an MCP Apps host | Site | top | OVT-0006 and the MUI epic (FU-085) |
+
+OVT-0001 and OVT-0003 can run in parallel (different Workers). OVT-0004 and OVT-0005 can run in parallel after OVT-0003. Overture's pages can go live before the chat: OVT-0007 may ship the pages first and the chat after, each behind its own production approval.
+
+**Design board:** approved by Stephen on 2026-12-07 (D-88 records the look). Home page copy is still his to approve in OVT-0001's PR.
+
+## New trust boundary
+
+**B11 Internet → Overture**: page requests, chat requests with a Turnstile token and session cookie, and the model's streamed output going back into a browser. Threats: cross-site requests, cost flooding, session theft or replay, oversized input, output that becomes active in the page. OVT-0005 adds B11 to `development/threat-model.md`; B5 (chat model ↔ Tools) gains `PublicChat` in OVT-0003. OVT-0008 adds a boundary for Motif UI content in the page.
+
+## Not in this epic
+
+- The Grants page (FER-0005, D-87) and the sign-in pages (FER-0003).
+- What the profile says (Tonic's content source, D-48).
+- Anything else on the host, including how its other sections are built.
