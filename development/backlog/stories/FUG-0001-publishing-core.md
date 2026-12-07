@@ -2,7 +2,7 @@
 id: FUG-0001
 context: Publishing
 epic: FUG
-title: Publishing core - Blocks, Posts, Notes, Responses, the Disposition policy, featuring, Reactions, Votes, the Feed cursor and retention
+title: Publishing core - Blocks, the Markdown subset, Posts, Notes, the Post index and the public frame
 type: domain
 wave: null   # after CTR-0001 and ANT-0001
 branch: story/FUG-0001-publishing-core
@@ -11,55 +11,40 @@ paths:
   - crates/fugue-core/**
   - Cargo.lock
 depends_on: [CTR-0001, ANT-0001]   # ANT-0001 first: both add a crate to Cargo.lock
-decisions: [D-24, D-30, D-32, D-35, D-51, D-110, D-111, D-112, D-113, D-114, D-115, D-116, D-118, D-119, D-121]
+decisions: [D-24, D-30, D-32, D-35, D-51, D-103, D-104, D-110, D-111, D-112, D-119, D-121, D-130]
 blocked_by_oq: []
 acceptance:
-  - "Given a Post document with Text, Code, Quote, Prompt and Poll Blocks, when checked, then it becomes a typed Block tree with stable Prompt and Poll ids"
-  - "Given Text with headings, lists, emphasis, inline code and https links, when parsed, then each becomes a node and each link is kept as text and URL, never markup"
+  - "Given a Post document (JSON, as the publish command writes it) with Text, Code, Quote, Prompt and Poll Blocks, when checked, then it becomes a typed Block tree whose author-written Prompt and Poll ids are kept and unique across the Post"
+  - "Given Text with headings, lists, emphasis, inline code and https links, when parsed, then each becomes a node and each link is kept as text and URL, never markup; constructs outside the subset (block quotes, fences, nested lists, images, reference links, footnotes, level 1, 5 and 6 headings, runs of three or more emphasis marks) are refused with their rule"
+  - "Given any accepted Text, when its tree is printed back to the Markdown subset and parsed again, then the same tree comes back"
   - "Given a Note over its length limit, or with any Block but one Text block, when checked, then it is refused with the rule it broke"
-  - "Given a Poll with fewer than two or more than six choices, or duplicate choices, when checked, then it is refused"
-  - "Given a Response naming a Post and a Prompt that Post has, with a kind, text, optional display name and featuring consent, when checked, then it is accepted; naming a Prompt the Post doesn't have, it is refused"
-  - "Given the safety classifier's output and the sorter's output for a Response, when the Disposition rule runs, then a confident hate, harassment or threat category or confident spam gives Dropped, a clearly constructive and safe result gives Collected, and anything else gives Held"
-  - "Given a muted sender, when the Disposition rule runs, then the result is Dropped without needing model output"
-  - "Given a sender whose recent Dropped count passes the threshold in config, when the next Response is decided, then the sender is muted"
-  - "Given a Response without featuring consent, with a consent that arrived unconfirmed, or a Dropped Response, when feature is checked, then it is refused; with a person-made consent (confirmed form or chat send card) and Collected or Held, it is allowed"
-  - "Given a sender's counts in the last hour and day, per Post and in total, and the global count today, when a Response is checked against the configured limits, then the answer is allowed or one fixed refusal, keyed by Subject for verified senders and by chat session for the chat Subject"
-  - "Given two Responses whose texts differ only in case, whitespace and Unicode form, from the same Subject or chat session within the window, when normalised, then they are duplicates"
-  - "Given Responses across all senders over the flood threshold in an hour, when the next one is decided, then flood mode says Held with no model call and one alert, and it ends when the rate falls below the threshold"
-  - "Given a Post index and Post version with their signatures already verified, when accepted, then the environment must match and every listed version's hash must match its content"
-  - "Given Reactions and Votes from verified Subjects and from chat sessions, when counted, then two tallies come back, verified and web"
-  - "Given a featured Response, when its public form is built, then it holds the stated name or 'a reader', kind and text with links removed, under the length cap, labelled as the reader's words"
-  - "Given a Subject's earlier Reaction or Vote, when they set another, then it replaces the first and the counts change by exactly one move"
-  - "Given a Feed cursor, when the next page is computed over items published since, then each item appears once across pages, newest first, and a new cursor is returned"
-  - "Given a Response's Disposition, state and age, when the retention schedule runs, then it says purge exactly when the configured period for that state has passed"
+  - "Given a Poll with fewer than two or more than six choices, or duplicate choice ids or labels, when checked, then it is refused"
+  - "Given two texts that differ only in case, whitespace, composed or decomposed Latin letters or full-width forms, when folded, then they are equal, and folding again changes nothing"
+  - "Given a Post index and Post version with their signatures already verified, when accepted, then the environment must match and every listed version's hash, slug and revision must match its content; otherwise it is refused with the rule it broke"
+  - "Every public answer builder in this story (a Post's Blocks, a Note, not found) adds the licence, licence notice and licence-request pointer, `about` and `source`, from required config (D-103, D-104), through one public answer type"
   - "Given a Post or Note whose Blocks skip a heading level, have a link whose text is empty, a bare URL or a word like 'here', or a Poll option without a label, when it is checked, then it is refused with the Block and the reason (D-121's content rules)"
-  - "Every public answer builder adds the Content licence and the Source line as fixed fields"
 security:
-  - "Given raw HTML, a script tag or a javascript: link anywhere in a Post, Note or Response, when checked, then it is refused, not escaped and kept (B16)"
-  - "Given an email address or phone number in a Post, Note or a Response about to be featured, when checked, then it is refused by the same net as Tonic and Arpeggio (D-51, FU-074's vectors)"
-  - "Given sorter output that says Collected while the safety output flags hate, when decided, then the result is Dropped: the safety categories always win (B15)"
-  - "Given model output that is malformed, outside the schema, empty or carries an unknown category, when decided, then the result is Held, never Collected or Dropped"
-  - "Given a Response whose text claims to be safe, constructive or from Stephen, when decided, then the Disposition depends only on the models' structured output and the facts in the rule, never on the text"
-  - "Given a forged, edited, expired or other-environment Feed cursor, when used, then it is refused and the first page is returned"
-  - "Given the chat Subject, when muting is decided, then it is keyed by chat session and never mutes the chat Subject itself"
-  - "Given a display name equal to or resembling the Owner's or the site's name (case, spacing, Unicode look-alikes), when checked, then it is refused"
-  - "Given refused characters, oversized fields, deep nesting or invalid UTF-8 in any input, when checked, then it is refused before any other rule runs"
-  - "Given the eval set's must-keep cases (civil but harsh criticism, corrections, blunt disagreement), when the Disposition rule runs over their labelled model outputs, then none is Dropped"
+  - "Given raw HTML, an HTML character reference, a script tag or a javascript:, vbscript: or data: link anywhere in a Post or Note outside a Code Block or code span, when checked, then it is refused, not escaped and kept (B16)"
+  - "Given markup or a script link hidden by a backslash escape, an unclosed code span or a split across inline nodes, when parsed, then it is refused, because the check runs on the parsed tree"
+  - "Given a Code language tag or link URL holding a quote, angle bracket, space, backtick, brace, non-ASCII character, userinfo, port or IP host, when checked, then it is refused"
+  - "Given an email address or phone number anywhere in a Post or Note, Code and link URLs included, when checked, then it is refused by the same net as Arpeggio, tested against FU-074's vectors (D-51)"
+  - "Given a config whose licence-request pointer or other frame text holds an email address, phone number or markup, or whose licence or source URL isn't https, when checked, then it is refused"
+  - "Given refused characters, oversized fields, deep nesting or invalid UTF-8 in a Post, Note, Post index or config, when checked, then it is refused before any other rule runs"
 tasks:
-  - property tests for parsing, counts, cursor and Disposition
-  - the Block model and Markdown subset parser, with refusals
-  - the Disposition rule, muting and featuring checks
-  - limits, duplicate normalisation, flood mode, global cap, Post index acceptance
-  - Reaction and Vote counting (two tallies), Feed cursor (signing key passed in), retention schedule
-  - the eval set's synthetic cases and labels as fixtures
+  - property tests for the parser (never panics; round trip; no markup outside Code) and the fold
+  - the Block model and Markdown subset parser, with refusals checked on the parsed tree
+  - Post, Note and Post index acceptance
+  - the config check, the public frame and the Post, Note and not-found builders
+  - schema export with a drift test
 ---
 
 ## Intent
-Put every Publishing rule in one pure, tested place: what a Post, Note or Response may contain, what moderation's output means, who may be featured, how counts and the Feed work, and when data goes. The Worker only reads, calls these and writes.
+Put every rule about the Owner's published words in one pure, tested place: what a Post or Note may contain, which Post versions are accepted, and the frame every public answer carries. The Worker only reads, calls these and writes. Readers' words are FUG-0013.
 
 ## Notes
-- Reuse Counterpoint's refused-character table and Arpeggio's email and phone net (FU-073, FU-074, FU-176) rather than writing a third.
+- A third copy of Arpeggio's email and phone net, tested against Arpeggio's vector file, until FU-176; Counterpoint's refused-character table used directly.
 - Thresholds and lengths are configuration passed in, not constants (D-06), except structural limits that are Counterpoint-style constants.
+- Renderers escape every Text and Code node and never link a bare URL (FU-209).
 
 ## Out of scope
-The Worker, storage, models, email, views, pages.
+The Worker, storage, models, email, views, pages. Responses, moderation, featuring, limits, Reactions, Votes, the Feed cursor and retention (FUG-0013).
