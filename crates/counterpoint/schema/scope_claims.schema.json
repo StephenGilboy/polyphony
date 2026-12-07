@@ -1,0 +1,103 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ScopeClaims",
+  "description": "Scope claims: what Cadence vouches for when it calls a Motif's Tool.\nSigned by Cadence; lifetime at most 60 seconds; every Scope belongs to\nthe audience Motif.",
+  "type": "object",
+  "properties": {
+    "audience": {
+      "description": "The Motif the claims are meant for.",
+      "$ref": "#/$defs/MotifId"
+    },
+    "expires_at": {
+      "description": "When the claims expire; refused at and after this time.",
+      "$ref": "#/$defs/UnixSeconds"
+    },
+    "grant": {
+      "description": "The Grant the call is made under.",
+      "$ref": "#/$defs/GrantId"
+    },
+    "issued_at": {
+      "description": "When the claims were issued.",
+      "$ref": "#/$defs/UnixSeconds"
+    },
+    "issuer": {
+      "description": "Cadence's canonical MCP URL in this environment.",
+      "$ref": "#/$defs/Issuer"
+    },
+    "request": {
+      "description": "The request the claims belong to.",
+      "$ref": "#/$defs/RequestId"
+    },
+    "scopes": {
+      "description": "The Scopes: at least one, sorted ascending, each once.",
+      "$ref": "#/$defs/ScopeSet"
+    },
+    "subject": {
+      "description": "Who the call is for.",
+      "$ref": "#/$defs/SubjectId"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "audience",
+    "expires_at",
+    "grant",
+    "issued_at",
+    "issuer",
+    "request",
+    "scopes",
+    "subject"
+  ],
+  "$defs": {
+    "GrantId": {
+      "type": "string",
+      "maxLength": 64,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9_-]{1,64}$"
+    },
+    "Issuer": {
+      "type": "string",
+      "maxLength": 128,
+      "minLength": 9,
+      "pattern": "^https://[a-z0-9.-]+(/[A-Za-z0-9._~/-]*)?$"
+    },
+    "MotifId": {
+      "type": "string",
+      "maxLength": 32,
+      "minLength": 1,
+      "pattern": "^[a-z][a-z0-9_]{0,31}$"
+    },
+    "RequestId": {
+      "type": "string",
+      "maxLength": 64,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9_-]{1,64}$"
+    },
+    "Scope": {
+      "type": "string",
+      "maxLength": 65,
+      "minLength": 3,
+      "pattern": "^[a-z][a-z0-9_]{0,31}:[a-z][a-z0-9_]{0,31}$"
+    },
+    "ScopeSet": {
+      "description": "Scopes, sorted ascending by string, each once.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Scope"
+      },
+      "uniqueItems": true
+    },
+    "SubjectId": {
+      "type": "string",
+      "maxLength": 43,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"
+    },
+    "UnixSeconds": {
+      "description": "Whole seconds since the Unix epoch, at most 2^53 - 1.",
+      "type": "integer",
+      "maximum": 9007199254740991,
+      "minimum": 0
+    }
+  }
+}

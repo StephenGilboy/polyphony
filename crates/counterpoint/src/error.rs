@@ -1,6 +1,6 @@
 //! Why a Counterpoint value was refused.
 
-use crate::ids::{MotifId, ToolName};
+use crate::ids::{KeyId, MotifId, ToolName};
 use crate::scope::Scope;
 
 /// The most characters of a refused name an error echoes back.
@@ -13,7 +13,9 @@ pub const MAX_ECHO_CHARS: usize = 64;
 /// [`MAX_ECHO_CHARS`] characters and shown with Rust's debug escaping, so a
 /// newline or terminal escape in the input appears escaped. Opaque ids
 /// (Subject, Grant, request), descriptions and input schemas are never echoed:
-/// a token or a slice of one must not reach a log.
+/// a token or a slice of one must not reach a log. Scope-claim refusals never
+/// carry claim content beyond Motif ids, Scopes and vetted key ids, nor any
+/// payload or key bytes.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum CounterpointError {
@@ -90,6 +92,75 @@ pub enum CounterpointError {
         /// What kind of JSON error it was.
         category: JsonErrorCategory,
     },
+    /// Signed Scope claims are not in their one canonical shape (segments,
+    /// type tag, base64url, JSON). Holds our own reason only, never input.
+    #[error("malformed claims: {0}")]
+    MalformedClaims(&'static str),
+    /// Signed Scope claims are longer than `MAX_SIGNED_CLAIMS_BYTES`, or
+    /// claims would be once signed.
+    #[error("claims too large ({len} bytes)")]
+    ClaimsTooLarge {
+        /// The length in bytes.
+        len: usize,
+    },
+    /// An Issuer is not an https URL of the accepted shape. None of the
+    /// input is kept.
+    #[error("invalid issuer ({len} bytes)")]
+    InvalidIssuer {
+        /// The refused input's length in bytes.
+        len: usize,
+    },
+    /// The claims name a key id the verifying key set doesn't hold.
+    #[error("unknown key {0}")]
+    UnknownKey(KeyId),
+    /// The signature does not verify (strict Ed25519).
+    #[error("bad signature")]
+    BadSignature,
+    /// The claims' issuer is not the issuer the key set was built for.
+    #[error("claims are from another issuer")]
+    WrongIssuer,
+    /// The claims are for another Motif than the one checking them.
+    #[error("claims are for motif {got}, not {expected}")]
+    WrongAudience {
+        /// The Motif that is checking.
+        expected: MotifId,
+        /// The claims' audience.
+        got: MotifId,
+    },
+    /// The claims expired: now is at or after their expiry.
+    #[error("claims expired")]
+    Expired,
+    /// The claims were issued more than the allowed skew after now.
+    #[error("claims issued in the future")]
+    IssuedInFuture,
+    /// The claims' lifetime is longer than `ScopeClaims::MAX_LIFETIME_SECS`.
+    #[error("claims lifetime too long")]
+    LifetimeTooLong,
+    /// The claims expire at or before they were issued.
+    #[error("claims lifetime is not above zero")]
+    EmptyLifetime,
+    /// The claims hold no Scope.
+    #[error("claims hold no scopes")]
+    NoScopes,
+    /// The claims hold a Scope of another Motif than their audience.
+    #[error("scope {0} is outside the claims' audience")]
+    ScopeOutsideAudience(Scope),
+    /// The claims don't allow the Scope a Tool requires.
+    #[error("scope {0} not granted")]
+    ScopeNotGranted(Scope),
+    /// A verifying key is not a point, not canonically encoded, of small
+    /// order or not torsion-free.
+    #[error("weak verifying key {0}")]
+    WeakVerifyingKey(KeyId),
+    /// A key set names one key id twice, or holds one key under two ids.
+    #[error("duplicate key {0}")]
+    DuplicateKey(KeyId),
+    /// A key set was built from no keys.
+    #[error("empty key set")]
+    EmptyKeySet,
+    /// A time is above `UnixSeconds::MAX` (2^53 - 1).
+    #[error("time out of range")]
+    TimeOutOfRange,
 }
 
 /// What kind of JSON error made a Tool manifest malformed.
