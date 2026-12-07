@@ -41,6 +41,7 @@ polyphony/
   edge/                    pnpm workspace
     packages/counterpoint/ wraps counterpoint-wasm + generated TS types (@polyphony/counterpoint)
     packages/testkit/      fakes for bindings, claim builders for tests
+    packages/a11y-testkit/ Playwright + axe + screen reader checks for every registered page and view (D-121); tests only, never deployed
     workers/cadence/  workers/fermata/  workers/overture/
     workers/motif-echo/  workers/motif-tonic/  workers/motif-arpeggio/  workers/motif-antiphon/  workers/motif-fugue/
   infra/                   OpenTofu: DNS, Access, Turnstile, email, storage; roots staging, production, shared (D-47);

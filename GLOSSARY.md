@@ -101,6 +101,9 @@ Overture's words (D-31, D-80 to D-89).
 | **PublicChat** | `PublicChat` | Cadence's RPC entrypoint for Overture, whose Scope set is always the Public scope (D-82). |
 | **Model list** | `MODEL_LIST` | The models the chat offers: callable Workers AI models and disabled entries for other providers (D-85). |
 | **Daily cap** | `DailyCap` | The per-model limit on chat requests and tokens per day, held in a Durable Object counter (D-29, D-83). |
+| **Page registry** | `pageRegistry` | The list a Worker exports of every HTML page it serves, with sample page models, so the a11y testkit checks each one; a page left out fails the gate (D-121). |
+| **Announcement** | | Something a screen reader says because a live region changed. The chat makes one per Tool call and per finished paragraph, never per token (D-122). |
+| **Focus indicator** | | The one outline style that shows which control has keyboard focus, from tokens, meeting WCAG 2.4.13 (D-124). |
 
 ## Contact
 
@@ -178,3 +181,5 @@ Fugue's words (D-110 to D-119).
 | **Squash commit** | The one commit a PR becomes on `main`, with a message from `development/merge-message-template.md` (D-43). |
 | **Wave** | Stories with no unmet dependencies, built in parallel. |
 | **Gate** | `development/scripts/check.sh`. Green gate or no merge. |
+| **a11y testkit** | `edge/packages/a11y-testkit`: the shared Playwright, axe and screen reader checks that prove D-120's bar for every registered page and view (D-121). |
+| **Accessibility pass** | The Reviewer's check of what tools can't judge, from `development/review/accessibility.md` (D-125). |

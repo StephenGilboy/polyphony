@@ -9,6 +9,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | 0 | INFRA-0001 Spike - can Polyphony's Workers own their paths on stephengilboy.com? (human-gated) | PLAT-0002, PLAT-0003 and PLAT-0005 merged; OQ-08 open |
 | 0 | PLAT-0001 Workspace, toolchain pins and licences | now; OQ-11 open |
 | 1 | PLAT-0002 The gate (check.sh) and CI on hosted runners | PLAT-0001 merged |
+| 2 | ACC-0001 The a11y testkit and the gate's a11y step - axe matrix, keyboard walk, reflow, targets, motion, contrast table | PLAT-0002 merged |
 | 2 | CTR-0001 Counterpoint types - ids, Scopes, Tool manifests, contract version | PLAT-0002 merged |
 | 2 | PLAT-0003 Backlog lint, generated wave table | PLAT-0002 merged |
 | 2 | PLAT-0005 Open-source hygiene - disclosure policy and dependency updates | PLAT-0002 merged |
@@ -25,6 +26,10 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | 6 | MOT-0001 Echo - the stub Motif and Motif template | CTR-0003 merged |
 | 7 | CAD-0002 Cadence walking skeleton - MCP endpoint to Echo over a service binding | CTR-0003, MOT-0001, INFRA-0003, INFRA-0004 and INFRA-0005 merged |
 | 8 | OPS-0003 Live checks - smoke and attacker scenarios against a deployed environment | INFRA-0004, INFRA-0005 and CAD-0002 merged |
+| unplaced | ACC-0002 Live regions, forms and ARIA snapshots in the testkit, with a virtual screen reader | ACC-0001 merged |
+| unplaced | ACC-0003 Real screen readers on hosted runners - VoiceOver and NVDA, nightly and on page changes | ACC-0002 merged |
+| unplaced | ACC-0004 Live sweeps - the testkit against staging before promotion, and production daily | ACC-0002, OPS-0003 and OVT-0007 merged |
+| unplaced | ACC-0005 /accessibility - what we aim for, how it is tested, and how to report a problem | ACC-0001 and OVT-0001 merged |
 | unplaced | ANT-0002 antiphon-wasm and the TS binding the Worker uses | ANT-0001, CTR-0003 and MOT-0001 merged |
 | unplaced | ANT-0003 Antiphon Worker - intake, send and my_messages under antiphon:send | ANT-0002 and MOT-0001 merged |
 | unplaced | ANT-0004 Triage - the Queue consumer, Workers AI in JSON mode and the daily cap | ANT-0003 merged |
@@ -54,23 +59,23 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | FUG-0005 Responses, Reactions and Votes under fugue:respond | FUG-0004 merged |
 | unplaced | FUG-0006 Moderation - the Queue consumer, two no-Tool models, Dispositions, muting, the cap and the eval set | FUG-0005 merged |
 | unplaced | FUG-0007 Stephen's Tools - Responses, featuring, muting, Notes and the daily Digest | FUG-0006 and CTR-0005 (not yet written) merged |
-| unplaced | FUG-0008 Views - the post view and the responses view as MCP Apps | FUG-0009, MUI-0001 and CTR-0008 merged |
+| unplaced | FUG-0008 Views - the post view and the responses view as MCP Apps | FUG-0009, MUI-0001, CTR-0008 and ACC-0002 merged |
 | unplaced | FUG-0009 Retention, the daily purge and Fugue's side of Forget me | FUG-0007 merged |
 | unplaced | FUG-0010 Overture's reading pages, feeds and robots.txt | FUG-0012, OVT-0007 and OVT-0008 merged |
 | unplaced | FUG-0011 Fugue behind Cadence on staging, deployed by the pipeline, with live checks | FUG-0004, FUG-0008, FUG-0010, CAD-0003 (not yet written), OPS-0003 and FER-0007 merged |
 | unplaced | FUG-0012 Cadence's PublicChat methods for Fugue - a read-only reader for pages and the click-only writes | FUG-0005, OVT-0003 and CTR-0005 (not yet written) merged |
-| unplaced | MUI-0001 The view bridge and Echo's view, the template for every Motif view | CAD-0009 and MOT-0001 merged |
+| unplaced | MUI-0001 The view bridge and Echo's view, the template for every Motif view | CAD-0009, MOT-0001 and ACC-0001 merged |
 | unplaced | MUI-0002 The Motif status view | MUI-0001 and CAD-0008 merged |
 | unplaced | OPS-0001 Rotate Cadence's claim signing key without dropping calls | CAD-0002 merged |
 | unplaced | OPS-0002 Quarterly and on-advisory security research refresh | CAD-0002 merged |
-| unplaced | OVT-0001 Overture Worker, the home page and Markdown twins | INFRA-0001 and INFRA-0003 merged |
+| unplaced | OVT-0001 Overture Worker, the home page and Markdown twins | INFRA-0001, INFRA-0003 and ACC-0001 merged |
 | unplaced | OVT-0002 Agent discovery - llms.txt, AI Catalog and MCP Server Card | OVT-0001 and CAD-0003 (not yet written) merged |
 | unplaced | OVT-0003 Cadence's PublicChat entrypoint, fixed to the Public scope | CAD-0003 (not yet written), CAD-0004 (not yet written) and CTR-0005 (not yet written) merged |
-| unplaced | OVT-0004 The connection page, with Scopes and Tools read live | OVT-0001 and OVT-0003 merged |
+| unplaced | OVT-0004 The connection page, with Scopes and Tools read live | OVT-0001, OVT-0003 and ACC-0001 merged |
 | unplaced | OVT-0005 Chat service - sessions, limits, the daily cap and the Tool loop | OVT-0003 merged |
-| unplaced | OVT-0006 Chat page - model picker, streaming and safe rendering | OVT-0005 merged |
-| unplaced | OVT-0007 Overture on staging and production, with live checks (human-gated) | OVT-0006, INFRA-0004, INFRA-0005, OPS-0003 and TON-0005 merged |
-| unplaced | OVT-0008 Motif UIs in the chat, as an MCP Apps host | OVT-0006 merged |
+| unplaced | OVT-0006 Chat page - model picker, streaming and safe rendering | OVT-0005 and ACC-0002 merged |
+| unplaced | OVT-0007 Overture on staging and production, with live checks (human-gated) | OVT-0006, INFRA-0004, INFRA-0005, OPS-0003, TON-0005 and ACC-0002 merged |
+| unplaced | OVT-0008 Motif UIs in the chat, as an MCP Apps host | OVT-0006 and ACC-0002 merged |
 | unplaced | TON-0001 Profile document - schema, validation, sources and section answers | MOT-0001 merged |
 | unplaced | TON-0002 Tonic Worker - verified Tool calls over the current signed Profile version | TON-0001, CTR-0003 and MOT-0001 merged |
 | unplaced | TON-0003 Publish command - validated, signed, idempotent; promote, roll back and withdraw | TON-0002, INFRA-0002, INFRA-0003 and INFRA-0004 merged |

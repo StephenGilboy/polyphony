@@ -12,8 +12,8 @@ paths:
   - edge/workers/overture/wrangler.jsonc
   - infra/**
   - development/live/**
-depends_on: [OVT-0006, INFRA-0004, INFRA-0005, OPS-0003, TON-0005]
-decisions: [D-06, D-20, D-46, D-47, D-80, D-83, D-85]
+depends_on: [OVT-0006, INFRA-0004, INFRA-0005, OPS-0003, TON-0005, ACC-0002]
+decisions: [D-06, D-20, D-46, D-47, D-80, D-83, D-85, D-121, D-125]
 blocked_by_oq: []
 acceptance:
   - "Overture deploys to staging and production through the deploy pipeline, as polyphony-overture-<environment>, with its routes from INFRA-0001's table"
@@ -22,6 +22,7 @@ acceptance:
   - "the live attacker suite replays OVT-0005's and OVT-0006's security scenarios over the network on staging"
   - "production gets only unauthenticated smoke checks: pages load with the right headers; a chat request without a session is refused"
   - "the pages may go to production before the chat; the chat's production release is its own approval"
+  - "staging's live checks run the a11y testkit on every page (ACC-0004 later extends this to a daily production sweep), and before production the one human pass with a screen reader and keyboard on staging is done (D-125, OQ-23), its findings filed"
 security:
   - "Given production, then Turnstile uses real keys and staging's test keys are refused"
   - "Given a staging deploy, then its caps and rate limits are its own and can't spend production's budget"

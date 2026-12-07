@@ -10,7 +10,7 @@ model_tier: top
 paths:
   - edge/workers/overture/**
 depends_on: [FUG-0012, OVT-0007, OVT-0008]
-decisions: [D-14, D-80, D-83, D-86, D-88, D-111, D-113, D-116, D-117, D-119]
+decisions: [D-14, D-80, D-83, D-86, D-88, D-111, D-113, D-116, D-117, D-119, D-120, D-121, D-123]
 blocked_by_oq: []
 acceptance:
   - "Overture serves /posts, /posts/<slug>, /notes, /feed.xml and /feed.json from fugue.latest and fugue.read through FUG-0012's read-only PublicChat method"
@@ -21,6 +21,7 @@ acceptance:
   - "/robots.txt carries Content Signals search=yes, ai-input=yes, ai-train=no, and disallows known AI-training crawlers"
   - "Pages use Overture's chosen look (D-88), meet WCAG 2.2 AA with axe, and work at a phone width in light and dark"
   - "Pages are cached at the edge for the configured time; an unpublished Post is gone within it"
+  - "every reading page is in Overture's page registry and passes the a11y testkit; Reaction and Vote buttons say their state in text (pressed or not) and their counts, and the answer-with-your-agent block is reachable from the post's heading by keyboard"
 security:
   - "Given a Post or featured Response containing markup, when rendered, then it is escaped text built by pure functions (D-86, B16)"
   - "Given a request to Overture's pages, when served, then no inline script or style is needed and the CSP forbids them"

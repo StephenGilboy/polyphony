@@ -19,3 +19,4 @@ CHANGES if any of these fail:
 13. For a security story, `## Research` cites primary, current sources with dates; nothing superseded is relied on; advisories for the pinned versions were checked; and the findings show up in the approach, abuse cases and `security:` lines (D-42). Spot-check at least two sources yourself.
 
 Also suggest improvements even when you APPROVE: a better name, a test you'd add, a follow-up worth filing.
+14. A story that adds or changes a page, a view, the chat, a form or the words of a form: the plan registers each page with the a11y testkit, names its contrast rows, and says how D-122 to D-124 apply; an accessibility line isn't dropped (D-120, D-121).
