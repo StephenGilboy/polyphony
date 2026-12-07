@@ -13,7 +13,7 @@ paths:
   - infra/**
   - development/scripts/live-checks/antiphon/**
 depends_on: [ANT-0005, ANT-0006, CAD-0003, OPS-0003, FER-0007]
-decisions: [D-02, D-10, D-18, D-20, D-34, D-46, D-47, D-94, D-96, D-99]
+decisions: [D-02, D-10, D-18, D-20, D-34, D-46, D-47, D-94, D-96, D-99, D-103, D-104]
 blocked_by_oq: []
 acceptance:
   - "Given a merge to main, when the deploy workflow runs, then Antiphon, its D1, Queue and counter are applied and deployed to staging, and Cadence on staging gains its service binding"
@@ -21,6 +21,7 @@ acceptance:
   - "Given staging, when a synthetic Message is triaged, then the Owner's staging address (a test inbox, from a secret) receives one plain-text email, and a test Owner Grant reads it and marks it handled"
   - "Antiphon's D1 per environment is declared in OpenTofu (D-47); production's is created empty and nothing seeds it"
   - "Production deploys only through the approved production job, after CAD-0005"
+  - "Staging's Vocabulary is the shipped sample (development/samples/antiphon-vocabulary.json, D-104); a live check sends a synthetic commercial licence request (D-103)"
 security:
   - "Given a public token on staging, when it calls an Owner Tool, then it is refused, checked live"
   - "Given a Visitor who asks for antiphon:read_private or antiphon:write at consent, when the Grant is made, then it holds neither (D-10), checked live"

@@ -667,3 +667,24 @@ Its rules are dense enough for a Rust core (D-24): the Block model and its check
 - A licence and signals set terms; they can't technically stop a party that ignores them. Enforcement is Stephen's.
 *Why:* Stephen wants his writing free to read, share and discuss, and not used commercially by large companies without his approval. CC BY-NC is the standard, well-understood licence for that, and saying it in every answer means an agent that reads a Post also reads the terms.
 *Alternatives:* all rights reserved (blocks ordinary sharing and quoting too); CC BY-NC-ND (also forbids adaptations such as translations and summaries, which readers' agents make all the time).
+
+## 2026-12-07 Licence requests and self-hosting
+
+Stephen asked for a way to request a commercial licence through the contact Motif, and whether someone who deploys a Motif themselves gets his content. D-103 and D-104 come from Antiphon's reserved block (D-100 to D-104).
+
+### D-103 Commercial licence requests go through Antiphon [PROPOSED 2026-12-07; Stephen asked 2026-12-07; applies D-98, D-100]
+- A licence request is a Category like any other: Owner Vocabulary data (D-98), never repo code. The shipped sample Vocabulary (D-104) carries a neutral one, `commercial_licence`, whose Intake form asks for the organisation to be licensed (short text), its size (choice), what it will be used for (long text), the scope (several choices: internal tools, in a product or service sold, hosted for others, redistributed) and an optional start date, with a Closing line saying requests are answered by hand. It needs no new Field kind.
+- It gets the same caps as every Message (D-93, D-102). The Owner can tag requests with Fit hints (the sample tags redistribution) and route them in the Digest; a first-time requester is Normal unless the Owner raises the first-time cap.
+- Wherever the repo or a page says commercial use needs permission (the licence notice, README, Fugue's `licence` field, Arpeggio's `about`), it points to the Owner's Antiphon by a configured pointer ("ask your agent to get in touch, reason: Commercial licence request"), never by an email address (D-06).
+*Why:* a noncommercial licence is only workable if asking for a commercial one is easy and structured; Antiphon already turns a stranger's request into a checked, capped, triaged Message, so a licence request needs only a form, not a new path.
+
+### D-104 Nothing of the Owner's is forced on someone who deploys Polyphony [PROPOSED 2026-12-07; Stephen asked 2026-12-07; amends D-50, D-75, D-80, D-88, D-92, D-119's wording, D-14 and D-46's host]
+Whoever deploys a Motif is its Owner. The code and the repo carry the upstream Owner's identity only where a repo must (LICENSE, CODEOWNERS, README's description of the upstream site).
+- **Identity is config.** The Owner's display name, site name, host and zone, Owner email, Owner SubjectId, source repository URL, licence holder and licence-request pointer are deploy-time config per environment (INFRA-0003's environment config; secrets where D-06 says so). Code never names the Owner: fixed wording says "the Owner", "a person" or takes the display name from config. The repo's samples use `Example Owner` and `example.com`.
+- **Content comes from the Owner.** Profile (Tonic), Posts and Notes (Fugue), Boards (Arpeggio), the Vocabulary and its forms (Antiphon), home page copy and the chat's Owner-specific prompt text (Overture) come from private content sources, Owner Tools or config. The repo ships neutral samples for each: Tonic's and Fugue's template content sources, `arpeggio.example` and its staging seed, `development/samples/antiphon-vocabulary.json`, and a sample site config for Overture.
+- **Owner policy has upstream defaults that config overrides:** the content licence and its notice, the robots and AI-training lines (D-119), the look and accent (D-88), and the `about`/`source` links (D-75).
+- **Hosts are placeholders.** Routes and hostnames in committed `wrangler.jsonc` and OpenTofu are variables filled at deploy, as D-94 does for `destination_address`. D-14, D-46, D-80 and D-117 name stephengilboy.com as the upstream values, not constants.
+- **A fresh deploy is empty, not someone else's.** Production starts with no content; samples and fixtures are refused for production (as TON-0003 and ARP-0005 already do). Antiphon with no Vocabulary set answers intake and send with a fixed "not taking Messages yet" and stores nothing.
+- **Checked.** The hygiene check refuses the upstream Owner's name in `crates/**` and `workers/**` (FU-207).
+*Why:* Polyphony is a showcase meant to be read and reused; a copy that greets visitors as Stephen, licenses its owner's writing under his terms or points its source links at his repository would be wrong for them and a liability for him.
+
