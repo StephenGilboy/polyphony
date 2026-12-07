@@ -1,0 +1,13 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc afef600e60cfb0f5df05443c04c23568393c12daee32422c2d24d46ba23b8244 # shrinks to id = "a"
+cc 20a6b42fbd9bedbc41a818ca2d6c7521b104e7266395e2315286932238da1e6c # shrinks to id = "A0AA0A0A00___AAA", junk = "a", at = Index(4812194106185100422)
+cc 81668f74961e91fea2baec4a03e994716d9b21f82a45e3ee201bea06c438fa67 # shrinks to last = 0, age = 60, later = 0
+cc 11ed0761eb72843ec69d1ca1f87dba5fcf2ace17a94258c92549177317415b70 # shrinks to attempts = [(MotifId("anthem"), ToolManifest { motif: MotifId("anthem"), contract: ContractVersion { major: 0, minor: 1, patch: 0 }, tools: [ToolSpec { name: ToolName("anthem.say"), description: "A tool.", input_schema: Object {"type": String("object")}, required_scope: Scope("anthem:read") }] })], t = ToolName("anthem.hello")
+cc 33d813e6ec20fb150752f0ffa0a501340fa19b2a047a29441d50d8a8d4a504e4 # shrinks to attempts = [(MotifId("tonic"), ToolManifest { motif: MotifId("tonic"), contract: ContractVersion { major: 0, minor: 1, patch: 0 }, tools: [] }), (MotifId("tonic"), ToolManifest { motif: MotifId("tonic"), contract: ContractVersion { major: 0, minor: 1, patch: 0 }, tools: [] })]
+cc ea49367878ee7a1e24826a2cca933bf939effb06da05ea05c191eb3e7e35e55b # shrinks to attempts = [(MotifId("job_ranker"), ToolManifest { motif: MotifId("job_ranker"), contract: ContractVersion { major: 0, minor: 1, patch: 0 }, tools: [ToolSpec { name: ToolName("job_ranker.say"), description: "A tool.", input_schema: Object {"type": String("object")}, required_scope: Scope("job_ranker:read") }] })], token = {}, t = ToolName("job_ranker.say")
+cc 34564cd9c8b227e35cec94b0f5561c5c4edd1060a5e6debd56b4cb2f3ce195ed # shrinks to attempts = [(MotifId("job_ranker"), ToolManifest { motif: MotifId("job_ranker"), contract: ContractVersion { major: 0, minor: 2, patch: 0 }, tools: [] })]
