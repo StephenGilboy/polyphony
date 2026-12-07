@@ -12,20 +12,24 @@ paths:
   - edge/package.json
   - edge/pnpm-lock.yaml
   - .github/workflows/screen-readers.yml
-depends_on: [ACC-0002]
-decisions: [D-121, D-122, D-123, D-125, D-15, D-40]
+  - development/scripts/lib/workflow-policy.mjs
+  - development/scripts/tests/workflow-policy/**
+depends_on: [ACC-0002, INFRA-0004]
+decisions: [D-121, D-122, D-123, D-125, D-126, D-15, D-40]
 blocked_by_oq: []
 acceptance:
   - "Given the screen-readers workflow, when it runs, then VoiceOver on a hosted macOS runner and NVDA on a hosted Windows runner, driven by Guidepup, walk each registered page by heading, landmark and Tab, and run the chat and form scenarios from ACC-0002"
   - "Given each run, then the spoken transcript per page and scenario is saved as an artifact in a stable, diffable text form"
   - "Given a pull request that changes a page, a view, the chat, a form or the testkit, then the workflow runs and reports as a check that doesn't block merging"
   - "Given the nightly run on main fails, then one issue titled for the failing scenario is opened, or updated if it is already open, with a link to the run and the transcript; a later green run closes it"
-  - "Given the same scenario on both screen readers, then the assertions are the same as the virtual screen reader's, so a difference between them is visible as a failure on one"
+  - "Given the same scenario on both screen readers and the virtual one, then each asserts the same normalised expectations (role and name of each stop, and the order and count of announcements), not exact wording, so a real difference shows as a failure on one"
+  - "Given a pull request run, then it also uploads ACC-0001's screenshots and axe report from target/a11y/ as an artifact for the Reviewer"
   - "Given a run that fails for a reason outside our pages (the screen reader didn't start, the runner image changed), then it retries once and reports the cause separately from page failures"
 security:
   - "Given a pull request from a fork, when the workflow runs, then it has a read-only token and no secrets, and it cannot open or edit issues"
   - "Given the nightly job, then only it holds issues write, it runs only on main from the schedule, and it never checks out or runs pull request code"
   - "Given the runners, then the workflow changes no system setting beyond what Guidepup's setup action needs for the screen reader, and every action is pinned by commit SHA"
+  - "Given the workflow policy after this story, then it allows schedule, the named macOS and Windows images, upload-artifact and Guidepup's setup action, and issues write only on a scheduled job on main, exactly as D-126 says, and its tests refuse each of these anywhere else"
   - "Given a transcript, then it holds only what the pages say, which is public; no token or secret is ever in the page under test"
 tasks:
   - "screen-readers.yml: macOS and Windows jobs, path filter for pull requests, nightly schedule"

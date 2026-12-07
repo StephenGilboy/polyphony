@@ -13,7 +13,7 @@ depends_on: [ACC-0001, OVT-0001]
 decisions: [D-120, D-121, D-125, D-80, D-86, D-88]
 blocked_by_oq: []
 acceptance:
-  - "Given a visitor opens /accessibility, then it says the standard we aim for (D-120), what is tested and how in plain words (D-121), known gaps, the date of the last full check, and how to report a problem through an agent or the chat"
+  - "Given a visitor opens /accessibility, then it says the standard we aim for (D-120), what is tested and how in plain words (D-121), known gaps (Turnstile among them, D-123), links to the public CI runs that test it, and how to report a problem through an agent or the chat"
   - "Given a request with Accept text/markdown or for /accessibility.md, then the Markdown twin says the same, built from the same page model"
   - "the page's facts (standard, choices above the floor, layers of testing) come from one domain constant that a test checks against D-120's list, so the page can't drift from the decision"
   - "the home page and /connect link to /accessibility from the footer, in the same place on every page (3.2.6)"

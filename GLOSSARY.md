@@ -101,9 +101,9 @@ Overture's words (D-31, D-80 to D-89).
 | **PublicChat** | `PublicChat` | Cadence's RPC entrypoint for Overture, whose Scope set is always the Public scope (D-82). |
 | **Model list** | `MODEL_LIST` | The models the chat offers: callable Workers AI models and disabled entries for other providers (D-85). |
 | **Daily cap** | `DailyCap` | The per-model limit on chat requests and tokens per day, held in a Durable Object counter (D-29, D-83). |
-| **Page registry** | `pageRegistry` | The list a Worker exports of every HTML page it serves, with sample page models, so the a11y testkit checks each one; a page left out fails the gate (D-121). |
+| **Page registry** | `pageRegistry` | The list a Worker exports of every HTML page and view it serves, each marked page or view, with its title and sample page models, so the a11y testkit checks each one; a page left out fails the gate (D-121). |
 | **Announcement** | | Something a screen reader says because a live region changed. The chat makes one per Tool call and per finished paragraph, never per token (D-122). |
-| **Focus indicator** | | The one outline style that shows which control has keyboard focus, from tokens, meeting WCAG 2.4.13 (D-124). |
+| **Focus indicator** | | The one outline style that shows which control has keyboard focus, from tokens, meeting WCAG 2.4.13 and 1.4.11 (D-124). |
 
 ## Contact
 
