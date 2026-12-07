@@ -17,6 +17,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | 3 | INFRA-0002 Cloudflare infrastructure as code with OpenTofu, state in R2, drift check | PLAT-0002 and INFRA-0001 merged |
 | 3 | INFRA-0003 Environment config and naming for every Worker | PLAT-0002 and INFRA-0001 merged |
 | 3 | PLAT-0004 Worktree and review-and-merge scripts | PLAT-0002 and PLAT-0003 merged |
+| 4 | ANT-0001 Contact core - Message validation, intake, triage check, priority policy, notification plan, flood mode and retention | CTR-0001 and ARP-0001 merged |
 | 4 | CTR-0004 Counterpoint call rules - routing, manifest checks and claim issuing | CTR-0002 merged |
 | 4 | INFRA-0004 Deploy pipeline - main to staging, live checks, approved promotion to production | INFRA-0002 and INFRA-0003 merged |
 | 4 | INFRA-0005 Staging behind Cloudflare Access, with CI service tokens | INFRA-0002 merged; OQ-14 open |
@@ -24,6 +25,13 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | 6 | MOT-0001 Echo - the stub Motif and Motif template | CTR-0003 merged |
 | 7 | CAD-0002 Cadence walking skeleton - MCP endpoint to Echo over a service binding | CTR-0003, MOT-0001, INFRA-0003, INFRA-0004 and INFRA-0005 merged |
 | 8 | OPS-0003 Live checks - smoke and attacker scenarios against a deployed environment | INFRA-0004, INFRA-0005 and CAD-0002 merged |
+| unplaced | ANT-0002 antiphon-wasm and the TS binding the Worker uses | ANT-0001, CTR-0003 and MOT-0001 merged |
+| unplaced | ANT-0003 Antiphon Worker - intake, send and my_messages under antiphon:send | ANT-0002 and MOT-0001 merged; OQ-17 open; OQ-18 open |
+| unplaced | ANT-0004 Triage - the Queue consumer, Workers AI in JSON mode and the daily cap | ANT-0003 merged |
+| unplaced | ANT-0005 Notifications - the Owner's email, Digests and flood mode | ANT-0004 merged; OQ-16 open |
+| unplaced | ANT-0006 The Owner's switchboard Tools and the Vocabulary | ANT-0003 and CTR-0005 (not yet written) merged; OQ-19 open |
+| unplaced | ANT-0007 Retention, the daily purge and Forget me | ANT-0003 and FER-0010 merged |
+| unplaced | ANT-0008 Antiphon behind Cadence on staging, deployed by the pipeline, with live checks | ANT-0005, ANT-0006, CAD-0003 (not yet written), OPS-0003 and FER-0007 merged |
 | unplaced | ARP-0002 arpeggio-wasm and the TS binding the Worker uses | ARP-0001, CTR-0003 and MOT-0001 merged |
 | unplaced | ARP-0003 Arpeggio Worker - public Boards and try-your-own ranking under arpeggio:read | ARP-0002 and MOT-0001 merged |
 | unplaced | ARP-0004 The Owner's Tools - Boards, Rubrics, Options, scores, publishing and private reads | ARP-0003 and CTR-0005 (not yet written) merged |

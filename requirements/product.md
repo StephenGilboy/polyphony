@@ -18,18 +18,20 @@ The goal is **robust, scalable, secure apps built fast with AI while staying cor
 - **V3. See and end their connections.** On the connection page, after signing in by email, a Visitor sees each Grant they made: client name, Scopes, created, expires, last used. They can revoke any of them; the next call with it fails. (D-09)
 - **V4. Chat without an AI client.** Overture's chat page answers the same questions in the browser, using a Cloudflare Workers AI model, with a dropdown that shows other models. (D-12; how the chat reaches Tools is OQ-01)
 - **V5. Read how to connect.** Overture shows the MCP URL, the Scopes that exist, what each allows, and how the permission lockdown works. Showing the lockdown is a feature, not a footnote.
+- **V6. Get in touch.** Instead of a contact form, a Visitor's agent tells Antiphon what they want. Antiphon asks back for anything missing, the Visitor confirms the Message in their own client, and it is delivered with a reference. Antiphon works out its Category, Tags and Priority and tells Stephen at a pace that Priority deserves. Chat visitors can send too, by clicking a send card. (D-90 to D-99)
 
 ## What the Owner can do (v1)
 
 - **O1. Use private Motifs.** Stephen's own email can be granted Private scopes; his client then sees Arpeggio's write Tools and private Boards (D-72) and any private Motif. No other Subject can be granted them, whatever it asks for. (D-10)
 - **O1a. Confirm with a second factor.** A Grant with Private scopes is held until Stephen enters a TOTP code; anyone can start one, nobody receives it without the code, and he is emailed the moment one is requested. (D-34)
 - **O2. See every Grant.** Who is connected (by Subject, with email visible to the Owner only), which Scopes, last used, and revoke any of them. (D-09, OQ-09)
+- **O2a. Work the switchboard.** Stephen's client lists Messages by Priority, Category and Tag, reads them, re-tags them, marks them handled, and marks senders Known or Blocked. Urgent and High Messages reach him by email at once; the rest arrive in Digests. (D-93, D-94, D-96)
 - **O3. Add a Motif without touching Cadence's logic.** A new Motif is a new Worker, a manifest, a service binding and a Scope; Cadence's code does not change. (D-02, D-05)
 
 ## Non-goals for v1
 
 - No accounts, passwords or social login. Email link only.
-- No public write Tools. Anything that changes state is a Private scope.
+- No public write Tools except `antiphon.send`, which appends one Message of the caller's own (D-91). Anything else that changes state is a Private scope.
 - No paid model calls from the public chat unless OQ-02 decides otherwise; Workers AI only by default, under a daily spend cap.
 - No general website. Polyphony serves only its own paths on stephengilboy.com (D-14).
 - No UI framework.
@@ -58,3 +60,4 @@ The full reasoning is in `development/backlog/readiness.md`. In short:
 4. **Tonic**: the first real Motif. First public launch: V1, V2, V3.
 5. **Overture**: connection page, then chat (V4, V5).
 6. **Arpeggio**: the ranking Motif. Public Boards Stephen chooses to show and try-your-own ranking, then his writes and private Boards as the first Private scope (O1, D-70 to D-75).
+7. **Antiphon**: the contact Motif. Visitors' Messages, triage and the Owner's notifications, then his switchboard Tools (D-90 to D-99). The Owner's Tools are Private scopes, so they wait for his second factor (FER-0007).

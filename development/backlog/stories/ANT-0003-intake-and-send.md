@@ -1,0 +1,58 @@
+---
+id: ANT-0003
+context: Contact
+epic: ANT
+title: Antiphon Worker - intake, send and my_messages under antiphon:send
+type: edge
+wave: null   # after ANT-0002 and MOT-0001
+branch: story/ANT-0003-intake-and-send
+model_tier: top
+paths:
+  - edge/workers/motif-antiphon/**
+  - GLOSSARY.md
+depends_on: [ANT-0002, MOT-0001]
+decisions: [D-02, D-04, D-06, D-10, D-17, D-27, D-30, D-32, D-35, D-38, D-75, D-90, D-91, D-92, D-95, D-97, D-99]
+blocked_by_oq: [OQ-17, OQ-18]
+acceptance:
+  - "The Tool manifest is built in the domain from code: antiphon.intake, antiphon.send and antiphon.my_messages, each requiring antiphon:send, each with a closed input schema"
+  - "Given a partial Message, when antiphon.intake is called, then the Categories a sender may pick and the gaps come back, and nothing is written anywhere"
+  - "Given a complete Message and a client that declares elicitation form support, when antiphon.send is called, then it returns an elicitation request showing the Message exactly as it will be delivered; on accept it stores the Message as confirmed; on decline or cancel it stores nothing and says so"
+  - "Given a complete Message and a client without elicitation, when antiphon.send is called, then it stores the Message as unconfirmed"
+  - "Given a stored Message, when antiphon.send returns, then the answer is the fixed acknowledgement with the Message reference and the open-source line, and holds no Category, Tag, Priority or summary"
+  - "Given a stored Message, when it is stored, then a Triage job is put on the Queue with its reference only"
+  - "Given claims with the reserved chat Subject, when antiphon.send stores a Message, then it is marked unverified"
+  - "Given a sender with Messages, when antiphon.my_messages is called, then only that Subject's Messages come back, each with reference, sent time and state (received, read, handled)"
+  - "Given a duplicate Message within the window, when sent, then the existing Message's count rises, no new Triage job is queued, and the answer is the same acknowledgement with the existing reference"
+  - "The D1 schema and migrations for Messages, Triage results, Notifications, Known and Blocked senders and the Vocabulary are created here; every Message row is keyed by the sender's SubjectId"
+  - "wrangler.jsonc has workers_dev false, no routes, one D1 binding, one Queue producer, and rate-limit bindings whose numbers come from config outside the repo"
+  - "The Worker logs one JSON line per call with request id, subject, tool, outcome, duration and counts, never Message text, names or reply contacts"
+security:
+  - "Given claims signed for another Motif, missing, expired, tampered or with an unknown key, when any Tool is called, then it is refused and nothing is read or written (B3)"
+  - "Given claims without antiphon:send, when any Tool is called, then it is refused"
+  - "Given a caller that names another Subject anywhere in the arguments, when antiphon.send or antiphon.my_messages runs, then the argument is refused by the closed schema and only the claims' Subject is used"
+  - "Given a guessed or enumerated Message reference, when used by anyone through a public Tool, then no public Tool takes a reference, so there is nothing to probe"
+  - "Given a sender over their hourly or daily limit, or the global daily cap reached, when antiphon.send is called, then a fixed refusal comes back before any write or Queue message, and it doesn't say which limit"
+  - "Given a Blocked sender, when they send, then the answer is identical to anyone else's acknowledgement, in shape and timing class"
+  - "Given Message text that tells a model to call another Tool, reveal data or mark the sender Known, when stored and returned to its sender, then it appears only as a JSON string value, and Antiphon's own text never addresses a model (B6)"
+  - "Given SQL metacharacters in any field, when stored, then every statement is parameterised and the text is stored as given"
+  - "Given D1 or the Queue unavailable, when antiphon.send is called, then an internal error comes back, nothing is half-stored, and intake still works"
+  - "Given an elicitation response whose content differs from the Message it was asked about, or that arrives without the request state the Worker issued, or for another Subject, when received, then it is refused and nothing is stored"
+  - "Given a Tool name not in the manifest, including the Owner's Tools, when called with only antiphon:send, then it is refused"
+tasks:
+  - start from the Motif template (MOT-0001); the claim check is unchanged
+  - D1 schema and migrations
+  - src/domain - manifest, argument schemas, answer builders, acknowledgement and about constants
+  - src/shell - WorkerEntrypoint manifest() and call(), elicitation round trip (if FU-090 has landed; otherwise unconfirmed only, with the round trip behind a test), D1 writes, Queue send, rate limits, the log line
+  - synthetic fixtures - a synthetic Vocabulary, Messages from three synthetic Subjects
+---
+
+## Intent
+Let anyone connected with the Public scope tell Stephen what they want in a few turns of their own agent's conversation: be asked for what's missing, see and confirm exactly what will be sent, and get a reference back, while nothing they send can reach anyone but Stephen or tell them how it was judged.
+
+## Notes
+- If Cadence can't pass elicitation through yet (FU-090), build the round trip against a test client and ship with every Message unconfirmed; the caps make that safe.
+- OQ-17 and OQ-18 have defaults (D-97, D-95); build to them.
+- Chat sends arrive through Overture's `PublicChat` entrypoint with its reserved chat Subject (D-82, proposed in the Overture planning); the survey checks how that landed.
+
+## Out of scope
+Triage (ANT-0004), email (ANT-0005), the Owner's Tools (ANT-0006), the purge (ANT-0007), deploys (ANT-0008), Overture's send card (FU-091).

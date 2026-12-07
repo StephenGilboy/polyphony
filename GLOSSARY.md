@@ -2,7 +2,7 @@
 
 The ubiquitous language of Polyphony. Use these words, and the code identifiers beside them, in code, tests, docs and commit messages. A story that adds a concept adds its word here in the same PR. Where two meanings could collide, both are listed.
 
-Each term belongs to a bounded context (D-31): Contract (Counterpoint), Gateway (Cadence), Access (Fermata), Profile (Tonic), Ranking (Arpeggio), Site (Overture).
+Each term belongs to a bounded context (D-31): Contract (Counterpoint), Gateway (Cadence), Access (Fermata), Profile (Tonic), Ranking (Arpeggio), Contact (Antiphon), Site (Overture).
 
 ## Systems (the music names)
 
@@ -16,6 +16,7 @@ Each term belongs to a bounded context (D-31): Contract (Counterpoint), Gateway 
 | **Tonic** | Worker `motif-tonic` | The profile Motif: answers questions about Stephen and his work history. Public scope. (Not the Rust gRPC crate `tonic`; never add that dependency.) |
 | **Overture** | Worker `overture` | The chat page and the MCP connection page on stephengilboy.com (D-14). |
 | **Arpeggio** | crates `arpeggio_core`, `arpeggio_wasm`, Worker `motif-arpeggio` | The ranking Motif: ranks a list of Options against a weighted Rubric with Must-haves, and says why. Public use is stateless; saved Boards are the Owner's (D-70 to D-73). |
+| **Antiphon** | crates `antiphon_core`, `antiphon_wasm`, Worker `motif-antiphon` | The contact Motif, Stephen's switchboard: takes a Visitor's Message, asks back for what's missing, triages it and tells the Owner at the pace its Priority deserves (D-90 to D-99). |
 | **Echo** | Worker `motif-echo` | The stub Motif used by the walking skeleton and as the template for new Motifs. Never deployed to production. |
 
 ## Access
@@ -84,6 +85,32 @@ Each term belongs to a bounded context (D-31): Contract (Counterpoint), Gateway 
 | **Public view** | `BoardView::Public` | What a Visitor sees of a public Board: Rubric, Ranking and Explanations, never Option notes. |
 | **Try-your-own** | `arpeggio.rank` | Ranking a Rubric and Options the caller sends in the call. Nothing is stored. |
 | **Open-source line** | `ABOUT` | The fixed sentence and repository link on every public answer (D-75). |
+
+## Contact
+
+| Term | Code identifier | Meaning |
+| --- | --- | --- |
+| **Message** | `Message`, `MessageRef` | What a sender wants Stephen to know: free text, their stated name and optional organisation and role, a Category they picked, any timing, and an optional Reply contact. Owned by the sender's Subject. Its reference is random and is what the sender and the Owner use to name it. |
+| **Sender** | `SubjectId` | The Subject that sent a Message: a verified Visitor, or the reserved chat Subject for chat sends. |
+| **Stated** | `Stated<T>` | A value the sender typed about themselves (name, organisation, role). Always shown labelled as stated, never as fact. |
+| **Intake** | `antiphon.intake`, `IntakeGaps` | Checking a partial Message and returning, in fixed wording, what is still missing or unclear. Stores nothing. |
+| **Confirmed** | `Confirmation` | A Message the sender accepted in their own client's elicitation form before it was stored (D-92). Otherwise `unconfirmed`. |
+| **Unverified** | | A Message sent through the chat, whose sender gave no email (D-97). |
+| **Acknowledgement** | `ACK` | The fixed answer to a send: delivered, its reference, Stephen reads every Message, no reply time promised. |
+| **Reply contact** | `ReplyContact` | How the sender asks to be answered: an email address or an https link they chose to share. Unverified. Antiphon never sends to it (D-95). |
+| **Triage** | `Triage`, `TriageSuggestion` | Working out a Message's Category, Tags, suggested Priority, spam likelihood and machine summary. The model suggests; `antiphon-core` decides (D-93). |
+| **Untriaged** | `TriageState::Untriaged` | A Message whose Triage failed or wasn't run (cap reached, schema miss). Delivered at Normal. |
+| **Category** | `Category` | What kind of Message it is, from the Owner's Vocabulary. One per Message. |
+| **Tag** | `Tag` | A finer label from the Owner's Vocabulary. A few per Message. |
+| **Vocabulary** | `Vocabulary` | The Owner's Categories, Tags and routing hints; set through his Tools, never in the repo (D-98). |
+| **Priority** | `Priority` | Urgent, High, Normal or Low, plus Spam. Decides how soon the Owner hears. The Priority in effect is the suggestion after the caps (D-93). |
+| **Priority cap** | `priority_cap` | The highest Priority a Message can have given facts Triage can't change: Known sender, confirmed, verified, flood mode. |
+| **Known sender** | `KnownSender` | A Subject the Owner has marked as someone he knows; only their Messages can be Urgent. |
+| **Blocked sender** | `BlockedSender` | A Subject the Owner has blocked. Their Messages are accepted with the same answer and stored as Spam. |
+| **Notification** | `Notification` | One email to the Owner about one Message, or a Digest. Recorded so it is sent at most once. |
+| **Digest** | `Digest` | One email listing the Normal (daily) or Low (weekly) Messages since the last one. |
+| **Flood mode** | `FloodMode` | The state when Messages arrive faster than a threshold: no per-Message emails, one flood alert, Digests only (D-97). |
+| **Handled** | `MessageState::Handled` | The Owner has dealt with a Message. Starts its retention clock (D-99). A sender sees received, read or handled. |
 
 ## Process
 
