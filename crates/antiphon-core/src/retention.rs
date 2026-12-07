@@ -27,6 +27,17 @@ pub enum Retention {
 /// from arrival (Spam wins over handled), handled past 180 days from being
 /// handled, otherwise past 365 days from arrival.
 pub fn retention(spam: bool, arrived: Day, handled: Option<Day>, today: Day) -> Retention {
-    let _ = (spam, arrived, handled, today);
-    Retention::Keep
+    let past = |since: Day, days: u32| today.0.checked_sub(since.0).is_some_and(|d| d > days);
+    let delete = if spam {
+        past(arrived, SPAM_KEEP_DAYS)
+    } else if let Some(h) = handled {
+        past(h, HANDLED_KEEP_DAYS)
+    } else {
+        past(arrived, UNHANDLED_KEEP_DAYS)
+    };
+    if delete {
+        Retention::Delete
+    } else {
+        Retention::Keep
+    }
 }

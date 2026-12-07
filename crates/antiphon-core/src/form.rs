@@ -614,12 +614,12 @@ fn answers_field(k: &str, f: &Field) -> bool {
 fn check_value(p: &mut Problems, kind: &FieldKind, v: &J, path: &str) -> Option<AnswerValue> {
     match kind {
         FieldKind::ShortText { max } => {
-            let t = json::parsed(p, v, path, ShortText::check)?;
+            let t = json::parsed(p, v, path, |s| ShortText::check(s.trim()))?;
             within(p, t.chars(), usize::from(*max), path, t.as_str())?;
             Some(AnswerValue::ShortText { value: t })
         }
         FieldKind::LongText { max } => {
-            let t = json::parsed(p, v, path, LongText::check)?;
+            let t = json::parsed(p, v, path, |s| LongText::check(s.trim()))?;
             within(p, t.chars(), usize::from(*max), path, t.as_str())?;
             Some(AnswerValue::LongText { value: t })
         }

@@ -1,12 +1,17 @@
 //! Fit hints: the Owner's rules on a Category's Field answers, which add a
 //! Tag and may suggest a Priority, never above the cap (D-101).
 
+use std::collections::BTreeSet;
+
 use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::calendar::Day;
-use crate::form::{Answers, Currency};
+use crate::error::{ContactError, Problems, Rule, field, index};
+use crate::form::{AnswerValue, Answers, Currency, IntakeForm};
 use crate::ids::{FieldId, OptionId, TagId};
+use crate::json::{self, J};
+use crate::limits::{MAX_HINT_DAYS, MAX_NUMBER, MAX_OPTIONS};
 use crate::triage::SuggestedPriority;
 use crate::vocabulary::Category;
 
@@ -90,6 +95,218 @@ pub struct HintResult {
 /// Evaluates the chosen Category's Fit hints over checked Answers. `today`
 /// is passed in (the core reads no clock). An unanswered Field meets no hint.
 pub fn evaluate_hints(category: &Category, answers: &Answers, today: Day) -> HintResult {
-    let _ = (category, answers, today);
-    HintResult::default()
+    let mut tags = BTreeSet::new();
+    let mut suggest = None;
+    for hint in category.hints() {
+        let met = answers
+            .get(&hint.field)
+            .is_some_and(|answer| meets(&hint.condition, answer, today));
+        if met {
+            tags.insert(hint.tag.clone());
+            if hint.suggest > suggest {
+                suggest = hint.suggest;
+            }
+        }
+    }
+    HintResult {
+        tags: tags.into_iter().collect(),
+        suggest,
+    }
+}
+
+fn meets(condition: &Condition, answer: &AnswerValue, today: Day) -> bool {
+    match (condition, answer) {
+        (Condition::NumberAtLeast { value }, AnswerValue::WholeNumber { value: v }) => v >= value,
+        (Condition::NumberAtMost { value }, AnswerValue::WholeNumber { value: v }) => v <= value,
+        (
+            Condition::MoneyFromAtLeast { value, currency },
+            AnswerValue::MoneyRange {
+                from, currency: c, ..
+            },
+        ) => c == currency && from >= value,
+        (
+            Condition::MoneyToAtMost { value, currency },
+            AnswerValue::MoneyRange {
+                to, currency: c, ..
+            },
+        ) => c == currency && to <= value,
+        (Condition::ChoiceIn { options }, AnswerValue::Choice { value }) => options.contains(value),
+        (Condition::ChoicesContains { option }, AnswerValue::Choices { value }) => {
+            value.contains(option)
+        }
+        (Condition::YesIs { value }, AnswerValue::YesNo { value: v }) => v == value,
+        (Condition::DateAtLeastDaysAway { days }, AnswerValue::Date { day, .. }) => {
+            i64::from(day.0) - i64::from(today.0) >= i64::from(*days)
+        }
+        _ => false,
+    }
+}
+
+/// Each condition word, the Field kind it fits, and its own keys.
+const CONDITIONS: [(&str, &str, &[&str]); 8] = [
+    ("number_at_least", "whole_number", &["value"]),
+    ("number_at_most", "whole_number", &["value"]),
+    ("money_from_at_least", "money_range", &["value", "currency"]),
+    ("money_to_at_most", "money_range", &["value", "currency"]),
+    ("choice_in", "choice", &["options"]),
+    ("choices_contains", "choices", &["option"]),
+    ("yes_is", "yes_no", &["value"]),
+    ("date_at_least_days_away", "date", &["days"]),
+];
+
+/// Reads a Fit hint at `path`, against its Category's form (when the form
+/// itself was readable) and the Vocabulary's Tags.
+pub(crate) fn walk_hint(
+    p: &mut Problems,
+    v: &J,
+    path: &str,
+    form: Option<&IntakeForm>,
+    tags: &BTreeSet<TagId>,
+) -> Option<FitHint> {
+    let before = p.seen();
+    let when = match v {
+        J::Obj(pairs) => pairs.iter().find(|(k, _)| k == "when").map(|(_, v)| v),
+        _ => None,
+    };
+    let words: Vec<&str> = CONDITIONS.iter().map(|c| c.0).collect();
+    let when = match when {
+        Some(w) => json::word(p, w, &field(path, "when"), &words)?,
+        None => {
+            json::object(p, v, path, &["when"], &[])?;
+            return None;
+        }
+    };
+    let (_, kind, extra) = CONDITIONS.iter().find(|c| c.0 == when)?;
+    let required = [&["field", "when", "tag"][..], extra].concat();
+    let obj = json::object(p, v, path, &required, &["suggest"])?;
+    let field_id = obj.get("field").and_then(|v| {
+        json::parsed(p, v, &field(path, "field"), |s| {
+            FieldId::parse(s).ok_or(Rule::InvalidId)
+        })
+    });
+    let target = match (&field_id, form) {
+        (Some(id), Some(form)) => {
+            let f = form.field(id.as_str());
+            if f.is_none() {
+                p.push(ContactError::with_sample(
+                    field(path, "field"),
+                    Rule::UnknownField,
+                    id.as_str(),
+                ));
+            }
+            f
+        }
+        _ => None,
+    };
+    if let Some(f) = target
+        && f.kind.name() != *kind
+    {
+        p.push(ContactError::with_sample(
+            field(path, "when"),
+            Rule::HintKindMismatch,
+            when,
+        ));
+    }
+    let options_of = target
+        .filter(|f| f.kind.name() == *kind)
+        .map(|f| f.kind.options());
+    let tag = obj.get("tag").and_then(|v| {
+        json::parsed(p, v, &field(path, "tag"), |s| {
+            let id = TagId::parse(s).ok_or(Rule::InvalidId)?;
+            if tags.contains(&id) {
+                Ok(id)
+            } else {
+                Err(Rule::UnknownTag)
+            }
+        })
+    });
+    let suggest = match obj.get("suggest") {
+        Some(v) => Some(json::parsed(p, v, &field(path, "suggest"), |s| {
+            SuggestedPriority::parse(s).ok_or(Rule::WrongType)
+        })?),
+        None => None,
+    };
+    let int = |p: &mut Problems, name: &str, min: i64, max: i64| {
+        obj.get(name)
+            .and_then(|v| json::int(p, v, &field(path, name), min, max))
+    };
+    let currency = |p: &mut Problems| {
+        obj.get("currency").and_then(|v| {
+            json::parsed(p, v, &field(path, "currency"), |s| {
+                Currency::parse(s).ok_or(Rule::WrongType)
+            })
+        })
+    };
+    let option = |p: &mut Problems, v: &J, at: &str| {
+        json::parsed(p, v, at, |s| {
+            let id = OptionId::parse(s).ok_or(Rule::InvalidId)?;
+            match options_of {
+                Some(options) if !options.iter().any(|o| o.id == id) => Err(Rule::UnknownOption),
+                _ => Ok(id),
+            }
+        })
+    };
+    let condition = match when {
+        "number_at_least" => {
+            int(p, "value", -MAX_NUMBER, MAX_NUMBER).map(|value| Condition::NumberAtLeast { value })
+        }
+        "number_at_most" => {
+            int(p, "value", -MAX_NUMBER, MAX_NUMBER).map(|value| Condition::NumberAtMost { value })
+        }
+        "money_from_at_least" | "money_to_at_most" => {
+            let value = int(p, "value", 0, MAX_NUMBER);
+            let currency = currency(p);
+            match (value, currency) {
+                (Some(value), Some(currency)) if when == "money_from_at_least" => {
+                    Some(Condition::MoneyFromAtLeast { value, currency })
+                }
+                (Some(value), Some(currency)) => Some(Condition::MoneyToAtMost { value, currency }),
+                _ => None,
+            }
+        }
+        "choice_in" => {
+            let at = field(path, "options");
+            let items = obj
+                .get("options")
+                .and_then(|v| json::array(p, v, &at, MAX_OPTIONS));
+            match items {
+                Some([]) => {
+                    p.push(ContactError::new(at, Rule::Empty));
+                    None
+                }
+                Some(items) => {
+                    let mut ids = Vec::new();
+                    for (i, item) in items.iter().enumerate() {
+                        if let Some(id) = option(p, item, &index(&at, i)) {
+                            ids.push(id);
+                        }
+                    }
+                    ids.sort();
+                    ids.dedup();
+                    Some(Condition::ChoiceIn { options: ids })
+                }
+                None => None,
+            }
+        }
+        "choices_contains" => obj
+            .get("option")
+            .and_then(|v| option(p, v, &field(path, "option")))
+            .map(|option| Condition::ChoicesContains { option }),
+        "yes_is" => obj
+            .get("value")
+            .and_then(|v| json::boolean(p, v, &field(path, "value")))
+            .map(|value| Condition::YesIs { value }),
+        _ => int(p, "days", 0, MAX_HINT_DAYS)
+            .and_then(|d| u16::try_from(d).ok())
+            .map(|days| Condition::DateAtLeastDaysAway { days }),
+    };
+    if p.seen() != before {
+        return None;
+    }
+    Some(FitHint {
+        field: field_id?,
+        condition: condition?,
+        tag: tag?,
+        suggest,
+    })
 }

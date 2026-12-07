@@ -7,11 +7,14 @@ use counterpoint::SubjectId;
 use schemars::JsonSchema;
 use serde::Serialize;
 
-use crate::error::ContactError;
-use crate::form::Answers;
-use crate::ids::{CategoryId, ChatSession};
+use crate::digest::{hex, sha256};
+use crate::error::{ContactError, Problems, Rule, key};
+use crate::form::{Answers, walk_answers};
+use crate::ids::{CategoryId, ChatSession, MESSAGE_KEYS};
+use crate::json::{self, J};
+use crate::limits::MAX_MESSAGE_BYTES;
 use crate::text::{ReplyContact, RequestText, ShortText};
-use crate::vocabulary::Vocabulary;
+use crate::vocabulary::{Category, Vocabulary};
 
 /// A value the sender typed about themselves (name, organisation, role).
 /// Always shown labelled as stated, never as fact: there is no accessor that
@@ -125,7 +128,7 @@ impl Message {
 
     /// The hash of the canonical bytes.
     pub fn hash(&self) -> MessageHash {
-        MessageHash(String::new())
+        MessageHash(hex(&sha256(&self.canonical_bytes())))
     }
 }
 
@@ -158,10 +161,17 @@ impl DuplicateKey {
 /// Checks a complete Message as sent: one flat JSON object with `category`,
 /// `request`, `name`, optional `organisation`, `role` and `reply_to`, and the
 /// answers keyed by Field id (a money range as `<id>.from`, `<id>.to` and
-/// `<id>.currency`). Every problem comes back with its path.
+/// `<id>.currency`). Text fields are trimmed and otherwise kept exactly as
+/// written. Every problem comes back with its path.
 pub fn check_message(vocabulary: &Vocabulary, json: &str) -> Result<Message, Vec<ContactError>> {
-    let _ = (vocabulary, json);
-    Err(Vec::new())
+    let root = json::read(json, MAX_MESSAGE_BYTES)?;
+    let mut p = Problems::new();
+    let message =
+        read_pairs(&mut p, &root).and_then(|pairs| walk_message(&mut p, vocabulary, &pairs, None));
+    match message {
+        Some(m) if p.is_empty() => Ok(m),
+        _ => Err(p.into_vec()),
+    }
 }
 
 /// Checks the content a person accepted (and may have edited) in an
@@ -173,19 +183,197 @@ pub fn check_elicited_reply(
     category: &CategoryId,
     json: &str,
 ) -> Result<Message, Vec<ContactError>> {
-    let _ = (vocabulary, category, json);
-    Err(Vec::new())
+    let root = json::read(json, MAX_MESSAGE_BYTES)?;
+    let mut p = Problems::new();
+    let message = read_pairs(&mut p, &root)
+        .and_then(|pairs| walk_message(&mut p, vocabulary, &pairs, Some(category)));
+    match message {
+        Some(m) if p.is_empty() => Ok(m),
+        _ => Err(p.into_vec()),
+    }
+}
+
+/// The root object's pairs.
+pub(crate) fn read_pairs<'a>(p: &mut Problems, root: &'a J) -> Option<Vec<(&'a str, &'a J)>> {
+    match root {
+        J::Obj(pairs) => Some(pairs.iter().map(|(k, v)| (k.as_str(), v)).collect()),
+        _ => {
+            p.push(json::wrong_type(root, "$"));
+            None
+        }
+    }
+}
+
+/// The Message's own fields, read; gaps instead of problems when `partial`.
+pub(crate) struct Base {
+    pub(crate) request: Option<RequestText>,
+    pub(crate) name: Option<ShortText>,
+    pub(crate) organisation: Option<ShortText>,
+    pub(crate) role: Option<ShortText>,
+    pub(crate) reply_to: Option<ReplyContact>,
+    /// A reply contact was given that is neither an email address nor an
+    /// `https` link (reported as a problem unless `partial`).
+    pub(crate) bad_reply_to: bool,
+}
+
+fn get<'a>(pairs: &[(&str, &'a J)], name: &str) -> Option<&'a J> {
+    pairs.iter().find(|(k, _)| *k == name).map(|(_, v)| *v)
+}
+
+pub(crate) fn walk_base(p: &mut Problems, pairs: &[(&str, &J)], partial: bool) -> Base {
+    let text = |p: &mut Problems, name: &str, required: bool| -> Option<ShortText> {
+        match get(pairs, name) {
+            Some(v) => json::parsed(p, v, &key("$", name), |s| ShortText::check(s.trim())),
+            None => {
+                if required && !partial {
+                    p.push(ContactError::new(key("$", name), Rule::MissingField));
+                }
+                None
+            }
+        }
+    };
+    let request = match get(pairs, "request") {
+        Some(v) => json::parsed(p, v, "$.request", |s| RequestText::check(s.trim())),
+        None => {
+            if !partial {
+                p.push(ContactError::new("$.request", Rule::MissingField));
+            }
+            None
+        }
+    };
+    let name = text(p, "name", true);
+    let organisation = text(p, "organisation", false);
+    let role = text(p, "role", false);
+    let mut bad_reply_to = false;
+    // A reply contact is never echoed in an error.
+    let reply_to = match get(pairs, "reply_to") {
+        Some(J::Str(s)) => {
+            let contact = ReplyContact::check(s.trim());
+            if contact.is_none() {
+                bad_reply_to = true;
+                if !partial {
+                    p.push(ContactError::new("$.reply_to", Rule::InvalidReplyContact));
+                }
+            }
+            contact
+        }
+        Some(_) => {
+            p.push(ContactError::new("$.reply_to", Rule::WrongType));
+            None
+        }
+        None => None,
+    };
+    Base {
+        request,
+        name,
+        organisation,
+        role,
+        reply_to,
+        bad_reply_to,
+    }
+}
+
+/// The chosen Category, read from `category` or fixed by a claim.
+pub(crate) fn walk_category<'v>(
+    p: &mut Problems,
+    vocabulary: &'v Vocabulary,
+    pairs: &[(&str, &J)],
+    fixed: Option<&CategoryId>,
+) -> Option<&'v Category> {
+    match fixed {
+        Some(id) => {
+            if get(pairs, "category").is_some() {
+                p.push(ContactError::new("$.category", Rule::UnknownField));
+            }
+            let c = vocabulary.category(id.as_str());
+            if c.is_none() {
+                p.push(ContactError::with_sample(
+                    "$.category",
+                    Rule::UnknownCategory,
+                    id.as_str(),
+                ));
+            }
+            c
+        }
+        None => {
+            let v = get(pairs, "category")?;
+            let id = json::parsed(p, v, "$.category", |s| {
+                CategoryId::parse(s).ok_or(Rule::InvalidId)
+            })?;
+            let c = vocabulary.category(id.as_str());
+            if c.is_none() {
+                p.push(ContactError::with_sample(
+                    "$.category",
+                    Rule::UnknownCategory,
+                    id.as_str(),
+                ));
+            }
+            c
+        }
+    }
+}
+
+/// The answer keys: every key that is not one of the Message's own.
+pub(crate) fn answer_pairs<'a>(pairs: &[(&'a str, &'a J)]) -> Vec<(&'a str, &'a J)> {
+    pairs
+        .iter()
+        .filter(|(k, _)| !MESSAGE_KEYS.contains(k))
+        .copied()
+        .collect()
+}
+
+fn walk_message(
+    p: &mut Problems,
+    vocabulary: &Vocabulary,
+    pairs: &[(&str, &J)],
+    fixed: Option<&CategoryId>,
+) -> Option<Message> {
+    let before = p.seen();
+    if fixed.is_none() && get(pairs, "category").is_none() {
+        p.push(ContactError::new("$.category", Rule::MissingField));
+    }
+    let category = walk_category(p, vocabulary, pairs, fixed);
+    let base = walk_base(p, pairs, false);
+    let answers = category.map(|c| {
+        let checked = walk_answers(p, c.form(), &answer_pairs(pairs), "$");
+        for id in &checked.missing {
+            p.push(ContactError::new(key("$", id.as_str()), Rule::MissingField));
+        }
+        Answers::new(c.form(), checked.values)
+    });
+    if p.seen() != before {
+        return None;
+    }
+    Some(Message {
+        category: category?.id().clone(),
+        request: base.request?,
+        name: Stated::new(base.name?),
+        organisation: base.organisation.map(Stated::new),
+        role: base.role.map(Stated::new),
+        reply_to: base.reply_to,
+        answers: answers?,
+    })
 }
 
 /// The normalised request text the duplicate key reads: trimmed, every
 /// whitespace run one space, lower-cased. The Message's own text is kept
 /// exactly as written.
 pub fn normalised_text(text: &str) -> String {
-    text.to_owned()
+    text.split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
 }
 
 /// The duplicate key of a Message from a sender.
 pub fn duplicate_key(sender: &Sender, message: &Message) -> DuplicateKey {
-    let _ = (sender, message);
-    DuplicateKey(String::new())
+    let (kind, id) = match sender {
+        Sender::Verified(s) => ("verified", s.as_str()),
+        Sender::Chat(c) => ("chat", c.as_str()),
+    };
+    let input = format!(
+        "antiphon.duplicate.v1\n{kind}\n{id}\n{}",
+        normalised_text(message.request.as_str())
+    );
+    DuplicateKey(hex(&sha256(input.as_bytes())))
 }

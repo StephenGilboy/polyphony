@@ -195,7 +195,7 @@ const _: () = assert!(MAX_DEPTH >= 6);
 const _: () = assert!(MAX_PROBLEMS >= 2);
 const _: () = assert!(MAX_SHORT_CHARS <= MAX_LONG_CHARS);
 const _: () = assert!(MAX_LONG_CHARS <= MAX_REQUEST_CHARS);
-const _: () = assert!(MAX_NUMBER <= (1_i64 << 53) - 1);
+const _: () = assert!(MAX_NUMBER < (1_i64 << 53));
 const _: () = assert!(MAX_SUGGESTED_TAGS <= MAX_TAGS);
 const _: () = assert!(MAX_VOCABULARY_BYTES < 2 * 1024 * 1024);
 const _: () = assert!(MAX_MESSAGE_BYTES < 256 * 1024);

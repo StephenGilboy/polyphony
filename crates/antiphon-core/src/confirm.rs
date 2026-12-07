@@ -5,11 +5,17 @@
 
 use std::fmt;
 
+use counterpoint::SubjectId;
 use schemars::JsonSchema;
 use serde::Serialize;
+use serde_json::json;
 
 use crate::calendar::Minute;
-use crate::ids::{CategoryId, FormRevision};
+use crate::digest::hex;
+use crate::error::Problems;
+use crate::ids::{CategoryId, ChatSession, FormRevision};
+use crate::json::{self, J};
+use crate::limits::{MAX_CLAIM_BYTES, MAX_CLAIM_LIFETIME_MINUTES};
 use crate::message::{MessageHash, Sender};
 
 /// A nonce: 16 random bytes the shell draws, written as 32 hex characters.
@@ -45,7 +51,77 @@ impl ConfirmClaim {
     /// The canonical bytes the shell signs: compact JSON, keys in byte
     /// order, the nonce in hex.
     pub fn to_bytes(&self) -> Vec<u8> {
-        Vec::new()
+        let sender = match &self.sender {
+            Sender::Verified(s) => json!({"verified": s.as_str()}),
+            Sender::Chat(c) => json!({"chat": c.as_str()}),
+        };
+        let value = json!({
+            "category": self.category.as_str(),
+            "expires": self.expires.0,
+            "form_revision": self.form_revision.as_str(),
+            "issued": self.issued.0,
+            "message_hash": self.message_hash.as_str(),
+            "nonce": hex(&self.nonce.0),
+            "sender": sender,
+        });
+        serde_json::to_vec(&value).unwrap_or_default()
+    }
+
+    /// Reads claim bytes this core wrote; `None` for anything else.
+    fn read(bytes: &[u8]) -> Option<Self> {
+        let text = std::str::from_utf8(bytes).ok()?;
+        let root = json::read(text, MAX_CLAIM_BYTES).ok()?;
+        let mut p = Problems::new();
+        let obj = json::object(
+            &mut p,
+            &root,
+            "$",
+            &[
+                "category",
+                "expires",
+                "form_revision",
+                "issued",
+                "message_hash",
+                "nonce",
+                "sender",
+            ],
+            &[],
+        )?;
+        let string = |name: &str| match obj.get(name) {
+            Some(J::Str(s)) => Some(s.as_str()),
+            _ => None,
+        };
+        let minute = |name: &str| match obj.get(name) {
+            Some(J::Int(i)) => u64::try_from(*i).ok().map(Minute),
+            _ => None,
+        };
+        let sender = match obj.get("sender") {
+            Some(J::Obj(pairs)) => match pairs.as_slice() {
+                [(k, J::Str(id))] if k == "verified" => {
+                    SubjectId::try_from(id.as_str()).ok().map(Sender::Verified)
+                }
+                [(k, J::Str(id))] if k == "chat" => ChatSession::parse(id).map(Sender::Chat),
+                _ => None,
+            },
+            _ => None,
+        }?;
+        let hash = string("message_hash")?;
+        let hash_ok = hash.len() == 64
+            && hash
+                .bytes()
+                .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c));
+        let nonce = parse_nonce(string("nonce")?)?;
+        let claim = Self {
+            sender,
+            category: CategoryId::parse(string("category")?)?,
+            form_revision: FormRevision::parse(string("form_revision")?)?,
+            message_hash: hash_ok.then(|| MessageHash(hash.to_owned()))?,
+            nonce,
+            issued: minute("issued")?,
+            expires: minute("expires")?,
+        };
+        // Only the one byte form this core writes is accepted.
+        (p.is_empty() && claim.to_bytes() == bytes).then_some(claim)
     }
 }
 
@@ -108,8 +184,10 @@ pub enum ClaimRefusal {
 }
 
 /// Checks verified claim bytes against what the retried call must match.
-/// `max_lifetime` (minutes) is config; `nonce_used` comes from the shell's
-/// nonce record.
+/// `max_lifetime` (minutes) is config, never above
+/// [`MAX_CLAIM_LIFETIME_MINUTES`]; `nonce_used` comes from the shell's nonce
+/// record. Refusals are checked in this order: malformed, used nonce, issued
+/// after now, lifetime, expiry, sender, Category, form revision, Message.
 pub fn check_claim(
     verified_bytes: &[u8],
     expected: &Expected,
@@ -117,6 +195,48 @@ pub fn check_claim(
     max_lifetime: u64,
     nonce_used: bool,
 ) -> Result<ConfirmClaim, ClaimRefusal> {
-    let _ = (verified_bytes, expected, now, max_lifetime, nonce_used);
-    Err(ClaimRefusal::Malformed)
+    let claim = ConfirmClaim::read(verified_bytes).ok_or(ClaimRefusal::Malformed)?;
+    let max_lifetime = max_lifetime.min(MAX_CLAIM_LIFETIME_MINUTES);
+    let refusal = if nonce_used {
+        Some(ClaimRefusal::UsedNonce)
+    } else if claim.issued > now {
+        Some(ClaimRefusal::IssuedInFuture)
+    } else if claim.expires < claim.issued || claim.expires.0 - claim.issued.0 > max_lifetime {
+        Some(ClaimRefusal::LifetimeTooLong)
+    } else if now > claim.expires {
+        Some(ClaimRefusal::Expired)
+    } else if claim.sender != expected.sender {
+        Some(ClaimRefusal::OtherSender)
+    } else if claim.category != expected.category {
+        Some(ClaimRefusal::OtherCategory)
+    } else if claim.form_revision != expected.form_revision {
+        Some(ClaimRefusal::FormChanged)
+    } else if claim.message_hash != expected.message_hash {
+        Some(ClaimRefusal::OtherMessage)
+    } else {
+        None
+    };
+    match refusal {
+        Some(r) => Err(r),
+        None => Ok(claim),
+    }
+}
+
+fn parse_nonce(s: &str) -> Option<Nonce> {
+    let b = s.as_bytes();
+    if b.len() != 32 {
+        return None;
+    }
+    let digit = |c: u8| match c {
+        b'0'..=b'9' => Some(c - b'0'),
+        b'a'..=b'f' => Some(c - b'a' + 10),
+        _ => None,
+    };
+    let mut out = [0u8; 16];
+    for (i, slot) in out.iter_mut().enumerate() {
+        let hi = digit(*b.get(2 * i)?)?;
+        let lo = digit(*b.get(2 * i + 1)?)?;
+        *slot = (hi << 4) | lo;
+    }
+    Some(Nonce(out))
 }

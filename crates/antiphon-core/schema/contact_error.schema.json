@@ -1,0 +1,184 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ContactError",
+  "description": "One problem with an input: where it is (`path`), which rule it breaks\n(`rule`) and, for most scalar values, the first [`MAX_SAMPLE_CHARS`]\ncharacters of the offending value (`sample`).\n\nA sample is escaped to printable ASCII (`\\\"`, `\\\\` and `\\uXXXX` for\neverything else), so a newline, a bidi override or a terminal escape in the\ninput can't reach a log or a model as itself. There is no sample for\nstructure problems, for the opaque ids (a SubjectId,\na chat session, a requestState's nonce) or for a reply contact.",
+  "type": "object",
+  "properties": {
+    "path": {
+      "description": "Where the problem is, as a JSON path from `$`, e.g.\n`$.categories[2].form[0].max`. Keys that aren't ids are written\n`[\"…\"]`, escaped and cut to 64 characters.",
+      "type": "string"
+    },
+    "rule": {
+      "description": "The rule that was broken.",
+      "$ref": "#/$defs/Rule"
+    },
+    "sample": {
+      "description": "The first characters of the offending value, escaped.",
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "path",
+    "rule"
+  ],
+  "$defs": {
+    "Rule": {
+      "description": "Which rule an input broke.",
+      "oneOf": [
+        {
+          "description": "The input is longer than its byte cap.",
+          "type": "string",
+          "const": "too_large"
+        },
+        {
+          "description": "The input is nested deeper than `MAX_DEPTH`.",
+          "type": "string",
+          "const": "too_deep"
+        },
+        {
+          "description": "The input is not JSON. The sample gives the line and column only.",
+          "type": "string",
+          "const": "malformed_json"
+        },
+        {
+          "description": "An object has the same key twice.",
+          "type": "string",
+          "const": "duplicate_key"
+        },
+        {
+          "description": "A `__proto__`, `constructor` or `prototype` key.",
+          "type": "string",
+          "const": "reserved_key"
+        },
+        {
+          "description": "A field this object doesn't have, or an answer to a Field the chosen form doesn't define.",
+          "type": "string",
+          "const": "unknown_field"
+        },
+        {
+          "description": "A field this object needs is absent.",
+          "type": "string",
+          "const": "missing_field"
+        },
+        {
+          "description": "A value of the wrong JSON type, or a word outside its fixed set.",
+          "type": "string",
+          "const": "wrong_type"
+        },
+        {
+          "description": "A number with a fraction or exponent, or past the integer range.",
+          "type": "string",
+          "const": "not_an_integer"
+        },
+        {
+          "description": "A whole number outside its range.",
+          "type": "string",
+          "const": "out_of_range"
+        },
+        {
+          "description": "A list longer than its limit; its items aren't checked.",
+          "type": "string",
+          "const": "too_many"
+        },
+        {
+          "description": "A text longer than its limit.",
+          "type": "string",
+          "const": "too_long"
+        },
+        {
+          "description": "An empty text.",
+          "type": "string",
+          "const": "empty"
+        },
+        {
+          "description": "A text holding a refused character (Counterpoint's table), or a line break where only one line is allowed.",
+          "type": "string",
+          "const": "refused_character"
+        },
+        {
+          "description": "An id that is not in its one canonical form.",
+          "type": "string",
+          "const": "invalid_id"
+        },
+        {
+          "description": "A Field id that names one of the Message's own fields.",
+          "type": "string",
+          "const": "reserved_id"
+        },
+        {
+          "description": "A link that is not an allowed `https` link.",
+          "type": "string",
+          "const": "invalid_link"
+        },
+        {
+          "description": "A reply contact that is neither an email address nor an `https` link.",
+          "type": "string",
+          "const": "invalid_reply_contact"
+        },
+        {
+          "description": "A date that is not a real `YYYY-MM-DD` day from 1970 on.",
+          "type": "string",
+          "const": "invalid_date"
+        },
+        {
+          "description": "The same id twice in one list.",
+          "type": "string",
+          "const": "duplicate_id"
+        },
+        {
+          "description": "Owner text holding a link.",
+          "type": "string",
+          "const": "contains_link"
+        },
+        {
+          "description": "Owner text holding an email address.",
+          "type": "string",
+          "const": "email_address"
+        },
+        {
+          "description": "A Category the Vocabulary doesn't have.",
+          "type": "string",
+          "const": "unknown_category"
+        },
+        {
+          "description": "A Tag the Vocabulary doesn't have.",
+          "type": "string",
+          "const": "unknown_tag"
+        },
+        {
+          "description": "An option the Field doesn't offer.",
+          "type": "string",
+          "const": "unknown_option"
+        },
+        {
+          "description": "A Fit hint whose condition doesn't fit its Field's kind.",
+          "type": "string",
+          "const": "hint_kind_mismatch"
+        },
+        {
+          "description": "A lower bound above its upper bound.",
+          "type": "string",
+          "const": "min_above_max"
+        },
+        {
+          "description": "A flood release threshold above the flood threshold.",
+          "type": "string",
+          "const": "release_above_flood"
+        },
+        {
+          "description": "A Triage suggestion naming Spam as its Priority; Spam comes only from the spam flag.",
+          "type": "string",
+          "const": "spam_is_not_a_suggested_priority"
+        },
+        {
+          "description": "There were more problems than `MAX_PROBLEMS`.",
+          "type": "string",
+          "const": "too_many_problems"
+        }
+      ]
+    }
+  }
+}

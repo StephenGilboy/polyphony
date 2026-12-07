@@ -209,10 +209,6 @@ pub(crate) struct Obj<'a> {
 }
 
 impl<'a> Obj<'a> {
-    pub(crate) fn pairs(&self) -> &'a [(String, J)] {
-        self.pairs
-    }
-
     pub(crate) fn get(&self, name: &str) -> Option<&'a J> {
         self.pairs.iter().find(|(k, _)| k == name).map(|(_, v)| v)
     }
@@ -343,25 +339,6 @@ pub(crate) fn parsed<T>(
             None
         }
     }
-}
-
-/// An opaque id (a SubjectId, a chat session): no problem about it ever carries
-/// a sample, and this helper has no way to pass one.
-pub(crate) fn opaque<T>(
-    p: &mut Problems,
-    v: &J,
-    path: &str,
-    parse: impl FnOnce(&str) -> Option<T>,
-) -> Option<T> {
-    let J::Str(s) = v else {
-        p.push(ContactError::new(path, Rule::WrongType));
-        return None;
-    };
-    let t = parse(s);
-    if t.is_none() {
-        p.push(ContactError::new(path, Rule::InvalidId));
-    }
-    t
 }
 
 #[cfg(test)]

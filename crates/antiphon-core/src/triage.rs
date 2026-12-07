@@ -1,14 +1,17 @@
 //! Triage suggestions, Priorities, the Priority cap and the Priority in
 //! effect (D-93, D-101, D-102).
 
+use std::collections::BTreeSet;
 use std::fmt;
 
 use schemars::JsonSchema;
 use serde::Serialize;
 
-use crate::error::ContactError;
+use crate::error::{ContactError, Problems, Rule, field, index};
 use crate::hints::HintResult;
 use crate::ids::{CategoryId, TagId};
+use crate::json;
+use crate::limits::{MAX_CONFIG_BYTES, MAX_SUGGESTED_TAGS, MAX_SUGGESTION_BYTES};
 use crate::text::Summary;
 use crate::vocabulary::Vocabulary;
 
@@ -176,8 +179,100 @@ impl Triage {
 /// too many Tags, an unknown field, a summary over its limit) makes the whole
 /// suggestion invalid and the Message Untriaged.
 pub fn check_suggestion(vocabulary: &Vocabulary, json: &str) -> Triage {
-    let _ = (vocabulary, json);
-    Triage::not_run()
+    let root = match json::read(json, MAX_SUGGESTION_BYTES) {
+        Ok(root) => root,
+        Err(problems) => {
+            return Triage::Untriaged {
+                why: UntriagedWhy::SchemaMiss,
+                problems,
+            };
+        }
+    };
+    let mut p = Problems::new();
+    let suggestion = walk_suggestion(&mut p, vocabulary, &root);
+    match suggestion {
+        Some(suggestion) if p.is_empty() => Triage::Suggested { suggestion },
+        _ => {
+            let problems = p.into_vec();
+            let why = if problems
+                .iter()
+                .any(|e| e.rule == Rule::SpamIsNotASuggestedPriority)
+            {
+                UntriagedWhy::SpamSuggested
+            } else {
+                UntriagedWhy::SchemaMiss
+            };
+            Triage::Untriaged { why, problems }
+        }
+    }
+}
+
+fn walk_suggestion(p: &mut Problems, vocabulary: &Vocabulary, v: &json::J) -> Option<Suggestion> {
+    let before = p.seen();
+    let obj = json::object(
+        p,
+        v,
+        "$",
+        &["category", "tags", "priority", "spam", "summary"],
+        &[],
+    )?;
+    let category = obj.get("category").and_then(|v| {
+        json::parsed(p, v, "$.category", |s| {
+            let id = CategoryId::parse(s).ok_or(Rule::InvalidId)?;
+            vocabulary
+                .category(id.as_str())
+                .map(|_| id)
+                .ok_or(Rule::UnknownCategory)
+        })
+    });
+    let mut tags = BTreeSet::new();
+    if let Some(items) = obj
+        .get("tags")
+        .and_then(|v| json::array(p, v, "$.tags", MAX_SUGGESTED_TAGS))
+    {
+        for (i, item) in items.iter().enumerate() {
+            let path = index("$.tags", i);
+            let tag = json::parsed(p, item, &path, |s| {
+                let id = TagId::parse(s).ok_or(Rule::InvalidId)?;
+                vocabulary
+                    .tag(id.as_str())
+                    .map(|_| id)
+                    .ok_or(Rule::UnknownTag)
+            });
+            if let Some(tag) = tag
+                && !tags.insert(tag.clone())
+            {
+                p.push(ContactError::with_sample(
+                    path,
+                    Rule::DuplicateId,
+                    tag.as_str(),
+                ));
+            }
+        }
+    }
+    let priority = obj.get("priority").and_then(|v| {
+        json::parsed(p, v, "$.priority", |s| {
+            if s == "spam" {
+                Err(Rule::SpamIsNotASuggestedPriority)
+            } else {
+                SuggestedPriority::parse(s).ok_or(Rule::WrongType)
+            }
+        })
+    });
+    let spam = obj.get("spam").and_then(|v| json::boolean(p, v, "$.spam"));
+    let summary = obj
+        .get("summary")
+        .and_then(|v| json::parsed(p, v, &field("$", "summary"), Summary::check));
+    if p.seen() != before {
+        return None;
+    }
+    Some(Suggestion {
+        category: category?,
+        tags: tags.into_iter().collect(),
+        priority: priority?,
+        spam: spam?,
+        summary: summary?,
+    })
 }
 
 /// The standing of a verified sender, from the Owner's lists.
@@ -230,8 +325,21 @@ pub struct PolicyConfig {
 
 /// Checks a policy config document: `{"first_time_cap": "normal" | "high"}`.
 pub fn check_policy_config(json: &str) -> Result<PolicyConfig, Vec<ContactError>> {
-    let _ = json;
-    Err(Vec::new())
+    let root = json::read(json, MAX_CONFIG_BYTES)?;
+    let mut p = Problems::new();
+    let cap = json::object(&mut p, &root, "$", &["first_time_cap"], &[])
+        .and_then(|obj| obj.get("first_time_cap"))
+        .and_then(|v| json::word(&mut p, v, "$.first_time_cap", &["normal", "high"]));
+    match cap {
+        Some(cap) if p.is_empty() => Ok(PolicyConfig {
+            first_time_cap: if cap == "high" {
+                FirstTimeCap::High
+            } else {
+                FirstTimeCap::Normal
+            },
+        }),
+        _ => Err(p.into_vec()),
+    }
 }
 
 /// Which fact set a cap.
@@ -263,11 +371,22 @@ pub struct Cap {
 /// the configured first-time cap for a first-time one, Normal for every chat
 /// sender, Spam for a Blocked sender.
 pub fn priority_cap(facts: Facts, config: &PolicyConfig) -> Cap {
-    let _ = (facts, config);
-    Cap {
-        priority: Priority::Urgent,
-        by: CapBy::KnownSender,
-    }
+    let (priority, by) = match facts {
+        Facts::Chat => (Priority::Normal, CapBy::ChatSender),
+        Facts::Verified { standing } => match standing {
+            Standing::Known => (Priority::Urgent, CapBy::KnownSender),
+            Standing::Recognised => (Priority::High, CapBy::RecognisedSender),
+            Standing::Blocked => (Priority::Spam, CapBy::BlockedSender),
+            Standing::FirstTime => (
+                match config.first_time_cap {
+                    FirstTimeCap::Normal => Priority::Normal,
+                    FirstTimeCap::High => Priority::High,
+                },
+                CapBy::FirstTimeSender,
+            ),
+        },
+    };
+    Cap { priority, by }
 }
 
 /// One step that set or changed the Priority in effect.
@@ -323,13 +442,52 @@ pub fn decide_priority(
     config: &PolicyConfig,
     chosen: &CategoryId,
 ) -> Decision {
-    let _ = (triage, hints, facts, config);
+    let mut reasons = Vec::new();
+    let mut tags: BTreeSet<TagId> = hints.tags.iter().cloned().collect();
+    // 1. The base: the valid suggestion's Priority, or Normal.
+    let (mut priority, spam_flag, model_category) = match triage {
+        Triage::Suggested { suggestion } => {
+            tags.extend(suggestion.tags.iter().cloned());
+            let model = (suggestion.category != *chosen).then(|| suggestion.category.clone());
+            (suggestion.priority.priority(), suggestion.spam, model)
+        }
+        Triage::Untriaged { why, .. } => {
+            reasons.push(Reason::Untriaged { why: *why });
+            (Priority::Normal, false, None)
+        }
+    };
+    // 2. Raised to the highest met Fit hint of the chosen Category.
+    if let Some(level) = hints.suggest.map(SuggestedPriority::priority)
+        && level > priority
+    {
+        priority = level;
+        reasons.push(Reason::RaisedByFitHint { to: level });
+    }
+    // 3. Lowered to the cap (a Blocked sender's cap is Spam: step 5).
+    let cap = priority_cap(facts, config);
+    if priority > cap.priority {
+        priority = cap.priority;
+        reasons.push(Reason::Capped { cap });
+    }
+    // 4. The spam flag only lowers.
+    if spam_flag && priority > Priority::Spam {
+        priority = Priority::Spam;
+        reasons.push(Reason::SpamFlag);
+    }
+    // 5. A Blocked sender is Spam whatever else applies.
+    if facts
+        == (Facts::Verified {
+            standing: Standing::Blocked,
+        })
+    {
+        priority = Priority::Spam;
+    }
     Decision {
-        priority: Priority::Urgent,
-        cap: priority_cap(facts, config),
-        tags: Vec::new(),
-        reasons: Vec::new(),
+        priority,
+        cap,
+        tags: tags.into_iter().collect(),
+        reasons,
         category: chosen.clone(),
-        model_category: None,
+        model_category,
     }
 }

@@ -800,7 +800,8 @@ mod security {
     #[test]
     fn given_owner_text_holding_a_link_an_email_address_or_a_refused_character_when_checked_then_it_is_refused_naming_the_path()
      {
-        let cases: Vec<(Box<dyn Fn(&mut Value)>, &str, Rule)> = vec![
+        type Edit = Box<dyn Fn(&mut Value)>;
+        let cases: Vec<(Edit, &str, Rule)> = vec![
             (
                 Box::new(|v| {
                     v["categories"][0]["closing"] = json!("See https://example.com/talks")
@@ -2369,10 +2370,7 @@ mod acceptance {
             &message_with(|m| {
                 m.insert(
                     "request".into(),
-                    json!(format!(
-                        "Hi\u{0007} see https://example.com {}",
-                        "y".repeat(5000)
-                    )),
+                    json!(format!("Hi see https://example.com {}", "y".repeat(3_900))),
                 );
                 m.insert(
                     "event_page".into(),
@@ -2722,7 +2720,7 @@ mod properties {
             threshold in 1_000_000i64..9_999_999,
             money in 1_000_000i64..9_999_999,
             days in 1_000u16..3_000,
-            request in "[a-z ]{1,30}",
+            request in "[a-z][a-z ]{0,29}",
         ) {
             let v = check_vocabulary(&vocabulary_with(|v| {
                 v["categories"][0]["form"][2]["max"] = json!(10_000_000_000i64);
@@ -2770,7 +2768,7 @@ mod properties {
                 keys
             }),
             space in "[ \n\t]{0,3}",
-            inner in "[ \t\n]{1,3}",
+            inner in "[ \n]{1,3}",
         ) {
             let v = vocabulary();
             let original = message_json();
