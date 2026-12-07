@@ -811,3 +811,36 @@ INFRA-0001's run (2026-12-07, `infra/spikes/route-precedence/FINDING.md`) confir
 - `workers_dev: false` and `preview_urls: false` on every Polyphony Worker, so the routed host is the only way in (as D-46).
 *Why:* the MCP URL is the token audience, so the routes must be settled before Fermata and Overture choose URLs. A lost request is a silent failure on someone else's server; an over-match is a loud 404 in our own code with a test behind it.
 *Alternatives:* the exact form (rejected: it silently drops requests with a query string, and needs an extra route for every bare prefix such as `/oauth`); `mcp.stephengilboy.com` for Cadence and Fermata (OQ-08's fallback, not needed: precedence works on the apex, and one host keeps the discovery URLs simple).
+
+## 2026-12-07 Access policy (CTR-0005)
+
+D-195 to D-199 are reserved for CTR-0005; D-199 is unused.
+
+### D-195 What a scope request is granted when it names no Scope, and which tokens it may hold [PROPOSED 2026-12-07; refines D-10; answers CTR-0005's empty-request question; from CTR-0005's plan]
+- **No Scope asked for** (the `scope` parameter omitted, empty, or holding only OAuth-level tokens): the request is treated as asking for the Public scope set, RFC 6749 §3.3's "pre-defined default value". `grant_scopes` then intersects it with what the Subject may be granted as usual, so a Visitor gets the Public scope set, and so does the Owner: a Private scope is only ever granted when it was asked for by name, so the Owner signing in without asking for one needs no TOTP code (D-34's "Public scopes are unaffected").
+- **OAuth-level tokens** are a closed list in Counterpoint, today only `offline_access`. `split_scope_request` passes it to the OAuth layer as a flag and never puts it in a Scope set.
+- **A token that is neither** an OAuth-level token nor a well-formed Scope (a look-alike, a different case, a wildcard, a stray separator) refuses the whole request (`invalid_scope`), and the error echoes at most Counterpoint's usual capped, escaped name. A well-formed Scope the policy doesn't list is dropped by the intersection, like any Scope the Subject may not hold.
+*Why:* MCP clients choose Scopes from the challenge or `scopes_supported` and some send none; granting nothing would issue a useless token, and failing the request would shut those clients out. Defaulting to Private for the Owner would put a TOTP prompt on every routine sign-in.
+*Alternatives:* fail an empty request (breaks clients that omit `scope`); grant nothing (a token that can do nothing); silently drop malformed tokens (hides a client bug or a probing attempt, and the strict parse is already Counterpoint's rule).
+
+### D-196 A Tool that needs a Scope outside the Public scope set answers as unknown to a token without that Scope [PROPOSED 2026-12-07; settles FU-063; amends CTR-0004's call rule and CAD-0002's 403]
+- When a token calls a Tool whose required Scope it doesn't hold: if that Scope is in the Public scope set, the refusal stays `ScopeNotGranted` naming it (Cadence answers 403 `insufficient_scope`, and the client may step up as the MCP authorization spec describes); otherwise the refusal is `UnknownTool`, exactly as for a Tool no bound Motif lists, whoever the Subject is, the Owner included.
+- The rule is in Counterpoint's `claims_for_call` (and so in every later check built on it), never in Cadence's TypeScript (D-24).
+*Why:* `tools/list` already hides a Private Tool from a token without its Scope; a call that answers differently would tell a stranger that a private Tool or private Motif exists, and a private Motif's names may not be in the public repo. Step-up for a Private scope is never automatic anyway: it needs the Owner's TOTP code (D-34), so the Owner reconnects deliberately.
+*Alternatives:* keep `ScopeNotGranted` for every Scope (an existence oracle for private Tools); hide only from Subjects that aren't the Owner (needs the Owner's identity on the call path for a hint the Owner doesn't need).
+
+### D-197 Email normalisation: ASCII addresses only, validated after normalising, and the normalised form is the address [PROPOSED 2026-12-07; refines D-11; the ASCII-only limit is a product choice for Stephen]
+- `normalise_email` trims ASCII whitespace from both ends and lower-cases ASCII letters only, then checks the result: at most 254 bytes; exactly one `@`; a local part of at most 64 bytes in RFC 5322 dot-atom form (no quoted strings, no leading, trailing or doubled dot); a domain of at least two dot-separated labels of letters, digits and inner hyphens, each at most 63 bytes (IDN domains in their `xn--` form are accepted). Plus tags and dots are kept (D-11). Anything else is refused, and the error carries a reason code only, never the input.
+- **ASCII only in v1.** An address with any non-ASCII character is refused. No Unicode case folding and no Unicode normalisation form is applied, so a look-alike or invisible character can never turn into an ASCII letter of someone else's address.
+- **The normalised form is the address.** Fermata sends Sign-in links to, stores and derives the Subject from the normalised form only, never from the text as typed, so the address that receives the link is always the one the Subject belongs to.
+*Why:* account takeovers keep coming from normalising after validating, or from matching on a folded form while mailing the typed one (CWE-178 and CWE-180; recent advisories in a sign-in library's magic-link normaliser and in a password reset). Refusing non-ASCII is the simplest rule that cannot have that bug.
+*Alternatives:* accept SMTPUTF8 addresses with NFKC then validation (more reach, but every mail hop must agree on the same form, and a person with such an address is rare among the people this site is for); lower-case with Unicode rules (the Kelvin sign and dotless i become ASCII letters).
+*Cost:* a person whose address has non-ASCII characters can't sign in; they can still use the chat and send a Message through it.
+
+### D-198 The chat Subject is its own kind of Subject, spelled `chat`; SubjectIds stay HMACs [PROPOSED 2026-12-07; refines D-82 (FU-084); D-11 unchanged]
+- Counterpoint's `Subject` is either a verified `SubjectId` (the 43-character HMAC of D-11, unchanged) or the reserved chat Subject. On the wire (claims, call context) a Subject is one string: a SubjectId, or exactly `chat`, which no SubjectId can equal because of its length.
+- Scope claims and the call context carry a `Subject`. Code that needs a verified Subject (Fermata, per-Subject limits, `my_messages`, a Board's owner, an Owner check) asks for one and gets nothing for the chat Subject, so a chat call can't be mistaken for a person's.
+- The chat Subject is never the Owner, and the Owner's configured SubjectId can't be spelled `chat`: it is parsed as a SubjectId, which refuses that spelling.
+*Why:* a reserved value inside `SubjectId` would let every existing `SubjectId` field (a verified Sender, a Board's owner, an Owner check) hold the chat Subject silently; a separate variant makes each consumer choose.
+*Alternatives:* a reserved spelling accepted by `SubjectId` itself (smaller change, but every `SubjectId` field could then hold it); a reserved 43-character value (could be the HMAC of some address).
+
