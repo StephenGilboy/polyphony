@@ -23,11 +23,15 @@ The `tools` step (network) fetches the data into `target/advisories/`:
   `https://registry.npmjs.org/` whatever the environment or `.npmrc` says,
   and recorded with the lockfile's sha256 and the time it was asked. The
   record also holds the tool's effective config in the lockfile's directory
-  (`pnpm config list --json` or `npm config list --json`, run with an empty
-  HOME and only PATH set, so only tracked files can set it), the tool's
+  (`pnpm config list --json` or `npm config list --json`), the tool's
   defaults (the same command in an empty directory), and the sha256 of every
   file that can set it (`package.json`, and `.npmrc` and
   `pnpm-workspace.yaml` in the lockfile's directory and each one above).
+  The audit and both `config list` runs share one environment
+  (`advisories_env` in `lib/tools.sh`): `env -i` with PATH, an empty HOME
+  and only the machine's proxy and CA variables (`HTTPS_PROXY`, `NO_PROXY`,
+  `NODE_EXTRA_CA_CERTS` and the like), so only tracked files can set the
+  config, and the recorded config is the one the audit used.
 
 The `advisories` step (offline, right after `backlog`) then fails on any of:
 
@@ -50,8 +54,8 @@ The `advisories` step (offline, right after `backlog`) then fails on any of:
   or a `package.json`'s `pnpm` field. The gate builds its own cargo-deny
   config (`advisories.py deny-config`) for every run;
 - a tracked registry override, which would make installs resolve from
-  another registry while the lockfile and the audit still look clean: a
-  `.npmrc` with a `registry` or `@scope:registry` key, `registry` or
+  another registry while the lockfile and the audit still look clean:
+  `registry` or
   `registries` in a `pnpm-workspace.yaml`, or `[source]`, `[registry]` or
   `[registries]` in a `.cargo/config` or `.cargo/config.toml` (one that
   can't be parsed is refused too). Config files are read without a leading
@@ -62,12 +66,25 @@ The `advisories` step (offline, right after `backlog`) then fails on any of:
   a second document, or a top level that doesn't start at column 0;
 - a tracked `.pnpmfile.cjs`, `.pnpmfile.mjs` or `.pnpmfile.js` (hooks can
   resolve packages from anywhere);
+- any setting in a tracked `.npmrc` (comments and blank lines are fine):
+  pnpm 12.26.0 honours `https-proxy` and `strict-ssl` from `.npmrc` but its
+  `config list` doesn't show them, so the effective-config check below
+  can't. pnpm settings go in `pnpm-workspace.yaml`;
 - a recorded effective config whose `registry` isn't
-  `https://registry.npmjs.org/`, or whose registry, audit, pnpmfile or hook
-  settings (`@scope:registry`, `registries`, `audit`, `auditConfig` and the
-  like) differ from the tool's defaults, or one recorded for other versions
-  of the config files. This is the second layer behind the line checks: it
-  holds whatever spelling a config file uses.
+  `https://registry.npmjs.org/`, or in which any setting outside the short
+  allow-list `ALLOWED_SETTINGS` in `advisories.py` differs from the tool's
+  defaults, or one recorded for other versions of the config files. The
+  allow-list holds only pnpm settings the repo uses that change neither
+  where packages come from nor what the audit reports (`packages`,
+  `savePrefix`, `pmOnFail`, `strictDepBuilds`, `allowBuilds`,
+  `permissions`), each with its reason; anything else fails closed, so a
+  setting that narrows the audit (`omit`, `include`, `production`,
+  `workspace`), reroutes it (registries, proxies, `strictSsl`,
+  `ca`/`cafile`, `local-address`) or runs code (`pnpmfile`, hooks) is
+  refused without being named. This is the second layer behind the line
+  checks: it holds whatever spelling or setting a config file uses. A new
+  setting the repo needs goes on the allow-list, with its reason, in a
+  reviewed change.
 
 Yanked crates fail too, and can't be set aside: `ignores.toml` takes
 advisory ids only, so the fix is to move off the yanked version.
