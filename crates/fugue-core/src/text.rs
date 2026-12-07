@@ -37,10 +37,10 @@ pub(crate) fn no_markup(s: &str) -> Result<(), Rule> {
     }
 }
 
-/// Non-empty, at most `max` characters, and no refused character except the
+/// Not empty or only whitespace, at most `max` characters, and no refused character except the
 /// ones `allowed` lets through.
 pub(crate) fn shape(s: &str, max: usize, allowed: impl Fn(char) -> bool) -> Result<(), Rule> {
-    if s.is_empty() {
+    if s.trim().is_empty() {
         return Err(Rule::Empty);
     }
     if s.chars().count() > max {

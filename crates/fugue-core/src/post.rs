@@ -7,6 +7,7 @@ use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::block::{Block, Choice};
+use crate::content::{TITLE_LEVEL, heading_outline, link_texts};
 use crate::error::{FugueError, Problems, Rule, field, index};
 use crate::fold::fold;
 use crate::ids::{ChoiceId, CodeLanguage, PollId, PostSlug, PromptId, Revision, TagId, Timestamp};
@@ -332,11 +333,15 @@ fn blocks(p: &mut Problems, v: &J) -> Option<Vec<Block>> {
     let mut blocks = Vec::with_capacity(items.len());
     let mut ids: BTreeSet<String> = BTreeSet::new();
     let mut interactive = 0usize;
+    let mut level = TITLE_LEVEL;
     for (i, item) in items.iter().enumerate() {
         let at = index("$.blocks", i);
         let Some(block) = read_block(p, item, &at) else {
             continue;
         };
+        if let Err((rule, sample)) = content_rules(&block, &mut level) {
+            p.push(FugueError::with_sample(field(&at, "text"), rule, &sample));
+        }
         let id = match &block {
             Block::Prompt { id, .. } => Some(id.as_str()),
             Block::Poll { id, .. } => Some(id.as_str()),
@@ -358,4 +363,17 @@ fn blocks(p: &mut Problems, v: &J) -> Option<Vec<Block>> {
         p.push(FugueError::new("$.blocks", Rule::TooMany));
     }
     (p.seen() == before).then_some(blocks)
+}
+
+/// D-121's content rules for one Block: the heading outline runs across the
+/// Post's Text Blocks; every Text and Quote has its link texts checked.
+fn content_rules(block: &Block, level: &mut u8) -> Result<(), (Rule, String)> {
+    match block {
+        Block::Text { text } => {
+            heading_outline(text, level)?;
+            link_texts(text)
+        }
+        Block::Quote { text, .. } => link_texts(text),
+        Block::Code { .. } | Block::Prompt { .. } | Block::Poll { .. } => Ok(()),
+    }
 }

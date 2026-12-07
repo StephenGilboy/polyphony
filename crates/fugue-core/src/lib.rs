@@ -39,6 +39,7 @@
 
 mod block;
 mod config;
+mod content;
 mod digest;
 mod error;
 mod fold;

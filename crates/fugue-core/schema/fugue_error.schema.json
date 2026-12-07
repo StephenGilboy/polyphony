@@ -269,6 +269,16 @@
           "const": "revision_mismatch"
         },
         {
+          "description": "A heading more than one level deeper than the one before it; a Post's\nor Note's first heading is level 2, under the page's title (D-121).",
+          "type": "string",
+          "const": "heading_skipped"
+        },
+        {
+          "description": "Link text that is a bare URL or says only \"here\", \"link\", \"read more\"\nor the like, which tells a screen-reader user nothing (D-121).",
+          "type": "string",
+          "const": "vague_link_text"
+        },
+        {
           "description": "There were more problems than `MAX_PROBLEMS`.",
           "type": "string",
           "const": "too_many_problems"

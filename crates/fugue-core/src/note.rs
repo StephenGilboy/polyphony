@@ -5,6 +5,7 @@ use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::config::FugueConfig;
+use crate::content::{TITLE_LEVEL, heading_outline, link_texts};
 use crate::error::{FugueError, Problems, Rule, field, index};
 use crate::ids::Timestamp;
 use crate::json::{self, J};
@@ -88,5 +89,12 @@ fn one_text_block(p: &mut Problems, v: &J, config: &FugueConfig) -> Option<TextB
         p.push(FugueError::with_sample(path, Rule::TooLong, s));
         return None;
     }
-    text_block(p, raw, &path)
+    let text = text_block(p, raw, &path)?;
+    let mut level = TITLE_LEVEL;
+    if let Err((rule, sample)) = heading_outline(&text, &mut level).and_then(|()| link_texts(&text))
+    {
+        p.push(FugueError::with_sample(path, rule, &sample));
+        return None;
+    }
+    Some(text)
 }

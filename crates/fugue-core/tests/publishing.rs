@@ -991,7 +991,7 @@ mod acceptance {
         for text in [
             "[the release notes](https://e.example.com/)",
             "[where the data lives](https://e.example.com/)",
-            "[`example.com`](https://e.example.com/)",
+            "[the `fold` function](https://e.example.com/)",
         ] {
             let mut v = post_json();
             v["blocks"][0]["text"] = json!(text);
