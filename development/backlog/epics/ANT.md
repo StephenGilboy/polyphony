@@ -6,12 +6,13 @@ It is the first Motif a Visitor can write to (D-91), the first that runs a model
 
 ## Shape (D-90 to D-99)
 
-- **Intake, confirm, send (D-92).** `antiphon.intake` checks a partial Message and returns what's missing in fixed wording; the visitor's agent asks its person. `antiphon.send` asks the person to review, edit and accept the Message in their own client (MCP elicitation form mode, when the client and Cadence support it), checks what they accepted again, stores it, and returns a fixed acknowledgement with a reference. Nothing a visitor sends is echoed back with any judgement on it.
+- **Intake that fits the reason (D-92, D-100).** `antiphon.intake` first asks why; once the Category is known it returns that Category's Intake form (its Fields, the gaps still open, its Closing line), so a speaking request is asked about the event and a collaboration about the project. Forms are the Owner's data in a closed set of Field kinds checked in Rust; nobody else can add a Field. The visitor's agent asks its person. `antiphon.send` asks the person to review, edit and accept the Message in their own client (MCP elicitation form mode, when the client and Cadence support it), checks what they accepted again, stores it, and returns a fixed acknowledgement with a reference. Nothing a visitor sends is echoed back with any judgement on it.
 - **Only your own Message (D-91).** `antiphon:send` is in the Public scope set and allows exactly one write: append a Message owned by the caller's Subject. `antiphon.my_messages` shows the sender's own Messages as received, read or handled, and nothing else.
 - **Triage by a model with nothing to reach (D-93).** A Queue consumer asks one Workers AI model, in JSON mode with a closed schema and no Tools, for a Category, Tags, a suggested Priority, a spam flag and a one-line summary. `antiphon-core` turns the suggestion into the Priority in effect under caps the model can't move: Urgent only for Known senders, High only for Known or Recognised senders (someone whose earlier Message Stephen handled), Normal for every first-time and chat sender. Confirmation never lifts a cap: a scripted client can accept every form. A daily cap bounds the spend; past it, Messages wait untriaged at Normal.
 - **Told at the right pace (D-94).** Email through Cloudflare Email Service on a binding that can reach only Stephen's address. Urgent and High at once, Normal in a daily Digest, Low in the inbox only, spam never. Plain text, links defanged, subjects from fixed wording. Flood mode collapses everything into one alert and Digests (D-97).
 - **No outbound to senders (D-95).** Antiphon never emails a sender and has no reply Tool for the Owner's model. Stephen replies himself, to whatever contact the sender chose to share.
 - **The Owner's switchboard (D-96).** Private scopes `antiphon:read_private` and `antiphon:write`: list the inbox (metadata and machine summaries only), read one Message in full (in a view where the host supports it), re-tag, change Priority or Category, mark read or handled, mark senders Known or Blocked, set the Vocabulary. Stored text is always data; every write names its Message explicitly.
+- **Fit hints (D-101).** The Owner's own rules on Field answers (a money range at least X, a date before Y) tag a Message `fits` and may raise its suggested Priority, never above its cap. Thresholds are never shown to anyone.
 - **His vocabulary, not the repo's (D-98).** Categories (each with a default Priority suggestion) and Tags are set through his Tools in production. The repo has a synthetic example set only.
 - **Personal data, kept briefly (D-99).** Retention by state, a daily purge, logs without text, and Forget me reaching Antiphon.
 - **The rules are pure Rust (D-24).** `antiphon-core` holds Message validation, the intake checklist, the triage output check, the priority policy and caps, the notification plan, duplicate and flood detection and the retention schedule, reaching the Worker as WASM through `antiphon-wasm`.
@@ -19,10 +20,10 @@ It is the first Motif a Visitor can write to (D-91), the first that runs a model
 ## How a Message flows
 
 ```
-visitor's agent ──antiphon.intake──▶ gaps? ask the person ──▶ antiphon.send
+visitor's agent ──antiphon.intake──▶ which reason? ──▶ that reason's Intake form ──▶ ask the person ──▶ antiphon.send
    ──(elicitation: person reviews and accepts)──▶ stored (own Subject, limits, duplicates)
    ──▶ fixed acknowledgement + reference
-Queue ──▶ Triage (Workers AI, JSON mode, no Tools; cap) ──▶ antiphon-core: Priority in effect
+Queue ──▶ Fit hints (Owner's rules) + Triage (Workers AI, JSON mode, no Tools; cap) ──▶ antiphon-core: Priority in effect
    ──▶ Notification plan: now (Urgent, High) | daily Digest (Normal) | inbox only (Low) | none (Spam)
    ──▶ Email Service binding locked to the Owner ──▶ Stephen
 Stephen's client ──antiphon:read_private / write──▶ inbox, re-tag, handled, Known, Blocked
@@ -49,8 +50,8 @@ Public, `antiphon:send`:
 
 | Tool | Arguments | Returns |
 | --- | --- | --- |
-| `antiphon.intake` | a partial Message | the Categories a sender may pick, and what's still missing or unclear, as fixed questions; stores nothing |
-| `antiphon.send` | a Message | (after the person confirms, where supported) the fixed acknowledgement and the Message reference |
+| `antiphon.intake` | a partial Message | without a Category: the Categories to pick from; with one: its Intake form, the open Fields and its Closing line; stores nothing |
+| `antiphon.send` | a Message with its Category's Answers | (after the person confirms the form, where supported) the acknowledgement with the Category's Closing line and the Message reference |
 | `antiphon.my_messages` | none | the caller's own Messages: reference, sent, state (received, read, handled); refused for the shared chat Subject |
 
 Every public answer carries Arpeggio's open-source line and repository link (D-75's mechanics, reused).
@@ -64,7 +65,7 @@ Private (Owner only, D-96):
 | `antiphon.triage_set` | `antiphon:write` | set a Message's Category, Tags or Priority (by reference) |
 | `antiphon.state_set` | `antiphon:write` | mark a Message read or handled (by reference) |
 | `antiphon.sender_set` | `antiphon:write` | mark a Message's sender Known, Blocked or neither (by reference; the SubjectId never leaves Antiphon) |
-| `antiphon.vocabulary`, `antiphon.vocabulary_set` | read_private, write | read or replace the Vocabulary, with the revision it expects |
+| `antiphon.vocabulary`, `antiphon.vocabulary_set` | read_private, write | read or replace the Vocabulary (Categories with their Intake forms, Closing lines and Fit hints; Tags), with the revision it expects |
 
 ## Trust boundaries
 
