@@ -6,8 +6,8 @@
 //! cause and the size of every integer, so that nothing can overflow or run
 //! away. The byte caps are *derived* from the count and length limits (never
 //! typed in), so that anything built within the limits can always be read
-//! back. They are large (about 0.1 MiB for a Rubric, 18 MiB for Options and
-//! 20 MiB for a Board, dominated by `MAX_OPTIONS` × `MAX_SCORES` ×
+//! back. They are large (about 48 KiB for a Rubric, 17 MiB for Options and
+//! 19 MiB for a Board, dominated by `MAX_OPTIONS` × `MAX_SCORES` ×
 //! `MAX_EVIDENCE_CHARS`), far above what a Tool argument may carry, and a
 //! shell that stores or ships Boards measures them against its own memory and
 //! storage. If a shell can't hold a Board at these limits, lower the dominant
