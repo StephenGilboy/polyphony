@@ -16,6 +16,8 @@ paths:
   - crates/counterpoint/schema/motif_health*.schema.json
   - GLOSSARY.md
   - requirements/decisions.md
+  - crates/counterpoint-wasm/src/**
+  - edge/packages/counterpoint/**
 depends_on: [CTR-0004, CTR-0005]
 decisions: [D-60, D-61, D-03, D-06, D-24, D-30, D-32, D-35]
 blocked_by_oq: []
