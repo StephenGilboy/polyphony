@@ -18,6 +18,7 @@ acceptance:
   - "Given a Dropped result, when stored, then the text and display name are deleted in the same step, the drop count rises and the duplicate hash is kept for its window only"
   - "Given a model error, schema miss or the daily moderation cap reached, when consumed, then the Response is Held"
   - "Given a muted sender's Response, when consumed, then no model is called and it is Dropped"
+  - "Given flood mode, when a Response is consumed, then it is Held with no model call and one flood alert is queued for FUG-0007's email"
   - "development/evals/fugue-moderation holds the synthetic eval set with hand labels, a dry-run runner by default and a live mode that needs an explicit setting and Stephen's approval of the spend; results are published there"
   - "Given a live eval run, when any must-keep case is Dropped, then the run fails"
 security:

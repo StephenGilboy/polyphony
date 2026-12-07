@@ -2,15 +2,15 @@
 
 The writing Motif (bounded context **Publishing**, D-110). Not a traditional blog: Stephen states a subject, in a Post or a Note, and readers' agents answer it. Hate and spam are dropped without a word; constructive answers are collected for Stephen; only the ones he features, from senders who agreed, are ever heard by anyone else. In a fugue one voice states a subject and the others answer and develop it.
 
-It is the second Motif a Visitor can write to (after Antiphon), the first whose Visitors' words can become public (D-115), and the first with web pages of its own in Overture (D-117). Every story but the web pages is at a trust boundary (B15, B16).
+It is the second Motif a Visitor can write to (after Antiphon), the first whose Visitors' words can become public (D-115), and the first with web pages of its own in Overture (D-117). Every story is at a trust boundary (B15, B16); the web pages also take strangers' clicks.
 
 ## Shape (D-110 to D-119)
 
-- **Writing that can ask back (D-111).** Posts and Notes are a closed set of Blocks checked in Rust: Text (a Markdown subset, no HTML), Code, Quote, Image, **Prompt** (a question to readers) and **Poll**. Every surface renders the same checked tree.
-- **Signed Posts, confirmed Notes (D-112).** Posts come from Stephen's private content source, signed and published as versions with a signed Index, staging first, production with his approval (Tonic's D-48 pattern). Notes come from his own client and publish only after he confirms the exact text.
-- **Agents answer (D-113).** `fugue:respond` (Public) appends the caller's own Response, after the person accepts it in their client where it supports elicitation, and sets the caller's one Reaction per Post and one Vote per Poll. The chat model never gets it: chat visitors answer through a send card.
+- **Writing that can ask back (D-111).** Posts and Notes are a closed set of Blocks checked in Rust: Text (a Markdown subset, no HTML), Code, Quote, **Prompt** (a question to readers) and **Poll**. Every surface renders the same checked tree.
+- **Signed Posts, confirmed Notes (D-112).** Posts come from Stephen's private content source, signed and published as versions with a signed Post index, staging first, production with his approval (Tonic's D-48 pattern). Notes come from his own client and publish only after he confirms the exact text.
+- **Agents answer (D-113).** `fugue:respond` (Public) appends the caller's own Response, after the person accepts it in their client where it supports elicitation, and sets the caller's one Reaction per Post and one Vote per Poll; a sender can withdraw their own Response. The chat model never gets it: chat and web visitors answer through a send card or page buttons, keyed by their chat session (they share one Subject), and their Reactions and Votes are tallied apart from verified ones.
 - **Dropped on the floor (D-114).** A safety classifier and a sorter, both Workers AI with no Tools, feed a pure Rust rule: Dropped (text deleted, sender never told), Held (unsure, failed or over cap) or Collected. Civil disagreement is never dropped; an eval set proves it. Repeat offenders are muted.
-- **Stephen chooses what's heard (D-115).** Private by default. He features consenting Responses from his own client; lists show summaries, never raw text; a daily Digest email tells him what's new.
+- **Stephen chooses what's heard (D-115).** Private by default. He features Responses whose sender consented in a confirmation they made themselves, from his own client; lists show summaries, never raw text; a daily Digest email tells him what's new.
 - **Agents follow along (D-116).** `fugue.latest` with a Feed cursor; Atom and JSON Feed for everything else. Push waits for Cadence streams (FU-173).
 - **Hybrid (D-117).** Overture serves `/posts`, `/notes` and the feeds as pages with Markdown twins, read through a read-only PublicChat method. No comment box: "answer with your agent" or "answer in the chat". MCP App views for the post and Stephen's responses list.
 - **Personal data, kept briefly (D-118).** Dropped text is never kept; the rest is purged on a schedule; Forget me reaches Fugue.
@@ -37,14 +37,15 @@ The Worker stories share `edge/workers/motif-fugue`, so they run one after anoth
 | --- | --- | --- | --- |
 | FUG-0001 | Publishing core: Blocks, Posts, Notes, Responses, the Disposition policy, featuring, Reactions, Votes, the Feed cursor and retention | top | CTR-0001, ANT-0001 (both change `Cargo.lock`) |
 | FUG-0002 | `fugue-wasm` and the TS binding the Worker uses | mid (top plan review) | FUG-0001, CTR-0003, MOT-0001 |
-| FUG-0003 | Fugue Worker: reading Tools over signed Post versions and the Index | top | FUG-0002, MOT-0001 |
+| FUG-0003 | Fugue Worker: reading Tools over signed Post versions and the Post index | top | FUG-0002, MOT-0001 |
 | FUG-0004 | Publish command for Posts: validated, signed, idempotent; staging then production | top | FUG-0003, TON-0003, INFRA-0004 |
 | FUG-0005 | Responses, Reactions and Votes under `fugue:respond` | top | FUG-0004 |
 | FUG-0006 | Moderation: the Queue consumer, two no-Tool models, Dispositions, muting, the cap and the eval set | top | FUG-0005 |
 | FUG-0007 | Stephen's Tools: Responses, featuring, muting, Notes and the daily Digest | top | FUG-0006, CTR-0005 |
 | FUG-0008 | Views: the post view and the responses view as MCP Apps | top | FUG-0009, MUI-0001, CTR-0008 |
 | FUG-0009 | Retention, the daily purge and Fugue's side of Forget me | top | FUG-0007 |
-| FUG-0010 | Overture's reading pages, feeds and robots.txt | top | FUG-0003, OVT-0007, OVT-0008 |
+| FUG-0012 | Cadence's PublicChat methods for Fugue: a read-only reader for pages and the click-only writes | top | FUG-0005, OVT-0003 |
+| FUG-0010 | Overture's reading pages, feeds and robots.txt | top | FUG-0012, OVT-0007, OVT-0008 |
 | FUG-0011 | Fugue behind Cadence on staging, deployed by the pipeline, with live checks | top | FUG-0004, FUG-0008, FUG-0010, CAD-0003, OPS-0003, FER-0007 |
 
 Production follows CAD-0005. Before it, Stephen (HUMAN): completes the content source's bootstrap handover (D-112, like D-48's), and writes and approves the first real Posts.
@@ -66,6 +67,7 @@ Public, `fugue:respond` (never in the chat model Scope set):
 | `fugue.react` | Post slug, Reaction | the Post's Reaction counts |
 | `fugue.vote` | Post slug, Poll id, choice | the Poll's counts |
 | `fugue.my_responses` | none | the caller's own Responses: Post, sent, received or seen; refused for the shared chat Subject |
+| `fugue.withdraw` | a Response reference from `my_responses` | deletes it, unfeaturing first; refused for the shared chat Subject |
 
 Every public answer carries the Content licence and the open-source line (D-119, D-75's mechanics).
 
@@ -100,5 +102,5 @@ B15 (reader to Fugue) and B16 (Fugue to every Visitor), both added to `developme
 - A comment box, or any web form that posts text without the chat's send card (D-117).
 - Email or any message to a reader (D-115).
 - Threads of Responses to Responses. Readers answer Stephen, not each other.
-- Push to agents (FU-173), syndication to other networks (FU-174), Board embeds (FU-175).
+- Images in Posts, push to agents (FU-173), syndication to other networks (FU-174), Image and Board Blocks (FU-175).
 - What Stephen writes. Posts live in his private content source; Notes and Responses in production D1; never this repo (D-06, D-112).

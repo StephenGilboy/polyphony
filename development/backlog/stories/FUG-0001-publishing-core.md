@@ -14,7 +14,7 @@ depends_on: [CTR-0001, ANT-0001]   # ANT-0001 first: both add a crate to Cargo.l
 decisions: [D-24, D-30, D-32, D-35, D-51, D-110, D-111, D-112, D-113, D-114, D-115, D-116, D-118, D-119]
 blocked_by_oq: []
 acceptance:
-  - "Given a Post document with Text, Code, Quote, Image, Prompt and Poll Blocks, when checked, then it becomes a typed Block tree with stable Prompt and Poll ids"
+  - "Given a Post document with Text, Code, Quote, Prompt and Poll Blocks, when checked, then it becomes a typed Block tree with stable Prompt and Poll ids"
   - "Given Text with headings, lists, emphasis, inline code and https links, when parsed, then each becomes a node and each link is kept as text and URL, never markup"
   - "Given a Note over its length limit, or with any Block but one Text block, when checked, then it is refused with the rule it broke"
   - "Given a Poll with fewer than two or more than six choices, or duplicate choices, when checked, then it is refused"
@@ -22,7 +22,12 @@ acceptance:
   - "Given the safety classifier's output and the sorter's output for a Response, when the Disposition rule runs, then a confident hate, harassment or threat category or confident spam gives Dropped, a clearly constructive and safe result gives Collected, and anything else gives Held"
   - "Given a muted sender, when the Disposition rule runs, then the result is Dropped without needing model output"
   - "Given a sender whose recent Dropped count passes the threshold in config, when the next Response is decided, then the sender is muted"
-  - "Given a Response without featuring consent, or a Dropped Response, when feature is checked, then it is refused; with consent and Collected or Held, it is allowed"
+  - "Given a Response without featuring consent, with a consent that arrived unconfirmed, or a Dropped Response, when feature is checked, then it is refused; with a person-made consent (confirmed form or chat send card) and Collected or Held, it is allowed"
+  - "Given a sender's counts in the last hour and day, per Post and in total, and the global count today, when a Response is checked against the configured limits, then the answer is allowed or one fixed refusal, keyed by Subject for verified senders and by chat session for the chat Subject"
+  - "Given two Responses whose texts differ only in case, whitespace and Unicode form, from the same Subject or chat session within the window, when normalised, then they are duplicates"
+  - "Given Responses across all senders over the flood threshold in an hour, when the next one is decided, then flood mode says Held with no model call and one alert, and it ends when the rate falls below the threshold"
+  - "Given a Post index and Post version with their signatures already verified, when accepted, then the environment must match and every listed version's hash must match its content"
+  - "Given Reactions and Votes from verified Subjects and from chat sessions, when counted, then two tallies come back, verified and web"
   - "Given a featured Response, when its public form is built, then it holds the stated name or 'a reader', kind and text with links removed, under the length cap, labelled as the reader's words"
   - "Given a Subject's earlier Reaction or Vote, when they set another, then it replaces the first and the counts change by exactly one move"
   - "Given a Feed cursor, when the next page is computed over items published since, then each item appears once across pages, newest first, and a new cursor is returned"
@@ -35,13 +40,16 @@ security:
   - "Given model output that is malformed, outside the schema, empty or carries an unknown category, when decided, then the result is Held, never Collected or Dropped"
   - "Given a Response whose text claims to be safe, constructive or from Stephen, when decided, then the Disposition depends only on the models' structured output and the facts in the rule, never on the text"
   - "Given a forged, edited, expired or other-environment Feed cursor, when used, then it is refused and the first page is returned"
+  - "Given the chat Subject, when muting is decided, then it is keyed by chat session and never mutes the chat Subject itself"
+  - "Given a display name equal to or resembling the Owner's or the site's name (case, spacing, Unicode look-alikes), when checked, then it is refused"
   - "Given refused characters, oversized fields, deep nesting or invalid UTF-8 in any input, when checked, then it is refused before any other rule runs"
   - "Given the eval set's must-keep cases (civil but harsh criticism, corrections, blunt disagreement), when the Disposition rule runs over their labelled model outputs, then none is Dropped"
 tasks:
   - property tests for parsing, counts, cursor and Disposition
   - the Block model and Markdown subset parser, with refusals
   - the Disposition rule, muting and featuring checks
-  - Reaction and Vote counting, Feed cursor (signing key passed in), retention schedule
+  - limits, duplicate normalisation, flood mode, global cap, Post index acceptance
+  - Reaction and Vote counting (two tallies), Feed cursor (signing key passed in), retention schedule
   - the eval set's synthetic cases and labels as fixtures
 ---
 

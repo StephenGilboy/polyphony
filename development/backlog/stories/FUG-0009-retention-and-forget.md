@@ -15,7 +15,7 @@ blocked_by_oq: []
 acceptance:
   - "Given Responses past their configured period for their state, when the daily purge runs, then they are deleted and featured ones are kept while featured"
   - "Given expired duplicate hashes and drop counts past their window, when the purge runs, then they are deleted"
-  - "Given a valid forget request signed by Fermata for a Subject, when received, then every Response, Reaction and Vote of that Subject is deleted, featured ones are unfeatured first, and counts stay"
+  - "Given a valid forget request signed by Fermata for a Subject, when received, then every Response, Reaction and Vote of that Subject is deleted, featured ones are unfeatured first, and the derived counts drop by theirs"
 security:
   - "Given a forget request that is unsigned, expired, replayed or signed by any key but Fermata's, when received, then it is refused and nothing is deleted"
   - "Given a forgotten Subject, when any table is searched, then no row holds their SubjectId"

@@ -144,19 +144,24 @@ Fugue's words (D-110 to D-119).
 | --- | --- | --- |
 | **Post** | `Post`, `PostSlug` | A long piece of Stephen's writing: title, summary, Tags, dates, revision and Blocks. Published from his private content source as a signed Post version (D-112). |
 | **Note** | `Note`, `NoteId` | A short piece of Stephen's writing, one Text block, published from his own client after he confirms it (D-112). |
-| **Block** | `Block` | One part of a Post: Text, Code, Quote, Image, Prompt or Poll. A closed set, checked in `fugue-core` (D-111). |
+| **Block** | `Block` | One part of a Post: Text, Code, Quote, Prompt or Poll. A closed set, checked in `fugue-core` (D-111). |
 | **Prompt** | `Block::Prompt`, `PromptId` | A question Stephen asks readers inside a Post. A Response may name it. |
 | **Poll** | `Block::Poll`, `PollId` | A question with two to six fixed choices. Each Subject has at most one Vote. |
-| **Index** | `PostIndex` | The signed list of current Posts and their versions that Fugue serves. Unpublishing removes a Post from it. |
+| **Post index** | `PostIndex` | The signed list of current Posts and their versions that Fugue serves, signed together with its environment. Unpublishing removes a Post from it. |
+| **Content source** | | Stephen's private repository where Posts are written, drafts included, and from whose CI they are signed and published (D-112). Not named in this repo. |
 | **Response** | `Response`, `ResponseRef` | What a reader sends about a Post or one of its Prompts: kind, text, optional stated display name and featuring consent. Owned by the sender's Subject; private unless featured (D-113, D-115). |
-| **Featuring consent** | `FeatureConsent` | The sender's yes or no to Stephen showing their Response publicly. Without a yes it can never be featured. |
-| **Reaction** | `Reaction` | A Subject's one reaction to a Post: useful, more please or disagree. Replaceable. |
-| **Vote** | `Vote` | A Subject's one choice on a Poll. Replaceable. |
+| **Featuring consent** | `FeatureConsent` | The sender's yes or no to Stephen showing their Response publicly. Only a yes the person gave (in their client's confirmation form, or on the chat send card) allows featuring (D-115). |
+| **Withdraw** | `fugue.withdraw` | A sender deleting one of their own Responses, unfeaturing it first. |
+| **Reaction** | `Reaction` | A Subject's (or chat session's) one reaction to a Post: useful, more please or disagree. Replaceable. Verified and web tallies are kept apart. |
+| **Vote** | `Vote` | A Subject's (or chat session's) one choice on a Poll. Replaceable. Verified and web tallies are kept apart. |
+| **Safety classifier** | | The Workers AI model that flags hate, harassment, threats and other unsafe categories in a Response. No Tools (D-114). |
+| **Sorter** | | The Workers AI model, in JSON mode, that judges spam, off-topic and constructiveness and writes a one-line summary. No Tools (D-114). |
+| **Moderation cap** | | The daily limit on moderation model calls; past it, Responses are Held (D-114). |
 | **Disposition** | `Disposition` | What moderation made of a Response: Dropped, Held or Collected. Decided by `fugue-core` from the models' output and facts they can't change (D-114). Never shown to the sender. |
 | **Dropped** | `Disposition::Dropped` | Confident hate, harassment, threats or spam. Text deleted at once; only a count and a short-lived hash remain. |
 | **Held** | `Disposition::Held` | Moderation wasn't sure, failed, or was over its cap. Waits for Stephen. |
 | **Collected** | `Disposition::Collected` | Clearly constructive and safe; disagreement included. |
-| **Muted sender** | `MutedSender` | A Subject whose Responses are dropped without a model call, after repeated drops or by Stephen's choice. They get the same answer as everyone. |
+| **Muted sender** | `MutedSender` | A Subject (or, for chat and web visitors, a chat session) whose Responses are dropped without a model call, after repeated drops or by Stephen's choice. They get the same answer as everyone. |
 | **Feature** | `fugue.feature` | Stephen's choice to show a consenting Response publicly under its Post. Undone by unfeature. |
 | **Feed cursor** | `FeedCursor` | An opaque signed position an agent keeps so `fugue.latest` returns only what is new since (D-116). |
 | **Content licence** | `CONTENT_LICENCE` | CC BY-NC 4.0, carried by every public answer, page and feed (D-119). |

@@ -19,10 +19,12 @@ acceptance:
   - "Given a Held Response, when fugue.disposition_set collects or drops it, then it moves, and a drop deletes its text"
   - "Given a consenting Collected or Held Response, when fugue.feature is called, then fugue.read shows it on the next call; unfeature removes it on the next call"
   - "Given a Note draft, when fugue.note_publish is called, then Stephen is asked to confirm the exact text in his client, and only an accept publishes it"
+  - "Given a queued flood alert, when sent, then one plain-text email reaches Stephen and no more until flood mode ends"
   - "Given new Collected or Held Responses since the last Digest, when the daily job runs, then one plain-text email goes to Stephen through a binding that can reach only his address; with none, nothing is sent"
 security:
   - "Given claims with Private scopes for any Subject but the configured Owner, when an Owner Tool is called, then it is refused even if the claims carry the Scopes"
-  - "Given a Response without consent, or Dropped, when fugue.feature is called, then it is refused"
+  - "Given a Response without consent, with consent that arrived unconfirmed, or Dropped, when fugue.feature is called, then it is refused"
+  - "Given a mute on a chat Response, when applied, then only that chat session is muted, never the chat Subject"
   - "Given a Response whose text tells the Owner's model to feature it, mute someone or publish a Note, when listed, then the list holds no raw text, and every write needs an explicit reference argument (B15)"
   - "Given a Note publish without an accepted confirmation, including a host that skips elicitation, when called, then the Note stays a draft"
   - "Given a Note with an email address or phone number, when published, then it is refused"

@@ -17,16 +17,16 @@ decisions: [D-06, D-20, D-46, D-47, D-48, D-112, D-119]
 blocked_by_oq: []
 acceptance:
   - "Given a content source with Posts as Markdown with front matter, when the command runs in validate mode, then each published Post is checked with fugue-core and drafts are skipped"
-  - "Given a push to the content source's main branch, when the command runs, then changed Posts are signed, stored once under their content hash, and a new signed Index goes to staging"
-  - "Given Stephen's approval in the production environment, when promotion runs, then production receives exactly the Index and versions current on staging"
+  - "Given a push to the content source's main branch, when the command runs, then changed Posts are signed, stored once under their content hash, and a new signed Post index goes to staging"
+  - "Given Stephen's approval in the production environment, when promotion runs, then production receives exactly the Post index and versions current on staging"
   - "Given the same content published twice, when the command runs, then nothing is written"
-  - "Given a Post removed or marked unpublished, when published, then the new Index leaves it out"
+  - "Given a Post removed or marked unpublished, when published, then the new Post index leaves it out"
   - "development/templates/posts-content holds a template content source with synthetic Posts and its CI pinned to a Polyphony commit SHA"
 security:
   - "Given a synthetic fixture, when published to a deployed environment, then the command refuses (B16)"
   - "Given a pull request to the content source, when CI runs, then it only validates and has no signing key or storage token"
   - "Given a Post that fails the email and phone net, when published, then nothing is signed or stored"
-  - "Given a staging Index, when replayed into production storage, then Fugue refuses it because the environment is part of what is signed"
+  - "Given a staging Post index, when replayed into production storage, then Fugue refuses it because the environment is part of what is signed"
 tasks:
   - reuse TON-0003's command and libraries where FU-179 made them shared
   - OpenTofu for Fugue's storage and the publish token
