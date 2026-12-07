@@ -2719,7 +2719,8 @@ mod properties {
         fn no_fit_hint_threshold_appears_in_any_serialised_visitor_facing_output(
             threshold in 1_000_000i64..9_999_999,
             money in 1_000_000i64..9_999_999,
-            days in 1_000u16..3_000,
+            // Days avoid the fixture's own numbers (the year 2027).
+            days in 2_100u16..3_600,
             request in "[a-z][a-z ]{0,29}",
         ) {
             let v = check_vocabulary(&vocabulary_with(|v| {
@@ -2749,9 +2750,11 @@ mod properties {
             for o in &outputs {
                 let mut strings = Vec::new();
                 every_string(o, &mut strings);
+                // Compare whole numbers, so a larger limit such as
+                // 10000000000 doesn't read as holding 1000000.
                 for s in strings {
-                    for n in &needles {
-                        prop_assert!(!s.contains(n.as_str()), "{} in {}", n, o);
+                    for run in s.split(|c: char| !c.is_ascii_digit()) {
+                        prop_assert!(!needles.iter().any(|n| n == run), "{} in {}", run, o);
                     }
                 }
             }
