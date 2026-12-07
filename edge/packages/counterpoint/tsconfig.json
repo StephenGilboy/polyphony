@@ -1,0 +1,24 @@
+// The raw-bindings fixture is left out: it must fail to resolve (security test).
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": [
+      "es2024",
+      "webworker"
+    ],
+    "types": [
+      "node"
+    ],
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": true
+  },
+  "include": [
+    "src",
+    "test",
+    "scripts",
+    "*.config.ts"
+  ],
+  "exclude": [
+    "test/fixtures/workers/raw"
+  ]
+}

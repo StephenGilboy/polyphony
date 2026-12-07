@@ -12,12 +12,13 @@ publish = false
 # A story that starts using one turns on only the features it needs.
 [workspace.dependencies]
 base64 = { version = "=0.23.1", default-features = false }
+curve25519-dalek = { version = "=5.1.0", default-features = false }
 ed25519-dalek = { version = "=3.0.0", default-features = false }
 hmac = { version = "=0.13.0", default-features = false }
 proptest = { version = "=1.12.0", default-features = false, features = ["std"] }
 schemars = { version = "=1.2.3", default-features = false }
 serde = { version = "=1.0.229", default-features = false }
-serde_json = { version = "=1.0.154", default-features = false }
+serde_json = { version = "=1.0.157", default-features = false }
 sha2 = { version = "=0.11.3", default-features = false }
 thiserror = { version = "=2.0.21", default-features = false }
 wasm-bindgen = { version = "=0.2.130", default-features = false }
@@ -37,3 +38,8 @@ dbg_macro = "deny"
 opt-level = "s"
 lto = true
 codegen-units = 1
+
+# The WASM Workers load ships without its symbol names (CTR-0003: about 40%
+# of the file); panics never happen and nothing reads the names.
+[profile.release.package.counterpoint-wasm]
+strip = "symbols"

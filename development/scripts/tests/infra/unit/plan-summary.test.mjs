@@ -111,3 +111,27 @@ test("given an empty plan and no tofu exit code, --apply-check says only that no
   assert.match(r.out, /nothing the summary can name/);
   assert.ok(!/no changes: nothing to apply/.test(r.out), r.out);
 });
+
+// INFRA-0005: renewal by a generation bump.
+const TOKEN = (k) => `module.access.cloudflare_zero_trust_access_service_token.this["${k}"]`;
+const GEN = (k) => `module.access.terraform_data.generation["${k}"]`;
+
+test("security: given a token replaced by its own generation bump in the same plan, the apply check lets it through without --allow-destroy", () => {
+  const plan = { resource_changes: [rc(GEN("ci"), ["update"]), rc(TOKEN("ci"), ["create", "delete"]), rc("module.access.cloudflare_zero_trust_access_policy.tokens", ["update"])] };
+  assert.deepEqual(refusedDestroys(summarizePlan(plan)), []);
+  const r = applyCheck(plan);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /allowed: .*this\["ci"\] is replaced by its generation bump/);
+});
+
+test("security: given a token replace with no generation change, or another token's generation change, the apply check refuses it", () => {
+  for (const changes of [[rc(TOKEN("ci"), ["create", "delete"])], [rc(GEN("owner"), ["update"]), rc(TOKEN("ci"), ["create", "delete"])]]) {
+    const s = summarizePlan({ resource_changes: changes });
+    assert.deepEqual(refusedDestroys(s).map((x) => x.address), [TOKEN("ci")]);
+  }
+});
+
+test("security: given a generation bump, a bare token delete and an application replace are still refused", () => {
+  const s = summarizePlan({ resource_changes: [rc(GEN("ci"), ["update"]), rc(TOKEN("ci"), ["delete"]), rc("module.access.cloudflare_zero_trust_access_application.this", ["delete", "create"])] });
+  assert.deepEqual(refusedDestroys(s).map((x) => x.address).sort(), [TOKEN("ci"), "module.access.cloudflare_zero_trust_access_application.this"].sort());
+});

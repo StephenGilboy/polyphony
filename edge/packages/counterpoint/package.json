@@ -1,0 +1,23 @@
+{
+  "name": "@polyphony/counterpoint",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "test": "vitest run",
+    "gen": "node scripts/gen.mjs",
+    "gen:check": "node scripts/gen.mjs --check"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "1.10.3",
+    "@polyphony/testkit": "workspace:*",
+    "@types/node": "26.6.11",
+    "json-schema-to-typescript": "16.0.0",
+    "vitest": "5.1.2",
+    "wrangler": "4.171.0"
+  }
+}
