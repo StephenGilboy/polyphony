@@ -22,7 +22,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | 4 | INFRA-0004 Deploy pipeline - main to staging, live checks, approved promotion to production | INFRA-0002 and INFRA-0003 merged |
 | 4 | INFRA-0005 Staging behind Cloudflare Access, with CI service tokens | INFRA-0002 merged; OQ-14 open |
 | 5 | CTR-0003 Counterpoint for Workers - WASM wrapper and generated TS types | CTR-0004 and INFRA-0003 merged |
-| 6 | MOT-0001 Echo - the stub Motif and Motif template | CTR-0003 merged |
+| 6 | MOT-0001 Echo - the "Hello, World!" Motif and Motif template | CTR-0003 merged |
 | 7 | CAD-0002 Cadence walking skeleton - MCP endpoint to Echo over a service binding | CTR-0003, MOT-0001, INFRA-0003, INFRA-0004 and INFRA-0005 merged |
 | 8 | OPS-0003 Live checks - smoke and attacker scenarios against a deployed environment | INFRA-0004, INFRA-0005 and CAD-0002 merged |
 | unplaced | ANT-0002 antiphon-wasm and the TS binding the Worker uses | ANT-0001, CTR-0003 and MOT-0001 merged |
