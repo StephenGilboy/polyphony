@@ -1,0 +1,153 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Ranking",
+  "description": "The Options in order: by Tier, then Total (highest first), then fewer\nGuesses, then Option id, so every Ranking is fully determined by its input.",
+  "type": "object",
+  "properties": {
+    "entries": {
+      "description": "One entry per Option, in order.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/RankingEntry"
+      }
+    }
+  },
+  "required": [
+    "entries"
+  ],
+  "$defs": {
+    "CriterionId": {
+      "type": "string",
+      "maxLength": 32,
+      "minLength": 1,
+      "pattern": "^[a-z][a-z0-9_]{0,31}$"
+    },
+    "MustHaveId": {
+      "type": "string",
+      "maxLength": 32,
+      "minLength": 1,
+      "pattern": "^[a-z][a-z0-9_]{0,31}$"
+    },
+    "OptionId": {
+      "type": "string",
+      "maxLength": 32,
+      "minLength": 1,
+      "pattern": "^[a-z][a-z0-9_]{0,31}$"
+    },
+    "RankingEntry": {
+      "description": "One Option's place in a Ranking.",
+      "type": "object",
+      "properties": {
+        "failed": {
+          "description": "Must-haves it fails, by id.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MustHaveId"
+          }
+        },
+        "guesses": {
+          "description": "Scores in effect marked as Guesses, on Criteria with weight above 0.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "label": {
+          "description": "Its label.",
+          "type": "string",
+          "maxLength": 120,
+          "minLength": 1
+        },
+        "missing": {
+          "description": "Criteria with no score or number, counted as 0 Points, by id.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CriterionId"
+          }
+        },
+        "option": {
+          "description": "The Option.",
+          "$ref": "#/$defs/OptionId"
+        },
+        "place": {
+          "description": "1 for the first.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "tier": {
+          "description": "Its Tier.",
+          "$ref": "#/$defs/Tier"
+        },
+        "total": {
+          "description": "Its exact Total.",
+          "$ref": "#/$defs/Total"
+        },
+        "unknown": {
+          "description": "Must-haves it lacks the data for, by id.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MustHaveId"
+          }
+        }
+      },
+      "required": [
+        "place",
+        "option",
+        "label",
+        "tier",
+        "total",
+        "failed",
+        "unknown",
+        "missing",
+        "guesses"
+      ]
+    },
+    "Tier": {
+      "description": "Passing (every Must-have met), Unknown (none failed, some lack data) or\nFailing. A higher Tier always ranks above a lower one: Passing > Unknown\n> Failing.",
+      "oneOf": [
+        {
+          "description": "Every Must-have is met.",
+          "type": "string",
+          "const": "passing"
+        },
+        {
+          "description": "No Must-have failed, and some lack the data to decide.",
+          "type": "string",
+          "const": "unknown"
+        },
+        {
+          "description": "At least one Must-have failed.",
+          "type": "string",
+          "const": "failing"
+        }
+      ]
+    },
+    "Total": {
+      "description": "An exact rational between 0 and 100, in lowest terms, with its display\nform rounded half up to one decimal.",
+      "type": "object",
+      "properties": {
+        "denominator": {
+          "description": "The denominator, in lowest terms; never 0.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "display": {
+          "description": "Rounded half up to one decimal, for display only.",
+          "type": "string"
+        },
+        "numerator": {
+          "description": "The numerator, in lowest terms.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "numerator",
+        "denominator",
+        "display"
+      ]
+    }
+  }
+}

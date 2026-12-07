@@ -5,7 +5,7 @@ epic: ARP
 title: Rubric and Ranking core - validation, exact scoring, must-haves, tiers, explanations and Board visibility
 type: domain
 wave: 3
-branch: story/ARP-0001-ranking-core
+branch: claude/project-thread-vwog1m
 model_tier: mid
 paths:
   - crates/arpeggio-core/**
@@ -24,23 +24,28 @@ acceptance:
   - "Given an Option that fails a Must-have, when ranked, then it is in the Failing tier, below every Option in the Passing and Unknown tiers, whatever its Total"
   - "Given an Option with no score or number for a Must-have and no failed Must-have, when ranked, then it is in the Unknown tier between Passing and Failing"
   - "Must-haves have ids; every list in a Ranking entry or Explanation (failed, unknown, missing) is sorted by id"
-  - "Given two scores for the same Option, Criterion and setter, two Options with the same id, or a score for a Criterion the Rubric does not have, when parsed, then they are rejected naming the path"
+  - "Given two scores for the same Option, Criterion and setter, two Options with the same id, a score for a Criterion the Rubric does not have, or a score for a Numeric criterion, when parsed, then they are rejected naming the path"
+  - "Given Options and a Rubric, when check_options reads them, then every problem is returned with its path; given a stored Board, check_board reads it the same way"
   - "The rendered Total is rounded half up to one decimal place for display only; ordering always uses the exact value"
   - "Given a Rubric, when it is checked, then its canonical form sorts Criteria and Must-haves by id and its canonical bytes are returned for the shell to hash into a Rubric version; key order, whitespace and list order don't change them"
-  - "Given an invalid Rubric, when it is checked, then every problem is returned with its JSON path and rule, not only the first"
+  - "Given an invalid Rubric, when it is checked, then every problem is returned with its JSON path and rule, up to MAX_PROBLEMS, after which the last says there were more"
   - "Given a Criterion score marked as a Guess, when explained, then the Explanation shows the Guess flag beside its contribution"
   - "Property: permuting the Options, the Criteria or the Must-haves never changes the Ranking or the Rubric version"
   - "Property: multiplying every weight by the same positive whole number, while every result stays within the weight limit, never changes the Ranking or any Total"
-  - "Property: raising the Points of a score that is already present, keeping its Guess flag and setter, never lowers the Option's Total and never moves it down within its Tier; it can move it up a Tier, never down"
+  - "Property: raising a Judged Criterion score that is already present, keeping its Guess flag and setter (numbers are out of this property, since a raised number can fail an at_least or at_most Must-have), never lowers the Option's Total and never moves it down within its Tier; it can move it up a Tier, never down"
   - "Property: every Passing Option ranks above every Unknown Option, which ranks above every Failing Option"
   - "Property: a Criterion with weight 0 that no Must-have names changes no Total, no Guess count and no order (it can still appear in the missing list)"
   - "Property: checking a canonical Rubric returns it unchanged (canonical form is a fixed point)"
   - "Property: at the largest allowed counts, weights and numbers, every intermediate value fits its integer type (the bound is stated in the crate docs and tested)"
-  - "Given a public Board, when a caller with arpeggio:read asks, then may_see returns the Public view; given a private Board, then it returns not found, exactly as for a Board that doesn't exist"
-  - "Given a private Board, when its owning Subject asks with arpeggio:read_private, then may_see returns the Owner view, with Option notes; any other Subject gets not found, whatever its Scopes"
+  - "Totals are kept in lowest terms, so equal Totals are equal values and serialise identically"
+  - "Any Board within every count and length limit, written by serde_json, is within MAX_BOARD_BYTES and is read back by check_board"
+  - "Given a public Board, when a caller with arpeggio:read asks, then may_see returns the Public view; given a private Board, then it returns not found, exactly as for a Board that doesn't exist; may_see also takes the configured Owner, and a Board owned by any other Subject is never shown, public or not"
+  - "Given a private Board, when its owning Subject, who is the configured Owner, asks with arpeggio:read_private, then may_see returns the Owner view, with Option notes; any other Subject gets not found, whatever its Scopes"
   - "The Public view of a Board has no Option notes, no proposal history and no setter details beyond agent or person; it is built by one function, so no caller can forget a field"
-  - "publish_check walks every text and link field of the PublicBoard type (title, summary, Criterion labels and five_means, number names, Option labels, links and Evidence), so a field added to the Public view is checked without a second list; given any of them holding an email address or a phone number, then it is refused naming the field (D-71)"
-  - "The Rubric, Options, Ranking and Explanation JSON Schemas are exported to schema/ and a test fails when they drift from the types"
+  - "The Public view holds only the score in effect for each Option and Criterion; ranking it gives the same Ranking as the Board"
+  - "An Explanation built from the Public view shows overrides_agent false, as the overridden proposal isn't in it"
+  - "publish_check walks every text and link field of the PublicBoard type (title, summary, Criterion labels and five_means, number names, Option labels, links and Evidence), so a field added to the Public view is checked without a second list; given any of them holding an email address or a phone number, then it is refused naming the field's path and rule, without echoing the value (D-71)"
+  - "The Rubric, Options, Ranking, Explanation, Board, BoardView and RankingError JSON Schemas are exported to schema/ and a test fails when they drift from the types"
 security:
   - "Given a Rubric or Options with an unknown field at any depth, when parsed, then they are rejected naming the field's path"
   - "Given more Criteria, Must-haves, Options or Criterion scores than the limits, or a text field longer than its limit, when parsed, then they are rejected before any scoring"
@@ -49,18 +54,30 @@ security:
   - "Given the largest allowed weights, numbers and counts, when ranked, then no arithmetic overflows: rank and explain are total functions over valid input, and the property tests cover the bounds"
   - "Given two Criteria, Must-haves or Options whose ids differ only by case or by look-alike characters, when parsed, then they are rejected; ids are lower-case ASCII and never normalised"
   - "Given text (labels, Evidence, notes) containing control, zero-width, bidirectional-override or tag characters, when parsed, then it is rejected using Counterpoint's refused-character table"
-  - "Given a __proto__, constructor or prototype key anywhere, when parsed, then it is rejected"
+  - "Given a __proto__, constructor or prototype key anywhere, or constructor or prototype as any id, when parsed, then it is rejected"
+  - "Given a JSON object with the same key twice at any depth, including after escapes decode, when parsed, then it is rejected naming the path"
+  - "Given a link with userinfo, another scheme, whitespace or over the limit, when parsed, then it is rejected"
+  - "Given any integer field above 2^53 - 1 in magnitude, or a fraction or exponent form, when parsed, then it is rejected"
+  - "Given a key that is not an id, holding control or bidi characters, when it appears in an error path, then it is escaped and cut to 64 characters"
+  - "Given JSON nested deeper than MAX_DEPTH, when parsed, then it is rejected before parsing"
+  - "Given a malformed owner or Board id, when the error is rendered, then it holds no sample; the Owner's SubjectId never appears in any error or Debug output"
+  - "A Rubric, Options or Board can be obtained only from its check function; no public deserialiser or constructor exists"
   - "Given any rejected input, when the error is rendered, then it names the path and rule and echoes at most the first 64 characters of the offending value"
   - "Property: for every Board, Visibility and Scope set, may_see never returns a private Board to anyone but its owning Subject with arpeggio:read_private, and never returns Option notes in a Public view"
+  - "Property: for every Board, the Public view's serialised JSON holds no notes, owner or overridden proposal, whatever the Board holds"
   - "Given any Ranking or Explanation, when rendered, then it holds only the caller's own values and Arpeggio's fixed field names, and no sentence addressed to a model"
 tasks:
   - crates/arpeggio-core with Cargo.toml using workspace dependencies only (serde, serde_json, schemars, thiserror, proptest for tests) and a path dependency on counterpoint for the refused-character table
-  - rubric.rs - Rubric, Criterion (Judged | Numeric), Weight, MustHave, CriterionId, limits; check_rubric returns canonical bytes or every problem
-  - option.rs - RankOption (Option is a Rust keyword), OptionId, CriterionScore with Evidence, Guess and SetBy (agent | person), numbers
+  - limits.rs - count, length and number limits; byte caps derived from them as const expressions; MAX_DEPTH and MAX_PROBLEMS
+  - json.rs - strict reader (byte cap, depth scan, duplicate and reserved keys) and walk helpers collecting problems with paths
+  - ids.rs and text.rs - CriterionId, MustHaveId, OptionId, NumberName, BoardId, Text, Link
+  - rubric.rs - Rubric, Criterion (Judged | Numeric), Weight, MustHave; check_rubric returns canonical bytes or every problem
+  - option.rs - RankOption (Option is a Rust keyword), CriterionScore with Evidence, Guess and SetBy (agent | person), numbers; check_options
   - score.rs - exact rational Totals, numeric criterion mapping, Tier
   - rank.rs - rank(rubric, options) -> Ranking; explain(rubric, options, id) -> Explanation
-  - board.rs - Visibility, BoardView (Public | Owner), may_see(board, subject, scopes), publish_check(public view), new_board_id(random)
-  - error.rs - one RankingError enum with path, rule and a capped sample
+  - pii.rs - the email address and phone number net (D-51), with shared test vectors in tests/fixtures/pii_vectors.json
+  - board.rs - Visibility, Board, check_board, public_view, BoardView (Public | Owner), OwnerSubject, may_see(board, caller, scopes, owner), publish_check(public view), new_board_id(random)
+  - error.rs - one RankingError struct (thiserror) with path, a Rule enum and a capped, escaped sample
   - schema export and drift test; property tests named for the rule they protect
 ---
 
@@ -70,40 +87,41 @@ Give Arpeggio one exact, explainable model of "rank these options against what I
 ## Interface
 
 ```rust
-// crates/arpeggio-core (best guess)
-pub struct CriterionId(String);   // 1..=32 of [a-z0-9_], starts with a letter
-pub struct OptionId(String);      // same charset
-pub struct Weight(u16);           // 0..=100
+// crates/arpeggio-core (from the approved plan)
+pub struct CriterionId(String);   // also MustHaveId, OptionId, NumberName: ^[a-z][a-z0-9_]{0,31}$, not constructor or prototype
+pub struct BoardId(String);       // 32 lower-case hex characters
+pub struct Weight(u8);            // 0..=100
 pub struct Score(u8);             // 0..=5, judged criteria
 pub struct Points(u16);           // 0..=500 hundredths; judged = 100 * Score
 
-pub enum Criterion {
-    Judged  { id: CriterionId, label: Text, weight: Weight, five_means: Text },
-    Numeric { id: CriterionId, label: Text, weight: Weight, number: NumberName, zero_at: i64, five_at: i64 },
-}
-pub struct MustHave { id: MustHaveId, rule: MustHaveRule }
-pub enum MustHaveRule {
-    MinScore  { criterion: CriterionId, min: Score },   // met when Points >= 100 * min
-    AtLeast   { number: NumberName, value: i64 },
-    AtMost    { number: NumberName, value: i64 },
-}
-pub struct Rubric { criteria: Vec<Criterion>, must_haves: Vec<MustHave> }
+pub struct Rubric { /* private: criteria and must_haves, sorted by id */ }
+pub struct Criterion { /* private: Judged { id, label, weight, five_means } | Numeric { id, label, weight, number, zero_at, five_at } */ }
+pub struct MustHave { /* private: id and MinScore { criterion, min } | AtLeast { number, value } | AtMost { number, value } */ }
+pub struct Options { /* private: Vec<RankOption> */ }
+pub struct RankOption { /* private: id, label, link, numbers: BTreeMap<NumberName, i64>, scores */ }
+pub struct CriterionScore { /* private: criterion, score, evidence, guess, set_by */ }
+pub enum SetBy { Agent, Person }
 
-pub struct CriterionScore { criterion: CriterionId, score: Score, evidence: Option<Text>, guess: bool, set_by: SetBy }
-pub struct RankOption { id: OptionId, label: Text, numbers: BTreeMap<NumberName, i64>, scores: Vec<CriterionScore> }
-
+pub struct Total { /* numerator: u64, denominator: u64, kept in lowest terms */ }
 pub enum Tier { Passing, Unknown, Failing }
-pub struct RankingEntry { place: u32, option: OptionId, tier: Tier, total: Total, failed: Vec<MustHaveId>, unknown: Vec<MustHaveId>, missing: Vec<CriterionId>, guesses: u32 }
+pub struct Ranking { pub entries: Vec<RankingEntry> }
+pub struct RankingEntry { pub place: u32, pub option: OptionId, pub label: Label, pub tier: Tier, pub total: Total, pub failed: Vec<MustHaveId>, pub unknown: Vec<MustHaveId>, pub missing: Vec<CriterionId>, pub guesses: u32 }
+
+pub struct RankingError { pub path: String, pub rule: Rule, pub sample: Option<String> }   // thiserror; Rule is a snake_case enum
 
 pub enum Visibility { Public, Private }
-pub enum BoardView { Public(PublicBoard), Owner(OwnerBoard) }   // PublicBoard has no notes field at all
-pub fn may_see(board: &Board, subject: &SubjectId, scopes: &ScopeSet) -> Option<BoardView>;
-pub fn publish_check(view: &PublicBoard) -> Result<(), Vec<RankingError>>;
-pub fn new_board_id(random: [u8; 16]) -> BoardId;   // randomness passed in (D-03)
+pub struct OwnerSubject(SubjectId);   // the configured Owner, built by the shell from its secret; Debug is redacted
+pub enum BoardView { Public(PublicBoard), Owner(OwnerBoard) }   // PublicBoard has no notes, owner or revision field at all
 
 pub fn check_rubric(json: &str) -> Result<(Rubric, CanonicalBytes), Vec<RankingError>>;
-pub fn rank(rubric: &Rubric, options: &[RankOption]) -> Ranking;
-pub fn explain(rubric: &Rubric, options: &[RankOption], option: &OptionId) -> Result<Explanation, RankingError>;
+pub fn check_options(rubric: &Rubric, json: &str) -> Result<Options, Vec<RankingError>>;
+pub fn check_board(json: &str) -> Result<Board, Vec<RankingError>>;
+pub fn rank(rubric: &Rubric, options: &Options) -> Ranking;
+pub fn explain(rubric: &Rubric, options: &Options, option: &OptionId) -> Result<Explanation, RankingError>;
+pub fn public_view(board: &Board) -> PublicBoard;
+pub fn may_see(board: &Board, caller: &SubjectId, scopes: &ScopeSet, owner: &OwnerSubject) -> Option<BoardView>;
+pub fn publish_check(view: &PublicBoard) -> Result<(), Vec<RankingError>>;
+pub fn new_board_id(random: [u8; 16]) -> BoardId;   // randomness passed in (D-03)
 ```
 
 Limits (criteria, must-haves, options, text lengths, number range) are constants in the crate. They are shape rules, like Counterpoint's 64 KiB manifest cap, not abuse thresholds (D-06), and the Owner's Boards use the same ones.

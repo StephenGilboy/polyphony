@@ -23,5 +23,7 @@ Each question has a default the plan follows until it's answered, and the storie
 | OQ-17 | May chat visitors, who give no email, send a Message? | **Closed: D-97**, yes through the send card, capped at Normal (Stephen, 2026-12-07). | none |
 | OQ-18 | Does a visitor get anything back beyond the acknowledgement? | **Closed: D-95**, Stephen replies by hand; Antiphon never sends to visitors (2026-12-07). | none |
 | OQ-19 | Which Categories and Priorities matter to Stephen, and what should be Urgent? | Synthetic example set in the repo; his real vocabulary is set through the Owner's Tools in production and never committed (D-98). Urgent only for Known senders; High only for Known or Recognised senders, so a first-time sender is at most Normal (daily Digest) unless he raises that cap in config (D-93; Stephen kept Normal, 2026-12-07). His real Categories remain content he sets after launch. | ANT-0006 (content only; nothing waits on it) |
+| OQ-20 | Can a Response ever be shown publicly under a Post? | **Closed: D-115** (Stephen, 2026-12-07): only when Stephen features it and its sender consented. | none |
+| OQ-21 | Should Stephen's Posts and Notes also be posted automatically to other networks (publish here, syndicate elsewhere)? | No. Posts link out by hand; FU-174 if he wants it. | none |
 
 Mapping to the original architecture sketch: its seven open questions are OQ-01, OQ-02, OQ-03 (with D-10 for scope names), D-04 (claim signing), OQ-04, OQ-05 and OQ-07.

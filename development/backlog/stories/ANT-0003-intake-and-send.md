@@ -11,15 +11,15 @@ paths:
   - edge/workers/motif-antiphon/**
   - GLOSSARY.md
 depends_on: [ANT-0002, MOT-0001]
-decisions: [D-02, D-04, D-06, D-10, D-11, D-17, D-27, D-30, D-32, D-35, D-38, D-75, D-82, D-90, D-91, D-92, D-95, D-97, D-99]
+decisions: [D-100, D-101, D-02, D-04, D-06, D-10, D-11, D-17, D-27, D-30, D-32, D-35, D-38, D-75, D-82, D-90, D-91, D-92, D-95, D-97, D-99]
 blocked_by_oq: []
 acceptance:
   - "The Tool manifest is built in the domain from code: antiphon.intake, antiphon.send and antiphon.my_messages, each requiring antiphon:send, each with a closed input schema"
-  - "Given a partial Message, when antiphon.intake is called, then the Categories a sender may pick and the gaps come back, and nothing is written anywhere"
-  - "Given a complete Message and a request whose _meta io.modelcontextprotocol/clientCapabilities declares elicitation (an empty object meaning form), when antiphon.send is called, then it returns an InputRequiredResult with a form-mode elicitation/create: the Message's fields as a flat, pre-filled form of strings and enums with no clickable links, and a signed requestState"
+  - "Given a partial Message with no Category, when antiphon.intake is called, then the Categories come back; with a Category, its Intake form, open Fields and Closing line come back; nothing is written anywhere"
+  - "Given a complete Message and a request whose _meta io.modelcontextprotocol/clientCapabilities declares elicitation (an empty object meaning form), when antiphon.send is called, then it returns an InputRequiredResult with a form-mode elicitation/create: the chosen Category's Intake form rendered by antiphon-core as a flat, pre-filled form of primitives with no clickable links, and a signed requestState"
   - "Given the retried call with an accept, when received, then the accepted content (which the person may have edited) is checked again by antiphon-core and stored as confirmed; on decline or cancel nothing is stored and the answer says so"
   - "Given a complete Message and a client without elicitation, when antiphon.send is called, then it stores the Message as unconfirmed"
-  - "Given a stored Message, when antiphon.send returns, then the answer is the fixed acknowledgement with the Message reference and the open-source line, and holds no Category, Tag, Priority or summary"
+  - "Given a stored Message, when antiphon.send returns, then the answer is the acknowledgement with the Message reference, the Category's Closing line and the open-source line, and holds no Tag, Priority, summary or Fit hint result"
   - "Given a stored Message, when it is stored, then a Triage job is put on the Queue with its reference only"
   - "Given claims with the reserved chat Subject, when antiphon.send stores a Message, then it is marked unverified"
   - "Given a sender with Messages, when antiphon.my_messages is called, then only that Subject's Messages come back, each with reference, sent time and state (received, read, handled)"
@@ -43,6 +43,8 @@ security:
   - "Given the shared chat Subject, when antiphon.my_messages is called, then it is refused, so no chat visitor sees another's Messages"
   - "Given two chat visitors sending the same text, when stored, then they are two Messages, not one duplicate"
   - "Given a reply contact, when any log line or error is written, then it holds no part of it (redaction test, D-95)"
+  - "Given Answers for a Field the chosen Category's form doesn't define, or a Category not in the Vocabulary, when antiphon.intake or antiphon.send is called, then they are refused and nothing is stored"
+  - "Given a Message whose text asks for a different form or new fields, when intake answers, then the form is the stored one for the chosen Category, unchanged"
   - "Given a Tool name not in the manifest, including the Owner's Tools, when called with only antiphon:send, then it is refused"
 tasks:
   - start from the Motif template (MOT-0001); the claim check is unchanged

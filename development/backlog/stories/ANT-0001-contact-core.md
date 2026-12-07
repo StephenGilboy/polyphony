@@ -11,10 +11,15 @@ paths:
   - crates/antiphon-core/**
   - Cargo.lock
 depends_on: [CTR-0001, ARP-0001]   # ARP-0001 first: both add a crate to Cargo.lock
-decisions: [D-06, D-24, D-30, D-31, D-32, D-35, D-90, D-91, D-92, D-93, D-94, D-95, D-96, D-97, D-98, D-99]
+decisions: [D-06, D-24, D-30, D-31, D-32, D-35, D-90, D-91, D-92, D-93, D-94, D-95, D-96, D-97, D-98, D-99, D-100, D-101]
 blocked_by_oq: []
 acceptance:
-  - "Given a partial Message, when intake checks it, then it returns every gap (no request text, no Category, a Category not in the Vocabulary, a reply contact that is neither an email address nor an https link) as fixed questions from code, in a fixed order, and an empty list for a complete Message"
+  - "Given a partial Message with no Category, when intake checks it, then it returns the Vocabulary's Categories to choose from and nothing else"
+  - "Given a partial Message with a Category, when intake checks it, then it returns that Category's Intake form, every open gap (each required Field unanswered, the request text, a reply contact that is neither an email address nor an https link) in the form's order, and the Category's Closing line; an empty gap list for a complete Message"
+  - "Given a Vocabulary, when checked, then every Category's Intake form has unique canonical Field ids, at most the limit of Fields, every Field of a kind from the closed set (short text, long text, whole number, money range, date, choice, several choices, https link, yes or no) with its own limits and options within theirs, labels, hints and Closing line plain text within limits and without links, and Fit hints that name only that form's Fields with values of the right kind; every problem is returned with its path"
+  - "Given a Category's Intake form, when rendered for elicitation, then the result is a flat object schema of primitive properties only (strings with maxLength or format date, integers with minimum and maximum, enums, booleans), a money range as two integers and a currency enum, with no URL in any title or description"
+  - "Given Answers for a Category, when checked against its form, then each value is checked by its Field kind (length, range, option, date, https link) and the Answers keep the form revision they were checked against"
+  - "Given Fit hints and checked Answers, when evaluated, then each met hint adds its Tag and its suggested Priority, and the Priority in effect is still at most the cap"
   - "Given a complete Message, when it is checked, then it returns the canonical Message (fields trimmed, Unicode NFC, text kept exactly otherwise) and a duplicate key computed from the sender (for a chat send, the hashed chat session id passed in instead of the shared chat Subject) and the normalised text"
   - "Given the same text from two chat sessions, when checked, then their duplicate keys differ"
   - "Stated name, organisation and role are typed as Stated values, so no function can treat them as verified"
@@ -34,7 +39,8 @@ acceptance:
   - "Given a requestState, when issued and checked, then it binds the Subject, the hash of the Message asked about and an expiry; a requestState for another Subject, past its expiry or with a broken signature is refused (the shell supplies the HMAC; the core decides)"
   - "Given text for an email body, when rendered for the Owner, then email addresses and URLs are defanged (dots and scheme broken), control characters removed, and the length capped, and the subject line is built from fixed wording and the Category label only"
   - "Every threshold, cap and window is a value passed in from config, never a constant in code (D-06); the retention periods are constants (D-99)"
-  - "Property: the Priority in effect never exceeds the Priority cap, whatever the suggestion, the Vocabulary or the confirmation"
+  - "Property: the Priority in effect never exceeds the Priority cap, whatever the suggestion, the Vocabulary, the Fit hints or the confirmation"
+  - "Property: for every Vocabulary and every Answers, check_answers accepts only Field ids the chosen form defines"
   - "Property: no sequence of suggestions from Messages of non-Known senders produces an Urgent Notification"
   - "Property: the notification plan never schedules two Notifications for the same Message"
   - "Property: duplicate keys never depend on field order or whitespace outside text"
@@ -48,10 +54,14 @@ security:
   - "Given more Subjects than the flood threshold each sending one Message within the window, when the plan runs, then flood mode turns on and at most one flood alert is planned"
   - "Given a Blocked sender, when their Message is decided, then it is Spam and the acknowledgement for it is identical to any other's"
   - "Given any rejected input, when the error is rendered, then it names the path and rule and echoes at most the first 64 characters of the value"
+  - "Given Answers naming a Field the chosen form doesn't define, a Field from another Category's form, or a value of the wrong kind, when checked, then they are refused naming the path, so a visitor can't add or reshape a Field"
+  - "Given a Fit hint's thresholds, when any visitor-facing value (intake, elicitation schema, acknowledgement, refusal) is built, then no threshold appears in it"
+  - "Given a Vocabulary whose Closing line or Field label holds a link, an email address or a refused character, when checked, then it is refused"
 tasks:
   - crates/antiphon-core with workspace dependencies only (serde, serde_json, schemars, thiserror, unicode-normalization if needed, proptest for tests) and a path dependency on counterpoint
   - message.rs - Message, MessageRef (passed in), Stated<T>, ReplyContact, Category and Tag ids, limits, check_message, duplicate key
-  - intake.rs - IntakeGaps with fixed wording
+  - intake.rs - IntakeGaps, the two-step intake answer
+  - form.rs - IntakeForm, Field, FieldKind, Answers, check_answers, the elicitation schema, Fit hints
   - vocabulary.rs - Vocabulary, check_vocabulary
   - confirm.rs - requestState contents and checks
   - triage.rs - TriageSuggestion check, Priority, priority_cap (Known, Recognised, Blocked, chat), decide_priority with reasons
@@ -61,7 +71,7 @@ tasks:
 ---
 
 ## Intent
-Put every rule of the switchboard in one pure, tested place: what a valid Message is, what intake asks for, how a model's suggestion becomes a Priority that can't exceed what the facts allow, when and how Stephen is told, and when a Message is deleted. A stranger's words can change what a Message says about itself, never how fast it reaches him.
+Put every rule of the switchboard in one pure, tested place: what a valid Message is, what intake asks for and how each reason's form is shaped and filled, how a model's suggestion becomes a Priority that can't exceed what the facts allow, when and how Stephen is told, and when a Message is deleted. A stranger's words can change what a Message says about itself, never how fast it reaches him.
 
 ## Notes
 - Time, randomness and config are passed in (architecture: pure crates read no clock).
