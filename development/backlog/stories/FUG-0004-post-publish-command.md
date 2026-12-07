@@ -36,9 +36,5 @@ tasks:
 ## Intent
 Let Stephen write Posts in his own private repo, with drafts and history, and publish them so that only what he approved, signed and checked can ever be served.
 
-## Notes
-- From FUG-0013's approved plan (D-132): the command offers push to feed for each revised Post (a front matter key or a command option), defaulting to `feed.push_edits_default`, and writes each index entry from `index_entry` with `PostIndex::previous(slug)`. The index JSON gains `generation` (from `next_index_generation` on the last signed index), `unpublished` records (from `unpublish_entry`, never dropped) and `feed_revision` and `feed_at` per entry; acceptance 5 becomes "… leaves it out of `posts` and keeps its `unpublished` record" (FU-219).
-- Generations assume one writer: publishes run in one CI concurrency group, and the new index is stored only if the stored generation is still the previous one (a conditional write). Promotion to production takes `next_index_generation` on the last *production* index, never staging's. The command reads the last signed index from storage, not a local cache, and refuses to sign generation 1 when storage or the feed log already holds an index, so restoring the old index is the only way on after a loss (FU-219).
-
 ## Out of scope
 Notes (FUG-0007), the bootstrap handover of keys (a human step, as D-48's).
