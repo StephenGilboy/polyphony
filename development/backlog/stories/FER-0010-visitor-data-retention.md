@@ -14,7 +14,10 @@ paths:
   - edge/workers/fermata/src/shell/retention/**
   - edge/workers/fermata/test/retention/**
   - edge/workers/fermata/public/privacy.html
-depends_on: [FER-0002, FER-0005]
+  - crates/counterpoint/src/lib.rs
+  - crates/counterpoint-wasm/src/**
+  - edge/packages/counterpoint/**
+depends_on: [FER-0002, FER-0005, FER-0009]
 decisions: [D-39, D-11, D-26, D-30, D-32, D-35]
 blocked_by_oq: []
 acceptance:

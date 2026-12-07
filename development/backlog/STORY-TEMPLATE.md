@@ -3,7 +3,7 @@ id: <EPIC>-<nnnn>
 context: <bounded context from D-31, or Platform>
 epic: <EPIC>
 title: <short title>
-type: <domain | platform | edge | infra | spike>
+type: <domain | platform | edge | infra | security | spike>
 wave: <n>
 branch: story/<ID>-<slug>
 model_tier: <mid | top>
@@ -28,6 +28,7 @@ Sketch of the types or endpoints, if it helps. A starting point, not a contract.
 
 ## Notes
 Constraints, links, anything the survey should look at.
+A story that adds a Worker follows `development/scripts/environments/README.md`; the gate checks it.
 
 ## Out of scope
 What this story deliberately leaves to others.

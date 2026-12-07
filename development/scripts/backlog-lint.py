@@ -500,6 +500,10 @@ _LOCKFILE = (
     "Cargo's lockfile: every story that adds or changes a Rust dependency touches it; the second to "
     "merge rebases and lets Cargo re-resolve, and the gate's locked build fails if the lockfile is stale"
 )
+_PNPM_LOCKFILE = (
+    "the edge workspace's pnpm lockfile: every story that adds an edge dependency touches it; the "
+    "second to merge rebases and reinstalls, and the gate's --frozen-lockfile install fails if it is stale"
+)
 _FOLLOWUPS = (
     "the follow-up log: stories only append rows or change a row's status; concurrent appends "
     "conflict in git, so the second to merge rebases and renumbers its rows if needed"
@@ -512,6 +516,7 @@ SHARED_PATHS = {
     "development/scripts/check.sh": _STEP_REGISTRY,
     "development/scripts/tests/gate/gate.test.sh": _STEP_REGISTRY,
     "Cargo.lock": _LOCKFILE,
+    "edge/pnpm-lock.yaml": _PNPM_LOCKFILE,
     "development/backlog/followups.md": _FOLLOWUPS,
     "development/backlog/readiness.md": _READINESS,
 }
