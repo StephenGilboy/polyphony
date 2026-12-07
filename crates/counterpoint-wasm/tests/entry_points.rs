@@ -397,7 +397,8 @@ mod entry_points {
         let v = ok(&Manifest::new(&echo_manifest()).status());
         assert_eq!(v["motif"], json!("echo"));
         assert_eq!(v["tools"][1]["required_scope"], json!("echo:write"));
-        let e = err(&Manifest::new(&manifest_json("echo", &[("tonic.ask", "tonic:read")])).status());
+        let e =
+            err(&Manifest::new(&manifest_json("echo", &[("tonic.ask", "tonic:read")])).status());
         assert_eq!(e["type"], json!("ToolOutsideMotif"));
         assert_eq!(e["detail"], json!({"tool": "tonic.ask", "motif": "echo"}));
         let e = err(&Manifest::new("{").status());
