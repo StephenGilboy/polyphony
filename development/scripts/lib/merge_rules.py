@@ -296,8 +296,15 @@ def check_facts(d: Path, story_id: str, plan_rel: str, story_rel: str, notes_rel
 
 
 def main(argv: list[str]) -> int:
+    if len(argv) == 3 and argv[1] == "title":
+        parsed = parse_title(argv[2])
+        if isinstance(parsed, str):
+            print(parsed)
+            return 1
+        print(f"{parsed[0]} {parsed[1]}")
+        return 0
     if len(argv) != 7 or argv[1] != "check":
-        print("usage: merge_rules.py check DIR STORY_ID STORY_REL PLAN_REL NOTES_REL", file=sys.stderr)
+        print("usage: merge_rules.py title TITLE | check DIR STORY_ID STORY_REL PLAN_REL NOTES_REL", file=sys.stderr)
         return 2
     _, _, d, story_id, story_rel, plan_rel, notes_rel = argv
     try:

@@ -13,3 +13,6 @@ dist/
 .DS_Store
 .idea/
 .vscode/
+
+# Story worktrees (development/scripts/new-worktree.sh)
+.worktrees/
