@@ -1,0 +1,34 @@
+# PR notes: INFRA-0003 Environment config and naming for every Worker
+
+## What was built
+- `edge/packages/testkit` (`@polyphony/testkit`, private): `src/environments.ts` holds the environment facts once: `ENVIRONMENTS` (`local`, `staging`, `production`), `DEPLOYED_ENVIRONMENTS`, `hostFor` (`polyphony.test` for local, reserved and never resolving; `staging.stephengilboy.com`; `stephengilboy.com`), `originFor`, `mcpResourceUrl` and `audienceFor` (the full `https` MCP URL is the token audience, D-46), `workerName` (`polyphony-<component>-<env>`), `COMPONENT_RE`, `ROUTE_TABLE` (D-44 with D-80/D-81's Overture rows, prefix and exact paths) and `routesFor`, and `AUDIENCE_FIXTURES` for CAD-0003. Erasable TypeScript with no imports, so the Node checker imports it directly; errors are values. `typecheck` is `tsc -p .`, `test` is `node --test`.
+- `development/scripts/environments/` (Node `.mjs`, no dependencies):
+  - `lib/jsonc.mjs`: strict JSONC reader (comments and trailing commas only; refuses duplicate keys at any depth, a BOM, trailing text, non-JSON values, nesting past 64).
+  - `lib/rules.mjs`: `checkWorker` and `checkAll`, 24 named rules (see the README's table): names, explicit `workers_dev`/`preview_urls` false, `POLYPHONY_ENVIRONMENT`, exactly staging and production envs, routes equal to the table (order-free), `whole-host-route`, route shape, same binding names everywhere, explicit resources in deployed envs, references named for their own env, no id or name in two environments across all Workers, `services[].entrypoint` (D-82), refused keys (`account_id`, `previews`, `remote`, `preview_*`, ...) and a key allowlist that points to the README.
+  - `lib/guard.mjs`: `planWranglerCall`: one `--env staging|production` (four spellings), `CLOUDFLARE_ENV` refused if set, a command list with a flag allowlist each, override flags refused with reasons; the planned call adds `--config`, `--no-x-provision --no-x-auto-create` and `--strict` for `deploy`.
+  - `lib/tree.mjs`: reads `edge/workers/*/` and runs the rules (shared by the checker and the guard); also refuses `wrangler.toml`/`wrangler.json`, a missing `wrangler.jsonc`, a bad directory name, tracked `.wrangler/` paths and a present `.wrangler/deploy/`.
+  - `check.sh` (the stable entry INFRA-0002's gate step will run; exit 0/1), `check-workers.mjs [root]`, and `wrangler.mjs <worker-dir> <args>` (the guard: redirect check up to `/`, tree check, plan, `.env*`/`.dev.vars*` check, then `pnpm exec wrangler` from `edge/`, exit code passed through).
+  - `README.md`: the shape, every rule and why, the allowlist, how to add a key, and how to run the check and the guard.
+- `development/backlog/STORY-TEMPLATE.md`: `security` in the `type` list (FU-012) and a Notes line pointing Worker stories to the README.
+- Story updated from the approved plan; plan updated with the round-2 notes and "Changes during build".
+
+## How it's tested
+- `development/scripts/tests/environments/environments.test.sh` (gate `suites` step, offline, about 15 seconds): 23 scenarios, 10 security first. A good fixture tree (Cadence with routes, KV, D1, R2 and a service; Overture in JSONC with comments and trailing commas, five routes including the exact `/`, and the `PublicChat` binding; a Motif with none) passes; every refusal is a mutation of a scratch copy that must exit non-zero and name its own rule (and usually the offending value). Guard scenarios run against a fake `pnpm` on `PATH` that records its working directory and argv; the good-call scenario pins the exact argv. The real tree passes ("nothing to check" today), and `check.sh` exits 0 on pass and 1 on fail.
+- `edge/packages/testkit/test/environments.test.ts` (gate `edge-test`, `node --test`): 14 tests: hosts, origins, MCP URLs, Worker names, error values, each route row, staging equals production but for the host, no whole-host route, Motifs and local have none, audiences differ and are `https`, `AUDIENCE_FIXTURES` agrees.
+- Not tested here: anything against real Wrangler (not installed in `edge/` yet; FU-102, FU-103), and the KV-id residual below (FU-105).
+- Locally (Node 26.14.0, pnpm 12.26.0): `check.sh --fast` and the full `check.sh` (results in the PR description).
+
+## Deviations from the approved plan
+See the plan's "Changes during build". In short: D-44 can't be in `decisions:` until PR #16 merges (lint), so the story's Notes name it (FU-107); `development/scripts/tests/gate/gate.test.sh` added to `paths:` for a one-line fix (its "no edge packages" case now removes the testkit from its scratch copy); `lib/tree.mjs` added; the `.wrangler/` rule refuses tracked paths and `.wrangler/deploy/`, not local `wrangler dev` state; the guard uses a per-command flag allowlist and refuses positionals that could name another Worker; the guard is started as `node -- wrangler.mjs`.
+
+## New dependencies
+- `@types/node` 26.6.11 (devDependency of the testkit; with `undici-types` 8.9.0 under it): types only, no code at runtime, no install script. Needed for `node:test` and `node:assert` in the testkit's tests. `pnpm audit`: no known vulnerabilities.
+
+## Blockers
+None for merging. The route table follows D-44, PROPOSED in PR #16; if Stephen changes it, `ROUTE_TABLE` and its tests change and nothing else.
+
+## Surprises
+- Node 26 looks for `--env-file` anywhere in its argv, even after the script name, and exits 9 when the file is missing (an existing file was not loaded in a quick check). So the guard is started as `node -- wrangler.mjs ...`; without `--` a `--env-file` call still never runs wrangler.
+- The gate suite's "edge workspace with no packages" case relied on the repo having none; the first edge package broke it.
+- The backlog lint refuses a decision id without a heading on `main`, so a story can't cite a PROPOSED decision that is still in another PR.
+- Residual (known, from the plan): a staging config naming a production KV namespace's id that appears nowhere else in the repo can't be caught offline; FU-105 has INFRA-0004 look ids up before deploying.
