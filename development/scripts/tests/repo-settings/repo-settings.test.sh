@@ -27,7 +27,7 @@ fail() {
 }
 show() { printf '%s\n' "$1" | sed 's/^/      | /'; }
 
-SENTINEL="sentinel-$(LC_ALL=C tr -dc 'a-z0-9' </dev/urandom | head -c 10)"
+SENTINEL="sentinel-$(LC_ALL=C tr -dc 'a-z0-9' </dev/urandom | head -c 10 || true)"
 
 # world [js-edit]: GitHub as the settings file says, then the edit.
 world() {

@@ -29,7 +29,7 @@ fail() {
 }
 show() { printf '%s\n' "$1" | sed 's/^/      | /'; }
 
-RUN_ID="$(LC_ALL=C tr -dc 'a-z0-9' </dev/urandom | head -c 10)"
+RUN_ID="$(LC_ALL=C tr -dc 'a-z0-9' </dev/urandom | head -c 10 || true)"
 SENTINEL="sentinel-$RUN_ID"
 SHA_NEW="$(printf 'c%.0s' {1..40})"
 SHA_OLD="$(printf 'b%.0s' {1..40})"
@@ -60,7 +60,7 @@ job_env() {
     : >"$GITHUB_ENV"
     : >"$GITHUB_OUTPUT"
     : >"$GITHUB_STEP_SUMMARY"
-    printf '[]\n' >"$STUB_API"
+    printf '[%s]\n' "$PAGE_RULES" >"$STUB_API"
     for r in staging production shared; do plan_json "$STUB_DIR/$r.plan.json" "$r"; done
 }
 
@@ -89,15 +89,23 @@ plan_json() {
     ' "$@"
 }
 
+# The zone check reads Page Rules through the API (INFRA-0002): none.
+PAGE_RULES='{"url":"/zones/[^/]+/pagerules$","body":{"success":true,"result":[]}}'
+
 # api <json>: the stub API's routes for this scenario.
 api() { printf '%s\n' "$1" >"$STUB_API"; }
 gh_routes() {
-    local drift_state="${1:-active}" passed="${2:-$SHA_NEW}"
-    printf '[{"url":"/repos/example-owner/example-repo/actions/workflows/drift\\.yml$","body":{"state":"%s"}},
-      {"url":"/repos/example-owner/example-repo/commits\\?sha=main","body":[{"sha":"%s"},{"sha":"%s"}]},
-      {"url":"/repos/example-owner/example-repo/deployments\\?environment=staging-live","body":[{"id":7,"sha":"%s"}]},
-      {"url":"/repos/example-owner/example-repo/deployments/7/statuses","body":[{"state":"success"}]}]' \
-        "$drift_state" "$SHA_NEW" "$SHA_OLD" "$passed"
+    local drift_state="${1:-active}" passed="${2:-$SHA_NEW}" deployments="" sha id=7
+    for sha in $passed; do
+        deployments+="${deployments:+,}{\"id\":$id,\"sha\":\"$sha\"}"
+        id=$((id + 1))
+    done
+    printf '[{"url":"/repos/example-owner/example-repo/actions/workflows/drift\\\\.yml$","body":{"state":"%s"}},
+      {"url":"/repos/example-owner/example-repo/commits\\\\?sha=main","body":[{"sha":"%s"},{"sha":"%s"}]},
+      {"url":"/repos/example-owner/example-repo/deployments\\\\?environment=staging-live","body":[%s]},
+      {"url":"/repos/example-owner/example-repo/deployments/[0-9]+/statuses","body":[{"state":"success"}]},
+      %s]' \
+        "$drift_state" "$SHA_NEW" "$SHA_OLD" "$deployments" "$PAGE_RULES"
 }
 
 # no_sentinel <text...>: fails if any sentinel appears outside ::add-mask::.
@@ -227,7 +235,7 @@ security_given_a_commit_without_a_passing_staging_live_run_or_an_older_one_then_
     [[ ! -s "$STUB_LOG" ]] || fail "tofu ran"
     given "an older commit while a newer one passed staging-live"
     job_env production
-    api "$(gh_routes active "$SHA_NEW")"
+    api "$(gh_routes active "$SHA_NEW $SHA_OLD")"
     export EXPECTED_DIGEST=0000 GITHUB_SHA="$SHA_OLD"
     if out="$(run "$DEPLOY/production.sh")"; then show "$out"; fail "it ran"; fi
     grep -q 'older than' <<<"$out" || { show "$out"; fail "wrong refusal"; }
