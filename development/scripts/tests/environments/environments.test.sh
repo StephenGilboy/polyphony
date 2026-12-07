@@ -36,12 +36,11 @@ fail() {
     exit 1
 }
 
-n=0
-# A fresh copy of the good fixture tree; prints its root.
+# A fresh copy of the good fixture tree; prints its root. (Called in $(...),
+# so each copy gets its own mktemp directory, not a counter.)
 tree() {
-    n=$((n + 1))
-    local t="$SCRATCH/t$n"
-    mkdir -p "$t"
+    local t
+    t="$(mktemp -d "$SCRATCH/t.XXXXXX")"
     cp -R "$GOOD/." "$t/"
     printf '%s\n' "$t"
 }
@@ -87,7 +86,10 @@ exit "${FAKE_PNPM_EXIT:-0}"
 SH
 chmod +x "$FAKEBIN/pnpm"
 
-# guard <worker-dir> <args...>: runs the guard with the fake pnpm; sets
+# guard <worker-dir> <args...>: runs the guard with the fake pnpm, as the
+# README says to (`node -- wrangler.mjs`: without the `--`, Node 26 itself
+# looks for an --env-file anywhere in argv and exits 9 if the file is
+# missing; a scenario below checks that path never runs wrangler either); sets
 # GUARD_OUT, GUARD_RC and leaves the fake's log at $FAKE_PNPM_LOG.
 guard() {
     export FAKE_PNPM_LOG="$SCRATCH/pnpm.log"
@@ -95,7 +97,7 @@ guard() {
     local extra=()
     [[ -n "${GUARD_ENV:-}" ]] && extra=("$GUARD_ENV")
     set +e
-    GUARD_OUT="$(env -u CLOUDFLARE_ENV PATH="$FAKEBIN:$PATH" "${extra[@]}" node "$GUARD" "$@" 2>&1)"
+    GUARD_OUT="$(env -u CLOUDFLARE_ENV PATH="$FAKEBIN:$PATH" "${extra[@]}" node -- "$GUARD" "$@" 2>&1)"
     GUARD_RC=$?
     set -e
 }
@@ -281,6 +283,13 @@ given_a_wrangler_call_that_overrides_the_checked_config_when_it_goes_through_the
     expect_refused "--route" "$w" deploy --env staging --route 'stephengilboy.com/*'
     expect_refused "--env-file" "$w" deploy --env staging --env-file prod.env
     expect_refused "--temporary" "$w" deploy --env staging --temporary
+    given "the guard started without node's --, and an --env-file that doesn't exist"
+    rm -f "$FAKE_PNPM_LOG"
+    if (cd "$w" && env -u CLOUDFLARE_ENV PATH="$FAKEBIN:$PATH" node "$GUARD" "$w" deploy --env staging --env-file missing.env >/dev/null 2>&1); then
+        fail "the guard succeeded with --env-file"
+    fi
+    [[ ! -e "$FAKE_PNPM_LOG" ]] || fail "wrangler ran with --env-file"
+    then_ "Node or the guard stops it; wrangler never runs"
     expect_refused "--x-provision" "$w" deploy --env staging --x-provision
     expect_refused "--x-auto-create" "$w" deploy --env staging --x-auto-create
     expect_refused "--var" "$w" deploy --env staging --var POLYPHONY_ENVIRONMENT:production
