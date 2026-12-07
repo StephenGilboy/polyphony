@@ -20,7 +20,7 @@ cd "$ROOT"
 # shellcheck source=development/scripts/lib/tools.sh
 source "$ROOT/development/scripts/lib/tools.sh"
 
-STEPS=(pins fetch tools backlog fmt clippy test doc wasm32 edge-scripts edge-typecheck edge-lint edge-test a11y workflows shellcheck infra secrets suites)
+STEPS=(pins fetch tools backlog advisories fmt clippy test doc wasm32 edge-scripts edge-typecheck edge-lint edge-test a11y workflows shellcheck infra secrets suites)
 FAST_SKIPS=(doc wasm32)
 NETWORK_STEPS=(fetch tools)
 BIN="$ROOT/target/gate/bin"
@@ -129,11 +129,39 @@ PY
 step_tools() {
     fetch_tools "$ROOT"
     fetch_browsers "$ROOT"
+    fetch_advisories "$ROOT"
 }
 
 # The backlog lint (PLAT-0003): stories, plans and the generated table in
 # readiness.md. Offline, stdlib only, before anything slow.
 step_backlog() { python3 -I "$ROOT/development/scripts/backlog-lint.py"; }
+
+# Dependency advisories (PLAT-0007, D-185), offline: what the tools step
+# fetched into target/advisories, judged against every tracked lockfile. The
+# core (advisories.py) checks the lockfile set, refused config, sources, the
+# reviewed ignore file, the database and the npm records, and writes the
+# gate's own cargo-deny config; cargo-deny then checks Cargo.lock against the
+# database. A repo-level deny.toml is never read.
+step_advisories() {
+    local work rc=0 bad=0
+    work="$(mktemp -d)"
+    git ls-files -z >"$work/tracked"
+    python3 -I "$ROOT/development/scripts/advisories/advisories.py" pre --root "$ROOT" --tracked "$work/tracked" \
+        --today "$(date -u +%F)" --deny-config "$work/deny.toml" --cargo-ready "$work/cargo-ready" || bad=1
+    if [[ -f "$work/cargo-ready" ]]; then
+        if need_tool cargo-deny && tool_ok "$ROOT" cargo-deny; then
+            env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_OBJECT_DIRECTORY -u GIT_ALTERNATE_OBJECT_DIRECTORIES \
+                "$BIN/cargo-deny" --offline --locked --format json --color never --manifest-path "$ROOT/Cargo.toml" \
+                --config "$work/deny.toml" check advisories sources >/dev/null 2>"$work/deny.json" || rc=$?
+            python3 -I "$ROOT/development/scripts/advisories/advisories.py" cargo --rc "$rc" <"$work/deny.json" || bad=1
+        else
+            bad=1
+        fi
+    fi
+    rm -rf "$work"
+    ((bad == 0)) || echo "advisories: fix the dependency, or add a reviewed, expiring entry to development/scripts/advisories/ignores.toml"
+    return "$bad"
+}
 
 step_fmt() { cargo fmt --all --check; }
 step_clippy() { cargo clippy --workspace --all-targets --locked -- -D warnings; }
