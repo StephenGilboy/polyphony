@@ -3,6 +3,19 @@
 version = 4
 
 [[package]]
+name = "antiphon-core"
+version = "0.1.0"
+dependencies = [
+ "counterpoint",
+ "proptest",
+ "schemars",
+ "serde",
+ "serde_json",
+ "sha2",
+ "thiserror",
+]
+
+[[package]]
 name = "arpeggio-core"
 version = "0.1.0"
 dependencies = [

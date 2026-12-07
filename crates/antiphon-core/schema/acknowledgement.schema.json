@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Acknowledgement",
+  "description": "The fixed answer to a send. It depends on the Category and the reference\nonly, so every sender gets the same answer whatever Triage, standing or\nFit hints say.",
+  "type": "object",
+  "properties": {
+    "closing": {
+      "description": "The Category's Closing line.",
+      "type": "string",
+      "maxLength": 200,
+      "minLength": 1
+    },
+    "delivered": {
+      "description": "The fixed sentence.",
+      "type": "string"
+    },
+    "reference": {
+      "description": "The Message's reference.",
+      "$ref": "#/$defs/MessageRef"
+    }
+  },
+  "required": [
+    "reference",
+    "delivered",
+    "closing"
+  ],
+  "$defs": {
+    "MessageRef": {
+      "type": "string",
+      "maxLength": 16,
+      "minLength": 16,
+      "pattern": "^AN-[0-9A-F][0-9A-HJKMNP-TV-Z]{12}$"
+    }
+  }
+}

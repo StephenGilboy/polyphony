@@ -9,8 +9,8 @@ branch: story/OVT-0004-connect
 model_tier: top
 paths:
   - edge/workers/overture/**
-depends_on: [OVT-0001, OVT-0003]
-decisions: [D-07, D-08, D-09, D-10, D-34, D-37, D-39, D-80, D-82, D-86, D-87, D-88]
+depends_on: [OVT-0001, OVT-0003, ACC-0001]
+decisions: [D-07, D-08, D-09, D-10, D-34, D-37, D-39, D-80, D-82, D-86, D-87, D-88, D-120, D-121]
 blocked_by_oq: []
 acceptance:
   - "Given a visitor opens /connect, then it shows the MCP URL, steps for Claude, ChatGPT, Claude Code and any other MCP client, and what happens when you connect, step by step (V5)"
@@ -21,6 +21,7 @@ acceptance:
   - "the Tool list is cached briefly so page views don't become Cadence calls one for one"
   - "the Markdown twin at /connect.md carries the same facts"
   - "axe passes on /connect in light and dark and at phone width"
+  - "/connect passes the a11y testkit, and the Scope and Tool lists are real lists with headings, so a screen reader user can move through them"
 security:
   - "Given a Tool name or description containing markup or a link, when the page renders it, then it shows as escaped text"
   - "Given a flood of /connect requests, then Cadence sees at most one listTools call per cache lifetime per isolate"
