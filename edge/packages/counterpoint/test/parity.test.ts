@@ -88,6 +88,8 @@ describe("cost of verifyClaims", () => {
       expect(r.ok).toBe(true);
     }
     times.sort((a, b) => a - b);
-    console.log(`VERIFY-MEDIAN-MS ${times[500]} (workerd's clock may be coarse: total ${times.reduce((a, b) => a + b, 0)} ms)`);
+    const total = times.reduce((a, b) => a + b, 0);
+    // workerd's timers are coarse (Spectre mitigations), so the mean is printed too.
+    console.log(`VERIFY-MEDIAN-MS ${times[500]} mean=${total / times.length} total=${total}`);
   });
 });
