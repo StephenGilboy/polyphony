@@ -32,24 +32,24 @@ polyphony/
     counterpoint/          contract, access policy and call rules: ids, Scope, ToolManifest, ScopeClaims,
                            visibility, routing, claim checks, grantable scopes (pure)
     counterpoint-wasm/     the one wasm-bindgen wrapper every Worker uses
-    job-ranker-core/       rubric and ranking (pure)
-    job-ranker-wasm/       its wrapper, for the Job Ranker Worker only
+    arpeggio-core/         rubric and ranking (pure)
+    arpeggio-wasm/         its wrapper, for the Arpeggio Worker only
   edge/                    pnpm workspace
     packages/counterpoint/ wraps counterpoint-wasm + generated TS types (@polyphony/counterpoint)
     packages/testkit/      fakes for bindings, claim builders for tests
     workers/cadence/  workers/fermata/  workers/overture/
-    workers/motif-echo/  workers/motif-tonic/  workers/motif-job-ranker/
+    workers/motif-echo/  workers/motif-tonic/  workers/motif-arpeggio/
   infra/                   OpenTofu: DNS, Access, Turnstile, email, storage; roots staging, production, shared (D-47);
                            Workers' routes and bindings stay in each wrangler.jsonc
 ```
 
 ## Dependency rules
 
-- Rust is used only where rules are dense (D-24). Pure crates (`counterpoint`, `job-ranker-core`) have no IO, no async runtime, no clock reads (time is passed in), no randomness (passed in). They compile for `wasm32-unknown-unknown`.
-- `job-ranker-core` may depend on `counterpoint`. Nothing depends on a core crate except its own wasm wrapper and tests.
+- Rust is used only where rules are dense (D-24). Pure crates (`counterpoint`, `arpeggio-core`) have no IO, no async runtime, no clock reads (time is passed in), no randomness (passed in). They compile for `wasm32-unknown-unknown`.
+- `arpeggio-core` may depend on `counterpoint` (its refused-character table, `SubjectId` and `ScopeSet`). Nothing depends on a core crate except its own wasm wrapper and tests.
 - No access decision is made in TypeScript: visibility, routing, claim contents and checks, grantable Scopes are Counterpoint calls. Signatures themselves use native Web Crypto Ed25519 inside `@polyphony/counterpoint` (D-25).
 - `counterpoint` depends on nothing in this repo.
-- Workers depend on `@polyphony/counterpoint` (and Job Ranker on its own WASM). A Worker never imports another Worker's code; they talk only over bindings.
+- Workers depend on `@polyphony/counterpoint` (and Arpeggio on its own WASM). A Worker never imports another Worker's code; they talk only over bindings.
 - Private Motif repos depend only on a tagged Counterpoint (OQ-06).
 
 ## Contexts
@@ -63,13 +63,13 @@ Bounded contexts and their language are in D-31. Every Worker is a functional co
 | Fermata | Grants, Sign-in links, Subjects, Owner allowlist | OAuth library's KV namespace (Grants and tokens); D1 for Subjects, last-used and the audit log | Email Service, Turnstile |
 | Tonic | Public profile answers | its own KV: signed, content-addressed Profile versions published from a private content source (D-48) | none |
 | Overture | Connection page, chat | none of its own | Fermata, Cadence, Workers AI |
-| Job Ranker | Rubric, postings, scores | its own D1 | none |
+| Arpeggio | Boards: Rubrics, Options, Criterion scores, Visibility | its own D1; only the Owner writes, try-your-own calls store nothing (D-71, D-72) | none; never fetches |
 
 IDs cross context boundaries; aggregates don't.
 
 ## State
 
-No event sourcing in v1 (D-26). A Grant's state is the OAuth library's record; Fermata keeps an append-only audit log (`granted`, `refreshed`, `revoked`, `expired`) beside it for the Owner's view and the connection page, and a last-used row per Grant written at most once a minute. Job Ranker's data is plain rows; its scores are recomputed by the pure core.
+No event sourcing in v1 (D-26). A Grant's state is the OAuth library's record; Fermata keeps an append-only audit log (`granted`, `refreshed`, `revoked`, `expired`) beside it for the Owner's view and the connection page, and a last-used row per Grant written at most once a minute. Arpeggio's Boards are plain rows; its scores are recomputed by the pure core.
 
 ## Testing
 
