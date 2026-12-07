@@ -229,11 +229,11 @@ OPTIONAL = ("security", "human_gate")
 TEMPLATE_KEYS = frozenset(REQUIRED) | {"security"}
 TYPES = ("domain", "platform", "edge", "infra", "spike", "security")
 MODEL_TIERS = ("mid", "top")
-# D-31's contexts, Contact (D-90), Platform, and Motif (D-35). A constant, not read from
+# D-31's contexts, Contact (D-90), Publishing (D-110), Platform, and Motif (D-35). A constant, not read from
 # D-31's table: check_contexts_table makes a decision edit fail loudly.
-ALLOWED_CONTEXTS = ("Contract", "Gateway", "Access", "Profile", "Ranking", "Contact", "Site", "Platform", "Motif")
-# D-35 (and D-90 for Contact): stories in these contexts carry attacker scenarios.
-BOUNDARY_CONTEXTS = ("Contract", "Gateway", "Access", "Motif", "Contact")
+ALLOWED_CONTEXTS = ("Contract", "Gateway", "Access", "Profile", "Ranking", "Contact", "Publishing", "Site", "Platform", "Motif")
+# D-35 (and D-90 for Contact, D-110 for Publishing): stories in these contexts carry attacker scenarios.
+BOUNDARY_CONTEXTS = ("Contract", "Gateway", "Access", "Motif", "Contact", "Publishing")
 STORY_ID = re.compile(r"^[A-Z]{2,5}-\d{4}$")
 DECISION_ID = re.compile(r"^D-\d+$")
 OQ_ID = re.compile(r"^OQ-\d+$")

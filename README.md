@@ -18,6 +18,7 @@ It is also a worked example: a small, secure, multi-service system on Cloudflare
 | **Overture** | The chat page and MCP connection page on stephengilboy.com. |
 | **Arpeggio** | The ranking Motif: ranks options against a weighted rubric with must-haves, and says why. |
 | **Antiphon** | The contact Motif: a switchboard instead of a contact form. Takes a visitor's message, asks back for what's missing, triages it and tells Stephen at the pace it deserves. |
+| **Fugue** | The writing Motif: Stephen's posts and notes, which visitors' agents follow and answer. Hate and spam are dropped without a word, constructive answers are collected, and only the ones Stephen features, with their sender's consent, are ever public. Posts are readable on the web; answering happens through an agent. |
 
 The words are defined in `GLOSSARY.md`; use them in code.
 

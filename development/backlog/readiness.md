@@ -47,6 +47,18 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | FER-0008 Offline backup codes stand in for the Owner's TOTP code | FER-0007 merged |
 | unplaced | FER-0009 Panic button - Lockdown revokes every Grant and stops all calls | FER-0005 (not yet written), FER-0007 and CAD-0003 (not yet written) merged |
 | unplaced | FER-0010 Visitor data retention and Forget me | FER-0002 (not yet written) and FER-0005 (not yet written) merged |
+| unplaced | FUG-0001 Publishing core - Blocks, Posts, Notes, Responses, the Disposition policy, featuring, Reactions, Votes, the Feed cursor and retention | CTR-0001 and ANT-0001 merged |
+| unplaced | FUG-0002 fugue-wasm and the TS binding the Worker uses | FUG-0001, CTR-0003 and MOT-0001 merged |
+| unplaced | FUG-0003 Fugue Worker - reading Tools over signed Post versions and the Post index | FUG-0002 and MOT-0001 merged |
+| unplaced | FUG-0004 Publish command for Posts - validated, signed, idempotent; staging then production | FUG-0003, TON-0003 and INFRA-0004 merged |
+| unplaced | FUG-0005 Responses, Reactions and Votes under fugue:respond | FUG-0004 merged |
+| unplaced | FUG-0006 Moderation - the Queue consumer, two no-Tool models, Dispositions, muting, the cap and the eval set | FUG-0005 merged |
+| unplaced | FUG-0007 Stephen's Tools - Responses, featuring, muting, Notes and the daily Digest | FUG-0006 and CTR-0005 (not yet written) merged |
+| unplaced | FUG-0008 Views - the post view and the responses view as MCP Apps | FUG-0009, MUI-0001 and CTR-0008 merged |
+| unplaced | FUG-0009 Retention, the daily purge and Fugue's side of Forget me | FUG-0007 merged |
+| unplaced | FUG-0010 Overture's reading pages, feeds and robots.txt | FUG-0012, OVT-0007 and OVT-0008 merged |
+| unplaced | FUG-0011 Fugue behind Cadence on staging, deployed by the pipeline, with live checks | FUG-0004, FUG-0008, FUG-0010, CAD-0003 (not yet written), OPS-0003 and FER-0007 merged |
+| unplaced | FUG-0012 Cadence's PublicChat methods for Fugue - a read-only reader for pages and the click-only writes | FUG-0005, OVT-0003 and CTR-0005 (not yet written) merged |
 | unplaced | MUI-0001 The view bridge and Echo's view, the template for every Motif view | CAD-0009 and MOT-0001 merged |
 | unplaced | MUI-0002 The Motif status view | MUI-0001 and CAD-0008 merged |
 | unplaced | OPS-0001 Rotate Cadence's claim signing key without dropping calls | CAD-0002 merged |
