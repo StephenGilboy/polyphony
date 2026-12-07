@@ -51,7 +51,14 @@ Each term belongs to a bounded context (D-31): Contract (Counterpoint), Gateway 
 | **Verb** | `Verb` | What a Scope lets its holder do within one Motif, e.g. `read`. Same charset as a Motif id. |
 | **Scope** | `Scope` | A named permission, `<motif>:<verb>`, e.g. `tonic:read`. Exact: no hierarchy, no wildcard. Scopes sort as their strings. |
 | **Scope set** | `ScopeSet` | A set of Scopes. Allows a Scope only if it holds exactly that Scope. Written for OAuth as single-space separated Scopes; in JSON as a strictly ascending array, so one set has one spelling. |
-| **Scope claims** | `ScopeClaims`, `SignedClaims` | What Cadence tells a Motif about a call: Subject, Grant, Scopes, audience Motif, issue and expiry times, request id. Signed by Cadence, verified by the Motif. |
+| **Scope claims** | `ScopeClaims`, `ClaimsFields` | What Cadence tells a Motif about a call: issuer, audience Motif, Subject, Grant, Scopes (at least one, all of the audience), issue and expiry times (lifetime at most 60 seconds), request id. Signed by Cadence's Claim signing key, verified by the Motif. |
+| **Signed claims** | `SignedClaims` | Scope claims on the wire: `scope-claims-v1.<key id>.<payload>.<signature>`, payload the canonical JSON (sorted keys, no whitespace) and signature the Ed25519 signature, both unpadded base64url; at most 4 KiB. |
+| **Signing input** | `SigningInput` | The bytes a claims signature covers: everything before the last `.`. What Web Crypto signs and verifies at the edge. |
+| **Verified claims** | `VerifiedClaims` | Scope claims that passed verification. Only verification makes them, and only they can authorize a Tool call (`authorize_call`). |
+| **Issuer** | `Issuer` | Cadence's canonical MCP URL in one environment, as named in Scope claims. Compared byte for byte, never normalised. |
+| **Key id** | `KeyId` | The name of one claim key, carried in Signed claims so several keys can be live during rotation. |
+| **Claim signing key** | `SigningKey` | Cadence's Ed25519 secret for signing Scope claims, with its Key id. Never printed. |
+| **Verifying key set** | `VerifyingKeySet` | The public keys a Motif trusts for one Issuer, by Key id. Refuses weak, non-canonical and mixed-order keys, so lax and strict verifiers agree. |
 | **Tool spec** | `ToolSpec` | One Tool in a Tool manifest: name, description, input JSON Schema and the Scope a caller needs, which belongs to the Tool's own Motif. |
 | **Tool manifest** | `ToolManifest` | A Motif's list of Tool specs, plus the Contract version it was built against. Every Tool is named under the manifest's Motif, once. |
 | **Refused characters** | `refused::REFUSED` | Characters a Tool description or input schema may not hold: invisible, bidi, variation-selector, tag and control characters (one table, from Unicode). |
