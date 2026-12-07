@@ -362,7 +362,7 @@ fn is_label_char(c: char) -> bool {
 
 /// Whether `s` holds an email address: a non-whitespace character, an
 /// at-sign, then `label(.label)+`. So `@handle` passes and
-/// `name@host.example` is refused.
+/// `name@example.org` is refused.
 pub fn contains_email_address(s: &str) -> bool {
     let chars: Vec<char> = s.chars().collect();
     chars.iter().enumerate().any(|(i, &c)| {
