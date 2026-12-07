@@ -12,7 +12,7 @@ paths:
   - edge/workers/cadence/wrangler.jsonc
   - infra/**
   - development/scripts/live-checks/fugue/**
-depends_on: [FUG-0004, FUG-0008, FUG-0010, CAD-0003, OPS-0003, FER-0007]
+depends_on: [FUG-0004, FUG-0008, FUG-0010, CAD-0003, OPS-0003, FER-0007, OVT-0009]
 decisions: [D-46, D-47, D-114, D-117, D-119]
 blocked_by_oq: []
 acceptance:
