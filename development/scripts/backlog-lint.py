@@ -496,9 +496,24 @@ _STEP_REGISTRY = (
     "name to the expected list; concurrent edits are additive, the second to merge rebases, and "
     "gate.test.sh's exact step list fails if a step is lost"
 )
+_LOCKFILE = (
+    "Cargo's lockfile: every story that adds or changes a Rust dependency touches it; the second to "
+    "merge rebases and lets Cargo re-resolve, and the gate's locked build fails if the lockfile is stale"
+)
+_FOLLOWUPS = (
+    "the follow-up log: stories only append rows or change a row's status; numbers come from "
+    "reserved blocks, and the second to merge rebases"
+)
+_READINESS = (
+    "the generated readiness table: the second to merge rebases and reruns --write, and the lint's "
+    "table-drift check fails until it does"
+)
 SHARED_PATHS = {
     "development/scripts/check.sh": _STEP_REGISTRY,
     "development/scripts/tests/gate/gate.test.sh": _STEP_REGISTRY,
+    "Cargo.lock": _LOCKFILE,
+    "development/backlog/followups.md": _FOLLOWUPS,
+    "development/backlog/readiness.md": _READINESS,
 }
 UNSUPPORTED_GLOB_CHARS = "?[]{}\\"
 
