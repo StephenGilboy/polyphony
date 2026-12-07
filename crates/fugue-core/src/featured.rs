@@ -9,9 +9,13 @@ use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::{Serialize, Serializer};
 
 use crate::config::FugueConfig;
-use crate::error::FugueError;
+use crate::error::{FugueError, Problems, Rule};
 use crate::ids::ResponseKind;
-use crate::reader_text::DisplayName;
+use crate::json::{self, J};
+use crate::limits::MAX_FEATURED_ROW_BYTES;
+use crate::reader_text::{DisplayName, ReaderText, replace_links};
+use crate::response::{for_reader, reader_field};
+use crate::text::net;
 
 /// The name shown when a featured Response has no stated name.
 pub const A_READER: &str = "a reader";
@@ -107,6 +111,79 @@ impl FeaturedResponse {
 /// the email and phone net over text and name; then links are removed and
 /// the text cut (`nothing_left` if nothing remains).
 pub fn feature(bytes: &[u8], config: &FugueConfig) -> Result<FeaturedResponse, Vec<FugueError>> {
-    let _ = (bytes, config);
-    Err(Vec::new())
+    let root = json::read(bytes, MAX_FEATURED_ROW_BYTES).map_err(for_reader)?;
+    let mut p = Problems::new();
+    let featured = featured_fields(&mut p, &root, config);
+    match featured {
+        Some(f) if p.is_empty() => Ok(f),
+        _ => Err(for_reader(p.into_vec())),
+    }
+}
+
+const DISPOSITIONS: [&str; 3] = ["collected", "held", "dropped"];
+const CONSENTS: [&str; 4] = ["no", "unconfirmed", "person_confirmed", "chat_send_card"];
+
+fn featured_fields(p: &mut Problems, root: &J, config: &FugueConfig) -> Option<FeaturedResponse> {
+    let o = json::object(
+        p,
+        root,
+        "$",
+        &["disposition", "consent", "kind", "text"],
+        &["display_name"],
+    )?;
+    // 1. Disposition, then 2. consent: each stops featuring on its own.
+    let disposition = json::word(p, o.get("disposition")?, "$.disposition", &DISPOSITIONS)?;
+    if disposition == "dropped" {
+        p.push(FugueError::new("$.disposition", Rule::Dropped));
+        return None;
+    }
+    let consent = json::word(p, o.get("consent")?, "$.consent", &CONSENTS)?;
+    match consent {
+        "no" => p.push(FugueError::new("$.consent", Rule::NoConsent)),
+        "unconfirmed" => p.push(FugueError::new("$.consent", Rule::ConsentUnconfirmed)),
+        _ => {}
+    }
+    if !p.is_empty() {
+        return None;
+    }
+    // 3. Every text and name rule again; 4. the email and phone net.
+    let readers = config.readers();
+    let kind = json::word(p, o.get("kind")?, "$.kind", &ResponseKind::WORDS)
+        .and_then(ResponseKind::from_word);
+    let text = o.get("text").and_then(|v| {
+        reader_field(p, v, "$.text", |s| {
+            let text = ReaderText::check(s, readers.response_max_chars())?;
+            net(s)?;
+            Ok(text)
+        })
+    });
+    let name = match o.get("display_name") {
+        None => Some(FeaturedName::AReader),
+        Some(v) => reader_field(p, v, "$.display_name", |s| {
+            let name = DisplayName::check(s, readers)?;
+            net(s)?;
+            Ok(FeaturedName::Stated(name))
+        }),
+    };
+    let (kind, text, name) = (kind?, text?, name?);
+    // 5. The featured form: links removed, then cut.
+    let cleaned = replace_links(text.as_str(), LINK_REMOVED);
+    if cleaned.replace(LINK_REMOVED, "").trim().is_empty() {
+        p.push(FugueError::new("$.text", Rule::NothingLeft));
+        return None;
+    }
+    let max = readers.featured_max_chars();
+    let text = if cleaned.chars().count() > max {
+        let mut cut: String = cleaned.chars().take(max.saturating_sub(1)).collect();
+        cut.push('\u{2026}');
+        cut
+    } else {
+        cleaned
+    };
+    Some(FeaturedResponse {
+        name,
+        kind,
+        text,
+        words: ReadersWords,
+    })
 }

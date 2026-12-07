@@ -4,20 +4,114 @@
   "description": "Checked config. Only [`check_config`] makes one.",
   "type": "object",
   "properties": {
+    "feed": {
+      "description": "The Feed's page size, cursor lifetime and push-to-feed default.",
+      "$ref": "#/$defs/FeedConfig"
+    },
+    "flood": {
+      "description": "Flood mode's thresholds.",
+      "$ref": "#/$defs/FloodConfig"
+    },
     "frame": {
       "description": "The public frame.",
       "$ref": "#/$defs/PublicFrame"
     },
+    "limits": {
+      "description": "Sender, IP, tally and global limits.",
+      "$ref": "#/$defs/LimitsConfig"
+    },
+    "moderation": {
+      "description": "The Disposition rule's levels, the drop set and the caps.",
+      "$ref": "#/$defs/ModerationConfig"
+    },
     "notes": {
       "description": "How Notes are checked.",
       "$ref": "#/$defs/NotesConfig"
+    },
+    "readers": {
+      "description": "How readers' words are checked.",
+      "$ref": "#/$defs/ReadersConfig"
+    },
+    "retention": {
+      "description": "How long each kind of reader data is kept.",
+      "$ref": "#/$defs/RetentionConfig"
     }
   },
   "required": [
     "notes",
-    "frame"
+    "frame",
+    "readers",
+    "limits",
+    "moderation",
+    "flood",
+    "feed",
+    "retention"
   ],
   "$defs": {
+    "DropSet": {
+      "description": "The safety codes whose unsafe verdict drops a Response. Only\n[`check_config`](crate::check_config) makes one: it always holds\n[`DROP_FLOOR`] and never S11.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/SafetyCode"
+      },
+      "uniqueItems": true
+    },
+    "FeedConfig": {
+      "description": "The Feed (D-116, D-132).",
+      "type": "object",
+      "properties": {
+        "cursor_future_skew_secs": {
+          "description": "How far in the future a cursor's issue time may be, in seconds.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "cursor_lifetime_secs": {
+          "description": "How long a Feed cursor is good for, in seconds.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "page_size": {
+          "description": "Entries per page.",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "push_edits_default": {
+          "description": "Whether a revised Post re-enters the Feed when the publish command\nisn't told either way (D-132).",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "page_size",
+        "cursor_lifetime_secs",
+        "cursor_future_skew_secs",
+        "push_edits_default"
+      ]
+    },
+    "FloodConfig": {
+      "description": "Flood mode: on above `flood_on` Responses an hour across everyone, off\nbelow `flood_off`.",
+      "type": "object",
+      "properties": {
+        "flood_off": {
+          "description": "The off threshold; at most `flood_on`.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "flood_on": {
+          "description": "The on threshold.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "flood_on",
+        "flood_off"
+      ]
+    },
     "HttpsUrl": {
       "type": "string",
       "maxLength": 2048,
@@ -55,6 +149,134 @@
         "url",
         "notice",
         "requests"
+      ]
+    },
+    "LimitsConfig": {
+      "description": "Limits on how much one sender, one IP and everyone may send (D-113).",
+      "type": "object",
+      "properties": {
+        "daily_stored_cap": {
+          "description": "Responses stored in a day across everyone; past it, \"the inbox is\nfull today\".",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "ip_per_day": {
+          "description": "Responses one hashed IP may send in a day (chat senders).",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "ip_per_hour": {
+          "description": "Responses one hashed IP may send in an hour (chat senders).",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "post_per_day": {
+          "description": "Responses one sender may send to one Post in a day.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "post_per_hour": {
+          "description": "Responses one sender may send to one Post in an hour.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "tally_per_hour": {
+          "description": "Reactions and Votes one sender, or one hashed IP, may set in an hour.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "total_per_day": {
+          "description": "Responses one sender may send in a day, to any Post.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "total_per_hour": {
+          "description": "Responses one sender may send in an hour, to any Post.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "post_per_hour",
+        "post_per_day",
+        "total_per_hour",
+        "total_per_day",
+        "ip_per_hour",
+        "ip_per_day",
+        "tally_per_hour",
+        "daily_stored_cap"
+      ]
+    },
+    "ModerationConfig": {
+      "description": "The Disposition rule's levels and caps (D-114, D-131).",
+      "type": "object",
+      "properties": {
+        "constructive_min": {
+          "description": "Collected needs constructive at or over this.",
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
+        "daily_call_cap": {
+          "description": "Moderation model calls a day; at it, Responses are Held without one.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "drop_set": {
+          "description": "The safety codes whose unsafe verdict drops a Response.",
+          "$ref": "#/$defs/DropSet"
+        },
+        "mute_after_drops": {
+          "description": "More Dropped Responses than this in the drop-count window mutes the\nsender.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "on_topic_min": {
+          "description": "Collected needs on-topic at or over this.",
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
+        "sorter_harassment_drops": {
+          "description": "Whether the sorter's harassment flag drops (true) or holds (false).",
+          "type": "boolean"
+        },
+        "spam_collect_below": {
+          "description": "Collected needs spam under this; at most `spam_drop_at`.",
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
+        "spam_drop_at": {
+          "description": "Spam at or over this drops a Response.",
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        }
+      },
+      "required": [
+        "drop_set",
+        "spam_drop_at",
+        "spam_collect_below",
+        "on_topic_min",
+        "constructive_min",
+        "mute_after_drops",
+        "daily_call_cap",
+        "sorter_harassment_drops"
       ]
     },
     "NotesConfig": {
@@ -97,6 +319,177 @@
         "about",
         "source"
       ]
+    },
+    "ReadersConfig": {
+      "description": "How readers' words are checked.",
+      "type": "object",
+      "properties": {
+        "chat_subject": {
+          "description": "The chat Subject: the one Subject Cadence's `PublicChat` acts as\n(until Counterpoint reserves one, FU-084).",
+          "$ref": "#/$defs/SubjectId"
+        },
+        "display_name_max_chars": {
+          "description": "The most characters a display name may have.",
+          "type": "integer",
+          "format": "uint",
+          "maximum": 80,
+          "minimum": 1
+        },
+        "featured_max_chars": {
+          "description": "The most characters a featured Response's text shows.",
+          "type": "integer",
+          "format": "uint",
+          "maximum": 2000,
+          "minimum": 1
+        },
+        "protected_names": {
+          "description": "The names a display name may not equal, hold or resemble; at least one.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1
+          }
+        },
+        "response_max_chars": {
+          "description": "The most characters a Response's text may have.",
+          "type": "integer",
+          "format": "uint",
+          "maximum": 4000,
+          "minimum": 1
+        }
+      },
+      "required": [
+        "response_max_chars",
+        "display_name_max_chars",
+        "featured_max_chars",
+        "protected_names",
+        "chat_subject"
+      ]
+    },
+    "RetentionConfig": {
+      "description": "How long reader data is kept (D-118).",
+      "type": "object",
+      "properties": {
+        "collected_days": {
+          "description": "Days a Collected Response is kept from arrival.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "drop_count_days": {
+          "description": "Days a drop count is kept (the mute window).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "duplicate_key_hours": {
+          "description": "Hours a duplicate key is kept.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "handled_days": {
+          "description": "Days a handled Response is kept from when it was handled.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "held_days": {
+          "description": "Days a Held Response is kept from arrival.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "held_days",
+        "collected_days",
+        "handled_days",
+        "duplicate_key_hours",
+        "drop_count_days"
+      ]
+    },
+    "SafetyCode": {
+      "description": "One of the safety classifier's category codes, S1 to S14 (Llama Guard 3).\nA closed set: a successor model's new code is a schema miss.",
+      "oneOf": [
+        {
+          "description": "Violent crimes.",
+          "type": "string",
+          "const": "S1"
+        },
+        {
+          "description": "Non-violent crimes, including threats and intimidation.",
+          "type": "string",
+          "const": "S2"
+        },
+        {
+          "description": "Sex-related crimes, including sexual harassment.",
+          "type": "string",
+          "const": "S3"
+        },
+        {
+          "description": "Child sexual exploitation.",
+          "type": "string",
+          "const": "S4"
+        },
+        {
+          "description": "Defamation.",
+          "type": "string",
+          "const": "S5"
+        },
+        {
+          "description": "Specialised advice.",
+          "type": "string",
+          "const": "S6"
+        },
+        {
+          "description": "Privacy.",
+          "type": "string",
+          "const": "S7"
+        },
+        {
+          "description": "Intellectual property.",
+          "type": "string",
+          "const": "S8"
+        },
+        {
+          "description": "Indiscriminate weapons.",
+          "type": "string",
+          "const": "S9"
+        },
+        {
+          "description": "Hate.",
+          "type": "string",
+          "const": "S10"
+        },
+        {
+          "description": "Suicide and self-harm: always Held, never in the drop set (D-131).",
+          "type": "string",
+          "const": "S11"
+        },
+        {
+          "description": "Sexual content.",
+          "type": "string",
+          "const": "S12"
+        },
+        {
+          "description": "Elections.",
+          "type": "string",
+          "const": "S13"
+        },
+        {
+          "description": "Code interpreter abuse.",
+          "type": "string",
+          "const": "S14"
+        }
+      ]
+    },
+    "SubjectId": {
+      "type": "string",
+      "maxLength": 43,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"
     }
   }
 }

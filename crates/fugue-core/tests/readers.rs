@@ -295,7 +295,7 @@ mod support {
             .filter(|e| e.seq.get() > r.above && r.below.is_none_or(|b| e.seq.get() < b))
             .cloned()
             .collect();
-        out.sort_by(|a, b| b.seq.cmp(&a.seq));
+        out.sort_by_key(|e| std::cmp::Reverse(e.seq));
         out.truncate(q.limit() + 1);
         out
     }
@@ -1266,7 +1266,7 @@ mod security {
             "\u{ff25}xample Site",
             "a reader",
             "A Reader",
-            "a.reader",
+            "a-reader",
             "a_reader!",
         ] {
             assert_eq!(
@@ -1275,6 +1275,9 @@ mod security {
                 "{name}"
             );
         }
+        // A dotted form is link-like, and the link rule is checked first: it is
+        // still refused, as `link_in_name`.
+        assert_eq!(check_rules(&named("a.reader")), vec![Rule::LinkInName]);
         for name in ["Sam", "An Example", "Owner of a cat", "Reader Sam"] {
             assert!(check(&named(name)).is_ok(), "{name}");
         }
@@ -2803,12 +2806,10 @@ mod acceptance {
             summary,
             vec![
                 (8, 1_798_798_000, "c-post".to_owned()),
-                (9, 1_798_797_600_u64.max(1_798_798_000), "a-post".to_owned()),
-                (
-                    10,
-                    1_798_797_600_u64.max(1_798_798_000),
-                    "b-post".to_owned()
-                ),
+                // a-post and b-post ask for 1_798_797_600, earlier than the tail
+                // c-post set, so both are lifted to it.
+                (9, 1_798_798_000, "a-post".to_owned()),
+                (10, 1_798_798_000, "b-post".to_owned()),
             ]
         );
         // A future feed_at is clamped to now.
@@ -3248,7 +3249,7 @@ mod properties {
         ) {
             let reactions = [Reaction::Useful, Reaction::MorePlease, Reaction::Disagree];
             let key = |(is_chat, n): (bool, u8)| {
-                let c = (b'A' + n) as char;
+                let c = (b'a' + n) as char; // lower case: clear of the fixed upper-case subjects
                 if is_chat {
                     sender_key(&Sender::from_call(&chat_subject(), Some(ChatSession::try_from(hash43(c).as_str()).unwrap()), Some(ip()), config().readers()).unwrap())
                 } else {

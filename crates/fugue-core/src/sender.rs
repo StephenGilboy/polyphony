@@ -9,7 +9,7 @@ use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::Serialize;
 
 use crate::config::ReadersConfig;
-use crate::error::FugueError;
+use crate::error::{FugueError, Rule};
 use crate::ids::{ChatSession, IpHash};
 
 /// Publishing's sender: a verified Subject, or a chat session with its hashed
@@ -49,8 +49,12 @@ impl Sender {
         ip: Option<IpHash>,
         readers: &ReadersConfig,
     ) -> Result<Self, FugueError> {
-        let _ = (session, ip, readers);
-        Ok(Self::Verified(subject.clone()))
+        let is_chat = subject == readers.chat_subject();
+        match (is_chat, session, ip) {
+            (true, Some(session), Some(ip)) => Ok(Self::Chat { session, ip }),
+            (false, None, None) => Ok(Self::Verified(subject.clone())),
+            _ => Err(FugueError::new("$", Rule::SenderMismatch)),
+        }
     }
 
     /// Which kind of sender.
@@ -88,9 +92,15 @@ pub enum Confirmation {
 /// Whether `confirmation` fits `sender`: a chat sender's is the chat send
 /// card; a verified sender's is a confirmed form or nothing.
 pub(crate) fn confirmation_fits(sender: &Sender, confirmation: Confirmation) -> bool {
-    let _ = (sender, confirmation);
-    true
+    match sender {
+        Sender::Chat { .. } => confirmation == Confirmation::ChatSendCard,
+        Sender::Verified(_) => confirmation != Confirmation::ChatSendCard,
+    }
 }
+
+const VERIFIED_TAG: &str = "v1:verified:";
+const CHAT_TAG: &str = "v1:chat:";
+const IP_TAG: &str = "v1:ip:";
 
 /// The one key for every stored row about a sender: `v1:verified:<subject>`
 /// or `v1:chat:<session>`. The kind tag keeps a Subject and a chat session
@@ -106,7 +116,7 @@ impl SenderKey {
     }
     /// Which side of a tally it counts on, from its tag.
     pub fn kind(&self) -> SenderKind {
-        if self.0.starts_with("v1:chat:") {
+        if self.0.starts_with(CHAT_TAG) {
             SenderKind::Chat
         } else {
             SenderKind::Verified
@@ -119,7 +129,17 @@ impl TryFrom<&str> for SenderKey {
     /// Reads a stored key back; anything but the two tagged forms is
     /// `invalid_id`.
     fn try_from(s: &str) -> Result<Self, Self::Error> {
-        Ok(Self(s.to_owned()))
+        let id = s
+            .strip_prefix(VERIFIED_TAG)
+            .and_then(|id| SubjectId::try_from(id).ok().map(|_| ()))
+            .or_else(|| {
+                s.strip_prefix(CHAT_TAG)
+                    .and_then(|id| ChatSession::try_from(id).ok().map(|_| ()))
+            });
+        match id {
+            Some(()) => Ok(Self(s.to_owned())),
+            None => Err(FugueError::new("$", Rule::InvalidId)),
+        }
     }
 }
 
@@ -162,12 +182,13 @@ impl fmt::Debug for IpKey {
 
 /// The sender's key.
 pub fn sender_key(sender: &Sender) -> SenderKey {
-    let _ = sender;
-    SenderKey(String::new())
+    match sender {
+        Sender::Verified(subject) => SenderKey(format!("{VERIFIED_TAG}{}", subject.as_str())),
+        Sender::Chat { session, .. } => SenderKey(format!("{CHAT_TAG}{}", session.as_str())),
+    }
 }
 
 /// A hashed IP's key.
 pub fn ip_key(ip: &IpHash) -> IpKey {
-    let _ = ip;
-    IpKey(String::new())
+    IpKey(format!("{IP_TAG}{}", ip.as_str()))
 }

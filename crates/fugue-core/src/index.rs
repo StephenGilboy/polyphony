@@ -168,8 +168,11 @@ impl IndexEntry {
 /// previous one's plus one otherwise (`generation_exhausted` at the
 /// ceiling).
 pub fn next_index_generation(previous: Option<&PostIndex>) -> Result<Generation, FugueError> {
-    let _ = previous;
-    Ok(Generation::FIRST)
+    match previous {
+        None => Ok(Generation::FIRST),
+        Some(index) => Generation::new(index.generation.get().saturating_add(1))
+            .ok_or_else(|| FugueError::new("$.generation", Rule::GenerationExhausted)),
+    }
 }
 
 /// The record kept when a listed Post is unpublished.
@@ -196,14 +199,45 @@ pub fn index_entry(
     push: PushToFeed,
     feed: &FeedConfig,
 ) -> Result<IndexEntry, FugueError> {
-    let _ = (previous, push, feed);
-    Ok(IndexEntry {
+    if post.slug() != slug {
+        return Err(FugueError::with_sample(
+            "$.slug",
+            Rule::SlugMismatch,
+            post.slug().as_str(),
+        ));
+    }
+    let revision = post.revision();
+    let entered = |feed_revision, feed_at| IndexEntry {
         slug: slug.clone(),
-        version,
-        revision: post.revision(),
-        feed_revision: post.revision(),
-        feed_at: post.published().clone(),
-    })
+        version: version.clone(),
+        revision,
+        feed_revision,
+        feed_at,
+    };
+    let Some(previous) = previous else {
+        return Ok(entered(revision, post.published().clone()));
+    };
+    let (last, feed_revision, feed_at) = match previous {
+        PreviousEntry::Listed(e) => (e.revision, e.feed_revision, &e.feed_at),
+        PreviousEntry::Unpublished(e) => (e.revision, e.feed_revision, &e.feed_at),
+    };
+    if revision < last {
+        return Err(FugueError::with_sample(
+            "$.revision",
+            Rule::RevisionWentBack,
+            &revision.get().to_string(),
+        ));
+    }
+    let push = match push {
+        PushToFeed::Push => true,
+        PushToFeed::DontPush => false,
+        PushToFeed::UseDefault => feed.push_edits_default(),
+    };
+    if revision > last && push {
+        Ok(entered(revision, post.updated().clone()))
+    } else {
+        Ok(entered(feed_revision, feed_at.clone()))
+    }
 }
 
 /// Accepts a Post index whose signature the shell has already verified:
@@ -287,16 +321,31 @@ fn feed_fields(
     at: &str,
     revision: Option<Revision>,
 ) -> (Option<Revision>, Option<Timestamp>) {
-    let feed_revision = revision_field(p, o, at, "feed_revision");
-    if let (Some(rev), Some(feed)) = (revision, feed_revision)
-        && feed > rev
-    {
-        p.push(FugueError::with_sample(
-            field(at, "feed_revision"),
-            Rule::FeedRevisionAhead,
-            &feed.get().to_string(),
-        ));
-    }
+    // 0 is read so it can be refused as `feed_revision_ahead`, with a feed
+    // revision after the revision: neither is a revision that entered.
+    let feed_revision = o
+        .get("feed_revision")
+        .and_then(|v| json::int(p, v, &field(at, "feed_revision"), 0, MAX_REVISION))
+        .and_then(|n| u64::try_from(n).ok());
+    let feed_revision = match (feed_revision, revision) {
+        (Some(feed), Some(rev)) if feed == 0 || feed > rev.get() => {
+            p.push(FugueError::with_sample(
+                field(at, "feed_revision"),
+                Rule::FeedRevisionAhead,
+                &feed.to_string(),
+            ));
+            None
+        }
+        (Some(0), None) => {
+            p.push(FugueError::with_sample(
+                field(at, "feed_revision"),
+                Rule::FeedRevisionAhead,
+                "0",
+            ));
+            None
+        }
+        (feed, _) => feed.and_then(Revision::from_number),
+    };
     let feed_at = o.get("feed_at").and_then(|v| {
         json::parsed(p, v, &field(at, "feed_at"), |s| {
             Timestamp::parse(s).ok_or(Rule::InvalidTimestamp)
@@ -443,6 +492,17 @@ pub fn accept_post_version(
             "$.revision",
             Rule::RevisionMismatch,
             &post.revision().get().to_string(),
+        ));
+    }
+    let within = &entry.feed_at >= post.published() && &entry.feed_at <= post.updated();
+    let own = entry.feed_revision != entry.revision
+        || &entry.feed_at == post.published()
+        || &entry.feed_at == post.updated();
+    if !(within && own) {
+        problems.push(FugueError::with_sample(
+            "$.feed_at",
+            Rule::FeedTimeMismatch,
+            entry.feed_at.as_str(),
         ));
     }
     if problems.is_empty() {

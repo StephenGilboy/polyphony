@@ -218,11 +218,17 @@ pub struct LatestPage {
 
 /// The latest page's public answer.
 pub fn latest_page(page: &Page, frame: &PublicFrame) -> PublicAnswer<LatestPage> {
-    let _ = page;
     PublicAnswer::new(
         LatestPage {
-            items: Vec::new(),
-            cursor: String::new(),
+            items: page
+                .entries
+                .iter()
+                .map(|e| LatestItem {
+                    item: e.item.clone(),
+                    feed_at: e.feed_time.to_timestamp(),
+                })
+                .collect(),
+            cursor: page.cursor.clone(),
         },
         frame,
     )
@@ -260,10 +266,9 @@ pub const ACKNOWLEDGEMENT_MESSAGE: &str =
 /// The acknowledgement's public answer. It takes nothing but the frame, so a
 /// Dropped, muted, flood-Held and Collected Response get the same answer.
 pub fn acknowledgement(frame: &PublicFrame) -> PublicAnswer<Acknowledgement> {
-    let _ = frame;
     PublicAnswer::new(
         Acknowledgement {
-            message: String::new(),
+            message: ACKNOWLEDGEMENT_MESSAGE.to_owned(),
         },
         frame,
     )

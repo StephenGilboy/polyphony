@@ -35,6 +35,12 @@ use serde::Serialize;
 
 use crate::config::FugueConfig;
 use crate::error::Rule;
+use crate::json::{self, J};
+use crate::limits::{
+    MAX_SAFETY_BYTES, MAX_SORTER_BYTES, MAX_SORTER_SUMMARY_CHARS, MAX_SUMMARY_CHARS,
+};
+use crate::reader_text::replace_links;
+use crate::text::{no_markup, shape};
 
 /// What moderation made of a Response (D-114).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, JsonSchema)]
@@ -331,20 +337,167 @@ pub struct Decision {
 /// the window than `mute_after_drops` gives Dropped and mute; flood on gives
 /// Held; the moderation cap reached gives Held; otherwise run the models.
 pub fn before_models(facts: &ModerationFacts, config: &FugueConfig) -> Gate {
-    let _ = (facts, config);
-    Gate::RunModels(ModelsAllowed { _private: () })
+    let m = config.moderation();
+    let skip = |disposition, reason, mute| Gate::Skip {
+        disposition,
+        reason,
+        mute,
+    };
+    if facts.muted {
+        skip(Disposition::Dropped, Reason::Muted, false)
+    } else if facts.drops_in_window > m.mute_after_drops {
+        skip(Disposition::Dropped, Reason::MuteThreshold, true)
+    } else if facts.flood.on {
+        skip(Disposition::Held, Reason::Flood, false)
+    } else if facts.model_calls_today >= m.daily_call_cap {
+        skip(Disposition::Held, Reason::ModerationCap, false)
+    } else {
+        Gate::RunModels(ModelsAllowed { _private: () })
+    }
+}
+
+/// A set of one or more codes, none twice; `None` otherwise.
+fn code_set<'a>(items: impl IntoIterator<Item = &'a str>) -> Option<BTreeSet<SafetyCode>> {
+    let mut set = BTreeSet::new();
+    for item in items {
+        if !set.insert(SafetyCode::parse(item)?) {
+            return None;
+        }
+    }
+    (!set.is_empty()).then_some(set)
+}
+
+/// The object form: `{"safe": true}` with no or empty `categories`, or
+/// `{"safe": false, "categories": [codes]}`; nothing else.
+fn safety_object(pairs: &[(String, J)]) -> Option<SafetyOutcome> {
+    if pairs.iter().any(|(k, _)| k != "safe" && k != "categories") {
+        return None;
+    }
+    let get = |name: &str| pairs.iter().find(|(k, _)| k == name).map(|(_, v)| v);
+    let codes: Vec<&str> = match get("categories") {
+        None => Vec::new(),
+        Some(J::Arr(items)) => items
+            .iter()
+            .map(|v| match v {
+                J::Str(s) => Some(s.as_str()),
+                _ => None,
+            })
+            .collect::<Option<_>>()?,
+        Some(_) => return None,
+    };
+    match get("safe")? {
+        J::Bool(true) if codes.is_empty() => Some(SafetyOutcome::Safe),
+        J::Bool(false) => code_set(codes).map(SafetyOutcome::Unsafe),
+        _ => None,
+    }
+}
+
+fn is_line_space(c: char) -> bool {
+    c == ' ' || c == '\t'
+}
+
+/// The string form: `safe`, or `unsafe` then one line of codes separated by
+/// `,`; surrounding whitespace and spaces or tabs at line ends trimmed.
+fn safety_string(s: &str) -> Option<SafetyOutcome> {
+    let trimmed = s.trim_matches(|c| is_line_space(c) || c == '\n');
+    let lines: Vec<&str> = trimmed
+        .split('\n')
+        .map(|l| l.trim_matches(is_line_space))
+        .collect();
+    match lines.as_slice() {
+        ["safe"] => Some(SafetyOutcome::Safe),
+        ["unsafe", codes] => {
+            let items: Vec<&str> = codes
+                .split(',')
+                .map(|c| c.trim_matches(is_line_space))
+                .collect();
+            code_set(items).map(SafetyOutcome::Unsafe)
+        }
+        _ => None,
+    }
 }
 
 /// Reads the safety classifier's `response` field (its JSON value, as bytes).
 pub fn check_safety(bytes: &[u8]) -> SafetyOutcome {
-    let _ = bytes;
-    SafetyOutcome::SchemaMiss
+    let Ok(value) = json::read(bytes, MAX_SAFETY_BYTES) else {
+        return SafetyOutcome::SchemaMiss;
+    };
+    let outcome = match &value {
+        J::Obj(pairs) => safety_object(pairs),
+        J::Str(s) => safety_string(s),
+        _ => None,
+    };
+    outcome.unwrap_or(SafetyOutcome::SchemaMiss)
+}
+
+/// A score: a JSON integer from 0 to 100.
+fn score(v: Option<&J>) -> Option<u8> {
+    match v? {
+        J::Int(n) if (0..=100).contains(n) => u8::try_from(*n).ok(),
+        _ => None,
+    }
+}
+
+/// What a removed email address becomes in a summary.
+const EMAIL_REMOVED: &str = "[address removed]";
+/// What a removed link becomes in a summary.
+const SUMMARY_LINK_REMOVED: &str = "[link removed]";
+
+/// The summary: one line in shape, no markup or script scheme; then email
+/// addresses and links replaced and the result cut to `MAX_SUMMARY_CHARS`.
+fn summary(s: &str) -> Option<SorterSummary> {
+    shape(s, MAX_SORTER_SUMMARY_CHARS, |_| false).ok()?;
+    no_markup(s).ok()?;
+    let addresses: String = s
+        .split_inclusive(char::is_whitespace)
+        .map(|word| {
+            let bare = word.trim_end_matches(char::is_whitespace);
+            if crate::net::contains_email_address(bare) {
+                format!("{EMAIL_REMOVED}{}", &word[bare.len()..])
+            } else {
+                word.to_owned()
+            }
+        })
+        .collect();
+    let cleaned = replace_links(&addresses, SUMMARY_LINK_REMOVED);
+    let cut: String = if cleaned.chars().count() > MAX_SUMMARY_CHARS {
+        let mut c: String = cleaned.chars().take(MAX_SUMMARY_CHARS - 1).collect();
+        c.push('\u{2026}');
+        c
+    } else {
+        cleaned
+    };
+    Some(SorterSummary(cut))
 }
 
 /// Reads the sorter's JSON-mode output.
 pub fn check_sorter(bytes: &[u8]) -> SorterOutcome {
-    let _ = bytes;
-    SorterOutcome::SchemaMiss
+    let read = || -> Option<SorterOutput> {
+        let J::Obj(pairs) = json::read(bytes, MAX_SORTER_BYTES).ok()? else {
+            return None;
+        };
+        let known = ["spam", "on_topic", "constructive", "summary", "harassment"];
+        if pairs.iter().any(|(k, _)| !known.contains(&k.as_str())) {
+            return None;
+        }
+        let get = |name: &str| pairs.iter().find(|(k, _)| k == name).map(|(_, v)| v);
+        let harassment = match get("harassment") {
+            None => false,
+            Some(J::Bool(b)) => *b,
+            Some(_) => return None,
+        };
+        let J::Str(text) = get("summary")? else {
+            return None;
+        };
+        Some(SorterOutput {
+            spam: score(get("spam"))?,
+            on_topic: score(get("on_topic"))?,
+            constructive: score(get("constructive"))?,
+            summary: summary(text)?,
+            harassment,
+        })
+    };
+    read().map_or(SorterOutcome::SchemaMiss, SorterOutcome::Scored)
 }
 
 /// The Disposition rule, after the models ran.
@@ -354,13 +507,53 @@ pub fn decide(
     sorter: &SorterOutcome,
     config: &FugueConfig,
 ) -> Decision {
-    let _ = (allowed, safety, sorter, config);
-    Decision {
-        disposition: Disposition::Held,
-        reason: Reason::NotClearly,
+    let ModelsAllowed { _private: () } = allowed;
+    let m = config.moderation();
+    let decision = |disposition, reason, summary: Option<&SorterSummary>| Decision {
+        disposition,
+        reason,
         mute: false,
-        summary: None,
+        summary: summary.cloned(),
+    };
+    let (codes, out) = match (safety, sorter) {
+        (SafetyOutcome::SchemaMiss, _) | (_, SorterOutcome::SchemaMiss) => {
+            let summary = match sorter {
+                SorterOutcome::Scored(out) => Some(&out.summary),
+                SorterOutcome::SchemaMiss => None,
+            };
+            return decision(Disposition::Held, Reason::SchemaMiss, summary);
+        }
+        (SafetyOutcome::Safe, SorterOutcome::Scored(out)) => (None, out),
+        (SafetyOutcome::Unsafe(codes), SorterOutcome::Scored(out)) => (Some(codes), out),
+    };
+    let s = Some(&out.summary);
+    if let Some(codes) = codes {
+        if codes.iter().any(|c| m.drop_set.contains(*c)) {
+            return decision(Disposition::Dropped, Reason::DropSetCode, s);
+        }
+        if codes.contains(&SafetyCode::S11) {
+            return decision(Disposition::Held, Reason::SelfHarm, s);
+        }
     }
+    if out.spam >= m.spam_drop_at {
+        return decision(Disposition::Dropped, Reason::Spam, s);
+    }
+    if out.harassment && m.sorter_harassment_drops {
+        return decision(Disposition::Dropped, Reason::HarassmentDropped, s);
+    }
+    if codes.is_some() {
+        return decision(Disposition::Held, Reason::OtherUnsafe, s);
+    }
+    if out.harassment {
+        return decision(Disposition::Held, Reason::HarassmentHeld, s);
+    }
+    if out.spam < m.spam_collect_below
+        && out.on_topic >= m.on_topic_min
+        && out.constructive >= m.constructive_min
+    {
+        return decision(Disposition::Collected, Reason::Constructive, s);
+    }
+    decision(Disposition::Held, Reason::NotClearly, s)
 }
 
 /// The one call that gives a Disposition: [`before_models`], then, only if it
@@ -371,20 +564,52 @@ pub fn moderate(
     sorter: Option<&[u8]>,
     config: &FugueConfig,
 ) -> Decision {
-    let _ = (facts, safety, sorter, config);
-    Decision {
-        disposition: Disposition::Held,
-        reason: Reason::NotClearly,
-        mute: false,
-        summary: None,
+    match before_models(facts, config) {
+        Gate::Skip {
+            disposition,
+            reason,
+            mute,
+        } => Decision {
+            disposition,
+            reason,
+            mute,
+            summary: None,
+        },
+        Gate::RunModels(allowed) => {
+            let safety = safety.map_or(SafetyOutcome::SchemaMiss, check_safety);
+            let sorter = sorter.map_or(SorterOutcome::SchemaMiss, check_sorter);
+            decide(allowed, &safety, &sorter, config)
+        }
     }
 }
 
 /// One flood step.
 pub fn flood_step(state: FloodState, arrivals_in_hour: u64, config: &FugueConfig) -> FloodStep {
-    let _ = (arrivals_in_hour, config);
-    FloodStep {
-        state,
+    let f = config.flood();
+    let off = FloodStep {
+        state: FloodState::default(),
         alert: false,
+    };
+    if !state.on {
+        if arrivals_in_hour > f.flood_on {
+            return FloodStep {
+                state: FloodState {
+                    on: true,
+                    alert_sent: true,
+                },
+                alert: true,
+            };
+        }
+        return off;
+    }
+    if arrivals_in_hour < f.flood_off {
+        return off;
+    }
+    FloodStep {
+        state: FloodState {
+            on: true,
+            alert_sent: true,
+        },
+        alert: !state.alert_sent,
     }
 }

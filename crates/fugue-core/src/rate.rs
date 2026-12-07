@@ -6,7 +6,7 @@ use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::config::FugueConfig;
-use crate::error::FugueError;
+use crate::error::{FugueError, Rule};
 use crate::sender::Sender;
 
 /// The one wording for any sender or IP limit reached.
@@ -66,8 +66,32 @@ pub fn check_response_limits(
     stored_today: u64,
     config: &FugueConfig,
 ) -> Result<LimitAnswer, FugueError> {
-    let _ = (sender, counts, stored_today, config);
-    Ok(LimitAnswer::Allowed)
+    let l = config.limits();
+    let ip = ip_counts(sender, counts.ip_hour.zip(counts.ip_day))?;
+    if stored_today >= l.daily_stored_cap {
+        return Ok(LimitAnswer::Full);
+    }
+    let mut over = counts.post_hour >= l.post_per_hour
+        || counts.post_day >= l.post_per_day
+        || counts.all_hour >= l.total_per_hour
+        || counts.all_day >= l.total_per_day;
+    if let Some((hour, day)) = ip {
+        over = over || hour >= l.ip_per_hour || day >= l.ip_per_day;
+    }
+    Ok(if over {
+        LimitAnswer::SlowDown
+    } else {
+        LimitAnswer::Allowed
+    })
+}
+
+/// The IP counts, which a chat sender must have and a verified one must not.
+fn ip_counts<T>(sender: &Sender, ip: Option<T>) -> Result<Option<T>, FugueError> {
+    match (sender, ip) {
+        (Sender::Chat { .. }, Some(ip)) => Ok(Some(ip)),
+        (Sender::Verified(_), None) => Ok(None),
+        _ => Err(FugueError::new("$", Rule::CountsMismatch)),
+    }
 }
 
 /// A Reaction or Vote against the per-hour limit, by sender key and, for chat
@@ -78,6 +102,12 @@ pub fn check_tally_limits(
     ip_hour: Option<u64>,
     config: &FugueConfig,
 ) -> Result<LimitAnswer, FugueError> {
-    let _ = (sender, hour_count, ip_hour, config);
-    Ok(LimitAnswer::Allowed)
+    let limit = config.limits().tally_per_hour;
+    let ip = ip_counts(sender, ip_hour)?;
+    let over = hour_count >= limit || ip.is_some_and(|n| n >= limit);
+    Ok(if over {
+        LimitAnswer::SlowDown
+    } else {
+        LimitAnswer::Allowed
+    })
 }

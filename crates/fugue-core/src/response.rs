@@ -5,12 +5,56 @@ use std::fmt;
 use schemars::JsonSchema;
 use serde::Serialize;
 
+use hmac::Mac;
+
+use crate::block::Block;
 use crate::config::FugueConfig;
-use crate::error::FugueError;
+use crate::digest::hex;
+use crate::error::{FugueError, Problems, Rule};
+use crate::fold::fold;
 use crate::ids::{PostSlug, PromptId, ResponseKind};
+use crate::json::{self, J};
+use crate::keyed;
+use crate::limits::MAX_RESPONSE_BYTES;
 use crate::post::Post;
 use crate::reader_text::{DisplayName, ReaderText};
-use crate::sender::{Confirmation, Sender};
+use crate::sender::{Confirmation, Sender, confirmation_fits, sender_key};
+
+/// The label of the duplicate key's MAC.
+const DUPLICATE_LABEL: &[u8] = b"fugue.duplicate.v1";
+
+/// Problems a reader sees: no samples, each with its hint.
+pub(crate) fn for_reader(errors: Vec<FugueError>) -> Vec<FugueError> {
+    errors.into_iter().map(FugueError::for_reader).collect()
+}
+
+/// A reader's text field: `check` names the rule; the problem has no sample.
+pub(crate) fn reader_field<T>(
+    p: &mut Problems,
+    v: &J,
+    path: &str,
+    check: impl FnOnce(&str) -> Result<T, Rule>,
+) -> Option<T> {
+    let s = json::string(p, v, path)?;
+    match check(s) {
+        Ok(t) => Some(t),
+        Err(rule) => {
+            p.push(FugueError::new(path, rule));
+            None
+        }
+    }
+}
+
+/// A JSON boolean.
+pub(crate) fn boolean(p: &mut Problems, v: &J, path: &str) -> Option<bool> {
+    match v {
+        J::Bool(b) => Some(*b),
+        _ => {
+            p.push(json::wrong_type(v, path));
+            None
+        }
+    }
+}
 
 /// The sender's yes or no to featuring, with how a yes was confirmed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, JsonSchema)]
@@ -88,8 +132,88 @@ pub fn check_response(
     confirmation: Confirmation,
     config: &FugueConfig,
 ) -> Result<Response, Vec<FugueError>> {
-    let _ = (bytes, post, sender, confirmation, config);
-    Err(Vec::new())
+    let root = json::read(bytes, MAX_RESPONSE_BYTES).map_err(for_reader)?;
+    let mut p = Problems::new();
+    if !confirmation_fits(sender, confirmation) {
+        p.push(FugueError::new("$", Rule::ConfirmationMismatch));
+    }
+    let response = response_fields(&mut p, &root, post, confirmation, config);
+    match response {
+        Some(response) if p.is_empty() => Ok(response),
+        _ => Err(for_reader(p.into_vec())),
+    }
+}
+
+fn response_fields(
+    p: &mut Problems,
+    root: &J,
+    post: &Post,
+    confirmation: Confirmation,
+    config: &FugueConfig,
+) -> Option<Response> {
+    let o = json::object(
+        p,
+        root,
+        "$",
+        &["post", "kind", "text", "feature_consent"],
+        &["prompt", "display_name"],
+    )?;
+    let slug = o.get("post").and_then(|v| {
+        let s = json::string(p, v, "$.post")?;
+        if s == post.slug().as_str() {
+            Some(post.slug().clone())
+        } else {
+            p.push(FugueError::new("$.post", Rule::OtherPost));
+            None
+        }
+    });
+    let prompt = match o.get("prompt") {
+        None => Some(None),
+        Some(v) => json::string(p, v, "$.prompt").and_then(|s| {
+            let found = post.blocks().iter().find_map(|b| match b {
+                Block::Prompt { id, .. } if id.as_str() == s => Some(id.clone()),
+                _ => None,
+            });
+            if found.is_none() {
+                p.push(FugueError::new("$.prompt", Rule::UnknownPrompt));
+            }
+            found.map(Some)
+        }),
+    };
+    let kind = o
+        .get("kind")
+        .and_then(|v| json::word(p, v, "$.kind", &ResponseKind::WORDS))
+        .and_then(ResponseKind::from_word);
+    let readers = config.readers();
+    let text = o.get("text").and_then(|v| {
+        reader_field(p, v, "$.text", |s| {
+            ReaderText::check(s, readers.response_max_chars())
+        })
+    });
+    let display_name = match o.get("display_name") {
+        None => Some(None),
+        Some(v) => {
+            reader_field(p, v, "$.display_name", |s| DisplayName::check(s, readers)).map(Some)
+        }
+    };
+    let consent = o
+        .get("feature_consent")
+        .and_then(|v| boolean(p, v, "$.feature_consent"))
+        .map(|yes| {
+            if yes {
+                FeatureConsent::Yes(confirmation)
+            } else {
+                FeatureConsent::No
+            }
+        });
+    Some(Response {
+        post: slug?,
+        prompt: prompt?,
+        kind: kind?,
+        text: text?,
+        display_name: display_name?,
+        consent: consent?,
+    })
 }
 
 /// The secret key of the duplicate key: 32 bytes, made only from bytes the
@@ -126,6 +250,9 @@ impl DuplicateKey {
 /// length-prefixed label `fugue.duplicate.v1`, the sender key and the folded
 /// text. The Post is not part of it, so near-copies across Posts collapse.
 pub fn duplicate_key(sender: &Sender, text: &ReaderText, key: &DuplicateKeyKey) -> DuplicateKey {
-    let _ = (sender, text, key);
-    DuplicateKey(String::new())
+    let mut m = keyed::mac(&key.0);
+    keyed::update(&mut m, DUPLICATE_LABEL);
+    keyed::update(&mut m, sender_key(sender).as_str().as_bytes());
+    keyed::update(&mut m, fold(text.as_str()).as_bytes());
+    DuplicateKey(hex(&m.finalize().into_bytes()))
 }
