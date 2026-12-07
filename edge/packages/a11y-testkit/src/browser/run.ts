@@ -273,6 +273,10 @@ export async function checkWalk(browser: Browser, site: Site, sample: RenderedSa
       if (!visibilityOnly) {
         for (const p of info.positive) f("walk", "positive-tabindex", p, WCAG.focusOrder, "a positive tabindex reorders focus away from the DOM order");
         if (sample.entry.kind === "page" && !info.skipLinkOk) f("walk", "no-skip-link", info.names[0] ?? "(none)", WCAG.bypassBlocks, "a page's first focus stop must be a skip link to a target in main");
+        // Targets Tab never reaches are measured where they stand; the stops are measured focused, below.
+        for (const t of info.untabbable) {
+          if (!t.ok) f("targets", "target-size", t.name, WCAG.targetSize, `the target is ${t.width.toFixed(1)}x${t.height.toFixed(1)} CSS px, needs 44x44 (D-88); Tab does not reach it`);
+        }
       }
       const n = info.count;
       let previous = -1;

@@ -6,7 +6,20 @@
 declare global {
   interface Window {
     __a11yStops?: Element[];
+    __a11yTarget?: (el: Element) => TargetSize;
   }
+}
+
+/** Target size (D-88): at least 44 x 44, or exempt. */
+export interface TargetSize {
+  readonly ok: boolean;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** An interactive element Tab never reaches, measured where it stands. */
+export interface StaticTarget extends TargetSize {
+  readonly name: string;
 }
 
 export interface StopsInfo {
@@ -14,10 +27,38 @@ export interface StopsInfo {
   readonly names: readonly string[];
   readonly positive: readonly string[];
   readonly skipLinkOk: boolean;
+  /** Visible interactive elements that are not focus stops (tabindex="-1", disabled), with their target sizes. */
+  readonly untabbable: readonly StaticTarget[];
 }
 
-/** The expected tab order: tabbable elements in DOM order. */
+/**
+ * The expected tab order: tabbable elements in DOM order. Also installs the
+ * one target-size measure (window.__a11yTarget, used by stopGeometry at each
+ * stop) and measures every visible interactive element that is not a stop.
+ */
 export function collectStops(): StopsInfo {
+  const targetOf = (el: Element): TargetSize => {
+    let box = el.getBoundingClientRect();
+    let exempt = false;
+    if (el instanceof HTMLAnchorElement && getComputedStyle(el).display === "inline") {
+      // 2.5.8's inline exception: a link inside a sentence, in a block that has text outside the link.
+      let block: HTMLElement | null = el.parentElement;
+      while (block && getComputedStyle(block).display.startsWith("inline")) block = block.parentElement;
+      const outside = (block?.textContent ?? "").replace(el.textContent ?? "", "").trim();
+      exempt = outside.length > 0;
+    }
+    if (el instanceof HTMLPreElement) exempt = true; // a scroll-only code block is not a pointer target
+    if (el instanceof HTMLInputElement && (el.type === "checkbox" || el.type === "radio")) {
+      for (const label of el.labels ?? []) {
+        const l = label.getBoundingClientRect();
+        const left = Math.min(box.left, l.left), top = Math.min(box.top, l.top);
+        box = new DOMRect(left, top, Math.max(box.right, l.right) - left, Math.max(box.bottom, l.bottom) - top);
+      }
+    }
+    const tolerance = 0.01;
+    return { ok: exempt || (box.width >= 44 - tolerance && box.height >= 44 - tolerance), width: box.width, height: box.height };
+  };
+  window.__a11yTarget = targetOf;
   const nameOf = (el: Element): string => {
     if (el.id) return `#${el.id}`;
     const parts: string[] = [];
@@ -43,7 +84,15 @@ export function collectStops(): StopsInfo {
     const main = document.querySelector("main");
     skipLinkOk = !!target && !!main && (target === main || main.contains(target));
   }
-  return { count: stops.length, names: stops.map(nameOf), positive: all.filter((el) => el.tabIndex > 0).map(nameOf), skipLinkOk };
+  // Pointer targets Tab never reaches: native controls and widget roles, but
+  // not a bare [tabindex="-1"] (a skip target such as main is no control).
+  const interactive =
+    'a[href], area[href], button, input:not([type="hidden"]), select, textarea, iframe, summary, audio[controls], video[controls], [contenteditable]:not([contenteditable="false"]), ' +
+    '[role="button"], [role="link"], [role="checkbox"], [role="radio"], [role="switch"], [role="tab"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="option"], [role="slider"], [role="spinbutton"], [role="combobox"], [role="treeitem"], [role="gridcell"]';
+  const untabbable = [...document.querySelectorAll<HTMLElement>(interactive)]
+    .filter((el) => !stops.includes(el) && !el.closest("[inert]") && el.checkVisibility({ visibilityProperty: true }) && el.getClientRects().length > 0)
+    .map((el) => ({ name: nameOf(el), ...targetOf(el) }));
+  return { count: stops.length, names: stops.map(nameOf), positive: all.filter((el) => el.tabIndex > 0).map(nameOf), skipLinkOk, untabbable };
 }
 
 /** Index of the focused element among the stops, or -1. */
@@ -84,34 +133,18 @@ export function stopGeometry(i: number): StopGeometry | null {
   const owns = (hit: Element | null) => !!hit && (hit === el || el.contains(hit));
   const covered = points.some(([x, y]) => !owns(document.elementFromPoint(x, y)));
 
-  let box = el.getBoundingClientRect();
-  let exempt = false;
-  const style = getComputedStyle(el);
-  if (el instanceof HTMLAnchorElement && style.display === "inline") {
-    // 2.5.8's inline exception: a link inside a sentence, in a block that has text outside the link.
-    let block: HTMLElement | null = el.parentElement;
-    while (block && getComputedStyle(block).display.startsWith("inline")) block = block.parentElement;
-    const outside = (block?.textContent ?? "").replace(el.textContent ?? "", "").trim();
-    exempt = outside.length > 0;
-  }
-  if (el instanceof HTMLPreElement) exempt = true; // a scroll-only code block is not a pointer target
-  if (el instanceof HTMLInputElement && (el.type === "checkbox" || el.type === "radio")) {
-    for (const label of el.labels ?? []) {
-      const l = label.getBoundingClientRect();
-      const left = Math.min(box.left, l.left), top = Math.min(box.top, l.top);
-      box = new DOMRect(left, top, Math.max(box.right, l.right) - left, Math.max(box.bottom, l.bottom) - top);
-    }
-  }
-  const tolerance = 0.01;
+  const measure = window.__a11yTarget;
+  if (!measure) throw new Error("collectStops installs the target measure; call it first");
+  const target = measure(el);
   return {
     x: rect.left,
     y: rect.top,
     width: rect.width,
     height: rect.height,
     covered,
-    targetOk: exempt || (box.width >= 44 - tolerance && box.height >= 44 - tolerance),
-    targetWidth: box.width,
-    targetHeight: box.height,
+    targetOk: target.ok,
+    targetWidth: target.width,
+    targetHeight: target.height,
     viewportWidth: document.documentElement.clientWidth,
     viewportHeight: window.innerHeight,
   };

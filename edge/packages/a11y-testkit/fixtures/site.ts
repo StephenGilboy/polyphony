@@ -105,6 +105,12 @@ export const defectSites: readonly DefectFixture[] = [
     expect: ["targets:target-size on / at #close"],
   },
   {
+    name: "small target Tab does not reach",
+    // tabindex="-1" keeps it out of the walk; a pointer can still hit it, so it is measured where it stands.
+    site: onePage({ body: '<p><button class="small" id="no-tab" type="button" tabindex="-1" aria-label="Close">x</button></p>' }),
+    expect: ["targets:target-size on / at #no-tab"],
+  },
+  {
     name: "animation under reduced motion",
     site: onePage({ body: '<p><span class="spin">Spinning</span></p>' }),
     expect: ["motion:animation on / at span.spin"],
