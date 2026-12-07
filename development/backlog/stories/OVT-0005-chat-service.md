@@ -44,9 +44,9 @@ security:
   - "Given a production build, then the Workers AI and Turnstile fakes and mock mode are absent"
   - "Given any log line, then it holds no message text, cookie, Turnstile token or IP address"
 tasks:
-  - domain: limit checks, cap decisions, model list, Tool-loop step function, SSE event encoding (pure)
-  - shell: Turnstile Siteverify, session cookie signing with Web Crypto, Rate Limiting binding, cap DO, Workers AI binding, PublicChat binding
-  - research (D-42): Workers AI Tool-calling models and limits, Turnstile, OWASP LLM Top 10 entries for prompt injection and unbounded consumption
+  - "domain - limit checks, cap decisions, model list, Tool-loop step function, SSE event encoding (pure)"
+  - shell - Turnstile Siteverify, session cookie signing with Web Crypto, Rate Limiting binding, cap DO, Workers AI binding, PublicChat binding
+  - research (D-42) - Workers AI Tool-calling models and limits, Turnstile, OWASP LLM Top 10 entries for prompt injection and unbounded consumption
 ---
 
 ## Intent

@@ -28,7 +28,7 @@ security:
   - "Given UI content that draws a sign-in, email or credential form, then it can't post a form to any other origin, and the host frame shows it is Motif content, not the site"
   - "Given UI content that tries to navigate the top page, open pop-ups or load third-party scripts, then the sandbox and the UI CSP refuse"
 tasks:
-  - research (D-42): the MCP Apps extension spec and host guidance at the time, and the MUI epic's decisions
+  - "research (D-42): the MCP Apps extension spec and host guidance at the time, and the MUI epic's decisions"
   - choose the sandbox origin and UI CSP in the plan
 ---
 

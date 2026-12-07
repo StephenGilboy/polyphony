@@ -28,7 +28,7 @@ security:
   - "Given the page's CSP, then no inline script, no eval and no third-party script but Turnstile's runs, and Trusted Types refuse any HTML sink (the Turnstile sources are checked against Cloudflare's current docs)"
   - "Given the page, then it never writes the conversation to localStorage, sessionStorage or a cookie"
 tasks:
-  - one ES module, no framework: picker, form, SSE reader, renderer
+  - "one ES module, no framework: picker, form, SSE reader, renderer"
   - renderer as a pure function from text to a node description, tested without a browser; a thin DOM step builds it
   - Playwright tests for streaming, keyboard, and every rendering scenario above
 ---
