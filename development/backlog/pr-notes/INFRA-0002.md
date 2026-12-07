@@ -143,3 +143,15 @@ Blocking:
 
 Non-blocking:
 1. `--apply-check` doesn't get tofu's exit code. If a plan has changes the summary can't name, apply prints "no changes; nothing applied". That is safe, because it applies nothing, but the message is misleading. Consider saying "nothing the summary can name" in that case.
+
+### Round 3: APPROVE (2026-12-07)
+Reviewed the fix commit 9b0b6e5, the merges of `main` (24c4672, 12f595e, 765dea6) and a6dd750. Ran the unit tests (67 passed), `infra.test.sh` (22 passed), `backlog-lint.py` (clean) and the gate's pinned shellcheck 0.12.0 over every `*.sh` the step covers (clean).
+
+- **Round-2 blocking 1 is fixed.** `plan-summary.mjs` now records `destroys` from tofu's raw `change.actions` (any `delete`), and `refusedDestroys` filters on that alone. So `import,replace` (both `delete,create` orders) and an import with `delete` are refused unless named with `--allow-destroy`, and are allowed when named. The unit tests and the `--apply-check` command-line test pin this. I put back the old label-based filter, and two tests went red.
+- **Round-2 non-blocking 1 is done.** `infra-plan.sh --out` writes tofu's exit code to `<planfile>.tofu-exit`. `infra-apply.sh` checks it is 0 or 2 and passes it on. With exit 2 and nothing the summary can name, apply refuses and applies nothing. Without the file, apply never says "no changes". I tried two mutations: dropping the exit-2 refusal, and always printing "no changes". Each turned a unit test red. The stub scenario covers both the plan-then-apply path and the path without the file.
+- **The merges and a6dd750 are fine.** The only hand resolution is in `followups.md` (24c4672), and it keeps both sides' rows. a6dd750 adds INFRA-0002 to ACC-0001's `depends_on` and regenerates that readiness row. It is outside this story's `paths:` by design, so the lint's overlap rule holds.
+- **Paths and public-repo rules hold.** Every other file is inside `paths:`. No test is skipped and no lint is weakened. The new code has no secrets, emails, ids or limits. The 64-hex strings in the merge diff are `Cargo.lock` checksums from `main`.
+
+Non-blocking:
+1. `.tofu-exit` is trusted as written beside the plan. A stale `0` beside a plan that was swapped in by other means only affects the wording, since nothing the summary can't name is ever applied. INFRA-0004 should carry both files together as one artifact (as noted).
+2. ACC-0001 stays in wave 2 while it now depends on a wave-3 story. The wave is only a hint, so nothing breaks, but the Orchestrator may want to move it to wave 3 or later.
