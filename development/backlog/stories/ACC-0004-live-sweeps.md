@@ -19,8 +19,9 @@ decisions: [D-121, D-123, D-126, D-46, D-47, D-117]
 blocked_by_oq: []
 acceptance:
   - "Given a deploy to staging, when the live checks run, then the testkit runs against every registered page deployed on staging through Access, with the deployed headers and CSP, and a failure blocks promotion to production and names the page and rule"
-  - "Given staging's chat, send card and Fermata's /authorize page, when the live check runs, then Turnstile's widget (test keys) is inside the axe run, so a Turnstile change that breaks our page shows up before production"
-  - "Given the daily sweep, when it runs against production, then it checks every public page and, once Fugue is live, every published Post and Note page listed in the feed, without signing in and without sending anything"
+  - "Given whichever of staging's chat, send card and Fermata's /authorize page are deployed, when the live check runs, then Turnstile's widget (test keys) is inside the axe run, so a Turnstile change that breaks our page shows up before production"
+  - "Given the daily sweep, when it runs against production, then it checks every public page that is live and, once Fugue is live, every published Post and Note page listed in the feed, without signing in and without sending anything; with no page live yet it passes on an empty list"
+  - "Given no Overture page deployed yet, then the hook is proven against a fixture page deployed to staging for the test and removed after"
   - "Given a daily sweep failure, then one issue is opened or updated with the page, rule and a link to the run, and a later green sweep closes it"
 security:
   - "Given the production sweep, then it only reads public pages: no Turnstile token, no chat turn, no send, no sign-in"
@@ -35,6 +36,9 @@ tasks:
 
 ## Intent
 Prove the pages as people actually get them, with real headers, real CSP and content published after the last deploy, and catch any regression the day it appears.
+
+## Notes
+ACC-0003 widens the workflow policy first; this story's plan starts from its policy tests.
 
 ## Out of scope
 Real screen readers against deployed pages (ACC-0003 runs locally built pages).

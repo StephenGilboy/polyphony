@@ -56,6 +56,7 @@ Give every story that builds a page or view one tested, shared way to prove D-12
 ## Notes
 - axe-core's rule tags and the current WCAG 2.2 rule list are checked against Deque's release notes for the pinned version at plan time.
 - The gate runs suites offline in a network namespace where even loopback is down (PLAT-0002): pages reach the browser by request routing, browsers are installed in the tools step, and nothing in the step fetches. The plan checks how tools.sh verifies what it installs and does the same for the browsers.
+- Playwright's WebKit on Linux moves focus with Tab differently from Safari's defaults; the plan confirms the keyboard walk holds there or runs it on Chromium and Firefox only.
 - Forced-colours emulation is checked in each engine at plan time; where an engine lacks it, that mode runs on Chromium only.
 - The story is large; the plan may split the no-browser layer (contrast table, html-validate) into its own story.
 - The check workflow has a 30-minute limit; the plan measures the step and, if three engines in one step don't fit, proposes a separate job (which then needs ordering against INFRA-0004, which owns `.github/workflows/**`).

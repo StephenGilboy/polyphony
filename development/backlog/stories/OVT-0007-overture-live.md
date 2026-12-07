@@ -22,7 +22,7 @@ acceptance:
   - "the live attacker suite replays OVT-0005's and OVT-0006's security scenarios over the network on staging"
   - "production gets only unauthenticated smoke checks: pages load with the right headers; a chat request without a session is refused"
   - "the pages may go to production before the chat; the chat's production release is its own approval"
-  - "staging's live checks include the accessibility sweep (ACC-0004) on every Overture page, and a failure blocks promotion"
+  - "staging's live checks include the accessibility sweep (ACC-0004) on every Overture page, including the chat and send card with Turnstile's widget (test keys), and a failure blocks promotion"
 security:
   - "Given production, then Turnstile uses real keys and staging's test keys are refused"
   - "Given a staging deploy, then its caps and rate limits are its own and can't spend production's budget"
