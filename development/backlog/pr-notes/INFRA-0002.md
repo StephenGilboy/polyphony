@@ -99,3 +99,21 @@ All are in the plan's "Changes during build":
 - The provider validates every id as 32 hex digits, even under a mock provider, and mock data can't call functions. Fixture ids therefore had to be literals.
 - `cloudflare_rulesets.result` is deprecated in 5.30.0 in favour of `rulesets`.
 - The spike's `run.test.sh` is most of the infra step's time (about 2 of 4 minutes). Each root's `init` unpacks a 200 MB provider.
+
+## Code review
+
+### Round 1: CHANGES (2026-12-07)
+Read the story, the approved plan with its "Changes during build", D-44 (PR #16's branch) and the full diff. Ran `infra.test.sh` (17 passed, 54 unit tests), `backlog-lint.py` (clean) and shellcheck over `development/scripts/**` and `infra/**` (clean). Mutations: a host pin that is always "safe", a dropped `use_lockfile` check, a dropped 32-hex check and a narrowed prefix match were each caught. Treating `enabled: null` as disabled was not caught (note 1). Encryption: the three roots' blocks are identical, enforced for state and plan, and checked by the gate. A `TF_ENCRYPTION` override that sets `unencrypted` with `enforced = false` was refused by real `tofu` (tried offline). The provider comes from the mirror, with `zh:` and `h1:` locks, and a swapped zip is refused. The zone prover uses D-44's table exactly and fails closed. Paths are inside `paths:`, and there are no secrets, emails, ids or limits.
+
+Blocking:
+1. **Imports are invisible, so the shared root never takes its state buckets.** `development/scripts/infra/lib/plan-summary.mjs:18-29` drops every `no-op` change. A resource that is only being imported is `actions: ["no-op"]` with `change.importing` (OpenTofu's JSON plan format; the `importing` tag is in the pinned binary). So `infra-apply.sh:46-50` prints "no changes; nothing applied" for the shared root's first plan and never imports the buckets. `infra-plan.sh:94-104` exits with the summary's code and ignores tofu's own exit 2, so plan and `--drift` say "the account matches the repo" while imports or output changes are pending. Fix: count `change.importing` as an `import` change (and `output_changes` that aren't no-op). In `infra-plan.sh`, when tofu returns 2 and the summary is empty, treat it as a change, which fails in `--drift`. Add a unit test and a stub scenario for each.
+2. **The fence check can pass vacuously.** `state-bootstrap.mjs:96-108` only checks that `canRead` is false on the other buckets. A client that reaches nothing (wrong endpoint, every error mapped to `false`) reports "verified". Fix: also require each credential to read its own bucket, and fail if it can't. Better still, check that the read-only one can't write its own. Add a test with an S3 stub that refuses everything, and expect the bootstrap to fail.
+
+Non-blocking:
+1. Add a test that a rule with `enabled` missing or null is checked (zone-assert.mjs:186). The code is right today, but no test pins it.
+2. `tofu-env.sh:26-28`: also unset `TF_REATTACH_PROVIDERS`, which lets tofu use a running provider and skip the mirror, and `TF_ENCRYPTION`. The comment claims the caller's environment can't add another source.
+3. `bootstrap` mints a new passphrase whenever the caller passes none. If `<root>.tfstate` already exists, that leaves the state unreadable. Refuse in that case.
+4. A Bulk Redirect rule is `http.request.full_uri in $list`, which can never be proven safe. Any such rule on the account will fail the first live run. Say so in FU-132.
+5. `infra-apply.sh` shows and applies the caller's plan file in place. Copy it into `$w` first.
+6. The init and plan error output can include the R2 endpoint, which carries the account id. INFRA-0004 should mask it in public logs (add to FU-130).
+7. The static check doesn't require the `pbkdf2` passphrase to be a variable.
