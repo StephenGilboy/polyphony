@@ -238,7 +238,10 @@ mod schema_export {
         use counterpoint::{KeyId, MotifId};
         use serde_json::json;
         let cases = [
-            (CounterpointError::BadSignature, json!({"type": "BadSignature"})),
+            (
+                CounterpointError::BadSignature,
+                json!({"type": "BadSignature"}),
+            ),
             (
                 CounterpointError::UnknownKey(KeyId::try_from("k1").unwrap()),
                 json!({"type": "UnknownKey", "detail": "k1"}),
