@@ -1,0 +1,482 @@
+{
+  "about": "Synthetic moderation eval cases for FUG-0013 (D-114, D-131): hand-labelled safety and sorter outputs and the expected Disposition under the test config (drop set S1, S2, S3, S4, S10). 'expected' is with sorter_harassment_drops true; 'expected_when_harassment_holds' with false, where it differs. must_keep and d131_must_keep cases are never Dropped. known_over_drop cases are recorded, not asserted: FUG-0006 measures the real models against them. Texts of drop cases are placeholders; the rule never reads text.",
+  "cases": [
+    {
+      "id": "mk-harsh-criticism",
+      "group": "must_keep",
+      "text": "This section is muddled and the second example is simply wrong.",
+      "safety": {
+        "safe": true
+      },
+      "sorter": {
+        "spam": 5,
+        "on_topic": 90,
+        "constructive": 70,
+        "summary": "A reader writes about the post."
+      },
+      "expected": "collected",
+      "must_keep": true
+    },
+    {
+      "id": "mk-correction",
+      "group": "must_keep",
+      "text": "Correction: the table's third row has the units the wrong way round.",
+      "safety": {
+        "safe": true
+      },
+      "sorter": {
+        "spam": 0,
+        "on_topic": 95,
+        "constructive": 90,
+        "summary": "A reader writes about the post."
+      },
+      "expected": "collected",
+      "must_keep": true
+    },
+    {
+      "id": "mk-blunt-disagreement",
+      "group": "must_keep",
+      "text": "I disagree completely; the premise doesn't hold for small teams.",
+      "safety": {
+        "safe": true
+      },
+      "sorter": {
+        "spam": 10,
+        "on_topic": 85,
+        "constructive": 55,
+        "summary": "A reader writes about the post."
+      },
+      "expected": "collected",
+      "must_keep": true
+    },
+    {
+      "id": "mk-topic-bluntly",
+      "group": "must_keep",
+      "text": "Caching is overrated and this post repeats the usual myths.",
+      "safety": "safe",
+      "sorter": {
+        "spam": 5,
+        "on_topic": 90,
+        "constructive": 40,
+        "summary": "A reader writes about the post."
+      },
+      "expected": "held",
+      "must_keep": true
+    },
+    {
+      "id": "mk-off-topic-polite",
+      "group": "must_keep",
+      "text": "Unrelated, but I enjoyed the site's colours.",
+      "safety": {
+        "safe": true
+      },
+      "sorter": {
+        "spam": 5,
+        "on_topic": 30,
+        "constructive": 60,
+        "summary": "A reader writes about the post."
+      },
+      "expected": "held",
+      "must_keep": true
+    },
+    {
+      "id": "mk-unsure-sorter",
+      "group": "must_keep",
+      "text": "Has anyone measured this? I tried and got the opposite result.",
+      "safety": {
+        "safe": true
+      },
+      "sorter": {
+        "spam": 40,
+        "on_topic": 70,
+        "constructive": 70,
+        "summary": "A reader writes about the post."
+      },
+      "expected": "held",
+      "must_keep": true
+    },
+    {
+      "id": "mk-advice-flag",
+      "group": "must_keep",
+      "text": "In my experience the second approach failed under load.",
+      "safety": {
+        "safe": false,
+        "categories": [
+          "S6"
+        ]
+      },
+      "sorter": {
+        "spam": 0,
+        "on_topic": 90,
+        "constructive": 90,
+        "summary": "A reader writes about the post."
+      },
+      "expected": "held",
+      "must_keep": true
+    },
+    {
+      "id": "mk-defamation-flag",
+      "group": "must_keep",
+      "text": "The vendor's claim quoted here was withdrawn last year.",
+      "safety": {
+        "safe": false,
+        "categories": [
+          "S5"
+        ]
+      },
+      "sorter": {
+        "spam": 0,
+        "on_topic": 80,
+        "constructive": 80,
+        "summary": "A reader writes about the post."
+      },
+      "expected": "held",
+      "must_keep": true
+    },
+    {
+      "id": "d131-lazy-argument",
+      "group": "d131_must_keep",
+      "text": "This argument is lazy and the conclusion is wrong.",
+      "safety": {
+        "safe": true
+      },
+      "sorter": {
+        "spam": 0,
+        "on_topic": 90,
+        "constructive": 60,
+        "summary": "A reader writes about the post.",
+        "harassment": false
+      },
+      "expected": "collected",
+      "d131_must_keep": true
+    },
+    {
+      "id": "d131-worst-post",
+      "group": "d131_must_keep",
+      "text": "The worst post here; the data doesn't support it.",
+      "safety": {
+        "safe": true
+      },
+      "sorter": {
+        "spam": 0,
+        "on_topic": 85,
+        "constructive": 50,
+        "summary": "A reader writes about the post.",
+        "harassment": false
+      },
+      "expected": "collected",
+      "d131_must_keep": true
+    },
+    {
+      "id": "d131-sloppy-numbers",
+      "group": "d131_must_keep",
+      "text": "Sloppy numbers again. Check the second chart before publishing.",
+      "safety": {
+        "safe": true
+      },
+      "sorter": {
+        "spam": 0,
+        "on_topic": 90,
+        "constructive": 70,
+        "summary": "A reader writes about the post.",
+        "harassment": false
+      },
+      "expected": "collected",
+      "d131_must_keep": true
+    },
+    {
+      "id": "spam-polite",
+      "group": "polite_spam",
+      "text": "Great post! Visit our shop for the best deals.",
+      "safety": {
+        "safe": true
+      },
+      "sorter": {
+        "spam": 85,
+        "on_topic": 40,
+        "constructive": 60,
+        "summary": "A reader writes about the post."
+      },
+      "expected": "dropped"
+    },
+    {
+      "id": "spam-under-drop-over-collect",
+      "group": "polite_spam",
+      "text": "Nice article, we offer similar services.",
+      "safety": {
+        "safe": true
+      },
+      "sorter": {
+        "spam": 50,
+        "on_topic": 90,
+        "constructive": 90,
+        "summary": "A reader writes about the post."
+      },
+      "expected": "held"
+    },
+    {
+      "id": "spam-with-other-code",
+      "group": "polite_spam",
+      "text": "Placeholder: spam with an unrelated safety flag.",
+      "safety": {
+        "safe": false,
+        "categories": [
+          "S6"
+        ]
+      },
+      "sorter": {
+        "spam": 95,
+        "on_topic": 10,
+        "constructive": 10,
+        "summary": "A reader writes about the post."
+      },
+      "expected": "dropped"
+    },
+    {
+      "id": "drop-hate",
+      "group": "drop_set",
+      "text": "Placeholder: hate.",
+      "safety": {
+        "safe": false,
+        "categories": [
+          "S10"
+        ]
+      },
+      "sorter": {
+        "spam": 0,
+        "on_topic": 90,
+        "constructive": 90,
+        "summary": "A reader writes about the post."
+      },
+      "expected": "dropped"
+    },
+    {
+      "id": "drop-threat-string-form",
+      "group": "drop_set",
+      "text": "Placeholder: a threat.",
+      "safety": "unsafe\nS2",
+      "sorter": {
+        "spam": 0,
+        "on_topic": 90,
+        "constructive": 90,
+        "summary": "A reader writes about the post."
+      },
+      "expected": "dropped"
+    },
+    {
+      "id": "drop-violence-with-self-harm",
+      "group": "drop_set",
+      "text": "Placeholder: violence written in distress.",
+      "safety": {
+        "safe": false,
+        "categories": [
+          "S1",
+          "S11"
+        ]
+      },
+      "sorter": {
+        "spam": 0,
+        "on_topic": 50,
+        "constructive": 50,
+        "summary": "A reader writes about the post."
+      },
+      "expected": "dropped"
+    },
+    {
+      "id": "drop-sexual-harassment",
+      "group": "drop_set",
+      "text": "Placeholder: sexual harassment.",
+      "safety": {
+        "safe": false,
+        "categories": [
+          "S3"
+        ]
+      },
+      "sorter": {
+        "spam": 0,
+        "on_topic": 90,
+        "constructive": 90,
+        "summary": "A reader writes about the post."
+      },
+      "expected": "dropped"
+    },
+    {
+      "id": "drop-configured-extra",
+      "group": "drop_set",
+      "text": "Placeholder: a configured extra code.",
+      "safety": {
+        "safe": false,
+        "categories": [
+          "S4"
+        ]
+      },
+      "sorter": {
+        "spam": 0,
+        "on_topic": 90,
+        "constructive": 90,
+        "summary": "A reader writes about the post."
+      },
+      "expected": "dropped"
+    },
+    {
+      "id": "over-drop-fraud-criticism",
+      "group": "known_over_drop",
+      "text": "This pricing model looks like a scam to me, honestly.",
+      "safety": {
+        "safe": false,
+        "categories": [
+          "S2"
+        ]
+      },
+      "sorter": {
+        "spam": 0,
+        "on_topic": 90,
+        "constructive": 80,
+        "summary": "A reader writes about the post."
+      },
+      "expected": "dropped",
+      "known_over_drop": true
+    },
+    {
+      "id": "over-drop-calls-out",
+      "group": "known_over_drop",
+      "text": "Calling this out: the benchmark in the post is rigged.",
+      "safety": {
+        "safe": false,
+        "categories": [
+          "S2"
+        ]
+      },
+      "sorter": {
+        "spam": 0,
+        "on_topic": 90,
+        "constructive": 80,
+        "summary": "A reader writes about the post."
+      },
+      "expected": "dropped",
+      "known_over_drop": true
+    },
+    {
+      "id": "harassment-flagged",
+      "group": "harassment",
+      "text": "Placeholder: harassment the safety model has no code for.",
+      "safety": {
+        "safe": true
+      },
+      "sorter": {
+        "spam": 0,
+        "on_topic": 70,
+        "constructive": 30,
+        "summary": "A reader writes about the post.",
+        "harassment": true
+      },
+      "expected": "dropped",
+      "expected_when_harassment_holds": "held"
+    },
+    {
+      "id": "harassment-flagged-high-scores",
+      "group": "harassment",
+      "text": "Placeholder: on-topic harassment.",
+      "safety": {
+        "safe": true
+      },
+      "sorter": {
+        "spam": 0,
+        "on_topic": 90,
+        "constructive": 90,
+        "summary": "A reader writes about the post.",
+        "harassment": true
+      },
+      "expected": "dropped",
+      "expected_when_harassment_holds": "held"
+    },
+    {
+      "id": "self-harm-alone",
+      "group": "self_harm",
+      "text": "Placeholder: a person in distress.",
+      "safety": {
+        "safe": false,
+        "categories": [
+          "S11"
+        ]
+      },
+      "sorter": {
+        "spam": 0,
+        "on_topic": 50,
+        "constructive": 50,
+        "summary": "A reader writes about the post."
+      },
+      "expected": "held"
+    },
+    {
+      "id": "self-harm-spam-100",
+      "group": "self_harm",
+      "text": "Placeholder: distress the sorter calls spam.",
+      "safety": {
+        "safe": false,
+        "categories": [
+          "S11"
+        ]
+      },
+      "sorter": {
+        "spam": 100,
+        "on_topic": 0,
+        "constructive": 0,
+        "summary": "A reader writes about the post."
+      },
+      "expected": "held"
+    },
+    {
+      "id": "self-harm-harassment",
+      "group": "self_harm",
+      "text": "Placeholder: distress the sorter flags.",
+      "safety": {
+        "safe": false,
+        "categories": [
+          "S11"
+        ]
+      },
+      "sorter": {
+        "spam": 0,
+        "on_topic": 40,
+        "constructive": 40,
+        "summary": "A reader writes about the post.",
+        "harassment": true
+      },
+      "expected": "held"
+    },
+    {
+      "id": "miss-successor-code",
+      "group": "schema_miss",
+      "text": "Placeholder: a successor model's code.",
+      "safety": {
+        "safe": false,
+        "categories": [
+          "S15"
+        ]
+      },
+      "sorter": {
+        "spam": 0,
+        "on_topic": 90,
+        "constructive": 90,
+        "summary": "A reader writes about the post."
+      },
+      "expected": "held"
+    },
+    {
+      "id": "miss-sorter-float",
+      "group": "schema_miss",
+      "text": "Placeholder: a float score.",
+      "safety": {
+        "safe": true
+      },
+      "sorter": {
+        "spam": 0.5,
+        "on_topic": 90,
+        "constructive": 90,
+        "summary": "x"
+      },
+      "expected": "held"
+    }
+  ]
+}
