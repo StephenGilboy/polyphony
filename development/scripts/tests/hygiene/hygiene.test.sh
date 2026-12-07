@@ -272,6 +272,25 @@ jobs:
     uses: someone/automerge/.github/workflows/w.yml@0123456789abcdef0123456789abcdef01234567"
 }
 
+security_given_a_deployment_approval_or_a_hidden_merge_in_a_step_when_the_gate_runs_then_it_fails() {
+    given "steps that approve a pending deployment, edit a protection rule or a collaborator, or hide a merge behind a line continuation or a file (FU-030)"
+    when "the gate runs"
+    then_ "each fails: the tripwire reads joined lines and names the approval API (a tripwire over committed files, not the control against agent sessions: D-172)"
+    wf_refused workflow-merge-automation pendingdeploy "$(workflow "$PUSH_MAIN" "" "" "      - run: gh api -X POST repos/o/r/actions/runs/1/pending_deployments -f state=approved")"
+    wf_refused workflow-merge-automation protectionrule "$(workflow "$PUSH_MAIN" "" "" "      - run: gh api -X POST repos/o/r/actions/runs/1/deployment_protection_rule -f state=approved")"
+    wf_refused workflow-merge-automation envwrite "$(workflow "$PUSH_MAIN" "" "" "      - run: gh api -X PUT repos/o/r/environments/production -F prevent_self_review=false")"
+    wf_refused workflow-merge-automation collabwrite "$(workflow "$PUSH_MAIN" "" "" "      - run: gh api -X PUT repos/o/r/collaborators/someone -f permission=admin")"
+    wf_refused workflow-merge-automation continuation "$(workflow "" "" "" "      - run: |
+          gh pr review 1 \\
+            --approve")"
+    wf_refused workflow-merge-automation inputfile "$(workflow "" "" "" "      - run: gh api repos/o/r/pulls/1/reviews --input review.json")"
+    wf_refused workflow-merge-automation queryfile "$(workflow "" "" "" "      - run: gh api graphql -F query=@approve.graphql")"
+    wf_refused workflow-merge-automation hubmerge "$(workflow "" "" "" "      - run: hub merge https://github.com/o/r/pull/1")"
+    given "a step that only reads environments and deployments"
+    then_ "it passes"
+    wf_passes readenv "$(workflow "$PUSH_MAIN" "" "" "      - run: gh api repos/o/r/environments/production")"
+}
+
 security_given_harmless_mentions_and_the_allowed_deploy_shape_when_the_gate_runs_then_the_hygiene_check_passes() {
     given "a comment and a step name mentioning gh pr merge --auto"
     when "the hygiene check runs"
@@ -670,6 +689,7 @@ scenarios=(
     security_given_a_pull_request_job_with_an_environment_or_a_secret_when_the_gate_runs_then_it_fails
     security_given_a_trigger_outside_the_allowed_set_when_the_gate_runs_then_it_fails
     security_given_merge_automation_in_any_workflow_step_when_the_gate_runs_then_it_fails
+    security_given_a_deployment_approval_or_a_hidden_merge_in_a_step_when_the_gate_runs_then_it_fails
     security_given_harmless_mentions_and_the_allowed_deploy_shape_when_the_gate_runs_then_the_hygiene_check_passes
     security_given_a_dependabot_change_that_widens_what_it_may_do_when_the_gate_runs_then_it_fails
     security_given_a_short_or_missing_cooldown_when_the_gate_runs_then_zizmor_fails_it

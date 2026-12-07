@@ -1,0 +1,113 @@
+// INFRA-0004 (D-172, FU-028): the committed repo settings and their drift.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { applyCalls, diffSettings, resolveSettings } from "../../../repo-settings/diff.mjs";
+import { ALLOWED_USES } from "../../../lib/workflow-policy.mjs";
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../../../../..");
+const RAW = JSON.parse(readFileSync(join(ROOT, "development/scripts/repo-settings/settings.json"), "utf8"));
+const ctx = { owner: "owner-login", agent: "agent-login" };
+const desired = () => resolveSettings(RAW, ctx);
+const clone = (x) => structuredClone(x);
+
+test("given the observed settings equal the file, there is no drift", () => {
+  assert.deepEqual(diffSettings(desired(), clone(desired())), []);
+});
+
+test("security: given the production environment, the file has Stephen as its only reviewer, main only, no admin bypass and prevent self-review on", () => {
+  const p = desired().environments.production;
+  assert.deepEqual(p.reviewers, ["owner-login"]);
+  assert.deepEqual(p.branches, ["main"]);
+  assert.equal(p.can_admins_bypass, false);
+  assert.equal(p.prevent_self_review, true);
+  for (const [name, e] of Object.entries(desired().environments)) {
+    assert.deepEqual(e.branches, ["main"], `${name} is main only`);
+    assert.equal(e.can_admins_bypass, false, name);
+    if (name !== "production") assert.deepEqual(e.reviewers, [], `${name} has no reviewer`);
+  }
+});
+
+test("security: given the environments, the read-only ones hold no write credential's name", () => {
+  for (const name of ["staging-live", "production-plan", "drift"]) {
+    for (const s of desired().environments[name].secrets) {
+      assert.ok(!/^(SHARED_|STAGING_|PRODUCTION_)?TF_STATE_R2_ACCESS_KEY_ID$|^CLOUDFLARE_API_TOKEN$/.test(s), `${name} holds ${s}`);
+    }
+  }
+  assert.ok(!desired().environments["staging-live"].secrets.some((s) => /API_TOKEN/.test(s)));
+  assert.ok(!Object.values(desired().environments).some((e) => e.secrets.includes("CF_ACCESS_CLIENT_SECRET")), "D-150: never a GitHub secret");
+  assert.ok(!Object.values(desired().environments).some((e) => e.secrets.some((s) => /TOTP|BACKUP/.test(s))), "D-170: never a GitHub secret");
+});
+
+test("security: given an extra collaborator, the agent with maintain or admin, or the agent as a reviewer, drift fails naming it", () => {
+  const o = clone(desired());
+  o.collaborators["someone-else"] = "write";
+  assert.match(diffSettings(desired(), o).join("\n"), /collaborators\.someone-else/);
+  for (const role of ["maintain", "admin"]) {
+    const o2 = clone(desired());
+    o2.collaborators["agent-login"] = role;
+    assert.match(diffSettings(desired(), o2).join("\n"), /collaborators\.agent-login.*write.*got.*(maintain|admin)/);
+  }
+  const o3 = clone(desired());
+  o3.environments.production.reviewers.push("agent-login");
+  assert.match(diffSettings(desired(), o3).join("\n"), /environments\.production\.reviewers/);
+});
+
+test("security: given prevent self-review off or admin bypass on, drift fails", () => {
+  const o = clone(desired());
+  o.environments.production.prevent_self_review = false;
+  o.environments.production.can_admins_bypass = true;
+  const d = diffSettings(desired(), o).join("\n");
+  assert.match(d, /prevent_self_review/);
+  assert.match(d, /can_admins_bypass/);
+});
+
+test("security: given a repository or Dependabot secret, or an unexpected environment secret name, drift fails", () => {
+  const o = clone(desired());
+  o.secrets.push("LEAKY");
+  o.dependabot_secrets.push("NPM_TOKEN");
+  o.environments.staging.secrets.push("EXTRA");
+  const d = diffSettings(desired(), o).join("\n");
+  assert.match(d, /secrets/);
+  assert.match(d, /dependabot_secrets/);
+  assert.match(d, /environments\.staging\.secrets/);
+});
+
+test("given the file's allowed actions, they equal the workflow policy's ALLOWED_USES", () => {
+  assert.deepEqual([...desired().actions.patterns_allowed].sort(), [...ALLOWED_USES].sort());
+});
+
+test("given PLAT-0005's checklist, the file keeps it: squash only, no auto-merge, read-only workflow token, Actions can't approve PRs", () => {
+  const d = desired();
+  assert.equal(d.repository.allow_merge_commit, false);
+  assert.equal(d.repository.allow_rebase_merge, false);
+  assert.equal(d.repository.allow_squash_merge, true);
+  assert.equal(d.repository.allow_auto_merge, false);
+  assert.equal(d.actions.default_workflow_permissions, "read");
+  assert.equal(d.actions.can_approve_pull_request_reviews, false);
+  assert.deepEqual(d.ruleset_main.required_status_checks, ["check"]);
+  assert.equal(d.variables.includes("POLYPHONY_UPSTREAM_OWNER_NAMES"), true, "FU-291");
+});
+
+test("given no agent identity yet (fallback (c)), the file resolves with prevent self-review off and says so", () => {
+  const d = resolveSettings(RAW, { owner: "owner-login", agent: "" });
+  assert.equal(d.environments.production.prevent_self_review, false);
+  assert.deepEqual(Object.keys(d.collaborators), ["owner-login"]);
+  assert.match(d.notes.join("\n"), /no agent identity.*D-172's fallback/);
+});
+
+test("security: given the apply calls, none writes a secret value, and the agent is only ever given push", () => {
+  const calls = applyCalls(desired());
+  const text = JSON.stringify(calls);
+  assert.ok(!calls.some((c) => /\/secrets\//.test(c.path) && c.method !== "DELETE"));
+  const collab = calls.filter((c) => /\/collaborators\//.test(c.path));
+  assert.deepEqual(collab.map((c) => [c.path.split("/").pop(), c.body.permission]), [["agent-login", "push"]]);
+  const prod = calls.find((c) => c.path.endsWith("/environments/production"));
+  assert.equal(prod.body.prevent_self_review, true);
+  assert.equal(prod.body.can_admins_bypass, false);
+  assert.deepEqual(prod.body.reviewers, [{ type: "User", login: "owner-login" }]);
+  assert.deepEqual(prod.body.deployment_branch_policy, { protected_branches: false, custom_branch_policies: true });
+  assert.ok(text.includes("deployment-branch-policies"));
+});
