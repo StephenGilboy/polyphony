@@ -47,8 +47,8 @@ security:
   - "Given a KV write token without the signing key, when used to write a version, then Tonic refuses to serve it (TON-0002)"
 tasks:
   - scripts/publish-profile.ts - parse with TON-0001's domain, diff against current, sign canonical bytes, write version then pointer, idempotent
-  - --env staging|production required; production promote check reads staging's current
-  - --rollback, --withdraw, --rotate-key, --dry-run and prune
+  - "--env staging|production required; production promote check reads staging's current"
+  - "--rollback, --withdraw, --rotate-key, --dry-run and prune"
   - OpenTofu module for the KV namespaces and the scoped token, used by the staging and production roots
   - bootstrap step that generates the publish key pair, stores the public key where OpenTofu outputs it for the deploy to set as Tonic's var, and prints handover instructions
   - development/templates/profile-content with README, checklist and workflow example

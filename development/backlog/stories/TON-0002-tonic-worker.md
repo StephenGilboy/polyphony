@@ -39,7 +39,7 @@ security:
   - "Given a production build, when it is inspected, then testkit keys and the synthetic fixture are absent"
   - "Given the Worker's bindings, then it has no binding to any other Worker, no secret, and no outbound fetch"
 tasks:
-  - shell from the Motif template: TonicMotif extends WorkerEntrypoint with manifest() and call(signedClaims, tool, argsJson)
+  - "shell from the Motif template: TonicMotif extends WorkerEntrypoint with manifest() and call(signedClaims, tool, argsJson)"
   - shell/profile-store.ts - read pointer, then version and signature; verify signature with Web Crypto Ed25519; hash; parse; cache by version
   - wire verifyClaims and the call rule from @polyphony/counterpoint, then TON-0001's answer functions
   - wrangler.jsonc for local, staging and production (KV ids from INFRA-0002 outputs, publish verifying keys as plain vars)

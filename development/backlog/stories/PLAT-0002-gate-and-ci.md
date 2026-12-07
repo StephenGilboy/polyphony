@@ -55,8 +55,8 @@ tasks:
   - check.sh with set -euo pipefail, named steps, timing per step, --fast
   - gitleaks, shellcheck and zizmor binaries pinned by version and sha256, fetched by the gate; gitleaks over tracked files and every branch commit
   - shell test suite for check.sh (plain bash, as PLAT-0001) under development/scripts/tests/gate
-  - .github/workflows/check.yml with contents: read and SHA-pinned actions (GitHub's own two only)
-  - workflow checks: zizmor (no ignores, strict collection, explicit config) plus a small fail-closed allowlist policy
+  - ".github/workflows/check.yml with contents: read and SHA-pinned actions (GitHub's own two only)"
+  - "workflow checks: zizmor (no ignores, strict collection, explicit config) plus a small fail-closed allowlist policy"
   - Oxlint import-boundary rule (D-45)
 ---
 
