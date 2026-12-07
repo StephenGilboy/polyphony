@@ -63,6 +63,9 @@ Let anyone connected with the Public scope tell Stephen what they want in a few 
 - If Cadence can't pass elicitation through yet (FU-090), build the round trip against a test client and ship with every Message unconfirmed; the caps make that safe.
 - OQ-17 and OQ-18 have defaults (D-97, D-95); build to them; an answer from Stephen changes the plan, not the start.
 - Chat sends arrive through Overture's `PublicChat` entrypoint with its reserved chat Subject (D-82, OVT-0003); the survey checks how that was built.
+- From ANT-0001's build (see its PR notes): the Message wire shape is flat (Field ids beside the Message's own keys, a money range as `<id>.from`, `<id>.to`, `<id>.currency`), so pass accepted elicitation content unchanged to `check_elicited_reply` with the Category from the verified claim. Sign exactly the bytes `ConfirmClaim::to_bytes` writes. FU-098 (atomic nonce record, no error samples in logs) is yours.
+- Align the Glossary's Contact code identifiers with antiphon-core as built: `Acknowledgement`, `Intake`/`Gap`, `Suggestion` and `Triage::Untriaged`, `Standing::{Known, Recognised, Blocked}`, `FloodState`, `Plan`/`Planned`; add Plain text, Duplicate key, Gap and Claim (`ConfirmClaim`).
+- From ANT-0001's code review: give `Answers` a redacted `Debug` like `Message`'s before adding logging; consider deriving `decide_priority`'s chosen Category from the Message and making `Decision`'s fields read-only, so the shell can't pass a mismatched Category.
 
 ## Out of scope
 Triage (ANT-0004), email (ANT-0005), the Owner's Tools (ANT-0006), the purge (ANT-0007), deploys (ANT-0008), Overture's send card (FU-091).

@@ -1,0 +1,236 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Decision",
+  "description": "The Priority in effect, with the cap, the Tags and why.",
+  "type": "object",
+  "properties": {
+    "cap": {
+      "description": "The cap that held.",
+      "$ref": "#/$defs/Cap"
+    },
+    "category": {
+      "description": "The Category the visitor chose: the one recorded, whose form the\nAnswers were checked against and whose Fit hints applied.",
+      "$ref": "#/$defs/CategoryId"
+    },
+    "model_category": {
+      "description": "The model's Category, when it differs from the visitor's.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/CategoryId"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "priority": {
+      "description": "The Priority in effect.",
+      "$ref": "#/$defs/Priority"
+    },
+    "reasons": {
+      "description": "Each step that changed the Priority, in order.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Reason"
+      }
+    },
+    "tags": {
+      "description": "The suggestion's Tags and the met Fit hints' Tags, sorted, each once.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/TagId"
+      }
+    }
+  },
+  "required": [
+    "priority",
+    "cap",
+    "tags",
+    "reasons",
+    "category"
+  ],
+  "$defs": {
+    "Cap": {
+      "description": "The highest Priority a Message can have, and the fact that set it.",
+      "type": "object",
+      "properties": {
+        "by": {
+          "description": "The fact that set it.",
+          "$ref": "#/$defs/CapBy"
+        },
+        "priority": {
+          "description": "The highest Priority.",
+          "$ref": "#/$defs/Priority"
+        }
+      },
+      "required": [
+        "priority",
+        "by"
+      ]
+    },
+    "CapBy": {
+      "description": "Which fact set a cap.",
+      "oneOf": [
+        {
+          "description": "A Known sender: Urgent.",
+          "type": "string",
+          "const": "known_sender"
+        },
+        {
+          "description": "A Recognised sender: High.",
+          "type": "string",
+          "const": "recognised_sender"
+        },
+        {
+          "description": "A first-time sender: the configured first-time cap.",
+          "type": "string",
+          "const": "first_time_sender"
+        },
+        {
+          "description": "A chat sender: Normal.",
+          "type": "string",
+          "const": "chat_sender"
+        },
+        {
+          "description": "A Blocked sender: Spam.",
+          "type": "string",
+          "const": "blocked_sender"
+        }
+      ]
+    },
+    "CategoryId": {
+      "type": "string",
+      "maxLength": 32,
+      "minLength": 1,
+      "pattern": "^[a-z][a-z0-9_]{0,31}$"
+    },
+    "Priority": {
+      "description": "How soon the Owner hears: Spam < Low < Normal < High < Urgent.",
+      "oneOf": [
+        {
+          "description": "Stored as spam; never notified.",
+          "type": "string",
+          "const": "spam"
+        },
+        {
+          "description": "In the inbox Tools only.",
+          "type": "string",
+          "const": "low"
+        },
+        {
+          "description": "In the daily Digest.",
+          "type": "string",
+          "const": "normal"
+        },
+        {
+          "description": "One email at once.",
+          "type": "string",
+          "const": "high"
+        },
+        {
+          "description": "One email at once; only a Known sender's Message can be Urgent.",
+          "type": "string",
+          "const": "urgent"
+        }
+      ]
+    },
+    "Reason": {
+      "description": "One step that set or changed the Priority in effect.",
+      "oneOf": [
+        {
+          "description": "Untriaged: the base is Normal.",
+          "type": "object",
+          "properties": {
+            "step": {
+              "type": "string",
+              "const": "untriaged"
+            },
+            "why": {
+              "description": "Why.",
+              "$ref": "#/$defs/UntriagedWhy"
+            }
+          },
+          "required": [
+            "step",
+            "why"
+          ]
+        },
+        {
+          "description": "A met Fit hint raised it.",
+          "type": "object",
+          "properties": {
+            "step": {
+              "type": "string",
+              "const": "raised_by_fit_hint"
+            },
+            "to": {
+              "description": "To this level.",
+              "$ref": "#/$defs/Priority"
+            }
+          },
+          "required": [
+            "step",
+            "to"
+          ]
+        },
+        {
+          "description": "A cap lowered it.",
+          "type": "object",
+          "properties": {
+            "cap": {
+              "description": "The cap.",
+              "$ref": "#/$defs/Cap"
+            },
+            "step": {
+              "type": "string",
+              "const": "capped"
+            }
+          },
+          "required": [
+            "step",
+            "cap"
+          ]
+        },
+        {
+          "description": "The spam flag lowered it to Spam.",
+          "type": "object",
+          "properties": {
+            "step": {
+              "type": "string",
+              "const": "spam_flag"
+            }
+          },
+          "required": [
+            "step"
+          ]
+        }
+      ]
+    },
+    "TagId": {
+      "type": "string",
+      "maxLength": 32,
+      "minLength": 1,
+      "pattern": "^[a-z][a-z0-9_]{0,31}$"
+    },
+    "UntriagedWhy": {
+      "description": "Why a Message is Untriaged.",
+      "oneOf": [
+        {
+          "description": "Triage wasn't run (cap reached, model error, refusal).",
+          "type": "string",
+          "const": "not_run"
+        },
+        {
+          "description": "The suggestion named Spam as its Priority; Spam is not a suggested\nPriority, so the whole suggestion was refused.",
+          "type": "string",
+          "const": "spam_suggested"
+        },
+        {
+          "description": "The suggestion missed its schema or the Vocabulary.",
+          "type": "string",
+          "const": "schema_miss"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "NotifyConfig",
+  "description": "The Owner's notification config. Every value comes from config (D-06);\nnone is a constant in code. Obtained only from [`check_notify_config`].",
+  "type": "object",
+  "properties": {
+    "digest_minute": {
+      "description": "The minute of the UTC day the Digest goes out, 0 to 1439.",
+      "type": "integer",
+      "format": "uint16",
+      "maximum": 65535,
+      "minimum": 0
+    },
+    "flood_off": {
+      "description": "Flood mode turns off when arrivals in the window are below this.",
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "flood_on": {
+      "description": "Flood mode turns on when arrivals in the window are above this.",
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "urgent_daily_cap": {
+      "description": "The most immediate Urgent emails per day. 0: every Urgent Message\njoins the Digest.",
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    }
+  },
+  "required": [
+    "flood_on",
+    "flood_off",
+    "urgent_daily_cap",
+    "digest_minute"
+  ]
+}
