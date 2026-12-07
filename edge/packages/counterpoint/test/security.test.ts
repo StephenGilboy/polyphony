@@ -70,13 +70,15 @@ describe("security: signed claims under the wrong key", () => {
 });
 
 describe("security: a Fermata forget request offered to verifyClaims", () => {
-  it("is MalformedClaims, under its own tag or under the claims tag", async () => {
+  it("is MalformedClaims, under its own tag or signed under the claims tag", async () => {
     const keys = await testKeys();
-    const signed = value(await signClaims(testClaims(), await signer(TEST_KEY, keys)));
-    const [, kid, , sig] = signed.split(".");
-    const body = btoa(JSON.stringify({ forget: testClaims().subject })).replaceAll("=", "").replaceAll("+", "-").replaceAll("/", "_");
-    for (const forget of [`forget-request-v1.${kid}.${body}.${sig}`, `scope-claims-v1.${kid}.${body}.${sig}`]) {
-      expect(errorOf(await verifyClaims(forget, keys, "echo", TEST_NOW)).type).toBe("MalformedClaims");
+    const s = await signer(TEST_KEY, keys);
+    const b64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replaceAll("=", "").replaceAll("+", "-").replaceAll("/", "_");
+    const body = b64(new TextEncoder().encode(JSON.stringify({ forget: testClaims().subject })));
+    for (const tag of ["forget-request-v1", "scope-claims-v1"]) {
+      const input = `${tag}.test-1.${body}`;
+      const sig = new Uint8Array(await crypto.subtle.sign("Ed25519", s.cryptoKey, new TextEncoder().encode(input)));
+      expect(errorOf(await verifyClaims(`${input}.${b64(sig)}`, keys, "echo", TEST_NOW)).type).toBe("MalformedClaims");
     }
   });
 });
@@ -96,7 +98,7 @@ describe("security: malformed input from a TS caller", () => {
     expect(errorOf(motifForBinding(42 as unknown as string)).type).toBe("MalformedInput");
     expect(errorOf(await verifyClaims(null as unknown as string, keys, "echo", TEST_NOW)).type).toBe("MalformedInput");
     expect(errorOf(await verifyClaims("x", {} as never, "echo", TEST_NOW)).type).toBe("MalformedInput");
-    expect(errorOf(parseManifest("[".repeat(100_000))).type).toBe("MalformedManifest");
+    expect(errorOf(parseManifest("[".repeat(60_000))).type).toBe("NestingTooDeep");
     expect(errorOf(parseManifest(" ".repeat(70_000))).type).toBe("ManifestTooLarge");
     expect(errorOf(await verifyClaims("x".repeat(1_000_000), keys, "echo", TEST_NOW)).type).toBe("ClaimsTooLarge");
     expect(value(motifForBinding("MOTIF_ECHO"))).toBe("echo");

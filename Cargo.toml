@@ -38,3 +38,8 @@ dbg_macro = "deny"
 opt-level = "s"
 lto = true
 codegen-units = 1
+
+# The WASM Workers load ships without its symbol names (CTR-0003: about 40%
+# of the file); panics never happen and nothing reads the names.
+[profile.release.package.counterpoint-wasm]
+strip = "symbols"
