@@ -175,6 +175,15 @@ export interface TextProblem {
 export function textProblems(): TextProblem[] {
   const nameOf = (el: Element) => (el.id ? `#${el.id}` : `${el.tagName.toLowerCase()}${el.classList.length ? `.${[...el.classList].join(".")}` : ""}`);
   const out: TextProblem[] = [];
+  // Measure the layout, not whichever animation frame the engine happens to
+  // be on: a transform mid-animation (a spinner's eighth of a turn) widens
+  // its text's boxes for a moment, so a slow engine could catch an overlap
+  // that isn't there. Every animation is paused at its start; the motion
+  // check reports the animation itself.
+  for (const a of document.getAnimations()) {
+    a.pause();
+    a.currentTime = 0;
+  }
   for (const el of document.body.querySelectorAll("*")) {
     const cs = getComputedStyle(el);
     const clipX = cs.overflowX === "hidden" || cs.overflowX === "clip";

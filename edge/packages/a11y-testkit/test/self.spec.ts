@@ -6,7 +6,9 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { checkSite, engineOf, focusStopMeasures, walkOrder } from "../src/browser/run.ts";
+import * as inpage from "../src/browser/inpage.ts";
+import { checkSite, engineOf, focusStopMeasures, openSample, walkOrder } from "../src/browser/run.ts";
+import { renderSamples } from "../src/browser/site.ts";
 import { describeFindings, findingKey } from "../src/findings.ts";
 import { cleanSite, defectSites, fieldSite } from "../fixtures/site.ts";
 
@@ -78,5 +80,30 @@ test.describe("output", () => {
   test("given a run, then nothing is written inside the package (outputs go under target/a11y)", () => {
     expect(existsSync(new URL("../test-results", import.meta.url))).toBe(false);
     expect(existsSync(new URL("../playwright-report", import.meta.url))).toBe(false);
+  });
+});
+
+test.describe("text checks measure layout, not an animation frame", () => {
+  test("given the spinning fixture parked mid-turn under 200% text, when the text check runs, then no overlap is found", async ({ browser, browserName }) => {
+    const fx = defectSites.find((d) => d.name === "animation under reduced motion");
+    if (!fx) throw new Error("the animation fixture is missing");
+    const [sample] = renderSamples(fx.site);
+    if (!sample) throw new Error("the animation fixture has no sample");
+    const mode = { engine: engineOf(browserName), scheme: "light", width: 1280, accent: fx.site.accents[0] ?? "", forcedColors: false, reducedMotion: true, contrastMore: false } as const;
+    const { context, page } = await openSample(browser, fx.site, sample, mode, () => undefined);
+    try {
+      expect(await page.evaluate(inpage.linkStylesheet, "/__a11y/text-200.css")).toBe(true);
+      // An eighth of a turn: the rotated text's box is at its widest, as a
+      // slow engine on a busy runner can catch it.
+      await page.evaluate(() => {
+        for (const a of document.getAnimations()) {
+          a.pause();
+          a.currentTime = 250;
+        }
+      });
+      expect(await page.evaluate(inpage.textProblems)).toEqual([]);
+    } finally {
+      await context.close();
+    }
   });
 });
