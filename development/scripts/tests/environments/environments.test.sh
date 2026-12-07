@@ -1,0 +1,706 @@
+#!/usr/bin/env bash
+# INFRA-0003 scenarios: every Worker's wrangler.jsonc has the environment
+# shape D-46 and D-44 describe, and every wrangler command goes through one
+# guard. Security scenarios first (D-35), then acceptance.
+#
+# Each refusal is a mutation of the good fixture tree (fixtures/good) on a
+# scratch copy, and must exit non-zero AND name its own rule, so a refusal for
+# some other reason can't pass. Guard scenarios run against a fake pnpm on
+# PATH that records its argv, so nothing ever reaches Cloudflare.
+# Runs offline. Usage: environments.test.sh [scenario-name ...]
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
+HERE="$ROOT/development/scripts/tests/environments"
+ENVDIR="$ROOT/development/scripts/environments"
+CHECKER="$ENVDIR/check-workers.mjs"
+ENTRY="$ENVDIR/check.sh"
+GUARD="$ENVDIR/wrangler.mjs"
+GOOD="$HERE/fixtures/good"
+SCRATCH="$(mktemp -d)"
+trap 'rm -rf "$SCRATCH"' EXIT
+
+passed=0
+failed=0
+failures=()
+
+say() { printf '    %s\n' "$*"; }
+given() { say "Given $*"; }
+when() { say "When $*"; }
+then_() { say "Then $*"; }
+
+# Fails the current scenario. Scenarios run in a subshell, so exit ends only
+# the scenario.
+fail() {
+    say "FAIL: $*"
+    exit 1
+}
+
+n=0
+# A fresh copy of the good fixture tree; prints its root.
+tree() {
+    n=$((n + 1))
+    local t="$SCRATCH/t$n"
+    mkdir -p "$t"
+    cp -R "$GOOD/." "$t/"
+    printf '%s\n' "$t"
+}
+
+# jmut <file> <js statements on c>: edit a plain-JSON fixture as an object.
+jmut() {
+    node -e '
+      const fs = require("fs");
+      const f = process.argv[1];
+      const c = JSON.parse(fs.readFileSync(f, "utf8"));
+      new Function("c", process.argv[2])(c);
+      fs.writeFileSync(f, JSON.stringify(c, null, 2) + "\n");
+    ' "$1" "$2"
+}
+
+# expect_finding <tree> <rule> [text]: the checker fails and names the rule
+# (and the text, when given).
+expect_finding() {
+    local t="$1" rule="$2" text="${3:-}" out
+    if out="$(node "$CHECKER" "$t" 2>&1)"; then
+        say "$out"
+        fail "the check passed; expected [$rule]"
+    fi
+    grep -Fq "[$rule]" <<<"$out" || { say "$out"; fail "the check failed but did not name [$rule]"; }
+    if [[ -n "$text" ]]; then
+        grep -Fq -- "$text" <<<"$out" || { say "$out"; fail "the [$rule] finding does not mention: $text"; }
+    fi
+}
+
+expect_clean() {
+    local t="$1" out
+    out="$(node "$CHECKER" "$t" 2>&1)" || { say "$out"; fail "the check failed on a good tree"; }
+}
+
+# A fake pnpm on PATH that records its working directory and argv, one
+# argument per line, so the exact call the guard makes is visible.
+FAKEBIN="$SCRATCH/bin"
+mkdir -p "$FAKEBIN"
+cat >"$FAKEBIN/pnpm" <<'SH'
+#!/usr/bin/env bash
+{ printf 'cwd=%s\n' "$PWD"; printf '%s\n' "$@"; } >"$FAKE_PNPM_LOG"
+exit "${FAKE_PNPM_EXIT:-0}"
+SH
+chmod +x "$FAKEBIN/pnpm"
+
+# guard <worker-dir> <args...>: runs the guard with the fake pnpm; sets
+# GUARD_OUT, GUARD_RC and leaves the fake's log at $FAKE_PNPM_LOG.
+guard() {
+    export FAKE_PNPM_LOG="$SCRATCH/pnpm.log"
+    rm -f "$FAKE_PNPM_LOG"
+    local extra=()
+    [[ -n "${GUARD_ENV:-}" ]] && extra=("$GUARD_ENV")
+    set +e
+    GUARD_OUT="$(env -u CLOUDFLARE_ENV PATH="$FAKEBIN:$PATH" "${extra[@]}" node "$GUARD" "$@" 2>&1)"
+    GUARD_RC=$?
+    set -e
+}
+
+# expect_refused <text> <worker-dir> <args...>
+expect_refused() {
+    local text="$1"
+    shift
+    guard "$@"
+    ((GUARD_RC != 0)) || { say "$GUARD_OUT"; fail "the guard ran: ${*:2}"; }
+    [[ ! -e "$FAKE_PNPM_LOG" ]] || fail "the guard refused but still called pnpm: ${*:2}"
+    grep -Fq -- "$text" <<<"$GUARD_OUT" || { say "$GUARD_OUT"; fail "refusal of '${*:2}' does not mention: $text"; }
+}
+
+# ------------------------------------------------------------ security
+
+given_a_staging_env_that_binds_a_production_resource_when_the_gate_runs_then_it_fails() {
+    local t
+    given "Cadence's staging env with a production KV id"
+    t="$(tree)"
+    jmut "$t/edge/workers/cadence/wrangler.jsonc" 'c.env.staging.kv_namespaces[0].id = c.env.production.kv_namespaces[0].id'
+    when "the gate runs"
+    then_ "it fails: the id appears in two environments"
+    expect_finding "$t" shared-resource "0000000000000000000000000000c001"
+
+    given "Cadence's staging env with a production D1 database name"
+    t="$(tree)"
+    jmut "$t/edge/workers/cadence/wrangler.jsonc" 'c.env.staging.d1_databases[0].database_name = "polyphony-cadence-production"'
+    then_ "it fails: the name belongs to another environment"
+    expect_finding "$t" cross-env-binding "polyphony-cadence-production"
+
+    given "Cadence's staging env with a production R2 bucket"
+    t="$(tree)"
+    jmut "$t/edge/workers/cadence/wrangler.jsonc" 'c.env.staging.r2_buckets[0].bucket_name = "polyphony-cadence-production"'
+    expect_finding "$t" cross-env-binding "polyphony-cadence-production"
+
+    given "Cadence's staging env with a service binding to production's Fermata"
+    t="$(tree)"
+    jmut "$t/edge/workers/cadence/wrangler.jsonc" 'c.env.staging.services[0].service = "polyphony-fermata-production"'
+    expect_finding "$t" cross-env-binding "polyphony-fermata-production"
+
+    given "Cadence's production env with a service binding to a Worker outside Polyphony's names"
+    t="$(tree)"
+    jmut "$t/edge/workers/cadence/wrangler.jsonc" 'c.env.production.services[0].service = "billing"'
+    expect_finding "$t" cross-env-binding "billing"
+}
+
+given_a_resource_id_in_two_environments_across_two_workers_when_the_gate_runs_then_it_fails() {
+    local t
+    given "a Motif whose production KV id is Cadence's staging KV id"
+    t="$(tree)"
+    jmut "$t/edge/workers/motif-echo/wrangler.jsonc" '
+      c.kv_namespaces = [{ binding: "CACHE", id: "0000000000000000000000000000a777" }];
+      c.env.staging.kv_namespaces = [{ binding: "CACHE", id: "0000000000000000000000000000b777" }];
+      c.env.production.kv_namespaces = [{ binding: "CACHE", id: "0000000000000000000000000000b001" }];'
+    when "the gate runs over every Worker"
+    then_ "it fails and names the shared id"
+    expect_finding "$t" shared-resource "0000000000000000000000000000b001"
+
+    given "the local top level reusing a staging D1 id"
+    t="$(tree)"
+    jmut "$t/edge/workers/cadence/wrangler.jsonc" 'c.d1_databases[0].database_id = c.env.staging.d1_databases[0].database_id'
+    expect_finding "$t" shared-resource "00000000-0000-4000-8000-00000000b001"
+}
+
+given_a_worker_with_workers_dev_or_a_preview_url_on_when_the_gate_runs_then_it_fails() {
+    local t lvl
+    for lvl in top staging production; do
+        given "workers_dev true at the $lvl level"
+        t="$(tree)"
+        if [[ "$lvl" == top ]]; then
+            jmut "$t/edge/workers/cadence/wrangler.jsonc" 'c.workers_dev = true'
+        else
+            jmut "$t/edge/workers/cadence/wrangler.jsonc" "c.env.$lvl.workers_dev = true"
+        fi
+        then_ "the gate fails under workers-dev"
+        expect_finding "$t" workers-dev
+    done
+
+    given "workers_dev left out of staging (it would default to true with no routes, or keep a remote setting)"
+    t="$(tree)"
+    jmut "$t/edge/workers/motif-echo/wrangler.jsonc" 'delete c.env.staging.workers_dev'
+    expect_finding "$t" workers-dev
+
+    given "preview_urls left out at the top level (Wrangler would keep whatever is set remotely)"
+    t="$(tree)"
+    jmut "$t/edge/workers/cadence/wrangler.jsonc" 'delete c.preview_urls'
+    expect_finding "$t" preview-urls
+
+    given "preview_urls true in production"
+    t="$(tree)"
+    jmut "$t/edge/workers/cadence/wrangler.jsonc" 'c.env.production.preview_urls = true'
+    expect_finding "$t" preview-urls
+
+    given "a Worker Previews block"
+    t="$(tree)"
+    jmut "$t/edge/workers/cadence/wrangler.jsonc" 'c.previews = { vars: {} }'
+    expect_finding "$t" refused-key "previews"
+
+    given "a route that is a custom domain"
+    t="$(tree)"
+    jmut "$t/edge/workers/cadence/wrangler.jsonc" 'c.env.production.routes[0].custom_domain = true'
+    expect_finding "$t" route-shape "custom_domain"
+
+    given "a route that enables Previews"
+    t="$(tree)"
+    jmut "$t/edge/workers/cadence/wrangler.jsonc" 'c.env.staging.routes[0].previews_enabled = true'
+    expect_finding "$t" route-shape "previews_enabled"
+
+    given "a route given as a bare string"
+    t="$(tree)"
+    jmut "$t/edge/workers/cadence/wrangler.jsonc" 'c.env.staging.routes[0] = c.env.staging.routes[0].pattern'
+    expect_finding "$t" route-shape
+}
+
+given_a_deployed_binding_with_no_id_or_name_when_the_gate_runs_then_it_fails() {
+    local t
+    given "a staging KV binding with no id (Wrangler would create an unmanaged namespace on deploy)"
+    t="$(tree)"
+    jmut "$t/edge/workers/cadence/wrangler.jsonc" 'delete c.env.staging.kv_namespaces[0].id'
+    expect_finding "$t" binding-resource "env.staging.kv_namespaces[0]"
+
+    given "a production D1 binding with no database_id"
+    t="$(tree)"
+    jmut "$t/edge/workers/cadence/wrangler.jsonc" 'delete c.env.production.d1_databases[0].database_id'
+    expect_finding "$t" binding-resource "env.production.d1_databases[0]"
+
+    given "a production R2 binding with no bucket_name"
+    t="$(tree)"
+    jmut "$t/edge/workers/cadence/wrangler.jsonc" 'delete c.env.production.r2_buckets[0].bucket_name'
+    expect_finding "$t" binding-resource "env.production.r2_buckets[0]"
+}
+
+given_a_redirected_deploy_config_when_the_guard_or_the_gate_runs_then_it_refuses() {
+    local t
+    given "a .wrangler/deploy/config.json in the Worker's directory"
+    t="$(tree)"
+    mkdir -p "$t/edge/workers/cadence/.wrangler/deploy"
+    echo '{"configPath":"../../elsewhere.json"}' >"$t/edge/workers/cadence/.wrangler/deploy/config.json"
+    when "the guard runs a staging deploy"
+    then_ "it refuses"
+    expect_refused ".wrangler/deploy/config.json" "$t/edge/workers/cadence" deploy --env staging
+    then_ "and the gate fails too"
+    expect_finding "$t" wrangler-state ".wrangler/deploy"
+
+    given "a .wrangler/deploy/config.json in a parent of the Worker's directory"
+    t="$(tree)"
+    mkdir -p "$t/.wrangler/deploy"
+    echo '{"configPath":"elsewhere.json"}' >"$t/.wrangler/deploy/config.json"
+    then_ "the guard refuses"
+    expect_refused ".wrangler/deploy/config.json" "$t/edge/workers/cadence" deploy --env staging
+
+    given "a tracked file under a Worker's .wrangler/ directory"
+    t="$(tree)"
+    mkdir -p "$t/edge/workers/motif-echo/.wrangler/state"
+    echo x >"$t/edge/workers/motif-echo/.wrangler/state/note"
+    git -C "$t" init -q
+    git -C "$t" add -f -A
+    when "the gate runs"
+    then_ "it fails"
+    expect_finding "$t" wrangler-state "edge/workers/motif-echo/.wrangler/state/note"
+}
+
+given_a_wrangler_call_that_overrides_the_checked_config_when_it_goes_through_the_guard_then_it_is_refused() {
+    local t w
+    t="$(tree)"
+    w="$t/edge/workers/cadence"
+    given "the good Cadence Worker"
+    when "a call carries no --env, --env local, an unknown env or two --env"
+    expect_refused "--env" "$w" deploy
+    expect_refused "--env" "$w" deploy --env local
+    expect_refused "--env" "$w" deploy --env prod
+    expect_refused "--env" "$w" deploy --env staging --env production
+    expect_refused "--env" "$w" deploy -e staging --env=staging
+    then_ "each is refused before wrangler runs"
+    when "a call overrides the config, the directory, the name, routes, env files, the account or provisioning"
+    expect_refused "--config" "$w" deploy --env staging --config other.jsonc
+    expect_refused "-c" "$w" deploy --env staging -c other.jsonc
+    expect_refused "--config" "$w" deploy --env staging --config=other.jsonc
+    expect_refused "--cwd" "$w" deploy --env staging --cwd /tmp
+    expect_refused "--name" "$w" deploy --env staging --name polyphony-cadence-production
+    expect_refused "--routes" "$w" deploy --env staging --routes 'stephengilboy.com/*'
+    expect_refused "--route" "$w" deploy --env staging --route 'stephengilboy.com/*'
+    expect_refused "--env-file" "$w" deploy --env staging --env-file prod.env
+    expect_refused "--temporary" "$w" deploy --env staging --temporary
+    expect_refused "--x-provision" "$w" deploy --env staging --x-provision
+    expect_refused "--x-auto-create" "$w" deploy --env staging --x-auto-create
+    expect_refused "--var" "$w" deploy --env staging --var POLYPHONY_ENVIRONMENT:production
+    expect_refused "--keep-vars" "$w" deploy --env staging --keep-vars
+    then_ "each is refused"
+    when "the call is a Preview, remote dev, a positional that names another Worker, or a command outside the list"
+    expect_refused "preview" "$w" preview --env staging
+    expect_refused "dev --remote" "$w" dev --remote --env staging
+    expect_refused "dev" "$w" dev --env staging
+    expect_refused "tail" "$w" tail polyphony-cadence-production --env staging
+    expect_refused "not allowed" "$w" kv namespace create --env staging
+    expect_refused "not allowed" "$w" d1 execute DB --env staging --remote
+    expect_refused "not allowed" "$w" whoami --env staging
+    expect_refused '"--" is not allowed' "$w" deploy --env staging -- --env production
+    then_ "each is refused"
+}
+
+given_cloudflare_env_set_when_a_call_goes_through_the_guard_then_it_is_refused() {
+    local t
+    t="$(tree)"
+    given "CLOUDFLARE_ENV=production in the environment of a staging deploy"
+    GUARD_ENV="CLOUDFLARE_ENV=production" expect_refused "CLOUDFLARE_ENV" "$t/edge/workers/cadence" deploy --env staging
+    given "CLOUDFLARE_ENV set but empty"
+    GUARD_ENV="CLOUDFLARE_ENV=" expect_refused "CLOUDFLARE_ENV" "$t/edge/workers/cadence" deploy --env staging
+    then_ "both are refused (Wrangler would use it whenever --env is missing)"
+}
+
+given_an_env_file_beside_the_worker_when_a_deployed_call_goes_through_the_guard_then_it_is_refused() {
+    local t f
+    for f in .env .env.production .dev.vars .dev.vars.staging; do
+        t="$(tree)"
+        given "a $f file in Cadence's directory"
+        echo "CLOUDFLARE_ENV=production" >"$t/edge/workers/cadence/$f"
+        then_ "a staging deploy is refused"
+        expect_refused "$f" "$t/edge/workers/cadence" deploy --env staging
+    done
+}
+
+given_a_malformed_or_unconventional_config_when_the_gate_runs_then_it_fails() {
+    local t
+    given "a duplicated workers_dev key (false, then true)"
+    t="$(tree)"
+    sed -i '0,/"workers_dev": false,/s//"workers_dev": false,\n  "workers_dev": true,/' "$t/edge/workers/motif-echo/wrangler.jsonc"
+    [[ "$(grep -c '"workers_dev"' "$t/edge/workers/motif-echo/wrangler.jsonc")" == 4 ]] || fail "fixture mutation did not apply"
+    expect_finding "$t" unreadable-config "duplicate key"
+
+    given "a wrangler.toml beside wrangler.jsonc"
+    t="$(tree)"
+    echo 'name = "polyphony-cadence-production"' >"$t/edge/workers/cadence/wrangler.toml"
+    expect_finding "$t" other-config-format "wrangler.toml"
+
+    given "a wrangler.json instead of wrangler.jsonc"
+    t="$(tree)"
+    mv "$t/edge/workers/motif-echo/wrangler.jsonc" "$t/edge/workers/motif-echo/wrangler.json"
+    expect_finding "$t" other-config-format "wrangler.json"
+    expect_finding "$t" missing-config
+
+    given "an account_id (D-06)"
+    t="$(tree)"
+    jmut "$t/edge/workers/cadence/wrangler.jsonc" 'c.account_id = "0000000000000000000000000000dead"'
+    expect_finding "$t" refused-key "account_id"
+
+    local key
+    for key in ratelimits ai assets send_email unsafe tail_consumers; do
+        given "a $key key outside the conventions' allowlist"
+        t="$(tree)"
+        jmut "$t/edge/workers/cadence/wrangler.jsonc" "c.env.staging.$key = []"
+        then_ "the finding points to the conventions"
+        expect_finding "$t" unknown-key "env.staging.$key"
+        expect_finding "$t" unknown-key "README.md"
+    done
+
+    given "a queue consumer (not in the conventions yet)"
+    t="$(tree)"
+    jmut "$t/edge/workers/motif-echo/wrangler.jsonc" 'c.queues = { consumers: [{ queue: "polyphony-motif-echo-local" }] }'
+    expect_finding "$t" unknown-key "queues.consumers"
+
+    given "a service binding that picks an environment of the target"
+    t="$(tree)"
+    jmut "$t/edge/workers/cadence/wrangler.jsonc" 'c.env.staging.services[0].environment = "production"'
+    expect_finding "$t" service-environment
+
+    given "an unreadable file (trailing text after the value)"
+    t="$(tree)"
+    echo '}' >>"$t/edge/workers/cadence/wrangler.jsonc"
+    expect_finding "$t" unreadable-config
+}
+
+given_a_local_binding_that_reaches_a_deployed_resource_when_the_gate_runs_then_it_fails() {
+    local t
+    given "a top-level KV binding marked remote"
+    t="$(tree)"
+    jmut "$t/edge/workers/cadence/wrangler.jsonc" 'c.kv_namespaces[0].remote = true'
+    expect_finding "$t" refused-key "remote"
+
+    given "a preview_id on a KV binding"
+    t="$(tree)"
+    jmut "$t/edge/workers/cadence/wrangler.jsonc" 'c.kv_namespaces[0].preview_id = "0000000000000000000000000000c001"'
+    expect_finding "$t" refused-key "preview_id"
+
+    given "a preview_database_id on a D1 binding"
+    t="$(tree)"
+    jmut "$t/edge/workers/cadence/wrangler.jsonc" 'c.env.staging.d1_databases[0].preview_database_id = "x"'
+    expect_finding "$t" refused-key "preview_database_id"
+
+    given "a preview_bucket_name on an R2 binding"
+    t="$(tree)"
+    jmut "$t/edge/workers/cadence/wrangler.jsonc" 'c.r2_buckets[0].preview_bucket_name = "polyphony-cadence-production"'
+    expect_finding "$t" refused-key "preview_bucket_name"
+
+    given "a local service binding to a staging Worker"
+    t="$(tree)"
+    jmut "$t/edge/workers/cadence/wrangler.jsonc" 'c.services[0].service = "polyphony-fermata-staging"'
+    expect_finding "$t" cross-env-binding "polyphony-fermata-staging"
+}
+
+# ---------------------------------------------------------- acceptance
+
+given_the_good_fixture_tree_when_the_gate_runs_then_it_passes() {
+    given "Cadence (routes, KV, D1, R2, a service), Overture (five routes, JSONC, PublicChat) and a Motif (none)"
+    when "the checker runs"
+    then_ "it passes"
+    expect_clean "$GOOD"
+}
+
+given_the_top_level_when_it_is_not_local_only_then_the_gate_fails() {
+    local t
+    given "a top level named for production"
+    t="$(tree)"
+    jmut "$t/edge/workers/cadence/wrangler.jsonc" 'c.name = "polyphony-cadence-production"'
+    expect_finding "$t" worker-name "polyphony-cadence-local"
+
+    given "a top level with routes"
+    t="$(tree)"
+    jmut "$t/edge/workers/cadence/wrangler.jsonc" 'c.routes = c.env.production.routes'
+    expect_finding "$t" local-routes
+
+    given "a top level whose POLYPHONY_ENVIRONMENT says staging"
+    t="$(tree)"
+    jmut "$t/edge/workers/cadence/wrangler.jsonc" 'c.vars.POLYPHONY_ENVIRONMENT = "staging"'
+    expect_finding "$t" environment-var
+
+    given "a production env with no POLYPHONY_ENVIRONMENT"
+    t="$(tree)"
+    jmut "$t/edge/workers/motif-echo/wrangler.jsonc" 'delete c.env.production.vars'
+    expect_finding "$t" environment-var "env.production"
+}
+
+given_an_env_that_does_not_set_its_own_name_when_the_gate_runs_then_it_fails() {
+    local t
+    given "a staging env with no name (it would deploy as polyphony-cadence-local-staging)"
+    t="$(tree)"
+    jmut "$t/edge/workers/cadence/wrangler.jsonc" 'delete c.env.staging.name'
+    expect_finding "$t" worker-name "polyphony-cadence-staging"
+
+    given "a staging env named for production"
+    t="$(tree)"
+    jmut "$t/edge/workers/cadence/wrangler.jsonc" 'c.env.staging.name = "polyphony-cadence-production"'
+    expect_finding "$t" worker-name "env.staging"
+
+    given "a production env missing"
+    t="$(tree)"
+    jmut "$t/edge/workers/motif-echo/wrangler.jsonc" 'delete c.env.production'
+    expect_finding "$t" missing-env "production"
+
+    given "a third env"
+    t="$(tree)"
+    jmut "$t/edge/workers/motif-echo/wrangler.jsonc" 'c.env.preview = c.env.staging'
+    expect_finding "$t" unknown-env "preview"
+}
+
+given_the_route_table_when_an_env_routes_differ_from_it_then_the_gate_fails() {
+    local t f
+    given "a Motif with a route (Motifs have no public route, D-02)"
+    t="$(tree)"
+    jmut "$t/edge/workers/motif-echo/wrangler.jsonc" 'c.env.production.routes = [{ pattern: "stephengilboy.com/echo*", zone_name: "stephengilboy.com" }]'
+    expect_finding "$t" route-table "stephengilboy.com/echo*"
+
+    given "a staging route on the production host"
+    t="$(tree)"
+    jmut "$t/edge/workers/cadence/wrangler.jsonc" 'c.env.staging.routes[0].pattern = "stephengilboy.com/mcp*"'
+    expect_finding "$t" route-table "staging.stephengilboy.com/mcp*"
+
+    given "a production env missing one of Cadence's routes"
+    t="$(tree)"
+    jmut "$t/edge/workers/cadence/wrangler.jsonc" 'c.env.production.routes.pop()'
+    expect_finding "$t" route-table "oauth-protected-resource"
+
+    given "routes listed in another order"
+    t="$(tree)"
+    jmut "$t/edge/workers/cadence/wrangler.jsonc" 'c.env.production.routes.reverse()'
+    then_ "the order doesn't matter"
+    expect_clean "$t"
+
+    f="edge/workers/overture/wrangler.jsonc"
+    given "Overture's exact home page route widened to the whole host"
+    t="$(tree)"
+    sed -i 's#"staging.stephengilboy.com/"#"staging.stephengilboy.com/*"#' "$t/$f"
+    grep -Fq '"staging.stephengilboy.com/*"' "$t/$f" || fail "fixture mutation did not apply"
+    expect_finding "$t" whole-host-route "staging.stephengilboy.com/*"
+
+    given "a stray whole-host route added to Cadence in production"
+    t="$(tree)"
+    jmut "$t/edge/workers/cadence/wrangler.jsonc" 'c.env.production.routes.push({ pattern: "stephengilboy.com/*", zone_name: "stephengilboy.com" })'
+    expect_finding "$t" whole-host-route "stephengilboy.com/*"
+
+    given "Overture's /connect* prefix route written as an exact /connect"
+    t="$(tree)"
+    sed -i 's#"stephengilboy.com/connect\*"#"stephengilboy.com/connect"#' "$t/$f"
+    grep -Fq '"stephengilboy.com/connect"' "$t/$f" || fail "fixture mutation did not apply"
+    expect_finding "$t" route-table "stephengilboy.com/connect*"
+
+    given "a route on another zone"
+    t="$(tree)"
+    jmut "$t/edge/workers/cadence/wrangler.jsonc" 'c.env.production.routes[0].zone_name = "example.com"'
+    expect_finding "$t" route-table
+}
+
+given_overture_s_service_binding_when_its_entrypoint_or_target_is_wrong_then_the_gate_fails() {
+    local t f="edge/workers/overture/wrangler.jsonc"
+    given "an entrypoint that isn't an identifier"
+    t="$(tree)"
+    sed -i '0,/"entrypoint": "PublicChat"/s//"entrypoint": "public-chat"/' "$t/$f"
+    expect_finding "$t" service-entrypoint "public-chat"
+
+    given "a staging PublicChat binding to production's Cadence"
+    t="$(tree)"
+    sed -i 's#"service": "polyphony-cadence-staging"#"service": "polyphony-cadence-production"#' "$t/$f"
+    grep -Fq '"service": "polyphony-cadence-production", "entrypoint": "PublicChat"' "$t/$f" || fail "fixture mutation did not apply"
+    then_ "the entrypoint doesn't relax the cross-environment rule"
+    expect_finding "$t" cross-env-binding "polyphony-cadence-production"
+}
+
+given_binding_names_that_differ_between_envs_when_the_gate_runs_then_it_fails() {
+    local t
+    given "a KV binding production has and staging doesn't (bindings are not inherited)"
+    t="$(tree)"
+    jmut "$t/edge/workers/cadence/wrangler.jsonc" 'c.env.staging.kv_namespaces = []'
+    expect_finding "$t" binding-names "REGISTRY"
+
+    given "a binding renamed in production"
+    t="$(tree)"
+    jmut "$t/edge/workers/cadence/wrangler.jsonc" 'c.env.production.r2_buckets[0].binding = "FILES"'
+    expect_finding "$t" binding-names "FILES"
+}
+
+given_a_worker_directory_that_breaks_the_naming_rules_when_the_gate_runs_then_it_fails() {
+    local t
+    given "a Worker directory whose name isn't a component name"
+    t="$(tree)"
+    cp -R "$t/edge/workers/motif-echo" "$t/edge/workers/Motif_Two"
+    expect_finding "$t" component-name "Motif_Two"
+
+    given "a Worker directory with no wrangler.jsonc"
+    t="$(tree)"
+    mkdir -p "$t/edge/workers/fermata/src"
+    expect_finding "$t" missing-config "fermata"
+}
+
+given_several_problems_when_the_gate_runs_then_every_one_is_reported() {
+    local t out
+    given "two Workers with one problem each"
+    t="$(tree)"
+    jmut "$t/edge/workers/cadence/wrangler.jsonc" 'c.workers_dev = true'
+    jmut "$t/edge/workers/motif-echo/wrangler.jsonc" 'c.env.staging.preview_urls = true'
+    when "the checker runs"
+    out="$(node "$CHECKER" "$t" 2>&1)" && fail "the check passed"
+    then_ "it reports both, not only the first"
+    grep -Fq "[workers-dev]" <<<"$out" || fail "missing workers-dev"
+    grep -Fq "[preview-urls]" <<<"$out" || fail "missing preview-urls"
+}
+
+given_a_good_call_when_it_goes_through_the_guard_then_wrangler_runs_with_the_checked_config_and_provisioning_off() {
+    local t w expected
+    t="$(tree)"
+    w="$t/edge/workers/cadence"
+    given "the good Cadence Worker and a staging deploy"
+    guard "$w" deploy --env staging --tag abc123
+    ((GUARD_RC == 0)) || { say "$GUARD_OUT"; fail "the guard refused a good call"; }
+    then_ "pnpm runs wrangler from edge/ with --config, provisioning off and --strict"
+    expected="$(printf '%s\n' "cwd=$t/edge" exec wrangler deploy --env staging --tag abc123 \
+        --config "$w/wrangler.jsonc" --no-x-provision --no-x-auto-create --strict)"
+    [[ "$(cat "$FAKE_PNPM_LOG")" == "$expected" ]] || { say "got:"; say "$(cat "$FAKE_PNPM_LOG")"; fail "unexpected wrangler call"; }
+
+    given "the other spellings of --env"
+    guard "$w" versions upload -e=production
+    ((GUARD_RC == 0)) || { say "$GUARD_OUT"; fail "-e=production refused"; }
+    expected="$(printf '%s\n' "cwd=$t/edge" exec wrangler versions upload --env production \
+        --config "$w/wrangler.jsonc" --no-x-provision --no-x-auto-create)"
+    [[ "$(cat "$FAKE_PNPM_LOG")" == "$expected" ]] || { say "$(cat "$FAKE_PNPM_LOG")"; fail "unexpected wrangler call for versions upload"; }
+    guard "$w" secret put SIGNING_KEY -e production
+    ((GUARD_RC == 0)) || { say "$GUARD_OUT"; fail "-e production refused"; }
+    guard "$w" d1 migrations apply DB --env=staging --remote
+    ((GUARD_RC == 0)) || { say "$GUARD_OUT"; fail "d1 migrations apply refused"; }
+    guard "$w" tail --env production --format json
+    ((GUARD_RC == 0)) || { say "$GUARD_OUT"; fail "tail refused"; }
+
+    given "wrangler fails"
+    FAKE_PNPM_EXIT=3 guard "$w" deploy --env production
+    then_ "the guard passes its exit code through"
+    ((GUARD_RC == 3)) || fail "exit code $GUARD_RC, expected 3"
+}
+
+given_a_tree_that_fails_the_check_when_a_call_goes_through_the_guard_then_it_is_refused() {
+    local t
+    given "a Worker tree where Cadence's staging env binds production's bucket"
+    t="$(tree)"
+    jmut "$t/edge/workers/cadence/wrangler.jsonc" 'c.env.staging.r2_buckets[0].bucket_name = "polyphony-cadence-production"'
+    when "a staging deploy goes through the guard"
+    then_ "it is refused with the checker's finding"
+    expect_refused "cross-env-binding" "$t/edge/workers/cadence" deploy --env staging
+
+    given "a directory that isn't edge/workers/<component>"
+    t="$(tree)"
+    expect_refused "edge/workers" "$t/edge" deploy --env staging
+}
+
+given_the_entry_script_when_it_runs_then_it_exits_0_on_pass_and_1_on_fail() {
+    local t rc
+    given "the good fixture tree"
+    "$ENTRY" "$GOOD" >/dev/null || fail "check.sh failed on the good tree"
+    given "a bad tree"
+    t="$(tree)"
+    jmut "$t/edge/workers/cadence/wrangler.jsonc" 'c.workers_dev = true'
+    set +e
+    "$ENTRY" "$t" >/dev/null 2>&1
+    rc=$?
+    set -e
+    ((rc == 1)) || fail "check.sh exited $rc on a bad tree, expected 1"
+    given "a tree with no Workers"
+    mkdir -p "$SCRATCH/empty/edge"
+    grep -Fq "nothing to check" <<<"$("$ENTRY" "$SCRATCH/empty")" || fail "no 'nothing to check'"
+}
+
+given_the_real_edge_workers_tree_when_the_gate_runs_then_it_passes() {
+    given "the repository as it is"
+    when "development/scripts/environments/check.sh runs with no arguments"
+    then_ "it passes, so the first Worker story inherits the check"
+    "$ENTRY" || fail "the real tree fails the environment check"
+}
+
+given_jsonc_text_when_the_reader_reads_it_then_it_accepts_only_comments_and_trailing_commas() {
+    given "the strict JSONC reader"
+    node - "$ENVDIR/lib/jsonc.mjs" <<'JS' || fail "jsonc cases failed"
+const { readJsonc } = await import(process.argv[2]);
+const ok = [
+  ['{"a": 1}', { a: 1 }],
+  ['// c\n{"a": [1, 2,], /* x */ "b": {"c": "//not a comment",},}\n', { a: [1, 2], b: { c: "//not a comment" } }],
+  ['{"a": "x\\"y"}', { a: 'x"y' }],
+  ['[]', []],
+];
+const bad = [
+  ['{"a": 1, "a": 2}', "duplicate key"],
+  ['{"a": {"b": 1, "b": 1}}', "duplicate key"],
+  ['﻿{"a": 1}', "BOM"],
+  ['{"a": 1} x', "after the value"],
+  ['{"a": 1}}', "after the value"],
+  ['{"a": NaN}', ""],
+  ["{'a': 1}", ""],
+  ['{"a": 1 /* open', ""],
+  ['{,}', ""],
+  ['[1,,]', ""],
+  ['{"a": 0x10}', ""],
+  ['', ""],
+];
+let failed = 0;
+for (const [text, want] of ok) {
+  const r = readJsonc(text);
+  if (!r.ok || JSON.stringify(r.value) !== JSON.stringify(want)) { console.log("    should read:", JSON.stringify(text), r); failed++; }
+}
+for (const [text, why] of bad) {
+  const r = readJsonc(text);
+  if (r.ok || (why && !String(r.error).includes(why))) { console.log("    should refuse:", JSON.stringify(text), why, r); failed++; }
+}
+process.exit(failed ? 1 : 0);
+JS
+    then_ "comments and trailing commas read; duplicates, a BOM, trailing text and non-JSON values are refused"
+}
+
+# ---------------------------------------------------------------------------
+
+scenarios=(
+    given_a_staging_env_that_binds_a_production_resource_when_the_gate_runs_then_it_fails
+    given_a_resource_id_in_two_environments_across_two_workers_when_the_gate_runs_then_it_fails
+    given_a_worker_with_workers_dev_or_a_preview_url_on_when_the_gate_runs_then_it_fails
+    given_a_deployed_binding_with_no_id_or_name_when_the_gate_runs_then_it_fails
+    given_a_redirected_deploy_config_when_the_guard_or_the_gate_runs_then_it_refuses
+    given_a_wrangler_call_that_overrides_the_checked_config_when_it_goes_through_the_guard_then_it_is_refused
+    given_cloudflare_env_set_when_a_call_goes_through_the_guard_then_it_is_refused
+    given_an_env_file_beside_the_worker_when_a_deployed_call_goes_through_the_guard_then_it_is_refused
+    given_a_malformed_or_unconventional_config_when_the_gate_runs_then_it_fails
+    given_a_local_binding_that_reaches_a_deployed_resource_when_the_gate_runs_then_it_fails
+    given_the_good_fixture_tree_when_the_gate_runs_then_it_passes
+    given_the_top_level_when_it_is_not_local_only_then_the_gate_fails
+    given_an_env_that_does_not_set_its_own_name_when_the_gate_runs_then_it_fails
+    given_the_route_table_when_an_env_routes_differ_from_it_then_the_gate_fails
+    given_overture_s_service_binding_when_its_entrypoint_or_target_is_wrong_then_the_gate_fails
+    given_binding_names_that_differ_between_envs_when_the_gate_runs_then_it_fails
+    given_a_worker_directory_that_breaks_the_naming_rules_when_the_gate_runs_then_it_fails
+    given_several_problems_when_the_gate_runs_then_every_one_is_reported
+    given_a_good_call_when_it_goes_through_the_guard_then_wrangler_runs_with_the_checked_config_and_provisioning_off
+    given_a_tree_that_fails_the_check_when_a_call_goes_through_the_guard_then_it_is_refused
+    given_the_entry_script_when_it_runs_then_it_exits_0_on_pass_and_1_on_fail
+    given_the_real_edge_workers_tree_when_the_gate_runs_then_it_passes
+    given_jsonc_text_when_the_reader_reads_it_then_it_accepts_only_comments_and_trailing_commas
+)
+(($# > 0)) && scenarios=("$@")
+
+for s in "${scenarios[@]}"; do
+    echo "scenario: $s"
+    if (set -e; "$s"); then
+        echo "  ok"
+        passed=$((passed + 1))
+    else
+        echo "  FAILED"
+        failed=$((failed + 1))
+        failures+=("$s")
+    fi
+done
+
+echo
+echo "environments: $passed passed, $failed failed"
+((failed == 0)) || { printf '  %s\n' "${failures[@]}"; exit 1; }

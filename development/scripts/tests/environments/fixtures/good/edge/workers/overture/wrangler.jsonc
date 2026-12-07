@@ -1,0 +1,43 @@
+// Overture: the public site (D-80). JSONC on purpose: comments and trailing
+// commas are what the strict reader must accept.
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "polyphony-overture-local",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-30",
+  "workers_dev": false, // the routed host is the only way in
+  "preview_urls": false,
+  "vars": { "POLYPHONY_ENVIRONMENT": "local" },
+  /* D-82: the chat calls Cadence's PublicChat entrypoint. */
+  "services": [{ "binding": "CADENCE", "service": "polyphony-cadence-local", "entrypoint": "PublicChat" }],
+  "env": {
+    "staging": {
+      "name": "polyphony-overture-staging",
+      "workers_dev": false,
+      "preview_urls": false,
+      "routes": [
+        { "pattern": "staging.stephengilboy.com/connect*", "zone_name": "stephengilboy.com" },
+        { "pattern": "staging.stephengilboy.com/chat*", "zone_name": "stephengilboy.com" },
+        { "pattern": "staging.stephengilboy.com/", "zone_name": "stephengilboy.com" },
+        { "pattern": "staging.stephengilboy.com/llms.txt", "zone_name": "stephengilboy.com" },
+        { "pattern": "staging.stephengilboy.com/.well-known/ai-catalog.json", "zone_name": "stephengilboy.com" },
+      ],
+      "vars": { "POLYPHONY_ENVIRONMENT": "staging" },
+      "services": [{ "binding": "CADENCE", "service": "polyphony-cadence-staging", "entrypoint": "PublicChat" }],
+    },
+    "production": {
+      "name": "polyphony-overture-production",
+      "workers_dev": false,
+      "preview_urls": false,
+      "routes": [
+        { "pattern": "stephengilboy.com/connect*", "zone_name": "stephengilboy.com" },
+        { "pattern": "stephengilboy.com/chat*", "zone_name": "stephengilboy.com" },
+        { "pattern": "stephengilboy.com/", "zone_name": "stephengilboy.com" },
+        { "pattern": "stephengilboy.com/llms.txt", "zone_name": "stephengilboy.com" },
+        { "pattern": "stephengilboy.com/.well-known/ai-catalog.json", "zone_name": "stephengilboy.com" },
+      ],
+      "vars": { "POLYPHONY_ENVIRONMENT": "production" },
+      "services": [{ "binding": "CADENCE", "service": "polyphony-cadence-production", "entrypoint": "PublicChat" }],
+    },
+  },
+}
