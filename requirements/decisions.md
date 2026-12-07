@@ -379,7 +379,7 @@ The first view is Cadence's own Motif status view (`cadence.motifs`), so the reg
 
 ## 2026-12-07 routes
 
-### D-44 Polyphony's route table: prefix routes, and each Worker refuses what it doesn't own [PROPOSED 2026-12-07; amends D-14's patterns, keeps its intent; closes OQ-08]
+### D-44 Polyphony's route table: prefix routes, and each Worker refuses what it doesn't own [PROPOSED 2026-12-07; amends D-14's patterns, keeps its intent; amends D-47's list of asserted zone settings (Always Use HTTPS is read, not asserted); closes OQ-08]
 INFRA-0001's run (2026-12-07, `infra/spikes/route-precedence/FINDING.md`) confirmed that a Workers route wins over a Custom Domain on the same host, that a more specific route wins over `HOST/*`, and that both hold for every pattern below. Polyphony's Workers can therefore own their paths on the apex once it has a proxied record, and `mcp.stephengilboy.com` is not needed.
 - **Routes.** One table, with the host as its only variable (D-46: `stephengilboy.com` for production, `staging.stephengilboy.com` for staging):
 
