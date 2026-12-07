@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# A stand-in for tofu in the infra suite (INFRA-0002): records each call in
+# $STUB_LOG and answers from the environment, so plan, drift and apply are
+# tested without an account.
+#   STUB_PLAN_JSON  file `show -json` prints
+#   STUB_PLAN_RC    exit code of `plan` (0 no changes, 2 changes, 1 error)
+#   STUB_PLAN_ERR   text `plan` prints on stderr
+set -euo pipefail
+printf '%s\n' "$*" >>"${STUB_LOG:?}"
+args=("$@")
+[[ "${args[0]:-}" == -chdir=* ]] && args=("${args[@]:1}")
+case "${args[0]:-}" in
+    init) echo "stub init" ;;
+    plan)
+        for a in "${args[@]}"; do [[ "$a" == -out=* ]] && printf 'stub plan\n' >"${a#-out=}"; done
+        [[ -n "${STUB_PLAN_ERR:-}" ]] && printf '%s\n' "$STUB_PLAN_ERR" >&2
+        exit "${STUB_PLAN_RC:-0}"
+        ;;
+    show) cat "${STUB_PLAN_JSON:?}" ;;
+    apply) echo "stub apply" ;;
+    *) echo "stub tofu: unexpected $*" >&2; exit 1 ;;
+esac

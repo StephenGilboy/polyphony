@@ -31,5 +31,8 @@ tasks:
 ## Intent
 Give the Antiphon Worker its rules through one narrow, typed door, so no rule of the switchboard is ever written in TypeScript.
 
+## Notes
+- From ANT-0001's build: the Message wire shape is flat (Field ids beside the Message's own keys, money ranges as dotted keys); `check_suggestion` returns a `Triage` value (Suggested, or Untriaged with why), not an option.
+
 ## Out of scope
 Anything with IO.

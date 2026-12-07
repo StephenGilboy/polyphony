@@ -8,7 +8,7 @@ Each term belongs to a bounded context (D-31): Contract (Counterpoint), Gateway 
 
 | Term | Code identifier | Meaning |
 | --- | --- | --- |
-| **Polyphony** | repo `polyphony` | The public open-source monorepo. Holds Cadence, Fermata, Counterpoint, Overture and the public Motifs. |
+| **Polyphony** | repo `polyphony` | The public, source-available monorepo (D-130). Holds Cadence, Fermata, Counterpoint, Overture and the public Motifs. |
 | **Cadence** | Worker `cadence` | The gateway. The only public MCP endpoint. Validates the access token with Fermata, lists only the tools the token's scopes allow, and forwards each tool call to a Motif over a service binding with signed Scope claims. |
 | **Fermata** | Worker `fermata` | The authorization server. Runs the email sign-in, issues and refreshes tokens, expires and revokes Grants, and records last-used times. (First sketched as "revocation" only; it owns the whole token lifecycle, see D-08.) |
 | **Counterpoint** | crate `counterpoint`, npm `@polyphony/counterpoint` | The contract between Cadence and Motifs, and every access rule: Tool manifests, Scopes, Scope claims, visibility, routing, claim checks and grantable Scopes (D-24). Versioned with semver; private Motifs pin a version. |
@@ -92,7 +92,7 @@ Each term belongs to a bounded context (D-31): Contract (Counterpoint), Gateway 
 | **Visibility** | `Visibility` | Whether a Board is public (any Visitor may read its Public view) or private (only its owner sees it). New Boards are private. |
 | **Public view** | `BoardView::Public` | What a Visitor sees of a public Board: Rubric, Ranking and Explanations, never Option notes. |
 | **Try-your-own** | `arpeggio.rank` | Ranking a Rubric and Options the caller sends in the call. Nothing is stored. |
-| **Open-source line** | `ABOUT` | The fixed sentence and repository link on every public answer (D-75). |
+| **Source line** | `ABOUT` | The fixed sentence and repository link on every public answer (D-75, worded by D-130). |
 
 ## Site
 
@@ -108,6 +108,9 @@ Overture's words (D-31, D-80 to D-89).
 | **PublicChat** | `PublicChat` | Cadence's RPC entrypoint for Overture, whose Scope set is always the Public scope (D-82). |
 | **Model list** | `MODEL_LIST` | The models the chat offers: callable Workers AI models and disabled entries for other providers (D-85). |
 | **Daily cap** | `DailyCap` | The per-model limit on chat requests and tokens per day, held in a Durable Object counter (D-29, D-83). |
+| **Page registry** | `pageRegistry` | The list a Worker exports of every HTML page and view it serves, each marked page or view, with its title and sample page models, so the a11y testkit checks each one; a page left out fails the gate (D-121). |
+| **Announcement** | | Something a screen reader says because a live region changed. The chat makes one per Tool call and per finished paragraph, never per token (D-122). |
+| **Focus indicator** | | The one outline style that shows which control has keyboard focus, from tokens, meeting WCAG 2.4.13 and 1.4.11 (D-124). |
 
 ## Contact
 
@@ -122,10 +125,10 @@ Overture's words (D-31, D-80 to D-89).
 | **Acknowledgement** | `ACK` | The fixed answer to a send: delivered, its reference, a person reads every Message, no reply time promised (D-104). |
 | **Reply contact** | `ReplyContact` | How the sender asks to be answered: an email address or an https link they chose to share. Unverified. Antiphon never sends to it (D-95). |
 | **Triage** | `Triage`, `TriageSuggestion` | Working out a Message's Category, Tags, suggested Priority, spam likelihood and machine summary. The model suggests; `antiphon-core` decides (D-93). |
-| **Untriaged** | `TriageState::Untriaged` | A Message whose Triage failed or wasn't run (cap reached, schema miss). Delivered at Normal. |
+| **Untriaged** | `TriageState::Untriaged` | A Message whose Triage failed or wasn't run (cap reached, schema miss). Starts at Normal; a met Fit hint can raise it, never above the cap. |
 | **Category** | `Category` | What kind of Message it is, from the Owner's Vocabulary. One per Message. Each has its own Intake form and Closing line (D-100). |
 | **Intake form** | `IntakeForm` | A Category's Fields: what Antiphon asks for once it knows the reason. Defined by the Owner, checked in Rust, never in the repo (D-100). |
-| **Field** | `Field`, `FieldId` | One question on an Intake form: label, Field kind, required or not, a one-line hint. |
+| **Field** | `Field`, `FieldId` | One question on an Intake form: label, Field kind, required or not, one line of help text. |
 | **Field kind** | `FieldKind` | The closed set of answer types a Field may take, each a flat primitive MCP form elicitation can render: short text, long text, whole number, money range, date, choice, several choices, https link, yes or no. |
 | **Answers** | `Answers` | A Message's checked values, Field id to value, with the form revision they were given against. |
 | **Closing line** | `ClosingLine` | The Owner's fixed sentence per Category, returned with the Acknowledgement, e.g. "If it's a good fit, Stephen will be in touch." |
@@ -133,13 +136,13 @@ Overture's words (D-31, D-80 to D-89).
 | **Tag** | `Tag` | A finer label from the Owner's Vocabulary. A few per Message. |
 | **Vocabulary** | `Vocabulary` | The Owner's Categories (each with a default Priority suggestion, an Intake form, a Closing line and Fit hints) and Tags; set through his Tools, never in the repo (D-98, D-100). |
 | **Priority** | `Priority` | Urgent, High, Normal or Low, plus Spam. Decides how soon the Owner hears. The Priority in effect is the suggestion after the caps (D-93). |
-| **Priority cap** | `priority_cap` | The highest Priority a Message can have given facts Triage can't change: Known, Recognised or Blocked sender, chat, flood mode. Nothing lifts a Priority above it. |
+| **Priority cap** | `priority_cap` | The highest Priority a Message can have given facts Triage can't change: a Known, Recognised, first-time or Blocked sender, or a chat sender (D-102). Nothing lifts a Priority above it. |
 | **Known sender** | `KnownSender` | A Subject the Owner has marked as someone he knows; only their Messages can be Urgent. |
 | **Recognised sender** | `RecognisedSender` | A verified Subject one of whose earlier Messages the Owner marked handled. Their Messages can be High. |
 | **Chat model Scope set** | `ScopeSet::chat_model()` | The Public scope set minus every Scope that allows a write; what Overture's chat model can list and call (D-91). |
 | **Blocked sender** | `BlockedSender` | A Subject the Owner has blocked. Their Messages are accepted with the same answer and stored as Spam. |
 | **Notification** | `Notification` | One email to the Owner about one Message, or a Digest. Recorded so it is sent at most once. |
-| **Digest** | `Digest` | One daily email listing the Normal Messages since the last one. |
+| **Digest** | `Digest` | One daily email listing the Normal Messages since the last one, and in flood mode or past the Urgent daily cap the High and Urgent ones too. Never Low or Spam. |
 | **Flood mode** | `FloodMode` | The state when Messages arrive faster than a threshold: no per-Message emails, one flood alert, Digests only (D-97). |
 | **Handled** | `MessageState::Handled` | The Owner has dealt with a Message. Starts its retention clock (D-99). A sender sees received, read or handled. |
 
@@ -171,7 +174,7 @@ Fugue's words (D-110 to D-119).
 | **Muted sender** | `MutedSender` | A Subject (or, for chat and web visitors, a chat session) whose Responses are dropped without a model call, after repeated drops or by Stephen's choice. They get the same answer as everyone. |
 | **Feature** | `fugue.feature` | Stephen's choice to show a consenting Response publicly under its Post. Undone by unfeature. |
 | **Feed cursor** | `FeedCursor` | An opaque signed position an agent keeps so `fugue.latest` returns only what is new since (D-116). |
-| **Content licence** | `CONTENT_LICENCE` | CC BY-NC 4.0, carried by every public answer, page and feed (D-119). |
+| **Content licence** | `CONTENT_LICENCE` | CC BY-NC-SA 4.0, carried by every public answer, page and feed (D-119, amended by D-130). |
 
 ## Process
 
@@ -185,3 +188,5 @@ Fugue's words (D-110 to D-119).
 | **Squash commit** | The one commit a PR becomes on `main`, with a message from `development/merge-message-template.md` (D-43). |
 | **Wave** | Stories with no unmet dependencies, built in parallel. |
 | **Gate** | `development/scripts/check.sh`. Green gate or no merge. |
+| **a11y testkit** | `edge/packages/a11y-testkit`: the shared Playwright, axe and screen reader checks that prove D-120's bar for every registered page and view (D-121). |
+| **Accessibility pass** | The Reviewer's check of what tools can't judge, from `development/review/accessibility.md` (D-125). |

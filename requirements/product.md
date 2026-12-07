@@ -50,7 +50,7 @@ The goal is **robust, scalable, secure apps built fast with AI while staying cor
 | **No secrets or personal data in the repo** | Keys, the Owner's email, rate-limit numbers and Tonic's private notes live in secrets or private storage. | Gate runs a secret scan; a test fails if `wrangler.jsonc` holds a value marked secret. (D-15) |
 | **Correct by construction** | Every access rule (visibility, routing, claim checks, grantable Scopes, expiry) lives in Counterpoint, pure Rust reaching the Workers as WASM; Arpeggio's scoring likewise. Glue is TypeScript. | Reviewer checklist item; an access decision in TS is a BLOCKING finding. (D-03, D-24) |
 | **Spend is capped** | Chat model calls stop at a daily cap held in config. | Tests on the counter at, below and past the cap. (D-29) |
-| **Accessible** | Overture meets WCAG 2.2 AA. | axe in the e2e suite. |
+| **Accessible** | Every page, view, chat answer and form a person meets is WCAG 2.2 AA, with 44 px targets, no motion under reduced motion, forced-colours support and a 2.4.13 focus indicator (D-120). | Contrast, markup and content checks in every story's tests; the a11y testkit (axe, keyboard walk, reflow, text spacing, virtual screen reader, ARIA snapshots) in the gate on three engines; real VoiceOver and NVDA runs nightly; staging and daily production sweeps; agent review of what tools can't judge (D-121, D-125). |
 | **Observable** | Every call has one structured log line with request id, Subject hash, Grant, Motif, Tool, outcome, duration. No email addresses or tokens in logs. | Redaction test. |
 
 ## Order of work
