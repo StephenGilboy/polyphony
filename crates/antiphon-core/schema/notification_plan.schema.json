@@ -1,0 +1,130 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Plan",
+  "description": "The notification plan for one Message.",
+  "type": "object",
+  "properties": {
+    "kind": {
+      "description": "What to do.",
+      "$ref": "#/$defs/PlanKind"
+    },
+    "reason": {
+      "description": "Why.",
+      "$ref": "#/$defs/PlanReason"
+    }
+  },
+  "required": [
+    "kind",
+    "reason"
+  ],
+  "$defs": {
+    "Minute": {
+      "description": "A UTC minute: minutes since 1970-01-01 00:00.",
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "PlanKind": {
+      "description": "What to do about one Message.",
+      "oneOf": [
+        {
+          "description": "One email at once.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "immediate"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "description": "A line in the next Digest.",
+          "type": "object",
+          "properties": {
+            "at": {
+              "description": "When the Digest goes out.",
+              "$ref": "#/$defs/Minute"
+            },
+            "kind": {
+              "type": "string",
+              "const": "digest"
+            }
+          },
+          "required": [
+            "kind",
+            "at"
+          ]
+        },
+        {
+          "description": "In the inbox Tools only.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "inbox_only"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "description": "Nothing.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "nothing"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        }
+      ]
+    },
+    "PlanReason": {
+      "description": "Why the plan is what it is.",
+      "oneOf": [
+        {
+          "description": "The Message was already notified; retries never notify twice.",
+          "type": "string",
+          "const": "already_notified"
+        },
+        {
+          "description": "Spam is never notified.",
+          "type": "string",
+          "const": "spam"
+        },
+        {
+          "description": "Low is in the inbox Tools only.",
+          "type": "string",
+          "const": "low"
+        },
+        {
+          "description": "Normal joins the daily Digest.",
+          "type": "string",
+          "const": "normal"
+        },
+        {
+          "description": "High and Urgent are sent at once.",
+          "type": "string",
+          "const": "immediate"
+        },
+        {
+          "description": "Flood mode moved an immediate email into the Digest.",
+          "type": "string",
+          "const": "flood_mode"
+        },
+        {
+          "description": "The Urgent daily cap moved an immediate email into the Digest.",
+          "type": "string",
+          "const": "urgent_daily_cap"
+        }
+      ]
+    }
+  }
+}

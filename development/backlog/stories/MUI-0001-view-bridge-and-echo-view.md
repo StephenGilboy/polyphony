@@ -14,8 +14,8 @@ paths:
   - edge/package.json
   - edge/pnpm-lock.yaml
   - edge/pnpm-workspace.yaml
-depends_on: [CAD-0009, MOT-0001]
-decisions: [D-62, D-63, D-04, D-25, D-30, D-32, D-35, D-38, D-42]
+depends_on: [CAD-0009, MOT-0001, ACC-0001]
+decisions: [D-62, D-63, D-04, D-25, D-30, D-32, D-35, D-38, D-42, D-120, D-121, D-124]
 blocked_by_oq: []
 acceptance:
   - "the view bridge lets a view receive tool results, call its own Motif's Tools, open an allowlisted link and ask for a display mode, and offers nothing else"
@@ -25,6 +25,7 @@ acceptance:
   - "Given a test host that renders the view in a sandboxed iframe, when a tool result arrives, then the view shows it, and axe finds no WCAG 2.2 AA violation in light and dark host themes and at a phone width"
   - "the Motif template gains the view, the bridge and a README section on adding one"
   - "the view uses no UI framework"
+  - "Echo's view is checked by the a11y testkit inside the test host: keyboard walk (no skip link: it is a view), lang, reflow, targets, reduced motion and forced colours as well as axe, so every Motif's view starts from a template that passes; the Motif template carries that testkit wiring"
 security:
   - "Given a tool result holding HTML, script tags or a javascript: URL, when the view shows it, then it appears as text and nothing runs"
   - "Given a built view, when it is checked, then it holds no outside URL in a src, href, import or url(), and no ui/message or ui/update-model-context call"

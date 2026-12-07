@@ -1,0 +1,410 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Message",
+  "description": "A checked Message. Obtained only from [`check_message`] or\n[`check_elicited_reply`].",
+  "type": "object",
+  "properties": {
+    "answers": {
+      "description": "The Answers to the Category's Intake form.",
+      "$ref": "#/$defs/Answers"
+    },
+    "category": {
+      "description": "The Category the visitor chose.",
+      "$ref": "#/$defs/CategoryId"
+    },
+    "name": {
+      "description": "Who they say they are.",
+      "$ref": "#/$defs/Stated"
+    },
+    "organisation": {
+      "description": "Their stated organisation.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Stated"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "reply_to": {
+      "description": "How they'd like a reply. Unverified.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ReplyContact"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "request": {
+      "description": "What the sender wants, kept exactly as written.",
+      "type": "string",
+      "maxLength": 4000,
+      "minLength": 1
+    },
+    "role": {
+      "description": "Their stated role.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Stated"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "category",
+    "request",
+    "name",
+    "answers"
+  ],
+  "$defs": {
+    "AnswerValue": {
+      "description": "One checked answer.",
+      "oneOf": [
+        {
+          "description": "A short-text answer.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "short_text"
+            },
+            "value": {
+              "description": "The text, as written.",
+              "type": "string",
+              "maxLength": 200,
+              "minLength": 1
+            }
+          },
+          "required": [
+            "kind",
+            "value"
+          ]
+        },
+        {
+          "description": "A long-text answer.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "long_text"
+            },
+            "value": {
+              "description": "The text, as written.",
+              "type": "string",
+              "maxLength": 2000,
+              "minLength": 1
+            }
+          },
+          "required": [
+            "kind",
+            "value"
+          ]
+        },
+        {
+          "description": "A whole number.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "whole_number"
+            },
+            "value": {
+              "description": "The number.",
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "required": [
+            "kind",
+            "value"
+          ]
+        },
+        {
+          "description": "A money range.",
+          "type": "object",
+          "properties": {
+            "currency": {
+              "description": "The currency.",
+              "$ref": "#/$defs/Currency"
+            },
+            "from": {
+              "description": "The lower amount.",
+              "type": "integer",
+              "format": "int64"
+            },
+            "kind": {
+              "type": "string",
+              "const": "money_range"
+            },
+            "to": {
+              "description": "The upper amount, at least `from`.",
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "required": [
+            "kind",
+            "from",
+            "to",
+            "currency"
+          ]
+        },
+        {
+          "description": "A date.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "date"
+            },
+            "value": {
+              "description": "The date, `YYYY-MM-DD`.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "value"
+          ]
+        },
+        {
+          "description": "One option.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "choice"
+            },
+            "value": {
+              "description": "The option's id.",
+              "$ref": "#/$defs/OptionId"
+            }
+          },
+          "required": [
+            "kind",
+            "value"
+          ]
+        },
+        {
+          "description": "Several options, sorted, each once.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "choices"
+            },
+            "value": {
+              "description": "The options' ids.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/OptionId"
+              }
+            }
+          },
+          "required": [
+            "kind",
+            "value"
+          ]
+        },
+        {
+          "description": "An `https` link.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "link"
+            },
+            "value": {
+              "description": "The link.",
+              "$ref": "#/$defs/Link"
+            }
+          },
+          "required": [
+            "kind",
+            "value"
+          ]
+        },
+        {
+          "description": "Yes or no.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "yes_no"
+            },
+            "value": {
+              "description": "The answer.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "kind",
+            "value"
+          ]
+        }
+      ]
+    },
+    "Answers": {
+      "description": "A Message's checked values, Field id to value, with the revision of the\nform they were checked against.",
+      "type": "object",
+      "properties": {
+        "form_revision": {
+          "description": "The revision of the form the values were checked against.",
+          "$ref": "#/$defs/FormRevision"
+        },
+        "values": {
+          "description": "The values, by Field id.",
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^[a-z][a-z0-9_]{0,31}$": {
+              "$ref": "#/$defs/AnswerValue"
+            }
+          }
+        }
+      },
+      "required": [
+        "form_revision",
+        "values"
+      ]
+    },
+    "CategoryId": {
+      "type": "string",
+      "maxLength": 32,
+      "minLength": 1,
+      "pattern": "^[a-z][a-z0-9_]{0,31}$"
+    },
+    "Currency": {
+      "description": "The currencies a money range may be given in: a fixed list in code.",
+      "oneOf": [
+        {
+          "description": "Australian dollar.",
+          "type": "string",
+          "const": "AUD"
+        },
+        {
+          "description": "Canadian dollar.",
+          "type": "string",
+          "const": "CAD"
+        },
+        {
+          "description": "Swiss franc.",
+          "type": "string",
+          "const": "CHF"
+        },
+        {
+          "description": "Danish krone.",
+          "type": "string",
+          "const": "DKK"
+        },
+        {
+          "description": "Euro.",
+          "type": "string",
+          "const": "EUR"
+        },
+        {
+          "description": "Pound sterling.",
+          "type": "string",
+          "const": "GBP"
+        },
+        {
+          "description": "Japanese yen.",
+          "type": "string",
+          "const": "JPY"
+        },
+        {
+          "description": "Norwegian krone.",
+          "type": "string",
+          "const": "NOK"
+        },
+        {
+          "description": "New Zealand dollar.",
+          "type": "string",
+          "const": "NZD"
+        },
+        {
+          "description": "Swedish krona.",
+          "type": "string",
+          "const": "SEK"
+        },
+        {
+          "description": "US dollar.",
+          "type": "string",
+          "const": "USD"
+        }
+      ]
+    },
+    "EmailAddress": {
+      "type": "string",
+      "maxLength": 254
+    },
+    "FormRevision": {
+      "type": "string",
+      "maxLength": 16,
+      "minLength": 16,
+      "pattern": "^[0-9a-f]{16}$"
+    },
+    "Link": {
+      "type": "string",
+      "maxLength": 512,
+      "pattern": "^https://[^@/?#]+([/?#].*)?$"
+    },
+    "OptionId": {
+      "type": "string",
+      "maxLength": 32,
+      "minLength": 1,
+      "pattern": "^[a-z][a-z0-9_]{0,31}$"
+    },
+    "ReplyContact": {
+      "description": "How the sender asks to be answered: an email address or an `https` link\nthey chose to share. Unverified; Antiphon never sends to it (D-95). Never\nprinted by `Debug`, never echoed in an error.",
+      "oneOf": [
+        {
+          "description": "An email address.",
+          "type": "object",
+          "properties": {
+            "email": {
+              "$ref": "#/$defs/EmailAddress"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "email"
+          ]
+        },
+        {
+          "description": "An `https` link, e.g. to a public profile.",
+          "type": "object",
+          "properties": {
+            "link": {
+              "$ref": "#/$defs/Link"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "link"
+          ]
+        }
+      ]
+    },
+    "Stated": {
+      "description": "A value the sender typed about themselves (name, organisation, role).\nAlways shown labelled as stated, never as fact: there is no accessor that\nreturns it as anything but stated.",
+      "type": "object",
+      "properties": {
+        "stated": {
+          "type": "string",
+          "maxLength": 200,
+          "minLength": 1
+        }
+      },
+      "required": [
+        "stated"
+      ]
+    }
+  }
+}
