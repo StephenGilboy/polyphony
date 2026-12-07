@@ -24,10 +24,10 @@ mod helpers {
 
     pub(crate) const ISSUER: &str = "https://example.test/mcp";
     pub(crate) const NOW: u64 = 1_765_000_000;
-    // Distinctive so a test can look for them in error text.
-    pub(crate) const SUBJECT: &str = "SubjectSecretSubjectSecretSubjectSecretSubA";
-    pub(crate) const GRANT: &str = "grant-secret-7Q";
-    pub(crate) const REQUEST: &str = "req-secret-9Z";
+    // Synthetic and distinctive, so a test can look for them in error text.
+    pub(crate) const SUBJECT: &str = "SubjectMarkerSubjectMarkerSubjectMarkerSubA";
+    pub(crate) const GRANT: &str = "grant-marker-7Q";
+    pub(crate) const REQUEST: &str = "req-marker-9Z";
 
     pub(crate) fn motif(s: &str) -> MotifId {
         MotifId::try_from(s).unwrap()
@@ -676,20 +676,20 @@ mod security {
     fn given_an_unbound_motifs_tool_and_an_unlisted_tool_when_routed_then_the_refusals_differ_only_by_the_name_given()
      {
         let motifs = bound();
-        let unbound = motifs.route(&tool("secret.read")).unwrap_err();
+        let unbound = motifs.route(&tool("hidden.read")).unwrap_err();
         let unlisted = motifs.route(&tool("echo.read")).unwrap_err();
-        assert_eq!(unbound, CounterpointError::UnknownTool(tool("secret.read")));
+        assert_eq!(unbound, CounterpointError::UnknownTool(tool("hidden.read")));
         assert_eq!(unlisted, CounterpointError::UnknownTool(tool("echo.read")));
         assert_eq!(
-            unbound.to_string().replace("secret.read", "X"),
+            unbound.to_string().replace("hidden.read", "X"),
             unlisted.to_string().replace("echo.read", "X")
         );
 
         // Through claims_for_call too, whatever the token holds.
-        let all = ctx(&["echo:read", "echo:write", "secret:read", "tonic:read"]);
+        let all = ctx(&["echo:read", "echo:write", "hidden:read", "tonic:read"]);
         assert_eq!(
-            motifs.claims_for_call(&all, &tool("secret.read"), secs(NOW)),
-            Err(CounterpointError::UnknownTool(tool("secret.read")))
+            motifs.claims_for_call(&all, &tool("hidden.read"), secs(NOW)),
+            Err(CounterpointError::UnknownTool(tool("hidden.read")))
         );
         assert_eq!(
             motifs.claims_for_call(&all, &tool("echo.read"), secs(NOW)),
@@ -744,8 +744,8 @@ mod security {
         for refusal in refusals {
             let err = refusal.unwrap_err();
             for text in [err.to_string(), format!("{err:?}")] {
-                for secret in [SUBJECT, GRANT, REQUEST] {
-                    assert!(!text.contains(secret), "{text:?} holds {secret}");
+                for marker in [SUBJECT, GRANT, REQUEST] {
+                    assert!(!text.contains(marker), "{text:?} holds {marker}");
                 }
             }
         }
