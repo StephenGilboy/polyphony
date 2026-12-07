@@ -13,7 +13,7 @@ depends_on: [INFRA-0001, INFRA-0003]
 decisions: [D-06, D-14, D-24, D-27, D-30, D-32, D-35, D-40, D-46, D-80, D-86, D-87, D-88]
 blocked_by_oq: []
 acceptance:
-  - "Given a visitor opens /, then the page leads with what this is, the MCP URL with a copy button, how to add it to an agent, what an agent can ask, how the lockdown works, and a link to the chat, in that order (D-80)"
+  - "Given a visitor opens /, then the page leads with what this is, then the MCP URL with a copy button and the chat offered beside it as the no-install option, then how to add it to an agent, what an agent can ask and how the lockdown works, in that order (D-80)"
   - "Given a request for / with Accept text/markdown, or for /index.md, then the Markdown twin says the same things as the HTML, built from the same page model"
   - "responses that depend on Accept carry Vary: Accept, so a cache never gives Markdown to a browser or HTML to an agent"
   - "Given JavaScript is off, when a visitor reads / and copies the URL by hand, then nothing is missing but the copy button"
