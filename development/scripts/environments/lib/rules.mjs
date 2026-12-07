@@ -1,0 +1,419 @@
+// The environment rules for a Worker's wrangler.jsonc (INFRA-0003; D-44,
+// D-46, D-47). Pure: takes parsed configs, returns findings, never throws and
+// never reads a file. Every finding is reported, not only the first.
+//
+// checkWorker(component, config) -> { findings, refs }
+// checkAll([{ file, component, config }]) -> findings, each with its file,
+//   including the cross-Worker rule: no resource id or name in two
+//   environments.
+// A finding is { path, rule, message }. The rules are listed, with why, in
+// development/scripts/environments/README.md.
+
+import {
+  COMPONENT_RE,
+  DEPLOYED_ENVIRONMENTS,
+  routesFor,
+  workerName,
+} from "../../../../edge/packages/testkit/src/environments.ts";
+
+const README = "development/scripts/environments/README.md";
+
+// Keys the conventions know, per level. Anything else is a finding that
+// points to the README: a new key arrives with its rule and its test.
+const LEVEL_KEYS = [
+  "name",
+  "workers_dev",
+  "preview_urls",
+  "routes",
+  "vars",
+  "observability",
+  "compatibility_date",
+  "compatibility_flags",
+  "upload_source_maps",
+  "kv_namespaces",
+  "d1_databases",
+  "r2_buckets",
+  "services",
+  "durable_objects",
+  "migrations",
+  "queues",
+];
+const TOP_KEYS = new Set(["$schema", "main", "env", ...LEVEL_KEYS]);
+const ENV_KEYS = new Set(LEVEL_KEYS);
+
+// Keys refused outright, with the reason, wherever they appear.
+const REFUSED = {
+  account_id: "the account comes from the deploy's credentials, never the repo (D-06)",
+  route: "use routes, checked against the route table (D-44)",
+  previews: "Worker Previews run outside the environments and outside Access",
+  keep_vars: "vars come only from this file",
+  preview_id: "a preview resource is a second, unchecked binding target",
+  preview_database_id: "a preview resource is a second, unchecked binding target",
+  preview_bucket_name: "a preview resource is a second, unchecked binding target",
+  remote: "a local binding must never reach a deployed resource",
+  legacy_env: "environments are always separate Workers (D-46)",
+};
+
+const OBSERVABILITY_KEYS = new Set(["enabled", "head_sampling_rate", "logs"]);
+const OBSERVABILITY_LOGS_KEYS = new Set(["enabled", "head_sampling_rate", "invocation_logs"]);
+const MIGRATION_KEYS = new Set(["tag", "new_classes", "new_sqlite_classes", "renamed_classes", "deleted_classes"]);
+
+// Binding kinds. `name` is the binding's own field; `ids` and `names` are
+// the resource references (names must be polyphony-...-<env>); `required`
+// must be present in staging and production, so Wrangler never provisions a
+// resource on deploy.
+const LIST_KINDS = {
+  kv_namespaces: { keys: ["binding", "id"], name: "binding", ids: ["id"], names: [], required: ["id"] },
+  d1_databases: {
+    keys: ["binding", "database_id", "database_name", "migrations_dir", "migrations_table"],
+    name: "binding",
+    ids: ["database_id"],
+    names: ["database_name"],
+    required: ["database_id", "database_name"],
+  },
+  r2_buckets: {
+    keys: ["binding", "bucket_name", "jurisdiction"],
+    name: "binding",
+    ids: [],
+    names: ["bucket_name"],
+    required: ["bucket_name"],
+  },
+  services: {
+    keys: ["binding", "service", "entrypoint"],
+    name: "binding",
+    ids: [],
+    names: ["service"],
+    required: ["service"],
+  },
+};
+// Kinds nested one level down: queues.producers[], durable_objects.bindings[].
+const NESTED_KINDS = {
+  queues: {
+    list: "producers",
+    spec: { keys: ["binding", "queue", "delivery_delay"], name: "binding", ids: [], names: ["queue"], required: ["queue"] },
+  },
+  durable_objects: {
+    list: "bindings",
+    spec: { keys: ["name", "class_name", "script_name"], name: "name", ids: [], names: ["script_name"], required: ["class_name"] },
+  },
+};
+
+const ENTRYPOINT_RE = /^[A-Z][A-Za-z0-9]*$/;
+const RESOURCE_PART = "[a-z][a-z0-9]*(?:-[a-z0-9]+)*";
+
+function isObject(v) {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+function has(obj, key) {
+  return Object.prototype.hasOwnProperty.call(obj, key);
+}
+
+function resourceNameRe(env) {
+  return new RegExp(`^polyphony-${RESOURCE_PART}-${env}$`);
+}
+
+/** The path part of a route pattern; "" when it has none. */
+function routePath(pattern) {
+  const i = pattern.indexOf("/");
+  return i < 0 ? "" : pattern.slice(i);
+}
+
+function isWholeHost(pattern) {
+  const p = routePath(pattern);
+  return p === "" || p === "/*" || p === "*";
+}
+
+class Findings {
+  constructor() {
+    this.list = [];
+  }
+  add(path, rule, message) {
+    this.list.push({ path, rule, message });
+  }
+}
+
+function checkKeys(obj, allowed, prefix, f) {
+  for (const key of Object.keys(obj)) {
+    const path = `${prefix}${key}`;
+    if (has(REFUSED, key)) {
+      f.add(path, "refused-key", `${key} is refused: ${REFUSED[key]}`);
+    } else if (!allowed.has(key)) {
+      f.add(path, "unknown-key", `${key} is not in the conventions; add it to ${README} with a rule and a test`);
+    }
+  }
+}
+
+function checkBindingList(env, list, path, spec, kind, f, refs, bindingNames) {
+  if (!Array.isArray(list)) {
+    f.add(path, "bad-value", "must be a list");
+    return;
+  }
+  const keys = new Set(spec.keys);
+  const nameRe = resourceNameRe(env);
+  list.forEach((b, i) => {
+    const at = `${path}[${i}]`;
+    if (!isObject(b)) {
+      f.add(at, "bad-value", "must be an object");
+      return;
+    }
+    for (const key of Object.keys(b)) {
+      if (has(REFUSED, key)) {
+        f.add(`${at}.${key}`, "refused-key", `${key} is refused: ${REFUSED[key]}`);
+      } else if (kind === "services" && key === "environment") {
+        f.add(`${at}.environment`, "service-environment", "a service binding names the target Worker by its full name, never one of its environments");
+      } else if (!keys.has(key)) {
+        f.add(`${at}.${key}`, "unknown-key", `${key} is not in the conventions; add it to ${README} with a rule and a test`);
+      }
+    }
+    const name = b[spec.name];
+    if (typeof name !== "string" || name === "") {
+      f.add(`${at}.${spec.name}`, "bad-value", "the binding needs a name");
+    } else {
+      bindingNames.add(`${kind}:${name}`);
+    }
+    if (env !== "local") {
+      for (const field of spec.required) {
+        if (!has(b, field) || b[field] === "") {
+          f.add(at, "binding-resource", `${at} has no ${field}: in ${env} every binding names its resource, or Wrangler would create one on deploy`);
+        }
+      }
+    }
+    for (const field of spec.ids) {
+      if (!has(b, field)) continue;
+      if (typeof b[field] !== "string" || b[field] === "") {
+        f.add(`${at}.${field}`, "bad-value", "must be a non-empty string");
+        continue;
+      }
+      refs.push({ env, path: `${at}.${field}`, value: b[field] });
+    }
+    for (const field of spec.names) {
+      if (!has(b, field)) continue;
+      const v = b[field];
+      if (typeof v !== "string" || !nameRe.test(v)) {
+        f.add(
+          `${at}.${field}`,
+          "cross-env-binding",
+          `${JSON.stringify(v)} is not a ${env} name: a ${env} binding reaches only polyphony-<name>-${env}`,
+        );
+        continue;
+      }
+      refs.push({ env, path: `${at}.${field}`, value: v });
+    }
+    if (kind === "services" && has(b, "entrypoint")) {
+      if (typeof b.entrypoint !== "string" || !ENTRYPOINT_RE.test(b.entrypoint)) {
+        f.add(`${at}.entrypoint`, "service-entrypoint", `${JSON.stringify(b.entrypoint)} is not an entrypoint class name (${ENTRYPOINT_RE.source})`);
+      }
+    }
+  });
+}
+
+function checkRoutes(component, env, level, prefix, f) {
+  const path = `${prefix}routes`;
+  const routes = has(level, "routes") ? level.routes : [];
+  if (!Array.isArray(routes)) {
+    f.add(path, "route-shape", "routes must be a list");
+    return;
+  }
+  const got = [];
+  routes.forEach((r, i) => {
+    const at = `${path}[${i}]`;
+    if (!isObject(r)) {
+      f.add(at, "route-shape", `${JSON.stringify(r)}: a route is { pattern, zone_name } and nothing else`);
+      return;
+    }
+    const extra = Object.keys(r).filter((k) => k !== "pattern" && k !== "zone_name");
+    if (extra.length > 0) {
+      f.add(at, "route-shape", `a route is { pattern, zone_name } and nothing else; refused: ${extra.join(", ")}`);
+    }
+    if (typeof r.pattern !== "string" || typeof r.zone_name !== "string") {
+      f.add(at, "route-shape", "a route needs a string pattern and a string zone_name");
+      return;
+    }
+    if (isWholeHost(r.pattern)) {
+      f.add(at, "whole-host-route", `${r.pattern} takes the whole host; nothing on the host but the route table's paths is Polyphony's (D-44)`);
+    }
+    got.push(`${r.pattern} (zone ${r.zone_name})`);
+  });
+  const want = routesFor(component, env);
+  if (!want.ok) {
+    f.add(path, "route-table", want.reason);
+    return;
+  }
+  const expected = want.value.map((r) => `${r.pattern} (zone ${r.zone_name})`);
+  const remaining = [...got];
+  for (const e of expected) {
+    const i = remaining.indexOf(e);
+    if (i < 0) {
+      f.add(path, "route-table", `missing ${e}: ${env}'s routes must equal the route table's for ${component}`);
+    } else {
+      remaining.splice(i, 1);
+    }
+  }
+  for (const r of remaining) {
+    f.add(
+      path,
+      "route-table",
+      expected.length === 0
+        ? `${r} is not in the route table: ${component} has no routes (Motifs have no public route, D-02)`
+        : `${r} is not in the route table for ${component} in ${env}`,
+    );
+  }
+}
+
+function checkObservability(v, path, f) {
+  if (!isObject(v)) {
+    f.add(path, "bad-value", "must be an object");
+    return;
+  }
+  for (const k of Object.keys(v)) {
+    if (!OBSERVABILITY_KEYS.has(k)) f.add(`${path}.${k}`, "unknown-key", `${k} is not in the conventions; add it to ${README} with a rule and a test`);
+  }
+  if (has(v, "logs")) {
+    if (!isObject(v.logs)) {
+      f.add(`${path}.logs`, "bad-value", "must be an object");
+    } else {
+      for (const k of Object.keys(v.logs)) {
+        if (!OBSERVABILITY_LOGS_KEYS.has(k)) f.add(`${path}.logs.${k}`, "unknown-key", `${k} is not in the conventions; add it to ${README} with a rule and a test`);
+      }
+    }
+  }
+}
+
+function checkMigrations(v, path, f) {
+  if (!Array.isArray(v)) {
+    f.add(path, "bad-value", "must be a list");
+    return;
+  }
+  v.forEach((m, i) => {
+    if (!isObject(m)) {
+      f.add(`${path}[${i}]`, "bad-value", "must be an object");
+      return;
+    }
+    for (const k of Object.keys(m)) {
+      if (!MIGRATION_KEYS.has(k)) f.add(`${path}[${i}].${k}`, "unknown-key", `${k} is not in the conventions; add it to ${README} with a rule and a test`);
+    }
+  });
+}
+
+function checkLevel(component, env, level, f, refs) {
+  const top = env === "local";
+  const prefix = top ? "" : `env.${env}.`;
+  checkKeys(level, top ? TOP_KEYS : ENV_KEYS, prefix, f);
+
+  const expectedName = workerName(component, env);
+  if (expectedName.ok && level.name !== expectedName.value) {
+    const why = !top && !has(level, "name") ? ` (without it the env deploys as polyphony-${component}-local-${env})` : "";
+    f.add(`${prefix}name`, "worker-name", `${prefix}name must be "${expectedName.value}"${why}`);
+  }
+  if (level.workers_dev !== false) {
+    f.add(`${prefix}workers_dev`, "workers-dev", "workers_dev must be written as false: the routed host is the only way in");
+  }
+  if (level.preview_urls !== false) {
+    f.add(`${prefix}preview_urls`, "preview-urls", "preview_urls must be written as false (left out, Wrangler keeps the remote setting)");
+  }
+  const vars = has(level, "vars") ? level.vars : undefined;
+  if (!isObject(vars) || vars.POLYPHONY_ENVIRONMENT !== env) {
+    f.add(`${prefix}vars.POLYPHONY_ENVIRONMENT`, "environment-var", `${prefix}vars.POLYPHONY_ENVIRONMENT must be "${env}"`);
+  }
+  if (top) {
+    if (has(level, "routes") && !(Array.isArray(level.routes) && level.routes.length === 0)) {
+      f.add("routes", "local-routes", "the top level is local and has no routes");
+    }
+  } else {
+    checkRoutes(component, env, level, prefix, f);
+  }
+  if (has(level, "observability")) checkObservability(level.observability, `${prefix}observability`, f);
+  if (has(level, "migrations")) checkMigrations(level.migrations, `${prefix}migrations`, f);
+
+  const bindingNames = new Set();
+  for (const [kind, spec] of Object.entries(LIST_KINDS)) {
+    if (has(level, kind)) checkBindingList(env, level[kind], `${prefix}${kind}`, spec, kind, f, refs, bindingNames);
+  }
+  for (const [kind, { list, spec }] of Object.entries(NESTED_KINDS)) {
+    if (!has(level, kind)) continue;
+    const v = level[kind];
+    if (!isObject(v)) {
+      f.add(`${prefix}${kind}`, "bad-value", "must be an object");
+      continue;
+    }
+    for (const k of Object.keys(v)) {
+      if (k !== list) f.add(`${prefix}${kind}.${k}`, "unknown-key", `${k} is not in the conventions; add it to ${README} with a rule and a test`);
+    }
+    if (has(v, list)) checkBindingList(env, v[list], `${prefix}${kind}.${list}`, spec, kind, f, refs, bindingNames);
+  }
+  return bindingNames;
+}
+
+export function checkWorker(component, config) {
+  const f = new Findings();
+  const refs = [];
+  if (!COMPONENT_RE.test(component)) {
+    f.add("", "component-name", `${JSON.stringify(component)} is not a component name (${COMPONENT_RE.source})`);
+    return { findings: f.list, refs };
+  }
+  if (!isObject(config)) {
+    f.add("", "bad-value", "wrangler.jsonc must hold an object");
+    return { findings: f.list, refs };
+  }
+  const names = { local: checkLevel(component, "local", config, f, refs) };
+
+  const env = has(config, "env") ? config.env : undefined;
+  if (env !== undefined && !isObject(env)) {
+    f.add("env", "bad-value", "env must be an object");
+  } else {
+    const envs = env ?? {};
+    for (const k of Object.keys(envs)) {
+      if (!DEPLOYED_ENVIRONMENTS.includes(k)) {
+        f.add(`env.${k}`, "unknown-env", `env.${k}: the only environments are staging and production (the top level is local)`);
+      }
+    }
+    for (const e of DEPLOYED_ENVIRONMENTS) {
+      if (!has(envs, e)) {
+        f.add(`env.${e}`, "missing-env", `env.${e} is missing`);
+      } else if (!isObject(envs[e])) {
+        f.add(`env.${e}`, "bad-value", "must be an object");
+      } else {
+        names[e] = checkLevel(component, e, envs[e], f, refs);
+      }
+    }
+  }
+
+  // Bindings aren't inherited, so every level declares the same ones.
+  const levels = Object.keys(names);
+  const all = new Set(levels.flatMap((l) => [...names[l]]));
+  for (const b of [...all].sort()) {
+    const missing = levels.filter((l) => !names[l].has(b));
+    if (missing.length > 0) {
+      const present = levels.filter((l) => names[l].has(b));
+      f.add("", "binding-names", `binding ${b} is in ${present.join(", ")} but not in ${missing.join(", ")}; every environment declares the same bindings`);
+    }
+  }
+  return { findings: f.list, refs };
+}
+
+export function checkAll(workers) {
+  const out = [];
+  const byValue = new Map();
+  for (const { file, component, config } of workers) {
+    const { findings, refs } = checkWorker(component, config);
+    for (const x of findings) out.push({ file, ...x });
+    for (const r of refs) {
+      if (!byValue.has(r.value)) byValue.set(r.value, []);
+      byValue.get(r.value).push({ file, ...r });
+    }
+  }
+  for (const [value, uses] of byValue) {
+    const envs = new Set(uses.map((u) => u.env));
+    if (envs.size > 1) {
+      const where = uses.map((u) => `${u.env} (${u.file}: ${u.path})`).join(", ");
+      out.push({
+        file: uses[0].file,
+        path: uses[0].path,
+        rule: "shared-resource",
+        message: `${JSON.stringify(value)} is used in more than one environment: ${where}`,
+      });
+    }
+  }
+  return out;
+}
