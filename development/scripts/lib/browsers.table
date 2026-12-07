@@ -1,0 +1,8 @@
+# The a11y step's browsers (ACC-0001): fetched by `check.sh --only tools`,
+# never by Playwright's own downloader, and refused unless the archive's
+# sha256 matches and its URL is exactly what the pinned Playwright asks for
+# (`playwright install --dry-run --only-shell chromium firefox webkit`).
+# One row per archive and Playwright host platform:
+# name host-platform revision sha256 url
+# Recorded with `development/scripts/lib/tools.sh record-browsers <platform>`
+# when Playwright is bumped; FU-027's quarterly refresh covers this table.

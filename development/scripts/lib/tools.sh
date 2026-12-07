@@ -84,3 +84,253 @@ tool_ok() {
     echo "$want has no row in tools.table for $platform" >&2
     return 1
 }
+
+# ---------------------------------------------------------------- browsers
+# The a11y step's browsers (ACC-0001), fetched by the tools step from
+# lib/browsers.table, never by Playwright's own downloader: every archive is
+# refused unless its sha256 is the pinned one and its URL is exactly what the
+# pinned Playwright asks for, and each extracted tree is re-hashed at use.
+# Everything lives in target/browsers/{dl,trees}, outside target/gate, so the
+# gate's scratch copies never carry it. Each function takes its paths as
+# arguments, so gate.test.sh drives the offline ones with fixtures.
+
+A11Y_TESTKIT=edge/packages/a11y-testkit
+BROWSER_ENGINES=(chromium firefox webkit)
+
+# browsers_host_platform <repo-root>: Playwright's own name for this host
+# (ubuntu24.04-x64, mac15-arm64, ...), honouring
+# PLAYWRIGHT_HOST_PLATFORM_OVERRIDE like Playwright does.
+browsers_host_platform() {
+    local root="$1"
+    (cd "$root/$A11Y_TESTKIT" && node -e '
+      const path = require("path");
+      const pw = path.dirname(require.resolve("playwright/package.json", { paths: [process.cwd()] }));
+      const core = path.dirname(require.resolve("playwright-core/package.json", { paths: [pw] }));
+      process.stdout.write(require(path.join(core, "lib/coreBundle.js")).utils.hostPlatform + "\n");
+    ')
+}
+
+# browsers_dry_run <repo-root> <trees>: what the pinned Playwright would
+# install, and from where, without installing anything.
+browsers_dry_run() {
+    local root="$1" trees="$2"
+    (cd "$root/$A11Y_TESTKIT" && PLAYWRIGHT_BROWSERS_PATH="$trees" pnpm exec playwright install --dry-run --only-shell "${BROWSER_ENGINES[@]}")
+}
+
+# Reads --dry-run output: one line per download, "name revision url location".
+# Only the primary "Download url:" line counts, never a fallback.
+browsers_parse_dry_run() {
+    awk '
+      match($0, /\(playwright [^ ]+ v[0-9]+\)/) {
+        s = substr($0, RSTART + 12, RLENGTH - 13); n = index(s, " v")
+        name = substr(s, 1, n - 1); rev = substr(s, n + 2); loc = ""; next
+      }
+      /^  Install location:/ { loc = $0; sub(/^  Install location:[ ]+/, "", loc); next }
+      /^  Download url:/ { print name, rev, $3, loc }
+    ' "$1"
+}
+
+# browsers_plan <table> <dry-run-output> <host-platform>: prints the plan, one
+# line per archive, "name platform revision sha256 url location". Fails naming every
+# printed download without a row, and every row whose URL differs.
+browsers_plan() {
+    local table="$1" dry="$2" plat="$3" name rev url loc row_sha row_url bad=0 n=0 t_name t_plat t_rev t_sha t_url
+    if ! awk -v p="$plat" '$1 !~ /^#/ && $2 == p { found = 1 } END { exit !found }' "$table"; then
+        echo "no pinned browsers for $plat: run \`development/scripts/lib/tools.sh record-browsers $plat\` and get the rows reviewed" >&2
+        return 1
+    fi
+    while read -r name rev url loc; do
+        n=$((n + 1))
+        row_sha="" row_url=""
+        while read -r t_name t_plat t_rev t_sha t_url; do
+            [[ -z "$t_name" || "$t_name" == \#* ]] && continue
+            if [[ "$t_name" == "$name" && "$t_plat" == "$plat" && "$t_rev" == "$rev" ]]; then
+                row_sha="$t_sha" row_url="$t_url"
+            fi
+        done <"$table"
+        if [[ -z "$row_sha" ]]; then
+            echo "no row for $name r$rev on $plat in browsers.table (a Playwright bump?): run \`development/scripts/lib/tools.sh record-browsers $plat\` and get the rows reviewed" >&2
+            bad=1
+            continue
+        fi
+        if [[ "$row_url" != "$url" ]]; then
+            echo "URL mismatch for $name r$rev on $plat: browsers.table has $row_url, Playwright asks for $url" >&2
+            bad=1
+            continue
+        fi
+        printf '%s %s %s %s %s %s\n' "$name" "$plat" "$rev" "$row_sha" "$url" "$loc"
+    done < <(browsers_parse_dry_run "$dry")
+    ((n > 0)) || { echo "Playwright's dry run listed no downloads" >&2; return 1; }
+    return "$bad"
+}
+
+browser_archive() { printf '%s/%s-%s-%s\n' "$1" "$2" "$3" "${4##*/}"; }
+
+# browsers_download <plan> <dl>: the only part that uses the network.
+browsers_download() {
+    local plan="$1" dl="$2" name plat rev sha url loc file
+    mkdir -p "$dl"
+    while read -r name plat rev sha url loc; do
+        file="$(browser_archive "$dl" "$name" "$rev" "$url")"
+        [[ -f "$file" && "$(sha256_of "$file")" == "$sha" ]] && continue
+        rm -f "$file"
+        curl -fsSL --retry 3 -o "$file.part" "$url" || { echo "download failed for $name: $url" >&2; return 1; }
+        mv "$file.part" "$file"
+        echo "  downloaded $name r$rev"
+    done <"$plan"
+}
+
+# The hash of an extracted tree: every file's sha256 and every link's target,
+# sorted by path, Playwright's own marker files left out.
+browser_tree_hash() {
+    python3 -I - "$1" <<'PY'
+import hashlib, os, sys
+root = sys.argv[1]
+skip = {"INSTALLATION_COMPLETE", "DEPENDENCIES_VALIDATED"}
+lines = []
+for d, dirs, files in os.walk(root):
+    for name in dirs + files:
+        p = os.path.join(d, name)
+        rel = os.path.relpath(p, root)
+        if os.path.islink(p):
+            lines.append(f"link {rel} {os.readlink(p)}")
+        elif os.path.isfile(p) and not (d == root and name in skip):
+            h = hashlib.sha256()
+            with open(p, "rb") as f:
+                for chunk in iter(lambda: f.read(1 << 20), b""):
+                    h.update(chunk)
+            lines.append(f"file {rel} {h.hexdigest()} {os.stat(p).st_mode & 0o111 != 0}")
+print(hashlib.sha256("\n".join(sorted(lines)).encode()).hexdigest())
+PY
+}
+
+# browsers_install <plan> <dl> <trees>: refuses an archive whose sha256
+# differs, extracts it (unzip restores no owners) into the install location
+# Playwright expects under <trees>, writes Playwright's marker and the tree's
+# manifest. Offline.
+browsers_install() {
+    local plan="$1" dl="$2" trees="$3" name plat rev sha url loc file dir actual
+    mkdir -p "$trees"
+    while read -r name plat rev sha url loc; do
+        file="$(browser_archive "$dl" "$name" "$rev" "$url")"
+        dir="$trees/${loc##*/}"
+        actual="$( [[ -f "$file" ]] && sha256_of "$file" || echo missing)"
+        if [[ "$actual" != "$sha" ]]; then
+            echo "sha256 mismatch for $name ($plat): expected $sha, got $actual; refusing it" >&2
+            rm -rf "$dir" "$dir.manifest"
+            return 1
+        fi
+        if [[ -f "$dir/INSTALLATION_COMPLETE" && "$(head -1 "$dir.manifest" 2>/dev/null)" == "$sha" ]]; then
+            echo "  $name r$rev ok"
+            continue
+        fi
+        rm -rf "$dir" "$dir.manifest"
+        mkdir -p "$dir"
+        unzip -q "$file" -d "$dir" || { echo "could not extract $name" >&2; rm -rf "$dir"; return 1; }
+        : >"$dir/INSTALLATION_COMPLETE"
+        printf '%s\n%s\n' "$sha" "$(browser_tree_hash "$dir")" >"$dir.manifest"
+        echo "  $name r$rev installed"
+    done <"$plan"
+}
+
+# browsers_ok <plan> <dl> <trees>: at use, like tool_ok. Each archive still
+# matches its row and each tree its manifest.
+browsers_ok() {
+    local plan="$1" dl="$2" trees="$3" name plat rev sha url loc file dir
+    while read -r name plat rev sha url loc; do
+        file="$(browser_archive "$dl" "$name" "$rev" "$url")"
+        dir="$trees/${loc##*/}"
+        if [[ ! -f "$file" || "$(sha256_of "$file")" != "$sha" || ! -f "$dir/INSTALLATION_COMPLETE" || ! -f "$dir.manifest" ||
+            "$(head -1 "$dir.manifest")" != "$sha" || "$(sed -n 2p "$dir.manifest")" != "$(browser_tree_hash "$dir")" ]]; then
+            echo "$name changed since it was fetched; run check.sh --only tools" >&2
+            return 1
+        fi
+    done <"$plan"
+}
+
+# browsers_os_deps <repo-root>: on CI (Linux) only, outside the network
+# namespace and never inside the gate's own suites, installs the OS packages
+# Playwright lists for its engines that dpkg says are missing, after
+# apt-get update, and records every listed package's version. On a laptop it
+# does nothing: the a11y step's preflight names what is missing instead.
+browsers_os_deps() {
+    local root="$1" list pkgs=() missing=() p status
+    [[ "${CI:-}" == true && -z "${GATE_IN_SUITES:-}" && "$(uname -s)" == Linux ]] || return 0
+    list="$(cd "$root/$A11Y_TESTKIT" && pnpm exec playwright install-deps --dry-run "${BROWSER_ENGINES[@]}")" || return 1
+    read -r -a pkgs <<<"$(sed -n 's/.*--no-install-recommends \([^"]*\).*/\1/p' <<<"$list" | tail -1)"
+    ((${#pkgs[@]} > 0)) || { echo "could not read Playwright's OS package list: $list" >&2; return 1; }
+    for p in "${pkgs[@]}"; do
+        status="$(dpkg-query -W -f='${db:Status-Status}' "$p" 2>/dev/null || true)"
+        [[ "$status" == installed ]] || missing+=("$p")
+    done
+    if ((${#missing[@]} > 0)); then
+        echo "  installing OS packages: ${missing[*]}"
+        sudo -n apt-get update -qq
+        sudo -n env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends "${missing[@]}"
+    fi
+    mkdir -p "$root/target/browsers"
+    dpkg-query -W -f='${Package} ${Version}\n' "${pkgs[@]}" >"$root/target/browsers/os-deps.txt"
+    echo "  OS packages for the browsers: ${#pkgs[@]} listed, ${#missing[@]} installed now (target/browsers/os-deps.txt)"
+}
+
+browsers_dirs() { printf '%s %s\n' "$1/target/browsers/dl" "$1/target/browsers/trees"; }
+
+# browsers_current_plan <repo-root>: the plan for this host from the
+# committed table and the pinned Playwright's dry run (offline).
+browsers_current_plan() {
+    local root="$1" dl trees work
+    read -r dl trees <<<"$(browsers_dirs "$root")"
+    BROWSERS_PLATFORM="$(browsers_host_platform "$root")" || return 1
+    export BROWSERS_PLATFORM
+    work="$(mktemp -d)"
+    browsers_dry_run "$root" "$trees" >"$work/dry" || { rm -rf "$work"; return 1; }
+    browsers_plan "$root/development/scripts/lib/browsers.table" "$work/dry" "$BROWSERS_PLATFORM" >"$root/target/browsers/plan" || { rm -rf "$work"; return 1; }
+    rm -rf "$work"
+}
+
+# fetch_browsers <repo-root>: the tools step's part. Run after fetch_tools.
+fetch_browsers() {
+    local root="$1" dl trees out
+    [[ -f "$root/$A11Y_TESTKIT/package.json" ]] || { echo "  no a11y testkit: no browsers to fetch"; return 0; }
+    read -r dl trees <<<"$(browsers_dirs "$root")"
+    mkdir -p "$dl" "$trees"
+    browsers_current_plan "$root" || return 1
+    browsers_download "$root/target/browsers/plan" "$dl" || return 1
+    browsers_install "$root/target/browsers/plan" "$dl" "$trees" || return 1
+    # Proof that nothing is left for Playwright to fetch: its own installer,
+    # pointed at a host that refuses every connection, has nothing to do.
+    if ! out="$(cd "$root/$A11Y_TESTKIT" && PLAYWRIGHT_DOWNLOAD_HOST=http://127.0.0.1:9 PLAYWRIGHT_BROWSERS_PATH="$trees" \
+        pnpm exec playwright install --only-shell "${BROWSER_ENGINES[@]}" 2>&1)"; then
+        echo "Playwright still wanted to download after the pinned install:" >&2
+        printf '%s\n' "$out" >&2
+        return 1
+    fi
+    browsers_os_deps "$root" || return 1
+    cp "$root/target/browsers/plan" "$root/target/browsers/installed.txt"
+    echo "  browsers ok ($BROWSERS_PLATFORM, recorded in target/browsers/installed.txt)"
+}
+
+# record_browsers <repo-root> <host-platform>: run by hand, never by the gate.
+# Downloads what the pinned Playwright asks for on that host platform into a
+# new empty directory and prints browsers.table rows for review.
+record_browsers() {
+    local root="$1" plat="$2" work name rev url loc
+    [[ -n "$plat" ]] || { echo "usage: development/scripts/lib/tools.sh record-browsers <host-platform>" >&2; return 2; }
+    work="$(mktemp -d)"
+    PLAYWRIGHT_HOST_PLATFORM_OVERRIDE="$plat" browsers_dry_run "$root" "$work/trees" >"$work/dry" || { rm -rf "$work"; return 1; }
+    mkdir "$work/dl"
+    while read -r name rev url loc; do
+        curl -fsSL --retry 3 -o "$work/dl/archive" "$url" || { echo "download failed: $url" >&2; rm -rf "$work"; return 1; }
+        printf '%s %s %s %s %s\n' "$name" "$plat" "$rev" "$(sha256_of "$work/dl/archive")" "$url"
+        rm -f "$work/dl/archive"
+    done < <(browsers_parse_dry_run "$work/dry")
+    rm -rf "$work"
+}
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+    set -euo pipefail
+    case "${1:-}" in
+        record-browsers) record_browsers "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)" "${2:-}" ;;
+        *) echo "usage: development/scripts/lib/tools.sh record-browsers <host-platform>" >&2; exit 2 ;;
+    esac
+fi
