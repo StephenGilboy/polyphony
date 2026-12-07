@@ -1,0 +1,299 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Explanation",
+  "description": "One Option's place, explained Criterion by Criterion and Must-have by\nMust-have.",
+  "type": "object",
+  "properties": {
+    "criteria": {
+      "description": "Each Criterion, by id.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/CriterionLine"
+      }
+    },
+    "guesses": {
+      "description": "Its Guess count.",
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "label": {
+      "description": "Its label.",
+      "type": "string",
+      "maxLength": 120,
+      "minLength": 1
+    },
+    "must_haves": {
+      "description": "Each Must-have, by id.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/MustHaveLine"
+      }
+    },
+    "option": {
+      "description": "The Option.",
+      "$ref": "#/$defs/OptionId"
+    },
+    "place": {
+      "description": "Its place in the Ranking.",
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "tier": {
+      "description": "Its Tier.",
+      "$ref": "#/$defs/Tier"
+    },
+    "total": {
+      "description": "Its exact Total.",
+      "$ref": "#/$defs/Total"
+    }
+  },
+  "required": [
+    "option",
+    "label",
+    "place",
+    "tier",
+    "total",
+    "guesses",
+    "criteria",
+    "must_haves"
+  ],
+  "$defs": {
+    "CriterionId": {
+      "type": "string",
+      "maxLength": 32,
+      "minLength": 1,
+      "pattern": "^[a-z][a-z0-9_]{0,31}$"
+    },
+    "CriterionKindName": {
+      "description": "Which kind of Criterion a line explains.",
+      "oneOf": [
+        {
+          "description": "Scored 0 to 5.",
+          "type": "string",
+          "const": "judged"
+        },
+        {
+          "description": "Computed from a number.",
+          "type": "string",
+          "const": "numeric"
+        }
+      ]
+    },
+    "CriterionLine": {
+      "description": "One Criterion's part in an Option's Total.",
+      "type": "object",
+      "properties": {
+        "contribution": {
+          "description": "weight × Points ÷ (5 × Σweight): its share of the Total.",
+          "$ref": "#/$defs/Total"
+        },
+        "criterion": {
+          "description": "The Criterion.",
+          "$ref": "#/$defs/CriterionId"
+        },
+        "evidence": {
+          "description": "The Evidence of the score in effect.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 300,
+          "minLength": 1
+        },
+        "guess": {
+          "description": "Whether the score in effect is a Guess.",
+          "type": "boolean"
+        },
+        "kind": {
+          "description": "Judged or Numeric.",
+          "$ref": "#/$defs/CriterionKindName"
+        },
+        "missing": {
+          "description": "Whether there was no score or number.",
+          "type": "boolean"
+        },
+        "number": {
+          "description": "The number a Numeric criterion read.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "overrides_agent": {
+          "description": "Whether a person's score is in effect over an agent's proposal. An\nExplanation built from a Public view always says `false`: the Public\nview holds only the score in effect.",
+          "type": "boolean"
+        },
+        "points": {
+          "description": "Its Points, 0 when missing.",
+          "$ref": "#/$defs/Points"
+        },
+        "score": {
+          "description": "The Judged score in effect.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Score"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "set_by": {
+          "description": "Who set the score in effect.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SetBy"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "weight": {
+          "description": "Its weight.",
+          "$ref": "#/$defs/Weight"
+        }
+      },
+      "required": [
+        "criterion",
+        "kind",
+        "weight",
+        "points",
+        "contribution",
+        "guess",
+        "overrides_agent",
+        "missing"
+      ]
+    },
+    "MustHaveId": {
+      "type": "string",
+      "maxLength": 32,
+      "minLength": 1,
+      "pattern": "^[a-z][a-z0-9_]{0,31}$"
+    },
+    "MustHaveLine": {
+      "description": "One Must-have's result for an Option.",
+      "type": "object",
+      "properties": {
+        "must_have": {
+          "description": "The Must-have.",
+          "$ref": "#/$defs/MustHaveId"
+        },
+        "result": {
+          "description": "Met, failed or unknown.",
+          "$ref": "#/$defs/MustHaveResult"
+        }
+      },
+      "required": [
+        "must_have",
+        "result"
+      ]
+    },
+    "MustHaveResult": {
+      "description": "Whether an Option meets a Must-have.",
+      "oneOf": [
+        {
+          "description": "It is met.",
+          "type": "string",
+          "const": "met"
+        },
+        {
+          "description": "It is not met.",
+          "type": "string",
+          "const": "failed"
+        },
+        {
+          "description": "The score or number it needs is missing.",
+          "type": "string",
+          "const": "unknown"
+        }
+      ]
+    },
+    "OptionId": {
+      "type": "string",
+      "maxLength": 32,
+      "minLength": 1,
+      "pattern": "^[a-z][a-z0-9_]{0,31}$"
+    },
+    "Points": {
+      "type": "integer",
+      "maximum": 500,
+      "minimum": 0
+    },
+    "Score": {
+      "type": "integer",
+      "maximum": 5,
+      "minimum": 0
+    },
+    "SetBy": {
+      "description": "Who gave a Criterion score, as the caller declares it.",
+      "oneOf": [
+        {
+          "description": "The caller's model proposed it.",
+          "type": "string",
+          "const": "agent"
+        },
+        {
+          "description": "A person gave it. A person's score is the one in effect.",
+          "type": "string",
+          "const": "person"
+        }
+      ]
+    },
+    "Tier": {
+      "description": "Passing (every Must-have met), Unknown (none failed, some lack data) or\nFailing. A higher Tier always ranks above a lower one: Passing > Unknown\n> Failing.",
+      "oneOf": [
+        {
+          "description": "Every Must-have is met.",
+          "type": "string",
+          "const": "passing"
+        },
+        {
+          "description": "No Must-have failed, and some lack the data to decide.",
+          "type": "string",
+          "const": "unknown"
+        },
+        {
+          "description": "At least one Must-have failed.",
+          "type": "string",
+          "const": "failing"
+        }
+      ]
+    },
+    "Total": {
+      "description": "An exact rational between 0 and 100, in lowest terms, with its display\nform rounded half up to one decimal.",
+      "type": "object",
+      "properties": {
+        "denominator": {
+          "description": "The denominator, in lowest terms; never 0.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "display": {
+          "description": "Rounded half up to one decimal, for display only.",
+          "type": "string"
+        },
+        "numerator": {
+          "description": "The numerator, in lowest terms.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "numerator",
+        "denominator",
+        "display"
+      ]
+    },
+    "Weight": {
+      "type": "integer",
+      "maximum": 100,
+      "minimum": 0
+    }
+  }
+}

@@ -1,0 +1,48 @@
+{
+  "about": "Shared vectors for the email address and phone number net (D-51). Arpeggio's publish_check (ARP-0001) and Tonic's profile check (TON-0001) both must refuse every 'refuse' string and pass every 'pass' string. Addresses use reserved example domains and phone numbers use 555.",
+  "email": {
+    "refuse": [
+      "someone@example.com",
+      "write to someone@example.com today",
+      "first.last+tag@mail.example.org",
+      "jos\u00e9@example.net",
+      "someone\uff20example.com",
+      "someone\ufe6bexample.com",
+      "a@b.example",
+      "x@m\u00fcnchen.example"
+    ],
+    "pass": [
+      "see /@name for more",
+      "@handle",
+      "ping @handle in the chat",
+      "someone @ example",
+      "at sign @ alone",
+      "user@localhost",
+      "email at example dot com"
+    ]
+  },
+  "phone": {
+    "refuse": [
+      "(555) 123-4567",
+      "+1 (555) 123-4567",
+      "555-123-4567",
+      "555.123.4567",
+      "555 123 4567",
+      "5551234567",
+      "call 555-0100-555 now",
+      "+1 555 0100",
+      "+15550100123",
+      "p5551234567",
+      "\uff15\uff15\uff15\uff11\uff12\uff13\uff14\uff15\uff16\uff17"
+    ],
+    "pass": [
+      "2019-2024",
+      "2019 - 2024",
+      "2024-03-15",
+      "12 inch screen",
+      "Model 1234567",
+      "+1234567",
+      "4 x 100 m relay"
+    ]
+  }
+}
