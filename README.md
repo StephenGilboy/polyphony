@@ -4,7 +4,7 @@ Stephen Gilboy's personal MCP server, source-available. Any AI client can connec
 
 It is also a worked example: a small, secure, multi-service system on Cloudflare, planned in stories and built by coding agents under review gates, with a Rust core for every rule.
 
-> **Status (Dec 6, 2026):** planning. No code yet. Start with `requirements/product.md`, then `requirements/decisions.md`.
+> **Status (Dec 7, 2026):** building. The contract crate (Counterpoint), the core domain crates for three Motifs, the gate, CI and the infrastructure code are on `main`; nothing is deployed yet. `development/backlog/readiness.md` shows what is next. New here? Start with `requirements/product.md`, then `requirements/decisions.md`.
 
 ## The parts
 
