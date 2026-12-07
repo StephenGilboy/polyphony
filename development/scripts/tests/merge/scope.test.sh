@@ -145,6 +145,7 @@ given_every_glob_in_the_backlog_and_every_tracked_file_when_matched_then_the_sco
     given "all story globs and all tracked files"
     python3 -I - "$ROOT" <<'PY'
 import importlib.util, subprocess, sys, pathlib
+sys.dont_write_bytecode = True
 root = pathlib.Path(sys.argv[1])
 def load(name, rel):
     spec = importlib.util.spec_from_file_location(name, root / rel)

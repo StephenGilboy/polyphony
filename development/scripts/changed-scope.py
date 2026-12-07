@@ -32,6 +32,7 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.dont_write_bytecode = True  # importing the lint by path must not leave __pycache__ in the repo
 STORIES = "development/backlog/stories/"
 PLANS = "development/backlog/plans/"
 PR_NOTES = "development/backlog/pr-notes/"

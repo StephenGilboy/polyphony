@@ -16,3 +16,4 @@ dist/
 
 # Story worktrees (development/scripts/new-worktree.sh)
 .worktrees/
+__pycache__/

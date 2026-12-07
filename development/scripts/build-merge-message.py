@@ -30,6 +30,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.dont_write_bytecode = True  # importing the lint by path must not leave __pycache__ in the repo
 WIDTH = 72
 
 

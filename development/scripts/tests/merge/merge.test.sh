@@ -331,9 +331,11 @@ PUT repos/$OWNER/$REPO/pulls/7/merge" ]] || { show "$(writes_logged)"; fail "une
     [[ "$(json_get "$put" commit_title)" == "chore(TST-0001): Demo story for the merge script (#7)" ]] || fail "commit_title"
     [[ "$(json_get "$put" commit_message)" == "$(tail -n +3 "$HERE/golden/message.txt")" ]] || fail "commit_message is not the built message"
     [[ "$(json_get "$patch" title)" == "chore(TST-0001): Demo story for the merge script (#7)" ]] || fail "PR title"
-    json_get "$patch" body | grep -q 'claude\.ai' && fail "the rebuilt description has a session link"
-    json_get "$patch" body | grep -q '^Intent$' || fail "the rebuilt description has no Intent"
-    json_get "$patch" body | grep -q '^PR: ' && fail "the PR line belongs only in the commit message"
+    local body
+    body="$(json_get "$patch" body)"
+    ! grep -q 'claude\.ai' <<<"$body" || fail "the rebuilt description has a session link"
+    grep -q '^Intent$' <<<"$body" || fail "the rebuilt description has no Intent"
+    ! grep -q '^PR: ' <<<"$body" || fail "the PR line belongs only in the commit message"
     true
 }
 

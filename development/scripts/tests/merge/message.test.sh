@@ -61,7 +61,7 @@ security_given_trailers_when_the_message_is_built_then_only_exact_co_authored_by
     build "$SCRATCH/f"
     then_ "it is accepted although it holds an address"
     expect_rc 0
-    tail -n 1 "$SCRATCH/f/out/message.txt" | grep -qxF "$AGENT_TRAILER" || fail "the trailer is not last"
+    [[ "$(tail -n 1 "$SCRATCH/f/out/message.txt")" == "$AGENT_TRAILER" ]] || fail "the trailer is not last"
     local bad
     for bad in 'Signed-off-by: A <a@example.invalid>' "$SESSION_TRAILER" 'Co-Authored-By: no address' 'Co-Authored-By: <a@example.invalid>' 'co-authored-by: A <a@example.invalid>'; do
         printf '%s\n' "$bad" >"$SCRATCH/f/trailers"
@@ -88,6 +88,7 @@ given_a_title_of_any_length_when_the_subject_is_built_then_it_is_72_or_fewer_and
     given "random titles, long words and one word longer than the limit"
     py <<'PY'
 import importlib.util, random, sys
+sys.dont_write_bytecode = True
 spec = importlib.util.spec_from_file_location("bmm", sys.argv[1])
 m = importlib.util.module_from_spec(spec); sys.modules["bmm"] = m; spec.loader.exec_module(m)
 rnd = random.Random(20261207)
@@ -113,6 +114,7 @@ given_paragraphs_lists_and_links_when_the_message_is_built_then_it_wraps_at_72_w
     facts "$SCRATCH/f"
     python3 -I - "$SCRATCH/f/notes.md" <<'PY'
 import sys
+sys.dont_write_bytecode = True
 p = sys.argv[1]
 s = open(p, encoding="utf-8").read()
 s = s.replace("- Added src/b.txt.", "- " + "word " * 30 + "end\n- Link: https://example.test/" + "a" * 90)
@@ -141,6 +143,7 @@ given_a_story_without_security_lines_and_a_plan_with_sources_when_the_message_is
     facts "$SCRATCH/f"
     python3 -I - "$SCRATCH/f/story.md" "$SCRATCH/f/plan.md" <<'PY'
 import sys
+sys.dont_write_bytecode = True
 s = open(sys.argv[1], encoding="utf-8").read()
 s = s.replace('security:\n  - "Given an attacker, when they try, then it fails"\n', "")
 open(sys.argv[1], "w", encoding="utf-8").write(s)
@@ -172,6 +175,7 @@ given_a_missing_or_not_approved_plan_verdict_or_missing_intent_when_the_message_
 given_verdict_lines_in_both_shapes_when_parsed_then_the_last_one_wins_and_ambiguity_is_refused() {
     py <<'PY'
 import importlib.util, sys
+sys.dont_write_bytecode = True
 spec = importlib.util.spec_from_file_location("mr", sys.argv[2])
 m = importlib.util.module_from_spec(spec); sys.modules["mr"] = m; spec.loader.exec_module(m)
 v = m.parse_verdict("### Round 1: CHANGES (2026-12-07)\ntext\n### Round 1 response (x)\nmore\n### Round 2: APPROVE (2026-12-07)\n")
@@ -197,6 +201,7 @@ PY
 given_every_real_plan_in_the_repo_when_parsed_then_none_is_ambiguous_and_merged_plans_end_approved() {
     py <<'PY'
 import importlib.util, pathlib, subprocess, sys
+sys.dont_write_bytecode = True
 spec = importlib.util.spec_from_file_location("mr", sys.argv[2])
 m = importlib.util.module_from_spec(spec); sys.modules["mr"] = m; spec.loader.exec_module(m)
 root = pathlib.Path(sys.argv[2]).resolve().parents[3]

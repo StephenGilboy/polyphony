@@ -112,7 +112,7 @@ readiness_rel="development/backlog/readiness.md"
 git diff --no-renames --name-only -z "$merge_base" "$head_sha" >"$facts/changed"
 plans_changed="$(git diff --no-renames --name-only "$merge_base" "$head_sha" -- development/backlog/plans/ | grep -v -x "$plan_rel" || true)"
 [[ -z "$plans_changed" ]] || problem "the branch changes a plan other than $plan_rel ($(head -n1 <<<"$plans_changed")); exactly one plan, the story's, may change"
-git diff --no-renames --name-only "$merge_base" "$head_sha" -- "$plan_rel" | grep -q . || problem "the branch does not change its plan $plan_rel (the PR title names $id)"
+[[ -n "$(git diff --no-renames --name-only "$merge_base" "$head_sha" -- "$plan_rel")" ]] || problem "the branch does not change its plan $plan_rel (the PR title names $id)"
 
 # Commits oldest first. A merge commit is fine only when it brings in main.
 n=0
