@@ -19,7 +19,7 @@ acceptance:
   - "Given a complete Message and a request whose _meta io.modelcontextprotocol/clientCapabilities declares elicitation (an empty object meaning form), when antiphon.send is called, then it returns an InputRequiredResult with a form-mode elicitation/create: the chosen Category's Intake form rendered by antiphon-core as a flat, pre-filled form of primitives with no clickable links, and a signed requestState"
   - "Given the retried call with an accept, when received, then the accepted content (which the person may have edited) is checked again by antiphon-core and stored as confirmed; on decline or cancel nothing is stored and the answer says so"
   - "Given a complete Message and a client without elicitation, when antiphon.send is called, then it stores the Message as unconfirmed"
-  - "Given a stored Message, when antiphon.send returns, then the answer is the acknowledgement with the Message reference, the Category's Closing line and the open-source line, and holds no Tag, Priority, summary or Fit hint result"
+  - "Given a stored Message, when antiphon.send returns, then the answer is the acknowledgement with the Message reference, the Category's Closing line and the Source line, and holds no Tag, Priority, summary or Fit hint result"
   - "Given a stored Message, when it is stored, then a Triage job is put on the Queue with its reference only"
   - "Given claims with the reserved chat Subject, when antiphon.send stores a Message, then it is marked unverified"
   - "Given a sender with Messages, when antiphon.my_messages is called, then only that Subject's Messages come back, each with reference, sent time and state (received, read, handled)"

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# PLAT-0005 scenarios for open-source hygiene: dependabot.yml, every
+# PLAT-0005 scenarios for public-repo hygiene (D-40, D-130): dependabot.yml, every
 # workflow, CODEOWNERS and SECURITY.md, checked by hygiene-check.mjs.
 # Security scenarios first (D-35), then acceptance. Each refusal is a fixture
 # on a scratch copy of the tracked tree that must exit non-zero AND print its

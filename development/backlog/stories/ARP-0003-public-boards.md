@@ -21,7 +21,7 @@ acceptance:
   - "Given a private Board or an unknown Board id, when arpeggio.board or arpeggio.explain names it, then the same NotFound comes back for both"
   - "Given a Rubric and Options in the call, when arpeggio.rank is called, then the Ranking and its Rubric version come back and nothing is written anywhere"
   - "Given arpeggio.example, when called, then a synthetic Rubric and Options come back that rank without error with arpeggio.rank and use every Criterion kind and Must-have kind"
-  - "Every answer, including NotFound and InvalidArguments, carries about = 'This is open source. Please take a look if you're curious how this works.' and source = the repository URL, both constants in code (D-75)"
+  - "Every answer, including NotFound and InvalidArguments, carries about = 'The source code is public. Please take a look if you're curious how this works.' and source = the repository URL, both constants in code (D-75)"
   - "Which Boards and which fields a caller sees is decided by arpeggio-core's may_see through the binding; the shell only reads rows and renders what it returns"
   - "The Rubric version is the base64url SHA-256 of the canonical Rubric bytes, computed in the shell"
   - "The D1 schema and migrations for Boards, Options and Criterion scores are created here, every row keyed by the owning SubjectId; this story only reads them"
@@ -49,7 +49,7 @@ tasks:
 ---
 
 ## Intent
-Let anyone connected with the Public scope browse the Boards Stephen has chosen to show, see how each Option earned its place, and try the same engine on their own choices, with private Boards invisible, nothing a Visitor sends kept anywhere, and every answer pointing at the open-source code.
+Let anyone connected with the Public scope browse the Boards Stephen has chosen to show, see how each Option earned its place, and try the same engine on their own choices, with private Boards invisible, nothing a Visitor sends kept anywhere, and every answer pointing at the public source code.
 
 ## Notes
 - Arpeggio's Tools return data and fixed field names. The caller's model writes any prose (as Tonic does, D-49). The `about` sentence is Stephen's own words, addressed to the person.
