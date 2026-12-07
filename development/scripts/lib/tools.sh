@@ -141,6 +141,57 @@ tool_ok() {
     return 1
 }
 
+# ------------------------------------------------------------- advisories
+# The advisories step's data (PLAT-0007, D-185), fetched by the tools step
+# into target/advisories, outside target/gate, so the gate's scratch copies
+# never carry it: the RustSec database (cloned by the pinned cargo-deny from
+# the RustSec URL in the gate's own config) and, for every tracked pnpm and
+# npm lockfile, the npm registry's audit answer, recorded against the
+# lockfile's sha256. The advisories step judges both offline.
+
+NPM_AUDIT_REGISTRY=https://registry.npmjs.org/
+
+# fetch_advisories <repo-root>
+fetch_advisories() {
+    local root="$1" adv py work lock rc tool
+    adv="$root/target/advisories"
+    py="$root/development/scripts/advisories/advisories.py"
+    work="$(mktemp -d)"
+    mkdir -p "$adv"
+    if tool_ok "$root" cargo-deny 2>/dev/null; then
+        python3 -I "$py" deny-config --root "$root" --db-path "$adv/db" --out "$work/deny.toml" >/dev/null &&
+            [[ -s "$work/deny.toml" ]] || { echo "could not build the cargo-deny config" >&2; rm -rf "$work"; return 1; }
+        env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_OBJECT_DIRECTORY -u GIT_ALTERNATE_OBJECT_DIRECTORIES \
+            "$root/target/gate/bin/cargo-deny" --config "$work/deny.toml" fetch db ||
+            { echo "could not fetch the RustSec database" >&2; rm -rf "$work"; return 1; }
+        echo "  RustSec database ok ($(git -C "$adv"/db/advisory-db-* log -1 --format='%h, %cI'))"
+    else
+        echo "  no cargo-deny for $(gate_platform): RustSec database not fetched; the advisories step fails here"
+    fi
+    rm -rf "$adv/npm"
+    mkdir -p "$adv/npm"
+    while IFS= read -r lock; do
+        rc=0
+        case "$lock" in
+            pnpm-lock.yaml | */pnpm-lock.yaml)
+                tool=pnpm
+                (cd "$root/$(dirname "$lock")" && env -u npm_config_registry -u NPM_CONFIG_REGISTRY -u pnpm_config_registry -u PNPM_CONFIG_REGISTRY \
+                    pnpm audit --json --registry="$NPM_AUDIT_REGISTRY") >"$work/report.json" || rc=$?
+                ;;
+            *)
+                tool=npm
+                (cd "$root/$(dirname "$lock")" && env -u npm_config_registry -u NPM_CONFIG_REGISTRY \
+                    npm audit --package-lock-only --json --registry="$NPM_AUDIT_REGISTRY") >"$work/report.json" || rc=$?
+                ;;
+        esac
+        # Exit 1 means "advisories found"; the record keeps them for the
+        # advisories step to judge. Anything else, or no report, fails here.
+        python3 -I "$py" record --root "$root" --lockfile "$lock" --tool "$tool" --rc "$rc" --report "$work/report.json" --out-dir "$adv/npm" ||
+            { rm -rf "$work"; return 1; }
+    done < <(cd "$root" && git ls-files -- 'pnpm-lock.yaml' 'package-lock.json' ':(glob)**/pnpm-lock.yaml' ':(glob)**/package-lock.json' | sort -u)
+    rm -rf "$work"
+}
+
 # ---------------------------------------------------------------- browsers
 # The a11y step's browsers (ACC-0001), fetched by the tools step from
 # lib/browsers.table, never by Playwright's own downloader: every archive is
