@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Suggestion",
+  "description": "A checked Triage suggestion: everything in it is in the Vocabulary and\nwithin limits. Obtained only from [`check_suggestion`].",
+  "type": "object",
+  "properties": {
+    "category": {
+      "description": "The model's Category.",
+      "$ref": "#/$defs/CategoryId"
+    },
+    "priority": {
+      "description": "The model's suggested Priority.",
+      "$ref": "#/$defs/SuggestedPriority"
+    },
+    "spam": {
+      "description": "Whether the model thinks it is spam or abuse.",
+      "type": "boolean"
+    },
+    "summary": {
+      "description": "The model's one-line summary. Machine output from a stranger's text.",
+      "type": "string",
+      "maxLength": 280,
+      "minLength": 1
+    },
+    "tags": {
+      "description": "The model's Tags, sorted, each once.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/TagId"
+      }
+    }
+  },
+  "required": [
+    "category",
+    "tags",
+    "priority",
+    "spam",
+    "summary"
+  ],
+  "$defs": {
+    "CategoryId": {
+      "type": "string",
+      "maxLength": 32,
+      "minLength": 1,
+      "pattern": "^[a-z][a-z0-9_]{0,31}$"
+    },
+    "SuggestedPriority": {
+      "description": "A Priority a suggestion, a Fit hint or a Category's default may name: Low\nto Urgent. Spam is never suggested; it comes only from the spam flag or a\nBlocked sender.",
+      "oneOf": [
+        {
+          "description": "Low.",
+          "type": "string",
+          "const": "low"
+        },
+        {
+          "description": "Normal.",
+          "type": "string",
+          "const": "normal"
+        },
+        {
+          "description": "High.",
+          "type": "string",
+          "const": "high"
+        },
+        {
+          "description": "Urgent.",
+          "type": "string",
+          "const": "urgent"
+        }
+      ]
+    },
+    "TagId": {
+      "type": "string",
+      "maxLength": 32,
+      "minLength": 1,
+      "pattern": "^[a-z][a-z0-9_]{0,31}$"
+    }
+  }
+}

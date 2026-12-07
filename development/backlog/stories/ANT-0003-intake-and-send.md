@@ -11,7 +11,7 @@ paths:
   - edge/workers/motif-antiphon/**
   - GLOSSARY.md
 depends_on: [ANT-0002, MOT-0001]
-decisions: [D-02, D-04, D-06, D-10, D-11, D-17, D-27, D-30, D-32, D-35, D-38, D-75, D-82, D-90, D-91, D-92, D-95, D-97, D-99, D-100, D-101, D-103, D-104]
+decisions: [D-02, D-04, D-06, D-10, D-11, D-17, D-27, D-30, D-32, D-35, D-38, D-75, D-82, D-90, D-91, D-92, D-95, D-97, D-99, D-100, D-101, D-103, D-104, D-123]
 blocked_by_oq: []
 acceptance:
   - "The Tool manifest is built in the domain from code: antiphon.intake, antiphon.send and antiphon.my_messages, each requiring antiphon:send, each with a closed input schema"
@@ -19,7 +19,7 @@ acceptance:
   - "Given a complete Message and a request whose _meta io.modelcontextprotocol/clientCapabilities declares elicitation (an empty object meaning form), when antiphon.send is called, then it returns an InputRequiredResult with a form-mode elicitation/create: the chosen Category's Intake form rendered by antiphon-core as a flat, pre-filled form of primitives with no clickable links, and a signed requestState"
   - "Given the retried call with an accept, when received, then the accepted content (which the person may have edited) is checked again by antiphon-core and stored as confirmed; on decline or cancel nothing is stored and the answer says so"
   - "Given a complete Message and a client without elicitation, when antiphon.send is called, then it stores the Message as unconfirmed"
-  - "Given a stored Message, when antiphon.send returns, then the answer is the acknowledgement with the Message reference, the Category's Closing line and the open-source line, and holds no Tag, Priority, summary or Fit hint result"
+  - "Given a stored Message, when antiphon.send returns, then the answer is the acknowledgement with the Message reference, the Category's Closing line and the Source line, and holds no Tag, Priority, summary or Fit hint result"
   - "Given a stored Message, when it is stored, then a Triage job is put on the Queue with its reference only"
   - "Given claims with the reserved chat Subject, when antiphon.send stores a Message, then it is marked unverified"
   - "Given a sender with Messages, when antiphon.my_messages is called, then only that Subject's Messages come back, each with reference, sent time and state (received, read, handled)"
@@ -30,6 +30,7 @@ acceptance:
   - "The Worker logs one JSON line per call with request id, subject, tool, outcome, duration and counts, never Message text, names or reply contacts"
   - "Given no Vocabulary set, when antiphon.intake or antiphon.send is called, then the answer is a fixed 'not taking Messages yet' and nothing is stored (D-104)"
   - "The shipped sample Vocabulary, development/samples/antiphon-vocabulary.json, passes check_vocabulary in a test, including its commercial licence request Category (D-103)"
+  - "The elicitation form gives every Field a title from its label and, where its kind needs one, a description saying the format; choices are titled enums (oneOf with const and title); a refused answer names the Field by its label and says what is accepted (D-123, FU-190)"
 security:
   - "Given claims signed for another Motif, missing, expired, tampered or with an unknown key, when any Tool is called, then it is refused and nothing is read or written (B3)"
   - "Given claims without antiphon:send, when any Tool is called, then it is refused"
@@ -63,6 +64,9 @@ Let anyone connected with the Public scope tell Stephen what they want in a few 
 - If Cadence can't pass elicitation through yet (FU-090), build the round trip against a test client and ship with every Message unconfirmed; the caps make that safe.
 - OQ-17 and OQ-18 have defaults (D-97, D-95); build to them; an answer from Stephen changes the plan, not the start.
 - Chat sends arrive through Overture's `PublicChat` entrypoint with its reserved chat Subject (D-82, OVT-0003); the survey checks how that was built.
+- From ANT-0001's build (see its PR notes): the Message wire shape is flat (Field ids beside the Message's own keys, a money range as `<id>.from`, `<id>.to`, `<id>.currency`), so pass accepted elicitation content unchanged to `check_elicited_reply` with the Category from the verified claim. Sign exactly the bytes `ConfirmClaim::to_bytes` writes. FU-098 (atomic nonce record, no error samples in logs) is yours.
+- Align the Glossary's Contact code identifiers with antiphon-core as built: `Acknowledgement`, `Intake`/`Gap`, `Suggestion` and `Triage::Untriaged`, `Standing::{Known, Recognised, Blocked}`, `FloodState`, `Plan`/`Planned`; add Plain text, Duplicate key, Gap and Claim (`ConfirmClaim`).
+- From ANT-0001's code review: give `Answers` a redacted `Debug` like `Message`'s before adding logging; consider deriving `decide_priority`'s chosen Category from the Message and making `Decision`'s fields read-only, so the shell can't pass a mismatched Category.
 
 ## Out of scope
 Triage (ANT-0004), email (ANT-0005), the Owner's Tools (ANT-0006), the purge (ANT-0007), deploys (ANT-0008), Overture's send card (FU-091).

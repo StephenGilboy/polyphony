@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PolicyConfig",
+  "description": "The Owner's priority policy config.",
+  "type": "object",
+  "properties": {
+    "first_time_cap": {
+      "description": "The cap for first-time verified senders.",
+      "$ref": "#/$defs/FirstTimeCap"
+    }
+  },
+  "required": [
+    "first_time_cap"
+  ],
+  "$defs": {
+    "FirstTimeCap": {
+      "description": "The configured cap for first-time senders: Normal by default, or High.\nNever Urgent.",
+      "oneOf": [
+        {
+          "description": "Normal (the default).",
+          "type": "string",
+          "const": "normal"
+        },
+        {
+          "description": "High.",
+          "type": "string",
+          "const": "high"
+        }
+      ]
+    }
+  }
+}

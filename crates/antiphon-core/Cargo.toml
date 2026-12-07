@@ -1,0 +1,22 @@
+[package]
+name = "antiphon-core"
+version = "0.1.0"
+description = "Antiphon's pure core: Messages, Intake forms, the priority policy, the notification plan and retention."
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+counterpoint = { path = "../counterpoint" }
+schemars = { workspace = true, features = ["std", "derive"] }
+serde = { workspace = true, features = ["std", "derive"] }
+serde_json = { workspace = true, features = ["std"] }
+sha2 = { workspace = true }
+thiserror = { workspace = true, features = ["std"] }
+
+[dev-dependencies]
+proptest = { workspace = true }
+
+[lints]
+workspace = true

@@ -54,7 +54,7 @@ Public, `antiphon:send`:
 | `antiphon.send` | a Message with its Category's Answers | (after the person confirms the form, where supported) the acknowledgement with the Category's Closing line and the Message reference |
 | `antiphon.my_messages` | none | the caller's own Messages: reference, sent, state (received, read, handled); refused for the shared chat Subject |
 
-Every public answer carries Arpeggio's open-source line and repository link (D-75's mechanics, reused).
+Every public answer carries Arpeggio's Source line and repository link (D-75's mechanics, reused).
 
 Private (Owner only, D-96):
 

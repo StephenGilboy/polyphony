@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Open-source hygiene check (PLAT-0005, D-40): the parts of GitHub's guards
+// Public-repo hygiene check (PLAT-0005, D-40, D-130): the parts of GitHub's guards
 // that live in the repo, so they can't quietly be weakened later.
 //   - .github/dependabot.yml: version 2, the four ecosystems weekly, every
 //     tracked lockfile covered, a versioning strategy that moves exact
