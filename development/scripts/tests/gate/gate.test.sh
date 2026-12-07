@@ -1022,7 +1022,7 @@ security_given_worker_source_that_imports_the_testkit_or_test_code_when_the_gate
         'import { checkMarkup } from "@polyphony/a11y-testkit/markup";' \
         'import { sample } from "../../test/samples";' \
         'import { sample } from "../../fixtures/page";' \
-        'import { TEST_KEY } from "@polyphony/testkit/claims";'; do
+        'import { testClaims } from "@polyphony/testkit/claims";'; do
         i=$((i + 1))
         given "Worker source (src/shell, not domain) with: $spec"
         rm -f "$ws/edge/workers/fx/src/shell/"*.ts
