@@ -101,6 +101,14 @@ test("given a disabled rule, the check ignores it", () => {
   assert.deepEqual(assertZone(facts([rule("true", { enabled: false })])).findings, []);
 });
 
+test("security: given a rule whose enabled is missing or null, the check treats it as enabled", () => {
+  for (const extra of [{ enabled: null }, { enabled: undefined }]) {
+    assert.equal(assertZone(facts([rule("true", extra)])).findings.length, 1, JSON.stringify(extra));
+  }
+  const { enabled: _, ...noEnabled } = rule("true");
+  assert.equal(assertZone(facts([noEnabled])).findings.length, 1, "enabled absent");
+});
+
 test("given Always Use HTTPS on or off, it is reported and passes", () => {
   for (const v of ["on", "off"]) {
     const { findings, report } = assertZone(facts([], { always_use_https: v }));

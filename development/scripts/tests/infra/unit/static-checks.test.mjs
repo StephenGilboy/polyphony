@@ -92,6 +92,12 @@ test("security: given the unencrypted method in a root, the gate fails", () => {
   expectRule(t, "encryption", /unencrypted/);
 });
 
+test("security: given a pbkdf2 passphrase that isn't var.state_passphrase, the gate fails", () => {
+  const t = tree();
+  for (const root of ["staging", "production", "shared"]) edit(t, `infra/roots/${root}/backend.tf`, (s) => s.replace("passphrase = var.state_passphrase", 'passphrase = "a-literal-passphrase-123"'));
+  expectRule(t, "encryption", /passphrase = var\.state_passphrase is required/);
+});
+
 test("security: given roots whose backend or encryption blocks differ beyond the root name, the gate fails", () => {
   const t = tree();
   edit(t, "infra/roots/production/backend.tf", (s) => s.replace("skip_s3_checksum            = true", "skip_s3_checksum            = false"));

@@ -26,9 +26,18 @@
   - A new `infra` step, between `shellcheck` and `secrets`. It runs the static checks, `tofu fmt -check`, `init -backend=false -lockfile=readonly` plus `validate` per root, `tofu test` per module, INFRA-0003's `development/scripts/environments/check.sh` when it exists, and INFRA-0001's spike suites (FU-001).
   - `fetch` installs the spike's locked dependencies.
   - `shellcheck` covers `infra/**/*.sh` with `-P SCRIPTDIR`.
+- **Round 1 fixes** (code review round 1):
+  - Blocking 1: `plan-summary.mjs` counts a resource being imported (`no-op` with `change.importing`) as an `import` change, and each output change that isn't `no-op` as `output <action>: <name>`. `infra-plan.sh` passes tofu's own exit code (`--tofu-exit`): when tofu says 2 and the summary finds nothing, plan exits 2 saying tofu reports changes it doesn't name, and `--drift` fails. An import-only plan is applied, not skipped.
+  - Blocking 2: the fence check also requires each credential to read its own bucket, and the read-only one to be refused a write there (`s3.canWrite`). An S3 client that is refused everything now fails the bootstrap.
+  - Non-blocking 1: a rule whose `enabled` is missing or null is checked (test only; the code was right).
+  - Non-blocking 2: `tofu-env.sh` also unsets `TF_REATTACH_PROVIDERS` and `TF_ENCRYPTION`.
+  - Non-blocking 3: the bootstrap refuses to mint a passphrase when `<root>.tfstate` exists (`s3.hasObject`).
+  - Non-blocking 4 and 6: added to FU-132 (Bulk Redirect rules fail the zone check) and FU-130 (mask the R2 endpoint).
+  - Non-blocking 5: `infra-apply.sh` copies the plan file into its private work directory and shows and applies the copy.
+  - Non-blocking 7: the static check requires the `pbkdf2` passphrase to be `var.state_passphrase`.
 
 ## How it's tested
-- `development/scripts/tests/infra/infra.test.sh` (17 scenarios, run by the gate's `suites` step):
+- `development/scripts/tests/infra/infra.test.sh` (21 scenarios, run by the gate's `suites` step):
   - Real `tofu`, offline:
     - State and a saved plan are encrypted at rest with the roots' own encryption block (no sentinel, `encrypted_data`).
     - A missing or wrong passphrase is refused, and the state is left unchanged.
@@ -44,20 +53,25 @@
     - Deletes and replaces are refused unless named.
     - A rule touching `/mcp` fails, naming the rule.
     - A 403 names the missing permission, both from a tofu data source and from Page Rules.
+    - An import-only plan and an output-only plan each exit 2 and fail drift, and the import is applied.
+    - tofu's exit 2 with nothing the summary can name never prints "no changes", and fails drift.
+    - Apply shows and applies a private copy of the plan file.
+    - `TF_REATTACH_PROVIDERS` and `TF_ENCRYPTION` from the caller don't reach tofu.
   - The infra step on a scratch tree, offline:
     - A clean tree passes, and nothing is written in `infra/`.
     - fmt drift, a bad name and a failing module test each fail.
     - The environment check is honoured: failing fails the step, passing passes it, and an absent one is reported as "not present".
     - A failing spike suite fails the step.
     - A spike script with a shellcheck finding fails `shellcheck`.
-- `development/scripts/tests/infra/unit/*.test.mjs` (54 tests, `node --test`):
+- `development/scripts/tests/infra/unit/*.test.mjs` (61 tests, `node --test`):
   - Every naming case: `polyphony-cadence-prod`, upper case, hyphenated component, shared-root suffix, a hard-coded name in a module, an unreviewed type.
   - `access` outside staging, and modules that differ between staging and production.
   - Private values: a 32-hex id, an email, a default or a non-sensitive private variable, `account_id` in tfvars.
   - Backend and encryption: missing `use_lockfile`, missing `enforced`, `unencrypted`, a key in the backend, differing roots, a fourth root.
   - Lock and version mismatches, and CLI configs with `direct`, `network_mirror` or `host`.
   - The zone prover's safe and unsafe expressions, Page Rule patterns, and unreadable facts.
-  - The state bootstrap: one-bucket policies, a fence leak fails, an existing token without credentials fails, a second run creates nothing, no secret in the log.
+  - The state bootstrap: one-bucket policies, a fence leak fails, an S3 client refused everything fails, a read-only credential that can write fails, an existing state without its passphrase fails, an existing token without credentials fails, a second run creates nothing, no secret in the log.
+  - Imports and output changes in the plan summary; a `pbkdf2` passphrase that isn't the variable; a rule with `enabled` missing or null.
 - `gate.test.sh`: the step list includes `infra`, and the tamper scenario covers `tofu` and the provider.
 - **Pending live (Q1 default, FU-132):**
   - `tofu plan` with no changes against the account.

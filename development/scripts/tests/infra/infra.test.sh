@@ -252,6 +252,41 @@ security_given_an_unreadable_zone_fact_then_the_plan_fails_naming_the_permission
     grep -q "page_rules is unreadable (HTTP 403); the token needs Zone Page Rules Read" <<<"$out" || { show "$out"; fail "the permission isn't named"; }
 }
 
+security_given_tofu_reports_changes_the_summary_cannot_show_then_plan_and_drift_do_not_say_no_changes() {
+    local out rc
+    given "tofu plan exiting 2 (changes) with a plan JSON the summary finds nothing in"
+    stub_env
+    plan_json "$SCRATCH/plan.json"
+    export STUB_PLAN_JSON="$SCRATCH/plan.json" STUB_PLAN_RC=2
+    when "the plan command runs"
+    set +e; out="$(plan_cmd staging)"; rc=$?; set -e
+    then_ "it exits 2 and says tofu reports changes, never 'no changes'"
+    ((rc == 2)) || { show "$out"; fail "exit $rc, not 2"; }
+    grep -q "tofu reports changes the summary doesn't name" <<<"$out" || { show "$out"; fail "it doesn't say so"; }
+    if grep -q "no changes" <<<"$out"; then show "$out"; fail "it says no changes"; fi
+    when "the drift check runs"
+    if out="$(plan_cmd staging --drift)"; then show "$out"; fail "drift passed"; fi
+    then_ "it fails"
+    grep -q "drift: tofu reports changes the summary doesn't name" <<<"$out" || { show "$out"; fail "failed for another reason"; }
+}
+
+security_given_the_callers_environment_then_it_cannot_reattach_a_provider_or_override_encryption() {
+    local out
+    given "TF_REATTACH_PROVIDERS and TF_ENCRYPTION set by the caller"
+    when "the scripts set up tofu's environment"
+    out="$(
+        export TF_REATTACH_PROVIDERS='{"registry.opentofu.org/cloudflare/cloudflare":{}}' TF_ENCRYPTION='method "unencrypted" "off" {}'
+        export INFRA_TOFU="$HERE/stub/tofu"
+        # shellcheck source=development/scripts/infra/lib/tofu-env.sh
+        source "$ROOT/development/scripts/infra/lib/tofu-env.sh"
+        infra_tofu_env "$ROOT" >/dev/null
+        env
+    )"
+    then_ "neither reaches tofu"
+    if grep -qE '^(TF_REATTACH_PROVIDERS|TF_ENCRYPTION)=' <<<"$out"; then fail "an override survived"; fi
+    grep -q '^TF_CLI_CONFIG_FILE=' <<<"$out" || fail "the environment wasn't set up"
+}
+
 # -------------------------------------------------------------- acceptance
 
 given_an_account_that_matches_the_repo_when_plan_runs_then_it_reports_no_changes() {
@@ -335,6 +370,52 @@ given_a_rule_that_touches_a_polyphony_path_when_plan_runs_then_it_fails_naming_t
     grep -q "zone ruleset rs1 (http_request_transform) rule r9" <<<"$out" || { show "$out"; fail "rule not named"; }
     grep -q "Always Use HTTPS: off (reported, not asserted" <<<"$out" || { show "$out"; fail "Always Use HTTPS not reported"; }
     grep -q "URL normalization: type cloudflare" <<<"$out" || { show "$out"; fail "URL normalization not reported"; }
+}
+
+given_a_plan_that_only_imports_or_changes_outputs_when_plan_drift_and_apply_run_then_each_counts_as_a_change() {
+    local out rc addr='cloudflare_r2_bucket.state["shared"]'
+    given "the shared root's first plan, which only imports a state bucket (no-op with importing)"
+    stub_env
+    plan_json "$SCRATCH/plan.json" "[{\"address\":\"${addr//\"/\\\"}\",\"mode\":\"managed\",\"change\":{\"actions\":[\"no-op\"],\"importing\":{\"id\":\"x\"}}}]"
+    export STUB_PLAN_JSON="$SCRATCH/plan.json" STUB_PLAN_RC=2
+    when "the plan command runs"
+    set +e; out="$(plan_cmd shared)"; rc=$?; set -e
+    then_ "it exits 2 and names the import"
+    ((rc == 2)) || { show "$out"; fail "exit $rc, not 2"; }
+    grep -qF "import: $addr" <<<"$out" || { show "$out"; fail "the import isn't named"; }
+    when "the drift check runs"
+    if out="$(plan_cmd shared --drift)"; then show "$out"; fail "a pending import passed drift"; fi
+    when "the plan is applied"
+    printf 'stub plan\n' >"$SCRATCH/imp.tfplan"
+    out="$(apply_cmd shared "$SCRATCH/imp.tfplan")" || { show "$out"; fail "apply failed"; }
+    then_ "it applies, rather than saying there is nothing to apply"
+    grep -q ' apply ' "$STUB_LOG" || { show "$out"; fail "the import wasn't applied"; }
+    given "a plan whose only change is an output"
+    stub_env
+    plan_json "$SCRATCH/plan.json"
+    node -e 'const f=process.argv[1],j=JSON.parse(require("fs").readFileSync(f));j.output_changes={zone_facts:{actions:["update"]},zone_id:{actions:["no-op"]}};require("fs").writeFileSync(f,JSON.stringify(j))' "$SCRATCH/plan.json"
+    export STUB_PLAN_JSON="$SCRATCH/plan.json" STUB_PLAN_RC=2
+    set +e; out="$(plan_cmd staging)"; rc=$?; set -e
+    then_ "plan exits 2 naming the output, and drift fails"
+    ((rc == 2)) || { show "$out"; fail "exit $rc, not 2"; }
+    grep -q "output update: zone_facts" <<<"$out" || { show "$out"; fail "the output isn't named"; }
+    if grep -q "zone_id" <<<"$out"; then show "$out"; fail "a no-op output was named"; fi
+    if out="$(plan_cmd staging --drift)"; then show "$out"; fail "an output change passed drift"; fi
+}
+
+given_a_plan_file_when_apply_runs_then_it_shows_and_applies_a_private_copy() {
+    local out
+    given "a plan file the caller holds"
+    stub_env
+    plan_json "$SCRATCH/plan.json" "[$(change 'module.storage.cloudflare_d1_database.this["arpeggio"]' '["create"]')]"
+    export STUB_PLAN_JSON="$SCRATCH/plan.json"
+    printf 'stub plan\n' >"$SCRATCH/caller.tfplan"
+    when "it is applied"
+    out="$(apply_cmd staging "$SCRATCH/caller.tfplan")" || { show "$out"; fail "apply failed"; }
+    then_ "show and apply read a copy in the private work directory, never the caller's path"
+    grep -q ' show .*/target/infra/staging\.[^/]*/plan\.tfplan$' "$STUB_LOG" || { show "$(cat "$STUB_LOG")"; fail "show didn't read the copy"; }
+    grep -q ' apply .*/target/infra/staging\.[^/]*/plan\.tfplan$' "$STUB_LOG" || { show "$(cat "$STUB_LOG")"; fail "apply didn't read the copy"; }
+    if grep -qF "$SCRATCH/caller.tfplan" "$STUB_LOG"; then show "$(cat "$STUB_LOG")"; fail "tofu read the caller's file"; fi
 }
 
 given_the_roots_and_modules_when_the_infra_step_runs_offline_then_it_passes() {
@@ -446,12 +527,16 @@ scenarios=(
     security_given_a_real_root_without_its_credentials_then_nothing_runs
     security_given_tofu_at_run_time_then_the_provider_comes_only_from_the_pinned_mirror
     security_given_an_unreadable_zone_fact_then_the_plan_fails_naming_the_permission
+    security_given_tofu_reports_changes_the_summary_cannot_show_then_plan_and_drift_do_not_say_no_changes
+    security_given_the_callers_environment_then_it_cannot_reattach_a_provider_or_override_encryption
     given_the_unit_checks_when_they_run_then_they_pass
     given_an_account_that_matches_the_repo_when_plan_runs_then_it_reports_no_changes
     given_a_resource_changed_by_hand_when_the_drift_check_runs_then_it_fails_and_names_it
     given_the_same_apply_run_twice_when_the_second_finishes_then_it_changed_nothing_and_says_so
     given_a_plan_that_deletes_or_replaces_when_apply_runs_then_it_refuses_unless_named
     given_a_rule_that_touches_a_polyphony_path_when_plan_runs_then_it_fails_naming_the_rule
+    given_a_plan_that_only_imports_or_changes_outputs_when_plan_drift_and_apply_run_then_each_counts_as_a_change
+    given_a_plan_file_when_apply_runs_then_it_shows_and_applies_a_private_copy
     given_the_roots_and_modules_when_the_infra_step_runs_offline_then_it_passes
     given_a_flaw_in_infra_when_the_infra_step_runs_then_it_fails_naming_it
     given_infra_0003s_environment_check_when_the_infra_step_runs_then_its_result_counts

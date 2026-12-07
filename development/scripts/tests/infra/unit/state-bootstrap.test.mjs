@@ -22,19 +22,26 @@ function stubApi() {
   };
 }
 
-// S3 stub: a credential reads a bucket iff its token's policy names it.
-function stubS3(api, { leak } = {}) {
+// S3 stub: a credential reads a bucket iff its token's policy names it, and
+// writes it iff that policy is the read-write group. `objects` holds keys.
+function stubS3(api, { leak, writeLeak, objects = new Set() } = {}) {
+  const policyFor = (creds, bucket) => {
+    for (const t of api.tokens.values()) {
+      if (t.id !== creds.accessKeyId) continue;
+      if (Object.keys(t.policies[0].resources).some((r) => r.endsWith(`_default_${bucket}`))) return t.policies[0];
+    }
+    return null;
+  };
   return {
-    canRead: async (creds, bucket) => {
-      if (leak && leak(creds, bucket)) return true;
-      for (const t of api.tokens.values()) {
-        if (t.id !== creds.accessKeyId) continue;
-        return Object.keys(t.policies[0].resources).some((r) => r.endsWith(`_default_${bucket}`));
-      }
-      return false;
-    },
+    objects,
+    canRead: async (creds, bucket) => Boolean((leak && leak(creds, bucket)) || policyFor(creds, bucket)),
+    canWrite: async (creds, bucket) => Boolean((writeLeak && writeLeak(creds, bucket)) || policyFor(creds, bucket)?.permission_groups[0].id === "g-write"),
+    hasObject: async (creds, bucket, key) => Boolean(policyFor(creds, bucket)) && objects.has(`${bucket}/${key}`),
   };
 }
+
+// An S3 client that reaches nothing: every request is refused.
+const refusingS3 = { canRead: async () => false, canWrite: async () => false, hasObject: async () => false };
 
 // ---------------------------------------------------------------- security
 
@@ -72,6 +79,28 @@ test("security: given a bootstrap run, its log holds no token value, S3 secret o
     assert.ok(!log.includes(out[root].readWrite.secretAccessKey));
   }
   for (const t of api.tokens.values()) assert.ok(!log.includes(t.value));
+});
+
+test("security: given an S3 client that is refused everything, the bootstrap fails rather than report a fence", async () => {
+  const api = stubApi();
+  await assert.rejects(bootstrap({ api, s3: refusingS3, accountId: ACCOUNT }), /polyphony-tfstate-staging can't read its own bucket polyphony-tfstate-staging/);
+});
+
+test("security: given a read-only credential that can write its own bucket, the bootstrap fails", async () => {
+  const api = stubApi();
+  const s3 = stubS3(api, { writeLeak: (c, b) => c.accessKeyId === "id-2" && b === "polyphony-tfstate-staging" });
+  await assert.rejects(bootstrap({ api, s3, accountId: ACCOUNT }), /polyphony-tfstate-staging-readonly can write polyphony-tfstate-staging/);
+});
+
+test("security: given a root whose state already exists and no passphrase passed in, the bootstrap refuses to mint a new one", async () => {
+  const api = stubApi();
+  const s3 = stubS3(api);
+  const first = await bootstrap({ api, s3, accountId: ACCOUNT });
+  s3.objects.add("polyphony-tfstate-production/production.tfstate");
+  const known = { ...first, production: { ...first.production, passphrase: undefined } };
+  await assert.rejects(bootstrap({ api, s3, accountId: ACCOUNT, known }), /production\.tfstate already exists; pass production's passphrase/);
+  const again = await bootstrap({ api, s3, accountId: ACCOUNT, known: first });
+  assert.equal(again.production.passphrase, first.production.passphrase);
 });
 
 // -------------------------------------------------------------- acceptance

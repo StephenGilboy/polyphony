@@ -176,7 +176,9 @@ export function checkBackends(files, rootDirs) {
         const tb = e.filter((x) => x.type === target);
         if (tb.length !== 1 || attributes(tb[0].body).enforced !== "true") out.push(finding("encryption", where, `${target} { enforced = true } is required`));
       }
-      if (!e.some((x) => x.type === "key_provider" && x.labels[0] === "pbkdf2")) out.push(finding("encryption", where, 'key_provider "pbkdf2" is required'));
+      const kp = e.filter((x) => x.type === "key_provider" && x.labels[0] === "pbkdf2");
+      if (!kp.length) out.push(finding("encryption", where, 'key_provider "pbkdf2" is required'));
+      else if (kp.some((x) => attributes(x.body).passphrase !== "var.state_passphrase")) out.push(finding("encryption", where, "passphrase = var.state_passphrase is required (the passphrase comes from an environment secret)"));
       if (!e.some((x) => x.type === "method" && x.labels[0] === "aes_gcm")) out.push(finding("encryption", where, 'method "aes_gcm" is required'));
       if (e.some((x) => x.type === "method" && x.labels[0] === "unencrypted")) out.push(finding("encryption", where, "the unencrypted method is not allowed"));
     }

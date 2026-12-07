@@ -2,8 +2,11 @@
 // local bootstrap command: per root, the state bucket polyphony-tfstate-<root>,
 // one read-write R2 token fenced to that bucket (for apply) and one read-only
 // token (for drift), and a state passphrase. Every step is idempotent: what
-// exists is kept. After minting, it proves the fence: each root's credential
-// must be refused on every other root's bucket, or the bootstrap fails.
+// exists is kept, and a passphrase is never minted for a root whose state
+// already exists. After minting, it proves the fence: each root's credentials
+// must read their own bucket, the read-only one must be refused a write
+// there, and both must be refused on every other root's bucket, or the
+// bootstrap fails (so a client that reaches nothing can't pass).
 //
 // Secrets (token values, S3 secrets, passphrases) are returned to the caller
 // in memory only; nothing here prints or writes one.
@@ -23,6 +26,7 @@ export const bucketName = (root) => {
   if (!ROOTS.includes(root)) throw new Error(`unknown root: ${root}`);
   return `polyphony-tfstate-${root}`;
 };
+export const stateKey = (root) => `${root}.tfstate`;
 export const tokenName = (root, mode) => `${bucketName(root)}${mode === "readOnly" ? "-readonly" : ""}`;
 
 /** The R2 resource key for one bucket (Cloudflare's R2 token docs). */
@@ -53,14 +57,16 @@ export function plannedSteps(roots = ROOTS) {
     steps.push(`ensure token ${tokenName(r, "readOnly")} (${PERMISSION.readOnly}, ${bucketName(r)} only)`);
     steps.push(`ensure a state passphrase for ${r}`);
   }
-  steps.push("verify each root's credentials are refused on every other root's bucket");
+  steps.push("verify each root's credentials read their own bucket, the read-only one can't write it, and both are refused on every other root's bucket");
   return steps;
 }
 
 /**
  * api: { getBucket(name), createBucket(name), findToken(name),
  *        createToken({name, policies}) -> {id, value}, permissionGroups() }
- * s3:  { canRead(credentials, bucket) -> bool }
+ * s3:  { canRead(credentials, bucket) -> bool,
+ *        canWrite(credentials, bucket) -> bool (puts and removes a probe key),
+ *        hasObject(credentials, bucket, key) -> bool }
  * known: { [root]: { readWrite?, readOnly?, passphrase? } } credentials and
  *        passphrases the caller already holds (tokens that exist can't be read back).
  * Returns { [root]: { readWrite, readOnly, passphrase, created: [..] } }.
@@ -86,21 +92,33 @@ export async function bootstrap({ api, s3, accountId, known = {}, roots = ROOTS,
         created.push(`token ${name}`);
       }
     }
-    const passphrase = known[root]?.passphrase ?? newPassphrase();
-    if (!known[root]?.passphrase) created.push(`passphrase for ${root}`);
+    let passphrase = known[root]?.passphrase;
+    if (!passphrase) {
+      if (await s3.hasObject(creds.readWrite, bucket, stateKey(root))) {
+        throw new Error(`${stateKey(root)} already exists; pass ${root}'s passphrase (a new one would leave that state unreadable)`);
+      }
+      passphrase = newPassphrase();
+      created.push(`passphrase for ${root}`);
+    }
     out[root] = { ...creds, passphrase, created };
     log(`${root}: ${created.length ? `created ${created.join(", ")}` : "nothing to do"}`);
   }
   await verifyFencing({ s3, credentials: out, roots });
-  log("verified: each root's credentials are refused on every other root's bucket");
+  log("verified: each root's credentials read their own bucket, the read-only one can't write it, and both are refused on every other root's bucket");
   return out;
 }
 
-/** Fails if any root's credential can read another root's bucket. */
+/**
+ * Fails if any root's credential can't read its own bucket, if its read-only
+ * credential can write it, or if any credential can read another root's bucket.
+ */
 export async function verifyFencing({ s3, credentials, roots = ROOTS }) {
   const leaks = [];
   for (const root of roots) {
+    const own = bucketName(root);
+    if (await s3.canWrite(credentials[root].readOnly, own)) leaks.push(`${tokenName(root, "readOnly")} can write ${own}`);
     for (const mode of ["readWrite", "readOnly"]) {
+      if (!(await s3.canRead(credentials[root][mode], own))) leaks.push(`${tokenName(root, mode)} can't read its own bucket ${own}`);
       for (const other of roots) {
         if (other === root) continue;
         if (await s3.canRead(credentials[root][mode], bucketName(other))) leaks.push(`${tokenName(root, mode)} can read ${bucketName(other)}`);

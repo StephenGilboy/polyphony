@@ -35,6 +35,11 @@ infra_tofu_env "$REPO" || exit 1
 w="$(infra_workdir "$REPO" "$root")"
 trap 'rm -rf "$w"' EXIT
 
+# Show and apply a private copy, so the file checked is the file applied.
+cp "$planfile" "$w/plan.tfplan"
+chmod 600 "$w/plan.tfplan"
+planfile="$w/plan.tfplan"
+
 infra_init "$root" "$w" || exit 1
 "$INFRA_TOFU" -chdir="infra/roots/$root" show -json -no-color "$planfile" >"$w/plan.json" 2>"$w/show.err" || {
     cat "$w/show.err" >&2

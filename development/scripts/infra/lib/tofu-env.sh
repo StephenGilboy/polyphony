@@ -2,7 +2,8 @@
 # Sourced by the infra scripts (INFRA-0002): how tofu runs here. Providers
 # come only from the gate's checksum-pinned mirror (target/gate/providers,
 # filled by `check.sh --only tools`), so tofu never contacts a registry, and
-# nothing from the caller's environment can add flags or another source.
+# nothing from the caller's environment can add flags, another source, a
+# running provider (TF_REATTACH_PROVIDERS) or encryption (TF_ENCRYPTION).
 
 # infra_cli_config <mirror-dir>: the only CLI config tofu gets.
 infra_cli_config() {
@@ -23,7 +24,7 @@ infra_tofu_env() {
         return 1
     }
     for var in $(compgen -e); do
-        case "$var" in TF_CLI_ARGS* | TF_PLUGIN_CACHE_DIR | TF_PROVIDER_* | TF_TOKEN_* | TF_REGISTRY_* | TF_LOG*) unset "$var" ;; esac
+        case "$var" in TF_CLI_ARGS* | TF_PLUGIN_CACHE_DIR | TF_PROVIDER_* | TF_TOKEN_* | TF_REGISTRY_* | TF_LOG* | TF_REATTACH_PROVIDERS | TF_ENCRYPTION) unset "$var" ;; esac
     done
     export TF_CLI_CONFIG_FILE="$cli"
     export TF_IN_AUTOMATION=1 TF_INPUT=0 CHECKPOINT_DISABLE=1

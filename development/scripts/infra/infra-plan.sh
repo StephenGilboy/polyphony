@@ -69,9 +69,9 @@ fi
 
 set +e
 if ((drift)); then
-    node "$LIB/plan-summary.mjs" "$w/plan.json" --drift
+    node "$LIB/plan-summary.mjs" "$w/plan.json" --tofu-exit "$rc" --drift
 else
-    node "$LIB/plan-summary.mjs" "$w/plan.json"
+    node "$LIB/plan-summary.mjs" "$w/plan.json" --tofu-exit "$rc"
 fi
 summary=$?
 zone=0
