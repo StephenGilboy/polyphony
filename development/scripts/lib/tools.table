@@ -21,6 +21,10 @@
 # no x86_64-apple-darwin build (none since the 0.19 series), so darwin-x64
 # has a "none" row: the tools step skips it there, and the advisories step
 # fails on that platform (CI runs it).
+# wasm-bindgen (CTR-0003): the CLI that turns counterpoint-wasm into the glue
+# Workers load (edge-wasm step). Exactly the wasm-bindgen crate's version
+# (the macro and the glue must match). sha256 from the release's
+# .tar.gz.sha256sum files, checked against our own downloads on 2026-12-07.
 # Every tool has one "any" row or one row for each of linux-x64, linux-arm64,
 # darwin-x64 and darwin-arm64; the tools step counts the tools from this
 # table, so adding a tool never means editing a number.
@@ -49,3 +53,7 @@ cargo-deny linux-x64 cargo-deny-0.22.3-x86_64-unknown-linux-musl/cargo-deny f035
 cargo-deny linux-arm64 cargo-deny-0.22.3-aarch64-unknown-linux-musl/cargo-deny 7058ed596d0c395c793f8b9da2a5f9c1701bcf80988bead0e3774b30fc15b68d https://github.com/EmbarkStudios/cargo-deny/releases/download/0.22.3/cargo-deny-0.22.3-aarch64-unknown-linux-musl.tar.gz
 cargo-deny darwin-arm64 cargo-deny-0.22.3-aarch64-apple-darwin/cargo-deny be9bf38764d7b87998a27cd1897e507161bd6ac18fca12609cb292b6853ba4c9 https://github.com/EmbarkStudios/cargo-deny/releases/download/0.22.3/cargo-deny-0.22.3-aarch64-apple-darwin.tar.gz
 cargo-deny darwin-x64 - none -
+wasm-bindgen linux-x64 wasm-bindgen-0.2.130-x86_64-unknown-linux-musl/wasm-bindgen 9687f3bb551b9f66f37ed32a40d7913a00f7962db653054e56857bc306c3227f https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.130/wasm-bindgen-0.2.130-x86_64-unknown-linux-musl.tar.gz
+wasm-bindgen linux-arm64 wasm-bindgen-0.2.130-aarch64-unknown-linux-gnu/wasm-bindgen cc8dd8e90aa9111758168d30c63a14b7f0276997d9d60d3e160a1fb5e7d3b919 https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.130/wasm-bindgen-0.2.130-aarch64-unknown-linux-gnu.tar.gz
+wasm-bindgen darwin-arm64 wasm-bindgen-0.2.130-aarch64-apple-darwin/wasm-bindgen b90ddb9357f584b1af897d58ad77e4cce2b48fc17e2a967bc249a87f72809444 https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.130/wasm-bindgen-0.2.130-aarch64-apple-darwin.tar.gz
+wasm-bindgen darwin-x64 wasm-bindgen-0.2.130-x86_64-apple-darwin/wasm-bindgen eb209c115b7cb95832423c1aa3f4d06d6c53f63ef74fc4b6fb79ef0b2eea5f10 https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.130/wasm-bindgen-0.2.130-x86_64-apple-darwin.tar.gz

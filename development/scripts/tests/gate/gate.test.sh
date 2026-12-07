@@ -36,6 +36,14 @@ repo_copy() {
     if [[ -d "$ROOT/edge/node_modules" ]]; then
         (cd "$ROOT/edge" && tar -cf - node_modules) | (cd "$dest/edge" && tar --no-same-owner -xf -)
     fi
+    # Each package's own node_modules (pnpm's links into edge/node_modules),
+    # so a package's scripts (gen:check) resolve their tools in the copy.
+    local pkg_modules=()
+    local m
+    for m in "$ROOT"/edge/packages/*/node_modules; do [[ -d "$m" ]] && pkg_modules+=("${m#"$ROOT/edge/"}"); done
+    if ((${#pkg_modules[@]} > 0)); then
+        (cd "$ROOT/edge" && tar -cf - "${pkg_modules[@]}") | (cd "$dest/edge" && tar --no-same-owner -xf -)
+    fi
     if [[ -d "$ROOT/target/gate" ]]; then
         mkdir -p "$dest/target"
         (cd "$ROOT/target" && tar -cf - gate) | (cd "$dest/target" && tar --no-same-owner -xf -)
@@ -436,7 +444,7 @@ security_given_a_workflow_file_with_an_unusual_extension_when_the_gate_runs_then
 
 security_given_a_tampered_tool_checksum_when_fetching_then_the_tool_is_refused() {
     local tool ws out
-    for tool in gitleaks shellcheck zizmor tofu tofu-provider-cloudflare cargo-deny; do
+    for tool in gitleaks shellcheck zizmor tofu tofu-provider-cloudflare wasm-bindgen cargo-deny; do
         ws="$SCRATCH/tamper-$tool"
         given "the pinned sha256 for $tool changed by one character"
         repo_copy "$ws"
@@ -501,7 +509,7 @@ given_the_gate_when_listing_steps_then_every_named_step_is_there_and_fast_skips_
     all="$("$ROOT/development/scripts/check.sh" --list)" || fail "--list failed"
     fast="$("$ROOT/development/scripts/check.sh" --fast --list)" || fail "--fast --list failed"
     then_ "all steps are named, in order"
-    [[ "$(tr '\n' ' ' <<<"$all")" == "pins fetch tools backlog advisories fmt clippy test doc wasm32 edge-scripts edge-typecheck edge-lint edge-test a11y workflows shellcheck infra secrets suites " ]] ||
+    [[ "$(tr '\n' ' ' <<<"$all")" == "pins fetch tools backlog advisories fmt clippy test doc wasm32 edge-wasm edge-scripts edge-typecheck edge-gen edge-lint edge-test a11y workflows shellcheck infra secrets suites " ]] ||
         fail "steps: $(tr '\n' ' ' <<<"$all")"
     then_ "--fast drops exactly doc and wasm32"
     [[ "$(grep -vxE 'doc|wasm32' <<<"$all")" == "$fast" ]] || fail "--fast: $(tr '\n' ' ' <<<"$fast")"
@@ -1013,7 +1021,9 @@ security_given_worker_source_that_imports_the_testkit_or_test_code_when_the_gate
         'import { a11ySuite } from "@polyphony/a11y-testkit/browser";' \
         'import { checkMarkup } from "@polyphony/a11y-testkit/markup";' \
         'import { sample } from "../../test/samples";' \
-        'import { sample } from "../../fixtures/page";'; do
+        'import { sample } from "../../fixtures/page";' \
+        'import { testClaims } from "@polyphony/testkit/claims";' \
+        'import { split } from "../../../../packages/counterpoint/wasm/counterpoint_wasm.js";'; do
         i=$((i + 1))
         given "Worker source (src/shell, not domain) with: $spec"
         rm -f "$ws/edge/workers/fx/src/shell/"*.ts
@@ -1257,6 +1267,80 @@ given_a_scratch_copy_of_the_repo_then_it_carries_no_advisory_data() {
     [[ ! -e "$ws/target/advisories" ]] || fail "a scratch copy carries target/advisories"
 }
 
+# ------------------------------------------------------------- CTR-0003
+
+security_given_a_tools_table_where_a_tool_lacks_a_platform_row_when_fetching_then_tools_fails_naming_it() {
+    local ws="$SCRATCH/tools-rows" out
+    given "tools.table with wasm-bindgen's darwin-arm64 row removed"
+    repo_copy "$ws"
+    grep -q '^wasm-bindgen darwin-arm64 ' "$ws/development/scripts/lib/tools.table" || fail "no wasm-bindgen darwin-arm64 row to remove"
+    sed -i.bak '/^wasm-bindgen darwin-arm64 /d' "$ws/development/scripts/lib/tools.table" && rm -f "$ws/development/scripts/lib/tools.table.bak"
+    when "the gate fetches its tools"
+    then_ "it fails naming the tool and the missing platform, before downloading anything"
+    if out="$(gate_in "$ws" --only tools)"; then fail "a tool missing a platform's row passed: $out"; fi
+    grep -q "wasm-bindgen has no row for darwin-arm64" <<<"$out" || fail "failed for another reason: $out"
+    given "a tool with an 'any' row and a platform row both"
+    repo_copy "$ws.2"
+    printf 'gitleaks-rules linux-x64 gitleaks.toml %s https://example.invalid/x.toml\n' "$(printf '0%.0s' {1..64})" >>"$ws.2/development/scripts/lib/tools.table"
+    then_ "it fails too"
+    if out="$(gate_in "$ws.2" --only tools)"; then fail "a mixed any/platform tool passed: $out"; fi
+    grep -q "gitleaks-rules" <<<"$out" || fail "failed for another reason: $out"
+}
+
+given_the_committed_tools_table_then_the_expected_count_is_its_distinct_tool_names() {
+    local table="$ROOT/development/scripts/lib/tools.table" want got
+    given "the committed tools.table"
+    want="$(awk '$1 !~ /^#/ && NF { print $1 }' "$table" | sort -u | wc -l | tr -d ' ')"
+    # shellcheck source=development/scripts/lib/tools.sh
+    got="$(source "$ROOT/development/scripts/lib/tools.sh" && tools_expected_count "$table")" || fail "the table's shape was refused"
+    then_ "the tools step expects one tool per distinct name ($want), not a typed-in number"
+    [[ "$got" == "$want" ]] || fail "expected $want, got $got"
+    ! grep -Eq 'found == [0-9]' "$ROOT/development/scripts/lib/tools.sh" || fail "tools.sh still has a literal tool count"
+}
+
+security_given_a_crate_other_than_counterpoint_wasm_enabling_counterpoints_edge_feature_when_the_gate_runs_then_edge_wasm_fails() {
+    local ws="$SCRATCH/edge-feature" out how
+    for how in dependency feature; do
+        given "a crate that turns on counterpoint's edge feature through a $how"
+        rm -rf "$ws"
+        repo_copy "$ws"
+        mkdir -p "$ws/crates/rogue/src"
+        if [[ "$how" == dependency ]]; then
+            printf '[package]\nname = "rogue"\nversion = "0.0.0"\nedition.workspace = true\npublish = false\n\n[dependencies]\ncounterpoint = { path = "../counterpoint", features = ["edge"] }\n\n[lints]\nworkspace = true\n' >"$ws/crates/rogue/Cargo.toml"
+        else
+            printf '[package]\nname = "rogue"\nversion = "0.0.0"\nedition.workspace = true\npublish = false\n\n[features]\nhandy = ["counterpoint/edge"]\n\n[dependencies]\ncounterpoint = { path = "../counterpoint" }\n\n[lints]\nworkspace = true\n' >"$ws/crates/rogue/Cargo.toml"
+        fi
+        printf '//! Rogue.\n' >"$ws/crates/rogue/src/lib.rs"
+        (cd "$ws" && cargo generate-lockfile --offline -q) || fail "lockfile"
+        commit_all "$ws" "rogue crate ($how)"
+        when "the edge-wasm step runs"
+        then_ "it fails naming the crate, before building anything"
+        if out="$(gate_in "$ws" --only edge-wasm)"; then fail "a second crate enabling edge passed ($how)"; fi
+        grep -q "rogue enables counterpoint's edge feature" <<<"$out" || fail "failed for another reason: $out"
+    done
+}
+
+given_a_hand_edit_in_the_generated_types_when_the_gate_runs_then_edge_gen_fails() {
+    local ws="$SCRATCH/gen" out f
+    given "the repo as committed"
+    repo_copy "$ws"
+    out="$(gate_in "$ws" --only edge-gen)" || fail "the committed generated types fail gen:check: $out"
+    f="$ws/edge/packages/counterpoint/src/generated/scope_claims.ts"
+    [[ -f "$f" ]] || fail "no generated scope_claims.ts"
+    when "a generated file is edited by hand"
+    printf 'export type Sneaky = string;\n' >>"$f"
+    commit_all "$ws" "hand edit"
+    then_ "edge-gen fails naming the file"
+    if out="$(gate_in "$ws" --only edge-gen)"; then fail "a hand edit passed gen:check"; fi
+    grep -q "scope_claims.ts" <<<"$out" || fail "failed for another reason: $out"
+    when "a schema changes and the types are not regenerated"
+    repo_copy "$ws.2"
+    sed -i.bak 's/"Who the call is for."/"Who the call is for (changed)."/' "$ws.2/crates/counterpoint/schema/scope_claims.schema.json" && rm -f "$ws.2/crates/counterpoint/schema/scope_claims.schema.json.bak"
+    commit_all "$ws.2" "schema drift"
+    then_ "edge-gen fails too"
+    if out="$(gate_in "$ws.2" --only edge-gen)"; then fail "schema drift passed gen:check"; fi
+}
+
 scenarios=(
     security_given_a_clean_fixture_workflow_then_the_workflow_checks_pass
     security_given_a_dangerous_or_unlisted_trigger_when_the_gate_runs_then_it_fails
@@ -1302,6 +1386,10 @@ scenarios=(
     given_tools_table_then_the_expected_tool_count_is_computed_and_every_tool_covers_every_platform
     given_a_scratch_copy_of_the_repo_then_it_carries_no_advisory_data
     given_an_edge_package_with_a_page_registry_and_no_a11y_script_when_the_gate_runs_then_it_fails
+    security_given_a_tools_table_where_a_tool_lacks_a_platform_row_when_fetching_then_tools_fails_naming_it
+    given_the_committed_tools_table_then_the_expected_count_is_its_distinct_tool_names
+    security_given_a_crate_other_than_counterpoint_wasm_enabling_counterpoints_edge_feature_when_the_gate_runs_then_edge_wasm_fails
+    given_a_hand_edit_in_the_generated_types_when_the_gate_runs_then_edge_gen_fails
     given_the_fetched_gate_when_the_network_is_gone_then_every_later_step_still_passes
     given_the_current_tree_when_the_whole_gate_runs_then_it_passes
 )

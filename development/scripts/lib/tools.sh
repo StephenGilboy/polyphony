@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Fetches the gate's tools (gitleaks, its default rules, shellcheck, zizmor,
-# tofu, the Cloudflare provider and cargo-deny) for this platform into target/gate/bin,
+# tofu, the Cloudflare provider, the wasm-bindgen CLI and cargo-deny) for this platform into target/gate/bin,
 # refusing any file whose sha256 isn't the pinned one in tools.table. A .zip
 # with member "-" is a provider package: it is kept whole in the provider
 # mirror, target/gate/providers, where tofu installs it from (INFRA-0002). Archives are kept in target/gate/dl and re-verified on every
