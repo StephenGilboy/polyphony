@@ -2,9 +2,10 @@
 //!
 //! The Contract context's vocabulary as types that cannot hold an invalid
 //! value: Motif ids, Tool names, Scopes and Scope sets, Tool manifests, Tool
-//! results, the Contract version, and signed Scope claims. Every function is pure: no IO, no clock,
-//! no randomness. Nothing is normalised: a look-alike name is refused, never
-//! quietly fixed.
+//! results, the Contract version, signed Scope claims, and the Gateway's call
+//! rules (binding names, Bound Motifs, routing, claims for a call, last-used).
+//! Every function is pure: no IO, no clock, no randomness. Nothing is
+//! normalised: a look-alike name is refused, never quietly fixed.
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 

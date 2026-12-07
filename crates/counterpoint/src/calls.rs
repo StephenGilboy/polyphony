@@ -288,7 +288,27 @@ fn claims_for_routed(
     })
 }
 
-/// Stub.
-pub fn last_used_due(_last_written: Option<UnixSeconds>, _now: UnixSeconds) -> bool {
-    false
+/// Whether last-used is due to be written again (D-09: at most once a
+/// minute): when nothing was written, when the last write is
+/// [`LAST_USED_INTERVAL_SECS`] or more before `now`, and when the last write
+/// is after `now` (another isolate's clock, or a corrupt value: treating it
+/// as "not due" could stop last-used updating; the write resets it).
+///
+/// ```
+/// use counterpoint::{UnixSeconds, last_used_due};
+///
+/// let t = |n: u64| UnixSeconds::try_from(n).unwrap();
+/// assert!(last_used_due(None, t(100)));
+/// assert!(!last_used_due(Some(t(41)), t(100)));
+/// assert!(last_used_due(Some(t(40)), t(100)));
+/// assert!(last_used_due(Some(t(101)), t(100)));
+/// ```
+pub fn last_used_due(last_written: Option<UnixSeconds>, now: UnixSeconds) -> bool {
+    match last_written {
+        None => true,
+        Some(last) => match now.get().checked_sub(last.get()) {
+            Some(age) => age >= LAST_USED_INTERVAL_SECS,
+            None => true,
+        },
+    }
 }
