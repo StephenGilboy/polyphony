@@ -13,6 +13,7 @@ paths:
   - development/runbooks/staging-access.md
   - development/scripts/infra/**
   - development/backlog/followups.md
+  - .github/dependabot.yml
 depends_on: [INFRA-0002]
 decisions: [D-46, D-47, D-06, D-35, D-42, D-44, D-104]
 blocked_by_oq: [OQ-14]
