@@ -8,7 +8,7 @@ Cross-cutting: the tools and checks that prove every page, view, chat answer and
 - **Three layers, all automated (D-121).** Contrast, markup and content checks without a browser in each story's tests; the a11y testkit in the gate (axe on every page in light, dark, every accent, phone and desktop width, forced colours and reduced motion; a keyboard walk; reflow, text spacing and zoom; 44 px targets; ARIA snapshots; a virtual screen reader for live regions and forms) on Chromium, Firefox and WebKit; then real VoiceOver and NVDA runs, staging's live checks and a daily production sweep. No rule is ever switched off. No Lighthouse accessibility score (it repeats axe).
 - **The chat speaks well (D-122):** announced by paragraph, never by token; focus stays put.
 - **Forms are native and forgiving (D-123),** including the words of forms other clients render.
-- **People's settings win (D-124):** motion, colour scheme, forced colours, contrast, text size. The focus indicator's look is Stephen's pick from the design board.
+- **People's settings win (D-124):** motion, colour scheme, forced colours, contrast, text size. The focus indicator is two rings, a page-colour ring inside an accent ring (Stephen's pick from the design board).
 - **CI widens just enough (D-126):** scheduled runs, macOS and Windows runners for the screen readers, artifacts, and issue upkeep from scheduled jobs on `main` only.
 - **An agent reviews what tools can't judge, visitors can tell us (D-125),** and one short human pass happens per surface before its first public launch (OQ-23).
 
@@ -24,7 +24,7 @@ Cross-cutting: the tools and checks that prove every page, view, chat answer and
 
 ACC-0001 can start now: it proves itself on fixture pages, including deliberately broken ones the testkit must catch, so it doesn't wait for a real page. OVT-0001, OVT-0004 and MUI-0001 now depend on it; OVT-0006, OVT-0008, FUG-0008, FER-0007 and FER-0008 on ACC-0002 (announcements and forms); OVT-0007 on ACC-0004, so Overture's pages go live only through the accessibility sweep.
 
-**Design board:** the focus indicator style (D-124) is chosen from a board in Stephen's chosen look before OVT-0001 is built.
+**Design board:** Stephen picked the two-ring focus indicator (D-124) on 2026-12-07.
 
 ## Not in this epic
 

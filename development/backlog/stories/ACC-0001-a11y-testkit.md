@@ -61,7 +61,7 @@ Give every story that builds a page or view one tested, shared way to prove D-12
 - The story is large; the plan may split the no-browser layer (contrast table, html-validate) into its own story.
 - The check workflow has a 30-minute limit; the plan measures the step and, if three engines in one step don't fit, proposes a separate job (which then needs ordering against INFRA-0004, which owns `.github/workflows/**`).
 - The Motif template's view wiring is MUI-0001's, which depends on this story.
-- The focus token's shape follows D-124; the look is Stephen's pick from the design board.
+- The focus token's shape follows D-124: two rings, page colour inside accent, Stephen's pick.
 
 ## Out of scope
 Live regions, forms, ARIA snapshots and the virtual screen reader (ACC-0002). Real screen readers (ACC-0003). Deployed environments (ACC-0004). Any real page (OVT, FER, MUI, FUG stories).

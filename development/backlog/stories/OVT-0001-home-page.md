@@ -26,7 +26,7 @@ acceptance:
   - "wrangler.jsonc has workers_dev false, no routes at the top level, and in env.staging and env.production routes for exactly Overture's paths from INFRA-0001's table"
   - "src/domain holds the page models and pure render functions to HTML and Markdown; src/shell holds only request handling and assets"
   - "the page passes the a11y testkit (D-121): axe in every mode, the keyboard walk with a skip link first, reflow at 320 px, text spacing and 200% text, 44 px targets, no motion under reduced motion, and forced colours"
-  - "the token stylesheet's contrast table covers every pairing for light, dark and every accent, including the focus indicator in the style Stephen picks from the design board (D-124)"
+  - "the token stylesheet's contrast table covers every pairing for light, dark and every accent, including the two-ring focus indicator Stephen picked (D-124)"
   - "type is sized in rem and the copy button's confirmation is announced through a polite status, not only shown"
   - "the page registry lists / so the testkit checks it, and the Markdown twin keeps the HTML's heading order"
 security:
