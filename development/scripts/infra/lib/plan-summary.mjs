@@ -3,6 +3,9 @@
 // never shows an attribute, sensitive or not. An import counts as a change
 // (OpenTofu's JSON plan marks it `no-op` with `change.importing`), and so does
 // an output that isn't `no-op`, so neither can hide behind "no changes".
+// Whether a change destroys something is decided from tofu's own actions
+// (any "delete"), never from the label, so an import that also replaces is
+// refused like any other replace.
 //
 // Usage:
 //   node plan-summary.mjs <plan.json> [--tofu-exit <rc>] [--drift]
@@ -10,9 +13,11 @@
 //     any change or drift is a failure: exit 1, naming each resource).
 //     --tofu-exit is `tofu plan -detailed-exitcode`'s code: 2 means changes
 //     even when the summary finds none, so it never says "no changes" then.
-//   node plan-summary.mjs <plan.json> --apply-check [--allow-destroy <address>]...
+//   node plan-summary.mjs <plan.json> --apply-check [--tofu-exit <rc>] [--allow-destroy <address>]...
 //     exit 0 = may apply, 3 = nothing to apply, 1 = refused (a delete or
-//     replace not named with --allow-destroy)
+//     replace not named with --allow-destroy, or tofu's exit 2 with nothing
+//     the summary can name). Without --tofu-exit an empty summary says only
+//     that nothing it can name changes, never "no changes".
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
@@ -23,14 +28,15 @@ const ACTION = (actions) => {
   return actions.join(",");
 };
 
-/** { changes: [{address, action}], drift: [{address, action}], outputs: [{name, action}] } */
+/** { changes: [{address, action, destroys}], drift: [{address, action}], outputs: [{name, action}] } */
 export function summarizePlan(plan) {
   const changes = [];
   for (const rc of plan.resource_changes ?? []) {
     if (rc.mode === "data") continue;
-    let action = ACTION(rc.change?.actions ?? []);
+    const actions = rc.change?.actions ?? [];
+    let action = ACTION(actions);
     if (rc.change?.importing) action = action ? `import,${action}` : "import";
-    if (action) changes.push({ address: rc.address, action });
+    if (action) changes.push({ address: rc.address, action, destroys: actions.includes("delete") });
   }
   const outputs = [];
   for (const [name, oc] of Object.entries(plan.output_changes ?? {})) {
@@ -52,7 +58,7 @@ export const allChanges = (summary) => [...summary.changes, ...(summary.outputs 
 /** Addresses whose change deletes something, unless named in `allow`. Outputs delete nothing in the account. */
 export function refusedDestroys(summary, allow = []) {
   return summary.changes
-    .filter((c) => c.action === "delete" || c.action === "replace" || c.action.includes("delete"))
+    .filter((c) => c.destroys)
     .filter((c) => !allow.includes(c.address));
 }
 
@@ -67,7 +73,7 @@ export function formatSummary(summary) {
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const args = process.argv.slice(2);
   const file = args.shift();
-  if (!file) { console.error("usage: plan-summary.mjs <plan.json> [--drift | --apply-check [--allow-destroy <address>]...]"); process.exit(2); }
+  if (!file) { console.error("usage: plan-summary.mjs <plan.json> [--tofu-exit <rc>] [--drift | --apply-check [--allow-destroy <address>]...]"); process.exit(2); }
   let drift = false;
   let applyCheck = false;
   let tofuExit = null;
@@ -87,10 +93,14 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   if (applyCheck) {
     const refused = refusedDestroys(s, allow);
     if (refused.length) {
-      for (const r of refused) console.log(`refused: ${r.address} would be ${r.action === "replace" ? "replaced" : "deleted"}; name it with --allow-destroy ${r.address} to allow it`);
+      for (const r of refused) console.log(`refused: ${r.address} would be ${r.action.endsWith("replace") ? "replaced" : "deleted"}; name it with --allow-destroy ${r.address} to allow it`);
       process.exit(1);
     }
-    if (!allChanges(s).length) { console.log("no changes: nothing to apply"); process.exit(3); }
+    if (!allChanges(s).length) {
+      if (tofuExit === "2") { console.log("refused: tofu reports changes the summary doesn't name; read tofu's own plan output"); process.exit(1); }
+      console.log(tofuExit === "0" ? "no changes: nothing to apply" : "nothing the summary can name changes: nothing to apply");
+      process.exit(3);
+    }
     process.exit(0);
   }
   const unnamed = tofuExit === "2" && !s.drift.length && !allChanges(s).length;

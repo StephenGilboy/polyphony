@@ -11,7 +11,7 @@
   - No root calls `turnstile` or `email` yet. `access` is INFRA-0005's.
 - **Commands** `development/scripts/infra/`:
   - `infra-plan.sh <root> [--drift] [--out]`: prints addresses and actions only, then runs the zone check. In `--drift` mode it uses `-lock=false` and fails naming each drifted resource.
-  - `infra-apply.sh <root> <planfile> [--allow-destroy <addr>]...`: refuses deletes and replaces unless named. When there is nothing to change it applies nothing and says so.
+  - `infra-apply.sh <root> <planfile> [--allow-destroy <addr>]...`: refuses deletes and replaces unless named. When there is nothing to change it applies nothing and says so. It reads tofu's plan exit code from `<planfile>.tofu-exit`, which `plan --out` writes.
   - Both refuse to run without the root's state credential, passphrase and token.
 - **Libraries** (Node, no dependencies):
   - `hcl.mjs`: a small block reader.
@@ -35,9 +35,12 @@
   - Non-blocking 4 and 6: added to FU-132 (Bulk Redirect rules fail the zone check) and FU-130 (mask the R2 endpoint).
   - Non-blocking 5: `infra-apply.sh` copies the plan file into its private work directory and shows and applies the copy.
   - Non-blocking 7: the static check requires the `pbkdf2` passphrase to be `var.state_passphrase`.
+- **Round 2 fixes** (code review round 2):
+  - Blocking 1: `plan-summary.mjs` decides whether a change destroys something from tofu's raw `change.actions` (any `delete`), not from the label. An import that also replaces (`import,replace`) or deletes is refused unless named with `--allow-destroy`, and allowed when named. Unit tests cover both orders of `delete,create` with `importing`, and the `--apply-check` command line.
+  - Non-blocking 1: `--apply-check` takes `--tofu-exit`. `infra-plan.sh --out` keeps tofu's exit code beside the plan in `<planfile>.tofu-exit`, and `infra-apply.sh` passes it on. When tofu said 2 and the summary names nothing, apply refuses, saying tofu reports changes it doesn't name, and applies nothing. Without the file, an empty summary says "nothing the summary can name changes; nothing applied", never "no changes". INFRA-0004 carries both files between plan and apply.
 
 ## How it's tested
-- `development/scripts/tests/infra/infra.test.sh` (21 scenarios, run by the gate's `suites` step):
+- `development/scripts/tests/infra/infra.test.sh` (22 scenarios, run by the gate's `suites` step):
   - Real `tofu`, offline:
     - State and a saved plan are encrypted at rest with the roots' own encryption block (no sentinel, `encrypted_data`).
     - A missing or wrong passphrase is refused, and the state is left unchanged.

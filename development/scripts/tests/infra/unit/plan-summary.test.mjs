@@ -34,7 +34,7 @@ test("given a resource that is only being imported (no-op with importing), it is
   const imp = { ...rc("cloudflare_r2_bucket.state[\"shared\"]", ["no-op"]), change: { actions: ["no-op"], importing: { id: SENTINEL } } };
   const upd = { ...rc("a.up", ["update"]), change: { actions: ["update"], importing: { id: "x" } } };
   const s = summarizePlan({ resource_changes: [imp, upd] });
-  assert.deepEqual(s.changes, [{ address: 'cloudflare_r2_bucket.state["shared"]', action: "import" }, { address: "a.up", action: "import,update" }]);
+  assert.deepEqual(s.changes, [{ address: 'cloudflare_r2_bucket.state["shared"]', action: "import", destroys: false }, { address: "a.up", action: "import,update", destroys: false }]);
   assert.ok(!formatSummary(s).join("\n").includes(SENTINEL));
   assert.deepEqual(refusedDestroys(s), []);
 });
@@ -46,4 +46,68 @@ test("given output changes, those that aren't no-op are named without their valu
   assert.match(text, /output update: zone_facts/);
   assert.ok(!text.includes(SENTINEL));
   assert.deepEqual(refusedDestroys(s), [], "an output going away deletes nothing in the account");
+});
+
+test("given an import that also replaces (delete,create with importing), the apply check refuses it unless named", () => {
+  const addr = 'cloudflare_r2_bucket.state["shared"]';
+  for (const actions of [["delete", "create"], ["create", "delete"]]) {
+    const imp = { ...rc(addr, actions), change: { actions, importing: { id: SENTINEL } } };
+    const s = summarizePlan({ resource_changes: [imp] });
+    assert.deepEqual(refusedDestroys(s).map((r) => r.address), [addr], `${actions} with importing must be refused`);
+    assert.deepEqual(refusedDestroys(s, [addr]), [], "allowed when named with --allow-destroy");
+    assert.ok(!formatSummary(s).join("\n").includes(SENTINEL));
+  }
+});
+
+test("given an import that also deletes, the apply check refuses it unless named", () => {
+  const imp = { ...rc("a.gone", ["delete"]), change: { actions: ["delete"], importing: { id: "x" } } };
+  const s = summarizePlan({ resource_changes: [imp] });
+  assert.deepEqual(refusedDestroys(s).map((r) => r.address), ["a.gone"]);
+  assert.deepEqual(refusedDestroys(s, ["a.gone"]), []);
+});
+
+// The command line, as infra-apply.sh calls it.
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+const CLI = fileURLToPath(new URL("../../../infra/lib/plan-summary.mjs", import.meta.url));
+const applyCheck = (plan, ...args) => {
+  const dir = mkdtempSync(join(tmpdir(), "plan-summary-"));
+  try {
+    writeFileSync(join(dir, "plan.json"), JSON.stringify(plan));
+    const r = spawnSync(process.execPath, [CLI, join(dir, "plan.json"), "--apply-check", ...args], { encoding: "utf8" });
+    return { code: r.status, out: r.stdout + r.stderr };
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+};
+
+test("given an import that also replaces, --apply-check refuses it, and allows it when named with --allow-destroy", () => {
+  const addr = 'cloudflare_r2_bucket.state["shared"]';
+  const plan = { resource_changes: [{ ...rc(addr, ["delete", "create"]), change: { actions: ["delete", "create"], importing: { id: "x" } } }] };
+  const refused = applyCheck(plan);
+  assert.equal(refused.code, 1, refused.out);
+  assert.ok(refused.out.includes(`refused: ${addr} would be replaced`), refused.out);
+  const allowed = applyCheck(plan, "--allow-destroy", addr);
+  assert.equal(allowed.code, 0, allowed.out);
+});
+
+test("given tofu's exit 2 and a plan the summary can't name, --apply-check refuses and never says \"no changes\"", () => {
+  const r = applyCheck({ resource_changes: [] }, "--tofu-exit", "2");
+  assert.equal(r.code, 1, r.out);
+  assert.ok(!/no changes/.test(r.out), r.out);
+  assert.match(r.out, /tofu reports changes the summary doesn't name/);
+});
+
+test("given tofu's exit 0 and an empty plan, --apply-check has nothing to apply", () => {
+  const r = applyCheck({ resource_changes: [] }, "--tofu-exit", "0");
+  assert.equal(r.code, 3, r.out);
+  assert.match(r.out, /no changes: nothing to apply/);
+});
+
+test("given an empty plan and no tofu exit code, --apply-check says only that nothing it can name changes", () => {
+  const r = applyCheck({ resource_changes: [] });
+  assert.equal(r.code, 3, r.out);
+  assert.match(r.out, /nothing the summary can name/);
+  assert.ok(!/no changes: nothing to apply/.test(r.out), r.out);
 });

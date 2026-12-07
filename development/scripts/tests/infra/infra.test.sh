@@ -270,6 +270,31 @@ security_given_tofu_reports_changes_the_summary_cannot_show_then_plan_and_drift_
     grep -q "drift: tofu reports changes the summary doesn't name" <<<"$out" || { show "$out"; fail "failed for another reason"; }
 }
 
+security_given_tofu_reports_changes_the_summary_cannot_show_then_apply_does_not_say_no_changes() {
+    local out
+    given "a plan saved with --out while tofu exited 2 (changes), whose JSON the summary finds nothing in"
+    stub_env
+    plan_json "$SCRATCH/plan.json"
+    export STUB_PLAN_JSON="$SCRATCH/plan.json" STUB_PLAN_RC=2
+    plan_cmd staging --out "$SCRATCH/unnamed.tfplan" >/dev/null || true
+    [[ "$(cat "$SCRATCH/unnamed.tfplan.tofu-exit" 2>/dev/null)" == 2 ]] || fail "plan --out didn't keep tofu's exit code beside the plan"
+    : >"$STUB_LOG"
+    when "the plan is applied"
+    if out="$(apply_cmd staging "$SCRATCH/unnamed.tfplan")"; then show "$out"; fail "apply passed"; fi
+    then_ "it refuses, says tofu reports changes, never 'no changes', and applies nothing"
+    grep -q "tofu reports changes the summary doesn't name" <<<"$out" || { show "$out"; fail "it doesn't say so"; }
+    if grep -q "no changes" <<<"$out"; then show "$out"; fail "it says no changes"; fi
+    if grep -q ' apply ' "$STUB_LOG"; then fail "applied"; fi
+    given "the same plan file without tofu's exit code beside it"
+    rm -f "$SCRATCH/unnamed.tfplan.tofu-exit"
+    when "it is applied"
+    out="$(apply_cmd staging "$SCRATCH/unnamed.tfplan")" || { show "$out"; fail "apply failed"; }
+    then_ "it applies nothing and says only that nothing the summary can name changes"
+    grep -q "nothing the summary can name" <<<"$out" || { show "$out"; fail "it doesn't say so"; }
+    if grep -q "no changes" <<<"$out"; then show "$out"; fail "it says no changes"; fi
+    if grep -q ' apply ' "$STUB_LOG"; then fail "applied"; fi
+}
+
 security_given_the_callers_environment_then_it_cannot_reattach_a_provider_or_override_encryption() {
     local out
     given "TF_REATTACH_PROVIDERS and TF_ENCRYPTION set by the caller"
@@ -330,6 +355,7 @@ given_the_same_apply_run_twice_when_the_second_finishes_then_it_changed_nothing_
     stub_env
     plan_json "$SCRATCH/plan.json"
     export STUB_PLAN_JSON="$SCRATCH/plan.json"
+    printf '0\n' >"$SCRATCH/first.tfplan.tofu-exit"
     when "it is applied"
     out="$(apply_cmd staging "$SCRATCH/first.tfplan")" || { show "$out"; fail "second apply failed"; }
     then_ "nothing is applied, and it says so"
@@ -528,6 +554,7 @@ scenarios=(
     security_given_tofu_at_run_time_then_the_provider_comes_only_from_the_pinned_mirror
     security_given_an_unreadable_zone_fact_then_the_plan_fails_naming_the_permission
     security_given_tofu_reports_changes_the_summary_cannot_show_then_plan_and_drift_do_not_say_no_changes
+    security_given_tofu_reports_changes_the_summary_cannot_show_then_apply_does_not_say_no_changes
     security_given_the_callers_environment_then_it_cannot_reattach_a_provider_or_override_encryption
     given_the_unit_checks_when_they_run_then_they_pass
     given_an_account_that_matches_the_repo_when_plan_runs_then_it_reports_no_changes

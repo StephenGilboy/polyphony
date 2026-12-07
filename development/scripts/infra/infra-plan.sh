@@ -6,7 +6,8 @@
 #   --drift  read-only: no state lock, so a read-only state credential and a
 #            read-only API token suffice; any change or drift fails, naming
 #            each resource (INFRA-0004 schedules it)
-#   --out    keep the (encrypted) saved plan for infra-apply.sh
+#   --out    keep the (encrypted) saved plan for infra-apply.sh, with tofu's
+#            exit code beside it in <planfile>.tofu-exit (carry both)
 # Exit: 0 no changes, 2 changes (not in --drift), 1 error, drift or a zone finding.
 # Environment: TF_VAR_state_passphrase, TF_VAR_account_id, TF_VAR_zone_id
 # (staging, production), AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY,
@@ -84,6 +85,7 @@ set -e
 if [[ -n "$out" ]]; then
     cp "$planfile" "$out"
     chmod 600 "$out"
+    printf '%s\n' "$rc" >"$out.tofu-exit"
 fi
 ((zone == 0)) || exit 1
 exit "$summary"
