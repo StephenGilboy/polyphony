@@ -35,7 +35,7 @@ Note every place where the story disagrees with what is now true. The current st
 3. Do the work in the planned order, one commit per step: `<type>(<ID>): <what>`, type in feat, fix, refactor, docs, chore.
 4. If building shows the plan was wrong, update the plan file with what changed and why. A big change (new bounded context, new trust boundary, dropping an acceptance line, changing intent) goes back to plan review first.
 5. Run `development/scripts/check.sh --fast` until green, then the full gate.
-6. Write `development/backlog/pr-notes/<ID>.md`: what was built, how it's tested, deviations from the approved plan, new dependencies with reasons, blockers, and **Surprises** (D-19).
+6. Write `development/backlog/pr-notes/<ID>.md` with these headings: `## What was built`, `## Why`, `## How it's tested`, `## Deviations from the approved plan`, `## New dependencies`, `## Blockers`, `## Follow-ups` (optional; the FU numbers from your block), and `## Surprises` (D-19). `review-and-merge.sh` builds the squash message from them and refuses an empty one.
 7. Fill the PR description from the PR template (`.github/pull_request_template.md`); it becomes the squash commit message on `main`, so every section must be true and complete. Mark the PR ready for review. Do not merge.
 
 Never invent product behaviour: if the intent can't be met without a product choice, say so in the plan and let the Plan reviewer ESCALATE. Never disable a lint, skip a test, weaken an assertion or add `#[allow]` to get green. Never put a secret, an email address or a limit number in the repo.
@@ -52,7 +52,7 @@ At most two CHANGES rounds, then ESCALATE.
 
 ## Reviewer
 
-A higher-tier model that did not see the code being written. Read the story, its approved plan, its decisions, the diff and `development/review/checklist.md`. Return exactly one of:
+A higher-tier model that did not see the code being written. Read the story, its approved plan, its decisions, the diff and `development/review/checklist.md`. Return exactly one of, and append it to the PR notes under `## Code review` as a line `### Round <n>: <VERDICT> (<top|mid> tier, <date>)` (the merge script reads the last one):
 
 - `APPROVE`
 - `CHANGES`: a numbered list of BLOCKING findings, each with `file:line` and what would make it pass; optional non-blocking notes after.
@@ -60,7 +60,7 @@ A higher-tier model that did not see the code being written. Read the story, its
 
 ## Orchestrator
 
-Runs waves from `development/backlog/readiness.md`: at most two stories in flight at once. For each: spawn the Implementer to survey and plan, then a Plan reviewer, then the Implementer to build, then the Reviewer; at most two fix rounds at each review, then ESCALATE. A story whose plan changes another waiting story's assumptions gets a note in that story's follow-ups so its own survey picks it up. Merges only through `development/scripts/review-and-merge.sh`, as a squash with the message from `development/merge-message-template.md` (D-43); until PLAT-0003 and PLAT-0004 land, the Orchestrator checks the plan-before-code order and scope by hand. Keeps `development/orchestrator.md` current (State section rewritten on every change) so a new session, another model or Stephen can pick up. Records process decisions in `requirements/decisions.md`. Files follow-ups as `FU-nnn` in `development/backlog/followups.md`.
+Runs waves from `development/backlog/readiness.md`: at most two stories in flight at once. For each: spawn the Implementer to survey and plan, then a Plan reviewer, then the Implementer to build, then the Reviewer; at most two fix rounds at each review, then ESCALATE. A story whose plan changes another waiting story's assumptions gets a note in that story's follow-ups so its own survey picks it up. Merges only through `development/scripts/review-and-merge.sh`, as a squash with the message from `development/merge-message-template.md` (D-43); the script refuses a PR whose tests or code come before the plan's APPROVE, whose files fall outside the story's `paths:`, whose `check` is not green, or whose message would have an empty section. Keeps `development/orchestrator.md` current (State section rewritten on every change) so a new session, another model or Stephen can pick up. Records process decisions in `requirements/decisions.md`. Files follow-ups as `FU-nnn` in `development/backlog/followups.md`.
 
 ## Model tiers
 
