@@ -168,6 +168,136 @@ string_id!(
     43
 );
 
+impl SubjectId {
+    /// The SubjectId of an HMAC-SHA256 digest: its unpadded base64url form,
+    /// which is always canonical (the spare bits of the last character are
+    /// zero).
+    pub(crate) fn from_digest(digest: [u8; 32]) -> Self {
+        use base64::Engine;
+        Self(base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(digest))
+    }
+}
+
+/// The chat Subject's one spelling (D-198). No SubjectId can equal it: a
+/// SubjectId is 43 characters.
+const CHAT: &str = "chat";
+
+/// Who a call or claims are for (D-198): a verified Subject, whose
+/// [`SubjectId`] Fermata derived from a person's normalised email, or the
+/// chat Subject, which acts for the public chat and is no person.
+///
+/// On the wire it is one string: a SubjectId, or exactly `chat`; any other
+/// spelling is refused (`InvalidOpaqueId` of kind `Subject`, length only).
+/// Code that needs a person asks [`Subject::verified`] and gets nothing for
+/// the chat Subject, so a chat call can't be mistaken for anyone's.
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub enum Subject {
+    /// A verified Subject.
+    Verified(SubjectId),
+    /// The chat Subject: never the Owner, Public Scopes at most.
+    Chat,
+}
+
+impl Subject {
+    /// The chat Subject.
+    pub fn chat() -> Self {
+        Self::Chat
+    }
+
+    /// The verified SubjectId, or `None` for the chat Subject.
+    pub fn verified(&self) -> Option<&SubjectId> {
+        match self {
+            Self::Verified(id) => Some(id),
+            Self::Chat => None,
+        }
+    }
+
+    /// Whether this is the chat Subject.
+    pub fn is_chat(&self) -> bool {
+        matches!(self, Self::Chat)
+    }
+
+    /// The Subject as a string: the SubjectId, or `chat`.
+    pub fn as_str(&self) -> &str {
+        match self {
+            Self::Verified(id) => id.as_str(),
+            Self::Chat => CHAT,
+        }
+    }
+}
+
+impl From<SubjectId> for Subject {
+    fn from(id: SubjectId) -> Self {
+        Self::Verified(id)
+    }
+}
+
+impl TryFrom<&str> for Subject {
+    type Error = CounterpointError;
+    fn try_from(s: &str) -> Result<Self, Self::Error> {
+        if s == CHAT {
+            return Ok(Self::Chat);
+        }
+        SubjectId::try_from(s)
+            .map(Self::Verified)
+            .map_err(|_| CounterpointError::invalid_opaque_id("Subject", s))
+    }
+}
+
+impl TryFrom<String> for Subject {
+    type Error = CounterpointError;
+    fn try_from(s: String) -> Result<Self, Self::Error> {
+        Self::try_from(s.as_str())
+    }
+}
+
+impl FromStr for Subject {
+    type Err = CounterpointError;
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        Self::try_from(s)
+    }
+}
+
+impl From<Subject> for String {
+    fn from(subject: Subject) -> String {
+        match subject {
+            Subject::Verified(id) => id.into(),
+            Subject::Chat => CHAT.to_owned(),
+        }
+    }
+}
+
+impl fmt::Display for Subject {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl fmt::Debug for Subject {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Verified(id) => write!(f, "Subject::Verified({id:?})"),
+            Self::Chat => f.write_str("Subject::Chat"),
+        }
+    }
+}
+
+impl JsonSchema for Subject {
+    fn schema_name() -> Cow<'static, str> {
+        Cow::Borrowed("Subject")
+    }
+    fn json_schema(generator: &mut SchemaGenerator) -> Schema {
+        json_schema!({
+            "description": "A verified SubjectId, or exactly `chat` for the chat Subject.",
+            "oneOf": [
+                generator.subschema_for::<SubjectId>(),
+                { "type": "string", "const": "chat" },
+            ],
+        })
+    }
+}
+
 string_id!(
     /// A Grant's id: 1 to 64 characters of `[A-Za-z0-9_-]`. Refusals echo none
     /// of the input.
