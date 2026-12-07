@@ -17,7 +17,7 @@ acceptance:
   - "Given a partial Message with no Category, when intake checks it, then it returns the Vocabulary's Categories to choose from and nothing else"
   - "Given a partial Message with a Category, when intake checks it, then it returns that Category's Intake form, every open gap (each required Field unanswered, the request text, a reply contact that is neither an email address nor an https link) in the form's order, and the Category's Closing line; an empty gap list for a complete Message"
   - "Given a Vocabulary, when checked, then every Category's Intake form has unique canonical Field ids, at most the limit of Fields, every Field of a kind from the closed set (short text, long text, whole number, money range, date, choice, several choices, https link, yes or no) with its own limits and options within theirs, option ids canonical and unique, every Category label, Tag label, Field label, Field help text, option label and Closing line single-line plain text within limits without a link, email address or refused character, and Fit hints that name only that form's Fields with a condition matching the Field's kind and a Tag in the Vocabulary; every problem is returned with its path"
-  - "Given a Category's Intake form, when rendered for elicitation, then the result is a flat object schema of primitive properties only (strings with maxLength or format date, integers with minimum and maximum, enums, booleans), a money range as two integers and a currency enum, Link Fields as plain strings (never format uri or email), with no URL in any title or description and no Category property"
+  - "Given a Category's Intake form, when rendered for elicitation, then the result is a flat object schema of primitive properties only (strings with maxLength or format date, integers with minimum and maximum, enums, booleans), a money range as two integers and a currency enum, several choices as an array of enum options (MCP multi-select), Link Fields as plain strings (never format uri or email), with no URL in any title or description and no Category property"
   - "Given Answers for a Category, when checked against its form, then each value is checked by its Field kind (length, range, option, date, https link) and the Answers keep the form revision they were checked against"
   - "Given Fit hints and checked Answers, when evaluated, then each met hint adds its Tag and its suggested Priority; the hints of the visitor's chosen Category apply, whatever Category the model picks and also when Untriaged; the Priority in effect is still at most the cap and a hint never lifts a Message out of Spam"
   - "Given a complete Message, when it is checked, then it returns the canonical Message (fields trimmed, text kept exactly otherwise; only the duplicate key trims, collapses whitespace and lowercases) and a duplicate key computed from the sender (for a chat send, the hashed chat session id passed in instead of the shared chat Subject) and the normalised text"
@@ -40,7 +40,7 @@ acceptance:
   - "Given text for an email body, when rendered for the Owner, then email addresses and URLs are defanged (dots and scheme broken), control characters removed, and the length capped, and the subject line is built from fixed wording and the Category label only"
   - "Every threshold, cap and window is a value passed in from config, never a constant in code (D-06), and the config is checked (release threshold not above the flood threshold, Digest minute within the day); the retention periods are constants (D-99)"
   - "Property: the Priority in effect never exceeds the Priority cap, whatever the suggestion, the Vocabulary, the Fit hints, the confirmation or the config"
-  - "Property: for every Vocabulary and every Answers, check_answers accepts only Field ids the chosen form defines"
+  - "Property: for every Vocabulary and every Answers, check_message accepts only Field ids the chosen form defines"
   - "Property: no sequence of suggestions from Messages of non-Known senders produces an Urgent Notification"
   - "Property: over any sequence of calls, retries included, the notification plan never schedules two Notifications for the same Message, plans at most one flood alert per flood, and plans nothing for Spam"
   - "Property: no Fit hint threshold appears in any serialised visitor-facing output, for any Vocabulary"
@@ -68,11 +68,11 @@ security:
 tasks:
   - crates/antiphon-core with workspace dependencies only (serde, serde_json, schemars, thiserror, sha2, proptest for tests) and a path dependency on counterpoint
   - message.rs - Message, MessageRef (passed in), Stated<T>, ReplyContact, Category and Tag ids, limits, check_message, duplicate key
-  - intake.rs - IntakeGaps, the two-step intake answer, the acknowledgement
-  - form.rs - IntakeForm, Field, FieldKind, Answers, check_answers, the elicitation schema, Fit hints
+  - intake.rs - Intake and Gap, the two-step intake answer, the elicitation schema, the acknowledgement
+  - form.rs - IntakeForm, Field, FieldKind, Answers and the answers check (run by check_message); Fit hints in hints.rs
   - vocabulary.rs - Vocabulary, check_vocabulary
   - confirm.rs - requestState contents and checks
-  - triage.rs - TriageSuggestion check, Priority and SuggestedPriority (Low to Urgent), Facts (chat carries no standing), priority_cap, decide_priority with reasons
+  - triage.rs - Suggestion check (check_suggestion returning Triage), Priority and SuggestedPriority (Low to Urgent), Facts (chat carries no standing), priority_cap, decide_priority with reasons
   - notify.rs - notification plan, Digest windows, flood mode state machine, Urgent cap, email body and subject rendering
   - retention.rs - the schedule
   - schemas exported to schema/ with a drift test
