@@ -10,12 +10,13 @@ model_tier: top
 paths:
   - edge/workers/motif-antiphon/**
 depends_on: [ANT-0003]
-decisions: [D-06, D-13, D-27, D-29, D-30, D-33, D-38, D-93, D-97, D-98]
+decisions: [D-100, D-101, D-06, D-13, D-27, D-29, D-30, D-33, D-38, D-93, D-97, D-98]
 blocked_by_oq: []
 acceptance:
   - "Given a Triage job, when consumed, then the Message is read by reference, the triage cap is reserved, one Workers AI call is made in JSON mode with the closed schema built from the current Vocabulary, and the checked suggestion and the Priority in effect (from antiphon-core) are stored"
   - "The model id is a domain constant reviewed like code, chosen from the models Workers AI lists for JSON mode; the system prompt is a constant and is not a security boundary"
-  - "The Message reaches the model as data in a delimited user turn; the model gets no tools, no other Messages and nothing of the Owner's"
+  - "The Message (request text and Answers as labelled data) reaches the model in a delimited user turn; the model gets no tools, no other Messages and nothing of the Owner's, Fit hint thresholds included"
+  - "Fit hints are evaluated by antiphon-core before the model call, and their Tags and suggestion join the model's under the same cap"
   - "Given 'JSON Mode couldn't be met', a model error, a timeout or an invalid suggestion, when consumed, then the Message is stored Untriaged with the reason, and the job is not retried more than the configured number of times"
   - "Given the daily triage cap reached, when a job is consumed, then no model call is made and the Message stays Untriaged until the next day's quota"
   - "Given a triaged Message, when stored, then a Notification job is queued with its reference only"

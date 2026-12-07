@@ -18,7 +18,7 @@ acceptance:
   - "Given Normal Messages, when the daily Cron Trigger runs, then one Digest is sent listing them, and each Message is recorded as notified; Low Messages are never emailed"
   - "Given flood mode, when it starts, then one flood alert is sent; while it lasts, no immediate email is sent; when it ends, the next Digest covers the gap"
   - "The send binding is restricted to the Owner's address with destination_address. The committed wrangler.jsonc holds a placeholder; the deploy job writes the address into the generated deploy config from a GitHub Environment secret (D-06, D-47), and the D-15 check that wrangler.jsonc holds no secret value stays green. The sender is an address on the onboarded domain"
-  - "An email holds reference, Category, Tags, Priority and why, the stated name and organisation labelled as stated, verified or not, the machine summary labelled, and the start of the Message, all rendered by antiphon-core"
+  - "An email holds reference, Category, Tags, Priority and why, the stated name and organisation labelled as stated, verified or not, the machine summary labelled, the Answers as labelled lines with any Fit hint Tags, and the start of the Message, all rendered by antiphon-core"
   - "Given the Email Service fails, when sending, then the job retries within its limit and the Notification is recorded only after a send succeeds"
 security:
   - "Given the binding's configuration, when the Worker tries to send to any other address (a test that tries), then Email Service refuses it with E_RECIPIENT_NOT_ALLOWED"
