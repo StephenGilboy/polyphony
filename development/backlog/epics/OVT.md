@@ -6,7 +6,7 @@ The Site context (D-31): the home page, the connection page and the public chat 
 
 - **Overture owns `/`, `/connect*`, `/chat*`, `/llms.txt` and `/.well-known/ai-catalog.json` (D-80, amends D-14).** Nothing else on the host.
 - **Every page reads without JavaScript and has a Markdown twin** built from the same page model (D-80). Agents can also find the server through an AI Catalog and an MCP Server Card that lists no Tools (D-81).
-- **The look comes from a design board Stephen approves** before OVT-0001 is planned (D-88). Accessibility is a gate: WCAG 2.2 AA, axe on every page, contrast-tested tokens (D-86).
+- **The look is console style, Darcula dark and IntelliJ Light, with a visitor-chosen accent** (D-88, from the design board Stephen approved). Accessibility is a gate: WCAG 2.2 AA, axe on every page, contrast-tested tokens (D-86).
 - **The chat reaches Tools only through Cadence's `PublicChat` entrypoint**, whose Scope set is the Public scope, computed inside Cadence (D-82, answers OQ-01). Overture holds no token, sees no claims, and never calls a Motif.
 - **Chat visitors pass Turnstile once per session**, and every limit (per session, per IP hash, message size, history, Tool calls per turn, output tokens, daily cap per model) is checked before the model runs (D-83, D-29).
 - **No transcripts** (D-84). **Several Workers AI models are selectable; other providers are shown but disabled** with a pointer to connecting your own agent (D-85, answers OQ-02).
@@ -19,7 +19,7 @@ The Site context (D-31): the home page, the connection page and the public chat 
 
 | Id | Title | Context | Tier | Depends on |
 | --- | --- | --- | --- | --- |
-| OVT-0001 | Overture Worker, the home page and Markdown twins | Site | top | INFRA-0001, INFRA-0003, the approved design board (HUMAN) |
+| OVT-0001 | Overture Worker, the home page and Markdown twins | Site | top | INFRA-0001, INFRA-0003 |
 | OVT-0002 | Agent discovery: llms.txt, AI Catalog, MCP Server Card | Site | mid (top plan review) | OVT-0001, CAD-0003 |
 | OVT-0003 | Cadence's PublicChat entrypoint, fixed to the Public scope | Gateway | top | CAD-0003, CAD-0004, CTR-0005 (FU-082, FU-084) |
 | OVT-0004 | The connection page, with Scopes and Tools read live | Site | top | OVT-0001, OVT-0003 |
@@ -30,7 +30,7 @@ The Site context (D-31): the home page, the connection page and the public chat 
 
 OVT-0001 and OVT-0003 can run in parallel (different Workers). OVT-0004 and OVT-0005 can run in parallel after OVT-0003. Overture's pages can go live before the chat: OVT-0007 may ship the pages first and the chat after, each behind its own production approval.
 
-**Before OVT-0001 is planned (HUMAN):** Stephen approves the design board (D-88).
+**Design board:** approved by Stephen on 2026-12-07 (D-88 records the look). Home page copy is still his to approve in OVT-0001's PR.
 
 ## New trust boundary
 

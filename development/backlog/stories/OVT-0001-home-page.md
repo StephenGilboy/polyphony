@@ -4,7 +4,7 @@ context: Site
 epic: OVT
 title: Overture Worker, the home page and Markdown twins
 type: edge
-wave: null   # after INFRA-0001, INFRA-0003 and Stephen's approval of the design board
+wave: null   # after INFRA-0001 and INFRA-0003
 branch: story/OVT-0001-home
 model_tier: top
 paths:
