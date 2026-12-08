@@ -1,0 +1,171 @@
+// Generated Worker secrets (INFRA-0004; D-47, D-37, D-142, D-170). Pure apart
+// from randomness, which the caller can pass in. The manifest
+// (development/scripts/deploy/secrets.json) lists, per Worker, the secrets the
+// deploy makes; a secret already present is never put again (Worker secrets
+// are write-only, so presence is all we can see).
+//   random32              32 random bytes, base64url (a pepper)
+//   ed25519-private       one key pair per `pair`: the private JWK to its holder
+//   ed25519-public        the same pair's public JWK to each verifier
+//   derived-totp          staging only: HKDF of staging's state passphrase (D-170)
+//   derived-backup-codes  staging only: likewise, ten codes, as a JSON list
+// Production's TOTP secret and backup codes are random, from the bootstrap.
+import { createHmac, generateKeyPairSync, hkdfSync, randomBytes } from "node:crypto";
+
+export const LABELS = { totp: "polyphony/staging/totp/v1", backupCodes: "polyphony/staging/backup-codes/v1" };
+export const KINDS = ["random32", "ed25519-private", "ed25519-public", "derived-totp", "derived-backup-codes"];
+const STAGING_ONLY = new Set(["derived-totp", "derived-backup-codes"]);
+const COMPONENT = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
+const NAME = /^[A-Z][A-Z0-9_]*$/;
+const PAIR = /^[a-z][a-z0-9-]*$/;
+const B32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+
+export function base32Encode(buf) {
+  let bits = 0;
+  let value = 0;
+  let out = "";
+  for (const byte of buf) {
+    value = (value << 8) | byte;
+    bits += 8;
+    while (bits >= 5) {
+      out += B32[(value >>> (bits - 5)) & 31];
+      bits -= 5;
+    }
+  }
+  if (bits > 0) out += B32[(value << (5 - bits)) & 31];
+  return out;
+}
+
+export function base32Decode(text) {
+  let bits = 0;
+  let value = 0;
+  const out = [];
+  for (const c of text.replace(/=+$/, "").toUpperCase()) {
+    const i = B32.indexOf(c);
+    if (i < 0) throw new Error("not base32");
+    value = (value << 5) | i;
+    bits += 5;
+    if (bits >= 8) {
+      out.push((value >>> (bits - 8)) & 255);
+      bits -= 8;
+    }
+  }
+  return Buffer.from(out);
+}
+
+/** RFC 6238 TOTP (HMAC-SHA1), for the live checks' sign-in. */
+export function totp(secretBase32, timeSeconds, { digits = 6, step = 30 } = {}) {
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(timeSeconds / step)));
+  const h = createHmac("sha1", base32Decode(secretBase32)).update(counter).digest();
+  const o = h[h.length - 1] & 15;
+  const n = (h.readUInt32BE(o) & 0x7fffffff) % 10 ** digits;
+  return String(n).padStart(digits, "0");
+}
+
+const derive = (passphrase, label, len) => {
+  if (typeof passphrase !== "string" || passphrase === "") throw new Error("deriving staging's secrets needs staging's state passphrase");
+  return Buffer.from(hkdfSync("sha256", passphrase, Buffer.alloc(0), label, len));
+};
+
+export function deriveStagingTotpSecret(passphrase) {
+  return base32Encode(derive(passphrase, LABELS.totp, 20));
+}
+
+const codeChars = (bytes) => [...bytes].map((b) => B32[b & 31].toLowerCase()).join("");
+
+export function deriveStagingBackupCodes(passphrase) {
+  const b = derive(passphrase, LABELS.backupCodes, 100);
+  return Array.from({ length: 10 }, (_, i) => {
+    const c = codeChars(b.subarray(i * 10, i * 10 + 10));
+    return `${c.slice(0, 5)}-${c.slice(5)}`;
+  });
+}
+
+export const randomTotpSecret = () => base32Encode(randomBytes(20));
+export const randomBackupCodes = () => {
+  const b = randomBytes(100);
+  return Array.from({ length: 10 }, (_, i) => {
+    const c = codeChars(b.subarray(i * 10, i * 10 + 10));
+    return `${c.slice(0, 5)}-${c.slice(5)}`;
+  });
+};
+
+export function readManifest(doc) {
+  if (doc === null || typeof doc !== "object" || typeof doc.workers !== "object" || doc.workers === null || Array.isArray(doc.workers)) {
+    throw new Error("secrets manifest: expected { \"workers\": { <component>: [rows] } }");
+  }
+  const workers = {};
+  for (const [component, rows] of Object.entries(doc.workers)) {
+    if (!COMPONENT.test(component)) throw new Error(`secrets manifest: bad component name ${JSON.stringify(component)}`);
+    if (!Array.isArray(rows)) throw new Error(`secrets manifest: ${component} must list rows`);
+    workers[component] = rows.map((r) => {
+      if (!NAME.test(String(r?.name))) throw new Error(`secrets manifest: ${component}: bad secret name ${JSON.stringify(r?.name)}`);
+      if (!KINDS.includes(r.kind)) throw new Error(`secrets manifest: ${component}.${r.name}: unknown kind ${JSON.stringify(r.kind)}`);
+      const isPair = r.kind.startsWith("ed25519-");
+      if (isPair && !PAIR.test(String(r.pair))) throw new Error(`secrets manifest: ${component}.${r.name}: ${r.kind} needs a pair name`);
+      return isPair ? { name: r.name, kind: r.kind, pair: r.pair } : { name: r.name, kind: r.kind };
+    });
+  }
+  return { workers };
+}
+
+const defaultGen = {
+  random: (len) => randomBytes(len),
+  ed25519: () => {
+    const { privateKey } = generateKeyPairSync("ed25519");
+    return privateKey.export({ format: "jwk" });
+  },
+};
+
+/**
+ * existing: { component: [secret names present] }. Returns
+ * { put: { component: { NAME: value } }, problems: [..] }; nothing is put
+ * when there is any problem.
+ */
+export function planGenerated({ manifest, env, existing = {}, passphrase, gen = {} }) {
+  const g = { ...defaultGen, ...gen };
+  const put = {};
+  const problems = [];
+  const has = (c, n) => (existing[c] ?? []).includes(n);
+  const add = (c, n, v) => ((put[c] ??= {})[n] = v);
+  const pairs = {};
+  for (const [c, rows] of Object.entries(manifest.workers)) {
+    for (const r of rows) {
+      const at = `${c}.${r.name}`;
+      if (STAGING_ONLY.has(r.kind) && env !== "staging") {
+        problems.push(`${at}: ${r.kind} is staging only (D-170); production's comes from the bootstrap`);
+        continue;
+      }
+      if (r.pair) {
+        const p = (pairs[r.pair] ??= { priv: [], pub: [] });
+        (r.kind === "ed25519-private" ? p.priv : p.pub).push({ c, name: r.name });
+        continue;
+      }
+      if (has(c, r.name)) continue;
+      if (r.kind === "random32") add(c, r.name, g.random(32).toString("base64url"));
+      else if (r.kind === "derived-totp" || r.kind === "derived-backup-codes") {
+        if (typeof passphrase !== "string" || passphrase === "") {
+          problems.push(`${at}: ${r.kind} needs staging's state passphrase (TF_STATE_PASSPHRASE)`);
+          continue;
+        }
+        add(c, r.name, r.kind === "derived-totp" ? deriveStagingTotpSecret(passphrase) : JSON.stringify(deriveStagingBackupCodes(passphrase)));
+      }
+    }
+  }
+  for (const [name, p] of Object.entries(pairs)) {
+    if (p.priv.length !== 1) {
+      problems.push(`pair ${name}: needs exactly one ed25519-private row, has ${p.priv.length}`);
+      continue;
+    }
+    const holder = p.priv[0];
+    if (!has(holder.c, holder.name)) {
+      const jwk = g.ed25519();
+      add(holder.c, holder.name, JSON.stringify({ kty: "OKP", crv: "Ed25519", x: jwk.x, d: jwk.d }));
+      for (const v of p.pub) add(v.c, v.name, JSON.stringify({ kty: "OKP", crv: "Ed25519", x: jwk.x }));
+    } else {
+      const missing = p.pub.filter((v) => !has(v.c, v.name)).map((v) => `${v.c}.${v.name}`);
+      if (missing.length) problems.push(`pair ${name}: ${missing.join(", ")} lacks its public key, but the private key exists and can't be read back; rotate the pair (FU-270)`);
+    }
+  }
+  return problems.length ? { put: {}, problems } : { put, problems };
+}

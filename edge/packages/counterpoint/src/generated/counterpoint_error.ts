@@ -1,0 +1,251 @@
+// Generated from crates/counterpoint/schema/counterpoint_error.schema.json by scripts/gen.mjs. Do not edit: run `pnpm run gen`.
+
+/**
+ * Why a value was refused. Every check in Counterpoint reports one of these.
+ *
+ * Errors echo input only for names we choose (Motif ids, Tool names,
+ * Verbs, Scopes, key ids, Contract versions), cut to the first
+ * [`MAX_ECHO_CHARS`] characters and shown with Rust's debug escaping, so a
+ * newline or terminal escape in the input appears escaped. Opaque ids
+ * (Subject, Grant, request), descriptions and input schemas are never echoed:
+ * a token or a slice of one must not reach a log. Scope-claim refusals never
+ * carry claim content beyond Motif ids, Scopes and vetted key ids, nor any
+ * payload or key bytes.
+ *
+ * On the wire (CTR-0003: the WASM wrapper hands errors to TypeScript) each
+ * error is `{"type": "<Variant>", "detail": ...}`, the detail being what
+ * the variant already holds and nothing more; a variant with nothing has
+ * no detail.
+ */
+export type CounterpointError =
+  | {
+      detail: {
+        /**
+         * Which kind of name was refused.
+         */
+        kind: string;
+        /**
+         * The first [`MAX_ECHO_CHARS`] characters of the refused input.
+         */
+        value: string;
+      };
+      type: "InvalidName";
+    }
+  | {
+      detail: {
+        /**
+         * Which kind of id was refused.
+         */
+        kind: string;
+        /**
+         * The refused input's length in bytes.
+         */
+        len: number;
+      };
+      type: "InvalidOpaqueId";
+    }
+  | {
+      detail: {
+        /**
+         * The manifest's Motif.
+         */
+        motif: string;
+        /**
+         * The Tool.
+         */
+        tool: string;
+      };
+      type: "ToolOutsideMotif";
+    }
+  | {
+      detail: {
+        /**
+         * The Scope it requires.
+         */
+        scope: string;
+        /**
+         * The Tool.
+         */
+        tool: string;
+      };
+      type: "ScopeOutsideMotif";
+    }
+  | {
+      detail: ToolName;
+      type: "DuplicateTool";
+    }
+  | {
+      detail: Scope;
+      type: "DuplicateScope";
+    }
+  | {
+      type: "UnsortedScopeSet";
+    }
+  | {
+      detail: string;
+      type: "InvalidDescription";
+    }
+  | {
+      detail: string;
+      type: "InvalidInputSchema";
+    }
+  | {
+      type: "DuplicateSchemaKey";
+    }
+  | {
+      detail: {
+        /**
+         * The manifest's length in bytes.
+         */
+        len: number;
+      };
+      type: "ManifestTooLarge";
+    }
+  | {
+      type: "NestingTooDeep";
+    }
+  | {
+      detail: {
+        /**
+         * What kind of JSON error it was.
+         */
+        category: "Syntax" | "Data" | "Eof";
+        /**
+         * Column of the error, from 1.
+         */
+        column: number;
+        /**
+         * Line of the error, from 1.
+         */
+        line: number;
+      };
+      type: "MalformedManifest";
+    }
+  | {
+      detail: string;
+      type: "MalformedClaims";
+    }
+  | {
+      detail: {
+        /**
+         * The length in bytes.
+         */
+        len: number;
+      };
+      type: "ClaimsTooLarge";
+    }
+  | {
+      detail: {
+        /**
+         * The refused input's length in bytes.
+         */
+        len: number;
+      };
+      type: "InvalidIssuer";
+    }
+  | {
+      detail: KeyId;
+      type: "UnknownKey";
+    }
+  | {
+      type: "BadSignature";
+    }
+  | {
+      type: "WrongIssuer";
+    }
+  | {
+      detail: {
+        /**
+         * The Motif that is checking.
+         */
+        expected: string;
+        /**
+         * The claims' audience.
+         */
+        got: string;
+      };
+      type: "WrongAudience";
+    }
+  | {
+      type: "Expired";
+    }
+  | {
+      type: "IssuedInFuture";
+    }
+  | {
+      type: "LifetimeTooLong";
+    }
+  | {
+      type: "EmptyLifetime";
+    }
+  | {
+      type: "NoScopes";
+    }
+  | {
+      detail: Scope;
+      type: "ScopeOutsideAudience";
+    }
+  | {
+      detail: Scope;
+      type: "ScopeNotGranted";
+    }
+  | {
+      detail: KeyId;
+      type: "WeakVerifyingKey";
+    }
+  | {
+      detail: KeyId;
+      type: "DuplicateKey";
+    }
+  | {
+      type: "EmptyKeySet";
+    }
+  | {
+      type: "TimeOutOfRange";
+    }
+  | {
+      detail: ToolName;
+      type: "UnknownTool";
+    }
+  | {
+      detail: {
+        /**
+         * The Motif id of the binding.
+         */
+        binding: string;
+        /**
+         * The Motif id the manifest names.
+         */
+        manifest: string;
+      };
+      type: "ManifestMotifMismatch";
+    }
+  | {
+      detail: {
+        /**
+         * The Motif.
+         */
+        motif: string;
+        /**
+         * This build's Contract version.
+         */
+        ours: string;
+        /**
+         * The manifest's Contract version.
+         */
+        theirs: string;
+      };
+      type: "IncompatibleContract";
+    }
+  | {
+      detail: MotifId;
+      type: "MotifAlreadyBound";
+    }
+  | {
+      detail: MotifId;
+      type: "ReservedMotif";
+    };
+export type ToolName = string;
+export type Scope = string;
+export type KeyId = string;
+export type MotifId = string;

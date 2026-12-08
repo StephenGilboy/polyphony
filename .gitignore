@@ -17,3 +17,6 @@ dist/
 # Story worktrees (development/scripts/new-worktree.sh)
 .worktrees/
 __pycache__/
+# The wrangler guard's per-environment config, written beside wrangler.jsonc and
+# removed after each call; ignored so a crash between can't stage it (FU-109).
+wrangler.deploy.*.json

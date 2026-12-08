@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# INFRA-0002 scenarios: OpenTofu roots and modules, state encryption, the
+# INFRA-0002 and INFRA-0005 scenarios: OpenTofu roots and modules, state encryption, the
 # plan, drift and apply commands, and the gate's infra step. Security
 # scenarios first (D-35), then acceptance. Offline: tofu is the gate's
 # fetched binary with providers from its pinned mirror, a stub tofu stands in
@@ -88,18 +88,32 @@ stub_env() {
     export NODE_OPTIONS="--import=$HERE/stub/fetch.mjs"
     export STUB_PAGE_RULES="$SCRATCH/pagerules.json"
     printf '{"success":true,"result":[]}\n' >"$STUB_PAGE_RULES"
-    unset STUB_PLAN_RC STUB_PLAN_ERR STUB_PAGE_RULES_STATUS
+    unset STUB_PLAN_RC STUB_PLAN_ERR STUB_PAGE_RULES_STATUS ACCESS_FACTS_EDIT STUB_OUTPUT_RC CI GITHUB_ACTIONS GITHUB_ENV
 }
 
 # plan_json <file> [resource_changes-json] [resource_drift-json] [rules-json]
+# The plan also carries a clean access_facts output (INFRA-0005): only
+# Polyphony's application on the staging host, tokens 80 days from expiry.
+# $ACCESS_FACTS_EDIT, if set, is a JS expression that edits `a` first.
 plan_json() {
+    # shellcheck disable=SC2016 # a JavaScript template literal, not shell
     node -e '
       const [file, changes, drift, rules] = process.argv.slice(1);
       const facts = { host: "staging.example.test", always_use_https: "off", url_normalization: { type: "cloudflare", scope: "incoming" },
         rulesets: [{ id: "rs1", scope: "zone", phase: "http_request_transform", name: "t", rules: JSON.parse(rules || "[]") }] };
+      const day = 86400000, at = (d) => new Date(Date.now() + d * day).toISOString();
+      const id = (x) => "0".repeat(30) + x;
+      const r = (o) => ({ any_valid_service_token: false, everyone: false, service_token: null, service_token_tag: null, group: null, ...o });
+      const a = { host: "staging.example.test", production_host: "example.test", tag: { key: "environment", value: "staging" }, expiry_warning_days: 30, strict_service_token_auth: false,
+        names: { application: "polyphony-access-staging", tokens: { ci: "polyphony-ci-staging", owner: "polyphony-owner-staging", canary: "polyphony-canary-staging" } },
+        applications: [{ id: "app-ours", name: "polyphony-access-staging", domains: ["staging.example.test"], policies: [{ id: "pol-tokens", name: "polyphony-accesstokens-staging", decision: "non_identity", include: [] }] }],
+        policies: [{ id: "pol-tokens", name: "polyphony-accesstokens-staging", decision: "non_identity", include: [r({ service_token: id("c1") }), r({ service_token: id("c2") }), r({ service_token: id("c3") })] }],
+        groups: [],
+        tokens: [["ci", "c1"], ["owner", "c2"], ["canary", "c3"]].map(([k, i]) => ({ id: id(i), name: `polyphony-${k}-staging`, expires_at: at(80), tags: { environment: "staging" } })) };
+      if (process.env.ACCESS_FACTS_EDIT) new Function("a", "at", "r", "id", process.env.ACCESS_FACTS_EDIT)(a, at, r, id);
       require("fs").writeFileSync(file, JSON.stringify({ format_version: "1.2",
         resource_changes: JSON.parse(changes || "[]"), resource_drift: JSON.parse(drift || "[]"),
-        planned_values: { outputs: { zone_facts: { value: facts }, zone_id: { value: "zone", sensitive: true } } } }));
+        planned_values: { outputs: { zone_facts: { value: facts }, zone_id: { value: "zone", sensitive: true }, access_facts: { value: a } } } }));
     ' "$@"
 }
 change() { printf '{"address":"%s","mode":"managed","change":{"actions":%s,"after":{"comment":"%s"}}}' "${1//\"/\\\"}" "$2" "${3:-x}"; }
@@ -455,6 +469,7 @@ given_the_roots_and_modules_when_the_infra_step_runs_offline_then_it_passes() {
     grep -q "static checks passed" <<<"$out" || { show "$out"; fail "static checks didn't run"; }
     grep -q "Success! The configuration is valid" <<<"$out" || { show "$out"; fail "validate didn't run"; }
     grep -q 'module storage: tofu test' <<<"$out" || { show "$out"; fail "module tests didn't run"; }
+    grep -q 'module access: tofu test' <<<"$out" || { show "$out"; fail "the access module's tests didn't run"; }
     grep -q "environments check: not present" <<<"$out" || { show "$out"; fail "no word on the environments check"; }
     grep -q "fake spike suite: ok" <<<"$out" || { show "$out"; fail "spike suites didn't run"; }
     [[ -z "$(find "$ws/infra" -name .terraform -o -name '*.tfstate' | head -1)" ]] || fail "tofu wrote into infra/"
@@ -546,6 +561,233 @@ given_the_unit_checks_when_they_run_then_they_pass() {
     say "$(grep -E '^ℹ (pass|fail) ' "$SCRATCH/unit.log" | tr '\n' ' ')"
 }
 
+# ------------------------------------------------- INFRA-0005: Access, security
+
+# outputs_json <file> <secret>: `tofu output -json` with the three pairs.
+outputs_json() {
+    # shellcheck disable=SC2016 # a JavaScript template literal, not shell
+    node -e '
+      const [file, s] = process.argv.slice(1);
+      const pair = (k) => ({ client_id: `${k}.access`, client_secret: `${s}-${k}` });
+      require("fs").writeFileSync(file, JSON.stringify({ access_aud: { sensitive: false, value: "aud" },
+        access_secrets: { sensitive: true, value: { ci: pair("ci"), owner: pair("owner"), canary: pair("canary") } } }));
+    ' "$@"
+}
+token_cmd() { "$ROOT/development/scripts/infra/access-token.sh" "$@" 2>&1; }
+
+security_given_ci_tokens_reader_in_github_actions_then_it_masks_both_values_before_writing_them() {
+    local out secret
+    secret="$(sentinel secret)"
+    given "staging state holding the CI token's pair, in a GitHub Actions job"
+    stub_env
+    outputs_json "$SCRATCH/out.json" "$secret"
+    export STUB_OUTPUT_JSON="$SCRATCH/out.json" GITHUB_ACTIONS=true CI=true GITHUB_ENV="$SCRATCH/github_env"
+    : >"$GITHUB_ENV"
+    when "access-token.sh ci --github-env runs"
+    out="$(token_cmd ci --github-env)" || { show "$out"; fail "it failed"; }
+    then_ "it prints ::add-mask:: for the client id and the secret, and writes both only to \$GITHUB_ENV"
+    [[ "$(grep -c '^::add-mask::' <<<"$out")" == 2 ]] || { show "$out"; fail "not two masks"; }
+    grep -qx "::add-mask::$secret-ci" <<<"$out" || fail "the secret isn't masked"
+    if grep -q "$secret" < <(grep -v '^::add-mask::' <<<"$out"); then show "$out"; fail "the secret appears outside a mask command"; fi
+    grep -qx "CF_ACCESS_CLIENT_SECRET=$secret-ci" "$GITHUB_ENV" || fail "the secret isn't in GITHUB_ENV"
+    grep -qx "CF_ACCESS_CLIENT_ID=ci.access" "$GITHUB_ENV" || fail "the client id isn't in GITHUB_ENV"
+    if grep -q -e "$secret-owner" -e "$secret-canary" "$GITHUB_ENV"; then fail "another token's secret was written"; fi
+    grep -q ' output -json' "$STUB_LOG" || fail "it didn't read tofu's outputs"
+    given "the same command outside GitHub Actions"
+    stub_env
+    export STUB_OUTPUT_JSON="$SCRATCH/out.json" GITHUB_ENV="$SCRATCH/github_env2"
+    when "it runs"
+    if out="$(token_cmd ci --github-env)"; then show "$out"; fail "it ran outside Actions"; fi
+    then_ "it refuses before reading state, and writes nothing"
+    grep -q "only in GitHub Actions" <<<"$out" || { show "$out"; fail "refused for another reason"; }
+    [[ ! -s "$STUB_LOG" ]] || fail "tofu was called"
+    [[ ! -e "$SCRATCH/github_env2" ]] || fail "something was written"
+}
+
+security_given_the_owner_tokens_reader_then_it_refuses_without_a_terminal_or_on_ci() {
+    local out secret
+    secret="$(sentinel secret)"
+    stub_env
+    outputs_json "$SCRATCH/out.json" "$secret"
+    export STUB_OUTPUT_JSON="$SCRATCH/out.json"
+    given "Stephen's reader with stdout piped (not a terminal)"
+    when "access-token.sh owner runs"
+    if out="$(token_cmd owner)"; then show "$out"; fail "it printed to a pipe"; fi
+    then_ "it refuses, and prints no secret"
+    grep -q "only to a terminal" <<<"$out" || { show "$out"; fail "refused for another reason"; }
+    if grep -q "$secret" <<<"$out"; then fail "a secret was printed"; fi
+    given "CI set"
+    export CI=true
+    if out="$(token_cmd owner)"; then show "$out"; fail "it ran on CI"; fi
+    grep -q "never on CI" <<<"$out" || { show "$out"; fail "refused for another reason"; }
+    [[ ! -s "$STUB_LOG" ]] || fail "tofu was called"
+    if command -v script >/dev/null 2>&1; then
+        given "a terminal (script(1)) and no CI"
+        unset CI
+        when "it runs"
+        out="$(script -qec "$ROOT/development/scripts/infra/access-token.sh owner" /dev/null 2>&1 </dev/null)" || { show "$out"; fail "it failed on a terminal"; }
+        then_ "it prints the owner pair, and no other token's secret"
+        grep -q "CF-Access-Client-Id: owner.access" <<<"$out" || { show "$out"; fail "no client id header"; }
+        grep -q "CF-Access-Client-Secret: $secret-owner" <<<"$out" || { show "$out"; fail "no secret header"; }
+        if grep -q -e "$secret-ci" -e "$secret-canary" <<<"$out"; then fail "another token's secret was printed"; fi
+    else
+        say "script(1) is not installed: the terminal case is covered by the unit tests only"
+    fi
+}
+
+security_given_unreadable_state_then_the_reader_fails_without_printing_a_value() {
+    local out secret
+    secret="$(sentinel secret)"
+    given "a GitHub Actions job whose state read fails"
+    stub_env
+    outputs_json "$SCRATCH/out.json" "$secret"
+    export STUB_OUTPUT_JSON="$SCRATCH/out.json" STUB_OUTPUT_RC=1 GITHUB_ACTIONS=true CI=true GITHUB_ENV="$SCRATCH/github_env"
+    when "the reader runs"
+    if out="$(token_cmd ci --github-env)"; then show "$out"; fail "it passed"; fi
+    then_ "it fails, writes nothing and prints no value"
+    [[ ! -s "$GITHUB_ENV" ]] || fail "something was written"
+    if grep -q "$secret" <<<"$out"; then fail "a secret was printed"; fi
+    given "outputs without the access_secrets output"
+    printf '{"access_aud":{"value":"aud"}}' >"$SCRATCH/out.json"
+    unset STUB_OUTPUT_RC
+    if out="$(token_cmd ci --github-env)"; then show "$out"; fail "it passed"; fi
+    grep -q "access_secrets" <<<"$out" || { show "$out"; fail "it doesn't say what is missing"; }
+}
+
+# A scratch git repo with the scripts and the committed staging tfvars.
+rotate_tree() {
+    local dest="$1"
+    mkdir -p "$dest/development/scripts" "$dest/infra/roots/staging"
+    cp -R "$ROOT/development/scripts/infra" "$dest/development/scripts/"
+    cp "$ROOT/infra/roots/staging/terraform.tfvars" "$dest/infra/roots/staging/"
+    (cd "$dest" && git init -q -b main && git add -A && git -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false commit -qm fx)
+}
+rotate_cmd() { (cd "$1" && shift && development/scripts/infra/access-rotate.sh "$@" 2>&1); }
+
+security_given_a_leaked_secret_then_rotation_allows_no_grace() {
+    local ws="$SCRATCH/rot-leak" out
+    given "the committed staging tfvars"
+    rotate_tree "$ws"
+    when "access-rotate.sh ci --leaked --grace runs"
+    if out="$(rotate_cmd "$ws" ci --leaked --grace 2027-01-08T00:00:00Z)"; then show "$out"; fail "a grace period was allowed for a leak"; fi
+    then_ "it refuses and changes nothing"
+    grep -q "no grace" <<<"$out" || { show "$out"; fail "refused for another reason"; }
+    (cd "$ws" && git diff --quiet) || fail "the tfvars changed"
+    when "access-rotate.sh ci --leaked runs"
+    out="$(rotate_cmd "$ws" ci --leaked)" || { show "$out"; fail "it failed"; }
+    then_ "the secret version moves and no grace is set"
+    grep -q 'ci *= *2' "$ws/infra/roots/staging/terraform.tfvars" || { show "$(cat "$ws/infra/roots/staging/terraform.tfvars")"; fail "no bump"; }
+    grep -q 'access_previous_secret_expires_at = {}' "$ws/infra/roots/staging/terraform.tfvars" || fail "a grace was set"
+}
+
+security_given_a_token_renewal_plan_when_apply_runs_then_only_the_bumped_token_is_replaced() {
+    local out tok='module.access.cloudflare_zero_trust_access_service_token.this["ci"]' gen='module.access.terraform_data.generation["ci"]'
+    given "a plan that bumps ci's generation and replaces the ci token (create before destroy)"
+    stub_env
+    plan_json "$SCRATCH/plan.json" "[$(change "$gen" '["update"]'),$(change "$tok" '["create","delete"]')]"
+    export STUB_PLAN_JSON="$SCRATCH/plan.json"
+    printf 'stub plan\n' >"$SCRATCH/renew.tfplan"
+    when "it is applied with nothing named"
+    out="$(apply_cmd staging "$SCRATCH/renew.tfplan")" || { show "$out"; fail "the renewal was refused"; }
+    then_ "it applies, saying the replace is allowed by the generation bump"
+    grep -qF "allowed: $tok is replaced by its generation bump" <<<"$out" || { show "$out"; fail "not said"; }
+    grep -q ' apply ' "$STUB_LOG" || fail "not applied"
+    given "a plan that replaces the ci token with no generation change"
+    stub_env
+    plan_json "$SCRATCH/plan.json" "[$(change "$tok" '["create","delete"]')]"
+    export STUB_PLAN_JSON="$SCRATCH/plan.json"
+    when "it is applied"
+    if out="$(apply_cmd staging "$SCRATCH/renew.tfplan")"; then show "$out"; fail "an unreviewed replace was applied"; fi
+    then_ "it is refused"
+    grep -qF "refused: $tok would be replaced" <<<"$out" || { show "$out"; fail "refused for another reason"; }
+    if grep -q ' apply ' "$STUB_LOG"; then fail "applied"; fi
+}
+
+security_given_another_application_admitting_staging_tokens_when_drift_runs_then_it_fails_naming_it() {
+    local out
+    given "another Access application on the account that admits any valid service token"
+    stub_env
+    export ACCESS_FACTS_EDIT='a.applications.push({ id: "app-x", name: "their-app", domains: ["other.example.test"], policies: [{ id: "px", name: "robots", decision: "non_identity", include: [r({ any_valid_service_token: true })] }] });'
+    plan_json "$SCRATCH/plan.json"
+    export STUB_PLAN_JSON="$SCRATCH/plan.json"
+    when "the drift check runs"
+    if out="$(plan_cmd staging --drift)"; then show "$out"; fail "drift passed"; fi
+    then_ "it fails, naming the application"
+    grep -q "access: FAIL: application their-app (app-x)" <<<"$out" || { show "$out"; fail "the application isn't named"; }
+    given "production's plan (no Access there)"
+    when "its drift check runs"
+    out="$(plan_cmd production --drift)" || { show "$out"; fail "production's drift ran the Access check"; }
+    if grep -q "access:" <<<"$out"; then show "$out"; fail "production ran the Access check"; fi
+}
+
+security_given_a_token_expiring_within_the_window_when_drift_runs_then_it_fails_and_a_pr_plan_only_warns() {
+    local out rc gen='module.access.terraform_data.generation["owner"]' tok='module.access.cloudflare_zero_trust_access_service_token.this["owner"]'
+    given "the owner token 10 days from expiry, with a 30-day window"
+    stub_env
+    export ACCESS_FACTS_EDIT='a.tokens[1].expires_at = at(10);'
+    plan_json "$SCRATCH/plan.json"
+    export STUB_PLAN_JSON="$SCRATCH/plan.json"
+    when "the drift check runs"
+    if out="$(plan_cmd staging --drift)"; then show "$out"; fail "drift passed"; fi
+    then_ "it fails, naming the token and the renewal command"
+    grep -q "access: FAIL: polyphony-owner-staging expires" <<<"$out" || { show "$out"; fail "not named"; }
+    grep -q "access-rotate.sh owner --renew" <<<"$out" || { show "$out"; fail "no renewal command"; }
+    when "a PR plan with no changes runs"
+    out="$(plan_cmd staging)" || { show "$out"; fail "a PR plan failed on expiry"; }
+    then_ "it warns and passes"
+    grep -q "access: WARN: polyphony-owner-staging expires" <<<"$out" || { show "$out"; fail "no warning"; }
+    given "the renewal PR's own plan, which bumps the owner's generation"
+    plan_json "$SCRATCH/plan.json" "[$(change "$gen" '["update"]'),$(change "$tok" '["create","delete"]')]"
+    export STUB_PLAN_RC=2
+    set +e; out="$(plan_cmd staging)"; rc=$?; set -e
+    then_ "it plans the change (exit 2) and says the token is being renewed"
+    ((rc == 2)) || { show "$out"; fail "exit $rc"; }
+    grep -q "polyphony-owner-staging .*renewed or rotated in this plan" <<<"$out" || { show "$out"; fail "not said"; }
+    if grep -q "access: FAIL" <<<"$out"; then show "$out"; fail "the renewal's own plan failed the expiry guard"; fi
+}
+
+security_given_an_unreadable_access_fact_then_the_plan_fails_naming_the_permission() {
+    local out
+    given "a token that gets HTTP 403 on Access applications"
+    stub_env
+    plan_json "$SCRATCH/plan.json"
+    export STUB_PLAN_JSON="$SCRATCH/plan.json" STUB_PLAN_RC=1
+    export STUB_PLAN_ERR='Error: failed to make http request: 403 Forbidden
+  with module.access.data.cloudflare_zero_trust_access_applications.all,'
+    when "the plan runs"
+    if out="$(plan_cmd staging)"; then show "$out"; fail "an unreadable fact passed"; fi
+    then_ "it fails and names the permission"
+    grep -q "access: FAIL: unreadable applications: Access: Apps and Policies Read" <<<"$out" || { show "$out"; fail "the permission isn't named"; }
+}
+
+# ----------------------------------------------- INFRA-0005: Access, acceptance
+
+given_the_rotation_command_when_it_runs_then_it_edits_only_the_access_lines_and_running_it_again_changes_nothing() {
+    local ws="$SCRATCH/rot" out first other
+    need_tofu
+    given "the committed staging tfvars"
+    rotate_tree "$ws"
+    when "access-rotate.sh owner --grace runs"
+    out="$(rotate_cmd "$ws" owner --grace 2027-01-08T00:00:00Z)" || { show "$out"; fail "it failed"; }
+    then_ "it prints the PR-ready diff, which changes only the owner's secret version and grace"
+    grep -q '^+.*owner *= *2' <<<"$out" || { show "$out"; fail "no version line in the diff"; }
+    grep -q '^+.*owner *= *"2027-01-08T00:00:00Z"' <<<"$out" || { show "$out"; fail "no grace line in the diff"; }
+    other="$(cd "$ws" && git diff -U0 | grep -E '^[-+][^-+]' | grep -vE 'access_secret_versions|access_previous_secret_expires_at|owner|^[-+]\}$|^[-+]$' || true)"
+    [[ -z "$other" ]] || { show "$(cd "$ws" && git diff)"; fail "other lines changed"; }
+    then_ "the file stays tofu fmt'ed"
+    gate_tofu fmt -check -diff "$ws/infra/roots/staging/terraform.tfvars" >/dev/null || { show "$(gate_tofu fmt -diff "$ws/infra/roots/staging/terraform.tfvars")"; fail "not fmt'ed"; }
+    first="$(cat "$ws/infra/roots/staging/terraform.tfvars")"
+    when "it runs again for the same target"
+    rotate_cmd "$ws" owner --grace 2027-01-08T00:00:00Z >/dev/null || fail "the second run failed"
+    then_ "nothing more changes"
+    [[ "$(cat "$ws/infra/roots/staging/terraform.tfvars")" == "$first" ]] || fail "the second run changed the file"
+    when "access-rotate.sh canary --renew runs"
+    rotate_cmd "$ws" canary --renew >/dev/null || fail "renew failed"
+    then_ "the canary's generation moves"
+    grep -q 'canary *= *1' "$ws/infra/roots/staging/terraform.tfvars" || fail "no generation bump"
+    gate_tofu fmt -check "$ws/infra/roots/staging/terraform.tfvars" >/dev/null || fail "not fmt'ed after renew"
+}
+
 scenarios=(
     security_given_state_written_by_a_root_then_it_is_encrypted_and_unreadable_without_the_passphrase
     security_given_a_plan_or_apply_log_then_no_secret_value_appears
@@ -556,6 +798,14 @@ scenarios=(
     security_given_tofu_reports_changes_the_summary_cannot_show_then_plan_and_drift_do_not_say_no_changes
     security_given_tofu_reports_changes_the_summary_cannot_show_then_apply_does_not_say_no_changes
     security_given_the_callers_environment_then_it_cannot_reattach_a_provider_or_override_encryption
+    security_given_ci_tokens_reader_in_github_actions_then_it_masks_both_values_before_writing_them
+    security_given_the_owner_tokens_reader_then_it_refuses_without_a_terminal_or_on_ci
+    security_given_unreadable_state_then_the_reader_fails_without_printing_a_value
+    security_given_a_leaked_secret_then_rotation_allows_no_grace
+    security_given_a_token_renewal_plan_when_apply_runs_then_only_the_bumped_token_is_replaced
+    security_given_another_application_admitting_staging_tokens_when_drift_runs_then_it_fails_naming_it
+    security_given_a_token_expiring_within_the_window_when_drift_runs_then_it_fails_and_a_pr_plan_only_warns
+    security_given_an_unreadable_access_fact_then_the_plan_fails_naming_the_permission
     given_the_unit_checks_when_they_run_then_they_pass
     given_an_account_that_matches_the_repo_when_plan_runs_then_it_reports_no_changes
     given_a_resource_changed_by_hand_when_the_drift_check_runs_then_it_fails_and_names_it
@@ -569,6 +819,7 @@ scenarios=(
     given_infra_0003s_environment_check_when_the_infra_step_runs_then_its_result_counts
     given_a_failing_spike_suite_when_the_infra_step_runs_then_it_fails
     given_a_spike_script_with_a_shellcheck_finding_when_the_gate_runs_then_shellcheck_fails
+    given_the_rotation_command_when_it_runs_then_it_edits_only_the_access_lines_and_running_it_again_changes_nothing
 )
 (($# > 0)) && scenarios=("$@")
 

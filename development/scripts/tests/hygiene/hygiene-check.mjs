@@ -86,6 +86,17 @@ const MERGE_RUN = [
   [/mergePullRequest/i, "mergePullRequest"],
   [/\/pulls\/[^\s/]+\/merge\b/i, "a pull request merge API call"],
   [/\bgh\s+api\b[^\n]*\/merges?(?=$|[\s"'?])/im, "a gh api merge call"],
+  // FU-030: bodies and queries read from files, and hub.
+  [/\/pulls\/[^\s/]+\/reviews\b[^\n]*--input\b/i, "a pull request review API call with its body from a file"],
+  [/\bquery=@/i, "a GraphQL query read from a file"],
+  [/\bhub\s+merge\b/i, "hub merge"],
+  // INFRA-0004 (D-172): approving a deployment, or writing the settings that
+  // decide who may. A tripwire over committed files only: an agent session's
+  // own API call is stopped by its identity (D-172), not by this.
+  [/pending_deployments\b/i, "a pending deployment review API call"],
+  [/deployment_protection_rule\b/i, "a deployment protection rule review API call"],
+  [/^(?=[\s\S]*\/environments\/[^\s/]+)(?=[\s\S]*(?:-X|--method|--request)(?:\s+|=)?["']?(?:PUT|POST|PATCH|DELETE)\b)/i, "an environment write API call"],
+  [/^(?=[\s\S]*\/collaborators\/[^\s/]+)(?=[\s\S]*(?:-X|--method|--request)(?:\s+|=)?["']?(?:PUT|POST|PATCH|DELETE)\b)/i, "a collaborator write API call"],
 ];
 const MERGE_USES = new Set(["dependabot/fetch-metadata", "actions/github-script"]);
 
@@ -281,7 +292,9 @@ export function workflowFindings(doc, path) {
         if (why) f("workflow-merge-automation", `jobs.${id}.steps[${k}].uses: ${why}`);
       }
       if (typeof step.run === "string") {
-        for (const [re, what] of MERGE_RUN) if (re.test(step.run)) f("workflow-merge-automation", `jobs.${id}.steps[${k}].run: ${what}`);
+        // FU-030: a line continuation can't split a command past the tripwire.
+        const run = step.run.replace(/\\\r?\n[ \t]*/g, " ");
+        for (const [re, what] of MERGE_RUN) if (re.test(run)) f("workflow-merge-automation", `jobs.${id}.steps[${k}].run: ${what}`);
       }
     });
   }

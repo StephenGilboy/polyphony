@@ -1,0 +1,28 @@
+// A Motif: no routes and no workers.dev at any level (D-02, D-44); reached
+// only over a service binding from Cadence. The issuer and the verifying
+// keys are deploy config, never committed (D-104): CADENCE_ISSUER and
+// CADENCE_VERIFYING_KEYS are set per environment at deploy. Until they are,
+// every call is refused. It serves only local and staging.
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "polyphony-motif-__motif-name__-local",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "vars": { "POLYPHONY_ENVIRONMENT": "local" },
+  "env": {
+    "staging": {
+      "name": "polyphony-motif-__motif-name__-staging",
+      "workers_dev": false,
+      "preview_urls": false,
+      "vars": { "POLYPHONY_ENVIRONMENT": "staging" }
+    },
+    "production": {
+      "name": "polyphony-motif-__motif-name__-production",
+      "workers_dev": false,
+      "preview_urls": false,
+      "vars": { "POLYPHONY_ENVIRONMENT": "production" }
+    }
+  }
+}
