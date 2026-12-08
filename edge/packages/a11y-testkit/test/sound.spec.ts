@@ -9,13 +9,19 @@ import { expect, test, type Page } from "@playwright/test";
 import { engineOf } from "../src/browser/run.ts";
 import { ariaSnapshotFile, checkAriaSnapshot, checkChatCase, checkFormAudit, checkFormFlow, recordChat } from "../src/browser/sound.ts";
 import { renderSamples } from "../src/browser/site.ts";
-import { describeFindings, findingKey } from "../src/findings.ts";
+import { describeFindings, findingKey, type Finding } from "../src/findings.ts";
 import { cleanSite, numbersSite, soundDefects } from "../fixtures/site.ts";
 
 const distinct = (names: readonly string[]) => [...new Set(names)].sort();
 
+/** findingKey plus the error-flow path that found it, so a defect only one path catches is pinned to that path. */
+const flowKey = (f: Finding) => {
+  const path = / without JavaScript$/.test(f.mode) ? "without JavaScript" : / with JavaScript$/.test(f.mode) ? "with JavaScript" : `no JavaScript path in mode "${f.mode}"`;
+  return `${findingKey(f)} (${path})`;
+};
+
 test.describe("the clean form and chats", () => {
-  test("given the clean form, when it is submitted with errors with and without JavaScript, then the summary takes focus, links each field, each field is invalid with its message, the summary and messages are spoken, and nothing typed is lost", async ({ browser, browserName }) => {
+  test("given the clean forms, one answered on the page by its script and one with no script that the server answers, when each is submitted with errors with and without JavaScript, then the summary takes focus, links each field, each field is invalid with its message, the summary and messages are spoken, and nothing typed is lost", async ({ browser, browserName }) => {
     for (const form of cleanSite.forms) {
       const findings = await checkFormFlow(browser, cleanSite, form, engineOf(browserName));
       expect(findings, describeFindings(findings)).toEqual([]);
@@ -51,11 +57,11 @@ test.describe("each sound defect fixture", () => {
   for (const fx of soundDefects) {
     test(`given the "${fx.name}" fixture, when its ${fx.run} check runs, then exactly ${fx.expect.join("; ")} is found`, async ({ browser, browserName }) => {
       const engine = engineOf(browserName);
-      const findings = [];
+      const findings: Finding[] = [];
       if (fx.run === "audit") for (const sample of renderSamples(fx.site)) findings.push(...(await checkFormAudit(browser, fx.site, sample, engine)));
       if (fx.run === "flow") for (const form of fx.site.forms) findings.push(...(await checkFormFlow(browser, fx.site, form, engine)));
       if (fx.run === "chat") for (const chat of fx.site.chats) findings.push(...(await checkChatCase(browser, fx.site, chat, engine)).findings);
-      expect(distinct(findings.map(findingKey)), describeFindings(findings)).toEqual(distinct(fx.expect));
+      expect(distinct(findings.map(fx.run === "flow" ? flowKey : findingKey)), describeFindings(findings)).toEqual(distinct(fx.expect));
     });
   }
 });

@@ -69,4 +69,13 @@ if (form) {
   if (defect === "block-beforeinput") code.addEventListener("beforeinput", (event) => {
     if (event.inputType === "insertFromPaste") event.preventDefault();
   });
+  if (defect === "refuse-paste") {
+    // Throws away text that arrives without a key press, as a paste does.
+    let keyed = false;
+    code.addEventListener("keydown", () => (keyed = true));
+    code.addEventListener("input", () => {
+      if (!keyed) code.value = "";
+      keyed = false;
+    });
+  }
 }

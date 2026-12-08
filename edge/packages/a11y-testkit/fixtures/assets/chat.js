@@ -2,8 +2,9 @@
 // which is not a live region; one polite status region announces
 // "Answering", each Tool line, each paragraph once it is complete, then
 // "Answer complete", with a queue that speaks at most once a second. Focus
-// stays in the question box. data-chat on the section switches on one defect;
-// data-endpoint makes it read its answer from the Worker in one burst.
+// stays in the question box (the blur defect takes it away). data-chat on
+// the section switches on one defect; data-endpoint makes it read its answer
+// from the Worker in one burst.
 const chat = document.querySelector("section[data-chat]");
 
 const TOOL = "Looked up the profile";
@@ -104,6 +105,7 @@ function setup(section) {
   ask.addEventListener("submit", (event) => {
     event.preventDefault();
     const question = input.value;
+    if (mode === "blur") input.blur();
     speak("Answering");
     const sink = answer(question);
     const endpoint = section.dataset.endpoint;

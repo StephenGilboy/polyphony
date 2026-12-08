@@ -97,7 +97,7 @@ export const CLEAN_BODY = `<p>Some text with an <a id="inline" href="/">inline l
 // ------------------------------------------------------------ the form
 
 /** One defect for a form fixture, on both the server's answer and the client (form.js). */
-export type FormDefect = "" | "no-label" | "no-fieldset" | "disabled-submit" | "colour-only" | "no-focus" | "lose-input" | "block-paste" | "block-beforeinput" | "noscript";
+export type FormDefect = "" | "no-label" | "no-fieldset" | "disabled-submit" | "colour-only" | "no-focus" | "lose-input" | "block-paste" | "block-beforeinput" | "refuse-paste" | "noscript" | "describedby";
 
 export interface FormState {
   readonly email: string;
@@ -122,12 +122,14 @@ export function formMarkup(defect: FormDefect, state: FormState | null, action =
     const error = marked(name) ? `\n<p class="error" id="${name}-error" data-error>${MESSAGES[name][1]}</p>` : "";
     const invalid = marked(name) ? ' aria-invalid="true"' : "";
     const border = failed.includes(name) && defect === "colour-only" ? " error-border" : "";
-    const described = marked(name) ? `${name}-hint ${name}-error` : `${name}-hint`;
+    const tied = marked(name) ? `${name}-hint ${name}-error` : `${name}-hint`;
+    // The describedby defect: the email names an id that doesn't exist, and nothing names the code's hint.
+    const described = defect !== "describedby" ? tied : name === "email" ? `${tied} email-note` : tied.replace(`${name}-hint`, "").trim();
     const labelled = defect === "no-label" && name === "email" ? "" : `<label for="${name}">${label} (required)</label>\n`;
     const placeholder = defect === "no-label" && name === "email" ? ' placeholder="Email (required)"' : "";
     return `<div class="field">
 ${labelled}<p class="hint" id="${name}-hint" data-hint>${hint}</p>
-<input class="input${border}" id="${name}" name="${name}" ${attrs} required aria-describedby="${described}"${invalid}${value(name)}${placeholder}>${error}
+<input class="input${border}" id="${name}" name="${name}" ${attrs} required${described ? ` aria-describedby="${described}"` : ""}${invalid}${value(name)}${placeholder}>${error}
 </div>`;
   };
   const summaryBody = failed.length === 0 || defect === "colour-only" ? "" : `<div class="summary" id="error-summary" tabindex="-1"${defect === "no-focus" ? "" : " autofocus"} aria-labelledby="error-summary-title">
@@ -160,7 +162,7 @@ export function refusedFields(body: URLSearchParams): ("email" | "code")[] {
 
 // ------------------------------------------------------------ the chat
 
-export type ChatMode = "clean" | "every-token" | "partial" | "live-article";
+export type ChatMode = "clean" | "every-token" | "partial" | "live-article" | "blur";
 
 /** The chat's markup: turns, two polite regions (the second only for the two-region defect), the question box. */
 export function chatMarkup(mode: ChatMode, endpoint?: string): string {

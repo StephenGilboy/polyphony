@@ -72,20 +72,35 @@ function onePage(model: Partial<FixturePage> & Pick<FixturePage, "body">, extra:
 
 // ------------------------------------------- forms and chats (ACC-0002)
 
-const formPage = (defect: FormDefect, action: string, title = "Contact form - Fixture", heading = "Contact form"): FixturePage => ({ assets, title, heading, body: formMarkup(defect, null, action), head: formScript(assets) });
+interface FormPageOptions {
+  readonly title?: string;
+  readonly heading?: string;
+  /** false: no form.js, so the server answers every submit, with JavaScript on too (D-123). */
+  readonly script?: boolean;
+}
+
+const formPage = (defect: FormDefect, action: string, o: FormPageOptions = {}): FixturePage => ({
+  assets,
+  title: o.title ?? "Contact form - Fixture",
+  heading: o.heading ?? "Contact form",
+  body: formMarkup(defect, null, action),
+  ...(o.script === false ? {} : { head: formScript(assets) }),
+});
 
 /** The fixture Worker's pure validate-and-render: the form page again, with the summary, messages and values. */
 const respondWith =
-  (defect: FormDefect) =>
+  (defect: FormDefect, o: FormPageOptions) =>
   (path: string, body: URLSearchParams): string =>
-    renderPage({ ...formPage(defect, path), body: formMarkup(defect, { email: body.get("email") ?? "", code: body.get("code") ?? "", failed: refusedFields(body) }, path) });
+    renderPage({ ...formPage(defect, path, o), body: formMarkup(defect, { email: body.get("email") ?? "", code: body.get("code") ?? "", failed: refusedFields(body) }, path) });
 
-const formCase = (path: string, defect: FormDefect): FormCase => ({
+const formCase = (path: string, defect: FormDefect, o: FormPageOptions = {}): FormCase => ({
   path,
   form: "form[data-fixture-form]",
   invalid: { email: "not-an-address", code: "12" },
-  respond: respondWith(defect),
+  respond: respondWith(defect, o),
 });
+
+const PLAIN_FORM = { title: "Contact form without script - Fixture", heading: "Contact form without script", script: false } as const;
 
 const chatPage = (mode: ChatMode, title: string, heading: string, endpoint?: string): FixturePage => ({ assets, title, heading, body: chatMarkup(mode, endpoint), head: chatScript(assets) });
 
@@ -100,11 +115,12 @@ const chatCase = (path: string, endpoint?: string): ChatCase => ({
 export const cleanSite: Site = {
   ...base,
   name: "clean",
-  htmlRoutes: ["/", "/view", "/form", "/chat", "/chat-burst"],
+  htmlRoutes: ["/", "/view", "/form", "/form-plain", "/chat", "/chat-burst"],
   registry: [
     page("/", "Clean page - Fixture"),
     { path: "/view", kind: "view", title: "Clean view - Fixture", render: renderView },
     page("/form", "Contact form - Fixture"),
+    page("/form-plain", PLAIN_FORM.title),
     page("/chat", "Ask the fixture - Fixture"),
     page("/chat-burst", "Ask in one burst - Fixture"),
   ],
@@ -112,16 +128,18 @@ export const cleanSite: Site = {
     "/": [{ assets, title: "Clean page - Fixture", heading: "Clean page", body: CLEAN_BODY } satisfies FixturePage],
     "/view": [{ assets, title: "Clean view - Fixture", heading: "Clean view" } satisfies FixtureView],
     "/form": [formPage("", "/form")],
+    "/form-plain": [formPage("", "/form-plain", PLAIN_FORM)],
     "/chat": [chatPage("clean", "Ask the fixture - Fixture", "Ask the fixture")],
     "/chat-burst": [chatPage("clean", "Ask in one burst - Fixture", "Ask in one burst", "/chat-burst/answer")],
   },
-  forms: [formCase("/form", "")],
+  // /form answers on the page with form.js; /form-plain has no script, so the server answers with JavaScript on as well.
+  forms: [formCase("/form", ""), formCase("/form-plain", "", PLAIN_FORM)],
   chats: [chatCase("/chat"), chatCase("/chat-burst", "/chat-burst/answer")],
 };
 
-/** A one-page site holding the form with one defect. */
-function formSite(defect: FormDefect): Site {
-  return { ...base, registry: [page("/", "Contact form - Fixture")], samples: { "/": [formPage(defect, "/")] }, forms: [formCase("/", defect)] };
+/** A one-page site holding the form with one defect; `action` other than "/" posts where no form case answers. */
+function formSite(defect: FormDefect, action = "/"): Site {
+  return { ...base, registry: [page("/", "Contact form - Fixture")], samples: { "/": [formPage(defect, action)] }, forms: [formCase("/", defect)] };
 }
 
 /** A one-page site holding the chat with one defect. */
@@ -142,8 +160,20 @@ export interface SoundDefect {
   readonly site: Site;
   /** The one check this fixture exercises: the form audit and paste check, the error flow, or the chat. */
   readonly run: "audit" | "flow" | "chat";
+  /** findingKey of each finding; for "flow", followed by " (with JavaScript)" or " (without JavaScript)", the path that found it. */
   readonly expect: readonly string[];
 }
+
+const SUMMARY = "form[data-fixture-form]";
+const withJs = (keys: readonly string[]) => keys.map((k) => `${k} (with JavaScript)`);
+const withoutJs = (keys: readonly string[]) => keys.map((k) => `${k} (without JavaScript)`);
+const bothPaths = (keys: readonly string[]) => [...withJs(keys), ...withoutJs(keys)];
+
+/** A page that asks a chat endpoint for something with GET (an image here; an EventSource would do the same). */
+const getsEndpoint: Site = {
+  ...onePage({ body: '<p><img src="/ask/answer" alt="" width="1" height="1"></p>' }),
+  chats: [{ path: "/", input: "#question", prompt: "What does the fixture do?", endpoint: { path: "/ask/answer", respond: () => chatStream() }, expect: { tools: [CHAT_TOOL], paragraphs: CHAT_PARAGRAPHS } }],
+};
 
 /** One defect each, run through only the check it tests (the full matrix runs on the clean site). */
 export const soundDefects: readonly SoundDefect[] = [
@@ -152,36 +182,64 @@ export const soundDefects: readonly SoundDefect[] = [
   { name: "disabled submit", site: formSite("disabled-submit"), run: "audit", expect: ["form:disabled-submit on / at button.button"] },
   { name: "paste blocked", site: formSite("block-paste"), run: "audit", expect: ["form:paste-blocked on / at #code"] },
   { name: "paste blocked on beforeinput", site: formSite("block-beforeinput"), run: "audit", expect: ["form:paste-blocked on / at #code"] },
+  // Nothing is cancelled, but a script empties the field when text arrives without a key press.
+  { name: "pasted text thrown away", site: formSite("refuse-paste"), run: "audit", expect: ["form:paste-refused on / at #code"] },
+  {
+    name: "hints not tied by aria-describedby",
+    site: formSite("describedby"),
+    run: "audit",
+    // The email's aria-describedby names an id that doesn't exist; nothing names the code's hint.
+    expect: ["form:describedby on / at #email", "form:describedby on / at #code-hint"],
+  },
+  {
+    name: "autocomplete not valid",
+    site: onePage({
+      body: '<p><label for="mail">Email (required)</label> <input class="input" id="mail" type="email" autocomplete="emailaddress" required></p>\n<p><label for="pw">Password (required)</label> <input class="input" id="pw" type="password" autocomplete="OFF" required></p>',
+    }),
+    run: "audit",
+    // A token the autofill grammar doesn't know, and a password field that turns autofill off (in
+    // capitals, which the check must catch too; lower case would also trip the no-rule-off guard).
+    expect: ["form:autocomplete on / at #mail", "form:autocomplete on / at #pw"],
+  },
+  { name: "chat endpoint asked with GET", site: getsEndpoint, run: "audit", expect: ["network:unexpected-get on / at /ask/answer"] },
   {
     name: "error only in colour",
     site: formSite("colour-only"),
     run: "flow",
-    // A red border and nothing else: no summary, no aria-invalid, no message.
-    expect: [
+    // A red border and nothing else, on both paths: no summary, no aria-invalid, no message.
+    expect: bothPaths([
       "form:invalid on / at #email",
       "form:invalid on / at #code",
       "form:message on / at #email",
       "form:message on / at #code",
       "form:summary-link on / at #email",
       "form:summary-link on / at #code",
-      "form:summary-focus on / at form[data-fixture-form]",
-      "form:summary-spoken on / at form[data-fixture-form]",
-    ],
+      `form:summary-focus on / at ${SUMMARY}`,
+      `form:summary-spoken on / at ${SUMMARY}`,
+    ]),
   },
   {
     name: "focus not moved to the summary",
     site: formSite("no-focus"),
     run: "flow",
-    // With JavaScript, nothing is spoken after submit either, since focus never arrives.
-    expect: ["form:summary-focus on / at form[data-fixture-form]", "form:summary-spoken on / at form[data-fixture-form]"],
+    // With JavaScript, nothing is spoken after submit either, since focus never arrives; without
+    // it, the reader starts on the answer and hears the summary when it is reached.
+    expect: [...withJs([`form:summary-focus on / at ${SUMMARY}`, `form:summary-spoken on / at ${SUMMARY}`]), ...withoutJs([`form:summary-focus on / at ${SUMMARY}`])],
   },
-  { name: "typed text lost", site: formSite("lose-input"), run: "flow", expect: ["form:lost-input on / at #email", "form:lost-input on / at #code"] },
+  { name: "typed text lost", site: formSite("lose-input"), run: "flow", expect: bothPaths(["form:lost-input on / at #email", "form:lost-input on / at #code"]) },
   {
     name: "summary only in noscript",
     site: formSite("noscript"),
     run: "flow",
-    // Without JavaScript it shows; a reader running with JavaScript never hears it.
-    expect: ["form:noscript-unheard on / at form[data-fixture-form]", "form:summary-spoken on / at form[data-fixture-form]"],
+    // form.js shows the summary normally. Without JavaScript it shows; a reader running with JavaScript never hears it.
+    expect: withoutJs([`form:noscript-unheard on / at ${SUMMARY}`, `form:summary-spoken on / at ${SUMMARY}`]),
+  },
+  {
+    name: "form posting where no form case answers",
+    site: formSite("", "/elsewhere"),
+    run: "flow",
+    // form.js answers on the page, so only the server's path posts, to a path the Worker doesn't answer.
+    expect: withoutJs(["network:unexpected-post on / at /elsewhere", `form:not-handled on / at ${SUMMARY}`]),
   },
   {
     name: "chat announcing every token in a second live region",
@@ -197,6 +255,8 @@ export const soundDefects: readonly SoundDefect[] = [
     // Not busy, and a live region: it speaks each growing paragraph, the last time whole.
     expect: ["chat:busy on / at article", "chat:busy on / at (no busy article)", "chat:partial on / at #turns > article:nth-of-type(2)", "chat:too-often on / at #turns > article:nth-of-type(2)", "chat:paragraph on / at The fixture answers in two short paragraphs.", "chat:paragraph on / at This is the second one, and it is complete."],
   },
+  // Sounds right, but sending takes focus out of the question box.
+  { name: "chat moving focus away", site: chatSite("blur"), run: "chat", expect: ["chat:focus-moved on / at #question"] },
 ];
 
 /** The field's focus stop, for the stability test. */
