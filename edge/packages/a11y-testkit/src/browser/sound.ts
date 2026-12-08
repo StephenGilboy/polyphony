@@ -5,7 +5,7 @@
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
-import type { Browser, BrowserContext, Page, TestInfo } from "@playwright/test";
+import type { Browser, BrowserContext, Page, Request, TestInfo } from "@playwright/test";
 import { checkChat, normalise, parsePhrase, type Announcement } from "../announcements.ts";
 import { turnsAutofillOff, validAutocomplete } from "../autocomplete.ts";
 import type { Finding } from "../findings.ts";
@@ -260,10 +260,10 @@ async function newContext(browser: Browser, site: Site, mode: Mode, scripts: boo
 }
 
 /** Opens the Worker's answer with JavaScript on but none of the page's own scripts, only the reader: what a no-JS visitor's screen reader hears. */
-export async function openHeard(browser: Browser, site: Site, path: string, html: string, mode: Mode, record: (f: Finding) => void): Promise<{ context: BrowserContext; page: Page }> {
+export async function openHeard(browser: Browser, site: Site, path: string, html: string, mode: Mode, record: (f: Finding) => void, label = modeLabel(mode)): Promise<{ context: BrowserContext; page: Page }> {
   const context = await newContext(browser, site, mode, true);
   try {
-    await serveSite(context, site, { path, html }, modeLabel(mode), record, { blockPageScripts: true });
+    await serveSite(context, site, { path, html }, label, record, { blockPageScripts: true });
     const page = await context.newPage();
     await page.goto(ORIGIN + path, { waitUntil: "load" });
     await startReader(page);
@@ -274,10 +274,59 @@ export async function openHeard(browser: Browser, site: Site, path: string, html
   }
 }
 
-/** How long the no-JavaScript answer gets for the browser to apply `autofocus` after load. */
+/** How long the answer gets for the browser to apply `autofocus` after load. */
 const AUTOFOCUS_SETTLE_MS = 2_000;
+/** With JavaScript on, how long a submit gets to start a navigation before it counts as answered on the page. */
+const SUBMIT_GRACE_MS = 250;
+/** The most a submit's navigation, its answer and the answer's load may take. */
+const SUBMIT_LIMIT_MS = 10_000;
 
-/** D-123's error flow for one form, with JavaScript and without. */
+type SubmitOutcome = "on-page" | "answered" | "failed";
+
+/**
+ * Watches the page's main frame from before the submit: whether the submit
+ * starts a navigation, and whether that navigation gets an answer, so a form
+ * a script answers on the page and a form the server answers are each
+ * followed (D-123: the server answers the same way with or without JavaScript).
+ */
+function watchSubmit(page: Page): { outcome: (startWithinMs: number) => Promise<SubmitOutcome>; loaded: Promise<boolean> } {
+  let started: () => void = () => undefined;
+  const start = new Promise<void>((r) => (started = r));
+  let settled: (o: "answered" | "failed") => void = () => undefined;
+  const settle = new Promise<"answered" | "failed">((r) => (settled = r));
+  const isNav = (r: Request) => {
+    try {
+      return r.isNavigationRequest() && r.frame() === page.mainFrame();
+    } catch {
+      return false;
+    }
+  };
+  page.on("request", (r) => (isNav(r) ? started() : undefined));
+  page.on("response", (r) => (isNav(r.request()) ? settled("answered") : undefined));
+  page.on("requestfailed", (r) => (isNav(r) ? settled("failed") : undefined));
+  // Registered before the submit: the first document is already loaded, so
+  // waitForLoadState would return at once.
+  const loaded = page.waitForEvent("load", { timeout: SUBMIT_LIMIT_MS }).then(
+    () => true,
+    () => false,
+  );
+  const within = <T,>(ms: number, p: Promise<T>, otherwise: T) => Promise.race([p, new Promise<T>((r) => setTimeout(() => r(otherwise), ms))]);
+  return {
+    loaded,
+    async outcome(startWithinMs) {
+      if (!(await within(startWithinMs, start.then(() => true), false))) return "on-page";
+      return within(SUBMIT_LIMIT_MS, settle, "failed");
+    },
+  };
+}
+
+/**
+ * D-123's error flow for one form, with JavaScript and without. With
+ * JavaScript, a form its script answers on the page is checked in place; a
+ * submit that posts is followed to the Worker's answer, as without
+ * JavaScript. A submit that posts and isn't answered by the form case's
+ * `respond` (an action that points elsewhere, say) is form:not-handled.
+ */
 export async function checkFormFlow(browser: Browser, site: Site, form: FormCase, engine: Engine): Promise<Finding[]> {
   const sample = sampleOf(site, form.path);
   const findings: Finding[] = [];
@@ -292,38 +341,42 @@ export async function checkFormFlow(browser: Browser, site: Site, form: FormCase
       await serveSite(context, site, { path: sample.path, html: sample.html }, label, record, { onFormAnswer: (_p, html) => (answer = html) });
       const page = await context.newPage();
       await page.goto(ORIGIN + sample.path, { waitUntil: "load" });
-      if (scripts) {
-        await startReader(page);
-        const fields = await fillAndSubmit(page, form);
+      if (scripts) await startReader(page);
+      const submit = watchSubmit(page);
+      const fields = await fillAndSubmit(page, form);
+      // Without JavaScript a submit can only post; with it, a script that
+      // answers on the page starts no navigation.
+      const outcome = await submit.outcome(scripts ? SUBMIT_GRACE_MS : SUBMIT_LIMIT_MS);
+      if (outcome === "on-page" && scripts) {
         await page.evaluate(() => new Promise((r) => queueMicrotask(() => r(undefined))));
         const afterSubmit = await heard(page);
-        if (answer !== null) f("not-handled", form.form, D123, "with JavaScript, the form posted to the server instead of answering on the page");
         await flowChecks(page, form, fields, f);
         await heardChecks(page, fields, afterSubmit, f, form.form);
-      } else {
-        const posted = page.waitForResponse((r) => r.request().method() === "POST");
-        // The answer is a new document: wait for its own load event (the
-        // first page is already loaded, so waitForLoadState would return at
-        // once), then for the browser to apply autofocus, which it does at a
-        // later rendering step, not at load. A page with no autofocus waits
-        // the bound and gets its summary-focus finding.
-        const loaded = page.waitForEvent("load");
-        const fields = await fillAndSubmit(page, form);
-        await posted;
-        await loaded;
-        await page.locator(":focus").waitFor({ state: "attached", timeout: AUTOFOCUS_SETTLE_MS }).catch(() => undefined);
-        await flowChecks(page, form, fields, f);
-        if ((await page.locator('noscript [data-error], noscript a[href^="#"]').count()) > 0) f("noscript-unheard", form.form, D123, "the summary or a message is inside <noscript>, so a visitor with JavaScript never hears it; render it for everyone");
-        if (answer === null) {
-          f("not-handled", form.form, D123, "without JavaScript, submitting did not reach the Worker");
-        } else {
-          const heardPage = await openHeard(browser, site, form.path, answer, mode, record);
-          try {
-            await heardChecks(heardPage.page, fields, null, f, form.form);
-          } finally {
-            await heardPage.context.close();
-          }
-        }
+        continue;
+      }
+      if (outcome !== "answered" || answer === null) {
+        f("not-handled", form.form, D123, outcome === "on-page" ? "submitting without JavaScript did not post the form" : "the form posted, but not to its form case's respond, so the Worker's answer was never shown");
+        continue;
+      }
+      // The answer is a new document: wait for its load event, then for the
+      // browser to apply autofocus, which it does at a later rendering step,
+      // not at load. A page with no autofocus waits the bound and gets its
+      // summary-focus finding.
+      await submit.loaded;
+      await page.locator(":focus").waitFor({ state: "attached", timeout: AUTOFOCUS_SETTLE_MS }).catch(() => undefined);
+      await flowChecks(page, form, fields, f);
+      if (scripts) {
+        // The reader on the first page went with it: start one on the answer.
+        await startReader(page);
+        await heardChecks(page, fields, null, f, form.form);
+        continue;
+      }
+      if ((await page.locator('noscript [data-error], noscript a[href^="#"]').count()) > 0) f("noscript-unheard", form.form, D123, "the summary or a message is inside <noscript>, so a visitor with JavaScript never hears it; render it for everyone");
+      const heardPage = await openHeard(browser, site, form.path, answer, mode, record, label);
+      try {
+        await heardChecks(heardPage.page, fields, null, f, form.form);
+      } finally {
+        await heardPage.context.close();
       }
     } finally {
       await context.close();

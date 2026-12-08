@@ -20,7 +20,7 @@ export interface FormCase {
   readonly path: string;
   /** A CSS selector for the form. */
   readonly form: string;
-  /** Field name to a value the Worker refuses; other fields stay as rendered. */
+  /** Field name to a value the Worker refuses, typed with fill, so text-like fields only; other fields stay as rendered. */
   readonly invalid: Readonly<Record<string, string>>;
   /** The Worker's own pure validate-and-render: the HTML it answers a refused POST with. */
   readonly respond: (path: string, body: URLSearchParams) => string;

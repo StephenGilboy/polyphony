@@ -22,7 +22,11 @@ export function mayWrite(update: UpdateSnapshots, exists: boolean, differs: bool
   return false;
 }
 
-const withNewline = (s: string) => (s.endsWith("\n") ? s : `${s}\n`);
+/** LF line endings (a checkout with core.autocrlf writes CRLF) and a final newline. */
+const withNewline = (raw: string) => {
+  const s = raw.replaceAll("\r\n", "\n");
+  return s.endsWith("\n") ? s : `${s}\n`;
+};
 
 /** Compares the page's tree with the committed text (null when there is no file). */
 export function compareSnapshot(actual: string, committed: string | null, update: UpdateSnapshots): SnapshotOutcome {
