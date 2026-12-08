@@ -1,0 +1,210 @@
+// The reader drivers (ACC-0003, plan Approach 2): VoiceOver (Playwright's
+// WebKit, headed), NVDA (Chrome, headed) and the virtual reader (ACC-0002's,
+// in the page). Each brings the reader to the page's content, takes one step
+// of a walk, and listens to everything said while a form or a stream runs.
+// Keys go to the reader (Guidepup) for walks; Enter for a stream goes through
+// the page, as the trial run found Guidepup's keys don't always reach it.
+
+import { createRequire } from "node:module";
+import type { Page } from "@playwright/test";
+import type { NVDA, VoiceOver } from "@guidepup/guidepup";
+import { parsePhrase } from "../announcements.ts";
+import type { Walk } from "../speech.ts";
+import { VOCAB, type ReaderId, type Vocab } from "../speech-vocab.ts";
+import type { Heard } from "../stream.ts";
+import * as listen from "./listen.ts";
+import { listenNvda } from "./nvda-listen.ts";
+import { ORIGIN } from "./serve.ts";
+import { listenVoiceOver } from "./vo-listen.ts";
+
+/** Everything a reader said while it listened, with arrival times. */
+export interface Listener {
+  heard(): Promise<readonly Heard[]>;
+  /** Drops what was heard so far. */
+  clear(): Promise<void>;
+  stop(): Promise<void>;
+}
+
+export interface ReaderDriver {
+  readonly id: ReaderId;
+  readonly vocab: Vocab;
+  /** Brings the reader to the top of the page's content; returns what it said on arriving. */
+  toContent(page: Page): Promise<string>;
+  /** One step of a walk; returns what the reader said for it. */
+  step(page: Page, walk: Walk): Promise<string>;
+  /** Starts listening to everything the reader says. */
+  listen(page: Page): Promise<Listener>;
+  /** Versions for run.json. */
+  readonly versions: Readonly<Record<string, string>>;
+  stop(): Promise<void>;
+}
+
+const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const require = createRequire(import.meta.url);
+
+/** Quiet after a Guidepup step before the next key (plan Approach 4's pacing). */
+const STEP_SETTLE_MS = 300;
+
+function guidepupVersions(): Record<string, string> {
+  const v = (p: string) => (require(`${p}/package.json`) as { version: string }).version;
+  return { "@guidepup/guidepup": v("@guidepup/guidepup"), "@guidepup/playwright": v("@guidepup/playwright"), "@guidepup/setup": v("@guidepup/setup") };
+}
+
+/** The test hook for an induced outside failure (READER_FAIL_START=1): the reader refuses to start. */
+function failStartHook(): void {
+  if (process.env["READER_FAIL_START"] === "1") throw new Error("READER_FAIL_START=1: the reader was told not to start (test hook)");
+}
+
+const phrases = (log: readonly string[]) => log.map((p) => p.trim()).filter((p) => p !== "").join(", ");
+
+// ------------------------------------------------------------- VoiceOver
+
+export async function startVoiceOver(): Promise<ReaderDriver> {
+  failStartHook();
+  const { voiceOver } = require("@guidepup/guidepup") as { voiceOver: VoiceOver };
+  const { navigateVoiceOverToWebContent } = require("@guidepup/playwright/lib/navigateVoiceOverToWebContent.js") as {
+    navigateVoiceOverToWebContent: (o: { voiceOver: VoiceOver; page: Page; applicationId: string }) => Promise<void>;
+  };
+  await voiceOver.start();
+  return {
+    id: "voiceover",
+    vocab: VOCAB.voiceover,
+    versions: guidepupVersions(),
+    async toContent(page) {
+      await page.bringToFront();
+      await navigateVoiceOverToWebContent({ voiceOver, page, applicationId: "org.webkit.Playwright" });
+      return voiceOver.lastSpokenPhrase();
+    },
+    async step(_page, walk) {
+      await voiceOver.clearSpokenPhraseLog();
+      if (walk === "headings") await voiceOver.nextHeading();
+      else if (walk === "landmarks") await voiceOver.nextLandmark();
+      // WebKit on macOS skips links on Tab unless Option is held (Safari's default too).
+      else await voiceOver.press("Alt+Tab");
+      await delay(STEP_SETTLE_MS);
+      return phrases(await voiceOver.spokenPhraseLog());
+    },
+    async listen() {
+      const l = await listenVoiceOver();
+      return {
+        heard: async () => l.heard,
+        clear: async () => l.clear(),
+        stop: async () => void (await l.stop()),
+      };
+    },
+    async stop() {
+      await voiceOver.stop();
+    },
+  };
+}
+
+// ------------------------------------------------------------------ NVDA
+
+export async function startNvda(): Promise<ReaderDriver> {
+  failStartHook();
+  const { nvda } = require("@guidepup/guidepup") as { nvda: NVDA };
+  const { navigateNVDAtoWebContent } = require("@guidepup/playwright/lib/navigateNVDAtoWebContent.js") as {
+    navigateNVDAtoWebContent: (o: { nvda: NVDA; page: Page; applicationName: string }) => Promise<void>;
+  };
+  await nvda.start();
+  return {
+    id: "nvda",
+    vocab: VOCAB.nvda,
+    versions: guidepupVersions(),
+    async toContent(page) {
+      await page.bringToFront();
+      await navigateNVDAtoWebContent({ nvda, page, applicationName: "Google Chrome" });
+      // A walk starts from the top in browse mode: nothing focused (an input
+      // would keep NVDA in focus mode), then Control+Home.
+      await page.evaluate(() => (document.activeElement instanceof HTMLElement ? document.activeElement.blur() : undefined));
+      await nvda.press("Control+Home");
+      await delay(STEP_SETTLE_MS);
+      return nvda.lastSpokenPhrase();
+    },
+    async step(_page, walk) {
+      await nvda.clearSpokenPhraseLog();
+      if (walk === "headings") await nvda.nextHeading();
+      else if (walk === "landmarks") await nvda.nextLandmark();
+      else await nvda.press("Tab");
+      await delay(STEP_SETTLE_MS);
+      return phrases(await nvda.spokenPhraseLog());
+    },
+    async listen() {
+      const l = await listenNvda();
+      return {
+        heard: async () => l.heard,
+        clear: async () => l.clear(),
+        stop: async () => l.stop(),
+      };
+    },
+    async stop() {
+      await nvda.stop();
+    },
+  };
+}
+
+// --------------------------------------------------------- the virtual one
+
+const VSR = `${ORIGIN}/__a11y/vsr.js`;
+
+interface Rec {
+  __a11yRecorder?: { virtual: { perform(c: string): Promise<void> } };
+}
+
+async function drained(page: Page): Promise<string[]> {
+  await page.evaluate(() => new Promise((r) => queueMicrotask(() => r(undefined))));
+  return (await page.evaluate(listen.drainRecorder)).map((r) => parsePhrase(r.raw).text);
+}
+
+/** The virtual reader, in the page: started by toContent, so it follows navigation only when toContent runs again. */
+export function virtualReader(): ReaderDriver {
+  return {
+    id: "virtual",
+    vocab: VOCAB.virtual,
+    versions: {},
+    async toContent(page) {
+      await page.evaluate(listen.startRecorder, VSR);
+      return "";
+    },
+    async step(page, walk) {
+      await page.evaluate(listen.clearRecorder);
+      if (walk === "tab") await page.keyboard.press(process.platform === "darwin" && page.context().browser()?.browserType().name() === "webkit" ? "Alt+Tab" : "Tab");
+      else await page.evaluate((cmd) => (window as unknown as Rec).__a11yRecorder?.virtual.perform(cmd), walk === "headings" ? "moveToNextHeading" : "moveToNextLandmark");
+      return phrases(await drained(page));
+    },
+    async listen(page) {
+      await page.evaluate(listen.clearRecorder);
+      let heard: Heard[] = [];
+      // drainRecorder returns everything since the last clear, each with the recorder's own time.
+      const take = async () => {
+        if (page.isClosed()) return heard;
+        await page.evaluate(() => new Promise((r) => queueMicrotask(() => r(undefined)))).catch(() => undefined);
+        const raw = await page.evaluate(listen.drainRecorder).catch(() => null);
+        if (raw) heard = raw.map((r) => ({ at: Math.round(r.at), text: parsePhrase(r.raw).text }));
+        return heard;
+      };
+      return {
+        heard: take,
+        clear: async () => {
+          await page.evaluate(listen.clearRecorder).catch(() => undefined);
+          heard = [];
+        },
+        stop: async () => undefined,
+      };
+    },
+    async stop() {
+      return undefined;
+    },
+  };
+}
+
+/** Starts the reader named; READER_FAIL_START=1 makes it refuse (the induced outside failure). */
+export function startReader(id: "voiceover" | "nvda"): Promise<ReaderDriver> {
+  return id === "voiceover" ? startVoiceOver() : startNvda();
+}
+
+/** Quits a reader that may have half started (between the two tries). */
+export async function quitReader(id: "voiceover" | "nvda"): Promise<void> {
+  const gp = require("@guidepup/guidepup") as { voiceOver: VoiceOver; nvda: NVDA };
+  await (id === "voiceover" ? gp.voiceOver.stop() : gp.nvda.stop()).catch(() => undefined);
+}

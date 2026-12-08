@@ -10,7 +10,8 @@
   "scripts": {
     "typecheck": "tsc -p .",
     "test": "vitest run",
-    "a11y": "playwright test"
+    "a11y": "playwright test",
+    "screen-readers": "playwright test -c playwright.readers.config.ts"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",

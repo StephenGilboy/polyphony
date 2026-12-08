@@ -1,5 +1,5 @@
 // How each screen reader words a role (ACC-0003): VoiceOver and NVDA in
-// English, as the hosted runners' locale, and the virtual reader, which says
+// English, the hosted runners' language, and the virtual reader, which says
 // ARIA role names. Matching is by these words and the accessible name, never
 // by a reader's exact phrasing. Pure data.
 
@@ -15,6 +15,12 @@ export interface Vocab {
   readonly end: readonly RegExp[];
   /** Spans removed before matching (hints, "clickable"); tested on the raw phrase. */
   readonly noise: readonly RegExp[];
+  /**
+   * Phrases this reader stops on that the accessibility tree declares no
+   * stop for, a known quirk of the reader rather than of the page; dropped
+   * before comparing. Tested on the folded phrase.
+   */
+  readonly notStops: readonly RegExp[];
 }
 
 const common = {
@@ -44,6 +50,7 @@ export const VOCAB: Readonly<Record<ReaderId, Vocab>> = {
       group: ["group"],
     },
     end: [/^$/, /^last (heading|landmark|item)\b/, /^(heading|landmark) not found\b/, /^end of /],
+    notStops: [],
     noise: [/\byou are currently (on|in) [\s\S]*$/i, /\bto (click|activate|enter|select|interact)\b[\s\S]*$/i],
   },
   nvda: {
@@ -62,6 +69,7 @@ export const VOCAB: Readonly<Record<ReaderId, Vocab>> = {
       group: ["grouping", "group"],
     },
     end: [/^$/, /^no (next|previous) (heading|landmark)\b/],
+    notStops: [],
     noise: [/\bclickable\b/gi],
   },
   virtual: {
@@ -82,5 +90,9 @@ export const VOCAB: Readonly<Record<ReaderId, Vocab>> = {
     },
     end: [/^$/, /^end of /, /^no (next|previous)\b/],
     noise: [],
+    // The virtual reader's landmark command stops on every <form>, named or
+    // not; HTML-AAM makes a form a landmark only when it has a name, as the
+    // tree (and so the expected stops) has it.
+    notStops: [/^form$/],
   },
 };

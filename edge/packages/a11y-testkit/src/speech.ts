@@ -77,7 +77,7 @@ const describeStop = (s: Stop) => `${s.role}${s.level !== undefined ? ` level ${
  * sr:name, each with the reader, the walk, the index and the phrase heard.
  */
 export function compareStops(expected: readonly Stop[], heard: readonly string[], vocab: Vocab, where: WalkWhere, opts: { arrival?: string } = {}): Finding[] {
-  const phrases = heard.filter((p) => !isEnd(p, vocab));
+  const phrases = heard.filter((p) => !isEnd(p, vocab) && !vocab.notStops.some((re) => re.test(fold(p))));
   const assigned: (number | null)[] = phrases.map(() => null);
   const taken = new Set<number>();
   // Pass 1: each phrase to the first unclaimed stop it matches, looking from

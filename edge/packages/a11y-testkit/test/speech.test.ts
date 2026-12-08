@@ -64,6 +64,11 @@ describe("matching one phrase to one stop, per reader's vocabulary", () => {
 });
 
 describe("compareStops", () => {
+  it("given the virtual reader stopping on an unnamed form, which the tree declares no landmark, then that stop is its quirk and nothing is found", () => {
+    expect(compareStops(LANDMARKS, ["banner", "navigation, Main", "main", "form", "contentinfo"], VOCAB.virtual, where("virtual", "landmarks"))).toEqual([]);
+    expect(compareStops(LANDMARKS, ["banner", "Main navigation", "main", "form", "content information"], VOCAB.voiceover, where("voiceover", "landmarks")).map((f) => f.rule)).toEqual(["extra-stop"]);
+  });
+
   it("given every stop heard in order, then nothing is found, whatever the case and spacing", () => {
     expect(compareStops(HEADINGS, ["heading level 1 TRIAL   chat", "heading level 2 ask the trial", "Last heading heading level 2 Ask the trial"], VOCAB.voiceover, where("voiceover", "headings"))).toEqual([]);
     expect(compareStops(HEADINGS, ["main landmark, Trial chat, heading, level 1", "Ask the trial, heading, level 2", "no next heading"], VOCAB.nvda, where("nvda", "headings"))).toEqual([]);

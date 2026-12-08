@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import { describeFindings } from "../findings.ts";
 import { a11yOutDir } from "./paths.ts";
+import { checkVirtualWalks } from "./hear.ts";
 import { checkAxe, checkLayout, checkRegistry, checkWalk, engineOf, writeAxeReport } from "./run.ts";
 import { checkSuiteOptions, renderSamples, slugOf, type Site } from "./site.ts";
 import { ariaSnapshotFile, checkAriaSnapshot, checkChatCase, checkFormAudit, checkFormFlow } from "./sound.ts";
@@ -36,6 +37,8 @@ export function a11ySuite(options: Site): void {
       const engine = engineOf(browserName);
       const findings = await checkWalk(browser, site, sample, engine);
       findings.push(...(await checkAriaSnapshot(browser, site, sample, engine, ariaSnapshotFile(test.info(), site, sample), test.info().config.updateSnapshots)));
+      // ACC-0003: the virtual reader's heading, landmark and Tab walks, held to the same stops VoiceOver and NVDA are (Chromium).
+      if (engine === "chromium") findings.push(...(await checkVirtualWalks(browser, site, sample, engine)));
       expect(findings, describeFindings(findings)).toEqual([]);
     });
     test(`${name}: form audit and paste`, async ({ browser, browserName }) => {
