@@ -21,6 +21,13 @@ export interface Vocab {
    * before comparing. Tested on the folded phrase.
    */
   readonly notStops: readonly RegExp[];
+  /**
+   * Whole sentences the reader says by itself, after a pause, about the item
+   * in its cursor (VoiceOver's usage hints), never taken from the page. In a
+   * live stream a heard phrase that is exactly one of these (folded) is the
+   * reader's own and is not counted; anything longer or different still is.
+   */
+  readonly usageHints: readonly string[];
 }
 
 const common = {
@@ -51,6 +58,9 @@ export const VOCAB: Readonly<Record<ReaderId, Vocab>> = {
     },
     end: [/^$/, /^last (heading|landmark|item)\b/, /^(heading|landmark) not found\b/, /^end of /],
     notStops: [],
+    // The hint for the chat's question box, which has focus before Enter; it
+    // can come after the capture starts (seen in CI, ACC-0003).
+    usageHints: ["You are currently on a text field. To enter text in this field, type."],
     noise: [/\byou are currently (on|in) [\s\S]*$/i, /\bto (click|activate|enter|select|interact)\b[\s\S]*$/i],
   },
   nvda: {
@@ -73,6 +83,9 @@ export const VOCAB: Readonly<Record<ReaderId, Vocab>> = {
     // unnamed one a "section" with its first field's label; HTML-AAM makes a
     // form a landmark only when it has a name, as the tree has it.
     notStops: [/^section\b/],
+    // NVDA speaks no delayed usage hints: what it says on focus comes at
+    // once, before Enter, and is the baseline the stream drops.
+    usageHints: [],
     noise: [/\bclickable\b/gi],
   },
   virtual: {
@@ -97,5 +110,6 @@ export const VOCAB: Readonly<Record<ReaderId, Vocab>> = {
     // not; HTML-AAM makes a form a landmark only when it has a name, as the
     // tree (and so the expected stops) has it.
     notStops: [/^form$/],
+    usageHints: [],
   },
 };

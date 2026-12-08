@@ -43,6 +43,36 @@ describe("checkStream", () => {
     ]);
   });
 
+  // VoiceOver speaks a usage hint for the item in its cursor after a pause
+  // (here the question box, focused before Enter), so it can land inside the
+  // capture. Only the exact hint sentences VoiceOver uses are its own chrome.
+  const HINT = "You are currently on a text field. To enter text in this field, type.";
+
+  it("given VoiceOver's usage hint for the focused text field as a whole phrase in the stream, then it is VoiceOver's own and not a finding", () => {
+    expect(keys([HINT, "Answering", "Looked up the profile", "The first paragraph.", "The second paragraph.", "Answer complete"])).toEqual([]);
+    expect(keys(["Answering", "Looked up the profile", HINT, "The first paragraph.", "The second paragraph.", "Answer complete"])).toEqual([]);
+  });
+
+  it("given the hint sentence heard by NVDA, which says no such hints, then it is sr:announce-unexpected", () => {
+    expect(keys([HINT, "Answering", "Looked up the profile", "The first paragraph.", "The second paragraph.", "Answer complete"], { timedOut: false }, { reader: "nvda", page: "/chat", mode: "nvda" })).toEqual([`sr:announce-unexpected on /chat at ${HINT}`]);
+  });
+
+  it("given page speech joined to the hint, or another hint-like sentence, then each is still sr:announce-unexpected (only the exact sentence is dropped)", () => {
+    const joined = `${HINT} The first paragraph.`;
+    const other = "You are currently on a button. To click this button, press Control-Option-Space.";
+    const partial = "You are currently on a text field.";
+    expect(keys(["Answering", "Looked up the profile", joined, "The first paragraph.", other, partial, "The second paragraph.", "Answer complete"])).toEqual([
+      `sr:announce-unexpected on /chat at ${joined}`,
+      `sr:announce-unexpected on /chat at ${other}`,
+      `sr:announce-unexpected on /chat at ${partial}`,
+    ]);
+  });
+
+  it("given a dropped hint and a finding, then the finding's heard list still shows the hint", () => {
+    const [f] = checkStream(at([HINT, "Answering"]), ["Answering", "Answer complete"], where, { timedOut: false });
+    expect(f?.message).toContain(`0 ms: ${HINT}`);
+  });
+
   it("given a stream still going after 120 s, then sr:stream-timeout, and what was heard is still counted", () => {
     expect(keys(["Answering", "Looked up the profile"], { timedOut: true })).toEqual([
       "sr:stream-timeout on /chat at stream",

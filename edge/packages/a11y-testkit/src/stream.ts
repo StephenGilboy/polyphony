@@ -5,7 +5,7 @@
 
 import type { Finding } from "./findings.ts";
 import { fold, SR_HELP } from "./speech.ts";
-import type { ReaderId } from "./speech-vocab.ts";
+import { type ReaderId, VOCAB } from "./speech-vocab.ts";
 
 export interface Heard {
   /** Milliseconds since the listener started. */
@@ -62,7 +62,11 @@ export function checkStream(heard: readonly Heard[], expected: readonly string[]
   });
   const out: Finding[] = [];
   if (opts.timedOut) out.push(f("stream-timeout", "stream", "the answer had not finished 120 s after Enter"));
-  const said = heard.map((h) => fold(h.text)).filter((t) => t !== "");
+  // The reader's own usage hints (exact sentences only) are not the answer's
+  // speech; they stay in the heard list above for the record.
+  const hints = new Set(VOCAB[where.reader].usageHints.map(fold));
+  const counted = heard.filter((h) => !hints.has(fold(h.text)));
+  const said = counted.map((h) => fold(h.text)).filter((t) => t !== "");
   const want = expected.map(fold);
   for (const [i, e] of expected.entries()) {
     const n = said.filter((t) => t === want[i]).length;
@@ -80,7 +84,7 @@ export function checkStream(heard: readonly Heard[], expected: readonly string[]
     highest = Math.max(highest, i);
   }
   const seen = new Set<string>();
-  for (const h of heard) {
+  for (const h of counted) {
     const t = fold(h.text);
     if (t === "" || want.includes(t) || seen.has(t)) continue;
     seen.add(t);
