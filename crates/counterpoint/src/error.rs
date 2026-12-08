@@ -201,6 +201,26 @@ pub enum CounterpointError {
     /// A Motif id is reserved for Cadence's own Tools (D-61).
     #[error("motif {0} is reserved")]
     ReservedMotif(MotifId),
+    /// An email address is not one Counterpoint accepts (D-197). Holds our
+    /// own reason only, never the address.
+    #[error("invalid email: {0}")]
+    InvalidEmail(&'static str),
+    /// An email address, as typed, is longer than `MAX_EMAIL_BYTES`.
+    #[error("email too long ({len} bytes)")]
+    EmailTooLong {
+        /// The input's length in bytes.
+        len: usize,
+    },
+    /// A scope request is longer than `MAX_SCOPE_REQUEST_BYTES`.
+    #[error("scope request too large ({len} bytes)")]
+    ScopeRequestTooLarge {
+        /// The request's length in bytes.
+        len: usize,
+    },
+    /// Held Scopes include one the Subject may not be granted (the first
+    /// such Scope, in ascending order).
+    #[error("scope {0} is not grantable to this subject")]
+    ScopesNotGrantable(Scope),
 }
 
 /// What kind of JSON error made a Tool manifest malformed.

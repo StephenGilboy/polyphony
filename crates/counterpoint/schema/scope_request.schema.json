@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ScopeRequest",
+  "description": "A scope request, split: the Scopes asked for, and the OAuth-level tokens\nas flags.",
+  "type": "object",
+  "properties": {
+    "defaulted": {
+      "description": "Whether the request named no Scope, so `scopes` is the Public scope\nset (D-195).",
+      "type": "boolean"
+    },
+    "offline_access": {
+      "description": "Whether the request held `offline_access`.",
+      "type": "boolean"
+    },
+    "scopes": {
+      "description": "The Scopes asked for; the Public scope set when the request named\nnone (`defaulted`). What is granted is `grant_scopes` of these.",
+      "$ref": "#/$defs/ScopeSet"
+    }
+  },
+  "required": [
+    "scopes",
+    "offline_access",
+    "defaulted"
+  ],
+  "$defs": {
+    "Scope": {
+      "type": "string",
+      "maxLength": 65,
+      "minLength": 3,
+      "pattern": "^[a-z][a-z0-9_]{0,31}:[a-z][a-z0-9_]{0,31}$"
+    },
+    "ScopeSet": {
+      "description": "Scopes, sorted ascending by string, each once.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Scope"
+      },
+      "uniqueItems": true
+    }
+  }
+}

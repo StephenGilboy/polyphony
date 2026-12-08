@@ -112,13 +112,13 @@ mod helpers {
     }
 
     pub(crate) fn ctx_with(token_scopes: ScopeSet) -> CallContext {
-        CallContext {
-            issuer: Issuer::try_from(ISSUER).unwrap(),
-            subject: SubjectId::try_from(SUBJECT).unwrap(),
-            grant: GrantId::try_from(GRANT).unwrap(),
+        CallContext::verified(
+            Issuer::try_from(ISSUER).unwrap(),
+            SubjectId::try_from(SUBJECT).unwrap(),
+            GrantId::try_from(GRANT).unwrap(),
             token_scopes,
-            request: RequestId::try_from(REQUEST).unwrap(),
-        }
+            RequestId::try_from(REQUEST).unwrap(),
+        )
     }
 
     pub(crate) fn names(tools: &[&ToolSpec]) -> Vec<String> {
@@ -306,13 +306,95 @@ mod acceptance {
     }
 
     // ... and a Tool whose required Scope the token doesn't allow with
-    // ScopeNotGranted naming that Scope.
+    // ScopeNotGranted naming that Scope when the Scope is Public (D-196).
     #[test]
-    fn given_a_token_without_the_tools_required_scope_when_claims_are_built_then_scope_not_granted_names_it()
+    fn given_a_token_without_the_tools_public_required_scope_when_claims_are_built_then_scope_not_granted_names_it()
      {
         assert_eq!(
-            bound().claims_for_call(&ctx(&["echo:read"]), &tool("echo.shout"), secs(NOW)),
-            Err(CounterpointError::ScopeNotGranted(scope("echo:write")))
+            bound().claims_for_call(&ctx(&["fugue:read"]), &tool("echo.say"), secs(NOW)),
+            Err(CounterpointError::ScopeNotGranted(scope("echo:read")))
+        );
+    }
+
+    // CTR-0005, D-196: "Given a token without a Tool's required Scope, when
+    // it calls the Tool, then a Public Scope gives ScopeNotGranted naming it
+    // and any other Scope gives the same UnknownTool as a Tool no Motif
+    // lists". echo:write is not in the policy, so not Public.
+    #[test]
+    fn given_a_token_without_a_non_public_required_scope_when_claims_are_built_then_unknown_tool_as_for_an_unlisted_tool()
+     {
+        let motifs = bound();
+        let shout = motifs.claims_for_call(&ctx(&["echo:read"]), &tool("echo.shout"), secs(NOW));
+        assert_eq!(
+            shout,
+            Err(CounterpointError::UnknownTool(tool("echo.shout")))
+        );
+        let unlisted =
+            motifs.claims_for_call(&ctx(&["echo:read"]), &tool("echo.whisper"), secs(NOW));
+        assert_eq!(
+            unlisted,
+            Err(CounterpointError::UnknownTool(tool("echo.whisper")))
+        );
+        // A Private Scope answers the same, the Owner's token included: the
+        // call path never looks at who the Subject is.
+        let mut with_arpeggio = bound();
+        with_arpeggio
+            .accept_manifest(
+                motif("arpeggio"),
+                manifest(
+                    "arpeggio",
+                    &[
+                        ("arpeggio.board", "arpeggio:read"),
+                        ("arpeggio.pin", "arpeggio:write"),
+                    ],
+                ),
+            )
+            .unwrap();
+        assert_eq!(
+            with_arpeggio.claims_for_call(
+                &ctx(&["arpeggio:read"]),
+                &tool("arpeggio.pin"),
+                secs(NOW)
+            ),
+            Err(CounterpointError::UnknownTool(tool("arpeggio.pin")))
+        );
+        assert_eq!(
+            with_arpeggio.claims_for_call(
+                &ctx(&["fugue:read"]),
+                &tool("arpeggio.board"),
+                secs(NOW)
+            ),
+            Err(CounterpointError::ScopeNotGranted(scope("arpeggio:read")))
+        );
+        assert!(
+            with_arpeggio
+                .claims_for_call(&ctx(&["arpeggio:write"]), &tool("arpeggio.pin"), secs(NOW))
+                .is_ok()
+        );
+    }
+
+    // CTR-0005, D-198: a chat call context's claims carry the chat Subject.
+    #[test]
+    fn given_a_chat_call_context_when_claims_are_built_then_their_subject_is_the_chat_subject() {
+        let chat = CallContext::chat(
+            Issuer::try_from(ISSUER).unwrap(),
+            GrantId::try_from(GRANT).unwrap(),
+            scopes(&["echo:read", "fugue:read"]),
+            RequestId::try_from(REQUEST).unwrap(),
+        )
+        .unwrap();
+        let claims = bound()
+            .claims_for_call(&chat, &tool("echo.say"), secs(NOW))
+            .unwrap();
+        assert!(claims.subject().is_chat());
+        assert_eq!(claims.subject().as_str(), "chat");
+        assert_eq!(claims.scopes(), &scopes(&["echo:read"]));
+        let verified = bound()
+            .claims_for_call(&ctx(&["echo:read"]), &tool("echo.say"), secs(NOW))
+            .unwrap();
+        assert_eq!(
+            verified.subject().verified().map(SubjectId::as_str),
+            Some(SUBJECT)
         );
     }
 
@@ -887,11 +969,14 @@ mod properties {
                         let claims = result.unwrap();
                         prop_assert_eq!(claims.audience(), routed);
                         prop_assert_eq!(routed, t.motif());
-                    } else {
+                    } else if spec.required_scope().is_public() {
                         prop_assert_eq!(
                             result,
                             Err(CounterpointError::ScopeNotGranted(spec.required_scope().clone()))
                         );
+                    } else {
+                        // D-196: the same answer as a Tool no Motif lists.
+                        prop_assert_eq!(result, Err(CounterpointError::UnknownTool(t.clone())));
                     }
                 }
             }

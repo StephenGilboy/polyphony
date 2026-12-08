@@ -50,7 +50,7 @@ describe("security: a reset of the real WASM module", () => {
 
       // Later calls answer correctly through every object made before the reset.
       expect(value(authorizeCall(s.manifest, "echo.say", s.verified))).toBeNull();
-      expect(authorizeCall(s.manifest, "echo.write", s.verified)).toEqual({ ok: false, error: { type: "ScopeNotGranted", detail: "echo:write" } });
+      expect(authorizeCall(s.manifest, "echo.write", s.verified)).toEqual({ ok: false, error: { type: "UnknownTool", detail: "echo.write" } });
       expect(value(await verifyClaims(s.signed, s.keys, "echo", TEST_NOW)).claims).toEqual(s.verified.claims);
       expect(value(s.bound.route("echo.say"))).toEqual(s.route);
       expect(value(s.bound.visibleTools("echo:read")).map((t) => t.name)).toEqual(["echo.say"]);
@@ -62,7 +62,7 @@ describe("security: a reset of the real WASM module", () => {
 
   it("never grants through a stale handle, even after repeated resets", async () => {
     const s = await setUp();
-    const refused = { ok: false, error: { type: "ScopeNotGranted", detail: "echo:write" } } as const;
+    const refused = { ok: false, error: { type: "UnknownTool", detail: "echo.write" } } as const;
     for (let i = 0; i < 5; i++) {
       raw.__wbg_reset_state();
       answersOrInternal(authorizeCall(s.manifest, "echo.write", s.verified), refused);
