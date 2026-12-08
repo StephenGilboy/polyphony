@@ -44,11 +44,15 @@ repo_copy() {
     if ((${#pkg_modules[@]} > 0)); then
         (cd "$ROOT/edge" && tar -cf - "${pkg_modules[@]}") | (cd "$dest/edge" && tar --no-same-owner -xf -)
     fi
-    # Counterpoint's WASM build (edge-wasm's git-ignored output), so edge-lint's
-    # domain-import check can bundle a Worker in the copy (MOT-0001).
-    if [[ -d "$ROOT/edge/packages/counterpoint/wasm" ]]; then
-        (cd "$ROOT/edge/packages/counterpoint" && tar -cf - wasm) | (cd "$dest/edge/packages/counterpoint" && tar --no-same-owner -xf -)
-    fi
+    # Counterpoint's and Fugue's WASM builds (edge-wasm's git-ignored output),
+    # so edge-lint's domain-import check can bundle a Worker in the copy
+    # (MOT-0001, FUG-0002).
+    local pkg
+    for pkg in counterpoint fugue; do
+        if [[ -d "$ROOT/edge/packages/$pkg/wasm" ]]; then
+            (cd "$ROOT/edge/packages/$pkg" && tar -cf - wasm) | (cd "$dest/edge/packages/$pkg" && tar --no-same-owner -xf -)
+        fi
+    done
     if [[ -d "$ROOT/target/gate" ]]; then
         mkdir -p "$dest/target"
         (cd "$ROOT/target" && tar -cf - gate) | (cd "$dest/target" && tar --no-same-owner -xf -)
@@ -615,8 +619,8 @@ given_domain_code_that_imports_the_shell_a_platform_or_an_sdk_when_the_gate_runs
     dom="$ws/edge/workers/fx/src/domain"
     mkdir -p "$dom/a/b" "$ws/edge/workers/fx/src/shell"
     printf 'export const x = 1;\n' >"$ws/edge/workers/fx/src/shell/db.ts"
-    given "domain code importing only domain code and @polyphony/counterpoint"
-    printf 'import { y } from "./a/b/y.ts";\nimport type { Scope } from "@polyphony/counterpoint";\nexport const z: Scope | number = y;\n' >"$dom/ok.ts"
+    given "domain code importing only domain code, @polyphony/counterpoint and @polyphony/fugue"
+    printf 'import { y } from "./a/b/y.ts";\nimport type { Scope } from "@polyphony/counterpoint";\nimport type { FugueConfig } from "@polyphony/fugue";\nexport const z: Scope | number = y;\nexport type C = FugueConfig;\n' >"$dom/ok.ts"
     printf 'export const y = 1;\n' >"$dom/a/b/y.ts"
     then_ "the boundary lint passes"
     out="$(gate_in "$ws" --only edge-lint)" || fail "clean domain code refused: $out"
@@ -1028,7 +1032,8 @@ security_given_worker_source_that_imports_the_testkit_or_test_code_when_the_gate
         'import { sample } from "../../test/samples";' \
         'import { sample } from "../../fixtures/page";' \
         'import { testClaims } from "@polyphony/testkit/claims";' \
-        'import { split } from "../../../../packages/counterpoint/wasm/counterpoint_wasm.js";'; do
+        'import { split } from "../../../../packages/counterpoint/wasm/counterpoint_wasm.js";' \
+        'import { limits } from "../../../../packages/fugue/wasm/fugue_wasm.js";'; do
         i=$((i + 1))
         given "Worker source (src/shell, not domain) with: $spec"
         rm -f "$ws/edge/workers/fx/src/shell/"*.ts
@@ -1073,23 +1078,30 @@ given_the_committed_tools_table_then_the_expected_count_is_its_distinct_tool_nam
 
 security_given_a_crate_other_than_counterpoint_wasm_enabling_counterpoints_edge_feature_when_the_gate_runs_then_edge_wasm_fails() {
     local ws="$SCRATCH/edge-feature" out how
-    for how in dependency feature; do
+    for how in dependency feature fugue-wasm; do
         given "a crate that turns on counterpoint's edge feature through a $how"
         rm -rf "$ws"
         repo_copy "$ws"
         mkdir -p "$ws/crates/rogue/src"
-        if [[ "$how" == dependency ]]; then
+        if [[ "$how" == fugue-wasm ]]; then
+            # fugue-wasm itself (FUG-0002), which must not enable it either.
+            rm -rf "$ws/crates/rogue"
+            sed -i.bak 's|^counterpoint = { path = "../counterpoint" }$|counterpoint = { path = "../counterpoint", features = ["edge"] }|' "$ws/crates/fugue-wasm/Cargo.toml" && rm -f "$ws/crates/fugue-wasm/Cargo.toml.bak"
+            grep -q 'features = \["edge"\]' "$ws/crates/fugue-wasm/Cargo.toml" || fail "could not turn on edge in fugue-wasm"
+        elif [[ "$how" == dependency ]]; then
             printf '[package]\nname = "rogue"\nversion = "0.0.0"\nedition.workspace = true\npublish = false\n\n[dependencies]\ncounterpoint = { path = "../counterpoint", features = ["edge"] }\n\n[lints]\nworkspace = true\n' >"$ws/crates/rogue/Cargo.toml"
         else
             printf '[package]\nname = "rogue"\nversion = "0.0.0"\nedition.workspace = true\npublish = false\n\n[features]\nhandy = ["counterpoint/edge"]\n\n[dependencies]\ncounterpoint = { path = "../counterpoint" }\n\n[lints]\nworkspace = true\n' >"$ws/crates/rogue/Cargo.toml"
         fi
-        printf '//! Rogue.\n' >"$ws/crates/rogue/src/lib.rs"
+        [[ "$how" == fugue-wasm ]] || printf '//! Rogue.\n' >"$ws/crates/rogue/src/lib.rs"
         (cd "$ws" && cargo generate-lockfile --offline -q) || fail "lockfile"
         commit_all "$ws" "rogue crate ($how)"
         when "the edge-wasm step runs"
         then_ "it fails naming the crate, before building anything"
         if out="$(gate_in "$ws" --only edge-wasm)"; then fail "a second crate enabling edge passed ($how)"; fi
-        grep -q "rogue enables counterpoint's edge feature" <<<"$out" || fail "failed for another reason: $out"
+        local name=rogue
+        [[ "$how" == fugue-wasm ]] && name=fugue-wasm
+        grep -q "$name enables counterpoint's edge feature" <<<"$out" || fail "failed for another reason: $out"
     done
 }
 
@@ -1106,6 +1118,15 @@ given_a_hand_edit_in_the_generated_types_when_the_gate_runs_then_edge_gen_fails(
     then_ "edge-gen fails naming the file"
     if out="$(gate_in "$ws" --only edge-gen)"; then fail "a hand edit passed gen:check"; fi
     grep -q "scope_claims.ts" <<<"$out" || fail "failed for another reason: $out"
+    when "a file in Fugue's generated types is edited by hand (FUG-0002)"
+    repo_copy "$ws.3"
+    f="$ws.3/edge/packages/fugue/src/generated/facts_wire.ts"
+    [[ -f "$f" ]] || fail "no generated facts_wire.ts"
+    printf 'export type Sneaky = string;\n' >>"$f"
+    commit_all "$ws.3" "hand edit (fugue)"
+    then_ "edge-gen fails naming that file"
+    if out="$(gate_in "$ws.3" --only edge-gen)"; then fail "a hand edit in fugue's generated types passed gen:check"; fi
+    grep -q "facts_wire.ts" <<<"$out" || fail "failed for another reason: $out"
     when "a schema changes and the types are not regenerated"
     repo_copy "$ws.2"
     sed -i.bak 's/"Who the call is for."/"Who the call is for (changed)."/' "$ws.2/crates/counterpoint/schema/scope_claims.schema.json" && rm -f "$ws.2/crates/counterpoint/schema/scope_claims.schema.json.bak"
@@ -1118,7 +1139,7 @@ given_a_hand_edit_in_the_generated_types_when_the_gate_runs_then_edge_gen_fails(
 
 security_given_domain_code_whose_imports_resolve_outside_its_domain_when_the_gate_runs_then_the_resolving_check_fails() {
     local case ws echo dom out
-    for case in index-entry reexport-entry node-through-helper type-only-entry tsconfig-paths link-dependency; do
+    for case in index-entry reexport-entry node-through-helper type-only-entry tsconfig-paths link-dependency link-fugue; do
         ws="$SCRATCH/resolve-$case"
         repo_copy "$ws"
         echo="$ws/edge/workers/motif-echo"
@@ -1150,6 +1171,10 @@ security_given_domain_code_whose_imports_resolve_outside_its_domain_when_the_gat
                 given "Echo's @polyphony/counterpoint as a link: dependency"
                 node -e 'const f=process.argv[1],c=JSON.parse(require("fs").readFileSync(f,"utf8"));c.devDependencies["@polyphony/counterpoint"]="link:../../packages/counterpoint";require("fs").writeFileSync(f,JSON.stringify(c,null,2)+"\n")' "$echo/package.json"
                 ;;
+            link-fugue)
+                given "Echo's @polyphony/fugue as a link: dependency (FUG-0002)"
+                node -e 'const f=process.argv[1],c=JSON.parse(require("fs").readFileSync(f,"utf8"));c.devDependencies["@polyphony/fugue"]="link:../../packages/fugue";require("fs").writeFileSync(f,JSON.stringify(c,null,2)+"\n")' "$echo/package.json"
+                ;;
         esac
         commit_all "$ws" "resolve $case"
         when "the edge-lint step runs"
@@ -1177,6 +1202,12 @@ given_the_committed_workers_when_edge_lint_runs_then_the_resolving_check_passes_
     then_ "edge-lint fails, naming the edge-wasm step"
     if out="$(gate_in "$ws" --only edge-lint)"; then fail "passed without the WASM build"; fi
     grep -q "run the edge-wasm step first" <<<"$out" || fail "failed for another reason: $out"
+    when "Fugue's WASM build is missing (FUG-0002)"
+    repo_copy "$ws.2"
+    rm -rf "$ws.2/edge/packages/fugue/wasm"
+    then_ "edge-lint fails, naming Fugue's build and the edge-wasm step"
+    if out="$(gate_in "$ws.2" --only edge-lint)"; then fail "passed without Fugue's WASM build"; fi
+    grep -q "Fugue's WASM build is missing" <<<"$out" || fail "failed for another reason: $out"
 }
 
 scenarios=(
