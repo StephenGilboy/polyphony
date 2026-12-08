@@ -1,0 +1,70 @@
+# THROWAWAY (ACC-0003 plan, Risk 1): a trial run of VoiceOver and NVDA on
+# hosted runners, with the planned stream listeners. Deleted before the real
+# screen-readers workflows land. Uses only the actions already allowed.
+name: trial-acc-0003
+
+on:
+  push:
+    branches: [claude/project-thread-raorq4-acc-0003]
+    paths: [.github/workflows/trial-acc-0003.yml, edge/packages/a11y-testkit/trial/**]
+
+permissions:
+  contents: read
+
+jobs:
+  trial:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Pinned pnpm
+        run: |
+          npm ci --prefix development/scripts/lib/bootstrap --no-audit --no-fund
+          echo "$PWD/development/scripts/lib/bootstrap/node_modules/.bin" >> "$GITHUB_PATH"
+      - name: Time the workspace install
+        run: |
+          s=$(date +%s); pnpm --dir edge install --frozen-lockfile; e=$(date +%s)
+          echo "pnpm install: $((e - s)) s" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Time fetch_tools + fetch_browsers (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          s=$(date +%s); development/scripts/check.sh --only tools; e=$(date +%s)
+          echo "check.sh --only tools (fetch_tools + fetch_browsers): $((e - s)) s" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Install Guidepup outside the workspace
+        run: |
+          mkdir -p "$RUNNER_TEMP/gp" && cd "$RUNNER_TEMP/gp" && echo '{"private":true}' > package.json
+          npm install --no-audit --no-fund --save-exact @guidepup/setup@0.30.0 @guidepup/guidepup@0.41.0 @guidepup/playwright@0.21.0 @playwright/test@1.65.2
+          npm ls undici || true
+      - name: guidepup setup --ci
+        run: |
+          cd "$RUNNER_TEMP/gp"
+          s=$(date +%s); npx guidepup setup --ci; e=$(date +%s)
+          echo "guidepup setup --ci: $((e - s)) s" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: guidepup install
+        run: |
+          cd "$RUNNER_TEMP/gp"
+          r=$([ "$RUNNER_OS" = macOS ] && echo voiceover || echo nvda)
+          s=$(date +%s); npx guidepup install "$r"; e=$(date +%s)
+          echo "guidepup install $r: $((e - s)) s" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Image facts
+        run: |
+          echo "ImageOS=$ImageOS ImageVersion=$ImageVersion" | tee -a "$GITHUB_STEP_SUMMARY"
+          uname -a
+      - name: Trial
+        run: |
+          export PLAYWRIGHT_BROWSERS_PATH="$PWD/target/browsers/trees"
+          cd edge/packages/a11y-testkit
+          node trial/trial.mjs "$RUNNER_TEMP/gp"
