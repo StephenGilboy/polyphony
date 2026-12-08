@@ -1,7 +1,11 @@
 // INFRA-0004: the local bootstrap's pieces (D-47, D-172, FU-130, FU-150, FU-151).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { agentFindings, probeAnswer, tokenSpecs, runBootstrap } from "../../../bootstrap/lib/bootstrap.mjs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { agentFindings, buildEnv, makeDeriver, planSubjectPepper, probeAnswer, subjectConfigFindings, tokenSpecs, runBootstrap } from "../../../bootstrap/lib/bootstrap.mjs";
+import { parsePepper, subjectIdOf } from "../../../deploy/lib/subject.mjs";
 import { signV4 } from "../../../bootstrap/lib/s3.mjs";
 
 test("given AWS's published SigV4 example (GET object), the signature matches", () => {
@@ -44,18 +48,25 @@ test("security: given the agent with maintain or admin, as a reviewer, or with a
   assert.match(agentFindings({ role: "write", reviewerOn: [], tokenReadsSecrets: false, tokenWritesDeployments: true }).join(), /Deployments/);
 });
 
-// A fake world: GitHub secrets by environment, Cloudflare tokens by name.
-function world({ secrets = {}, tokens = {}, agent = "agent-login", drift = "active", deploymentsWrite = false } = {}) {
+// A fake world: GitHub secrets and variables by environment, Cloudflare
+// tokens by name, and a derive adapter computing D-207 with node:crypto (a
+// stand-in for the subject-id tool: it trims and lower-cases ASCII only).
+function world({ secrets = {}, variables = {}, tokens = {}, agent = "agent-login", drift = "active", deploymentsWrite = false, typed = [] } = {}) {
   const calls = [];
   const shown = [];
+  const derived = [];
   const gh = {
     secretNames: async (env) => Object.keys(secrets[env] ?? {}),
     setSecret: async (env, name, value) => {
       calls.push(["setSecret", env, name]);
       (secrets[env] ??= {})[name] = value;
     },
-    variableNames: async () => [],
-    setVariable: async (env, name) => calls.push(["setVariable", env, name]),
+    variableNames: async (env) => Object.keys(variables[env ?? "repo"] ?? {}),
+    variableGet: async (env, name) => variables[env]?.[name],
+    setVariable: async (env, name, value) => {
+      calls.push(["setVariable", env, name]);
+      (variables[env ?? "repo"] ??= {})[name] = value;
+    },
     agentRole: async () => (agent ? "write" : null),
     reviewersByEnv: async () => ({}),
     agentTokenReadsSecrets: async () => false,
@@ -82,10 +93,22 @@ function world({ secrets = {}, tokens = {}, agent = "agent-login", drift = "acti
     const c = (r) => ({ readWrite: { accessKeyId: `${r}-rw`, secretAccessKey: `${r}-rws` }, readOnly: { accessKeyId: `${r}-ro`, secretAccessKey: `${r}-ros` }, passphrase: `${r}-pass` });
     return { staging: c("staging"), production: c("production"), shared: c("shared") };
   };
-  return { calls, shown, secrets, gh, cf, state, show: (t) => shown.push(t) };
+  const derive = async ({ pepper, email }) => {
+    derived.push({ pepper, email });
+    const normalised = email.trim().toLowerCase();
+    return { email: normalised, subject_id: subjectIdOf(parsePepper(pepper), normalised) };
+  };
+  const confirm = async (prompt) => {
+    calls.push(["confirm", prompt]);
+    return typed.shift() ?? "";
+  };
+  return { calls, shown, derived, secrets, variables, gh, cf, state, derive, confirm, show: (t) => shown.push(t) };
 }
 
-const inputs = { accountId: "acct", zoneId: "zone", endpoint: "https://r2.example.test", owner: "owner-login", agent: "agent-login", config: { variables: {}, secrets: {} } };
+const TYPED_EMAIL = { staging: "  Owner+Staging@Example.TEST ", production: "Owner@Example.Test" };
+const NORMALISED = { staging: "owner+staging@example.test", production: "owner@example.test" };
+const ownerSecrets = () => ({ staging: { POLYPHONY_OWNER_EMAIL: TYPED_EMAIL.staging }, production: { POLYPHONY_OWNER_EMAIL: TYPED_EMAIL.production } });
+const inputs = { accountId: "acct", zoneId: "zone", endpoint: "https://r2.example.test", owner: "owner-login", agent: "agent-login", config: { variables: {}, secrets: ownerSecrets() } };
 
 test("given a first run, every environment's secrets are written, and production's TOTP and backup codes are shown once", async () => {
   const w = world();
@@ -167,4 +190,243 @@ test("security: given a probe that couldn't check, the bootstrap refuses before 
   w.gh.agentTokenWritesDeployments = async () => probeAnswer("write", 401, "Bad credentials");
   await assert.rejects(runBootstrap({ ...w, log: () => {}, inputs, rotate: [] }), /couldn't check/);
   assert.ok(!w.calls.some((c) => c[0] === "applySettings"), "no settings applied");
+});
+
+// ------------------------------------------- INFRA-0006: the Subject pepper (D-206, D-207)
+
+const writes = (w) => w.calls.filter((c) => ["setSecret", "setVariable", "applySettings", "inviteAgent", "createToken", "rollToken", "state"].includes(c[0]));
+const PEPPER_WRITES = (w) => w.calls.filter((c) => (c[0] === "setSecret" || c[0] === "setVariable") && /SUBJECT|OWNER_EMAIL/.test(c[2]));
+const withConfig = (config) => ({ ...inputs, config: { variables: {}, secrets: ownerSecrets(), ...config } });
+const madeAlready = () => {
+  const secrets = { staging: { POLYPHONY_SUBJECT_PEPPER: "x", POLYPHONY_OWNER_EMAIL: NORMALISED.staging }, production: { POLYPHONY_SUBJECT_PEPPER: "y", POLYPHONY_OWNER_EMAIL: NORMALISED.production } };
+  const variables = { staging: { POLYPHONY_OWNER_SUBJECT_ID: "s".repeat(43) }, production: { POLYPHONY_OWNER_SUBJECT_ID: "p".repeat(43) } };
+  return { secrets, variables };
+};
+
+// Every way a 32-byte value could be written out, for the leakage sweeps.
+const encodings = (b64url) => {
+  const b = Buffer.from(b64url, "base64url");
+  return [b64url, b.toString("base64"), b.toString("base64").replace(/=+$/, ""), b.toString("hex"), b.toString("hex").toUpperCase()];
+};
+
+test("given a fresh staging and production, the bootstrap makes each Subject pepper, stores the Owner email normalised, then sets the Owner SubjectId derived from them", async () => {
+  const w = world();
+  const lines = [];
+  await runBootstrap({ ...w, log: (l) => lines.push(l), inputs, rotate: [] });
+  for (const env of ["staging", "production"]) {
+    const pepper = w.secrets[env].POLYPHONY_SUBJECT_PEPPER;
+    assert.ok(parsePepper(pepper), `${env}: 32 bytes of unpadded base64url`);
+    assert.equal(w.secrets[env].POLYPHONY_OWNER_EMAIL, NORMALISED[env], `${env}: the normalised email`);
+    assert.equal(w.variables[env].POLYPHONY_OWNER_SUBJECT_ID, subjectIdOf(parsePepper(pepper), NORMALISED[env]), `${env}: derived`);
+    const order = PEPPER_WRITES(w).filter((c) => c[1] === env).map((c) => c[2]);
+    assert.deepEqual(order, ["POLYPHONY_OWNER_EMAIL", "POLYPHONY_SUBJECT_PEPPER", "POLYPHONY_OWNER_SUBJECT_ID"], `${env}: email, pepper, then the variable`);
+  }
+  assert.notEqual(w.secrets.staging.POLYPHONY_SUBJECT_PEPPER, w.secrets.production.POLYPHONY_SUBJECT_PEPPER, "each environment's own pepper");
+  for (const env of ["staging-live", "production-plan", "drift"]) assert.equal(w.secrets[env]?.POLYPHONY_SUBJECT_PEPPER, undefined, env);
+  assert.match(lines.join("\n"), /staging: Subject pepper made/);
+});
+
+test("security: given a fresh run, the Owner email is written only once per environment and only in its normalised form, never as typed", async () => {
+  const w = world();
+  const written = [];
+  const set = w.gh.setSecret;
+  w.gh.setSecret = async (env, name, value) => {
+    if (name === "POLYPHONY_OWNER_EMAIL") written.push([env, value]);
+    return set(env, name, value);
+  };
+  await runBootstrap({ ...w, log: () => {}, inputs, rotate: [] });
+  assert.deepEqual(written.sort(), [["production", NORMALISED.production], ["staging", NORMALISED.staging]]);
+});
+
+test("given an environment that already has its Subject pepper and Owner SubjectId, a re-run keeps both, writes no email, and says so", async () => {
+  const w = world();
+  await runBootstrap({ ...w, log: () => {}, inputs, rotate: [] });
+  const before = w.calls.length;
+  const kept = { staging: w.secrets.staging.POLYPHONY_SUBJECT_PEPPER, production: w.secrets.production.POLYPHONY_SUBJECT_PEPPER };
+  const lines = [];
+  await runBootstrap({ ...w, show: () => {}, log: (l) => lines.push(l), inputs, rotate: [] });
+  assert.deepEqual(w.calls.slice(before).filter((c) => c[0] !== "applySettings"), []);
+  for (const env of ["staging", "production"]) {
+    assert.equal(w.secrets[env].POLYPHONY_SUBJECT_PEPPER, kept[env]);
+    assert.match(lines.join("\n"), new RegExp(`${env}: Subject pepper and Owner SubjectId kept`));
+  }
+  assert.match(lines.join("\n"), /nothing to do/);
+});
+
+test("given the Owner email, the bootstrap derives through the derive adapter only, once per made environment, with the email as typed", async () => {
+  const w = world();
+  await runBootstrap({ ...w, log: () => {}, inputs, rotate: [] });
+  assert.deepEqual(w.derived.map((d) => d.email).sort(), [TYPED_EMAIL.production, TYPED_EMAIL.staging].sort());
+});
+
+test("security: given a half-made environment (a pepper without the variable, or the variable without a pepper), the bootstrap refuses before changing anything", async () => {
+  for (const half of [{ secrets: { staging: { POLYPHONY_SUBJECT_PEPPER: "x" } } }, { variables: { production: { POLYPHONY_OWNER_SUBJECT_ID: "p".repeat(43) } } }]) {
+    const w = world(half);
+    await assert.rejects(runBootstrap({ ...w, log: () => {}, inputs, rotate: [] }), /half-made .*nothing was changed.*--rotate subject-pepper:/);
+    assert.deepEqual(writes(w), [], JSON.stringify(half));
+    assert.deepEqual(w.derived, []);
+  }
+});
+
+test("security: given --rotate subject-pepper:<env> on a half-made environment, it remakes it only when Stephen types that environment's name", async () => {
+  const wrong = world({ secrets: { staging: { POLYPHONY_SUBJECT_PEPPER: "x" } }, typed: ["production"] });
+  await assert.rejects(runBootstrap({ ...wrong, log: () => {}, inputs, rotate: ["subject-pepper:staging"] }), /staging not confirmed; nothing was changed/);
+  assert.deepEqual(writes(wrong), []);
+  const right = world({ secrets: { staging: { POLYPHONY_SUBJECT_PEPPER: "x" } }, typed: ["staging"] });
+  await runBootstrap({ ...right, log: () => {}, inputs, rotate: ["subject-pepper:staging"] });
+  assert.ok(right.calls.some((c) => c[0] === "confirm" && /Type "staging"/.test(c[1])));
+  assert.notEqual(right.secrets.staging.POLYPHONY_SUBJECT_PEPPER, "x");
+  assert.equal(right.variables.staging.POLYPHONY_OWNER_SUBJECT_ID, subjectIdOf(parsePepper(right.secrets.staging.POLYPHONY_SUBJECT_PEPPER), NORMALISED.staging));
+});
+
+test("security: given an environment with both, --rotate subject-pepper:<env>, --rotate POLYPHONY_SUBJECT_PEPPER or --rotate POLYPHONY_OWNER_EMAIL never replaces the pepper or rewrites the Owner SubjectId", async () => {
+  for (const rotate of [["subject-pepper:staging"], ["POLYPHONY_SUBJECT_PEPPER"], ["POLYPHONY_OWNER_EMAIL"], ["POLYPHONY_OWNER_SUBJECT_ID"], ["subject-pepper:drift"]]) {
+    const w = world({ ...madeAlready(), typed: ["staging"] });
+    await assert.rejects(runBootstrap({ ...w, log: () => {}, inputs, rotate }), /refused/, rotate.join());
+    assert.deepEqual(writes(w), [], rotate.join());
+    assert.equal(w.secrets.staging.POLYPHONY_SUBJECT_PEPPER, "x");
+    assert.equal(w.variables.staging.POLYPHONY_OWNER_SUBJECT_ID, "s".repeat(43));
+  }
+});
+
+test("security: given a config that supplies a pepper or a filled Owner SubjectId, or an Owner email outside staging and production, the bootstrap refuses before changing anything", async () => {
+  const cases = [
+    { secrets: { ...ownerSecrets(), staging: { ...ownerSecrets().staging, POLYPHONY_SUBJECT_PEPPER: Buffer.alloc(32, 1).toString("base64url") } } },
+    { variables: { production: { POLYPHONY_OWNER_SUBJECT_ID: "p".repeat(43) } } },
+    { secrets: { ...ownerSecrets(), drift: { POLYPHONY_OWNER_EMAIL: "owner@example.test" } } },
+  ];
+  for (const config of cases) {
+    const w = world();
+    await assert.rejects(runBootstrap({ ...w, log: () => {}, inputs: withConfig(config), rotate: [] }), /^Error: config: /, JSON.stringify(config));
+    assert.deepEqual(writes(w), []);
+  }
+  for (const [env, problem] of [["staging", /remove it/], ["production", /makes it now/], ["drift", /staging and production only/]]) {
+    assert.ok(subjectConfigFindings(withConfig(cases[["staging", "production", "drift"].indexOf(env)]).config).problems.some((p) => problem.test(p)), env);
+  }
+});
+
+test("given an old config whose Owner SubjectId is empty, the bootstrap ignores it, says so, and derives it", async () => {
+  const w = world();
+  const lines = [];
+  await runBootstrap({ ...w, log: (l) => lines.push(l), inputs: withConfig({ variables: { staging: { POLYPHONY_OWNER_SUBJECT_ID: "" }, production: { POLYPHONY_OWNER_SUBJECT_ID: "" } } }), rotate: [] });
+  assert.match(lines.join("\n"), /staging: POLYPHONY_OWNER_SUBJECT_ID in the config is empty and ignored/);
+  assert.match(w.variables.staging.POLYPHONY_OWNER_SUBJECT_ID, /^[A-Za-z0-9_-]{43}$/);
+});
+
+test("given a fresh environment with no Owner email in the config, the bootstrap refuses naming it, before changing anything", async () => {
+  const w = world();
+  await assert.rejects(runBootstrap({ ...w, log: () => {}, inputs: withConfig({ secrets: { staging: ownerSecrets().staging } }), rotate: [] }), /production: POLYPHONY_OWNER_EMAIL is not in your config's secrets\.production/);
+  assert.deepEqual(writes(w), []);
+});
+
+test("security: given staging's and production's Owner SubjectIds come out equal (both made, or one kept and one made), the bootstrap refuses before any write", async () => {
+  const same = Buffer.alloc(32, 9).toString("base64url");
+  const both = world();
+  await assert.rejects(runBootstrap({ ...both, log: () => {}, inputs: withConfig({ secrets: { staging: { POLYPHONY_OWNER_EMAIL: "owner@example.test" }, production: { POLYPHONY_OWNER_EMAIL: "owner@example.test" } } }), randomPepper: () => same, rotate: [] }), /Owner SubjectIds are equal.*nothing was changed/);
+  assert.deepEqual(writes(both), []);
+  const id = subjectIdOf(parsePepper(same), "owner@example.test");
+  const kept = world({ secrets: { staging: { POLYPHONY_SUBJECT_PEPPER: "x" } }, variables: { staging: { POLYPHONY_OWNER_SUBJECT_ID: id } } });
+  await assert.rejects(runBootstrap({ ...kept, log: () => {}, inputs: withConfig({ secrets: { production: { POLYPHONY_OWNER_EMAIL: "Owner@example.test" } } }), randomPepper: () => same, rotate: [] }), /Owner SubjectIds are equal/);
+  assert.deepEqual(writes(kept), []);
+});
+
+test("security: given a run that makes, keeps and refuses peppers, no log line, shown text or error carries a pepper in any encoding, or the Owner email", async () => {
+  const captured = [];
+  const w = world();
+  const run = (extra = {}) => runBootstrap({ ...w, show: (t) => { w.shown.push(t); captured.push(t); }, log: (l) => captured.push(l), inputs, rotate: [], ...extra });
+  await run();
+  await run();
+  await run({ rotate: ["subject-pepper:staging"] }).catch((e) => captured.push(e.message));
+  const peppers = ["staging", "production"].map((e) => w.secrets[e].POLYPHONY_SUBJECT_PEPPER);
+  const text = captured.join("\n");
+  for (const p of peppers) for (const enc of encodings(p)) assert.ok(!text.includes(enc), "a pepper reached the output");
+  for (const e of [...Object.values(TYPED_EMAIL).map((x) => x.trim()), ...Object.values(NORMALISED)]) assert.ok(!text.toLowerCase().includes(e.toLowerCase()), "an Owner email reached the output");
+  assert.ok(!w.shown.join("\n").includes("SUBJECT_PEPPER"), "the pepper is never shown");
+});
+
+test("given each pepper state, the plan is make, keep or a refusal, and a remake needs the half-made state", () => {
+  const plan = (o) => planSubjectPepper({ env: "staging", ownerEmailGiven: true, ...o });
+  assert.deepEqual(plan({ hasPepper: false, hasSubjectId: false }), { action: "make" });
+  assert.deepEqual(plan({ hasPepper: true, hasSubjectId: true }), { action: "keep" });
+  assert.match(plan({ hasPepper: true, hasSubjectId: false }).refuse, /half-made/);
+  assert.match(plan({ hasPepper: false, hasSubjectId: true }).refuse, /half-made/);
+  assert.equal(plan({ hasPepper: true, hasSubjectId: false, remake: true }).action, "make");
+  assert.match(plan({ hasPepper: true, hasSubjectId: true, remake: true }).refuse, /orphan every Subject/);
+  assert.match(plan({ hasPepper: false, hasSubjectId: false, remake: true }).refuse, /only for a half-made/);
+  assert.match(plan({ hasPepper: false, hasSubjectId: false, ownerEmailGiven: false }).refuse, /POLYPHONY_OWNER_EMAIL is not in your config/);
+});
+
+// The real derive adapter, against a stub cargo that leaves a stub binary.
+// Both record their argv, environment and stdin into this test's scratch dir.
+function stubTools() {
+  const dir = mkdtempSync(join(tmpdir(), "subject-id-stub-"));
+  const bin = join(dir, "bin");
+  mkdirSync(bin);
+  const record = join(dir, "record.jsonl");
+  const node = process.execPath;
+  // The stub binary computes the real answer with node:crypto, so the test
+  // also checks the adapter reads what the tool writes.
+  const tool = `#!${node}
+const fs = require("node:fs"), { createHmac } = require("node:crypto");
+const input = fs.readFileSync(0, "utf8");
+fs.appendFileSync(${JSON.stringify(record)}, JSON.stringify({ who: "subject-id", argv: process.argv.slice(2), env: process.env, stdinBytes: input.length }) + "\\n");
+const { pepper, email } = JSON.parse(input);
+const e = email.trim().toLowerCase();
+process.stdout.write(JSON.stringify({ email: e, subject_id: createHmac("sha256", Buffer.from(pepper, "base64url")).update(e).digest("base64url") }) + "\\n");
+`;
+  writeFileSync(join(bin, "cargo"), `#!${node}
+const fs = require("node:fs"), path = require("node:path");
+const argv = process.argv.slice(2);
+fs.appendFileSync(${JSON.stringify(record)}, JSON.stringify({ who: "cargo", argv, env: process.env, cwd: process.cwd() }) + "\\n");
+const t = argv[argv.indexOf("--target-dir") + 1];
+fs.mkdirSync(path.join(t, "debug"), { recursive: true });
+fs.writeFileSync(path.join(t, "debug", "subject-id"), ${JSON.stringify(tool)}, { mode: 0o755 });
+`, { mode: 0o755 });
+  const read = () => readFileSync(record, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+  return { dir, bin, read };
+}
+
+test("security: given the real derive adapter, cargo builds with only PATH, HOME and the Rust tool homes and an explicit target dir, and the tool runs with an empty environment and the input on stdin only", async () => {
+  const t = stubTools();
+  const SENT = "sentinel-bootstrap-env-5d1e";
+  const parent = { PATH: `${t.bin}:/usr/bin:/bin`, HOME: t.dir, CARGO_HOME: join(t.dir, "cargo"), RUSTUP_HOME: join(t.dir, "rustup"), BOOTSTRAP_CF_TOKEN: SENT, BOOTSTRAP_AGENT_TOKEN: SENT, GH_TOKEN: SENT, GITHUB_TOKEN: SENT, CARGO_TARGET_DIR: join(t.dir, "elsewhere"), HTTPS_PROXY: "http://proxy.example.test" };
+  const derive = makeDeriver({ repo: t.dir, env: parent });
+  const pepper = Buffer.alloc(32, 3).toString("base64url");
+  const a = await derive({ pepper, email: " Owner@Example.Test " });
+  const b = await derive({ pepper, email: "other@example.test" });
+  assert.equal(a.email, "owner@example.test");
+  assert.equal(a.subject_id, subjectIdOf(parsePepper(pepper), "owner@example.test"));
+  assert.equal(b.email, "other@example.test");
+  const rec = t.read();
+  const cargo = rec.filter((r) => r.who === "cargo");
+  assert.equal(cargo.length, 1, "built once per run");
+  assert.deepEqual(cargo[0].argv, ["build", "--quiet", "--locked", "-p", "subject-id", "--target-dir", join(t.dir, "target")]);
+  assert.equal(cargo[0].cwd, t.dir);
+  const cargoEnv = Object.keys(cargo[0].env).filter((k) => !/^(PWD|SHLVL|_|OLDPWD)$/.test(k));
+  for (const k of cargoEnv) assert.ok(["PATH", "HOME", "CARGO_HOME", "RUSTUP_HOME"].includes(k), `cargo got ${k}`);
+  for (const r of rec.filter((x) => x.who === "subject-id")) {
+    assert.deepEqual(r.argv, [], "nothing in argv");
+    assert.deepEqual(Object.keys(r.env).filter((k) => !/^(PWD|SHLVL|_)$/.test(k)), [], "an empty environment");
+    assert.ok(r.stdinBytes > 0, "the input came on stdin");
+  }
+  const all = JSON.stringify(rec.map((r) => ({ argv: r.argv, env: r.env })));
+  assert.ok(!all.includes(SENT), "a token reached cargo or the tool");
+  assert.ok(!all.includes(pepper) && !all.toLowerCase().includes("owner@example.test"), "the pepper or the email in an argv or environment");
+  rmSync(t.dir, { recursive: true, force: true });
+});
+
+test("security: given the tool refuses the email, the adapter fails with the reason code only, and nothing in its error quotes the input", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "subject-id-refuse-"));
+  const pepper = Buffer.alloc(32, 4).toString("base64url");
+  const run = (cmd) => (cmd === "cargo" ? { status: 0 } : { status: 1, stdout: "", stderr: "subject-id: invalid email: non-ASCII character\n" });
+  const derive = makeDeriver({ repo: dir, env: { PATH: "/usr/bin" }, run });
+  await assert.rejects(derive({ pepper, email: "Kelvin@example.test" }), (e) => /invalid email: non-ASCII character/.test(e.message) && !e.message.includes(pepper) && !e.message.includes("elvin"));
+  const failing = makeDeriver({ repo: dir, env: { PATH: "/usr/bin" }, run: () => ({ status: 101 }) });
+  await assert.rejects(failing({ pepper, email: "owner@example.test" }), /cargo build -p subject-id failed/);
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test("given a parent environment, buildEnv keeps only PATH, HOME, CARGO_HOME and RUSTUP_HOME", () => {
+  assert.deepEqual(buildEnv({ PATH: "/p", HOME: "/h", CARGO_HOME: "/c", RUSTUP_HOME: "/r", CARGO_TARGET_DIR: "/t", BOOTSTRAP_CF_TOKEN: "t", RUSTFLAGS: "x", HTTPS_PROXY: "y" }), { PATH: "/p", HOME: "/h", CARGO_HOME: "/c", RUSTUP_HOME: "/r" });
+  assert.deepEqual(buildEnv({ PATH: "/p", HOME: "/h" }), { PATH: "/p", HOME: "/h" });
 });

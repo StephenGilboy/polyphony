@@ -33,6 +33,14 @@ RUN_ID="$(LC_ALL=C tr -dc 'a-z0-9' </dev/urandom | head -c 10 || true)"
 SENTINEL="sentinel-$RUN_ID"
 SHA_NEW="$(printf 'c%.0s' {1..40})"
 SHA_OLD="$(printf 'b%.0s' {1..40})"
+# The Subject pepper (INFRA-0006): a real-shaped one made at run time, since
+# the Owner check refuses anything else, and checked for like a sentinel.
+PEPPER="$(node -e 'process.stdout.write(require("crypto").randomBytes(32).toString("base64url"))')"
+# owner_subject <pepper> <email>: the SubjectId the deploy's check derives.
+owner_subject() {
+    node --input-type=module -e 'import { parsePepper, subjectIdOf } from "'"$DEPLOY"'/lib/subject.mjs"; process.stdout.write(subjectIdOf(parsePepper(process.argv[1]), process.argv[2]));' "$1" "$2"
+}
+OWNER_SUBJECT="$(owner_subject "$PEPPER" owner@example.net)"
 
 # A clean environment for one job: every name the job reads holds a sentinel
 # (hosts and the Owner's identity hold usable, non-secret fixture values).
@@ -50,6 +58,9 @@ job_env() {
     export POLYPHONY_LICENCE_HOLDER="Fixture Owner" POLYPHONY_CONTENT_LICENCE="Fixture licence" POLYPHONY_LICENCE_REQUEST_POINTER="Fixture pointer"
     [[ -n "${POLYPHONY_OWNER_EMAIL:-}" ]] && export POLYPHONY_OWNER_EMAIL="owner@example.net"
     [[ -n "${POLYPHONY_ACCESS_OWNER_IDENTITY:-}" ]] && export POLYPHONY_ACCESS_OWNER_IDENTITY="owner@example.net"
+    if [[ -n "${POLYPHONY_SUBJECT_PEPPER:-}" ]]; then
+        export POLYPHONY_SUBJECT_PEPPER="$PEPPER" POLYPHONY_OWNER_SUBJECT_ID="$OWNER_SUBJECT"
+    fi
     export INFRA_TOFU="$HERE/stub/tofu" STUB_DIR="$SCRATCH/stub" STUB_LOG="$SCRATCH/tofu.log"
     export NODE_OPTIONS="--import=$HERE/stub/fetch.mjs" STUB_API="$SCRATCH/api.json" STUB_API_LOG="$SCRATCH/api.log"
     export GITHUB_ACTIONS=true CI=true GITHUB_REPOSITORY=example-owner/example-repo GITHUB_SHA="$SHA_NEW" GITHUB_TOKEN="$SENTINEL-GITHUB_TOKEN"
@@ -122,12 +133,13 @@ gh_routes() {
         "$drift_state" "$runs" "$jobs" "$SHA_NEW" "$SHA_OLD" "$SHA_NEW" "$SHA_OLD" "$PAGE_RULES"
 }
 
-# no_sentinel <text...>: fails if any sentinel appears outside ::add-mask::.
+# no_sentinel <text...>: fails if any sentinel, or the Subject pepper,
+# appears outside ::add-mask::.
 no_sentinel() {
     local where
     for where in "$@"; do
-        if grep -q "$SENTINEL" < <(grep -v '^::add-mask::' <<<"$where"); then
-            show "$(grep -v '^::add-mask::' <<<"$where" | grep "$SENTINEL" | head -5)"
+        if grep -qF -e "$SENTINEL" -e "$PEPPER" < <(grep -v '^::add-mask::' <<<"$where"); then
+            show "$(grep -v '^::add-mask::' <<<"$where" | grep -F -e "$SENTINEL" -e "$PEPPER" | sed "s/$PEPPER/<the pepper>/g" | head -5)"
             fail "a secret appears in the output"
         fi
     done
@@ -135,7 +147,7 @@ no_sentinel() {
 no_sentinel_in_files() {
     local f
     for f in "$GITHUB_STEP_SUMMARY" "$GITHUB_OUTPUT"; do
-        if grep -q "$SENTINEL" "$f"; then fail "a secret appears in $(basename "$f")"; fi
+        if grep -qF -e "$SENTINEL" -e "$PEPPER" "$f"; then fail "a secret appears in $(basename "$f")"; fi
     done
 }
 
@@ -151,6 +163,7 @@ trap 'rm -rf "$SCRATCH" "$FAKEBIN"' EXIT
 cat >"$FAKEBIN/pnpm" <<'SH'
 #!/usr/bin/env bash
 printf 'cwd=%s argv=%s\n' "$PWD" "$*" >>"$FAKE_PNPM_LOG"
+[[ -n "${FAKE_PNPM_ENV:-}" ]] && env >>"$FAKE_PNPM_ENV"
 [[ " $* " == *" secret list "* ]] && printf '[]\n'
 exit 0
 SH
@@ -362,6 +375,81 @@ security_given_a_multi_line_secret_then_every_line_is_masked_before_anything_els
     no_sentinel "$out"
 }
 
+security_given_a_pepper_owner_email_or_subject_id_that_dont_agree_then_staging_and_production_refuse_before_anything_is_applied_or_deployed() {
+    local out job case other
+    other="$(node -e 'process.stdout.write(require("crypto").randomBytes(32).toString("base64url"))')"
+    for job in staging production; do
+        for case in "replaced pepper" "edited SubjectId" "changed email" "padded pepper" "short pepper" "email with capitals" "email with a space"; do
+            given "the $job job with a $case"
+            job_env "$job"
+            use_fake_pnpm
+            api "$(gh_routes)"
+            export EXPECTED_DIGEST=0000
+            case "$case" in
+                "replaced pepper") export POLYPHONY_SUBJECT_PEPPER="$other" ;;
+                "edited SubjectId") export POLYPHONY_OWNER_SUBJECT_ID="$(owner_subject "$other" owner@example.net)" ;;
+                "changed email") export POLYPHONY_OWNER_EMAIL="someone@example.net" ;;
+                "padded pepper") export POLYPHONY_SUBJECT_PEPPER="$PEPPER=" ;;
+                "short pepper") export POLYPHONY_SUBJECT_PEPPER="${PEPPER:0:42}" ;;
+                "email with capitals") export POLYPHONY_OWNER_EMAIL="Owner@example.net" ;;
+                "email with a space") export POLYPHONY_OWNER_EMAIL="owner@example.net " ;;
+            esac
+            when "$job.sh runs"
+            if out="$(run "$DEPLOY/$job.sh")"; then show "$out"; fail "it ran"; fi
+            then_ "it refuses naming the variables, before tofu, the promotion check or wrangler runs"
+            grep -q 'refusing to run: .*POLYPHONY_\(SUBJECT_PEPPER\|OWNER_EMAIL\|OWNER_SUBJECT_ID\)' <<<"$out" || { show "$out"; fail "the refusal doesn't name the variables"; }
+            [[ ! -s "$STUB_LOG" ]] || fail "tofu ran"
+            [[ ! -s "$FAKE_PNPM_LOG" ]] || fail "wrangler ran"
+            [[ ! -s "$STUB_API_LOG" ]] || fail "an API was called"
+            no_sentinel "$out"
+            if grep -qF -e "$other" -e "${PEPPER:0:42}" -e "owner@example.net" -e "someone@example.net" -e "Owner@example.net" < <(grep -v '^::add-mask::' <<<"$out"); then show "$out"; fail "a value appears in the output"; fi
+        done
+    done
+}
+
+security_given_the_staging_or_production_job_then_the_pepper_and_owner_email_are_masked_before_anything_else_runs() {
+    local out job first
+    for job in staging production; do
+        given "the $job job, whose pepper, Owner email and Owner SubjectId agree"
+        job_env "$job"
+        when "its script starts (common.sh's deploy_init)"
+        out="$(run bash -c 'source "$1"; deploy_init "$2"' _ "$DEPLOY/lib/common.sh" "$job")" || { show "$out"; fail "it refused"; }
+        then_ "the pepper and the Owner email each have a mask, the masks come first, and the check lets the job go ahead"
+        grep -qxF "::add-mask::$PEPPER" <<<"$out" || fail "the pepper isn't masked"
+        grep -qxF "::add-mask::owner@example.net" <<<"$out" || fail "the Owner email isn't masked"
+        first="$( (grep -nv '^::add-mask::' <<<"$out" || true) | head -1 | cut -d: -f1)"
+        [[ -z "$first" ]] || { show "$out"; fail "output before or between the masks"; }
+        no_sentinel "$out"
+    done
+}
+
+security_given_the_staging_and_production_deploys_then_wrangler_and_the_live_hook_never_see_the_pepper_totp_or_backup_codes() {
+    local out envlog
+    given "the staging job, with production's Owner TOTP secret and backup codes also in its environment"
+    job_env staging
+    use_fake_pnpm
+    export FAKE_PNPM_ENV="$SCRATCH/pnpm.env" POLYPHONY_OWNER_TOTP_SECRET="$SENTINEL-totp" POLYPHONY_OWNER_BACKUP_CODES="$SENTINEL-codes"
+    api "[$(echo_absent),$PAGE_RULES]"
+    when "staging.sh deploys Echo through the guard"
+    out="$(run "$DEPLOY/staging.sh")" || { show "$out"; fail "it failed"; }
+    then_ "wrangler's environment holds none of the three, by name or by value"
+    [[ -s "$FAKE_PNPM_ENV" ]] || fail "wrangler didn't run"
+    if grep -E '^(POLYPHONY_SUBJECT_PEPPER|POLYPHONY_OWNER_TOTP_SECRET|POLYPHONY_OWNER_BACKUP_CODES)=' "$FAKE_PNPM_ENV" >/dev/null; then fail "a held-back name reached wrangler"; fi
+    if grep -qF -e "$PEPPER" -e "$SENTINEL-totp" -e "$SENTINEL-codes" "$FAKE_PNPM_ENV"; then fail "a held-back value reached wrangler"; fi
+    no_sentinel "$out"
+    given "the production job's environment"
+    job_env production
+    envlog="$SCRATCH/hook.env"
+    when "cli.mjs with-workers-dev starts the live hook (here, a command that records its environment)"
+    out="$(cd "$ROOT" && run node "$DEPLOY/lib/cli.mjs" with-workers-dev -- bash -c 'env >"$1"' _ "$envlog")" || { show "$out"; fail "it failed"; }
+    then_ "the hook's environment holds none of the three"
+    [[ -s "$envlog" ]] || fail "the hook didn't run"
+    if grep -E '^(POLYPHONY_SUBJECT_PEPPER|POLYPHONY_OWNER_TOTP_SECRET|POLYPHONY_OWNER_BACKUP_CODES)=' "$envlog" >/dev/null; then fail "a held-back name reached the hook"; fi
+    if grep -qF -e "$PEPPER" -e "$SENTINEL-POLYPHONY_OWNER_TOTP_SECRET" -e "$SENTINEL-POLYPHONY_OWNER_BACKUP_CODES" "$envlog"; then fail "a held-back value reached the hook"; fi
+    grep -q '^CLOUDFLARE_API_TOKEN=' "$envlog" || fail "the hook lost the rest of the job's environment"
+    no_sentinel "$out"
+}
+
 # -------------------------------------------------------------- acceptance
 
 given_the_unit_checks_when_they_run_then_they_pass() {
@@ -524,6 +612,9 @@ scenarios=(
     security_given_a_commit_without_a_passing_staging_live_run_or_an_older_one_then_production_refuses
     security_given_a_passing_staging_live_job_outside_main_s_deploy_yml_then_production_refuses
     security_given_a_multi_line_secret_then_every_line_is_masked_before_anything_else_runs
+    security_given_a_pepper_owner_email_or_subject_id_that_dont_agree_then_staging_and_production_refuse_before_anything_is_applied_or_deployed
+    security_given_the_staging_or_production_job_then_the_pepper_and_owner_email_are_masked_before_anything_else_runs
+    security_given_the_staging_and_production_deploys_then_wrangler_and_the_live_hook_never_see_the_pepper_totp_or_backup_codes
     given_the_unit_checks_when_they_run_then_they_pass
     given_workers_when_the_staging_or_production_job_prepares_its_runner_then_it_builds_their_wasm_with_the_gate_s_own_step
     given_a_merge_to_main_when_the_staging_job_runs_then_it_applies_staging_and_says_there_are_no_workers

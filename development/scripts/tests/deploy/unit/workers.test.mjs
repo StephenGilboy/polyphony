@@ -2,7 +2,7 @@
 // commit, skipped when already live, with generated secrets put once.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, writeFileSync, existsSync, readFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, existsSync, readFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -27,7 +27,7 @@ function fakes({ tags = {}, secrets = {} } = {}) {
   return { calls, files, guard, api };
 }
 
-const manifest = readManifest({ workers: { fermata: [{ name: "SUBJECT_PEPPER", kind: "random32" }] } });
+const manifest = readManifest({ workers: { fermata: [{ name: "DUPLICATE_KEY_PEPPER", kind: "random32" }] } });
 const empty = readManifest({ workers: {} });
 
 test("given no Workers, the deploy deploys nothing and says so", async () => {
@@ -64,14 +64,14 @@ test("given a first deploy, generated secrets are put once through secret bulk, 
   const r = await deployWorkers({ components: ["fermata"], env: "staging", sha: SHA, ...f, manifest });
   const verbs = f.calls.map((c) => c.slice(1, 3).join(" "));
   assert.deepEqual(verbs, ["deploy --env", "secret bulk", "deploy --env"]);
-  assert.deepEqual(Object.keys(f.files[0]), ["SUBJECT_PEPPER"]);
+  assert.deepEqual(Object.keys(f.files[0]), ["DUPLICATE_KEY_PEPPER"]);
   assert.deepEqual(r.deployed, ["fermata"]);
   for (const [, , , file] of f.calls.filter((c) => c[2] === "bulk")) assert.equal(existsSync(file), false, "the secrets file is removed");
-  assert.ok(!r.lines.join("\n").includes(f.files[0].SUBJECT_PEPPER), "a generated value never reaches the log");
+  assert.ok(!r.lines.join("\n").includes(f.files[0].DUPLICATE_KEY_PEPPER), "a generated value never reaches the log");
 });
 
 test("given a second run with the secrets present and the tag live, nothing changes", async () => {
-  const f = fakes({ tags: { "polyphony-fermata-staging": SHA }, secrets: { fermata: ["SUBJECT_PEPPER"] } });
+  const f = fakes({ tags: { "polyphony-fermata-staging": SHA }, secrets: { fermata: ["DUPLICATE_KEY_PEPPER"] } });
   const r = await deployWorkers({ components: ["fermata"], env: "staging", sha: SHA, ...f, manifest });
   assert.deepEqual(r.deployed, []);
   assert.deepEqual(r.skipped, ["fermata"]);
@@ -195,4 +195,22 @@ test("given only staging-only Workers, production deploys nothing, calls nothing
   assert.deepEqual(r.deployed, []);
   assert.deepEqual(f.calls, []);
   assert.deepEqual(r.lines, ["motif-echo: staging-only (FU-330); not deployed to production", "no other Workers: nothing to deploy to production"]);
+});
+
+test("security (INFRA-0006): given a Worker whose row asks for the Subject pepper, the pepper reaches wrangler only in the 0600 bulk file, removed at once, and never in a line", async () => {
+  const f = fakes({ tags: {} });
+  const modes = [];
+  const guard = (c, args) => {
+    const i = args.indexOf("bulk");
+    if (i >= 0) modes.push(statSync(args[i + 1]).mode & 0o777);
+    return f.guard(c, args);
+  };
+  const pepper = Buffer.alloc(32, 7).toString("base64url");
+  const m = readManifest({ workers: { fermata: [{ name: "SUBJECT_PEPPER", kind: "subject-pepper" }] } });
+  const r = await deployWorkers({ components: ["fermata"], env: "production", sha: SHA, guard, api: f.api, manifest: m, subjectPepper: pepper });
+  assert.deepEqual(f.files, [{ SUBJECT_PEPPER: pepper }]);
+  assert.deepEqual(modes, [0o600]);
+  for (const [, , , file] of f.calls.filter((c) => c[2] === "bulk")) assert.equal(existsSync(file), false, "the secrets file is removed");
+  assert.ok(!JSON.stringify(f.calls).includes(pepper), "the pepper is in no argument");
+  assert.ok(!r.lines.join("\n").includes(pepper), "the pepper is in no line");
 });

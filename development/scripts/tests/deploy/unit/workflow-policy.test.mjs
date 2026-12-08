@@ -161,3 +161,19 @@ test("given the committed deploy and drift workflows, only the staging and produ
   }
   for (const k of Object.keys(wants)) assert.ok(k in seen, `${k} has a setup step`);
 });
+
+test("security: given the committed workflows, the Subject pepper is read only by the staging and production deploy steps, never a setup step or another job or workflow (INFRA-0006)", () => {
+  const found = [];
+  for (const f of ["deploy.yml", "drift.yml", "check.yml"]) {
+    const doc = readYaml(readFileSync(join(ROOT, ".github/workflows", f), "utf8"), f);
+    for (const [job, j] of Object.entries(doc.jobs)) {
+      assert.ok(!JSON.stringify(j.env ?? {}).includes("SUBJECT_PEPPER"), `${f} ${job}: job-level env`);
+      for (const step of j.steps ?? []) {
+        if (JSON.stringify(step).includes("SUBJECT_PEPPER")) found.push(`${f}:${job}:${step.run}:${step.env?.POLYPHONY_SUBJECT_PEPPER}`);
+      }
+    }
+  }
+  // eslint-disable-next-line no-template-curly-in-string
+  const read = "${{ secrets.POLYPHONY_SUBJECT_PEPPER }}";
+  assert.deepEqual(found.sort(), [`deploy.yml:production:development/scripts/deploy/production.sh:${read}`, `deploy.yml:staging:development/scripts/deploy/staging.sh:${read}`]);
+});

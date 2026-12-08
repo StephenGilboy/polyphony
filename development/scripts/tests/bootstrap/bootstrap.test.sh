@@ -50,8 +50,8 @@ given_the_dry_run_when_it_runs_then_it_lists_the_steps_and_touches_nothing() {
     given "bootstrap.sh --dry-run, with no network"
     when "it runs"
     out="$(env -u CI -u GITHUB_ACTIONS "$BOOT" --dry-run 2>&1)" || { show "$out"; fail "it failed"; }
-    then_ "it lists the steps, including the agent identity checks and the once-shown production TOTP"
-    for want in 'ensure bucket polyphony-tfstate-staging' 'agent' 'production TOTP' 'drift.yml'; do
+    then_ "it lists the steps, including the agent identity checks, the once-shown production TOTP and the Subject peppers (INFRA-0006)"
+    for want in 'ensure bucket polyphony-tfstate-staging' 'agent' 'production TOTP' 'drift.yml' 'Subject pepper once each' 'never shown'; do
         grep -q "$want" <<<"$out" || { show "$out"; fail "missing: $want"; }
     done
 }
