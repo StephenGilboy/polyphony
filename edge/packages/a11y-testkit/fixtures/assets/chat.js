@@ -14,6 +14,11 @@ const TOOL = "Looked up the profile";
 const ANSWER = "The fixture answers in two short paragraphs.\n\nThis is the second one, and it is complete.";
 const GAP_MS = 1000;
 const TOKEN_MS = 50;
+// The chatter defect's tokens come slower, so a real reader speaks some of
+// the growing strings (VoiceOver spoke none of them at 50 ms in one of this
+// branch's runs); four a second is still far more than the once a second
+// D-122 allows.
+const CHATTER_TOKEN_MS = 250;
 const REFILL_MS = 50;
 
 function setup(section) {
@@ -140,7 +145,8 @@ function setup(section) {
         });
       return;
     }
-    events().forEach((e, i) => setTimeout(() => play(sink, [e]), (i + 1) * TOKEN_MS));
+    const pace = mode === "every-token" ? CHATTER_TOKEN_MS : TOKEN_MS;
+    events().forEach((e, i) => setTimeout(() => play(sink, [e]), (i + 1) * pace));
   });
 }
 

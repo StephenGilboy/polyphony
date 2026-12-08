@@ -8,7 +8,7 @@
 import type { Browser, Page } from "@playwright/test";
 import { ANSWER_COMPLETE, ANSWERING, normalise } from "../announcements.ts";
 import type { Finding } from "../findings.ts";
-import { checkFormHeard, compareStops, fold, type Stop, type Walk, type WalkWhere } from "../speech.ts";
+import { checkFormHeard, compareStops, fold, matchesStop, type Stop, type Walk, type WalkWhere } from "../speech.ts";
 import type { ReaderId } from "../speech-vocab.ts";
 import { checkStream, type Heard } from "../stream.ts";
 import type { TranscriptStep } from "../transcript.ts";
@@ -102,18 +102,6 @@ async function focusAt(page: Page): Promise<number | "page" | "left"> {
   return i >= 0 ? i : "page";
 }
 
-/**
- * Makes the next Tab start from the top of the page: focus on the body (with
- * tabindex -1, which adds no stop), no selection. A reader's own cursor (NVDA
- * after Control+Home, VoiceOver after reaching the content) otherwise leaves
- * the browser's starting point on the skip link, so Tab would skip it.
- */
-function startTabFromTop(): void {
-  document.body.setAttribute("tabindex", "-1");
-  document.body.focus({ preventScroll: true });
-  window.getSelection()?.removeAllRanges();
-}
-
 /** Puts focus just before the stop `selector` (on the stop before it, or at the top), so one Tab reaches it. */
 function focusBefore(selector: string): boolean {
   const stops = (window as unknown as { __a11yStops?: HTMLElement[] }).__a11yStops ?? [];
@@ -142,10 +130,7 @@ async function runWalk(driver: ReaderDriver, page: Page, walk: Walk, expected: r
   await page.reload({ waitUntil: "load" });
   await delay(AFTER_RELOAD_MS);
   const arrival = await toContent(page);
-  if (walk === "tab") {
-    await page.evaluate(inpage.collectStops);
-    await page.evaluate(startTabFromTop);
-  }
+  if (walk === "tab") await page.evaluate(inpage.collectStops);
   const heard: string[] = [];
   for (let i = 0; i < expected.length + 2; i++) {
     const p = await driver.step(page, walk);
@@ -209,7 +194,12 @@ export async function hearWalks(driver: ReaderDriver, page: Page, where: Omit<Wa
       if (silent(heard)) throw new ReaderOutside("reader:no-focus", `${driver.vocab.label} said nothing on the ${WALK_TITLE[walk]} of ${where.page}, twice`);
     }
     const inFirst = walk === "landmarks" && !opts.stops && (await startsInFirst(page, expected[0]));
-    const findings = compareStops(expected, heard, driver.vocab, { ...where, reader: driver.id, walk }, walk === "tab" ? {} : { arrival, startsInFirst: inFirst });
+    // Tab moves on from where the reader's own cursor arrived: on the first
+    // stop (a skip link, under VoiceOver's cursor or NVDA's after
+    // Control+Home), the first Tab goes to the second. Arriving on it, then,
+    // is reaching it; otherwise the arrival is not a Tab stop.
+    const tabFromArrival = walk === "tab" && expected[0] !== undefined && matchesStop(heard[0] ?? "", expected[0], driver.vocab) !== "match" && matchesStop(arrival, expected[0], driver.vocab) === "match";
+    const findings = compareStops(expected, heard, driver.vocab, { ...where, reader: driver.id, walk }, walk === "tab" ? (tabFromArrival ? { arrival } : {}) : { arrival, startsInFirst: inFirst });
     const steps: TranscriptStep[] = [];
     if (arrival.trim() !== "") steps.push({ title: `arrival before the ${WALK_TITLE[walk]}`, phrases: [arrival] });
     steps.push({ title: WALK_TITLE[walk], phrases: heard });

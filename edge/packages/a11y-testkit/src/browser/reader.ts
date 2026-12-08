@@ -100,13 +100,37 @@ export async function startVoiceOver(): Promise<ReaderDriver> {
 
 // ------------------------------------------------------------------ NVDA
 
+/** After an NVDA key, how long the relay must be quiet before the step's speech is taken as whole. */
+const NVDA_QUIET_MS = 700;
+const NVDA_STEP_LIMIT_MS = 8_000;
+
 export async function startNvda(): Promise<ReaderDriver> {
   failStartHook();
-  const { nvda } = require("@guidepup/guidepup") as { nvda: NVDA };
+  const { nvda, NVDAKeyCodeCommands } = require("@guidepup/guidepup") as { nvda: NVDA; NVDAKeyCodeCommands: { exitFocusMode: Parameters<NVDA["perform"]>[0] } };
   const { navigateNVDAtoWebContent } = require("@guidepup/playwright/lib/navigateNVDAtoWebContent.js") as {
     navigateNVDAtoWebContent: (o: { nvda: NVDA; page: Page; applicationName: string }) => Promise<void>;
   };
   await nvda.start();
+  // Guidepup's own capture of a key's speech stops at NVDA's first chunk
+  // ("banner landmark" without the link after it), as this branch's first
+  // runs showed; the relay hears every speak message, so each step takes
+  // what the relay heard until it is quiet.
+  const relay = await listenNvda();
+  const said = async (action: () => Promise<void>): Promise<string> => {
+    relay.clear();
+    await action();
+    const start = Date.now();
+    let n = relay.heard.length;
+    let since = Date.now();
+    while (Date.now() - since < NVDA_QUIET_MS && Date.now() - start < NVDA_STEP_LIMIT_MS) {
+      await delay(100);
+      if (relay.heard.length !== n) {
+        n = relay.heard.length;
+        since = Date.now();
+      }
+    }
+    return phrases(relay.heard.map((h) => h.text));
+  };
   return {
     id: "nvda",
     vocab: VOCAB.nvda,
@@ -115,19 +139,18 @@ export async function startNvda(): Promise<ReaderDriver> {
       await page.bringToFront();
       await navigateNVDAtoWebContent({ nvda, page, applicationName: "Google Chrome" });
       // A walk starts from the top in browse mode: nothing focused (an input
-      // would keep NVDA in focus mode), then Control+Home.
+      // would keep NVDA in focus mode), out of focus mode, then Control+Home.
       await page.evaluate(() => (document.activeElement instanceof HTMLElement ? document.activeElement.blur() : undefined));
-      await nvda.press("Control+Home");
+      await nvda.perform(NVDAKeyCodeCommands.exitFocusMode, { capture: false });
       await delay(STEP_SETTLE_MS);
-      return nvda.lastSpokenPhrase();
+      return said(() => nvda.press("Control+Home"));
     },
     async step(_page, walk) {
-      await nvda.clearSpokenPhraseLog();
-      if (walk === "headings") await nvda.nextHeading();
-      else if (walk === "landmarks") await nvda.nextLandmark();
-      else await nvda.press("Tab");
-      await delay(STEP_SETTLE_MS);
-      return phrases(await nvda.spokenPhraseLog());
+      return said(async () => {
+        if (walk === "headings") await nvda.nextHeading();
+        else if (walk === "landmarks") await nvda.nextLandmark();
+        else await nvda.press("Tab");
+      });
     },
     async listen() {
       const l = await listenNvda();
@@ -138,6 +161,7 @@ export async function startNvda(): Promise<ReaderDriver> {
       };
     },
     async stop() {
+      relay.stop();
       await nvda.stop();
     },
   };
