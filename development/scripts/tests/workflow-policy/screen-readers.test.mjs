@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { ALLOWED_USES, checkScreenReaderPair, checkWorkflow, readYaml } from "../../../lib/workflow-policy.mjs";
+import { ALLOWED_USES, checkScreenReaderPair, checkWorkflow, readYaml } from "../../lib/workflow-policy.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../../../..");
 const CHECKOUT = "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1";
@@ -135,7 +135,8 @@ test("security: given issues write at the workflow level, even in a schedule-onl
 
 test("security: given issues write without one of the two exact main-only if: strings, it is refused", () => {
   for (const iff of [MAIN_SCHEDULE.replace("main", "dev"), `success() && ${MAIN_SCHEDULE}`, `!cancelled() && ${MAIN_SCHEDULE}`, `${MAIN_SCHEDULE} || true`, "always()", "github.ref == 'refs/heads/main'"]) {
-    refused(nightlyWorkflow({ report: reportJob({ iff }) }), /issues: write is allowed only/, NIGHTLY);
+    // A leading "!" needs quotes in YAML (the reader refuses it bare).
+    refused(nightlyWorkflow({ report: reportJob({ iff: iff.startsWith("!") ? JSON.stringify(iff) : iff }) }), /issues: write is allowed only/, NIGHTLY);
   }
   accepted(nightlyWorkflow({ report: reportJob({ iff: MAIN_SCHEDULE }) }), NIGHTLY);
 });

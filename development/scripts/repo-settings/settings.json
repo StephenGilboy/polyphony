@@ -24,7 +24,8 @@
     "verified_allowed": false,
     "patterns_allowed": [
       "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
-      "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce"
+      "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
+      "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9"
     ],
     "default_workflow_permissions": "read",
     "can_approve_pull_request_reviews": false,
