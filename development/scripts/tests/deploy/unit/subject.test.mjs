@@ -30,9 +30,21 @@ test("security: given each refused vector's pepper, the check refuses it, naming
   }
 });
 
+// The refused vectors' non-ASCII addresses, as given and lower-cased while
+// still non-ASCII (ó, the Cyrillic о are already lower-case, so only the
+// ASCII rule refuses them); the Kelvin sign U+212A lower-cases to ASCII "k",
+// so it is checked as given.
+const NON_ASCII = [...new Set(V.refused.filter((r) => r.refusal === "invalid email: non-ASCII character").flatMap((r) => [r.email, r.email.toLowerCase()]))].filter((e) => /[^\x00-\x7f]/.test(e));
+
+test("given the refused vectors, their non-ASCII addresses include lower-case ones and the real Kelvin sign", () => {
+  assert.ok(NON_ASCII.includes("\u00F3wner@example.test"), "ó, lower-case");
+  assert.ok(NON_ASCII.includes("\u043Ewner@example.test"), "the Cyrillic look-alike, lower-case");
+  assert.ok(NON_ASCII.includes("\u212Aelvin@example.test"), "the Kelvin sign U+212A, not ASCII K");
+});
+
 test("security: given an Owner email that isn't in its normalised form (spaces, capitals, a tab, non-ASCII), the check refuses rather than normalising it", () => {
   const a = V.accepted[0];
-  for (const email of [` ${a.normalised}`, `${a.normalised}\n`, a.normalised.toUpperCase(), "Owner@example.test", "Kelvin@example.test", "owner@b@example.test", ""]) {
+  for (const email of [` ${a.normalised}`, `${a.normalised}\n`, a.normalised.toUpperCase(), "Owner@example.test", "\u212Aelvin@example.test", "owner@b@example.test", "", ...NON_ASCII]) {
     assert.equal(isNormalisedForm(email), false, JSON.stringify(email));
     const p = ownerSubjectProblem({ pepper: a.pepper, email, subjectId: a.subject_id });
     assert.match(p, /POLYPHONY_OWNER_EMAIL is not in its normalised form/, JSON.stringify(email));

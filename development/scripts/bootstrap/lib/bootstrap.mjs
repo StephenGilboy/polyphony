@@ -167,9 +167,14 @@ export function planSubjectPepper({ env, hasPepper, hasSubjectId, remake = false
 export async function prepareSubjectPeppers({ gh, derive, confirm, inputs, rotate = [], randomPepper = () => randomBytes(32).toString("base64url") }) {
   const out = {};
   const problems = [];
+  // This step runs before the settings create the environments, and GitHub
+  // answers 404 when listing a missing environment's secrets or variables:
+  // an environment that doesn't exist yet holds neither (so: make).
+  const existing = new Set(await gh.environmentNames());
   for (const env of PEPPER_ENVIRONMENTS) {
-    const hasPepper = (await gh.secretNames(env)).includes(PEPPER);
-    const hasSubjectId = (await gh.variableNames(env)).includes(OWNER_SUBJECT);
+    const exists = existing.has(env);
+    const hasPepper = exists && (await gh.secretNames(env)).includes(PEPPER);
+    const hasSubjectId = exists && (await gh.variableNames(env)).includes(OWNER_SUBJECT);
     const typed = inputs.config?.secrets?.[env]?.[OWNER_EMAIL];
     const p = planSubjectPepper({ env, hasPepper, hasSubjectId, remake: rotate.includes(REMAKE(env)), ownerEmailGiven: typeof typed === "string" && typed.trim() !== "" });
     if (p.refuse) problems.push(p.refuse);
@@ -249,7 +254,8 @@ export function makeDeriver({ repo = REPO, env = process.env, run = spawnSync } 
 }
 
 /**
- * gh, cf: adapters (see the fakes in the bootstrap suite); state(): runs
+ * gh, cf: adapters (see the fakes in the bootstrap suite; gh.environmentNames()
+ * lists the environments that exist, since the settings create them later); state(): runs
  * INFRA-0002's state bootstrap; show(text): shows a secret once; derive({ pepper,
  * email }) -> { email, subject_id } (makeDeriver); confirm(prompt) -> what
  * Stephen typed; inputs:
@@ -388,6 +394,7 @@ function realGh({ repo, agent, agentToken }) {
         if (res.status !== 204) throw new Error(`the agent account couldn't accept the invitation (${res.status})`);
       }
     },
+    environmentNames: async () => (ghJson(["api", `repos/${repo}/environments?per_page=100`]).environments ?? []).map((e) => e.name),
     reviewersByEnv: async () => {
       const out = {};
       for (const e of ghJson(["api", `repos/${repo}/environments`]).environments ?? []) {

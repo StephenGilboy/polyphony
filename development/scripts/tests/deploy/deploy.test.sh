@@ -165,6 +165,13 @@ cat >"$FAKEBIN/pnpm" <<'SH'
 printf 'cwd=%s argv=%s\n' "$PWD" "$*" >>"$FAKE_PNPM_LOG"
 [[ -n "${FAKE_PNPM_ENV:-}" ]] && env >>"$FAKE_PNPM_ENV"
 [[ " $* " == *" secret list "* ]] && printf '[]\n'
+# `secret bulk <file>`: when asked, keep the file's path, mode and contents
+# (in the scratch dir only, never printed) so a scenario can check them.
+if [[ " $* " == *" secret bulk "* && -n "${FAKE_PNPM_BULK:-}" ]]; then
+    args=("$@")
+    for i in "${!args[@]}"; do [[ "${args[$i]}" == bulk ]] && f="${args[$((i + 1))]}"; done
+    { printf 'file=%s mode=%s\n' "$f" "$(stat -c %a "$f")"; cat "$f"; printf '\n'; } >>"$FAKE_PNPM_BULK"
+fi
 exit 0
 SH
 chmod +x "$FAKEBIN/pnpm"
@@ -192,6 +199,18 @@ repo_without_workers() {
     (cd "$ROOT" && git ls-files -z --cached --others --exclude-standard --deduplicate | grep -zv '^edge/workers/' | while IFS= read -r -d '' f; do [[ -e "$f" ]] && printf '%s\0' "$f"; done | tar -cf - --null -T -) | tar -xf - -C "$copy"
     printf '{\n  "workers": []\n}\n' >"$copy/development/scripts/deploy/staging-only.json"
     printf '{\n  "workers": []\n}\n' >"$copy/development/scripts/deploy/held.json"
+    printf '%s\n' "$copy"
+}
+
+# repo_with_pepper_row: a copy of this working tree (Workers included) whose
+# secrets manifest gives Echo a subject-pepper row, so the staging job's
+# Worker step must hand it the pepper; prints its root. Nothing is pushed.
+repo_with_pepper_row() {
+    local copy="$SCRATCH/repo-pepper"
+    rm -rf "$copy"
+    mkdir -p "$copy"
+    (cd "$ROOT" && git ls-files -z --cached --others --exclude-standard --deduplicate | while IFS= read -r -d '' f; do [[ -e "$f" ]] && printf '%s\0' "$f"; done | tar -cf - --null -T -) | tar -xf - -C "$copy"
+    printf '{\n  "workers": { "motif-echo": [{ "name": "SUBJECT_PEPPER", "kind": "subject-pepper" }] }\n}\n' >"$copy/development/scripts/deploy/secrets.json"
     printf '%s\n' "$copy"
 }
 
@@ -427,7 +446,7 @@ security_given_the_staging_or_production_job_then_the_pepper_and_owner_email_are
 }
 
 security_given_the_staging_and_production_deploys_then_wrangler_and_the_live_hook_never_see_the_pepper_totp_or_backup_codes() {
-    local out envlog
+    local out envlog repo bulk
     given "the staging job, with production's Owner TOTP secret and backup codes also in its environment"
     job_env staging
     use_fake_pnpm
@@ -440,6 +459,29 @@ security_given_the_staging_and_production_deploys_then_wrangler_and_the_live_hoo
     if grep -E '^(POLYPHONY_SUBJECT_PEPPER|POLYPHONY_OWNER_TOTP_SECRET|POLYPHONY_OWNER_BACKUP_CODES)=' "$FAKE_PNPM_ENV" >/dev/null; then fail "a held-back name reached wrangler"; fi
     if grep -qF -e "$PEPPER" -e "$SENTINEL-totp" -e "$SENTINEL-codes" "$FAKE_PNPM_ENV"; then fail "a held-back value reached wrangler"; fi
     no_sentinel "$out"
+    given "the staging job again, where Echo's secrets manifest has a subject-pepper row"
+    repo="$(repo_with_pepper_row)"
+    job_env staging
+    use_fake_pnpm
+    export FAKE_PNPM_ENV="$SCRATCH/pnpm-pepper.env" FAKE_PNPM_BULK="$SCRATCH/pnpm-bulk.log"
+    : >"$FAKE_PNPM_ENV"
+    : >"$FAKE_PNPM_BULK"
+    api "[$(echo_absent),$PAGE_RULES]"
+    when "staging.sh deploys Echo"
+    out="$(run "$repo/development/scripts/deploy/staging.sh")" || { show "$out"; fail "it failed"; }
+    then_ "the CLI hands the pepper to the Worker step: wrangler's secret bulk file held it, was mode 0600 and is gone"
+    [[ "$(grep -c '^file=' "$FAKE_PNPM_BULK")" == 1 ]] || fail "expected one secret bulk call"
+    grep -qF "\"SUBJECT_PEPPER\":\"$PEPPER\"" "$FAKE_PNPM_BULK" || fail "the bulk file didn't carry the environment's pepper"
+    grep -q '^file=.* mode=600$' "$FAKE_PNPM_BULK" || fail "the bulk file wasn't mode 0600"
+    bulk="$(sed -n 's/^file=\(.*\) mode=.*$/\1/p' "$FAKE_PNPM_BULK")"
+    [[ ! -e "$bulk" && ! -e "$(dirname "$bulk")" ]] || fail "the bulk file is still there"
+    grep -q "motif-echo: deployed ${SHA_NEW:0:12}; generated SUBJECT_PEPPER" <<<"$out" || fail "doesn't say it generated SUBJECT_PEPPER"
+    then_ "and still never through wrangler's environment, its arguments or the output"
+    [[ -s "$FAKE_PNPM_ENV" ]] || fail "wrangler didn't run"
+    if grep -E '^POLYPHONY_SUBJECT_PEPPER=' "$FAKE_PNPM_ENV" >/dev/null; then fail "the pepper's name reached wrangler"; fi
+    if grep -qF "$PEPPER" "$FAKE_PNPM_ENV" "$FAKE_PNPM_LOG"; then fail "the pepper reached wrangler's environment or arguments"; fi
+    no_sentinel "$out"
+    unset FAKE_PNPM_BULK
     given "the production job's environment"
     job_env production
     envlog="$SCRATCH/hook.env"

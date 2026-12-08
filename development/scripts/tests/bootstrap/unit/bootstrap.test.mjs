@@ -51,17 +51,31 @@ test("security: given the agent with maintain or admin, as a reviewer, or with a
 // A fake world: GitHub secrets and variables by environment, Cloudflare
 // tokens by name, and a derive adapter computing D-207 with node:crypto (a
 // stand-in for the subject-id tool: it trims and lower-cases ASCII only).
+// Like GitHub, an environment exists only once applySettings has created it
+// (or it was given with secrets or variables): listing a missing one's
+// secrets or variables fails as `gh` does on its 404.
 function world({ secrets = {}, variables = {}, tokens = {}, agent = "agent-login", drift = "active", deploymentsWrite = false, typed = [] } = {}) {
   const calls = [];
   const shown = [];
   const derived = [];
+  const environments = new Set([...Object.keys(secrets), ...Object.keys(variables)].filter((e) => e !== "repo"));
+  const mustExist = (env, what) => {
+    if (env && !environments.has(env)) throw new Error(`gh ${what} list --env ${env} failed (HTTP 404: Not Found)`);
+  };
   const gh = {
-    secretNames: async (env) => Object.keys(secrets[env] ?? {}),
+    environmentNames: async () => [...environments],
+    secretNames: async (env) => {
+      mustExist(env, "secret");
+      return Object.keys(secrets[env] ?? {});
+    },
     setSecret: async (env, name, value) => {
       calls.push(["setSecret", env, name]);
       (secrets[env] ??= {})[name] = value;
     },
-    variableNames: async (env) => Object.keys(variables[env ?? "repo"] ?? {}),
+    variableNames: async (env) => {
+      mustExist(env, "variable");
+      return Object.keys(variables[env ?? "repo"] ?? {});
+    },
     variableGet: async (env, name) => variables[env]?.[name],
     setVariable: async (env, name, value) => {
       calls.push(["setVariable", env, name]);
@@ -73,7 +87,10 @@ function world({ secrets = {}, variables = {}, tokens = {}, agent = "agent-login
     agentTokenIsAdmin: async () => false,
     agentTokenWritesDeployments: async () => deploymentsWrite,
     workflowState: async () => drift,
-    applySettings: async (d) => calls.push(["applySettings", d.environments.production.prevent_self_review]),
+    applySettings: async (d) => {
+      calls.push(["applySettings", d.environments.production.prevent_self_review]);
+      for (const env of Object.keys(d.environments)) environments.add(env);
+    },
     inviteAgent: async () => calls.push(["inviteAgent"]),
   };
   const cf = {
@@ -236,6 +253,25 @@ test("security: given a fresh run, the Owner email is written only once per envi
   };
   await runBootstrap({ ...w, log: () => {}, inputs, rotate: [] });
   assert.deepEqual(written.sort(), [["production", NORMALISED.production], ["staging", NORMALISED.staging]]);
+});
+
+test("given a fresh repo where staging and production don't exist yet (listing their secrets 404s until the settings create them), the first run makes both peppers", async () => {
+  const w = world();
+  assert.equal((await w.gh.environmentNames()).length, 0, "a fresh repo has no environments");
+  await assert.rejects(w.gh.secretNames("staging"), /404/, "the fake answers like gh on a missing environment");
+  await runBootstrap({ ...w, log: () => {}, inputs, rotate: [] });
+  for (const env of ["staging", "production"]) {
+    assert.ok(parsePepper(w.secrets[env].POLYPHONY_SUBJECT_PEPPER), `${env}: pepper made`);
+    assert.equal(w.variables[env].POLYPHONY_OWNER_SUBJECT_ID, subjectIdOf(parsePepper(w.secrets[env].POLYPHONY_SUBJECT_PEPPER), NORMALISED[env]), `${env}: derived`);
+  }
+});
+
+test("security: given a fresh repo with no Owner email for production, the bootstrap refuses before any setting, environment or secret is written", async () => {
+  const w = world();
+  const config = { variables: {}, secrets: { staging: { POLYPHONY_OWNER_EMAIL: TYPED_EMAIL.staging } } };
+  await assert.rejects(runBootstrap({ ...w, log: () => {}, inputs: { ...inputs, config }, rotate: [] }), /production: POLYPHONY_OWNER_EMAIL is not in your config/);
+  assert.deepEqual(writes(w), [], "nothing written, no environment created");
+  assert.equal((await w.gh.environmentNames()).length, 0);
 });
 
 test("given an environment that already has its Subject pepper and Owner SubjectId, a re-run keeps both, writes no email, and says so", async () => {
