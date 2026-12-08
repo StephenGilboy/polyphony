@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # The gate (PLAT-0002, D-21): one command decides whether a change may merge.
-# Runs the same on a laptop and in CI, from the repo's pins. Only the fetch
-# and tools steps use the network; every later step, suites included, runs
-# offline (CI runs them in a network namespace with no network).
+# Runs the same on a laptop and in CI, from the repo's pins. Only the fetch,
+# tools and browsers steps use the network; every later step, suites
+# included, runs offline (CI runs them in a network namespace with no network).
 #
 # Usage: check.sh [--fast] [--after-fetch] [--only <step>]... [--list]
 #   --fast         skip doc and wasm32
-#   --after-fetch  skip fetch and tools (CI runs these first, then the rest
-#                  of the gate with no network at all)
+#   --after-fetch  skip the network steps, fetch, tools and browsers (CI runs
+#                  these first, then the rest of the gate with no network)
 #   --only <step>  run only the named step(s), in gate order (repeatable)
 #   --list         print the steps that would run, one per line, and exit
 #
@@ -33,9 +33,9 @@ source "$ROOT/development/scripts/lib/tools.sh"
 # shellcheck source=development/scripts/lib/lanes.sh
 source "$ROOT/development/scripts/lib/lanes.sh"
 
-STEPS=(pins fetch tools backlog fmt clippy test doc wasm32 edge-wasm edge-scripts edge-typecheck edge-gen edge-lint edge-test a11y workflows shellcheck infra secrets suites)
+STEPS=(pins fetch tools browsers backlog fmt clippy test doc wasm32 edge-wasm edge-scripts edge-typecheck edge-gen edge-lint edge-test a11y workflows shellcheck infra secrets suites)
 FAST_SKIPS=(doc wasm32)
-NETWORK_STEPS=(fetch tools)
+NETWORK_STEPS=(fetch tools browsers)
 BIN="$ROOT/target/gate/bin"
 
 fast=0
@@ -139,10 +139,12 @@ PY
     done
 }
 
-step_tools() {
-    fetch_tools "$ROOT"
-    fetch_browsers "$ROOT"
-}
+step_tools() { fetch_tools "$ROOT"; }
+
+# The browsers the a11y step uses (and, in CI, their OS libraries), a step
+# of its own so CI's gate job, which doesn't run a11y, never fetches them
+# (PLAT-0008). The a11y step still checks them before use.
+step_browsers() { fetch_browsers "$ROOT"; }
 
 # The backlog lint (PLAT-0003): stories, plans and the generated table in
 # readiness.md. Offline, stdlib only, before anything slow.
