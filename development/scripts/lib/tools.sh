@@ -361,9 +361,32 @@ browsers_current_plan() {
 }
 
 # fetch_browsers <repo-root>: the tools step's part. Run after fetch_tools.
+# D-127: on a pull request (GATE_A11Y_BASE set to its base commit) the
+# browser step runs only when something it can see changed: any edge code
+# (pages, views, shared packages, the testkit, the lockfile), the Node pin,
+# the pinned pnpm, or the gate's own a11y plumbing. Without GATE_A11Y_BASE (main, a laptop)
+# it always runs, and so does a PR whose base can't be read (fail safe).
+# Prints why; returns 0 when needed, 1 when not.
+A11Y_SCOPE_RE='^(edge/|\.node-version$|development/scripts/check\.sh$|development/scripts/lib/tools\.sh$|development/scripts/lib/browsers\.table$|development/scripts/lib/bootstrap/|\.github/workflows/check\.yml$)'
+a11y_needed() {
+    local root="$1" base="${GATE_A11Y_BASE:-}" changed hit
+    [[ -n "$base" ]] || { echo "  a11y: no pull-request base, so it runs (D-127)"; return 0; }
+    if ! changed="$(git -C "$root" diff --name-only --no-renames "$base...HEAD" 2>/dev/null)"; then
+        echo "  a11y: can't diff against $base, so it runs (D-127)"
+        return 0
+    fi
+    if hit="$(grep -E -m1 "$A11Y_SCOPE_RE" <<<"$changed")"; then
+        echo "  a11y: $hit changed since $base, so it runs (D-127)"
+        return 0
+    fi
+    echo "  a11y: skipped, no edge code or a11y plumbing changed since $base (D-127; main runs it on merge)"
+    return 1
+}
+
 fetch_browsers() {
     local root="$1" dl trees out
     [[ -f "$root/$A11Y_TESTKIT/package.json" ]] || { echo "  no a11y testkit: no browsers to fetch"; return 0; }
+    a11y_needed "$root" || return 0
     read -r dl trees <<<"$(browsers_dirs "$root")"
     mkdir -p "$dl" "$trees"
     browsers_current_plan "$root" || return 1
