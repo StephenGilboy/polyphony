@@ -9,7 +9,7 @@ import { type Result, acceptPost, acceptResponse, checkNote, latestPage, latestQ
 import { describe, expect, it } from "vitest";
 import * as raw from "../wasm/fugue_wasm.js";
 import { CHAT_SENDER, CONSTRUCTIVE, FIRST_POST, NOTE_TEXT, NOW, OPEN_FACTS, SAFE, VERIFIED_KEY, noteEntry, responseText } from "./fixtures/fugue";
-import { errorOf, value, world } from "./helpers";
+import { errorOf, noteRows, value, world } from "./helpers";
 
 let internals = 0;
 
@@ -39,7 +39,7 @@ describe("security: a reset of the real WASM module", () => {
     expect(accepted.sender_key.startsWith("v1:chat:")).toBe(true);
     // Gate and query handles not yet used still work.
     expect(value(moderate(gate, VERIFIED_KEY, SAFE, CONSTRUCTIVE)).disposition).toBe("collected");
-    expect(value(latestPage(q.query, [noteEntry(1)], w.index)).body.items).toHaveLength(1);
+    expect(value(latestPage(q.query, [noteEntry(1)], w.index, [], await noteRows(1))).body.items).toHaveLength(1);
   });
 
   it("gives MalformedInput, never a stale answer, for a gate or query handle whose call trapped", async () => {
@@ -53,8 +53,8 @@ describe("security: a reset of the real WASM module", () => {
     answersOrInternal(moderate(gate, VERIFIED_KEY, SAFE, CONSTRUCTIVE), (d) => expect(d.disposition).toBe("collected"));
     expect(errorOf(moderate(gate, VERIFIED_KEY, SAFE, CONSTRUCTIVE))).toEqual({ type: "MalformedInput" });
     raw.__wbg_reset_state();
-    answersOrInternal(latestPage(q.query, [noteEntry(1)], w.index), (p) => expect(p.body.items).toHaveLength(1));
-    expect(errorOf(latestPage(q.query, [noteEntry(1)], w.index))).toEqual({ type: "MalformedInput" });
+    answersOrInternal(latestPage(q.query, [noteEntry(1)], w.index, [], await noteRows(1)), (p) => expect(p.body.items).toHaveLength(1));
+    expect(errorOf(latestPage(q.query, [noteEntry(1)], w.index, [], await noteRows(1)))).toEqual({ type: "MalformedInput" });
   });
 
   it("reset the package's own module instance: the glue refused a stale handle at least once", () => {

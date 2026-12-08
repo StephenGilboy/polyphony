@@ -13,13 +13,16 @@
 //   length before they are stringified. Over a cap, the answer is Rust's own
 //   (`oversized`), except a model output or a cursor, which is passed as
 //   missing, as the core treats one.
-// - Handles (FugueConfig, PostIndex, FugueKeys, and the single-use
+// - Handles (FugueConfig, IndexVerifyingKeys, PostIndex, FugueKeys, and the single-use
 //   LatestQuery and ModerationGate) are frozen plain objects from
 //   module-private factories; their state lives in module-private WeakMaps,
 //   and the brand check is membership there. There is no class or
 //   constructor to reach, and a copy, spread, Object.create or Proxy of one
 //   isn't in the map. Values come back deep-frozen.
 // - `now` is a parameter, in Unix seconds: read it once per request.
+// - A signed Post index (FUG-0003) is split in Rust, its signature checked
+//   by Web Crypto with a key imported from the bytes Rust accepted, and only
+//   then accepted in Rust (D-25), as Counterpoint's verifyClaims does.
 //
 // src/ also runs under Node's type stripping (the `node` entry): erasable
 // syntax only, `.ts` extensions on relative imports.
@@ -36,12 +39,15 @@ import type { FeedEntries } from "./generated/feed_entries.ts";
 import type { FloodStateWire } from "./generated/flood_state_wire.ts";
 import type { FloodStep } from "./generated/flood_step.ts";
 import type { IndexEntry } from "./generated/index_entry.ts";
+import type { IndexedNoteWire } from "./generated/indexed_notes.ts";
+import type { IndexKeysStatus } from "./generated/index_keys_status.ts";
 import type { LatestAnswer } from "./generated/latest.ts";
 import type { LimitAnswer } from "./generated/limit_answer.ts";
 import type { Limits } from "./generated/limits.ts";
 import type { LoggedWire } from "./generated/logged_pairs.ts";
 import type { NotFoundAnswer } from "./generated/not_found.ts";
 import type { Note } from "./generated/note.ts";
+import type { NoteStateWire } from "./generated/note_states.ts";
 import type { CountsWire } from "./generated/counts_wire.ts";
 import type { FeedEntryWire } from "./generated/page_wire.ts";
 import type { PageQuery } from "./generated/page_query.ts";
@@ -54,19 +60,25 @@ import type { ReactionChange } from "./generated/reaction_change.ts";
 import type { ReactionTallies } from "./generated/reaction_tallies.ts";
 import type { Retention } from "./generated/retention.ts";
 import type { RetentionFactsWire } from "./generated/retention_facts_wire.ts";
+import type { SearchAnswer, SearchItem, SearchPage } from "./generated/search.ts";
+import type { SearchHitWire } from "./generated/search_hits.ts";
+import type { SearchSync } from "./generated/search_sync.ts";
 import type { SenderWire } from "./generated/sender_wire.ts";
+import type { SplitIndex } from "./generated/split_index.ts";
+import type { StoredPostWire } from "./generated/stored_posts.ts";
 import type { TailWire } from "./generated/tail_wire.ts";
 import type { TallyCountsWire } from "./generated/tally_counts_wire.ts";
 import type { TextMarkdowns } from "./generated/text_markdowns.ts";
 import type { UnpublishedEntry } from "./generated/unpublished_entry.ts";
 import type { VoteChange } from "./generated/vote_change.ts";
-import { type BindingError, type Live, MALFORMED, type Result, Runtime, fail, ok } from "./runtime.ts";
+import { type BindingError, INTERNAL, type Live, MALFORMED, type Result, Runtime, fail, ok } from "./runtime.ts";
 
 export type { AcceptedResponse, AnswersWire, AppendWire, CountsWire, CursorKeysWire, Decision, FactsWire, FeaturedAnswer, FeaturedResponse };
 export type { FeedEntries, FeedEntryWire, FloodStateWire, FloodStep, IndexEntry, LatestAnswer, LimitAnswer, Limits, LoggedWire };
 export type { Note, NotFoundAnswer, PageQuery, PollTallies, Post, PostIndexJson, PublicNoteAnswer, PublicPostAnswer, ReactionChange };
 export type { ReactionTallies, Retention, RetentionFactsWire, SenderWire, TailWire, TallyCountsWire, TextMarkdowns, UnpublishedEntry };
 export type { VoteChange, AcknowledgementAnswer, GeneratedAcknowledgement };
+export type { IndexedNoteWire, NoteStateWire, SearchAnswer, SearchHitWire, SearchItem, SearchPage, SearchSync, StoredPostWire };
 export type { BindingError, Result } from "./runtime.ts";
 
 const rt = new Runtime(raw);
@@ -79,6 +91,7 @@ export type PushToFeed = "push" | "dont_push" | "use_default";
 export type Confirmation = "person_confirmed" | "chat_send_card" | "unconfirmed";
 
 declare const configBrand: unique symbol;
+declare const indexKeysBrand: unique symbol;
 declare const indexBrand: unique symbol;
 declare const keysBrand: unique symbol;
 declare const queryBrand: unique symbol;
@@ -86,7 +99,9 @@ declare const gateBrand: unique symbol;
 
 /** A Fugue config the core checked (`loadConfig`). */
 export type FugueConfig = { readonly [configBrand]: true };
-/** A Post index the core accepted (`acceptVerifiedPostIndex`), with its JSON. */
+/** The keys a signed Post index may be signed with (`createIndexVerifyingKeys`). */
+export type IndexVerifyingKeys = { kids(): string[]; readonly [indexKeysBrand]: true };
+/** A signed Post index verified and accepted (`verifyPostIndex`), with its JSON. */
 export type PostIndex = { readonly index: PostIndexJson; readonly [indexBrand]: true };
 /** Fugue's two keys (`createKeys`). Neither can be read back. */
 export type FugueKeys = { readonly [keysBrand]: true };
@@ -176,20 +191,124 @@ export function loadConfig(text: string): Result<FugueConfig> {
   return ok(o);
 }
 
+// ----------------------------------------------------- the signed index
+
+type IndexKeysState = { readonly live: Live<raw.IndexKeys>; readonly byKid: ReadonlyMap<string, CryptoKey> };
+const indexKeySets = new WeakMap<object, IndexKeysState>();
+const encoder = new TextEncoder();
+
+/** Unpadded base64url of `bytes`. */
+function base64url(bytes: Uint8Array): string {
+  let s = "";
+  for (const b of bytes) s += String.fromCharCode(b);
+  return btoa(s).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
+}
+
 /**
- * Accepts a Post index's text, which the shell **must already have verified**
- * against the signing key (D-112: the signature envelope is FUG-0003's and
- * FUG-0004's until FU-355 moves it here), for `environment`.
+ * The keys a signed Post index may be signed with, once per isolate: the
+ * core's `IndexVerifyingKeys::from_pairs` judges them (an empty set, a
+ * repeated kid or key, and a weak, small-order or non-canonical key are
+ * refused, and then none is imported); each accepted key is imported into
+ * Web Crypto from the same bytes, non-extractable, for verify only.
  */
-export function acceptVerifiedPostIndex(verifiedText: string, environment: Environment): Result<PostIndex> {
-  const problem = firstProblem(rt.check(verifiedText, "Index", "text"), rt.check(environment, "Index", "environment"));
+export async function createIndexVerifyingKeys(keys: readonly { kid: string; publicKey: Uint8Array }[]): Promise<Result<IndexVerifyingKeys>> {
+  const copy = list(keys, "IndexKeys", "keys");
+  if (!copy.ok) return copy;
+  const pairs: { kid: string; bytes: Uint8Array<ArrayBuffer> }[] = [];
+  for (const k of copy.value) {
+    const { kid, publicKey } = (k ?? {}) as { kid?: unknown; publicKey?: unknown };
+    if (typeof kid !== "string" || !kid.isWellFormed() || !(publicKey instanceof Uint8Array) || publicKey.length !== 32) return fail(MALFORMED);
+    pairs.push({ kid, bytes: new Uint8Array(publicKey) });
+  }
+  const text = wire(
+    pairs.map((p) => ({ kid: p.kid, key: base64url(p.bytes) })),
+    "IndexKeys",
+    "keys",
+  );
+  if (!text.ok) return text;
+  const keysText = text.value;
+  const live = rt.live(() => new raw.IndexKeys(keysText));
+  const status = rt.call<IndexKeysStatus>(() => live.get().status());
+  if (!status.ok) return status;
+  const byKid = new Map<string, CryptoKey>();
+  for (const kid of status.value.kids) {
+    const pair = pairs.find((p) => p.kid === kid);
+    if (pair === undefined) return fail(INTERNAL);
+    try {
+      byKid.set(kid, await crypto.subtle.importKey("raw", pair.bytes, "Ed25519", false, ["verify"]));
+    } catch {
+      return fail(INTERNAL);
+    }
+  }
+  const state: IndexKeysState = Object.freeze({ live, byKid });
+  const o = Object.freeze({ kids: (): string[] => [...byKid.keys()] }) as IndexVerifyingKeys;
+  indexKeySets.set(o, state);
+  return ok(o);
+}
+
+/** The core's refusal for a signature Web Crypto didn't accept. */
+const BAD_SIGNATURE: BindingError = Object.freeze({
+  type: "Refused",
+  detail: { problems: [{ path: "$", rule: "bad_signature" }] },
+}) as BindingError;
+
+/** A generation floor as the core takes it: 0 for none yet. */
+function isFloor(x: unknown): x is number {
+  return isCount(x);
+}
+
+/**
+ * The Post index signed in `signedText`, for `environment`, at generation
+ * at least `floor` (the highest accepted anywhere; 0 for none yet). Rust
+ * splits it, Web Crypto checks the signature with the key its kid names, and
+ * only then Rust runs every other check. A handle comes back only when both
+ * halves pass.
+ */
+export async function verifyPostIndex(signedText: string, keys: IndexVerifyingKeys, environment: Environment, floor: number): Promise<Result<PostIndex>> {
+  const k = stateOf(indexKeySets, keys);
+  if (k === undefined || !isFloor(floor)) return fail(MALFORMED);
+  const problem = firstProblem(
+    rt.check(signedText, "split_signed_index", "text"),
+    rt.check(signedText, "accept_signed_index", "text"),
+    rt.check(environment, "accept_signed_index", "environment"),
+  );
   if (problem) return fail(problem);
-  const live = rt.live(() => new raw.Index(verifiedText, environment));
+  const parts = rt.call<SplitIndex>(() => raw.split_signed_index(signedText));
+  if (!parts.ok) return parts;
+  const accept = () => raw.accept_signed_index(k.live.get(), signedText, environment, floor);
+  const cryptoKey = k.byKid.get(parts.value.kid);
+  if (cryptoKey === undefined) {
+    // The core names the refusal (unknown_key); were it ever to accept a
+    // kid Web Crypto has no key for, the call fails closed.
+    const r = rt.call<PostIndexJson>(() => accept().status());
+    return r.ok ? fail(INTERNAL) : r;
+  }
+  let good: boolean;
+  try {
+    // The signed bytes are the text's ASCII prefix the split named.
+    const input = encoder.encode(signedText.slice(0, parts.value.input_len));
+    good = await crypto.subtle.verify("Ed25519", cryptoKey, Uint8Array.from(parts.value.signature), input);
+  } catch {
+    return fail(INTERNAL);
+  }
+  if (!good) return fail(BAD_SIGNATURE);
+  const live = rt.live(accept);
   const r = rt.call<PostIndexJson>(() => live.get().status());
   if (!r.ok) return r;
   const o = Object.freeze({ index: r.value }) as PostIndex;
   indexes.set(o, live);
   return ok(o);
+}
+
+/**
+ * Whether an index this isolate already holds is still at least `floor`,
+ * the highest generation accepted anywhere (0 for none yet): `null`, or the
+ * core's `index_went_back`. Run it on every call that serves a cached index.
+ */
+export function indexAtLeast(index: PostIndex, floor: number): Result<null> {
+  const i = stateOf(indexes, index);
+  if (i === undefined || !isFloor(floor)) return fail(MALFORMED);
+  return rt.call(() => raw.index_at_least(i.get(), floor));
 }
 
 type CursorKey = { kid: string; secret: string };
@@ -398,12 +517,88 @@ export function latestQuery(
   return ok(Object.freeze({ range: r.value.range, limit: r.value.limit, restarted: r.value.restarted, query }));
 }
 
+/** A Post's stored text, for the Post the index lists under `slug`. */
+export type PostText = { readonly slug: string; readonly text: string };
+/** A `notes` row as stored: its id, its body (the Note's JSON text), the SHA-256 stored with it, and whether it is published. */
+export type NoteRow = { readonly id: string; readonly body: string; readonly body_sha256: string; readonly published: boolean };
+
+/**
+ * The texts one page needs, in a handle used only inside this module: each
+ * Post re-accepted against the index (a version it doesn't list is the
+ * core's refusal, and nothing is made), each Note row kept for the core to
+ * check against its hash. Freed by the caller.
+ */
+function pageTexts(index: Live<raw.Index> | undefined, posts: unknown, notes: unknown): Result<raw.PageTexts> {
+  if (!Array.isArray(posts) || !Array.isArray(notes)) return fail(MALFORMED);
+  const p = Array.prototype.slice.call(posts) as unknown[];
+  const n = Array.prototype.slice.call(notes) as unknown[];
+  if (p.length !== posts.length || n.length !== notes.length) return fail(MALFORMED);
+  if (index === undefined && p.length > 0) return fail(MALFORMED);
+  for (const x of p) {
+    const { slug, text } = (x ?? {}) as { slug?: unknown; text?: unknown };
+    const problem = firstProblem(rt.check(slug, "page_texts_add_post", "slug"), rt.check(text, "page_texts_add_post", "text"));
+    if (problem) return fail(problem);
+  }
+  for (const x of n) {
+    const { id, body, body_sha256, published } = (x ?? {}) as { id?: unknown; body?: unknown; body_sha256?: unknown; published?: unknown };
+    if (typeof published !== "boolean") return fail(MALFORMED);
+    const problem = firstProblem(
+      rt.check(id, "page_texts_add_note", "id"),
+      rt.check(body, "page_texts_add_note", "body"),
+      rt.check(body_sha256, "page_texts_add_note", "body_sha256"),
+    );
+    if (problem) return fail(problem);
+  }
+  // Made inside rt.call, so a trap resets the module as any call's does.
+  let texts: raw.PageTexts | undefined;
+  const made = rt.call<null>(() => {
+    texts = index === undefined ? raw.page_texts_without_index() : raw.page_texts(index.get());
+    return '{"ok":true,"value":null}';
+  });
+  if (!made.ok || texts === undefined) return made.ok ? fail(INTERNAL) : made;
+  const t = texts;
+  for (const x of p as PostText[]) {
+    const r = rt.call<null>(() => raw.page_texts_add_post(t, x.slug, x.text));
+    if (!r.ok) {
+      free(t);
+      return r;
+    }
+  }
+  for (const x of n as NoteRow[]) {
+    const r = rt.call<null>(() => raw.page_texts_add_note(t, x.id, x.body, x.body_sha256, x.published));
+    if (!r.ok) {
+      free(t);
+      return r;
+    }
+  }
+  return ok(t);
+}
+
+function free(texts: raw.PageTexts): void {
+  try {
+    texts.free();
+  } catch {
+    // A reset module has already dropped it.
+  }
+}
+
 /**
  * Phase two of `latest`: the page from the entries fetched for phase one's
- * range, checked against `index`, with the next cursor. Takes phase one's
- * handle (once), never a cursor or `now` of its own.
+ * range, checked against `index`, with the next cursor. `posts` holds the
+ * stored text of each Post the fetched entries name (a version the index
+ * doesn't list is refused; a listed Post left out fails the page,
+ * `missing_version`), and `notes` the `notes` rows of the Notes they name
+ * (a row that doesn't hash to its `body_sha256`, fails the core's checks or
+ * isn't published is passed over). Takes phase one's handle (once), never a
+ * cursor or `now` of its own.
  */
-export function latestPage(query: LatestQuery, fetched: readonly FeedEntryWire[], index: PostIndex): Result<LatestAnswer> {
+export function latestPage(
+  query: LatestQuery,
+  fetched: readonly FeedEntryWire[],
+  index: PostIndex,
+  posts: readonly PostText[],
+  notes: readonly NoteRow[],
+): Result<LatestAnswer> {
   const q = take(queries, query);
   const i = stateOf(indexes, index);
   if (q === undefined || i === undefined) return fail(MALFORMED);
@@ -412,7 +607,12 @@ export function latestPage(query: LatestQuery, fetched: readonly FeedEntryWire[]
   const page = wire({ expected: q.expected, fetched: copy.value }, "latest_page", "page");
   if (!page.ok) return page;
   const text = page.value;
-  return rt.call(() => raw.latest_page(q.cursor, q.now, q.environment, q.keys.get(), q.config.get(), text, i.get()));
+  const texts = pageTexts(i, posts, notes);
+  if (!texts.ok) return texts;
+  const t = texts.value;
+  const r = rt.call<LatestAnswer>(() => raw.latest_page(q.cursor, q.now, q.environment, q.keys.get(), q.config.get(), text, t));
+  free(t);
+  return r;
 }
 
 /**
@@ -452,6 +652,119 @@ export function feedAppend(
   return i === undefined
     ? rt.call(() => raw.feed_append_without_index(n, f, t, now))
     : rt.call(() => raw.feed_append(i.get(), l, n, f, t, now));
+}
+
+// ------------------------------------------------------------------ search
+
+/**
+ * The reader's words as one FTS5 MATCH string, to bind as one parameter:
+ * each word quoted, `"` doubled. Empty, over-long, control characters and
+ * too many words are refused.
+ */
+export function searchWords(words: string): Result<string> {
+  const problem = rt.check(words, "search_words", "words");
+  return problem ? fail(problem) : rt.call(() => raw.search_words(words));
+}
+
+/** How many rows one sync window reads and adds, and how many hits a page shows: the config's page size. */
+export function searchBatch(config: FugueConfig): Result<number> {
+  const c = stateOf(configs, config);
+  return c === undefined ? fail(MALFORMED) : rt.call(() => raw.search_batch(c.get()));
+}
+
+/**
+ * One window of the Post sync: `stored` is `search_posts`' rows after
+ * `after` (undefined: from the start), in slug order, `LIMIT searchBatch`.
+ * Gives the slugs to remove and to add (at most a batch), and where the
+ * next window starts.
+ */
+export function searchSync(index: PostIndex, after: string | undefined, stored: readonly StoredPostWire[], config: FugueConfig): Result<SearchSync> {
+  const i = stateOf(indexes, index);
+  const c = stateOf(configs, config);
+  if (i === undefined || c === undefined) return fail(MALFORMED);
+  const problem = after === undefined ? undefined : rt.check(after, "search_sync", "after");
+  if (problem) return fail(problem);
+  const copy = list(stored, "search_sync", "stored");
+  if (!copy.ok) return copy;
+  const s = wire(copy.value, "search_sync", "stored");
+  if (!s.ok) return s;
+  const text = s.value;
+  return rt.call(() => raw.search_sync(i.get(), after, text, c.get()));
+}
+
+/** The full-text text of the Post the index lists under `slug`, if `postText` is that version. */
+export function postSearchText(index: PostIndex, slug: string, postText: string): Result<string> {
+  const i = stateOf(indexes, index);
+  if (i === undefined) return fail(MALFORMED);
+  const problem = firstProblem(rt.check(slug, "post_search_text", "slug"), rt.check(postText, "post_search_text", "text"));
+  return problem ? fail(problem) : rt.call(() => raw.post_search_text(i.get(), slug, postText));
+}
+
+/**
+ * One window of the Note sync: `notes` is the `notes` rows' states and
+ * `indexed` `search_notes`' rows, each read after `after` in id order,
+ * `LIMIT searchBatch`. A Note is indexed only while published, at the hash
+ * it was indexed at.
+ */
+export function noteSearchSync(
+  after: string | undefined,
+  notes: readonly NoteStateWire[],
+  indexed: readonly IndexedNoteWire[],
+  config: FugueConfig,
+): Result<SearchSync> {
+  const c = stateOf(configs, config);
+  if (c === undefined) return fail(MALFORMED);
+  const problem = after === undefined ? undefined : rt.check(after, "note_search_sync", "after");
+  if (problem) return fail(problem);
+  const n = list(notes, "note_search_sync", "notes");
+  if (!n.ok) return n;
+  const x = list(indexed, "note_search_sync", "indexed");
+  if (!x.ok) return x;
+  const nJson = wire(n.value, "note_search_sync", "notes");
+  if (!nJson.ok) return nJson;
+  const xJson = wire(x.value, "note_search_sync", "indexed");
+  if (!xJson.ok) return xJson;
+  const [a, b] = [nJson.value, xJson.value];
+  return rt.call(() => raw.note_search_sync(after, a, b, c.get()));
+}
+
+/** The full-text text of a Note, if its body hashes to `bodySha256` and the core accepts it; otherwise the refusal, and it isn't indexed. */
+export function noteSearchRow(body: string, bodySha256: string, config: FugueConfig): Result<string> {
+  const c = stateOf(configs, config);
+  if (c === undefined) return fail(MALFORMED);
+  const problem = firstProblem(rt.check(body, "note_search_row", "body"), rt.check(bodySha256, "note_search_row", "body_sha256"));
+  return problem ? fail(problem) : rt.call(() => raw.note_search_row(body, bodySha256, c.get()));
+}
+
+/**
+ * The search page from the matched rows, in rank order: a Post hit is kept
+ * only if `index` lists it at that version and its text is in `posts`, a
+ * Note hit only if its row in `notes` is published, hashes to its stored
+ * `body_sha256` (the one it was indexed at) and passes the core's checks.
+ * Without an index (undefined), only Note hits can come back and `posts`
+ * must be empty. A Post text the index doesn't list is refused.
+ */
+export function searchPage(
+  hits: readonly SearchHitWire[],
+  index: PostIndex | undefined,
+  posts: readonly PostText[],
+  notes: readonly NoteRow[],
+  config: FugueConfig,
+): Result<SearchAnswer> {
+  const c = stateOf(configs, config);
+  const i = index === undefined ? undefined : stateOf(indexes, index);
+  if (c === undefined || (index !== undefined && i === undefined)) return fail(MALFORMED);
+  const h = list(hits, "search_page", "hits");
+  if (!h.ok) return h;
+  const hJson = wire(h.value, "search_page", "hits");
+  if (!hJson.ok) return hJson;
+  const text = hJson.value;
+  const texts = pageTexts(i, posts, notes);
+  if (!texts.ok) return texts;
+  const t = texts.value;
+  const r = rt.call<SearchAnswer>(() => raw.search_page(text, t, c.get()));
+  free(t);
+  return r;
 }
 
 // ------------------------------------------------------- readers' words

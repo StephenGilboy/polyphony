@@ -17,6 +17,7 @@ use crate::config::Config;
 use crate::envelope::{BindingError, answer, seconds, shape, wire};
 use crate::keys::Keys;
 use crate::publishing::{Index, environment};
+use crate::search::PageTexts;
 use crate::wire_limits::{fit, fit_or_missing, items};
 
 /// What to fetch for the next page: phase one's answer, and what phase two
@@ -170,7 +171,10 @@ pub struct PageWire {
 
 /// Phase two of `latest`: reads the same cursor at the same `now` again and
 /// pages only if the query equals `page.expected` (phase one's); otherwise
-/// `QueryMismatch`, with no page and no cursor.
+/// `QueryMismatch`, with no page and no cursor. The page is checked against
+/// the index `texts` was made with, and every Post entry needs its Post in
+/// `texts` (`missing_version` otherwise: no page); a Note entry without a
+/// shown Note in `texts` is passed over.
 #[wasm_bindgen]
 pub fn latest_page(
     cursor: Option<String>,
@@ -179,7 +183,7 @@ pub fn latest_page(
     keys: &Keys,
     config: &Config,
     page: &str,
-    index: &Index,
+    texts: &PageTexts,
 ) -> String {
     let l = Latest {
         cursor: cursor.as_deref(),
@@ -188,13 +192,13 @@ pub fn latest_page(
         keys,
         config,
     };
-    answer(paged(&l, page, index))
+    answer(paged(&l, page, texts))
 }
 
 fn paged(
     l: &Latest<'_>,
     page: &str,
-    index: &Index,
+    texts: &PageTexts,
 ) -> Result<PublicAnswer<LatestPage>, BindingError> {
     fit("latest_page", "page", page)?;
     let (q, now) = query("latest_page", l)?;
@@ -212,8 +216,16 @@ fn paged(
     let env = environment(l.environment, "environment")?;
     let keys = l.keys.get()?;
     let config = l.config.get()?;
-    let page = next_page(&q, &fetched, now, env, &keys.cursor, index.get()?)?;
-    Ok(core_latest_page(&page, config.frame()))
+    let Some(index) = texts.index()? else {
+        return Err(shape("texts"));
+    };
+    let page = next_page(&q, &fetched, now, env, &keys.cursor, index)?;
+    Ok(core_latest_page(
+        &page,
+        texts.posts(),
+        texts.notes(),
+        config,
+    )?)
 }
 
 /// A Post entry already in the feed log.
