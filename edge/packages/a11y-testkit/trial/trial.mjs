@@ -12,6 +12,7 @@ import { join, dirname } from "node:path";
 import { connect } from "node:tls";
 import { platform } from "node:os";
 import { webkit, chromium } from "@playwright/test";
+// trial 2: Tab and Enter through Playwright too; walks start from the top; NVDA with and without --force-renderer-accessibility.
 
 const gpDir = process.argv[2];
 const req = createRequire(join(gpDir, "package.json"));
@@ -89,10 +90,10 @@ repeat
   delay 0.1
 end repeat`;
 
-function voLoopListener() {
+function voLoopListener(script) {
   const heard = []; const ticks = [];
   const child = spawn("/usr/bin/osascript", ["-"], { stdio: ["pipe", "ignore", "pipe"] });
-  child.stdin.end(VO_LOOP);
+  child.stdin.end(script);
   let buf = "";
   child.stderr.setEncoding("utf8");
   child.stderr.on("data", (d) => {
@@ -148,90 +149,107 @@ function nvdaListener() {
 
 // ------------------------------------------------------------ run
 const reader = mac ? gp.voiceOver : gp.nvda;
-let browser;
-try {
+const VO_LOOP_FAST = VO_LOOP.replace("delay 0.1", "delay 0.02");
+
+async function pass(label, args) {
+  const res = { label, args, timings: {}, walks: {}, streams: [] };
+  out.passes = out.passes ?? [];
+  out.passes.push(res);
   let s = since();
+  const browser = mac ? await webkit.launch({ headless: false }) : await chromium.launch({ channel: "chrome", headless: false, args });
+  res.browserVersion = browser.version();
+  const page = await (await browser.newContext()).newPage();
+  await page.goto(url);
+  res.timings.browserMs = since() - s;
+  const toContent = async () => {
+    const s0 = since();
+    if (mac) await navVO({ voiceOver: reader, page, applicationId: "org.webkit.Playwright" });
+    else await navNVDA({ nvda: reader, page, applicationName: "Google Chrome" });
+    return since() - s0;
+  };
+  try {
+    res.timings.toContentMs = await toContent();
+    log(label, "in web content");
+    const walk = async (name, n, fn) => {
+      await page.reload();
+      await delay(500);
+      const tc = await toContent();
+      await reader.clearSpokenPhraseLog();
+      const s1 = since();
+      const focus = [];
+      for (let i = 0; i < n; i++) { await fn(); await delay(300); focus.push(await page.evaluate(() => document.activeElement?.id || document.activeElement?.tagName)); }
+      res.walks[name] = { toContentMs: tc, ms: since() - s1, phrases: [...(await reader.spokenPhraseLog())], focus };
+      log(label, name, JSON.stringify(res.walks[name]));
+    };
+    await walk("headings", 3, () => reader.nextHeading());
+    await walk("landmarks", 5, () => reader.nextLandmark());
+    await walk("tab-reader", 4, () => reader.press("Tab"));
+    await walk("tab-page", 4, () => reader.capture(() => page.keyboard.press("Tab"), { capture: true }));
+
+    async function stream(kind) {
+      await page.reload();
+      await delay(500);
+      await toContent();
+      await page.locator("#q").focus();
+      await page.locator("#q").fill("What does the trial say?");
+      await delay(1500);
+      let L;
+      if (kind === "vo-loop") L = voLoopListener(VO_LOOP);
+      else if (kind === "vo-loop-fast") L = voLoopListener(VO_LOOP_FAST);
+      else if (kind === "vo-exec") L = voExecListener();
+      else L = await nvdaListener();
+      await delay(1500); // baseline, spoken before Enter
+      const baseline = L.heard.length;
+      const enterAt = since();
+      await page.keyboard.press("Enter");
+      const deadline = Date.now() + 60_000;
+      let done = false;
+      while (Date.now() < deadline) {
+        if (await page.locator("#done[data-done='1']").count()) { done = true; break; }
+        await delay(200);
+      }
+      let last = L.heard.length;
+      let quietSince = Date.now();
+      while (Date.now() - quietSince < 3000 && Date.now() < deadline + 10_000) {
+        await delay(200);
+        if (L.heard.length !== last) { last = L.heard.length; quietSince = Date.now(); }
+      }
+      const s3 = since();
+      await reader.nextHeading();
+      const headingMs = since() - s3;
+      const stats = L.stop();
+      const rec = { kind, done, enterAt, headingMsWhileListening: headingMs, baselineCount: baseline, heard: L.heard, other: L.other, ticks: L.ticks, stats: kind === "nvda-relay" ? L.stats() : stats };
+      res.streams.push(rec);
+      log(label, kind, JSON.stringify(rec));
+    }
+    if (mac) {
+      const s4 = since(); await reader.nextHeading(); res.timings.headingMsNoListener = since() - s4;
+      await stream("vo-loop");
+      await stream("vo-loop-fast");
+      await stream("vo-exec");
+    } else {
+      await stream("nvda-relay");
+    }
+  } finally {
+    await browser.close();
+  }
+}
+
+try {
+  const s = since();
   await reader.start({ capture: "initial" });
   out.timings.readerStartMs = since() - s;
   log("reader started");
-  s = since();
-  browser = mac
-    ? await webkit.launch({ headless: false })
-    : await chromium.launch({ channel: "chrome", headless: false });
-  out.browserVersion = browser.version();
-  const page = await (await browser.newContext()).newPage();
-  await page.goto(url);
-  out.timings.browserMs = since() - s;
-  s = since();
-  if (mac) await navVO({ voiceOver: reader, page, applicationId: "org.webkit.Playwright" });
-  else await navNVDA({ nvda: reader, page, applicationName: "Google Chrome" });
-  out.timings.toContentMs = since() - s;
-  log("in web content");
-
-  // Walks.
-  const walk = async (name, n, fn) => {
-    await reader.clearSpokenPhraseLog();
-    const s1 = since();
-    for (let i = 0; i < n; i++) { await fn(); await delay(300); }
-    out.walks[name] = { ms: since() - s1, phrases: [...(await reader.spokenPhraseLog())] };
-    log(name, JSON.stringify(out.walks[name]));
-  };
-  await walk("headings", 3, () => reader.nextHeading());
-  await walk("landmarks", 4, () => reader.nextLandmark());
-  await walk("tab", 5, () => reader.press("Tab"));
-
-  async function stream(kind) {
-    await page.reload();
-    await delay(1000);
-    await page.locator("#q").focus();
-    await page.locator("#q").fill("What does the trial say?");
-    await delay(1500);
-    let L;
-    if (kind === "vo-loop") L = voLoopListener();
-    else if (kind === "vo-exec") L = voExecListener();
-    else L = await nvdaListener();
-    await delay(1500); // baseline, spoken before Enter
-    const baseline = mac ? null : L.heard.length;
-    const enterAt = since();
-    const s2 = since();
-    await reader.press("Enter", { capture: false });
-    const pressMs = since() - s2;
-    const deadline = Date.now() + 60_000;
-    while (Date.now() < deadline) {
-      if (await page.locator("#done[data-done='1']").count()) break;
-      await delay(200);
-    }
-    let last = L.heard.length;
-    let quietSince = Date.now();
-    while (Date.now() - quietSince < 3000 && Date.now() < deadline + 10_000) {
-      await delay(200);
-      if (L.heard.length !== last) { last = L.heard.length; quietSince = Date.now(); }
-    }
-    // Does the loop delay Guidepup's own commands? time one heading move.
-    const s3 = since();
-    await reader.nextHeading();
-    const headingMs = since() - s3;
-    const stats = L.stop();
-    const rec = { kind, enterAt, pressMs, headingMsWhileListening: headingMs, baselineCount: baseline, heard: L.heard, other: L.other, ticks: L.ticks, stats: kind === "nvda-relay" ? L.stats() : stats };
-    out.streams.push(rec);
-    log(kind, JSON.stringify(rec));
-  }
-
-  if (mac) {
-    const s4 = since(); await reader.nextHeading(); out.timings.headingMsNoListener = since() - s4;
-    await stream("vo-loop");
-    await stream("vo-exec");
-  } else {
-    await stream("nvda-relay");
-    // A second time, to see whether a second leader changes anything over time.
-    await stream("nvda-relay");
+  if (mac) await pass("webkit", []);
+  else {
+    await pass("chrome", []);
+    await pass("chrome-force-a11y", ["--force-renderer-accessibility"]);
   }
 } catch (e) {
   out.error = String(e?.stack ?? e);
   log("ERROR", out.error);
   process.exitCode = 1;
 } finally {
-  try { await browser?.close(); } catch {}
   try { await reader.stop(); } catch {}
   server.close();
 }
