@@ -1147,6 +1147,37 @@ given_an_edge_package_with_a_page_registry_and_no_a11y_script_when_the_gate_runs
     grep -q "fx: has src/domain/pages.ts but no a11y script" <<<"$out" || fail "refused for another reason: $out"
 }
 
+given_a_pull_request_that_changes_no_edge_code_when_a11y_runs_then_it_skips_the_browsers_and_passes() {
+    local ws="$SCRATCH/a11y-skip" base out
+    given "a pull request whose only change since its base is a document (D-127)"
+    repo_copy "$ws"
+    commit_all "$ws" "base"
+    base="$(git -C "$ws" rev-parse HEAD)"
+    printf '\nA note.\n' >>"$ws/README.md"
+    commit_all "$ws" "docs only"
+    when "the a11y step runs with GATE_A11Y_BASE set to the base"
+    then_ "it passes without looking at any browser, saying why"
+    out="$(GATE_A11Y_BASE="$base" gate_in "$ws" --only a11y)" || fail "a docs-only pull request failed the a11y step: $out"
+    grep -q "a11y: skipped, no edge code or a11y plumbing changed since $base" <<<"$out" || fail "it did not say it skipped: $out"
+}
+
+given_a_pull_request_that_changes_edge_code_or_an_unreadable_base_when_a11y_runs_then_it_does_not_skip() {
+    local ws="$SCRATCH/a11y-run" base out
+    given "a pull request that changes a file under edge/ (D-127)"
+    repo_copy "$ws"
+    commit_all "$ws" "base"
+    base="$(git -C "$ws" rev-parse HEAD)"
+    printf '\n' >>"$ws/edge/packages/a11y-testkit/src/findings.ts"
+    commit_all "$ws" "edge change"
+    when "the a11y step runs with GATE_A11Y_BASE set to the base, and again with a base that isn't a commit"
+    then_ "it goes on to the browsers both times (this copy has none, so it may fail there), naming why it runs"
+    out="$(GATE_A11Y_BASE="$base" gate_in "$ws" --only a11y)" || true
+    grep -q "a11y: edge/packages/a11y-testkit/src/findings.ts changed since $base, so it runs" <<<"$out" || fail "an edge change did not run a11y: $out"
+    if grep -q "a11y: skipped" <<<"$out"; then fail "an edge change was skipped: $out"; fi
+    out="$(GATE_A11Y_BASE=0123456789abcdef0123456789abcdef01234567 gate_in "$ws" --only a11y)" || true
+    grep -q "a11y: can't diff against 0123456789abcdef0123456789abcdef01234567, so it runs" <<<"$out" || fail "an unreadable base did not fail safe: $out"
+}
+
 security_given_worker_source_that_imports_the_testkit_or_test_code_when_the_gate_runs_then_edge_lint_fails() {
     local ws="$SCRATCH/testkit-import" spec out i=0
     repo_copy "$ws"
@@ -1795,6 +1826,8 @@ scenarios=(
     security_given_worker_source_that_imports_the_testkit_or_test_code_when_the_gate_runs_then_edge_lint_fails
     given_a_scratch_copy_of_the_repo_then_it_carries_no_browsers_and_no_test_results
     given_an_edge_package_with_a_page_registry_and_no_a11y_script_when_the_gate_runs_then_it_fails
+    given_a_pull_request_that_changes_no_edge_code_when_a11y_runs_then_it_skips_the_browsers_and_passes
+    given_a_pull_request_that_changes_edge_code_or_an_unreadable_base_when_a11y_runs_then_it_does_not_skip
     security_given_a_tools_table_where_a_tool_lacks_a_platform_row_when_fetching_then_tools_fails_naming_it
     given_the_committed_tools_table_then_the_expected_count_is_its_distinct_tool_names
     security_given_a_crate_other_than_counterpoint_wasm_enabling_counterpoints_edge_feature_when_the_gate_runs_then_edge_wasm_fails
