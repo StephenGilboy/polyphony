@@ -66,8 +66,9 @@ setup() {
     fi
     (cd "$TESTKIT" && twice pnpm exec guidepup install "$reader") || could_not_run setup:failed
     if [[ "$reader" == voiceover ]]; then
-        # Playwright's WebKit, from the gate's pinned and hash-checked trees.
-        twice "$ROOT/development/scripts/check.sh" --only tools --only browsers || could_not_run browser:not-started
+        # Playwright's WebKit, from the gate's pinned and hash-checked trees
+        # (the gate's browsers step; its tools step fetches nothing this job uses).
+        twice "$ROOT/development/scripts/check.sh" --only browsers || could_not_run browser:not-started
     fi
     rm -rf "$OUT/setup"
 }

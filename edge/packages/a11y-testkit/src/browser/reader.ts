@@ -103,6 +103,8 @@ export async function startVoiceOver(): Promise<ReaderDriver> {
 /** After an NVDA key, how long the relay must be quiet before the step's speech is taken as whole. */
 const NVDA_QUIET_MS = 700;
 const NVDA_STEP_LIMIT_MS = 8_000;
+/** After reaching the page, how long the relay must be quiet before the first key. */
+const NVDA_SETTLE_MS = 1_500;
 
 export async function startNvda(): Promise<ReaderDriver> {
   failStartHook();
@@ -116,19 +118,22 @@ export async function startNvda(): Promise<ReaderDriver> {
   // runs showed; the relay hears every speak message, so each step takes
   // what the relay heard until it is quiet.
   const relay = await listenNvda();
-  const said = async (action: () => Promise<void>): Promise<string> => {
-    relay.clear();
-    await action();
+  const quietFor = async (quietMs: number, limitMs: number): Promise<void> => {
     const start = Date.now();
     let n = relay.heard.length;
     let since = Date.now();
-    while (Date.now() - since < NVDA_QUIET_MS && Date.now() - start < NVDA_STEP_LIMIT_MS) {
+    while (Date.now() - since < quietMs && Date.now() - start < limitMs) {
       await delay(100);
       if (relay.heard.length !== n) {
         n = relay.heard.length;
         since = Date.now();
       }
     }
+  };
+  const said = async (action: () => Promise<void>): Promise<string> => {
+    relay.clear();
+    await action();
+    await quietFor(NVDA_QUIET_MS, NVDA_STEP_LIMIT_MS);
     return phrases(relay.heard.map((h) => h.text));
   };
   return {
@@ -142,8 +147,16 @@ export async function startNvda(): Promise<ReaderDriver> {
       // would keep NVDA in focus mode), out of focus mode, then Control+Home.
       await page.evaluate(() => (document.activeElement instanceof HTMLElement ? document.activeElement.blur() : undefined));
       await nvda.perform(NVDAKeyCodeCommands.exitFocusMode, { capture: false });
-      await delay(STEP_SETTLE_MS);
-      return said(() => nvda.press("Control+Home"));
+      // NVDA reads a freshly loaded page before its browse mode takes keys;
+      // a key pressed before then is lost (this branch's third run: silent
+      // walks and Tab from the wrong place after a reload).
+      await quietFor(NVDA_SETTLE_MS, NVDA_STEP_LIMIT_MS);
+      for (let i = 0; i < 3; i++) {
+        const arrival = await said(() => nvda.press("Control+Home"));
+        if (arrival.trim() !== "") return arrival;
+        await delay(1_000);
+      }
+      throw new Error("NVDA said nothing after Control+Home, three times: it is not in the page");
     },
     async step(_page, walk) {
       return said(async () => {
