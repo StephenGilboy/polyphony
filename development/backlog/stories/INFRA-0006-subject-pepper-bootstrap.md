@@ -17,6 +17,8 @@ paths:
   - development/scripts/tests/deploy/**
   - development/runbooks/bootstrap.md
   - development/runbooks/deploy.md
+  - development/self-hosting.md
+  - development/scripts/tests/self-hosting/**
   - .github/workflows/deploy.yml
   - requirements/decisions.md
   - development/backlog/followups.md
