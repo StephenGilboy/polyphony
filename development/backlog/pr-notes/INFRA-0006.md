@@ -128,3 +128,18 @@ BLOCKING
 
 Non-blocking
 - `reviewersByEnv` (line 400) has the same one-page read, and it fails open: an agent that is a reviewer on an environment past page 1 goes unreported. The risk is small, because `applySettings` sets the reviewers of the managed environments anyway. Page it in the same change.
+
+### Round 3: APPROVE (2026-12-08)
+Reviewed 2e54c8d (origin/main is an ancestor; CI gate, a11y and check green). Ran `bootstrap/unit` (38 pass), `bootstrap.test.sh` (4) and `backlog-lint.py` (clean). The round 2 diff touches only `bootstrap.mjs`, its unit tests and these notes.
+
+Round 2's item is fixed. 16 mutations: 13 killed, 3 survived (the notes below).
+- `environmentExists`: reading any non-200 as missing, a 5xx as missing, no HTTP status as a 404, ignoring gh's exit status after a 200, and accepting a 200 for another name are each killed. So is `pepperState` swallowing the lookup's, the secret listing's or the variable listing's error.
+- The re-check after `applySettings`: dropping it, checking only the pepper, checking only the SubjectId, and dropping the "went away" half are each killed.
+- `reviewersByEnv` reading one page is killed.
+- The `--include` parsing matches gh: `processResponse` in `pkg/cmd/api/api.go` writes `resp.Proto resp.Status`, the headers and a blank `\r\n` line to stdout before the body, on a 4xx too. Coloured output fails closed, because the JSON doesn't parse and the lookup refuses.
+
+The implementer's question: `gh secret list --env X` and `gh variable list --env X` do page. Checked in gh's source on 2026-12-08, in v2.89.0 (this machine's gh), v2.106.1 (the latest, tagged 2026-12-03) and trunk. `getSecrets` and `getVariables` set `per_page=100` and loop on `RESTWithNext` until the `Link` header has no `rel="next"`. There is no limit flag on the environment path. So a pepper can't hide past 100 secrets, and nothing needs to change.
+
+Non-blocking (for FU-369)
+- If `pepperState` in the re-check swallows errors (`.catch(() => p.planned)`), every test still passes. The code is correct today. Add a test where a listing in the re-check fails and the bootstrap refuses with no pepper write.
+- `environmentsPages` returning what it has at the 100-page cap, or treating a page that isn't an array as the end, also passes every test. `reviewersByEnv` only reports, so the risk is low.
