@@ -379,3 +379,182 @@ impl JsonSchema for Timestamp {
         })
     }
 }
+
+/// An HMAC-SHA256 (32 bytes) in unpadded base64url: 43 characters, the last
+/// carrying 4 data bits and 2 spare bits that must be zero, so one value has
+/// exactly one spelling. The same shape check as Counterpoint's `SubjectId`.
+fn is_keyed_hash(s: &str) -> bool {
+    let b = s.as_bytes();
+    match b.split_last() {
+        Some((last, rest)) => {
+            b.len() == 43
+                && rest
+                    .iter()
+                    .all(|c| c.is_ascii_alphanumeric() || *c == b'_' || *c == b'-')
+                && b"AEIMQUYcgkosw048".contains(last)
+        }
+        None => false,
+    }
+}
+
+string_id!(
+    /// A chat session, as the chat's keyed hash of its session id (FU-171):
+    /// 43 characters of unpadded base64url. Its `Debug` hides it.
+    ChatSession,
+    is_keyed_hash,
+    "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$",
+    43,
+    43,
+    false,
+    false
+);
+
+string_id!(
+    /// A chat visitor's IP address, as Overture's keyed hash (IPv6 grouped by
+    /// /64, D-83): 43 characters of unpadded base64url. Fugue never sees the
+    /// address itself. Its `Debug` hides it.
+    IpHash,
+    is_keyed_hash,
+    "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$",
+    43,
+    43,
+    false,
+    false
+);
+
+/// What kind of Response a reader sends.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ResponseKind {
+    /// A thought about the Post.
+    Thought,
+    /// A question.
+    Question,
+    /// A correction.
+    Correction,
+    /// Their own experience.
+    Experience,
+}
+
+impl ResponseKind {
+    pub(crate) const WORDS: [&'static str; 4] = ["thought", "question", "correction", "experience"];
+
+    pub(crate) fn from_word(s: &str) -> Option<Self> {
+        match s {
+            "thought" => Some(Self::Thought),
+            "question" => Some(Self::Question),
+            "correction" => Some(Self::Correction),
+            "experience" => Some(Self::Experience),
+            _ => None,
+        }
+    }
+}
+
+/// A UTC day: whole days since 1970-01-01.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, JsonSchema)]
+#[serde(transparent)]
+pub struct Day(pub u32);
+
+/// A time in whole seconds since 1970-01-01T00:00:00Z (UTC, no leap
+/// seconds), at most [`MAX_UNIX_SECONDS`](crate::limits::MAX_UNIX_SECONDS),
+/// the last second a [`Timestamp`] can write.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, JsonSchema)]
+#[serde(transparent)]
+pub struct UnixSeconds(u64);
+
+impl UnixSeconds {
+    /// `secs`, if at most [`MAX_UNIX_SECONDS`](crate::limits::MAX_UNIX_SECONDS).
+    pub fn new(secs: u64) -> Option<Self> {
+        (secs <= crate::limits::MAX_UNIX_SECONDS).then_some(Self(secs))
+    }
+    /// The number of seconds.
+    pub fn get(self) -> u64 {
+        self.0
+    }
+    /// The day it falls on.
+    pub fn day(self) -> Day {
+        Day(u32::try_from(self.0 / 86_400).unwrap_or(u32::MAX))
+    }
+    /// The same time as a [`Timestamp`]: proleptic Gregorian, UTC.
+    pub fn to_timestamp(self) -> Timestamp {
+        let days = i64::try_from(self.0 / 86_400).unwrap_or(0);
+        let rem = self.0 % 86_400;
+        let (year, month, day) = civil_from_days(days);
+        Timestamp(format!(
+            "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}Z",
+            rem / 3_600,
+            (rem % 3_600) / 60,
+            rem % 60
+        ))
+    }
+}
+
+impl Timestamp {
+    /// The same time in seconds since 1970 (UTC, no leap seconds).
+    pub fn to_unix_seconds(&self) -> UnixSeconds {
+        let n = |range: std::ops::Range<usize>| -> u64 {
+            self.0
+                .get(range)
+                .and_then(|s| s.parse::<u64>().ok())
+                .unwrap_or(0)
+        };
+        let days = days_from_civil(n(0..4), n(5..7), n(8..10));
+        UnixSeconds(days * 86_400 + n(11..13) * 3_600 + n(14..16) * 60 + n(17..19))
+    }
+}
+
+/// Days since 1970-01-01 of a civil date from 1970 on (Howard Hinnant's
+/// `days_from_civil`, for non-negative eras).
+fn days_from_civil(year: u64, month: u64, day: u64) -> u64 {
+    let y = if month <= 2 { year - 1 } else { year };
+    let era = y / 400;
+    let yoe = y - era * 400;
+    let mp = (month + 9) % 12;
+    let doy = (153 * mp + 2) / 5 + day - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    (era * 146_097 + doe).saturating_sub(719_468)
+}
+
+/// The civil date of a day count from 1970 on (Howard Hinnant's
+/// `civil_from_days`).
+fn civil_from_days(days: i64) -> (i64, i64, i64) {
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    (year, month, day)
+}
+
+/// A Post index's generation: one more than the last signed index's, from 1
+/// to [`MAX_GENERATION`](crate::limits::MAX_GENERATION).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, JsonSchema)]
+#[serde(transparent)]
+pub struct Generation(#[schemars(range(min = 1, max = 9_007_199_254_740_991_i64))] u64);
+
+impl Generation {
+    /// The first generation.
+    pub const FIRST: Generation = Generation(1);
+
+    /// `n`, if from 1 to the ceiling.
+    pub fn new(n: u64) -> Option<Self> {
+        let max = u64::try_from(crate::limits::MAX_GENERATION).unwrap_or(0);
+        (1..=max).contains(&n).then_some(Self(n))
+    }
+    /// The generation as a number.
+    pub fn get(self) -> u64 {
+        self.0
+    }
+}
+
+impl Revision {
+    /// `n`, if from 1 to 2^53 − 1.
+    pub fn from_number(n: u64) -> Option<Self> {
+        let max = u64::try_from(crate::limits::MAX_REVISION).unwrap_or(0);
+        (1..=max).contains(&n).then_some(Self(n))
+    }
+}

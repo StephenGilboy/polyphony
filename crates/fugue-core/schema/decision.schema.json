@@ -1,0 +1,132 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Decision",
+  "description": "A Disposition and why.",
+  "type": "object",
+  "properties": {
+    "disposition": {
+      "description": "The Disposition.",
+      "$ref": "#/$defs/Disposition"
+    },
+    "mute": {
+      "description": "Whether the shell mutes the sender now (by sender key).",
+      "type": "boolean"
+    },
+    "reason": {
+      "description": "Why.",
+      "$ref": "#/$defs/Reason"
+    },
+    "summary": {
+      "description": "The sorter's summary, when it ran and was in schema.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SorterSummary"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "disposition",
+    "reason",
+    "mute"
+  ],
+  "$defs": {
+    "Disposition": {
+      "description": "What moderation made of a Response (D-114).",
+      "oneOf": [
+        {
+          "description": "Deleted at once; only a count and a short-lived hash remain.",
+          "type": "string",
+          "const": "dropped"
+        },
+        {
+          "description": "Waits for the Owner.",
+          "type": "string",
+          "const": "held"
+        },
+        {
+          "description": "Clearly constructive and safe.",
+          "type": "string",
+          "const": "collected"
+        }
+      ]
+    },
+    "Reason": {
+      "description": "Why a Disposition was given.",
+      "oneOf": [
+        {
+          "description": "The sender is muted.",
+          "type": "string",
+          "const": "muted"
+        },
+        {
+          "description": "The sender's drops passed the mute threshold; mute them now.",
+          "type": "string",
+          "const": "mute_threshold"
+        },
+        {
+          "description": "Flood mode is on.",
+          "type": "string",
+          "const": "flood"
+        },
+        {
+          "description": "The daily moderation cap is reached.",
+          "type": "string",
+          "const": "moderation_cap"
+        },
+        {
+          "description": "A model's output was outside its schema, or missing.",
+          "type": "string",
+          "const": "schema_miss"
+        },
+        {
+          "description": "The safety model named a drop-set code.",
+          "type": "string",
+          "const": "drop_set_code"
+        },
+        {
+          "description": "The safety model named S11, self-harm: a person reads it (D-131).",
+          "type": "string",
+          "const": "self_harm"
+        },
+        {
+          "description": "Spam at or over the drop level.",
+          "type": "string",
+          "const": "spam"
+        },
+        {
+          "description": "The sorter flagged harassment and config says drop.",
+          "type": "string",
+          "const": "harassment_dropped"
+        },
+        {
+          "description": "The safety model named codes outside the drop set.",
+          "type": "string",
+          "const": "other_unsafe"
+        },
+        {
+          "description": "The sorter flagged harassment and config says hold.",
+          "type": "string",
+          "const": "harassment_held"
+        },
+        {
+          "description": "Safe, not spam, on topic and constructive.",
+          "type": "string",
+          "const": "constructive"
+        },
+        {
+          "description": "Not clearly constructive.",
+          "type": "string",
+          "const": "not_clearly"
+        }
+      ]
+    },
+    "SorterSummary": {
+      "description": "The sorter's summary for the Owner: one line, no markup, links and email\naddresses replaced with markers, at most `MAX_SUMMARY_CHARS`.",
+      "type": "string"
+    }
+  }
+}
