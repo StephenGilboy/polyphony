@@ -169,16 +169,15 @@ export async function prepareSubjectPeppers({ gh, derive, confirm, inputs, rotat
   const problems = [];
   // This step runs before the settings create the environments, and GitHub
   // answers 404 when listing a missing environment's secrets or variables:
-  // an environment that doesn't exist yet holds neither (so: make).
-  const existing = new Set(await gh.environmentNames());
+  // an environment that doesn't exist yet holds neither (so: make). Each one
+  // is asked for by name, and only GitHub's 404 means missing; any other
+  // answer, and any failed listing, throws here, before anything is written.
   for (const env of PEPPER_ENVIRONMENTS) {
-    const exists = existing.has(env);
-    const hasPepper = exists && (await gh.secretNames(env)).includes(PEPPER);
-    const hasSubjectId = exists && (await gh.variableNames(env)).includes(OWNER_SUBJECT);
+    const { hasPepper, hasSubjectId } = await pepperState(gh, env);
     const typed = inputs.config?.secrets?.[env]?.[OWNER_EMAIL];
     const p = planSubjectPepper({ env, hasPepper, hasSubjectId, remake: rotate.includes(REMAKE(env)), ownerEmailGiven: typeof typed === "string" && typed.trim() !== "" });
     if (p.refuse) problems.push(p.refuse);
-    else out[env] = { ...p, typed };
+    else out[env] = { ...p, typed, planned: { hasPepper, hasSubjectId } };
   }
   if (problems.length) throw new Error(`Subject pepper: ${problems.join("; ")}`);
   for (const [env, p] of Object.entries(out)) {
@@ -201,9 +200,30 @@ export async function prepareSubjectPeppers({ gh, derive, confirm, inputs, rotat
   return out;
 }
 
-/** Writes each made environment's Owner email (normalised), pepper, then Owner SubjectId, in that order. */
+/** Whether env holds its Subject pepper and Owner SubjectId; a missing environment holds neither. */
+async function pepperState(gh, env) {
+  if (!(await gh.environmentExists(env))) return { hasPepper: false, hasSubjectId: false };
+  return { hasPepper: (await gh.secretNames(env)).includes(PEPPER), hasSubjectId: (await gh.variableNames(env)).includes(OWNER_SUBJECT) };
+}
+
+/**
+ * Writes each made environment's Owner email (normalised), pepper, then Owner
+ * SubjectId, in that order. First, every environment to be made is read again
+ * (the settings have created it by now): if its pepper or SubjectId isn't as
+ * planned (one that was missing has appeared), nothing is written.
+ */
 export async function writeSubjectPeppers({ gh, prepared, log }) {
   let changed = 0;
+  const problems = [];
+  for (const [env, p] of Object.entries(prepared)) {
+    if (p.action === "keep") continue;
+    const now = await pepperState(gh, env);
+    for (const [key, name] of [["hasPepper", PEPPER], ["hasSubjectId", OWNER_SUBJECT]]) {
+      if (now[key] && !p.planned?.[key]) problems.push(`${env}: ${name} appeared after the plan read it as missing; it may have been there all along, so it is kept and nothing was made (D-142, D-206); run the bootstrap again`);
+      else if (!now[key] && p.planned?.[key]) problems.push(`${env}: ${name} went away after the plan; nothing was made; run the bootstrap again`);
+    }
+  }
+  if (problems.length) throw new Error(`Subject pepper: ${problems.join("; ")}`);
   for (const [env, p] of Object.entries(prepared)) {
     if (p.action === "keep") {
       log(`${env}: Subject pepper and Owner SubjectId kept (the pepper can't be read back; the deploy checks they agree)`);
@@ -254,8 +274,8 @@ export function makeDeriver({ repo = REPO, env = process.env, run = spawnSync } 
 }
 
 /**
- * gh, cf: adapters (see the fakes in the bootstrap suite; gh.environmentNames()
- * lists the environments that exist, since the settings create them later); state(): runs
+ * gh, cf: adapters (see the fakes in the bootstrap suite; gh.environmentExists(name)
+ * says whether an environment exists yet, since the settings create them later); state(): runs
  * INFRA-0002's state bootstrap; show(text): shows a secret once; derive({ pepper,
  * email }) -> { email, subject_id } (makeDeriver); confirm(prompt) -> what
  * Stephen typed; inputs:
@@ -368,13 +388,31 @@ function ghCli(args, input) {
   const r = spawnSync("gh", args, { input, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] });
   return { status: r.status, out: r.stdout ?? "" };
 }
-const ghJson = (args) => {
-  const r = ghCli(args);
-  if (r.status !== 0) throw new Error(`gh ${args.slice(0, 3).join(" ")} failed`);
-  return JSON.parse(r.out || "null");
-};
 
-function realGh({ repo, agent, agentToken }) {
+// GitHub's page size limit; a list read page by page until a short page.
+const PER_PAGE = 100;
+const MAX_PAGES = 100;
+
+/**
+ * The real GitHub adapter, through `gh` (Stephen's admin login). run(args,
+ * input) -> { status, out } is ghCli; the tests pass a fake.
+ */
+export function realGh({ repo, agent, agentToken, run = ghCli }) {
+  const ghJson = (args) => {
+    const r = run(args);
+    if (r.status !== 0) throw new Error(`gh ${args.slice(0, 3).join(" ")} failed`);
+    return JSON.parse(r.out || "null");
+  };
+  const environmentsPages = () => {
+    const all = [];
+    for (let page = 1; page <= MAX_PAGES; page++) {
+      const list = ghJson(["api", `repos/${repo}/environments?per_page=${PER_PAGE}&page=${page}`])?.environments;
+      if (!Array.isArray(list)) throw new Error("gh api environments: the answer doesn't read");
+      all.push(...list);
+      if (list.length < PER_PAGE) return all;
+    }
+    throw new Error(`gh api environments: more than ${MAX_PAGES} pages`);
+  };
   const asAgent = (path, method = "GET", body) =>
     fetch(`https://api.github.com${path}`, {
       method,
@@ -384,7 +422,7 @@ function realGh({ repo, agent, agentToken }) {
   return {
     workflowState: async (file) => ghJson(["api", `repos/${repo}/actions/workflows/${file}`]).state,
     agentRole: async () => {
-      const r = ghCli(["api", `repos/${repo}/collaborators/${agent}/permission`]);
+      const r = run(["api", `repos/${repo}/collaborators/${agent}/permission`]);
       return r.status === 0 ? JSON.parse(r.out).role_name : null;
     },
     inviteAgent: async () => {
@@ -394,10 +432,27 @@ function realGh({ repo, agent, agentToken }) {
         if (res.status !== 204) throw new Error(`the agent account couldn't accept the invitation (${res.status})`);
       }
     },
-    environmentNames: async () => (ghJson(["api", `repos/${repo}/environments?per_page=100`]).environments ?? []).map((e) => e.name),
+    // Asked by name, never read from a list (which pages): only GitHub's 404
+    // means missing; any other answer throws (INFRA-0006 round 2).
+    environmentExists: async (name) => {
+      const r = run(["api", "--include", `repos/${repo}/environments/${encodeURIComponent(name)}`]);
+      const [head = "", body = ""] = String(r.out ?? "").split(/\r?\n\r?\n/, 2);
+      const code = Number(/^HTTP\/\S+ (\d{3})\b/.exec(head)?.[1] ?? 0);
+      if (code === 404) return false;
+      if (code === 200 && r.status === 0) {
+        let got;
+        try {
+          got = JSON.parse(body)?.name;
+        } catch {
+          // falls through to the refusal below
+        }
+        if (got === name) return true;
+      }
+      throw new Error(`couldn't tell whether the ${name} environment exists (${code ? `GitHub answered ${code}` : "gh gave no HTTP status"}); nothing was changed`);
+    },
     reviewersByEnv: async () => {
       const out = {};
-      for (const e of ghJson(["api", `repos/${repo}/environments`]).environments ?? []) {
+      for (const e of environmentsPages()) {
         const rr = (e.protection_rules ?? []).find((r) => r.type === "required_reviewers");
         out[e.name] = (rr?.reviewers ?? []).map((r) => r.reviewer?.login).filter(Boolean);
       }
@@ -413,23 +468,23 @@ function realGh({ repo, agent, agentToken }) {
     applySettings: async (desired) => applySettings(desired, repo, (method, path, body) => {
       const args = ["api", "--method", method, path.replace(/^\//, "")];
       if (body !== undefined) args.push("--input", "-");
-      const r = ghCli(args, body === undefined ? undefined : JSON.stringify(body));
+      const r = run(args, body === undefined ? undefined : JSON.stringify(body));
       if (r.status !== 0) throw new Error(`gh api ${method} ${path} failed`);
       return r.out ? JSON.parse(r.out) : null;
     }),
     secretNames: async (env) => ghJson(["secret", "list", "--repo", repo, "--env", env, "--json", "name"]).map((s) => s.name),
     setSecret: async (env, name, value) => {
-      const r = ghCli(["secret", "set", name, "--repo", repo, "--env", env], value);
+      const r = run(["secret", "set", name, "--repo", repo, "--env", env], value);
       if (r.status !== 0) throw new Error(`gh secret set ${name} --env ${env} failed`);
     },
     variableNames: async (env) => ghJson(["variable", "list", "--repo", repo, ...(env ? ["--env", env] : []), "--json", "name"]).map((v) => v.name),
     variableGet: async (env, name) => {
-      const r = ghCli(["variable", "get", name, "--repo", repo, "--env", env]);
+      const r = run(["variable", "get", name, "--repo", repo, "--env", env]);
       if (r.status !== 0) throw new Error(`gh variable get ${name} --env ${env} failed`);
       return r.out.trim();
     },
     setVariable: async (env, name, value) => {
-      const r = ghCli(["variable", "set", name, "--repo", repo, ...(env ? ["--env", env] : []), "--body", value]);
+      const r = run(["variable", "set", name, "--repo", repo, ...(env ? ["--env", env] : []), "--body", value]);
       if (r.status !== 0) throw new Error(`gh variable set ${name} failed`);
     },
   };

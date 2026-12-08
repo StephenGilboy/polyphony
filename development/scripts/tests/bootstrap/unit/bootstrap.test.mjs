@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { agentFindings, buildEnv, makeDeriver, planSubjectPepper, probeAnswer, subjectConfigFindings, tokenSpecs, runBootstrap } from "../../../bootstrap/lib/bootstrap.mjs";
+import { agentFindings, buildEnv, makeDeriver, planSubjectPepper, probeAnswer, realGh, subjectConfigFindings, tokenSpecs, runBootstrap } from "../../../bootstrap/lib/bootstrap.mjs";
 import { parsePepper, subjectIdOf } from "../../../deploy/lib/subject.mjs";
 import { signV4 } from "../../../bootstrap/lib/s3.mjs";
 
@@ -53,8 +53,10 @@ test("security: given the agent with maintain or admin, as a reviewer, or with a
 // stand-in for the subject-id tool: it trims and lower-cases ASCII only).
 // Like GitHub, an environment exists only once applySettings has created it
 // (or it was given with secrets or variables): listing a missing one's
-// secrets or variables fails as `gh` does on its 404.
-function world({ secrets = {}, variables = {}, tokens = {}, agent = "agent-login", drift = "active", deploymentsWrite = false, typed = [] } = {}) {
+// secrets or variables fails as `gh` does on its 404. afterSettings(world)
+// runs once applySettings has created the environments (round 2: a pepper
+// that "appears" there, as one on an environment the plan missed would).
+function world({ secrets = {}, variables = {}, tokens = {}, agent = "agent-login", drift = "active", deploymentsWrite = false, typed = [], afterSettings } = {}) {
   const calls = [];
   const shown = [];
   const derived = [];
@@ -63,7 +65,7 @@ function world({ secrets = {}, variables = {}, tokens = {}, agent = "agent-login
     if (env && !environments.has(env)) throw new Error(`gh ${what} list --env ${env} failed (HTTP 404: Not Found)`);
   };
   const gh = {
-    environmentNames: async () => [...environments],
+    environmentExists: async (env) => environments.has(env),
     secretNames: async (env) => {
       mustExist(env, "secret");
       return Object.keys(secrets[env] ?? {});
@@ -90,6 +92,7 @@ function world({ secrets = {}, variables = {}, tokens = {}, agent = "agent-login
     applySettings: async (d) => {
       calls.push(["applySettings", d.environments.production.prevent_self_review]);
       for (const env of Object.keys(d.environments)) environments.add(env);
+      afterSettings?.({ secrets, variables });
     },
     inviteAgent: async () => calls.push(["inviteAgent"]),
   };
@@ -257,7 +260,7 @@ test("security: given a fresh run, the Owner email is written only once per envi
 
 test("given a fresh repo where staging and production don't exist yet (listing their secrets 404s until the settings create them), the first run makes both peppers", async () => {
   const w = world();
-  assert.equal((await w.gh.environmentNames()).length, 0, "a fresh repo has no environments");
+  for (const env of ["staging", "production"]) assert.equal(await w.gh.environmentExists(env), false, `a fresh repo has no ${env}`);
   await assert.rejects(w.gh.secretNames("staging"), /404/, "the fake answers like gh on a missing environment");
   await runBootstrap({ ...w, log: () => {}, inputs, rotate: [] });
   for (const env of ["staging", "production"]) {
@@ -271,7 +274,7 @@ test("security: given a fresh repo with no Owner email for production, the boots
   const config = { variables: {}, secrets: { staging: { POLYPHONY_OWNER_EMAIL: TYPED_EMAIL.staging } } };
   await assert.rejects(runBootstrap({ ...w, log: () => {}, inputs: { ...inputs, config }, rotate: [] }), /production: POLYPHONY_OWNER_EMAIL is not in your config/);
   assert.deepEqual(writes(w), [], "nothing written, no environment created");
-  assert.equal((await w.gh.environmentNames()).length, 0);
+  for (const env of ["staging", "production"]) assert.equal(await w.gh.environmentExists(env), false, `${env} not created`);
 });
 
 test("given an environment that already has its Subject pepper and Owner SubjectId, a re-run keeps both, writes no email, and says so", async () => {
@@ -390,6 +393,143 @@ test("given each pepper state, the plan is make, keep or a refusal, and a remake
   assert.match(plan({ hasPepper: true, hasSubjectId: true, remake: true }).refuse, /orphan every Subject/);
   assert.match(plan({ hasPepper: false, hasSubjectId: false, remake: true }).refuse, /only for a half-made/);
   assert.match(plan({ hasPepper: false, hasSubjectId: false, ownerEmailGiven: false }).refuse, /POLYPHONY_OWNER_EMAIL is not in your config/);
+});
+
+// ------------- round 2: whether an environment, its pepper or its SubjectId exists
+
+const SERVER_ERROR = () => new Error("gh api failed (HTTP 502)");
+
+test("security: given GitHub can't say whether staging or production exists (any answer but a 404), the bootstrap refuses with nothing written", async () => {
+  for (const seeded of [{}, madeAlready()]) {
+    const w = world(seeded);
+    w.gh.environmentExists = async () => {
+      throw SERVER_ERROR();
+    };
+    await assert.rejects(runBootstrap({ ...w, log: () => {}, inputs, rotate: [] }), /502/);
+    assert.deepEqual(writes(w), [], "nothing written, no environment created");
+  }
+});
+
+test("security: given listing an existing environment's secrets or variables fails, the bootstrap refuses with nothing written, never reading it as 'no pepper'", async () => {
+  for (const which of ["secretNames", "variableNames"]) {
+    for (const env of ["staging", "production"]) {
+      const w = world(madeAlready());
+      const kept = { ...w.secrets[env] };
+      const real = w.gh[which];
+      w.gh[which] = async (e) => {
+        if (e === env) throw SERVER_ERROR();
+        return real(e);
+      };
+      await assert.rejects(runBootstrap({ ...w, log: () => {}, inputs, rotate: [] }), /502/, `${which} ${env}`);
+      assert.deepEqual(writes(w), [], `${which} ${env}: nothing written`);
+      assert.deepEqual(w.secrets[env], kept, `${which} ${env}: the pepper is untouched`);
+    }
+  }
+});
+
+test("security: given an environment missing when the peppers were planned whose pepper or SubjectId is there once the settings are applied, the bootstrap refuses before writing any pepper, email or SubjectId", async () => {
+  const appear = [
+    ["staging", "secrets", "POLYPHONY_SUBJECT_PEPPER"],
+    ["production", "secrets", "POLYPHONY_SUBJECT_PEPPER"],
+    ["staging", "variables", "POLYPHONY_OWNER_SUBJECT_ID"],
+    ["production", "variables", "POLYPHONY_OWNER_SUBJECT_ID"],
+  ];
+  for (const [env, kind, name] of appear) {
+    const w = world({
+      afterSettings: (s) => {
+        (s[kind][env] ??= {})[name] = "already-there";
+      },
+    });
+    await assert.rejects(runBootstrap({ ...w, log: () => {}, inputs, rotate: [] }), new RegExp(`${env}: .*${name}.* appeared`), `${env} ${name}`);
+    assert.deepEqual(PEPPER_WRITES(w), [], `${env} ${name}: no pepper, email or SubjectId written in any environment`);
+    assert.equal(w[kind][env][name], "already-there", `${env} ${name}: kept`);
+  }
+});
+
+test("security: given a half-made environment being remade, a pepper or SubjectId that changes after the plan makes the bootstrap refuse before writing", async () => {
+  const w = world({
+    secrets: { staging: { POLYPHONY_SUBJECT_PEPPER: "x" } },
+    typed: ["staging"],
+    afterSettings: (s) => {
+      s.variables.staging = { POLYPHONY_OWNER_SUBJECT_ID: "s".repeat(43) };
+    },
+  });
+  await assert.rejects(runBootstrap({ ...w, log: () => {}, inputs, rotate: ["subject-pepper:staging"] }), /staging: .*POLYPHONY_OWNER_SUBJECT_ID.* appeared/);
+  assert.deepEqual(PEPPER_WRITES(w), []);
+  assert.equal(w.secrets.staging.POLYPHONY_SUBJECT_PEPPER, "x");
+  const gone = world({
+    secrets: { staging: { POLYPHONY_SUBJECT_PEPPER: "x" } },
+    typed: ["staging"],
+    afterSettings: (s) => {
+      delete s.secrets.staging.POLYPHONY_SUBJECT_PEPPER;
+    },
+  });
+  await assert.rejects(runBootstrap({ ...gone, log: () => {}, inputs, rotate: ["subject-pepper:staging"] }), /staging: POLYPHONY_SUBJECT_PEPPER went away/);
+  assert.deepEqual(PEPPER_WRITES(gone), []);
+});
+
+// The real gh adapter against a fake `gh` (run(args, input) -> { status, out }):
+// a repo with 150 environments, so GitHub's pages hold 100 at most and
+// staging and production sit on page 2. --include puts the HTTP status line
+// first in stdout, as gh does, on a refusal too.
+function fakeGhRun({ count = 150, place = { staging: 130, production: 140 }, reviewers = {}, answer = {} } = {}) {
+  const names = Array.from({ length: count }, (_, i) => `env-${i}`);
+  for (const [n, i] of Object.entries(place)) names[i] = n;
+  const env = (name) => ({ name, protection_rules: reviewers[name] ? [{ type: "required_reviewers", reviewers: reviewers[name].map((login) => ({ reviewer: { login } })) }] : [] });
+  const asked = [];
+  const included = (code, reason, body) => `HTTP/2.0 ${code} ${reason}\r\nContent-Type: application/json; charset=utf-8\r\n\r\n${JSON.stringify(body)}`;
+  const run = (args) => {
+    asked.push(args.join(" "));
+    const path = args.find((a) => a.startsWith("repos/"));
+    const one = /^repos\/o\/r\/environments\/([^/?]+)$/.exec(path ?? "");
+    if (one) {
+      const name = decodeURIComponent(one[1]);
+      assert.ok(args.includes("--include"), "an environment lookup reads the HTTP status");
+      if (answer[name]) return { status: 1, out: included(answer[name], "Error", { message: "nope" }) };
+      return names.includes(name) ? { status: 0, out: included(200, "OK", env(name)) } : { status: 1, out: included(404, "Not Found", { message: "Not Found" }) };
+    }
+    const list = /^repos\/o\/r\/environments\?(.*)$/.exec(path ?? "");
+    if (list) {
+      const q = new URLSearchParams(list[1]);
+      const per = Math.min(Number(q.get("per_page") ?? 30), 100);
+      const page = Number(q.get("page") ?? 1);
+      return { status: 0, out: JSON.stringify({ total_count: names.length, environments: names.slice((page - 1) * per, page * per).map(env) }) };
+    }
+    throw new Error(`fake gh: unexpected ${args.join(" ")}`);
+  };
+  return { run, asked };
+}
+
+test("given a repo whose staging and production would be on the environment list's second page, the real adapter finds both, and a missing one only on GitHub's 404", async () => {
+  const f = fakeGhRun();
+  const gh = realGh({ repo: "o/r", agent: "agent-login", agentToken: "t", run: f.run });
+  assert.equal(await gh.environmentExists("staging"), true);
+  assert.equal(await gh.environmentExists("production"), true);
+  const fresh = realGh({ repo: "o/r", run: fakeGhRun({ place: {} }).run });
+  assert.equal(await fresh.environmentExists("staging"), false, "a 404 means missing");
+});
+
+test("security: given any environment lookup answer but 200 or 404 (401, a 403, 429, a 5xx, no HTTP status), the real adapter throws instead of reading it as missing", async () => {
+  for (const code of [401, 403, 429, 500, 502]) {
+    const gh = realGh({ repo: "o/r", run: fakeGhRun({ answer: { staging: code } }).run });
+    await assert.rejects(gh.environmentExists("staging"), new RegExp(`couldn't tell whether the staging environment exists.*${code}`), String(code));
+  }
+  const silent = realGh({ repo: "o/r", run: () => ({ status: 1, out: "" }) });
+  await assert.rejects(silent.environmentExists("staging"), /couldn't tell whether the staging environment exists/);
+  const other = realGh({ repo: "o/r", run: () => ({ status: 0, out: 'HTTP/2.0 200 OK\r\n\r\n{"name":"production"}' }) });
+  await assert.rejects(other.environmentExists("staging"), /couldn't tell whether the staging environment exists/, "a 200 for another name doesn't count");
+  const failed = realGh({ repo: "o/r", run: () => ({ status: 1, out: 'HTTP/2.0 200 OK\r\n\r\n{"name":"staging"}' }) });
+  await assert.rejects(failed.environmentExists("staging"), /couldn't tell whether the staging environment exists/, "gh failing after a 200 doesn't count");
+});
+
+test("security: given an agent account that is a reviewer on an environment past the list's first page, the real adapter reports it", async () => {
+  const f = fakeGhRun({ reviewers: { "env-120": ["agent-login"], staging: ["owner-login"] } });
+  const gh = realGh({ repo: "o/r", run: f.run });
+  const r = await gh.reviewersByEnv();
+  assert.equal(Object.keys(r).length, 150, "every page read");
+  assert.deepEqual(r["env-120"], ["agent-login"]);
+  assert.deepEqual(r.staging, ["owner-login"]);
+  assert.deepEqual(r["env-0"], []);
 });
 
 // The real derive adapter, against a stub cargo that leaves a stub binary.
