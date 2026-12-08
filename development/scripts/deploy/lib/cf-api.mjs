@@ -1,0 +1,36 @@
+// The few Cloudflare API reads the deploy needs (INFRA-0004): a Worker's live
+// tag, bound resources' real names (FU-105) and the workers.dev subdomain.
+// Errors carry the status and a path with the account id redacted, never the
+// token or the id.
+import { liveTagFrom } from "./workers.mjs";
+
+const BASE = "https://api.cloudflare.com/client/v4";
+
+export function cfApi({ token, accountId, fetchImpl = globalThis.fetch }) {
+  if (!token || !accountId) throw new Error("the Cloudflare API needs CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID");
+  const enc = encodeURIComponent;
+  async function get(path) {
+    const res = await fetchImpl(`${BASE}/accounts/${enc(accountId)}${path}`, { headers: { Authorization: `Bearer ${token}` } });
+    if (res.status === 404) return null;
+    if (!res.ok) throw new Error(`Cloudflare API GET /accounts/<account>${path} answered ${res.status}`);
+    return res.json();
+  }
+  return {
+    async liveTag(script) {
+      const d = await get(`/workers/scripts/${enc(script)}/deployments`);
+      if (d === null) return null;
+      const id = d?.result?.deployments?.[0]?.versions?.length === 1 ? d.result.deployments[0].versions[0].version_id : null;
+      const v = id ? await get(`/workers/scripts/${enc(script)}/versions/${enc(id)}`) : null;
+      return liveTagFrom(d, () => v);
+    },
+    async kvTitle(id) {
+      return (await get(`/storage/kv/namespaces/${enc(id)}`))?.result?.title ?? null;
+    },
+    async d1Name(id) {
+      return (await get(`/d1/database/${enc(id)}`))?.result?.name ?? null;
+    },
+    async workersSubdomain() {
+      return (await get("/workers/subdomain"))?.result?.subdomain ?? null;
+    },
+  };
+}
