@@ -8,8 +8,6 @@
 // so the run ends with the tag live. The guard and the Cloudflare API are
 // passed in, so this is tested with fakes.
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-
-import { existsSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { planGenerated } from "./generated.mjs";
@@ -93,14 +91,6 @@ export async function deployWorkers({ components, env, sha, guard, api, manifest
   const lines = stagingOnly.map((c) => `${c}: staging-only (FU-330); not deployed to ${env}`);
   if (components.length === 0) {
     lines.push(stagingOnly.length ? `no other Workers: nothing to deploy to ${env}` : "no Workers under edge/workers/: nothing to deploy");
-
- * "" or null (no Worker yet); checkNames(component) -> problems (optional).
- * Returns { deployed, skipped, lines }; throws on any failure or problem.
- */
-export async function deployWorkers({ components, env, sha, guard, api, manifest, passphrase, checkNames }) {
-  const lines = [];
-  if (components.length === 0) {
-    lines.push("no Workers under edge/workers/: nothing to deploy");
     return { deployed: [], skipped: [], lines };
   }
   const tags = {};

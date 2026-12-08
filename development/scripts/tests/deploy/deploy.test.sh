@@ -351,12 +351,6 @@ given_a_merge_to_main_when_the_staging_job_runs_then_it_applies_staging_and_says
     [[ ! -e "$repo/edge/workers" ]] || fail "the copy has edge/workers/"
     when "staging.sh runs"
     out="$(run "$repo/development/scripts/deploy/staging.sh")" || { show "$out"; fail "it failed"; }
-
-    local out
-    given "the staging job, a staging plan with a change, and no edge/workers/"
-    job_env staging
-    when "staging.sh runs"
-    out="$(run "$DEPLOY/staging.sh")" || { show "$out"; fail "it failed"; }
     then_ "it plans and applies staging only, deploys nothing and says so"
     grep -q '^plan root=staging api_token=yes' "$STUB_LOG" || { show "$(cat "$STUB_LOG")"; fail "staging not planned"; }
     grep -q '^apply root=staging' "$STUB_LOG" || fail "staging not applied"
@@ -364,7 +358,6 @@ given_a_merge_to_main_when_the_staging_job_runs_then_it_applies_staging_and_says
     grep -q 'no Workers under edge/workers/: nothing to deploy' <<<"$out" || { show "$out"; fail "doesn't say so"; }
     [[ ! -s "$FAKE_PNPM_LOG" ]] || { show "$(cat "$FAKE_PNPM_LOG")"; fail "wrangler ran"; }
     if grep -q '/workers/' "$STUB_API_LOG"; then show "$(cat "$STUB_API_LOG")"; fail "the Workers API was read"; fi
-
     no_sentinel "$out"
     no_sentinel_in_files
 }
@@ -393,11 +386,6 @@ given_nothing_changed_when_the_staging_job_runs_then_it_changes_nothing_and_says
     job_env staging
     use_fake_pnpm
     api "[$(echo_live "$SHA_NEW"),$PAGE_RULES]"
-
-given_nothing_changed_when_the_staging_job_runs_then_it_changes_nothing_and_says_so() {
-    local out
-    given "a staging plan with no changes and no Workers"
-    job_env staging
     printf '0\n' >"$STUB_DIR/staging.plan.rc"
     plan_json "$STUB_DIR/staging.plan.json" staging "[]"
     when "staging.sh runs"
@@ -407,10 +395,6 @@ given_nothing_changed_when_the_staging_job_runs_then_it_changes_nothing_and_says
     grep -q "motif-echo: live version already tagged ${SHA_NEW:0:12}; skipped" <<<"$out" || { show "$out"; fail "Echo not skipped"; }
     if grep -q '^apply ' "$STUB_LOG"; then fail "something was applied"; fi
     if grep -q ' deploy ' "$FAKE_PNPM_LOG"; then show "$(cat "$FAKE_PNPM_LOG")"; fail "a Worker was deployed"; fi
-
-    then_ "it says nothing changed"
-    grep -q 'staging: nothing changed' <<<"$out" || { show "$out"; fail "doesn't say so"; }
-    if grep -q '^apply ' "$STUB_LOG"; then fail "something was applied"; fi
 }
 
 given_the_plan_stephen_saw_when_production_runs_then_it_applies_shared_then_production_even_with_refresh_only_drift() {
@@ -423,9 +407,6 @@ given_the_plan_stephen_saw_when_production_runs_then_it_applies_shared_then_prod
     given "the approved production job, whose plan now also reports refresh-only drift, and the repo's edge/workers/ (only Echo, staging-only)"
     job_env production
     use_fake_pnpm
-
-    given "the approved production job, whose plan now also reports refresh-only drift"
-    job_env production
     api "$(gh_routes)"
     plan_json "$STUB_DIR/production.plan.json" production "" '[{"address":"a.q","mode":"managed","change":{"actions":["update"],"after":{"v":5}}}]'
     export EXPECTED_DIGEST="$digest"
@@ -438,11 +419,6 @@ given_the_plan_stephen_saw_when_production_runs_then_it_applies_shared_then_prod
     grep -q 'no Workers: nothing to smoke-check' <<<"$out" || { show "$out"; fail "smoke line missing"; }
     [[ ! -s "$FAKE_PNPM_LOG" ]] || { show "$(cat "$FAKE_PNPM_LOG")"; fail "wrangler ran in production"; }
     if grep -q '/workers/' "$STUB_API_LOG"; then show "$(cat "$STUB_API_LOG")"; fail "production read the Workers API"; fi
-
-    then_ "it applies shared, then production, deploys nothing (no Workers) and smoke-checks nothing"
-    [[ "$(grep '^apply ' "$STUB_LOG" | sed 's/.*root=\([a-z]*\).*/\1/' | tr '\n' ' ')" == "shared production " ]] || { show "$(cat "$STUB_LOG")"; fail "wrong apply order"; }
-    grep -q 'no Workers under edge/workers/: nothing to deploy' <<<"$out" || { show "$out"; fail "workers line missing"; }
-    grep -q 'no Workers: nothing to smoke-check' <<<"$out" || { show "$out"; fail "smoke line missing"; }
     no_sentinel "$out"
 }
 
@@ -479,7 +455,6 @@ scenarios=(
     given_the_unit_checks_when_they_run_then_they_pass
     given_a_merge_to_main_when_the_staging_job_runs_then_it_applies_staging_and_says_there_are_no_workers
     given_echo_on_main_when_the_staging_job_runs_then_it_deploys_echo_through_the_guard_tagged_with_the_commit
-
     given_nothing_changed_when_the_staging_job_runs_then_it_changes_nothing_and_says_so
     given_the_plan_stephen_saw_when_production_runs_then_it_applies_shared_then_production_even_with_refresh_only_drift
     given_the_live_check_hook_on_staging_when_access_admits_only_the_ci_token_then_it_passes_and_otherwise_fails

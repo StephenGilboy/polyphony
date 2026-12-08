@@ -7,9 +7,6 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { boundNameProblems, componentsFor, deployWorkers, listComponents, liveTagFrom, repoComponentsFor } from "../../../deploy/lib/workers.mjs";
-
-import { join } from "node:path";
-import { boundNameProblems, deployWorkers, listComponents, liveTagFrom } from "../../../deploy/lib/workers.mjs";
 import { readManifest } from "../../../deploy/lib/generated.mjs";
 
 const SHA = "a".repeat(40);
@@ -153,4 +150,3 @@ test("given only staging-only Workers, production deploys nothing, calls nothing
   assert.deepEqual(f.calls, []);
   assert.deepEqual(r.lines, ["motif-echo: staging-only (FU-330); not deployed to production", "no other Workers: nothing to deploy to production"]);
 });
-
