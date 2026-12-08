@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SenderWire",
+  "description": "Who made the call, as the shell has it: the Subject, and for the chat\nSubject the hashed chat session and IP.",
+  "type": "object",
+  "properties": {
+    "ip": {
+      "description": "Overture's hashed IP, for the chat Subject only.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "default": null
+    },
+    "session": {
+      "description": "The hashed chat session, for the chat Subject only.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "default": null
+    },
+    "subject": {
+      "description": "The call's Subject.",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "subject"
+  ]
+}

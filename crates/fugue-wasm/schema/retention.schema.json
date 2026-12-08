@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Retention",
+  "description": "Keep or purge.",
+  "oneOf": [
+    {
+      "description": "Keep it.",
+      "type": "string",
+      "const": "keep"
+    },
+    {
+      "description": "Purge it.",
+      "type": "string",
+      "const": "purge"
+    }
+  ]
+}

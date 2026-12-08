@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "FloodStateWire",
+  "description": "Flood mode's state, as the shell keeps it.",
+  "type": "object",
+  "properties": {
+    "alert_sent": {
+      "description": "Whether this flood's alert was sent.",
+      "type": "boolean"
+    },
+    "on": {
+      "description": "Whether flood mode is on.",
+      "type": "boolean"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "on",
+    "alert_sent"
+  ]
+}

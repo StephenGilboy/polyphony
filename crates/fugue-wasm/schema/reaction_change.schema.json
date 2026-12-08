@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Change",
+  "description": "What setting a Reaction or Vote changed.",
+  "oneOf": [
+    {
+      "description": "The same as before.",
+      "type": "object",
+      "properties": {
+        "change": {
+          "type": "string",
+          "const": "unchanged"
+        }
+      },
+      "required": [
+        "change"
+      ]
+    },
+    {
+      "description": "The sender's first.",
+      "type": "object",
+      "properties": {
+        "change": {
+          "type": "string",
+          "const": "added"
+        },
+        "to": {
+          "description": "What was set.",
+          "$ref": "#/$defs/Reaction"
+        }
+      },
+      "required": [
+        "change",
+        "to"
+      ]
+    },
+    {
+      "description": "Replaced the sender's earlier one: exactly one move.",
+      "type": "object",
+      "properties": {
+        "change": {
+          "type": "string",
+          "const": "moved"
+        },
+        "from": {
+          "description": "What it was.",
+          "$ref": "#/$defs/Reaction"
+        },
+        "to": {
+          "description": "What it is now.",
+          "$ref": "#/$defs/Reaction"
+        }
+      },
+      "required": [
+        "change",
+        "from",
+        "to"
+      ]
+    }
+  ],
+  "$defs": {
+    "Reaction": {
+      "description": "A reader's one Reaction to a Post.",
+      "oneOf": [
+        {
+          "description": "Useful.",
+          "type": "string",
+          "const": "useful"
+        },
+        {
+          "description": "More of this, please.",
+          "type": "string",
+          "const": "more_please"
+        },
+        {
+          "description": "Disagree.",
+          "type": "string",
+          "const": "disagree"
+        }
+      ]
+    }
+  }
+}

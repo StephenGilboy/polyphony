@@ -234,6 +234,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "fugue-wasm"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "counterpoint",
+ "fugue-core",
+ "proptest",
+ "schemars",
+ "serde",
+ "serde_json",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "getrandom"
 version = "0.4.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"

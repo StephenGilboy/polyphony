@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Change",
+  "description": "What setting a Reaction or Vote changed.",
+  "oneOf": [
+    {
+      "description": "The same as before.",
+      "type": "object",
+      "properties": {
+        "change": {
+          "type": "string",
+          "const": "unchanged"
+        }
+      },
+      "required": [
+        "change"
+      ]
+    },
+    {
+      "description": "The sender's first.",
+      "type": "object",
+      "properties": {
+        "change": {
+          "type": "string",
+          "const": "added"
+        },
+        "to": {
+          "description": "What was set.",
+          "$ref": "#/$defs/Vote"
+        }
+      },
+      "required": [
+        "change",
+        "to"
+      ]
+    },
+    {
+      "description": "Replaced the sender's earlier one: exactly one move.",
+      "type": "object",
+      "properties": {
+        "change": {
+          "type": "string",
+          "const": "moved"
+        },
+        "from": {
+          "description": "What it was.",
+          "$ref": "#/$defs/Vote"
+        },
+        "to": {
+          "description": "What it is now.",
+          "$ref": "#/$defs/Vote"
+        }
+      },
+      "required": [
+        "change",
+        "from",
+        "to"
+      ]
+    }
+  ],
+  "$defs": {
+    "ChoiceId": {
+      "type": "string",
+      "maxLength": 32,
+      "minLength": 1,
+      "pattern": "^[a-z][a-z0-9_]{0,31}$"
+    },
+    "PollId": {
+      "type": "string",
+      "maxLength": 32,
+      "minLength": 1,
+      "pattern": "^[a-z][a-z0-9_]{0,31}$"
+    },
+    "Vote": {
+      "description": "A reader's one Vote on a Poll.",
+      "type": "object",
+      "properties": {
+        "choice": {
+          "description": "The choice.",
+          "$ref": "#/$defs/ChoiceId"
+        },
+        "poll": {
+          "description": "The Poll.",
+          "$ref": "#/$defs/PollId"
+        }
+      },
+      "required": [
+        "poll",
+        "choice"
+      ]
+    }
+  }
+}

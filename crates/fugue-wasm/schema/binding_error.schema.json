@@ -1,0 +1,576 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "BindingError",
+  "description": "Why the binding refused a call. Adjacently tagged, like Counterpoint's\nerrors: `{\"type\": \"Refused\", \"detail\": {\"problems\": [...]}}`, or\n`{\"type\": \"QueryMismatch\"}` for a variant that holds nothing.\n\nA path here names the entry point's argument (`counts`, `logged[2]`) or\na field of it (`call.sender.subject`). It never holds any part of the input,\nand nothing from serde's own message is kept, since serde messages echo\nvalues (D-118).",
+  "oneOf": [
+    {
+      "description": "fugue-core refused the input: its own problems, with their paths,\nrules and (for reader text) hints.",
+      "type": "object",
+      "properties": {
+        "detail": {
+          "type": "object",
+          "properties": {
+            "problems": {
+              "description": "The core's problems.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/FugueError"
+              }
+            }
+          },
+          "required": [
+            "problems"
+          ]
+        },
+        "type": {
+          "type": "string",
+          "const": "Refused"
+        }
+      },
+      "required": [
+        "type",
+        "detail"
+      ]
+    },
+    {
+      "description": "A wire input the shell built has the wrong shape: not JSON, an\nunknown or missing field, a duplicate key, a float, a negative or\nout-of-range number, an id the core refuses, or a value that names\nsomething the other arguments don't hold.",
+      "type": "object",
+      "properties": {
+        "detail": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "description": "Where.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "path"
+          ]
+        },
+        "type": {
+          "type": "string",
+          "const": "WireShape"
+        }
+      },
+      "required": [
+        "type",
+        "detail"
+      ]
+    },
+    {
+      "description": "A wire input or array over the cap `limits()` gives for it.",
+      "type": "object",
+      "properties": {
+        "detail": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "description": "Which argument.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "path"
+          ]
+        },
+        "type": {
+          "type": "string",
+          "const": "TooLarge"
+        }
+      },
+      "required": [
+        "type",
+        "detail"
+      ]
+    },
+    {
+      "description": "`latest_page` recomputed a different query from the one phase one\ngave; no page and no cursor.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "QueryMismatch"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "description": "`moderate` was given a Response's sender key other than the one its\ngate was made for; no Decision.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "GateMismatch"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "description": "Two keys in one key set have the same bytes: the duplicate-key key\nand a Feed cursor key, or two Feed cursor keys.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "SameKeyBytes"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    }
+  ],
+  "$defs": {
+    "FugueError": {
+      "description": "One problem with an input: where it is (`path`), which rule it breaks\n(`rule`) and, for most scalar values, the first [`MAX_SAMPLE_CHARS`]\ncharacters of the offending value (`sample`).\n\nA sample is escaped to printable ASCII (`\\\"`, `\\\\` and `\\uXXXX` for\neverything else), so a newline, a bidi override or a terminal escape in the\ninput can't reach a log or a model as itself. There is no sample for\nstructure problems.",
+      "type": "object",
+      "properties": {
+        "hint": {
+          "description": "For a refusal a reader sees: a fixed sentence saying what to change.\nNever holds any part of the input.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "path": {
+          "description": "Where the problem is, as a JSON path from `$`, e.g.\n`$.blocks[2].choices[0].label`. Keys that aren't ids are written\n`[\"…\"]`, escaped and cut to 64 characters.",
+          "type": "string"
+        },
+        "rule": {
+          "description": "The rule that was broken.",
+          "$ref": "#/$defs/Rule"
+        },
+        "sample": {
+          "description": "The first characters of the offending value, escaped.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "path",
+        "rule"
+      ]
+    },
+    "Rule": {
+      "description": "Which rule an input broke.",
+      "oneOf": [
+        {
+          "description": "The input is longer than its byte cap.",
+          "type": "string",
+          "const": "too_large"
+        },
+        {
+          "description": "The input is not valid UTF-8.",
+          "type": "string",
+          "const": "invalid_utf8"
+        },
+        {
+          "description": "The input is nested deeper than `MAX_DEPTH`, or a Text's inline nesting is deeper than `MAX_INLINE_DEPTH`.",
+          "type": "string",
+          "const": "too_deep"
+        },
+        {
+          "description": "The input is not JSON. The sample gives the line and column only.",
+          "type": "string",
+          "const": "malformed_json"
+        },
+        {
+          "description": "An object has the same key twice.",
+          "type": "string",
+          "const": "duplicate_key"
+        },
+        {
+          "description": "A `__proto__`, `constructor` or `prototype` key.",
+          "type": "string",
+          "const": "reserved_key"
+        },
+        {
+          "description": "A field this object doesn't have.",
+          "type": "string",
+          "const": "unknown_field"
+        },
+        {
+          "description": "A field this object needs is absent.",
+          "type": "string",
+          "const": "missing_field"
+        },
+        {
+          "description": "A value of the wrong JSON type, or a word outside its fixed set.",
+          "type": "string",
+          "const": "wrong_type"
+        },
+        {
+          "description": "A number with a fraction or exponent, or past the integer range.",
+          "type": "string",
+          "const": "not_an_integer"
+        },
+        {
+          "description": "A whole number outside its range.",
+          "type": "string",
+          "const": "out_of_range"
+        },
+        {
+          "description": "A list longer than its limit; its items aren't checked.",
+          "type": "string",
+          "const": "too_many"
+        },
+        {
+          "description": "A list shorter than its minimum.",
+          "type": "string",
+          "const": "too_few"
+        },
+        {
+          "description": "A text longer than its limit.",
+          "type": "string",
+          "const": "too_long"
+        },
+        {
+          "description": "An empty text, heading, link text or code span.",
+          "type": "string",
+          "const": "empty"
+        },
+        {
+          "description": "A text holding a refused character (Counterpoint's table), or a line break or tab where none is allowed.",
+          "type": "string",
+          "const": "refused_character"
+        },
+        {
+          "description": "An id, slug or code language that is not in its one canonical form.",
+          "type": "string",
+          "const": "invalid_id"
+        },
+        {
+          "description": "A time that is not a real UTC `YYYY-MM-DDTHH:MM:SSZ` from 1970 on.",
+          "type": "string",
+          "const": "invalid_timestamp"
+        },
+        {
+          "description": "A content hash that is not 64 lower-case hex characters.",
+          "type": "string",
+          "const": "invalid_hash"
+        },
+        {
+          "description": "A link that is not an allowed `https` URL.",
+          "type": "string",
+          "const": "invalid_link"
+        },
+        {
+          "description": "The same id twice where ids must be unique.",
+          "type": "string",
+          "const": "duplicate_id"
+        },
+        {
+          "description": "Two Poll choices whose labels are equal after the fold.",
+          "type": "string",
+          "const": "duplicate_label"
+        },
+        {
+          "description": "Text holding an email address (D-51).",
+          "type": "string",
+          "const": "email_address"
+        },
+        {
+          "description": "Text holding a phone number (D-51).",
+          "type": "string",
+          "const": "phone_number"
+        },
+        {
+          "description": "Text holding an HTML tag, comment, declaration or character reference outside Code. Refused, never escaped and kept (B16).",
+          "type": "string",
+          "const": "raw_html"
+        },
+        {
+          "description": "Text or a link holding a `javascript:`, `vbscript:` or `data:` scheme outside Code.",
+          "type": "string",
+          "const": "script_link"
+        },
+        {
+          "description": "A line starting with `>`: block quotes are not in the subset.",
+          "type": "string",
+          "const": "block_quote"
+        },
+        {
+          "description": "A line starting with a code fence: use a Code Block.",
+          "type": "string",
+          "const": "code_fence"
+        },
+        {
+          "description": "A line indented by four or more spaces outside a list item: use a Code Block.",
+          "type": "string",
+          "const": "indented_code"
+        },
+        {
+          "description": "A line of `-`, `*` or `_` only: thematic breaks are not in the subset.",
+          "type": "string",
+          "const": "thematic_break"
+        },
+        {
+          "description": "A line of `=` or one or two `-` only: write headings with `##`.",
+          "type": "string",
+          "const": "setext_heading"
+        },
+        {
+          "description": "A `[label]: …` line: reference links are not in the subset.",
+          "type": "string",
+          "const": "reference_definition"
+        },
+        {
+          "description": "A `[^label]` footnote: footnotes are not in the subset.",
+          "type": "string",
+          "const": "footnote"
+        },
+        {
+          "description": "A heading of level 1, 5 or more: only `##`, `###` and `####`.",
+          "type": "string",
+          "const": "heading_level"
+        },
+        {
+          "description": "An indented list marker: lists have one level.",
+          "type": "string",
+          "const": "nested_list"
+        },
+        {
+          "description": "A run of three or more `*` or `_`, two runs of different marks touching, or emphasis inside emphasis (strong inside strong).",
+          "type": "string",
+          "const": "ambiguous_emphasis"
+        },
+        {
+          "description": "An emphasis mark with no closer in the same block, or two emphases crossing.",
+          "type": "string",
+          "const": "unclosed_emphasis"
+        },
+        {
+          "description": "A link destination with no closing `)`.",
+          "type": "string",
+          "const": "unclosed_link"
+        },
+        {
+          "description": "A link with a title after its URL.",
+          "type": "string",
+          "const": "link_title"
+        },
+        {
+          "description": "An image (`![…](…)`): images are not in v1 (FU-175).",
+          "type": "string",
+          "const": "image_not_supported"
+        },
+        {
+          "description": "A code span whose content starts or ends with a backtick.",
+          "type": "string",
+          "const": "code_span_backtick"
+        },
+        {
+          "description": "A Post's `updated` time is before its `published` time.",
+          "type": "string",
+          "const": "updated_before_published"
+        },
+        {
+          "description": "A Note with anything but exactly one Text Block.",
+          "type": "string",
+          "const": "note_one_text_block"
+        },
+        {
+          "description": "A Post index signed for another environment.",
+          "type": "string",
+          "const": "wrong_environment"
+        },
+        {
+          "description": "A Post the Post index doesn't list.",
+          "type": "string",
+          "const": "not_listed"
+        },
+        {
+          "description": "A Post version whose SHA-256 is not the one the Post index lists.",
+          "type": "string",
+          "const": "hash_mismatch"
+        },
+        {
+          "description": "A Post version whose slug is not the one the Post index lists.",
+          "type": "string",
+          "const": "slug_mismatch"
+        },
+        {
+          "description": "A Post version whose revision is not the one the Post index lists.",
+          "type": "string",
+          "const": "revision_mismatch"
+        },
+        {
+          "description": "A heading more than one level deeper than the one before it; a Post's\nor Note's first heading is level 2, under the page's title (D-121).",
+          "type": "string",
+          "const": "heading_skipped"
+        },
+        {
+          "description": "Link text that is a bare URL or says only \"here\", \"link\", \"read more\"\nor the like, which tells a screen-reader user nothing (D-121).",
+          "type": "string",
+          "const": "vague_link_text"
+        },
+        {
+          "description": "Text holding `&` followed by one of HTML's legacy entity names (`&lt`, `&copy`, …), which browsers decode even without `;` (FU-214).",
+          "type": "string",
+          "const": "legacy_entity"
+        },
+        {
+          "description": "A display name holding a link or link-like token.",
+          "type": "string",
+          "const": "link_in_name"
+        },
+        {
+          "description": "A display name that equals, holds or resembles a protected name or \"a reader\".",
+          "type": "string",
+          "const": "impersonates_protected_name"
+        },
+        {
+          "description": "A Response naming a Post other than the one it was sent to.",
+          "type": "string",
+          "const": "other_post"
+        },
+        {
+          "description": "A Response naming a Prompt its Post doesn't have.",
+          "type": "string",
+          "const": "unknown_prompt"
+        },
+        {
+          "description": "A Reaction outside the closed set.",
+          "type": "string",
+          "const": "unknown_reaction"
+        },
+        {
+          "description": "A Vote naming a Poll its Post doesn't have.",
+          "type": "string",
+          "const": "unknown_poll"
+        },
+        {
+          "description": "A Vote naming a choice its Poll doesn't have.",
+          "type": "string",
+          "const": "unknown_choice"
+        },
+        {
+          "description": "The chat Subject without a chat session and IP hash, or a chat session or IP hash with another Subject.",
+          "type": "string",
+          "const": "sender_mismatch"
+        },
+        {
+          "description": "A confirmation that doesn't fit the sender: a chat sender's must be the chat send card, a verified sender's never is.",
+          "type": "string",
+          "const": "confirmation_mismatch"
+        },
+        {
+          "description": "A Dropped Response can't be featured.",
+          "type": "string",
+          "const": "dropped"
+        },
+        {
+          "description": "A Response whose sender didn't consent to featuring.",
+          "type": "string",
+          "const": "no_consent"
+        },
+        {
+          "description": "A featuring consent no person confirmed.",
+          "type": "string",
+          "const": "consent_unconfirmed"
+        },
+        {
+          "description": "A Response with nothing left to show once links are removed.",
+          "type": "string",
+          "const": "nothing_left"
+        },
+        {
+          "description": "A drop set without all of S1, S2, S3 and S10 (D-114, D-131).",
+          "type": "string",
+          "const": "drop_floor_missing"
+        },
+        {
+          "description": "A drop set holding S11, self-harm, which is always Held (D-131).",
+          "type": "string",
+          "const": "self_harm_in_drop_set"
+        },
+        {
+          "description": "Config with no protected names.",
+          "type": "string",
+          "const": "no_protected_names"
+        },
+        {
+          "description": "A protected name whose skeleton is shorter than `MIN_PROTECTED_SKELETON`.",
+          "type": "string",
+          "const": "protected_name_too_short"
+        },
+        {
+          "description": "A flood off threshold above the on threshold.",
+          "type": "string",
+          "const": "flood_thresholds_crossed"
+        },
+        {
+          "description": "A spam collect ceiling above the spam drop level.",
+          "type": "string",
+          "const": "collect_above_drop"
+        },
+        {
+          "description": "A Post index entry whose feed revision is 0 or after its revision.",
+          "type": "string",
+          "const": "feed_revision_ahead"
+        },
+        {
+          "description": "A feed time outside the version's published and updated times, or, at the version's own revision, neither of them.",
+          "type": "string",
+          "const": "feed_time_mismatch"
+        },
+        {
+          "description": "A Post version whose revision is lower than the last signed index's.",
+          "type": "string",
+          "const": "revision_went_back"
+        },
+        {
+          "description": "The Post index's generation is at its ceiling.",
+          "type": "string",
+          "const": "generation_exhausted"
+        },
+        {
+          "description": "The shell's fault: a feed entry from a newer Post index than the one passed. Reload the index and retry.",
+          "type": "string",
+          "const": "stale_index"
+        },
+        {
+          "description": "The shell's fault: a Post index at or after a feed entry's generation that can't account for it.",
+          "type": "string",
+          "const": "index_went_back"
+        },
+        {
+          "description": "The shell's fault: the feed log's last time is after now (clock skew). Retry later.",
+          "type": "string",
+          "const": "feed_tail_after_now"
+        },
+        {
+          "description": "The shell's fault: the same feed item twice in one append.",
+          "type": "string",
+          "const": "duplicate_candidate"
+        },
+        {
+          "description": "The shell's fault: fetched feed entries not strictly newest first, by seq and by feed time.",
+          "type": "string",
+          "const": "feed_unsorted"
+        },
+        {
+          "description": "The shell's fault: a fetched feed entry outside the query's range, or more entries than asked for.",
+          "type": "string",
+          "const": "feed_out_of_range"
+        },
+        {
+          "description": "The shell's fault: IP counts missing for a chat sender, or given for a verified one.",
+          "type": "string",
+          "const": "counts_mismatch"
+        },
+        {
+          "description": "There were more problems than `MAX_PROBLEMS`.",
+          "type": "string",
+          "const": "too_many_problems"
+        }
+      ]
+    }
+  }
+}

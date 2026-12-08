@@ -177,9 +177,11 @@ step_wasm32() {
 # Counterpoint's edge feature (its post-signature checks are safe only after
 # Web Crypto verified the signature, FU-111); then the release WASM build and
 # the pinned wasm-bindgen CLI's glue, which edge/packages/counterpoint loads
-# (git-ignored, rebuilt every run). Not skipped by --fast: the edge
-# typecheck and tests need it.
+# (git-ignored, rebuilt every run). Fugue for Workers (FUG-0002) the same way:
+# fugue-wasm's glue goes to edge/packages/fugue/wasm. Not skipped by --fast:
+# the edge typecheck and tests need it.
 COUNTERPOINT_WASM_OUT=edge/packages/counterpoint/wasm
+FUGUE_WASM_OUT=edge/packages/fugue/wasm
 
 edge_feature_check() {
     cargo metadata --offline --no-deps --format-version 1 | node -e '
@@ -207,11 +209,15 @@ step_edge_wasm() {
     edge_feature_check
     need_tool wasm-bindgen
     tool_ok "$ROOT" wasm-bindgen
-    cargo build -p counterpoint-wasm --release --target wasm32-unknown-unknown --locked
-    rm -rf "${ROOT:?}/$COUNTERPOINT_WASM_OUT"
-    "$BIN/wasm-bindgen" --target web --experimental-reset-state-function \
-        --out-dir "$ROOT/$COUNTERPOINT_WASM_OUT" \
-        "$ROOT/target/wasm32-unknown-unknown/release/counterpoint_wasm.wasm"
+    cargo build -p counterpoint-wasm -p fugue-wasm --release --target wasm32-unknown-unknown --locked
+    local crate out
+    for crate in counterpoint_wasm:$COUNTERPOINT_WASM_OUT fugue_wasm:$FUGUE_WASM_OUT; do
+        out="${crate#*:}"
+        rm -rf "${ROOT:?}/$out"
+        "$BIN/wasm-bindgen" --target web --experimental-reset-state-function \
+            --out-dir "$ROOT/$out" \
+            "$ROOT/target/wasm32-unknown-unknown/release/${crate%%:*}.wasm"
+    done
 }
 
 step_edge_scripts() {

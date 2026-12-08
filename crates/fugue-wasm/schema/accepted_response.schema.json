@@ -1,0 +1,200 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AcceptedResponse",
+  "description": "A Response the core accepted, with the keys its rows are stored under.",
+  "type": "object",
+  "properties": {
+    "duplicate_key": {
+      "description": "Its duplicate key.",
+      "$ref": "#/$defs/DuplicateKey"
+    },
+    "ip_key": {
+      "description": "The hashed IP's key, for a chat sender.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/IpKey"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "response": {
+      "description": "The checked Response.",
+      "$ref": "#/$defs/Response"
+    },
+    "sender_key": {
+      "description": "The sender's key.",
+      "$ref": "#/$defs/SenderKey"
+    }
+  },
+  "required": [
+    "response",
+    "duplicate_key",
+    "sender_key"
+  ],
+  "$defs": {
+    "Confirmation": {
+      "description": "How a Response's sending was confirmed, as the shell knows it. Never read\nfrom the Response's JSON.",
+      "oneOf": [
+        {
+          "description": "The person accepted their client's confirmation form (elicitation).",
+          "type": "string",
+          "const": "person_confirmed"
+        },
+        {
+          "description": "The person pressed send on the chat send card.",
+          "type": "string",
+          "const": "chat_send_card"
+        },
+        {
+          "description": "No person confirmed it.",
+          "type": "string",
+          "const": "unconfirmed"
+        }
+      ]
+    },
+    "DisplayName": {
+      "description": "A stated display name: one line, at most `readers.display_name_max_chars`,\nthe same checks as [`ReaderText`], no link or link-like token, and not\nresembling a protected name or \"a reader\". Its `Debug` hides it.",
+      "type": "string"
+    },
+    "DuplicateKey": {
+      "description": "A Response's duplicate key: HMAC-SHA256, hex.",
+      "type": "string"
+    },
+    "FeatureConsent": {
+      "description": "The sender's yes or no to featuring, with how a yes was confirmed.",
+      "oneOf": [
+        {
+          "description": "No.",
+          "type": "object",
+          "properties": {
+            "consent": {
+              "type": "string",
+              "const": "no"
+            }
+          },
+          "required": [
+            "consent"
+          ]
+        },
+        {
+          "description": "Yes, confirmed as given.",
+          "type": "object",
+          "properties": {
+            "confirmation": {
+              "$ref": "#/$defs/Confirmation"
+            },
+            "consent": {
+              "type": "string",
+              "const": "yes"
+            }
+          },
+          "required": [
+            "consent",
+            "confirmation"
+          ]
+        }
+      ]
+    },
+    "IpKey": {
+      "description": "The key of a hashed IP's rows (`v1:ip:<hash>`), for chat senders' IP\nlimits. Its tag differs from both sender keys'.",
+      "type": "string"
+    },
+    "PostSlug": {
+      "type": "string",
+      "maxLength": 64,
+      "minLength": 1,
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "PromptId": {
+      "type": "string",
+      "maxLength": 32,
+      "minLength": 1,
+      "pattern": "^[a-z][a-z0-9_]{0,31}$"
+    },
+    "ReaderText": {
+      "description": "A Response's text: non-empty, line breaks allowed, no other refused\ncharacter, at most `readers.response_max_chars`, no markup, no legacy\nentity, no script scheme. Links stay as text here; featuring removes them.\nIts `Debug` hides it.",
+      "type": "string"
+    },
+    "Response": {
+      "description": "A checked Response. Only [`check_response`] makes one. Its `Debug` shows\nthe kind and Post only.",
+      "type": "object",
+      "properties": {
+        "consent": {
+          "description": "Featuring consent.",
+          "$ref": "#/$defs/FeatureConsent"
+        },
+        "display_name": {
+          "description": "The stated display name, if any.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DisplayName"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "kind": {
+          "description": "Its kind.",
+          "$ref": "#/$defs/ResponseKind"
+        },
+        "post": {
+          "description": "The Post it is about.",
+          "$ref": "#/$defs/PostSlug"
+        },
+        "prompt": {
+          "description": "The Prompt it answers, if any.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PromptId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "text": {
+          "description": "Its text.",
+          "$ref": "#/$defs/ReaderText"
+        }
+      },
+      "required": [
+        "post",
+        "kind",
+        "text",
+        "consent"
+      ]
+    },
+    "ResponseKind": {
+      "description": "What kind of Response a reader sends.",
+      "oneOf": [
+        {
+          "description": "A thought about the Post.",
+          "type": "string",
+          "const": "thought"
+        },
+        {
+          "description": "A question.",
+          "type": "string",
+          "const": "question"
+        },
+        {
+          "description": "A correction.",
+          "type": "string",
+          "const": "correction"
+        },
+        {
+          "description": "Their own experience.",
+          "type": "string",
+          "const": "experience"
+        }
+      ]
+    },
+    "SenderKey": {
+      "type": "string",
+      "pattern": "^v1:(verified|chat):[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"
+    }
+  }
+}
