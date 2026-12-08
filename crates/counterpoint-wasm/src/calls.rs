@@ -40,7 +40,8 @@ pub struct CallContextWire {
     /// Cadence's issuer in this environment, from config (D-104).
     #[schemars(with = "Issuer")]
     pub issuer: String,
-    /// Who the token acts for.
+    /// Who the token acts for: always a SubjectId; `chat` is refused here
+    /// (D-198).
     #[schemars(with = "SubjectId")]
     pub subject: String,
     /// The Grant the token belongs to.
@@ -59,13 +60,50 @@ impl CallContextWire {
         let wire: CallContextWire = serde_json::from_str(json).map_err(|_| {
             CounterpointError::MalformedClaims("call context is not of the right shape")
         })?;
-        Ok(CallContext {
-            issuer: Issuer::try_from(wire.issuer)?,
-            subject: SubjectId::try_from(wire.subject)?,
-            grant: GrantId::try_from(wire.grant)?,
-            token_scopes: ScopeSet::parse_oauth_string(&wire.token_scopes)?,
-            request: RequestId::try_from(wire.request)?,
-        })
+        Ok(CallContext::verified(
+            Issuer::try_from(wire.issuer)?,
+            SubjectId::try_from(wire.subject)?,
+            GrantId::try_from(wire.grant)?,
+            ScopeSet::parse_oauth_string(&wire.token_scopes)?,
+            RequestId::try_from(wire.request)?,
+        ))
+    }
+}
+
+/// A chat call context as it travels from the Gateway's shell (D-198):
+/// Cadence's own facts about a call from the public chat. It has no subject
+/// field: its Subject is the chat Subject, and its Scopes must be ones the
+/// chat Subject may hold (the Public scope set at most), checked by
+/// `CallContext::chat` before routing.
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(rename = "ChatCallContext")]
+pub struct ChatCallContextWire {
+    /// Cadence's issuer in this environment, from config (D-104).
+    #[schemars(with = "Issuer")]
+    pub issuer: String,
+    /// The chat's Grant.
+    #[schemars(with = "GrantId")]
+    pub grant: String,
+    /// The chat's Scopes, as the OAuth scope string (space-separated,
+    /// ascending, each once): Public Scopes only.
+    pub token_scopes: String,
+    /// The request the call belongs to.
+    #[schemars(with = "RequestId")]
+    pub request: String,
+}
+
+impl ChatCallContextWire {
+    fn parse(json: &str) -> Result<CallContext, CounterpointError> {
+        let wire: ChatCallContextWire = serde_json::from_str(json).map_err(|_| {
+            CounterpointError::MalformedClaims("call context is not of the right shape")
+        })?;
+        CallContext::chat(
+            Issuer::try_from(wire.issuer)?,
+            GrantId::try_from(wire.grant)?,
+            ScopeSet::parse_oauth_string(&wire.token_scopes)?,
+            RequestId::try_from(wire.request)?,
+        )
     }
 }
 
@@ -124,6 +162,13 @@ impl Bound {
     pub fn claims_for_call(&self, ctx_json: &str, tool: &str, now: f64) -> String {
         answer(self.claims(ctx_json, tool, now))
     }
+
+    /// The Scope claims to sign for calling `tool` from the public chat,
+    /// with the chat call context `ctx_json` at `now`: the Subject is the
+    /// chat Subject, and Scopes it may not hold are refused first.
+    pub fn chat_claims_for_call(&self, ctx_json: &str, tool: &str, now: f64) -> String {
+        answer(self.chat_claims(ctx_json, tool, now))
+    }
 }
 
 impl Default for Bound {
@@ -148,6 +193,18 @@ impl Bound {
         let tool = ToolName::try_from(tool)?;
         let now = unix_seconds(now)?;
         let ctx = CallContextWire::parse(ctx_json)?;
+        self.0.claims_for_call(&ctx, &tool, now)
+    }
+
+    fn chat_claims(
+        &self,
+        ctx_json: &str,
+        tool: &str,
+        now: f64,
+    ) -> Result<ScopeClaims, CounterpointError> {
+        let tool = ToolName::try_from(tool)?;
+        let now = unix_seconds(now)?;
+        let ctx = ChatCallContextWire::parse(ctx_json)?;
         self.0.claims_for_call(&ctx, &tool, now)
     }
 }

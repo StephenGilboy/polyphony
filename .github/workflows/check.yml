@@ -42,7 +42,7 @@ jobs:
       - name: Gate, every later step but a11y with no network at all
         env:
           GATE_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: unshare -rn development/scripts/check.sh --only backlog --only fmt --only clippy --only test --only doc --only wasm32 --only edge-wasm --only edge-scripts --only edge-typecheck --only edge-gen --only edge-lint --only edge-test --only workflows --only shellcheck --only infra --only secrets --only suites
+        run: unshare -rn development/scripts/check.sh --only backlog --only advisories --only fmt --only clippy --only test --only doc --only wasm32 --only edge-wasm --only edge-scripts --only edge-typecheck --only edge-gen --only edge-lint --only edge-test --only workflows --only shellcheck --only infra --only secrets --only suites
 
   a11y:
     runs-on: ubuntu-24.04

@@ -25,8 +25,11 @@ Each term belongs to a bounded context (D-31): Contract (Counterpoint), Gateway 
 | Term | Code identifier | Meaning |
 | --- | --- | --- |
 | **Visitor** | | A person who requests access with an email address. |
-| **Owner** | `Subject::is_owner` | Whoever deploys Polyphony (for the upstream site, Stephen); their identity is config, never code (D-104). The only Subject that may be granted private Scopes. Identified by an allowlisted email held in a secret. |
-| **Subject** | `SubjectId` | Who a token acts for. Derived from the verified email (D-11); the email itself is not in the token. |
+| **Owner** | `is_owner`, `OwnerSubject` | Whoever deploys Polyphony (for the upstream site, Stephen); their identity is config, never code (D-104). The only Subject that may be granted Private scopes. Identified by the configured Owner SubjectId; an empty or malformed value is refused, never read as "no Owner". |
+| **Subject** | `Subject`, `SubjectId` | Who a token or call acts for: a verified Subject, whose `SubjectId` is derived from the Normalised email (D-11; the email itself is not in the token), or the Chat Subject (D-198). |
+| **Chat Subject** | `Subject::Chat` | The Subject of calls from the public chat, spelled `chat` on the wire; no SubjectId can equal it. Never the Owner, holds the Public scope set at most, and never reaches a call context from a token: only `CallContext::chat` makes one (D-198). |
+| **Normalised email** | `NormalisedEmail`, `normalise_email` | An address trimmed and ASCII lower-cased, then validated; any non-ASCII character is refused. The only form Fermata mails, stores and derives a Subject from (D-197). |
+| **Subject pepper** | | The secret key of the HMAC that turns a Normalised email into a SubjectId. Held only by Fermata as a non-extractable Web Crypto key, never rotated (D-142); Counterpoint sees only the digest (`subject_from_digest`). |
 | **Pending owner grant** | `PendingOwnerGrant` | An Owner Grant with Private scopes that exists but is not released: the client has no code or token until the Owner enters a valid TOTP code (D-34). Expires after 10 minutes. |
 | **Owner alert** | `OwnerAlert` | The email Fermata sends the Owner when a Pending owner grant is created or denied. |
 | **TOTP code** | `TotpStep` | The 6-digit code from the Owner's authenticator app, one per 30-second step. |
@@ -40,8 +43,14 @@ Each term belongs to a bounded context (D-31): Contract (Counterpoint), Gateway 
 | **Revocation** | audit entry `revoked` | Ending a Grant before its expiry. Takes effect on the next call (D-09). |
 | **Audit log** | `AuditEntry` | Fermata's append-only record of Grants being granted, refreshed, revoked and expired, and of Owner grants being requested, released, denied or expired (D-26, D-34). Not the Grant's state; the OAuth library's record is. |
 | **Last used** | `last_used_at`, `last_used_due` | When a Grant's tokens were last accepted by Cadence. Shown to the Grant's Subject and the Owner. Written at most once a minute (D-09): due when nothing was written, the last write is a minute or more old, or the last write is after now. |
-| **Public scope** | `ScopeSet::public()` | The Scopes any verified Visitor may be granted. |
+| **Public scope** | `ScopeSet::public()`, `Scope::is_public` | A Scope anyone may be granted; the Public scope set holds every one. |
 | **Private scope** | `Scope::is_private` | A Scope only the Owner may be granted. |
+| **Scope policy** | `scope_policy`, `SCOPE_POLICY`, `Reach`, `Effect` | Counterpoint's one reviewed table of every Motif's Scopes: Public or Private (Reach), read or write (Effect). A Scope it doesn't list is neither and never grantable. |
+| **Write Scope** | `Effect::Write` | A Scope that lets its holder change something; the Chat model Scope set holds none. |
+| **Grantable Scopes** | `grantable_scopes`, `check_held_scopes` | The Scopes a Subject may hold: the Public scope set, plus every Private scope for the Owner. |
+| **Granted Scopes** | `grant_scopes` | What a Grant gets: the Scopes asked for intersected with the Grantable Scopes; anything else is left out silently. |
+| **Scope request** | `ScopeRequest`, `split_scope_request` | A client's OAuth `scope` parameter, split into Scopes and OAuth-level tokens. One naming no Scope asks for the Public scope set (D-195). |
+| **OAuth-level token** | `OAUTH_LEVEL_TOKENS` | A token in a scope request that isn't a Scope and is passed to the OAuth layer as a flag: a closed list, today only `offline_access`. |
 
 ## Contract
 
