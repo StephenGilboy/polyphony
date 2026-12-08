@@ -20,27 +20,41 @@ export function listComponents(workersDir) {
     .sort();
 }
 
-/**
- * FU-330: the Workers an environment gets. Production skips each Worker on
- * the staging-only list (development/scripts/deploy/staging-only.json, e.g.
- * Echo, which serves only local and staging). A listed name that isn't a
- * Worker is refused, so a typo can't let a staging-only Worker reach
- * production. Returns { components, stagingOnly } (stagingOnly: the ones
- * skipped).
- */
-export function componentsFor(env, all, list) {
+/** The workers named in a deploy list file, or a throw naming the file. */
+function namesIn(file, list, all) {
   const names = list?.workers;
-  if (!Array.isArray(names) || names.some((n) => typeof n !== "string")) throw new Error("staging-only.json: expected {\"workers\": [<component>, ...]}");
+  if (!Array.isArray(names) || names.some((n) => typeof n !== "string")) throw new Error(`${file}: expected {"workers": [<component>, ...]}`);
   const unknown = names.filter((n) => !all.includes(n));
-  if (unknown.length) throw new Error(`staging-only.json: not a Worker under edge/workers/: ${unknown.join(", ")}`);
-  if (env !== "production") return { components: all, stagingOnly: [] };
-  return { components: all.filter((c) => !names.includes(c)), stagingOnly: all.filter((c) => names.includes(c)) };
+  if (unknown.length) throw new Error(`${file}: not a Worker under edge/workers/: ${unknown.join(", ")}`);
+  return names;
 }
 
-/** componentsFor over the repo's edge/workers/ and staging-only list. */
+/**
+ * The Workers an environment gets. FU-330: production skips each Worker on
+ * the staging-only list (development/scripts/deploy/staging-only.json, e.g.
+ * Echo, which serves only local and staging). FUG-0003: both environments
+ * skip each Worker on the held list (development/scripts/deploy/held.json),
+ * one whose storage or secrets don't exist yet (Fugue, until FU-360). A
+ * listed name that isn't a Worker, a malformed list or a name on both lists
+ * is refused, so a typo can't let a Worker through. Returns
+ * { components, stagingOnly, held } (the last two: the ones skipped).
+ */
+export function componentsFor(env, all, list, heldList = { workers: [] }) {
+  const stagingOnly = namesIn("staging-only.json", list, all);
+  const held = namesIn("held.json", heldList, all);
+  const both = held.filter((n) => stagingOnly.includes(n));
+  if (both.length) throw new Error(`held.json and staging-only.json both name: ${both.join(", ")}`);
+  const deployable = all.filter((c) => !held.includes(c));
+  const heldHere = all.filter((c) => held.includes(c));
+  if (env !== "production") return { components: deployable, stagingOnly: [], held: heldHere };
+  return { components: deployable.filter((c) => !stagingOnly.includes(c)), stagingOnly: deployable.filter((c) => stagingOnly.includes(c)), held: heldHere };
+}
+
+/** componentsFor over the repo's edge/workers/, staging-only list and held list. */
 export function repoComponentsFor(repo, env) {
   const list = JSON.parse(readFileSync(join(repo, "development/scripts/deploy/staging-only.json"), "utf8"));
-  return componentsFor(env, listComponents(join(repo, "edge/workers")), list);
+  const held = JSON.parse(readFileSync(join(repo, "development/scripts/deploy/held.json"), "utf8"));
+  return componentsFor(env, listComponents(join(repo, "edge/workers")), list, held);
 }
 
 /** The live version's commit tag ("" when untagged or split), from Cloudflare's answers. */
@@ -84,13 +98,17 @@ function call(guard, component, args, what) {
 /**
  * guard(component, args) -> { status, stdout }; api.liveTag(script) -> tag,
  * "" or null (no Worker yet); checkNames(component) -> problems (optional);
- * stagingOnly: the Workers componentsFor left out, named in the lines.
- * Returns { deployed, skipped, lines }; throws on any failure or problem.
+ * stagingOnly and held: the Workers componentsFor left out, named in the
+ * lines (held first). Returns { deployed, skipped, lines }; throws on any
+ * failure or problem.
  */
-export async function deployWorkers({ components, env, sha, guard, api, manifest, passphrase, checkNames, stagingOnly = [] }) {
-  const lines = stagingOnly.map((c) => `${c}: staging-only (FU-330); not deployed to ${env}`);
+export async function deployWorkers({ components, env, sha, guard, api, manifest, passphrase, checkNames, stagingOnly = [], held = [] }) {
+  const lines = [
+    ...held.map((c) => `${c}: held (FU-360); not deployed to ${env}`),
+    ...stagingOnly.map((c) => `${c}: staging-only (FU-330); not deployed to ${env}`),
+  ];
   if (components.length === 0) {
-    lines.push(stagingOnly.length ? `no other Workers: nothing to deploy to ${env}` : "no Workers under edge/workers/: nothing to deploy");
+    lines.push(stagingOnly.length || held.length ? `no other Workers: nothing to deploy to ${env}` : "no Workers under edge/workers/: nothing to deploy");
     return { deployed: [], skipped: [], lines };
   }
   const tags = {};

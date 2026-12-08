@@ -1,7 +1,7 @@
 # @polyphony/fugue
 
 Fugue's Publishing rules for Workers and for the publish command
-(FUG-0002). Every decision is made by `fugue-core`'s own Rust, compiled to
+(FUG-0002, FUG-0003). Every decision is made by `fugue-core`'s own Rust, compiled to
 WASM (`crates/fugue-wasm`); this package only checks what it copies in,
 calls, and wraps what comes back (D-24, D-30, D-110). Wire types in
 `src/generated/` come from `fugue-core`'s and `fugue-wasm`'s JSON Schemas:
@@ -33,17 +33,34 @@ same entry, as this package's own does.
 - **`now`** is a parameter, in Unix seconds. Read it once per request and
   pass that value to every call for the request.
 - **Once per isolate:** `loadConfig(text)`, `createKeys(duplicateKeySecret,
-  cursorKeys)` and `acceptVerifiedPostIndex(verifiedText, environment)`.
-  Each gives a handle. Make a new index handle when a new index is signed.
+  cursorKeys)` and `await createIndexVerifyingKeys(keys)`. Each gives a
+  handle.
 - **The two secrets** come from two Worker secrets: the duplicate-key
   secret, and the Feed cursor keys (`{ current: { kid, secret }, accepted:
   [...] }`). Each secret is 32 bytes in unpadded base64url. A set that uses
   the same bytes twice is refused (`SameKeyBytes`), so one secret can't
   serve both. Neither can be read back from the handle.
-- **`acceptVerifiedPostIndex` takes only text the shell has already
-  verified against the signing key** (D-112). Until FU-355 moves the
-  signature envelope into this package, that check is FUG-0003's and
-  FUG-0004's; this entry trusts its caller for it.
+
+### The signed Post index
+
+- `createIndexVerifyingKeys([{ kid, publicKey }])` takes each Ed25519
+  public key as 32 bytes. The core judges the set first (an empty set, a
+  repeated kid or key, a weak, small-order or non-canonical key are
+  refused, and then nothing is imported); each accepted key is then
+  imported into Web Crypto from the same bytes, verify only. The handle
+  shows only `kids()`.
+- `await verifyPostIndex(signedText, indexKeys, environment, floor)` gives
+  the index handle. Rust splits `fugue-post-index-v1.<kid>.<payload>.<sig>`
+  in its strict form, Web Crypto checks the signature with the key the kid
+  names (D-25), and only then Rust accepts the payload: a known kid, the
+  index for `environment`, and a generation at least `floor`. `floor` is
+  the highest generation accepted anywhere, 0 for none yet. A refusal is
+  the core's: `malformed_envelope`, `unknown_key`, `bad_signature`,
+  `wrong_environment`, `index_went_back`.
+- `indexAtLeast(index, floor)` is the same floor rule for a handle this
+  isolate already holds. Run it on every call that serves a cached index:
+  on `index_went_back`, drop the handle and verify the stored index again.
+- There is no way to make an index handle from unsigned text (FU-355).
 - Calls marked P in the plan (`acceptPost`, `publicPost`, `acceptResponse`,
   `voteChange`, `pollTallies`, `textMarkdown`) take the index handle, the
   slug and the Post's stored text, and re-accept the Post in Rust each time.
@@ -54,11 +71,43 @@ same entry, as this package's own does.
 1. `latestQuery(cursor, now, environment, keys, config)` gives `range`,
    `limit`, `restarted` and a single-use `query` handle. Fetch at most
    `limit + 1` entries in `range`, newest first.
-2. `latestPage(query, fetched, index)` gives the page and the next cursor.
-   It takes no cursor or `now` of its own: the handle holds phase one's.
+2. `latestPage(query, fetched, index, posts, notes)` gives the page and
+   the next cursor. `posts` holds `{ slug, text }`, the stored text of
+   each Post the fetched entries name; `notes` holds the `notes` rows of
+   the Notes they name, `{ id, body, body_sha256, published }`. Each Post
+   is re-accepted against the index: a version it doesn't list is refused,
+   and a listed Post left out fails the page (`missing_version`). A Note
+   row whose body doesn't hash to its `body_sha256`, that the core refuses
+   or that isn't published is passed over, never served. It takes no
+   cursor or `now` of its own: the handle holds phase one's.
 
 Make and spend the handle within one request. A handle used twice, forged
 or missing gives `MalformedInput`.
+
+### Search
+
+- `searchWords(words)` gives the FTS5 MATCH string, one parameter: every
+  word quoted, `"` doubled. Empty, over-long, control characters and too
+  many words are refused. Nothing here builds SQL.
+- `searchBatch(config)` is how many rows one sync window reads and adds,
+  and how many hits a page shows (the config's page size).
+- `searchSync(index, after, stored, config)`: `stored` is the indexed
+  Posts' `{ slug, version }` rows after `after`, in slug order, `LIMIT`
+  the batch. It gives `remove`, `add` (at most a batch) and `next_after`
+  (where the next window starts; `null` starts again).
+  `postSearchText(index, slug, text)` is each added Post's text.
+- `noteSearchSync(after, notes, indexed, config)` is the same for Notes:
+  `notes` is the `notes` rows' `{ id, body_sha256, published }` and
+  `indexed` the indexed Notes' `{ id, body_sha256 }`, each after `after`
+  in id order, `LIMIT` the batch. `noteSearchRow(body, bodySha256,
+  config)` is each added Note's text, refused if the body doesn't hash to
+  its stored hash or the core refuses it.
+- `searchPage(hits, index, posts, notes, config)` takes the matched rows
+  `{ kind, key, version }` in rank order and keeps a Post hit only if the
+  index lists it at that version and its text is in `posts`, and a Note
+  hit only if its row is published, hashes to its stored hash (the one it
+  was indexed at) and passes the core's checks. Without an index, pass
+  `undefined` and no Posts: only Notes can come back.
 
 ### Moderation: one gate per Response
 
