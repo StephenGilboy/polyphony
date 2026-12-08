@@ -72,6 +72,9 @@ mod view_contract {
         let from_serde = serde_json::from_str::<ToolManifest>(&text).map_err(|e| e.to_string());
         match (&from_json, &from_serde) {
             (Ok(a), Ok(b)) => assert_eq!(a, b),
+            // A shape error is serde's own message; every rule's refusal
+            // starts with the same variant's text.
+            (Err(CounterpointError::MalformedManifest { .. }), Err(_)) => {}
             (Err(e), Err(s)) => assert!(s.starts_with(&e.to_string()), "{s} vs {e}"),
             _ => panic!("from_json and serde disagree: {from_json:?} vs {from_serde:?}"),
         }
