@@ -104,3 +104,20 @@ BLOCKING
 
 Non-blocking
 - FU-369's minimal env for the bootstrap's `gh` children stays open as planned.
+
+### Round 2: CHANGES (2026-12-08)
+Reviewed 7f7588b (CI: gate, a11y and check green). Ran `bootstrap/unit` (31 pass), `bootstrap.test.sh` (4), `deploy/unit` (100), the deploy.test.sh wrangler-environment scenario, and `backlog-lint.py` (clean). 12 mutations: 10 killed, 2 survived.
+
+Round 1's three items are fixed:
+1. Fresh repo: treating every environment as existing (17 tests fail), as missing (6 fail), or letting staging's or any environment's existence decide for the other (3 fail each) are all killed. A fresh repo's refusal still comes before any setting, environment or secret is written.
+2. The CLI hand-off: `subjectPepper = undefined` in `cli.mjs`, a 0644 bulk file and no `rmSync` each fail the new scenario.
+3. Non-ASCII: `/^\S+$/u`, a Latin-1 range and a range that allows everything except Cyrillic each fail `subject.test.mjs`.
+
+BLOCKING
+1. `development/scripts/bootstrap/lib/bootstrap.mjs:397`: `environmentNames` reads only the first page (`?per_page=100`, no `--paginate`). If a repo has more than 100 environments and `staging` or `production` is not on page 1, that environment is treated as missing. The bootstrap then plans "make", and `gh secret set` silently overwrites the existing pepper and the Owner SubjectId. That orphans every Subject, which D-142 and D-206 forbid. Errors other than 404 do fail closed (`ghJson` throws on a non-zero exit, and `null.environments` throws), but no test pins this. Making the environment listing swallow errors (`gh.environmentNames().catch(() => [])`) passes every suite, and so does making the secret listing swallow them. Fix:
+   - Page the listing, for example `gh api --paginate "repos/{repo}/environments?per_page=100" --jq '.environments[].name'` split on lines. Alternatively, ask `repos/{repo}/environments/{name}` for each name and treat only a 404 as missing.
+   - Defence in depth (recommended): in `writeSubjectPeppers`, for an environment that was missing at plan time, list its secrets again after `applySettings`. If the pepper or the SubjectId is now there, refuse before writing.
+   - Add a unit test: when `environmentNames`, `secretNames` or `variableNames` throws (not as the 404 of a missing environment), the bootstrap refuses with nothing written.
+
+Non-blocking
+- `reviewersByEnv` (line 400) has the same one-page read. It fails closed in that case: a reviewer it misses could only be a finding it doesn't raise. Consider paging it in the same change.
