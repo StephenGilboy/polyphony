@@ -776,7 +776,7 @@ The workflow policy (`development/scripts/lib/workflow-policy.mjs`) allows only 
 - When a Worker with an `a11y` script renders through WebAssembly built from `crates/`, the a11y job must build it, and `crates/`, `Cargo.toml`, `Cargo.lock` and `rust-toolchain.toml` join the scope in the same story.
 *Why:* until Workers register pages, every run only re-tests the testkit on its own fixtures, about seven minutes of runner time on pull requests that can't change what it sees (Rust crates, infra, docs, backlog), and most of that was each defect fixture running the whole mode matrix.
 
-### D-128 Screen-reader runners are set up with Guidepup's CLI from the lockfile, not its retired action [PROPOSED 2026-12-08; written by ACC-0003; amends D-126]
+### D-128 Screen-reader runners are set up with Guidepup's CLI from the lockfile, not its retired action [DECIDED 2026-12-08 by Stephen (approved with the ACC-0003 plan); written by ACC-0003; amends D-126]
 - `@guidepup/setup` and `@guidepup/guidepup` are pinned exactly in the a11y testkit's `package.json` and lockfile, and run only by the testkit's script (`edge/packages/a11y-testkit/scripts/screen-readers.sh`). The screen reader assets they install (NVDA, VoiceOver's preferences) are checked against the sha256 in `@guidepup/guidepup`'s manifest.
 - D-126's action list is `actions/upload-artifact` alone: Guidepup's setup action is not allowed.
 - D-126's "schedule, for workflows that run main only" is applied as "a workflow whose only trigger is `schedule`" (GitHub runs a scheduled workflow only on the default branch).
