@@ -60,9 +60,15 @@ jobs:
           echo "$PWD/development/scripts/lib/bootstrap/node_modules/.bin" >> "$GITHUB_PATH"
       - name: Allow unprivileged network namespaces (for the offline run)
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      # On a pull request, the browsers are fetched and run only when edge
+      # code or the a11y plumbing changed (D-127); on main, always.
       - name: Gate, network steps (pins, fetch, tools)
+        env:
+          GATE_A11Y_BASE: ${{ github.event.pull_request.base.sha }}
         run: development/scripts/check.sh --only pins --only fetch --only tools
       - name: Gate, a11y with no network at all
+        env:
+          GATE_A11Y_BASE: ${{ github.event.pull_request.base.sha }}
         run: unshare -rn development/scripts/check.sh --only a11y
 
   check:
