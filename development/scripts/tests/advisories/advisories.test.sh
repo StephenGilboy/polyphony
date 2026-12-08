@@ -460,6 +460,8 @@ security_given_the_registry_errs_or_says_nothing_when_recording_then_nothing_is_
     grep -q "\"sha256\": \"$(sha_of "$d/pnpm-lock.yaml")\"" "$d/target/advisories/npm/pnpm-lock.yaml.json" || fail "sha256 not recorded"
     python3 -I -c 'import json,sys; c=json.load(open(sys.argv[1]))["config"]; assert c["files"] == {"package.json": None, ".npmrc": None, "pnpm-workspace.yaml": None} and c["effective"]["registry"] == "https://registry.npmjs.org/", c' \
         "$d/target/advisories/npm/pnpm-lock.yaml.json" || fail "config not recorded"
+    # The record carries the real clock: judge it on the real (UTC) date.
+    TODAY="$(date -u +%F)"
     expect_refusal "$d" "^pnpm-lock\\.yaml: advisory: $GHSA minimist@1\\.2\\.5"
 }
 
@@ -686,6 +688,8 @@ given_a_lockfile_kind_the_gate_cannot_audit_when_the_check_runs_then_it_fails_na
 given_the_repos_own_lockfiles_and_settings_then_their_sources_and_config_pass() {
     local d f out
     given "a copy of every tracked lockfile, pnpm-workspace.yaml and package.json in this repo, with fresh records and database"
+    # Fresh as of the real date: the tools step's own records come later.
+    TODAY="$(date -u +%F)"
     d="$(tree repo)"
     while IFS= read -r f; do
         mkdir -p "$(dirname "$d/$f")"
@@ -753,6 +757,10 @@ fetch_npm() {
     env "$@" PATH="$SCRATCH/stub-bin:$PATH" bash -c 'source "$1" && fetch_npm_advisories "$2" "$2/target/advisories" "$3"' _ \
         "$ROOT/development/scripts/lib/tools.sh" "$d" "$work" >"$SCRATCH/fetch.log" 2>&1 ||
         { show "$(cat "$SCRATCH/fetch.log")"; fail "fetch_npm_advisories failed"; }
+    # Its records carry the real clock, so this scenario's check judges them
+    # on the real (UTC) date from here on, read after the fetch so a record
+    # is never in its future; TODAY's fixed date is for hand-made records.
+    TODAY="$(date -u +%F)"
 }
 
 # fetch_npm_fails <tree> <pattern>: like fetch_npm, but the step must fail,

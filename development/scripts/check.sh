@@ -1,28 +1,41 @@
 #!/usr/bin/env bash
 # The gate (PLAT-0002, D-21): one command decides whether a change may merge.
-# Runs the same on a laptop and in CI, from the repo's pins. Only the fetch
-# and tools steps use the network; every later step, suites included, runs
-# offline (CI runs them in a network namespace with no network).
+# Runs the same on a laptop and in CI, from the repo's pins. Only the fetch,
+# tools and browsers steps use the network; every later step, suites
+# included, runs offline (CI runs them in a network namespace with no network).
 #
 # Usage: check.sh [--fast] [--after-fetch] [--only <step>]... [--list]
 #   --fast         skip doc and wasm32
-#   --after-fetch  skip fetch and tools (CI runs these first, then the rest
-#                  of the gate with no network at all)
+#   --after-fetch  skip the network steps, fetch, tools and browsers (CI runs
+#                  these first, then the rest of the gate with no network)
 #   --only <step>  run only the named step(s), in gate order (repeatable)
 #   --list         print the steps that would run, one per line, and exit
 #
 # Environment: GATE_BASE_SHA (base commit for the secret scan of branch
-# commits; CI passes it), CI (set by CI: a missing or shallow base fails).
+# commits; CI passes it), CI (set by CI: a missing or shallow base fails),
+# GATE_A11Y_BASE (a pull request's base commit: the browsers and a11y steps
+# skip the browsers when no edge code or a11y plumbing changed, D-127).
+#
+# The offline record (PLAT-0008): when this process starts with no network
+# (only loopback, and loopback still down, as in a fresh `unshare -rn`), each
+# non-network step that passes is added to GATE_OFFLINE_PASSED, exported with
+# GATE_OFFLINE_ROOT (this tree), so the suites' offline scenario need not run
+# it again. Inherited values are never trusted: both are cleared here.
 set -euo pipefail
+unset GATE_OFFLINE_PASSED GATE_OFFLINE_ROOT
+# A caller's CARGO_PROFILE_* could turn off debug assertions or overflow
+# checks for the test build (cargo reads them over Cargo.toml); the gate
+# builds only from the committed profiles. (RUSTFLAGS: FU-343.)
+while IFS= read -r v; do unset "$v"; done < <(compgen -e | grep '^CARGO_PROFILE_' || true)
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT"
 # shellcheck source=development/scripts/lib/tools.sh
 source "$ROOT/development/scripts/lib/tools.sh"
 
-STEPS=(pins fetch tools backlog advisories fmt clippy test doc wasm32 edge-wasm edge-scripts edge-typecheck edge-gen edge-lint edge-test a11y workflows shellcheck infra secrets suites)
+STEPS=(pins fetch tools browsers backlog advisories fmt clippy test doc wasm32 edge-wasm edge-scripts edge-typecheck edge-gen edge-lint edge-test a11y workflows shellcheck infra secrets suites)
 FAST_SKIPS=(doc wasm32)
-NETWORK_STEPS=(fetch tools)
+NETWORK_STEPS=(fetch tools browsers)
 BIN="$ROOT/target/gate/bin"
 
 fast=0
@@ -126,11 +139,17 @@ PY
     done
 }
 
+# The pinned tools, and the advisory data the advisories step judges offline
+# (PLAT-0007, D-185): CI's gate job runs this step in its network phase.
 step_tools() {
     fetch_tools "$ROOT"
-    fetch_browsers "$ROOT"
     fetch_advisories "$ROOT"
 }
+
+# The browsers the a11y step uses (and, in CI, their OS libraries), a step
+# of its own so CI's gate job, which doesn't run a11y, never fetches them
+# (PLAT-0008). The a11y step still checks them before use.
+step_browsers() { fetch_browsers "$ROOT"; }
 
 # The backlog lint (PLAT-0003): stories, plans and the generated table in
 # readiness.md. Offline, stdlib only, before anything slow.
@@ -386,6 +405,7 @@ step_a11y() {
     done <<<"$pkgs"
     ((bad == 0)) || return 1
     ((any)) || { echo "nothing to do (no package has an a11y script)"; return 0; }
+    a11y_needed "$ROOT" || return 0
     read -r dl trees <<<"$(browsers_dirs "$ROOT")"
     mkdir -p "$ROOT/target/browsers"
     browsers_current_plan "$ROOT"
@@ -527,13 +547,111 @@ step_secrets() {
     return "$bad"
 }
 
-step_suites() {
-    local t bad=0
-    for t in development/scripts/tests/*/*.test.sh; do
+# The suites (PLAT-0008): every development/scripts/tests/*/*.test.sh, and
+# each gate.test.sh scenario as its own unit, in parallel lanes
+# (lib/lanes.sh; GATE_LANES, GATE_UNIT_TIMEOUT). The units in SUITES_ALONE
+# and gate.test.sh's alone scenarios run after the lanes, one at a time.
+# Every gate-test scenario copies the repository (tracked and untracked
+# files, edge/node_modules, target/gate) while the lanes run, so a suite
+# that installs, builds or writes in the repository itself runs alone; add
+# a new one here, with its reason.
+SUITES_DIR=development/scripts/tests
+SUITES_ALONE=(
+    # pnpm install, cargo fetch and cargo build (dev and wasm32) in the repository
+    workspace/workspace.test.sh
+)
+
+# Prints "lane <unit>" or "alone <unit>" for each unit the suites step runs.
+suite_units() {
+    local t rel list kind sc
+    for t in "$SUITES_DIR"/*/*.test.sh; do
         [[ -f "$t" ]] || continue
-        echo "  suite: $t"
-        GATE_IN_SUITES=1 "$t" || bad=1
+        rel="${t#"$SUITES_DIR"/}"
+        if [[ "$rel" == gate/gate.test.sh ]]; then
+            list="$(GATE_IN_SUITES=1 "$t" --list)" || { echo "gate.test.sh --list failed" >&2; return 1; }
+            while read -r kind sc; do
+                [[ "$kind" =~ ^(lane|alone)$ && "$sc" =~ ^[A-Za-z0-9_]+$ ]] || { echo "gate.test.sh --list: bad line: $kind $sc" >&2; return 1; }
+                echo "$kind $rel $sc"
+            done <<<"$list"
+        elif contains "$rel" "${SUITES_ALONE[@]}"; then
+            echo "alone $rel"
+        else
+            echo "lane $rel"
+        fi
     done
+}
+
+# The units the suites step must have results for, computed apart from the
+# list handed to the lanes: every suite file, gate.test.sh by scenario.
+suites_expected() {
+    local t rel list sc
+    for t in "$SUITES_DIR"/*/*.test.sh; do
+        [[ -f "$t" ]] || continue
+        rel="${t#"$SUITES_DIR"/}"
+        if [[ "$rel" == gate/gate.test.sh ]]; then
+            list="$(GATE_IN_SUITES=1 "$t" --list)" || return 1
+            while read -r _ sc; do echo "$rel $sc"; done <<<"$list"
+        else
+            echo "$rel"
+        fi
+    done
+}
+
+# The lanes' callback: runs one unit.
+run_suite_unit() {
+    case "$1" in
+        "gate/gate.test.sh "*) GATE_IN_SUITES=1 "$ROOT/$SUITES_DIR/gate/gate.test.sh" "${1#gate/gate.test.sh }" ;;
+        *) GATE_IN_SUITES=1 "$ROOT/$SUITES_DIR/$1" ;;
+    esac
+}
+
+# Fails, naming the paths, if git status differs from <before>.
+repo_unchanged() {
+    local after
+    after="$(git status --porcelain --untracked-files=all)"
+    [[ "$after" == "$1" ]] && return 0
+    echo "the repository changed while the suites ran $2:"
+    diff <(printf '%s\n' "$1") <(printf '%s\n' "$after") | grep '^[<>]' || true
+    return 1
+}
+
+step_suites() {
+    local units kind u lane=() alone=() work before expected bad=0 timeout
+    # Sourced here, not at the top: suites that copy only check.sh and
+    # tools.sh (infra.test.sh's shellcheck scenario) still run other steps.
+    # shellcheck source=development/scripts/lib/lanes.sh
+    source "$ROOT/development/scripts/lib/lanes.sh"
+    timeout="${GATE_UNIT_TIMEOUT:-1200}"
+    lanes_posint GATE_UNIT_TIMEOUT "$timeout" || return 1
+    units="$(suite_units)" || { echo "could not list the suites' units"; return 1; }
+    while read -r kind u; do
+        case "$kind" in
+            lane) lane+=("$u") ;;
+            alone) alone+=("$u") ;;
+            *) echo "unit list: bad line: $kind $u"; return 1 ;;
+        esac
+    done <<<"$units"
+    # Results and logs outside the repository (the gate-test copies take
+    # untracked files too).
+    work="$(mktemp -d)"
+    case "$work/" in "$ROOT/"*)
+        echo "the suites' work dir $work is inside the repository; set TMPDIR elsewhere"
+        rm -rf "$work"
+        return 1
+        ;;
+    esac
+    before="$(git status --porcelain --untracked-files=all)"
+    echo "${#lane[@]} units in lanes, then ${#alone[@]} alone"
+    (lanes_run "$work" run_suite_unit "${lane[@]+"${lane[@]}"}") || bad=1
+    repo_unchanged "$before" "in lanes" || bad=1
+    if ((${#alone[@]} > 0)); then
+        echo "units that run alone, one at a time (limit $((timeout * 3))s each):"
+        (GATE_LANES=1 GATE_UNIT_TIMEOUT=$((timeout * 3)) lanes_run "$work" run_suite_unit "${alone[@]}") || bad=1
+        repo_unchanged "$before" "alone" || bad=1
+    fi
+    expected="$(suites_expected)" || { echo "could not list the expected units"; bad=1; }
+    suites_verdict "$expected" "$work/rc" || bad=1
+    rm -rf "$work"
     return "$bad"
 }
 
@@ -543,6 +661,30 @@ offline_env() {
     export CARGO_NET_OFFLINE=true
     export pnpm_config_offline=true
 }
+
+# Prints "offline" if this process's network namespace has only loopback and
+# loopback is down (a connect to 127.0.0.1 gets ENETUNREACH), so not even a
+# proxy on localhost is reachable; else "online". Run once, before any step
+# (edge-test brings loopback up).
+gate_offline_probe() {
+    python3 -I - <<'PY'
+import errno, socket
+names = [n for _, n in socket.if_nameindex()]
+off = False
+if names == ["lo"]:
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    s.settimeout(2)
+    try:
+        s.connect(("127.0.0.1", 9))
+    except OSError as e:
+        off = e.errno == errno.ENETUNREACH
+    finally:
+        s.close()
+print("offline" if off else "online")
+PY
+}
+
+net="$(gate_offline_probe)"
 
 failed=""
 for s in "${selected[@]}"; do
@@ -561,6 +703,11 @@ for s in "${selected[@]}"; do
     set -e
     if ((rc == 0)); then
         echo "✓ $s ($((SECONDS - start))s)"
+        if [[ "$net" == offline ]] && ! contains "$s" "${NETWORK_STEPS[@]}"; then
+            GATE_OFFLINE_PASSED="${GATE_OFFLINE_PASSED:+$GATE_OFFLINE_PASSED }$s"
+            export GATE_OFFLINE_PASSED
+            export GATE_OFFLINE_ROOT="$ROOT"
+        fi
     else
         echo "✗ $s ($((SECONDS - start))s)"
         failed="$s"

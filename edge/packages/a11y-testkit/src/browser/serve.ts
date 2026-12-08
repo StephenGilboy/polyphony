@@ -6,7 +6,8 @@
 // unregistered page.
 
 import { readFile } from "node:fs/promises";
-import { extname, resolve, sep } from "node:path";
+import { createRequire } from "node:module";
+import { dirname, extname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { BrowserContext } from "@playwright/test";
 import { TESTKIT_HELP, type Finding } from "../findings.ts";
@@ -16,6 +17,9 @@ import { renderEntry, type Site } from "./site.ts";
 export const ORIGIN = "https://a11y.test";
 
 const OVERRIDES = fileURLToPath(new URL("./overrides/", import.meta.url));
+
+/** The pinned virtual screen reader's browser bundle (an ES module with its dependencies inlined), served as /__a11y/vsr.js. */
+const VSR = resolve(dirname(createRequire(import.meta.url).resolve("@guidepup/virtual-screen-reader/package.json")), "lib", "esm", "index.browser.js");
 
 const TYPES: Readonly<Record<string, string>> = {
   ".css": "text/css; charset=utf-8",
@@ -34,6 +38,13 @@ export interface Served {
   readonly html: string;
 }
 
+export interface ServeOptions {
+  /** Abort the Worker's own scripts and workers, without a finding (openHeard); /__a11y/ still loads. */
+  readonly blockPageScripts?: boolean;
+  /** Called with each refused form POST's answer, for openHeard. */
+  readonly onFormAnswer?: (path: string, html: string) => void;
+}
+
 async function fileUnder(dir: string, rel: string): Promise<Buffer | null> {
   const root = resolve(dir);
   const p = resolve(root, rel);
@@ -49,10 +60,12 @@ async function fileUnder(dir: string, rel: string): Promise<Buffer | null> {
  * Routes every request of the context. `current` is the sample under test;
  * other registered paths get their first sample. Findings go to `record`.
  */
-export async function serveSite(context: BrowserContext, site: Site, current: Served, mode: string, record: (f: Finding) => void): Promise<void> {
+export async function serveSite(context: BrowserContext, site: Site, current: Served, mode: string, record: (f: Finding) => void, options: ServeOptions = {}): Promise<void> {
   const byPath = new Map(site.registry.map((e) => [e.path, e]));
   const htmlHeaders = { ...site.headers, "content-type": "text/html; charset=utf-8" };
   const assetHeaders = { "x-content-type-options": "nosniff" };
+  const forms = new Map(site.forms.map((f) => [f.path, f]));
+  const endpoints = new Map(site.chats.flatMap((c) => (c.endpoint ? [[c.endpoint.path, c.endpoint] as const] : [])));
   await context.route("**/*", async (route) => {
     const request = route.request();
     let url: URL;
@@ -66,13 +79,42 @@ export async function serveSite(context: BrowserContext, site: Site, current: Se
       return route.abort("blockedbyclient");
     }
     const path = url.pathname;
+    const method = request.method();
+    if (options.blockPageScripts && !path.startsWith("/__a11y/") && ["script", "worker", "sharedworker", "serviceworker"].includes(request.resourceType())) {
+      return route.abort("blockedbyclient");
+    }
+    const endpoint = endpoints.get(path);
+    if (endpoint) {
+      if (method !== "POST") {
+        record({ check: "network", page: current.path, mode, rule: "unexpected-get", selector: path, help: TESTKIT_HELP, message: `${method} ${path}: a chat endpoint answers POST only` });
+        return route.abort("blockedbyclient");
+      }
+      return route.fulfill({ status: 200, headers: { ...site.headers, "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-store" }, body: endpoint.respond(request.postData() ?? "") });
+    }
+    if (method === "POST") {
+      const form = forms.get(path);
+      if (!form) {
+        record({ check: "network", page: current.path, mode, rule: "unexpected-post", selector: path, help: TESTKIT_HELP, message: `a POST to ${path}, which has no form case` });
+        return route.abort("blockedbyclient");
+      }
+      const html = form.respond(path, new URLSearchParams(request.postData() ?? ""));
+      options.onFormAnswer?.(path, html);
+      return route.fulfill({ status: 200, headers: { ...htmlHeaders, "cache-control": "no-store" }, body: html });
+    }
     if (path === current.path) return route.fulfill({ status: 200, headers: htmlHeaders, body: current.html });
     const entry = byPath.get(path);
     if (entry) {
       const model = site.samples[path]?.[0];
       return route.fulfill({ status: 200, headers: htmlHeaders, body: renderEntry(entry, model) });
     }
-    const asset = path.startsWith("/assets/") ? await fileUnder(site.assetsDir, decodeURIComponent(path.slice("/assets/".length))) : path.startsWith("/__a11y/") ? await fileUnder(OVERRIDES, path.slice("/__a11y/".length)) : null;
+    const asset =
+      path === "/__a11y/vsr.js"
+        ? await readFile(VSR)
+        : path.startsWith("/assets/")
+          ? await fileUnder(site.assetsDir, decodeURIComponent(path.slice("/assets/".length)))
+          : path.startsWith("/__a11y/")
+            ? await fileUnder(OVERRIDES, path.slice("/__a11y/".length))
+            : null;
     if (asset) {
       return route.fulfill({ status: 200, headers: { ...assetHeaders, "content-type": TYPES[extname(path)] ?? "application/octet-stream" }, body: asset });
     }

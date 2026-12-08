@@ -20,11 +20,12 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | 3 | PLAT-0004 Worktree and review-and-merge scripts | PLAT-0002, PLAT-0003 and PLAT-0005 merged |
 | 4 | ANT-0001 Contact core - Message validation, intake, triage check, priority policy, notification plan, flood mode and retention | CTR-0001 and ARP-0001 merged |
 | 4 | CTR-0004 Counterpoint call rules - routing, manifest checks and claim issuing | CTR-0002 merged |
-| 4 | INFRA-0004 Deploy pipeline - main to staging, live checks, approved promotion to production | INFRA-0002, INFRA-0003 and ACC-0001 merged |
+| 4 | INFRA-0004 Deploy pipeline - main to staging, live checks, approved promotion to production | INFRA-0002, INFRA-0003, INFRA-0005, ACC-0001 and PLAT-0004 merged |
 | 4 | INFRA-0005 Staging behind Cloudflare Access, with CI service tokens | INFRA-0002 merged; OQ-14 open |
 | 5 | CTR-0003 Counterpoint for Workers - WASM wrapper and generated TS types | CTR-0004, INFRA-0003, INFRA-0002 and ACC-0001 merged |
 | 6 | CTR-0005 Counterpoint access policy - Public and Private scopes, grantable Scopes, the Owner and Subject derivation | CTR-0004 and CTR-0003 merged |
 | 6 | MOT-0001 Echo - the "Hello, World!" Motif and Motif template | CTR-0003 merged |
+| 6 | PLAT-0008 The gate in CI well under its time limit, exactly as strict | INFRA-0004 and CTR-0003 merged |
 | 7 | CAD-0002 Cadence walking skeleton - MCP endpoint to Echo over a service binding | CTR-0003, MOT-0001, INFRA-0003, INFRA-0004 and INFRA-0005 merged |
 | 7 | FER-0001 Fermata Worker and its access rules - Subjects, Sign-in link and Grant lifetimes | CTR-0005 merged; OQ-03 open |
 | 8 | FER-0002 Fermata storage - Subjects, last-used and the Audit log in D1 | FER-0001 and INFRA-0005 merged |
