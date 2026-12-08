@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# The local bootstrap (INFRA-0004; D-47, D-172): Stephen runs it once, on his
+# own machine, never on CI. It creates the state buckets, their credentials
+# and passphrases (INFRA-0002), the per-environment API tokens, the agent
+# account's checks, the repo settings, every Environment secret and variable,
+# and production's TOTP secret and backup codes, which it shows once.
+# Idempotent: what exists is kept unless --rotate <name> names it. See
+# development/runbooks/bootstrap.md.
+#
+# Usage: bootstrap.sh --dry-run
+#        bootstrap.sh [--config <file outside the repo>] [--rotate <name>]...
+# It asks for: the short-lived Cloudflare "Create Additional Tokens" token,
+# the account id and zone id, and the agent account's fine-grained token.
+# Needs `gh` logged in with admin on the repo.
+set -euo pipefail
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO="$(cd "$HERE/../../.." && pwd)"
+
+if [[ -n "${CI:-}" || -n "${GITHUB_ACTIONS:-}" ]]; then
+    echo "bootstrap: refusing to run on CI; it runs only on Stephen's machine (D-47, D-172)" >&2
+    exit 1
+fi
+if [[ "${1:-}" == --dry-run ]]; then
+    exec node "$HERE/lib/bootstrap.mjs" --dry-run
+fi
+[[ -t 0 && -t 1 ]] || { echo "bootstrap: run this in a terminal; it asks for tokens and shows secrets once" >&2; exit 1; }
+command -v gh >/dev/null || { echo "bootstrap: needs gh, logged in with admin on the repo" >&2; exit 1; }
+for ((i = 1; i <= $#; i++)); do
+    if [[ "${!i}" == --config ]]; then
+        j=$((i + 1))
+        cfg="$(cd "$(dirname "${!j}")" && pwd)/$(basename "${!j}")"
+        case "$cfg" in "$REPO"/*) echo "bootstrap: keep the config file outside the repo (it holds e-mail addresses)" >&2; exit 1 ;; esac
+    fi
+done
+
+ask() { local v; read -r -p "$1: " v; printf '%s' "$v"; }
+ask_secret() { local v; read -r -s -p "$1: " v; echo >&2; printf '%s' "$v"; }
+BOOTSTRAP_CF_TOKEN="$(ask_secret 'Cloudflare token (Create Additional Tokens template, short-lived)')"
+BOOTSTRAP_ACCOUNT_ID="$(ask_secret 'Cloudflare account id')"
+BOOTSTRAP_ZONE_ID="$(ask_secret 'Cloudflare zone id')"
+GITHUB_REPOSITORY="$(gh repo view --json nameWithOwner -q .nameWithOwner)"
+POLYPHONY_REPO_OWNER="${GITHUB_REPOSITORY%%/*}"
+POLYPHONY_AGENT_LOGIN="$(ask "The agents' GitHub login (empty if the account isn't created yet)")"
+BOOTSTRAP_AGENT_TOKEN=""
+[[ -n "$POLYPHONY_AGENT_LOGIN" ]] && BOOTSTRAP_AGENT_TOKEN="$(ask_secret "The agent account's fine-grained token")"
+export BOOTSTRAP_CF_TOKEN BOOTSTRAP_ACCOUNT_ID BOOTSTRAP_ZONE_ID GITHUB_REPOSITORY POLYPHONY_REPO_OWNER POLYPHONY_AGENT_LOGIN BOOTSTRAP_AGENT_TOKEN
+exec node "$HERE/lib/bootstrap.mjs" "$@"

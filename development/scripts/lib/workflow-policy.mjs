@@ -8,7 +8,17 @@
 //     no job containers or services, no Docker action.yml,
 //   - no "${{" anywhere in a run: value (contexts go through env:),
 //   - permissions, at the top and on any job, only as a mapping of read/none
-//     (zizmor 1.33.1 at default settings let a top-level write-all through).
+//     (zizmor 1.33.1 at default settings let a top-level write-all through),
+//   - the deploy shape (INFRA-0004, D-47, D-126): environments only in
+//     deploy.yml and drift.yml, only by the names listed in DEPLOY_WORKFLOWS;
+//     deploy.yml only on push to main (and workflow_dispatch), drift.yml only
+//     on schedule (and workflow_dispatch); every job there runs on main only
+//     and its run: lines only call the deploy, hook and drift scripts, with no
+//     shell:, working-directory:, defaults: or interpreter-startup env names
+//     (BASH_ENV, NODE_OPTIONS, PATH, LD_*, ...) there; secrets
+//     are read only in a job with an environment, never inherited; the
+//     production job has its own concurrency group that never cancels; and
+//     no workflow names wrangler (it runs only through the guard).
 // Its YAML reader accepts only the plain style our workflows use and rejects
 // everything else (tabs, anchors, aliases, merges, flow mappings, quoted keys,
 // multiple documents, block scalars outside run:), so a construct it can't
@@ -21,14 +31,25 @@ import { readFileSync } from "node:fs";
 import { basename, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const ALLOWED_TRIGGERS = new Set(["pull_request", "push"]);
+const ALLOWED_TRIGGERS = new Set(["pull_request", "push", "workflow_dispatch", "schedule"]);
+// The deploy and drift workflows (INFRA-0004): the only files that may name
+// an environment, the environments each may name, and the triggers each must
+// have (workflow_dispatch optional, never with inputs).
+const DEPLOY_WORKFLOWS = {
+  "deploy.yml": { environments: ["staging", "staging-live", "production-plan", "production"], trigger: "push", say: "push to main (and workflow_dispatch)" },
+  "drift.yml": { environments: ["drift"], trigger: "schedule", say: "schedule (and workflow_dispatch)" },
+};
+const MAIN_ONLY = "github.ref == 'refs/heads/main'";
+// A run: line in a deploy or drift job: one of these scripts and plain words.
+const DEPLOY_RUN = /^(development\/scripts\/deploy\/[a-z0-9-]+\.sh|development\/live\/hook\/run\.sh|development\/scripts\/repo-settings\/drift\.sh)( [A-Za-z0-9_.=-]+)*$/;
+const PRODUCTION_CONCURRENCY = "deploy-production";
 const ALLOWED_RUNNERS = new Set(["ubuntu-24.04"]);
 // The only actions a workflow may use, each at the exact commit we reviewed.
 // Any other ref (a tag, a short SHA, another full SHA such as an impostor
 // commit pushed to a fork) is refused here as well as by zizmor, so a PR that
 // switches zizmor's pin audit off (e.g. with a workflow lockfile) still fails.
 // Updating an action means editing this list.
-const ALLOWED_USES = new Set([
+export const ALLOWED_USES = new Set([
   "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1", // v7.0.1
   "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce", // v7.2.0
 ]);
@@ -232,12 +253,90 @@ function checkPermissions(perms, where, required, problems) {
   }
 }
 
+function strings(v, out = []) {
+  if (typeof v === "string") out.push(v);
+  else if (Array.isArray(v)) v.forEach((x) => strings(x, out));
+  else if (isObj(v)) for (const [k, x] of Object.entries(v)) { out.push(k); strings(x, out); }
+  return out;
+}
+
+// Names that change what a run: line's interpreter loads or finds, refused in
+// deploy and drift workflows so the run: allow-list means what it says.
+const STARTUP_ENV = /^(BASH_ENV|ENV|SHELLOPTS|BASHOPTS|PS4|PATH|IFS|NODE_OPTIONS|NODE_PATH|LD_[A-Z_]+|DYLD_[A-Z_]+|BASH_FUNC_.*|PYTHON[A-Z_]*|PERL5[A-Z_]*|RUBYOPT|GIT_[A-Z_]+)$/;
+function checkStartupEnv(env, at, problems) {
+  if (!isObj(env)) return;
+  for (const k of Object.keys(env)) if (STARTUP_ENV.test(k)) problems.push(`${at}: env ${k} is not allowed in a deploy or drift workflow (it changes what the scripts' interpreter loads)`);
+}
+
+const readsSecrets = (v) => strings(v).some((s) => /\$\{\{[^}]*\bsecrets\b/.test(s));
+
+// The deploy shape (INFRA-0004): see the header.
+function checkDeployShape(doc, name, problems) {
+  const base = basename(name);
+  const shape = DEPLOY_WORKFLOWS[base];
+  const on = isObj(doc.on) ? doc.on : {};
+  const triggers = typeof doc.on === "string" ? [doc.on] : Array.isArray(doc.on) ? doc.on.map(String) : Object.keys(on);
+  for (const t of ["workflow_dispatch", "schedule"]) {
+    if (triggers.includes(t) && !shape) problems.push(`${name}: trigger ${t} is allowed only in deploy.yml and drift.yml`);
+  }
+  if (strings(doc).some((s) => /wrangler/i.test(s))) {
+    problems.push(`${name}: wrangler is named in a workflow; it runs only through the guard (development/scripts/environments/wrangler.mjs), inside the deploy scripts`);
+  }
+  if (readsSecrets({ env: doc.env, defaults: doc.defaults })) problems.push(`${name}: secrets are read only in a job with an environment, never at the workflow level`);
+  if (shape) {
+    const others = triggers.filter((t) => t !== shape.trigger && t !== "workflow_dispatch");
+    let ok = triggers.includes(shape.trigger) && others.length === 0;
+    if (ok && shape.trigger === "push") {
+      const p = on.push;
+      ok = isObj(p) && Object.keys(p).join(",") === "branches" && Array.isArray(p.branches) && p.branches.length === 1 && p.branches[0] === "main";
+    }
+    if (ok && triggers.includes("workflow_dispatch") && on.workflow_dispatch !== null && on.workflow_dispatch !== undefined) ok = false;
+    if (!ok) problems.push(`${name}: ${base}: on: must be ${shape.say}, with no workflow_dispatch inputs`);
+    if (doc.defaults !== undefined) problems.push(`${name}: defaults: is not allowed in ${base} (shell and working directory stay GitHub's)`);
+    checkStartupEnv(doc.env, name, problems);
+  }
+  for (const [id, job] of Object.entries(isObj(doc.jobs) ? doc.jobs : {})) {
+    if (!isObj(job)) continue;
+    const at = `${name}: jobs.${id}`;
+    if (job.secrets !== undefined) problems.push(`${at}: secrets: inherit (or any job-level secrets:) is not allowed`);
+    const env = job.environment;
+    if (env !== undefined) {
+      if (typeof env !== "string" || !/^[a-z][a-z0-9-]*$/.test(env)) problems.push(`${at}: environment must be a plain name`);
+      else if (!shape) problems.push(`${at}: environment is allowed only in deploy.yml and drift.yml`);
+      else if (!shape.environments.includes(env)) problems.push(`${at}: environment ${env} is not allowed in ${base}`);
+      if (env === "production") {
+        const c = job.concurrency;
+        if (!isObj(c) || c.group !== PRODUCTION_CONCURRENCY || String(c["cancel-in-progress"]) !== "false") {
+          problems.push(`${at}: production needs concurrency: group ${PRODUCTION_CONCURRENCY} with cancel-in-progress: false`);
+        }
+      }
+    } else if (readsSecrets(job)) {
+      problems.push(`${at}: secrets are read only in a job with an environment`);
+    }
+    if (!shape) continue;
+    if (typeof job.if !== "string" || job.if.trim() !== MAIN_ONLY) problems.push(`${at}: if: must be exactly ${MAIN_ONLY}`);
+    if (job.defaults !== undefined) problems.push(`${at}: defaults: is not allowed in ${base} (shell and working directory stay GitHub's)`);
+    checkStartupEnv(job.env, at, problems);
+    (Array.isArray(job.steps) ? job.steps : []).forEach((step, k) => {
+      if (!isObj(step)) return;
+      checkStartupEnv(step.env, `${at}.steps[${k}]`, problems);
+      if (step.shell !== undefined) problems.push(`${at}.steps[${k}]: shell: is not allowed in ${base}`);
+      if (step["working-directory"] !== undefined) problems.push(`${at}.steps[${k}]: working-directory: is not allowed in ${base}`);
+      if (step.run === undefined) return;
+      for (const line of String(step.run).split("\n").map((l) => l.trim()).filter((l) => l !== "")) {
+        if (!DEPLOY_RUN.test(line)) problems.push(`${at}.steps[${k}]: run: may only call development/scripts/deploy/*.sh, development/live/hook/run.sh or development/scripts/repo-settings/drift.sh, got: ${line.slice(0, 80)}`);
+      }
+    });
+  }
+}
+
 export function checkWorkflow(doc, name) {
   const problems = [];
   const on = doc.on;
   const triggers = typeof on === "string" ? [on] : Array.isArray(on) ? on : isObj(on) ? Object.keys(on) : [];
   if (triggers.length === 0) problems.push(`${name}: no triggers (on:)`);
   for (const t of triggers) if (!ALLOWED_TRIGGERS.has(String(t))) problems.push(`${name}: trigger ${t} is not allowed`);
+  checkDeployShape(doc, name, problems);
   checkPermissions(doc.permissions, `${name}: permissions`, true, problems);
   if (!isObj(doc.jobs)) problems.push(`${name}: jobs must be a mapping`);
   for (const [id, job] of Object.entries(isObj(doc.jobs) ? doc.jobs : {})) {
