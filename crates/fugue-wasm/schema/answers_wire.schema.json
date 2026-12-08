@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AnswersWire",
+  "description": "What `public_post` shows beside a Post.",
+  "type": "object",
+  "properties": {
+    "featured": {
+      "description": "The featured Responses' stored rows, each as its stored text, in the\norder the shell stores them; each is checked again by `feature`.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "polls": {
+      "description": "Each Poll's counts, by Poll id.",
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/TallyCountsWire"
+      }
+    },
+    "reactions": {
+      "description": "The Reactions' counts.",
+      "$ref": "#/$defs/TallyCountsWire"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "polls",
+    "reactions",
+    "featured"
+  ],
+  "$defs": {
+    "TallyCountsWire": {
+      "description": "The two sides of a tally the shell counted: verified and web, never mixed.",
+      "type": "object",
+      "properties": {
+        "verified": {
+          "description": "Verified senders' counts.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0
+          }
+        },
+        "web": {
+          "description": "Chat and web visitors' counts.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "verified",
+        "web"
+      ]
+    }
+  }
+}

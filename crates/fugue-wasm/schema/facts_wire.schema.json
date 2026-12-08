@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "FactsWire",
+  "description": "The facts the shell counts before the models run.",
+  "type": "object",
+  "properties": {
+    "drops_in_window": {
+      "description": "The sender's Dropped Responses in the drop-count window, this one not\ncounted.",
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "flood": {
+      "description": "Flood mode's state after this arrival's step.",
+      "$ref": "#/$defs/FloodStateWire"
+    },
+    "model_calls_today": {
+      "description": "Moderation model calls made today, across everyone.",
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "muted": {
+      "description": "Whether the sender (by sender key) is muted.",
+      "type": "boolean"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "muted",
+    "drops_in_window",
+    "model_calls_today",
+    "flood"
+  ],
+  "$defs": {
+    "FloodStateWire": {
+      "description": "Flood mode's state, as the shell keeps it.",
+      "type": "object",
+      "properties": {
+        "alert_sent": {
+          "description": "Whether this flood's alert was sent.",
+          "type": "boolean"
+        },
+        "on": {
+          "description": "Whether flood mode is on.",
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "on",
+        "alert_sent"
+      ]
+    }
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "TailWire",
+  "description": "The feed log's last entry.",
+  "type": "object",
+  "properties": {
+    "feed_time": {
+      "description": "Its feed time, in Unix seconds.",
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "seq": {
+      "description": "Its seq.",
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "seq",
+    "feed_time"
+  ]
+}

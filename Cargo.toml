@@ -43,3 +43,7 @@ codegen-units = 1
 # of the file); panics never happen and nothing reads the names.
 [profile.release.package.counterpoint-wasm]
 strip = "symbols"
+
+# fugue-wasm ships without its symbol names too (FUG-0002), for the same reason.
+[profile.release.package.fugue-wasm]
+strip = "symbols"

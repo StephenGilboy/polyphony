@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Array_of_AppendWire",
+  "type": "array",
+  "items": {
+    "$ref": "#/$defs/AppendWire"
+  },
+  "$defs": {
+    "AppendWire": {
+      "description": "A Note or featured Response to append, with the time it asks for.",
+      "type": "object",
+      "properties": {
+        "at": {
+          "description": "When it was published or featured, in Unix seconds.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "id": {
+          "description": "Its id.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "at"
+      ]
+    }
+  }
+}
