@@ -206,8 +206,18 @@ export function walkModes(site: Site, engine: Engine): { mode: Mode; visibilityO
   return out;
 }
 
-async function press(page: Page, key: string): Promise<number> {
-  await page.keyboard.press(key);
+/**
+ * WebKit on macOS follows the platform default (Safari's too): Tab skips
+ * links, and Option+Tab moves through every focusable element. Elsewhere,
+ * Tab already does. The walk wants every stop, so on a Mac it adds Alt.
+ */
+function walkKey(page: Page, key: "Tab" | "Shift+Tab"): string {
+  const onMacWebKit = process.platform === "darwin" && page.context().browser()?.browserType().name() === "webkit";
+  return onMacWebKit ? `Alt+${key}` : key;
+}
+
+async function press(page: Page, key: "Tab" | "Shift+Tab"): Promise<number> {
+  await page.keyboard.press(walkKey(page, key));
   return page.evaluate(inpage.activeStop);
 }
 
