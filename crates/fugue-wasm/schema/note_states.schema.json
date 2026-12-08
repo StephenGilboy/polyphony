@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Array_of_NoteStateWire",
+  "type": "array",
+  "items": {
+    "$ref": "#/$defs/NoteStateWire"
+  },
+  "$defs": {
+    "NoteStateWire": {
+      "description": "A `notes` row's state, as the sync reads it.",
+      "type": "object",
+      "properties": {
+        "body_sha256": {
+          "description": "The SHA-256 stored with it.",
+          "type": "string"
+        },
+        "id": {
+          "description": "Its id.",
+          "type": "string"
+        },
+        "published": {
+          "description": "Whether it is published.",
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "body_sha256",
+        "published"
+      ]
+    }
+  }
+}

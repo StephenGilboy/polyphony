@@ -1,12 +1,14 @@
 # The committed list of fugue-wasm's entry points and the string arguments
-# each copies into WASM (FUG-0002). tests/entry_points.rs checks it equals the
+# each copies into WASM (FUG-0002, FUG-0003). tests/entry_points.rs checks it equals the
 # #[wasm_bindgen] items in src/ and that every string argument has a cap in
 # limits(). A class's constructor is listed by the class's name.
 Config: text
 Index: text environment
+IndexKeys: keys
 Keys: duplicate_key_secret cursor_keys
 accept_post: slug text
 accept_response: slug post_text text call
+accept_signed_index: text environment
 acknowledgement:
 check_note: text
 check_post: text
@@ -19,6 +21,7 @@ feed_append_without_index: notes featured tail
 first_index_entry: slug version post_text push
 first_index_generation:
 flood_step: state
+index_at_least:
 index_entry: slug version post_text push
 latest_page: cursor environment page
 latest_query: cursor environment
@@ -28,15 +31,27 @@ moderation_gate: facts sender_key
 next_index_generation:
 not_found:
 note_markdown: text
+note_search_row: body body_sha256
+note_search_sync: after notes indexed
 oversized: entry argument
+page_texts:
+page_texts_add_note: id body body_sha256
+page_texts_add_post: slug text
+page_texts_without_index:
 poll_tallies: slug post_text poll counts
+post_search_text: slug text
 public_note: text
 public_post: slug post_text answers
 reaction_change: previous text
 reaction_tallies: counts
 response_limits: sender_wire counts
 retention: facts
+search_batch:
+search_page: hits
+search_sync: after stored
+search_words: words
 sorter_schema:
+split_signed_index: text
 tally_limits: sender_wire
 text_markdown: slug post_text
 unpublish_entry: slug

@@ -22,6 +22,10 @@ It is also a worked example: a small, secure, multi-service system on Cloudflare
 
 The words are defined in `GLOSSARY.md`; use them in code.
 
+## Run your own
+
+Polyphony is meant to be deployed by anyone, as their own (D-104): whoever deploys it is its Owner, and nothing of the upstream Owner's (host, zone, name, email or account) is in the code or config you deploy. Hosts and your identity are deploy config, your content comes from your own sources, and the repo holds only synthetic samples. `development/self-hosting.md` lists every value, secret, content source and sample you fill in, and where each one lives. The licences (D-130) cover non-commercial use: `LICENSE` for the code, `LICENSE-CONTENT` for the content.
+
 ## Where things are
 
 - `requirements/`: what we're building and why (`product.md`), decisions (`decisions.md`), open questions (`open-questions.md`), engineering standards (`development.md`).

@@ -4,7 +4,9 @@
 // `FIXTURE_MARKER` sits in the config text and the key secrets are ASCII
 // that spells out what they are, so the bundle test can look for both.
 // Imported by the Workers-pool tests, by the Node entry run, and by the
-// poisoned fixture Worker; never by src/.
+// poisoned fixture Worker; never by src/. Post indexes are signed
+// (FUG-0003) with the testkit's RFC 8032 test keys, through Web Crypto.
+import { OTHER_TEST_KEY, TEST_KEY, type TestKey, bytesOfHex } from "@polyphony/testkit/claims";
 export const FIXTURE_MARKER = "fugue-synthetic-test-fixture-FUG-0002";
 
 /** Fixed time for every test: a Unix second. */
@@ -156,3 +158,40 @@ export function noteEntry(seq: number): { seq: number; feed_time: number; item: 
 }
 
 export const NOTE_TEXT = JSON.stringify({ published: "2027-01-03T08:00:00Z", blocks: [{ kind: "text", text: "Short *and* sweet." }] });
+
+// ------------------------------------------------- signed Post indexes
+
+/** The index signing key in these tests, and a key in no index key set. */
+export const INDEX_KEY: TestKey = OTHER_TEST_KEY;
+export const STRANGER_KEY: TestKey = TEST_KEY;
+/** The index verifying keys the tests configure: `INDEX_KEY` under its kid. */
+export const INDEX_KEYS = [{ kid: INDEX_KEY.kid, publicKey: bytesOfHex(INDEX_KEY.publicKeyHex) }];
+
+function b64url(bytes: Uint8Array): string {
+  let s = "";
+  for (const b of bytes) s += String.fromCharCode(b);
+  return btoa(s).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
+}
+
+/** `indexJson` signed as `fugue-post-index-v1.<kid>.<payload>.<signature>` with `key`, labelled `kid`. */
+export async function signIndex(indexJson: string, key: TestKey = INDEX_KEY, kid: string = key.kid): Promise<string> {
+  const input = `fugue-post-index-v1.${kid}.${b64url(new TextEncoder().encode(indexJson))}`;
+  const k = await crypto.subtle.importKey("jwk", key.jwk, "Ed25519", false, ["sign"]);
+  const sig = new Uint8Array(await crypto.subtle.sign("Ed25519", k, new TextEncoder().encode(input)));
+  return `${input}.${b64url(sig)}`;
+}
+
+/** The staging index, signed. */
+export async function signedStagingIndex(): Promise<string> {
+  return signIndex(await stagingIndexText());
+}
+
+/** The next index (`first-post` unpublished), signed. */
+export async function signedUnpublishedIndex(): Promise<string> {
+  return signIndex(await unpublishedIndexText());
+}
+
+/** A `notes` row for `NOTE_TEXT` (or `body`) under `id`, published, with its true hash. */
+export async function noteRow(id: string, body: string = NOTE_TEXT, published = true): Promise<{ id: string; body: string; body_sha256: string; published: boolean }> {
+  return { id, body, body_sha256: await contentHash(body), published };
+}

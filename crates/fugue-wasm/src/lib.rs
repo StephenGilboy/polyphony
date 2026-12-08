@@ -38,6 +38,8 @@ mod publishing;
 mod reading;
 mod responses;
 mod retention;
+mod search;
+mod signed;
 mod tallies;
 mod wire;
 mod wire_limits;
@@ -66,6 +68,16 @@ pub use responses::{
     tally_limits,
 };
 pub use retention::{RetentionFactsWire, drop_count_expired, duplicate_key_expired, retention};
+pub use search::{
+    IndexedNoteWire, NoteStateWire, PageTexts, SearchHitWire, StoredPostWire, note_search_row,
+    note_search_sync, page_texts, page_texts_add_note, page_texts_add_post,
+    page_texts_without_index, post_search_text, search_batch, search_page, search_sync,
+    search_words,
+};
+pub use signed::{
+    IndexKeyWire, IndexKeys, IndexKeysStatus, SplitIndex, accept_signed_index, index_at_least,
+    split_signed_index,
+};
 pub use tallies::{poll_tallies, reaction_change, reaction_tallies, vote_change};
 pub use wire::{StrictMap, TallyCountsWire};
 pub use wire_limits::*;
