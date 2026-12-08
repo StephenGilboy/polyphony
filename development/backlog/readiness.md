@@ -93,7 +93,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | OVT-0006 Chat page - model picker, streaming and safe rendering | OVT-0005 and ACC-0002 merged |
 | unplaced | OVT-0007 Overture on staging and production, with live checks (human-gated) | OVT-0006, INFRA-0004, INFRA-0005, OPS-0003, TON-0005 and ACC-0004 merged |
 | unplaced | OVT-0008 Motif UIs in the chat, as an MCP Apps host | OVT-0006 and ACC-0002 merged |
-| unplaced | PLAT-0006 Hosts and the Owner's identity are deploy config, and a check keeps them out of code | INFRA-0003 merged |
+| unplaced | PLAT-0006 Hosts and the Owner's identity are deploy config, and a check keeps them out of code | INFRA-0003, INFRA-0004 and INFRA-0005 merged |
 | unplaced | PLAT-0007 Dependency advisories fail the gate | ACC-0001 merged |
 | unplaced | TON-0001 Profile document - schema, validation, sources and section answers | MOT-0001 merged |
 | unplaced | TON-0002 Tonic Worker - verified Tool calls over the current signed Profile version | TON-0001, CTR-0003 and MOT-0001 merged |

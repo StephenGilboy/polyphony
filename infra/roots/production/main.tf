@@ -15,8 +15,12 @@ variable "environment" {
 }
 
 variable "host" {
-  description = "The host Polyphony's routes are on (D-46), from terraform.tfvars."
+  description = "The host Polyphony's routes are on (D-46), from the deploy config's POLYPHONY_PRODUCTION_HOST (TF_VAR_host, set by infra-plan.sh; PLAT-0006, D-104)."
   type        = string
+  validation {
+    condition     = can(regex("^([a-z0-9]([a-z0-9-]*[a-z0-9])?\\.)+[a-z]([a-z0-9-]*[a-z0-9])?$", var.host))
+    error_message = "host must be a lower-case DNS name (no scheme, port, path, wildcard or trailing dot)."
+  }
 }
 
 variable "storage" {
