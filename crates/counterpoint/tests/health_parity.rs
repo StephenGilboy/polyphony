@@ -1,0 +1,401 @@
+//! CTR-0007 parity fixtures: every health export's cases, each with the
+//! answer native Counterpoint gives, as the JSON envelope the WASM wrapper
+//! answers with (`{"ok": true, "value": ...}` or `{"ok": false, "error":
+//! ...}`). Committed under
+//! `edge/packages/counterpoint/test/fixtures/health_parity.json`; the TS
+//! suite runs each case through its export and requires the same JSON.
+//!
+//! By default the test compares the built fixtures with the committed file
+//! byte for byte. To refresh it, run
+//!
+//! ```text
+//! COUNTERPOINT_WRITE_FIXTURES=1 cargo test -p counterpoint --test health_parity
+//! ```
+//!
+//! which writes it and still fails if it changed anything; it is refused when
+//! `CI` is set.
+
+#[cfg(test)]
+mod health_parity {
+    use std::fs;
+    use std::path::{Path, PathBuf};
+
+    use counterpoint::{
+        BoundMotifs, CONTRACT_VERSION, CallContext, CallFailure, CallGate, CounterpointError,
+        GrantId, HealthEvent, HealthPolicy, HealthPolicyFields, IsolateBreakers, Issuer,
+        LockdownGate, ManifestDigest, MotifHealth, MotifId, OwnerAction, OwnerVia, ProbeAnswer,
+        ProbeOutcome, Reason, Registry, RequestId, ScopeSet, SubjectId, ToolManifest, ToolName,
+        UnixSeconds, fold, judge_probe, motif_status_for, visible_tools_available,
+    };
+    use serde::Serialize;
+    use serde_json::{Value, json};
+
+    const REFRESH: &str =
+        "COUNTERPOINT_WRITE_FIXTURES=1 cargo test -p counterpoint --test health_parity";
+    const ISSUER: &str = "https://cadence.example.test/mcp";
+    const SUBJECT: &str = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+    const NOW: u64 = 1_765_000_000;
+
+    fn envelope<T: Serialize>(r: Result<T, CounterpointError>) -> Value {
+        match r {
+            Ok(v) => json!({"ok": true, "value": v}),
+            Err(e) => json!({"ok": false, "error": e}),
+        }
+    }
+
+    fn secs(n: u64) -> UnixSeconds {
+        UnixSeconds::try_from(n).unwrap()
+    }
+
+    fn motif(s: &str) -> MotifId {
+        MotifId::try_from(s).unwrap()
+    }
+
+    fn fields() -> HealthPolicyFields {
+        HealthPolicyFields {
+            open_after_failures: 3,
+            close_after_successes: 2,
+            probe_timeout_ms: 5_000,
+            slow_probe_ms: 2_000,
+            isolate_open_after: 2,
+            isolate_cool_down_secs: 30,
+            snapshot_fresh_secs: 10,
+            snapshot_max_age_secs: 60,
+        }
+    }
+
+    fn policy() -> HealthPolicy {
+        HealthPolicy::new(fields()).unwrap()
+    }
+
+    /// A policy that is refused, as JSON, and its refusal.
+    fn bad_policy() -> (Value, CounterpointError) {
+        let f = HealthPolicyFields {
+            slow_probe_ms: 5_000,
+            ..fields()
+        };
+        let error = HealthPolicy::new(f.clone()).unwrap_err();
+        (serde_json::to_value(&f).unwrap(), error)
+    }
+
+    fn manifest_json(motif_id: &str, tools: &[(&str, &str)]) -> String {
+        let tools: Vec<Value> = tools
+            .iter()
+            .map(|(name, scope)| {
+                json!({"name": name, "description": "A tool.",
+                    "input_schema": {"type": "object"}, "required_scope": scope})
+            })
+            .collect();
+        json!({"motif": motif_id, "contract": CONTRACT_VERSION.to_string(), "tools": tools})
+            .to_string()
+    }
+
+    fn echo() -> String {
+        manifest_json(
+            "echo",
+            &[("echo.say", "echo:read"), ("echo.shout", "echo:write")],
+        )
+    }
+
+    fn fugue() -> String {
+        manifest_json("fugue", &[("fugue.read", "fugue:read")])
+    }
+
+    fn parsed(json: &str) -> ToolManifest {
+        ToolManifest::from_json(json).unwrap()
+    }
+
+    fn accepted(latency_ms: u32) -> HealthEvent {
+        HealthEvent::Probe(ProbeOutcome::Accepted {
+            digest: ManifestDigest::of(&parsed(&echo())),
+            latency_ms,
+        })
+    }
+
+    fn events() -> Vec<HealthEvent> {
+        vec![
+            accepted(10),
+            accepted(2_500),
+            HealthEvent::Probe(ProbeOutcome::Failed(Reason::ProbeTimeout)),
+            HealthEvent::Probe(ProbeOutcome::Refused(Reason::ManifestWrongMotif)),
+            HealthEvent::Owner {
+                action: OwnerAction::Disable,
+                via: OwnerVia::Tool,
+            },
+            HealthEvent::Owner {
+                action: OwnerAction::Enable,
+                via: OwnerVia::CommandLine,
+            },
+        ]
+    }
+
+    /// A registry with echo Online, fugue Offline and arpeggio Disabled.
+    fn registry() -> Registry {
+        let p = policy();
+        let mut r = Registry::new();
+        for e in [accepted(10), accepted(10), accepted(10)] {
+            r = r.apply(&motif("echo"), &e, secs(NOW), &p).unwrap().0;
+        }
+        let fail = HealthEvent::Probe(ProbeOutcome::Failed(Reason::ProbeTransport));
+        r = r.apply(&motif("fugue"), &fail, secs(NOW), &p).unwrap().0;
+        let off = HealthEvent::Owner {
+            action: OwnerAction::Disable,
+            via: OwnerVia::Tool,
+        };
+        r.apply(&motif("arpeggio"), &off, secs(NOW), &p).unwrap().0
+    }
+
+    fn fold_cases() -> Vec<Value> {
+        let p = policy();
+        let mut cases = Vec::new();
+        let mut h = MotifHealth::first_seen(secs(NOW));
+        for (i, e) in events().iter().enumerate() {
+            let now = NOW + i as u64;
+            let out = fold(&h, e, secs(now), &p);
+            cases.push(json!({
+                "health": h, "event": e, "now": now, "policy": fields(),
+                "out": envelope(Ok::<_, CounterpointError>(json!({"health": out.0, "transition": out.1}))),
+            }));
+            h = out.0;
+        }
+        let (bad, error) = bad_policy();
+        cases.push(json!({"health": h, "event": accepted(1), "now": NOW, "policy": bad,
+            "out": envelope::<()>(Err(error))}));
+        cases
+    }
+
+    fn judge_cases() -> Vec<Value> {
+        let p = policy();
+        let answers = [
+            ("echo", ProbeAnswer::TimedOut),
+            ("echo", ProbeAnswer::TransportFailed),
+            ("echo", ProbeAnswer::Answered { text: echo(), latency_ms: 12 }),
+            ("echo", ProbeAnswer::Answered { text: echo(), latency_ms: 5_000 }),
+            ("echo", ProbeAnswer::Answered { text: fugue(), latency_ms: 12 }),
+            ("echo", ProbeAnswer::Answered { text: "{\u{1b}[31m hostile".to_owned(), latency_ms: 12 }),
+            ("cadence", ProbeAnswer::Answered { text: manifest_json("cadence", &[]), latency_ms: 12 }),
+        ];
+        let mut cases: Vec<Value> = answers
+            .into_iter()
+            .map(|(b, a)| {
+                let out = envelope(Ok::<_, CounterpointError>(judge_probe(&motif(b), &a, &p)));
+                json!({"binding": b, "answer": a, "policy": fields(), "out": out})
+            })
+            .collect();
+        cases.push(json!({"binding": "Echo", "answer": ProbeAnswer::TimedOut, "policy": fields(),
+            "out": envelope::<()>(Err(MotifId::try_from("Echo").unwrap_err()))}));
+        cases
+    }
+
+    fn apply_cases() -> Vec<Value> {
+        let p = policy();
+        let mut cases = Vec::new();
+        let mut r = Registry::new();
+        for (i, e) in events().iter().enumerate() {
+            let now = NOW + i as u64;
+            let out = r.apply(&motif("echo"), e, secs(now), &p).unwrap();
+            cases.push(json!({"registry": r, "motif": "echo", "event": e, "now": now,
+                "policy": fields(),
+                "out": envelope(Ok::<_, CounterpointError>(json!({"registry": out.0, "transition": out.1})))}));
+            r = out.0;
+        }
+        let refused = r.apply(&motif("cadence"), &accepted(1), secs(NOW), &p).map(|_| ());
+        cases.push(json!({"registry": r, "motif": "cadence", "event": accepted(1), "now": NOW,
+            "policy": fields(), "out": envelope(refused)}));
+        cases
+    }
+
+    fn breaker_cases() -> (Vec<Value>, Vec<Value>) {
+        let p = policy();
+        let failures = [
+            Some(CallFailure::Transport),
+            Some(CallFailure::Timeout),
+            Some(CallFailure::Timeout),
+            None,
+        ];
+        let mut steps = Vec::new();
+        let mut allows = Vec::new();
+        let mut b = IsolateBreakers::default();
+        for (i, f) in failures.iter().enumerate() {
+            let now = NOW + i as u64;
+            let next = b.step(&motif("echo"), *f, secs(now), 4, &p);
+            steps.push(json!({"breakers": b, "motif": "echo", "failure": f, "now": now,
+                "version": 4, "policy": fields(), "out": envelope(Ok::<_, CounterpointError>(&next))}));
+            for (at, version) in [(now, 4u64), (now + 30, 4), (now, 5)] {
+                allows.push(json!({"breakers": next, "motif": "echo", "now": at, "version": version,
+                    "policy": fields(),
+                    "out": envelope(Ok::<_, CounterpointError>(next.allows(&motif("echo"), secs(at), version, &p)))}));
+            }
+            b = next;
+        }
+        steps.push(json!({"breakers": b, "motif": "ECHO", "failure": null, "now": NOW,
+            "version": 4, "policy": fields(),
+            "out": envelope::<()>(Err(MotifId::try_from("ECHO").unwrap_err()))}));
+        allows.push(json!({"breakers": b, "motif": "echo", "now": NOW, "version": 4,
+            "policy": bad_policy().0, "out": envelope::<()>(Err(bad_policy().1))}));
+        (steps, allows)
+    }
+
+    fn ctx(scopes: &str) -> Value {
+        json!({"issuer": ISSUER, "subject": SUBJECT, "grant": "grant-1",
+            "token_scopes": scopes, "request": "req-1"})
+    }
+
+    fn check_cases() -> Vec<Value> {
+        let p = policy();
+        let manifests = [echo(), fugue()];
+        let mut motifs = BoundMotifs::new();
+        for m in &manifests {
+            let m = parsed(m);
+            motifs.accept_manifest(m.motif().clone(), m).unwrap();
+        }
+        let r = registry();
+        let mut open = IsolateBreakers::default();
+        for _ in 0..2 {
+            open = open.step(&motif("echo"), Some(CallFailure::Transport), secs(NOW), r.version(), &p);
+        }
+        let none = IsolateBreakers::default();
+        // (scopes, chat, tool, now, locked down, snapshot?, breakers)
+        let cases: Vec<(&str, bool, &str, u64, bool, bool, &IsolateBreakers)> = vec![
+            ("echo:read", false, "echo.say", NOW + 1, false, true, &none),
+            ("echo:read", true, "echo.say", NOW + 1, false, true, &none),
+            ("echo:read", false, "echo.say", NOW + 1, true, true, &none),
+            ("echo:read", false, "tonic.ask", NOW + 1, false, true, &none),
+            ("fugue:read", false, "echo.say", NOW + 1, false, true, &none),
+            ("fugue:read", false, "echo.shout", NOW + 1, false, true, &none),
+            ("echo:read", false, "echo.say", NOW + 1, false, false, &none),
+            ("echo:read", false, "echo.say", NOW + 61, false, true, &none),
+            ("fugue:read", false, "fugue.read", NOW + 1, false, true, &none),
+            ("echo:read", false, "echo.say", NOW + 1, false, true, &open),
+        ];
+        cases
+            .into_iter()
+            .map(|(scopes, chat, tool, now, locked, snapshot, breakers)| {
+                let context = if chat {
+                    CallContext::chat(
+                        Issuer::try_from(ISSUER).unwrap(),
+                        GrantId::try_from("grant-1").unwrap(),
+                        ScopeSet::parse_oauth_string(scopes).unwrap(),
+                        RequestId::try_from("req-1").unwrap(),
+                    )
+                    .unwrap()
+                } else {
+                    CallContext::verified(
+                        Issuer::try_from(ISSUER).unwrap(),
+                        SubjectId::try_from(SUBJECT).unwrap(),
+                        GrantId::try_from("grant-1").unwrap(),
+                        ScopeSet::parse_oauth_string(scopes).unwrap(),
+                        RequestId::try_from("req-1").unwrap(),
+                    )
+                };
+                let gate = CallGate {
+                    lockdown: if locked { LockdownGate::LockedDown } else { LockdownGate::Open },
+                    snapshot: snapshot.then_some((&r, secs(NOW))),
+                    breakers,
+                };
+                let out = motifs.check_call(
+                    &gate,
+                    &context,
+                    &ToolName::try_from(tool).unwrap(),
+                    secs(now),
+                    &p,
+                );
+                let mut ctx = ctx(scopes);
+                if chat {
+                    ctx.as_object_mut().unwrap().remove("subject");
+                }
+                json!({"manifests": manifests, "ctx": ctx, "chat": chat, "tool": tool, "now": now,
+                    "gate": {"locked_down": locked,
+                        "snapshot": if snapshot { json!({"registry": r, "read_at": NOW}) } else { Value::Null },
+                        "breakers": breakers},
+                    "policy": fields(), "out": envelope(out)})
+            })
+            .collect()
+    }
+
+    fn list_cases() -> (Vec<Value>, Vec<Value>) {
+        let r = registry();
+        let manifests = [
+            echo(),
+            fugue(),
+            manifest_json("arpeggio", &[("arpeggio.list", "arpeggio:read")]),
+        ];
+        let parsed_all: Vec<ToolManifest> = manifests.iter().map(|m| parsed(m)).collect();
+        let mut visible = Vec::new();
+        let mut status = Vec::new();
+        for scopes in [
+            "arpeggio:read echo:read fugue:read",
+            "echo:read",
+            "fugue:write",
+            "cadence:admin",
+            "",
+            "Echo:read",
+        ] {
+            let set = ScopeSet::parse_oauth_string(scopes);
+            let v = set.clone().map(|s| {
+                visible_tools_available(&parsed_all, &r, &s)
+                    .into_iter()
+                    .cloned()
+                    .collect::<Vec<_>>()
+            });
+            let s = set.map(|s| motif_status_for(&r, &parsed_all, &s));
+            visible.push(json!({"manifests": manifests, "registry": r, "scopes": scopes, "out": envelope(v)}));
+            status.push(json!({"manifests": manifests, "registry": r, "scopes": scopes, "out": envelope(s)}));
+        }
+        (visible, status)
+    }
+
+    fn fixtures() -> String {
+        let (steps, allows) = breaker_cases();
+        let (visible, status) = list_cases();
+        let v = json!({
+            "fold": fold_cases(),
+            "judge_probe": judge_cases(),
+            "registry_apply": apply_cases(),
+            "breaker_step": steps,
+            "breaker_allows": allows,
+            "check_call": check_cases(),
+            "visible_tools_available": visible,
+            "motif_status_for": status,
+        });
+        let mut text = serde_json::to_string_pretty(&v).unwrap();
+        text.push('\n');
+        text
+    }
+
+    fn path() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../edge/packages/counterpoint/test/fixtures/health_parity.json")
+    }
+
+    #[test]
+    fn the_committed_health_parity_fixtures_match_what_counterpoint_answers() {
+        let built = fixtures();
+        let write = std::env::var("COUNTERPOINT_WRITE_FIXTURES").is_ok_and(|v| !v.is_empty());
+        let ci = std::env::var("CI").is_ok_and(|v| !v.is_empty());
+        let committed = fs::read_to_string(path()).ok();
+        if committed.as_deref() == Some(built.as_str()) {
+            return;
+        }
+        assert!(!(write && ci), "fixture write mode is refused in CI");
+        if write {
+            fs::create_dir_all(path().parent().unwrap()).unwrap();
+            fs::write(path(), &built).unwrap();
+            panic!("rewrote {}; review and commit it", path().display());
+        }
+        panic!(
+            "{} differs from what Counterpoint answers; to refresh: {REFRESH}",
+            path().display()
+        );
+    }
+
+    #[test]
+    fn every_export_has_an_accepted_case_and_a_refusal() {
+        let v: Value = serde_json::from_str(&fixtures()).unwrap();
+        for (name, cases) in v.as_object().unwrap() {
+            let cases = cases.as_array().unwrap();
+            assert!(cases.iter().any(|c| c["out"]["ok"] == json!(true)), "{name}");
+            assert!(cases.iter().any(|c| c["out"]["ok"] == json!(false)), "{name}");
+        }
+    }
+}
