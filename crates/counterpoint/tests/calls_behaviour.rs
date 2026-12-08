@@ -850,7 +850,7 @@ mod security {
                 motif("anthem"),
                 manifest_at(
                     "anthem",
-                    version("0.2.0"),
+                    version("0.1.0"),
                     &[("anthem.play", "anthem:read")],
                 ),
             ),
