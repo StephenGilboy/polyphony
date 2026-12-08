@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# INFRA-0002 and INFRA-0005 scenarios: OpenTofu roots and modules, state encryption, the
+# INFRA-0002, INFRA-0005 and PLAT-0006 scenarios: OpenTofu roots and modules, state encryption, the
 # plan, drift and apply commands, and the gate's infra step. Security
 # scenarios first (D-35), then acceptance. Offline: tofu is the gate's
 # fetched binary with providers from its pinned mirror, a stub tofu stands in
@@ -85,10 +85,16 @@ stub_env() {
     export TF_VAR_account_id=account TF_VAR_zone_id=zone
     export AWS_ACCESS_KEY_ID=key AWS_SECRET_ACCESS_KEY=secret AWS_ENDPOINT_URL_S3=https://r2.example.test
     export CLOUDFLARE_API_TOKEN="${2:-token-for-tests-only}"
+    # The deploy config's hosts (PLAT-0006): the plan maps them onto
+    # TF_VAR_host and TF_VAR_production_host.
+    export POLYPHONY_STAGING_HOST=staging.owner-fixture.net POLYPHONY_STAGING_ZONE=owner-fixture.net
+    export POLYPHONY_PRODUCTION_HOST=owner-fixture.net POLYPHONY_PRODUCTION_ZONE=owner-fixture.net
+    export STUB_ENV_LOG="$SCRATCH/stub-env.log"
+    : >"$STUB_ENV_LOG"
     export NODE_OPTIONS="--import=$HERE/stub/fetch.mjs"
     export STUB_PAGE_RULES="$SCRATCH/pagerules.json"
     printf '{"success":true,"result":[]}\n' >"$STUB_PAGE_RULES"
-    unset STUB_PLAN_RC STUB_PLAN_ERR STUB_PAGE_RULES_STATUS ACCESS_FACTS_EDIT STUB_OUTPUT_RC CI GITHUB_ACTIONS GITHUB_ENV
+    unset STUB_PLAN_RC STUB_PLAN_ERR STUB_PAGE_RULES_STATUS ACCESS_FACTS_EDIT STUB_OUTPUT_RC CI GITHUB_ACTIONS GITHUB_ENV TF_VAR_host TF_VAR_production_host
 }
 
 # plan_json <file> [resource_changes-json] [resource_drift-json] [rules-json]
@@ -788,6 +794,132 @@ given_the_rotation_command_when_it_runs_then_it_edits_only_the_access_lines_and_
     gate_tofu fmt -check "$ws/infra/roots/staging/terraform.tfvars" >/dev/null || fail "not fmt'ed after renew"
 }
 
+# ------------------------------------------- PLAT-0006: hosts from the config
+
+readonly_cmd() { "$ROOT/development/scripts/deploy/lib/plan-readonly.sh" "$@" 2>&1; }
+
+security_given_a_preset_tf_var_host_when_the_plan_runs_then_it_refuses_rather_than_picking_one() {
+    local n v out
+    for n in TF_VAR_host TF_VAR_production_host; do
+        for v in other-fixture.net owner-fixture.net; do
+            given "the deploy config and a preset $n=$v (disagreeing or not)"
+            stub_env
+            export "$n=$v"
+            plan_json "$SCRATCH/plan.json"
+            export STUB_PLAN_JSON="$SCRATCH/plan.json"
+            when "the staging plan runs"
+            if out="$(plan_cmd staging)"; then show "$out"; fail "ran with a preset $n"; fi
+            then_ "it refuses, naming $n, before tofu runs"
+            grep -q "refusing to run: .*$n" <<<"$out" || { show "$out"; fail "refused for another reason"; }
+            [[ ! -s "$STUB_LOG" ]] || fail "tofu was called"
+        done
+    done
+}
+
+security_given_a_host_missing_or_the_sample_when_the_plan_runs_then_it_stops_before_tofu_naming_the_variable_not_the_value() {
+    local n out
+    for n in POLYPHONY_STAGING_HOST POLYPHONY_STAGING_ZONE POLYPHONY_PRODUCTION_HOST POLYPHONY_PRODUCTION_ZONE; do
+        given "the deploy config with $n unset"
+        stub_env
+        unset "$n"
+        plan_json "$SCRATCH/plan.json"
+        export STUB_PLAN_JSON="$SCRATCH/plan.json"
+        when "the staging plan runs"
+        if out="$(plan_cmd staging)"; then show "$out"; fail "ran without $n"; fi
+        then_ "it stops before tofu runs, naming $n and no value"
+        grep -q "refusing to run: .*$n" <<<"$out" || { show "$out"; fail "refused for another reason"; }
+        if grep -q 'owner-fixture' <<<"$out"; then show "$out"; fail "a value was printed"; fi
+        [[ ! -s "$STUB_LOG" ]] || fail "tofu was called"
+    done
+    given "the deploy config holding the synthetic sample's hosts (example.com)"
+    stub_env
+    export POLYPHONY_STAGING_HOST=staging.example.com POLYPHONY_STAGING_ZONE=example.com POLYPHONY_PRODUCTION_HOST=example.com POLYPHONY_PRODUCTION_ZONE=example.com
+    when "the production plan runs"
+    if out="$(plan_cmd production)"; then show "$out"; fail "ran with the sample"; fi
+    then_ "it refuses: the sample is never deployed"
+    grep -q "refusing to run: .*sample" <<<"$out" || { show "$out"; fail "refused for another reason"; }
+    [[ ! -s "$STUB_LOG" ]] || fail "tofu was called"
+}
+
+given_the_deploy_config_when_each_root_is_planned_then_tofu_gets_its_hosts_from_it() {
+    local out
+    given "the deploy config's hosts and no TF_VAR_host"
+    stub_env
+    plan_json "$SCRATCH/plan.json"
+    export STUB_PLAN_JSON="$SCRATCH/plan.json"
+    when "the staging plan runs"
+    out="$(plan_cmd staging)" || { show "$out"; fail "staging: exit $?"; }
+    then_ "tofu plans with TF_VAR_host=POLYPHONY_STAGING_HOST and TF_VAR_production_host=POLYPHONY_PRODUCTION_HOST"
+    grep -qx 'plan TF_VAR_host=staging.owner-fixture.net TF_VAR_production_host=owner-fixture.net' "$STUB_ENV_LOG" || { show "$(cat "$STUB_ENV_LOG")"; fail "staging's hosts"; }
+    when "the production plan runs"
+    stub_env
+    out="$(plan_cmd production)" || { show "$out"; fail "production: exit $?"; }
+    then_ "tofu plans with TF_VAR_host=POLYPHONY_PRODUCTION_HOST and no production_host"
+    grep -qx 'plan TF_VAR_host=owner-fixture.net TF_VAR_production_host=<unset>' "$STUB_ENV_LOG" || { show "$(cat "$STUB_ENV_LOG")"; fail "production's host"; }
+    when "the production-plan job's read-only plan runs (INFRA-0004)"
+    stub_env
+    out="$(readonly_cmd production "$SCRATCH/ro.json")"
+    then_ "it maps the same host"
+    grep -qx 'plan TF_VAR_host=owner-fixture.net TF_VAR_production_host=<unset>' "$STUB_ENV_LOG" || { show "$out"; show "$(cat "$STUB_ENV_LOG")"; fail "read-only plan's host"; }
+    when "it runs with a host missing"
+    stub_env
+    unset POLYPHONY_PRODUCTION_HOST
+    if out="$(readonly_cmd production "$SCRATCH/ro.json")"; then show "$out"; fail "the read-only plan ran without a host"; fi
+    then_ "it refuses before tofu runs"
+    grep -q "refusing to run: .*POLYPHONY_PRODUCTION_HOST" <<<"$out" || { show "$out"; fail "refused for another reason"; }
+    [[ ! -s "$STUB_LOG" ]] || fail "tofu was called"
+    given "the shared root and no deploy config at all"
+    stub_env
+    unset POLYPHONY_STAGING_HOST POLYPHONY_STAGING_ZONE POLYPHONY_PRODUCTION_HOST POLYPHONY_PRODUCTION_ZONE
+    then_ "the shared plan runs: it has no host"
+    out="$(plan_cmd shared)" || { show "$out"; fail "shared: exit $?"; }
+}
+
+given_the_committed_roots_then_no_tfvars_or_root_names_a_host() {
+    local hits
+    given "infra/roots as committed"
+    then_ "no terraform.tfvars sets host or production_host"
+    hits="$(grep -nE '^[[:space:]]*(host|production_host)[[:space:]]*=' "$ROOT"/infra/roots/*/terraform.tfvars || true)"
+    [[ -z "$hits" ]] || fail "tfvars set a host: $hits"
+    then_ "no root file or tfvars holds a DNS name, and the host variables have no default"
+    hits="$(grep -nEi '"[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}"' "$ROOT"/infra/roots/*/*.tf "$ROOT"/infra/roots/*/terraform.tfvars | grep -vE 'registry\.opentofu\.org|cloudflare/cloudflare|hashicorp/' || true)"
+    [[ -z "$hits" ]] || fail "a root names a host: $hits"
+    node --input-type=module -e '
+      import { readFileSync } from "node:fs";
+      import { stripComments, blocks } from "'"$ROOT"'/development/scripts/infra/lib/hcl.mjs";
+      let seen = 0;
+      for (const f of process.argv.slice(1)) {
+        for (const b of blocks(stripComments(readFileSync(f, "utf8")))) {
+          if (b.type !== "variable" || !["host", "production_host"].includes(b.labels[0])) continue;
+          seen++;
+          if (/(^|\n)\s*default\s*=/.test(b.body)) { console.error(f + ": " + b.labels[0] + " has a default"); process.exit(1); }
+        }
+      }
+      if (seen !== 3) { console.error("expected 3 host variables (staging host and production_host, production host), saw " + seen); process.exit(1); }
+    ' "$ROOT"/infra/roots/staging/main.tf "$ROOT"/infra/roots/production/main.tf || fail "a host variable has a default"
+}
+
+given_the_route_spike_bootstrap_without_a_zone_then_it_stops_naming_zone() {
+    local out rc
+    given "the route spike's bootstrap with no ZONE argument"
+    when "it runs (a dry run)"
+    set +e
+    out="$(cd "$SCRATCH" && env -u CI -u GITHUB_ACTIONS bash "$ROOT/infra/spikes/route-precedence/bootstrap.sh" --repo example-owner/example-repo 2>&1)"
+    rc=$?
+    set -e
+    then_ "it exits 2 naming ZONE, with no default zone"
+    ((rc == 2)) || { show "$out"; fail "exit $rc, want 2"; }
+    grep -q 'ZONE' <<<"$out" || { show "$out"; fail "doesn't name ZONE"; }
+    if grep -q 'Plan for' <<<"$out"; then show "$out"; fail "it planned without a zone"; fi
+    when "a zone is given"
+    out="$(cd "$SCRATCH" && env -u CI -u GITHUB_ACTIONS bash "$ROOT/infra/spikes/route-precedence/bootstrap.sh" owner-fixture.net --repo example-owner/example-repo 2>&1)" || { show "$out"; fail "the dry run failed"; }
+    then_ "the dry run plans for that zone"
+    grep -q 'zone owner-fixture.net' <<<"$out" || { show "$out"; fail "the zone was not used"; }
+    when "--remove runs with no zone"
+    out="$(cd "$SCRATCH" && env -u CI -u GITHUB_ACTIONS bash "$ROOT/infra/spikes/route-precedence/bootstrap.sh" --remove --repo example-owner/example-repo 2>&1)" || { show "$out"; fail "--remove needed a zone"; }
+    then_ "it needs none"
+}
+
 scenarios=(
     security_given_state_written_by_a_root_then_it_is_encrypted_and_unreadable_without_the_passphrase
     security_given_a_plan_or_apply_log_then_no_secret_value_appears
@@ -820,6 +952,11 @@ scenarios=(
     given_a_failing_spike_suite_when_the_infra_step_runs_then_it_fails
     given_a_spike_script_with_a_shellcheck_finding_when_the_gate_runs_then_shellcheck_fails
     given_the_rotation_command_when_it_runs_then_it_edits_only_the_access_lines_and_running_it_again_changes_nothing
+    security_given_a_preset_tf_var_host_when_the_plan_runs_then_it_refuses_rather_than_picking_one
+    security_given_a_host_missing_or_the_sample_when_the_plan_runs_then_it_stops_before_tofu_naming_the_variable_not_the_value
+    given_the_deploy_config_when_each_root_is_planned_then_tofu_gets_its_hosts_from_it
+    given_the_committed_roots_then_no_tfvars_or_root_names_a_host
+    given_the_route_spike_bootstrap_without_a_zone_then_it_stops_naming_zone
 )
 (($# > 0)) && scenarios=("$@")
 
