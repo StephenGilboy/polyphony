@@ -20,19 +20,21 @@ paths:
   - .github/workflows/deploy.yml
   - requirements/decisions.md
   - development/backlog/followups.md
-depends_on: [INFRA-0004, CTR-0005, PLAT-0008]   # PLAT-0008 (merged) last changed requirements/decisions.md; CTR-0005 (#53) brings normalise_email and subject_from_digest
-decisions: [D-11, D-24, D-25, D-36, D-46, D-47, D-104, D-170, D-172, D-35, D-42, D-06]   # and, once merged, D-142 (PR #44) and D-197 (PR #53)
+depends_on: [INFRA-0004, CTR-0005, PLAT-0008, PLAT-0006]   # PLAT-0008 last changed requirements/decisions.md; CTR-0005 brings normalise_email and subject_from_digest; PLAT-0006 (#45) shares development/scripts/deploy/**
+decisions: [D-11, D-24, D-25, D-36, D-46, D-47, D-104, D-170, D-172, D-35, D-42, D-06, D-197]   # and, once merged, D-142 (PR #44)
 blocked_by_oq: []
 acceptance:
-  - "Given a fresh staging or production environment, when Stephen runs the bootstrap, then it makes that environment's Subject pepper (32 random bytes), stores it as the environment's secret `POLYPHONY_SUBJECT_PEPPER`, stores the Owner email in its normalised form, and sets `POLYPHONY_OWNER_SUBJECT_ID` to the SubjectId derived from them"
+  - "Given a fresh staging or production environment, when Stephen runs the bootstrap, then it makes that environment's Subject pepper (32 random bytes), stores it as the environment's secret `POLYPHONY_SUBJECT_PEPPER`, stores the Owner email in its normalised form (this step is its only writer, so the typed form is never stored), and sets `POLYPHONY_OWNER_SUBJECT_ID` to the SubjectId derived from them"
   - "Given an environment that already has its Subject pepper and Owner SubjectId, when the bootstrap runs again, then it keeps both and says so"
   - "Given the Owner email, when the bootstrap derives the Owner SubjectId, then it uses the one SubjectId derivation (Counterpoint's `normalise_email`, HMAC-SHA256 under the Subject pepper, Counterpoint's `subject_from_digest`), and the pinned test vectors give the same SubjectIds in the Rust derivation and the deploy's check"
-  - "Given the bootstrap config, then it no longer holds `POLYPHONY_OWNER_SUBJECT_ID`; Stephen re-runs the bootstrap and has nothing else to do by hand"
+  - "Given the bootstrap config, then it no longer holds `POLYPHONY_OWNER_SUBJECT_ID` (an empty one left in an old config is ignored, a filled one refused); Stephen re-runs the bootstrap and has nothing else to do by hand"
   - "Given a staging or production deploy, when its Subject pepper, its Owner email and its `POLYPHONY_OWNER_SUBJECT_ID` all agree, then the deploy goes ahead"
+  - "Given a commit on main with Workers that import Counterpoint's or Fugue's WASM, when the staging or production deploy prepares its runner, then it builds that WASM with the gate's own `edge-wasm` step from the pinned toolchain and `wasm-bindgen`, in a step that holds no secrets, before any Worker is bundled"
   - "Given a Worker whose generated-secrets row asks for the Subject pepper, when it is deployed, then the deploy puts the environment's `POLYPHONY_SUBJECT_PEPPER` into it once, and never makes a Subject pepper of its own"
 security:
-  - "Given an attacker who can read the bootstrap's terminal output, its error messages, the process list or the repo, when the bootstrap makes, keeps or uses a Subject pepper, then no output, error, argument, environment variable or committed file carries the pepper in any encoding, or the Owner email; only names and the SubjectId appear"
+  - "Given an attacker who can read the bootstrap's terminal output, its error messages, the process list or the repo, when the bootstrap makes, keeps or uses a Subject pepper, then no output, error, argument, environment variable or committed file carries the pepper in any encoding, or the Owner email; only names and the SubjectId appear; the build and the derivation it runs get only `PATH`, `HOME` and the Rust tool homes, never a token"
   - "Given the public CI logs, when a staging or production deploy reads the Subject pepper and the Owner email, then both are masked before anything else runs, and a refusal names the variables, never their values"
+  - "Given the staging or production deploy, when it runs wrangler, esbuild, the live hook or any infrastructure command, then none of them has the Subject pepper, the Owner TOTP secret or the backup codes in its environment; a Worker gets the pepper only through the 0600 bulk secret file, and only when its row asks for it"
   - "Given an environment that already has a Subject pepper, when the bootstrap runs again in any way (no flags, `--rotate POLYPHONY_SUBJECT_PEPPER`, `--rotate POLYPHONY_OWNER_EMAIL`, or a config that supplies a pepper or an Owner SubjectId), then the pepper is never replaced and the Owner SubjectId never rewritten; a config naming either is refused"
   - "Given a half-made environment (a pepper without an Owner SubjectId, or an Owner SubjectId without a pepper), when the bootstrap runs, then it refuses without making anything, and only an explicit `--rotate subject-pepper:<environment>`, confirmed by typing the environment's name, remakes it; that flag is refused when both exist"
   - "Given a Subject pepper that doesn't match `POLYPHONY_OWNER_SUBJECT_ID` (the secret replaced, the variable edited, the Owner email changed), when staging or production deploys, then the deploy refuses before applying infrastructure or deploying any Worker"
@@ -55,7 +57,8 @@ The approved plan (`development/backlog/plans/INFRA-0006.md`) fixes it: the `sub
 - Stephen's card, 2026-12-08: "Bootstrap makes the pepper now".
 - The cloud `gh` proxy can't read Actions environment secrets or variables, so the bootstrap runs on Stephen's machine only, as it already does (D-47, D-172).
 - Fermata (FER-0001..0004) isn't built; FER-0001 reuses the derivation and its vectors.
-- PR #44's D-142 (two peppers) and PR #53's D-197 (email normalisation) are expected; the plan says how it plans against them.
+- PR #44's D-142 (two peppers) is expected; the plan says how it plans against it. D-197 (email normalisation) is on main with CTR-0005.
+- Found while planning: the deploy built no Counterpoint WASM, so Echo couldn't be bundled once the config check passes; this story fixes it first (plan part 0).
 
 ## Out of scope
 Re-keying every Subject after a leaked Subject pepper (D-142: the Owner's call, OPS-0006/OPS-0007), changing the Owner's email after the bootstrap, Fermata itself, and the backup-code pepper (made by the deploy, D-142).
