@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CallFailure",
+  "description": "The only call outcomes an isolate breaker counts. An answered call,\nincluding a Tool error or refused input, is `None` and closes it, so a\ncaller can't open a Motif's circuit by making its own calls fail.",
+  "oneOf": [
+    {
+      "description": "The call couldn't reach the Motif.",
+      "type": "string",
+      "const": "Transport"
+    },
+    {
+      "description": "The call got no answer in time.",
+      "type": "string",
+      "const": "Timeout"
+    }
+  ]
+}

@@ -817,6 +817,79 @@
         "type",
         "detail"
       ]
+    },
+    {
+      "description": "A Health policy has a zero or inverted threshold (CTR-0007). Holds\nour own reason only.",
+      "type": "object",
+      "properties": {
+        "detail": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "InvalidHealthPolicy"
+        }
+      },
+      "required": [
+        "type",
+        "detail"
+      ]
+    },
+    {
+      "description": "A health value (a Motif's health, an event, a probe answer, the\nregistry, the isolate's breakers) is not of its shape. Holds our own\nreason only, never input.",
+      "type": "object",
+      "properties": {
+        "detail": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "MalformedHealthValue"
+        }
+      },
+      "required": [
+        "type",
+        "detail"
+      ]
+    },
+    {
+      "description": "Lockdown is on: no Tool call is routed (D-37, D-60's first check).",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "LockedDown"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "description": "The registry snapshot is missing, unreadable or older than the\nHealth policy allows, so no call is routed (D-60: fail closed).",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "RegistryUnavailable"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "description": "The Tool's Motif is not routable (absent from the registry, Offline or\nDisabled) or this isolate's breaker for it is open. One refusal with\nno state or reason, so a caller learns nothing more (D-60).",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "MotifUnavailable"
+        }
+      },
+      "required": [
+        "type"
+      ]
     }
   ],
   "$defs": {

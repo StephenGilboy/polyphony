@@ -1,0 +1,217 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "HealthEvent",
+  "description": "One thing that happened to a Motif, folded by [`crate::fold`]. An\nisolate's call outcomes are not events: they go to its breaker, never to\nthe registry.",
+  "oneOf": [
+    {
+      "description": "A probe's outcome.",
+      "type": "object",
+      "properties": {
+        "Probe": {
+          "$ref": "#/$defs/ProbeOutcome"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "Probe"
+      ]
+    },
+    {
+      "description": "The Owner's action.",
+      "type": "object",
+      "properties": {
+        "Owner": {
+          "type": "object",
+          "properties": {
+            "action": {
+              "description": "What the Owner did.",
+              "$ref": "#/$defs/OwnerAction"
+            },
+            "via": {
+              "description": "How.",
+              "$ref": "#/$defs/OwnerVia"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "action",
+            "via"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "Owner"
+      ]
+    }
+  ],
+  "$defs": {
+    "ManifestDigest": {
+      "description": "The SHA-256 digest of a Tool manifest's canonical form: its JSON with\nevery object's keys sorted and no whitespace, so whitespace or key order\nin a Motif's answer is never a change. It covers the whole manifest\n(names, descriptions, schemas, Scopes, Contract version), so it detects a\nchanged definition, not a changed implementation behind the same one.",
+      "$ref": "#/$defs/Sha256Digest"
+    },
+    "OwnerAction": {
+      "description": "What the Owner did.",
+      "oneOf": [
+        {
+          "description": "Turn the Motif off.",
+          "type": "string",
+          "const": "Disable"
+        },
+        {
+          "description": "Turn it on again.",
+          "type": "string",
+          "const": "Enable"
+        }
+      ]
+    },
+    "OwnerVia": {
+      "description": "How the Owner acted. Who acted is always the Owner (only the Owner can,\nD-61), so no Subject is kept.",
+      "oneOf": [
+        {
+          "description": "Through Cadence's own Tool.",
+          "type": "string",
+          "const": "Tool"
+        },
+        {
+          "description": "Through the command line.",
+          "type": "string",
+          "const": "CommandLine"
+        }
+      ]
+    },
+    "ProbeOutcome": {
+      "description": "What a probe showed, judged by [`crate::judge_probe`].",
+      "oneOf": [
+        {
+          "description": "The Motif answered with a manifest Counterpoint accepts.",
+          "type": "object",
+          "properties": {
+            "Accepted": {
+              "type": "object",
+              "properties": {
+                "digest": {
+                  "description": "The manifest's digest.",
+                  "$ref": "#/$defs/ManifestDigest"
+                },
+                "latency_ms": {
+                  "description": "How long the probe took, in milliseconds.",
+                  "type": "integer",
+                  "format": "uint32",
+                  "minimum": 0
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "digest",
+                "latency_ms"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "Accepted"
+          ]
+        },
+        {
+          "description": "The Motif answered, but its manifest was refused.",
+          "type": "object",
+          "properties": {
+            "Refused": {
+              "$ref": "#/$defs/Reason"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "Refused"
+          ]
+        },
+        {
+          "description": "The probe got no usable answer.",
+          "type": "object",
+          "properties": {
+            "Failed": {
+              "$ref": "#/$defs/Reason"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "Failed"
+          ]
+        }
+      ]
+    },
+    "Reason": {
+      "description": "Why a Motif's health is what it is: a closed set of codes, never text from\na Motif.",
+      "oneOf": [
+        {
+          "description": "The probe got no answer in time.",
+          "type": "string",
+          "const": "ProbeTimeout"
+        },
+        {
+          "description": "The probe couldn't reach the Motif.",
+          "type": "string",
+          "const": "ProbeTransport"
+        },
+        {
+          "description": "The Motif's manifest is not a Tool manifest Counterpoint accepts.",
+          "type": "string",
+          "const": "ManifestMalformed"
+        },
+        {
+          "description": "The Motif's manifest is over `MAX_MANIFEST_BYTES`.",
+          "type": "string",
+          "const": "ManifestTooLarge"
+        },
+        {
+          "description": "The Motif's manifest names another Motif than its binding.",
+          "type": "string",
+          "const": "ManifestWrongMotif"
+        },
+        {
+          "description": "The binding or the manifest is `cadence`, reserved for Cadence (D-61).",
+          "type": "string",
+          "const": "ReservedMotif"
+        },
+        {
+          "description": "The manifest's Contract version is not compatible with ours.",
+          "type": "string",
+          "const": "IncompatibleContract"
+        },
+        {
+          "description": "The probe was accepted but slow.",
+          "type": "string",
+          "const": "ProbeSlow"
+        },
+        {
+          "description": "Probes are being accepted again.",
+          "type": "string",
+          "const": "ProbeRecovered"
+        },
+        {
+          "description": "The Owner disabled the Motif.",
+          "type": "string",
+          "const": "OwnerDisabled"
+        },
+        {
+          "description": "The Owner enabled the Motif.",
+          "type": "string",
+          "const": "OwnerEnabled"
+        },
+        {
+          "description": "The registry has just learnt of the Motif (D-160).",
+          "type": "string",
+          "const": "FirstSeen"
+        }
+      ]
+    },
+    "Sha256Digest": {
+      "description": "A SHA-256 digest: 64 lower-case hex characters.",
+      "type": "string",
+      "maxLength": 64,
+      "minLength": 64,
+      "pattern": "^[0-9a-f]{64}$"
+    }
+  }
+}
