@@ -1,0 +1,352 @@
+// Fugue's storage (FUG-0003): R2 `POSTS` (`index/current`, the signed Post
+// index, and `posts/<sha256>`, each Post version's text) and D1 `DB` (the
+// tables in migrations/). Every query is parameterised and every read has
+// a LIMIT. Nothing here decides what is published: every value read goes
+// to fugue-core (through @polyphony/fugue), which checks it again.
+//
+// One FugueStore per env object, never a module-level variable, so a test
+// can make two to stand for two isolates. It caches the accepted index
+// handle by the exact text it was verified from; a cache hit is never
+// served on its own: every call reads the floor and runs indexAtLeast.
+import {
+  type Environment,
+  type FeedEntryWire,
+  type IndexVerifyingKeys,
+  type PostIndex,
+  indexAtLeast,
+  verifyPostIndex,
+} from "@polyphony/fugue";
+import { reasonOf } from "../domain/tools.ts";
+
+/** The most rows each of fugue.read's answer reads may hold (the package's `limits().items.public_post`). */
+export type AnswerCeilings = { readonly featured: number; readonly reactions: number; readonly polls: number };
+
+// The parts of workerd's D1 and R2 bindings Fugue uses, declared here
+// rather than pulling in @cloudflare/workers-types.
+export interface D1PreparedStatement {
+  bind(...values: unknown[]): D1PreparedStatement;
+  first<T = Record<string, unknown>>(): Promise<T | null>;
+  all<T = Record<string, unknown>>(): Promise<{ results: T[] }>;
+  run(): Promise<unknown>;
+}
+export interface D1Database {
+  prepare(sql: string): D1PreparedStatement;
+  batch(statements: D1PreparedStatement[]): Promise<unknown[]>;
+}
+export interface R2Bucket {
+  get(key: string): Promise<{ text(): Promise<string> } | null>;
+}
+
+export const INDEX_KEY = "index/current";
+
+/** The R2 key of a Post version's text. */
+export function postKey(version: string): string {
+  return `posts/${version}`;
+}
+
+/** The index as this call may serve it. */
+export type IndexRead =
+  | { readonly kind: "ok"; readonly index: PostIndex; readonly floorUpdateFailed: boolean }
+  | { readonly kind: "none" }
+  | { readonly kind: "refused"; readonly reason: string }
+  | { readonly kind: "unavailable"; readonly reason: string };
+
+type Cached = { readonly text: string; readonly index: PostIndex };
+
+export type NoteRowRead = { id: string; body: string; body_sha256: string; published: boolean };
+
+/** A whole, non-negative number, as the floor must be. */
+function isGeneration(x: unknown): x is number {
+  return typeof x === "number" && Number.isSafeInteger(x) && x >= 0;
+}
+
+export class FugueStore {
+  readonly db: D1Database;
+  readonly posts: R2Bucket;
+  #cached: Cached | undefined;
+
+  constructor(db: D1Database, posts: R2Bucket) {
+    this.db = db;
+    this.posts = posts;
+  }
+
+  /** The stored signed index's text, or undefined if there is none. */
+  async indexText(): Promise<string | undefined> {
+    const o = await this.posts.get(INDEX_KEY);
+    return o === null ? undefined : o.text();
+  }
+
+  /** A Post version's stored text, or undefined. */
+  async postText(version: string): Promise<string | undefined> {
+    const o = await this.posts.get(postKey(version));
+    return o === null ? undefined : o.text();
+  }
+
+  /**
+   * The floor: the highest index generation accepted anywhere, 0 for none
+   * yet. Undefined, never "no floor", for a missing row, a D1 error or a
+   * value that isn't a generation: the caller fails closed.
+   */
+  async floor(): Promise<number | undefined> {
+    try {
+      const row = await this.db.prepare("SELECT generation FROM index_state WHERE id = 1 LIMIT 1").first<{ generation: unknown }>();
+      return row !== null && isGeneration(row.generation) ? row.generation : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** Raises the floor to `generation` (never lowers it). False if the write failed. */
+  async raiseFloor(generation: number): Promise<boolean> {
+    try {
+      await this.db.prepare("UPDATE index_state SET generation = max(generation, ?1) WHERE id = 1").bind(generation).run();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * The index this call may serve. R2 is read first and the floor second
+   * (which narrows the race with a concurrent publish). A cached handle is
+   * served only if indexAtLeast passes for this floor; on index_went_back it
+   * is dropped and the stored text read and verified again, against the same
+   * floor. A fresh accept raises the floor.
+   */
+  async currentIndex(keys: IndexVerifyingKeys, environment: Environment): Promise<IndexRead> {
+    let text: string | undefined;
+    try {
+      text = await this.indexText();
+    } catch {
+      return { kind: "unavailable", reason: "storage" };
+    }
+    const floor = await this.floor();
+    if (floor === undefined) return { kind: "unavailable", reason: "floor-unavailable" };
+    if (text === undefined) return { kind: "none" };
+    const cached = this.#cached;
+    if (cached !== undefined && cached.text === text) {
+      if (indexAtLeast(cached.index, floor).ok) return { kind: "ok", index: cached.index, floorUpdateFailed: false };
+      this.#cached = undefined;
+      try {
+        text = await this.indexText();
+      } catch {
+        return { kind: "unavailable", reason: "storage" };
+      }
+      if (text === undefined) return { kind: "none" };
+    }
+    const verified = await verifyPostIndex(text, keys, environment, floor);
+    if (!verified.ok) {
+      if (this.#cached?.text === text) this.#cached = undefined;
+      return { kind: "refused", reason: `index:${reasonOf(verified.error)}` };
+    }
+    this.#cached = { text, index: verified.value };
+    const raised = await this.raiseFloor(verified.value.index.generation);
+    return { kind: "ok", index: verified.value, floorUpdateFailed: !raised };
+  }
+
+  // ------------------------------------------------------------ fugue.read
+
+  /**
+   * The Reaction and Poll counts and the featured rows for the Post `slug`.
+   * Each read takes at most one row more than its ceiling (from the
+   * package's `limits().items.public_post`), so nothing is ever cut short:
+   * more featured rows than the ceiling are refused by the package, and more
+   * grouped counts than a ceiling give `overCeiling`, on which fugue.read
+   * answers no Post.
+   */
+  async answers(slug: string, ceilings: AnswerCeilings): Promise<{
+    polls: Record<string, { verified: Record<string, number>; web: Record<string, number> }>;
+    reactions: { verified: Record<string, number>; web: Record<string, number> };
+    featured: string[];
+    overCeiling: boolean;
+  }> {
+    const [reactions, votes, featured] = await this.db.batch([
+      this.db
+        .prepare("SELECT verified, reaction, COUNT(*) AS n FROM reactions WHERE post = ?1 GROUP BY verified, reaction ORDER BY reaction LIMIT ?2")
+        .bind(slug, ceilings.reactions + 1),
+      this.db
+        .prepare("SELECT poll, verified, choice, COUNT(*) AS n FROM votes WHERE post = ?1 GROUP BY poll, verified, choice ORDER BY poll, choice LIMIT ?2")
+        .bind(slug, ceilings.polls + 1),
+      this.db.prepare("SELECT row FROM responses WHERE post = ?1 AND featured = 1 ORDER BY arrived, id LIMIT ?2").bind(slug, ceilings.featured + 1),
+    ]);
+    const tally = () => ({ verified: {} as Record<string, number>, web: {} as Record<string, number> });
+    const reactionRows = rowsOf<{ verified: number; reaction: string; n: number }>(reactions);
+    const voteRows = rowsOf<{ poll: string; verified: number; choice: string; n: number }>(votes);
+    const overCeiling = reactionRows.length > ceilings.reactions || voteRows.length > ceilings.polls;
+    const out = { polls: {} as Record<string, ReturnType<typeof tally>>, reactions: tally(), featured: [] as string[], overCeiling };
+    for (const r of reactionRows) {
+      out.reactions[r.verified === 1 ? "verified" : "web"][r.reaction] = r.n;
+    }
+    for (const r of voteRows) {
+      const poll = (out.polls[r.poll] ??= tally());
+      poll[r.verified === 1 ? "verified" : "web"][r.choice] = r.n;
+    }
+    out.featured = rowsOf<{ row: string }>(featured).map((r) => r.row);
+    return out;
+  }
+
+  // ---------------------------------------------------------- fugue.latest
+
+  /** Published Notes not yet in the feed log, oldest first, at most `limit`. */
+  async pendingNotes(limit: number): Promise<{ id: string; at: number }[]> {
+    const r = await this.db
+      .prepare(
+        "SELECT id, published_at AS at FROM notes WHERE unpublished_at IS NULL AND NOT EXISTS (SELECT 1 FROM feed_log f WHERE f.kind = 'note' AND f.item_id = notes.id) ORDER BY published_at, id LIMIT ?1",
+      )
+      .bind(limit)
+      .all<{ id: string; at: number }>();
+    return r.results;
+  }
+
+  /** The pairs the feed log already holds among `pairs` (the index's own Posts at their listed feed revisions). */
+  async logged(pairs: readonly { slug: string; feed_revision: number }[]): Promise<{ slug: string; feed_revision: number }[]> {
+    if (pairs.length === 0) return [];
+    const r = await this.db
+      .prepare(
+        "SELECT slug, feed_revision FROM feed_log WHERE kind = 'post' AND (slug, feed_revision) IN (SELECT json_extract(value, '$.slug'), json_extract(value, '$.feed_revision') FROM json_each(?1)) ORDER BY seq LIMIT ?2",
+      )
+      .bind(JSON.stringify(pairs), pairs.length)
+      .all<{ slug: string; feed_revision: number }>();
+    return r.results;
+  }
+
+  /** The feed log's last entry, or undefined. */
+  async tail(): Promise<{ seq: number; feed_time: number } | undefined> {
+    const r = await this.db.prepare("SELECT seq, feed_time FROM feed_log ORDER BY seq DESC LIMIT 1").first<{ seq: number; feed_time: number }>();
+    return r ?? undefined;
+  }
+
+  /**
+   * Appends `entries` in one batch. False if it failed, as it does when
+   * another isolate appended first (the seq and unique indexes conflict):
+   * the whole batch is dropped and the caller reads on.
+   */
+  async append(entries: readonly FeedEntryWire[]): Promise<boolean> {
+    if (entries.length === 0) return true;
+    const insert = "INSERT INTO feed_log (seq, feed_time, kind, slug, feed_revision, generation, item_id) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)";
+    try {
+      await this.db.batch(
+        entries.map((e) =>
+          e.item.kind === "post"
+            ? this.db.prepare(insert).bind(e.seq, e.feed_time, "post", e.item.slug, e.item.feed_revision, e.item.generation, null)
+            : this.db.prepare(insert).bind(e.seq, e.feed_time, e.item.kind, null, null, null, e.item.id),
+        ),
+      );
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /** The feed entries in `range` (both bounds exclusive), newest first, at most `count`. */
+  async feed(range: { above: number; below?: number | null }, count: number): Promise<FeedEntryWire[]> {
+    const r = await this.db
+      .prepare(
+        "SELECT seq, feed_time, kind, slug, feed_revision, generation, item_id FROM feed_log WHERE seq > ?1 AND (?2 IS NULL OR seq < ?2) ORDER BY seq DESC LIMIT ?3",
+      )
+      .bind(range.above, range.below ?? null, count)
+      .all<{ seq: number; feed_time: number; kind: string; slug: string | null; feed_revision: number | null; generation: number | null; item_id: string | null }>();
+    return r.results.map((row) => ({
+      seq: row.seq,
+      feed_time: row.feed_time,
+      item:
+        row.kind === "post"
+          ? { kind: "post", slug: row.slug ?? "", feed_revision: row.feed_revision ?? 0, generation: row.generation ?? 0 }
+          : { kind: row.kind === "note" ? "note" : "featured", id: row.item_id ?? "" },
+    })) as FeedEntryWire[];
+  }
+
+  /** The `notes` rows with these ids, as stored. */
+  async noteRows(ids: readonly string[]): Promise<NoteRowRead[]> {
+    if (ids.length === 0) return [];
+    const r = await this.db
+      .prepare(
+        "SELECT id, body, body_sha256, unpublished_at IS NULL AS published FROM notes WHERE id IN (SELECT value FROM json_each(?1)) ORDER BY id LIMIT ?2",
+      )
+      .bind(JSON.stringify(ids), ids.length)
+      .all<{ id: string; body: string; body_sha256: string; published: number }>();
+    return r.results.map((n) => ({ id: n.id, body: n.body, body_sha256: n.body_sha256, published: n.published === 1 }));
+  }
+
+  // ---------------------------------------------------------- fugue.search
+
+  /** Where the next sync windows start, for Posts and for Notes. */
+  async syncState(): Promise<{ post_after: string | undefined; note_after: string | undefined }> {
+    const r = await this.db.prepare("SELECT post_after, note_after FROM search_state WHERE id = 1 LIMIT 1").first<{ post_after: string | null; note_after: string | null }>();
+    if (r === null) throw new Error("search_state has no row");
+    return { post_after: r.post_after ?? undefined, note_after: r.note_after ?? undefined };
+  }
+
+  /** `search_posts` rows after `after`, in slug order, at most `batch`. */
+  async storedPosts(after: string | undefined, batch: number): Promise<{ slug: string; version: string }[]> {
+    const r = await this.db
+      .prepare("SELECT slug, version FROM search_posts WHERE (?1 IS NULL OR slug > ?1) ORDER BY slug LIMIT ?2")
+      .bind(after ?? null, batch)
+      .all<{ slug: string; version: string }>();
+    return r.results;
+  }
+
+  /** `notes` rows' states after `after`, in id order, at most `batch`. */
+  async noteStates(after: string | undefined, batch: number): Promise<{ id: string; body_sha256: string; published: boolean }[]> {
+    const r = await this.db
+      .prepare("SELECT id, body_sha256, unpublished_at IS NULL AS published FROM notes WHERE (?1 IS NULL OR id > ?1) ORDER BY id LIMIT ?2")
+      .bind(after ?? null, batch)
+      .all<{ id: string; body_sha256: string; published: number }>();
+    return r.results.map((n) => ({ id: n.id, body_sha256: n.body_sha256, published: n.published === 1 }));
+  }
+
+  /** `search_notes` rows after `after`, in id order, at most `batch`. */
+  async indexedNotes(after: string | undefined, batch: number): Promise<{ id: string; body_sha256: string }[]> {
+    const r = await this.db
+      .prepare("SELECT id, body_sha256 FROM search_notes WHERE (?1 IS NULL OR id > ?1) ORDER BY id LIMIT ?2")
+      .bind(after ?? null, batch)
+      .all<{ id: string; body_sha256: string }>();
+    return r.results;
+  }
+
+  /** Statements that remove a key's rows from the full-text index. */
+  removeRows(kind: "post" | "note", key: string): D1PreparedStatement[] {
+    const table = kind === "post" ? "DELETE FROM search_posts WHERE slug = ?1" : "DELETE FROM search_notes WHERE id = ?1";
+    return [this.db.prepare("DELETE FROM search WHERE kind = ?1 AND key = ?2").bind(kind, key), this.db.prepare(table).bind(key)];
+  }
+
+  /** Statements that add a key's rows to the full-text index. */
+  addRows(kind: "post" | "note", key: string, version: string, text: string): D1PreparedStatement[] {
+    const table = kind === "post" ? "INSERT INTO search_posts (slug, version) VALUES (?1, ?2)" : "INSERT INTO search_notes (id, body_sha256) VALUES (?1, ?2)";
+    return [this.db.prepare("INSERT INTO search (kind, key, version, text) VALUES (?1, ?2, ?3, ?4)").bind(kind, key, version, text), this.db.prepare(table).bind(key, version)];
+  }
+
+  /** The statement that moves the sync windows on. */
+  moveWindows(postAfter: string | null | undefined, noteAfter: string | null | undefined): D1PreparedStatement {
+    return this.db.prepare("UPDATE search_state SET post_after = ?1, note_after = ?2 WHERE id = 1").bind(postAfter ?? null, noteAfter ?? null);
+  }
+
+  /** Runs one sync's statements as one transaction. False if it failed (another isolate's sync won the race): it rolled back whole. */
+  async commit(statements: D1PreparedStatement[]): Promise<boolean> {
+    try {
+      await this.db.batch(statements);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /** The full-text rows matching `match` (one bound parameter), best first, at most `limit`. */
+  async match(match: string, limit: number): Promise<{ kind: string; key: string; version: string }[]> {
+    const r = await this.db
+      .prepare("SELECT kind, key, version FROM search WHERE search MATCH ?1 ORDER BY rank LIMIT ?2")
+      .bind(match, limit)
+      .all<{ kind: string; key: string; version: string }>();
+    return r.results;
+  }
+
+  /** A Note's stored body and hash, or undefined. */
+  async noteBody(id: string): Promise<{ body: string; body_sha256: string } | undefined> {
+    const r = await this.db.prepare("SELECT body, body_sha256 FROM notes WHERE id = ?1 LIMIT 1").bind(id).first<{ body: string; body_sha256: string }>();
+    return r ?? undefined;
+  }
+}
+
+function rowsOf<T>(result: unknown): T[] {
+  return ((result as { results?: T[] } | undefined)?.results ?? []) as T[];
+}

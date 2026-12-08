@@ -44,6 +44,8 @@ Prevent self-review stops Stephen approving a run he started (a direct push, a m
 
 A run whose plans have no changes and whose Workers are already tagged with the commit changes nothing and says so (`staging: nothing changed`; each Worker "already tagged ...; skipped"). With no Workers under `edge/workers/`, the deploy applies infrastructure only and says "nothing to deploy". Production skips every Worker on `development/scripts/deploy/staging-only.json` (FU-330; Echo, which serves only local and staging) and says so; the list must name only Workers that exist, or the deploy stops.
 
+Both staging and production skip every Worker on `development/scripts/deploy/held.json` and say so (`<worker>: held (FU-360); not deployed to <env>`). A held Worker is one whose storage or secrets don't exist yet: Fugue, until FU-360 provisions its D1 database and R2 bucket, fills its database ids and delivers its secrets. The list must name only Workers that exist and none on the staging-only list, or the deploy stops. The story that provisions a held Worker takes it off the list.
+
 ## Expiring tokens
 
 The four API tokens expire (the bootstrap sets the expiry). Before they do, run `bootstrap.sh --rotate <token name>`. The Access service tokens have their own expiry guard (`staging-access.md`). `GH_SETTINGS_READ_TOKEN` and the agent token are Stephen's: renew them in GitHub and re-run the bootstrap with the new value.

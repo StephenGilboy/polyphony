@@ -50,7 +50,7 @@ import {
   row,
   secret,
 } from "./fixtures/fugue";
-import { type World, constructorsReachable, errorOf, reachable, rules, value, world } from "./helpers";
+import { type World, constructorsReachable, errorOf, noteRows, reachable, rules, value, world } from "./helpers";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -174,16 +174,16 @@ describe("security: latest, two phases and a one-shot query (FU-219)", () => {
     const w = await world();
     const q = value(latestQuery(undefined, NOW, "staging", w.keys, w.config));
     for (const fake of [undefined, {}, { ...q.query }, Object.create(q.query) as object, new Proxy(q.query, {})]) {
-      expect(errorOf(latestPage(fake as LatestQuery, [], w.index))).toEqual({ type: "MalformedInput" });
+      expect(errorOf(latestPage(fake as LatestQuery, [], w.index, [], []))).toEqual({ type: "MalformedInput" });
     }
-    value(latestPage(q.query, [noteEntry(1)], w.index));
-    expect(errorOf(latestPage(q.query, [noteEntry(1)], w.index))).toEqual({ type: "MalformedInput" });
+    value(latestPage(q.query, [noteEntry(1)], w.index, [], await noteRows(1)));
+    expect(errorOf(latestPage(q.query, [noteEntry(1)], w.index, [], await noteRows(1)))).toEqual({ type: "MalformedInput" });
   });
 
   it("issues the next cursor at phase one's now: latestPage takes no now of its own", async () => {
     const w = await world();
     const q = value(latestQuery(undefined, NOW, "staging", w.keys, w.config));
-    const page = value(latestPage(q.query, [4, 3, 2, 1].map(noteEntry), w.index));
+    const page = value(latestPage(q.query, [4, 3, 2, 1].map(noteEntry), w.index, [], await noteRows(4, 3, 2, 1)));
     const cursor = page.body.cursor ?? "";
     expect(cursor).not.toBe("");
     // The fixture config's cursor lifetime is an hour: the cursor is good
@@ -210,7 +210,7 @@ describe("security: every argument is checked before it is copied into WASM", ()
     const max = L.items.latest_page?.["page.fetched"] ?? 0;
     const fetched = Array.from({ length: max + 1 }, (_, i) => noteEntry(i + 1));
     const stringify = vi.spyOn(JSON, "stringify");
-    expect(errorOf(latestPage(q.query, fetched, w.index))).toEqual({ type: "TooLarge", detail: { path: "page.fetched" } });
+    expect(errorOf(latestPage(q.query, fetched, w.index, [], []))).toEqual({ type: "TooLarge", detail: { path: "page.fetched" } });
     expect(stringify).not.toHaveBeenCalled();
   });
 
@@ -441,7 +441,7 @@ describe("security: a handle the package didn't make", () => {
     const w = await world();
     const q = value(latestQuery(undefined, NOW, "staging", w.keys, w.config));
     const g = value(moderationGate(OPEN_FACTS, VERIFIED_KEY, w.config));
-    const ctors = constructorsReachable(w.config, w.index, w.keys, q, g);
+    const ctors = constructorsReachable(w.config, w.index, w.keys, w.indexKeys, q, g);
     // A returned value's prototype is Object.prototype: its constructor is Object.
     expect(ctors).toEqual([Object]);
     const made = [Reflect.construct(Object, []), Reflect.construct(Object, [w.config])] as object[];
@@ -457,8 +457,8 @@ describe("security: a handle the package didn't make", () => {
     const q = value(latestQuery(undefined, NOW, "staging", w.keys, w.config));
     const g = value(moderationGate(OPEN_FACTS, VERIFIED_KEY, w.config));
     const accepted = value(acceptResponse(w.index, "first-post", FIRST_POST, responseText("Hi."), CHAT_SENDER, "chat_send_card", w.keys, w.config));
-    const page = latestPage(q.query, [noteEntry(1)], w.index);
-    const roots: unknown[] = [w.config, w.index, w.newer, w.keys, q, g, accepted, page, moderate(g.gate, VERIFIED_KEY, SAFE, CONSTRUCTIVE)];
+    const page = latestPage(q.query, [noteEntry(1)], w.index, [], await noteRows(1));
+    const roots: unknown[] = [w.config, w.index, w.newer, w.keys, w.indexKeys, q, g, accepted, page, moderate(g.gate, VERIFIED_KEY, SAFE, CONSTRUCTIVE)];
     // And every other export, called with what it takes.
     for (const [name, f] of Object.entries(fugue)) {
       if (typeof f !== "function" || name === "moderate" || name === "latestPage") continue;
@@ -468,7 +468,8 @@ describe("security: a handle the package didn't make", () => {
     const all = roots.flatMap((r) => reachable(r));
     expect(all.length).toBeGreaterThan(20);
     for (const v of all) {
-      const isRaw = v instanceof raw.Config || v instanceof raw.Index || v instanceof raw.Keys || v instanceof Live;
+      const isRaw =
+        v instanceof raw.Config || v instanceof raw.Index || v instanceof raw.Keys || v instanceof raw.IndexKeys || v instanceof raw.PageTexts || v instanceof Live;
       const hasPointer = v !== null && typeof v === "object" && "__wbg_ptr" in v;
       expect(isRaw || hasPointer).toBe(false);
       if (typeof v === "string") for (const s of SECRETS) expect(v).not.toContain(s);

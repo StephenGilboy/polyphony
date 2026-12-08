@@ -81,6 +81,11 @@ fn accept(text: &str, env: &str) -> Result<PostIndex, BindingError> {
 }
 
 impl Index {
+    /// A handle for an index accepted (or refused) elsewhere in the binding.
+    pub(crate) fn from_result(r: Result<PostIndex, BindingError>) -> Index {
+        Index(r)
+    }
+
     pub(crate) fn get(&self) -> Result<&PostIndex, BindingError> {
         self.0.as_ref().map_err(Clone::clone)
     }

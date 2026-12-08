@@ -67,7 +67,9 @@ mod rate;
 mod reader_text;
 mod response;
 mod retention;
+mod search;
 mod sender;
+mod signed;
 mod tally;
 mod text;
 mod url;
@@ -104,7 +106,7 @@ pub use moderation::{
 pub use note::{Note, check_note};
 pub use post::{Post, check_post};
 pub use public::{
-    ACKNOWLEDGEMENT_MESSAGE, Acknowledgement, FeaturedList, LatestItem, LatestPage,
+    ACKNOWLEDGEMENT_MESSAGE, Acknowledgement, FeaturedList, HOW_TO_ANSWER, LatestItem, LatestPage,
     NOT_FOUND_MESSAGE, NotFound, PostAnswers, PublicAnswer, PublicNote, PublicPost,
     acknowledgement, featured, latest_page, not_found, public_note, public_post,
 };
@@ -121,7 +123,17 @@ pub use response::{
 pub use retention::{
     Retention, RetentionFacts, drop_count_expired, duplicate_key_expired, retention,
 };
+pub use search::{
+    NoteRow, NoteState, SearchHit, SearchItem, SearchMatch, SearchPage, SearchSync,
+    note_search_row, note_search_sync, note_search_text, post_search_text, search_page,
+    search_sync, search_words, shown_note,
+};
 pub use sender::{Confirmation, IpKey, Sender, SenderKey, SenderKind, ip_key, sender_key};
+pub use signed::{
+    INDEX_ENVELOPE_TAG, IndexVerifyingKeys, MAX_SIGNED_INDEX_BYTES, SignedIndexParts,
+    accept_signed_post_index, assemble, index_at_least, signing_input, split_signed_index,
+    verify_signed_index,
+};
 pub use tally::{
     Change, Reaction, Tallies, Vote, check_reaction, check_vote, poll_tallies, reaction_tallies,
     set, tally,

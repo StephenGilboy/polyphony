@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Array_of_IndexedNoteWire",
+  "type": "array",
+  "items": {
+    "$ref": "#/$defs/IndexedNoteWire"
+  },
+  "$defs": {
+    "IndexedNoteWire": {
+      "description": "A row of the full-text index's Note table.",
+      "type": "object",
+      "properties": {
+        "body_sha256": {
+          "description": "The hash it was indexed at.",
+          "type": "string"
+        },
+        "id": {
+          "description": "Its id.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "body_sha256"
+      ]
+    }
+  }
+}

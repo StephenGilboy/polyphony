@@ -238,6 +238,18 @@ pub enum Rule {
     FeedOutOfRange,
     /// The shell's fault: IP counts missing for a chat sender, or given for a verified one.
     CountsMismatch,
+    /// A signed Post index that isn't `fugue-post-index-v1.<kid>.<payload>.<sig>` in canonical unpadded base64url.
+    MalformedEnvelope,
+    /// A signed Post index under a key id the verifying keys don't hold.
+    UnknownKey,
+    /// A signed Post index whose signature doesn't verify.
+    BadSignature,
+    /// A verifying key that isn't a canonical, torsion-free Ed25519 point of large order.
+    WeakKey,
+    /// The shell's fault: a page's Post version, or a search hit's, wasn't passed with it.
+    MissingVersion,
+    /// The shell's fault: search sync rows not in key order after the window's start, or more than a batch of them.
+    SyncOutOfOrder,
     /// There were more problems than `MAX_PROBLEMS`.
     TooManyProblems,
 }
@@ -327,6 +339,12 @@ impl Rule {
             Self::FeedUnsorted => "feed_unsorted",
             Self::FeedOutOfRange => "feed_out_of_range",
             Self::CountsMismatch => "counts_mismatch",
+            Self::MalformedEnvelope => "malformed_envelope",
+            Self::UnknownKey => "unknown_key",
+            Self::BadSignature => "bad_signature",
+            Self::WeakKey => "weak_key",
+            Self::MissingVersion => "missing_version",
+            Self::SyncOutOfOrder => "sync_out_of_order",
             Self::TooManyProblems => "too_many_problems",
         }
     }
