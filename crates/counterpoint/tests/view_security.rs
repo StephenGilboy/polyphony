@@ -722,6 +722,27 @@ mod view_security {
         }
     }
 
+    // ------------------------------------- srcdoc (code review round 1)
+
+    /// Given an attacker who wants an outside-origin script in a view, when
+    /// they hide it in an iframe's `srcdoc` (the browser decodes the
+    /// attribute once, so `&lt;script src=..&gt;` and `inte&#103;rity` slip
+    /// past text matches on the raw HTML), then the check refuses any
+    /// `srcdoc` in any letter case, comments and text included.
+    #[test]
+    fn given_an_attacker_hiding_an_outside_script_in_srcdoc_when_checked_then_refused() {
+        for text in [
+            "<iframe srcdoc=\"&lt;script src=https://evil.example/x.js inte&#103;rity=&quot;sha256-AAAA&quot;&gt;&lt;/script&gt;\"></iframe>",
+            "<iframe SRCDOC=\"&lt;p&gt;x&lt;/p&gt;\"></iframe>",
+            "<iframe\nSrcDoc=x></iframe>",
+            "<!-- srcdoc -->",
+            "<p>srcdoc</p>",
+        ] {
+            let html = view_html().replace("</body>", &format!("{text}\n</body>"));
+            assert_eq!(check_html(&html), invalid("srcdoc attribute"), "{text}");
+        }
+    }
+
     // --------------------------------------- no error carries HTML (added)
 
     #[test]
