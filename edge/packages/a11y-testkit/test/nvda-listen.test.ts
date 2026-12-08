@@ -65,6 +65,29 @@ describe("listenNvda against a stub relay", () => {
     expect(written[0]?.connection_type).toBe("master");
   });
 
+  it("given the relay closes after the join, then the listener says it closed early; given our own stop, then it does not", async () => {
+    const { port } = await relay(async (sock) => {
+      sock.write(speak("Answering"));
+      await delay(20);
+      sock.end();
+    });
+    const dropped = await listenNvda({ connect: () => connect(port, "127.0.0.1"), now: () => 0 });
+    await delay(100);
+    expect(dropped.closedEarly).toBe(true);
+    dropped.stop();
+    expect(dropped.closedEarly).toBe(true);
+
+    await new Promise((r) => server?.close(r));
+    const kept = await relay(async (sock) => {
+      sock.write(speak("Answering"));
+    });
+    const listener = await listenNvda({ connect: () => connect(kept.port, "127.0.0.1"), now: () => 0 });
+    await delay(50);
+    listener.stop();
+    await delay(50);
+    expect(listener.closedEarly).toBe(false);
+  });
+
   it("given phrases spoken around the join, then a baseline clear drops them", async () => {
     const { port } = await relay(async (sock) => {
       sock.write(speak("connected"));

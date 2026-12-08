@@ -40,7 +40,11 @@ export function a11yConfig(): PlaywrightTestConfig {
  * headed, no retries (a page failure is never retried; a reader that won't
  * start is retried once inside the run), the project for READER's reader:
  * VoiceOver with Playwright's WebKit from the verified trees, NVDA with the
- * image's Chrome. Everything lands under target/a11y/screen-readers/<reader>/.
+ * image's Chrome. Results, run.json and transcripts land under
+ * target/a11y/screen-readers/<reader>/, the uploaded folder; Playwright's own
+ * output (a failed test's error context) goes to target/a11y/<package>/
+ * screen-readers-test-results/<reader>/, outside it, as it is not scanned for
+ * credential shapes.
  */
 export function screenReaderConfig(): PlaywrightTestConfig {
   const reader = readerFromEnv();
@@ -50,7 +54,7 @@ export function screenReaderConfig(): PlaywrightTestConfig {
   return defineConfig({
     testDir: "test",
     testMatch: "**/*.sr.ts",
-    outputDir: join(out, "test-results"),
+    outputDir: join(a11yOutDir(), "screen-readers-test-results", reader),
     reporter: [["list"], [fileURLToPath(new URL("./sr-reporter.ts", import.meta.url)), { reader, out }]],
     fullyParallel: false,
     workers: 1,

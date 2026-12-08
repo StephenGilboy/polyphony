@@ -14,8 +14,9 @@ import { VOCAB, type ReaderId, type Vocab } from "../speech-vocab.ts";
 import type { Heard } from "../stream.ts";
 import * as listen from "./listen.ts";
 import { listenNvda } from "./nvda-listen.ts";
+import { ReaderOutside } from "./retry.ts";
 import { ORIGIN } from "./serve.ts";
-import { listenVoiceOver } from "./vo-listen.ts";
+import { listenVoiceOver, pollerLost } from "./vo-listen.ts";
 
 /** Everything a reader said while it listened, with arrival times. */
 export interface Listener {
@@ -89,7 +90,10 @@ export async function startVoiceOver(): Promise<ReaderDriver> {
       return {
         heard: async () => l.heard,
         clear: async () => l.clear(),
-        stop: async () => void (await l.stop()),
+        stop: async () => {
+          const counts = await l.stop();
+          if (pollerLost(counts)) throw new ReaderOutside("reader:no-focus", `VoiceOver's scripting stopped answering: ${counts.errors} of ${counts.reads} reads failed`);
+        },
       };
     },
     async stop() {
@@ -186,7 +190,10 @@ export async function startNvda(): Promise<ReaderDriver> {
       return {
         heard: async () => l.heard,
         clear: async () => l.clear(),
-        stop: async () => l.stop(),
+        stop: async () => {
+          l.stop();
+          if (l.closedEarly) throw new ReaderOutside("reader:no-focus", "the NVDA relay closed while listening; what was heard is incomplete");
+        },
       };
     },
     async stop() {

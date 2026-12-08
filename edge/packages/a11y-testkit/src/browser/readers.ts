@@ -85,19 +85,28 @@ function contentWithRetry(driver: ReaderDriver, info: TestInfo): (page: Page) =>
     });
 }
 
-/** Records one key's result and writes its transcript; a credential-shaped phrase writes nothing and fails the key. */
-function record(slot: ReaderSlot, info: TestInfo, key: string, findings: readonly Finding[], steps: readonly TranscriptStep[], extraCauses: readonly string[] = []): void {
+/**
+ * Records one key's result and writes its transcript; a credential-shaped
+ * phrase writes nothing and fails the key. Returns the transcript's refusals
+ * (each test expects none), so the test fails as well as the outputs step.
+ */
+function record(slot: ReaderSlot, info: TestInfo, key: string, findings: readonly Finding[], steps: readonly TranscriptStep[], extraCauses: readonly string[] = []): string[] {
   const causes = new Set<string>(extraCauses);
   for (const f of findings) causes.add(f.check === "sr" ? findingName(f) : "sr:error");
+  const refused: string[] = [];
   try {
     writeTranscript(srOutDir(slot.id), `${key}.txt`, steps);
   } catch (e) {
     if (!(e instanceof TranscriptSecret)) throw e;
     causes.add("transcript:secret-shape");
+    refused.push(`${key}: transcript:secret-shape (not written)`);
     info.annotations.push({ type: "note", description: e.message });
   }
   info.annotations.push({ type: RESULT, description: JSON.stringify({ key, causes: [...causes] }) });
+  return refused;
 }
+
+const NO_SECRET = "a transcript held a credential shape, so it was not written";
 
 /** Runs a scenario; a reader failure outside our pages is recorded as such and fails the test. */
 async function outsideAware<T>(info: TestInfo, fn: () => Promise<T>): Promise<T> {
@@ -120,11 +129,13 @@ export function screenReaderSuite(site: Site): void {
       try {
         const heard = await outsideAware(info, () => hearWalks(driver, opened.page, where, { toContent: contentWithRetry(driver, info) }));
         const all: Finding[] = [...opening];
+        const refused: string[] = [];
         for (const w of walks) {
           const r = heard.get(w) ?? { findings: [], steps: [] };
-          record(reader, info, keyOf(site, sample.path, sample.index, w), [...opening, ...r.findings], r.steps);
+          refused.push(...record(reader, info, keyOf(site, sample.path, sample.index, w), [...opening, ...r.findings], r.steps));
           all.push(...r.findings);
         }
+        expect.soft(refused, NO_SECRET).toEqual([]);
         expect(all, describeFindings(all)).toEqual([]);
       } finally {
         await opened.context.close();
@@ -141,7 +152,7 @@ export function screenReaderSuite(site: Site): void {
       try {
         const r = await outsideAware(info, () => run(driver, opened.page, where, contentWithRetry(driver, info)));
         const all = [...opening, ...r.findings];
-        record(reader, info, key, all, r.steps);
+        expect.soft(record(reader, info, key, all, r.steps), NO_SECRET).toEqual([]);
         expect(all, describeFindings(all)).toEqual([]);
       } finally {
         await opened.context.close();
@@ -160,7 +171,7 @@ export function readerDefectTest(fx: ReaderDefect): void {
     const must = fx.must[reader.id];
     const r = await outsideAware(info, () => hearDefectWith(driver, browser, fx, engineOf(browserName), contentWithRetry(driver, info)));
     const mismatches = defectMismatches(r.findings, must, fx.may);
-    record(reader, info, key, [], r.steps, mismatches.length ? ["sr:fixture-mismatch"] : []);
+    expect.soft(record(reader, info, key, [], r.steps, mismatches.length ? ["sr:fixture-mismatch"] : []), NO_SECRET).toEqual([]);
     expect(mismatches, `${mismatches.join("\n")}\n\n${describeFindings(r.findings)}`).toEqual([]);
   });
 }

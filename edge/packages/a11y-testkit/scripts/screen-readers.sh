@@ -41,9 +41,12 @@ could_not_run() {
     exit 1
 }
 
+# Guidepup's setup log stays outside the uploaded folder (it is not scanned
+# for credential shapes); the job log shows it through tee.
 guidepup_setup() {
-    local log="$OUT/setup/guidepup.log" status=0
-    mkdir -p "$OUT/setup"
+    local dir="$ROOT/target/a11y/screen-readers-setup/$reader" status=0
+    local log="$dir/guidepup.log"
+    mkdir -p "$dir"
     (cd "$TESTKIT" && pnpm exec guidepup setup --ci) 2>&1 | tee "$log" || status=$?
     if ((status != 0)) && grep -qiE 'not supported|unsupported|no (matching )?asset' "$log"; then
         echo "image:unsupported"

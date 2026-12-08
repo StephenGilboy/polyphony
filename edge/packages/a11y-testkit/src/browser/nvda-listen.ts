@@ -34,6 +34,8 @@ export interface NvdaListener {
   /** Drops what was heard so far (the baseline before Enter). */
   clear(): void;
   stop(): void;
+  /** The relay closed the connection after the join, before stop(): what was heard is incomplete. */
+  readonly closedEarly: boolean;
 }
 
 export interface ListenOptions {
@@ -67,6 +69,9 @@ export function listenNvda(opts: ListenOptions = {}): Promise<NvdaListener> {
   let heard: Heard[] = [];
   const lines = new RelayLines();
   const sock = (opts.connect ?? defaultConnect)();
+  let joined = false;
+  let stopped = false;
+  let closedEarly = false;
   const listener: NvdaListener = {
     get heard() {
       return heard;
@@ -75,9 +80,16 @@ export function listenNvda(opts: ListenOptions = {}): Promise<NvdaListener> {
       heard = [];
     },
     stop: () => {
+      stopped = true;
       sock.destroy();
     },
+    get closedEarly() {
+      return closedEarly;
+    },
   };
+  sock.on("close", () => {
+    if (joined && !stopped) closedEarly = true;
+  });
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       sock.destroy();
@@ -102,6 +114,7 @@ export function listenNvda(opts: ListenOptions = {}): Promise<NvdaListener> {
           const text = phraseOf(msg.sequence);
           if (text) heard.push({ at: Math.round(now() - t0), text });
         } else if (msg.type === "channel_joined") {
+          joined = true;
           clearTimeout(timer);
           resolve(listener);
         }

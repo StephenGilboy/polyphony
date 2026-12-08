@@ -3,7 +3,11 @@
 // merges and checks them, and writes three job outputs (passed, failed,
 // outside) plus a step summary. A missing, unfinished or malformed file
 // writes no outputs at all, so the nightly report counts the reader as
-// "could not run" and closes nothing.
+// "could not run" and closes nothing. Any page finding (a transcript with a
+// credential shape included) fails the step after the outputs are written,
+// so a pull request's check is red and the nightly report still reads them.
+// Outside causes alone don't fail this step: the setup or run step that met
+// them has already failed, and they stay apart from page findings.
 //
 // Usage: node outputs.mjs <voiceover|nvda> <root>
 import { appendFileSync, existsSync, readdirSync, readFileSync } from "node:fs";
@@ -59,6 +63,10 @@ function main(argv = process.argv.slice(2)) {
     `### Screen readers: ${reader}\n\n${r.passed.length} passed, ${r.failed.length} page finding(s), ${r.outside.length} outside cause(s).\n\n` +
       `#### Page findings\n\n${findings}\n\n#### Could not run (outside our pages)\n\n${outside}\n`,
   );
+  if (r.failed.length > 0) {
+    process.stderr.write(`${r.failed.length} page finding(s) for ${reader}: ${r.failed.map((f) => `${f.key} (${f.cause})`).join(", ")}\n`);
+    return 1;
+  }
   return 0;
 }
 

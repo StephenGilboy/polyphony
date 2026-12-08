@@ -16,6 +16,14 @@ export interface VoListener {
   stop(): Promise<{ reads: number; errors: number }>;
 }
 
+/**
+ * More than half the reads failed: VoiceOver's scripting stopped answering,
+ * so what was heard says nothing about the page (an outside cause).
+ */
+export function pollerLost(counts: { reads: number; errors: number }): boolean {
+  return counts.errors * 2 > counts.reads;
+}
+
 function readOnce(): Promise<string | null> {
   return new Promise((resolve) => {
     const child = execFile("/usr/bin/osascript", [], { timeout: 5_000 }, (error, stdout) => resolve(error ? null : stdout.replace(/\r?\n$/, "")));
