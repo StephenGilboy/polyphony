@@ -17,13 +17,14 @@ ed25519-dalek = { workspace = true, features = ["zeroize"] }
 schemars = { workspace = true, features = ["std", "derive"] }
 serde = { workspace = true, features = ["std", "derive"] }
 serde_json = { workspace = true, features = ["std"] }
+# Manifest digests (CTR-0007) and CTR-0008's view digests: SHA-256 (D-60).
+sha2 = { workspace = true }
 thiserror = { workspace = true, features = ["std"] }
 
 [dev-dependencies]
 # The crate's own tests turn on the edge feature; the default build has none.
 counterpoint = { path = ".", features = ["edge"] }
 proptest = { workspace = true }
-sha2 = { workspace = true }
 
 [lints]
 workspace = true
