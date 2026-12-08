@@ -82,6 +82,8 @@ given_a_root_variable_or_deploy_variable_the_guide_lacks_when_the_check_runs_the
     mkdir -p "$root/infra/roots/fixture" "$root/edge/packages/testkit/src" "$root/development/scripts/deploy/lib"
     cp "$ROOT/edge/packages/testkit/src/environments.ts" "$root/edge/packages/testkit/src/"
     cp "$ROOT/development/scripts/deploy/lib/config.mjs" "$root/development/scripts/deploy/lib/"
+    # config.mjs imports the Owner check (INFRA-0006).
+    cp "$ROOT/development/scripts/deploy/lib/subject.mjs" "$root/development/scripts/deploy/lib/"
     cp "$ROOT"/infra/roots/staging/main.tf "$root/infra/roots/fixture/main.tf"
     printf '\nvariable "fixture_new_thing" {\n  type = string\n}\n' >>"$root/infra/roots/fixture/main.tf"
     grep -v 'POLYPHONY_SITE_NAME' "$GUIDE" >"$copy"

@@ -18,11 +18,11 @@ The hosts and the Owner's identity (built: INFRA-0003). Committed routes hold `{
 | `POLYPHONY_PRODUCTION_ZONE` | the zone production's routes are on | variable in `staging`, `production-plan`, `production`, `drift` |
 | `POLYPHONY_OWNER_DISPLAY_NAME` | how you are named wherever code would name the Owner | variable in `staging`, `production` |
 | `POLYPHONY_SITE_NAME` | your site's name | variable in `staging`, `production` |
-| `POLYPHONY_OWNER_SUBJECT_ID` | your SubjectId (D-11) | variable in `staging`, `production` |
+| `POLYPHONY_OWNER_SUBJECT_ID` | your SubjectId (D-11), derived and set by the bootstrap from the environment's Subject pepper and your email (D-206); not in your config | variable in `staging`, `production` |
 | `POLYPHONY_LICENCE_HOLDER` | who holds your content's licence | variable in `staging`, `production` |
 | `POLYPHONY_CONTENT_LICENCE` | the licence your content is under (D-119) | variable in `staging`, `production` |
 | `POLYPHONY_LICENCE_REQUEST_POINTER` | where to ask you for a commercial licence (D-103) | variable in `staging`, `production` |
-| `POLYPHONY_OWNER_EMAIL` | your email (D-06) | secret in `staging`, `production` |
+| `POLYPHONY_OWNER_EMAIL` | your email (D-06), stored by the bootstrap in its normalised form (D-197) | secret in `staging`, `production` |
 | `POLYPHONY_ACCESS_OWNER_IDENTITY` | the identity staging's Access policy lets in | secret in `staging`, `production` |
 
 OpenTofu takes its hosts from the same variables: `infra-plan.sh` sets `TF_VAR_host` (and staging's `TF_VAR_production_host`) from `POLYPHONY_<ENV>_HOST` and refuses a `TF_VAR_host` set any other way (PLAT-0006). No `terraform.tfvars` names a host.
@@ -55,6 +55,7 @@ Each deploy job's names, from `development/scripts/deploy/lib/config.mjs`:
 | `TF_VAR_access_alert_emails` | who hears of an Access token near expiry, a JSON list | `staging`, `drift` |
 | `GH_SETTINGS_READ_TOKEN` | a read-only GitHub token for the settings drift check, made by you (GitHub can't mint one by API) | `drift` |
 | `POLYPHONY_OWNER_TOTP_SECRET`, `POLYPHONY_OWNER_BACKUP_CODES` | production's Owner TOTP secret and backup codes, random, shown once by the bootstrap (D-34, D-170) | `production` |
+| `POLYPHONY_SUBJECT_PEPPER` | the environment's Subject pepper: 32 random bytes made once by the bootstrap and never shown; the deploy checks your Owner SubjectId against it (D-206) | `staging`, `production` |
 
 The repository also needs the variable `POLYPHONY_AGENT_LOGIN` (the agents' GitHub account, D-172) if agents work in it.
 
@@ -79,8 +80,8 @@ Three roots under `infra/roots/` (built: INFRA-0002, INFRA-0005). Run them only 
 Worker secrets the deploy makes itself and never shows, per Worker, from `development/scripts/deploy/secrets.json` (built: INFRA-0004, `deploy/lib/generated.mjs`; the Workers that use them come with their stories):
 
 - **Claim signing keys** (D-04): an Ed25519 pair per environment, the private key to Cadence and the public key to each Motif (comes with CAD-0002).
-- **The Subject pepper** (D-11): 32 random bytes per environment, Fermata's (comes with FER-0001).
-- **The backup-code pepper**: a second random pepper for the Owner's backup codes, if D-142 (proposed in PR #44) is accepted (comes with FER-0007).
+- **The Subject pepper** (D-11, D-206): not made by the deploy. The bootstrap makes it once per environment (`POLYPHONY_SUBJECT_PEPPER`, above), and the deploy puts it into Fermata's Worker secret through the `subject-pepper` kind (comes with FER-0001, FU-367). A manifest row that would make a Subject pepper is refused.
+- **The backup-code pepper** (D-142): a second random pepper for the Owner's backup codes, made by the deploy (comes with FER-0007).
 - **Staging's Owner TOTP secret and backup codes**: derived from staging's state passphrase, never stored (D-170). Production's are the bootstrap's (above).
 
 A secret already present is never replaced by a deploy; rotating one is `bootstrap.sh --rotate` or OPS-0007's.

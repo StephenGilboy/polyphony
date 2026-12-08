@@ -1,0 +1,85 @@
+# PR notes: INFRA-0006 The bootstrap makes each environment's Subject pepper and sets the Owner SubjectId from it
+
+## What was built
+- **Part 0, its own commit (a412d66): the staging and production deploys build the WASM their Workers import.** `deploy/setup.sh --workers` runs, after the pinned tools and edge's locked install, `rustup toolchain install` (from `rust-toolchain.toml`), `cargo fetch --locked` and the gate's own `check.sh --only edge-wasm` (Counterpoint's and Fugue's WASM with the checksum-pinned `wasm-bindgen`). Only the `staging` and `production` jobs pass `--workers`. The setup step holds no secrets in any job. Without this, the first staging deploy after this story sets the Owner SubjectId would apply infrastructure and then fail to bundle Echo (a live bug on main, hidden by the config refusal).
+- **`crates/subject-id`** (new, native only: `wasm32 = false`). `SubjectPepper` holds exactly 32 bytes, parsed only from its one unpadded base64url spelling. `Debug` is redacted and it has no accessor. `derive_subject_id` is HMAC-SHA256 under the pepper over Counterpoint's normalised address, then `subject_from_digest`. `derive_owner` runs Counterpoint's `normalise_email` first. The `subject-id` binary takes no arguments and reads one JSON object from stdin (4 KiB at most). It writes the normalised email and the SubjectId, or only a reason code on stderr. `vectors/subject-id.json` holds synthetic peppers and `example.test` addresses, accepted and refused. The vectors were made with `node:crypto`, and the crate gives the same answers.
+- **The deploy's Owner check** (`deploy/lib/subject.mjs`, from `config.mjs`'s `checkJob` for `staging` and `production`). The check refuses in these cases:
+  - the pepper isn't its one spelling;
+  - the stored Owner email isn't already in its normalised form (the check never normalises it);
+  - the SubjectId isn't 43 base64url characters;
+  - the HMAC doesn't match (compared in constant time).
+  Refusals name the variables only. `POLYPHONY_SUBJECT_PEPPER` is a secret of the two jobs, so it is masked first, required, and stripped from every root command.
+- **Held back from every child.** `HELD_BACK` (the pepper, the Owner TOTP secret and the backup codes) and `childEnv` keep them out of the wrangler guard's environment and the live hook's. `rootEnv` drops them too. A Worker gets the pepper only through the 0600 bulk file, from a `subject-pepper` row in the generated-secrets manifest, put once. Any other kind on a `*SUBJECT_PEPPER` row is refused, so no Worker makes its own pepper. `secrets.json` stays empty until FER-0001 (FU-367).
+- **The bootstrap's Subject pepper step** (`bootstrap/lib/bootstrap.mjs`). First, before anything changes, it refuses:
+  - a config holding a pepper or a filled `POLYPHONY_OWNER_SUBJECT_ID` (an empty one is ignored with a note);
+  - an Owner email outside `staging` and `production`;
+  - `--rotate` naming the pepper, the email or the SubjectId.
+  Then it plans each environment:
+  - fresh: make;
+  - both exist: keep, and say so;
+  - half-made: refuse, unless `--rotate subject-pepper:<env>` is given and Stephen types the environment's name. The flag is refused when both exist.
+  It makes and derives every pepper and compares staging's and production's Owner SubjectIds before any write. Then, per environment it makes, it writes the normalised Owner email, the pepper and the variable, in that order. The generic config loop no longer writes the Owner email. `makeDeriver` builds `subject-id` with only `PATH`, `HOME`, `CARGO_HOME` and `RUSTUP_HOME`, and with an explicit `--target-dir`. It runs the built binary with an empty environment and the input on stdin.
+- **Settings and docs.** `settings.json` gains the secret in `staging` and `production`, and `deploy.yml` passes it to the two deploy steps only. The runbooks cover these: the config without the Owner SubjectId, the new step, the half-made recovery, `cargo` and the proxy note, the Owner check's refusal, and a table of every process in the two deploy steps with whether it sees the pepper. D-206 and D-207 are new, both PROPOSED. Follow-ups FU-367 to FU-369 are filed.
+
+## Why
+Every deploy refused because nobody could compute `POLYPHONY_OWNER_SUBJECT_ID`: it is an HMAC under a pepper that didn't exist (D-11, D-104). Stephen chose (card, 2026-12-08) that the bootstrap makes each environment's pepper now and sets the variable from it. The pepper can't rotate without orphaning every Subject (D-142), so it is never shown, never handed to a process that doesn't need it, and never remade silently. A pepper that no longer matches stops the deploy. GitHub environment secrets are the one store that both the bootstrap and the gated deploy reach. The alternatives (a Worker secret only, HKDF from the state passphrase, Secrets Store, OpenTofu state, showing it once) are in D-206. The native crate was chosen over deriving through `@polyphony/counterpoint` with Web Crypto: that would need a WASM build and edge's install on Stephen's machine before every bootstrap run (D-207). The vectors still pin Fermata's engine.
+
+## How it's tested
+- **Rust** (`crates/subject-id/tests/`):
+  - every accepted vector gives its normalised email and SubjectId, including one already normalised;
+  - every refused vector gives its reason code, never its input. The refusals cover non-ASCII, the Kelvin sign, a Cyrillic look-alike and two `@`. On the pepper side they cover 31 and 33 bytes, padding, whitespace, the standard alphabet and non-zero trailing bits (which Node's decoder would accept);
+  - `Debug` is redacted;
+  - properties: spellings that normalise alike give one SubjectId, two peppers give two, and a refusal is always a fixed code;
+  - the binary, with an empty environment: every vector over stdin; malformed JSON, an unknown field and over 4 KiB are refused without quoting the input; any argument is refused.
+- **Deploy unit tests** (`tests/deploy/unit/`):
+  - the Owner check over the same vectors;
+  - each mismatch (pepper replaced, SubjectId edited, email changed);
+  - a malformed pepper, a non-normalised email (including each typed vector) and a malformed SubjectId;
+  - staging's pepper against production;
+  - the pepper is required and masked for `staging` and `production` only, and is in `settings.json` there only;
+  - `rootEnv` and `childEnv` hold none of the three held-back secrets, and `checkJob` passes when the three agree;
+  - the `subject-pepper` kind is put once, is refused when the pepper is missing or malformed, and a self-made Subject pepper row is refused;
+  - the bulk file carries the pepper with mode 0600, is removed, and the pepper is in no argument or line;
+  - the workflows read the pepper only in the two deploy steps, and setup steps hold no `env:` and pass `--workers` only in `staging` and `production`.
+- **`deploy.test.sh`** (+4 scenarios). The job environments now hold a real-shaped pepper made at run time and a matching Owner SubjectId. Every scenario's leak check also looks for the pepper.
+  - The `setup.sh --workers` call order, with stubs. Nothing is built without the flag, with no Worker, or outside Actions.
+  - Each of seven mismatched or malformed values stops staging and production before tofu, the promotion check or wrangler runs. The output names the variables only.
+  - The pepper and the Owner email are masked before any other output.
+  - A stub wrangler and the live hook record their environments: no pepper, TOTP secret or backup codes, by name or by value.
+- **Bootstrap unit tests** (with fakes):
+  - fresh: email, pepper, then variable, per environment, and each environment's pepper is different;
+  - the typed email is never written;
+  - a re-run keeps everything and writes nothing;
+  - each half-made state refuses with no write at all;
+  - the typed remake: the right name remakes, a wrong name refuses, and the flag is refused when both exist;
+  - each config refusal and each refused `--rotate`;
+  - an empty Owner SubjectId is ignored with a note;
+  - a missing Owner email is refused;
+  - equal SubjectIds, both made or one kept, are refused with no write;
+  - a leakage sweep: no pepper in base64url, base64 or hex, and no Owner email, in any log line, shown text or error;
+  - the real `makeDeriver` against a stub `cargo` that leaves a stub binary, with sentinel tokens, `CARGO_TARGET_DIR` and a proxy variable in the parent. Cargo got only the four allowed names and the explicit `--target-dir`, and was built once. The binary got an empty environment, no argv and its input on stdin. No token, pepper or email is in any argv or environment.
+- **Not tested here:** the real `gh variable get` and `gh secret set` (they need GitHub; their argv shape follows the existing adapters); the real WASM build in a deploy runner (the gate's `edge-wasm` step runs the same command on every CI run); a11y (Playwright's Chromium can't be downloaded here).
+
+## Deviations from the approved plan
+These are recorded in the plan's "Changes during build". None changes intent, a trust boundary or an acceptance line.
+- The follow-ups are FU-367 to FU-369, not FU-360 to FU-366. FUG-0003 (#64) had filed FU-360 to FU-366 inside this story's block, so seven planned follow-ups became three, grouped by who picks them up.
+- Part 0 keeps its own `rustup toolchain install` and `cargo fetch --locked` rather than `check.sh --only fetch` (round 2's optional note). That step would also build the pinset and call `pnpm` from a `PATH` that `setup.sh` hasn't set yet.
+- `rootEnv` drops the held-back names whatever the job, not only the job's own secrets.
+- Two existing test fixtures named a `random32` row `SUBJECT_PEPPER`, which D-206 now refuses. They now say `DUPLICATE_KEY_PEPPER`, and those tests' intent is unchanged.
+- D-142 merged (#44) during the build and already says the bootstrap makes the Subject pepper. D-206 now says it agrees rather than amends, and the story lists D-142.
+- Two paths were added: `development/self-hosting.md` and `development/scripts/tests/self-hosting/**`. PLAT-0006's guide check requires every deploy job secret in the guide, so the guide now names `POLYPHONY_SUBJECT_PEPPER`. That suite's scratch copy of `config.mjs` also needs `subject.mjs`.
+
+## New dependencies
+None. `subject-id` uses `base64`, `hmac`, `sha2`, `serde`, `serde_json` and `proptest`, all already workspace dependencies in `Cargo.lock`. The lockfile gains only the new workspace package.
+
+## Blockers
+None for merging. **Stephen merges this PR**, because it adds D-206 and D-207 to `requirements/`. After it merges, Stephen re-runs the bootstrap (`bootstrap.md`). It needs `cargo` from the workspace toolchain. On a machine behind a proxy, run `cargo fetch --locked` first. His config's empty `POLYPHONY_OWNER_SUBJECT_ID` can stay; a filled one must be removed.
+
+## Follow-ups
+- FU-367: FER-0001 derives with Web Crypto and a non-extractable key, runs the vectors in workerd, and adds Fermata's `subject-pepper` row. It also decides how the Owner's email can change after the bootstrap.
+- FU-368: OPS-0006's leaked-secret runbook and OPS-0007's inventory cover a leaked Subject pepper (a re-key).
+- FU-369: INFRA leftovers: the gate dry-run bundles each Worker; the bootstrap's `gh` children get a minimal environment; the sample Owner SubjectId becomes SubjectId-shaped; zeroising.
+
+## Surprises
+- Node's base64url decoder accepts a 43-character string with non-zero trailing bits, so two spellings decode to the same pepper. The deploy check therefore round-trips the value, and the vectors include such a spelling.
+- FUG-0003 had used most of this story's follow-up block before the build started.
