@@ -1,0 +1,127 @@
+// INFRA-0004 (D-170, D-142, D-37): generated Worker secrets.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createHmac } from "node:crypto";
+import {
+  LABELS,
+  base32Decode,
+  base32Encode,
+  deriveStagingBackupCodes,
+  deriveStagingTotpSecret,
+  planGenerated,
+  readManifest,
+  totp,
+} from "../../../deploy/lib/generated.mjs";
+
+const PASS = "staging-passphrase-for-tests-only";
+
+// RFC 5869, written out here independently of the module under test.
+function hkdf(ikm, info, len) {
+  const prk = createHmac("sha256", Buffer.alloc(32)).update(ikm).digest();
+  let t = Buffer.alloc(0);
+  const out = [];
+  for (let i = 1; Buffer.concat(out).length < len; i++) {
+    t = createHmac("sha256", prk).update(Buffer.concat([t, Buffer.from(info), Buffer.from([i])])).digest();
+    out.push(t);
+  }
+  return Buffer.concat(out).subarray(0, len);
+}
+
+test("given RFC 6238's SHA-1 vectors, totp gives the published codes", () => {
+  const secret = base32Encode(Buffer.from("12345678901234567890"));
+  assert.equal(totp(secret, 59, { digits: 8 }), "94287082");
+  assert.equal(totp(secret, 1111111109, { digits: 8 }), "07081804");
+  assert.equal(totp(secret, 1234567890, { digits: 8 }), "89005924");
+  assert.equal(totp(secret, 2000000000, { digits: 8 }), "69279037");
+  assert.equal(totp(secret, 59), "287082");
+});
+
+test("given base32, encode and decode round-trip (RFC 4648 alphabet, no padding)", () => {
+  assert.equal(base32Encode(Buffer.from("foobar")), "MZXW6YTBOI");
+  assert.deepEqual(base32Decode("MZXW6YTBOI"), Buffer.from("foobar"));
+});
+
+test("given staging's passphrase, the TOTP secret is HKDF-SHA256 under the versioned label, the same on every run", () => {
+  assert.equal(LABELS.totp, "polyphony/staging/totp/v1");
+  const want = base32Encode(hkdf(PASS, LABELS.totp, 20));
+  assert.equal(deriveStagingTotpSecret(PASS), want);
+  assert.equal(deriveStagingTotpSecret(PASS), deriveStagingTotpSecret(PASS));
+  assert.notEqual(deriveStagingTotpSecret(PASS + "x"), want, "a new passphrase rotates it");
+});
+
+test("given staging's passphrase, the backup codes are derived under their own label, distinct and stable", () => {
+  assert.equal(LABELS.backupCodes, "polyphony/staging/backup-codes/v1");
+  const a = deriveStagingBackupCodes(PASS);
+  assert.equal(a.length, 10);
+  assert.equal(new Set(a).size, 10);
+  for (const c of a) assert.match(c, /^[a-z2-7]{5}-[a-z2-7]{5}$/);
+  assert.deepEqual(deriveStagingBackupCodes(PASS), a);
+  assert.ok(!a.includes(deriveStagingTotpSecret(PASS)));
+});
+
+const manifest = (workers) => readManifest({ workers });
+
+test("given a manifest with an unknown kind or a bad name, it is refused", () => {
+  assert.throws(() => manifest({ cadence: [{ name: "X", kind: "password" }] }), /unknown kind/);
+  assert.throws(() => manifest({ cadence: [{ name: "lower", kind: "random32" }] }), /name/);
+  assert.throws(() => manifest({ "Bad Name": [] }), /component/);
+  assert.deepEqual(readManifest({ workers: {} }), { workers: {} });
+});
+
+let n = 0;
+const gen = { random: (len) => Buffer.alloc(len, ++n) };
+
+test("given secrets already present, a later run puts nothing again", () => {
+  const m = manifest({ fermata: [{ name: "SUBJECT_PEPPER", kind: "random32" }, { name: "BACKUP_CODE_PEPPER", kind: "random32" }] });
+  const r = planGenerated({ manifest: m, env: "staging", existing: { fermata: ["SUBJECT_PEPPER", "BACKUP_CODE_PEPPER"] }, passphrase: PASS, gen });
+  assert.deepEqual(r, { put: {}, problems: [] });
+});
+
+test("given a first deploy, each missing secret is generated once, and two peppers differ", () => {
+  const m = manifest({ fermata: [{ name: "SUBJECT_PEPPER", kind: "random32" }, { name: "BACKUP_CODE_PEPPER", kind: "random32" }] });
+  const r = planGenerated({ manifest: m, env: "production", existing: { fermata: ["SUBJECT_PEPPER"] }, passphrase: undefined, gen });
+  assert.deepEqual(Object.keys(r.put.fermata), ["BACKUP_CODE_PEPPER"]);
+  assert.match(r.put.fermata.BACKUP_CODE_PEPPER, /^[A-Za-z0-9_-]{43}$/);
+});
+
+test("given staging, the derived TOTP and backup codes are what the live checks derive", () => {
+  const m = manifest({ fermata: [{ name: "OWNER_TOTP_SECRET", kind: "derived-totp" }, { name: "OWNER_BACKUP_CODES", kind: "derived-backup-codes" }] });
+  const r = planGenerated({ manifest: m, env: "staging", existing: {}, passphrase: PASS, gen });
+  assert.equal(r.put.fermata.OWNER_TOTP_SECRET, deriveStagingTotpSecret(PASS));
+  assert.deepEqual(JSON.parse(r.put.fermata.OWNER_BACKUP_CODES), deriveStagingBackupCodes(PASS));
+});
+
+test("security: given production, a derived kind is refused (production's are random, from the bootstrap)", () => {
+  const m = manifest({ fermata: [{ name: "OWNER_TOTP_SECRET", kind: "derived-totp" }] });
+  const r = planGenerated({ manifest: m, env: "production", existing: {}, passphrase: PASS, gen });
+  assert.deepEqual(r.put, {});
+  assert.match(r.problems.join("\n"), /derived-totp.*staging only/);
+});
+
+test("given a claim key pair missing everywhere, one Ed25519 pair is made: private to its holder, public to each verifier", () => {
+  const m = manifest({
+    cadence: [{ name: "CLAIM_SIGNING_KEY", kind: "ed25519-private", pair: "claim" }],
+    echo: [{ name: "CLAIM_VERIFY_KEY", kind: "ed25519-public", pair: "claim" }],
+    tonic: [{ name: "CLAIM_VERIFY_KEY", kind: "ed25519-public", pair: "claim" }],
+  });
+  const r = planGenerated({ manifest: m, env: "staging", existing: {}, passphrase: PASS, gen });
+  assert.deepEqual(r.problems, []);
+  const pub = JSON.parse(r.put.echo.CLAIM_VERIFY_KEY);
+  assert.equal(pub.kty, "OKP");
+  assert.equal(pub.crv, "Ed25519");
+  assert.equal(pub.d, undefined, "the public side never carries the private key");
+  assert.deepEqual(JSON.parse(r.put.tonic.CLAIM_VERIFY_KEY), pub);
+  const priv = JSON.parse(r.put.cadence.CLAIM_SIGNING_KEY);
+  assert.equal(priv.x, pub.x);
+  assert.ok(priv.d);
+});
+
+test("given a private key present but a verifier missing its public key, it is a problem (write-only secrets can't be read back), not a new pair", () => {
+  const m = manifest({
+    cadence: [{ name: "CLAIM_SIGNING_KEY", kind: "ed25519-private", pair: "claim" }],
+    echo: [{ name: "CLAIM_VERIFY_KEY", kind: "ed25519-public", pair: "claim" }],
+  });
+  const r = planGenerated({ manifest: m, env: "staging", existing: { cadence: ["CLAIM_SIGNING_KEY"] }, passphrase: PASS, gen });
+  assert.deepEqual(r.put, {});
+  assert.match(r.problems.join("\n"), /claim.*rotate/);
+});

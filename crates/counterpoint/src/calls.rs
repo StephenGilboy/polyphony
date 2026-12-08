@@ -10,8 +10,9 @@ use std::collections::btree_map::Entry;
 
 use crate::claims::{ClaimsFields, Issuer, ScopeClaims, UnixSeconds};
 use crate::error::CounterpointError;
-use crate::ids::{GrantId, MotifId, RequestId, SubjectId, ToolName};
+use crate::ids::{GrantId, MotifId, RequestId, Subject, SubjectId, ToolName};
 use crate::manifest::{ToolManifest, ToolSpec};
+use crate::policy::check_held_scopes;
 use crate::scope::ScopeSet;
 use crate::version::CONTRACT_VERSION;
 use crate::visibility::visible_in;
@@ -77,18 +78,85 @@ pub struct BoundMotifs {
 /// Call context: what Cadence knows about a Tool call before it issues
 /// claims for it. Cadence's own facts, never the client's token (MCP forbids
 /// passing a token through).
+///
+/// Built two ways only (D-198): [`CallContext::verified`] for the token
+/// path, whose Subject is always a [`SubjectId`], and [`CallContext::chat`]
+/// for the public chat, whose Scopes are checked against the chat Subject so
+/// it holds the Public scope set at most.
 #[derive(Debug, Clone)]
 pub struct CallContext {
-    /// Cadence's issuer in this environment, from config (D-104).
-    pub issuer: Issuer,
-    /// Who the token acts for.
-    pub subject: SubjectId,
+    issuer: Issuer,
+    subject: Subject,
+    grant: GrantId,
+    token_scopes: ScopeSet,
+    request: RequestId,
+}
+
+impl CallContext {
+    /// The call context of a token: Cadence's issuer in this environment
+    /// (config, D-104), the verified Subject the token acts for, its Grant,
+    /// every Scope it holds of any Motif, and the request.
+    pub fn verified(
+        issuer: Issuer,
+        subject: SubjectId,
+        grant: GrantId,
+        token_scopes: ScopeSet,
+        request: RequestId,
+    ) -> Self {
+        Self {
+            issuer,
+            subject: Subject::Verified(subject),
+            grant,
+            token_scopes,
+            request,
+        }
+    }
+
+    /// The call context of the public chat: Subject the chat Subject.
+    /// Refuses Scopes the chat Subject may not hold (`ScopesNotGrantable`
+    /// naming the first), so a chat call holds the Public scope set at most;
+    /// D-91's chat-model set is within it.
+    pub fn chat(
+        issuer: Issuer,
+        grant: GrantId,
+        token_scopes: ScopeSet,
+        request: RequestId,
+    ) -> Result<Self, CounterpointError> {
+        let subject = Subject::chat();
+        check_held_scopes(&token_scopes, &subject, None)?;
+        Ok(Self {
+            issuer,
+            subject,
+            grant,
+            token_scopes,
+            request,
+        })
+    }
+
+    /// Cadence's issuer in this environment.
+    pub fn issuer(&self) -> &Issuer {
+        &self.issuer
+    }
+
+    /// Who the call is for.
+    pub fn subject(&self) -> &Subject {
+        &self.subject
+    }
+
     /// The Grant the token belongs to.
-    pub grant: GrantId,
+    pub fn grant(&self) -> &GrantId {
+        &self.grant
+    }
+
     /// Every Scope the token holds, of any Motif.
-    pub token_scopes: ScopeSet,
+    pub fn token_scopes(&self) -> &ScopeSet {
+        &self.token_scopes
+    }
+
     /// The request the call belongs to.
-    pub request: RequestId,
+    pub fn request(&self) -> &RequestId {
+        &self.request
+    }
 }
 
 impl BoundMotifs {
@@ -195,7 +263,10 @@ impl BoundMotifs {
     /// 1. A Tool [`BoundMotifs::route`] doesn't find is `UnknownTool`,
     ///    whatever the token holds.
     /// 2. A Tool whose required Scope the token doesn't allow is
-    ///    `ScopeNotGranted`, naming that Scope (the step-up challenge).
+    ///    `ScopeNotGranted`, naming that Scope (the step-up challenge), when
+    ///    that Scope is Public; otherwise it is the same `UnknownTool` as
+    ///    step 1, whoever the Subject is (D-196), so a stranger can't learn
+    ///    that a private Tool exists.
     /// 3. Otherwise the claims' audience is the Motif the Tool routed to,
     ///    their Scopes are the token's Scopes of that Motif only (never
     ///    another Motif's: a Motif doesn't learn what else the caller may
@@ -222,13 +293,13 @@ impl BoundMotifs {
     /// let mut motifs = BoundMotifs::new();
     /// motifs.accept_manifest(MotifId::try_from("echo").unwrap(), manifest).unwrap();
     ///
-    /// let ctx = |scopes: &str| CallContext {
-    ///     issuer: Issuer::try_from("https://example.test/mcp").unwrap(),
-    ///     subject: SubjectId::try_from("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA").unwrap(),
-    ///     grant: GrantId::try_from("grant-1").unwrap(),
-    ///     token_scopes: ScopeSet::parse_oauth_string(scopes).unwrap(),
-    ///     request: RequestId::try_from("req-1").unwrap(),
-    /// };
+    /// let ctx = |scopes: &str| CallContext::verified(
+    ///     Issuer::try_from("https://example.test/mcp").unwrap(),
+    ///     SubjectId::try_from("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA").unwrap(),
+    ///     GrantId::try_from("grant-1").unwrap(),
+    ///     ScopeSet::parse_oauth_string(scopes).unwrap(),
+    ///     RequestId::try_from("req-1").unwrap(),
+    /// );
     /// let say = ToolName::try_from("echo.say").unwrap();
     /// let now = UnixSeconds::try_from(1_765_000_000).unwrap();
     ///
@@ -237,6 +308,7 @@ impl BoundMotifs {
     /// assert_eq!(claims.scopes().to_oauth_string(), "echo:read");
     /// assert_eq!(claims.expires_at().get() - claims.issued_at().get(), 30);
     ///
+    /// // echo:read is Public: the refusal names it.
     /// assert_eq!(
     ///     motifs.claims_for_call(&ctx("tonic:read"), &say, now),
     ///     Err(CounterpointError::ScopeNotGranted(Scope::try_from("echo:read").unwrap()))
@@ -262,7 +334,7 @@ fn claims_for_routed(
 ) -> Result<ScopeClaims, CounterpointError> {
     let required = spec.required_scope();
     if !ctx.token_scopes.allows(required) {
-        return Err(CounterpointError::ScopeNotGranted(required.clone()));
+        return Err(missing_scope(spec));
     }
     let audience = spec.name().motif();
     let scopes: ScopeSet = ctx
@@ -286,6 +358,19 @@ fn claims_for_routed(
         expires_at,
         request: ctx.request.clone(),
     })
+}
+
+/// The refusal for a call whose claims or token lack the Tool's required
+/// Scope (D-196): `ScopeNotGranted` naming it when it is Public, so a client
+/// may step up; otherwise `UnknownTool`, the answer for a Tool no bound
+/// Motif lists, so a private Tool's existence isn't told.
+pub(crate) fn missing_scope(spec: &ToolSpec) -> CounterpointError {
+    let required = spec.required_scope();
+    if required.is_public() {
+        CounterpointError::ScopeNotGranted(required.clone())
+    } else {
+        CounterpointError::UnknownTool(spec.name().clone())
+    }
 }
 
 /// Whether last-used is due to be written again (D-09: at most once a

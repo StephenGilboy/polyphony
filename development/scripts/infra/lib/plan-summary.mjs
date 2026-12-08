@@ -16,7 +16,8 @@
 //   node plan-summary.mjs <plan.json> --apply-check [--tofu-exit <rc>] [--allow-destroy <address>]...
 //     exit 0 = may apply, 3 = nothing to apply, 1 = refused (a delete or
 //     replace not named with --allow-destroy, or tofu's exit 2 with nothing
-//     the summary can name). Without --tofu-exit an empty summary says only
+//     the summary can name). A staging service token's replace is allowed
+//     when the same plan updates its generation (INFRA-0005). Without --tofu-exit an empty summary says only
 //     that nothing it can name changes, never "no changes".
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
@@ -55,11 +56,30 @@ export function summarizePlan(plan) {
 /** Every change and output change, as one list (outputs as `output.<name>`). */
 export const allChanges = (summary) => [...summary.changes, ...(summary.outputs ?? []).map((o) => ({ address: `output.${o.name}`, action: o.action }))];
 
-/** Addresses whose change deletes something, unless named in `allow`. Outputs delete nothing in the account. */
+// INFRA-0005: a staging service token is renewed by replacing it, and the
+// reviewed trigger is its generation in terraform.tfvars. So a replace of
+// the token is allowed exactly when the same plan updates that token's
+// generation; nothing has to carry --allow-destroy from a PR into CI.
+const TOKEN_ADDRESS = /^module\.access\.cloudflare_zero_trust_access_service_token\.this\["(\w+)"\]$/;
+const generationAddress = (k) => `module.access.terraform_data.generation["${k}"]`;
+
+/** Token replaces that their own generation bump in the same plan allows. */
+export function generationRenewals(summary) {
+  return summary.changes.filter((c) => {
+    const m = TOKEN_ADDRESS.exec(c.address);
+    return m && c.action === "replace" && summary.changes.some((g) => g.address === generationAddress(m[1]) && g.action === "update");
+  });
+}
+
+/**
+ * Addresses whose change deletes something, unless named in `allow` or
+ * allowed by a generation bump. Outputs delete nothing in the account.
+ */
 export function refusedDestroys(summary, allow = []) {
+  const renewed = new Set(generationRenewals(summary).map((c) => c.address));
   return summary.changes
     .filter((c) => c.destroys)
-    .filter((c) => !allow.includes(c.address));
+    .filter((c) => !allow.includes(c.address) && !renewed.has(c.address));
 }
 
 export function formatSummary(summary) {
@@ -91,6 +111,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const s = summarizePlan(plan);
   for (const l of formatSummary(s)) console.log(l);
   if (applyCheck) {
+    for (const r of generationRenewals(s)) console.log(`allowed: ${r.address} is replaced by its generation bump`);
     const refused = refusedDestroys(s, allow);
     if (refused.length) {
       for (const r of refused) console.log(`refused: ${r.address} would be ${r.action.endsWith("replace") ? "replaced" : "deleted"}; name it with --allow-destroy ${r.address} to allow it`);

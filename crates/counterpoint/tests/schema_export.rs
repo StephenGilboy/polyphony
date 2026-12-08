@@ -20,7 +20,10 @@ mod schema_export {
     use std::fs;
     use std::path::{Path, PathBuf};
 
-    use counterpoint::{Scope, ScopeClaims, ScopeSet, ToolManifest, ToolName, ToolResult};
+    use counterpoint::{
+        CounterpointError, Scope, ScopeClaims, ScopeRequest, ScopeSet, ToolManifest, ToolName,
+        ToolResult,
+    };
     use schemars::{JsonSchema, schema_for};
 
     const REFRESH: &str =
@@ -35,8 +38,13 @@ mod schema_export {
     /// Every exported schema: its file name and its text.
     fn rendered() -> Vec<(&'static str, String)> {
         vec![
+            (
+                "counterpoint_error.schema.json",
+                render::<CounterpointError>(),
+            ),
             ("scope.schema.json", render::<Scope>()),
             ("scope_claims.schema.json", render::<ScopeClaims>()),
+            ("scope_request.schema.json", render::<ScopeRequest>()),
             ("scope_set.schema.json", render::<ScopeSet>()),
             ("tool_manifest.schema.json", render::<ToolManifest>()),
             ("tool_name.schema.json", render::<ToolName>()),
@@ -116,7 +124,7 @@ mod schema_export {
         let outcome = export(&dir, write, ci);
         assert_eq!(
             outcome,
-            Ok(Outcome { checked: 6 }),
+            Ok(Outcome { checked: 8 }),
             "{}",
             outcome.as_ref().err().map_or("", String::as_str)
         );
@@ -153,8 +161,8 @@ mod schema_export {
     #[test]
     fn given_matching_files_when_compared_then_it_passes() {
         let s = Scratch::filled("matching");
-        assert_eq!(export(&s.0, false, false), Ok(Outcome { checked: 6 }));
-        assert_eq!(export(&s.0, false, true), Ok(Outcome { checked: 6 }));
+        assert_eq!(export(&s.0, false, false), Ok(Outcome { checked: 8 }));
+        assert_eq!(export(&s.0, false, true), Ok(Outcome { checked: 8 }));
     }
 
     #[test]
@@ -214,13 +222,55 @@ mod schema_export {
         let s = Scratch::new("write");
         let error = export(&s.0, true, false).unwrap_err();
         assert!(
-            error.contains("rewrote 6 schema files; review and commit them"),
+            error.contains("rewrote 8 schema files; review and commit them"),
             "{error}"
         );
         fs::write(s.0.join("scope.schema.json"), "{}\n").unwrap();
         let error = export(&s.0, true, false).unwrap_err();
         assert!(error.contains("rewrote 1 schema files"), "{error}");
-        assert_eq!(export(&s.0, true, false), Ok(Outcome { checked: 6 }));
-        assert_eq!(export(&s.0, false, false), Ok(Outcome { checked: 6 }));
+        assert_eq!(export(&s.0, true, false), Ok(Outcome { checked: 8 }));
+        assert_eq!(export(&s.0, false, false), Ok(Outcome { checked: 8 }));
+    }
+
+    /// CTR-0003: errors travel to TypeScript adjacently tagged, so the
+    /// generated union discriminates on `type` and carries only what the
+    /// error already holds (CTR-0002 vetted it for logs).
+    #[test]
+    fn given_errors_when_serialized_then_they_are_tagged_by_variant_with_their_detail() {
+        use counterpoint::{KeyId, MotifId};
+        use serde_json::json;
+        let cases = [
+            (
+                CounterpointError::BadSignature,
+                json!({"type": "BadSignature"}),
+            ),
+            (
+                CounterpointError::UnknownKey(KeyId::try_from("k1").unwrap()),
+                json!({"type": "UnknownKey", "detail": "k1"}),
+            ),
+            (
+                CounterpointError::MalformedClaims("unknown type tag"),
+                json!({"type": "MalformedClaims", "detail": "unknown type tag"}),
+            ),
+            (
+                CounterpointError::WrongAudience {
+                    expected: MotifId::try_from("echo").unwrap(),
+                    got: MotifId::try_from("tonic").unwrap(),
+                },
+                json!({"type": "WrongAudience", "detail": {"expected": "echo", "got": "tonic"}}),
+            ),
+            (
+                CounterpointError::ClaimsTooLarge { len: 5000 },
+                json!({"type": "ClaimsTooLarge", "detail": {"len": 5000}}),
+            ),
+        ];
+        for (error, want) in cases {
+            assert_eq!(serde_json::to_value(&error).unwrap(), want);
+        }
+        let malformed = ToolManifest::from_json("{").unwrap_err();
+        assert_eq!(
+            serde_json::to_value(&malformed).unwrap(),
+            json!({"type": "MalformedManifest", "detail": {"line": 1, "column": 1, "category": "Eof"}})
+        );
     }
 }

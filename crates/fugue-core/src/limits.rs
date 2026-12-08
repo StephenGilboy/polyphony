@@ -52,6 +52,63 @@ pub const MAX_NOTE_CHARS: usize = 2_000;
 pub const MAX_INDEX_POSTS: usize = 10_000;
 /// The largest Post revision: 2^53 − 1, so JavaScript reads it exactly.
 pub const MAX_REVISION: i64 = (1 << 53) - 1;
+/// The most unpublished records one Post index keeps. Records are never
+/// dropped (a republished Post must not be new to the Feed), so this is a
+/// ceiling on Posts ever unpublished, separate from [`MAX_INDEX_POSTS`].
+pub const MAX_INDEX_UNPUBLISHED: usize = 10_000;
+/// The largest Post index generation: 2^53 − 1, like [`MAX_REVISION`], so the
+/// wasm binding and D1 read it exactly.
+pub const MAX_GENERATION: i64 = (1 << 53) - 1;
+/// The largest feed log sequence number: 2^53 − 1.
+pub const MAX_SEQ: u64 = (1 << 53) - 1;
+/// The latest time a [`UnixSeconds`](crate::UnixSeconds) may hold:
+/// `9999-12-31T23:59:59Z`, the last second a [`Timestamp`](crate::Timestamp)
+/// can write, so the two convert both ways without loss.
+pub const MAX_UNIX_SECONDS: u64 = 253_402_300_799;
+
+// ------------------------------------------------------------ readers' words
+
+/// The ceiling on a Response's text; config chooses a length at or under it.
+pub const MAX_RESPONSE_CHARS: usize = 4_000;
+/// The ceiling on a display name; config chooses a length at or under it.
+pub const MAX_DISPLAY_NAME_CHARS: usize = 80;
+/// The ceiling on a featured Response's text; config chooses a length at or
+/// under it.
+pub const MAX_FEATURED_CHARS: usize = 2_000;
+/// The most protected names config may list.
+pub const MAX_PROTECTED_NAMES: usize = 16;
+/// The most characters in one protected name, in config.
+pub const MAX_PROTECTED_NAME_CHARS: usize = 120;
+/// The shortest skeleton a protected name may have: a shorter one would
+/// refuse a large share of ordinary names.
+pub const MIN_PROTECTED_SKELETON: usize = 4;
+/// The most characters in a sorter summary as the model writes it; it is cut
+/// to [`MAX_SUMMARY_CHARS`] after cleaning.
+pub const MAX_SORTER_SUMMARY_CHARS: usize = 1_000;
+/// The most leading and trailing whitespace a model output may carry, for its
+/// byte cap.
+pub const MAX_MODEL_WHITESPACE: usize = 64;
+/// The most Poll choices or Reactions a counts map may hold, for the shell's
+/// grouped counts.
+pub const MAX_COUNT_KEYS: usize = 16;
+
+/// The ceiling on any count limit or cap in config (sender, IP and tally
+/// limits, the stored and moderation caps, the mute and flood thresholds).
+pub const MAX_CONFIG_COUNT: i64 = 1_000_000;
+/// The ceiling on a retention period in days.
+pub const MAX_RETENTION_DAYS: i64 = 3_650;
+/// The ceiling on the duplicate-key window in hours.
+pub const MAX_DUPLICATE_KEY_HOURS: i64 = 24 * 31;
+/// The ceiling on the Feed page size.
+pub const MAX_PAGE_SIZE: i64 = 100;
+/// The ceiling on a Feed cursor's lifetime in seconds.
+pub const MAX_CURSOR_LIFETIME_SECS: i64 = 366 * 24 * 3_600;
+/// The ceiling on how far in the future a Feed cursor's issue time may be.
+pub const MAX_CURSOR_FUTURE_SKEW_SECS: i64 = 3_600;
+/// The most earlier Feed cursor keys still accepted besides the current one.
+pub const MAX_ACCEPTED_CURSOR_KEYS: usize = 8;
+/// The most bytes in a signing key id (Counterpoint's `KeyId`).
+pub const MAX_KEY_ID_BYTES: usize = 32;
 
 /// The most characters in the licence's name, in config.
 pub const MAX_LICENCE_NAME_CHARS: usize = 120;
@@ -157,21 +214,154 @@ pub const MAX_NOTE_BYTES: usize = object(
         ),
 );
 
-/// The most bytes in a Post index's JSON, derived from the limits above.
+/// The most bytes in a Post index's JSON, derived from the limits above:
+/// `generation`, every listed entry with its feed revision and feed time,
+/// and every unpublished record.
 pub const MAX_INDEX_BYTES: usize = object(
     field("environment", 2 + 10)
+        + field("generation", INT)
         + field(
             "posts",
             array(
                 MAX_INDEX_POSTS,
-                object(field("slug", SLUG) + field("version", HASH) + field("revision", INT)),
+                object(
+                    field("slug", SLUG)
+                        + field("version", HASH)
+                        + field("revision", INT)
+                        + field("feed_revision", INT)
+                        + field("feed_at", TIMESTAMP),
+                ),
+            ),
+        )
+        + field(
+            "unpublished",
+            array(
+                MAX_INDEX_UNPUBLISHED,
+                object(
+                    field("slug", SLUG)
+                        + field("revision", INT)
+                        + field("feed_revision", INT)
+                        + field("feed_at", TIMESTAMP),
+                ),
             ),
         ),
 );
 
+const RESPONSE_KIND: usize = 2 + 10;
+
+/// The most bytes in a Response's JSON, derived from the limits above.
+pub const MAX_RESPONSE_BYTES: usize = object(
+    field("post", SLUG)
+        + field("prompt", ID)
+        + field("kind", RESPONSE_KIND)
+        + field("text", text(MAX_RESPONSE_CHARS))
+        + field("display_name", text(MAX_DISPLAY_NAME_CHARS))
+        + field("feature_consent", 5),
+);
+
+/// The most bytes in a stored Response row passed to featuring, derived from
+/// the limits above.
+pub const MAX_FEATURED_ROW_BYTES: usize = object(
+    field("disposition", 2 + 9)
+        + field("consent", 2 + 16)
+        + field("kind", RESPONSE_KIND)
+        + field("text", text(MAX_RESPONSE_CHARS))
+        + field("display_name", text(MAX_DISPLAY_NAME_CHARS)),
+);
+
+/// The most bytes in a Reaction's or Vote's JSON.
+pub const MAX_TALLY_BYTES: usize =
+    object(field("poll", ID) + field("choice", ID)) + object(field("reaction", 2 + 11));
+
+/// The most bytes in the safety classifier's output: the larger of the
+/// object form and the string form with all 14 codes, plus whitespace.
+pub const MAX_SAFETY_BYTES: usize = max(
+    object(field("safe", 5) + field("categories", array(14, 2 + 3))),
+    2 + 2 * (6 + 1) + 14 * 6,
+) + MAX_MODEL_WHITESPACE;
+
+/// The most bytes in the sorter's output, derived from the limits above.
+pub const MAX_SORTER_BYTES: usize = object(
+    field("spam", INT)
+        + field("on_topic", INT)
+        + field("constructive", INT)
+        + field("summary", text(MAX_SORTER_SUMMARY_CHARS))
+        + field("harassment", 5),
+) + MAX_MODEL_WHITESPACE;
+
+/// The most bytes in a Feed cursor's binary form: version, environment, key
+/// id (length-prefixed), `low`, the drain flag with `upper` and `high`,
+/// `issued` and the 32-byte tag.
+pub const MAX_CURSOR_BYTES: usize = 1 + 1 + 1 + MAX_KEY_ID_BYTES + 8 + 1 + 8 + 8 + 8 + 32;
+/// The most characters in a Feed cursor: its binary form in unpadded
+/// base64url. Longer input is refused before it is decoded.
+pub const MAX_CURSOR_CHARS: usize = MAX_CURSOR_BYTES.div_ceil(3) * 4;
+
 /// The most bytes in a Fugue config's JSON, derived from the limits above.
 pub const MAX_CONFIG_BYTES: usize = object(
     field("notes", object(field("note_max_chars", INT)))
+        + field(
+            "readers",
+            object(
+                field("response_max_chars", INT)
+                    + field("display_name_max_chars", INT)
+                    + field("featured_max_chars", INT)
+                    + field(
+                        "protected_names",
+                        array(MAX_PROTECTED_NAMES, text(MAX_PROTECTED_NAME_CHARS)),
+                    )
+                    + field("chat_subject", 2 + 43),
+            ),
+        )
+        + field(
+            "limits",
+            object(
+                field("post_per_hour", INT)
+                    + field("post_per_day", INT)
+                    + field("total_per_hour", INT)
+                    + field("total_per_day", INT)
+                    + field("ip_per_hour", INT)
+                    + field("ip_per_day", INT)
+                    + field("tally_per_hour", INT)
+                    + field("daily_stored_cap", INT),
+            ),
+        )
+        + field(
+            "moderation",
+            object(
+                field("drop_set", array(14, 2 + 3))
+                    + field("spam_drop_at", INT)
+                    + field("spam_collect_below", INT)
+                    + field("on_topic_min", INT)
+                    + field("constructive_min", INT)
+                    + field("mute_after_drops", INT)
+                    + field("daily_call_cap", INT)
+                    + field("sorter_harassment_drops", 5),
+            ),
+        )
+        + field(
+            "flood",
+            object(field("flood_on", INT) + field("flood_off", INT)),
+        )
+        + field(
+            "feed",
+            object(
+                field("page_size", INT)
+                    + field("cursor_lifetime_secs", INT)
+                    + field("cursor_future_skew_secs", INT)
+                    + field("push_edits_default", 5),
+            ),
+        )
+        + field(
+            "retention",
+            object(
+                field("held_days", INT)
+                    + field("collected_days", INT)
+                    + field("handled_days", INT)
+                    + field("duplicate_key_hours", INT)
+                    + field("drop_count_days", INT),
+            ),
+        )
         + field(
             "frame",
             object(
@@ -202,3 +392,10 @@ const _: () = assert!(MAX_NOTE_BYTES < MAX_POST_BYTES);
 const _: () = assert!(MAX_POST_BYTES < 32 * 1024 * 1024);
 const _: () = assert!(MAX_INDEX_BYTES < 32 * 1024 * 1024);
 const _: () = assert!(MAX_CONFIG_BYTES < 64 * 1024);
+const _: () = assert!(MAX_GENERATION < (1 << 53));
+const _: () = assert!(MAX_SEQ < (1 << 53));
+const _: () = assert!(MAX_FEATURED_CHARS <= MAX_RESPONSE_CHARS);
+const _: () = assert!(MAX_SUMMARY_CHARS <= MAX_SORTER_SUMMARY_CHARS);
+const _: () = assert!(MIN_PROTECTED_SKELETON >= 2);
+const _: () = assert!(MAX_RESPONSE_BYTES < 64 * 1024);
+const _: () = assert!(MAX_CURSOR_CHARS < 256);

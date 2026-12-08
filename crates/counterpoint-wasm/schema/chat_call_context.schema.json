@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ChatCallContext",
+  "description": "A chat call context as it travels from the Gateway's shell (D-198):\nCadence's own facts about a call from the public chat. It has no subject\nfield: its Subject is the chat Subject, and its Scopes must be ones the\nchat Subject may hold (the Public scope set at most), checked by\n`CallContext::chat` before routing.",
+  "type": "object",
+  "properties": {
+    "grant": {
+      "description": "The chat's Grant.",
+      "$ref": "#/$defs/GrantId"
+    },
+    "issuer": {
+      "description": "Cadence's issuer in this environment, from config (D-104).",
+      "$ref": "#/$defs/Issuer"
+    },
+    "request": {
+      "description": "The request the call belongs to.",
+      "$ref": "#/$defs/RequestId"
+    },
+    "token_scopes": {
+      "description": "The chat's Scopes, as the OAuth scope string (space-separated,\nascending, each once): Public Scopes only.",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "issuer",
+    "grant",
+    "token_scopes",
+    "request"
+  ],
+  "$defs": {
+    "GrantId": {
+      "type": "string",
+      "maxLength": 64,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9_-]{1,64}$"
+    },
+    "Issuer": {
+      "type": "string",
+      "maxLength": 128,
+      "minLength": 9,
+      "pattern": "^https://[a-z0-9.-]+(/[A-Za-z0-9._~/-]*)?$"
+    },
+    "RequestId": {
+      "type": "string",
+      "maxLength": 64,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9_-]{1,64}$"
+    }
+  }
+}

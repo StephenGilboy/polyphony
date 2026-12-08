@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CountsWire",
+  "description": "The counts `check_response_limits` reads, by sender key and IP key.",
+  "type": "object",
+  "properties": {
+    "all_day": {
+      "description": "... in the last day.",
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "all_hour": {
+      "description": "This sender's Responses to any Post in the last hour.",
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "ip_day": {
+      "description": "... in the last day (chat senders only).",
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint64",
+      "default": null,
+      "minimum": 0
+    },
+    "ip_hour": {
+      "description": "The hashed IP's Responses in the last hour (chat senders only).",
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint64",
+      "default": null,
+      "minimum": 0
+    },
+    "post_day": {
+      "description": "... in the last day.",
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "post_hour": {
+      "description": "This sender's Responses to this Post in the last hour.",
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "post_hour",
+    "post_day",
+    "all_hour",
+    "all_day"
+  ]
+}

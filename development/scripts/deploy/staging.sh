@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# The deploy workflow's staging job (INFRA-0004, D-47): applies staging's
+# infrastructure from a fresh plan, then deploys every Worker to staging
+# through the guard, tagged with this commit; generated secrets are put once.
+# A run that changes nothing says so. GitHub Actions only.
+# Environment: the staging environment's secrets and variables (lib/config.mjs).
+set -euo pipefail
+# shellcheck source=development/scripts/deploy/lib/common.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
+deploy_init staging
+
+w="$(deploy_workdir)"
+trap 'rm -rf "$w"' EXIT
+set +e
+deploy_root staging staging "$INFRA_SCRIPTS/infra-plan.sh" staging --out "$w/staging.tfplan"
+rc=$?
+set -e
+case "$rc" in
+    0) echo "staging: infrastructure has no changes" ;;
+    2) deploy_root staging staging "$INFRA_SCRIPTS/infra-apply.sh" staging "$w/staging.tfplan" ;;
+    *) echo "staging: the plan failed; nothing applied or deployed" >&2; exit 1 ;;
+esac
+
+node "$DEPLOY_LIB/cli.mjs" workers staging --result "$w/workers.json"
+deployed="$(node -p 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).deployed.length' "$w/workers.json")"
+if ((rc == 0 && deployed == 0)); then
+    echo "staging: nothing changed"
+else
+    echo "staging: done"
+fi

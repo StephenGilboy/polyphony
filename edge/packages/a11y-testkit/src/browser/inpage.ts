@@ -73,9 +73,23 @@ export function collectStops(): StopsInfo {
   const selector =
     'a[href], area[href], button, input:not([type="hidden"]), select, textarea, iframe, summary, audio[controls], video[controls], [contenteditable]:not([contenteditable="false"]), [tabindex]';
   const all = [...document.querySelectorAll(selector)] as HTMLElement[];
-  const stops = all.filter(
+  const reachable = all.filter(
     (el) => el.tabIndex >= 0 && !(el as HTMLButtonElement).disabled && !el.closest("[inert]") && el.checkVisibility({ visibilityProperty: true }),
   );
+  // A named radio group is one Tab stop: its checked radio, else its first
+  // (arrow keys move inside the group). activeStop maps any radio of the
+  // group to that stop, since Shift+Tab into an unchecked group lands on its last.
+  const groupOf = (el: Element): string | null =>
+    el instanceof HTMLInputElement && el.type === "radio" && el.name ? `${el.form ? [...document.forms].indexOf(el.form) : -1}:${el.name}` : null;
+  const chosen = new Map<string, HTMLElement>();
+  for (const el of reachable) {
+    const g = groupOf(el);
+    if (g && (!chosen.has(g) || (el as HTMLInputElement).checked && !(chosen.get(g) as HTMLInputElement).checked)) chosen.set(g, el);
+  }
+  const stops = reachable.filter((el) => {
+    const g = groupOf(el);
+    return !g || chosen.get(g) === el;
+  });
   window.__a11yStops = stops;
   const first = stops[0];
   let skipLinkOk = false;
@@ -84,7 +98,7 @@ export function collectStops(): StopsInfo {
     const main = document.querySelector("main");
     skipLinkOk = !!target && !!main && (target === main || main.contains(target));
   }
-  // Pointer targets Tab never reaches: native controls and widget roles, but
+  // Pointer targets Tab never reaches (the other radios of a group included): native controls and widget roles, but
   // not a bare [tabindex="-1"] (a skip target such as main is no control).
   const interactive =
     'a[href], area[href], button, input:not([type="hidden"]), select, textarea, iframe, summary, audio[controls], video[controls], [contenteditable]:not([contenteditable="false"]), ' +
@@ -100,7 +114,11 @@ export function activeStop(): number {
   const stops = window.__a11yStops ?? [];
   let a: Element | null = document.activeElement;
   while (a?.shadowRoot?.activeElement) a = a.shadowRoot.activeElement;
-  return a ? stops.indexOf(a) : -1;
+  if (!a) return -1;
+  const at = stops.indexOf(a);
+  if (at !== -1 || !(a instanceof HTMLInputElement) || a.type !== "radio" || !a.name) return at;
+  const radio = a;
+  return stops.findIndex((s) => s instanceof HTMLInputElement && s.type === "radio" && s.name === radio.name && s.form === radio.form);
 }
 
 export interface StopGeometry {
@@ -119,8 +137,13 @@ export interface StopGeometry {
 }
 
 export function stopGeometry(i: number): StopGeometry | null {
-  const el = (window.__a11yStops ?? [])[i] as HTMLElement | undefined;
-  if (!el) return null;
+  const stop = (window.__a11yStops ?? [])[i] as HTMLElement | undefined;
+  if (!stop) return null;
+  // In a radio group the focused radio may not be the group's stop (Shift+Tab lands on the last).
+  const focused = document.activeElement;
+  const sameGroup =
+    focused instanceof HTMLInputElement && stop instanceof HTMLInputElement && focused.type === "radio" && stop.type === "radio" && !!focused.name && focused.name === stop.name && focused.form === stop.form;
+  const el = sameGroup ? focused : stop;
   const rect = el.getClientRects()[0] ?? el.getBoundingClientRect();
   const inset = 2;
   const points: [number, number][] = [
@@ -130,7 +153,10 @@ export function stopGeometry(i: number): StopGeometry | null {
     [rect.left + inset, rect.bottom - inset - 1],
     [rect.right - inset - 1, rect.bottom - inset - 1],
   ];
-  const owns = (hit: Element | null) => !!hit && (hit === el || el.contains(hit));
+  // A control's own label can't obscure it: a radio or checkbox is hit-tested
+  // as a circle or box inside its label, so its corners hit the label.
+  const labels: readonly Element[] = [...((el as HTMLInputElement).labels ?? [])];
+  const owns = (hit: Element | null) => !!hit && (hit === el || el.contains(hit) || labels.includes(hit));
   const covered = points.some(([x, y]) => !owns(document.elementFromPoint(x, y)));
 
   const measure = window.__a11yTarget;
@@ -175,6 +201,21 @@ export interface TextProblem {
 export function textProblems(): TextProblem[] {
   const nameOf = (el: Element) => (el.id ? `#${el.id}` : `${el.tagName.toLowerCase()}${el.classList.length ? `.${[...el.classList].join(".")}` : ""}`);
   const out: TextProblem[] = [];
+  // Measure the settled layout, not whichever animation frame the engine
+  // happens to be on: a transform mid-animation (a spinner's eighth of a
+  // turn) widens its text's boxes for a moment, so a slow engine could catch
+  // an overlap that isn't there. A transition or a finite animation on the
+  // document timeline is finished, so its end state (the overridden font
+  // size, a faded-in paragraph) is what gets measured; anything else
+  // (infinite, or driven by scrolling) is cancelled, leaving the style it
+  // animates from. Setting an absolute time would throw on a scroll-driven
+  // animation and rewinding would measure text before the override applied.
+  for (const a of document.getAnimations()) {
+    const end = a.effect?.getComputedTiming().endTime;
+    const finite = typeof end === "number" && Number.isFinite(end);
+    if (a.timeline === document.timeline && (a instanceof CSSTransition || finite)) a.finish();
+    else a.cancel();
+  }
   for (const el of document.body.querySelectorAll("*")) {
     const cs = getComputedStyle(el);
     const clipX = cs.overflowX === "hidden" || cs.overflowX === "clip";

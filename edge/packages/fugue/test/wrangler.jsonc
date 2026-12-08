@@ -1,0 +1,6 @@
+// The Workers pool's runtime settings for this package's tests (no Worker is
+// deployed from here).
+{
+  "name": "fugue-test",
+  "compatibility_date": "2026-12-01"
+}

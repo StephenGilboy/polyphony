@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "FloodStep",
+  "description": "What one flood step decided.",
+  "type": "object",
+  "properties": {
+    "alert": {
+      "description": "Whether to send the alert now: at most one per flood.",
+      "type": "boolean"
+    },
+    "state": {
+      "description": "The new state.",
+      "$ref": "#/$defs/FloodState"
+    }
+  },
+  "required": [
+    "state",
+    "alert"
+  ],
+  "$defs": {
+    "FloodState": {
+      "description": "Flood mode's state, kept by the shell between Responses.",
+      "type": "object",
+      "properties": {
+        "alert_sent": {
+          "description": "Whether this flood's alert was sent.",
+          "type": "boolean"
+        },
+        "on": {
+          "description": "Whether flood mode is on.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "on",
+        "alert_sent"
+      ]
+    }
+  }
+}

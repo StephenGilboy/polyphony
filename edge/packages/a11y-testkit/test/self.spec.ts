@@ -1,18 +1,25 @@
 // The testkit proves itself on fixture pages (ACC-0001 acceptance 12, and
-// security 2's "outside request"): the clean fixture yields no finding in
-// any engine, and each defect fixture yields exactly its named findings and
-// nothing else, so a false positive fails here too.
+// security 2's "outside request"): the clean fixture yields no finding from
+// any check in any engine, and each defect fixture, run through the registry
+// and the checks its defect belongs to (D-127), yields exactly its named
+// findings and nothing else from those checks.
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { checkSite, engineOf, focusStopMeasures, walkOrder } from "../src/browser/run.ts";
+import * as inpage from "../src/browser/inpage.ts";
+import { checkSite, engineOf, familyOf, focusStopMeasures, openSample, walkOrder, type CheckFamily } from "../src/browser/run.ts";
+import { renderSamples } from "../src/browser/site.ts";
 import { describeFindings, findingKey } from "../src/findings.ts";
 import { cleanSite, defectSites, fieldSite } from "../fixtures/site.ts";
 
 const distinct = (names: readonly string[]) => [...new Set(names)].sort();
 
 test.describe("the clean fixture", () => {
+  test("given a finding's check, then it maps to the family that produces it, and registry and network to none", () => {
+    expect(["axe", "walk", "focus", "targets", "reflow", "text", "motion", "form", "chat", "registry", "network"].map(familyOf)).toEqual(["axe", "walk", "walk", "walk", "layout", "layout", "layout", "form", "chat", null, null]);
+  });
+
   test("given the clean fixture site, when every check runs, then nothing is found", async ({ browser, browserName }) => {
     const out = mkdtempSync(join(tmpdir(), "a11y-self-"));
     try {
@@ -53,8 +60,12 @@ test.describe("the clean fixture", () => {
 
 test.describe("each defect fixture", () => {
   for (const fx of defectSites) {
-    test(`given the "${fx.name}" fixture, when every check runs, then exactly ${fx.expect.join("; ")} is found`, async ({ browser, browserName }) => {
-      const { findings } = await checkSite(browser, fx.site, engineOf(browserName));
+    test(`given the "${fx.name}" fixture, when the registry and its own checks run, then exactly ${fx.expect.join("; ")} is found`, async ({ browser, browserName }) => {
+      // Only the checks this fixture's expected findings come from, plus the
+      // registry (D-127): every check is proven on its own defect here and
+      // against the clean fixture above, which runs them all.
+      const families = new Set(fx.expect.map((e) => familyOf(e.slice(0, e.indexOf(":")))).filter((f): f is CheckFamily => f !== null));
+      const { findings } = await checkSite(browser, fx.site, engineOf(browserName), {}, families);
       // Each finding by its page and selector, not just its name: a fixture
       // whose defect shows in two places proves both are found.
       expect(distinct(findings.map(findingKey)), describeFindings(findings)).toEqual(distinct(fx.expect));
@@ -78,5 +89,75 @@ test.describe("output", () => {
   test("given a run, then nothing is written inside the package (outputs go under target/a11y)", () => {
     expect(existsSync(new URL("../test-results", import.meta.url))).toBe(false);
     expect(existsSync(new URL("../playwright-report", import.meta.url))).toBe(false);
+  });
+});
+
+test.describe("text checks measure layout, not an animation frame", () => {
+  test("given the spinning fixture parked mid-turn under 200% text, when the text check runs, then no overlap is found", async ({ browser, browserName }) => {
+    const fx = defectSites.find((d) => d.name === "animation under reduced motion");
+    if (!fx) throw new Error("the animation fixture is missing");
+    const [sample] = renderSamples(fx.site);
+    if (!sample) throw new Error("the animation fixture has no sample");
+    const mode = { engine: engineOf(browserName), scheme: "light", width: 1280, accent: fx.site.accents[0] ?? "", forcedColors: false, reducedMotion: true, contrastMore: false } as const;
+    const { context, page } = await openSample(browser, fx.site, sample, mode, () => undefined);
+    try {
+      expect(await page.evaluate(inpage.linkStylesheet, "/__a11y/text-200.css")).toBe(true);
+      // An eighth of a turn: the rotated text's box is at its widest, as a
+      // slow engine on a busy runner can catch it.
+      await page.evaluate(() => {
+        for (const a of document.getAnimations()) {
+          a.pause();
+          a.currentTime = 250;
+        }
+      });
+      expect(await page.evaluate(inpage.textProblems)).toEqual([]);
+    } finally {
+      await context.close();
+    }
+  });
+});
+
+test.describe("text checks measure the settled layout", () => {
+  const openPlain = async (browser: import("@playwright/test").Browser, browserName: string) => {
+    const [sample] = renderSamples(cleanSite);
+    if (!sample) throw new Error("the clean fixture has no sample");
+    const mode = { engine: engineOf(browserName), scheme: "light", width: 1280, accent: cleanSite.accents[0] ?? "", forcedColors: false, reducedMotion: true, contrastMore: false } as const;
+    return openSample(browser, cleanSite, sample, mode, () => undefined);
+  };
+
+  test("given a paragraph whose font size transitions slowly, when the 200% override applies and the text check runs, then the paragraph is measured at its overridden size", async ({ browser, browserName }) => {
+    const { context, page } = await openPlain(browser, browserName);
+    try {
+      const before = await page.evaluate(() => {
+        const p = document.createElement("p");
+        p.id = "slow";
+        p.textContent = "Grows slowly.";
+        p.style.fontSize = "1rem";
+        p.style.transition = "font-size 60s linear";
+        document.querySelector("main")?.append(p);
+        return parseFloat(getComputedStyle(p).fontSize);
+      });
+      expect(await page.evaluate(inpage.linkStylesheet, "/__a11y/text-200.css")).toBe(true);
+      await page.evaluate(inpage.textProblems);
+      const after = await page.evaluate(() => parseFloat(getComputedStyle(document.getElementById("slow") as Element).fontSize));
+      expect(after).toBe(before * 2);
+    } finally {
+      await context.close();
+    }
+  });
+
+  test("given an animation driven by scrolling, when the text check runs, then it returns its findings instead of throwing", async ({ browser, browserName }) => {
+    const { context, page } = await openPlain(browser, browserName);
+    try {
+      // Engines without scroll timelines have nothing to settle; the check must still return.
+      await page.evaluate(() => {
+        const ScrollTimelineCtor = (globalThis as { ScrollTimeline?: new (o: { source: Element }) => AnimationTimeline }).ScrollTimeline;
+        if (!ScrollTimelineCtor) return;
+        document.querySelector("h1")?.animate([{ opacity: 0.5 }, { opacity: 1 }], { timeline: new ScrollTimelineCtor({ source: document.documentElement }) });
+      });
+      expect(await page.evaluate(inpage.textProblems)).toEqual([]);
+    } finally {
+      await context.close();
+    }
   });
 });

@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CallContext",
+  "description": "Call context as it travels from the Gateway's shell: Cadence's own facts\nabout a Tool call, never the client's token. Every field goes through\nCounterpoint's own parser.",
+  "type": "object",
+  "properties": {
+    "grant": {
+      "description": "The Grant the token belongs to.",
+      "$ref": "#/$defs/GrantId"
+    },
+    "issuer": {
+      "description": "Cadence's issuer in this environment, from config (D-104).",
+      "$ref": "#/$defs/Issuer"
+    },
+    "request": {
+      "description": "The request the call belongs to.",
+      "$ref": "#/$defs/RequestId"
+    },
+    "subject": {
+      "description": "Who the token acts for: always a SubjectId; `chat` is refused here\n(D-198).",
+      "$ref": "#/$defs/SubjectId"
+    },
+    "token_scopes": {
+      "description": "Every Scope the token holds, of any Motif, as the OAuth scope string\n(space-separated, ascending, each once).",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "issuer",
+    "subject",
+    "grant",
+    "token_scopes",
+    "request"
+  ],
+  "$defs": {
+    "GrantId": {
+      "type": "string",
+      "maxLength": 64,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9_-]{1,64}$"
+    },
+    "Issuer": {
+      "type": "string",
+      "maxLength": 128,
+      "minLength": 9,
+      "pattern": "^https://[a-z0-9.-]+(/[A-Za-z0-9._~/-]*)?$"
+    },
+    "RequestId": {
+      "type": "string",
+      "maxLength": 64,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9_-]{1,64}$"
+    },
+    "SubjectId": {
+      "type": "string",
+      "maxLength": 43,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"
+    }
+  }
+}
