@@ -18,7 +18,7 @@
 #       past GATE_UNIT_TIMEOUT seconds (default 1200; its whole group gets
 #       TERM, then KILL after 5 s), or leaves a process running in its group
 #       (killed). Returns 1 if any unit failed, 2 on bad settings.
-#       Results go to <work-dir>/rc/<hex of the unit name>.rc: the exit
+#       Results go to <work-dir>/rc/<lanes_key of the name>.rc: the exit
 #       status, written by the unit's wrapper when it ends ("0 left-running"
 #       if it left a process). A unit whose wrapper was killed has none.
 #       Run it in a subshell: it sets, then clears, INT, TERM and EXIT traps.
@@ -34,16 +34,23 @@
 LANES_DISK_KB_PER_LANE=1572864 # 1.5 GB: one gate-test scratch copy and its work
 _LANES_PIDS=()
 
-# A file-name-safe, injective name for a unit (names hold "/" and spaces).
-lanes_hex() { printf '%s' "$1" | od -An -tx1 | tr -d ' \n'; }
+# A file-name-safe, injective key for a unit name (names hold "/" and
+# spaces): every byte outside [A-Za-z0-9._-] as %XX.
+lanes_key() {
+    local LC_ALL=C s="$1" out="" c i
+    for ((i = 0; i < ${#s}; i++)); do
+        c="${s:i:1}"
+        case "$c" in
+            [A-Za-z0-9._-]) out="$out$c" ;;
+            *) out="$out$(printf '%%%02X' "'$c")" ;;
+        esac
+    done
+    printf '%s' "$out"
+}
 
-lanes_unhex() {
-    local h="$1"
-    [[ "$h" =~ ^([0-9a-f]{2})+$ ]] || return 1
-    local esc="" i
-    for ((i = 0; i < ${#h}; i += 2)); do esc="$esc\\x${h:i:2}"; done
-    # shellcheck disable=SC2059 # the format is only the \x escapes built here
-    printf "$esc"
+lanes_unkey() {
+    [[ "$1" =~ ^([A-Za-z0-9._-]|%[0-9A-F]{2})+$ ]] || return 1
+    printf '%b' "${1//%/\\x}"
 }
 
 # lanes_posint <variable-name> <value>: refuses a value that isn't a
@@ -120,10 +127,14 @@ lanes_run() {
         return 0
     fi
     mkdir -p "$work/rc" "$work/log"
-    local names=("$@") hex=() pids=() starts=() ends=() state=() why=()
+    local names=("$@") key=() pids=() starts=() ends=() state=() why=()
     local i next=0 printed=0 running=0 h rc
     for ((i = 0; i < n; i++)); do
-        hex[i]="$(lanes_hex "${names[i]}")"
+        key[i]="$(lanes_key "${names[i]}")"
+        if ((${#key[i]} > 240)); then
+            echo "lanes: a unit name too long for its result file: ${names[i]}" >&2
+            return 2
+        fi
         state[i]="waiting"
         why[i]=""
     done
@@ -140,7 +151,7 @@ lanes_run() {
 
     while :; do
         while ((running < lanes && next < n)); do
-            h="${hex[next]}"
+            h="${key[next]}"
             (
                 set +m +e
                 trap - INT TERM EXIT
@@ -164,8 +175,8 @@ lanes_run() {
                 if _lanes_group_alive "${pids[i]}"; then
                     _lanes_kill_group "${pids[i]}"
                     why[i]="left a process running (killed)"
-                    if [[ -f "$work/rc/${hex[i]}.rc" ]]; then
-                        printf '%s left-running\n' "$(cat "$work/rc/${hex[i]}.rc")" >"$work/rc/${hex[i]}.rc"
+                    if [[ -f "$work/rc/${key[i]}.rc" ]]; then
+                        printf '%s left-running\n' "$(cat "$work/rc/${key[i]}.rc")" >"$work/rc/${key[i]}.rc"
                     fi
                 fi
             elif ((SECONDS - starts[i] >= timeout)); then
@@ -181,11 +192,11 @@ lanes_run() {
         while ((printed < n)) && [[ "${state[printed]}" == "finished" ]]; do
             i=$printed
             echo "▷ ${names[i]}"
-            cat "$work/log/${hex[i]}.log"
-            if [[ ! -f "$work/rc/${hex[i]}.rc" ]]; then
-                why[i]="${why[i]:+${why[i]}; }no result (its wrapper was killed)"
+            cat "$work/log/${key[i]}.log"
+            if [[ ! -f "$work/rc/${key[i]}.rc" ]]; then
+                why[i]="${why[i]:+${why[i]}; }no result (its wrapper was killed or could not write it)"
             else
-                rc="$(cat "$work/rc/${hex[i]}.rc")"
+                rc="$(cat "$work/rc/${key[i]}.rc")"
                 if [[ -z "${why[i]}" && "$rc" != 0 ]]; then
                     if [[ "$rc" =~ ^[0-9]+$ ]] && ((rc > 128)); then
                         why[i]="exit $rc (killed by signal $((rc - 128)))"
@@ -233,7 +244,7 @@ suites_verdict() {
     fi
     while IFS= read -r name; do
         [[ -n "$name" ]] || continue
-        f="$dir/$(lanes_hex "$name").rc"
+        f="$dir/$(lanes_key "$name").rc"
         if [[ ! -f "$f" ]]; then
             echo "no result for: $name"
             bad=1
@@ -245,7 +256,7 @@ suites_verdict() {
     for f in "$dir"/*.rc; do
         [[ -e "$f" ]] || continue
         h="$(basename "$f" .rc)"
-        if ! name="$(lanes_unhex "$h")"; then
+        if ! name="$(lanes_unkey "$h")"; then
             echo "a result file that names no unit: $f"
             bad=1
         elif ! grep -qxF -- "$name" <<<"$expected"; then

@@ -51,11 +51,11 @@ run_lanes() {
 }
 
 # The result-file name lanes.sh gives a unit.
-hexname() {
+keyname() {
     (
         # shellcheck source=development/scripts/lib/lanes.sh
         source "$LANES"
-        lanes_hex "$1"
+        lanes_key "$1"
     )
 }
 
@@ -76,7 +76,7 @@ security_given_a_unit_that_hangs_past_the_limit_when_the_lanes_run_then_it_fails
     grep -q '^✓ ok ' <<<"$out" || { show "$out"; fail "the passing unit is not reported"; }
     then_ "no process of the unit is left, and it has no result file"
     if alive "sleep 60.$TOKEN"; then fail "the hung sleep is still running"; fi
-    [[ ! -e "$SCRATCH/w/rc/$(hexname hang).rc" ]] || fail "a killed unit has a result file"
+    [[ ! -e "$SCRATCH/w/rc/$(keyname hang).rc" ]] || fail "a killed unit has a result file"
 }
 
 security_given_a_hang_in_a_grandchild_when_the_unit_times_out_then_the_whole_group_is_killed() {
@@ -104,7 +104,7 @@ exit 0"
     grep -q '^✗ leaves .*left a process running' <<<"$out" || { show "$out"; fail "no left-running line"; }
     if alive "sleep 30.$TOKEN"; then fail "the background process is still running"; fi
     then_ "its result file does not say it passed"
-    [[ "$(cat "$SCRATCH/w/rc/$(hexname leaves).rc")" != 0 ]] || fail "the result file says 0"
+    [[ "$(cat "$SCRATCH/w/rc/$(keyname leaves).rc")" != 0 ]] || fail "the result file says 0"
 }
 
 security_given_a_unit_killed_by_a_signal_when_the_lanes_run_then_it_fails() {
@@ -174,7 +174,7 @@ security_given_result_files_when_the_verdict_is_taken_then_a_missing_extra_or_fa
     source "$LANES"
     mkdir -p "$rc"
     expected="$(printf '%s\n' "a/a.test.sh" "gate/gate.test.sh one" "gate/gate.test.sh two")"
-    put() { printf '%s\n' "$2" >"$rc/$(lanes_hex "$1").rc"; }
+    put() { printf '%s\n' "$2" >"$rc/$(lanes_key "$1").rc"; }
     given "a result of 0 for every expected unit (names with / and spaces)"
     put "a/a.test.sh" 0
     put "gate/gate.test.sh one" 0
@@ -183,7 +183,7 @@ security_given_result_files_when_the_verdict_is_taken_then_a_missing_extra_or_fa
     out="$(suites_verdict "$expected" "$rc")" || { show "$out"; fail "a full set of passes failed"; }
 
     when "one expected unit has no result"
-    rm "$rc/$(lanes_hex "gate/gate.test.sh two").rc"
+    rm "$rc/$(lanes_key "gate/gate.test.sh two").rc"
     then_ "the verdict fails naming it"
     if out="$(suites_verdict "$expected" "$rc")"; then fail "a missing result passed"; fi
     grep -q 'gate/gate.test.sh two' <<<"$out" || { show "$out"; fail "the missing unit is not named"; }
@@ -201,7 +201,7 @@ security_given_result_files_when_the_verdict_is_taken_then_a_missing_extra_or_fa
     put "gate/gate.test.sh three" 0
     if out="$(suites_verdict "$expected" "$rc")"; then fail "an extra result passed"; fi
     grep -q 'gate/gate.test.sh three' <<<"$out" || { show "$out"; fail "the extra unit is not named"; }
-    rm "$rc/$(lanes_hex "gate/gate.test.sh three").rc"
+    rm "$rc/$(lanes_key "gate/gate.test.sh three").rc"
 
     when "the expected set lacks a unit that has a passing result (a unit dropped from the expected list)"
     if out="$(suites_verdict "$(head -n 2 <<<"$expected")" "$rc")"; then fail "a result outside the expected set passed"; fi
@@ -210,7 +210,15 @@ security_given_result_files_when_the_verdict_is_taken_then_a_missing_extra_or_fa
     then_ "each fails"
 
     given "two names that differ only in a / and a space"
-    [[ "$(lanes_hex "a/b c")" != "$(lanes_hex "a b/c")" ]] || fail "result file names collide"
+    [[ "$(lanes_key "a/b c")" != "$(lanes_key "a b/c")" ]] || fail "result file names collide"
+    given "a gate-test scenario name of 200 characters"
+    local long
+    long="gate/gate.test.sh $(printf 'x%.0s' $(seq 1 200))"
+    then_ "its result file name fits and decodes to the same name"
+    rm -f "$rc"/*.rc
+    put "$long" 0
+    out="$(suites_verdict "$long" "$rc")" || { show "$out"; fail "a long name failed"; }
+    [[ "$(lanes_unkey "$(lanes_key "$long")")" == "$long" ]] || fail "the key does not round-trip"
 }
 
 # --------------------------------------------------------------- acceptance
