@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Array_of_TextMarkdown",
+  "type": "array",
+  "items": {
+    "$ref": "#/$defs/TextMarkdown"
+  },
+  "$defs": {
+    "TextMarkdown": {
+      "description": "One Text Block's Markdown twin.",
+      "type": "object",
+      "properties": {
+        "block": {
+          "description": "The Block's position in the Post.",
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "markdown": {
+          "description": "The Block in the Markdown subset, printed by the core.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "block",
+        "markdown"
+      ]
+    }
+  }
+}

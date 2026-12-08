@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CursorKeysWire",
+  "description": "The Feed cursor keys: the one that signs and the earlier ones still\naccepted.",
+  "type": "object",
+  "properties": {
+    "accepted": {
+      "description": "Earlier keys still accepted.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/CursorKeyWire"
+      }
+    },
+    "current": {
+      "description": "The current key, which signs.",
+      "$ref": "#/$defs/CursorKeyWire"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "current",
+    "accepted"
+  ],
+  "$defs": {
+    "CursorKeyWire": {
+      "description": "One Feed cursor key: its id and its secret (unpadded base64url of 32\nbytes).",
+      "type": "object",
+      "properties": {
+        "kid": {
+          "description": "The key id the cursor names.",
+          "type": "string"
+        },
+        "secret": {
+          "description": "The secret: 32 bytes in unpadded base64url.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "kid",
+        "secret"
+      ]
+    }
+  }
+}

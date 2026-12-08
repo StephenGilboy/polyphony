@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "LimitAnswer",
+  "description": "What a limit check says.",
+  "oneOf": [
+    {
+      "description": "Go on.",
+      "type": "string",
+      "const": "allowed"
+    },
+    {
+      "description": "A sender or IP limit is reached: [`SLOW_DOWN_MESSAGE`].",
+      "type": "string",
+      "const": "slow_down"
+    },
+    {
+      "description": "The day's stored Responses are at the cap: [`INBOX_FULL_MESSAGE`].",
+      "type": "string",
+      "const": "full"
+    }
+  ]
+}

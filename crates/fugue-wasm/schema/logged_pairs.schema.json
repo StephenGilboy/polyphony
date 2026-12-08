@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Array_of_LoggedWire",
+  "type": "array",
+  "items": {
+    "$ref": "#/$defs/LoggedWire"
+  },
+  "$defs": {
+    "LoggedWire": {
+      "description": "A Post entry already in the feed log.",
+      "type": "object",
+      "properties": {
+        "feed_revision": {
+          "description": "The feed revision it was logged at.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "slug": {
+          "description": "The slug.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "slug",
+        "feed_revision"
+      ]
+    }
+  }
+}
