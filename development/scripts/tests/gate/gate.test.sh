@@ -40,9 +40,14 @@ repo_copy() {
     # so a package's scripts (gen:check) resolve their tools in the copy.
     local pkg_modules=()
     local m
-    for m in "$ROOT"/edge/packages/*/node_modules; do [[ -d "$m" ]] && pkg_modules+=("${m#"$ROOT/edge/"}"); done
+    for m in "$ROOT"/edge/packages/*/node_modules "$ROOT"/edge/workers/*/node_modules; do [[ -d "$m" ]] && pkg_modules+=("${m#"$ROOT/edge/"}"); done
     if ((${#pkg_modules[@]} > 0)); then
         (cd "$ROOT/edge" && tar -cf - "${pkg_modules[@]}") | (cd "$dest/edge" && tar --no-same-owner -xf -)
+    fi
+    # Counterpoint's WASM build (edge-wasm's git-ignored output), so edge-lint's
+    # domain-import check can bundle a Worker in the copy (MOT-0001).
+    if [[ -d "$ROOT/edge/packages/counterpoint/wasm" ]]; then
+        (cd "$ROOT/edge/packages/counterpoint" && tar -cf - wasm) | (cd "$dest/edge/packages/counterpoint" && tar --no-same-owner -xf -)
     fi
     if [[ -d "$ROOT/target/gate" ]]; then
         mkdir -p "$dest/target"
@@ -1109,6 +1114,71 @@ given_a_hand_edit_in_the_generated_types_when_the_gate_runs_then_edge_gen_fails(
     if out="$(gate_in "$ws.2" --only edge-gen)"; then fail "schema drift passed gen:check"; fi
 }
 
+# ------------------------------------------------------------- MOT-0001
+
+security_given_domain_code_whose_imports_resolve_outside_its_domain_when_the_gate_runs_then_the_resolving_check_fails() {
+    local case ws echo dom out
+    for case in index-entry reexport-entry node-through-helper type-only-entry tsconfig-paths link-dependency; do
+        ws="$SCRATCH/resolve-$case"
+        repo_copy "$ws"
+        echo="$ws/edge/workers/motif-echo"
+        dom="$echo/src/domain"
+        case "$case" in
+            index-entry)
+                given "Echo's domain importing ../index.ts, the shell entry (no 'shell' in the text the lint reads)"
+                printf 'import { EchoMotif } from "../index.ts";\nexport const e = EchoMotif;\n' >"$dom/bad.ts"
+                ;;
+            reexport-entry)
+                given "Echo's domain importing a file beside src/domain that re-exports the shell"
+                printf 'export * from "./shell/motif.ts";\n' >"$echo/src/entry.ts"
+                printf 'import { manifestJson } from "../entry.ts";\nexport const m = manifestJson;\n' >"$dom/bad.ts"
+                ;;
+            node-through-helper)
+                given "Echo's domain importing a helper outside src/domain that imports node:buffer"
+                printf 'import { Buffer } from "node:buffer";\nexport const b = Buffer;\n' >"$echo/src/util.ts"
+                printf 'import { b } from "../util.ts";\nexport const c = b;\n' >"$dom/bad.ts"
+                ;;
+            type-only-entry)
+                given "Echo's domain with a type-only import of ../index.ts (erased from the bundle)"
+                printf 'import type { EchoMotif } from "../index.ts";\nexport type E = EchoMotif;\n' >"$dom/bad.ts"
+                ;;
+            tsconfig-paths)
+                given "Echo's tsconfig.json with a paths alias"
+                node -e 'const f=process.argv[1],c=JSON.parse(require("fs").readFileSync(f,"utf8"));c.compilerOptions.paths={"@d/*":["./src/shell/*"]};require("fs").writeFileSync(f,JSON.stringify(c,null,2)+"\n")' "$echo/tsconfig.json"
+                ;;
+            link-dependency)
+                given "Echo's @polyphony/counterpoint as a link: dependency"
+                node -e 'const f=process.argv[1],c=JSON.parse(require("fs").readFileSync(f,"utf8"));c.devDependencies["@polyphony/counterpoint"]="link:../../packages/counterpoint";require("fs").writeFileSync(f,JSON.stringify(c,null,2)+"\n")' "$echo/package.json"
+                ;;
+        esac
+        commit_all "$ws" "resolve $case"
+        when "the edge-lint step runs"
+        then_ "the resolving domain-import check refuses it"
+        if out="$(gate_in "$ws" --only edge-lint)"; then
+            printf '%s\n' "$out" | sed 's/^/      | /'
+            fail "allowed: $case"
+        fi
+        grep -q "domain imports refused" <<<"$out" || {
+            printf '%s\n' "$out" | sed 's/^/      | /'
+            fail "$case refused for another reason"
+        }
+    done
+}
+
+given_the_committed_workers_when_edge_lint_runs_then_the_resolving_check_passes_and_needs_edge_wasm() {
+    local ws="$SCRATCH/resolve-clean" out
+    given "the repo as committed, with Counterpoint's WASM build"
+    repo_copy "$ws"
+    then_ "edge-lint passes and says Echo's domain imports are ok"
+    out="$(gate_in "$ws" --only edge-lint)" || fail "the committed tree failed edge-lint: $out"
+    grep -q "motif-echo: domain imports ok" <<<"$out" || fail "the check did not run on Echo: $out"
+    when "Counterpoint's WASM build is missing"
+    rm -rf "$ws/edge/packages/counterpoint/wasm"
+    then_ "edge-lint fails, naming the edge-wasm step"
+    if out="$(gate_in "$ws" --only edge-lint)"; then fail "passed without the WASM build"; fi
+    grep -q "run the edge-wasm step first" <<<"$out" || fail "failed for another reason: $out"
+}
+
 scenarios=(
     security_given_a_clean_fixture_workflow_then_the_workflow_checks_pass
     security_given_a_dangerous_or_unlisted_trigger_when_the_gate_runs_then_it_fails
@@ -1151,6 +1221,8 @@ scenarios=(
     given_the_committed_tools_table_then_the_expected_count_is_its_distinct_tool_names
     security_given_a_crate_other_than_counterpoint_wasm_enabling_counterpoints_edge_feature_when_the_gate_runs_then_edge_wasm_fails
     given_a_hand_edit_in_the_generated_types_when_the_gate_runs_then_edge_gen_fails
+    security_given_domain_code_whose_imports_resolve_outside_its_domain_when_the_gate_runs_then_the_resolving_check_fails
+    given_the_committed_workers_when_edge_lint_runs_then_the_resolving_check_passes_and_needs_edge_wasm
     given_the_fetched_gate_when_the_network_is_gone_then_every_later_step_still_passes
     given_the_current_tree_when_the_whole_gate_runs_then_it_passes
 )
