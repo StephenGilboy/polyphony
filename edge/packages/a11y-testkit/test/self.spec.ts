@@ -1,7 +1,8 @@
 // The testkit proves itself on fixture pages (ACC-0001 acceptance 12, and
-// security 2's "outside request"): the clean fixture yields no finding in
-// any engine, and each defect fixture yields exactly its named findings and
-// nothing else, so a false positive fails here too.
+// security 2's "outside request"): the clean fixture yields no finding from
+// any check in any engine, and each defect fixture, run through the registry
+// and the checks its defect belongs to (D-127), yields exactly its named
+// findings and nothing else from those checks.
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -59,10 +60,10 @@ test.describe("the clean fixture", () => {
 
 test.describe("each defect fixture", () => {
   for (const fx of defectSites) {
-    test(`given the "${fx.name}" fixture, when every check runs, then exactly ${fx.expect.join("; ")} is found`, async ({ browser, browserName }) => {
-      // Only the checks this fixture's expected findings come from (plus the
-      // registry, which always runs): the clean fixture above is the one that
-      // runs every check, so a false positive still fails there.
+    test(`given the "${fx.name}" fixture, when the registry and its own checks run, then exactly ${fx.expect.join("; ")} is found`, async ({ browser, browserName }) => {
+      // Only the checks this fixture's expected findings come from, plus the
+      // registry (D-127): every check is proven on its own defect here and
+      // against the clean fixture above, which runs them all.
       const families = new Set(fx.expect.map((e) => familyOf(e.slice(0, e.indexOf(":")))).filter((f): f is CheckFamily => f !== null));
       const { findings } = await checkSite(browser, fx.site, engineOf(browserName), {}, families);
       // Each finding by its page and selector, not just its name: a fixture

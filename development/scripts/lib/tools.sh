@@ -364,10 +364,10 @@ browsers_current_plan() {
 # D-127: on a pull request (GATE_A11Y_BASE set to its base commit) the
 # browser step runs only when something it can see changed: any edge code
 # (pages, views, shared packages, the testkit, the lockfile), the Node pin,
-# or the gate's own a11y plumbing. Without GATE_A11Y_BASE (main, a laptop)
+# the pinned pnpm, or the gate's own a11y plumbing. Without GATE_A11Y_BASE (main, a laptop)
 # it always runs, and so does a PR whose base can't be read (fail safe).
 # Prints why; returns 0 when needed, 1 when not.
-A11Y_SCOPE_RE='^(edge/|\.node-version$|development/scripts/check\.sh$|development/scripts/lib/tools\.sh$|development/scripts/lib/browsers\.table$|\.github/workflows/check\.yml$)'
+A11Y_SCOPE_RE='^(edge/|\.node-version$|development/scripts/check\.sh$|development/scripts/lib/tools\.sh$|development/scripts/lib/browsers\.table$|development/scripts/lib/bootstrap/|\.github/workflows/check\.yml$)'
 a11y_needed() {
     local root="$1" base="${GATE_A11Y_BASE:-}" changed hit
     [[ -n "$base" ]] || { echo "  a11y: no pull-request base, so it runs (D-127)"; return 0; }
