@@ -4,6 +4,13 @@
   "description": "One problem with an input: where it is (`path`), which rule it breaks\n(`rule`) and, for most scalar values, the first [`MAX_SAMPLE_CHARS`]\ncharacters of the offending value (`sample`).\n\nA sample is escaped to printable ASCII (`\\\"`, `\\\\` and `\\uXXXX` for\neverything else), so a newline, a bidi override or a terminal escape in the\ninput can't reach a log or a model as itself. There is no sample for\nstructure problems.",
   "type": "object",
   "properties": {
+    "hint": {
+      "description": "For a refusal a reader sees: a fixed sentence saying what to change.\nNever holds any part of the input.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "path": {
       "description": "Where the problem is, as a JSON path from `$`, e.g.\n`$.blocks[2].choices[0].label`. Keys that aren't ids are written\n`[\"…\"]`, escaped and cut to 64 characters.",
       "type": "string"
@@ -277,6 +284,161 @@
           "description": "Link text that is a bare URL or says only \"here\", \"link\", \"read more\"\nor the like, which tells a screen-reader user nothing (D-121).",
           "type": "string",
           "const": "vague_link_text"
+        },
+        {
+          "description": "Text holding `&` followed by one of HTML's legacy entity names (`&lt`, `&copy`, …), which browsers decode even without `;` (FU-214).",
+          "type": "string",
+          "const": "legacy_entity"
+        },
+        {
+          "description": "A display name holding a link or link-like token.",
+          "type": "string",
+          "const": "link_in_name"
+        },
+        {
+          "description": "A display name that equals, holds or resembles a protected name or \"a reader\".",
+          "type": "string",
+          "const": "impersonates_protected_name"
+        },
+        {
+          "description": "A Response naming a Post other than the one it was sent to.",
+          "type": "string",
+          "const": "other_post"
+        },
+        {
+          "description": "A Response naming a Prompt its Post doesn't have.",
+          "type": "string",
+          "const": "unknown_prompt"
+        },
+        {
+          "description": "A Reaction outside the closed set.",
+          "type": "string",
+          "const": "unknown_reaction"
+        },
+        {
+          "description": "A Vote naming a Poll its Post doesn't have.",
+          "type": "string",
+          "const": "unknown_poll"
+        },
+        {
+          "description": "A Vote naming a choice its Poll doesn't have.",
+          "type": "string",
+          "const": "unknown_choice"
+        },
+        {
+          "description": "The chat Subject without a chat session and IP hash, or a chat session or IP hash with another Subject.",
+          "type": "string",
+          "const": "sender_mismatch"
+        },
+        {
+          "description": "A confirmation that doesn't fit the sender: a chat sender's must be the chat send card, a verified sender's never is.",
+          "type": "string",
+          "const": "confirmation_mismatch"
+        },
+        {
+          "description": "A Dropped Response can't be featured.",
+          "type": "string",
+          "const": "dropped"
+        },
+        {
+          "description": "A Response whose sender didn't consent to featuring.",
+          "type": "string",
+          "const": "no_consent"
+        },
+        {
+          "description": "A featuring consent no person confirmed.",
+          "type": "string",
+          "const": "consent_unconfirmed"
+        },
+        {
+          "description": "A Response with nothing left to show once links are removed.",
+          "type": "string",
+          "const": "nothing_left"
+        },
+        {
+          "description": "A drop set without all of S1, S2, S3 and S10 (D-114, D-131).",
+          "type": "string",
+          "const": "drop_floor_missing"
+        },
+        {
+          "description": "A drop set holding S11, self-harm, which is always Held (D-131).",
+          "type": "string",
+          "const": "self_harm_in_drop_set"
+        },
+        {
+          "description": "Config with no protected names.",
+          "type": "string",
+          "const": "no_protected_names"
+        },
+        {
+          "description": "A protected name whose skeleton is shorter than `MIN_PROTECTED_SKELETON`.",
+          "type": "string",
+          "const": "protected_name_too_short"
+        },
+        {
+          "description": "A flood off threshold above the on threshold.",
+          "type": "string",
+          "const": "flood_thresholds_crossed"
+        },
+        {
+          "description": "A spam collect ceiling above the spam drop level.",
+          "type": "string",
+          "const": "collect_above_drop"
+        },
+        {
+          "description": "A Post index entry whose feed revision is 0 or after its revision.",
+          "type": "string",
+          "const": "feed_revision_ahead"
+        },
+        {
+          "description": "A feed time outside the version's published and updated times, or, at the version's own revision, neither of them.",
+          "type": "string",
+          "const": "feed_time_mismatch"
+        },
+        {
+          "description": "A Post version whose revision is lower than the last signed index's.",
+          "type": "string",
+          "const": "revision_went_back"
+        },
+        {
+          "description": "The Post index's generation is at its ceiling.",
+          "type": "string",
+          "const": "generation_exhausted"
+        },
+        {
+          "description": "The shell's fault: a feed entry from a newer Post index than the one passed. Reload the index and retry.",
+          "type": "string",
+          "const": "stale_index"
+        },
+        {
+          "description": "The shell's fault: a Post index at or after a feed entry's generation that can't account for it.",
+          "type": "string",
+          "const": "index_went_back"
+        },
+        {
+          "description": "The shell's fault: the feed log's last time is after now (clock skew). Retry later.",
+          "type": "string",
+          "const": "feed_tail_after_now"
+        },
+        {
+          "description": "The shell's fault: the same feed item twice in one append.",
+          "type": "string",
+          "const": "duplicate_candidate"
+        },
+        {
+          "description": "The shell's fault: fetched feed entries not strictly newest first, by seq and by feed time.",
+          "type": "string",
+          "const": "feed_unsorted"
+        },
+        {
+          "description": "The shell's fault: a fetched feed entry outside the query's range, or more entries than asked for.",
+          "type": "string",
+          "const": "feed_out_of_range"
+        },
+        {
+          "description": "The shell's fault: IP counts missing for a chat sender, or given for a verified one.",
+          "type": "string",
+          "const": "counts_mismatch"
         },
         {
           "description": "There were more problems than `MAX_PROBLEMS`.",

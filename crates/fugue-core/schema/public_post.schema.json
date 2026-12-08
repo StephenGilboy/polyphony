@@ -201,6 +201,38 @@
       "minLength": 1,
       "pattern": "^[a-z0-9][a-z0-9+#.-]{0,31}$"
     },
+    "FeaturedName": {
+      "type": "string",
+      "minLength": 1
+    },
+    "FeaturedResponse": {
+      "description": "A featured Response as readers see it. Only [`feature`] makes one.\n\nRenderers escape `name` and `text` (FU-209): they are never markup, and\nthey hold no link to make.",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "description": "The kind.",
+          "$ref": "#/$defs/ResponseKind"
+        },
+        "name": {
+          "description": "The stated name or \"a reader\".",
+          "$ref": "#/$defs/FeaturedName"
+        },
+        "text": {
+          "description": "The text with every link removed, cut to `readers.featured_max_chars`.",
+          "type": "string"
+        },
+        "words": {
+          "description": "The fixed label.",
+          "$ref": "#/$defs/ReadersWords"
+        }
+      },
+      "required": [
+        "name",
+        "kind",
+        "text",
+        "words"
+      ]
+    },
     "HttpsUrl": {
       "type": "string",
       "maxLength": 2048,
@@ -465,7 +497,7 @@
       "pattern": "^[a-z][a-z0-9_]{0,31}$"
     },
     "PublicPost": {
-      "description": "A Post as a reader sees it: its fields and Blocks. FUG-0013 adds Poll\ncounts, Reaction tallies and featured Responses.",
+      "description": "A Post as a reader sees it: its fields and Blocks, and, when there are\nany, its Poll tallies, Reaction tallies and featured Responses. Empty\nanswers add no keys.",
       "type": "object",
       "properties": {
         "blocks": {
@@ -475,9 +507,30 @@
             "$ref": "#/$defs/Block"
           }
         },
+        "featured": {
+          "description": "The featured Responses, each labelled as a reader's words.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FeaturedResponse"
+          }
+        },
+        "polls": {
+          "description": "Each Poll's tallies, verified and web apart.",
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^[a-z][a-z0-9_]{0,31}$": {
+              "$ref": "#/$defs/Tallies"
+            }
+          }
+        },
         "published": {
           "description": "When it was first published.",
           "$ref": "#/$defs/Timestamp"
+        },
+        "reactions": {
+          "description": "The Reaction tallies, verified and web apart.",
+          "$ref": "#/$defs/Tallies2"
         },
         "revision": {
           "description": "The revision.",
@@ -519,7 +572,39 @@
         "published",
         "updated",
         "revision",
-        "blocks"
+        "blocks",
+        "polls",
+        "reactions",
+        "featured"
+      ]
+    },
+    "ReadersWords": {
+      "type": "string",
+      "const": "A reader's words, shown with their consent; they keep their rights in them"
+    },
+    "ResponseKind": {
+      "description": "What kind of Response a reader sends.",
+      "oneOf": [
+        {
+          "description": "A thought about the Post.",
+          "type": "string",
+          "const": "thought"
+        },
+        {
+          "description": "A question.",
+          "type": "string",
+          "const": "question"
+        },
+        {
+          "description": "A correction.",
+          "type": "string",
+          "const": "correction"
+        },
+        {
+          "description": "Their own experience.",
+          "type": "string",
+          "const": "experience"
+        }
       ]
     },
     "Revision": {
@@ -534,6 +619,68 @@
       "maxLength": 32,
       "minLength": 1,
       "pattern": "^[a-z][a-z0-9_]{0,31}$"
+    },
+    "Tallies": {
+      "description": "Counts by value, for verified senders and for web (chat) senders apart.",
+      "type": "object",
+      "properties": {
+        "verified": {
+          "description": "From verified Subjects.",
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^[a-z][a-z0-9_]{0,31}$": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            }
+          }
+        },
+        "web": {
+          "description": "From chat and web visitors.",
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": {
+            "^[a-z][a-z0-9_]{0,31}$": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            }
+          }
+        }
+      },
+      "required": [
+        "verified",
+        "web"
+      ]
+    },
+    "Tallies2": {
+      "description": "Counts by value, for verified senders and for web (chat) senders apart.",
+      "type": "object",
+      "properties": {
+        "verified": {
+          "description": "From verified Subjects.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0
+          }
+        },
+        "web": {
+          "description": "From chat and web visitors.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0
+          }
+        }
+      },
+      "required": [
+        "verified",
+        "web"
+      ]
     },
     "TextBlock": {
       "description": "A Text Block's checked tree.",
