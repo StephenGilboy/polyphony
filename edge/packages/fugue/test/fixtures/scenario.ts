@@ -37,7 +37,10 @@ export async function scenario(): Promise<Record<string, unknown>> {
   return {
     index: index.index,
     post: v(f.acceptPost(index, "first-post", FIRST_POST)),
-    accepted,
+    // The duplicate key is an HMAC under a test key: the committed file holds
+    // only its shape (the native tests pin its value), so no key-like string
+    // is committed for the secret scan to flag.
+    accepted: { ...accepted, duplicate_key: /^[0-9a-f]{64}$/.test(accepted.duplicate_key) ? "64 hex digits" : accepted.duplicate_key },
     runModels: gate.run_models,
     decision: v(f.moderate(gate.gate, accepted.sender_key, SAFE, CONSTRUCTIVE)),
     query: { range: q.range, limit: q.limit, restarted: q.restarted },
