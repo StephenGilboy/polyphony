@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "UiResource",
+  "description": "A Motif view as resources/read returns it (MCP Apps), limited by D-63: HTML text only (no blob), no csp domains, no permissions, no domain. The checked resource Cadence passes on has the same shape with only uri, mimeType, text and _meta.ui.prefersBorder.",
+  "type": "object",
+  "properties": {
+    "_meta": {
+      "type": "object",
+      "properties": {
+        "ui": {
+          "type": "object",
+          "properties": {
+            "csp": {
+              "description": "Empty lists only: a view reaches no other origin.",
+              "type": "object",
+              "properties": {
+                "baseUriDomains": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "maxItems": 0
+                },
+                "connectDomains": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "maxItems": 0
+                },
+                "frameDomains": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "maxItems": 0
+                },
+                "resourceDomains": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "maxItems": 0
+                }
+              },
+              "additionalProperties": false
+            },
+            "permissions": {
+              "description": "Empty only: a view asks for no permission.",
+              "type": "object",
+              "properties": {},
+              "additionalProperties": false
+            },
+            "prefersBorder": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "mimeType": {
+      "description": "Exactly text/html;profile=mcp-app.",
+      "const": "text/html;profile=mcp-app"
+    },
+    "text": {
+      "description": "The view's HTML: the fixed prologue with its CSP meta tag, then content with every script and style inlined.",
+      "type": "string"
+    },
+    "uri": {
+      "$ref": "#/$defs/ViewUri"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "uri",
+    "mimeType",
+    "text"
+  ],
+  "$defs": {
+    "ViewUri": {
+      "description": "A view's URI: ui://<motif>/<view>, both parts 1 to 32 lower-case ASCII letters, digits and _, starting with a letter.",
+      "type": "string",
+      "maxLength": 70,
+      "pattern": "^ui://[a-z][a-z0-9_]{0,31}/[a-z][a-z0-9_]{0,31}$"
+    }
+  }
+}
