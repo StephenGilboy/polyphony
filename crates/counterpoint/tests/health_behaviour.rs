@@ -352,10 +352,16 @@ mod acceptance {
     fn given_slow_probes_when_fast_probes_follow_then_only_the_fast_ones_count_toward_closing() {
         let p = policy();
         let close = p.close_after_successes();
-        assert!(close >= 2, "the test needs a closing threshold of at least two");
+        assert!(
+            close >= 2,
+            "the test needs a closing threshold of at least two"
+        );
         let fast = |n: u32| vec![accepted(1_999); n as usize];
 
-        let h = fold_all(&health_in(MotifState::Degraded), &[accepted(2_000), accepted(4_999)]);
+        let h = fold_all(
+            &health_in(MotifState::Degraded),
+            &[accepted(2_000), accepted(4_999)],
+        );
         assert_eq!((h.state(), h.successes()), (MotifState::Degraded, 0));
         let h = fold_all(&h, &fast(close - 1));
         assert_eq!(h.state(), MotifState::Degraded);
