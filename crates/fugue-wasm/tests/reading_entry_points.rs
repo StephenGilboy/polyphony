@@ -229,7 +229,7 @@ mod security {
     #[test]
     fn given_page_texts_then_a_post_is_kept_only_if_it_is_the_listed_version() {
         let i = Index::new(&index_text("staging", 1, &["alpha"]), "staging");
-        let mut t = PageTexts::new(&i);
+        let mut t = page_texts(&i);
         assert_eq!(
             value(&page_texts_add_post(&mut t, "alpha", &post_text("alpha"))),
             json!(null)
@@ -262,7 +262,7 @@ mod security {
             let c = config();
             let i = Index::new(&s, &s);
             let k = IndexKeys::new(&s);
-            let mut t = PageTexts::new(&i);
+            let mut t = page_texts(&i);
             for out in [
                 split_signed_index(&s),
                 accept_signed_index(&k, &s, &s, n).status(),
@@ -370,7 +370,7 @@ mod acceptance {
     #[test]
     fn given_hits_and_texts_then_the_search_page_keeps_only_listed_versions_and_shown_notes() {
         let i = Index::new(&index_text("staging", 1, &["alpha"]), "staging");
-        let mut t = PageTexts::new(&i);
+        let mut t = page_texts(&i);
         value(&page_texts_add_post(&mut t, "alpha", &post_text("alpha")));
         let body = json!({"published": "2027-01-02T08:00:00Z",
                           "blocks": [{"kind": "text", "text": "A note."}]})
