@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Limits",
+  "description": "Every cap, for TypeScript.",
+  "type": "object",
+  "properties": {
+    "bytes": {
+      "description": "The most bytes each string argument may hold, by entry point and\nargument.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        }
+      }
+    },
+    "items": {
+      "description": "The most items each array argument may hold.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        }
+      }
+    },
+    "missing_over_cap": {
+      "description": "The arguments passed as missing when over their cap, by entry point.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  "required": [
+    "bytes",
+    "items",
+    "missing_over_cap"
+  ]
+}
