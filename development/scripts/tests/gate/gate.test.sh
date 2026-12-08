@@ -1530,6 +1530,11 @@ given_the_suites_step_when_it_runs_then_every_unit_runs_once_in_lanes_and_alone_
     suites_fixture "$ws"
     export RUNS_LOG="$SCRATCH/runs.log"
     given "suites a and b, workspace (marked alone), and a gate suite with lane scenarios s1, s2 and alone scenario s3"
+    # A df that reports 100 GB free, so the lanes aren't cut for disk here.
+    mkdir -p "$SCRATCH/bin"
+    printf '#!/bin/sh\necho "Filesystem 1024-blocks Used Available Capacity Mounted on"\necho "fake 209715200 0 104857600 0%% /"\n' >"$SCRATCH/bin/df"
+    chmod +x "$SCRATCH/bin/df"
+    export PATH="$SCRATCH/bin:$PATH"
     when "the suites step runs with 4 lanes"
     : >"$RUNS_LOG"
     out="$(cd "$ws" && GATE_LANES=4 development/scripts/check.sh --only suites 2>&1)" || { printf '%s\n' "$out" | sed 's/^/      | /'; fail "the step failed"; }

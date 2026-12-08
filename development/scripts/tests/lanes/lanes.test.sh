@@ -59,6 +59,15 @@ keyname() {
     )
 }
 
+# A df that reports 100 GB free, so a scenario that needs several lanes
+# gets them on a machine short of disk (lanes_for_disk has its own scenario).
+plenty_of_disk() {
+    mkdir -p "$SCRATCH/bin"
+    printf '#!/bin/sh\necho "Filesystem 1024-blocks Used Available Capacity Mounted on"\necho "fake 209715200 0 104857600 0%% /"\n' >"$SCRATCH/bin/df"
+    chmod +x "$SCRATCH/bin/df"
+    export PATH="$SCRATCH/bin:$PATH"
+}
+
 # Whether any process whose command line holds this pattern is alive.
 alive() { pgrep -f -- "$1" >/dev/null 2>&1; }
 
@@ -225,6 +234,7 @@ security_given_result_files_when_the_verdict_is_taken_then_a_missing_extra_or_fa
 
 given_units_that_pass_when_the_lanes_run_then_each_output_is_printed_whole_in_listed_order_with_its_time() {
     local out
+    plenty_of_disk
     given "three units; the first is the slowest, each prints three lines"
     # shellcheck disable=SC2016 # the body is the fixture's own code, expanded when it runs
     fixture first 'for i in 1 2 3; do echo "first line $i"; sleep 0.3; done'
@@ -261,6 +271,7 @@ given_a_failing_unit_among_passes_when_the_lanes_run_then_the_others_still_run_a
 
 given_GATE_LANES_1_when_the_lanes_run_then_units_run_one_after_another() {
     local out
+    plenty_of_disk
     given "three units that record when they start and end"
     local u
     for u in u1 u2 u3; do
@@ -289,6 +300,7 @@ PY
 
 given_two_units_that_finish_together_when_the_lanes_run_then_no_output_is_lost() {
     local out
+    plenty_of_disk
     given "two units that each print 3000 numbered lines at the same time"
     # shellcheck disable=SC2016 # the body is the fixture's own code, expanded when it runs
     fixture big1 'for i in $(seq 1 3000); do echo "big1 $i"; done'
