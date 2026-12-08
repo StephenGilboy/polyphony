@@ -56,6 +56,12 @@ Recorded in the plan's "Changes during build": secrets go in with `secret bulk` 
 - `deploy.md` and D-172 describe the Actions rule (and that a `workflow_dispatch` run's own staging-live doesn't count); the "inactive deployments" paragraph is gone.
 - **Bootstrap probes fail closed** (non-blocking): `probeAnswer(kind, status, message)` is pure and used by all three agent-token probes. Only a 403 whose message starts "Resource not accessible" or a 404 means "can't"; for the read probes 200 means "can"; for the write probe 2xx, 409 or 422 mean "can". A 401, any other 403 (rate limit), 429, 5xx or anything unexpected throws "couldn't check" with the reason, before any setting changes. Unit tests for the mapping and for the bootstrap stopping. `bootstrap.md` says so.
 
+### Post-approval update
+After the round-3 approval, merging `origin/main` (65c04b9: MOT-0001 Echo, FUG-0013) brought the first Worker, `edge/workers/motif-echo`. Three deploy scenarios assumed no `edge/workers/` and failed in CI ("stub fetch: unexpected GET .../polyphony-motif-echo-staging/deployments").
+- Merge: `followups.md` keeps both sides' rows in number order (FU-217 stays closed; FU-218..226 and FU-330..334 added); `decisions.md` has main's D-131/D-132 section before this PR's D-150/D-170..172.
+- **Deploy behaviour (FU-330, closed):** `development/scripts/deploy/staging-only.json` lists the Workers production never gets (`motif-echo`). `workers.mjs`'s `componentsFor`/`repoComponentsFor` drop them for production only, and the deploy names each one it skipped; the production live probe and `with-workers-dev` use the same list. A name on the list that isn't a Worker under `edge/workers/` stops the deploy (a typo can't let Echo through). Staging deploys every Worker, Echo included.
+- **Scenarios model the real repo:** a fake `pnpm` (the guard's `pnpm exec wrangler`) records each call. New scenario: Echo, absent on staging, is deployed once through the guard from `edge/`, `--env staging`, tagged with the commit. "Nothing changed" now has Echo live with the commit's tag and checks it is skipped. Production checks Echo is skipped, no `wrangler` runs and no Workers API is read. The empty-`edge/workers/` acceptance scenario runs `staging.sh` from a scratch copy of the working tree without `edge/workers/` (and an empty list), so it still tests the empty tree end to end. Unit tests: staging/production lists, refusal of an unknown or malformed entry, the repo's own list, and the production lines.
+
 ## New dependencies
 None. Node built-ins only (crypto, child_process, fetch); `gh` on Stephen's machine only.
 
@@ -67,6 +73,8 @@ None. Node built-ins only (crypto, child_process, fetch); `gh` on Stephen's mach
 - FU-270: Worker stories add generated-secret rows; the Owner sign-in story puts production's TOTP; the first Worker proves the guard calls with real `wrangler`.
 - FU-271: Stephen decides on required code-owner review; stories extend D-171's state list.
 - FU-272: state passphrase rotation, and staging's derived TOTP with it (OPS-0007).
+- Closed after approval: FU-330 (production skips the staging-only Workers; see "Post-approval update").
+
 - Not closed here: FU-132 (live, first approved run), FU-153, FU-291 (PLAT-0006's, not on `main` yet; `settings.json` already declares `POLYPHONY_UPSTREAM_OWNER_NAMES`).
 
 ## Surprises

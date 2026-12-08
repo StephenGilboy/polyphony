@@ -470,6 +470,17 @@ security_given_a_tampered_tool_checksum_when_fetching_then_the_tool_is_refused()
 
 # -------------------------------------------------------------- acceptance
 
+given_the_committed_ci_workflow_then_it_runs_the_gate_on_pull_requests_and_main_on_a_pinned_hosted_runner() {
+    local wf="$ROOT/.github/workflows/check.yml"
+    given "the committed .github/workflows/check.yml"
+    [[ -f "$wf" ]] || fail "check.yml missing"
+    then_ "it triggers on pull_request and on push to main only; a gate job and an a11y job (FU-217) each fetch, then run offline, and the required check job passes only when both succeeded"
+    node "$ROOT/development/scripts/lib/workflow-policy.mjs" --dump "$wf" >"$SCRATCH/wf.json" || fail "policy reader rejected check.yml"
+    (cd "$ROOT" && development/scripts/check.sh --list) >"$SCRATCH/steps.txt"
+    node -e '
+      const w=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));
+      const all=require("fs").readFileSync(process.argv[2],"utf8").trim().split("\n");
+
 # check_ci_workflow <check.yml>: fails, saying why, unless the file has the
 # required shape: triggers, the gate and a11y jobs (each fetches, then runs
 # its steps with no network), the fan-in check job, and no cache anywhere
@@ -493,6 +504,23 @@ check_ci_workflow() {
       if(br.length!==1||br[0]!=="main") fail("push branches: "+JSON.stringify(br));
       if(Object.keys(w.jobs).sort().join(",")!=="a11y,check,gate") fail("jobs: "+Object.keys(w.jobs));
       const runOf=(s)=>String((s&&s.run)||"").trim();
+      const offlineOnly=(j)=>{
+        if(j["runs-on"]!=="ubuntu-24.04") fail("runs-on: "+j["runs-on"]);
+        const steps=j.steps, last=steps[steps.length-1];
+        const m=/^unshare -rn development\/scripts\/check\.sh((?: --only [a-z0-9-]+)+)$/.exec(runOf(last));
+        if(!m) fail("last step must run gate steps with no network: "+runOf(last));
+        const iFetch=steps.findIndex(s=>runOf(s)==="development/scripts/check.sh --only pins --only fetch --only tools");
+        if(iFetch<0||iFetch!==steps.length-2) fail("the fetch step must come just before the offline steps");
+        const co=steps.find(s=>String(s.uses||"").startsWith("actions/checkout@"));
+        if(!co||String(co.with&&co.with["fetch-depth"])!=="0") fail("checkout must have fetch-depth: 0");
+        const iSys=steps.findIndex(s=>/apparmor_restrict_unprivileged_userns=0/.test(runOf(s)));
+        if(iSys<0||iSys>iFetch) fail("the userns sysctl step must come before the gate");
+        return m[1].trim().split(/\s*--only\s+/).filter(Boolean);
+      };
+      const gate=offlineOnly(w.jobs.gate), a11y=offlineOnly(w.jobs.a11y);
+      if(a11y.join(",")!=="a11y") fail("the a11y job runs only a11y offline: "+a11y);
+      const want=all.filter(s=>!["pins","fetch","tools","a11y"].includes(s));
+
       const onlyList=(run,prefix)=>{
         const m=new RegExp("^"+prefix+"development/scripts/check\\.sh((?: --only [a-z0-9-]+)+)$").exec(run);
         return m?m[1].trim().split(/\s*--only\s+/).filter(Boolean):null;
@@ -535,6 +563,8 @@ check_ci_workflow() {
       if(String(c.if).trim()!=="always()") fail("check must run even when a needed job fails, so it can fail: if "+c.if);
       const text=JSON.stringify(c.steps);
       if(!/needs\.gate\.result/.test(text)||!/needs\.a11y\.result/.test(text)) fail("check must read both results");
+    ' "$SCRATCH/wf.json" "$SCRATCH/steps.txt" || fail "check.yml is not as required"
+
     ' "$SCRATCH/wf.json" "$SCRATCH/steps.txt" "$SCRATCH/after.txt"
 }
 
@@ -843,6 +873,13 @@ given_the_fetched_gate_when_the_network_is_gone_then_every_later_step_still_pass
     else
         (cd "$ROOT" && development/scripts/check.sh --only pins --only fetch --only tools --only browsers) >/dev/null || fail "fetch failed"
     fi
+    when "every step after fetch runs inside a namespace with no network, with nothing pre-set by this test"
+    # Inside the gate's own suites, a11y is left out: the outer gate (and CI's
+    # a11y job) already ran it offline, and running it twice cost CI ~7 min (FU-217).
+    local skip='pins|fetch|tools|suites'
+    [[ "${GATE_IN_SUITES:-}" == 1 ]] && skip="$skip|a11y"
+    steps="$(cd "$ROOT" && development/scripts/check.sh --list | grep -vxE "$skip" | sed 's/^/--only /' | tr '\n' ' ')"
+
     # Every step the network steps leave, but pins (CI runs it with the
     # fetch) and suites (this is in it); derived, so a new network step needs
     # no edit here.
@@ -874,6 +911,17 @@ given_the_fetched_gate_when_the_network_is_gone_then_every_later_step_still_pass
     # shellcheck disable=SC2086 # word-splitting the --only list is intended
     (cd "$ROOT" && env -u CARGO_NET_OFFLINE -u GATE_OFFLINE_PASSED -u GATE_OFFLINE_ROOT unshare -rn development/scripts/check.sh $steps) ||
         fail "a step needed the network"
+    if [[ "${GATE_IN_SUITES:-}" == 1 ]]; then
+        then_ "a11y was not run again inside the suites step"
+        if grep -q -- "--only a11y" <<<"$steps"; then fail "a11y ran twice: $steps"; fi
+        return 0
+    fi
+    then_ "the a11y step ran among them and left nothing untracked in the testkit package (its outputs go under target/a11y)"
+    grep -q -- "--only a11y" <<<"$steps" || fail "the a11y step was not among the offline steps: $steps"
+    local stray
+    stray="$(cd "$ROOT" && git status --porcelain --untracked-files=all -- edge/packages/a11y-testkit | grep '^??' || true)"
+    [[ -z "$stray" ]] || fail "the a11y step left untracked files in the package: $stray"
+
     if grep -qx a11y <<<"$missing"; then
         then_ "the a11y step ran among them and left nothing untracked in the testkit package (its outputs go under target/a11y)"
         local stray

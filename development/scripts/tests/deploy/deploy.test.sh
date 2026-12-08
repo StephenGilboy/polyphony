@@ -141,6 +141,45 @@ no_sentinel_in_files() {
 
 run() { "$@" 2>&1; }
 
+# A fake pnpm on PATH for the wrangler guard (which runs `pnpm exec wrangler`
+# from edge/): it appends its working directory and argv, one call per line,
+# to $FAKE_PNPM_LOG, and answers `secret list` with no secrets. The deploy
+# scenarios run against the repo's real edge/workers/ (MOT-0001's Echo).
+FAKEBIN="$ROOT/target/deploy-test-bin.$RUN_ID"
+mkdir -p "$FAKEBIN"
+trap 'rm -rf "$SCRATCH" "$FAKEBIN"' EXIT
+cat >"$FAKEBIN/pnpm" <<'SH'
+#!/usr/bin/env bash
+printf 'cwd=%s argv=%s\n' "$PWD" "$*" >>"$FAKE_PNPM_LOG"
+[[ " $* " == *" secret list "* ]] && printf '[]\n'
+exit 0
+SH
+chmod +x "$FAKEBIN/pnpm"
+use_fake_pnpm() {
+    export PATH="$FAKEBIN:$PATH" FAKE_PNPM_LOG="$SCRATCH/pnpm.log"
+    : >"$FAKE_PNPM_LOG"
+}
+
+# Echo's staging Worker on the stub API: absent (404, the first deploy) or
+# live with a version tagged <sha>.
+CF_SCRIPTS='/accounts/[^/]+/workers/scripts'
+echo_absent() { printf '{"url":"%s/polyphony-motif-echo-staging/deployments$","status":404,"body":{"success":false}}' "$CF_SCRIPTS"; }
+echo_live() {
+    printf '{"url":"%s/polyphony-motif-echo-staging/deployments$","body":{"success":true,"result":{"deployments":[{"versions":[{"version_id":"v-echo","percentage":100}]}]}}},
+      {"url":"%s/polyphony-motif-echo-staging/versions/v-echo$","body":{"success":true,"result":{"metadata":{"annotations":{"workers/tag":"%s"}}}}}' "$CF_SCRIPTS" "$CF_SCRIPTS" "$1"
+}
+
+# repo_without_workers: a copy of this working tree without edge/workers/ and
+# with an empty staging-only list (the state before the first Worker), for the
+# empty-tree acceptance scenario; prints its root. Nothing in it is pushed.
+repo_without_workers() {
+    local copy="$SCRATCH/repo"
+    mkdir -p "$copy"
+    (cd "$ROOT" && git ls-files -z --cached --others --exclude-standard --deduplicate | grep -zv '^edge/workers/' | while IFS= read -r -d '' f; do [[ -e "$f" ]] && printf '%s\0' "$f"; done | tar -cf - --null -T -) | tar -xf - -C "$copy"
+    printf '{\n  "workers": []\n}\n' >"$copy/development/scripts/deploy/staging-only.json"
+    printf '%s\n' "$copy"
+}
+
 # ---------------------------------------------------------------- security
 
 security_given_the_staging_live_job_then_it_reads_the_ci_pair_from_state_with_no_api_token() {
@@ -304,6 +343,15 @@ given_the_unit_checks_when_they_run_then_they_pass() {
 }
 
 given_a_merge_to_main_when_the_staging_job_runs_then_it_applies_staging_and_says_there_are_no_workers() {
+    local out repo
+    given "the staging job, a staging plan with a change, and no edge/workers/ (a copy of the repo without it)"
+    job_env staging
+    use_fake_pnpm
+    repo="$(repo_without_workers)"
+    [[ ! -e "$repo/edge/workers" ]] || fail "the copy has edge/workers/"
+    when "staging.sh runs"
+    out="$(run "$repo/development/scripts/deploy/staging.sh")" || { show "$out"; fail "it failed"; }
+
     local out
     given "the staging job, a staging plan with a change, and no edge/workers/"
     job_env staging
@@ -314,9 +362,37 @@ given_a_merge_to_main_when_the_staging_job_runs_then_it_applies_staging_and_says
     grep -q '^apply root=staging' "$STUB_LOG" || fail "staging not applied"
     if grep -Eq 'root=(production|shared)' "$STUB_LOG"; then fail "another root ran"; fi
     grep -q 'no Workers under edge/workers/: nothing to deploy' <<<"$out" || { show "$out"; fail "doesn't say so"; }
+    [[ ! -s "$FAKE_PNPM_LOG" ]] || { show "$(cat "$FAKE_PNPM_LOG")"; fail "wrangler ran"; }
+    if grep -q '/workers/' "$STUB_API_LOG"; then show "$(cat "$STUB_API_LOG")"; fail "the Workers API was read"; fi
+
     no_sentinel "$out"
     no_sentinel_in_files
 }
+
+given_echo_on_main_when_the_staging_job_runs_then_it_deploys_echo_through_the_guard_tagged_with_the_commit() {
+    local out
+    given "the repo's edge/workers/ (Echo, not yet on staging) and a staging plan with a change"
+    job_env staging
+    use_fake_pnpm
+    api "[$(echo_absent),$PAGE_RULES]"
+    when "staging.sh runs"
+    out="$(run "$DEPLOY/staging.sh")" || { show "$out"; fail "it failed"; }
+    then_ "it applies staging, then deploys Echo once through the guard (pnpm from edge/, --env staging, tagged with this commit)"
+    grep -q '^apply root=staging' "$STUB_LOG" || fail "staging not applied"
+    [[ "$(grep -c . "$FAKE_PNPM_LOG")" == 1 ]] || { show "$(cat "$FAKE_PNPM_LOG")"; fail "expected one wrangler call"; }
+    grep -Eq "^cwd=$ROOT/edge argv=exec wrangler deploy .*--env staging .*--tag $SHA_NEW" "$FAKE_PNPM_LOG" || { show "$(cat "$FAKE_PNPM_LOG")"; fail "not the guarded, tagged staging deploy"; }
+    grep -q "motif-echo: deployed ${SHA_NEW:0:12}" <<<"$out" || { show "$out"; fail "doesn't say so"; }
+    grep -q 'staging: done' <<<"$out" || { show "$out"; fail "no done line"; }
+    no_sentinel "$out" "$(cat "$FAKE_PNPM_LOG")"
+    no_sentinel_in_files
+}
+
+given_nothing_changed_when_the_staging_job_runs_then_it_changes_nothing_and_says_so() {
+    local out
+    given "a staging plan with no changes and Echo live on staging with this commit's tag"
+    job_env staging
+    use_fake_pnpm
+    api "[$(echo_live "$SHA_NEW"),$PAGE_RULES]"
 
 given_nothing_changed_when_the_staging_job_runs_then_it_changes_nothing_and_says_so() {
     local out
@@ -326,6 +402,12 @@ given_nothing_changed_when_the_staging_job_runs_then_it_changes_nothing_and_says
     plan_json "$STUB_DIR/staging.plan.json" staging "[]"
     when "staging.sh runs"
     out="$(run "$DEPLOY/staging.sh")" || { show "$out"; fail "it failed"; }
+    then_ "it skips Echo, deploys nothing and says nothing changed"
+    grep -q 'staging: nothing changed' <<<"$out" || { show "$out"; fail "doesn't say so"; }
+    grep -q "motif-echo: live version already tagged ${SHA_NEW:0:12}; skipped" <<<"$out" || { show "$out"; fail "Echo not skipped"; }
+    if grep -q '^apply ' "$STUB_LOG"; then fail "something was applied"; fi
+    if grep -q ' deploy ' "$FAKE_PNPM_LOG"; then show "$(cat "$FAKE_PNPM_LOG")"; fail "a Worker was deployed"; fi
+
     then_ "it says nothing changed"
     grep -q 'staging: nothing changed' <<<"$out" || { show "$out"; fail "doesn't say so"; }
     if grep -q '^apply ' "$STUB_LOG"; then fail "something was applied"; fi
@@ -338,6 +420,10 @@ given_the_plan_stephen_saw_when_production_runs_then_it_applies_shared_then_prod
     api "$(gh_routes)"
     run "$DEPLOY/production-plan.sh" >/dev/null || fail "production-plan failed"
     digest="$(sed -n 's/^digest=//p' "$GITHUB_OUTPUT")"
+    given "the approved production job, whose plan now also reports refresh-only drift, and the repo's edge/workers/ (only Echo, staging-only)"
+    job_env production
+    use_fake_pnpm
+
     given "the approved production job, whose plan now also reports refresh-only drift"
     job_env production
     api "$(gh_routes)"
@@ -345,6 +431,14 @@ given_the_plan_stephen_saw_when_production_runs_then_it_applies_shared_then_prod
     export EXPECTED_DIGEST="$digest"
     when "production.sh runs"
     out="$(run "$DEPLOY/production.sh")" || { show "$out"; fail "it failed"; }
+    then_ "it applies shared, then production, never deploys Echo (FU-330) and smoke-checks nothing"
+    [[ "$(grep '^apply ' "$STUB_LOG" | sed 's/.*root=\([a-z]*\).*/\1/' | tr '\n' ' ')" == "shared production " ]] || { show "$(cat "$STUB_LOG")"; fail "wrong apply order"; }
+    grep -q 'motif-echo: staging-only (FU-330); not deployed to production' <<<"$out" || { show "$out"; fail "Echo's skip line missing"; }
+    grep -q 'no other Workers: nothing to deploy to production' <<<"$out" || { show "$out"; fail "workers line missing"; }
+    grep -q 'no Workers: nothing to smoke-check' <<<"$out" || { show "$out"; fail "smoke line missing"; }
+    [[ ! -s "$FAKE_PNPM_LOG" ]] || { show "$(cat "$FAKE_PNPM_LOG")"; fail "wrangler ran in production"; }
+    if grep -q '/workers/' "$STUB_API_LOG"; then show "$(cat "$STUB_API_LOG")"; fail "production read the Workers API"; fi
+
     then_ "it applies shared, then production, deploys nothing (no Workers) and smoke-checks nothing"
     [[ "$(grep '^apply ' "$STUB_LOG" | sed 's/.*root=\([a-z]*\).*/\1/' | tr '\n' ' ')" == "shared production " ]] || { show "$(cat "$STUB_LOG")"; fail "wrong apply order"; }
     grep -q 'no Workers under edge/workers/: nothing to deploy' <<<"$out" || { show "$out"; fail "workers line missing"; }
@@ -384,6 +478,8 @@ scenarios=(
     security_given_a_multi_line_secret_then_every_line_is_masked_before_anything_else_runs
     given_the_unit_checks_when_they_run_then_they_pass
     given_a_merge_to_main_when_the_staging_job_runs_then_it_applies_staging_and_says_there_are_no_workers
+    given_echo_on_main_when_the_staging_job_runs_then_it_deploys_echo_through_the_guard_tagged_with_the_commit
+
     given_nothing_changed_when_the_staging_job_runs_then_it_changes_nothing_and_says_so
     given_the_plan_stephen_saw_when_production_runs_then_it_applies_shared_then_production_even_with_refresh_only_drift
     given_the_live_check_hook_on_staging_when_access_admits_only_the_ci_token_then_it_passes_and_otherwise_fails

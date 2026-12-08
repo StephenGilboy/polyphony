@@ -860,6 +860,7 @@ The weekly drift check fails if the settings change: the reviewers, admin bypass
 *Why:* D-20 says only Stephen approves going live. While agents hold his login, that rests on instructions alone.
 *Alternatives:* (b) only a narrower token for agent sessions under Stephen's login (folded into the token scope above); (c) the fallback alone.
 
+
 ## 2026-12-07 CI time
 
 ### D-205 The gate restores no cache [PROPOSED 2026-12-07; written by PLAT-0008]

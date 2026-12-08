@@ -5,6 +5,9 @@
 //               refused by Access without CI's service token (401, 403, or a
 //               redirect to the Access team domain) and is not refused by
 //               Access with it.
+//   production: each Worker production gets (not the staging-only ones,
+//               FU-330) answers below 500 on its routes without any
+
 //   production: each deployed Worker's routes answer below 500 without any
 //               credential, and its workers.dev host doesn't answer; with no
 //               Workers it does nothing and says so.
@@ -13,6 +16,11 @@
 // Environment: POLYPHONY_STAGING_HOST, CF_ACCESS_CLIENT_ID and
 // CF_ACCESS_CLIENT_SECRET (staging); POLYPHONY_PRODUCTION_HOST and, when
 // there are Workers, POLYPHONY_WORKERS_DEV_SUBDOMAIN (production).
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { ROUTE_TABLE, workerName } from "../../../edge/packages/testkit/src/environments.ts";
+import { repoComponentsFor } from "../../scripts/deploy/lib/workers.mjs";
+
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ROUTE_TABLE, workerName } from "../../../edge/packages/testkit/src/environments.ts";
@@ -98,6 +106,8 @@ async function main(env) {
   if (env === "staging") {
     r = await runStaging({ host: process.env.POLYPHONY_STAGING_HOST, clientId: process.env.CF_ACCESS_CLIENT_ID, clientSecret: process.env.CF_ACCESS_CLIENT_SECRET });
   } else if (env === "production") {
+    r = await runProduction({ host: process.env.POLYPHONY_PRODUCTION_HOST, components: repoComponentsFor(REPO, "production").components, workersDev: process.env.POLYPHONY_WORKERS_DEV_SUBDOMAIN });
+
     r = await runProduction({ host: process.env.POLYPHONY_PRODUCTION_HOST, components: listComponents(join(REPO, "edge/workers")), workersDev: process.env.POLYPHONY_WORKERS_DEV_SUBDOMAIN });
   } else {
     console.error("usage: probe.mjs <staging|production>");
