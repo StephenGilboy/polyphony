@@ -27,7 +27,7 @@ The hosts and the Owner's identity (built: INFRA-0003). Committed routes hold `{
 
 OpenTofu takes its hosts from the same variables: `infra-plan.sh` sets `TF_VAR_host` (and staging's `TF_VAR_production_host`) from `POLYPHONY_<ENV>_HOST` and refuses a `TF_VAR_host` set any other way (PLAT-0006). No `terraform.tfvars` names a host.
 
-The repository variable `POLYPHONY_UPSTREAM_OWNER_NAMES` is the upstream project's, not yours to copy: it holds the upstream Owner's name, one part per line, so the gate's `owner-name` step can keep that name out of `crates/` and `edge/`. In your copy, set it to your own name's parts if you want the same check, or leave it unset (the step then says it was skipped; set it, or the check fails on pushes to `main` and same-repository pull requests).
+The repository variable `POLYPHONY_UPSTREAM_OWNER_NAMES` is the upstream project's, not yours to copy: it holds the upstream Owner's name, one part per line, so the gate's `owner-name` step can keep that name out of `crates/` and `edge/`. In your copy, set it to your own name's parts. If you leave it unset, the `owner-name` step fails your own pushes to `main` and your same-repository pull requests, because CI requires the check there; it reports itself skipped only on fork and Dependabot pull requests and on local runs.
 
 ## Secrets
 

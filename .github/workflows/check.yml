@@ -4,7 +4,9 @@
 # namespace with no network, which proves the gate offline. The a11y step
 # runs in its own job, in parallel (FU-217); the gate job runs every other
 # offline step (gate.test.sh checks the two lists cover check.sh's steps).
-# The required check is the check job, which passes only when both passed.
+# Only the a11y job fetches the browsers (PLAT-0008). No cache is restored
+# (D-205). The required check is the check job, which passes only when both
+# passed.
 # Fork pull requests get no secrets under pull_request (D-15).
 name: check
 
@@ -68,10 +70,10 @@ jobs:
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       # On a pull request, the browsers are fetched and run only when edge
       # code or the a11y plumbing changed (D-127); on main, always.
-      - name: Gate, network steps (pins, fetch, tools)
+      - name: Gate, network steps (pins, fetch, tools, browsers)
         env:
           GATE_A11Y_BASE: ${{ github.event.pull_request.base.sha }}
-        run: development/scripts/check.sh --only pins --only fetch --only tools
+        run: development/scripts/check.sh --only pins --only fetch --only tools --only browsers
       - name: Gate, a11y with no network at all
         env:
           GATE_A11Y_BASE: ${{ github.event.pull_request.base.sha }}
