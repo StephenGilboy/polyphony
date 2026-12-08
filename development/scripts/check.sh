@@ -30,8 +30,6 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT"
 # shellcheck source=development/scripts/lib/tools.sh
 source "$ROOT/development/scripts/lib/tools.sh"
-# shellcheck source=development/scripts/lib/lanes.sh
-source "$ROOT/development/scripts/lib/lanes.sh"
 
 STEPS=(pins fetch tools browsers backlog fmt clippy test doc wasm32 edge-wasm edge-scripts edge-typecheck edge-gen edge-lint edge-test a11y workflows shellcheck infra secrets suites)
 FAST_SKIPS=(doc wasm32)
@@ -578,6 +576,10 @@ repo_unchanged() {
 
 step_suites() {
     local units kind u lane=() alone=() work before expected bad=0 timeout
+    # Sourced here, not at the top: suites that copy only check.sh and
+    # tools.sh (infra.test.sh's shellcheck scenario) still run other steps.
+    # shellcheck source=development/scripts/lib/lanes.sh
+    source "$ROOT/development/scripts/lib/lanes.sh"
     timeout="${GATE_UNIT_TIMEOUT:-1200}"
     lanes_posint GATE_UNIT_TIMEOUT "$timeout" || return 1
     units="$(suite_units)" || { echo "could not list the suites' units"; return 1; }
