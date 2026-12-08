@@ -333,6 +333,14 @@ step_edge_lint() {
     local rel=()
     for f in "${files[@]}"; do rel+=("${f#edge/}"); done
     (cd "$ROOT/edge" && pnpm exec oxlint --config .oxlintrc.json --deny-warnings --no-ignore "${rel[@]}") || bad=1
+    # FU-006 (MOT-0001): every Worker's domain imports as they really resolve,
+    # at runtime (wrangler's production bundle, offline, no credentials) and
+    # as types (TypeScript's resolution). Needs edge-wasm's output.
+    local workers=() w
+    for w in "$ROOT"/edge/workers/*/; do [[ -f "$w/wrangler.jsonc" ]] && workers+=("${w%/}"); done
+    if ((${#workers[@]} > 0)); then
+        node "$ROOT/development/scripts/edge/domain-imports.mjs" "$ROOT/edge" "${workers[@]}" || bad=1
+    fi
     return "$bad"
 }
 

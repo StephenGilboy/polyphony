@@ -172,6 +172,7 @@ pub(crate) fn read(bytes: &[u8], max_bytes: usize) -> Result<J, Vec<FugueError>>
             path: "$".to_owned(),
             rule: Rule::MalformedJson,
             sample: Some(format!("line {} column {}", e.line(), e.column())),
+            hint: None,
         }]
     })?;
     let mut problems = Problems::new();
