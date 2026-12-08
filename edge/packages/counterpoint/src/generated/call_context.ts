@@ -19,7 +19,8 @@ export interface CallContext {
    */
   request: string;
   /**
-   * Who the token acts for.
+   * Who the token acts for: always a SubjectId; `chat` is refused here
+   * (D-198).
    */
   subject: string;
   /**

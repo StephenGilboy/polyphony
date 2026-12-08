@@ -10,7 +10,8 @@ use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::{Deserialize, Serialize};
 
 use crate::error::CounterpointError;
-use crate::ids::{GrantId, MotifId, RequestId, SubjectId};
+use crate::ids::{GrantId, MotifId, RequestId, Subject};
+use crate::policy::check_held_scopes;
 use crate::scope::ScopeSet;
 use crate::signing::wire_len_for_payload;
 
@@ -163,8 +164,8 @@ pub struct ClaimsFields {
     pub issuer: Issuer,
     /// The Motif the claims are meant for.
     pub audience: MotifId,
-    /// Who the call is for.
-    pub subject: SubjectId,
+    /// Who the call is for: a verified Subject or the chat Subject (D-198).
+    pub subject: Subject,
     /// The Grant the call is made under.
     pub grant: GrantId,
     /// The Scopes, all of the audience Motif.
@@ -189,7 +190,7 @@ pub struct ClaimsFields {
 pub struct ScopeClaims {
     issuer: Issuer,
     audience: MotifId,
-    subject: SubjectId,
+    subject: Subject,
     grant: GrantId,
     scopes: ScopeSet,
     issued_at: UnixSeconds,
@@ -206,6 +207,8 @@ impl ScopeClaims {
     /// - a lifetime over [`ScopeClaims::MAX_LIFETIME_SECS`] (`LifetimeTooLong`);
     /// - an empty Scope set (`NoScopes`);
     /// - a Scope of another Motif than `audience` (`ScopeOutsideAudience`);
+    /// - for the chat Subject, a Scope beyond the Public scope set
+    ///   (`ScopesNotGrantable`, naming the first, D-198);
     /// - claims whose signed form with the longest key id would be over
     ///   [`MAX_SIGNED_CLAIMS_BYTES`] (`ClaimsTooLarge`).
     pub fn new(fields: ClaimsFields) -> Result<Self, CounterpointError> {
@@ -230,6 +233,11 @@ impl ScopeClaims {
         }
         if let Some(outside) = scopes.iter().find(|s| s.motif() != &audience) {
             return Err(CounterpointError::ScopeOutsideAudience(outside.clone()));
+        }
+        // D-198: the chat Subject holds Public scopes at most, here too, so
+        // claims that are signed and verified can't carry more.
+        if subject.is_chat() {
+            check_held_scopes(&scopes, &subject, None)?;
         }
         let claims = Self {
             issuer,
@@ -258,8 +266,8 @@ impl ScopeClaims {
         &self.audience
     }
 
-    /// Who the call is for.
-    pub fn subject(&self) -> &SubjectId {
+    /// Who the call is for: a verified Subject or the chat Subject (D-198).
+    pub fn subject(&self) -> &Subject {
         &self.subject
     }
 
@@ -329,7 +337,7 @@ pub(crate) struct RawScopeClaims {
     #[schemars(with = "ScopeSet")]
     scopes: Vec<String>,
     /// Who the call is for.
-    #[schemars(with = "SubjectId")]
+    #[schemars(with = "Subject")]
     subject: String,
 }
 
@@ -360,7 +368,7 @@ impl TryFrom<RawScopeClaims> for ScopeClaims {
         Self::new(ClaimsFields {
             issuer: Issuer::try_from(raw.issuer)?,
             audience: MotifId::try_from(raw.audience)?,
-            subject: SubjectId::try_from(raw.subject)?,
+            subject: Subject::try_from(raw.subject)?,
             grant: GrantId::try_from(raw.grant)?,
             scopes: ScopeSet::try_from(raw.scopes)?,
             issued_at: UnixSeconds::try_from(raw.issued_at)?,

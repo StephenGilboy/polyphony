@@ -5,6 +5,7 @@ export type Scope = string;
  * The Scopes: at least one, sorted ascending, each once.
  */
 export type ScopeSet = Scope[];
+export type SubjectId = string;
 
 /**
  * Scope claims: what Cadence vouches for when it calls a Motif's Tool.
@@ -40,5 +41,5 @@ export interface ScopeClaims {
   /**
    * Who the call is for.
    */
-  subject: string;
+  subject: SubjectId | "chat";
 }
