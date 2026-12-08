@@ -27,10 +27,12 @@ export const SR_HELP = "development/backlog/stories/ACC-0003-real-screen-readers
 const WALK_WORDS: Readonly<Record<Walk, string>> = { headings: "heading walk", landmarks: "landmark walk", tab: "Tab walk" };
 const LABELS: Readonly<Record<ReaderId, string>> = { voiceover: "VoiceOver", nvda: "NVDA", virtual: "the virtual reader" };
 
-/** Case folded, punctuation a reader adds removed, whitespace collapsed. */
+/** Case folded, punctuation a reader adds removed, whitespace collapsed; "@" and a dot inside a word as a reader says them ("at", "dot"). */
 export function fold(text: string): string {
   return text
     .toLowerCase()
+    .replace(/@/g, " at ")
+    .replace(/([a-z0-9])\.(?=[a-z0-9])/g, "$1 dot ")
     .replace(/[‘’]/g, "'")
     .replace(/[.,:;!?"()[\]{}“”…]/g, " ")
     .replace(/\s+/g, " ")
@@ -73,10 +75,11 @@ const describeStop = (s: Stop) => `${s.role}${s.level !== undefined ? ` level ${
  * Compares the phrases a walk heard with the stops expected, in order.
  * `arrival` is what the reader said on reaching the page: it counts for a
  * stop it matches and is ignored otherwise (the walk may start inside the
- * first stop). Findings: sr:missing-stop, sr:extra-stop, sr:order, sr:role,
+ * first stop); `startsInFirst` says the page has nothing before the first
+ * stop, so arriving is reaching it. Findings: sr:missing-stop, sr:extra-stop, sr:order, sr:role,
  * sr:name, each with the reader, the walk, the index and the phrase heard.
  */
-export function compareStops(expected: readonly Stop[], heard: readonly string[], vocab: Vocab, where: WalkWhere, opts: { arrival?: string } = {}): Finding[] {
+export function compareStops(expected: readonly Stop[], heard: readonly string[], vocab: Vocab, where: WalkWhere, opts: { arrival?: string; startsInFirst?: boolean } = {}): Finding[] {
   const phrases = heard.filter((p) => !isEnd(p, vocab) && !vocab.notStops.some((re) => re.test(fold(p))));
   const assigned: (number | null)[] = phrases.map(() => null);
   const taken = new Set<number>();
@@ -127,6 +130,9 @@ export function compareStops(expected: readonly Stop[], heard: readonly string[]
     out.push({ index: j, f: finding(where, "extra-stop", j, `heard "${p}", which is no stop the page declares`) });
   });
   for (const k of expected.keys()) {
+    // Nothing on the page comes before the first stop, so the walk may start
+    // inside it, where "next" can't reach it: arriving is reaching it.
+    if (k === 0 && opts.startsInFirst) continue;
     if (!taken.has(k)) out.push({ index: k, f: finding(where, "missing-stop", k, `${describeStop(expected[k] as Stop)} was never heard (heard: ${phrases.map((p) => `"${p}"`).join(", ") || "nothing"})`) });
   }
   return out.sort((a, b) => a.index - b.index).map((x) => x.f);

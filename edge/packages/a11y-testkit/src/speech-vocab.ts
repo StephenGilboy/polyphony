@@ -69,7 +69,10 @@ export const VOCAB: Readonly<Record<ReaderId, Vocab>> = {
       group: ["grouping", "group"],
     },
     end: [/^$/, /^no (next|previous) (heading|landmark)\b/],
-    notStops: [],
+    // NVDA's landmark key stops on every <form>, named or not, and calls an
+    // unnamed one a "section" with its first field's label; HTML-AAM makes a
+    // form a landmark only when it has a name, as the tree has it.
+    notStops: [/^section\b/],
     noise: [/\bclickable\b/gi],
   },
   virtual: {

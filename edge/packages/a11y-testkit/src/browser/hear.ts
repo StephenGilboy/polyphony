@@ -14,6 +14,7 @@ import { checkStream, type Heard } from "../stream.ts";
 import type { TranscriptStep } from "../transcript.ts";
 import * as inpage from "./inpage.ts";
 import { virtualReader, type Listener, type ReaderDriver } from "./reader.ts";
+import { ReaderOutside } from "./retry.ts";
 import { modeLabel, openSample, type Engine, type Mode, type Opened } from "./run.ts";
 import { renderSamples, type ChatCase, type FormCase, type RenderedSample, type Site } from "./site.ts";
 import { recordChat } from "./sound.ts";
@@ -88,11 +89,49 @@ export async function tabStops(page: Page): Promise<Stop[]> {
 
 const WALK_TITLE: Readonly<Record<Walk, string>> = { headings: "heading walk", landmarks: "landmark walk", tab: "Tab walk" };
 
-/** Whether focus is on one of the page's stops (-1 when it left the page or sits elsewhere). */
-async function stopIndex(page: Page): Promise<number> {
-  if (!(await page.evaluate(() => document.hasFocus()).catch(() => false))) return -1;
-  return page.evaluate(inpage.activeStop).catch(() => -1);
+/** Where focus is: on stop i, "page" (elsewhere in the page), or "left" (the browser's own controls, or back on the body). */
+async function focusAt(page: Page): Promise<number | "page" | "left"> {
+  const where = await page
+    .evaluate(() => {
+      if (!document.hasFocus() || !document.activeElement || document.activeElement === document.body) return "left";
+      return "page";
+    })
+    .catch(() => "left" as const);
+  if (where === "left") return "left";
+  const i = await page.evaluate(inpage.activeStop).catch(() => -1);
+  return i >= 0 ? i : "page";
 }
+
+/**
+ * Makes the next Tab start from the top of the page: focus on the body (with
+ * tabindex -1, which adds no stop), no selection. A reader's own cursor (NVDA
+ * after Control+Home, VoiceOver after reaching the content) otherwise leaves
+ * the browser's starting point on the skip link, so Tab would skip it.
+ */
+function startTabFromTop(): void {
+  document.body.setAttribute("tabindex", "-1");
+  document.body.focus({ preventScroll: true });
+  window.getSelection()?.removeAllRanges();
+}
+
+/** Puts focus just before the stop `selector` (on the stop before it, or at the top), so one Tab reaches it. */
+function focusBefore(selector: string): boolean {
+  const stops = (window as unknown as { __a11yStops?: HTMLElement[] }).__a11yStops ?? [];
+  const target = document.querySelector(selector);
+  const i = stops.findIndex((s) => s === target);
+  if (i < 0) return false;
+  const before = stops[i - 1];
+  if (before) before.focus({ preventScroll: true });
+  else {
+    document.body.setAttribute("tabindex", "-1");
+    document.body.focus({ preventScroll: true });
+  }
+  window.getSelection()?.removeAllRanges();
+  return true;
+}
+
+/** A pause after a reload, before the reader is brought to the content (the trial run's reloads needed one). */
+const AFTER_RELOAD_MS = 1_000;
 
 /**
  * One walk from the top of the page: reload, bring the reader to the
@@ -101,15 +140,19 @@ async function stopIndex(page: Page): Promise<number> {
  */
 async function runWalk(driver: ReaderDriver, page: Page, walk: Walk, expected: readonly Stop[], toContent: (page: Page) => Promise<string>): Promise<{ arrival: string; heard: string[] }> {
   await page.reload({ waitUntil: "load" });
+  await delay(AFTER_RELOAD_MS);
   const arrival = await toContent(page);
-  if (walk === "tab") await page.evaluate(inpage.collectStops);
+  if (walk === "tab") {
+    await page.evaluate(inpage.collectStops);
+    await page.evaluate(startTabFromTop);
+  }
   const heard: string[] = [];
   for (let i = 0; i < expected.length + 2; i++) {
     const p = await driver.step(page, walk);
     if (walk === "tab") {
-      const at = await stopIndex(page);
+      const at = await focusAt(page);
       // Leaving the page (the browser's own controls) or coming round again ends the walk; that phrase is not the page's.
-      if (at === -1 || (at === 0 && i > 0)) break;
+      if (at === "left" || (at === 0 && i > 0)) break;
     }
     // A reader that wraps round to the first stop it heard has ended the walk (the virtual reader wraps; the real ones say so).
     if (walk !== "tab" && i > 0 && p !== "" && p === heard[0]) break;
@@ -118,6 +161,25 @@ async function runWalk(driver: ReaderDriver, page: Page, walk: Walk, expected: r
   }
   return { arrival, heard };
 }
+
+/** Whether the page has nothing a reader could land on before its first landmark, so a walk starts inside it. */
+async function startsInFirst(page: Page, first: Stop | undefined): Promise<boolean> {
+  if (!first) return false;
+  const role = first.role as Parameters<Page["getByRole"]>[0];
+  const el = page.getByRole(role, first.name ? { name: first.name, exact: true } : {}).first();
+  if ((await el.count()) === 0) return false;
+  return el.evaluate((landmark) => {
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      if (landmark === n || landmark.contains(n)) return true;
+      if (n.nodeType === Node.TEXT_NODE && (n.textContent ?? "").trim() !== "" && n.parentElement?.checkVisibility()) return false;
+      if (n instanceof HTMLElement && (n.matches("img, input, button, select, textarea, iframe") || n.tabIndex >= 0) && n.checkVisibility()) return false;
+    }
+    return false;
+  });
+}
+
+const silent = (heard: readonly string[]) => heard.every((p) => p.trim() === "");
 
 export interface WalkOptions {
   /** Stops written by hand (/expect-mismatch); otherwise read from the tree. */
@@ -137,8 +199,17 @@ export async function hearWalks(driver: ReaderDriver, page: Page, where: Omit<Wa
   if (!opts.stops) walks.push(["tab", await tabStops(page)]);
   const out = new Map<Walk, Heard3>();
   for (const [walk, expected] of walks) {
-    const { arrival, heard } = await runWalk(driver, page, walk, expected, toContent);
-    const findings = compareStops(expected, heard, driver.vocab, { ...where, reader: driver.id, walk }, walk === "tab" ? {} : { arrival });
+    let { arrival, heard } = await runWalk(driver, page, walk, expected, toContent);
+    const nothing = (h: readonly string[]) => h.every((p) => p.trim() === "" || driver.vocab.end.some((re) => re.test(fold(p))));
+    if (expected.length > 0 && nothing(heard)) {
+      // A reader that reaches no stop at all on a page that declares some
+      // was most likely not on the page: the walk runs once more. Saying
+      // nothing at all twice is outside our pages; an "end" twice is a finding.
+      ({ arrival, heard } = await runWalk(driver, page, walk, expected, toContent));
+      if (silent(heard)) throw new ReaderOutside("reader:no-focus", `${driver.vocab.label} said nothing on the ${WALK_TITLE[walk]} of ${where.page}, twice`);
+    }
+    const inFirst = walk === "landmarks" && !opts.stops && (await startsInFirst(page, expected[0]));
+    const findings = compareStops(expected, heard, driver.vocab, { ...where, reader: driver.id, walk }, walk === "tab" ? {} : { arrival, startsInFirst: inFirst });
     const steps: TranscriptStep[] = [];
     if (arrival.trim() !== "") steps.push({ title: `arrival before the ${WALK_TITLE[walk]}`, phrases: [arrival] });
     steps.push({ title: WALK_TITLE[walk], phrases: heard });
@@ -230,21 +301,25 @@ export async function hearForm(driver: ReaderDriver, page: Page, form: FormCase,
     }
   }
   const afterSubmit = (await quiet(l, QUIET_MS, SETTLE_LIMIT_MS)).map((h) => h.text);
+  await l.stop();
   const first = fields.find((x) => x.id);
   const summary = first ? await summaryName(page, first.id) : "";
   const heardFields: { selector: string; message: string; heard: string }[] = [];
   const steps: TranscriptStep[] = [{ title: "after submit", phrases: afterSubmit }];
+  // Each refused field is reached as a person reaches it, by one Tab through the reader, so the reader's own capture hears it.
+  await page.evaluate(inpage.collectStops);
   for (const x of fields) {
     const message = await messageOf(page, x.selector);
-    await page.evaluate(() => (document.activeElement instanceof HTMLElement ? document.activeElement.blur() : undefined));
-    await quiet(l, 300, 3_000);
-    await l.clear();
-    await page.locator(x.selector).first().focus();
-    const heard = (await quiet(l, QUIET_MS, SETTLE_LIMIT_MS)).map((h) => h.text);
-    heardFields.push({ selector: x.selector, message, heard: heard.join(" ") });
-    steps.push({ title: `reaching ${x.selector}`, phrases: heard });
+    let heard = "";
+    if (await page.evaluate(focusBefore, x.selector)) {
+      await delay(QUIET_MS);
+      heard = await driver.step(page, "tab");
+      const reached = await page.evaluate((sel) => document.activeElement === document.querySelector(sel), x.selector);
+      if (!reached) heard = `${heard} (focus went elsewhere)`;
+    }
+    heardFields.push({ selector: x.selector, message, heard });
+    steps.push({ title: `reaching ${x.selector} by Tab`, phrases: [heard] });
   }
-  await l.stop();
   return { findings: checkFormHeard({ afterSubmit, summary, fields: heardFields }, { ...where, reader: driver.id }), steps };
 }
 

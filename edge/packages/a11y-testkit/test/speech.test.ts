@@ -30,6 +30,11 @@ describe("fold", () => {
     expect(fold("  Ask the   TRIAL, ")).toBe("ask the trial");
     expect(fold("Trial chat.")).toBe(fold("trial chat"));
   });
+
+  it("given an address as written and as NVDA speaks it, then they fold to the same words", () => {
+    expect(fold("Enter an address like name@example.com")).toBe(fold("Enter an address like name at example dot com"));
+    expect(fold("Six digits. Enter the six digits")).toBe("six digits enter the six digits");
+  });
 });
 
 describe("matching one phrase to one stop, per reader's vocabulary", () => {
@@ -64,6 +69,17 @@ describe("matching one phrase to one stop, per reader's vocabulary", () => {
 });
 
 describe("compareStops", () => {
+  it("given NVDA stopping on an unnamed form, which it calls a section, then that stop is its quirk and nothing is found", () => {
+    expect(compareStops(LANDMARKS, ["banner landmark, Fixture", "Main, navigation landmark", "main landmark, Trial chat, heading, level 1", "section, Your question", "content info landmark", "no next landmark"], VOCAB.nvda, where("nvda", "landmarks"))).toEqual([]);
+  });
+
+  it("given a walk that starts inside the first landmark (nothing comes before it), then that landmark counts as reached, and only then", () => {
+    const view: Stop[] = [{ role: "main", name: "" }];
+    expect(compareStops(view, ["no next landmark"], VOCAB.nvda, where("nvda", "landmarks"), { arrival: "heading, level 1, Clean view", startsInFirst: true })).toEqual([]);
+    expect(compareStops(view, ["no next landmark"], VOCAB.nvda, where("nvda", "landmarks"), { arrival: "heading, level 1, Clean view" }).map((f) => f.rule)).toEqual(["missing-stop"]);
+    expect(compareStops(view, ["main", "end of main"], VOCAB.virtual, where("virtual", "landmarks"), { startsInFirst: true })).toEqual([]);
+  });
+
   it("given the virtual reader stopping on an unnamed form, which the tree declares no landmark, then that stop is its quirk and nothing is found", () => {
     expect(compareStops(LANDMARKS, ["banner", "navigation, Main", "main", "form", "contentinfo"], VOCAB.virtual, where("virtual", "landmarks"))).toEqual([]);
     expect(compareStops(LANDMARKS, ["banner", "Main navigation", "main", "form", "content information"], VOCAB.voiceover, where("voiceover", "landmarks")).map((f) => f.rule)).toEqual(["extra-stop"]);
