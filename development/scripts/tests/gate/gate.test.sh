@@ -40,9 +40,14 @@ repo_copy() {
     # so a package's scripts (gen:check) resolve their tools in the copy.
     local pkg_modules=()
     local m
-    for m in "$ROOT"/edge/packages/*/node_modules; do [[ -d "$m" ]] && pkg_modules+=("${m#"$ROOT/edge/"}"); done
+    for m in "$ROOT"/edge/packages/*/node_modules "$ROOT"/edge/workers/*/node_modules; do [[ -d "$m" ]] && pkg_modules+=("${m#"$ROOT/edge/"}"); done
     if ((${#pkg_modules[@]} > 0)); then
         (cd "$ROOT/edge" && tar -cf - "${pkg_modules[@]}") | (cd "$dest/edge" && tar --no-same-owner -xf -)
+    fi
+    # Counterpoint's WASM build (edge-wasm's git-ignored output), so edge-lint's
+    # domain-import check can bundle a Worker in the copy (MOT-0001).
+    if [[ -d "$ROOT/edge/packages/counterpoint/wasm" ]]; then
+        (cd "$ROOT/edge/packages/counterpoint" && tar -cf - wasm) | (cd "$dest/edge/packages/counterpoint" && tar --no-same-owner -xf -)
     fi
     if [[ -d "$ROOT/target/gate" ]]; then
         mkdir -p "$dest/target"
@@ -469,28 +474,42 @@ given_the_committed_ci_workflow_then_it_runs_the_gate_on_pull_requests_and_main_
     local wf="$ROOT/.github/workflows/check.yml"
     given "the committed .github/workflows/check.yml"
     [[ -f "$wf" ]] || fail "check.yml missing"
-    then_ "it triggers on pull_request and on push to main only"
+    then_ "it triggers on pull_request and on push to main only; a gate job and an a11y job (FU-217) each fetch, then run offline, and the required check job passes only when both succeeded"
     node "$ROOT/development/scripts/lib/workflow-policy.mjs" --dump "$wf" >"$SCRATCH/wf.json" || fail "policy reader rejected check.yml"
+    (cd "$ROOT" && development/scripts/check.sh --list) >"$SCRATCH/steps.txt"
     node -e '
       const w=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));
+      const all=require("fs").readFileSync(process.argv[2],"utf8").trim().split("\n");
       const on=w.on, keys=Object.keys(on).sort().join(",");
       const fail=(m)=>{console.error(m);process.exit(1);};
       if(keys!=="pull_request,push") fail("triggers: "+keys);
       const br=(on.push&&on.push.branches)||[];
       if(br.length!==1||br[0]!=="main") fail("push branches: "+JSON.stringify(br));
-      const jobs=Object.values(w.jobs);
-      if(jobs.length!==1) fail("expected one job");
-      const j=jobs[0];
-      if(j["runs-on"]!=="ubuntu-24.04") fail("runs-on: "+j["runs-on"]);
-      const steps=j.steps, last=steps[steps.length-1], runOf=(s)=>String((s&&s.run)||"").trim();
-      if(runOf(last)!=="unshare -rn development/scripts/check.sh --after-fetch") fail("last step must run the gate after fetch with no network: "+runOf(last));
-      const iFetch=steps.findIndex(s=>runOf(s)==="development/scripts/check.sh --only pins --only fetch --only tools");
-      if(iFetch<0||iFetch!==steps.length-2) fail("the fetch step must come just before the offline gate");
-      const co=steps.find(s=>String(s.uses||"").startsWith("actions/checkout@"));
-      if(!co||String(co.with&&co.with["fetch-depth"])!=="0") fail("checkout must have fetch-depth: 0");
-      const iSys=steps.findIndex(s=>/apparmor_restrict_unprivileged_userns=0/.test(String(s.run||"")));
-      if(iSys<0||iSys>iFetch) fail("the userns sysctl step must come before the gate");
-    ' "$SCRATCH/wf.json" || fail "check.yml is not as required"
+      if(Object.keys(w.jobs).sort().join(",")!=="a11y,check,gate") fail("jobs: "+Object.keys(w.jobs));
+      const runOf=(s)=>String((s&&s.run)||"").trim();
+      const offlineOnly=(j)=>{
+        if(j["runs-on"]!=="ubuntu-24.04") fail("runs-on: "+j["runs-on"]);
+        const steps=j.steps, last=steps[steps.length-1];
+        const m=/^unshare -rn development\/scripts\/check\.sh((?: --only [a-z0-9-]+)+)$/.exec(runOf(last));
+        if(!m) fail("last step must run gate steps with no network: "+runOf(last));
+        const iFetch=steps.findIndex(s=>runOf(s)==="development/scripts/check.sh --only pins --only fetch --only tools");
+        if(iFetch<0||iFetch!==steps.length-2) fail("the fetch step must come just before the offline steps");
+        const co=steps.find(s=>String(s.uses||"").startsWith("actions/checkout@"));
+        if(!co||String(co.with&&co.with["fetch-depth"])!=="0") fail("checkout must have fetch-depth: 0");
+        const iSys=steps.findIndex(s=>/apparmor_restrict_unprivileged_userns=0/.test(runOf(s)));
+        if(iSys<0||iSys>iFetch) fail("the userns sysctl step must come before the gate");
+        return m[1].trim().split(/\s*--only\s+/).filter(Boolean);
+      };
+      const gate=offlineOnly(w.jobs.gate), a11y=offlineOnly(w.jobs.a11y);
+      if(a11y.join(",")!=="a11y") fail("the a11y job runs only a11y offline: "+a11y);
+      const want=all.filter(s=>!["pins","fetch","tools","a11y"].includes(s));
+      if(gate.join(",")!==want.join(",")) fail("the gate job must run every other offline step, in order: want "+want+", got "+gate);
+      const c=w.jobs.check, needs=[].concat(c.needs||[]).sort().join(",");
+      if(needs!=="a11y,gate") fail("check needs: "+needs);
+      if(String(c.if).trim()!=="always()") fail("check must run even when a needed job fails, so it can fail: if "+c.if);
+      const text=JSON.stringify(c.steps);
+      if(!/needs\.gate\.result/.test(text)||!/needs\.a11y\.result/.test(text)) fail("check must read both results");
+    ' "$SCRATCH/wf.json" "$SCRATCH/steps.txt" || fail "check.yml is not as required"
 }
 
 given_the_committed_workflows_when_the_gate_runs_then_they_pass_the_workflow_checks() {
@@ -734,11 +753,20 @@ given_the_fetched_gate_when_the_network_is_gone_then_every_later_step_still_pass
         (cd "$ROOT" && development/scripts/check.sh --only pins --only fetch --only tools) >/dev/null || fail "fetch failed"
     fi
     when "every step after fetch runs inside a namespace with no network, with nothing pre-set by this test"
-    steps="$(cd "$ROOT" && development/scripts/check.sh --list | grep -vxE 'pins|fetch|tools|suites' | sed 's/^/--only /' | tr '\n' ' ')"
+    # Inside the gate's own suites, a11y is left out: the outer gate (and CI's
+    # a11y job) already ran it offline, and running it twice cost CI ~7 min (FU-217).
+    local skip='pins|fetch|tools|suites'
+    [[ "${GATE_IN_SUITES:-}" == 1 ]] && skip="$skip|a11y"
+    steps="$(cd "$ROOT" && development/scripts/check.sh --list | grep -vxE "$skip" | sed 's/^/--only /' | tr '\n' ' ')"
     then_ "they all pass"
     # shellcheck disable=SC2086 # word-splitting the --only list is intended
     (cd "$ROOT" && env -u CARGO_NET_OFFLINE unshare -rn development/scripts/check.sh $steps) ||
         fail "a step needed the network"
+    if [[ "${GATE_IN_SUITES:-}" == 1 ]]; then
+        then_ "a11y was not run again inside the suites step"
+        if grep -q -- "--only a11y" <<<"$steps"; then fail "a11y ran twice: $steps"; fi
+        return 0
+    fi
     then_ "the a11y step ran among them and left nothing untracked in the testkit package (its outputs go under target/a11y)"
     grep -q -- "--only a11y" <<<"$steps" || fail "the a11y step was not among the offline steps: $steps"
     local stray
@@ -1109,6 +1137,71 @@ given_a_hand_edit_in_the_generated_types_when_the_gate_runs_then_edge_gen_fails(
     if out="$(gate_in "$ws.2" --only edge-gen)"; then fail "schema drift passed gen:check"; fi
 }
 
+# ------------------------------------------------------------- MOT-0001
+
+security_given_domain_code_whose_imports_resolve_outside_its_domain_when_the_gate_runs_then_the_resolving_check_fails() {
+    local case ws echo dom out
+    for case in index-entry reexport-entry node-through-helper type-only-entry tsconfig-paths link-dependency; do
+        ws="$SCRATCH/resolve-$case"
+        repo_copy "$ws"
+        echo="$ws/edge/workers/motif-echo"
+        dom="$echo/src/domain"
+        case "$case" in
+            index-entry)
+                given "Echo's domain importing ../index.ts, the shell entry (no 'shell' in the text the lint reads)"
+                printf 'import { EchoMotif } from "../index.ts";\nexport const e = EchoMotif;\n' >"$dom/bad.ts"
+                ;;
+            reexport-entry)
+                given "Echo's domain importing a file beside src/domain that re-exports the shell"
+                printf 'export * from "./shell/motif.ts";\n' >"$echo/src/entry.ts"
+                printf 'import { manifestJson } from "../entry.ts";\nexport const m = manifestJson;\n' >"$dom/bad.ts"
+                ;;
+            node-through-helper)
+                given "Echo's domain importing a helper outside src/domain that imports node:buffer"
+                printf 'import { Buffer } from "node:buffer";\nexport const b = Buffer;\n' >"$echo/src/util.ts"
+                printf 'import { b } from "../util.ts";\nexport const c = b;\n' >"$dom/bad.ts"
+                ;;
+            type-only-entry)
+                given "Echo's domain with a type-only import of ../index.ts (erased from the bundle)"
+                printf 'import type { EchoMotif } from "../index.ts";\nexport type E = EchoMotif;\n' >"$dom/bad.ts"
+                ;;
+            tsconfig-paths)
+                given "Echo's tsconfig.json with a paths alias"
+                node -e 'const f=process.argv[1],c=JSON.parse(require("fs").readFileSync(f,"utf8"));c.compilerOptions.paths={"@d/*":["./src/shell/*"]};require("fs").writeFileSync(f,JSON.stringify(c,null,2)+"\n")' "$echo/tsconfig.json"
+                ;;
+            link-dependency)
+                given "Echo's @polyphony/counterpoint as a link: dependency"
+                node -e 'const f=process.argv[1],c=JSON.parse(require("fs").readFileSync(f,"utf8"));c.devDependencies["@polyphony/counterpoint"]="link:../../packages/counterpoint";require("fs").writeFileSync(f,JSON.stringify(c,null,2)+"\n")' "$echo/package.json"
+                ;;
+        esac
+        commit_all "$ws" "resolve $case"
+        when "the edge-lint step runs"
+        then_ "the resolving domain-import check refuses it"
+        if out="$(gate_in "$ws" --only edge-lint)"; then
+            printf '%s\n' "$out" | sed 's/^/      | /'
+            fail "allowed: $case"
+        fi
+        grep -q "domain imports refused" <<<"$out" || {
+            printf '%s\n' "$out" | sed 's/^/      | /'
+            fail "$case refused for another reason"
+        }
+    done
+}
+
+given_the_committed_workers_when_edge_lint_runs_then_the_resolving_check_passes_and_needs_edge_wasm() {
+    local ws="$SCRATCH/resolve-clean" out
+    given "the repo as committed, with Counterpoint's WASM build"
+    repo_copy "$ws"
+    then_ "edge-lint passes and says Echo's domain imports are ok"
+    out="$(gate_in "$ws" --only edge-lint)" || fail "the committed tree failed edge-lint: $out"
+    grep -q "motif-echo: domain imports ok" <<<"$out" || fail "the check did not run on Echo: $out"
+    when "Counterpoint's WASM build is missing"
+    rm -rf "$ws/edge/packages/counterpoint/wasm"
+    then_ "edge-lint fails, naming the edge-wasm step"
+    if out="$(gate_in "$ws" --only edge-lint)"; then fail "passed without the WASM build"; fi
+    grep -q "run the edge-wasm step first" <<<"$out" || fail "failed for another reason: $out"
+}
+
 scenarios=(
     security_given_a_clean_fixture_workflow_then_the_workflow_checks_pass
     security_given_a_dangerous_or_unlisted_trigger_when_the_gate_runs_then_it_fails
@@ -1151,6 +1244,8 @@ scenarios=(
     given_the_committed_tools_table_then_the_expected_count_is_its_distinct_tool_names
     security_given_a_crate_other_than_counterpoint_wasm_enabling_counterpoints_edge_feature_when_the_gate_runs_then_edge_wasm_fails
     given_a_hand_edit_in_the_generated_types_when_the_gate_runs_then_edge_gen_fails
+    security_given_domain_code_whose_imports_resolve_outside_its_domain_when_the_gate_runs_then_the_resolving_check_fails
+    given_the_committed_workers_when_edge_lint_runs_then_the_resolving_check_passes_and_needs_edge_wasm
     given_the_fetched_gate_when_the_network_is_gone_then_every_later_step_still_passes
     given_the_current_tree_when_the_whole_gate_runs_then_it_passes
 )

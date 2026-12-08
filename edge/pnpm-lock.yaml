@@ -191,6 +191,9 @@ importers:
       typescript:
         specifier: 7.0.2
         version: 7.0.2
+      wrangler:
+        specifier: 4.171.0
+        version: 4.171.0(@types/node@26.6.11)(vitest@5.1.2(@types/node@26.6.11)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)))
 
   packages/a11y-testkit:
     devDependencies:
@@ -242,6 +245,27 @@ importers:
       '@types/node':
         specifier: 26.6.11
         version: 26.6.11
+
+  workers/motif-echo:
+    devDependencies:
+      '@cloudflare/vitest-plugin':
+        specifier: 1.10.3
+        version: 1.10.3(@types/node@26.6.11)(vitest@5.1.2(@types/node@26.6.11)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)))
+      '@polyphony/counterpoint':
+        specifier: workspace:*
+        version: link:../../packages/counterpoint
+      '@polyphony/testkit':
+        specifier: workspace:*
+        version: link:../../packages/testkit
+      '@types/node':
+        specifier: 26.6.11
+        version: 26.6.11
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@types/node@26.6.11)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2))
+      wrangler:
+        specifier: 4.171.0
+        version: 4.171.0(@types/node@26.6.11)(vitest@5.1.2(@types/node@26.6.11)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)))
 
 packages:
 
@@ -2207,7 +2231,7 @@ snapshots:
 
   '@types/node-fetch@2.6.13':
     dependencies:
-      '@types/node': 26.6.11
+      '@types/node': 18.19.130
       form-data: 4.0.6
 
   '@types/node@18.19.130':
