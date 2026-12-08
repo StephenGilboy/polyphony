@@ -18,6 +18,7 @@ paths:
   - development/scripts/deploy/lib/workers.mjs
   - development/scripts/deploy/lib/cli.mjs
   - development/scripts/tests/deploy/**
+  - development/runbooks/deploy.md
   - development/backlog/followups.md
   - development/backlog/readiness.md
   - development/backlog/stories/FUG-0003-fugue-reading-tools.md
