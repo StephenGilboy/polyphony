@@ -14,6 +14,9 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
+    "@guidepup/guidepup": "0.41.0",
+    "@guidepup/playwright": "0.21.0",
+    "@guidepup/setup": "0.30.0",
     "@guidepup/virtual-screen-reader": "0.33.0",
     "@playwright/test": "1.65.2",
     "@types/node": "26.6.11",
