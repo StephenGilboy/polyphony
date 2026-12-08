@@ -1,0 +1,195 @@
+// Fugue's call pipeline: the Motif template's (MOT-0001), with an async
+// Tool runner and Fugue's own configuration (FUG-0003; one shared shell is
+// FU-333). It reads the configuration, the clock and the call, and writes
+// one log line; every decision is a domain function's, Counterpoint's or
+// fugue-core's (D-24, D-30).
+//
+// Order, for each call (`now` read once):
+//   1. the call's shape: three strings, arguments within 64 KiB, else
+//      invalid_arguments (needs no claims, reveals only the bound);
+//   2. the environment (local, staging and production) and the
+//      configuration (issuer, verifying keys, Fugue's config, index keys and
+//      secrets), else refused;
+//   3. Counterpoint verifies the claims for this Motif, else refused;
+//   4. Counterpoint authorizes the Tool, else not_found for UnknownTool
+//      (only ever after valid claims) or refused;
+//   5. the Tool's arguments, else invalid_arguments; then the Tool runs.
+// Nothing before step 5 reads D1 or R2.
+import {
+  CONTRACT_VERSION,
+  type ParsedManifest,
+  type ToolManifest,
+  type VerifyingKeys,
+  authorizeCall,
+  createVerifyingKeys,
+  parseManifest,
+  verifyClaims,
+} from "@polyphony/counterpoint";
+import { type FugueConfig, type FugueKeys, type IndexVerifyingKeys, createIndexVerifyingKeys, createKeys, loadConfig } from "@polyphony/fugue";
+import {
+  type CallAnswer,
+  INVALID,
+  type ParsedArgs,
+  authorizationRefusal,
+  callShapeOk,
+  claimsRefusal,
+  isListedTool,
+  refusedFor,
+  toolAnswer,
+} from "../domain/call.ts";
+import {
+  type Served,
+  environmentOf,
+  parseCursorKeys,
+  parseDuplicateKeySecret,
+  parseFugueConfig,
+  parseIssuer,
+  parseKeyConfig,
+} from "../domain/config.ts";
+import { type Counts, NO_COUNTS, type ToolOutcome } from "../domain/tools.ts";
+import type { ToolContext } from "./reading.ts";
+import { type D1Database, FugueStore, type R2Bucket } from "./storage.ts";
+
+/** What Fugue reads from its environment. Every key and secret is deploy config (D-104), never committed. */
+export interface Env {
+  readonly POLYPHONY_ENVIRONMENT?: string;
+  readonly CADENCE_ISSUER?: string;
+  readonly CADENCE_VERIFYING_KEYS?: string;
+  readonly FUGUE_CONFIG?: string;
+  readonly FUGUE_INDEX_VERIFYING_KEYS?: string;
+  readonly FUGUE_DUPLICATE_KEY_SECRET?: string;
+  readonly FUGUE_CURSOR_KEYS?: string;
+  readonly DB: D1Database;
+  readonly POSTS: R2Bucket;
+}
+
+/** A Motif's own domain: its id, its manifest, its argument check and its Tools. */
+export interface MotifDomain<A> {
+  readonly motif: string;
+  manifest(contract: string): ToolManifest;
+  parseArgs(tool: string, argsJson: string): ParsedArgs<A>;
+  runTool(args: A, ctx: ToolContext): Promise<ToolOutcome>;
+}
+
+type Ready = {
+  readonly ok: true;
+  readonly manifest: ParsedManifest;
+  readonly keys: VerifyingKeys;
+  readonly config: FugueConfig;
+  readonly fugueKeys: FugueKeys;
+  readonly indexKeys: IndexVerifyingKeys;
+  readonly store: FugueStore;
+};
+type Config = Ready | { readonly ok: false; readonly reason: string };
+
+// Built once per isolate for each env object; a failure is kept too, since
+// configuration doesn't change within an isolate. The store (and its index
+// cache) belongs to the env object, never to the module.
+const configs = new WeakMap<object, Promise<Config>>();
+
+async function buildConfig<A>(domain: MotifDomain<A>, env: Env): Promise<Config> {
+  const manifest = parseManifest(JSON.stringify(domain.manifest(CONTRACT_VERSION)));
+  if (!manifest.ok) return { ok: false, reason: `manifest:${manifest.error.type}` };
+  const issuer = parseIssuer(env.CADENCE_ISSUER);
+  if (!issuer.ok) return { ok: false, reason: `config:${issuer.problem}` };
+  const entries = parseKeyConfig(env.CADENCE_VERIFYING_KEYS);
+  if (!entries.ok) return { ok: false, reason: `config:${entries.problem}` };
+  const keys = await createVerifyingKeys(issuer.value, entries.value);
+  if (!keys.ok) return { ok: false, reason: `config:${keys.error.type}` };
+  // Fugue's own: the config fugue-core checks, the index verifying keys and
+  // the two secrets. Each problem is named in the log, never its value.
+  const configText = parseFugueConfig(env.FUGUE_CONFIG);
+  if (!configText.ok) return { ok: false, reason: `config:${configText.problem}` };
+  const config = loadConfig(configText.value);
+  if (!config.ok) return { ok: false, reason: `config:fugue-config:${config.error.type}` };
+  const indexEntries = parseKeyConfig(env.FUGUE_INDEX_VERIFYING_KEYS);
+  if (!indexEntries.ok) return { ok: false, reason: `config:index-keys:${indexEntries.problem}` };
+  const indexKeys = await createIndexVerifyingKeys(indexEntries.value);
+  if (!indexKeys.ok) return { ok: false, reason: `config:index-keys:${indexKeys.error.type}` };
+  const duplicate = parseDuplicateKeySecret(env.FUGUE_DUPLICATE_KEY_SECRET);
+  if (!duplicate.ok) return { ok: false, reason: `config:${duplicate.problem}` };
+  const cursorKeys = parseCursorKeys(env.FUGUE_CURSOR_KEYS);
+  if (!cursorKeys.ok) return { ok: false, reason: `config:${cursorKeys.problem}` };
+  const fugueKeys = createKeys(duplicate.value, { current: cursorKeys.value.current, accepted: [...cursorKeys.value.accepted] });
+  if (!fugueKeys.ok) return { ok: false, reason: `config:fugue-keys:${fugueKeys.error.type}` };
+  return {
+    ok: true,
+    manifest: manifest.value,
+    keys: keys.value,
+    config: config.value,
+    fugueKeys: fugueKeys.value,
+    indexKeys: indexKeys.value,
+    store: new FugueStore(env.DB, env.POSTS),
+  };
+}
+
+function configFor<A>(domain: MotifDomain<A>, env: Env): Promise<Config> {
+  let config = configs.get(env);
+  if (config === undefined) {
+    config = buildConfig(domain, env).catch(() => ({ ok: false, reason: "config:exception" }) as const);
+    configs.set(env, config);
+  }
+  return config;
+}
+
+/** The Motif's Tool manifest, as JSON text. */
+export function manifestJson<A>(domain: MotifDomain<A>): string {
+  return JSON.stringify(domain.manifest(CONTRACT_VERSION));
+}
+
+type Who = { request_id: string | null; subject: string | null; grant_id: string | null };
+type Answered = { answer: CallAnswer; counts: Counts };
+
+async function answer<A>(domain: MotifDomain<A>, env: Env, signed: unknown, tool: unknown, argsJson: unknown, now: number, who: Who): Promise<Answered> {
+  const plain = (answer: CallAnswer): Answered => ({ answer, counts: NO_COUNTS });
+  if (!callShapeOk(signed, tool, argsJson)) return plain(INVALID);
+  const s = signed as string;
+  const t = tool as string;
+  const environment: Served | undefined = environmentOf(env.POLYPHONY_ENVIRONMENT);
+  if (environment === undefined) return plain(refusedFor("environment"));
+  const config = await configFor(domain, env);
+  if (!config.ok) return plain(refusedFor(config.reason));
+  const verified = await verifyClaims(s, config.keys, domain.motif, now);
+  if (!verified.ok) return plain(claimsRefusal(verified.error));
+  who.request_id = verified.value.claims.request;
+  who.subject = verified.value.claims.subject;
+  who.grant_id = verified.value.claims.grant;
+  const allowed = authorizeCall(config.manifest, t, verified.value);
+  if (!allowed.ok) return plain(authorizationRefusal(allowed.error));
+  const args = domain.parseArgs(t, argsJson as string);
+  if (!args.ok) return plain(INVALID);
+  const ctx: ToolContext = { now, environment, config: config.config, keys: config.fugueKeys, indexKeys: config.indexKeys, store: config.store };
+  const ran = await domain.runTool(args.value, ctx);
+  return { answer: { ...toolAnswer(ran.result), reason: ran.reason }, counts: ran.counts };
+}
+
+/**
+ * Answers one call with a ToolResult as JSON text, and logs exactly one JSON
+ * line: request_id, subject, grant_id, motif, tool, outcome, reason, kid,
+ * duration_ms and counts. Never the claims, the arguments, a cursor, a slug,
+ * Post text or a key.
+ */
+export async function handleCall<A>(domain: MotifDomain<A>, env: Env, signed: unknown, tool: unknown, argsJson: unknown): Promise<string> {
+  const started = Date.now();
+  const now = Math.floor(started / 1000);
+  const who: Who = { request_id: null, subject: null, grant_id: null };
+  let a: Answered;
+  try {
+    a = await answer(domain, env, signed, tool, argsJson, now, who);
+  } catch {
+    a = { answer: refusedFor("exception"), counts: NO_COUNTS };
+  }
+  console.log(
+    JSON.stringify({
+      ...who,
+      motif: domain.motif,
+      tool: isListedTool(domain.manifest(CONTRACT_VERSION), tool) ? tool : null,
+      outcome: a.answer.outcome,
+      reason: a.answer.reason,
+      kid: a.answer.kid,
+      duration_ms: Date.now() - started,
+      counts: a.counts,
+    }),
+  );
+  return JSON.stringify(a.answer.result);
+}

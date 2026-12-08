@@ -7,14 +7,16 @@ use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::block::Block;
-use crate::config::{Licence, PublicFrame};
+use crate::config::{FugueConfig, Licence, PublicFrame};
+use crate::error::{FugueError, Rule};
 use crate::featured::FeaturedResponse;
-use crate::feed::{FeedItem, Page};
+use crate::feed::{FeedItem, ItemId, Page};
 use crate::ids::{ChoiceId, PollId};
 use crate::ids::{PostSlug, Revision, TagId, Timestamp};
 use crate::markdown::TextBlock;
 use crate::note::Note;
 use crate::post::Post;
+use crate::search::{NoteRow, shown_note};
 use crate::tally::{Reaction, Tallies};
 use crate::text::{FrameText, Summary, Title};
 use crate::url::HttpsUrl;
@@ -93,7 +95,14 @@ pub struct PublicPost {
     /// The featured Responses, each labelled as a reader's words.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     featured: Vec<FeaturedResponse>,
+    /// How a person answers this Post: always [`HOW_TO_ANSWER`].
+    how_to_answer: String,
 }
+
+/// The fixed sentence on every public Post saying how a person answers it.
+/// It is addressed to the person reading, names no one, and tells no model
+/// to do anything (D-104, D-116, B6).
+pub const HOW_TO_ANSWER: &str = "To answer a Prompt in this Post, tell your agent what you would like to send; you can also react to the Post or vote in its Poll. Written answers are read before any of them is shown.";
 
 /// What readers did with a Post: Poll and Reaction tallies and featured
 /// Responses, from the shell's reads.
@@ -172,6 +181,7 @@ pub fn public_post(
             polls: answers.polls.clone(),
             reactions: answers.reactions.clone(),
             featured: answers.featured.clone(),
+            how_to_answer: HOW_TO_ANSWER.to_owned(),
         },
         frame,
     )
@@ -198,13 +208,40 @@ pub fn not_found(frame: &PublicFrame) -> PublicAnswer<NotFound> {
     )
 }
 
-/// One item of the latest page.
+/// One item of the latest page: what a reader needs to tell items apart,
+/// never the Post index generation or the feed revision (FU-225).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
-pub struct LatestItem {
-    /// What it is.
-    item: FeedItem,
-    /// When it entered the Feed.
-    feed_at: Timestamp,
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum LatestItem {
+    /// A Post that entered the Feed.
+    Post {
+        /// The slug.
+        slug: PostSlug,
+        /// Its current title.
+        title: Title,
+        /// Its current summary.
+        summary: Summary,
+        /// When it entered the Feed.
+        feed_at: Timestamp,
+    },
+    /// A Note.
+    Note {
+        /// Its id.
+        id: ItemId,
+        /// When it was published.
+        published: Timestamp,
+        /// Its one Text Block.
+        text: TextBlock,
+        /// When it entered the Feed.
+        feed_at: Timestamp,
+    },
+    /// A newly featured Response.
+    Featured {
+        /// Its id.
+        id: ItemId,
+        /// When it entered the Feed.
+        feed_at: Timestamp,
+    },
 }
 
 /// The latest page: items newest first and the cursor for next time.
@@ -216,22 +253,75 @@ pub struct LatestPage {
     cursor: String,
 }
 
-/// The latest page's public answer.
-pub fn latest_page(page: &Page, frame: &PublicFrame) -> PublicAnswer<LatestPage> {
-    PublicAnswer::new(
+impl LatestPage {
+    /// The items, newest first.
+    pub fn items(&self) -> &[LatestItem] {
+        &self.items
+    }
+    /// The cursor to send next time.
+    pub fn cursor(&self) -> &str {
+        &self.cursor
+    }
+}
+
+/// The latest page's public answer. Every Post entry needs its Post in
+/// `posts`, accepted from the served index (a missing one is
+/// `missing_version`: no page and no cursor, never a partial page). A Note
+/// entry whose row is missing, unpublished, not hashing to its stored
+/// SHA-256 or refused by [`check_note`](crate::check_note) is passed over,
+/// as an unpublished Post's entry is.
+pub fn latest_page(
+    page: &Page,
+    posts: &[Post],
+    notes: &[NoteRow],
+    config: &FugueConfig,
+) -> Result<PublicAnswer<LatestPage>, FugueError> {
+    let mut items = Vec::with_capacity(page.entries.len());
+    for e in &page.entries {
+        let feed_at = e.feed_time.to_timestamp();
+        match &e.item {
+            FeedItem::Post { slug, .. } => {
+                let Some(post) = posts.iter().find(|p| p.slug() == slug) else {
+                    return Err(FugueError::with_sample(
+                        "$",
+                        Rule::MissingVersion,
+                        slug.as_str(),
+                    ));
+                };
+                items.push(LatestItem::Post {
+                    slug: slug.clone(),
+                    title: post.title().clone(),
+                    summary: post.summary().clone(),
+                    feed_at,
+                });
+            }
+            FeedItem::Note { id } => {
+                let note = notes
+                    .iter()
+                    .find(|r| &r.id == id)
+                    .and_then(|r| shown_note(r, config));
+                if let Some(note) = note {
+                    items.push(LatestItem::Note {
+                        id: id.clone(),
+                        published: note.published().clone(),
+                        text: note.text().clone(),
+                        feed_at,
+                    });
+                }
+            }
+            FeedItem::Featured { id } => items.push(LatestItem::Featured {
+                id: id.clone(),
+                feed_at,
+            }),
+        }
+    }
+    Ok(PublicAnswer::new(
         LatestPage {
-            items: page
-                .entries
-                .iter()
-                .map(|e| LatestItem {
-                    item: e.item.clone(),
-                    feed_at: e.feed_time.to_timestamp(),
-                })
-                .collect(),
+            items,
             cursor: page.cursor.clone(),
         },
-        frame,
-    )
+        config.frame(),
+    ))
 }
 
 /// Featured Responses, each labelled as a reader's words.

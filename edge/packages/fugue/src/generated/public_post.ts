@@ -168,6 +168,10 @@ export interface PublicPost {
    */
   featured: FeaturedResponse[];
   /**
+   * How a person answers this Post: always [`HOW_TO_ANSWER`].
+   */
+  how_to_answer: string;
+  /**
    * Each Poll's tallies, verified and web apart.
    */
   polls: {

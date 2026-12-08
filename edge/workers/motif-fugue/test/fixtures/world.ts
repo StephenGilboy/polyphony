@@ -1,0 +1,213 @@
+// The Worker's test world (FUG-0003): synthetic Posts and Notes, Post
+// indexes signed with the test index key, and helpers that put them in the
+// test's local R2 and D1, reset both, and call Fugue over a real binding or
+// through a FugueMotif made with a chosen env (the class the binding
+// reaches). Workers pool only; never imported by src/.
+import { CONTRACT_VERSION } from "@polyphony/counterpoint";
+import { TEST_KEY, type TestClaims, type TestKey } from "@polyphony/testkit/claims";
+import { env } from "cloudflare:workers";
+import { fugueManifest } from "../../src/domain/manifest.ts";
+import { FugueMotif } from "../../src/index.ts";
+import type { Env } from "../../src/shell/motif.ts";
+import { type MotifRpc, binding, claimsNow, logsOf, sign } from "../helpers.ts";
+import { INDEX_KEY } from "./config.ts";
+
+export const base = env as unknown as Env & Record<string, unknown>;
+export const DB = base.DB;
+export const POSTS = base.POSTS as unknown as {
+  put(key: string, value: string): Promise<unknown>;
+  delete(keys: string | string[]): Promise<void>;
+  list(): Promise<{ objects: { key: string }[] }>;
+  get(key: string): Promise<{ text(): Promise<string> } | null>;
+};
+
+export const MANIFEST = fugueManifest(CONTRACT_VERSION);
+export const TOOLS = MANIFEST.tools.map((t) => t.name);
+
+/** Claims for Fugue with `fugue:read`, issued now. */
+export function fugueClaims(over: Partial<TestClaims> = {}): TestClaims {
+  return claimsNow({ audience: "fugue", scopes: ["fugue:read"], ...over });
+}
+
+export async function signedClaims(over: Partial<TestClaims> = {}): Promise<string> {
+  return sign(fugueClaims(over));
+}
+
+/** Fugue over a real service binding. */
+export const motif: MotifRpc = binding("FugueMotif");
+
+const ctx = { waitUntil() {} };
+
+/** A FugueMotif with the test env, `over` applied (undefined deletes a key): a separate env object, so its own store and cache (another isolate). */
+export function fugueWith(over: Partial<Record<keyof Env, unknown>> = {}): FugueMotif {
+  const e: Record<string, unknown> = { ...base, POLYPHONY_ENVIRONMENT: "staging" };
+  for (const [k, v] of Object.entries(over)) {
+    if (v === undefined) delete e[k];
+    else e[k] = v;
+  }
+  return new FugueMotif(ctx, e as unknown as Env);
+}
+
+export type ToolResult = { kind: "ok"; content: { type: string; text: string }[] } | { kind: "err"; code: string; message: string };
+
+/** Calls `tool` with `args` through `m`, with valid claims; the ToolResult. */
+export async function call(m: { call(s: string, t: string, a: string): Promise<string> }, tool: string, args: unknown = {}): Promise<ToolResult> {
+  return JSON.parse(await m.call(await signedClaims(), tool, JSON.stringify(args))) as ToolResult;
+}
+
+/** The JSON answer inside an ok ToolResult. */
+export function body<T = Record<string, unknown>>(r: ToolResult): T {
+  if (r.kind !== "ok") throw new Error(`expected ok, got ${JSON.stringify(r)}`);
+  return JSON.parse(r.content[0]?.text ?? "") as T;
+}
+
+/** Calls and gives the call's one log line, parsed. */
+export async function callLogged(m: { call(s: string, t: string, a: string): Promise<string> }, tool: string, args: unknown = {}) {
+  let r: ToolResult | undefined;
+  const signed = await signedClaims();
+  const lines = await logsOf(async () => {
+    r = JSON.parse(await m.call(signed, tool, JSON.stringify(args))) as ToolResult;
+  });
+  if (lines.length !== 1) throw new Error(`expected one log line, got ${lines.length}`);
+  return { result: r as ToolResult, line: JSON.parse(lines[0] ?? "") as Record<string, unknown>, raw: lines[0] ?? "", signed };
+}
+
+// ------------------------------------------------------------- Posts
+
+/** A Post document; `at` is its published and updated time (a listed entry's feed_at must be one of them). */
+export function postText(slug: string, revision: number, words = "Some plain words.", extra: unknown[] = [], at = { published: "2027-01-01T10:00:00Z", updated: "2027-01-02T09:30:00Z" }): string {
+  return JSON.stringify({
+    slug,
+    title: `About ${slug}`,
+    summary: `A summary of ${slug}.`,
+    tags: ["writing"],
+    published: at.published,
+    updated: at.updated,
+    revision,
+    blocks: [{ kind: "text", text: words }, ...extra],
+  });
+}
+
+export const PROMPT_AND_POLL = [
+  { kind: "prompt", id: "what_next", question: "What should the next post be about?" },
+  {
+    kind: "poll",
+    id: "favourite",
+    question: "Which part was most useful?",
+    choices: [
+      { id: "intro", label: "The introduction" },
+      { id: "code", label: "The code" },
+    ],
+  },
+];
+
+/** The core's content hash: SHA-256, lowercase hex. */
+export async function sha256(text: string): Promise<string> {
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
+  return [...digest].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+export type Listed = { slug: string; version: string; revision: number; feed_revision: number; feed_at: string };
+
+/** An index entry for `text`, listed under `slug`. */
+export async function listed(text: string, slug: string, revision: number, feedRevision = revision, feedAt = "2027-01-02T09:30:00Z"): Promise<Listed> {
+  return { slug, version: await sha256(text), revision, feed_revision: feedRevision, feed_at: feedAt };
+}
+
+export function indexJson(generation: number, posts: Listed[], unpublished: unknown[] = [], environment = "staging"): string {
+  return JSON.stringify({ environment, generation, posts, unpublished });
+}
+
+function b64url(bytes: Uint8Array): string {
+  let s = "";
+  for (const b of bytes) s += String.fromCharCode(b);
+  return btoa(s).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
+}
+
+/** `json` as a signed Post index, signed with `key` and labelled `kid`. */
+export async function signIndex(json: string, key: TestKey = INDEX_KEY, kid: string = key.kid, tag = "fugue-post-index-v1"): Promise<string> {
+  const input = `${tag}.${kid}.${b64url(new TextEncoder().encode(json))}`;
+  const k = await crypto.subtle.importKey("jwk", key.jwk, "Ed25519", false, ["sign"]);
+  const sig = new Uint8Array(await crypto.subtle.sign("Ed25519", k, new TextEncoder().encode(input)));
+  return `${input}.${b64url(sig)}`;
+}
+
+/** The test claim-signing key, which is no index key. */
+export const STRANGER = TEST_KEY;
+
+/** Stores a Post version's text under its hash. */
+export async function putPost(text: string): Promise<string> {
+  const version = await sha256(text);
+  await POSTS.put(`posts/${version}`, text);
+  return version;
+}
+
+/** Stores `signed` as the current index. */
+export async function putIndex(signed: string): Promise<void> {
+  await POSTS.put("index/current", signed);
+}
+
+/** Stores the Posts and an index of them, signed, at `generation`. Gives the signed text. */
+export async function publish(
+  generation: number,
+  posts: { text: string; slug: string; revision: number; feedRevision?: number; feedAt?: string }[],
+  unpublished: unknown[] = [],
+  environment = "staging",
+): Promise<string> {
+  const entries: Listed[] = [];
+  for (const p of posts) {
+    await putPost(p.text);
+    entries.push(await listed(p.text, p.slug, p.revision, p.feedRevision ?? p.revision, p.feedAt));
+  }
+  const signed = await signIndex(indexJson(generation, entries, unpublished, environment));
+  await putIndex(signed);
+  return signed;
+}
+
+// ------------------------------------------------------------- Notes
+
+export function noteBody(words: string, published = "2027-01-03T08:00:00Z"): string {
+  return JSON.stringify({ published, blocks: [{ kind: "text", text: words }] });
+}
+
+/** Seeds a `notes` row; `sha` overrides the stored hash (a damaged row). */
+export async function seedNote(id: string, words: string, publishedAt: number, opts: { unpublishedAt?: number; sha?: string; body?: string } = {}): Promise<void> {
+  const b = opts.body ?? noteBody(words);
+  await DB.prepare("INSERT INTO notes (id, body, body_sha256, published_at, unpublished_at) VALUES (?1, ?2, ?3, ?4, ?5)")
+    .bind(id, b, opts.sha ?? (await sha256(b)), publishedAt, opts.unpublishedAt ?? null)
+    .run();
+}
+
+// ------------------------------------------------------------- reset
+
+const TABLES = ["notes", "feed_log", "search", "search_posts", "search_notes", "responses", "reactions", "votes", "muted_senders", "drop_counts", "duplicate_keys"];
+
+/** Empties D1 and R2, and puts back the two one-row tables' rows. */
+export async function reset(): Promise<void> {
+  await DB.batch([
+    ...TABLES.map((t) => DB.prepare(`DELETE FROM ${t}`)),
+    DB.prepare("DELETE FROM index_state"),
+    DB.prepare("INSERT INTO index_state (id, generation) VALUES (1, 0)"),
+    DB.prepare("DELETE FROM search_state"),
+    DB.prepare("INSERT INTO search_state (id, post_after, note_after) VALUES (1, NULL, NULL)"),
+  ]);
+  const listed = await POSTS.list();
+  if (listed.objects.length > 0) await POSTS.delete(listed.objects.map((o) => o.key));
+}
+
+/** The stored floor. */
+export async function floor(): Promise<number | undefined> {
+  const r = await DB.prepare("SELECT generation FROM index_state WHERE id = 1").first<{ generation: number }>();
+  return r?.generation;
+}
+
+/** Rows in a table. */
+export async function count(table: string, where = "1 = 1"): Promise<number> {
+  const r = await DB.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE ${where}`).first<{ n: number }>();
+  return r?.n ?? 0;
+}
+
+/** Unix seconds now. */
+export function now(): number {
+  return Math.floor(Date.now() / 1000);
+}

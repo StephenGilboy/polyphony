@@ -109,6 +109,10 @@ function valueProblem(name: string, v: string | undefined): string | undefined {
   return undefined;
 }
 
+// The reason's wording is load-bearing: "deploy config (D-104): " then the
+// problems joined by "; ", each naming its variable. infra's
+// deploy-config.mjs splits it that way to keep only the host problems, and
+// its tests pin the format; change both together.
 function fail(problems: string[]): { ok: false; reason: string } {
   return { ok: false, reason: `deploy config (D-104): ${problems.join("; ")}` };
 }

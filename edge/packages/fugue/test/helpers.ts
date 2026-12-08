@@ -1,8 +1,19 @@
 // Shared set-up for the Workers-pool tests: the synthetic fixtures loaded
 // through the package, and the walks the handle tests use.
-import { type FugueConfig, type FugueKeys, type PostIndex, type Result, acceptVerifiedPostIndex, createKeys, loadConfig } from "@polyphony/fugue";
+import {
+  type Environment,
+  type FugueConfig,
+  type FugueKeys,
+  type IndexVerifyingKeys,
+  type PostIndex,
+  type Result,
+  createIndexVerifyingKeys,
+  createKeys,
+  loadConfig,
+  verifyPostIndex,
+} from "@polyphony/fugue";
 import { expect } from "vitest";
-import { CONFIG_TEXT, CURSOR_KEYS, DUPLICATE_KEY_SECRET, stagingIndexText, unpublishedIndexText } from "./fixtures/fugue";
+import { CONFIG_TEXT, CURSOR_KEYS, DUPLICATE_KEY_SECRET, INDEX_KEYS, noteRow, signIndex, stagingIndexText, unpublishedIndexText } from "./fixtures/fugue";
 
 export function value<T>(r: Result<T>): T {
   if (!r.ok) throw new Error(`expected ok, got ${JSON.stringify(r.error)}`);
@@ -22,14 +33,30 @@ export function rules<T>(r: Result<T>): string[] {
   return e.detail.problems.map((p) => p.rule);
 }
 
-export type World = { config: FugueConfig; index: PostIndex; newer: PostIndex; keys: FugueKeys };
+export type World = { config: FugueConfig; index: PostIndex; newer: PostIndex; keys: FugueKeys; indexKeys: IndexVerifyingKeys };
+
+/** The tests' index verifying keys. */
+export async function indexKeys(): Promise<IndexVerifyingKeys> {
+  return value(await createIndexVerifyingKeys(INDEX_KEYS));
+}
+
+/** `indexJson`, signed with the tests' index key and verified for `environment` with no floor. */
+export async function signedIndex(indexJson: string, environment: Environment = "staging"): Promise<PostIndex> {
+  return value(await verifyPostIndex(await signIndex(indexJson), await indexKeys(), environment, 0));
+}
+
+/** Published `notes` rows for the fixture Notes `n<seq>`, as `noteEntry(seq)` names them. */
+export async function noteRows(...seqs: number[]): Promise<{ id: string; body: string; body_sha256: string; published: boolean }[]> {
+  return Promise.all(seqs.map((n) => noteRow(`n${n}`)));
+}
 
 export async function world(): Promise<World> {
   return {
     config: value(loadConfig(CONFIG_TEXT)),
-    index: value(acceptVerifiedPostIndex(await stagingIndexText(), "staging")),
-    newer: value(acceptVerifiedPostIndex(await unpublishedIndexText(), "staging")),
+    index: await signedIndex(await stagingIndexText()),
+    newer: await signedIndex(await unpublishedIndexText()),
     keys: value(createKeys(DUPLICATE_KEY_SECRET, CURSOR_KEYS)),
+    indexKeys: await indexKeys(),
   };
 }
 

@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# Sourced by infra-plan.sh and infra-apply.sh (INFRA-0002): the root
-# argument, the credentials a real root needs, and a private work directory.
+# Sourced by infra-plan.sh and infra-apply.sh (INFRA-0002) and the
+# production-plan job's plan-readonly.sh (INFRA-0004): the root argument, the
+# credentials a real root needs, the hosts from the deploy config, and a
+# private work directory.
 
 infra_check_root() {
     case "$1" in
@@ -20,6 +22,24 @@ infra_require_env() {
         echo "refusing to run: ${missing[*]} not set; a real root never runs without its own state credentials and passphrase" >&2
         return 1
     fi
+}
+
+# infra_deploy_hosts <root>: exports TF_VAR_host (and staging's
+# TF_VAR_production_host) from the deploy config's POLYPHONY_<ENV>_HOST
+# (PLAT-0006, D-104; lib/deploy-config.mjs). Refuses, naming variables and
+# never values, a missing or invalid host and a preset TF_VAR_host or
+# TF_VAR_production_host, before tofu runs. The shared root has no host.
+infra_deploy_hosts() {
+    local root="$1" lines line lib
+    lib="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+    lines="$(node "$lib/deploy-config.mjs" "$root")" || return 1
+    while IFS= read -r line; do
+        case "$line" in
+            "") ;;
+            TF_VAR_host=* | TF_VAR_production_host=*) export "${line%%=*}=${line#*=}" ;;
+            *) echo "infra: unexpected output from deploy-config.mjs" >&2; return 1 ;;
+        esac
+    done <<<"$lines"
 }
 
 # infra_workdir <repo> <root>: prints a new 0700 directory for tofu's

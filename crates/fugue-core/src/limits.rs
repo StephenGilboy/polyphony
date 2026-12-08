@@ -109,6 +109,14 @@ pub const MAX_CURSOR_FUTURE_SKEW_SECS: i64 = 3_600;
 pub const MAX_ACCEPTED_CURSOR_KEYS: usize = 8;
 /// The most bytes in a signing key id (Counterpoint's `KeyId`).
 pub const MAX_KEY_ID_BYTES: usize = 32;
+/// The most characters in a reader's search words: a summary's length.
+pub const MAX_SEARCH_CHARS: usize = MAX_SUMMARY_CHARS;
+/// The most words in one search: as many as a Post's Tags.
+pub const MAX_SEARCH_WORDS: usize = MAX_TAGS;
+/// The most bytes of a Post's or Note's plain text in the full-text index:
+/// 1 MiB, half of D1's 2 MB row size, so a row with its key columns always
+/// fits. A longer Post is indexed by its first 1 MiB of words.
+pub const MAX_SEARCH_TEXT_BYTES: usize = 1 << 20;
 
 /// The most characters in the licence's name, in config.
 pub const MAX_LICENCE_NAME_CHARS: usize = 120;
