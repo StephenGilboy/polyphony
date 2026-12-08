@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# A stand-in for tofu in the deploy suite (INFRA-0004). Records each call in
+# $STUB_LOG with the root it ran in and whether a Cloudflare API token or a
+# write state credential was in its environment (never a value), and answers
+# from $STUB_DIR:
+#   <root>.plan.json   what `show -json` prints for that root
+#   <root>.plan.rc     exit code of `plan` (default 2: changes)
+#   output.json        what `output -json` prints
+set -euo pipefail
+args=("$@")
+root=none
+if [[ "${args[0]:-}" == -chdir=* ]]; then root="${args[0]##*/}"; args=("${args[@]:1}"); fi
+printf '%s root=%s api_token=%s %s\n' "${args[0]:-}" "$root" "${CLOUDFLARE_API_TOKEN:+yes}" "${args[*]:1}" >>"${STUB_LOG:?}"
+case "${args[0]:-}" in
+    init) echo "stub init" ;;
+    plan)
+        for a in "${args[@]}"; do [[ "$a" == -out=* ]] && printf 'stub plan for %s\n' "$root" >"${a#-out=}"; done
+        rc=2
+        [[ -f "$STUB_DIR/$root.plan.rc" ]] && rc="$(cat "$STUB_DIR/$root.plan.rc")"
+        exit "$rc"
+        ;;
+    show) cat "$STUB_DIR/$root.plan.json" ;;
+    apply) echo "stub apply" ;;
+    output) cat "$STUB_DIR/output.json" ;;
+    *) echo "stub tofu: unexpected $*" >&2; exit 1 ;;
+esac
