@@ -1552,7 +1552,7 @@ assert any(s2 < e1 for (s1, e1), (s2, e2) in zip(spans, spans[1:])), "lanes did 
 PY
     then_ "each unit's output is printed whole, with its time, in a fixed order"
     grep -Eq '^✓ gate/gate.test.sh s1 \([0-9]+s\)$' <<<"$out" || { printf '%s\n' "$out" | sed 's/^/      | /'; fail "no timed result line"; }
-    [[ "$(grep -E '^▷ ' <<<"$out" | tr '\n' ',')" == "▷ a/a.test.sh,▷ b/b.test.sh,▷ gate/gate.test.sh s1,▷ gate/gate.test.sh s2,▷ workspace/workspace.test.sh,▷ gate/gate.test.sh s3," ]] ||
+    [[ "$(grep -E '^▷ ' <<<"$out" | tr '\n' ',')" == "▷ a/a.test.sh,▷ b/b.test.sh,▷ gate/gate.test.sh s1,▷ gate/gate.test.sh s2,▷ gate/gate.test.sh s3,▷ workspace/workspace.test.sh," ]] ||
         fail "order: $(grep -E '^▷ ' <<<"$out" | tr '\n' ',')"
 
     when "GATE_LANES=1"

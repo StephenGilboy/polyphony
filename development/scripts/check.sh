@@ -30,6 +30,8 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT"
 # shellcheck source=development/scripts/lib/tools.sh
 source "$ROOT/development/scripts/lib/tools.sh"
+# shellcheck source=development/scripts/lib/lanes.sh
+source "$ROOT/development/scripts/lib/lanes.sh"
 
 STEPS=(pins fetch tools backlog fmt clippy test doc wasm32 edge-wasm edge-scripts edge-typecheck edge-gen edge-lint edge-test a11y workflows shellcheck infra secrets suites)
 FAST_SKIPS=(doc wasm32)
@@ -504,13 +506,107 @@ step_secrets() {
     return "$bad"
 }
 
-step_suites() {
-    local t bad=0
-    for t in development/scripts/tests/*/*.test.sh; do
+# The suites (PLAT-0008): every development/scripts/tests/*/*.test.sh, and
+# each gate.test.sh scenario as its own unit, in parallel lanes
+# (lib/lanes.sh; GATE_LANES, GATE_UNIT_TIMEOUT). The units in SUITES_ALONE
+# and gate.test.sh's alone scenarios run after the lanes, one at a time.
+# Every gate-test scenario copies the repository (tracked and untracked
+# files, edge/node_modules, target/gate) while the lanes run, so a suite
+# that installs, builds or writes in the repository itself runs alone; add
+# a new one here, with its reason.
+SUITES_DIR=development/scripts/tests
+SUITES_ALONE=(
+    # pnpm install, cargo fetch and cargo build (dev and wasm32) in the repository
+    workspace/workspace.test.sh
+)
+
+# Prints "lane <unit>" or "alone <unit>" for each unit the suites step runs.
+suite_units() {
+    local t rel list kind sc
+    for t in "$SUITES_DIR"/*/*.test.sh; do
         [[ -f "$t" ]] || continue
-        echo "  suite: $t"
-        GATE_IN_SUITES=1 "$t" || bad=1
+        rel="${t#"$SUITES_DIR"/}"
+        if [[ "$rel" == gate/gate.test.sh ]]; then
+            list="$(GATE_IN_SUITES=1 "$t" --list)" || { echo "gate.test.sh --list failed" >&2; return 1; }
+            while read -r kind sc; do
+                [[ "$kind" =~ ^(lane|alone)$ && "$sc" =~ ^[A-Za-z0-9_]+$ ]] || { echo "gate.test.sh --list: bad line: $kind $sc" >&2; return 1; }
+                echo "$kind $rel $sc"
+            done <<<"$list"
+        elif contains "$rel" "${SUITES_ALONE[@]}"; then
+            echo "alone $rel"
+        else
+            echo "lane $rel"
+        fi
     done
+}
+
+# The units the suites step must have results for, computed apart from the
+# list handed to the lanes: every suite file, gate.test.sh by scenario.
+suites_expected() {
+    local t rel list sc
+    for t in "$SUITES_DIR"/*/*.test.sh; do
+        [[ -f "$t" ]] || continue
+        rel="${t#"$SUITES_DIR"/}"
+        if [[ "$rel" == gate/gate.test.sh ]]; then
+            list="$(GATE_IN_SUITES=1 "$t" --list)" || return 1
+            while read -r _ sc; do echo "$rel $sc"; done <<<"$list"
+        else
+            echo "$rel"
+        fi
+    done
+}
+
+# The lanes' callback: runs one unit.
+run_suite_unit() {
+    case "$1" in
+        "gate/gate.test.sh "*) GATE_IN_SUITES=1 "$ROOT/$SUITES_DIR/gate/gate.test.sh" "${1#gate/gate.test.sh }" ;;
+        *) GATE_IN_SUITES=1 "$ROOT/$SUITES_DIR/$1" ;;
+    esac
+}
+
+# Fails, naming the paths, if git status differs from <before>.
+repo_unchanged() {
+    local after
+    after="$(git status --porcelain --untracked-files=all)"
+    [[ "$after" == "$1" ]] && return 0
+    echo "the repository changed while the suites ran $2:"
+    diff <(printf '%s\n' "$1") <(printf '%s\n' "$after") | grep '^[<>]' || true
+    return 1
+}
+
+step_suites() {
+    local units kind u lane=() alone=() work before expected bad=0 timeout
+    timeout="${GATE_UNIT_TIMEOUT:-1200}"
+    lanes_posint GATE_UNIT_TIMEOUT "$timeout" || return 1
+    units="$(suite_units)" || { echo "could not list the suites' units"; return 1; }
+    while read -r kind u; do
+        case "$kind" in
+            lane) lane+=("$u") ;;
+            alone) alone+=("$u") ;;
+            *) echo "unit list: bad line: $kind $u"; return 1 ;;
+        esac
+    done <<<"$units"
+    # Results and logs outside the repository (the gate-test copies take
+    # untracked files too).
+    work="$(mktemp -d)"
+    case "$work/" in "$ROOT/"*)
+        echo "the suites' work dir $work is inside the repository; set TMPDIR elsewhere"
+        rm -rf "$work"
+        return 1
+        ;;
+    esac
+    before="$(git status --porcelain --untracked-files=all)"
+    echo "${#lane[@]} units in lanes, then ${#alone[@]} alone"
+    (lanes_run "$work" run_suite_unit "${lane[@]+"${lane[@]}"}") || bad=1
+    repo_unchanged "$before" "in lanes" || bad=1
+    if ((${#alone[@]} > 0)); then
+        echo "units that run alone, one at a time (limit $((timeout * 3))s each):"
+        (GATE_LANES=1 GATE_UNIT_TIMEOUT=$((timeout * 3)) lanes_run "$work" run_suite_unit "${alone[@]}") || bad=1
+        repo_unchanged "$before" "alone" || bad=1
+    fi
+    expected="$(suites_expected)" || { echo "could not list the expected units"; bad=1; }
+    suites_verdict "$expected" "$work/rc" || bad=1
+    rm -rf "$work"
     return "$bad"
 }
 
