@@ -79,7 +79,8 @@ describe("the outputs step (scripts/outputs.mjs)", () => {
     if (dir) rmSync(dir, { recursive: true, force: true });
   });
 
-  function run(files: Record<string, string>): { output: string; summary: string } {
+  function run(files: Record<string, string>): { output: string; summary: string; status: number } {
+    if (dir) rmSync(dir, { recursive: true, force: true });
     dir = mkdtempSync(join(tmpdir(), "outputs-"));
     const results = join(dir, "screen-readers", "voiceover");
     mkdirSync(results, { recursive: true });
@@ -91,13 +92,32 @@ describe("the outputs step (scripts/outputs.mjs)", () => {
     const summary = join(dir, "summary.md");
     writeFileSync(output, "");
     writeFileSync(summary, "");
+    let status = 0;
     try {
       execFileSync(process.execPath, [SCRIPT, "voiceover", join(dir, "screen-readers")], { env: { ...process.env, GITHUB_OUTPUT: output, GITHUB_STEP_SUMMARY: summary }, stdio: "pipe" });
-    } catch {
-      // A refused file exits non-zero; what matters is what was written.
+    } catch (e) {
+      status = (e as { status?: number }).status ?? -1;
     }
-    return { output: readFileSync(output, "utf8"), summary: existsSync(summary) ? readFileSync(summary, "utf8") : "" };
+    return { output: readFileSync(output, "utf8"), summary: existsSync(summary) ? readFileSync(summary, "utf8") : "", status };
   }
+
+  it("given a transcript with a credential shape and nothing else wrong, then the step fails, and still writes its outputs for the nightly report", () => {
+    const secret: Results = { complete: true, reader: "voiceover", passed: ["clean.index.0.headings"], failed: [{ key: "clean.index.0.tab", reader: "voiceover", cause: "transcript:secret-shape" }], outside: [] };
+    const { output, summary, status } = run({ "a11y-testkit/results.json": JSON.stringify(secret) });
+    expect(status).not.toBe(0);
+    expect(output).toMatch(/^failed=\[\{"key":"clean\.index\.0\.tab","reader":"voiceover","cause":"transcript:secret-shape"\}\]$/m);
+    expect(output).toMatch(/^passed=\["clean\.index\.0\.headings"\]$/m);
+    expect(summary).toMatch(/transcript:secret-shape/);
+  });
+
+  it("given any page finding, then the step fails; given every key passed, then it succeeds; given only outside causes, then it succeeds and the outside causes stay apart", () => {
+    expect(run({ "a11y-testkit/results.json": JSON.stringify(GOOD) }).status).not.toBe(0);
+    expect(run({ "a11y-testkit/results.json": JSON.stringify({ ...GOOD, failed: [] }) }).status).toBe(0);
+    const outside = run({ "a11y-testkit/results.json": JSON.stringify({ ...GOOD, failed: [], outside: [{ reader: "voiceover", cause: "reader:not-started" }] }) });
+    expect(outside.status).toBe(0);
+    expect(outside.output).toMatch(/^failed=\[\]$/m);
+    expect(outside.output).toMatch(/^outside=\[\{"reader":"voiceover","cause":"reader:not-started"\}\]$/m);
+  });
 
   it("given a finished results file, then it writes passed, failed and outside, and a summary with both sections", () => {
     const { output, summary } = run({ "a11y-testkit/results.json": JSON.stringify(GOOD) });
