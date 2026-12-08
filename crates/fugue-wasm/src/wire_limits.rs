@@ -21,9 +21,11 @@ use fugue_core::limits::{
     MAX_ACCEPTED_CURSOR_KEYS, MAX_CONFIG_BYTES, MAX_COUNT_KEYS, MAX_CURSOR_CHARS,
     MAX_FEATURED_ROW_BYTES, MAX_ID_CHARS, MAX_INDEX_BYTES, MAX_INDEX_POSTS, MAX_INTERACTIVE_BLOCKS,
     MAX_KEY_ID_BYTES, MAX_NOTE_BYTES, MAX_PAGE_SIZE, MAX_POST_BYTES, MAX_RESPONSE_BYTES,
-    MAX_SAFETY_BYTES, MAX_SLUG_CHARS, MAX_SORTER_BYTES, MAX_TALLY_BYTES,
+    MAX_SAFETY_BYTES, MAX_SEARCH_CHARS, MAX_SLUG_CHARS, MAX_SORTER_BYTES, MAX_TALLY_BYTES,
 };
-use fugue_core::{Confirmation, ContentHash, Environment, FugueError, PushToFeed, Rule};
+use fugue_core::{
+    Confirmation, ContentHash, Environment, FugueError, MAX_SIGNED_INDEX_BYTES, PushToFeed, Rule,
+};
 use schemars::JsonSchema;
 use serde::Serialize;
 use wasm_bindgen::prelude::wasm_bindgen;
@@ -188,6 +190,52 @@ const CURSOR_KEY: usize =
 pub const WIRE_CURSOR_KEYS_BYTES: usize = object(
     field("current", CURSOR_KEY) + field("accepted", array(MAX_ACCEPTED_CURSOR_KEYS, CURSOR_KEY)),
 );
+
+/// **A binding ceiling, not a derived cap**: the most index verifying keys
+/// in one set, borrowed from the Feed cursor keys' (a current key and the
+/// earlier ones still accepted) until the core limits it.
+pub const WIRE_INDEX_KEYS: usize = MAX_ACCEPTED_CURSOR_KEYS + 1;
+/// The index verifying keys: `[{kid, key}]`.
+pub const WIRE_INDEX_KEYS_BYTES: usize = array(
+    WIRE_INDEX_KEYS,
+    object(field("kid", string(MAX_KEY_ID_BYTES)) + field("key", string(WIRE_SECRET_BYTES))),
+);
+/// A content hash's hex: 64 characters.
+const HASH: usize = 64;
+/// The rows one search sync window reads, and the hits one page takes: the
+/// page size at most.
+pub const WIRE_SYNC_ITEMS: usize = PAGE;
+/// The Post table's rows in one window: `[{slug, version}]`.
+pub const WIRE_STORED_POSTS_BYTES: usize = array(
+    WIRE_SYNC_ITEMS,
+    object(field("slug", string(MAX_SLUG_CHARS)) + field("version", string(HASH))),
+);
+/// The `notes` rows' states in one window: `[{id, body_sha256, published}]`.
+pub const WIRE_NOTE_STATES_BYTES: usize = array(
+    WIRE_SYNC_ITEMS,
+    object(
+        field("id", string(ITEM_ID))
+            + field("body_sha256", string(HASH))
+            + field("published", BOOL),
+    ),
+);
+/// The Note table's rows in one window: `[{id, body_sha256}]`.
+pub const WIRE_INDEXED_NOTES_BYTES: usize = array(
+    WIRE_SYNC_ITEMS,
+    object(field("id", string(ITEM_ID)) + field("body_sha256", string(HASH))),
+);
+/// The matched rows: `[{kind, key, version}]`.
+pub const WIRE_HITS_BYTES: usize = array(
+    WIRE_SYNC_ITEMS,
+    object(
+        field("kind", string(4))
+            + field("key", string(max(MAX_SLUG_CHARS, ITEM_ID)))
+            + field("version", string(HASH)),
+    ),
+);
+/// A reader's search words: at most `MAX_SEARCH_CHARS` characters of up to
+/// 4 bytes.
+pub const WIRE_SEARCH_WORDS_BYTES: usize = 4 * MAX_SEARCH_CHARS;
 
 /// The longest of the core's names for a value, as it serializes them.
 fn longest<T: Serialize>(values: &[T]) -> usize {
@@ -385,6 +433,26 @@ pub(crate) fn caps() -> Vec<Cap> {
         wire("text_markdown", "slug", WIRE_SLUG_BYTES),
         core("text_markdown", "post_text", MAX_POST_BYTES),
         core("note_markdown", "text", MAX_NOTE_BYTES),
+        wire("IndexKeys", "keys", WIRE_INDEX_KEYS_BYTES),
+        core("split_signed_index", "text", MAX_SIGNED_INDEX_BYTES),
+        core("accept_signed_index", "text", MAX_SIGNED_INDEX_BYTES),
+        wire("accept_signed_index", "environment", env),
+        core("search_words", "words", WIRE_SEARCH_WORDS_BYTES),
+        wire("search_sync", "after", WIRE_SLUG_BYTES),
+        wire("search_sync", "stored", WIRE_STORED_POSTS_BYTES),
+        wire("post_search_text", "slug", WIRE_SLUG_BYTES),
+        core("post_search_text", "text", MAX_POST_BYTES),
+        wire("note_search_sync", "after", ITEM_ID),
+        wire("note_search_sync", "notes", WIRE_NOTE_STATES_BYTES),
+        wire("note_search_sync", "indexed", WIRE_INDEXED_NOTES_BYTES),
+        core("note_search_row", "body", MAX_NOTE_BYTES),
+        wire("note_search_row", "body_sha256", wire_version_bytes()),
+        wire("page_texts_add_post", "slug", WIRE_SLUG_BYTES),
+        core("page_texts_add_post", "text", MAX_POST_BYTES),
+        wire("page_texts_add_note", "id", ITEM_ID),
+        core("page_texts_add_note", "body", MAX_NOTE_BYTES),
+        wire("page_texts_add_note", "body_sha256", wire_version_bytes()),
+        wire("search_page", "hits", WIRE_HITS_BYTES),
     ];
     let names = name_bytes(&caps)
         .max("oversized".len())
@@ -395,7 +463,12 @@ pub(crate) fn caps() -> Vec<Cap> {
 }
 
 /// The most items an array argument holds, by entry point and argument.
-pub(crate) const ITEMS: [(&str, &str, usize); 8] = [
+pub(crate) const ITEMS: [(&str, &str, usize); 13] = [
+    ("IndexKeys", "keys", WIRE_INDEX_KEYS),
+    ("search_sync", "stored", WIRE_SYNC_ITEMS),
+    ("note_search_sync", "notes", WIRE_SYNC_ITEMS),
+    ("note_search_sync", "indexed", WIRE_SYNC_ITEMS),
+    ("search_page", "hits", WIRE_SYNC_ITEMS),
     ("public_post", "answers.featured", WIRE_FEATURED_ROWS),
     ("featured_list", "rows", WIRE_FEATURED_ROWS),
     ("latest_page", "page.fetched", WIRE_FETCHED_ITEMS),

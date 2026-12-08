@@ -566,6 +566,36 @@
           "const": "counts_mismatch"
         },
         {
+          "description": "A signed Post index that isn't `fugue-post-index-v1.<kid>.<payload>.<sig>` in canonical unpadded base64url.",
+          "type": "string",
+          "const": "malformed_envelope"
+        },
+        {
+          "description": "A signed Post index under a key id the verifying keys don't hold.",
+          "type": "string",
+          "const": "unknown_key"
+        },
+        {
+          "description": "A signed Post index whose signature doesn't verify.",
+          "type": "string",
+          "const": "bad_signature"
+        },
+        {
+          "description": "A verifying key that isn't a canonical, torsion-free Ed25519 point of large order.",
+          "type": "string",
+          "const": "weak_key"
+        },
+        {
+          "description": "The shell's fault: a page's Post version, or a search hit's, wasn't passed with it.",
+          "type": "string",
+          "const": "missing_version"
+        },
+        {
+          "description": "The shell's fault: search sync rows not in key order after the window's start, or more than a batch of them.",
+          "type": "string",
+          "const": "sync_out_of_order"
+        },
+        {
           "description": "There were more problems than `MAX_PROBLEMS`.",
           "type": "string",
           "const": "too_many_problems"

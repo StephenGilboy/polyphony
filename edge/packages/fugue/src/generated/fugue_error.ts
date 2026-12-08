@@ -107,6 +107,12 @@ export interface FugueError {
     | "feed_unsorted"
     | "feed_out_of_range"
     | "counts_mismatch"
+    | "malformed_envelope"
+    | "unknown_key"
+    | "bad_signature"
+    | "weak_key"
+    | "missing_version"
+    | "sync_out_of_order"
     | "too_many_problems";
   /**
    * The first characters of the offending value, escaped.
