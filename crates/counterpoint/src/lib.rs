@@ -14,6 +14,7 @@
 
 mod calls;
 mod claims;
+mod digest;
 mod error;
 mod ids;
 mod manifest;
@@ -30,6 +31,7 @@ pub use calls::{
     motif_for_binding,
 };
 pub use claims::{ClaimsFields, Issuer, MAX_SIGNED_CLAIMS_BYTES, ScopeClaims, UnixSeconds};
+pub use digest::Sha256Digest;
 pub use error::{CounterpointError, JsonErrorCategory, MAX_ECHO_CHARS};
 pub use ids::{GrantId, KeyId, MotifId, RequestId, Subject, SubjectId, ToolName};
 pub use manifest::{
