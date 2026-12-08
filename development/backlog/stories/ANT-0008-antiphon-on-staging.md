@@ -12,7 +12,7 @@ paths:
   - edge/workers/cadence/wrangler.jsonc
   - infra/**
   - development/scripts/live-checks/antiphon/**
-depends_on: [ANT-0005, ANT-0006, CAD-0003, OPS-0003, FER-0007]
+depends_on: [ANT-0005, ANT-0006, CAD-0003, OPS-0003, FER-0007, OVT-0009]
 decisions: [D-02, D-10, D-18, D-20, D-34, D-46, D-47, D-94, D-96, D-99, D-103, D-104]
 blocked_by_oq: []
 acceptance:

@@ -18,7 +18,7 @@ paths:
   - crates/counterpoint-wasm/src/**
   - edge/packages/counterpoint/**
 depends_on: [FER-0007, ACC-0002]
-decisions: [D-34, D-36, D-06, D-25, D-30, D-32, D-35, D-120, D-123]
+decisions: [D-34, D-36, D-06, D-25, D-30, D-32, D-35, D-120, D-123, D-142]
 blocked_by_oq: []
 acceptance:
   - "Given a Pending owner grant, when an unused backup code is entered instead of a TOTP code, then the Grant is released and the code is marked spent"
