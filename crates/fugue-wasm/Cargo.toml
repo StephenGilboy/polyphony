@@ -1,0 +1,28 @@
+[package]
+name = "fugue-wasm"
+version = "0.1.0"
+description = "Fugue for Workers: fugue-core's rules in one WASM build, so no Fugue rule is written in TypeScript (D-24, D-110)."
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+base64 = { workspace = true, features = ["alloc"] }
+# Only the SubjectId and KeyId parsers; never the edge feature (FU-111; the
+# gate's edge-wasm step refuses any crate but counterpoint-wasm turning it on).
+counterpoint = { path = "../counterpoint" }
+fugue-core = { path = "../fugue-core" }
+schemars = { workspace = true, features = ["std", "derive"] }
+serde = { workspace = true, features = ["std", "derive"] }
+serde_json = { workspace = true, features = ["std"] }
+wasm-bindgen = { workspace = true, features = ["std"] }
+
+[dev-dependencies]
+proptest = { workspace = true }
+
+[lints]
+workspace = true
