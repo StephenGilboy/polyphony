@@ -39,7 +39,7 @@ export const VOCAB: Readonly<Record<ReaderId, Vocab>> = {
     label: "VoiceOver",
     roles: {
       ...common,
-      textbox: ["edit text", "text field", "search text field", "secure edit text"],
+      textbox: ["edit text", "text field", "email field", "search text field", "secure edit text"],
       banner: ["banner"],
       navigation: ["navigation"],
       main: ["main"],

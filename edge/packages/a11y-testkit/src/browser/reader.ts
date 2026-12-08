@@ -108,7 +108,8 @@ const NVDA_SETTLE_MS = 1_500;
 
 export async function startNvda(): Promise<ReaderDriver> {
   failStartHook();
-  const { nvda, NVDAKeyCodeCommands } = require("@guidepup/guidepup") as { nvda: NVDA; NVDAKeyCodeCommands: { exitFocusMode: Parameters<NVDA["perform"]>[0] } };
+  type Command = Parameters<NVDA["perform"]>[0];
+  const { nvda, NVDAKeyCodeCommands } = require("@guidepup/guidepup") as { nvda: NVDA; NVDAKeyCodeCommands: { exitFocusMode: Command; toggleBetweenBrowseAndFocusMode: Command } };
   const { navigateNVDAtoWebContent } = require("@guidepup/playwright/lib/navigateNVDAtoWebContent.js") as {
     navigateNVDAtoWebContent: (o: { nvda: NVDA; page: Page; applicationName: string }) => Promise<void>;
   };
@@ -151,12 +152,24 @@ export async function startNvda(): Promise<ReaderDriver> {
       // a key pressed before then is lost (this branch's third run: silent
       // walks and Tab from the wrong place after a reload).
       await quietFor(NVDA_SETTLE_MS, NVDA_STEP_LIMIT_MS);
+      const tried: string[] = [];
       for (let i = 0; i < 3; i++) {
         const arrival = await said(() => nvda.press("Control+Home"));
         if (arrival.trim() !== "") return arrival;
-        await delay(1_000);
+        if (i === 0) {
+          // Silent Control+Home: NVDA may be in focus mode with nothing to
+          // edit. Toggle; if that turned focus mode on, toggle back.
+          const mode = await said(() => nvda.perform(NVDAKeyCodeCommands.toggleBetweenBrowseAndFocusMode, { capture: false }));
+          tried.push(`toggle: ${mode || "(nothing)"}`);
+          if (/\bfocus mode\b/i.test(mode)) tried.push(`toggle back: ${(await said(() => nvda.perform(NVDAKeyCodeCommands.toggleBetweenBrowseAndFocusMode, { capture: false }))) || "(nothing)"}`);
+        } else {
+          await page.bringToFront();
+          await navigateNVDAtoWebContent({ nvda, page, applicationName: "Google Chrome" });
+          await quietFor(NVDA_SETTLE_MS, NVDA_STEP_LIMIT_MS);
+          tried.push("reached the content again");
+        }
       }
-      throw new Error("NVDA said nothing after Control+Home, three times: it is not in the page");
+      throw new Error(`NVDA said nothing after Control+Home, three times: it is not in the page (${tried.join("; ")}; last spoken: ${await nvda.lastSpokenPhrase().catch(() => "?")})`);
     },
     async step(_page, walk) {
       return said(async () => {

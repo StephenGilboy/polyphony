@@ -58,6 +58,8 @@ describe("matching one phrase to one stop, per reader's vocabulary", () => {
   it("given a text field, then VoiceOver's \"edit text\" and NVDA's \"edit\" are both a textbox, and NVDA's clickable noise is ignored", () => {
     expect(matchesStop("Your question edit text main", TAB[1] as Stop, VOCAB.voiceover)).toBe("match");
     expect(matchesStop("Your question, edit, blank", TAB[1] as Stop, VOCAB.nvda)).toBe("match");
+    // VoiceOver calls an input of type email an "email field" (this branch's real runs).
+    expect(matchesStop("Your question (required) We reply to this address. required invalid data email field main", TAB[1] as Stop, VOCAB.voiceover)).toBe("match");
     expect(matchesStop("clickable, Ask, button", TAB[2] as Stop, VOCAB.nvda)).toBe("match");
     expect(matchesStop("Ask button. You are currently on a button. To click this button, press Control-Option-Space.", TAB[2] as Stop, VOCAB.voiceover)).toBe("match");
   });

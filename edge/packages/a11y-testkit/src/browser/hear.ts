@@ -133,7 +133,14 @@ async function runWalk(driver: ReaderDriver, page: Page, walk: Walk, expected: r
   if (walk === "tab") await page.evaluate(inpage.collectStops);
   const heard: string[] = [];
   for (let i = 0; i < expected.length + 2; i++) {
-    const p = await driver.step(page, walk);
+    let p = await driver.step(page, walk);
+    // The same phrase as the step before: the reader didn't move (VoiceOver
+    // now and then). One more try before taking it as the walk's end.
+    if (walk !== "tab" && p !== "" && p === heard.at(-1)) {
+      await delay(500);
+      p = await driver.step(page, walk);
+      if (p === heard.at(-1)) break;
+    }
     if (walk === "tab") {
       const at = await focusAt(page);
       // Leaving the page (the browser's own controls) or coming round again ends the walk; that phrase is not the page's.
