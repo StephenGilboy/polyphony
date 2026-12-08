@@ -13,6 +13,14 @@ import * as raw from "../wasm/counterpoint_wasm.js";
 import wasmModule from "../wasm/counterpoint_wasm_bg.wasm";
 import type { CallContext } from "./generated/call_context.ts";
 import type { ChatCallContext } from "./generated/chat_call_context.ts";
+import type { MotifHealth } from "./generated/motif_health.ts";
+import type { IsolateBreakers } from "./generated/motif_health_breakers.ts";
+import type { CallFailure } from "./generated/motif_health_call_failure.ts";
+import type { HealthEvent, ProbeOutcome } from "./generated/motif_health_event.ts";
+import type { HealthPolicy } from "./generated/motif_health_policy.ts";
+import type { ProbeAnswer } from "./generated/motif_health_probe_answer.ts";
+import type { Registry, Transition } from "./generated/motif_health_registry.ts";
+import type { MotifStatus } from "./generated/motif_health_status.ts";
 import type { ScopeClaims } from "./generated/scope_claims.ts";
 import type { ScopeRequest } from "./generated/scope_request.ts";
 import type { ScopeSet } from "./generated/scope_set.ts";
@@ -28,6 +36,14 @@ export type { ToolManifest, ToolSpec } from "./generated/tool_manifest.ts";
 export type { ToolName } from "./generated/tool_name.ts";
 export type { ToolResult } from "./generated/tool_result.ts";
 export type { CounterpointError, Result } from "./runtime.ts";
+export type { MotifHealth, MotifState, Reason } from "./generated/motif_health.ts";
+export type { IsolateBreaker, IsolateBreakers, OpenBreaker } from "./generated/motif_health_breakers.ts";
+export type { CallFailure } from "./generated/motif_health_call_failure.ts";
+export type { HealthEvent, ProbeOutcome } from "./generated/motif_health_event.ts";
+export type { HealthPolicy } from "./generated/motif_health_policy.ts";
+export type { ProbeAnswer } from "./generated/motif_health_probe_answer.ts";
+export type { HistoryEntry, OwnerVia, Registry, Transition } from "./generated/motif_health_registry.ts";
+export type { MotifStatus, StatusDetail } from "./generated/motif_health_status.ts";
 
 raw.initSync({ module: wasmModule });
 const rt = new Runtime(raw);
@@ -189,6 +205,144 @@ export class BoundMotifs {
     if (problem) return fail(problem);
     return rt.call(() => live.get().chat_claims_for_call(ctxJson, toolName, now));
   }
+
+  /**
+   * The one call check (CTR-0007, D-60) for calling `toolName` in this call
+   * context at `now`: Lockdown, routing, Scope, then availability (the
+   * registry snapshot and when it was read, and this isolate's breakers),
+   * under `policy`. The claims, when it passes, are claimsForCall's.
+   */
+  checkCall(ctx: CallContext, toolName: string, now: number, gate: CallGate, policy: HealthPolicy): Result<ScopeClaims> {
+    const live = BoundMotifs.#of(this);
+    const ctxJson = ctx !== null && typeof ctx === "object" ? json(ctx) : undefined;
+    const gateJson = gateText(gate);
+    const policyJson = objectText(policy);
+    if (live === undefined || ctxJson === undefined || gateJson === undefined || policyJson === undefined || !isTime(now)) return fail(MALFORMED);
+    const problem = rt.check(toolName);
+    if (problem) return fail(problem);
+    return rt.call(() => live.get().check_call(ctxJson, toolName, now, gateJson, policyJson));
+  }
+
+  /** checkCall for a call from the public chat (D-198), with the chat call context. */
+  chatCheckCall(ctx: ChatCallContext, toolName: string, now: number, gate: CallGate, policy: HealthPolicy): Result<ScopeClaims> {
+    const live = BoundMotifs.#of(this);
+    const ctxJson = ctx !== null && typeof ctx === "object" ? json(ctx) : undefined;
+    const gateJson = gateText(gate);
+    const policyJson = objectText(policy);
+    if (live === undefined || ctxJson === undefined || gateJson === undefined || policyJson === undefined || !isTime(now)) return fail(MALFORMED);
+    const problem = rt.check(toolName);
+    if (problem) return fail(problem);
+    return rt.call(() => live.get().chat_check_call(ctxJson, toolName, now, gateJson, policyJson));
+  }
+}
+
+// --------------------------------------------------------- motif health
+//
+// CTR-0007: every health value goes in as JSON and is judged by
+// Counterpoint (the policy's checks, the registry's bounds); nothing here
+// decides. A snapshot that doesn't load counts as none, so checkCall
+// refuses the call as RegistryUnavailable.
+
+/**
+ * What checkCall needs besides the call: whether Lockdown is on, the
+ * registry snapshot this isolate holds and when it read it (in Unix
+ * seconds; leave it out when there is none), and this isolate's breakers.
+ */
+export type CallGate = {
+  readonly lockedDown: boolean;
+  readonly snapshot?: { readonly registry: Registry; readonly readAt: number } | undefined;
+  readonly breakers: IsolateBreakers;
+};
+
+/** JSON text of a plain object whose strings are well-formed, or undefined. */
+function objectText(o: unknown): string | undefined {
+  return o !== null && typeof o === "object" ? json(o) : undefined;
+}
+
+function gateText(gate: CallGate): string | undefined {
+  if (gate === null || typeof gate !== "object" || typeof gate.lockedDown !== "boolean") return undefined;
+  const snap = gate.snapshot;
+  if (snap !== undefined && (snap === null || typeof snap !== "object")) return undefined;
+  return objectText({
+    locked_down: gate.lockedDown,
+    snapshot: snap === undefined ? null : { registry: snap.registry, read_at: snap.readAt },
+    breakers: gate.breakers,
+  });
+}
+
+/** Folds one event into a Motif's health at `now`: its new health and the transition it made, if any. */
+export function fold(health: MotifHealth, event: HealthEvent, now: number, policy: HealthPolicy): Result<{ health: MotifHealth; transition: Transition | null }> {
+  const [h, e, p] = [objectText(health), objectText(event), objectText(policy)];
+  if (h === undefined || e === undefined || p === undefined || !isTime(now)) return fail(MALFORMED);
+  return rt.call(() => raw.fold(h, e, now, p));
+}
+
+/** Judges a probe's raw answer from the Motif bound as `binding` (a Motif id): accepted with its digest, or a reason code. */
+export function judgeProbe(binding: string, answer: ProbeAnswer, policy: HealthPolicy): Result<ProbeOutcome> {
+  const [a, p] = [answer === "TimedOut" || answer === "TransportFailed" ? JSON.stringify(answer) : objectText(answer), objectText(policy)];
+  if (a === undefined || p === undefined) return fail(MALFORMED);
+  const problem = rt.check(binding);
+  return problem ? fail(problem) : rt.call(() => raw.judge_probe(binding, a, p));
+}
+
+/** Applies one event to `motif` in the registry at `now`: the new registry and the transition, if any. */
+export function registryApply(
+  registry: Registry,
+  motif: string,
+  event: HealthEvent,
+  now: number,
+  policy: HealthPolicy,
+): Result<{ registry: Registry; transition: Transition | null }> {
+  const [r, e, p] = [objectText(registry), objectText(event), objectText(policy)];
+  if (r === undefined || e === undefined || p === undefined || !isTime(now)) return fail(MALFORMED);
+  const problem = rt.check(motif);
+  return problem ? fail(problem) : rt.call(() => raw.registry_apply(r, motif, e, now, p));
+}
+
+/** This isolate's breakers after a call to `motif` at `now`: `failure` is null for an answered call (a Tool error included). */
+export function breakerStep(
+  breakers: IsolateBreakers,
+  motif: string,
+  failure: CallFailure | null,
+  now: number,
+  snapshotVersion: number,
+  policy: HealthPolicy,
+): Result<IsolateBreakers> {
+  const [b, p] = [objectText(breakers), objectText(policy)];
+  if (b === undefined || p === undefined || (failure !== null && typeof failure !== "string") || !isTime(now) || !isTime(snapshotVersion)) {
+    return fail(MALFORMED);
+  }
+  const problem = firstProblem(rt.check(motif), failure === null ? undefined : rt.check(failure));
+  const f = JSON.stringify(failure);
+  return problem ? fail(problem) : rt.call(() => raw.breaker_step(b, motif, f, now, snapshotVersion, p));
+}
+
+/** Whether this isolate's breakers let a call to `motif` through at `now`. */
+export function breakerAllows(breakers: IsolateBreakers, motif: string, now: number, snapshotVersion: number, policy: HealthPolicy): Result<boolean> {
+  const [b, p] = [objectText(breakers), objectText(policy)];
+  if (b === undefined || p === undefined || !isTime(now) || !isTime(snapshotVersion)) return fail(MALFORMED);
+  const problem = rt.check(motif);
+  return problem ? fail(problem) : rt.call(() => raw.breaker_allows(b, motif, now, snapshotVersion, p));
+}
+
+/** The Tools of `manifests` (JSON text each) that the OAuth scope string `scopes` allows and whose Motif is routable in the registry. */
+export function visibleToolsAvailable(manifests: readonly string[], registry: Registry, scopes: string): Result<ToolSpec[]> {
+  const r = objectText(registry);
+  if (!Array.isArray(manifests) || r === undefined) return fail(MALFORMED);
+  const copy = [...manifests] as unknown[];
+  const problem = firstProblem(...copy.map((m) => rt.check(m, "manifest")), rt.check(scopes));
+  if (problem) return fail(problem);
+  return rt.call(() => raw.visible_tools_available(copy as string[], r, scopes));
+}
+
+/** The status answer for the OAuth scope string `scopes`: visible Motifs only, or every Motif with detail for Cadence's admin Scope (D-160). */
+export function motifStatusFor(registry: Registry, manifests: readonly string[], scopes: string): Result<MotifStatus[]> {
+  const r = objectText(registry);
+  if (!Array.isArray(manifests) || r === undefined) return fail(MALFORMED);
+  const copy = [...manifests] as unknown[];
+  const problem = firstProblem(...copy.map((m) => rt.check(m, "manifest")), rt.check(scopes));
+  if (problem) return fail(problem);
+  return rt.call(() => raw.motif_status_for(r, copy as string[], scopes));
 }
 
 // ------------------------------------------------------- access policy
