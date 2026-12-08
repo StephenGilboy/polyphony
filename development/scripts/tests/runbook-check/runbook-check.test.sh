@@ -318,6 +318,23 @@ security_given_a_runbook_names_a_tool_the_repo_doesnt_have_or_pin_when_the_gate_
     expect_clean "$d"
 }
 
+security_given_staging_is_found_open_when_the_owner_reads_its_runbook_then_it_counts_on_access_alone_while_fu_152_is_open() {
+    local page="$ROOT/$INC/staging-reachable-without-access.md" row
+    given "FU-152 (each staging Worker checks the Access JWT itself)"
+    row="$(grep -E '^\| FU-152 \|' "$ROOT/development/backlog/followups.md")" || fail "no FU-152 row in followups.md"
+    if [[ "$row" != *"| open |" ]]; then
+        then_ "it is closed, so the Workers check the JWT; nothing to hold the page to"
+        return 0
+    fi
+    when "it is still open and the Owner reads the staging runbook"
+    then_ "the page names FU-152, says Access is the only guard, and never says a Worker already checks the JWT"
+    grep -q 'FU-152' "$page" || fail "the page doesn't name FU-152"
+    grep -Eqi 'Access is the only guard' "$page" || fail "the page doesn't say Access is the only guard"
+    if grep -Eni '(already|also) checks? .*Cf-Access-Jwt-Assertion|Cf-Access-Jwt-Assertion.*(already|also) check' "$page"; then
+        fail "the page counts on a Worker JWT check that doesn't exist yet"
+    fi
+}
+
 # ---------------------------------------------------------------- acceptance
 
 given_the_incident_list_when_the_gate_runs_then_each_kind_has_one_page_with_a_row() {
@@ -338,6 +355,16 @@ given_the_incident_list_when_the_gate_runs_then_each_kind_has_one_page_with_a_ro
     d="$(base_tree list-orphan)"
     page "extra" >"$d/$INC/extra.md"
     expect_finding "$d" "^$INC/extra.md:1: list: "
+
+    given "each required kind in turn with its row and page gone"
+    then_ "it fails naming that kind, so no kind can drop out of the check's list"
+    for k in "${KINDS[@]}"; do
+        d="$(base_tree "list-kind-$k")"
+        grep -v "incidents/$k\.md" "$d/$README" >"$d/x" && mv "$d/x" "$d/$README"
+        rm "$d/$INC/$k.md"
+        expect_finding "$d" "^$README:[0-9]+: list: .*$k"
+        rm -rf "$d"
+    done
 
     given "the base tree"
     d="$(base_tree list-ok)"
@@ -463,6 +490,11 @@ given_a_security_report_when_the_owner_follows_the_disclosure_runbook_then_its_t
     page "security report" "Acknowledge within 7 days, first assessment within 30 days. There is no fixed target for a fix." | put "$d" "$s"
     expect_clean "$d"
 
+    given "SECURITY.md stating a fix time and also no fixed target"
+    d="$(base_tree disc-both)"
+    printf '# Security policy\n\n%s There is no fixed target for a fix.\n' "$SECURITY_GOALS" >"$d/SECURITY.md"
+    expect_finding "$d" "^SECURITY.md:[0-9]+: disclosure: .*both"
+
     given "only SECURITY.md saying there is no fixed target"
     d="$(base_tree disc-none-page)"
     printf '# Security policy\n\nWe aim to acknowledge a report within 7 days and to share a first assessment within 30 days. There is no fixed target for a fix.\n' >"$d/SECURITY.md"
@@ -472,6 +504,34 @@ given_a_security_report_when_the_owner_follows_the_disclosure_runbook_then_its_t
     then_ "the check reads all three goals from it"
     out="$(python3 -I "$CHECK" --goals "$ROOT/SECURITY.md")" || { show "$out"; fail "the goals couldn't be read"; }
     [[ "$out" == "acknowledge 7"$'\n'"assessment 30"$'\n'"fix 90" ]] || { show "$out"; fail "unexpected goals"; }
+}
+
+given_two_stories_finish_the_same_incident_page_when_neither_depends_on_the_other_then_the_gate_refuses_them() {
+    local d st=development/backlog/stories
+    given "a second story that lists the page ABC-0001 lists, with no depends_on between them"
+    d="$(base_tree order-none)"
+    printf -- '---\nid: DEF-0003\npaths:\n  - %s\ndepends_on: [XYZ-0002]\n---\n' "$PAGE" >"$d/$st/DEF-0003-also.md"
+    when "the gate runs the runbook check"
+    then_ "it fails naming both stories and the page, at the later story's depends_on line"
+    expect_finding "$d" "^$st/DEF-0003-also.md:5: order: ABC-0001 and DEF-0003 .*$PAGE"
+
+    given "the same, but the page reached through a glob"
+    d="$(base_tree order-glob)"
+    printf -- '---\nid: DEF-0003\npaths:\n  - development/runbooks/incidents/**\n---\n' >"$d/$st/DEF-0003-also.md"
+    expect_finding "$d" "^$st/DEF-0003-also.md:1: order: ABC-0001 and DEF-0003 "
+
+    given "the second story depending on ABC-0001"
+    d="$(base_tree order-direct)"
+    printf -- '---\nid: DEF-0003\npaths:\n  - %s\ndepends_on: [XYZ-0002, ABC-0001]\n---\n' "$PAGE" >"$d/$st/DEF-0003-also.md"
+    then_ "it passes"
+    expect_clean "$d"
+
+    given "the second story depending on ABC-0001 only through another story"
+    d="$(base_tree order-transitive)"
+    printf -- '---\nid: DEF-0003\npaths:\n  - %s\ndepends_on: [XYZ-0002]\n---\n' "$PAGE" >"$d/$st/DEF-0003-also.md"
+    sed -i 's/^paths:$/depends_on: [ABC-0001]\npaths:/' "$d/$st/XYZ-0002-other.md"
+    then_ "it passes"
+    expect_clean "$d"
 }
 
 given_the_committed_runbooks_when_the_gate_runs_then_they_pass_and_a_broken_one_fails_the_backlog_step() {
@@ -500,11 +560,13 @@ scenarios=(
     security_given_a_step_that_changes_cloudflare_or_github_without_an_owner_label_when_the_gate_runs_then_it_fails
     security_given_an_owner_label_when_the_gate_reads_where_it_sits_then_only_the_line_just_above_a_block_in_its_section_counts
     security_given_a_runbook_names_a_tool_the_repo_doesnt_have_or_pin_when_the_gate_runs_then_it_fails
+    security_given_staging_is_found_open_when_the_owner_reads_its_runbook_then_it_counts_on_access_alone_while_fu_152_is_open
     given_the_incident_list_when_the_gate_runs_then_each_kind_has_one_page_with_a_row
     given_a_runbook_when_the_gate_runs_then_it_has_exactly_the_six_headings_in_order_each_with_text
     given_a_runbook_names_a_command_or_script_when_the_gate_runs_then_it_exists_or_is_marked_planned
     given_a_planned_marker_when_its_story_has_merged_or_is_wrong_then_the_gate_refuses_it
     given_a_security_report_when_the_owner_follows_the_disclosure_runbook_then_its_times_match_security_md
+    given_two_stories_finish_the_same_incident_page_when_neither_depends_on_the_other_then_the_gate_refuses_them
     given_the_committed_runbooks_when_the_gate_runs_then_they_pass_and_a_broken_one_fails_the_backlog_step
 )
 (($# > 0)) && scenarios=("$@")

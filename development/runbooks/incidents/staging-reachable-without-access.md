@@ -27,7 +27,7 @@ Staging must admit only the Owner and CI (D-46, INFRA-0005). This page is for wh
 ## Recover
 
 - The drift check passes again, and a request without Access headers is refused.
-- Every staging Worker also checks `Cf-Access-Jwt-Assertion` itself (FU-152); if one didn't, that is a bug: fix it with a test.
+- Until FU-152 is done, Access is the only guard: no staging Worker checks the Access token itself yet (Echo, for one, doesn't). So count everything a staging Worker served while the gap was open as reachable, not only what you saw. FU-152 adds that check to each Worker; once it has, a Worker that answers without it is a bug to fix with a test.
 
 ## Tell people
 

@@ -30,5 +30,5 @@ If forged claims reached a Motif that holds other people's data, follow [persona
 
 ## Follow up
 
-- How did the private key get out? It should exist only in the Worker's secrets and the bootstrap's one-time output.
+- How did the private key get out? The claim key should exist only in Cadence's Worker secrets, put there by OPS-0001's rotation script without being shown; a publish key only in its content source's GitHub Environments (D-48).
 - Add the case to `development/review/abuse-cases.md` and `development/threat-model.md` if it is new.

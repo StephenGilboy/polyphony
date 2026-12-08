@@ -31,6 +31,7 @@ A leaked pepper (D-142) gets its page once that decision merges (FU-312).
 - a planned marker whose story doesn't exist, doesn't list the page in its `paths:`, already has PR notes (`development/backlog/pr-notes/<ID>.md`), or marks something that now exists. So the story that builds the command must finish the page before it can merge;
 - a `wrangler` call, a `tofu ... apply`, or a `gh` call that writes, unless the line just above its code block (blank lines aside, in the same section, outside any code block) starts with `Owner:`; and a line that sends you to a dashboard unless it starts with `Owner:`;
 - an email address, an account or zone id (thirty-two hex characters), a dashboard URL with an id, a money figure, or a bare number in prose (ids, durations, versions and HTTP statuses are fine);
+- two stories whose `paths:` list the same incident page without one depending on the other (directly or through other stories), so they can never be built at once;
 - disclosure times on the security-report page that differ from `SECURITY.md`'s (D-190).
 
 ## Owner steps

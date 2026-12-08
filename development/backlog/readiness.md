@@ -52,7 +52,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | CAD-0005 First production deploy of the MCP endpoint, approved by the Owner after staging's live checks (human-gated) | CAD-0003, CAD-0004, FER-0006, FER-0007, FER-0008, FER-0009, FER-0010, TON-0005, OPS-0003 and INFRA-0004 merged |
 | unplaced | CAD-0006 Motif registry - a Durable Object and a scheduled probe | CTR-0007 and CAD-0002 merged |
 | unplaced | CAD-0007 Registry on the call path - fail fast and skip a failing manifest | CAD-0006 merged |
-| unplaced | CAD-0008 Cadence's own Tools - Motif status and the Owner's Disable | CAD-0007, CAD-0003, CTR-0005, CTR-0008, FER-0009 and OPS-0006 merged |
+| unplaced | CAD-0008 Cadence's own Tools - Motif status and the Owner's Disable | CAD-0007, CAD-0003, CTR-0005, CTR-0008, FER-0009, OPS-0006, OPS-0004 and OPS-0008 merged |
 | unplaced | CAD-0009 Cadence serves Motif views - MCP Apps through the gateway | CTR-0008, CTR-0003 and CAD-0007 merged |
 | unplaced | CTR-0007 Motif health rules - states, circuit breaker and what is routable | CTR-0004 and CTR-0005 merged |
 | unplaced | CTR-0008 Contract for Motif views - UI resources, _meta.ui and their checks | CTR-0004, CTR-0005 and CTR-0007 merged |
@@ -78,10 +78,10 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | FUG-0013 Publishing core for readers' words - Responses, the Disposition policy, featuring, limits, Reactions, Votes, the Feed cursor and retention | FUG-0001 merged |
 | unplaced | MUI-0001 The view bridge and Echo's view, the template for every Motif view | CAD-0009, MOT-0001 and ACC-0001 merged |
 | unplaced | MUI-0002 The Motif status view | MUI-0001 and CAD-0008 merged |
-| unplaced | OPS-0001 Rotate Cadence's claim signing key without dropping calls | CAD-0002 and OPS-0006 merged |
+| unplaced | OPS-0001 Rotate Cadence's claim signing key without dropping calls | CAD-0002, OPS-0006 and FER-0009 merged |
 | unplaced | OPS-0002 Quarterly and on-advisory security research refresh | CAD-0002 merged |
 | unplaced | OPS-0004 Observability and alerts - logs without personal data, error and spend alerts to the Owner | INFRA-0004, INFRA-0005 and OPS-0006 merged |
-| unplaced | OPS-0005 Backups and restore - scheduled exports, a restore drill on staging, and backups that respect Forget me | INFRA-0004, FER-0002 and OPS-0006 merged |
+| unplaced | OPS-0005 Backups and restore - scheduled exports, a restore drill on staging, and backups that respect Forget me | INFRA-0004, FER-0002, OPS-0006 and FER-0009 merged |
 | unplaced | OPS-0006 Incident runbooks - what to do when something leaks, floods or costs too much | INFRA-0002, INFRA-0005 and PLAT-0007 merged |
 | unplaced | OPS-0007 Rotate every other secret on a schedule - API and service tokens, Turnstile, peppers, the state passphrase | INFRA-0004, INFRA-0005, FER-0001 and OPS-0006 merged |
 | unplaced | OPS-0008 One spend ceiling for every model call, shared across the chat and every Motif | CAD-0002, OPS-0004 and OPS-0006 merged |

@@ -4,7 +4,7 @@ context: Platform
 epic: OPS
 title: Backups and restore - scheduled exports, a restore drill on staging, and backups that respect Forget me
 type: infra
-wave: null   # after FER-0002
+wave: null   # after FER-0002 and FER-0009
 branch: story/OPS-0005-backups-and-restore
 model_tier: top
 paths:
@@ -15,7 +15,7 @@ paths:
   - infra/roots/production/backups.tf
   - development/runbooks/restore.md
   - development/runbooks/incidents/leaked-grant-or-owner-token.md
-depends_on: [INFRA-0004, FER-0002, OPS-0006]
+depends_on: [INFRA-0004, FER-0002, OPS-0006, FER-0009]
 decisions: [D-47, D-39, D-99, D-06, D-37, D-46]
 blocked_by_oq: []
 acceptance:
@@ -44,7 +44,7 @@ If data is lost, deleted by mistake or corrupted, it can be restored, and the re
 - Time Travel covers short-term mistakes in D1; exports cover longer loss and account-level mistakes.
 - The forget log holds only SubjectIds and times, so it can itself be kept without holding emails.
 - The plan proposes a decision for backup retention and encryption if D-39 and D-99 don't already settle it.
-- `development/runbooks/incidents/leaked-grant-or-owner-token.md` is in paths because OPS-0006's runbook check refuses its `(planned: OPS-0005)` marker once this story's PR notes exist; replace the marker with the real command or runbook.
+- `development/runbooks/incidents/leaked-grant-or-owner-token.md` is in paths because OPS-0006's runbook check refuses its `(planned: OPS-0005)` marker once this story's PR notes exist; replace the marker with the real command or runbook. FER-0009 also finishes that page, and the backups cover the Lockdown flag's Durable Object FER-0009 adds, so this story comes after FER-0009.
 
 ## Out of scope
 Backups of the GitHub repo and the private content sources (GitHub holds those), OpenTofu state (versioned in R2 by INFRA-0002).

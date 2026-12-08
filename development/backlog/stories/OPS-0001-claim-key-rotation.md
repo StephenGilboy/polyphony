@@ -4,7 +4,7 @@ context: Platform
 epic: OPS
 title: Rotate Cadence's claim signing key without dropping calls
 type: security
-wave: null   # after CAD-0002
+wave: null   # after CAD-0002 and FER-0009
 branch: story/OPS-0001-key-rotation
 model_tier: top
 paths:
@@ -12,7 +12,7 @@ paths:
   - development/scripts/tests/rotate-claim-keys/**
   - development/runbooks/key-rotation.md
   - development/runbooks/incidents/compromised-claim-or-publish-key.md
-depends_on: [CAD-0002, OPS-0006]
+depends_on: [CAD-0002, OPS-0006, FER-0009]
 decisions: [D-37, D-04, D-25, D-06, D-20, D-35]
 blocked_by_oq: []
 acceptance:
@@ -34,4 +34,4 @@ tasks:
 Routine and emergency key rotation is one command, with no downtime and nothing secret on screen.
 
 ## Notes
-- `development/runbooks/incidents/compromised-claim-or-publish-key.md` is in paths because OPS-0006's runbook check refuses its `(planned: OPS-0001)` marker once this story's PR notes exist; replace the marker with the real command or runbook.
+- `development/runbooks/incidents/compromised-claim-or-publish-key.md` is in paths because OPS-0006's runbook check refuses its `(planned: OPS-0001)` marker once this story's PR notes exist; replace the marker with the real command or runbook. FER-0009 also finishes that page, and this story's runbook covers the after-Lockdown rotation, so it comes after FER-0009.

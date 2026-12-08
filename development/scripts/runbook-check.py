@@ -24,6 +24,9 @@ under --root (default: this repo) and checks:
 - public: no email address, 32-hex id, dashboard URL with an id, or money
   figure anywhere; no bare number in prose other than ids, durations,
   versions, HTTP statuses, list markers and cited revisions.
+- order: two stories whose paths list the same incident page are ordered by
+  depends_on (directly or through other stories), so the backlog lint can
+  never place them in one wave and have both edit the page at once.
 - disclosure: the security-report page states SECURITY.md's acknowledge,
   first assessment and fix goals with the same times, and no other time.
 
@@ -123,12 +126,24 @@ class Finding:
         return f"{self.path}:{self.line}: {self.rule}: {self.detail}"
 
 
+@dataclass(frozen=True)
+class Story:
+    rel: str
+    paths: tuple[str, ...]
+    deps: tuple[str, ...]
+    deps_line: int  # the depends_on line, or 1 when there is none
+
+
 @dataclass
 class Repo:
     root: Path
     tools: frozenset[str]
-    story_paths: dict[str, tuple[str, ...]]
+    stories: dict[str, Story]
     notes: frozenset[str]
+
+    @property
+    def story_paths(self) -> dict[str, tuple[str, ...]]:
+        return {sid: s.paths for sid, s in self.stories.items()}
 
     def exists(self, rel: str) -> bool:
         rel = rel.removeprefix("./")
@@ -571,8 +586,11 @@ def load_tools(root: Path) -> frozenset[str]:
     return frozenset(tools)
 
 
-def load_stories(root: Path) -> dict[str, tuple[str, ...]]:
-    out: dict[str, tuple[str, ...]] = {}
+DEPENDS_ON = re.compile(r"^depends_on:\s*\[([^\]]*)\]")
+
+
+def load_stories(root: Path) -> dict[str, Story]:
+    out: dict[str, Story] = {}
     for p in sorted((root / STORIES).glob("*.md")):
         m = re.match(r"([A-Z]{2,5}-\d{4})", p.name)
         if not m:
@@ -580,8 +598,14 @@ def load_stories(root: Path) -> dict[str, tuple[str, ...]]:
         text = p.read_text(encoding="utf-8")
         fm = text.split("\n---", 1)[0] if text.startswith("---") else ""
         paths: list[str] = []
+        deps: tuple[str, ...] = ()
+        deps_line = 1
         in_paths = False
-        for line in fm.split("\n"):
+        for no, line in enumerate(fm.split("\n"), start=1):
+            dm = DEPENDS_ON.match(line)
+            if dm:
+                deps = tuple(d.strip() for d in dm.group(1).split(",") if d.strip())
+                deps_line = no
             if line.startswith("paths:"):
                 in_paths = True
                 continue
@@ -589,7 +613,44 @@ def load_stories(root: Path) -> dict[str, tuple[str, ...]]:
                 paths.append(line[4:].split(" #", 1)[0].strip().strip("'\""))
             elif in_paths:
                 in_paths = False
-        out[m.group(1)] = tuple(paths)
+        out[m.group(1)] = Story(f"{STORIES}/{p.name}", tuple(paths), deps, deps_line)
+    return out
+
+
+# -------------------------------------------------------------------- order
+
+
+def check_order(stories: dict[str, Story], pages: list[str]) -> list[Finding]:
+    """Stories that share an incident page must be ordered by depends_on."""
+    reach: dict[str, set[str]] = {}
+
+    def ancestors(sid: str) -> set[str]:
+        if sid not in reach:
+            seen: set[str] = set()
+            todo = list(stories[sid].deps) if sid in stories else []
+            while todo:
+                d = todo.pop()
+                if d in seen:
+                    continue
+                seen.add(d)
+                todo.extend(stories[d].deps if d in stories else ())
+            reach[sid] = seen
+        return reach[sid]
+
+    shared: dict[tuple[str, str], list[str]] = {}
+    for page in pages:
+        on = sorted(sid for sid, s in stories.items() if any(glob_matches(g, page) for g in s.paths))
+        for i, a in enumerate(on):
+            for b in on[i + 1:]:
+                if a not in ancestors(b) and b not in ancestors(a):
+                    shared.setdefault((a, b), []).append(page)
+    out = []
+    for (a, b), pgs in sorted(shared.items()):
+        later = stories[b]
+        out.append(Finding(later.rel, later.deps_line, "order", (
+            f"{a} and {b} both list {', '.join(pgs)} but neither depends_on the other "
+            "(directly or through other stories); order them with depends_on"
+        )))
     return out
 
 
@@ -612,6 +673,7 @@ def check_repo(root: Path) -> list[Finding]:
         if rel != README:
             out += check_headings(rel, lines, h2)
             out += check_owner(rel, lines, blocks)
+    out += check_order(repo.stories, pages)
     out += check_disclosure(read(root / SECURITY_MD), read(root / DISCLOSURE_PAGE))
     return sorted(set(out))
 
