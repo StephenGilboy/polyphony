@@ -8,17 +8,30 @@
       "description": "The environment it was signed for.",
       "$ref": "#/$defs/Environment"
     },
+    "generation": {
+      "description": "One more than the last signed index's.",
+      "$ref": "#/$defs/Generation"
+    },
     "posts": {
       "description": "The listed Posts.",
       "type": "array",
       "items": {
         "$ref": "#/$defs/IndexEntry"
       }
+    },
+    "unpublished": {
+      "description": "What is kept of every Post listed once and then unpublished; never\ndropped.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/UnpublishedEntry"
+      }
     }
   },
   "required": [
     "environment",
-    "posts"
+    "generation",
+    "posts",
+    "unpublished"
   ],
   "$defs": {
     "ContentHash": {
@@ -47,10 +60,25 @@
         }
       ]
     },
+    "Generation": {
+      "description": "A Post index's generation: one more than the last signed index's, from 1\nto [`MAX_GENERATION`](crate::limits::MAX_GENERATION).",
+      "type": "integer",
+      "format": "uint64",
+      "maximum": 9007199254740991,
+      "minimum": 1
+    },
     "IndexEntry": {
-      "description": "One Post in the index: its slug, the hash of its current version's bytes\nand that version's revision.",
+      "description": "One Post in the index: its slug, the hash of its current version's bytes,\nthat version's revision, and the revision and time at which it last\nentered the Feed.",
       "type": "object",
       "properties": {
+        "feed_at": {
+          "description": "When it last entered the Feed: that revision's published or updated\ntime.",
+          "$ref": "#/$defs/Timestamp"
+        },
+        "feed_revision": {
+          "description": "The revision at which it last entered the Feed; at most `revision`.",
+          "$ref": "#/$defs/Revision"
+        },
         "revision": {
           "description": "The revision.",
           "$ref": "#/$defs/Revision"
@@ -67,7 +95,9 @@
       "required": [
         "slug",
         "version",
-        "revision"
+        "revision",
+        "feed_revision",
+        "feed_at"
       ]
     },
     "PostSlug": {
@@ -82,6 +112,40 @@
       "format": "uint64",
       "maximum": 9007199254740991,
       "minimum": 1
+    },
+    "Timestamp": {
+      "type": "string",
+      "maxLength": 20,
+      "minLength": 20,
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+    },
+    "UnpublishedEntry": {
+      "description": "What the index keeps of an unpublished Post: its last revision, feed\nrevision and feed time; no version and no content.",
+      "type": "object",
+      "properties": {
+        "feed_at": {
+          "description": "When it last entered the Feed.",
+          "$ref": "#/$defs/Timestamp"
+        },
+        "feed_revision": {
+          "description": "The revision at which it last entered the Feed.",
+          "$ref": "#/$defs/Revision"
+        },
+        "revision": {
+          "description": "The last revision it was listed at.",
+          "$ref": "#/$defs/Revision"
+        },
+        "slug": {
+          "description": "The slug.",
+          "$ref": "#/$defs/PostSlug"
+        }
+      },
+      "required": [
+        "slug",
+        "revision",
+        "feed_revision",
+        "feed_at"
+      ]
     }
   }
 }
