@@ -11,7 +11,7 @@
 //   cli.mjs drift-enabled                       fails unless drift.yml is enabled (D-172)
 //   cli.mjs workers <staging|production> --result <file>   deploy Workers through the guard
 //   cli.mjs with-staging-totp -- <command...>   runs it with POLYPHONY_STAGING_TOTP_SECRET (D-170)
-//   cli.mjs with-workers-dev -- <command...>    runs it with POLYPHONY_WORKERS_DEV_SUBDOMAIN, when there are Workers
+//   cli.mjs with-workers-dev -- <command...>    runs it with POLYPHONY_WORKERS_DEV_SUBDOMAIN, when production has Workers
 import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -20,7 +20,7 @@ import { planDigest, summaryLines } from "./plan-digest.mjs";
 import { isMainPushRun, mayPromote, passedFromRuns } from "./promotion.mjs";
 import { ghApi } from "./github.mjs";
 import { cfApi } from "./cf-api.mjs";
-import { boundNameProblems, deployWorkers, listComponents } from "./workers.mjs";
+import { boundNameProblems, deployWorkers, repoComponentsFor } from "./workers.mjs";
 import { deriveStagingTotpSecret, readManifest } from "./generated.mjs";
 import { readJsonc } from "../../environments/lib/jsonc.mjs";
 
@@ -89,7 +89,7 @@ const commands = {
     if (!["staging", "production"].includes(env) || flag !== "--result" || !resultFile) throw new Error("usage: workers <staging|production> --result <file>");
     const sha = String(process.env.GITHUB_SHA ?? "");
     if (!/^[0-9a-f]{40}$/.test(sha)) throw new Error("GITHUB_SHA is not a full commit SHA");
-    const components = listComponents(WORKERS);
+    const { components, stagingOnly } = repoComponentsFor(REPO, env);
     const manifest = readManifest(readJson(join(REPO, "development/scripts/deploy/secrets.json")));
     const passphrase = env === "staging" ? process.env.TF_STATE_PASSPHRASE : undefined;
     const genv = guardEnv();
@@ -104,7 +104,7 @@ const commands = {
       if (!cfg.ok) return [`wrangler.jsonc doesn't read (line ${cfg.line})`];
       return boundNameProblems({ config: cfg.value?.env?.[env] ?? {}, env, api });
     };
-    const r = await deployWorkers({ components, env, sha, guard, api, manifest, passphrase, checkNames });
+    const r = await deployWorkers({ components, env, sha, guard, api, manifest, passphrase, checkNames, stagingOnly });
     for (const l of r.lines) console.log(`workers: ${l}`);
     writeFileSync(resultFile, JSON.stringify({ deployed: r.deployed, skipped: r.skipped }));
     return 0;
@@ -116,7 +116,7 @@ const commands = {
   },
   async "with-workers-dev"(argv) {
     const extra = {};
-    if (listComponents(WORKERS).length) {
+    if (repoComponentsFor(REPO, "production").components.length) {
       const sub = await cfApi({ token: process.env.CLOUDFLARE_API_TOKEN, accountId: process.env.CLOUDFLARE_ACCOUNT_ID }).workersSubdomain();
       if (sub) {
         mask(sub);

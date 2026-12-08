@@ -4,8 +4,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync, existsSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { boundNameProblems, deployWorkers, listComponents, liveTagFrom } from "../../../deploy/lib/workers.mjs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { boundNameProblems, componentsFor, deployWorkers, listComponents, liveTagFrom, repoComponentsFor } from "../../../deploy/lib/workers.mjs";
 import { readManifest } from "../../../deploy/lib/generated.mjs";
 
 const SHA = "a".repeat(40);
@@ -117,4 +118,35 @@ test("given edge/workers, the components are the directories holding a wrangler.
   writeFileSync(join(d, "echo", "wrangler.jsonc"), "{}");
   assert.deepEqual(listComponents(d), ["echo", "tonic"]);
   assert.deepEqual(listComponents(join(d, "missing")), []);
+});
+
+// FU-330: staging-only Workers (Echo) never reach production.
+test("given a staging-only Worker, staging gets every Worker and production skips it", () => {
+  const all = ["cadence", "motif-echo"];
+  const list = { workers: ["motif-echo"] };
+  assert.deepEqual(componentsFor("staging", all, list), { components: all, stagingOnly: [] });
+  assert.deepEqual(componentsFor("production", all, list), { components: ["cadence"], stagingOnly: ["motif-echo"] });
+});
+
+test("security: given a staging-only name that isn't a Worker, or a malformed list, it refuses", () => {
+  assert.throws(() => componentsFor("production", ["motif-echo"], { workers: ["motif-ehco"] }), /not a Worker under edge\/workers\/: motif-ehco/);
+  assert.throws(() => componentsFor("staging", ["motif-echo"], { workers: ["motif-ehco"] }), /motif-ehco/);
+  assert.throws(() => componentsFor("production", ["motif-echo"], {}), /expected/);
+  assert.throws(() => componentsFor("production", ["motif-echo"], { workers: [1] }), /expected/);
+});
+
+test("given the repo, Echo deploys to staging and never to production (FU-330)", () => {
+  const repo = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../..");
+  assert.ok(repoComponentsFor(repo, "staging").components.includes("motif-echo"));
+  const prod = repoComponentsFor(repo, "production");
+  assert.ok(!prod.components.includes("motif-echo"));
+  assert.ok(prod.stagingOnly.includes("motif-echo"));
+});
+
+test("given only staging-only Workers, production deploys nothing, calls nothing and names what it skipped", async () => {
+  const f = fakes();
+  const r = await deployWorkers({ components: [], stagingOnly: ["motif-echo"], env: "production", sha: SHA, guard: f.guard, api: f.api, manifest: empty });
+  assert.deepEqual(r.deployed, []);
+  assert.deepEqual(f.calls, []);
+  assert.deepEqual(r.lines, ["motif-echo: staging-only (FU-330); not deployed to production", "no other Workers: nothing to deploy to production"]);
 });

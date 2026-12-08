@@ -7,7 +7,7 @@
 // makes a new, untagged version, the tagged code is deployed again after it,
 // so the run ends with the tag live. The guard and the Cloudflare API are
 // passed in, so this is tested with fakes.
-import { existsSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { planGenerated } from "./generated.mjs";
@@ -18,6 +18,29 @@ export function listComponents(workersDir) {
   return readdirSync(workersDir)
     .filter((c) => statSync(join(workersDir, c)).isDirectory() && existsSync(join(workersDir, c, "wrangler.jsonc")))
     .sort();
+}
+
+/**
+ * FU-330: the Workers an environment gets. Production skips each Worker on
+ * the staging-only list (development/scripts/deploy/staging-only.json, e.g.
+ * Echo, which serves only local and staging). A listed name that isn't a
+ * Worker is refused, so a typo can't let a staging-only Worker reach
+ * production. Returns { components, stagingOnly } (stagingOnly: the ones
+ * skipped).
+ */
+export function componentsFor(env, all, list) {
+  const names = list?.workers;
+  if (!Array.isArray(names) || names.some((n) => typeof n !== "string")) throw new Error("staging-only.json: expected {\"workers\": [<component>, ...]}");
+  const unknown = names.filter((n) => !all.includes(n));
+  if (unknown.length) throw new Error(`staging-only.json: not a Worker under edge/workers/: ${unknown.join(", ")}`);
+  if (env !== "production") return { components: all, stagingOnly: [] };
+  return { components: all.filter((c) => !names.includes(c)), stagingOnly: all.filter((c) => names.includes(c)) };
+}
+
+/** componentsFor over the repo's edge/workers/ and staging-only list. */
+export function repoComponentsFor(repo, env) {
+  const list = JSON.parse(readFileSync(join(repo, "development/scripts/deploy/staging-only.json"), "utf8"));
+  return componentsFor(env, listComponents(join(repo, "edge/workers")), list);
 }
 
 /** The live version's commit tag ("" when untagged or split), from Cloudflare's answers. */
@@ -60,13 +83,14 @@ function call(guard, component, args, what) {
 
 /**
  * guard(component, args) -> { status, stdout }; api.liveTag(script) -> tag,
- * "" or null (no Worker yet); checkNames(component) -> problems (optional).
+ * "" or null (no Worker yet); checkNames(component) -> problems (optional);
+ * stagingOnly: the Workers componentsFor left out, named in the lines.
  * Returns { deployed, skipped, lines }; throws on any failure or problem.
  */
-export async function deployWorkers({ components, env, sha, guard, api, manifest, passphrase, checkNames }) {
-  const lines = [];
+export async function deployWorkers({ components, env, sha, guard, api, manifest, passphrase, checkNames, stagingOnly = [] }) {
+  const lines = stagingOnly.map((c) => `${c}: staging-only (FU-330); not deployed to ${env}`);
   if (components.length === 0) {
-    lines.push("no Workers under edge/workers/: nothing to deploy");
+    lines.push(stagingOnly.length ? `no other Workers: nothing to deploy to ${env}` : "no Workers under edge/workers/: nothing to deploy");
     return { deployed: [], skipped: [], lines };
   }
   const tags = {};
