@@ -16,6 +16,7 @@ import {
   formMarkup,
   formScript,
   refusedFields,
+  renderBare,
   renderPage,
   renderView,
   trapScript,
@@ -403,5 +404,94 @@ export const defectSites: readonly DefectFixture[] = [
       { headers: { ...fixtureHeaders, "content-security-policy": CSP.replace("img-src 'self'", "img-src 'self' https://outside.example") } },
     ),
     expect: ["network:outside-request on / at https://outside.example"],
+  },
+];
+
+// ------------------------------------------ real screen readers (ACC-0003)
+
+export type HeardBy = "voiceover" | "nvda" | "virtual";
+
+/** A stop a walk expects, written by hand (the walks read them from the tree otherwise). */
+export interface HandStop {
+  readonly role: string;
+  readonly level?: number;
+  readonly name: string;
+}
+
+export interface ReaderDefect {
+  /** The site's name in result keys and transcript files. */
+  readonly name: string;
+  readonly site: Site;
+  readonly scenario: "chat" | "form" | "walks";
+  /** /expect-mismatch only: the stops its walks are held to, deliberately not the page's. */
+  readonly stops?: { readonly headings: readonly HandStop[]; readonly landmarks: readonly HandStop[] };
+  /** Per reader, each finding it must give: a findingKey, or a finding name (`sr:rule`) where the selector varies. */
+  readonly must: Readonly<Record<HeardBy, readonly string[]>>;
+  /** Finding names a real reader may also give here, and nothing else (a polite queue under load). */
+  readonly may: readonly string[];
+}
+
+const [P1] = CHAT_PARAGRAPHS;
+const all = (keys: readonly string[]): Record<HeardBy, readonly string[]> => ({ voiceover: keys, nvda: keys, virtual: keys });
+const named = (name: string, site: Site): Site => ({ ...site, name });
+
+/** Five fixtures that prove the screen reader checks bite on real speech (plan Approach 12). */
+export const readerDefects: readonly ReaderDefect[] = [
+  {
+    // Every token goes into a second status region (aria-atomic by role), so each announcement is a different, growing string.
+    name: "chat-chatter",
+    site: named("chat-chatter", chatSite("every-token")),
+    scenario: "chat",
+    must: all(["sr:announce-unexpected"]),
+    // The chatter's last token completes each paragraph, so a reader may also hear a paragraph twice, or hear it first out of order.
+    may: ["sr:announce-count", "sr:announce-order"],
+  },
+  {
+    // The first paragraph, the second, then the first again: heard again after something else.
+    name: "chat-repeat-apart",
+    site: named("chat-repeat-apart", chatSite("repeat-apart")),
+    scenario: "chat",
+    must: all([`sr:announce-count on / at ${P1}`]),
+    may: [],
+  },
+  {
+    // The first paragraph twice in a row. VoiceOver exposes only its last phrase, so it can't tell; that is the stated limit.
+    name: "chat-repeat-adjacent",
+    site: named("chat-repeat-adjacent", chatSite("repeat-adjacent")),
+    scenario: "chat",
+    must: { voiceover: [], nvda: [`sr:announce-count on / at ${P1}`], virtual: [`sr:announce-count on / at ${P1}`] },
+    may: [],
+  },
+  {
+    // The summary doesn't take focus, so nothing names it after submit.
+    name: "form-no-focus",
+    site: named("form-no-focus", formSite("no-focus")),
+    scenario: "form",
+    must: all(["sr:summary-unheard on / at There is a problem"]),
+    may: [],
+  },
+  {
+    // An honest page held to stops written by hand that differ from it on purpose (option (b)).
+    name: "expect-mismatch",
+    site: {
+      ...base,
+      name: "expect-mismatch",
+      registry: [{ path: "/", kind: "page", title: "Alpha - Fixture", render: renderBare }],
+      samples: { "/": [{ assets, title: "Alpha - Fixture", heading: "Alpha", body: "<h2>Beta</h2>\n<p>The page is honest; the stops it is held to are not.</p>" } satisfies FixturePage] },
+    },
+    scenario: "walks",
+    stops: {
+      headings: [
+        { role: "heading", level: 1, name: "Alpha" },
+        { role: "heading", level: 2, name: "Gamma" },
+        { role: "heading", level: 3, name: "Delta" },
+      ],
+      landmarks: [
+        { role: "main", name: "" },
+        { role: "navigation", name: "" },
+      ],
+    },
+    must: all(["sr:name on / at headings[1]", "sr:missing-stop on / at headings[2]", "sr:missing-stop on / at landmarks[1]"]),
+    may: [],
   },
 ];

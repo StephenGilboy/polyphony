@@ -509,9 +509,15 @@ check_ci_workflow() {
           if(uses.startsWith("actions/setup-node@")&&String(wth["package-manager-cache"])!=="false") fail(id+": setup-node must set package-manager-cache: false");
         }
       }
-      const job=(j,fetchWant)=>{
+      // ACC-0003: the a11y job may end with uploads of its screenshots and
+      // axe reports for the Reviewer, on pull requests only, from target/a11y/
+      // only; nothing else may follow the offline step.
+      const isReviewerUpload=(s)=>String(s.uses||"").startsWith("actions/upload-artifact@")&&String(s.if||"").trim()==="always() && github.event_name == '"'"'pull_request'"'"'"&&/^target\/a11y\/\*\/(screenshots|axe-report)\/$/.test(String((s.with||{}).path||""));
+      const job=(j,fetchWant,uploads)=>{
         if(j["runs-on"]!=="ubuntu-24.04") fail("runs-on: "+j["runs-on"]);
-        const steps=j.steps, last=steps[steps.length-1];
+        let steps=j.steps;
+        if(uploads){ while(steps.length&&isReviewerUpload(steps[steps.length-1])) steps=steps.slice(0,-1); }
+        const last=steps[steps.length-1];
         const offline=onlyList(runOf(last),"unshare -rn ");
         if(!offline) fail("last step must run gate steps with no network: "+runOf(last));
         const fetch=onlyList(runOf(steps[steps.length-2]),"");
@@ -525,8 +531,8 @@ check_ci_workflow() {
       };
       // The a11y job fetches pins and every network step; the gate job the
       // same but the browsers, which only a11y uses.
-      const a11y=job(w.jobs.a11y,["pins",...network]);
-      const gate=job(w.jobs.gate,["pins",...network.filter(s=>s!=="browsers")]);
+      const a11y=job(w.jobs.a11y,["pins",...network],true);
+      const gate=job(w.jobs.gate,["pins",...network.filter(s=>s!=="browsers")],false);
       if(a11y.join(",")!=="a11y") fail("the a11y job runs only a11y offline: "+a11y);
       const want=after.filter(s=>!["pins","a11y"].includes(s));
       if(gate.join(",")!==want.join(",")) fail("the gate job must run every other offline step, in order: want "+want+", got "+gate);
