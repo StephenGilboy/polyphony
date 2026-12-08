@@ -73,6 +73,7 @@ None. Node built-ins only (crypto, child_process, fetch); `gh` on Stephen's mach
 - FU-270: Worker stories add generated-secret rows; the Owner sign-in story puts production's TOTP; the first Worker proves the guard calls with real `wrangler`.
 - FU-271: Stephen decides on required code-owner review; stories extend D-171's state list.
 - FU-272: state passphrase rotation, and staging's derived TOTP with it (OPS-0007).
+- Closed after approval: FU-330 (production skips the staging-only Workers; see "Post-approval update").
 - Not closed here: FU-132 (live, first approved run), FU-153, FU-291 (PLAT-0006's, not on `main` yet; `settings.json` already declares `POLYPHONY_UPSTREAM_OWNER_NAMES`).
 
 ## Surprises
