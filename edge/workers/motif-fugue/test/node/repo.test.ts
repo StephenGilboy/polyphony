@@ -1,0 +1,58 @@
+// FUG-0003, in Node: the Worker against the repo's own rules. The template's
+// call rules unchanged (drift), the first migration pinned, the
+// environments checker's conventions, and the deploy guard refusing a
+// config with Fugue's database placeholders left in.
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+import { unstable_readConfig } from "wrangler";
+
+const worker = resolve(import.meta.dirname, "..", "..");
+const repo = resolve(worker, "..", "..", "..");
+const lib = join(repo, "development", "scripts", "environments", "lib");
+
+// The environments scripts are plain .mjs with no declarations: loaded by path, typed here.
+type Rules = {
+  checkWorker(component: string, config: unknown): { findings: unknown[] };
+  deployConfigFor(component: string, env: string, config: unknown, hosts: unknown): { ok: boolean; reason?: string };
+};
+const rules = (await import(join(lib, "rules.mjs"))) as Rules;
+const jsonc = (await import(join(lib, "jsonc.mjs"))) as { readJsonc(text: string): { ok: true; value: unknown } | { ok: false } };
+
+describe("template drift", () => {
+  it("src/domain/call.ts equals the Motif template's byte for byte", () => {
+    const template = readFileSync(join(repo, "development", "templates", "motif", "worker", "src", "domain", "call.ts"));
+    expect(readFileSync(join(worker, "src", "domain", "call.ts")).equals(template)).toBe(true);
+  });
+});
+
+describe("the first migration", () => {
+  it("is pinned: a later story adds a migration, never edits this one", () => {
+    const sql = readFileSync(join(worker, "migrations", "0001_fugue.sql"));
+    // To change Fugue's storage, add migrations/0002_*.sql; this hash never changes.
+    expect(createHash("sha256").update(sql).digest("hex")).toBe(MIGRATION_0001_SHA256);
+  });
+});
+
+describe("the environments conventions and the deploy guard", () => {
+  const read = jsonc.readJsonc(readFileSync(join(worker, "wrangler.jsonc"), "utf8"));
+  if (!read.ok) throw new Error("wrangler.jsonc doesn't parse");
+  const raw = read.value;
+
+  it("passes the environments checker", () => {
+    expect(rules.checkWorker("motif-fugue", raw).findings).toEqual([]);
+  });
+
+  it.each(["staging", "production"])("refuses to generate a %s deploy config while Fugue's database id is a placeholder", (env) => {
+    const hosts = { staging: { host: "staging.example.com", zone: "example.com" }, production: { host: "example.com", zone: "example.com" } };
+    expect(rules.deployConfigFor("motif-fugue", env, raw, hosts)).toEqual({ ok: false, reason: "a placeholder is left in the generated config" });
+  });
+
+  it("reads the same through Wrangler", () => {
+    const config = unstable_readConfig({ config: join(worker, "wrangler.jsonc"), env: "staging" }, { hideWarnings: true });
+    expect(config.d1_databases[0]?.database_id).toBe("{{fugue-d1-id-staging}}");
+  });
+});
+
+const MIGRATION_0001_SHA256 = "c9c245f06547267382ac38ad89915a802886b8a7822d1fc3949208042767a629";

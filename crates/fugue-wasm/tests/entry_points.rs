@@ -256,7 +256,7 @@ mod support {
 
     /// Texts for the index, with a published Note `n<seq>` for each seq.
     pub fn note_texts(seqs: &[u64]) -> PageTexts {
-        let mut t = PageTexts::new(&index());
+        let mut t = page_texts(&index());
         for seq in seqs {
             let body = json!({"published": "2027-01-02T08:00:00Z",
                               "blocks": [{"kind": "text", "text": format!("Note {seq}.")}]})
@@ -320,7 +320,7 @@ mod security {
                 feature(&s, &c),
                 latest_query(some.clone(), n, &s, &k, &c),
                 latest_query(some.clone(), NOW, "staging", &k, &c),
-                latest_page(some.clone(), n, "staging", &k, &c, &s, &PageTexts::new(&i)),
+                latest_page(some.clone(), n, "staging", &k, &c, &s, &page_texts(&i)),
                 feed_append(&i, &s, &s, &s, some.clone(), n),
                 feed_append_without_index(&s, &s, some.clone(), n),
                 accept_response(&i, "first-post", &post_text(), &s, &s, &k, &c),
@@ -1033,7 +1033,7 @@ mod security {
             k,
             &config(),
             &page_wire(&q, &fetched),
-            &PageTexts::new(&index()),
+            &page_texts(&index()),
         ));
         p["body"]["cursor"].as_str().unwrap().to_owned()
     }
@@ -1054,7 +1054,7 @@ mod security {
             &k,
             &config(),
             &page_wire(&q, &[note_entry(5)]),
-            &PageTexts::new(&index()),
+            &page_texts(&index()),
         );
         assert_eq!(error(&out), json!({"type": "QueryMismatch"}));
         assert!(!out.contains("cursor"));
@@ -1073,7 +1073,7 @@ mod security {
             &other,
             &config(),
             &page_wire(&q, &[]),
-            &PageTexts::new(&index()),
+            &page_texts(&index()),
         );
         assert_eq!(error(&out), json!({"type": "QueryMismatch"}));
         let mut changed = q.clone();
@@ -1085,7 +1085,7 @@ mod security {
             &k,
             &config(),
             &page_wire(&changed, &[]),
-            &PageTexts::new(&index()),
+            &page_texts(&index()),
         );
         assert_eq!(error(&out), json!({"type": "QueryMismatch"}));
     }

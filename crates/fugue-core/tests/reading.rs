@@ -525,6 +525,37 @@ mod security {
 
 #[cfg(test)]
 mod acceptance {
+
+    /// RFC 8032 section 7.1, TEST 2: a published test vector (the testkit's
+    /// `OTHER_TEST_KEY`), never a real key.
+    const RFC8032_TEST2_SEED: &str =
+        "4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb";
+    /// The index below signed with that key under kid `test-2` by Web Crypto
+    /// (`edge/packages/fugue/test/reading.test.ts` holds the same string and
+    /// checks Web Crypto gives it too).
+    const PARITY_INDEX: &str =
+        r#"{"environment":"staging","generation":7,"posts":[],"unpublished":[]}"#;
+    const PARITY_SIGNED: &str = "fugue-post-index-v1.test-2.eyJlbnZpcm9ubWVudCI6InN0YWdpbmciLCJnZW5lcmF0aW9uIjo3LCJwb3N0cyI6W10sInVucHVibGlzaGVkIjpbXX0.yN52EUzVZWKPVFQcJZXBpDkSs7hAzWkNqQ9jXtucsPvwWXE1f_E4b4CDkykyGRwOLecvXP8prnTSHOHinQgeAA";
+
+    #[test]
+    fn given_the_committed_vector_then_ed25519_dalek_signs_what_web_crypto_signed_and_verifies_it()
+    {
+        let seed: Vec<u8> = (0..32)
+            .map(|i| u8::from_str_radix(&RFC8032_TEST2_SEED[2 * i..2 * i + 2], 16).unwrap())
+            .collect();
+        let key = ed25519_dalek::SigningKey::from_bytes(&seed.try_into().unwrap());
+        use ed25519_dalek::Signer;
+        let input = signing_input(&kid("test-2"), PARITY_INDEX.as_bytes());
+        assert_eq!(
+            assemble(&input, &key.sign(input.as_bytes()).to_bytes()),
+            PARITY_SIGNED
+        );
+        let keys =
+            IndexVerifyingKeys::from_pairs(&[(kid("test-2"), key.verifying_key().to_bytes())])
+                .unwrap();
+        let index = verify_signed_index(&keys, PARITY_SIGNED, Environment::Staging, None).unwrap();
+        assert_eq!(index.generation().get(), 7);
+    }
     use super::support::*;
 
     #[test]

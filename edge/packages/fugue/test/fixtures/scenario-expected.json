@@ -115,23 +115,98 @@
     "body": {
       "items": [
         {
-          "item": {
-            "kind": "note",
-            "id": "n4"
+          "kind": "note",
+          "id": "n4",
+          "published": "2027-01-03T08:00:00Z",
+          "text": {
+            "nodes": [
+              {
+                "kind": "paragraph",
+                "content": [
+                  {
+                    "kind": "text",
+                    "text": "Short "
+                  },
+                  {
+                    "kind": "emphasis",
+                    "content": [
+                      {
+                        "kind": "text",
+                        "text": "and"
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "text",
+                    "text": " sweet."
+                  }
+                ]
+              }
+            ]
           },
           "feed_at": "2023-11-14T22:13:24Z"
         },
         {
-          "item": {
-            "kind": "note",
-            "id": "n3"
+          "kind": "note",
+          "id": "n3",
+          "published": "2027-01-03T08:00:00Z",
+          "text": {
+            "nodes": [
+              {
+                "kind": "paragraph",
+                "content": [
+                  {
+                    "kind": "text",
+                    "text": "Short "
+                  },
+                  {
+                    "kind": "emphasis",
+                    "content": [
+                      {
+                        "kind": "text",
+                        "text": "and"
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "text",
+                    "text": " sweet."
+                  }
+                ]
+              }
+            ]
           },
           "feed_at": "2023-11-14T22:13:23Z"
         },
         {
-          "item": {
-            "kind": "note",
-            "id": "n2"
+          "kind": "note",
+          "id": "n2",
+          "published": "2027-01-03T08:00:00Z",
+          "text": {
+            "nodes": [
+              {
+                "kind": "paragraph",
+                "content": [
+                  {
+                    "kind": "text",
+                    "text": "Short "
+                  },
+                  {
+                    "kind": "emphasis",
+                    "content": [
+                      {
+                        "kind": "text",
+                        "text": "and"
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "text",
+                    "text": " sweet."
+                  }
+                ]
+              }
+            ]
           },
           "feed_at": "2023-11-14T22:13:22Z"
         }
@@ -236,7 +311,8 @@
           "text": "A useful thought.",
           "words": "A reader's words, shown with their consent; they keep their rights in them"
         }
-      ]
+      ],
+      "how_to_answer": "To answer a Prompt in this Post, react to the Post or vote in its Poll, tell your agent what you would like to send. Every answer is read before anything is shown."
     },
     "licence": {
       "name": "Example Licence 1.0",
@@ -277,6 +353,103 @@
             "path": "$",
             "rule": "malformed_json",
             "sample": "line 1 column 1"
+          }
+        ]
+      }
+    }
+  },
+  "atLeast": [
+    {
+      "ok": true,
+      "value": null
+    },
+    {
+      "ok": false,
+      "error": {
+        "type": "Refused",
+        "detail": {
+          "problems": [
+            {
+              "path": "$.generation",
+              "rule": "index_went_back",
+              "sample": "3"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "searchWords": "\"plain\" \"\"\"words\"\"\"",
+  "searchSync": {
+    "remove": [],
+    "add": [
+      "first-post",
+      "second-post"
+    ],
+    "next_after": null
+  },
+  "postSearchText": "A first post\nWhat this site is for.\nSome plain words.\nWhat should the next post be about?\nWhich part was most useful?\nThe introduction\nThe code\n",
+  "noteSearchSync": {
+    "remove": [],
+    "add": [
+      "n1"
+    ],
+    "next_after": null
+  },
+  "search": {
+    "body": {
+      "items": [
+        {
+          "kind": "note",
+          "id": "n1",
+          "published": "2027-01-03T08:00:00Z",
+          "text": {
+            "nodes": [
+              {
+                "kind": "paragraph",
+                "content": [
+                  {
+                    "kind": "text",
+                    "text": "Short "
+                  },
+                  {
+                    "kind": "emphasis",
+                    "content": [
+                      {
+                        "kind": "text",
+                        "text": "and"
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "text",
+                    "text": " sweet."
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "licence": {
+      "name": "Example Licence 1.0",
+      "url": "https://licence.example.org/1.0",
+      "notice": "Free to read and share; other uses need the Owner's permission.",
+      "requests": "Ask your agent to get in touch; reason: licence request."
+    },
+    "about": "Example Site (fugue-synthetic-test-fixture-FUG-0002), whose source code is public.",
+    "source": "https://code.example.com/example-site"
+  },
+  "badSignature": {
+    "ok": false,
+    "error": {
+      "type": "Refused",
+      "detail": {
+        "problems": [
+          {
+            "path": "$",
+            "rule": "bad_signature"
           }
         ]
       }
