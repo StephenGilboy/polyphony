@@ -387,7 +387,10 @@ security_given_a_pepper_owner_email_or_subject_id_that_dont_agree_then_staging_a
             export EXPECTED_DIGEST=0000
             case "$case" in
                 "replaced pepper") export POLYPHONY_SUBJECT_PEPPER="$other" ;;
-                "edited SubjectId") export POLYPHONY_OWNER_SUBJECT_ID="$(owner_subject "$other" owner@example.net)" ;;
+                "edited SubjectId")
+                    POLYPHONY_OWNER_SUBJECT_ID="$(owner_subject "$other" owner@example.net)"
+                    export POLYPHONY_OWNER_SUBJECT_ID
+                    ;;
                 "changed email") export POLYPHONY_OWNER_EMAIL="someone@example.net" ;;
                 "padded pepper") export POLYPHONY_SUBJECT_PEPPER="$PEPPER=" ;;
                 "short pepper") export POLYPHONY_SUBJECT_PEPPER="${PEPPER:0:42}" ;;
