@@ -21,11 +21,16 @@
 mod calls;
 mod claims;
 mod envelope;
+mod health;
 mod manifest;
 mod policy;
 
 pub use calls::{Bound, CallContextWire, ChatCallContextWire, last_used_due, motif_for_binding};
 pub use claims::{Keys, assemble, signing_input, split};
+pub use health::{
+    breaker_allows, breaker_step, fold, judge_probe, motif_status_for, registry_apply,
+    visible_tools_available,
+};
 pub use manifest::{Manifest, visible_tools};
 pub use policy::{
     chat_model_scopes, check_held_scopes, grant_scopes, grantable_scopes, is_owner,

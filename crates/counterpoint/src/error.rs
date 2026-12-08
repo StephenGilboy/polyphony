@@ -221,6 +221,27 @@ pub enum CounterpointError {
     /// such Scope, in ascending order).
     #[error("scope {0} is not grantable to this subject")]
     ScopesNotGrantable(Scope),
+    /// A Health policy has a zero or inverted threshold (CTR-0007). Holds
+    /// our own reason only.
+    #[error("invalid health policy: {0}")]
+    InvalidHealthPolicy(&'static str),
+    /// A health value (a Motif's health, an event, a probe answer, the
+    /// registry, the isolate's breakers) is not of its shape. Holds our own
+    /// reason only, never input.
+    #[error("malformed health value: {0}")]
+    MalformedHealthValue(&'static str),
+    /// Lockdown is on: no Tool call is routed (D-37, D-60's first check).
+    #[error("locked down")]
+    LockedDown,
+    /// The registry snapshot is missing, unreadable or older than the
+    /// Health policy allows, so no call is routed (D-60: fail closed).
+    #[error("motif registry unavailable")]
+    RegistryUnavailable,
+    /// The Tool's Motif is not routable (absent from the registry, Offline or
+    /// Disabled) or this isolate's breaker for it is open. One refusal with
+    /// no state or reason, so a caller learns nothing more (D-60).
+    #[error("motif unavailable")]
+    MotifUnavailable,
 }
 
 /// What kind of JSON error made a Tool manifest malformed.

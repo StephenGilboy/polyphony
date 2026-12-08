@@ -56,7 +56,7 @@ pub struct CallContextWire {
 }
 
 impl CallContextWire {
-    fn parse(json: &str) -> Result<CallContext, CounterpointError> {
+    pub(crate) fn parse(json: &str) -> Result<CallContext, CounterpointError> {
         let wire: CallContextWire = serde_json::from_str(json).map_err(|_| {
             CounterpointError::MalformedClaims("call context is not of the right shape")
         })?;
@@ -94,7 +94,7 @@ pub struct ChatCallContextWire {
 }
 
 impl ChatCallContextWire {
-    fn parse(json: &str) -> Result<CallContext, CounterpointError> {
+    pub(crate) fn parse(json: &str) -> Result<CallContext, CounterpointError> {
         let wire: ChatCallContextWire = serde_json::from_str(json).map_err(|_| {
             CounterpointError::MalformedClaims("call context is not of the right shape")
         })?;
@@ -116,7 +116,7 @@ struct Routed<'a> {
 
 /// Bound Motifs, kept in WASM for the isolate's life.
 #[wasm_bindgen]
-pub struct Bound(BoundMotifs);
+pub struct Bound(pub(crate) BoundMotifs);
 
 #[wasm_bindgen]
 impl Bound {

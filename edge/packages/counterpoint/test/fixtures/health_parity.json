@@ -1,0 +1,3778 @@
+{
+  "breaker_allows": [
+    {
+      "breakers": {
+        "echo": {
+          "failures": 1,
+          "open": null
+        }
+      },
+      "motif": "echo",
+      "now": 1765000000,
+      "out": {
+        "ok": true,
+        "value": true
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "version": 4
+    },
+    {
+      "breakers": {
+        "echo": {
+          "failures": 1,
+          "open": null
+        }
+      },
+      "motif": "echo",
+      "now": 1765000030,
+      "out": {
+        "ok": true,
+        "value": true
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "version": 4
+    },
+    {
+      "breakers": {
+        "echo": {
+          "failures": 1,
+          "open": null
+        }
+      },
+      "motif": "echo",
+      "now": 1765000000,
+      "out": {
+        "ok": true,
+        "value": true
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "version": 5
+    },
+    {
+      "breakers": {
+        "echo": {
+          "failures": 2,
+          "open": {
+            "at": 1765000001,
+            "under_version": 4
+          }
+        }
+      },
+      "motif": "echo",
+      "now": 1765000001,
+      "out": {
+        "ok": true,
+        "value": false
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "version": 4
+    },
+    {
+      "breakers": {
+        "echo": {
+          "failures": 2,
+          "open": {
+            "at": 1765000001,
+            "under_version": 4
+          }
+        }
+      },
+      "motif": "echo",
+      "now": 1765000031,
+      "out": {
+        "ok": true,
+        "value": true
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "version": 4
+    },
+    {
+      "breakers": {
+        "echo": {
+          "failures": 2,
+          "open": {
+            "at": 1765000001,
+            "under_version": 4
+          }
+        }
+      },
+      "motif": "echo",
+      "now": 1765000001,
+      "out": {
+        "ok": true,
+        "value": true
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "version": 5
+    },
+    {
+      "breakers": {
+        "echo": {
+          "failures": 3,
+          "open": {
+            "at": 1765000002,
+            "under_version": 4
+          }
+        }
+      },
+      "motif": "echo",
+      "now": 1765000002,
+      "out": {
+        "ok": true,
+        "value": false
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "version": 4
+    },
+    {
+      "breakers": {
+        "echo": {
+          "failures": 3,
+          "open": {
+            "at": 1765000002,
+            "under_version": 4
+          }
+        }
+      },
+      "motif": "echo",
+      "now": 1765000032,
+      "out": {
+        "ok": true,
+        "value": true
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "version": 4
+    },
+    {
+      "breakers": {
+        "echo": {
+          "failures": 3,
+          "open": {
+            "at": 1765000002,
+            "under_version": 4
+          }
+        }
+      },
+      "motif": "echo",
+      "now": 1765000002,
+      "out": {
+        "ok": true,
+        "value": true
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "version": 5
+    },
+    {
+      "breakers": {},
+      "motif": "echo",
+      "now": 1765000003,
+      "out": {
+        "ok": true,
+        "value": true
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "version": 4
+    },
+    {
+      "breakers": {},
+      "motif": "echo",
+      "now": 1765000033,
+      "out": {
+        "ok": true,
+        "value": true
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "version": 4
+    },
+    {
+      "breakers": {},
+      "motif": "echo",
+      "now": 1765000003,
+      "out": {
+        "ok": true,
+        "value": true
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "version": 5
+    },
+    {
+      "breakers": {},
+      "motif": "echo",
+      "now": 1765000000,
+      "out": {
+        "error": {
+          "detail": "slow_probe_ms is not below probe_timeout_ms",
+          "type": "InvalidHealthPolicy"
+        },
+        "ok": false
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 5000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "version": 4
+    }
+  ],
+  "breaker_step": [
+    {
+      "breakers": {},
+      "failure": "Transport",
+      "motif": "echo",
+      "now": 1765000000,
+      "out": {
+        "ok": true,
+        "value": {
+          "echo": {
+            "failures": 1,
+            "open": null
+          }
+        }
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "version": 4
+    },
+    {
+      "breakers": {
+        "echo": {
+          "failures": 1,
+          "open": null
+        }
+      },
+      "failure": "Timeout",
+      "motif": "echo",
+      "now": 1765000001,
+      "out": {
+        "ok": true,
+        "value": {
+          "echo": {
+            "failures": 2,
+            "open": {
+              "at": 1765000001,
+              "under_version": 4
+            }
+          }
+        }
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "version": 4
+    },
+    {
+      "breakers": {
+        "echo": {
+          "failures": 2,
+          "open": {
+            "at": 1765000001,
+            "under_version": 4
+          }
+        }
+      },
+      "failure": "Timeout",
+      "motif": "echo",
+      "now": 1765000002,
+      "out": {
+        "ok": true,
+        "value": {
+          "echo": {
+            "failures": 3,
+            "open": {
+              "at": 1765000002,
+              "under_version": 4
+            }
+          }
+        }
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "version": 4
+    },
+    {
+      "breakers": {
+        "echo": {
+          "failures": 3,
+          "open": {
+            "at": 1765000002,
+            "under_version": 4
+          }
+        }
+      },
+      "failure": null,
+      "motif": "echo",
+      "now": 1765000003,
+      "out": {
+        "ok": true,
+        "value": {}
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "version": 4
+    },
+    {
+      "breakers": {},
+      "failure": null,
+      "motif": "ECHO",
+      "now": 1765000000,
+      "out": {
+        "error": {
+          "detail": {
+            "kind": "MotifId",
+            "value": "ECHO"
+          },
+          "type": "InvalidName"
+        },
+        "ok": false
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "version": 4
+    }
+  ],
+  "check_call": [
+    {
+      "chat": false,
+      "ctx": {
+        "grant": "grant-1",
+        "issuer": "https://cadence.example.test/mcp",
+        "request": "req-1",
+        "subject": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "token_scopes": "echo:read"
+      },
+      "gate": {
+        "breakers": {},
+        "locked_down": false,
+        "snapshot": {
+          "read_at": 1765000000,
+          "registry": {
+            "history": [
+              {
+                "motif": "echo",
+                "transition": {
+                  "at": 1765000000,
+                  "from": "Offline",
+                  "manifest_changed": false,
+                  "reason": "ProbeRecovered",
+                  "to": "Degraded",
+                  "via": null
+                }
+              },
+              {
+                "motif": "echo",
+                "transition": {
+                  "at": 1765000000,
+                  "from": "Degraded",
+                  "manifest_changed": false,
+                  "reason": "ProbeRecovered",
+                  "to": "Online",
+                  "via": null
+                }
+              },
+              {
+                "motif": "arpeggio",
+                "transition": {
+                  "at": 1765000000,
+                  "from": "Offline",
+                  "manifest_changed": false,
+                  "reason": "OwnerDisabled",
+                  "to": "Disabled",
+                  "via": "Tool"
+                }
+              }
+            ],
+            "motifs": {
+              "arpeggio": {
+                "digest": null,
+                "failures": 0,
+                "last_change_at": 1765000000,
+                "last_probe_at": null,
+                "probe_due": false,
+                "reason": "OwnerDisabled",
+                "state": "Disabled",
+                "successes": 0
+              },
+              "echo": {
+                "digest": "59f948b3202200fa12469f61ebd135844e078321dd8976ad5f6f96bc3a9f4d53",
+                "failures": 0,
+                "last_change_at": 1765000000,
+                "last_probe_at": 1765000000,
+                "probe_due": false,
+                "reason": "ProbeRecovered",
+                "state": "Online",
+                "successes": 2
+              },
+              "fugue": {
+                "digest": null,
+                "failures": 1,
+                "last_change_at": 1765000000,
+                "last_probe_at": 1765000000,
+                "probe_due": false,
+                "reason": "ProbeTransport",
+                "state": "Offline",
+                "successes": 0
+              }
+            },
+            "version": 5
+          }
+        }
+      },
+      "manifests": [
+        "{\"contract\":\"0.1.0\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}",
+        "{\"contract\":\"0.1.0\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"}]}"
+      ],
+      "now": 1765000001,
+      "out": {
+        "ok": true,
+        "value": {
+          "audience": "echo",
+          "expires_at": 1765000031,
+          "grant": "grant-1",
+          "issued_at": 1765000001,
+          "issuer": "https://cadence.example.test/mcp",
+          "request": "req-1",
+          "scopes": [
+            "echo:read"
+          ],
+          "subject": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+        }
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "tool": "echo.say"
+    },
+    {
+      "chat": true,
+      "ctx": {
+        "grant": "grant-1",
+        "issuer": "https://cadence.example.test/mcp",
+        "request": "req-1",
+        "token_scopes": "echo:read"
+      },
+      "gate": {
+        "breakers": {},
+        "locked_down": false,
+        "snapshot": {
+          "read_at": 1765000000,
+          "registry": {
+            "history": [
+              {
+                "motif": "echo",
+                "transition": {
+                  "at": 1765000000,
+                  "from": "Offline",
+                  "manifest_changed": false,
+                  "reason": "ProbeRecovered",
+                  "to": "Degraded",
+                  "via": null
+                }
+              },
+              {
+                "motif": "echo",
+                "transition": {
+                  "at": 1765000000,
+                  "from": "Degraded",
+                  "manifest_changed": false,
+                  "reason": "ProbeRecovered",
+                  "to": "Online",
+                  "via": null
+                }
+              },
+              {
+                "motif": "arpeggio",
+                "transition": {
+                  "at": 1765000000,
+                  "from": "Offline",
+                  "manifest_changed": false,
+                  "reason": "OwnerDisabled",
+                  "to": "Disabled",
+                  "via": "Tool"
+                }
+              }
+            ],
+            "motifs": {
+              "arpeggio": {
+                "digest": null,
+                "failures": 0,
+                "last_change_at": 1765000000,
+                "last_probe_at": null,
+                "probe_due": false,
+                "reason": "OwnerDisabled",
+                "state": "Disabled",
+                "successes": 0
+              },
+              "echo": {
+                "digest": "59f948b3202200fa12469f61ebd135844e078321dd8976ad5f6f96bc3a9f4d53",
+                "failures": 0,
+                "last_change_at": 1765000000,
+                "last_probe_at": 1765000000,
+                "probe_due": false,
+                "reason": "ProbeRecovered",
+                "state": "Online",
+                "successes": 2
+              },
+              "fugue": {
+                "digest": null,
+                "failures": 1,
+                "last_change_at": 1765000000,
+                "last_probe_at": 1765000000,
+                "probe_due": false,
+                "reason": "ProbeTransport",
+                "state": "Offline",
+                "successes": 0
+              }
+            },
+            "version": 5
+          }
+        }
+      },
+      "manifests": [
+        "{\"contract\":\"0.1.0\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}",
+        "{\"contract\":\"0.1.0\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"}]}"
+      ],
+      "now": 1765000001,
+      "out": {
+        "ok": true,
+        "value": {
+          "audience": "echo",
+          "expires_at": 1765000031,
+          "grant": "grant-1",
+          "issued_at": 1765000001,
+          "issuer": "https://cadence.example.test/mcp",
+          "request": "req-1",
+          "scopes": [
+            "echo:read"
+          ],
+          "subject": "chat"
+        }
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "tool": "echo.say"
+    },
+    {
+      "chat": false,
+      "ctx": {
+        "grant": "grant-1",
+        "issuer": "https://cadence.example.test/mcp",
+        "request": "req-1",
+        "subject": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "token_scopes": "echo:read"
+      },
+      "gate": {
+        "breakers": {},
+        "locked_down": true,
+        "snapshot": {
+          "read_at": 1765000000,
+          "registry": {
+            "history": [
+              {
+                "motif": "echo",
+                "transition": {
+                  "at": 1765000000,
+                  "from": "Offline",
+                  "manifest_changed": false,
+                  "reason": "ProbeRecovered",
+                  "to": "Degraded",
+                  "via": null
+                }
+              },
+              {
+                "motif": "echo",
+                "transition": {
+                  "at": 1765000000,
+                  "from": "Degraded",
+                  "manifest_changed": false,
+                  "reason": "ProbeRecovered",
+                  "to": "Online",
+                  "via": null
+                }
+              },
+              {
+                "motif": "arpeggio",
+                "transition": {
+                  "at": 1765000000,
+                  "from": "Offline",
+                  "manifest_changed": false,
+                  "reason": "OwnerDisabled",
+                  "to": "Disabled",
+                  "via": "Tool"
+                }
+              }
+            ],
+            "motifs": {
+              "arpeggio": {
+                "digest": null,
+                "failures": 0,
+                "last_change_at": 1765000000,
+                "last_probe_at": null,
+                "probe_due": false,
+                "reason": "OwnerDisabled",
+                "state": "Disabled",
+                "successes": 0
+              },
+              "echo": {
+                "digest": "59f948b3202200fa12469f61ebd135844e078321dd8976ad5f6f96bc3a9f4d53",
+                "failures": 0,
+                "last_change_at": 1765000000,
+                "last_probe_at": 1765000000,
+                "probe_due": false,
+                "reason": "ProbeRecovered",
+                "state": "Online",
+                "successes": 2
+              },
+              "fugue": {
+                "digest": null,
+                "failures": 1,
+                "last_change_at": 1765000000,
+                "last_probe_at": 1765000000,
+                "probe_due": false,
+                "reason": "ProbeTransport",
+                "state": "Offline",
+                "successes": 0
+              }
+            },
+            "version": 5
+          }
+        }
+      },
+      "manifests": [
+        "{\"contract\":\"0.1.0\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}",
+        "{\"contract\":\"0.1.0\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"}]}"
+      ],
+      "now": 1765000001,
+      "out": {
+        "error": {
+          "type": "LockedDown"
+        },
+        "ok": false
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "tool": "echo.say"
+    },
+    {
+      "chat": false,
+      "ctx": {
+        "grant": "grant-1",
+        "issuer": "https://cadence.example.test/mcp",
+        "request": "req-1",
+        "subject": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "token_scopes": "echo:read"
+      },
+      "gate": {
+        "breakers": {},
+        "locked_down": false,
+        "snapshot": {
+          "read_at": 1765000000,
+          "registry": {
+            "history": [
+              {
+                "motif": "echo",
+                "transition": {
+                  "at": 1765000000,
+                  "from": "Offline",
+                  "manifest_changed": false,
+                  "reason": "ProbeRecovered",
+                  "to": "Degraded",
+                  "via": null
+                }
+              },
+              {
+                "motif": "echo",
+                "transition": {
+                  "at": 1765000000,
+                  "from": "Degraded",
+                  "manifest_changed": false,
+                  "reason": "ProbeRecovered",
+                  "to": "Online",
+                  "via": null
+                }
+              },
+              {
+                "motif": "arpeggio",
+                "transition": {
+                  "at": 1765000000,
+                  "from": "Offline",
+                  "manifest_changed": false,
+                  "reason": "OwnerDisabled",
+                  "to": "Disabled",
+                  "via": "Tool"
+                }
+              }
+            ],
+            "motifs": {
+              "arpeggio": {
+                "digest": null,
+                "failures": 0,
+                "last_change_at": 1765000000,
+                "last_probe_at": null,
+                "probe_due": false,
+                "reason": "OwnerDisabled",
+                "state": "Disabled",
+                "successes": 0
+              },
+              "echo": {
+                "digest": "59f948b3202200fa12469f61ebd135844e078321dd8976ad5f6f96bc3a9f4d53",
+                "failures": 0,
+                "last_change_at": 1765000000,
+                "last_probe_at": 1765000000,
+                "probe_due": false,
+                "reason": "ProbeRecovered",
+                "state": "Online",
+                "successes": 2
+              },
+              "fugue": {
+                "digest": null,
+                "failures": 1,
+                "last_change_at": 1765000000,
+                "last_probe_at": 1765000000,
+                "probe_due": false,
+                "reason": "ProbeTransport",
+                "state": "Offline",
+                "successes": 0
+              }
+            },
+            "version": 5
+          }
+        }
+      },
+      "manifests": [
+        "{\"contract\":\"0.1.0\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}",
+        "{\"contract\":\"0.1.0\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"}]}"
+      ],
+      "now": 1765000001,
+      "out": {
+        "error": {
+          "detail": "tonic.ask",
+          "type": "UnknownTool"
+        },
+        "ok": false
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "tool": "tonic.ask"
+    },
+    {
+      "chat": false,
+      "ctx": {
+        "grant": "grant-1",
+        "issuer": "https://cadence.example.test/mcp",
+        "request": "req-1",
+        "subject": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "token_scopes": "fugue:read"
+      },
+      "gate": {
+        "breakers": {},
+        "locked_down": false,
+        "snapshot": {
+          "read_at": 1765000000,
+          "registry": {
+            "history": [
+              {
+                "motif": "echo",
+                "transition": {
+                  "at": 1765000000,
+                  "from": "Offline",
+                  "manifest_changed": false,
+                  "reason": "ProbeRecovered",
+                  "to": "Degraded",
+                  "via": null
+                }
+              },
+              {
+                "motif": "echo",
+                "transition": {
+                  "at": 1765000000,
+                  "from": "Degraded",
+                  "manifest_changed": false,
+                  "reason": "ProbeRecovered",
+                  "to": "Online",
+                  "via": null
+                }
+              },
+              {
+                "motif": "arpeggio",
+                "transition": {
+                  "at": 1765000000,
+                  "from": "Offline",
+                  "manifest_changed": false,
+                  "reason": "OwnerDisabled",
+                  "to": "Disabled",
+                  "via": "Tool"
+                }
+              }
+            ],
+            "motifs": {
+              "arpeggio": {
+                "digest": null,
+                "failures": 0,
+                "last_change_at": 1765000000,
+                "last_probe_at": null,
+                "probe_due": false,
+                "reason": "OwnerDisabled",
+                "state": "Disabled",
+                "successes": 0
+              },
+              "echo": {
+                "digest": "59f948b3202200fa12469f61ebd135844e078321dd8976ad5f6f96bc3a9f4d53",
+                "failures": 0,
+                "last_change_at": 1765000000,
+                "last_probe_at": 1765000000,
+                "probe_due": false,
+                "reason": "ProbeRecovered",
+                "state": "Online",
+                "successes": 2
+              },
+              "fugue": {
+                "digest": null,
+                "failures": 1,
+                "last_change_at": 1765000000,
+                "last_probe_at": 1765000000,
+                "probe_due": false,
+                "reason": "ProbeTransport",
+                "state": "Offline",
+                "successes": 0
+              }
+            },
+            "version": 5
+          }
+        }
+      },
+      "manifests": [
+        "{\"contract\":\"0.1.0\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}",
+        "{\"contract\":\"0.1.0\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"}]}"
+      ],
+      "now": 1765000001,
+      "out": {
+        "error": {
+          "detail": "echo:read",
+          "type": "ScopeNotGranted"
+        },
+        "ok": false
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "tool": "echo.say"
+    },
+    {
+      "chat": false,
+      "ctx": {
+        "grant": "grant-1",
+        "issuer": "https://cadence.example.test/mcp",
+        "request": "req-1",
+        "subject": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "token_scopes": "fugue:read"
+      },
+      "gate": {
+        "breakers": {},
+        "locked_down": false,
+        "snapshot": {
+          "read_at": 1765000000,
+          "registry": {
+            "history": [
+              {
+                "motif": "echo",
+                "transition": {
+                  "at": 1765000000,
+                  "from": "Offline",
+                  "manifest_changed": false,
+                  "reason": "ProbeRecovered",
+                  "to": "Degraded",
+                  "via": null
+                }
+              },
+              {
+                "motif": "echo",
+                "transition": {
+                  "at": 1765000000,
+                  "from": "Degraded",
+                  "manifest_changed": false,
+                  "reason": "ProbeRecovered",
+                  "to": "Online",
+                  "via": null
+                }
+              },
+              {
+                "motif": "arpeggio",
+                "transition": {
+                  "at": 1765000000,
+                  "from": "Offline",
+                  "manifest_changed": false,
+                  "reason": "OwnerDisabled",
+                  "to": "Disabled",
+                  "via": "Tool"
+                }
+              }
+            ],
+            "motifs": {
+              "arpeggio": {
+                "digest": null,
+                "failures": 0,
+                "last_change_at": 1765000000,
+                "last_probe_at": null,
+                "probe_due": false,
+                "reason": "OwnerDisabled",
+                "state": "Disabled",
+                "successes": 0
+              },
+              "echo": {
+                "digest": "59f948b3202200fa12469f61ebd135844e078321dd8976ad5f6f96bc3a9f4d53",
+                "failures": 0,
+                "last_change_at": 1765000000,
+                "last_probe_at": 1765000000,
+                "probe_due": false,
+                "reason": "ProbeRecovered",
+                "state": "Online",
+                "successes": 2
+              },
+              "fugue": {
+                "digest": null,
+                "failures": 1,
+                "last_change_at": 1765000000,
+                "last_probe_at": 1765000000,
+                "probe_due": false,
+                "reason": "ProbeTransport",
+                "state": "Offline",
+                "successes": 0
+              }
+            },
+            "version": 5
+          }
+        }
+      },
+      "manifests": [
+        "{\"contract\":\"0.1.0\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}",
+        "{\"contract\":\"0.1.0\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"}]}"
+      ],
+      "now": 1765000001,
+      "out": {
+        "error": {
+          "detail": "echo.shout",
+          "type": "UnknownTool"
+        },
+        "ok": false
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "tool": "echo.shout"
+    },
+    {
+      "chat": false,
+      "ctx": {
+        "grant": "grant-1",
+        "issuer": "https://cadence.example.test/mcp",
+        "request": "req-1",
+        "subject": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "token_scopes": "echo:read"
+      },
+      "gate": {
+        "breakers": {},
+        "locked_down": false,
+        "snapshot": null
+      },
+      "manifests": [
+        "{\"contract\":\"0.1.0\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}",
+        "{\"contract\":\"0.1.0\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"}]}"
+      ],
+      "now": 1765000001,
+      "out": {
+        "error": {
+          "type": "RegistryUnavailable"
+        },
+        "ok": false
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "tool": "echo.say"
+    },
+    {
+      "chat": false,
+      "ctx": {
+        "grant": "grant-1",
+        "issuer": "https://cadence.example.test/mcp",
+        "request": "req-1",
+        "subject": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "token_scopes": "echo:read"
+      },
+      "gate": {
+        "breakers": {},
+        "locked_down": false,
+        "snapshot": {
+          "read_at": 1765000000,
+          "registry": {
+            "history": [
+              {
+                "motif": "echo",
+                "transition": {
+                  "at": 1765000000,
+                  "from": "Offline",
+                  "manifest_changed": false,
+                  "reason": "ProbeRecovered",
+                  "to": "Degraded",
+                  "via": null
+                }
+              },
+              {
+                "motif": "echo",
+                "transition": {
+                  "at": 1765000000,
+                  "from": "Degraded",
+                  "manifest_changed": false,
+                  "reason": "ProbeRecovered",
+                  "to": "Online",
+                  "via": null
+                }
+              },
+              {
+                "motif": "arpeggio",
+                "transition": {
+                  "at": 1765000000,
+                  "from": "Offline",
+                  "manifest_changed": false,
+                  "reason": "OwnerDisabled",
+                  "to": "Disabled",
+                  "via": "Tool"
+                }
+              }
+            ],
+            "motifs": {
+              "arpeggio": {
+                "digest": null,
+                "failures": 0,
+                "last_change_at": 1765000000,
+                "last_probe_at": null,
+                "probe_due": false,
+                "reason": "OwnerDisabled",
+                "state": "Disabled",
+                "successes": 0
+              },
+              "echo": {
+                "digest": "59f948b3202200fa12469f61ebd135844e078321dd8976ad5f6f96bc3a9f4d53",
+                "failures": 0,
+                "last_change_at": 1765000000,
+                "last_probe_at": 1765000000,
+                "probe_due": false,
+                "reason": "ProbeRecovered",
+                "state": "Online",
+                "successes": 2
+              },
+              "fugue": {
+                "digest": null,
+                "failures": 1,
+                "last_change_at": 1765000000,
+                "last_probe_at": 1765000000,
+                "probe_due": false,
+                "reason": "ProbeTransport",
+                "state": "Offline",
+                "successes": 0
+              }
+            },
+            "version": 5
+          }
+        }
+      },
+      "manifests": [
+        "{\"contract\":\"0.1.0\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}",
+        "{\"contract\":\"0.1.0\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"}]}"
+      ],
+      "now": 1765000061,
+      "out": {
+        "error": {
+          "type": "RegistryUnavailable"
+        },
+        "ok": false
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "tool": "echo.say"
+    },
+    {
+      "chat": false,
+      "ctx": {
+        "grant": "grant-1",
+        "issuer": "https://cadence.example.test/mcp",
+        "request": "req-1",
+        "subject": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "token_scopes": "fugue:read"
+      },
+      "gate": {
+        "breakers": {},
+        "locked_down": false,
+        "snapshot": {
+          "read_at": 1765000000,
+          "registry": {
+            "history": [
+              {
+                "motif": "echo",
+                "transition": {
+                  "at": 1765000000,
+                  "from": "Offline",
+                  "manifest_changed": false,
+                  "reason": "ProbeRecovered",
+                  "to": "Degraded",
+                  "via": null
+                }
+              },
+              {
+                "motif": "echo",
+                "transition": {
+                  "at": 1765000000,
+                  "from": "Degraded",
+                  "manifest_changed": false,
+                  "reason": "ProbeRecovered",
+                  "to": "Online",
+                  "via": null
+                }
+              },
+              {
+                "motif": "arpeggio",
+                "transition": {
+                  "at": 1765000000,
+                  "from": "Offline",
+                  "manifest_changed": false,
+                  "reason": "OwnerDisabled",
+                  "to": "Disabled",
+                  "via": "Tool"
+                }
+              }
+            ],
+            "motifs": {
+              "arpeggio": {
+                "digest": null,
+                "failures": 0,
+                "last_change_at": 1765000000,
+                "last_probe_at": null,
+                "probe_due": false,
+                "reason": "OwnerDisabled",
+                "state": "Disabled",
+                "successes": 0
+              },
+              "echo": {
+                "digest": "59f948b3202200fa12469f61ebd135844e078321dd8976ad5f6f96bc3a9f4d53",
+                "failures": 0,
+                "last_change_at": 1765000000,
+                "last_probe_at": 1765000000,
+                "probe_due": false,
+                "reason": "ProbeRecovered",
+                "state": "Online",
+                "successes": 2
+              },
+              "fugue": {
+                "digest": null,
+                "failures": 1,
+                "last_change_at": 1765000000,
+                "last_probe_at": 1765000000,
+                "probe_due": false,
+                "reason": "ProbeTransport",
+                "state": "Offline",
+                "successes": 0
+              }
+            },
+            "version": 5
+          }
+        }
+      },
+      "manifests": [
+        "{\"contract\":\"0.1.0\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}",
+        "{\"contract\":\"0.1.0\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"}]}"
+      ],
+      "now": 1765000001,
+      "out": {
+        "error": {
+          "type": "MotifUnavailable"
+        },
+        "ok": false
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "tool": "fugue.read"
+    },
+    {
+      "chat": false,
+      "ctx": {
+        "grant": "grant-1",
+        "issuer": "https://cadence.example.test/mcp",
+        "request": "req-1",
+        "subject": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "token_scopes": "echo:read"
+      },
+      "gate": {
+        "breakers": {
+          "echo": {
+            "failures": 2,
+            "open": {
+              "at": 1765000000,
+              "under_version": 5
+            }
+          }
+        },
+        "locked_down": false,
+        "snapshot": {
+          "read_at": 1765000000,
+          "registry": {
+            "history": [
+              {
+                "motif": "echo",
+                "transition": {
+                  "at": 1765000000,
+                  "from": "Offline",
+                  "manifest_changed": false,
+                  "reason": "ProbeRecovered",
+                  "to": "Degraded",
+                  "via": null
+                }
+              },
+              {
+                "motif": "echo",
+                "transition": {
+                  "at": 1765000000,
+                  "from": "Degraded",
+                  "manifest_changed": false,
+                  "reason": "ProbeRecovered",
+                  "to": "Online",
+                  "via": null
+                }
+              },
+              {
+                "motif": "arpeggio",
+                "transition": {
+                  "at": 1765000000,
+                  "from": "Offline",
+                  "manifest_changed": false,
+                  "reason": "OwnerDisabled",
+                  "to": "Disabled",
+                  "via": "Tool"
+                }
+              }
+            ],
+            "motifs": {
+              "arpeggio": {
+                "digest": null,
+                "failures": 0,
+                "last_change_at": 1765000000,
+                "last_probe_at": null,
+                "probe_due": false,
+                "reason": "OwnerDisabled",
+                "state": "Disabled",
+                "successes": 0
+              },
+              "echo": {
+                "digest": "59f948b3202200fa12469f61ebd135844e078321dd8976ad5f6f96bc3a9f4d53",
+                "failures": 0,
+                "last_change_at": 1765000000,
+                "last_probe_at": 1765000000,
+                "probe_due": false,
+                "reason": "ProbeRecovered",
+                "state": "Online",
+                "successes": 2
+              },
+              "fugue": {
+                "digest": null,
+                "failures": 1,
+                "last_change_at": 1765000000,
+                "last_probe_at": 1765000000,
+                "probe_due": false,
+                "reason": "ProbeTransport",
+                "state": "Offline",
+                "successes": 0
+              }
+            },
+            "version": 5
+          }
+        }
+      },
+      "manifests": [
+        "{\"contract\":\"0.1.0\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}",
+        "{\"contract\":\"0.1.0\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"}]}"
+      ],
+      "now": 1765000001,
+      "out": {
+        "error": {
+          "type": "MotifUnavailable"
+        },
+        "ok": false
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "tool": "echo.say"
+    }
+  ],
+  "fold": [
+    {
+      "event": {
+        "Probe": {
+          "Accepted": {
+            "digest": "59f948b3202200fa12469f61ebd135844e078321dd8976ad5f6f96bc3a9f4d53",
+            "latency_ms": 10
+          }
+        }
+      },
+      "health": {
+        "digest": null,
+        "failures": 0,
+        "last_change_at": 1765000000,
+        "last_probe_at": null,
+        "probe_due": true,
+        "reason": "FirstSeen",
+        "state": "Offline",
+        "successes": 0
+      },
+      "now": 1765000000,
+      "out": {
+        "ok": true,
+        "value": {
+          "health": {
+            "digest": "59f948b3202200fa12469f61ebd135844e078321dd8976ad5f6f96bc3a9f4d53",
+            "failures": 0,
+            "last_change_at": 1765000000,
+            "last_probe_at": 1765000000,
+            "probe_due": false,
+            "reason": "ProbeRecovered",
+            "state": "Degraded",
+            "successes": 0
+          },
+          "transition": {
+            "at": 1765000000,
+            "from": "Offline",
+            "manifest_changed": false,
+            "reason": "ProbeRecovered",
+            "to": "Degraded",
+            "via": null
+          }
+        }
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      }
+    },
+    {
+      "event": {
+        "Probe": {
+          "Accepted": {
+            "digest": "59f948b3202200fa12469f61ebd135844e078321dd8976ad5f6f96bc3a9f4d53",
+            "latency_ms": 2500
+          }
+        }
+      },
+      "health": {
+        "digest": "59f948b3202200fa12469f61ebd135844e078321dd8976ad5f6f96bc3a9f4d53",
+        "failures": 0,
+        "last_change_at": 1765000000,
+        "last_probe_at": 1765000000,
+        "probe_due": false,
+        "reason": "ProbeRecovered",
+        "state": "Degraded",
+        "successes": 0
+      },
+      "now": 1765000001,
+      "out": {
+        "ok": true,
+        "value": {
+          "health": {
+            "digest": "59f948b3202200fa12469f61ebd135844e078321dd8976ad5f6f96bc3a9f4d53",
+            "failures": 0,
+            "last_change_at": 1765000000,
+            "last_probe_at": 1765000001,
+            "probe_due": false,
+            "reason": "ProbeSlow",
+            "state": "Degraded",
+            "successes": 0
+          },
+          "transition": null
+        }
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      }
+    },
+    {
+      "event": {
+        "Probe": {
+          "Failed": "ProbeTimeout"
+        }
+      },
+      "health": {
+        "digest": "59f948b3202200fa12469f61ebd135844e078321dd8976ad5f6f96bc3a9f4d53",
+        "failures": 0,
+        "last_change_at": 1765000000,
+        "last_probe_at": 1765000001,
+        "probe_due": false,
+        "reason": "ProbeSlow",
+        "state": "Degraded",
+        "successes": 0
+      },
+      "now": 1765000002,
+      "out": {
+        "ok": true,
+        "value": {
+          "health": {
+            "digest": "59f948b3202200fa12469f61ebd135844e078321dd8976ad5f6f96bc3a9f4d53",
+            "failures": 1,
+            "last_change_at": 1765000000,
+            "last_probe_at": 1765000002,
+            "probe_due": false,
+            "reason": "ProbeTimeout",
+            "state": "Degraded",
+            "successes": 0
+          },
+          "transition": null
+        }
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      }
+    },
+    {
+      "event": {
+        "Probe": {
+          "Refused": "ManifestWrongMotif"
+        }
+      },
+      "health": {
+        "digest": "59f948b3202200fa12469f61ebd135844e078321dd8976ad5f6f96bc3a9f4d53",
+        "failures": 1,
+        "last_change_at": 1765000000,
+        "last_probe_at": 1765000002,
+        "probe_due": false,
+        "reason": "ProbeTimeout",
+        "state": "Degraded",
+        "successes": 0
+      },
+      "now": 1765000003,
+      "out": {
+        "ok": true,
+        "value": {
+          "health": {
+            "digest": "59f948b3202200fa12469f61ebd135844e078321dd8976ad5f6f96bc3a9f4d53",
+            "failures": 2,
+            "last_change_at": 1765000000,
+            "last_probe_at": 1765000003,
+            "probe_due": false,
+            "reason": "ManifestWrongMotif",
+            "state": "Degraded",
+            "successes": 0
+          },
+          "transition": null
+        }
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      }
+    },
+    {
+      "event": {
+        "Owner": {
+          "action": "Disable",
+          "via": "Tool"
+        }
+      },
+      "health": {
+        "digest": "59f948b3202200fa12469f61ebd135844e078321dd8976ad5f6f96bc3a9f4d53",
+        "failures": 2,
+        "last_change_at": 1765000000,
+        "last_probe_at": 1765000003,
+        "probe_due": false,
+        "reason": "ManifestWrongMotif",
+        "state": "Degraded",
+        "successes": 0
+      },
+      "now": 1765000004,
+      "out": {
+        "ok": true,
+        "value": {
+          "health": {
+            "digest": "59f948b3202200fa12469f61ebd135844e078321dd8976ad5f6f96bc3a9f4d53",
+            "failures": 0,
+            "last_change_at": 1765000004,
+            "last_probe_at": 1765000003,
+            "probe_due": false,
+            "reason": "OwnerDisabled",
+            "state": "Disabled",
+            "successes": 0
+          },
+          "transition": {
+            "at": 1765000004,
+            "from": "Degraded",
+            "manifest_changed": false,
+            "reason": "OwnerDisabled",
+            "to": "Disabled",
+            "via": "Tool"
+          }
+        }
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      }
+    },
+    {
+      "event": {
+        "Owner": {
+          "action": "Enable",
+          "via": "CommandLine"
+        }
+      },
+      "health": {
+        "digest": "59f948b3202200fa12469f61ebd135844e078321dd8976ad5f6f96bc3a9f4d53",
+        "failures": 0,
+        "last_change_at": 1765000004,
+        "last_probe_at": 1765000003,
+        "probe_due": false,
+        "reason": "OwnerDisabled",
+        "state": "Disabled",
+        "successes": 0
+      },
+      "now": 1765000005,
+      "out": {
+        "ok": true,
+        "value": {
+          "health": {
+            "digest": "59f948b3202200fa12469f61ebd135844e078321dd8976ad5f6f96bc3a9f4d53",
+            "failures": 0,
+            "last_change_at": 1765000005,
+            "last_probe_at": 1765000003,
+            "probe_due": true,
+            "reason": "OwnerEnabled",
+            "state": "Offline",
+            "successes": 0
+          },
+          "transition": {
+            "at": 1765000005,
+            "from": "Disabled",
+            "manifest_changed": false,
+            "reason": "OwnerEnabled",
+            "to": "Offline",
+            "via": "CommandLine"
+          }
+        }
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      }
+    },
+    {
+      "event": {
+        "Probe": {
+          "Accepted": {
+            "digest": "59f948b3202200fa12469f61ebd135844e078321dd8976ad5f6f96bc3a9f4d53",
+            "latency_ms": 1
+          }
+        }
+      },
+      "health": {
+        "digest": "59f948b3202200fa12469f61ebd135844e078321dd8976ad5f6f96bc3a9f4d53",
+        "failures": 0,
+        "last_change_at": 1765000005,
+        "last_probe_at": 1765000003,
+        "probe_due": true,
+        "reason": "OwnerEnabled",
+        "state": "Offline",
+        "successes": 0
+      },
+      "now": 1765000000,
+      "out": {
+        "error": {
+          "detail": "slow_probe_ms is not below probe_timeout_ms",
+          "type": "InvalidHealthPolicy"
+        },
+        "ok": false
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 5000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      }
+    }
+  ],
+  "judge_probe": [
+    {
+      "answer": "TimedOut",
+      "binding": "echo",
+      "out": {
+        "ok": true,
+        "value": {
+          "Failed": "ProbeTimeout"
+        }
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      }
+    },
+    {
+      "answer": "TransportFailed",
+      "binding": "echo",
+      "out": {
+        "ok": true,
+        "value": {
+          "Failed": "ProbeTransport"
+        }
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      }
+    },
+    {
+      "answer": {
+        "Answered": {
+          "latency_ms": 12,
+          "text": "{\"contract\":\"0.1.0\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}"
+        }
+      },
+      "binding": "echo",
+      "out": {
+        "ok": true,
+        "value": {
+          "Accepted": {
+            "digest": "59f948b3202200fa12469f61ebd135844e078321dd8976ad5f6f96bc3a9f4d53",
+            "latency_ms": 12
+          }
+        }
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      }
+    },
+    {
+      "answer": {
+        "Answered": {
+          "latency_ms": 5000,
+          "text": "{\"contract\":\"0.1.0\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}"
+        }
+      },
+      "binding": "echo",
+      "out": {
+        "ok": true,
+        "value": {
+          "Failed": "ProbeTimeout"
+        }
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      }
+    },
+    {
+      "answer": {
+        "Answered": {
+          "latency_ms": 12,
+          "text": "{\"contract\":\"0.1.0\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"}]}"
+        }
+      },
+      "binding": "echo",
+      "out": {
+        "ok": true,
+        "value": {
+          "Refused": "ManifestWrongMotif"
+        }
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      }
+    },
+    {
+      "answer": {
+        "Answered": {
+          "latency_ms": 12,
+          "text": "{\u001b[31m hostile"
+        }
+      },
+      "binding": "echo",
+      "out": {
+        "ok": true,
+        "value": {
+          "Refused": "ManifestMalformed"
+        }
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      }
+    },
+    {
+      "answer": {
+        "Answered": {
+          "latency_ms": 12,
+          "text": "{\"contract\":\"0.1.0\",\"motif\":\"cadence\",\"tools\":[]}"
+        }
+      },
+      "binding": "cadence",
+      "out": {
+        "ok": true,
+        "value": {
+          "Refused": "ReservedMotif"
+        }
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      }
+    },
+    {
+      "answer": "TimedOut",
+      "binding": "Echo",
+      "out": {
+        "error": {
+          "detail": {
+            "kind": "MotifId",
+            "value": "Echo"
+          },
+          "type": "InvalidName"
+        },
+        "ok": false
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      }
+    }
+  ],
+  "motif_status_for": [
+    {
+      "manifests": [
+        "{\"contract\":\"0.1.0\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}",
+        "{\"contract\":\"0.1.0\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"}]}",
+        "{\"contract\":\"0.1.0\",\"motif\":\"arpeggio\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"arpeggio.list\",\"required_scope\":\"arpeggio:read\"}]}"
+      ],
+      "out": {
+        "ok": true,
+        "value": [
+          {
+            "detail": null,
+            "last_change_at": 1765000000,
+            "motif": "arpeggio",
+            "state": "Disabled"
+          },
+          {
+            "detail": null,
+            "last_change_at": 1765000000,
+            "motif": "echo",
+            "state": "Online"
+          },
+          {
+            "detail": null,
+            "last_change_at": 1765000000,
+            "motif": "fugue",
+            "state": "Offline"
+          }
+        ]
+      },
+      "registry": {
+        "history": [
+          {
+            "motif": "echo",
+            "transition": {
+              "at": 1765000000,
+              "from": "Offline",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Degraded",
+              "via": null
+            }
+          },
+          {
+            "motif": "echo",
+            "transition": {
+              "at": 1765000000,
+              "from": "Degraded",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Online",
+              "via": null
+            }
+          },
+          {
+            "motif": "arpeggio",
+            "transition": {
+              "at": 1765000000,
+              "from": "Offline",
+              "manifest_changed": false,
+              "reason": "OwnerDisabled",
+              "to": "Disabled",
+              "via": "Tool"
+            }
+          }
+        ],
+        "motifs": {
+          "arpeggio": {
+            "digest": null,
+            "failures": 0,
+            "last_change_at": 1765000000,
+            "last_probe_at": null,
+            "probe_due": false,
+            "reason": "OwnerDisabled",
+            "state": "Disabled",
+            "successes": 0
+          },
+          "echo": {
+            "digest": "59f948b3202200fa12469f61ebd135844e078321dd8976ad5f6f96bc3a9f4d53",
+            "failures": 0,
+            "last_change_at": 1765000000,
+            "last_probe_at": 1765000000,
+            "probe_due": false,
+            "reason": "ProbeRecovered",
+            "state": "Online",
+            "successes": 2
+          },
+          "fugue": {
+            "digest": null,
+            "failures": 1,
+            "last_change_at": 1765000000,
+            "last_probe_at": 1765000000,
+            "probe_due": false,
+            "reason": "ProbeTransport",
+            "state": "Offline",
+            "successes": 0
+          }
+        },
+        "version": 5
+      },
+      "scopes": "arpeggio:read echo:read fugue:read"
+    },
+    {
+      "manifests": [
+        "{\"contract\":\"0.1.0\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}",
+        "{\"contract\":\"0.1.0\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"}]}",
+        "{\"contract\":\"0.1.0\",\"motif\":\"arpeggio\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"arpeggio.list\",\"required_scope\":\"arpeggio:read\"}]}"
+      ],
+      "out": {
+        "ok": true,
+        "value": [
+          {
+            "detail": null,
+            "last_change_at": 1765000000,
+            "motif": "echo",
+            "state": "Online"
+          }
+        ]
+      },
+      "registry": {
+        "history": [
+          {
+            "motif": "echo",
+            "transition": {
+              "at": 1765000000,
+              "from": "Offline",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Degraded",
+              "via": null
+            }
+          },
+          {
+            "motif": "echo",
+            "transition": {
+              "at": 1765000000,
+              "from": "Degraded",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Online",
+              "via": null
+            }
+          },
+          {
+            "motif": "arpeggio",
+            "transition": {
+              "at": 1765000000,
+              "from": "Offline",
+              "manifest_changed": false,
+              "reason": "OwnerDisabled",
+              "to": "Disabled",
+              "via": "Tool"
+            }
+          }
+        ],
+        "motifs": {
+          "arpeggio": {
+            "digest": null,
+            "failures": 0,
+            "last_change_at": 1765000000,
+            "last_probe_at": null,
+            "probe_due": false,
+            "reason": "OwnerDisabled",
+            "state": "Disabled",
+            "successes": 0
+          },
+          "echo": {
+            "digest": "59f948b3202200fa12469f61ebd135844e078321dd8976ad5f6f96bc3a9f4d53",
+            "failures": 0,
+            "last_change_at": 1765000000,
+            "last_probe_at": 1765000000,
+            "probe_due": false,
+            "reason": "ProbeRecovered",
+            "state": "Online",
+            "successes": 2
+          },
+          "fugue": {
+            "digest": null,
+            "failures": 1,
+            "last_change_at": 1765000000,
+            "last_probe_at": 1765000000,
+            "probe_due": false,
+            "reason": "ProbeTransport",
+            "state": "Offline",
+            "successes": 0
+          }
+        },
+        "version": 5
+      },
+      "scopes": "echo:read"
+    },
+    {
+      "manifests": [
+        "{\"contract\":\"0.1.0\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}",
+        "{\"contract\":\"0.1.0\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"}]}",
+        "{\"contract\":\"0.1.0\",\"motif\":\"arpeggio\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"arpeggio.list\",\"required_scope\":\"arpeggio:read\"}]}"
+      ],
+      "out": {
+        "ok": true,
+        "value": []
+      },
+      "registry": {
+        "history": [
+          {
+            "motif": "echo",
+            "transition": {
+              "at": 1765000000,
+              "from": "Offline",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Degraded",
+              "via": null
+            }
+          },
+          {
+            "motif": "echo",
+            "transition": {
+              "at": 1765000000,
+              "from": "Degraded",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Online",
+              "via": null
+            }
+          },
+          {
+            "motif": "arpeggio",
+            "transition": {
+              "at": 1765000000,
+              "from": "Offline",
+              "manifest_changed": false,
+              "reason": "OwnerDisabled",
+              "to": "Disabled",
+              "via": "Tool"
+            }
+          }
+        ],
+        "motifs": {
+          "arpeggio": {
+            "digest": null,
+            "failures": 0,
+            "last_change_at": 1765000000,
+            "last_probe_at": null,
+            "probe_due": false,
+            "reason": "OwnerDisabled",
+            "state": "Disabled",
+            "successes": 0
+          },
+          "echo": {
+            "digest": "59f948b3202200fa12469f61ebd135844e078321dd8976ad5f6f96bc3a9f4d53",
+            "failures": 0,
+            "last_change_at": 1765000000,
+            "last_probe_at": 1765000000,
+            "probe_due": false,
+            "reason": "ProbeRecovered",
+            "state": "Online",
+            "successes": 2
+          },
+          "fugue": {
+            "digest": null,
+            "failures": 1,
+            "last_change_at": 1765000000,
+            "last_probe_at": 1765000000,
+            "probe_due": false,
+            "reason": "ProbeTransport",
+            "state": "Offline",
+            "successes": 0
+          }
+        },
+        "version": 5
+      },
+      "scopes": "fugue:write"
+    },
+    {
+      "manifests": [
+        "{\"contract\":\"0.1.0\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}",
+        "{\"contract\":\"0.1.0\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"}]}",
+        "{\"contract\":\"0.1.0\",\"motif\":\"arpeggio\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"arpeggio.list\",\"required_scope\":\"arpeggio:read\"}]}"
+      ],
+      "out": {
+        "ok": true,
+        "value": [
+          {
+            "detail": {
+              "digest": null,
+              "history": [
+                {
+                  "at": 1765000000,
+                  "from": "Offline",
+                  "manifest_changed": false,
+                  "reason": "OwnerDisabled",
+                  "to": "Disabled",
+                  "via": "Tool"
+                }
+              ],
+              "reason": "OwnerDisabled"
+            },
+            "last_change_at": 1765000000,
+            "motif": "arpeggio",
+            "state": "Disabled"
+          },
+          {
+            "detail": {
+              "digest": "59f948b3202200fa12469f61ebd135844e078321dd8976ad5f6f96bc3a9f4d53",
+              "history": [
+                {
+                  "at": 1765000000,
+                  "from": "Offline",
+                  "manifest_changed": false,
+                  "reason": "ProbeRecovered",
+                  "to": "Degraded",
+                  "via": null
+                },
+                {
+                  "at": 1765000000,
+                  "from": "Degraded",
+                  "manifest_changed": false,
+                  "reason": "ProbeRecovered",
+                  "to": "Online",
+                  "via": null
+                }
+              ],
+              "reason": "ProbeRecovered"
+            },
+            "last_change_at": 1765000000,
+            "motif": "echo",
+            "state": "Online"
+          },
+          {
+            "detail": {
+              "digest": null,
+              "history": [],
+              "reason": "ProbeTransport"
+            },
+            "last_change_at": 1765000000,
+            "motif": "fugue",
+            "state": "Offline"
+          }
+        ]
+      },
+      "registry": {
+        "history": [
+          {
+            "motif": "echo",
+            "transition": {
+              "at": 1765000000,
+              "from": "Offline",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Degraded",
+              "via": null
+            }
+          },
+          {
+            "motif": "echo",
+            "transition": {
+              "at": 1765000000,
+              "from": "Degraded",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Online",
+              "via": null
+            }
+          },
+          {
+            "motif": "arpeggio",
+            "transition": {
+              "at": 1765000000,
+              "from": "Offline",
+              "manifest_changed": false,
+              "reason": "OwnerDisabled",
+              "to": "Disabled",
+              "via": "Tool"
+            }
+          }
+        ],
+        "motifs": {
+          "arpeggio": {
+            "digest": null,
+            "failures": 0,
+            "last_change_at": 1765000000,
+            "last_probe_at": null,
+            "probe_due": false,
+            "reason": "OwnerDisabled",
+            "state": "Disabled",
+            "successes": 0
+          },
+          "echo": {
+            "digest": "59f948b3202200fa12469f61ebd135844e078321dd8976ad5f6f96bc3a9f4d53",
+            "failures": 0,
+            "last_change_at": 1765000000,
+            "last_probe_at": 1765000000,
+            "probe_due": false,
+            "reason": "ProbeRecovered",
+            "state": "Online",
+            "successes": 2
+          },
+          "fugue": {
+            "digest": null,
+            "failures": 1,
+            "last_change_at": 1765000000,
+            "last_probe_at": 1765000000,
+            "probe_due": false,
+            "reason": "ProbeTransport",
+            "state": "Offline",
+            "successes": 0
+          }
+        },
+        "version": 5
+      },
+      "scopes": "cadence:admin"
+    },
+    {
+      "manifests": [
+        "{\"contract\":\"0.1.0\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}",
+        "{\"contract\":\"0.1.0\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"}]}",
+        "{\"contract\":\"0.1.0\",\"motif\":\"arpeggio\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"arpeggio.list\",\"required_scope\":\"arpeggio:read\"}]}"
+      ],
+      "out": {
+        "ok": true,
+        "value": []
+      },
+      "registry": {
+        "history": [
+          {
+            "motif": "echo",
+            "transition": {
+              "at": 1765000000,
+              "from": "Offline",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Degraded",
+              "via": null
+            }
+          },
+          {
+            "motif": "echo",
+            "transition": {
+              "at": 1765000000,
+              "from": "Degraded",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Online",
+              "via": null
+            }
+          },
+          {
+            "motif": "arpeggio",
+            "transition": {
+              "at": 1765000000,
+              "from": "Offline",
+              "manifest_changed": false,
+              "reason": "OwnerDisabled",
+              "to": "Disabled",
+              "via": "Tool"
+            }
+          }
+        ],
+        "motifs": {
+          "arpeggio": {
+            "digest": null,
+            "failures": 0,
+            "last_change_at": 1765000000,
+            "last_probe_at": null,
+            "probe_due": false,
+            "reason": "OwnerDisabled",
+            "state": "Disabled",
+            "successes": 0
+          },
+          "echo": {
+            "digest": "59f948b3202200fa12469f61ebd135844e078321dd8976ad5f6f96bc3a9f4d53",
+            "failures": 0,
+            "last_change_at": 1765000000,
+            "last_probe_at": 1765000000,
+            "probe_due": false,
+            "reason": "ProbeRecovered",
+            "state": "Online",
+            "successes": 2
+          },
+          "fugue": {
+            "digest": null,
+            "failures": 1,
+            "last_change_at": 1765000000,
+            "last_probe_at": 1765000000,
+            "probe_due": false,
+            "reason": "ProbeTransport",
+            "state": "Offline",
+            "successes": 0
+          }
+        },
+        "version": 5
+      },
+      "scopes": ""
+    },
+    {
+      "manifests": [
+        "{\"contract\":\"0.1.0\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}",
+        "{\"contract\":\"0.1.0\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"}]}",
+        "{\"contract\":\"0.1.0\",\"motif\":\"arpeggio\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"arpeggio.list\",\"required_scope\":\"arpeggio:read\"}]}"
+      ],
+      "out": {
+        "error": {
+          "detail": {
+            "kind": "Scope",
+            "value": "Echo:read"
+          },
+          "type": "InvalidName"
+        },
+        "ok": false
+      },
+      "registry": {
+        "history": [
+          {
+            "motif": "echo",
+            "transition": {
+              "at": 1765000000,
+              "from": "Offline",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Degraded",
+              "via": null
+            }
+          },
+          {
+            "motif": "echo",
+            "transition": {
+              "at": 1765000000,
+              "from": "Degraded",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Online",
+              "via": null
+            }
+          },
+          {
+            "motif": "arpeggio",
+            "transition": {
+              "at": 1765000000,
+              "from": "Offline",
+              "manifest_changed": false,
+              "reason": "OwnerDisabled",
+              "to": "Disabled",
+              "via": "Tool"
+            }
+          }
+        ],
+        "motifs": {
+          "arpeggio": {
+            "digest": null,
+            "failures": 0,
+            "last_change_at": 1765000000,
+            "last_probe_at": null,
+            "probe_due": false,
+            "reason": "OwnerDisabled",
+            "state": "Disabled",
+            "successes": 0
+          },
+          "echo": {
+            "digest": "59f948b3202200fa12469f61ebd135844e078321dd8976ad5f6f96bc3a9f4d53",
+            "failures": 0,
+            "last_change_at": 1765000000,
+            "last_probe_at": 1765000000,
+            "probe_due": false,
+            "reason": "ProbeRecovered",
+            "state": "Online",
+            "successes": 2
+          },
+          "fugue": {
+            "digest": null,
+            "failures": 1,
+            "last_change_at": 1765000000,
+            "last_probe_at": 1765000000,
+            "probe_due": false,
+            "reason": "ProbeTransport",
+            "state": "Offline",
+            "successes": 0
+          }
+        },
+        "version": 5
+      },
+      "scopes": "Echo:read"
+    }
+  ],
+  "registry_apply": [
+    {
+      "event": {
+        "Probe": {
+          "Accepted": {
+            "digest": "59f948b3202200fa12469f61ebd135844e078321dd8976ad5f6f96bc3a9f4d53",
+            "latency_ms": 10
+          }
+        }
+      },
+      "motif": "echo",
+      "now": 1765000000,
+      "out": {
+        "ok": true,
+        "value": {
+          "registry": {
+            "history": [
+              {
+                "motif": "echo",
+                "transition": {
+                  "at": 1765000000,
+                  "from": "Offline",
+                  "manifest_changed": false,
+                  "reason": "ProbeRecovered",
+                  "to": "Degraded",
+                  "via": null
+                }
+              }
+            ],
+            "motifs": {
+              "echo": {
+                "digest": "59f948b3202200fa12469f61ebd135844e078321dd8976ad5f6f96bc3a9f4d53",
+                "failures": 0,
+                "last_change_at": 1765000000,
+                "last_probe_at": 1765000000,
+                "probe_due": false,
+                "reason": "ProbeRecovered",
+                "state": "Degraded",
+                "successes": 0
+              }
+            },
+            "version": 1
+          },
+          "transition": {
+            "at": 1765000000,
+            "from": "Offline",
+            "manifest_changed": false,
+            "reason": "ProbeRecovered",
+            "to": "Degraded",
+            "via": null
+          }
+        }
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "registry": {
+        "history": [],
+        "motifs": {},
+        "version": 0
+      }
+    },
+    {
+      "event": {
+        "Probe": {
+          "Accepted": {
+            "digest": "59f948b3202200fa12469f61ebd135844e078321dd8976ad5f6f96bc3a9f4d53",
+            "latency_ms": 2500
+          }
+        }
+      },
+      "motif": "echo",
+      "now": 1765000001,
+      "out": {
+        "ok": true,
+        "value": {
+          "registry": {
+            "history": [
+              {
+                "motif": "echo",
+                "transition": {
+                  "at": 1765000000,
+                  "from": "Offline",
+                  "manifest_changed": false,
+                  "reason": "ProbeRecovered",
+                  "to": "Degraded",
+                  "via": null
+                }
+              }
+            ],
+            "motifs": {
+              "echo": {
+                "digest": "59f948b3202200fa12469f61ebd135844e078321dd8976ad5f6f96bc3a9f4d53",
+                "failures": 0,
+                "last_change_at": 1765000000,
+                "last_probe_at": 1765000001,
+                "probe_due": false,
+                "reason": "ProbeSlow",
+                "state": "Degraded",
+                "successes": 0
+              }
+            },
+            "version": 2
+          },
+          "transition": null
+        }
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "registry": {
+        "history": [
+          {
+            "motif": "echo",
+            "transition": {
+              "at": 1765000000,
+              "from": "Offline",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Degraded",
+              "via": null
+            }
+          }
+        ],
+        "motifs": {
+          "echo": {
+            "digest": "59f948b3202200fa12469f61ebd135844e078321dd8976ad5f6f96bc3a9f4d53",
+            "failures": 0,
+            "last_change_at": 1765000000,
+            "last_probe_at": 1765000000,
+            "probe_due": false,
+            "reason": "ProbeRecovered",
+            "state": "Degraded",
+            "successes": 0
+          }
+        },
+        "version": 1
+      }
+    },
+    {
+      "event": {
+        "Probe": {
+          "Failed": "ProbeTimeout"
+        }
+      },
+      "motif": "echo",
+      "now": 1765000002,
+      "out": {
+        "ok": true,
+        "value": {
+          "registry": {
+            "history": [
+              {
+                "motif": "echo",
+                "transition": {
+                  "at": 1765000000,
+                  "from": "Offline",
+                  "manifest_changed": false,
+                  "reason": "ProbeRecovered",
+                  "to": "Degraded",
+                  "via": null
+                }
+              }
+            ],
+            "motifs": {
+              "echo": {
+                "digest": "59f948b3202200fa12469f61ebd135844e078321dd8976ad5f6f96bc3a9f4d53",
+                "failures": 1,
+                "last_change_at": 1765000000,
+                "last_probe_at": 1765000002,
+                "probe_due": false,
+                "reason": "ProbeTimeout",
+                "state": "Degraded",
+                "successes": 0
+              }
+            },
+            "version": 3
+          },
+          "transition": null
+        }
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "registry": {
+        "history": [
+          {
+            "motif": "echo",
+            "transition": {
+              "at": 1765000000,
+              "from": "Offline",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Degraded",
+              "via": null
+            }
+          }
+        ],
+        "motifs": {
+          "echo": {
+            "digest": "59f948b3202200fa12469f61ebd135844e078321dd8976ad5f6f96bc3a9f4d53",
+            "failures": 0,
+            "last_change_at": 1765000000,
+            "last_probe_at": 1765000001,
+            "probe_due": false,
+            "reason": "ProbeSlow",
+            "state": "Degraded",
+            "successes": 0
+          }
+        },
+        "version": 2
+      }
+    },
+    {
+      "event": {
+        "Probe": {
+          "Refused": "ManifestWrongMotif"
+        }
+      },
+      "motif": "echo",
+      "now": 1765000003,
+      "out": {
+        "ok": true,
+        "value": {
+          "registry": {
+            "history": [
+              {
+                "motif": "echo",
+                "transition": {
+                  "at": 1765000000,
+                  "from": "Offline",
+                  "manifest_changed": false,
+                  "reason": "ProbeRecovered",
+                  "to": "Degraded",
+                  "via": null
+                }
+              }
+            ],
+            "motifs": {
+              "echo": {
+                "digest": "59f948b3202200fa12469f61ebd135844e078321dd8976ad5f6f96bc3a9f4d53",
+                "failures": 2,
+                "last_change_at": 1765000000,
+                "last_probe_at": 1765000003,
+                "probe_due": false,
+                "reason": "ManifestWrongMotif",
+                "state": "Degraded",
+                "successes": 0
+              }
+            },
+            "version": 4
+          },
+          "transition": null
+        }
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "registry": {
+        "history": [
+          {
+            "motif": "echo",
+            "transition": {
+              "at": 1765000000,
+              "from": "Offline",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Degraded",
+              "via": null
+            }
+          }
+        ],
+        "motifs": {
+          "echo": {
+            "digest": "59f948b3202200fa12469f61ebd135844e078321dd8976ad5f6f96bc3a9f4d53",
+            "failures": 1,
+            "last_change_at": 1765000000,
+            "last_probe_at": 1765000002,
+            "probe_due": false,
+            "reason": "ProbeTimeout",
+            "state": "Degraded",
+            "successes": 0
+          }
+        },
+        "version": 3
+      }
+    },
+    {
+      "event": {
+        "Owner": {
+          "action": "Disable",
+          "via": "Tool"
+        }
+      },
+      "motif": "echo",
+      "now": 1765000004,
+      "out": {
+        "ok": true,
+        "value": {
+          "registry": {
+            "history": [
+              {
+                "motif": "echo",
+                "transition": {
+                  "at": 1765000000,
+                  "from": "Offline",
+                  "manifest_changed": false,
+                  "reason": "ProbeRecovered",
+                  "to": "Degraded",
+                  "via": null
+                }
+              },
+              {
+                "motif": "echo",
+                "transition": {
+                  "at": 1765000004,
+                  "from": "Degraded",
+                  "manifest_changed": false,
+                  "reason": "OwnerDisabled",
+                  "to": "Disabled",
+                  "via": "Tool"
+                }
+              }
+            ],
+            "motifs": {
+              "echo": {
+                "digest": "59f948b3202200fa12469f61ebd135844e078321dd8976ad5f6f96bc3a9f4d53",
+                "failures": 0,
+                "last_change_at": 1765000004,
+                "last_probe_at": 1765000003,
+                "probe_due": false,
+                "reason": "OwnerDisabled",
+                "state": "Disabled",
+                "successes": 0
+              }
+            },
+            "version": 5
+          },
+          "transition": {
+            "at": 1765000004,
+            "from": "Degraded",
+            "manifest_changed": false,
+            "reason": "OwnerDisabled",
+            "to": "Disabled",
+            "via": "Tool"
+          }
+        }
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "registry": {
+        "history": [
+          {
+            "motif": "echo",
+            "transition": {
+              "at": 1765000000,
+              "from": "Offline",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Degraded",
+              "via": null
+            }
+          }
+        ],
+        "motifs": {
+          "echo": {
+            "digest": "59f948b3202200fa12469f61ebd135844e078321dd8976ad5f6f96bc3a9f4d53",
+            "failures": 2,
+            "last_change_at": 1765000000,
+            "last_probe_at": 1765000003,
+            "probe_due": false,
+            "reason": "ManifestWrongMotif",
+            "state": "Degraded",
+            "successes": 0
+          }
+        },
+        "version": 4
+      }
+    },
+    {
+      "event": {
+        "Owner": {
+          "action": "Enable",
+          "via": "CommandLine"
+        }
+      },
+      "motif": "echo",
+      "now": 1765000005,
+      "out": {
+        "ok": true,
+        "value": {
+          "registry": {
+            "history": [
+              {
+                "motif": "echo",
+                "transition": {
+                  "at": 1765000000,
+                  "from": "Offline",
+                  "manifest_changed": false,
+                  "reason": "ProbeRecovered",
+                  "to": "Degraded",
+                  "via": null
+                }
+              },
+              {
+                "motif": "echo",
+                "transition": {
+                  "at": 1765000004,
+                  "from": "Degraded",
+                  "manifest_changed": false,
+                  "reason": "OwnerDisabled",
+                  "to": "Disabled",
+                  "via": "Tool"
+                }
+              },
+              {
+                "motif": "echo",
+                "transition": {
+                  "at": 1765000005,
+                  "from": "Disabled",
+                  "manifest_changed": false,
+                  "reason": "OwnerEnabled",
+                  "to": "Offline",
+                  "via": "CommandLine"
+                }
+              }
+            ],
+            "motifs": {
+              "echo": {
+                "digest": "59f948b3202200fa12469f61ebd135844e078321dd8976ad5f6f96bc3a9f4d53",
+                "failures": 0,
+                "last_change_at": 1765000005,
+                "last_probe_at": 1765000003,
+                "probe_due": true,
+                "reason": "OwnerEnabled",
+                "state": "Offline",
+                "successes": 0
+              }
+            },
+            "version": 6
+          },
+          "transition": {
+            "at": 1765000005,
+            "from": "Disabled",
+            "manifest_changed": false,
+            "reason": "OwnerEnabled",
+            "to": "Offline",
+            "via": "CommandLine"
+          }
+        }
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "registry": {
+        "history": [
+          {
+            "motif": "echo",
+            "transition": {
+              "at": 1765000000,
+              "from": "Offline",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Degraded",
+              "via": null
+            }
+          },
+          {
+            "motif": "echo",
+            "transition": {
+              "at": 1765000004,
+              "from": "Degraded",
+              "manifest_changed": false,
+              "reason": "OwnerDisabled",
+              "to": "Disabled",
+              "via": "Tool"
+            }
+          }
+        ],
+        "motifs": {
+          "echo": {
+            "digest": "59f948b3202200fa12469f61ebd135844e078321dd8976ad5f6f96bc3a9f4d53",
+            "failures": 0,
+            "last_change_at": 1765000004,
+            "last_probe_at": 1765000003,
+            "probe_due": false,
+            "reason": "OwnerDisabled",
+            "state": "Disabled",
+            "successes": 0
+          }
+        },
+        "version": 5
+      }
+    },
+    {
+      "event": {
+        "Probe": {
+          "Accepted": {
+            "digest": "59f948b3202200fa12469f61ebd135844e078321dd8976ad5f6f96bc3a9f4d53",
+            "latency_ms": 1
+          }
+        }
+      },
+      "motif": "cadence",
+      "now": 1765000000,
+      "out": {
+        "error": {
+          "detail": "cadence",
+          "type": "ReservedMotif"
+        },
+        "ok": false
+      },
+      "policy": {
+        "close_after_successes": 2,
+        "isolate_cool_down_secs": 30,
+        "isolate_open_after": 2,
+        "open_after_failures": 3,
+        "probe_timeout_ms": 5000,
+        "slow_probe_ms": 2000,
+        "snapshot_fresh_secs": 10,
+        "snapshot_max_age_secs": 60
+      },
+      "registry": {
+        "history": [
+          {
+            "motif": "echo",
+            "transition": {
+              "at": 1765000000,
+              "from": "Offline",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Degraded",
+              "via": null
+            }
+          },
+          {
+            "motif": "echo",
+            "transition": {
+              "at": 1765000004,
+              "from": "Degraded",
+              "manifest_changed": false,
+              "reason": "OwnerDisabled",
+              "to": "Disabled",
+              "via": "Tool"
+            }
+          },
+          {
+            "motif": "echo",
+            "transition": {
+              "at": 1765000005,
+              "from": "Disabled",
+              "manifest_changed": false,
+              "reason": "OwnerEnabled",
+              "to": "Offline",
+              "via": "CommandLine"
+            }
+          }
+        ],
+        "motifs": {
+          "echo": {
+            "digest": "59f948b3202200fa12469f61ebd135844e078321dd8976ad5f6f96bc3a9f4d53",
+            "failures": 0,
+            "last_change_at": 1765000005,
+            "last_probe_at": 1765000003,
+            "probe_due": true,
+            "reason": "OwnerEnabled",
+            "state": "Offline",
+            "successes": 0
+          }
+        },
+        "version": 6
+      }
+    }
+  ],
+  "visible_tools_available": [
+    {
+      "manifests": [
+        "{\"contract\":\"0.1.0\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}",
+        "{\"contract\":\"0.1.0\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"}]}",
+        "{\"contract\":\"0.1.0\",\"motif\":\"arpeggio\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"arpeggio.list\",\"required_scope\":\"arpeggio:read\"}]}"
+      ],
+      "out": {
+        "ok": true,
+        "value": [
+          {
+            "description": "A tool.",
+            "input_schema": {
+              "type": "object"
+            },
+            "name": "echo.say",
+            "required_scope": "echo:read"
+          }
+        ]
+      },
+      "registry": {
+        "history": [
+          {
+            "motif": "echo",
+            "transition": {
+              "at": 1765000000,
+              "from": "Offline",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Degraded",
+              "via": null
+            }
+          },
+          {
+            "motif": "echo",
+            "transition": {
+              "at": 1765000000,
+              "from": "Degraded",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Online",
+              "via": null
+            }
+          },
+          {
+            "motif": "arpeggio",
+            "transition": {
+              "at": 1765000000,
+              "from": "Offline",
+              "manifest_changed": false,
+              "reason": "OwnerDisabled",
+              "to": "Disabled",
+              "via": "Tool"
+            }
+          }
+        ],
+        "motifs": {
+          "arpeggio": {
+            "digest": null,
+            "failures": 0,
+            "last_change_at": 1765000000,
+            "last_probe_at": null,
+            "probe_due": false,
+            "reason": "OwnerDisabled",
+            "state": "Disabled",
+            "successes": 0
+          },
+          "echo": {
+            "digest": "59f948b3202200fa12469f61ebd135844e078321dd8976ad5f6f96bc3a9f4d53",
+            "failures": 0,
+            "last_change_at": 1765000000,
+            "last_probe_at": 1765000000,
+            "probe_due": false,
+            "reason": "ProbeRecovered",
+            "state": "Online",
+            "successes": 2
+          },
+          "fugue": {
+            "digest": null,
+            "failures": 1,
+            "last_change_at": 1765000000,
+            "last_probe_at": 1765000000,
+            "probe_due": false,
+            "reason": "ProbeTransport",
+            "state": "Offline",
+            "successes": 0
+          }
+        },
+        "version": 5
+      },
+      "scopes": "arpeggio:read echo:read fugue:read"
+    },
+    {
+      "manifests": [
+        "{\"contract\":\"0.1.0\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}",
+        "{\"contract\":\"0.1.0\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"}]}",
+        "{\"contract\":\"0.1.0\",\"motif\":\"arpeggio\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"arpeggio.list\",\"required_scope\":\"arpeggio:read\"}]}"
+      ],
+      "out": {
+        "ok": true,
+        "value": [
+          {
+            "description": "A tool.",
+            "input_schema": {
+              "type": "object"
+            },
+            "name": "echo.say",
+            "required_scope": "echo:read"
+          }
+        ]
+      },
+      "registry": {
+        "history": [
+          {
+            "motif": "echo",
+            "transition": {
+              "at": 1765000000,
+              "from": "Offline",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Degraded",
+              "via": null
+            }
+          },
+          {
+            "motif": "echo",
+            "transition": {
+              "at": 1765000000,
+              "from": "Degraded",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Online",
+              "via": null
+            }
+          },
+          {
+            "motif": "arpeggio",
+            "transition": {
+              "at": 1765000000,
+              "from": "Offline",
+              "manifest_changed": false,
+              "reason": "OwnerDisabled",
+              "to": "Disabled",
+              "via": "Tool"
+            }
+          }
+        ],
+        "motifs": {
+          "arpeggio": {
+            "digest": null,
+            "failures": 0,
+            "last_change_at": 1765000000,
+            "last_probe_at": null,
+            "probe_due": false,
+            "reason": "OwnerDisabled",
+            "state": "Disabled",
+            "successes": 0
+          },
+          "echo": {
+            "digest": "59f948b3202200fa12469f61ebd135844e078321dd8976ad5f6f96bc3a9f4d53",
+            "failures": 0,
+            "last_change_at": 1765000000,
+            "last_probe_at": 1765000000,
+            "probe_due": false,
+            "reason": "ProbeRecovered",
+            "state": "Online",
+            "successes": 2
+          },
+          "fugue": {
+            "digest": null,
+            "failures": 1,
+            "last_change_at": 1765000000,
+            "last_probe_at": 1765000000,
+            "probe_due": false,
+            "reason": "ProbeTransport",
+            "state": "Offline",
+            "successes": 0
+          }
+        },
+        "version": 5
+      },
+      "scopes": "echo:read"
+    },
+    {
+      "manifests": [
+        "{\"contract\":\"0.1.0\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}",
+        "{\"contract\":\"0.1.0\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"}]}",
+        "{\"contract\":\"0.1.0\",\"motif\":\"arpeggio\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"arpeggio.list\",\"required_scope\":\"arpeggio:read\"}]}"
+      ],
+      "out": {
+        "ok": true,
+        "value": []
+      },
+      "registry": {
+        "history": [
+          {
+            "motif": "echo",
+            "transition": {
+              "at": 1765000000,
+              "from": "Offline",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Degraded",
+              "via": null
+            }
+          },
+          {
+            "motif": "echo",
+            "transition": {
+              "at": 1765000000,
+              "from": "Degraded",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Online",
+              "via": null
+            }
+          },
+          {
+            "motif": "arpeggio",
+            "transition": {
+              "at": 1765000000,
+              "from": "Offline",
+              "manifest_changed": false,
+              "reason": "OwnerDisabled",
+              "to": "Disabled",
+              "via": "Tool"
+            }
+          }
+        ],
+        "motifs": {
+          "arpeggio": {
+            "digest": null,
+            "failures": 0,
+            "last_change_at": 1765000000,
+            "last_probe_at": null,
+            "probe_due": false,
+            "reason": "OwnerDisabled",
+            "state": "Disabled",
+            "successes": 0
+          },
+          "echo": {
+            "digest": "59f948b3202200fa12469f61ebd135844e078321dd8976ad5f6f96bc3a9f4d53",
+            "failures": 0,
+            "last_change_at": 1765000000,
+            "last_probe_at": 1765000000,
+            "probe_due": false,
+            "reason": "ProbeRecovered",
+            "state": "Online",
+            "successes": 2
+          },
+          "fugue": {
+            "digest": null,
+            "failures": 1,
+            "last_change_at": 1765000000,
+            "last_probe_at": 1765000000,
+            "probe_due": false,
+            "reason": "ProbeTransport",
+            "state": "Offline",
+            "successes": 0
+          }
+        },
+        "version": 5
+      },
+      "scopes": "fugue:write"
+    },
+    {
+      "manifests": [
+        "{\"contract\":\"0.1.0\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}",
+        "{\"contract\":\"0.1.0\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"}]}",
+        "{\"contract\":\"0.1.0\",\"motif\":\"arpeggio\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"arpeggio.list\",\"required_scope\":\"arpeggio:read\"}]}"
+      ],
+      "out": {
+        "ok": true,
+        "value": []
+      },
+      "registry": {
+        "history": [
+          {
+            "motif": "echo",
+            "transition": {
+              "at": 1765000000,
+              "from": "Offline",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Degraded",
+              "via": null
+            }
+          },
+          {
+            "motif": "echo",
+            "transition": {
+              "at": 1765000000,
+              "from": "Degraded",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Online",
+              "via": null
+            }
+          },
+          {
+            "motif": "arpeggio",
+            "transition": {
+              "at": 1765000000,
+              "from": "Offline",
+              "manifest_changed": false,
+              "reason": "OwnerDisabled",
+              "to": "Disabled",
+              "via": "Tool"
+            }
+          }
+        ],
+        "motifs": {
+          "arpeggio": {
+            "digest": null,
+            "failures": 0,
+            "last_change_at": 1765000000,
+            "last_probe_at": null,
+            "probe_due": false,
+            "reason": "OwnerDisabled",
+            "state": "Disabled",
+            "successes": 0
+          },
+          "echo": {
+            "digest": "59f948b3202200fa12469f61ebd135844e078321dd8976ad5f6f96bc3a9f4d53",
+            "failures": 0,
+            "last_change_at": 1765000000,
+            "last_probe_at": 1765000000,
+            "probe_due": false,
+            "reason": "ProbeRecovered",
+            "state": "Online",
+            "successes": 2
+          },
+          "fugue": {
+            "digest": null,
+            "failures": 1,
+            "last_change_at": 1765000000,
+            "last_probe_at": 1765000000,
+            "probe_due": false,
+            "reason": "ProbeTransport",
+            "state": "Offline",
+            "successes": 0
+          }
+        },
+        "version": 5
+      },
+      "scopes": "cadence:admin"
+    },
+    {
+      "manifests": [
+        "{\"contract\":\"0.1.0\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}",
+        "{\"contract\":\"0.1.0\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"}]}",
+        "{\"contract\":\"0.1.0\",\"motif\":\"arpeggio\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"arpeggio.list\",\"required_scope\":\"arpeggio:read\"}]}"
+      ],
+      "out": {
+        "ok": true,
+        "value": []
+      },
+      "registry": {
+        "history": [
+          {
+            "motif": "echo",
+            "transition": {
+              "at": 1765000000,
+              "from": "Offline",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Degraded",
+              "via": null
+            }
+          },
+          {
+            "motif": "echo",
+            "transition": {
+              "at": 1765000000,
+              "from": "Degraded",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Online",
+              "via": null
+            }
+          },
+          {
+            "motif": "arpeggio",
+            "transition": {
+              "at": 1765000000,
+              "from": "Offline",
+              "manifest_changed": false,
+              "reason": "OwnerDisabled",
+              "to": "Disabled",
+              "via": "Tool"
+            }
+          }
+        ],
+        "motifs": {
+          "arpeggio": {
+            "digest": null,
+            "failures": 0,
+            "last_change_at": 1765000000,
+            "last_probe_at": null,
+            "probe_due": false,
+            "reason": "OwnerDisabled",
+            "state": "Disabled",
+            "successes": 0
+          },
+          "echo": {
+            "digest": "59f948b3202200fa12469f61ebd135844e078321dd8976ad5f6f96bc3a9f4d53",
+            "failures": 0,
+            "last_change_at": 1765000000,
+            "last_probe_at": 1765000000,
+            "probe_due": false,
+            "reason": "ProbeRecovered",
+            "state": "Online",
+            "successes": 2
+          },
+          "fugue": {
+            "digest": null,
+            "failures": 1,
+            "last_change_at": 1765000000,
+            "last_probe_at": 1765000000,
+            "probe_due": false,
+            "reason": "ProbeTransport",
+            "state": "Offline",
+            "successes": 0
+          }
+        },
+        "version": 5
+      },
+      "scopes": ""
+    },
+    {
+      "manifests": [
+        "{\"contract\":\"0.1.0\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.say\",\"required_scope\":\"echo:read\"},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.shout\",\"required_scope\":\"echo:write\"}]}",
+        "{\"contract\":\"0.1.0\",\"motif\":\"fugue\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"fugue.read\",\"required_scope\":\"fugue:read\"}]}",
+        "{\"contract\":\"0.1.0\",\"motif\":\"arpeggio\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"arpeggio.list\",\"required_scope\":\"arpeggio:read\"}]}"
+      ],
+      "out": {
+        "error": {
+          "detail": {
+            "kind": "Scope",
+            "value": "Echo:read"
+          },
+          "type": "InvalidName"
+        },
+        "ok": false
+      },
+      "registry": {
+        "history": [
+          {
+            "motif": "echo",
+            "transition": {
+              "at": 1765000000,
+              "from": "Offline",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Degraded",
+              "via": null
+            }
+          },
+          {
+            "motif": "echo",
+            "transition": {
+              "at": 1765000000,
+              "from": "Degraded",
+              "manifest_changed": false,
+              "reason": "ProbeRecovered",
+              "to": "Online",
+              "via": null
+            }
+          },
+          {
+            "motif": "arpeggio",
+            "transition": {
+              "at": 1765000000,
+              "from": "Offline",
+              "manifest_changed": false,
+              "reason": "OwnerDisabled",
+              "to": "Disabled",
+              "via": "Tool"
+            }
+          }
+        ],
+        "motifs": {
+          "arpeggio": {
+            "digest": null,
+            "failures": 0,
+            "last_change_at": 1765000000,
+            "last_probe_at": null,
+            "probe_due": false,
+            "reason": "OwnerDisabled",
+            "state": "Disabled",
+            "successes": 0
+          },
+          "echo": {
+            "digest": "59f948b3202200fa12469f61ebd135844e078321dd8976ad5f6f96bc3a9f4d53",
+            "failures": 0,
+            "last_change_at": 1765000000,
+            "last_probe_at": 1765000000,
+            "probe_due": false,
+            "reason": "ProbeRecovered",
+            "state": "Online",
+            "successes": 2
+          },
+          "fugue": {
+            "digest": null,
+            "failures": 1,
+            "last_change_at": 1765000000,
+            "last_probe_at": 1765000000,
+            "probe_due": false,
+            "reason": "ProbeTransport",
+            "state": "Offline",
+            "successes": 0
+          }
+        },
+        "version": 5
+      },
+      "scopes": "Echo:read"
+    }
+  ]
+}
