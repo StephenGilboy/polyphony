@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# The deploy workflow's production-plan job (INFRA-0004, D-171): plans shared
+# and production with read-only credentials and no lock, writes the summary
+# (addresses and actions, never values) to the run's summary, and the digest
+# to the job's outputs, for Stephen to approve. Also fails unless drift.yml is
+# enabled (D-172). GitHub Actions only.
+set -euo pipefail
+# shellcheck source=development/scripts/deploy/lib/common.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
+deploy_init production-plan
+node "$DEPLOY_LIB/cli.mjs" drift-enabled
+
+w="$(deploy_workdir)"
+trap 'rm -rf "$w"' EXIT
+for root in shared production; do
+    set +e
+    deploy_root production-plan "$root" "$DEPLOY_LIB/plan-readonly.sh" "$root" "$w/$root.json"
+    rc=$?
+    set -e
+    ((rc == 0 || rc == 2)) || { echo "production-plan: the $root plan failed" >&2; exit 1; }
+done
+digest="$(deploy_root production-plan production node "$DEPLOY_LIB/cli.mjs" digest "$w/production.json" "$w/shared.json")"
+[[ "$digest" =~ ^[0-9a-f]{64}$ ]] || { echo "production-plan: no digest" >&2; exit 1; }
+{
+    echo "## Production plan for ${GITHUB_SHA:0:12}"
+    echo
+    echo '```'
+    node "$DEPLOY_LIB/cli.mjs" summary shared "$w/shared.json"
+    node "$DEPLOY_LIB/cli.mjs" summary production "$w/production.json"
+    echo '```'
+    echo
+    echo "Digest: \`$digest\`. Production applies only a plan with this digest (D-171)."
+} | tee -a "$GITHUB_STEP_SUMMARY"
+echo "digest=$digest" >>"$GITHUB_OUTPUT"

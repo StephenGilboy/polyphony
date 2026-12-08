@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "RetentionFactsWire",
+  "description": "The facts about one stored Response.",
+  "type": "object",
+  "properties": {
+    "arrived": {
+      "description": "The day it arrived (days since 1970-01-01).",
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "disposition": {
+      "description": "Its Disposition: `dropped`, `held` or `collected`.",
+      "type": "string"
+    },
+    "featured": {
+      "description": "Whether it is featured now.",
+      "type": "boolean"
+    },
+    "handled": {
+      "description": "The day the Owner handled it, if they did.",
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint64",
+      "default": null,
+      "minimum": 0
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "disposition",
+    "featured",
+    "arrived"
+  ]
+}

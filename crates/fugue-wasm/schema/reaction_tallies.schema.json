@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Tallies",
+  "description": "Counts by value, for verified senders and for web (chat) senders apart.",
+  "type": "object",
+  "properties": {
+    "verified": {
+      "description": "From verified Subjects.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "integer",
+        "format": "uint64",
+        "minimum": 0
+      }
+    },
+    "web": {
+      "description": "From chat and web visitors.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "integer",
+        "format": "uint64",
+        "minimum": 0
+      }
+    }
+  },
+  "required": [
+    "verified",
+    "web"
+  ]
+}

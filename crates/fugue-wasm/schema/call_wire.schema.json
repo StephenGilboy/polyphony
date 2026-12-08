@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CallWire",
+  "description": "Who sent a Response, and how the shell knows a person confirmed it.",
+  "type": "object",
+  "properties": {
+    "confirmation": {
+      "description": "How it was confirmed: `person_confirmed`, `chat_send_card` or\n`unconfirmed`.",
+      "type": "string"
+    },
+    "sender": {
+      "description": "Who.",
+      "$ref": "#/$defs/SenderWire"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "sender",
+    "confirmation"
+  ],
+  "$defs": {
+    "SenderWire": {
+      "description": "Who made the call, as the shell has it: the Subject, and for the chat\nSubject the hashed chat session and IP.",
+      "type": "object",
+      "properties": {
+        "ip": {
+          "description": "Overture's hashed IP, for the chat Subject only.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "session": {
+          "description": "The hashed chat session, for the chat Subject only.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "subject": {
+          "description": "The call's Subject.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "subject"
+      ]
+    }
+  }
+}

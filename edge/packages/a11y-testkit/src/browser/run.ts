@@ -12,6 +12,7 @@ import { TESTKIT_HELP, WCAG, type Finding } from "../findings.ts";
 import * as inpage from "./inpage.ts";
 import { decodePng, focusFindings, measureFocus, type FocusMeasure } from "./pixels.ts";
 import { ORIGIN, serveSite } from "./serve.ts";
+import { checkChatCase, checkFormAudit, checkFormFlow } from "./sound.ts";
 import { renderSamples, slugOf, type RenderedSample, type Site } from "./site.ts";
 
 export type Engine = "chromium" | "firefox" | "webkit";
@@ -205,8 +206,18 @@ export function walkModes(site: Site, engine: Engine): { mode: Mode; visibilityO
   return out;
 }
 
-async function press(page: Page, key: string): Promise<number> {
-  await page.keyboard.press(key);
+/**
+ * WebKit on macOS follows the platform default (Safari's too): Tab skips
+ * links, and Option+Tab moves through every focusable element. Elsewhere,
+ * Tab already does. The walk wants every stop, so on a Mac it adds Alt.
+ */
+function walkKey(page: Page, key: "Tab" | "Shift+Tab"): string {
+  const onMacWebKit = process.platform === "darwin" && page.context().browser()?.browserType().name() === "webkit";
+  return onMacWebKit ? `Alt+${key}` : key;
+}
+
+async function press(page: Page, key: "Tab" | "Shift+Tab"): Promise<number> {
+  await page.keyboard.press(walkKey(page, key));
   return page.evaluate(inpage.activeStop);
 }
 
@@ -443,16 +454,41 @@ export interface SiteResult {
 }
 
 /** Every check on every sample of a site in one engine. */
-export async function checkSite(browser: Browser, site: Site, engine: Engine, out: Out = {}): Promise<SiteResult> {
+/** The browser checks besides the registry, which always runs (it is cheap and catches outside requests). */
+export type CheckFamily = "axe" | "walk" | "layout" | "form" | "chat";
+
+/** Which family a finding's check belongs to; registry and network findings belong to none. */
+export function familyOf(check: string): CheckFamily | null {
+  if (check === "axe") return "axe";
+  if (check === "walk" || check === "focus" || check === "targets") return "walk";
+  if (check === "reflow" || check === "text" || check === "motion") return "layout";
+  if (check === "form") return "form";
+  if (check === "chat") return "chat";
+  return null;
+}
+
+/**
+ * Every check on every sample of a site, in one engine. `only` limits the
+ * browser checks to some families (the registry always runs): a defect
+ * fixture proves its own check without paying for the whole mode matrix,
+ * while the clean fixture still runs everything.
+ */
+export async function checkSite(browser: Browser, site: Site, engine: Engine, out: Out = {}, only?: ReadonlySet<CheckFamily>): Promise<SiteResult> {
+  const wants = (f: CheckFamily) => !only || only.has(f);
   const findings: Finding[] = [...(await checkRegistry(browser, site, engine))];
   const runs: AxeRun[] = [];
   for (const sample of renderSamples(site)) {
-    const axe = await checkAxe(browser, site, sample, engine, out);
-    findings.push(...axe.findings);
-    runs.push(...axe.runs);
-    findings.push(...(await checkWalk(browser, site, sample, engine)));
-    findings.push(...(await checkLayout(browser, site, sample, engine, out)));
+    if (wants("axe")) {
+      const axe = await checkAxe(browser, site, sample, engine, out);
+      findings.push(...axe.findings);
+      runs.push(...axe.runs);
+    }
+    if (wants("walk")) findings.push(...(await checkWalk(browser, site, sample, engine)));
+    if (wants("layout")) findings.push(...(await checkLayout(browser, site, sample, engine, out)));
+    if (wants("form")) findings.push(...(await checkFormAudit(browser, site, sample, engine)));
   }
+  if (wants("form")) for (const form of site.forms) findings.push(...(await checkFormFlow(browser, site, form, engine)));
+  if (wants("chat")) for (const chat of site.chats) findings.push(...(await checkChatCase(browser, site, chat, engine)).findings);
   if (out.outDir) writeAxeReport(join(out.outDir, "axe-report.json"), engine, runs);
   return { findings, runs };
 }

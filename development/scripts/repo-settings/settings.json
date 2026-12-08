@@ -1,0 +1,202 @@
+{
+  "//": "INFRA-0004 (D-47, D-172, FU-028): the repo settings, applied only by development/scripts/bootstrap/bootstrap.sh or repo-settings/apply.sh from Stephen's machine, and checked weekly by repo-settings/drift.sh. $owner is the repository owner; $agent is the agents' own GitHub account, from the repository variable POLYPHONY_AGENT_LOGIN (D-06: not committed). Secrets and variables are names only, never values. PLAT-0005's HUMAN checklist, taken over here.",
+  "repository": {
+    "allow_merge_commit": false,
+    "allow_rebase_merge": false,
+    "allow_squash_merge": true,
+    "squash_merge_commit_title": "PR_TITLE",
+    "squash_merge_commit_message": "PR_BODY",
+    "allow_auto_merge": false,
+    "delete_branch_on_merge": true
+  },
+  "security": {
+    "private_vulnerability_reporting": true,
+    "dependabot_alerts": true,
+    "dependabot_security_updates": true,
+    "secret_scanning": true,
+    "secret_scanning_push_protection": true
+  },
+  "actions": {
+    "enabled": true,
+    "allowed_actions": "selected",
+    "sha_pinning_required": true,
+    "github_owned_allowed": false,
+    "verified_allowed": false,
+    "patterns_allowed": [
+      "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+      "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce"
+    ],
+    "default_workflow_permissions": "read",
+    "can_approve_pull_request_reviews": false,
+    "fork_pr_approval": "all_external_contributors"
+  },
+  "ruleset_main": {
+    "pull_request": true,
+    "require_code_owner_review": false,
+    "required_status_checks": [
+      "check"
+    ],
+    "strict": true,
+    "required_linear_history": true,
+    "non_fast_forward": true,
+    "deletion": true
+  },
+  "environments": {
+    "staging": {
+      "reviewers": [],
+      "prevent_self_review": false,
+      "can_admins_bypass": false,
+      "branches": [
+        "main"
+      ],
+      "secrets": [
+        "AWS_ENDPOINT_URL_S3",
+        "CLOUDFLARE_ACCOUNT_ID",
+        "CLOUDFLARE_API_TOKEN",
+        "POLYPHONY_ACCESS_OWNER_IDENTITY",
+        "POLYPHONY_OWNER_EMAIL",
+        "TF_STATE_PASSPHRASE",
+        "TF_STATE_R2_ACCESS_KEY_ID",
+        "TF_STATE_R2_SECRET_ACCESS_KEY",
+        "TF_VAR_access_alert_emails",
+        "TF_VAR_access_owner_emails",
+        "TF_VAR_zone_id"
+      ],
+      "variables": [
+        "POLYPHONY_CONTENT_LICENCE",
+        "POLYPHONY_LICENCE_HOLDER",
+        "POLYPHONY_LICENCE_REQUEST_POINTER",
+        "POLYPHONY_OWNER_DISPLAY_NAME",
+        "POLYPHONY_OWNER_SUBJECT_ID",
+        "POLYPHONY_PRODUCTION_HOST",
+        "POLYPHONY_PRODUCTION_ZONE",
+        "POLYPHONY_SITE_NAME",
+        "POLYPHONY_STAGING_HOST",
+        "POLYPHONY_STAGING_ZONE"
+      ]
+    },
+    "staging-live": {
+      "reviewers": [],
+      "prevent_self_review": false,
+      "can_admins_bypass": false,
+      "branches": [
+        "main"
+      ],
+      "secrets": [
+        "AWS_ENDPOINT_URL_S3",
+        "TF_STATE_PASSPHRASE",
+        "TF_STATE_R2_READONLY_ACCESS_KEY_ID",
+        "TF_STATE_R2_READONLY_SECRET_ACCESS_KEY"
+      ],
+      "variables": [
+        "POLYPHONY_STAGING_HOST"
+      ]
+    },
+    "production-plan": {
+      "reviewers": [],
+      "prevent_self_review": false,
+      "can_admins_bypass": false,
+      "branches": [
+        "main"
+      ],
+      "secrets": [
+        "AWS_ENDPOINT_URL_S3",
+        "CLOUDFLARE_ACCOUNT_ID",
+        "CLOUDFLARE_API_TOKEN_READONLY_PRODUCTION",
+        "SHARED_TF_STATE_PASSPHRASE",
+        "SHARED_TF_STATE_R2_READONLY_ACCESS_KEY_ID",
+        "SHARED_TF_STATE_R2_READONLY_SECRET_ACCESS_KEY",
+        "TF_STATE_PASSPHRASE",
+        "TF_STATE_R2_READONLY_ACCESS_KEY_ID",
+        "TF_STATE_R2_READONLY_SECRET_ACCESS_KEY",
+        "TF_VAR_zone_id"
+      ],
+      "variables": [
+        "POLYPHONY_PRODUCTION_HOST",
+        "POLYPHONY_PRODUCTION_ZONE",
+        "POLYPHONY_STAGING_HOST",
+        "POLYPHONY_STAGING_ZONE"
+      ]
+    },
+    "production": {
+      "reviewers": [
+        "$owner"
+      ],
+      "prevent_self_review": true,
+      "can_admins_bypass": false,
+      "branches": [
+        "main"
+      ],
+      "secrets": [
+        "AWS_ENDPOINT_URL_S3",
+        "CLOUDFLARE_ACCOUNT_ID",
+        "CLOUDFLARE_API_TOKEN",
+        "POLYPHONY_ACCESS_OWNER_IDENTITY",
+        "POLYPHONY_OWNER_BACKUP_CODES",
+        "POLYPHONY_OWNER_EMAIL",
+        "POLYPHONY_OWNER_TOTP_SECRET",
+        "SHARED_TF_STATE_PASSPHRASE",
+        "SHARED_TF_STATE_R2_ACCESS_KEY_ID",
+        "SHARED_TF_STATE_R2_SECRET_ACCESS_KEY",
+        "TF_STATE_PASSPHRASE",
+        "TF_STATE_R2_ACCESS_KEY_ID",
+        "TF_STATE_R2_SECRET_ACCESS_KEY",
+        "TF_VAR_zone_id"
+      ],
+      "variables": [
+        "POLYPHONY_CONTENT_LICENCE",
+        "POLYPHONY_LICENCE_HOLDER",
+        "POLYPHONY_LICENCE_REQUEST_POINTER",
+        "POLYPHONY_OWNER_DISPLAY_NAME",
+        "POLYPHONY_OWNER_SUBJECT_ID",
+        "POLYPHONY_PRODUCTION_HOST",
+        "POLYPHONY_PRODUCTION_ZONE",
+        "POLYPHONY_SITE_NAME",
+        "POLYPHONY_STAGING_HOST",
+        "POLYPHONY_STAGING_ZONE"
+      ]
+    },
+    "drift": {
+      "reviewers": [],
+      "prevent_self_review": false,
+      "can_admins_bypass": false,
+      "branches": [
+        "main"
+      ],
+      "secrets": [
+        "AWS_ENDPOINT_URL_S3",
+        "CLOUDFLARE_ACCOUNT_ID",
+        "CLOUDFLARE_API_TOKEN_READONLY",
+        "GH_SETTINGS_READ_TOKEN",
+        "PRODUCTION_TF_STATE_PASSPHRASE",
+        "PRODUCTION_TF_STATE_R2_READONLY_ACCESS_KEY_ID",
+        "PRODUCTION_TF_STATE_R2_READONLY_SECRET_ACCESS_KEY",
+        "SHARED_TF_STATE_PASSPHRASE",
+        "SHARED_TF_STATE_R2_READONLY_ACCESS_KEY_ID",
+        "SHARED_TF_STATE_R2_READONLY_SECRET_ACCESS_KEY",
+        "STAGING_TF_STATE_PASSPHRASE",
+        "STAGING_TF_STATE_R2_READONLY_ACCESS_KEY_ID",
+        "STAGING_TF_STATE_R2_READONLY_SECRET_ACCESS_KEY",
+        "TF_VAR_access_alert_emails",
+        "TF_VAR_access_owner_emails",
+        "TF_VAR_zone_id"
+      ],
+      "variables": [
+        "POLYPHONY_PRODUCTION_HOST",
+        "POLYPHONY_PRODUCTION_ZONE",
+        "POLYPHONY_STAGING_HOST",
+        "POLYPHONY_STAGING_ZONE"
+      ]
+    }
+  },
+  "collaborators": {
+    "$owner": "admin",
+    "$agent": "write"
+  },
+  "variables": [
+    "POLYPHONY_AGENT_LOGIN",
+    "POLYPHONY_UPSTREAM_OWNER_NAMES"
+  ],
+  "secrets": [],
+  "dependabot_secrets": []
+}

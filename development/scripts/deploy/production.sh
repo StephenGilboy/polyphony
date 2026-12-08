@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# The deploy workflow's production job, after Stephen's approval (INFRA-0004;
+# D-47, D-171): refuses unless this commit is the newest that passed
+# staging-live; re-plans shared and production and refuses unless the digest
+# equals the one shown ($EXPECTED_DIGEST); applies shared, then production;
+# deploys the same commit's Workers; runs the unauthenticated smoke checks.
+# GitHub Actions only.
+set -euo pipefail
+# shellcheck source=development/scripts/deploy/lib/common.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
+deploy_init production
+node "$DEPLOY_LIB/cli.mjs" may-promote
+if [[ ! "${EXPECTED_DIGEST:-}" =~ ^[0-9a-f]{64}$ ]]; then
+    echo "production: refused: no digest from the production-plan job" >&2
+    exit 1
+fi
+
+w="$(deploy_workdir)"
+trap 'rm -rf "$w"' EXIT
+declare -A rc
+for root in shared production; do
+    set +e
+    deploy_root production "$root" "$INFRA_SCRIPTS/infra-plan.sh" "$root" --out "$w/$root.tfplan"
+    rc[$root]=$?
+    set -e
+    ((rc[$root] == 0 || rc[$root] == 2)) || { echo "production: the $root plan failed; nothing applied" >&2; exit 1; }
+    deploy_root production "$root" "$DEPLOY_LIB/show-json.sh" "$root" "$w/$root.tfplan" "$w/$root.json"
+done
+digest="$(deploy_root production production node "$DEPLOY_LIB/cli.mjs" digest "$w/production.json" "$w/shared.json")"
+if [[ "$digest" != "$EXPECTED_DIGEST" ]]; then
+    echo "production: refused: the plan changed since it was shown (digest ${digest:0:12}, shown ${EXPECTED_DIGEST:0:12}); nothing applied. Re-run the deploy workflow to see the new plan." >&2
+    exit 1
+fi
+echo "production: the plan matches the one approved (${digest:0:12})"
+for root in shared production; do
+    if ((rc[$root] == 2)); then
+        deploy_root production "$root" "$INFRA_SCRIPTS/infra-apply.sh" "$root" "$w/$root.tfplan"
+    else
+        echo "production: $root has no changes"
+    fi
+done
+node "$DEPLOY_LIB/cli.mjs" workers production --result "$w/workers.json"
+node "$DEPLOY_LIB/cli.mjs" with-workers-dev -- "$DEPLOY_REPO/development/live/hook/run.sh" production

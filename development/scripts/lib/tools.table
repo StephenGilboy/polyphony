@@ -16,6 +16,18 @@
 # checked on 2026-12-07 (key 5251A4978B9A4CD40C865BC3C76001609EE3B136). The
 # roots' .terraform.lock.hcl files carry exactly these four sha256 as zh:
 # hashes; the infra step checks that they agree.
+# cargo-deny (PLAT-0007): sha256 from each asset's .sha256 file on the 0.22.3
+# release, checked against our own downloads on 2026-12-07. 0.22.3 publishes
+# no x86_64-apple-darwin build (none since the 0.19 series), so darwin-x64
+# has a "none" row: the tools step skips it there, and the advisories step
+# fails on that platform (CI runs it).
+# wasm-bindgen (CTR-0003): the CLI that turns counterpoint-wasm into the glue
+# Workers load (edge-wasm step). Exactly the wasm-bindgen crate's version
+# (the macro and the glue must match). sha256 from the release's
+# .tar.gz.sha256sum files, checked against our own downloads on 2026-12-07.
+# Every tool has one "any" row or one row for each of linux-x64, linux-arm64,
+# darwin-x64 and darwin-arm64; the tools step counts the tools from this
+# table, so adding a tool never means editing a number.
 gitleaks linux-x64 gitleaks 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
 gitleaks linux-arm64 gitleaks e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3aee62570fb4b080 https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_arm64.tar.gz
 gitleaks darwin-arm64 gitleaks b40ab0ae55c505963e365f271a8d3846efbc170aa17f2607f13df610a9aeb6a5 https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_darwin_arm64.tar.gz
@@ -37,3 +49,11 @@ tofu-provider-cloudflare linux-x64 - e6396e475cb58c23f1069328251c73435cc61af3d59
 tofu-provider-cloudflare linux-arm64 - b746bc5455cff876a5609ddfa79cb55c79fa2532fa7c3b073b7df1146716946e https://github.com/cloudflare/terraform-provider-cloudflare/releases/download/v5.30.0/terraform-provider-cloudflare_5.30.0_linux_arm64.zip
 tofu-provider-cloudflare darwin-arm64 - eb54bc62f198588d0b03c671395e03fdc6500b706b9b9f25b5a535e9c6c65941 https://github.com/cloudflare/terraform-provider-cloudflare/releases/download/v5.30.0/terraform-provider-cloudflare_5.30.0_darwin_arm64.zip
 tofu-provider-cloudflare darwin-x64 - 873edc434aca74b7ff6e8fa4176f11b0c7524c7aa33b3cc663d62de59c48bf75 https://github.com/cloudflare/terraform-provider-cloudflare/releases/download/v5.30.0/terraform-provider-cloudflare_5.30.0_darwin_amd64.zip
+cargo-deny linux-x64 cargo-deny-0.22.3-x86_64-unknown-linux-musl/cargo-deny f035cdae94653ba549241b4ef9e442b35649e9f7f5c1ee462381571763a9ff8c https://github.com/EmbarkStudios/cargo-deny/releases/download/0.22.3/cargo-deny-0.22.3-x86_64-unknown-linux-musl.tar.gz
+cargo-deny linux-arm64 cargo-deny-0.22.3-aarch64-unknown-linux-musl/cargo-deny 7058ed596d0c395c793f8b9da2a5f9c1701bcf80988bead0e3774b30fc15b68d https://github.com/EmbarkStudios/cargo-deny/releases/download/0.22.3/cargo-deny-0.22.3-aarch64-unknown-linux-musl.tar.gz
+cargo-deny darwin-arm64 cargo-deny-0.22.3-aarch64-apple-darwin/cargo-deny be9bf38764d7b87998a27cd1897e507161bd6ac18fca12609cb292b6853ba4c9 https://github.com/EmbarkStudios/cargo-deny/releases/download/0.22.3/cargo-deny-0.22.3-aarch64-apple-darwin.tar.gz
+cargo-deny darwin-x64 - none -
+wasm-bindgen linux-x64 wasm-bindgen-0.2.130-x86_64-unknown-linux-musl/wasm-bindgen 9687f3bb551b9f66f37ed32a40d7913a00f7962db653054e56857bc306c3227f https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.130/wasm-bindgen-0.2.130-x86_64-unknown-linux-musl.tar.gz
+wasm-bindgen linux-arm64 wasm-bindgen-0.2.130-aarch64-unknown-linux-gnu/wasm-bindgen cc8dd8e90aa9111758168d30c63a14b7f0276997d9d60d3e160a1fb5e7d3b919 https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.130/wasm-bindgen-0.2.130-aarch64-unknown-linux-gnu.tar.gz
+wasm-bindgen darwin-arm64 wasm-bindgen-0.2.130-aarch64-apple-darwin/wasm-bindgen b90ddb9357f584b1af897d58ad77e4cce2b48fc17e2a967bc249a87f72809444 https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.130/wasm-bindgen-0.2.130-aarch64-apple-darwin.tar.gz
+wasm-bindgen darwin-x64 wasm-bindgen-0.2.130-x86_64-apple-darwin/wasm-bindgen eb209c115b7cb95832423c1aa3f4d06d6c53f63ef74fc4b6fb79ef0b2eea5f10 https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.130/wasm-bindgen-0.2.130-x86_64-apple-darwin.tar.gz

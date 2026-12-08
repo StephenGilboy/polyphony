@@ -1,0 +1,138 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Array_of_FeedEntry",
+  "type": "array",
+  "items": {
+    "$ref": "#/$defs/FeedEntry"
+  },
+  "$defs": {
+    "FeedEntry": {
+      "description": "One line of the feed log.",
+      "type": "object",
+      "properties": {
+        "feed_time": {
+          "description": "When it entered the Feed.",
+          "$ref": "#/$defs/UnixSeconds"
+        },
+        "item": {
+          "description": "What it is.",
+          "$ref": "#/$defs/FeedItem"
+        },
+        "seq": {
+          "description": "Its sequence number; seq order is feed-time order.",
+          "$ref": "#/$defs/Seq"
+        }
+      },
+      "required": [
+        "seq",
+        "feed_time",
+        "item"
+      ]
+    },
+    "FeedItem": {
+      "description": "What a feed entry is about.",
+      "oneOf": [
+        {
+          "description": "A Post entering the Feed at a feed revision.",
+          "type": "object",
+          "properties": {
+            "feed_revision": {
+              "description": "The revision at which it entered.",
+              "$ref": "#/$defs/Revision"
+            },
+            "generation": {
+              "description": "The Post index generation that produced this entry.",
+              "$ref": "#/$defs/Generation"
+            },
+            "kind": {
+              "type": "string",
+              "const": "post"
+            },
+            "slug": {
+              "description": "The slug.",
+              "$ref": "#/$defs/PostSlug"
+            }
+          },
+          "required": [
+            "kind",
+            "slug",
+            "feed_revision",
+            "generation"
+          ]
+        },
+        {
+          "description": "A Note.",
+          "type": "object",
+          "properties": {
+            "id": {
+              "description": "Its id.",
+              "$ref": "#/$defs/ItemId"
+            },
+            "kind": {
+              "type": "string",
+              "const": "note"
+            }
+          },
+          "required": [
+            "kind",
+            "id"
+          ]
+        },
+        {
+          "description": "A newly featured Response.",
+          "type": "object",
+          "properties": {
+            "id": {
+              "description": "Its id.",
+              "$ref": "#/$defs/ItemId"
+            },
+            "kind": {
+              "type": "string",
+              "const": "featured"
+            }
+          },
+          "required": [
+            "kind",
+            "id"
+          ]
+        }
+      ]
+    },
+    "Generation": {
+      "description": "A Post index's generation: one more than the last signed index's, from 1\nto [`MAX_GENERATION`](crate::limits::MAX_GENERATION).",
+      "type": "integer",
+      "format": "uint64",
+      "maximum": 9007199254740991,
+      "minimum": 1
+    },
+    "ItemId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,64}$"
+    },
+    "PostSlug": {
+      "type": "string",
+      "maxLength": 64,
+      "minLength": 1,
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "Revision": {
+      "description": "A Post's revision: a whole number from 1 to 2^53 − 1.",
+      "type": "integer",
+      "format": "uint64",
+      "maximum": 9007199254740991,
+      "minimum": 1
+    },
+    "Seq": {
+      "description": "A feed log sequence number, from 1 to [`MAX_SEQ`](crate::limits::MAX_SEQ).",
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "UnixSeconds": {
+      "description": "A time in whole seconds since 1970-01-01T00:00:00Z (UTC, no leap\nseconds), at most [`MAX_UNIX_SECONDS`](crate::limits::MAX_UNIX_SECONDS),\nthe last second a [`Timestamp`] can write.",
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    }
+  }
+}

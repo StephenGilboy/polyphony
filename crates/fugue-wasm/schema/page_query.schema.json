@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PageQueryWire",
+  "description": "What to fetch for the next page: phase one's answer, and what phase two\ngets back to compare.",
+  "type": "object",
+  "properties": {
+    "limit": {
+      "description": "The page size: fetch at most one more than this.",
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "range": {
+      "description": "The seqs to fetch: above `above` and, if set, below `below`.",
+      "$ref": "#/$defs/SeqRangeWire"
+    },
+    "restarted": {
+      "description": "Whether the cursor was refused or absent and this is the first page.",
+      "type": "boolean"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "range",
+    "limit",
+    "restarted"
+  ],
+  "$defs": {
+    "SeqRangeWire": {
+      "description": "The seqs to fetch, both bounds exclusive.",
+      "type": "object",
+      "properties": {
+        "above": {
+          "description": "Fetch seqs greater than this.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "below": {
+          "description": "Fetch seqs less than this, if set.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "above"
+      ]
+    }
+  }
+}

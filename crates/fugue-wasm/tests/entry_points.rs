@@ -1,0 +1,1800 @@
+//! FUG-0002 behaviour of the raw entry points, natively: security scenarios
+//! first, then acceptance, named for what each protects (D-32, D-35). The
+//! TypeScript package's own tests cover the same lines through the package.
+//!
+//! Every fixture is synthetic: "Example Owner", "Example Site", example.com
+//! and example.org, made-up ids and keys, and made-up limits in the config.
+
+// Everything sits in cfg(test) modules so the workspace lints treat it as
+// test code (unwrap and panic are allowed only there).
+#[cfg(test)]
+mod support {
+    pub use fugue_core::limits::*;
+    pub use fugue_wasm::*;
+    pub use serde_json::{Value, json};
+
+    pub const NOW: f64 = 1_800_000_000.0;
+
+    pub fn parse(s: &str) -> Value {
+        serde_json::from_str(s).unwrap()
+    }
+
+    pub fn value(s: &str) -> Value {
+        let v = parse(s);
+        assert_eq!(v["ok"], json!(true), "expected ok, got {v}");
+        v["value"].clone()
+    }
+
+    pub fn error(s: &str) -> Value {
+        let v = parse(s);
+        assert_eq!(v["ok"], json!(false), "expected an error, got {v}");
+        assert!(
+            v.get("value").is_none(),
+            "an error must come with no value: {v}"
+        );
+        v["error"].clone()
+    }
+
+    /// The rules of a `Refused` error.
+    pub fn rules(s: &str) -> Vec<String> {
+        let e = error(s);
+        assert_eq!(e["type"], json!("Refused"), "{e}");
+        e["detail"]["problems"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| p["rule"].as_str().unwrap().to_owned())
+            .collect()
+    }
+
+    pub fn shape_path(s: &str) -> String {
+        let e = error(s);
+        assert_eq!(e["type"], json!("WireShape"), "{e}");
+        e["detail"]["path"].as_str().unwrap().to_owned()
+    }
+
+    /// 43-character keyed hashes: 42 letters and a final `A`.
+    pub fn hash43(c: char) -> String {
+        format!("{}A", c.to_string().repeat(42))
+    }
+
+    pub fn config_json() -> Value {
+        json!({
+            "notes": {"note_max_chars": 280},
+            "frame": {
+                "licence": {
+                    "name": "Example Licence 1.0",
+                    "url": "https://licence.example.org/1.0",
+                    "notice": "Free to read and share; other uses need the Owner's permission.",
+                    "requests": "Ask your agent to get in touch; reason: licence request."
+                },
+                "about": "Example Site, the writing of Example Owner, whose source code is public.",
+                "source": "https://code.example.com/example-site"
+            },
+            "readers": {
+                "response_max_chars": 600,
+                "display_name_max_chars": 40,
+                "featured_max_chars": 120,
+                "protected_names": ["Example Owner", "Example Site"],
+                "chat_subject": hash43('C')
+            },
+            "limits": {
+                "post_per_hour": 3, "post_per_day": 7, "total_per_hour": 5, "total_per_day": 11,
+                "ip_per_hour": 13, "ip_per_day": 17, "tally_per_hour": 19, "daily_stored_cap": 23
+            },
+            "moderation": {
+                "drop_set": ["S1", "S2", "S3", "S4", "S10"],
+                "spam_drop_at": 80, "spam_collect_below": 30,
+                "on_topic_min": 60, "constructive_min": 50,
+                "mute_after_drops": 3, "daily_call_cap": 29,
+                "sorter_harassment_drops": true
+            },
+            "flood": {"flood_on": 31, "flood_off": 20},
+            "feed": {
+                "page_size": 3, "cursor_lifetime_secs": 3600,
+                "cursor_future_skew_secs": 60, "push_edits_default": false
+            },
+            "retention": {
+                "held_days": 30, "collected_days": 60, "handled_days": 10,
+                "duplicate_key_hours": 24, "drop_count_days": 7
+            }
+        })
+    }
+
+    pub fn config() -> Config {
+        let c = Config::new(&config_json().to_string());
+        value(&c.status());
+        c
+    }
+
+    pub fn post_text_at(slug: &str, revision: u64) -> String {
+        json!({
+            "slug": slug,
+            "title": "A first post",
+            "summary": "What this site is for.",
+            "tags": ["writing"],
+            "published": "2027-01-01T10:00:00Z",
+            "updated": "2027-01-02T09:30:00Z",
+            "revision": revision,
+            "blocks": [
+                {"kind": "text", "text": "Some *plain* words."},
+                {"kind": "prompt", "id": "what_next", "question": "What should the next post be about?"},
+                {"kind": "poll", "id": "favourite", "question": "Which part was most useful?",
+                 "choices": [{"id": "intro", "label": "The introduction"},
+                             {"id": "code", "label": "The code"}]}
+            ]
+        })
+        .to_string()
+    }
+
+    pub fn post_text() -> String {
+        post_text_at("first-post", 2)
+    }
+
+    pub fn hash(text: &str) -> String {
+        fugue_core::ContentHash::of(text.as_bytes())
+            .as_str()
+            .to_owned()
+    }
+
+    pub fn listed(text: &str, slug: &str, revision: u64) -> Value {
+        json!({"slug": slug, "version": hash(text), "revision": revision,
+               "feed_revision": revision, "feed_at": "2027-01-02T09:30:00Z"})
+    }
+
+    pub fn index_json(
+        env: &str,
+        generation: u64,
+        posts: &[Value],
+        unpublished: &[Value],
+    ) -> String {
+        json!({"environment": env, "generation": generation, "posts": posts, "unpublished": unpublished})
+            .to_string()
+    }
+
+    /// An index listing `first-post` (revision 2) and `second-post`.
+    pub fn index() -> Index {
+        let i = Index::new(
+            &index_json(
+                "staging",
+                3,
+                &[
+                    listed(&post_text(), "first-post", 2),
+                    listed(&post_text_at("second-post", 1), "second-post", 1),
+                ],
+                &[],
+            ),
+            "staging",
+        );
+        value(&i.status());
+        i
+    }
+
+    pub fn b64(bytes: [u8; 32]) -> String {
+        use base64::Engine;
+        base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes)
+    }
+
+    pub fn cursor_keys(current: [u8; 32], accepted: &[(&str, [u8; 32])]) -> String {
+        let accepted: Vec<Value> = accepted
+            .iter()
+            .map(|(kid, b)| json!({"kid": kid, "secret": b64(*b)}))
+            .collect();
+        json!({"current": {"kid": "k2", "secret": b64(current)}, "accepted": accepted}).to_string()
+    }
+
+    pub fn keys() -> Keys {
+        let k = Keys::new(&b64([9; 32]), &cursor_keys([7; 32], &[("k1", [5; 32])]));
+        value(&k.status());
+        k
+    }
+
+    pub fn verified_wire() -> Value {
+        json!({"subject": hash43('V')})
+    }
+
+    pub fn chat_wire() -> Value {
+        json!({"subject": hash43('C'), "session": hash43('S'), "ip": hash43('I')})
+    }
+
+    pub fn call(sender: &Value, confirmation: &str) -> String {
+        json!({"sender": sender, "confirmation": confirmation}).to_string()
+    }
+
+    pub fn response_text(text: &str) -> String {
+        json!({"post": "first-post", "kind": "thought", "text": text, "feature_consent": true})
+            .to_string()
+    }
+
+    pub fn verified_key() -> String {
+        format!("v1:verified:{}", hash43('V'))
+    }
+
+    pub fn other_key() -> String {
+        format!("v1:chat:{}", hash43('S'))
+    }
+
+    pub fn open_facts() -> String {
+        json!({"muted": false, "drops_in_window": 0, "model_calls_today": 0,
+               "flood": {"on": false, "alert_sent": false}})
+        .to_string()
+    }
+
+    pub fn muted_facts() -> String {
+        json!({"muted": true, "drops_in_window": 0, "model_calls_today": 0,
+               "flood": {"on": false, "alert_sent": false}})
+        .to_string()
+    }
+
+    pub fn safe() -> String {
+        json!({"safe": true}).to_string()
+    }
+
+    pub fn constructive() -> String {
+        json!({"spam": 1, "on_topic": 90, "constructive": 90,
+               "summary": "A reader writes about the post."})
+        .to_string()
+    }
+
+    pub fn row(text: &str) -> String {
+        json!({"disposition": "collected", "consent": "person_confirmed", "kind": "thought", "text": text})
+            .to_string()
+    }
+
+    pub fn answers(featured: &[String]) -> String {
+        json!({"polls": {}, "reactions": {"verified": {}, "web": {}}, "featured": featured})
+            .to_string()
+    }
+
+    pub fn page_wire(expected: &Value, fetched: &[Value]) -> String {
+        json!({"expected": expected, "fetched": fetched}).to_string()
+    }
+
+    pub fn note_entry(seq: u64) -> Value {
+        json!({"seq": seq, "feed_time": 1_700_000_000 + seq, "item": {"kind": "note", "id": format!("n{seq}")}})
+    }
+
+    pub fn append(id: &str, at: u64) -> Value {
+        json!({"id": id, "at": at})
+    }
+
+    pub fn list(items: &[Value]) -> String {
+        Value::Array(items.to_vec()).to_string()
+    }
+}
+
+#[cfg(test)]
+mod security {
+    use super::support::*;
+    use proptest::prelude::*;
+
+    // -- Any input gives an envelope, never a panic.
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(128))]
+
+        #[test]
+        fn given_any_string_and_number_when_passed_to_every_entry_point_then_an_envelope_comes_back(s in any::<String>(), n in any::<f64>()) {
+            let c = config();
+            let i = index();
+            let k = keys();
+            let some = Some(s.clone());
+            let outs = vec![
+                Config::new(&s).status(),
+                Index::new(&s, &s).status(),
+                Index::new(&s, "staging").status(),
+                Keys::new(&s, &s).status(),
+                accept_post(&i, &s, &s),
+                check_post(&s),
+                check_note(&s, &c),
+                index_entry(&i, &s, &s, &s, &s, &c),
+                first_index_entry(&s, &s, &s, &s, &c),
+                unpublish_entry(&i, &s),
+                next_index_generation(&i),
+                first_index_generation(),
+                public_post(&i, "first-post", &post_text(), &s, &c),
+                public_post(&i, &s, &s, &s, &c),
+                public_note(&s, &c),
+                not_found(&c),
+                acknowledgement(&c),
+                featured_list(&s, &c),
+                feature(&s, &c),
+                latest_query(some.clone(), n, &s, &k, &c),
+                latest_query(some.clone(), NOW, "staging", &k, &c),
+                latest_page(some.clone(), n, "staging", &k, &c, &s, &i),
+                feed_append(&i, &s, &s, &s, some.clone(), n),
+                feed_append_without_index(&s, &s, some.clone(), n),
+                accept_response(&i, "first-post", &post_text(), &s, &s, &k, &c),
+                response_limits(&s, &s, n, &c),
+                tally_limits(&s, n, Some(n), &c),
+                reaction_change(some.clone(), &s),
+                vote_change(&i, "first-post", &post_text(), some.clone(), &s),
+                reaction_tallies(&s),
+                poll_tallies(&i, "first-post", &post_text(), &s, &s),
+                moderation_gate(&s, &s, &c),
+                moderate(&s, &s, &s, some.clone(), some.clone(), &c),
+                moderate(&open_facts(), &verified_key(), &verified_key(), some.clone(), some.clone(), &c),
+                flood_step(&s, n, &c),
+                retention(&s, n, &c),
+                duplicate_key_expired(n, n, &c),
+                drop_count_expired(n, n, &c),
+                text_markdown(&i, &s, &s),
+                note_markdown(&s, &c),
+                oversized(&s, &s),
+            ];
+            for out in outs {
+                let v: Value = serde_json::from_str(&out).unwrap();
+                prop_assert!(v["ok"].is_boolean());
+            }
+        }
+    }
+
+    // -- Byte caps: every argument has one, and over it the answer is Rust's.
+
+    /// Every core-capped argument, with a call that copies an over-cap value
+    /// into it, and the core checker's own answer for the same bytes.
+    #[test]
+    fn given_text_over_the_cores_cap_then_the_entry_point_and_oversized_give_the_cores_own_too_large()
+     {
+        let c = config();
+        let i = index();
+        let k = keys();
+        let over = |cap: usize| " ".repeat(cap + 1);
+        let core_post = serde_json::to_value(
+            fugue_core::check_post(over(MAX_POST_BYTES).as_bytes()).unwrap_err(),
+        )
+        .unwrap();
+        let core_note = serde_json::to_value(
+            fugue_core::check_note(
+                over(MAX_NOTE_BYTES).as_bytes(),
+                &fugue_core::check_config(config_json().to_string().as_bytes()).unwrap(),
+            )
+            .unwrap_err(),
+        )
+        .unwrap();
+        let core_config = serde_json::to_value(
+            fugue_core::check_config(over(MAX_CONFIG_BYTES).as_bytes()).unwrap_err(),
+        )
+        .unwrap();
+        let core_index = serde_json::to_value(
+            fugue_core::accept_post_index(
+                over(MAX_INDEX_BYTES).as_bytes(),
+                fugue_core::Environment::Staging,
+            )
+            .unwrap_err(),
+        )
+        .unwrap();
+        let core_row = serde_json::to_value(
+            fugue_core::feature(
+                over(MAX_FEATURED_ROW_BYTES).as_bytes(),
+                &fugue_core::check_config(config_json().to_string().as_bytes()).unwrap(),
+            )
+            .unwrap_err(),
+        )
+        .unwrap();
+        let core_tally = serde_json::to_value(
+            fugue_core::check_reaction(over(MAX_TALLY_BYTES).as_bytes()).unwrap_err(),
+        )
+        .unwrap();
+        let cases: Vec<(&str, &str, String, &Value)> = vec![
+            (
+                "Config",
+                "text",
+                Config::new(&over(MAX_CONFIG_BYTES)).status(),
+                &core_config,
+            ),
+            (
+                "Index",
+                "text",
+                Index::new(&over(MAX_INDEX_BYTES), "staging").status(),
+                &core_index,
+            ),
+            (
+                "accept_post",
+                "text",
+                accept_post(&i, "first-post", &over(MAX_POST_BYTES)),
+                &core_post,
+            ),
+            (
+                "check_post",
+                "text",
+                check_post(&over(MAX_POST_BYTES)),
+                &core_post,
+            ),
+            (
+                "check_note",
+                "text",
+                check_note(&over(MAX_NOTE_BYTES), &c),
+                &core_note,
+            ),
+            (
+                "index_entry",
+                "post_text",
+                index_entry(
+                    &i,
+                    "first-post",
+                    &hash("x"),
+                    &over(MAX_POST_BYTES),
+                    "push",
+                    &c,
+                ),
+                &core_post,
+            ),
+            (
+                "first_index_entry",
+                "post_text",
+                first_index_entry("first-post", &hash("x"), &over(MAX_POST_BYTES), "push", &c),
+                &core_post,
+            ),
+            (
+                "public_post",
+                "post_text",
+                public_post(&i, "first-post", &over(MAX_POST_BYTES), &answers(&[]), &c),
+                &core_post,
+            ),
+            (
+                "public_note",
+                "text",
+                public_note(&over(MAX_NOTE_BYTES), &c),
+                &core_note,
+            ),
+            (
+                "feature",
+                "row",
+                feature(&over(MAX_FEATURED_ROW_BYTES), &c),
+                &core_row,
+            ),
+            (
+                "accept_response",
+                "post_text",
+                accept_response(
+                    &i,
+                    "first-post",
+                    &over(MAX_POST_BYTES),
+                    &response_text("Hi."),
+                    &call(&verified_wire(), "person_confirmed"),
+                    &k,
+                    &c,
+                ),
+                &core_post,
+            ),
+            (
+                "reaction_change",
+                "text",
+                reaction_change(None, &over(MAX_TALLY_BYTES)),
+                &core_tally,
+            ),
+            (
+                "reaction_change",
+                "previous",
+                reaction_change(Some(over(MAX_TALLY_BYTES)), r#"{"reaction":"useful"}"#),
+                &core_tally,
+            ),
+            (
+                "vote_change",
+                "post_text",
+                vote_change(&i, "first-post", &over(MAX_POST_BYTES), None, "{}"),
+                &core_post,
+            ),
+            (
+                "vote_change",
+                "text",
+                vote_change(&i, "first-post", &post_text(), None, &over(MAX_TALLY_BYTES)),
+                &core_tally,
+            ),
+            (
+                "vote_change",
+                "previous",
+                vote_change(
+                    &i,
+                    "first-post",
+                    &post_text(),
+                    Some(over(MAX_TALLY_BYTES)),
+                    "{}",
+                ),
+                &core_tally,
+            ),
+            (
+                "poll_tallies",
+                "post_text",
+                poll_tallies(&i, "first-post", &over(MAX_POST_BYTES), "favourite", "{}"),
+                &core_post,
+            ),
+            (
+                "text_markdown",
+                "post_text",
+                text_markdown(&i, "first-post", &over(MAX_POST_BYTES)),
+                &core_post,
+            ),
+            (
+                "note_markdown",
+                "text",
+                note_markdown(&over(MAX_NOTE_BYTES), &c),
+                &core_note,
+            ),
+        ];
+        for (entry, argument, out, core) in cases {
+            let e = error(&out);
+            assert_eq!(
+                e,
+                json!({"type": "Refused", "detail": {"problems": core}}),
+                "{entry}.{argument}"
+            );
+            assert_eq!(e, error(&oversized(entry, argument)), "{entry}.{argument}");
+        }
+        // A reader's Response gets the core's reader hint, as check_response does.
+        let r = accept_response(
+            &i,
+            "first-post",
+            &post_text(),
+            &over(MAX_RESPONSE_BYTES),
+            &call(&verified_wire(), "person_confirmed"),
+            &k,
+            &c,
+        );
+        let e = error(&r);
+        assert_eq!(e["detail"]["problems"][0]["rule"], json!("too_large"));
+        assert!(e["detail"]["problems"][0]["hint"].is_string());
+        assert!(e["detail"]["problems"][0].get("sample").is_none());
+        assert_eq!(e, error(&oversized("accept_response", "text")));
+    }
+
+    #[test]
+    fn given_a_wire_input_over_its_cap_then_too_large_with_its_path_only() {
+        let limits = parse(&limits());
+        let bytes = limits["bytes"].as_object().unwrap();
+        let mut seen = 0;
+        for (entry, args) in bytes {
+            for (argument, _) in args.as_object().unwrap() {
+                let e = error(&oversized(entry, argument));
+                if e["type"] == json!("TooLarge") {
+                    seen += 1;
+                    assert_eq!(
+                        e,
+                        json!({"type": "TooLarge", "detail": {"path": argument}}),
+                        "{entry}.{argument}"
+                    );
+                } else {
+                    assert_eq!(e["type"], json!("Refused"), "{entry}.{argument}");
+                }
+            }
+        }
+        assert!(seen > 30, "{seen}");
+        // And the entry points themselves refuse an over-cap wire the same way.
+        let c = config();
+        let i = index();
+        let big = |n: usize| "x".repeat(n + 1);
+        let cap = |e: &str, a: &str| bytes[e][a].as_u64().unwrap() as usize;
+        assert_eq!(
+            error(&response_limits(
+                &big(cap("response_limits", "sender_wire")),
+                "{}",
+                0.0,
+                &c
+            )),
+            json!({"type": "TooLarge", "detail": {"path": "sender_wire"}})
+        );
+        assert_eq!(
+            error(&feed_append(
+                &i,
+                &big(cap("feed_append", "logged")),
+                "[]",
+                "[]",
+                None,
+                NOW
+            )),
+            json!({"type": "TooLarge", "detail": {"path": "logged"}})
+        );
+        assert_eq!(
+            error(&moderation_gate(
+                &big(cap("moderation_gate", "facts")),
+                &verified_key(),
+                &c
+            )),
+            json!({"type": "TooLarge", "detail": {"path": "facts"}})
+        );
+    }
+
+    /// The largest valid value of each wire type, built from the core's
+    /// limits, fits its cap.
+    #[test]
+    fn given_the_largest_valid_value_of_each_wire_type_then_it_fits_its_cap() {
+        let int = 9_007_199_254_740_991_u64;
+        let slug = "a".repeat(MAX_SLUG_CHARS);
+        let id = "a".repeat(MAX_ID_CHARS);
+        let item = "a".repeat(64);
+        let tally_side: serde_json::Map<String, Value> = (0..MAX_COUNT_KEYS)
+            .map(|n| (format!("{}{n:02}", &id[..MAX_ID_CHARS - 2]), json!(int)))
+            .collect();
+        let tallies = json!({"verified": tally_side, "web": tally_side});
+        let row = "\u{1}".repeat(MAX_FEATURED_ROW_BYTES);
+        let polls: serde_json::Map<String, Value> = (0..MAX_INTERACTIVE_BLOCKS)
+            .map(|n| {
+                (
+                    format!("{}{n:02}", &id[..MAX_ID_CHARS - 2]),
+                    tallies.clone(),
+                )
+            })
+            .collect();
+        let pair = json!({"slug": slug, "feed_revision": int});
+        let cursor_key = json!({"kid": "k".repeat(MAX_KEY_ID_BYTES), "secret": b64([255; 32])});
+        let post_entry = json!({"seq": int, "feed_time": int, "item": {"kind": "post", "slug": slug, "feed_revision": int, "generation": int}});
+        let featured_entry =
+            json!({"seq": int, "feed_time": int, "item": {"kind": "featured", "id": item}});
+        let fetched_entry = if post_entry.to_string().len() > featured_entry.to_string().len() {
+            post_entry
+        } else {
+            featured_entry
+        };
+        let cases: Vec<(usize, String)> = vec![
+            (WIRE_SENDER_BYTES, chat_wire_full()),
+            (wire_call_bytes(), json!({"sender": parse(&chat_wire_full()), "confirmation": "person_confirmed"}).to_string()),
+            (WIRE_COUNTS_BYTES, json!({"post_hour": int, "post_day": int, "all_hour": int, "all_day": int, "ip_hour": int, "ip_day": int}).to_string()),
+            (WIRE_TALLY_MAP_BYTES, tallies.to_string()),
+            (WIRE_FEATURED_LIST_BYTES, json!(vec![row.clone(); WIRE_FEATURED_ROWS]).to_string()),
+            (WIRE_ANSWERS_BYTES, json!({"polls": polls, "reactions": tallies, "featured": vec![row; WIRE_FEATURED_ROWS]}).to_string()),
+            (WIRE_FACTS_BYTES, json!({"muted": false, "drops_in_window": int, "model_calls_today": int, "flood": {"on": false, "alert_sent": false}}).to_string()),
+            (WIRE_FLOOD_STATE_BYTES, json!({"on": false, "alert_sent": false}).to_string()),
+            (WIRE_RETENTION_BYTES, json!({"disposition": "collected", "featured": false, "arrived": int, "handled": int}).to_string()),
+            (WIRE_TAIL_BYTES, json!({"seq": int, "feed_time": int}).to_string()),
+            (WIRE_LOGGED_BYTES, json!(vec![pair; MAX_INDEX_POSTS]).to_string()),
+            (WIRE_APPEND_BYTES, json!(vec![append(&item, int); WIRE_APPEND_ITEMS]).to_string()),
+            (WIRE_PAGE_BYTES, json!({"expected": {"range": {"above": int, "below": int}, "limit": int, "restarted": false}, "fetched": vec![fetched_entry; WIRE_FETCHED_ITEMS]}).to_string()),
+            (WIRE_CURSOR_KEYS_BYTES, json!({"current": cursor_key, "accepted": vec![cursor_key.clone(); MAX_ACCEPTED_CURSOR_KEYS]}).to_string()),
+            (WIRE_SECRET_BYTES, b64([255; 32])),
+            (WIRE_SENDER_KEY_BYTES, verified_key()),
+            (WIRE_SLUG_BYTES, slug.clone()),
+            (WIRE_POLL_BYTES, id.clone()),
+            (wire_environment_bytes(), "production".to_owned()),
+            (wire_version_bytes(), hash("x")),
+            (wire_push_bytes(), "use_default".to_owned()),
+            (wire_confirmation_bytes(), "person_confirmed".to_owned()),
+        ];
+        for (cap, largest) in cases {
+            assert!(
+                largest.len() <= cap,
+                "{} > {cap}: {}",
+                largest.len(),
+                &largest[..largest.len().min(80)]
+            );
+        }
+    }
+
+    fn chat_wire_full() -> String {
+        json!({"subject": hash43('C'), "session": hash43('S'), "ip": hash43('I')}).to_string()
+    }
+
+    #[test]
+    fn given_one_byte_over_a_wire_cap_at_an_entry_point_then_it_is_refused_before_it_is_read() {
+        let c = config();
+        let at = |n: usize| {
+            let mut s = open_facts();
+            s.push_str(&" ".repeat(n - s.len()));
+            s
+        };
+        // Whitespace pads the facts to exactly the cap: read; one more: refused.
+        value(&moderation_gate(&at(WIRE_FACTS_BYTES), &verified_key(), &c));
+        assert_eq!(
+            error(&moderation_gate(
+                &at(WIRE_FACTS_BYTES + 1),
+                &verified_key(),
+                &c
+            )),
+            json!({"type": "TooLarge", "detail": {"path": "facts"}})
+        );
+    }
+
+    /// The committed export list equals the `#[wasm_bindgen]` items in the
+    /// source, and every string argument of every export has a cap.
+    #[test]
+    fn every_string_argument_of_every_export_has_a_cap_in_limits() {
+        let found = exported_from_source();
+        let committed =
+            std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/exports.txt")).unwrap();
+        let committed: Vec<String> = committed
+            .lines()
+            .filter(|l| !l.trim().is_empty() && !l.starts_with('#'))
+            .map(str::to_owned)
+            .collect();
+        let found_lines: Vec<String> = found
+            .iter()
+            .map(|(entry, args)| format!("{entry}: {}", args.join(" ")).trim_end().to_owned())
+            .collect();
+        assert_eq!(
+            found_lines, committed,
+            "exports.txt must list every export and its string arguments"
+        );
+        let limits = parse(&limits());
+        for (entry, args) in &found {
+            for a in args {
+                assert!(
+                    limits["bytes"][entry][a].is_u64(),
+                    "{entry}.{a} has no cap in limits()"
+                );
+            }
+        }
+    }
+
+    /// `(entry, string arguments)` for every `#[wasm_bindgen]` function, by
+    /// reading the crate's source; a constructor is named by its type.
+    fn exported_from_source() -> Vec<(String, Vec<String>)> {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut files: Vec<_> = std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .collect();
+        files.sort();
+        let mut out = Vec::new();
+        for f in files {
+            let text = std::fs::read_to_string(&f).unwrap();
+            let mut impl_of: Option<String> = None;
+            let mut pending = false;
+            let mut constructor = false;
+            let lines: Vec<&str> = text.lines().collect();
+            let mut n = 0;
+            while n < lines.len() {
+                let line = lines[n].trim();
+                if let Some(rest) = line.strip_prefix("impl ") {
+                    impl_of = Some(rest.trim_end_matches(" {").to_owned());
+                }
+                if line.starts_with("#[wasm_bindgen") {
+                    pending = true;
+                    constructor = line.contains("constructor");
+                } else if pending && line.starts_with("pub fn ") {
+                    let mut sig = String::new();
+                    let mut m = n;
+                    loop {
+                        sig.push_str(lines[m].trim());
+                        sig.push(' ');
+                        if lines[m].contains('{') {
+                            break;
+                        }
+                        m += 1;
+                    }
+                    let name = sig["pub fn ".len()..sig.find('(').unwrap()].to_owned();
+                    let params = &sig[sig.find('(').unwrap() + 1..sig.rfind(')').unwrap()];
+                    let strings: Vec<String> = params
+                        .split(',')
+                        .map(str::trim)
+                        .filter(|p| {
+                            p.ends_with("&str")
+                                || p.ends_with("String")
+                                || p.ends_with("Option<String>")
+                        })
+                        .map(|p| p.split(':').next().unwrap().trim().to_owned())
+                        .collect();
+                    let entry = if constructor {
+                        impl_of.clone().unwrap()
+                    } else {
+                        name
+                    };
+                    // Methods on a handle (`status`) take no strings and are
+                    // not entry points of their own.
+                    if constructor || !params.contains("self") {
+                        out.push((entry, strings));
+                    }
+                    pending = false;
+                    n = m;
+                } else if pending
+                    && !line.starts_with("#[")
+                    && !line.starts_with("///")
+                    && !line.is_empty()
+                {
+                    pending = false;
+                }
+                n += 1;
+            }
+        }
+        out.sort();
+        out
+    }
+
+    // -- Keys: two separate secrets; a set reusing bytes is refused.
+
+    #[test]
+    fn given_the_duplicate_key_key_equal_to_a_cursor_key_then_same_key_bytes() {
+        let k = Keys::new(&b64([7; 32]), &cursor_keys([7; 32], &[]));
+        assert_eq!(error(&k.status()), json!({"type": "SameKeyBytes"}));
+        let k = Keys::new(&b64([5; 32]), &cursor_keys([7; 32], &[("k1", [5; 32])]));
+        assert_eq!(error(&k.status()), json!({"type": "SameKeyBytes"}));
+    }
+
+    #[test]
+    fn given_two_cursor_keys_with_equal_bytes_under_different_kids_then_same_key_bytes() {
+        let k = Keys::new(&b64([9; 32]), &cursor_keys([7; 32], &[("k1", [7; 32])]));
+        assert_eq!(error(&k.status()), json!({"type": "SameKeyBytes"}));
+    }
+
+    #[test]
+    fn given_accepted_keys_then_their_status_holds_neither_key() {
+        let k = keys();
+        assert_eq!(value(&k.status()), Value::Null);
+        assert!(!k.status().contains(&b64([9; 32])));
+    }
+
+    #[test]
+    fn given_a_secret_that_is_not_32_bytes_of_strict_base64url_then_wire_shape() {
+        let short = b64([9; 32])[..42].to_owned();
+        assert_eq!(
+            shape_path(&Keys::new(&short, &cursor_keys([7; 32], &[])).status()),
+            "duplicate_key_secret"
+        );
+        let not_base64 = format!("{}!", &b64([9; 32])[..42]);
+        assert_eq!(
+            shape_path(&Keys::new(&not_base64, &cursor_keys([7; 32], &[])).status()),
+            "duplicate_key_secret"
+        );
+    }
+
+    // -- Moderation: one gate per moderate; Skip stays Skip.
+
+    #[test]
+    fn given_a_gate_that_skips_when_moderate_gets_real_model_outputs_then_the_gates_own_disposition()
+     {
+        let c = config();
+        assert_eq!(
+            value(&moderation_gate(&muted_facts(), &verified_key(), &c)),
+            json!({"run_models": false})
+        );
+        let d = value(&moderate(
+            &muted_facts(),
+            &verified_key(),
+            &verified_key(),
+            Some(safe()),
+            Some(constructive()),
+            &c,
+        ));
+        assert_eq!(d["disposition"], json!("dropped"));
+        assert_eq!(d["reason"], json!("muted"));
+        assert_ne!(d["disposition"], json!("collected"));
+    }
+
+    #[test]
+    fn given_an_open_gate_then_it_answers_only_whether_to_run_the_models() {
+        let c = config();
+        assert_eq!(
+            value(&moderation_gate(&open_facts(), &verified_key(), &c)),
+            json!({"run_models": true})
+        );
+    }
+
+    #[test]
+    fn given_an_oversized_model_output_then_moderate_treats_it_as_missing_which_is_held() {
+        let c = config();
+        let big_safety = format!("{}{}", safe(), " ".repeat(MAX_SAFETY_BYTES));
+        let big_sorter = format!("{}{}", constructive(), " ".repeat(MAX_SORTER_BYTES));
+        let over = value(&moderate(
+            &open_facts(),
+            &verified_key(),
+            &verified_key(),
+            Some(big_safety),
+            Some(big_sorter),
+            &c,
+        ));
+        let none = value(&moderate(
+            &open_facts(),
+            &verified_key(),
+            &verified_key(),
+            None,
+            None,
+            &c,
+        ));
+        assert_eq!(over, none);
+        assert_eq!(over["disposition"], json!("held"));
+        assert_eq!(over["reason"], json!("schema_miss"));
+    }
+
+    #[test]
+    fn given_a_gate_made_for_another_sender_key_then_gate_mismatch_and_no_decision() {
+        let c = config();
+        let out = moderate(
+            &open_facts(),
+            &other_key(),
+            &verified_key(),
+            Some(safe()),
+            Some(constructive()),
+            &c,
+        );
+        assert_eq!(error(&out), json!({"type": "GateMismatch"}));
+    }
+
+    #[test]
+    fn given_sender_keys_that_are_not_well_formed_then_wire_shape_even_when_they_are_equal() {
+        let c = config();
+        for bad in ["", "garbage", "v1:verified:", "v1:other:AAAA"] {
+            assert_eq!(
+                shape_path(&moderate(&open_facts(), bad, bad, None, None, &c)),
+                "gate_sender_key",
+                "{bad:?}"
+            );
+            assert_eq!(
+                shape_path(&moderation_gate(&open_facts(), bad, &c)),
+                "sender_key",
+                "{bad:?}"
+            );
+        }
+        assert_eq!(
+            shape_path(&moderate(
+                &open_facts(),
+                &verified_key(),
+                "garbage",
+                None,
+                None,
+                &c
+            )),
+            "sender_key"
+        );
+    }
+
+    // -- Wire inputs are strict and refusals hold a path only.
+
+    #[test]
+    fn given_a_wire_input_with_the_wrong_shape_then_wire_shape_with_its_path_and_no_echo() {
+        let c = config();
+        let secret = "SECRETVALUE";
+        let facts = |extra: &str| {
+            format!(
+                r#"{{"muted":false,"drops_in_window":0,"model_calls_today":0,"flood":{{"on":false,"alert_sent":false}}{extra}}}"#
+            )
+        };
+        let bad = [
+            facts(&format!(r#","{secret}":1"#)),
+            format!(
+                r#"{{"muted":false,"muted":true,"drops_in_window":0,"model_calls_today":0,"flood":{{"on":false,"alert_sent":false}},"x":"{secret}"}}"#
+            ),
+            facts("").replace(r#""drops_in_window":0"#, r#""drops_in_window":1.5"#),
+            facts("").replace(r#""drops_in_window":0"#, r#""drops_in_window":1e3"#),
+            facts("").replace(r#""drops_in_window":0"#, r#""drops_in_window":-1"#),
+            facts("").replace(
+                r#""drops_in_window":0"#,
+                r#""drops_in_window":18446744073709551616"#,
+            ),
+            format!(r#"["{secret}"]"#),
+        ];
+        for b in bad {
+            let out = moderation_gate(&b, &verified_key(), &c);
+            assert_eq!(
+                error(&out),
+                json!({"type": "WireShape", "detail": {"path": "facts"}}),
+                "{b}"
+            );
+            assert!(!out.contains(secret));
+        }
+    }
+
+    #[test]
+    fn given_a_tally_map_with_a_key_twice_then_wire_shape() {
+        let out = reaction_tallies(r#"{"verified": {"useful": 1, "useful": 2}, "web": {}}"#);
+        assert_eq!(shape_path(&out), "counts");
+    }
+
+    #[test]
+    fn given_a_number_that_is_not_a_whole_safe_count_then_wire_shape_at_its_name() {
+        let c = config();
+        for n in [-1.0, 0.5, f64::NAN, f64::INFINITY, 9_007_199_254_740_992.0] {
+            assert_eq!(
+                shape_path(&flood_step(r#"{"on":false,"alert_sent":false}"#, n, &c)),
+                "arrivals_in_hour",
+                "{n}"
+            );
+            assert_eq!(
+                shape_path(&duplicate_key_expired(n, NOW, &c)),
+                "stored_at",
+                "{n}"
+            );
+        }
+    }
+
+    #[test]
+    fn given_a_sender_id_of_the_wrong_shape_then_its_path_and_no_echo() {
+        let c = config();
+        let out = response_limits(
+            r#"{"subject": "NOT-A-SUBJECT"}"#,
+            r#"{"post_hour": 0, "post_day": 0, "all_hour": 0, "all_day": 0}"#,
+            0.0,
+            &c,
+        );
+        assert_eq!(shape_path(&out), "sender_wire.subject");
+        assert!(!out.contains("NOT-A-SUBJECT"));
+    }
+
+    // -- latest: phase two must compute phase one's query.
+
+    fn phase_one(cursor: Option<String>, now: f64, k: &Keys) -> Value {
+        value(&latest_query(cursor, now, "staging", k, &config()))
+    }
+
+    fn first_cursor(k: &Keys, now: f64) -> String {
+        let q = phase_one(None, now, k);
+        let fetched: Vec<Value> = (1..=4).rev().map(note_entry).collect();
+        let p = value(&latest_page(
+            None,
+            now,
+            "staging",
+            k,
+            &config(),
+            &page_wire(&q, &fetched),
+            &index(),
+        ));
+        p["body"]["cursor"].as_str().unwrap().to_owned()
+    }
+
+    #[test]
+    fn given_a_phase_two_at_a_now_past_the_cursors_lifetime_then_query_mismatch_and_no_page() {
+        let k = keys();
+        let cursor = first_cursor(&k, NOW);
+        let q = phase_one(Some(cursor.clone()), NOW, &k);
+        assert_eq!(q["restarted"], json!(false));
+        // An hour and a second later the cursor has expired: phase two would
+        // compute the restart's open range, which must not take these rows.
+        let later = NOW + 3_601.0;
+        let out = latest_page(
+            Some(cursor),
+            later,
+            "staging",
+            &k,
+            &config(),
+            &page_wire(&q, &[note_entry(5)]),
+            &index(),
+        );
+        assert_eq!(error(&out), json!({"type": "QueryMismatch"}));
+        assert!(!out.contains("cursor"));
+    }
+
+    #[test]
+    fn given_a_phase_two_with_other_keys_or_another_expected_query_then_query_mismatch() {
+        let k = keys();
+        let cursor = first_cursor(&k, NOW);
+        let q = phase_one(Some(cursor.clone()), NOW, &k);
+        let other = Keys::new(&b64([9; 32]), &cursor_keys([3; 32], &[]));
+        let out = latest_page(
+            Some(cursor.clone()),
+            NOW,
+            "staging",
+            &other,
+            &config(),
+            &page_wire(&q, &[]),
+            &index(),
+        );
+        assert_eq!(error(&out), json!({"type": "QueryMismatch"}));
+        let mut changed = q.clone();
+        changed["range"]["above"] = json!(0);
+        let out = latest_page(
+            Some(cursor),
+            NOW,
+            "staging",
+            &k,
+            &config(),
+            &page_wire(&changed, &[]),
+            &index(),
+        );
+        assert_eq!(error(&out), json!({"type": "QueryMismatch"}));
+    }
+
+    #[test]
+    fn given_a_phase_two_that_computes_the_same_query_then_it_pages() {
+        let k = keys();
+        let cursor = first_cursor(&k, NOW);
+        let q = phase_one(Some(cursor.clone()), NOW, &k);
+        let p = value(&latest_page(
+            Some(cursor),
+            NOW,
+            "staging",
+            &k,
+            &config(),
+            &page_wire(&q, &[note_entry(5)]),
+            &index(),
+        ));
+        assert_eq!(
+            p["body"]["items"][0]["item"],
+            json!({"kind": "note", "id": "n5"})
+        );
+    }
+
+    #[test]
+    fn given_an_oversized_cursor_then_latest_query_restarts_as_the_core_does_with_one() {
+        let k = keys();
+        let big = "A".repeat(MAX_CURSOR_CHARS + 1);
+        assert_eq!(phase_one(Some(big), NOW, &k), phase_one(None, NOW, &k));
+    }
+
+    // -- feedAppend: what is already logged is filtered in Rust.
+
+    fn post_slugs(entries: &Value) -> Vec<String> {
+        entries
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|e| e["item"]["kind"] == json!("post"))
+            .map(|e| e["item"]["slug"].as_str().unwrap().to_owned())
+            .collect()
+    }
+
+    #[test]
+    fn given_an_index_of_two_posts_and_one_logged_then_only_the_other_is_appended() {
+        let i = index();
+        let logged = list(&[json!({"slug": "first-post", "feed_revision": 2})]);
+        let out = value(&feed_append(&i, &logged, "[]", "[]", None, NOW));
+        assert_eq!(post_slugs(&out), vec!["second-post"]);
+        let both = list(&[
+            json!({"slug": "first-post", "feed_revision": 2}),
+            json!({"slug": "second-post", "feed_revision": 1}),
+        ]);
+        assert_eq!(
+            value(&feed_append(&i, &both, "[]", "[]", None, NOW)),
+            json!([])
+        );
+    }
+
+    #[test]
+    fn given_a_logged_pair_the_index_does_not_hold_or_twice_then_refused() {
+        let i = index();
+        for (logged, path) in [
+            (
+                list(&[json!({"slug": "unknown-post", "feed_revision": 1})]),
+                "logged[0]",
+            ),
+            // An older feed revision of a listed slug is not in this index.
+            (
+                list(&[json!({"slug": "first-post", "feed_revision": 1})]),
+                "logged[0]",
+            ),
+            (
+                list(&[
+                    json!({"slug": "second-post", "feed_revision": 1}),
+                    json!({"slug": "second-post", "feed_revision": 1}),
+                ]),
+                "logged[1]",
+            ),
+        ] {
+            assert_eq!(
+                shape_path(&feed_append(&i, &logged, "[]", "[]", None, NOW)),
+                path,
+                "{logged}"
+            );
+        }
+    }
+
+    #[test]
+    fn given_no_index_then_there_is_no_way_to_pass_logged_pairs_and_no_post_is_appended() {
+        let out = value(&feed_append_without_index(
+            &list(&[append("n1", 1_700_000_000)]),
+            "[]",
+            None,
+            NOW,
+        ));
+        assert_eq!(out.as_array().unwrap().len(), 1);
+        assert!(post_slugs(&out).is_empty());
+    }
+
+    #[test]
+    fn given_two_batches_of_notes_with_the_first_batchs_last_entry_as_tail_then_seq_and_feed_time_never_go_back()
+     {
+        let first: Vec<Value> = (0..3)
+            .map(|n| append(&format!("a{n}"), 1_700_000_000 + n * 10))
+            .collect();
+        let a = value(&feed_append_without_index(&list(&first), "[]", None, NOW));
+        let last = a.as_array().unwrap().last().unwrap().clone();
+        let tail = json!({"seq": last["seq"], "feed_time": last["feed_time"]}).to_string();
+        // The second batch has an item older than the first batch's last.
+        let second = vec![append("b0", 1_700_000_005), append("b1", 1_700_000_100)];
+        let b = value(&feed_append_without_index(
+            &list(&second),
+            "[]",
+            Some(tail),
+            NOW,
+        ));
+        let all: Vec<&Value> = a
+            .as_array()
+            .unwrap()
+            .iter()
+            .chain(b.as_array().unwrap())
+            .collect();
+        for w in all.windows(2) {
+            assert!(w[1]["seq"].as_u64() > w[0]["seq"].as_u64());
+            assert!(w[1]["feed_time"].as_u64() >= w[0]["feed_time"].as_u64());
+        }
+    }
+
+    #[test]
+    fn given_posts_carried_in_the_last_batch_then_no_note_is_moved_past_a_later_post() {
+        // The README's order: Notes in batches first, oldest first; the
+        // index's Posts with the last batch.
+        let i = index();
+        let notes1: Vec<Value> = (0..2)
+            .map(|n| append(&format!("a{n}"), 1_700_000_000 + n))
+            .collect();
+        let a = value(&feed_append_without_index(&list(&notes1), "[]", None, NOW));
+        let last = a.as_array().unwrap().last().unwrap().clone();
+        let tail = json!({"seq": last["seq"], "feed_time": last["feed_time"]}).to_string();
+        let notes2 = vec![append("b0", 1_700_000_010)];
+        let b = value(&feed_append(
+            &i,
+            "[]",
+            &list(&notes2),
+            "[]",
+            Some(tail),
+            NOW,
+        ));
+        let notes: Vec<u64> = a
+            .as_array()
+            .unwrap()
+            .iter()
+            .chain(b.as_array().unwrap())
+            .filter(|e| e["item"]["kind"] == json!("note"))
+            .map(|e| e["feed_time"].as_u64().unwrap())
+            .collect();
+        // Every Note keeps its own time: none was clamped forward to a Post's.
+        assert_eq!(notes, vec![1_700_000_000, 1_700_000_001, 1_700_000_010]);
+    }
+
+    #[test]
+    fn given_a_tail_later_than_now_then_the_cores_feed_tail_after_now() {
+        let tail = json!({"seq": 1, "feed_time": NOW as u64 + 1}).to_string();
+        assert_eq!(
+            rules(&feed_append_without_index("[]", "[]", Some(tail), NOW)),
+            vec!["feed_tail_after_now"]
+        );
+    }
+
+    // -- Featured rows: over the ceiling, no partial answer.
+
+    #[test]
+    fn given_more_featured_rows_than_the_ceiling_then_too_large_and_no_answer() {
+        let c = config();
+        let i = index();
+        let rows = vec![row("A useful thought."); WIRE_FEATURED_ROWS + 1];
+        assert_eq!(
+            error(&public_post(
+                &i,
+                "first-post",
+                &post_text(),
+                &answers(&rows),
+                &c
+            )),
+            json!({"type": "TooLarge", "detail": {"path": "answers.featured"}})
+        );
+        assert_eq!(
+            error(&featured_list(&serde_json::to_string(&rows).unwrap(), &c)),
+            json!({"type": "TooLarge", "detail": {"path": "rows"}})
+        );
+        // At the ceiling, every row is shown.
+        let at = vec![row("A useful thought."); WIRE_FEATURED_ROWS];
+        let v = value(&featured_list(&serde_json::to_string(&at).unwrap(), &c));
+        assert_eq!(
+            v["body"]["featured"].as_array().unwrap().len(),
+            WIRE_FEATURED_ROWS
+        );
+    }
+
+    // -- Publishing private material and other environments.
+
+    #[test]
+    fn given_an_index_for_another_environment_then_refused_as_the_core_does() {
+        let text = index_json("production", 1, &[], &[]);
+        assert_eq!(
+            rules(&Index::new(&text, "staging").status()),
+            vec!["wrong_environment"]
+        );
+        assert_eq!(
+            shape_path(&Index::new(&text, "prod").status()),
+            "environment"
+        );
+    }
+
+    #[test]
+    fn given_a_post_version_the_index_does_not_list_then_refused() {
+        let i = index();
+        assert_eq!(
+            rules(&accept_post(
+                &i,
+                "first-post",
+                &post_text_at("first-post", 3)
+            )),
+            vec!["hash_mismatch"]
+        );
+        assert_eq!(
+            rules(&accept_post(
+                &i,
+                "third-post",
+                &post_text_at("third-post", 1)
+            )),
+            vec!["not_listed"]
+        );
+    }
+
+    #[test]
+    fn given_a_post_unpublished_in_a_newer_index_then_every_post_call_refuses_its_stale_text() {
+        let newer = Index::new(
+            &index_json(
+                "staging",
+                4,
+                &[listed(&post_text_at("second-post", 1), "second-post", 1)],
+                &[
+                    json!({"slug": "first-post", "revision": 2, "feed_revision": 2, "feed_at": "2027-01-02T09:30:00Z"}),
+                ],
+            ),
+            "staging",
+        );
+        let c = config();
+        let k = keys();
+        let p = post_text();
+        assert_eq!(
+            rules(&accept_post(&newer, "first-post", &p)),
+            vec!["not_listed"]
+        );
+        assert_eq!(
+            rules(&public_post(&newer, "first-post", &p, &answers(&[]), &c)),
+            vec!["not_listed"]
+        );
+        assert_eq!(
+            rules(&accept_response(
+                &newer,
+                "first-post",
+                &p,
+                &response_text("Hi."),
+                &call(&verified_wire(), "person_confirmed"),
+                &k,
+                &c
+            )),
+            vec!["not_listed"]
+        );
+        assert_eq!(
+            rules(&vote_change(
+                &newer,
+                "first-post",
+                &p,
+                None,
+                r#"{"poll":"favourite","choice":"code"}"#
+            )),
+            vec!["not_listed"]
+        );
+        assert_eq!(
+            rules(&text_markdown(&newer, "first-post", &p)),
+            vec!["not_listed"]
+        );
+    }
+
+    // -- Supply chain.
+
+    #[test]
+    fn the_wasm_crate_never_turns_on_serde_jsons_raw_value() {
+        let out = std::process::Command::new(env!("CARGO"))
+            .args([
+                "tree",
+                "--offline",
+                "--locked",
+                "-p",
+                "fugue-wasm",
+                "-e",
+                "features,normal",
+                "-i",
+                "serde_json",
+            ])
+            .current_dir(env!("CARGO_MANIFEST_DIR"))
+            .output()
+            .unwrap();
+        let tree = String::from_utf8(out.stdout).unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert!(tree.contains("serde_json"), "{tree}");
+        assert!(!tree.contains("raw_value"), "{tree}");
+    }
+
+    #[test]
+    fn the_wasm_crate_does_not_turn_on_counterpoints_edge_feature() {
+        let out = std::process::Command::new(env!("CARGO"))
+            .args([
+                "tree",
+                "--offline",
+                "--locked",
+                "-p",
+                "fugue-wasm",
+                "-e",
+                "features,normal",
+                "-i",
+                "counterpoint",
+            ])
+            .current_dir(env!("CARGO_MANIFEST_DIR"))
+            .output()
+            .unwrap();
+        let tree = String::from_utf8(out.stdout).unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert!(!tree.contains("\"edge\""), "{tree}");
+    }
+}
+
+#[cfg(test)]
+mod acceptance {
+    use super::support::*;
+
+    #[test]
+    fn given_the_limits_then_every_cap_is_listed_by_entry_and_argument_with_the_cores_own_numbers()
+    {
+        let l = parse(&limits());
+        assert_eq!(l["bytes"]["check_post"]["text"], json!(MAX_POST_BYTES));
+        assert_eq!(
+            l["bytes"]["accept_response"]["text"],
+            json!(MAX_RESPONSE_BYTES)
+        );
+        assert_eq!(
+            l["bytes"]["latest_query"]["cursor"],
+            json!(MAX_CURSOR_CHARS)
+        );
+        assert_eq!(
+            l["items"]["public_post"]["answers.featured"],
+            json!(WIRE_FEATURED_ROWS)
+        );
+        assert_eq!(l["items"]["feed_append"]["logged"], json!(MAX_INDEX_POSTS));
+        assert_eq!(
+            l["missing_over_cap"]["moderate"],
+            json!(["safety", "sorter"])
+        );
+        assert_eq!(l["missing_over_cap"]["latest_query"], json!(["cursor"]));
+    }
+
+    #[test]
+    fn given_a_config_post_and_index_then_the_post_comes_back_as_the_core_checked_it() {
+        let i = index();
+        let p = value(&accept_post(&i, "first-post", &post_text()));
+        assert_eq!(
+            p,
+            serde_json::to_value(fugue_core::check_post(post_text().as_bytes()).unwrap()).unwrap()
+        );
+        assert_eq!(value(&check_post(&post_text())), p);
+        assert_eq!(value(&i.status())["generation"], json!(3));
+    }
+
+    #[test]
+    fn given_request_text_with_duplicate_keys_or_floats_then_the_core_refuses_it_unchanged() {
+        let c = config();
+        let i = index();
+        let k = keys();
+        let dup = r#"{"post": "first-post", "kind": "thought", "kind": "question", "text": "Hi.", "feature_consent": true}"#;
+        assert!(
+            rules(&accept_response(
+                &i,
+                "first-post",
+                &post_text(),
+                dup,
+                &call(&verified_wire(), "person_confirmed"),
+                &k,
+                &c
+            ))
+            .contains(&"duplicate_key".to_owned())
+        );
+        let float = post_text().replace("\"revision\":2", "\"revision\":2.0");
+        assert!(!rules(&check_post(&float)).is_empty());
+        let proto = r#"{"__proto__": {}, "reaction": "useful"}"#;
+        assert!(!rules(&reaction_change(None, proto)).is_empty());
+    }
+
+    #[test]
+    fn given_a_response_then_it_comes_back_with_its_duplicate_sender_and_ip_keys() {
+        let c = config();
+        let i = index();
+        let k = keys();
+        let v = value(&accept_response(
+            &i,
+            "first-post",
+            &post_text(),
+            &response_text("A thought."),
+            &call(&verified_wire(), "person_confirmed"),
+            &k,
+            &c,
+        ));
+        assert_eq!(v["sender_key"], json!(verified_key()));
+        assert!(v.get("ip_key").is_none());
+        assert_eq!(v["duplicate_key"].as_str().unwrap().len(), 64);
+        let chat = value(&accept_response(
+            &i,
+            "first-post",
+            &post_text(),
+            &response_text("A thought."),
+            &call(&chat_wire(), "chat_send_card"),
+            &k,
+            &c,
+        ));
+        assert_eq!(chat["ip_key"], json!(format!("v1:ip:{}", hash43('I'))));
+        // The same words from the same sender give the same duplicate key.
+        let again = value(&accept_response(
+            &i,
+            "first-post",
+            &post_text(),
+            &response_text("A  thought."),
+            &call(&verified_wire(), "person_confirmed"),
+            &k,
+            &c,
+        ));
+        assert_eq!(again["duplicate_key"], v["duplicate_key"]);
+        // A chat sender whose call mixes subject and session wrongly.
+        let mixed = json!({"subject": hash43('V'), "session": hash43('S'), "ip": hash43('I')});
+        assert_eq!(
+            rules(&accept_response(
+                &i,
+                "first-post",
+                &post_text(),
+                &response_text("Hi."),
+                &call(&mixed, "chat_send_card"),
+                &k,
+                &c
+            )),
+            vec!["sender_mismatch"]
+        );
+    }
+
+    #[test]
+    fn given_counts_at_the_edge_of_each_limit_then_the_cores_answer_passes_through() {
+        let c = config();
+        let counts = |post_hour: u64| {
+            json!({"post_hour": post_hour, "post_day": 0, "all_hour": 0, "all_day": 0}).to_string()
+        };
+        let v = verified_wire().to_string();
+        assert_eq!(
+            value(&response_limits(&v, &counts(2), 0.0, &c)),
+            json!("allowed")
+        );
+        assert_eq!(
+            value(&response_limits(&v, &counts(3), 0.0, &c)),
+            json!("slow_down")
+        );
+        assert_eq!(
+            value(&response_limits(&v, &counts(0), 23.0, &c)),
+            json!("full")
+        );
+        assert_eq!(value(&tally_limits(&v, 18.0, None, &c)), json!("allowed"));
+        assert_eq!(value(&tally_limits(&v, 19.0, None, &c)), json!("slow_down"));
+        assert_eq!(
+            rules(&tally_limits(&v, 0.0, Some(1.0), &c)),
+            vec!["counts_mismatch"]
+        );
+    }
+
+    #[test]
+    fn given_reactions_and_votes_then_the_change_and_tallies_are_the_cores() {
+        let i = index();
+        assert_eq!(
+            value(&reaction_change(None, r#"{"reaction":"useful"}"#)),
+            json!({"change": "added", "to": "useful"})
+        );
+        assert_eq!(
+            value(&reaction_change(
+                Some(r#"{"reaction":"useful"}"#.to_owned()),
+                r#"{"reaction":"disagree"}"#
+            )),
+            json!({"change": "moved", "from": "useful", "to": "disagree"})
+        );
+        let vote = r#"{"poll":"favourite","choice":"code"}"#;
+        assert_eq!(
+            value(&vote_change(
+                &i,
+                "first-post",
+                &post_text(),
+                Some(vote.to_owned()),
+                vote
+            )),
+            json!({"change": "unchanged"})
+        );
+        assert_eq!(
+            rules(&reaction_change(None, r#"{"reaction":"love"}"#)),
+            vec!["unknown_reaction"]
+        );
+        let t = value(&reaction_tallies(
+            r#"{"verified": {"useful": 2}, "web": {"disagree": 1, "useful": 0}}"#,
+        ));
+        assert_eq!(
+            t,
+            json!({"verified": {"useful": 2}, "web": {"disagree": 1}})
+        );
+        let p = value(&poll_tallies(
+            &i,
+            "first-post",
+            &post_text(),
+            "favourite",
+            r#"{"verified": {"code": 1}, "web": {}}"#,
+        ));
+        assert_eq!(p, json!({"verified": {"code": 1}, "web": {}}));
+        assert_eq!(
+            rules(&poll_tallies(
+                &i,
+                "first-post",
+                &post_text(),
+                "other",
+                r#"{"verified": {}, "web": {}}"#
+            )),
+            vec!["unknown_poll"]
+        );
+    }
+
+    #[test]
+    fn given_the_public_answers_then_each_carries_the_public_frame() {
+        let c = config();
+        let i = index();
+        let rows = vec![row("A useful thought.")];
+        let p = value(&public_post(
+            &i,
+            "first-post",
+            &post_text(),
+            &answers(&rows),
+            &c,
+        ));
+        assert_eq!(p["source"], json!("https://code.example.com/example-site"));
+        assert_eq!(p["body"]["featured"][0]["text"], json!("A useful thought."));
+        let ans = json!({"polls": {"favourite": {"verified": {"code": 3}, "web": {}}}, "reactions": {"verified": {"useful": 1}, "web": {}}, "featured": []}).to_string();
+        let p = value(&public_post(&i, "first-post", &post_text(), &ans, &c));
+        assert_eq!(
+            p["body"]["polls"]["favourite"]["verified"]["code"],
+            json!(3)
+        );
+        assert_eq!(
+            value(&not_found(&c))["body"]["message"],
+            json!(fugue_core::NOT_FOUND_MESSAGE)
+        );
+        assert_eq!(
+            value(&acknowledgement(&c))["body"]["message"],
+            json!(fugue_core::ACKNOWLEDGEMENT_MESSAGE)
+        );
+        let note = json!({"published": "2027-01-03T08:00:00Z", "blocks": [{"kind": "text", "text": "Short *and* sweet."}]}).to_string();
+        assert!(value(&public_note(&note, &c))["body"]["text"].is_object());
+        assert_eq!(rules(&feature(&json!({"disposition": "dropped", "consent": "person_confirmed", "kind": "thought", "text": "x"}).to_string(), &c)), vec!["dropped"]);
+    }
+
+    #[test]
+    fn given_a_post_and_a_note_then_their_markdown_twins_are_the_cores_to_subset_markdown() {
+        let c = config();
+        let i = index();
+        let post = fugue_core::check_post(post_text().as_bytes()).unwrap();
+        let fugue_core::Block::Text { text } = &post.blocks()[0] else {
+            panic!()
+        };
+        assert_eq!(
+            value(&text_markdown(&i, "first-post", &post_text())),
+            json!([{"block": 0, "markdown": fugue_core::to_subset_markdown(text.nodes())}])
+        );
+        let note = json!({"published": "2027-01-03T08:00:00Z", "blocks": [{"kind": "text", "text": "Short *and* sweet."}]}).to_string();
+        let checked = fugue_core::check_note(
+            note.as_bytes(),
+            &fugue_core::check_config(config_json().to_string().as_bytes()).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            value(&note_markdown(&note, &c)),
+            json!(fugue_core::to_subset_markdown(checked.text().nodes()))
+        );
+    }
+
+    #[test]
+    fn given_the_publish_commands_index_rules_then_entries_and_generations_are_the_cores() {
+        let c = config();
+        let i = index();
+        assert_eq!(value(&first_index_generation()), json!(1));
+        assert_eq!(value(&next_index_generation(&i)), json!(4));
+        let text = post_text_at("first-post", 3);
+        let e = value(&index_entry(
+            &i,
+            "first-post",
+            &hash(&text),
+            &text,
+            "dont_push",
+            &c,
+        ));
+        assert_eq!(e["revision"], json!(3));
+        assert_eq!(e["feed_revision"], json!(2));
+        let e = value(&index_entry(
+            &i,
+            "first-post",
+            &hash(&text),
+            &text,
+            "push",
+            &c,
+        ));
+        assert_eq!(e["feed_revision"], json!(3));
+        let f = value(&first_index_entry(
+            "first-post",
+            &hash(&post_text()),
+            &post_text(),
+            "use_default",
+            &c,
+        ));
+        assert_eq!(f["feed_at"], json!("2027-01-01T10:00:00Z"));
+        assert_eq!(
+            rules(&index_entry(
+                &i,
+                "first-post",
+                &hash(&post_text_at("first-post", 1)),
+                &post_text_at("first-post", 1),
+                "push",
+                &c
+            )),
+            vec!["revision_went_back"]
+        );
+        let u = value(&unpublish_entry(&i, "second-post"));
+        assert_eq!(u["slug"], json!("second-post"));
+        assert_eq!(
+            rules(&unpublish_entry(&i, "third-post")),
+            vec!["not_listed"]
+        );
+        assert_eq!(
+            shape_path(&index_entry(
+                &i,
+                "first-post",
+                &hash(&text),
+                &text,
+                "sometimes",
+                &c
+            )),
+            "push"
+        );
+    }
+
+    #[test]
+    fn given_moderation_flood_and_retention_then_the_cores_answers_pass_through() {
+        let c = config();
+        let d = value(&moderate(
+            &open_facts(),
+            &verified_key(),
+            &verified_key(),
+            Some(safe()),
+            Some(constructive()),
+            &c,
+        ));
+        assert_eq!(d["disposition"], json!("collected"));
+        let s = value(&flood_step(r#"{"on":false,"alert_sent":false}"#, 32.0, &c));
+        assert_eq!(
+            s,
+            json!({"state": {"on": true, "alert_sent": true}, "alert": true})
+        );
+        let r = |f: Value, today: f64| value(&retention(&f.to_string(), today, &c));
+        assert_eq!(
+            r(
+                json!({"disposition": "dropped", "featured": false, "arrived": 100}),
+                100.0
+            ),
+            json!("purge")
+        );
+        assert_eq!(
+            r(
+                json!({"disposition": "held", "featured": false, "arrived": 100}),
+                130.0
+            ),
+            json!("keep")
+        );
+        assert_eq!(
+            r(
+                json!({"disposition": "held", "featured": false, "arrived": 100}),
+                131.0
+            ),
+            json!("purge")
+        );
+        assert_eq!(
+            value(&duplicate_key_expired(NOW, NOW + 86_400.0, &c)),
+            json!(false)
+        );
+        assert_eq!(
+            value(&duplicate_key_expired(NOW, NOW + 86_401.0, &c)),
+            json!(true)
+        );
+        assert_eq!(value(&drop_count_expired(10.0, 18.0, &c)), json!(true));
+        let schema = value(&sorter_schema());
+        assert_eq!(schema["title"], json!("SorterSchema"));
+    }
+
+    #[test]
+    fn given_any_refusal_then_it_is_a_typed_value_never_a_thrown_string() {
+        let e = error(&check_post("not json"));
+        assert_eq!(e["type"], json!("Refused"));
+        assert!(e["detail"]["problems"][0]["path"].is_string());
+        assert!(e["detail"]["problems"][0]["rule"].is_string());
+        assert_eq!(
+            error(&oversized("no_such_entry", "x"))["type"],
+            json!("WireShape")
+        );
+    }
+}
