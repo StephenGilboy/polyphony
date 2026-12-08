@@ -54,7 +54,8 @@ describe("issues.mjs", () => {
     expect(calls[0]?.url).toMatch(/^https:\/\/api\.github\.test\/repos\/owner\/repo\/issues\?state=open/);
     const post = calls.find((c) => c.method === "POST");
     expect(post?.url).toBe("https://api.github.test/repos/owner/repo/issues");
-    expect((post?.body as { title: string }).title).toBe(titleFor(KEY, "voiceover"));
+    expect(post).toBeDefined();
+    expect((post?.body as { title: string } | undefined)?.title).toBe(titleFor(KEY, "voiceover"));
     for (const c of calls) {
       expect(c.auth).toBe("Bearer test-token");
       expect(c.url).not.toContain("test-token");
