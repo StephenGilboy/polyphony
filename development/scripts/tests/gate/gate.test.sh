@@ -1428,17 +1428,19 @@ scenario_offline_probe() { echo online; }' "$gt"
 }
 
 security_given_a_record_from_a_run_with_network_or_another_tree_when_the_offline_scenario_runs_then_the_full_proof_runs() {
-    local ws="$SCRATCH/offrec" out all
+    local ws="$SCRATCH/offrec" out all rec m
     offline_fixture "$ws"
     ws="$(cd "$ws" && pwd)"
-    all="$(cd "$ws" && development/scripts/check.real.sh --after-fetch --list | grep -vxE 'pins|suites' | sed 's/^/--only /' | tr '\n' ' ' | sed 's/ $//')"
+    rec="$(cd "$ws" && development/scripts/check.real.sh --after-fetch --list | grep -vxE 'pins|suites' | tr '\n' ' ')"
+    all="$(for m in $rec; do printf -- '--only %s ' "$m"; done)"
+    all="${all% }"
     given "GATE_IN_SUITES=1 and a forged record naming every step, in a run with network"
-    out="$(run_offline_scenario "$ws" online "$(tr -d '-' <<<"$all" | sed 's/only //g')" "$ws")" || { printf '%s\n' "$out" | sed 's/^/      | /'; fail "the scenario failed"; }
+    out="$(run_offline_scenario "$ws" online "$rec" "$ws")" || { printf '%s\n' "$out" | sed 's/^/      | /'; fail "the scenario failed"; }
     then_ "every later step runs again with no network, a11y included"
     [[ "$(cat "$SCRATCH/stub.log")" == "$all" ]] || fail "ran: $(cat "$SCRATCH/stub.log"), want: $all"
     grep -q -- '--only a11y' "$SCRATCH/stub.log" || fail "a11y was not run"
     given "no network, and a full record, but for another tree"
-    out="$(run_offline_scenario "$ws" offline "$(tr -d '-' <<<"$all" | sed 's/only //g')" /elsewhere)" || { printf '%s\n' "$out" | sed 's/^/      | /'; fail "the scenario failed"; }
+    out="$(run_offline_scenario "$ws" offline "$rec" /elsewhere)" || { printf '%s\n' "$out" | sed 's/^/      | /'; fail "the scenario failed"; }
     then_ "every later step but a11y runs again (a11y is left out with no network, and says so)"
     [[ "$(cat "$SCRATCH/stub.log")" == "${all/ --only a11y/}" ]] || fail "ran: $(cat "$SCRATCH/stub.log")"
     grep -q "a11y is left out" <<<"$out" || fail "a11y was left out silently"
