@@ -19,6 +19,7 @@
   "devDependencies": {
     "@cloudflare/vitest-plugin": "1.10.3",
     "@polyphony/counterpoint": "workspace:*",
+    "@polyphony/testkit": "workspace:*",
     "@types/node": "26.6.11",
     "json-schema-to-typescript": "16.0.0",
     "vitest": "5.1.2",

@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SplitIndex",
+  "description": "What the shell verifies: the key id, how many leading bytes of the text\nthe signature covers, and the 64 signature bytes.",
+  "type": "object",
+  "properties": {
+    "input_len": {
+      "description": "The signature covers the text's first `input_len` bytes (ASCII).",
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0
+    },
+    "kid": {
+      "description": "The key id the index names.",
+      "type": "string"
+    },
+    "signature": {
+      "description": "The Ed25519 signature.",
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "format": "uint8",
+        "maximum": 255,
+        "minimum": 0
+      }
+    }
+  },
+  "required": [
+    "kid",
+    "input_len",
+    "signature"
+  ]
+}

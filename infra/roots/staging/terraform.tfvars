@@ -1,7 +1,5 @@
-environment     = "staging"
-host            = "staging.stephengilboy.com"
-production_host = "stephengilboy.com"
-storage         = {}
+environment = "staging"
+storage     = {}
 
 # Access service tokens (INFRA-0005). Edited by
 # development/scripts/infra/access-rotate.sh through a PR, never by hand.

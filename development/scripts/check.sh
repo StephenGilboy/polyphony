@@ -14,13 +14,20 @@
 # Environment: GATE_BASE_SHA (base commit for the secret scan of branch
 # commits; CI passes it), CI (set by CI: a missing or shallow base fails),
 # GATE_A11Y_BASE (a pull request's base commit: the browsers and a11y steps
-# skip the browsers when no edge code or a11y plumbing changed, D-127).
+# skip the browsers when no edge code or a11y plumbing changed, D-127),
+# POLYPHONY_UPSTREAM_OWNER_NAMES and OWNER_NAME_CHECK_REQUIRED (the
+# owner-name step; CI passes both from check.yml).
+#
+# A step passes or fails. Only a step in SKIPPABLE_STEPS may instead report
+# that it was skipped (it exits 3): the run says so and the summary names
+# it. Exit 3 from any other step is a failure.
 #
 # The offline record (PLAT-0008): when this process starts with no network
 # (only loopback, and loopback still down, as in a fresh `unshare -rn`), each
 # non-network step that passes is added to GATE_OFFLINE_PASSED, exported with
 # GATE_OFFLINE_ROOT (this tree), so the suites' offline scenario need not run
-# it again. Inherited values are never trusted: both are cleared here.
+# it again. A skipped step is not added. Inherited values are never trusted:
+# both are cleared here.
 set -euo pipefail
 unset GATE_OFFLINE_PASSED GATE_OFFLINE_ROOT
 # A caller's CARGO_PROFILE_* could turn off debug assertions or overflow
@@ -33,9 +40,10 @@ cd "$ROOT"
 # shellcheck source=development/scripts/lib/tools.sh
 source "$ROOT/development/scripts/lib/tools.sh"
 
-STEPS=(pins fetch tools browsers backlog advisories fmt clippy test doc wasm32 edge-wasm edge-scripts edge-typecheck edge-gen edge-lint edge-test a11y workflows shellcheck infra secrets suites)
+STEPS=(pins fetch tools browsers backlog advisories fmt clippy test doc wasm32 edge-wasm edge-scripts edge-typecheck edge-gen edge-lint edge-test a11y workflows shellcheck infra secrets owner-name suites)
 FAST_SKIPS=(doc wasm32)
 NETWORK_STEPS=(fetch tools browsers)
+SKIPPABLE_STEPS=(owner-name)
 BIN="$ROOT/target/gate/bin"
 
 fast=0
@@ -553,6 +561,11 @@ step_secrets() {
     return "$bad"
 }
 
+# The upstream Owner's name stays out of crates/ and edge/ (PLAT-0006,
+# D-104): the name comes from the repository variable, never the repo.
+# Skipped (exit 3) when the variable is unset, unless the run requires it.
+step_owner_name() { node "$ROOT/development/scripts/owner-name-check.mjs" "$ROOT"; }
+
 # The suites (PLAT-0008): every development/scripts/tests/*/*.test.sh, and
 # each gate.test.sh scenario as its own unit, in parallel lanes
 # (lib/lanes.sh; GATE_LANES, GATE_UNIT_TIMEOUT). The units in SUITES_ALONE
@@ -693,6 +706,7 @@ PY
 net="$(gate_offline_probe)"
 
 failed=""
+skipped=()
 for s in "${selected[@]}"; do
     if contains "$s" "${NETWORK_STEPS[@]}"; then
         unset CARGO_NET_OFFLINE pnpm_config_offline
@@ -714,6 +728,9 @@ for s in "${selected[@]}"; do
             export GATE_OFFLINE_PASSED
             export GATE_OFFLINE_ROOT="$ROOT"
         fi
+    elif ((rc == 3)) && contains "$s" "${SKIPPABLE_STEPS[@]}"; then
+        echo "○ $s skipped ($((SECONDS - start))s)"
+        skipped+=("$s")
     else
         echo "✗ $s ($((SECONDS - start))s)"
         failed="$s"
@@ -725,4 +742,8 @@ if [[ -n "$failed" ]]; then
     echo "gate failed at: $failed"
     exit 1
 fi
-echo "gate passed (${#selected[@]} steps)"
+if ((${#skipped[@]} > 0)); then
+    echo "gate passed (${#selected[@]} steps, skipped: ${skipped[*]})"
+else
+    echo "gate passed (${#selected[@]} steps)"
+fi

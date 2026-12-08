@@ -14,7 +14,10 @@
 # Environment: TF_VAR_state_passphrase, TF_VAR_account_id, TF_VAR_zone_id
 # (staging, production), AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY,
 # AWS_ENDPOINT_URL_S3 (the root's R2 state credential and endpoint),
-# CLOUDFLARE_API_TOKEN.
+# CLOUDFLARE_API_TOKEN, and for staging and production the deploy config's
+# POLYPHONY_STAGING_HOST, POLYPHONY_STAGING_ZONE, POLYPHONY_PRODUCTION_HOST
+# and POLYPHONY_PRODUCTION_ZONE, which become TF_VAR_host and
+# TF_VAR_production_host (PLAT-0006; a preset TF_VAR_host is refused).
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
@@ -40,6 +43,7 @@ while (($# > 0)); do
 done
 
 infra_require_env "$root" || exit 1
+infra_deploy_hosts "$root" || exit 1
 infra_tofu_env "$REPO" || exit 1
 w="$(infra_workdir "$REPO" "$root")"
 trap 'rm -rf "$w"' EXIT
