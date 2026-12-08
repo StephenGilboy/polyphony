@@ -21,6 +21,19 @@ come from the JSON Schemas: never edit them, run `pnpm run gen`.
 - **`verifyClaims`** returns claims only when Web Crypto verified the
   signature with the key the kid names and every Counterpoint check after
   it passed. **`authorizeCall`** accepts only what `verifyClaims` returned.
+- **Access policy** (CTR-0005): `publicScopes`, `chatModelScopes`,
+  `grantableScopes`, `grantScopes`, `checkHeldScopes`, `isOwner`,
+  `splitScopeRequest`, `normaliseEmail` and `subjectIdFromDigest`. A
+  Subject is a SubjectId or `chat`; `owner` is the configured Owner's
+  SubjectId, or `undefined` when none is configured (an empty or malformed
+  value is refused, never read as "no Owner"). The Subject pepper stays in
+  Web Crypto: hash the normalised email there and pass the 32-byte digest.
+  Mail, store and derive from the normalised email only (D-197).
+- **Call contexts:** `claimsForCall` takes a token's context, whose
+  `subject` is always a SubjectId (`chat` is refused). The public chat uses
+  `chatClaimsForCall`, whose context has no subject and holds Public Scopes
+  only. A Tool behind a missing non-Public Scope answers `UnknownTool`
+  (D-196).
 - Errors are a union on `type`: Counterpoint's own, plus `MalformedInput`
   (input that can't reach Rust unchanged, such as a lone surrogate) and
   `Internal` (a WASM failure: the module is reset and the next call

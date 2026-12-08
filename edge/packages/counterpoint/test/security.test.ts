@@ -167,7 +167,7 @@ describe("security: VerifiedClaims that verifyClaims didn't return", () => {
     expect(Object.isFrozen(verified)).toBe(true);
     expect(Object.isFrozen(verified.claims)).toBe(true);
     expect(value(authorizeCall(manifest, "echo.say", verified))).toBeNull();
-    expect(errorOf(authorizeCall(manifest, "echo.write", verified))).toEqual({ type: "ScopeNotGranted", detail: "echo:write" });
+    expect(errorOf(authorizeCall(manifest, "echo.write", verified))).toEqual({ type: "UnknownTool", detail: "echo.write" });
     expect(errorOf(authorizeCall(manifest, "tonic.ask", verified))).toEqual({ type: "UnknownTool", detail: "tonic.ask" });
   });
 });
@@ -248,7 +248,7 @@ describe("security: an attacker who holds a key set, manifest or signer the pack
       expect(errorOf(authorizeCall(fake, "echo.write", verified)).type).toBe("MalformedInput");
     }
     overwrite(manifest, loose);
-    expect(errorOf(authorizeCall(manifest, "echo.write", verified))).toEqual({ type: "ScopeNotGranted", detail: "echo:write" });
+    expect(errorOf(authorizeCall(manifest, "echo.write", verified))).toEqual({ type: "UnknownTool", detail: "echo.write" });
     expect(value(authorizeCall(loose, "echo.write", verified))).toBeNull();
   });
 
