@@ -727,6 +727,96 @@
         "type",
         "detail"
       ]
+    },
+    {
+      "description": "An email address is not one Counterpoint accepts (D-197). Holds our\nown reason only, never the address.",
+      "type": "object",
+      "properties": {
+        "detail": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "InvalidEmail"
+        }
+      },
+      "required": [
+        "type",
+        "detail"
+      ]
+    },
+    {
+      "description": "An email address, as typed, is longer than `MAX_EMAIL_BYTES`.",
+      "type": "object",
+      "properties": {
+        "detail": {
+          "type": "object",
+          "properties": {
+            "len": {
+              "description": "The input's length in bytes.",
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "len"
+          ]
+        },
+        "type": {
+          "type": "string",
+          "const": "EmailTooLong"
+        }
+      },
+      "required": [
+        "type",
+        "detail"
+      ]
+    },
+    {
+      "description": "A scope request is longer than `MAX_SCOPE_REQUEST_BYTES`.",
+      "type": "object",
+      "properties": {
+        "detail": {
+          "type": "object",
+          "properties": {
+            "len": {
+              "description": "The request's length in bytes.",
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "len"
+          ]
+        },
+        "type": {
+          "type": "string",
+          "const": "ScopeRequestTooLarge"
+        }
+      },
+      "required": [
+        "type",
+        "detail"
+      ]
+    },
+    {
+      "description": "Held Scopes include one the Subject may not be granted (the first\nsuch Scope, in ascending order).",
+      "type": "object",
+      "properties": {
+        "detail": {
+          "$ref": "#/$defs/Scope"
+        },
+        "type": {
+          "type": "string",
+          "const": "ScopesNotGrantable"
+        }
+      },
+      "required": [
+        "type",
+        "detail"
+      ]
     }
   ],
   "$defs": {

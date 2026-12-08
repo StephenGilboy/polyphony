@@ -3,9 +3,12 @@
 //! The Contract context's vocabulary as types that cannot hold an invalid
 //! value: Motif ids, Tool names, Scopes and Scope sets, Tool manifests, Tool
 //! results, the Contract version, signed Scope claims, and the Gateway's call
-//! rules (binding names, Bound Motifs, routing, claims for a call, last-used).
+//! rules (binding names, Bound Motifs, routing, claims for a call, last-used),
+//! and the access policy (Public and Private Scopes, the Owner, scope
+//! requests, email normalisation and the chat Subject).
 //! Every function is pure: no IO, no clock, no randomness. Nothing is
-//! normalised: a look-alike name is refused, never quietly fixed.
+//! normalised: a look-alike name is refused, never quietly fixed. The one
+//! exception is an email address, trimmed and ASCII lower-cased (D-197).
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
@@ -14,6 +17,7 @@ mod claims;
 mod error;
 mod ids;
 mod manifest;
+mod policy;
 pub mod refused;
 mod result;
 mod scope;
@@ -27,9 +31,15 @@ pub use calls::{
 };
 pub use claims::{ClaimsFields, Issuer, MAX_SIGNED_CLAIMS_BYTES, ScopeClaims, UnixSeconds};
 pub use error::{CounterpointError, JsonErrorCategory, MAX_ECHO_CHARS};
-pub use ids::{GrantId, KeyId, MotifId, RequestId, SubjectId, ToolName};
+pub use ids::{GrantId, KeyId, MotifId, RequestId, Subject, SubjectId, ToolName};
 pub use manifest::{
     MAX_DESCRIPTION_CHARS, MAX_MANIFEST_BYTES, MAX_SCHEMA_DEPTH, ToolManifest, ToolSpec,
+};
+pub use policy::{
+    Effect, MAX_EMAIL_BYTES, MAX_SCOPE_REQUEST_BYTES, NormalisedEmail, OAUTH_LEVEL_TOKENS,
+    OwnerSubject, Reach, SCOPE_POLICY, ScopeRequest, check_held_scopes, grant_scopes,
+    grantable_scopes, is_owner, normalise_email, scope_policy, split_scope_request,
+    subject_from_digest,
 };
 pub use result::{Content, ToolErrorCode, ToolResult};
 pub use scope::{Scope, ScopeSet, Verb};
