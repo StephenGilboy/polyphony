@@ -193,7 +193,7 @@ security_given_an_email_an_account_id_or_a_dashboard_url_with_an_id_when_the_gat
 
 security_given_a_money_figure_or_a_bare_limit_figure_in_prose_when_the_gate_runs_then_it_fails() {
     local d text
-    for text in 'Spend stays under $50 a day.' 'Spend stays under 50 USD a day.' 'The cap is 1,000 requests.' 'The cap is 5k requests.' 'The limit is 300 per hour.' 'At most 3 Messages.'; do
+    for text in $'Spend stays under $50 a day.' 'Spend stays under 50 USD a day.' 'The cap is 1,000 requests.' 'The cap is 5k requests.' 'The limit is 300 per hour.' 'At most 3 Messages.'; do
         given "the prose \"$text\""
         d="$(base_tree "num-$RANDOM")"
         put_contain "$d" "$text"
@@ -381,7 +381,7 @@ given_a_runbook_names_a_command_or_script_when_the_gate_runs_then_it_exists_or_i
 
     given "a missing script named in prose"
     d="$(base_tree cmd-missing)"
-    put_contain "$d" 'Run `development/scripts/gone.sh`.'
+    put_contain "$d" $'Run `development/scripts/gone.sh`.'
     then_ "it fails naming the path"
     expect_finding "$d" "^$PAGE:13: command: .*development/scripts/gone.sh"
 
@@ -406,7 +406,7 @@ given_a_planned_marker_when_its_story_has_merged_or_is_wrong_then_the_gate_refus
     local d
     given "a marker whose story has PR notes (it merged, or is finishing)"
     d="$(base_tree mk-merged)"
-    put_contain "$d" 'Follow `development/runbooks/lockdown.md` (planned: ABC-0001).'
+    put_contain "$d" $'Follow `development/runbooks/lockdown.md` (planned: ABC-0001).'
     printf '## What was built\n' >"$d/development/backlog/pr-notes/ABC-0001.md"
     when "the gate runs the runbook check"
     then_ "the marker is refused, so that story must finish the page"
@@ -414,18 +414,18 @@ given_a_planned_marker_when_its_story_has_merged_or_is_wrong_then_the_gate_refus
 
     given "a marker on a path that now exists"
     d="$(base_tree mk-stale)"
-    put_contain "$d" 'Follow `development/runbooks/lockdown.md` (planned: ABC-0001).'
+    put_contain "$d" $'Follow `development/runbooks/lockdown.md` (planned: ABC-0001).'
     printf '# Lockdown\n' >"$d/development/runbooks/lockdown.md"
     expect_finding "$d" "^$PAGE:13: marker: .*exists"
 
     given "a marker naming a story that doesn't exist"
     d="$(base_tree mk-unknown)"
-    put_contain "$d" 'Follow `development/runbooks/lockdown.md` (planned: ZZZ-0009).'
+    put_contain "$d" $'Follow `development/runbooks/lockdown.md` (planned: ZZZ-0009).'
     expect_finding "$d" "^$PAGE:13: marker: .*ZZZ-0009"
 
     given "a marker naming a story whose paths don't cover the page"
     d="$(base_tree mk-paths)"
-    put_contain "$d" 'Follow `development/runbooks/lockdown.md` (planned: XYZ-0002).'
+    put_contain "$d" $'Follow `development/runbooks/lockdown.md` (planned: XYZ-0002).'
     expect_finding "$d" "^$PAGE:13: marker: .*XYZ-0002.*paths"
 }
 
@@ -485,7 +485,7 @@ given_the_committed_runbooks_when_the_gate_runs_then_they_pass_and_a_broken_one_
     ws="$SCRATCH/repo"
     mkdir -p "$ws"
     (cd "$ROOT" && git ls-files -z | tar --null --ignore-failed-read -T - -cf - 2>/dev/null) | tar -xf - -C "$ws"
-    printf '\nRun `development/scripts/gone.sh`.\n' >>"$ws/$INC/model-cost-spike.md"
+    printf $'\nRun `development/scripts/gone.sh`.\n' >>"$ws/$INC/model-cost-spike.md"
     when "check.sh runs its backlog step"
     out="$(cd "$ws" && development/scripts/check.sh --only backlog 2>&1)" && fail "the backlog step passed" || true
     then_ "the step fails on the runbook finding"
