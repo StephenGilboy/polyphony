@@ -1,0 +1,285 @@
+{
+  "index": {
+    "environment": "staging",
+    "generation": 3,
+    "posts": [
+      {
+        "slug": "first-post",
+        "version": "996d1d5ac53c336d80cd56c535c4d8b50a90d7d4d8f67e329b281e50e7d28709",
+        "revision": 2,
+        "feed_revision": 2,
+        "feed_at": "2027-01-02T09:30:00Z"
+      },
+      {
+        "slug": "second-post",
+        "version": "da779febe5121df3cd94b4dd284157fcb31a45b41157e0ed69b035180cb3d60f",
+        "revision": 1,
+        "feed_revision": 1,
+        "feed_at": "2027-01-02T09:30:00Z"
+      }
+    ],
+    "unpublished": []
+  },
+  "post": {
+    "slug": "first-post",
+    "title": "A first post",
+    "summary": "What this site is for.",
+    "tags": [
+      "writing"
+    ],
+    "published": "2027-01-01T10:00:00Z",
+    "updated": "2027-01-02T09:30:00Z",
+    "revision": 2,
+    "blocks": [
+      {
+        "kind": "text",
+        "text": {
+          "nodes": [
+            {
+              "kind": "paragraph",
+              "content": [
+                {
+                  "kind": "text",
+                  "text": "Some "
+                },
+                {
+                  "kind": "emphasis",
+                  "content": [
+                    {
+                      "kind": "text",
+                      "text": "plain"
+                    }
+                  ]
+                },
+                {
+                  "kind": "text",
+                  "text": " words."
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "kind": "prompt",
+        "id": "what_next",
+        "question": "What should the next post be about?"
+      },
+      {
+        "kind": "poll",
+        "id": "favourite",
+        "question": "Which part was most useful?",
+        "choices": [
+          {
+            "id": "intro",
+            "label": "The introduction"
+          },
+          {
+            "id": "code",
+            "label": "The code"
+          }
+        ]
+      }
+    ]
+  },
+  "accepted": {
+    "response": {
+      "post": "first-post",
+      "kind": "thought",
+      "text": "Hi.",
+      "consent": {
+        "consent": "yes",
+        "confirmation": "chat_send_card"
+      }
+    },
+    "duplicate_key": "507bac706f3af367484f74fc7eb937ab5e75b68a92d1dc26300beae46403e67f",
+    "sender_key": "v1:chat:SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSA",
+    "ip_key": "v1:ip:IIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIA"
+  },
+  "runModels": true,
+  "decision": {
+    "disposition": "collected",
+    "reason": "constructive",
+    "mute": false,
+    "summary": "A reader writes about the post."
+  },
+  "query": {
+    "range": {
+      "above": 0,
+      "below": null
+    },
+    "limit": 3,
+    "restarted": true
+  },
+  "page": {
+    "body": {
+      "items": [
+        {
+          "item": {
+            "kind": "note",
+            "id": "n4"
+          },
+          "feed_at": "2023-11-14T22:13:24Z"
+        },
+        {
+          "item": {
+            "kind": "note",
+            "id": "n3"
+          },
+          "feed_at": "2023-11-14T22:13:23Z"
+        },
+        {
+          "item": {
+            "kind": "note",
+            "id": "n2"
+          },
+          "feed_at": "2023-11-14T22:13:22Z"
+        }
+      ],
+      "cursor": "AQECazIAAAAAAAAABAAAAAAAa0nSAGR8w3l9VE4W8Q6G5UQk-oZDQoRNxQHLeNRu0QgFg2XT"
+    },
+    "licence": {
+      "name": "Example Licence 1.0",
+      "url": "https://licence.example.org/1.0",
+      "notice": "Free to read and share; other uses need the Owner's permission.",
+      "requests": "Ask your agent to get in touch; reason: licence request."
+    },
+    "about": "Example Site (fugue-synthetic-test-fixture-FUG-0002), whose source code is public.",
+    "source": "https://code.example.com/example-site"
+  },
+  "append": [
+    {
+      "seq": 1,
+      "feed_time": 1798882200,
+      "item": {
+        "kind": "post",
+        "slug": "second-post",
+        "feed_revision": 1,
+        "generation": 3
+      }
+    },
+    {
+      "seq": 2,
+      "feed_time": 1799999990,
+      "item": {
+        "kind": "note",
+        "id": "n1"
+      }
+    }
+  ],
+  "publicPost": {
+    "body": {
+      "slug": "first-post",
+      "title": "A first post",
+      "summary": "What this site is for.",
+      "tags": [
+        "writing"
+      ],
+      "published": "2027-01-01T10:00:00Z",
+      "updated": "2027-01-02T09:30:00Z",
+      "revision": 2,
+      "blocks": [
+        {
+          "kind": "text",
+          "text": {
+            "nodes": [
+              {
+                "kind": "paragraph",
+                "content": [
+                  {
+                    "kind": "text",
+                    "text": "Some "
+                  },
+                  {
+                    "kind": "emphasis",
+                    "content": [
+                      {
+                        "kind": "text",
+                        "text": "plain"
+                      }
+                    ]
+                  },
+                  {
+                    "kind": "text",
+                    "text": " words."
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "kind": "prompt",
+          "id": "what_next",
+          "question": "What should the next post be about?"
+        },
+        {
+          "kind": "poll",
+          "id": "favourite",
+          "question": "Which part was most useful?",
+          "choices": [
+            {
+              "id": "intro",
+              "label": "The introduction"
+            },
+            {
+              "id": "code",
+              "label": "The code"
+            }
+          ]
+        }
+      ],
+      "featured": [
+        {
+          "name": "a reader",
+          "kind": "thought",
+          "text": "A useful thought.",
+          "words": "A reader's words, shown with their consent; they keep their rights in them"
+        }
+      ]
+    },
+    "licence": {
+      "name": "Example Licence 1.0",
+      "url": "https://licence.example.org/1.0",
+      "notice": "Free to read and share; other uses need the Owner's permission.",
+      "requests": "Ask your agent to get in touch; reason: licence request."
+    },
+    "about": "Example Site (fugue-synthetic-test-fixture-FUG-0002), whose source code is public.",
+    "source": "https://code.example.com/example-site"
+  },
+  "markdown": [
+    [
+      {
+        "block": 0,
+        "markdown": "Some *plain* words."
+      }
+    ],
+    "Short *and* sweet."
+  ],
+  "indexEntry": {
+    "slug": "first-post",
+    "version": "996d1d5ac53c336d80cd56c535c4d8b50a90d7d4d8f67e329b281e50e7d28709",
+    "revision": 2,
+    "feed_revision": 2,
+    "feed_at": "2027-01-02T09:30:00Z"
+  },
+  "generations": [
+    4,
+    1
+  ],
+  "error": {
+    "ok": false,
+    "error": {
+      "type": "Refused",
+      "detail": {
+        "problems": [
+          {
+            "path": "$",
+            "rule": "malformed_json",
+            "sample": "line 1 column 1"
+          }
+        ]
+      }
+    }
+  }
+}
