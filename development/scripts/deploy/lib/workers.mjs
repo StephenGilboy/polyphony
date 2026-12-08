@@ -36,10 +36,12 @@ function namesIn(file, list, all) {
  * skip each Worker on the held list (development/scripts/deploy/held.json),
  * one whose storage or secrets don't exist yet (Fugue, until FU-360). A
  * listed name that isn't a Worker, a malformed list or a name on both lists
- * is refused, so a typo can't let a Worker through. Returns
+ * is refused, so a typo can't let a Worker through. Both lists are
+ * required: a caller that forgets the held list is refused, never treated
+ * as holding nothing. Returns
  * { components, stagingOnly, held } (the last two: the ones skipped).
  */
-export function componentsFor(env, all, list, heldList = { workers: [] }) {
+export function componentsFor(env, all, list, heldList) {
   const stagingOnly = namesIn("staging-only.json", list, all);
   const held = namesIn("held.json", heldList, all);
   const both = held.filter((n) => stagingOnly.includes(n));

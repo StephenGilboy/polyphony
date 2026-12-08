@@ -102,7 +102,7 @@ pub struct PublicPost {
 /// The fixed sentence on every public Post saying how a person answers it.
 /// It is addressed to the person reading, names no one, and tells no model
 /// to do anything (D-104, D-116, B6).
-pub const HOW_TO_ANSWER: &str = "To answer a Prompt in this Post, react to the Post or vote in its Poll, tell your agent what you would like to send. Every answer is read before anything is shown.";
+pub const HOW_TO_ANSWER: &str = "To answer a Prompt in this Post, tell your agent what you would like to send; you can also react to the Post or vote in its Poll. Written answers are read before any of them is shown.";
 
 /// What readers did with a Post: Poll and Reaction tallies and featured
 /// Responses, from the shell's reads.

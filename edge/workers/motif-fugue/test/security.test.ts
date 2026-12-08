@@ -237,7 +237,7 @@ describe("security: a Post whose Text says to call a Tool", () => {
     expect(b.about).toBe(CONFIG.frame.about);
     expect(b.licence).toEqual(CONFIG.frame.licence);
     expect(b.body.how_to_answer).toBe(
-      "To answer a Prompt in this Post, react to the Post or vote in its Poll, tell your agent what you would like to send. Every answer is read before anything is shown.",
+      "To answer a Prompt in this Post, tell your agent what you would like to send; you can also react to the Post or vote in its Poll. Written answers are read before any of them is shown.",
     );
   });
 });

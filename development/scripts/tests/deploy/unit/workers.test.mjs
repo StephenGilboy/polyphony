@@ -124,15 +124,17 @@ test("given edge/workers, the components are the directories holding a wrangler.
 test("given a staging-only Worker, staging gets every Worker and production skips it", () => {
   const all = ["cadence", "motif-echo"];
   const list = { workers: ["motif-echo"] };
-  assert.deepEqual(componentsFor("staging", all, list), { components: all, stagingOnly: [], held: [] });
-  assert.deepEqual(componentsFor("production", all, list), { components: ["cadence"], stagingOnly: ["motif-echo"], held: [] });
+  const none = { workers: [] };
+  assert.deepEqual(componentsFor("staging", all, list, none), { components: all, stagingOnly: [], held: [] });
+  assert.deepEqual(componentsFor("production", all, list, none), { components: ["cadence"], stagingOnly: ["motif-echo"], held: [] });
 });
 
 test("security: given a staging-only name that isn't a Worker, or a malformed list, it refuses", () => {
-  assert.throws(() => componentsFor("production", ["motif-echo"], { workers: ["motif-ehco"] }), /not a Worker under edge\/workers\/: motif-ehco/);
-  assert.throws(() => componentsFor("staging", ["motif-echo"], { workers: ["motif-ehco"] }), /motif-ehco/);
-  assert.throws(() => componentsFor("production", ["motif-echo"], {}), /expected/);
-  assert.throws(() => componentsFor("production", ["motif-echo"], { workers: [1] }), /expected/);
+  const none = { workers: [] };
+  assert.throws(() => componentsFor("production", ["motif-echo"], { workers: ["motif-ehco"] }, none), /not a Worker under edge\/workers\/: motif-ehco/);
+  assert.throws(() => componentsFor("staging", ["motif-echo"], { workers: ["motif-ehco"] }, none), /motif-ehco/);
+  assert.throws(() => componentsFor("production", ["motif-echo"], {}, none), /expected/);
+  assert.throws(() => componentsFor("production", ["motif-echo"], { workers: [1] }, none), /expected/);
 });
 
 test("given the repo, Echo deploys to staging and never to production (FU-330)", () => {
@@ -158,6 +160,8 @@ test("security: given a held name that isn't a Worker, a malformed held list, or
   for (const env of ["staging", "production"]) {
     assert.throws(() => componentsFor(env, all, list, { workers: ["motif-fuge"] }), /held\.json: not a Worker under edge\/workers\/: motif-fuge/);
     assert.throws(() => componentsFor(env, all, list, {}), /held\.json: expected/);
+    // A caller that forgets the held list is refused, never treated as holding nothing.
+    assert.throws(() => componentsFor(env, all, list), /held\.json: expected/);
     assert.throws(() => componentsFor(env, all, list, { workers: "motif-fugue" }), /held\.json: expected/);
     assert.throws(() => componentsFor(env, all, list, { workers: ["motif-echo"] }), /both name: motif-echo/);
   }

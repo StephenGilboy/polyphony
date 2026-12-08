@@ -18,6 +18,9 @@ import {
 } from "@polyphony/fugue";
 import { reasonOf } from "../domain/tools.ts";
 
+/** The most rows each of fugue.read's answer reads may hold (the package's `limits().items.public_post`). */
+export type AnswerCeilings = { readonly featured: number; readonly reactions: number; readonly polls: number };
+
 // The parts of workerd's D1 and R2 bindings Fugue uses, declared here
 // rather than pulling in @cloudflare/workers-types.
 export interface D1PreparedStatement {
@@ -143,25 +146,38 @@ export class FugueStore {
 
   // ------------------------------------------------------------ fugue.read
 
-  /** The Reaction and Poll counts and the featured rows for the Post `slug`, at most `featuredCeiling + 1` rows. */
-  async answers(slug: string, featuredCeiling: number): Promise<{
+  /**
+   * The Reaction and Poll counts and the featured rows for the Post `slug`.
+   * Each read takes at most one row more than its ceiling (from the
+   * package's `limits().items.public_post`), so nothing is ever cut short:
+   * more featured rows than the ceiling are refused by the package, and more
+   * grouped counts than a ceiling give `overCeiling`, on which fugue.read
+   * answers no Post.
+   */
+  async answers(slug: string, ceilings: AnswerCeilings): Promise<{
     polls: Record<string, { verified: Record<string, number>; web: Record<string, number> }>;
     reactions: { verified: Record<string, number>; web: Record<string, number> };
     featured: string[];
+    overCeiling: boolean;
   }> {
     const [reactions, votes, featured] = await this.db.batch([
-      this.db.prepare("SELECT verified, reaction, COUNT(*) AS n FROM reactions WHERE post = ?1 GROUP BY verified, reaction ORDER BY reaction LIMIT 10000").bind(slug),
       this.db
-        .prepare("SELECT poll, verified, choice, COUNT(*) AS n FROM votes WHERE post = ?1 GROUP BY poll, verified, choice ORDER BY poll, choice LIMIT 10000")
-        .bind(slug),
-      this.db.prepare("SELECT row FROM responses WHERE post = ?1 AND featured = 1 ORDER BY arrived, id LIMIT ?2").bind(slug, featuredCeiling + 1),
+        .prepare("SELECT verified, reaction, COUNT(*) AS n FROM reactions WHERE post = ?1 GROUP BY verified, reaction ORDER BY reaction LIMIT ?2")
+        .bind(slug, ceilings.reactions + 1),
+      this.db
+        .prepare("SELECT poll, verified, choice, COUNT(*) AS n FROM votes WHERE post = ?1 GROUP BY poll, verified, choice ORDER BY poll, choice LIMIT ?2")
+        .bind(slug, ceilings.polls + 1),
+      this.db.prepare("SELECT row FROM responses WHERE post = ?1 AND featured = 1 ORDER BY arrived, id LIMIT ?2").bind(slug, ceilings.featured + 1),
     ]);
     const tally = () => ({ verified: {} as Record<string, number>, web: {} as Record<string, number> });
-    const out = { polls: {} as Record<string, ReturnType<typeof tally>>, reactions: tally(), featured: [] as string[] };
-    for (const r of rowsOf<{ verified: number; reaction: string; n: number }>(reactions)) {
+    const reactionRows = rowsOf<{ verified: number; reaction: string; n: number }>(reactions);
+    const voteRows = rowsOf<{ poll: string; verified: number; choice: string; n: number }>(votes);
+    const overCeiling = reactionRows.length > ceilings.reactions || voteRows.length > ceilings.polls;
+    const out = { polls: {} as Record<string, ReturnType<typeof tally>>, reactions: tally(), featured: [] as string[], overCeiling };
+    for (const r of reactionRows) {
       out.reactions[r.verified === 1 ? "verified" : "web"][r.reaction] = r.n;
     }
-    for (const r of rowsOf<{ poll: string; verified: number; choice: string; n: number }>(votes)) {
+    for (const r of voteRows) {
       const poll = (out.polls[r.poll] ??= tally());
       poll[r.verified === 1 ? "verified" : "web"][r.choice] = r.n;
     }

@@ -828,6 +828,14 @@ mod acceptance {
         assert_eq!(v["body"]["how_to_answer"], json!(HOW_TO_ANSWER));
         assert!(!HOW_TO_ANSWER.contains("Example Owner"));
         assert!(!HOW_TO_ANSWER.to_lowercase().contains("model"));
+        // Reaction and Poll counts are shown unread; only written answers
+        // (Responses) are read before any is shown (D-113, D-115).
+        assert_eq!(
+            HOW_TO_ANSWER,
+            "To answer a Prompt in this Post, tell your agent what you would like to send; \
+             you can also react to the Post or vote in its Poll. \
+             Written answers are read before any of them is shown."
+        );
     }
 }
 

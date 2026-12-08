@@ -6,6 +6,7 @@ import {
   POSTS,
   body,
   call,
+  callLogged,
   count,
   fugueWith,
   indexJson,
@@ -96,6 +97,20 @@ describe("acceptance: a newly signed index with a changed Post version", () => {
     expect(await search("apricot")).toEqual([]);
     expect(await settle("damson")).toEqual(["post:alpha-post"]);
     expect(await search("apricot")).toEqual([]);
+  });
+});
+
+describe("security: a found Post whose stored text no longer hashes to the served index (change 13)", () => {
+  it("answers unavailable, never the hit or a partial page, the log naming hash_mismatch; restored, it is found again", async () => {
+    const text = postText("alpha-post", 1, "Medlar words.");
+    await publish(1, [{ text, slug: "alpha-post", revision: 1 }]);
+    expect(await settle("medlar")).toEqual(["post:alpha-post"]);
+    await POSTS.put(`posts/${await sha256(text)}`, postText("alpha-post", 1, "Medlar words, changed in storage."));
+    const { result, line } = await callLogged(motif, "fugue.search", { words: "medlar" });
+    expect(result).toEqual({ kind: "err", code: "unavailable", message: "unavailable" });
+    expect(line["reason"]).toBe("refused:hash_mismatch");
+    await putPost(text);
+    expect(await search("medlar")).toEqual(["post:alpha-post"]);
   });
 });
 

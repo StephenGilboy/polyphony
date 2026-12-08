@@ -25,6 +25,7 @@ import {
 import type { Served } from "../domain/config.ts";
 import {
   type Counts,
+  INTERNAL,
   type ToolOutcome,
   UNAVAILABLE,
   isStale,
@@ -88,8 +89,11 @@ export async function read(ctx: ToolContext, slug: string): Promise<ToolOutcome>
   if (version === undefined) return missing("not-listed");
   const text = await ctx.store.postText(version);
   if (text === undefined) return missing("version-missing");
-  const ceiling = limits().items.public_post?.["answers.featured"] ?? 0;
-  const answers = await ctx.store.answers(slug, ceiling);
+  const items = limits().items.public_post;
+  const ceilings = { featured: items?.["answers.featured"] ?? 0, reactions: items?.["answers.reactions"] ?? 0, polls: items?.["answers.polls"] ?? 0 };
+  const { overCeiling, ...answers } = await ctx.store.answers(slug, ceilings);
+  // More grouped counts than the core can take: no Post, never a tally cut short.
+  if (overCeiling) return outcome(INTERNAL, "tallies-over-ceiling", counts());
   const a = readAnswer(publicPost(index.index, slug, text, answers, ctx.config), notFound(ctx.config));
   return outcome(a.result, a.reason ?? floorNote(index), counts({ items: a.result.kind === "ok" ? 1 : 0 }));
 }

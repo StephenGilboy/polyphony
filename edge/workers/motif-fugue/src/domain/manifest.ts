@@ -18,10 +18,10 @@ export function fugueManifest(contract: string): ToolManifest {
       {
         name: TOOL_LATEST,
         description:
-          "The newest published Posts and Notes, newest first, with a cursor for the next page. Pass the cursor from the last answer to read on; without one, the first page.",
+          "The newest published Posts and Notes, newest first, with a cursor. Pass the cursor next time to get only what is new since; without one, the newest page.",
         input_schema: {
           type: "object",
-          properties: { cursor: { type: "string", description: "The cursor from the last page, if reading on." } },
+          properties: { cursor: { type: "string", description: "The cursor from the last answer, to get only newer items." } },
           additionalProperties: false,
         },
         required_scope: "fugue:read",

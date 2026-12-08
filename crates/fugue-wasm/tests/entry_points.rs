@@ -1449,6 +1449,14 @@ mod acceptance {
             l["items"]["public_post"]["answers.featured"],
             json!(WIRE_FEATURED_ROWS)
         );
+        assert_eq!(
+            l["items"]["public_post"]["answers.reactions"],
+            json!(2 * MAX_COUNT_KEYS)
+        );
+        assert_eq!(
+            l["items"]["public_post"]["answers.polls"],
+            json!(MAX_INTERACTIVE_BLOCKS * 2 * MAX_COUNT_KEYS)
+        );
         assert_eq!(l["items"]["feed_append"]["logged"], json!(MAX_INDEX_POSTS));
         assert_eq!(
             l["missing_over_cap"]["moderate"],

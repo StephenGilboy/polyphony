@@ -154,7 +154,11 @@ Every string is checked before it is copied into WASM, against the cap
 before it is stringified. Over a cap, the answer is the core's own error,
 or a path-only `TooLarge`. Over the featured-row ceiling, `publicPost` and
 `featuredList` refuse with `TooLarge` and return nothing: no row is dropped
-or picked. Request text goes in unchanged, never parsed and re-stringified.
+or picked. `limits().items.public_post` also lists `answers.reactions` and
+`answers.polls`: the most grouped Reaction and Poll counts the core can
+take. A shell reads one row more than each and, if it gets it, shows no
+Post, so a tally is never cut short.
+Request text goes in unchanged, never parsed and re-stringified.
 
 Handles are frozen plain objects whose state sits in module-private
 `WeakMap`s: a copy, spread, `Object.create` or `Proxy` of one is refused.
