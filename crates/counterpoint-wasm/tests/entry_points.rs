@@ -9,13 +9,13 @@
 mod entry_points {
     use counterpoint::{
         CONTRACT_VERSION, KeyId, MAX_EMAIL_BYTES, MAX_MANIFEST_BYTES, MAX_SCOPE_REQUEST_BYTES,
-        MAX_SIGNED_CLAIMS_BYTES, ScopeClaims, SigningKey, sign,
+        MAX_SIGNED_CLAIMS_BYTES, MAX_UI_RESOURCE_BYTES, ScopeClaims, SigningKey, sign,
     };
     use counterpoint_wasm::{
-        Bound, Keys, Manifest, assemble, chat_model_scopes, check_held_scopes, grant_scopes,
-        grantable_scopes, is_owner, last_used_due, limits, motif_for_binding, normalise_email,
-        public_scopes, signing_input, split, split_scope_request, subject_id_from_digest,
-        visible_tools,
+        Bound, Keys, Manifest, assemble, chat_model_scopes, check_held_scopes, check_ui_resource,
+        grant_scopes, grantable_scopes, is_owner, last_used_due, limits, motif_for_binding,
+        normalise_email, public_scopes, resolve_view, signing_input, split, split_scope_request,
+        subject_id_from_digest, view_digest, visible_tools,
     };
     use proptest::prelude::*;
     use serde_json::{Value, json};
@@ -144,6 +144,11 @@ mod entry_points {
                 normalise_email(&s),
                 subject_id_from_digest(s.as_bytes()),
                 is_owner(&s, Some(s.clone())),
+                check_ui_resource(&s, &s, &s),
+                check_ui_resource(&s, &echo_manifest(), &s),
+                resolve_view(vec![s.clone()], &s, &s),
+                resolve_view(vec![echo_manifest()], "echo:read", &s),
+                view_digest(&s),
             ];
             for answer in answers {
                 let v: Value = serde_json::from_str(&answer).unwrap();
@@ -417,6 +422,7 @@ mod entry_points {
                 "max_signed_claims_bytes": MAX_SIGNED_CLAIMS_BYTES,
                 "max_email_bytes": MAX_EMAIL_BYTES,
                 "max_scope_request_bytes": MAX_SCOPE_REQUEST_BYTES,
+                "max_ui_resource_bytes": MAX_UI_RESOURCE_BYTES,
                 "contract_version": CONTRACT_VERSION.to_string(),
             })
         );
