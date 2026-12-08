@@ -17,7 +17,8 @@
 #       A unit fails if it exits non-zero, is killed, has no result, runs
 #       past GATE_UNIT_TIMEOUT seconds (default 1200; its whole group gets
 #       TERM, then KILL after 5 s), or leaves a process running in its group
-#       (killed). Returns 1 if any unit failed, 2 on bad settings.
+#       2 s after it ended (killed). Returns 1 if any unit failed, 2 on
+#       bad settings.
 #       Results go to <work-dir>/rc/<lanes_key of the name>.rc: the exit
 #       status, written by the unit's wrapper when it ends ("0 left-running"
 #       if it left a process). A unit whose wrapper was killed has none.
@@ -82,11 +83,15 @@ _lanes_kill_all() {
     _LANES_PIDS=()
 }
 
-# Whether anything is still running in process group <pgid>; gives a
-# just-exited process a moment to be reaped first.
+# Whether anything is still running in process group <pgid> 2 s after its
+# unit ended: a child that is only shutting down (a tool's plugin process,
+# say) gets that long to go.
 _lanes_group_alive() {
-    kill -0 -- "-$1" 2>/dev/null || return 1
-    sleep 0.2
+    local _
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
+        kill -0 -- "-$1" 2>/dev/null || return 1
+        sleep 0.2
+    done
     kill -0 -- "-$1" 2>/dev/null
 }
 
