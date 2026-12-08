@@ -88,6 +88,15 @@ Cadence's rules for one Tool call (D-31). Pure functions in Counterpoint (D-24);
 | **Route** | `BoundMotifs::route` | Finding the bound Motif and Tool spec for a Tool name: the Motif id before the dot (D-17), then the Tool in that Motif's accepted manifest, both exact. An unbound Motif and an unlisted Tool get the same answer, `UnknownTool`. |
 | **Call context** | `CallContext` | What Cadence knows about a call before issuing claims: its Issuer, the token's Subject, Grant and Scopes, and the request id. Never the client's token itself. |
 | **Claims for a call** | `BoundMotifs::claims_for_call`, `CLAIM_LIFETIME_SECS` | The Scope claims Cadence issues for one Tool call: after routing (`UnknownTool`) and the Scope check (`ScopeNotGranted`, naming the required Scope), audience the routed Motif, Scopes the token's Scopes of that Motif only, lifetime 30 seconds. |
+| **Motif registry** | `Registry`, `MAX_HISTORY` | The snapshot Cadence stores of every Motif's health: a version that increases on every change, each Motif's state, and the most recent transitions. Holds codes, Motif ids, digests and times only, never a Subject or a Grant. A Motif absent from it is not routable (D-160). |
+| **Motif state** | `MotifState` | Online, Degraded, Offline or Disabled (D-60). Disabled is the Owner's and only the Owner's Enable moves it. |
+| **Probe** | `judge_probe`, `ProbeOutcome` | Cadence asking a Motif for its Tool manifest. Its answer is judged by Counterpoint: accepted with a digest, or failed or refused with a reason code, never the Motif's text. |
+| **Health policy** | `HealthPolicy` | Every health threshold and time (failures to open, successes to close, probe timeout and slow time, isolate breaker, snapshot ages), from config; zero or inverted values are refused. |
+| **Transition** | `Transition` | A change of a Motif's state, or an accepted manifest whose digest changed (`manifest_changed`), with its reason code and, for the Owner, how they acted. |
+| **Circuit breaker (isolate breaker)** | `IsolateBreaker`, `breaker_step`, `breaker_allows` | One isolate's own breaker per Motif: transport failures and timeouts in a row open it, and it refuses that Motif's calls until its cool-down ends or a newer registry snapshot arrives. Answered calls, Tool errors included, never count. |
+| **Manifest digest** | `ManifestDigest`, `Sha256Digest` | SHA-256 of a Tool manifest's canonical JSON (keys sorted, no whitespace). It shows a changed definition, not a changed implementation behind the same definition. |
+| **Routable** | `routable`, `visible_tools_available` | Takes calls: Online or Degraded. Health only ever takes Tools away from what a Scope set already sees. |
+| **Call check** | `BoundMotifs::check_call` | The one ordered check for a call (D-60): Lockdown, unknown Tool, Scope, then availability (`RegistryUnavailable`, `MotifUnavailable`), then the claims. |
 
 ## Ranking
 
