@@ -254,6 +254,25 @@ mod support {
         json!({"seq": seq, "feed_time": 1_700_000_000 + seq, "item": {"kind": "note", "id": format!("n{seq}")}})
     }
 
+    /// Texts for the index, with a published Note `n<seq>` for each seq.
+    pub fn note_texts(seqs: &[u64]) -> PageTexts {
+        let mut t = PageTexts::new(&index());
+        for seq in seqs {
+            let body = json!({"published": "2027-01-02T08:00:00Z",
+                              "blocks": [{"kind": "text", "text": format!("Note {seq}.")}]})
+            .to_string();
+            let hash = fugue_core::ContentHash::of(body.as_bytes());
+            value(&page_texts_add_note(
+                &mut t,
+                &format!("n{seq}"),
+                &body,
+                hash.as_str(),
+                true,
+            ));
+        }
+        t
+    }
+
     pub fn append(id: &str, at: u64) -> Value {
         json!({"id": id, "at": at})
     }
@@ -301,7 +320,7 @@ mod security {
                 feature(&s, &c),
                 latest_query(some.clone(), n, &s, &k, &c),
                 latest_query(some.clone(), NOW, "staging", &k, &c),
-                latest_page(some.clone(), n, "staging", &k, &c, &s, &i),
+                latest_page(some.clone(), n, "staging", &k, &c, &s, &PageTexts::new(&i)),
                 feed_append(&i, &s, &s, &s, some.clone(), n),
                 feed_append_without_index(&s, &s, some.clone(), n),
                 accept_response(&i, "first-post", &post_text(), &s, &s, &k, &c),
@@ -1014,7 +1033,7 @@ mod security {
             k,
             &config(),
             &page_wire(&q, &fetched),
-            &index(),
+            &PageTexts::new(&index()),
         ));
         p["body"]["cursor"].as_str().unwrap().to_owned()
     }
@@ -1035,7 +1054,7 @@ mod security {
             &k,
             &config(),
             &page_wire(&q, &[note_entry(5)]),
-            &index(),
+            &PageTexts::new(&index()),
         );
         assert_eq!(error(&out), json!({"type": "QueryMismatch"}));
         assert!(!out.contains("cursor"));
@@ -1054,7 +1073,7 @@ mod security {
             &other,
             &config(),
             &page_wire(&q, &[]),
-            &index(),
+            &PageTexts::new(&index()),
         );
         assert_eq!(error(&out), json!({"type": "QueryMismatch"}));
         let mut changed = q.clone();
@@ -1066,7 +1085,7 @@ mod security {
             &k,
             &config(),
             &page_wire(&changed, &[]),
-            &index(),
+            &PageTexts::new(&index()),
         );
         assert_eq!(error(&out), json!({"type": "QueryMismatch"}));
     }
@@ -1083,12 +1102,10 @@ mod security {
             &k,
             &config(),
             &page_wire(&q, &[note_entry(5)]),
-            &index(),
+            &note_texts(&[5]),
         ));
-        assert_eq!(
-            p["body"]["items"][0]["item"],
-            json!({"kind": "note", "id": "n5"})
-        );
+        assert_eq!(p["body"]["items"][0]["kind"], json!("note"));
+        assert_eq!(p["body"]["items"][0]["id"], json!("n5"));
     }
 
     #[test]

@@ -19,13 +19,14 @@ mod schema_export {
 
     use fugue_core::{
         Change, ChoiceId, FeedEntry, FloodStep, IndexEntry, LimitAnswer, Reaction, Retention,
-        Tallies, UnpublishedEntry, Vote,
+        SearchSync, Tallies, UnpublishedEntry, Vote,
     };
     use fugue_wasm::{
         AcceptedResponse, AnswersWire, AppendWire, BindingError, CallWire, CountsWire,
-        CursorKeysWire, FactsWire, FeaturedRowsWire, FloodStateWire, GateAnswer, Limits,
-        LoggedWire, PageQueryWire, PageWire, RetentionFactsWire, SenderWire, TailWire,
-        TallyCountsWire, TextMarkdown,
+        CursorKeysWire, FactsWire, FeaturedRowsWire, FloodStateWire, GateAnswer, IndexKeyWire,
+        IndexKeysStatus, IndexedNoteWire, Limits, LoggedWire, NoteStateWire, PageQueryWire,
+        PageWire, RetentionFactsWire, SearchHitWire, SenderWire, SplitIndex, StoredPostWire,
+        TailWire, TallyCountsWire, TextMarkdown,
     };
     use schemars::{JsonSchema, schema_for};
 
@@ -57,6 +58,17 @@ mod schema_export {
             ("flood_step.schema.json", render::<FloodStep>()),
             ("gate_answer.schema.json", render::<GateAnswer>()),
             ("index_entry.schema.json", render::<IndexEntry>()),
+            ("index_keys.schema.json", render::<Vec<IndexKeyWire>>()),
+            ("index_keys_status.schema.json", render::<IndexKeysStatus>()),
+            (
+                "indexed_notes.schema.json",
+                render::<Vec<IndexedNoteWire>>(),
+            ),
+            ("note_states.schema.json", render::<Vec<NoteStateWire>>()),
+            ("search_hits.schema.json", render::<Vec<SearchHitWire>>()),
+            ("search_sync.schema.json", render::<SearchSync>()),
+            ("split_index.schema.json", render::<SplitIndex>()),
+            ("stored_posts.schema.json", render::<Vec<StoredPostWire>>()),
             ("limit_answer.schema.json", render::<LimitAnswer>()),
             ("limits.schema.json", render::<Limits>()),
             ("logged_pairs.schema.json", render::<Vec<LoggedWire>>()),

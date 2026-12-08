@@ -224,6 +224,7 @@ version = "0.1.0"
 dependencies = [
  "base64",
  "counterpoint",
+ "ed25519-dalek",
  "hmac",
  "proptest",
  "schemars",
@@ -239,6 +240,7 @@ version = "0.1.0"
 dependencies = [
  "base64",
  "counterpoint",
+ "ed25519-dalek",
  "fugue-core",
  "proptest",
  "schemars",
