@@ -13,7 +13,18 @@
 #
 # Environment: GATE_BASE_SHA (base commit for the secret scan of branch
 # commits; CI passes it), CI (set by CI: a missing or shallow base fails).
+#
+# The offline record (PLAT-0008): when this process starts with no network
+# (only loopback, and loopback still down, as in a fresh `unshare -rn`), each
+# non-network step that passes is added to GATE_OFFLINE_PASSED, exported with
+# GATE_OFFLINE_ROOT (this tree), so the suites' offline scenario need not run
+# it again. Inherited values are never trusted: both are cleared here.
 set -euo pipefail
+unset GATE_OFFLINE_PASSED GATE_OFFLINE_ROOT
+# A caller's CARGO_PROFILE_* could turn off debug assertions or overflow
+# checks for the test build (cargo reads them over Cargo.toml); the gate
+# builds only from the committed profiles. (RUSTFLAGS: FU-343.)
+while IFS= read -r v; do unset "$v"; done < <(compgen -e | grep '^CARGO_PROFILE_' || true)
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT"
@@ -510,6 +521,30 @@ offline_env() {
     export pnpm_config_offline=true
 }
 
+# Prints "offline" if this process's network namespace has only loopback and
+# loopback is down (a connect to 127.0.0.1 gets ENETUNREACH), so not even a
+# proxy on localhost is reachable; else "online". Run once, before any step
+# (edge-test brings loopback up).
+gate_offline_probe() {
+    python3 -I - <<'PY'
+import errno, socket
+names = [n for _, n in socket.if_nameindex()]
+off = False
+if names == ["lo"]:
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    s.settimeout(2)
+    try:
+        s.connect(("127.0.0.1", 9))
+    except OSError as e:
+        off = e.errno == errno.ENETUNREACH
+    finally:
+        s.close()
+print("offline" if off else "online")
+PY
+}
+
+net="$(gate_offline_probe)"
+
 failed=""
 for s in "${selected[@]}"; do
     if contains "$s" "${NETWORK_STEPS[@]}"; then
@@ -527,6 +562,11 @@ for s in "${selected[@]}"; do
     set -e
     if ((rc == 0)); then
         echo "✓ $s ($((SECONDS - start))s)"
+        if [[ "$net" == offline ]] && ! contains "$s" "${NETWORK_STEPS[@]}"; then
+            GATE_OFFLINE_PASSED="${GATE_OFFLINE_PASSED:+$GATE_OFFLINE_PASSED }$s"
+            export GATE_OFFLINE_PASSED
+            export GATE_OFFLINE_ROOT="$ROOT"
+        fi
     else
         echo "✗ $s ($((SECONDS - start))s)"
         failed="$s"
