@@ -74,8 +74,8 @@ mod health_parity {
             slow_probe_ms: 5_000,
             ..fields()
         };
-        let error = HealthPolicy::new(f.clone()).unwrap_err();
-        (serde_json::to_value(&f).unwrap(), error)
+        let error = HealthPolicy::new(f).unwrap_err();
+        (serde_json::to_value(f).unwrap(), error)
     }
 
     fn manifest_json(motif_id: &str, tools: &[(&str, &str)]) -> String {
@@ -159,8 +159,10 @@ mod health_parity {
             h = out.0;
         }
         let (bad, error) = bad_policy();
-        cases.push(json!({"health": h, "event": accepted(1), "now": NOW, "policy": bad,
-            "out": envelope::<()>(Err(error))}));
+        cases.push(
+            json!({"health": h, "event": accepted(1), "now": NOW, "policy": bad,
+            "out": envelope::<()>(Err(error))}),
+        );
         cases
     }
 
@@ -169,11 +171,41 @@ mod health_parity {
         let answers = [
             ("echo", ProbeAnswer::TimedOut),
             ("echo", ProbeAnswer::TransportFailed),
-            ("echo", ProbeAnswer::Answered { text: echo(), latency_ms: 12 }),
-            ("echo", ProbeAnswer::Answered { text: echo(), latency_ms: 5_000 }),
-            ("echo", ProbeAnswer::Answered { text: fugue(), latency_ms: 12 }),
-            ("echo", ProbeAnswer::Answered { text: "{\u{1b}[31m hostile".to_owned(), latency_ms: 12 }),
-            ("cadence", ProbeAnswer::Answered { text: manifest_json("cadence", &[]), latency_ms: 12 }),
+            (
+                "echo",
+                ProbeAnswer::Answered {
+                    text: echo(),
+                    latency_ms: 12,
+                },
+            ),
+            (
+                "echo",
+                ProbeAnswer::Answered {
+                    text: echo(),
+                    latency_ms: 5_000,
+                },
+            ),
+            (
+                "echo",
+                ProbeAnswer::Answered {
+                    text: fugue(),
+                    latency_ms: 12,
+                },
+            ),
+            (
+                "echo",
+                ProbeAnswer::Answered {
+                    text: "{\u{1b}[31m hostile".to_owned(),
+                    latency_ms: 12,
+                },
+            ),
+            (
+                "cadence",
+                ProbeAnswer::Answered {
+                    text: manifest_json("cadence", &[]),
+                    latency_ms: 12,
+                },
+            ),
         ];
         let mut cases: Vec<Value> = answers
             .into_iter()
@@ -182,8 +214,10 @@ mod health_parity {
                 json!({"binding": b, "answer": a, "policy": fields(), "out": out})
             })
             .collect();
-        cases.push(json!({"binding": "Echo", "answer": ProbeAnswer::TimedOut, "policy": fields(),
-            "out": envelope::<()>(Err(MotifId::try_from("Echo").unwrap_err()))}));
+        cases.push(
+            json!({"binding": "Echo", "answer": ProbeAnswer::TimedOut, "policy": fields(),
+            "out": envelope::<()>(Err(MotifId::try_from("Echo").unwrap_err()))}),
+        );
         cases
     }
 
@@ -199,9 +233,13 @@ mod health_parity {
                 "out": envelope(Ok::<_, CounterpointError>(json!({"registry": out.0, "transition": out.1})))}));
             r = out.0;
         }
-        let refused = r.apply(&motif("cadence"), &accepted(1), secs(NOW), &p).map(|_| ());
-        cases.push(json!({"registry": r, "motif": "cadence", "event": accepted(1), "now": NOW,
-            "policy": fields(), "out": envelope(refused)}));
+        let refused = r
+            .apply(&motif("cadence"), &accepted(1), secs(NOW), &p)
+            .map(|_| ());
+        cases.push(
+            json!({"registry": r, "motif": "cadence", "event": accepted(1), "now": NOW,
+            "policy": fields(), "out": envelope(refused)}),
+        );
         cases
     }
 
@@ -228,11 +266,15 @@ mod health_parity {
             }
             b = next;
         }
-        steps.push(json!({"breakers": b, "motif": "ECHO", "failure": null, "now": NOW,
+        steps.push(
+            json!({"breakers": b, "motif": "ECHO", "failure": null, "now": NOW,
             "version": 4, "policy": fields(),
-            "out": envelope::<()>(Err(MotifId::try_from("ECHO").unwrap_err()))}));
-        allows.push(json!({"breakers": b, "motif": "echo", "now": NOW, "version": 4,
-            "policy": bad_policy().0, "out": envelope::<()>(Err(bad_policy().1))}));
+            "out": envelope::<()>(Err(MotifId::try_from("ECHO").unwrap_err()))}),
+        );
+        allows.push(
+            json!({"breakers": b, "motif": "echo", "now": NOW, "version": 4,
+            "policy": bad_policy().0, "out": envelope::<()>(Err(bad_policy().1))}),
+        );
         (steps, allows)
     }
 
@@ -252,7 +294,13 @@ mod health_parity {
         let r = registry();
         let mut open = IsolateBreakers::default();
         for _ in 0..2 {
-            open = open.step(&motif("echo"), Some(CallFailure::Transport), secs(NOW), r.version(), &p);
+            open = open.step(
+                &motif("echo"),
+                Some(CallFailure::Transport),
+                secs(NOW),
+                r.version(),
+                &p,
+            );
         }
         let none = IsolateBreakers::default();
         // (scopes, chat, tool, now, locked down, snapshot?, breakers)
@@ -262,10 +310,26 @@ mod health_parity {
             ("echo:read", false, "echo.say", NOW + 1, true, true, &none),
             ("echo:read", false, "tonic.ask", NOW + 1, false, true, &none),
             ("fugue:read", false, "echo.say", NOW + 1, false, true, &none),
-            ("fugue:read", false, "echo.shout", NOW + 1, false, true, &none),
+            (
+                "fugue:read",
+                false,
+                "echo.shout",
+                NOW + 1,
+                false,
+                true,
+                &none,
+            ),
             ("echo:read", false, "echo.say", NOW + 1, false, false, &none),
             ("echo:read", false, "echo.say", NOW + 61, false, true, &none),
-            ("fugue:read", false, "fugue.read", NOW + 1, false, true, &none),
+            (
+                "fugue:read",
+                false,
+                "fugue.read",
+                NOW + 1,
+                false,
+                true,
+                &none,
+            ),
             ("echo:read", false, "echo.say", NOW + 1, false, true, &open),
         ];
         cases
@@ -394,8 +458,14 @@ mod health_parity {
         let v: Value = serde_json::from_str(&fixtures()).unwrap();
         for (name, cases) in v.as_object().unwrap() {
             let cases = cases.as_array().unwrap();
-            assert!(cases.iter().any(|c| c["out"]["ok"] == json!(true)), "{name}");
-            assert!(cases.iter().any(|c| c["out"]["ok"] == json!(false)), "{name}");
+            assert!(
+                cases.iter().any(|c| c["out"]["ok"] == json!(true)),
+                "{name}"
+            );
+            assert!(
+                cases.iter().any(|c| c["out"]["ok"] == json!(false)),
+                "{name}"
+            );
         }
     }
 }

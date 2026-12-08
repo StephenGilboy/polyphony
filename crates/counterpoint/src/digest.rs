@@ -55,8 +55,7 @@ impl TryFrom<&str> for Sha256Digest {
     type Error = CounterpointError;
     fn try_from(s: &str) -> Result<Self, Self::Error> {
         if s.len() == HEX_LEN
-            && s
-                .bytes()
+            && s.bytes()
                 .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
         {
             Ok(Self(s.to_owned()))
