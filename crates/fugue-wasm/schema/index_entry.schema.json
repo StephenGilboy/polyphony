@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "IndexEntry",
+  "description": "One Post in the index: its slug, the hash of its current version's bytes,\nthat version's revision, and the revision and time at which it last\nentered the Feed.",
+  "type": "object",
+  "properties": {
+    "feed_at": {
+      "description": "When it last entered the Feed: that revision's published or updated\ntime.",
+      "$ref": "#/$defs/Timestamp"
+    },
+    "feed_revision": {
+      "description": "The revision at which it last entered the Feed; at most `revision`.",
+      "$ref": "#/$defs/Revision"
+    },
+    "revision": {
+      "description": "The revision.",
+      "$ref": "#/$defs/Revision"
+    },
+    "slug": {
+      "description": "The slug.",
+      "$ref": "#/$defs/PostSlug"
+    },
+    "version": {
+      "description": "The SHA-256 of the current version's bytes.",
+      "$ref": "#/$defs/ContentHash"
+    }
+  },
+  "required": [
+    "slug",
+    "version",
+    "revision",
+    "feed_revision",
+    "feed_at"
+  ],
+  "$defs": {
+    "ContentHash": {
+      "type": "string",
+      "maxLength": 64,
+      "minLength": 64,
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "PostSlug": {
+      "type": "string",
+      "maxLength": 64,
+      "minLength": 1,
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "Revision": {
+      "description": "A Post's revision: a whole number from 1 to 2^53 − 1.",
+      "type": "integer",
+      "format": "uint64",
+      "maximum": 9007199254740991,
+      "minimum": 1
+    },
+    "Timestamp": {
+      "type": "string",
+      "maxLength": 20,
+      "minLength": 20,
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+    }
+  }
+}

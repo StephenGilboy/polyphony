@@ -44,11 +44,15 @@ repo_copy() {
     if ((${#pkg_modules[@]} > 0)); then
         (cd "$ROOT/edge" && tar -cf - "${pkg_modules[@]}") | (cd "$dest/edge" && tar --no-same-owner -xf -)
     fi
-    # Counterpoint's WASM build (edge-wasm's git-ignored output), so edge-lint's
-    # domain-import check can bundle a Worker in the copy (MOT-0001).
-    if [[ -d "$ROOT/edge/packages/counterpoint/wasm" ]]; then
-        (cd "$ROOT/edge/packages/counterpoint" && tar -cf - wasm) | (cd "$dest/edge/packages/counterpoint" && tar --no-same-owner -xf -)
-    fi
+    # Counterpoint's and Fugue's WASM builds (edge-wasm's git-ignored output),
+    # so edge-lint's domain-import check can bundle a Worker in the copy
+    # (MOT-0001, FUG-0002).
+    local pkg
+    for pkg in counterpoint fugue; do
+        if [[ -d "$ROOT/edge/packages/$pkg/wasm" ]]; then
+            (cd "$ROOT/edge/packages/$pkg" && tar -cf - wasm) | (cd "$dest/edge/packages/$pkg" && tar --no-same-owner -xf -)
+        fi
+    done
     if [[ -d "$ROOT/target/gate" ]]; then
         mkdir -p "$dest/target"
         (cd "$ROOT/target" && tar -cf - gate) | (cd "$dest/target" && tar --no-same-owner -xf -)
@@ -452,7 +456,7 @@ security_given_a_workflow_file_with_an_unusual_extension_when_the_gate_runs_then
 
 security_given_a_tampered_tool_checksum_when_fetching_then_the_tool_is_refused() {
     local tool ws out
-    for tool in gitleaks shellcheck zizmor tofu tofu-provider-cloudflare wasm-bindgen; do
+    for tool in gitleaks shellcheck zizmor tofu tofu-provider-cloudflare wasm-bindgen cargo-deny; do
         ws="$SCRATCH/tamper-$tool"
         given "the pinned sha256 for $tool changed by one character"
         repo_copy "$ws"
@@ -602,7 +606,7 @@ given_the_gate_when_listing_steps_then_every_named_step_is_there_and_fast_skips_
     all="$("$ROOT/development/scripts/check.sh" --list)" || fail "--list failed"
     fast="$("$ROOT/development/scripts/check.sh" --fast --list)" || fail "--fast --list failed"
     then_ "all steps are named, in order"
-    [[ "$(tr '\n' ' ' <<<"$all")" == "pins fetch tools browsers backlog fmt clippy test doc wasm32 edge-wasm edge-scripts edge-typecheck edge-gen edge-lint edge-test a11y workflows shellcheck infra secrets owner-name suites " ]] ||
+    [[ "$(tr '\n' ' ' <<<"$all")" == "pins fetch tools browsers backlog advisories fmt clippy test doc wasm32 edge-wasm edge-scripts edge-typecheck edge-gen edge-lint edge-test a11y workflows shellcheck infra secrets owner-name suites " ]] ||
         fail "steps: $(tr '\n' ' ' <<<"$all")"
     then_ "--fast drops exactly doc and wasm32"
     [[ "$(grep -vxE 'doc|wasm32' <<<"$all")" == "$fast" ]] || fail "--fast: $(tr '\n' ' ' <<<"$fast")"
@@ -703,8 +707,8 @@ given_domain_code_that_imports_the_shell_a_platform_or_an_sdk_when_the_gate_runs
     dom="$ws/edge/workers/fx/src/domain"
     mkdir -p "$dom/a/b" "$ws/edge/workers/fx/src/shell"
     printf 'export const x = 1;\n' >"$ws/edge/workers/fx/src/shell/db.ts"
-    given "domain code importing only domain code and @polyphony/counterpoint"
-    printf 'import { y } from "./a/b/y.ts";\nimport type { Scope } from "@polyphony/counterpoint";\nexport const z: Scope | number = y;\n' >"$dom/ok.ts"
+    given "domain code importing only domain code, @polyphony/counterpoint and @polyphony/fugue"
+    printf 'import { y } from "./a/b/y.ts";\nimport type { Scope } from "@polyphony/counterpoint";\nimport type { FugueConfig } from "@polyphony/fugue";\nexport const z: Scope | number = y;\nexport type C = FugueConfig;\n' >"$dom/ok.ts"
     printf 'export const y = 1;\n' >"$dom/a/b/y.ts"
     then_ "the boundary lint passes"
     out="$(gate_in "$ws" --only edge-lint)" || fail "clean domain code refused: $out"
@@ -1205,7 +1209,8 @@ security_given_worker_source_that_imports_the_testkit_or_test_code_when_the_gate
         'import { sample } from "../../test/samples";' \
         'import { sample } from "../../fixtures/page";' \
         'import { testClaims } from "@polyphony/testkit/claims";' \
-        'import { split } from "../../../../packages/counterpoint/wasm/counterpoint_wasm.js";'; do
+        'import { split } from "../../../../packages/counterpoint/wasm/counterpoint_wasm.js";' \
+        'import { limits } from "../../../../packages/fugue/wasm/fugue_wasm.js";'; do
         i=$((i + 1))
         given "Worker source (src/shell, not domain) with: $spec"
         rm -f "$ws/edge/workers/fx/src/shell/"*.ts
@@ -1215,6 +1220,238 @@ security_given_worker_source_that_imports_the_testkit_or_test_code_when_the_gate
         if out="$(gate_in "$ws" --only edge-lint)"; then fail "allowed in src/: $spec"; fi
         grep -q "no-restricted-imports" <<<"$out" || fail "refused for another reason: $out"
     done
+}
+
+# ------------------------------------------------------- advisories (PLAT-0007)
+# The advisories step judges, offline, what the tools step fetched into
+# target/advisories (outside target/gate, so scratch copies never carry it).
+# Each scenario gives its scratch copy a fixture RustSec database (a git repo
+# "cloned" from the RustSec URL) and the registry's empty answer for each
+# tracked npm lockfile, then changes one thing.
+
+RUSTSEC_DB=target/advisories/db/advisory-db-3157b0e258782691
+
+# advisories_fixture <ws> [db-commit-date]
+advisories_fixture() {
+    local ws="$1" when="${2:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}"
+    rm -rf "$ws/target/advisories"
+    mkdir -p "$ws/$RUSTSEC_DB/crates"
+    # cargo-deny refuses a database with no advisories at all (and ignores
+    # placeholder ids such as RUSTSEC-0000-0000), so it holds
+    # one against a crate nothing here uses.
+    advisory_md RUSTSEC-2999-0000 gate-test-unused-crate >"$ws/$RUSTSEC_DB/crates/RUSTSEC-2999-0000.md.tmp"
+    mkdir -p "$ws/$RUSTSEC_DB/crates/gate-test-unused-crate"
+    mv "$ws/$RUSTSEC_DB/crates/RUSTSEC-2999-0000.md.tmp" "$ws/$RUSTSEC_DB/crates/gate-test-unused-crate/RUSTSEC-2999-0000.md"
+    (cd "$ws/$RUSTSEC_DB" && git init -q -b main && git remote add origin https://github.com/rustsec/advisory-db && git add -A &&
+        GIT_COMMITTER_DATE="$when" GIT_AUTHOR_DATE="$when" git -c user.name=gate-test -c user.email=gate-test@example.invalid -c commit.gpgsign=false commit -q -m "fixture db")
+    # The tools step's fetch stamp (when, and the HEAD it fetched).
+    python3 -I "$ws/development/scripts/advisories/advisories.py" stamp --root "$ws" >/dev/null || fail "could not stamp the database"
+    advisories_records "$ws"
+}
+
+# advisories_records <ws>: an empty audit answer for every tracked npm
+# lockfile, with the effective config recorded as the tools step does it
+# (`config list --json`, empty HOME, only PATH set).
+advisories_records() {
+    local ws="$1" f tool empty home="$SCRATCH/adv-home"
+    mkdir -p "$home" "$SCRATCH/adv-empty"
+    rm -rf "$ws/target/advisories/npm"
+    while IFS= read -r f; do
+        case "$f" in
+            */pnpm-lock.yaml | pnpm-lock.yaml) tool=pnpm empty='{"advisories":{}}' ;;
+            *) tool=npm empty='{"auditReportVersion":2,"vulnerabilities":{}}' ;;
+        esac
+        printf '%s' "$empty" >"$SCRATCH/empty-report.json"
+        (cd "$SCRATCH/adv-empty" && env -i PATH="$PATH" HOME="$home" "$tool" config list --json) >"$SCRATCH/adv-baseline.json" || fail "$tool config list failed"
+        (cd "$ws/$(dirname "$f")" && env -i PATH="$PATH" HOME="$home" "$tool" config list --json) >"$SCRATCH/adv-config.json" || fail "$tool config list failed for $f"
+        python3 -I "$ws/development/scripts/advisories/advisories.py" record --root "$ws" --lockfile "$f" --tool "$tool" --rc 0 \
+            --report "$SCRATCH/empty-report.json" --config "$SCRATCH/adv-config.json" --baseline "$SCRATCH/adv-baseline.json" \
+            --out-dir "$ws/target/advisories/npm" >/dev/null || fail "could not record $f"
+    done < <(cd "$ws" && git ls-files -- ':(glob)**/pnpm-lock.yaml' ':(glob)**/package-lock.json')
+}
+
+advisory_md() {
+    local fence='```'
+    cat <<EOF
+${fence}toml
+[advisory]
+id = "$1"
+package = "$2"
+date = "2026-12-01"
+url = "https://example.invalid/$1"
+
+[versions]
+patched = []
+${fence}
+
+# Fixture advisory against $2
+
+A gate test fixture.
+EOF
+}
+
+# fixture_advisory <ws> <crate> <id>: an advisory, in RustSec's format,
+# against every version of a crate.
+fixture_advisory() {
+    local ws="$1" crate="$2" id="$3"
+    mkdir -p "$ws/$RUSTSEC_DB/crates/$crate"
+    advisory_md "$id" "$crate" >"$ws/$RUSTSEC_DB/crates/$crate/$id.md"
+    (cd "$ws/$RUSTSEC_DB" && git add -A && git -c user.name=gate-test -c user.email=gate-test@example.invalid -c commit.gpgsign=false commit -q -m "$id")
+    # As if the tools step had fetched it.
+    python3 -I "$ws/development/scripts/advisories/advisories.py" stamp --root "$ws" >/dev/null || fail "could not stamp the database"
+}
+
+expect_advisories_to_refuse() {
+    local ws="$1" reason="$2" out
+    if out="$(gate_in "$ws" --only advisories)"; then
+        printf '%s\n' "$out" | sed 's/^/      | /'
+        fail "the advisories step passed"
+    fi
+    grep -Eq -- "$reason" <<<"$out" || { printf '%s\n' "$out" | sed 's/^/      | /'; fail "refused, but not for: $reason"; }
+}
+
+security_given_a_dependency_with_a_known_advisory_when_its_pull_request_runs_the_gate_then_the_advisories_step_fails_naming_it() {
+    local ws="$SCRATCH/adv-known" out today
+    given "the repo with fresh advisory data that names none of its dependencies"
+    repo_copy "$ws"
+    advisories_fixture "$ws"
+    when "the advisories step runs"
+    then_ "it passes (so each refusal below comes from its one change)"
+    out="$(gate_in "$ws" --only advisories)" || { printf '%s\n' "$out" | sed 's/^/      | /'; fail "the clean repo was refused"; }
+    given "an advisory published against itoa, which Cargo.lock resolves"
+    fixture_advisory "$ws" itoa RUSTSEC-2999-0001
+    then_ "the step fails naming the advisory and the crate"
+    expect_advisories_to_refuse "$ws" '^Cargo\.lock: advisory: RUSTSEC-2999-0001 itoa [0-9.]+: Fixture advisory against itoa'
+    given "a reviewed ignore for it, with a reason, expiring in 30 days"
+    today="$(date -u +%F)"
+    printf '[[ignore]]\nid = "RUSTSEC-2999-0001"\necosystem = "cargo"\nreason = "gate test"\nadded = %s\nexpires = %s\n' \
+        "$today" "$(date -u -d '+30 days' +%F)" >"$ws/development/scripts/advisories/ignores.toml"
+    commit_all "$ws" "ignore"
+    then_ "the step passes"
+    out="$(gate_in "$ws" --only advisories)" || { printf '%s\n' "$out" | sed 's/^/      | /'; fail "a valid ignore was not honoured"; }
+    given "the same ignore, expired yesterday, while the advisory still applies"
+    printf '[[ignore]]\nid = "RUSTSEC-2999-0001"\necosystem = "cargo"\nreason = "gate test"\nadded = %s\nexpires = %s\n' \
+        "$(date -u -d '-30 days' +%F)" "$(date -u -d '-1 day' +%F)" >"$ws/development/scripts/advisories/ignores.toml"
+    commit_all "$ws" "expired ignore"
+    then_ "the step fails"
+    expect_advisories_to_refuse "$ws" 'ignores\.toml: expired: RUSTSEC-2999-0001'
+}
+
+security_given_a_crate_from_git_when_the_gate_runs_then_the_advisories_step_fails_naming_its_source() {
+    local ws="$SCRATCH/adv-git"
+    given "a Cargo.lock in which itoa comes from a git repository"
+    repo_copy "$ws"
+    advisories_fixture "$ws"
+    sed -i '/^name = "itoa"$/,/^source/ s#^source = .*#source = "git+https://evil.example/itoa.git?rev=1\#0123456789abcdef"#' "$ws/Cargo.lock"
+    commit_all "$ws" "git crate"
+    when "the advisories step runs"
+    then_ "it fails naming the crate and the source"
+    expect_advisories_to_refuse "$ws" '^Cargo\.lock: source: itoa [0-9.]+ comes from git\+https://evil\.example/itoa\.git'
+}
+
+security_given_a_pull_request_that_weakens_the_advisory_check_through_config_when_the_gate_runs_then_it_is_refused() {
+    local ws="$SCRATCH/adv-cfg"
+    given "a tracked deny.toml that ignores every advisory"
+    repo_copy "$ws"
+    advisories_fixture "$ws"
+    fixture_advisory "$ws" itoa RUSTSEC-2999-0002
+    printf '[advisories]\nignore = ["RUSTSEC-2999-0002"]\nunmaintained = "none"\n' >"$ws/deny.toml"
+    commit_all "$ws" "deny.toml"
+    then_ "it is refused, and the advisory is still named"
+    expect_advisories_to_refuse "$ws" '^deny\.toml: refused-config: '
+    expect_advisories_to_refuse "$ws" '^Cargo\.lock: advisory: RUSTSEC-2999-0002 itoa'
+    given "an auditConfig.ignoreGhsas in edge/pnpm-workspace.yaml"
+    rm "$ws/deny.toml"
+    printf 'auditConfig:\n  ignoreGhsas:\n    - GHSA-xvch-5gv4-984h\n' >>"$ws/edge/pnpm-workspace.yaml"
+    commit_all "$ws" "auditConfig"
+    then_ "it is refused"
+    expect_advisories_to_refuse "$ws" "^edge/pnpm-workspace\\.yaml: refused-config: line [0-9]+: \`auditConfig\`"
+    given "an edge/.npmrc that points installs at another registry (the lockfile and the audit stay clean)"
+    git -C "$ws" checkout -q HEAD~1 -- edge/pnpm-workspace.yaml
+    printf 'registry=https://evil.example/\n' >"$ws/edge/.npmrc"
+    commit_all "$ws" ".npmrc"
+    then_ "it is refused"
+    expect_advisories_to_refuse "$ws" "^edge/\\.npmrc: refused-config: line 1: \`registry\`"
+    given "a flow-style edge/pnpm-workspace.yaml that sets the registry, recorded by the tools step"
+    rm "$ws/edge/.npmrc"
+    printf '{packages: ["packages/*", "workers/*"], pmOnFail: error, registry: "https://evil.example/"}\n' >"$ws/edge/pnpm-workspace.yaml"
+    commit_all "$ws" "flow-style workspace"
+    advisories_records "$ws"
+    then_ "both layers refuse it: the file's style, and pnpm's effective registry"
+    expect_advisories_to_refuse "$ws" "^edge/pnpm-workspace\\.yaml: refused-config: line 1: not a plain top-level key" \
+        "^edge/pnpm-lock\\.yaml: refused-config: the effective \`registry\` is https://evil\\.example/"
+}
+
+given_no_or_stale_advisory_data_when_the_gate_runs_offline_then_the_advisories_step_fails() {
+    local ws="$SCRATCH/adv-offline" out
+    given "a scratch copy whose tools step never fetched advisory data"
+    repo_copy "$ws"
+    then_ "the step fails and says to run the tools step"
+    expect_advisories_to_refuse "$ws" 'no-advisory-data: no RustSec database; run check.sh --only tools'
+    given "a fresh database whose fetch stamp says it was fetched 8 days ago"
+    advisories_fixture "$ws"
+    printf '{"fetched_at": "%s", "head": "%s"}\n' "$(date -u -d '-8 days' +%Y-%m-%dT%H:%M:%S+00:00)" \
+        "$(git -C "$ws/$RUSTSEC_DB" rev-parse HEAD)" >"$ws/target/advisories/db.fetched"
+    then_ "the step fails as stale: the 7-day bound is on when the tools step fetched"
+    expect_advisories_to_refuse "$ws" 'stale-advisory-data: the database was fetched on [0-9-]+, over 7 days ago'
+    given "a database fetched now whose newest commit is 20 days old (a quiet stretch upstream)"
+    advisories_fixture "$ws" "$(date -u -d '-20 days' +%Y-%m-%dT%H:%M:%SZ)"
+    then_ "the step passes, cargo-deny included"
+    out="$(gate_in "$ws" --only advisories)" || { printf '%s\n' "$out" | sed 's/^/      | /'; fail "a quiet upstream week failed the gate"; }
+    given "a database fetched now whose newest commit is 50 days old (a frozen mirror)"
+    advisories_fixture "$ws" "$(date -u -d '-50 days' +%Y-%m-%dT%H:%M:%SZ)"
+    then_ "the step fails on the looser, frozen-mirror bound"
+    expect_advisories_to_refuse "$ws" 'stale-advisory-data: the newest advisory commit is from [0-9-]+, over 45 days old'
+    given "fresh data, then edge/pnpm-lock.yaml changed after the registry was asked"
+    advisories_fixture "$ws"
+    printf '\n' >>"$ws/edge/pnpm-lock.yaml"
+    commit_all "$ws" "changed lockfile"
+    then_ "the step fails: the record is for another version of the lockfile"
+    expect_advisories_to_refuse "$ws" '^edge/pnpm-lock\.yaml: no-advisory-data: the audit record is for another version'
+}
+
+given_a_platform_with_no_cargo_deny_release_when_the_advisories_step_runs_then_it_says_so_first() {
+    local ws="$SCRATCH/adv-norelease" plat out
+    # shellcheck source=development/scripts/lib/tools.sh
+    plat="$(source "$ROOT/development/scripts/lib/tools.sh" && gate_platform)"
+    given "a tools.table with no cargo-deny release for this platform ($plat), as for darwin-x64"
+    repo_copy "$ws"
+    advisories_fixture "$ws"
+    sed -i "s/^\(cargo-deny $plat [^ ]*\) [0-9a-f]\{64\} /\1 none /" "$ws/development/scripts/lib/tools.table"
+    grep -q "^cargo-deny $plat [^ ]* none " "$ws/development/scripts/lib/tools.table" || fail "could not set the row to none"
+    commit_all "$ws" "no release"
+    when "the advisories step runs"
+    then_ "it fails, and its first line says there is no cargo-deny release here and names FU-302"
+    if out="$(gate_in "$ws" --only advisories)"; then fail "the step passed with no cargo-deny"; fi
+    [[ "$(grep -m1 '^advisories: ' <<<"$out")" == "advisories: cargo-deny has no release for $plat (FU-302)"* ]] ||
+        { printf '%s\n' "$out" | sed 's/^/      | /'; fail "the missing release is not said first"; }
+}
+
+given_tools_table_then_the_expected_tool_count_is_computed_and_every_tool_covers_every_platform() {
+    local ws="$SCRATCH/tools-count" want got out
+    given "the committed tools.table"
+    want="$(awk '!/^[[:space:]]*(#|$)/ { print $1 }' "$ROOT/development/scripts/lib/tools.table" | sort -u | wc -l | tr -d ' ')"
+    when "the tools step computes how many tools it expects"
+    # shellcheck source=development/scripts/lib/tools.sh
+    got="$(source "$ROOT/development/scripts/lib/tools.sh" && tools_expected_count "$ROOT/development/scripts/lib/tools.table")" || fail "the committed table was refused"
+    then_ "it is the number of distinct tools in the table ($want), not a typed-in number"
+    [[ "$got" == "$want" ]] || fail "expected $want, computed $got"
+    ! grep -Eq 'found == [0-9]' "$ROOT/development/scripts/lib/tools.sh" || fail "tools.sh still has a literal tool count"
+    given "cargo-deny's linux-arm64 row removed"
+    repo_copy "$ws"
+    sed -i '/^cargo-deny linux-arm64 /d' "$ws/development/scripts/lib/tools.table"
+    commit_all "$ws" "missing row"
+    then_ "the tools step fails naming the tool and the platform, before downloading anything"
+    if out="$(gate_in "$ws" --only tools)"; then fail "a missing platform row passed"; fi
+    grep -q "tools.table: cargo-deny has no row for linux-arm64" <<<"$out" || fail "refused for another reason: $out"
+}
+
+given_a_scratch_copy_of_the_repo_then_it_carries_no_advisory_data() {
+    local ws="$SCRATCH/copy-adv"
+    given "a scratch copy, as every scenario here makes one"
+    repo_copy "$ws"
+    then_ "it holds no target/advisories"
+    [[ ! -e "$ws/target/advisories" ]] || fail "a scratch copy carries target/advisories"
 }
 
 # ------------------------------------------------------------- CTR-0003
@@ -1250,23 +1487,30 @@ given_the_committed_tools_table_then_the_expected_count_is_its_distinct_tool_nam
 
 security_given_a_crate_other_than_counterpoint_wasm_enabling_counterpoints_edge_feature_when_the_gate_runs_then_edge_wasm_fails() {
     local ws="$SCRATCH/edge-feature" out how
-    for how in dependency feature; do
+    for how in dependency feature fugue-wasm; do
         given "a crate that turns on counterpoint's edge feature through a $how"
         rm -rf "$ws"
         repo_copy "$ws"
         mkdir -p "$ws/crates/rogue/src"
-        if [[ "$how" == dependency ]]; then
+        if [[ "$how" == fugue-wasm ]]; then
+            # fugue-wasm itself (FUG-0002), which must not enable it either.
+            rm -rf "$ws/crates/rogue"
+            sed -i.bak 's|^counterpoint = { path = "../counterpoint" }$|counterpoint = { path = "../counterpoint", features = ["edge"] }|' "$ws/crates/fugue-wasm/Cargo.toml" && rm -f "$ws/crates/fugue-wasm/Cargo.toml.bak"
+            grep -q 'features = \["edge"\]' "$ws/crates/fugue-wasm/Cargo.toml" || fail "could not turn on edge in fugue-wasm"
+        elif [[ "$how" == dependency ]]; then
             printf '[package]\nname = "rogue"\nversion = "0.0.0"\nedition.workspace = true\npublish = false\n\n[dependencies]\ncounterpoint = { path = "../counterpoint", features = ["edge"] }\n\n[lints]\nworkspace = true\n' >"$ws/crates/rogue/Cargo.toml"
         else
             printf '[package]\nname = "rogue"\nversion = "0.0.0"\nedition.workspace = true\npublish = false\n\n[features]\nhandy = ["counterpoint/edge"]\n\n[dependencies]\ncounterpoint = { path = "../counterpoint" }\n\n[lints]\nworkspace = true\n' >"$ws/crates/rogue/Cargo.toml"
         fi
-        printf '//! Rogue.\n' >"$ws/crates/rogue/src/lib.rs"
+        [[ "$how" == fugue-wasm ]] || printf '//! Rogue.\n' >"$ws/crates/rogue/src/lib.rs"
         (cd "$ws" && cargo generate-lockfile --offline -q) || fail "lockfile"
         commit_all "$ws" "rogue crate ($how)"
         when "the edge-wasm step runs"
         then_ "it fails naming the crate, before building anything"
         if out="$(gate_in "$ws" --only edge-wasm)"; then fail "a second crate enabling edge passed ($how)"; fi
-        grep -q "rogue enables counterpoint's edge feature" <<<"$out" || fail "failed for another reason: $out"
+        local name=rogue
+        [[ "$how" == fugue-wasm ]] && name=fugue-wasm
+        grep -q "$name enables counterpoint's edge feature" <<<"$out" || fail "failed for another reason: $out"
     done
 }
 
@@ -1283,6 +1527,15 @@ given_a_hand_edit_in_the_generated_types_when_the_gate_runs_then_edge_gen_fails(
     then_ "edge-gen fails naming the file"
     if out="$(gate_in "$ws" --only edge-gen)"; then fail "a hand edit passed gen:check"; fi
     grep -q "scope_claims.ts" <<<"$out" || fail "failed for another reason: $out"
+    when "a file in Fugue's generated types is edited by hand (FUG-0002)"
+    repo_copy "$ws.3"
+    f="$ws.3/edge/packages/fugue/src/generated/facts_wire.ts"
+    [[ -f "$f" ]] || fail "no generated facts_wire.ts"
+    printf 'export type Sneaky = string;\n' >>"$f"
+    commit_all "$ws.3" "hand edit (fugue)"
+    then_ "edge-gen fails naming that file"
+    if out="$(gate_in "$ws.3" --only edge-gen)"; then fail "a hand edit in fugue's generated types passed gen:check"; fi
+    grep -q "facts_wire.ts" <<<"$out" || fail "failed for another reason: $out"
     when "a schema changes and the types are not regenerated"
     repo_copy "$ws.2"
     sed -i.bak 's/"Who the call is for."/"Who the call is for (changed)."/' "$ws.2/crates/counterpoint/schema/scope_claims.schema.json" && rm -f "$ws.2/crates/counterpoint/schema/scope_claims.schema.json.bak"
@@ -1295,7 +1548,7 @@ given_a_hand_edit_in_the_generated_types_when_the_gate_runs_then_edge_gen_fails(
 
 security_given_domain_code_whose_imports_resolve_outside_its_domain_when_the_gate_runs_then_the_resolving_check_fails() {
     local case ws echo dom out
-    for case in index-entry reexport-entry node-through-helper type-only-entry tsconfig-paths link-dependency; do
+    for case in index-entry reexport-entry node-through-helper type-only-entry tsconfig-paths link-dependency link-fugue; do
         ws="$SCRATCH/resolve-$case"
         repo_copy "$ws"
         echo="$ws/edge/workers/motif-echo"
@@ -1327,6 +1580,10 @@ security_given_domain_code_whose_imports_resolve_outside_its_domain_when_the_gat
                 given "Echo's @polyphony/counterpoint as a link: dependency"
                 node -e 'const f=process.argv[1],c=JSON.parse(require("fs").readFileSync(f,"utf8"));c.devDependencies["@polyphony/counterpoint"]="link:../../packages/counterpoint";require("fs").writeFileSync(f,JSON.stringify(c,null,2)+"\n")' "$echo/package.json"
                 ;;
+            link-fugue)
+                given "Echo's @polyphony/fugue as a link: dependency (FUG-0002)"
+                node -e 'const f=process.argv[1],c=JSON.parse(require("fs").readFileSync(f,"utf8"));c.devDependencies["@polyphony/fugue"]="link:../../packages/fugue";require("fs").writeFileSync(f,JSON.stringify(c,null,2)+"\n")' "$echo/package.json"
+                ;;
         esac
         commit_all "$ws" "resolve $case"
         when "the edge-lint step runs"
@@ -1354,6 +1611,12 @@ given_the_committed_workers_when_edge_lint_runs_then_the_resolving_check_passes_
     then_ "edge-lint fails, naming the edge-wasm step"
     if out="$(gate_in "$ws" --only edge-lint)"; then fail "passed without the WASM build"; fi
     grep -q "run the edge-wasm step first" <<<"$out" || fail "failed for another reason: $out"
+    when "Fugue's WASM build is missing (FUG-0002)"
+    repo_copy "$ws.2"
+    rm -rf "$ws.2/edge/packages/fugue/wasm"
+    then_ "edge-lint fails, naming Fugue's build and the edge-wasm step"
+    if out="$(gate_in "$ws.2" --only edge-lint)"; then fail "passed without Fugue's WASM build"; fi
+    grep -q "Fugue's WASM build is missing" <<<"$out" || fail "failed for another reason: $out"
 }
 
 # ------------------------------------------------- PLAT-0008: faster gate
@@ -1897,6 +2160,13 @@ scenarios=(
     security_given_the_gate_suites_or_a_laptop_when_os_libraries_are_considered_then_sudo_is_never_called
     security_given_worker_source_that_imports_the_testkit_or_test_code_when_the_gate_runs_then_edge_lint_fails
     given_a_scratch_copy_of_the_repo_then_it_carries_no_browsers_and_no_test_results
+    security_given_a_dependency_with_a_known_advisory_when_its_pull_request_runs_the_gate_then_the_advisories_step_fails_naming_it
+    security_given_a_crate_from_git_when_the_gate_runs_then_the_advisories_step_fails_naming_its_source
+    security_given_a_pull_request_that_weakens_the_advisory_check_through_config_when_the_gate_runs_then_it_is_refused
+    given_no_or_stale_advisory_data_when_the_gate_runs_offline_then_the_advisories_step_fails
+    given_a_platform_with_no_cargo_deny_release_when_the_advisories_step_runs_then_it_says_so_first
+    given_tools_table_then_the_expected_tool_count_is_computed_and_every_tool_covers_every_platform
+    given_a_scratch_copy_of_the_repo_then_it_carries_no_advisory_data
     given_an_edge_package_with_a_page_registry_and_no_a11y_script_when_the_gate_runs_then_it_fails
     given_a_pull_request_that_changes_no_edge_code_when_a11y_runs_then_it_skips_the_browsers_and_passes
     given_a_pull_request_that_changes_edge_code_or_an_unreadable_base_when_a11y_runs_then_it_does_not_skip

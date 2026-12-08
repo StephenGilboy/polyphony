@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Fetches the gate's tools (gitleaks, its default rules, shellcheck, zizmor,
-# tofu, the Cloudflare provider and the wasm-bindgen CLI) for this platform into target/gate/bin,
-# refusing any file whose sha256 isn't the pinned one in tools.table. A .zip
+# tofu, the Cloudflare provider, the wasm-bindgen CLI and cargo-deny) for
+# this platform into target/gate/bin, refusing any file whose sha256 isn't the pinned one in tools.table. A .zip
 # with member "-" is a provider package: it is kept whole in the provider
 # mirror, target/gate/providers, where tofu installs it from (INFRA-0002). Archives are kept in target/gate/dl and re-verified on every
 # run, so a cached archive that changed is refused too. Sourced by check.sh.
@@ -139,6 +139,114 @@ tool_ok() {
     done <"$root/development/scripts/lib/tools.table"
     echo "$want has no row in tools.table for $platform" >&2
     return 1
+}
+
+# tool_unreleased <repo-root> <tool>: true when tools.table says the tool has
+# no release for this platform (a "none" row), as for cargo-deny on
+# darwin-x64 (FU-302).
+tool_unreleased() {
+    local platform
+    platform="$(gate_platform)" || return 1
+    awk -v t="$2" -v p="$platform" '$1 == t && $2 == p && $4 == "none" { found = 1 } END { exit !found }' \
+        "$1/development/scripts/lib/tools.table"
+}
+
+# ------------------------------------------------------------- advisories
+# The advisories step's data (PLAT-0007, D-185), fetched by the tools step
+# into target/advisories, outside target/gate, so the gate's scratch copies
+# never carry it: the RustSec database (cloned by the pinned cargo-deny from
+# the RustSec URL in the gate's own config) and, for every tracked pnpm and
+# npm lockfile, the npm registry's audit answer, recorded against the
+# lockfile's sha256, with the tool's effective config in the lockfile's
+# directory and the tool's defaults (both from `config list --json`). The
+# audits and every `config list` run in one environment (advisories_env):
+# an empty HOME, PATH and the machine's own proxy and CA variables, so only
+# tracked files can set the config, and the recorded config is the one the
+# audit used. The advisories step judges all of it offline.
+
+NPM_AUDIT_REGISTRY=https://registry.npmjs.org/
+
+# advisories_env <home>: sets ADV_ENV, the command prefix every npm and pnpm
+# call of the tools step runs under: `env -i` with PATH, the given (empty)
+# HOME, and only the machine's network variables (proxy, no-proxy, extra CA
+# bundle), which no tracked file can set and which `config list` doesn't
+# report. Nothing else passes: no npm_config_*/pnpm_config_*, no
+# NPM_CONFIG_USERCONFIG, no NODE_OPTIONS.
+advisories_env() {
+    local v
+    ADV_ENV=(env -i "PATH=$PATH" "HOME=$1")
+    for v in HTTPS_PROXY https_proxy HTTP_PROXY http_proxy NO_PROXY no_proxy NODE_EXTRA_CA_CERTS SSL_CERT_FILE; do
+        if [[ -n "${!v:-}" ]]; then ADV_ENV+=("$v=${!v}"); fi
+    done
+}
+
+# fetch_advisories <repo-root>
+fetch_advisories() {
+    local root="$1" adv py work
+    adv="$root/target/advisories"
+    py="$root/development/scripts/advisories/advisories.py"
+    work="$(mktemp -d)"
+    mkdir -p "$adv"
+    # The stamp says when this step fetched the database, and at which HEAD;
+    # the advisories step's 7-day bound is on it. A failed fetch leaves none.
+    rm -f "$adv/db.fetched"
+    if tool_unreleased "$root" cargo-deny; then
+        echo "  cargo-deny has no release for $(gate_platform) (FU-302): RustSec database not fetched; the advisories step fails here"
+    elif tool_ok "$root" cargo-deny 2>/dev/null; then
+        python3 -I "$py" deny-config --root "$root" --db-path "$adv/db" --out "$work/deny.toml" >/dev/null &&
+            [[ -s "$work/deny.toml" ]] || { echo "could not build the cargo-deny config" >&2; rm -rf "$work"; return 1; }
+        env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_OBJECT_DIRECTORY -u GIT_ALTERNATE_OBJECT_DIRECTORIES \
+            "$root/target/gate/bin/cargo-deny" --config "$work/deny.toml" fetch db ||
+            { echo "could not fetch the RustSec database" >&2; rm -rf "$work"; return 1; }
+        python3 -I "$py" stamp --root "$root" || { rm -rf "$work"; return 1; }
+        echo "  RustSec database ok ($(git -C "$adv"/db/advisory-db-* log -1 --format='%h, %cI'), fetched now)"
+    else
+        echo "cargo-deny is missing or changed since it was fetched" >&2
+        rm -rf "$work"
+        return 1
+    fi
+    fetch_npm_advisories "$root" "$adv" "$work" || { rm -rf "$work"; return 1; }
+    rm -rf "$work"
+}
+
+# fetch_npm_advisories <repo-root> <advisories-dir> <work-dir>: the npm half
+# of fetch_advisories, for every tracked pnpm and npm lockfile.
+fetch_npm_advisories() {
+    local root="$1" adv="$2" work="$3" lock rc tool t audit=() pin=()
+    # This file's own advisories.py, so the tests can run it on a scratch tree.
+    local py
+    py="$(cd "$(dirname "${BASH_SOURCE[0]}")/../advisories" && pwd)/advisories.py"
+    rm -rf "$adv/npm"
+    mkdir -p "$adv/npm" "$work/home" "$work/empty"
+    advisories_env "$work/home"
+    # pnpm_pin <tool>: the options that keep every pnpm call on the pnpm on
+    # PATH. A project's packageManager or devEngines pin, with pmOnFail or
+    # onFail set to download, would otherwise make `pnpm audit` fetch and run
+    # another pnpm (one that honours `production`, say) while `config list`
+    # still runs this one (D-185). On the command line it wins over every
+    # config file, so a pin to another pnpm fails the step instead.
+    pnpm_pin() { if [[ "$1" == pnpm ]]; then pin=(--pm-on-fail=error); else pin=(); fi; }
+    for t in pnpm npm; do
+        pnpm_pin "$t"
+        (cd "$work/empty" && "${ADV_ENV[@]}" "$t" config list --json "${pin[@]}") >"$work/baseline-$t.json" ||
+            { echo "$t config list failed in an empty directory" >&2; return 1; }
+    done
+    while IFS= read -r lock; do
+        rc=0
+        case "$lock" in
+            pnpm-lock.yaml | */pnpm-lock.yaml) tool=pnpm audit=(audit --json) ;;
+            *) tool=npm audit=(audit --package-lock-only --json) ;;
+        esac
+        pnpm_pin "$tool"
+        (cd "$root/$(dirname "$lock")" && "${ADV_ENV[@]}" "$tool" "${audit[@]}" --registry="$NPM_AUDIT_REGISTRY" "${pin[@]}") >"$work/report.json" || rc=$?
+        (cd "$root/$(dirname "$lock")" && "${ADV_ENV[@]}" "$tool" config list --json "${pin[@]}") >"$work/config.json" ||
+            { echo "$lock: $tool config list failed" >&2; return 1; }
+        # Exit 1 means "advisories found"; the record keeps them for the
+        # advisories step to judge. Anything else, or no report, fails here.
+        python3 -I "$py" record --root "$root" --lockfile "$lock" --tool "$tool" --rc "$rc" --report "$work/report.json" \
+            --config "$work/config.json" --baseline "$work/baseline-$tool.json" --out-dir "$adv/npm" ||
+            return 1
+    done < <(cd "$root" && git ls-files -- 'pnpm-lock.yaml' 'package-lock.json' ':(glob)**/pnpm-lock.yaml' ':(glob)**/package-lock.json' | sort -u)
 }
 
 # ---------------------------------------------------------------- browsers
