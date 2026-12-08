@@ -26,8 +26,28 @@ export interface RawCore {
 export type Limits = {
   readonly max_manifest_bytes: number;
   readonly max_signed_claims_bytes: number;
+  readonly max_email_bytes: number;
+  readonly max_scope_request_bytes: number;
   readonly contract_version: string;
 };
+
+/** Which of Counterpoint's byte limits a string is checked against. */
+export type Limit = "manifest" | "claims" | "email" | "scopeRequest";
+
+const MAX_OF = {
+  manifest: "max_manifest_bytes",
+  claims: "max_signed_claims_bytes",
+  email: "max_email_bytes",
+  scopeRequest: "max_scope_request_bytes",
+} as const satisfies Record<Limit, keyof Limits>;
+
+/** The error Rust gives for each limit, so TypeScript gives the same. */
+const TOO_LARGE = {
+  manifest: "ManifestTooLarge",
+  claims: "ClaimsTooLarge",
+  email: "EmailTooLong",
+  scopeRequest: "ScopeRequestTooLarge",
+} as const satisfies Record<Limit, RustError["type"]>;
 
 export function fail<T>(error: CounterpointError): Result<T> {
   return Object.freeze({ ok: false, error: Object.freeze(error) });
@@ -140,13 +160,13 @@ export class Runtime {
    * replace), or over Counterpoint's byte limit for `limit` (the same value
    * Rust would give).
    */
-  check(x: unknown, limit?: "manifest" | "claims"): CounterpointError | undefined {
+  check(x: unknown, limit?: Limit): CounterpointError | undefined {
     if (typeof x !== "string" || !x.isWellFormed()) return MALFORMED;
     if (limit === undefined) return undefined;
-    const max = limit === "manifest" ? this.limits.max_manifest_bytes : this.limits.max_signed_claims_bytes;
+    const max = this.limits[MAX_OF[limit]];
     if (x.length * 3 <= max) return undefined;
     const len = utf8Length(x);
     if (len <= max) return undefined;
-    return limit === "manifest" ? { type: "ManifestTooLarge", detail: { len } } : { type: "ClaimsTooLarge", detail: { len } };
+    return { type: TOO_LARGE[limit], detail: { len } };
   }
 }

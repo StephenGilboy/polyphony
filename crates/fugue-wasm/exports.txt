@@ -1,0 +1,43 @@
+# The committed list of fugue-wasm's entry points and the string arguments
+# each copies into WASM (FUG-0002). tests/entry_points.rs checks it equals the
+# #[wasm_bindgen] items in src/ and that every string argument has a cap in
+# limits(). A class's constructor is listed by the class's name.
+Config: text
+Index: text environment
+Keys: duplicate_key_secret cursor_keys
+accept_post: slug text
+accept_response: slug post_text text call
+acknowledgement:
+check_note: text
+check_post: text
+drop_count_expired:
+duplicate_key_expired:
+feature: row
+featured_list: rows
+feed_append: logged notes featured tail
+feed_append_without_index: notes featured tail
+first_index_entry: slug version post_text push
+first_index_generation:
+flood_step: state
+index_entry: slug version post_text push
+latest_page: cursor environment page
+latest_query: cursor environment
+limits:
+moderate: facts gate_sender_key sender_key safety sorter
+moderation_gate: facts sender_key
+next_index_generation:
+not_found:
+note_markdown: text
+oversized: entry argument
+poll_tallies: slug post_text poll counts
+public_note: text
+public_post: slug post_text answers
+reaction_change: previous text
+reaction_tallies: counts
+response_limits: sender_wire counts
+retention: facts
+sorter_schema:
+tally_limits: sender_wire
+text_markdown: slug post_text
+unpublish_entry: slug
+vote_change: slug post_text previous text

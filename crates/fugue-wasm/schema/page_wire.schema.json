@@ -1,0 +1,181 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PageWire",
+  "description": "What phase two pages: phase one's query, to compare, and the entries the\nshell fetched for it (newest first, at most a page and one more).",
+  "type": "object",
+  "properties": {
+    "expected": {
+      "description": "Phase one's query.",
+      "$ref": "#/$defs/PageQueryWire"
+    },
+    "fetched": {
+      "description": "The entries fetched for it.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/FeedEntryWire"
+      }
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "expected",
+    "fetched"
+  ],
+  "$defs": {
+    "FeedEntryWire": {
+      "description": "A feed log entry as the shell stored it.",
+      "type": "object",
+      "properties": {
+        "feed_time": {
+          "description": "When it entered the Feed, in Unix seconds.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "item": {
+          "description": "What it is.",
+          "$ref": "#/$defs/FeedItemWire"
+        },
+        "seq": {
+          "description": "Its sequence number.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "seq",
+        "feed_time",
+        "item"
+      ]
+    },
+    "FeedItemWire": {
+      "description": "What a stored feed entry is about.",
+      "oneOf": [
+        {
+          "description": "A Post at a feed revision, from an index generation.",
+          "type": "object",
+          "properties": {
+            "feed_revision": {
+              "description": "The feed revision.",
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "generation": {
+              "description": "The index generation that produced the entry.",
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "kind": {
+              "type": "string",
+              "const": "post"
+            },
+            "slug": {
+              "description": "The slug.",
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "slug",
+            "feed_revision",
+            "generation"
+          ]
+        },
+        {
+          "description": "A Note.",
+          "type": "object",
+          "properties": {
+            "id": {
+              "description": "Its id.",
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "const": "note"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "id"
+          ]
+        },
+        {
+          "description": "A featured Response.",
+          "type": "object",
+          "properties": {
+            "id": {
+              "description": "Its id.",
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "const": "featured"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "id"
+          ]
+        }
+      ]
+    },
+    "PageQueryWire": {
+      "description": "What to fetch for the next page: phase one's answer, and what phase two\ngets back to compare.",
+      "type": "object",
+      "properties": {
+        "limit": {
+          "description": "The page size: fetch at most one more than this.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "range": {
+          "description": "The seqs to fetch: above `above` and, if set, below `below`.",
+          "$ref": "#/$defs/SeqRangeWire"
+        },
+        "restarted": {
+          "description": "Whether the cursor was refused or absent and this is the first page.",
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "range",
+        "limit",
+        "restarted"
+      ]
+    },
+    "SeqRangeWire": {
+      "description": "The seqs to fetch, both bounds exclusive.",
+      "type": "object",
+      "properties": {
+        "above": {
+          "description": "Fetch seqs greater than this.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "below": {
+          "description": "Fetch seqs less than this, if set.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "above"
+      ]
+    }
+  }
+}

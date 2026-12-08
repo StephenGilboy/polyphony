@@ -1,0 +1,189 @@
+//! The access policy (CTR-0005, D-10, D-24): which Scopes any Subject may
+//! hold, what a client's scope request turns into, who the Owner is, and how
+//! a typed email becomes a Subject. Pure: Fermata, Cadence, Overture and the
+//! Motifs call these through WASM, and none decides access in TypeScript.
+//!
+//! - Public Scopes may be granted to anyone; Private ones only to the
+//!   configured Owner (D-104: a SubjectId from config, never an address).
+//! - A Scope the policy doesn't list is neither, and never grantable.
+//! - The chat Subject is never the Owner and holds the Public scope set at
+//!   most (D-198).
+
+mod email;
+mod request;
+mod table;
+
+pub use email::{MAX_EMAIL_BYTES, NormalisedEmail, normalise_email};
+pub use request::{MAX_SCOPE_REQUEST_BYTES, OAUTH_LEVEL_TOKENS, ScopeRequest, split_scope_request};
+pub use table::SCOPE_POLICY;
+
+use crate::error::CounterpointError;
+use crate::ids::{Subject, SubjectId};
+use crate::scope::{Scope, ScopeSet};
+
+/// Who a Scope may be granted to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Reach {
+    /// Anyone, a Visitor or the chat Subject included.
+    Public,
+    /// Only the configured Owner.
+    Private,
+}
+
+/// What a Scope lets its holder do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Effect {
+    /// Read only.
+    Read,
+    /// Change something (a write Scope). The chat model never holds one
+    /// (D-91).
+    Write,
+}
+
+/// A Scope's Reach and Effect, or `None` for a Scope the policy doesn't
+/// list, which is never grantable.
+///
+/// ```
+/// use counterpoint::{Effect, Reach, Scope, scope_policy};
+///
+/// let s = |x: &str| Scope::try_from(x).unwrap();
+/// assert_eq!(scope_policy(&s("fugue:read")), Some((Reach::Public, Effect::Read)));
+/// assert_eq!(scope_policy(&s("fugue:write")), Some((Reach::Private, Effect::Write)));
+/// assert_eq!(scope_policy(&s("fugue:read_all")), None);
+/// ```
+pub fn scope_policy(scope: &Scope) -> Option<(Reach, Effect)> {
+    SCOPE_POLICY
+        .iter()
+        .find(|(name, _, _)| *name == scope.as_str())
+        .map(|(_, reach, effect)| (*reach, *effect))
+}
+
+/// The Scopes of the policy for which `keep` holds.
+fn policy_scopes(keep: impl Fn(Reach, Effect) -> bool) -> ScopeSet {
+    SCOPE_POLICY
+        .iter()
+        .filter(|(_, reach, effect)| keep(*reach, *effect))
+        .filter_map(|(name, _, _)| Scope::try_from(*name).ok())
+        .collect()
+}
+
+impl Scope {
+    /// Whether the policy lists this Scope as Private (Owner only).
+    pub fn is_private(&self) -> bool {
+        matches!(scope_policy(self), Some((Reach::Private, _)))
+    }
+
+    /// Whether the policy lists this Scope as Public.
+    pub fn is_public(&self) -> bool {
+        matches!(scope_policy(self), Some((Reach::Public, _)))
+    }
+}
+
+impl ScopeSet {
+    /// The Public scope set: every Scope the policy lists as Public. The one
+    /// source of Public Scopes (FU-082): Cadence's PublicChat, a defaulted
+    /// scope request and every non-Owner's grantable Scopes.
+    pub fn public() -> ScopeSet {
+        policy_scopes(|reach, _| reach == Reach::Public)
+    }
+
+    /// The chat model's Scope set: the Public scope set minus every write
+    /// Scope (D-91).
+    pub fn chat_model() -> ScopeSet {
+        policy_scopes(|reach, effect| reach == Reach::Public && effect == Effect::Read)
+    }
+
+    /// Whether every Scope of this set is in `of` (exact membership).
+    pub fn is_subset(&self, of: &ScopeSet) -> bool {
+        self.iter().all(|scope| of.allows(scope))
+    }
+}
+
+/// The Owner's SubjectId, from config (D-104). Built only from a SubjectId,
+/// so it can never be the chat Subject; an empty or malformed configured
+/// value is refused (`InvalidOpaqueId` of kind `OwnerSubject`, length only),
+/// never read as "no Owner".
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct OwnerSubject(SubjectId);
+
+impl OwnerSubject {
+    /// The Owner's SubjectId.
+    pub fn subject_id(&self) -> &SubjectId {
+        &self.0
+    }
+}
+
+impl From<SubjectId> for OwnerSubject {
+    fn from(id: SubjectId) -> Self {
+        Self(id)
+    }
+}
+
+impl TryFrom<&str> for OwnerSubject {
+    type Error = CounterpointError;
+    fn try_from(s: &str) -> Result<Self, Self::Error> {
+        SubjectId::try_from(s)
+            .map(Self)
+            .map_err(|_| CounterpointError::invalid_opaque_id("OwnerSubject", s))
+    }
+}
+
+/// Whether `subject` is the configured Owner: never with no Owner
+/// configured, never for the chat Subject, else SubjectId equality. Plain
+/// equality: a SubjectId is an HMAC under a pepper an attacker doesn't hold,
+/// and the Owner's SubjectId grants nothing by itself.
+pub fn is_owner(subject: &Subject, owner: Option<&OwnerSubject>) -> bool {
+    match (subject.verified(), owner) {
+        (Some(id), Some(owner)) => id == owner.subject_id(),
+        _ => false,
+    }
+}
+
+/// The Scopes `subject` may be granted: the Public scope set, plus every
+/// Private Scope for the configured Owner.
+pub fn grantable_scopes(subject: &Subject, owner: Option<&OwnerSubject>) -> ScopeSet {
+    if is_owner(subject, owner) {
+        policy_scopes(|_, _| true)
+    } else {
+        ScopeSet::public()
+    }
+}
+
+/// The Scopes granted for `requested`: its intersection with
+/// [`grantable_scopes`]. A Scope `subject` may not hold is left out
+/// silently.
+pub fn grant_scopes(
+    requested: &ScopeSet,
+    subject: &Subject,
+    owner: Option<&OwnerSubject>,
+) -> ScopeSet {
+    requested.intersection(&grantable_scopes(subject, owner))
+}
+
+/// Refuses held Scopes `subject` may not be granted, naming the first such
+/// Scope (`ScopesNotGrantable`): defence in depth on Scopes another layer
+/// handed over (CAD-0003 on Fermata's answer; a chat call context).
+pub fn check_held_scopes(
+    held: &ScopeSet,
+    subject: &Subject,
+    owner: Option<&OwnerSubject>,
+) -> Result<(), CounterpointError> {
+    let grantable = grantable_scopes(subject, owner);
+    match held.iter().find(|scope| !grantable.allows(scope)) {
+        Some(scope) => Err(CounterpointError::ScopesNotGrantable(scope.clone())),
+        None => Ok(()),
+    }
+}
+
+/// The SubjectId for an HMAC-SHA256 digest: its unpadded base64url form.
+/// The HMAC itself stays in Fermata's Web Crypto, with the Subject pepper as
+/// a non-extractable key (D-25, D-142); the pepper never reaches here.
+///
+/// ```
+/// use counterpoint::subject_from_digest;
+///
+/// assert_eq!(subject_from_digest([0; 32]).as_str(), "A".repeat(43));
+/// ```
+pub fn subject_from_digest(digest: [u8; 32]) -> SubjectId {
+    SubjectId::from_digest(digest)
+}

@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "GateAnswer",
+  "description": "What the gate answers: only whether to run the models.",
+  "type": "object",
+  "properties": {
+    "run_models": {
+      "description": "Whether to call both models before `moderate`.",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "run_models"
+  ]
+}

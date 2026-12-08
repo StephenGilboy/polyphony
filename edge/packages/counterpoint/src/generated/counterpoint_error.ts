@@ -244,6 +244,32 @@ export type CounterpointError =
   | {
       detail: MotifId;
       type: "ReservedMotif";
+    }
+  | {
+      detail: string;
+      type: "InvalidEmail";
+    }
+  | {
+      detail: {
+        /**
+         * The input's length in bytes.
+         */
+        len: number;
+      };
+      type: "EmailTooLong";
+    }
+  | {
+      detail: {
+        /**
+         * The request's length in bytes.
+         */
+        len: number;
+      };
+      type: "ScopeRequestTooLarge";
+    }
+  | {
+      detail: Scope;
+      type: "ScopesNotGrantable";
     };
 export type ToolName = string;
 export type Scope = string;
