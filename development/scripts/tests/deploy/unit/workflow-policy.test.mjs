@@ -140,3 +140,24 @@ test("given the committed deploy, drift and check workflows, the policy accepts 
     assert.deepEqual(problems(readFileSync(join(ROOT, name), "utf8"), name), [], f);
   }
 });
+
+test("given the committed deploy and drift workflows, only the staging and production jobs build Workers' WASM in setup, and no setup step holds a secret (INFRA-0006)", () => {
+  const setupSteps = (f) => {
+    const doc = readYaml(readFileSync(join(ROOT, ".github/workflows", f), "utf8"), f);
+    return Object.entries(doc.jobs).map(([job, j]) => [job, j.steps.filter((s) => typeof s.run === "string" && s.run.startsWith("development/scripts/deploy/setup.sh"))]);
+  };
+  const seen = {};
+  for (const f of ["deploy.yml", "drift.yml"]) {
+    for (const [job, steps] of setupSteps(f)) {
+      assert.ok(steps.length <= 1, `${f} ${job}: at most one setup step`);
+      if (steps.length === 0) continue;
+      assert.equal(steps[0].env, undefined, `${f} ${job}: the setup step has no env:`);
+      seen[`${f}:${job}`] = steps[0].run;
+    }
+  }
+  const wants = { "deploy.yml:staging": "--workers", "deploy.yml:production": "--workers" };
+  for (const [k, run] of Object.entries(seen)) {
+    assert.equal(run, `development/scripts/deploy/setup.sh${wants[k] ? ` ${wants[k]}` : ""}`, k);
+  }
+  for (const k of Object.keys(wants)) assert.ok(k in seen, `${k} has a setup step`);
+});

@@ -46,6 +46,10 @@ A run whose plans have no changes and whose Workers are already tagged with the 
 
 Both staging and production skip every Worker on `development/scripts/deploy/held.json` and say so (`<worker>: held (FU-360); not deployed to <env>`). A held Worker is one whose storage or secrets don't exist yet: Fugue, until FU-360 provisions its D1 database and R2 bucket, fills its database ids and delivers its secrets. The list must name only Workers that exist and none on the staging-only list, or the deploy stops. The story that provisions a held Worker takes it off the list.
 
+## Building the Workers' WASM
+
+Echo imports Counterpoint (`@polyphony/counterpoint`), whose WASM glue is git-ignored and built only by the gate. So the `staging` and `production` jobs prepare their runner with `setup.sh --workers` (INFRA-0006): after the pinned tools and edge's locked install, it installs the pinned Rust toolchain (`rust-toolchain.toml`), fetches the locked crates and runs the gate's own step, `check.sh --only edge-wasm` (Counterpoint's and Fugue's WASM, with the checksum-pinned `wasm-bindgen`). That step holds no secrets in any job, so no build script sees one. The other jobs (`staging-live`, `production-plan`, drift) bundle nothing and build no WASM. A failure here stops the job before any secret is read: read the build's output, fix it on `main`, and let the next push deploy.
+
 ## Expiring tokens
 
 The four API tokens expire (the bootstrap sets the expiry). Before they do, run `bootstrap.sh --rotate <token name>`. The Access service tokens have their own expiry guard (`staging-access.md`). `GH_SETTINGS_READ_TOKEN` and the agent token are Stephen's: renew them in GitHub and re-run the bootstrap with the new value.

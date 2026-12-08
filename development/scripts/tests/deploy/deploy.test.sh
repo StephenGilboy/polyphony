@@ -182,6 +182,34 @@ repo_without_workers() {
     printf '%s\n' "$copy"
 }
 
+# setup_repo <with-workers:0|1>: a scratch tree holding only the real
+# setup.sh, with a stub tools.sh, a stub check.sh, a stub pinned pnpm and,
+# when asked, one Worker; stub npm, rustup and cargo go first on PATH. Every
+# stub appends its call to $SETUP_LOG, so the order can be checked. Sets
+# SETUP_ROOT to the tree's root (in this shell, so the exports hold).
+# shellcheck disable=SC2016 # the stubs are written literally, expanded when they run
+setup_repo() {
+    local copy="$SCRATCH/setup-repo" stubs="$SCRATCH/setup-bin" t
+    rm -rf "$copy"
+    mkdir -p "$copy/development/scripts/deploy" "$copy/development/scripts/lib/bootstrap/node_modules/.bin" "$copy/edge" "$stubs"
+    cp "$DEPLOY/setup.sh" "$copy/development/scripts/deploy/setup.sh"
+    printf 'fetch_tools() { printf "fetch_tools\\n" >>"$SETUP_LOG"; }\n' >"$copy/development/scripts/lib/tools.sh"
+    printf '#!/usr/bin/env bash\nprintf "check.sh %%s\\n" "$*" >>"$SETUP_LOG"\n' >"$copy/development/scripts/check.sh"
+    printf '#!/usr/bin/env bash\nprintf "pnpm %%s (in %%s)\\n" "$*" "${PWD##*/}" >>"$SETUP_LOG"\n' >"$copy/development/scripts/lib/bootstrap/node_modules/.bin/pnpm"
+    for t in npm rustup cargo; do
+        printf '#!/usr/bin/env bash\nprintf "%s %%s\\n" "$*" >>"$SETUP_LOG"\n' "$t" >"$stubs/$t"
+    done
+    chmod +x "$copy/development/scripts/check.sh" "$copy/development/scripts/lib/bootstrap/node_modules/.bin/pnpm" "$stubs"/*
+    if [[ "$1" == 1 ]]; then
+        mkdir -p "$copy/edge/workers/motif-x"
+        printf '{}\n' >"$copy/edge/workers/motif-x/wrangler.jsonc"
+    fi
+    export PATH="$stubs:$PATH" SETUP_LOG="$SCRATCH/setup.log" GITHUB_ACTIONS=true GITHUB_PATH="$SCRATCH/github_path"
+    : >"$SETUP_LOG"
+    : >"$GITHUB_PATH"
+    SETUP_ROOT="$copy"
+}
+
 # ---------------------------------------------------------------- security
 
 security_given_the_staging_live_job_then_it_reads_the_ci_pair_from_state_with_no_api_token() {
@@ -344,6 +372,43 @@ given_the_unit_checks_when_they_run_then_they_pass() {
     say "$(grep -E '^ℹ (pass|fail) ' "$SCRATCH/unit.log" | tr '\n' ' ')"
 }
 
+given_workers_when_the_staging_or_production_job_prepares_its_runner_then_it_builds_their_wasm_with_the_gate_s_own_step() {
+    local repo out want
+    given "a commit with a Worker under edge/workers/ (Echo imports Counterpoint's WASM, which is git-ignored)"
+    setup_repo 1; repo="$SETUP_ROOT"
+    when "setup.sh --workers runs, as the staging and production jobs call it"
+    out="$(run "$repo/development/scripts/deploy/setup.sh" --workers)" || { show "$out"; fail "it failed"; }
+    then_ "after the pinned tools and edge's locked install, it installs the pinned toolchain, fetches the locked crates and runs the gate's edge-wasm step, in that order"
+    want="npm ci --prefix development/scripts/lib/bootstrap --no-audit --no-fund
+fetch_tools
+pnpm install --frozen-lockfile (in edge)
+rustup toolchain install
+cargo fetch --locked
+check.sh --only edge-wasm"
+    [[ "$(cat "$SETUP_LOG")" == "$want" ]] || { show "$(cat "$SETUP_LOG")"; fail "not the expected calls"; }
+    given "the same commit"
+    setup_repo 1; repo="$SETUP_ROOT"
+    when "setup.sh runs without --workers (staging-live, production-plan, drift)"
+    out="$(run "$repo/development/scripts/deploy/setup.sh")" || { show "$out"; fail "it failed"; }
+    then_ "it builds no WASM: no toolchain, no cargo, no gate step"
+    if grep -Eq '^(rustup|cargo|check\.sh) ' "$SETUP_LOG"; then show "$(cat "$SETUP_LOG")"; fail "it built WASM without --workers"; fi
+    given "a commit with no Worker"
+    setup_repo 0; repo="$SETUP_ROOT"
+    when "setup.sh --workers runs"
+    out="$(run "$repo/development/scripts/deploy/setup.sh" --workers)" || { show "$out"; fail "it failed"; }
+    then_ "there is nothing to bundle, so neither edge's install nor the WASM build runs"
+    if grep -Eq '^(pnpm|rustup|cargo|check\.sh) ' "$SETUP_LOG"; then show "$(cat "$SETUP_LOG")"; fail "it built for no Worker"; fi
+    given "a runner that isn't GitHub Actions, or an unknown argument"
+    setup_repo 1; repo="$SETUP_ROOT"
+    when "setup.sh --workers runs"
+    if out="$(GITHUB_ACTIONS='' run "$repo/development/scripts/deploy/setup.sh" --workers)"; then show "$out"; fail "it ran"; fi
+    then_ "it refuses before anything runs"
+    grep -q 'GitHub Actions only' <<<"$out" || { show "$out"; fail "wrong refusal"; }
+    if out="$(run "$repo/development/scripts/deploy/setup.sh" --worker)"; then show "$out"; fail "it ran"; fi
+    grep -q 'unknown argument' <<<"$out" || { show "$out"; fail "wrong refusal"; }
+    [[ ! -s "$SETUP_LOG" ]] || { show "$(cat "$SETUP_LOG")"; fail "something ran"; }
+}
+
 given_a_merge_to_main_when_the_staging_job_runs_then_it_applies_staging_and_says_there_are_no_workers() {
     local out repo
     given "the staging job, a staging plan with a change, and no edge/workers/ (a copy of the repo without it)"
@@ -460,6 +525,7 @@ scenarios=(
     security_given_a_passing_staging_live_job_outside_main_s_deploy_yml_then_production_refuses
     security_given_a_multi_line_secret_then_every_line_is_masked_before_anything_else_runs
     given_the_unit_checks_when_they_run_then_they_pass
+    given_workers_when_the_staging_or_production_job_prepares_its_runner_then_it_builds_their_wasm_with_the_gate_s_own_step
     given_a_merge_to_main_when_the_staging_job_runs_then_it_applies_staging_and_says_there_are_no_workers
     given_echo_on_main_when_the_staging_job_runs_then_it_deploys_echo_through_the_guard_tagged_with_the_commit
     given_nothing_changed_when_the_staging_job_runs_then_it_changes_nothing_and_says_so

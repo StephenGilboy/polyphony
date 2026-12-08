@@ -35,7 +35,7 @@ jobs:
         with:
           node-version-file: .node-version
           package-manager-cache: false
-      - run: development/scripts/deploy/setup.sh
+      - run: development/scripts/deploy/setup.sh --workers
       - env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -151,7 +151,7 @@ jobs:
         with:
           node-version-file: .node-version
           package-manager-cache: false
-      - run: development/scripts/deploy/setup.sh
+      - run: development/scripts/deploy/setup.sh --workers
       - env:
           EXPECTED_DIGEST: ${{ needs.production-plan.outputs.digest }}
           GITHUB_TOKEN: ${{ github.token }}
