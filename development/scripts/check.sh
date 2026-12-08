@@ -12,7 +12,9 @@
 #   --list         print the steps that would run, one per line, and exit
 #
 # Environment: GATE_BASE_SHA (base commit for the secret scan of branch
-# commits; CI passes it), CI (set by CI: a missing or shallow base fails).
+# commits; CI passes it), CI (set by CI: a missing or shallow base fails),
+# GATE_A11Y_BASE (a pull request's base commit: tools and a11y skip the
+# browsers when no edge code or a11y plumbing changed, D-127).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -352,6 +354,7 @@ step_a11y() {
     done <<<"$pkgs"
     ((bad == 0)) || return 1
     ((any)) || { echo "nothing to do (no package has an a11y script)"; return 0; }
+    a11y_needed "$ROOT" || return 0
     read -r dl trees <<<"$(browsers_dirs "$ROOT")"
     mkdir -p "$ROOT/target/browsers"
     browsers_current_plan "$ROOT"
