@@ -163,10 +163,13 @@ export async function startNvda(): Promise<ReaderDriver> {
           tried.push(`toggle: ${mode || "(nothing)"}`);
           if (/\bfocus mode\b/i.test(mode)) tried.push(`toggle back: ${(await said(() => nvda.perform(NVDAKeyCodeCommands.toggleBetweenBrowseAndFocusMode, { capture: false }))) || "(nothing)"}`);
         } else {
+          // On a page with nothing focusable, Guidepup's helper ends by
+          // moving to the next focusable item, which is outside the page.
+          // A click on plain text puts the system focus back in the document.
           await page.bringToFront();
-          await navigateNVDAtoWebContent({ nvda, page, applicationName: "Google Chrome" });
+          await page.locator("h1, h2, p").first().click({ timeout: 5_000 }).catch(() => page.locator("body").click());
           await quietFor(NVDA_SETTLE_MS, NVDA_STEP_LIMIT_MS);
-          tried.push("reached the content again");
+          tried.push("clicked plain text in the page");
         }
       }
       throw new Error(`NVDA said nothing after Control+Home, three times: it is not in the page (${tried.join("; ")}; last spoken: ${await nvda.lastSpokenPhrase().catch(() => "?")})`);

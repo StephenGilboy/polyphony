@@ -126,12 +126,14 @@ const AFTER_RELOAD_MS = 1_000;
  * content, then step until the reader says the walk has ended, focus leaves
  * the page or comes back to the first stop (Tab), or expected + 2 steps.
  */
-async function runWalk(driver: ReaderDriver, page: Page, walk: Walk, expected: readonly Stop[], toContent: (page: Page) => Promise<string>): Promise<{ arrival: string; heard: string[] }> {
+async function runWalk(driver: ReaderDriver, page: Page, walk: Walk, expected: readonly Stop[], toContent: (page: Page) => Promise<string>): Promise<{ arrival: string; heard: string[]; early: boolean }> {
   await page.reload({ waitUntil: "load" });
   await delay(AFTER_RELOAD_MS);
   const arrival = await toContent(page);
   if (walk === "tab") await page.evaluate(inpage.collectStops);
   const heard: string[] = [];
+  // Whether the reader ended the walk (said so, or stopped moving) before taking as many steps as there are stops.
+  let early = false;
   for (let i = 0; i < expected.length + 2; i++) {
     let p = await driver.step(page, walk);
     // The same phrase as the step before: the reader didn't move (VoiceOver
@@ -139,7 +141,10 @@ async function runWalk(driver: ReaderDriver, page: Page, walk: Walk, expected: r
     if (walk !== "tab" && p !== "" && p === heard.at(-1)) {
       await delay(500);
       p = await driver.step(page, walk);
-      if (p === heard.at(-1)) break;
+      if (p === heard.at(-1)) {
+        early = heard.length < expected.length;
+        break;
+      }
     }
     if (walk === "tab") {
       const at = await focusAt(page);
@@ -149,9 +154,12 @@ async function runWalk(driver: ReaderDriver, page: Page, walk: Walk, expected: r
     // A reader that wraps round to the first stop it heard has ended the walk (the virtual reader wraps; the real ones say so).
     if (walk !== "tab" && i > 0 && p !== "" && p === heard[0]) break;
     heard.push(p);
-    if (driver.vocab.end.some((re) => re.test(fold(p)))) break;
+    if (driver.vocab.end.some((re) => re.test(fold(p)))) {
+      early = heard.length - 1 < expected.length;
+      break;
+    }
   }
-  return { arrival, heard };
+  return { arrival, heard, early };
 }
 
 /** Whether the page has nothing a reader could land on before its first landmark, so a walk starts inside it. */
@@ -191,23 +199,34 @@ export async function hearWalks(driver: ReaderDriver, page: Page, where: Omit<Wa
   if (!opts.stops) walks.push(["tab", await tabStops(page)]);
   const out = new Map<Walk, Heard3>();
   for (const [walk, expected] of walks) {
-    let { arrival, heard } = await runWalk(driver, page, walk, expected, toContent);
+    let { arrival, heard, early } = await runWalk(driver, page, walk, expected, toContent);
     const nothing = (h: readonly string[]) => h.every((p) => p.trim() === "" || driver.vocab.end.some((re) => re.test(fold(p))));
-    if (expected.length > 0 && nothing(heard)) {
+    const retried = expected.length > 0 && nothing(heard);
+    if (retried) {
       // A reader that reaches no stop at all on a page that declares some
       // was most likely not on the page: the walk runs once more. Saying
       // nothing at all twice is outside our pages; an "end" twice is a finding.
-      ({ arrival, heard } = await runWalk(driver, page, walk, expected, toContent));
+      ({ arrival, heard, early } = await runWalk(driver, page, walk, expected, toContent));
       if (silent(heard)) throw new ReaderOutside("reader:no-focus", `${driver.vocab.label} said nothing on the ${WALK_TITLE[walk]} of ${where.page}, twice`);
     }
     const inFirst = walk === "landmarks" && !opts.stops && (await startsInFirst(page, expected[0]));
+    const steps: TranscriptStep[] = [];
+    // VoiceOver on the hosted Mac now and then says "Last landmark" or
+    // "Heading not found" with stops still ahead (this branch's fifth run).
+    // A walk the reader ended early with stops unheard runs once more from
+    // the top; both tries are in the transcript, and the second one counts.
+    // Announcements are never retried (plan Risk 2): only where the reader
+    // went.
+    if (!retried && early && compareStops(expected, heard, driver.vocab, { ...where, reader: driver.id, walk }, walk === "tab" ? {} : { arrival, startsInFirst: inFirst }).length > 0) {
+      steps.push({ title: `${WALK_TITLE[walk]}, first try (the reader ended it early)`, phrases: [arrival, ...heard] });
+      ({ arrival, heard } = await runWalk(driver, page, walk, expected, toContent));
+    }
     // Tab moves on from where the reader's own cursor arrived: on the first
     // stop (a skip link, under VoiceOver's cursor or NVDA's after
     // Control+Home), the first Tab goes to the second. Arriving on it, then,
     // is reaching it; otherwise the arrival is not a Tab stop.
     const tabFromArrival = walk === "tab" && expected[0] !== undefined && matchesStop(heard[0] ?? "", expected[0], driver.vocab) !== "match" && matchesStop(arrival, expected[0], driver.vocab) === "match";
     const findings = compareStops(expected, heard, driver.vocab, { ...where, reader: driver.id, walk }, walk === "tab" ? (tabFromArrival ? { arrival } : {}) : { arrival, startsInFirst: inFirst });
-    const steps: TranscriptStep[] = [];
     if (arrival.trim() !== "") steps.push({ title: `arrival before the ${WALK_TITLE[walk]}`, phrases: [arrival] });
     steps.push({ title: WALK_TITLE[walk], phrases: heard });
     out.set(walk, { findings, steps });
