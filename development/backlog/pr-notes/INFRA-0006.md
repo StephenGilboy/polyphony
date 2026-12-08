@@ -120,4 +120,4 @@ BLOCKING
    - Add a unit test: when `environmentNames`, `secretNames` or `variableNames` throws (not as the 404 of a missing environment), the bootstrap refuses with nothing written.
 
 Non-blocking
-- `reviewersByEnv` (line 400) has the same one-page read. It fails closed in that case: a reviewer it misses could only be a finding it doesn't raise. Consider paging it in the same change.
+- `reviewersByEnv` (line 400) has the same one-page read, and it fails open: an agent that is a reviewer on an environment past page 1 goes unreported. The risk is small, because `applySettings` sets the reviewers of the managed environments anyway. Page it in the same change.
