@@ -1230,7 +1230,7 @@ given_the_owner_name_variable_unset_when_the_gate_runs_then_the_step_is_reported
     local ws="$SCRATCH/owner-skip" out
     given "a scratch repo, and both owner-name variables preset in this test's own environment"
     repo_copy "$ws"
-    export POLYPHONY_UPSTREAM_OWNER_NAMES=$'Ada\nFixture' OWNER_NAME_CHECK_REQUIRED=true
+    export POLYPHONY_UPSTREAM_OWNER_NAMES=$'Quillon\nVexmoor' OWNER_NAME_CHECK_REQUIRED=true
     when "the gate runs owner-name and backlog through gate_in, which clears them"
     out="$(gate_in "$ws" --only owner-name --only backlog)" || { printf '%s\n' "$out" | sed 's/^/      | /'; fail "a skipped step failed the gate"; }
     then_ "owner-name is marked skipped and the summary names it"
@@ -1247,18 +1247,18 @@ given_the_owner_name_variable_unset_when_the_gate_runs_then_the_step_is_reported
 
 security_given_the_owner_named_under_edge_when_the_gate_runs_then_owner_name_fails_without_printing_the_name() {
     local ws="$SCRATCH/owner-leak" out
-    given "a scratch repo with a synthetic Owner's name in a file under edge/"
+    given "a scratch repo with a synthetic Owner's name (one no other file holds) in a file under edge/"
     repo_copy "$ws"
-    printf '// Built for Ada Fixture.\n' >"$ws/edge/planted.ts"
+    printf '// Built for Quillon Vexmoor.\n' >"$ws/edge/planted.ts"
     commit_all "$ws" "planted"
     when "the owner-name step runs with that name in the variable"
-    if out="$(cd "$ws" && env -u GATE_BASE_SHA -u OWNER_NAME_CHECK_REQUIRED POLYPHONY_UPSTREAM_OWNER_NAMES=$'Ada\nFixture' development/scripts/check.sh --only owner-name 2>&1)"; then
+    if out="$(cd "$ws" && env -u GATE_BASE_SHA -u OWNER_NAME_CHECK_REQUIRED POLYPHONY_UPSTREAM_OWNER_NAMES=$'Quillon\nVexmoor' development/scripts/check.sh --only owner-name 2>&1)"; then
         printf '%s\n' "$out" | sed 's/^/      | /'
         fail "the step passed"
     fi
     then_ "it fails naming edge/planted.ts:1, and the output holds no term"
     grep -q '^edge/planted.ts:1: names the upstream Owner' <<<"$out" || { printf '%s\n' "$out" | sed 's/^/      | /'; fail "no finding"; }
-    if grep -Eiq 'ada|fixture' <<<"$out"; then printf '%s\n' "$out" | sed 's/^/      | /'; fail "the output leaks a term"; fi
+    if grep -Eiq 'quillon|vexmoor' <<<"$out"; then printf '%s\n' "$out" | sed 's/^/      | /'; fail "the output leaks a term"; fi
 }
 
 security_given_a_step_outside_skippable_steps_that_exits_3_when_the_gate_runs_then_it_fails() {

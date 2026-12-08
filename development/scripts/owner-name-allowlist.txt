@@ -1,0 +1,5 @@
+# Files under crates/ or edge/ that still name the upstream Owner, each until
+# its follow-up closes (PLAT-0006, D-104). One "<path>  <date added>  <FU-nnn>"
+# a line. An entry whose file no longer names the Owner fails the check, so
+# this list only shrinks; it must be empty before CAD-0005.
+crates/counterpoint/tests/contract.rs  2026-12-08  FU-290
