@@ -11,6 +11,7 @@ paths:
   - edge/packages/a11y-testkit/**
   - edge/package.json
   - edge/pnpm-lock.yaml
+  - edge/pnpm-workspace.yaml
   - .github/workflows/screen-readers.yml
   - development/scripts/lib/workflow-policy.mjs
   - development/scripts/tests/workflow-policy/**
