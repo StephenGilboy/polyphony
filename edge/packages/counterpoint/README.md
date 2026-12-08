@@ -34,6 +34,14 @@ come from the JSON Schemas: never edit them, run `pnpm run gen`.
   `chatClaimsForCall`, whose context has no subject and holds Public Scopes
   only. A Tool behind a missing non-Public Scope answers `UnknownTool`
   (D-196).
+- **Motif health** (CTR-0007): `fold`, `judgeProbe`, `registryApply`,
+  `breakerStep`, `breakerAllows`, `visibleToolsAvailable`, `motifStatusFor`,
+  and `BoundMotifs.checkCall` / `chatCheckCall`, the one ordered call check
+  (Lockdown, unknown Tool, Scope, then availability). Health values
+  (`HealthPolicy`, `Registry`, `IsolateBreakers`, events) go in as the
+  generated types and are judged in WASM; a snapshot that doesn't load
+  counts as none, so the call is refused as `RegistryUnavailable`. Pass
+  `snapshot` only with the time this isolate read it.
 - Errors are a union on `type`: Counterpoint's own, plus `MalformedInput`
   (input that can't reach Rust unchanged, such as a lone surrogate) and
   `Internal` (a WASM failure: the module is reset and the next call

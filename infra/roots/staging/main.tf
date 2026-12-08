@@ -15,8 +15,12 @@ variable "environment" {
 }
 
 variable "host" {
-  description = "The host Polyphony's routes are on (D-46), from terraform.tfvars."
+  description = "The host Polyphony's routes are on (D-46), from the deploy config's POLYPHONY_STAGING_HOST (TF_VAR_host, set by infra-plan.sh; PLAT-0006, D-104)."
   type        = string
+  validation {
+    condition     = can(regex("^([a-z0-9]([a-z0-9-]*[a-z0-9])?\\.)+[a-z]([a-z0-9-]*[a-z0-9])?$", var.host))
+    error_message = "host must be a lower-case DNS name (no scheme, port, path, wildcard or trailing dot)."
+  }
 }
 
 variable "storage" {
@@ -79,10 +83,15 @@ module "dns" {
 
 # Staging only: Cloudflare Access in front of the whole host (D-46,
 # INFRA-0005). Owner and alert addresses come from environment secrets
-# (D-104, D-06); the rest from terraform.tfvars.
+# (D-104, D-06); production's host from the deploy config; the rest from
+# terraform.tfvars.
 variable "production_host" {
-  description = "Production's host, which no Access application may cover (terraform.tfvars)."
+  description = "Production's host, which no Access application may cover, from the deploy config's POLYPHONY_PRODUCTION_HOST (TF_VAR_production_host, set by infra-plan.sh; PLAT-0006)."
   type        = string
+  validation {
+    condition     = can(regex("^([a-z0-9]([a-z0-9-]*[a-z0-9])?\\.)+[a-z]([a-z0-9-]*[a-z0-9])?$", var.production_host))
+    error_message = "production_host must be a lower-case DNS name (no scheme, port, path, wildcard or trailing dot)."
+  }
 }
 
 variable "access_owner_emails" {

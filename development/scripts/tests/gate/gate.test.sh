@@ -69,10 +69,13 @@ commit_all() {
 }
 
 # Runs check.sh in a scratch repo; prints its output; returns its status.
+# The owner-name variables are cleared (CI's gate step sets them for the
+# whole suites step, PLAT-0006), so every run sees the same environment
+# locally, on a pull request and on a push; a scenario sets them itself.
 gate_in() {
     local dir="$1"
     shift
-    (cd "$dir" && env -u GATE_BASE_SHA development/scripts/check.sh "$@" 2>&1)
+    (cd "$dir" && env -u GATE_BASE_SHA -u POLYPHONY_UPSTREAM_OWNER_NAMES -u OWNER_NAME_CHECK_REQUIRED development/scripts/check.sh "$@" 2>&1)
 }
 
 # A secret-shaped string built at run time, so none is ever committed.
@@ -540,6 +543,18 @@ check_ci_workflow() {
       if(a11y.join(",")!=="a11y") fail("the a11y job runs only a11y offline: "+a11y);
       const want=after.filter(s=>!["pins","a11y"].includes(s));
       if(gate.join(",")!==want.join(",")) fail("the gate job must run every other offline step, in order: want "+want+", got "+gate);
+      // PLAT-0006: the gate job offline step passes the owner-name variable
+      // and when it is required (pushes to main and same-repo pull requests
+      // not opened by Dependabot); no other step or job sees either.
+      const gs=w.jobs.gate.steps, genv=gs[gs.length-1].env||{};
+      const expr=(x)=>"$"+"{{ "+x+" }}";
+      if(genv.POLYPHONY_UPSTREAM_OWNER_NAMES!==expr("vars.POLYPHONY_UPSTREAM_OWNER_NAMES")) fail("the gate step must pass POLYPHONY_UPSTREAM_OWNER_NAMES from vars: "+genv.POLYPHONY_UPSTREAM_OWNER_NAMES);
+      const req=expr("github.event_name == \x27push\x27 || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != \x27dependabot[bot]\x27)");
+      if(genv.OWNER_NAME_CHECK_REQUIRED!==req) fail("OWNER_NAME_CHECK_REQUIRED must be exactly "+req+": "+genv.OWNER_NAME_CHECK_REQUIRED);
+      for(const [jn,j] of Object.entries(w.jobs)) j.steps.forEach((st,i)=>{
+        if(jn==="gate"&&i===gs.length-1) return;
+        if(/OWNER_NAME/.test(JSON.stringify(st))) fail(jn+" step "+i+" must not see the owner-name variables");
+      });
       const c=w.jobs.check, needs=[].concat(c.needs||[]).sort().join(",");
       if(needs!=="a11y,gate") fail("check needs: "+needs);
       if(String(c.if).trim()!=="always()") fail("check must run even when a needed job fails, so it can fail: if "+c.if);
@@ -597,7 +612,7 @@ given_the_gate_when_listing_steps_then_every_named_step_is_there_and_fast_skips_
     all="$("$ROOT/development/scripts/check.sh" --list)" || fail "--list failed"
     fast="$("$ROOT/development/scripts/check.sh" --fast --list)" || fail "--fast --list failed"
     then_ "all steps are named, in order"
-    [[ "$(tr '\n' ' ' <<<"$all")" == "pins fetch tools browsers backlog advisories fmt clippy test doc wasm32 edge-wasm edge-scripts edge-typecheck edge-gen edge-lint edge-test a11y workflows shellcheck infra secrets suites " ]] ||
+    [[ "$(tr '\n' ' ' <<<"$all")" == "pins fetch tools browsers backlog advisories fmt clippy test doc wasm32 edge-wasm edge-scripts edge-typecheck edge-gen edge-lint edge-test a11y workflows shellcheck infra secrets owner-name suites " ]] ||
         fail "steps: $(tr '\n' ' ' <<<"$all")"
     then_ "--fast drops exactly doc and wasm32"
     [[ "$(grep -vxE 'doc|wasm32' <<<"$all")" == "$fast" ]] || fail "--fast: $(tr '\n' ' ' <<<"$fast")"
@@ -882,7 +897,7 @@ given_the_fetched_gate_when_the_network_is_gone_then_every_later_step_still_pass
     steps="$(while read -r m; do printf -- '--only %s ' "$m"; done <<<"$missing")"
     then_ "they all pass"
     # shellcheck disable=SC2086 # word-splitting the --only list is intended
-    (cd "$ROOT" && env -u CARGO_NET_OFFLINE -u GATE_OFFLINE_PASSED -u GATE_OFFLINE_ROOT unshare -rn development/scripts/check.sh $steps) ||
+    (cd "$ROOT" && env -u CARGO_NET_OFFLINE -u GATE_OFFLINE_PASSED -u GATE_OFFLINE_ROOT -u POLYPHONY_UPSTREAM_OWNER_NAMES -u OWNER_NAME_CHECK_REQUIRED unshare -rn development/scripts/check.sh $steps) ||
         fail "a step needed the network"
     if grep -qx a11y <<<"$missing"; then
         then_ "the a11y step ran among them and left nothing untracked in the testkit package (its outputs go under target/a11y)"
@@ -900,7 +915,7 @@ given_the_current_tree_when_the_whole_gate_runs_then_it_passes() {
     fi
     when "check.sh runs with no flags"
     then_ "it passes"
-    (cd "$ROOT" && development/scripts/check.sh) || fail "the gate failed on the current tree"
+    (cd "$ROOT" && env -u POLYPHONY_UPSTREAM_OWNER_NAMES -u OWNER_NAME_CHECK_REQUIRED development/scripts/check.sh) || fail "the gate failed on the current tree"
 }
 
 # ---------------------------------------------------------------------------
@@ -2057,6 +2072,63 @@ PY
     done
 }
 
+# ------------------------------------------------- PLAT-0006: the owner-name step
+
+given_the_gate_then_only_owner_name_may_report_skipped() {
+    given "check.sh"
+    then_ "SKIPPABLE_STEPS is exactly (owner-name)"
+    [[ "$(grep -E '^SKIPPABLE_STEPS=' "$ROOT/development/scripts/check.sh")" == "SKIPPABLE_STEPS=(owner-name)" ]] ||
+        fail "SKIPPABLE_STEPS: $(grep -E '^SKIPPABLE_STEPS=' "$ROOT/development/scripts/check.sh")"
+}
+
+given_the_owner_name_variable_unset_when_the_gate_runs_then_the_step_is_reported_skipped_in_the_summary() {
+    local ws="$SCRATCH/owner-skip" out
+    given "a scratch repo, and both owner-name variables preset in this test's own environment"
+    repo_copy "$ws"
+    export POLYPHONY_UPSTREAM_OWNER_NAMES=$'Quillon\nVexmoor' OWNER_NAME_CHECK_REQUIRED=true
+    when "the gate runs owner-name and backlog through gate_in, which clears them"
+    out="$(gate_in "$ws" --only owner-name --only backlog)" || { printf '%s\n' "$out" | sed 's/^/      | /'; fail "a skipped step failed the gate"; }
+    then_ "owner-name is marked skipped and the summary names it"
+    grep -q '^○ owner-name skipped' <<<"$out" || { printf '%s\n' "$out" | sed 's/^/      | /'; fail "no skipped marker"; }
+    grep -q '^gate passed (2 steps, skipped: owner-name)$' <<<"$out" || { printf '%s\n' "$out" | sed 's/^/      | /'; fail "the summary doesn't name the skip"; }
+    when "the run requires the variable (OWNER_NAME_CHECK_REQUIRED=true) and it is unset"
+    if out="$(cd "$ws" && env -u GATE_BASE_SHA -u POLYPHONY_UPSTREAM_OWNER_NAMES OWNER_NAME_CHECK_REQUIRED=true development/scripts/check.sh --only owner-name 2>&1)"; then
+        printf '%s\n' "$out" | sed 's/^/      | /'
+        fail "a required check passed unset"
+    fi
+    then_ "the step fails"
+    grep -q '^✗ owner-name' <<<"$out" || fail "no failed marker: $out"
+}
+
+security_given_the_owner_named_under_edge_when_the_gate_runs_then_owner_name_fails_without_printing_the_name() {
+    local ws="$SCRATCH/owner-leak" out
+    given "a scratch repo with a synthetic Owner's name (one no other file holds) in a file under edge/"
+    repo_copy "$ws"
+    printf '// Built for Quillon Vexmoor.\n' >"$ws/edge/planted.ts"
+    commit_all "$ws" "planted"
+    when "the owner-name step runs with that name in the variable"
+    if out="$(cd "$ws" && env -u GATE_BASE_SHA -u OWNER_NAME_CHECK_REQUIRED POLYPHONY_UPSTREAM_OWNER_NAMES=$'Quillon\nVexmoor' development/scripts/check.sh --only owner-name 2>&1)"; then
+        printf '%s\n' "$out" | sed 's/^/      | /'
+        fail "the step passed"
+    fi
+    then_ "it fails naming edge/planted.ts:1, and the output holds no term"
+    grep -q '^edge/planted.ts:1: names the upstream Owner' <<<"$out" || { printf '%s\n' "$out" | sed 's/^/      | /'; fail "no finding"; }
+    if grep -Eiq 'quillon|vexmoor' <<<"$out"; then printf '%s\n' "$out" | sed 's/^/      | /'; fail "the output leaks a term"; fi
+}
+
+security_given_a_step_outside_skippable_steps_that_exits_3_when_the_gate_runs_then_it_fails() {
+    local ws="$SCRATCH/exit3" out
+    given "a scratch repo whose backlog step returns 3"
+    repo_copy "$ws"
+    sed -i 's|^step_backlog() {.*}$|step_backlog() { return 3; }|' "$ws/development/scripts/check.sh"
+    grep -q '^step_backlog() { return 3; }$' "$ws/development/scripts/check.sh" || fail "fixture edit failed"
+    when "the gate runs it"
+    if out="$(gate_in "$ws" --only backlog)"; then printf '%s\n' "$out" | sed 's/^/      | /'; fail "exit 3 passed"; fi
+    then_ "the step fails rather than being skipped"
+    grep -q '^✗ backlog' <<<"$out" || { printf '%s\n' "$out" | sed 's/^/      | /'; fail "no failed marker"; }
+    if grep -q 'skipped' <<<"$out"; then fail "reported as skipped"; fi
+}
+
 scenarios=(
     security_given_a_clean_fixture_workflow_then_the_workflow_checks_pass
     security_given_a_dangerous_or_unlisted_trigger_when_the_gate_runs_then_it_fails
@@ -2121,6 +2193,10 @@ scenarios=(
     security_given_a_unit_that_leaves_a_file_in_the_repository_when_the_suites_step_runs_then_it_fails_naming_it
     security_given_a_test_profile_that_weakens_workspace_crates_then_the_gate_tests_refuse_it
     given_cargo_test_when_it_builds_then_only_the_named_crypto_dependencies_are_optimised
+    given_the_gate_then_only_owner_name_may_report_skipped
+    given_the_owner_name_variable_unset_when_the_gate_runs_then_the_step_is_reported_skipped_in_the_summary
+    security_given_the_owner_named_under_edge_when_the_gate_runs_then_owner_name_fails_without_printing_the_name
+    security_given_a_step_outside_skippable_steps_that_exits_3_when_the_gate_runs_then_it_fails
     given_the_fetched_gate_when_the_network_is_gone_then_every_later_step_still_passes
     given_the_current_tree_when_the_whole_gate_runs_then_it_passes
 )

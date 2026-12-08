@@ -532,14 +532,18 @@ mod acceptance {
         assert_eq!(order, ["anthem", "echo", "tonic"]);
     }
 
-    // Pins today's behaviour so CTR-0007 changes it on purpose (FU-142): the
-    // cadence reservation is in motif_for_binding only, not yet in
-    // accept_manifest.
+    // FU-142, flipped by CTR-0007 on purpose: accept_manifest reserves
+    // cadence too, so the reservation no longer rests on the shell mapping
+    // bindings through motif_for_binding.
     #[test]
-    fn given_a_cadence_manifest_under_the_cadence_id_when_accepted_today_then_it_is_bound() {
+    fn given_a_cadence_manifest_under_the_cadence_id_when_accepted_then_reserved_motif() {
         let mut motifs = BoundMotifs::new();
         let m = manifest("cadence", &[("cadence.status", "cadence:read")]);
-        assert_eq!(motifs.accept_manifest(motif("cadence"), m), Ok(()));
+        assert_eq!(
+            motifs.accept_manifest(motif("cadence"), m),
+            Err(CounterpointError::ReservedMotif(motif("cadence")))
+        );
+        assert_eq!(motifs.manifests().count(), 0);
     }
 }
 

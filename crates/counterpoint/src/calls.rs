@@ -10,6 +10,7 @@ use std::collections::btree_map::Entry;
 
 use crate::claims::{ClaimsFields, Issuer, ScopeClaims, UnixSeconds};
 use crate::error::CounterpointError;
+use crate::health::{HealthPolicy, IsolateBreakers, Registry, routable};
 use crate::ids::{GrantId, MotifId, RequestId, Subject, SubjectId, ToolName};
 use crate::manifest::{ToolManifest, ToolSpec};
 use crate::policy::check_held_scopes;
@@ -59,10 +60,41 @@ pub fn motif_for_binding(name: &str) -> Result<MotifId, CounterpointError> {
         return Err(refused());
     }
     let motif = MotifId::try_from(rest.to_ascii_lowercase()).map_err(|_| refused())?;
-    if motif.as_str() == RESERVED_MOTIF {
+    if is_reserved(&motif) {
         return Err(CounterpointError::ReservedMotif(motif));
     }
     Ok(motif)
+}
+
+/// Whether `motif` is `cadence`, reserved for Cadence's own Tools (D-61).
+pub(crate) fn is_reserved(motif: &MotifId) -> bool {
+    motif.as_str() == RESERVED_MOTIF
+}
+
+/// Whether Lockdown is on, as the call check sees it: a two-value stand-in
+/// until FER-0009's `LockdownState` replaces it (FU-250), so there is one
+/// Lockdown check, first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum LockdownGate {
+    /// No Lockdown: calls go on to the other checks.
+    Open,
+    /// Lockdown: every call is refused (`LockedDown`).
+    LockedDown,
+}
+
+/// What the call check needs besides the call: Lockdown, the registry
+/// snapshot the isolate holds and when it read it, and the isolate's own
+/// breakers.
+#[derive(Debug, Clone, Copy)]
+pub struct CallGate<'a> {
+    /// Whether Lockdown is on.
+    pub lockdown: LockdownGate,
+    /// The registry snapshot and when the isolate read it, or `None` when
+    /// there is none (or it couldn't be read: a corrupt snapshot never
+    /// loads).
+    pub snapshot: Option<(&'a Registry, UnixSeconds)>,
+    /// The isolate's breakers.
+    pub breakers: &'a IsolateBreakers,
 }
 
 /// Bound Motifs: the Motifs Cadence can route to, each with the one Tool
@@ -167,6 +199,8 @@ impl BoundMotifs {
 
     /// Binds `manifest` to the Motif id `binding` (from
     /// [`motif_for_binding`]), refusing, in this order:
+    /// - a binding or a manifest named `cadence` (`ReservedMotif`, D-61),
+    ///   so the reservation holds however the binding was mapped;
     /// - a manifest for another Motif (`ManifestMotifMismatch`);
     /// - a Contract version not compatible with [`CONTRACT_VERSION`]
     ///   (`IncompatibleContract`);
@@ -180,6 +214,12 @@ impl BoundMotifs {
         binding: MotifId,
         manifest: ToolManifest,
     ) -> Result<(), CounterpointError> {
+        if is_reserved(&binding) {
+            return Err(CounterpointError::ReservedMotif(binding));
+        }
+        if is_reserved(manifest.motif()) {
+            return Err(CounterpointError::ReservedMotif(manifest.motif().clone()));
+        }
         if manifest.motif() != &binding {
             return Err(CounterpointError::ManifestMotifMismatch {
                 binding,
@@ -274,9 +314,9 @@ impl BoundMotifs {
     ///    expiry would pass `UnixSeconds::MAX` is `TimeOutOfRange`. Every
     ///    rule of `ScopeClaims::new` applies too.
     ///
-    /// Lockdown is checked before this and availability after it, both
-    /// outside this function. The Motif checks the Scope again with
-    /// `authorize_call`.
+    /// Lockdown is checked before this and availability after it, both in
+    /// [`BoundMotifs::check_call`], which Cadence's call path uses. The Motif
+    /// checks the Scope again with `authorize_call`.
     ///
     /// ```
     /// use counterpoint::{
@@ -321,6 +361,53 @@ impl BoundMotifs {
         now: UnixSeconds,
     ) -> Result<ScopeClaims, CounterpointError> {
         let (_, spec) = self.route(tool)?;
+        claims_for_routed(ctx, spec, now)
+    }
+
+    /// The one call check (D-60), in this order, each refusal winning over
+    /// every later one:
+    ///
+    /// 1. Lockdown: `LockedDown`.
+    /// 2. A Tool [`BoundMotifs::route`] doesn't find: `UnknownTool`.
+    /// 3. A Scope the token doesn't hold: `ScopeNotGranted` for a Public
+    ///    Scope, `UnknownTool` otherwise (D-196), the same in every state.
+    /// 4. Availability: no snapshot, one read after `now`, or one older than
+    ///    `snapshot_max_age_secs` is `RegistryUnavailable`; a Motif absent
+    ///    from the snapshot (D-160) or not routable, or whose breaker in this
+    ///    isolate doesn't let the call through, is `MotifUnavailable`, with
+    ///    no state or reason.
+    ///
+    /// Then the claims, exactly as [`BoundMotifs::claims_for_call`] gives
+    /// them: health only ever removes.
+    pub fn check_call(
+        &self,
+        gate: &CallGate<'_>,
+        ctx: &CallContext,
+        tool: &ToolName,
+        now: UnixSeconds,
+        p: &HealthPolicy,
+    ) -> Result<ScopeClaims, CounterpointError> {
+        if gate.lockdown == LockdownGate::LockedDown {
+            return Err(CounterpointError::LockedDown);
+        }
+        let (motif, spec) = self.route(tool)?;
+        if !ctx.token_scopes.allows(spec.required_scope()) {
+            return Err(missing_scope(spec));
+        }
+        let (registry, read_at) = gate
+            .snapshot
+            .ok_or(CounterpointError::RegistryUnavailable)?;
+        let fresh = now
+            .get()
+            .checked_sub(read_at.get())
+            .is_some_and(|age| age <= p.snapshot_max_age_secs());
+        if !fresh {
+            return Err(CounterpointError::RegistryUnavailable);
+        }
+        let up = registry.motif(motif).is_some_and(|h| routable(h.state()));
+        if !up || !gate.breakers.allows(motif, now, registry.version(), p) {
+            return Err(CounterpointError::MotifUnavailable);
+        }
         claims_for_routed(ctx, spec, now)
     }
 }

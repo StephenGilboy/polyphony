@@ -270,6 +270,23 @@ export type CounterpointError =
   | {
       detail: Scope;
       type: "ScopesNotGrantable";
+    }
+  | {
+      detail: string;
+      type: "InvalidHealthPolicy";
+    }
+  | {
+      detail: string;
+      type: "MalformedHealthValue";
+    }
+  | {
+      type: "LockedDown";
+    }
+  | {
+      type: "RegistryUnavailable";
+    }
+  | {
+      type: "MotifUnavailable";
     };
 export type ToolName = string;
 export type Scope = string;
