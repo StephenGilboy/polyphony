@@ -12,6 +12,7 @@ import { TESTKIT_HELP, WCAG, type Finding } from "../findings.ts";
 import * as inpage from "./inpage.ts";
 import { decodePng, focusFindings, measureFocus, type FocusMeasure } from "./pixels.ts";
 import { ORIGIN, serveSite } from "./serve.ts";
+import { checkChatCase, checkFormAudit, checkFormFlow } from "./sound.ts";
 import { renderSamples, slugOf, type RenderedSample, type Site } from "./site.ts";
 
 export type Engine = "chromium" | "firefox" | "webkit";
@@ -454,13 +455,15 @@ export interface SiteResult {
 
 /** Every check on every sample of a site in one engine. */
 /** The browser checks besides the registry, which always runs (it is cheap and catches outside requests). */
-export type CheckFamily = "axe" | "walk" | "layout";
+export type CheckFamily = "axe" | "walk" | "layout" | "form" | "chat";
 
 /** Which family a finding's check belongs to; registry and network findings belong to none. */
 export function familyOf(check: string): CheckFamily | null {
   if (check === "axe") return "axe";
   if (check === "walk" || check === "focus" || check === "targets") return "walk";
   if (check === "reflow" || check === "text" || check === "motion") return "layout";
+  if (check === "form") return "form";
+  if (check === "chat") return "chat";
   return null;
 }
 
@@ -482,7 +485,10 @@ export async function checkSite(browser: Browser, site: Site, engine: Engine, ou
     }
     if (wants("walk")) findings.push(...(await checkWalk(browser, site, sample, engine)));
     if (wants("layout")) findings.push(...(await checkLayout(browser, site, sample, engine, out)));
+    if (wants("form")) findings.push(...(await checkFormAudit(browser, site, sample, engine)));
   }
+  if (wants("form")) for (const form of site.forms) findings.push(...(await checkFormFlow(browser, site, form, engine)));
+  if (wants("chat")) for (const chat of site.chats) findings.push(...(await checkChatCase(browser, site, chat, engine)).findings);
   if (out.outDir) writeAxeReport(join(out.outDir, "axe-report.json"), engine, runs);
   return { findings, runs };
 }

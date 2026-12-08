@@ -1,0 +1,27 @@
+- link "Skip to content":
+  - /url: "#main"
+- banner:
+  - paragraph: Fixture
+  - navigation "Main":
+    - list:
+      - listitem:
+        - link "Home":
+          - /url: /
+- main:
+  - heading "Contact form" [level=1]
+  - text: Email (required)
+  - paragraph: We reply to this address.
+  - textbox "Email (required)"
+  - text: Sign-in code (required)
+  - paragraph: Six digits from your authenticator app.
+  - textbox "Sign-in code (required)"
+  - group "Reply (required)":
+    - text: Reply (required)
+    - radio "By email" [checked]
+    - text: By email
+    - radio "No reply needed"
+    - text: No reply needed
+  - paragraph:
+    - button "Send"
+- contentinfo:
+  - paragraph: Fixture footer.

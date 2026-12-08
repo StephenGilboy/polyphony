@@ -1,0 +1,20 @@
+- link "Skip to content":
+  - /url: "#main"
+- banner:
+  - paragraph: Fixture
+  - navigation "Main":
+    - list:
+      - listitem:
+        - link "Home":
+          - /url: /
+- main:
+  - heading "Ask in one burst" [level=1]
+  - region "Ask the fixture":
+    - heading "Ask the fixture" [level=2]
+    - status
+    - text: Your question
+    - textbox "Your question"
+    - paragraph:
+      - button "Ask"
+- contentinfo:
+  - paragraph: Fixture footer.

@@ -17,7 +17,7 @@ const distinct = (names: readonly string[]) => [...new Set(names)].sort();
 
 test.describe("the clean fixture", () => {
   test("given a finding's check, then it maps to the family that produces it, and registry and network to none", () => {
-    expect(["axe", "walk", "focus", "targets", "reflow", "text", "motion", "registry", "network"].map(familyOf)).toEqual(["axe", "walk", "walk", "walk", "layout", "layout", "layout", null, null]);
+    expect(["axe", "walk", "focus", "targets", "reflow", "text", "motion", "form", "chat", "registry", "network"].map(familyOf)).toEqual(["axe", "walk", "walk", "walk", "layout", "layout", "layout", "form", "chat", null, null]);
   });
 
   test("given the clean fixture site, when every check runs, then nothing is found", async ({ browser, browserName }) => {

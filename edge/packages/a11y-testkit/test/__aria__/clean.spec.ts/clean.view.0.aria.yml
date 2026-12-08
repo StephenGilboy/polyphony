@@ -1,0 +1,5 @@
+- main:
+  - heading "Clean view" [level=1]
+  - paragraph: A view shows one thing inside its host.
+  - paragraph:
+    - button "Choose"
