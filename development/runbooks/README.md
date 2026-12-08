@@ -20,7 +20,7 @@ Each page has the same six headings, in this order: **How you notice**, **First 
 | A security report arrives | [security-report](incidents/security-report.md) |
 | Visitors' personal data exposed | [personal-data-exposed](incidents/personal-data-exposed.md) |
 
-A leaked pepper (D-142) gets its page once that decision merges (FU-312).
+A leaked pepper (D-142) has no page yet; FU-312 adds it.
 
 ## Rules the gate checks
 

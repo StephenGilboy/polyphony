@@ -8,3 +8,6 @@ Written 2026-12-07 (after FER):
 ## Motif registry (D-60, D-61)
 Written: CAD-0006 registry Durable Object and scheduled probe, CAD-0007 registry on the call path (circuit breaker, fail fast, one failing manifest skips one Motif), CAD-0008 Cadence's own Tools: Motif status and the Owner's Disable (Enable from the command line), CAD-0009 Cadence serves Motif views (MCP Apps, D-62, D-63). The rules are CTR-0007 (health) and CTR-0008 (views). Order: CTR-0007, then CAD-0006, CAD-0007, CAD-0008; CTR-0008 then CAD-0009. All come after CAD-0002; CAD-0008 also waits for CAD-0003, CTR-0005, CTR-0008 and FER-0009 (Scopes, annotations, the command-line path); CAD-0009 waits for CAD-0007.
 Planned: an Owner alert when a Motif goes Offline (FU-061).
+
+## Staging before Fermata (D-140)
+Written 2026-12-07: CAD-0010 staging sign-in through Access, so the Owner's agent reaches Echo on staging after CAD-0002; deleted again by CAD-0003.

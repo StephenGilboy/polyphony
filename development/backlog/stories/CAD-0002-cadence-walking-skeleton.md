@@ -41,7 +41,7 @@ tasks:
 ---
 
 ## Intent
-Prove the shape end to end: MCP in, scope-filtered Tools, a signed call over a service binding, a Motif that checks it. Locally and in tests only (D-18).
+Prove the shape end to end: MCP in, scope-filtered Tools, a signed call over a service binding, a Motif that checks it. Locally, in tests and on staging behind Access (D-46); the Owner's agent signs in on staging through CAD-0010 (D-140).
 
 ## Interface
 

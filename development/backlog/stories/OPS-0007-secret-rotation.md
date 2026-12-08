@@ -14,7 +14,7 @@ paths:
   - development/runbooks/incidents/tofu-state-passphrase-lost-or-leaked.md
   - development/runbooks/incidents/leaked-cloudflare-or-github-token.md
 depends_on: [INFRA-0004, INFRA-0005, FER-0001, OPS-0006]
-decisions: [D-37, D-47, D-06, D-11, D-36, D-46]
+decisions: [D-37, D-47, D-06, D-11, D-36, D-46, D-142]
 blocked_by_oq: []
 acceptance:
   - "Given the secret inventory, when the gate runs, then every secret the deploy or bootstrap creates is listed with its owner, where it lives, its expiry or rotation interval, and whether CI or only the Owner's machine may rotate it"

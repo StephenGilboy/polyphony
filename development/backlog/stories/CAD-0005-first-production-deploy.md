@@ -15,7 +15,7 @@ paths:
   - development/scripts/tests/deploy/**
   - development/live/production/**
   - development/runbooks/production-launch.md
-depends_on: [CAD-0003, CAD-0004, FER-0006, FER-0007, FER-0008, FER-0009, FER-0010, TON-0005, OPS-0003, INFRA-0004]
+depends_on: [CAD-0003, CAD-0004, FER-0006, FER-0007, FER-0008, FER-0009, FER-0010, TON-0005, OPS-0003, INFRA-0004, OVT-0009]
 decisions: [D-18, D-20, D-46, D-47, D-44, D-104, D-08, D-09, D-34, D-36, D-37, D-39, D-06, D-35, D-42]
 blocked_by_oq: []
 acceptance:
