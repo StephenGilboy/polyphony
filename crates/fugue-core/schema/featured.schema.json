@@ -1,0 +1,150 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PublicAnswer",
+  "description": "A public answer: its `body` and the frame's `licence`, `about` and\n`source`, as fixed fields (D-103, D-104, D-119). Only\n[`PublicAnswer::new`] makes one, and it needs a [`PublicFrame`], which only\n[`check_config`](crate::check_config) makes.",
+  "type": "object",
+  "properties": {
+    "about": {
+      "description": "The `about` sentence.",
+      "type": "string",
+      "maxLength": 400,
+      "minLength": 1
+    },
+    "body": {
+      "description": "The answer's body.",
+      "$ref": "#/$defs/FeaturedList"
+    },
+    "licence": {
+      "description": "The content licence.",
+      "$ref": "#/$defs/Licence"
+    },
+    "source": {
+      "description": "Where the code that serves this is.",
+      "$ref": "#/$defs/HttpsUrl"
+    }
+  },
+  "required": [
+    "body",
+    "licence",
+    "about",
+    "source"
+  ],
+  "$defs": {
+    "FeaturedList": {
+      "description": "Featured Responses, each labelled as a reader's words.",
+      "type": "object",
+      "properties": {
+        "featured": {
+          "description": "The featured Responses.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FeaturedResponse"
+          }
+        }
+      },
+      "required": [
+        "featured"
+      ]
+    },
+    "FeaturedName": {
+      "type": "string",
+      "minLength": 1
+    },
+    "FeaturedResponse": {
+      "description": "A featured Response as readers see it. Only [`feature`] makes one.\n\nRenderers escape `name` and `text` (FU-209): they are never markup, and\nthey hold no link to make.",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "description": "The kind.",
+          "$ref": "#/$defs/ResponseKind"
+        },
+        "name": {
+          "description": "The stated name or \"a reader\".",
+          "$ref": "#/$defs/FeaturedName"
+        },
+        "text": {
+          "description": "The text with every link removed, cut to `readers.featured_max_chars`.",
+          "type": "string"
+        },
+        "words": {
+          "description": "The fixed label.",
+          "$ref": "#/$defs/ReadersWords"
+        }
+      },
+      "required": [
+        "name",
+        "kind",
+        "text",
+        "words"
+      ]
+    },
+    "HttpsUrl": {
+      "type": "string",
+      "maxLength": 2048,
+      "pattern": "^https://[a-z0-9.-]+([/?#][A-Za-z0-9._~:/?#@!$&()*+,;=%\\[\\]-]*)?$"
+    },
+    "Licence": {
+      "description": "The content licence, as the Owner's config names it.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "description": "The licence's name.",
+          "type": "string",
+          "maxLength": 120,
+          "minLength": 1
+        },
+        "notice": {
+          "description": "The notice a reader sees, for example what needs permission.",
+          "type": "string",
+          "maxLength": 400,
+          "minLength": 1
+        },
+        "requests": {
+          "description": "The licence-request pointer: how to ask for other terms, through\nAntiphon; never an email address (D-103).",
+          "type": "string",
+          "maxLength": 400,
+          "minLength": 1
+        },
+        "url": {
+          "description": "Where its text is.",
+          "$ref": "#/$defs/HttpsUrl"
+        }
+      },
+      "required": [
+        "name",
+        "url",
+        "notice",
+        "requests"
+      ]
+    },
+    "ReadersWords": {
+      "type": "string",
+      "const": "A reader's words, shown with their consent; they keep their rights in them"
+    },
+    "ResponseKind": {
+      "description": "What kind of Response a reader sends.",
+      "oneOf": [
+        {
+          "description": "A thought about the Post.",
+          "type": "string",
+          "const": "thought"
+        },
+        {
+          "description": "A question.",
+          "type": "string",
+          "const": "question"
+        },
+        {
+          "description": "A correction.",
+          "type": "string",
+          "const": "correction"
+        },
+        {
+          "description": "Their own experience.",
+          "type": "string",
+          "const": "experience"
+        }
+      ]
+    }
+  }
+}

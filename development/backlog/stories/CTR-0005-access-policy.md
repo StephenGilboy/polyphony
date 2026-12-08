@@ -29,7 +29,7 @@ paths:
   - crates/counterpoint-wasm/tests/**
   - requirements/decisions.md
   - development/backlog/followups.md
-depends_on: [CTR-0004, CTR-0003]
+depends_on: [CTR-0004, CTR-0003, INFRA-0004, PLAT-0008]   # INFRA-0004 (#47) and PLAT-0008 (#54), both merged, also write requirements/decisions.md
 decisions: [D-10, D-11, D-24, D-25, D-34, D-71, D-72, D-82, D-91, D-96, D-104, D-113, D-115, D-06, D-30, D-32, D-35, D-42]
 blocked_by_oq: []
 acceptance:

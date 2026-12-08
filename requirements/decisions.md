@@ -695,7 +695,7 @@ Whoever deploys a Motif is its Owner. The repo carries the upstream Owner's iden
 *Why:* Polyphony is a showcase meant to be read and reused; a copy that greets visitors as Stephen, licenses its owner's writing on his terms or sends its Owner's requests to him would be wrong for them and a liability for him.
 ## 2026-12-07 Accessibility
 
-Stephen asked for accessibility and its testing to be planned across the project, and, since the repo is public and hosted CI minutes cost nothing, for CI to spend them on checks that matter. D-63 and D-86 already set WCAG 2.2 AA for views and Overture's pages; these entries widen that to everything a person meets, say how it is proven, and say what automation can't prove. D-120 to D-129 are reserved for accessibility; D-127 to D-129 are unused.
+Stephen asked for accessibility and its testing to be planned across the project, and, since the repo is public and hosted CI minutes cost nothing, for CI to spend them on checks that matter. D-63 and D-86 already set WCAG 2.2 AA for views and Overture's pages; these entries widen that to everything a person meets, say how it is proven, and say what automation can't prove. D-120 to D-129 are reserved for accessibility; D-128 and D-129 are unused.
 
 ### D-120 WCAG 2.2 AA is the floor for everything a person meets, plus a few chosen steps above it [PROPOSED 2026-12-07; Stephen asked for accessibility 2026-12-07; extends D-63, D-86 and D-88]
 - **Scope.** Every page Polyphony serves (Overture's, and Fermata's sign-in, second-factor and Grants pages), every Motif view (D-62), the chat and its send cards, and the words Polyphony puts in other people's clients: Tool and Field names, elicitation form labels, hints and choices (D-100), refusals and acknowledgements. A Markdown twin (D-80) and a Tool's text content are part of it too: they are what a screen reader user's agent reads.
@@ -768,6 +768,13 @@ The workflow policy (`development/scripts/lib/workflow-policy.mjs`) allows only 
 - Pull request runs, including from forks, still get a read-only token and no secrets (D-15); they upload artifacts (screenshots, axe reports, transcripts) for the Reviewer, and nothing else.
 *Why:* hosted minutes are free on a public repo, and these checks are where they buy the most; each widening is the smallest that makes the check possible, and the policy's tests pin every one.
 
+### D-127 On a pull request, the browser accessibility step runs only when edge code or its plumbing changed; on main, always [DECIDED 2026-12-08 by Stephen (the pull-request skip); the self-test scope PROPOSED; amends D-121 layer 2, which ran on every pull request, and ACC-0001's defect-fixture line]
+- On a pull request, CI's a11y job fetches browsers and runs the `a11y` step only when the change, against the pull request's base, touches `edge/` (pages, views, shared packages, the testkit, the lockfile), `.node-version`, or the gate's own a11y plumbing (`check.sh`, `lib/tools.sh`, `lib/browsers.table`, the pinned pnpm in `lib/bootstrap/`, `.github/workflows/check.yml`). Otherwise it passes, saying why. A base it can't read runs it (fail safe).
+- Every push to main runs it in full, as do laptops (no base set), so anything a path rule misses is caught at merge.
+- The testkit's self-test runs its clean fixture through every check, and each defect fixture through the registry plus only the checks its defect belongs to (axe; the keyboard walk with focus and targets; or layout: reflow, text and motion). Every check is still proven to find its defect, and to find nothing on the clean fixture; what is given up is proof that an unrelated check stays quiet on another check's defect page. ACC-0001's acceptance line says so.
+- Layers 1 and 3 are unchanged, and no check or rule is switched off: this decides when layer 2 runs and how the testkit tests itself.
+- When a Worker with an `a11y` script renders through WebAssembly built from `crates/`, the a11y job must build it, and `crates/`, `Cargo.toml`, `Cargo.lock` and `rust-toolchain.toml` join the scope in the same story.
+*Why:* until Workers register pages, every run only re-tests the testkit on its own fixtures, about seven minutes of runner time on pull requests that can't change what it sees (Rust crates, infra, docs, backlog), and most of that was each defect fixture running the whole mode matrix.
 
 ## 2026-12-07 Licence
 
@@ -829,6 +836,37 @@ INFRA-0001's run (2026-12-07, `infra/spikes/route-precedence/FINDING.md`) confir
 *Why:* Stephen's words: "so it isn't stuck one way or the other". Typo fixes shouldn't ping every follower; real updates should be able to.
 *Alternatives:* edits never re-enter (an update nobody sees); every edit re-enters (noise).
 
+## 2026-12-07 Deploy pipeline
+
+### D-150 CI's Access service token for staging is read from staging state, never stored as a GitHub secret [PROPOSED 2026-12-07; amends D-47's credentials line; closes FU-158; written by INFRA-0004]
+CI's Access service-token pair for staging is read from encrypted staging state, with staging's read-only state credential and passphrase, in the `staging-live` job only (`development/scripts/infra/access-token.sh ci --github-env`, which masks both values). It is never stored as a GitHub secret.
+*Why:* the pair already lives in staging state (INFRA-0005). Copying it into a GitHub secret would need either an unapproved job that writes GitHub secrets or a manual sync after every rotation.
+*Alternatives:* D-47 as written, with a `bootstrap.sh --sync-access` step Stephen runs after each rotation (a manual step, and a second copy to protect).
+
+### D-170 Staging's TOTP secret and backup codes are derived from staging's state passphrase [PROPOSED 2026-12-07; amends D-47's "staging's TOTP secret is also kept as a staging environment secret"; written by INFRA-0004]
+Staging's TOTP secret and backup codes are derived by HKDF-SHA256 from staging's state passphrase under fixed, versioned labels (`polyphony/staging/totp/v1`, `polyphony/staging/backup-codes/v1`). The deploy writes them to Worker secrets. The live checks derive the TOTP secret again, and never the backup codes. No copy is stored. Production's TOTP secret and backup codes are random, made by the bootstrap command and shown once to Stephen.
+*Why:* no unapproved job writes GitHub secrets, and there is no second store to protect.
+*Cost:* anyone holding staging's passphrase can derive staging's TOTP secret. They can already read staging state, which holds the Access secrets. So the `staging-live` job, whose credentials are read-only toward Cloudflare and state, can still sign in to staging as the Owner with the derived TOTP: it is read-only toward Cloudflare, not toward staging's data. Rotating staging's passphrase rotates the derived values.
+*Alternatives:* a GitHub secret written by the staging job (breaks INFRA-0004's security line 4); OpenTofu's `random` provider in staging state (a new provider and edits to `infra/**`); a custom encrypted object (more crypto code, and still a stored copy).
+
+### D-171 The production plan is computed before approval, read-only, and applied only if unchanged [PROPOSED 2026-12-07; refines D-47's "applies the saved plan"; extends FU-130(c)'s accepted risk, accepted by Stephen (Q-B); written by INFRA-0004]
+The production plan is computed before approval, in a `main`-only `production-plan` environment holding only read-only credentials, with `-lock=false`. The run shows its summary (addresses and actions, never values) and a digest: HMAC-SHA256 over the plan's changes, keyed by an HKDF of production's state passphrase, ignoring refresh-only drift. After approval, production re-plans and applies only when the new digest equals the one shown; otherwise it refuses and asks for a re-run.
+*What production and shared state hold,* so the accepted risk is concrete:
+- **production, today:** the zone id (a sensitive output) and the zone-facts reads (zone settings, ruleset kinds). The `storage` map is empty.
+- **production, as stories land:** D1, KV, R2 and queue names and ids (FU-139); DNS and Email Routing records; Turnstile widgets, including each widget's secret key (OVT-0007); and TON-0003's per-environment KV write token.
+- **shared:** the three state buckets' names and settings. No secrets.
+- **Never in state:** Cloudflare API tokens, R2 credentials, state passphrases, Worker secrets (peppers, claim keys, TOTP).
+So a malicious change merged to `main` could read the Turnstile secrets and the KV write token without an approval. Until required review exists (FU-271), that includes a change the agent account merges itself, with no human review: its write role can merge to `main`. It still couldn't deploy, change production, or sign content (the publish key isn't in state, TON-0003). Each story that adds a secret-bearing resource to production state adds it to this list (FU-271).
+*Why:* Stephen approves what he saw, and a saved plan would have to travel as a public artifact.
+*Alternatives:* the encrypted plan as a workflow artifact; a second approval click to plan after the first (Stephen declined).
+
+### D-172 Repo settings are applied from Stephen's machine; only Stephen can approve production; agents have their own GitHub identity [PROPOSED 2026-12-07; amends D-47's "or by a job behind the production approval"; closes FU-029's identity half; written by INFRA-0004]
+Repo settings (`development/scripts/repo-settings/settings.json`) are applied only from Stephen's machine. The production environment has Stephen as its only reviewer, disallows admin bypass, and has prevent self-review on. Agents act under their own GitHub identity, with write but never maintain, admin or reviewer rights, and a fine-grained token for this repo only without Deployments, Environments, Secrets or Administration permissions. The agent token has Actions write so it can start a `workflow_dispatch` (a run Stephen started can't be approved by him under prevent self-review); that also lets it cancel runs and disable or enable workflows, so every `production-plan` run and the bootstrap check that `drift.yml` is enabled.
+The weekly drift check fails if the settings change: the reviewers, admin bypass, prevent self-review, branch policies, collaborators and their roles. It can't see the agent token's permissions, or whether agent sessions really use the agent identity; the bootstrap checks, when it runs, that the token can't read environment secrets, create deployments or use Administration. The promotion rule reads a commit's pass from the Actions API, not from deployments: the `staging-live` job (its latest attempt) must have concluded `success` in a `.github/workflows/deploy.yml` run (by workflow id and path) triggered by a `push` to `main`, the default branch, in this repo, for that exact commit; the `production` job has `actions: read` for it. Deployment records and statuses are ignored, because a workflow the agent account pushes on a branch could create them with its own `GITHUB_TOKEN`; nobody can write a job's result, and a commit's push runs use that commit's own `deploy.yml`. The bootstrap's probes fail closed: an expired token (401), a rate limit or any answer that isn't a clear refusal stops it, saying it couldn't check. The agent account's write role lets it merge to `main` without human review until required review exists (FU-271); what that merge can reach before an approval is D-171's list.
+**Fallback, if the agent account isn't created:** accepted risk: agent sessions act under Stephen's GitHub login and could approve a production deployment through the API. Only agent instructions and the committed-file tripwire (`hygiene-check.mjs`) stand against it, and neither stops a session's direct API call. Until the account exists, the bootstrap leaves prevent self-review off and says so.
+*Why:* D-20 says only Stephen approves going live. While agents hold his login, that rests on instructions alone.
+*Alternatives:* (b) only a narrower token for agent sessions under Stephen's login (folded into the token scope above); (c) the fallback alone.
+
 ## 2026-12-07 Access policy (CTR-0005)
 
 D-195 to D-199 are reserved for CTR-0005; D-199 is unused.
@@ -862,3 +900,10 @@ D-195 to D-199 are reserved for CTR-0005; D-199 is unused.
 - The chat Subject is never the Owner, and the Owner's configured SubjectId can't be spelled `chat`: it is parsed as a SubjectId, which refuses that spelling.
 *Why:* a reserved value inside `SubjectId` would let every existing `SubjectId` field (a verified Sender, a Board's owner, an Owner check) hold the chat Subject silently; a separate variant makes each consumer choose.
 *Alternatives:* a reserved spelling accepted by `SubjectId` itself (smaller change, but every `SubjectId` field could then hold it); a reserved 43-character value (could be the HMAC of some address).
+
+## 2026-12-07 CI time
+
+### D-205 The gate restores no cache [PROPOSED 2026-12-07; written by PLAT-0008]
+CI's check workflow restores no cache: no cache action, no setup action's cache (`package-manager-cache: false` stays), and no restored `target/`, `~/.cargo` or pnpm store. The gate gets its speed from not repeating work (the offline record) and from running the suites in parallel lanes. A cache of downloads checked against pinned sha256 on use may be proposed later (FU-341).
+*Why:* a pull request's run restores the base branch's and the default branch's cache entries; those entries are not signed or verified, and any code that ran on `main` (a merged dependency, a build script) could have written them. Restored build outputs would then run inside the offline proof.
+*Alternatives:* `actions/cache` or sccache over `target/` (rejected: unverified build outputs); a cache of only the verified tool and browser downloads (saves a minute or less and needs a new allowlisted action; FU-341).

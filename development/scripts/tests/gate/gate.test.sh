@@ -40,9 +40,14 @@ repo_copy() {
     # so a package's scripts (gen:check) resolve their tools in the copy.
     local pkg_modules=()
     local m
-    for m in "$ROOT"/edge/packages/*/node_modules; do [[ -d "$m" ]] && pkg_modules+=("${m#"$ROOT/edge/"}"); done
+    for m in "$ROOT"/edge/packages/*/node_modules "$ROOT"/edge/workers/*/node_modules; do [[ -d "$m" ]] && pkg_modules+=("${m#"$ROOT/edge/"}"); done
     if ((${#pkg_modules[@]} > 0)); then
         (cd "$ROOT/edge" && tar -cf - "${pkg_modules[@]}") | (cd "$dest/edge" && tar --no-same-owner -xf -)
+    fi
+    # Counterpoint's WASM build (edge-wasm's git-ignored output), so edge-lint's
+    # domain-import check can bundle a Worker in the copy (MOT-0001).
+    if [[ -d "$ROOT/edge/packages/counterpoint/wasm" ]]; then
+        (cd "$ROOT/edge/packages/counterpoint" && tar -cf - wasm) | (cd "$dest/edge/packages/counterpoint" && tar --no-same-owner -xf -)
     fi
     if [[ -d "$ROOT/target/gate" ]]; then
         mkdir -p "$dest/target"
@@ -465,32 +470,105 @@ security_given_a_tampered_tool_checksum_when_fetching_then_the_tool_is_refused()
 
 # -------------------------------------------------------------- acceptance
 
-given_the_committed_ci_workflow_then_it_runs_the_gate_on_pull_requests_and_main_on_a_pinned_hosted_runner() {
-    local wf="$ROOT/.github/workflows/check.yml"
-    given "the committed .github/workflows/check.yml"
-    [[ -f "$wf" ]] || fail "check.yml missing"
-    then_ "it triggers on pull_request and on push to main only"
-    node "$ROOT/development/scripts/lib/workflow-policy.mjs" --dump "$wf" >"$SCRATCH/wf.json" || fail "policy reader rejected check.yml"
+# check_ci_workflow <check.yml>: fails, saying why, unless the file has the
+# required shape: triggers, the gate and a11y jobs (each fetches, then runs
+# its steps with no network), the fan-in check job, and no cache anywhere
+# (D-205). Step names are derived from check.sh, never written out here.
+check_ci_workflow() {
+    local wf="$1"
+    node "$ROOT/development/scripts/lib/workflow-policy.mjs" --dump "$wf" >"$SCRATCH/wf.json" || { echo "policy reader rejected $wf"; return 1; }
+    (cd "$ROOT" && development/scripts/check.sh --list) >"$SCRATCH/steps.txt"
+    (cd "$ROOT" && development/scripts/check.sh --after-fetch --list) >"$SCRATCH/after.txt"
     node -e '
-      const w=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));
+      const fs=require("fs");
+      const w=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));
+      const all=fs.readFileSync(process.argv[2],"utf8").trim().split("\n");
+      const after=fs.readFileSync(process.argv[3],"utf8").trim().split("\n");
+      const network=all.filter(s=>!after.includes(s));
       const on=w.on, keys=Object.keys(on).sort().join(",");
       const fail=(m)=>{console.error(m);process.exit(1);};
+      if(!network.includes("browsers")) fail("check.sh has no browsers network step: "+network);
       if(keys!=="pull_request,push") fail("triggers: "+keys);
       const br=(on.push&&on.push.branches)||[];
       if(br.length!==1||br[0]!=="main") fail("push branches: "+JSON.stringify(br));
-      const jobs=Object.values(w.jobs);
-      if(jobs.length!==1) fail("expected one job");
-      const j=jobs[0];
-      if(j["runs-on"]!=="ubuntu-24.04") fail("runs-on: "+j["runs-on"]);
-      const steps=j.steps, last=steps[steps.length-1], runOf=(s)=>String((s&&s.run)||"").trim();
-      if(runOf(last)!=="unshare -rn development/scripts/check.sh --after-fetch") fail("last step must run the gate after fetch with no network: "+runOf(last));
-      const iFetch=steps.findIndex(s=>runOf(s)==="development/scripts/check.sh --only pins --only fetch --only tools");
-      if(iFetch<0||iFetch!==steps.length-2) fail("the fetch step must come just before the offline gate");
-      const co=steps.find(s=>String(s.uses||"").startsWith("actions/checkout@"));
-      if(!co||String(co.with&&co.with["fetch-depth"])!=="0") fail("checkout must have fetch-depth: 0");
-      const iSys=steps.findIndex(s=>/apparmor_restrict_unprivileged_userns=0/.test(String(s.run||"")));
-      if(iSys<0||iSys>iFetch) fail("the userns sysctl step must come before the gate");
-    ' "$SCRATCH/wf.json" || fail "check.yml is not as required"
+      if(Object.keys(w.jobs).sort().join(",")!=="a11y,check,gate") fail("jobs: "+Object.keys(w.jobs));
+      const runOf=(s)=>String((s&&s.run)||"").trim();
+      const onlyList=(run,prefix)=>{
+        const m=new RegExp("^"+prefix+"development/scripts/check\\.sh((?: --only [a-z0-9-]+)+)$").exec(run);
+        return m?m[1].trim().split(/\s*--only\s+/).filter(Boolean):null;
+      };
+      // No cache is restored into the gate (D-205): setup-node with its
+      // package-manager cache off, and no cache action or cache input.
+      for(const [id,j] of Object.entries(w.jobs)){
+        for(const st of (j.steps||[])){
+          const uses=String(st.uses||""), wth=st.with||{};
+          if(/cache/i.test(uses)) fail(id+": a cache action: "+uses);
+          for(const k of Object.keys(wth)){
+            if(/cache/i.test(k)&&!(k==="package-manager-cache"&&uses.startsWith("actions/setup-node@"))) fail(id+": a cache input: "+k);
+          }
+          if(uses.startsWith("actions/setup-node@")&&String(wth["package-manager-cache"])!=="false") fail(id+": setup-node must set package-manager-cache: false");
+        }
+      }
+      const job=(j,fetchWant)=>{
+        if(j["runs-on"]!=="ubuntu-24.04") fail("runs-on: "+j["runs-on"]);
+        const steps=j.steps, last=steps[steps.length-1];
+        const offline=onlyList(runOf(last),"unshare -rn ");
+        if(!offline) fail("last step must run gate steps with no network: "+runOf(last));
+        const fetch=onlyList(runOf(steps[steps.length-2]),"");
+        if(!fetch) fail("the fetch step must come just before the offline steps");
+        if(fetch.join(",")!==fetchWant.join(",")) fail("the fetch step must run exactly "+fetchWant+": got "+fetch);
+        const co=steps.find(s=>String(s.uses||"").startsWith("actions/checkout@"));
+        if(!co||String(co.with&&co.with["fetch-depth"])!=="0") fail("checkout must have fetch-depth: 0");
+        const iSys=steps.findIndex(s=>/apparmor_restrict_unprivileged_userns=0/.test(runOf(s)));
+        if(iSys<0||iSys>steps.length-2) fail("the userns sysctl step must come before the gate");
+        return offline;
+      };
+      // The a11y job fetches pins and every network step; the gate job the
+      // same but the browsers, which only a11y uses.
+      const a11y=job(w.jobs.a11y,["pins",...network]);
+      const gate=job(w.jobs.gate,["pins",...network.filter(s=>s!=="browsers")]);
+      if(a11y.join(",")!=="a11y") fail("the a11y job runs only a11y offline: "+a11y);
+      const want=after.filter(s=>!["pins","a11y"].includes(s));
+      if(gate.join(",")!==want.join(",")) fail("the gate job must run every other offline step, in order: want "+want+", got "+gate);
+      const c=w.jobs.check, needs=[].concat(c.needs||[]).sort().join(",");
+      if(needs!=="a11y,gate") fail("check needs: "+needs);
+      if(String(c.if).trim()!=="always()") fail("check must run even when a needed job fails, so it can fail: if "+c.if);
+      const text=JSON.stringify(c.steps);
+      if(!/needs\.gate\.result/.test(text)||!/needs\.a11y\.result/.test(text)) fail("check must read both results");
+    ' "$SCRATCH/wf.json" "$SCRATCH/steps.txt" "$SCRATCH/after.txt"
+}
+
+given_the_committed_ci_workflow_then_it_runs_the_gate_on_pull_requests_and_main_on_a_pinned_hosted_runner() {
+    local wf="$ROOT/.github/workflows/check.yml" out
+    given "the committed .github/workflows/check.yml"
+    [[ -f "$wf" ]] || fail "check.yml missing"
+    then_ "it triggers on pull_request and on push to main only; a gate job and an a11y job (FU-217) each fetch, then run offline, and the required check job passes only when both succeeded"
+    then_ "the gate job fetches the gate's tools without the browsers, and the a11y job fetches the browsers too (PLAT-0008)"
+    out="$(check_ci_workflow "$wf" 2>&1)" || { printf '%s\n' "$out" | sed 's/^/      | /'; fail "check.yml is not as required"; }
+}
+
+security_given_a_cache_planted_for_the_gate_when_the_check_workflow_runs_then_nothing_is_restored() {
+    local wf="$ROOT/.github/workflows/check.yml" fx="$SCRATCH/cachewf" out
+    given "a cache entry planted from a pull request, or by code that ran on main (D-205)"
+    when "a change adds a cache action to a workflow"
+    then_ "the workflow checks refuse it: it is not an allowed action"
+    expect_workflows_to_refuse cacheaction "policy: .*not an allowed action" .github/workflows/fx.yml "$(workflow "" "" "" "" "      - uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809
+        with:
+          path: target
+          key: k")"
+    mkdir -p "$fx"
+    when "check.yml turns on setup-node's package-manager cache, drops the off switch, or adds a cache input"
+    sed 's/package-manager-cache: false/package-manager-cache: true/' "$wf" >"$fx/on.yml"
+    sed '/package-manager-cache: false/d' "$wf" >"$fx/dropped.yml"
+    sed 's/^\(\( *\)package-manager-cache: false\)$/\1\n\2cache: pnpm/' "$wf" >"$fx/input.yml"
+    local f
+    for f in on dropped input; do
+        ! cmp -s "$wf" "$fx/$f.yml" || fail "fixture $f did not change check.yml"
+        if out="$(check_ci_workflow "$fx/$f.yml" 2>&1)"; then fail "check.yml with a cache ($f) passed"; fi
+        grep -Eq "cache" <<<"$out" || { printf '%s\n' "$out" | sed 's/^/      | /'; fail "$f refused for another reason"; }
+    done
+    then_ "each is refused, and the committed check.yml restores no cache"
+    check_ci_workflow "$wf" >/dev/null 2>&1 || fail "the committed check.yml is refused"
 }
 
 given_the_committed_workflows_when_the_gate_runs_then_they_pass_the_workflow_checks() {
@@ -509,12 +587,12 @@ given_the_gate_when_listing_steps_then_every_named_step_is_there_and_fast_skips_
     all="$("$ROOT/development/scripts/check.sh" --list)" || fail "--list failed"
     fast="$("$ROOT/development/scripts/check.sh" --fast --list)" || fail "--fast --list failed"
     then_ "all steps are named, in order"
-    [[ "$(tr '\n' ' ' <<<"$all")" == "pins fetch tools backlog fmt clippy test doc wasm32 edge-wasm edge-scripts edge-typecheck edge-gen edge-lint edge-test a11y workflows shellcheck infra secrets suites " ]] ||
+    [[ "$(tr '\n' ' ' <<<"$all")" == "pins fetch tools browsers backlog fmt clippy test doc wasm32 edge-wasm edge-scripts edge-typecheck edge-gen edge-lint edge-test a11y workflows shellcheck infra secrets suites " ]] ||
         fail "steps: $(tr '\n' ' ' <<<"$all")"
     then_ "--fast drops exactly doc and wasm32"
     [[ "$(grep -vxE 'doc|wasm32' <<<"$all")" == "$fast" ]] || fail "--fast: $(tr '\n' ' ' <<<"$fast")"
-    then_ "--after-fetch drops exactly fetch and tools"
-    [[ "$(grep -vxE 'fetch|tools' <<<"$all")" == "$("$ROOT/development/scripts/check.sh" --after-fetch --list)" ]] || fail "--after-fetch"
+    then_ "--after-fetch drops exactly fetch, tools and browsers (the network steps)"
+    [[ "$(grep -vxE 'fetch|tools|browsers' <<<"$all")" == "$("$ROOT/development/scripts/check.sh" --after-fetch --list)" ]] || fail "--after-fetch"
 }
 
 given_a_failing_step_when_the_gate_runs_then_it_fails() {
@@ -723,27 +801,85 @@ security_given_domain_code_hidden_from_or_escaping_the_lint_when_the_gate_runs_t
     done
 }
 
+# offline_rerun_list <wanted> <passed>: the wanted steps (one per line) that
+# the passed list (space-separated) lacks, in order. No I/O (PLAT-0008).
+offline_rerun_list() {
+    local s
+    while IFS= read -r s; do
+        [[ -n "$s" ]] || continue
+        [[ " $2 " == *" $s "* ]] || printf '%s\n' "$s"
+    done <<<"$1"
+}
+
+# Prints "offline" when this process's network namespace has only loopback
+# and nothing beyond it is routable, else "online". check.sh's own probe is
+# stricter (loopback still down, before any step); this one runs after
+# edge-test has brought loopback up (PLAT-0008).
+scenario_offline_probe() {
+    python3 -I - <<'PY'
+import errno, socket
+names = [n for _, n in socket.if_nameindex()]
+off = False
+if names == ["lo"]:
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    s.settimeout(2)
+    try:
+        s.connect(("192.0.2.1", 9))
+    except OSError as e:
+        off = e.errno == errno.ENETUNREACH
+    finally:
+        s.close()
+print("offline" if off else "online")
+PY
+}
+
 given_the_fetched_gate_when_the_network_is_gone_then_every_later_step_still_passes() {
-    local steps
+    local wanted probe record="" missing steps
     given "the gate has fetched (this test's caller ran the fetch step or the full gate)"
     command -v unshare >/dev/null || fail "unshare is not available; the offline proof needs a network namespace"
     unshare -rn true 2>/dev/null || fail "unprivileged network namespaces are blocked here (on ubuntu-24.04 runners, the workflow's sysctl step allows them)"
     if [[ "${GATE_IN_SUITES:-}" == 1 ]]; then
         say "(the outer gate has already fetched; no network is used here)"
     else
-        (cd "$ROOT" && development/scripts/check.sh --only pins --only fetch --only tools) >/dev/null || fail "fetch failed"
+        (cd "$ROOT" && development/scripts/check.sh --only pins --only fetch --only tools --only browsers) >/dev/null || fail "fetch failed"
     fi
-    when "every step after fetch runs inside a namespace with no network, with nothing pre-set by this test"
-    steps="$(cd "$ROOT" && development/scripts/check.sh --list | grep -vxE 'pins|fetch|tools|suites' | sed 's/^/--only /' | tr '\n' ' ')"
+    # Every step the network steps leave, but pins (CI runs it with the
+    # fetch) and suites (this is in it); derived, so a new network step needs
+    # no edit here.
+    wanted="$(cd "$ROOT" && development/scripts/check.sh --after-fetch --list | grep -vxE 'pins|suites')"
+    # The outer gate's record (check.sh: steps that passed in its own process
+    # with no network, in this tree) counts only if this process has no
+    # network either. Neither GATE_IN_SUITES nor the record alone grants trust.
+    probe="$(scenario_offline_probe)"
+    if [[ "$probe" == offline && "${GATE_OFFLINE_ROOT:-}" == "$ROOT" ]]; then
+        record="${GATE_OFFLINE_PASSED:-}"
+    elif [[ -n "${GATE_OFFLINE_PASSED:-}" ]]; then
+        say "(an offline record was passed in, but this process has network or it is for another tree: not counted)"
+    fi
+    missing="$(offline_rerun_list "$wanted" "$record")"
+    if [[ "$probe" == offline ]] && grep -qx a11y <<<"$missing"; then
+        # CI's gate job: its a11y job proves a11y offline (and the workflow
+        # scenario pins that job). A laptop run of the suites alone with no
+        # network leaves a11y unproven in that run, so say so.
+        missing="$(grep -vx a11y <<<"$missing" || true)"
+        say "a11y is left out: this run has no network (CI's gate job), where CI's a11y job proves a11y offline; it is not proven in this run"
+    fi
+    if [[ -z "$missing" ]]; then
+        then_ "the outer gate already passed each of these steps in this namespace with no network"
+        return 0
+    fi
+    when "every step after fetch that the outer gate did not pass with no network runs inside a namespace with no network, with nothing pre-set by this test"
+    steps="$(while read -r m; do printf -- '--only %s ' "$m"; done <<<"$missing")"
     then_ "they all pass"
     # shellcheck disable=SC2086 # word-splitting the --only list is intended
-    (cd "$ROOT" && env -u CARGO_NET_OFFLINE unshare -rn development/scripts/check.sh $steps) ||
+    (cd "$ROOT" && env -u CARGO_NET_OFFLINE -u GATE_OFFLINE_PASSED -u GATE_OFFLINE_ROOT unshare -rn development/scripts/check.sh $steps) ||
         fail "a step needed the network"
-    then_ "the a11y step ran among them and left nothing untracked in the testkit package (its outputs go under target/a11y)"
-    grep -q -- "--only a11y" <<<"$steps" || fail "the a11y step was not among the offline steps: $steps"
-    local stray
-    stray="$(cd "$ROOT" && git status --porcelain --untracked-files=all -- edge/packages/a11y-testkit | grep '^??' || true)"
-    [[ -z "$stray" ]] || fail "the a11y step left untracked files in the package: $stray"
+    if grep -qx a11y <<<"$missing"; then
+        then_ "the a11y step ran among them and left nothing untracked in the testkit package (its outputs go under target/a11y)"
+        local stray
+        stray="$(cd "$ROOT" && git status --porcelain --untracked-files=all -- edge/packages/a11y-testkit | grep '^??' || true)"
+        [[ -z "$stray" ]] || fail "the a11y step left untracked files in the package: $stray"
+    fi
 }
 
 given_the_current_tree_when_the_whole_gate_runs_then_it_passes() {
@@ -1011,6 +1147,37 @@ given_an_edge_package_with_a_page_registry_and_no_a11y_script_when_the_gate_runs
     grep -q "fx: has src/domain/pages.ts but no a11y script" <<<"$out" || fail "refused for another reason: $out"
 }
 
+given_a_pull_request_that_changes_no_edge_code_when_a11y_runs_then_it_skips_the_browsers_and_passes() {
+    local ws="$SCRATCH/a11y-skip" base out
+    given "a pull request whose only change since its base is a document (D-127)"
+    repo_copy "$ws"
+    commit_all "$ws" "base"
+    base="$(git -C "$ws" rev-parse HEAD)"
+    printf '\nA note.\n' >>"$ws/README.md"
+    commit_all "$ws" "docs only"
+    when "the a11y step runs with GATE_A11Y_BASE set to the base"
+    then_ "it passes without looking at any browser, saying why"
+    out="$(GATE_A11Y_BASE="$base" gate_in "$ws" --only a11y)" || fail "a docs-only pull request failed the a11y step: $out"
+    grep -q "a11y: skipped, no edge code or a11y plumbing changed since $base" <<<"$out" || fail "it did not say it skipped: $out"
+}
+
+given_a_pull_request_that_changes_edge_code_or_an_unreadable_base_when_a11y_runs_then_it_does_not_skip() {
+    local ws="$SCRATCH/a11y-run" base out
+    given "a pull request that changes a file under edge/ (D-127)"
+    repo_copy "$ws"
+    commit_all "$ws" "base"
+    base="$(git -C "$ws" rev-parse HEAD)"
+    printf '\n' >>"$ws/edge/packages/a11y-testkit/src/findings.ts"
+    commit_all "$ws" "edge change"
+    when "the a11y step runs with GATE_A11Y_BASE set to the base, and again with a base that isn't a commit"
+    then_ "it goes on to the browsers both times (this copy has none, so it may fail there), naming why it runs"
+    out="$(GATE_A11Y_BASE="$base" gate_in "$ws" --only a11y)" || true
+    grep -q "a11y: edge/packages/a11y-testkit/src/findings.ts changed since $base, so it runs" <<<"$out" || fail "an edge change did not run a11y: $out"
+    if grep -q "a11y: skipped" <<<"$out"; then fail "an edge change was skipped: $out"; fi
+    out="$(GATE_A11Y_BASE=0123456789abcdef0123456789abcdef01234567 gate_in "$ws" --only a11y)" || true
+    grep -q "a11y: can't diff against 0123456789abcdef0123456789abcdef01234567, so it runs" <<<"$out" || fail "an unreadable base did not fail safe: $out"
+}
+
 security_given_worker_source_that_imports_the_testkit_or_test_code_when_the_gate_runs_then_edge_lint_fails() {
     local ws="$SCRATCH/testkit-import" spec out i=0
     repo_copy "$ws"
@@ -1109,6 +1276,518 @@ given_a_hand_edit_in_the_generated_types_when_the_gate_runs_then_edge_gen_fails(
     if out="$(gate_in "$ws.2" --only edge-gen)"; then fail "schema drift passed gen:check"; fi
 }
 
+# ------------------------------------------------------------- MOT-0001
+
+security_given_domain_code_whose_imports_resolve_outside_its_domain_when_the_gate_runs_then_the_resolving_check_fails() {
+    local case ws echo dom out
+    for case in index-entry reexport-entry node-through-helper type-only-entry tsconfig-paths link-dependency; do
+        ws="$SCRATCH/resolve-$case"
+        repo_copy "$ws"
+        echo="$ws/edge/workers/motif-echo"
+        dom="$echo/src/domain"
+        case "$case" in
+            index-entry)
+                given "Echo's domain importing ../index.ts, the shell entry (no 'shell' in the text the lint reads)"
+                printf 'import { EchoMotif } from "../index.ts";\nexport const e = EchoMotif;\n' >"$dom/bad.ts"
+                ;;
+            reexport-entry)
+                given "Echo's domain importing a file beside src/domain that re-exports the shell"
+                printf 'export * from "./shell/motif.ts";\n' >"$echo/src/entry.ts"
+                printf 'import { manifestJson } from "../entry.ts";\nexport const m = manifestJson;\n' >"$dom/bad.ts"
+                ;;
+            node-through-helper)
+                given "Echo's domain importing a helper outside src/domain that imports node:buffer"
+                printf 'import { Buffer } from "node:buffer";\nexport const b = Buffer;\n' >"$echo/src/util.ts"
+                printf 'import { b } from "../util.ts";\nexport const c = b;\n' >"$dom/bad.ts"
+                ;;
+            type-only-entry)
+                given "Echo's domain with a type-only import of ../index.ts (erased from the bundle)"
+                printf 'import type { EchoMotif } from "../index.ts";\nexport type E = EchoMotif;\n' >"$dom/bad.ts"
+                ;;
+            tsconfig-paths)
+                given "Echo's tsconfig.json with a paths alias"
+                node -e 'const f=process.argv[1],c=JSON.parse(require("fs").readFileSync(f,"utf8"));c.compilerOptions.paths={"@d/*":["./src/shell/*"]};require("fs").writeFileSync(f,JSON.stringify(c,null,2)+"\n")' "$echo/tsconfig.json"
+                ;;
+            link-dependency)
+                given "Echo's @polyphony/counterpoint as a link: dependency"
+                node -e 'const f=process.argv[1],c=JSON.parse(require("fs").readFileSync(f,"utf8"));c.devDependencies["@polyphony/counterpoint"]="link:../../packages/counterpoint";require("fs").writeFileSync(f,JSON.stringify(c,null,2)+"\n")' "$echo/package.json"
+                ;;
+        esac
+        commit_all "$ws" "resolve $case"
+        when "the edge-lint step runs"
+        then_ "the resolving domain-import check refuses it"
+        if out="$(gate_in "$ws" --only edge-lint)"; then
+            printf '%s\n' "$out" | sed 's/^/      | /'
+            fail "allowed: $case"
+        fi
+        grep -q "domain imports refused" <<<"$out" || {
+            printf '%s\n' "$out" | sed 's/^/      | /'
+            fail "$case refused for another reason"
+        }
+    done
+}
+
+given_the_committed_workers_when_edge_lint_runs_then_the_resolving_check_passes_and_needs_edge_wasm() {
+    local ws="$SCRATCH/resolve-clean" out
+    given "the repo as committed, with Counterpoint's WASM build"
+    repo_copy "$ws"
+    then_ "edge-lint passes and says Echo's domain imports are ok"
+    out="$(gate_in "$ws" --only edge-lint)" || fail "the committed tree failed edge-lint: $out"
+    grep -q "motif-echo: domain imports ok" <<<"$out" || fail "the check did not run on Echo: $out"
+    when "Counterpoint's WASM build is missing"
+    rm -rf "$ws/edge/packages/counterpoint/wasm"
+    then_ "edge-lint fails, naming the edge-wasm step"
+    if out="$(gate_in "$ws" --only edge-lint)"; then fail "passed without the WASM build"; fi
+    grep -q "run the edge-wasm step first" <<<"$out" || fail "failed for another reason: $out"
+}
+
+# ------------------------------------------------- PLAT-0008: faster gate
+
+# A scratch git repo holding only the gate's scripts (check.sh, lib/), with
+# no suites: fixtures add their own.
+scripts_copy() {
+    local dest="$1"
+    mkdir -p "$dest"
+    (cd "$ROOT" && git ls-files -z --cached --others --exclude-standard -- development/scripts | tar --null -T - -cf -) | (cd "$dest" && tar --no-same-owner -xf -)
+    rm -rf "${dest:?}/development/scripts/tests"
+    mkdir -p "$dest/development/scripts/tests"
+    commit_all "$dest" "scripts"
+}
+
+# fake_suite <ws> <dir/name.test.sh> [body]: a suite that logs its start and
+# end (with "$*", its scenario argument) to $RUNS_LOG, sleeping in between.
+fake_suite() {
+    local f="$1/development/scripts/tests/$2"
+    mkdir -p "$(dirname "$f")"
+    cat >"$f" <<SH
+#!/usr/bin/env bash
+ROOT="\$(cd "\$(dirname "\${BASH_SOURCE[0]}")/../../../.." && pwd)"
+u="$2\${1:+ \$1}"
+echo "start \$u \$(date +%s.%N)" >>"\$RUNS_LOG"
+echo "output of \$u"
+sleep 1
+${3:-}
+echo "end \$u \$(date +%s.%N)" >>"\$RUNS_LOG"
+SH
+    chmod +x "$f"
+}
+
+# fake_gate_suite <ws>: a gate.test.sh that lists two lane scenarios and one
+# alone scenario, and runs one when named.
+fake_gate_suite() {
+    fake_suite "$1" gate/gate.test.sh
+    local f="$1/development/scripts/tests/gate/gate.test.sh"
+    # shellcheck disable=SC2016 # the line is written into the fake suite as is
+    sed -i.bak '2i\
+if [[ "${1:-}" == --list ]]; then printf "lane s1\\nlane s2\\nalone s3\\n"; exit 0; fi' "$f"
+    rm -f "$f.bak"
+}
+
+security_given_a_forged_offline_record_or_cargo_profile_when_check_sh_runs_then_only_its_own_offline_passes_count() {
+    local ws="$SCRATCH/record" out passed root prof
+    given "a caller environment that sets the offline record to every step (for this tree), GATE_IN_SUITES=1 and CARGO_PROFILE_* that turn off debug assertions and overflow checks"
+    repo_copy "$ws"
+    ws="$(cd "$ws" && pwd)"
+    rm -rf "$ws/development/scripts/tests"
+    mkdir -p "$ws/development/scripts/tests/probe"
+    cat >"$ws/development/scripts/tests/probe/probe.test.sh" <<SH
+#!/usr/bin/env bash
+{ echo "passed=\${GATE_OFFLINE_PASSED-}"; echo "root=\${GATE_OFFLINE_ROOT-}"; env | grep '^CARGO_PROFILE_' || true; } >"$SCRATCH/probe.out"
+SH
+    chmod +x "$ws/development/scripts/tests/probe/probe.test.sh"
+    commit_all "$ws" "probe suite"
+    local forged=(GATE_OFFLINE_PASSED="backlog fmt clippy test doc wasm32 a11y workflows secrets" GATE_OFFLINE_ROOT="$ws" GATE_IN_SUITES=1
+        CARGO_PROFILE_TEST_DEBUG_ASSERTIONS=false CARGO_PROFILE_TEST_OVERFLOW_CHECKS=false)
+    when "check.sh --only backlog --only suites runs with that environment, with the network this test has"
+    out="$(cd "$ws" && env -u GATE_BASE_SHA "${forged[@]}" development/scripts/check.sh --only backlog --only suites 2>&1)" || { printf '%s\n' "$out" | sed 's/^/      | /'; fail "the run failed"; }
+    passed="$(sed -n 's/^passed=//p' "$SCRATCH/probe.out" | xargs)"
+    root="$(sed -n 's/^root=//p' "$SCRATCH/probe.out")"
+    prof="$(grep '^CARGO_PROFILE_' "$SCRATCH/probe.out" || true)"
+    then_ "the suites see none of the forged record and no CARGO_PROFILE_* variable"
+    [[ -z "$prof" ]] || fail "an inherited CARGO_PROFILE_* reached the suites: $prof"
+    [[ -z "$passed" || "$passed" == backlog ]] || fail "the suites saw a forged record: $passed"
+    if [[ "$(python3 -I -c 'import socket; print([n for _, n in socket.if_nameindex()])')" != "['lo']" ]]; then
+        then_ "with network, the record is empty"
+        [[ -z "$passed" && -z "$root" ]] || fail "a run with network exported a record: '$passed' for '$root'"
+    fi
+    when "the same runs in a namespace with no network"
+    out="$(cd "$ws" && env -u GATE_BASE_SHA "${forged[@]}" unshare -rn development/scripts/check.sh --only backlog --only suites 2>&1)" || { printf '%s\n' "$out" | sed 's/^/      | /'; fail "the offline run failed"; }
+    passed="$(sed -n 's/^passed=//p' "$SCRATCH/probe.out" | xargs)"
+    root="$(sed -n 's/^root=//p' "$SCRATCH/probe.out")"
+    then_ "the record is exactly the one step that passed in that run, for this tree"
+    [[ "$passed" == backlog ]] || fail "record: '$passed'"
+    [[ "$root" == "$ws" ]] || fail "record root: '$root', not '$ws'"
+    [[ -z "$(grep '^CARGO_PROFILE_' "$SCRATCH/probe.out" || true)" ]] || fail "an inherited CARGO_PROFILE_* reached the suites offline"
+}
+
+# offline_fixture <ws>: a scratch repo with the gate scripts whose check.sh
+# answers --list for real and otherwise only logs the steps it is asked to
+# run to $STUB_LOG, so the offline scenario's choice can be seen cheaply.
+offline_fixture() {
+    local ws="$1"
+    scripts_copy "$ws"
+    (cd "$ROOT" && tar -cf - development/scripts/tests/gate/gate.test.sh) | (cd "$ws" && tar -xf -)
+    mv "$ws/development/scripts/check.sh" "$ws/development/scripts/check.real.sh"
+    cat >"$ws/development/scripts/check.sh" <<'SH'
+#!/usr/bin/env bash
+for a in "$@"; do [[ "$a" == --list ]] && exec "$(dirname "$0")/check.real.sh" "$@"; done
+printf '%s\n' "$*" >>"$STUB_LOG"
+SH
+    chmod +x "$ws/development/scripts/check.sh"
+    commit_all "$ws" "stub check.sh"
+}
+
+OFFLINE_SCENARIO=given_the_fetched_gate_when_the_network_is_gone_then_every_later_step_still_passes
+
+# run_offline_scenario <ws> online|offline <record> <record-root>: runs the
+# fixture's offline scenario as the suites would (GATE_IN_SUITES=1); prints
+# its output. "online" stands for a run with network: the fixture's probe is
+# replaced, since CI's suites have none to give.
+run_offline_scenario() {
+    local ws="$1" net="$2"
+    : >"$SCRATCH/stub.log"
+    local gt="$ws/development/scripts/tests/gate/gate.test.sh"
+    cp "$ROOT/development/scripts/tests/gate/gate.test.sh" "$gt"
+    if [[ "$net" == online ]]; then
+        sed -i.bak '/^scenarios=($/i\
+scenario_offline_probe() { echo online; }' "$gt"
+        rm -f "$gt.bak"
+    fi
+    local cmd=(env GATE_IN_SUITES=1 STUB_LOG="$SCRATCH/stub.log" GATE_OFFLINE_PASSED="$3" GATE_OFFLINE_ROOT="$4")
+    [[ "$net" == offline ]] && cmd=(unshare -rn "${cmd[@]}")
+    (cd "$ws" && "${cmd[@]}" "$gt" "$OFFLINE_SCENARIO" 2>&1)
+}
+
+security_given_a_record_from_a_run_with_network_or_another_tree_when_the_offline_scenario_runs_then_the_full_proof_runs() {
+    local ws="$SCRATCH/offrec" out all rec m
+    offline_fixture "$ws"
+    ws="$(cd "$ws" && pwd)"
+    rec="$(cd "$ws" && development/scripts/check.real.sh --after-fetch --list | grep -vxE 'pins|suites' | tr '\n' ' ')"
+    all="$(for m in $rec; do printf -- '--only %s ' "$m"; done)"
+    all="${all% }"
+    given "GATE_IN_SUITES=1 and a forged record naming every step, in a run with network"
+    out="$(run_offline_scenario "$ws" online "$rec" "$ws")" || { printf '%s\n' "$out" | sed 's/^/      | /'; fail "the scenario failed"; }
+    then_ "every later step runs again with no network, a11y included"
+    [[ "$(cat "$SCRATCH/stub.log")" == "$all" ]] || fail "ran: $(cat "$SCRATCH/stub.log"), want: $all"
+    grep -q -- '--only a11y' "$SCRATCH/stub.log" || fail "a11y was not run"
+    given "no network, and a full record, but for another tree"
+    out="$(run_offline_scenario "$ws" offline "$rec" /elsewhere)" || { printf '%s\n' "$out" | sed 's/^/      | /'; fail "the scenario failed"; }
+    then_ "every later step but a11y runs again (a11y is left out with no network, and says so)"
+    [[ "$(cat "$SCRATCH/stub.log")" == "${all/ --only a11y/}" ]] || fail "ran: $(cat "$SCRATCH/stub.log")"
+    grep -q "a11y is left out" <<<"$out" || fail "a11y was left out silently"
+}
+
+given_the_gate_job_passed_steps_with_no_network_when_the_offline_scenario_runs_then_it_reruns_only_the_missing_ones() {
+    local ws="$SCRATCH/offacc" out wanted rec
+    offline_fixture "$ws"
+    ws="$(cd "$ws" && pwd)"
+    wanted="$(cd "$ws" && development/scripts/check.real.sh --after-fetch --list | grep -vxE 'pins|suites')"
+    given "no network and a record for this tree holding every step the scenario wants"
+    rec="pins $(tr '\n' ' ' <<<"$wanted")"
+    out="$(run_offline_scenario "$ws" offline "$rec" "$ws")" || { printf '%s\n' "$out" | sed 's/^/      | /'; fail "the scenario failed"; }
+    then_ "no step runs again, and it says the outer gate passed them"
+    [[ ! -s "$SCRATCH/stub.log" ]] || fail "ran: $(cat "$SCRATCH/stub.log")"
+    grep -q "already passed each of these steps" <<<"$out" || fail "no word on the record: $out"
+    given "a record that lacks test"
+    out="$(run_offline_scenario "$ws" offline "${rec/ test / }" "$ws")" || { printf '%s\n' "$out" | sed 's/^/      | /'; fail "the scenario failed"; }
+    then_ "only test runs, with no network"
+    [[ "$(cat "$SCRATCH/stub.log")" == "--only test" ]] || fail "ran: $(cat "$SCRATCH/stub.log")"
+    given "the gate job's record, which has every step but a11y"
+    out="$(run_offline_scenario "$ws" offline "${rec/ a11y / }" "$ws")" || { printf '%s\n' "$out" | sed 's/^/      | /'; fail "the scenario failed"; }
+    then_ "nothing runs: a11y is left out, which the a11y job proves offline, and it says so"
+    [[ ! -s "$SCRATCH/stub.log" ]] || fail "ran: $(cat "$SCRATCH/stub.log")"
+    grep -q "a11y is left out" <<<"$out" || fail "a11y was left out silently"
+}
+
+given_an_offline_record_then_the_rerun_list_is_exactly_the_wanted_steps_it_lacks() {
+    local wanted
+    wanted="$(printf '%s\n' backlog fmt test a11y)"
+    given "the wanted steps backlog, fmt, test and a11y"
+    then_ "a record with all of them leaves nothing"
+    [[ -z "$(offline_rerun_list "$wanted" "pins backlog fmt test a11y")" ]] || fail "all passed"
+    then_ "a record missing one leaves that one"
+    [[ "$(offline_rerun_list "$wanted" "backlog fmt a11y")" == test ]] || fail "one missing"
+    then_ "an empty record leaves all of them, in order"
+    [[ "$(offline_rerun_list "$wanted" "")" == "$wanted" ]] || fail "empty record"
+    then_ "a step name that only contains another's is not counted (edge-test is not test)"
+    [[ "$(offline_rerun_list "$wanted" "backlog fmt edge-test a11y")" == test ]] || fail "substring counted"
+}
+
+given_gate_test_sh_when_listing_then_every_scenario_is_listed_once_as_lane_or_alone() {
+    local out listed alone fx="$SCRATCH/listfx"
+    given "gate.test.sh --list"
+    out="$("$ROOT/development/scripts/tests/gate/gate.test.sh" --list)" || fail "--list failed: $out"
+    then_ "it names every scenario, in order, each as lane or alone"
+    listed="$(sed -E 's/^(lane|alone) //' <<<"$out")"
+    [[ "$listed" == "$(printf '%s\n' "${all_scenarios[@]}")" ]] || fail "--list differs from scenarios"
+    [[ -z "$(grep -vE '^(lane|alone) [a-z0-9_A-Z]+$' <<<"$out" || true)" ]] || fail "a malformed line: $out"
+    alone="$(sed -n 's/^alone //p' <<<"$out")"
+    [[ "$alone" == "$(printf '%s\n' "${alone_scenarios[@]}")" ]] || fail "alone differs from alone_scenarios: $alone"
+    then_ "every given_ and security_ function here is a listed scenario"
+    local f unlisted=""
+    while read -r _ _ f; do
+        [[ "$f" =~ ^(given|security)_ ]] || continue
+        grep -qx "$f" < <(printf '%s\n' "${all_scenarios[@]}") || unlisted="$unlisted $f"
+    done < <(declare -F)
+    [[ -z "$unlisted" ]] || fail "functions not in scenarios=( ):$unlisted"
+    given "a copy of gate.test.sh with a scenario function left out of scenarios=( )"
+    mkdir -p "$fx/development/scripts/tests/gate"
+    sed '/^scenarios=($/i\
+given_an_unlisted_scenario() { :; }' "$ROOT/development/scripts/tests/gate/gate.test.sh" >"$fx/development/scripts/tests/gate/gate.test.sh"
+    then_ "--list fails, naming it"
+    if out="$(bash "$fx/development/scripts/tests/gate/gate.test.sh" --list 2>&1)"; then fail "--list passed with an unlisted scenario"; fi
+    grep -q given_an_unlisted_scenario <<<"$out" || fail "refused for another reason: $out"
+    given "a copy whose alone_scenarios names a scenario that is not in scenarios=( )"
+    sed '/^alone_scenarios=($/a\
+    given_no_such_scenario' "$ROOT/development/scripts/tests/gate/gate.test.sh" >"$fx/development/scripts/tests/gate/gate.test.sh"
+    then_ "--list fails, naming it"
+    if out="$(bash "$fx/development/scripts/tests/gate/gate.test.sh" --list 2>&1)"; then fail "--list passed with an unknown alone scenario"; fi
+    grep -q given_no_such_scenario <<<"$out" || fail "refused for another reason: $out"
+}
+
+# suites_fixture <ws>: the gate scripts with fake suites a, b, workspace
+# (alone in SUITES_ALONE) and a fake gate.test.sh (s1, s2 in lanes, s3 alone).
+suites_fixture() {
+    scripts_copy "$1"
+    fake_suite "$1" a/a.test.sh
+    fake_suite "$1" b/b.test.sh
+    fake_suite "$1" workspace/workspace.test.sh
+    fake_gate_suite "$1"
+    commit_all "$1" "fake suites"
+}
+
+given_the_suites_step_when_it_runs_then_every_unit_runs_once_in_lanes_and_alone_ones_after_them() {
+    local ws="$SCRATCH/suites" out
+    suites_fixture "$ws"
+    export RUNS_LOG="$SCRATCH/runs.log"
+    given "suites a and b, workspace (marked alone), and a gate suite with lane scenarios s1, s2 and alone scenario s3"
+    # A df that reports 100 GB free, so the lanes aren't cut for disk here.
+    mkdir -p "$SCRATCH/bin"
+    printf '#!/bin/sh\necho "Filesystem 1024-blocks Used Available Capacity Mounted on"\necho "fake 209715200 0 104857600 0%% /"\n' >"$SCRATCH/bin/df"
+    chmod +x "$SCRATCH/bin/df"
+    export PATH="$SCRATCH/bin:$PATH"
+    when "the suites step runs with 4 lanes"
+    : >"$RUNS_LOG"
+    out="$(cd "$ws" && GATE_LANES=4 development/scripts/check.sh --only suites 2>&1)" || { printf '%s\n' "$out" | sed 's/^/      | /'; fail "the step failed"; }
+    then_ "every unit runs exactly once"
+    [[ "$(awk '$1=="start"{ $1=""; $NF=""; print }' "$RUNS_LOG" | sed 's/^ //;s/ $//' | sort | tr '\n' ',')" == "a/a.test.sh,b/b.test.sh,gate/gate.test.sh s1,gate/gate.test.sh s2,gate/gate.test.sh s3,workspace/workspace.test.sh," ]] ||
+        fail "units run: $(cat "$RUNS_LOG")"
+    then_ "the lane units overlap, and the alone units start only after every lane unit ended, one at a time"
+    python3 -I - "$RUNS_LOG" <<'PY' || fail "wrong schedule: $(cat "$RUNS_LOG")"
+import sys
+ev = {}
+for line in open(sys.argv[1]):
+    f = line.split()
+    ev.setdefault(" ".join(f[1:-1]), {})[f[0]] = float(f[-1])
+alone = ["workspace/workspace.test.sh", "gate/gate.test.sh s3"]
+lane = [u for u in ev if u not in alone]
+last_lane_end = max(ev[u]["end"] for u in lane)
+assert all(ev[u]["start"] >= last_lane_end for u in alone), "alone before lanes ended"
+a, b = sorted(alone, key=lambda u: ev[u]["start"])
+assert ev[b]["start"] >= ev[a]["end"], "alone units overlapped"
+spans = sorted((ev[u]["start"], ev[u]["end"]) for u in lane)
+assert any(s2 < e1 for (s1, e1), (s2, e2) in zip(spans, spans[1:])), "lanes did not overlap"
+PY
+    then_ "each unit's output is printed whole, with its time, in a fixed order"
+    grep -Eq '^✓ gate/gate.test.sh s1 \([0-9]+s\)$' <<<"$out" || { printf '%s\n' "$out" | sed 's/^/      | /'; fail "no timed result line"; }
+    [[ "$(grep -E '^▷ ' <<<"$out" | tr '\n' ',')" == "▷ a/a.test.sh,▷ b/b.test.sh,▷ gate/gate.test.sh s1,▷ gate/gate.test.sh s2,▷ gate/gate.test.sh s3,▷ workspace/workspace.test.sh," ]] ||
+        fail "order: $(grep -E '^▷ ' <<<"$out" | tr '\n' ',')"
+
+    when "GATE_LANES=1"
+    : >"$RUNS_LOG"
+    out="$(cd "$ws" && GATE_LANES=1 development/scripts/check.sh --only suites 2>&1)" || fail "the step failed: $out"
+    then_ "no two units overlap"
+    python3 -I - "$RUNS_LOG" <<'PY' || fail "units overlapped: $(cat "$RUNS_LOG")"
+import sys
+ev = {}
+for line in open(sys.argv[1]):
+    f = line.split()
+    ev.setdefault(" ".join(f[1:-1]), {})[f[0]] = float(f[-1])
+spans = sorted((e["start"], e["end"]) for e in ev.values())
+assert len(spans) == 6
+assert all(s2 >= e1 for (s1, e1), (s2, e2) in zip(spans, spans[1:]))
+PY
+
+    when "suite b fails"
+    fake_suite "$ws" b/b.test.sh "exit 4"
+    commit_all "$ws" "b fails"
+    then_ "the step fails, naming it, after running the rest"
+    if out="$(cd "$ws" && development/scripts/check.sh --only suites 2>&1)"; then fail "a failing suite passed"; fi
+    grep -q '^✗ b/b.test.sh' <<<"$out" || fail "b not named: $out"
+    grep -q '^✓ gate/gate.test.sh s3' <<<"$out" || fail "the rest did not run: $out"
+    unset RUNS_LOG
+}
+
+security_given_a_unit_dropped_from_the_run_list_when_the_suites_step_runs_then_it_fails_because_the_counts_disagree() {
+    local ws="$SCRATCH/dropped" out
+    suites_fixture "$ws"
+    export RUNS_LOG="$SCRATCH/runs.log"
+    given "a check.sh changed so its run list leaves out suite b"
+    python3 -I - "$ws/development/scripts/check.sh" <<'PY'
+import sys
+p = sys.argv[1]
+s = open(p).read()
+marker = "\n# --------------------------------------------------------------------- run\n"
+assert marker in s
+s = s.replace(marker, '\neval "orig_$(declare -f suite_units)"\nsuite_units() { orig_suite_units | grep -v "b/b.test.sh"; }\n' + marker)
+open(p, "w").write(s)
+PY
+    commit_all "$ws" "drop b"
+    when "the suites step runs"
+    if out="$(cd "$ws" && development/scripts/check.sh --only suites 2>&1)"; then printf '%s\n' "$out" | sed 's/^/      | /'; fail "a dropped suite passed"; fi
+    then_ "it fails, naming the unit with no result"
+    grep -q 'b/b.test.sh' <<<"$out" || fail "the dropped unit is not named: $out"
+    if grep -q '^start b/b.test.sh' "$RUNS_LOG"; then fail "b ran after all"; fi
+    unset RUNS_LOG
+}
+
+security_given_a_unit_that_leaves_a_file_in_the_repository_when_the_suites_step_runs_then_it_fails_naming_it() {
+    local ws="$SCRATCH/stray" out
+    export RUNS_LOG="$SCRATCH/runs.log"
+    given "a suite in a lane that leaves an untracked file in the repository"
+    suites_fixture "$ws"
+    # shellcheck disable=SC2016 # the body is the fake suite's own code
+    fake_suite "$ws" b/b.test.sh 'touch "$ROOT/stray-from-lane.txt"'
+    commit_all "$ws" "stray lane"
+    when "the suites step runs"
+    if out="$(cd "$ws" && development/scripts/check.sh --only suites 2>&1)"; then fail "a stray file passed"; fi
+    then_ "it fails, naming the file"
+    grep -q 'stray-from-lane.txt' <<<"$out" || { printf '%s\n' "$out" | sed 's/^/      | /'; fail "the file is not named"; }
+    rm -rf "$ws"
+    given "a suite run alone that changes a tracked file"
+    suites_fixture "$ws"
+    # shellcheck disable=SC2016 # the body is the fake suite's own code
+    fake_suite "$ws" workspace/workspace.test.sh 'echo changed >>"$ROOT/development/scripts/lib/tools.table"'
+    commit_all "$ws" "stray alone"
+    if out="$(cd "$ws" && development/scripts/check.sh --only suites 2>&1)"; then fail "a changed tracked file passed"; fi
+    then_ "it fails, naming the file"
+    grep -q 'tools.table' <<<"$out" || { printf '%s\n' "$out" | sed 's/^/      | /'; fail "the file is not named"; }
+    unset RUNS_LOG
+}
+
+# test_profile_problems <root>: prints each way <root>'s Cargo profiles,
+# .cargo/config files or check.sh could change how workspace crates build
+# for cargo test; prints nothing when there is none.
+test_profile_problems() {
+    local root="$1"
+    python3 -I - "$root" <<'PY'
+import glob, os, sys, tomllib
+root = sys.argv[1]
+problems = []
+top = tomllib.load(open(os.path.join(root, "Cargo.toml"), "rb"))
+members = set()
+for pat in top.get("workspace", {}).get("members", []):
+    for d in glob.glob(os.path.join(root, pat)):
+        m = os.path.join(d, "Cargo.toml")
+        if os.path.isfile(m):
+            members.add(tomllib.load(open(m, "rb")).get("package", {}).get("name"))
+if "package" in top:
+    members.add(top["package"].get("name"))
+prof = top.get("profile", {})
+for name in ("test", "dev"):
+    p = prof.get(name, {})
+    for k in p:
+        if k != "package":
+            if name == "test" or k in ("debug-assertions", "overflow-checks", "opt-level", "inherits"):
+                problems.append(f"[profile.{name}] sets {k}")
+    for pkg, t in p.get("package", {}).items():
+        if pkg == "*":
+            problems.append(f'[profile.{name}.package."*"] (every dependency) is not allowed; name each one')
+        elif pkg in members:
+            problems.append(f"[profile.{name}.package.{pkg}] names a workspace member")
+        bad = sorted(set(t) - {"opt-level"}) if name == "test" else sorted(t)
+        for k in bad:
+            problems.append(f"[profile.{name}.package.{pkg}] sets {k}")
+for dirpath, dirnames, filenames in os.walk(root):
+    dirnames[:] = [d for d in dirnames if d not in ("node_modules", "target", ".git")]
+    if os.path.basename(dirpath) != ".cargo":
+        continue
+    for f in filenames:
+        if f in ("config", "config.toml"):
+            path = os.path.join(dirpath, f)
+            rel = os.path.relpath(path, root)
+            try:
+                c = tomllib.load(open(path, "rb"))
+            except Exception:
+                problems.append(f"{rel} is not readable TOML")
+                continue
+            if "profile" in c:
+                problems.append(f"{rel} sets a profile")
+check = os.path.join(root, "development/scripts/check.sh")
+if os.path.isfile(check):
+    import re
+    for i, line in enumerate(open(check), 1):
+        if re.search(r"(^|[^A-Za-z0-9_])CARGO_PROFILE_[A-Z0-9_]*=", line):
+            problems.append(f"check.sh:{i} sets a CARGO_PROFILE_ variable")
+for p in problems:
+    print(p)
+PY
+}
+
+security_given_a_test_profile_that_weakens_workspace_crates_then_the_gate_tests_refuse_it() {
+    local fx="$SCRATCH/profile" out
+    given "the committed Cargo.toml, .cargo/config files and check.sh"
+    out="$(test_profile_problems "$ROOT")" || fail "the check failed to run"
+    then_ "nothing changes how workspace crates build for cargo test"
+    [[ -z "$out" ]] || fail "problems: $out"
+    profile_fx() {
+        rm -rf "$fx"
+        mkdir -p "$fx/crates/app/src"
+        printf '[workspace]\nmembers = ["crates/*"]\nresolver = "3"\n\n%s\n' "$1" >"$fx/Cargo.toml"
+        printf '[package]\nname = "app"\nversion = "0.0.0"\nedition = "2024"\n' >"$fx/crates/app/Cargo.toml"
+    }
+    local case want
+    while IFS='|' read -r case want; do
+        [[ -n "$case" ]] || continue
+        given "a manifest with: $(printf '%b' "$case" | tr '\n' ' ')"
+        profile_fx "$(printf '%b' "$case")"
+        out="$(test_profile_problems "$fx")"
+        then_ "it is refused: $want"
+        grep -qF -- "$want" <<<"$out" || fail "not refused ($want): $out"
+    done <<'CASES'
+[profile.test.package."*"]\nopt-level = 2|every dependency
+[profile.test.package.app]\nopt-level = 2|names a workspace member
+[profile.test.package.sha2]\nopt-level = 2\ndebug-assertions = false|sets debug-assertions
+[profile.test.package.sha2]\nopt-level = 2\noverflow-checks = false|sets overflow-checks
+[profile.test]\noverflow-checks = false|[profile.test] sets overflow-checks
+[profile.dev]\ndebug-assertions = false|[profile.dev] sets debug-assertions
+CASES
+    given "a manifest that names only a dependency, at opt-level 2"
+    profile_fx '[profile.test.package.sha2]
+opt-level = 2'
+    then_ "it passes"
+    [[ -z "$(test_profile_problems "$fx")" ]] || fail "a dependency-only profile was refused"
+    given "a .cargo/config.toml in a crate that sets a test profile"
+    mkdir -p "$fx/crates/app/.cargo"
+    printf '[profile.test]\ndebug-assertions = false\n' >"$fx/crates/app/.cargo/config.toml"
+    then_ "it is refused"
+    grep -q 'crates/app/.cargo/config.toml sets a profile' <<<"$(test_profile_problems "$fx")" || fail "a .cargo/config profile passed"
+    rm -rf "$fx/crates/app/.cargo"
+    given "a check.sh that exports a CARGO_PROFILE_ variable"
+    mkdir -p "$fx/development/scripts"
+    printf '#!/usr/bin/env bash\nexport CARGO_PROFILE_TEST_DEBUG_ASSERTIONS=false\n' >"$fx/development/scripts/check.sh"
+    then_ "it is refused"
+    grep -q 'check.sh:2 sets a CARGO_PROFILE_ variable' <<<"$(test_profile_problems "$fx")" || fail "a CARGO_PROFILE_ in check.sh passed"
+}
+
+given_cargo_test_when_it_builds_then_only_the_named_crypto_dependencies_are_optimised() {
+    given "the committed Cargo.toml"
+    then_ "[profile.test] names exactly curve25519-dalek, ed25519-dalek and sha2, each at opt-level 2 and nothing else"
+    python3 -I - "$ROOT/Cargo.toml" <<'PY' || fail "the test profile is not as planned"
+import sys, tomllib
+t = tomllib.load(open(sys.argv[1], "rb")).get("profile", {}).get("test", {})
+want = {n: {"opt-level": 2} for n in ("curve25519-dalek", "ed25519-dalek", "sha2")}
+if t != {"package": want}:
+    print(t)
+    sys.exit(1)
+PY
+    then_ "and those three are dependencies in Cargo.lock"
+    local c
+    for c in curve25519-dalek ed25519-dalek sha2; do
+        grep -qx "name = \"$c\"" "$ROOT/Cargo.lock" || fail "$c is not in Cargo.lock"
+    done
+}
+
 scenarios=(
     security_given_a_clean_fixture_workflow_then_the_workflow_checks_pass
     security_given_a_dangerous_or_unlisted_trigger_when_the_gate_runs_then_it_fails
@@ -1147,13 +1826,59 @@ scenarios=(
     security_given_worker_source_that_imports_the_testkit_or_test_code_when_the_gate_runs_then_edge_lint_fails
     given_a_scratch_copy_of_the_repo_then_it_carries_no_browsers_and_no_test_results
     given_an_edge_package_with_a_page_registry_and_no_a11y_script_when_the_gate_runs_then_it_fails
+    given_a_pull_request_that_changes_no_edge_code_when_a11y_runs_then_it_skips_the_browsers_and_passes
+    given_a_pull_request_that_changes_edge_code_or_an_unreadable_base_when_a11y_runs_then_it_does_not_skip
     security_given_a_tools_table_where_a_tool_lacks_a_platform_row_when_fetching_then_tools_fails_naming_it
     given_the_committed_tools_table_then_the_expected_count_is_its_distinct_tool_names
     security_given_a_crate_other_than_counterpoint_wasm_enabling_counterpoints_edge_feature_when_the_gate_runs_then_edge_wasm_fails
     given_a_hand_edit_in_the_generated_types_when_the_gate_runs_then_edge_gen_fails
+    security_given_domain_code_whose_imports_resolve_outside_its_domain_when_the_gate_runs_then_the_resolving_check_fails
+    given_the_committed_workers_when_edge_lint_runs_then_the_resolving_check_passes_and_needs_edge_wasm
+    security_given_a_cache_planted_for_the_gate_when_the_check_workflow_runs_then_nothing_is_restored
+    security_given_a_forged_offline_record_or_cargo_profile_when_check_sh_runs_then_only_its_own_offline_passes_count
+    security_given_a_record_from_a_run_with_network_or_another_tree_when_the_offline_scenario_runs_then_the_full_proof_runs
+    given_the_gate_job_passed_steps_with_no_network_when_the_offline_scenario_runs_then_it_reruns_only_the_missing_ones
+    given_an_offline_record_then_the_rerun_list_is_exactly_the_wanted_steps_it_lacks
+    given_gate_test_sh_when_listing_then_every_scenario_is_listed_once_as_lane_or_alone
+    given_the_suites_step_when_it_runs_then_every_unit_runs_once_in_lanes_and_alone_ones_after_them
+    security_given_a_unit_dropped_from_the_run_list_when_the_suites_step_runs_then_it_fails_because_the_counts_disagree
+    security_given_a_unit_that_leaves_a_file_in_the_repository_when_the_suites_step_runs_then_it_fails_naming_it
+    security_given_a_test_profile_that_weakens_workspace_crates_then_the_gate_tests_refuse_it
+    given_cargo_test_when_it_builds_then_only_the_named_crypto_dependencies_are_optimised
     given_the_fetched_gate_when_the_network_is_gone_then_every_later_step_still_passes
     given_the_current_tree_when_the_whole_gate_runs_then_it_passes
 )
+
+# Scenarios the suites step runs one at a time after the lanes (check.sh,
+# PLAT-0008), because they act on the repository itself:
+alone_scenarios=(
+    # may run check.sh's steps in the repository (edge-wasm rewrites its output)
+    given_the_fetched_gate_when_the_network_is_gone_then_every_later_step_still_passes
+    # outside the suites, runs the whole gate in the repository
+    given_the_current_tree_when_the_whole_gate_runs_then_it_passes
+)
+
+# --list: each scenario as "lane <name>" or "alone <name>", for check.sh's
+# suites step. Refuses a given_/security_ function missing from scenarios,
+# or an alone scenario that isn't one, so the suites' expected set can't
+# silently lose a scenario.
+if [[ "${1:-}" == --list ]]; then
+    bad=0
+    while read -r _ _ f; do
+        [[ "$f" =~ ^(given|security)_ ]] || continue
+        grep -qx "$f" < <(printf '%s\n' "${scenarios[@]}") || { echo "scenario function not in scenarios=( ): $f" >&2; bad=1; }
+    done < <(declare -F)
+    for f in "${alone_scenarios[@]}"; do
+        grep -qx "$f" < <(printf '%s\n' "${scenarios[@]}") || { echo "alone_scenarios names no scenario: $f" >&2; bad=1; }
+    done
+    ((bad == 0)) || exit 1
+    for f in "${scenarios[@]}"; do
+        if grep -qx "$f" < <(printf '%s\n' "${alone_scenarios[@]}"); then echo "alone $f"; else echo "lane $f"; fi
+    done
+    exit 0
+fi
+
+all_scenarios=("${scenarios[@]}")
 (($# > 0)) && scenarios=("$@")
 
 for s in "${scenarios[@]}"; do

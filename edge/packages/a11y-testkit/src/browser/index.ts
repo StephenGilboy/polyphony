@@ -8,9 +8,10 @@ import { describeFindings } from "../findings.ts";
 import { a11yOutDir } from "./paths.ts";
 import { checkAxe, checkLayout, checkRegistry, checkWalk, engineOf, writeAxeReport } from "./run.ts";
 import { checkSuiteOptions, renderSamples, slugOf, type Site } from "./site.ts";
+import { ariaSnapshotFile, checkAriaSnapshot, checkChatCase, checkFormAudit, checkFormFlow } from "./sound.ts";
 
 export { a11yConfig } from "./config.ts";
-export type { RegistryEntry, Site, EntryKind } from "./site.ts";
+export type { ChatCase, EntryKind, FormCase, RegistryEntry, Site } from "./site.ts";
 
 export function a11ySuite(options: Site): void {
   const site = checkSuiteOptions(options);
@@ -31,12 +32,32 @@ export function a11ySuite(options: Site): void {
       writeAxeReport(join(out, "axe-report", `${engine}.${slugOf(sample.path)}.${sample.index}.json`), engine, runs);
       expect(findings, describeFindings(findings)).toEqual([]);
     });
-    test(`${name}: keyboard walk, focus indicator and target size`, async ({ browser, browserName }) => {
-      const findings = await checkWalk(browser, site, sample, engineOf(browserName));
+    test(`${name}: keyboard walk, focus indicator, target size and ARIA snapshot`, async ({ browser, browserName }) => {
+      const engine = engineOf(browserName);
+      const findings = await checkWalk(browser, site, sample, engine);
+      findings.push(...(await checkAriaSnapshot(browser, site, sample, engine, ariaSnapshotFile(test.info(), site, sample), test.info().config.updateSnapshots)));
+      expect(findings, describeFindings(findings)).toEqual([]);
+    });
+    test(`${name}: form audit and paste`, async ({ browser, browserName }) => {
+      const findings = await checkFormAudit(browser, site, sample, engineOf(browserName));
       expect(findings, describeFindings(findings)).toEqual([]);
     });
     test(`${name}: reflow, text spacing, 200% text and reduced motion`, async ({ browser, browserName }) => {
       const findings = await checkLayout(browser, site, sample, engineOf(browserName), { outDir: out });
+      expect(findings, describeFindings(findings)).toEqual([]);
+    });
+  }
+
+  for (const form of site.forms) {
+    test(`${form.path} ${form.form}: error flow with and without JavaScript`, async ({ browser, browserName }) => {
+      const findings = await checkFormFlow(browser, site, form, engineOf(browserName));
+      expect(findings, describeFindings(findings)).toEqual([]);
+    });
+  }
+
+  for (const chat of site.chats) {
+    test(`${chat.path}: chat announcements`, async ({ browser, browserName }) => {
+      const { findings } = await checkChatCase(browser, site, chat, engineOf(browserName));
       expect(findings, describeFindings(findings)).toEqual([]);
     });
   }
