@@ -695,7 +695,7 @@ Whoever deploys a Motif is its Owner. The repo carries the upstream Owner's iden
 *Why:* Polyphony is a showcase meant to be read and reused; a copy that greets visitors as Stephen, licenses its owner's writing on his terms or sends its Owner's requests to him would be wrong for them and a liability for him.
 ## 2026-12-07 Accessibility
 
-Stephen asked for accessibility and its testing to be planned across the project, and, since the repo is public and hosted CI minutes cost nothing, for CI to spend them on checks that matter. D-63 and D-86 already set WCAG 2.2 AA for views and Overture's pages; these entries widen that to everything a person meets, say how it is proven, and say what automation can't prove. D-120 to D-129 are reserved for accessibility; D-127 to D-129 are unused.
+Stephen asked for accessibility and its testing to be planned across the project, and, since the repo is public and hosted CI minutes cost nothing, for CI to spend them on checks that matter. D-63 and D-86 already set WCAG 2.2 AA for views and Overture's pages; these entries widen that to everything a person meets, say how it is proven, and say what automation can't prove. D-120 to D-129 are reserved for accessibility; D-128 and D-129 are unused.
 
 ### D-120 WCAG 2.2 AA is the floor for everything a person meets, plus a few chosen steps above it [PROPOSED 2026-12-07; Stephen asked for accessibility 2026-12-07; extends D-63, D-86 and D-88]
 - **Scope.** Every page Polyphony serves (Overture's, and Fermata's sign-in, second-factor and Grants pages), every Motif view (D-62), the chat and its send cards, and the words Polyphony puts in other people's clients: Tool and Field names, elicitation form labels, hints and choices (D-100), refusals and acknowledgements. A Markdown twin (D-80) and a Tool's text content are part of it too: they are what a screen reader user's agent reads.
@@ -772,6 +772,12 @@ The workflow policy (`development/scripts/lib/workflow-policy.mjs`) allows only 
 ## 2026-12-07 Licence
 
 D-120 to D-129 are reserved for accessibility on another branch; this entry takes D-130.
+
+### D-127 On a pull request, the browser accessibility step runs only when edge code or its plumbing changed; on main, always [DECIDED 2026-12-08 by Stephen; amends D-121 layer 2, which ran on every pull request]
+- On a pull request, CI's a11y job fetches browsers and runs the `a11y` step only when the change, against the pull request's base, touches `edge/` (pages, views, shared packages, the testkit, the lockfile), `.node-version`, or the gate's own a11y plumbing (`check.sh`, `lib/tools.sh`, `lib/browsers.table`, `.github/workflows/check.yml`). Otherwise it passes, saying why. A base it can't read runs it (fail safe).
+- Every push to main runs it in full, as do laptops (no base set), so anything a path rule misses is caught at merge.
+- Layers 1 and 3 are unchanged, and no check or rule is switched off: this only decides when layer 2 runs.
+*Why:* until Workers register pages, every run only re-tests the testkit on its own fixtures, about seven minutes of runner time on pull requests that can't change what it sees (Rust crates, infra, docs, backlog).
 
 ### D-130 Polyphony is source-available: PolyForm Noncommercial for code, CC BY-NC-SA for content, commercial use only by Stephen's licence [DECIDED 2026-12-07 by Stephen; closes OQ-11, superseding its default; amends D-06, D-40, D-75 and D-119]
 - **Code, and the repository as a whole:** the PolyForm Noncommercial License 1.0.0 (SPDX `PolyForm-Noncommercial-1.0.0`), in `LICENSE`, with the line `Required Notice: Copyright Stephen Gilboy (https://github.com/StephenGilboy)` that the licence carries forward to every copy. It covers all of Polyphony, every Motif included, public or private.
