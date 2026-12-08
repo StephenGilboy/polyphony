@@ -143,3 +143,7 @@ The implementer's question: `gh secret list --env X` and `gh variable list --env
 Non-blocking (for FU-369)
 - If `pepperState` in the re-check swallows errors (`.catch(() => p.planned)`), every test still passes. The code is correct today. Add a test where a listing in the re-check fails and the bootstrap refuses with no pepper write.
 - `environmentsPages` returning what it has at the 100-page cap, or treating a page that isn't an array as the end, also passes every test. `reviewersByEnv` only reports, so the risk is low.
+
+## Post-approval update (2026-12-08)
+
+Merged origin/main (b9397de: CTR-0007 #41) by hand. Only `requirements/decisions.md` conflicted: main appended "Motif health (CTR-0007)" (D-160) where this PR appends "The Subject pepper" (D-206, D-207); kept both sections in number order (D-160, then D-206/D-207), no entry text changed. `followups.md` and `readiness.md` merged cleanly; backlog lint is clean (`--write` changed nothing). Verified after the merge: `cargo test -p subject-id`, `bootstrap.test.sh` (4 pass), `deploy.test.sh` (19 pass), `check.sh --only backlog --only shellcheck`. Main's CI is red for an unrelated reason (serde 1.0.229 yanked; PR #65, still open, bumps it), so this branch's CI is expected to fail the same way until #65 lands.
