@@ -170,13 +170,15 @@ echo_live() {
 }
 
 # repo_without_workers: a copy of this working tree without edge/workers/ and
-# with an empty staging-only list (the state before the first Worker), for the
+# with empty staging-only and held lists (the state before the first Worker;
+# a list naming a Worker that isn't there stops the deploy), for the
 # empty-tree acceptance scenario; prints its root. Nothing in it is pushed.
 repo_without_workers() {
     local copy="$SCRATCH/repo"
     mkdir -p "$copy"
     (cd "$ROOT" && git ls-files -z --cached --others --exclude-standard --deduplicate | grep -zv '^edge/workers/' | while IFS= read -r -d '' f; do [[ -e "$f" ]] && printf '%s\0' "$f"; done | tar -cf - --null -T -) | tar -xf - -C "$copy"
     printf '{\n  "workers": []\n}\n' >"$copy/development/scripts/deploy/staging-only.json"
+    printf '{\n  "workers": []\n}\n' >"$copy/development/scripts/deploy/held.json"
     printf '%s\n' "$copy"
 }
 
@@ -364,7 +366,7 @@ given_a_merge_to_main_when_the_staging_job_runs_then_it_applies_staging_and_says
 
 given_echo_on_main_when_the_staging_job_runs_then_it_deploys_echo_through_the_guard_tagged_with_the_commit() {
     local out
-    given "the repo's edge/workers/ (Echo, not yet on staging) and a staging plan with a change"
+    given "the repo's edge/workers/ (Echo, not yet on staging; Fugue, held) and a staging plan with a change"
     job_env staging
     use_fake_pnpm
     api "[$(echo_absent),$PAGE_RULES]"
@@ -375,6 +377,10 @@ given_echo_on_main_when_the_staging_job_runs_then_it_deploys_echo_through_the_gu
     [[ "$(grep -c . "$FAKE_PNPM_LOG")" == 1 ]] || { show "$(cat "$FAKE_PNPM_LOG")"; fail "expected one wrangler call"; }
     grep -Eq "^cwd=$ROOT/edge argv=exec wrangler deploy .*--env staging .*--tag $SHA_NEW" "$FAKE_PNPM_LOG" || { show "$(cat "$FAKE_PNPM_LOG")"; fail "not the guarded, tagged staging deploy"; }
     grep -q "motif-echo: deployed ${SHA_NEW:0:12}" <<<"$out" || { show "$out"; fail "doesn't say so"; }
+    then_ "it names Fugue as held and never calls wrangler or the Workers API for it (FUG-0003)"
+    grep -q 'motif-fugue: held (FU-360); not deployed to staging' <<<"$out" || { show "$out"; fail "Fugue's held line missing"; }
+    if grep -q 'motif-fugue' "$FAKE_PNPM_LOG"; then show "$(cat "$FAKE_PNPM_LOG")"; fail "wrangler ran for Fugue"; fi
+    if grep -q 'motif-fugue' "$STUB_API_LOG"; then show "$(cat "$STUB_API_LOG")"; fail "the Workers API was read for Fugue"; fi
     grep -q 'staging: done' <<<"$out" || { show "$out"; fail "no done line"; }
     no_sentinel "$out" "$(cat "$FAKE_PNPM_LOG")"
     no_sentinel_in_files
@@ -404,7 +410,7 @@ given_the_plan_stephen_saw_when_production_runs_then_it_applies_shared_then_prod
     api "$(gh_routes)"
     run "$DEPLOY/production-plan.sh" >/dev/null || fail "production-plan failed"
     digest="$(sed -n 's/^digest=//p' "$GITHUB_OUTPUT")"
-    given "the approved production job, whose plan now also reports refresh-only drift, and the repo's edge/workers/ (only Echo, staging-only)"
+    given "the approved production job, whose plan now also reports refresh-only drift, and the repo's edge/workers/ (only Echo, staging-only, and Fugue, held)"
     job_env production
     use_fake_pnpm
     api "$(gh_routes)"
@@ -412,9 +418,10 @@ given_the_plan_stephen_saw_when_production_runs_then_it_applies_shared_then_prod
     export EXPECTED_DIGEST="$digest"
     when "production.sh runs"
     out="$(run "$DEPLOY/production.sh")" || { show "$out"; fail "it failed"; }
-    then_ "it applies shared, then production, never deploys Echo (FU-330) and smoke-checks nothing"
+    then_ "it applies shared, then production, never deploys Echo (FU-330) or Fugue (FU-360) and smoke-checks nothing"
     [[ "$(grep '^apply ' "$STUB_LOG" | sed 's/.*root=\([a-z]*\).*/\1/' | tr '\n' ' ')" == "shared production " ]] || { show "$(cat "$STUB_LOG")"; fail "wrong apply order"; }
     grep -q 'motif-echo: staging-only (FU-330); not deployed to production' <<<"$out" || { show "$out"; fail "Echo's skip line missing"; }
+    grep -q 'motif-fugue: held (FU-360); not deployed to production' <<<"$out" || { show "$out"; fail "Fugue's held line missing"; }
     grep -q 'no other Workers: nothing to deploy to production' <<<"$out" || { show "$out"; fail "workers line missing"; }
     grep -q 'no Workers: nothing to smoke-check' <<<"$out" || { show "$out"; fail "smoke line missing"; }
     [[ ! -s "$FAKE_PNPM_LOG" ]] || { show "$(cat "$FAKE_PNPM_LOG")"; fail "wrangler ran in production"; }

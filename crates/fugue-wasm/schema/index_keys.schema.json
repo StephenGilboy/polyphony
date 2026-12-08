@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Array_of_IndexKeyWire",
+  "type": "array",
+  "items": {
+    "$ref": "#/$defs/IndexKeyWire"
+  },
+  "$defs": {
+    "IndexKeyWire": {
+      "description": "One index verifying key: its id and its 32-byte Ed25519 public key in\nunpadded base64url.",
+      "type": "object",
+      "properties": {
+        "key": {
+          "description": "The public key: 32 bytes in unpadded base64url.",
+          "type": "string"
+        },
+        "kid": {
+          "description": "The key id an index names.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "kid",
+        "key"
+      ]
+    }
+  }
+}

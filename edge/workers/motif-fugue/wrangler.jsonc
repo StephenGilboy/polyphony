@@ -1,0 +1,62 @@
+// A Motif: no routes and no workers.dev at any level (D-02, D-44); reached
+// only over a service binding from Cadence. The issuer, the verifying keys,
+// Fugue's config, its index verifying keys and its two secrets are deploy
+// config, never committed (D-104); until they are set, every call is
+// refused. Fugue serves local, staging and production, but is held from
+// every deploy (development/scripts/deploy/held.json) until FU-360
+// provisions its storage and secrets.
+//
+// Storage (FUG-0003): D1 `DB` (the migrations in migrations/) and R2
+// `POSTS` (`index/current`, `posts/<sha256>`). Local uses a synthetic id;
+// staging and production name placeholders the guard refuses to deploy
+// until FU-360 fills them from OpenTofu's outputs.
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "polyphony-motif-fugue-local",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "vars": { "POLYPHONY_ENVIRONMENT": "local" },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "polyphony-fugue-local",
+      "database_id": "00000000-0000-4000-8000-0000000f0003",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "r2_buckets": [{ "binding": "POSTS", "bucket_name": "polyphony-fugue-local" }],
+  "env": {
+    "staging": {
+      "name": "polyphony-motif-fugue-staging",
+      "workers_dev": false,
+      "preview_urls": false,
+      "vars": { "POLYPHONY_ENVIRONMENT": "staging" },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "polyphony-fugue-staging",
+          "database_id": "{{fugue-d1-id-staging}}",
+          "migrations_dir": "migrations"
+        }
+      ],
+      "r2_buckets": [{ "binding": "POSTS", "bucket_name": "polyphony-fugue-staging" }]
+    },
+    "production": {
+      "name": "polyphony-motif-fugue-production",
+      "workers_dev": false,
+      "preview_urls": false,
+      "vars": { "POLYPHONY_ENVIRONMENT": "production" },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "polyphony-fugue-production",
+          "database_id": "{{fugue-d1-id-production}}",
+          "migrations_dir": "migrations"
+        }
+      ],
+      "r2_buckets": [{ "binding": "POSTS", "bucket_name": "polyphony-fugue-production" }]
+    }
+  }
+}

@@ -514,6 +514,10 @@
             "$ref": "#/$defs/FeaturedResponse"
           }
         },
+        "how_to_answer": {
+          "description": "How a person answers this Post: always [`HOW_TO_ANSWER`].",
+          "type": "string"
+        },
         "polls": {
           "description": "Each Poll's tallies, verified and web apart.",
           "type": "object",
@@ -575,7 +579,8 @@
         "blocks",
         "polls",
         "reactions",
-        "featured"
+        "featured",
+        "how_to_answer"
       ]
     },
     "ReadersWords": {

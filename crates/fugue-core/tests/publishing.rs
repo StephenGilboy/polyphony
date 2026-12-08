@@ -1192,7 +1192,8 @@ mod acceptance {
     }
 
     #[test]
-    fn given_a_post_when_its_public_answer_is_built_then_it_holds_its_fields_and_blocks_only() {
+    fn given_a_post_when_its_public_answer_is_built_then_it_holds_its_fields_blocks_and_the_how_to_answer_sentence_only()
+     {
         let answer =
             serde_json::to_value(public_post(&post(), &PostAnswers::none(), &frame())).unwrap();
         let mut keys: Vec<&str> = answer["body"]
@@ -1206,6 +1207,7 @@ mod acceptance {
             keys,
             [
                 "blocks",
+                "how_to_answer",
                 "published",
                 "revision",
                 "slug",
