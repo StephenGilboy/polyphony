@@ -1,6 +1,6 @@
 // FUG-0003 acceptance: fugue.read, and the manifest (A1, A2, A2b, A3, A6).
 import { parseManifest } from "@polyphony/counterpoint";
-import { createIndexVerifyingKeys, loadConfig, publicPost, verifyPostIndex } from "@polyphony/fugue";
+import { createIndexVerifyingKeys, limits, loadConfig, publicPost, verifyPostIndex } from "@polyphony/fugue";
 import { bytesOfHex } from "@polyphony/testkit/claims";
 import { beforeEach, describe, expect, it } from "vitest";
 import { CONFIG, CONFIG_TEXT, INDEX_KEY } from "./fixtures/config.ts";
@@ -10,6 +10,7 @@ import {
   type ToolResult,
   body,
   call,
+  callLogged,
   DB,
   indexJson,
   listed,
@@ -101,5 +102,20 @@ describe("acceptance: a slug never published, unpublished, with its version miss
     }
     expect(new Set(answers).size).toBe(1);
     expect(frameOf(JSON.parse(answers[0] ?? "") as ToolResult)).toEqual(FRAME);
+  });
+});
+
+describe("given more grouped Reaction or Poll counts than the core takes (limits().items.public_post)", () => {
+  it.each([
+    ["reactions", "answers.reactions", (i: number) => `INSERT INTO reactions (post, sender_key, verified, reaction, at) VALUES ('first-post', 's${i}', ${i % 2}, 'r${i}', 1)`],
+    ["votes", "answers.polls", (i: number) => `INSERT INTO votes (post, poll, sender_key, verified, choice, at) VALUES ('first-post', 'favourite', 's${i}', ${i % 2}, 'c${i}', 1)`],
+  ] as const)("in %s, then fugue.read answers internal, never a tally cut short, the log naming it", async (_table, item, insert) => {
+    await publish(1, [{ text: FIRST, slug: "first-post", revision: 1 }]);
+    const ceiling = limits().items.public_post?.[item] ?? 0;
+    expect(ceiling).toBeGreaterThan(0);
+    await DB.batch(Array.from({ length: ceiling + 1 }, (_, i) => DB.prepare(insert(i))));
+    const { result, line } = await callLogged(motif, "fugue.read", { slug: "first-post" });
+    expect(result).toEqual({ kind: "err", code: "internal", message: "internal" });
+    expect(line["reason"]).toBe("tallies-over-ceiling");
   });
 });

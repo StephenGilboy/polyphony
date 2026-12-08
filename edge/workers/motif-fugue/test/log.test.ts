@@ -3,7 +3,7 @@
 import { TEST_ISSUER, TEST_KEY } from "@polyphony/testkit/claims";
 import { beforeEach, describe, expect, it } from "vitest";
 import { CURSOR_KEYS, DUPLICATE_KEY_SECRET, INDEX_KEY, SECRETS } from "./fixtures/config.ts";
-import { TOOLS, callLogged, fugueWith, motif, now, postText, publish, reset, seedNote } from "./fixtures/world.ts";
+import { DB, TOOLS, callLogged, floor, fugueWith, motif, now, postText, publish, reset, seedNote } from "./fixtures/world.ts";
 import { REFUSED } from "./helpers.ts";
 
 beforeEach(reset);
@@ -44,6 +44,30 @@ describe("the Worker logs one JSON line per call", () => {
     const search = await callLogged(motif, "fugue.search", { words: "rhubarb" });
     expect((search.line["counts"] as { synced: number }).synced).toBeGreaterThan(0);
     expect(search.line["counts"]).toMatchObject({ items: 1, hits: 1 });
+  });
+});
+
+describe("given the floor update after a fresh accept failing", () => {
+  it("then each Tool still serves the index (it is at least the floor), and the log's reason is floor-update-failed", async () => {
+    await publish(1, [{ text: postText("first-post", 1, "Rhubarb."), slug: "first-post", revision: 1 }]);
+    const failing = new Proxy(DB, {
+      get(t, p) {
+        const v = Reflect.get(t, p, t) as unknown;
+        if (p !== "prepare" || typeof v !== "function") return typeof v === "function" ? (v as () => unknown).bind(t) : v;
+        return (sql: string) => {
+          if (sql.startsWith("UPDATE index_state")) throw new Error("D1 is down");
+          return (v as (s: string) => unknown).call(t, sql);
+        };
+      },
+    });
+    const args: Record<string, unknown> = { "fugue.latest": {}, "fugue.search": { words: "rhubarb" }, "fugue.read": { slug: "first-post" } };
+    for (const tool of TOOLS) {
+      // A new FugueMotif each time: its own cache, so every call is a fresh accept.
+      const { result, line } = await callLogged(fugueWith({ DB: failing }), tool, args[tool]);
+      expect(result.kind).toBe("ok");
+      expect(line).toMatchObject({ tool, outcome: "ok", reason: "floor-update-failed" });
+    }
+    expect(await floor()).toBe(0);
   });
 });
 

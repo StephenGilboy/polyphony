@@ -91,6 +91,16 @@ pub const WIRE_SENDER_KEY_BYTES: usize = SENDER_TAG + KEYED_HASH;
 /// (FU-357). Over it, the call is `TooLarge` and gives no answer: no row is
 /// ever dropped or picked here or in the shell.
 pub const WIRE_FEATURED_ROWS: usize = PAGE;
+/// The most grouped Reaction counts `public_post` can take, one per
+/// Reaction for verified and for web senders: over it, the core refuses
+/// a side with more than `MAX_COUNT_KEYS`. A shell that reads the grouped
+/// counts reads one more than this, and answers no Post when it gets it,
+/// so a tally is never cut short.
+pub const WIRE_REACTION_GROUPS: usize = 2 * MAX_COUNT_KEYS;
+/// The most grouped Poll counts `public_post` can take: every Poll a Post
+/// can hold, verified and web, each at most `MAX_COUNT_KEYS` choices. Read
+/// as [`WIRE_REACTION_GROUPS`] is.
+pub const WIRE_POLL_GROUPS: usize = MAX_INTERACTIVE_BLOCKS * 2 * MAX_COUNT_KEYS;
 /// **A binding ceiling, not a derived cap**: the most Notes, and separately
 /// the most featured Responses, one `feed_append` call takes. Borrowed from
 /// `MAX_PAGE_SIZE`; the shell sends more in batches (the package README).
@@ -463,13 +473,15 @@ pub(crate) fn caps() -> Vec<Cap> {
 }
 
 /// The most items an array argument holds, by entry point and argument.
-pub(crate) const ITEMS: [(&str, &str, usize); 13] = [
+pub(crate) const ITEMS: [(&str, &str, usize); 15] = [
     ("IndexKeys", "keys", WIRE_INDEX_KEYS),
     ("search_sync", "stored", WIRE_SYNC_ITEMS),
     ("note_search_sync", "notes", WIRE_SYNC_ITEMS),
     ("note_search_sync", "indexed", WIRE_SYNC_ITEMS),
     ("search_page", "hits", WIRE_SYNC_ITEMS),
     ("public_post", "answers.featured", WIRE_FEATURED_ROWS),
+    ("public_post", "answers.reactions", WIRE_REACTION_GROUPS),
+    ("public_post", "answers.polls", WIRE_POLL_GROUPS),
     ("featured_list", "rows", WIRE_FEATURED_ROWS),
     ("latest_page", "page.fetched", WIRE_FETCHED_ITEMS),
     ("feed_append", "logged", MAX_INDEX_POSTS),
