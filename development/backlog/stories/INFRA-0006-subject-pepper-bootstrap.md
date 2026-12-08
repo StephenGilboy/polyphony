@@ -21,7 +21,7 @@ paths:
   - requirements/decisions.md
   - development/backlog/followups.md
 depends_on: [INFRA-0004, CTR-0005, PLAT-0008, PLAT-0006]   # PLAT-0008 last changed requirements/decisions.md; CTR-0005 brings normalise_email and subject_from_digest; PLAT-0006 (#45) shares development/scripts/deploy/**
-decisions: [D-11, D-24, D-25, D-36, D-46, D-47, D-104, D-170, D-172, D-35, D-42, D-06, D-197]   # and, once merged, D-142 (PR #44)
+decisions: [D-11, D-24, D-25, D-36, D-46, D-47, D-104, D-170, D-172, D-35, D-42, D-06, D-197, D-142]
 blocked_by_oq: []
 acceptance:
   - "Given a fresh staging or production environment, when Stephen runs the bootstrap, then it makes that environment's Subject pepper (32 random bytes), stores it as the environment's secret `POLYPHONY_SUBJECT_PEPPER`, stores the Owner email in its normalised form (this step is its only writer, so the typed form is never stored), and sets `POLYPHONY_OWNER_SUBJECT_ID` to the SubjectId derived from them"
@@ -57,7 +57,7 @@ The approved plan (`development/backlog/plans/INFRA-0006.md`) fixes it: the `sub
 - Stephen's card, 2026-12-08: "Bootstrap makes the pepper now".
 - The cloud `gh` proxy can't read Actions environment secrets or variables, so the bootstrap runs on Stephen's machine only, as it already does (D-47, D-172).
 - Fermata (FER-0001..0004) isn't built; FER-0001 reuses the derivation and its vectors.
-- PR #44's D-142 (two peppers) is expected; the plan says how it plans against it. D-197 (email normalisation) is on main with CTR-0005.
+- PR #44's D-142 (two peppers) has merged, and says the bootstrap makes the Subject pepper (D-206). D-197 (email normalisation) is on main with CTR-0005.
 - Found while planning: the deploy built no Counterpoint WASM, so Echo couldn't be bundled once the config check passes; this story fixes it first (plan part 0).
 
 ## Out of scope

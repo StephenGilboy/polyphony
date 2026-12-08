@@ -159,6 +159,9 @@ Round 2's build notes, applied 2026-12-08 after merging `main` at 436324e (PLAT-
 3. **No proxy variables reach the build.** The runbook says the first build downloads crates, and that a machine behind a proxy runs `cargo fetch --locked` itself first.
 4. Stale lines about PLAT-0006 refreshed; `deploy.md`'s new text goes beside FUG-0003's held-Worker paragraph.
 5. **Part 0 keeps its own two lines** (`rustup toolchain install`, `cargo fetch --locked`) rather than `check.sh --only fetch`, which would also build the pinset and run pnpm from a PATH that `setup.sh` hasn't set yet; `deploy.test.sh` pins the order.
+6. **D-142 merged (#44, ab536a2) while building**, already saying the bootstrap makes the Subject pepper; D-206's header now says it agrees rather than amends it, and the story lists D-142.
+7. **`rootEnv` also drops the held-back names** (the pepper, the Owner TOTP secret and backup codes) whatever the job, not only the job's own secrets: a test sets production's TOTP sentinel in staging's environment.
+8. **Existing test fixtures renamed.** `generated.test.mjs` and `workers.test.mjs` used a `random32` row named `SUBJECT_PEPPER`, which D-206 now refuses; they say `DUPLICATE_KEY_PEPPER`, with the tests' intent unchanged.
 
 ## Round 1 response
 1. **Echo's WASM (live bug):** kept in this story as part 0, first and its own commit: `setup.sh --workers` (staging and production only) installs the pinned toolchain, fetches, and runs the gate's own `check.sh --only edge-wasm`, so nothing is copied and `check.sh` is untouched; tests in `deploy.test.sh` and the workflow policy. FU-369 is narrowed to a bundling check in the gate.
