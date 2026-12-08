@@ -15,8 +15,12 @@ variable "environment" {
 }
 
 variable "host" {
-  description = "The host Polyphony's routes are on (D-46), from terraform.tfvars."
+  description = "The host Polyphony's routes are on (D-46), from the deploy config's POLYPHONY_STAGING_HOST (TF_VAR_host, set by infra-plan.sh; PLAT-0006, D-104)."
   type        = string
+  validation {
+    condition     = can(regex("^([a-z0-9]([a-z0-9-]*[a-z0-9])?\\.)+[a-z]([a-z0-9-]*[a-z0-9])?$", var.host))
+    error_message = "host must be a lower-case DNS name (no scheme, port, path, wildcard or trailing dot)."
+  }
 }
 
 variable "storage" {
@@ -75,4 +79,101 @@ module "dns" {
   records = {
     host = { name = var.host, type = "AAAA", content = "100::", proxied = true }
   }
+}
+
+# Staging only: Cloudflare Access in front of the whole host (D-46,
+# INFRA-0005). Owner and alert addresses come from environment secrets
+# (D-104, D-06); production's host from the deploy config; the rest from
+# terraform.tfvars.
+variable "production_host" {
+  description = "Production's host, which no Access application may cover, from the deploy config's POLYPHONY_PRODUCTION_HOST (TF_VAR_production_host, set by infra-plan.sh; PLAT-0006)."
+  type        = string
+  validation {
+    condition     = can(regex("^([a-z0-9]([a-z0-9-]*[a-z0-9])?\\.)+[a-z]([a-z0-9-]*[a-z0-9])?$", var.production_host))
+    error_message = "production_host must be a lower-case DNS name (no scheme, port, path, wildcard or trailing dot)."
+  }
+}
+
+variable "access_owner_emails" {
+  description = "Who the Access Allow policy admits, from an environment secret (TF_VAR_access_owner_emails)."
+  type        = list(string)
+  sensitive   = true
+}
+
+variable "access_alert_emails" {
+  description = "Where the service-token expiry alert goes, from an environment secret (TF_VAR_access_alert_emails)."
+  type        = list(string)
+  sensitive   = true
+}
+
+variable "access_secret_versions" {
+  description = "A bump rotates that token's secret (access-rotate.sh)."
+  type        = map(number)
+}
+
+variable "access_previous_secret_expires_at" {
+  description = "A rotation's grace period for the previous secret, RFC 3339 (access-rotate.sh --grace)."
+  type        = map(string)
+}
+
+variable "access_generations" {
+  description = "A bump replaces that token (access-rotate.sh --renew)."
+  type        = map(number)
+}
+
+variable "access_disabled_tokens" {
+  description = "Live tokens switched off without rotating them (ci, owner)."
+  type        = list(string)
+}
+
+variable "access_expiry_warning_days" {
+  description = "The drift check fails when the CI or owner token expires within this many days (an operational window)."
+  type        = number
+}
+
+module "access" {
+  source = "../../modules/access"
+
+  account_id                 = var.account_id
+  environment                = var.environment
+  host                       = var.host
+  production_host            = var.production_host
+  owner_emails               = var.access_owner_emails
+  alert_emails               = var.access_alert_emails
+  secret_versions            = var.access_secret_versions
+  previous_secret_expires_at = var.access_previous_secret_expires_at
+  generations                = var.access_generations
+  disabled                   = var.access_disabled_tokens
+  expiry_warning_days        = var.access_expiry_warning_days
+}
+
+output "access_aud" {
+  description = "For the staging Workers' JWT check (INFRA-0004 passes it on)."
+  value       = module.access.aud
+}
+
+output "access_team_domain" {
+  description = "For the staging Workers' JWT check (INFRA-0004 passes it on)."
+  value       = module.access.team_domain
+}
+
+output "access_strict_service_token_auth" {
+  description = "The account-wide strict service token setting; reported by the Access check, not required (Q3)."
+  value       = module.access.strict_service_token_auth
+}
+
+output "access_tokens" {
+  description = "Ids, client ids and expiry of the CI and owner tokens, for the deploy (CAD-0010 maps the client ids); never committed."
+  value       = module.access.tokens
+}
+
+output "access_secrets" {
+  description = "Read only through development/scripts/infra/access-token.sh."
+  value       = module.access.secrets
+  sensitive   = true
+}
+
+output "access_facts" {
+  description = "Read by development/scripts/infra/lib/access-assert.mjs."
+  value       = module.access.facts
 }

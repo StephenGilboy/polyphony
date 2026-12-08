@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SorterSchema",
+  "description": "The sorter's output schema, as FUG-0006 hands it to JSON mode: the same\nschema [`check_sorter`] reads. Exported as `schema/sorter_output.schema.json`.",
+  "type": "object",
+  "properties": {
+    "constructive": {
+      "description": "How constructive, 0 to 100; civil disagreement is constructive.",
+      "type": "integer",
+      "format": "uint8",
+      "maximum": 100,
+      "minimum": 0
+    },
+    "harassment": {
+      "description": "Whether it harasses someone (abuse aimed at a person, not at ideas).",
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "on_topic": {
+      "description": "How on topic for the Post, 0 to 100.",
+      "type": "integer",
+      "format": "uint8",
+      "maximum": 100,
+      "minimum": 0
+    },
+    "spam": {
+      "description": "How spammy the Response is, a whole number from 0 to 100.",
+      "type": "integer",
+      "format": "uint8",
+      "maximum": 100,
+      "minimum": 0
+    },
+    "summary": {
+      "description": "One line for the Owner: what the Response says. No markup.",
+      "type": "string",
+      "maxLength": 1000,
+      "minLength": 1
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "spam",
+    "on_topic",
+    "constructive",
+    "summary"
+  ]
+}

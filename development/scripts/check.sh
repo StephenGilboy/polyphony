@@ -1,28 +1,49 @@
 #!/usr/bin/env bash
 # The gate (PLAT-0002, D-21): one command decides whether a change may merge.
-# Runs the same on a laptop and in CI, from the repo's pins. Only the fetch
-# and tools steps use the network; every later step, suites included, runs
-# offline (CI runs them in a network namespace with no network).
+# Runs the same on a laptop and in CI, from the repo's pins. Only the fetch,
+# tools and browsers steps use the network; every later step, suites
+# included, runs offline (CI runs them in a network namespace with no network).
 #
 # Usage: check.sh [--fast] [--after-fetch] [--only <step>]... [--list]
 #   --fast         skip doc and wasm32
-#   --after-fetch  skip fetch and tools (CI runs these first, then the rest
-#                  of the gate with no network at all)
+#   --after-fetch  skip the network steps, fetch, tools and browsers (CI runs
+#                  these first, then the rest of the gate with no network)
 #   --only <step>  run only the named step(s), in gate order (repeatable)
 #   --list         print the steps that would run, one per line, and exit
 #
 # Environment: GATE_BASE_SHA (base commit for the secret scan of branch
-# commits; CI passes it), CI (set by CI: a missing or shallow base fails).
+# commits; CI passes it), CI (set by CI: a missing or shallow base fails),
+# GATE_A11Y_BASE (a pull request's base commit: the browsers and a11y steps
+# skip the browsers when no edge code or a11y plumbing changed, D-127),
+# POLYPHONY_UPSTREAM_OWNER_NAMES and OWNER_NAME_CHECK_REQUIRED (the
+# owner-name step; CI passes both from check.yml).
+#
+# A step passes or fails. Only a step in SKIPPABLE_STEPS may instead report
+# that it was skipped (it exits 3): the run says so and the summary names
+# it. Exit 3 from any other step is a failure.
+#
+# The offline record (PLAT-0008): when this process starts with no network
+# (only loopback, and loopback still down, as in a fresh `unshare -rn`), each
+# non-network step that passes is added to GATE_OFFLINE_PASSED, exported with
+# GATE_OFFLINE_ROOT (this tree), so the suites' offline scenario need not run
+# it again. A skipped step is not added. Inherited values are never trusted:
+# both are cleared here.
 set -euo pipefail
+unset GATE_OFFLINE_PASSED GATE_OFFLINE_ROOT
+# A caller's CARGO_PROFILE_* could turn off debug assertions or overflow
+# checks for the test build (cargo reads them over Cargo.toml); the gate
+# builds only from the committed profiles. (RUSTFLAGS: FU-343.)
+while IFS= read -r v; do unset "$v"; done < <(compgen -e | grep '^CARGO_PROFILE_' || true)
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT"
 # shellcheck source=development/scripts/lib/tools.sh
 source "$ROOT/development/scripts/lib/tools.sh"
 
-STEPS=(pins fetch tools backlog fmt clippy test doc wasm32 edge-scripts edge-typecheck edge-lint edge-test a11y workflows shellcheck infra secrets suites)
+STEPS=(pins fetch tools browsers backlog advisories fmt clippy test doc wasm32 edge-wasm edge-scripts edge-typecheck edge-gen edge-lint edge-test a11y workflows shellcheck infra secrets owner-name suites)
 FAST_SKIPS=(doc wasm32)
-NETWORK_STEPS=(fetch tools)
+NETWORK_STEPS=(fetch tools browsers)
+SKIPPABLE_STEPS=(owner-name)
 BIN="$ROOT/target/gate/bin"
 
 fast=0
@@ -126,14 +147,54 @@ PY
     done
 }
 
+# The pinned tools, and the advisory data the advisories step judges offline
+# (PLAT-0007, D-185): CI's gate job runs this step in its network phase.
 step_tools() {
     fetch_tools "$ROOT"
-    fetch_browsers "$ROOT"
+    fetch_advisories "$ROOT"
 }
+
+# The browsers the a11y step uses (and, in CI, their OS libraries), a step
+# of its own so CI's gate job, which doesn't run a11y, never fetches them
+# (PLAT-0008). The a11y step still checks them before use.
+step_browsers() { fetch_browsers "$ROOT"; }
 
 # The backlog lint (PLAT-0003): stories, plans and the generated table in
 # readiness.md. Offline, stdlib only, before anything slow.
 step_backlog() { python3 -I "$ROOT/development/scripts/backlog-lint.py"; }
+
+# Dependency advisories (PLAT-0007, D-185), offline: what the tools step
+# fetched into target/advisories, judged against every tracked lockfile. The
+# core (advisories.py) checks the lockfile set, refused config, sources, the
+# reviewed ignore file, the database and the npm records, and writes the
+# gate's own cargo-deny config; cargo-deny then checks Cargo.lock against the
+# database. A repo-level deny.toml is never read.
+step_advisories() {
+    local work rc=0 bad=0
+    work="$(mktemp -d)"
+    # Said first, as the "no RustSec database" finding below would send
+    # someone to the tools step, which can't help here.
+    if tool_unreleased "$ROOT" cargo-deny; then
+        echo "advisories: cargo-deny has no release for $(gate_platform) (FU-302); Cargo.lock can't be checked on this machine, CI checks it"
+        bad=1
+    fi
+    git ls-files -z >"$work/tracked"
+    python3 -I "$ROOT/development/scripts/advisories/advisories.py" pre --root "$ROOT" --tracked "$work/tracked" \
+        --today "$(date -u +%F)" --deny-config "$work/deny.toml" --cargo-ready "$work/cargo-ready" || bad=1
+    if [[ -f "$work/cargo-ready" ]]; then
+        if need_tool cargo-deny && tool_ok "$ROOT" cargo-deny; then
+            env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_OBJECT_DIRECTORY -u GIT_ALTERNATE_OBJECT_DIRECTORIES \
+                "$BIN/cargo-deny" --offline --locked --format json --color never --manifest-path "$ROOT/Cargo.toml" \
+                --config "$work/deny.toml" check advisories sources >/dev/null 2>"$work/deny.json" || rc=$?
+            python3 -I "$ROOT/development/scripts/advisories/advisories.py" cargo --rc "$rc" <"$work/deny.json" || bad=1
+        else
+            bad=1
+        fi
+    fi
+    rm -rf "$work"
+    ((bad == 0)) || echo "advisories: fix the dependency, or add a reviewed, expiring entry to development/scripts/advisories/ignores.toml"
+    return "$bad"
+}
 
 step_fmt() { cargo fmt --all --check; }
 step_clippy() { cargo clippy --workspace --all-targets --locked -- -D warnings; }
@@ -158,6 +219,53 @@ step_wasm32() {
     cargo build --target wasm32-unknown-unknown --locked "${args[@]}"
 }
 
+# Counterpoint for Workers (CTR-0003): only counterpoint-wasm may turn on
+# Counterpoint's edge feature (its post-signature checks are safe only after
+# Web Crypto verified the signature, FU-111); then the release WASM build and
+# the pinned wasm-bindgen CLI's glue, which edge/packages/counterpoint loads
+# (git-ignored, rebuilt every run). Fugue for Workers (FUG-0002) the same way:
+# fugue-wasm's glue goes to edge/packages/fugue/wasm. Not skipped by --fast:
+# the edge typecheck and tests need it.
+COUNTERPOINT_WASM_OUT=edge/packages/counterpoint/wasm
+FUGUE_WASM_OUT=edge/packages/fugue/wasm
+
+edge_feature_check() {
+    cargo metadata --offline --no-deps --format-version 1 | node -e '
+      let s=""; process.stdin.on("data",d=>s+=d).on("end",()=>{
+        const m=JSON.parse(s); let bad=false;
+        for (const p of m.packages) {
+          if (p.name === "counterpoint-wasm") continue;
+          const why=[];
+          for (const d of p.dependencies) {
+            if (d.name !== "counterpoint" || !(d.features||[]).includes("edge")) continue;
+            // Counterpoint'"'"'s own tests turn it on through a dev self-reference.
+            if (p.name === "counterpoint" && d.kind === "dev") continue;
+            why.push("a dependency");
+          }
+          for (const [f, list] of Object.entries(p.features||{})) {
+            if (list.some(x => /^counterpoint\??\/edge$/.test(x))) why.push("feature " + f);
+          }
+          if (why.length) { bad=true; console.log(p.name + " enables counterpoint'"'"'s edge feature (" + why.join(", ") + "); only counterpoint-wasm may (FU-111)"); }
+        }
+        process.exit(bad?1:0);
+      });'
+}
+
+step_edge_wasm() {
+    edge_feature_check
+    need_tool wasm-bindgen
+    tool_ok "$ROOT" wasm-bindgen
+    cargo build -p counterpoint-wasm -p fugue-wasm --release --target wasm32-unknown-unknown --locked
+    local crate out
+    for crate in counterpoint_wasm:$COUNTERPOINT_WASM_OUT fugue_wasm:$FUGUE_WASM_OUT; do
+        out="${crate#*:}"
+        rm -rf "${ROOT:?}/$out"
+        "$BIN/wasm-bindgen" --target web --experimental-reset-state-function \
+            --out-dir "$ROOT/$out" \
+            "$ROOT/target/wasm32-unknown-unknown/release/${crate%%:*}.wasm"
+    done
+}
+
 step_edge_scripts() {
     local pkgs bad=0 d
     pkgs="$(edge_packages)"
@@ -176,6 +284,13 @@ step_edge_scripts() {
 step_edge_typecheck() {
     [[ -n "$(edge_packages)" ]] || { echo "nothing to do (no edge packages yet)"; return 0; }
     (cd "$ROOT/edge" && pnpm -r run typecheck)
+}
+
+# Generated TypeScript (CTR-0003) must equal what the JSON Schemas give:
+# every package's gen:check, where it has one.
+step_edge_gen() {
+    [[ -n "$(edge_packages)" ]] || { echo "nothing to do (no edge packages yet)"; return 0; }
+    (cd "$ROOT/edge" && pnpm -r --if-present run gen:check)
 }
 
 EDGE_SOURCE_RE='\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$'
@@ -251,11 +366,37 @@ step_edge_lint() {
     local rel=()
     for f in "${files[@]}"; do rel+=("${f#edge/}"); done
     (cd "$ROOT/edge" && pnpm exec oxlint --config .oxlintrc.json --deny-warnings --no-ignore "${rel[@]}") || bad=1
+    # FU-006 (MOT-0001): every Worker's domain imports as they really resolve,
+    # at runtime (wrangler's production bundle, offline, no credentials) and
+    # as types (TypeScript's resolution). Needs edge-wasm's output.
+    local workers=() w
+    for w in "$ROOT"/edge/workers/*/; do [[ -f "$w/wrangler.jsonc" ]] && workers+=("${w%/}"); done
+    if ((${#workers[@]} > 0)); then
+        node "$ROOT/development/scripts/edge/domain-imports.mjs" "$ROOT/edge" "${workers[@]}" || bad=1
+    fi
     return "$bad"
+}
+
+# The Workers pool (CTR-0003) talks to workerd over loopback. A fresh
+# network namespace (CI's `unshare -rn`) has loopback down; bring it up so
+# the offline steps run there too. Loopback reaches nothing outside the
+# machine. On a host where it is already up this does nothing.
+loopback_up() {
+    python3 -I - <<'PY'
+import fcntl, socket, struct
+SIOCGIFFLAGS, SIOCSIFFLAGS, IFF_UP = 0x8913, 0x8914, 0x1
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+ifr = struct.pack("16sH14s", b"lo", 0, b"")
+flags = struct.unpack("16sH14s", fcntl.ioctl(s, SIOCGIFFLAGS, ifr))[1]
+if not flags & IFF_UP:
+    fcntl.ioctl(s, SIOCSIFFLAGS, struct.pack("16sH14s", b"lo", flags | IFF_UP, b""))
+    print("  loopback was down (a fresh network namespace); brought it up")
+PY
 }
 
 step_edge_test() {
     [[ -n "$(edge_packages)" ]] || { echo "nothing to do (no edge packages yet)"; return 0; }
+    loopback_up
     (cd "$ROOT/edge" && pnpm -r run test)
 }
 
@@ -278,6 +419,7 @@ step_a11y() {
     done <<<"$pkgs"
     ((bad == 0)) || return 1
     ((any)) || { echo "nothing to do (no package has an a11y script)"; return 0; }
+    a11y_needed "$ROOT" || return 0
     read -r dl trees <<<"$(browsers_dirs "$ROOT")"
     mkdir -p "$ROOT/target/browsers"
     browsers_current_plan "$ROOT"
@@ -419,13 +561,116 @@ step_secrets() {
     return "$bad"
 }
 
-step_suites() {
-    local t bad=0
-    for t in development/scripts/tests/*/*.test.sh; do
+# The upstream Owner's name stays out of crates/ and edge/ (PLAT-0006,
+# D-104): the name comes from the repository variable, never the repo.
+# Skipped (exit 3) when the variable is unset, unless the run requires it.
+step_owner_name() { node "$ROOT/development/scripts/owner-name-check.mjs" "$ROOT"; }
+
+# The suites (PLAT-0008): every development/scripts/tests/*/*.test.sh, and
+# each gate.test.sh scenario as its own unit, in parallel lanes
+# (lib/lanes.sh; GATE_LANES, GATE_UNIT_TIMEOUT). The units in SUITES_ALONE
+# and gate.test.sh's alone scenarios run after the lanes, one at a time.
+# Every gate-test scenario copies the repository (tracked and untracked
+# files, edge/node_modules, target/gate) while the lanes run, so a suite
+# that installs, builds or writes in the repository itself runs alone; add
+# a new one here, with its reason.
+SUITES_DIR=development/scripts/tests
+SUITES_ALONE=(
+    # pnpm install, cargo fetch and cargo build (dev and wasm32) in the repository
+    workspace/workspace.test.sh
+)
+
+# Prints "lane <unit>" or "alone <unit>" for each unit the suites step runs.
+suite_units() {
+    local t rel list kind sc
+    for t in "$SUITES_DIR"/*/*.test.sh; do
         [[ -f "$t" ]] || continue
-        echo "  suite: $t"
-        GATE_IN_SUITES=1 "$t" || bad=1
+        rel="${t#"$SUITES_DIR"/}"
+        if [[ "$rel" == gate/gate.test.sh ]]; then
+            list="$(GATE_IN_SUITES=1 "$t" --list)" || { echo "gate.test.sh --list failed" >&2; return 1; }
+            while read -r kind sc; do
+                [[ "$kind" =~ ^(lane|alone)$ && "$sc" =~ ^[A-Za-z0-9_]+$ ]] || { echo "gate.test.sh --list: bad line: $kind $sc" >&2; return 1; }
+                echo "$kind $rel $sc"
+            done <<<"$list"
+        elif contains "$rel" "${SUITES_ALONE[@]}"; then
+            echo "alone $rel"
+        else
+            echo "lane $rel"
+        fi
     done
+}
+
+# The units the suites step must have results for, computed apart from the
+# list handed to the lanes: every suite file, gate.test.sh by scenario.
+suites_expected() {
+    local t rel list sc
+    for t in "$SUITES_DIR"/*/*.test.sh; do
+        [[ -f "$t" ]] || continue
+        rel="${t#"$SUITES_DIR"/}"
+        if [[ "$rel" == gate/gate.test.sh ]]; then
+            list="$(GATE_IN_SUITES=1 "$t" --list)" || return 1
+            while read -r _ sc; do echo "$rel $sc"; done <<<"$list"
+        else
+            echo "$rel"
+        fi
+    done
+}
+
+# The lanes' callback: runs one unit.
+run_suite_unit() {
+    case "$1" in
+        "gate/gate.test.sh "*) GATE_IN_SUITES=1 "$ROOT/$SUITES_DIR/gate/gate.test.sh" "${1#gate/gate.test.sh }" ;;
+        *) GATE_IN_SUITES=1 "$ROOT/$SUITES_DIR/$1" ;;
+    esac
+}
+
+# Fails, naming the paths, if git status differs from <before>.
+repo_unchanged() {
+    local after
+    after="$(git status --porcelain --untracked-files=all)"
+    [[ "$after" == "$1" ]] && return 0
+    echo "the repository changed while the suites ran $2:"
+    diff <(printf '%s\n' "$1") <(printf '%s\n' "$after") | grep '^[<>]' || true
+    return 1
+}
+
+step_suites() {
+    local units kind u lane=() alone=() work before expected bad=0 timeout
+    # Sourced here, not at the top: suites that copy only check.sh and
+    # tools.sh (infra.test.sh's shellcheck scenario) still run other steps.
+    # shellcheck source=development/scripts/lib/lanes.sh
+    source "$ROOT/development/scripts/lib/lanes.sh"
+    timeout="${GATE_UNIT_TIMEOUT:-1200}"
+    lanes_posint GATE_UNIT_TIMEOUT "$timeout" || return 1
+    units="$(suite_units)" || { echo "could not list the suites' units"; return 1; }
+    while read -r kind u; do
+        case "$kind" in
+            lane) lane+=("$u") ;;
+            alone) alone+=("$u") ;;
+            *) echo "unit list: bad line: $kind $u"; return 1 ;;
+        esac
+    done <<<"$units"
+    # Results and logs outside the repository (the gate-test copies take
+    # untracked files too).
+    work="$(mktemp -d)"
+    case "$work/" in "$ROOT/"*)
+        echo "the suites' work dir $work is inside the repository; set TMPDIR elsewhere"
+        rm -rf "$work"
+        return 1
+        ;;
+    esac
+    before="$(git status --porcelain --untracked-files=all)"
+    echo "${#lane[@]} units in lanes, then ${#alone[@]} alone"
+    (lanes_run "$work" run_suite_unit "${lane[@]+"${lane[@]}"}") || bad=1
+    repo_unchanged "$before" "in lanes" || bad=1
+    if ((${#alone[@]} > 0)); then
+        echo "units that run alone, one at a time (limit $((timeout * 3))s each):"
+        (GATE_LANES=1 GATE_UNIT_TIMEOUT=$((timeout * 3)) lanes_run "$work" run_suite_unit "${alone[@]}") || bad=1
+        repo_unchanged "$before" "alone" || bad=1
+    fi
+    expected="$(suites_expected)" || { echo "could not list the expected units"; bad=1; }
+    suites_verdict "$expected" "$work/rc" || bad=1
+    rm -rf "$work"
     return "$bad"
 }
 
@@ -436,7 +681,32 @@ offline_env() {
     export pnpm_config_offline=true
 }
 
+# Prints "offline" if this process's network namespace has only loopback and
+# loopback is down (a connect to 127.0.0.1 gets ENETUNREACH), so not even a
+# proxy on localhost is reachable; else "online". Run once, before any step
+# (edge-test brings loopback up).
+gate_offline_probe() {
+    python3 -I - <<'PY'
+import errno, socket
+names = [n for _, n in socket.if_nameindex()]
+off = False
+if names == ["lo"]:
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    s.settimeout(2)
+    try:
+        s.connect(("127.0.0.1", 9))
+    except OSError as e:
+        off = e.errno == errno.ENETUNREACH
+    finally:
+        s.close()
+print("offline" if off else "online")
+PY
+}
+
+net="$(gate_offline_probe)"
+
 failed=""
+skipped=()
 for s in "${selected[@]}"; do
     if contains "$s" "${NETWORK_STEPS[@]}"; then
         unset CARGO_NET_OFFLINE pnpm_config_offline
@@ -453,6 +723,14 @@ for s in "${selected[@]}"; do
     set -e
     if ((rc == 0)); then
         echo "✓ $s ($((SECONDS - start))s)"
+        if [[ "$net" == offline ]] && ! contains "$s" "${NETWORK_STEPS[@]}"; then
+            GATE_OFFLINE_PASSED="${GATE_OFFLINE_PASSED:+$GATE_OFFLINE_PASSED }$s"
+            export GATE_OFFLINE_PASSED
+            export GATE_OFFLINE_ROOT="$ROOT"
+        fi
+    elif ((rc == 3)) && contains "$s" "${SKIPPABLE_STEPS[@]}"; then
+        echo "○ $s skipped ($((SECONDS - start))s)"
+        skipped+=("$s")
     else
         echo "✗ $s ($((SECONDS - start))s)"
         failed="$s"
@@ -464,4 +742,8 @@ if [[ -n "$failed" ]]; then
     echo "gate failed at: $failed"
     exit 1
 fi
-echo "gate passed (${#selected[@]} steps)"
+if ((${#skipped[@]} > 0)); then
+    echo "gate passed (${#selected[@]} steps, skipped: ${skipped[*]})"
+else
+    echo "gate passed (${#selected[@]} steps)"
+fi

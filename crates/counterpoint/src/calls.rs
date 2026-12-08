@@ -10,8 +10,10 @@ use std::collections::btree_map::Entry;
 
 use crate::claims::{ClaimsFields, Issuer, ScopeClaims, UnixSeconds};
 use crate::error::CounterpointError;
-use crate::ids::{GrantId, MotifId, RequestId, SubjectId, ToolName};
+use crate::health::{HealthPolicy, IsolateBreakers, Registry, routable};
+use crate::ids::{GrantId, MotifId, RequestId, Subject, SubjectId, ToolName};
 use crate::manifest::{ToolManifest, ToolSpec};
+use crate::policy::check_held_scopes;
 use crate::scope::ScopeSet;
 use crate::version::CONTRACT_VERSION;
 use crate::visibility::visible_in;
@@ -58,10 +60,41 @@ pub fn motif_for_binding(name: &str) -> Result<MotifId, CounterpointError> {
         return Err(refused());
     }
     let motif = MotifId::try_from(rest.to_ascii_lowercase()).map_err(|_| refused())?;
-    if motif.as_str() == RESERVED_MOTIF {
+    if is_reserved(&motif) {
         return Err(CounterpointError::ReservedMotif(motif));
     }
     Ok(motif)
+}
+
+/// Whether `motif` is `cadence`, reserved for Cadence's own Tools (D-61).
+pub(crate) fn is_reserved(motif: &MotifId) -> bool {
+    motif.as_str() == RESERVED_MOTIF
+}
+
+/// Whether Lockdown is on, as the call check sees it: a two-value stand-in
+/// until FER-0009's `LockdownState` replaces it (FU-250), so there is one
+/// Lockdown check, first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum LockdownGate {
+    /// No Lockdown: calls go on to the other checks.
+    Open,
+    /// Lockdown: every call is refused (`LockedDown`).
+    LockedDown,
+}
+
+/// What the call check needs besides the call: Lockdown, the registry
+/// snapshot the isolate holds and when it read it, and the isolate's own
+/// breakers.
+#[derive(Debug, Clone, Copy)]
+pub struct CallGate<'a> {
+    /// Whether Lockdown is on.
+    pub lockdown: LockdownGate,
+    /// The registry snapshot and when the isolate read it, or `None` when
+    /// there is none (or it couldn't be read: a corrupt snapshot never
+    /// loads).
+    pub snapshot: Option<(&'a Registry, UnixSeconds)>,
+    /// The isolate's breakers.
+    pub breakers: &'a IsolateBreakers,
 }
 
 /// Bound Motifs: the Motifs Cadence can route to, each with the one Tool
@@ -77,18 +110,85 @@ pub struct BoundMotifs {
 /// Call context: what Cadence knows about a Tool call before it issues
 /// claims for it. Cadence's own facts, never the client's token (MCP forbids
 /// passing a token through).
+///
+/// Built two ways only (D-198): [`CallContext::verified`] for the token
+/// path, whose Subject is always a [`SubjectId`], and [`CallContext::chat`]
+/// for the public chat, whose Scopes are checked against the chat Subject so
+/// it holds the Public scope set at most.
 #[derive(Debug, Clone)]
 pub struct CallContext {
-    /// Cadence's issuer in this environment, from config (D-104).
-    pub issuer: Issuer,
-    /// Who the token acts for.
-    pub subject: SubjectId,
+    issuer: Issuer,
+    subject: Subject,
+    grant: GrantId,
+    token_scopes: ScopeSet,
+    request: RequestId,
+}
+
+impl CallContext {
+    /// The call context of a token: Cadence's issuer in this environment
+    /// (config, D-104), the verified Subject the token acts for, its Grant,
+    /// every Scope it holds of any Motif, and the request.
+    pub fn verified(
+        issuer: Issuer,
+        subject: SubjectId,
+        grant: GrantId,
+        token_scopes: ScopeSet,
+        request: RequestId,
+    ) -> Self {
+        Self {
+            issuer,
+            subject: Subject::Verified(subject),
+            grant,
+            token_scopes,
+            request,
+        }
+    }
+
+    /// The call context of the public chat: Subject the chat Subject.
+    /// Refuses Scopes the chat Subject may not hold (`ScopesNotGrantable`
+    /// naming the first), so a chat call holds the Public scope set at most;
+    /// D-91's chat-model set is within it.
+    pub fn chat(
+        issuer: Issuer,
+        grant: GrantId,
+        token_scopes: ScopeSet,
+        request: RequestId,
+    ) -> Result<Self, CounterpointError> {
+        let subject = Subject::chat();
+        check_held_scopes(&token_scopes, &subject, None)?;
+        Ok(Self {
+            issuer,
+            subject,
+            grant,
+            token_scopes,
+            request,
+        })
+    }
+
+    /// Cadence's issuer in this environment.
+    pub fn issuer(&self) -> &Issuer {
+        &self.issuer
+    }
+
+    /// Who the call is for.
+    pub fn subject(&self) -> &Subject {
+        &self.subject
+    }
+
     /// The Grant the token belongs to.
-    pub grant: GrantId,
+    pub fn grant(&self) -> &GrantId {
+        &self.grant
+    }
+
     /// Every Scope the token holds, of any Motif.
-    pub token_scopes: ScopeSet,
+    pub fn token_scopes(&self) -> &ScopeSet {
+        &self.token_scopes
+    }
+
     /// The request the call belongs to.
-    pub request: RequestId,
+    pub fn request(&self) -> &RequestId {
+        &self.request
+    }
 }
 
 impl BoundMotifs {
@@ -99,6 +199,8 @@ impl BoundMotifs {
 
     /// Binds `manifest` to the Motif id `binding` (from
     /// [`motif_for_binding`]), refusing, in this order:
+    /// - a binding or a manifest named `cadence` (`ReservedMotif`, D-61),
+    ///   so the reservation holds however the binding was mapped;
     /// - a manifest for another Motif (`ManifestMotifMismatch`);
     /// - a Contract version not compatible with [`CONTRACT_VERSION`]
     ///   (`IncompatibleContract`);
@@ -112,6 +214,12 @@ impl BoundMotifs {
         binding: MotifId,
         manifest: ToolManifest,
     ) -> Result<(), CounterpointError> {
+        if is_reserved(&binding) {
+            return Err(CounterpointError::ReservedMotif(binding));
+        }
+        if is_reserved(manifest.motif()) {
+            return Err(CounterpointError::ReservedMotif(manifest.motif().clone()));
+        }
         if manifest.motif() != &binding {
             return Err(CounterpointError::ManifestMotifMismatch {
                 binding,
@@ -195,7 +303,10 @@ impl BoundMotifs {
     /// 1. A Tool [`BoundMotifs::route`] doesn't find is `UnknownTool`,
     ///    whatever the token holds.
     /// 2. A Tool whose required Scope the token doesn't allow is
-    ///    `ScopeNotGranted`, naming that Scope (the step-up challenge).
+    ///    `ScopeNotGranted`, naming that Scope (the step-up challenge), when
+    ///    that Scope is Public; otherwise it is the same `UnknownTool` as
+    ///    step 1, whoever the Subject is (D-196), so a stranger can't learn
+    ///    that a private Tool exists.
     /// 3. Otherwise the claims' audience is the Motif the Tool routed to,
     ///    their Scopes are the token's Scopes of that Motif only (never
     ///    another Motif's: a Motif doesn't learn what else the caller may
@@ -203,9 +314,9 @@ impl BoundMotifs {
     ///    expiry would pass `UnixSeconds::MAX` is `TimeOutOfRange`. Every
     ///    rule of `ScopeClaims::new` applies too.
     ///
-    /// Lockdown is checked before this and availability after it, both
-    /// outside this function. The Motif checks the Scope again with
-    /// `authorize_call`.
+    /// Lockdown is checked before this and availability after it, both in
+    /// [`BoundMotifs::check_call`], which Cadence's call path uses. The Motif
+    /// checks the Scope again with `authorize_call`.
     ///
     /// ```
     /// use counterpoint::{
@@ -222,13 +333,13 @@ impl BoundMotifs {
     /// let mut motifs = BoundMotifs::new();
     /// motifs.accept_manifest(MotifId::try_from("echo").unwrap(), manifest).unwrap();
     ///
-    /// let ctx = |scopes: &str| CallContext {
-    ///     issuer: Issuer::try_from("https://example.test/mcp").unwrap(),
-    ///     subject: SubjectId::try_from("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA").unwrap(),
-    ///     grant: GrantId::try_from("grant-1").unwrap(),
-    ///     token_scopes: ScopeSet::parse_oauth_string(scopes).unwrap(),
-    ///     request: RequestId::try_from("req-1").unwrap(),
-    /// };
+    /// let ctx = |scopes: &str| CallContext::verified(
+    ///     Issuer::try_from("https://example.test/mcp").unwrap(),
+    ///     SubjectId::try_from("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA").unwrap(),
+    ///     GrantId::try_from("grant-1").unwrap(),
+    ///     ScopeSet::parse_oauth_string(scopes).unwrap(),
+    ///     RequestId::try_from("req-1").unwrap(),
+    /// );
     /// let say = ToolName::try_from("echo.say").unwrap();
     /// let now = UnixSeconds::try_from(1_765_000_000).unwrap();
     ///
@@ -237,6 +348,7 @@ impl BoundMotifs {
     /// assert_eq!(claims.scopes().to_oauth_string(), "echo:read");
     /// assert_eq!(claims.expires_at().get() - claims.issued_at().get(), 30);
     ///
+    /// // echo:read is Public: the refusal names it.
     /// assert_eq!(
     ///     motifs.claims_for_call(&ctx("tonic:read"), &say, now),
     ///     Err(CounterpointError::ScopeNotGranted(Scope::try_from("echo:read").unwrap()))
@@ -251,6 +363,53 @@ impl BoundMotifs {
         let (_, spec) = self.route(tool)?;
         claims_for_routed(ctx, spec, now)
     }
+
+    /// The one call check (D-60), in this order, each refusal winning over
+    /// every later one:
+    ///
+    /// 1. Lockdown: `LockedDown`.
+    /// 2. A Tool [`BoundMotifs::route`] doesn't find: `UnknownTool`.
+    /// 3. A Scope the token doesn't hold: `ScopeNotGranted` for a Public
+    ///    Scope, `UnknownTool` otherwise (D-196), the same in every state.
+    /// 4. Availability: no snapshot, one read after `now`, or one older than
+    ///    `snapshot_max_age_secs` is `RegistryUnavailable`; a Motif absent
+    ///    from the snapshot (D-160) or not routable, or whose breaker in this
+    ///    isolate doesn't let the call through, is `MotifUnavailable`, with
+    ///    no state or reason.
+    ///
+    /// Then the claims, exactly as [`BoundMotifs::claims_for_call`] gives
+    /// them: health only ever removes.
+    pub fn check_call(
+        &self,
+        gate: &CallGate<'_>,
+        ctx: &CallContext,
+        tool: &ToolName,
+        now: UnixSeconds,
+        p: &HealthPolicy,
+    ) -> Result<ScopeClaims, CounterpointError> {
+        if gate.lockdown == LockdownGate::LockedDown {
+            return Err(CounterpointError::LockedDown);
+        }
+        let (motif, spec) = self.route(tool)?;
+        if !ctx.token_scopes.allows(spec.required_scope()) {
+            return Err(missing_scope(spec));
+        }
+        let (registry, read_at) = gate
+            .snapshot
+            .ok_or(CounterpointError::RegistryUnavailable)?;
+        let fresh = now
+            .get()
+            .checked_sub(read_at.get())
+            .is_some_and(|age| age <= p.snapshot_max_age_secs());
+        if !fresh {
+            return Err(CounterpointError::RegistryUnavailable);
+        }
+        let up = registry.motif(motif).is_some_and(|h| routable(h.state()));
+        if !up || !gate.breakers.allows(motif, now, registry.version(), p) {
+            return Err(CounterpointError::MotifUnavailable);
+        }
+        claims_for_routed(ctx, spec, now)
+    }
 }
 
 /// The Scope check and claims for a Tool [`BoundMotifs::route`] returned.
@@ -262,7 +421,7 @@ fn claims_for_routed(
 ) -> Result<ScopeClaims, CounterpointError> {
     let required = spec.required_scope();
     if !ctx.token_scopes.allows(required) {
-        return Err(CounterpointError::ScopeNotGranted(required.clone()));
+        return Err(missing_scope(spec));
     }
     let audience = spec.name().motif();
     let scopes: ScopeSet = ctx
@@ -286,6 +445,19 @@ fn claims_for_routed(
         expires_at,
         request: ctx.request.clone(),
     })
+}
+
+/// The refusal for a call whose claims or token lack the Tool's required
+/// Scope (D-196): `ScopeNotGranted` naming it when it is Public, so a client
+/// may step up; otherwise `UnknownTool`, the answer for a Tool no bound
+/// Motif lists, so a private Tool's existence isn't told.
+pub(crate) fn missing_scope(spec: &ToolSpec) -> CounterpointError {
+    let required = spec.required_scope();
+    if required.is_public() {
+        CounterpointError::ScopeNotGranted(required.clone())
+    } else {
+        CounterpointError::UnknownTool(spec.name().clone())
+    }
 }
 
 /// Whether last-used is due to be written again (D-09: at most once a

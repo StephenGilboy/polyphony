@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "UnpublishedEntry",
+  "description": "What the index keeps of an unpublished Post: its last revision, feed\nrevision and feed time; no version and no content.",
+  "type": "object",
+  "properties": {
+    "feed_at": {
+      "description": "When it last entered the Feed.",
+      "$ref": "#/$defs/Timestamp"
+    },
+    "feed_revision": {
+      "description": "The revision at which it last entered the Feed.",
+      "$ref": "#/$defs/Revision"
+    },
+    "revision": {
+      "description": "The last revision it was listed at.",
+      "$ref": "#/$defs/Revision"
+    },
+    "slug": {
+      "description": "The slug.",
+      "$ref": "#/$defs/PostSlug"
+    }
+  },
+  "required": [
+    "slug",
+    "revision",
+    "feed_revision",
+    "feed_at"
+  ],
+  "$defs": {
+    "PostSlug": {
+      "type": "string",
+      "maxLength": 64,
+      "minLength": 1,
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "Revision": {
+      "description": "A Post's revision: a whole number from 1 to 2^53 − 1.",
+      "type": "integer",
+      "format": "uint64",
+      "maximum": 9007199254740991,
+      "minimum": 1
+    },
+    "Timestamp": {
+      "type": "string",
+      "maxLength": 20,
+      "minLength": 20,
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+    }
+  }
+}

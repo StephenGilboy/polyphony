@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ProbeAnswer",
+  "description": "A probe's raw answer, as the shell saw it.",
+  "oneOf": [
+    {
+      "description": "The Motif answered with `text` after `latency_ms` milliseconds.",
+      "type": "object",
+      "properties": {
+        "Answered": {
+          "type": "object",
+          "properties": {
+            "latency_ms": {
+              "description": "How long the probe took, in milliseconds.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "text": {
+              "description": "The answer's body, unread.",
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "text",
+            "latency_ms"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "Answered"
+      ]
+    },
+    {
+      "description": "No answer within the policy's timeout.",
+      "type": "string",
+      "const": "TimedOut"
+    },
+    {
+      "description": "The probe couldn't reach the Motif.",
+      "type": "string",
+      "const": "TransportFailed"
+    }
+  ]
+}

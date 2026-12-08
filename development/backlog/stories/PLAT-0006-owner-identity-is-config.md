@@ -4,39 +4,50 @@ context: Platform
 epic: PLAT
 title: Hosts and the Owner's identity are deploy config, and a check keeps them out of code
 type: platform
-wave: null   # after INFRA-0003
+wave: null   # after INFRA-0003, INFRA-0004 and INFRA-0005
 branch: story/PLAT-0006-owner-identity-is-config
 model_tier: mid
 paths:
   - infra/roots/staging/terraform.tfvars
   - infra/roots/production/terraform.tfvars
-  - infra/roots/*/terraform.tfvars.example
+  - infra/roots/staging/main.tf
+  - infra/roots/production/main.tf
   - infra/spikes/route-precedence/bootstrap.sh
-  - infra/spikes/route-precedence/bootstrap.mjs
   - infra/README.md
   - development/scripts/owner-name-check.mjs
+  - development/scripts/owner-name-allowlist.txt
   - development/scripts/tests/owner-name-check/**
+  - development/scripts/tests/self-hosting/**
   - development/scripts/check.sh
   - development/scripts/tests/gate/gate.test.sh
+  - development/scripts/infra/infra-plan.sh
+  - development/scripts/infra/lib/common.sh
+  - development/scripts/infra/lib/deploy-config.mjs
+  - development/scripts/deploy/lib/plan-readonly.sh
+  - development/scripts/tests/infra/**
+  - .github/workflows/check.yml
+  - development/backlog/followups.md
   - development/self-hosting.md
   - README.md
-depends_on: [INFRA-0003]
+depends_on: [INFRA-0003, INFRA-0004, INFRA-0005]
 decisions: [D-104, D-06, D-46, D-47, D-40]
 blocked_by_oq: []
 acceptance:
-  - "Given a fresh clone, when OpenTofu plans an environment, then the host and zone come from deploy-time variables and the repo holds only the example values"
-  - "Given a deploy with the host or another required identity value missing, when the plan runs, then it stops before changing anything and names the missing value"
-  - "Given the upstream Owner's name in a CI variable, when the gate runs, then any file under crates/ or edge/ that contains it fails the owner-name step"
-  - "Given the owner-name variable is unset, as on a fork's pull request, when the gate runs, then the step reports that it was skipped rather than passing silently"
+  - "Given a fresh clone, when OpenTofu plans an environment, then the host comes from the deploy config (POLYPHONY_<ENV>_HOST, checked by INFRA-0003's readDeployConfig) and no committed tfvars or root names a host"
+  - "Given a deploy with the host or another required identity value missing, when infra-plan.sh runs, then it stops before tofu runs and names the missing variable, not its value"
+  - "Given the upstream Owner's name in a CI variable, when the gate runs, then any file under crates/ or edge/ that contains it fails the owner-name step, and a file on the dated allowlist does not, until its date's follow-up closes"
+  - "Given the owner-name variable is unset, as on a fork's pull request, when the gate runs, then the step reports that it was skipped rather than passing silently, and on a push to main or a pull request from this repository not opened by Dependabot, the unset variable fails the gate"
   - "Given a new Owner, when they read the self-hosting guide, then it lists every config value, secret, content source and sample they fill in, with where each one lives"
+  - "Given the self-hosting guide, when a deploy variable or a root variable is added, then the gate fails until the guide lists it"
 security:
-  - "Given someone reads the public repo, when they search committed infra and edge code, then they find no Owner host, zone, email or account id outside LICENSE, CODEOWNERS and README's description of the upstream site"
+  - "Given someone reads the public repo, when they search committed infra and edge code and config (not Markdown records of past runs such as the spikes' FINDING.md, per D-104's upstream values), then they find no Owner host, zone, email or account id outside LICENSE, CODEOWNERS and README's description of the upstream site"
   - "Given the owner-name check runs, when it fails, then its output names the file and line but never prints the variable's value"
+  - "Given a deploy variable and a TF_VAR_host that disagree, when the plan runs, then it refuses rather than picking one"
 tasks:
-  - move the committed hosts out of terraform.tfvars into TF_VAR_* inputs that INFRA-0003's environment config supplies; commit terraform.tfvars.example with example.com
-  - make the route spike's default zone a required parameter
-  - owner-name check as a gate step, fed by a CI variable; change the synthetic fixtures that name the Owner first
-  - development/self-hosting.md and a "Run your own" section in README
+  - move the committed hosts out of terraform.tfvars into TF_VAR_host and TF_VAR_production_host, derived by infra-plan.sh (and the production-plan job's plan-readonly.sh) from INFRA-0003's deploy config; no tfvars example (the sample is the testkit's)
+  - make the route spike's default zone a required parameter (bootstrap.sh; lib/bootstrap.mjs already takes it)
+  - owner-name check as a gate step, fed by the repository variable POLYPHONY_UPSTREAM_OWNER_NAMES through check.yml, required on pushes to main and same-repo non-Dependabot pull requests; the Counterpoint fixture goes on the dated allowlist (FU-290)
+  - development/self-hosting.md and a "Run your own" section in README, with a gate test that keeps the guide complete
 ---
 
 ## Intent

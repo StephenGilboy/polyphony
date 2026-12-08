@@ -5,6 +5,9 @@
 #   STUB_PLAN_JSON  file `show -json` prints
 #   STUB_PLAN_RC    exit code of `plan` (0 no changes, 2 changes, 1 error)
 #   STUB_PLAN_ERR   text `plan` prints on stderr
+#   STUB_OUTPUT_JSON file `output -json` prints (INFRA-0005)
+#   STUB_OUTPUT_RC  exit code of `output`
+#   STUB_ENV_LOG    file each `plan` appends its host variables to (PLAT-0006)
 set -euo pipefail
 printf '%s\n' "$*" >>"${STUB_LOG:?}"
 args=("$@")
@@ -12,11 +15,16 @@ args=("$@")
 case "${args[0]:-}" in
     init) echo "stub init" ;;
     plan)
+        [[ -n "${STUB_ENV_LOG:-}" ]] && printf 'plan TF_VAR_host=%s TF_VAR_production_host=%s\n' "${TF_VAR_host-<unset>}" "${TF_VAR_production_host-<unset>}" >>"$STUB_ENV_LOG"
         for a in "${args[@]}"; do [[ "$a" == -out=* ]] && printf 'stub plan\n' >"${a#-out=}"; done
         [[ -n "${STUB_PLAN_ERR:-}" ]] && printf '%s\n' "$STUB_PLAN_ERR" >&2
         exit "${STUB_PLAN_RC:-0}"
         ;;
     show) cat "${STUB_PLAN_JSON:?}" ;;
     apply) echo "stub apply" ;;
+    output)
+        [[ "${STUB_OUTPUT_RC:-0}" == 0 ]] || { echo "stub output: state unreadable" >&2; exit "$STUB_OUTPUT_RC"; }
+        cat "${STUB_OUTPUT_JSON:?}"
+        ;;
     *) echo "stub tofu: unexpected $*" >&2; exit 1 ;;
 esac

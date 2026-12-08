@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "IsolateBreakers",
+  "description": "One isolate's breakers, by Motif. A closed breaker with no failures is\nnot kept, so it holds at most one entry per Motif that is failing.",
+  "type": "object",
+  "additionalProperties": false,
+  "patternProperties": {
+    "^[a-z][a-z0-9_]{0,31}$": {
+      "$ref": "#/$defs/IsolateBreaker"
+    }
+  },
+  "$defs": {
+    "IsolateBreaker": {
+      "description": "One isolate's breaker for one Motif: failures in a row, and whether it is\nopen. The default is closed with no failures.",
+      "type": "object",
+      "properties": {
+        "failures": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "open": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OpenBreaker"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "failures"
+      ]
+    },
+    "OpenBreaker": {
+      "description": "When an open breaker opened, and the registry version it opened under.",
+      "type": "object",
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/UnixSeconds"
+        },
+        "under_version": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "at",
+        "under_version"
+      ]
+    },
+    "UnixSeconds": {
+      "description": "Whole seconds since the Unix epoch, at most 2^53 - 1.",
+      "type": "integer",
+      "maximum": 9007199254740991,
+      "minimum": 0
+    }
+  }
+}

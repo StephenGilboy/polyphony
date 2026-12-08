@@ -1,5 +1,8 @@
 //! Why a Counterpoint value was refused.
 
+use schemars::JsonSchema;
+use serde::Serialize;
+
 use crate::ids::{KeyId, MotifId, ToolName};
 use crate::scope::Scope;
 use crate::version::ContractVersion;
@@ -17,7 +20,13 @@ pub const MAX_ECHO_CHARS: usize = 64;
 /// a token or a slice of one must not reach a log. Scope-claim refusals never
 /// carry claim content beyond Motif ids, Scopes and vetted key ids, nor any
 /// payload or key bytes.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+///
+/// On the wire (CTR-0003: the WASM wrapper hands errors to TypeScript) each
+/// error is `{"type": "<Variant>", "detail": ...}`, the detail being what
+/// the variant already holds and nothing more; a variant with nothing has
+/// no detail.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error, Serialize, JsonSchema)]
+#[serde(tag = "type", content = "detail")]
 #[non_exhaustive]
 pub enum CounterpointError {
     /// A name we choose (`MotifId`, `ToolName`, `Verb`, `Scope`, `KeyId`,
@@ -192,10 +201,51 @@ pub enum CounterpointError {
     /// A Motif id is reserved for Cadence's own Tools (D-61).
     #[error("motif {0} is reserved")]
     ReservedMotif(MotifId),
+    /// An email address is not one Counterpoint accepts (D-197). Holds our
+    /// own reason only, never the address.
+    #[error("invalid email: {0}")]
+    InvalidEmail(&'static str),
+    /// An email address, as typed, is longer than `MAX_EMAIL_BYTES`.
+    #[error("email too long ({len} bytes)")]
+    EmailTooLong {
+        /// The input's length in bytes.
+        len: usize,
+    },
+    /// A scope request is longer than `MAX_SCOPE_REQUEST_BYTES`.
+    #[error("scope request too large ({len} bytes)")]
+    ScopeRequestTooLarge {
+        /// The request's length in bytes.
+        len: usize,
+    },
+    /// Held Scopes include one the Subject may not be granted (the first
+    /// such Scope, in ascending order).
+    #[error("scope {0} is not grantable to this subject")]
+    ScopesNotGrantable(Scope),
+    /// A Health policy has a zero or inverted threshold (CTR-0007). Holds
+    /// our own reason only.
+    #[error("invalid health policy: {0}")]
+    InvalidHealthPolicy(&'static str),
+    /// A health value (a Motif's health, an event, a probe answer, the
+    /// registry, the isolate's breakers) is not of its shape. Holds our own
+    /// reason only, never input.
+    #[error("malformed health value: {0}")]
+    MalformedHealthValue(&'static str),
+    /// Lockdown is on: no Tool call is routed (D-37, D-60's first check).
+    #[error("locked down")]
+    LockedDown,
+    /// The registry snapshot is missing, unreadable or older than the
+    /// Health policy allows, so no call is routed (D-60: fail closed).
+    #[error("motif registry unavailable")]
+    RegistryUnavailable,
+    /// The Tool's Motif is not routable (absent from the registry, Offline or
+    /// Disabled) or this isolate's breaker for it is open. One refusal with
+    /// no state or reason, so a caller learns nothing more (D-60).
+    #[error("motif unavailable")]
+    MotifUnavailable,
 }
 
 /// What kind of JSON error made a Tool manifest malformed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
 pub enum JsonErrorCategory {
     /// Not valid JSON.
     Syntax,

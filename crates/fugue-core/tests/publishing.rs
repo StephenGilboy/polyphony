@@ -28,6 +28,33 @@ mod support {
                 },
                 "about": "Example Site, the writing of Example Owner, whose source code is public.",
                 "source": "https://code.example.com/example-site"
+            },
+            "readers": {
+                "response_max_chars": 600,
+                "display_name_max_chars": 40,
+                "featured_max_chars": 120,
+                "protected_names": ["Example Owner", "Example Site"],
+                "chat_subject": format!("{}A", "C".repeat(42))
+            },
+            "limits": {
+                "post_per_hour": 3, "post_per_day": 7, "total_per_hour": 5, "total_per_day": 11,
+                "ip_per_hour": 13, "ip_per_day": 17, "tally_per_hour": 19, "daily_stored_cap": 23
+            },
+            "moderation": {
+                "drop_set": ["S1", "S2", "S3", "S4", "S10"],
+                "spam_drop_at": 80, "spam_collect_below": 30,
+                "on_topic_min": 60, "constructive_min": 50,
+                "mute_after_drops": 3, "daily_call_cap": 29,
+                "sorter_harassment_drops": true
+            },
+            "flood": {"flood_on": 31, "flood_off": 20},
+            "feed": {
+                "page_size": 3, "cursor_lifetime_secs": 3600,
+                "cursor_future_skew_secs": 60, "push_edits_default": false
+            },
+            "retention": {
+                "held_days": 30, "collected_days": 60, "handled_days": 10,
+                "duplicate_key_hours": 24, "drop_count_days": 7
             }
         })
     }
@@ -106,12 +133,18 @@ mod support {
         }
     }
 
+    /// A Post index of generation 1 with no unpublished records; each entry
+    /// entered the Feed at its own revision, at the test Post's published
+    /// time (FUG-0013's fields).
     pub fn index_json(env: &str, entries: &[(&str, &[u8], u64)]) -> Value {
         json!({
             "environment": env,
+            "generation": 1,
             "posts": entries.iter().map(|(slug, b, rev)| json!({
-                "slug": slug, "version": ContentHash::of(b).as_str(), "revision": rev
-            })).collect::<Vec<_>>()
+                "slug": slug, "version": ContentHash::of(b).as_str(), "revision": rev,
+                "feed_revision": rev, "feed_at": "2027-01-01T10:00:00Z"
+            })).collect::<Vec<_>>(),
+            "unpublished": []
         })
     }
 
@@ -1142,7 +1175,7 @@ mod acceptance {
         let frame = frame();
         let note = check_note(&bytes(&note_json("A note.")), &config()).unwrap();
         let answers = [
-            serde_json::to_value(public_post(&post(), &frame)).unwrap(),
+            serde_json::to_value(public_post(&post(), &PostAnswers::none(), &frame)).unwrap(),
             serde_json::to_value(public_note(&note, &frame)).unwrap(),
             serde_json::to_value(not_found(&frame)).unwrap(),
         ];
@@ -1159,8 +1192,10 @@ mod acceptance {
     }
 
     #[test]
-    fn given_a_post_when_its_public_answer_is_built_then_it_holds_its_fields_and_blocks_only() {
-        let answer = serde_json::to_value(public_post(&post(), &frame())).unwrap();
+    fn given_a_post_when_its_public_answer_is_built_then_it_holds_its_fields_blocks_and_the_how_to_answer_sentence_only()
+     {
+        let answer =
+            serde_json::to_value(public_post(&post(), &PostAnswers::none(), &frame())).unwrap();
         let mut keys: Vec<&str> = answer["body"]
             .as_object()
             .unwrap()
@@ -1172,6 +1207,7 @@ mod acceptance {
             keys,
             [
                 "blocks",
+                "how_to_answer",
                 "published",
                 "revision",
                 "slug",

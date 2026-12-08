@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Plans one root and checks the zone (INFRA-0002). Prints only resource
+# Plans one root and checks the zone (INFRA-0002) and, for staging, Access
+# (INFRA-0005: no other application admits its tokens; the expiry guard). Prints only resource
 # addresses and actions, never a value.
 #
 # Usage: infra-plan.sh <root> [--drift] [--out <planfile>]
@@ -8,11 +9,15 @@
 #            each resource (INFRA-0004 schedules it)
 #   --out    keep the (encrypted) saved plan for infra-apply.sh, with tofu's
 #            exit code beside it in <planfile>.tofu-exit (carry both)
-# Exit: 0 no changes, 2 changes (not in --drift), 1 error, drift or a zone finding.
+# Exit: 0 no changes, 2 changes (not in --drift), 1 error, drift or a zone
+# or Access finding.
 # Environment: TF_VAR_state_passphrase, TF_VAR_account_id, TF_VAR_zone_id
 # (staging, production), AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY,
 # AWS_ENDPOINT_URL_S3 (the root's R2 state credential and endpoint),
-# CLOUDFLARE_API_TOKEN.
+# CLOUDFLARE_API_TOKEN, and for staging and production the deploy config's
+# POLYPHONY_STAGING_HOST, POLYPHONY_STAGING_ZONE, POLYPHONY_PRODUCTION_HOST
+# and POLYPHONY_PRODUCTION_ZONE, which become TF_VAR_host and
+# TF_VAR_production_host (PLAT-0006; a preset TF_VAR_host is refused).
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
@@ -38,6 +43,7 @@ while (($# > 0)); do
 done
 
 infra_require_env "$root" || exit 1
+infra_deploy_hosts "$root" || exit 1
 infra_tofu_env "$REPO" || exit 1
 w="$(infra_workdir "$REPO" "$root")"
 trap 'rm -rf "$w"' EXIT
@@ -58,6 +64,11 @@ if ((rc == 1)); then
       import("'"$LIB"'/zone-assert.mjs").then(({ permissionsFromTofuError }) => {
         const p = permissionsFromTofuError(require("fs").readFileSync(process.argv[1], "utf8"));
         for (const x of p) console.error("zone: FAIL: unreadable " + x);
+      });' "$w/plan.err"
+    node -e '
+      import("'"$LIB"'/access-assert.mjs").then(({ permissionsFromTofuError }) => {
+        const p = permissionsFromTofuError(require("fs").readFileSync(process.argv[1], "utf8"));
+        for (const x of p) console.error("access: FAIL: unreadable " + x);
       });' "$w/plan.err"
     echo "plan failed for $root" >&2
     exit 1
@@ -80,6 +91,12 @@ if [[ "$root" != shared ]]; then
     node "$LIB/zone-facts.mjs" "$w/plan.json"
     zone=$?
 fi
+# INFRA-0005: staging's Access check; the expiry guard fails only in --drift.
+access=0
+if [[ "$root" == staging ]]; then
+    if ((drift)); then node "$LIB/access-assert.mjs" "$w/plan.json" --drift; else node "$LIB/access-assert.mjs" "$w/plan.json"; fi
+    access=$?
+fi
 set -e
 
 if [[ -n "$out" ]]; then
@@ -87,5 +104,5 @@ if [[ -n "$out" ]]; then
     chmod 600 "$out"
     printf '%s\n' "$rc" >"$out.tofu-exit"
 fi
-((zone == 0)) || exit 1
+((zone == 0 && access == 0)) || exit 1
 exit "$summary"

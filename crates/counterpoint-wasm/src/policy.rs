@@ -1,0 +1,104 @@
+//! The access policy (CTR-0005): Public and Private Scopes, grants, scope
+//! requests, email normalisation, SubjectIds from digests and the Owner.
+//! Subjects and the Owner are strings parsed by Counterpoint each call (a
+//! few dozen bytes); Scopes go in as the OAuth scope string and come back as
+//! Scope sets.
+
+use counterpoint::{
+    CounterpointError, OwnerSubject, ScopeSet, Subject, SubjectId, check_held_scopes as check,
+    grant_scopes as grant, grantable_scopes as grantable, is_owner as owner_check,
+};
+use wasm_bindgen::prelude::wasm_bindgen;
+
+use crate::envelope::answer;
+
+fn subject(s: &str) -> Result<Subject, CounterpointError> {
+    Subject::try_from(s)
+}
+
+/// `None` is "no Owner configured"; anything else must be a SubjectId.
+fn owner(s: Option<String>) -> Result<Option<OwnerSubject>, CounterpointError> {
+    s.as_deref().map(OwnerSubject::try_from).transpose()
+}
+
+/// The Public scope set.
+#[wasm_bindgen]
+pub fn public_scopes() -> String {
+    answer::<ScopeSet>(Ok(ScopeSet::public()))
+}
+
+/// The chat model's Scope set: Public minus writes (D-91).
+#[wasm_bindgen]
+pub fn chat_model_scopes() -> String {
+    answer::<ScopeSet>(Ok(ScopeSet::chat_model()))
+}
+
+/// The Scopes `subject` (a SubjectId or `chat`) may be granted, given the
+/// configured Owner's SubjectId, if any.
+#[wasm_bindgen]
+pub fn grantable_scopes(subject_str: &str, owner_id: Option<String>) -> String {
+    answer((|| {
+        let who = subject(subject_str)?;
+        let o = owner(owner_id)?;
+        Ok(grantable(&who, o.as_ref()))
+    })())
+}
+
+/// The Scopes granted for the OAuth scope string `scopes`.
+#[wasm_bindgen]
+pub fn grant_scopes(scopes: &str, subject_str: &str, owner_id: Option<String>) -> String {
+    answer((|| {
+        let asked = ScopeSet::parse_oauth_string(scopes)?;
+        let who = subject(subject_str)?;
+        let o = owner(owner_id)?;
+        Ok(grant(&asked, &who, o.as_ref()))
+    })())
+}
+
+/// Refuses held Scopes (the OAuth scope string) the Subject may not be
+/// granted, naming the first.
+#[wasm_bindgen]
+pub fn check_held_scopes(scopes: &str, subject_str: &str, owner_id: Option<String>) -> String {
+    answer((|| {
+        let held = ScopeSet::parse_oauth_string(scopes)?;
+        let who = subject(subject_str)?;
+        let o = owner(owner_id)?;
+        check(&held, &who, o.as_ref())
+    })())
+}
+
+/// Whether `subject` is the configured Owner.
+#[wasm_bindgen]
+pub fn is_owner(subject_str: &str, owner_id: Option<String>) -> String {
+    answer((|| {
+        let who = subject(subject_str)?;
+        let o = owner(owner_id)?;
+        Ok(owner_check(&who, o.as_ref()))
+    })())
+}
+
+/// A client's `scope` parameter (absent as `None`), split (D-195).
+#[wasm_bindgen]
+pub fn split_scope_request(scope: Option<String>) -> String {
+    answer(counterpoint::split_scope_request(scope.as_deref()))
+}
+
+/// An email address, normalised (D-197).
+#[wasm_bindgen]
+pub fn normalise_email(raw: &str) -> String {
+    answer(counterpoint::normalise_email(raw))
+}
+
+/// The SubjectId of a 32-byte HMAC-SHA256 digest; any other length is
+/// refused (`InvalidOpaqueId` of kind `SubjectDigest`).
+#[wasm_bindgen]
+pub fn subject_id_from_digest(digest: &[u8]) -> String {
+    answer::<SubjectId>(
+        <[u8; 32]>::try_from(digest)
+            .map(counterpoint::subject_from_digest)
+            .map_err(|_| CounterpointError::InvalidOpaqueId {
+                kind: "SubjectDigest",
+                len: digest.len(),
+            }),
+    )
+}

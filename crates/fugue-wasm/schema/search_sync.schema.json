@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SearchSync",
+  "description": "One window of the search sync: what to remove from and add to the\nfull-text index, by key, and where the next window starts (`None`: from\nthe beginning again).",
+  "type": "object",
+  "properties": {
+    "add": {
+      "description": "Keys to index now, in key order, at most one batch.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "next_after": {
+      "description": "The key the next window starts after; `None` wraps to the start.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "remove": {
+      "description": "Keys whose rows to delete (a changed one is also in `add`).",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "remove",
+    "add"
+  ]
+}

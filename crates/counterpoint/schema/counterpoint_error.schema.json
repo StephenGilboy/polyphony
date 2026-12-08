@@ -1,0 +1,947 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CounterpointError",
+  "description": "Why a value was refused. Every check in Counterpoint reports one of these.\n\nErrors echo input only for names we choose (Motif ids, Tool names,\nVerbs, Scopes, key ids, Contract versions), cut to the first\n[`MAX_ECHO_CHARS`] characters and shown with Rust's debug escaping, so a\nnewline or terminal escape in the input appears escaped. Opaque ids\n(Subject, Grant, request), descriptions and input schemas are never echoed:\na token or a slice of one must not reach a log. Scope-claim refusals never\ncarry claim content beyond Motif ids, Scopes and vetted key ids, nor any\npayload or key bytes.\n\nOn the wire (CTR-0003: the WASM wrapper hands errors to TypeScript) each\nerror is `{\"type\": \"<Variant>\", \"detail\": ...}`, the detail being what\nthe variant already holds and nothing more; a variant with nothing has\nno detail.",
+  "oneOf": [
+    {
+      "description": "A name we choose (`MotifId`, `ToolName`, `Verb`, `Scope`, `KeyId`,\n`ContractVersion`) is not in its canonical form.",
+      "type": "object",
+      "properties": {
+        "detail": {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "description": "Which kind of name was refused.",
+              "type": "string"
+            },
+            "value": {
+              "description": "The first [`MAX_ECHO_CHARS`] characters of the refused input.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "value"
+          ]
+        },
+        "type": {
+          "type": "string",
+          "const": "InvalidName"
+        }
+      },
+      "required": [
+        "type",
+        "detail"
+      ]
+    },
+    {
+      "description": "An opaque id (`SubjectId`, `GrantId`, `RequestId`) is not in its\ncanonical form. None of the input is kept.",
+      "type": "object",
+      "properties": {
+        "detail": {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "description": "Which kind of id was refused.",
+              "type": "string"
+            },
+            "len": {
+              "description": "The refused input's length in bytes.",
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "kind",
+            "len"
+          ]
+        },
+        "type": {
+          "type": "string",
+          "const": "InvalidOpaqueId"
+        }
+      },
+      "required": [
+        "type",
+        "detail"
+      ]
+    },
+    {
+      "description": "A Tool in a Tool manifest is named under another Motif.",
+      "type": "object",
+      "properties": {
+        "detail": {
+          "type": "object",
+          "properties": {
+            "motif": {
+              "description": "The manifest's Motif.",
+              "$ref": "#/$defs/MotifId"
+            },
+            "tool": {
+              "description": "The Tool.",
+              "$ref": "#/$defs/ToolName"
+            }
+          },
+          "required": [
+            "tool",
+            "motif"
+          ]
+        },
+        "type": {
+          "type": "string",
+          "const": "ToolOutsideMotif"
+        }
+      },
+      "required": [
+        "type",
+        "detail"
+      ]
+    },
+    {
+      "description": "A Tool requires a Scope that belongs to another Motif.",
+      "type": "object",
+      "properties": {
+        "detail": {
+          "type": "object",
+          "properties": {
+            "scope": {
+              "description": "The Scope it requires.",
+              "$ref": "#/$defs/Scope"
+            },
+            "tool": {
+              "description": "The Tool.",
+              "$ref": "#/$defs/ToolName"
+            }
+          },
+          "required": [
+            "tool",
+            "scope"
+          ]
+        },
+        "type": {
+          "type": "string",
+          "const": "ScopeOutsideMotif"
+        }
+      },
+      "required": [
+        "type",
+        "detail"
+      ]
+    },
+    {
+      "description": "A Tool manifest names the same Tool twice.",
+      "type": "object",
+      "properties": {
+        "detail": {
+          "$ref": "#/$defs/ToolName"
+        },
+        "type": {
+          "type": "string",
+          "const": "DuplicateTool"
+        }
+      },
+      "required": [
+        "type",
+        "detail"
+      ]
+    },
+    {
+      "description": "A Scope set's JSON array holds the same Scope twice.",
+      "type": "object",
+      "properties": {
+        "detail": {
+          "$ref": "#/$defs/Scope"
+        },
+        "type": {
+          "type": "string",
+          "const": "DuplicateScope"
+        }
+      },
+      "required": [
+        "type",
+        "detail"
+      ]
+    },
+    {
+      "description": "A Scope set's JSON array is not in strictly ascending order.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "UnsortedScopeSet"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "description": "A Tool description is empty, too long or holds a refused character.",
+      "type": "object",
+      "properties": {
+        "detail": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "InvalidDescription"
+        }
+      },
+      "required": [
+        "type",
+        "detail"
+      ]
+    },
+    {
+      "description": "A Tool's input schema breaks a rule.",
+      "type": "object",
+      "properties": {
+        "detail": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "InvalidInputSchema"
+        }
+      },
+      "required": [
+        "type",
+        "detail"
+      ]
+    },
+    {
+      "description": "A Tool's input schema has the same key twice in one object.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "DuplicateSchemaKey"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "description": "A Tool manifest is longer than `MAX_MANIFEST_BYTES`.",
+      "type": "object",
+      "properties": {
+        "detail": {
+          "type": "object",
+          "properties": {
+            "len": {
+              "description": "The manifest's length in bytes.",
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "len"
+          ]
+        },
+        "type": {
+          "type": "string",
+          "const": "ManifestTooLarge"
+        }
+      },
+      "required": [
+        "type",
+        "detail"
+      ]
+    },
+    {
+      "description": "A Tool's input schema is nested deeper than `MAX_SCHEMA_DEPTH`.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "NestingTooDeep"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "description": "A Tool manifest is not JSON of the right shape (syntax, or a missing,\nunknown or wrongly typed field). Holds the position only, never the\nparser's message, which can quote input.",
+      "type": "object",
+      "properties": {
+        "detail": {
+          "type": "object",
+          "properties": {
+            "category": {
+              "description": "What kind of JSON error it was.",
+              "$ref": "#/$defs/JsonErrorCategory"
+            },
+            "column": {
+              "description": "Column of the error, from 1.",
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            },
+            "line": {
+              "description": "Line of the error, from 1.",
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "line",
+            "column",
+            "category"
+          ]
+        },
+        "type": {
+          "type": "string",
+          "const": "MalformedManifest"
+        }
+      },
+      "required": [
+        "type",
+        "detail"
+      ]
+    },
+    {
+      "description": "Signed Scope claims are not in their one canonical shape (segments,\ntype tag, base64url, JSON). Holds our own reason only, never input.",
+      "type": "object",
+      "properties": {
+        "detail": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "MalformedClaims"
+        }
+      },
+      "required": [
+        "type",
+        "detail"
+      ]
+    },
+    {
+      "description": "Signed Scope claims are longer than `MAX_SIGNED_CLAIMS_BYTES`, or\nclaims would be once signed.",
+      "type": "object",
+      "properties": {
+        "detail": {
+          "type": "object",
+          "properties": {
+            "len": {
+              "description": "The length in bytes.",
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "len"
+          ]
+        },
+        "type": {
+          "type": "string",
+          "const": "ClaimsTooLarge"
+        }
+      },
+      "required": [
+        "type",
+        "detail"
+      ]
+    },
+    {
+      "description": "An Issuer is not an https URL of the accepted shape. None of the\ninput is kept.",
+      "type": "object",
+      "properties": {
+        "detail": {
+          "type": "object",
+          "properties": {
+            "len": {
+              "description": "The refused input's length in bytes.",
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "len"
+          ]
+        },
+        "type": {
+          "type": "string",
+          "const": "InvalidIssuer"
+        }
+      },
+      "required": [
+        "type",
+        "detail"
+      ]
+    },
+    {
+      "description": "The claims name a key id the verifying key set doesn't hold.",
+      "type": "object",
+      "properties": {
+        "detail": {
+          "$ref": "#/$defs/KeyId"
+        },
+        "type": {
+          "type": "string",
+          "const": "UnknownKey"
+        }
+      },
+      "required": [
+        "type",
+        "detail"
+      ]
+    },
+    {
+      "description": "The signature does not verify (strict Ed25519).",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "BadSignature"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "description": "The claims' issuer is not the issuer the key set was built for.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "WrongIssuer"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "description": "The claims are for another Motif than the one checking them.",
+      "type": "object",
+      "properties": {
+        "detail": {
+          "type": "object",
+          "properties": {
+            "expected": {
+              "description": "The Motif that is checking.",
+              "$ref": "#/$defs/MotifId"
+            },
+            "got": {
+              "description": "The claims' audience.",
+              "$ref": "#/$defs/MotifId"
+            }
+          },
+          "required": [
+            "expected",
+            "got"
+          ]
+        },
+        "type": {
+          "type": "string",
+          "const": "WrongAudience"
+        }
+      },
+      "required": [
+        "type",
+        "detail"
+      ]
+    },
+    {
+      "description": "The claims expired: now is at or after their expiry.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "Expired"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "description": "The claims were issued more than the allowed skew after now.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "IssuedInFuture"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "description": "The claims' lifetime is longer than `ScopeClaims::MAX_LIFETIME_SECS`.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "LifetimeTooLong"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "description": "The claims expire at or before they were issued.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "EmptyLifetime"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "description": "The claims hold no Scope.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "NoScopes"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "description": "The claims hold a Scope of another Motif than their audience.",
+      "type": "object",
+      "properties": {
+        "detail": {
+          "$ref": "#/$defs/Scope"
+        },
+        "type": {
+          "type": "string",
+          "const": "ScopeOutsideAudience"
+        }
+      },
+      "required": [
+        "type",
+        "detail"
+      ]
+    },
+    {
+      "description": "The claims don't allow the Scope a Tool requires.",
+      "type": "object",
+      "properties": {
+        "detail": {
+          "$ref": "#/$defs/Scope"
+        },
+        "type": {
+          "type": "string",
+          "const": "ScopeNotGranted"
+        }
+      },
+      "required": [
+        "type",
+        "detail"
+      ]
+    },
+    {
+      "description": "A verifying key is not a point, not canonically encoded, of small\norder or not torsion-free.",
+      "type": "object",
+      "properties": {
+        "detail": {
+          "$ref": "#/$defs/KeyId"
+        },
+        "type": {
+          "type": "string",
+          "const": "WeakVerifyingKey"
+        }
+      },
+      "required": [
+        "type",
+        "detail"
+      ]
+    },
+    {
+      "description": "A key set names one key id twice, or holds one key under two ids.",
+      "type": "object",
+      "properties": {
+        "detail": {
+          "$ref": "#/$defs/KeyId"
+        },
+        "type": {
+          "type": "string",
+          "const": "DuplicateKey"
+        }
+      },
+      "required": [
+        "type",
+        "detail"
+      ]
+    },
+    {
+      "description": "A key set was built from no keys.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "EmptyKeySet"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "description": "A time is above `UnixSeconds::MAX` (2^53 - 1).",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "TimeOutOfRange"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "description": "No bound Motif's accepted manifest lists this Tool. The same refusal\nwhether the Tool's Motif is not bound or its manifest doesn't list the\nTool, so it doesn't tell which Motifs are bound.",
+      "type": "object",
+      "properties": {
+        "detail": {
+          "$ref": "#/$defs/ToolName"
+        },
+        "type": {
+          "type": "string",
+          "const": "UnknownTool"
+        }
+      },
+      "required": [
+        "type",
+        "detail"
+      ]
+    },
+    {
+      "description": "A Tool manifest names another Motif than the binding it came from.",
+      "type": "object",
+      "properties": {
+        "detail": {
+          "type": "object",
+          "properties": {
+            "binding": {
+              "description": "The Motif id of the binding.",
+              "$ref": "#/$defs/MotifId"
+            },
+            "manifest": {
+              "description": "The Motif id the manifest names.",
+              "$ref": "#/$defs/MotifId"
+            }
+          },
+          "required": [
+            "binding",
+            "manifest"
+          ]
+        },
+        "type": {
+          "type": "string",
+          "const": "ManifestMotifMismatch"
+        }
+      },
+      "required": [
+        "type",
+        "detail"
+      ]
+    },
+    {
+      "description": "A Tool manifest's Contract version is not compatible with\n`CONTRACT_VERSION`.",
+      "type": "object",
+      "properties": {
+        "detail": {
+          "type": "object",
+          "properties": {
+            "motif": {
+              "description": "The Motif.",
+              "$ref": "#/$defs/MotifId"
+            },
+            "ours": {
+              "description": "This build's Contract version.",
+              "$ref": "#/$defs/ContractVersion"
+            },
+            "theirs": {
+              "description": "The manifest's Contract version.",
+              "$ref": "#/$defs/ContractVersion"
+            }
+          },
+          "required": [
+            "motif",
+            "theirs",
+            "ours"
+          ]
+        },
+        "type": {
+          "type": "string",
+          "const": "IncompatibleContract"
+        }
+      },
+      "required": [
+        "type",
+        "detail"
+      ]
+    },
+    {
+      "description": "A Motif id is already bound to an accepted manifest.",
+      "type": "object",
+      "properties": {
+        "detail": {
+          "$ref": "#/$defs/MotifId"
+        },
+        "type": {
+          "type": "string",
+          "const": "MotifAlreadyBound"
+        }
+      },
+      "required": [
+        "type",
+        "detail"
+      ]
+    },
+    {
+      "description": "A Motif id is reserved for Cadence's own Tools (D-61).",
+      "type": "object",
+      "properties": {
+        "detail": {
+          "$ref": "#/$defs/MotifId"
+        },
+        "type": {
+          "type": "string",
+          "const": "ReservedMotif"
+        }
+      },
+      "required": [
+        "type",
+        "detail"
+      ]
+    },
+    {
+      "description": "An email address is not one Counterpoint accepts (D-197). Holds our\nown reason only, never the address.",
+      "type": "object",
+      "properties": {
+        "detail": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "InvalidEmail"
+        }
+      },
+      "required": [
+        "type",
+        "detail"
+      ]
+    },
+    {
+      "description": "An email address, as typed, is longer than `MAX_EMAIL_BYTES`.",
+      "type": "object",
+      "properties": {
+        "detail": {
+          "type": "object",
+          "properties": {
+            "len": {
+              "description": "The input's length in bytes.",
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "len"
+          ]
+        },
+        "type": {
+          "type": "string",
+          "const": "EmailTooLong"
+        }
+      },
+      "required": [
+        "type",
+        "detail"
+      ]
+    },
+    {
+      "description": "A scope request is longer than `MAX_SCOPE_REQUEST_BYTES`.",
+      "type": "object",
+      "properties": {
+        "detail": {
+          "type": "object",
+          "properties": {
+            "len": {
+              "description": "The request's length in bytes.",
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "len"
+          ]
+        },
+        "type": {
+          "type": "string",
+          "const": "ScopeRequestTooLarge"
+        }
+      },
+      "required": [
+        "type",
+        "detail"
+      ]
+    },
+    {
+      "description": "Held Scopes include one the Subject may not be granted (the first\nsuch Scope, in ascending order).",
+      "type": "object",
+      "properties": {
+        "detail": {
+          "$ref": "#/$defs/Scope"
+        },
+        "type": {
+          "type": "string",
+          "const": "ScopesNotGrantable"
+        }
+      },
+      "required": [
+        "type",
+        "detail"
+      ]
+    },
+    {
+      "description": "A Health policy has a zero or inverted threshold (CTR-0007). Holds\nour own reason only.",
+      "type": "object",
+      "properties": {
+        "detail": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "InvalidHealthPolicy"
+        }
+      },
+      "required": [
+        "type",
+        "detail"
+      ]
+    },
+    {
+      "description": "A health value (a Motif's health, an event, a probe answer, the\nregistry, the isolate's breakers) is not of its shape. Holds our own\nreason only, never input.",
+      "type": "object",
+      "properties": {
+        "detail": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "const": "MalformedHealthValue"
+        }
+      },
+      "required": [
+        "type",
+        "detail"
+      ]
+    },
+    {
+      "description": "Lockdown is on: no Tool call is routed (D-37, D-60's first check).",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "LockedDown"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "description": "The registry snapshot is missing, unreadable or older than the\nHealth policy allows, so no call is routed (D-60: fail closed).",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "RegistryUnavailable"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "description": "The Tool's Motif is not routable (absent from the registry, Offline or\nDisabled) or this isolate's breaker for it is open. One refusal with\nno state or reason, so a caller learns nothing more (D-60).",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "MotifUnavailable"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    }
+  ],
+  "$defs": {
+    "ContractVersion": {
+      "description": "MAJOR.MINOR.PATCH, each 0..=65535 with no leading zeros.",
+      "type": "string",
+      "maxLength": 17,
+      "pattern": "^(0|[1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5])\\.(0|[1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5])\\.(0|[1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5])$"
+    },
+    "JsonErrorCategory": {
+      "description": "What kind of JSON error made a Tool manifest malformed.",
+      "oneOf": [
+        {
+          "description": "Not valid JSON.",
+          "type": "string",
+          "const": "Syntax"
+        },
+        {
+          "description": "Valid JSON of the wrong shape.",
+          "type": "string",
+          "const": "Data"
+        },
+        {
+          "description": "The input ended early.",
+          "type": "string",
+          "const": "Eof"
+        }
+      ]
+    },
+    "KeyId": {
+      "type": "string",
+      "maxLength": 32,
+      "minLength": 1,
+      "pattern": "^[a-z0-9-]{1,32}$"
+    },
+    "MotifId": {
+      "type": "string",
+      "maxLength": 32,
+      "minLength": 1,
+      "pattern": "^[a-z][a-z0-9_]{0,31}$"
+    },
+    "Scope": {
+      "type": "string",
+      "maxLength": 65,
+      "minLength": 3,
+      "pattern": "^[a-z][a-z0-9_]{0,31}:[a-z][a-z0-9_]{0,31}$"
+    },
+    "ToolName": {
+      "type": "string",
+      "maxLength": 65,
+      "minLength": 3,
+      "pattern": "^[a-z][a-z0-9_]{0,31}\\.[a-z][a-z0-9_]{0,31}$"
+    }
+  }
+}

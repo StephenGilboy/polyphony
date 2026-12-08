@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Fetches the gate's tools (gitleaks, its default rules, shellcheck, zizmor,
-# tofu and the Cloudflare provider) for this platform into target/gate/bin,
-# refusing any file whose sha256 isn't the pinned one in tools.table. A .zip
+# tofu, the Cloudflare provider, the wasm-bindgen CLI and cargo-deny) for
+# this platform into target/gate/bin, refusing any file whose sha256 isn't the pinned one in tools.table. A .zip
 # with member "-" is a provider package: it is kept whole in the provider
 # mirror, target/gate/providers, where tofu installs it from (INFRA-0002). Archives are kept in target/gate/dl and re-verified on every
 # run, so a cached archive that changed is refused too. Sourced by check.sh.
@@ -29,11 +29,45 @@ sha256_of() {
     fi
 }
 
+# tools_expected_count <table>: the number of distinct tools in the table.
+# Each tool has exactly one "any" row or exactly one row for each of the four
+# platforms (a row whose sha256 is "none" says there is no release for that
+# platform); otherwise it fails naming the tool and what is wrong. Computed,
+# so two changes that each add a tool can't merge into a stale number.
+tools_expected_count() {
+    awk '
+      /^[[:space:]]*(#|$)/ { next }
+      {
+        if (!($1 in rows)) order[++n] = $1
+        rows[$1]++
+        has[$1, $2]++
+      }
+      END {
+        bad = 0
+        split("linux-x64 linux-arm64 darwin-x64 darwin-arm64", plats, " ")
+        for (i = 1; i <= n; i++) {
+          t = order[i]
+          if (has[t, "any"]) {
+            if (rows[t] != 1) { print "tools.table: " t " has an any row and other rows" > "/dev/stderr"; bad = 1 }
+            continue
+          }
+          for (j = 1; j <= 4; j++) {
+            if (!has[t, plats[j]]) { print "tools.table: " t " has no row for " plats[j] " (each tool needs one any row or a row for every platform)" > "/dev/stderr"; bad = 1 }
+            else if (has[t, plats[j]] > 1) { print "tools.table: " t " has " has[t, plats[j]] " rows for " plats[j] > "/dev/stderr"; bad = 1 }
+          }
+          if (rows[t] > 4) { print "tools.table: " t " has rows for unknown platforms" > "/dev/stderr"; bad = 1 }
+        }
+        if (bad) exit 1
+        print n
+      }' "$1"
+}
+
 # fetch_tools <repo-root>
 fetch_tools() {
-    local root="$1" platform table dl bin tool plat member sha url file actual found=0
+    local root="$1" platform table dl bin tool plat member sha url file actual found=0 expected
     platform="$(gate_platform)" || return 1
     table="$root/development/scripts/lib/tools.table"
+    expected="$(tools_expected_count "$table")" || return 1
     dl="$root/target/gate/dl"
     bin="$root/target/gate/bin"
     mkdir -p "$dl" "$bin"
@@ -42,6 +76,11 @@ fetch_tools() {
         [[ -z "$tool" || "$tool" == \#* ]] && continue
         [[ "$plat" == "$platform" || "$plat" == any ]] || continue
         found=$((found + 1))
+        if [[ "$sha" == none ]]; then
+            rm -f "$bin/$tool" "$bin/$tool.sha256"
+            echo "  $tool: no release for $platform; the steps that use it fail here"
+            continue
+        fi
         file="$dl/${url##*/}"
         if [[ ! -f "$file" ]]; then
             curl -fsSL --retry 3 -o "$file.part" "$url" || { echo "download failed for $tool: $url" >&2; return 1; }
@@ -78,7 +117,7 @@ fetch_tools() {
         fi
         echo "  $tool ok ($platform)"
     done <"$table"
-    ((found == 6)) || { echo "tools.table has $found tools for $platform, expected 6" >&2; return 1; }
+    ((found == expected)) || { echo "tools.table has $found tools for $platform, expected $expected" >&2; return 1; }
 }
 
 # tool_ok <repo-root> <tool>: re-hashes a fetched tool's source file against
@@ -90,6 +129,7 @@ tool_ok() {
     while read -r tool plat member sha url; do
         [[ "$tool" == "$want" ]] || continue
         [[ "$plat" == "$platform" || "$plat" == any ]] || continue
+        [[ "$sha" != none ]] || { echo "$tool has no release for $platform (tools.table); this step runs on CI" >&2; return 1; }
         file="$root/target/gate/dl/${url##*/}"
         # A provider package is used from the mirror, so that copy is checked too.
         [[ "$member" != - ]] || file="$root/target/gate/providers/registry.opentofu.org/cloudflare/cloudflare/${url##*/}"
@@ -99,6 +139,114 @@ tool_ok() {
     done <"$root/development/scripts/lib/tools.table"
     echo "$want has no row in tools.table for $platform" >&2
     return 1
+}
+
+# tool_unreleased <repo-root> <tool>: true when tools.table says the tool has
+# no release for this platform (a "none" row), as for cargo-deny on
+# darwin-x64 (FU-302).
+tool_unreleased() {
+    local platform
+    platform="$(gate_platform)" || return 1
+    awk -v t="$2" -v p="$platform" '$1 == t && $2 == p && $4 == "none" { found = 1 } END { exit !found }' \
+        "$1/development/scripts/lib/tools.table"
+}
+
+# ------------------------------------------------------------- advisories
+# The advisories step's data (PLAT-0007, D-185), fetched by the tools step
+# into target/advisories, outside target/gate, so the gate's scratch copies
+# never carry it: the RustSec database (cloned by the pinned cargo-deny from
+# the RustSec URL in the gate's own config) and, for every tracked pnpm and
+# npm lockfile, the npm registry's audit answer, recorded against the
+# lockfile's sha256, with the tool's effective config in the lockfile's
+# directory and the tool's defaults (both from `config list --json`). The
+# audits and every `config list` run in one environment (advisories_env):
+# an empty HOME, PATH and the machine's own proxy and CA variables, so only
+# tracked files can set the config, and the recorded config is the one the
+# audit used. The advisories step judges all of it offline.
+
+NPM_AUDIT_REGISTRY=https://registry.npmjs.org/
+
+# advisories_env <home>: sets ADV_ENV, the command prefix every npm and pnpm
+# call of the tools step runs under: `env -i` with PATH, the given (empty)
+# HOME, and only the machine's network variables (proxy, no-proxy, extra CA
+# bundle), which no tracked file can set and which `config list` doesn't
+# report. Nothing else passes: no npm_config_*/pnpm_config_*, no
+# NPM_CONFIG_USERCONFIG, no NODE_OPTIONS.
+advisories_env() {
+    local v
+    ADV_ENV=(env -i "PATH=$PATH" "HOME=$1")
+    for v in HTTPS_PROXY https_proxy HTTP_PROXY http_proxy NO_PROXY no_proxy NODE_EXTRA_CA_CERTS SSL_CERT_FILE; do
+        if [[ -n "${!v:-}" ]]; then ADV_ENV+=("$v=${!v}"); fi
+    done
+}
+
+# fetch_advisories <repo-root>
+fetch_advisories() {
+    local root="$1" adv py work
+    adv="$root/target/advisories"
+    py="$root/development/scripts/advisories/advisories.py"
+    work="$(mktemp -d)"
+    mkdir -p "$adv"
+    # The stamp says when this step fetched the database, and at which HEAD;
+    # the advisories step's 7-day bound is on it. A failed fetch leaves none.
+    rm -f "$adv/db.fetched"
+    if tool_unreleased "$root" cargo-deny; then
+        echo "  cargo-deny has no release for $(gate_platform) (FU-302): RustSec database not fetched; the advisories step fails here"
+    elif tool_ok "$root" cargo-deny 2>/dev/null; then
+        python3 -I "$py" deny-config --root "$root" --db-path "$adv/db" --out "$work/deny.toml" >/dev/null &&
+            [[ -s "$work/deny.toml" ]] || { echo "could not build the cargo-deny config" >&2; rm -rf "$work"; return 1; }
+        env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_OBJECT_DIRECTORY -u GIT_ALTERNATE_OBJECT_DIRECTORIES \
+            "$root/target/gate/bin/cargo-deny" --config "$work/deny.toml" fetch db ||
+            { echo "could not fetch the RustSec database" >&2; rm -rf "$work"; return 1; }
+        python3 -I "$py" stamp --root "$root" || { rm -rf "$work"; return 1; }
+        echo "  RustSec database ok ($(git -C "$adv"/db/advisory-db-* log -1 --format='%h, %cI'), fetched now)"
+    else
+        echo "cargo-deny is missing or changed since it was fetched" >&2
+        rm -rf "$work"
+        return 1
+    fi
+    fetch_npm_advisories "$root" "$adv" "$work" || { rm -rf "$work"; return 1; }
+    rm -rf "$work"
+}
+
+# fetch_npm_advisories <repo-root> <advisories-dir> <work-dir>: the npm half
+# of fetch_advisories, for every tracked pnpm and npm lockfile.
+fetch_npm_advisories() {
+    local root="$1" adv="$2" work="$3" lock rc tool t audit=() pin=()
+    # This file's own advisories.py, so the tests can run it on a scratch tree.
+    local py
+    py="$(cd "$(dirname "${BASH_SOURCE[0]}")/../advisories" && pwd)/advisories.py"
+    rm -rf "$adv/npm"
+    mkdir -p "$adv/npm" "$work/home" "$work/empty"
+    advisories_env "$work/home"
+    # pnpm_pin <tool>: the options that keep every pnpm call on the pnpm on
+    # PATH. A project's packageManager or devEngines pin, with pmOnFail or
+    # onFail set to download, would otherwise make `pnpm audit` fetch and run
+    # another pnpm (one that honours `production`, say) while `config list`
+    # still runs this one (D-185). On the command line it wins over every
+    # config file, so a pin to another pnpm fails the step instead.
+    pnpm_pin() { if [[ "$1" == pnpm ]]; then pin=(--pm-on-fail=error); else pin=(); fi; }
+    for t in pnpm npm; do
+        pnpm_pin "$t"
+        (cd "$work/empty" && "${ADV_ENV[@]}" "$t" config list --json "${pin[@]}") >"$work/baseline-$t.json" ||
+            { echo "$t config list failed in an empty directory" >&2; return 1; }
+    done
+    while IFS= read -r lock; do
+        rc=0
+        case "$lock" in
+            pnpm-lock.yaml | */pnpm-lock.yaml) tool=pnpm audit=(audit --json) ;;
+            *) tool=npm audit=(audit --package-lock-only --json) ;;
+        esac
+        pnpm_pin "$tool"
+        (cd "$root/$(dirname "$lock")" && "${ADV_ENV[@]}" "$tool" "${audit[@]}" --registry="$NPM_AUDIT_REGISTRY" "${pin[@]}") >"$work/report.json" || rc=$?
+        (cd "$root/$(dirname "$lock")" && "${ADV_ENV[@]}" "$tool" config list --json "${pin[@]}") >"$work/config.json" ||
+            { echo "$lock: $tool config list failed" >&2; return 1; }
+        # Exit 1 means "advisories found"; the record keeps them for the
+        # advisories step to judge. Anything else, or no report, fails here.
+        python3 -I "$py" record --root "$root" --lockfile "$lock" --tool "$tool" --rc "$rc" --report "$work/report.json" \
+            --config "$work/config.json" --baseline "$work/baseline-$tool.json" --out-dir "$adv/npm" ||
+            return 1
+    done < <(cd "$root" && git ls-files -- 'pnpm-lock.yaml' 'package-lock.json' ':(glob)**/pnpm-lock.yaml' ':(glob)**/package-lock.json' | sort -u)
 }
 
 # ---------------------------------------------------------------- browsers
@@ -321,9 +469,32 @@ browsers_current_plan() {
 }
 
 # fetch_browsers <repo-root>: the tools step's part. Run after fetch_tools.
+# D-127: on a pull request (GATE_A11Y_BASE set to its base commit) the
+# browser step runs only when something it can see changed: any edge code
+# (pages, views, shared packages, the testkit, the lockfile), the Node pin,
+# the pinned pnpm, or the gate's own a11y plumbing. Without GATE_A11Y_BASE (main, a laptop)
+# it always runs, and so does a PR whose base can't be read (fail safe).
+# Prints why; returns 0 when needed, 1 when not.
+A11Y_SCOPE_RE='^(edge/|\.node-version$|development/scripts/check\.sh$|development/scripts/lib/tools\.sh$|development/scripts/lib/browsers\.table$|development/scripts/lib/bootstrap/|\.github/workflows/check\.yml$)'
+a11y_needed() {
+    local root="$1" base="${GATE_A11Y_BASE:-}" changed hit
+    [[ -n "$base" ]] || { echo "  a11y: no pull-request base, so it runs (D-127)"; return 0; }
+    if ! changed="$(git -C "$root" diff --name-only --no-renames "$base...HEAD" 2>/dev/null)"; then
+        echo "  a11y: can't diff against $base, so it runs (D-127)"
+        return 0
+    fi
+    if hit="$(grep -E -m1 "$A11Y_SCOPE_RE" <<<"$changed")"; then
+        echo "  a11y: $hit changed since $base, so it runs (D-127)"
+        return 0
+    fi
+    echo "  a11y: skipped, no edge code or a11y plumbing changed since $base (D-127; main runs it on merge)"
+    return 1
+}
+
 fetch_browsers() {
     local root="$1" dl trees out
     [[ -f "$root/$A11Y_TESTKIT/package.json" ]] || { echo "  no a11y testkit: no browsers to fetch"; return 0; }
+    a11y_needed "$root" || return 0
     read -r dl trees <<<"$(browsers_dirs "$root")"
     mkdir -p "$dl" "$trees"
     browsers_current_plan "$root" || return 1

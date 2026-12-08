@@ -1,0 +1,70 @@
+//! Counterpoint for Workers (CTR-0003, D-24, D-25): the one WASM build every
+//! Worker uses, so no Worker re-writes a Counterpoint rule in TypeScript.
+//!
+//! Every entry point takes JSON text, plain strings or numbers, and answers
+//! with one JSON envelope: `{"ok": true, "value": ...}` or
+//! `{"ok": false, "error": {"type": ..., "detail": ...}}`, the error being
+//! Counterpoint's own [`CounterpointError`]. Nothing panics on any input.
+//! The envelope is a typed [`Serialize`] value, never spliced text, and
+//! serde_json's `raw_value` is never used (RUSTSEC-2026-0649).
+//!
+//! Signatures are not checked here: Web Crypto signs and verifies (D-25),
+//! and `@polyphony/counterpoint`'s `verifyClaims()` calls
+//! [`Keys::check_signed_payload`] only after Web Crypto verified the
+//! signature with the key the claims' kid names. These bindings are never
+//! exported from that package, so no Worker can call them directly.
+//!
+//! One module per area, so later stories add theirs beside them.
+#![forbid(unsafe_code)]
+#![deny(missing_docs)]
+
+mod calls;
+mod claims;
+mod envelope;
+mod health;
+mod manifest;
+mod policy;
+
+pub use calls::{Bound, CallContextWire, ChatCallContextWire, last_used_due, motif_for_binding};
+pub use claims::{Keys, assemble, signing_input, split};
+pub use health::{
+    breaker_allows, breaker_step, fold, judge_probe, motif_status_for, registry_apply,
+    visible_tools_available,
+};
+pub use manifest::{Manifest, visible_tools};
+pub use policy::{
+    chat_model_scopes, check_held_scopes, grant_scopes, grantable_scopes, is_owner,
+    normalise_email, public_scopes, split_scope_request, subject_id_from_digest,
+};
+
+use counterpoint::{
+    CONTRACT_VERSION, MAX_EMAIL_BYTES, MAX_MANIFEST_BYTES, MAX_SCOPE_REQUEST_BYTES,
+    MAX_SIGNED_CLAIMS_BYTES,
+};
+use serde::Serialize;
+use wasm_bindgen::prelude::wasm_bindgen;
+
+#[cfg(doc)]
+use counterpoint::CounterpointError;
+
+#[derive(Serialize)]
+struct Limits {
+    max_manifest_bytes: usize,
+    max_signed_claims_bytes: usize,
+    max_email_bytes: usize,
+    max_scope_request_bytes: usize,
+    contract_version: String,
+}
+
+/// Counterpoint's byte limits and Contract version, so TypeScript refuses
+/// an oversized string before copying it in without writing the limit twice.
+#[wasm_bindgen]
+pub fn limits() -> String {
+    envelope::plain(&Limits {
+        max_manifest_bytes: MAX_MANIFEST_BYTES,
+        max_signed_claims_bytes: MAX_SIGNED_CLAIMS_BYTES,
+        max_email_bytes: MAX_EMAIL_BYTES,
+        max_scope_request_bytes: MAX_SCOPE_REQUEST_BYTES,
+        contract_version: CONTRACT_VERSION.to_string(),
+    })
+}
