@@ -756,7 +756,7 @@ mod acceptance {
             &current(),
             vec![tool(
                 "tonic.ask",
-                "Ask about\tStephen's work.\nOne line more.",
+                "Ask about\tAda's work.\nOne line more.",
                 json!({
                     "$schema": "https://json-schema.org/draft/2020-12/schema",
                     "type": "object",
