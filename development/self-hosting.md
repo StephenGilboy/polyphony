@@ -1,0 +1,102 @@
+# Running your own Polyphony
+
+Whoever deploys Polyphony is its Owner, and nothing of the upstream Owner's is forced on them (D-104): no host, zone, name, email or account id of theirs is in the code or config you deploy. This guide lists every value you fill in, and where each one lives. A gate suite (`development/scripts/tests/self-hosting/`) fails when a deploy variable, a deploy job's secret or variable, or an OpenTofu root variable is added and this guide doesn't name it.
+
+You need a Cloudflare account with one zone (your domain), a GitHub repository (your fork or copy), and the GitHub CLI. The one command you run on your own machine is the bootstrap (`development/runbooks/bootstrap.md`); after that, nobody deploys by hand (D-47, `development/runbooks/deploy.md`).
+
+Status: "built" means it exists on `main`; "comes with <story>" means the story that adds it.
+
+## Deploy config
+
+The hosts and the Owner's identity (built: INFRA-0003). Committed routes hold `{{host}}` and `{{zone}}`; the deploy fills them in from these variables. The names, rules and a synthetic sample (Example Owner on example.com, never deployed) live once in `edge/packages/testkit/src/environments.ts` (`DEPLOY_CONFIG_VARS`, `SAMPLE_DEPLOY_CONFIG`), and `development/scripts/environments/README.md` describes each. A missing, empty, placeholder, reserved (`.test`, `.example`, `.invalid`, `.localhost`) or sample value refuses the deploy, naming the variable and never printing its value.
+
+| Variable | What it is | Where it lives |
+| --- | --- | --- |
+| `POLYPHONY_STAGING_HOST` | staging's host, e.g. `staging.<your domain>` | variable in the `staging`, `staging-live`, `production-plan`, `production` and `drift` GitHub Environments |
+| `POLYPHONY_STAGING_ZONE` | the zone staging's routes are on | variable in `staging`, `production-plan`, `production`, `drift` |
+| `POLYPHONY_PRODUCTION_HOST` | production's host; must differ from staging's (D-46) | variable in `staging`, `production-plan`, `production`, `drift` |
+| `POLYPHONY_PRODUCTION_ZONE` | the zone production's routes are on | variable in `staging`, `production-plan`, `production`, `drift` |
+| `POLYPHONY_OWNER_DISPLAY_NAME` | how you are named wherever code would name the Owner | variable in `staging`, `production` |
+| `POLYPHONY_SITE_NAME` | your site's name | variable in `staging`, `production` |
+| `POLYPHONY_OWNER_SUBJECT_ID` | your SubjectId (D-11) | variable in `staging`, `production` |
+| `POLYPHONY_LICENCE_HOLDER` | who holds your content's licence | variable in `staging`, `production` |
+| `POLYPHONY_CONTENT_LICENCE` | the licence your content is under (D-119) | variable in `staging`, `production` |
+| `POLYPHONY_LICENCE_REQUEST_POINTER` | where to ask you for a commercial licence (D-103) | variable in `staging`, `production` |
+| `POLYPHONY_OWNER_EMAIL` | your email (D-06) | secret in `staging`, `production` |
+| `POLYPHONY_ACCESS_OWNER_IDENTITY` | the identity staging's Access policy lets in | secret in `staging`, `production` |
+
+OpenTofu takes its hosts from the same variables: `infra-plan.sh` sets `TF_VAR_host` (and staging's `TF_VAR_production_host`) from `POLYPHONY_<ENV>_HOST` and refuses a `TF_VAR_host` set any other way (PLAT-0006). No `terraform.tfvars` names a host.
+
+The repository variable `POLYPHONY_UPSTREAM_OWNER_NAMES` is the upstream project's, not yours to copy: it holds the upstream Owner's name, one part per line, so the gate's `owner-name` step can keep that name out of `crates/` and `edge/`. In your copy, set it to your own name's parts. If you leave it unset, the `owner-name` step fails your own pushes to `main` and your same-repository pull requests, because CI requires the check there; it reports itself skipped only on fork and Dependabot pull requests and on local runs.
+
+## Secrets
+
+Everything a machine can make, the bootstrap makes and writes into the GitHub Environments (built: INFRA-0004); `development/scripts/repo-settings/settings.json` holds the exact names each environment must have, and the weekly drift check fails on a missing or extra one. You bring only what it can't make: a short-lived Cloudflare token for the run, your account and zone ids, the agents' GitHub token, and the config file described in `development/runbooks/bootstrap.md` (the deploy config above, the Access emails and `GH_SETTINGS_READ_TOKEN`).
+
+Each deploy job's names, from `development/scripts/deploy/lib/config.mjs`:
+
+| Name | What it is | Held by |
+| --- | --- | --- |
+| `CLOUDFLARE_ACCOUNT_ID` | your Cloudflare account id (D-06) | `staging`, `production-plan`, `production`, `drift` |
+| `TF_VAR_zone_id` | your zone's id | `staging`, `production-plan`, `production`, `drift` |
+| `AWS_ENDPOINT_URL_S3` | your account's R2 endpoint, for OpenTofu's state | every job |
+| `CLOUDFLARE_API_TOKEN` | the deploy token: `polyphony-deploy-staging` in `staging`, `polyphony-deploy-production` in `production` | `staging`, `production` |
+| `CLOUDFLARE_API_TOKEN_READONLY_PRODUCTION` | the read-only production plan token | `production-plan` |
+| `CLOUDFLARE_API_TOKEN_READONLY` | the drift check's read-only token | `drift` |
+| `TF_STATE_R2_ACCESS_KEY_ID`, `TF_STATE_R2_SECRET_ACCESS_KEY` | the environment's own root's read-write state credential | `staging`, `production` |
+| `TF_STATE_R2_READONLY_ACCESS_KEY_ID`, `TF_STATE_R2_READONLY_SECRET_ACCESS_KEY` | the environment's own root's read-only state credential | `staging-live`, `production-plan` |
+| `TF_STATE_PASSPHRASE` | the environment's own root's state passphrase (client-side encryption) | `staging`, `staging-live`, `production-plan`, `production` |
+| `SHARED_TF_STATE_R2_ACCESS_KEY_ID`, `SHARED_TF_STATE_R2_SECRET_ACCESS_KEY` | the shared root's read-write state credential | `production` |
+| `SHARED_TF_STATE_R2_READONLY_ACCESS_KEY_ID`, `SHARED_TF_STATE_R2_READONLY_SECRET_ACCESS_KEY` | the shared root's read-only state credential | `production-plan`, `drift` |
+| `SHARED_TF_STATE_PASSPHRASE` | the shared root's state passphrase | `production-plan`, `production`, `drift` |
+| `STAGING_TF_STATE_R2_READONLY_ACCESS_KEY_ID`, `STAGING_TF_STATE_R2_READONLY_SECRET_ACCESS_KEY`, `STAGING_TF_STATE_PASSPHRASE` | staging's read-only state credential and passphrase | `drift` |
+| `PRODUCTION_TF_STATE_R2_READONLY_ACCESS_KEY_ID`, `PRODUCTION_TF_STATE_R2_READONLY_SECRET_ACCESS_KEY`, `PRODUCTION_TF_STATE_PASSPHRASE` | production's read-only state credential and passphrase | `drift` |
+| `TF_VAR_access_owner_emails` | who staging's Access policy admits, a JSON list (INFRA-0005) | `staging`, `drift` |
+| `TF_VAR_access_alert_emails` | who hears of an Access token near expiry, a JSON list | `staging`, `drift` |
+| `GH_SETTINGS_READ_TOKEN` | a read-only GitHub token for the settings drift check, made by you (GitHub can't mint one by API) | `drift` |
+| `POLYPHONY_OWNER_TOTP_SECRET`, `POLYPHONY_OWNER_BACKUP_CODES` | production's Owner TOTP secret and backup codes, random, shown once by the bootstrap (D-34, D-170) | `production` |
+
+The repository also needs the variable `POLYPHONY_AGENT_LOGIN` (the agents' GitHub account, D-172) if agents work in it.
+
+## OpenTofu
+
+Three roots under `infra/roots/` (built: INFRA-0002, INFRA-0005). Run them only through `development/scripts/infra/` (`infra/README.md`). Where each root variable comes from:
+
+| Root variable | Root | Where it comes from |
+| --- | --- | --- |
+| `environment` | staging, production | `terraform.tfvars` (the same for every Owner) |
+| `storage` | staging, production | `terraform.tfvars` (each component's storage; the same for every Owner) |
+| `host` | staging, production | the deploy config's `POLYPHONY_<ENV>_HOST`, as `TF_VAR_host` (set by `infra-plan.sh`) |
+| `production_host` | staging | the deploy config's `POLYPHONY_PRODUCTION_HOST`, as `TF_VAR_production_host` |
+| `account_id` | all three | `TF_VAR_account_id`, mapped from `CLOUDFLARE_ACCOUNT_ID` |
+| `zone_id` | staging, production | `TF_VAR_zone_id` (a secret) |
+| `state_passphrase` | all three | `TF_VAR_state_passphrase`, mapped from the root's passphrase secret |
+| `access_owner_emails`, `access_alert_emails` | staging | `TF_VAR_access_owner_emails`, `TF_VAR_access_alert_emails` (secrets) |
+| `access_expiry_warning_days`, `access_disabled_tokens`, `access_secret_versions`, `access_previous_secret_expires_at`, `access_generations` | staging | `terraform.tfvars`, edited only by `access-rotate.sh` through a pull request (`development/runbooks/staging-access.md`) |
+
+## Generated secrets
+
+Worker secrets the deploy makes itself and never shows, per Worker, from `development/scripts/deploy/secrets.json` (built: INFRA-0004, `deploy/lib/generated.mjs`; the Workers that use them come with their stories):
+
+- **Claim signing keys** (D-04): an Ed25519 pair per environment, the private key to Cadence and the public key to each Motif (comes with CAD-0002).
+- **The Subject pepper** (D-11): 32 random bytes per environment, Fermata's (comes with FER-0001).
+- **The backup-code pepper**: a second random pepper for the Owner's backup codes, if D-142 (proposed in PR #44) is accepted (comes with FER-0007).
+- **Staging's Owner TOTP secret and backup codes**: derived from staging's state passphrase, never stored (D-170). Production's are the bootstrap's (above).
+
+A secret already present is never replaced by a deploy; rotating one is `bootstrap.sh --rotate` or OPS-0007's.
+
+## Content sources and samples
+
+What your site says is yours to write; the repo holds only synthetic samples and templates (D-06, D-104).
+
+| What | Sample or template in the repo | Status |
+| --- | --- | --- |
+| Antiphon's vocabulary (the categories and questions visitors are asked) | `development/samples/antiphon-vocabulary.json` | built (ANT-0001); deployed with ANT-0003 |
+| Tonic's Profile document (what agents may say about you) | a synthetic, invented person | comes with TON-0001 (sample) and TON-0003 (`development/templates/profile-content/`) |
+| Fugue's posts and notes | `development/templates/posts-content/` | comes with FUG-0004 |
+| Arpeggio's boards | none: you make them through its Owner tools | comes with ARP-0004 |
+| Overture's site config (description, Server Card, `/llms.txt`, the chat prompt's Owner part, robots and AI-training lines) | a neutral sample | comes with OVT-0001, OVT-0002, OVT-0005 (FU-201) |
+| Each Motif's `about` text and `source` repository URL | from config, with the licence-request pointer | Fugue built (FUG-0001); Arpeggio, Antiphon and Tonic come with ARP-0003, ANT-0003, TON-0001 (FU-202) |
+| Cadence's and Fermata's Owner-facing text (server name, consent page, sign-in email, alerts) | from config | comes with CAD-0003, FER-0003, FER-0005, FER-0007 (FU-208) |
+
+Your own content (profile, posts) lives in your private storage or a private repository and is published with each Motif's publish command, never committed here.

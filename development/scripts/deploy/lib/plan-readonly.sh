@@ -4,7 +4,8 @@
 # token suffice, but changes are allowed (unlike infra-plan.sh --drift). Runs
 # the zone check like infra-plan.sh, and writes the plan's JSON (which holds
 # values; never printed) to <out.json>, 0600. Run through config.mjs exec, so
-# the environment is that root's.
+# the environment is that root's; the host comes from the deploy config
+# (infra_deploy_hosts, PLAT-0006).
 # Usage: plan-readonly.sh <shared|production> <out.json>
 # Exit: 0 no changes, 2 changes, 1 error or a zone finding.
 set -euo pipefail
@@ -21,6 +22,7 @@ root="${1:-}"
 out="${2:?usage: plan-readonly.sh <shared|production> <out.json>}"
 case "$root" in shared | production) ;; *) echo "plan-readonly: $root is not shared or production" >&2; exit 2 ;; esac
 infra_require_env "$root" || exit 1
+infra_deploy_hosts "$root" || exit 1
 infra_tofu_env "$REPO" || exit 1
 w="$(infra_workdir "$REPO" "$root")"
 trap 'rm -rf "$w"' EXIT
