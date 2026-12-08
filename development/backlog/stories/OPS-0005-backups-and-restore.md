@@ -14,7 +14,8 @@ paths:
   - infra/roots/staging/backups.tf
   - infra/roots/production/backups.tf
   - development/runbooks/restore.md
-depends_on: [INFRA-0004, FER-0002]
+  - development/runbooks/incidents/leaked-grant-or-owner-token.md
+depends_on: [INFRA-0004, FER-0002, OPS-0006]
 decisions: [D-47, D-39, D-99, D-06, D-37, D-46]
 blocked_by_oq: []
 acceptance:
@@ -43,6 +44,7 @@ If data is lost, deleted by mistake or corrupted, it can be restored, and the re
 - Time Travel covers short-term mistakes in D1; exports cover longer loss and account-level mistakes.
 - The forget log holds only SubjectIds and times, so it can itself be kept without holding emails.
 - The plan proposes a decision for backup retention and encryption if D-39 and D-99 don't already settle it.
+- `development/runbooks/incidents/leaked-grant-or-owner-token.md` is in paths because OPS-0006's runbook check refuses its `(planned: OPS-0005)` marker once this story's PR notes exist; replace the marker with the real command or runbook.
 
 ## Out of scope
 Backups of the GitHub repo and the private content sources (GitHub holds those), OpenTofu state (versioned in R2 by INFRA-0002).

@@ -11,7 +11,8 @@ paths:
   - development/scripts/rotate-claim-keys.sh
   - development/scripts/tests/rotate-claim-keys/**
   - development/runbooks/key-rotation.md
-depends_on: [CAD-0002]
+  - development/runbooks/incidents/compromised-claim-or-publish-key.md
+depends_on: [CAD-0002, OPS-0006]
 decisions: [D-37, D-04, D-25, D-06, D-20, D-35]
 blocked_by_oq: []
 acceptance:
@@ -31,3 +32,6 @@ tasks:
 
 ## Intent
 Routine and emergency key rotation is one command, with no downtime and nothing secret on screen.
+
+## Notes
+- `development/runbooks/incidents/compromised-claim-or-publish-key.md` is in paths because OPS-0006's runbook check refuses its `(planned: OPS-0001)` marker once this story's PR notes exist; replace the marker with the real command or runbook.
