@@ -6,8 +6,12 @@
 // fakes; the real adapters use `gh` (Stephen's admin login), Cloudflare's API
 // (one short-lived "Create Additional Tokens" token) and R2's S3 API.
 // Secrets go to GitHub on stdin and are shown only through show(), once.
+// Each deployed environment's Subject pepper (INFRA-0006, D-206) is made
+// here once, never shown, and the Owner SubjectId derived from it (D-207).
 import { spawnSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { createInterface } from "node:readline/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { bootstrap as stateBootstrap, plannedSteps } from "../../infra/lib/state-bootstrap.mjs";
@@ -103,15 +107,164 @@ function stateSecrets(s, endpoint) {
 }
 const STATE_NAMES = Object.fromEntries(Object.entries(stateSecrets(new Proxy({}, { get: () => ({ readWrite: {}, readOnly: {} }) }), "")).map(([env, m]) => [env, Object.keys(m)]));
 
+// ------------------------------------------------- the Subject pepper (D-206)
+
+const PEPPER = "POLYPHONY_SUBJECT_PEPPER";
+const OWNER_EMAIL = "POLYPHONY_OWNER_EMAIL";
+const OWNER_SUBJECT = "POLYPHONY_OWNER_SUBJECT_ID";
+/** The environments that deploy, each with its own Subject pepper. */
+export const PEPPER_ENVIRONMENTS = ["staging", "production"];
+const REMAKE = (env) => `subject-pepper:${env}`;
+
+/**
+ * The config and --rotate names the pepper step refuses, before anything
+ * changes; and the notes for an empty Owner SubjectId left in an old config.
+ * Returns { problems, notes }.
+ */
+export function subjectConfigFindings(config = {}, rotate = []) {
+  const problems = [];
+  const notes = [];
+  for (const [env, vars] of Object.entries(config.variables ?? {})) {
+    if (!Object.hasOwn(vars ?? {}, OWNER_SUBJECT)) continue;
+    if (typeof vars[OWNER_SUBJECT] === "string" && vars[OWNER_SUBJECT].trim() === "") notes.push(`${env}: ${OWNER_SUBJECT} in the config is empty and ignored: the bootstrap derives it now (INFRA-0006)`);
+    else problems.push(`${env}: ${OWNER_SUBJECT} is in the config; the bootstrap makes it now (INFRA-0006); remove it from your config`);
+  }
+  for (const [env, secrets] of Object.entries(config.secrets ?? {})) {
+    if (Object.hasOwn(secrets ?? {}, PEPPER)) problems.push(`${env}: ${PEPPER} is in the config; the bootstrap makes it, and it never comes from a file (D-206); remove it`);
+    if (Object.hasOwn(secrets ?? {}, OWNER_EMAIL) && !PEPPER_ENVIRONMENTS.includes(env)) problems.push(`${env}: ${OWNER_EMAIL} belongs to staging and production only; remove it from ${env}`);
+  }
+  for (const r of rotate) {
+    if ([PEPPER, OWNER_EMAIL, OWNER_SUBJECT].includes(r)) problems.push(`--rotate ${r} is refused: the Subject pepper is never replaced, and the Owner email and SubjectId can't change without it (D-142, D-206; FU-367, FU-368)`);
+    else if (/^subject-pepper:/.test(r) && !PEPPER_ENVIRONMENTS.some((e) => r === REMAKE(e))) problems.push(`--rotate ${r} is refused: only ${PEPPER_ENVIRONMENTS.map(REMAKE).join(" or ")}`);
+  }
+  return { problems, notes };
+}
+
+/**
+ * One environment's pepper step (pure): { action: "make" | "keep" } or
+ * { refuse: reason }. remake: --rotate subject-pepper:<env> was given.
+ */
+export function planSubjectPepper({ env, hasPepper, hasSubjectId, remake = false, ownerEmailGiven }) {
+  const needEmail = (r) => (ownerEmailGiven ? r : { refuse: `${env}: ${OWNER_EMAIL} is not in your config's secrets.${env}; the bootstrap needs it to derive the Owner SubjectId` });
+  if (hasPepper && hasSubjectId) {
+    if (remake) return { refuse: `${env}: --rotate ${REMAKE(env)} is refused: ${env} has its Subject pepper and Owner SubjectId, and replacing the pepper would orphan every Subject (D-142, D-206); after a leak, re-keying is the Owner's decision (FU-368)` };
+    return { action: "keep" };
+  }
+  if (!hasPepper && !hasSubjectId) {
+    if (remake) return { refuse: `${env}: --rotate ${REMAKE(env)} is only for a half-made environment; ${env} has neither, so run without it` };
+    return needEmail({ action: "make" });
+  }
+  const state = hasPepper ? `a Subject pepper but no ${OWNER_SUBJECT}` : `${OWNER_SUBJECT} but no Subject pepper`;
+  if (!remake) return { refuse: `${env} is half-made (${state}); nothing was changed. If no deploy has used it, remake it with --rotate ${REMAKE(env)} (see the bootstrap runbook)` };
+  return needEmail({ action: "make", remake: true, state });
+}
+
+/**
+ * Plans, derives and checks every environment's pepper before anything is
+ * written (the caller writes later with writeSubjectPeppers). Throws on any
+ * refusal. Returns the per-environment results; values stay in memory only.
+ */
+export async function prepareSubjectPeppers({ gh, derive, confirm, inputs, rotate = [], randomPepper = () => randomBytes(32).toString("base64url") }) {
+  const out = {};
+  const problems = [];
+  for (const env of PEPPER_ENVIRONMENTS) {
+    const hasPepper = (await gh.secretNames(env)).includes(PEPPER);
+    const hasSubjectId = (await gh.variableNames(env)).includes(OWNER_SUBJECT);
+    const typed = inputs.config?.secrets?.[env]?.[OWNER_EMAIL];
+    const p = planSubjectPepper({ env, hasPepper, hasSubjectId, remake: rotate.includes(REMAKE(env)), ownerEmailGiven: typeof typed === "string" && typed.trim() !== "" });
+    if (p.refuse) problems.push(p.refuse);
+    else out[env] = { ...p, typed };
+  }
+  if (problems.length) throw new Error(`Subject pepper: ${problems.join("; ")}`);
+  for (const [env, p] of Object.entries(out)) {
+    if (!p.remake) continue;
+    const answer = await confirm(`${env} is half-made (${p.state}). Remaking its Subject pepper is safe only if no deploy has used it. Type "${env}" to remake it: `);
+    if (String(answer ?? "").trim() !== env) throw new Error(`Subject pepper: ${env} not confirmed; nothing was changed`);
+  }
+  for (const [env, p] of Object.entries(out)) {
+    if (p.action === "keep") {
+      p.subjectId = await gh.variableGet(env, OWNER_SUBJECT);
+      continue;
+    }
+    p.pepper = randomPepper();
+    const d = await derive({ pepper: p.pepper, email: p.typed });
+    p.email = d.email;
+    p.subjectId = d.subject_id;
+  }
+  const [a, b] = PEPPER_ENVIRONMENTS.map((env) => out[env].subjectId);
+  if (a && b && a === b) throw new Error("Subject pepper: staging's and production's Owner SubjectIds are equal; each environment's pepper must be its own (D-206); nothing was changed");
+  return out;
+}
+
+/** Writes each made environment's Owner email (normalised), pepper, then Owner SubjectId, in that order. */
+export async function writeSubjectPeppers({ gh, prepared, log }) {
+  let changed = 0;
+  for (const [env, p] of Object.entries(prepared)) {
+    if (p.action === "keep") {
+      log(`${env}: Subject pepper and Owner SubjectId kept (the pepper can't be read back; the deploy checks they agree)`);
+      continue;
+    }
+    await gh.setSecret(env, OWNER_EMAIL, p.email);
+    await gh.setSecret(env, PEPPER, p.pepper);
+    await gh.setVariable(env, OWNER_SUBJECT, p.subjectId);
+    changed += 3;
+    log(`${env}: Subject pepper made; Owner email stored in its normalised form; ${OWNER_SUBJECT} set (D-206)`);
+  }
+  return changed;
+}
+
+/** The names a minimal build environment keeps: no token, no GitHub or bootstrap name, no target override. */
+export function buildEnv(env) {
+  const out = {};
+  for (const n of ["PATH", "HOME", "CARGO_HOME", "RUSTUP_HOME"]) if (typeof env[n] === "string" && env[n] !== "") out[n] = env[n];
+  return out;
+}
+
+/**
+ * The real derive adapter: builds the subject-id crate once (with only
+ * PATH, HOME and the Rust tool homes, and an explicit target dir so no cargo
+ * config can move the binary), then runs the built binary with an empty
+ * environment and the input on stdin; never in argv or the environment.
+ */
+export function makeDeriver({ repo = REPO, env = process.env, run = spawnSync } = {}) {
+  const targetDir = join(repo, "target");
+  let built = false;
+  return async ({ pepper, email }) => {
+    if (!built) {
+      const b = run("cargo", ["build", "--quiet", "--locked", "-p", "subject-id", "--target-dir", targetDir], { cwd: repo, env: buildEnv(env), stdio: ["ignore", "inherit", "inherit"] });
+      if (b.error?.code === "ENOENT") throw new Error("Subject pepper: cargo not found; the bootstrap needs the workspace's Rust toolchain (rust-toolchain.toml) to derive the Owner SubjectId; nothing was changed");
+      if (b.status !== 0) throw new Error("Subject pepper: cargo build -p subject-id failed (see its output above); nothing was changed");
+      built = true;
+    }
+    const r = run(join(targetDir, "debug", "subject-id"), [], { cwd: repo, env: {}, input: JSON.stringify({ pepper, email }), encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] });
+    if (r.status !== 0) {
+      // The tool writes a reason code only, never its input.
+      const reason = String(r.stderr ?? "").split("\n")[0].replace(/^subject-id: /, "").slice(0, 120);
+      throw new Error(`Subject pepper: the Owner email was refused or the derivation failed (${reason || "no reason given"}); nothing was changed`);
+    }
+    const o = JSON.parse(r.stdout);
+    if (typeof o?.email !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(String(o?.subject_id))) throw new Error("Subject pepper: the derivation's answer doesn't read; nothing was changed");
+    return { email: o.email, subject_id: o.subject_id };
+  };
+}
+
 /**
  * gh, cf: adapters (see the fakes in the bootstrap suite); state(): runs
- * INFRA-0002's state bootstrap; show(text): shows a secret once; inputs:
+ * INFRA-0002's state bootstrap; show(text): shows a secret once; derive({ pepper,
+ * email }) -> { email, subject_id } (makeDeriver); confirm(prompt) -> what
+ * Stephen typed; inputs:
  * { accountId, zoneId, endpoint, owner, agent, config: { variables: { env: {..} | repo: {..} }, secrets: { env: {..} } } }.
  */
-export async function runBootstrap({ gh, cf, state, show, log = console.log, inputs, rotate = [] }) {
+export async function runBootstrap({ gh, cf, state, show, derive, confirm, randomPepper, log = console.log, inputs, rotate = [] }) {
   let changed = 0;
+  // The Subject pepper's config rules, before anything changes (INFRA-0006).
+  const sc = subjectConfigFindings(inputs.config, rotate);
+  if (sc.problems.length) throw new Error(`config: ${sc.problems.join("; ")}`);
+  for (const n of sc.notes) log(n);
   const driftState = await gh.workflowState("drift.yml");
   if (driftState !== "active") throw new Error(`drift.yml is ${driftState}; enable it first (D-172: a disabled drift check can't report itself)`);
+  // Plan, derive and compare every environment's pepper before any write.
+  const peppers = await prepareSubjectPeppers({ gh, derive, confirm, inputs, rotate, ...(randomPepper ? { randomPepper } : {}) });
 
   // D-172: the agent identity, checked before prevent self-review goes on.
   let agent = "";
@@ -174,17 +327,21 @@ export async function runBootstrap({ gh, cf, state, show, log = console.log, inp
       await put(env, "CLOUDFLARE_ACCOUNT_ID", inputs.accountId);
       await put(env, "TF_VAR_zone_id", inputs.zoneId);
     }
-    for (const [n, v] of Object.entries(inputs.config?.secrets?.[env] ?? {})) await put(env, n, v);
+    // The Owner email has one writer: the Subject pepper step, below.
+    for (const [n, v] of Object.entries(inputs.config?.secrets?.[env] ?? {})) if (n !== OWNER_EMAIL) await put(env, n, v);
   }
   const vars = inputs.config?.variables ?? {};
   for (const env of [...ENVIRONMENTS, "repo"]) {
     const existing = new Set(await gh.variableNames(env === "repo" ? null : env));
     for (const [n, v] of Object.entries(vars[env] ?? {})) {
-      if (existing.has(n) || v === undefined || v === "") continue;
+      if (n === OWNER_SUBJECT || existing.has(n) || v === undefined || v === "") continue;
       await gh.setVariable(env === "repo" ? null : env, n, v);
       changed++;
     }
   }
+
+  // Each deployed environment's Subject pepper, Owner email and Owner SubjectId (D-206).
+  changed += await writeSubjectPeppers({ gh, prepared: peppers, log });
 
   // Production's Owner TOTP secret and backup codes: random, shown once (D-170).
   if (!have.production.has("POLYPHONY_OWNER_TOTP_SECRET") || rotate.includes("owner-totp")) {
@@ -259,6 +416,11 @@ function realGh({ repo, agent, agentToken }) {
       if (r.status !== 0) throw new Error(`gh secret set ${name} --env ${env} failed`);
     },
     variableNames: async (env) => ghJson(["variable", "list", "--repo", repo, ...(env ? ["--env", env] : []), "--json", "name"]).map((v) => v.name),
+    variableGet: async (env, name) => {
+      const r = ghCli(["variable", "get", name, "--repo", repo, "--env", env]);
+      if (r.status !== 0) throw new Error(`gh variable get ${name} --env ${env} failed`);
+      return r.out.trim();
+    },
     setVariable: async (env, name, value) => {
       const r = ghCli(["variable", "set", name, "--repo", repo, ...(env ? ["--env", env] : []), "--body", value]);
       if (r.status !== 0) throw new Error(`gh variable set ${name} failed`);
@@ -311,6 +473,7 @@ function dryRun() {
     ...plannedSteps(),
     ...Object.entries(tokenSpecs()).map(([n, t]) => `ensure API token ${n} (${t.permissions.length} permissions, ${t.expiresInDays} days) as ${t.env}/${t.secret}`),
     "write each environment's secrets and variables (names in settings.json); keep any already there",
+    "make staging's and production's Subject pepper once each (32 random bytes; never shown), store the Owner email in its normalised form, and set POLYPHONY_OWNER_SUBJECT_ID from them with cargo's subject-id (D-206, D-207); keep both on a re-run",
     "generate production TOTP secret and backup codes once; show them once",
     "show staging's read-only state credential and passphrase once (FU-151)",
   ];
@@ -337,7 +500,15 @@ async function main(argv) {
   const gh = realGh({ repo: e.GITHUB_REPOSITORY, agent: e.POLYPHONY_AGENT_LOGIN, agentToken: e.BOOTSTRAP_AGENT_TOKEN });
   const state = () => stateBootstrap({ api: cf, s3: r2Client({ endpoint }), accountId: e.BOOTSTRAP_ACCOUNT_ID, log: console.log });
   const show = (text) => console.log(`\n----- shown once -----\n${text}\n----------------------\n`);
-  await runBootstrap({ gh, cf, state, show, inputs: { accountId: e.BOOTSTRAP_ACCOUNT_ID, zoneId: e.BOOTSTRAP_ZONE_ID, endpoint, owner: e.POLYPHONY_REPO_OWNER, agent: e.POLYPHONY_AGENT_LOGIN ?? "", config }, rotate });
+  const confirm = async (prompt) => {
+    const rl = createInterface({ input: process.stdin, output: process.stdout });
+    try {
+      return await rl.question(prompt);
+    } finally {
+      rl.close();
+    }
+  };
+  await runBootstrap({ gh, cf, state, show, derive: makeDeriver(), confirm, inputs: { accountId: e.BOOTSTRAP_ACCOUNT_ID, zoneId: e.BOOTSTRAP_ZONE_ID, endpoint, owner: e.POLYPHONY_REPO_OWNER, agent: e.POLYPHONY_AGENT_LOGIN ?? "", config }, rotate });
   return 0;
 }
 
