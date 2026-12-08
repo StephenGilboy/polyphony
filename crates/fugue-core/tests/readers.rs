@@ -273,6 +273,24 @@ mod support {
         }
     }
 
+    /// Published `notes` rows for the Notes `n<seq>`.
+    pub fn note_rows(seqs: std::ops::RangeInclusive<u64>) -> Vec<NoteRow> {
+        seqs.map(|seq| {
+            let body = serde_json::to_vec(&json!({
+                "published": "2026-01-01T00:00:00Z",
+                "blocks": [{"kind": "text", "text": format!("Note number {seq}.")}]
+            }))
+            .unwrap();
+            NoteRow {
+                id: ItemId::new(&format!("n{seq}")).unwrap(),
+                body_sha256: ContentHash::of(&body),
+                body,
+                published: true,
+            }
+        })
+        .collect()
+    }
+
     pub fn index_value(generation: u64, posts: &[Value], unpublished: &[Value]) -> Value {
         json!({"environment": "staging", "generation": generation,
                "posts": posts, "unpublished": unpublished})
@@ -3098,7 +3116,8 @@ mod acceptance {
         let page = call(&log, None, NOW, &empty_index()).unwrap();
         let built = [
             serde_json::to_value(public_post(&post(), &answers, &f)).unwrap(),
-            serde_json::to_value(latest_page(&page, &f)).unwrap(),
+            serde_json::to_value(latest_page(&page, &[], &note_rows(1..=4), &config()).unwrap())
+                .unwrap(),
             serde_json::to_value(featured(&[featured_one], &f)).unwrap(),
             serde_json::to_value(acknowledgement(&f)).unwrap(),
         ];
@@ -3124,7 +3143,8 @@ mod acceptance {
         );
         let latest = &built[1]["body"];
         assert_eq!(latest["items"].as_array().unwrap().len(), 3);
-        assert_eq!(latest["items"][0]["item"]["kind"], json!("note"));
+        assert_eq!(latest["items"][0]["kind"], json!("note"));
+        assert!(latest["items"][0].get("generation").is_none());
         assert_eq!(
             latest["items"][0]["feed_at"],
             json!(secs(1_700_000_004).to_timestamp().as_str())

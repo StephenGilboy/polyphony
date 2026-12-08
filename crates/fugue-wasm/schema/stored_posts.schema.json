@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Array_of_StoredPostWire",
+  "type": "array",
+  "items": {
+    "$ref": "#/$defs/StoredPostWire"
+  },
+  "$defs": {
+    "StoredPostWire": {
+      "description": "A row of the full-text index's Post table.",
+      "type": "object",
+      "properties": {
+        "slug": {
+          "description": "The slug.",
+          "type": "string"
+        },
+        "version": {
+          "description": "The version indexed.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "slug",
+        "version"
+      ]
+    }
+  }
+}

@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Array_of_SearchHitWire",
+  "type": "array",
+  "items": {
+    "$ref": "#/$defs/SearchHitWire"
+  },
+  "$defs": {
+    "SearchHitWire": {
+      "description": "A row the full-text search matched.",
+      "type": "object",
+      "properties": {
+        "key": {
+          "description": "The slug or the Note id.",
+          "type": "string"
+        },
+        "kind": {
+          "description": "`post` or `note`.",
+          "type": "string"
+        },
+        "version": {
+          "description": "The version or body hash it was indexed at.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "key",
+        "version"
+      ]
+    }
+  }
+}

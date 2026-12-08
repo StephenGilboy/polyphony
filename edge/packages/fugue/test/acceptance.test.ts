@@ -8,7 +8,6 @@ import {
   type PostIndex,
   type Result,
   acceptPost,
-  acceptVerifiedPostIndex,
   checkNote,
   checkPost,
   featuredList,
@@ -17,6 +16,7 @@ import {
   latestQuery,
   limits,
   loadConfig,
+  verifyPostIndex,
   moderate,
   moderationGate,
   noteMarkdown,
@@ -36,21 +36,23 @@ import {
   listed,
   noteEntry,
   postText,
+  noteRow,
   row,
+  signIndex,
   stagingIndexText,
 } from "./fixtures/fugue";
 import { scenario } from "./fixtures/scenario";
 import expected from "./fixtures/scenario-expected.json";
-import { errorOf, rules, value, world } from "./helpers";
+import { errorOf, rules, signedIndex, value, world } from "./helpers";
 
 /** The package's public runtime names: a change here is a reviewed change. */
 const PUBLIC_NAMES = [
   "acceptPost",
   "acceptResponse",
-  "acceptVerifiedPostIndex",
   "acknowledgement",
   "checkNote",
   "checkPost",
+  "createIndexVerifyingKeys",
   "createKeys",
   "dropCountExpired",
   "duplicateKeyExpired",
@@ -58,6 +60,7 @@ const PUBLIC_NAMES = [
   "featuredList",
   "feedAppend",
   "floodStep",
+  "indexAtLeast",
   "indexEntry",
   "latestPage",
   "latestQuery",
@@ -68,17 +71,25 @@ const PUBLIC_NAMES = [
   "nextIndexGeneration",
   "notFound",
   "noteMarkdown",
+  "noteSearchRow",
+  "noteSearchSync",
   "pollTallies",
+  "postSearchText",
   "publicNote",
   "publicPost",
   "reactionChange",
   "reactionTallies",
   "responseLimits",
   "retention",
+  "searchBatch",
+  "searchPage",
+  "searchSync",
+  "searchWords",
   "sorterSchema",
   "tallyLimits",
   "textMarkdown",
   "unpublishEntry",
+  "verifyPostIndex",
   "voteChange",
 ];
 
@@ -144,11 +155,12 @@ describe("moderation", () => {
 });
 
 describe("checked values come from the core's own check", () => {
-  it("make a Post index a handle, and refuse one for the other environment as the core does", async () => {
-    const text = await stagingIndexText();
-    const index: PostIndex = value(acceptVerifiedPostIndex(text, "staging"));
+  it("make a signed Post index a handle, and refuse one for the other environment as the core does", async () => {
+    const w = await world();
+    const signed = await signIndex(await stagingIndexText());
+    const index: PostIndex = value(await verifyPostIndex(signed, w.indexKeys, "staging", 0));
     expect(index.index.generation).toBe(3);
-    expect(errorOf(acceptVerifiedPostIndex(text, "production")).type).toBe("Refused");
+    expect(rules(await verifyPostIndex(signed, w.indexKeys, "production", 0))).toEqual(["wrong_environment"]);
     expect(errorOf(loadConfig("{}")).type).toBe("Refused");
   });
 
@@ -192,7 +204,7 @@ describe("feedAppend", () => {
 
   it("refuses a pair for an older feed_revision of a listed slug", async () => {
     const older = await listed(FIRST_POST, "first-post", 2);
-    const index = value(acceptVerifiedPostIndex(indexText("staging", 3, [{ ...older, feed_revision: 2 }]), "staging"));
+    const index = await signedIndex(indexText("staging", 3, [{ ...older, feed_revision: 2 }]));
     expect(errorOf(feedAppend(index, [{ slug: "first-post", feed_revision: 1 }], [], [], undefined, NOW))).toEqual({
       type: "WireShape",
       detail: { path: "logged[0]" },
@@ -216,8 +228,9 @@ describe("latest, in two phases", () => {
     const w = await world();
     const q = value(latestQuery(undefined, NOW, "staging", w.keys, w.config));
     expect(q.restarted).toBe(true);
-    const page = value(latestPage(q.query, [4, 3, 2, 1].map(noteEntry), w.index));
-    expect(page.body.items.map((i) => i.item)).toEqual([4, 3, 2].map((n) => ({ kind: "note", id: `n${n}` })));
+    const notes = await Promise.all([4, 3, 2].map((n) => noteRow(`n${n}`)));
+    const page = value(latestPage(q.query, [4, 3, 2, 1].map(noteEntry), w.index, [], notes));
+    expect(page.body.items.map((i) => [i.kind, i.kind === "note" ? i.id : undefined])).toEqual([4, 3, 2].map((n) => ["note", `n${n}`]));
     const next = value(latestQuery(page.body.cursor ?? undefined, NOW, "staging", w.keys, w.config));
     expect(next.restarted).toBe(false);
   });
@@ -226,7 +239,7 @@ describe("latest, in two phases", () => {
     const w = await world();
     const q = value(latestQuery(undefined, NOW, "staging", w.keys, w.config));
     const parse = vi.spyOn(JSON, "parse");
-    value(latestPage(q.query, [noteEntry(1)], w.index));
+    value(latestPage(q.query, [noteEntry(1)], w.index, [], [await noteRow("n1")]));
     for (const [text] of parse.mock.calls) expect(String(text).startsWith('{"ok":')).toBe(true);
     parse.mockRestore();
   });

@@ -46,7 +46,7 @@ pub struct CursorKeysWire {
     pub accepted: Vec<CursorKeyWire>,
 }
 
-fn secret(s: &str, path: &str) -> Result<[u8; 32], BindingError> {
+pub(crate) fn secret(s: &str, path: &str) -> Result<[u8; 32], BindingError> {
     STRICT
         .decode(s)
         .ok()

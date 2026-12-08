@@ -89,7 +89,7 @@ const commands = {
     if (!["staging", "production"].includes(env) || flag !== "--result" || !resultFile) throw new Error("usage: workers <staging|production> --result <file>");
     const sha = String(process.env.GITHUB_SHA ?? "");
     if (!/^[0-9a-f]{40}$/.test(sha)) throw new Error("GITHUB_SHA is not a full commit SHA");
-    const { components, stagingOnly } = repoComponentsFor(REPO, env);
+    const { components, stagingOnly, held } = repoComponentsFor(REPO, env);
     const manifest = readManifest(readJson(join(REPO, "development/scripts/deploy/secrets.json")));
     const passphrase = env === "staging" ? process.env.TF_STATE_PASSPHRASE : undefined;
     const genv = guardEnv();
@@ -104,7 +104,7 @@ const commands = {
       if (!cfg.ok) return [`wrangler.jsonc doesn't read (line ${cfg.line})`];
       return boundNameProblems({ config: cfg.value?.env?.[env] ?? {}, env, api });
     };
-    const r = await deployWorkers({ components, env, sha, guard, api, manifest, passphrase, checkNames, stagingOnly });
+    const r = await deployWorkers({ components, env, sha, guard, api, manifest, passphrase, checkNames, stagingOnly, held });
     for (const l of r.lines) console.log(`workers: ${l}`);
     writeFileSync(resultFile, JSON.stringify({ deployed: r.deployed, skipped: r.skipped }));
     return 0;

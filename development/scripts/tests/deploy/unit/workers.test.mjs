@@ -124,15 +124,17 @@ test("given edge/workers, the components are the directories holding a wrangler.
 test("given a staging-only Worker, staging gets every Worker and production skips it", () => {
   const all = ["cadence", "motif-echo"];
   const list = { workers: ["motif-echo"] };
-  assert.deepEqual(componentsFor("staging", all, list), { components: all, stagingOnly: [] });
-  assert.deepEqual(componentsFor("production", all, list), { components: ["cadence"], stagingOnly: ["motif-echo"] });
+  const none = { workers: [] };
+  assert.deepEqual(componentsFor("staging", all, list, none), { components: all, stagingOnly: [], held: [] });
+  assert.deepEqual(componentsFor("production", all, list, none), { components: ["cadence"], stagingOnly: ["motif-echo"], held: [] });
 });
 
 test("security: given a staging-only name that isn't a Worker, or a malformed list, it refuses", () => {
-  assert.throws(() => componentsFor("production", ["motif-echo"], { workers: ["motif-ehco"] }), /not a Worker under edge\/workers\/: motif-ehco/);
-  assert.throws(() => componentsFor("staging", ["motif-echo"], { workers: ["motif-ehco"] }), /motif-ehco/);
-  assert.throws(() => componentsFor("production", ["motif-echo"], {}), /expected/);
-  assert.throws(() => componentsFor("production", ["motif-echo"], { workers: [1] }), /expected/);
+  const none = { workers: [] };
+  assert.throws(() => componentsFor("production", ["motif-echo"], { workers: ["motif-ehco"] }, none), /not a Worker under edge\/workers\/: motif-ehco/);
+  assert.throws(() => componentsFor("staging", ["motif-echo"], { workers: ["motif-ehco"] }, none), /motif-ehco/);
+  assert.throws(() => componentsFor("production", ["motif-echo"], {}, none), /expected/);
+  assert.throws(() => componentsFor("production", ["motif-echo"], { workers: [1] }, none), /expected/);
 });
 
 test("given the repo, Echo deploys to staging and never to production (FU-330)", () => {
@@ -141,6 +143,50 @@ test("given the repo, Echo deploys to staging and never to production (FU-330)",
   const prod = repoComponentsFor(repo, "production");
   assert.ok(!prod.components.includes("motif-echo"));
   assert.ok(prod.stagingOnly.includes("motif-echo"));
+});
+
+// FUG-0003: held Workers (Fugue, until FU-360 provisions it) reach neither environment.
+test("given a held Worker, staging and production both skip it and say so", () => {
+  const all = ["cadence", "motif-echo", "motif-fugue"];
+  const list = { workers: ["motif-echo"] };
+  const held = { workers: ["motif-fugue"] };
+  assert.deepEqual(componentsFor("staging", all, list, held), { components: ["cadence", "motif-echo"], stagingOnly: [], held: ["motif-fugue"] });
+  assert.deepEqual(componentsFor("production", all, list, held), { components: ["cadence"], stagingOnly: ["motif-echo"], held: ["motif-fugue"] });
+});
+
+test("security: given a held name that isn't a Worker, a malformed held list, or a name on both lists, it refuses", () => {
+  const all = ["motif-echo", "motif-fugue"];
+  const list = { workers: ["motif-echo"] };
+  for (const env of ["staging", "production"]) {
+    assert.throws(() => componentsFor(env, all, list, { workers: ["motif-fuge"] }), /held\.json: not a Worker under edge\/workers\/: motif-fuge/);
+    assert.throws(() => componentsFor(env, all, list, {}), /held\.json: expected/);
+    // A caller that forgets the held list is refused, never treated as holding nothing.
+    assert.throws(() => componentsFor(env, all, list), /held\.json: expected/);
+    assert.throws(() => componentsFor(env, all, list, { workers: "motif-fugue" }), /held\.json: expected/);
+    assert.throws(() => componentsFor(env, all, list, { workers: ["motif-echo"] }), /both name: motif-echo/);
+  }
+});
+
+test("given the repo, Fugue is held back from staging and production, so the deploy, with-workers-dev and the production probe never include it", () => {
+  const repo = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../..");
+  for (const env of ["staging", "production"]) {
+    const r = repoComponentsFor(repo, env);
+    assert.ok(!r.components.includes("motif-fugue"), env);
+    assert.deepEqual(r.held, ["motif-fugue"], env);
+  }
+  // Production with only Echo (staging-only) and Fugue (held) has no components.
+  assert.deepEqual(repoComponentsFor(repo, "production").components, []);
+});
+
+test("given a held Worker, deployWorkers names it before the other lines and never calls wrangler for it", async () => {
+  const f = fakes();
+  const r = await deployWorkers({ components: [], stagingOnly: ["motif-echo"], held: ["motif-fugue"], env: "production", sha: SHA, guard: f.guard, api: f.api, manifest: empty });
+  assert.deepEqual(f.calls, []);
+  assert.deepEqual(r.lines, [
+    "motif-fugue: held (FU-360); not deployed to production",
+    "motif-echo: staging-only (FU-330); not deployed to production",
+    "no other Workers: nothing to deploy to production",
+  ]);
 });
 
 test("given only staging-only Workers, production deploys nothing, calls nothing and names what it skipped", async () => {
