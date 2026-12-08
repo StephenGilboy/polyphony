@@ -1,0 +1,102 @@
+# ACC-0003 (D-126, D-128): the same reader jobs as screen-readers.yml, every
+# night on main, then the report job that opens, updates and closes one issue
+# per failing page scenario and reader. Scheduled runs run main only, so no
+# pull request can reach this workflow's issues: write.
+name: screen-readers-nightly
+on:
+  schedule:
+    - cron: '23 3 * * *'
+permissions:
+  contents: read
+jobs:
+  voiceover:
+    if: github.event_name == 'schedule' && github.ref == 'refs/heads/main'
+    runs-on: macos-26
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    outputs:
+      passed: ${{ steps.outputs.outputs.passed }}
+      failed: ${{ steps.outputs.outputs.failed }}
+      outside: ${{ steps.outputs.outputs.outside }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Install the pinned pnpm from its lockfile
+        run: |
+          npm ci --prefix development/scripts/lib/bootstrap --no-audit --no-fund
+          echo "$PWD/development/scripts/lib/bootstrap/node_modules/.bin" >> "$GITHUB_PATH"
+      - name: Set up VoiceOver
+        run: edge/packages/a11y-testkit/scripts/screen-readers.sh setup voiceover
+      - name: Hear the pages with VoiceOver
+        run: edge/packages/a11y-testkit/scripts/screen-readers.sh run voiceover
+      - name: Check the results and write the outputs
+        id: outputs
+        if: always()
+        run: edge/packages/a11y-testkit/scripts/screen-readers.sh outputs voiceover
+  nvda:
+    if: github.event_name == 'schedule' && github.ref == 'refs/heads/main'
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    outputs:
+      passed: ${{ steps.outputs.outputs.passed }}
+      failed: ${{ steps.outputs.outputs.failed }}
+      outside: ${{ steps.outputs.outputs.outside }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Install the pinned pnpm from its lockfile
+        run: |
+          npm ci --prefix development/scripts/lib/bootstrap --no-audit --no-fund
+          echo "$PWD/development/scripts/lib/bootstrap/node_modules/.bin" >> "$GITHUB_PATH"
+      - name: Set up NVDA
+        run: edge/packages/a11y-testkit/scripts/screen-readers.sh setup nvda
+      - name: Hear the pages with NVDA
+        run: edge/packages/a11y-testkit/scripts/screen-readers.sh run nvda
+      - name: Check the results and write the outputs
+        id: outputs
+        if: always()
+        run: edge/packages/a11y-testkit/scripts/screen-readers.sh outputs nvda
+  report:
+    needs: [voiceover, nvda]
+    if: always() && github.event_name == 'schedule' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Open, update or close the issues
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          VOICEOVER_RESULT: ${{ needs.voiceover.result }}
+          VOICEOVER_PASSED: ${{ needs.voiceover.outputs.passed }}
+          VOICEOVER_FAILED: ${{ needs.voiceover.outputs.failed }}
+          VOICEOVER_OUTSIDE: ${{ needs.voiceover.outputs.outside }}
+          NVDA_RESULT: ${{ needs.nvda.result }}
+          NVDA_PASSED: ${{ needs.nvda.outputs.passed }}
+          NVDA_FAILED: ${{ needs.nvda.outputs.failed }}
+          NVDA_OUTSIDE: ${{ needs.nvda.outputs.outside }}
+        run: node edge/packages/a11y-testkit/scripts/issues.mjs
