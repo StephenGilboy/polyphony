@@ -9,6 +9,18 @@ branch: story/FUG-0003-reading-tools
 model_tier: top
 paths:
   - edge/workers/motif-fugue/**
+  - crates/fugue-core/**
+  - crates/fugue-wasm/**
+  - edge/packages/fugue/**
+  - Cargo.lock
+  - edge/pnpm-lock.yaml
+  - development/scripts/deploy/held.json
+  - development/scripts/deploy/lib/workers.mjs
+  - development/scripts/deploy/lib/cli.mjs
+  - development/scripts/tests/deploy/**
+  - development/backlog/followups.md
+  - development/backlog/readiness.md
+  - development/backlog/stories/FUG-0003-fugue-reading-tools.md
 depends_on: [FUG-0002, MOT-0001]
 decisions: [D-02, D-04, D-17, D-25, D-30, D-48, D-62, D-75, D-110, D-111, D-112, D-116, D-119]
 blocked_by_oq: []
