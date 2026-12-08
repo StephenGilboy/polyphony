@@ -1,0 +1,208 @@
+// CTR-0005 in the Workers runtime: Counterpoint's access policy reached from
+// TypeScript, every decision made in WASM. Security scenarios first (D-35).
+import {
+  BoundMotifs,
+  type ScopeRequest,
+  type ScopeSet,
+  authorizeCall,
+  chatModelScopes,
+  checkHeldScopes,
+  grantScopes,
+  grantableScopes,
+  isOwner,
+  normaliseEmail,
+  parseManifest,
+  publicScopes,
+  signClaims,
+  splitScopeRequest,
+  subjectIdFromDigest,
+  verifyClaims,
+} from "@polyphony/counterpoint";
+import { TEST_ISSUER, TEST_KEY, TEST_NOW, TEST_SUBJECT, testClaims } from "@polyphony/testkit/claims";
+import { describe, expect, expectTypeOf, it } from "vitest";
+import { errorOf, manifestJson, signer, testKeys, value } from "./helpers";
+
+// Synthetic SubjectIds, never anyone's.
+const OWNER = "OwnerMarkerOwnerMarkerOwnerMarkerOwnerMarkA";
+const VISITOR = "VisitorMarkerVisitorMarkerVisitorMarkerVisA";
+const PUBLIC = ["antiphon:send", "arpeggio:read", "echo:read", "fugue:read", "fugue:respond"];
+const FUGUE = manifestJson("fugue", [
+  ["fugue.ask", "fugue:read"],
+  ["fugue.edit", "fugue:write"],
+  ["fugue.reply", "fugue:respond"],
+]);
+
+describe("security: scope escalation", () => {
+  it("leaves a Private scope out for a Subject that is not the Owner, silently", () => {
+    expect(value(grantScopes("arpeggio:read arpeggio:write fugue:write", VISITOR, OWNER))).toEqual(["arpeggio:read"]);
+    expect(value(grantScopes("arpeggio:read arpeggio:write", "chat", OWNER))).toEqual(["arpeggio:read"]);
+    expect(value(grantScopes("arpeggio:read arpeggio:write", OWNER, OWNER))).toEqual(["arpeggio:read", "arpeggio:write"]);
+  });
+
+  it("refuses or never grants a near spelling of a Private scope", () => {
+    for (const near of ["ARPEGGIO:WRITE", "arpeggio:write ", " arpeggio:write", "arpeggio:*", "arpeggio：write", "аrpeggio:write", "arpeggio:writes"]) {
+      const r = splitScopeRequest(near);
+      if (r.ok) expect(value(grantScopes(near, OWNER, OWNER))).not.toContain("arpeggio:write");
+      else expect(r.error.type).toBe("InvalidName");
+    }
+  });
+
+  it("gives no Private scope when no Owner is configured, and never to the chat Subject", () => {
+    expect(value(grantableScopes(OWNER, undefined))).toEqual(PUBLIC);
+    expect(value(isOwner(OWNER, undefined))).toBe(false);
+    expect(value(isOwner("chat", OWNER))).toBe(false);
+    expect(value(grantableScopes("chat", OWNER))).toEqual(PUBLIC);
+  });
+
+  it("refuses an Owner value that is empty, malformed or chat, echoing none of it", () => {
+    for (const bad of ["", "chat", "owner.marker@example.test", ` ${OWNER}`]) {
+      expect(errorOf(grantableScopes(VISITOR, bad))).toEqual({ type: "InvalidOpaqueId", detail: { kind: "OwnerSubject", len: new TextEncoder().encode(bad).length } });
+    }
+  });
+
+  it("refuses held Scopes beyond what the Subject may hold, naming the Scope", () => {
+    expect(errorOf(checkHeldScopes("fugue:read fugue:write", VISITOR, OWNER))).toEqual({ type: "ScopesNotGrantable", detail: "fugue:write" });
+    expect(value(checkHeldScopes("fugue:read fugue:write", OWNER, OWNER))).toBeNull();
+  });
+});
+
+describe("security: identity confusion", () => {
+  it("refuses look-alike @, a second @, the Kelvin sign, a dotless i and any non-ASCII character", () => {
+    for (const bad of ["owner＠example.test", "a@b@example.test", "Kelvin@example.test", "admın@example.test", "ownér@example.test", "owner​@example.test"]) {
+      expect(errorOf(normaliseEmail(bad)).type, bad).toBe("InvalidEmail");
+    }
+  });
+
+  it("never echoes a refused address", () => {
+    const e = errorOf(normaliseEmail("zqxmarker\r\n@example.test"));
+    expect(e.type).toBe("InvalidEmail");
+    expect(JSON.stringify(e)).not.toContain("zqx");
+  });
+
+  it("refuses chat as the subject of a token-path call context", () => {
+    const bound = new BoundMotifs();
+    value(bound.acceptManifest("MOTIF_FUGUE", FUGUE));
+    const ctx = { issuer: TEST_ISSUER, subject: "chat", grant: "grant-1", token_scopes: "fugue:write", request: "req-1" };
+    expect(errorOf(bound.claimsForCall(ctx, "fugue.edit", TEST_NOW))).toEqual({ type: "InvalidOpaqueId", detail: { kind: "SubjectId", len: 4 } });
+  });
+
+  it("refuses a chat call context holding a Private scope or an unlisted Scope", () => {
+    const bound = new BoundMotifs();
+    value(bound.acceptManifest("MOTIF_FUGUE", FUGUE));
+    for (const extra of ["fugue:write", "tonic:read"]) {
+      const ctx = { issuer: TEST_ISSUER, grant: "grant-1", token_scopes: `fugue:read ${extra}`.split(" ").sort().join(" "), request: "req-1" };
+      expect(errorOf(bound.chatClaimsForCall(ctx, "fugue.ask", TEST_NOW))).toEqual({ type: "ScopesNotGrantable", detail: extra });
+    }
+  });
+});
+
+describe("security: chat claims (code review round 1)", () => {
+  it("refuses to sign claims whose Subject is chat and that hold a Scope beyond the Public scope set", async () => {
+    const s = await signer(TEST_KEY, await testKeys());
+    const chat = (scopes: string[]) => ({ ...testClaims(), audience: "fugue", subject: "chat", scopes });
+    for (const extra of ["fugue:read_private", "fugue:write"]) {
+      const r = await signClaims(chat(["fugue:read", extra].sort()), s);
+      expect(r.ok).toBe(false);
+      expect("value" in r).toBe(false);
+      // Claims JSON that breaks a claims rule is MalformedClaims at the edge; Rust names the Scope.
+      expect(errorOf(r)).toEqual({ type: "MalformedClaims", detail: "claims are not of the right shape" });
+    }
+    expect(typeof value(await signClaims(chat(["fugue:read", "fugue:respond"]), s))).toBe("string");
+  });
+});
+
+describe("security: enumeration (D-196)", () => {
+  it("answers a Tool behind a non-Public Scope as unknown, at Cadence and at the Motif", async () => {
+    const bound = new BoundMotifs();
+    value(bound.acceptManifest("MOTIF_FUGUE", FUGUE));
+    const ctx = (token_scopes: string) => ({ issuer: TEST_ISSUER, subject: TEST_SUBJECT, grant: "grant-1", token_scopes, request: "req-1" });
+    // The same answer as a Tool the manifest doesn't list, naming only the Tool asked for.
+    expect(errorOf(bound.claimsForCall(ctx("fugue:read"), "fugue.gone", TEST_NOW))).toEqual({ type: "UnknownTool", detail: "fugue.gone" });
+    expect(errorOf(bound.claimsForCall(ctx("fugue:read"), "fugue.edit", TEST_NOW))).toEqual({ type: "UnknownTool", detail: "fugue.edit" });
+    expect(errorOf(bound.claimsForCall(ctx("fugue:read"), "fugue.reply", TEST_NOW))).toEqual({ type: "ScopeNotGranted", detail: "fugue:respond" });
+
+    const keys = await testKeys();
+    const claims = value(bound.claimsForCall(ctx("fugue:read"), "fugue.ask", TEST_NOW));
+    const signed = value(await signClaims(claims, await signer(TEST_KEY, keys)));
+    const verified = value(await verifyClaims(signed, keys, "fugue", TEST_NOW));
+    const manifest = value(parseManifest(FUGUE));
+    expect(errorOf(authorizeCall(manifest, "fugue.edit", verified))).toEqual({ type: "UnknownTool", detail: "fugue.edit" });
+    expect(errorOf(authorizeCall(manifest, "fugue.reply", verified))).toEqual({ type: "ScopeNotGranted", detail: "fugue:respond" });
+  });
+});
+
+describe("security: oversized and malformed input", () => {
+  it("refuses an oversized email or scope request by length, with the error Rust gives, before copying it in", () => {
+    const longEmail = `${" ".repeat(400)}a@example.test`;
+    const e = errorOf(normaliseEmail(longEmail));
+    expect(e.type).toBe("EmailTooLong");
+    expect(e).toEqual({ type: "EmailTooLong", detail: { len: longEmail.length } });
+    const longScope = "fugue:read ".repeat(1000).trim();
+    expect(errorOf(splitScopeRequest(longScope))).toEqual({ type: "ScopeRequestTooLarge", detail: { len: longScope.length } });
+    const wide = "é".repeat(200);
+    expect(errorOf(normaliseEmail(wide)).type).toBe("EmailTooLong");
+  });
+
+  it("gives MalformedInput for wrong types and lone surrogates", () => {
+    const bad = [1, null, {}, ["fugue:read"], "\ud800"] as unknown as string[];
+    for (const b of bad) {
+      expect(errorOf(normaliseEmail(b)).type).toBe("MalformedInput");
+      expect(errorOf(grantScopes(b, VISITOR, OWNER)).type).toBe("MalformedInput");
+      expect(errorOf(grantableScopes(b, OWNER)).type).toBe("MalformedInput");
+      expect(errorOf(isOwner(VISITOR, b)).type).toBe("MalformedInput");
+      expect(errorOf(checkHeldScopes("fugue:read", b, OWNER)).type).toBe("MalformedInput");
+    }
+    for (const b of [1, null, {}, "\ud800"] as unknown as string[]) {
+      expect(errorOf(splitScopeRequest(b)).type).toBe("MalformedInput");
+    }
+    expect(errorOf(subjectIdFromDigest("AAAA" as unknown as Uint8Array)).type).toBe("MalformedInput");
+    expect(errorOf(subjectIdFromDigest(new Uint8Array(31)))).toEqual({ type: "InvalidOpaqueId", detail: { kind: "SubjectDigest", len: 31 } });
+  });
+});
+
+describe("the access policy", () => {
+  it("gives the Public scope set and the chat model's set, both from WASM", () => {
+    expect(value(publicScopes())).toEqual(PUBLIC);
+    expect(value(chatModelScopes())).toEqual(["arpeggio:read", "echo:read", "fugue:read"]);
+    expectTypeOf(publicScopes()).toEqualTypeOf<import("@polyphony/counterpoint").Result<ScopeSet>>();
+  });
+
+  it("grants the Owner every Private scope and a Visitor the Public ones", () => {
+    expect(value(grantableScopes(VISITOR, OWNER))).toEqual(PUBLIC);
+    expect(value(grantableScopes(OWNER, OWNER))).toHaveLength(11);
+    expect(value(isOwner(OWNER, OWNER))).toBe(true);
+  });
+
+  it("splits offline_access out of a scope request and defaults an empty one to the Public scope set", () => {
+    const r: ScopeRequest = value(splitScopeRequest("fugue:read offline_access"));
+    expect(r).toEqual({ scopes: ["fugue:read"], offline_access: true, defaulted: false });
+    for (const none of [undefined, "", "offline_access"]) {
+      const d = value(splitScopeRequest(none));
+      expect(d.scopes).toEqual(PUBLIC);
+      expect(d.defaulted).toBe(true);
+      expect(value(grantScopes(d.scopes.join(" "), OWNER, OWNER))).toEqual(PUBLIC);
+    }
+  });
+
+  it("normalises an email by trimming and lower-casing, keeping plus tags and dots", () => {
+    expect(value(normaliseEmail("  Visitor.Name+Tag@Example.TEST "))).toBe("visitor.name+tag@example.test");
+  });
+
+  it("turns a 32-byte digest from Web Crypto into a SubjectId", async () => {
+    const key = await crypto.subtle.importKey("raw", new TextEncoder().encode("a test pepper, not a real one"), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    const email = value(normaliseEmail("Visitor@Example.test"));
+    const digest = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(email)));
+    const id = value(subjectIdFromDigest(digest));
+    expect(id).toMatch(/^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/);
+    expect(value(subjectIdFromDigest(digest))).toBe(id);
+    expect(value(subjectIdFromDigest(new Uint8Array(32)))).toBe("A".repeat(43));
+  });
+
+  it("issues claims for a chat call whose subject is chat", () => {
+    const bound = new BoundMotifs();
+    value(bound.acceptManifest("MOTIF_FUGUE", FUGUE));
+    const claims = value(bound.chatClaimsForCall({ issuer: TEST_ISSUER, grant: "grant-1", token_scopes: "antiphon:send fugue:read", request: "req-1" }, "fugue.ask", TEST_NOW));
+    expect(claims.subject).toBe("chat");
+    expect(claims.scopes).toEqual(["fugue:read"]);
+  });
+});
