@@ -41,3 +41,5 @@ OVT-0001 and OVT-0003 can run in parallel (different Workers). OVT-0004 and OVT-
 - The Grants page (FER-0005, D-87) and the sign-in pages (FER-0003).
 - What the profile says (Tonic's content source, D-48).
 - Anything else on the host, including how its other sections are built.
+
+Written 2026-12-07 (D-143): OVT-0009 privacy notice and terms of use; every story that collects personal data from the public in production waits for it.

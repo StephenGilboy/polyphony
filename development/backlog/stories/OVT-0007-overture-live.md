@@ -12,7 +12,7 @@ paths:
   - edge/workers/overture/wrangler.jsonc
   - infra/**
   - development/live/**
-depends_on: [OVT-0006, INFRA-0004, INFRA-0005, OPS-0003, TON-0005, ACC-0004]
+depends_on: [OVT-0006, INFRA-0004, INFRA-0005, OPS-0003, TON-0005, ACC-0004, OVT-0009]
 decisions: [D-06, D-20, D-46, D-47, D-80, D-83, D-85, D-121, D-125]
 blocked_by_oq: []
 acceptance:

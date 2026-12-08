@@ -17,7 +17,7 @@ paths:
   - development/scripts/edge/**
   - development/backlog/followups.md
 depends_on: [CTR-0003]
-decisions: [D-02, D-03, D-04, D-17, D-25, D-27, D-30, D-32, D-35]
+decisions: [D-02, D-03, D-04, D-17, D-25, D-27, D-30, D-32, D-35, D-140]
 blocked_by_oq: []
 acceptance:
   - "manifest returns a ToolManifest for motif echo with two Tools, echo.hello and echo.say, each requiring echo:read"
