@@ -14,6 +14,7 @@ paths:
   - crates/counterpoint/src/error.rs
   - crates/counterpoint/tests/health_*.rs
   - crates/counterpoint/schema/motif_health*.schema.json
+  - crates/counterpoint/schema/counterpoint_error.schema.json
   - GLOSSARY.md
   - requirements/decisions.md
   - crates/counterpoint-wasm/src/**
