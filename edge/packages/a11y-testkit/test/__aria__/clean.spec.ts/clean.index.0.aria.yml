@@ -1,0 +1,24 @@
+- link "Skip to content":
+  - /url: "#main"
+- banner:
+  - paragraph: Fixture
+  - navigation "Main":
+    - list:
+      - listitem:
+        - link "Home":
+          - /url: /
+- main:
+  - heading "Clean page" [level=1]
+  - paragraph:
+    - text: Some text with an
+    - link "inline link":
+      - /url: /
+    - text: inside a sentence.
+  - paragraph:
+    - button "Press"
+  - paragraph:
+    - text: Your name
+    - textbox "Your name"
+  - code: const message = "a line of code that is wider than a phone screen, so it scrolls";
+- contentinfo:
+  - paragraph: Fixture footer.
