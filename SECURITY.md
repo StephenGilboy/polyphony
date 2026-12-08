@@ -38,7 +38,7 @@ We won't take action against anyone who tests in good faith within these lines a
 
 ## What to expect
 
-We aim to acknowledge a report within 7 days and to share a first assessment within 30 days. This is a goal for a one-person project, not a guarantee.
+We aim to acknowledge a report within 7 days and to share a first assessment within 30 days. Once we confirm a vulnerability, we aim to deploy a fix and publish an advisory as fast as its severity demands, within 90 days at most; if a fix needs longer, we tell you and agree the advisory date with you. These are goals for a one-person project, not guarantees.
 
 There is no bounty. If you'd like, we credit you in the published advisory.
 
