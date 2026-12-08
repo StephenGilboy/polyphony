@@ -164,10 +164,8 @@ step_browsers() { fetch_browsers "$ROOT"; }
 # their commands and planned markers (which read the backlog's stories and
 # PR notes), Owner: steps, public detail and SECURITY.md's goals. Offline,
 # stdlib only, before anything slow.
-step_backlog() {
-    python3 -I "$ROOT/development/scripts/backlog-lint.py"
-    python3 -I "$ROOT/development/scripts/runbook-check.py"
-}
+# One line: gate.test.sh's exit-3 scenario rewrites it with sed.
+step_backlog() { python3 -I "$ROOT/development/scripts/backlog-lint.py" && python3 -I "$ROOT/development/scripts/runbook-check.py"; }
 
 # Dependency advisories (PLAT-0007, D-185), offline: what the tools step
 # fetched into target/advisories, judged against every tracked lockfile. The
