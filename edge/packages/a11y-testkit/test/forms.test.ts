@@ -34,6 +34,11 @@ describe("ARIA snapshots compare exactly", () => {
     expect(outcome).toEqual({ kind: "changed", diff: '- - heading "Step 12 of 20" [level=1]\n+ - heading "Step 13 of 20" [level=1]' });
   });
 
+  it("given a committed file checked out with CRLF line endings, then it still matches, and a real change still fails", () => {
+    expect(compareSnapshot(committed, committed.replaceAll("\n", "\r\n"), "default")).toEqual({ kind: "same" });
+    expect(compareSnapshot(committed.replace("Send", "Go"), committed.replaceAll("\n", "\r\n"), "default").kind).toBe("changed");
+  });
+
   it("given an added element, then it fails as changed", () => {
     expect(compareSnapshot(`${committed}- link "More"\n`, committed, "none").kind).toBe("changed");
   });

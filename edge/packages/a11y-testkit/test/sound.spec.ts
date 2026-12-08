@@ -16,7 +16,7 @@ const distinct = (names: readonly string[]) => [...new Set(names)].sort();
 
 /** findingKey plus the error-flow path that found it, so a defect only one path catches is pinned to that path. */
 const flowKey = (f: Finding) => {
-  const path = / without JavaScript$/.test(f.mode) ? "without JavaScript" : / with JavaScript$/.test(f.mode) ? "with JavaScript" : `no JavaScript path in mode "${f.mode}"`;
+  const path = f.mode.endsWith(" without JavaScript") ? "without JavaScript" : f.mode.endsWith(" with JavaScript") ? "with JavaScript" : `no JavaScript path in mode "${f.mode}"`;
   return `${findingKey(f)} (${path})`;
 };
 

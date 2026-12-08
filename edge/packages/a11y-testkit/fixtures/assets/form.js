@@ -70,12 +70,12 @@ if (form) {
     if (event.inputType === "insertFromPaste") event.preventDefault();
   });
   if (defect === "refuse-paste") {
-    // Throws away text that arrives without a key press, as a paste does.
+    // Throws away text that arrives while no key is down, as a paste does.
     let keyed = false;
     code.addEventListener("keydown", () => (keyed = true));
+    code.addEventListener("keyup", () => (keyed = false));
     code.addEventListener("input", () => {
       if (!keyed) code.value = "";
-      keyed = false;
     });
   }
 }
