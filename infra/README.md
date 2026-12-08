@@ -18,6 +18,11 @@ INFRA-0002). Workers, routes and bindings are wrangler's (INFRA-0003).
 
 Account-private values (account and zone ids, the state passphrase, any
 allowlist or limit) come only from `TF_VAR_*` environment secrets (D-06).
+Hosts come only from the deploy config (D-104, PLAT-0006): `infra-plan.sh`
+sets `TF_VAR_host` (and staging's `TF_VAR_production_host`) from
+`POLYPHONY_<ENV>_HOST`, checked as the Workers' deploy checks them, and
+refuses a `TF_VAR_host` set any other way; no `terraform.tfvars` names a
+host. `development/self-hosting.md` lists every value an Owner fills in.
 
 Run through `development/scripts/infra/` only: `infra-plan.sh <root>
 [--drift]` and `infra-apply.sh <root> <planfile>`; for staging's Access

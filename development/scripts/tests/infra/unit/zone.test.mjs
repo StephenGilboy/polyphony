@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { assertZone, provenSafe, pageRuleTouches, permissionsFromTofuError } from "../../../infra/lib/zone-assert.mjs";
 import { readPageRules, factsFromPlan } from "../../../infra/lib/zone-facts.mjs";
 
-const HOST = "staging.stephengilboy.com";
+const HOST = "staging.example.test";
 const facts = (rules = [], extra = {}) => ({
   host: HOST,
   always_use_https: "off",
@@ -39,16 +39,16 @@ test("security: given a rule with an expression the check can't prove safe, it f
 });
 
 test("security: given a host pin in other letter case, it still counts as our host", () => {
-  assert.equal(provenSafe(`http.host eq "STAGING.stephengilboy.com"`, HOST), null);
+  assert.equal(provenSafe(`http.host eq "STAGING.example.test"`, HOST), null);
 });
 
 test("security: given a Page Rule matching the host's paths, the check fails", () => {
-  const { findings } = assertZone(facts([], { pageRules: [{ id: "pr1", status: "active", targets: [{ constraint: { value: "staging.stephengilboy.com/*" } }] }] }));
+  const { findings } = assertZone(facts([], { pageRules: [{ id: "pr1", status: "active", targets: [{ constraint: { value: "staging.example.test/*" } }] }] }));
   assert.match(findings.join("\n"), /Page Rule pr1/);
-  assert.ok(pageRuleTouches("*stephengilboy.com/chat*", HOST));
-  assert.ok(pageRuleTouches("https://staging.stephengilboy.com/oauth/x", HOST));
-  assert.ok(!pageRuleTouches("staging.stephengilboy.com/blog/*", HOST));
-  assert.ok(!pageRuleTouches("www.stephengilboy.com/*", HOST));
+  assert.ok(pageRuleTouches("*example.test/chat*", HOST));
+  assert.ok(pageRuleTouches("https://staging.example.test/oauth/x", HOST));
+  assert.ok(!pageRuleTouches("staging.example.test/blog/*", HOST));
+  assert.ok(!pageRuleTouches("www.example.test/*", HOST));
 });
 
 test("security: given a Bulk Redirect rule (a list match), the check fails: it can't be shown safe", () => {
@@ -80,8 +80,8 @@ test("security: given the Page Rules API refuses (403), the read reports it unre
 
 test("given a rule pinned to another host, or to a path outside our routes, the check passes it", () => {
   for (const e of [
-    `http.host eq "www.stephengilboy.com"`,
-    `(http.host eq "blog.stephengilboy.com") and (http.request.uri.path eq "/mcp")`,
+    `http.host eq "www.example.test"`,
+    `(http.host eq "blog.example.test") and (http.request.uri.path eq "/mcp")`,
     `http.host in {"a.example.test" "b.example.test"}`,
     `http.host eq "${HOST}" and starts_with(http.request.uri.path, "/blog/")`,
     `http.request.uri.path eq "/about"`,

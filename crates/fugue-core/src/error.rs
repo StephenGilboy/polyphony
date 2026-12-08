@@ -27,6 +27,10 @@ pub struct FugueError {
     /// The first characters of the offending value, escaped.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sample: Option<String>,
+    /// For a refusal a reader sees: a fixed sentence saying what to change.
+    /// Never holds any part of the input.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hint: Option<String>,
 }
 
 fn display_sample(sample: Option<&str>) -> String {
@@ -40,6 +44,17 @@ impl FugueError {
             path: path.into(),
             rule,
             sample: None,
+            hint: None,
+        }
+    }
+
+    /// A refusal a reader sees: no sample (nothing of their words is echoed
+    /// or logged, D-118) and the rule's fixed hint, if it has one.
+    pub(crate) fn for_reader(self) -> Self {
+        Self {
+            sample: None,
+            hint: self.rule.reader_hint().map(str::to_owned),
+            ..self
         }
     }
 
@@ -49,6 +64,7 @@ impl FugueError {
             path: path.into(),
             rule,
             sample: Some(escape(value)),
+            hint: None,
         }
     }
 }
@@ -160,6 +176,80 @@ pub enum Rule {
     /// Link text that is a bare URL or says only "here", "link", "read more"
     /// or the like, which tells a screen-reader user nothing (D-121).
     VagueLinkText,
+    /// Text holding `&` followed by one of HTML's legacy entity names (`&lt`, `&copy`, …), which browsers decode even without `;` (FU-214).
+    LegacyEntity,
+    /// A display name holding a link or link-like token.
+    LinkInName,
+    /// A display name that equals, holds or resembles a protected name or "a reader".
+    ImpersonatesProtectedName,
+    /// A Response naming a Post other than the one it was sent to.
+    OtherPost,
+    /// A Response naming a Prompt its Post doesn't have.
+    UnknownPrompt,
+    /// A Reaction outside the closed set.
+    UnknownReaction,
+    /// A Vote naming a Poll its Post doesn't have.
+    UnknownPoll,
+    /// A Vote naming a choice its Poll doesn't have.
+    UnknownChoice,
+    /// The chat Subject without a chat session and IP hash, or a chat session or IP hash with another Subject.
+    SenderMismatch,
+    /// A confirmation that doesn't fit the sender: a chat sender's must be the chat send card, a verified sender's never is.
+    ConfirmationMismatch,
+    /// A Dropped Response can't be featured.
+    Dropped,
+    /// A Response whose sender didn't consent to featuring.
+    NoConsent,
+    /// A featuring consent no person confirmed.
+    ConsentUnconfirmed,
+    /// A Response with nothing left to show once links are removed.
+    NothingLeft,
+    /// A drop set without all of S1, S2, S3 and S10 (D-114, D-131).
+    DropFloorMissing,
+    /// A drop set holding S11, self-harm, which is always Held (D-131).
+    SelfHarmInDropSet,
+    /// Config with no protected names.
+    NoProtectedNames,
+    /// A protected name whose skeleton is shorter than `MIN_PROTECTED_SKELETON`.
+    ProtectedNameTooShort,
+    /// A flood off threshold above the on threshold.
+    FloodThresholdsCrossed,
+    /// A spam collect ceiling above the spam drop level.
+    CollectAboveDrop,
+    /// A Post index entry whose feed revision is 0 or after its revision.
+    FeedRevisionAhead,
+    /// A feed time outside the version's published and updated times, or, at the version's own revision, neither of them.
+    FeedTimeMismatch,
+    /// A Post version whose revision is lower than the last signed index's.
+    RevisionWentBack,
+    /// The Post index's generation is at its ceiling.
+    GenerationExhausted,
+    /// The shell's fault: a feed entry from a newer Post index than the one passed. Reload the index and retry.
+    StaleIndex,
+    /// The shell's fault: a Post index at or after a feed entry's generation that can't account for it.
+    IndexWentBack,
+    /// The shell's fault: the feed log's last time is after now (clock skew). Retry later.
+    FeedTailAfterNow,
+    /// The shell's fault: the same feed item twice in one append.
+    DuplicateCandidate,
+    /// The shell's fault: fetched feed entries not strictly newest first, by seq and by feed time.
+    FeedUnsorted,
+    /// The shell's fault: a fetched feed entry outside the query's range, or more entries than asked for.
+    FeedOutOfRange,
+    /// The shell's fault: IP counts missing for a chat sender, or given for a verified one.
+    CountsMismatch,
+    /// A signed Post index that isn't `fugue-post-index-v1.<kid>.<payload>.<sig>` in canonical unpadded base64url.
+    MalformedEnvelope,
+    /// A signed Post index under a key id the verifying keys don't hold.
+    UnknownKey,
+    /// A signed Post index whose signature doesn't verify.
+    BadSignature,
+    /// A verifying key that isn't a canonical, torsion-free Ed25519 point of large order.
+    WeakKey,
+    /// The shell's fault: a page's Post version, or a search hit's, wasn't passed with it.
+    MissingVersion,
+    /// The shell's fault: search sync rows not in key order after the window's start, or more than a batch of them.
+    SyncOutOfOrder,
     /// There were more problems than `MAX_PROBLEMS`.
     TooManyProblems,
 }
@@ -218,8 +308,51 @@ impl Rule {
             Self::RevisionMismatch => "revision_mismatch",
             Self::HeadingSkipped => "heading_skipped",
             Self::VagueLinkText => "vague_link_text",
+            Self::LegacyEntity => "legacy_entity",
+            Self::LinkInName => "link_in_name",
+            Self::ImpersonatesProtectedName => "impersonates_protected_name",
+            Self::OtherPost => "other_post",
+            Self::UnknownPrompt => "unknown_prompt",
+            Self::UnknownReaction => "unknown_reaction",
+            Self::UnknownPoll => "unknown_poll",
+            Self::UnknownChoice => "unknown_choice",
+            Self::SenderMismatch => "sender_mismatch",
+            Self::ConfirmationMismatch => "confirmation_mismatch",
+            Self::Dropped => "dropped",
+            Self::NoConsent => "no_consent",
+            Self::ConsentUnconfirmed => "consent_unconfirmed",
+            Self::NothingLeft => "nothing_left",
+            Self::DropFloorMissing => "drop_floor_missing",
+            Self::SelfHarmInDropSet => "self_harm_in_drop_set",
+            Self::NoProtectedNames => "no_protected_names",
+            Self::ProtectedNameTooShort => "protected_name_too_short",
+            Self::FloodThresholdsCrossed => "flood_thresholds_crossed",
+            Self::CollectAboveDrop => "collect_above_drop",
+            Self::FeedRevisionAhead => "feed_revision_ahead",
+            Self::FeedTimeMismatch => "feed_time_mismatch",
+            Self::RevisionWentBack => "revision_went_back",
+            Self::GenerationExhausted => "generation_exhausted",
+            Self::StaleIndex => "stale_index",
+            Self::IndexWentBack => "index_went_back",
+            Self::FeedTailAfterNow => "feed_tail_after_now",
+            Self::DuplicateCandidate => "duplicate_candidate",
+            Self::FeedUnsorted => "feed_unsorted",
+            Self::FeedOutOfRange => "feed_out_of_range",
+            Self::CountsMismatch => "counts_mismatch",
+            Self::MalformedEnvelope => "malformed_envelope",
+            Self::UnknownKey => "unknown_key",
+            Self::BadSignature => "bad_signature",
+            Self::WeakKey => "weak_key",
+            Self::MissingVersion => "missing_version",
+            Self::SyncOutOfOrder => "sync_out_of_order",
             Self::TooManyProblems => "too_many_problems",
         }
+    }
+
+    /// The fixed sentence a reader sees with this rule: what to change. Only
+    /// rules a reader can break have one.
+    pub fn reader_hint(self) -> Option<&'static str> {
+        crate::hints::reader_hint(self)
     }
 }
 

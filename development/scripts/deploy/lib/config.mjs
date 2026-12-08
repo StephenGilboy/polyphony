@@ -1,0 +1,153 @@
+#!/usr/bin/env node
+// Each deploy job's credentials (INFRA-0004; D-47, D-150, D-170, D-171): the
+// GitHub Environment secret names a job holds, and how they map, per root,
+// onto the names the infra scripts read (TF_VAR_*, AWS_*, CLOUDFLARE_API_TOKEN).
+// A root's command gets only its own root's credential: every other secret
+// name of the job is removed from its environment. TF_VAR_host and
+// TF_VAR_production_host are never set, and a preset one is dropped (the
+// infra scripts read the hosts from POLYPHONY_<ENV>_HOST; PLAT-0006).
+// Refusals name variables, never values.
+//
+// Usage: config.mjs names <job>             the names the job reads, one a line
+//        config.mjs secret-names <job>      the secrets among them (to mask)
+//        config.mjs check <job>             exit 1 naming what is missing
+//        config.mjs exec <job> <root> -- <command> [args...]
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { resolve } from "node:path";
+import { DEPLOY_CONFIG_VARS, readDeployConfig } from "../../../../edge/packages/testkit/src/environments.ts";
+
+const RW = (p = "") => ({ key: `${p}TF_STATE_R2_ACCESS_KEY_ID`, secret: `${p}TF_STATE_R2_SECRET_ACCESS_KEY`, pass: `${p}TF_STATE_PASSPHRASE` });
+const RO = (p = "") => ({ key: `${p}TF_STATE_R2_READONLY_ACCESS_KEY_ID`, secret: `${p}TF_STATE_R2_READONLY_SECRET_ACCESS_KEY`, pass: `${p}TF_STATE_PASSPHRASE` });
+const ACCESS_EMAILS = ["TF_VAR_access_owner_emails", "TF_VAR_access_alert_emails"];
+const HOSTS = ["POLYPHONY_STAGING_HOST", "POLYPHONY_STAGING_ZONE", "POLYPHONY_PRODUCTION_HOST", "POLYPHONY_PRODUCTION_ZONE"];
+// The Owner's identity values that are secrets (D-06), not passed to tofu.
+const IDENTITY_SECRETS = ["POLYPHONY_OWNER_EMAIL", "POLYPHONY_ACCESS_OWNER_IDENTITY"];
+
+/**
+ * token: the job's Cloudflare API token secret (none for staging-live);
+ * roots: each root's state credential and passphrase secret names;
+ * ids: whether the job holds the account and zone ids; extra: other secrets;
+ * vars: environment variables (and identity secrets) the job needs;
+ * deployConfig: the job deploys Workers, so the full D-104 config must read.
+ */
+export const JOBS = {
+  staging: { token: "CLOUDFLARE_API_TOKEN", roots: { staging: RW() }, ids: true, extra: ACCESS_EMAILS, vars: [...DEPLOY_CONFIG_VARS], deployConfig: true },
+  "staging-live": { token: null, roots: { staging: RO() }, ids: false, extra: [], vars: ["POLYPHONY_STAGING_HOST"] },
+  "production-plan": { token: "CLOUDFLARE_API_TOKEN_READONLY_PRODUCTION", roots: { production: RO(), shared: RO("SHARED_") }, ids: true, extra: [], vars: HOSTS },
+  // Production's Owner TOTP secret and backup codes: random, made by the
+  // bootstrap and shown once (D-170), kept here for the deploy to put into
+  // the Worker that signs the Owner in (FU-270).
+  production: { token: "CLOUDFLARE_API_TOKEN", roots: { production: RW(), shared: RW("SHARED_") }, ids: true, extra: ["POLYPHONY_OWNER_TOTP_SECRET", "POLYPHONY_OWNER_BACKUP_CODES"], vars: [...DEPLOY_CONFIG_VARS], deployConfig: true },
+  drift: {
+    token: "CLOUDFLARE_API_TOKEN_READONLY",
+    roots: { staging: RO("STAGING_"), production: RO("PRODUCTION_"), shared: RO("SHARED_") },
+    ids: true,
+    extra: [...ACCESS_EMAILS, "GH_SETTINGS_READ_TOKEN"],
+    vars: HOSTS,
+  },
+};
+
+/** The secret names a job holds (never passed on to a root's command except as mapped). */
+export function secretNames(job) {
+  const spec = JOBS[job];
+  if (!spec) throw new Error(`unknown job: ${job}`);
+  const out = new Set(["AWS_ENDPOINT_URL_S3", ...spec.extra]);
+  if (spec.token) out.add(spec.token);
+  if (spec.ids) out.add("CLOUDFLARE_ACCOUNT_ID").add("TF_VAR_zone_id");
+  for (const r of Object.values(spec.roots)) for (const n of Object.values(r)) out.add(n);
+  return [...out];
+}
+
+/** Every name the job reads: its secrets and its variables. */
+export function requiredNames(job) {
+  return [...new Set([...secretNames(job), ...JOBS[job].vars])];
+}
+
+const set = (env, n) => typeof env[n] === "string" && env[n].trim() !== "";
+
+/** The names the job reads that env lacks. */
+export function missingFor(job, env) {
+  return requiredNames(job).filter((n) => !set(env, n));
+}
+
+/** The environment a root's command runs with, or a refusal naming variables. */
+export function rootEnv(job, root, env) {
+  const spec = JOBS[job];
+  if (!spec) return { ok: false, reason: `unknown job: ${job}` };
+  const r = spec.roots[root];
+  if (!r) return { ok: false, reason: `the ${job} job holds no credential for the ${root} root` };
+  const missing = missingFor(job, env);
+  if (missing.length) return { ok: false, reason: `refusing to run: ${missing.join(", ")} not set (the ${job} environment's secrets and variables)` };
+  const out = { ...env };
+  for (const n of [...secretNames(job), ...IDENTITY_SECRETS, "TF_VAR_host", "TF_VAR_production_host", "CLOUDFLARE_API_TOKEN", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "TF_VAR_state_passphrase", "TF_VAR_account_id"]) delete out[n];
+  out.TF_VAR_state_passphrase = env[r.pass];
+  out.AWS_ACCESS_KEY_ID = env[r.key];
+  out.AWS_SECRET_ACCESS_KEY = env[r.secret];
+  out.AWS_ENDPOINT_URL_S3 = env.AWS_ENDPOINT_URL_S3;
+  if (spec.token) out.CLOUDFLARE_API_TOKEN = env[spec.token];
+  if (spec.ids) {
+    out.TF_VAR_account_id = env.CLOUDFLARE_ACCOUNT_ID;
+    if (root !== "shared") out.TF_VAR_zone_id = env.TF_VAR_zone_id;
+  }
+  if (root === "staging") for (const n of ACCESS_EMAILS) if (set(env, n)) out[n] = env[n];
+  return { ok: true, env: out };
+}
+
+/** The whole check a job's script runs first: names, then the D-104 config. */
+export function checkJob(job, env) {
+  if (!JOBS[job]) return [`unknown job: ${job}`];
+  const missing = missingFor(job, env);
+  if (missing.length) return [`refusing to run: ${missing.join(", ")} not set (the ${job} environment's secrets and variables)`];
+  if (JOBS[job].deployConfig) {
+    const c = readDeployConfig(env);
+    if (!c.ok) return [`refusing to run: the deploy config (D-104) doesn't read: ${c.reason}`];
+  }
+  return [];
+}
+
+function main(argv) {
+  const [cmd, job, ...rest] = argv;
+  try {
+    if (cmd === "names") {
+      for (const n of requiredNames(job)) console.log(n);
+      return 0;
+    }
+    if (cmd === "secret-names") {
+      for (const n of secretNames(job)) console.log(n);
+      for (const n of IDENTITY_SECRETS) if (JOBS[job].vars.includes(n)) console.log(n);
+      return 0;
+    }
+    if (cmd === "check") {
+      const p = checkJob(job, process.env);
+      for (const x of p) console.error(`deploy: ${x}`);
+      return p.length ? 1 : 0;
+    }
+    if (cmd === "exec") {
+      const [root, dashes, command, ...args] = rest;
+      if (dashes !== "--" || !command) return usage();
+      const r = rootEnv(job, root, process.env);
+      if (!r.ok) {
+        console.error(`deploy: ${r.reason}`);
+        return 1;
+      }
+      const res = spawnSync(command, args, { env: r.env, stdio: "inherit" });
+      if (res.error) {
+        console.error(`deploy: could not run ${command}: ${res.error.code ?? res.error.message}`);
+        return 1;
+      }
+      return res.status ?? 1;
+    }
+  } catch (e) {
+    console.error(`deploy: ${e.message}`);
+    return 1;
+  }
+  return usage();
+}
+
+function usage() {
+  console.error("usage: config.mjs names|secret-names|check <job> | exec <job> <root> -- <command> [args...]");
+  return 2;
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) process.exit(main(process.argv.slice(2)));

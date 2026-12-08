@@ -1,0 +1,70 @@
+# The weekly drift check (INFRA-0004; D-47, D-172, FU-131): every root's
+# plan with read-only credentials must show no change, and the repo's
+# settings must match development/scripts/repo-settings/settings.json. Main
+# only, in the drift environment, which holds only read-only credentials.
+name: drift
+
+on:
+  schedule:
+    - cron: '17 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  infra:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: drift
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - run: development/scripts/deploy/setup.sh
+      - env:
+          CLOUDFLARE_API_TOKEN_READONLY: ${{ secrets.CLOUDFLARE_API_TOKEN_READONLY }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          TF_VAR_zone_id: ${{ secrets.TF_VAR_zone_id }}
+          AWS_ENDPOINT_URL_S3: ${{ secrets.AWS_ENDPOINT_URL_S3 }}
+          STAGING_TF_STATE_R2_READONLY_ACCESS_KEY_ID: ${{ secrets.STAGING_TF_STATE_R2_READONLY_ACCESS_KEY_ID }}
+          STAGING_TF_STATE_R2_READONLY_SECRET_ACCESS_KEY: ${{ secrets.STAGING_TF_STATE_R2_READONLY_SECRET_ACCESS_KEY }}
+          STAGING_TF_STATE_PASSPHRASE: ${{ secrets.STAGING_TF_STATE_PASSPHRASE }}
+          PRODUCTION_TF_STATE_R2_READONLY_ACCESS_KEY_ID: ${{ secrets.PRODUCTION_TF_STATE_R2_READONLY_ACCESS_KEY_ID }}
+          PRODUCTION_TF_STATE_R2_READONLY_SECRET_ACCESS_KEY: ${{ secrets.PRODUCTION_TF_STATE_R2_READONLY_SECRET_ACCESS_KEY }}
+          PRODUCTION_TF_STATE_PASSPHRASE: ${{ secrets.PRODUCTION_TF_STATE_PASSPHRASE }}
+          SHARED_TF_STATE_R2_READONLY_ACCESS_KEY_ID: ${{ secrets.SHARED_TF_STATE_R2_READONLY_ACCESS_KEY_ID }}
+          SHARED_TF_STATE_R2_READONLY_SECRET_ACCESS_KEY: ${{ secrets.SHARED_TF_STATE_R2_READONLY_SECRET_ACCESS_KEY }}
+          SHARED_TF_STATE_PASSPHRASE: ${{ secrets.SHARED_TF_STATE_PASSPHRASE }}
+          TF_VAR_access_owner_emails: ${{ secrets.TF_VAR_access_owner_emails }}
+          TF_VAR_access_alert_emails: ${{ secrets.TF_VAR_access_alert_emails }}
+          GH_SETTINGS_READ_TOKEN: ${{ secrets.GH_SETTINGS_READ_TOKEN }}
+          POLYPHONY_STAGING_HOST: ${{ vars.POLYPHONY_STAGING_HOST }}
+          POLYPHONY_STAGING_ZONE: ${{ vars.POLYPHONY_STAGING_ZONE }}
+          POLYPHONY_PRODUCTION_HOST: ${{ vars.POLYPHONY_PRODUCTION_HOST }}
+          POLYPHONY_PRODUCTION_ZONE: ${{ vars.POLYPHONY_PRODUCTION_ZONE }}
+        run: development/scripts/deploy/drift.sh
+
+  settings:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: drift
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - env:
+          GH_SETTINGS_READ_TOKEN: ${{ secrets.GH_SETTINGS_READ_TOKEN }}
+          POLYPHONY_REPO_OWNER: ${{ github.repository_owner }}
+          POLYPHONY_AGENT_LOGIN: ${{ vars.POLYPHONY_AGENT_LOGIN }}
+        run: development/scripts/repo-settings/drift.sh

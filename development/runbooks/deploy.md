@@ -1,0 +1,51 @@
+# Runbook: deploying
+
+Nobody deploys by hand (D-47). Every push to `main` runs `.github/workflows/deploy.yml`:
+
+| Job | Environment | Holds | Does |
+| --- | --- | --- | --- |
+| `staging` | `staging` | staging's deploy token and read-write state credential | applies staging's infrastructure; deploys every Worker tagged with the commit |
+| `staging-live` | `staging-live` | staging's read-only state credential and passphrase only | reads CI's Access pair from state (D-150); derives staging's TOTP secret (D-170); runs the live-check hook |
+| `production-plan` | `production-plan` | read-only production and shared credentials (D-171) | checks `drift.yml` is enabled; plans shared and production; posts the summary and digest |
+| `production` | `production` | production's write credentials, behind Stephen's approval | refuses an older commit or one without a passing `staging-live`; re-plans and refuses a changed digest; applies shared, then production; deploys the same commit; smoke checks |
+
+Every environment allows only `main`. Only `production` has a reviewer: Stephen, with admin bypass off and prevent self-review on (D-172). The weekly `drift.yml` plans every root read-only and compares the repo settings with `development/scripts/repo-settings/settings.json`.
+
+## Before the first deploy
+
+1. Run the bootstrap (`bootstrap.md`).
+2. FU-132's live lines, on the first approved run, recorded in a results PR:
+   - each root's plan reports no changes against the account once applied, and a second apply changes nothing and says so;
+   - staging's state credential is refused on production's and shared's buckets (the bootstrap's fence check also proves this);
+   - R2 locking holds under two writers;
+   - the shared root imports the three state buckets;
+   - the zone-facts data sources return what `zone-facts.mjs` reads;
+   - prevent self-review refuses Stephen's approval of a run he started himself, and the agent account is refused an approval;
+   - `drift.yml` passes when run by hand (`workflow_dispatch`).
+3. FU-153: run the OQ-14 probe kit after the first staging apply.
+
+## Approving production
+
+The run stops at `production`. Open the run's summary: the `production-plan` job lists every change for shared and production (addresses and actions, never values) and a digest. Approve only if the changes are what you expect. On approval, `production` re-plans; if the plan's digest differs from the one shown (someone changed the account in between), it refuses, applies nothing, and asks for a re-run: re-run the workflow and review the new plan. A plan that differs only by refresh (drift the plan doesn't change) keeps the same digest.
+
+## A refused promotion
+
+`production` refuses a commit without a passing `staging-live` run, or one older than the newest commit that passed. Let the newest run go through instead; one concurrency group means production never runs twice at once, and a waiting run isn't cancelled.
+
+"Passed" is read from the Actions API, never from deployments: the `staging-live` job's conclusion (its latest attempt) must be `success` in a `deploy.yml` run triggered by a `push` to `main` for that exact commit. The run must be `.github/workflows/deploy.yml` by workflow id and path, its `head_branch` must be `main`, `main` must be the repo's default branch, and the run must be in this repo. Deployment records and their statuses are ignored: any workflow with `deployments: write`, including one the agent account pushes on a branch before any PR exists, can create them as `github-actions[bot]`, but nobody can write a job's result. A branch's runs carry that branch's name, and a commit's push runs use that commit's own `deploy.yml`, so a pass can only come from `main`'s workflow. The `production` job has `actions: read` for this.
+
+A `workflow_dispatch` run's own `staging-live` doesn't count; the commit needs a passing `staging-live` in its push run. If that job failed for a reason that has gone (a flaky check), re-run it in the push run, then start a fresh run as below.
+
+## A run Stephen started himself
+
+Prevent self-review stops Stephen approving a run he started (a direct push, a merge he made, or a re-run he clicked). The agent account then starts a fresh run on `main` with `workflow_dispatch` (Actions write), which Stephen can approve. Agents never approve.
+
+## Nothing changed
+
+A run whose plans have no changes and whose Workers are already tagged with the commit changes nothing and says so (`staging: nothing changed`; each Worker "already tagged ...; skipped"). With no Workers under `edge/workers/`, the deploy applies infrastructure only and says "nothing to deploy". Production skips every Worker on `development/scripts/deploy/staging-only.json` (FU-330; Echo, which serves only local and staging) and says so; the list must name only Workers that exist, or the deploy stops.
+
+Both staging and production skip every Worker on `development/scripts/deploy/held.json` and say so (`<worker>: held (FU-360); not deployed to <env>`). A held Worker is one whose storage or secrets don't exist yet: Fugue, until FU-360 provisions its D1 database and R2 bucket, fills its database ids and delivers its secrets. The list must name only Workers that exist and none on the staging-only list, or the deploy stops. The story that provisions a held Worker takes it off the list.
+
+## Expiring tokens
+
+The four API tokens expire (the bootstrap sets the expiry). Before they do, run `bootstrap.sh --rotate <token name>`. The Access service tokens have their own expiry guard (`staging-access.md`). `GH_SETTINGS_READ_TOKEN` and the agent token are Stephen's: renew them in GitHub and re-run the bootstrap with the new value.

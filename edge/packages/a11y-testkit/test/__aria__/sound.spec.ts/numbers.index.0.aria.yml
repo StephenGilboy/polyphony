@@ -1,0 +1,16 @@
+- link "Skip to content":
+  - /url: "#main"
+- banner:
+  - paragraph: Fixture
+  - navigation "Main":
+    - list:
+      - listitem:
+        - link "Home":
+          - /url: /
+- main:
+  - heading "Step 12 of 20" [level=1]
+  - paragraph: Twelve of twenty steps are done.
+  - paragraph:
+    - button "Next step"
+- contentinfo:
+  - paragraph: Fixture footer.

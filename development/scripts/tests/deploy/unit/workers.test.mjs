@@ -1,0 +1,198 @@
+// INFRA-0004 (D-47, FU-105): Workers deploy through the guard, tagged with the
+// commit, skipped when already live, with generated secrets put once.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, mkdirSync, writeFileSync, existsSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { boundNameProblems, componentsFor, deployWorkers, listComponents, liveTagFrom, repoComponentsFor } from "../../../deploy/lib/workers.mjs";
+import { readManifest } from "../../../deploy/lib/generated.mjs";
+
+const SHA = "a".repeat(40);
+const OLD = "b".repeat(40);
+const SENTINEL_PASS = "sentinel-pass-3b7c";
+
+function fakes({ tags = {}, secrets = {} } = {}) {
+  const calls = [];
+  const files = [];
+  const guard = (component, args) => {
+    calls.push([component, ...args]);
+    const i = args.indexOf("bulk");
+    if (i >= 0) files.push(JSON.parse(readFileSync(args[i + 1], "utf8")));
+    if (args[0] === "secret" && args[1] === "list") return { status: 0, stdout: JSON.stringify((secrets[component] ?? []).map((name) => ({ name, type: "secret_text" }))) };
+    return { status: 0, stdout: "" };
+  };
+  const api = { liveTag: async (script) => (Object.hasOwn(tags, script) ? tags[script] : null) };
+  return { calls, files, guard, api };
+}
+
+const manifest = readManifest({ workers: { fermata: [{ name: "SUBJECT_PEPPER", kind: "random32" }] } });
+const empty = readManifest({ workers: {} });
+
+test("given no Workers, the deploy deploys nothing and says so", async () => {
+  const f = fakes();
+  const r = await deployWorkers({ components: [], env: "staging", sha: SHA, ...f, manifest: empty, passphrase: undefined });
+  assert.deepEqual(r.deployed, []);
+  assert.deepEqual(f.calls, []);
+  assert.match(r.lines.join("\n"), /no Workers under edge\/workers\/: nothing to deploy/);
+});
+
+test("given a Worker whose live version carries this commit and no missing secret, it is skipped without a wrangler call that changes anything", async () => {
+  const f = fakes({ tags: { "polyphony-echo-staging": SHA } });
+  const r = await deployWorkers({ components: ["echo"], env: "staging", sha: SHA, ...f, manifest: empty });
+  assert.deepEqual(r.skipped, ["echo"]);
+  assert.deepEqual(r.deployed, []);
+  assert.ok(f.calls.every((c) => c[1] === "secret" && c[2] === "list"), JSON.stringify(f.calls));
+  assert.match(r.lines.join("\n"), /echo: live version already tagged/);
+});
+
+test("given an older live tag or an untagged live version, the Worker is deployed with --env and --tag", async () => {
+  const f = fakes({ tags: { "polyphony-echo-staging": OLD, "polyphony-tonic-staging": "" } });
+  const r = await deployWorkers({ components: ["echo", "tonic"], env: "staging", sha: SHA, ...f, manifest: empty });
+  assert.deepEqual(r.deployed, ["echo", "tonic"]);
+  const deploys = f.calls.filter((c) => c[1] === "deploy");
+  assert.equal(deploys.length, 2);
+  for (const d of deploys) {
+    assert.equal(d[d.indexOf("--env") + 1], "staging");
+    assert.equal(d[d.indexOf("--tag") + 1], SHA);
+  }
+});
+
+test("given a first deploy, generated secrets are put once through secret bulk, then the tagged code is deployed again so the live version carries the tag", async () => {
+  const f = fakes({ tags: {} });
+  const r = await deployWorkers({ components: ["fermata"], env: "staging", sha: SHA, ...f, manifest });
+  const verbs = f.calls.map((c) => c.slice(1, 3).join(" "));
+  assert.deepEqual(verbs, ["deploy --env", "secret bulk", "deploy --env"]);
+  assert.deepEqual(Object.keys(f.files[0]), ["SUBJECT_PEPPER"]);
+  assert.deepEqual(r.deployed, ["fermata"]);
+  for (const [, , , file] of f.calls.filter((c) => c[2] === "bulk")) assert.equal(existsSync(file), false, "the secrets file is removed");
+  assert.ok(!r.lines.join("\n").includes(f.files[0].SUBJECT_PEPPER), "a generated value never reaches the log");
+});
+
+test("given a second run with the secrets present and the tag live, nothing changes", async () => {
+  const f = fakes({ tags: { "polyphony-fermata-staging": SHA }, secrets: { fermata: ["SUBJECT_PEPPER"] } });
+  const r = await deployWorkers({ components: ["fermata"], env: "staging", sha: SHA, ...f, manifest });
+  assert.deepEqual(r.deployed, []);
+  assert.deepEqual(r.skipped, ["fermata"]);
+});
+
+test("given a failing wrangler call, the deploy fails and stops", async () => {
+  const f = fakes();
+  const guard = (c, args) => (args[0] === "deploy" ? { status: 1, stdout: "" } : f.guard(c, args));
+  await assert.rejects(deployWorkers({ components: ["echo", "tonic"], env: "staging", sha: SHA, guard, api: f.api, manifest: empty }), /echo: wrangler deploy failed/);
+});
+
+test("given a manifest problem (a derived kind in production), the deploy refuses before any wrangler write", async () => {
+  const f = fakes();
+  const m = readManifest({ workers: { fermata: [{ name: "OWNER_TOTP_SECRET", kind: "derived-totp" }] } });
+  await assert.rejects(deployWorkers({ components: ["fermata"], env: "production", sha: SHA, ...f, manifest: m, passphrase: SENTINEL_PASS }), /staging only/);
+  assert.ok(f.calls.every((c) => c[1] === "secret" && c[2] === "list"));
+});
+
+test("given Cloudflare's deployment and version answers, the live tag is the tag of the version at 100%", () => {
+  const deployments = { result: { deployments: [{ versions: [{ version_id: "v2", percentage: 100 }] }, { versions: [{ version_id: "v1", percentage: 100 }] }] } };
+  assert.equal(liveTagFrom(deployments, (id) => ({ result: { metadata: { annotations: { "workers/tag": id === "v2" ? SHA : OLD } } } })), SHA);
+  assert.equal(liveTagFrom({ result: { deployments: [{ versions: [{ version_id: "v2", percentage: 50 }, { version_id: "v1", percentage: 50 }] }] } }, () => ({})), "", "a split deployment counts as untagged");
+  assert.equal(liveTagFrom(deployments, () => ({ result: { metadata: {} } })), "");
+});
+
+test("security (FU-105): given a bound KV, D1 or R2 resource whose real name isn't polyphony-...-<env>, it is a problem", async () => {
+  const config = {
+    kv_namespaces: [{ binding: "K", id: "kv1" }, { binding: "K2", id: "kv2" }],
+    d1_databases: [{ binding: "D", database_name: "polyphony-fermata-staging", database_id: "d1" }],
+    r2_buckets: [{ binding: "R", bucket_name: "polyphony-fugue-production" }],
+  };
+  const api = { kvTitle: async (id) => (id === "kv1" ? "polyphony-fermata-staging" : "other-thing"), d1Name: async () => "polyphony-fermata-production" };
+  const p = await boundNameProblems({ config, env: "staging", api });
+  assert.equal(p.length, 3, p.join("\n"));
+  assert.match(p.join("\n"), /kv2/);
+  assert.match(p.join("\n"), /d1/);
+  assert.match(p.join("\n"), /polyphony-fugue-production/);
+});
+
+test("given edge/workers, the components are the directories holding a wrangler.jsonc, sorted", () => {
+  const d = mkdtempSync(join(tmpdir(), "workers-"));
+  for (const c of ["tonic", "echo", "notes"]) mkdirSync(join(d, c));
+  writeFileSync(join(d, "tonic", "wrangler.jsonc"), "{}");
+  writeFileSync(join(d, "echo", "wrangler.jsonc"), "{}");
+  assert.deepEqual(listComponents(d), ["echo", "tonic"]);
+  assert.deepEqual(listComponents(join(d, "missing")), []);
+});
+
+// FU-330: staging-only Workers (Echo) never reach production.
+test("given a staging-only Worker, staging gets every Worker and production skips it", () => {
+  const all = ["cadence", "motif-echo"];
+  const list = { workers: ["motif-echo"] };
+  const none = { workers: [] };
+  assert.deepEqual(componentsFor("staging", all, list, none), { components: all, stagingOnly: [], held: [] });
+  assert.deepEqual(componentsFor("production", all, list, none), { components: ["cadence"], stagingOnly: ["motif-echo"], held: [] });
+});
+
+test("security: given a staging-only name that isn't a Worker, or a malformed list, it refuses", () => {
+  const none = { workers: [] };
+  assert.throws(() => componentsFor("production", ["motif-echo"], { workers: ["motif-ehco"] }, none), /not a Worker under edge\/workers\/: motif-ehco/);
+  assert.throws(() => componentsFor("staging", ["motif-echo"], { workers: ["motif-ehco"] }, none), /motif-ehco/);
+  assert.throws(() => componentsFor("production", ["motif-echo"], {}, none), /expected/);
+  assert.throws(() => componentsFor("production", ["motif-echo"], { workers: [1] }, none), /expected/);
+});
+
+test("given the repo, Echo deploys to staging and never to production (FU-330)", () => {
+  const repo = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../..");
+  assert.ok(repoComponentsFor(repo, "staging").components.includes("motif-echo"));
+  const prod = repoComponentsFor(repo, "production");
+  assert.ok(!prod.components.includes("motif-echo"));
+  assert.ok(prod.stagingOnly.includes("motif-echo"));
+});
+
+// FUG-0003: held Workers (Fugue, until FU-360 provisions it) reach neither environment.
+test("given a held Worker, staging and production both skip it and say so", () => {
+  const all = ["cadence", "motif-echo", "motif-fugue"];
+  const list = { workers: ["motif-echo"] };
+  const held = { workers: ["motif-fugue"] };
+  assert.deepEqual(componentsFor("staging", all, list, held), { components: ["cadence", "motif-echo"], stagingOnly: [], held: ["motif-fugue"] });
+  assert.deepEqual(componentsFor("production", all, list, held), { components: ["cadence"], stagingOnly: ["motif-echo"], held: ["motif-fugue"] });
+});
+
+test("security: given a held name that isn't a Worker, a malformed held list, or a name on both lists, it refuses", () => {
+  const all = ["motif-echo", "motif-fugue"];
+  const list = { workers: ["motif-echo"] };
+  for (const env of ["staging", "production"]) {
+    assert.throws(() => componentsFor(env, all, list, { workers: ["motif-fuge"] }), /held\.json: not a Worker under edge\/workers\/: motif-fuge/);
+    assert.throws(() => componentsFor(env, all, list, {}), /held\.json: expected/);
+    // A caller that forgets the held list is refused, never treated as holding nothing.
+    assert.throws(() => componentsFor(env, all, list), /held\.json: expected/);
+    assert.throws(() => componentsFor(env, all, list, { workers: "motif-fugue" }), /held\.json: expected/);
+    assert.throws(() => componentsFor(env, all, list, { workers: ["motif-echo"] }), /both name: motif-echo/);
+  }
+});
+
+test("given the repo, Fugue is held back from staging and production, so the deploy, with-workers-dev and the production probe never include it", () => {
+  const repo = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../..");
+  for (const env of ["staging", "production"]) {
+    const r = repoComponentsFor(repo, env);
+    assert.ok(!r.components.includes("motif-fugue"), env);
+    assert.deepEqual(r.held, ["motif-fugue"], env);
+  }
+  // Production with only Echo (staging-only) and Fugue (held) has no components.
+  assert.deepEqual(repoComponentsFor(repo, "production").components, []);
+});
+
+test("given a held Worker, deployWorkers names it before the other lines and never calls wrangler for it", async () => {
+  const f = fakes();
+  const r = await deployWorkers({ components: [], stagingOnly: ["motif-echo"], held: ["motif-fugue"], env: "production", sha: SHA, guard: f.guard, api: f.api, manifest: empty });
+  assert.deepEqual(f.calls, []);
+  assert.deepEqual(r.lines, [
+    "motif-fugue: held (FU-360); not deployed to production",
+    "motif-echo: staging-only (FU-330); not deployed to production",
+    "no other Workers: nothing to deploy to production",
+  ]);
+});
+
+test("given only staging-only Workers, production deploys nothing, calls nothing and names what it skipped", async () => {
+  const f = fakes();
+  const r = await deployWorkers({ components: [], stagingOnly: ["motif-echo"], env: "production", sha: SHA, guard: f.guard, api: f.api, manifest: empty });
+  assert.deepEqual(r.deployed, []);
+  assert.deepEqual(f.calls, []);
+  assert.deepEqual(r.lines, ["motif-echo: staging-only (FU-330); not deployed to production", "no other Workers: nothing to deploy to production"]);
+});

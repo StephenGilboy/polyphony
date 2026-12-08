@@ -1,12 +1,18 @@
-//! Fugue's pure core for the Owner's words: Blocks, the Markdown subset,
-//! Posts, Notes, the Post index and the public frame. See GLOSSARY.md
-//! (Publishing).
+//! Fugue's pure core: the Owner's words (Blocks, the Markdown subset, Posts,
+//! Notes, the Post index and the public frame) and readers' words
+//! (Responses, the Disposition rule, featuring, limits, Reactions, Votes,
+//! the Feed and retention). See GLOSSARY.md (Publishing).
 //!
 //! Nothing reaches a reader except through the checked Block tree. Every
 //! function is pure: no IO, no clock, no randomness (D-03, D-30). The Note
 //! length and the public frame are config passed in (D-06, D-104); the code
-//! names no Owner and no licence. Readers' words (Responses, moderation,
-//! Reactions, Votes, the Feed) are FUG-0013's, in this crate.
+//! names no Owner and no licence. Every threshold, cap, window and the drop
+//! set for readers' words is config too; keys and the time are arguments.
+//!
+//! A stranger's words can change at most their own Response's Disposition
+//! between Held and Collected, and reach another reader only through
+//! [`feature`] (B15, B16). Reader refusals carry a fixed hint and never echo
+//! what the reader wrote (D-118).
 //!
 //! # Ways in
 //!
@@ -42,34 +48,95 @@ mod config;
 mod content;
 mod digest;
 mod error;
+mod featured;
+mod feed;
 mod fold;
+mod hints;
 mod ids;
 mod index;
 mod json;
+mod keyed;
 pub mod limits;
 mod markdown;
+mod moderation;
 pub mod net;
 mod note;
 mod post;
 mod public;
+mod rate;
+mod reader_text;
+mod response;
+mod retention;
+mod search;
+mod sender;
+mod signed;
+mod tally;
 mod text;
 mod url;
 
 pub use block::{Block, Choice};
-pub use config::{FugueConfig, Licence, NotesConfig, PublicFrame, check_config};
+pub use config::{
+    FeedConfig, FloodConfig, FugueConfig, Licence, LimitsConfig, ModerationConfig, NotesConfig,
+    ProtectedName, PublicFrame, ReadersConfig, RetentionConfig, check_config,
+};
 pub use error::{FugueError, Rule};
+pub use featured::{
+    A_READER, FeaturedName, FeaturedResponse, LINK_REMOVED, READERS_WORDS_LABEL, ReadersWords,
+    feature,
+};
+pub use feed::{
+    FeedCandidate, FeedCursorKey, FeedCursorKeys, FeedEntry, FeedItem, ItemId, Page, PageQuery,
+    Seq, SeqRange, feed_append, feed_candidates, next_page, read_cursor,
+};
 pub use fold::fold;
 pub use ids::{
-    ChoiceId, CodeLanguage, ContentHash, Environment, PollId, PostSlug, PromptId, Revision, TagId,
-    Timestamp,
+    ChatSession, ChoiceId, CodeLanguage, ContentHash, Day, Environment, Generation, IpHash, PollId,
+    PostSlug, PromptId, ResponseKind, Revision, TagId, Timestamp, UnixSeconds,
 };
-pub use index::{IndexEntry, PostIndex, accept_post_index, accept_post_version};
+pub use index::{
+    IndexEntry, PostIndex, PreviousEntry, PushToFeed, UnpublishedEntry, accept_post_index,
+    accept_post_version, index_entry, next_index_generation, unpublish_entry,
+};
 pub use markdown::{Inline, Node, TextBlock, parse_text, to_subset_markdown};
+pub use moderation::{
+    DROP_FLOOR, Decision, Disposition, DropSet, FloodState, FloodStep, Gate, ModelsAllowed,
+    ModerationFacts, Reason, SafetyCode, SafetyOutcome, SorterOutcome, SorterOutput, SorterSchema,
+    SorterSummary, before_models, check_safety, check_sorter, decide, flood_step, moderate,
+};
 pub use note::{Note, check_note};
 pub use post::{Post, check_post};
 pub use public::{
-    NOT_FOUND_MESSAGE, NotFound, PublicAnswer, PublicNote, PublicPost, not_found, public_note,
-    public_post,
+    ACKNOWLEDGEMENT_MESSAGE, Acknowledgement, FeaturedList, HOW_TO_ANSWER, LatestItem, LatestPage,
+    NOT_FOUND_MESSAGE, NotFound, PostAnswers, PublicAnswer, PublicNote, PublicPost,
+    acknowledgement, featured, latest_page, not_found, public_note, public_post,
+};
+pub use rate::{
+    INBOX_FULL_MESSAGE, LimitAnswer, SLOW_DOWN_MESSAGE, SenderCounts, check_response_limits,
+    check_tally_limits,
+};
+pub use reader_text::{
+    DisplayName, ReaderText, contains_legacy_entity, contains_link_like, name_skeleton,
+};
+pub use response::{
+    DuplicateKey, DuplicateKeyKey, FeatureConsent, Response, check_response, duplicate_key,
+};
+pub use retention::{
+    Retention, RetentionFacts, drop_count_expired, duplicate_key_expired, retention,
+};
+pub use search::{
+    NoteRow, NoteState, SearchHit, SearchItem, SearchMatch, SearchPage, SearchSync,
+    note_search_row, note_search_sync, note_search_text, post_search_text, search_page,
+    search_sync, search_words, shown_note,
+};
+pub use sender::{Confirmation, IpKey, Sender, SenderKey, SenderKind, ip_key, sender_key};
+pub use signed::{
+    INDEX_ENVELOPE_TAG, IndexVerifyingKeys, MAX_SIGNED_INDEX_BYTES, SignedIndexParts,
+    accept_signed_post_index, assemble, index_at_least, signing_input, split_signed_index,
+    verify_signed_index,
+};
+pub use tally::{
+    Change, Reaction, Tallies, Vote, check_reaction, check_vote, poll_tallies, reaction_tallies,
+    set, tally,
 };
 pub use text::{
     Attribution, ChoiceLabel, CodeText, FrameText, LicenceName, PlainText, Question, Summary, Title,

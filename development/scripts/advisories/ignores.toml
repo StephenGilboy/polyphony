@@ -1,0 +1,19 @@
+# Advisories the gate sets aside (PLAT-0007, D-185). The only place an
+# advisory can be ignored; code-owned, so every entry is reviewed.
+#
+# One [[ignore]] table per advisory, with exactly these keys:
+#   id        RUSTSEC-YYYY-NNNN (ecosystem "cargo") or GHSA-xxxx-xxxx-xxxx ("npm")
+#   ecosystem "cargo" or "npm"
+#   reason    why it doesn't apply here (not empty)
+#   added     the date the entry was added (a TOML date, YYYY-MM-DD)
+#   expires   at most 90 days after `added`
+#
+# An expired entry fails the gate even if the advisory still applies, and so
+# does an entry that matches no advisory. Example (not active):
+#
+# [[ignore]]
+# id = "RUSTSEC-2026-0000"
+# ecosystem = "cargo"
+# reason = "only reachable through a feature we don't enable"
+# added = 2026-12-07
+# expires = 2027-01-15

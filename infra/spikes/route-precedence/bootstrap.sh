@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# One-time credential setup for the CI run (INFRA-0001), for Stephen to run
-# on his own machine. Idempotent. Without --yes it only prints the plan.
+# One-time credential setup for the CI run (INFRA-0001), for the Owner to run
+# on their own machine. Idempotent. Without --yes it only prints the plan.
 #
-# Usage: bootstrap.sh [ZONE] [--repo OWNER/REPO] [--no-reviewer] [--yes]
+# Usage: bootstrap.sh ZONE [--repo OWNER/REPO] [--no-reviewer] [--yes]
 #        bootstrap.sh --remove [--repo OWNER/REPO] [--yes]
-#   ZONE defaults to stephengilboy.com; the repo defaults to this clone's origin.
+#   ZONE is required for setup (no default: D-104); the repo defaults to
+#   this clone's origin.
 #   --no-reviewer  for a private repository on a plan without required
 #                  reviewers: runs start when the spike merges to main, so the
 #                  merge is the approval. Rerun without it once the repo is public.
@@ -16,8 +17,8 @@
 set -euo pipefail
 source "$(dirname "$0")/lib/common.sh"
 
-usage() { sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
-mode=setup zone=stephengilboy.com repo='' yes=false reviewer=true
+usage() { sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+mode=setup zone='' repo='' yes=false reviewer=true
 while [[ $# -gt 0 ]]; do
   case $1 in
     --remove) mode=remove ;;
@@ -29,6 +30,10 @@ while [[ $# -gt 0 ]]; do
   esac
   shift
 done
+if [[ $mode == setup && -z $zone ]]; then
+  echo "error: ZONE is required (the Cloudflare zone the spike runs in; there is no default)" >&2
+  exit 2
+fi
 if [[ -z $repo ]]; then
   repo=$(git -C "$spike_dir" remote get-url origin | sed -E 's#^(git@github\.com:|https://github\.com/)##; s#\.git$##')
 fi

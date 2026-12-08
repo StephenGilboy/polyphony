@@ -43,3 +43,21 @@ codegen-units = 1
 # of the file); panics never happen and nothing reads the names.
 [profile.release.package.counterpoint-wasm]
 strip = "symbols"
+
+# fugue-wasm ships without its symbol names too (FUG-0002), for the same reason.
+[profile.release.package.fugue-wasm]
+strip = "symbols"
+
+# `cargo test` only (PLAT-0008): the three crypto dependencies optimised, so
+# Counterpoint's claims tests run in seconds, not a minute. Workspace crates
+# and every other dependency build exactly as the dev profile says, debug
+# assertions and overflow checks included; the gate refuses any other key
+# here, "*", a workspace member, a .cargo/config profile or CARGO_PROFILE_*.
+[profile.test.package.curve25519-dalek]
+opt-level = 2
+
+[profile.test.package.ed25519-dalek]
+opt-level = 2
+
+[profile.test.package.sha2]
+opt-level = 2
