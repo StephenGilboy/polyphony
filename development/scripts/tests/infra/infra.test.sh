@@ -882,7 +882,7 @@ given_the_committed_roots_then_no_tfvars_or_root_names_a_host() {
     hits="$(grep -nE '^[[:space:]]*(host|production_host)[[:space:]]*=' "$ROOT"/infra/roots/*/terraform.tfvars || true)"
     [[ -z "$hits" ]] || fail "tfvars set a host: $hits"
     then_ "no root file or tfvars holds a DNS name, and the host variables have no default"
-    hits="$(grep -nEi '"[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}"' "$ROOT"/infra/roots/*/*.tf "$ROOT"/infra/roots/*/terraform.tfvars | grep -vE 'registry\.opentofu\.org|cloudflare/cloudflare|hashicorp/' || true)"
+    hits="$(grep -nEi '"[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}"' "$ROOT"/infra/roots/*/*.tf "$ROOT"/infra/roots/*/terraform.tfvars | grep -vE '\.tfstate"' || true)"
     [[ -z "$hits" ]] || fail "a root names a host: $hits"
     node --input-type=module -e '
       import { readFileSync } from "node:fs";
