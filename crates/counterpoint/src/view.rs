@@ -682,8 +682,10 @@ struct RawPermissions {
 ///    `form-action 'none'` (all required), and optionally `script-src` and
 ///    `style-src`, each `'none'` or `'sha256-..'` sources. Nothing else.
 /// 8. After the prologue, in any letter case and anywhere (comments
-///    included): any `http-equiv`, any `integrity`, or a `<script` not
-///    followed directly by `>`. So no external script, whatever its hash.
+///    included): any `http-equiv`, any `integrity`, any `srcdoc` (its
+///    value is decoded once, so encoded markup there would pass the other
+///    matches), or a `<script` not followed directly by `>`. So no external
+///    script, whatever its hash.
 /// 9. A View digest other than the one `manifest` pins:
 ///    `ViewDigestMismatch`, naming the view, never a digest.
 ///
@@ -785,6 +787,11 @@ fn check_html(html: &str) -> Result<(), CounterpointError> {
     }
     if lower.contains("integrity") {
         return Err(invalid("integrity attribute"));
+    }
+    // `srcdoc`'s value is decoded once by the browser, so entity-encoded
+    // markup there would slip past the text matches here.
+    if lower.contains("srcdoc") {
+        return Err(invalid("srcdoc attribute"));
     }
     if lower
         .match_indices("<script")

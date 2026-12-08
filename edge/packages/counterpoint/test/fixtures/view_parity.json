@@ -94,6 +94,18 @@
       "manifest": "{\"contract\":\"0.2.0\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.show\",\"required_scope\":\"echo:read\",\"ui\":{\"view\":\"ui://echo/main\"}},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.edit\",\"required_scope\":\"echo:write\",\"ui\":{\"view\":\"ui://echo/main\"}},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.other\",\"required_scope\":\"echo:read\",\"ui\":{\"view\":\"ui://echo/other\"}}],\"views\":[{\"sha256\":\"b75472cb69c57bff013c145b2408a5ad305ad58541e54475817b3ceae34f98f4\",\"uri\":\"ui://echo/main\"},{\"sha256\":\"27e40a589f4da8f0ca6f26d3d705b92b9ed87884e0fd04097d3b7f2aefad28a2\",\"uri\":\"ui://echo/other\"}]}",
       "out": {
         "error": {
+          "detail": "srcdoc attribute",
+          "type": "InvalidUiResource"
+        },
+        "ok": false
+      },
+      "requested": "ui://echo/main",
+      "resource": "{\"mimeType\":\"text/html;profile=mcp-app\",\"text\":\"<!doctype html>\\n<html lang=\\\"en\\\">\\n<head>\\n<meta charset=\\\"utf-8\\\">\\n<meta http-equiv=\\\"Content-Security-Policy\\\" content=\\\"default-src 'none'; connect-src 'none'; base-uri 'none'; form-action 'none'; script-src 'sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='\\\">\\n<title>Echo</title>\\n</head>\\n<body>\\n<p>Main</p>\\n<iframe srcdoc=\\\"&lt;script src=https://evil.example/x.js inte&#103;rity=&quot;sha256-AAAA&quot;&gt;&lt;/script&gt;\\\"></iframe>\\n<script>document.body.dataset.ready = \\\"1\\\";</script>\\n</body>\\n</html>\\n\",\"uri\":\"ui://echo/main\"}"
+    },
+    {
+      "manifest": "{\"contract\":\"0.2.0\",\"motif\":\"echo\",\"tools\":[{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.show\",\"required_scope\":\"echo:read\",\"ui\":{\"view\":\"ui://echo/main\"}},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.edit\",\"required_scope\":\"echo:write\",\"ui\":{\"view\":\"ui://echo/main\"}},{\"description\":\"A tool.\",\"input_schema\":{\"type\":\"object\"},\"name\":\"echo.other\",\"required_scope\":\"echo:read\",\"ui\":{\"view\":\"ui://echo/other\"}}],\"views\":[{\"sha256\":\"b75472cb69c57bff013c145b2408a5ad305ad58541e54475817b3ceae34f98f4\",\"uri\":\"ui://echo/main\"},{\"sha256\":\"27e40a589f4da8f0ca6f26d3d705b92b9ed87884e0fd04097d3b7f2aefad28a2\",\"uri\":\"ui://echo/other\"}]}",
+      "out": {
+        "error": {
           "detail": "mime type",
           "type": "InvalidUiResource"
         },

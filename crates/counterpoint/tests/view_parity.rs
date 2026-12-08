@@ -97,6 +97,7 @@ mod view_parity {
             (resource("ui://echo/main", &html("Main").replace("connect-src 'none'", "connect-src *")).to_string(), m.clone(), "ui://echo/main"),
             (resource("ui://echo/main", &html("Main\u{202e}")).to_string(), m.clone(), "ui://echo/main"),
             (resource("ui://echo/main", &html("Main").replace("<script>", "<script src=x>")).to_string(), m.clone(), "ui://echo/main"),
+            (resource("ui://echo/main", &html("Main").replace("<p>Main</p>", "<p>Main</p>\n<iframe srcdoc=\"&lt;script src=https://evil.example/x.js inte&#103;rity=&quot;sha256-AAAA&quot;&gt;&lt;/script&gt;\"></iframe>")).to_string(), m.clone(), "ui://echo/main"),
             (
                 json!({"uri": "ui://echo/main", "mimeType": "text/html", "text": html("Main")}).to_string(),
                 m.clone(),
