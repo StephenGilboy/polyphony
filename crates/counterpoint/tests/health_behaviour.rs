@@ -345,6 +345,33 @@ mod acceptance {
         assert_eq!(h.state(), MotifState::Online);
     }
 
+    // A slow probe adds nothing toward closing: after slow probes, one fewer
+    // fast probe than close_after_successes leaves the Motif Degraded, and
+    // a slow probe between fast ones starts the count again.
+    #[test]
+    fn given_slow_probes_when_fast_probes_follow_then_only_the_fast_ones_count_toward_closing() {
+        let p = policy();
+        let close = p.close_after_successes();
+        assert!(close >= 2, "the test needs a closing threshold of at least two");
+        let fast = |n: u32| vec![accepted(1_999); n as usize];
+
+        let h = fold_all(&health_in(MotifState::Degraded), &[accepted(2_000), accepted(4_999)]);
+        assert_eq!((h.state(), h.successes()), (MotifState::Degraded, 0));
+        let h = fold_all(&h, &fast(close - 1));
+        assert_eq!(h.state(), MotifState::Degraded);
+        assert_eq!(h.successes(), close - 1);
+        let h = fold_all(&h, &fast(1));
+        assert_eq!(h.state(), MotifState::Online);
+
+        let mut events = fast(close - 1);
+        events.push(accepted(2_000));
+        events.extend(fast(close - 1));
+        let h = fold_all(&health_in(MotifState::Degraded), &events);
+        assert_eq!(h.state(), MotifState::Degraded);
+        assert_eq!(h.reason(), Reason::ProbeSlow);
+        assert_eq!(h.successes(), close - 1);
+    }
+
     #[test]
     fn given_an_accepted_probe_at_or_over_the_timeout_when_folded_then_it_counts_as_a_timeout() {
         let h = health_in(MotifState::Online);
