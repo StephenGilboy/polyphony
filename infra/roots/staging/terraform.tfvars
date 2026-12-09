@@ -1,5 +1,7 @@
 environment = "staging"
-storage     = {}
+storage = {
+  tonic = { kv = true }
+}
 
 # Access service tokens (INFRA-0005). Edited by
 # development/scripts/infra/access-rotate.sh through a PR, never by hand.

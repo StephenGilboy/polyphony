@@ -1,2 +1,4 @@
 environment = "production"
-storage     = {}
+storage = {
+  tonic = { kv = true }
+}
