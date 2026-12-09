@@ -167,14 +167,16 @@ test("security: given a held name that isn't a Worker, a malformed held list, or
   }
 });
 
-test("given the repo, Fugue is held back from staging and production, so the deploy, with-workers-dev and the production probe never include it", () => {
+test("given the repo, Fugue and Tonic are held back from staging and production, so the deploy, with-workers-dev and the production probe never include them", () => {
   const repo = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../..");
   for (const env of ["staging", "production"]) {
     const r = repoComponentsFor(repo, env);
     assert.ok(!r.components.includes("motif-fugue"), env);
-    assert.deepEqual(r.held, ["motif-fugue"], env);
+    // TON-0002: Tonic is held until FU-401 delivers its KV namespace and configuration.
+    assert.ok(!r.components.includes("motif-tonic"), env);
+    assert.deepEqual(r.held, ["motif-fugue", "motif-tonic"], env);
   }
-  // Production with only Echo (staging-only) and Fugue (held) has no components.
+  // Production with only Echo (staging-only), Fugue and Tonic (held) has no components.
   assert.deepEqual(repoComponentsFor(repo, "production").components, []);
 });
 

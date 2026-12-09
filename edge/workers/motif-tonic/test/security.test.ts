@@ -350,8 +350,8 @@ describe("security: given a version signature replayed as a pointer signature or
 });
 
 describe("security: given a publish key set holding a small-order or non-canonical key, or a private member", () => {
-  const identity = base64url(Uint8Array.from([1, ...new Array<number>(31).fill(0)]));
-  const nonCanonical = base64url(Uint8Array.from([0xed, ...new Array<number>(30).fill(0xff), 0x7f]));
+  const identity = base64url(Uint8Array.from([1, ...Array.from({ length: 31 }, () => 0)]));
+  const nonCanonical = base64url(Uint8Array.from([0xed, ...Array.from({ length: 30 }, () => 0xff), 0x7f]));
   it.each<[string, string]>([
     ["a small-order key (the identity point)", jwks({ kid: "weak-1", x: identity }, { kid: PUBLISH_KEY.kid, x: PUBLISH_KEY.jwk.x })],
     ["a non-canonical key", jwks({ kid: "weak-2", x: nonCanonical }, { kid: PUBLISH_KEY.kid, x: PUBLISH_KEY.jwk.x })],

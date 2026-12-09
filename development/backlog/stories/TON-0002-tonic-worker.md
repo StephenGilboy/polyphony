@@ -16,6 +16,7 @@ paths:
   - development/scripts/edge/README.md
   - development/scripts/tests/gate/gate.test.sh
   - development/scripts/deploy/held.json
+  - development/scripts/tests/deploy/unit/workers.test.mjs
   - edge/pnpm-lock.yaml
   - GLOSSARY.md
   - development/backlog/followups.md
