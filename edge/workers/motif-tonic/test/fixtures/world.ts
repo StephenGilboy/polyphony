@@ -47,7 +47,7 @@ export const VALID_ARGS: Readonly<Record<string, Record<string, unknown>>> = { "
 
 /** The valid arguments for `tool`. */
 export function argsFor(tool: string): Record<string, unknown> {
-  return { ...(VALID_ARGS[tool] ?? {}) };
+  return { ...VALID_ARGS[tool] };
 }
 
 /** Claims for Tonic with `tonic:read`, issued now. */

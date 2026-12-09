@@ -67,7 +67,7 @@ export const VALID_ARGS: Readonly<Record<string, Record<string, unknown>>> = { "
 
 /** The valid arguments for `tool` (an empty object for every Tool but tonic.search). */
 export function argsFor(tool: string): Record<string, unknown> {
-  return { ...(VALID_ARGS[tool] ?? {}) };
+  return { ...VALID_ARGS[tool] };
 }
 
 /** A fresh, editable copy of TON-0004's search sample: an invented person whose Elixir appears in two roles, one project and one skill group. */
