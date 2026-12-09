@@ -22,8 +22,8 @@ export function tokenHash(n: number): string {
   return n.toString(16).padStart(64, "0");
 }
 
-export const CLIENT = Object.freeze({ id: "client-fixture-1", name: "Fixture Client" });
-export const OTHER_CLIENT = Object.freeze({ id: "client-fixture-2", name: "Other Fixture Client" });
+export const CLIENT: { readonly id: string; readonly name: string } = Object.freeze({ id: "client-fixture-1", name: "Fixture Client" });
+export const OTHER_CLIENT: { readonly id: string; readonly name: string } = Object.freeze({ id: "client-fixture-2", name: "Other Fixture Client" });
 export const SCOPES = "public";
 
 /** D1's clock, read the way the triggers read it. */

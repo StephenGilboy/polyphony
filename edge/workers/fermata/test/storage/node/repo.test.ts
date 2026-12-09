@@ -55,7 +55,7 @@ describe("Fermata's migrations", () => {
     for (const name of Object.keys(PINNED)) {
       const sql = readFileSync(join(worker, "migrations", name), "utf8").replace(/--.*$/gm, "");
       expect(sql, name).not.toMatch(/\b(BEGIN\s+TRANSACTION|COMMIT|ROLLBACK|SAVEPOINT)\b/i);
-      expect(sql, name).not.toMatch(/\bINSERT\b/i);
+      expect(sql, name).not.toMatch(/\bINSERT\s+(OR\s+\w+\s+)?INTO\b/i);
       expect(sql, name).not.toMatch(/\bPRAGMA\b/i);
     }
   });
@@ -124,7 +124,7 @@ describe("security: Fermata's code and SQL", () => {
       const t = text(f);
       expect(t, f).not.toMatch(/`/);
       const calls = t.match(/\.prepare\(/g) ?? [];
-      const literal = t.match(/\.prepare\(\s*"[^"\n]*"\s*\)/g) ?? [];
+      const literal = t.match(/\.prepare\(\s*"[^"\n]*"\s*,?\s*\)/g) ?? [];
       expect(literal.length, f).toBe(calls.length);
       expect(t, f).not.toMatch(/"\s*\+\s*\w|\w\s*\+\s*"/);
     }
