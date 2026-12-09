@@ -35,7 +35,7 @@ jobs:
         with:
           node-version-file: .node-version
           package-manager-cache: false
-      - run: development/scripts/deploy/setup.sh
+      - run: development/scripts/deploy/setup.sh --workers
       - env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -47,6 +47,7 @@ jobs:
           TF_VAR_access_owner_emails: ${{ secrets.TF_VAR_access_owner_emails }}
           TF_VAR_access_alert_emails: ${{ secrets.TF_VAR_access_alert_emails }}
           POLYPHONY_OWNER_EMAIL: ${{ secrets.POLYPHONY_OWNER_EMAIL }}
+          POLYPHONY_SUBJECT_PEPPER: ${{ secrets.POLYPHONY_SUBJECT_PEPPER }}
           POLYPHONY_ACCESS_OWNER_IDENTITY: ${{ secrets.POLYPHONY_ACCESS_OWNER_IDENTITY }}
           POLYPHONY_STAGING_HOST: ${{ vars.POLYPHONY_STAGING_HOST }}
           POLYPHONY_STAGING_ZONE: ${{ vars.POLYPHONY_STAGING_ZONE }}
@@ -151,7 +152,7 @@ jobs:
         with:
           node-version-file: .node-version
           package-manager-cache: false
-      - run: development/scripts/deploy/setup.sh
+      - run: development/scripts/deploy/setup.sh --workers
       - env:
           EXPECTED_DIGEST: ${{ needs.production-plan.outputs.digest }}
           GITHUB_TOKEN: ${{ github.token }}
@@ -168,6 +169,7 @@ jobs:
           POLYPHONY_OWNER_TOTP_SECRET: ${{ secrets.POLYPHONY_OWNER_TOTP_SECRET }}
           POLYPHONY_OWNER_BACKUP_CODES: ${{ secrets.POLYPHONY_OWNER_BACKUP_CODES }}
           POLYPHONY_OWNER_EMAIL: ${{ secrets.POLYPHONY_OWNER_EMAIL }}
+          POLYPHONY_SUBJECT_PEPPER: ${{ secrets.POLYPHONY_SUBJECT_PEPPER }}
           POLYPHONY_ACCESS_OWNER_IDENTITY: ${{ secrets.POLYPHONY_ACCESS_OWNER_IDENTITY }}
           POLYPHONY_STAGING_HOST: ${{ vars.POLYPHONY_STAGING_HOST }}
           POLYPHONY_STAGING_ZONE: ${{ vars.POLYPHONY_STAGING_ZONE }}

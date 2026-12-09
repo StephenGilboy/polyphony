@@ -22,6 +22,7 @@ import { ghApi } from "./github.mjs";
 import { cfApi } from "./cf-api.mjs";
 import { boundNameProblems, deployWorkers, repoComponentsFor } from "./workers.mjs";
 import { deriveStagingTotpSecret, readManifest } from "./generated.mjs";
+import { childEnv } from "./config.mjs";
 import { readJsonc } from "../../environments/lib/jsonc.mjs";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../../..");
@@ -34,16 +35,20 @@ const mask = (v) => {
 const gh = () => ghApi({ token: process.env.GITHUB_TOKEN, repo: process.env.GITHUB_REPOSITORY });
 
 // The guard's environment: the job's, without the state credentials and
-// passphrases (wrangler needs only the token, the account id and D-104's config).
+// passphrases (wrangler needs only the token, the account id and D-104's config),
+// and without the held-back secrets (the Subject pepper, production's Owner
+// TOTP secret and backup codes; INFRA-0006): a Worker gets those only through
+// the 0600 bulk file.
 function guardEnv() {
-  const env = { ...process.env };
+  const env = childEnv(process.env);
   for (const k of Object.keys(env)) if (/^(TF_|AWS_|SHARED_|STAGING_|PRODUCTION_|GH_SETTINGS)/.test(k) || k === "GITHUB_TOKEN") delete env[k];
   return env;
 }
 
 function runWith(extra, argv) {
   if (argv[0] !== "--" || !argv[1]) throw new Error("expected -- <command...>");
-  const r = spawnSync(argv[1], argv.slice(2), { env: { ...process.env, ...extra }, stdio: "inherit" });
+  // The live hook and anything it starts never get the held-back secrets.
+  const r = spawnSync(argv[1], argv.slice(2), { env: { ...childEnv(process.env), ...extra }, stdio: "inherit" });
   return r.status ?? 1;
 }
 
@@ -104,7 +109,9 @@ const commands = {
       if (!cfg.ok) return [`wrangler.jsonc doesn't read (line ${cfg.line})`];
       return boundNameProblems({ config: cfg.value?.env?.[env] ?? {}, env, api });
     };
-    const r = await deployWorkers({ components, env, sha, guard, api, manifest, passphrase, checkNames, stagingOnly, held });
+    // Read here, in this process, for a subject-pepper row; never in genv.
+    const subjectPepper = process.env.POLYPHONY_SUBJECT_PEPPER;
+    const r = await deployWorkers({ components, env, sha, guard, api, manifest, passphrase, subjectPepper, checkNames, stagingOnly, held });
     for (const l of r.lines) console.log(`workers: ${l}`);
     writeFileSync(resultFile, JSON.stringify({ deployed: r.deployed, skipped: r.skipped }));
     return 0;

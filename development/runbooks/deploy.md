@@ -46,6 +46,32 @@ A run whose plans have no changes and whose Workers are already tagged with the 
 
 Both staging and production skip every Worker on `development/scripts/deploy/held.json` and say so (`<worker>: held (FU-360); not deployed to <env>`). A held Worker is one whose storage or secrets don't exist yet: Fugue, until FU-360 provisions its D1 database and R2 bucket, fills its database ids and delivers its secrets. The list must name only Workers that exist and none on the staging-only list, or the deploy stops. The story that provisions a held Worker takes it off the list.
 
+## The Owner check and the Subject pepper
+
+The `staging` and `production` jobs hold the environment's Subject pepper (`POLYPHONY_SUBJECT_PEPPER`, made by the bootstrap, D-206) and refuse to run unless it, the stored `POLYPHONY_OWNER_EMAIL` and `POLYPHONY_OWNER_SUBJECT_ID` agree (`refusing to run: POLYPHONY_SUBJECT_PEPPER, POLYPHONY_OWNER_EMAIL and POLYPHONY_OWNER_SUBJECT_ID don't agree`). The check runs before any infrastructure is applied or Worker deployed, and names the variables, never their values. It also refuses a pepper that isn't 32 bytes of unpadded base64url and an email that isn't in its normalised form, rather than repairing either. If it refuses: someone changed the secret, the variable or the email. Don't edit the variable to match; find out which changed. Before Fermata has run, re-running the bootstrap after deleting both the pepper and the variable is safe (`bootstrap.md`, "A half-made environment"); after, it is a re-key (FU-368).
+
+Which processes in those two deploy steps see the pepper:
+
+| Process | Sees it |
+| --- | --- |
+| `staging.sh` / `production.sh` and `common.sh` (bash, repo code), and the system tools they start (`mkdir`, `mktemp`, `chmod`, `rm`) | yes (the step's `env:`) |
+| `node config.mjs secret-names` and `check` (repo code; no npm module): masks it first, then runs the Owner check | yes |
+| `node config.mjs exec <job> <root> -- …`: the parent | yes |
+| … its child (`infra-plan.sh`, `infra-apply.sh`, `show-json.sh`, tofu and its provider, `cli.mjs digest`) | no: every job secret is removed |
+| `node cli.mjs may-promote` (production; GitHub's API in-process, no child) | yes |
+| `node cli.mjs workers <env>`: the parent, which reads it for a `subject-pepper` row | yes |
+| … the wrangler guard, `pnpm exec wrangler`, esbuild and everything they load | no (held back; a Worker gets it only through the 0600 bulk file, removed at once) |
+| `node cli.mjs with-workers-dev -- …`: the parent (production) | yes |
+| … the live hook and everything it starts | no (held back) |
+| `node -p` reading `workers.json` in `staging.sh` (Node's own one-line evaluation; loads no module) | yes |
+| checkout, setup-node and `setup.sh`, the job's other steps | no: the secret is set only on the deploy step |
+
+Production's Owner TOTP secret and backup codes are held back from the same children.
+
+## Building the Workers' WASM
+
+Echo imports Counterpoint (`@polyphony/counterpoint`), whose WASM glue is git-ignored and built only by the gate. So the `staging` and `production` jobs prepare their runner with `setup.sh --workers` (INFRA-0006): after the pinned tools and edge's locked install, it installs the pinned Rust toolchain (`rust-toolchain.toml`), fetches the locked crates and runs the gate's own step, `check.sh --only edge-wasm` (Counterpoint's and Fugue's WASM, with the checksum-pinned `wasm-bindgen`). That step holds no secrets in any job, so no build script sees one. The other jobs (`staging-live`, `production-plan`, drift) bundle nothing and build no WASM. A failure here stops the job before any secret is read: read the build's output, fix it on `main`, and let the next push deploy.
+
 ## Expiring tokens
 
 The four API tokens expire (the bootstrap sets the expiry). Before they do, run `bootstrap.sh --rotate <token name>`. The Access service tokens have their own expiry guard (`staging-access.md`). `GH_SETTINGS_READ_TOKEN` and the agent token are Stephen's: renew them in GitHub and re-run the bootstrap with the new value.

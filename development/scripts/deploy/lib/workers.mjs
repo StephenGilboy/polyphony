@@ -104,7 +104,7 @@ function call(guard, component, args, what) {
  * lines (held first). Returns { deployed, skipped, lines }; throws on any
  * failure or problem.
  */
-export async function deployWorkers({ components, env, sha, guard, api, manifest, passphrase, checkNames, stagingOnly = [], held = [] }) {
+export async function deployWorkers({ components, env, sha, guard, api, manifest, passphrase, subjectPepper, checkNames, stagingOnly = [], held = [] }) {
   const lines = [
     ...held.map((c) => `${c}: held (FU-360); not deployed to ${env}`),
     ...stagingOnly.map((c) => `${c}: staging-only (FU-330); not deployed to ${env}`),
@@ -123,7 +123,7 @@ export async function deployWorkers({ components, env, sha, guard, api, manifest
       existing[c] = JSON.parse(r.stdout || "[]").map((s) => s.name);
     }
   }
-  const plan = planGenerated({ manifest, env, existing, passphrase });
+  const plan = planGenerated({ manifest, env, existing, passphrase, subjectPepper });
   if (plan.problems.length) throw new Error(`generated secrets: ${plan.problems.join("; ")}`);
   if (checkNames) {
     const problems = [];
