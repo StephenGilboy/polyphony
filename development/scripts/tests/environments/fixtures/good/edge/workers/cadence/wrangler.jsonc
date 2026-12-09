@@ -21,7 +21,12 @@
         { "pattern": "{{host}}/mcp*", "zone_name": "{{zone}}" },
         { "pattern": "{{host}}/.well-known/oauth-protected-resource/mcp*", "zone_name": "{{zone}}" }
       ],
-      "vars": { "POLYPHONY_ENVIRONMENT": "staging" },
+      "vars": {
+        "POLYPHONY_ENVIRONMENT": "staging",
+        "CADENCE_ISSUER": "{{mcp-url}}",
+        "ACCESS_TEAM_DOMAIN": "{{access-team-domain}}",
+        "ACCESS_AUD": "{{access-aud}}"
+      },
       "kv_namespaces": [{ "binding": "REGISTRY", "id": "0000000000000000000000000000b001" }],
       "d1_databases": [
         { "binding": "DB", "database_name": "polyphony-cadence-staging", "database_id": "00000000-0000-4000-8000-00000000b001" }
@@ -37,7 +42,7 @@
         { "pattern": "{{host}}/mcp*", "zone_name": "{{zone}}" },
         { "pattern": "{{host}}/.well-known/oauth-protected-resource/mcp*", "zone_name": "{{zone}}" }
       ],
-      "vars": { "POLYPHONY_ENVIRONMENT": "production" },
+      "vars": { "POLYPHONY_ENVIRONMENT": "production", "CADENCE_ISSUER": "{{mcp-url}}" },
       "kv_namespaces": [{ "binding": "REGISTRY", "id": "0000000000000000000000000000c001" }],
       "d1_databases": [
         { "binding": "DB", "database_name": "polyphony-cadence-production", "database_id": "00000000-0000-4000-8000-00000000c001" }

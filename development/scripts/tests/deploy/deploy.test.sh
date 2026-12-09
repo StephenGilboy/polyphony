@@ -73,6 +73,8 @@ job_env() {
     : >"$GITHUB_STEP_SUMMARY"
     printf '[%s]\n' "$PAGE_RULES" >"$STUB_API"
     for r in staging production shared; do plan_json "$STUB_DIR/$r.plan.json" "$r"; done
+    access_outputs
+    unset FAKE_PNPM_SECRETS FAKE_PNPM_CONFIGS
 }
 
 # plan_json <file> <root> [resource_changes-json] [resource_drift-json]: a plan
@@ -155,8 +157,11 @@ run() { "$@" 2>&1; }
 
 # A fake pnpm on PATH for the wrangler guard (which runs `pnpm exec wrangler`
 # from edge/): it appends its working directory and argv, one call per line,
-# to $FAKE_PNPM_LOG, and answers `secret list` with no secrets. The deploy
-# scenarios run against the repo's real edge/workers/ (MOT-0001's Echo).
+# to $FAKE_PNPM_LOG, and answers `secret list` with $FAKE_PNPM_SECRETS (a
+# JSON list; default none). With $FAKE_PNPM_CONFIGS set, it appends the
+# config the guard generated for each call (worker name, then the JSON) to
+# that file. The deploy scenarios run against the repo's real edge/workers/
+# (MOT-0001's Echo, CAD-0002's Cadence).
 FAKEBIN="$ROOT/target/deploy-test-bin.$RUN_ID"
 mkdir -p "$FAKEBIN"
 trap 'rm -rf "$SCRATCH" "$FAKEBIN"' EXIT
@@ -164,7 +169,11 @@ cat >"$FAKEBIN/pnpm" <<'SH'
 #!/usr/bin/env bash
 printf 'cwd=%s argv=%s\n' "$PWD" "$*" >>"$FAKE_PNPM_LOG"
 [[ -n "${FAKE_PNPM_ENV:-}" ]] && env >>"$FAKE_PNPM_ENV"
-[[ " $* " == *" secret list "* ]] && printf '[]\n'
+[[ " $* " == *" secret list "* ]] && printf '%s\n' "${FAKE_PNPM_SECRETS:-[]}"
+if [[ -n "${FAKE_PNPM_CONFIGS:-}" ]]; then
+    args=("$@")
+    for i in "${!args[@]}"; do [[ "${args[$i]}" == --config ]] && { cat "${args[$((i + 1))]}"; printf '\n'; } >>"$FAKE_PNPM_CONFIGS"; done
+fi
 # `secret bulk <file>`: when asked, keep the file's path, mode and contents
 # (in the scratch dir only, never printed) so a scenario can check them.
 if [[ " $* " == *" secret bulk "* && -n "${FAKE_PNPM_BULK:-}" ]]; then
@@ -183,10 +192,31 @@ use_fake_pnpm() {
 # Echo's staging Worker on the stub API: absent (404, the first deploy) or
 # live with a version tagged <sha>.
 CF_SCRIPTS='/accounts/[^/]+/workers/scripts'
-echo_absent() { printf '{"url":"%s/polyphony-motif-echo-staging/deployments$","status":404,"body":{"success":false}}' "$CF_SCRIPTS"; }
-echo_live() {
-    printf '{"url":"%s/polyphony-motif-echo-staging/deployments$","body":{"success":true,"result":{"deployments":[{"versions":[{"version_id":"v-echo","percentage":100}]}]}}},
-      {"url":"%s/polyphony-motif-echo-staging/versions/v-echo$","body":{"success":true,"result":{"metadata":{"annotations":{"workers/tag":"%s"}}}}}' "$CF_SCRIPTS" "$CF_SCRIPTS" "$1"
+# The staging Workers the repo deploys (Motifs first, CAD-0002).
+STAGING_WORKERS=(motif-echo cadence)
+# workers_absent: none of them is on staging yet.
+workers_absent() {
+    local c out=""
+    for c in "${STAGING_WORKERS[@]}"; do
+        out+="${out:+,}$(printf '{"url":"%s/polyphony-%s-staging/deployments$","status":404,"body":{"success":false}}' "$CF_SCRIPTS" "$c")"
+    done
+    printf '%s' "$out"
+}
+# workers_live <tag>: each is live on staging with that tag.
+workers_live() {
+    local c out=""
+    for c in "${STAGING_WORKERS[@]}"; do
+        out+="${out:+,}$(printf '{"url":"%s/polyphony-%s-staging/deployments$","body":{"success":true,"result":{"deployments":[{"versions":[{"version_id":"v-%s","percentage":100}]}]}}},
+      {"url":"%s/polyphony-%s-staging/versions/v-%s$","body":{"success":true,"result":{"metadata":{"annotations":{"workers/tag":"%s"}}}}}' "$CF_SCRIPTS" "$c" "$c" "$CF_SCRIPTS" "$c" "$c" "$1")"
+    done
+    printf '%s' "$out"
+}
+# Staging's Access facts as `tofu output -json` gives them (CAD-0002): fixture
+# values, checked for like sentinels where they must be masked.
+ACCESS_TEAM="https://fixture-$RUN_ID.cloudflareaccess.com"
+ACCESS_AUD="aud$RUN_ID$(printf '0%.0s' {1..40})"
+access_outputs() {
+    printf '{"access_team_domain":{"sensitive":false,"value":"%s"},"access_aud":{"sensitive":false,"value":"%s"}}' "$ACCESS_TEAM" "$ACCESS_AUD" >"$STUB_DIR/output.json"
 }
 
 # repo_without_workers: a copy of this working tree without edge/workers/ and
@@ -451,7 +481,7 @@ security_given_the_staging_and_production_deploys_then_wrangler_and_the_live_hoo
     job_env staging
     use_fake_pnpm
     export FAKE_PNPM_ENV="$SCRATCH/pnpm.env" POLYPHONY_OWNER_TOTP_SECRET="$SENTINEL-totp" POLYPHONY_OWNER_BACKUP_CODES="$SENTINEL-codes"
-    api "[$(echo_absent),$PAGE_RULES]"
+    api "[$(workers_absent),$PAGE_RULES]"
     when "staging.sh deploys Echo through the guard"
     out="$(run "$DEPLOY/staging.sh")" || { show "$out"; fail "it failed"; }
     then_ "wrangler's environment holds none of the three, by name or by value"
@@ -466,7 +496,7 @@ security_given_the_staging_and_production_deploys_then_wrangler_and_the_live_hoo
     export FAKE_PNPM_ENV="$SCRATCH/pnpm-pepper.env" FAKE_PNPM_BULK="$SCRATCH/pnpm-bulk.log"
     : >"$FAKE_PNPM_ENV"
     : >"$FAKE_PNPM_BULK"
-    api "[$(echo_absent),$PAGE_RULES]"
+    api "[$(workers_absent),$PAGE_RULES]"
     when "staging.sh deploys Echo"
     out="$(run "$repo/development/scripts/deploy/staging.sh")" || { show "$out"; fail "it failed"; }
     then_ "the CLI hands the pepper to the Worker step: wrangler's secret bulk file held it, was mode 0600 and is gone"
@@ -492,6 +522,40 @@ security_given_the_staging_and_production_deploys_then_wrangler_and_the_live_hoo
     if grep -E '^(POLYPHONY_SUBJECT_PEPPER|POLYPHONY_OWNER_TOTP_SECRET|POLYPHONY_OWNER_BACKUP_CODES)=' "$envlog" >/dev/null; then fail "a held-back name reached the hook"; fi
     if grep -qF -e "$PEPPER" -e "$SENTINEL-POLYPHONY_OWNER_TOTP_SECRET" -e "$SENTINEL-POLYPHONY_OWNER_BACKUP_CODES" "$envlog"; then fail "a held-back value reached the hook"; fi
     grep -q '^CLOUDFLARE_API_TOKEN=' "$envlog" || fail "the hook lost the rest of the job's environment"
+    no_sentinel "$out"
+}
+
+security_given_staging_state_without_good_access_facts_when_the_staging_job_runs_then_no_worker_is_deployed() {
+    local out
+    for case in missing malformed; do
+        given "the staging job, where staging's state has $case Access facts"
+        job_env staging
+        use_fake_pnpm
+        api "[$(workers_absent),$PAGE_RULES]"
+        if [[ "$case" == missing ]]; then
+            printf '{"access_aud":{"sensitive":false,"value":"%s"}}' "$ACCESS_AUD" >"$STUB_DIR/output.json"
+        else
+            printf '{"access_team_domain":{"sensitive":false,"value":"http://%s"},"access_aud":{"sensitive":false,"value":"%s"}}' "$SENTINEL" "$ACCESS_AUD" >"$STUB_DIR/output.json"
+        fi
+        when "staging.sh runs"
+        if out="$(run "$DEPLOY/staging.sh")"; then show "$out"; fail "it passed"; fi
+        then_ "it stops after the apply, naming the output and never its value, and runs wrangler for no Worker (CAD-0002, fail closed)"
+        grep -q "staging's state has no well-formed access_team_domain output" <<<"$out" || { show "$out"; fail "not named"; }
+        [[ ! -s "$FAKE_PNPM_LOG" ]] || { show "$(cat "$FAKE_PNPM_LOG")"; fail "wrangler ran"; }
+        no_sentinel "$out"
+    done
+    given "the staging job's environment carrying its own Access facts"
+    job_env staging
+    use_fake_pnpm
+    export FAKE_PNPM_CONFIGS="$SCRATCH/pnpm-configs.log" POLYPHONY_ACCESS_TEAM_DOMAIN="https://planted.cloudflareaccess.com" POLYPHONY_ACCESS_AUD="planted"
+    : >"$FAKE_PNPM_CONFIGS"
+    api "[$(workers_absent),$PAGE_RULES]"
+    when "staging.sh runs"
+    out="$(run "$DEPLOY/staging.sh")" || { show "$out"; fail "it failed"; }
+    then_ "the guard fills Cadence's Access facts from staging's state only"
+    if grep -q planted "$FAKE_PNPM_CONFIGS"; then fail "a planted Access fact reached the deploy"; fi
+    grep -qF "$ACCESS_AUD" "$FAKE_PNPM_CONFIGS" || fail "staging's audience isn't in Cadence's config"
+    unset POLYPHONY_ACCESS_TEAM_DOMAIN POLYPHONY_ACCESS_AUD FAKE_PNPM_CONFIGS
     no_sentinel "$out"
 }
 
@@ -562,41 +626,83 @@ given_a_merge_to_main_when_the_staging_job_runs_then_it_applies_staging_and_says
     no_sentinel_in_files
 }
 
-given_echo_on_main_when_the_staging_job_runs_then_it_deploys_echo_through_the_guard_tagged_with_the_commit() {
+given_echo_and_cadence_on_main_when_the_staging_job_runs_then_it_deploys_echo_then_cadence_through_the_guard_tagged_with_the_commit() {
     local out
-    given "the repo's edge/workers/ (Echo, not yet on staging; Fugue, held) and a staging plan with a change"
+    given "the repo's edge/workers/ (Echo and Cadence, not yet on staging; Fugue, held) and a staging plan with a change"
     job_env staging
     use_fake_pnpm
-    api "[$(echo_absent),$PAGE_RULES]"
+    export FAKE_PNPM_BULK="$SCRATCH/pnpm-bulk.log" FAKE_PNPM_CONFIGS="$SCRATCH/pnpm-configs.log"
+    : >"$FAKE_PNPM_BULK"
+    : >"$FAKE_PNPM_CONFIGS"
+    api "[$(workers_absent),$PAGE_RULES]"
     when "staging.sh runs"
     out="$(run "$DEPLOY/staging.sh")" || { show "$out"; fail "it failed"; }
-    then_ "it applies staging, then deploys Echo once through the guard (pnpm from edge/, --env staging, tagged with this commit)"
+    then_ "it applies staging, reads staging's Access facts, then deploys Echo before Cadence through the guard (pnpm from edge/, --env staging, tagged with this commit)"
     grep -q '^apply root=staging' "$STUB_LOG" || fail "staging not applied"
-    [[ "$(grep -c . "$FAKE_PNPM_LOG")" == 1 ]] || { show "$(cat "$FAKE_PNPM_LOG")"; fail "expected one wrangler call"; }
+    [[ "$(grep '^apply \|^output ' "$STUB_LOG" | cut -d' ' -f1 | tr '\n' ' ')" == "apply output " ]] || { show "$(cat "$STUB_LOG")"; fail "the Access facts weren't read after the apply"; }
+    grep -q '^output root=staging api_token= ' "$STUB_LOG" || { show "$(cat "$STUB_LOG")"; fail "the Access facts were read with an API token"; }
     grep -Eq "^cwd=$ROOT/edge argv=exec wrangler deploy .*--env staging .*--tag $SHA_NEW" "$FAKE_PNPM_LOG" || { show "$(cat "$FAKE_PNPM_LOG")"; fail "not the guarded, tagged staging deploy"; }
-    grep -q "motif-echo: deployed ${SHA_NEW:0:12}" <<<"$out" || { show "$out"; fail "doesn't say so"; }
+    [[ "$(grep -o 'workers/[a-z-]*/wrangler.deploy' "$FAKE_PNPM_LOG" | uniq | tr '\n' ' ')" == "workers/motif-echo/wrangler.deploy workers/cadence/wrangler.deploy " ]] || { show "$(cat "$FAKE_PNPM_LOG")"; fail "not Echo first, then Cadence"; }
+    grep -q "motif-echo: deployed ${SHA_NEW:0:12}; generated CADENCE_VERIFYING_KEYS" <<<"$out" || { show "$out"; fail "Echo's line missing"; }
+    grep -q "cadence: deployed ${SHA_NEW:0:12}; generated CADENCE_SIGNING_KEY, CADENCE_VERIFYING_KEYS" <<<"$out" || { show "$out"; fail "Cadence's line missing"; }
+    then_ "Cadence holds the claims pair's private key, and Cadence and Echo get its key set under the same kid (FU-331)"
+    node -e '
+      const lines = require("fs").readFileSync(process.argv[1], "utf8").split("\n").filter((l) => l.startsWith("{"));
+      const files = lines.map((l) => JSON.parse(l));
+      const echo = files.find((f) => !f.CADENCE_SIGNING_KEY), cadence = files.find((f) => f.CADENCE_SIGNING_KEY);
+      const fail = (m) => { console.log("    " + m); process.exit(1); };
+      if (files.length !== 2 || !echo || !cadence) fail("expected one bulk file each");
+      const priv = JSON.parse(cadence.CADENCE_SIGNING_KEY);
+      const set = JSON.parse(cadence.CADENCE_VERIFYING_KEYS);
+      if (JSON.stringify(Object.keys(priv).sort()) !== JSON.stringify(["crv", "d", "kid", "kty", "x"])) fail("private key shape");
+      if (echo.CADENCE_VERIFYING_KEYS !== cadence.CADENCE_VERIFYING_KEYS) fail("Echo and Cadence got different key sets");
+      if (set.keys.length !== 1 || set.keys[0].kid !== priv.kid || set.keys[0].x !== priv.x || "d" in set.keys[0]) fail("the key set is not the pair'"'"'s public half under its kid");
+    ' "$FAKE_PNPM_BULK" || fail "the claims pair is not as Cadence and Echo read it"
+    then_ "the guard filled each issuer with staging's MCP URL, and Cadence's Access facts with staging's state's"
+    node -e '
+      const text = require("fs").readFileSync(process.argv[1], "utf8");
+      const configs = text.split(/\n(?=\{)/).filter((t) => t.trim()).map((t) => JSON.parse(t));
+      const fail = (m) => { console.log("    " + m); process.exit(1); };
+      const of = (name) => configs.filter((c) => c.env.staging.name === name).map((c) => c.env.staging.vars);
+      for (const name of ["polyphony-motif-echo-staging", "polyphony-cadence-staging"]) {
+        const vs = of(name);
+        if (vs.length === 0) fail("no config for " + name);
+        for (const v of vs) if (v.CADENCE_ISSUER !== "https://staging.example.net/mcp") fail(name + " issuer: " + v.CADENCE_ISSUER);
+      }
+      for (const v of of("polyphony-cadence-staging")) {
+        if (v.ACCESS_TEAM_DOMAIN !== process.argv[2] || v.ACCESS_AUD !== process.argv[3]) fail("Cadence'"'"'s Access facts are not staging'"'"'s");
+      }
+      if (text.includes("{{")) fail("a placeholder reached wrangler");
+    ' "$FAKE_PNPM_CONFIGS" "$ACCESS_TEAM" "$ACCESS_AUD" || fail "unexpected generated configs"
     then_ "it names Fugue as held and never calls wrangler or the Workers API for it (FUG-0003)"
     grep -q 'motif-fugue: held (FU-360); not deployed to staging' <<<"$out" || { show "$out"; fail "Fugue's held line missing"; }
     if grep -q 'motif-fugue' "$FAKE_PNPM_LOG"; then show "$(cat "$FAKE_PNPM_LOG")"; fail "wrangler ran for Fugue"; fi
     if grep -q 'motif-fugue' "$STUB_API_LOG"; then show "$(cat "$STUB_API_LOG")"; fail "the Workers API was read for Fugue"; fi
     grep -q 'staging: done' <<<"$out" || { show "$out"; fail "no done line"; }
+    then_ "the Access facts are masked before anything could print them, and appear nowhere else"
+    grep -qxF "::add-mask::$ACCESS_AUD" <<<"$out" || fail "the audience isn't masked"
+    grep -qxF "::add-mask::$ACCESS_TEAM" <<<"$out" || fail "the team domain isn't masked"
+    if grep -qF -e "$ACCESS_AUD" -e "$ACCESS_TEAM" < <(grep -v '^::add-mask::' <<<"$out"); then fail "an Access fact was printed"; fi
     no_sentinel "$out" "$(cat "$FAKE_PNPM_LOG")"
     no_sentinel_in_files
+    unset FAKE_PNPM_BULK FAKE_PNPM_CONFIGS
 }
 
 given_nothing_changed_when_the_staging_job_runs_then_it_changes_nothing_and_says_so() {
     local out
-    given "a staging plan with no changes and Echo live on staging with this commit's tag"
+    given "a staging plan with no changes, and Echo and Cadence live on staging with this commit's tag and their claim keys"
     job_env staging
     use_fake_pnpm
-    api "[$(echo_live "$SHA_NEW"),$PAGE_RULES]"
+    export FAKE_PNPM_SECRETS='[{"name":"CADENCE_SIGNING_KEY"},{"name":"CADENCE_VERIFYING_KEYS"}]'
+    api "[$(workers_live "$SHA_NEW"),$PAGE_RULES]"
     printf '0\n' >"$STUB_DIR/staging.plan.rc"
     plan_json "$STUB_DIR/staging.plan.json" staging "[]"
     when "staging.sh runs"
     out="$(run "$DEPLOY/staging.sh")" || { show "$out"; fail "it failed"; }
-    then_ "it skips Echo, deploys nothing and says nothing changed"
+    then_ "it skips Echo and Cadence, deploys nothing and says nothing changed"
     grep -q 'staging: nothing changed' <<<"$out" || { show "$out"; fail "doesn't say so"; }
     grep -q "motif-echo: live version already tagged ${SHA_NEW:0:12}; skipped" <<<"$out" || { show "$out"; fail "Echo not skipped"; }
+    grep -q "cadence: live version already tagged ${SHA_NEW:0:12}; skipped" <<<"$out" || { show "$out"; fail "Cadence not skipped"; }
     if grep -q '^apply ' "$STUB_LOG"; then fail "something was applied"; fi
     if grep -q ' deploy ' "$FAKE_PNPM_LOG"; then show "$(cat "$FAKE_PNPM_LOG")"; fail "a Worker was deployed"; fi
 }
@@ -608,7 +714,7 @@ given_the_plan_stephen_saw_when_production_runs_then_it_applies_shared_then_prod
     api "$(gh_routes)"
     run "$DEPLOY/production-plan.sh" >/dev/null || fail "production-plan failed"
     digest="$(sed -n 's/^digest=//p' "$GITHUB_OUTPUT")"
-    given "the approved production job, whose plan now also reports refresh-only drift, and the repo's edge/workers/ (only Echo, staging-only, and Fugue, held)"
+    given "the approved production job, whose plan now also reports refresh-only drift, and the repo's edge/workers/ (Echo and Cadence, staging-only, and Fugue, held)"
     job_env production
     use_fake_pnpm
     api "$(gh_routes)"
@@ -616,9 +722,10 @@ given_the_plan_stephen_saw_when_production_runs_then_it_applies_shared_then_prod
     export EXPECTED_DIGEST="$digest"
     when "production.sh runs"
     out="$(run "$DEPLOY/production.sh")" || { show "$out"; fail "it failed"; }
-    then_ "it applies shared, then production, never deploys Echo (FU-330) or Fugue (FU-360) and smoke-checks nothing"
+    then_ "it applies shared, then production, never deploys Echo (FU-330), Cadence (D-18, CAD-0002) or Fugue (FU-360) and smoke-checks nothing"
     [[ "$(grep '^apply ' "$STUB_LOG" | sed 's/.*root=\([a-z]*\).*/\1/' | tr '\n' ' ')" == "shared production " ]] || { show "$(cat "$STUB_LOG")"; fail "wrong apply order"; }
     grep -q 'motif-echo: staging-only (FU-330); not deployed to production' <<<"$out" || { show "$out"; fail "Echo's skip line missing"; }
+    grep -q 'cadence: staging-only (FU-330); not deployed to production' <<<"$out" || { show "$out"; fail "Cadence's skip line missing"; }
     grep -q 'motif-fugue: held (FU-360); not deployed to production' <<<"$out" || { show "$out"; fail "Fugue's held line missing"; }
     grep -q 'no other Workers: nothing to deploy to production' <<<"$out" || { show "$out"; fail "workers line missing"; }
     grep -q 'no Workers: nothing to smoke-check' <<<"$out" || { show "$out"; fail "smoke line missing"; }
@@ -660,10 +767,11 @@ scenarios=(
     security_given_a_pepper_owner_email_or_subject_id_that_dont_agree_then_staging_and_production_refuse_before_anything_is_applied_or_deployed
     security_given_the_staging_or_production_job_then_the_pepper_and_owner_email_are_masked_before_anything_else_runs
     security_given_the_staging_and_production_deploys_then_wrangler_and_the_live_hook_never_see_the_pepper_totp_or_backup_codes
+    security_given_staging_state_without_good_access_facts_when_the_staging_job_runs_then_no_worker_is_deployed
     given_the_unit_checks_when_they_run_then_they_pass
     given_workers_when_the_staging_or_production_job_prepares_its_runner_then_it_builds_their_wasm_with_the_gate_s_own_step
     given_a_merge_to_main_when_the_staging_job_runs_then_it_applies_staging_and_says_there_are_no_workers
-    given_echo_on_main_when_the_staging_job_runs_then_it_deploys_echo_through_the_guard_tagged_with_the_commit
+    given_echo_and_cadence_on_main_when_the_staging_job_runs_then_it_deploys_echo_then_cadence_through_the_guard_tagged_with_the_commit
     given_nothing_changed_when_the_staging_job_runs_then_it_changes_nothing_and_says_so
     given_the_plan_stephen_saw_when_production_runs_then_it_applies_shared_then_production_even_with_refresh_only_drift
     given_the_live_check_hook_on_staging_when_access_admits_only_the_ci_token_then_it_passes_and_otherwise_fails
