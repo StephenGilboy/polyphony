@@ -3,7 +3,9 @@
 // synthetic pepper, Owner and lifetimes from test/fixtures/config.ts (taken
 // from D-207's vectors; nothing committed in wrangler.jsonc). A Node project
 // runs the production bundle and the repo's config checks, which spawn
-// wrangler.
+// wrangler. Fermata's suite is small, so it runs one file at a time: the
+// gate runs every package's tests at once, and Fermata shouldn't take the
+// CPU the heavier suites' timed tests need.
 import { cloudflareTest } from "@cloudflare/vitest-plugin";
 import { defineConfig } from "vitest/config";
 import { type Env, fermataBindings } from "./test/fixtures/config.ts";
@@ -15,6 +17,8 @@ function workers(name: string, environment: Env, include: string[]) {
 
 export default defineConfig({
   test: {
+    fileParallelism: false,
+    maxWorkers: 1,
     projects: [
       workers("staging", "staging", ["test/*.test.ts"]),
       workers("local", "local", ["test/env/local.test.ts"]),
