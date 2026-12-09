@@ -103,6 +103,21 @@ Cadence's rules for one Tool call (D-31). Pure functions in Counterpoint (D-24);
 | **Routable** | `routable`, `visible_tools_available` | Takes calls: Online or Degraded. Health only ever takes Tools away from what a Scope set already sees. |
 | **Call check** | `BoundMotifs::check_call` | The one ordered check for a call (D-60): Lockdown, unknown Tool, Scope, then availability (`RegistryUnavailable`, `MotifUnavailable`), then the claims. |
 
+## Profile
+
+Tonic's words (D-31, D-48 to D-51, TON-0001).
+
+| Term | Code identifier | Meaning |
+| --- | --- | --- |
+| **Profile document** | `ProfileDocument`, `parseProfileDocument` | What the Owner has chosen to publish about their work: person, roles, skills, projects, review findings and contact links. Closed at every depth, plain text and https links only, no email address or phone number anywhere (D-49, D-51). Every item names its Sources. |
+| **Profile version** | `ProfileVersion` | base64url SHA-256 of a Profile document's canonical bytes (keys sorted, no white space). Every answer names the version it came from. |
+| **Profile section** | `tonic.profile` ... `tonic.contact` | One part of the Profile document as one Tool answers it: profile, work history, skills, projects, review findings or contact. |
+| **Source** | `Source` | Where an item comes from (D-50): a public link, an agent review of the Owner's private work (what kind of work and the month, no link), or the Owner's statement. A role, project or skill group needs a public one. |
+| **Owner's statement** | `Source` `owner` | A Source that is only the Owner's word. Answers attribute it as "{owner}'s own statement", the name from config (D-104). |
+| **Review finding** | `ReviewFinding` | Something agent reviews of the Owner's private work found, with only agent-review Sources. Answers attribute each as "agent reviews of {owner}'s private work have demonstrated this". |
+| **Content source** | | Where the Owner keeps and reviews the Profile document before publishing it (D-48); never read by the Worker. |
+| **Publish** | | The Owner's command that checks a reviewed Profile document, signs it and makes it the current Profile version (TON-0003). |
+
 ## Ranking
 
 | Term | Code identifier | Meaning |
