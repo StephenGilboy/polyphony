@@ -1,0 +1,248 @@
+// Cadence's request pipeline (CAD-0002). The shell reads the request, the
+// clock, the env and the Motifs, and writes one log line; every access
+// decision is a domain function's or Counterpoint's (D-24, D-30).
+//
+// For each request, in order (each refusal wins over every later step):
+//   1. classify it before any IO (domain/request.ts): 404, 400, 405, 403, 415, 413;
+//   2. the environment: production and anything unknown get 503 (no
+//      TokenAuthority until FER-0004), as does a configuration problem;
+//   3. on staging, the Access gate: a missing or bad Cf-Access-Jwt-Assertion,
+//      or certs that can't be fetched, get 403 with no detail;
+//   4. the claim keys (once per isolate): 503 while missing or mismatched;
+//   5. the body, read within MAX_REQUEST_BYTES (413), one JSON-RPC message;
+//      Mcp-Method / Mcp-Name headers that disagree with it get 400;
+//   6. the TokenAuthority: 401 with a Bearer challenge;
+//   7. tools/call: Counterpoint's claims for the body's Tool name, before the
+//      SDK runs, so 403 insufficient_scope and the unknown-Tool error are
+//      HTTP answers and no Motif is contacted for either;
+//   8. the MCP SDK (createMcpHandler, 2026-07-28 with the stateless 2025-era
+//      fallback) with a fresh server per request that lists only the visible
+//      Tools; its tools/call signs the claims already computed and calls the
+//      Motif over its binding with (claims, tool, arguments) only.
+import {
+  type CallContext,
+  type ScopeClaims,
+  type ToolSpec,
+  signClaims,
+} from "@polyphony/counterpoint";
+import { Server, createMcpHandler } from "@modelcontextprotocol/server";
+import { type CadenceConfig, type ConfigProblem, type Parsed, parseConfig } from "../domain/config.ts";
+import { type Answer, HEADER_MISMATCH, INTERNAL, RPC, UNAUTHORIZED, callRefusal, plain } from "../domain/errors.ts";
+import { MAX_REQUEST_BYTES, MOTIF_TIMEOUT_MS } from "../domain/limits.ts";
+import { TOOLS_LIST_CACHE, mcpTools } from "../domain/listing.ts";
+import { classifyRequest } from "../domain/request.ts";
+import { GENERIC_FAILURE, type McpCallResult, logDetail, mapMotifAnswer } from "../domain/result.ts";
+import { type RpcMessage, headersDisagree, parseRpc } from "../domain/rpc.ts";
+import { type FetchCerts, accessGate, fetchTeamCerts } from "./access_gate.ts";
+import type { TokenAuthority } from "./authority.ts";
+import { keysFor } from "./keys.ts";
+import { type RequestLog, loggedToolName, newRequestLog, writeLog } from "./log.ts";
+import { type MotifRpc, motifsFor, within } from "./motifs.ts";
+
+export type CadenceOptions = {
+  /** The TokenAuthority, or none (every request past the gates then gets 503). */
+  readonly authority: TokenAuthority | undefined;
+  /** How the Access gate fetches the team's certs (tests pass a fake; Access is outside the local runtime, D-27). */
+  readonly fetchCerts?: FetchCerts;
+  /** The Motif timeout (tests shorten it); MOTIF_TIMEOUT_MS otherwise. */
+  readonly motifTimeoutMs?: number;
+};
+
+export type Cadence = { fetch(request: Request, env: Record<string, unknown>): Promise<Response> };
+
+const configs = new WeakMap<object, Parsed<CadenceConfig>>();
+
+function configFor(env: Record<string, unknown>): Parsed<CadenceConfig> {
+  let c = configs.get(env);
+  if (c === undefined) {
+    c = parseConfig(env);
+    configs.set(env, c);
+  }
+  return c;
+}
+
+const JSON_HEADERS = { "content-type": "application/json" };
+
+function respond(answer: Answer, id: RpcMessage["id"]): Response {
+  const body =
+    answer.rpcError === null
+      ? { error: answer.reason }
+      : { jsonrpc: "2.0", id: id ?? null, error: answer.rpcError };
+  return new Response(JSON.stringify(body), { status: answer.status, headers: { ...JSON_HEADERS, ...answer.headers } });
+}
+
+type Body = { ok: true; text: string } | { ok: false; reason: "too_large" | "unreadable" };
+
+/** The body as text, refused once it passes `max` bytes, whatever Content-Length said. */
+async function readBody(request: Request, max: number): Promise<Body> {
+  if (request.body === null) return { ok: true, text: "" };
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > max) {
+        await reader.cancel().catch(() => undefined);
+        return { ok: false, reason: "too_large" };
+      }
+      chunks.push(value);
+    }
+  } catch {
+    return { ok: false, reason: "unreadable" };
+  }
+  const all = new Uint8Array(size);
+  let at = 0;
+  for (const c of chunks) {
+    all.set(c, at);
+    at += c.byteLength;
+  }
+  try {
+    return { ok: true, text: new TextDecoder("utf-8", { fatal: true }).decode(all) };
+  } catch {
+    return { ok: false, reason: "unreadable" };
+  }
+}
+
+type Prepared = {
+  readonly tools: ToolSpec[] | null;
+  readonly call: { readonly name: string; readonly motif: string; readonly claims: ScopeClaims } | null;
+};
+
+export function createCadence(options: CadenceOptions): Cadence {
+  const gate = accessGate(options.fetchCerts ?? fetchTeamCerts);
+  const motifTimeoutMs = options.motifTimeoutMs ?? MOTIF_TIMEOUT_MS;
+
+  async function callMotif(env: Record<string, unknown>, binding: string, prepared: NonNullable<Prepared["call"]>, args: unknown, log: RequestLog, signer: Parameters<typeof signClaims>[1]): Promise<McpCallResult> {
+    const signed = await signClaims(prepared.claims, signer);
+    if (!signed.ok) {
+      log.outcome = "internal";
+      log.reason = `sign:${signed.error.type}`;
+      return GENERIC_FAILURE;
+    }
+    const rpc = env[binding] as MotifRpc;
+    const argsJson = JSON.stringify(args ?? {});
+    let text: string;
+    try {
+      text = await within(rpc.call(signed.value, prepared.name, argsJson), motifTimeoutMs, "motif call");
+    } catch (e) {
+      const timedOut = e instanceof Error && e.message === "motif call timed out";
+      log.outcome = timedOut ? "motif_timeout" : "motif_error";
+      log.reason = log.outcome;
+      log.detail = timedOut ? null : logDetail(e);
+      return GENERIC_FAILURE;
+    }
+    const mapped = mapMotifAnswer(text);
+    log.outcome = mapped.outcome;
+    log.reason = mapped.reason;
+    return mapped.result;
+  }
+
+  async function serve(request: Request, env: Record<string, unknown>, log: RequestLog, started: number): Promise<{ response: Response; answer?: Answer }> {
+    const refuse = (answer: Answer, id?: RpcMessage["id"]) => ({ response: respond(answer, id), answer });
+    const environment = env.POLYPHONY_ENVIRONMENT;
+    const classified = classifyRequest(
+      {
+        method: request.method,
+        url: request.url,
+        origin: request.headers.get("origin"),
+        contentType: request.headers.get("content-type"),
+        contentLength: request.headers.get("content-length"),
+      },
+      { requireHttps: environment !== "local" },
+    );
+    if (!classified.ok) return refuse(plain(classified.status, classified.reason, classified.headers));
+    if (environment !== "local" && environment !== "staging") return refuse(plain(503, "unavailable"));
+    const config = configFor(env);
+    if (!config.ok) return refuse(plain(503, `config:${config.problem satisfies ConfigProblem}`));
+    let access = null;
+    if (config.value.access !== null) {
+      const g = await gate(request, config.value.access, started);
+      if (!g.ok) return refuse(plain(403, g.reason));
+      access = g.identity;
+    }
+    const keys = await keysFor(env, config.value);
+    if (!keys.ok) return refuse(plain(503, keys.reason));
+    const body = await readBody(request, MAX_REQUEST_BYTES);
+    if (!body.ok) return refuse(body.reason === "too_large" ? plain(413, "too_large") : plain(400, "unreadable"));
+    const parsed = parseRpc(body.text);
+    if (!parsed.ok) {
+      return refuse({ status: 400, headers: {}, rpcError: { code: parsed.reason === "parse_error" ? RPC.parseError : RPC.invalidRequest, message: "Invalid request" }, reason: parsed.reason });
+    }
+    const message = parsed.message;
+    log.rpc_method = message.method.slice(0, 64);
+    if (message.toolName !== undefined) log.tool = loggedToolName(message.toolName);
+    if (headersDisagree(message, request.headers.get("mcp-method"), request.headers.get("mcp-name"))) return refuse(HEADER_MISMATCH, message.id);
+    if (options.authority === undefined) return refuse(plain(503, "no_authority"));
+    const who = await options.authority.authenticate(request, { access });
+    if (!who.ok) return refuse(UNAUTHORIZED);
+
+    const motifs = await motifsFor(env, started);
+    const ctx: CallContext = { issuer: config.value.issuer, subject: who.subject, grant: who.grant, token_scopes: who.scopes, request: log.request_id };
+    const now = Math.floor(started / 1000);
+    let prepared: Prepared = { tools: null, call: null };
+    if (message.method === "tools/list") {
+      const visible = motifs.bound.visibleTools(who.scopes);
+      if (!visible.ok) return refuse({ ...INTERNAL, reason: `visible:${visible.error.type}` }, message.id);
+      prepared = { tools: visible.value, call: null };
+    } else if (message.method === "tools/call" && message.toolName !== undefined) {
+      const claims = motifs.bound.claimsForCall(ctx, message.toolName, now);
+      if (!claims.ok) {
+        const answer = callRefusal(claims.error);
+        return refuse(answer === INTERNAL ? { ...INTERNAL, reason: `claims:${claims.error.type}` } : answer, message.id);
+      }
+      log.motif = claims.value.audience;
+      prepared = { tools: null, call: { name: message.toolName, motif: claims.value.audience, claims: claims.value } };
+    }
+
+    const signer = keys.signer;
+    const factory = () => {
+      const server = new Server({ name: "cadence", version: "0.0.0" }, { capabilities: { tools: {} }, cacheHints: { "tools/list": TOOLS_LIST_CACHE } });
+      server.setRequestHandler("tools/list", async () => ({ tools: mcpTools(prepared.tools ?? []) }));
+      server.setRequestHandler("tools/call", async (req) => {
+        const call = prepared.call;
+        // Only the Tool the body named, whose claims Counterpoint already gave.
+        if (call === null || req.params.name !== call.name) return { content: [{ type: "text" as const, text: "Unknown tool." }], isError: true };
+        const binding = motifs.bindingOf.get(call.motif);
+        if (binding === undefined) return GENERIC_FAILURE;
+        return callMotif(env, binding, call, req.params.arguments, log, signer);
+      });
+      return server;
+    };
+    const handler = createMcpHandler(factory, {
+      legacy: "stateless",
+      maxRequestBodySize: MAX_REQUEST_BYTES,
+      onerror: (e) => writeLog({ event: "mcp_error", request_id: log.request_id, name: e.name }),
+    });
+    const response = await handler.fetch(request, { parsedBody: message.body });
+    if (log.outcome === null) log.outcome = response.ok ? "ok" : "refused";
+    return { response };
+  }
+
+  return {
+    async fetch(request, env) {
+      const started = Date.now();
+      const log = newRequestLog(crypto.randomUUID());
+      let response: Response;
+      try {
+        const r = await serve(request, env, log, started);
+        response = r.response;
+        if (r.answer !== undefined) {
+          log.outcome = "refused";
+          log.reason = r.answer.reason;
+        }
+      } catch (e) {
+        log.outcome = "internal";
+        log.reason = "exception";
+        log.detail = logDetail(e);
+        response = respond(INTERNAL, null);
+      }
+      log.status = response.status;
+      log.duration_ms = Date.now() - started;
+      writeLog(log);
+      return response;
+    },
+  };
+}

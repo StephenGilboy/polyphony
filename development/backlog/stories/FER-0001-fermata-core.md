@@ -15,7 +15,7 @@ paths:
   - edge/packages/counterpoint/**
   - edge/workers/fermata/**
   - GLOSSARY.md
-depends_on: [CTR-0005, INFRA-0006]   # INFRA-0006: the Subject pepper and the SubjectId derivation and vectors FER-0001 reuses
+depends_on: [CTR-0005, INFRA-0006, CAD-0002]   # INFRA-0006: the Subject pepper and the SubjectId derivation and vectors FER-0001 reuses; CAD-0002: both change Counterpoint (crates and @polyphony/counterpoint)
 decisions: [D-07, D-08, D-09, D-11, D-24, D-25, D-26, D-27, D-30, D-32, D-34, D-35, D-39, D-46, D-104, D-06]
 blocked_by_oq: [OQ-03]
 acceptance:

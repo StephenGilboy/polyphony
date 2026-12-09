@@ -18,6 +18,7 @@
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
+mod access;
 mod calls;
 mod claims;
 mod envelope;
@@ -26,6 +27,7 @@ mod manifest;
 mod policy;
 mod view;
 
+pub use access::{access_key_for, check_access_assertion, split_access_assertion};
 pub use calls::{Bound, CallContextWire, ChatCallContextWire, last_used_due, motif_for_binding};
 pub use claims::{Keys, assemble, signing_input, split};
 pub use health::{
@@ -40,8 +42,8 @@ pub use policy::{
 pub use view::{check_ui_resource, resolve_view, view_digest};
 
 use counterpoint::{
-    CONTRACT_VERSION, MAX_EMAIL_BYTES, MAX_MANIFEST_BYTES, MAX_SCOPE_REQUEST_BYTES,
-    MAX_SIGNED_CLAIMS_BYTES, MAX_UI_RESOURCE_BYTES,
+    CONTRACT_VERSION, MAX_ACCESS_ASSERTION_BYTES, MAX_ACCESS_KEYS_BYTES, MAX_EMAIL_BYTES,
+    MAX_MANIFEST_BYTES, MAX_SCOPE_REQUEST_BYTES, MAX_SIGNED_CLAIMS_BYTES, MAX_UI_RESOURCE_BYTES,
 };
 use serde::Serialize;
 use wasm_bindgen::prelude::wasm_bindgen;
@@ -56,6 +58,8 @@ struct Limits {
     max_email_bytes: usize,
     max_scope_request_bytes: usize,
     max_ui_resource_bytes: usize,
+    max_access_assertion_bytes: usize,
+    max_access_keys_bytes: usize,
     contract_version: String,
 }
 
@@ -69,6 +73,8 @@ pub fn limits() -> String {
         max_email_bytes: MAX_EMAIL_BYTES,
         max_scope_request_bytes: MAX_SCOPE_REQUEST_BYTES,
         max_ui_resource_bytes: MAX_UI_RESOURCE_BYTES,
+        max_access_assertion_bytes: MAX_ACCESS_ASSERTION_BYTES,
+        max_access_keys_bytes: MAX_ACCESS_KEYS_BYTES,
         contract_version: CONTRACT_VERSION.to_string(),
     })
 }

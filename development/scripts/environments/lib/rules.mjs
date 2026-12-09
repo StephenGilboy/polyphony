@@ -6,9 +6,12 @@
 // checkAll([{ file, component, config }]) -> findings, each with its file,
 //   including the cross-Worker rule: no resource id or name in two
 //   environments.
-// deployConfigFor(component, env, config, hosts) -> { ok, value } | { ok, reason }:
+// deployConfigFor(component, env, config, hosts, facts) -> { ok, value } | { ok, reason }:
 //   the config the guard hands wrangler: the checked config with only the
-//   chosen env, its routes on that env's configured host and zone (D-104).
+//   chosen env, its routes on that env's configured host and zone, and its
+//   vars' placeholders filled: {{mcp-url}} from the hosts, and staging's
+//   {{access-team-domain}} and {{access-aud}} from facts.access, which the
+//   deploy reads from staging's state (D-104; CAD-0002).
 // A finding is { path, rule, message }. The rules are listed, with why, in
 // development/scripts/environments/README.md.
 
@@ -17,6 +20,7 @@ import {
   DEPLOYED_ENVIRONMENTS,
   HOST_PLACEHOLDER,
   ZONE_PLACEHOLDER,
+  mcpResourceUrl,
   routeTemplateFor,
   routesFor,
   workerName,
@@ -103,6 +107,18 @@ const NESTED_KINDS = {
     spec: { keys: ["name", "class_name", "script_name"], name: "name", ids: [], names: ["script_name"], required: ["class_name"] },
   },
 };
+
+// The placeholders a var may hold, each a whole value, and the environments
+// it may appear in (CAD-0002). local deploys nothing, so it has none.
+export const VAR_PLACEHOLDERS = {
+  "{{mcp-url}}": ["staging", "production"],
+  "{{access-team-domain}}": ["staging"],
+  "{{access-aud}}": ["staging"],
+};
+// What the deploy may fill an Access placeholder with: Access's team domain
+// (the JWT issuer) and an application audience tag. Cadence reads the same.
+export const ACCESS_TEAM_RE = /^https:\/\/[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
+export const ACCESS_AUD_RE = /^[A-Za-z0-9._-]{1,128}$/;
 
 const ENTRYPOINT_RE = /^[A-Z][A-Za-z0-9]*$/;
 const RESOURCE_PART = "[a-z][a-z0-9]*(?:-[a-z0-9]+)*";
@@ -329,6 +345,17 @@ function checkLevel(component, env, level, f, refs) {
   if (!isObject(vars) || vars.POLYPHONY_ENVIRONMENT !== env) {
     f.add(`${prefix}vars.POLYPHONY_ENVIRONMENT`, "environment-var", `${prefix}vars.POLYPHONY_ENVIRONMENT must be "${env}"`);
   }
+  if (isObject(vars)) {
+    for (const [k, v] of Object.entries(vars)) {
+      if (typeof v !== "string" || !v.includes("{{")) continue;
+      const envs = has(VAR_PLACEHOLDERS, v) ? VAR_PLACEHOLDERS[v] : undefined;
+      if (envs === undefined) {
+        f.add(`${prefix}vars.${k}`, "var-placeholder", `${JSON.stringify(v)} is not a placeholder the deploy fills; a var holds a value or exactly one of ${Object.keys(VAR_PLACEHOLDERS).join(", ")}`);
+      } else if (!envs.includes(env)) {
+        f.add(`${prefix}vars.${k}`, "var-placeholder", `${v} is filled only in ${envs.join(" and ")}, not ${env}`);
+      }
+    }
+  }
   if (top) {
     if (has(level, "routes") && !(Array.isArray(level.routes) && level.routes.length === 0)) {
       f.add("routes", "local-routes", "the top level is local and has no routes");
@@ -431,7 +458,33 @@ export function checkAll(workers) {
   return out;
 }
 
-export function deployConfigFor(component, env, config, hosts) {
+/** A level's vars with each placeholder filled, or the reason it can't be. */
+function fillVars(env, vars, hosts, facts) {
+  const out = {};
+  for (const [k, v] of Object.entries(vars)) {
+    if (typeof v !== "string" || !has(VAR_PLACEHOLDERS, v)) {
+      out[k] = v;
+      continue;
+    }
+    if (!VAR_PLACEHOLDERS[v].includes(env)) return { ok: false, reason: `vars.${k}: ${v} is filled only in ${VAR_PLACEHOLDERS[v].join(" and ")}, not ${env}` };
+    if (v === "{{mcp-url}}") {
+      const url = mcpResourceUrl(env, hosts);
+      if (!url.ok) return url;
+      out[k] = url.value;
+      continue;
+    }
+    const access = facts?.access;
+    if (!isObject(access)) {
+      return { ok: false, reason: `vars.${k}: ${v} needs staging's Access facts (POLYPHONY_ACCESS_TEAM_DOMAIN and POLYPHONY_ACCESS_AUD, from staging's state)` };
+    }
+    const [value, re] = v === "{{access-team-domain}}" ? [access.teamDomain, ACCESS_TEAM_RE] : [access.aud, ACCESS_AUD_RE];
+    if (typeof value !== "string" || !re.test(value)) return { ok: false, reason: `vars.${k}: the Access fact for ${v} is malformed` };
+    out[k] = value;
+  }
+  return { ok: true, value: out };
+}
+
+export function deployConfigFor(component, env, config, hosts, facts = {}) {
   if (!DEPLOYED_ENVIRONMENTS.includes(env)) return { ok: false, reason: `${env} is not deployed` };
   if (!isObject(config) || !isObject(config.env) || !isObject(config.env[env])) {
     return { ok: false, reason: `the config has no env.${env}` };
@@ -442,6 +495,11 @@ export function deployConfigFor(component, env, config, hosts) {
   delete top.env;
   const level = { ...config.env[env] };
   if (routes.value.length > 0 || has(level, "routes")) level.routes = routes.value;
+  if (isObject(level.vars)) {
+    const vars = fillVars(env, level.vars, hosts, facts);
+    if (!vars.ok) return vars;
+    level.vars = vars.value;
+  }
   const out = { ...top, env: { [env]: level } };
   if (JSON.stringify(out).includes("{{")) {
     return { ok: false, reason: "a placeholder is left in the generated config" };

@@ -1,0 +1,24 @@
+{
+  "name": "@polyphony/cadence",
+  "version": "0.0.0",
+  "private": true,
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "test": "vitest run",
+    "dev": "node test/dev/run.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "2.4.0",
+    "@polyphony/counterpoint": "workspace:*"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "1.10.3",
+    "@modelcontextprotocol/client": "2.4.0",
+    "@polyphony/testkit": "workspace:*",
+    "@types/node": "26.6.11",
+    "vitest": "5.1.2",
+    "wrangler": "4.171.0"
+  }
+}

@@ -20,6 +20,17 @@ export function listComponents(workersDir) {
     .sort();
 }
 
+/**
+ * The order Workers deploy in (CAD-0002): every Motif (motif-*) first, then
+ * the rest, each group sorted, so a Worker's service binding to a Motif
+ * (Cadence's MOTIF_*) names a Worker that already exists on a fresh
+ * environment.
+ */
+export function deployOrder(components) {
+  const motifs = components.filter((c) => c.startsWith("motif-")).sort();
+  return [...motifs, ...components.filter((c) => !c.startsWith("motif-")).sort()];
+}
+
 /** The workers named in a deploy list file, or a throw naming the file. */
 function namesIn(file, list, all) {
   const names = list?.workers;
@@ -39,14 +50,15 @@ function namesIn(file, list, all) {
  * is refused, so a typo can't let a Worker through. Both lists are
  * required: a caller that forgets the held list is refused, never treated
  * as holding nothing. Returns
- * { components, stagingOnly, held } (the last two: the ones skipped).
+ * { components, stagingOnly, held } (the last two: the ones skipped), the
+ * components in deploy order (deployOrder).
  */
 export function componentsFor(env, all, list, heldList) {
   const stagingOnly = namesIn("staging-only.json", list, all);
   const held = namesIn("held.json", heldList, all);
   const both = held.filter((n) => stagingOnly.includes(n));
   if (both.length) throw new Error(`held.json and staging-only.json both name: ${both.join(", ")}`);
-  const deployable = all.filter((c) => !held.includes(c));
+  const deployable = deployOrder(all.filter((c) => !held.includes(c)));
   const heldHere = all.filter((c) => held.includes(c));
   if (env !== "production") return { components: deployable, stagingOnly: [], held: heldHere };
   return { components: deployable.filter((c) => !stagingOnly.includes(c)), stagingOnly: deployable.filter((c) => stagingOnly.includes(c)), held: heldHere };

@@ -15,8 +15,8 @@
                 "message": "Worker source must not import the a11y testkit; it is a dev dependency for tests only (ACC-0001 security 4)."
               },
               {
-                "regex": "^@polyphony/testkit/claims$",
-                "message": "Worker source must not import the testkit's test signing keys or claims builder; they are for test files only (CTR-0003)."
+                "regex": "^@polyphony/testkit(/(claims|authority|access)(\\.ts)?)?$",
+                "message": "Worker source must not import the testkit's test keys, claims, TokenAuthority or Access assertions; they are for test files only (CTR-0003, CAD-0002). Only @polyphony/testkit/environments is shared with the deploy scripts."
               },
               {
                 "regex": "^\\.\\.?/(.*/)?counterpoint/wasm(/|$)",
@@ -59,8 +59,8 @@
                 "message": "Worker source must not import the a11y testkit; it is a dev dependency for tests only (ACC-0001 security 4)."
               },
               {
-                "regex": "^@polyphony/testkit/claims$",
-                "message": "Worker source must not import the testkit's test signing keys or claims builder; they are for test files only (CTR-0003)."
+                "regex": "^@polyphony/testkit(/(claims|authority|access)(\\.ts)?)?$",
+                "message": "Worker source must not import the testkit's test keys, claims, TokenAuthority or Access assertions; they are for test files only (CTR-0003, CAD-0002). Only @polyphony/testkit/environments is shared with the deploy scripts."
               },
               {
                 "regex": "^\\.\\.?/(.*/)?counterpoint/wasm(/|$)",
