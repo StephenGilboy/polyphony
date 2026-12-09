@@ -6,6 +6,7 @@ use serde::Serialize;
 use crate::ids::{KeyId, MotifId, ToolName};
 use crate::scope::Scope;
 use crate::version::ContractVersion;
+use crate::view::ViewUri;
 
 /// The most characters of a refused name an error echoes back.
 pub const MAX_ECHO_CHARS: usize = 64;
@@ -242,9 +243,67 @@ pub enum CounterpointError {
     /// no state or reason, so a caller learns nothing more (D-60).
     #[error("motif unavailable")]
     MotifUnavailable,
+    /// A view in a Tool manifest, or a Tool's `ui` reference, names a View
+    /// URI under another Motif (CTR-0008).
+    #[error("view {view} is outside motif {motif}")]
+    ViewOutsideMotif {
+        /// The View URI.
+        view: ViewUri,
+        /// The manifest's Motif.
+        motif: MotifId,
+    },
+    /// A Tool manifest lists the same view twice.
+    #[error("duplicate view {0}")]
+    DuplicateView(ViewUri),
+    /// A Tool's `ui` reference names a view its manifest doesn't list.
+    #[error("tool {tool} names view {view}, which the manifest does not list")]
+    UnknownViewReference {
+        /// The Tool.
+        tool: ToolName,
+        /// The View URI it names.
+        view: ViewUri,
+    },
+    /// A Tool manifest lists a view no Tool names.
+    #[error("view {0} is named by no tool")]
+    UnreferencedView(ViewUri),
+    /// No view the caller may read has this URI. The same refusal whether
+    /// the URI is malformed, no manifest lists it, or no Tool naming it is
+    /// visible to the caller, so it is never an oracle (D-62).
+    #[error("unknown view")]
+    UnknownView,
+    /// A UI resource is longer than `MAX_UI_RESOURCE_BYTES`.
+    #[error("ui resource too large ({len} bytes)")]
+    UiResourceTooLarge {
+        /// The resource's length in bytes.
+        len: usize,
+    },
+    /// A UI resource is not JSON of the right shape (syntax, or a missing,
+    /// unknown, repeated or wrongly typed field, `blob` included). Holds the
+    /// position only, never the parser's message.
+    #[error("malformed ui resource ({category:?} at line {line} column {column})")]
+    MalformedUiResource {
+        /// Line of the error, from 1.
+        line: usize,
+        /// Column of the error, from 1.
+        column: usize,
+        /// What kind of JSON error it was.
+        category: JsonErrorCategory,
+    },
+    /// A UI resource breaks a rule of D-63 (MIME type, declared domains or
+    /// permissions, the CSP prologue, scripts). Holds our own reason only,
+    /// never HTML.
+    #[error("invalid ui resource: {0}")]
+    InvalidUiResource(&'static str),
+    /// A view's HTML does not have the SHA-256 its manifest lists. Holds the
+    /// View URI only, never either digest.
+    #[error("view {0} does not match its pinned digest")]
+    ViewDigestMismatch(ViewUri),
+    /// A Tool's annotations contradict each other. Holds our own reason only.
+    #[error("invalid annotations: {0}")]
+    InvalidAnnotations(&'static str),
 }
 
-/// What kind of JSON error made a Tool manifest malformed.
+/// What kind of JSON error made a Tool manifest or a UI resource malformed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
 pub enum JsonErrorCategory {
     /// Not valid JSON.
@@ -274,18 +333,35 @@ impl CounterpointError {
 
     /// A serde_json error, keeping its position and category only.
     pub(crate) fn malformed(error: &serde_json::Error) -> Self {
-        let category = match error.classify() {
-            serde_json::error::Category::Data => JsonErrorCategory::Data,
-            serde_json::error::Category::Eof => JsonErrorCategory::Eof,
-            // Io can't arise from a &str.
-            serde_json::error::Category::Syntax | serde_json::error::Category::Io => {
-                JsonErrorCategory::Syntax
-            }
-        };
+        let (line, column, category) = position(error);
         Self::MalformedManifest {
-            line: error.line(),
-            column: error.column(),
+            line,
+            column,
             category,
         }
     }
+
+    /// A serde_json error reading a UI resource, keeping its position and
+    /// category only.
+    pub(crate) fn malformed_ui_resource(error: &serde_json::Error) -> Self {
+        let (line, column, category) = position(error);
+        Self::MalformedUiResource {
+            line,
+            column,
+            category,
+        }
+    }
+}
+
+/// A serde_json error's line, column and category.
+fn position(error: &serde_json::Error) -> (usize, usize, JsonErrorCategory) {
+    let category = match error.classify() {
+        serde_json::error::Category::Data => JsonErrorCategory::Data,
+        serde_json::error::Category::Eof => JsonErrorCategory::Eof,
+        // Io can't arise from a &str.
+        serde_json::error::Category::Syntax | serde_json::error::Category::Io => {
+            JsonErrorCategory::Syntax
+        }
+    };
+    (error.line(), error.column(), category)
 }

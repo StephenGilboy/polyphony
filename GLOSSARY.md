@@ -69,12 +69,17 @@ Each term belongs to a bounded context (D-31): Contract (Counterpoint), Gateway 
 | **Key id** | `KeyId` | The name of one claim key, carried in Signed claims so several keys can be live during rotation. |
 | **Claim signing key** | `SigningKey` | Cadence's Ed25519 secret for signing Scope claims, with its Key id. Never printed. |
 | **Verifying key set** | `VerifyingKeySet` | The public keys a Motif trusts for one Issuer, by Key id. Refuses weak, non-canonical and mixed-order keys, so lax and strict verifiers agree. |
-| **Tool spec** | `ToolSpec` | One Tool in a Tool manifest: name, description, input JSON Schema and the Scope a caller needs, which belongs to the Tool's own Motif. |
-| **Tool manifest** | `ToolManifest` | A Motif's list of Tool specs, plus the Contract version it was built against. Every Tool is named under the manifest's Motif, once. |
+| **Tool spec** | `ToolSpec` | One Tool in a Tool manifest: name, description, input JSON Schema and the Scope a caller needs, which belongs to the Tool's own Motif; optionally the view it opens (`ToolUi`) and its Tool annotations. |
+| **Tool manifest** | `ToolManifest` | A Motif's list of Tool specs, plus the Contract version it was built against, and its Motif views. Every Tool is named under the manifest's Motif, once; every view is under it, listed once and named by a Tool. |
 | **Refused characters** | `refused::REFUSED` | Characters a Tool description or input schema may not hold: invisible, bidi, variation-selector, tag and control characters (one table, from Unicode). |
 | **Tool result** | `ToolResult` | What a Motif returns for a Tool call: `ok` with text content, or `err` with a code and message. |
 | **Contract version** | `ContractVersion`, `CONTRACT_VERSION` | The Counterpoint semver a manifest declares. Two Contract versions are compatible when they are in the same compatibility class: equal major from 1.0, equal major and minor for 0.y, identical for 0.0.z. The rule is symmetric (not Cargo's one-way caret). Cadence refuses a Motif whose version is not compatible with its own. |
-| **Visible tools** | `visible_tools` | The Tools a Scope set may see: from manifests with a compatible Contract version, whose required Scope the set allows, in Tool name order. |
+| **Visible tools** | `visible_tools`, `view_scopes`, `resolve_view` | The Tools a Scope set may see: from manifests with a compatible Contract version, whose required Scope the set allows, in Tool name order. A Scope set may read a Motif view only if it sees a Tool that names it (`view_scopes` gives those Tools' Scopes); every other read, of a missing, malformed or another Motif's view included, is the same `UnknownView` (D-62). |
+| **Motif view** | `ViewUri`, `ViewSpec` | An MCP Apps view a Motif offers for its Tools: one HTML page at `ui://<motif>/<view>` (both parts with the Motif id charset, never normalised), listed in its Tool manifest with its View digest and named by at least one Tool's `ui` reference. |
+| **View digest** | `view_digest`, `Sha256Digest` | The SHA-256 of a view's HTML, pinned in the Tool manifest (so it is in the Manifest digest). Served HTML must match it byte for byte. |
+| **UI resource** | `UiResource`, `check_ui_resource`, `MAX_UI_RESOURCE_BYTES` | What a Motif returns when a view is read: `text/html;profile=mcp-app` HTML within the size limit, declaring no domain or permission, starting with the fixed prologue whose CSP meta tag allows nothing but hashed scripts and styles (D-63), no script attributes, for exactly the view asked for, and matching its View digest. Checked by Counterpoint every time, never trusted. |
+| **App-only Tool** | `Visibility::App` | A Tool whose `ui` Visibility is `app`: the host shows it to the view, not the model. Visibility (`model`, `app` or the default `both`) never changes who may see or call a Tool (D-63). |
+| **Tool annotations** | `ToolAnnotations` | MCP's hints on a Tool (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`): passed through, never read by an access rule. Read-only and destructive together are refused; any other annotation is refused until the contract adds it. |
 
 ## Gateway
 

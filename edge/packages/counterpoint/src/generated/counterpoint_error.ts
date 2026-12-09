@@ -287,8 +287,87 @@ export type CounterpointError =
     }
   | {
       type: "MotifUnavailable";
+    }
+  | {
+      detail: {
+        /**
+         * The manifest's Motif.
+         */
+        motif: string;
+        /**
+         * The View URI.
+         */
+        view: string;
+      };
+      type: "ViewOutsideMotif";
+    }
+  | {
+      detail: ViewUri;
+      type: "DuplicateView";
+    }
+  | {
+      detail: {
+        /**
+         * The Tool.
+         */
+        tool: string;
+        /**
+         * A view's URI: ui://<motif>/<view>, both parts 1 to 32 lower-case ASCII letters, digits and _, starting with a letter.
+         */
+        view: string;
+      };
+      type: "UnknownViewReference";
+    }
+  | {
+      detail: ViewUri;
+      type: "UnreferencedView";
+    }
+  | {
+      type: "UnknownView";
+    }
+  | {
+      detail: {
+        /**
+         * The resource's length in bytes.
+         */
+        len: number;
+      };
+      type: "UiResourceTooLarge";
+    }
+  | {
+      detail: {
+        /**
+         * What kind of JSON error it was.
+         */
+        category: "Syntax" | "Data" | "Eof";
+        /**
+         * Column of the error, from 1.
+         */
+        column: number;
+        /**
+         * Line of the error, from 1.
+         */
+        line: number;
+      };
+      type: "MalformedUiResource";
+    }
+  | {
+      detail: string;
+      type: "InvalidUiResource";
+    }
+  | {
+      detail: ViewUri;
+      type: "ViewDigestMismatch";
+    }
+  | {
+      detail: string;
+      type: "InvalidAnnotations";
     };
 export type ToolName = string;
 export type Scope = string;
 export type KeyId = string;
 export type MotifId = string;
+/**
+ * A view's URI: ui://<motif>/<view>, both parts 1 to 32 lower-case ASCII letters, digits and _, starting with a letter.
+ */
+export type ViewUri = string;

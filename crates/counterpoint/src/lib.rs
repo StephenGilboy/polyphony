@@ -7,7 +7,8 @@
 //! and the access policy (Public and Private Scopes, the Owner, scope
 //! requests, email normalisation and the chat Subject), and Motif health
 //! (states, probes, the registry, isolate breakers, the ordered call check
-//! and the status answer).
+//! and the status answer), and Motif views (View URIs, the views a manifest
+//! pins, who may read a view, and the UI resource check).
 //! Every function is pure: no IO, no clock, no randomness. Nothing is
 //! normalised: a look-alike name is refused, never quietly fixed. The one
 //! exception is an email address, trimmed and ASCII lower-cased (D-197).
@@ -27,6 +28,7 @@ mod result;
 mod scope;
 mod signing;
 mod version;
+mod view;
 mod visibility;
 
 pub use calls::{
@@ -62,4 +64,8 @@ pub use signing::{
     assemble, authorize_call, sign, signing_input, split, verify,
 };
 pub use version::{CONTRACT_VERSION, ContractVersion};
+pub use view::{
+    MAX_UI_RESOURCE_BYTES, ToolAnnotations, ToolUi, UI_RESOURCE_MIME_TYPE, UiResource, ViewSpec,
+    ViewUri, Visibility, check_ui_resource, resolve_view, view_digest, view_scopes,
+};
 pub use visibility::visible_tools;
