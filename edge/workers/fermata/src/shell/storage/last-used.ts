@@ -1,0 +1,17 @@
+// Last used, per Grant (FER-0002, D-09). Cadence decides when to report
+// (Counterpoint's lastUsedDue); this only records. It never inserts (a row
+// exists only from the Grant's granted entry) and never moves a time
+// earlier, so a late or replayed report can't hide a newer use.
+import { type D1Database, type Stored, failed, isTime, once, stored } from "./d1.ts";
+
+/** Records that grantId was used at at; answers whether a row changed (false for an unknown Grant or an older time). */
+export function recordLastUsed(db: D1Database, grantId: string, at: number): Promise<Stored<boolean>> {
+  if (!isTime(at)) return Promise.resolve(failed("invalid"));
+  return once(async () => {
+    const r = await db
+      .prepare("UPDATE last_used SET last_used_at = ?2 WHERE grant_id = ?1 AND (last_used_at IS NULL OR last_used_at < ?2)")
+      .bind(grantId, at)
+      .run();
+    return stored((r.meta?.changes ?? 0) > 0);
+  });
+}
