@@ -77,7 +77,10 @@ function workers(name: string, environment: "staging" | "production" | undefined
   };
   return {
     plugins: [cloudflareTest({ wrangler, miniflare: { bindings, serviceBindings, workers: auxiliaries(env) } })],
-    test: { name, include },
+    // CI runs every package's tests at once, so the first test in each workerd
+    // project pays the runtime's cold start: 5.03 s for production's only test
+    // against Vitest's 5 s default (FU-454). 20 s still shows a real hang.
+    test: { name, include, testTimeout: 20_000 },
   };
 }
 
@@ -89,7 +92,9 @@ export default defineConfig({
       workers("staging", "staging", ["test/*.test.ts"]),
       workers("local", undefined, ["test/env/local.test.ts"]),
       workers("production", "production", ["test/env/production.test.ts"]),
-      { test: { name: "node", include: ["test/node/*.test.ts"], pool: "forks", testTimeout: 180_000 } },
+      // The bundle check builds with wrangler in beforeAll, which took over the
+      // 10 s hook default in CI (FU-454), so hooks get the same limit as tests.
+      { test: { name: "node", include: ["test/node/*.test.ts"], pool: "forks", testTimeout: 180_000, hookTimeout: 180_000 } },
     ],
   },
 });
