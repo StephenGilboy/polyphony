@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { agentFindings, buildEnv, makeDeriver, planSubjectPepper, probeAnswer, realGh, subjectConfigFindings, tokenSpecs, runBootstrap } from "../../../bootstrap/lib/bootstrap.mjs";
+import { agentFindings, buildEnv, makeDeriver, planSubjectPepper, tokenPolicies, probeAnswer, realGh, subjectConfigFindings, tokenSpecs, runBootstrap } from "../../../bootstrap/lib/bootstrap.mjs";
 import { parsePepper, subjectIdOf } from "../../../deploy/lib/subject.mjs";
 import { signV4 } from "../../../bootstrap/lib/s3.mjs";
 
@@ -33,6 +33,39 @@ test("given the token specs, staging's deploy token has the Access and notificat
   }
   assert.ok(!names("polyphony-plan-readonly-production").some((n) => /^Access/.test(n)), "no Access reads in the production plan token");
   for (const [k, v] of Object.entries(s)) assert.ok(v.expiresInDays > 0 && v.expiresInDays <= 90, `${k} expires`);
+});
+
+test("security: given Cloudflare lists a permission name twice, once per scope, each token policy gets the group of its own scope, whatever the list's order", () => {
+  // Cloudflare's /user/tokens/permission_groups, 2026-12-09: "Access: Apps and Policies Write"
+  // is listed with zone scope first, then account scope; the zone one in an account policy grants nothing.
+  const ZONE = "com.cloudflare.api.account.zone", ACCOUNT = "com.cloudflare.api.account";
+  const groups = [
+    { id: "apw-zone", name: "Access: Apps and Policies Write", scopes: [ZONE] },
+    { id: "apw-account", name: "Access: Apps and Policies Write", scopes: [ACCOUNT] },
+    { id: "zone-read", name: "Zone Read", scopes: [ZONE] },
+  ];
+  const perms = [{ name: "Access: Apps and Policies Write", scope: "account" }, { name: "Zone Read", scope: "zone" }];
+  for (const list of [groups, [...groups].reverse()]) {
+    const p = tokenPolicies(perms, list, { accountId: "acct", zoneId: "zone" });
+    assert.deepEqual(p.map((x) => [Object.keys(x.resources)[0], x.permission_groups.map((g) => g.id)]), [
+      ["com.cloudflare.api.account.acct", ["apw-account"]],
+      ["com.cloudflare.api.account.zone.zone", ["zone-read"]],
+    ]);
+  }
+  assert.throws(() => tokenPolicies([{ name: "Zone Read", scope: "account" }], groups, { accountId: "a", zoneId: "z" }), /no account-scoped permission group named Zone Read/);
+  assert.throws(() => tokenPolicies(perms, [...groups, { id: "apw-account-2", name: "Access: Apps and Policies Write", scopes: [ACCOUNT] }], { accountId: "a", zoneId: "z" }), /2 account-scoped permission groups named Access: Apps and Policies Write/);
+});
+
+test("given every token spec, each permission resolves to exactly one group of its scope in a list shaped like Cloudflare's", () => {
+  const ZONE = "com.cloudflare.api.account.zone", ACCOUNT = "com.cloudflare.api.account";
+  for (const [k, v] of Object.entries(tokenSpecs())) {
+    const list = v.permissions.flatMap((p, i) => [{ id: `z${i}`, name: p.name, scopes: [ZONE] }, { id: `a${i}`, name: p.name, scopes: [ACCOUNT] }]);
+    const p = tokenPolicies(v.permissions, list, { accountId: "a", zoneId: "z" });
+    for (const pol of p) {
+      const zone = Object.keys(pol.resources)[0].startsWith(`${ZONE}.`);
+      for (const g of pol.permission_groups) assert.equal(g.id[0], zone ? "z" : "a", `${k}: ${g.id}`);
+    }
+  }
 });
 
 test("security: given the agent account with write, never a reviewer, and a token that can't read secrets, the identity checks pass", () => {
