@@ -9,9 +9,10 @@ export default defineConfig({
     projects: [
       {
         plugins: [cloudflareTest({ wrangler: { configPath: "./test/wrangler.jsonc" } })],
-        // CI runs every package's tests at once, and the first test in the workerd
-        // pool pays the cold start (WASM load, key import): 4.5 to 5.3 s there
-        // against Vitest's 5 s default (FU-454). 20 s still shows a real hang.
+        // CI runs every package's tests at once, so the heaviest security test
+        // (about 2 s locally, walking everything the package returns) took 4.5
+        // to 5.3 s there against Vitest's 5 s default (FU-454). 20 s still shows
+        // a real hang.
         test: { name: "workers", include: ["test/*.test.ts"], testTimeout: 20_000 },
       },
       {
