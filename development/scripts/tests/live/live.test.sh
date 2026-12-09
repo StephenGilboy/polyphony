@@ -91,12 +91,12 @@ security_given_a_misbehaving_staging_then_the_hook_fails_naming_the_scenario_as_
 
 security_given_the_live_folder_then_nothing_in_it_reaches_testkit_s_authority_test_tokens_or_test_keys() {
     local hits
-    given "every file under development/live/"
+    given "every code file under development/live/ (its README states the rule)"
     when "its imports are read"
     then_ "none names @polyphony/testkit, a testkit module other than its environment facts (environments.ts, which imports nothing), testToken or a test key"
-    hits="$(grep -rnE "@polyphony/testkit|testToken|test[-_]?key|TEST_KEY" "$ROOT/development/live" || true)"
+    hits="$(grep -rnE --include='*.mjs' --include='*.js' --include='*.ts' --include='*.sh' "@polyphony/testkit|testToken|test[-_]?key|TEST_KEY" "$ROOT/development/live" || true)"
     [[ -z "$hits" ]] || { show "$hits"; fail "a testkit auth path is named"; }
-    hits="$(grep -rnoE "packages/testkit/src/[A-Za-z0-9_./-]+" "$ROOT/development/live" | grep -v 'packages/testkit/src/environments\.ts$' || true)"
+    hits="$(grep -rnoE --include='*.mjs' --include='*.js' --include='*.ts' --include='*.sh' "packages/testkit/src/[A-Za-z0-9_./-]+" "$ROOT/development/live" | grep -v 'packages/testkit/src/environments\.ts$' || true)"
     [[ -z "$hits" ]] || { show "$hits"; fail "a testkit module other than environments.ts is imported"; }
     grep -q '^import' "$ROOT/edge/packages/testkit/src/environments.ts" && fail "environments.ts imports something now; the suite must not load it"
     return 0
