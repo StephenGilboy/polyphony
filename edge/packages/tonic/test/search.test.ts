@@ -212,9 +212,9 @@ describe("the tokeniser", () => {
 
   it.each<[string, string]>([
     ["ＥＬＩＸＩＲ", "full-width letters"],
-    ["Еlixir", "a Cyrillic look-alike capital"],
-    ["еlixir", "a Cyrillic look-alike small letter"],
-    ["Élixir", "a combining accent"],
+    ["\u0415lixir", "a Cyrillic look-alike capital"],
+    ["\u0435lixir", "a Cyrillic look-alike small letter"],
+    ["E\u0301lixir", "a combining accent"],
     ["ÉLİXİR", "precomposed accents"],
   ])("%j (%s) folds to elixir", (query) => {
     expect(words(query)).toEqual(["elixir"]);
@@ -235,10 +235,10 @@ describe("the query's bounds", () => {
     ["\u{1d538}".repeat(MAX_QUERY + 1), "too_long"],
     ["Eli\u0000xir", "control_character"],
     ["Elixir\n", "control_character"],
-    ["Elixir ", "control_character"],
-    ["Eli​xir", "format_character"],
-    ["Eli‮xir", "format_character"],
-    ["Elixir️", "format_character"],
+    ["Elixir\u2028", "control_character"],
+    ["Eli\u200bxir", "format_character"],
+    ["Eli\u202exir", "format_character"],
+    ["Elixir\ufe0f", "format_character"],
     [TEN, null],
     [ELEVEN, "too_many_words"],
     [Array(10).fill("rust").join(" "), null],
@@ -305,7 +305,7 @@ describe("property: for seeded random queries of document words and noise", () =
       const doc = parsed(raw).document;
       const index = searchIndex(doc);
       const vocabulary = [...new Set(index.flatMap((e) => [...e.words]))];
-      const noise = ["zzq", "(a+)+$", ".*", "the", "ÉLIXIR", "Rust!", "рython", "42"];
+      const noise = ["zzq", "(a+)+$", ".*", "the", "ÉLIXIR", "Rust!", "\u0440ython", "42"];
       const next = random(4004);
       for (let n = 0; n < 300; n++) {
         const count = 1 + Math.floor(next() * MAX_QUERY_WORDS);
@@ -367,11 +367,11 @@ describe("security: given a query that tells the model to do something", () => {
 
 describe("security: given a query with look-alike, full-width or combining characters", () => {
   it("it matches only what its folded words match", () => {
-    expect(search("Еlixir")).toEqual(search("elixir"));
+    expect(search("\u0415lixir")).toEqual(search("elixir"));
     expect(search("ＥＬＩＸＩＲ")).toEqual(search("elixir"));
-    expect(search("Élixir")).toEqual(search("elixir"));
-    // Cyrillic Р and у fold to p and y: "py" is not Python.
-    expect(words("Ру")).toEqual(["py"]);
-    expect(search("Ру")).toEqual([]);
+    expect(search("E\u0301lixir")).toEqual(search("elixir"));
+    // Cyrillic Er and U (U+0420, U+0443) fold to p and y: "py" is not Python.
+    expect(words("\u0420\u0443")).toEqual(["py"]);
+    expect(search("\u0420\u0443")).toEqual([]);
   });
 });
