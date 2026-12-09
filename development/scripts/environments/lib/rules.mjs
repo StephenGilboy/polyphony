@@ -131,7 +131,7 @@ export const VAR_PLACEHOLDERS = {
 // environment's storage outputs for that component, and only that one.
 const ID_KINDS = { d1_databases: "d1", kv_namespaces: "kv" };
 // What a filled id must look like: a D1 database's UUID, a KV namespace's 32 hex.
-const STORAGE_ID_RE = { d1: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/, kv: /^[0-9a-f]{32}$/ };
+export const STORAGE_ID_RE = { d1: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/, kv: /^[0-9a-f]{32}$/ };
 // An Owner SubjectId: 43 base64url characters (32 bytes, D-11).
 const SUBJECT_ID_RE = /^[A-Za-z0-9_-]{43}$/;
 

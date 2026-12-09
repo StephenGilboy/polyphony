@@ -6,6 +6,7 @@ export type Finding = { path: string; rule: string; message: string };
 export const VAR_PLACEHOLDERS: Readonly<Record<string, readonly string[]>>;
 export const ACCESS_TEAM_RE: RegExp;
 export const ACCESS_AUD_RE: RegExp;
+export const STORAGE_ID_RE: { readonly d1: RegExp; readonly kv: RegExp };
 export function idPlaceholder(component: string, kind: "d1" | "kv", env: string): string;
 export function lifetimesProblem(raw: string | undefined): string | null;
 export function checkWorker(component: string, config: unknown): { findings: Finding[]; refs: unknown[] };

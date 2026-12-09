@@ -60,6 +60,7 @@ job_env() {
     export POLYPHONY_PRODUCTION_HOST=example.net POLYPHONY_PRODUCTION_ZONE=example.net
     export POLYPHONY_OWNER_DISPLAY_NAME="Fixture Owner" POLYPHONY_SITE_NAME="Fixture Site" POLYPHONY_OWNER_SUBJECT_ID=fixture-subject
     export POLYPHONY_LICENCE_HOLDER="Fixture Owner" POLYPHONY_CONTENT_LICENCE="Fixture licence" POLYPHONY_LICENCE_REQUEST_POINTER="Fixture pointer"
+    [[ "$job" == staging ]] && export POLYPHONY_FERMATA_LIFETIMES="$FERMATA_LIFETIMES"
     [[ -n "${POLYPHONY_OWNER_EMAIL:-}" ]] && export POLYPHONY_OWNER_EMAIL="owner@example.net"
     [[ -n "${POLYPHONY_ACCESS_OWNER_IDENTITY:-}" ]] && export POLYPHONY_ACCESS_OWNER_IDENTITY="owner@example.net"
     if [[ -n "${POLYPHONY_SUBJECT_PEPPER:-}" ]]; then
@@ -174,6 +175,11 @@ cat >"$FAKEBIN/pnpm" <<'SH'
 printf 'cwd=%s argv=%s\n' "$PWD" "$*" >>"$FAKE_PNPM_LOG"
 [[ -n "${FAKE_PNPM_ENV:-}" ]] && env >>"$FAKE_PNPM_ENV"
 [[ " $* " == *" secret list "* ]] && printf '%s\n' "${FAKE_PNPM_SECRETS:-[]}"
+# `d1 execute --json --command <sql>`: run it against a SQLite file holding
+# Fermata's migrations (stub/d1.mjs), as staging's D1 would for FU-440's check.
+if [[ " $* " == *" d1 execute "* ]]; then
+    node "$FAKE_D1_STUB" "$FAKE_REPO_ROOT" "$@" || exit 1
+fi
 if [[ -n "${FAKE_PNPM_CONFIGS:-}" ]]; then
     args=("$@")
     for i in "${!args[@]}"; do [[ "${args[$i]}" == --config ]] && { cat "${args[$((i + 1))]}"; printf '\n'; } >>"$FAKE_PNPM_CONFIGS"; done
@@ -189,8 +195,9 @@ exit 0
 SH
 chmod +x "$FAKEBIN/pnpm"
 use_fake_pnpm() {
-    export PATH="$FAKEBIN:$PATH" FAKE_PNPM_LOG="$SCRATCH/pnpm.log"
+    export PATH="$FAKEBIN:$PATH" FAKE_PNPM_LOG="$SCRATCH/pnpm.log" FAKE_D1="$SCRATCH/fermata-d1.sqlite" FAKE_D1_STUB="$HERE/stub/d1.mjs" FAKE_REPO_ROOT="$ROOT"
     : >"$FAKE_PNPM_LOG"
+    rm -f "$FAKE_D1"
 }
 
 # Echo's staging Worker on the stub API: absent (404, the first deploy) or
@@ -204,7 +211,8 @@ workers_absent() {
     for c in "${STAGING_WORKERS[@]}"; do
         out+="${out:+,}$(printf '{"url":"%s/polyphony-%s-staging/deployments$","status":404,"body":{"success":false}}' "$CF_SCRIPTS" "$c")"
     done
-    printf '%s' "$out"
+    # Fermata's storage (held, prepared on staging): its bound D1 and KV's real names.
+    printf '%s,%s' "$out" "$(fermata_storage)"
 }
 # workers_live <tag>: each is live on staging with that tag.
 workers_live() {
@@ -213,14 +221,25 @@ workers_live() {
         out+="${out:+,}$(printf '{"url":"%s/polyphony-%s-staging/deployments$","body":{"success":true,"result":{"deployments":[{"versions":[{"version_id":"v-%s","percentage":100}]}]}}},
       {"url":"%s/polyphony-%s-staging/versions/v-%s$","body":{"success":true,"result":{"metadata":{"annotations":{"workers/tag":"%s"}}}}}' "$CF_SCRIPTS" "$c" "$c" "$CF_SCRIPTS" "$c" "$c" "$1")"
     done
-    printf '%s' "$out"
+    # Fermata's storage (held, prepared on staging): its bound D1 and KV's real names.
+    printf '%s,%s' "$out" "$(fermata_storage)"
 }
 # Staging's Access facts as `tofu output -json` gives them (CAD-0002): fixture
-# values, checked for like sentinels where they must be masked.
+# values, checked for like sentinels where they must be masked. With them,
+# staging's storage ids by component (FER-0004): Fermata's D1 and KV, Tonic's KV.
 ACCESS_TEAM="https://fixture-$RUN_ID.cloudflareaccess.com"
 ACCESS_AUD="aud$RUN_ID$(printf '0%.0s' {1..40})"
+FERMATA_D1_ID="11111111-2222-4333-8444-555555555555"
+FERMATA_KV_ID="0123456789abcdef0123456789abcdef"
+STORAGE_OUTPUT='{"sensitive":false,"value":{"d1":{"fermata":"'"$FERMATA_D1_ID"'"},"kv":{"fermata":"'"$FERMATA_KV_ID"'","tonic":"fedcba9876543210fedcba9876543210"},"r2":{},"queues":{}}}'
 access_outputs() {
-    printf '{"access_team_domain":{"sensitive":false,"value":"%s"},"access_aud":{"sensitive":false,"value":"%s"}}' "$ACCESS_TEAM" "$ACCESS_AUD" >"$STUB_DIR/output.json"
+    printf '{"access_team_domain":{"sensitive":false,"value":"%s"},"access_aud":{"sensitive":false,"value":"%s"},"storage":%s}' "$ACCESS_TEAM" "$ACCESS_AUD" "$STORAGE_OUTPUT" >"$STUB_DIR/output.json"
+}
+# Fermata's lifetimes as the staging environment's variable holds them (OQ-03's defaults; FER-0004).
+FERMATA_LIFETIMES='{"sign_in_link":900,"access_token":3600,"grant_visitor":2592000,"grant_owner":2592000}'
+# fermata_storage: the stub API's answers for the real names of Fermata's bound D1 and KV (FU-450).
+fermata_storage() {
+    printf '{"url":"/accounts/[^/]+/d1/database/%s$","body":{"success":true,"result":{"name":"polyphony-fermata-staging"}}},{"url":"/accounts/[^/]+/storage/kv/namespaces/%s$","body":{"success":true,"result":{"title":"polyphony-fermata-staging"}}}' "$FERMATA_D1_ID" "$FERMATA_KV_ID"
 }
 
 # repo_without_workers: a copy of this working tree without edge/workers/ and
@@ -632,7 +651,7 @@ given_a_merge_to_main_when_the_staging_job_runs_then_it_applies_staging_and_says
 
 given_echo_and_cadence_on_main_when_the_staging_job_runs_then_it_deploys_echo_then_cadence_through_the_guard_tagged_with_the_commit() {
     local out
-    given "the repo's edge/workers/ (Echo and Cadence, not yet on staging; Fugue, held) and a staging plan with a change"
+    given "the repo's edge/workers/ (Echo and Cadence, not yet on staging; Fugue, held; Fermata, held with its storage prepared) and a staging plan with a change"
     job_env staging
     use_fake_pnpm
     export FAKE_PNPM_BULK="$SCRATCH/pnpm-bulk.log" FAKE_PNPM_CONFIGS="$SCRATCH/pnpm-configs.log"
@@ -646,7 +665,13 @@ given_echo_and_cadence_on_main_when_the_staging_job_runs_then_it_deploys_echo_th
     [[ "$(grep '^apply \|^output ' "$STUB_LOG" | cut -d' ' -f1 | tr '\n' ' ')" == "apply output " ]] || { show "$(cat "$STUB_LOG")"; fail "the Access facts weren't read after the apply"; }
     grep -q '^output root=staging api_token= ' "$STUB_LOG" || { show "$(cat "$STUB_LOG")"; fail "the Access facts were read with an API token"; }
     grep -Eq "^cwd=$ROOT/edge argv=exec wrangler deploy .*--env staging .*--tag $SHA_NEW" "$FAKE_PNPM_LOG" || { show "$(cat "$FAKE_PNPM_LOG")"; fail "not the guarded, tagged staging deploy"; }
-    [[ "$(grep -o 'workers/[a-z-]*/wrangler.deploy' "$FAKE_PNPM_LOG" | uniq | tr '\n' ' ')" == "workers/motif-echo/wrangler.deploy workers/cadence/wrangler.deploy " ]] || { show "$(cat "$FAKE_PNPM_LOG")"; fail "not Echo first, then Cadence"; }
+    [[ "$(grep 'argv=exec wrangler \(deploy\|secret\) ' "$FAKE_PNPM_LOG" | grep -o 'workers/[a-z-]*/wrangler.deploy' | uniq | tr '\n' ' ')" == "workers/motif-echo/wrangler.deploy workers/cadence/wrangler.deploy " ]] || { show "$(cat "$FAKE_PNPM_LOG")"; fail "not Echo first, then Cadence"; }
+    then_ "before any deploy, Fermata (held, prepare_storage) gets its D1 migrations and FU-440's storage check, with its own storage ids filled, and is not deployed (D-256)"
+    [[ "$(grep -o 'argv=exec wrangler [a-z0-9]* [a-z]*' "$FAKE_PNPM_LOG" | head -2 | tr '\n' ' ')" == "argv=exec wrangler d1 migrations argv=exec wrangler d1 execute " ]] || { show "$(cat "$FAKE_PNPM_LOG")"; fail "Fermata's migrations and check didn't come first"; }
+    grep -q "argv=exec wrangler d1 migrations apply DB --env staging --remote --config $ROOT/edge/workers/fermata/" "$FAKE_PNPM_LOG" || { show "$(cat "$FAKE_PNPM_LOG")"; fail "Fermata's migrations weren't applied"; }
+    if grep -q "argv=exec wrangler deploy .*workers/fermata/" "$FAKE_PNPM_LOG"; then fail "Fermata was deployed"; fi
+    grep -q "fermata: held; storage prepared" <<<"$out" || { show "$out"; fail "Fermata's line missing"; }
+    grep -q "\"database_id\": \"$FERMATA_D1_ID\"" "$FAKE_PNPM_CONFIGS" && grep -q "\"id\": \"$FERMATA_KV_ID\"" "$FAKE_PNPM_CONFIGS" || fail "Fermata's ids weren't filled from staging's storage output"
     grep -q "motif-echo: deployed ${SHA_NEW:0:12}; generated CADENCE_VERIFYING_KEYS" <<<"$out" || { show "$out"; fail "Echo's line missing"; }
     grep -q "cadence: deployed ${SHA_NEW:0:12}; generated CADENCE_SIGNING_KEY, CADENCE_VERIFYING_KEYS" <<<"$out" || { show "$out"; fail "Cadence's line missing"; }
     then_ "Cadence holds the claims pair's private key, and Cadence and Echo get its key set under the same kid (FU-331)"

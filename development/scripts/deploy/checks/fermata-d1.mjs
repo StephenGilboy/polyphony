@@ -1,0 +1,132 @@
+// FU-440's real-D1 check (FER-0004, D-245, D-255, D-256): run by the staging
+// deploy against polyphony-fermata-staging, after its migrations, while
+// Fermata is held (held.json's prepare_storage). It proves on real D1 what
+// FER-0002 and FER-0004 proved locally: the eight triggers and the one-end
+// index exist; an Audit entry can't be updated, replaced by id (recursive
+// triggers on or off), back-dated or deleted, and a Grant can't end twice;
+// a Sign-in link is consumed once and can't be set back or re-issued; a
+// last-used row needs its granted entry; a token_hash is 64 hex, never a raw
+// token or NULL.
+//
+// Idempotent: its synthetic rows (a fixture SubjectId, an example.test
+// address, no real person) are made only when absent; a later run re-runs
+// every refusal against them and adds nothing. They stay on staging: the
+// entry for D-39's year, the link until FER-0010's retention.
+//
+// exec(statements) runs the statements as one atomic batch and answers
+// { ok, rows } (rows: the last statement's). Every value is a literal here;
+// nothing comes from outside. Problems name the check, never a value.
+
+const SUBJECT = "fermata-d1-check-synthetic-subject-AAAAAAAA";
+const GRANT = "fermata-d1-check-grant";
+const ENDED = "fermata-d1-check-ended";
+const ORPHAN = "fermata-d1-check-orphan";
+const LINK = "fd1c".repeat(16);
+const EMAIL = "d1-check@example.test";
+const CLIENT = "fermata-d1-check";
+
+export const FERMATA_D1_CHECK = Object.freeze({
+  triggers: Object.freeze([
+    "last_used_from_granted",
+    "audit_log_no_update",
+    "audit_log_no_replace",
+    "audit_log_time_is_now",
+    "audit_log_retention_only",
+    "sign_in_links_used_once",
+    "sign_in_links_hash_fixed",
+    "sign_in_links_issued_once",
+  ]),
+  indexes: Object.freeze(["audit_log_one_end"]),
+  subjectId: SUBJECT,
+  grantId: GRANT,
+  linkHash: LINK,
+});
+
+const q = (s) => `'${s}'`;
+const ENTRY = `SELECT id, at, event, subject_id, grant_id, client_id, client_name, scopes FROM audit_log WHERE grant_id = ${q(GRANT)} AND event = 'granted' ORDER BY id LIMIT 1`;
+const CONSUME = `UPDATE sign_in_links SET used_at = unixepoch() WHERE token_hash = ${q(LINK)} AND used_at IS NULL RETURNING email, created_at`;
+
+/** Runs the check; answers its problems (empty when everything holds). */
+export async function runFermataD1Check(exec) {
+  const problems = [];
+  const must = async (what, statements) => {
+    const r = await exec(statements);
+    if (!r.ok) problems.push(`${what} failed`);
+    return r;
+  };
+  const refused = async (what, statements) => {
+    const r = await exec(statements);
+    if (r.ok) problems.push(`${what} was not refused`);
+  };
+
+  // 1. The schema: every trigger and the one-end index.
+  const schema = await must("reading the schema", ["SELECT type, name FROM sqlite_master WHERE type IN ('trigger', 'index')"]);
+  const names = new Set((schema.rows ?? []).map((r) => r.name));
+  for (const t of FERMATA_D1_CHECK.triggers) if (!names.has(t)) problems.push(`trigger ${t} is missing`);
+  for (const i of FERMATA_D1_CHECK.indexes) if (!names.has(i)) problems.push(`index ${i} is missing`);
+
+  // 2. The Audit log: one synthetic entry, made once.
+  await must("seeding the synthetic Audit entry", [
+    `INSERT INTO audit_log (event, subject_id, grant_id, client_id, client_name, scopes) SELECT 'granted', ${q(SUBJECT)}, ${q(GRANT)}, ${q(CLIENT)}, 'Fermata D1 check', 'echo:read' WHERE NOT EXISTS (SELECT 1 FROM audit_log WHERE grant_id = ${q(GRANT)} AND event = 'granted')`,
+  ]);
+  const before = await must("reading the synthetic Audit entry", [ENTRY]);
+  const entry = before.rows?.[0];
+  if (entry === undefined) {
+    problems.push("the synthetic Audit entry can't be read back");
+    return problems;
+  }
+  const id = Number(entry.id);
+  if (!Number.isSafeInteger(id)) {
+    problems.push("the synthetic Audit entry has no integer id");
+    return problems;
+  }
+  await refused("an UPDATE of an Audit entry (audit_log_no_update)", [`UPDATE audit_log SET scopes = 'fugue:read' WHERE id = ${id}`]);
+  for (const mode of ["ON", "OFF"]) {
+    await refused(`INSERT OR REPLACE of an Audit entry by id with recursive_triggers ${mode} (audit_log_no_replace)`, [
+      `PRAGMA recursive_triggers = ${mode}`,
+      `INSERT OR REPLACE INTO audit_log (id, event, subject_id, grant_id, client_id, client_name, scopes) VALUES (${id}, 'granted', ${q(SUBJECT)}, ${q(GRANT)}, ${q(CLIENT)}, 'Replaced', 'echo:read')`,
+    ]);
+  }
+  await refused("an Audit entry dated a day back (audit_log_time_is_now)", [
+    `INSERT INTO audit_log (at, event, subject_id, grant_id, client_id, client_name, scopes) VALUES (unixepoch() - 86400, 'refreshed', ${q(SUBJECT)}, ${q(GRANT)}, ${q(CLIENT)}, 'Fermata D1 check', 'echo:read')`,
+  ]);
+  await refused("a DELETE of a young Audit entry (audit_log_retention_only)", [`DELETE FROM audit_log WHERE id = ${id}`]);
+  await must("seeding the synthetic ended Grant", [
+    `INSERT INTO audit_log (event, subject_id, grant_id, client_id, client_name, scopes) SELECT 'expired', ${q(SUBJECT)}, ${q(ENDED)}, ${q(CLIENT)}, 'Fermata D1 check', 'echo:read' WHERE NOT EXISTS (SELECT 1 FROM audit_log WHERE grant_id = ${q(ENDED)} AND event IN ('revoked', 'expired'))`,
+  ]);
+  await refused("a second end entry for one Grant (audit_log_one_end)", [
+    `INSERT INTO audit_log (event, subject_id, grant_id, client_id, client_name, scopes) VALUES ('revoked', ${q(SUBJECT)}, ${q(ENDED)}, ${q(CLIENT)}, 'Fermata D1 check', 'echo:read')`,
+  ]);
+  const after = await must("reading the synthetic Audit entry again", [ENTRY]);
+  if (JSON.stringify(after.rows?.[0]) !== JSON.stringify(entry)) problems.push("the synthetic Audit entry changed");
+
+  // 3. A Sign-in link: consumed once, never set back or issued again.
+  await must("seeding the synthetic Sign-in link", [
+    `INSERT INTO sign_in_links (token_hash, email, created_at) SELECT ${q(LINK)}, ${q(EMAIL)}, unixepoch() WHERE NOT EXISTS (SELECT 1 FROM sign_in_links WHERE token_hash = ${q(LINK)})`,
+  ]);
+  const state = await must("reading the synthetic Sign-in link", [`SELECT used_at FROM sign_in_links WHERE token_hash = ${q(LINK)}`]);
+  const unused = state.rows?.[0] !== undefined && state.rows[0].used_at === null;
+  if (unused) {
+    const both = await Promise.all([exec([CONSUME]), exec([CONSUME])]);
+    const got = both.reduce((n, r) => n + (r.ok ? (r.rows ?? []).length : 0), 0);
+    if (got !== 1) problems.push(`two consumes at once returned ${got === 0 ? "no row" : "the row twice"}, not exactly one`);
+  }
+  await refused("setting a used link's used_at back (sign_in_links_used_once)", [`UPDATE sign_in_links SET used_at = NULL WHERE token_hash = ${q(LINK)}`]);
+  await refused("changing a link's email (sign_in_links_hash_fixed)", [`UPDATE sign_in_links SET email = 'other@example.test' WHERE token_hash = ${q(LINK)}`]);
+  for (const mode of ["ON", "OFF"]) {
+    for (const verb of ["INSERT OR REPLACE INTO", "REPLACE INTO"]) {
+      await refused(`${verb} sign_in_links with its hash, recursive_triggers ${mode} (sign_in_links_issued_once)`, [
+        `PRAGMA recursive_triggers = ${mode}`,
+        `${verb} sign_in_links (token_hash, email, created_at) VALUES (${q(LINK)}, ${q(EMAIL)}, unixepoch())`,
+      ]);
+    }
+  }
+  const third = await exec([CONSUME]);
+  if (!third.ok || (third.rows ?? []).length !== 0) problems.push("a consume of a used link did not return nothing");
+  await refused("a last-used row with no granted entry (last_used_from_granted)", [`INSERT INTO last_used (grant_id, subject_id) VALUES (${q(ORPHAN)}, ${q(SUBJECT)})`]);
+  await refused("a 43-character base64url token_hash (a raw token)", [
+    `INSERT INTO sign_in_links (token_hash, email, created_at) VALUES (${q("A".repeat(43))}, ${q(EMAIL)}, unixepoch())`,
+  ]);
+  await refused("a NULL token_hash", [`INSERT INTO sign_in_links (token_hash, email, created_at) VALUES (NULL, ${q(EMAIL)}, unixepoch())`]);
+  return problems;
+}
