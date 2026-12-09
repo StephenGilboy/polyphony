@@ -38,9 +38,13 @@ SHA_OLD="$(printf 'b%.0s' {1..40})"
 PEPPER="$(node -e 'process.stdout.write(require("crypto").randomBytes(32).toString("base64url"))')"
 # owner_subject <pepper> <email>: the SubjectId the deploy's check derives.
 owner_subject() {
-    node --input-type=module -e 'import { parsePepper, subjectIdOf } from "'"$DEPLOY"'/lib/subject.mjs"; process.stdout.write(subjectIdOf(parsePepper(process.argv[1]), process.argv[2]));' "$1" "$2"
+    node --input-type=module -e 'import { parsePepper, subjectIdOf } from "'"$DEPLOY"'/lib/subject.mjs"; process.stdout.write(subjectIdOf(parsePepper(process.argv[1]), process.argv[2]));' -- "$1" "$2"
 }
 OWNER_SUBJECT="$(owner_subject "$PEPPER" owner@example.net)"
+# A pepper is base64url, so one in 64 starts with "-"; the helper must not
+# read it as a node option (a CI run once failed on exactly that).
+owner_subject "-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" owner@example.net >/dev/null \
+    || { echo "owner_subject: a pepper starting with \"-\" was refused" >&2; exit 1; }
 
 # A clean environment for one job: every name the job reads holds a sentinel
 # (hosts and the Owner's identity hold usable, non-secret fixture values).
