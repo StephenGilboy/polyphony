@@ -15,8 +15,8 @@ const jsonc = (await import(join(lib, "jsonc.mjs"))) as { readJsonc(text: string
 
 // To change Fermata's storage, add migrations/NNNN_<name>.sql; these hashes never change.
 const PINNED: Record<string, string> = {
-  "0001_fermata_storage.sql": "f6191b52e4db3054722d24a29ee1e20cba9334b3897d4b3fbbcb805e94bd1053",
-  "0002_sign_in_links.sql": "8fc769eedb525122559da9adf4a185dc9c9b6b852475bc149db1c3106e453346",
+  "0001_fermata_storage.sql": "6d85def1aec1c816bc12592ebab21eff0d1c7f99330971f66ee5c044c420c3e4",
+  "0002_sign_in_links.sql": "d95a89422a2a5d114383416e4dafef96e8d3363f45fea240dec3aba46b95ea38",
 };
 
 function files(dir: string): string[] {

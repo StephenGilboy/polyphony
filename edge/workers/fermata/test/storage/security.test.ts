@@ -148,14 +148,16 @@ describe("security: the Audit log refuses to rewrite history (D-245)", () => {
     expect((await db.prepare("SELECT count(*) AS n FROM sqlite_master WHERE name = 'audit_log_time_is_now'").first<{ n: number }>())?.n).toBe(1);
   });
 
-  it("all four Audit log triggers exist after the migrations", async () => {
+  it("all eight storage triggers (four Audit log, one last-used, three Sign-in link) exist after the migrations", async () => {
     const names = (await db.prepare("SELECT name FROM sqlite_master WHERE type = 'trigger' ORDER BY name").all<{ name: string }>()).results.map((r) => r.name);
     expect(names).toEqual([
       "audit_log_no_replace",
       "audit_log_no_update",
       "audit_log_retention_only",
       "audit_log_time_is_now",
+      "last_used_from_granted",
       "sign_in_links_hash_fixed",
+      "sign_in_links_issued_once",
       "sign_in_links_used_once",
     ]);
   });
@@ -203,6 +205,41 @@ describe("security: an Audit entry or log line holds the SubjectId, never the em
     expect(JSON.stringify(r)).not.toContain("example.test");
     expect(await rows("subjects")).toHaveLength(1);
   });
+});
+
+describe("security: a last-used row exists only from its Grant's granted entry (D-245)", () => {
+  const raw = (grantId: string, subject: string) => db.prepare("INSERT INTO last_used (grant_id, subject_id) VALUES (?1, ?2)").bind(grantId, subject);
+
+  it("given no granted entry, or one for another Grant or another Subject, or only a revoked entry, when a last-used row is inserted raw, then storage refuses it", async () => {
+    await ok(appendAudit(db, entry({ event: "revoked", subjectId: VISITOR, grantId: "grant-r", client: CLIENT, scopes: SCOPES })));
+    await ok(recordGranted(db, entry({ event: "granted", subjectId: VISITOR, grantId: "grant-a", client: CLIENT, scopes: SCOPES })));
+    const before = await rows("last_used");
+    for (const [grantId, subject] of [
+      ["grant-never-made", VISITOR],
+      ["grant-r", VISITOR],
+      ["grant-b", VISITOR],
+      ["grant-a", subjectId("Other")],
+    ] as const) {
+      const err = await refusal(() => raw(grantId, subject).run());
+      expect(err.message).toMatch(/granted entry/);
+    }
+    expect(await rows("last_used")).toEqual(before);
+  });
+
+  for (const setting of ["ON", "OFF"] as const) {
+    it(`given recursive_triggers ${setting} and a Grant's last-used row, when it is replaced, then storage refuses it and the time is unchanged`, async () => {
+      await ok(recordGranted(db, entry({ event: "granted", subjectId: VISITOR, grantId: "grant-a", client: CLIENT, scopes: SCOPES })));
+      await ok(recordLastUsed(db, "grant-a", 2_000_000_000));
+      const before = await rows("last_used");
+      for (const verb of ["INSERT OR REPLACE", "REPLACE"]) {
+        const err = await refusal(() =>
+          db.batch([db.prepare(`PRAGMA recursive_triggers = ${setting}`), db.prepare(`${verb} INTO last_used (grant_id, subject_id) VALUES ('grant-a', ?1)`).bind(VISITOR)]),
+        );
+        expect(err.message).toMatch(/granted entry/);
+      }
+      expect(await rows("last_used")).toEqual(before);
+    });
+  }
 });
 
 describe("security: a last-used write for a Grant that doesn't exist creates nothing", () => {
@@ -269,6 +306,36 @@ describe("security: a Sign-in link is consumed exactly once (FU-441)", () => {
       db.prepare("INSERT INTO sign_in_links (token_hash, email, created_at) VALUES (?1, 'x@example.test', 2000000000) ON CONFLICT(token_hash) DO UPDATE SET used_at = NULL").bind(tokenHash(1)).run(),
     );
     expect(await consumeSignInLink(db, tokenHash(1), 2_000_000_020)).toEqual({ ok: true, value: null });
+  });
+
+  for (const setting of ["ON", "OFF"] as const) {
+    for (const verb of ["INSERT OR REPLACE", "REPLACE"] as const) {
+      it(`given a used link and recursive_triggers ${setting}, when ${verb} INTO writes its hash again, then storage refuses it and a second consume gets null`, async () => {
+        await link();
+        await ok(consumeSignInLink(db, tokenHash(1), 2_000_000_010));
+        const before = await rows("sign_in_links");
+        const err = await refusal(() =>
+          db.batch([
+            db.prepare(`PRAGMA recursive_triggers = ${setting}`),
+            db.prepare(`${verb} INTO sign_in_links (token_hash, email, created_at) VALUES (?1, 'attacker@example.test', 2000000000)`).bind(tokenHash(1)),
+          ]),
+        );
+        expect(err.message).toMatch(/issued once/);
+        expect(await rows("sign_in_links")).toEqual(before);
+        expect(await consumeSignInLink(db, tokenHash(1), 2_000_000_020)).toEqual({ ok: true, value: null });
+      });
+    }
+  }
+
+  it("given an unused link, when an insert names its hash again (plain, ignoring or replacing), then storage refuses it and the record is unchanged", async () => {
+    await link();
+    const before = await rows("sign_in_links");
+    for (const verb of ["INSERT", "INSERT OR IGNORE", "INSERT OR REPLACE", "REPLACE"]) {
+      const err = await refusal(() => db.prepare(`${verb} INTO sign_in_links (token_hash, email, created_at) VALUES (?1, 'attacker@example.test', 2000000005)`).bind(tokenHash(1)).run());
+      expect(err.message).toMatch(/issued once/);
+    }
+    expect(await rows("sign_in_links")).toEqual(before);
+    expect((await insertSignInLink(db, { tokenHash: tokenHash(1), email: email("visitor"), createdAt: 2_000_000_005 })).ok).toBe(false);
   });
 
   it("given a raw token, an upper-case or short hash, or NULL, when stored as token_hash, then the table refuses it", async () => {

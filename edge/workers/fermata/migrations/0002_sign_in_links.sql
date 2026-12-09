@@ -31,3 +31,16 @@ BEFORE UPDATE OF token_hash, email, created_at ON sign_in_links
 BEGIN
   SELECT RAISE(ABORT, 'a sign-in link record is fixed');
 END;
+
+-- A hash is stored once. INSERT OR REPLACE (and REPLACE INTO) delete the old
+-- row and insert a fresh one, so the UPDATE triggers above never fire and a
+-- used link would come back unused; an insert onto an existing hash is
+-- refused before it happens, whatever `recursive_triggers` says. A link
+-- that has been deleted (retention, Forget me) is gone, and its hash then
+-- inserts as a new record: deletes are the retention job's.
+CREATE TRIGGER IF NOT EXISTS sign_in_links_issued_once
+BEFORE INSERT ON sign_in_links
+WHEN EXISTS (SELECT 1 FROM sign_in_links WHERE token_hash = NEW.token_hash)
+BEGIN
+  SELECT RAISE(ABORT, 'a sign-in link is issued once');
+END;

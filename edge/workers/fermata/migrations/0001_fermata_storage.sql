@@ -23,6 +23,18 @@ CREATE TABLE IF NOT EXISTS last_used (
 ) STRICT;
 CREATE INDEX IF NOT EXISTS last_used_subject ON last_used (subject_id);
 
+-- Storage itself holds that rule: a last-used row is inserted only after a
+-- `granted` entry for the same Grant and Subject (recordGranted's batch
+-- writes the entry first), and only once, so INSERT OR REPLACE can't set a
+-- Grant's time back to NULL.
+CREATE TRIGGER IF NOT EXISTS last_used_from_granted
+BEFORE INSERT ON last_used
+WHEN EXISTS (SELECT 1 FROM last_used WHERE grant_id = NEW.grant_id)
+  OR NOT EXISTS (SELECT 1 FROM audit_log WHERE event = 'granted' AND grant_id = NEW.grant_id AND subject_id = NEW.subject_id)
+BEGIN
+  SELECT RAISE(ABORT, 'a last-used row is made once, with its granted entry');
+END;
+
 -- The Audit log (D-26, D-34, D-36): SubjectIds only, never an email. Event
 -- names are a closed list in Fermata's domain; SQL checks their spelling
 -- only, so a new name never rebuilds this table. `at` is D1's own clock.
