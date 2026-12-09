@@ -923,6 +923,17 @@ D-185 to D-189 are PLAT-0007's block; this entry takes D-185.
 *Why:* a dependency with a published advisory should never reach `main` on a reviewer's memory alone (FU-110); Dependabot (D-40) opens PRs but merges nothing, so the gate is where a known advisory has to stop. Short, reviewed, expiring exceptions keep the rule bearable without letting one quietly become permanent. Building the config in the gate, as the secrets step already does for gitleaks, means a PR can't loosen the check it is judged by.
 *Alternatives:* cargo-audit (its ignores have no expiry and it has no offline staleness bound); osv-scanner for both ecosystems (one tool with an offline database, but it downloads the whole npm export on every CI run and puts an aggregator between us and RustSec and GitHub's database; kept as the fallback if the npm bulk endpoint goes away); a committed `deny.toml` (a PR could weaken it); unmaintained and unsound advisories for workspace members' direct dependencies only (`workspace` scope, cargo-deny's default), which would need fewer exceptions but lets a transitive unsound crate through: Stephen can pick this instead.
 
+## 2026-12-08 Vulnerability disclosure
+
+D-190 to D-194 are OPS-0006's block; this entry takes D-190.
+
+### D-190 A confirmed vulnerability is fixed and disclosed within a stated goal; SECURITY.md is the one place it is stated [PROPOSED 2026-12-08; written by OPS-0006; applies D-40, D-20; Stephen chose the defaults on 2026-12-08]
+- **The fix goal.** Once the first assessment confirms a vulnerability, the fix is deployed and the GitHub security advisory published as fast as its severity demands, with a goal of 90 days from confirmation at most. If a fix needs longer, the reporter is told and the advisory date is agreed with them. Like the acknowledge and first-assessment goals, it is a goal for a one-person project, not a guarantee.
+- **One public source.** `SECURITY.md` states all three goals (acknowledge, first assessment, fix), each as "within N days". The disclosure runbook (`development/runbooks/incidents/security-report.md`) repeats them, and the gate's runbook check fails if the two disagree or the runbook states a time `SECURITY.md` doesn't. Credit stays as `SECURITY.md` already offers it ("If you'd like, we credit you in the published advisory"); this entry restates nothing about it.
+- **How people are told.** A vulnerability is announced in its GitHub security advisory, the only channel the project has. For an outage, Lockdown or a data exposure the Owner decides case by case (FU-311).
+*Why:* a reporter should know how long a fix may take before they decide to wait, and the Owner needs one number to work to; stating it in one place, checked against the runbook, keeps the two from drifting.
+*Alternatives:* no fixed target (honest for a one-person project, but leaves the reporter guessing; the runbook check supports the wording "no fixed target for a fix" if this is ever chosen instead); a shorter goal such as 30 days (easy to miss alone).
+
 ## 2026-12-07 Access policy (CTR-0005)
 
 D-195 to D-199 are reserved for CTR-0005; D-199 is unused.

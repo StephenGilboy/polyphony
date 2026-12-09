@@ -19,7 +19,11 @@ paths:
   - crates/counterpoint/src/lib.rs
   - crates/counterpoint-wasm/src/**
   - edge/packages/counterpoint/**
-depends_on: [FER-0005, FER-0007, FER-0008, CAD-0003, CTR-0007]
+  - development/runbooks/incidents/leaked-grant-or-owner-token.md
+  - development/runbooks/incidents/compromised-claim-or-publish-key.md
+  - development/runbooks/incidents/owner-inbox-or-authenticator-compromised.md
+  - development/runbooks/incidents/personal-data-exposed.md
+depends_on: [FER-0005, FER-0007, FER-0008, CAD-0003, CTR-0007, OPS-0006]
 decisions: [D-37, D-34, D-36, D-09, D-30, D-32, D-35]
 blocked_by_oq: []
 acceptance:
@@ -43,3 +47,6 @@ tasks:
 
 ## Intent
 If anything might be loose, one action confirmed by the second factor stops everything at once.
+
+## Notes
+- `development/runbooks/incidents/leaked-grant-or-owner-token.md`, `development/runbooks/incidents/compromised-claim-or-publish-key.md`, `development/runbooks/incidents/owner-inbox-or-authenticator-compromised.md` and `development/runbooks/incidents/personal-data-exposed.md` are in paths because OPS-0006's runbook check refuses its `(planned: FER-0009)` marker once this story's PR notes exist; replace the marker with the real command or runbook.
