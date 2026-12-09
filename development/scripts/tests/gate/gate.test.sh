@@ -2002,7 +2002,7 @@ security_given_a_check_workflow_whose_suites_parts_leave_units_out_when_the_gate
     given "the committed check.yml, whose gate job runs the alone units and whose suites legs run parts 1/n to n/n"
     when "a change skips a leg, fixes the part to one value, drops the gate job's alone part, fills the matrix from elsewhere, or lets the check job ignore the suites"
     sed 's/part: \[1, 2, 3, 4, 5, 6\]/part: [1, 2, 4, 5, 6]/' "$wf" >"$fx/gap.yml"
-    sed 's|GATE_SUITES_PART: ${{ matrix.part }}/${{ strategy.job-total }}|GATE_SUITES_PART: 1/6|' "$wf" >"$fx/fixed.yml"
+    sed 's|^\( *GATE_SUITES_PART: \).*strategy\.job-total.*|\11/6|' "$wf" >"$fx/fixed.yml"
     sed '/GATE_SUITES_PART: alone/d' "$wf" >"$fx/noalone.yml"
     sed 's/^\( *\)part: \[1, 2, 3, 4, 5, 6\]$/&\n\1include:\n\1  - part: 7/' "$wf" >"$fx/include.yml"
     sed 's/needs: \[gate, suites, a11y\]/needs: [gate, a11y]/' "$wf" >"$fx/needs.yml"
