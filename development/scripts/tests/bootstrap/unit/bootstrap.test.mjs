@@ -65,7 +65,10 @@ test("security: given the agent with maintain or admin, as a reviewer, or with a
 // secrets or variables fails as `gh` does on its 404. afterSettings(world)
 // runs once applySettings has created the environments (round 2: a pepper
 // that "appears" there, as one on an environment the plan missed would).
-function world({ secrets = {}, variables = {}, tokens = {}, agent = "agent-login", drift = "active", deploymentsWrite = false, typed = [], afterSettings } = {}) {
+// githubCase: store names in capitals, as GitHub does with every secret and
+// variable name.
+function world({ secrets = {}, variables = {}, tokens = {}, agent = "agent-login", drift = "active", deploymentsWrite = false, typed = [], afterSettings, githubCase = false } = {}) {
+  const stored = (name) => (githubCase ? name.toUpperCase() : name);
   const calls = [];
   const shown = [];
   const derived = [];
@@ -81,7 +84,7 @@ function world({ secrets = {}, variables = {}, tokens = {}, agent = "agent-login
     },
     setSecret: async (env, name, value) => {
       calls.push(["setSecret", env, name]);
-      (secrets[env] ??= {})[name] = value;
+      (secrets[env] ??= {})[stored(name)] = value;
     },
     variableNames: async (env) => {
       mustExist(env, "variable");
@@ -90,7 +93,7 @@ function world({ secrets = {}, variables = {}, tokens = {}, agent = "agent-login
     variableGet: async (env, name) => variables[env]?.[name],
     setVariable: async (env, name, value) => {
       calls.push(["setVariable", env, name]);
-      (variables[env ?? "repo"] ??= {})[name] = value;
+      (variables[env ?? "repo"] ??= {})[stored(name)] = value;
     },
     agentRole: async () => (agent ? "write" : null),
     reviewersByEnv: async () => ({}),
@@ -158,6 +161,21 @@ test("given a second run, nothing is created or written again and it says so", a
   await runBootstrap({ ...w, show: () => {}, log: (l) => lines.push(l), inputs, rotate: [] });
   const again = w.calls.slice(before).filter((c) => c[0] !== "applySettings");
   assert.deepEqual(again, []);
+  assert.match(lines.join("\n"), /nothing to do/);
+});
+
+test("given GitHub keeps every name in capitals, a second run still writes nothing, lower-case names in settings.json and the config included", async () => {
+  const w = world({ githubCase: true });
+  const config = {
+    variables: { staging: { POLYPHONY_SITE_NAME: "site" }, repo: { polyphony_upstream_owner_names: "owner" } },
+    secrets: { ...ownerSecrets(), staging: { ...ownerSecrets().staging, TF_VAR_access_owner_emails: '["owner@example.test"]' } },
+  };
+  await runBootstrap({ ...w, log: () => {}, inputs: { ...inputs, config }, rotate: [] });
+  assert.ok("TF_VAR_ZONE_ID" in w.secrets.staging, "the fake stores names as GitHub does");
+  const before = w.calls.length;
+  const lines = [];
+  await runBootstrap({ ...w, show: () => {}, log: (l) => lines.push(l), inputs: { ...inputs, config }, rotate: [] });
+  assert.deepEqual(w.calls.slice(before).filter((c) => c[0] !== "applySettings"), []);
   assert.match(lines.join("\n"), /nothing to do/);
 });
 
