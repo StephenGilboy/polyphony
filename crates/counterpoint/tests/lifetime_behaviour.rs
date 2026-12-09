@@ -39,8 +39,8 @@ mod helpers {
 mod acceptance {
     use counterpoint::{
         ACCESS_TOKEN_FLOOR_SECS, CounterpointError, LifetimeRefusal, Lifetimes, LinkState,
-        OwnerSubject, SubjectId, SubjectKind, UnixSeconds, access_token_lifetime,
-        grant_expires_at, grant_lifetime, may_refresh, sign_in_link_state, subject_kind,
+        OwnerSubject, SubjectId, SubjectKind, UnixSeconds, access_token_lifetime, grant_expires_at,
+        grant_lifetime, may_refresh, sign_in_link_state, subject_kind,
     };
 
     use super::helpers::*;
@@ -228,20 +228,64 @@ mod acceptance {
     fn given_a_lifetime_outside_its_bounds_when_read_from_config_then_it_is_refused_naming_the_setting()
      {
         let cases = [
-            (config(59, TOKEN, VISITOR_GRANT, OWNER_GRANT), "sign_in_link", LifetimeRefusal::BelowFloor),
-            (config(3_601, TOKEN, VISITOR_GRANT, OWNER_GRANT), "sign_in_link", LifetimeRefusal::AboveCeiling),
-            (config(LINK, 59, VISITOR_GRANT, OWNER_GRANT), "access_token", LifetimeRefusal::BelowFloor),
-            (config(LINK, 0, VISITOR_GRANT, OWNER_GRANT), "access_token", LifetimeRefusal::BelowFloor),
-            (config(LINK, 3_601, VISITOR_GRANT, OWNER_GRANT), "access_token", LifetimeRefusal::AboveCeiling),
-            (config(LINK, TOKEN, 7_776_001, OWNER_GRANT), "grant_visitor", LifetimeRefusal::AboveCeiling),
-            (config(LINK, TOKEN, VISITOR_GRANT, 7_776_001), "grant_owner", LifetimeRefusal::AboveCeiling),
+            (
+                config(59, TOKEN, VISITOR_GRANT, OWNER_GRANT),
+                "sign_in_link",
+                LifetimeRefusal::BelowFloor,
+            ),
+            (
+                config(3_601, TOKEN, VISITOR_GRANT, OWNER_GRANT),
+                "sign_in_link",
+                LifetimeRefusal::AboveCeiling,
+            ),
+            (
+                config(LINK, 59, VISITOR_GRANT, OWNER_GRANT),
+                "access_token",
+                LifetimeRefusal::BelowFloor,
+            ),
+            (
+                config(LINK, 0, VISITOR_GRANT, OWNER_GRANT),
+                "access_token",
+                LifetimeRefusal::BelowFloor,
+            ),
+            (
+                config(LINK, 3_601, VISITOR_GRANT, OWNER_GRANT),
+                "access_token",
+                LifetimeRefusal::AboveCeiling,
+            ),
+            (
+                config(LINK, TOKEN, 7_776_001, OWNER_GRANT),
+                "grant_visitor",
+                LifetimeRefusal::AboveCeiling,
+            ),
+            (
+                config(LINK, TOKEN, VISITOR_GRANT, 7_776_001),
+                "grant_owner",
+                LifetimeRefusal::AboveCeiling,
+            ),
             // A Grant must outlive an Access token.
-            (config(LINK, TOKEN, TOKEN, TOKEN), "grant_visitor", LifetimeRefusal::Order),
-            (config(LINK, TOKEN, VISITOR_GRANT, TOKEN), "grant_owner", LifetimeRefusal::Order),
+            (
+                config(LINK, TOKEN, TOKEN, TOKEN),
+                "grant_visitor",
+                LifetimeRefusal::Order,
+            ),
+            (
+                config(LINK, TOKEN, VISITOR_GRANT, TOKEN),
+                "grant_owner",
+                LifetimeRefusal::Order,
+            ),
             // The Owner's Grant is never longer than a Visitor's.
-            (config(LINK, TOKEN, OWNER_GRANT, VISITOR_GRANT), "grant_owner", LifetimeRefusal::Order),
+            (
+                config(LINK, TOKEN, OWNER_GRANT, VISITOR_GRANT),
+                "grant_owner",
+                LifetimeRefusal::Order,
+            ),
             // A Sign-in link is shorter than either Grant.
-            (config(3_600, 60, 3_600, 3_000), "sign_in_link", LifetimeRefusal::Order),
+            (
+                config(3_600, 60, 3_600, 3_000),
+                "sign_in_link",
+                LifetimeRefusal::Order,
+            ),
         ];
         for (json, setting, reason) in cases {
             assert_eq!(refusal(&json), (setting, reason), "{json}");
@@ -262,8 +306,8 @@ mod acceptance {
     #[test]
     fn given_a_refused_lifetime_when_the_error_is_shown_then_it_names_the_setting_and_not_the_value()
      {
-        let err = Lifetimes::from_config(&config(LINK, 3_601, VISITOR_GRANT, OWNER_GRANT))
-            .unwrap_err();
+        let err =
+            Lifetimes::from_config(&config(LINK, 3_601, VISITOR_GRANT, OWNER_GRANT)).unwrap_err();
         let shown = format!("{err} {err:?} {}", serde_json::to_string(&err).unwrap());
         assert!(shown.contains("access_token"), "{shown}");
         assert!(!shown.contains("3601"), "{shown}");
@@ -356,14 +400,18 @@ mod security {
                 "lifetimes",
                 LifetimeRefusal::Malformed,
             ),
-            (r#"[420,1800,864000,432000]"#, "lifetimes", LifetimeRefusal::Malformed),
+            (
+                r#"[420,1800,864000,432000]"#,
+                "lifetimes",
+                LifetimeRefusal::Malformed,
+            ),
             ("", "lifetimes", LifetimeRefusal::Malformed),
             ("{", "lifetimes", LifetimeRefusal::Malformed),
         ];
         for (json, setting, reason) in cases {
             assert_eq!(
-                Lifetimes::from_config(json).unwrap_err(),
-                CounterpointError::InvalidLifetime { setting, reason },
+                Lifetimes::from_config(json).err(),
+                Some(CounterpointError::InvalidLifetime { setting, reason }),
                 "{json}"
             );
         }
@@ -377,7 +425,11 @@ mod security {
     fn given_an_address_that_only_looks_like_the_owners_when_normalised_then_it_is_another_address_or_refused()
      {
         let owner = normalise_email("owner@example.test").unwrap();
-        for look_alike in ["owner+x@example.test", "owner@example.test.", "0wner@example.test"] {
+        for look_alike in [
+            "owner+x@example.test",
+            "0wner@example.test",
+            "owner@example.tes",
+        ] {
             let n = normalise_email(look_alike).unwrap();
             assert_ne!(n, owner, "{look_alike}");
         }
@@ -385,6 +437,7 @@ mod security {
             "\u{212a}owner@example.test",
             "\u{043e}wner@example.test",
             "owner@example.test\u{200b}",
+            "owner@example.test.",
         ] {
             assert!(normalise_email(refused).is_err(), "{refused}");
         }

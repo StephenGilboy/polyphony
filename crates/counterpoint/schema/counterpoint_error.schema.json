@@ -1191,6 +1191,37 @@
         "type",
         "detail"
       ]
+    },
+    {
+      "description": "A configured lifetime was refused (FER-0001, D-240). Names the\nsetting (`lifetimes` for the config as a whole) and the reason,\nnever the value.",
+      "type": "object",
+      "properties": {
+        "detail": {
+          "type": "object",
+          "properties": {
+            "reason": {
+              "description": "Why it was refused.",
+              "$ref": "#/$defs/LifetimeRefusal"
+            },
+            "setting": {
+              "description": "The setting: `sign_in_link`, `access_token`, `grant_visitor`,\n`grant_owner`, or `lifetimes`.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "setting",
+            "reason"
+          ]
+        },
+        "type": {
+          "type": "string",
+          "const": "InvalidLifetime"
+        }
+      },
+      "required": [
+        "type",
+        "detail"
+      ]
     }
   ],
   "$defs": {
@@ -1295,6 +1326,41 @@
       "maxLength": 32,
       "minLength": 1,
       "pattern": "^[a-z0-9-]{1,32}$"
+    },
+    "LifetimeRefusal": {
+      "description": "Why a configured lifetime was refused. Never holds the value.",
+      "oneOf": [
+        {
+          "description": "Not a JSON object of exactly the four settings (syntax, another\nmember, a member twice).",
+          "type": "string",
+          "const": "Malformed"
+        },
+        {
+          "description": "The setting is absent or null.",
+          "type": "string",
+          "const": "Missing"
+        },
+        {
+          "description": "The setting is not a whole number of seconds (a string, a fraction,\na negative).",
+          "type": "string",
+          "const": "NotWhole"
+        },
+        {
+          "description": "Below the setting's floor.",
+          "type": "string",
+          "const": "BelowFloor"
+        },
+        {
+          "description": "Above the setting's ceiling.",
+          "type": "string",
+          "const": "AboveCeiling"
+        },
+        {
+          "description": "Out of order with another setting: a Grant no longer than an Access\ntoken, the Owner's Grant longer than a Visitor's, or a Sign-in link\nnot shorter than either Grant.",
+          "type": "string",
+          "const": "Order"
+        }
+      ]
     },
     "MotifId": {
       "type": "string",

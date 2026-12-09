@@ -9,7 +9,8 @@
 //! (states, probes, the registry, isolate breakers, the ordered call check
 //! and the status answer), and Motif views (View URIs, the views a manifest
 //! pins, who may read a view, and the UI resource check), and the checks on
-//! a Cloudflare Access assertion (CAD-0002).
+//! a Cloudflare Access assertion (CAD-0002), and the lifetimes of Sign-in
+//! links, Access tokens and Grants, and the Subject kind (FER-0001).
 //! Every function is pure: no IO, no clock, no randomness. Nothing is
 //! normalised: a look-alike name is refused, never quietly fixed. The one
 //! exception is an email address, trimmed and ASCII lower-cased (D-197).
@@ -23,6 +24,7 @@ mod digest;
 mod error;
 mod health;
 mod ids;
+mod lifetime;
 mod manifest;
 mod policy;
 pub mod refused;
@@ -53,6 +55,12 @@ pub use health::{
     routable, visible_tools_available,
 };
 pub use ids::{GrantId, KeyId, MotifId, RequestId, Subject, SubjectId, ToolName};
+pub use lifetime::{
+    ACCESS_TOKEN_FLOOR_SECS, LifetimeRefusal, Lifetimes, LifetimesFields, LinkState,
+    MAX_ACCESS_TOKEN_SECS, MAX_GRANT_SECS, MAX_SIGN_IN_LINK_SECS, MIN_SIGN_IN_LINK_SECS,
+    SubjectKind, access_token_lifetime, check_lifetimes, grant_expires_at, grant_lifetime,
+    may_refresh, sign_in_link_state, subject_kind,
+};
 pub use manifest::{
     MAX_DESCRIPTION_CHARS, MAX_MANIFEST_BYTES, MAX_SCHEMA_DEPTH, ToolManifest, ToolSpec,
 };

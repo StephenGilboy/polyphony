@@ -4,13 +4,18 @@
 #[cfg(test)]
 mod properties {
     use counterpoint::{
-        ACCESS_TOKEN_FLOOR_SECS, CounterpointError, Lifetimes, LinkState, SubjectKind,
-        UnixSeconds, access_token_lifetime, grant_expires_at, may_refresh, sign_in_link_state,
+        ACCESS_TOKEN_FLOOR_SECS, CounterpointError, Lifetimes, LinkState, SubjectKind, UnixSeconds,
+        access_token_lifetime, grant_expires_at, may_refresh, sign_in_link_state,
     };
     use proptest::prelude::*;
 
     const MAX_GRANT: u64 = 90 * 24 * 60 * 60;
-    const SETTINGS: [&str; 4] = ["sign_in_link", "access_token", "grant_visitor", "grant_owner"];
+    const SETTINGS: [&str; 4] = [
+        "sign_in_link",
+        "access_token",
+        "grant_visitor",
+        "grant_owner",
+    ];
 
     fn config(f: [u64; 4]) -> String {
         format!(
@@ -26,9 +31,16 @@ mod properties {
             .prop_flat_map(|(token, visitor)| (Just(token), Just(visitor), token + 1..=visitor))
             .prop_flat_map(|(token, visitor, owner)| {
                 let link_max = (owner - 1).min(3_600);
-                (60u64..=link_max.max(60), Just(token), Just(visitor), Just(owner))
+                (
+                    60u64..=link_max.max(60),
+                    Just(token),
+                    Just(visitor),
+                    Just(owner),
+                )
             })
-            .prop_filter("a link shorter than either Grant", |(link, _, _, owner)| link < owner)
+            .prop_filter("a link shorter than either Grant", |(link, _, _, owner)| {
+                link < owner
+            })
             .prop_map(|(link, token, visitor, owner)| [link, token, visitor, owner])
     }
 
