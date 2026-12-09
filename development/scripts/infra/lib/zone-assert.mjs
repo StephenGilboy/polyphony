@@ -12,9 +12,10 @@ export const ROUTE_EXACT = ["/", "/llms.txt", "/.well-known/ai-catalog.json"];
 // The read permission each fact needs, named when a read is refused.
 export const PERMISSIONS = {
   always_use_https: "Zone Settings Read",
-  url_normalization: "Zone Transform Rules Read",
-  zone_rulesets: "Zone Transform Rules Read, Dynamic URL Redirects Read and Origin Rules Read",
-  account_rulesets: "Account Mass URL Redirects Read",
+  // GET /zones/{id}/url_normalization accepts only Sanitize Read or Write.
+  url_normalization: "Sanitize Read",
+  zone_rulesets: "Zone Transform Rules Read, Dynamic URL Redirects Read and Origin Read",
+  account_rulesets: "Mass URL Redirects Read",
   page_rules: "Zone Page Rules Read",
 };
 

@@ -63,7 +63,7 @@ data "cloudflare_url_normalization_settings" "this" {
   lifecycle {
     postcondition {
       condition     = self.type != null
-      error_message = "URL normalization is unreadable; the token needs Zone Transform Rules Read."
+      error_message = "URL normalization is unreadable; the token needs Sanitize Read."
     }
   }
 }
@@ -74,7 +74,7 @@ data "cloudflare_rulesets" "zone" {
   lifecycle {
     postcondition {
       condition     = self.rulesets != null
-      error_message = "The zone's rulesets are unreadable; the token needs Zone Transform Rules Read, Dynamic URL Redirects Read and Origin Rules Read."
+      error_message = "The zone's rulesets are unreadable; the token needs Zone Transform Rules Read, Dynamic URL Redirects Read and Origin Read."
     }
   }
 }
@@ -85,7 +85,7 @@ data "cloudflare_rulesets" "account" {
   lifecycle {
     postcondition {
       condition     = self.rulesets != null
-      error_message = "The account's rulesets are unreadable; the token needs Account Mass URL Redirects Read."
+      error_message = "The account's rulesets are unreadable; the token needs Mass URL Redirects Read."
     }
   }
 }
