@@ -107,6 +107,10 @@ DEPLOY_VARS=(
     "POLYPHONY_LICENCE_HOLDER=Fixture Owner"
     "POLYPHONY_CONTENT_LICENCE=All rights reserved"
     "POLYPHONY_LICENCE_REQUEST_POINTER=Ask your agent to get in touch; reason: Commercial licence request"
+    # Staging's Access facts, which the staging deploy reads from staging's
+    # state and hands the guard for the {{access-*}} vars (CAD-0002).
+    POLYPHONY_ACCESS_TEAM_DOMAIN=https://owner-fixture.cloudflareaccess.com
+    POLYPHONY_ACCESS_AUD=fixture0access0aud0000000000000000000000000000000000000000000000
 )
 # The same, with one variable replaced (NAME=value) or removed (-u NAME).
 deploy_vars_with() {
@@ -488,6 +492,54 @@ given_a_local_binding_that_reaches_a_deployed_resource_when_the_gate_runs_then_i
 
 # ---------------------------------------------------------- acceptance
 
+given_a_var_placeholder_the_deploy_does_not_fill_there_when_the_gate_runs_then_it_fails() {
+    local t c
+    given "a var holding a placeholder the deploy doesn't fill"
+    t="$(tree)"; c="$t/edge/workers/cadence/wrangler.jsonc"
+    jmut "$c" 'c.env.staging.vars.CADENCE_ISSUER = "{{host}}";'
+    expect_finding "$t" var-placeholder 'env.staging.vars.CADENCE_ISSUER'
+    given "a placeholder inside a longer value"
+    t="$(tree)"; c="$t/edge/workers/cadence/wrangler.jsonc"
+    jmut "$c" 'c.env.staging.vars.CADENCE_ISSUER = "{{mcp-url}}/x";'
+    expect_finding "$t" var-placeholder 'is not a placeholder the deploy fills'
+    given "staging's Access facts asked for in production"
+    t="$(tree)"; c="$t/edge/workers/cadence/wrangler.jsonc"
+    jmut "$c" 'c.env.production.vars.ACCESS_AUD = "{{access-aud}}";'
+    expect_finding "$t" var-placeholder '{{access-aud}} is filled only in staging, not production'
+    given "a placeholder at the top level, which is local and never deployed"
+    t="$(tree)"; c="$t/edge/workers/cadence/wrangler.jsonc"
+    jmut "$c" 'c.vars.CADENCE_ISSUER = "{{mcp-url}}";'
+    expect_finding "$t" var-placeholder 'filled only in staging and production, not local'
+    then_ "each is refused, naming the var"
+}
+
+given_staging_access_placeholders_without_good_access_facts_when_the_guard_runs_then_it_is_refused() {
+    local t w saved=("${DEPLOY_VARS[@]}")
+    t="$(tree)"; w="$t/edge/workers/cadence"
+    given "Cadence's staging vars ask for the Access facts, and the deploy passes neither"
+    deploy_vars_with -u POLYPHONY_ACCESS_TEAM_DOMAIN
+    deploy_vars_with -u POLYPHONY_ACCESS_AUD
+    expect_refused 'needs staging'"'"'s Access facts (POLYPHONY_ACCESS_TEAM_DOMAIN and POLYPHONY_ACCESS_AUD' "$w" deploy --env staging
+    then_ "and production, which asks for none, still deploys without them"
+    guard "$w" deploy --env production
+    ((GUARD_RC == 0)) || { say "$GUARD_OUT"; fail "production refused without staging's facts"; }
+    DEPLOY_VARS=("${saved[@]}")
+    given "only one of the two"
+    deploy_vars_with -u POLYPHONY_ACCESS_AUD
+    expect_refused 'POLYPHONY_ACCESS_AUD is missing or not an Access audience tag' "$w" deploy --env staging
+    DEPLOY_VARS=("${saved[@]}")
+    given "a team domain that isn't https"
+    deploy_vars_with POLYPHONY_ACCESS_TEAM_DOMAIN=http://owner-fixture.cloudflareaccess.com
+    expect_refused 'POLYPHONY_ACCESS_TEAM_DOMAIN is missing or not an Access team domain' "$w" deploy --env staging
+    grep -Fq 'http://owner-fixture' <<<"$GUARD_OUT" && fail "the refusal printed the value"
+    DEPLOY_VARS=("${saved[@]}")
+    given "an audience with a quote in it"
+    deploy_vars_with 'POLYPHONY_ACCESS_AUD=aud"x'
+    expect_refused 'POLYPHONY_ACCESS_AUD is missing or not an Access audience tag' "$w" deploy --env staging
+    DEPLOY_VARS=("${saved[@]}")
+    then_ "each is refused before wrangler runs, naming the variable and never its value"
+}
+
 given_the_good_fixture_tree_when_the_gate_runs_then_it_passes() {
     given "Cadence (routes, KV, D1, R2, a service), Overture (five routes, JSONC, PublicChat) and a Motif (none)"
     when "the checker runs"
@@ -704,6 +756,9 @@ given_a_good_deploy_config_when_the_guard_runs_then_wrangler_gets_only_the_chose
       if (c.name !== "polyphony-cadence-local" || c.env.staging.name !== "polyphony-cadence-staging") fail("names changed");
       if (c.env.staging.kv_namespaces[0].id !== "0000000000000000000000000000b001") fail("bindings changed");
       if (JSON.stringify(c).includes("{{")) fail("a placeholder is left");
+      const v = c.env.staging.vars;
+      if (v.CADENCE_ISSUER !== "https://staging.owner-fixture.net/mcp") fail("issuer: " + v.CADENCE_ISSUER);
+      if (v.ACCESS_TEAM_DOMAIN !== "https://owner-fixture.cloudflareaccess.com" || !/^fixture0access0aud/.test(v.ACCESS_AUD)) fail("Access facts not filled from the deploy");
     ' "$FAKE_PNPM_LOG.config" || fail "unexpected generated config"
     then_ "and the generated config is removed afterwards"
     [[ ! -e "$w/wrangler.deploy.staging.json" ]] || fail "the generated config was left behind"
@@ -712,6 +767,9 @@ given_a_good_deploy_config_when_the_guard_runs_then_wrangler_gets_only_the_chose
     guard "$w" deploy --env production
     ((GUARD_RC == 0)) || { say "$GUARD_OUT"; fail "the guard refused a production call"; }
     grep -Fq '"pattern": "owner-fixture.net/mcp*"' "$FAKE_PNPM_LOG.config" || fail "production routes not on the production host"
+    then_ "production's issuer is its own MCP URL, and staging's Access facts never reach it"
+    grep -Fq '"CADENCE_ISSUER": "https://owner-fixture.net/mcp"' "$FAKE_PNPM_LOG.config" || fail "production issuer not filled"
+    grep -Fq -e 'cloudflareaccess' -e 'fixture0access0aud' "$FAKE_PNPM_LOG.config" && fail "production carries staging's Access facts"
     grep -Fq 'staging' <(node -e 'console.log(Object.keys(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).env).join())' "$FAKE_PNPM_LOG.config") \
         && fail "the production config carries staging"
 
@@ -907,6 +965,8 @@ scenarios=(
     given_a_committed_route_that_names_a_host_or_zone_when_the_gate_runs_then_it_fails
     given_a_missing_sample_or_unsafe_deploy_config_when_a_call_goes_through_the_guard_then_it_is_refused
     given_a_generated_deploy_config_left_behind_or_tracked_when_the_guard_or_the_gate_runs_then_it_refuses
+    given_a_var_placeholder_the_deploy_does_not_fill_there_when_the_gate_runs_then_it_fails
+    given_staging_access_placeholders_without_good_access_facts_when_the_guard_runs_then_it_is_refused
     given_the_good_fixture_tree_when_the_gate_runs_then_it_passes
     given_the_top_level_when_it_is_not_local_only_then_the_gate_fails
     given_an_env_that_does_not_set_its_own_name_when_the_gate_runs_then_it_fails
