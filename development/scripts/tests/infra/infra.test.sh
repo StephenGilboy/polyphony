@@ -94,7 +94,7 @@ stub_env() {
     export NODE_OPTIONS="--import=$HERE/stub/fetch.mjs"
     export STUB_PAGE_RULES="$SCRATCH/pagerules.json"
     printf '{"success":true,"result":[]}\n' >"$STUB_PAGE_RULES"
-    unset STUB_PLAN_RC STUB_PLAN_ERR STUB_PAGE_RULES_STATUS ACCESS_FACTS_EDIT STUB_OUTPUT_RC CI GITHUB_ACTIONS GITHUB_ENV TF_VAR_host TF_VAR_production_host
+    unset STUB_PLAN_RC STUB_PLAN_ERR STUB_APPLY_RC STUB_APPLY_ERR STUB_PAGE_RULES_STATUS ACCESS_FACTS_EDIT STUB_OUTPUT_RC CI GITHUB_ACTIONS GITHUB_ENV TF_VAR_host TF_VAR_production_host
 }
 
 # plan_json <file> [resource_changes-json] [resource_drift-json] [rules-json]
@@ -330,6 +330,83 @@ security_given_the_callers_environment_then_it_cannot_reattach_a_provider_or_ove
     then_ "neither reaches tofu"
     if grep -qE '^(TF_REATTACH_PROVIDERS|TF_ENCRYPTION)=' <<<"$out"; then fail "an override survived"; fi
     grep -q '^TF_CLI_CONFIG_FILE=' <<<"$out" || fail "the environment wasn't set up"
+}
+
+# A scratch copy of the shared root, verbatim apart from a local backend in
+# place of R2 (so tofu plans it offline): its variables, import blocks and
+# resources are the committed ones.
+shared_root_copy() {
+    local dir="$1"
+    mkdir -p "$dir"
+    cp "$ROOT/infra/roots/shared/main.tf" "$ROOT/infra/roots/shared/.terraform.lock.hcl" "$dir/"
+    awk -v path="$dir/state.tfstate" '
+      /^  backend "s3" \{/ { skip = 1; printf "  backend \"local\" {\n    path = \"%s\"\n  }\n", path; next }
+      skip && /^  \}/ { skip = 0; next }
+      !skip { print }
+    ' "$ROOT/infra/roots/shared/backend.tf" >"$dir/backend.tf"
+    grep -q 'backend "local"' "$dir/backend.tf" || fail "the shared root's backend block wasn't found"
+}
+
+security_given_the_shared_root_with_its_sensitive_account_id_when_tofu_plans_then_it_reaches_the_imports() {
+    local dir="$SCRATCH/shared" account pass out err
+    need_tofu
+    account="$(sentinel account)"
+    pass="$(sentinel passphrase)"
+    given "the shared root, whose account_id stays sensitive (D-06), planned by real tofu with no network"
+    node --input-type=module -e '
+      import { readFileSync } from "node:fs";
+      import { stripComments, blocks, attributes } from "'"$ROOT"'/development/scripts/infra/lib/hcl.mjs";
+      const v = blocks(stripComments(readFileSync(process.argv[1], "utf8"))).find((b) => b.type === "variable" && b.labels[0] === "account_id");
+      if (!v || attributes(v.body).sensitive !== "true") process.exit(1);
+    ' "$ROOT/infra/roots/shared/backend.tf" || fail "the shared root's account_id is not declared sensitive"
+    shared_root_copy "$dir"
+    TF_VAR_state_passphrase="$pass" gate_tofu -chdir="$dir" init -input=false -no-color >/dev/null || fail "init failed"
+    when "tofu plans it (the production-plan job's first shared plan, Stephen's run of 2026-12-09)"
+    # No route out even where the host can't drop the network: the provider's
+    # calls go to a closed local port, so nothing reaches Cloudflare.
+    set +e
+    HTTPS_PROXY=http://127.0.0.1:9 HTTP_PROXY=http://127.0.0.1:9 NO_PROXY='' CLOUDFLARE_API_TOKEN="$(sentinel token)" \
+        TF_VAR_state_passphrase="$pass" TF_VAR_account_id="$account" \
+        gate_tofu -chdir="$dir" plan -input=false -no-color -lock=false >"$SCRATCH/shared.out" 2>"$SCRATCH/shared.err"
+    set -e
+    out="$(cat "$SCRATCH/shared.out")"
+    err="$(cat "$SCRATCH/shared.err")"
+    then_ "the import ids evaluate (no 'import id cannot be sensitive') and tofu gets as far as importing each state bucket"
+    if grep -qi "cannot be sensitive" <<<"$err"; then show "$err"; fail "the import id is refused as sensitive"; fi
+    local r
+    for r in staging production shared; do
+        grep -qF "cloudflare_r2_bucket.state[\"$r\"]: Preparing import" <<<"$out" || { show "$out"; show "$err"; fail "tofu didn't reach the import of polyphony-tfstate-$r"; }
+    done
+}
+
+security_given_a_tofu_error_naming_the_account_when_plan_or_apply_prints_it_then_the_account_id_is_not_shown() {
+    local account out
+    account="$(sentinel account)"
+    given "tofu failing with the provider's API URL, which holds the account id, as an attacker reading the public deploy log would see it"
+    stub_env
+    export TF_VAR_account_id="$account"
+    plan_json "$SCRATCH/plan.json"
+    export STUB_PLAN_JSON="$SCRATCH/plan.json" STUB_PLAN_RC=1
+    export STUB_PLAN_ERR="Error: failed to make http request
+Get \"https://api.cloudflare.com/client/v4/accounts/$account/r2/buckets/polyphony-tfstate-shared\": connection refused"
+    when "the plan command prints tofu's error"
+    if out="$(plan_cmd shared)"; then show "$out"; fail "the plan passed"; fi
+    then_ "the error is shown with the account id replaced, not in the clear"
+    grep -q "failed to make http request" <<<"$out" || { show "$out"; fail "the error isn't shown"; }
+    grep -qF "accounts/<account id>/r2" <<<"$out" || { show "$out"; fail "the account id isn't replaced"; }
+    if grep -qF "$account" <<<"$out"; then show "$out"; fail "the account id was printed"; fi
+    given "the same error from tofu apply"
+    unset STUB_PLAN_ERR
+    plan_json "$SCRATCH/plan.json" "[$(change 'cloudflare_r2_bucket.state["shared"]' '["update"]')]"
+    export STUB_PLAN_RC=2
+    plan_cmd shared --out "$SCRATCH/shared.tfplan" >/dev/null || true
+    export STUB_APPLY_RC=1 STUB_APPLY_ERR="Error: failed to make http request
+Get \"https://api.cloudflare.com/client/v4/accounts/$account/r2/buckets/polyphony-tfstate-shared\": connection refused"
+    when "the apply command prints tofu's error"
+    if out="$(apply_cmd shared "$SCRATCH/shared.tfplan")"; then show "$out"; fail "the apply passed"; fi
+    then_ "the account id is replaced there too"
+    grep -qF "accounts/<account id>/r2" <<<"$out" || { show "$out"; fail "the account id isn't replaced"; }
+    if grep -qF "$account" <<<"$out"; then show "$out"; fail "the account id was printed"; fi
 }
 
 # -------------------------------------------------------------- acceptance
@@ -930,6 +1007,8 @@ scenarios=(
     security_given_tofu_reports_changes_the_summary_cannot_show_then_plan_and_drift_do_not_say_no_changes
     security_given_tofu_reports_changes_the_summary_cannot_show_then_apply_does_not_say_no_changes
     security_given_the_callers_environment_then_it_cannot_reattach_a_provider_or_override_encryption
+    security_given_the_shared_root_with_its_sensitive_account_id_when_tofu_plans_then_it_reaches_the_imports
+    security_given_a_tofu_error_naming_the_account_when_plan_or_apply_prints_it_then_the_account_id_is_not_shown
     security_given_ci_tokens_reader_in_github_actions_then_it_masks_both_values_before_writing_them
     security_given_the_owner_tokens_reader_then_it_refuses_without_a_terminal_or_on_ci
     security_given_unreadable_state_then_the_reader_fails_without_printing_a_value
