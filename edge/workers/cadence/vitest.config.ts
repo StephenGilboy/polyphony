@@ -77,7 +77,10 @@ function workers(name: string, environment: "staging" | "production" | undefined
   };
   return {
     plugins: [cloudflareTest({ wrangler, miniflare: { bindings, serviceBindings, workers: auxiliaries(env) } })],
-    test: { name, include },
+    // CI runs every package's tests at once, and the first test in each workerd
+    // pool pays the cold start (WASM load, key import): 4.5 to 5.3 s there
+    // against Vitest's 5 s default (FU-454). 20 s still shows a real hang.
+    test: { name, include, testTimeout: 20_000 },
   };
 }
 
