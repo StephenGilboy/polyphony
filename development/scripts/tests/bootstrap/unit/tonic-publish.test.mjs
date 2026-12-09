@@ -52,8 +52,8 @@ function cloudflare() {
       tokens[name] = { id: `id-${name}` };
       return { id: `id-${name}`, value: `kv-token-value-${name}-${calls.length}` };
     },
-    rollToken: async (id) => {
-      calls.push(["rollToken", id]);
+    rollToken: async (id, { expiresInDays } = {}) => {
+      calls.push(["rollToken", id, expiresInDays]);
       return `kv-token-rolled-${id}-${calls.length}`;
     },
   };
@@ -159,7 +159,8 @@ test("given --rotate polyphony-tonic-publish-<env>, only that token is replaced 
   await w.run(["polyphony-tonic-publish-staging"]);
   assert.equal(w.source.secrets.staging[SEED], seed);
   assert.notEqual(w.source.secrets.staging.CLOUDFLARE_KV_TOKEN, token);
-  assert.deepEqual(w.cf.calls.at(-1), ["rollToken", "id-polyphony-tonic-publish-staging"]);
+  // A roll renews the expiry too: a secret-only roll keeps the old expires_on.
+  assert.deepEqual(w.cf.calls.at(-1), ["rollToken", "id-polyphony-tonic-publish-staging", 90]);
 });
 
 test("given --rotate tonic-publish:<env>, the key pair and the token are replaced together (the 90-day routine)", async () => {
@@ -171,6 +172,7 @@ test("given --rotate tonic-publish:<env>, the key pair and the token are replace
   assert.notEqual(w.source.secrets.staging[SEED], seed);
   assert.notEqual(w.source.secrets.staging.CLOUDFLARE_KV_TOKEN, token);
   assert.equal(w.source.variables.staging.TONIC_PUBLISH_KID, "tonic-staging-2");
+  assert.deepEqual(w.cf.calls.at(-1), ["rollToken", "id-polyphony-tonic-publish-staging", 90], "the token gets a fresh 90 days");
 });
 
 test("given a staging key rotation, then production's copy of staging's public key set is updated in the same run, to the new key only", async () => {

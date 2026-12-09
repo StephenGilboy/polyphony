@@ -125,6 +125,64 @@ describe("security: a rollback to a version today's parser refuses", () => {
   });
 });
 
+describe("security: a stored version under a trusted kid that doesn't verify", () => {
+  /** Stores `bytes` under `version`'s key with metadata naming the run's kid, signed by `signer` (a stranger forges it). */
+  async function storeAs(version: string, bytes: Uint8Array, signer: PublishKey): Promise<void> {
+    const sig = await signWith(signer, versionSigningInput("staging", bytes as Uint8Array<ArrayBuffer>));
+    await KV.staging.put(`profile/version/${version}`, bytes, { metadata: versionMeta(w.keys.staging.kid, sig) });
+  }
+  const canonicalOf = (doc: unknown): Uint8Array => {
+    const p = parseProfileDocument(JSON.stringify(doc));
+    if (!p.ok) throw new Error("fixture");
+    return p.canonical;
+  };
+  const versionFor = async (bytes: Uint8Array): Promise<string> => profileVersionFromDigest(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes as Uint8Array<ArrayBuffer>))) as string;
+
+  for (const [what, rule, forge] of [
+    // The right bytes, but the signature is a stranger's under the run's kid.
+    ["a forged signature", "version:signature", async (v: string, bytes: Uint8Array) => storeAs(v, bytes, await makeKey(w.keys.staging.kid))],
+    // A genuine signature by the run's key, over other bytes than the version names.
+    ["bytes that don't hash to its key", "version:hash", async (v: string) => storeAs(v, canonicalOf(document()), w.keys.staging)],
+  ] as const) {
+    it(`given a stored version naming the run's kid with ${what}, when it is rolled back to, then it is refused; when its document is published, then the copy is replaced and the command says so`, async () => {
+      const first = await publishDoc(w, "staging", document());
+      expect(first.code, first.text).toBe(EXIT.ok);
+      const bytes = canonicalOf(secondDocument());
+      const v = await versionFor(bytes);
+      await forge(v, bytes);
+      const before = await snapshot(KV.staging);
+
+      const back = await publish(w, "staging", ["--rollback", v]);
+      expect(back.code, back.text).toBe(EXIT.refused);
+      expect(back.err).toContain(`${v} fails today's checks (${rule})`);
+      expect(await snapshot(KV.staging)).toBe(before);
+
+      const r = await publishDoc(w, "staging", secondDocument());
+      expect(r.code, r.text).toBe(EXIT.ok);
+      expect(r.out).toContain(`replacing stored version ${v}: it doesn't verify (${rule})`);
+      expect(versionOf(r.out)).toBe(v);
+      const s = await served("staging", w.keys.staging);
+      expect(s.ok && s.version).toBe(v);
+    });
+  }
+});
+
+describe("security: the run's key and its verifying set must agree", () => {
+  it("given TONIC_PUBLISH_VERIFYING_KEYS holding another public key under the run's kid, when the command runs, then it stops on configuration and writes nothing", async () => {
+    const other = await makeKey(w.keys.staging.kid);
+    const r = await publishDoc(w, "staging", document(), [], { verifying: keySet(other) });
+    expect(r.code).toBe(EXIT.usage);
+    expect(r.err).toMatch(/TONIC_PUBLISH_VERIFYING_KEYS doesn't hold the publish key's public half under TONIC_PUBLISH_KID/);
+    expect(w.api.calls).toEqual([]);
+  });
+
+  it("given a verifying set without the run's kid, then it stops the same way", async () => {
+    const r = await publishDoc(w, "staging", document(), [], { verifying: keySet(await makeKey("tonic-staging-9")) });
+    expect(r.code).toBe(EXIT.usage);
+    expect(w.api.calls).toEqual([]);
+  });
+});
+
 describe("security: the KV token alone can't add words", () => {
   it("given a KV write token without the signing key, when used to write a version, then Tonic refuses to serve it (TON-0002)", async () => {
     const stranger = await makeKey("tonic-staging-1");

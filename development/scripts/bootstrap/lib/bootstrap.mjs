@@ -403,10 +403,10 @@ export async function runTonicPublish({ gh, source, cf, log, inputs, rotate = []
     if (!p.hasToken || p.rotateToken) {
       const spec = tonicTokenSpecs()[name];
       const existing = await cf.findToken(name);
-      const value = existing ? await cf.rollToken(existing.id) : (await cf.createToken({ name, permissions: spec.permissions, expiresInDays: spec.expiresInDays })).value;
+      const value = existing ? await cf.rollToken(existing.id, { expiresInDays: spec.expiresInDays }) : (await cf.createToken({ name, permissions: spec.permissions, expiresInDays: spec.expiresInDays })).value;
       await source.setSecret(env, TONIC.token, value);
       changed++;
-      log(`${env}: KV token ${name} ${existing ? "rolled" : "made"} (${spec.expiresInDays} days) and written to the content source`);
+      log(`${env}: KV token ${name} ${existing ? "rolled" : "made"} (expires in ${spec.expiresInDays} days) and written to the content source`);
     } else log(`${env}: KV token ${name} kept`);
   }
   return changed;
@@ -547,7 +547,7 @@ export async function runBootstrap({ gh, cf, state, show, derive, confirm, rando
   for (const [name, t] of Object.entries(tokenSpecs())) {
     if (have[t.env].has(t.secret) && !rotate.includes(name)) continue;
     const existing = await cf.findToken(name);
-    const value = existing ? await cf.rollToken(existing.id) : (await cf.createToken({ name, permissions: t.permissions, expiresInDays: t.expiresInDays })).value;
+    const value = existing ? await cf.rollToken(existing.id, { expiresInDays: t.expiresInDays }) : (await cf.createToken({ name, permissions: t.permissions, expiresInDays: t.expiresInDays })).value;
     await gh.setSecret(t.env, t.secret, value);
     have[t.env].add(t.secret);
     changed++;
@@ -716,7 +716,10 @@ export function realGh({ repo, agent, agentToken, owner, run = ghCli }) {
   };
 }
 
-function realCf({ token, accountId, zoneId }) {
+const expiresOn = (days) => new Date(Date.now() + days * 86400000).toISOString().replace(/\.\d{3}Z$/, "Z");
+
+/** Cloudflare's API, as the bootstrap uses it; `fetch` is injectable for tests. */
+export function realCf({ token, accountId, zoneId, fetch = globalThis.fetch }) {
   const call = async (method, path, body) => {
     const res = await fetch(`https://api.cloudflare.com/client/v4${path}`, { method, headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
     const json = await res.json().catch(() => ({}));
@@ -746,10 +749,17 @@ function realCf({ token, accountId, zoneId }) {
           }),
         })).filter((p) => p.permission_groups.length);
       }
-      const expires_on = new Date(Date.now() + expiresInDays * 86400000).toISOString().replace(/\.\d{3}Z$/, "Z");
-      return call("POST", "/user/tokens", { name, policies: pol, expires_on });
+      return call("POST", "/user/tokens", { name, policies: pol, expires_on: expiresOn(expiresInDays) });
     },
-    rollToken: async (id) => call("PUT", `/user/tokens/${id}/value`, {}),
+    // Rolling the value alone keeps the old expires_on, so the token is first
+    // updated (same name, policies and conditions) with a fresh expiry.
+    rollToken: async (id, { expiresInDays = EXPIRES_IN_DAYS } = {}) => {
+      const t = await call("GET", `/user/tokens/${id}`);
+      if (!t) throw new Error("Cloudflare API GET /user/tokens/<id> found no token to roll");
+      const { name, policies, status, condition, not_before } = t;
+      await call("PUT", `/user/tokens/${id}`, { name, policies, status, ...(condition ? { condition } : {}), ...(not_before ? { not_before } : {}), expires_on: expiresOn(expiresInDays) });
+      return call("PUT", `/user/tokens/${id}/value`, {});
+    },
   };
 }
 

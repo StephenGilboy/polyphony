@@ -73,13 +73,13 @@ In order, each step keeping what exists:
 
 `bootstrap.sh --rotate <name>` replaces one thing:
 
-- a token by its name (`polyphony-deploy-staging`, ...): rolled, and its secret rewritten;
+- a token by its name (`polyphony-deploy-staging`, ...): rolled with a fresh expiry (its policies kept), and its secret rewritten;
 - an environment secret by its name;
 - `owner-totp`: a new production TOTP secret and backup codes, shown once. The next production deploy puts them (FU-270); re-enrol.
 
 ### Tonic's publish keys and KV tokens (TON-0003, D-232)
 
-- `--rotate tonic-publish:<env>` replaces the environment's publish key pair and its KV token together. `--rotate tonic-publish-key:<env>` replaces only the key pair, and `--rotate polyphony-tonic-publish-<env>` only the token (rolled, and the content source's secret rewritten).
+- `--rotate tonic-publish:<env>` replaces the environment's publish key pair and its KV token together. `--rotate tonic-publish-key:<env>` replaces only the key pair, and `--rotate polyphony-tonic-publish-<env>` only the token (rolled with a fresh 90-day expiry, and the content source's secret rewritten).
 - **Every 90 days** (D-37's cycle, and the tokens' expiry), and at once on a suspected leak:
   1. Owner: `bootstrap.sh --config <file> --rotate tonic-publish:staging`, then run the content source's workflow by hand with `staging` and `rotate-key`.
   2. Owner: `bootstrap.sh --config <file> --rotate tonic-publish:production`, then run the content source's workflow with `production` and `rotate-key` (it waits for your approval).
