@@ -4,6 +4,7 @@
 // and the OAuth server are kept per env object), real local D1 and KV, the
 // scripted client, and the TokenAuthority entrypoint.
 import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
+import { env as workerEnv } from "cloudflare:workers";
 import { testClient } from "@polyphony/testkit/fermata/client";
 import { testSignIn } from "@polyphony/testkit/fermata/sign-in";
 import { fermataApp } from "../../src/shell/oauth/app.ts";
@@ -11,6 +12,7 @@ import { TokenAuthority } from "../../src/shell/oauth/authority.ts";
 import { type Env, oauthOf } from "../fixtures/config.ts";
 import { envWith } from "../helpers.ts";
 import { db, rows } from "../storage/fixtures.ts";
+import { beforeEach } from "vitest";
 
 export const VISITOR_EMAIL = "visitor@example.test";
 
@@ -21,11 +23,22 @@ export type KvLike = {
   list(opts?: unknown): Promise<{ keys: { name: string }[]; list_complete: boolean; cursor?: string }>;
 };
 
+// Local KV outlives a test (D1 is reset by freshStorePerTest): every test starts with no clients, Grants or tokens.
+beforeEach(async () => {
+  const kv = workerEnv["OAUTH_KV"] as KvLike;
+  let cursor: string | undefined;
+  do {
+    const page = await kv.list(cursor === undefined ? {} : { cursor });
+    for (const k of page.keys) await kv.delete(k.name);
+    cursor = page.list_complete ? undefined : page.cursor;
+  } while (cursor !== undefined);
+});
+
 /** A Fermata to talk to: its env, the app with a test sign-in for `email`, a client, and the TokenAuthority. */
 export function fermataFor(opts: { email?: string; env?: Env; over?: Record<string, unknown>; signIn?: Parameters<typeof fermataApp>[0] } = {}) {
   const which = opts.env ?? "staging";
   const env = envWith(opts.over ?? {});
-  const signIn = opts.signIn ?? testSignIn(opts.email ?? VISITOR_EMAIL);
+  const signIn: Parameters<typeof fermataApp>[0] & { readonly calls?: { readonly label: string }[] } = opts.signIn ?? testSignIn(opts.email ?? VISITOR_EMAIL);
   const app = fermataApp(signIn);
   const send = async (request: Request): Promise<Response> => {
     const ctx = createExecutionContext();

@@ -22,7 +22,7 @@ export async function appendAudit(db: D1Database, entry: AuditEntry): Promise<St
   }
 }
 
-/** Whether a Grant has an end entry (`revoked` or `expired`): one indexed read (audit_log_one_end). FER-0004's TokenAuthority and refresh rule. */
+/** Whether a Grant has an end entry (revoked or expired): one indexed read (audit_log_one_end). FER-0004's TokenAuthority and refresh rule. */
 export function grantEnded(db: D1Database, grantId: string): Promise<Stored<boolean>> {
   return once(async () => {
     const row = await db.prepare("SELECT 1 AS one FROM audit_log WHERE grant_id = ?1 AND event IN ('revoked', 'expired') LIMIT 1").bind(grantId).first<{ one: number }>();
@@ -30,7 +30,7 @@ export function grantEnded(db: D1Database, grantId: string): Promise<Stored<bool
   });
 }
 
-/** What a Grant's `granted` entry recorded, for the end entries that copy it (FER-0004): null when the Grant was never granted. */
+/** What a Grant's granted entry recorded, for the end entries that copy it (FER-0004): null when the Grant was never granted. */
 export function grantedEntry(db: D1Database, grantId: string): Promise<Stored<StoredAuditEntry | null>> {
   return once(async () => {
     const row = await db

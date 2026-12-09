@@ -174,6 +174,11 @@ function grantNamedId(id: string): string | null {
   return GRANT_ID.test(id) ? id : null;
 }
 
+/** Whether `id` has a Grant id's shape (the library's alphabet, bounded). */
+export function isGrantId(id: unknown): id is string {
+  return typeof id === "string" && grantNamedId(id) !== null;
+}
+
 export type Named = { readonly subjectId: string; readonly grantId: string };
 
 /** The `<SubjectId>:<GrantId>` a code or token names (the library's format), shape-checked, or null. */

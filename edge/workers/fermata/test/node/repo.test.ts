@@ -63,7 +63,7 @@ describe("security: the TokenAuthority entrypoint (security line 7)", () => {
       const read = jsonc.readJsonc(readFileSync(join(workersDir, d, "wrangler.jsonc"), "utf8"));
       if (!read.ok) throw new Error(`${d}: wrangler.jsonc doesn't parse`);
       for (const s of services(read.value as never)) {
-        const reachesFermata = /^polyphony-fermata-/.test(s.service ?? "") || s.entrypoint === "TokenAuthority";
+        const reachesFermata = (s.service ?? "").startsWith("polyphony-fermata-") || s.entrypoint === "TokenAuthority";
         if (reachesFermata) expect(d, `${d} binds ${s.service}`).toBe("cadence");
       }
     }

@@ -35,7 +35,8 @@ describe("security: given a production build, when it is inspected", () => {
     const inputs = Object.keys(bundle.meta.inputs).map((p) => resolve(worker, p));
     expect(inputs).toContain(join(worker, "src", "shell", "oauth", "sign_in", "index.ts"));
     expect(inputs.some((p) => p.includes(`${sep}testkit${sep}`))).toBe(false);
-    expect(bundle.text).toMatch(/class TokenAuthority extends WorkerEntrypoint/);
+    // esbuild writes a class as `var TokenAuthority = class extends WorkerEntrypoint2`.
+    expect(bundle.text).toMatch(/(class TokenAuthority|TokenAuthority = class) extends WorkerEntrypoint/);
     expect(bundle.text).toMatch(/export\s*\{[^}]*TokenAuthority/);
   });
 
