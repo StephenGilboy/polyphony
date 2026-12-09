@@ -75,7 +75,7 @@ describe("the content source template", () => {
     }
   });
 
-  it("pushes publish to staging; production waits in its own environment for Stephen; each environment has its own concurrency group that never cancels", async () => {
+  it("pushes publish to staging; production waits in its own environment for the Owner; each environment has its own concurrency group that never cancels", async () => {
     const { doc } = await workflow();
     const envs = new Map(jobsOf(doc).filter(([, j]) => j.environment !== undefined).map(([n, j]) => [n, j]));
     const byEnv = (e: string) => [...envs.values()].find((j) => j.environment === e || (j.environment as Yaml | undefined)?.name === e);

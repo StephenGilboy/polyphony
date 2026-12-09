@@ -32,7 +32,7 @@ describe("diff", () => {
     expect(lines.some((l) => l.section === "projects" && l.change === "removed")).toBe(true);
     expect(lines.some((l) => l.section === "person")).toBe(false);
     expect(text).toMatch(/^roles: changed: .*Sample Widgets Co/m);
-    expect(text).toMatch(/cites: .*Stephen's statement/);
+    expect(text).toMatch(/cites: .*the Owner's statement/);
     expect(text).toMatch(/cites: .*public link/);
   });
 

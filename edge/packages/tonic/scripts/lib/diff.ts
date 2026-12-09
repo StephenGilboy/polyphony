@@ -13,7 +13,7 @@ type Item = { readonly key: string; readonly value: string; readonly sources: re
 function sourceText(s: Source): string {
   if (s.kind === "public") return `public link "${s.link.label}" ${s.link.url}`;
   if (s.kind === "agent_review") return `agent review of ${s.reviewed} (${s.month})`;
-  return "Stephen's statement";
+  return "the Owner's statement";
 }
 
 function items(d: ProfileDocument | null): Map<Section, Item[]> {
