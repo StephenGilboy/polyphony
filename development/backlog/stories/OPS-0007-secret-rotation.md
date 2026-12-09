@@ -11,7 +11,9 @@ paths:
   - development/scripts/rotate/**
   - development/scripts/tests/rotate/**
   - development/runbooks/secret-rotation.md
-depends_on: [INFRA-0004, INFRA-0005, FER-0001]
+  - development/runbooks/incidents/tofu-state-passphrase-lost-or-leaked.md
+  - development/runbooks/incidents/leaked-cloudflare-or-github-token.md
+depends_on: [INFRA-0004, INFRA-0005, FER-0001, OPS-0006]
 decisions: [D-37, D-47, D-06, D-11, D-36, D-46, D-142]
 blocked_by_oq: []
 acceptance:
@@ -37,6 +39,7 @@ Every secret has a known rotation path and a schedule, not only Cadence's claim 
 - Picks up FU-010: the plan proposes the amendment to D-37 that says which rotations CI may run.
 - The review found one pepper serves both SubjectId (D-11) and backup-code hashing (D-36). A decision to split them is proposed separately; if it lands, the inventory lists both and only the backup-code pepper is rotatable.
 - Claim key rotation stays OPS-0001; Tonic's and Fugue's publish keys stay with D-48.
+- `development/runbooks/incidents/tofu-state-passphrase-lost-or-leaked.md` and `development/runbooks/incidents/leaked-cloudflare-or-github-token.md` are in paths because OPS-0006's runbook check refuses its `(planned: OPS-0007)` marker once this story's PR notes exist; replace the marker with the real command or runbook.
 
 ## Out of scope
 Rotating Cadence's claim key (OPS-0001), Owner TOTP enrolment (FER-0007).

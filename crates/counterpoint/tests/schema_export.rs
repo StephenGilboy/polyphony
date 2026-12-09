@@ -23,7 +23,7 @@ mod schema_export {
     use counterpoint::{
         CallFailure, CounterpointError, HealthEvent, HealthPolicy, IsolateBreakers, MotifHealth,
         MotifStatus, ProbeAnswer, Registry, Scope, ScopeClaims, ScopeRequest, ScopeSet,
-        ToolManifest, ToolName, ToolResult,
+        ToolManifest, ToolName, ToolResult, UiResource,
     };
     use schemars::{JsonSchema, schema_for};
 
@@ -70,6 +70,7 @@ mod schema_export {
             ("tool_manifest.schema.json", render::<ToolManifest>()),
             ("tool_name.schema.json", render::<ToolName>()),
             ("tool_result.schema.json", render::<ToolResult>()),
+            ("ui_resource.schema.json", render::<UiResource>()),
         ]
     }
 
@@ -145,7 +146,7 @@ mod schema_export {
         let outcome = export(&dir, write, ci);
         assert_eq!(
             outcome,
-            Ok(Outcome { checked: 16 }),
+            Ok(Outcome { checked: 17 }),
             "{}",
             outcome.as_ref().err().map_or("", String::as_str)
         );
@@ -182,8 +183,8 @@ mod schema_export {
     #[test]
     fn given_matching_files_when_compared_then_it_passes() {
         let s = Scratch::filled("matching");
-        assert_eq!(export(&s.0, false, false), Ok(Outcome { checked: 16 }));
-        assert_eq!(export(&s.0, false, true), Ok(Outcome { checked: 16 }));
+        assert_eq!(export(&s.0, false, false), Ok(Outcome { checked: 17 }));
+        assert_eq!(export(&s.0, false, true), Ok(Outcome { checked: 17 }));
     }
 
     #[test]
@@ -243,14 +244,14 @@ mod schema_export {
         let s = Scratch::new("write");
         let error = export(&s.0, true, false).unwrap_err();
         assert!(
-            error.contains("rewrote 16 schema files; review and commit them"),
+            error.contains("rewrote 17 schema files; review and commit them"),
             "{error}"
         );
         fs::write(s.0.join("scope.schema.json"), "{}\n").unwrap();
         let error = export(&s.0, true, false).unwrap_err();
         assert!(error.contains("rewrote 1 schema files"), "{error}");
-        assert_eq!(export(&s.0, true, false), Ok(Outcome { checked: 16 }));
-        assert_eq!(export(&s.0, false, false), Ok(Outcome { checked: 16 }));
+        assert_eq!(export(&s.0, true, false), Ok(Outcome { checked: 17 }));
+        assert_eq!(export(&s.0, false, false), Ok(Outcome { checked: 17 }));
     }
 
     /// CTR-0003: errors travel to TypeScript adjacently tagged, so the

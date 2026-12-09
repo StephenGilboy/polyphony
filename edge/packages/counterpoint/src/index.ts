@@ -24,7 +24,8 @@ import type { MotifStatus } from "./generated/motif_health_status.ts";
 import type { ScopeClaims } from "./generated/scope_claims.ts";
 import type { ScopeRequest } from "./generated/scope_request.ts";
 import type { ScopeSet } from "./generated/scope_set.ts";
-import type { ToolManifest, ToolSpec } from "./generated/tool_manifest.ts";
+import type { ToolManifest, ToolSpec, ViewSpec } from "./generated/tool_manifest.ts";
+import type { UiResource } from "./generated/ui_resource.ts";
 import { type CounterpointError, Live, MALFORMED, type Result, Runtime, deepFreeze, fail } from "./runtime.ts";
 
 export type { CallContext } from "./generated/call_context.ts";
@@ -32,7 +33,8 @@ export type { ChatCallContext } from "./generated/chat_call_context.ts";
 export type { ScopeRequest } from "./generated/scope_request.ts";
 export type { ScopeClaims } from "./generated/scope_claims.ts";
 export type { Scope, ScopeSet } from "./generated/scope_set.ts";
-export type { ToolManifest, ToolSpec } from "./generated/tool_manifest.ts";
+export type { ToolAnnotations, ToolManifest, ToolSpec, ToolUi, ViewSpec } from "./generated/tool_manifest.ts";
+export type { UiResource } from "./generated/ui_resource.ts";
 export type { ToolName } from "./generated/tool_name.ts";
 export type { ToolResult } from "./generated/tool_result.ts";
 export type { CounterpointError, Result } from "./runtime.ts";
@@ -343,6 +345,39 @@ export function motifStatusFor(registry: Registry, manifests: readonly string[],
   const problem = firstProblem(...copy.map((m) => rt.check(m, "manifest")), rt.check(scopes));
   if (problem) return fail(problem);
   return rt.call(() => raw.motif_status_for(r, copy as string[], scopes));
+}
+
+// --------------------------------------------------------- Motif views
+//
+// CTR-0008: the UI resource check (D-63), resolving a view for a token's
+// Scopes (D-62) and the View digest. Manifests go in as JSON text; every
+// decision is Counterpoint's.
+
+/**
+ * Checks the UI resource a Motif returned (`resourceJson`, its
+ * `resources/read` contents) for a read of the View URI `requested`, against
+ * that Motif's Tool manifest (JSON text). The checked resource is what
+ * Cadence may pass on.
+ */
+export function checkUiResource(resourceJson: string, manifestJson: string, requested: string): Result<UiResource> {
+  const problem = firstProblem(rt.check(resourceJson, "uiResource"), rt.check(manifestJson, "manifest"), rt.check(requested));
+  if (problem) return fail(problem);
+  return rt.call(() => raw.check_ui_resource(resourceJson, manifestJson, requested));
+}
+
+/** The view `uri` names, if the OAuth scope string `scopes` may read it; `UnknownView` for every miss. */
+export function resolveView(manifests: readonly string[], scopes: string, uri: string): Result<ViewSpec> {
+  if (!Array.isArray(manifests)) return fail(MALFORMED);
+  const copy = [...manifests] as unknown[];
+  const problem = firstProblem(...copy.map((m) => rt.check(m, "manifest")), rt.check(scopes), rt.check(uri));
+  if (problem) return fail(problem);
+  return rt.call(() => raw.resolve_view(copy as string[], scopes, uri));
+}
+
+/** The View digest of `html`: the SHA-256 (64 lower-case hex) a manifest pins. */
+export function viewDigest(html: string): Result<string> {
+  const problem = rt.check(html);
+  return problem ? fail(problem) : rt.call(() => raw.view_digest(html));
 }
 
 // ------------------------------------------------------- access policy

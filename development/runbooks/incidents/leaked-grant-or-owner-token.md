@@ -1,0 +1,40 @@
+# Runbook: a Grant's token or the Owner's token leaked
+
+An access or refresh token for one Grant (a Visitor's connection), or one of the Owner's, is loose: in a log, a pasted config, a screenshot, a lost device.
+
+## How you notice
+
+- Fermata's Audit log shows calls or Grants the Owner didn't make, from a client he doesn't know.
+- The Owner sees a token in a place it shouldn't be, or a device holding an MCP client is lost.
+- A Visitor reports that a connection acts on its own.
+
+## First five minutes
+
+1. If the Owner's token may be loose, turn Lockdown on: it revokes every Grant and Cadence refuses every call until the Owner clears it with a fresh code (D-37). It works even if the attacker holds an Owner token, because it needs the second factor. Steps: `development/runbooks/lockdown.md` (planned: FER-0009).
+2. If only one Visitor's token is loose, revoking that Grant is enough; the Visitor reconnects.
+3. Write down the time and what is known.
+
+## Contain
+
+- Owner: Lockdown, or revoke the one Grant, as above. A revoked Grant fails on its next call (D-09).
+- Owner: if production's Owner TOTP secret may be exposed too, replace it and its backup codes, then re-enrol in the authenticator; the next production deploy puts them.
+
+  ```sh
+  development/scripts/bootstrap/bootstrap.sh --rotate owner-totp
+  ```
+
+- After a Lockdown, Cadence's claim signing key rotates at once (D-37): see [a compromised claim or publish key](compromised-claim-or-publish-key.md).
+
+## Recover
+
+- Read the Audit log for what the token did while it was loose. Undo what it changed; restoring data from a backup is in `development/runbooks/restore.md` (planned: OPS-0005).
+- Owner: clear Lockdown with a fresh code once the key is rotated; everyone reconnects.
+
+## Tell people
+
+A Visitor whose own token leaked is told by the Owner. If other people's data was read or changed, follow [personal data exposed](personal-data-exposed.md). Otherwise the Owner decides case by case (D-190).
+
+## Follow up
+
+- Where did the token leak from? If Polyphony logged or showed it, that is a vulnerability: file it privately ([a security report](security-report.md)).
+- Add the case to `development/review/abuse-cases.md` if it is new.

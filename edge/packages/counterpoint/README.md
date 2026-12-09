@@ -42,6 +42,15 @@ come from the JSON Schemas: never edit them, run `pnpm run gen`.
   generated types and are judged in WASM; a snapshot that doesn't load
   counts as none, so the call is refused as `RegistryUnavailable`. Pass
   `snapshot` only with the time this isolate read it.
+- **Motif views** (CTR-0008): `checkUiResource(resourceJson, manifestJson,
+  requested)` checks what a Motif's `resources/read` returned for the View
+  URI that was asked for (D-63: MIME type, no declared domains or
+  permissions, the fixed CSP prologue, no script attributes, the pinned
+  SHA-256) and gives the `UiResource` Cadence may pass on;
+  `resolveView(manifests, scopes, uri)` gives the `ViewSpec` only if the
+  Scopes see a Tool naming it, and `UnknownView` for every miss (D-62);
+  `viewDigest(html)` is the SHA-256 a manifest pins. Visibility and Tool
+  annotations change no access rule.
 - Errors are a union on `type`: Counterpoint's own, plus `MalformedInput`
   (input that can't reach Rust unchanged, such as a lone surrogate) and
   `Internal` (a WASM failure: the module is reset and the next call

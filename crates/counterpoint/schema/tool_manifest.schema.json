@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "ToolManifest",
-  "description": "A Motif's list of Tools, plus the Contract version it was built against.\nEvery Tool is named under the manifest's Motif, and no Tool appears twice.",
+  "description": "A Motif's list of Tools, plus the Contract version it was built against,\nand the views its Tools open. Every Tool is named under the manifest's\nMotif, and no Tool appears twice. Every view is under the manifest's\nMotif, listed once, and named by a Tool.",
   "type": "object",
   "properties": {
     "contract": {
@@ -17,6 +17,13 @@
       "type": "array",
       "items": {
         "$ref": "#/$defs/ToolSpec"
+      }
+    },
+    "views": {
+      "description": "The views the Tools open, each with the SHA-256 of its HTML. Absent\nmeans none.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ViewSpec"
       }
     }
   },
@@ -45,6 +52,52 @@
       "minLength": 3,
       "pattern": "^[a-z][a-z0-9_]{0,31}:[a-z][a-z0-9_]{0,31}$"
     },
+    "Sha256Digest": {
+      "description": "A SHA-256 digest: 64 lower-case hex characters.",
+      "type": "string",
+      "maxLength": 64,
+      "minLength": 64,
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "ToolAnnotations": {
+      "description": "MCP Tool annotations: hints only, never enforcement. readOnlyHint and\ndestructiveHint may not both be true. No other annotation is accepted.",
+      "type": "object",
+      "properties": {
+        "destructiveHint": {
+          "description": "The Tool may destroy data (meaningful only when not read-only).",
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "default": null
+        },
+        "idempotentHint": {
+          "description": "Calling the Tool again with the same arguments changes nothing more.",
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "default": null
+        },
+        "openWorldHint": {
+          "description": "The Tool reaches beyond its Motif's own data.",
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "default": null
+        },
+        "readOnlyHint": {
+          "description": "The Tool changes nothing.",
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "default": null
+        }
+      },
+      "additionalProperties": false
+    },
     "ToolName": {
       "type": "string",
       "maxLength": 65,
@@ -55,6 +108,17 @@
       "description": "One Tool: its name, description, input JSON Schema and the Scope a caller\nneeds to see and call it.",
       "type": "object",
       "properties": {
+        "annotations": {
+          "description": "MCP's Tool annotations: hints, never enforcement.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ToolAnnotations"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "description": {
           "description": "What the Tool does. No invisible, bidi, variation-selector, tag or\ncontrol characters other than tab and newline.",
           "type": "string",
@@ -73,6 +137,17 @@
         "required_scope": {
           "description": "The Scope a caller needs, belonging to the Tool's Motif.",
           "$ref": "#/$defs/Scope"
+        },
+        "ui": {
+          "description": "The view the Tool opens, one its manifest lists, and who the Tool is\nfor. Never changes who may see or call the Tool.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ToolUi"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "additionalProperties": false,
@@ -81,6 +156,77 @@
         "description",
         "input_schema",
         "required_scope"
+      ]
+    },
+    "ToolUi": {
+      "description": "The view a Tool opens, and who the Tool is for.",
+      "type": "object",
+      "properties": {
+        "view": {
+          "description": "The View URI, one the manifest lists.",
+          "$ref": "#/$defs/ViewUri"
+        },
+        "visibility": {
+          "description": "Who the Tool is for; \"both\" when absent.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Visibility"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "view"
+      ]
+    },
+    "ViewSpec": {
+      "description": "One view of the Motif: its URI and the SHA-256 of its HTML.",
+      "type": "object",
+      "properties": {
+        "sha256": {
+          "description": "The SHA-256 of the view's HTML, 64 lower-case hex characters.",
+          "$ref": "#/$defs/Sha256Digest"
+        },
+        "uri": {
+          "description": "The View URI, under the manifest's Motif.",
+          "$ref": "#/$defs/ViewUri"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "uri",
+        "sha256"
+      ]
+    },
+    "ViewUri": {
+      "description": "A view's URI: ui://<motif>/<view>, both parts 1 to 32 lower-case ASCII letters, digits and _, starting with a letter.",
+      "type": "string",
+      "maxLength": 70,
+      "pattern": "^ui://[a-z][a-z0-9_]{0,31}/[a-z][a-z0-9_]{0,31}$"
+    },
+    "Visibility": {
+      "description": "Who a Tool with a view is for: the model, the view itself (app-only), or\nboth (the default). Never read by an access rule: an app-only Tool needs\nits Scope exactly like any Tool (D-63). CAD-0009 maps it to MCP's\n`visibility` array.",
+      "oneOf": [
+        {
+          "description": "The model and the view (MCP's `[\"model\", \"app\"]`).",
+          "type": "string",
+          "const": "both"
+        },
+        {
+          "description": "The model only.",
+          "type": "string",
+          "const": "model"
+        },
+        {
+          "description": "The view only: hidden from the model's Tool list by the host.",
+          "type": "string",
+          "const": "app"
+        }
       ]
     }
   }

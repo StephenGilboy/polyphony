@@ -374,19 +374,19 @@ mod acceptance {
     }
 
     #[test]
-    fn given_the_crate_version_when_read_as_the_contract_version_then_it_is_0_1_0() {
+    fn given_the_crate_version_when_read_as_the_contract_version_then_it_is_0_2_0() {
         assert_eq!(
             CONTRACT_VERSION,
             ContractVersion {
                 major: 0,
-                minor: 1,
+                minor: 2,
                 patch: 0
             }
         );
-        assert_eq!(CONTRACT_VERSION.to_string(), "0.1.0");
+        assert_eq!(CONTRACT_VERSION.to_string(), "0.2.0");
         assert_eq!(
             serde_json::to_string(&CONTRACT_VERSION).unwrap(),
-            r#""0.1.0""#
+            r#""0.2.0""#
         );
     }
 
@@ -484,7 +484,7 @@ mod acceptance {
         .unwrap();
         let jobs = ToolManifest::from_json(&manifest_json(
             "jobs",
-            "0.1.9",
+            "0.2.9",
             vec![
                 plain_tool("jobs.rank", "jobs:rank"),
                 plain_tool("jobs.admin", "jobs:admin"),
@@ -721,7 +721,7 @@ mod acceptance {
                 JsonErrorCategory::Syntax,
             ),
             (
-                r#"{"motif":"tonic","contract":"0.1.0"}"#.to_owned(),
+                r#"{"motif":"tonic","contract":"0.2.0"}"#.to_owned(),
                 JsonErrorCategory::Data,
             ),
             (
@@ -756,7 +756,7 @@ mod acceptance {
             &current(),
             vec![tool(
                 "tonic.ask",
-                "Ask about\tStephen's work.\nOne line more.",
+                "Ask about\tAda's work.\nOne line more.",
                 json!({
                     "$schema": "https://json-schema.org/draft/2020-12/schema",
                     "type": "object",

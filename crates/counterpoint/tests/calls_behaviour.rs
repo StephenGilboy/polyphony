@@ -198,10 +198,10 @@ mod acceptance {
     {
         assert_eq!(
             CONTRACT_VERSION,
-            version("0.1.0"),
-            "the pinned cases assume 0.1.x"
+            version("0.2.0"),
+            "the pinned cases assume 0.2.x"
         );
-        for theirs in ["0.2.0", "1.1.0", "0.0.1", "1.0.0"] {
+        for theirs in ["0.1.0", "1.1.0", "0.0.1", "1.0.0"] {
             let mut motifs = BoundMotifs::new();
             let m = manifest_at("echo", version(theirs), &[("echo.say", "echo:read")]);
             assert_eq!(
@@ -219,7 +219,7 @@ mod acceptance {
 
     #[test]
     fn given_a_manifest_in_the_same_compatibility_class_when_accepted_then_it_is_bound() {
-        for theirs in ["0.1.0", "0.1.9", "0.1.65535"] {
+        for theirs in ["0.2.0", "0.2.9", "0.2.65535"] {
             let mut motifs = BoundMotifs::new();
             let m = manifest_at("echo", version(theirs), &[("echo.say", "echo:read")]);
             assert_eq!(motifs.accept_manifest(motif("echo"), m), Ok(()), "{theirs}");
@@ -850,7 +850,7 @@ mod security {
                 motif("anthem"),
                 manifest_at(
                     "anthem",
-                    version("0.2.0"),
+                    version("0.1.0"),
                     &[("anthem.play", "anthem:read")],
                 ),
             ),
@@ -883,7 +883,7 @@ mod properties {
                 prop::sample::select(&VERBS[..]),
                 0..4,
             ),
-            prop::sample::select(&["0.1.0", "0.1.7", "0.2.0", "1.0.0"][..]),
+            prop::sample::select(&["0.2.0", "0.2.7", "0.3.0", "1.0.0"][..]),
         )
             .prop_map(|(m, tools, contract)| {
                 let specs = tools

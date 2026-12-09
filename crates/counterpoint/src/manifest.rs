@@ -19,6 +19,7 @@ use crate::ids::{MotifId, ToolName};
 use crate::refused::is_refused;
 use crate::scope::Scope;
 use crate::version::ContractVersion;
+use crate::view::{RawToolAnnotations, RawToolUi, RawViewSpec, ToolAnnotations, ToolUi, ViewSpec};
 
 /// The longest Tool manifest [`ToolManifest::from_json`] reads, in bytes (64 KiB).
 pub const MAX_MANIFEST_BYTES: usize = 64 * 1024;
@@ -39,10 +40,13 @@ const SCHEMA_DIALECT: &str = "https://json-schema.org/draft/2020-12/schema";
 const LEVELS_ABOVE_SCHEMA: usize = 3;
 
 /// One Tool in a Tool manifest: its name, description, input JSON Schema and
-/// the Scope a caller needs to see and call it.
+/// the Scope a caller needs to see and call it, and optionally the view it
+/// opens ([`ToolUi`]) and MCP's annotations ([`ToolAnnotations`]).
 ///
-/// Built only through [`ToolSpec::new`] or deserialisation, which run the
-/// same checks.
+/// Built only through [`ToolSpec::new`] (then [`ToolSpec::with_ui`] and
+/// [`ToolSpec::with_annotations`]) or deserialisation, which run the same
+/// checks. A Tool without `ui` or annotations serialises exactly as before
+/// they existed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "RawToolSpec")]
 pub struct ToolSpec {
@@ -50,6 +54,10 @@ pub struct ToolSpec {
     description: String,
     input_schema: Value,
     required_scope: Scope,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    ui: Option<ToolUi>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    annotations: Option<ToolAnnotations>,
 }
 
 impl ToolSpec {
@@ -92,7 +100,25 @@ impl ToolSpec {
             description,
             input_schema,
             required_scope,
+            ui: None,
+            annotations: None,
         })
+    }
+
+    /// This Tool spec with the `ui` reference `ui`. Whether its view is
+    /// listed, and under this Tool's Motif, is [`ToolManifest::with_views`]'
+    /// rule.
+    #[must_use]
+    pub fn with_ui(mut self, ui: ToolUi) -> Self {
+        self.ui = Some(ui);
+        self
+    }
+
+    /// This Tool spec with MCP's annotations `annotations`.
+    #[must_use]
+    pub fn with_annotations(mut self, annotations: ToolAnnotations) -> Self {
+        self.annotations = Some(annotations);
+        self
     }
 
     /// The Tool's name.
@@ -114,6 +140,17 @@ impl ToolSpec {
     pub fn required_scope(&self) -> &Scope {
         &self.required_scope
     }
+
+    /// The view the Tool opens, and who it is for, if it has one.
+    pub fn ui(&self) -> Option<&ToolUi> {
+        self.ui.as_ref()
+    }
+
+    /// MCP's annotations for the Tool, if it has any. Hints only: no
+    /// access rule reads them.
+    pub fn annotations(&self) -> Option<&ToolAnnotations> {
+        self.annotations.as_ref()
+    }
 }
 
 fn check_description(description: &str) -> Result<(), CounterpointError> {
@@ -133,7 +170,7 @@ fn check_description(description: &str) -> Result<(), CounterpointError> {
 }
 
 /// No refused character other than tab and newline.
-fn is_clean_text(s: &str) -> bool {
+pub(crate) fn is_clean_text(s: &str) -> bool {
     !s.chars().any(|c| c != '\t' && c != '\n' && is_refused(c))
 }
 
@@ -224,29 +261,53 @@ fn check_key(key: &str, value: &Value) -> Result<(), CounterpointError> {
     Ok(())
 }
 
-/// A Motif's list of Tools, plus the Contract version it was built against.
+/// A Motif's list of Tools, plus the Contract version it was built against,
+/// and the views its Tools open, each pinned by its View digest.
 ///
 /// Every Tool is named under the manifest's Motif, and no Tool appears twice.
-/// An empty Tool list is allowed.
+/// An empty Tool list is allowed. A manifest with no views serialises
+/// exactly as before views existed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "RawToolManifest")]
 pub struct ToolManifest {
     motif: MotifId,
     contract: ContractVersion,
     tools: Vec<ToolSpec>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    views: Vec<ViewSpec>,
 }
 
 impl ToolManifest {
-    /// A Tool manifest. Each Tool in turn must be named under `motif`
-    /// (`ToolOutsideMotif`) and not repeat an earlier Tool's name
-    /// (`DuplicateTool`).
-    ///
-    /// The [`MAX_MANIFEST_BYTES`] limit is [`ToolManifest::from_json`]'s: a
-    /// manifest built in code is not size-checked here.
+    /// A Tool manifest with no views: [`ToolManifest::with_views`] with
+    /// none, so a Tool with a `ui` reference is refused
+    /// (`UnknownViewReference`).
     pub fn new(
         motif: MotifId,
         contract: ContractVersion,
         tools: Vec<ToolSpec>,
+    ) -> Result<Self, CounterpointError> {
+        Self::with_views(motif, contract, tools, Vec::new())
+    }
+
+    /// A Tool manifest with views. Each Tool in turn must be named under
+    /// `motif` (`ToolOutsideMotif`) and not repeat an earlier Tool's name
+    /// (`DuplicateTool`). Then, rule by rule (CTR-0008):
+    ///
+    /// 1. every view's URI is under `motif` (`ViewOutsideMotif`);
+    /// 2. no view is listed twice (`DuplicateView`);
+    /// 3. each Tool's `ui` reference, in turn, names a View URI under
+    ///    `motif` (`ViewOutsideMotif`) that is listed
+    ///    (`UnknownViewReference`);
+    /// 4. every listed view is named by a Tool (`UnreferencedView`): a view
+    ///    no Tool names could never be read.
+    ///
+    /// The [`MAX_MANIFEST_BYTES`] limit is [`ToolManifest::from_json`]'s: a
+    /// manifest built in code is not size-checked here.
+    pub fn with_views(
+        motif: MotifId,
+        contract: ContractVersion,
+        tools: Vec<ToolSpec>,
+        views: Vec<ViewSpec>,
     ) -> Result<Self, CounterpointError> {
         let mut seen = BTreeSet::new();
         for tool in &tools {
@@ -260,10 +321,12 @@ impl ToolManifest {
                 return Err(CounterpointError::DuplicateTool(tool.name().clone()));
             }
         }
+        check_views(&motif, &tools, &views)?;
         Ok(Self {
             motif,
             contract,
             tools,
+            views,
         })
     }
 
@@ -314,6 +377,57 @@ impl ToolManifest {
     pub fn tools(&self) -> &[ToolSpec] {
         &self.tools
     }
+
+    /// The views, in the order the Motif listed them.
+    pub fn views(&self) -> &[ViewSpec] {
+        &self.views
+    }
+}
+
+/// [`ToolManifest::with_views`]' view rules, in their order.
+fn check_views(
+    motif: &MotifId,
+    tools: &[ToolSpec],
+    views: &[ViewSpec],
+) -> Result<(), CounterpointError> {
+    for view in views {
+        if view.uri().motif() != motif {
+            return Err(CounterpointError::ViewOutsideMotif {
+                view: view.uri().clone(),
+                motif: motif.clone(),
+            });
+        }
+    }
+    let mut listed = BTreeSet::new();
+    for view in views {
+        if !listed.insert(view.uri()) {
+            return Err(CounterpointError::DuplicateView(view.uri().clone()));
+        }
+    }
+    for tool in tools {
+        let Some(ui) = tool.ui() else { continue };
+        if ui.view().motif() != motif {
+            return Err(CounterpointError::ViewOutsideMotif {
+                view: ui.view().clone(),
+                motif: motif.clone(),
+            });
+        }
+        if !listed.contains(ui.view()) {
+            return Err(CounterpointError::UnknownViewReference {
+                tool: tool.name().clone(),
+                view: ui.view().clone(),
+            });
+        }
+    }
+    for view in views {
+        if !tools
+            .iter()
+            .any(|t| t.ui().is_some_and(|u| u.view() == view.uri()))
+        {
+            return Err(CounterpointError::UnreferencedView(view.uri().clone()));
+        }
+    }
+    Ok(())
 }
 
 /// The deepest bracket nesting in `bytes`, or `None` as soon as it passes
@@ -322,7 +436,7 @@ impl ToolManifest {
 /// input (an unterminated string, unbalanced closers) is left for the JSON
 /// parser to report. UTF-8 continuation bytes are all >= 0x80, so they never
 /// look like `"`, `\`, a bracket or a brace.
-fn scan_nesting(bytes: &[u8], limit: usize) -> Option<usize> {
+pub(crate) fn scan_nesting(bytes: &[u8], limit: usize) -> Option<usize> {
     let mut in_string = false;
     let mut escaped = false;
     let mut depth: usize = 0;
@@ -356,8 +470,10 @@ fn scan_nesting(bytes: &[u8], limit: usize) -> Option<usize> {
 
 // A Tool manifest as it arrives: shape only. Every rule runs in
 // `ToolManifest::try_from`. The doc comment is the exported schema's text.
-/// A Motif's list of Tools, plus the Contract version it was built against.
-/// Every Tool is named under the manifest's Motif, and no Tool appears twice.
+/// A Motif's list of Tools, plus the Contract version it was built against,
+/// and the views its Tools open. Every Tool is named under the manifest's
+/// Motif, and no Tool appears twice. Every view is under the manifest's
+/// Motif, listed once, and named by a Tool.
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[schemars(rename = "ToolManifest")]
@@ -370,6 +486,10 @@ struct RawToolManifest {
     contract: String,
     /// The Tools.
     tools: Vec<RawToolSpec>,
+    /// The views the Tools open, each with the SHA-256 of its HTML. Absent
+    /// means none.
+    #[serde(default)]
+    views: Vec<RawViewSpec>,
 }
 
 // One Tool as it arrives: shape only. Every rule runs in
@@ -395,6 +515,13 @@ struct RawToolSpec {
     /// The Scope a caller needs, belonging to the Tool's Motif.
     #[schemars(with = "Scope")]
     required_scope: String,
+    /// The view the Tool opens, one its manifest lists, and who the Tool is
+    /// for. Never changes who may see or call the Tool.
+    #[serde(default)]
+    ui: Option<RawToolUi>,
+    /// MCP's Tool annotations: hints, never enforcement.
+    #[serde(default)]
+    annotations: Option<RawToolAnnotations>,
 }
 
 impl TryFrom<RawToolSpec> for ToolSpec {
@@ -405,12 +532,19 @@ impl TryFrom<RawToolSpec> for ToolSpec {
         if raw.input_schema.duplicate_key {
             return Err(CounterpointError::DuplicateSchemaKey);
         }
-        Self::new(
+        let mut spec = Self::new(
             name,
             raw.description,
             raw.input_schema.value,
             required_scope,
-        )
+        )?;
+        if let Some(ui) = raw.ui {
+            spec = spec.with_ui(ToolUi::try_from(ui)?);
+        }
+        if let Some(annotations) = raw.annotations {
+            spec = spec.with_annotations(ToolAnnotations::try_from(annotations)?);
+        }
+        Ok(spec)
     }
 }
 
@@ -424,7 +558,12 @@ impl TryFrom<RawToolManifest> for ToolManifest {
             .into_iter()
             .map(ToolSpec::try_from)
             .collect::<Result<Vec<_>, _>>()?;
-        Self::new(motif, contract, tools)
+        let views = raw
+            .views
+            .into_iter()
+            .map(ViewSpec::try_from)
+            .collect::<Result<Vec<_>, _>>()?;
+        Self::with_views(motif, contract, tools, views)
     }
 }
 
