@@ -1,0 +1,122 @@
+// The site config (D-104, D-262): the deploy's values for Overture's copy,
+// links and switches. Pure. Checked whole before anything is served: a
+// refusal names every bad key, never its value, and nothing falls back to
+// sample values. Text stays text; the renderers escape it.
+
+export interface SiteLink {
+  readonly label: string;
+  readonly href: string;
+}
+
+export interface SiteConfig {
+  /** This environment's MCP URL: https, path /mcp. */
+  readonly mcpUrl: string;
+  /** The site's https origin, from the MCP URL, so the two can't disagree. */
+  readonly origin: string;
+  readonly siteName: string;
+  /** The Owner's display name (D-104: config, never code). */
+  readonly ownerName: string;
+  readonly description: string;
+  /** Links to the rest of the host; a link that isn't https is shown, not live. */
+  readonly links: readonly SiteLink[];
+  /** Example questions a connected agent can ask. */
+  readonly examples: readonly string[];
+  /** Whether responses carry HSTS (D-262). */
+  readonly hsts: boolean;
+}
+
+export const CONFIG_KEYS = ["MCP_URL", "SITE_NAME", "OWNER_DISPLAY_NAME", "SITE_DESCRIPTION", "SITE_LINKS", "AGENT_EXAMPLES", "HSTS"] as const;
+export type ConfigKey = (typeof CONFIG_KEYS)[number];
+
+export type ConfigResult = { readonly ok: true; readonly config: SiteConfig } | { readonly ok: false; readonly keys: readonly ConfigKey[] };
+
+// Length bounds, so one bad value can't swamp the page.
+const MAX = { name: 80, description: 280, label: 60, example: 200, links: 12, examples: 8, href: 2048 } as const;
+
+// C0 and C1 controls, DEL, and the bidi controls that can reorder what a reader sees.
+const UNSAFE = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/;
+
+function text(v: unknown, max: number): string | null {
+  if (typeof v !== "string") return null;
+  const t = v.trim();
+  if (t === "" || t.length > max || UNSAFE.test(t)) return null;
+  return t;
+}
+
+function mcpUrl(v: unknown): { url: string; origin: string } | null {
+  if (typeof v !== "string") return null;
+  let u: URL;
+  try {
+    u = new URL(v);
+  } catch {
+    return null;
+  }
+  if (u.protocol !== "https:" || u.username !== "" || u.password !== "" || u.pathname !== "/mcp" || u.search !== "" || u.hash !== "" || v.includes("#")) return null;
+  return { url: u.href, origin: u.origin };
+}
+
+function json(v: unknown): unknown {
+  if (typeof v !== "string") return undefined;
+  try {
+    return JSON.parse(v);
+  } catch {
+    return undefined;
+  }
+}
+
+function links(v: unknown): SiteLink[] | null {
+  if (v === undefined) return [];
+  const list = json(v);
+  if (!Array.isArray(list) || list.length > MAX.links) return null;
+  const out: SiteLink[] = [];
+  for (const item of list) {
+    if (typeof item !== "object" || item === null || Array.isArray(item)) return null;
+    const keys = Object.keys(item).sort();
+    if (keys.length !== 2 || keys[0] !== "href" || keys[1] !== "label") return null;
+    const { label, href } = item as { label: unknown; href: unknown };
+    const l = text(label, MAX.label);
+    const h = text(href, MAX.href);
+    if (l === null || h === null) return null;
+    out.push({ label: l, href: h });
+  }
+  return out;
+}
+
+function examples(v: unknown): string[] | null {
+  const list = json(v);
+  if (!Array.isArray(list) || list.length === 0 || list.length > MAX.examples) return null;
+  const out: string[] = [];
+  for (const item of list) {
+    const t = text(item, MAX.example);
+    if (t === null) return null;
+    out.push(t);
+  }
+  return out;
+}
+
+function hsts(v: unknown): boolean | null {
+  if (v === undefined) return true;
+  if (v === "on") return true;
+  if (v === "off") return false;
+  return null;
+}
+
+export function parseSiteConfig(vars: Readonly<Record<string, unknown>>): ConfigResult {
+  const bad: ConfigKey[] = [];
+  const check = <T>(key: ConfigKey, value: T | null): T => {
+    if (value === null) bad.push(key);
+    return value as T;
+  };
+  const url = check("MCP_URL", mcpUrl(vars["MCP_URL"]));
+  const siteName = check("SITE_NAME", text(vars["SITE_NAME"], MAX.name));
+  const ownerName = check("OWNER_DISPLAY_NAME", text(vars["OWNER_DISPLAY_NAME"], MAX.name));
+  const description = check("SITE_DESCRIPTION", text(vars["SITE_DESCRIPTION"], MAX.description));
+  const siteLinks = check("SITE_LINKS", links(vars["SITE_LINKS"]));
+  const agentExamples = check("AGENT_EXAMPLES", examples(vars["AGENT_EXAMPLES"]));
+  const hstsOn = check("HSTS", hsts(vars["HSTS"]));
+  if (bad.length > 0) return { ok: false, keys: bad };
+  return {
+    ok: true,
+    config: { mcpUrl: url.url, origin: url.origin, siteName, ownerName, description, links: siteLinks, examples: agentExamples, hsts: hstsOn },
+  };
+}
