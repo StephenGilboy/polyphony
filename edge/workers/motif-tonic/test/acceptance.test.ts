@@ -55,7 +55,7 @@ describe("given a current signed Profile version in Tonic's KV", () => {
   it("every Tool answers from that version", async () => {
     const version = await publish(sampleDoc());
     for (const tool of TOOLS) {
-      const r = await call(motif, tool, {});
+      const r = await call(motif, tool);
       expect(r.kind, tool).toBe("ok");
       expect(servedVersion(r), tool).toBe(version);
     }

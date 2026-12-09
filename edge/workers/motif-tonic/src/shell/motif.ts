@@ -134,7 +134,8 @@ async function answer(env: Env, hooks: StoreHooks, signed: unknown, tool: unknow
     return unavailableFor(current.reason, current.kid);
   }
   who.profile_version = current.version;
-  return toolAnswer(tonicAnswer(args.value, current.document, current.version, config.frame));
+  // The store's index for this version (TON-0004), built once per version.
+  return toolAnswer(tonicAnswer(args.value, current.document, current.version, config.frame, current.index));
 }
 
 /**
