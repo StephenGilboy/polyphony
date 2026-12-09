@@ -53,7 +53,7 @@ describe("Wrangler's own reading of wrangler.jsonc", () => {
     ["staging", `polyphony-${COMPONENT}-staging`],
     ["production", `polyphony-${COMPONENT}-production`],
     [undefined, `polyphony-${COMPONENT}-local`],
-  ] as const)("gives %s the name %s, workers_dev and preview_urls false, the route table's rows only outside local, and no binding but its environment", (env, name) => {
+  ] as const)("gives %s the name %s, workers_dev and preview_urls false, the route table's rows only outside local, and no binding but its environment and its own D1", (env, name) => {
     const config = unstable_readConfig({ config: join(worker, "wrangler.jsonc"), ...(env === undefined ? {} : { env }) }, { hideWarnings: true });
     expect(config.name).toBe(name);
     expect(config.workers_dev).toBe(false);
@@ -63,7 +63,10 @@ describe("Wrangler's own reading of wrangler.jsonc", () => {
     // Plain vars only: the environment. The pepper, Owner and lifetimes are deploy config.
     expect(config.vars).toEqual({ POLYPHONY_ENVIRONMENT: env ?? "local" });
     expect(config.kv_namespaces).toEqual([]);
-    expect(config.d1_databases).toEqual([]);
+    // One binding, Fermata's own D1 (FER-0002): a synthetic local id, a placeholder elsewhere.
+    expect(config.d1_databases.map((d) => [d.binding, d.database_name, d.database_id])).toEqual([
+      ["DB", `polyphony-${COMPONENT}-${env ?? "local"}`, env === undefined ? "00000000-0000-4000-8000-00000fe40002" : `{{fermata-d1-id-${env}}}`],
+    ]);
     expect(config.r2_buckets).toEqual([]);
     expect(config.services).toEqual([]);
     expect(config.durable_objects.bindings).toEqual([]);
