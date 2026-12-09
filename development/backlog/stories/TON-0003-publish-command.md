@@ -8,9 +8,9 @@ wave: null   # after TON-0002 (shares its package), INFRA-0002, INFRA-0003
 branch: story/TON-0003-publish
 model_tier: top
 paths:
-  - edge/workers/motif-tonic/scripts/**
-  - edge/workers/motif-tonic/test/scripts/**
-  - edge/workers/motif-tonic/package.json
+  - edge/packages/tonic/scripts/**
+  - edge/packages/tonic/test/scripts/**
+  - edge/packages/tonic/package.json
   - development/templates/profile-content/**
   - infra/modules/tonic/**
   - infra/staging/**

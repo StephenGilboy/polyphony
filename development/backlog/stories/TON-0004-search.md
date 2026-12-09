@@ -8,12 +8,11 @@ wave: null   # after TON-0002 (same package)
 branch: story/TON-0004-search
 model_tier: mid
 paths:
-  - edge/workers/motif-tonic/src/domain/search/**
-  - edge/workers/motif-tonic/src/domain/manifest.ts
-  - edge/workers/motif-tonic/src/domain/answers.ts
-  - edge/workers/motif-tonic/schema/**
-  - edge/workers/motif-tonic/test/domain/**
-  - edge/workers/motif-tonic/test/fixtures/**
+  - edge/packages/tonic/src/domain/search/**
+  - edge/packages/tonic/src/domain/manifest.ts
+  - edge/packages/tonic/src/domain/answers.ts
+  - edge/packages/tonic/schema/**
+  - edge/packages/tonic/test/**
 depends_on: [TON-0001, TON-0002]
 decisions: [D-24, D-30, D-32, D-35, D-49, D-50]
 blocked_by_oq: []
