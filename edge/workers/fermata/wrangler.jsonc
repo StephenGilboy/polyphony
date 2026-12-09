@@ -1,0 +1,41 @@
+// Fermata, the authorization server (FER-0001). Routes only under
+// env.staging and env.production, from the route table, on the host the
+// deploy fills in (D-44, D-104); workers_dev and preview_urls false
+// everywhere. The Subject pepper and the Owner email are secrets, the Owner
+// SubjectId and the four lifetimes are deploy config (D-06, D-206, D-240):
+// none of them is committed, and a Fermata without them serves nothing.
+// Fermata is held from every deploy (development/scripts/deploy/held.json)
+// until FU-440 delivers its configuration with FER-0004.
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "polyphony-fermata-local",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "vars": { "POLYPHONY_ENVIRONMENT": "local" },
+  "env": {
+    "staging": {
+      "name": "polyphony-fermata-staging",
+      "workers_dev": false,
+      "preview_urls": false,
+      "routes": [
+        { "pattern": "{{host}}/oauth*", "zone_name": "{{zone}}" },
+        { "pattern": "{{host}}/.well-known/oauth-authorization-server*", "zone_name": "{{zone}}" },
+        { "pattern": "{{host}}/.well-known/openid-configuration*", "zone_name": "{{zone}}" }
+      ],
+      "vars": { "POLYPHONY_ENVIRONMENT": "staging" }
+    },
+    "production": {
+      "name": "polyphony-fermata-production",
+      "workers_dev": false,
+      "preview_urls": false,
+      "routes": [
+        { "pattern": "{{host}}/oauth*", "zone_name": "{{zone}}" },
+        { "pattern": "{{host}}/.well-known/oauth-authorization-server*", "zone_name": "{{zone}}" },
+        { "pattern": "{{host}}/.well-known/openid-configuration*", "zone_name": "{{zone}}" }
+      ],
+      "vars": { "POLYPHONY_ENVIRONMENT": "production" }
+    }
+  }
+}
