@@ -23,7 +23,7 @@ paths:
   - development/runbooks/incidents/compromised-claim-or-publish-key.md
   - development/runbooks/incidents/owner-inbox-or-authenticator-compromised.md
   - development/runbooks/incidents/personal-data-exposed.md
-depends_on: [FER-0005, FER-0007, FER-0008, CAD-0003, OPS-0006]
+depends_on: [FER-0005, FER-0007, FER-0008, CAD-0003, CTR-0007, OPS-0006]
 decisions: [D-37, D-34, D-36, D-09, D-30, D-32, D-35]
 blocked_by_oq: []
 acceptance:

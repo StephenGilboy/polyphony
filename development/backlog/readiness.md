@@ -62,7 +62,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | FER-0006 Security review of Fermata and Cadence's token path, and an attack pass on staging | FER-0007, FER-0008, FER-0009, FER-0010, CAD-0003, CAD-0004 and OPS-0003 merged |
 | unplaced | FER-0007 Owner Grants are held until confirmed with a TOTP code | FER-0003, FER-0004, CTR-0005 and ACC-0002 merged |
 | unplaced | FER-0008 Offline backup codes stand in for the Owner's TOTP code | FER-0007 and ACC-0002 merged |
-| unplaced | FER-0009 Panic button - Lockdown revokes every Grant and stops all calls | FER-0005, FER-0007, FER-0008, CAD-0003 and OPS-0006 merged |
+| unplaced | FER-0009 Panic button - Lockdown revokes every Grant and stops all calls | FER-0005, FER-0007, FER-0008, CAD-0003, CTR-0007 and OPS-0006 merged |
 | unplaced | FER-0010 Visitor data retention and Forget me | FER-0002, FER-0005 and FER-0009 merged |
 | unplaced | FUG-0001 Publishing core - Blocks, the Markdown subset, Posts, Notes, the Post index and the public frame | CTR-0001 and ANT-0001 merged |
 | unplaced | FUG-0002 fugue-wasm and the TS binding the Worker uses | FUG-0001, FUG-0013, CTR-0003 and MOT-0001 merged |

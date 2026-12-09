@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "HealthPolicy",
+  "description": "The Health policy's values as they come from config, before they are\nchecked. Build a [`HealthPolicy`] from them with [`HealthPolicy::new`].",
+  "type": "object",
+  "properties": {
+    "close_after_successes": {
+      "description": "Accepted, not slow, probes in a row that take a Degraded Motif Online.",
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "isolate_cool_down_secs": {
+      "description": "How long an open isolate breaker refuses calls, in seconds, before it\nlets one through (half-open).",
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "isolate_open_after": {
+      "description": "Transport failures or timeouts in a row that open an isolate's\nbreaker for a Motif.",
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "open_after_failures": {
+      "description": "Failed probes in a row that take a Degraded Motif Offline.",
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "probe_timeout_ms": {
+      "description": "A probe that takes this long or longer, in milliseconds, has timed\nout. The shell gives up on a probe after this long too.",
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "slow_probe_ms": {
+      "description": "An accepted probe that takes this long or longer, in milliseconds, is\nslow: it makes an Online Motif Degraded and never counts toward\nclosing. Below `probe_timeout_ms`.",
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "snapshot_fresh_secs": {
+      "description": "How long the shell may use a registry snapshot before reading it\nagain, in seconds.",
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "snapshot_max_age_secs": {
+      "description": "The oldest registry snapshot a call may be checked against, in\nseconds; older and the call is refused. At least `snapshot_fresh_secs`.",
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "open_after_failures",
+    "close_after_successes",
+    "probe_timeout_ms",
+    "slow_probe_ms",
+    "isolate_open_after",
+    "isolate_cool_down_secs",
+    "snapshot_fresh_secs",
+    "snapshot_max_age_secs"
+  ]
+}
