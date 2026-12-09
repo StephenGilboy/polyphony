@@ -9,6 +9,7 @@ import {
   base32Encode,
   deriveStagingBackupCodes,
   deriveStagingTotpSecret,
+  pairKid,
   planGenerated,
   readManifest,
   totp,
@@ -107,14 +108,27 @@ test("given a claim key pair missing everywhere, one Ed25519 pair is made: priva
   });
   const r = planGenerated({ manifest: m, env: "staging", existing: {}, passphrase: PASS, gen });
   assert.deepEqual(r.problems, []);
-  const pub = JSON.parse(r.put.echo.CLAIM_VERIFY_KEY);
+  const set = JSON.parse(r.put.echo.CLAIM_VERIFY_KEY);
+  assert.deepEqual(Object.keys(set), ["keys"], "a verifier gets a JWK Set (CAD-0002, FU-331)");
+  assert.equal(set.keys.length, 1);
+  const pub = set.keys[0];
+  assert.deepEqual(Object.keys(pub).sort(), ["crv", "kid", "kty", "x"]);
   assert.equal(pub.kty, "OKP");
   assert.equal(pub.crv, "Ed25519");
   assert.equal(pub.d, undefined, "the public side never carries the private key");
-  assert.deepEqual(JSON.parse(r.put.tonic.CLAIM_VERIFY_KEY), pub);
+  assert.deepEqual(JSON.parse(r.put.tonic.CLAIM_VERIFY_KEY), set);
   const priv = JSON.parse(r.put.cadence.CLAIM_SIGNING_KEY);
+  assert.deepEqual(Object.keys(priv).sort(), ["crv", "d", "kid", "kty", "x"]);
   assert.equal(priv.x, pub.x);
+  assert.equal(priv.kid, pub.kid, "the holder signs with the kid every verifier knows");
+  assert.equal(priv.kid, pairKid("claim", pub.x));
+  assert.match(priv.kid, /^claim-[0-9a-f]{8}$/);
   assert.ok(priv.d);
+});
+
+test("a pair's kid fits the kid a Motif accepts (1-32 of [a-z0-9-]), so a long pair name is refused", () => {
+  assert.match(pairKid("a".repeat(23), "x"), /^[a-z0-9-]{1,32}$/);
+  assert.throws(() => manifest({ cadence: [{ name: "K", kind: "ed25519-private", pair: "a".repeat(24) }] }), /needs a pair name/);
 });
 
 test("given a private key present but a verifier missing its public key, it is a problem (write-only secrets can't be read back), not a new pair", () => {

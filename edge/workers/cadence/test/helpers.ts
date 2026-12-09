@@ -1,0 +1,129 @@
+// Shared set-up for Cadence's Workers-pool tests (CAD-0002): a Cadence with
+// the testkit's TokenAuthority and Access team, a fresh env object per test
+// (Cadence keeps its per-isolate state per env object), and real MCP
+// clients of both protocol eras talking to it in process.
+import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+import { type AccessTestKey, TEST_ACCESS_TEAM, accessAssertion, accessTestKey, serviceTokenClaims } from "@polyphony/testkit/access";
+import { testAuthority, testToken } from "@polyphony/testkit/authority";
+import { env as workerEnv } from "cloudflare:workers";
+import { type CadenceOptions, createCadence } from "../src/shell/mcp.ts";
+
+export const URL_MCP = "https://polyphony.test/mcp";
+
+/** Grants the test authority knows, by bearer token name. */
+export const GRANTS = {
+  reader: { scopes: "echo:read" },
+  none: { scopes: "" },
+  other: { scopes: "tonic:read" },
+  all: { scopes: "echo:read flaky:read hanging:read inspect:read throwing:read vault:read" },
+} as const;
+
+export type Grant = keyof typeof GRANTS;
+
+let accessKey: AccessTestKey | undefined;
+
+/** The testkit's Access team key, made once per test file. */
+export async function teamKey(): Promise<AccessTestKey> {
+  accessKey ??= await accessTestKey();
+  return accessKey;
+}
+
+/** A valid Access assertion for the test application, now. */
+export async function assertion(overrides: Record<string, unknown> = {}): Promise<string> {
+  return accessAssertion(await teamKey(), serviceTokenClaims(Math.floor(Date.now() / 1000), overrides));
+}
+
+/** An env for one test: the Worker's env without the TEST_* bindings, plus Motifs under MOTIF_* names. */
+export function freshEnv(motifs: Record<string, string> = {}, overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  const base = workerEnv as Record<string, unknown>;
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(base)) if (!k.startsWith("TEST_")) out[k] = v;
+  for (const [name, test] of Object.entries(motifs)) out[name] = base[test];
+  return { ...out, ...overrides };
+}
+
+export type Harness = {
+  readonly env: Record<string, unknown>;
+  readonly authority: ReturnType<typeof testAuthority>;
+  readonly certFetches: string[];
+  fetch(request: Request): Promise<Response>;
+};
+
+/** A Cadence over `env` with the test authority, a fake cert fetch for the testkit team, and any other options. */
+export async function harness(env = freshEnv(), options: Partial<CadenceOptions> = {}): Promise<Harness> {
+  const authority = testAuthority(GRANTS);
+  const certFetches: string[] = [];
+  const key = await teamKey();
+  const cadence = createCadence({
+    authority,
+    fetchCerts: async (team) => {
+      certFetches.push(team);
+      if (team !== TEST_ACCESS_TEAM) throw new Error("unknown team");
+      return key.jwksJson;
+    },
+    ...options,
+  });
+  return { env, authority, certFetches, fetch: (r) => cadence.fetch(r, env) };
+}
+
+/** The headers every test request carries unless told otherwise: the bearer token and, on staging, a good Access assertion. */
+export async function baseHeaders(grant: Grant | null = "reader", withAccess = true): Promise<Record<string, string>> {
+  const h: Record<string, string> = {};
+  if (grant !== null) h.authorization = `Bearer ${testToken(grant)}`;
+  if (withAccess && workerEnv.POLYPHONY_ENVIRONMENT === "staging") h["cf-access-jwt-assertion"] = await assertion();
+  return h;
+}
+
+/** A raw JSON-RPC POST to /mcp. */
+export async function post(h: Harness, body: unknown, headers: Record<string, string> = {}, url = URL_MCP): Promise<Response> {
+  const req = new Request(url, {
+    method: "POST",
+    headers: { "content-type": "application/json", accept: "application/json, text/event-stream", ...(await baseHeaders()), ...headers },
+    body: typeof body === "string" ? body : JSON.stringify(body),
+  });
+  return h.fetch(req);
+}
+
+/** A 2026-07-28 tools/call request's body and headers. */
+export function modernCall(name: string, args: unknown = {}, id = 1) {
+  return {
+    body: { jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: args, _meta: { "io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientInfo": { name: "t", version: "1" }, "io.modelcontextprotocol/clientCapabilities": {} } } },
+    headers: { "mcp-protocol-version": "2026-07-28", "mcp-method": "tools/call", "mcp-name": name },
+  };
+}
+
+/** A real MCP client of `era` connected to the harness, sending `headers` (and the base headers) on every request. */
+export async function connect(h: Harness, era: "2026-07-28" | "2025-11-25", grant: Grant = "reader", extra: Record<string, string> = {}): Promise<Client> {
+  const client = new Client({ name: "cadence-test", version: "1.0.0" }, era === "2026-07-28" ? { versionNegotiation: { mode: { pin: "2026-07-28" } } } : {});
+  const fetchLike = async (input: string | URL | Request, init?: RequestInit) => {
+    const req = new Request(input, init);
+    const headers = new Headers(req.headers);
+    for (const [k, v] of Object.entries({ ...(await baseHeaders(grant)), ...extra })) headers.set(k, v);
+    return h.fetch(new Request(req, { headers }));
+  };
+  await client.connect(new StreamableHTTPClientTransport(new URL(URL_MCP), { fetch: fetchLike }));
+  return client;
+}
+
+/** Every line `console.log` got while `run` ran, parsed as JSON where it is JSON. */
+export async function logsOf<T>(run: () => Promise<T>): Promise<{ result: T; lines: string[]; records: Record<string, unknown>[] }> {
+  const lines: string[] = [];
+  const original = console.log;
+  console.log = (...args: unknown[]) => {
+    lines.push(args.map(String).join(" "));
+  };
+  let result: T;
+  try {
+    result = await run();
+  } finally {
+    console.log = original;
+  }
+  const records = lines.flatMap((l) => {
+    try {
+      return [JSON.parse(l) as Record<string, unknown>];
+    } catch {
+      return [];
+    }
+  });
+  return { result, lines, records };
+}

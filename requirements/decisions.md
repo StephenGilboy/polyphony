@@ -1016,3 +1016,9 @@ CI's check workflow restores no cache: no cache action, no setup action's cache 
 - Changing any part changes every SubjectId: it is a re-key, with a new vectors file.
 *Why:* the Owner's SubjectId and every Visitor's must come out the same from the bootstrap and from Fermata, or the Owner is a stranger to their own site.
 *Alternative:* the bootstrap derives through `@polyphony/counterpoint` (Counterpoint's `normaliseEmail` and `subjectIdFromDigest` around Web Crypto's HMAC, Fermata's own engine), leaving two engines and no new crate, at the cost of a WASM build and edge's install on Stephen's machine before every bootstrap run and the bootstrap loading the edge workspace. Rejected for that cost; the vectors still pin Fermata's engine to the crate's answers.
+
+### D-210 Cadence serves MCP through the MCP SDK's own handler, not the `agents` package [PROPOSED 2026-12-09; written by CAD-0002 (Q-1, plan review round 1); amends D-24's "built on Cloudflare's MCP and OAuth libraries" for Cadence's MCP half only; the OAuth half (the Workers OAuth Provider) is unchanged]
+- Cadence serves MCP with `createMcpHandler` from `@modelcontextprotocol/server` (the 2026-07-28 revision, with the SDK's stateless fallback for 2025-era clients), building a fresh server per request from the Tools Counterpoint lets the token see. It does not depend on `agents`.
+- The SDK is pinned exactly (D-16), and a version bump is its own reviewed change.
+*Why:* `@modelcontextprotocol/server` 2.x exports the same web-standard handler `agents` wraps, with 3 packages in the tree instead of about 100, and no Durable Object or session machinery Cadence doesn't use; `agents` also peer-pins the SDK exactly, so Cadence would move only when it does.
+*Alternative:* `agents` 0.35.1's `createMcpHandler`, which needs no decision and brings 98 more packages, unused at runtime.
