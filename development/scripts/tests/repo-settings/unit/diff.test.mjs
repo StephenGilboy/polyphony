@@ -17,6 +17,26 @@ test("given the observed settings equal the file, there is no drift", () => {
   assert.deepEqual(diffSettings(desired(), clone(desired())), []);
 });
 
+test("given GitHub keeps secret and variable names in capitals, names that differ only in case are no drift, and a missing or extra name still is", () => {
+  const o = clone(desired());
+  const up = (list) => list.map((n) => n.toUpperCase());
+  for (const e of Object.values(o.environments)) {
+    e.secrets = up(e.secrets);
+    e.variables = up(e.variables);
+  }
+  o.secrets = up(o.secrets);
+  o.variables = up(o.variables);
+  o.dependabot_secrets = up(o.dependabot_secrets);
+  assert.ok(o.environments.staging.secrets.includes("TF_VAR_ZONE_ID"), "settings.json lists TF_VAR_zone_id");
+  assert.deepEqual(diffSettings(desired(), o), []);
+  const missing = clone(o);
+  missing.environments.drift.secrets = missing.environments.drift.secrets.filter((n) => n !== "GH_SETTINGS_READ_TOKEN");
+  missing.environments.staging.variables.push("SOMETHING_EXTRA");
+  const d = diffSettings(desired(), missing).join("\n");
+  assert.match(d, /environments\.drift\.secrets/);
+  assert.match(d, /environments\.staging\.variables/);
+});
+
 test("security: given the production environment, the file has Stephen as its only reviewer, main only, no admin bypass and prevent self-review on", () => {
   const p = desired().environments.production;
   assert.deepEqual(p.reviewers, ["owner-login"]);
