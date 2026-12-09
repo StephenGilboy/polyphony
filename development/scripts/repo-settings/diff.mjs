@@ -41,10 +41,19 @@ function show(v) {
   return v === undefined ? "(absent)" : JSON.stringify(v);
 }
 
+// GitHub keeps every secret and variable name in capitals and treats names
+// case-insensitively, so settings.json's TF_VAR_zone_id is GitHub's
+// TF_VAR_ZONE_ID: lists of those names are compared in capitals.
+const NAME_LIST = /(^|\.)(secrets|variables|dependabot_secrets)$/;
+
+/** A secret or variable name as GitHub keeps it. */
+export const githubName = (name) => String(name).toUpperCase();
+
 function compare(path, want, got, out) {
   if (Array.isArray(want) || Array.isArray(got)) {
-    const a = Array.isArray(want) ? [...want].map(String).sort() : want;
-    const b = Array.isArray(got) ? [...got].map(String).sort() : got;
+    const fold = NAME_LIST.test(path) ? githubName : String;
+    const a = Array.isArray(want) ? [...want].map(fold).sort() : want;
+    const b = Array.isArray(got) ? [...got].map(fold).sort() : got;
     if (JSON.stringify(a) !== JSON.stringify(b)) out.push(`${path}: expected ${show(a)}, got ${show(b)}`);
     return;
   }

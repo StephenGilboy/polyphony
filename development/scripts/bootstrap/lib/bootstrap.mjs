@@ -17,7 +17,7 @@ import { fileURLToPath } from "node:url";
 import { bootstrap as stateBootstrap, plannedSteps } from "../../infra/lib/state-bootstrap.mjs";
 import { r2Client } from "./s3.mjs";
 import { randomBackupCodes, randomTotpSecret } from "../../deploy/lib/generated.mjs";
-import { applySettings, resolveSettings } from "../../repo-settings/diff.mjs";
+import { applySettings, githubName, resolveSettings } from "../../repo-settings/diff.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(HERE, "../../../..");
@@ -318,8 +318,12 @@ export async function runBootstrap({ gh, cf, state, show, derive, confirm, rando
   const raw = JSON.parse(readFileSync(join(REPO, "development/scripts/repo-settings/settings.json"), "utf8"));
   await gh.applySettings(resolveSettings(raw, { owner: inputs.owner, agent }));
 
+  // Names as GitHub keeps them (capitals), so TF_VAR_zone_id is found as TF_VAR_ZONE_ID.
   const have = {};
-  for (const env of ENVIRONMENTS) have[env] = new Set(await gh.secretNames(env));
+  for (const env of ENVIRONMENTS) {
+    const names = new Set((await gh.secretNames(env)).map(githubName));
+    have[env] = { has: (n) => names.has(githubName(n)), add: (n) => names.add(githubName(n)) };
+  }
   const put = async (env, name, value) => {
     if (value === undefined || value === null || value === "") return;
     if (have[env].has(name) && !rotate.includes(name)) return;
@@ -358,9 +362,9 @@ export async function runBootstrap({ gh, cf, state, show, derive, confirm, rando
   }
   const vars = inputs.config?.variables ?? {};
   for (const env of [...ENVIRONMENTS, "repo"]) {
-    const existing = new Set(await gh.variableNames(env === "repo" ? null : env));
+    const existing = new Set((await gh.variableNames(env === "repo" ? null : env)).map(githubName));
     for (const [n, v] of Object.entries(vars[env] ?? {})) {
-      if (n === OWNER_SUBJECT || existing.has(n) || v === undefined || v === "") continue;
+      if (githubName(n) === OWNER_SUBJECT || existing.has(githubName(n)) || v === undefined || v === "") continue;
       await gh.setVariable(env === "repo" ? null : env, n, v);
       changed++;
     }
