@@ -5,7 +5,9 @@
   "type": "module",
   "exports": {
     "./environments": "./src/environments.ts",
-    "./claims": "./src/claims.ts"
+    "./claims": "./src/claims.ts",
+    "./authority": "./src/authority.ts",
+    "./access": "./src/access.ts"
   },
   "scripts": {
     "typecheck": "tsc -p .",
