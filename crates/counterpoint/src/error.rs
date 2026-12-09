@@ -3,6 +3,7 @@
 use schemars::JsonSchema;
 use serde::Serialize;
 
+use crate::access_assertion::AccessRefusal;
 use crate::ids::{KeyId, MotifId, ToolName};
 use crate::scope::Scope;
 use crate::version::ContractVersion;
@@ -301,6 +302,24 @@ pub enum CounterpointError {
     /// A Tool's annotations contradict each other. Holds our own reason only.
     #[error("invalid annotations: {0}")]
     InvalidAnnotations(&'static str),
+    /// A Cloudflare Access assertion (`Cf-Access-Jwt-Assertion`) is longer
+    /// than `MAX_ACCESS_ASSERTION_BYTES` (CAD-0002).
+    #[error("access assertion too large ({len} bytes)")]
+    AccessAssertionTooLarge {
+        /// The assertion's length in bytes.
+        len: usize,
+    },
+    /// The Access team's key set (its certs) is longer than
+    /// `MAX_ACCESS_KEYS_BYTES`.
+    #[error("access keys too large ({len} bytes)")]
+    AccessKeysTooLarge {
+        /// The key set's length in bytes.
+        len: usize,
+    },
+    /// A Cloudflare Access assertion was refused (CAD-0002, FU-152). Holds
+    /// the reason only: never the token, a claim or a key.
+    #[error("access assertion refused: {0:?}")]
+    AccessAssertionRefused(AccessRefusal),
 }
 
 /// What kind of JSON error made a Tool manifest or a UI resource malformed.
