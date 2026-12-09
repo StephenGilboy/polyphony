@@ -1577,7 +1577,7 @@ given_a_hand_edit_in_the_generated_types_when_the_gate_runs_then_edge_gen_fails(
 
 security_given_domain_code_whose_imports_resolve_outside_its_domain_when_the_gate_runs_then_the_resolving_check_fails() {
     local case ws echo dom out
-    for case in index-entry reexport-entry node-through-helper type-only-entry tsconfig-paths link-dependency link-fugue; do
+    for case in index-entry reexport-entry node-through-helper type-only-entry tsconfig-paths link-dependency link-fugue tonic-deep-path; do
         ws="$SCRATCH/resolve-$case"
         repo_copy "$ws"
         echo="$ws/edge/workers/motif-echo"
@@ -1613,6 +1613,12 @@ security_given_domain_code_whose_imports_resolve_outside_its_domain_when_the_gat
                 given "Echo's @polyphony/fugue as a link: dependency (FUG-0002)"
                 node -e 'const f=process.argv[1],c=JSON.parse(require("fs").readFileSync(f,"utf8"));c.devDependencies["@polyphony/fugue"]="link:../../packages/fugue";require("fs").writeFileSync(f,JSON.stringify(c,null,2)+"\n")' "$echo/package.json"
                 ;;
+            tonic-deep-path)
+                given "Tonic's domain importing @polyphony/tonic's JSON reader by deep path, past the package's entry (TON-0002)"
+                dom="$ws/edge/workers/motif-tonic/src/domain"
+                printf 'import { readJson } from "@polyphony/tonic/src/domain/json.ts";\nexport const r = readJson;\n' >"$dom/bad.ts"
+                printf 'import { r } from "./bad.ts";\nexport const deep = r;\n' >>"$dom/config.ts"
+                ;;
         esac
         commit_all "$ws" "resolve $case"
         when "the edge-lint step runs"
@@ -1635,6 +1641,7 @@ given_the_committed_workers_when_edge_lint_runs_then_the_resolving_check_passes_
     then_ "edge-lint passes and says Echo's domain imports are ok"
     out="$(gate_in "$ws" --only edge-lint)" || fail "the committed tree failed edge-lint: $out"
     grep -q "motif-echo: domain imports ok" <<<"$out" || fail "the check did not run on Echo: $out"
+    grep -q "motif-tonic: domain imports ok" <<<"$out" || fail "the check did not run on Tonic, whose domain imports @polyphony/tonic (TON-0002): $out"
     when "Counterpoint's WASM build is missing"
     rm -rf "$ws/edge/packages/counterpoint/wasm"
     then_ "edge-lint fails, naming the edge-wasm step"
