@@ -9,7 +9,9 @@
 //   cli.mjs digest <production.json> <shared.json>   D-171 (TF_VAR_state_passphrase: production's)
 //   cli.mjs may-promote                         the promotion rule (GITHUB_TOKEN, GITHUB_REPOSITORY, GITHUB_SHA)
 //   cli.mjs drift-enabled                       fails unless drift.yml is enabled (D-172)
-//   cli.mjs workers <staging|production> --result <file>   deploy Workers through the guard
+//   cli.mjs workers staging --result <file> --access <file>   deploy Workers through the guard,
+//                                               with staging's Access facts (access-facts.sh)
+//   cli.mjs workers production --result <file>
 //   cli.mjs with-staging-totp -- <command...>   runs it with POLYPHONY_STAGING_TOTP_SECRET (D-170)
 //   cli.mjs with-workers-dev -- <command...>    runs it with POLYPHONY_WORKERS_DEV_SUBDOMAIN, when production has Workers
 import { spawnSync } from "node:child_process";
@@ -24,6 +26,7 @@ import { boundNameProblems, deployWorkers, repoComponentsFor } from "./workers.m
 import { deriveStagingTotpSecret, readManifest } from "./generated.mjs";
 import { childEnv } from "./config.mjs";
 import { readJsonc } from "../../environments/lib/jsonc.mjs";
+import { ACCESS_VARS, accessFactsFrom } from "../../environments/lib/guard.mjs";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../../..");
 const WORKERS = join(REPO, "edge/workers");
@@ -42,7 +45,25 @@ const gh = () => ghApi({ token: process.env.GITHUB_TOKEN, repo: process.env.GITH
 function guardEnv() {
   const env = childEnv(process.env);
   for (const k of Object.keys(env)) if (/^(TF_|AWS_|SHARED_|STAGING_|PRODUCTION_|GH_SETTINGS)/.test(k) || k === "GITHUB_TOKEN") delete env[k];
+  // Staging's Access facts come only from staging's state (accessFacts), never the job's environment.
+  for (const k of Object.values(ACCESS_VARS)) delete env[k];
   return env;
+}
+
+// Staging's Access facts, from the file access-facts.sh wrote, checked as the
+// guard checks them, then masked (CAD-0002). A refusal names no value.
+function accessFacts(file) {
+  let doc;
+  try {
+    doc = JSON.parse(readFileSync(file, "utf8"));
+  } catch {
+    throw new Error("staging's Access facts can't be read (access-facts.sh writes them)");
+  }
+  const r = accessFactsFrom({ [ACCESS_VARS.teamDomain]: doc?.teamDomain, [ACCESS_VARS.aud]: doc?.aud });
+  if (!r.ok || r.value === undefined) throw new Error(`staging's Access facts: ${r.ok ? "missing" : r.reason}`);
+  mask(r.value.teamDomain);
+  mask(r.value.aud);
+  return { [ACCESS_VARS.teamDomain]: r.value.teamDomain, [ACCESS_VARS.aud]: r.value.aud };
 }
 
 function runWith(extra, argv) {
@@ -90,14 +111,16 @@ const commands = {
     console.log("drift.yml is enabled");
     return 0;
   },
-  async workers([env, flag, resultFile]) {
-    if (!["staging", "production"].includes(env) || flag !== "--result" || !resultFile) throw new Error("usage: workers <staging|production> --result <file>");
+  async workers([env, flag, resultFile, accessFlag, accessFile, ...extra]) {
+    const usage = "usage: workers staging --result <file> --access <file> | workers production --result <file>";
+    if (!["staging", "production"].includes(env) || flag !== "--result" || !resultFile || extra.length) throw new Error(usage);
+    if (env === "staging" ? accessFlag !== "--access" || !accessFile : accessFlag !== undefined) throw new Error(usage);
     const sha = String(process.env.GITHUB_SHA ?? "");
     if (!/^[0-9a-f]{40}$/.test(sha)) throw new Error("GITHUB_SHA is not a full commit SHA");
     const { components, stagingOnly, held } = repoComponentsFor(REPO, env);
     const manifest = readManifest(readJson(join(REPO, "development/scripts/deploy/secrets.json")));
     const passphrase = env === "staging" ? process.env.TF_STATE_PASSPHRASE : undefined;
-    const genv = guardEnv();
+    const genv = { ...guardEnv(), ...(env === "staging" ? accessFacts(accessFile) : {}) };
     const guard = (component, args) => {
       const list = args[0] === "secret" && args[1] === "list";
       const r = spawnSync(process.execPath, ["--", GUARD, join(WORKERS, component), ...args], { env: genv, cwd: REPO, stdio: ["ignore", list ? "pipe" : "inherit", "inherit"], encoding: "utf8" });

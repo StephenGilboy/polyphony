@@ -4,8 +4,11 @@
 // deploy makes; a secret already present is never put again (Worker secrets
 // are write-only, so presence is all we can see).
 //   random32              32 random bytes, base64url (a pepper)
-//   ed25519-private       one key pair per `pair`: the private JWK to its holder
-//   ed25519-public        the same pair's public JWK to each verifier
+//   ed25519-private       one key pair per `pair`: the private JWK, with its
+//                         kid, to its holder ({kty,crv,kid,x,d})
+//   ed25519-public        the same pair's public key to each verifier, as a
+//                         JWK Set with the same kid ({"keys":[{kty,crv,kid,x}]})
+//                         (CAD-0002, FU-331: the shapes Cadence and Motifs read)
 //   derived-totp          staging only: HKDF of staging's state passphrase (D-170)
 //   derived-backup-codes  staging only: likewise, ten codes, as a JSON list
 //   subject-pepper        the environment's Subject pepper, made by the
@@ -13,7 +16,7 @@
 //                         the only kind a Subject pepper row may have, so no
 //                         Worker ever makes one of its own (INFRA-0006)
 // Production's TOTP secret and backup codes are random, from the bootstrap.
-import { createHmac, generateKeyPairSync, hkdfSync, randomBytes } from "node:crypto";
+import { createHash, createHmac, generateKeyPairSync, hkdfSync, randomBytes } from "node:crypto";
 import { parsePepper } from "./subject.mjs";
 
 export const LABELS = { totp: "polyphony/staging/totp/v1", backupCodes: "polyphony/staging/backup-codes/v1" };
@@ -21,7 +24,8 @@ export const KINDS = ["random32", "ed25519-private", "ed25519-public", "derived-
 const STAGING_ONLY = new Set(["derived-totp", "derived-backup-codes"]);
 const COMPONENT = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
 const NAME = /^[A-Z][A-Z0-9_]*$/;
-const PAIR = /^[a-z][a-z0-9-]*$/;
+// A pair name and its 9-character suffix fit the kid Motifs accept (1-32 of [a-z0-9-]).
+const PAIR = /^[a-z][a-z0-9-]{0,22}$/;
 const B32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 
 export function base32Encode(buf) {
@@ -94,6 +98,11 @@ export const randomBackupCodes = () => {
     return `${c.slice(0, 5)}-${c.slice(5)}`;
   });
 };
+
+/** A pair's key id: the pair name and 8 hex of SHA-256 over the public x (CAD-0002). */
+export function pairKid(pair, x) {
+  return `${pair}-${createHash("sha256").update(String(x)).digest("hex").slice(0, 8)}`;
+}
 
 export function readManifest(doc) {
   if (doc === null || typeof doc !== "object" || typeof doc.workers !== "object" || doc.workers === null || Array.isArray(doc.workers)) {
@@ -175,8 +184,9 @@ export function planGenerated({ manifest, env, existing = {}, passphrase, subjec
     const holder = p.priv[0];
     if (!has(holder.c, holder.name)) {
       const jwk = g.ed25519();
-      add(holder.c, holder.name, JSON.stringify({ kty: "OKP", crv: "Ed25519", x: jwk.x, d: jwk.d }));
-      for (const v of p.pub) add(v.c, v.name, JSON.stringify({ kty: "OKP", crv: "Ed25519", x: jwk.x }));
+      const kid = pairKid(name, jwk.x);
+      add(holder.c, holder.name, JSON.stringify({ kty: "OKP", crv: "Ed25519", kid, x: jwk.x, d: jwk.d }));
+      for (const v of p.pub) add(v.c, v.name, JSON.stringify({ keys: [{ kty: "OKP", crv: "Ed25519", kid, x: jwk.x }] }));
     } else {
       const missing = p.pub.filter((v) => !has(v.c, v.name)).map((v) => `${v.c}.${v.name}`);
       if (missing.length) problems.push(`pair ${name}: ${missing.join(", ")} lacks its public key, but the private key exists and can't be read back; rotate the pair (FU-270)`);

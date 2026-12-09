@@ -2,7 +2,7 @@
 // a wrangler call may run and builds the exact argument list it runs with.
 //
 // planWranglerCall(argv, processEnv, { workerDir })
-//   -> { ok: true, env, args, configPath, hosts } | { ok: false, reason }
+//   -> { ok: true, env, args, configPath, hosts, access } | { ok: false, reason }
 //
 // Only the commands below, each with its own flag allowlist, and always
 // exactly one --env staging|production, and a complete deploy config in the
@@ -10,10 +10,26 @@
 // back to a default). The guard adds --config (the config it generates from
 // the checked file for that env, at configPath), turns automatic provisioning
 // off and adds --strict to deploy. Any flag that would override the checked
-// config is refused.
+// config is refused. On staging, the Access facts the deploy read from
+// staging's state (POLYPHONY_ACCESS_TEAM_DOMAIN, POLYPHONY_ACCESS_AUD) come
+// back as `access`, both or neither, for the {{access-*}} vars (CAD-0002);
+// production never reads them.
 
 import { join } from "node:path";
 import { DEPLOYED_ENVIRONMENTS, readDeployConfig } from "../../../../edge/packages/testkit/src/environments.ts";
+import { ACCESS_AUD_RE, ACCESS_TEAM_RE } from "./rules.mjs";
+
+export const ACCESS_VARS = { teamDomain: "POLYPHONY_ACCESS_TEAM_DOMAIN", aud: "POLYPHONY_ACCESS_AUD" };
+
+/** Staging's Access facts from the process environment: undefined when neither is set, else both, well formed. */
+export function accessFactsFrom(processEnv) {
+  const team = processEnv?.[ACCESS_VARS.teamDomain];
+  const aud = processEnv?.[ACCESS_VARS.aud];
+  if ((team === undefined || team === "") && (aud === undefined || aud === "")) return { ok: true, value: undefined };
+  if (typeof team !== "string" || !ACCESS_TEAM_RE.test(team)) return refuse(`${ACCESS_VARS.teamDomain} is missing or not an Access team domain (https://<team domain>)`);
+  if (typeof aud !== "string" || !ACCESS_AUD_RE.test(aud)) return refuse(`${ACCESS_VARS.aud} is missing or not an Access audience tag`);
+  return { ok: true, value: { teamDomain: team, aud } };
+}
 
 /** Where the guard writes the generated config: beside wrangler.jsonc, so relative paths resolve the same. */
 export function generatedConfigPath(workerDir, env) {
@@ -171,6 +187,12 @@ export function planWranglerCall(argv, processEnv, facts) {
   }
   const config = readDeployConfig(processEnv ?? {});
   if (!config.ok) return refuse(config.reason);
+  let access;
+  if (env === "staging") {
+    const facts = accessFactsFrom(processEnv ?? {});
+    if (!facts.ok) return facts;
+    access = facts.value;
+  }
   const configPath = generatedConfigPath(facts.workerDir, env);
   const args = [
     ...cmd.words,
@@ -183,5 +205,5 @@ export function planWranglerCall(argv, processEnv, facts) {
     ...PROVISIONING_OFF,
     ...(cmd.strict ? ["--strict"] : []),
   ];
-  return { ok: true, env, args, configPath, hosts: config.value.hosts };
+  return { ok: true, env, args, configPath, hosts: config.value.hosts, access };
 }
