@@ -140,3 +140,40 @@ test("given the committed deploy, drift and check workflows, the policy accepts 
     assert.deepEqual(problems(readFileSync(join(ROOT, name), "utf8"), name), [], f);
   }
 });
+
+test("given the committed deploy and drift workflows, only the staging and production jobs build Workers' WASM in setup, and no setup step holds a secret (INFRA-0006)", () => {
+  const setupSteps = (f) => {
+    const doc = readYaml(readFileSync(join(ROOT, ".github/workflows", f), "utf8"), f);
+    return Object.entries(doc.jobs).map(([job, j]) => [job, j.steps.filter((s) => typeof s.run === "string" && s.run.startsWith("development/scripts/deploy/setup.sh"))]);
+  };
+  const seen = {};
+  for (const f of ["deploy.yml", "drift.yml"]) {
+    for (const [job, steps] of setupSteps(f)) {
+      assert.ok(steps.length <= 1, `${f} ${job}: at most one setup step`);
+      if (steps.length === 0) continue;
+      assert.equal(steps[0].env, undefined, `${f} ${job}: the setup step has no env:`);
+      seen[`${f}:${job}`] = steps[0].run;
+    }
+  }
+  const wants = { "deploy.yml:staging": "--workers", "deploy.yml:production": "--workers" };
+  for (const [k, run] of Object.entries(seen)) {
+    assert.equal(run, `development/scripts/deploy/setup.sh${wants[k] ? ` ${wants[k]}` : ""}`, k);
+  }
+  for (const k of Object.keys(wants)) assert.ok(k in seen, `${k} has a setup step`);
+});
+
+test("security: given the committed workflows, the Subject pepper is read only by the staging and production deploy steps, never a setup step or another job or workflow (INFRA-0006)", () => {
+  const found = [];
+  for (const f of ["deploy.yml", "drift.yml", "check.yml"]) {
+    const doc = readYaml(readFileSync(join(ROOT, ".github/workflows", f), "utf8"), f);
+    for (const [job, j] of Object.entries(doc.jobs)) {
+      assert.ok(!JSON.stringify(j.env ?? {}).includes("SUBJECT_PEPPER"), `${f} ${job}: job-level env`);
+      for (const step of j.steps ?? []) {
+        if (JSON.stringify(step).includes("SUBJECT_PEPPER")) found.push(`${f}:${job}:${step.run}:${step.env?.POLYPHONY_SUBJECT_PEPPER}`);
+      }
+    }
+  }
+  // eslint-disable-next-line no-template-curly-in-string
+  const read = "${{ secrets.POLYPHONY_SUBJECT_PEPPER }}";
+  assert.deepEqual(found.sort(), [`deploy.yml:production:development/scripts/deploy/production.sh:${read}`, `deploy.yml:staging:development/scripts/deploy/staging.sh:${read}`]);
+});

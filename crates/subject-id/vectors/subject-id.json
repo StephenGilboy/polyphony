@@ -1,0 +1,128 @@
+{
+  "about": "INFRA-0006 / D-207: the one SubjectId derivation. subject_id = unpadded base64url(HMAC-SHA256(key = the pepper's 32 bytes, message = UTF-8 of normalise_email(email))). Synthetic peppers and example.test addresses only; never a real pepper or address. Run by the subject-id crate, the deploy's Owner check and (FU-367) Fermata's Web Crypto derivation.",
+  "accepted": [
+    {
+      "name": "already normalised: every engine sees the very same bytes",
+      "pepper": "25nb7z6C16EjZ5SrapV_Awm3JHErT1EWayYS1lY1De8",
+      "email": "owner@example.test",
+      "normalised": "owner@example.test",
+      "subject_id": "49xy0Q_gsPfGUOWB3YLogUqpPWpEOUgwNlNafFSuTOM"
+    },
+    {
+      "name": "spaces around, capitals, a plus tag kept",
+      "pepper": "25nb7z6C16EjZ5SrapV_Awm3JHErT1EWayYS1lY1De8",
+      "email": "  Owner+Tag@Example.TEST ",
+      "normalised": "owner+tag@example.test",
+      "subject_id": "_j35Z83_gHYt1Iw4yG68v9FZZhk0umICy8hDFgCV0AQ"
+    },
+    {
+      "name": "dots and a plus tag kept in the local part, a subdomain",
+      "pepper": "fl5SnvgJQ8ForlvCEDWAipq6rJPd0aiqHfeGFlVugpU",
+      "email": "First.Last+news@Sub.Example.test",
+      "normalised": "first.last+news@sub.example.test",
+      "subject_id": "VlHy0QMjdbAGeJB0Zy8Be5R3belSeEgif4LI3BNfImQ"
+    },
+    {
+      "name": "tab and newline trimmed",
+      "pepper": "fl5SnvgJQ8ForlvCEDWAipq6rJPd0aiqHfeGFlVugpU",
+      "email": "\tvisitor@example.test\n",
+      "normalised": "visitor@example.test",
+      "subject_id": "WE1UaaEQA_mQvE7omaBMyuk2m2Y58LMf4ptU8Jba5pI"
+    },
+    {
+      "name": "the same address under another pepper gives another SubjectId",
+      "pepper": "QYucgxR9cXURnNB9WdaNngKU0arx98JPEkj7c02ktKU",
+      "email": "owner@example.test",
+      "normalised": "owner@example.test",
+      "subject_id": "sNI_cgHwJcyovrYO3qB5M70VnC2kaqEpjPoYOS0x-C4"
+    },
+    {
+      "name": "an all-zero pepper",
+      "pepper": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "email": "a@example.test",
+      "normalised": "a@example.test",
+      "subject_id": "fGzxMOscjPtftCXUegAtJHgXpEpqiJraRWhP1GXy13s"
+    },
+    {
+      "name": "an all-ones pepper",
+      "pepper": "__________________________________________8",
+      "email": "a@example.test",
+      "normalised": "a@example.test",
+      "subject_id": "h__YPQr4rRZB4bXIkeCbD7bByR3KuzxTInfOwl7qF98"
+    }
+  ],
+  "refused": [
+    {
+      "name": "non-ASCII letter",
+      "pepper": "25nb7z6C16EjZ5SrapV_Awm3JHErT1EWayYS1lY1De8",
+      "email": "ówner@example.test",
+      "refusal": "invalid email: non-ASCII character"
+    },
+    {
+      "name": "the Kelvin sign is not K",
+      "pepper": "25nb7z6C16EjZ5SrapV_Awm3JHErT1EWayYS1lY1De8",
+      "email": "Kelvin@example.test",
+      "refusal": "invalid email: non-ASCII character"
+    },
+    {
+      "name": "a Cyrillic look-alike",
+      "pepper": "25nb7z6C16EjZ5SrapV_Awm3JHErT1EWayYS1lY1De8",
+      "email": "оwner@example.test",
+      "refusal": "invalid email: non-ASCII character"
+    },
+    {
+      "name": "two @",
+      "pepper": "25nb7z6C16EjZ5SrapV_Awm3JHErT1EWayYS1lY1De8",
+      "email": "a@b@example.test",
+      "refusal": "invalid email: not exactly one @"
+    },
+    {
+      "name": "no domain",
+      "pepper": "25nb7z6C16EjZ5SrapV_Awm3JHErT1EWayYS1lY1De8",
+      "email": "owner@",
+      "refusal": "invalid email: domain is not valid"
+    },
+    {
+      "name": "31-byte pepper",
+      "pepper": "25nb7z6C16EjZ5SrapV_Awm3JHErT1EWayYS1lY1DQ",
+      "email": "owner@example.test",
+      "refusal": "pepper: not 32 bytes of unpadded base64url"
+    },
+    {
+      "name": "33-byte pepper",
+      "pepper": "25nb7z6C16EjZ5SrapV_Awm3JHErT1EWayYS1lY1De8B",
+      "email": "owner@example.test",
+      "refusal": "pepper: not 32 bytes of unpadded base64url"
+    },
+    {
+      "name": "padded pepper",
+      "pepper": "25nb7z6C16EjZ5SrapV_Awm3JHErT1EWayYS1lY1De8=",
+      "email": "owner@example.test",
+      "refusal": "pepper: not 32 bytes of unpadded base64url"
+    },
+    {
+      "name": "pepper with a space after it",
+      "pepper": "25nb7z6C16EjZ5SrapV_Awm3JHErT1EWayYS1lY1De8 ",
+      "email": "owner@example.test",
+      "refusal": "pepper: not 32 bytes of unpadded base64url"
+    },
+    {
+      "name": "pepper in standard base64",
+      "pepper": "+5nb7z6C16EjZ5SrapV/Awm3JHErT1EWayYS1lY1De8",
+      "email": "owner@example.test",
+      "refusal": "pepper: not 32 bytes of unpadded base64url"
+    },
+    {
+      "name": "non-canonical last character",
+      "pepper": "25nb7z6C16EjZ5SrapV_Awm3JHErT1EWayYS1lY1De9",
+      "email": "owner@example.test",
+      "refusal": "pepper: not 32 bytes of unpadded base64url"
+    },
+    {
+      "name": "empty pepper",
+      "pepper": "",
+      "email": "owner@example.test",
+      "refusal": "pepper: not 32 bytes of unpadded base64url"
+    }
+  ]
+}

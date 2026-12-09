@@ -16,6 +16,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 import { DEPLOY_CONFIG_VARS, readDeployConfig } from "../../../../edge/packages/testkit/src/environments.ts";
+import { ownerSubjectProblem } from "./subject.mjs";
 
 const RW = (p = "") => ({ key: `${p}TF_STATE_R2_ACCESS_KEY_ID`, secret: `${p}TF_STATE_R2_SECRET_ACCESS_KEY`, pass: `${p}TF_STATE_PASSPHRASE` });
 const RO = (p = "") => ({ key: `${p}TF_STATE_R2_READONLY_ACCESS_KEY_ID`, secret: `${p}TF_STATE_R2_READONLY_SECRET_ACCESS_KEY`, pass: `${p}TF_STATE_PASSPHRASE` });
@@ -23,6 +24,25 @@ const ACCESS_EMAILS = ["TF_VAR_access_owner_emails", "TF_VAR_access_alert_emails
 const HOSTS = ["POLYPHONY_STAGING_HOST", "POLYPHONY_STAGING_ZONE", "POLYPHONY_PRODUCTION_HOST", "POLYPHONY_PRODUCTION_ZONE"];
 // The Owner's identity values that are secrets (D-06), not passed to tofu.
 const IDENTITY_SECRETS = ["POLYPHONY_OWNER_EMAIL", "POLYPHONY_ACCESS_OWNER_IDENTITY"];
+// The environment's Subject pepper (INFRA-0006, D-206): made once by the
+// bootstrap, checked against the Owner SubjectId before anything runs, and
+// handed to a Worker only through the 0600 bulk secret file.
+const SUBJECT_PEPPER = "POLYPHONY_SUBJECT_PEPPER";
+
+/**
+ * Secrets no child process of the deploy gets in its environment (INFRA-0006):
+ * not wrangler, esbuild or the npm code they load, not the live hook, not an
+ * infra command (rootEnv drops every job secret anyway). The process that
+ * needs one reads it itself and passes it on only in a 0600 file.
+ */
+export const HELD_BACK = [SUBJECT_PEPPER, "POLYPHONY_OWNER_TOTP_SECRET", "POLYPHONY_OWNER_BACKUP_CODES"];
+
+/** A copy of env without the held-back secrets, for a child process. */
+export function childEnv(env) {
+  const out = { ...env };
+  for (const n of HELD_BACK) delete out[n];
+  return out;
+}
 
 /**
  * token: the job's Cloudflare API token secret (none for staging-live);
@@ -32,13 +52,14 @@ const IDENTITY_SECRETS = ["POLYPHONY_OWNER_EMAIL", "POLYPHONY_ACCESS_OWNER_IDENT
  * deployConfig: the job deploys Workers, so the full D-104 config must read.
  */
 export const JOBS = {
-  staging: { token: "CLOUDFLARE_API_TOKEN", roots: { staging: RW() }, ids: true, extra: ACCESS_EMAILS, vars: [...DEPLOY_CONFIG_VARS], deployConfig: true },
+  staging: { token: "CLOUDFLARE_API_TOKEN", roots: { staging: RW() }, ids: true, extra: [...ACCESS_EMAILS, SUBJECT_PEPPER], vars: [...DEPLOY_CONFIG_VARS], deployConfig: true },
   "staging-live": { token: null, roots: { staging: RO() }, ids: false, extra: [], vars: ["POLYPHONY_STAGING_HOST"] },
   "production-plan": { token: "CLOUDFLARE_API_TOKEN_READONLY_PRODUCTION", roots: { production: RO(), shared: RO("SHARED_") }, ids: true, extra: [], vars: HOSTS },
   // Production's Owner TOTP secret and backup codes: random, made by the
   // bootstrap and shown once (D-170), kept here for the deploy to put into
-  // the Worker that signs the Owner in (FU-270).
-  production: { token: "CLOUDFLARE_API_TOKEN", roots: { production: RW(), shared: RW("SHARED_") }, ids: true, extra: ["POLYPHONY_OWNER_TOTP_SECRET", "POLYPHONY_OWNER_BACKUP_CODES"], vars: [...DEPLOY_CONFIG_VARS], deployConfig: true },
+  // the Worker that signs the Owner in (FU-270). Its Subject pepper, likewise
+  // from the bootstrap (D-206).
+  production: { token: "CLOUDFLARE_API_TOKEN", roots: { production: RW(), shared: RW("SHARED_") }, ids: true, extra: ["POLYPHONY_OWNER_TOTP_SECRET", "POLYPHONY_OWNER_BACKUP_CODES", SUBJECT_PEPPER], vars: [...DEPLOY_CONFIG_VARS], deployConfig: true },
   drift: {
     token: "CLOUDFLARE_API_TOKEN_READONLY",
     roots: { staging: RO("STAGING_"), production: RO("PRODUCTION_"), shared: RO("SHARED_") },
@@ -80,7 +101,7 @@ export function rootEnv(job, root, env) {
   const missing = missingFor(job, env);
   if (missing.length) return { ok: false, reason: `refusing to run: ${missing.join(", ")} not set (the ${job} environment's secrets and variables)` };
   const out = { ...env };
-  for (const n of [...secretNames(job), ...IDENTITY_SECRETS, "TF_VAR_host", "TF_VAR_production_host", "CLOUDFLARE_API_TOKEN", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "TF_VAR_state_passphrase", "TF_VAR_account_id"]) delete out[n];
+  for (const n of [...secretNames(job), ...IDENTITY_SECRETS, ...HELD_BACK, "TF_VAR_host", "TF_VAR_production_host", "CLOUDFLARE_API_TOKEN", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "TF_VAR_state_passphrase", "TF_VAR_account_id"]) delete out[n];
   out.TF_VAR_state_passphrase = env[r.pass];
   out.AWS_ACCESS_KEY_ID = env[r.key];
   out.AWS_SECRET_ACCESS_KEY = env[r.secret];
@@ -94,7 +115,7 @@ export function rootEnv(job, root, env) {
   return { ok: true, env: out };
 }
 
-/** The whole check a job's script runs first: names, then the D-104 config. */
+/** The whole check a job's script runs first: names, then the D-104 config, then the Owner's SubjectId against the pepper (D-206). */
 export function checkJob(job, env) {
   if (!JOBS[job]) return [`unknown job: ${job}`];
   const missing = missingFor(job, env);
@@ -102,6 +123,8 @@ export function checkJob(job, env) {
   if (JOBS[job].deployConfig) {
     const c = readDeployConfig(env);
     if (!c.ok) return [`refusing to run: the deploy config (D-104) doesn't read: ${c.reason}`];
+    const p = ownerSubjectProblem({ pepper: env[SUBJECT_PEPPER], email: env.POLYPHONY_OWNER_EMAIL, subjectId: env.POLYPHONY_OWNER_SUBJECT_ID });
+    if (p) return [`refusing to run: ${p}`];
   }
   return [];
 }
