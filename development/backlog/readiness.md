@@ -35,7 +35,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | 9 | FER-0004 Fermata as the OAuth authorization server - metadata, clients, tokens and the TokenAuthority entrypoint | FER-0002, INFRA-0004 and OPS-0003 merged |
 | unplaced | ACC-0002 Live regions, forms and ARIA snapshots in the testkit, with a virtual screen reader | ACC-0001 merged |
 | unplaced | ACC-0003 Real screen readers on hosted runners - VoiceOver and NVDA, nightly and on page changes | ACC-0002 and INFRA-0004 merged |
-| unplaced | ACC-0004 Live sweeps - the testkit against staging before promotion, and production daily | ACC-0003 and OPS-0003 merged |
+| unplaced | ACC-0004 Live sweeps - the testkit against staging before promotion, and production daily | ACC-0003, OPS-0003 and OVT-0001 merged |
 | unplaced | ACC-0005 /accessibility - what we aim for, how it is tested, and how to report a problem | ACC-0001 and OVT-0001 merged |
 | unplaced | ANT-0002 antiphon-wasm and the TS binding the Worker uses | ANT-0001, CTR-0003 and MOT-0001 merged |
 | unplaced | ANT-0003 Antiphon Worker - intake, send and my_messages under antiphon:send | ANT-0002 and MOT-0001 merged |

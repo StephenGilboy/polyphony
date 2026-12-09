@@ -23,7 +23,8 @@
 //     drift.yml or a workflow whose only trigger is schedule (GitHub runs
 //     those on main only); macos-26 and windows-2025 only in
 //     screen-readers.yml (pull_request with paths: only) and
-//     screen-readers-nightly.yml (schedule only), whose run: lines only call
+//     screen-readers-nightly.yml (schedule only), or either parked (D-129)
+//     with workflow_dispatch alone and no inputs, whose run: lines only call
 //     the testkit's screen-readers.sh (and, in the nightly, its issues.mjs),
 //     with bash as the only shell and no interpreter-startup env names, and
 //     whose reader jobs are the same in both files apart from if:;
@@ -321,7 +322,9 @@ function checkDeployShape(doc, name, problems) {
   const shape = DEPLOY_WORKFLOWS[base];
   const on = isObj(doc.on) ? doc.on : {};
   const triggers = typeof doc.on === "string" ? [doc.on] : Array.isArray(doc.on) ? doc.on.map(String) : Object.keys(on);
-  if (triggers.includes("workflow_dispatch") && !shape) problems.push(`${name}: trigger workflow_dispatch is allowed only in deploy.yml and drift.yml`);
+  // A parked screen-reader workflow (D-129) is workflow_dispatch alone; its
+  // own shape check below refuses anything else.
+  if (triggers.includes("workflow_dispatch") && !shape && !SCREEN_READER_WORKFLOWS.has(base)) problems.push(`${name}: trigger workflow_dispatch is allowed only in deploy.yml and drift.yml (or alone in a parked screen-reader workflow, D-129)`);
   // schedule: drift.yml (its shape below), or a workflow whose only trigger is
   // schedule, which GitHub runs on the default branch only (D-126, D-128).
   if (triggers.includes("schedule") && !shape && triggers.length !== 1) problems.push(`${name}: schedule is allowed only in a workflow whose only trigger is schedule (or drift.yml)`);
@@ -412,12 +415,16 @@ function checkScreenReaderShape(doc, name, problems) {
   const nightly = base === "screen-readers-nightly.yml";
   const on = isObj(doc.on) ? doc.on : {};
   const triggers = typeof doc.on === "string" ? [doc.on] : Array.isArray(doc.on) ? doc.on.map(String) : Object.keys(on);
+  // Parked (D-129): workflow_dispatch alone, with no inputs. A dispatched
+  // nightly runs nothing (its jobs' if: needs a scheduled run on main), and
+  // holds no issues: write (issuesWriteProblem needs a schedule-only workflow).
+  const parked = triggers.length === 1 && triggers[0] === "workflow_dispatch" && on.workflow_dispatch === null;
   if (nightly) {
-    if (!(triggers.length === 1 && triggers[0] === "schedule")) problems.push(`${name}: screen-readers-nightly.yml: on: must be schedule only`);
+    if (!(triggers.length === 1 && triggers[0] === "schedule") && !parked) problems.push(`${name}: screen-readers-nightly.yml: on: must be schedule only (or, parked, workflow_dispatch alone with no inputs)`);
   } else {
     const pr = on.pull_request;
     const ok = triggers.length === 1 && triggers[0] === "pull_request" && isObj(pr) && Object.keys(pr).join(",") === "paths" && Array.isArray(pr.paths) && pr.paths.length > 0;
-    if (!ok) problems.push(`${name}: screen-readers.yml: on: must be pull_request with paths: only`);
+    if (!ok && !parked) problems.push(`${name}: screen-readers.yml: on: must be pull_request with paths: only (or, parked, workflow_dispatch alone with no inputs)`);
   }
   const shellOk = (v) => v === undefined || v === "bash";
   const defaultsShell = (d) => (isObj(d) && isObj(d.run) ? d.run.shell : undefined);
@@ -429,7 +436,9 @@ function checkScreenReaderShape(doc, name, problems) {
     if (nightly && (typeof job.if !== "string" || !ISSUES_WRITE_IF.has(job.if.trim()))) problems.push(`${at}: if: must be exactly ${MAIN_SCHEDULE}, alone or after "always() && "`);
     if (!shellOk(defaultsShell(job.defaults))) problems.push(`${at}: shell: must be bash in a screen-reader workflow`);
     checkSrEnv(job.env, at, problems);
-    const report = nightly && isObj(job.permissions) && job.permissions.issues === "write";
+    // The nightly's report job, and any job holding issues: write, run only
+    // issues.mjs (a parked report job holds no issues: write, D-129).
+    const report = nightly && (id === "report" || (isObj(job.permissions) && job.permissions.issues === "write"));
     (Array.isArray(job.steps) ? job.steps : []).forEach((step, k) => {
       if (!isObj(step)) return;
       const sat = `${at}.steps[${k}]`;
