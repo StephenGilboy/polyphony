@@ -117,6 +117,8 @@ Tonic's words (D-31, D-48 to D-51, TON-0001).
 | **Review finding** | `ReviewFinding` | Something agent reviews of the Owner's private work found, with only agent-review Sources. Answers attribute each as "agent reviews of {owner}'s private work have demonstrated this". |
 | **Content source** | | Where the Owner keeps and reviews the Profile document before publishing it (D-48); never read by the Worker. |
 | **Publish** | | The Owner's command that checks a reviewed Profile document, signs it and makes it the current Profile version (TON-0003). |
+| **Current pointer** | `profile/current`, `parsePointer`, `pointerSigningInput` | Which Profile version Tonic serves: `{environment, version, kid, signature}`, signed with a Publish key over its own label, the environment and the version, so it can't stand in for a version's signature or serve another environment (D-48, TON-0002). |
+| **Publish key** | `PUBLISH_VERIFYING_KEYS`, `versionSigningInput` | The Ed25519 key the Owner signs Profile versions and the Current pointer with (TON-0003). Tonic holds only the verifying keys, from config; it never verifies claims with them, and anything not signed by one is never served. |
 
 ## Ranking
 

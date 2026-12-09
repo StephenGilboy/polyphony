@@ -1,0 +1,85 @@
+// TON-0002, in Node: the Worker against the repo's own rules. The
+// environments checker's conventions, the deploy guard refusing a config
+// with Tonic's KV placeholders left in, Tonic on the held list, and a scan
+// of src/ for anything that writes, lists, fetches or judges claims itself.
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+
+const worker = resolve(import.meta.dirname, "..", "..");
+const repo = resolve(worker, "..", "..", "..");
+const lib = join(repo, "development", "scripts", "environments", "lib");
+
+type Rules = {
+  checkWorker(component: string, config: unknown): { findings: unknown[] };
+  deployConfigFor(component: string, env: string, config: unknown, hosts: unknown): { ok: boolean; reason?: string };
+};
+const rules = (await import(join(lib, "rules.mjs"))) as Rules;
+const jsonc = (await import(join(lib, "jsonc.mjs"))) as { readJsonc(text: string): { ok: true; value: unknown } | { ok: false } };
+
+function files(dir: string): string[] {
+  return readdirSync(dir).flatMap((e) => {
+    const p = join(dir, e);
+    return statSync(p).isDirectory() ? files(p) : [p];
+  });
+}
+const sources = files(join(worker, "src")).filter((f) => f.endsWith(".ts"));
+const text = (f: string): string => readFileSync(f, "utf8");
+
+describe("the environments conventions and the deploy guard", () => {
+  const read = jsonc.readJsonc(readFileSync(join(worker, "wrangler.jsonc"), "utf8"));
+  if (!read.ok) throw new Error("wrangler.jsonc doesn't parse");
+  const raw = read.value;
+
+  it("passes the environments checker", () => {
+    expect(rules.checkWorker("motif-tonic", raw).findings).toEqual([]);
+  });
+
+  it.each(["staging", "production"])("refuses to generate a %s deploy config while Tonic's KV id is a placeholder", (env) => {
+    const hosts = { staging: { host: "staging.example.com", zone: "example.com" }, production: { host: "example.com", zone: "example.com" } };
+    expect(rules.deployConfigFor("motif-tonic", env, raw, hosts)).toEqual({ ok: false, reason: "a placeholder is left in the generated config" });
+  });
+
+  it("each environment names its own KV namespace id", () => {
+    const c = raw as { kv_namespaces: { id: string }[]; env: Record<string, { kv_namespaces: { id: string }[] }> };
+    const ids = [c.kv_namespaces[0]?.id, c.env["staging"]?.kv_namespaces[0]?.id, c.env["production"]?.kv_namespaces[0]?.id];
+    expect(new Set(ids).size).toBe(3);
+  });
+
+  it("Tonic is held from every deploy until FU-401", () => {
+    const held = JSON.parse(readFileSync(join(repo, "development", "scripts", "deploy", "held.json"), "utf8")) as { workers: string[] };
+    expect(held.workers).toContain("motif-tonic");
+  });
+});
+
+describe("security: the source never writes KV, fetches, or judges claims itself", () => {
+  it("has no put, delete or list call and no fetch", () => {
+    expect(sources.length).toBeGreaterThan(0);
+    for (const f of sources) {
+      const t = text(f);
+      expect(t, f).not.toMatch(/\.(put|list)\(/);
+      expect(t, f).not.toMatch(/(kv|PROFILE)\.delete\(/i);
+      expect(t, f).not.toMatch(/\bfetch\(/);
+    }
+  });
+
+  it("the claim and Scope check is Counterpoint's verifyClaims and authorizeCall (D-24), not Tonic's own", () => {
+    const shell = text(join(worker, "src", "shell", "motif.ts"));
+    expect(shell).toMatch(/verifyClaims\(s, config\.keys, MOTIF, now\)/);
+    expect(shell).toMatch(/authorizeCall\(config\.manifest, t, verified\.value\)/);
+    for (const f of sources) {
+      const t = text(f);
+      expect(t, f).not.toMatch(/\.scopes\b/);
+      expect(t, f).not.toMatch(/required_scope/);
+      expect(t, f).not.toMatch(/\.audience\b/);
+    }
+  });
+
+  it("the publish key set is built only inside ProfileStore, and never passed to verifyClaims", () => {
+    const store = text(join(worker, "src", "shell", "profile-store.ts"));
+    expect(store).toMatch(/createVerifyingKeys\(PUBLISH_LABEL, entries\)/);
+    expect(store).toMatch(/readonly #keys:/);
+    expect(store).not.toMatch(/verifyClaims\(/);
+    for (const f of sources) if (!f.endsWith("profile-store.ts")) expect(text(f), f).not.toMatch(/PUBLISH_LABEL/);
+  });
+});

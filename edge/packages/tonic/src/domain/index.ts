@@ -10,3 +10,4 @@ export * from "./args.ts";
 export * from "./answers.ts";
 export * from "./manifest.ts";
 export * from "./storage-keys.ts";
+export * from "./signed.ts";
