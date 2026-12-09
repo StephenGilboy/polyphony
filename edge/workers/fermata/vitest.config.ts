@@ -6,13 +6,21 @@
 // wrangler. Fermata's suite is small, so it runs one file at a time: the
 // gate runs every package's tests at once, and Fermata shouldn't take the
 // CPU the heavier suites' timed tests need.
-import { cloudflareTest } from "@cloudflare/vitest-plugin";
+//
+// Storage (FER-0002): every Workers project gets real local D1 with
+// Fermata's migrations applied by test/storage/setup.ts; the storage tests
+// run in the staging project, and test/storage/node/ in the Node project.
+import { join } from "node:path";
+import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin";
 import { defineConfig } from "vitest/config";
 import { type Env, fermataBindings } from "./test/fixtures/config.ts";
 
+const migrations = await readD1Migrations(join(import.meta.dirname, "migrations"));
+
 function workers(name: string, environment: Env, include: string[]) {
   const wrangler = environment === "local" ? { configPath: "./wrangler.jsonc" } : { configPath: "./wrangler.jsonc", environment };
-  return { plugins: [cloudflareTest({ wrangler, miniflare: { bindings: fermataBindings(environment) } })], test: { name, include } };
+  const bindings = { ...fermataBindings(environment), TEST_MIGRATIONS: migrations };
+  return { plugins: [cloudflareTest({ wrangler, miniflare: { bindings } })], test: { name, include, setupFiles: ["./test/storage/setup.ts"] } };
 }
 
 export default defineConfig({
@@ -20,10 +28,10 @@ export default defineConfig({
     fileParallelism: false,
     maxWorkers: 1,
     projects: [
-      workers("staging", "staging", ["test/*.test.ts"]),
+      workers("staging", "staging", ["test/*.test.ts", "test/storage/*.test.ts"]),
       workers("local", "local", ["test/env/local.test.ts"]),
       workers("production", "production", ["test/env/production.test.ts"]),
-      { test: { name: "node", include: ["test/node/*.test.ts"], pool: "forks", testTimeout: 180_000 } },
+      { test: { name: "node", include: ["test/node/*.test.ts", "test/storage/node/*.test.ts"], pool: "forks", testTimeout: 180_000 } },
     ],
   },
 });
