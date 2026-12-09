@@ -74,6 +74,7 @@ Three roots under `infra/roots/` (built: INFRA-0002, INFRA-0005). Run them only 
 | `state_passphrase` | all three | `TF_VAR_state_passphrase`, mapped from the root's passphrase secret |
 | `access_owner_emails`, `access_alert_emails` | staging | `TF_VAR_access_owner_emails`, `TF_VAR_access_alert_emails` (secrets) |
 | `access_expiry_warning_days`, `access_disabled_tokens`, `access_secret_versions`, `access_previous_secret_expires_at`, `access_generations` | staging | `terraform.tfvars`, edited only by `access-rotate.sh` through a pull request (`development/runbooks/staging-access.md`) |
+| `tonic_publish_keys` | staging, production | `TF_VAR_tonic_publish_keys`, the public half of Tonic's publish key as a JWK Set, a variable the bootstrap writes in `staging`, `production-plan` and `production` (TON-0003, D-231); empty until then. The deploy passing it is TON-0005's (FU-421) |
 
 ## Generated secrets
 
@@ -93,7 +94,7 @@ What your site says is yours to write; the repo holds only synthetic samples and
 | What | Sample or template in the repo | Status |
 | --- | --- | --- |
 | Antiphon's vocabulary (the categories and questions visitors are asked) | `development/samples/antiphon-vocabulary.json` | built (ANT-0001); deployed with ANT-0003 |
-| Tonic's Profile document (what agents may say about you) | a synthetic, invented person | comes with TON-0001 (sample) and TON-0003 (`development/templates/profile-content/`) |
+| Tonic's Profile document (what agents may say about you) | a synthetic, invented person (TON-0001), and the content source template `development/templates/profile-content/` | built (TON-0003): create your private content source from the template, name it in the bootstrap's config (`content_source`), and the bootstrap writes its publish keys and KV tokens (D-231); deployed with TON-0005 |
 | Fugue's posts and notes | `development/templates/posts-content/` | comes with FUG-0004 |
 | Arpeggio's boards | none: you make them through its Owner tools | comes with ARP-0004 |
 | Overture's site config (description, Server Card, `/llms.txt`, the chat prompt's Owner part, robots and AI-training lines) | a neutral sample | comes with OVT-0001, OVT-0002, OVT-0005 (FU-201) |

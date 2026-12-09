@@ -1022,3 +1022,33 @@ CI's check workflow restores no cache: no cache action, no setup action's cache 
 - The SDK is pinned exactly (D-16), and a version bump is its own reviewed change.
 *Why:* `@modelcontextprotocol/server` 2.x exports the same web-standard handler `agents` wraps, with 3 packages in the tree instead of about 100, and no Durable Object or session machinery Cadence doesn't use; `agents` also peer-pins the SDK exactly, so Cadence would move only when it does.
 *Alternative:* `agents` 0.35.1's `createMcpHandler`, which needs no decision and brings 98 more packages, unused at runtime.
+
+## 2026-12-09 Publishing the Profile (TON-0003)
+
+### D-230 Tonic's KV namespace is `polyphony-tonic-<environment>` [PROPOSED 2026-12-09; written by TON-0003; amends D-48's name `polyphony-tonic-profile-<env>`; closes FU-400]
+Tonic's Profile versions, current pointer and pointer history live in one KV namespace per environment, `polyphony-tonic-staging` and `polyphony-tonic-production`, made by `infra/modules/storage` from the roots' `storage = { tonic = { kv = true } }`. The publish command finds it by that title and refuses unless exactly one namespace has it.
+*Why:* `modules/storage` names every namespace `polyphony-<component>-<env>` and refuses hyphens in a component, and the deploy's binding check already expects that shape; one rule for every component beats a special case.
+*Alternative:* a `tonic_profile` component (the name D-48 meant, spelled with an underscore the other components don't use).
+
+### D-231 The bootstrap hands the publish key and KV token to the content source; the private key is never shown [PROPOSED 2026-12-09; written by TON-0003; refines D-48's "human-gated bootstrap step"; follows D-37's and D-206's pattern]
+- For each of `staging` and `production`, the bootstrap makes an Ed25519 publish key pair (kid `tonic-<env>-<n>`) and a Workers KV Storage Write token `polyphony-tonic-publish-<env>` with an expiry, and writes them, on stdin, as the content source's environment secrets `TONIC_PUBLISH_PRIVATE_KEY` (the 32-byte seed, base64url: never a JWK, whose JSON would defeat log redaction) and `CLOUDFLARE_KV_TOKEN`.
+- It writes the public key set where it is needed: Polyphony's environment variable `TF_VAR_tonic_publish_keys` (the root outputs it for TON-0005's deploy), the content source's own environment (`TONIC_PUBLISH_VERIFYING_KEYS`, with the kid and account id), and staging's set also as the content source's production variable `TONIC_STAGING_VERIFYING_KEYS`.
+- It creates the content source's `staging` and `production` environments (main only; production behind Stephen as required reviewer, with prevent self-review on).
+- The content source is named only in the bootstrap's local config file (`content_source`), never in this repo. The bootstrap prints key ids only. A re-run keeps what exists; a half-made pair refuses.
+- Stephen's human steps are creating the private content source and running the bootstrap.
+*Why:* a key that is shown can be copied, pasted wrongly or kept; writing it straight into the place that uses it is what D-37 and D-206 already do.
+*Alternative:* the bootstrap prints the private key for Stephen to paste (D-48's wording; rejected for the same reason).
+
+### D-232 The publish key and KV token rotate together, in one cut-over; the pointer history is unsigned [PROPOSED 2026-12-09; written by TON-0003; Stephen's ruling via the orchestrator (one step, a short Unavailable window); applies D-37's 90-day cycle; accepted risk under D-47]
+- **Rotation.** `bootstrap --rotate tonic-publish:<env>` replaces the key pair and the KV token (`--rotate tonic-publish-key:<env>` and `--rotate polyphony-tonic-publish-<env>` do one each), every 90 days and at once on a suspected leak: staging, then production. Then the content source runs `--rotate-key` in that environment, which re-signs the current version and pointer, and then a deploy sets Tonic's verifying keys to the new set only, so no older version can be served again. Tonic is Unavailable between `--rotate-key` and the deploy at most. A 401 or 403 from the KV API means the token expired or was revoked: rotate the token.
+- Rotating staging's key rewrites production's copy of staging's public set in the same run. Until staging's `--rotate-key`, promotion to production refuses: that is expected.
+- The content source's own verifying set keeps the previous key beside the new one, so `--rotate-key` can check what it re-signs; Tonic's set never does.
+- **The pointer history** (`profile/history`) is unsigned and never read by Tonic; tampering with it moves prune timing only.
+- **Shared account (D-47).** Staging's KV token is account-wide, so whoever can push to the content source's `main` can use it against `polyphony-tonic-production`: delete versions or the pointer (an outage), or point production at an older version still stored and signed by the production key (a rollback they chose). They can't make production serve words not signed by the production key: staging's job never holds it, and the environment is inside every signature. A production publish says when it replaces a pointer it can't verify. Remedy: rotate the production key, then publish the intended document; withdraw old versions early.
+*Why:* one tested path, which compromise needs anyway; two-phase rotation with an overlap would be a second path used rarely.
+*Alternatives:* two-phase rotation with both keys trusted for a while (no Unavailable window, two code paths); a signed history (Tonic never reads it).
+
+### D-233 The publish command runs on Node built-ins and Tonic's domain alone [PROPOSED 2026-12-09; written by TON-0003]
+`edge/packages/tonic/scripts/publish-profile.ts` imports only `node:` built-ins (Web Crypto, `fetch`, `node:fs`) and `@polyphony/tonic`'s domain by relative path, and runs with plain `node` (type stripping), so the content source's job that holds the key checks out Polyphony at a full commit SHA and installs nothing: no package manager, no lifecycle scripts, no third-party code beside the key.
+*Why:* the job holding the publish key is the one place a malicious dependency would turn into new words on the site.
+*Alternatives:* `pnpm install` of the edge workspace with scripts disabled (still loads third-party code into the key's process); Wrangler's `kv` commands (an install, and no metadata-plus-value read).

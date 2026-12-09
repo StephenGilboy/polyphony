@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { agentFindings, buildEnv, makeDeriver, planSubjectPepper, probeAnswer, realGh, subjectConfigFindings, tokenSpecs, runBootstrap } from "../../../bootstrap/lib/bootstrap.mjs";
+import { agentFindings, buildEnv, makeDeriver, planSubjectPepper, probeAnswer, realCf, realGh, subjectConfigFindings, tokenSpecs, runBootstrap } from "../../../bootstrap/lib/bootstrap.mjs";
 import { parsePepper, subjectIdOf } from "../../../deploy/lib/subject.mjs";
 import { signV4 } from "../../../bootstrap/lib/s3.mjs";
 
@@ -115,8 +115,8 @@ function world({ secrets = {}, variables = {}, tokens = {}, agent = "agent-login
       tokens[name] = { id: name };
       return { id: name, value: `value-of-${name}` };
     },
-    rollToken: async (id) => {
-      calls.push(["rollToken", id]);
+    rollToken: async (id, { expiresInDays } = {}) => {
+      calls.push(["rollToken", id, expiresInDays]);
       return `rolled-${id}`;
     },
   };
@@ -632,4 +632,31 @@ test("security: given the tool refuses the email, the adapter fails with the rea
 test("given a parent environment, buildEnv keeps only PATH, HOME, CARGO_HOME and RUSTUP_HOME", () => {
   assert.deepEqual(buildEnv({ PATH: "/p", HOME: "/h", CARGO_HOME: "/c", RUSTUP_HOME: "/r", CARGO_TARGET_DIR: "/t", BOOTSTRAP_CF_TOKEN: "t", RUSTFLAGS: "x", HTTPS_PROXY: "y" }), { PATH: "/p", HOME: "/h", CARGO_HOME: "/c", RUSTUP_HOME: "/r" });
   assert.deepEqual(buildEnv({ PATH: "/p", HOME: "/h" }), { PATH: "/p", HOME: "/h" });
+});
+
+test("given --rotate on an API token, the token is rolled with a fresh expiry from its spec", async () => {
+  const w = world();
+  await runBootstrap({ ...w, inputs, rotate: [] });
+  await runBootstrap({ ...w, show: () => {}, log: () => {}, inputs, rotate: ["polyphony-deploy-staging"] });
+  assert.deepEqual(w.calls.filter((c) => c[0] === "rollToken"), [["rollToken", "polyphony-deploy-staging", 90]]);
+});
+
+test("given a token roll against Cloudflare's API, the token's expires_on is renewed (policies kept) before its value is rolled", async () => {
+  const sent = [];
+  const policies = [{ effect: "allow", resources: { "com.cloudflare.api.account.acct": "*" }, permission_groups: [{ id: "g1" }] }];
+  const fetch = async (url, init) => {
+    const body = init.body ? JSON.parse(init.body) : undefined;
+    sent.push([init.method, new URL(url).pathname, body]);
+    const result = init.method === "GET" ? { id: "t1", name: "polyphony-deploy-staging", status: "active", policies, expires_on: "2026-01-01T00:00:00Z" } : init.method === "PUT" && url.endsWith("/value") ? "new-secret" : { id: "t1" };
+    return new Response(JSON.stringify({ success: true, result }), { status: 200 });
+  };
+  const cf = realCf({ token: "t", accountId: "acct", zoneId: "zone", fetch });
+  const before = Date.now();
+  assert.equal(await cf.rollToken("t1", { expiresInDays: 90 }), "new-secret");
+  assert.deepEqual(sent.map(([m, p]) => `${m} ${p}`), ["GET /client/v4/user/tokens/t1", "PUT /client/v4/user/tokens/t1", "PUT /client/v4/user/tokens/t1/value"]);
+  const update = sent[1][2];
+  assert.equal(update.name, "polyphony-deploy-staging");
+  assert.deepEqual(update.policies, policies);
+  const days = (Date.parse(update.expires_on) - before) / 86400000;
+  assert.ok(days > 89.9 && days <= 90, `expires in ${days} days`);
 });
