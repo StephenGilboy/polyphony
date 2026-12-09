@@ -5,6 +5,7 @@ use serde::Serialize;
 
 use crate::access_assertion::AccessRefusal;
 use crate::ids::{KeyId, MotifId, ToolName};
+use crate::lifetime::LifetimeRefusal;
 use crate::scope::Scope;
 use crate::version::ContractVersion;
 use crate::view::ViewUri;
@@ -320,6 +321,17 @@ pub enum CounterpointError {
     /// the reason only: never the token, a claim or a key.
     #[error("access assertion refused: {0:?}")]
     AccessAssertionRefused(AccessRefusal),
+    /// A configured lifetime was refused (FER-0001, D-240). Names the
+    /// setting (`lifetimes` for the config as a whole) and the reason,
+    /// never the value.
+    #[error("invalid lifetime {setting}: {reason:?}")]
+    InvalidLifetime {
+        /// The setting: `sign_in_link`, `access_token`, `grant_visitor`,
+        /// `grant_owner`, or `lifetimes`.
+        setting: &'static str,
+        /// Why it was refused.
+        reason: LifetimeRefusal,
+    },
 }
 
 /// What kind of JSON error made a Tool manifest or a UI resource malformed.

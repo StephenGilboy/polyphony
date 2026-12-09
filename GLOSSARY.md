@@ -29,16 +29,19 @@ Each term belongs to a bounded context (D-31): Contract (Counterpoint), Gateway 
 | **Subject** | `Subject`, `SubjectId` | Who a token or call acts for: a verified Subject, whose `SubjectId` is derived from the Normalised email (D-11; the email itself is not in the token), or the Chat Subject (D-198). |
 | **Chat Subject** | `Subject::Chat` | The Subject of calls from the public chat, spelled `chat` on the wire; no SubjectId can equal it. Never the Owner, holds the Public scope set at most, and never reaches a call context from a token: only `CallContext::chat` makes one (D-198). |
 | **Normalised email** | `NormalisedEmail`, `normalise_email` | An address trimmed and ASCII lower-cased, then validated; any non-ASCII character is refused. The only form Fermata mails, stores and derives a Subject from (D-197). |
-| **Subject pepper** | | The secret key of the HMAC that turns a Normalised email into a SubjectId. Held only by Fermata as a non-extractable Web Crypto key, never rotated (D-142); Counterpoint sees only the digest (`subject_from_digest`). |
+| **Subject pepper** | `importSubjectPepper`, `deriveSubjectId` | The secret key of the HMAC that turns a Normalised email into a SubjectId. Held only by Fermata as a non-extractable Web Crypto key, imported from its one spelling, never rotated (D-142); Counterpoint sees only the digest (`subject_from_digest`), never the pepper (D-241). |
+| **Subject kind** | `SubjectKind`, `subject_kind` | Whether a Grant is for a Visitor or the Owner: Owner only when the SubjectId is the configured Owner's. Decides which Grant lifetime applies. |
 | **Pending owner grant** | `PendingOwnerGrant` | An Owner Grant with Private scopes that exists but is not released: the client has no code or token until the Owner enters a valid TOTP code (D-34). Expires after 10 minutes. |
 | **Owner alert** | `OwnerAlert` | The email Fermata sends the Owner when a Pending owner grant is created or denied. |
 | **TOTP code** | `TotpStep` | The 6-digit code from the Owner's authenticator app, one per 30-second step. |
 | **Backup code** | `BackupCode` | One of ten single-use offline codes that can stand in for a TOTP code (D-36). |
 | **Lockdown** | `LockdownState` | The state the panic button sets: every Grant revoked, Cadence refuses all calls, Fermata issues nothing, until the Owner clears it with a code (D-37). |
 | **Forget me** | | A Visitor's one-step erasure of their email and Subject records (D-39). |
-| **Sign-in link** | `SignInLink` | The one-time link Fermata emails after a Turnstile-checked request. Single use, short-lived. |
-| **Grant** | `GrantId` | One authorization of one MCP client for one Subject, with a Scope set and an expiry. What a person sees as "a connection" and can revoke. Tokens hang off a Grant. |
-| **Access token** | `AccessToken` | Short-lived bearer token an MCP client sends to Cadence. Bound to Cadence's URL as its audience. |
+| **Sign-in link** | `SignInLink`, `sign_in_link_state` | The one-time link Fermata emails after a Turnstile-checked request. Single use, short-lived: usable only from its creation until its configured life after, and only unused (D-240). |
+| **Link state** | `LinkState` | Where a Sign-in link stands: Usable, Used or Expired. |
+| **Lifetimes** | `Lifetimes`, `check_lifetimes` | The four configured lives (Sign-in link, Access token, a Visitor's Grant, the Owner's Grant), deploy config never in the repo, checked against Counterpoint's bounds (D-240). |
+| **Grant** | `GrantId`, `grant_expires_at`, `may_refresh` | One authorization of one MCP client for one Subject, with a Scope set and an expiry fixed when it is made by its Subject kind. What a person sees as "a connection" and can revoke. Tokens hang off a Grant; it may be refreshed only while an Access token could still be issued for it. |
+| **Access token** | `AccessToken`, `access_token_lifetime` | Short-lived bearer token an MCP client sends to Cadence. Bound to Cadence's URL as its audience. Lives its configured life or what is left of its Grant, whichever is shorter. |
 | **Refresh token** | `RefreshToken` | Longer-lived token the client trades for new Access tokens until the Grant expires or is revoked. |
 | **Revocation** | audit entry `revoked` | Ending a Grant before its expiry. Takes effect on the next call (D-09). |
 | **Audit log** | `AuditEntry` | Fermata's append-only record of Grants being granted, refreshed, revoked and expired, and of Owner grants being requested, released, denied or expired (D-26, D-34). Not the Grant's state; the OAuth library's record is. |

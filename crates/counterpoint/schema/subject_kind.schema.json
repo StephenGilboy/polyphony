@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SubjectKind",
+  "description": "What kind of Subject a Grant is for. The chat Subject is never one: it\nholds no Grant (D-198).",
+  "oneOf": [
+    {
+      "description": "Anyone who is not the configured Owner.",
+      "type": "string",
+      "const": "Visitor"
+    },
+    {
+      "description": "The configured Owner (D-104).",
+      "type": "string",
+      "const": "Owner"
+    }
+  ]
+}

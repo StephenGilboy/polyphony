@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "LinkState",
+  "description": "Where a Sign-in link stands.",
+  "oneOf": [
+    {
+      "description": "Unused and within its life: it may be consumed (once, by the store).",
+      "type": "string",
+      "const": "Usable"
+    },
+    {
+      "description": "Used: never usable again.",
+      "type": "string",
+      "const": "Used"
+    },
+    {
+      "description": "Its life has passed, or its creation time lies in the future.",
+      "type": "string",
+      "const": "Expired"
+    }
+  ]
+}

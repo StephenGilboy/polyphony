@@ -23,6 +23,7 @@ mod calls;
 mod claims;
 mod envelope;
 mod health;
+mod lifetime;
 mod manifest;
 mod policy;
 mod view;
@@ -34,10 +35,15 @@ pub use health::{
     breaker_allows, breaker_step, fold, judge_probe, motif_status_for, registry_apply,
     visible_tools_available,
 };
+pub use lifetime::{
+    access_token_lifetime, check_lifetimes, grant_expires_at, grant_lifetime, may_refresh,
+    sign_in_link_state,
+};
 pub use manifest::{Manifest, visible_tools};
 pub use policy::{
     chat_model_scopes, check_held_scopes, grant_scopes, grantable_scopes, is_owner,
-    normalise_email, public_scopes, split_scope_request, subject_id_from_digest,
+    normalise_email, owner_subject, public_scopes, split_scope_request, subject_id_from_digest,
+    subject_kind,
 };
 pub use view::{check_ui_resource, resolve_view, view_digest};
 
