@@ -1,7 +1,7 @@
 // The Worker as production would get it (security 5), built by wrangler's
 // own bundler (`deploy --dry-run --env production`: nothing leaves the
 // machine), and Wrangler's own reading of wrangler.jsonc (acceptance 11).
-import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve, sep } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -35,9 +35,19 @@ describe("security: the production bundle", () => {
     expect(bundle.text).not.toContain("Example Owner");
   });
 
-  it("has no source map, and no preview banner", () => {
-    expect(readdirSync(join(scratch, "out")).filter((f) => f.endsWith(".map"))).toEqual([]);
-    expect(bundle.text).not.toMatch(/sourceMappingURL|preview/i);
+  it("never uploads a source map, and nothing it serves points to one or carries a preview banner", () => {
+    // wrangler always writes index.js.map beside a dry run's bundle; it is
+    // uploaded only with upload_source_maps, which is written false at every level.
+    for (const env of ["staging", "production", undefined] as const) {
+      const config = unstable_readConfig({ config: join(worker, "wrangler.jsonc"), ...(env === undefined ? {} : { env }) }, { hideWarnings: true });
+      expect(config.upload_source_maps, String(env)).toBe(false);
+    }
+    const assets = join(worker, "public", "connect", "assets");
+    for (const f of readdirSync(assets)) {
+      expect(f.endsWith(".map"), f).toBe(false);
+      expect(readFileSync(join(assets, f), "utf8")).not.toMatch(/sourceMappingURL|preview/i);
+    }
+    expect(bundle.text).not.toMatch(/preview/i);
   });
 });
 
@@ -52,7 +62,7 @@ describe("Wrangler's own reading of wrangler.jsonc", () => {
     expect(config.workers_dev).toBe(false);
     expect(config.preview_urls).toBe(false);
     expect(config.route).toBeUndefined();
-    expect(config.upload_source_maps).toBeFalsy();
+    expect(config.upload_source_maps).toBe(false);
     expect(config.assets).toMatchObject({ ...ASSETS, directory: expect.stringMatching(/public$/) });
     const patterns = (config.routes ?? []).map((r) => (typeof r === "string" ? r : r.pattern));
     expect(patterns).toEqual(env === undefined ? [] : ROUTES.map((p) => `{{host}}${p}`));

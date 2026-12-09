@@ -1,0 +1,61 @@
+// Overture, the public site (D-80). Its routes are the route table's, on
+// the deploy's host and zone (D-44, D-260). Every request runs the Worker
+// first, so its one headers module answers everything, and the assets
+// binding serves only what the Worker asks for (FU-100's assets rule).
+// The site config is deploy config (D-104): local holds a neutral sample;
+// staging and production hold only the MCP URL the deploy fills, so they
+// answer 503 until OVT-0007 adds the rest (FU-480). Held from deploys
+// (development/scripts/deploy/held.json) until then.
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "polyphony-overture-local",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "upload_source_maps": false,
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": true, "html_handling": "none", "not_found_handling": "none" },
+  "vars": {
+    "POLYPHONY_ENVIRONMENT": "local",
+    "MCP_URL": "https://example.com/mcp",
+    "SITE_NAME": "Example Site",
+    "OWNER_DISPLAY_NAME": "Example Owner",
+    "SITE_DESCRIPTION": "A personal MCP server: ask your AI agent about Example Owner's work.",
+    "SITE_LINKS": "[{\"label\":\"Blog\",\"href\":\"https://example.com/blog\"}]",
+    "AGENT_EXAMPLES": "[\"What is Example Owner working on?\",\"Which talks has Example Owner given?\",\"How can I get in touch with Example Owner?\"]"
+  },
+  "env": {
+    "staging": {
+      "name": "polyphony-overture-staging",
+      "workers_dev": false,
+      "preview_urls": false,
+      "upload_source_maps": false,
+      "routes": [
+        { "pattern": "{{host}}/connect*", "zone_name": "{{zone}}" },
+        { "pattern": "{{host}}/chat*", "zone_name": "{{zone}}" },
+        { "pattern": "{{host}}/", "zone_name": "{{zone}}" },
+        { "pattern": "{{host}}/index.md", "zone_name": "{{zone}}" },
+        { "pattern": "{{host}}/llms.txt", "zone_name": "{{zone}}" },
+        { "pattern": "{{host}}/.well-known/ai-catalog.json", "zone_name": "{{zone}}" }
+      ],
+      "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": true, "html_handling": "none", "not_found_handling": "none" },
+      "vars": { "POLYPHONY_ENVIRONMENT": "staging", "MCP_URL": "{{mcp-url}}" }
+    },
+    "production": {
+      "name": "polyphony-overture-production",
+      "workers_dev": false,
+      "preview_urls": false,
+      "upload_source_maps": false,
+      "routes": [
+        { "pattern": "{{host}}/connect*", "zone_name": "{{zone}}" },
+        { "pattern": "{{host}}/chat*", "zone_name": "{{zone}}" },
+        { "pattern": "{{host}}/", "zone_name": "{{zone}}" },
+        { "pattern": "{{host}}/index.md", "zone_name": "{{zone}}" },
+        { "pattern": "{{host}}/llms.txt", "zone_name": "{{zone}}" },
+        { "pattern": "{{host}}/.well-known/ai-catalog.json", "zone_name": "{{zone}}" }
+      ],
+      "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": true, "html_handling": "none", "not_found_handling": "none" },
+      "vars": { "POLYPHONY_ENVIRONMENT": "production", "MCP_URL": "{{mcp-url}}" }
+    }
+  }
+}
