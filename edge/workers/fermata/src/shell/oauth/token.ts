@@ -2,7 +2,7 @@
 // RFC 7009 revocation; Fermata reads what the request proves before the
 // library acts, and afterwards writes the end entry that proof allows
 // (drift 8). The library's response goes back unchanged.
-import { grantNamed } from "../../domain/oauth/index.ts";
+import { MAX_TOKEN_REQUEST_BYTES, grantNamed } from "../../domain/oauth/index.ts";
 import type { Fermata } from "../startup.ts";
 import type { D1Database } from "../storage/index.ts";
 import { writeEnd } from "./ends.ts";
@@ -11,14 +11,48 @@ import { buildServer, type Env } from "./server.ts";
 
 type KvLike = { get(key: string, opts: { type: "json" }): Promise<unknown> };
 
-async function form(request: Request): Promise<URLSearchParams | null> {
-  if (!/^application\/x-www-form-urlencoded/i.test(request.headers.get("content-type") ?? "")) return null;
+/** The request's body, read from a clone up to MAX_TOKEN_REQUEST_BYTES; "too_large" past it (declared or streamed). */
+async function boundedText(request: Request): Promise<string | "too_large" | null> {
+  const declared = request.headers.get("content-length");
+  if (declared !== null && !(Number(declared) <= MAX_TOKEN_REQUEST_BYTES)) return "too_large";
+  if (request.body === null) return "";
+  const reader = request.clone().body?.getReader();
+  if (reader === undefined) return "";
+  const parts: Uint8Array[] = [];
+  let size = 0;
   try {
-    return new URLSearchParams(await request.clone().text());
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > MAX_TOKEN_REQUEST_BYTES) {
+        await reader.cancel().catch(() => undefined);
+        return "too_large";
+      }
+      parts.push(value);
+    }
+  } catch {
+    return null;
+  }
+  const all = new Uint8Array(size);
+  let at = 0;
+  for (const p of parts) {
+    all.set(p, at);
+    at += p.byteLength;
+  }
+  return new TextDecoder().decode(all);
+}
+
+function form(request: Request, text: string | null): URLSearchParams | null {
+  if (text === null || !/^application\/x-www-form-urlencoded/i.test(request.headers.get("content-type") ?? "")) return null;
+  try {
+    return new URLSearchParams(text);
   } catch {
     return null;
   }
 }
+
+const TOO_LARGE = '{"error":"invalid_request","error_description":"The request is too large."}';
 
 /** The client a token request names: Basic auth's user, else the form's client_id. */
 function clientOf(request: Request, body: URLSearchParams): string | null {
@@ -61,7 +95,9 @@ export async function token(request: Request, env: Env, ctx: ExecutionContext, f
     logOAuthError(e);
   });
   if (server === null) return new Response('{"error":"unavailable"}', { status: 503, headers: { "content-type": "application/json", "cache-control": "no-store" } });
-  const body = await form(request);
+  const text = await boundedText(request);
+  if (text === "too_large") return new Response(TOO_LARGE, { status: 413, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+  const body = form(request, text);
   const db = env["DB"] as D1Database;
   const grantType = body?.get("grant_type") ?? null;
   const revocation = body !== null && grantType === null && body.get("token") !== null;

@@ -5,6 +5,7 @@ import { TEST_REDIRECT_URI, pkce } from "@polyphony/testkit/fermata/client";
 import { testSignIn } from "@polyphony/testkit/fermata/sign-in";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MAX_CHARS } from "../../src/domain/audit/audit.ts";
+import { MAX_TOKEN_REQUEST_BYTES } from "../../src/domain/oauth/index.ts";
 import { identityOf } from "../fixtures/config.ts";
 import { captured } from "../helpers.ts";
 import { freshStorePerTest } from "../storage/fixtures.ts";
@@ -134,7 +135,7 @@ describe("security: authorization codes are redeemed once", () => {
     expect(await f.authority().validateToken(tokens.access_token)).toEqual({ ok: false });
   });
 
-  it("given a code redeemed by another client, then it fails, the Grant is revoked and revoked is logged; the rightful client's redemption then fails too", async () => {
+  it("given a genuine code never redeemed, when another client presents it (client_mismatch), then it fails and the Grant is revoked, with no Audit entry since it was never granted; the rightful client's redemption then fails too", async () => {
     const f = fermataFor();
     const clientId = await registered(f);
     const other = await registered(f, { client_name: "Other Fixture Client" });
@@ -167,6 +168,43 @@ describe("security: authorization codes are redeemed once", () => {
     const r = await f.client.exchange(clientId, code, verifier);
     expect(r.ok).toBe(false);
     expect(((await r.json()) as { error: string }).error).toBe("temporarily_unavailable");
+  });
+});
+
+describe("security: the token endpoint's request size", () => {
+  it("given a token request over the bound, then it is refused with 413 before the library reads it, nothing is written, and the code is still good", async () => {
+    const f = fermataFor();
+    const clientId = await registered(f);
+    const { code, verifier } = await codeFor(f, clientId);
+    const r = await f.client.exchange(clientId, code, verifier, { pad: "x".repeat(MAX_TOKEN_REQUEST_BYTES) });
+    expect(r.status).toBe(413);
+    expect(((await r.json()) as { error: string }).error).toBe("invalid_request");
+    expect(await auditFor(grantOf(code))).toEqual([]);
+    expect((await f.client.exchange(clientId, code, verifier)).status).toBe(200);
+  });
+
+  it("given a token request streamed over the bound with no length, then it is refused with 413", async () => {
+    const f = fermataFor();
+    const chunk = new TextEncoder().encode(`pad=${"x".repeat(4096)}&`);
+    let sent = 0;
+    const body = new ReadableStream<Uint8Array>({
+      pull(c) {
+        if (sent > MAX_TOKEN_REQUEST_BYTES) return c.close();
+        sent += chunk.byteLength;
+        c.enqueue(chunk);
+      },
+    });
+    const r = await f.send(new Request(`${f.origin}/oauth/token`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body, duplex: "half" } as RequestInit));
+    expect(r.status).toBe(413);
+  });
+
+  it("given a token request at the bound, then the library answers it as usual", async () => {
+    const f = fermataFor();
+    const clientId = await registered(f);
+    const { code, verifier } = await codeFor(f, clientId);
+    const base = new URLSearchParams({ grant_type: "authorization_code", client_id: clientId, code, code_verifier: verifier, redirect_uri: TEST_REDIRECT_URI, resource: f.resource, pad: "" }).toString().length;
+    const r = await f.client.exchange(clientId, code, verifier, { pad: "x".repeat(MAX_TOKEN_REQUEST_BYTES - base) });
+    expect(r.status).toBe(200);
   });
 });
 
@@ -372,6 +410,41 @@ describe("security: forged credentials and end entries", () => {
     expect((await f.client.revoke(clientId, `${tokens.refresh_token}x`)).status).toBe(200);
     expect((await auditFor(gid ?? "")).map((e) => e["event"])).toEqual(["granted"]);
     expect((await f.authority().validateToken(tokens.access_token)).ok).toBe(true);
+  });
+
+  it("given a forged code naming an unredeemed Grant, when another client presents it, then it fails (the library's code_mismatch, never client_mismatch) and nothing is written or revoked: the rightful client still redeems", async () => {
+    const f = fermataFor();
+    const clientId = await registered(f);
+    const other = await registered(f, { client_name: "Other Fixture Client" });
+    const { code, verifier } = await codeFor(f, clientId);
+    const [sid, gid] = code.split(":");
+    const forged = `${sid}:${gid}:${"F".repeat(32)}`;
+    const { result, lines } = await captured(() => f.client.exchange(other, forged, verifier));
+    expect(result.status).toBe(400);
+    const reasons = lines.map((l) => (JSON.parse(l) as { reason?: string }).reason).filter((r) => r !== undefined);
+    expect(reasons).toEqual(["code_mismatch"]);
+    expect(await auditFor(gid ?? "")).toEqual([]);
+    expect((await f.kv.list({ prefix: "grant:" })).keys).toHaveLength(1);
+    const r = await f.client.exchange(clientId, code, verifier);
+    expect(r.status).toBe(200);
+    const t = (await r.json()) as { access_token: string };
+    expect((await auditFor(gid ?? "")).map((e) => e["event"])).toEqual(["granted"]);
+    expect((await f.authority().validateToken(t.access_token)).ok).toBe(true);
+  });
+
+  it("given a forged code naming a live Grant, when another client presents it, then it fails and nothing is written or revoked", async () => {
+    const f = fermataFor();
+    const clientId = await registered(f);
+    const other = await registered(f, { client_name: "Other Fixture Client" });
+    const { tokens, code } = await f.client.signInAndRedeem(clientId);
+    const [sid, gid] = code.split(":");
+    const { verifier } = await pkce();
+    const { result, lines } = await captured(() => f.client.exchange(other, `${sid}:${gid}:${"F".repeat(32)}`, verifier));
+    expect(result.status).toBe(400);
+    expect(lines.map((l) => (JSON.parse(l) as { reason?: string }).reason).filter((r) => r !== undefined)).toEqual(["code_mismatch"]);
+    expect((await auditFor(gid ?? "")).map((e) => e["event"])).toEqual(["granted"]);
+    expect((await f.authority().validateToken(tokens.access_token)).ok).toBe(true);
+    expect((await f.client.refresh(clientId, tokens.refresh_token ?? "")).status).toBe(200);
   });
 
   it("given an RFC 7009 revocation by another client, then nothing is revoked or written", async () => {

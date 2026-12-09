@@ -33,6 +33,14 @@ export const OAUTH_PATHS = Object.freeze({
  */
 export const RECORD_GRACE_SECONDS = 6 * 60 * 60;
 
+/**
+ * The most bytes Fermata reads of a request to /oauth/token (a code
+ * exchange, a refresh or an RFC 7009 revocation): a form of a few short
+ * fields, so 16 KiB is far above any genuine one. Larger is refused (413)
+ * before the library reads it.
+ */
+export const MAX_TOKEN_REQUEST_BYTES = 16 * 1024;
+
 type Ok<T> = { readonly ok: true; readonly value: T };
 type No = { readonly ok: false };
 export type Made<T> = Ok<T> | No;
