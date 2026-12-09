@@ -1,7 +1,7 @@
 // The sign-in seam's production module (FER-0004, security line 8): every
 // authorization that reaches it is refused with a fixed answer, starting
 // nothing and redirecting nowhere. TODO(FER-0003): replace this module only
-// with the email sign-in. Tests use the testkit's sign-in through the test
+// with the email sign-in. Tests bring their own sign-in through the test
 // entry (test/oauth/harness.ts), never through config.
 
 /** What the seam answers: a signed-in address, or a response to send as it is. */

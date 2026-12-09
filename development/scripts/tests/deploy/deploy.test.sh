@@ -671,7 +671,9 @@ given_echo_and_cadence_on_main_when_the_staging_job_runs_then_it_deploys_echo_th
     grep -q "argv=exec wrangler d1 migrations apply DB --env staging --remote --config $ROOT/edge/workers/fermata/" "$FAKE_PNPM_LOG" || { show "$(cat "$FAKE_PNPM_LOG")"; fail "Fermata's migrations weren't applied"; }
     if grep -q "argv=exec wrangler deploy .*workers/fermata/" "$FAKE_PNPM_LOG"; then fail "Fermata was deployed"; fi
     grep -q "fermata: held; storage prepared" <<<"$out" || { show "$out"; fail "Fermata's line missing"; }
-    grep -q "\"database_id\": \"$FERMATA_D1_ID\"" "$FAKE_PNPM_CONFIGS" && grep -q "\"id\": \"$FERMATA_KV_ID\"" "$FAKE_PNPM_CONFIGS" || fail "Fermata's ids weren't filled from staging's storage output"
+    if ! grep -q "\"database_id\": \"$FERMATA_D1_ID\"" "$FAKE_PNPM_CONFIGS" || ! grep -q "\"id\": \"$FERMATA_KV_ID\"" "$FAKE_PNPM_CONFIGS"; then
+      fail "Fermata's ids weren't filled from staging's storage output"
+    fi
     grep -q "motif-echo: deployed ${SHA_NEW:0:12}; generated CADENCE_VERIFYING_KEYS" <<<"$out" || { show "$out"; fail "Echo's line missing"; }
     grep -q "cadence: deployed ${SHA_NEW:0:12}; generated CADENCE_SIGNING_KEY, CADENCE_VERIFYING_KEYS" <<<"$out" || { show "$out"; fail "Cadence's line missing"; }
     then_ "Cadence holds the claims pair's private key, and Cadence and Echo get its key set under the same kid (FU-331)"

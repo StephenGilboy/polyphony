@@ -524,7 +524,7 @@ function fillVars(env, vars, hosts, facts) {
     if (v === "{{fermata-lifetimes}}") {
       const problem = lifetimesProblem(facts?.lifetimes);
       if (problem !== null) return { ok: false, reason: `vars.${k}: ${v}: ${problem}` };
-      out[k] = facts.lifetimes;
+      out[k] = facts?.lifetimes;
       continue;
     }
     const access = facts?.access;
@@ -544,7 +544,10 @@ function fillId(component, env, kind, short, b, facts, at) {
   if (!isObject(b) || typeof b[field] !== "string" || !b[field].includes("{{")) return { ok: true, value: b };
   const want = idPlaceholder(component, short, env);
   if (b[field] !== want) return { ok: false, reason: `${at}.${field}: ${b[field]} is not ${component}'s ${env} placeholder; the deploy fills only ${want}` };
-  const storage = facts?.storage;
+  // A caller with no deploy facts at all (a Worker's own repo test) gets the
+  // generic refusal below, as before; the deploy always passes facts.
+  if (facts === undefined) return { ok: true, value: b };
+  const storage = facts.storage;
   if (!isObject(storage) || !isObject(storage[short])) {
     return { ok: false, reason: `${at}.${field}: ${want} needs the environment's storage ids (POLYPHONY_STORAGE_IDS, from OpenTofu's storage output)` };
   }
@@ -556,7 +559,7 @@ function fillId(component, env, kind, short, b, facts, at) {
   return { ok: true, value: { ...b, [field]: id } };
 }
 
-export function deployConfigFor(component, env, config, hosts, facts = {}) {
+export function deployConfigFor(component, env, config, hosts, facts) {
   if (!DEPLOYED_ENVIRONMENTS.includes(env)) return { ok: false, reason: `${env} is not deployed` };
   if (!isObject(config) || !isObject(config.env) || !isObject(config.env[env])) {
     return { ok: false, reason: `the config has no env.${env}` };
