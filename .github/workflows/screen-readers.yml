@@ -1,19 +1,16 @@
 # ACC-0003 (D-126, D-128): VoiceOver on a hosted Mac and NVDA on a hosted
-# Windows machine hear the edge's pages on every pull request that changes
-# them: the heading, landmark and Tab walks, the form error flows and the
-# chat streams, with a transcript per page sample and scenario. Not a
-# required check, so nothing here blocks merging. The reader jobs are the
-# nightly's, apart from if: (the policy holds them equal).
+# Windows machine hear the edge's pages: the heading, landmark and Tab walks,
+# the form error flows and the chat streams, with a transcript per page sample
+# and scenario. Not a required check, so nothing here blocks merging. The
+# reader jobs are the nightly's, apart from if: (the policy holds them equal).
+# Parked (D-129): run by hand only, until Overture serves pages (OVT-0001).
+# Then on: goes back to pull_request with these paths (FU-376):
+#   'edge/**', .node-version, development/scripts/lib/browsers.table,
+#   development/scripts/lib/tools.sh, 'development/scripts/lib/bootstrap/**',
+#   '.github/workflows/screen-readers*.yml'
 name: screen-readers
 on:
-  pull_request:
-    paths:
-      - 'edge/**'
-      - .node-version
-      - development/scripts/lib/browsers.table
-      - development/scripts/lib/tools.sh
-      - 'development/scripts/lib/bootstrap/**'
-      - '.github/workflows/screen-readers*.yml'
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:

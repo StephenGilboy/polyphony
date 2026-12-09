@@ -1,0 +1,37 @@
+# D-129: the browser a11y step (check.sh --only a11y, D-121 layer 2), every
+# night on main, until Overture serves pages (OVT-0001, FU-376); then it moves
+# back into check.yml for pull requests and pushes to main. Scheduled runs run
+# main only, with no pull-request base, so the step always runs in full
+# (D-127). A failure is a red run on main. The same fetch-then-offline shape
+# as check.yml's gate job (gate.test.sh pins both). No cache (D-205).
+name: a11y-nightly
+on:
+  schedule:
+    - cron: '7 3 * * *'
+
+permissions:
+  contents: read
+
+jobs:
+  a11y:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Install the pinned pnpm from its lockfile
+        run: |
+          npm ci --prefix development/scripts/lib/bootstrap --no-audit --no-fund
+          echo "$PWD/development/scripts/lib/bootstrap/node_modules/.bin" >> "$GITHUB_PATH"
+      - name: Allow unprivileged network namespaces (for the offline run)
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Gate, network steps (pins, fetch, tools, browsers)
+        run: development/scripts/check.sh --only pins --only fetch --only tools --only browsers
+      - name: Gate, a11y with no network at all
+        run: unshare -rn development/scripts/check.sh --only a11y

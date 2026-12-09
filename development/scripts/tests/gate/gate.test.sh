@@ -477,18 +477,23 @@ security_given_a_tampered_tool_checksum_when_fetching_then_the_tool_is_refused()
 
 # -------------------------------------------------------------- acceptance
 
-# check_ci_workflow <check.yml>: fails, saying why, unless the file has the
-# required shape: triggers, the gate and a11y jobs (each fetches, then runs
-# its steps with no network), the fan-in check job, and no cache anywhere
-# (D-205). Step names are derived from check.sh, never written out here.
+# check_ci_workflow <check.yml> [<a11y-nightly.yml>]: fails, saying why,
+# unless the files have the required shape. check.yml: triggers, the gate
+# job (fetches, then runs its steps with no network) and the fan-in check job.
+# a11y-nightly.yml (D-129: no a11y on pull requests until Overture serves
+# pages): schedule only, one a11y job that fetches, then runs a11y with no
+# network. No cache anywhere (D-205). Step names are derived from check.sh,
+# never written out here.
 check_ci_workflow() {
-    local wf="$1"
+    local wf="$1" nightly="${2:-$ROOT/.github/workflows/a11y-nightly.yml}"
     node "$ROOT/development/scripts/lib/workflow-policy.mjs" --dump "$wf" >"$SCRATCH/wf.json" || { echo "policy reader rejected $wf"; return 1; }
+    node "$ROOT/development/scripts/lib/workflow-policy.mjs" --dump "$nightly" >"$SCRATCH/wf-a11y.json" || { echo "policy reader rejected $nightly"; return 1; }
     (cd "$ROOT" && development/scripts/check.sh --list) >"$SCRATCH/steps.txt"
     (cd "$ROOT" && development/scripts/check.sh --after-fetch --list) >"$SCRATCH/after.txt"
     node -e '
       const fs=require("fs");
       const w=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));
+      const n=JSON.parse(fs.readFileSync(process.argv[4],"utf8"));
       const all=fs.readFileSync(process.argv[2],"utf8").trim().split("\n");
       const after=fs.readFileSync(process.argv[3],"utf8").trim().split("\n");
       const network=all.filter(s=>!after.includes(s));
@@ -498,7 +503,10 @@ check_ci_workflow() {
       if(keys!=="pull_request,push") fail("triggers: "+keys);
       const br=(on.push&&on.push.branches)||[];
       if(br.length!==1||br[0]!=="main") fail("push branches: "+JSON.stringify(br));
-      if(Object.keys(w.jobs).sort().join(",")!=="a11y,check,gate") fail("jobs: "+Object.keys(w.jobs));
+      if(Object.keys(w.jobs).sort().join(",")!=="check,gate") fail("jobs: "+Object.keys(w.jobs)+" (a11y runs only in a11y-nightly.yml until Overture, D-129)");
+      // D-129: the a11y job runs nightly on main only, never on a pull request.
+      if(Object.keys(n.on).join(",")!=="schedule") fail("a11y-nightly.yml triggers: "+Object.keys(n.on));
+      if(Object.keys(n.jobs).join(",")!=="a11y") fail("a11y-nightly.yml jobs: "+Object.keys(n.jobs));
       const runOf=(s)=>String((s&&s.run)||"").trim();
       const onlyList=(run,prefix)=>{
         const m=new RegExp("^"+prefix+"development/scripts/check\\.sh((?: --only [a-z0-9-]+)+)$").exec(run);
@@ -506,7 +514,7 @@ check_ci_workflow() {
       };
       // No cache is restored into the gate (D-205): setup-node with its
       // package-manager cache off, and no cache action or cache input.
-      for(const [id,j] of Object.entries(w.jobs)){
+      for(const [id,j] of [...Object.entries(w.jobs),...Object.entries(n.jobs)]){
         for(const st of (j.steps||[])){
           const uses=String(st.uses||""), wth=st.with||{};
           if(/cache/i.test(uses)) fail(id+": a cache action: "+uses);
@@ -516,14 +524,9 @@ check_ci_workflow() {
           if(uses.startsWith("actions/setup-node@")&&String(wth["package-manager-cache"])!=="false") fail(id+": setup-node must set package-manager-cache: false");
         }
       }
-      // ACC-0003: the a11y job may end with uploads of its screenshots and
-      // axe reports for the Reviewer, on pull requests only, from target/a11y/
-      // only; nothing else may follow the offline step.
-      const isReviewerUpload=(s)=>String(s.uses||"").startsWith("actions/upload-artifact@")&&String(s.if||"").trim()==="always() && github.event_name == '"'"'pull_request'"'"'"&&/^target\/a11y\/\*\/(screenshots|axe-report)\/$/.test(String((s.with||{}).path||""));
-      const job=(j,fetchWant,uploads)=>{
+      const job=(j,fetchWant)=>{
         if(j["runs-on"]!=="ubuntu-24.04") fail("runs-on: "+j["runs-on"]);
-        let steps=j.steps;
-        if(uploads){ while(steps.length&&isReviewerUpload(steps[steps.length-1])) steps=steps.slice(0,-1); }
+        const steps=j.steps;
         const last=steps[steps.length-1];
         const offline=onlyList(runOf(last),"unshare -rn ");
         if(!offline) fail("last step must run gate steps with no network: "+runOf(last));
@@ -538,8 +541,8 @@ check_ci_workflow() {
       };
       // The a11y job fetches pins and every network step; the gate job the
       // same but the browsers, which only a11y uses.
-      const a11y=job(w.jobs.a11y,["pins",...network],true);
-      const gate=job(w.jobs.gate,["pins",...network.filter(s=>s!=="browsers")],false);
+      const a11y=job(n.jobs.a11y,["pins",...network]);
+      const gate=job(w.jobs.gate,["pins",...network.filter(s=>s!=="browsers")]);
       if(a11y.join(",")!=="a11y") fail("the a11y job runs only a11y offline: "+a11y);
       const want=after.filter(s=>!["pins","a11y"].includes(s));
       if(gate.join(",")!==want.join(",")) fail("the gate job must run every other offline step, in order: want "+want+", got "+gate);
@@ -551,24 +554,24 @@ check_ci_workflow() {
       if(genv.POLYPHONY_UPSTREAM_OWNER_NAMES!==expr("vars.POLYPHONY_UPSTREAM_OWNER_NAMES")) fail("the gate step must pass POLYPHONY_UPSTREAM_OWNER_NAMES from vars: "+genv.POLYPHONY_UPSTREAM_OWNER_NAMES);
       const req=expr("github.event_name == \x27push\x27 || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != \x27dependabot[bot]\x27)");
       if(genv.OWNER_NAME_CHECK_REQUIRED!==req) fail("OWNER_NAME_CHECK_REQUIRED must be exactly "+req+": "+genv.OWNER_NAME_CHECK_REQUIRED);
-      for(const [jn,j] of Object.entries(w.jobs)) j.steps.forEach((st,i)=>{
+      for(const [jn,j] of [...Object.entries(w.jobs),...Object.entries(n.jobs).map(([k,v])=>["a11y-nightly "+k,v])]) j.steps.forEach((st,i)=>{
         if(jn==="gate"&&i===gs.length-1) return;
         if(/OWNER_NAME/.test(JSON.stringify(st))) fail(jn+" step "+i+" must not see the owner-name variables");
       });
       const c=w.jobs.check, needs=[].concat(c.needs||[]).sort().join(",");
-      if(needs!=="a11y,gate") fail("check needs: "+needs);
+      if(needs!=="gate") fail("check needs: "+needs);
       if(String(c.if).trim()!=="always()") fail("check must run even when a needed job fails, so it can fail: if "+c.if);
       const text=JSON.stringify(c.steps);
-      if(!/needs\.gate\.result/.test(text)||!/needs\.a11y\.result/.test(text)) fail("check must read both results");
-    ' "$SCRATCH/wf.json" "$SCRATCH/steps.txt" "$SCRATCH/after.txt"
+      if(!/needs\.gate\.result/.test(text)) fail("check must read the gate result");
+    ' "$SCRATCH/wf.json" "$SCRATCH/steps.txt" "$SCRATCH/after.txt" "$SCRATCH/wf-a11y.json"
 }
 
 given_the_committed_ci_workflow_then_it_runs_the_gate_on_pull_requests_and_main_on_a_pinned_hosted_runner() {
     local wf="$ROOT/.github/workflows/check.yml" out
     given "the committed .github/workflows/check.yml"
     [[ -f "$wf" ]] || fail "check.yml missing"
-    then_ "it triggers on pull_request and on push to main only; a gate job and an a11y job (FU-217) each fetch, then run offline, and the required check job passes only when both succeeded"
-    then_ "the gate job fetches the gate's tools without the browsers, and the a11y job fetches the browsers too (PLAT-0008)"
+    then_ "it triggers on pull_request and on push to main only; the gate job fetches, then runs offline, and the required check job passes only when it succeeded"
+    then_ "a11y runs in its own job (FU-217) only nightly on main, from a11y-nightly.yml, never on a pull request (D-129); it fetches the browsers too (PLAT-0008), then runs offline"
     out="$(check_ci_workflow "$wf" 2>&1)" || { printf '%s\n' "$out" | sed 's/^/      | /'; fail "check.yml is not as required"; }
 }
 
@@ -883,11 +886,12 @@ given_the_fetched_gate_when_the_network_is_gone_then_every_later_step_still_pass
     fi
     missing="$(offline_rerun_list "$wanted" "$record")"
     if [[ "$probe" == offline ]] && grep -qx a11y <<<"$missing"; then
-        # CI's gate job: its a11y job proves a11y offline (and the workflow
-        # scenario pins that job). A laptop run of the suites alone with no
-        # network leaves a11y unproven in that run, so say so.
+        # CI's gate job: the nightly a11y job proves a11y offline on main
+        # (D-129; the workflow scenario pins that job). A laptop run of the
+        # suites alone with no network leaves a11y unproven in that run, so
+        # say so.
         missing="$(grep -vx a11y <<<"$missing" || true)"
-        say "a11y is left out: this run has no network (CI's gate job), where CI's a11y job proves a11y offline; it is not proven in this run"
+        say "a11y is left out: this run has no network (CI's gate job), where CI's nightly a11y job proves a11y offline on main (D-129); it is not proven in this run"
     fi
     if [[ -z "$missing" ]]; then
         then_ "the outer gate already passed each of these steps in this namespace with no network"

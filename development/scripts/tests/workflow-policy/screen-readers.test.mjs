@@ -109,6 +109,9 @@ ${top}jobs:
 ${readerJob("voiceover", "macos-26", "voiceover", { iff: readerIf })}${readerJob("nvda", "windows-2025", "nvda", { iff: readerIf })}${report}`;
 }
 
+// D-129: the parked shapes, workflow_dispatch alone with no inputs.
+const parkedReport = reportJob({ perms: "      contents: read\n" });
+
 const problems = (text, name) => checkWorkflow(readYaml(text, name), name);
 const accepted = (text, name) => assert.deepEqual(problems(text, name), [], `expected no problems for ${name}`);
 const refused = (text, re, name) => {
@@ -209,11 +212,32 @@ test("security: given NODE_OPTIONS or another interpreter-startup name in a scre
   refused(prWorkflow({ jobs }), /env BASH_ENV is not allowed in a screen-reader workflow/, PR);
 });
 
-test("security: given screen-readers.yml with any trigger but pull_request with paths, or the nightly with any but schedule, it is refused", () => {
+test("security: given screen-readers.yml with any trigger but pull_request with paths (or parked, workflow_dispatch alone), or the nightly with any but schedule (or parked), it is refused", () => {
   refused(prWorkflow({ on: "  push:\n    branches: [main]" }), /screen-readers\.yml: on: must be pull_request with paths:/, PR);
   refused(prWorkflow({ on: "  pull_request:" }), /screen-readers\.yml: on: must be pull_request with paths:/, PR);
   refused(prWorkflow({ on: "  pull_request_target:\n    paths: ['edge/**']" }), /trigger pull_request_target is not allowed/, PR);
   refused(nightlyWorkflow({ on: "  push:\n    branches: [main]" }), /screen-readers-nightly\.yml: on: must be schedule only/, NIGHTLY);
+  // Parked (D-129): workflow_dispatch alone, never with inputs or beside
+  // another trigger.
+  refused(prWorkflow({ on: "  workflow_dispatch:\n    inputs:\n      ref:\n        type: string" }), /screen-readers\.yml: on: must be pull_request with paths:/, PR);
+  refused(prWorkflow({ on: "  workflow_dispatch:\n  pull_request:\n    paths: ['edge/**']" }), /screen-readers\.yml: on: must be pull_request with paths:/, PR);
+  refused(nightlyWorkflow({ on: "  workflow_dispatch:\n    inputs:\n      ref:\n        type: string", report: parkedReport }), /screen-readers-nightly\.yml: on: must be schedule only/, NIGHTLY);
+  refused(`name: other\non:\n  workflow_dispatch:\npermissions:\n  contents: read\njobs:\n  x:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo hi\n`, /trigger workflow_dispatch is allowed only in deploy\.yml and drift\.yml/, ".github/workflows/other.yml");
+});
+
+test("given the parked screen-reader workflows (D-129), workflow_dispatch alone with no inputs and a report job without issues write, the policy accepts them as a pair", () => {
+  accepted(prWorkflow({ on: "  workflow_dispatch:" }), PR);
+  accepted(nightlyWorkflow({ on: "  workflow_dispatch:", report: parkedReport }), NIGHTLY);
+  assert.deepEqual(checkScreenReaderPair(readYaml(prWorkflow({ on: "  workflow_dispatch:" }), PR), readYaml(nightlyWorkflow({ on: "  workflow_dispatch:", report: parkedReport }), NIGHTLY)), []);
+});
+
+test("security: given the parked nightly (D-129) with issues write on its report job, it is refused: issues write needs a schedule-only workflow", () => {
+  refused(nightlyWorkflow({ on: "  workflow_dispatch:" }), /issues: write is allowed only/, NIGHTLY);
+});
+
+test("security: given the parked nightly (D-129) with a reader job not guarded to scheduled runs on main, or a report job running anything but issues.mjs, it is refused", () => {
+  refused(nightlyWorkflow({ on: "  workflow_dispatch:", report: parkedReport, readerIf: "always()" }), /if: must be exactly/, NIGHTLY);
+  refused(nightlyWorkflow({ on: "  workflow_dispatch:", report: reportJob({ perms: "      contents: read\n", run: `${SCRIPT} run voiceover` }) }), /run: may only call/, NIGHTLY);
 });
 
 test("security: given a nightly reader job without the main-only if:, it is refused", () => {
@@ -231,7 +255,7 @@ test("security: given reader jobs that differ between the two files, apart from 
 });
 
 test("security: given the committed workflows, the policy accepts each, and the two screen-reader files as a pair", () => {
-  for (const f of ["check.yml", "deploy.yml", "drift.yml", "screen-readers.yml", "screen-readers-nightly.yml"]) {
+  for (const f of ["check.yml", "a11y-nightly.yml", "deploy.yml", "drift.yml", "screen-readers.yml", "screen-readers-nightly.yml"]) {
     const name = `.github/workflows/${f}`;
     accepted(readFileSync(join(ROOT, name), "utf8"), name);
   }
@@ -240,16 +264,16 @@ test("security: given the committed workflows, the policy accepts each, and the 
   assert.deepEqual(checkScreenReaderPair(pr, nightly), []);
 });
 
-test("security: given the committed nightly workflow, only its report job holds issues write, with the main-only if:, and nothing a pull request can trigger holds it", () => {
+test("security: given the committed screen-reader workflows, parked (D-129), neither runs on a pull request or a schedule, no job holds issues write, and every nightly job keeps the main-only if:", () => {
   const nightly = readYaml(readFileSync(join(ROOT, NIGHTLY), "utf8"), NIGHTLY);
-  assert.deepEqual(Object.keys(nightly.on), ["schedule"]);
+  assert.deepEqual(nightly.on, { workflow_dispatch: null });
   for (const [id, job] of Object.entries(nightly.jobs)) {
-    const holds = job.permissions?.issues === "write";
-    assert.equal(holds, id === "report", `${id} ${holds ? "holds" : "lacks"} issues: write`);
+    assert.notEqual(job.permissions?.issues, "write", `${id} holds issues: write while parked`);
+    assert.ok([MAIN_SCHEDULE, `always() && ${MAIN_SCHEDULE}`].includes(job.if), `${id}: if: ${job.if}`);
   }
   assert.equal(nightly.jobs.report.if, `always() && ${MAIN_SCHEDULE}`);
   const pr = readYaml(readFileSync(join(ROOT, PR), "utf8"), PR);
-  assert.deepEqual(Object.keys(pr.on), ["pull_request"]);
+  assert.deepEqual(pr.on, { workflow_dispatch: null });
   assert.ok(!JSON.stringify(pr).includes("issues"), "the pull-request workflow names no issues permission");
   for (const step of nightly.jobs.report.steps) {
     assert.ok(!/download-artifact/.test(String(step.uses ?? "")), "the report downloads no artifact");
@@ -257,7 +281,7 @@ test("security: given the committed nightly workflow, only its report job holds 
 });
 
 test("security: given the committed workflows' uploads, each names explicit directories under target/, never the workspace, node_modules or .git", () => {
-  for (const f of ["check.yml", "screen-readers.yml", "screen-readers-nightly.yml"]) {
+  for (const f of ["check.yml", "a11y-nightly.yml", "screen-readers.yml", "screen-readers-nightly.yml"]) {
     const doc = readYaml(readFileSync(join(ROOT, ".github/workflows", f), "utf8"), f);
     for (const job of Object.values(doc.jobs)) {
       for (const step of job.steps ?? []) {
@@ -297,27 +321,16 @@ test("given a screen-reader job, then neither workflow's jobs are required check
   assert.deepEqual(required, ["check"]);
 });
 
-test("given the committed pull-request workflow, its path filter covers pages, the testkit, the Node pin and the a11y plumbing", () => {
-  const pr = readYaml(readFileSync(join(ROOT, PR), "utf8"), PR);
-  assert.deepEqual(pr.on.pull_request.paths, ["edge/**", ".node-version", "development/scripts/lib/browsers.table", "development/scripts/lib/tools.sh", "development/scripts/lib/bootstrap/**", ".github/workflows/screen-readers*.yml"]);
-  assert.equal(pr.concurrency["cancel-in-progress"], "true");
-});
-
-test("given the committed check workflow, its a11y job uploads the gate's screenshots and axe reports on pull requests only", () => {
-  const doc = readYaml(readFileSync(join(ROOT, ".github/workflows/check.yml"), "utf8"), "check.yml");
-  const uploads = doc.jobs.a11y.steps.filter((s) => String(s.uses ?? "").startsWith("actions/upload-artifact@"));
-  assert.deepEqual(uploads.map((u) => u.with.path), ["target/a11y/*/screenshots/", "target/a11y/*/axe-report/"]);
-  for (const u of uploads) {
-    assert.equal(u.if, "always() && github.event_name == 'pull_request'");
-    // D-127's skip produces no files, which is not a failure.
-    assert.equal(u.with["if-no-files-found"], "ignore");
-    assert.equal(u.with["retention-days"], "14");
-  }
-  // The uploads come after the offline a11y step, so the gate still ends offline.
+test("given the committed workflows (D-129), the browser a11y job is not in check.yml and runs only from a11y-nightly.yml's schedule, ending with the offline a11y step", () => {
+  const check = readYaml(readFileSync(join(ROOT, ".github/workflows/check.yml"), "utf8"), "check.yml");
+  assert.deepEqual(Object.keys(check.jobs).sort(), ["check", "gate"]);
+  assert.ok(!JSON.stringify(check).includes("upload-artifact"), "check.yml uploads nothing");
+  const doc = readYaml(readFileSync(join(ROOT, ".github/workflows/a11y-nightly.yml"), "utf8"), "a11y-nightly.yml");
+  assert.deepEqual(Object.keys(doc.on), ["schedule"]);
+  assert.deepEqual(Object.keys(doc.jobs), ["a11y"]);
   const steps = doc.jobs.a11y.steps;
-  const offline = steps.findIndex((s) => /^unshare -rn development\/scripts\/check\.sh --only a11y$/.test(String(s.run ?? "").trim()));
-  assert.ok(offline >= 0 && steps.slice(offline + 1).every((s) => uploads.includes(s)), "only the uploads follow the offline a11y step");
-  for (const id of ["gate", "check"]) assert.ok(!JSON.stringify(doc.jobs[id]).includes("upload-artifact"), `${id} uploads nothing`);
+  assert.equal(String(steps[steps.length - 1].run).trim(), "unshare -rn development/scripts/check.sh --only a11y");
+  assert.ok(!JSON.stringify(doc).includes("upload-artifact"), "the nightly a11y job uploads nothing");
 });
 
 test("security: given the testkit's screen-readers.sh, its only system-changing calls are Guidepup's setup and install from the lockfile, each retried once", () => {

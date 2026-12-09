@@ -1,12 +1,12 @@
 # The merge gate (PLAT-0002). Runs development/scripts/check.sh, the same
 # command as on a laptop, on GitHub-hosted runners with a read-only token:
 # first the steps that fetch, then every other step inside a network
-# namespace with no network, which proves the gate offline. The a11y step
-# runs in its own job, in parallel (FU-217); the gate job runs every other
-# offline step (gate.test.sh checks the two lists cover check.sh's steps).
-# Only the a11y job fetches the browsers (PLAT-0008). No cache is restored
-# (D-205). The required check is the check job, which passes only when both
-# passed.
+# namespace with no network, which proves the gate offline. The gate job
+# runs every offline step but a11y; until Overture serves pages, a11y runs
+# only nightly on main, in a11y-nightly.yml, never on a pull request (D-129;
+# gate.test.sh checks the two lists cover check.sh's steps). No cache is
+# restored (D-205). The required check is the check job, which passes only
+# when the gate job passed.
 # Fork pull requests get no secrets under pull_request (D-15).
 name: check
 
@@ -50,64 +50,15 @@ jobs:
           OWNER_NAME_CHECK_REQUIRED: ${{ github.event_name == 'push' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]') }}
         run: unshare -rn development/scripts/check.sh --only backlog --only advisories --only fmt --only clippy --only test --only doc --only wasm32 --only edge-wasm --only edge-scripts --only edge-typecheck --only edge-gen --only edge-lint --only edge-test --only workflows --only shellcheck --only infra --only secrets --only owner-name --only suites
 
-  a11y:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .node-version
-          package-manager-cache: false
-      - name: Install the pinned pnpm from its lockfile
-        run: |
-          npm ci --prefix development/scripts/lib/bootstrap --no-audit --no-fund
-          echo "$PWD/development/scripts/lib/bootstrap/node_modules/.bin" >> "$GITHUB_PATH"
-      - name: Allow unprivileged network namespaces (for the offline run)
-        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      # On a pull request, the browsers are fetched and run only when edge
-      # code or the a11y plumbing changed (D-127); on main, always.
-      - name: Gate, network steps (pins, fetch, tools, browsers)
-        env:
-          GATE_A11Y_BASE: ${{ github.event.pull_request.base.sha }}
-        run: development/scripts/check.sh --only pins --only fetch --only tools --only browsers
-      - name: Gate, a11y with no network at all
-        env:
-          GATE_A11Y_BASE: ${{ github.event.pull_request.base.sha }}
-        run: unshare -rn development/scripts/check.sh --only a11y
-      # ACC-0003: what the a11y step left for a reviewer to look at, on pull
-      # requests only. D-127's skip leaves nothing, which is not a failure.
-      - name: Upload the a11y screenshots
-        if: always() && github.event_name == 'pull_request'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: a11y-screenshots
-          path: target/a11y/*/screenshots/
-          retention-days: 14
-          if-no-files-found: ignore
-      - name: Upload the axe reports
-        if: always() && github.event_name == 'pull_request'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: a11y-axe-reports
-          path: target/a11y/*/axe-report/
-          retention-days: 14
-          if-no-files-found: ignore
-
   check:
-    needs: [gate, a11y]
+    needs: [gate]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: The gate and a11y jobs both passed
+      - name: The gate job passed
         env:
           GATE_RESULT: ${{ needs.gate.result }}
-          A11Y_RESULT: ${{ needs.a11y.result }}
         run: |
-          echo "gate: $GATE_RESULT, a11y: $A11Y_RESULT"
+          echo "gate: $GATE_RESULT"
           test "$GATE_RESULT" = success
-          test "$A11Y_RESULT" = success

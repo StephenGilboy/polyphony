@@ -2,10 +2,14 @@
 # night on main, then the report job that opens, updates and closes one issue
 # per failing page scenario and reader. Scheduled runs run main only, so no
 # pull request can reach this workflow's issues: write.
+# Parked (D-129) until Overture serves pages (OVT-0001): on: is
+# workflow_dispatch only, every job's if: still needs a scheduled run on main,
+# so nothing runs, and the report job holds no issues: write (the policy
+# grants it only in a schedule-only workflow). FU-376 puts back
+# schedule (cron '23 3 * * *') and the report job's issues: write.
 name: screen-readers-nightly
 on:
-  schedule:
-    - cron: '23 3 * * *'
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -98,7 +102,6 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
-      issues: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

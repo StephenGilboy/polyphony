@@ -4,7 +4,7 @@ context: Platform
 epic: ACC
 title: Live sweeps - the testkit against staging before promotion, and production daily
 type: platform
-wave: null   # after ACC-0003 and OPS-0003; Overture's go-live depends on it
+wave: null   # after ACC-0003, OPS-0003 and OVT-0001 (D-129: new a11y work waits for Overture); Overture's go-live depends on it
 branch: story/ACC-0004-live-sweeps
 model_tier: top
 paths:
@@ -14,7 +14,7 @@ paths:
   - .github/workflows/a11y-sweep.yml
   - development/scripts/lib/workflow-policy.mjs
   - development/scripts/tests/workflow-policy/**
-depends_on: [ACC-0003, OPS-0003]
+depends_on: [ACC-0003, OPS-0003, OVT-0001]
 decisions: [D-121, D-123, D-126, D-46, D-47, D-117]
 blocked_by_oq: []
 acceptance:
