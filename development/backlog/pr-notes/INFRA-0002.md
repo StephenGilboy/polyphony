@@ -155,3 +155,14 @@ Reviewed the fix commit 9b0b6e5, the merges of `main` (24c4672, 12f595e, 765dea6
 Non-blocking:
 1. `.tofu-exit` is trusted as written beside the plan. A stale `0` beside a plan that was swapped in by other means only affects the wording, since nothing the summary can't name is ever applied. INFRA-0004 should carry both files together as one artifact (as noted).
 2. ACC-0001 stays in wave 2 while it now depends on a wave-3 story. The wave is only a hint, so nothing breaks, but the Orchestrator may want to move it to wave 3 or later.
+
+## Fix after merge (2026-12-09): the shared root's import id
+- **What broke.** The deploy workflow's `production-plan` job was the first run to plan the shared root. It failed with "The import id cannot be sensitive" (`infra/roots/shared/main.tf`, line 14). `var.account_id` is sensitive (D-06), and `tofu validate` in the gate can't see that, because variables are unknown there.
+- **What changed.** The import id uses `nonsensitive(var.account_id)`, and the variable stays sensitive everywhere else. New `infra_print_redacted` in `lib/common.sh` prints tofu's log and error text with the account id replaced by `<account id>`. `infra_init`, `infra-plan.sh` and `infra-apply.sh` print through it. The options and the reasoning are in the plan's "Changes after build (2026-12-09)".
+- **Where the id goes now.** It is on tofu's stdout ("Preparing import... [id=...]"), which every script writes to a private work file and never prints. It is in the plan JSON, which already held the sensitive value and is never printed or uploaded. It is no longer in printed errors from the infra scripts: the provider's API URLs carried it there before this change. INFRA-0004's `plan-readonly.sh` and `show-json.sh` still `cat` their errors: FU-378. Until then, GitHub's masking of `CLOUDFLARE_ACCOUNT_ID` covers them, as before. The step summary prints addresses, actions and the digest only.
+- **Tests.** Two new scenarios in `infra.test.sh`, both failing on main:
+  - Real tofu plans a copy of the shared root (verbatim apart from a local backend, no network, the proxy pointed at a closed port) with a sensitive sentinel account id. It must reach "Preparing import" for all three buckets.
+  - An attacker reading the public log: plan and apply print a tofu error holding the account id in an API URL, and the output shows `<account id>`, never the id.
+  The stub `tofu` gains `STUB_APPLY_RC` and `STUB_APPLY_ERR`.
+- **No step for Stephen.** The next approved production run imports the three state buckets. After that, the import blocks are inert.
+- **Surprise.** OpenTofu's `tofu test` with a mock provider can't exercise an import: it panics with "Importing is not supported in testing context". So the scenario plans with the real provider offline instead.
