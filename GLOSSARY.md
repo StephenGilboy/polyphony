@@ -119,6 +119,8 @@ Tonic's words (D-31, D-48 to D-51, TON-0001).
 | **Publish** | | The Owner's command that checks a reviewed Profile document, signs it and makes it the current Profile version (TON-0003). |
 | **Current pointer** | `profile/current`, `parsePointer`, `pointerSigningInput` | Which Profile version Tonic serves: `{environment, version, kid, signature}`, signed with a Publish key over its own label, the environment and the version, so it can't stand in for a version's signature or serve another environment (D-48, TON-0002). |
 | **Publish key** | `PUBLISH_VERIFYING_KEYS`, `versionSigningInput` | The Ed25519 key the Owner signs Profile versions and the Current pointer with (TON-0003). Tonic holds only the verifying keys, from config; it never verifies claims with them, and anything not signed by one is never served. |
+| **Content source** | `content_source` (bootstrap config), `development/templates/profile-content` | The Owner's private repository that holds the Profile document and the workflow that publishes it (D-48). Never named in this repo; only its environments hold a Publish key and the KV token (D-231). |
+| **Pointer history** | `profile/history`, `reconcileHistory`, `planPrune` | The publish command's record of when each Profile version was current, so prune deletes a version 90 days after it stopped being current and never the current one. Unsigned and never read by Tonic (D-232). |
 
 ## Ranking
 
