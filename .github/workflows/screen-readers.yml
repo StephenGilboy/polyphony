@@ -1,0 +1,102 @@
+# ACC-0003 (D-126, D-128): VoiceOver on a hosted Mac and NVDA on a hosted
+# Windows machine hear the edge's pages on every pull request that changes
+# them: the heading, landmark and Tab walks, the form error flows and the
+# chat streams, with a transcript per page sample and scenario. Not a
+# required check, so nothing here blocks merging. The reader jobs are the
+# nightly's, apart from if: (the policy holds them equal).
+name: screen-readers
+on:
+  pull_request:
+    paths:
+      - 'edge/**'
+      - .node-version
+      - development/scripts/lib/browsers.table
+      - development/scripts/lib/tools.sh
+      - 'development/scripts/lib/bootstrap/**'
+      - '.github/workflows/screen-readers*.yml'
+permissions:
+  contents: read
+concurrency:
+  group: screen-readers-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  voiceover:
+    runs-on: macos-26
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    outputs:
+      passed: ${{ steps.outputs.outputs.passed }}
+      failed: ${{ steps.outputs.outputs.failed }}
+      outside: ${{ steps.outputs.outputs.outside }}
+      artifact-url: ${{ steps.upload.outputs.artifact-url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Install the pinned pnpm from its lockfile
+        run: |
+          npm ci --prefix development/scripts/lib/bootstrap --no-audit --no-fund
+          echo "$PWD/development/scripts/lib/bootstrap/node_modules/.bin" >> "$GITHUB_PATH"
+      - name: Set up VoiceOver
+        run: edge/packages/a11y-testkit/scripts/screen-readers.sh setup voiceover
+      - name: Hear the pages with VoiceOver
+        run: edge/packages/a11y-testkit/scripts/screen-readers.sh run voiceover
+      - name: Check the results and write the outputs
+        id: outputs
+        if: always()
+        run: edge/packages/a11y-testkit/scripts/screen-readers.sh outputs voiceover
+      - name: Upload the transcripts
+        id: upload
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: screen-readers-voiceover
+          path: target/a11y/screen-readers/
+          retention-days: 14
+          if-no-files-found: warn
+  nvda:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    outputs:
+      passed: ${{ steps.outputs.outputs.passed }}
+      failed: ${{ steps.outputs.outputs.failed }}
+      outside: ${{ steps.outputs.outputs.outside }}
+      artifact-url: ${{ steps.upload.outputs.artifact-url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Install the pinned pnpm from its lockfile
+        run: |
+          npm ci --prefix development/scripts/lib/bootstrap --no-audit --no-fund
+          echo "$PWD/development/scripts/lib/bootstrap/node_modules/.bin" >> "$GITHUB_PATH"
+      - name: Set up NVDA
+        run: edge/packages/a11y-testkit/scripts/screen-readers.sh setup nvda
+      - name: Hear the pages with NVDA
+        run: edge/packages/a11y-testkit/scripts/screen-readers.sh run nvda
+      - name: Check the results and write the outputs
+        id: outputs
+        if: always()
+        run: edge/packages/a11y-testkit/scripts/screen-readers.sh outputs nvda
+      - name: Upload the transcripts
+        id: upload
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: screen-readers-nvda
+          path: target/a11y/screen-readers/
+          retention-days: 14
+          if-no-files-found: warn

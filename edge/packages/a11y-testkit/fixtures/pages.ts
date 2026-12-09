@@ -89,6 +89,21 @@ ${head(model.title, model.assets)}
 `;
 }
 
+/** A page with only a main landmark and the body given: no skip link, header, navigation or footer (ACC-0003's /expect-mismatch). */
+export function renderBare(model: FixturePage): string {
+  return `<!DOCTYPE html>
+<html lang="en">
+${head(model.title, model.assets, model.head)}
+<body>
+<main>
+<h1>${model.heading}</h1>
+${model.body}
+</main>
+</body>
+</html>
+`;
+}
+
 export const CLEAN_BODY = `<p>Some text with an <a id="inline" href="/">inline link</a> inside a sentence.</p>
 <p><button class="button" id="press" type="button">Press</button></p>
 <p><label for="name">Your name</label> <input class="input" id="name" type="text" autocomplete="name"></p>
@@ -162,7 +177,7 @@ export function refusedFields(body: URLSearchParams): ("email" | "code")[] {
 
 // ------------------------------------------------------------ the chat
 
-export type ChatMode = "clean" | "every-token" | "partial" | "live-article" | "blur";
+export type ChatMode = "clean" | "every-token" | "partial" | "live-article" | "blur" | "repeat-adjacent" | "repeat-apart";
 
 /** The chat's markup: turns, two polite regions (the second only for the two-region defect), the question box. */
 export function chatMarkup(mode: ChatMode, endpoint?: string): string {

@@ -4,13 +4,22 @@
 // "Answer complete", with a queue that speaks at most once a second. Focus
 // stays in the question box (the blur defect takes it away). data-chat on
 // the section switches on one defect; data-endpoint makes it read its answer
-// from the Worker in one burst.
+// from the Worker in one burst. ACC-0003's repeat defects say the first
+// paragraph again: right after itself (repeat-adjacent) or after the second
+// (repeat-apart). The same text twice in a row is cleared, then set again a
+// moment later, so the region really changes.
 const chat = document.querySelector("section[data-chat]");
 
 const TOOL = "Looked up the profile";
 const ANSWER = "The fixture answers in two short paragraphs.\n\nThis is the second one, and it is complete.";
 const GAP_MS = 1000;
 const TOKEN_MS = 50;
+// The chatter defect's tokens come slower, so a real reader speaks some of
+// the growing strings (VoiceOver spoke none of them at 50 ms in one of this
+// branch's runs); four a second is still far more than the once a second
+// D-122 allows.
+const CHATTER_TOKEN_MS = 250;
+const REFILL_MS = 50;
 
 function setup(section) {
   const mode = section.dataset.chat ?? "clean";
@@ -28,8 +37,15 @@ function setup(section) {
       speaking = false;
       return;
     }
-    status.textContent = next;
     speaking = true;
+    if (status.textContent === next) {
+      status.textContent = "";
+      setTimeout(() => {
+        status.textContent = next;
+      }, REFILL_MS);
+    } else {
+      status.textContent = next;
+    }
     setTimeout(pump, GAP_MS);
   };
   const speak = (text) => {
@@ -56,13 +72,20 @@ function setup(section) {
     else article.setAttribute("aria-busy", "true");
     let paragraph = null;
     let text = "";
+    let first = null;
     return {
       tool(line) {
         speak(line);
       },
       token(t) {
         if (t === "\n\n") {
-          if (paragraph) speak(text);
+          if (paragraph) {
+            speak(text);
+            if (first === null) {
+              first = text;
+              if (mode === "repeat-adjacent") speak(text);
+            }
+          }
           paragraph = null;
           text = "";
           return;
@@ -78,6 +101,7 @@ function setup(section) {
       },
       done() {
         if (paragraph) speak(text);
+        if (mode === "repeat-apart" && first !== null) speak(first);
         article.removeAttribute("aria-busy");
         speak("Answer complete");
       },
@@ -121,7 +145,8 @@ function setup(section) {
         });
       return;
     }
-    events().forEach((e, i) => setTimeout(() => play(sink, [e]), (i + 1) * TOKEN_MS));
+    const pace = mode === "every-token" ? CHATTER_TOKEN_MS : TOKEN_MS;
+    events().forEach((e, i) => setTimeout(() => play(sink, [e]), (i + 1) * pace));
   });
 }
 

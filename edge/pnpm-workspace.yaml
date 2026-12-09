@@ -18,3 +18,7 @@ strictDepBuilds: true
 allowBuilds:
   esbuild: false
   workerd: false
+  # ACC-0003: @guidepup/setup's optional @guidepup/record pulls this in; its
+  # script downloads an ffmpeg binary, used only by setup --macos-record,
+  # which the screen-reader jobs never pass.
+  ffmpeg-static: false

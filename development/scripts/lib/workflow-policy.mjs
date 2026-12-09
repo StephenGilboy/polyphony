@@ -18,7 +18,19 @@
 //     (BASH_ENV, NODE_OPTIONS, PATH, LD_*, ...) there; secrets
 //     are read only in a job with an environment, never inherited; the
 //     production job has its own concurrency group that never cancels; and
-//     no workflow names wrangler (it runs only through the guard).
+//     no workflow names wrangler (it runs only through the guard),
+//   - the screen-reader shape (ACC-0003, D-126, D-128): schedule only in
+//     drift.yml or a workflow whose only trigger is schedule (GitHub runs
+//     those on main only); macos-26 and windows-2025 only in
+//     screen-readers.yml (pull_request with paths: only) and
+//     screen-readers-nightly.yml (schedule only), whose run: lines only call
+//     the testkit's screen-readers.sh (and, in the nightly, its issues.mjs),
+//     with bash as the only shell and no interpreter-startup env names, and
+//     whose reader jobs are the same in both files apart from if:;
+//     actions/upload-artifact anywhere but a job with an environment; and
+//     issues: write only on a job of a schedule-only workflow, with no
+//     environment and nothing else above read, whose if: is exactly
+//     MAIN_SCHEDULE, alone or after "always() && ".
 // Its YAML reader accepts only the plain style our workflows use and rejects
 // everything else (tabs, anchors, aliases, merges, flow mappings, quoted keys,
 // multiple documents, block scalars outside run:), so a construct it can't
@@ -44,6 +56,21 @@ const MAIN_ONLY = "github.ref == 'refs/heads/main'";
 const DEPLOY_RUN = /^(development\/scripts\/deploy\/[a-z0-9-]+\.sh|development\/live\/hook\/run\.sh|development\/scripts\/repo-settings\/drift\.sh)( [A-Za-z0-9_.=-]+)*$/;
 const PRODUCTION_CONCURRENCY = "deploy-production";
 const ALLOWED_RUNNERS = new Set(["ubuntu-24.04"]);
+// The screen-reader workflows (ACC-0003, D-128): the only files that may run
+// on the hosted macOS and Windows images, each named exactly.
+const SCREEN_READER_WORKFLOWS = new Set(["screen-readers.yml", "screen-readers-nightly.yml"]);
+const SCREEN_READER_RUNNERS = new Set(["macos-26", "windows-2025"]);
+const SCREEN_READER_JOBS = ["voiceover", "nvda"];
+const SR_RUN = /^edge\/packages\/a11y-testkit\/scripts\/screen-readers\.sh (setup|run|outputs) (voiceover|nvda)$/;
+const SR_BOOTSTRAP = new Set([
+  "npm ci --prefix development/scripts/lib/bootstrap --no-audit --no-fund",
+  'echo "$PWD/development/scripts/lib/bootstrap/node_modules/.bin" >> "$GITHUB_PATH"',
+]);
+const SR_REPORT_RUN = "node edge/packages/a11y-testkit/scripts/issues.mjs";
+// The only if: under which a job may hold issues: write (D-126, D-128).
+const MAIN_SCHEDULE = "github.event_name == 'schedule' && github.ref == 'refs/heads/main'";
+const ISSUES_WRITE_IF = new Set([MAIN_SCHEDULE, `always() && ${MAIN_SCHEDULE}`]);
+const UPLOAD_ARTIFACT = "actions/upload-artifact@";
 // The only actions a workflow may use, each at the exact commit we reviewed.
 // Any other ref (a tag, a short SHA, another full SHA such as an impostor
 // commit pushed to a fork) is refused here as well as by zizmor, so a PR that
@@ -52,6 +79,7 @@ const ALLOWED_RUNNERS = new Set(["ubuntu-24.04"]);
 export const ALLOWED_USES = new Set([
   "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1", // v7.0.1
   "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce", // v7.2.0
+  "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9", // v7.0.2 (ACC-0003, D-126)
 ]);
 const FULL_SHA = /^[^@\s]+@[0-9a-f]{40}$/;
 
@@ -223,7 +251,7 @@ export function readYaml(text, name = "input") {
 
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
-function checkSteps(steps, where, problems) {
+function checkSteps(steps, where, problems, job = null) {
   if (steps === undefined || steps === null) return;
   if (!Array.isArray(steps)) return problems.push(`${where}: steps must be a list`);
   steps.forEach((step, k) => {
@@ -235,6 +263,8 @@ function checkSteps(steps, where, problems) {
       else if (uses.startsWith("docker://")) problems.push(`${at}: docker:// actions are not allowed`);
       else if (!FULL_SHA.test(uses)) problems.push(`${at}: ${uses} must be pinned to a full commit SHA`);
       else if (!ALLOWED_USES.has(uses)) problems.push(`${at}: ${uses} is not an allowed action at a reviewed commit`);
+      // Deploy and drift jobs hold secrets; nothing of theirs leaves as an artifact.
+      if (uses.startsWith(UPLOAD_ARTIFACT) && job && job.environment !== undefined) problems.push(`${at}: upload-artifact is not allowed in a job with an environment`);
     }
     if (step.run !== undefined && String(step.run).includes("${{")) {
       problems.push(`${at}: "\${{" in run: (pass contexts through env:)`);
@@ -242,15 +272,30 @@ function checkSteps(steps, where, problems) {
   });
 }
 
-function checkPermissions(perms, where, required, problems) {
+function checkPermissions(perms, where, required, problems, issuesWrite = null) {
   if (perms === undefined) {
     if (required) problems.push(`${where}: missing (declare contents: read)`);
     return;
   }
   if (!isObj(perms)) return problems.push(`${where}: must be a mapping of scopes to read or none`);
   for (const [scope, level] of Object.entries(perms)) {
+    if (scope === "issues" && level === "write" && issuesWrite !== null) {
+      // A job (never the workflow level): see issuesWriteProblem.
+      if (issuesWrite) problems.push(`${where}.issues: write is allowed only on a job of a schedule-only workflow, with no environment and no other scope above read, whose if: is exactly ${MAIN_SCHEDULE} (alone or after "always() && "): ${issuesWrite}`);
+      continue;
+    }
     if (level !== "read" && level !== "none") problems.push(`${where}.${scope}: ${level} is broader than read`);
   }
+}
+
+// Why a job may not hold issues: write, or "" when it may (D-126, D-128).
+function issuesWriteProblem(job, triggers) {
+  if (!(triggers.length === 1 && triggers[0] === "schedule")) return "the workflow has a trigger other than schedule";
+  if (job.environment !== undefined) return "the job has an environment";
+  const others = Object.entries(job.permissions).filter(([scope, level]) => scope !== "issues" && level !== "read" && level !== "none");
+  if (others.length > 0) return `the job also holds ${others.map(([s, l]) => `${s}: ${l}`).join(", ")}`;
+  if (typeof job.if !== "string" || !ISSUES_WRITE_IF.has(job.if.trim())) return `its if: is ${JSON.stringify(job.if ?? null)}`;
+  return "";
 }
 
 function strings(v, out = []) {
@@ -276,9 +321,10 @@ function checkDeployShape(doc, name, problems) {
   const shape = DEPLOY_WORKFLOWS[base];
   const on = isObj(doc.on) ? doc.on : {};
   const triggers = typeof doc.on === "string" ? [doc.on] : Array.isArray(doc.on) ? doc.on.map(String) : Object.keys(on);
-  for (const t of ["workflow_dispatch", "schedule"]) {
-    if (triggers.includes(t) && !shape) problems.push(`${name}: trigger ${t} is allowed only in deploy.yml and drift.yml`);
-  }
+  if (triggers.includes("workflow_dispatch") && !shape) problems.push(`${name}: trigger workflow_dispatch is allowed only in deploy.yml and drift.yml`);
+  // schedule: drift.yml (its shape below), or a workflow whose only trigger is
+  // schedule, which GitHub runs on the default branch only (D-126, D-128).
+  if (triggers.includes("schedule") && !shape && triggers.length !== 1) problems.push(`${name}: schedule is allowed only in a workflow whose only trigger is schedule (or drift.yml)`);
   if (strings(doc).some((s) => /wrangler/i.test(s))) {
     problems.push(`${name}: wrangler is named in a workflow; it runs only through the guard (development/scripts/environments/wrangler.mjs), inside the deploy scripts`);
   }
@@ -337,6 +383,9 @@ export function checkWorkflow(doc, name) {
   if (triggers.length === 0) problems.push(`${name}: no triggers (on:)`);
   for (const t of triggers) if (!ALLOWED_TRIGGERS.has(String(t))) problems.push(`${name}: trigger ${t} is not allowed`);
   checkDeployShape(doc, name, problems);
+  const screenReaders = SCREEN_READER_WORKFLOWS.has(basename(name));
+  if (screenReaders) checkScreenReaderShape(doc, name, problems);
+  const runners = screenReaders ? new Set([...ALLOWED_RUNNERS, ...SCREEN_READER_RUNNERS]) : ALLOWED_RUNNERS;
   checkPermissions(doc.permissions, `${name}: permissions`, true, problems);
   if (!isObj(doc.jobs)) problems.push(`${name}: jobs must be a mapping`);
   for (const [id, job] of Object.entries(isObj(doc.jobs) ? doc.jobs : {})) {
@@ -345,14 +394,77 @@ export function checkWorkflow(doc, name) {
       problems.push(`${at}: a job must be a mapping`);
       continue;
     }
-    checkPermissions(job.permissions, `${at}.permissions`, false, problems);
+    checkPermissions(job.permissions, `${at}.permissions`, false, problems, isObj(job.permissions) ? issuesWriteProblem(job, triggers.map(String)) : null);
     if (job.uses !== undefined) problems.push(`${at}: reusable workflows (jobs.<id>.uses) are not allowed`);
     if (job.container !== undefined) problems.push(`${at}: job containers are not allowed`);
     if (job.services !== undefined) problems.push(`${at}: services are not allowed`);
-    if (job.uses === undefined && !(typeof job["runs-on"] === "string" && ALLOWED_RUNNERS.has(job["runs-on"]))) {
-      problems.push(`${at}: runs-on must be one of ${[...ALLOWED_RUNNERS].join(", ")}`);
+    if (job.uses === undefined && !(typeof job["runs-on"] === "string" && runners.has(job["runs-on"]))) {
+      problems.push(`${at}: runs-on must be one of ${[...runners].join(", ")}`);
     }
-    checkSteps(job.steps, at, problems);
+    checkSteps(job.steps, at, problems, job);
+  }
+  return problems;
+}
+
+// The screen-reader shape (ACC-0003): see the header.
+function checkScreenReaderShape(doc, name, problems) {
+  const base = basename(name);
+  const nightly = base === "screen-readers-nightly.yml";
+  const on = isObj(doc.on) ? doc.on : {};
+  const triggers = typeof doc.on === "string" ? [doc.on] : Array.isArray(doc.on) ? doc.on.map(String) : Object.keys(on);
+  if (nightly) {
+    if (!(triggers.length === 1 && triggers[0] === "schedule")) problems.push(`${name}: screen-readers-nightly.yml: on: must be schedule only`);
+  } else {
+    const pr = on.pull_request;
+    const ok = triggers.length === 1 && triggers[0] === "pull_request" && isObj(pr) && Object.keys(pr).join(",") === "paths" && Array.isArray(pr.paths) && pr.paths.length > 0;
+    if (!ok) problems.push(`${name}: screen-readers.yml: on: must be pull_request with paths: only`);
+  }
+  const shellOk = (v) => v === undefined || v === "bash";
+  const defaultsShell = (d) => (isObj(d) && isObj(d.run) ? d.run.shell : undefined);
+  if (!shellOk(defaultsShell(doc.defaults))) problems.push(`${name}: shell: must be bash in a screen-reader workflow`);
+  checkSrEnv(doc.env, name, problems);
+  for (const [id, job] of Object.entries(isObj(doc.jobs) ? doc.jobs : {})) {
+    if (!isObj(job)) continue;
+    const at = `${name}: jobs.${id}`;
+    if (nightly && (typeof job.if !== "string" || !ISSUES_WRITE_IF.has(job.if.trim()))) problems.push(`${at}: if: must be exactly ${MAIN_SCHEDULE}, alone or after "always() && "`);
+    if (!shellOk(defaultsShell(job.defaults))) problems.push(`${at}: shell: must be bash in a screen-reader workflow`);
+    checkSrEnv(job.env, at, problems);
+    const report = nightly && isObj(job.permissions) && job.permissions.issues === "write";
+    (Array.isArray(job.steps) ? job.steps : []).forEach((step, k) => {
+      if (!isObj(step)) return;
+      const sat = `${at}.steps[${k}]`;
+      checkSrEnv(step.env, sat, problems);
+      if (!shellOk(step.shell)) problems.push(`${sat}: shell: must be bash in a screen-reader workflow`);
+      if (step["working-directory"] !== undefined) problems.push(`${sat}: working-directory: is not allowed in a screen-reader workflow`);
+      if (step.run === undefined) return;
+      for (const line of String(step.run).split("\n").map((l) => l.trim()).filter((l) => l !== "")) {
+        const allowed = report ? line === SR_REPORT_RUN : SR_RUN.test(line) || SR_BOOTSTRAP.has(line);
+        if (!allowed) problems.push(`${sat}: run: may only call the testkit's screen-readers.sh <setup|run|outputs> <voiceover|nvda>, the pinned pnpm bootstrap, or (in the nightly report job) ${SR_REPORT_RUN}; got: ${line.slice(0, 80)}`);
+      }
+    });
+  }
+}
+
+function checkSrEnv(env, at, problems) {
+  if (!isObj(env)) return;
+  for (const k of Object.keys(env)) if (STARTUP_ENV.test(k)) problems.push(`${at}: env ${k} is not allowed in a screen-reader workflow (it changes what the scripts' interpreter loads)`);
+}
+
+// The reader jobs of the two screen-reader workflows must be the same apart
+// from if:, so a pull request can't test something other than what runs
+// nightly (ACC-0003).
+export function checkScreenReaderPair(prDoc, nightlyDoc) {
+  const problems = [];
+  const jobsOf = (d) => (isObj(d) && isObj(d.jobs) ? d.jobs : {});
+  for (const id of SCREEN_READER_JOBS) {
+    const a = jobsOf(prDoc)[id];
+    const b = jobsOf(nightlyDoc)[id];
+    if (!isObj(a) || !isObj(b)) {
+      problems.push(`reader job ${id} must be in both screen-readers.yml and screen-readers-nightly.yml`);
+      continue;
+    }
+    const strip = (j) => JSON.stringify(Object.fromEntries(Object.entries(j).filter(([k]) => k !== "if")));
+    if (strip(a) !== strip(b)) problems.push(`reader job ${id} differs between screen-readers.yml and screen-readers-nightly.yml (only if: may differ)`);
   }
   return problems;
 }
@@ -398,6 +510,20 @@ function main(argv) {
       problems = problems.concat(isAction ? checkAction(doc, file) : checkWorkflow(doc, file));
     } catch (e) {
       problems.push(e instanceof Unreadable ? `${e.message} (the policy reader refuses what it doesn't model)` : `${file}: ${e}`);
+    }
+  }
+  // The two screen-reader workflows go together, or not at all.
+  const sr = argv.filter((f) => isWorkflowPath(f) && SCREEN_READER_WORKFLOWS.has(basename(f)));
+  if (sr.length > 0) {
+    const pr = sr.find((f) => basename(f) === "screen-readers.yml");
+    const nightly = sr.find((f) => basename(f) === "screen-readers-nightly.yml");
+    if (!pr || !nightly) problems.push("screen-readers.yml and screen-readers-nightly.yml must both be present");
+    else {
+      try {
+        problems = problems.concat(checkScreenReaderPair(readYaml(readFileSync(pr, "utf8"), pr), readYaml(readFileSync(nightly, "utf8"), nightly)));
+      } catch {
+        // Already reported above as unreadable.
+      }
     }
   }
   for (const p of problems) console.error(`policy: ${p}`);
