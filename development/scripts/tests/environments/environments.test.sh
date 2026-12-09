@@ -955,6 +955,12 @@ given_fermata_s_placeholders_when_the_deploy_fills_them_then_ids_issuer_owner_an
 }
 
 # ---------------------------------------------------------------------------
+given_a_worker_with_static_assets_when_the_gate_runs_then_only_worker_first_assets_inside_its_folder_pass() {
+    given "Overture's assets block and public folder (OVT-0001, FU-100)"
+    when "the assets conventions run over configs and fixture trees mutated one way each"
+    (cd "$ROOT" && node --test development/scripts/tests/environments/unit/assets.test.mjs >"$SCRATCH/assets.log" 2>&1) || { sed 's/^/      | /' "$SCRATCH/assets.log" | grep -E 'not ok|Error|assert' | head -40; fail "assets tests failed"; }
+    then_ "the Worker first, Cloudflare's handling off, a folder inside the Worker's, one binding name and no _headers or _redirects pass; anything else is refused naming its rule"
+}
 
 scenarios=(
     given_a_staging_env_that_binds_a_production_resource_when_the_gate_runs_then_it_fails
@@ -990,6 +996,7 @@ scenarios=(
     given_the_real_edge_workers_tree_when_the_gate_runs_then_it_passes
     given_jsonc_text_when_the_reader_reads_it_then_it_accepts_only_comments_and_trailing_commas
     given_fermata_s_placeholders_when_the_deploy_fills_them_then_ids_issuer_owner_and_lifetimes_are_filled_or_refused
+    given_a_worker_with_static_assets_when_the_gate_runs_then_only_worker_first_assets_inside_its_folder_pass
 )
 (($# > 0)) && scenarios=("$@")
 

@@ -7,6 +7,8 @@
   "compatibility_date": "2026-11-30",
   "workers_dev": false, // the routed host is the only way in
   "preview_urls": false,
+  // FU-100: static assets, every request through the Worker first.
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": true, "html_handling": "none", "not_found_handling": "none" },
   "vars": { "POLYPHONY_ENVIRONMENT": "local" },
   /* D-82: the chat calls Cadence's PublicChat entrypoint. */
   "services": [{ "binding": "CADENCE", "service": "polyphony-cadence-local", "entrypoint": "PublicChat" }],
@@ -19,9 +21,11 @@
         { "pattern": "{{host}}/connect*", "zone_name": "{{zone}}" },
         { "pattern": "{{host}}/chat*", "zone_name": "{{zone}}" },
         { "pattern": "{{host}}/", "zone_name": "{{zone}}" },
+        { "pattern": "{{host}}/index.md", "zone_name": "{{zone}}" },
         { "pattern": "{{host}}/llms.txt", "zone_name": "{{zone}}" },
         { "pattern": "{{host}}/.well-known/ai-catalog.json", "zone_name": "{{zone}}" },
       ],
+      "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": true, "html_handling": "none", "not_found_handling": "none" },
       "vars": { "POLYPHONY_ENVIRONMENT": "staging" },
       "services": [{ "binding": "CADENCE", "service": "polyphony-cadence-staging", "entrypoint": "PublicChat" }],
     },
@@ -33,9 +37,11 @@
         { "pattern": "{{host}}/connect*", "zone_name": "{{zone}}" },
         { "pattern": "{{host}}/chat*", "zone_name": "{{zone}}" },
         { "pattern": "{{host}}/", "zone_name": "{{zone}}" },
+        { "pattern": "{{host}}/index.md", "zone_name": "{{zone}}" },
         { "pattern": "{{host}}/llms.txt", "zone_name": "{{zone}}" },
         { "pattern": "{{host}}/.well-known/ai-catalog.json", "zone_name": "{{zone}}" },
       ],
+      "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": true, "html_handling": "none", "not_found_handling": "none" },
       "vars": { "POLYPHONY_ENVIRONMENT": "production" },
       "services": [{ "binding": "CADENCE", "service": "polyphony-cadence-production", "entrypoint": "PublicChat" }],
     },

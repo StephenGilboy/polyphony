@@ -1,0 +1,24 @@
+{
+  "name": "@polyphony/overture",
+  "version": "0.0.0",
+  "private": true,
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "test": "vitest run",
+    "a11y": "playwright test",
+    "manifest": "node scripts/manifest.ts"
+  },
+  "dependencies": {
+    "@polyphony/site-shell": "workspace:*"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "1.10.3",
+    "@playwright/test": "1.65.2",
+    "@polyphony/a11y-testkit": "workspace:*",
+    "@types/node": "26.6.11",
+    "vitest": "5.1.2",
+    "wrangler": "4.171.0"
+  }
+}
