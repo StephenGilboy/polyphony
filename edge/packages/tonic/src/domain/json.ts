@@ -29,7 +29,11 @@ class Fault {
 
 const WS = new Set([" ", "\t", "\n", "\r"]);
 const ESCAPES: Readonly<Record<string, string>> = { '"': '"', "\\": "\\", "/": "/", b: "\b", f: "\f", n: "\n", r: "\r", t: "\t" };
-const NUMBER = /-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?/y;
+/**
+ * Integers only: a Profile document's one number is its schema version, so a
+ * fraction or exponent (`1.0`, `1e0`) is refused rather than read as 1.
+ */
+const NUMBER = /-?(0|[1-9][0-9]*)(?![.eE])/y;
 
 /** Reads `text` as one JSON value, nested at most `maxDepth` deep. */
 export function readJson(text: string, maxDepth: number): JsonRead {

@@ -2,17 +2,17 @@
 // reads from Tonic passes these rules, so nothing in it can be markup, a
 // hidden instruction or a reordered line, and nothing in it is an email
 // address or phone number (D-51).
-import { containsContactDetail } from "./net.ts";
+import { containsContactDetailInAnyForm } from "./net.ts";
 
 /** Characters a line of plain text never needs: controls (C0, C1, DEL) and the line and paragraph separators. */
-const CONTROL = /[\p{Cc}\u2028\u2029]/u;
+export const CONTROL = /[\p{Cc}\u2028\u2029]/u;
 
 /**
  * Invisible characters: Unicode format characters (zero-width, bidi
  * overrides and isolates, BOM, tags) and variation selectors, which can
  * carry hidden text.
  */
-const FORMAT = /[\p{Cf}\ufe00-\ufe0f\u{E0100}-\u{E01EF}]/u;
+export const FORMAT = /[\p{Cf}\ufe00-\ufe0f\u{E0100}-\u{E01EF}]/u;
 
 /** `<` starting a tag, comment, declaration or processing instruction. */
 const TAG = /<[\p{L}/!?]/u;
@@ -44,6 +44,6 @@ export function textRule(s: string, max: number): string | null {
   if (TAG.test(s)) return "markup";
   if (CHARACTER_REFERENCE.test(s)) return "markup";
   if (MARKDOWN_LINK.test(s)) return "markup";
-  if (containsContactDetail(s)) return "contact_detail";
+  if (containsContactDetailInAnyForm(s)) return "contact_detail";
   return null;
 }

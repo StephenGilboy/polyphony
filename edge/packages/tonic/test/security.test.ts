@@ -142,6 +142,10 @@ describe("security: given a link that is not a safe https URL", () => {
     ["https://ex%61mple.com/", "not_canonical"],
     ["https://example.com/%zz", "malformed_url"],
     ["https://example.com/%E0%A4%A", "malformed_url"],
+    ["https://example.com/a%00b", "control_character"],
+    ["https://example.com/?q=%0A", "control_character"],
+    ["https://example.com/a%E2%80%AEb", "format_character"],
+    ["https://example.com/a%E2%80%8Bb", "format_character"],
   ];
   it.each(cases)("when a link's url is %j, the document is rejected (%s)", (url, rule) => {
     for (const path of [
@@ -179,6 +183,44 @@ describe("security: given an email address or a phone number anywhere in the doc
     "https://example.com/555-123-4567",
   ])("when a link's url is %s, it is rejected, raw or percent-decoded", (url) => {
     expect(rejection(withValue(["contact", 0, "url"], url))).toMatchObject({ path: "contact[0].url", rule: "contact_detail" });
+  });
+
+  // Review round 1: full-width and ideographic forms of the at-sign, dot,
+  // digits, hyphen and space read as their ASCII forms (NFKC, plus the
+  // ideographic full stop).
+  it.each([
+    "robin\uff20\uff45\uff58\uff41\uff4d\uff50\uff4c\uff45\uff0e\uff43\uff4f\uff4d",
+    "robin@example\u3002com",
+    "robin@example\uff61com",
+    "\uff15\uff15\uff15\uff0d\uff11\uff12\uff13\uff0d\uff14\uff15\uff16\uff17",
+    "\uff15\uff15\uff15\u3000\uff11\uff12\uff13\u3000\uff14\uff15\uff16\uff17",
+  ])("when a text holds the full-width contact detail %s, it is rejected", (detail) => {
+    for (const path of TEXT_FIELDS) {
+      expect(rejection(withValue(path, `write to ${detail}`))).toMatchObject({ path: pathOf(path), rule: "contact_detail" });
+    }
+  });
+
+  it.each([
+    "https://example.com/robin%EF%BC%A0example%EF%BC%8Ecom",
+    "https://example.com/robin@example%E3%80%82com",
+    "https://example.com/%EF%BC%95%EF%BC%95%EF%BC%95%EF%BC%8D%EF%BC%91%EF%BC%92%EF%BC%93%EF%BC%8D%EF%BC%94%EF%BC%95%EF%BC%96%EF%BC%97",
+    "https://example.com/a%2540b.example",
+    "https://example.com/a%252540b.example",
+    "https://example.com/?n=555+123+4567",
+  ])("when a link's url is %s, it is rejected once fully decoded", (url) => {
+    expect(rejection(withValue(["contact", 0, "url"], url))).toMatchObject({ path: "contact[0].url", rule: "contact_detail" });
+  });
+
+  it("when a link's url is percent-encoded more times than the decoder follows, it is rejected", () => {
+    let url = "https://example.com/a%40b";
+    for (let i = 0; i < 4; i++) url = url.replace("%", "%25");
+    expect(rejection(withValue(["contact", 0, "url"], url))).toMatchObject({ path: "contact[0].url", rule: "malformed_url" });
+  });
+
+  it("an ordinary text with full-width letters or digits that are not contact details is accepted", () => {
+    for (const text of ["Ｔｏｎｉｃ notes for ２０２４", "Version ２．０ of the guide", "1+1 is 2"]) {
+      expect(parseProfileDocument(JSON.stringify(withValue(["projects", 0, "summary"], text))).ok, text).toBe(true);
+    }
   });
 });
 
@@ -233,6 +275,10 @@ describe("security: given a document, field or list over its limit", () => {
     const first = (at(sample(), path) as unknown[])[0];
     expect(parseProfileDocument(JSON.stringify(withValue(path, Array(max).fill(first)))).ok).toBe(true);
     expect(rejection(withValue(path, Array(max + 1).fill(first)))).toMatchObject({ path: pathOf(path), rule: "too_many" });
+  });
+
+  it.each(["1.0", "1e0", "1E0", "10e-1"])("a schema version written %s is rejected, not read as 1", (n) => {
+    expect(rejection(SAMPLE_JSON.replace('"schema": 1,', `"schema": ${n},`)).rule).toBe("malformed_json");
   });
 
   it("nesting deeper than the limit is rejected", () => {

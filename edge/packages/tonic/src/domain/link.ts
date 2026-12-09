@@ -1,7 +1,8 @@
 // HttpsLink (TON-0001, D-49, D-121): a safe https URL with a label that says
 // where it goes.
 import { fold } from "./fold.ts";
-import { containsContactDetail } from "./net.ts";
+import { containsContactDetailInAnyForm } from "./net.ts";
+import { CONTROL, FORMAT } from "./text.ts";
 
 /** The longest URL, in code points. A shape rule, like Counterpoint's manifest cap. */
 export const MAX_URL = 500;
@@ -47,6 +48,28 @@ export function isVagueLinkText(label: string, url: string): boolean {
   return bare !== "" && !bare.includes(" ") && bare.includes(".") && address.startsWith(bare);
 }
 
+/** How many times a URL may be percent-encoded over itself before it is refused. */
+export const MAX_DECODES = 3;
+
+/**
+ * `raw` percent-decoded until it stops changing, so `%2540` is read as `@`;
+ * null when a round fails or it still changes after MAX_DECODES rounds.
+ */
+function fullyDecoded(raw: string): string | null {
+  let decoded = raw;
+  for (let round = 0; ; round++) {
+    let next: string;
+    try {
+      next = decodeURIComponent(decoded);
+    } catch {
+      return null;
+    }
+    if (next === decoded) return decoded;
+    if (round === MAX_DECODES) return null;
+    decoded = next;
+  }
+}
+
 const HOST = /^[a-z0-9-]+(\.[a-z0-9-]+)+$/;
 const IPV4 = /^[0-9]+(\.[0-9]+){3}$/;
 
@@ -63,7 +86,8 @@ function rawAuthority(raw: string): string {
  * tabs, case, dot segments and default ports can't make two spellings of one
  * address; https only; no username, password or port; a dotted ASCII host
  * that is not an IP address and has no punycode label; and no email address
- * or phone number in it, raw or percent-decoded (D-51).
+ * or phone number in it, raw or percent-decoded until stable, in any
+ * compatibility form (D-51); and no control or format character once decoded.
  */
 export function urlRule(raw: string): string | null {
   if (!raw.isWellFormed()) return "lone_surrogate";
@@ -83,12 +107,11 @@ export function urlRule(raw: string): string | null {
   if (url.hostname.split(".").some((label) => label.startsWith("xn--"))) return "punycode_host";
   if (!HOST.test(url.hostname)) return "bad_host";
   if (url.href !== raw) return "not_canonical";
-  let decoded: string;
-  try {
-    decoded = decodeURIComponent(raw);
-  } catch {
-    return "malformed_url";
-  }
-  if (containsContactDetail(raw) || containsContactDetail(decoded)) return "contact_detail";
+  const decoded = fullyDecoded(raw);
+  if (decoded === null) return "malformed_url";
+  if (CONTROL.test(decoded)) return "control_character";
+  if (FORMAT.test(decoded)) return "format_character";
+  // A `+` in a query is a space to a form reader, so it also counts as one.
+  if ([raw, decoded, decoded.replaceAll("+", " ")].some(containsContactDetailInAnyForm)) return "contact_detail";
   return null;
 }

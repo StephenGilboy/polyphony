@@ -101,3 +101,14 @@ export function containsPhoneNumber(s: string): boolean {
 export function containsContactDetail(s: string): boolean {
   return containsEmailAddress(s) || containsPhoneNumber(s);
 }
+
+/**
+ * Whether `s` holds an email address or a phone number as written or in its
+ * compatibility form: NFKC folds full-width and other compatibility forms
+ * (`＠`, `．`, `５`, `－`, the ideographic space) to ASCII, and the ideographic
+ * full stop, which NFKC leaves alone, reads as `.`. Kept apart from the
+ * functions above so they stay a straight port of `arpeggio_core::pii`.
+ */
+export function containsContactDetailInAnyForm(s: string): boolean {
+  return containsContactDetail(s) || containsContactDetail(s.normalize("NFKC").replace(/\u3002/gu, "."));
+}
