@@ -263,7 +263,7 @@ security_given_an_unreadable_zone_fact_then_the_plan_fails_naming_the_permission
     when "the plan runs"
     if out="$(plan_cmd staging)"; then show "$out"; fail "an unreadable setting passed"; fi
     then_ "it fails and names the permission"
-    grep -q "Zone Transform Rules Read" <<<"$out" || { show "$out"; fail "the permission isn't named"; }
+    grep -q "Sanitize Read" <<<"$out" || { show "$out"; fail "the permission isn't named"; }
     given "a token that gets HTTP 403 on Page Rules"
     stub_env
     plan_json "$SCRATCH/plan.json"

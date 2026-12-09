@@ -60,9 +60,12 @@ test("security: given a Bulk Redirect rule (a list match), the check fails: it c
 test("security: given unreadable facts (HTTP 403 or 400), the check fails naming the permission, never passes", () => {
   const { findings } = assertZone(facts([], { pageRules: { unreadable: 403 }, unreadable: ["url_normalization"], url_normalization: undefined }));
   assert.match(findings.join("\n"), /page_rules is unreadable \(HTTP 403\); the token needs Zone Page Rules Read/);
-  assert.match(findings.join("\n"), /url_normalization is unreadable; the token needs Zone Transform Rules Read/);
+  assert.match(findings.join("\n"), /url_normalization is unreadable; the token needs Sanitize Read/);
   assert.equal(assertZone(facts([], { rulesets: undefined })).findings.length, 1);
-  assert.match(permissionsFromTofuError('Error: 403 Forbidden\n  with module.zone_facts.data.cloudflare_url_normalization_settings.this').join(), /Transform Rules Read/);
+  assert.match(permissionsFromTofuError('Error: 403 Forbidden\n  with module.zone_facts.data.cloudflare_url_normalization_settings.this').join(), /url_normalization: Sanitize Read/);
+  // FU-359: the API's own names (developers.cloudflare.com permission groups, 2026-12-07).
+  assert.match(permissionsFromTofuError('Error: 403 Forbidden\n  with module.zone_facts.data.cloudflare_rulesets.zone').join(), /zone_rulesets: Zone Transform Rules Read, Dynamic URL Redirects Read and Origin Read$/);
+  assert.match(permissionsFromTofuError('Error: 403 Forbidden\n  with module.zone_facts.data.cloudflare_rulesets.account').join(), /account_rulesets: Mass URL Redirects Read$/);
 });
 
 test("security: given the Page Rules API refuses (403), the read reports it unreadable", async () => {
