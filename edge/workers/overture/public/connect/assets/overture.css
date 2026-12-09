@@ -1,0 +1,131 @@
+/* Overture's site stylesheet: the console look (D-88) and the page shell
+   Fermata's pages share (D-87, D-261). Colours only from tokens.css.
+
+   The page shell, for any page that links these files:
+     <a class="skip-link" href="#main">  first in <body>
+     <header class="site-header"> with <p class="site-name">
+     <main id="main" tabindex="-1">
+     <footer class="site-footer">
+   and, inside main: .panel (a raised box), .prompt (a code line),
+   .button, .status (a polite role="status" region), .field (a label, hint,
+   input and error), .error-summary (a focusable list of errors, D-123).
+
+   Type is a system monospace stack, sized in rem; no web font. Targets are
+   at least 44 px (2.75rem). Nothing moves. */
+:root { color-scheme: light dark; }
+html {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  font-size: 100%;
+  background: var(--page);
+  color: var(--text);
+  scroll-padding-top: 1rem;
+}
+body { margin: 0; line-height: 1.5; }
+main, .site-footer { max-width: 48rem; margin: 0 auto; padding: 0 1rem; }
+h1 { font-size: 1.75rem; line-height: 1.25; margin: 1.5rem 0 1rem; }
+h2 { font-size: 1.25rem; line-height: 1.3; margin: 2rem 0 0.75rem; }
+/* Headings read like comments in a console. The marks are decoration: their
+   alternative text is empty, so readers don't say them. */
+h2::before { content: "# "; content: "# " / ""; color: var(--muted); }
+p, li { overflow-wrap: break-word; }
+.lead { font-size: 1.125rem; }
+a { color: var(--accent); text-underline-offset: 0.2em; }
+
+.skip-link {
+  position: absolute;
+  left: 0.5rem;
+  top: -20rem;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0 1rem;
+  color: var(--accent);
+  background: var(--page);
+  border: 1px solid var(--border);
+}
+.skip-link:focus { top: 0.5rem; }
+
+.site-header {
+  padding: 0.5rem 1rem;
+  background: var(--raised);
+  border-bottom: 1px solid var(--border);
+}
+.site-name { max-width: 46rem; margin: 0 auto; color: var(--muted); }
+.site-name::before { content: "~ "; content: "~ " / ""; }
+
+.panel {
+  margin: 1.5rem 0;
+  padding: 0.25rem 1rem 1rem;
+  background: var(--raised);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+}
+.panel h2 { margin-top: 1rem; }
+.url-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; }
+.prompt {
+  flex: 1 1 18rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0.75rem;
+  font-size: 1rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--text);
+  background: var(--page);
+  border: 1px solid var(--accent);
+}
+.prompt::before { content: "$ "; content: "$ " / ""; color: var(--muted); }
+.status { min-height: 1.5em; margin: 0.5rem 0; }
+.chat-offer { margin-bottom: 0; }
+.steps li, ul li { margin: 0.25rem 0; }
+
+.button, .accent-choice {
+  min-height: 2.75rem;
+  min-width: 2.75rem;
+  padding: 0 1rem;
+  font: inherit;
+  /* Transparent until forced colours, which draw it, so the control keeps its edge. */
+  border: 1px solid transparent;
+}
+.button { color: var(--on-accent); background: var(--accent); }
+
+.site-footer { margin-top: 2.5rem; padding-bottom: 2rem; border-top: 1px solid var(--border); }
+.site-footer ul { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 0 1rem; }
+.site-footer li a { display: inline-flex; align-items: center; min-height: 2.75rem; }
+.accent-picker { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 1rem; }
+.accent-picker[hidden] { display: none; }
+.accent-picker p { margin: 0 0.5rem 0 0; color: var(--muted); }
+.accent-choice { color: var(--text); background: var(--page); border-color: var(--border); }
+.accent-choice[aria-pressed="true"] { color: var(--on-accent); background: var(--accent); border-color: var(--accent); }
+
+/* Forms (D-123), for Fermata's pages: labels above fields, errors in words. */
+.field { margin: 1rem 0; padding: 0; border: 0; }
+.field label, .field legend { display: block; }
+.field input {
+  box-sizing: border-box;
+  max-width: 100%;
+  min-height: 2.75rem;
+  padding: 0 0.5rem;
+  font: inherit;
+  color: var(--text);
+  background: var(--page);
+  border: 1px solid var(--border);
+}
+.error-summary { margin: 1rem 0; padding: 0.5rem 1rem; border: 2px solid var(--accent); }
+.error-summary a { display: inline-flex; align-items: center; min-height: 2.75rem; }
+
+/* D-124: one focus style everywhere, two rings: page colour inside accent. */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--page);
+}
+
+/* Forced colours: system colours, and the controls' borders drawn. */
+@media (forced-colors: active) {
+  .button, .accent-choice { border-color: ButtonText; }
+  .accent-choice[aria-pressed="true"] { border-width: 3px; }
+  .panel, .prompt { border-color: CanvasText; }
+  :focus-visible { outline-color: Highlight; }
+}

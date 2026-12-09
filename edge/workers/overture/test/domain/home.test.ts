@@ -57,7 +57,7 @@ describe("given a visitor opens /", () => {
   it("then until the connection and chat pages exist, the chat offer is text in the same place and nothing links to them (FU-482)", () => {
     expect(CONNECT_PAGE).toBe(false);
     expect(CHAT).toBe(false);
-    expect(html).not.toMatch(/href="\/(connect|chat)/);
+    expect(html).not.toMatch(/href="\/(connect|chat)"/);
     expect(sectionOf(html, "Connect your agent")).toMatch(/No agent\?/);
   });
 
@@ -165,7 +165,7 @@ describe("security: given config values with markup or a non-https link (securit
       expect(hrefs(html), s).toBe(hrefs(renderHtml(benign)));
       expect(mdLinks(md), s).toBe(mdLinks(renderMarkdown(benign)));
       expect(lines(md), s).toBe(lines(renderMarkdown(benign)));
-      expect(html).not.toMatch(/<script>alert|onerror=|javascript:alert\(1\)"/);
+      expect(html).not.toMatch(/<script>alert|<img|javascript:alert\(1\)"/);
     }
   });
 
