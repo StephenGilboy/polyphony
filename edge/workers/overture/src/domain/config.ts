@@ -34,12 +34,19 @@ export type ConfigResult = { readonly ok: true; readonly config: SiteConfig } | 
 const MAX = { name: 80, description: 280, label: 60, example: 200, links: 12, examples: 8, href: 2048 } as const;
 
 // C0 and C1 controls, DEL, and the bidi controls that can reorder what a reader sees.
-const UNSAFE = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/;
+function unsafeChar(c: number): boolean {
+  return c <= 0x1f || (c >= 0x7f && c <= 0x9f) || c === 0x061c || c === 0x200e || c === 0x200f || (c >= 0x202a && c <= 0x202e) || (c >= 0x2066 && c <= 0x2069);
+}
+
+function hasUnsafe(t: string): boolean {
+  for (let i = 0; i < t.length; i++) if (unsafeChar(t.charCodeAt(i))) return true;
+  return false;
+}
 
 function text(v: unknown, max: number): string | null {
   if (typeof v !== "string") return null;
   const t = v.trim();
-  if (t === "" || t.length > max || UNSAFE.test(t)) return null;
+  if (t === "" || t.length > max || hasUnsafe(t)) return null;
   return t;
 }
 
