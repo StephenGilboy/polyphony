@@ -6,5 +6,6 @@
     "allowImportingTsExtensions": true,
     "resolveJsonModule": true
   },
-  "include": ["src", "test", "scripts", "*.config.ts"]
+  "include": ["src", "test", "scripts", "vitest.config.ts"],
+  "exclude": ["test/a11y"]
 }
