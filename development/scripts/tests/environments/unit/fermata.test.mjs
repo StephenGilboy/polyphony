@@ -127,3 +127,12 @@ test("given the guard, d1 migrations apply and d1 execute reach remote D1, and n
     assert.equal(planWranglerCall(argv, env, dir).ok, false, argv.join(" "));
   }
 });
+
+test("given a Motif, its id placeholders go by its storage key, without motif-", () => {
+  const motif = (env) => ({ name: `polyphony-motif-tonic-${env}`, workers_dev: false, preview_urls: false, vars: { POLYPHONY_ENVIRONMENT: env }, kv_namespaces: [{ binding: "PROFILE", id: `{{tonic-kv-id-${env}}}` }] });
+  const c = { name: "polyphony-motif-tonic-local", main: "src/index.ts", workers_dev: false, preview_urls: false, vars: { POLYPHONY_ENVIRONMENT: "local" }, kv_namespaces: [{ binding: "PROFILE", id: "00000000000040008000000000070002" }], env: { staging: motif("staging"), production: motif("production") } };
+  assert.deepEqual(checkWorker("motif-tonic", c).findings.filter((f) => f.rule === "id-placeholder"), []);
+  const r = deployConfigFor("motif-tonic", "staging", c, SAMPLE_HOSTS, facts({ storage: { d1: {}, kv: { tonic: KV } } }));
+  assert.ok(r.ok, r.reason);
+  assert.equal(r.value.env.staging.kv_namespaces[0].id, KV);
+});

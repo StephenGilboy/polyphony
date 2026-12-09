@@ -10,6 +10,7 @@ import {
   AUDIENCE_FIXTURES,
   fermataLifetimesProblem,
   oauthIssuerUrl,
+  storageKey,
   COMPONENT_RE,
   DEPLOY_CONFIG_VARS,
   DEPLOYED_ENVIRONMENTS,
@@ -359,4 +360,10 @@ test("Fermata's lifetimes deploy value is a JSON object with exactly the four li
   for (const bad of [undefined, "", "null", "[]", "{}", JSON.stringify({ ...good, extra: 1 }), JSON.stringify({ ...good, grant_owner: "1" }), JSON.stringify({ sign_in_link: 1 })]) {
     assert.match(String(fermataLifetimesProblem(bad)), /POLYPHONY_FERMATA_LIFETIMES/);
   }
+});
+
+test("a component's storage key is its name, a Motif's without motif- (the storage map's keys and resource names)", () => {
+  assert.equal(storageKey("fermata"), "fermata");
+  assert.equal(storageKey("motif-fugue"), "fugue");
+  assert.equal(storageKey("motif-tonic"), "tonic");
 });

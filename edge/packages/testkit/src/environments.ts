@@ -267,6 +267,15 @@ export function mcpResourceUrl(env: string, hosts?: Hosts): Result<string> {
   return { ok: true, value: `${origin.value}/mcp` };
 }
 
+/**
+ * The name a component's storage goes by (FER-0004, FU-450): its key in
+ * OpenTofu's storage map, its resource names (polyphony-<key>-<env>) and its
+ * id placeholders ({{<key>-d1-id-<env>}}). A Motif's drops its motif- prefix.
+ */
+export function storageKey(component: string): string {
+  return component.startsWith("motif-") ? component.slice("motif-".length) : component;
+}
+
 /** Fermata's OAuth issuer (FER-0004, D-255): the environment's origin plus /oauth, inside Fermata's routes (D-44). */
 export function oauthIssuerUrl(env: string, hosts?: Hosts): Result<string> {
   const origin = originFor(env, hosts);
