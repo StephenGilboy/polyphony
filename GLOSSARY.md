@@ -55,6 +55,11 @@ Each term belongs to a bounded context (D-31): Contract (Counterpoint), Gateway 
 | **Granted Scopes** | `grant_scopes` | What a Grant gets: the Scopes asked for intersected with the Grantable Scopes; anything else is left out silently. |
 | **Scope request** | `ScopeRequest`, `split_scope_request` | A client's OAuth `scope` parameter, split into Scopes and OAuth-level tokens. One naming no Scope asks for the Public scope set (D-195). |
 | **OAuth-level token** | `OAUTH_LEVEL_TOKENS` | A token in a scope request that isn't a Scope and is passed to the OAuth layer as a flag: a closed list, today only `offline_access`. |
+| **OAuth issuer** | `FERMATA_ISSUER`, `oauthIssuerUrl` | Fermata's issuer in one environment, `https://<host>/oauth` (D-255): the value its metadata names byte for byte, at `/.well-known/oauth-authorization-server/oauth`. Not Cadence's Issuer (Scope claims). |
+| **TokenAuthority** | `TokenAuthority`, `validateToken`, `TokenAnswer` | Fermata's named entrypoint that only Cadence's service binding reaches (B4): answers an Access token with its SubjectId, Grant id, Scopes and expiry, or one refusal, and records Last used. It has no route. |
+| **Sign-in seam** | `SignIn`, `signIn` | Where `/oauth/authorize` hands a validated request to the sign-in step. Until FER-0003 its production module refuses every authorization with a fixed answer; tests use the testkit's. |
+| **Client label** | `clientLabel` | An MCP client's name as the client gave it, shown at sign-in and kept in the Audit log as plain text; a client with none, or one the Audit log can't hold, is refused before sign-in. |
+| **End entry** | `endEntry`, `audit_log_one_end` | A Grant's `revoked` or `expired` Audit entry: written only when the request in hand proves it, and at most once per Grant (D-255). |
 
 ## Contract
 

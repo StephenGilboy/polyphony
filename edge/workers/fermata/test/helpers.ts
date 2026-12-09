@@ -1,6 +1,7 @@
 // Shared set-up for Fermata's Workers-pool tests: a fresh env object per
 // test (Fermata keeps its startup per env object), the Worker's fetch, and
 // console captured so a test can scan every line Fermata logs.
+import { createExecutionContext } from "cloudflare:test";
 import { env as workerEnv } from "cloudflare:workers";
 import { vi } from "vitest";
 import worker from "../src/index.ts";
@@ -16,7 +17,7 @@ export function envWith(over: Record<string, unknown> = {}): Record<string, unkn
 }
 
 export async function fetchWith(env: Record<string, unknown>, path = "/oauth/authorize", init?: RequestInit): Promise<Response> {
-  return worker.fetch(new Request(`https://polyphony.test${path}`, init), env);
+  return worker.fetch(new Request(`https://polyphony.test${path}`, init), env, createExecutionContext());
 }
 
 /** Runs `f` with every console method captured; answers what was logged, one string per call. */

@@ -15,12 +15,16 @@
 //                         bootstrap (D-206), from POLYPHONY_SUBJECT_PEPPER;
 //                         the only kind a Subject pepper row may have, so no
 //                         Worker ever makes one of its own (INFRA-0006)
+//   owner-email           the Owner's email, from the deploy's
+//                         POLYPHONY_OWNER_EMAIL (FER-0004), already checked
+//                         against the pepper and the Owner SubjectId by
+//                         config.mjs's checkJob (D-206)
 // Production's TOTP secret and backup codes are random, from the bootstrap.
 import { createHash, createHmac, generateKeyPairSync, hkdfSync, randomBytes } from "node:crypto";
 import { parsePepper } from "./subject.mjs";
 
 export const LABELS = { totp: "polyphony/staging/totp/v1", backupCodes: "polyphony/staging/backup-codes/v1" };
-export const KINDS = ["random32", "ed25519-private", "ed25519-public", "derived-totp", "derived-backup-codes", "subject-pepper"];
+export const KINDS = ["random32", "ed25519-private", "ed25519-public", "derived-totp", "derived-backup-codes", "subject-pepper", "owner-email"];
 const STAGING_ONLY = new Set(["derived-totp", "derived-backup-codes"]);
 const COMPONENT = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
 const NAME = /^[A-Z][A-Z0-9_]*$/;
@@ -139,7 +143,7 @@ const defaultGen = {
  * { put: { component: { NAME: value } }, problems: [..] }; nothing is put
  * when there is any problem.
  */
-export function planGenerated({ manifest, env, existing = {}, passphrase, subjectPepper, gen = {} }) {
+export function planGenerated({ manifest, env, existing = {}, passphrase, subjectPepper, ownerEmail, gen = {} }) {
   const g = { ...defaultGen, ...gen };
   const put = {};
   const problems = [];
@@ -166,6 +170,13 @@ export function planGenerated({ manifest, env, existing = {}, passphrase, subjec
           continue;
         }
         add(c, r.name, subjectPepper);
+      }
+      else if (r.kind === "owner-email") {
+        if (typeof ownerEmail !== "string" || ownerEmail === "") {
+          problems.push(`${at}: owner-email needs the deploy's POLYPHONY_OWNER_EMAIL (D-104)`);
+          continue;
+        }
+        add(c, r.name, ownerEmail);
       }
       else if (r.kind === "derived-totp" || r.kind === "derived-backup-codes") {
         if (typeof passphrase !== "string" || passphrase === "") {

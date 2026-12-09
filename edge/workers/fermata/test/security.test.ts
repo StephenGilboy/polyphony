@@ -8,7 +8,7 @@ const id = identityOf("staging");
 const PEPPER_SPELLINGS = [`${id.pepper}=`, ` ${id.pepper}`, `${id.pepper}\n`, id.pepper.replace(/_/g, "/"), id.pepper.slice(0, 42), `${id.pepper}A`, id.pepper.slice(0, 42) + "9"];
 
 describe("security: fail closed", () => {
-  it.each([["SUBJECT_PEPPER"], ["OWNER_EMAIL"], ["OWNER_SUBJECT_ID"], ["FERMATA_LIFETIMES"], ["POLYPHONY_ENVIRONMENT"]])(
+  it.each([["SUBJECT_PEPPER"], ["OWNER_EMAIL"], ["OWNER_SUBJECT_ID"], ["FERMATA_LIFETIMES"], ["POLYPHONY_ENVIRONMENT"], ["FERMATA_ISSUER"], ["FERMATA_RESOURCE"]])(
     "given %s missing, when Fermata starts, then it serves nothing (503) rather than falling back to a default",
     async (name) => {
       const env = envWith({ [name]: undefined });

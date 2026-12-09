@@ -49,6 +49,8 @@ tasks:
 A Visitor proves they own an email with nothing but a click, behind a bot check that keeps Fermata from mailing strangers in bulk, and sees exactly what they are granting before any token exists (D-07, D-10).
 
 ## Notes
+- FER-0004 leaves a sign-in seam for this story: `/oauth/authorize` calls `SignIn.run(request, authRequest, clientLabel)` from `edge/workers/fermata/src/shell/oauth/sign_in/index.ts`, whose production module refuses every authorization (`TODO(FER-0003)`). Replace that one module; tests use the testkit's (`edge/packages/testkit/src/fermata/sign-in.ts`). The Client label it is given is already checked plain text; a client with no usable name never reaches it.
+- FER-0004's live scenario `fermata.sign-in-unavailable` (in `development/live/fermata/scenarios.mjs`) expects the unavailable answer; this story's live flow (FU-472) replaces it. It registers a DCR client on each staging run; the library's 90-day registration TTL removes them.
 - OQ-04's default is Cloudflare Email Service; the sender address comes from config (FU-204), never the repo. FU-135: check the apex's existing mail records before production email.
 - OQ-05's default: Fermata limits link requests per email and per IP with the Rate Limiting binding, numbers in config (D-06). FU-134: call `infra/modules/turnstile` with the Worker's component and add the Rate Limiting binding to the naming rule's reviewed list.
 - FU-192: D-123's form lines are above; the live sweep of `/authorize` (ACC-0004) and the one human pass (D-125) belong to Fermata's first live story. FU-208: consent and email copy come from config.

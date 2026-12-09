@@ -15,7 +15,7 @@
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
-import { DEPLOY_CONFIG_VARS, readDeployConfig } from "../../../../edge/packages/testkit/src/environments.ts";
+import { DEPLOY_CONFIG_VARS, fermataLifetimesProblem, readDeployConfig } from "../../../../edge/packages/testkit/src/environments.ts";
 import { ownerSubjectProblem } from "./subject.mjs";
 
 const RW = (p = "") => ({ key: `${p}TF_STATE_R2_ACCESS_KEY_ID`, secret: `${p}TF_STATE_R2_SECRET_ACCESS_KEY`, pass: `${p}TF_STATE_PASSPHRASE` });
@@ -69,6 +69,21 @@ export const JOBS = {
   },
 };
 
+/**
+ * Variables a job needs only when a Worker it deploys or prepares holds the
+ * placeholder they fill (FER-0004): POLYPHONY_FERMATA_LIFETIMES fills
+ * {{fermata-lifetimes}}. checkJob is told the run's placeholders (the
+ * deploying jobs' scripts read them from the Workers, workers.mjs's
+ * placeholdersInRun); a job whose run uses none needs none of these.
+ */
+export const CONDITIONAL_VARS = Object.freeze({ POLYPHONY_FERMATA_LIFETIMES: "{{fermata-lifetimes}}" });
+const SHAPE = { POLYPHONY_FERMATA_LIFETIMES: fermataLifetimesProblem };
+
+/** The environment a deploying job's run deploys or prepares Workers in, or null. */
+export function runEnvironment(job) {
+  return job === "staging" || job === "production" ? job : null;
+}
+
 /** The secret names a job holds (never passed on to a root's command except as mapped). */
 export function secretNames(job) {
   const spec = JOBS[job];
@@ -115,11 +130,18 @@ export function rootEnv(job, root, env) {
   return { ok: true, env: out };
 }
 
-/** The whole check a job's script runs first: names, then the D-104 config, then the Owner's SubjectId against the pepper (D-206). */
-export function checkJob(job, env) {
+/**
+ * The whole check a job's script runs first: names (and each conditional
+ * variable a placeholder in the run needs, with its shape), then the D-104
+ * config, then the Owner's SubjectId against the pepper (D-206).
+ */
+export function checkJob(job, env, { placeholders = new Set() } = {}) {
   if (!JOBS[job]) return [`unknown job: ${job}`];
-  const missing = missingFor(job, env);
+  const needed = Object.entries(CONDITIONAL_VARS).filter(([, p]) => placeholders.has(p)).map(([n]) => n);
+  const missing = [...missingFor(job, env), ...needed.filter((n) => !set(env, n))];
   if (missing.length) return [`refusing to run: ${missing.join(", ")} not set (the ${job} environment's secrets and variables)`];
+  const bad = needed.map((n) => SHAPE[n]?.(env[n]) ?? null).filter((p) => p !== null);
+  if (bad.length) return bad.map((p) => `refusing to run: ${p}`);
   if (JOBS[job].deployConfig) {
     const c = readDeployConfig(env);
     if (!c.ok) return [`refusing to run: the deploy config (D-104) doesn't read: ${c.reason}`];
@@ -129,7 +151,7 @@ export function checkJob(job, env) {
   return [];
 }
 
-function main(argv) {
+async function main(argv) {
   const [cmd, job, ...rest] = argv;
   try {
     if (cmd === "names") {
@@ -142,7 +164,10 @@ function main(argv) {
       return 0;
     }
     if (cmd === "check") {
-      const p = checkJob(job, process.env);
+      // Loaded here, not at the top: the self-hosting check copies this file alone.
+      const runEnv = runEnvironment(job);
+      const placeholders = runEnv === null ? new Set() : (await import("./workers.mjs")).placeholdersInRun(resolve(fileURLToPath(import.meta.url), "../../../../.."), runEnv);
+      const p = checkJob(job, process.env, { placeholders });
       for (const x of p) console.error(`deploy: ${x}`);
       return p.length ? 1 : 0;
     }
@@ -173,4 +198,4 @@ function usage() {
   return 2;
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) process.exit(main(process.argv.slice(2)));
+if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) process.exit(await main(process.argv.slice(2)));

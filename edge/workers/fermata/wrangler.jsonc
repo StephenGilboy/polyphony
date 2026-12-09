@@ -5,12 +5,20 @@
 // SubjectId and the four lifetimes are deploy config (D-06, D-206, D-240):
 // none of them is committed, and a Fermata without them serves nothing.
 // Fermata is held from every deploy (development/scripts/deploy/held.json)
-// until FU-440 delivers its configuration with FER-0004.
+// (prepare_storage: its storage is checked on staging) until FU-470 releases
+// it to staging only (D-256).
 //
 // Storage (FER-0002, D-245): D1 `DB` (the migrations in migrations/). Local
 // uses a synthetic id; staging and production name placeholders the deploy
 // guard refuses until FU-440 fills them from OpenTofu's outputs and applies
 // the migrations.
+//
+// OAuth (FER-0004, D-255): KV `OAUTH_KV` holds the library's clients,
+// Grants and tokens (local: a synthetic id; staging and production:
+// placeholders the deploy fills from OpenTofu's outputs). The issuer, the
+// one resource (Cadence's MCP URL), the Owner SubjectId and the lifetimes
+// are placeholders the deploy fills. global_fetch_strictly_public keeps
+// Client ID Metadata Document fetches off anything but the public internet.
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "polyphony-fermata-local",
@@ -18,7 +26,9 @@
   "compatibility_date": "2026-12-01",
   "workers_dev": false,
   "preview_urls": false,
+  "compatibility_flags": ["global_fetch_strictly_public"],
   "vars": { "POLYPHONY_ENVIRONMENT": "local" },
+  "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "00000000000040008000000fe4000004" }],
   "d1_databases": [
     {
       "binding": "DB",
@@ -37,7 +47,15 @@
         { "pattern": "{{host}}/.well-known/oauth-authorization-server*", "zone_name": "{{zone}}" },
         { "pattern": "{{host}}/.well-known/openid-configuration*", "zone_name": "{{zone}}" }
       ],
-      "vars": { "POLYPHONY_ENVIRONMENT": "staging" },
+      "compatibility_flags": ["global_fetch_strictly_public"],
+      "vars": {
+        "POLYPHONY_ENVIRONMENT": "staging",
+        "FERMATA_ISSUER": "{{oauth-issuer}}",
+        "FERMATA_RESOURCE": "{{mcp-url}}",
+        "OWNER_SUBJECT_ID": "{{owner-subject-id}}",
+        "FERMATA_LIFETIMES": "{{fermata-lifetimes}}"
+      },
+      "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "{{fermata-kv-id-staging}}" }],
       "d1_databases": [
         {
           "binding": "DB",
@@ -56,7 +74,15 @@
         { "pattern": "{{host}}/.well-known/oauth-authorization-server*", "zone_name": "{{zone}}" },
         { "pattern": "{{host}}/.well-known/openid-configuration*", "zone_name": "{{zone}}" }
       ],
-      "vars": { "POLYPHONY_ENVIRONMENT": "production" },
+      "compatibility_flags": ["global_fetch_strictly_public"],
+      "vars": {
+        "POLYPHONY_ENVIRONMENT": "production",
+        "FERMATA_ISSUER": "{{oauth-issuer}}",
+        "FERMATA_RESOURCE": "{{mcp-url}}",
+        "OWNER_SUBJECT_ID": "{{owner-subject-id}}",
+        "FERMATA_LIFETIMES": "{{fermata-lifetimes}}"
+      },
+      "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "{{fermata-kv-id-production}}" }],
       "d1_databases": [
         {
           "binding": "DB",
