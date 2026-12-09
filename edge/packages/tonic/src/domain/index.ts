@@ -9,5 +9,6 @@ export * from "./tools.ts";
 export * from "./args.ts";
 export * from "./answers.ts";
 export * from "./manifest.ts";
+export { type SearchIndex, searchIndex } from "./search/rank.ts";
 export * from "./storage-keys.ts";
 export * from "./signed.ts";

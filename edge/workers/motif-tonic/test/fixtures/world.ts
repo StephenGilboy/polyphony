@@ -7,6 +7,7 @@
 import { CONTRACT_VERSION } from "@polyphony/counterpoint";
 import { type TestClaims, type TestKey } from "@polyphony/testkit/claims";
 import {
+  MAX_DOCUMENT_BYTES,
   type ProfileVersion,
   type SignedEnvironment,
   base64url,
@@ -19,6 +20,7 @@ import {
   versionSigningInput,
 } from "@polyphony/tonic";
 import { env } from "cloudflare:workers";
+import searchFixture from "../../../../packages/tonic/test/fixtures/search-profile.json" with { type: "json" };
 import fixture from "../../../../packages/tonic/test/fixtures/synthetic-profile.json" with { type: "json" };
 import { type Env, handleCall } from "../../src/shell/motif.ts";
 import type { StoreHooks } from "../../src/shell/profile-store.ts";
@@ -39,6 +41,14 @@ export const KV = base.PROFILE as unknown as TestKv;
 
 export const MANIFEST = tonicManifest(CONTRACT_VERSION);
 export const TOOLS = MANIFEST.tools.map((t) => t.name);
+
+/** Valid arguments for each Tool (TON-0004): tonic.search needs a query, the others take none. */
+export const VALID_ARGS: Readonly<Record<string, Record<string, unknown>>> = { "tonic.search": { query: "Rust" } };
+
+/** The valid arguments for `tool`. */
+export function argsFor(tool: string): Record<string, unknown> {
+  return { ...VALID_ARGS[tool] };
+}
 
 /** Claims for Tonic with `tonic:read`, issued now. */
 export function tonicClaims(over: Partial<TestClaims> = {}): TestClaims {
@@ -77,7 +87,7 @@ export const UNAVAILABLE: ToolResult = { kind: "err", code: "unavailable", messa
 type Caller = { call(s: unknown, t: unknown, a: unknown): Promise<string> };
 
 /** Calls `tool` with `args` through `m`, with valid claims; the ToolResult. */
-export async function call(m: Caller, tool: string, args: unknown = {}): Promise<ToolResult> {
+export async function call(m: Caller, tool: string, args: unknown = argsFor(tool)): Promise<ToolResult> {
   return JSON.parse(await m.call(await signedClaims(), tool, JSON.stringify(args))) as ToolResult;
 }
 
@@ -88,7 +98,7 @@ export function body<T = Record<string, unknown>>(r: ToolResult): T {
 }
 
 /** Calls and gives the call's one log line, parsed. */
-export async function callLogged(m: Caller, tool: string, args: unknown = {}, signed?: string) {
+export async function callLogged(m: Caller, tool: string, args: unknown = argsFor(tool), signed?: string) {
   let r: ToolResult | undefined;
   const claims = signed ?? (await signedClaims());
   const lines = await logsOf(async () => {
@@ -105,6 +115,52 @@ type Mutable = Record<string, unknown>;
 /** A fresh copy of TON-0001's synthetic document. */
 export function sampleDoc(): Mutable {
   return structuredClone(fixture) as Mutable;
+}
+
+/** A fresh copy of TON-0004's search sample (an invented person whose Elixir is in two roles, one project and one skill group). */
+export function searchDoc(): Mutable {
+  return structuredClone(searchFixture) as Mutable;
+}
+
+const NATO = ["alpha", "bravo", "charlie", "delta", "echo", "foxtrot", "golf", "hotel", "india", "juliet", "kilo", "lima", "mike", "november", "oscar", "papa"];
+
+/** Plain words, starting at the `seed`th, at most `max` characters. */
+function wordsText(max: number, seed: number): string {
+  let out = "";
+  for (let i = seed; ; i++) {
+    const w = NATO[i % NATO.length] ?? "alpha";
+    const next = out === "" ? w : `${out} ${w}`;
+    if (next.length > max) return out;
+    out = next;
+  }
+}
+
+/**
+ * Nearly the largest document the parser accepts: forty long roles, then
+ * projects added while the canonical bytes stay within the document limit.
+ */
+export function largestDoc(): Mutable {
+  const d = sampleDoc();
+  const role0 = (d["roles"] as Mutable[])[0] as Mutable;
+  const source = (role0["sources"] as unknown[])[0];
+  d["roles"] = Array.from({ length: 40 }, (_, i) => ({
+    ...role0,
+    summary: wordsText(1000, i),
+    highlights: Array.from({ length: 8 }, (_, k) => ({ text: wordsText(300, i + k), sources: [source] })),
+    skills: Array.from({ length: 30 }, (_, k) => `Skill ${NATO[(i + k) % NATO.length] ?? ""}`),
+  }));
+  const project0 = (d["projects"] as Mutable[])[0] as Mutable;
+  const projects: Mutable[] = [];
+  d["projects"] = projects;
+  for (let i = 0; i < 40; i++) {
+    projects.push({ ...project0, summary: wordsText(400, i) });
+    const r = parseProfileDocument(JSON.stringify(d));
+    if (!r.ok || r.canonical.length > MAX_DOCUMENT_BYTES) {
+      projects.pop();
+      break;
+    }
+  }
+  return d;
 }
 
 /** A distinct valid document for each `n` (its as_of moves by n days), so each has its own version. */
