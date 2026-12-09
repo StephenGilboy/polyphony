@@ -3,9 +3,26 @@
 // is for tests only: they issue the SQL an attacker or a stray change
 // would, which Fermata's own code never does.
 import { env } from "cloudflare:workers";
+import { beforeEach } from "vitest";
 import type { D1Database } from "../../src/shell/storage/d1.ts";
 
 export const db = (env as unknown as { DB: D1Database }).DB;
+
+const migrations = (env as unknown as { TEST_MIGRATIONS: { queries: string[] }[] }).TEST_MIGRATIONS;
+const TABLES = ["audit_log", "last_used", "subjects", "sign_in_links"];
+
+/**
+ * Gives every test in the calling file a fresh store. The Workers pool keeps
+ * D1 for a whole file, and the Audit log refuses deletes, so the tables are
+ * dropped (their triggers and indexes with them) and the migrations'
+ * statements run again. Test code only: Fermata's own code never issues DDL.
+ */
+export function freshStorePerTest(): void {
+  beforeEach(async () => {
+    await db.batch(TABLES.map((t) => db.prepare(`DROP TABLE IF EXISTS ${t}`)));
+    for (const m of migrations) for (const q of m.queries) await db.prepare(q).run();
+  });
+}
 
 /** A fixture SubjectId: 43 base64url characters starting with `tag`. */
 export function subjectId(tag: string): string {

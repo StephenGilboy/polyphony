@@ -7,7 +7,9 @@ import { type AuditEntry, makeAuditEntry } from "../../src/domain/audit/audit.ts
 import { makeSubject } from "../../src/domain/subject/subject.ts";
 import { appendAudit, consumeSignInLink, insertSignInLink, recordGranted, recordLastUsed, recordSubject } from "../../src/shell/storage/index.ts";
 import { captured } from "../helpers.ts";
-import { CLIENT, SCOPES, d1Now, db, email, refusal, rows, subjectId, tokenHash } from "./fixtures.ts";
+import { CLIENT, SCOPES, d1Now, db, email, refusal, rows, subjectId, tokenHash, freshStorePerTest } from "./fixtures.ts";
+
+freshStorePerTest();
 
 const VISITOR = subjectId("Visitor");
 

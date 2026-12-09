@@ -16,7 +16,9 @@ import {
   recordSubject,
 } from "../../src/shell/storage/index.ts";
 import { identityOf } from "../fixtures/config.ts";
-import { CLIENT, OTHER_CLIENT, SCOPES, d1Now, db, email, rows, subjectId, tokenHash } from "./fixtures.ts";
+import { CLIENT, OTHER_CLIENT, SCOPES, d1Now, db, email, rows, subjectId, tokenHash, freshStorePerTest } from "./fixtures.ts";
+
+freshStorePerTest();
 
 const VISITOR = subjectId("Visitor");
 const OTHER = subjectId("Other");
