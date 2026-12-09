@@ -167,8 +167,7 @@ const commands = {
     const checkStorage = async (c) => {
       const check = STORAGE_CHECKS[c];
       if (check === undefined) return [`no storage check for ${c}`];
-      const names = await checkNames(c);
-      if (names.length) return names;
+      // deployWorkers has already checked this Worker's bound names (FU-450), before any migration.
       const binding = (configs[c]?.env?.[env]?.d1_databases ?? [])[0]?.binding ?? "DB";
       return check(async (statements) => {
         const r = guard(c, ["d1", "execute", binding, "--remote", "--json", "--command", statements.join(";\n"), "--env", env]);

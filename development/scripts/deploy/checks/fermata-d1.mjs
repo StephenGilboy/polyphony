@@ -11,14 +11,25 @@
 // Idempotent: its synthetic rows (a fixture SubjectId, an example.test
 // address, no real person) are made only when absent; a later run re-runs
 // every refusal against them and adds nothing. They stay on staging: the
-// entry for D-39's year, the link until FER-0010's retention.
+// entries for D-39's year, the link until FER-0010's retention. The granted
+// entry's Grant id names the half-year (syntheticGrantId), so the DELETE
+// check always runs against an entry younger than D-39's year (an older one
+// may be deleted, and the check would then delete it): one new synthetic
+// entry per half-year, and nothing else is ever added.
+//
+// The CLI runs each exec in turn (spawnSync), so the consume check proves a
+// used link is never returned again, not a race; the race is FER-0002's
+// guarded UPDATE ... RETURNING, tested concurrently in Fermata's Workers pool.
 //
 // exec(statements) runs the statements as one atomic batch and answers
 // { ok, rows } (rows: the last statement's). Every value is a literal here;
 // nothing comes from outside. Problems name the check, never a value.
 
 const SUBJECT = "fermata-d1-check-synthetic-subject-AAAAAAAA";
-const GRANT = "fermata-d1-check-grant";
+/** The synthetic granted entry's Grant id for the half-year holding `now` (UTC). */
+export function syntheticGrantId(now) {
+  return `fermata-d1-check-grant-${now.getUTCFullYear()}h${now.getUTCMonth() < 6 ? 1 : 2}`;
+}
 const ENDED = "fermata-d1-check-ended";
 const ORPHAN = "fermata-d1-check-orphan";
 const LINK = "fd1c".repeat(16);
@@ -38,16 +49,16 @@ export const FERMATA_D1_CHECK = Object.freeze({
   ]),
   indexes: Object.freeze(["audit_log_one_end"]),
   subjectId: SUBJECT,
-  grantId: GRANT,
   linkHash: LINK,
 });
 
 const q = (s) => `'${s}'`;
-const ENTRY = `SELECT id, at, event, subject_id, grant_id, client_id, client_name, scopes FROM audit_log WHERE grant_id = ${q(GRANT)} AND event = 'granted' ORDER BY id LIMIT 1`;
 const CONSUME = `UPDATE sign_in_links SET used_at = unixepoch() WHERE token_hash = ${q(LINK)} AND used_at IS NULL RETURNING email, created_at`;
 
-/** Runs the check; answers its problems (empty when everything holds). */
-export async function runFermataD1Check(exec) {
+/** Runs the check; answers its problems (empty when everything holds). `now` picks the half-year's synthetic Grant. */
+export async function runFermataD1Check(exec, { now = new Date() } = {}) {
+  const GRANT = syntheticGrantId(now);
+  const ENTRY = `SELECT id, at, event, subject_id, grant_id, client_id, client_name, scopes FROM audit_log WHERE grant_id = ${q(GRANT)} AND event = 'granted' ORDER BY id LIMIT 1`;
   const problems = [];
   const must = async (what, statements) => {
     const r = await exec(statements);
@@ -81,6 +92,8 @@ export async function runFermataD1Check(exec) {
     return problems;
   }
   await refused("an UPDATE of an Audit entry (audit_log_no_update)", [`UPDATE audit_log SET scopes = 'fugue:read' WHERE id = ${id}`]);
+  // A refused batch would pass refused() whatever refused it: D1 must take the PRAGMA on its own first.
+  for (const mode of ["ON", "OFF"]) await must(`PRAGMA recursive_triggers = ${mode} on its own`, [`PRAGMA recursive_triggers = ${mode}`]);
   for (const mode of ["ON", "OFF"]) {
     await refused(`INSERT OR REPLACE of an Audit entry by id with recursive_triggers ${mode} (audit_log_no_replace)`, [
       `PRAGMA recursive_triggers = ${mode}`,
@@ -107,9 +120,10 @@ export async function runFermataD1Check(exec) {
   const state = await must("reading the synthetic Sign-in link", [`SELECT used_at FROM sign_in_links WHERE token_hash = ${q(LINK)}`]);
   const unused = state.rows?.[0] !== undefined && state.rows[0].used_at === null;
   if (unused) {
-    const both = await Promise.all([exec([CONSUME]), exec([CONSUME])]);
-    const got = both.reduce((n, r) => n + (r.ok ? (r.rows ?? []).length : 0), 0);
-    if (got !== 1) problems.push(`two consumes at once returned ${got === 0 ? "no row" : "the row twice"}, not exactly one`);
+    const first = await exec([CONSUME]);
+    const second = await exec([CONSUME]);
+    const got = [first, second].reduce((n, r) => n + (r.ok ? (r.rows ?? []).length : 0), 0);
+    if (got !== 1) problems.push(`two consumes in turn returned ${got === 0 ? "no row" : "the row twice"}, not exactly one`);
   }
   await refused("setting a used link's used_at back (sign_in_links_used_once)", [`UPDATE sign_in_links SET used_at = NULL WHERE token_hash = ${q(LINK)}`]);
   await refused("changing a link's email (sign_in_links_hash_fixed)", [`UPDATE sign_in_links SET email = 'other@example.test' WHERE token_hash = ${q(LINK)}`]);

@@ -160,7 +160,9 @@ function call(guard, component, args, what) {
 
 /**
  * guard(component, args) -> { status, stdout }; api.liveTag(script) -> tag,
- * "" or null (no Worker yet); checkNames(component) -> problems (optional);
+ * "" or null (no Worker yet); checkNames(component) -> problems, run for
+ * every deployed and prepared Worker before the first migration (required
+ * when the run migrates or prepares anything);
  * stagingOnly and held: the Workers componentsFor left out, named in the
  * lines (held first); prepare: held Workers whose storage this run prepares
  * (FER-0004), with configs (each Worker's parsed wrangler.jsonc, for the
@@ -174,8 +176,18 @@ export async function deployWorkers({ components, env, sha, guard, api, manifest
     ...stagingOnly.map((c) => `${c}: staging-only (FU-330); not deployed to ${env}`),
   ];
   for (const c of prepare) if (!held.includes(c)) lines.unshift(`${c}: held; storage prepared (migrations applied, storage check passed); not deployed to ${env}`);
-  // Migrations first, for every deployed or prepared Worker with D1 (D-256), then the prepared Workers' storage checks.
-  for (const c of migrationTargets(env, components, prepare, configs)) {
+  // FU-450 first: every deployed or prepared Worker's bound ids must name its own storage before anything is
+  // written, so a mis-wired id never gets a migration (or a deploy). Then migrations, for every deployed or
+  // prepared Worker with D1 (D-256), then the prepared Workers' storage checks.
+  const targets = migrationTargets(env, components, prepare, configs);
+  const checkedNames = [...new Set([...components, ...prepare])];
+  if (!checkNames && (targets.length || prepare.length)) throw new Error("bound resources (FU-450): no name check is wired, so no migration runs");
+  if (checkNames) {
+    const problems = [];
+    for (const c of checkedNames) problems.push(...(await checkNames(c)).map((p) => `${c}: ${p}`));
+    if (problems.length) throw new Error(`bound resources (FU-105, FU-450): ${problems.join("; ")}`);
+  }
+  for (const c of targets) {
     for (const d of levelOf(configs[c], env).d1_databases ?? []) {
       if (typeof d?.migrations_dir !== "string" || d.migrations_dir === "") continue;
       call(guard, c, ["d1", "migrations", "apply", d.binding, "--remote", "--env", env], "d1 migrations apply");
@@ -202,11 +214,6 @@ export async function deployWorkers({ components, env, sha, guard, api, manifest
   }
   const plan = planGenerated({ manifest, env, existing, passphrase, subjectPepper, ownerEmail });
   if (plan.problems.length) throw new Error(`generated secrets: ${plan.problems.join("; ")}`);
-  if (checkNames) {
-    const problems = [];
-    for (const c of components) problems.push(...(await checkNames(c)).map((p) => `${c}: ${p}`));
-    if (problems.length) throw new Error(`bound resources (FU-105): ${problems.join("; ")}`);
-  }
   const deployed = [];
   const skipped = [];
   const short = sha.slice(0, 12);

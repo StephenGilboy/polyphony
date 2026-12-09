@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import { boundNameProblems, componentsFor, deployWorkers, migrationTargets, placeholdersInRun } from "../../../deploy/lib/workers.mjs";
 import { planGenerated, readManifest } from "../../../deploy/lib/generated.mjs";
 import { CONDITIONAL_VARS, checkJob, requiredNames } from "../../../deploy/lib/config.mjs";
-import { FERMATA_D1_CHECK, runFermataD1Check } from "../../../deploy/checks/fermata-d1.mjs";
+import { FERMATA_D1_CHECK, runFermataD1Check, syntheticGrantId } from "../../../deploy/checks/fermata-d1.mjs";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../..");
 const SHA = "a".repeat(40);
@@ -31,7 +31,7 @@ function fakes({ fail = {} } = {}) {
     const key = `${component} ${args.slice(0, 3).join(" ")}`;
     return { status: fail[key] ? 1 : 0, stdout: "" };
   };
-  return { calls, guard, api: { liveTag: async () => null } };
+  return { calls, guard, api: { liveTag: async () => null }, checkNames: async () => [] };
 }
 
 test("given the held list's prepare_storage, staging prepares those held Workers and production prepares none; a name not held is refused", () => {
@@ -83,6 +83,32 @@ test("security: given a failed migration or a failed storage check, the job stop
   const g = fakes();
   await assert.rejects(deployWorkers({ components: ["cadence"], prepare: ["fermata"], configs, env: "staging", sha: SHA, ...g, manifest: empty, checkStorage: async () => ["a trigger is missing"] }), /storage check.*a trigger is missing/);
   assert.ok(!g.calls.some((c) => c.startsWith("cadence deploy")));
+});
+
+test("security (FU-450): given a migration target or a prepared Worker whose bound id is wrongly named, the run stops before any d1 migrations apply", async () => {
+  const configs = { cadence: plainConfig("staging"), fermata: d1Config("fermata", "staging"), "motif-fugue": d1Config("motif-fugue", "staging") };
+  for (const [components, prepare, wrong] of [
+    [["cadence"], ["fermata"], "fermata"],
+    [["cadence", "motif-fugue"], [], "motif-fugue"],
+    [["cadence", "motif-fugue"], ["fermata"], "fermata"],
+  ]) {
+    const f = fakes();
+    const named = [];
+    const checked = [];
+    const checkNames = async (c) => (named.push(c), c === wrong ? ["D1 binding DB: database d1 is named \"polyphony-tonic-staging\", not polyphony-" + c.replace(/^motif-/, "") + "-staging"] : []);
+    await assert.rejects(deployWorkers({ components, prepare, configs, env: "staging", sha: SHA, ...f, checkNames, manifest: empty, checkStorage: async (c) => (checked.push(c), []) }), new RegExp(`bound resources.*${wrong}`));
+    assert.ok(!f.calls.some((c) => c.includes("d1 migrations")), f.calls.join("\n"));
+    assert.deepEqual(f.calls, [], "nothing at all reaches wrangler");
+    assert.deepEqual(checked, [], "no storage check runs on a wrongly named database");
+    for (const c of [...components, ...prepare]) assert.ok(named.includes(c), `${c}'s names are checked`);
+  }
+});
+
+test("security (FU-450): given migrations to run and no name check wired, the run stops before any d1 migrations apply", async () => {
+  const configs = { cadence: plainConfig("staging"), fermata: d1Config("fermata", "staging") };
+  const f = fakes();
+  await assert.rejects(deployWorkers({ components: ["cadence"], prepare: ["fermata"], configs, env: "staging", sha: SHA, ...f, checkNames: undefined, manifest: empty, checkStorage: async () => [] }), /bound resources.*no name check/);
+  assert.deepEqual(f.calls, []);
 });
 
 test("security (FU-450): given a bound D1 or KV id whose real name is another component's, it is a problem", async () => {
@@ -170,6 +196,32 @@ test("security: given a dropped trigger or index, FU-440's storage check fails n
     assert.ok(problems.length > 0, drop);
     assert.match(problems.join("\n"), new RegExp(drop.split(" ").pop()));
   }
+});
+
+test("security: given D1 refusing PRAGMA recursive_triggers, FU-440's storage check fails naming the PRAGMA (a refused PRAGMA never passes for a trigger refusal)", async () => {
+  const { exec } = sqliteExec();
+  const noPragma = async (statements) => (statements.some((x) => /^PRAGMA /i.test(x)) ? { ok: false, rows: [] } : exec(statements));
+  const problems = await runFermataD1Check(noPragma);
+  for (const mode of ["ON", "OFF"]) assert.ok(problems.includes(`PRAGMA recursive_triggers = ${mode} on its own failed`), problems.join("\n"));
+});
+
+test("given the synthetic Grant's id, it changes each half-year, so the DELETE check's entry is always younger than D-39's year", () => {
+  const id = (iso) => syntheticGrantId(new Date(iso));
+  assert.equal(id("2026-01-01T00:00:00Z"), id("2026-06-30T23:59:59Z"));
+  assert.notEqual(id("2026-06-30T23:59:59Z"), id("2026-07-01T00:00:00Z"));
+  assert.notEqual(id("2026-12-31T23:59:59Z"), id("2027-01-01T00:00:00Z"));
+  assert.match(id("2026-12-09T00:00:00Z"), /^fermata-d1-check-grant-2026h2$/);
+});
+
+test("given last half-year's synthetic entry is past D-39's year, FU-440's storage check still passes with this half-year's entry (it would fail on the old one)", async () => {
+  const { db, exec } = sqliteExec();
+  const now = new Date();
+  const old = new Date(now.getTime() - 400 * 86400 * 1000);
+  db.exec("DROP TRIGGER audit_log_time_is_now");
+  db.prepare("INSERT INTO audit_log (at, event, subject_id, grant_id, client_id, client_name, scopes) VALUES (unixepoch() - 400 * 86400, 'granted', ?, ?, 'fermata-d1-check', 'Fermata D1 check', 'echo:read')").run(FERMATA_D1_CHECK.subjectId, syntheticGrantId(old));
+  db.exec(readFileSync(join(REPO, "edge/workers/fermata/migrations/0001_fermata_storage.sql"), "utf8"));
+  assert.deepEqual(await runFermataD1Check(exec, { now }), []);
+  assert.match((await runFermataD1Check(exec, { now: old })).join("\n"), /DELETE of a young Audit entry/);
 });
 
 test("given deploy.yml, the staging job passes POLYPHONY_FERMATA_LIFETIMES from the environment's variables, and production's doesn't yet (FU-476)", () => {
