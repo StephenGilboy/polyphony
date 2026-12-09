@@ -15,7 +15,9 @@ paths:
   - development/scripts/tests/infra/observability*
   - development/runbooks/alerts.md
   - edge/packages/logging/**
-depends_on: [INFRA-0004, INFRA-0005]
+  - development/runbooks/incidents/flood-on-antiphon-or-fugue.md
+  - development/runbooks/incidents/model-cost-spike.md
+depends_on: [INFRA-0004, INFRA-0005, OPS-0006]
 decisions: [D-47, D-06, D-39, D-29, D-46, D-20]
 blocked_by_oq: []
 acceptance:
@@ -44,6 +46,7 @@ When something breaks or starts costing money, the Owner hears about it before a
 - Spend: the app-level daily caps (D-29 and the Antiphon and Fugue model caps) stay; this story adds the account-level backstop. One shared ceiling across every model caller is OPS-0008.
 - The review found nothing covers unauthenticated request volume (Workers, Durable Object and D1 billing) against public paths; the volume alert covers detection, and the threat model's new boundary rows say what else guards it.
 - Logs are personal data if they hold any; the allowlist is the guard. Retention must not outlive D-39 and D-99's promises.
+- `development/runbooks/incidents/flood-on-antiphon-or-fugue.md` and `development/runbooks/incidents/model-cost-spike.md` are in paths because OPS-0006's runbook check refuses its `(planned: OPS-0004)` marker once this story's PR notes exist; replace the marker with the real command or runbook.
 
 ## Out of scope
 Uptime checks from outside (OPS-0003's live checks run nightly), backups (OPS-0005), incident runbooks beyond the alerts (OPS-0006).
