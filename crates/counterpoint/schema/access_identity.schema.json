@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AccessIdentity",
+  "description": "Who Access admitted, from a checked assertion.",
+  "oneOf": [
+    {
+      "description": "A service token: its client id (the JWT's `common_name`). CAD-0010\nmaps an identity on this id, never on the token's name or tags.",
+      "type": "object",
+      "properties": {
+        "client_id": {
+          "description": "The service token's client id.",
+          "type": "string"
+        },
+        "kind": {
+          "type": "string",
+          "const": "ServiceToken"
+        }
+      },
+      "required": [
+        "kind",
+        "client_id"
+      ]
+    },
+    {
+      "description": "A person signed in to Access: the email Access gives.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "description": "The email address, as Access gives it.",
+          "type": "string"
+        },
+        "kind": {
+          "type": "string",
+          "const": "User"
+        }
+      },
+      "required": [
+        "kind",
+        "email"
+      ]
+    }
+  ]
+}

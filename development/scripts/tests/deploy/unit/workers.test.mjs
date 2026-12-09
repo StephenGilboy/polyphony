@@ -6,7 +6,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, existsSync, readFileSync, statSy
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { boundNameProblems, componentsFor, deployWorkers, listComponents, liveTagFrom, repoComponentsFor } from "../../../deploy/lib/workers.mjs";
+import { boundNameProblems, componentsFor, deployOrder, deployWorkers, listComponents, liveTagFrom, repoComponentsFor } from "../../../deploy/lib/workers.mjs";
 import { readManifest } from "../../../deploy/lib/generated.mjs";
 
 const SHA = "a".repeat(40);
@@ -125,7 +125,8 @@ test("given a staging-only Worker, staging gets every Worker and production skip
   const all = ["cadence", "motif-echo"];
   const list = { workers: ["motif-echo"] };
   const none = { workers: [] };
-  assert.deepEqual(componentsFor("staging", all, list, none), { components: all, stagingOnly: [], held: [] });
+  // In deploy order: Motifs first (CAD-0002).
+  assert.deepEqual(componentsFor("staging", all, list, none), { components: ["motif-echo", "cadence"], stagingOnly: [], held: [] });
   assert.deepEqual(componentsFor("production", all, list, none), { components: ["cadence"], stagingOnly: ["motif-echo"], held: [] });
 });
 
@@ -150,7 +151,7 @@ test("given a held Worker, staging and production both skip it and say so", () =
   const all = ["cadence", "motif-echo", "motif-fugue"];
   const list = { workers: ["motif-echo"] };
   const held = { workers: ["motif-fugue"] };
-  assert.deepEqual(componentsFor("staging", all, list, held), { components: ["cadence", "motif-echo"], stagingOnly: [], held: ["motif-fugue"] });
+  assert.deepEqual(componentsFor("staging", all, list, held), { components: ["motif-echo", "cadence"], stagingOnly: [], held: ["motif-fugue"] });
   assert.deepEqual(componentsFor("production", all, list, held), { components: ["cadence"], stagingOnly: ["motif-echo"], held: ["motif-fugue"] });
 });
 
@@ -215,4 +216,32 @@ test("security (INFRA-0006): given a Worker whose row asks for the Subject peppe
   for (const [, , , file] of f.calls.filter((c) => c[2] === "bulk")) assert.equal(existsSync(file), false, "the secrets file is removed");
   assert.ok(!JSON.stringify(f.calls).includes(pepper), "the pepper is in no argument");
   assert.ok(!r.lines.join("\n").includes(pepper), "the pepper is in no line");
+});
+
+// CAD-0002: a Motif is deployed before the Workers that bind it, so a fresh
+// environment's service bindings name Workers that exist.
+test("given Cadence and Motifs, every Motif deploys first, then the rest, each group sorted", () => {
+  assert.deepEqual(deployOrder(["overture", "cadence", "motif-tonic", "motif-echo"]), ["motif-echo", "motif-tonic", "cadence", "overture"]);
+  const all = ["cadence", "motif-echo", "motif-fugue", "overture"];
+  const r = componentsFor("staging", all, { workers: [] }, { workers: ["motif-fugue"] });
+  assert.deepEqual(r.components, ["motif-echo", "cadence", "overture"]);
+});
+
+test("given the repo, staging deploys Echo before Cadence, and production gets neither (both staging-only, D-18)", () => {
+  const repo = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../..");
+  const staging = repoComponentsFor(repo, "staging").components;
+  assert.ok(staging.indexOf("motif-echo") >= 0 && staging.indexOf("motif-echo") < staging.indexOf("cadence"), staging.join(", "));
+  const production = repoComponentsFor(repo, "production");
+  assert.deepEqual(production.components, []);
+  assert.deepEqual(production.stagingOnly, ["motif-echo", "cadence"]);
+});
+
+test("given the repo's secrets manifest, Cadence holds the claims pair's private key and Cadence and Echo each get its key set", () => {
+  const repo = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../..");
+  const m = readManifest(JSON.parse(readFileSync(join(repo, "development/scripts/deploy/secrets.json"), "utf8")));
+  assert.deepEqual(m.workers.cadence, [
+    { name: "CADENCE_SIGNING_KEY", kind: "ed25519-private", pair: "claims" },
+    { name: "CADENCE_VERIFYING_KEYS", kind: "ed25519-public", pair: "claims" },
+  ]);
+  assert.deepEqual(m.workers["motif-echo"], [{ name: "CADENCE_VERIFYING_KEYS", kind: "ed25519-public", pair: "claims" }]);
 });

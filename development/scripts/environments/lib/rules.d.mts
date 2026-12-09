@@ -1,0 +1,17 @@
+// Types for rules.mjs, for the TypeScript tests that import it (CAD-0002).
+import type { Hosts } from "../../../../edge/packages/testkit/src/environments.ts";
+import type { AccessFacts } from "./guard.d.mts";
+
+export type Finding = { path: string; rule: string; message: string };
+export const VAR_PLACEHOLDERS: Readonly<Record<string, readonly string[]>>;
+export const ACCESS_TEAM_RE: RegExp;
+export const ACCESS_AUD_RE: RegExp;
+export function checkWorker(component: string, config: unknown): { findings: Finding[]; refs: unknown[] };
+export function checkAll(workers: { file: string; component: string; config: unknown }[]): (Finding & { file: string })[];
+export function deployConfigFor(
+  component: string,
+  env: string,
+  config: unknown,
+  hosts: Hosts,
+  facts?: { access?: AccessFacts | undefined },
+): { ok: true; value: Record<string, unknown> } | { ok: false; reason: string };

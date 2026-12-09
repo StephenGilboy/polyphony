@@ -11,6 +11,7 @@
 // id, held in a secret: Web Crypto can't import a raw Ed25519 private key.
 import * as raw from "../wasm/counterpoint_wasm.js";
 import wasmModule from "../wasm/counterpoint_wasm_bg.wasm";
+import type { AccessIdentity } from "./generated/access_identity.ts";
 import type { CallContext } from "./generated/call_context.ts";
 import type { ChatCallContext } from "./generated/chat_call_context.ts";
 import type { MotifHealth } from "./generated/motif_health.ts";
@@ -28,6 +29,7 @@ import type { ToolManifest, ToolSpec, ViewSpec } from "./generated/tool_manifest
 import type { UiResource } from "./generated/ui_resource.ts";
 import { type CounterpointError, Live, MALFORMED, type Result, Runtime, deepFreeze, fail } from "./runtime.ts";
 
+export type { AccessIdentity } from "./generated/access_identity.ts";
 export type { CallContext } from "./generated/call_context.ts";
 export type { ChatCallContext } from "./generated/chat_call_context.ts";
 export type { ScopeRequest } from "./generated/scope_request.ts";
@@ -640,4 +642,44 @@ export async function signClaims(claims: ScopeClaims, signerIn: Signer): Promise
     return fail({ type: "Internal" });
   }
   return rt.call(() => raw.assemble(claimsJson, signer.kid, signature));
+}
+
+// ---------------------------------------------------- Access assertions
+//
+// CAD-0002 (FU-152): a staging Worker checks Cloudflare Access's
+// Cf-Access-Jwt-Assertion itself. Counterpoint splits the token, chooses the
+// team key its kid names and checks every claim; Web Crypto checks the RS256
+// signature in between (D-25). One call runs all three, so no caller can
+// skip a half.
+
+/**
+ * Verifies a Cloudflare Access assertion for the Access application whose
+ * audience tag is `audience`, from the team whose issuer is `issuer`
+ * (`https://<team>.cloudflareaccess.com`), against the team's JWK Set
+ * (`keysJson`, the text of `<issuer>/cdn-cgi/access/certs`), at `now`.
+ * Counterpoint splits it (`alg` exactly RS256) and chooses the one RS256 key
+ * its kid names; Web Crypto verifies the signature with that key; only then
+ * Counterpoint checks issuer, audience, expiry, not-before and issued-at,
+ * and names who Access admitted. Every refusal is Counterpoint's error
+ * (`AccessAssertionRefused` with a reason), never a token or claim value.
+ */
+export async function verifyAccessAssertion(token: string, keysJson: string, issuer: string, audience: string, now: number): Promise<Result<AccessIdentity>> {
+  if (!isTime(now)) return fail(MALFORMED);
+  const problem = firstProblem(rt.check(token, "accessAssertion"), rt.check(keysJson, "accessKeys"), rt.check(issuer), rt.check(audience));
+  if (problem) return fail(problem);
+  const parts = rt.call<{ kid: string; signing_input: string; signature: number[] }>(() => raw.split_access_assertion(token));
+  if (!parts.ok) return parts;
+  const key = rt.call<{ kid: string; n: string; e: string }>(() => raw.access_key_for(keysJson, parts.value.kid));
+  if (!key.ok) return key;
+  let good: boolean;
+  try {
+    const algorithm = { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" };
+    const jwk: JsonWebKey = { kty: "RSA", n: key.value.n, e: key.value.e, alg: "RS256", ext: true };
+    const cryptoKey = await crypto.subtle.importKey("jwk", jwk, algorithm, false, ["verify"]);
+    good = await crypto.subtle.verify(algorithm, cryptoKey, Uint8Array.from(parts.value.signature), encoder.encode(parts.value.signing_input));
+  } catch {
+    return fail({ type: "AccessAssertionRefused", detail: "BadKey" });
+  }
+  if (!good) return fail({ type: "AccessAssertionRefused", detail: "BadSignature" });
+  return rt.call(() => raw.check_access_assertion(token, issuer, audience, now));
 }
