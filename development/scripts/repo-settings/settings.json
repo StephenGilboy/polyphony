@@ -74,7 +74,8 @@
         "POLYPHONY_PRODUCTION_ZONE",
         "POLYPHONY_SITE_NAME",
         "POLYPHONY_STAGING_HOST",
-        "POLYPHONY_STAGING_ZONE"
+        "POLYPHONY_STAGING_ZONE",
+        "TF_VAR_tonic_publish_keys"
       ]
     },
     "staging-live": {
@@ -117,7 +118,8 @@
         "POLYPHONY_PRODUCTION_HOST",
         "POLYPHONY_PRODUCTION_ZONE",
         "POLYPHONY_STAGING_HOST",
-        "POLYPHONY_STAGING_ZONE"
+        "POLYPHONY_STAGING_ZONE",
+        "TF_VAR_tonic_publish_keys"
       ]
     },
     "production": {
@@ -156,7 +158,8 @@
         "POLYPHONY_PRODUCTION_ZONE",
         "POLYPHONY_SITE_NAME",
         "POLYPHONY_STAGING_HOST",
-        "POLYPHONY_STAGING_ZONE"
+        "POLYPHONY_STAGING_ZONE",
+        "TF_VAR_tonic_publish_keys"
       ]
     },
     "drift": {

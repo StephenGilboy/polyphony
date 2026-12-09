@@ -248,5 +248,5 @@ test("security: the real adapter writes the seed on stdin, never in argv, and cr
   assert.deepEqual(body.reviewers, [{ type: "User", id: 4242 }]);
   assert.equal(body.prevent_self_review, true);
   assert.deepEqual(body.deployment_branch_policy, { protected_branches: false, custom_branch_policies: true });
-  assert.ok(calls.some((c) => c.args.includes(`repos/${CS}/environments/production/deployment-branch-policies`) && JSON.parse(c.input).name === "main"));
+  assert.ok(calls.some((c) => c.args.includes("POST") && c.args.includes(`repos/${CS}/environments/production/deployment-branch-policies`) && JSON.parse(c.input).name === "main"));
 });

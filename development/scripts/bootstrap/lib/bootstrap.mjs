@@ -8,8 +8,10 @@
 // Secrets go to GitHub on stdin and are shown only through show(), once.
 // Each deployed environment's Subject pepper (INFRA-0006, D-206) is made
 // here once, never shown, and the Owner SubjectId derived from it (D-207).
+// Tonic's publish key pairs and KV tokens (TON-0003, D-231) are made here
+// and written straight into the content source, named only in the config.
 import { spawnSync } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { generateKeyPairSync, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createInterface } from "node:readline/promises";
 import { dirname, join, resolve } from "node:path";
@@ -238,6 +240,203 @@ export async function writeSubjectPeppers({ gh, prepared, log }) {
   return changed;
 }
 
+// ------------------------------------- Tonic's publish keys (TON-0003, D-231)
+
+/** The environments that publish a Profile, each with its own key pair and KV token. */
+export const TONIC_ENVIRONMENTS = ["staging", "production"];
+// Polyphony's environments that plan each root, so get its public key set.
+const TONIC_ROOT_ENVIRONMENTS = { staging: ["staging"], production: ["production-plan", "production"] };
+const TONIC = {
+  seed: "TONIC_PUBLISH_PRIVATE_KEY",
+  kid: "TONIC_PUBLISH_KID",
+  set: "TONIC_PUBLISH_VERIFYING_KEYS",
+  stagingSet: "TONIC_STAGING_VERIFYING_KEYS",
+  token: "CLOUDFLARE_KV_TOKEN",
+  account: "CLOUDFLARE_ACCOUNT_ID",
+  tfVar: "TF_VAR_tonic_publish_keys",
+};
+const CONTENT_SOURCE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9._-]{1,100}$/;
+const tonicToken = (env) => `polyphony-tonic-publish-${env}`;
+
+/** The KV tokens the Tonic step mints, one per environment, each with an expiry (D-232). */
+export function tonicTokenSpecs() {
+  return Object.fromEntries(TONIC_ENVIRONMENTS.map((env) => [tonicToken(env), { env, permissions: [{ name: "Workers KV Storage Write", scope: "account" }], expiresInDays: EXPIRES_IN_DAYS }]));
+}
+
+/** What --rotate asks of the Tonic step for env: { key, token }. */
+function tonicRotation(rotate, env) {
+  const both = rotate.includes(`tonic-publish:${env}`);
+  return { key: both || rotate.includes(`tonic-publish-key:${env}`), token: both || rotate.includes(tonicToken(env)) };
+}
+
+/** The config and --rotate names the Tonic step refuses, before anything changes. */
+export function tonicConfigFindings(config = {}, rotate = []) {
+  const problems = [];
+  const cs = config?.content_source;
+  if (cs !== undefined && !(typeof cs === "string" && CONTENT_SOURCE.test(cs))) problems.push("content_source must be the content source's owner/name, as GitHub spells it");
+  for (const r of rotate) {
+    const m = /^(?:tonic-publish|tonic-publish-key):(.*)$/.exec(r) ?? /^polyphony-tonic-publish-(.*)$/.exec(r);
+    if (!m) continue;
+    if (!TONIC_ENVIRONMENTS.includes(m[1])) problems.push(`--rotate ${r} is refused: Tonic's publish keys and tokens exist for ${TONIC_ENVIRONMENTS.join(" and ")} only`);
+    else if (cs === undefined) problems.push(`--rotate ${r} needs content_source in the config (D-231)`);
+  }
+  return problems;
+}
+
+function nextKid(env, kid) {
+  const n = Number(new RegExp(`^tonic-${env}-(\\d+)$`).exec(kid ?? "")?.[1] ?? 0);
+  return `tonic-${env}-${n + 1}`;
+}
+
+/**
+ * One environment's key step (pure): { action: "keep" | "make" | "rotate" |
+ * "converge", kid? } or { refuse }. kid: the content source's kid when its
+ * kid and public set are both there, else null. copiesAgree: every copy of
+ * the public set holds exactly the content source's current key. A rotation
+ * that stopped part-way converges on the new pair instead of making another.
+ */
+export function planTonicKey({ env, hasSeed, kid, copiesAgree, rotate = false }) {
+  if (hasSeed !== (kid !== null)) {
+    const state = hasSeed ? "a private key but no kid or public set" : "a kid and public set but no private key";
+    if (rotate) return { action: "make", kid: nextKid(env, kid) };
+    return { refuse: `${env} is half-made (${state}); nothing was changed. If it has never published, remake it with --rotate tonic-publish-key:${env}` };
+  }
+  if (!hasSeed) return { action: "make", kid: nextKid(env, null) };
+  if (!copiesAgree) return { action: "converge" };
+  if (rotate) return { action: "rotate", kid: nextKid(env, kid) };
+  return { action: "keep" };
+}
+
+function newPublishKey(kid) {
+  const { privateKey } = generateKeyPairSync("ed25519");
+  const jwk = privateKey.export({ format: "jwk" });
+  return { seed: jwk.d, publicJwk: { kty: "OKP", crv: "Ed25519", kid, x: jwk.x } };
+}
+
+const setText = (keys) => JSON.stringify({ keys });
+function readSet(text) {
+  try {
+    const keys = JSON.parse(text ?? "")?.keys;
+    return Array.isArray(keys) ? keys : null;
+  } catch {
+    return null;
+  }
+}
+const sameSet = (text, keys) => {
+  const have = readSet(text);
+  return have !== null && JSON.stringify(have) === JSON.stringify(keys);
+};
+
+async function varOf(repo, env, name) {
+  if (repo.environmentExists && !(await repo.environmentExists(env))) return undefined;
+  return (await repo.variableNames(env)).includes(name) ? await repo.variableGet(env, name) : undefined;
+}
+
+/**
+ * The Tonic step (D-231, D-232): for staging and production, the publish
+ * key pair and KV token in the content source's environments, and the
+ * public set in every copy: the content source's own (with the previous key
+ * beside a new one, so --rotate-key can check what it re-signs), Polyphony's
+ * TF_VAR_tonic_publish_keys (the new key only), and for staging, the
+ * content source's production copy. Checks it can write both repos before
+ * the first write. Prints key ids only. Returns the number of changes.
+ * gh: Polyphony's adapter; source: the content source's (realGh); cf: Cloudflare's.
+ */
+export async function runTonicPublish({ gh, source, cf, log, inputs, rotate = [], makeKey = newPublishKey }) {
+  for (const [who, repo] of [["Polyphony", gh], ["the content source", source]]) {
+    if (!(await repo.canAdmin())) throw new Error(`Tonic publish: can't write ${who}'s environments (admin is needed); nothing was changed`);
+  }
+  const plans = {};
+  const problems = [];
+  for (const env of TONIC_ENVIRONMENTS) {
+    const exists = source.environmentExists ? await source.environmentExists(env) : true;
+    const hasSeed = exists && (await source.secretNames(env)).includes(TONIC.seed);
+    const hasToken = exists && (await source.secretNames(env)).includes(TONIC.token);
+    const kidVar = await varOf(source, env, TONIC.kid);
+    const setVar = await varOf(source, env, TONIC.set);
+    const kid = kidVar && setVar ? kidVar : null;
+    const current = kid ? readSet(setVar)?.find((k) => k.kid === kid) : undefined;
+    if (hasSeed && kid && !current) {
+      problems.push(`${env}: the content source's ${TONIC.set} doesn't hold ${kid}; nothing was changed; remake it with --rotate tonic-publish-key:${env}`);
+      continue;
+    }
+    let copiesAgree = true;
+    if (current) {
+      for (const pe of TONIC_ROOT_ENVIRONMENTS[env]) if (!sameSet(await varOf(gh, pe, TONIC.tfVar), [current])) copiesAgree = false;
+      if (env === "staging" && !sameSet(await varOf(source, "production", TONIC.stagingSet), [current])) copiesAgree = false;
+    }
+    const want = tonicRotation(rotate, env);
+    const p = planTonicKey({ env, hasSeed, kid, copiesAgree, rotate: want.key });
+    if (p.refuse) problems.push(p.refuse);
+    else plans[env] = { ...p, current, setVar, hasToken, rotateToken: want.token, hasAccount: (await varOf(source, env, TONIC.account)) !== undefined };
+  }
+  if (problems.length) throw new Error(`Tonic publish: ${problems.join("; ")}`);
+
+  await source.ensureEnvironment("staging", { reviewer: false });
+  await source.ensureEnvironment("production", { reviewer: true });
+  let changed = 0;
+  for (const env of TONIC_ENVIRONMENTS) {
+    const p = plans[env];
+    let key = p.current;
+    if (p.action === "make" || p.action === "rotate") {
+      const made = makeKey(p.kid);
+      // The seed first: if a later write fails, a re-run sees the copies disagree and converges.
+      await source.setSecret(env, TONIC.seed, made.seed);
+      changed++;
+      key = made.publicJwk;
+      const own = p.action === "rotate" && p.current ? [key, p.current] : [key];
+      const copies = [
+        [source, env, TONIC.kid, key.kid, "content source"],
+        [source, env, TONIC.set, setText(own), "content source"],
+      ];
+      changed += await writeCopies(env, key.kid, copies, [...tfCopies(gh, env, key), ...stagingCopy(source, env, key)]);
+      log(`${env}: Tonic publish key ${key.kid} ${p.action === "make" ? "made" : `made, replacing ${p.current?.kid}; now run --rotate-key in the content source's ${env} workflow, then deploy (D-232)`}; the private key went straight to the content source and is never shown`);
+    } else if (p.action === "converge") {
+      changed += await writeCopies(env, key.kid, [], [...tfCopies(gh, env, key), ...stagingCopy(source, env, key)]);
+      log(`${env}: Tonic publish key ${key.kid} kept; its public set's copies brought up to date`);
+    } else log(`${env}: Tonic publish key ${key.kid} kept`);
+    if (!p.hasAccount) {
+      await source.setVariable(env, TONIC.account, inputs.accountId);
+      changed++;
+    }
+    const name = tonicToken(env);
+    if (!p.hasToken || p.rotateToken) {
+      const spec = tonicTokenSpecs()[name];
+      const existing = await cf.findToken(name);
+      const value = existing ? await cf.rollToken(existing.id) : (await cf.createToken({ name, permissions: spec.permissions, expiresInDays: spec.expiresInDays })).value;
+      await source.setSecret(env, TONIC.token, value);
+      changed++;
+      log(`${env}: KV token ${name} ${existing ? "rolled" : "made"} (${spec.expiresInDays} days) and written to the content source`);
+    } else log(`${env}: KV token ${name} kept`);
+  }
+  return changed;
+}
+
+function tfCopies(gh, env, key) {
+  return TONIC_ROOT_ENVIRONMENTS[env].map((pe) => [gh, pe, TONIC.tfVar, setText([key]), "Polyphony"]);
+}
+
+function stagingCopy(source, env, key) {
+  return env === "staging" ? [[source, "production", TONIC.stagingSet, setText([key]), "content source"]] : [];
+}
+
+/** Writes each copy in order; on a failure, names every copy still stale. */
+async function writeCopies(env, kid, first, rest) {
+  const all = [...first, ...rest];
+  let n = 0;
+  for (let i = 0; i < all.length; i++) {
+    const [repo, e, name, value] = all[i];
+    try {
+      await repo.setVariable(e, name, value);
+      n++;
+    } catch {
+      const stale = all.slice(i).map(([, se, sn, , who]) => `${who} ${se} ${sn}`).join(", ");
+      throw new Error(`Tonic publish: ${env}: ${kid}'s copies are stale: ${stale}; run the same --rotate again to converge (the new key is kept)`);
+    }
+  }
+  return n;
+}
+
 /** The names a minimal build environment keeps: no token, no GitHub or bootstrap name, no target override. */
 export function buildEnv(env) {
   const out = {};
@@ -281,11 +480,14 @@ export function makeDeriver({ repo = REPO, env = process.env, run = spawnSync } 
  * Stephen typed; inputs:
  * { accountId, zoneId, endpoint, owner, agent, config: { variables: { env: {..} | repo: {..} }, secrets: { env: {..} } } }.
  */
-export async function runBootstrap({ gh, cf, state, show, derive, confirm, randomPepper, log = console.log, inputs, rotate = [] }) {
+export async function runBootstrap({ gh, cf, state, show, derive, confirm, randomPepper, source, log = console.log, inputs, rotate = [] }) {
   let changed = 0;
   // The Subject pepper's config rules, before anything changes (INFRA-0006).
   const sc = subjectConfigFindings(inputs.config, rotate);
   if (sc.problems.length) throw new Error(`config: ${sc.problems.join("; ")}`);
+  // Tonic's content source and --rotate names (TON-0003), before anything changes.
+  const tc = tonicConfigFindings(inputs.config, rotate);
+  if (tc.length) throw new Error(`config: ${tc.join("; ")}`);
   for (const n of sc.notes) log(n);
   const driftState = await gh.workflowState("drift.yml");
   if (driftState !== "active") throw new Error(`drift.yml is ${driftState}; enable it first (D-172: a disabled drift check can't report itself)`);
@@ -373,6 +575,10 @@ export async function runBootstrap({ gh, cf, state, show, derive, confirm, rando
   // Each deployed environment's Subject pepper, Owner email and Owner SubjectId (D-206).
   changed += await writeSubjectPeppers({ gh, prepared: peppers, log });
 
+  // Tonic's publish key pairs and KV tokens, into the content source (D-231).
+  if (inputs.config?.content_source) changed += await runTonicPublish({ gh, source, cf, log, inputs: { accountId: inputs.accountId }, rotate });
+  else log("content source: not in the config; Tonic's publish keys and KV tokens were not made (D-231)");
+
   // Production's Owner TOTP secret and backup codes: random, shown once (D-170).
   if (!have.production.has("POLYPHONY_OWNER_TOTP_SECRET") || rotate.includes("owner-totp")) {
     const secret = randomTotpSecret();
@@ -401,7 +607,7 @@ const MAX_PAGES = 100;
  * The real GitHub adapter, through `gh` (Stephen's admin login). run(args,
  * input) -> { status, out } is ghCli; the tests pass a fake.
  */
-export function realGh({ repo, agent, agentToken, run = ghCli }) {
+export function realGh({ repo, agent, agentToken, owner, run = ghCli }) {
   const ghJson = (args) => {
     const r = run(args);
     if (r.status !== 0) throw new Error(`gh ${args.slice(0, 3).join(" ")} failed`);
@@ -491,6 +697,22 @@ export function realGh({ repo, agent, agentToken, run = ghCli }) {
       const r = run(["variable", "set", name, "--repo", repo, ...(env ? ["--env", env] : []), "--body", value]);
       if (r.status !== 0) throw new Error(`gh variable set ${name} failed`);
     },
+    // TON-0003: whether this login can write the repo's environments, and
+    // an environment made main-only, with the owner as its one required
+    // reviewer and prevent self-review on when asked (the content source's).
+    canAdmin: async () => ghJson(["api", `repos/${repo}`])?.permissions?.admin === true,
+    ensureEnvironment: async (env, { reviewer }) => {
+      const id = reviewer ? ghJson(["api", `users/${owner}`])?.id : undefined;
+      if (reviewer && !Number.isInteger(id)) throw new Error("couldn't read the owner's GitHub id");
+      const body = { reviewers: reviewer ? [{ type: "User", id }] : [], prevent_self_review: reviewer, deployment_branch_policy: { protected_branches: false, custom_branch_policies: true } };
+      const put = run(["api", "--method", "PUT", `repos/${repo}/environments/${env}`, "--input", "-"], JSON.stringify(body));
+      if (put.status !== 0) throw new Error(`gh api PUT environments/${env} failed`);
+      const policies = ghJson(["api", `repos/${repo}/environments/${env}/deployment-branch-policies`])?.branch_policies ?? [];
+      if (!policies.some((p) => p.name === "main")) {
+        const r = run(["api", "--method", "POST", `repos/${repo}/environments/${env}/deployment-branch-policies`, "--input", "-"], JSON.stringify({ name: "main", type: "branch" }));
+        if (r.status !== 0) throw new Error(`gh api POST deployment-branch-policies for ${env} failed`);
+      }
+    },
   };
 }
 
@@ -541,6 +763,7 @@ function dryRun() {
     "write each environment's secrets and variables (names in settings.json); keep any already there",
     "make staging's and production's Subject pepper once each (32 random bytes; never shown), store the Owner email in its normalised form, and set POLYPHONY_OWNER_SUBJECT_ID from them with cargo's subject-id (D-206, D-207); keep both on a re-run",
     "generate production TOTP secret and backup codes once; show them once",
+    "with content_source in the config: make staging's and production's Tonic publish key pair and KV token once each (never shown), write them into the content source's environments, and the public key sets into TF_VAR_tonic_publish_keys and the content source; key ids only are printed (D-231)",
     "show staging's read-only state credential and passphrase once (FU-151)",
   ];
   for (const l of lines) console.log(l);
@@ -563,7 +786,9 @@ async function main(argv) {
   const config = configFile ? JSON.parse(readFileSync(configFile, "utf8")) : { variables: {}, secrets: {} };
   const endpoint = `https://${e.BOOTSTRAP_ACCOUNT_ID}.r2.cloudflarestorage.com`;
   const cf = realCf({ token: e.BOOTSTRAP_CF_TOKEN, accountId: e.BOOTSTRAP_ACCOUNT_ID, zoneId: e.BOOTSTRAP_ZONE_ID });
-  const gh = realGh({ repo: e.GITHUB_REPOSITORY, agent: e.POLYPHONY_AGENT_LOGIN, agentToken: e.BOOTSTRAP_AGENT_TOKEN });
+  const gh = realGh({ repo: e.GITHUB_REPOSITORY, agent: e.POLYPHONY_AGENT_LOGIN, agentToken: e.BOOTSTRAP_AGENT_TOKEN, owner: e.POLYPHONY_REPO_OWNER });
+  // The content source is named only in the local config (D-231).
+  const source = config.content_source ? realGh({ repo: config.content_source, owner: e.POLYPHONY_REPO_OWNER }) : null;
   const state = () => stateBootstrap({ api: cf, s3: r2Client({ endpoint }), accountId: e.BOOTSTRAP_ACCOUNT_ID, log: console.log });
   const show = (text) => console.log(`\n----- shown once -----\n${text}\n----------------------\n`);
   const confirm = async (prompt) => {
@@ -574,7 +799,7 @@ async function main(argv) {
       rl.close();
     }
   };
-  await runBootstrap({ gh, cf, state, show, derive: makeDeriver(), confirm, inputs: { accountId: e.BOOTSTRAP_ACCOUNT_ID, zoneId: e.BOOTSTRAP_ZONE_ID, endpoint, owner: e.POLYPHONY_REPO_OWNER, agent: e.POLYPHONY_AGENT_LOGIN ?? "", config }, rotate });
+  await runBootstrap({ gh, cf, state, show, derive: makeDeriver(), confirm, source, inputs: { accountId: e.BOOTSTRAP_ACCOUNT_ID, zoneId: e.BOOTSTRAP_ZONE_ID, endpoint, owner: e.POLYPHONY_REPO_OWNER, agent: e.POLYPHONY_AGENT_LOGIN ?? "", config }, rotate });
   return 0;
 }
 
