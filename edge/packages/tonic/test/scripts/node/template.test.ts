@@ -58,7 +58,8 @@ describe("the content source template", () => {
       expect(String((polyphony?.with as Yaml).ref)).toMatch(/^[0-9a-f]{40}$/);
       for (const s of j.steps) {
         if (s.uses !== undefined) expect(s.uses).toMatch(/^[a-z-]+\/[a-z-]+@[0-9a-f]{40}$/);
-        if (s.uses?.startsWith("actions/checkout@")) expect((s.with as Yaml)["persist-credentials"]).toBe(false);
+        // The strict reader gives every scalar as a string.
+        if (s.uses?.startsWith("actions/checkout@")) expect(String((s.with as Yaml)["persist-credentials"])).toBe("false");
         const withSecrets = JSON.stringify(s).match(SECRET) !== null;
         if (withSecrets) expect(s.run ?? "", `${name}: ${s.name}`).toMatch(/publish-profile\.ts/);
       }
@@ -87,7 +88,7 @@ describe("the content source template", () => {
     for (const j of [staging, production]) {
       const c = j?.concurrency as Yaml;
       expect(String(c.group)).toMatch(/tonic-publish-(staging|production)/);
-      expect(c["cancel-in-progress"]).toBe(false);
+      expect(String(c["cancel-in-progress"])).toBe("false");
       expect(j?.steps.some((s) => /--env (staging|production)/.test(s.run ?? "") || /--env "\$TONIC_ENV"/.test(s.run ?? ""))).toBe(true);
     }
     const inputs = ((doc.on as Yaml).workflow_dispatch as Yaml).inputs as Yaml;
