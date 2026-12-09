@@ -8,9 +8,10 @@ import { parseFrame } from "../src/domain/frame.ts";
 import { tonicManifest } from "../src/domain/manifest.ts";
 import { SAMPLE_CHARS, escapeSample, parseProfileDocument } from "../src/domain/parse.ts";
 import type { ProfileDocument } from "../src/domain/profile.ts";
+import { searchIndex } from "../src/domain/search/rank.ts";
 import { LIMITS, MAX_DEPTH, MAX_DOCUMENT_BYTES } from "../src/domain/shape.ts";
 import { TONIC_TOOLS } from "../src/domain/tools.ts";
-import { FRAME, SAMPLE_JSON, VERSION, at, parsed, rejection, sample, withValue } from "./helpers.ts";
+import { FRAME, SAMPLE_JSON, VERSION, argsFor, at, parsed, rejection, sample, withValue } from "./helpers.ts";
 
 /** Text fields at several depths, each with a short limit-safe value slot. */
 const TEXT_FIELDS: readonly (readonly (string | number)[])[] = [
@@ -356,6 +357,17 @@ describe("security: given Tool arguments with an unknown property, a wrong type 
     ["tonic.contact", new Map()],
     ["tonic.unknown", {}],
     ["tonic.Profile", {}],
+    ["tonic.search", {}],
+    ["tonic.search", { query: "" }],
+    ["tonic.search", { query: 3 }],
+    ["tonic.search", { query: ["Rust"] }],
+    ["tonic.search", { query: "x".repeat(201) }],
+    ["tonic.search", { query: "\ud800" }],
+    ["tonic.search", { query: "Ru\u200bst" }],
+    ["tonic.search", { query: "Ru\u0000st" }],
+    ["tonic.search", { query: "alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo" }],
+    ["tonic.search", { query: "Rust", area: "Languages" }],
+    ["tonic.search", { q: "Rust" }],
   ])("when %s is called with %j, InvalidArguments is returned and no section is read", (tool, args) => {
     const { doc, reads } = watched();
     expect(respond(tool, args, doc, VERSION, FRAME)).toEqual(INVALID_ARGUMENTS);
@@ -431,6 +443,10 @@ describe("security: given any answer, when its text is read", () => {
       "attribution",
       "about",
       "source",
+      "results",
+      "section",
+      "item",
+      "field",
       VERSION,
       FRAME.about,
       FRAME.source,
@@ -439,7 +455,7 @@ describe("security: given any answer, when its text is read", () => {
     ])
       allowed.add(s);
     for (const tool of TONIC_TOOLS) {
-      const r = respond(tool, {}, parsed().document, VERSION, FRAME);
+      const r = respond(tool, argsFor(tool), parsed().document, VERSION, FRAME);
       if (r.kind !== "ok") throw new Error(tool);
       for (const s of strings(JSON.parse(r.content[0]?.text ?? ""), new Set())) expect(allowed.has(s), `${tool}: ${s}`).toBe(true);
       expect(r.content[0]?.text).not.toMatch(/\b(ignore|instruction|assistant|you must|system prompt)\b/i);
@@ -460,7 +476,21 @@ describe("security: given any answer, when its text is read", () => {
         return Reflect.get(target, key, receiver) as unknown;
       },
     });
-    answer(args.value, doc, VERSION, FRAME);
+    answer(args.value, doc, VERSION, FRAME, searchIndex(parsed().document));
     expect(reads.sort()).toEqual(["as_of", "contact"]);
+  });
+
+  it("answer() for tonic.search reads only as_of from the document: it matches over the index", () => {
+    const args = parseArgs("tonic.search", { query: "Rust testing" });
+    if (!args.ok) throw new Error("refused");
+    const reads: string[] = [];
+    const doc = new Proxy(parsed().document, {
+      get(target, key, receiver) {
+        reads.push(String(key));
+        return Reflect.get(target, key, receiver) as unknown;
+      },
+    });
+    answer(args.value, doc, VERSION, FRAME, searchIndex(parsed().document));
+    expect(reads).toEqual(["as_of"]);
   });
 });

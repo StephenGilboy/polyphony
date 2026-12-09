@@ -7,7 +7,10 @@
 import type { ToolResult } from "@polyphony/counterpoint";
 import { type Args, parseArgs } from "./args.ts";
 import type { TonicFrame } from "./frame.ts";
-import type { ProfileDocument, ProfileVersion, Role, SkillGroup, Source, Sourced } from "./profile.ts";
+import { newestFirst } from "./order.ts";
+import type { ProfileDocument, ProfileVersion, Project, ReviewFinding, Role, SkillGroup, Source, Sourced } from "./profile.ts";
+import { type SearchIndex, type SearchTarget, rank, searchIndex } from "./search/rank.ts";
+import { words } from "./search/tokenise.ts";
 
 export const INVALID_ARGUMENTS: ToolResult = { kind: "err", code: "invalid_arguments", message: "invalid arguments" };
 
@@ -40,25 +43,6 @@ function sourced(item: Sourced, owner: string): unknown {
   return { text: item.text, sources: sources(item.sources, owner) };
 }
 
-function compare(a: string, b: string): number {
-  return a < b ? -1 : a > b ? 1 : 0;
-}
-
-/** Newest first: ongoing roles first, then by end, then by start, ties in document order. */
-function newestFirst(roles: readonly Role[]): Role[] {
-  const ongoing = (r: Role): boolean => r.end === undefined;
-  return roles
-    .map((role, i) => ({ role, i }))
-    .sort((a, b) => {
-      if (ongoing(a.role) !== ongoing(b.role)) return ongoing(a.role) ? -1 : 1;
-      const end = compare(b.role.end ?? "", a.role.end ?? "");
-      if (end !== 0) return end;
-      const start = compare(b.role.start, a.role.start);
-      return start !== 0 ? start : a.i - b.i;
-    })
-    .map(({ role }) => role);
-}
-
 function endedBefore(role: Role, year: number): boolean {
   return role.end !== undefined && Number(role.end.slice(0, 4)) < year;
 }
@@ -80,7 +64,31 @@ function group(g: SkillGroup, owner: string): unknown {
   return { area: g.area, items: g.items, sources: sources(g.sources, owner) };
 }
 
-function section(args: Args, doc: ProfileDocument, owner: string): readonly [string, unknown] {
+function project(p: Project, owner: string): unknown {
+  return { name: p.name, summary: p.summary, links: p.links, skills: p.skills, sources: sources(p.sources, owner) };
+}
+
+function finding(f: ReviewFinding, owner: string): unknown {
+  return { statement: f.statement, area: f.area, sources: sources(f.sources, owner) };
+}
+
+/** A search result's item, exactly as its section's Tool renders it; a profile field as {field, text, sources}. */
+function target(t: SearchTarget, owner: string): unknown {
+  switch (t.section) {
+    case "profile":
+      return { field: t.field, ...(sourced(t.value, owner) as object) };
+    case "roles":
+      return role(t.value, owner);
+    case "skills":
+      return group(t.value, owner);
+    case "projects":
+      return project(t.value, owner);
+    case "review_findings":
+      return finding(t.value, owner);
+  }
+}
+
+function section(args: Args, doc: ProfileDocument, index: SearchIndex, owner: string): readonly [string, unknown] {
   switch (args.tool) {
     case "tonic.profile": {
       const p = doc.person;
@@ -107,29 +115,34 @@ function section(args: Args, doc: ProfileDocument, owner: string): readonly [str
       return ["skills", groups.map((g) => group(g, owner))];
     }
     case "tonic.projects":
-      return [
-        "projects",
-        doc.projects.map((p) => ({ name: p.name, summary: p.summary, links: p.links, skills: p.skills, sources: sources(p.sources, owner) })),
-      ];
+      return ["projects", doc.projects.map((p) => project(p, owner))];
     case "tonic.review_findings":
-      return [
-        "review_findings",
-        doc.review_findings.map((f) => ({ statement: f.statement, area: f.area, sources: sources(f.sources, owner) })),
-      ];
+      return ["review_findings", doc.review_findings.map((f) => finding(f, owner))];
     case "tonic.contact":
       return ["contact", doc.contact];
+    case "tonic.search":
+      // The query itself is never in the answer: only the items it matched.
+      return ["results", rank(index, words(args.query)).map((e) => ({ section: e.section, item: target(e.target, owner) }))];
   }
 }
 
-/** The answer to a call whose arguments parsed. */
-export function answer(args: Args, doc: ProfileDocument, version: ProfileVersion, frame: TonicFrame): ToolResult {
-  const [name, value] = section(args, doc, frame.owner);
+/**
+ * The answer to a call whose arguments parsed. `index` is searchIndex(doc),
+ * built once per version by the caller (the Worker's store keeps it next to
+ * the document); only tonic.search reads it.
+ */
+export function answer(args: Args, doc: ProfileDocument, version: ProfileVersion, frame: TonicFrame, index: SearchIndex): ToolResult {
+  const [name, value] = section(args, doc, index, frame.owner);
   const body = { [name]: value, version, as_of: doc.as_of, about: frame.about, source: frame.source };
   return { kind: "ok", content: [{ type: "text", text: JSON.stringify(body) }] };
 }
 
-/** parseArgs, then answer: invalid_arguments before any section is read. */
+/**
+ * parseArgs, then answer: invalid_arguments before any section is read. A
+ * convenience for tests: it builds the search index itself, on every call.
+ * The Worker never calls it; it passes its store's index to answer.
+ */
 export function respond(tool: string, args: unknown, doc: ProfileDocument, version: ProfileVersion, frame: TonicFrame): ToolResult {
   const parsed = parseArgs(tool, args);
-  return parsed.ok ? answer(parsed.value, doc, version, frame) : INVALID_ARGUMENTS;
+  return parsed.ok ? answer(parsed.value, doc, version, frame, parsed.value.tool === "tonic.search" ? searchIndex(doc) : []) : INVALID_ARGUMENTS;
 }

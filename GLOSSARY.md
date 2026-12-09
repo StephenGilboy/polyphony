@@ -112,11 +112,14 @@ Tonic's words (D-31, D-48 to D-51, TON-0001).
 | **Profile document** | `ProfileDocument`, `parseProfileDocument` | What the Owner has chosen to publish about their work: person, roles, skills, projects, review findings and contact links. Closed at every depth, plain text and https links only, no email address or phone number anywhere (D-49, D-51). Every item names its Sources. |
 | **Profile version** | `ProfileVersion` | base64url SHA-256 of a Profile document's canonical bytes (keys sorted, no white space). Every answer names the version it came from. |
 | **Profile section** | `tonic.profile` ... `tonic.contact` | One part of the Profile document as one Tool answers it: profile, work history, skills, projects, review findings or contact. |
+| **Search result** | `tonic.search`, `searchIndex`, `rank` | One row of a `tonic.search` answer: `{section, item}`, an item that holds at least one of the query's words, rendered exactly as its section's Tool renders it (a profile field as `{field, text, sources}`). Plain word matching: folded case and accents, whole words, 30 fixed function words ignored, at most 10, most words matched first (TON-0004). |
 | **Source** | `Source` | Where an item comes from (D-50): a public link, an agent review of the Owner's private work (what kind of work and the month, no link), or the Owner's statement. A role, project or skill group needs a public one. |
 | **Owner's statement** | `Source` `owner` | A Source that is only the Owner's word. Answers attribute it as "{owner}'s own statement", the name from config (D-104). |
 | **Review finding** | `ReviewFinding` | Something agent reviews of the Owner's private work found, with only agent-review Sources. Answers attribute each as "agent reviews of {owner}'s private work have demonstrated this". |
 | **Content source** | | Where the Owner keeps and reviews the Profile document before publishing it (D-48); never read by the Worker. |
 | **Publish** | | The Owner's command that checks a reviewed Profile document, signs it and makes it the current Profile version (TON-0003). |
+| **Current pointer** | `profile/current`, `parsePointer`, `pointerSigningInput` | Which Profile version Tonic serves: `{environment, version, kid, signature}`, signed with a Publish key over its own label, the environment and the version, so it can't stand in for a version's signature or serve another environment (D-48, TON-0002). |
+| **Publish key** | `PUBLISH_VERIFYING_KEYS`, `versionSigningInput` | The Ed25519 key the Owner signs Profile versions and the Current pointer with (TON-0003). Tonic holds only the verifying keys, from config; it never verifies claims with them, and anything not signed by one is never served. |
 
 ## Ranking
 

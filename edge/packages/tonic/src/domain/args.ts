@@ -2,6 +2,7 @@
 // schema in manifest.ts describes them, checked before any section is read.
 // Not an access decision (D-24). `args` is the already-parsed arguments
 // object; TON-0002's shell gets it from the template's `argsObject`.
+import { queryRule } from "./search/tokenise.ts";
 import { TONIC_TOOLS, type TonicTool } from "./tools.ts";
 
 export const MIN_SINCE_YEAR = 1900;
@@ -11,7 +12,8 @@ export const MAX_AREA = 60;
 export type Args =
   | { readonly tool: "tonic.work_history"; readonly since_year?: number }
   | { readonly tool: "tonic.skills"; readonly area?: string }
-  | { readonly tool: Exclude<TonicTool, "tonic.work_history" | "tonic.skills"> };
+  | { readonly tool: "tonic.search"; readonly query: string }
+  | { readonly tool: Exclude<TonicTool, "tonic.work_history" | "tonic.skills" | "tonic.search"> };
 
 export type ParsedArgs<A> = { readonly ok: true; readonly value: A } | { readonly ok: false };
 
@@ -43,6 +45,13 @@ export function parseArgs(tool: string, args: unknown): ParsedArgs<Args> {
     const area = obj["area"];
     if (keys.length === 1 && keys[0] === "area" && typeof area === "string" && area.isWellFormed() && [...area].length <= MAX_AREA) {
       return { ok: true, value: { tool, area } };
+    }
+    return { ok: false };
+  }
+  if (tool === "tonic.search") {
+    const query = obj["query"];
+    if (keys.length === 1 && keys[0] === "query" && typeof query === "string" && queryRule(query) === null) {
+      return { ok: true, value: { tool, query } };
     }
     return { ok: false };
   }
