@@ -1,0 +1,20 @@
+{
+  "name": "@polyphony/motif-tonic",
+  "version": "0.0.0",
+  "private": true,
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "test": "vitest run",
+    "gen": "node scripts/gen-schema.ts",
+    "gen:check": "node scripts/gen-schema.ts --check"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "1.10.3",
+    "@polyphony/counterpoint": "workspace:*",
+    "@types/node": "26.6.11",
+    "vitest": "5.1.2",
+    "wrangler": "4.171.0"
+  }
+}
