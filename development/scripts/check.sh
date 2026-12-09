@@ -605,17 +605,59 @@ suite_units() {
 }
 
 # The units the suites step must have results for, computed apart from the
-# list handed to the lanes: every suite file, gate.test.sh by scenario.
+# list handed to the lanes: every suite file, gate.test.sh by scenario, each
+# as "lane <unit>" or "alone <unit>" so the same part can be taken of it.
 suites_expected() {
-    local t rel list sc
+    local t rel list kind sc
     for t in "$SUITES_DIR"/*/*.test.sh; do
         [[ -f "$t" ]] || continue
         rel="${t#"$SUITES_DIR"/}"
         if [[ "$rel" == gate/gate.test.sh ]]; then
             list="$(GATE_IN_SUITES=1 "$t" --list)" || return 1
-            while read -r _ sc; do echo "$rel $sc"; done <<<"$list"
+            while read -r kind sc; do echo "$kind $rel $sc"; done <<<"$list"
+        elif contains "$rel" "${SUITES_ALONE[@]}"; then
+            echo "alone $rel"
         else
-            echo "$rel"
+            echo "lane $rel"
+        fi
+    done
+}
+
+# GATE_SUITES_PART (PLAT-0009): the part of the units this run of the
+# suites step owns, so CI can spread them over parallel jobs.
+#   unset or empty  every unit (a laptop, and any run that names no part)
+#   alone           only the units that run alone (CI's gate job: the
+#                   offline scenario needs the gate job's own offline record)
+#   <k>/<n>         only the lane units whose place in the lane list,
+#                   counted from 0, is k-1 modulo n (CI's suites jobs, k from
+#                   1 to n); no alone unit
+# The parts alone, 1/n, ..., n/n hold every unit exactly once; check.yml's
+# check job requires every one of those jobs to pass. Anything else fails.
+suites_part_ok() {
+    local p="${GATE_SUITES_PART:-}" k n
+    [[ -z "$p" || "$p" == alone ]] && return 0
+    if [[ "$p" =~ ^([1-9][0-9]{0,2})/([1-9][0-9]{0,2})$ ]]; then
+        k="${BASH_REMATCH[1]}" n="${BASH_REMATCH[2]}"
+        ((k <= n)) && return 0
+    fi
+    echo "GATE_SUITES_PART must be empty, alone or <k>/<n> with 1 <= k <= n <= 999: $p"
+    return 1
+}
+
+# suites_part <part>: reads "lane <unit>" / "alone <unit>" lines; prints
+# those the part (a GATE_SUITES_PART value suites_part_ok accepted) owns,
+# unchanged.
+suites_part() {
+    local p="$1" k=0 n=0 i=0 kind u
+    if [[ "$p" =~ ^([0-9]+)/([0-9]+)$ ]]; then k="${BASH_REMATCH[1]}" n="${BASH_REMATCH[2]}"; fi
+    while read -r kind u; do
+        if [[ -z "$p" ]]; then
+            echo "$kind $u"
+        elif [[ "$p" == alone ]]; then
+            if [[ "$kind" == alone ]]; then echo "$kind $u"; fi
+        elif [[ "$kind" == lane ]]; then
+            if ((i % n == k - 1)); then echo "$kind $u"; fi
+            i=$((i + 1))
         fi
     done
 }
@@ -646,7 +688,15 @@ step_suites() {
     source "$ROOT/development/scripts/lib/lanes.sh"
     timeout="${GATE_UNIT_TIMEOUT:-1200}"
     lanes_posint GATE_UNIT_TIMEOUT "$timeout" || return 1
+    suites_part_ok || return 1
+    # The part is this run's alone: the units (gate-test scenarios run
+    # check.sh's suites step on fixtures) must never inherit it.
+    local part="${GATE_SUITES_PART:-}"
+    unset GATE_SUITES_PART
     units="$(suite_units)" || { echo "could not list the suites' units"; return 1; }
+    units="$(suites_part "$part" <<<"$units")"
+    [[ -n "$units" ]] || { echo "part $part of the suites holds no units"; return 1; }
+    if [[ -n "$part" ]]; then echo "part $part of the units (GATE_SUITES_PART)"; fi
     while read -r kind u; do
         case "$kind" in
             lane) lane+=("$u") ;;
@@ -665,14 +715,21 @@ step_suites() {
     esac
     before="$(git status --porcelain --untracked-files=all)"
     echo "${#lane[@]} units in lanes, then ${#alone[@]} alone"
-    (lanes_run "$work" run_suite_unit "${lane[@]+"${lane[@]}"}") || bad=1
-    repo_unchanged "$before" "in lanes" || bad=1
+    if ((${#lane[@]} > 0)); then
+        (lanes_run "$work" run_suite_unit "${lane[@]}") || bad=1
+        repo_unchanged "$before" "in lanes" || bad=1
+    fi
     if ((${#alone[@]} > 0)); then
         echo "units that run alone, one at a time (limit $((timeout * 3))s each):"
         (GATE_LANES=1 GATE_UNIT_TIMEOUT=$((timeout * 3)) lanes_run "$work" run_suite_unit "${alone[@]}") || bad=1
         repo_unchanged "$before" "alone" || bad=1
     fi
-    expected="$(suites_expected)" || { echo "could not list the expected units"; bad=1; }
+    if expected="$(suites_expected)"; then
+        expected="$(suites_part "$part" <<<"$expected" | sed -E 's/^(lane|alone) //')"
+    else
+        echo "could not list the expected units"
+        bad=1
+    fi
     suites_verdict "$expected" "$work/rc" || bad=1
     rm -rf "$work"
     return "$bad"
