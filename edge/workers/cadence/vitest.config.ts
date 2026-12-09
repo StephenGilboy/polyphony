@@ -1,0 +1,95 @@
+// Cadence's tests (CAD-0002). Three Workers projects run Cadence under each
+// environment its wrangler.jsonc names, with test configuration only (the
+// testkit's claim keys, issuer and Access team; nothing committed in
+// wrangler.jsonc). Echo runs beside it as an auxiliary Worker built by
+// wrangler's own bundler for staging, so MOTIF_ECHO is a real service
+// binding to the real Echo; test/fixtures/motifs.js holds the misbehaving
+// Motifs (stale Contract, cross-named, reserved, hanging, throwing). A Node
+// project runs the production bundle and Wrangler's own reading of the
+// config.
+import { mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { cloudflareTest } from "@cloudflare/vitest-plugin";
+import { TEST_ACCESS_AUD, TEST_ACCESS_TEAM } from "@polyphony/testkit/access";
+import { TEST_ISSUER, TEST_KEY } from "@polyphony/testkit/claims";
+import { defineConfig } from "vitest/config";
+import { dryRunBundle } from "../../../development/scripts/edge/bundle.mjs";
+
+const cadence = import.meta.dirname;
+const edge = resolve(cadence, "..", "..");
+const echoOut = join(edge, "..", "target", "cadence-test", "echo");
+
+// The Contract version this build speaks: Counterpoint's crate version (CONTRACT_VERSION).
+const contract = /^version = "([0-9.]+)"$/m.exec(readFileSync(join(edge, "..", "crates", "counterpoint", "Cargo.toml"), "utf8"))?.[1] ?? "";
+const keys = JSON.stringify({ keys: [{ kty: "OKP", crv: "Ed25519", kid: TEST_KEY.kid, x: TEST_KEY.jwk.x }] });
+const signingKey = JSON.stringify({ ...TEST_KEY.jwk, kid: TEST_KEY.kid });
+
+function buildEcho(): void {
+  rmSync(echoOut, { recursive: true, force: true });
+  mkdirSync(echoOut, { recursive: true });
+  dryRunBundle(edge, join(edge, "workers", "motif-echo"), echoOut, "staging");
+}
+
+/** Echo and the test Motifs, named as each environment's service bindings name them. */
+function auxiliaries(env: "local" | "staging" | "production") {
+  return [
+    {
+      name: `polyphony-motif-echo-${env}`,
+      modulesRoot: join(echoOut, "out"),
+      modules: [
+        { type: "ESModule" as const, path: join(echoOut, "out", "index.js") },
+        ...readdirSync(join(echoOut, "out"))
+          .filter((f) => f.endsWith(".wasm"))
+          .map((f) => ({ type: "CompiledWasm" as const, path: join(echoOut, "out", f) })),
+      ],
+      compatibilityDate: "2026-12-01",
+      bindings: { POLYPHONY_ENVIRONMENT: env === "production" ? "staging" : env, CADENCE_ISSUER: TEST_ISSUER, CADENCE_VERIFYING_KEYS: keys },
+    },
+    {
+      name: "test-motifs",
+      modules: true,
+      scriptPath: join(cadence, "test", "fixtures", "motifs.js"),
+      compatibilityDate: "2026-12-01",
+      bindings: { CONTRACT: contract },
+    },
+  ];
+}
+
+function workers(name: string, environment: "staging" | "production" | undefined, include: string[]) {
+  const env = environment ?? "local";
+  const wrangler = environment === undefined ? { configPath: "./wrangler.jsonc" } : { configPath: "./wrangler.jsonc", environment };
+  const bindings = {
+    CADENCE_ISSUER: TEST_ISSUER,
+    CADENCE_VERIFYING_KEYS: keys,
+    CADENCE_SIGNING_KEY: signingKey,
+    ...(env === "staging" ? { ACCESS_TEAM_DOMAIN: TEST_ACCESS_TEAM, ACCESS_AUD: TEST_ACCESS_AUD } : {}),
+  };
+  const serviceBindings = {
+    TEST_STALE: { name: "test-motifs", entrypoint: "StaleMotif" },
+    TEST_CROSS: { name: "test-motifs", entrypoint: "CrossNamedMotif" },
+    TEST_RESERVED: { name: "test-motifs", entrypoint: "ReservedMotif" },
+    TEST_HANGING: { name: "test-motifs", entrypoint: "HangingMotif" },
+    TEST_THROWING: { name: "test-motifs", entrypoint: "ThrowingMotif" },
+    TEST_FAILING_MANIFEST: { name: "test-motifs", entrypoint: "FailingManifestMotif" },
+    TEST_RECORDING_ECHO: { name: "test-motifs", entrypoint: "RecordingEchoMotif" },
+    TEST_RECORDING_PRIVATE: { name: "test-motifs", entrypoint: "RecordingPrivateMotif" },
+    TEST_INSPECTING: { name: "test-motifs", entrypoint: "InspectingMotif" },
+  };
+  return {
+    plugins: [cloudflareTest({ wrangler, miniflare: { bindings, serviceBindings, workers: auxiliaries(env) } })],
+    test: { name, include },
+  };
+}
+
+buildEcho();
+
+export default defineConfig({
+  test: {
+    projects: [
+      workers("staging", "staging", ["test/*.test.ts"]),
+      workers("local", undefined, ["test/env/local.test.ts"]),
+      workers("production", "production", ["test/env/production.test.ts"]),
+      { test: { name: "node", include: ["test/node/*.test.ts"], pool: "forks", testTimeout: 180_000 } },
+    ],
+  },
+});

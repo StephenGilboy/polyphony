@@ -1,0 +1,48 @@
+// Cadence, the Gateway (CAD-0002). Routes only under env.staging and
+// env.production, from the route table, on the host the deploy fills in
+// (D-44, D-104); workers_dev and preview_urls false everywhere. Each Motif
+// is a service binding named MOTIF_<ID> (the checker requires the same
+// bindings in every environment; production's never resolves while Cadence
+// and Echo are staging-only, FU-380). CADENCE_ISSUER is Cadence's MCP URL,
+// and on staging the Access team and audience come from staging's state;
+// the guard fills each {{...}} at deploy. The claim keys are generated
+// secrets (development/scripts/deploy/secrets.json), never committed.
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "polyphony-cadence-local",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "vars": { "POLYPHONY_ENVIRONMENT": "local" },
+  "services": [{ "binding": "MOTIF_ECHO", "service": "polyphony-motif-echo-local", "entrypoint": "EchoMotif" }],
+  "env": {
+    "staging": {
+      "name": "polyphony-cadence-staging",
+      "workers_dev": false,
+      "preview_urls": false,
+      "routes": [
+        { "pattern": "{{host}}/mcp*", "zone_name": "{{zone}}" },
+        { "pattern": "{{host}}/.well-known/oauth-protected-resource/mcp*", "zone_name": "{{zone}}" }
+      ],
+      "vars": {
+        "POLYPHONY_ENVIRONMENT": "staging",
+        "CADENCE_ISSUER": "{{mcp-url}}",
+        "ACCESS_TEAM_DOMAIN": "{{access-team-domain}}",
+        "ACCESS_AUD": "{{access-aud}}"
+      },
+      "services": [{ "binding": "MOTIF_ECHO", "service": "polyphony-motif-echo-staging", "entrypoint": "EchoMotif" }]
+    },
+    "production": {
+      "name": "polyphony-cadence-production",
+      "workers_dev": false,
+      "preview_urls": false,
+      "routes": [
+        { "pattern": "{{host}}/mcp*", "zone_name": "{{zone}}" },
+        { "pattern": "{{host}}/.well-known/oauth-protected-resource/mcp*", "zone_name": "{{zone}}" }
+      ],
+      "vars": { "POLYPHONY_ENVIRONMENT": "production", "CADENCE_ISSUER": "{{mcp-url}}" },
+      "services": [{ "binding": "MOTIF_ECHO", "service": "polyphony-motif-echo-production", "entrypoint": "EchoMotif" }]
+    }
+  }
+}
