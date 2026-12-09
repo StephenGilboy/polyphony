@@ -1,0 +1,180 @@
+// FER-0004 (D-256, FU-440, FU-450, drift 15): the deploy's handover for
+// Fermata. Migrations for every deployed or prepared Worker before any
+// deploy; held Workers whose storage is prepared on staging only; a bound
+// id that names another component refused; Fermata's secrets generated;
+// POLYPHONY_FERMATA_LIFETIMES required exactly when a Worker in the run
+// uses it; and FU-440's real-D1 check, run here against SQLite.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { fileURLToPath } from "node:url";
+import { boundNameProblems, componentsFor, deployWorkers, migrationTargets, placeholdersInRun } from "../../../deploy/lib/workers.mjs";
+import { planGenerated, readManifest } from "../../../deploy/lib/generated.mjs";
+import { CONDITIONAL_VARS, checkJob, requiredNames } from "../../../deploy/lib/config.mjs";
+import { FERMATA_D1_CHECK, runFermataD1Check } from "../../../deploy/checks/fermata-d1.mjs";
+
+const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../..");
+const SHA = "a".repeat(40);
+const empty = readManifest({ workers: {} });
+const LIFETIMES = JSON.stringify({ sign_in_link: 420, access_token: 1800, grant_visitor: 864000, grant_owner: 432000 });
+
+const d1Config = (c, env) => ({ env: { [env]: { d1_databases: [{ binding: "DB", database_name: `polyphony-${c}-${env}`, database_id: `{{${c}-d1-id-${env}}}`, migrations_dir: "migrations" }] } } });
+const plainConfig = (env) => ({ env: { [env]: {} } });
+
+function fakes({ fail = {} } = {}) {
+  const calls = [];
+  const guard = (component, args) => {
+    calls.push([component, ...args].join(" "));
+    if (args[0] === "secret" && args[1] === "list") return { status: 0, stdout: "[]" };
+    const key = `${component} ${args.slice(0, 3).join(" ")}`;
+    return { status: fail[key] ? 1 : 0, stdout: "" };
+  };
+  return { calls, guard, api: { liveTag: async () => null } };
+}
+
+test("given the held list's prepare_storage, staging prepares those held Workers and production prepares none; a name not held is refused", () => {
+  const all = ["cadence", "fermata", "motif-echo", "motif-fugue"];
+  const list = { workers: ["cadence", "motif-echo"] };
+  const held = { workers: ["fermata", "motif-fugue"], prepare_storage: ["fermata"] };
+  assert.deepEqual(componentsFor("staging", all, list, held).prepare, ["fermata"]);
+  assert.deepEqual(componentsFor("production", all, list, held).prepare, []);
+  assert.deepEqual(componentsFor("staging", all, list, held).components, ["motif-echo", "cadence"]);
+  assert.throws(() => componentsFor("staging", all, list, { workers: ["motif-fugue"], prepare_storage: ["fermata"] }), /prepare_storage.*fermata/);
+  assert.throws(() => componentsFor("staging", all, list, { workers: ["fermata"], prepare_storage: "fermata" }), /prepare_storage/);
+});
+
+test("given the repo, Fermata is held and its storage is prepared on staging only", () => {
+  const held = JSON.parse(readFileSync(join(REPO, "development/scripts/deploy/held.json"), "utf8"));
+  const all = readdirSync(join(REPO, "edge/workers"));
+  const list = JSON.parse(readFileSync(join(REPO, "development/scripts/deploy/staging-only.json"), "utf8"));
+  assert.deepEqual(componentsFor("staging", all, list, held).prepare, ["fermata"]);
+  assert.ok(!componentsFor("staging", all, list, held).components.includes("fermata"));
+});
+
+test("given deployed and prepared Workers, migrations run for each one binding D1 with migrations, and for no held Worker that isn't prepared", () => {
+  const configs = { cadence: plainConfig("staging"), fermata: d1Config("fermata", "staging"), "motif-fugue": d1Config("motif-fugue", "staging"), "motif-echo": plainConfig("staging") };
+  assert.deepEqual(migrationTargets("staging", ["motif-echo", "cadence"], ["fermata"], configs), ["fermata"]);
+  assert.deepEqual(migrationTargets("staging", ["motif-echo", "cadence", "motif-fugue"], [], configs), ["motif-fugue"]);
+  assert.deepEqual(migrationTargets("production", ["cadence"], [], { cadence: plainConfig("production") }), []);
+});
+
+test("given a staging run, migrations are applied before any wrangler deploy, the storage check runs for prepared Workers, and they are not deployed", async () => {
+  const f = fakes();
+  const checked = [];
+  const configs = { cadence: plainConfig("staging"), fermata: d1Config("fermata", "staging") };
+  const r = await deployWorkers({ components: ["cadence"], prepare: ["fermata"], configs, env: "staging", sha: SHA, ...f, manifest: empty, checkStorage: async (c) => (checked.push(c), []) });
+  const firstDeploy = f.calls.findIndex((c) => / deploy /.test(` ${c} `) && !c.includes("migrations"));
+  const migrate = f.calls.findIndex((c) => c.startsWith("fermata d1 migrations apply DB --remote --env staging"));
+  assert.ok(migrate >= 0, f.calls.join("\n"));
+  assert.ok(migrate < firstDeploy, f.calls.join("\n"));
+  assert.deepEqual(checked, ["fermata"]);
+  assert.ok(!f.calls.some((c) => c.startsWith("fermata deploy")));
+  assert.deepEqual(r.deployed, ["cadence"]);
+  assert.match(r.lines.join("\n"), /fermata: held; storage prepared/);
+});
+
+test("security: given a failed migration or a failed storage check, the job stops before any deploy", async () => {
+  const configs = { cadence: plainConfig("staging"), fermata: d1Config("fermata", "staging") };
+  const f = fakes({ fail: { "fermata d1 migrations apply": true } });
+  await assert.rejects(deployWorkers({ components: ["cadence"], prepare: ["fermata"], configs, env: "staging", sha: SHA, ...f, manifest: empty, checkStorage: async () => [] }), /migrations/);
+  assert.ok(!f.calls.some((c) => c.startsWith("cadence deploy")));
+  const g = fakes();
+  await assert.rejects(deployWorkers({ components: ["cadence"], prepare: ["fermata"], configs, env: "staging", sha: SHA, ...g, manifest: empty, checkStorage: async () => ["a trigger is missing"] }), /storage check.*a trigger is missing/);
+  assert.ok(!g.calls.some((c) => c.startsWith("cadence deploy")));
+});
+
+test("security (FU-450): given a bound D1 or KV id whose real name is another component's, it is a problem", async () => {
+  const config = { kv_namespaces: [{ binding: "OAUTH_KV", id: "kv1" }], d1_databases: [{ binding: "DB", database_name: "polyphony-fermata-staging", database_id: "d1" }] };
+  const api = { kvTitle: async () => "polyphony-tonic-staging", d1Name: async () => "polyphony-fugue-staging" };
+  const p = await boundNameProblems({ config, env: "staging", api, component: "fermata" });
+  assert.equal(p.length, 2, p.join("\n"));
+  for (const x of p) assert.match(x, /polyphony-fermata-staging/);
+  const ok = await boundNameProblems({ config, env: "staging", api: { kvTitle: async () => "polyphony-fermata-staging", d1Name: async () => "polyphony-fermata-staging" }, component: "fermata" });
+  assert.deepEqual(ok, []);
+});
+
+test("given Fermata's manifest rows, the deploy puts the environment's Subject pepper and the Owner's email, and refuses without the email", () => {
+  const manifest = readManifest(JSON.parse(readFileSync(join(REPO, "development/scripts/deploy/secrets.json"), "utf8")));
+  assert.deepEqual(manifest.workers.fermata, [
+    { name: "SUBJECT_PEPPER", kind: "subject-pepper" },
+    { name: "OWNER_EMAIL", kind: "owner-email" },
+  ]);
+  const pepper = Buffer.alloc(32, 7).toString("base64url");
+  const only = readManifest({ workers: { fermata: manifest.workers.fermata } });
+  const r = planGenerated({ manifest: only, env: "staging", subjectPepper: pepper, ownerEmail: "owner@example.test" });
+  assert.deepEqual(r.problems, []);
+  assert.deepEqual(r.put.fermata, { SUBJECT_PEPPER: pepper, OWNER_EMAIL: "owner@example.test" });
+  const missing = planGenerated({ manifest: only, env: "staging", subjectPepper: pepper });
+  assert.match(missing.problems.join("\n"), /OWNER_EMAIL.*POLYPHONY_OWNER_EMAIL/);
+  assert.doesNotMatch(missing.problems.join("\n"), new RegExp(pepper));
+});
+
+test("given the Workers a run deploys or prepares, the lifetimes are required exactly when one of them uses {{fermata-lifetimes}}", () => {
+  assert.equal(CONDITIONAL_VARS.POLYPHONY_FERMATA_LIFETIMES, "{{fermata-lifetimes}}");
+  assert.ok(placeholdersInRun(REPO, "staging").has("{{fermata-lifetimes}}"), "staging prepares Fermata");
+  assert.ok(!placeholdersInRun(REPO, "production").has("{{fermata-lifetimes}}"), "production deploys no Fermata");
+});
+
+test("security: given a job whose run uses the lifetimes, it refuses to start without them or with a bad shape, naming the variable only", () => {
+  const uses = new Set(["{{fermata-lifetimes}}"]);
+  // staging-live: a job whose own names are few, so only the lifetimes rule speaks.
+  const base = Object.fromEntries(requiredNames("staging-live").map((n) => [n, "set"]));
+  assert.deepEqual(checkJob("staging-live", base, { placeholders: new Set() }), []);
+  for (const [value, why] of [[undefined, /POLYPHONY_FERMATA_LIFETIMES not set/], ["{}", /POLYPHONY_FERMATA_LIFETIMES/], ["not json at all", /POLYPHONY_FERMATA_LIFETIMES/]]) {
+    const env = value === undefined ? base : { ...base, POLYPHONY_FERMATA_LIFETIMES: value };
+    const p = checkJob("staging-live", env, { placeholders: uses });
+    assert.ok(p.some((x) => why.test(x)), `${value}: ${p.join("; ")}`);
+    if (value !== undefined) assert.ok(!p.join(" ").includes(value), "never echoes the value");
+  }
+  assert.deepEqual(checkJob("staging-live", { ...base, POLYPHONY_FERMATA_LIFETIMES: LIFETIMES }, { placeholders: uses }), []);
+});
+
+// FU-440's check, against SQLite with Fermata's migrations: D1 runs SQLite,
+// and real D1 runs the same check in the staging deploy.
+function sqliteExec() {
+  const db = new DatabaseSync(":memory:");
+  const dir = join(REPO, "edge/workers/fermata/migrations");
+  for (const f of readdirSync(dir).filter((x) => x.endsWith(".sql")).sort()) db.exec(readFileSync(join(dir, f), "utf8"));
+  const exec = async (statements) => {
+    db.exec("BEGIN");
+    try {
+      let rows = [];
+      for (const s of statements) rows = db.prepare(s).all();
+      db.exec("COMMIT");
+      return { ok: true, rows };
+    } catch {
+      db.exec("ROLLBACK");
+      return { ok: false, rows: [] };
+    }
+  };
+  return { db, exec };
+}
+
+test("given Fermata's migrations on SQLite, FU-440's storage check passes, and passes again adding nothing", async () => {
+  const { db, exec } = sqliteExec();
+  assert.deepEqual(await runFermataD1Check(exec), []);
+  const count = (t) => db.prepare(`SELECT count(*) AS n FROM ${t}`).get().n;
+  const before = { audit: count("audit_log"), links: count("sign_in_links"), lastUsed: count("last_used") };
+  assert.deepEqual(await runFermataD1Check(exec), []);
+  assert.deepEqual({ audit: count("audit_log"), links: count("sign_in_links"), lastUsed: count("last_used") }, before);
+  assert.equal(FERMATA_D1_CHECK.triggers.length, 8);
+});
+
+test("security: given a dropped trigger or index, FU-440's storage check fails naming it", async () => {
+  for (const drop of ["DROP TRIGGER audit_log_no_update", "DROP TRIGGER sign_in_links_issued_once", "DROP INDEX audit_log_one_end", "DROP TRIGGER last_used_from_granted"]) {
+    const { db, exec } = sqliteExec();
+    db.exec(drop);
+    const problems = await runFermataD1Check(exec);
+    assert.ok(problems.length > 0, drop);
+    assert.match(problems.join("\n"), new RegExp(drop.split(" ").pop()));
+  }
+});
+
+test("given deploy.yml, the staging job passes POLYPHONY_FERMATA_LIFETIMES from the environment's variables, and production's doesn't yet (FU-476)", () => {
+  const yml = readFileSync(join(REPO, ".github/workflows/deploy.yml"), "utf8");
+  const job = (name, next) => yml.slice(yml.indexOf(`\n  ${name}:\n`), next ? yml.indexOf(`\n  ${next}:\n`) : undefined);
+  assert.match(job("staging", "staging-live"), /\n {10}POLYPHONY_FERMATA_LIFETIMES: \$\{\{ vars\.POLYPHONY_FERMATA_LIFETIMES \}\}\n/);
+  for (const [name, next] of [["staging-live", "production-plan"], ["production-plan", "production"], ["production", null]]) assert.doesNotMatch(job(name, next), /FERMATA_LIFETIMES/, name);
+});

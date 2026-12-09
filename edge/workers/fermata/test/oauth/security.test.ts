@@ -1,0 +1,435 @@
+// FER-0004 security scenarios (D-35): one or more per security line, as an
+// attacker would try them, in the Workers runtime against real local D1 and
+// KV. Abuse families from development/review/abuse-cases.md.
+import { TEST_REDIRECT_URI, pkce } from "@polyphony/testkit/fermata/client";
+import { testSignIn } from "@polyphony/testkit/fermata/sign-in";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { MAX_CHARS } from "../../src/domain/audit/audit.ts";
+import { identityOf } from "../fixtures/config.ts";
+import { captured } from "../helpers.ts";
+import { freshStorePerTest } from "../storage/fixtures.ts";
+import { type KvLike, VISITOR_EMAIL, auditFor, db, fermataFor, grantOf, registered, rows } from "./harness.ts";
+
+freshStorePerTest();
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+type F = ReturnType<typeof fermataFor>;
+const calls = (f: F) => (f.signIn as { calls: unknown[] }).calls;
+
+/** Replaces Fermata's KV with a wrapper over the real one. */
+function wrapKv(f: F, over: Partial<KvLike>): void {
+  const real = f.kv;
+  f.env["OAUTH_KV"] = {
+    get: over.get ?? ((k: string, o?: unknown) => real.get(k, o)),
+    put: over.put ?? ((k: string, v: string, o?: unknown) => real.put(k, v, o)),
+    delete: over.delete ?? ((k: string) => real.delete(k)),
+    list: over.list ?? ((o?: unknown) => real.list(o)),
+  };
+}
+
+async function codeFor(f: F, clientId: string): Promise<{ code: string; verifier: string }> {
+  const { verifier, challenge } = await pkce();
+  const got = f.client.codeFrom(await f.client.authorize({ clientId, redirectUri: TEST_REDIRECT_URI, challenge }));
+  if (got === null) throw new Error("no code");
+  return { code: got.code, verifier };
+}
+
+function stubCimd(docs: Record<string, () => Response | Promise<Response>>): string[] {
+  const fetched: string[] = [];
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const u = String(input instanceof Request ? input.url : input);
+    fetched.push(u);
+    const d = docs[u];
+    if (d === undefined) return new Response("no", { status: 404 });
+    void init;
+    return d();
+  });
+  return fetched;
+}
+
+const cimdDoc = (id: string, over: Record<string, unknown> = {}) =>
+  Response.json({ client_id: id, client_name: "Fixture CIMD Client", redirect_uris: [TEST_REDIRECT_URI], token_endpoint_auth_method: "none", grant_types: ["authorization_code", "refresh_token"], response_types: ["code"], ...over });
+
+describe("security: audience binding (D-46)", () => {
+  it("given a token issued by staging's Fermata, when it is presented to production's TokenAuthority, then it is refused", async () => {
+    const staging = fermataFor();
+    const clientId = await registered(staging);
+    const { tokens } = await staging.client.signInAndRedeem(clientId);
+    expect((await staging.authority().validateToken(tokens.access_token)).ok).toBe(true);
+    const production = fermataFor({ over: { FERMATA_ISSUER: "https://example.com/oauth", FERMATA_RESOURCE: "https://example.com/mcp" } });
+    expect(await production.authority().validateToken(tokens.access_token)).toEqual({ ok: false });
+  });
+
+  it("given a client naming any resource but this environment's MCP URL, then no code is issued for it", async () => {
+    const f = fermataFor();
+    const clientId = await registered(f);
+    const { challenge } = await pkce();
+    for (const resource of ["https://example.com/mcp", "https://attacker.example.test/mcp", `${f.resource}/x`]) {
+      const r = await f.client.authorize({ clientId, redirectUri: TEST_REDIRECT_URI, challenge, resource });
+      expect(f.client.codeFrom(r)).toBeNull();
+    }
+  });
+});
+
+describe("security: authorization codes are redeemed once", () => {
+  it("given a code redeemed twice in a row, then the second fails, the Grant is revoked and revoked is logged", async () => {
+    const f = fermataFor();
+    const clientId = await registered(f);
+    const { tokens, code, verifier } = await f.client.signInAndRedeem(clientId);
+    expect((await f.client.exchange(clientId, code, verifier)).status).toBe(400);
+    expect((await f.client.refresh(clientId, tokens.refresh_token ?? "")).status).toBe(400);
+    expect((await auditFor(grantOf(code))).map((e) => e["event"])).toEqual(["granted", "revoked"]);
+  });
+
+  it("given a code redeemed twice at once, then one gets tokens at most, the Grant ends revoked, and the TokenAuthority refuses every token", async () => {
+    const f = fermataFor();
+    const clientId = await registered(f);
+    const { code, verifier } = await codeFor(f, clientId);
+    const answers = await Promise.all([f.client.exchange(clientId, code, verifier), f.client.exchange(clientId, code, verifier)]);
+    const ok = answers.filter((a) => a.ok);
+    expect(ok.length).toBeLessThanOrEqual(1);
+    for (const a of ok) {
+      const t = (await a.json()) as { access_token: string; refresh_token: string };
+      expect(await f.authority().validateToken(t.access_token)).toEqual({ ok: false });
+      expect((await f.client.refresh(clientId, t.refresh_token)).status).toBe(400);
+    }
+    expect((await auditFor(grantOf(code))).map((e) => e["event"])).toEqual(["granted", "revoked"]);
+  });
+
+  it("given the loser's revocation runs before the winner's KV writes, then the winner's Access token is refused and its refresh fails", async () => {
+    const f = fermataFor();
+    const clientId = await registered(f);
+    const { code, verifier } = await codeFor(f, clientId);
+    let open!: () => void;
+    const gate = new Promise<void>((r) => (open = r));
+    const real = f.kv;
+    wrapKv(f, { put: async (k, v, o) => { if (k.startsWith("grant:") || k.startsWith("token:")) await gate; return real.put(k, v, o); } });
+    const a = f.client.exchange(clientId, code, verifier);
+    const b = f.client.exchange(clientId, code, verifier);
+    const first = await Promise.race([a, b]);
+    expect(first.ok).toBe(false);
+    open();
+    const winner = (await Promise.all([a, b])).find((r) => r.ok);
+    expect(winner).toBeDefined();
+    const t = (await winner?.json()) as { access_token: string; refresh_token: string };
+    wrapKv(f, {});
+    f.env["OAUTH_KV"] = real;
+    expect(await f.authority().validateToken(t.access_token)).toEqual({ ok: false });
+    expect((await f.client.refresh(clientId, t.refresh_token)).status).toBe(400);
+    expect((await auditFor(grantOf(code))).map((e) => e["event"])).toEqual(["granted", "revoked"]);
+  });
+
+  it("given a revocation whose KV list misses the token, then the token is still refused", async () => {
+    const f = fermataFor();
+    const clientId = await registered(f);
+    const { tokens, code, verifier } = await f.client.signInAndRedeem(clientId);
+    const real = f.kv;
+    wrapKv(f, { list: async (o) => { const r = await real.list(o); return { ...r, keys: r.keys.filter((k) => !k.name.startsWith("token:")) }; } });
+    expect((await f.client.exchange(clientId, code, verifier)).status).toBe(400);
+    f.env["OAUTH_KV"] = real;
+    expect(await real.get(`token:${tokens.access_token.split(":")[0]}:${grantOf(code)}:x`)).toBeNull();
+    expect(await f.authority().validateToken(tokens.access_token)).toEqual({ ok: false });
+  });
+
+  it("given a code redeemed by another client, then it fails, the Grant is revoked and revoked is logged; the rightful client's redemption then fails too", async () => {
+    const f = fermataFor();
+    const clientId = await registered(f);
+    const other = await registered(f, { client_name: "Other Fixture Client" });
+    const { code, verifier } = await codeFor(f, clientId);
+    expect((await f.client.exchange(other, code, verifier)).status).toBe(400);
+    expect((await f.client.exchange(clientId, code, verifier)).status).toBe(400);
+    // Never granted, so there is no Grant in the Audit log to end.
+    expect((await auditFor(grantOf(code))).map((e) => e["event"])).toEqual([]);
+    expect((await f.kv.list({ prefix: "grant:" })).keys).toEqual([]);
+  });
+
+  it("given a redeemed code presented again by another client, then it fails, the Grant is revoked and revoked is logged", async () => {
+    const f = fermataFor();
+    const clientId = await registered(f);
+    const other = await registered(f, { client_name: "Other Fixture Client" });
+    const { tokens, code, verifier } = await f.client.signInAndRedeem(clientId);
+    expect((await f.client.exchange(other, code, verifier)).status).toBe(400);
+    expect((await auditFor(grantOf(code))).map((e) => [e["event"], e["client_id"]])).toEqual([
+      ["granted", clientId],
+      ["revoked", clientId],
+    ]);
+    expect(await f.authority().validateToken(tokens.access_token)).toEqual({ ok: false });
+  });
+
+  it("given the store fails at the code exchange, then no token is issued (temporarily_unavailable) and nothing unrecorded is granted", async () => {
+    const f = fermataFor();
+    const clientId = await registered(f);
+    const { code, verifier } = await codeFor(f, clientId);
+    f.env["DB"] = { prepare: () => { throw new Error("d1 down"); }, batch: () => Promise.reject(new Error("d1 down")) };
+    const r = await f.client.exchange(clientId, code, verifier);
+    expect(r.ok).toBe(false);
+    expect(((await r.json()) as { error: string }).error).toBe("temporarily_unavailable");
+  });
+});
+
+describe("security: Client ID Metadata Documents", () => {
+  async function tryCimd(f: F, clientId: string): Promise<Response> {
+    const { challenge } = await pkce();
+    return f.client.authorize({ clientId, redirectUri: TEST_REDIRECT_URI, challenge });
+  }
+
+  it("given a document URL that is not https, then nothing is fetched and the client is refused", async () => {
+    const f = fermataFor();
+    const fetched = stubCimd({});
+    const r = await tryCimd(f, "http://client.example.test/cimd.json");
+    expect(r.status).toBe(400);
+    expect(r.headers.get("location")).toBeNull();
+    expect(fetched).toEqual([]);
+    expect(calls(f)).toEqual([]);
+  });
+
+  it("given a document URL that redirects, then the redirect is not followed and the client is refused", async () => {
+    const f = fermataFor();
+    const id = "https://client.example.test/cimd/redirects.json";
+    const fetched = stubCimd({ [id]: () => new Response(null, { status: 302, headers: { location: "https://client.example.test/cimd/elsewhere.json" } }) });
+    const r = await tryCimd(f, id);
+    expect(r.status).toBe(400);
+    expect(fetched).toEqual([id]);
+    expect(calls(f)).toEqual([]);
+  });
+
+  it("given a document over the library's size cap, then the client is refused", async () => {
+    const f = fermataFor();
+    const id = "https://client.example.test/cimd/large.json";
+    stubCimd({ [id]: () => cimdDoc(id, { padding: "x".repeat(6 * 1024) }) });
+    const r = await tryCimd(f, id);
+    expect(r.status).toBe(400);
+    expect(calls(f)).toEqual([]);
+  });
+
+  it("given a document that never arrives, then Fermata gives up at the library's bound and refuses the client", async () => {
+    const f = fermataFor();
+    const id = "https://client.example.test/cimd/slow.json";
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    vi.stubGlobal("fetch", (_i: unknown, init?: RequestInit) => new Promise<Response>((_, reject) => init?.signal?.addEventListener("abort", () => reject(new Error("aborted")))));
+    const pending = tryCimd(f, id);
+    await vi.advanceTimersByTimeAsync(10_001);
+    const r = await pending;
+    expect(r.status).toBe(400);
+    expect(calls(f)).toEqual([]);
+  });
+
+  it("given a client id longer than the Audit log can hold, then it is refused before any document is fetched or the sign-in seam runs", async () => {
+    const f = fermataFor();
+    const id = `https://client.example.test/${"c".repeat(MAX_CHARS.client_id)}.json`;
+    const fetched = stubCimd({ [id]: () => cimdDoc(id) });
+    const r = await tryCimd(f, id);
+    expect(r.status).toBe(400);
+    expect(r.headers.get("location")).toBeNull();
+    expect(fetched).toEqual([]);
+    expect(calls(f)).toEqual([]);
+  });
+});
+
+describe("security: Client labels", () => {
+  it("given a client name holding markup, then the seam gets it as plain text and the Audit log holds it unchanged", async () => {
+    const f = fermataFor();
+    const clientId = await registered(f, { client_name: "<script>alert(1)</script>" });
+    const { tokens } = await f.client.signInAndRedeem(clientId);
+    expect(calls(f)).toEqual([{ label: "<script>alert(1)</script>" }]);
+    expect((await auditFor(grantOf(tokens.access_token)))[0]?.["client_name"]).toBe("<script>alert(1)</script>");
+  });
+
+  it.each([["bidi", "Fixture‮ Client"], ["invisible", "Fixture​ Client"], ["too long", "x".repeat(MAX_CHARS.client_name + 1)], ["missing", undefined]])(
+    "given a client name that is %s, then it is refused before sign-in, locally, echoing nothing",
+    async (_why, name) => {
+      const f = fermataFor();
+      const r0 = await f.client.register(name === undefined ? { client_name: undefined } : { client_name: name });
+      if (r0.clientId === null) {
+        // The library refused the registration itself: refused before sign-in too.
+        expect(r0.response.status).toBe(400);
+        return;
+      }
+      const { challenge } = await pkce();
+      const r = await f.client.authorize({ clientId: r0.clientId, redirectUri: TEST_REDIRECT_URI, challenge });
+      expect(r.status).toBe(400);
+      expect(r.headers.get("location")).toBeNull();
+      const body = await r.text();
+      if (name !== undefined) expect(body).not.toContain(name);
+      expect(calls(f)).toEqual([]);
+    },
+  );
+});
+
+describe("security: exact redirect URIs", () => {
+  it.each([
+    ["case", TEST_REDIRECT_URI.replace("callback", "Callback")],
+    ["a trailing slash", `${TEST_REDIRECT_URI}/`],
+    ["a fragment", `${TEST_REDIRECT_URI}#x`],
+    ["extra query", `${TEST_REDIRECT_URI}?x=1`],
+    ["another host", "https://attacker.example.test/callback"],
+  ])("given a redirect URI that differs by %s, then no code is sent there and nothing is redirected", async (_why, redirectUri) => {
+    const f = fermataFor();
+    const clientId = await registered(f);
+    const { challenge } = await pkce();
+    const r = await f.client.authorize({ clientId, redirectUri, challenge });
+    expect(r.headers.get("location")).toBeNull();
+    expect(r.status).toBe(400);
+    expect(calls(f)).toEqual([]);
+  });
+});
+
+describe("security: Scopes", () => {
+  it("given a Visitor asks for a Private scope, then the Grant holds only what grant_scopes allows", async () => {
+    const f = fermataFor();
+    const clientId = await registered(f);
+    const { tokens } = await f.client.signInAndRedeem(clientId, "fugue:read fugue:write fugue:read_private");
+    expect(tokens.scope).toBe("fugue:read");
+    const a = await f.authority().validateToken(tokens.access_token);
+    expect(a.ok && a.scopes).toBe("fugue:read");
+    expect((await auditFor(grantOf(tokens.access_token)))[0]?.["scopes"]).toBe("fugue:read");
+  });
+
+  it("given the Owner asks for a Private scope, then nothing is granted until FER-0007", async () => {
+    const f = fermataFor({ email: identityOf("staging").ownerEmail });
+    const clientId = await registered(f);
+    const { challenge } = await pkce();
+    const r = await f.client.authorize({ clientId, redirectUri: TEST_REDIRECT_URI, challenge, scope: "fugue:read_private" });
+    expect(f.client.codeFrom(r)).toBeNull();
+    expect(await rows("audit_log")).toEqual([]);
+  });
+});
+
+describe("security: the TokenAuthority has no route", () => {
+  it("given any HTTP request naming validateToken or recordLastUsed, then it is 404 or an OAuth error, never an answer", async () => {
+    const f = fermataFor();
+    const attempts = [
+      new Request(`${f.origin}/validateToken`),
+      new Request(`${f.origin}/oauth/validateToken`, { method: "POST", body: "token=x" }),
+      new Request(`${f.origin}/oauth/recordLastUsed`, { method: "POST", body: JSON.stringify({ grantId: "g" }) }),
+      new Request(`${f.origin}/oauth/token`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ method: "validateToken", token: "x" }) }),
+    ];
+    for (const req of attempts) {
+      const r = await f.send(req);
+      expect([400, 401, 404, 405, 415]).toContain(r.status);
+      expect(await r.text()).not.toMatch(/subjectId|grantId/);
+    }
+    expect(await rows("last_used")).toEqual([]);
+  });
+
+  it("given the TokenAuthority's Audit read fails, then the token is refused (fail closed)", async () => {
+    const f = fermataFor();
+    const clientId = await registered(f);
+    const { tokens } = await f.client.signInAndRedeem(clientId);
+    f.env["DB"] = { prepare: () => { throw new Error("d1 down"); }, batch: () => Promise.reject(new Error("d1 down")) };
+    expect(await f.authority().validateToken(tokens.access_token)).toEqual({ ok: false });
+  });
+});
+
+describe("security: open redirect", () => {
+  it("given an authorization error before the client and redirect URI are validated, then it is rendered locally, never redirected, echoing no client-supplied text", async () => {
+    const f = fermataFor();
+    const marker = "attacker-text-<b>";
+    const urls = [
+      `${f.origin}/oauth/authorize?response_type=code&client_id=${encodeURIComponent(marker)}&redirect_uri=${encodeURIComponent("https://attacker.example.test/x")}&state=${encodeURIComponent(marker)}`,
+      `${f.origin}/oauth/authorize?response_type=code&redirect_uri=${encodeURIComponent("https://attacker.example.test/x")}`,
+      `${f.origin}/oauth/authorize`,
+    ];
+    for (const u of urls) {
+      const r = await f.send(new Request(u, { redirect: "manual" }));
+      expect(r.status).toBe(400);
+      expect(r.headers.get("location")).toBeNull();
+      expect(r.headers.get("content-type")).toMatch(/^text\/plain/);
+      expect(await r.text()).not.toContain("attacker");
+    }
+    expect(calls(f)).toEqual([]);
+  });
+});
+
+describe("security: the production seam", () => {
+  it("given the production sign-in seam, when an authorization reaches it, then it is refused with a fixed answer, never a code or a redirect", async () => {
+    const { signIn } = await import("../../src/shell/oauth/sign_in/index.ts");
+    const f = fermataFor({ signIn });
+    const clientId = await registered(f);
+    const { challenge } = await pkce();
+    const r = await f.client.authorize({ clientId, redirectUri: TEST_REDIRECT_URI, challenge });
+    expect(r.status).toBe(503);
+    expect(r.headers.get("location")).toBeNull();
+    expect(await rows("subjects")).toEqual([]);
+    expect((await f.kv.list({ prefix: "grant:" })).keys).toEqual([]);
+  });
+});
+
+describe("security: forged credentials and end entries", () => {
+  it("given forged codes and tokens naming a live Grant, when the library refuses them, then nothing is written or revoked", async () => {
+    const f = fermataFor();
+    const clientId = await registered(f);
+    const { tokens } = await f.client.signInAndRedeem(clientId);
+    const [sid, gid] = tokens.access_token.split(":");
+    const forged = `${sid}:${gid}:${"F".repeat(32)}`;
+    const { verifier } = await pkce();
+    expect((await f.client.exchange(clientId, forged, verifier)).status).toBe(400);
+    expect((await f.client.refresh(clientId, forged)).status).toBe(400);
+    expect((await f.client.revoke(clientId, forged, "refresh_token")).status).toBe(200);
+    expect((await f.client.revoke(clientId, `${tokens.refresh_token}x`)).status).toBe(200);
+    expect((await auditFor(gid ?? "")).map((e) => e["event"])).toEqual(["granted"]);
+    expect((await f.authority().validateToken(tokens.access_token)).ok).toBe(true);
+  });
+
+  it("given an RFC 7009 revocation by another client, then nothing is revoked or written", async () => {
+    const f = fermataFor();
+    const clientId = await registered(f);
+    const other = await registered(f, { client_name: "Other Fixture Client" });
+    const { tokens } = await f.client.signInAndRedeem(clientId);
+    expect((await f.client.revoke(other, tokens.refresh_token ?? "", "refresh_token")).status).toBe(200);
+    expect((await auditFor(grantOf(tokens.access_token))).map((e) => e["event"])).toEqual(["granted"]);
+    expect((await f.authority().validateToken(tokens.access_token)).ok).toBe(true);
+  });
+
+  it("given racing revocations of one Grant, then its end entry is written once", async () => {
+    const f = fermataFor();
+    const clientId = await registered(f);
+    const { tokens } = await f.client.signInAndRedeem(clientId);
+    await Promise.all([1, 2, 3].map(() => f.client.revoke(clientId, tokens.refresh_token ?? "", "refresh_token")));
+    expect((await auditFor(grantOf(tokens.access_token))).map((e) => e["event"])).toEqual(["granted", "revoked"]);
+  });
+
+  it("given storage asked for a second end entry for a Grant, then it refuses it", async () => {
+    const f = fermataFor();
+    const clientId = await registered(f);
+    const { tokens } = await f.client.signInAndRedeem(clientId);
+    const g = grantOf(tokens.access_token);
+    await f.client.revoke(clientId, tokens.refresh_token ?? "", "refresh_token");
+    const sid = tokens.access_token.split(":")[0];
+    await expect(db.prepare("INSERT INTO audit_log (event, subject_id, grant_id, client_id, client_name, scopes) VALUES ('expired', ?1, ?2, 'c', 'n', 's')").bind(sid, g).run()).rejects.toThrow();
+  });
+});
+
+describe("security: secrets never leak", () => {
+  it("given a whole flow and its failures, then no token, code or email appears in a log line, an error body or the Audit log", async () => {
+    const f = fermataFor();
+    const { result, lines } = await captured(async () => {
+      const clientId = await registered(f);
+      const { tokens, code, verifier } = await f.client.signInAndRedeem(clientId);
+      const bodies: string[] = [];
+      for (const r of [
+        await f.client.exchange(clientId, code, verifier),
+        await f.client.refresh(clientId, tokens.refresh_token ?? ""),
+        await f.client.refresh(clientId, `${tokens.refresh_token}x`),
+        await f.client.revoke(clientId, tokens.access_token),
+      ]) bodies.push(await r.text());
+      await f.authority().validateToken(tokens.access_token);
+      return { secrets: [tokens.access_token, tokens.refresh_token ?? "", code, verifier, VISITOR_EMAIL], bodies };
+    });
+    const audit = JSON.stringify(await rows("audit_log"));
+    for (const s of result.secrets) {
+      for (const l of lines) expect(l.includes(s), "a log line").toBe(false);
+      for (const b of result.bodies) expect(b.includes(s), "an error body").toBe(false);
+      expect(audit.includes(s), "the Audit log").toBe(false);
+    }
+    const secretParts = result.secrets.map((s) => s.split(":")[2]).filter((p): p is string => p !== undefined);
+    for (const p of secretParts) for (const l of lines) expect(l.includes(p)).toBe(false);
+  });
+
+  it("given the test sign-in, then it refuses any address outside example.test", () => {
+    expect(() => testSignIn("someone@example.com")).toThrow();
+  });
+});

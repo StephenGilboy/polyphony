@@ -104,7 +104,7 @@ test("security (FU-105): given a bound KV, D1 or R2 resource whose real name isn
     r2_buckets: [{ binding: "R", bucket_name: "polyphony-fugue-production" }],
   };
   const api = { kvTitle: async (id) => (id === "kv1" ? "polyphony-fermata-staging" : "other-thing"), d1Name: async () => "polyphony-fermata-production" };
-  const p = await boundNameProblems({ config, env: "staging", api });
+  const p = await boundNameProblems({ config, env: "staging", api, component: "fermata" });
   assert.equal(p.length, 3, p.join("\n"));
   assert.match(p.join("\n"), /kv2/);
   assert.match(p.join("\n"), /d1/);
@@ -126,8 +126,8 @@ test("given a staging-only Worker, staging gets every Worker and production skip
   const list = { workers: ["motif-echo"] };
   const none = { workers: [] };
   // In deploy order: Motifs first (CAD-0002).
-  assert.deepEqual(componentsFor("staging", all, list, none), { components: ["motif-echo", "cadence"], stagingOnly: [], held: [] });
-  assert.deepEqual(componentsFor("production", all, list, none), { components: ["cadence"], stagingOnly: ["motif-echo"], held: [] });
+  assert.deepEqual(componentsFor("staging", all, list, none), { components: ["motif-echo", "cadence"], stagingOnly: [], held: [], prepare: [] });
+  assert.deepEqual(componentsFor("production", all, list, none), { components: ["cadence"], stagingOnly: ["motif-echo"], held: [], prepare: [] });
 });
 
 test("security: given a staging-only name that isn't a Worker, or a malformed list, it refuses", () => {
@@ -151,8 +151,8 @@ test("given a held Worker, staging and production both skip it and say so", () =
   const all = ["cadence", "motif-echo", "motif-fugue"];
   const list = { workers: ["motif-echo"] };
   const held = { workers: ["motif-fugue"] };
-  assert.deepEqual(componentsFor("staging", all, list, held), { components: ["motif-echo", "cadence"], stagingOnly: [], held: ["motif-fugue"] });
-  assert.deepEqual(componentsFor("production", all, list, held), { components: ["cadence"], stagingOnly: ["motif-echo"], held: ["motif-fugue"] });
+  assert.deepEqual(componentsFor("staging", all, list, held), { components: ["motif-echo", "cadence"], stagingOnly: [], held: ["motif-fugue"], prepare: [] });
+  assert.deepEqual(componentsFor("production", all, list, held), { components: ["cadence"], stagingOnly: ["motif-echo"], held: ["motif-fugue"], prepare: [] });
 });
 
 test("security: given a held name that isn't a Worker, a malformed held list, or a name on both lists, it refuses", () => {

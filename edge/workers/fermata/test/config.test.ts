@@ -19,6 +19,8 @@ describe("Fermata's config, read in the domain", () => {
     if (r.ok) {
       expect(r.value.environment).toBe("staging");
       expect(r.value.lifetimes).toEqual(LIFETIMES);
+      expect(r.value.issuer).toBe("https://staging.example.com/oauth");
+      expect(r.value.resource).toBe("https://staging.example.com/mcp");
     }
   });
 
@@ -36,6 +38,22 @@ describe("Fermata's config, read in the domain", () => {
     [{ FERMATA_LIFETIMES: JSON.stringify({ ...LIFETIMES, access_token: 3601 }) }, ["FERMATA_LIFETIMES.access_token:AboveCeiling"]],
     [{ FERMATA_LIFETIMES: JSON.stringify({ ...LIFETIMES, grant_owner: undefined }) }, ["FERMATA_LIFETIMES.grant_owner:Missing"]],
     [{ SUBJECT_PEPPER: undefined, OWNER_EMAIL: undefined }, ["SUBJECT_PEPPER", "OWNER_EMAIL"]],
+    // FER-0004: the OAuth issuer and the one resource, from the deploy.
+    [{ FERMATA_ISSUER: undefined }, ["FERMATA_ISSUER"]],
+    [{ FERMATA_RESOURCE: undefined }, ["FERMATA_RESOURCE"]],
+    [{ FERMATA_ISSUER: "http://staging.example.com/oauth" }, ["FERMATA_ISSUER"]],
+    [{ FERMATA_ISSUER: "https://staging.example.com" }, ["FERMATA_ISSUER"]],
+    [{ FERMATA_ISSUER: "https://staging.example.com/oauth/" }, ["FERMATA_ISSUER"]],
+    [{ FERMATA_ISSUER: "https://Staging.example.com/oauth" }, ["FERMATA_ISSUER"]],
+    [{ FERMATA_ISSUER: "https://staging.example.com:8443/oauth" }, ["FERMATA_ISSUER"]],
+    [{ FERMATA_ISSUER: "https://u@staging.example.com/oauth" }, ["FERMATA_ISSUER"]],
+    [{ FERMATA_ISSUER: "https://staging.example.com/oauth?x=1" }, ["FERMATA_ISSUER"]],
+    [{ FERMATA_ISSUER: "https://staging.example.com/oauth#x" }, ["FERMATA_ISSUER"]],
+    [{ FERMATA_ISSUER: "https://other.example.com/oauth" }, ["FERMATA_ISSUER"]],
+    [{ FERMATA_ISSUER: "{{oauth-issuer}}" }, ["FERMATA_ISSUER"]],
+    [{ FERMATA_RESOURCE: "http://staging.example.com/mcp" }, ["FERMATA_RESOURCE"]],
+    [{ FERMATA_RESOURCE: "https://staging.example.com/mcp?x" }, ["FERMATA_RESOURCE"]],
+    [{ FERMATA_RESOURCE: "{{mcp-url}}" }, ["FERMATA_RESOURCE"]],
   ] as const)("refuses %o naming %o", (over, names) => {
     expect(problems(over)).toEqual(names);
   });

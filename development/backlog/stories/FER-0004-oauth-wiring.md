@@ -24,6 +24,7 @@ paths:
   - edge/workers/fermata/tsconfig.json
   - edge/pnpm-lock.yaml
   - edge/packages/testkit/src/fermata/**
+  - edge/packages/testkit/package.json
   - edge/packages/testkit/src/environments.ts
   - edge/packages/testkit/test/**
   - development/scripts/deploy/**
