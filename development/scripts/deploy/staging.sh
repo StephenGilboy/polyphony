@@ -2,6 +2,9 @@
 # The deploy workflow's staging job (INFRA-0004, D-47): applies staging's
 # infrastructure from a fresh plan, then deploys every Worker to staging
 # through the guard, tagged with this commit; generated secrets are put once.
+# Staging's Access facts (team domain and audience) are read from staging's
+# state after the apply and handed to the guard for the Workers that check
+# Access's JWT (CAD-0002).
 # A run that changes nothing says so. GitHub Actions only.
 # Environment: the staging environment's secrets and variables (lib/config.mjs).
 set -euo pipefail
@@ -21,7 +24,8 @@ case "$rc" in
     *) echo "staging: the plan failed; nothing applied or deployed" >&2; exit 1 ;;
 esac
 
-node "$DEPLOY_LIB/cli.mjs" workers staging --result "$w/workers.json"
+deploy_root staging staging "$DEPLOY_LIB/access-facts.sh" "$w/access.json"
+node "$DEPLOY_LIB/cli.mjs" workers staging --result "$w/workers.json" --access "$w/access.json"
 deployed="$(node -p 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).deployed.length' "$w/workers.json")"
 if ((rc == 0 && deployed == 0)); then
     echo "staging: nothing changed"
