@@ -18,7 +18,7 @@ Every run names what it runs with `--select`; nothing is inferred from the envir
 
 A boundary story adds its live replay as a folder `development/live/<component>/`:
 
-- `index.mjs` exports `scenarios`, a list of plain records. The runner discovers every `development/live/<component>/index.mjs` (not `lib/` or `hook/`). Scenarios may live in other modules of the folder (for example `scenarios.mjs`, unit-tested in `development/scripts/tests/live/`), and the folder gets its `index.mjs` only once the component is deployed, so the runner doesn't select scenarios for a component that answers nothing yet.
+- `index.mjs` exports `scenarios`, a list of plain records. The runner discovers every `development/live/<component>/index.mjs` (not `lib/` or `hook/`). Scenarios may live in other modules of the folder (for example `scenarios.mjs`, unit-tested in `development/scripts/tests/live/unit/<component>.test.mjs` with `unit/fake.mjs` and `createHttp`; `live.test.sh` runs every `*.test.mjs` under `development/scripts/tests/live/`), and the folder gets its `index.mjs` only once the component is deployed, so the runner doesn't select scenarios for a component that answers nothing yet.
 - Each record has:
   - `id`: `<component>.<name>`, lower-case words and hyphens; the component is the folder's name, and ids are unique;
   - `title`: Given/When/Then words;

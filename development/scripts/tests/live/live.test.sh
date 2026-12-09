@@ -109,7 +109,7 @@ given_the_unit_checks_when_they_run_then_they_pass() {
     given "the runner's, the report's, http.mjs's and every scenario's unit tests, against the fake"
     when "node --test runs them"
     then_ "they pass"
-    (cd "$ROOT" && node --test development/scripts/tests/live/unit/*.test.mjs >"$SCRATCH/unit.log" 2>&1) || { show "$(grep -E '^not ok|fail|Error' "$SCRATCH/unit.log" | head -40)"; fail "unit tests failed"; }
+    (cd "$ROOT" && node --test 'development/scripts/tests/live/**/*.test.mjs' >"$SCRATCH/unit.log" 2>&1) || { show "$(grep -E '^not ok|fail|Error' "$SCRATCH/unit.log" | head -40)"; fail "unit tests failed"; }
     say "$(grep -E '^ℹ (pass|fail) ' "$SCRATCH/unit.log" | tr '\n' ' ')"
 }
 
