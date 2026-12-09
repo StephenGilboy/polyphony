@@ -437,7 +437,13 @@ given_a_malformed_or_unconventional_config_when_the_gate_runs_then_it_fails() {
     expect_finding "$t" refused-key "account_id"
 
     local key
-    for key in ratelimits ai assets send_email unsafe tail_consumers; do
+    # assets left this list with its rule (OVT-0001, FU-100): a malformed one is its own finding.
+    given "an assets key that isn't the conventions' object"
+    t="$(tree)"
+    jmut "$t/edge/workers/cadence/wrangler.jsonc" "c.env.staging.assets = []"
+    expect_finding "$t" assets-shape "env.staging.assets"
+
+    for key in ratelimits ai send_email unsafe tail_consumers; do
         given "a $key key outside the conventions' allowlist"
         t="$(tree)"
         jmut "$t/edge/workers/cadence/wrangler.jsonc" "c.env.staging.$key = []"

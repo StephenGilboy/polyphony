@@ -27,7 +27,11 @@ function level(env, assets = ASSETS) {
 }
 function config(over = {}) {
   const c = { main: "src/index.ts", ...level("local", over.local ?? ASSETS), env: { staging: level("staging", over.staging ?? ASSETS), production: level("production", over.production ?? ASSETS) } };
-  for (const [k, v] of Object.entries(over)) if (v === null) delete (k === "local" ? c.assets : c.env[k].assets);
+  for (const [k, v] of Object.entries(over)) {
+    if (v !== null) continue;
+    if (k === "local") delete c.assets;
+    else delete c.env[k].assets;
+  }
   return c;
 }
 const rules = (c) => checkWorker("overture", c).findings.map((f) => f.rule);

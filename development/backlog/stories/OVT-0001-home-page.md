@@ -14,7 +14,9 @@ paths:
   - edge/packages/testkit/src/environments.ts
   - edge/packages/testkit/test/environments.test.ts
   - development/scripts/deploy/held.json
+  - development/scripts/tests/deploy/unit/workers.test.mjs
   - development/scripts/environments/lib/rules.mjs
+  - development/scripts/environments/lib/tree.mjs
   - development/scripts/environments/README.md
   - development/scripts/tests/environments/**
   - development/scripts/infra/lib/zone-assert.mjs

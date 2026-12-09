@@ -54,6 +54,7 @@ const LEVEL_KEYS = [
   "durable_objects",
   "migrations",
   "queues",
+  "assets",
 ];
 const TOP_KEYS = new Set(["$schema", "main", "env", ...LEVEL_KEYS]);
 const ENV_KEYS = new Set(LEVEL_KEYS);
@@ -74,6 +75,11 @@ const REFUSED = {
 const OBSERVABILITY_KEYS = new Set(["enabled", "head_sampling_rate", "logs"]);
 const OBSERVABILITY_LOGS_KEYS = new Set(["enabled", "head_sampling_rate", "invocation_logs"]);
 const MIGRATION_KEYS = new Set(["tag", "new_classes", "new_sqlite_classes", "renamed_classes", "deleted_classes"]);
+// Static assets (OVT-0001, FU-100): every request reaches the Worker first,
+// so its one headers module answers everything (D-86), and Cloudflare's own
+// HTML and not-found handling stay off; each must be written out.
+const ASSETS_KEYS = new Set(["directory", "binding", "run_worker_first", "html_handling", "not_found_handling"]);
+const ASSETS_REQUIRED = { run_worker_first: true, html_handling: "none", not_found_handling: "none" };
 
 // Binding kinds. `name` is the binding's own field; `ids` and `names` are
 // the resource references (names must be polyphony-...-<env>); `required`
@@ -367,6 +373,46 @@ function checkMigrations(v, path, f) {
   });
 }
 
+/** The assets directory, relative and inside the Worker's own folder (not the folder itself), or null. */
+export function assetsDirectoryInside(directory) {
+  if (typeof directory !== "string" || directory === "" || directory.startsWith("/") || directory.includes("\\")) return null;
+  const parts = [];
+  for (const p of directory.split("/")) {
+    if (p === "" || p === ".") continue;
+    if (p === "..") {
+      if (parts.length === 0) return null;
+      parts.pop();
+      continue;
+    }
+    parts.push(p);
+  }
+  return parts.length === 0 ? null : parts.join("/");
+}
+
+function checkAssets(v, path, f, bindingNames) {
+  if (!isObject(v)) {
+    f.add(path, "assets-shape", "assets must be an object: { directory, binding, run_worker_first, html_handling, not_found_handling }");
+    return;
+  }
+  for (const k of Object.keys(v)) {
+    if (has(REFUSED, k)) f.add(`${path}.${k}`, "refused-key", `${k} is refused: ${REFUSED[k]}`);
+    else if (!ASSETS_KEYS.has(k)) f.add(`${path}.${k}`, "unknown-key", `${k} is not in the conventions; add it to ${README} with a rule and a test`);
+  }
+  if (assetsDirectoryInside(v.directory) === null) {
+    f.add(`${path}.directory`, "assets-directory", `${JSON.stringify(v.directory)}: the assets directory is a relative path to a folder inside the Worker's own, never the Worker's folder itself`);
+  }
+  if (typeof v.binding !== "string" || v.binding === "") {
+    f.add(`${path}.binding`, "assets-shape", "the assets block needs a binding name, so only the Worker reaches the files");
+  } else {
+    bindingNames.add(`assets:${v.binding}`);
+  }
+  for (const [k, want] of Object.entries(ASSETS_REQUIRED)) {
+    if (v[k] !== want) {
+      f.add(`${path}.${k}`, "assets-setting", `${k} must be written as ${JSON.stringify(want)}: every request reaches the Worker first, so its one headers module answers everything (D-86)`);
+    }
+  }
+}
+
 function checkLevel(component, env, level, f, refs) {
   const top = env === "local";
   const prefix = top ? "" : `env.${env}.`;
@@ -409,6 +455,7 @@ function checkLevel(component, env, level, f, refs) {
   if (has(level, "migrations")) checkMigrations(level.migrations, `${prefix}migrations`, f);
 
   const bindingNames = new Set();
+  if (has(level, "assets")) checkAssets(level.assets, `${prefix}assets`, f, bindingNames);
   for (const [kind, spec] of Object.entries(LIST_KINDS)) {
     if (has(level, kind)) checkBindingList(component, env, level[kind], `${prefix}${kind}`, spec, kind, f, refs, bindingNames);
   }

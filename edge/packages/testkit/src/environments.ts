@@ -216,6 +216,8 @@ export const ROUTE_TABLE: Readonly<Record<string, readonly RoutePath[]>> = {
     { path: "/connect", match: "prefix" },
     { path: "/chat", match: "prefix" },
     { path: "/", match: "exact" },
+    // D-260: every exact page route has an exact .md twin route; / maps to /index.md.
+    { path: "/index.md", match: "exact" },
     { path: "/llms.txt", match: "exact" },
     { path: "/.well-known/ai-catalog.json", match: "exact" },
   ],
