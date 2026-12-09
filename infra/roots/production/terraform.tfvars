@@ -1,4 +1,5 @@
 environment = "production"
 storage = {
-  tonic = { kv = true }
+  tonic   = { kv = true }
+  fermata = { d1 = true }
 }

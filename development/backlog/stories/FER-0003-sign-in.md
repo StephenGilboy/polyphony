@@ -12,7 +12,7 @@ paths:
   - edge/workers/fermata/src/shell/sign_in/**
   - edge/workers/fermata/src/pages/**
   - edge/workers/fermata/test/sign_in/**
-  - edge/workers/fermata/migrations/*_sign_in_links.sql
+  - edge/workers/fermata/migrations/**
   - edge/workers/fermata/wrangler.jsonc
   - infra/roots/staging/main.tf
   - infra/roots/production/main.tf
@@ -39,7 +39,7 @@ security:
   - "Given an email with header-injection characters, when the Sign-in email is built, then it is refused before sending"
   - "Given staging, when a link is requested for an address not on staging's allowlist, then nothing is sent (D-46)"
 tasks:
-  - sign_in_links table (hashed token, request binding, expiry, used) using FER-0001's link rules
+  - build on FER-0002's sign_in_links (no new table, no stored expiry, the creation time is stored and the expiry derived, D-240, D-245); a later migration adds the request-binding column; mint and hash tokens, insertSignInLink, a read by hash for the used and expired pages, and consumeSignInLink at the consent POST, using FER-0001's link rules
   - /authorize page and consent screen as pure render functions over page models
   - Turnstile Siteverify, Workers Rate Limiting binding keyed by hashed email and grouped IP, Email Service binding with allowed sender from config
   - fill FER-0004's sign-in seam so the production entry point builds
@@ -54,6 +54,7 @@ A Visitor proves they own an email with nothing but a click, behind a bot check 
 - FU-192: D-123's form lines are above; the live sweep of `/authorize` (ACC-0004) and the one human pass (D-125) belong to Fermata's first live story. FU-208: consent and email copy come from config.
 - Binding a Sign-in link to the browser that asked for it closes the attack above but stops opening the link on another device. It is the best guess; if the plan finds it hurts too much, it proposes a decision rather than dropping the scenario.
 - D-34's rule for the Owner's address (no new link while one is unused) is FER-0007's acceptance; this story's link table must make it cheap.
+- FER-0002 (D-245, FU-452) made `sign_in_links` and `consumeSignInLink`. A consume answers a used link the same as an unknown one, so acceptance 5 ("says the link was used ... keeping the email") is met by a read by hash that FER-0003 adds (a hash that matches a used record shows the used page with its email; one that matches nothing shows the generic start-again page). Opening the link only reads; the consume happens when the person approves or denies on the consent screen (the POST), never when the link is opened, because mail scanners and link previews fetch links. FER-0003 may add its browser-binding column to the consume's `WHERE`, so a link opened in another browser is never consumed by it. `token_hash` is a keyed HMAC-SHA-256 as 64 lower-case hex characters (the table refuses anything else); `sign_in_links (email, created_at)` is indexed for D-34's unused-link check. The next migration is a new `NNNN_<name>.sql` file, never an edit (FER-0002's repo test pins applied migrations by hash).
 
 ## Out of scope
 The Pending owner grant and TOTP step (FER-0007), the Grants page (FER-0005), retention of link records (FER-0010).

@@ -303,6 +303,23 @@ mod acceptance {
         }
     }
 
+    // FU-444: the `>=` boundary. A Sign-in link that lives exactly as long
+    // as the Owner's Grant is refused; one second shorter is accepted.
+    #[test]
+    fn given_a_sign_in_link_life_equal_to_the_owners_grant_when_read_from_config_then_it_is_refused_and_one_second_less_is_accepted()
+     {
+        assert_eq!(
+            refusal(&config(120, 60, 120, 120)),
+            ("sign_in_link", LifetimeRefusal::Order)
+        );
+        assert_eq!(
+            refusal(&config(3_600, 60, 7_776_000, 3_600)),
+            ("sign_in_link", LifetimeRefusal::Order)
+        );
+        assert!(Lifetimes::from_config(&config(119, 60, 120, 120)).is_ok());
+        assert!(Lifetimes::from_config(&config(3_599, 60, 7_776_000, 3_600)).is_ok());
+    }
+
     #[test]
     fn given_a_refused_lifetime_when_the_error_is_shown_then_it_names_the_setting_and_not_the_value()
      {
