@@ -1,0 +1,6 @@
+// The Workers pool's runtime settings for this package's tests. This is a
+// domain-only package; TON-0002's Worker (edge/workers/motif-tonic) imports it.
+{
+  "name": "tonic-test",
+  "compatibility_date": "2026-12-01"
+}

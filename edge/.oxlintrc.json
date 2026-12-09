@@ -92,9 +92,10 @@
                   "!./**",
                   "!../**",
                   "!@polyphony/counterpoint",
-                  "!@polyphony/fugue"
+                  "!@polyphony/fugue",
+                  "!@polyphony/tonic"
                 ],
-                "message": "Domain code may import only domain code, @polyphony/counterpoint and @polyphony/fugue (D-30)."
+                "message": "Domain code may import only domain code, @polyphony/counterpoint, @polyphony/fugue and @polyphony/tonic (D-30)."
               }
             ]
           }
