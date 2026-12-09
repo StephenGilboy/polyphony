@@ -16,7 +16,7 @@ if (process.argv.includes("--check")) {
     // A missing file differs.
   }
   if (have !== want) {
-    console.error(`${file} is out of date: run \`pnpm run gen\` in edge/workers/motif-tonic`);
+    console.error(`${file} is out of date: run \`pnpm run gen\` in edge/packages/tonic`);
     process.exit(1);
   }
 } else {

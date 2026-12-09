@@ -8,13 +8,14 @@ wave: null   # after MOT-0001
 branch: story/TON-0001-profile-document
 model_tier: mid
 paths:
-  - edge/workers/motif-tonic/package.json
-  - edge/workers/motif-tonic/tsconfig.json
-  - edge/workers/motif-tonic/vitest.config.ts
-  - edge/workers/motif-tonic/src/domain/**
-  - edge/workers/motif-tonic/test/**
-  - edge/workers/motif-tonic/schema/**
-  - edge/workers/motif-tonic/scripts/**
+  - edge/packages/tonic/package.json
+  - edge/packages/tonic/tsconfig.json
+  - edge/packages/tonic/vitest.config.ts
+  - edge/packages/tonic/src/domain/**
+  - edge/packages/tonic/test/**
+  - edge/packages/tonic/schema/**
+  - edge/packages/tonic/scripts/**
+  - edge/.oxlintrc.json
   - edge/pnpm-lock.yaml
   - development/backlog/followups.md
   - GLOSSARY.md
@@ -57,7 +58,7 @@ security:
   - "Given the configured owner name, about or source with markup, controls, an email address or a non-https link, when the frame is parsed, then it is refused"
   - "Given any answer, when its text is read, then it holds only fields from the published document and Tonic's fixed field names and attribution, and no sentence addressed to a model"
 tasks:
-  - create the motif-tonic package by hand in the template's conventions; no generic files (FU-390)
+  - create the domain-only package edge/packages/tonic (@polyphony/tonic) by hand in the template's conventions; TON-0002's Worker imports it (FU-390)
   - domain/profile.ts - ProfileDocument, sections, Source (public | agent_review | owner), YearMonth, SafeText, HttpsLink, ProfileVersion (readonly)
   - domain/parse.ts - parseProfileDocument(json) returning a result with canonical bytes; closed objects, limits, text, link, source and D-51 rules
   - domain/frame.ts - TonicFrame (owner, about, source from config) and parseFrame
@@ -119,3 +120,6 @@ Limits (document size, field lengths, list lengths) are constants in the domain:
 
 ## Out of scope
 Storage and the Worker (TON-0002), publishing and signing (TON-0003), search (TON-0004), structuredContent and annotations (FU-011).
+
+## Changes during build
+- The domain-only package moved from `edge/workers/motif-tonic` to `edge/packages/tonic` (`@polyphony/tonic`): the environments check treats every folder under `edge/workers/` as a Worker and refuses one without a root `wrangler.jsonc` (CI on PR #73). Orchestrator ruling (b). Paths widened to `edge/.oxlintrc.json`, whose domain rule now also allows `@polyphony/tonic`; no other rule changed. TON-0002 creates the Worker under `edge/workers/motif-tonic` and imports the package (FU-390).

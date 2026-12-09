@@ -1,6 +1,0 @@
-// The Workers pool's runtime settings for this package's tests (no Worker is
-// deployed from here; TON-0002 adds the Worker's own wrangler.jsonc).
-{
-  "name": "motif-tonic-test",
-  "compatibility_date": "2026-12-01"
-}

@@ -1,9 +1,12 @@
 {
-  "name": "@polyphony/motif-tonic",
+  "name": "@polyphony/tonic",
   "version": "0.0.0",
   "private": true,
   "license": "PolyForm-Noncommercial-1.0.0",
   "type": "module",
+  "exports": {
+    ".": "./src/domain/index.ts"
+  },
   "scripts": {
     "typecheck": "tsc -p .",
     "test": "vitest run",
