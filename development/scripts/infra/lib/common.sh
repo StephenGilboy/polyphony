@@ -52,12 +52,23 @@ infra_workdir() {
     printf '%s\n' "$d"
 }
 
+# infra_print_redacted <file>: prints tofu's log or error text to stderr with
+# the account id (TF_VAR_account_id) replaced by "<account id>". The
+# provider's errors carry it in API URLs, and CI's logs are public (D-06);
+# GitHub's masking is the second line, not the only one.
+infra_print_redacted() {
+    local text
+    text="$(cat "$1")"
+    if [[ -n "${TF_VAR_account_id:-}" ]]; then text="${text//"$TF_VAR_account_id"/<account id>}"; fi
+    printf '%s\n' "$text" >&2
+}
+
 # infra_init <root> <workdir>: tofu init against the root's backend.
 infra_init() {
     local root="$1" w="$2"
     export TF_DATA_DIR="$w/.terraform"
     if ! "$INFRA_TOFU" -chdir="infra/roots/$root" init -input=false -lockfile=readonly -reconfigure -no-color >"$w/init.log" 2>&1; then
-        cat "$w/init.log" >&2
+        infra_print_redacted "$w/init.log"
         echo "init failed for $root" >&2
         return 1
     fi

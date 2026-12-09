@@ -46,7 +46,7 @@ planfile="$w/plan.tfplan"
 
 infra_init "$root" "$w" || exit 1
 "$INFRA_TOFU" -chdir="infra/roots/$root" show -json -no-color "$planfile" >"$w/plan.json" 2>"$w/show.err" || {
-    cat "$w/show.err" >&2
+    infra_print_redacted "$w/show.err"
     exit 1
 }
 
@@ -74,7 +74,7 @@ case "$rc" in
 esac
 
 if ! "$INFRA_TOFU" -chdir="infra/roots/$root" apply -input=false -no-color "$planfile" >"$w/apply.log" 2>"$w/apply.err"; then
-    cat "$w/apply.err" >&2
+    infra_print_redacted "$w/apply.err"
     echo "apply failed for $root" >&2
     exit 1
 fi
