@@ -3,7 +3,7 @@
 // tree declares, by role and name, never by exact wording.
 import { describe, expect, it } from "vitest";
 import { findingKey } from "../src/findings.ts";
-import { checkFormHeard, compareStops, defectMismatches, fold, matchesStop, type Stop, type WalkWhere } from "../src/speech.ts";
+import { checkFormHeard, compareStops, defectMismatches, fold, keepFirstTry, matchesStop, type Stop, type WalkWhere } from "../src/speech.ts";
 import { VOCAB } from "../src/speech-vocab.ts";
 
 const where = (reader: WalkWhere["reader"], walk: WalkWhere["walk"]): WalkWhere => ({ reader, walk, page: "/", mode: reader });
@@ -143,6 +143,41 @@ describe("the form heard after submit", () => {
   it("given no summary heard and a message not spoken on focus, then sr:summary-unheard and sr:message-unheard", () => {
     const f = checkFormHeard({ afterSubmit: ["Send button"], summary: "There is a problem", fields: [{ selector: "#code", message: "Enter the six digits", heard: "Sign-in code edit text" }] }, where("voiceover", "tab"));
     expect(keys(f)).toEqual(["sr:summary-unheard on / at There is a problem", "sr:message-unheard on / at #code"]);
+  });
+});
+
+describe("keepFirstTry: of two tries at a walk the reader ended early, the better one counts", () => {
+  const hand: Stop[] = [
+    { role: "heading", level: 1, name: "Alpha" },
+    { role: "heading", level: 2, name: "Gamma" },
+    { role: "heading", level: 3, name: "Delta" },
+  ];
+  const vo = (heard: string[]) => compareStops(hand, heard, VOCAB.voiceover, where("voiceover", "headings"), { arrival: "main" });
+
+  it("given fewer findings on one try, then that try counts", () => {
+    expect(keepFirstTry(vo(["heading level 1 Alpha", "heading level 2 Beta", "Last heading heading level 2 Beta"]), vo(["Heading not found"]))).toBe(true);
+    expect(keepFirstTry(vo(["Heading not found"]), vo(["heading level 1 Alpha", "heading level 2 Beta", "Last heading heading level 2 Beta"]))).toBe(false);
+  });
+
+  it("given as many findings on each, then the try that reached more stops counts, whichever came first (VoiceOver, run 48197700014)", () => {
+    // Both give two findings, but the second never reached Beta: a stop it missed is not a stop misnamed.
+    const reached = vo(["heading level 1 Alpha", "heading level 2 Beta", "Last heading heading level 2 Beta"]);
+    const stalled = vo(["Heading not found", "heading level 1 Alpha", "Last heading heading level 1 Alpha"]);
+    expect(reached).toHaveLength(stalled.length);
+    expect(keepFirstTry(reached, stalled)).toBe(true);
+    expect(keepFirstTry(stalled, reached)).toBe(false);
+  });
+
+  it("given the same findings on each, then the second try counts", () => {
+    const one = vo(["heading level 1 Alpha", "heading level 2 Beta", "Last heading heading level 2 Beta"]);
+    expect(keepFirstTry(one, one)).toBe(false);
+  });
+
+  it("given a try that reached more stops but found more besides, then fewer findings still wins", () => {
+    const more = vo(["heading level 1 Alpha", "heading level 2 Beta", "heading level 2 Other", "Last heading heading level 2 Other"]);
+    const fewer = vo(["heading level 1 Alpha", "Last heading heading level 1 Alpha"]);
+    expect(more.length).toBeGreaterThan(fewer.length);
+    expect(keepFirstTry(more, fewer)).toBe(false);
   });
 });
 

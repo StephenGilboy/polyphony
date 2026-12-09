@@ -8,7 +8,7 @@
 import type { Browser, Page } from "@playwright/test";
 import { ANSWER_COMPLETE, ANSWERING, normalise } from "../announcements.ts";
 import type { Finding } from "../findings.ts";
-import { checkFormHeard, compareStops, fold, matchesStop, type Stop, type Walk, type WalkWhere } from "../speech.ts";
+import { checkFormHeard, compareStops, fold, keepFirstTry, matchesStop, type Stop, type Walk, type WalkWhere } from "../speech.ts";
 import type { ReaderId } from "../speech-vocab.ts";
 import { checkStream, type Heard } from "../stream.ts";
 import type { TranscriptStep } from "../transcript.ts";
@@ -226,15 +226,17 @@ export async function hearWalks(driver: ReaderDriver, page: Page, where: Omit<Wa
     const inFirst = walk === "landmarks" && (await startsInFirst(page, expected[0]));
     const steps: TranscriptStep[] = [];
     const where3 = { ...where, reader: driver.id, walk };
-    const count = (a: string, h: readonly string[]) => compareStops(expected, h, driver.vocab, where3, walk === "tab" ? {} : { arrival: a, startsInFirst: inFirst }).length;
+    const judge = (a: string, h: readonly string[]) => compareStops(expected, h, driver.vocab, where3, walk === "tab" ? {} : { arrival: a, startsInFirst: inFirst });
     // A walk the reader still ended early with stops unheard runs once more
     // from the top. Both tries are in the transcript; the one with fewer
     // findings counts (hand stops give findings on purpose, and a second try
-    // can be the worse one: this branch's sixth run). Announcements are never
-    // retried (plan Risk 2): only where the reader went.
-    if (!retried && early && count(arrival, heard) > 0) {
+    // can be the worse one: this branch's sixth run), and with as many, the
+    // one that reached more stops (VoiceOver's second try on /expect-mismatch
+    // once began "Heading not found" and stopped at Alpha, run 48197700014).
+    // Announcements are never retried (plan Risk 2): only where the reader went.
+    if (!retried && early && judge(arrival, heard).length > 0) {
       const second = await runWalk(driver, page, walk, expected, toContent);
-      const keepFirst = count(arrival, heard) < count(second.arrival, second.heard);
+      const keepFirst = keepFirstTry(judge(arrival, heard), judge(second.arrival, second.heard));
       const dropped = keepFirst ? second : { arrival, heard };
       steps.push({ title: `${WALK_TITLE[walk]}, ${keepFirst ? "second" : "first"} try (the reader ended it early; not counted)`, phrases: [dropped.arrival, ...dropped.heard] });
       if (!keepFirst) ({ arrival, heard } = second);

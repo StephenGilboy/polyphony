@@ -177,3 +177,19 @@ export function defectMismatches(findings: readonly Finding[], must: readonly st
   for (const f of findings) if (!must.some((e) => hit(f, e)) && !may.includes(findingName(f))) out.push(`unexpected: ${findingKey(f)}`);
   return out;
 }
+
+// ------------------------------------------- two tries at one walk
+
+/**
+ * Of two tries at a walk the reader ended early, whether the first counts:
+ * the one with fewer findings; with as many, the one that reached more stops
+ * (fewer sr:missing-stop), since a stop heard under another name is evidence
+ * the reader got there and a stop never heard may only be a stalled reader;
+ * with the same again, the second. Each try is held to the same stops, so a
+ * stop missing from both is still found.
+ */
+export function keepFirstTry(first: readonly Finding[], second: readonly Finding[]): boolean {
+  if (first.length !== second.length) return first.length < second.length;
+  const missing = (fs: readonly Finding[]) => fs.filter((f) => f.rule === "missing-stop").length;
+  return missing(first) < missing(second);
+}
