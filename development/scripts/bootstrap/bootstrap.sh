@@ -3,12 +3,16 @@
 # own machine, never on CI. It creates the state buckets, their credentials
 # and passphrases (INFRA-0002), the per-environment API tokens, the agent
 # account's checks, the repo settings, every Environment secret and variable,
-# and production's TOTP secret and backup codes, which it shows once.
+# production's TOTP secret and backup codes, which it shows once, and
+# staging's and production's Subject pepper, which it never shows (INFRA-0006).
 # Idempotent: what exists is kept unless --rotate <name> names it. See
 # development/runbooks/bootstrap.md.
 #
 # Usage: bootstrap.sh --dry-run
 #        bootstrap.sh [--config <file outside the repo>] [--rotate <name>]...
+# --rotate subject-pepper:<staging|production> remakes a half-made
+# environment's Subject pepper after Stephen types its name (INFRA-0006).
+# The Subject pepper step needs cargo (the workspace's toolchain).
 # It asks for: the short-lived Cloudflare "Create Additional Tokens" token,
 # the account id and zone id, and the agent account's fine-grained token.
 # Needs `gh` logged in with admin on the repo.

@@ -8,11 +8,16 @@
 //   ed25519-public        the same pair's public JWK to each verifier
 //   derived-totp          staging only: HKDF of staging's state passphrase (D-170)
 //   derived-backup-codes  staging only: likewise, ten codes, as a JSON list
+//   subject-pepper        the environment's Subject pepper, made by the
+//                         bootstrap (D-206), from POLYPHONY_SUBJECT_PEPPER;
+//                         the only kind a Subject pepper row may have, so no
+//                         Worker ever makes one of its own (INFRA-0006)
 // Production's TOTP secret and backup codes are random, from the bootstrap.
 import { createHmac, generateKeyPairSync, hkdfSync, randomBytes } from "node:crypto";
+import { parsePepper } from "./subject.mjs";
 
 export const LABELS = { totp: "polyphony/staging/totp/v1", backupCodes: "polyphony/staging/backup-codes/v1" };
-export const KINDS = ["random32", "ed25519-private", "ed25519-public", "derived-totp", "derived-backup-codes"];
+export const KINDS = ["random32", "ed25519-private", "ed25519-public", "derived-totp", "derived-backup-codes", "subject-pepper"];
 const STAGING_ONLY = new Set(["derived-totp", "derived-backup-codes"]);
 const COMPONENT = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
 const NAME = /^[A-Z][A-Z0-9_]*$/;
@@ -101,6 +106,9 @@ export function readManifest(doc) {
     workers[component] = rows.map((r) => {
       if (!NAME.test(String(r?.name))) throw new Error(`secrets manifest: ${component}: bad secret name ${JSON.stringify(r?.name)}`);
       if (!KINDS.includes(r.kind)) throw new Error(`secrets manifest: ${component}.${r.name}: unknown kind ${JSON.stringify(r.kind)}`);
+      if (/SUBJECT_PEPPER/.test(r.name) && r.kind !== "subject-pepper") {
+        throw new Error(`secrets manifest: ${component}.${r.name}: a Subject pepper comes only from the bootstrap (D-206); its kind must be subject-pepper, not ${r.kind}`);
+      }
       const isPair = r.kind.startsWith("ed25519-");
       if (isPair && !PAIR.test(String(r.pair))) throw new Error(`secrets manifest: ${component}.${r.name}: ${r.kind} needs a pair name`);
       return isPair ? { name: r.name, kind: r.kind, pair: r.pair } : { name: r.name, kind: r.kind };
@@ -122,7 +130,7 @@ const defaultGen = {
  * { put: { component: { NAME: value } }, problems: [..] }; nothing is put
  * when there is any problem.
  */
-export function planGenerated({ manifest, env, existing = {}, passphrase, gen = {} }) {
+export function planGenerated({ manifest, env, existing = {}, passphrase, subjectPepper, gen = {} }) {
   const g = { ...defaultGen, ...gen };
   const put = {};
   const problems = [];
@@ -143,6 +151,13 @@ export function planGenerated({ manifest, env, existing = {}, passphrase, gen = 
       }
       if (has(c, r.name)) continue;
       if (r.kind === "random32") add(c, r.name, g.random(32).toString("base64url"));
+      else if (r.kind === "subject-pepper") {
+        if (!parsePepper(subjectPepper)) {
+          problems.push(`${at}: subject-pepper needs the environment's POLYPHONY_SUBJECT_PEPPER, 32 bytes of unpadded base64url from the bootstrap (D-206)`);
+          continue;
+        }
+        add(c, r.name, subjectPepper);
+      }
       else if (r.kind === "derived-totp" || r.kind === "derived-backup-codes") {
         if (typeof passphrase !== "string" || passphrase === "") {
           problems.push(`${at}: ${r.kind} needs staging's state passphrase (TF_STATE_PASSPHRASE)`);

@@ -2,6 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
+import { readFileSync } from "node:fs";
 import {
   LABELS,
   base32Decode,
@@ -72,14 +73,14 @@ let n = 0;
 const gen = { random: (len) => Buffer.alloc(len, ++n) };
 
 test("given secrets already present, a later run puts nothing again", () => {
-  const m = manifest({ fermata: [{ name: "SUBJECT_PEPPER", kind: "random32" }, { name: "BACKUP_CODE_PEPPER", kind: "random32" }] });
-  const r = planGenerated({ manifest: m, env: "staging", existing: { fermata: ["SUBJECT_PEPPER", "BACKUP_CODE_PEPPER"] }, passphrase: PASS, gen });
+  const m = manifest({ fermata: [{ name: "DUPLICATE_KEY_PEPPER", kind: "random32" }, { name: "BACKUP_CODE_PEPPER", kind: "random32" }] });
+  const r = planGenerated({ manifest: m, env: "staging", existing: { fermata: ["DUPLICATE_KEY_PEPPER", "BACKUP_CODE_PEPPER"] }, passphrase: PASS, gen });
   assert.deepEqual(r, { put: {}, problems: [] });
 });
 
 test("given a first deploy, each missing secret is generated once, and two peppers differ", () => {
-  const m = manifest({ fermata: [{ name: "SUBJECT_PEPPER", kind: "random32" }, { name: "BACKUP_CODE_PEPPER", kind: "random32" }] });
-  const r = planGenerated({ manifest: m, env: "production", existing: { fermata: ["SUBJECT_PEPPER"] }, passphrase: undefined, gen });
+  const m = manifest({ fermata: [{ name: "DUPLICATE_KEY_PEPPER", kind: "random32" }, { name: "BACKUP_CODE_PEPPER", kind: "random32" }] });
+  const r = planGenerated({ manifest: m, env: "production", existing: { fermata: ["DUPLICATE_KEY_PEPPER"] }, passphrase: undefined, gen });
   assert.deepEqual(Object.keys(r.put.fermata), ["BACKUP_CODE_PEPPER"]);
   assert.match(r.put.fermata.BACKUP_CODE_PEPPER, /^[A-Za-z0-9_-]{43}$/);
 });
@@ -124,4 +125,34 @@ test("given a private key present but a verifier missing its public key, it is a
   const r = planGenerated({ manifest: m, env: "staging", existing: { cadence: ["CLAIM_SIGNING_KEY"] }, passphrase: PASS, gen });
   assert.deepEqual(r.put, {});
   assert.match(r.problems.join("\n"), /claim.*rotate/);
+});
+
+// INFRA-0006 (D-206): a Worker gets the environment's Subject pepper from the
+// bootstrap, once, and never makes one of its own.
+const PEPPER = JSON.parse(readFileSync(new URL("../../../../../crates/subject-id/vectors/subject-id.json", import.meta.url), "utf8")).accepted[0].pepper;
+
+test("given a Worker whose row asks for the Subject pepper, the first deploy puts the environment's pepper, and a later one puts nothing", () => {
+  const m = manifest({ fermata: [{ name: "SUBJECT_PEPPER", kind: "subject-pepper" }] });
+  for (const env of ["staging", "production"]) {
+    assert.deepEqual(planGenerated({ manifest: m, env, existing: {}, subjectPepper: PEPPER, gen }), { put: { fermata: { SUBJECT_PEPPER: PEPPER } }, problems: [] }, env);
+    assert.deepEqual(planGenerated({ manifest: m, env, existing: { fermata: ["SUBJECT_PEPPER"] }, subjectPepper: PEPPER, gen }), { put: {}, problems: [] }, env);
+  }
+});
+
+test("security: given a subject-pepper row and no pepper, or a malformed one, nothing is put and the problem names the variable, never the value", () => {
+  const m = manifest({ fermata: [{ name: "SUBJECT_PEPPER", kind: "subject-pepper" }, { name: "BACKUP_CODE_PEPPER", kind: "random32" }] });
+  for (const bad of [undefined, "", `${PEPPER}=`, PEPPER.slice(0, 42), ` ${PEPPER}`]) {
+    const r = planGenerated({ manifest: m, env: "staging", existing: {}, subjectPepper: bad, gen });
+    assert.deepEqual(r.put, {});
+    assert.match(r.problems.join(), /fermata\.SUBJECT_PEPPER: subject-pepper needs the environment's POLYPHONY_SUBJECT_PEPPER/);
+    assert.ok(!r.problems.join().includes(PEPPER.slice(0, 20)), "a problem quotes the pepper");
+  }
+});
+
+test("security: given a manifest row that would make a Subject pepper itself (random32 or any other kind), the manifest is refused", () => {
+  for (const kind of ["random32", "derived-totp", "ed25519-private"]) {
+    for (const name of ["SUBJECT_PEPPER", "FERMATA_SUBJECT_PEPPER"]) {
+      assert.throws(() => manifest({ fermata: [{ name, kind, pair: "p" }] }), /a Subject pepper comes only from the bootstrap/, `${name} ${kind}`);
+    }
+  }
 });

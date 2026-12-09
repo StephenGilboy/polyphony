@@ -2,7 +2,10 @@
 // names the infra scripts read, per root, and refuses a missing one by name.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { JOBS, missingFor, rootEnv } from "../../../deploy/lib/config.mjs";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { HELD_BACK, JOBS, checkJob, childEnv, missingFor, rootEnv, secretNames } from "../../../deploy/lib/config.mjs";
 
 const SENTINEL = "sentinel-config-91c2";
 function full(job) {
@@ -74,4 +77,67 @@ test("given the drift job, it maps each root's own read-only credential and the 
 test("given an unknown job or a root the job doesn't hold, the map refuses", () => {
   assert.equal(rootEnv("nope", "staging", {}).ok, false);
   assert.equal(rootEnv("staging", "production", full("staging")).ok, false);
+});
+
+// INFRA-0006 (D-206): the Subject pepper is a secret of the staging and
+// production jobs only, masked, required, checked, and never passed on.
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../../../../..");
+const V = JSON.parse(readFileSync(join(ROOT, "crates/subject-id/vectors/subject-id.json"), "utf8")).accepted[0];
+// Usable, non-secret fixture values for D-104's config (as deploy.test.sh's).
+const FIXTURE = {
+  POLYPHONY_STAGING_HOST: "staging.example.net", POLYPHONY_STAGING_ZONE: "example.net", POLYPHONY_PRODUCTION_HOST: "example.net", POLYPHONY_PRODUCTION_ZONE: "example.net",
+  POLYPHONY_OWNER_DISPLAY_NAME: "Fixture Owner", POLYPHONY_SITE_NAME: "Fixture Site", POLYPHONY_ACCESS_OWNER_IDENTITY: "owner@example.net",
+  POLYPHONY_LICENCE_HOLDER: "Fixture Owner", POLYPHONY_CONTENT_LICENCE: "Fixture licence", POLYPHONY_LICENCE_REQUEST_POINTER: "Fixture pointer",
+};
+const agreeing = (job) => ({ ...full(job), ...FIXTURE, POLYPHONY_SUBJECT_PEPPER: V.pepper, POLYPHONY_OWNER_EMAIL: V.normalised, POLYPHONY_OWNER_SUBJECT_ID: V.subject_id });
+
+test("security: given each job, only staging and production hold the Subject pepper, as a secret (so it is masked first) that the job requires", () => {
+  for (const job of Object.keys(JOBS)) {
+    const holds = ["staging", "production"].includes(job);
+    assert.equal(secretNames(job).includes("POLYPHONY_SUBJECT_PEPPER"), holds, job);
+    assert.equal(missingFor(job, {}).includes("POLYPHONY_SUBJECT_PEPPER"), holds, job);
+  }
+});
+
+test("security: given settings.json, the Subject pepper is an environment secret of staging and production only", () => {
+  const settings = JSON.parse(readFileSync(join(ROOT, "development/scripts/repo-settings/settings.json"), "utf8"));
+  for (const [env, e] of Object.entries(settings.environments)) assert.equal(e.secrets.includes("POLYPHONY_SUBJECT_PEPPER"), ["staging", "production"].includes(env), env);
+  assert.ok(!(settings.secrets ?? []).includes("POLYPHONY_SUBJECT_PEPPER"), "never a repository secret, which a branch workflow could read");
+});
+
+test("security: given a root's command, the Subject pepper, the Owner TOTP secret and the backup codes are never in its environment", () => {
+  for (const job of ["staging", "production"]) {
+    const env = { ...agreeing(job), POLYPHONY_OWNER_TOTP_SECRET: `${SENTINEL}-totp`, POLYPHONY_OWNER_BACKUP_CODES: `${SENTINEL}-codes` };
+    for (const root of Object.keys(JOBS[job].roots)) {
+      const r = rootEnv(job, root, env);
+      assert.equal(r.ok, true, `${job}/${root}`);
+      for (const n of HELD_BACK) assert.equal(r.env[n], undefined, `${job}/${root}: ${n}`);
+      assert.ok(!Object.values(r.env).includes(V.pepper), `${job}/${root}: the pepper under another name`);
+    }
+  }
+});
+
+test("security: given a job's environment, childEnv drops exactly the Subject pepper, the Owner TOTP secret and the backup codes", () => {
+  assert.deepEqual([...HELD_BACK].sort(), ["POLYPHONY_OWNER_BACKUP_CODES", "POLYPHONY_OWNER_TOTP_SECRET", "POLYPHONY_SUBJECT_PEPPER"]);
+  const env = { ...agreeing("production"), POLYPHONY_OWNER_TOTP_SECRET: "t", POLYPHONY_OWNER_BACKUP_CODES: "c" };
+  const out = childEnv(env);
+  for (const n of HELD_BACK) assert.equal(out[n], undefined, n);
+  const kept = Object.keys(env).filter((n) => !HELD_BACK.includes(n));
+  assert.deepEqual(Object.keys(out).sort(), kept.sort());
+  assert.equal(env.POLYPHONY_SUBJECT_PEPPER, V.pepper, "the job's own environment is untouched");
+});
+
+test("given a staging or production job whose pepper, Owner email and Owner SubjectId agree, the check lets the deploy go ahead", () => {
+  for (const job of ["staging", "production"]) assert.deepEqual(checkJob(job, agreeing(job)), [], job);
+});
+
+test("security: given a staging or production job whose pepper, Owner email or Owner SubjectId was changed, the check refuses naming the variables only", () => {
+  for (const job of ["staging", "production"]) {
+    for (const [k, v] of [["POLYPHONY_SUBJECT_PEPPER", "x".repeat(43)], ["POLYPHONY_OWNER_EMAIL", "someone@example.test"], ["POLYPHONY_OWNER_SUBJECT_ID", "y".repeat(43)], ["POLYPHONY_SUBJECT_PEPPER", `${V.pepper}=`], ["POLYPHONY_OWNER_EMAIL", ` ${V.normalised}`]]) {
+      const p = checkJob(job, { ...agreeing(job), [k]: v });
+      assert.equal(p.length, 1, `${job} ${k}`);
+      assert.match(p[0], new RegExp(`refusing to run: .*${k}`), `${job} ${k}`);
+      for (const value of [V.pepper, V.normalised, V.subject_id, v.trim()]) assert.ok(!p[0].includes(value), `${job} ${k}: quotes a value`);
+    }
+  }
 });
