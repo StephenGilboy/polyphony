@@ -22,6 +22,7 @@ paths:
   - crates/counterpoint-wasm/schema/**
   - edge/pnpm-lock.yaml
   - development/scripts/deploy/held.json
+  - development/scripts/tests/deploy/unit/workers.test.mjs
   - development/backlog/followups.md
   - development/backlog/pr-notes/FER-0001.md
   - requirements/decisions.md
