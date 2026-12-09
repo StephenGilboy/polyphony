@@ -8,13 +8,15 @@
 //! requests, email normalisation and the chat Subject), and Motif health
 //! (states, probes, the registry, isolate breakers, the ordered call check
 //! and the status answer), and Motif views (View URIs, the views a manifest
-//! pins, who may read a view, and the UI resource check).
+//! pins, who may read a view, and the UI resource check), and the checks on
+//! a Cloudflare Access assertion (CAD-0002).
 //! Every function is pure: no IO, no clock, no randomness. Nothing is
 //! normalised: a look-alike name is refused, never quietly fixed. The one
 //! exception is an email address, trimmed and ASCII lower-cased (D-197).
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
+mod access_assertion;
 mod calls;
 mod claims;
 mod digest;
@@ -31,6 +33,11 @@ mod version;
 mod view;
 mod visibility;
 
+pub use access_assertion::{
+    ACCESS_CLOCK_SKEW_SECS, AccessAssertionParts, AccessIdentity, AccessRefusal,
+    AccessVerifyingKey, MAX_ACCESS_ASSERTION_BYTES, MAX_ACCESS_KEYS_BYTES, access_key_for,
+    check_access_assertion, split_access_assertion,
+};
 pub use calls::{
     BoundMotifs, CLAIM_LIFETIME_SECS, CallContext, CallGate, LAST_USED_INTERVAL_SECS, LockdownGate,
     last_used_due, motif_for_binding,
