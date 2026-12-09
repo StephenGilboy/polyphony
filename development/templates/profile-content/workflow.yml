@@ -1,0 +1,157 @@
+# Tonic's content source workflow (TON-0003, D-48, D-231..D-233). Copy it to
+# .github/workflows/publish.yml in the private content source, then set the
+# ref: of each Polyphony checkout below to the full commit SHA of Polyphony
+# you reviewed (it must include TON-0003; the zeros are a placeholder). Nothing here is fetched from a registry: the job
+# that holds the publish key runs Polyphony's publish command with plain
+# node, and Polyphony's code is the only code beside the key.
+#
+#   - A pull request validates only: no environment, so no secret exists for it.
+#   - A push to main publishes profile.json to staging.
+#   - Production is a manual run in the production environment, which waits
+#     for Stephen (required reviewer, prevent self-review on). It takes only
+#     the version staging serves.
+#   - Rollback, withdraw, rotate-key and prune are manual runs too.
+name: publish-profile
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Where to run (production waits for Stephen)
+        required: true
+        type: choice
+        options:
+          - staging
+          - production
+      action:
+        description: publish (profile.json), rollback, withdraw, rotate-key or prune
+        required: true
+        type: choice
+        options:
+          - publish
+          - rollback
+          - withdraw
+          - rotate-key
+          - prune
+      version:
+        description: The ProfileVersion, for rollback and withdraw
+        required: false
+        type: string
+permissions:
+  contents: read
+jobs:
+  validate:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out the content source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          path: content
+      - name: Check out Polyphony at the reviewed commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: StephenGilboy/polyphony
+          ref: 0000000000000000000000000000000000000000
+          persist-credentials: false
+          path: polyphony
+      - name: Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 26.14.0
+          package-manager-cache: false
+      - name: Validate profile.json (no credential)
+        run: node polyphony/edge/packages/tonic/scripts/publish-profile.ts --env staging --check content/profile.json
+  staging:
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.environment == 'staging')
+    runs-on: ubuntu-24.04
+    environment: staging
+    concurrency:
+      group: tonic-publish-staging
+      cancel-in-progress: false
+    steps:
+      - name: Check out the content source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          path: content
+      - name: Check out Polyphony at the reviewed commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: StephenGilboy/polyphony
+          ref: 0000000000000000000000000000000000000000
+          persist-credentials: false
+          path: polyphony
+      - name: Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 26.14.0
+          package-manager-cache: false
+      - name: Publish to staging
+        env:
+          TONIC_ACTION: ${{ inputs.action || 'publish' }}
+          TONIC_VERSION: ${{ inputs.version }}
+          TONIC_PUBLISH_PRIVATE_KEY: ${{ secrets.TONIC_PUBLISH_PRIVATE_KEY }}
+          CLOUDFLARE_KV_TOKEN: ${{ secrets.CLOUDFLARE_KV_TOKEN }}
+          TONIC_PUBLISH_KID: ${{ vars.TONIC_PUBLISH_KID }}
+          TONIC_PUBLISH_VERIFYING_KEYS: ${{ vars.TONIC_PUBLISH_VERIFYING_KEYS }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          case "$TONIC_ACTION" in
+            publish) set -- content/profile.json ;;
+            rollback) set -- --rollback "$TONIC_VERSION" ;;
+            withdraw) set -- --withdraw "$TONIC_VERSION" ;;
+            rotate-key) set -- --rotate-key ;;
+            prune) set -- --prune ;;
+            *) echo "unknown action" >&2; exit 2 ;;
+          esac
+          node polyphony/edge/packages/tonic/scripts/publish-profile.ts --env staging "$@"
+  production:
+    if: github.event_name == 'workflow_dispatch' && inputs.environment == 'production'
+    runs-on: ubuntu-24.04
+    environment: production
+    concurrency:
+      group: tonic-publish-production
+      cancel-in-progress: false
+    steps:
+      - name: Check out the content source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          path: content
+      - name: Check out Polyphony at the reviewed commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: StephenGilboy/polyphony
+          ref: 0000000000000000000000000000000000000000
+          persist-credentials: false
+          path: polyphony
+      - name: Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 26.14.0
+          package-manager-cache: false
+      - name: Publish to production (only what staging serves)
+        env:
+          TONIC_ACTION: ${{ inputs.action }}
+          TONIC_VERSION: ${{ inputs.version }}
+          TONIC_PUBLISH_PRIVATE_KEY: ${{ secrets.TONIC_PUBLISH_PRIVATE_KEY }}
+          CLOUDFLARE_KV_TOKEN: ${{ secrets.CLOUDFLARE_KV_TOKEN }}
+          TONIC_PUBLISH_KID: ${{ vars.TONIC_PUBLISH_KID }}
+          TONIC_PUBLISH_VERIFYING_KEYS: ${{ vars.TONIC_PUBLISH_VERIFYING_KEYS }}
+          TONIC_STAGING_VERIFYING_KEYS: ${{ vars.TONIC_STAGING_VERIFYING_KEYS }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          case "$TONIC_ACTION" in
+            publish) set -- content/profile.json ;;
+            rollback) set -- --rollback "$TONIC_VERSION" ;;
+            withdraw) set -- --withdraw "$TONIC_VERSION" ;;
+            rotate-key) set -- --rotate-key ;;
+            prune) set -- --prune ;;
+            *) echo "unknown action" >&2; exit 2 ;;
+          esac
+          node polyphony/edge/packages/tonic/scripts/publish-profile.ts --env production "$@"

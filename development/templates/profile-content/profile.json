@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "synthetic": false,
+  "as_of": "",
+  "person": {
+    "name": "",
+    "headline": { "text": "", "sources": [] },
+    "summary": { "text": "", "sources": [] },
+    "links": []
+  },
+  "roles": [],
+  "skills": [],
+  "projects": [],
+  "review_findings": [],
+  "contact": []
+}

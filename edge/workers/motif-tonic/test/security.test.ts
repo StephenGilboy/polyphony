@@ -73,11 +73,27 @@ describe("security: given a caller other than Cadence with a binding to Tonic", 
   });
 });
 
+/** Claims with one character of the signature changed: always a real change (TON-0003). */
+function tamper(signed: string): string {
+  const i = signed.lastIndexOf(".") + 10;
+  return `${signed.slice(0, i)}${signed[i] === "A" ? "B" : "A"}${signed.slice(i + 1)}`;
+}
+
 describe("security: given tampered, expired or unknown-key claims", () => {
+  it("the tampering always changes the claims, whatever the signature's last characters", async () => {
+    const good = await signedClaims();
+    for (const end of ["BA", "AA", "AQ", "Bw", "zg"]) {
+      const signed = `${good.slice(0, -2)}${end}`;
+      expect(tamper(signed)).not.toBe(signed);
+      expect(tamper(signed).length).toBe(signed.length);
+    }
+  });
+
   it("then the call is refused before any KV read", async () => {
     await publish(sampleDoc());
     const good = await signedClaims();
-    const tampered = `${good.slice(0, -2)}${good.endsWith("A") ? "B" : "A"}A`;
+    const tampered = tamper(good);
+    expect(tampered).not.toBe(good);
     const now = Math.floor(Date.now() / 1000);
     const expired = await sign(tonicClaims({ issued_at: now - 120, expires_at: now - 60 }));
     const unknownKey = await sign(tonicClaims(), { ...PUBLISH_KEY, kid: "test-9" });
