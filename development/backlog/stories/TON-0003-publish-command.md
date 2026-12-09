@@ -18,6 +18,7 @@ paths:
   - development/scripts/tests/bootstrap/**
   - development/scripts/repo-settings/settings.json
   - development/runbooks/bootstrap.md
+  - development/self-hosting.md
   - development/threat-model.md
   - requirements/decisions.md
   - GLOSSARY.md
