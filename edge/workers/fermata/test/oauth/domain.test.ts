@@ -22,7 +22,7 @@ import { MAX_CHARS } from "../../src/domain/audit/audit.ts";
 import { LIFETIMES, identityOf, oauthOf } from "../fixtures/config.ts";
 
 const owner = identityOf("staging").ownerSubjectId;
-const visitor = { subjectId: "FixtureVisitor".padEnd(43, "_"), kind: "Visitor" as const };
+const visitor = { subjectId: "FixtureVisitor".padEnd(43, "A"), kind: "Visitor" as const };
 const ownerSubject = { subjectId: owner, kind: "Owner" as const };
 const PUBLIC = (() => {
   const p = publicScopes();
@@ -152,8 +152,8 @@ describe("tokenAnswer", () => {
       tokenAnswer(null, named, false, owner),
       tokenAnswer(validated, null, false, owner),
       tokenAnswer(validated, { ...named, grantId: "other" }, false, owner),
-      tokenAnswer(validated, { ...named, subjectId: "Other".padEnd(43, "_") }, false, owner),
-      tokenAnswer({ ...validated, userId: "Other".padEnd(43, "_") }, named, false, owner),
+      tokenAnswer(validated, { ...named, subjectId: "Other".padEnd(43, "A") }, false, owner),
+      tokenAnswer({ ...validated, userId: "Other".padEnd(43, "A") }, named, false, owner),
       tokenAnswer({ ...validated, props: { ...props, grantId: "other" } }, named, false, owner),
       tokenAnswer({ ...validated, props: {} }, named, false, owner),
       tokenAnswer({ ...validated, scope: ["fugue:write"] }, named, false, owner),

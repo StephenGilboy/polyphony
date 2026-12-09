@@ -1,0 +1,232 @@
+// Fermata as the OAuth authorization server (FER-0004, D-255): the pure
+// rules. Every Scope and lifetime decision is Counterpoint's; this module
+// hands it the right things, shapes the library's options, the Grant's
+// props and the TokenAuthority's answer, and says when an end entry may be
+// written. No IO: the shell (src/shell/oauth/) does the library, KV and D1.
+import {
+  type Lifetimes,
+  type SubjectKind,
+  accessTokenLifetime,
+  checkHeldScopes,
+  grantExpiresAt,
+  grantScopes,
+  publicScopes,
+  splitScopeRequest,
+} from "@polyphony/counterpoint";
+import { MAX_CHARS, clean } from "../audit/audit.ts";
+import { isSubjectId } from "../subject/subject.ts";
+
+/** Fermata's routes under the host (D-44): the issuer's path and its endpoints, and RFC 8414's metadata URL for it. */
+export const OAUTH_PATHS = Object.freeze({
+  issuer: "/oauth",
+  authorize: "/oauth/authorize",
+  token: "/oauth/token",
+  register: "/oauth/register",
+  metadata: "/.well-known/oauth-authorization-server/oauth",
+});
+
+/**
+ * How long the library keeps a Grant's record past the Grant's expiry, so a
+ * late refresh reaches Fermata's callback and proves `expired` (drift 8).
+ * Far above the library's 60 s refresh_token_expired floor; never a life
+ * of anything: Fermata's callback refuses every refresh past the expiry.
+ */
+export const RECORD_GRACE_SECONDS = 6 * 60 * 60;
+
+type Ok<T> = { readonly ok: true; readonly value: T };
+type No = { readonly ok: false };
+export type Made<T> = Ok<T> | No;
+const NO: No = Object.freeze({ ok: false as const });
+const ok = <T>(value: T): Ok<T> => Object.freeze({ ok: true as const, value });
+
+export type ServerConfig = { readonly issuer: string; readonly resource: string; readonly lifetimes: Lifetimes };
+
+/** The library's options as data (the shell adds the callbacks). */
+export type ServerOptions = {
+  readonly issuer: string;
+  readonly resources: readonly string[];
+  readonly authorizeEndpoint: string;
+  readonly tokenEndpoint: string;
+  readonly clientRegistrationEndpoint: string;
+  readonly scopesSupported: string[];
+  readonly clientIdMetadataDocumentEnabled: true;
+  readonly accessTokenTTL: number;
+  readonly refreshTokenTTL: number;
+  readonly refreshTokenIdleTTL: undefined;
+  readonly allowTokenExchangeGrant: false;
+  readonly allowPrivateUseRedirectUris: false;
+};
+
+/** The library's options for this environment's issuer and resource (drifts 2 to 4, 9). */
+export function authorizationServerOptions(c: ServerConfig): Made<ServerOptions> {
+  const scopes = publicScopes();
+  if (!scopes.ok) return NO;
+  const origin = new URL(c.issuer).origin;
+  return ok({
+    issuer: c.issuer,
+    resources: Object.freeze([c.resource]),
+    authorizeEndpoint: `${origin}${OAUTH_PATHS.authorize}`,
+    tokenEndpoint: `${origin}${OAUTH_PATHS.token}`,
+    clientRegistrationEndpoint: `${origin}${OAUTH_PATHS.register}`,
+    scopesSupported: [...scopes.value, "offline_access"],
+    clientIdMetadataDocumentEnabled: true,
+    // The defaults; each Grant's own come from tokenExchangeCallback.
+    accessTokenTTL: c.lifetimes.access_token,
+    refreshTokenTTL: c.lifetimes.grant_visitor,
+    refreshTokenIdleTTL: undefined,
+    allowTokenExchangeGrant: false,
+    allowPrivateUseRedirectUris: false,
+  });
+}
+
+export type Subject = { readonly subjectId: string; readonly kind: SubjectKind };
+
+export type Decision =
+  | { readonly kind: "Complete"; readonly scopes: readonly string[] }
+  | { readonly kind: "Held" }
+  | { readonly kind: "Refused"; readonly error: "invalid_scope" };
+
+/**
+ * What an authorization grants: Counterpoint's grant_scopes of the request.
+ * A Grant that would hold a Private scope is Held for D-34's TOTP step
+ * (FER-0007, FU-474); a malformed request, or one granting nothing, is
+ * Refused.
+ */
+export function decideAuthorization(subject: Subject, requestedScope: string | undefined, ownerSubjectId: string): Decision {
+  const split = splitScopeRequest(requestedScope);
+  if (!split.ok) return Object.freeze({ kind: "Refused" as const, error: "invalid_scope" as const });
+  // offline_access is an OAuth-level token (D-195), never a Scope: grant_scopes gets the split's Scopes
+  // alone (the Public scope set when the request named none).
+  const granted = grantScopes(split.value.scopes.join(" "), subject.subjectId, ownerSubjectId);
+  const pub = publicScopes();
+  if (!granted.ok || !pub.ok || granted.value.length === 0) return Object.freeze({ kind: "Refused" as const, error: "invalid_scope" as const });
+  if (granted.value.some((s) => !pub.value.includes(s))) return Object.freeze({ kind: "Held" as const });
+  return Object.freeze({ kind: "Complete" as const, scopes: Object.freeze([...granted.value]) });
+}
+
+export type Client = { readonly id: string; readonly label: string };
+
+/** A Grant's props: the SubjectId, never an email (D-11). */
+export type GrantProps = { readonly subjectId: string; readonly kind: SubjectKind; readonly scopes: string; readonly client: Client };
+
+/** A token's props: the Grant's, with its id and fixed expiry; every refresh carries them forward unchanged. */
+export type TokenProps = GrantProps & { readonly grantId: string; readonly expiresAt: number };
+
+export function grantProps(subject: Subject, scopes: readonly string[], client: Client): GrantProps {
+  return Object.freeze({ subjectId: subject.subjectId, kind: subject.kind, scopes: scopes.join(" "), client: Object.freeze({ id: client.id, label: client.label }) });
+}
+
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+const isTime = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
+
+/** A Grant's props as Fermata wrote them, or null. */
+export function readGrantProps(v: unknown): GrantProps | null {
+  if (!isObject(v) || !isObject(v["client"])) return null;
+  const { subjectId, kind, scopes } = v;
+  const { id, label } = v["client"];
+  if (typeof subjectId !== "string" || !isSubjectId(subjectId)) return null;
+  if (kind !== "Visitor" && kind !== "Owner") return null;
+  if (typeof scopes !== "string" || typeof id !== "string" || typeof label !== "string") return null;
+  return grantProps({ subjectId, kind }, scopes === "" ? [] : scopes.split(" "), { id, label });
+}
+
+/** A token's props as Fermata wrote them at the code exchange, or null. */
+export function readTokenProps(v: unknown): TokenProps | null {
+  const g = readGrantProps(v);
+  if (g === null || !isObject(v)) return null;
+  const { grantId, expiresAt } = v;
+  if (typeof grantId !== "string" || grantNamedId(grantId) === null || !isTime(expiresAt)) return null;
+  return Object.freeze({ ...g, grantId, expiresAt });
+}
+
+export type CodeExchange = { readonly expiresAt: number; readonly accessTokenTTL: number; readonly refreshTokenTTL: number; readonly newProps: TokenProps };
+
+/** At the code exchange: the Grant's fixed expiry and its first Access token's life from Counterpoint, and the record's life (the Grant's plus the grace). */
+export function codeExchange(props: unknown, grantId: string, now: number, lifetimes: Lifetimes): Made<CodeExchange> {
+  const g = readGrantProps(props);
+  if (g === null || grantNamedId(grantId) === null) return NO;
+  const expiresAt = grantExpiresAt(now, g.kind, lifetimes);
+  if (!expiresAt.ok) return NO;
+  const life = accessTokenLifetime(expiresAt.value, now, lifetimes);
+  if (!life.ok || life.value === null) return NO;
+  return ok({
+    expiresAt: expiresAt.value,
+    accessTokenTTL: life.value,
+    refreshTokenTTL: expiresAt.value - now + RECORD_GRACE_SECONDS,
+    newProps: Object.freeze({ ...g, grantId, expiresAt: expiresAt.value }),
+  });
+}
+
+export type RefreshRule = { readonly kind: "Refresh"; readonly accessTokenTTL: number } | { readonly kind: "Expired" } | { readonly kind: "Invalid" };
+
+/** At refresh: the new Access token's life (Counterpoint's, never past the Grant), or Expired. */
+export function refresh(props: unknown, now: number, lifetimes: Lifetimes): RefreshRule {
+  const p = readTokenProps(props);
+  if (p === null) return Object.freeze({ kind: "Invalid" as const });
+  const life = accessTokenLifetime(p.expiresAt, now, lifetimes);
+  if (!life.ok) return Object.freeze({ kind: "Invalid" as const });
+  if (life.value === null) return Object.freeze({ kind: "Expired" as const });
+  return Object.freeze({ kind: "Refresh" as const, accessTokenTTL: life.value });
+}
+
+const GRANT_ID = /^[A-Za-z0-9_-]{1,64}$/;
+function grantNamedId(id: string): string | null {
+  return GRANT_ID.test(id) ? id : null;
+}
+
+export type Named = { readonly subjectId: string; readonly grantId: string };
+
+/** The `<SubjectId>:<GrantId>` a code or token names (the library's format), shape-checked, or null. */
+export function grantNamed(text: unknown): Named | null {
+  if (typeof text !== "string") return null;
+  const parts = text.split(":");
+  if (parts.length !== 3) return null;
+  const [subjectId, grantId, secret] = parts;
+  if (subjectId === undefined || grantId === undefined || secret === undefined || secret === "") return null;
+  if (!isSubjectId(subjectId) || grantNamedId(grantId) === null) return null;
+  return Object.freeze({ subjectId, grantId });
+}
+
+/** What the TokenAuthority answers Cadence (CAD-0003). */
+export type TokenAnswer =
+  | { readonly ok: true; readonly subjectId: string; readonly grantId: string; readonly scopes: string; readonly expiresAt: number }
+  | { readonly ok: false };
+
+export type Validated = { readonly userId: string; readonly props: unknown; readonly scope: readonly string[]; readonly expiresAt: number };
+
+const REFUSED: TokenAnswer = Object.freeze({ ok: false as const });
+
+/** The answer for a token the library validated: one refusal for anything that doesn't hold together, or a Grant that has ended. */
+export function tokenAnswer(validated: Validated | null, named: Named | null, ended: boolean, ownerSubjectId: string): TokenAnswer {
+  if (validated === null || named === null || ended) return REFUSED;
+  const p = readTokenProps(validated.props);
+  if (p === null) return REFUSED;
+  if (validated.userId !== named.subjectId || p.subjectId !== named.subjectId) return REFUSED;
+  if (p.grantId !== named.grantId) return REFUSED;
+  if (!isTime(validated.expiresAt)) return REFUSED;
+  const scopes = validated.scope.join(" ");
+  if (scopes === "") return REFUSED;
+  const held = checkHeldScopes(scopes, p.subjectId, ownerSubjectId);
+  if (!held.ok) return REFUSED;
+  return Object.freeze({ ok: true as const, subjectId: p.subjectId, grantId: p.grantId, scopes, expiresAt: validated.expiresAt });
+}
+
+/** What the request in hand proved about a Grant's end (drift 8). Absence of a record proves nothing. */
+export type Proof = "second_redemption" | "code_replayed" | "client_mismatch" | "refresh_revoked" | "expired";
+
+/** The end entry a proof allows: only for a Grant with a `granted` entry and no end entry yet. */
+export function endEntry(proof: Proof | null, state: { readonly granted: boolean; readonly ended: boolean }): "revoked" | "expired" | null {
+  if (proof === null || !state.granted || state.ended) return null;
+  return proof === "expired" ? "expired" : "revoked";
+}
+
+/** A client's name as its Client label: plain text the Audit log can hold, never missing (a client without one is refused before sign-in). */
+export function clientLabel(name: unknown): Made<string> {
+  if (typeof name !== "string" || !clean(name, MAX_CHARS.client_name)) return NO;
+  return ok(name);
+}
+
+/** Whether the Audit log can hold this client id (drift 7). */
+export function clientIdFits(id: unknown): boolean {
+  return typeof id === "string" && id.length > 0 && id.length <= MAX_CHARS.client_id;
+}
