@@ -24,6 +24,7 @@ mod envelope;
 mod health;
 mod manifest;
 mod policy;
+mod view;
 
 pub use calls::{Bound, CallContextWire, ChatCallContextWire, last_used_due, motif_for_binding};
 pub use claims::{Keys, assemble, signing_input, split};
@@ -36,10 +37,11 @@ pub use policy::{
     chat_model_scopes, check_held_scopes, grant_scopes, grantable_scopes, is_owner,
     normalise_email, public_scopes, split_scope_request, subject_id_from_digest,
 };
+pub use view::{check_ui_resource, resolve_view, view_digest};
 
 use counterpoint::{
     CONTRACT_VERSION, MAX_EMAIL_BYTES, MAX_MANIFEST_BYTES, MAX_SCOPE_REQUEST_BYTES,
-    MAX_SIGNED_CLAIMS_BYTES,
+    MAX_SIGNED_CLAIMS_BYTES, MAX_UI_RESOURCE_BYTES,
 };
 use serde::Serialize;
 use wasm_bindgen::prelude::wasm_bindgen;
@@ -53,6 +55,7 @@ struct Limits {
     max_signed_claims_bytes: usize,
     max_email_bytes: usize,
     max_scope_request_bytes: usize,
+    max_ui_resource_bytes: usize,
     contract_version: String,
 }
 
@@ -65,6 +68,7 @@ pub fn limits() -> String {
         max_signed_claims_bytes: MAX_SIGNED_CLAIMS_BYTES,
         max_email_bytes: MAX_EMAIL_BYTES,
         max_scope_request_bytes: MAX_SCOPE_REQUEST_BYTES,
+        max_ui_resource_bytes: MAX_UI_RESOURCE_BYTES,
         contract_version: CONTRACT_VERSION.to_string(),
     })
 }
