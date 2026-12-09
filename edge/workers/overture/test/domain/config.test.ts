@@ -89,6 +89,31 @@ describe("security: given site config that is missing or invalid", () => {
     expect(JSON.stringify(r)).not.toContain("alert");
   });
 
+  // Each edge of every refused range, and the code point just outside it.
+  // The character sits mid-value, since trim() would strip some at the ends.
+  const refusedChars = [0x0000, 0x001f, 0x007f, 0x009f, 0x061c, 0x200e, 0x200f, 0x202a, 0x202e, 0x2066, 0x2069];
+  const acceptedChars = [0x0020, 0x00a0, 0x200d, 0x2065, 0x206a];
+  const hex = (c: number) => `U+${c.toString(16).toUpperCase().padStart(4, "0")}`;
+  const withChar = (c: number) => `marker${String.fromCharCode(c)}value`;
+  const linksWith = (label: string) => JSON.stringify([{ label, href: "https://x.example" }]);
+
+  it.each(refusedChars.map((c) => [hex(c), c] as const))("then %s in a text key or a SITE_LINKS label is refused, naming the key, never the value", (_, c) => {
+    for (const [key, over] of [
+      ["SITE_NAME", { SITE_NAME: withChar(c) }],
+      ["SITE_LINKS", { SITE_LINKS: linksWith(withChar(c)) }],
+    ] as const) {
+      const r = parseSiteConfig(vars(over));
+      expect(r, key).toEqual({ ok: false, keys: [key] });
+      expect(JSON.stringify(r), key).not.toContain("marker");
+    }
+  });
+
+  it.each(acceptedChars.map((c) => [hex(c), c] as const))("then %s, just outside a refused range, is accepted in a text key and a SITE_LINKS label", (_, c) => {
+    const r = parseSiteConfig(vars({ SITE_NAME: withChar(c), SITE_LINKS: linksWith(withChar(c)) }));
+    expect(r.ok && r.config.siteName).toBe(withChar(c));
+    expect(r.ok && r.config.links).toEqual([{ label: withChar(c), href: "https://x.example" }]);
+  });
+
   it("then every bad key is named, in a fixed order", () => {
     expect(parseSiteConfig(vars({ HSTS: "maybe", MCP_URL: undefined, SITE_NAME: "" }))).toEqual({ ok: false, keys: ["MCP_URL", "SITE_NAME", "HSTS"] });
   });

@@ -33,7 +33,7 @@ describe("security: given text with markup", () => {
 describe("security: given a link", () => {
   it("then only an absolute https URL without credentials is live", () => {
     expect(safeHref("https://example.com/a?b#c")).toBe("https://example.com/a?b#c");
-    for (const bad of ["http://example.com", "javascript:alert(1)", "data:text/html,x", "//example.com", "/relative", "https://user:pw@example.com/", "", "https://"]) {
+    for (const bad of ["http://example.com", "javascript:alert(1)", "data:text/html,x", "//example.com", "/relative", "https://user:pw@example.com/", "", "https://", "https:example.com", "https:/example.com"]) {
       expect(safeHref(bad), bad).toBeNull();
     }
   });
