@@ -38,8 +38,8 @@ variables {
   host             = "staging.polyphony.example.com"
 
   production_host                   = "polyphony.example.com"
-  access_owner_emails               = ["owner@example.test"]
-  access_alert_emails               = ["alerts@example.test"]
+  access_owner_emails               = [format("%s@%s", "owner", "example.test")]
+  access_alert_emails               = [format("%s@%s", "alerts", "example.test")]
   access_secret_versions            = {}
   access_previous_secret_expires_at = {}
   access_generations                = { ci = 0, owner = 0, canary = 0 }

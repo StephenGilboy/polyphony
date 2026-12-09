@@ -47,14 +47,14 @@ export function fakeKvApi(account: string, byTitle: Record<string, Kv>): FakeApi
     if (revoked.has(token)) return json(401, { success: false, errors: [{ code: 10000, message: "Authentication error" }] });
     const f = failures.findIndex((x) => x.match(call));
     if (f >= 0) {
-      const [{ status }] = failures.splice(f, 1) as [{ status: number }];
+      const status = failures.splice(f, 1)[0]?.status ?? 500;
       return json(status, { success: false, errors: [{ code: status, message: "injected" }] });
     }
     if (isWrite(call.method)) {
       const h = hooks.findIndex((x) => x.match(call));
       if (h >= 0) {
-        const [{ hook }] = hooks.splice(h, 1) as [{ hook: () => Promise<void> }];
-        await hook();
+        const hook = hooks.splice(h, 1)[0]?.hook;
+        if (hook) await hook();
       }
     }
     if (rest === "" || rest === "/") {

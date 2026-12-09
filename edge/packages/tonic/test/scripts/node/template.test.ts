@@ -55,7 +55,7 @@ describe("the content source template", () => {
     for (const [name, j] of jobsOf(doc)) {
       const polyphony = j.steps.find((s) => (s.with as Yaml | undefined)?.repository !== undefined);
       expect(polyphony, name).toBeDefined();
-      expect(String((polyphony?.with as Yaml).ref)).toMatch(/^[0-9a-f]{40}$/);
+      expect(String(((polyphony?.with ?? {}) as Yaml).ref)).toMatch(/^[0-9a-f]{40}$/);
       for (const s of j.steps) {
         if (s.uses !== undefined) expect(s.uses).toMatch(/^[a-z-]+\/[a-z-]+@[0-9a-f]{40}$/);
         // The strict reader gives every scalar as a string.

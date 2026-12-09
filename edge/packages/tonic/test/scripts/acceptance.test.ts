@@ -62,7 +62,7 @@ describe("publish to staging", () => {
     const live: string[] = [];
     let diffBeforeFirstWrite = false;
     w.api.beforeWrite(() => true, async () => {
-      diffBeforeFirstWrite = live.some((l) => /^roles: changed: /.test(l)) && !live.some((l) => /^published /.test(l));
+      diffBeforeFirstWrite = live.some((l) => l.startsWith("roles: changed: ")) && !live.some((l) => l.startsWith("published "));
     });
     const r = await publishDoc(w, "staging", secondDocument(), [], { sink: live });
     expect(r.code, r.text).toBe(EXIT.ok);
