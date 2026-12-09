@@ -3,7 +3,8 @@
 # D-47, D-171): refuses unless this commit is the newest that passed
 # staging-live; re-plans shared and production and refuses unless the digest
 # equals the one shown ($EXPECTED_DIGEST); applies shared, then production;
-# deploys the same commit's Workers; runs the unauthenticated smoke checks.
+# deploys the same commit's Workers; runs the live checks' unauthenticated
+# subset (--select without-need:access; CI's staging pair is never here).
 # GitHub Actions only.
 set -euo pipefail
 # shellcheck source=development/scripts/deploy/lib/common.sh
@@ -40,4 +41,4 @@ for root in shared production; do
     fi
 done
 node "$DEPLOY_LIB/cli.mjs" workers production --result "$w/workers.json"
-node "$DEPLOY_LIB/cli.mjs" with-workers-dev -- "$DEPLOY_REPO/development/live/hook/run.sh" production
+node "$DEPLOY_LIB/cli.mjs" with-workers-dev production -- "$DEPLOY_REPO/development/live/hook/run.sh" production --select without-need:access

@@ -19,7 +19,7 @@ case "$1" in staging | production) ;; *) usage ;; esac
 [[ "$2" == --select && -n "$3" ]] || usage
 
 ALLOW=" POLYPHONY_STAGING_HOST POLYPHONY_PRODUCTION_HOST CF_ACCESS_CLIENT_ID CF_ACCESS_CLIENT_SECRET POLYPHONY_WORKERS_DEV_SUBDOMAIN POLYPHONY_PREVIEW_VERSIONS GITHUB_STEP_SUMMARY PATH HOME "
-main="$HERE/../lib/main.mjs"
+main="$(cd "$HERE/../lib" && pwd)/main.mjs"
 env_name="$1" selector="$3"
 for n in $(compgen -e); do
     [[ "$ALLOW" == *" $n "* ]] || unset "$n" 2>/dev/null || true
