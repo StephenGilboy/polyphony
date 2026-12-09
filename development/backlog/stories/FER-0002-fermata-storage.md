@@ -15,6 +15,7 @@ paths:
   - edge/workers/fermata/test/storage/**
   - edge/workers/fermata/wrangler.jsonc
   - edge/workers/fermata/vitest.config.ts
+  - edge/workers/fermata/test/node/bundle.test.ts
   - infra/roots/staging/terraform.tfvars
   - infra/roots/production/terraform.tfvars
   - infra/roots/staging/tests/fermata.tftest.hcl
