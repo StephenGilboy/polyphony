@@ -19,15 +19,23 @@ const MAX_PAGES = 50;
 
 /** The KV token was refused: expired or revoked. */
 export class KvCredentialError extends Error {
-  constructor(readonly step: string, readonly status: number) {
+  readonly step: string;
+  readonly status: number;
+  constructor(step: string, status: number) {
     super(`${step}: Cloudflare answered ${status}`);
+    this.step = step;
+    this.status = status;
   }
 }
 
 /** Any other failure of a KV call. */
 export class KvError extends Error {
-  constructor(readonly step: string, readonly status: number | null) {
+  readonly step: string;
+  readonly status: number | null;
+  constructor(step: string, status: number | null) {
     super(status === null ? `${step}: the call failed` : `${step}: Cloudflare answered ${status}`);
+    this.step = step;
+    this.status = status;
   }
 }
 
