@@ -35,6 +35,8 @@ const CASES = [
   ["garbage-oracle", "cadence.no-oracle", "component:cadence", "staging"],
   ["workers-dev-answers", "reachability.bypass-hosts", "component:reachability", "staging"],
   ["preview-answers", "reachability.bypass-hosts", "component:reachability", "staging"],
+  ["workers-dev-refuses", "reachability.bypass-hosts", "component:reachability", "staging"],
+  ["preview-refuses", "reachability.bypass-hosts", "component:reachability", "staging"],
   ["cadence-on-production", "reachability.production-routes", "without-need:access", "production"],
 ];
 

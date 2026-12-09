@@ -55,20 +55,21 @@ stub_node() {
 
 security_given_the_job_s_secrets_and_node_options_then_the_suite_s_process_gets_only_the_allowlist() {
     local out n
-    given "a job environment holding an API token, state credentials, a passphrase, the held-back secrets, the TOTP secret, GITHUB_TOKEN and NODE_OPTIONS, next to the allowlisted names"
+    given "a job environment holding an API token, state credentials, a passphrase, the held-back secrets, the TOTP secret, GITHUB_TOKEN, NODE_OPTIONS and a name that isn't a shell identifier (BAD.NAME), next to the allowlisted names"
     stub_node
     when "the hook runs"
-    out="$(PATH="$STUB_PATH" CLOUDFLARE_API_TOKEN=sentinel-api TF_STATE_PASSPHRASE=sentinel-pass AWS_SECRET_ACCESS_KEY=sentinel-aws \
+    out="$(env 'BAD.NAME=sentinel-badname' PATH="$STUB_PATH" CLOUDFLARE_API_TOKEN=sentinel-api TF_STATE_PASSPHRASE=sentinel-pass AWS_SECRET_ACCESS_KEY=sentinel-aws \
         TF_STATE_R2_READONLY_SECRET_ACCESS_KEY=sentinel-ro POLYPHONY_SUBJECT_PEPPER=sentinel-pepper POLYPHONY_OWNER_TOTP_SECRET=sentinel-totp \
         POLYPHONY_STAGING_TOTP_SECRET=sentinel-staging-totp GITHUB_TOKEN=sentinel-gh NODE_OPTIONS="--require=$SCRATCH/sentinel-missing.cjs" \
         POLYPHONY_STAGING_HOST="$STAGING" CF_ACCESS_CLIENT_ID="$CI_ID" CF_ACCESS_CLIENT_SECRET="$CI_SECRET" GITHUB_STEP_SUMMARY="$SCRATCH/summary.md" \
-        run "$HOOK" staging --select component:access)" || { show "$out"; fail "it failed"; }
+        "$HOOK" staging --select component:access 2>&1)" || { show "$out"; fail "it failed"; }
     then_ "the suite's process saw only the allowlisted names (and the shell's own _, PWD, SHLVL, OLDPWD), none of the sentinels, and no NODE_OPTIONS"
     [[ -s "$SCRATCH/node.env" ]] || fail "node didn't run"
     while IFS='=' read -r n _; do
         [[ " ${ALLOW[*]} _ PWD SHLVL OLDPWD LIVE_FAKE_MISBEHAVE " == *" $n "* ]] || fail "the suite's process got $n"
     done < <(grep -E '^[A-Za-z_][A-Za-z0-9_]*=' "$SCRATCH/node.env")
     if grep -q sentinel "$SCRATCH/node.env"; then fail "a sentinel reached the suite's process"; fi
+    if grep -qF 'BAD.NAME' "$SCRATCH/node.env"; then fail "the non-identifier name BAD.NAME reached the suite's process"; fi
     then_ "its report never prints CI's pair, and the step summary was written"
     if grep -qF -e "$CI_ID" -e "$CI_SECRET" <<<"$out"; then fail "CI's pair was printed"; fi
     grep -q 'Live checks: staging' "$SCRATCH/summary.md" || fail "no step summary"
@@ -98,7 +99,7 @@ security_given_the_live_folder_then_nothing_in_it_reaches_testkit_s_authority_te
     [[ -z "$hits" ]] || { show "$hits"; fail "a testkit auth path is named"; }
     hits="$(grep -rnoE --include='*.mjs' --include='*.js' --include='*.ts' --include='*.sh' "packages/testkit/src/[A-Za-z0-9_./-]+" "$ROOT/development/live" | grep -v 'packages/testkit/src/environments\.ts$' || true)"
     [[ -z "$hits" ]] || { show "$hits"; fail "a testkit module other than environments.ts is imported"; }
-    grep -q '^import' "$ROOT/edge/packages/testkit/src/environments.ts" && fail "environments.ts imports something now; the suite must not load it"
+    grep -qE "^[[:space:]]*import[[:space:]{*'\"]|(^|[[:space:]}])from[[:space:]]*['\"]|import[[:space:]]*\(" "$ROOT/edge/packages/testkit/src/environments.ts" && fail "environments.ts imports or re-exports from something now; the suite must not load it"
     return 0
 }
 

@@ -242,10 +242,15 @@ workers_live() {
 # reads (OPS-0003): the workers.dev subdomain, each staging Worker's live
 # version id (asked only by `cli.mjs with-workers-dev`, after the deploy),
 # and the Workers' workers.dev and preview hosts (default: not answering).
+# NO_SUBDOMAIN=1: the account has no workers.dev subdomain (the API's 404).
 WORKERS_DEV_SUB="$SENTINEL-sub"
 hook_routes() {
     local c n=0 out
-    out="$(printf '{"url":"/accounts/[^/]+/workers/subdomain$","body":{"success":true,"result":{"subdomain":"%s"}}}' "$WORKERS_DEV_SUB")"
+    if [[ -n "${NO_SUBDOMAIN:-}" ]]; then
+        out='{"url":"/accounts/[^/]+/workers/subdomain$","status":404,"body":{"success":false,"errors":[{"code":10007,"message":"not found"}]}}'
+    else
+        out="$(printf '{"url":"/accounts/[^/]+/workers/subdomain$","body":{"success":true,"result":{"subdomain":"%s"}}}' "$WORKERS_DEV_SUB")"
+    fi
     for c in "${STAGING_WORKERS[@]}"; do
         n=$((n + 1))
         out+=",$(printf '{"url":"%s/polyphony-%s-staging/deployments$","argv":"with-workers-dev","body":{"success":true,"result":{"deployments":[{"versions":[{"version_id":"0000000%d-0000-4000-8000-000000000000","percentage":100}]}]}}}' "$CF_SCRIPTS" "$c" "$n")"
@@ -843,6 +848,17 @@ security_given_the_staging_job_then_its_reachability_step_probes_each_worker_s_w
     if out="$(run "$DEPLOY/staging.sh")"; then show "$out"; fail "it passed"; fi
     then_ "the staging job fails, naming reachability.bypass-hosts (so the commit never reaches staging-live or promotion)"
     grep -q '^live-check: FAIL reachability.bypass-hosts: ' <<<"$out" || { show "$out"; fail "not named"; }
+    no_sentinel "$out"
+    given "the same deploy, where the account has no workers.dev subdomain"
+    job_env staging
+    use_fake_pnpm
+    api "[$(NO_SUBDOMAIN=1 hook_routes 200),$(workers_absent),$PAGE_RULES]"
+    : >"$STUB_API_LOG"
+    when "staging.sh runs"
+    out="$(run "$DEPLOY/staging.sh")" || { show "$out"; fail "it failed"; }
+    then_ "bypass-hosts passes saying there is nothing to probe, and no workers.dev host is requested"
+    grep -q '^live-check: ok reachability.bypass-hosts: .*no workers.dev subdomain on the account: nothing to probe' <<<"$out" || { show "$out"; fail "not reported as nothing to probe"; }
+    if grep -q 'workers\.dev/' "$STUB_API_LOG"; then show "$(cat "$STUB_API_LOG")"; fail "a workers.dev host was requested"; fi
     no_sentinel "$out"
 }
 

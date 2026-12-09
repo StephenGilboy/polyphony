@@ -101,6 +101,18 @@ test("given the staging job's run (component:reachability) with the subdomain an
   assert.ok(w.seen.some((r) => r.host === `e5f6a7b8-polyphony-motif-echo-staging.${SUBDOMAIN}.workers.dev`));
 });
 
+test("given the staging job's run where the account has no workers.dev subdomain (the hook's \"-\"), bypass-hosts passes saying nothing to probe and requests no workers.dev host", async () => {
+  const s = sink();
+  const w = fakeWorld();
+  const code = await runLive({ argv: ["staging", "--select", "component:reachability"], vars: { POLYPHONY_STAGING_HOST: "staging.example.test", POLYPHONY_WORKERS_DEV_SUBDOMAIN: "-", POLYPHONY_PREVIEW_VERSIONS: WORKERS_DEV.POLYPHONY_PREVIEW_VERSIONS }, fetch: w.fetch, io: s.io, components: STAGING_COMPONENTS });
+  assert.equal(code, 0, lines(s));
+  assert.match(lines(s), /ok reachability\.bypass-hosts: .*no workers\.dev subdomain on the account: nothing to probe/);
+  assert.ok(w.seen.every((r) => !r.host.endsWith(".workers.dev")));
+  const s2 = sink();
+  assert.equal(await runLive({ argv: ["staging", "--select", "component:reachability"], vars: { POLYPHONY_STAGING_HOST: "staging.example.test", POLYPHONY_WORKERS_DEV_SUBDOMAIN: "-" }, fetch: fakeWorld().fetch, io: s2.io, components: STAGING_COMPONENTS }), 1, "without the version ids the need is still unmet");
+  assert.match(lines(s2), /FAIL reachability\.bypass-hosts: .* - needs workers-dev/);
+});
+
 test("given the staging job's run without the subdomain, bypass-hosts fails naming the missing need, never skips", async () => {
   const s = sink();
   const code = await runLive({ argv: ["staging", "--select", "component:reachability"], vars: { POLYPHONY_STAGING_HOST: "staging.example.test" }, fetch: fakeWorld().fetch, io: s.io, components: STAGING_COMPONENTS });

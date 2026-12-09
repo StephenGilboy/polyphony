@@ -3,8 +3,9 @@
 // answers from the table of its documented refusals (in the order of
 // edge/workers/cadence/src/domain/request.ts, then the stub authority's 401),
 // the production host's other origin, and workers.dev hosts that don't
-// answer. Each `misbehave` flag makes it wrong in exactly one way, so a
-// scenario can be shown to fail against it. Every value here is synthetic.
+// answer (a Worker's JSON refusal there counts as answering). Each
+// `misbehave` flag makes it wrong in exactly one way, so a scenario can be
+// shown to fail against it. Every value here is synthetic.
 import { MAX_REQUEST_BYTES } from "../../../../../edge/workers/cadence/src/domain/limits.ts";
 
 export const STAGING = "staging.example.test";
@@ -101,6 +102,8 @@ export function fakeWorld({ misbehave = null, accessShape = "redirect", producti
     if (url.hostname.endsWith(`.${SUBDOMAIN}.workers.dev`)) {
       const preview = /^[0-9a-f]{8}-/.test(url.hostname);
       if ((m("workers-dev-answers") && !preview) || (m("preview-answers") && preview)) return html(200);
+      // An exposed Worker refusing with its own JSON reason (Cadence's 404 at /) still answers.
+      if ((m("workers-dev-refuses") && !preview) || (m("preview-refuses") && preview)) return json(404, { error: "not_found" });
       if (m("workers-dev-leaky-error")) throw new TypeError(`fetch failed: ${url.href} (${SUBDOMAIN})`);
       return html(404);
     }
