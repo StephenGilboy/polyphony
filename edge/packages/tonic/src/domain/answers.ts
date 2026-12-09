@@ -7,6 +7,7 @@
 import type { ToolResult } from "@polyphony/counterpoint";
 import { type Args, parseArgs } from "./args.ts";
 import type { TonicFrame } from "./frame.ts";
+import { newestFirst } from "./order.ts";
 import type { ProfileDocument, ProfileVersion, Role, SkillGroup, Source, Sourced } from "./profile.ts";
 
 export const INVALID_ARGUMENTS: ToolResult = { kind: "err", code: "invalid_arguments", message: "invalid arguments" };
@@ -38,25 +39,6 @@ function sources(list: readonly Source[], owner: string): unknown[] {
 
 function sourced(item: Sourced, owner: string): unknown {
   return { text: item.text, sources: sources(item.sources, owner) };
-}
-
-function compare(a: string, b: string): number {
-  return a < b ? -1 : a > b ? 1 : 0;
-}
-
-/** Newest first: ongoing roles first, then by end, then by start, ties in document order. */
-function newestFirst(roles: readonly Role[]): Role[] {
-  const ongoing = (r: Role): boolean => r.end === undefined;
-  return roles
-    .map((role, i) => ({ role, i }))
-    .sort((a, b) => {
-      if (ongoing(a.role) !== ongoing(b.role)) return ongoing(a.role) ? -1 : 1;
-      const end = compare(b.role.end ?? "", a.role.end ?? "");
-      if (end !== 0) return end;
-      const start = compare(b.role.start, a.role.start);
-      return start !== 0 ? start : a.i - b.i;
-    })
-    .map(({ role }) => role);
 }
 
 function endedBefore(role: Role, year: number): boolean {
