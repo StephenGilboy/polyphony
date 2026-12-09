@@ -478,9 +478,9 @@ security_given_a_tampered_tool_checksum_when_fetching_then_the_tool_is_refused()
 # -------------------------------------------------------------- acceptance
 
 # check_ci_workflow <check.yml>: fails, saying why, unless the file has the
-# required shape: triggers, the gate and a11y jobs (each fetches, then runs
-# its steps with no network), the fan-in check job, and no cache anywhere
-# (D-205). Step names are derived from check.sh, never written out here.
+# required shape: triggers, the gate, suites and a11y jobs (each fetches,
+# then runs its steps with no network), the suites parts (PLAT-0009),
+# the fan-in check job, and no cache anywhere (D-205). Step names are derived from check.sh, never written out here.
 check_ci_workflow() {
     local wf="$1"
     node "$ROOT/development/scripts/lib/workflow-policy.mjs" --dump "$wf" >"$SCRATCH/wf.json" || { echo "policy reader rejected $wf"; return 1; }
@@ -498,8 +498,9 @@ check_ci_workflow() {
       if(keys!=="pull_request,push") fail("triggers: "+keys);
       const br=(on.push&&on.push.branches)||[];
       if(br.length!==1||br[0]!=="main") fail("push branches: "+JSON.stringify(br));
-      if(Object.keys(w.jobs).sort().join(",")!=="a11y,check,gate") fail("jobs: "+Object.keys(w.jobs));
+      if(Object.keys(w.jobs).sort().join(",")!=="a11y,check,gate,suites") fail("jobs: "+Object.keys(w.jobs));
       const runOf=(s)=>String((s&&s.run)||"").trim();
+      const expr=(x)=>"$"+"{{ "+x+" }}";
       const onlyList=(run,prefix)=>{
         const m=new RegExp("^"+prefix+"development/scripts/check\\.sh((?: --only [a-z0-9-]+)+)$").exec(run);
         return m?m[1].trim().split(/\s*--only\s+/).filter(Boolean):null;
@@ -541,13 +542,31 @@ check_ci_workflow() {
       const a11y=job(w.jobs.a11y,["pins",...network],true);
       const gate=job(w.jobs.gate,["pins",...network.filter(s=>s!=="browsers")],false);
       if(a11y.join(",")!=="a11y") fail("the a11y job runs only a11y offline: "+a11y);
+      // PLAT-0009: the suites jobs fetch as the gate job does and
+      // run only the suites, each its own part k/n of the lane units, where
+      // k is the matrix leg and n the leg count, so the legs and the gate
+      // job "alone" part hold every unit once. Nothing else sets the part.
+      const suites=job(w.jobs.suites,["pins",...network.filter(s=>s!=="browsers")]);
+      // edge-wasm first: the gate-test copies take its git-ignored output.
+      if(suites.join(",")!=="edge-wasm,suites") fail("the suites job runs only edge-wasm and suites offline: "+suites);
+      const strat=w.jobs.suites.strategy||{}, mx=strat.matrix||{};
+      if(Object.keys(strat).sort().join(",")!=="fail-fast,matrix"||String(strat["fail-fast"])!=="false"||Object.keys(mx).join(",")!=="part") fail("the suites job strategy must be exactly fail-fast: false and matrix: part: "+JSON.stringify(strat));
+      const parts=(Array.isArray(mx.part)?mx.part:[]).map(String);
+      if(parts.length<2||parts.join(",")!==parts.map((_,i)=>String(i+1)).join(",")) fail("the suites parts must be 1 to n, n >= 2, in order: "+JSON.stringify(mx.part));
+      const ss=w.jobs.suites.steps, senv=ss[ss.length-1].env||{};
+      if(Object.keys(senv).join(",")!=="GATE_SUITES_PART"||senv.GATE_SUITES_PART!==expr("matrix.part")+"/"+expr("strategy.job-total")) fail("the suites step must set only GATE_SUITES_PART to the leg over the leg count: "+JSON.stringify(senv));
+      const gsteps=w.jobs.gate.steps;
+      if((gsteps[gsteps.length-1].env||{}).GATE_SUITES_PART!=="alone") fail("the gate job offline step must set GATE_SUITES_PART: alone");
+      for(const [jn,j] of Object.entries(w.jobs)) j.steps.forEach((st,i)=>{
+        if((jn==="gate"&&i===gsteps.length-1)||(jn==="suites"&&i===ss.length-1)) return;
+        if(/GATE_SUITES_PART/.test(JSON.stringify(st))) fail(jn+" step "+i+" must not set GATE_SUITES_PART");
+      });
       const want=after.filter(s=>!["pins","a11y"].includes(s));
-      if(gate.join(",")!==want.join(",")) fail("the gate job must run every other offline step, in order: want "+want+", got "+gate);
+      if(gate.join(",")!==want.join(",")) fail("the gate job must run every other offline step, in order, edge-wasm and suites included (the suites jobs run them too): want "+want+", got "+gate);
       // PLAT-0006: the gate job offline step passes the owner-name variable
       // and when it is required (pushes to main and same-repo pull requests
       // not opened by Dependabot); no other step or job sees either.
       const gs=w.jobs.gate.steps, genv=gs[gs.length-1].env||{};
-      const expr=(x)=>"$"+"{{ "+x+" }}";
       if(genv.POLYPHONY_UPSTREAM_OWNER_NAMES!==expr("vars.POLYPHONY_UPSTREAM_OWNER_NAMES")) fail("the gate step must pass POLYPHONY_UPSTREAM_OWNER_NAMES from vars: "+genv.POLYPHONY_UPSTREAM_OWNER_NAMES);
       const req=expr("github.event_name == \x27push\x27 || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != \x27dependabot[bot]\x27)");
       if(genv.OWNER_NAME_CHECK_REQUIRED!==req) fail("OWNER_NAME_CHECK_REQUIRED must be exactly "+req+": "+genv.OWNER_NAME_CHECK_REQUIRED);
@@ -556,10 +575,10 @@ check_ci_workflow() {
         if(/OWNER_NAME/.test(JSON.stringify(st))) fail(jn+" step "+i+" must not see the owner-name variables");
       });
       const c=w.jobs.check, needs=[].concat(c.needs||[]).sort().join(",");
-      if(needs!=="a11y,gate") fail("check needs: "+needs);
+      if(needs!=="a11y,gate,suites") fail("check needs: "+needs);
       if(String(c.if).trim()!=="always()") fail("check must run even when a needed job fails, so it can fail: if "+c.if);
       const text=JSON.stringify(c.steps);
-      if(!/needs\.gate\.result/.test(text)||!/needs\.a11y\.result/.test(text)) fail("check must read both results");
+      if(!/needs\.gate\.result/.test(text)||!/needs\.suites\.result/.test(text)||!/needs\.a11y\.result/.test(text)) fail("check must read every result");
     ' "$SCRATCH/wf.json" "$SCRATCH/steps.txt" "$SCRATCH/after.txt"
 }
 
@@ -1925,6 +1944,83 @@ PY
     unset RUNS_LOG
 }
 
+# runs_of <runs log>: the units that started, sorted, comma-separated.
+runs_of() { awk '$1=="start"{ $1=""; $NF=""; print }' "$1" | sed 's/^ //;s/ $//' | sort | tr '\n' ','; }
+
+given_the_suites_parts_when_alone_and_each_k_of_n_run_then_together_they_run_every_unit_exactly_once() {
+    local ws="$SCRATCH/parts" out n k all got
+    suites_fixture "$ws"
+    export RUNS_LOG="$SCRATCH/runs.log"
+    given "suites a and b, workspace (marked alone), and a gate suite with lane scenarios s1, s2 and alone scenario s3"
+    when "the suites step runs with GATE_SUITES_PART=alone, as in CI's gate job"
+    : >"$RUNS_LOG"
+    out="$(cd "$ws" && GATE_SUITES_PART=alone development/scripts/check.sh --only suites 2>&1)" || { printf '%s\n' "$out" | sed 's/^/      | /'; fail "the step failed"; }
+    then_ "only the alone units run, and the step passes on their results alone"
+    [[ "$(runs_of "$RUNS_LOG")" == "gate/gate.test.sh s3,workspace/workspace.test.sh," ]] || fail "units run: $(cat "$RUNS_LOG")"
+    for n in 1 2 3 4; do
+        when "the parts 1/$n to $n/$n run, as in CI's suites jobs"
+        all=""
+        for ((k = 1; k <= n; k++)); do
+            : >"$RUNS_LOG"
+            if ! out="$(cd "$ws" && GATE_SUITES_PART="$k/$n" development/scripts/check.sh --only suites 2>&1)"; then
+                printf '%s\n' "$out" | sed 's/^/      | /'; fail "part $k/$n failed"
+            fi
+            got="$(runs_of "$RUNS_LOG")"
+            grep -qE '(^|,)(workspace/workspace.test.sh|gate/gate.test.sh s3),' <<<"$got" && fail "part $k/$n ran an alone unit: $got"
+            all="$all$got"
+        done
+        then_ "together with alone they run every unit exactly once"
+        [[ "$(printf '%s' "${all}gate/gate.test.sh s3,workspace/workspace.test.sh," | tr ',' '\n' | grep -v '^$' | sort | tr '\n' ',')" == "a/a.test.sh,b/b.test.sh,gate/gate.test.sh s1,gate/gate.test.sh s2,gate/gate.test.sh s3,workspace/workspace.test.sh," ]] ||
+            fail "parts of $n ran: $all"
+    done
+    when "a part holds no unit (5/5 of four lane units)"
+    then_ "the step fails rather than pass on nothing"
+    if out="$(cd "$ws" && GATE_SUITES_PART=5/5 development/scripts/check.sh --only suites 2>&1)"; then fail "an empty part passed: $out"; fi
+    grep -q 'holds no units' <<<"$out" || fail "not said why: $out"
+    when "part 1/2 runs and one of its units fails"
+    fake_suite "$ws" a/a.test.sh "exit 4"
+    commit_all "$ws" "a fails"
+    then_ "the step fails naming it"
+    if out="$(cd "$ws" && GATE_SUITES_PART=1/2 development/scripts/check.sh --only suites 2>&1)"; then fail "a failing unit passed: $out"; fi
+    grep -q '^✗ a/a.test.sh' <<<"$out" || fail "a not named: $out"
+    unset RUNS_LOG
+}
+
+security_given_a_malformed_suites_part_when_the_suites_step_runs_then_it_fails_before_running_any_unit() {
+    local ws="$SCRATCH/badpart" out v
+    suites_fixture "$ws"
+    export RUNS_LOG="$SCRATCH/runs.log"
+    given "a GATE_SUITES_PART that names no part the jobs cover"
+    for v in 0/2 3/2 1/0 /2 1/ a/b "1/2 " 1/2/3 lane ALONE -1/2 1000/1000; do
+        : >"$RUNS_LOG"
+        when "GATE_SUITES_PART='$v'"
+        if out="$(cd "$ws" && GATE_SUITES_PART="$v" development/scripts/check.sh --only suites 2>&1)"; then fail "'$v' passed: $out"; fi
+        then_ "the step fails, saying so, and runs no unit"
+        grep -q 'GATE_SUITES_PART must be' <<<"$out" || fail "'$v' failed for another reason: $out"
+        [[ ! -s "$RUNS_LOG" ]] || fail "'$v' ran units: $(cat "$RUNS_LOG")"
+    done
+    unset RUNS_LOG
+}
+
+security_given_a_check_workflow_whose_suites_parts_leave_units_out_when_the_gate_runs_then_it_is_refused() {
+    local wf="$ROOT/.github/workflows/check.yml" fx="$SCRATCH/partswf" out f
+    mkdir -p "$fx"
+    given "the committed check.yml, whose gate job runs the alone units and whose suites legs run parts 1/n to n/n"
+    when "a change skips a leg, fixes the part to one value, drops the gate job's alone part, fills the matrix from elsewhere, or lets the check job ignore the suites"
+    sed 's/part: \[1, 2, 3, 4, 5, 6\]/part: [1, 2, 4, 5, 6]/' "$wf" >"$fx/gap.yml"
+    sed 's|^\( *GATE_SUITES_PART: \).*strategy\.job-total.*|\11/6|' "$wf" >"$fx/fixed.yml"
+    sed '/GATE_SUITES_PART: alone/d' "$wf" >"$fx/noalone.yml"
+    sed 's/^\( *\)part: \[1, 2, 3, 4, 5, 6\]$/&\n\1include:\n\1  - part: 7/' "$wf" >"$fx/include.yml"
+    sed 's/needs: \[gate, suites, a11y\]/needs: [gate, a11y]/' "$wf" >"$fx/needs.yml"
+    for f in gap fixed noalone include needs; do
+        ! cmp -s "$wf" "$fx/$f.yml" || fail "fixture $f did not change check.yml"
+        if out="$(check_ci_workflow "$fx/$f.yml" 2>&1)"; then fail "check.yml with $f passed"; fi
+        grep -Eq "suites|GATE_SUITES_PART|needs" <<<"$out" || { printf '%s\n' "$out" | sed 's/^/      | /'; fail "$f refused for another reason"; }
+    done
+    then_ "each is refused, and the committed check.yml passes"
+    check_ci_workflow "$wf" >/dev/null 2>&1 || fail "the committed check.yml is refused"
+}
+
 security_given_a_unit_that_leaves_a_file_in_the_repository_when_the_suites_step_runs_then_it_fails_naming_it() {
     local ws="$SCRATCH/stray" out
     export RUNS_LOG="$SCRATCH/runs.log"
@@ -2190,6 +2286,9 @@ scenarios=(
     given_gate_test_sh_when_listing_then_every_scenario_is_listed_once_as_lane_or_alone
     given_the_suites_step_when_it_runs_then_every_unit_runs_once_in_lanes_and_alone_ones_after_them
     security_given_a_unit_dropped_from_the_run_list_when_the_suites_step_runs_then_it_fails_because_the_counts_disagree
+    given_the_suites_parts_when_alone_and_each_k_of_n_run_then_together_they_run_every_unit_exactly_once
+    security_given_a_malformed_suites_part_when_the_suites_step_runs_then_it_fails_before_running_any_unit
+    security_given_a_check_workflow_whose_suites_parts_leave_units_out_when_the_gate_runs_then_it_is_refused
     security_given_a_unit_that_leaves_a_file_in_the_repository_when_the_suites_step_runs_then_it_fails_naming_it
     security_given_a_test_profile_that_weakens_workspace_crates_then_the_gate_tests_refuse_it
     given_cargo_test_when_it_builds_then_only_the_named_crypto_dependencies_are_optimised

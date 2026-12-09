@@ -1,12 +1,15 @@
 # The merge gate (PLAT-0002). Runs development/scripts/check.sh, the same
 # command as on a laptop, on GitHub-hosted runners with a read-only token:
 # first the steps that fetch, then every other step inside a network
-# namespace with no network, which proves the gate offline. The a11y step
-# runs in its own job, in parallel (FU-217); the gate job runs every other
-# offline step (gate.test.sh checks the two lists cover check.sh's steps).
-# Only the a11y job fetches the browsers (PLAT-0008). No cache is restored
-# (D-205). The required check is the check job, which passes only when both
-# passed.
+# namespace with no network, which proves the gate offline. Three kinds of
+# job run in parallel: the gate job runs every offline step but a11y, and of
+# the suites only the units that run alone (its offline scenario counts the
+# gate job's own offline record); the suites jobs split the suites' lane
+# units between them (GATE_SUITES_PART k/n, PLAT-0009); the a11y job
+# runs a11y (FU-217). gate.test.sh checks the jobs together cover check.sh's
+# steps and every suites part. Only the a11y job fetches the browsers
+# (PLAT-0008). No cache is restored (D-205). The required check is the check
+# job, which passes only when every other job passed.
 # Fork pull requests get no secrets under pull_request (D-15).
 name: check
 
@@ -48,7 +51,42 @@ jobs:
           GATE_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
           POLYPHONY_UPSTREAM_OWNER_NAMES: ${{ vars.POLYPHONY_UPSTREAM_OWNER_NAMES }}
           OWNER_NAME_CHECK_REQUIRED: ${{ github.event_name == 'push' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]') }}
+          # Of the suites, only the units that run alone; the suites jobs run
+          # the rest. edge-wasm and suites run in both jobs on purpose.
+          GATE_SUITES_PART: alone
         run: unshare -rn development/scripts/check.sh --only backlog --only advisories --only fmt --only clippy --only test --only doc --only wasm32 --only edge-wasm --only edge-scripts --only edge-typecheck --only edge-gen --only edge-lint --only edge-test --only workflows --only shellcheck --only infra --only secrets --only owner-name --only suites
+
+  # The suites' lane units, split into parts that run at once. The part is
+  # the matrix leg over the leg count, so adding a leg needs no other edit.
+  suites:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Install the pinned pnpm from its lockfile
+        run: |
+          npm ci --prefix development/scripts/lib/bootstrap --no-audit --no-fund
+          echo "$PWD/development/scripts/lib/bootstrap/node_modules/.bin" >> "$GITHUB_PATH"
+      - name: Allow unprivileged network namespaces (for the suites' offline run)
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Gate, network steps (pins, fetch, tools)
+        run: development/scripts/check.sh --only pins --only fetch --only tools
+      # edge-wasm first: the gate-test copies take its git-ignored output.
+      - name: Gate, edge-wasm and this part of the suites with no network at all
+        env:
+          GATE_SUITES_PART: ${{ matrix.part }}/${{ strategy.job-total }}
+        run: unshare -rn development/scripts/check.sh --only edge-wasm --only suites
 
   a11y:
     runs-on: ubuntu-24.04
@@ -98,16 +136,18 @@ jobs:
           if-no-files-found: ignore
 
   check:
-    needs: [gate, a11y]
+    needs: [gate, suites, a11y]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: The gate and a11y jobs both passed
+      - name: The gate, every suites part and a11y passed
         env:
           GATE_RESULT: ${{ needs.gate.result }}
+          SUITES_RESULT: ${{ needs.suites.result }}
           A11Y_RESULT: ${{ needs.a11y.result }}
         run: |
-          echo "gate: $GATE_RESULT, a11y: $A11Y_RESULT"
+          echo "gate: $GATE_RESULT, suites: $SUITES_RESULT, a11y: $A11Y_RESULT"
           test "$GATE_RESULT" = success
+          test "$SUITES_RESULT" = success
           test "$A11Y_RESULT" = success
