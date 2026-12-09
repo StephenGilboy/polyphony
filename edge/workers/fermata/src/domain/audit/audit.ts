@@ -74,13 +74,38 @@ function refuse<T>(code: AuditRefusal["code"], field: AuditField): Made<T> {
   return Object.freeze({ ok: false as const, error: Object.freeze({ code, field }) });
 }
 
-// C0 and C1 controls and DEL; bidi marks, embeddings, overrides and
-// isolates; zero-width and other invisible format characters; the BOM.
-const REFUSED = /[\u0000-\u001f\u007f-\u009f­؜ᅟᅠ᠎​-‏‪-‮⁠-⁯ㅤ︀-️﻿ﾠ￰-￻]/u;
+// Code points an entry never holds: C0 and C1 controls and DEL; the soft
+// hyphen; bidi marks, embeddings, overrides and isolates; zero-width and
+// other invisible format characters; Hangul fillers; variation selectors;
+// the BOM; interlinear annotation and object replacement controls.
+const REFUSED_RANGES: readonly (readonly [number, number])[] = Object.freeze([
+  [0x0000, 0x001f],
+  [0x007f, 0x009f],
+  [0x00ad, 0x00ad],
+  [0x061c, 0x061c],
+  [0x115f, 0x1160],
+  [0x180e, 0x180e],
+  [0x200b, 0x200f],
+  [0x202a, 0x202e],
+  [0x2060, 0x206f],
+  [0x3164, 0x3164],
+  [0xfe00, 0xfe0f],
+  [0xfeff, 0xfeff],
+  [0xffa0, 0xffa0],
+  [0xfff0, 0xfffb],
+]);
 
-/** Text an entry may hold: non-empty, at most `max` characters, well-formed, nothing hidden. */
+function refused(cp: number): boolean {
+  return REFUSED_RANGES.some(([lo, hi]) => cp >= lo && cp <= hi);
+}
+
+/** Text an entry may hold: non-empty, at most max characters, well-formed, nothing hidden. */
 function clean(value: string, max: number): boolean {
-  return value.length > 0 && value.length <= max && value.isWellFormed() && !REFUSED.test(value);
+  if (value.length === 0 || value.length > max || !value.isWellFormed()) return false;
+  for (const ch of value) {
+    if (refused(ch.codePointAt(0) ?? 0)) return false;
+  }
+  return true;
 }
 
 function isEvent(e: string): e is AuditEvent {
