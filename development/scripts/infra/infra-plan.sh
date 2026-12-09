@@ -59,7 +59,7 @@ set +e
 rc=$?
 set -e
 if ((rc == 1)); then
-    cat "$w/plan.err" >&2
+    infra_print_redacted "$w/plan.err"
     node -e '
       import("'"$LIB"'/zone-assert.mjs").then(({ permissionsFromTofuError }) => {
         const p = permissionsFromTofuError(require("fs").readFileSync(process.argv[1], "utf8"));
@@ -75,7 +75,7 @@ if ((rc == 1)); then
 fi
 
 "$INFRA_TOFU" -chdir="infra/roots/$root" show -json -no-color "$planfile" >"$w/plan.json" 2>"$w/show.err" || {
-    cat "$w/show.err" >&2
+    infra_print_redacted "$w/show.err"
     exit 1
 }
 

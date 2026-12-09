@@ -5,6 +5,8 @@
 #   STUB_PLAN_JSON  file `show -json` prints
 #   STUB_PLAN_RC    exit code of `plan` (0 no changes, 2 changes, 1 error)
 #   STUB_PLAN_ERR   text `plan` prints on stderr
+#   STUB_APPLY_RC   exit code of `apply` (default 0)
+#   STUB_APPLY_ERR  text `apply` prints on stderr
 #   STUB_OUTPUT_JSON file `output -json` prints (INFRA-0005)
 #   STUB_OUTPUT_RC  exit code of `output`
 #   STUB_ENV_LOG    file each `plan` appends its host variables to (PLAT-0006)
@@ -21,7 +23,11 @@ case "${args[0]:-}" in
         exit "${STUB_PLAN_RC:-0}"
         ;;
     show) cat "${STUB_PLAN_JSON:?}" ;;
-    apply) echo "stub apply" ;;
+    apply)
+        echo "stub apply"
+        [[ -n "${STUB_APPLY_ERR:-}" ]] && printf '%s\n' "$STUB_APPLY_ERR" >&2
+        exit "${STUB_APPLY_RC:-0}"
+        ;;
     output)
         [[ "${STUB_OUTPUT_RC:-0}" == 0 ]] || { echo "stub output: state unreadable" >&2; exit "$STUB_OUTPUT_RC"; }
         cat "${STUB_OUTPUT_JSON:?}"
