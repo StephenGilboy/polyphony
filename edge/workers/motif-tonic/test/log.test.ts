@@ -11,6 +11,7 @@ beforeEach(reset);
 
 const FIELDS = ["request_id", "subject", "grant_id", "motif", "tool", "profile_version", "outcome", "reason", "kid", "duration_ms"];
 const AREA = "zucchini-areaish";
+const QUERY = "marmalade-queryish quokka";
 
 describe("the Worker logs one JSON line per call", () => {
   it("with request id, subject, grant, tool, profile version and outcome, and no claims string or profile text", async () => {
@@ -19,7 +20,7 @@ describe("the Worker logs one JSON line per call", () => {
     const pointer = (await KV.get("profile/current", "text")) ?? "";
     const raws: string[] = [];
     for (const tool of TOOLS) {
-      const { line, raw, signed } = await callLogged(tonicWith(), tool, tool === "tonic.skills" ? { area: AREA } : {});
+      const { line, raw, signed } = await callLogged(tonicWith(), tool, tool === "tonic.skills" ? { area: AREA } : tool === "tonic.search" ? { query: QUERY } : {});
       expect(Object.keys(line).sort()).toEqual([...FIELDS].sort());
       expect(line).toMatchObject({ motif: "tonic", tool, profile_version: version, outcome: "ok", reason: null, kid: null, request_id: "testkit-synthetic", grant_id: "grant-1" });
       expect(typeof line["subject"]).toBe("string");
@@ -28,7 +29,7 @@ describe("the Worker logs one JSON line per call", () => {
     }
     const person = doc["person"] as { name: string; region: string };
     for (const raw of raws) {
-      for (const banned of [AREA, person.region, "Robin", FRAME.about, FRAME.source, pointer, "profile/", PUBLISH_KEY.jwk.x, TEST_KEY.jwk.x, TEST_ISSUER]) {
+      for (const banned of [AREA, QUERY, "marmalade", "queryish", "quokka", person.region, "Robin", FRAME.about, FRAME.source, pointer, "profile/", PUBLISH_KEY.jwk.x, TEST_KEY.jwk.x, TEST_ISSUER]) {
         expect(raw).not.toContain(banned);
       }
     }
@@ -74,5 +75,21 @@ describe("the Worker logs one JSON line per call", () => {
     expect(String(line["reason"])).toMatch(/^parse:person\.region:[a-z_]+$/);
     expect(raw).not.toContain("7946");
     expect(raw).not.toContain("Call ");
+  });
+
+  it("given any query, when tonic.search is called, then the log line holds neither the query nor any of its words (TON-0004)", async () => {
+    await publish(sampleDoc());
+    const queries = [
+      "pelican Rust",
+      "pelican ".repeat(30).trim(),
+      "pelican wombat kestrel narwhal ocelot heron ibis jackal koala lemur marten",
+      "pelican\u200bwombat",
+      "",
+    ];
+    for (const query of queries) {
+      const { line, raw } = await callLogged(tonicWith(), "tonic.search", { query });
+      expect(line["tool"]).toBe("tonic.search");
+      for (const word of ["pelican", "wombat", "kestrel", "marten", "Rust"]) expect(raw).not.toContain(word);
+    }
   });
 });

@@ -16,7 +16,9 @@
 //   (e) the bytes' SHA-256 must be the version the pointer names;
 //   (f) TON-0001's parser must accept them, and give the same canonical
 //       bytes back;
-//   (g) keep the newest two versions, so a rollback doesn't thrash.
+//   (g) build the version's search index (TON-0004) once, and keep the
+//       newest two versions with their indexes, so a rollback doesn't
+//       thrash.
 // Every failure is a reason for the log (fixed words, a parser's path and
 // rule, never a sample or any text) and one fixed Unavailable for the caller.
 //
@@ -28,6 +30,7 @@ import {
   type ParseResult,
   type ProfileDocument,
   type ProfileVersion,
+  type SearchIndex,
   type SignedEnvironment,
   currentKey,
   parsePointer,
@@ -35,6 +38,7 @@ import {
   parseVersionMeta,
   pointerSigningInput,
   profileVersionFromDigest,
+  searchIndex,
   versionKey,
   versionSigningInput,
 } from "@polyphony/tonic";
@@ -59,15 +63,16 @@ export const PUBLISH_LABEL = "https://tonic-publish-keys.invalid/not-an-issuer";
 /** How many verified versions a store keeps. */
 const KEEP = 2;
 
-/** Seams for tests: count verifies and parses, or shorten the deadline. Production passes none. */
+/** Seams for tests: count verifies, parses and index builds, or shorten the deadline. Production passes none. */
 export type StoreHooks = {
   readonly verify?: (key: CryptoKey, signature: Uint8Array<ArrayBuffer>, data: Uint8Array<ArrayBuffer>) => Promise<boolean>;
   readonly parse?: (text: string) => ParseResult;
+  readonly index?: (document: ProfileDocument) => SearchIndex;
   readonly deadlineMs?: number;
 };
 
 export type Current =
-  | { readonly ok: true; readonly version: ProfileVersion; readonly document: ProfileDocument }
+  | { readonly ok: true; readonly version: ProfileVersion; readonly document: ProfileDocument; readonly index: SearchIndex }
   | { readonly ok: false; readonly reason: string; readonly version: ProfileVersion | null; readonly kid: string | null };
 
 export type StoreBuild = { readonly ok: true; readonly store: ProfileStore } | { readonly ok: false; readonly reason: string; readonly transient: boolean };
@@ -96,9 +101,10 @@ export class ProfileStore {
   readonly #keys: ReadonlyMap<string, CryptoKey>;
   readonly #verify: NonNullable<StoreHooks["verify"]>;
   readonly #parse: NonNullable<StoreHooks["parse"]>;
+  readonly #index: NonNullable<StoreHooks["index"]>;
   readonly #deadline: number;
   #pointer: { text: string; version: ProfileVersion } | undefined;
-  readonly #versions = new Map<ProfileVersion, ProfileDocument>();
+  readonly #versions = new Map<ProfileVersion, { readonly document: ProfileDocument; readonly index: SearchIndex }>();
 
   private constructor(kv: ProfileKv, environment: SignedEnvironment, keys: ReadonlyMap<string, CryptoKey>, hooks: StoreHooks) {
     this.#kv = kv;
@@ -106,6 +112,7 @@ export class ProfileStore {
     this.#keys = keys;
     this.#verify = hooks.verify ?? (async (key, signature, data) => crypto.subtle.verify("Ed25519", key, signature, data));
     this.#parse = hooks.parse ?? parseProfileDocument;
+    this.#index = hooks.index ?? searchIndex;
     this.#deadline = hooks.deadlineMs ?? KV_DEADLINE_MS;
   }
 
@@ -126,7 +133,7 @@ export class ProfileStore {
     return { ok: true, store: new ProfileStore(kv, environment, keys, hooks) };
   }
 
-  /** The current Profile version and its document, or why not. */
+  /** The current Profile version, its document and its search index, or why not. */
   async current(): Promise<Current> {
     let text: string | null;
     try {
@@ -151,7 +158,7 @@ export class ProfileStore {
       this.#pointer = { text, version };
     }
     const cached = this.#versions.get(version);
-    if (cached !== undefined) return { ok: true, version, document: cached };
+    if (cached !== undefined) return { ok: true, version, document: cached.document, index: cached.index };
     return this.#load(version);
   }
 
@@ -186,12 +193,13 @@ export class ProfileStore {
     // The path and rule only: a sample may be what the contact-detail net caught (FU-391).
     if (!parsed.ok) return fail(`parse:${parsed.error.path}:${parsed.error.rule}`, version);
     if (!sameBytes(parsed.canonical, bytes)) return fail("parse::not_canonical", version);
-    this.#versions.set(version, parsed.document);
+    const index = this.#index(parsed.document);
+    this.#versions.set(version, { document: parsed.document, index });
     while (this.#versions.size > KEEP) {
       const oldest = this.#versions.keys().next().value;
       if (oldest === undefined) break;
       this.#versions.delete(oldest);
     }
-    return { ok: true, version, document: parsed.document };
+    return { ok: true, version, document: parsed.document, index };
   }
 }
