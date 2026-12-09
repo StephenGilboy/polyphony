@@ -1,0 +1,59 @@
+// The Audit log (FER-0002, D-26, D-245): append and read. Entries are
+// appended with D1's own time; the migration's triggers refuse any update,
+// replacement, back-dating or early delete, whatever calls. A Grant's
+// granted entry and its last-used row are one batch: both or neither.
+import { type AuditEntry, type AuditEvent, type AuditPage, type AuditQuery, type StoredAuditEntry, auditPage, grantRowOf } from "../../domain/audit/audit.ts";
+import { type D1Database, type D1PreparedStatement, type Stored, failed, once, stored } from "./d1.ts";
+
+function insert(db: D1Database, e: AuditEntry): D1PreparedStatement {
+  return db
+    .prepare("INSERT INTO audit_log (event, subject_id, grant_id, client_id, client_name, scopes) VALUES (?1, ?2, ?3, ?4, ?5, ?6)")
+    .bind(e.event, e.subjectId, e.grantId, e.client?.id ?? null, e.client?.name ?? null, e.scopes);
+}
+
+/** Appends one entry. */
+export function appendAudit(db: D1Database, entry: AuditEntry): Promise<Stored<null>> {
+  return once(async () => {
+    await insert(db, entry).run();
+    return stored(null);
+  });
+}
+
+/** Records a Grant made: its granted entry and its last-used row (no time yet), in one batch. FER-0004 calls it. */
+export function recordGranted(db: D1Database, entry: AuditEntry): Promise<Stored<null>> {
+  const grant = grantRowOf(entry);
+  if (grant === null) return Promise.resolve(failed("not_granted"));
+  return once(async () => {
+    await db.batch([insert(db, entry), db.prepare("INSERT INTO last_used (grant_id, subject_id) VALUES (?1, ?2)").bind(grant.grantId, grant.subjectId)]);
+    return stored(null);
+  });
+}
+
+type Row = {
+  id: number;
+  at: number;
+  event: string;
+  subject_id: string;
+  grant_id: string | null;
+  client_id: string | null;
+  client_name: string | null;
+  scopes: string | null;
+};
+
+function entryOf(r: Row): StoredAuditEntry {
+  const client = r.client_id === null || r.client_name === null ? null : Object.freeze({ id: r.client_id, name: r.client_name });
+  return Object.freeze({ id: r.id, at: r.at, event: r.event as AuditEvent, subjectId: r.subject_id, grantId: r.grant_id, client, scopes: r.scopes });
+}
+
+/** Reads a page of entries, newest first, filtered as the query says. */
+export function readAudit(db: D1Database, q: AuditQuery): Promise<Stored<AuditPage>> {
+  return once(async () => {
+    const { results } = await db
+      .prepare(
+        "SELECT id, at, event, subject_id, grant_id, client_id, client_name, scopes FROM audit_log WHERE (?1 IS NULL OR subject_id = ?1) AND (?2 IS NULL OR grant_id = ?2) AND (?3 IS NULL OR id < ?3) ORDER BY id DESC LIMIT ?4",
+      )
+      .bind(q.subjectId, q.grantId, q.before, q.limit + 1)
+      .all<Row>();
+    return stored(auditPage(results.map(entryOf), q.limit));
+  });
+}

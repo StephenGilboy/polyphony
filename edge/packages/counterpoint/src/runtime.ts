@@ -10,10 +10,12 @@ import type { CounterpointError as RustError } from "./generated/counterpoint_er
  * Why a call was refused: Counterpoint's own error (generated from its JSON
  * Schema), or one of two failures outside Rust: input a TypeScript caller
  * passed that can't reach Rust unchanged (MalformedInput: a wrong type, a
- * lone surrogate, an object verifyClaims didn't make), or a failure in the
- * WASM module itself (Internal).
+ * lone surrogate, an object verifyClaims didn't make), a Subject pepper not
+ * in its one spelling (InvalidSubjectPepper: checked in TypeScript, since the
+ * pepper never enters WASM, D-241), or a failure in the WASM module itself
+ * (Internal).
  */
-export type CounterpointError = RustError | { type: "MalformedInput" } | { type: "Internal" };
+export type CounterpointError = RustError | { type: "MalformedInput" } | { type: "InvalidSubjectPepper" } | { type: "Internal" };
 
 export type Result<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: CounterpointError };
 

@@ -384,6 +384,20 @@ export type CounterpointError =
   | {
       detail: AccessRefusal;
       type: "AccessAssertionRefused";
+    }
+  | {
+      detail: {
+        /**
+         * Why it was refused.
+         */
+        reason: "Malformed" | "Missing" | "NotWhole" | "BelowFloor" | "AboveCeiling" | "Order";
+        /**
+         * The setting: `sign_in_link`, `access_token`, `grant_visitor`,
+         * `grant_owner`, or `lifetimes`.
+         */
+        setting: string;
+      };
+      type: "InvalidLifetime";
     };
 export type ToolName = string;
 export type Scope = string;

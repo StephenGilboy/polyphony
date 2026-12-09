@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Lifetimes",
+  "description": "The four lifetimes as config gives them, in whole seconds, before they\nare checked. Build [`Lifetimes`] with [`Lifetimes::new`] or\n[`Lifetimes::from_config`].",
+  "type": "object",
+  "properties": {
+    "access_token": {
+      "description": "How long an Access token lives, at most.",
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "grant_owner": {
+      "description": "How long the Owner's Grant lives.",
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "grant_visitor": {
+      "description": "How long a Visitor's Grant lives.",
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "sign_in_link": {
+      "description": "How long a Sign-in link is usable after it is made.",
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "sign_in_link",
+    "access_token",
+    "grant_visitor",
+    "grant_owner"
+  ]
+}

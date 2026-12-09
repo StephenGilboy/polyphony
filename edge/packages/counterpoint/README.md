@@ -29,6 +29,13 @@ come from the JSON Schemas: never edit them, run `pnpm run gen`.
   value is refused, never read as "no Owner"). The Subject pepper stays in
   Web Crypto: hash the normalised email there and pass the 32-byte digest.
   Mail, store and derive from the normalised email only (D-197).
+- **SubjectIds and lifetimes** (FER-0001, D-240, D-241): `importSubjectPepper`
+  imports the pepper (its one spelling only) as a non-extractable HMAC key,
+  and `deriveSubjectId` answers `{ normalised, subjectId }` (D-207's
+  derivation, checked against its vectors). `parseOwnerSubject` and
+  `subjectKind` read the configured Owner. `parseLifetimes` checks the four
+  configured lifetimes; `signInLinkState`, `grantLifetime`,
+  `grantExpiresAt`, `accessTokenLifetime` and `mayRefresh` are the rules.
 - **Call contexts:** `claimsForCall` takes a token's context, whose
   `subject` is always a SubjectId (`chat` is refused). The public chat uses
   `chatClaimsForCall`, whose context has no subject and holds Public Scopes

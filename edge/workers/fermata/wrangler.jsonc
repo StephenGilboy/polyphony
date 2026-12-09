@@ -1,0 +1,70 @@
+// Fermata, the authorization server (FER-0001). Routes only under
+// env.staging and env.production, from the route table, on the host the
+// deploy fills in (D-44, D-104); workers_dev and preview_urls false
+// everywhere. The Subject pepper and the Owner email are secrets, the Owner
+// SubjectId and the four lifetimes are deploy config (D-06, D-206, D-240):
+// none of them is committed, and a Fermata without them serves nothing.
+// Fermata is held from every deploy (development/scripts/deploy/held.json)
+// until FU-440 delivers its configuration with FER-0004.
+//
+// Storage (FER-0002, D-245): D1 `DB` (the migrations in migrations/). Local
+// uses a synthetic id; staging and production name placeholders the deploy
+// guard refuses until FU-440 fills them from OpenTofu's outputs and applies
+// the migrations.
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "polyphony-fermata-local",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "vars": { "POLYPHONY_ENVIRONMENT": "local" },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "polyphony-fermata-local",
+      "database_id": "00000000-0000-4000-8000-00000fe40002",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "env": {
+    "staging": {
+      "name": "polyphony-fermata-staging",
+      "workers_dev": false,
+      "preview_urls": false,
+      "routes": [
+        { "pattern": "{{host}}/oauth*", "zone_name": "{{zone}}" },
+        { "pattern": "{{host}}/.well-known/oauth-authorization-server*", "zone_name": "{{zone}}" },
+        { "pattern": "{{host}}/.well-known/openid-configuration*", "zone_name": "{{zone}}" }
+      ],
+      "vars": { "POLYPHONY_ENVIRONMENT": "staging" },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "polyphony-fermata-staging",
+          "database_id": "{{fermata-d1-id-staging}}",
+          "migrations_dir": "migrations"
+        }
+      ]
+    },
+    "production": {
+      "name": "polyphony-fermata-production",
+      "workers_dev": false,
+      "preview_urls": false,
+      "routes": [
+        { "pattern": "{{host}}/oauth*", "zone_name": "{{zone}}" },
+        { "pattern": "{{host}}/.well-known/oauth-authorization-server*", "zone_name": "{{zone}}" },
+        { "pattern": "{{host}}/.well-known/openid-configuration*", "zone_name": "{{zone}}" }
+      ],
+      "vars": { "POLYPHONY_ENVIRONMENT": "production" },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "polyphony-fermata-production",
+          "database_id": "{{fermata-d1-id-production}}",
+          "migrations_dir": "migrations"
+        }
+      ]
+    }
+  }
+}
