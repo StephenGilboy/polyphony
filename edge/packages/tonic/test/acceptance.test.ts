@@ -1,5 +1,6 @@
 // TON-0001 acceptance: the Profile document, its Sources and the six section
-// answers, in the story's words, using the synthetic fixture (an invented
+// answers (TON-0004 adds tonic.search, the seventh Tool; its own tests are in
+// search.test.ts), in the story's words, using the synthetic fixture (an invented
 // person).
 import { CONTRACT_VERSION, parseManifest } from "@polyphony/counterpoint";
 import { describe, expect, it } from "vitest";
@@ -9,8 +10,9 @@ import { ANNOTATIONS, tonicManifest } from "../src/domain/manifest.ts";
 import { parseProfileDocument } from "../src/domain/parse.ts";
 import { profileVersionFromDigest } from "../src/domain/profile.ts";
 import { currentKey, versionKey } from "../src/domain/storage-keys.ts";
+import { searchIndex } from "../src/domain/search/rank.ts";
 import { TONIC_TOOLS } from "../src/domain/tools.ts";
-import { FRAME, PUBLIC_SOURCE, SAMPLE_JSON, VERSION, parsed, rejection, sample, withValue, without } from "./helpers.ts";
+import { FRAME, PUBLIC_SOURCE, SAMPLE_JSON, VERSION, argsFor, parsed, rejection, sample, withValue, without } from "./helpers.ts";
 
 /** The JSON body of a Tool's answer over the fixture. */
 function body(tool: string, args: unknown = {}, doc = parsed().document): Record<string, unknown> {
@@ -265,12 +267,12 @@ describe("given a parsed document, when tonic.projects, tonic.review_findings or
 
 describe("every answer", () => {
   it.each(TONIC_TOOLS.map((t) => [t]))("%s renders as one text block holding JSON of the section, version, as_of, about and source, and nothing else", (tool) => {
-    const r = respond(tool, {}, parsed().document, VERSION, FRAME);
+    const r = respond(tool, argsFor(tool), parsed().document, VERSION, FRAME);
     expect(r.kind).toBe("ok");
     if (r.kind !== "ok") return;
     expect(r.content).toEqual([{ type: "text", text: expect.any(String) }]);
     const b = JSON.parse(r.content[0]?.text ?? "") as Record<string, unknown>;
-    const section = tool.slice("tonic.".length).replace("work_history", "roles");
+    const section = tool === "tonic.search" ? "results" : tool.slice("tonic.".length).replace("work_history", "roles");
     expect(Object.keys(b)).toEqual([section, "version", "as_of", "about", "source"]);
     expect(b["about"]).toBe(FRAME.about);
     expect(b["source"]).toBe(FRAME.source);
@@ -279,12 +281,13 @@ describe("every answer", () => {
   it("is the same for answer() on already-parsed arguments", () => {
     const args = parseArgs("tonic.contact", {});
     if (!args.ok) throw new Error("refused");
-    expect(answer(args.value, parsed().document, VERSION, FRAME)).toEqual(respond("tonic.contact", {}, parsed().document, VERSION, FRAME));
+    const doc = parsed().document;
+    expect(answer(args.value, doc, VERSION, FRAME, searchIndex(doc))).toEqual(respond("tonic.contact", {}, doc, VERSION, FRAME));
   });
 });
 
 describe("the Tool manifest", () => {
-  it("is built in the domain from code: six Tools named tonic.<tool>, each requiring tonic:read, each with a closed input schema and read-only annotations", () => {
+  it("is built in the domain from code: seven Tools named tonic.<tool>, each requiring tonic:read, each with a closed input schema and read-only annotations", () => {
     const m = tonicManifest(CONTRACT_VERSION);
     expect(m.motif).toBe("tonic");
     expect(m.tools.map((t) => t.name)).toEqual([
@@ -294,6 +297,7 @@ describe("the Tool manifest", () => {
       "tonic.projects",
       "tonic.review_findings",
       "tonic.contact",
+      "tonic.search",
     ]);
     for (const t of m.tools) {
       expect(t.required_scope).toBe("tonic:read");
@@ -302,6 +306,17 @@ describe("the Tool manifest", () => {
       expect(t.annotations).toEqual({ readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false });
     }
     expect(ANNOTATIONS.readOnlyHint).toBe(true);
+  });
+
+  it("tonic.search requires tonic:read with input schema { query: string }, query required, 1 to 200 characters, no other property", () => {
+    const spec = tonicManifest(CONTRACT_VERSION).tools.find((t) => t.name === "tonic.search");
+    expect(spec?.required_scope).toBe("tonic:read");
+    expect(spec?.input_schema).toEqual({
+      type: "object",
+      properties: { query: { type: "string", minLength: 1, maxLength: 200 } },
+      required: ["query"],
+      additionalProperties: false,
+    });
   });
 
   it("is accepted by Counterpoint", () => {
@@ -325,14 +340,22 @@ describe("the Tool manifest", () => {
     ["tonic.skills", { area: "x".repeat(61) }, false],
     ["tonic.skills", { area: 3 }, false],
     ["tonic.contact", {}, true],
+    ["tonic.search", { query: "Rust" }, true],
+    ["tonic.search", { query: "x".repeat(200) }, true],
+    ["tonic.search", { query: "x".repeat(201) }, false],
+    ["tonic.search", { query: "" }, false],
+    ["tonic.search", { query: 3 }, false],
+    ["tonic.search", {}, false],
+    ["tonic.search", { query: "Rust", area: "Languages" }, false],
   ])("its input schema and parseArgs agree on %s %j", (tool, args, ok) => {
     const spec = tonicManifest(CONTRACT_VERSION).tools.find((t) => t.name === tool);
-    const props = (spec?.input_schema["properties"] ?? {}) as Record<string, { type: string; minimum?: number; maximum?: number; maxLength?: number }>;
-    const bySchema = Object.entries(args).every(([k, v]) => {
+    const props = (spec?.input_schema["properties"] ?? {}) as Record<string, { type: string; minimum?: number; maximum?: number; minLength?: number; maxLength?: number }>;
+    const required = (spec?.input_schema["required"] ?? []) as string[];
+    const bySchema = required.every((k) => k in args) && Object.entries(args).every(([k, v]) => {
       const p = props[k];
       if (p === undefined) return false;
       if (p.type === "integer") return Number.isInteger(v) && v >= (p.minimum ?? -Infinity) && v <= (p.maximum ?? Infinity);
-      return typeof v === "string" && [...v].length <= (p.maxLength ?? Infinity);
+      return typeof v === "string" && [...v].length >= (p.minLength ?? 0) && [...v].length <= (p.maxLength ?? Infinity);
     });
     expect(bySchema).toBe(ok);
     expect(parseArgs(tool, args).ok).toBe(ok);

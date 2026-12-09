@@ -1,0 +1,107 @@
+{
+  "schema": 1,
+  "synthetic": true,
+  "as_of": "2026-12-01",
+  "person": {
+    "name": "Robin Example",
+    "headline": {
+      "text": "Software engineer who builds calm, reliable web services",
+      "sources": [
+        { "kind": "public", "link": { "label": "Robin's professional profile", "url": "https://profiles.example.com/robin-example" } },
+        { "kind": "owner" }
+      ]
+    },
+    "summary": {
+      "text": "Robin Example is an invented person used to test Tonic search. Robin writes backend services and likes tidy test suites.",
+      "sources": [{ "kind": "owner" }]
+    },
+    "region": "Somewhere in Exampleland",
+    "links": [{ "label": "Robin's code on Example Forge", "url": "https://forge.example.org/robin" }]
+  },
+  "roles": [
+    {
+      "organisation": "Sample Widgets Co",
+      "title": "Senior engineer",
+      "start": "2019-04",
+      "end": "2022-08",
+      "summary": "Built the order pipeline for an invented widget shop.",
+      "highlights": [
+        {
+          "text": "Moved the nightly batch job to an event queue",
+          "sources": [{ "kind": "public", "link": { "label": "Sample Widgets engineering post on the queue", "url": "https://widgets.example.com/blog/queue" } }]
+        }
+      ],
+      "skills": ["Elixir", "PostgreSQL"],
+      "sources": [{ "kind": "public", "link": { "label": "Robin's professional profile", "url": "https://profiles.example.com/robin-example" } }]
+    },
+    {
+      "organisation": "Placeholder Labs",
+      "title": "Staff engineer",
+      "start": "2022-09",
+      "summary": "Leads a small team building test tooling for invented products.",
+      "highlights": [
+        {
+          "text": "Introduced property-based tests across the team's services",
+          "sources": [
+            { "kind": "agent_review", "reviewed": "test suites in private repositories", "month": "2026-10" },
+            { "kind": "owner" }
+          ]
+        }
+      ],
+      "skills": ["TypeScript", "Elixir"],
+      "sources": [
+        { "kind": "public", "link": { "label": "Placeholder Labs team page", "url": "https://placeholder.example.org/team" } },
+        { "kind": "owner" }
+      ]
+    },
+    {
+      "organisation": "Demo Bakery Ltd",
+      "title": "Engineer",
+      "start": "2015-01",
+      "end": "2019-03",
+      "summary": "Ran the café ordering system for an invented bakery.",
+      "highlights": [],
+      "skills": ["Python", "Go"],
+      "sources": [{ "kind": "public", "link": { "label": "Robin's professional profile", "url": "https://profiles.example.com/robin-example" } }]
+    }
+  ],
+  "skills": [
+    {
+      "area": "Languages",
+      "items": ["TypeScript", "Elixir", "Go", "Python"],
+      "sources": [
+        { "kind": "public", "link": { "label": "Robin's code on Example Forge", "url": "https://forge.example.org/robin" } },
+        { "kind": "agent_review", "reviewed": "code in private repositories", "month": "2026-10" }
+      ]
+    },
+    {
+      "area": "Accessibility",
+      "items": ["WCAG 2.2 AA audits", "Screen-reader testing"],
+      "sources": [{ "kind": "public", "link": { "label": "Robin's writing on accessible forms", "url": "https://blog.example.net/accessible-forms" } }]
+    }
+  ],
+  "projects": [
+    {
+      "name": "Tiny Queue",
+      "summary": "A small invented job queue with exactly-once tests.",
+      "links": [{ "label": "Tiny Queue source code", "url": "https://forge.example.org/robin/tiny-queue" }],
+      "skills": ["Elixir"],
+      "sources": [{ "kind": "public", "link": { "label": "Tiny Queue source code", "url": "https://forge.example.org/robin/tiny-queue" } }]
+    },
+    {
+      "name": "Sheet Sync",
+      "summary": "Copies invented reports into Google Sheets every night.",
+      "links": [{ "label": "Sheet Sync source code", "url": "https://forge.example.org/robin/sheet-sync" }],
+      "skills": ["TypeScript"],
+      "sources": [{ "kind": "public", "link": { "label": "Sheet Sync source code", "url": "https://forge.example.org/robin/sheet-sync" } }]
+    }
+  ],
+  "review_findings": [
+    {
+      "statement": "Writes tests before code and keeps them readable",
+      "area": "Testing",
+      "sources": [{ "kind": "agent_review", "reviewed": "pull requests in private repositories", "month": "2026-09" }]
+    }
+  ],
+  "contact": [{ "label": "Message Robin on Example Forge", "url": "https://forge.example.org/robin/contact" }]
+}

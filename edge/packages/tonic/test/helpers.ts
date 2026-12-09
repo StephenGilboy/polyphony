@@ -1,5 +1,7 @@
 // Shared test helpers for TON-0001: the synthetic fixture (an invented
-// person), edits of it, and parse shortcuts.
+// person), edits of it, and parse shortcuts; TON-0004 adds the search sample
+// and each Tool's valid arguments.
+import searchFixture from "./fixtures/search-profile.json" with { type: "json" };
 import fixture from "./fixtures/synthetic-profile.json" with { type: "json" };
 import type { TonicFrame } from "../src/domain/frame.ts";
 import { parseFrame } from "../src/domain/frame.ts";
@@ -59,3 +61,16 @@ export const VERSION = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" as ProfileV
 
 /** A Public Source with an invented link. */
 export const PUBLIC_SOURCE = { kind: "public", link: { label: "Robin's professional profile", url: "https://profiles.example.com/robin-example" } };
+
+/** Valid arguments for each Tool: tonic.search needs a query, the others take none. */
+export const VALID_ARGS: Readonly<Record<string, Record<string, unknown>>> = { "tonic.search": { query: "Rust" } };
+
+/** The valid arguments for `tool` (an empty object for every Tool but tonic.search). */
+export function argsFor(tool: string): Record<string, unknown> {
+  return { ...(VALID_ARGS[tool] ?? {}) };
+}
+
+/** A fresh, editable copy of TON-0004's search sample: an invented person whose Elixir appears in two roles, one project and one skill group. */
+export function searchSample(): Mutable {
+  return structuredClone(searchFixture) as Mutable;
+}

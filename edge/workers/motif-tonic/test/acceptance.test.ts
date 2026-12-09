@@ -3,7 +3,7 @@
 // handleCall with a chosen env where a test needs its own store), with real
 // local KV.
 import { CONTRACT_VERSION } from "@polyphony/counterpoint";
-import { type ProfileVersion, answer, parseArgs, parseProfileDocument, tonicManifest } from "@polyphony/tonic";
+import { MAX_DOCUMENT_BYTES, type ProfileVersion, answer, parseArgs, parseProfileDocument, searchIndex, tonicManifest } from "@polyphony/tonic";
 import { beforeEach, describe, expect, it } from "vitest";
 import { FRAME, FRAME_MARKER } from "./fixtures/config.ts";
 import {
@@ -19,8 +19,10 @@ import {
   publish,
   putPointer,
   putVersion,
+  largestDoc,
   reset,
   sampleDoc,
+  searchDoc,
   servedVersion,
   tonicWith,
   versionOf,
@@ -45,7 +47,7 @@ describe("given a current signed Profile version in Tonic's KV", () => {
     const args = parseArgs("tonic.work_history", {});
     if (!args.ok) throw new Error("args refused");
     const frame = { ...FRAME } as Parameters<typeof answer>[3];
-    expect(r).toEqual(answer(args.value, parsed.document, version, frame));
+    expect(r).toEqual(answer(args.value, parsed.document, version, frame, searchIndex(parsed.document)));
     expect(servedVersion(r)).toBe(version);
     expect(body<{ about: string }>(r).about).toContain(FRAME_MARKER);
   });
@@ -209,5 +211,55 @@ describe("the version served is the one the answer names", () => {
     const doc = docVariant(8);
     const version: ProfileVersion = await publish(doc);
     expect(servedVersion(await call(motif, "tonic.contact"))).toBe(version);
+  });
+});
+
+describe("tonic.search through Tonic (TON-0004)", () => {
+  const frame = { ...FRAME } as Parameters<typeof answer>[3];
+
+  it("given the search sample as the current signed version, when tonic.search is asked for Elixir, then the four items come from that version, as the domain answers them", async () => {
+    const doc = searchDoc();
+    const version = await publish(doc);
+    const r = await call(motif, "tonic.search", { query: "Elixir" });
+    const parsed = parseProfileDocument(JSON.stringify(doc));
+    if (!parsed.ok) throw new Error("fixture rejected");
+    const args = parseArgs("tonic.search", { query: "Elixir" });
+    if (!args.ok) throw new Error("args refused");
+    expect(r).toEqual(answer(args.value, parsed.document, version, frame, searchIndex(parsed.document)));
+    expect(body<{ results: unknown[] }>(r).results).toHaveLength(4);
+    expect(servedVersion(r)).toBe(version);
+  });
+
+  it("a query that matches nothing answers an empty list, not an error", async () => {
+    await publish(searchDoc());
+    expect(body<{ results: unknown[] }>(await call(motif, "tonic.search", { query: "Haskell" })).results).toEqual([]);
+  });
+
+  it("answers from the index the store built for the version, never one of its own", async () => {
+    await publish(searchDoc());
+    const other = parseProfileDocument(JSON.stringify(sampleDoc()));
+    if (!other.ok) throw new Error("fixture rejected");
+    const m = tonicWith({}, { index: () => searchIndex(other.document) });
+    // The search sample has no Rust; the synthetic sample the hook indexed does.
+    expect(body<{ results: unknown[] }>(await call(m, "tonic.search", { query: "Rust" })).results.length).toBeGreaterThan(0);
+    expect(body<{ results: unknown[] }>(await call(motif, "tonic.search", { query: "Rust" })).results).toEqual([]);
+  });
+
+  it("the index is built once per version per env object, and once more when the pointer moves", async () => {
+    let builds = 0;
+    const m = tonicWith({}, { index: (d) => (builds++, searchIndex(d)) });
+    await publish(docVariant(60));
+    for (let i = 0; i < 5; i++) expect((await call(m, "tonic.search", { query: "Rust" })).kind).toBe("ok");
+    for (const tool of TOOLS) expect((await call(m, tool)).kind).toBe("ok");
+    expect(builds).toBe(1);
+    await publish(docVariant(61));
+    expect((await call(m, "tonic.search", { query: "Rust" })).kind).toBe("ok");
+    expect(builds).toBe(2);
+  });
+
+  it("the largest-document helper is close to the document limit", () => {
+    const size = canonical(largestDoc()).length;
+    expect(size).toBeLessThanOrEqual(MAX_DOCUMENT_BYTES);
+    expect(size).toBeGreaterThan(MAX_DOCUMENT_BYTES * 0.9);
   });
 });
