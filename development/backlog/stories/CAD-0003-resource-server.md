@@ -56,12 +56,20 @@ Only a token Fermata issued for this environment's Cadence opens the MCP endpoin
 
 ## Interface
 ```ts
-// CAD-0002's interface, now implemented against Fermata.
-export interface TokenAuthority {
-  authenticate(request: Request): Promise<{ ok: true; subject: string; grant: string; scopes: string } | { ok: false; status: 401 }>;
+// Cadence's side: CAD-0002's TokenAuthority seam (src/shell/authority.ts),
+// authenticate(request, { access }), backed by Fermata's entrypoint.
+// Fermata's side (FER-0004, edge/workers/fermata/src/shell/oauth/authority.ts):
+// a named WorkerEntrypoint `TokenAuthority`, bound by Cadence alone with
+// { "service": "polyphony-fermata-<env>", "entrypoint": "TokenAuthority" }.
+export type TokenAnswer =
+  | { readonly ok: true; readonly subjectId: string; readonly grantId: string; readonly scopes: string; readonly expiresAt: number }
+  | { readonly ok: false };
+interface TokenAuthorityEntrypoint {
+  validateToken(token: string): Promise<TokenAnswer>; // one refusal for every failure
+  recordLastUsed(grantId: string): Promise<boolean>; // when Counterpoint's lastUsedDue says so
 }
 ```
-FER-0004 owns the validation entrypoint and its answer's shape; this story owns Cadence's side of B4.
+The answer type is exported from `src/shell/oauth/answer.ts`; import it by type only. `validateToken` takes no resource, unlike the library's `OAuthResourceServer` validator `(resource, token)`: Fermata has exactly one resource, this environment's MCP URL, fixed by the deploy, so Cadence can't name the wrong one. A refusal is the same for an unknown, expired, revoked, ended, malformed or wrong-audience token; map every refusal to the same 401.
 
 ## Notes
 - Merges with FER-0004: the two are the halves of one boundary. FER-0004 lands Fermata's entrypoint and its own tests first; this story wires Cadence to it. If the plans show the halves can't be tested apart, the Orchestrator may run them in one branch.
