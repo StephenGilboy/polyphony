@@ -241,18 +241,18 @@ describe("security: the log", () => {
     const env = freshEnv({ MOTIF_INSPECT: "TEST_INSPECTING", MOTIF_THROWING: "TEST_THROWING" });
     const h = await harness(env);
     const token = await assertion();
-    const secretArg = "sentinel-argument-value";
+    const argText = "sentinel-argument-value";
     const { lines } = await logsOf(async () => {
       const client = await connect(h, "2026-07-28", "all", { "cf-access-jwt-assertion": token, "cf-access-client-id": "sentinel-client-id", "cf-access-client-secret": "sentinel-client-secret" });
-      await client.callTool({ name: "inspect.call", arguments: { text: secretArg } });
-      await client.callTool({ name: "throwing.fail", arguments: { text: secretArg } });
-      await client.callTool({ name: "echo.nope", arguments: { text: secretArg } }).catch(() => undefined);
+      await client.callTool({ name: "inspect.call", arguments: { text: argText } });
+      await client.callTool({ name: "throwing.fail", arguments: { text: argText } });
+      await client.callTool({ name: "echo.nope", arguments: { text: argText } }).catch(() => undefined);
       await client.close();
-      await post(h, modernCall("echo.say", { text: secretArg }).body, { authorization: `Bearer ${testToken("other")}` });
+      await post(h, modernCall("echo.say", { text: argText }).body, { authorization: `Bearer ${testToken("other")}` });
     });
     const all = lines.join("\n");
     expect(lines.length).toBeGreaterThan(3);
-    for (const s of [testToken("all"), testToken("other"), token, token.split(".")[1] ?? "", "sentinel-client-id", "sentinel-client-secret", secretArg, "scope-claims-v1"]) {
+    for (const s of [testToken("all"), testToken("other"), token, token.split(".")[1] ?? "", "sentinel-client-id", "sentinel-client-secret", argText, "scope-claims-v1"]) {
       expect(all.includes(s), s.slice(0, 20)).toBe(false);
     }
   });

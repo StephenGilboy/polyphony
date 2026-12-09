@@ -21,7 +21,7 @@ const scratch = mkdtempSync(join(tmpdir(), "cadence-deploy-"));
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));
 
 // Fixture Access facts, shaped like staging's state outputs.
-const ACCESS = { POLYPHONY_ACCESS_TEAM_DOMAIN: "https://example-team.cloudflareaccess.com", POLYPHONY_ACCESS_AUD: "0123456789abcdef".repeat(4) };
+const ACCESS = { POLYPHONY_ACCESS_TEAM_DOMAIN: "https://example-team.cloudflareaccess.com", POLYPHONY_ACCESS_AUD: "fixture-audience-tag" };
 // A fixture deploy config (D-104), not the synthetic sample the guard refuses.
 const DEPLOY_CONFIG = {
   POLYPHONY_STAGING_HOST: "staging.example.net",
