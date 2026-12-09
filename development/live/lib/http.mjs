@@ -1,6 +1,6 @@
 // The live checks' one way to make a request (OPS-0003). Every request:
 //   - is https only, and never follows a redirect (redirect: "manual");
-//   - carries CI's Access pair only when asked, and only when the URL's host
+//   - carries CI's Access pair (or, for a refusal check, a made-up one) only when asked, and only when the URL's host
 //     is exactly the configured staging host, with no userinfo and the
 //     default port: never a suffix or prefix match, never production, a
 //     workers.dev or a preview URL;
@@ -15,12 +15,16 @@ export const REQUEST_TIMEOUT_MS = 15_000;
 
 const ACCESS_LOGIN = /(^|\.)cloudflareaccess\.com$/;
 
+/** withAccess: MADE_UP sends a made-up pair of the right shape (Access must refuse it), never CI's. */
+export const MADE_UP = "made-up";
+const MADE_UP_PAIR = { clientId: `${"0".repeat(32)}.access`, clientSecret: "made-up-not-a-service-token-secret" };
+
 export function createHttp({ fetch: fetchImpl, stagingHost, access, timeoutMs = REQUEST_TIMEOUT_MS }) {
   function stagingOnly(u) {
     return Boolean(stagingHost) && u.hostname === stagingHost && u.username === "" && u.password === "" && u.port === "";
   }
   /**
-   * request(url, { method, headers, body, withAccess }): { status, header(name), body }.
+   * request(url, { method, headers, body, withAccess: true | MADE_UP }): { status, header(name), body }.
    * The body is read as text; a stream body is sent half-duplex.
    */
   async function request(url, { method = "GET", headers = {}, body, withAccess = false } = {}) {
@@ -34,10 +38,11 @@ export function createHttp({ fetch: fetchImpl, stagingHost, access, timeoutMs = 
     if (Object.keys(headers).some((h) => /^cf-access-client-/i.test(h))) throw new LiveCheckError("CF-Access-Client headers are set only by http.mjs, from CI's Access pair");
     const h = { ...headers };
     if (withAccess) {
-      if (!access) throw new LiveCheckError("CI's Access pair is not available");
-      if (!stagingOnly(u)) throw new LiveCheckError("refusing to send CI's Access pair to a host other than staging's");
-      h["CF-Access-Client-Id"] = access.clientId;
-      h["CF-Access-Client-Secret"] = access.clientSecret;
+      const pair = withAccess === MADE_UP ? MADE_UP_PAIR : access;
+      if (!pair) throw new LiveCheckError("CI's Access pair is not available");
+      if (!stagingOnly(u)) throw new LiveCheckError("refusing to send an Access pair to a host other than staging's");
+      h["CF-Access-Client-Id"] = pair.clientId;
+      h["CF-Access-Client-Secret"] = pair.clientSecret;
     }
     const init = { method, headers: h, redirect: "manual", signal: AbortSignal.timeout(timeoutMs) };
     if (body !== undefined) {
