@@ -1,4 +1,4 @@
-// Staging's TokenAuthority (D-140): Stephen's agent signs in through an
+// Staging's TokenAuthority (D-140): the Owner's agent signs in through an
 // Access service token, which CAD-0010 maps to the Owner's Subject and a
 // Grant. Until then it refuses every request.
 //
