@@ -28,6 +28,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | 6 | PLAT-0008 The gate in CI well under its time limit, exactly as strict | INFRA-0004 and CTR-0003 merged |
 | 7 | CAD-0002 Cadence walking skeleton - MCP endpoint to Echo over a service binding | CTR-0003, MOT-0001, INFRA-0003, INFRA-0004 and INFRA-0005 merged |
 | 7 | FER-0001 Fermata Worker and its access rules - Subjects, Sign-in link and Grant lifetimes | CTR-0005 merged; OQ-03 open |
+| 7 | PLAT-0009 The gate's suites split over parallel CI jobs, exactly as strict | PLAT-0008 merged |
 | 8 | FER-0002 Fermata storage - Subjects, last-used and the Audit log in D1 | FER-0001 and INFRA-0005 merged |
 | 8 | OPS-0003 Live checks - smoke and attacker scenarios against a deployed environment | INFRA-0004, INFRA-0005 and CAD-0002 merged |
 | 9 | FER-0004 Fermata as the OAuth authorization server - metadata, clients, tokens and the TokenAuthority entrypoint | FER-0002, INFRA-0004 and OPS-0003 merged |
