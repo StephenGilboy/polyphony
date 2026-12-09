@@ -35,6 +35,15 @@ test("given the token specs, staging's deploy token has the Access and notificat
   for (const [k, v] of Object.entries(s)) assert.ok(v.expiresInDays > 0 && v.expiresInDays <= 90, `${k} expires`);
 });
 
+test("given the zone check reads URL normalization, every token asks for Sanitize Read on the zone, the one permission that read accepts besides Sanitize Write", () => {
+  // developers.cloudflare.com/api/resources/url_normalization/methods/get, 2026-12-09:
+  // accepted token permissions are Sanitize Read and Sanitize Write only.
+  for (const [k, v] of Object.entries(tokenSpecs())) {
+    assert.ok(v.permissions.some((p) => p.name === "Sanitize Read" && p.scope === "zone"), `${k} can read URL normalization`);
+    assert.ok(!v.permissions.some((p) => p.name === "Sanitize Write"), `${k} never writes it`);
+  }
+});
+
 test("security: given the agent account with write, never a reviewer, and a token that can't read secrets, the identity checks pass", () => {
   assert.deepEqual(agentFindings({ role: "write", reviewerOn: [], tokenReadsSecrets: false, tokenIsAdmin: false }), []);
 });
