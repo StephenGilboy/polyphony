@@ -4,7 +4,7 @@ context: Gateway
 epic: CAD
 title: Cadence's own Tools - Motif status and the Owner's Disable
 type: security
-wave: null   # after CAD-0007, CAD-0003, CTR-0005, CTR-0008 and FER-0009
+wave: null   # after CAD-0007, CAD-0003, CTR-0005, CTR-0008, FER-0009, OPS-0004 and OPS-0008
 branch: story/CAD-0008-motif-status
 model_tier: top
 paths:
@@ -14,7 +14,9 @@ paths:
   - crates/counterpoint/src/policy/**
   - crates/counterpoint/tests/policy_*.rs
   - development/runbooks/motif-switch.md
-depends_on: [CAD-0007, CAD-0003, CTR-0005, CTR-0008, FER-0009]
+  - development/runbooks/incidents/flood-on-antiphon-or-fugue.md
+  - development/runbooks/incidents/model-cost-spike.md
+depends_on: [CAD-0007, CAD-0003, CTR-0005, CTR-0008, FER-0009, OPS-0006, OPS-0004, OPS-0008]
 decisions: [D-61, D-60, D-10, D-24, D-34, D-37, D-38, D-30, D-32, D-35, D-42]
 blocked_by_oq: []
 acceptance:
@@ -51,6 +53,7 @@ The Owner sees Motif health and can switch a Motif off from his own chat client,
 ## Notes
 - The status view itself (an MCP App) is MUI-0002; this story returns text and structured data only.
 - Research (D-42): MCP security best practices on tool annotations and destructive actions; the OWASP MCP Top 10; host behaviour for app-only Tools in the MCP Apps spec.
+- `development/runbooks/incidents/flood-on-antiphon-or-fugue.md` and `development/runbooks/incidents/model-cost-spike.md` are in paths because OPS-0006's runbook check refuses its `(planned: CAD-0008)` marker once this story's PR notes exist; replace the marker with the real command or runbook. OPS-0004 and OPS-0008 also finish the cost page (and OPS-0004 the flood page), so this story comes after both: the alert and the spend ceiling exist before the switch the page sends you to last.
 
 ## Out of scope
 Enable from a chat client (FU-065). An Owner email alert when a Motif goes Offline (FU-061).
