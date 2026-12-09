@@ -490,6 +490,27 @@ export function realGh({ repo, agent, agentToken, run = ghCli }) {
   };
 }
 
+// Cloudflare lists some permission names twice, once per scope (for example
+// "Access: Apps and Policies Write", zone first, then account), and a group
+// of the wrong scope in a policy grants nothing. So each permission is
+// matched by its name and its policy's scope, and must match exactly one.
+const SCOPE_IDS = { account: "com.cloudflare.api.account", zone: "com.cloudflare.api.account.zone" };
+
+/** The token's policies: one per scope, each holding that scope's groups. */
+export function tokenPolicies(permissions, groups, { accountId, zoneId }) {
+  const resources = { account: { [`${SCOPE_IDS.account}.${accountId}`]: "*" }, zone: { [`${SCOPE_IDS.zone}.${zoneId}`]: "*" } };
+  return ["account", "zone"].map((scope) => ({
+    effect: "allow",
+    resources: resources[scope],
+    permission_groups: permissions.filter((p) => p.scope === scope).map((p) => {
+      const found = groups.filter((g) => g.name === p.name && (g.scopes ?? []).includes(SCOPE_IDS[scope]));
+      if (found.length === 0) throw new Error(`permission group not found: no ${scope}-scoped permission group named ${p.name}`);
+      if (found.length > 1) throw new Error(`permission group ambiguous: ${found.length} ${scope}-scoped permission groups named ${p.name}`);
+      return { id: found[0].id };
+    }),
+  })).filter((p) => p.permission_groups.length);
+}
+
 function realCf({ token, accountId, zoneId }) {
   const call = async (method, path, body) => {
     const res = await fetch(`https://api.cloudflare.com/client/v4${path}`, { method, headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
@@ -500,7 +521,6 @@ function realCf({ token, accountId, zoneId }) {
   };
   let groups;
   const permissionGroups = async () => (groups ??= await call("GET", "/user/tokens/permission_groups"));
-  const resources = (scope) => (scope === "zone" ? { [`com.cloudflare.api.account.zone.${zoneId}`]: "*" } : { [`com.cloudflare.api.account.${accountId}`]: "*" });
   return {
     permissionGroups,
     getBucket: async (name) => call("GET", `/accounts/${accountId}/r2/buckets/${name}`),
@@ -508,18 +528,7 @@ function realCf({ token, accountId, zoneId }) {
     findToken: async (name) => ((await call("GET", "/user/tokens?per_page=50")) ?? []).find((t) => t.name === name) ?? null,
     createToken: async ({ name, permissions, policies, expiresInDays = EXPIRES_IN_DAYS }) => {
       let pol = policies;
-      if (!pol) {
-        const all = await permissionGroups();
-        pol = ["account", "zone"].map((scope) => ({
-          effect: "allow",
-          resources: resources(scope),
-          permission_groups: permissions.filter((p) => p.scope === scope).map((p) => {
-            const g = all.find((x) => x.name === p.name);
-            if (!g) throw new Error(`permission group not found: ${p.name}`);
-            return { id: g.id };
-          }),
-        })).filter((p) => p.permission_groups.length);
-      }
+      if (!pol) pol = tokenPolicies(permissions, await permissionGroups(), { accountId, zoneId });
       const expires_on = new Date(Date.now() + expiresInDays * 86400000).toISOString().replace(/\.\d{3}Z$/, "Z");
       return call("POST", "/user/tokens", { name, policies: pol, expires_on });
     },
