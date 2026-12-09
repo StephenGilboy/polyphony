@@ -18,11 +18,13 @@ usage() {
 case "$1" in staging | production) ;; *) usage ;; esac
 [[ "$2" == --select && -n "$3" ]] || usage
 
-ALLOW=" POLYPHONY_STAGING_HOST POLYPHONY_PRODUCTION_HOST CF_ACCESS_CLIENT_ID CF_ACCESS_CLIENT_SECRET POLYPHONY_WORKERS_DEV_SUBDOMAIN POLYPHONY_PREVIEW_VERSIONS GITHUB_STEP_SUMMARY PATH HOME "
+ALLOW=(POLYPHONY_STAGING_HOST POLYPHONY_PRODUCTION_HOST CF_ACCESS_CLIENT_ID CF_ACCESS_CLIENT_SECRET POLYPHONY_WORKERS_DEV_SUBDOMAIN POLYPHONY_PREVIEW_VERSIONS GITHUB_STEP_SUMMARY PATH HOME)
 main="$(cd "$HERE/../lib" && pwd)/main.mjs"
-env_name="$1" selector="$3"
-for n in $(compgen -e); do
-    [[ "$ALLOW" == *" $n "* ]] || unset "$n" 2>/dev/null || true
+# Node starts from an empty environment (env -i) plus the allowlisted names
+# that are set: nothing else reaches it, including names that aren't shell
+# identifiers (which bash can neither list nor unset) and exported functions.
+keep=()
+for n in "${ALLOW[@]}"; do
+    [[ -v "$n" ]] && keep+=("$n=${!n}")
 done
-for f in $(compgen -A function); do unset -f "$f"; done
-exec node "$main" "$env_name" --select "$selector"
+exec env -i "${keep[@]}" node "$main" "$1" --select "$3"

@@ -1,11 +1,12 @@
 // What answers where (B19; INFRA-0004, INFRA-0005, D-18, D-44):
 //   bypass-hosts      each of the environment's Workers: its workers.dev host
 //                     and its live version's preview URL don't answer (below
-//                     400). Aliased preview URLs can't be listed; the
+//                     400, or any status with a Worker's JSON reason). Aliased preview URLs can't be listed; the
 //                     committed preview_urls: false covers them (the
 //                     environments check). Needs the subdomain and the live
 //                     version ids, which only a job holding an API token can
-//                     read (the staging job, production).
+//                     read (the staging job, production). An account with no
+//                     workers.dev subdomain has nothing to probe.
 //   production-routes on production: each production Worker's routes answer
 //                     below 500, and a staging-only or held Worker never
 //                     answers there (no Worker's refusal body on its routes).
@@ -18,7 +19,9 @@ const routed = (c) => (ROUTE_TABLE[c] ?? []).length > 0;
 async function answers(ctx, url) {
   try {
     const res = await ctx.http.request(url);
-    return res.status < 400 ? res.status : null;
+    // A Worker's own JSON refusal (Cadence's 404 {"error":"not_found"} at /)
+    // means the Worker is reachable there, whatever the status.
+    return res.status < 400 || workerReason(res) !== null ? res.status : null;
   } catch {
     return null; // no answer at all: not reachable
   }
@@ -34,6 +37,7 @@ export const scenarios = [
     targets: (ctx) => ctx.components.deployed,
     async run(ctx) {
       const { subdomain, versions } = ctx.workersDev;
+      if (subdomain === null) return { ok: true, detail: `${ctx.components.deployed.join(", ")}: no workers.dev subdomain on the account: nothing to probe` };
       const bad = [];
       for (const c of ctx.components.deployed) {
         const name = workerName(c, ctx.env);

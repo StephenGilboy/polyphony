@@ -16,6 +16,7 @@ import { createOutput } from "./report.mjs";
 import { LIVE_DIR, discover as discoverAll, parseSelector, runScenarios, select } from "./runner.mjs";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
+export const NO_SUBDOMAIN = "-";
 const USAGE = "usage: main.mjs <staging|production> --select <component:<name>|without-need:<need>>";
 
 function previewVersions(text) {
@@ -34,7 +35,9 @@ export function buildContext({ env, vars, fetch, components }) {
   const hosts = { staging: vars.POLYPHONY_STAGING_HOST || null, production: vars.POLYPHONY_PRODUCTION_HOST || null };
   const access = vars.CF_ACCESS_CLIENT_ID && vars.CF_ACCESS_CLIENT_SECRET ? { clientId: vars.CF_ACCESS_CLIENT_ID, clientSecret: vars.CF_ACCESS_CLIENT_SECRET } : null;
   const versions = previewVersions(vars.POLYPHONY_PREVIEW_VERSIONS);
-  const workersDev = vars.POLYPHONY_WORKERS_DEV_SUBDOMAIN && versions ? { subdomain: vars.POLYPHONY_WORKERS_DEV_SUBDOMAIN, versions } : null;
+  // "-": the account has no workers.dev subdomain (cli.mjs with-workers-dev); subdomain null.
+  const sub = vars.POLYPHONY_WORKERS_DEV_SUBDOMAIN;
+  const workersDev = sub && versions ? { subdomain: sub === NO_SUBDOMAIN ? null : sub, versions } : null;
   const http = createHttp({ fetch, stagingHost: hosts.staging, access });
   const host = hosts[env];
   return {

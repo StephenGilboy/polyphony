@@ -32,6 +32,10 @@ import { readJsonc } from "../../environments/lib/jsonc.mjs";
 import { workerName } from "../../../../edge/packages/testkit/src/environments.ts";
 import { ACCESS_VARS, accessFactsFrom } from "../../environments/lib/guard.mjs";
 
+// What development/live/lib/main.mjs reads as "the account has no workers.dev
+// subdomain" (deploy.test.sh's reachability scenario pins the pair).
+const NO_SUBDOMAIN = "-";
+
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../../..");
 const WORKERS = join(REPO, "edge/workers");
 const GUARD = join(REPO, "development/scripts/environments/wrangler.mjs");
@@ -159,6 +163,8 @@ const commands = {
   // The subdomain and each Worker's live version ids for the live checks'
   // reachability scenarios (OPS-0003). Read only when the environment has
   // Workers; a Worker that doesn't exist gets no ids, which the scenario fails.
+  // An account with no workers.dev subdomain gets "-" (never a DNS label), so
+  // the scenario reports nothing to probe instead of a missing need.
   async "with-workers-dev"([env, ...argv]) {
     if (!["staging", "production"].includes(env)) throw new Error("usage: with-workers-dev <staging|production> -- <command...>");
     const extra = {};
@@ -169,6 +175,8 @@ const commands = {
       if (sub) {
         mask(sub);
         extra.POLYPHONY_WORKERS_DEV_SUBDOMAIN = sub;
+      } else {
+        extra.POLYPHONY_WORKERS_DEV_SUBDOMAIN = NO_SUBDOMAIN;
       }
       const versions = {};
       for (const c of components) {

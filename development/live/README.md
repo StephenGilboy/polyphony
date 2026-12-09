@@ -28,13 +28,13 @@ A boundary story adds its live replay as a folder `development/live/<component>/
   - `targets(ctx)` (optional): what it would check. An empty list reports `none deployed` before needs are looked at;
   - `run(ctx)`: resolves `{ ok, detail }`. `detail` is status codes, header names and fixed words only, never a response body or a header value.
 - A selected scenario whose need isn't available fails, naming the need; it never skips.
-- `ctx` has `env`, `host`, `hosts`, `url(path)` (the environment's host), `http`, `components` (`deployed`, `stagingOnly`, `held`) and `workersDev` (`subdomain`, `versions`).
+- `ctx` has `env`, `host`, `hosts`, `url(path)` (the environment's host), `http`, `components` (`deployed`, `stagingOnly`, `held`) and `workersDev` (`subdomain`, `versions`; `subdomain` is null when the account has no workers.dev subdomain).
 - Every request goes through `ctx.http.request(url, { method, headers, body, withAccess })` (`lib/http.mjs`): https only, never following a redirect, and CI's Access pair (`withAccess: true`) only to the staging host exactly. `lib/http.mjs` also says who refused (`refusedBy`: Access, a Worker's JSON reason, or other).
 - Nothing in the folder imports `@polyphony/testkit/authority`, `testToken` or any test key, and no testkit module other than its environment facts (`edge/packages/testkit/src/environments.ts`, which imports nothing) enters the process that holds CI's Access pair. A check that needs a Polyphony token mints a short-lived one on staging through the normal flow (FU-460); there is no other source.
 
 ## The hook
 
-`development/live/hook/run.sh <staging|production> --select <selector>` starts `lib/main.mjs` with an allowlisted environment only: the hosts, CI's Access pair, the workers.dev subdomain and version ids, the step summary file, `PATH` and `HOME`. API tokens, state credentials, passphrases, held-back secrets, the TOTP secret and `NODE_OPTIONS` are dropped before node starts.
+`development/live/hook/run.sh <staging|production> --select <selector>` starts `lib/main.mjs` with an allowlisted environment only: the hosts, CI's Access pair, the workers.dev subdomain and version ids, the step summary file, `PATH` and `HOME`, through `env -i` (so a name that is not a shell identifier is dropped too). API tokens, state credentials, passphrases, held-back secrets, the TOTP secret and `NODE_OPTIONS` are dropped before node starts.
 
 ## The report
 
