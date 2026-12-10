@@ -1,12 +1,13 @@
 // Staging's mail capture store (D-280, INFRA-0007). Staging only: one
 // staging route from the route table, never production (NEVER_PRODUCTION;
-// env.production has no routes and no placeholders). Held (deploy/held.json)
-// until its Email Routing rule exists. The Access facts and CI's client id
-// are deploy config read from staging's state, never committed (D-104).
+// env.production has no routes and no placeholders). Deployed to staging
+// only (deploy/staging-only.json). The Access facts, CI's client id and the
+// capture address are deploy config read from staging's state, never
+// committed (D-104); the Email Routing rule appears on the staging run after
+// the Worker's first deploy (FU-531).
 // Storage: one SQLite-backed Durable Object, CaptureStore (no OpenTofu
 // resource and no id placeholder), declared at every level because an env
-// inherits no bindings. The capture address arrives as a placeholder with
-// the infra slice; until then the Worker refuses mail as unconfigured.
+// inherits no bindings.
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "polyphony-mail-capture-local",
@@ -29,7 +30,8 @@
         "POLYPHONY_ENVIRONMENT": "staging",
         "ACCESS_TEAM_DOMAIN": "{{access-team-domain}}",
         "ACCESS_AUD": "{{access-aud}}",
-        "ACCESS_CI_CLIENT_ID": "{{access-ci-client-id}}"
+        "ACCESS_CI_CLIENT_ID": "{{access-ci-client-id}}",
+        "MAIL_CAPTURE_ADDRESS": "{{mail-capture-address}}"
       }
     },
     "production": {

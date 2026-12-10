@@ -220,7 +220,7 @@ STUB_NODE_LOG="$SCRATCH/node-argv.log"
 # live with a version tagged <sha>.
 CF_SCRIPTS='/accounts/[^/]+/workers/scripts'
 # The staging Workers the repo deploys (Motifs first, CAD-0002).
-STAGING_WORKERS=(motif-echo cadence)
+STAGING_WORKERS=(motif-echo cadence mail-capture)
 # workers_absent: none of them is on staging yet.
 workers_absent() {
     local c out=""
@@ -264,8 +264,10 @@ ACCESS_TEAM="https://fixture-$RUN_ID.cloudflareaccess.com"
 ACCESS_AUD="aud$RUN_ID$(printf '0%.0s' {1..40})"
 # CI's token's client id (D-280, INFRA-0007), from the access_tokens output.
 ACCESS_CI_ID="ci$RUN_ID$(printf '0%.0s' {1..20}).access"
+# Staging's capture address (INFRA-0007), from the mail_capture_address output.
+MAIL_CAPTURE="capture$RUN_ID@staging.example.net"
 access_outputs() {
-    printf '{"access_team_domain":{"sensitive":false,"value":"%s"},"access_aud":{"sensitive":false,"value":"%s"},"access_tokens":{"sensitive":false,"value":{"ci":{"id":"x","client_id":"%s","expires_at":"2027-03-01T00:00:00Z"}}}}' "$ACCESS_TEAM" "$ACCESS_AUD" "$ACCESS_CI_ID" >"$STUB_DIR/output.json"
+    printf '{"access_team_domain":{"sensitive":false,"value":"%s"},"access_aud":{"sensitive":false,"value":"%s"},"access_tokens":{"sensitive":false,"value":{"ci":{"id":"x","client_id":"%s","expires_at":"2027-03-01T00:00:00Z"}}},"mail_capture_address":{"sensitive":true,"value":"%s"}}' "$ACCESS_TEAM" "$ACCESS_AUD" "$ACCESS_CI_ID" "$MAIL_CAPTURE" >"$STUB_DIR/output.json"
 }
 
 # repo_without_workers: a copy of this working tree without edge/workers/ and
@@ -576,13 +578,15 @@ security_given_the_staging_and_production_deploys_then_wrangler_and_the_live_hoo
 
 security_given_staging_state_without_good_access_facts_when_the_staging_job_runs_then_no_worker_is_deployed() {
     local out
-    for case in missing malformed no-ci-client-id; do
+    for case in missing malformed no-ci-client-id no-capture-address; do
         given "the staging job, where staging's state has $case Access facts"
         job_env staging
         use_fake_pnpm
         api "[$(hook_routes),$(workers_absent),$PAGE_RULES]"
         if [[ "$case" == missing ]]; then
             printf '{"access_aud":{"sensitive":false,"value":"%s"}}' "$ACCESS_AUD" >"$STUB_DIR/output.json"
+        elif [[ "$case" == no-capture-address ]]; then
+            printf '{"access_team_domain":{"sensitive":false,"value":"%s"},"access_aud":{"sensitive":false,"value":"%s"},"access_tokens":{"sensitive":false,"value":{"ci":{"client_id":"%s"}}},"mail_capture_address":{"sensitive":true,"value":"%s+x@staging.owner-fixture.net"}}' "$ACCESS_TEAM" "$ACCESS_AUD" "$ACCESS_CI_ID" "$SENTINEL" >"$STUB_DIR/output.json"
         elif [[ "$case" == no-ci-client-id ]]; then
             printf '{"access_team_domain":{"sensitive":false,"value":"%s"},"access_aud":{"sensitive":false,"value":"%s"},"access_tokens":{"sensitive":false,"value":{"ci":{"client_id":"%s"}}}}' "$ACCESS_TEAM" "$ACCESS_AUD" "$SENTINEL" >"$STUB_DIR/output.json"
         else
@@ -593,6 +597,8 @@ security_given_staging_state_without_good_access_facts_when_the_staging_job_runs
         then_ "it stops after the apply, naming the output and never its value, and runs wrangler for no Worker (CAD-0002, fail closed)"
         if [[ "$case" == no-ci-client-id ]]; then
             grep -q "staging's state has no well-formed CI client id in the access_tokens output" <<<"$out" || { show "$out"; fail "not named"; }
+        elif [[ "$case" == no-capture-address ]]; then
+            grep -q "staging's state has no well-formed mail_capture_address output" <<<"$out" || { show "$out"; fail "not named"; }
         else
             grep -q "staging's state has no well-formed access_team_domain output" <<<"$out" || { show "$out"; fail "not named"; }
         fi
@@ -692,12 +698,12 @@ given_echo_and_cadence_on_main_when_the_staging_job_runs_then_it_deploys_echo_th
     api "[$(hook_routes),$(workers_absent),$PAGE_RULES]"
     when "staging.sh runs"
     out="$(run "$DEPLOY/staging.sh")" || { show "$out"; fail "it failed"; }
-    then_ "it applies staging, reads staging's Access facts, then deploys Echo before Cadence through the guard (pnpm from edge/, --env staging, tagged with this commit)"
+    then_ "it applies staging, reads staging's Access facts, then deploys Echo before Cadence, then the mail capture store (INFRA-0007), through the guard (pnpm from edge/, --env staging, tagged with this commit)"
     grep -q '^apply root=staging' "$STUB_LOG" || fail "staging not applied"
     [[ "$(grep '^apply \|^output ' "$STUB_LOG" | cut -d' ' -f1 | tr '\n' ' ')" == "apply output " ]] || { show "$(cat "$STUB_LOG")"; fail "the Access facts weren't read after the apply"; }
     grep -q '^output root=staging api_token= ' "$STUB_LOG" || { show "$(cat "$STUB_LOG")"; fail "the Access facts were read with an API token"; }
     grep -Eq "^cwd=$ROOT/edge argv=exec wrangler deploy .*--env staging .*--tag $SHA_NEW" "$FAKE_PNPM_LOG" || { show "$(cat "$FAKE_PNPM_LOG")"; fail "not the guarded, tagged staging deploy"; }
-    [[ "$(grep -o 'workers/[a-z-]*/wrangler.deploy' "$FAKE_PNPM_LOG" | uniq | tr '\n' ' ')" == "workers/motif-echo/wrangler.deploy workers/cadence/wrangler.deploy " ]] || { show "$(cat "$FAKE_PNPM_LOG")"; fail "not Echo first, then Cadence"; }
+    [[ "$(grep -o 'workers/[a-z-]*/wrangler.deploy' "$FAKE_PNPM_LOG" | uniq | tr '\n' ' ')" == "workers/motif-echo/wrangler.deploy workers/cadence/wrangler.deploy workers/mail-capture/wrangler.deploy " ]] || { show "$(cat "$FAKE_PNPM_LOG")"; fail "not Echo first, then Cadence, then the mail capture store"; }
     grep -q "motif-echo: deployed ${SHA_NEW:0:12}; generated CADENCE_VERIFYING_KEYS" <<<"$out" || { show "$out"; fail "Echo's line missing"; }
     grep -q "cadence: deployed ${SHA_NEW:0:12}; generated CADENCE_SIGNING_KEY, CADENCE_VERIFYING_KEYS" <<<"$out" || { show "$out"; fail "Cadence's line missing"; }
     then_ "Cadence holds the claims pair's private key, and Cadence and Echo get its key set under the same kid (FU-331)"

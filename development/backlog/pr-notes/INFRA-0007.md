@@ -1,6 +1,16 @@
 # PR notes: INFRA-0007 Staging's mail capture store (a chain of five PRs; newest first)
 
 ## What was built
+### PR 4: infra
+PR 4 of the five-PR chain under the approved plan: switching the capture store on, staging only. Built on PR 5 (its runbook) and PR 3.
+- **The rule** (`infra/modules/mail-capture`, called only by `infra/roots/staging/mail-capture.tf`): one `cloudflare_email_routing_rule`, literal `to` = `capture@<staging host>`, action `worker` = `polyphony-mail-capture-staging`, named `polyphony-mailcapture-staging`. `count` is 1 only when `data "cloudflare_workers_scripts"` lists that Worker. Its inputs refuse any environment but staging, any other Worker, and a local part with `+`, a dot or capitals. Outputs `mail_capture_address` (sensitive) and `mail_sending_domain`.
+- **Static checks** (`static-checks.mjs`): `mail-capture` is a staging-only module like `access` (production or shared calling it fails `mail-capture-staging-only`), and `cloudflare_email_routing_rule` joins the naming rule.
+- **The bootstrap's mail step** (D-281, Stephen's Dec 10 choice): with staging's host known and before any GitHub write, it mints a one-off token (`polyphony-bootstrap-email-staging`: Zone Settings Write and Email Sending Write on the zone, one day), refuses if Email Routing is off on the apex (FU-135), enables Email Routing DNS and onboards Email Sending on staging's host if missing, deletes the token on every path, then records the host as staging's `POLYPHONY_STAGING_MAIL_HOST` (in `settings.json`, so drift checks it). Re-runs skip it; `--rotate staging-mail` re-checks. A staging host that isn't a plain DNS name refuses up front.
+- **The deploy**: `{{mail-capture-address}}` (staging only) fills `MAIL_CAPTURE_ADDRESS` from staging's `mail_capture_address` output, through `access-facts.mjs` (required, well formed), `cli.mjs` (masked) and the guard (`POLYPHONY_MAIL_CAPTURE_ADDRESS`), and only when its domain is staging's host exactly. `mail-capture` moves from `held.json` to `staging-only.json`.
+- **FU-532**: the guard refuses every wrangler command for a `NEVER_PRODUCTION` Worker with `--env production`.
+- **Docs**: D-281; the runbook's "Switching it on" (the three pieces, the first-time order with the before-and-after apex `dig`, turning it off); the bootstrap runbook's mail step and `--rotate staging-mail`; `self-hosting.md` row; story acceptance 4 and paths updated; FU-530, FU-531, FU-534, FU-535 filed, FU-532 closed.
+
+- **Pre-flight** (`development/scripts/infra/lib/mail-preflight.mjs`, FU-536): read-only. Checks the apex's MX and SPF are Cloudflare's (FU-135) and staging's deploy token spec has Email Routing Rules Write, lists every gap at once, and keeps the apex's records (`--save`) for the after check (`--before`), where any change on the apex stops the chain. The runbook's first-time order now starts and ends with it; turning it off has no dashboard step.
 ### PR 5: live
 PR 5 of the five-PR chain under the approved plan: the live side, the threat-model row, the runbook. It is green whether or not the infra PR (4) has landed.
 - **`addSecret`** (`development/live/lib/report.mjs`): the redactor now holds a value set that grows, and `redact.add(value)` adds to that same set. `createOutput` exposes it as `addSecret`, so a value added after the output exists is redacted on stdout, stderr, the `::error` lines and the step summary. A value under `MIN_SECRET_CHARS` (the redactor's old minimum, 4) is refused with a throw, never silently kept. `buildContext` passes it to scenarios as `ctx.addSecret`; without a report it throws a `LiveCheckError`.
@@ -59,6 +69,9 @@ PR 1 of the five-PR chain under the approved plan: the guards that keep the capt
 - **D-280** PROPOSED; environments README rows (`{{access-ci-client-id}}`, `never-production`, environment-limited rows); story updated from the approved plan.
 
 ## Why
+### PR 4: infra
+CI's staging token can't enable Email Routing on a subdomain or onboard Email Sending without Zone Settings Write, which on the shared zone would reach production (D-47). Stephen chose the bootstrap for that one-time step (D-281); OpenTofu keeps the rule, which needs only what CI already has. Gating the rule on the Worker's existence means the order of the first apply and deploy never matters.
+
 ### PR 5: live
 FER-0003's sign-in replay needs the link without ever printing it. Registering it with the one redactor before any scenario sees it means no later output path can leak it. The scenarios replay B21 over the network the way OPS-0003 replays B19 and B2.
 
@@ -72,6 +85,17 @@ This is the store's whole trust decision, kept pure and tested row by row: what 
 The capture store is a new trust boundary that must never exist on production. Putting the route, rule, deploy refusal and CI's client id in place first means every later slice lands behind guards that already hold, and the Worker stays held until its Email Routing rule exists.
 
 ## How it's tested
+### PR 4: infra
+- `infra/modules/mail-capture/tests/mail-capture.tftest.hcl` (mock provider, run by the gate's infra step): one literal rule to the staging Worker once it exists, none before; production, another Worker and a `capture+x` local part each refused.
+- `static-checks.test.mjs`: production calling the module fails; staging calling it passes; a rule named outside the template fails naming.
+- `infra/unit/mail-capture.test.mjs`: the production and shared roots mention no routing rule, routing DNS, `mail-capture` or the email module; staging's file calls the module, outputs the address as sensitive, and declares no routing DNS or sending subdomain.
+- `bootstrap.test.mjs` (11 new): the full step and its call order; the one-off token's spec, and that no CI token holds either permission; a second run does nothing; only the missing piece is enabled; the apex off refuses before any GitHub write and still deletes the token; a Cloudflare failure part way still deletes the token and records nothing; a changed host or `--rotate staging-mail` re-runs; no host skips; a malformed host refuses before any write; the real adapter's paths, bodies and tokens; the routing DNS answer read as ready only with records and nothing missing.
+- `environments.test.sh`: the placeholder filled from the fact; missing, `+x`, another host and capitals each refused without printing the value; asked for in production refused; every wrangler command for mail-capture with `--env production` refused (FU-532).
+- `deploy.test.sh`: staging state without a well-formed `mail_capture_address` stops the deploy after the apply, naming the output and not the value. `workers.test.mjs`: mail-capture deploys to staging, production skips it as staging-only, and it is no longer held.
+- Full gate run locally before pushing; suites under `unshare -rn`, as CI runs them.
+
+- `mail-preflight.test.mjs` (9): a ready apex passes; every gap is listed in one run; SPF counts; a host outside the apex is refused; a changed MX after the bootstrap fails with "stop"; a run with a gap writes no snapshot; bad arguments exit 2 without reading DNS.
+- The deploy suite's stub now lists `mail-capture` among staging's Workers (deployed after Cadence) with a capture address on the stub's staging host; the environments suite's "no Access facts" case also unsets the capture address.
 ### PR 5: live
 - `development/scripts/tests/live/unit/mail-capture.test.mjs` (OPS-0003's fake, which now has a capture store behind staging's Access):
   - The honest world passes every scenario. Held, they report "none deployed" and send nothing.
@@ -118,6 +142,12 @@ The capture store is a new trust boundary that must never exist on production. P
 - Full gate run locally before pushing.
 
 ## Deviations from the approved plan
+### PR 4: infra
+- Email Routing DNS and the Email Sending subdomain are made by the bootstrap, not OpenTofu (D-281, Stephen's Dec 10 choice; the plan's build note 5 anticipated a bootstrap change). `modules/email` is left as it was, unused.
+- The rule is in a new `modules/mail-capture`, not an input on `modules/email`: the gate runs `tofu test` for modules only, so a root test (the plan's `infra/roots/staging/tests/mail-capture.tftest.hcl`) would never run (FU-534).
+- The plan's FU-532 refusal is done here, since this PR is the one that lets mail-capture deploy.
+- The PR builds on PR 5 rather than PR 3, so the runbook it extends exists. Merge order: #97, #98, #99, PR 5, then this.
+
 ### PR 5: live
 - The story's paths gain `development/live/lib/main.mjs` (passing `addSecret` into the context), `development/live/README.md`, and `development/scripts/tests/live/unit/**` (the fake, runner and report tests).
 - The forged-assertion scenario checks that the take gets nothing more than CI's own (200 and an empty list from now), since Access replaces the header before the Worker. The Worker's own refusal of forged assertions is tested in workerd (PR 3).
@@ -141,6 +171,9 @@ The capture store is a new trust boundary that must never exist on production. P
 - The plan's "PR 1: acceptance 5, security 6" uses the story's old numbering; in the updated story they are acceptance 6 and security 7.
 
 ## New dependencies
+### PR 4: infra
+None.
+
 ### PR 5: live
 None.
 
@@ -154,6 +187,9 @@ None from outside the workspace (`@polyphony/counterpoint`, `@polyphony/testkit`
 None (the skeleton uses the workspace's existing pins; `edge/pnpm-lock.yaml` gains the new workspace member only).
 
 ## Blockers
+### PR 4: infra
+Needs Stephen's merge (deploy and bootstrap change; D-281). After it merges, the runbook's first-time order: record the apex's MX and SPF, run the bootstrap from `main` before the next staging run, compare, then one more staging run makes the rule (FU-531).
+
 ### PR 5: live
 Merges after PR 3. Independent of PR 4.
 
@@ -167,6 +203,10 @@ Merges after PR 1 (#97), which needs Stephen's merge (D-280). This PR touches no
 Touches `requirements/` (D-280): needs Stephen's merge. Should merge after OVT-0001 (#86), which shares `environments.ts`, `rules.mjs`, the README and the lockfile.
 
 ## Follow-ups
+### PR 4: infra
+FU-530 (FER-0003's side), FU-531 (the rule on the second staging run), FU-534 (root `tofu test` never runs), FU-535 (confirm the routing DNS answer's shape at the first real run). FU-532 closed.
+
+FU-536 done (from PR 5's review).
 ### PR 5: live
 FU-533 (confirm Cloudflare's real `Authentication-Results` is accepted at the first real capture; PR 2 review note 4).
 
@@ -181,6 +221,10 @@ None new.
 FU-532 (the deploy guard itself refuses `guard.mjs deploy --env production` for a `NEVER_PRODUCTION` Worker; code review r1 note 2). FU-530 and FU-531 are filed with PR 4.
 
 ## Surprises
+### PR 4: infra
+- The gate's infra step tests modules but never roots, so the staging root's existing `fermata.tftest.hcl` and `tonic.tftest.hcl` don't run anywhere (FU-534).
+- The bootstrap's own token is "Create Additional Tokens", so a one-time zone change has to go through a token it mints and deletes; there is no read of Email Routing state without one, which is why a marker variable keeps re-runs from minting it each time.
+
 ### PR 5: live
 - The live selector is `component:mail-capture`, not the bare name; the staging suite selects by `without-need:workers-dev`, so new components join it without a workflow change.
 
@@ -195,6 +239,9 @@ FU-532 (the deploy guard itself refuses `guard.mjs deploy --env production` for 
 - None beyond the deviations above.
 
 ## What slowed me down
+### PR 4: infra
+Finding the exact Email Routing DNS and Email Sending subdomain paths: Cloudflare's docs describe only the dashboard, so the paths come from the pinned provider's binary (5.30.0), and the answer's shape is left to FU-535.
+
 ### PR 5: live
 Nothing.
 
@@ -410,3 +457,54 @@ Re-reviewed PR 5 of 5 (live) at 3151d1a, as `origin/claude/project-thread-dikb3o
 ### After round 2 (PR 5) (2026-12-10)
 - Non-blocking: three more redaction rows, one each for the fragment, a query value as written (still percent-encoded) and a query value as the URL parser decodes it (`+` as a space). Removing any one of those three parts of `linkSecrets` now fails its row.
 - CI fix: `suites (1)` failed on the runner's deadline test (`given a scenario that outlives the suite's deadline`, about 1 run in 5 locally, and on #101 and #103 in CI). Root cause in `development/live/lib/runner.mjs`: the deadline timer can fire a millisecond before `Date.now()` reaches the end, so the next scenario's `now() >= end` check let it run. The runner now marks the suite cut off once a scenario times out. A new test with a clock that never moves fails without the fix; the old test passed 15 of 15 after it. The story's paths gain `runner.mjs`.
+
+### Round 1 (PR 4): CHANGES (2026-12-10)
+Reviewed PR 4 of 5 (infra) at 5e8b329, as `origin/claude/project-thread-dikb3o-infra-0007-5...HEAD`, against the plan's PR 4 row and build note 5, FU-532 and FU-536, and D-281.
+
+**Checks run** (Node 26.14.0, under `unshare -rn`; this container has no `ip`, so loopback stayed down): bootstrap 4/4, deploy 23/23, environments 34/34, infra 39/39, repo-settings 4/4, self-hosting 3/3. `node --test` of the live, infra, deploy and bootstrap unit tests passed 399/399. `check.sh --only infra` passes: static checks, fmt, init and validate of all three roots, and every module's `tofu test`, including `mail-capture` 5/5. `live.test.sh` passes 12/12 with loopback; under `unshare -rn` only its loopback-proxy scenario fails, for lack of loopback. `backlog-lint.py` and `runbook-check.py` are clean. All paths are inside `paths:`. No lint was weakened, no test was skipped, and no secrets, account ids or real addresses were added. Nothing applies to Cloudflare.
+
+**Holds:** CI's tokens gain nothing. A test pins that no `tokenSpecs()` entry holds Zone Settings Write or Email Sending Write. The one-off token is deleted on every path, and moving the delete out of `finally` fails a test. The apex refusal comes before any GitHub write. A re-run skips the step, and `--rotate staging-mail` re-checks it. The rule is a single literal match on staging only, the module refuses production and any other Worker, static checks refuse the module outside staging, and the production root and plan are unchanged. `mail-capture` is in `staging-only.json` only, and production-routes still targets it with the real lists. The capture address is filled only on staging's exact host.
+
+**Blocking:**
+1. `development/scripts/tests/environments/environments.test.sh:589` and `:628`: the two new scenarios, FU-532's production refusal and the `{{mail-capture-address}}` fill, are defined but not in `scenarios=(` (line 1066), so they never run. Removing the guard's FU-532 refusal (`guard.mjs:206`) or the host check in `isCaptureAddress` leaves the suite green at 34/34. Both pass, and both catch those mutations, when named explicitly. Fix: add both names to the list.
+2. `development/scripts/infra/lib/mail-preflight.mjs:58`: no test covers the SPF half of the before-and-after check. With `"spf"` dropped from the loop, every test still passes, so an apex SPF change that keeps Cloudflare's include would not stop the chain without anything failing. Fix: add a test where SPF changes after the bootstrap (for example, an extra `include:`), and assert exit 1 and "SPF changed ... stop".
+
+**Non-blocking:**
+1. The pre-flight reads through the system resolver, so the after-check can see cached answers from before a change. Query the zone's authoritative nameservers (`dns.Resolver#setServers`), or have the runbook say to wait one TTL.
+2. These are untested: the leftover-token delete (`bootstrap.mjs:97`), `mask(mailCaptureAddress)` in `cli.mjs`, `parts.length !== 2` in `access-facts.mjs` (the guard re-checks it), and the `scope === "zone"` test in the pre-flight.
+3. The mail step writes to Cloudflare before `prepareSubjectPeppers`, so bootstrap.md step 1's "a refusal there changes nothing at all" no longer holds. The step is idempotent, so either reword that line or move the step after the pepper planning.
+4. From merge until the bootstrap runs, drift reports `POLYPHONY_STAGING_MAIL_HOST` as missing. Say so in the runbook's first-time order.
+5. If `deleteToken` throws in `finally`, it hides the original error.
+6. `development/scripts/tests/live/unit/mail-capture.test.mjs:80` still says "held".
+7. This predates the PR: the staging deploy token's zone-wide Email Routing Rules Write could change the apex's routing rules on the shared zone. This PR doesn't widen it, but it deserves a threat-model line.
+
+**Size:** 445 lines of code, 437 of tests and 118 of docs, against about 210 planned. D-281's bootstrap step and FU-536's pre-flight justify the difference.
+
+### Answers to round 1 (PR 4) (2026-12-10)
+- Blocking 1: both scenarios (the FU-532 production refusal and the capture-address fill) are now in `environments.test.sh`'s `scenarios=(` list; both pass.
+- Blocking 2: `mail-preflight.test.mjs` has an SPF-changed-after-bootstrap case (exit 1, "stop").
+- Non-blocking, done: the runbook says to wait one TTL before the after check, and that drift reports `POLYPHONY_STAGING_MAIL_HOST` until the bootstrap runs; `bootstrap.md` step 1 names the mail step as the one exception to "a refusal changes nothing"; a failed token delete no longer hides the first failure (it logs that the next run deletes the token, tested); the leftover-token delete is tested; the pre-flight's zone-scope check is tested; the production-routes test title says staging-only; the threat model's B21 row records the zone-wide Email Routing Rules Write as accepted under D-47.
+- Non-blocking, not done: the pre-flight reads the resolver's answer rather than the authoritative nameservers (the TTL wait covers it); the cli.mjs mask and the access-facts parts check stay covered only by the deploy suite's end-to-end masks.
+
+### Round 2 (PR 4): APPROVE (2026-12-10)
+Re-reviewed PR 4 of 5 (infra) at d9cb21a, as `origin/claude/project-thread-dikb3o-infra-0007-5...HEAD`, against round 1's blocking findings and notes.
+
+**Checks run** (Node 26.14.0, under `unshare -rn`): environments 36/36, bootstrap 4/4, deploy 23/23, and `node --test` of the infra, live and bootstrap unit tests 302/302. `backlog-lint.py` and `runbook-check.py` are clean. The fix commit's files are all inside `paths:`. No lint was weakened, no test was skipped, and no secrets, ids or addresses were added. Every mutation below was reverted, and the tree is clean.
+
+**Blocking 1 is resolved.** Both scenarios are now in `scenarios=(`. Removing the guard's FU-532 production refusal (`guard.mjs:205`) fails 1 scenario ("the guard ran: deploy --env production"). Dropping the host comparison in `isCaptureAddress` (`rules.mjs:139`) fails 1 ("the guard ran: deploy --env staging").
+
+**Blocking 2 is resolved.** Dropping `"spf"` from the loop at `mail-preflight.mjs:58` fails the new SPF-changed-after-bootstrap test.
+
+**Notes from round 1:**
+- The `finally` change is correct. A failed delete after an earlier failure is logged and the first error is re-thrown, and always re-throwing the delete error fails the new test.
+- The leftover-token delete is now tested: removing it fails 1.
+- The zone-scope check is tested: dropping `p.scope === "zone"` fails 1.
+- The runbook TTL wait, the drift note, bootstrap.md step 1's exception, the live test title and B21's accepted-risk line are all fine.
+
+**The two declined items:**
+- The resolver: accepting it is fine. The after check is an Owner step, and the runbook now says to wait one TTL.
+- The mask and parts check: also acceptable, but the stated reason is wrong. Removing `mask(r.value.mailCaptureAddress)` (`cli.mjs:75`) leaves the deploy suite at 23/23, so the end-to-end masks don't cover it. The capture address is a staging-only routing address, and DMARC plus the From check stop planted mail, so a leak would let someone send junk to the capture address but would expose no secret. That makes it non-blocking.
+
+**Non-blocking:**
+1. Add a deploy-suite assertion that the capture address is masked, for example by checking the `::add-mask::` line, as is already done for CI's client id.
+2. A delete failure on the success path isn't tested. Swallowing it there leaves every test green, yet the bootstrap would record the host and log "the one-off token is deleted", and the re-run skip means nothing would clean it up before it expires. Add a test that a delete failure after a clean run rejects and records nothing.

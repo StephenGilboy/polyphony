@@ -45,7 +45,12 @@ Stephen's human steps are exactly: create the agents' GitHub account and its tok
 
 In order, each step keeping what exists:
 
-1. Checks the config and the `--rotate` names for the Subject pepper (below), then that `drift.yml` is enabled. Then it plans the Subject pepper step and derives everything it needs, so a refusal there changes nothing at all.
+1. Checks the config and the `--rotate` names for the Subject pepper (below), and that `POLYPHONY_STAGING_HOST` (from the config, else staging's variable) is a plain lower-case DNS name, then that `drift.yml` is enabled. Then it plans the Subject pepper step and derives everything it needs, so a refusal there changes nothing at all. The staging mail step below is the one exception that may change Cloudflare before a later refusal: what it enables is kept, and a re-run finds it in place.
+   **Staging's mail** (INFRA-0007, decided Dec 10), still before any GitHub write, once staging's host is known and only while staging's `POLYPHONY_STAGING_MAIL_HOST` doesn't already name it:
+   - Mints a one-off token, `polyphony-bootstrap-email-staging` (Zone Settings Write and Email Sending Write on the zone, expiring in a day), and deletes it again on every path, failure included. CI's tokens never get these permissions: Zone Settings Write on the shared zone would reach production.
+   - Refuses if Email Routing is off on the zone's apex, changing nothing else: onboarding the apex changes your real mail and is yours to do in the dashboard (FU-135).
+   - Enables Email Routing's DNS on staging's host and onboards staging's host to Email Sending, each only if missing. After step 3 it records the host as staging's variable `POLYPHONY_STAGING_MAIL_HOST`, so a re-run skips this.
+   - OpenTofu then makes only the routing rule to the capture Worker (staging root, `mail-capture.tf`), with the deploy token's Email Routing Rules Write. See `development/runbooks/staging-mail-capture.md`.
 2. With an agent login: invites the account with write (and accepts with its token), then refuses unless its role is exactly write, it is no environment's reviewer, its token can't read environment secrets or the repo's Actions settings (Administration), and it can't create deployments (Deployments write; probed with a `POST /deployments` for an invalid ref, which creates nothing). Only a 403 refusing the permission (or a 404) counts as "can't"; an expired token (401), a rate limit (403 or 429) or a server error stops the bootstrap with "couldn't check": fix the token or wait, then run it again.
 3. Applies `settings.json` (`repo-settings/apply.sh` does the same on its own). Prevent self-review goes on only once step 2 passed.
 4. Runs INFRA-0002's state bootstrap if any state credential is missing from GitHub: the three state buckets, a read-write and a read-only R2 token per root, a passphrase per root, and the fence check. It then shows staging's read-only state credential and passphrase once, for `access-token.sh owner` (FU-151); keep them in your password store.
@@ -76,6 +81,7 @@ In order, each step keeping what exists:
 - a token by its name (`polyphony-deploy-staging`, ...): rolled with a fresh expiry (its policies kept), and its secret rewritten;
 - an environment secret by its name;
 - `owner-totp`: a new production TOTP secret and backup codes, shown once. The next production deploy puts them (FU-270); re-enrol.
+- `staging-mail`: checks staging's mail set-up again even though `POLYPHONY_STAGING_MAIL_HOST` names the host (for example after routing was turned off in the dashboard). It enables only what is missing.
 
 ### Tonic's publish keys and KV tokens (TON-0003, D-232)
 

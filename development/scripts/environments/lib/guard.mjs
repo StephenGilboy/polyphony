@@ -13,14 +13,15 @@
 // config is refused. On staging, the Access facts the deploy read from
 // staging's state (POLYPHONY_ACCESS_TEAM_DOMAIN, POLYPHONY_ACCESS_AUD) come
 // back as `access`, both or neither, for the {{access-*}} vars (CAD-0002),
-// with CI's token's client id (POLYPHONY_ACCESS_CI_CLIENT_ID, D-280) when the
-// deploy read it; production never reads them.
+// with CI's token's client id (POLYPHONY_ACCESS_CI_CLIENT_ID, D-280) and the
+// capture address (POLYPHONY_MAIL_CAPTURE_ADDRESS, INFRA-0007) when the deploy
+// read them; production never reads them.
 
-import { join } from "node:path";
-import { DEPLOYED_ENVIRONMENTS, readDeployConfig } from "../../../../edge/packages/testkit/src/environments.ts";
+import { basename, join } from "node:path";
+import { DEPLOYED_ENVIRONMENTS, NEVER_PRODUCTION, readDeployConfig } from "../../../../edge/packages/testkit/src/environments.ts";
 import { ACCESS_AUD_RE, ACCESS_CLIENT_ID_RE, ACCESS_TEAM_RE } from "./rules.mjs";
 
-export const ACCESS_VARS = { teamDomain: "POLYPHONY_ACCESS_TEAM_DOMAIN", aud: "POLYPHONY_ACCESS_AUD", ciClientId: "POLYPHONY_ACCESS_CI_CLIENT_ID" };
+export const ACCESS_VARS = { teamDomain: "POLYPHONY_ACCESS_TEAM_DOMAIN", aud: "POLYPHONY_ACCESS_AUD", ciClientId: "POLYPHONY_ACCESS_CI_CLIENT_ID", mailCaptureAddress: "POLYPHONY_MAIL_CAPTURE_ADDRESS" };
 
 /**
  * Staging's Access facts from the process environment: undefined when none is
@@ -31,13 +32,17 @@ export function accessFactsFrom(processEnv) {
   const team = processEnv?.[ACCESS_VARS.teamDomain];
   const aud = processEnv?.[ACCESS_VARS.aud];
   const ci = processEnv?.[ACCESS_VARS.ciClientId];
+  const mail = processEnv?.[ACCESS_VARS.mailCaptureAddress];
   const unset = (v) => v === undefined || v === "";
-  if (unset(team) && unset(aud) && unset(ci)) return { ok: true, value: undefined };
+  if (unset(team) && unset(aud) && unset(ci) && unset(mail)) return { ok: true, value: undefined };
   if (typeof team !== "string" || !ACCESS_TEAM_RE.test(team)) return refuse(`${ACCESS_VARS.teamDomain} is missing or not an Access team domain (https://<team domain>)`);
   if (typeof aud !== "string" || !ACCESS_AUD_RE.test(aud)) return refuse(`${ACCESS_VARS.aud} is missing or not an Access audience tag`);
-  if (unset(ci)) return { ok: true, value: { teamDomain: team, aud } };
+  // The capture address is checked against staging's host where it is filled
+  // (rules.mjs); here it only rides along, as a string.
+  const extra = unset(mail) ? {} : { mailCaptureAddress: String(mail) };
+  if (unset(ci)) return { ok: true, value: { teamDomain: team, aud, ...extra } };
   if (typeof ci !== "string" || !ACCESS_CLIENT_ID_RE.test(ci)) return refuse(`${ACCESS_VARS.ciClientId} is not an Access service token client id`);
-  return { ok: true, value: { teamDomain: team, aud, ciClientId: ci } };
+  return { ok: true, value: { teamDomain: team, aud, ciClientId: ci, ...extra } };
 }
 
 /** Where the guard writes the generated config: beside wrangler.jsonc, so relative paths resolve the same. */
@@ -193,6 +198,12 @@ export function planWranglerCall(argv, processEnv, facts) {
   const env = envs[0];
   if (!DEPLOYED_ENVIRONMENTS.includes(env)) {
     return refuse(`--env ${env} is not allowed: only staging and production reach Cloudflare`);
+  }
+  // FU-532: a never-production Worker (D-280) gets no command at all on
+  // production, even run through the guard directly: no Worker, routes or not.
+  const component = basename(facts.workerDir);
+  if (env === "production" && NEVER_PRODUCTION.includes(component)) {
+    return refuse(`${component} is never deployed to production (D-280): no wrangler command runs for it there`);
   }
   const config = readDeployConfig(processEnv ?? {});
   if (!config.ok) return refuse(config.reason);
