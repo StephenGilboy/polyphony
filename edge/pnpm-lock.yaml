@@ -349,6 +349,9 @@ importers:
 
   workers/mail-capture:
     dependencies:
+      '@polyphony/counterpoint':
+        specifier: workspace:*
+        version: link:../../packages/counterpoint
       postal-mime:
         specifier: 4.2.1
         version: 4.2.1
@@ -356,6 +359,9 @@ importers:
       '@cloudflare/vitest-plugin':
         specifier: 1.10.3
         version: 1.10.3(@types/node@26.6.11)(vitest@5.1.2(@types/node@26.6.11)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)))
+      '@polyphony/testkit':
+        specifier: workspace:*
+        version: link:../../packages/testkit
       '@types/node':
         specifier: 26.6.11
         version: 26.6.11
