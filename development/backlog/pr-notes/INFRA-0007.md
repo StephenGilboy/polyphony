@@ -456,3 +456,25 @@ Re-reviewed PR 5 of 5 (live) at 3151d1a, as `origin/claude/project-thread-dikb3o
 
 ### After round 2 (PR 5) (2026-12-10)
 - Non-blocking: three more redaction rows, one each for the fragment, a query value as written (still percent-encoded) and a query value as the URL parser decodes it (`+` as a space). Removing any one of those three parts of `linkSecrets` now fails its row.
+
+### Round 1 (PR 4): CHANGES (2026-12-10)
+Reviewed PR 4 of 5 (infra) at 5e8b329, as `origin/claude/project-thread-dikb3o-infra-0007-5...HEAD`, against the plan's PR 4 row and build note 5, FU-532 and FU-536, and D-281.
+
+**Checks run** (Node 26.14.0, under `unshare -rn`; this container has no `ip`, so loopback stayed down): bootstrap 4/4, deploy 23/23, environments 34/34, infra 39/39, repo-settings 4/4, self-hosting 3/3. `node --test` of the live, infra, deploy and bootstrap unit tests passed 399/399. `check.sh --only infra` passes: static checks, fmt, init and validate of all three roots, and every module's `tofu test`, including `mail-capture` 5/5. `live.test.sh` passes 12/12 with loopback; under `unshare -rn` only its loopback-proxy scenario fails, for lack of loopback. `backlog-lint.py` and `runbook-check.py` are clean. All paths are inside `paths:`. No lint was weakened, no test was skipped, and no secrets, account ids or real addresses were added. Nothing applies to Cloudflare.
+
+**Holds:** CI's tokens gain nothing. A test pins that no `tokenSpecs()` entry holds Zone Settings Write or Email Sending Write. The one-off token is deleted on every path, and moving the delete out of `finally` fails a test. The apex refusal comes before any GitHub write. A re-run skips the step, and `--rotate staging-mail` re-checks it. The rule is a single literal match on staging only, the module refuses production and any other Worker, static checks refuse the module outside staging, and the production root and plan are unchanged. `mail-capture` is in `staging-only.json` only, and production-routes still targets it with the real lists. The capture address is filled only on staging's exact host.
+
+**Blocking:**
+1. `development/scripts/tests/environments/environments.test.sh:589` and `:628`: the two new scenarios, FU-532's production refusal and the `{{mail-capture-address}}` fill, are defined but not in `scenarios=(` (line 1066), so they never run. Removing the guard's FU-532 refusal (`guard.mjs:206`) or the host check in `isCaptureAddress` leaves the suite green at 34/34. Both pass, and both catch those mutations, when named explicitly. Fix: add both names to the list.
+2. `development/scripts/infra/lib/mail-preflight.mjs:58`: no test covers the SPF half of the before-and-after check. With `"spf"` dropped from the loop, every test still passes, so an apex SPF change that keeps Cloudflare's include would not stop the chain without anything failing. Fix: add a test where SPF changes after the bootstrap (for example, an extra `include:`), and assert exit 1 and "SPF changed ... stop".
+
+**Non-blocking:**
+1. The pre-flight reads through the system resolver, so the after-check can see cached answers from before a change. Query the zone's authoritative nameservers (`dns.Resolver#setServers`), or have the runbook say to wait one TTL.
+2. These are untested: the leftover-token delete (`bootstrap.mjs:97`), `mask(mailCaptureAddress)` in `cli.mjs`, `parts.length !== 2` in `access-facts.mjs` (the guard re-checks it), and the `scope === "zone"` test in the pre-flight.
+3. The mail step writes to Cloudflare before `prepareSubjectPeppers`, so bootstrap.md step 1's "a refusal there changes nothing at all" no longer holds. The step is idempotent, so either reword that line or move the step after the pepper planning.
+4. From merge until the bootstrap runs, drift reports `POLYPHONY_STAGING_MAIL_HOST` as missing. Say so in the runbook's first-time order.
+5. If `deleteToken` throws in `finally`, it hides the original error.
+6. `development/scripts/tests/live/unit/mail-capture.test.mjs:80` still says "held".
+7. This predates the PR: the staging deploy token's zone-wide Email Routing Rules Write could change the apex's routing rules on the shared zone. This PR doesn't widen it, but it deserves a threat-model line.
+
+**Size:** 445 lines of code, 437 of tests and 118 of docs, against about 210 planned. D-281's bootstrap step and FU-536's pre-flight justify the difference.
