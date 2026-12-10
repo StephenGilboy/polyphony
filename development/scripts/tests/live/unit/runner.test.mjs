@@ -51,11 +51,11 @@ test("security: given two scenarios with one id, or an id outside its folder's c
   }
 });
 
-test("given this repo's development/live, discovery finds the access, cadence and reachability scenarios, each id under its component", async () => {
+test("given this repo's development/live, discovery finds the access, cadence, mail-capture and reachability scenarios, each id under its component", async () => {
   const found = await discover();
   const comps = new Set(found.map((s) => s.id.split(".")[0]));
-  assert.deepEqual([...comps].sort(), ["access", "cadence", "reachability"]);
-  for (const id of ["access.refuses-without-credentials", "access.admits-ci-pair", "cadence.smoke", "cadence.query-token", "reachability.bypass-hosts", "reachability.production-routes"]) {
+  assert.deepEqual([...comps].sort(), ["access", "cadence", "mail-capture", "reachability"]);
+  for (const id of ["access.refuses-without-credentials", "access.admits-ci-pair", "cadence.smoke", "cadence.query-token", "reachability.bypass-hosts", "reachability.production-routes", "mail-capture.ci-takes-once"]) {
     assert.ok(found.some((s) => s.id === id), `missing ${id}`);
   }
 });

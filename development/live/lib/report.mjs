@@ -15,15 +15,31 @@ const PATTERNS = [
 ];
 const REDACTED = "[redacted]";
 
-/** A function that removes the given secret values and the patterns above from text. */
+export const MIN_SECRET_CHARS = 4;
+
+/**
+ * A function that removes the given secret values and the patterns above
+ * from text. Its `add(value)` registers another value later (INFRA-0007: a
+ * captured Sign-in link): every output built on this redactor redacts it
+ * from then on. A value too short to redact safely is refused, never kept.
+ */
 export function redactor(secrets = []) {
-  const values = [...new Set(secrets.filter((v) => typeof v === "string" && v.length >= 4))].sort((a, b) => b.length - a.length);
-  return (text) => {
+  let values = [];
+  const keep = (v) => {
+    values = [...new Set([...values, v])].sort((a, b) => b.length - a.length);
+  };
+  for (const v of secrets) if (typeof v === "string" && v.length >= MIN_SECRET_CHARS) keep(v);
+  const redact = (text) => {
     let t = String(text);
     for (const v of values) t = t.split(v).join(REDACTED);
     for (const re of PATTERNS) t = t.replace(re, REDACTED);
     return t;
   };
+  redact.add = (v) => {
+    if (typeof v !== "string" || v.length < MIN_SECRET_CHARS) throw new Error(`a secret to redact must be a string of at least ${MIN_SECRET_CHARS} characters`);
+    keep(v);
+  };
+  return redact;
 }
 
 // GitHub's workflow-command escaping, so a message stays one command.
@@ -48,6 +64,8 @@ export function createOutput({ secrets = [], io }) {
     error,
     summary,
     redact,
+    /** Redacts `value` on every output from now on (stdout, stderr, ::error lines, the summary). */
+    addSecret: redact.add,
     selected(env, selector, scenarios) {
       line(`live-check: ${env} --select ${selector}: ${scenarios.length} selected: ${scenarios.map((s) => s.id).join(", ")}`);
     },

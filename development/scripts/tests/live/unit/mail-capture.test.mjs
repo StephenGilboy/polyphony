@@ -18,7 +18,7 @@ const LINK = `https://${STAGING}/sign-in/complete?code=SentinelCaptureCode0001`;
 
 async function run(world, components = DEPLOYED, over = {}) {
   const s = sink();
-  const code = await runLive({ argv: ["staging", "--select", "mail-capture"], vars: vars(over), fetch: world.fetch, io: s.io, components });
+  const code = await runLive({ argv: ["staging", "--select", "component:mail-capture"], vars: vars(over), fetch: world.fetch, io: s.io, components });
   return { code, s, lines: s.out.stdout.filter((l) => l.startsWith("live-check: ")) };
 }
 const failed = (lines) => lines.filter((l) => l.startsWith("live-check: FAIL ")).map((l) => l.split(" ")[2].replace(/:$/, ""));
@@ -75,7 +75,7 @@ test("security: given a store holding a link, the scenarios never print it", asy
 
 test("given production, reachability's production-routes checks the held capture Worker", async () => {
   const pr = reachability.find((x) => x.id === "reachability.production-routes");
-  const targets = pr.targets({ components: { ...PRODUCTION_COMPONENTS, held: [...PRODUCTION_COMPONENTS.held, "mail-capture"] } });
+  const targets = pr.targets({ components: { deployed: PRODUCTION_COMPONENTS.components, stagingOnly: PRODUCTION_COMPONENTS.stagingOnly, held: [...PRODUCTION_COMPONENTS.held, "mail-capture"] } });
   assert.ok(targets.includes("mail-capture"));
 });
 
