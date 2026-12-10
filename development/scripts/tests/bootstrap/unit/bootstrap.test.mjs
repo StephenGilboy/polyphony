@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { agentFindings, buildEnv, makeDeriver, planSubjectPepper, probeAnswer, realCf, realGh, subjectConfigFindings, tokenSpecs, runBootstrap } from "../../../bootstrap/lib/bootstrap.mjs";
+import { EMAIL_SETUP_TOKEN, agentFindings, buildEnv, emailSetupTokenSpec, makeDeriver, planSubjectPepper, probeAnswer, realCf, realGh, subjectConfigFindings, tokenSpecs, runBootstrap } from "../../../bootstrap/lib/bootstrap.mjs";
 import { parsePepper, subjectIdOf } from "../../../deploy/lib/subject.mjs";
 import { signV4 } from "../../../bootstrap/lib/s3.mjs";
 
@@ -67,7 +67,7 @@ test("security: given the agent with maintain or admin, as a reviewer, or with a
 // that "appears" there, as one on an environment the plan missed would).
 // githubCase: store names in capitals, as GitHub does with every secret and
 // variable name.
-function world({ secrets = {}, variables = {}, tokens = {}, agent = "agent-login", drift = "active", deploymentsWrite = false, typed = [], afterSettings, githubCase = false } = {}) {
+function world({ secrets = {}, variables = {}, tokens = {}, agent = "agent-login", drift = "active", deploymentsWrite = false, typed = [], afterSettings, githubCase = false, mail = {} } = {}) {
   const stored = (name) => (githubCase ? name.toUpperCase() : name);
   const calls = [];
   const shown = [];
@@ -118,6 +118,34 @@ function world({ secrets = {}, variables = {}, tokens = {}, agent = "agent-login
     rollToken: async (id, { expiresInDays } = {}) => {
       calls.push(["rollToken", id, expiresInDays]);
       return `rolled-${id}`;
+    },
+    // INFRA-0007: staging's mail set-up, through a one-off token.
+    deleteToken: async (id) => {
+      calls.push(["deleteToken", id]);
+      if (mail.deleteFails) throw new Error("Cloudflare API DELETE token answered 503");
+      delete tokens[id];
+    },
+    withToken: (value) => {
+      calls.push(["withToken", value]);
+      const m = { apex: true, routing: [], sending: [], ...mail };
+      const fail = (what) => {
+        if (m.failOn === what) throw new Error(`Cloudflare API POST ${what} answered 500`);
+      };
+      return {
+        emailRoutingEnabled: async () => m.apex,
+        routingDnsReady: async (name) => m.routing.includes(name),
+        enableRoutingDns: async (name) => {
+          calls.push(["enableRoutingDns", name]);
+          fail("routing");
+          m.routing.push(name);
+        },
+        sendingSubdomains: async () => [...m.sending],
+        addSendingSubdomain: async (name) => {
+          calls.push(["addSendingSubdomain", name]);
+          fail("sending");
+          m.sending.push(name);
+        },
+      };
     },
   };
   const state = async () => {
@@ -241,7 +269,7 @@ test("security: given a probe that couldn't check, the bootstrap refuses before 
 
 // ------------------------------------------- INFRA-0006: the Subject pepper (D-206, D-207)
 
-const writes = (w) => w.calls.filter((c) => ["setSecret", "setVariable", "applySettings", "inviteAgent", "createToken", "rollToken", "state"].includes(c[0]));
+const writes = (w) => w.calls.filter((c) => ["setSecret", "setVariable", "applySettings", "inviteAgent", "createToken", "rollToken", "state", "deleteToken", "enableRoutingDns", "addSendingSubdomain"].includes(c[0]));
 const PEPPER_WRITES = (w) => w.calls.filter((c) => (c[0] === "setSecret" || c[0] === "setVariable") && /SUBJECT|OWNER_EMAIL/.test(c[2]));
 const withConfig = (config) => ({ ...inputs, config: { variables: {}, secrets: ownerSecrets(), ...config } });
 const madeAlready = () => {
@@ -668,3 +696,139 @@ test("given a token roll against Cloudflare's API, the token's expires_on is ren
   assert.deepEqual(update.policies, policies);
   assert.equal(update.expires_on, "2027-04-01T00:00:00Z", "90 days on, in whole seconds");
 });
+
+// INFRA-0007 (Dec 10 decision): staging's Email Routing DNS and Email Sending
+// subdomain, made once with the Owner's token through a one-off token that is
+// deleted again, never with CI's.
+const STAGING_HOST = "staging.example.test";
+const withHost = (host = STAGING_HOST) => withConfig({ variables: { staging: { POLYPHONY_STAGING_HOST: host } } });
+const mailCalls = (w) => w.calls.filter((c) => ["createToken", "withToken", "enableRoutingDns", "addSendingSubdomain", "deleteToken"].includes(c[0]) && (c[0] !== "createToken" || c[1] === EMAIL_SETUP_TOKEN));
+
+test("given staging's host and Email Routing on the apex, the bootstrap enables routing DNS and the sending subdomain on staging's host through a one-off token, deletes it, and records the host", async () => {
+  const w = world();
+  await runBootstrap({ ...w, log: () => {}, inputs: withHost(), rotate: [] });
+  assert.deepEqual(mailCalls(w), [
+    ["createToken", EMAIL_SETUP_TOKEN],
+    ["withToken", `value-of-${EMAIL_SETUP_TOKEN}`],
+    ["enableRoutingDns", STAGING_HOST],
+    ["addSendingSubdomain", STAGING_HOST],
+    ["deleteToken", EMAIL_SETUP_TOKEN],
+  ]);
+  assert.equal(w.variables.staging.POLYPHONY_STAGING_MAIL_HOST, STAGING_HOST);
+});
+
+test("given the one-off token's spec, it holds only Zone Settings Write and Email Sending Write on the zone, for a day", () => {
+  const spec = emailSetupTokenSpec();
+  assert.deepEqual(spec.permissions, [{ name: "Zone Settings Write", scope: "zone" }, { name: "Email Sending Write", scope: "zone" }]);
+  assert.equal(spec.expiresInDays, 1);
+  for (const t of Object.values(tokenSpecs())) assert.ok(!t.permissions.some((p) => p.name === "Zone Settings Write" || p.name === "Email Sending Write"), "no CI token gets them (Dec 10 decision)");
+});
+
+test("given a second run, the mail set-up is not repeated: no token is minted and nothing is enabled", async () => {
+  const w = world();
+  await runBootstrap({ ...w, log: () => {}, inputs: withHost(), rotate: [] });
+  const before = mailCalls(w).length;
+  const lines = [];
+  await runBootstrap({ ...w, log: (l) => lines.push(l), inputs: withHost(), rotate: [] });
+  assert.equal(mailCalls(w).length, before);
+  assert.match(lines.join("\n"), /staging mail: already set up for staging's host/);
+});
+
+test("given routing DNS or the sending subdomain already there, the bootstrap enables only what is missing", async () => {
+  const w = world({ mail: { routing: [STAGING_HOST], sending: [{ name: STAGING_HOST }] } });
+  await runBootstrap({ ...w, log: () => {}, inputs: withHost(), rotate: [] });
+  assert.deepEqual(mailCalls(w).map((c) => c[0]), ["createToken", "withToken", "deleteToken"]);
+  assert.equal(w.variables.staging.POLYPHONY_STAGING_MAIL_HOST, STAGING_HOST);
+});
+
+test("security: given Email Routing off on the apex, the bootstrap refuses before any GitHub write, never onboards the apex, and deletes the one-off token", async () => {
+  const w = world({ mail: { apex: false } });
+  await assert.rejects(runBootstrap({ ...w, log: () => {}, inputs: withHost(), rotate: [] }), /staging mail: Email Routing is not on for the zone's apex.*FU-135/);
+  assert.deepEqual(mailCalls(w).map((c) => c[0]), ["createToken", "withToken", "deleteToken"]);
+  assert.deepEqual(writes(w).filter((c) => !["createToken", "deleteToken"].includes(c[0])), []);
+});
+
+test("security: given a Cloudflare failure part way, the one-off token is still deleted and the host is not recorded", async () => {
+  for (const failOn of ["routing", "sending"]) {
+    const w = world({ mail: { failOn } });
+    await assert.rejects(runBootstrap({ ...w, log: () => {}, inputs: withHost(), rotate: [] }), /answered 500/);
+    assert.equal(mailCalls(w).at(-1)[0], "deleteToken", failOn);
+    assert.equal(w.variables.staging?.POLYPHONY_STAGING_MAIL_HOST, undefined, failOn);
+  }
+});
+
+test("security: given a one-off token left by a run that died before deleting it, the bootstrap deletes it first and mints a new one, never reusing it", async () => {
+  const w = world({ tokens: { [EMAIL_SETUP_TOKEN]: { id: "leftover-id" } } });
+  await runBootstrap({ ...w, log: () => {}, inputs: withHost(), rotate: [] });
+  assert.deepEqual(mailCalls(w).slice(0, 3), [["deleteToken", "leftover-id"], ["createToken", EMAIL_SETUP_TOKEN], ["withToken", `value-of-${EMAIL_SETUP_TOKEN}`]]);
+});
+
+test("given a Cloudflare failure and then a failed token delete, the bootstrap reports the first failure and says the next run deletes the token", async () => {
+  const w = world({ mail: { failOn: "routing", deleteFails: true } });
+  const lines = [];
+  await assert.rejects(runBootstrap({ ...w, log: (l) => lines.push(l), inputs: withHost(), rotate: [] }), /POST routing answered 500/);
+  assert.match(lines.join("\n"), /staging mail: couldn't delete the one-off token .*the next run deletes it/);
+});
+
+test("given a recorded host that differs from staging's host now, or --rotate staging-mail, the set-up runs again", async () => {
+  const w = world({ variables: { staging: { POLYPHONY_STAGING_MAIL_HOST: "old.example.test" } } });
+  await runBootstrap({ ...w, log: () => {}, inputs: withHost(), rotate: [] });
+  assert.ok(mailCalls(w).some((c) => c[0] === "enableRoutingDns"));
+  const before = mailCalls(w).length;
+  await runBootstrap({ ...w, log: () => {}, inputs: withHost(), rotate: ["staging-mail"] });
+  assert.ok(mailCalls(w).length > before, "re-checked on --rotate staging-mail");
+});
+
+test("given no staging host in the config or in GitHub yet, the mail set-up is skipped and says so", async () => {
+  const w = world();
+  const lines = [];
+  await runBootstrap({ ...w, log: (l) => lines.push(l), inputs, rotate: [] });
+  assert.deepEqual(mailCalls(w), []);
+  assert.match(lines.join("\n"), /staging mail: no POLYPHONY_STAGING_HOST yet; skipped/);
+});
+
+test("security: given a staging host that isn't a plain lower-case DNS name, the bootstrap refuses before changing anything", async () => {
+  const w = world();
+  await assert.rejects(runBootstrap({ ...w, log: () => {}, inputs: withHost("Staging.Example.test/x"), rotate: [] }), /POLYPHONY_STAGING_HOST is not a lower-case DNS name/);
+  assert.deepEqual(writes(w), []);
+});
+
+test("given the real adapter, the mail calls use the zone's Email Routing and Email Sending paths with the one-off token, and a token is deleted by id", async () => {
+  const sent = [];
+  const fetch = async (url, init) => {
+    const u = new URL(url);
+    sent.push([init.method, u.pathname + u.search, init.headers.Authorization, init.body ? JSON.parse(init.body) : undefined]);
+    const result =
+      u.pathname.endsWith("/email/routing") ? { enabled: true, status: "ready" } :
+      u.pathname.endsWith("/email/routing/dns") && init.method === "GET" ? { errors: [{ code: "missing" }], record: [] } :
+      u.pathname.endsWith("/email/sending/subdomains") && init.method === "GET" ? [{ name: "other.example.test" }] : {};
+    return new Response(JSON.stringify({ success: true, result }), { status: 200 });
+  };
+  const cf = realCf({ token: "bootstrap", accountId: "acct", zoneId: "zone", fetch });
+  const mail = cf.withToken("one-off");
+  assert.equal(await mail.emailRoutingEnabled(), true);
+  assert.equal(await mail.routingDnsReady(STAGING_HOST), false);
+  await mail.enableRoutingDns(STAGING_HOST);
+  assert.deepEqual(await mail.sendingSubdomains(), [{ name: "other.example.test" }]);
+  await mail.addSendingSubdomain(STAGING_HOST);
+  await cf.deleteToken("t9");
+  assert.deepEqual(sent.map(([m, p, a, b]) => [m, p, a, b]), [
+    ["GET", "/client/v4/zones/zone/email/routing", "Bearer one-off", undefined],
+    ["GET", `/client/v4/zones/zone/email/routing/dns?subdomain=${STAGING_HOST}`, "Bearer one-off", undefined],
+    ["POST", "/client/v4/zones/zone/email/routing/dns", "Bearer one-off", { name: STAGING_HOST }],
+    ["GET", "/client/v4/zones/zone/email/sending/subdomains", "Bearer one-off", undefined],
+    ["POST", "/client/v4/zones/zone/email/sending/subdomains", "Bearer one-off", { name: STAGING_HOST }],
+    ["DELETE", "/client/v4/user/tokens/t9", "Bearer bootstrap", undefined],
+  ]);
+});
+
+test("given Cloudflare's routing DNS answer with no missing record and records present, the subdomain counts as ready; anything else does not", async () => {
+  const answer = (result) => async () => new Response(JSON.stringify({ success: true, result }), { status: 200 });
+  const ready = (result) => realCf({ token: "b", accountId: "a", zoneId: "z", fetch: answer(result) }).withToken("o").routingDnsReady(STAGING_HOST);
+  assert.equal(await ready({ errors: [], record: [{ type: "MX" }] }), true);
+  assert.equal(await ready({ errors: [{ code: "missing" }], record: [{ type: "MX" }] }), false);
+  assert.equal(await ready({ errors: [], record: [] }), false);
+  assert.equal(await ready([]), false);
+  assert.equal(await ready(null), false);
+});
+

@@ -182,6 +182,26 @@ test("given staging calling the access module, the gate allows it", () => {
   assert.deepEqual(got.filter((g) => /access|same-modules/.test(g)), []);
 });
 
+// INFRA-0007 (D-280): staging's mail capture rule is staging's own, like access.
+test("security: given production calling the mail capture module, the gate fails", () => {
+  const t = tree();
+  edit(t, "infra/roots/production/main.tf", (s) => s + '\nmodule "mail_capture" {\n  source = "../../modules/mail-capture"\n}\n');
+  expectRule(t, "mail-capture-staging-only", /production/);
+});
+
+test("given staging calling the mail capture module, the gate allows it: it is staging's own", () => {
+  const t = tree();
+  const got = rules(t);
+  rmSync(t, { recursive: true, force: true });
+  assert.deepEqual(got.filter((g) => /mail-capture|same-modules/.test(g)), []);
+});
+
+test("given a mail capture rule named outside the naming template, the gate fails", () => {
+  const t = tree();
+  edit(t, "infra/modules/mail-capture/main.tf", (s) => s.replace('name     = "polyphony-${var.component}-${var.environment}"', 'name     = "capture"'));
+  expectRule(t, "naming", /cloudflare_email_routing_rule/);
+});
+
 test("given production calling a module staging doesn't, the gate fails: they share modules", () => {
   const t = tree();
   edit(t, "infra/roots/production/main.tf", (s) => s + '\nmodule "email" {\n  source = "../../modules/email"\n}\n');

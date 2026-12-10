@@ -69,10 +69,11 @@ A var may hold, as its whole value, one placeholder the guard fills at deploy, a
 | `{{oauth-issuer}}` | `env.staging`, `env.production` | Fermata's OAuth issuer, `https://<host>/oauth` (FER-0004, D-255) |
 | `{{owner-subject-id}}` | `env.staging`, `env.production` | `POLYPHONY_OWNER_SUBJECT_ID` from the deploy config: 43 base64url characters |
 | `{{fermata-lifetimes}}` | `env.staging`, `env.production` | `POLYPHONY_FERMATA_LIFETIMES`: a JSON object with exactly `sign_in_link`, `access_token`, `grant_visitor` and `grant_owner`, each a number (its values are Fermata's startup's to judge, D-240) |
+| `{{access-ci-client-id}}` | `env.staging` only | `POLYPHONY_ACCESS_CI_CLIENT_ID`: CI's Access service token's client id, the only identity staging's mail capture store answers (D-280) |
 
 A D1 `database_id` or KV `id` in `env.staging` or `env.production` may instead be the placeholder `{{<key>-d1-id-<env>}}` or `{{<key>-kv-id-<env>}}`, where `<key>` is the component's storage key (its name; a Motif's without `motif-`) and `<env>` the level's environment (rule `id-placeholder`). The guard fills it from `POLYPHONY_STORAGE_IDS`, the environment's storage ids by component (`{ "d1": { <key>: <uuid> }, "kv": { <key>: <32 hex> } }`, from OpenTofu's `storage` output), checking the id's shape; a missing or malformed id is refused, naming the placeholder and never a value (FU-450).
 
-The two Access facts are not deploy config an Owner sets: the staging deploy reads them from staging's state (`access_team_domain` and `access_aud`, `development/scripts/deploy/lib/access-facts.sh`), masks them, and hands them to the guard for staging calls only. A staging call whose config asks for them without both, or with one malformed, is refused, naming the variable and never its value; production never reads them.
+The Access facts are not deploy config an Owner sets: the staging deploy reads them from staging's state (`access_team_domain`, `access_aud` and CI's client id from `access_tokens`, `development/scripts/deploy/lib/access-facts.sh`), masks them, and hands them to the guard for staging calls only. A staging call whose config asks for them without the team domain and audience both, with CI's client id alone, or with one malformed, is refused, naming the variable and never its value; production never reads them.
 
 ## The rules, and why
 
@@ -85,8 +86,9 @@ Each finding names its rule in brackets.
 | `workers-dev`, `preview-urls` | `false`, written at the top level and in each env | D-46. `workers_dev` defaults to true with no routes; `preview_urls` left out keeps the remote setting. |
 | `environment-var` | `vars.POLYPHONY_ENVIRONMENT` is the level's environment | The same word in logs and code (D-46); `vars` aren't inherited. |
 | `missing-env`, `unknown-env` | Exactly `env.staging` and `env.production` | D-46. |
-| `route-table` | Each env's routes equal the table's for its component with `{{host}}` and `{{zone}}`, in any order; a component with no row (every Motif, D-02) has none | D-44 (with D-80/D-81's Overture rows). |
+| `route-table` | Each env's routes equal the table's for its component with `{{host}}` and `{{zone}}`, in any order; a component with no row (every Motif, D-02) has none; a row with `environments` (D-280) applies only there | D-44 (with D-80/D-81's Overture rows). |
 | `route-host-placeholder` | Every committed route is `{{host}}/<path>` on zone `{{zone}}`: no literal host or zone | D-104: hosts are deploy config; the guard fills each env's at deploy. |
+| `never-production` | A `NEVER_PRODUCTION` component (staging's mail capture store) has no routes and no placeholder in `env.production`; the deploy also refuses to put it on production when no deploy list keeps it off | D-280: it must never have a way in, or anything filled, on production. |
 | `var-placeholder` | A var holding `{{` is exactly one of the placeholders above, in an environment that placeholder is filled in | D-104: the deploy fills only what it knows; a stray or misplaced placeholder would deploy as a literal. |
 | `id-placeholder` | A D1 or KV id holding `{{` is exactly its own component's placeholder for its own environment | FU-450: a Worker must never be filled with another component's or another environment's resource id. |
 | `whole-host-route` | No route whose path is `/*`, `*` or empty | D-44: nothing else on the host is Polyphony's. |

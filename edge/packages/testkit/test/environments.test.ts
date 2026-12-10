@@ -19,6 +19,7 @@ import {
   HOST_VARS,
   IDENTITY_VARS,
   LOCAL_HOST,
+  NEVER_PRODUCTION,
   ROUTE_TABLE,
   SAMPLE_DEPLOY_CONFIG,
   SAMPLE_HOSTS,
@@ -124,8 +125,17 @@ describe("Given an unknown environment or a bad component name", () => {
 });
 
 describe("Given the route table (D-44, with D-80/D-81's Overture rows)", () => {
-  it("then Cadence, Fermata and Overture are its only rows", () => {
-    assert.deepEqual(Object.keys(ROUTE_TABLE).sort(), ["cadence", "fermata", "overture"]);
+  it("then Cadence, Fermata, Overture and staging's mail capture store (D-280) are its only rows", () => {
+    assert.deepEqual(Object.keys(ROUTE_TABLE).sort(), ["cadence", "fermata", "mail-capture", "overture"]);
+  });
+
+  it("security: then the mail capture store has one staging-only prefix route and none on production, and never deploys to production (D-280)", () => {
+    assert.deepEqual(value(routesFor("mail-capture", "staging", H)), [{ pattern: "staging.owner-fixture.net/_mail-capture*", zone_name: "owner-fixture.net" }]);
+    assert.deepEqual(value(routeTemplateFor("mail-capture", "staging")), [{ pattern: "{{host}}/_mail-capture*", zone_name: "{{zone}}" }]);
+    assert.deepEqual(value(routesFor("mail-capture", "production", H)), []);
+    assert.deepEqual(value(routeTemplateFor("mail-capture", "production")), []);
+    assert.deepEqual(value(routesFor("mail-capture", "local")), []);
+    assert.deepEqual([...NEVER_PRODUCTION], ["mail-capture"]);
   });
 
   it("then the committed config's routes are the table with the host and zone as placeholders (D-104)", () => {
@@ -173,8 +183,8 @@ describe("Given the route table (D-44, with D-80/D-81's Overture rows)", () => {
     );
   });
 
-  it("then staging's routes equal production's with only the host changed", () => {
-    for (const component of Object.keys(ROUTE_TABLE)) {
+  it("then staging's routes equal production's with only the host changed, for every component with no environment-limited row", () => {
+    for (const component of Object.keys(ROUTE_TABLE).filter((c) => (ROUTE_TABLE[c] ?? []).every((r) => r.environments === undefined))) {
       const staging = value(routesFor(component, "staging", H));
       const production = value(routesFor(component, "production", H));
       assert.equal(staging.length, production.length);

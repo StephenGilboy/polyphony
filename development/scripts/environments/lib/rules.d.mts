@@ -9,6 +9,7 @@ export const ACCESS_AUD_RE: RegExp;
 export const STORAGE_ID_RE: { readonly d1: RegExp; readonly kv: RegExp };
 export function idPlaceholder(component: string, kind: "d1" | "kv", env: string): string;
 export function lifetimesProblem(raw: string | undefined): string | null;
+export const ACCESS_CLIENT_ID_RE: RegExp;
 export function checkWorker(component: string, config: unknown): { findings: Finding[]; refs: unknown[] };
 export function checkAll(workers: { file: string; component: string; config: unknown }[]): (Finding & { file: string })[];
 export function deployConfigFor(

@@ -18,6 +18,7 @@ The hosts and the Owner's identity (built: INFRA-0003). Committed routes hold `{
 | `POLYPHONY_PRODUCTION_ZONE` | the zone production's routes are on | variable in `staging`, `production-plan`, `production`, `drift` |
 | `POLYPHONY_OWNER_DISPLAY_NAME` | how you are named wherever code would name the Owner | variable in `staging`, `production` |
 | `POLYPHONY_SITE_NAME` | your site's name | variable in `staging`, `production` |
+| `POLYPHONY_STAGING_MAIL_HOST` | the host the bootstrap last enabled Email Routing DNS and the Email Sending subdomain on, through a one-off token (INFRA-0007); set by the bootstrap, not in your config | variable in `staging` |
 | `POLYPHONY_OWNER_SUBJECT_ID` | your SubjectId (D-11), derived and set by the bootstrap from the environment's Subject pepper and your email (D-206); not in your config | variable in `staging`, `production` |
 | `POLYPHONY_LICENCE_HOLDER` | who holds your content's licence | variable in `staging`, `production` |
 | `POLYPHONY_CONTENT_LICENCE` | the licence your content is under (D-119) | variable in `staging`, `production` |

@@ -227,7 +227,7 @@ STUB_NODE_LOG="$SCRATCH/node-argv.log"
 # live with a version tagged <sha>.
 CF_SCRIPTS='/accounts/[^/]+/workers/scripts'
 # The staging Workers the repo deploys (Motifs first, CAD-0002).
-STAGING_WORKERS=(motif-echo cadence)
+STAGING_WORKERS=(motif-echo cadence mail-capture)
 # workers_absent: none of them is on staging yet.
 workers_absent() {
     local c out=""
@@ -275,8 +275,12 @@ ACCESS_AUD="aud$RUN_ID$(printf '0%.0s' {1..40})"
 FERMATA_D1_ID="11111111-2222-4333-8444-555555555555"
 FERMATA_KV_ID="0123456789abcdef0123456789abcdef"
 STORAGE_OUTPUT='{"sensitive":false,"value":{"d1":{"fermata":"'"$FERMATA_D1_ID"'"},"kv":{"fermata":"'"$FERMATA_KV_ID"'","tonic":"fedcba9876543210fedcba9876543210"},"r2":{},"queues":{}}}'
+# CI's token's client id (D-280, INFRA-0007), from the access_tokens output.
+ACCESS_CI_ID="ci$RUN_ID$(printf '0%.0s' {1..20}).access"
+# Staging's capture address (INFRA-0007), from the mail_capture_address output.
+MAIL_CAPTURE="capture$RUN_ID@staging.example.net"
 access_outputs() {
-    printf '{"access_team_domain":{"sensitive":false,"value":"%s"},"access_aud":{"sensitive":false,"value":"%s"},"storage":%s}' "$ACCESS_TEAM" "$ACCESS_AUD" "$STORAGE_OUTPUT" >"$STUB_DIR/output.json"
+    printf '{"access_team_domain":{"sensitive":false,"value":"%s"},"access_aud":{"sensitive":false,"value":"%s"},"access_tokens":{"sensitive":false,"value":{"ci":{"id":"x","client_id":"%s","expires_at":"2027-03-01T00:00:00Z"}}},"mail_capture_address":{"sensitive":true,"value":"%s"},"storage":%s}' "$ACCESS_TEAM" "$ACCESS_AUD" "$ACCESS_CI_ID" "$MAIL_CAPTURE" "$STORAGE_OUTPUT" >"$STUB_DIR/output.json"
 }
 # Fermata's lifetimes as the staging environment's variable holds them (OQ-03's defaults; FER-0004).
 FERMATA_LIFETIMES='{"sign_in_link":900,"access_token":3600,"grant_visitor":2592000,"grant_owner":2592000}'
@@ -593,20 +597,30 @@ security_given_the_staging_and_production_deploys_then_wrangler_and_the_live_hoo
 
 security_given_staging_state_without_good_access_facts_when_the_staging_job_runs_then_no_worker_is_deployed() {
     local out
-    for case in missing malformed; do
+    for case in missing malformed no-ci-client-id no-capture-address; do
         given "the staging job, where staging's state has $case Access facts"
         job_env staging
         use_fake_pnpm
         api "[$(hook_routes),$(workers_absent),$PAGE_RULES]"
         if [[ "$case" == missing ]]; then
             printf '{"access_aud":{"sensitive":false,"value":"%s"}}' "$ACCESS_AUD" >"$STUB_DIR/output.json"
+        elif [[ "$case" == no-capture-address ]]; then
+            printf '{"access_team_domain":{"sensitive":false,"value":"%s"},"access_aud":{"sensitive":false,"value":"%s"},"access_tokens":{"sensitive":false,"value":{"ci":{"client_id":"%s"}}},"mail_capture_address":{"sensitive":true,"value":"%s+x@staging.owner-fixture.net"}}' "$ACCESS_TEAM" "$ACCESS_AUD" "$ACCESS_CI_ID" "$SENTINEL" >"$STUB_DIR/output.json"
+        elif [[ "$case" == no-ci-client-id ]]; then
+            printf '{"access_team_domain":{"sensitive":false,"value":"%s"},"access_aud":{"sensitive":false,"value":"%s"},"access_tokens":{"sensitive":false,"value":{"ci":{"client_id":"%s"}}}}' "$ACCESS_TEAM" "$ACCESS_AUD" "$SENTINEL" >"$STUB_DIR/output.json"
         else
             printf '{"access_team_domain":{"sensitive":false,"value":"http://%s"},"access_aud":{"sensitive":false,"value":"%s"}}' "$SENTINEL" "$ACCESS_AUD" >"$STUB_DIR/output.json"
         fi
         when "staging.sh runs"
         if out="$(run "$DEPLOY/staging.sh")"; then show "$out"; fail "it passed"; fi
         then_ "it stops after the apply, naming the output and never its value, and runs wrangler for no Worker (CAD-0002, fail closed)"
-        grep -q "staging's state has no well-formed access_team_domain output" <<<"$out" || { show "$out"; fail "not named"; }
+        if [[ "$case" == no-ci-client-id ]]; then
+            grep -q "staging's state has no well-formed CI client id in the access_tokens output" <<<"$out" || { show "$out"; fail "not named"; }
+        elif [[ "$case" == no-capture-address ]]; then
+            grep -q "staging's state has no well-formed mail_capture_address output" <<<"$out" || { show "$out"; fail "not named"; }
+        else
+            grep -q "staging's state has no well-formed access_team_domain output" <<<"$out" || { show "$out"; fail "not named"; }
+        fi
         [[ ! -s "$FAKE_PNPM_LOG" ]] || { show "$(cat "$FAKE_PNPM_LOG")"; fail "wrangler ran"; }
         no_sentinel "$out"
     done
@@ -703,12 +717,12 @@ given_echo_and_cadence_on_main_when_the_staging_job_runs_then_it_deploys_echo_th
     api "[$(hook_routes),$(workers_absent),$PAGE_RULES]"
     when "staging.sh runs"
     out="$(run "$DEPLOY/staging.sh")" || { show "$out"; fail "it failed"; }
-    then_ "it applies staging, reads staging's Access facts, then deploys Echo before Cadence through the guard (pnpm from edge/, --env staging, tagged with this commit)"
+    then_ "it applies staging, reads staging's Access facts, then deploys Echo before Cadence, then the mail capture store (INFRA-0007), through the guard (pnpm from edge/, --env staging, tagged with this commit)"
     grep -q '^apply root=staging' "$STUB_LOG" || fail "staging not applied"
     [[ "$(grep '^apply \|^output ' "$STUB_LOG" | cut -d' ' -f1 | tr '\n' ' ')" == "apply output " ]] || { show "$(cat "$STUB_LOG")"; fail "the Access facts weren't read after the apply"; }
     grep -q '^output root=staging api_token= ' "$STUB_LOG" || { show "$(cat "$STUB_LOG")"; fail "the Access facts were read with an API token"; }
     grep -Eq "^cwd=$ROOT/edge argv=exec wrangler deploy .*--env staging .*--tag $SHA_NEW" "$FAKE_PNPM_LOG" || { show "$(cat "$FAKE_PNPM_LOG")"; fail "not the guarded, tagged staging deploy"; }
-    [[ "$(grep 'argv=exec wrangler \(deploy\|secret\) ' "$FAKE_PNPM_LOG" | grep -o 'workers/[a-z-]*/wrangler.deploy' | uniq | tr '\n' ' ')" == "workers/motif-echo/wrangler.deploy workers/cadence/wrangler.deploy " ]] || { show "$(cat "$FAKE_PNPM_LOG")"; fail "not Echo first, then Cadence"; }
+    [[ "$(grep 'argv=exec wrangler \(deploy\|secret\) ' "$FAKE_PNPM_LOG" | grep -o 'workers/[a-z-]*/wrangler.deploy' | uniq | tr '\n' ' ')" == "workers/motif-echo/wrangler.deploy workers/cadence/wrangler.deploy workers/mail-capture/wrangler.deploy " ]] || { show "$(cat "$FAKE_PNPM_LOG")"; fail "not Echo first, then Cadence, then the mail capture store"; }
     then_ "before any deploy, Fermata (held, prepare_storage) gets its D1 migrations and FU-440's storage check, with its own storage ids filled, and is not deployed (D-256)"
     [[ "$(grep -o 'argv=exec wrangler [a-z0-9]* [a-z]*' "$FAKE_PNPM_LOG" | head -2 | tr '\n' ' ')" == "argv=exec wrangler d1 migrations argv=exec wrangler d1 execute " ]] || { show "$(cat "$FAKE_PNPM_LOG")"; fail "Fermata's migrations and check didn't come first"; }
     grep -q "argv=exec wrangler d1 migrations apply DB --env staging --remote --config $ROOT/edge/workers/fermata/" "$FAKE_PNPM_LOG" || { show "$(cat "$FAKE_PNPM_LOG")"; fail "Fermata's migrations weren't applied"; }
@@ -756,7 +770,8 @@ given_echo_and_cadence_on_main_when_the_staging_job_runs_then_it_deploys_echo_th
     then_ "the Access facts are masked before anything could print them, and appear nowhere else"
     grep -qxF "::add-mask::$ACCESS_AUD" <<<"$out" || fail "the audience isn't masked"
     grep -qxF "::add-mask::$ACCESS_TEAM" <<<"$out" || fail "the team domain isn't masked"
-    if grep -qF -e "$ACCESS_AUD" -e "$ACCESS_TEAM" < <(grep -v '^::add-mask::' <<<"$out"); then fail "an Access fact was printed"; fi
+    grep -qxF "::add-mask::$ACCESS_CI_ID" <<<"$out" || fail "CI's client id isn't masked"
+    if grep -qF -e "$ACCESS_AUD" -e "$ACCESS_TEAM" -e "$ACCESS_CI_ID" < <(grep -v '^::add-mask::' <<<"$out"); then fail "an Access fact was printed"; fi
     no_sentinel "$out" "$(cat "$FAKE_PNPM_LOG")"
     no_sentinel_in_files
     unset FAKE_PNPM_BULK FAKE_PNPM_CONFIGS
