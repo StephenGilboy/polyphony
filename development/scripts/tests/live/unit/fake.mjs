@@ -47,9 +47,30 @@ async function bodyOf(init) {
 }
 
 /** A fake world. `misbehave` names one wrong behaviour (see the cases below). */
-export function fakeWorld({ misbehave = null, accessShape = "redirect", productionWorkers = false } = {}) {
+export function fakeWorld({ misbehave = null, accessShape = "redirect", productionWorkers = false, captured = [] } = {}) {
   const seen = [];
   const m = (k) => misbehave === k;
+  // INFRA-0007: the capture store, holding `captured` (lists of links) until CI takes them.
+  const store = [...captured];
+
+  async function mailCapture(url, init, h) {
+    const method = init.method ?? "GET";
+    if (url.pathname !== "/_mail-capture/take" && !m("capture-any-path")) return json(404, { error: "not_found" });
+    if (method !== "POST" && !m("capture-get-answers")) return json(405, { error: "method_not_allowed" });
+    if (method !== "POST") return json(200, { messages: store.splice(0).map((links) => ({ receivedAt: 1, links })) });
+    if ((h["content-type"] ?? "").split(";")[0].trim() !== "application/json" && !m("capture-any-content-type")) return json(415, { error: "unsupported_media_type" });
+    let since;
+    try {
+      const b = JSON.parse((await bodyOf(init)).text);
+      since = Object.keys(b).length === 1 ? b.since : undefined;
+    } catch {
+      since = undefined;
+    }
+    if (!Number.isSafeInteger(since) && !m("capture-any-body")) return json(400, { error: "bad_request" });
+    if (h["cf-access-jwt-assertion"] !== undefined && m("capture-forged-widens")) return json(200, { messages: [{ receivedAt: 1, links: [`https://${STAGING}/someone-elses-link`] }] });
+    const headers = m("capture-cacheable") ? {} : { "cache-control": "no-store", "x-content-type-options": "nosniff" };
+    return json(200, { messages: store.splice(0).map((links) => ({ receivedAt: Date.now(), links })) }, headers);
+  }
 
   async function cadence(url, init, h) {
     const method = init.method ?? "GET";
@@ -76,6 +97,7 @@ export function fakeWorld({ misbehave = null, accessShape = "redirect", producti
 
   async function staging(url, init, h) {
     const ci = h["cf-access-client-id"] === CI_ID && h["cf-access-client-secret"] === CI_SECRET;
+    if (url.pathname.startsWith("/_mail-capture") && m("capture-open")) return mailCapture(url, init, h);
     const admitted = m("access-admits-all") ? true : m("access-refuses-ci") ? false : m("access-admits-forged-assertion") && h["cf-access-jwt-assertion"] !== undefined ? true : ci;
     if (!admitted) {
       if (accessShape === "403") return html(403);
@@ -83,6 +105,7 @@ export function fakeWorld({ misbehave = null, accessShape = "redirect", producti
       return new Response(null, { status: 302, headers: { location: "https://fixture-team.cloudflareaccess.com/cdn-cgi/access/login/x" } });
     }
     if (url.pathname.startsWith("/mcp")) return cadence(url, init, h);
+    if (url.pathname.startsWith("/_mail-capture")) return mailCapture(url, init, h);
     if (url.pathname.startsWith("/.well-known/oauth-protected-resource/mcp")) return json(404, { error: "not_found" });
     return html(404);
   }

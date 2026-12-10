@@ -88,3 +88,27 @@ test("security: the summary goes through the redactor too", () => {
   out.results("staging", "component:x", [{ id: "x.bad", title: `t ${SUBDOMAIN}`, ok: false, detail: `d owner@example.test` }]);
   clean(s.all());
 });
+
+// INFRA-0007: a secret learned after the output exists (a captured Sign-in link).
+
+test("security: a value added with addSecret after createOutput is redacted on stdout, stderr, ::error lines and the step summary", () => {
+  const got = { stdout: [], stderr: [], summary: [] };
+  const out = createOutput({ secrets: [], io: { stdout: (x) => got.stdout.push(x), stderr: (x) => got.stderr.push(x), appendSummary: (x) => got.summary.push(x) } });
+  const link = "https://staging.example.test/sign-in?code=LateSentinel42";
+  out.addSecret(link);
+  out.line(`a ${link}`);
+  out.error(`b ${link}`);
+  out.summary(`c ${link}`);
+  out.results("staging", "x", [{ id: "x.y", title: "t", ok: false, detail: link }]);
+  for (const where of ["stdout", "stderr", "summary"]) {
+    assert.ok(got[where].length > 0);
+    for (const l of got[where]) assert.ok(!l.includes("LateSentinel42"), `${where}: ${l}`);
+  }
+  assert.ok(got.stdout.some((l) => l.startsWith("::error ")));
+});
+
+test("security: addSecret refuses a value too short to redact safely, rather than keeping it", () => {
+  const out = createOutput({ secrets: [], io: { stdout() {}, stderr() {} } });
+  assert.throws(() => out.addSecret("abc"));
+  assert.throws(() => out.addSecret(undefined));
+});
