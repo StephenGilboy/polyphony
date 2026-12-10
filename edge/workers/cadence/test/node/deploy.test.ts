@@ -8,7 +8,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { mcpResourceUrl, readHosts } from "@polyphony/testkit/environments";
+import { mcpResourceUrl, oauthIssuerUrl, readHosts } from "@polyphony/testkit/environments";
 import { afterAll, describe, expect, it } from "vitest";
 import { dryRunEnv, wranglerBin } from "../../../../../development/scripts/edge/bundle.mjs";
 import { PROVISIONING_OFF, planWranglerCall } from "../../../../../development/scripts/environments/lib/guard.mjs";
@@ -99,15 +99,17 @@ describe.each(["staging", "production"] as const)("the guard's %s deploy, as a w
     expect(r.out).toContain(`polyphony-motif-echo-${env}#EchoMotif`);
   });
 
-  it("fills the issuer with the environment's MCP URL, and staging's Access facts from the deploy, with no placeholder left", () => {
+  it("fills the issuer with the environment's MCP URL, the authorization server with its Fermata issuer, and staging's Access facts from the deploy, with no placeholder left", () => {
     const vars = r.config.env[env].vars as Record<string, string>;
     const url = mcpResourceUrl(env, hosts.ok ? hosts.value : undefined);
     expect(url.ok && vars.CADENCE_ISSUER).toBe(url.ok ? url.value : "");
+    const as = oauthIssuerUrl(env, hosts.ok ? hosts.value : undefined);
+    expect(as.ok && vars.CADENCE_AUTHORIZATION_SERVER).toBe(as.ok ? as.value : "");
     if (env === "staging") {
       expect(vars.ACCESS_TEAM_DOMAIN).toBe(ACCESS.POLYPHONY_ACCESS_TEAM_DOMAIN);
       expect(vars.ACCESS_AUD).toBe(ACCESS.POLYPHONY_ACCESS_AUD);
     } else {
-      expect(Object.keys(vars).sort()).toEqual(["CADENCE_ISSUER", "POLYPHONY_ENVIRONMENT"]);
+      expect(Object.keys(vars).sort()).toEqual(["CADENCE_AUTHORIZATION_SERVER", "CADENCE_ISSUER", "POLYPHONY_ENVIRONMENT"]);
     }
     expect(JSON.stringify(r.config)).not.toContain("{{");
   });

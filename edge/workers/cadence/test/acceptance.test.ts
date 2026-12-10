@@ -52,7 +52,7 @@ describe("tools/call", () => {
     const call = modernCall("echo.say", { text: "x" });
     const r = await post(h, call.body, { ...call.headers, authorization: "Bearer polyphony-testkit-synthetic-claims.other" });
     expect(r.status).toBe(403);
-    expect(r.headers.get("www-authenticate")).toBe('Bearer error="insufficient_scope", scope="echo:read"');
+    expect(r.headers.get("www-authenticate")).toBe('Bearer error="insufficient_scope", scope="echo:read", resource_metadata="https://cadence.example.test/.well-known/oauth-protected-resource/mcp"');
   });
 
   it("answers a Tool whose Scope is not Public, and not held, exactly as an unknown Tool", async () => {

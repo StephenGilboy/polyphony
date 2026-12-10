@@ -3,15 +3,20 @@
 // decision is a domain function's or Counterpoint's (D-24, D-30).
 //
 // For each request, in order (each refusal wins over every later step):
-//   1. classify it before any IO (domain/request.ts): 404, 400, 405, 403, 415, 413;
+//   1. classify it before any IO (domain/request.ts): 404, 400, 405, 403,
+//      415, 413; the route is /mcp, the protected resource metadata, or the
+//      metadata's CORS preflight (CAD-0003, D-290);
 //   2. the environment: production and anything unknown get 503 (no
 //      TokenAuthority until FER-0004), as does a configuration problem;
 //   3. on staging, the Access gate: a missing or bad Cf-Access-Jwt-Assertion,
 //      or certs that can't be fetched, get 403 with no detail;
+//   then the metadata (GET/HEAD) or its preflight is answered, and /mcp goes on:
 //   4. the claim keys (once per isolate): 503 while missing or mismatched;
 //   5. the body, read within MAX_REQUEST_BYTES (413), one JSON-RPC message;
 //      Mcp-Method / Mcp-Name headers that disagree with it get 400;
-//   6. the TokenAuthority: 401 with a Bearer challenge;
+//   6. the bearer token: none gets 401 naming the metadata and the Public
+//      Scopes; a malformed one, or one the TokenAuthority refuses, gets the
+//      one 401 invalid_token (CAD-0003);
 //   7. tools/call: Counterpoint's claims for the body's Tool name, before the
 //      SDK runs, so 403 insufficient_scope and the unknown-Tool error are
 //      HTTP answers and no Motif is contacted for either;
@@ -19,18 +24,23 @@
 //      fallback) with a fresh server per request that lists only the visible
 //      Tools; its tools/call signs the claims already computed and calls the
 //      Motif over its binding with (claims, tool, arguments) only.
+// Every answer carries nosniff; every answer but the metadata is no-store
+// (D-290, FU-462).
 import {
   type CallContext,
   type ScopeClaims,
   type ToolSpec,
+  publicScopes,
   signClaims,
 } from "@polyphony/counterpoint";
 import { Server, createMcpHandler } from "@modelcontextprotocol/server";
 import { type CadenceConfig, type ConfigProblem, type Parsed, parseConfig } from "../domain/config.ts";
-import { type Answer, HEADER_MISMATCH, INTERNAL, RPC, UNAUTHORIZED, callRefusal, plain } from "../domain/errors.ts";
+import { bearerToken } from "../domain/auth/bearer.ts";
+import { metadataUrl, protectedResourceMetadata } from "../domain/auth/metadata.ts";
+import { type Answer, HEADER_MISMATCH, INTERNAL, RPC, callRefusal, missingToken, plain, refusedToken } from "../domain/errors.ts";
 import { MAX_REQUEST_BYTES, MOTIF_TIMEOUT_MS } from "../domain/limits.ts";
 import { TOOLS_LIST_CACHE, mcpTools } from "../domain/listing.ts";
-import { classifyRequest } from "../domain/request.ts";
+import { METADATA_CORS, METADATA_PREFLIGHT, classifyRequest } from "../domain/request.ts";
 import { GENERIC_FAILURE, type McpCallResult, logDetail, mapMotifAnswer } from "../domain/result.ts";
 import { type RpcMessage, headersDisagree, parseRpc } from "../domain/rpc.ts";
 import { type FetchCerts, accessGate, fetchTeamCerts } from "./access_gate.ts";
@@ -62,6 +72,17 @@ function configFor(env: Record<string, unknown>): Parsed<CadenceConfig> {
 }
 
 const JSON_HEADERS = { "content-type": "application/json" };
+
+/** The metadata may be cached briefly by anyone; nothing else Cadence answers may be stored (D-290). */
+const METADATA_CACHE = "public, max-age=300";
+
+/** Every answer's security headers: never sniffed; never stored unless it is the metadata. */
+function withSecurityHeaders(response: Response, cacheable: boolean): Response {
+  const headers = new Headers(response.headers);
+  headers.set("x-content-type-options", "nosniff");
+  headers.set("cache-control", cacheable ? METADATA_CACHE : "no-store");
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+}
 
 function respond(answer: Answer, id: RpcMessage["id"]): Response {
   const body =
@@ -140,7 +161,7 @@ export function createCadence(options: CadenceOptions): Cadence {
     return mapped.result;
   }
 
-  async function serve(request: Request, env: Record<string, unknown>, log: RequestLog, started: number): Promise<{ response: Response; answer?: Answer }> {
+  async function serve(request: Request, env: Record<string, unknown>, log: RequestLog, started: number): Promise<{ response: Response; answer?: Answer; cacheable?: true }> {
     const refuse = (answer: Answer, id?: RpcMessage["id"]) => ({ response: respond(answer, id), answer });
     const environment = env.POLYPHONY_ENVIRONMENT;
     const classified = classifyRequest(
@@ -163,6 +184,21 @@ export function createCadence(options: CadenceOptions): Cadence {
       if (!g.ok) return refuse(plain(403, g.reason));
       access = g.identity;
     }
+    // The issuer is checked to be https://<host>/mcp, so this is always a URL.
+    const resourceMetadata = metadataUrl(config.value.issuer);
+    const scopes = publicScopes();
+    if (resourceMetadata === undefined || !scopes.ok) return refuse(plain(503, "config:metadata"));
+    if (classified.route === "metadata-preflight") {
+      log.outcome = "preflight";
+      return { response: new Response(null, { status: 204, headers: METADATA_PREFLIGHT }) };
+    }
+    if (classified.route === "metadata") {
+      const doc = protectedResourceMetadata({ resource: config.value.issuer, authorizationServer: config.value.authorizationServer, scopes: scopes.value });
+      if (doc === undefined) return refuse(plain(503, "config:metadata"));
+      log.outcome = "metadata";
+      const headers = { ...JSON_HEADERS, ...METADATA_CORS };
+      return { response: new Response(request.method === "HEAD" ? null : JSON.stringify(doc), { status: 200, headers }), cacheable: true };
+    }
     const keys = await keysFor(env, config.value);
     if (!keys.ok) return refuse(plain(503, keys.reason));
     const body = await readBody(request, MAX_REQUEST_BYTES);
@@ -176,8 +212,11 @@ export function createCadence(options: CadenceOptions): Cadence {
     if (message.toolName !== undefined) log.tool = loggedToolName(message.toolName);
     if (headersDisagree(message, request.headers.get("mcp-method"), request.headers.get("mcp-name"))) return refuse(HEADER_MISMATCH, message.id);
     if (options.authority === undefined) return refuse(plain(503, "no_authority"));
+    const bearer = bearerToken(request.headers.get("authorization"));
+    if (bearer.kind === "absent") return refuse(missingToken(resourceMetadata, scopes.value));
+    if (bearer.kind === "malformed") return refuse(refusedToken(resourceMetadata));
     const who = await options.authority.authenticate(request, { access });
-    if (!who.ok) return refuse(UNAUTHORIZED);
+    if (!who.ok) return refuse(refusedToken(resourceMetadata));
 
     const motifs = await motifsFor(env, started);
     const ctx: CallContext = { issuer: config.value.issuer, subject: who.subject, grant: who.grant, token_scopes: who.scopes, request: log.request_id };
@@ -190,7 +229,7 @@ export function createCadence(options: CadenceOptions): Cadence {
     } else if (message.method === "tools/call" && message.toolName !== undefined) {
       const claims = motifs.bound.claimsForCall(ctx, message.toolName, now);
       if (!claims.ok) {
-        const answer = callRefusal(claims.error);
+        const answer = callRefusal(claims.error, resourceMetadata);
         return refuse(answer === INTERNAL ? { ...INTERNAL, reason: `claims:${claims.error.type}` } : answer, message.id);
       }
       log.motif = claims.value.audience;
@@ -226,9 +265,11 @@ export function createCadence(options: CadenceOptions): Cadence {
       const started = Date.now();
       const log = newRequestLog(crypto.randomUUID());
       let response: Response;
+      let cacheable = false;
       try {
         const r = await serve(request, env, log, started);
         response = r.response;
+        cacheable = r.cacheable === true;
         if (r.answer !== undefined) {
           log.outcome = "refused";
           log.reason = r.answer.reason;
@@ -242,7 +283,7 @@ export function createCadence(options: CadenceOptions): Cadence {
       log.status = response.status;
       log.duration_ms = Date.now() - started;
       writeLog(log);
-      return response;
+      return withSecurityHeaders(response, cacheable);
     },
   };
 }

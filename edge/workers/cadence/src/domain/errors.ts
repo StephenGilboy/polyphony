@@ -3,6 +3,7 @@
 // answer to HTTP and JSON-RPC, and every client-facing text is fixed, so no
 // answer echoes input or tells two refusals apart that D-196 makes one.
 import type { CounterpointError } from "@polyphony/counterpoint";
+import { insufficientScopeChallenge, missingTokenChallenge, refusedTokenChallenge } from "./auth/challenge.ts";
 
 /** An HTTP answer Cadence gives itself, with a JSON-RPC error body when the request had an id. */
 export type Answer = {
@@ -36,23 +37,38 @@ export function plain(status: number, reason: string, headers: Readonly<Record<s
   return { status, headers, rpcError: null, reason };
 }
 
-/** The bearer challenge for a missing or refused token. CAD-0003 adds resource_metadata when it serves the metadata. */
-export const UNAUTHORIZED: Answer = plain(401, "unauthorized", { "www-authenticate": "Bearer" });
+/**
+ * The 401 for a request that presented no token: where the metadata is and
+ * the Scopes basic use needs, with no error code (RFC 6750 §3.1, CAD-0003).
+ */
+export function missingToken(metadataUrl: string, scopes: readonly string[]): Answer {
+  return plain(401, "no_token", { "www-authenticate": missingTokenChallenge(metadataUrl, scopes) });
+}
+
+/**
+ * The 401 for a token that was refused, whatever the reason (malformed,
+ * never valid, expired, revoked, another resource's): one answer, so none
+ * of those can be told apart (CAD-0003). The log's reason is the same word.
+ */
+export function refusedToken(metadataUrl: string): Answer {
+  return plain(401, "invalid_token", { "www-authenticate": refusedTokenChallenge(metadataUrl) });
+}
 
 /**
  * Counterpoint's refusal of a Tool call (claimsForCall) as Cadence's answer:
  * - ScopeNotGranted (a Public Scope the token lacks): 403 with
- *   `WWW-Authenticate: Bearer error="insufficient_scope", scope="<scope>"`,
- *   the Scope being Counterpoint's own canonical name;
+ *   `WWW-Authenticate: Bearer error="insufficient_scope", scope="<scope>",
+ *   resource_metadata="<url>"`, the Scope being Counterpoint's own
+ *   canonical name (CAD-0003 adds the metadata URL);
  * - UnknownTool, a Tool name that can't be one, or a Motif no binding has:
  *   the one unknown-Tool error, never naming the Tool;
  * - anything else (a malformed call context) is internal.
  */
-export function callRefusal(error: CounterpointError): Answer {
+export function callRefusal(error: CounterpointError, metadataUrl: string): Answer {
   if (error.type === "ScopeNotGranted" && typeof error.detail === "string" && /^[a-z][a-z0-9_]*:[a-z][a-z0-9_]*$/.test(error.detail)) {
     return {
       status: 403,
-      headers: { "www-authenticate": `Bearer error="insufficient_scope", scope="${error.detail}"` },
+      headers: { "www-authenticate": insufficientScopeChallenge(metadataUrl, error.detail) },
       rpcError: { code: RPC.invalidRequest, message: "insufficient_scope" },
       reason: "insufficient_scope",
     };

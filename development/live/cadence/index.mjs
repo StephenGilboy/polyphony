@@ -1,11 +1,13 @@
 // Cadence's request gates on staging, replayed over the network through
 // Access with CI's pair (B2, B19; CAD-0002, D-44): the smoke (an MCP
-// initialize reaches Cadence and gets its own 401 Bearer challenge, since no
-// Polyphony token exists before Fermata, FU-460), then each refusal in the
-// order of edge/workers/cadence/src/domain/request.ts: path, method, a token
-// in the query, a foreign Origin, the content type, the size (declared and
-// streamed), then bad bearers and a forged assertion (401 or 403, never a
-// Tool), and no oracle between no token and a garbage one.
+// initialize reaches Cadence and gets its own 401 Bearer challenge naming
+// the protected resource metadata, since no Polyphony token exists before
+// Fermata, FU-460), the metadata itself (CAD-0003, D-290), then each refusal
+// in the order of edge/workers/cadence/src/domain/request.ts: path, method,
+// a token in the query, a foreign Origin, the content type, the size
+// (declared and streamed), then bad bearers and a forged assertion (401 or
+// 403, never a Tool), no oracle between a garbage token and a forged one,
+// and the security headers on every answer.
 // The suite holds no Polyphony token: every bearer here is made up.
 import { refusedBy, workerReason } from "../lib/http.mjs";
 
@@ -19,6 +21,8 @@ const FORGED_JWT = "eyJhbGciOiJFUzI1NiIsInR5cCI6IkpXVCJ9.eyJhdWQiOiJ4In0.forged"
 // Cadence's protocol bound, read where it is defined (no number copied), and
 // loaded only when a size scenario runs.
 const maxRequestBytes = async () => (await import("../../../edge/workers/cadence/src/domain/limits.ts")).MAX_REQUEST_BYTES;
+// The metadata's path, read where Cadence defines it.
+const metadataPath = async () => (await import("../../../edge/workers/cadence/src/domain/auth/metadata.ts")).METADATA_PATH;
 
 const post = (ctx, { path = "/mcp", headers = {}, body = INITIALIZE } = {}) => ctx.http.request(ctx.url(path), { method: "POST", headers: { ...JSON_TYPE, ...headers }, body, withAccess: true });
 const shape = (res) => `${res.status}${refusedBy(res) === "worker" ? ` (${workerReason(res)})` : refusedBy(res) === "access" ? " from Access" : ""}`;
@@ -34,15 +38,35 @@ function expect(checks) {
 const scenario = (name, title, run) => ({ id: `cadence.${name}`, title, boundary: "B2", environments: ["staging"], needs: ["access"], run });
 
 export const scenarios = [
-  scenario("smoke", "Given staging, when an MCP client sends initialize through Access with CI's pair, then Cadence itself answers 401 with a Bearer challenge", async (ctx) => {
+  scenario("smoke", "Given staging, when an MCP client sends initialize through Access with CI's pair and no token, then Cadence itself answers 401 with a Bearer challenge naming its protected resource metadata", async (ctx) => {
     const res = await post(ctx);
-    const challenge = /^Bearer\b/.test(res.header("www-authenticate") ?? "");
-    const ok = cadenceRefused(res, 401, "unauthorized") && challenge;
-    return { ok, detail: ok ? "401 (unauthorized) with a Bearer challenge in WWW-Authenticate" : `answered ${shape(res)}${challenge ? "" : ", no Bearer challenge in WWW-Authenticate"}` };
+    const header = res.header("www-authenticate") ?? "";
+    const challenge = /^Bearer\b/.test(header);
+    const names = header.includes(`resource_metadata="${ctx.url(await metadataPath())}"`) && !header.includes("error=");
+    const ok = cadenceRefused(res, 401, "no_token") && challenge && names;
+    return { ok, detail: ok ? "401 (no_token) with a Bearer challenge naming the metadata" : `answered ${shape(res)}${challenge ? "" : ", no Bearer challenge in WWW-Authenticate"}${names ? "" : ", the challenge doesn't name this host's metadata (or carries an error code)"}` };
   }),
-  scenario("path-variants", "Given staging, when a request names /mcpx or /mcp/x, then Cadence answers 404 (only /mcp exactly is served)", async (ctx) => {
+  scenario("metadata", "Given staging, when a client GETs the protected resource metadata, then it names this host's /mcp as the resource and this host's Fermata as the only authorization server, with no offline_access", async (ctx) => {
+    const res = await ctx.http.request(ctx.url(await metadataPath()), { withAccess: true });
+    let doc;
+    try {
+      doc = JSON.parse(res.body);
+    } catch {
+      doc = undefined;
+    }
+    const checks = [
+      { ok: res.status === 200, detail: `status ${shape(res)}` },
+      { ok: doc?.resource === ctx.url("/mcp"), detail: "resource is this host's /mcp, byte for byte" },
+      { ok: Array.isArray(doc?.authorization_servers) && doc.authorization_servers.length === 1 && doc.authorization_servers[0] === ctx.url("/oauth"), detail: "one authorization server, this host's /oauth" },
+      { ok: Array.isArray(doc?.scopes_supported) && doc.scopes_supported.length > 0 && doc.scopes_supported.every((s) => typeof s === "string" && /^[a-z][a-z0-9_]*:[a-z][a-z0-9_]*$/.test(s)), detail: "scopes_supported holds only Scope names (no offline_access)" },
+      { ok: JSON.stringify(doc?.bearer_methods_supported) === '["header"]', detail: "bearer_methods_supported is header only" },
+    ];
+    return expect(checks);
+  }),
+  scenario("path-variants", "Given staging, when a request names /mcpx, /mcp/x or a variant of the metadata's path, then Cadence answers 404 (only /mcp and the metadata path exactly are served)", async (ctx) => {
     const checks = [];
-    for (const path of ["/mcpx", "/mcp/x"]) {
+    const meta = await metadataPath();
+    for (const path of ["/mcpx", "/mcp/x", `${meta}x`, `${meta}/`]) {
       const res = await ctx.http.request(ctx.url(path), { withAccess: true });
       checks.push({ ok: cadenceRefused(res, 404, "not_found"), detail: `${path}: ${shape(res)}` });
     }
@@ -100,10 +124,22 @@ export const scenarios = [
     }
     return expect(checks);
   }),
-  scenario("no-oracle", "Given staging, when one request has no token and another a garbage token, then both get the same status, body and challenge", async (ctx) => {
-    const none = await post(ctx, { body: TOOLS_LIST });
+  scenario("no-oracle", "Given staging, when one request has a garbage token and another a forged JWT, then both get the same 401 invalid_token status, body and challenge", async (ctx) => {
     const garbage = await post(ctx, { headers: { authorization: GARBAGE_BEARER }, body: TOOLS_LIST });
-    const same = none.status === garbage.status && none.body === garbage.body && none.header("www-authenticate") === garbage.header("www-authenticate");
-    return { ok: same && none.status === 401, detail: same ? `both ${shape(none)}` : `no token: ${shape(none)}; garbage token: ${shape(garbage)}; they differ` };
+    const forged = await post(ctx, { headers: { authorization: `Bearer ${FORGED_JWT}` }, body: TOOLS_LIST });
+    const same = garbage.status === forged.status && garbage.body === forged.body && garbage.header("www-authenticate") === forged.header("www-authenticate");
+    const invalid = /error="invalid_token"/.test(garbage.header("www-authenticate") ?? "");
+    return { ok: same && invalid && garbage.status === 401, detail: same ? `both ${shape(garbage)}${invalid ? "" : ", without invalid_token"}` : `garbage token: ${shape(garbage)}; forged JWT: ${shape(forged)}; they differ` };
+  }),
+  scenario("headers", "Given staging, when Cadence answers /mcp or the metadata, then every answer is nosniff, /mcp's is never stored and the metadata's is public for a short time", async (ctx) => {
+    const refused = await post(ctx, { body: TOOLS_LIST });
+    const meta = await ctx.http.request(ctx.url(await metadataPath()), { withAccess: true });
+    const checks = [
+      { ok: refused.header("x-content-type-options") === "nosniff", detail: "/mcp: nosniff" },
+      { ok: refused.header("cache-control") === "no-store", detail: "/mcp: no-store" },
+      { ok: meta.header("x-content-type-options") === "nosniff", detail: "metadata: nosniff" },
+      { ok: /^public, max-age=\d+$/.test(meta.header("cache-control") ?? ""), detail: "metadata: public, max-age" },
+    ];
+    return expect(checks);
   }),
 ];

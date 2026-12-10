@@ -11,7 +11,7 @@ import { mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { cloudflareTest } from "@cloudflare/vitest-plugin";
 import { TEST_ACCESS_AUD, TEST_ACCESS_TEAM } from "@polyphony/testkit/access";
-import { TEST_ISSUER, TEST_KEY } from "@polyphony/testkit/claims";
+import { TEST_AUTHORIZATION_SERVER, TEST_ISSUER, TEST_KEY } from "@polyphony/testkit/claims";
 import { defineConfig } from "vitest/config";
 import { dryRunBundle } from "../../../development/scripts/edge/bundle.mjs";
 
@@ -60,6 +60,7 @@ function workers(name: string, environment: "staging" | "production" | undefined
   const wrangler = environment === undefined ? { configPath: "./wrangler.jsonc" } : { configPath: "./wrangler.jsonc", environment };
   const bindings = {
     CADENCE_ISSUER: TEST_ISSUER,
+    CADENCE_AUTHORIZATION_SERVER: TEST_AUTHORIZATION_SERVER,
     CADENCE_VERIFYING_KEYS: keys,
     CADENCE_SIGNING_KEY: signingKey,
     ...(env === "staging" ? { ACCESS_TEAM_DOMAIN: TEST_ACCESS_TEAM, ACCESS_AUD: TEST_ACCESS_AUD } : {}),
@@ -89,7 +90,7 @@ buildEcho();
 export default defineConfig({
   test: {
     projects: [
-      workers("staging", "staging", ["test/*.test.ts"]),
+      workers("staging", "staging", ["test/*.test.ts", "test/auth/*.test.ts"]),
       workers("local", undefined, ["test/env/local.test.ts"]),
       workers("production", "production", ["test/env/production.test.ts"]),
       // The bundle check builds with wrangler in beforeAll, which took over the

@@ -111,6 +111,8 @@ Cadence's rules for one Tool call (D-31). Pure functions in Counterpoint (D-24);
 | **Manifest digest** | `ManifestDigest`, `Sha256Digest` | SHA-256 of a Tool manifest's canonical JSON (keys sorted, no whitespace). It shows a changed definition, not a changed implementation behind the same definition. |
 | **Routable** | `routable`, `visible_tools_available` | Takes calls: Online or Degraded. Health only ever takes Tools away from what a Scope set already sees. |
 | **Call check** | `BoundMotifs::check_call` | The one ordered check for a call (D-60): Lockdown, unknown Tool, Scope, then availability (`RegistryUnavailable`, `MotifUnavailable`), then the claims. |
+| **Protected resource metadata** | `protectedResourceMetadata`, `METADATA_PATH` | The public JSON document at `/.well-known/oauth-protected-resource/mcp` that tells an MCP client with only the MCP URL where to get a token: the resource (Cadence's MCP URL), this environment's Fermata as its one authorization server, the Public Scopes and header-only bearer tokens (RFC 9728, D-290). |
+| **Bearer challenge** | `missingTokenChallenge`, `refusedTokenChallenge`, `insufficientScopeChallenge` | The `WWW-Authenticate` header on Cadence's 401 and 403: with no token, where the metadata is and which Scopes to ask for; with a refused token, one `invalid_token` whatever the reason; with a missing Public Scope, `insufficient_scope` naming it (D-290). |
 
 ## Profile
 
