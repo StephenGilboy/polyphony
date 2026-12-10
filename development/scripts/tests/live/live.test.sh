@@ -173,6 +173,7 @@ security_given_a_loopback_proxy_when_the_real_node_runs_the_suite_then_every_tun
     "$REAL_NODE" "$HERE/stub/connect-recorder.mjs" "$SCRATCH/recorded.raw" "$SCRATCH/port" &
     local rec=$!
     for _ in $(seq 50); do [[ -s "$SCRATCH/port" ]] && break; sleep 0.1; done
+    [[ -s "$SCRATCH/port" ]] || { kill "$rec" 2>/dev/null; fail "the stand-in proxy never started listening"; }
     port="$(cat "$SCRATCH/port")"
     : >"$SCRATCH/ca.pem"
     when "the hook runs the real node, not a stand-in, against the fake staging host"
@@ -181,6 +182,7 @@ security_given_a_loopback_proxy_when_the_real_node_runs_the_suite_then_every_tun
     wait "$rec" 2>/dev/null || true
     then_ "fetch tunnelled through the proxy, every CONNECT is to staging.example.test:443, the proxy saw no part of the pair, and the run failed without printing it"
     ((rc != 0)) || { show "$out"; fail "the run passed with no staging behind the proxy"; }
+    [[ -f "$SCRATCH/recorded.raw" ]] || { show "$out"; fail "the stand-in proxy recorded nothing (is loopback up?)"; }
     tr -d '\r' <"$SCRATCH/recorded.raw" >"$SCRATCH/recorded.txt"
     grep -q '^CONNECT ' "$SCRATCH/recorded.txt" || { show "$out"; fail "nothing went through the proxy"; }
     if grep -vqx 'CONNECT staging.example.test:443 HTTP/1.1' < <(grep -E '^CONNECT ' "$SCRATCH/recorded.txt"); then show "$(grep '^CONNECT ' "$SCRATCH/recorded.txt")"; fail "a tunnel went elsewhere"; fi

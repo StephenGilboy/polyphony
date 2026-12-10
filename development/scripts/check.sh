@@ -689,6 +689,9 @@ step_suites() {
     timeout="${GATE_UNIT_TIMEOUT:-1200}"
     lanes_posint GATE_UNIT_TIMEOUT "$timeout" || return 1
     suites_part_ok || return 1
+    # Suites start loopback stand-ins (the live hook's proxy recorder,
+    # workerd); CI runs them in a fresh `unshare -rn` (INFRA-0008).
+    loopback_up
     # The part is this run's alone: the units (gate-test scenarios run
     # check.sh's suites step on fixtures) must never inherit it.
     local part="${GATE_SUITES_PART:-}"

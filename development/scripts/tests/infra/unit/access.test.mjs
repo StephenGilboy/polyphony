@@ -70,13 +70,14 @@ test("security: given another application whose reusable policy admits the stagi
 test("security: given another application that includes a staging token id, or attaches our token policy, the drift check fails naming it", () => {
   for (const pol of [
     { id: "p9", name: "theirs", decision: "non_identity", include: [rule({ service_token: ID.owner })] },
+    { id: "p10", name: "theirs-too", decision: "non_identity", include: [rule({ service_token: ID.agent })] },
     { id: "pol-tokens", name: "polyphony-accesstokens-staging", decision: "non_identity", include: [] },
   ]) {
     const f = facts();
     f.applications.push(other([pol]));
     const { findings } = run(f);
     assert.equal(findings.length, 1, findings.join("\n"));
-    assert.match(findings[0], /someone-else.*polyphony-owner-staging|someone-else.*staging token/);
+    assert.match(findings[0], pol.id === "p10" ? /someone-else.*polyphony-agent-staging/ : /someone-else.*polyphony-owner-staging|someone-else.*staging token/);
   }
 });
 

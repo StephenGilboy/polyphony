@@ -22,7 +22,7 @@ Agents should test against staging the way CI does, without CI's secret leaving 
 
 ## Deviations from the approved plan
 - The threat-model row is B22, not B21, so it doesn't collide with INFRA-0007's planned B21.
-- `deploy.test.sh`, `development/review/abuse-cases.md` and `development/self-hosting.md` (the new root variable, which the self-hosting check requires) were added to the story's paths.
+- `deploy.test.sh`, `development/review/abuse-cases.md`, `development/self-hosting.md` (the new root variable, which the self-hosting check requires) and `development/scripts/check.sh` (the suites step brings loopback up, review round 1) were added to the story's paths.
 
 - FU-543: `bootstrap.test.mjs`'s token-roll test now fixes the clock and asserts the exact `expires_on`; it failed in #92's plan CI when the call crossed a second boundary. Story paths gain that file.
 - Review round 2's build notes: wording aligned with step 6, the CA bundle trusted like the session (B22), the README says to unset a non-loopback `HTTPS_PROXY` on your own terminal.
@@ -55,3 +55,8 @@ BLOCKING:
 1. **CI is red on this PR's own new scenario** (`suites (1)`, `live: 11 passed, 1 failed`): `development/scripts/tests/live/live.test.sh:170-189`, `security_given_a_loopback_proxy_when_the_real_node_runs_the_suite_...`, fails at line 184 (`recorded.raw: No such file or directory`). Cause, reproduced here: the suites jobs run `unshare -rn check.sh --only edge-wasm --only suites`, and only `step_edge_test` calls `loopback_up`, so loopback is down; the recorder binds, but node's `CONNECT` never arrives. `unshare -rn bash live.test.sh` fails the same way; with loopback up it passes. Fix: make the scenario work with loopback down (bring loopback up first in that scenario, as `check.sh`'s `loopback_up` does, or have the suites step call `loopback_up`, widening paths if `check.sh` is touched), and `show "$out"` and fail plainly when `recorded.raw` is missing. Then get CI green. Don't skip or weaken the scenario.
 
 Non-blocking: no unit test names the agents' id in "another application admits our tokens" (the code covers it through `names.tokens`); a one-line case would pin it. Under `unshare -rn` with loopback down, `given_the_unit_checks_when_they_run_then_they_pass` also failed here, though not in CI; worth checking with the fix.
+
+### Round 1 answers (2026-12-10)
+1. The suites step now calls `loopback_up` (`development/scripts/check.sh`, added to the story's paths), as the edge-test step already does: CI's suites jobs run in a fresh `unshare -rn`, where loopback is down and node's `CONNECT` never reached the stand-in proxy. The scenario is unchanged in what it asserts; it now fails plainly, showing the run's output, when the recorder never listened or recorded nothing. Verified: with loopback down the scenario fails with that message (and the unit checks flake, as the reviewer saw); through the suites step under `unshare -rn` all 12 pass, and every suites part passes under `unshare -rn`.
+- Non-blocking: `access.test.mjs` now has another application admitting the agents' token by id, and the finding must name `polyphony-agent-staging`.
+- Local suites now run under `unshare -rn`, as CI does.
