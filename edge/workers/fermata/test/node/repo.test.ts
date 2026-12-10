@@ -31,9 +31,56 @@ describe("the environments conventions", () => {
     expect(rules.checkWorker("fermata", read.value).findings).toEqual([]);
   });
 
-  it("Fermata is held from every deploy until its config handover (FU-440)", () => {
-    const held = JSON.parse(readFileSync(join(repo, "development", "scripts", "deploy", "held.json"), "utf8")) as { workers: string[] };
+  it("Fermata is held from every deploy, with its storage prepared on staging, until its release PR (FU-440, FU-470, D-256)", () => {
+    const held = JSON.parse(readFileSync(join(repo, "development", "scripts", "deploy", "held.json"), "utf8")) as { workers: string[]; prepare_storage?: string[] };
     expect(held.workers).toContain("fermata");
+    expect(held.prepare_storage).toEqual(["fermata"]);
+  });
+
+  it("asks for global_fetch_strictly_public in every environment (CIMD needs it; the library only warns without it)", () => {
+    const read = jsonc.readJsonc(readFileSync(join(worker, "wrangler.jsonc"), "utf8"));
+    if (!read.ok) throw new Error("wrangler.jsonc doesn't parse");
+    const c = read.value as { compatibility_flags?: string[]; env?: Record<string, { compatibility_flags?: string[] }> };
+    expect(c.compatibility_flags).toContain("global_fetch_strictly_public");
+    for (const e of ["staging", "production"]) expect(c.env?.[e]?.compatibility_flags ?? c.compatibility_flags, e).toContain("global_fetch_strictly_public");
+  });
+
+  it("adds migration 0003, the one-end-entry-per-Grant index (D-255)", () => {
+    const sql = readFileSync(join(worker, "migrations", "0003_audit_one_end.sql"), "utf8");
+    expect(sql).toMatch(/CREATE UNIQUE INDEX IF NOT EXISTS audit_log_one_end ON audit_log \(grant_id\) WHERE event IN \('revoked', 'expired'\)/);
+  });
+});
+
+describe("security: the TokenAuthority entrypoint (security line 7)", () => {
+  const workersDir = join(repo, "edge", "workers");
+  type Svc = { binding?: string; service?: string; entrypoint?: string };
+  const services = (c: { services?: Svc[]; env?: Record<string, { services?: Svc[] }> }): Svc[] => [...(c.services ?? []), ...Object.values(c.env ?? {}).flatMap((e) => e.services ?? [])];
+
+  it("given every Worker's wrangler.jsonc, then none but Cadence's binds Fermata or its TokenAuthority entrypoint", () => {
+    const dirs = readdirSync(workersDir).filter((d) => statSync(join(workersDir, d)).isDirectory());
+    expect(dirs.length).toBeGreaterThan(1);
+    for (const d of dirs) {
+      const read = jsonc.readJsonc(readFileSync(join(workersDir, d, "wrangler.jsonc"), "utf8"));
+      if (!read.ok) throw new Error(`${d}: wrangler.jsonc doesn't parse`);
+      for (const s of services(read.value as never)) {
+        const reachesFermata = (s.service ?? "").startsWith("polyphony-fermata-") || s.entrypoint === "TokenAuthority";
+        if (reachesFermata) expect(d, `${d} binds ${s.service}`).toBe("cadence");
+      }
+    }
+  });
+
+  it("given Fermata's default export, then it is a plain fetch handler with no RPC method", () => {
+    const index = text(join(worker, "src", "index.ts"));
+    expect(index).toMatch(/export \{ TokenAuthority \}/);
+    expect(index).not.toMatch(/validateToken|recordLastUsed/);
+    const authority = text(join(worker, "src", "shell", "oauth", "authority.ts"));
+    expect(authority).toMatch(/export class TokenAuthority extends WorkerEntrypoint/);
+  });
+
+  it("given the shell's sign-in seam, then production's module refuses every authorization and imports nothing from the testkit", () => {
+    const seam = text(join(worker, "src", "shell", "oauth", "sign_in", "index.ts"));
+    expect(seam).toMatch(/TODO\(FER-0003\)/);
+    for (const f of sources) expect(text(f), f).not.toMatch(/testkit/);
   });
 });
 

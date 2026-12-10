@@ -4,6 +4,8 @@
 # staging application's audience tag, the access_team_domain and access_aud
 # outputs. Writes them, checked, to <out-file> (0600, never printed) for
 # cli.mjs, which masks them and hands them to the guard for staging only.
+# With <storage-out-file>, also staging's storage ids by component, from the
+# storage output, for the guard's id placeholders (FER-0004, FU-450).
 # Run by staging.sh as `deploy_root staging staging access-facts.sh <file>`.
 # Environment: TF_VAR_state_passphrase, AWS_ACCESS_KEY_ID,
 # AWS_SECRET_ACCESS_KEY, AWS_ENDPOINT_URL_S3.
@@ -20,7 +22,8 @@ source "$INFRA_LIB/common.sh"
 source "$INFRA_LIB/tofu-env.sh"
 
 out="${1:-}"
-[[ -n "$out" && $# -eq 1 ]] || { echo "usage: access-facts.sh <out-file>" >&2; exit 2; }
+storage_out="${2:-}"
+[[ -n "$out" && $# -ge 1 && $# -le 2 ]] || { echo "usage: access-facts.sh <out-file> [<storage-out-file>]" >&2; exit 2; }
 missing=()
 for v in TF_VAR_state_passphrase AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_ENDPOINT_URL_S3; do [[ -n "${!v:-}" ]] || missing+=("$v"); done
 ((${#missing[@]} == 0)) || { echo "access-facts: refusing to run: ${missing[*]} not set" >&2; exit 1; }
@@ -31,7 +34,7 @@ infra_init staging "$w" || exit 1
 
 # Outputs go straight from tofu to the reader, which keeps only the two facts.
 set +e
-"$INFRA_TOFU" -chdir=infra/roots/staging output -json -no-color 2>"$w/output.err" | node "$REPO/development/scripts/deploy/lib/access-facts.mjs" "$out"
+"$INFRA_TOFU" -chdir=infra/roots/staging output -json -no-color 2>"$w/output.err" | node "$REPO/development/scripts/deploy/lib/access-facts.mjs" "$out" ${storage_out:+"$storage_out"}
 rcs=("${PIPESTATUS[@]}")
 set -e
 if ((rcs[0] != 0)); then

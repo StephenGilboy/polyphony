@@ -1061,6 +1061,13 @@ JS
     then_ "comments and trailing commas read; duplicates, a BOM, trailing text and non-JSON values are refused"
 }
 
+given_fermata_s_placeholders_when_the_deploy_fills_them_then_ids_issuer_owner_and_lifetimes_are_filled_or_refused() {
+    given "a Fermata config with its issuer, Owner, lifetimes and storage id placeholders (FER-0004)"
+    when "the node unit tests run the conventions, the fill and the guard over it"
+    (cd "$ROOT" && node --test development/scripts/tests/environments/unit/*.test.mjs >"$SCRATCH/unit.log" 2>&1) || { sed 's/^/      | /' "$SCRATCH/unit.log" | grep -E 'not ok|Error|assert' | head -40; fail "unit tests failed"; }
+    then_ "each is filled from the deploy's own facts, or refused naming the placeholder"
+}
+
 # ---------------------------------------------------------------------------
 
 scenarios=(
@@ -1100,6 +1107,7 @@ scenarios=(
     given_the_entry_script_when_it_runs_then_it_exits_0_on_pass_and_1_on_fail
     given_the_real_edge_workers_tree_when_the_gate_runs_then_it_passes
     given_jsonc_text_when_the_reader_reads_it_then_it_accepts_only_comments_and_trailing_commas
+    given_fermata_s_placeholders_when_the_deploy_fills_them_then_ids_issuer_owner_and_lifetimes_are_filled_or_refused
 )
 (($# > 0)) && scenarios=("$@")
 

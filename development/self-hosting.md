@@ -25,6 +25,7 @@ The hosts and the Owner's identity (built: INFRA-0003). Committed routes hold `{
 | `POLYPHONY_LICENCE_REQUEST_POINTER` | where to ask you for a commercial licence (D-103) | variable in `staging`, `production` |
 | `POLYPHONY_OWNER_EMAIL` | your email (D-06), stored by the bootstrap in its normalised form (D-197) | secret in `staging`, `production` |
 | `POLYPHONY_ACCESS_OWNER_IDENTITY` | the identity staging's Access policy lets in | secret in `staging`, `production` |
+| `POLYPHONY_FERMATA_LIFETIMES` | Fermata's lifetimes in seconds (D-240), a JSON object with exactly `sign_in_link`, `access_token`, `grant_visitor` and `grant_owner` (OQ-03's working values: `{"sign_in_link":900,"access_token":3600,"grant_visitor":2592000,"grant_owner":2592000}`). The deploy checks its shape and requires it only when a Worker it deploys or prepares uses `{{fermata-lifetimes}}`; Fermata's startup judges the values. Set it in your bootstrap config's `variables.staging` now, and in `variables.production` when Fermata reaches production (CAD-0005, FU-476) | variable in `staging` (and `production` with CAD-0005) |
 
 OpenTofu takes its hosts from the same variables: `infra-plan.sh` sets `TF_VAR_host` (and staging's `TF_VAR_production_host`) from `POLYPHONY_<ENV>_HOST` and refuses a `TF_VAR_host` set any other way (PLAT-0006). No `terraform.tfvars` names a host.
 
@@ -83,6 +84,7 @@ Worker secrets the deploy makes itself and never shows, per Worker, from `develo
 
 - **Claim signing keys** (D-04): an Ed25519 pair per environment, the private key to Cadence and the public key to each Motif (comes with CAD-0002).
 - **The Subject pepper** (D-11, D-206): not made by the deploy. The bootstrap makes it once per environment (`POLYPHONY_SUBJECT_PEPPER`, above), and the deploy puts it into Fermata's Worker secret through the `subject-pepper` kind (comes with FER-0001, FU-367). A manifest row that would make a Subject pepper is refused.
+- **The Owner's email for Fermata** (FER-0004): not made either. The deploy puts `POLYPHONY_OWNER_EMAIL` (above, already checked against the pepper and your SubjectId) into Fermata's `OWNER_EMAIL` through the `owner-email` kind.
 - **The backup-code pepper** (D-142): a second random pepper for the Owner's backup codes, made by the deploy (comes with FER-0007).
 - **Staging's Owner TOTP secret and backup codes**: derived from staging's state passphrase, never stored (D-170). Production's are the bootstrap's (above).
 

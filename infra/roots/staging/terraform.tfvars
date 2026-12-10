@@ -1,7 +1,7 @@
 environment = "staging"
 storage = {
   tonic   = { kv = true }
-  fermata = { d1 = true }
+  fermata = { d1 = true, kv = true }
 }
 
 # Access service tokens (INFRA-0005). Edited by
