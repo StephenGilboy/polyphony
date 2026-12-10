@@ -6,7 +6,7 @@ import { env } from "cloudflare:workers";
 import { TEST_ACCESS_AUD, TEST_ACCESS_CLIENT_ID, TEST_ACCESS_TEAM, accessAssertion, accessTestKey, serviceTokenClaims } from "@polyphony/testkit/access";
 import { beforeEach, describe, expect, it } from "vitest";
 import { type CaptureEnv, createCapture } from "../../src/index.ts";
-import { MAX_TAKE_BODY_BYTES, RETENTION_MS } from "../../src/domain/limits.ts";
+import { CERTS_REFETCH_MS, MAX_TAKE_BODY_BYTES, RETENTION_MS } from "../../src/domain/limits.ts";
 import { TAKE_PATH } from "../../src/domain/reader.ts";
 import { type CaptureStoreNamespace, captureStore } from "../../src/shell/store.ts";
 import { HOST, SIGN_IN } from "../fixtures/mail.ts";
@@ -121,5 +121,53 @@ describe("security: given a malformed take request", () => {
     const res = await capture().fetch(new Request(`https://${HOST}${TAKE_PATH}`), readerEnv);
     expect(res.status).toBe(405);
     expect(await res.text()).not.toContain(HOST);
+  });
+});
+
+describe("security: given the team rotates its key (the certs refetch)", () => {
+  // A fetchCerts that counts its calls and serves the old set until told to rotate.
+  function rotatingCerts(before: string, after: string) {
+    const calls: string[] = [];
+    let rotatedNow = false;
+    return {
+      calls,
+      rotate: () => {
+        rotatedNow = true;
+      },
+      fetchCerts: async (team: string) => {
+        calls.push(team);
+        return rotatedNow ? after : before;
+      },
+    };
+  }
+
+  it("when two assertions from the new key arrive within the interval, then they are refused and the certs are fetched once", async () => {
+    const rotated = await accessTestKey("testkit-access-rotated");
+    const certs = rotatingCerts(key.jwksJson, rotated.jwksJson);
+    const t0 = Date.now();
+    const worker = createCapture({ fetchCerts: certs.fetchCerts, now: () => t0 });
+    const assertion = async () => accessAssertion(rotated, serviceTokenClaims(nowS()));
+    await expectForbidden(await worker.fetch(take(await assertion()), readerEnv));
+    await expectForbidden(await worker.fetch(take(await assertion()), readerEnv));
+    expect(certs.calls).toEqual([TEST_ACCESS_TEAM]);
+  });
+
+  it("when the interval has passed and the team serves the new set, then CI's assertion from the new key is read", async () => {
+    const rotated = await accessTestKey("testkit-access-rotated");
+    const certs = rotatingCerts(key.jwksJson, rotated.jwksJson);
+    const t0 = Date.now();
+    let clock = t0;
+    const worker = createCapture({ fetchCerts: certs.fetchCerts, now: () => clock });
+    const assertion = async () => accessAssertion(rotated, serviceTokenClaims(nowS()));
+    await expectForbidden(await worker.fetch(take(await assertion()), readerEnv));
+    certs.rotate();
+    clock = t0 + CERTS_REFETCH_MS - 1;
+    await expectForbidden(await worker.fetch(take(await assertion(), { since: t0 - 60_000 }), readerEnv));
+    expect(certs.calls).toHaveLength(1);
+    clock = t0 + CERTS_REFETCH_MS;
+    const res = await worker.fetch(take(await assertion(), { since: t0 - 60_000 }), readerEnv);
+    expect(res.status).toBe(200);
+    expect(certs.calls).toHaveLength(2);
+    expect(((await res.json()) as { messages: { links: string[] }[] }).messages.flatMap((m) => m.links)).toEqual([SIGN_IN]);
   });
 });

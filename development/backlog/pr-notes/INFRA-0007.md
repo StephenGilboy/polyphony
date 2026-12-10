@@ -97,6 +97,7 @@ The capture store is a new trust boundary that must never exist on production. P
   - Malformed requests get fixed answers and the message stays.
 - `test/routes.test.ts` (all three projects, the Worker's own wrangler env) replaces the skeleton test. It covers fixed refusals for other paths and methods, and 403 for a well-formed take when the env carries no Access facts.
 - Mutations checked: `admit` ignoring the client id fails 5 tests; the reader skipping `admit` fails 3.
+- The certs refetch (round 1): two assertions from a rotated key within the interval are refused with one certs fetch; once `CERTS_REFETCH_MS` has passed and the team serves the new set, CI's assertion from the new key is read (injected `now`, counting `fetchCerts`). Removing the interval fails the first; removing the refetch fails the second.
 - Full gate run locally before pushing; suites also under `unshare -rn`, as CI runs them.
 
 ### PR 2: the store
@@ -295,3 +296,55 @@ Re-reviewed PR 2 of 5 (the store) at 552a147, as `origin/claude/project-thread-d
 **Non-blocking:**
 1. Under the alarm mutation, the first alarm test (`store.test.ts:54`, "deleted unread") still passes. The second `put` already sweeps the expired row, so the alarm isn't what deletes it there. The new case is the real proof. A name such as "the alarm re-arms for the newer message" would describe what that test shows.
 2. `bounded.test.ts`'s "every byte is returned in order" checks only the length, and the bytes are all `A`, so order isn't shown. Varying the fill per chunk would show it.
+
+### Round 1 (PR 3): CHANGES (2026-12-10)
+Reviewed PR 3 of 5 (the reader) at 330df0a, as `origin/claude/project-thread-dikb3o-infra-0007-2...HEAD`, against the plan's PR 3 row only: `takeRequest` (here `takeHead`/`takeBody`), `takeSince`, `admit`, and step 4's `fetch` with the Access check.
+
+**Checks run** (Node 26.14.0, under `unshare -rn` as CI does, through `check.sh --only`): `backlog`, `edge-wasm`, `edge-scripts`, `edge-typecheck`, `edge-lint`, `edge-test` and `secrets` pass. The mail-capture Worker passes 159/159 across the local, staging and production projects. `backlog-lint.py` is clean.
+
+**Extra checks:**
+- **Access JWT:** the Worker verifies `Cf-Access-Jwt-Assertion` itself with Counterpoint's `verifyAccessAssertion`. That function requires `alg` RS256, picks the team key by kid, verifies the signature with Web Crypto, and checks the issuer (team domain), audience, `exp`, `nbf` and `iat`. In workerd, tests refuse each of these: a forgery signed by another key, `alg=none`, an expired assertion, another audience and another issuer.
+- **Who reads:** `admit` lets in only a `ServiceToken` whose client id equals CI's exactly. The Owner, the owner token, the agents' token (INFRA-0008) and a prefix look-alike are refused in pure tests. The Owner, the owner token and the agents' token are also refused end to end. All of them get the same `403 {"error":"forbidden"}`.
+- **Fail closed:** each of these refuses: a missing or empty header, a bad JWT, a certs fetch that throws (`fetchTeamCerts` also throws on non-2xx and on a redirect), and config that is missing, malformed or an unfilled placeholder. The body is read only after `admit`, and its size is bounded.
+- **Reads:** `take` selects and deletes in one `transactionSync`, so a second take is empty (tested). There is one fixed store and no address parameter, so nothing can be enumerated. A `since` older than retention, or more than the allowed skew ahead of now, is refused. Nothing in `src` logs, and answers carry only `receivedAt` and the links.
+- **Production:** `env.production` still has no route and no Access vars. `routes.test.ts` runs in the production project and shows a well-formed take getting 403 there.
+- **Mutations:** 10 tried, 7 caught. Each of these fails at least one test:
+  - `admit` ignoring the client id (5 fail);
+  - skipping `admit` (3 fail);
+  - a certs failure admitting (1 fails);
+  - ignoring the verify result (5 fail);
+  - dropping the retention floor (2 fail);
+  - allowing extra keys (2 fail);
+  - changing the no-config answer (6 fail).
+
+  Three mutations survive. Two of them are BLOCKING 1. The third removes the empty-token check (`access_gate.ts:36`), which is harmless because Counterpoint refuses an empty token anyway.
+- **Size:** the code is about 240 added lines in `src`, and 26 of those are `readBounded` moved out of `email.ts`. The tests are about 240 lines. That is within the plan's ~400. All paths are inside `paths:`. No lint was weakened and no test was skipped. Public-repo rules hold.
+
+**BLOCKING:**
+1. The certs refetch at `src/shell/access_gate.ts:45-53` is untested in both directions. With the refetch removed (`if (false)`), all 159 tests pass, so a key rotation by Access would lock CI out until the isolate recycles. With the `CERTS_REFETCH_MS` limit removed, all 159 still pass, so each forged assertion with an unknown kid would fetch the certs again (OWASP API4, which the plan cites).
+   - Fix: copy Cadence's test (`edge/workers/cadence/test/security.test.ts:195`) into `test/store/reader.test.ts`, with a `fetchCerts` that counts its calls. Two assertions with a rotated key's kid should fetch the certs once.
+   - Then add the other direction with an injected `now`: after `CERTS_REFETCH_MS`, once `fetchCerts` returns the rotated key's set, CI's assertion signed by the rotated key gets 200.
+
+**Non-blocking:**
+1. `takeHead` runs before the Access check, so a caller without credentials can tell 404 from 405 from 415. Access sits in front, and the answers are fixed words, so this reveals nothing about the store. It matches the plan's order.
+2. The empty-token check at `access_gate.ts:36` is redundant with Counterpoint. Keeping it is fine as an early refusal.
+
+### Answers to round 1 (PR 3) (2026-12-10)
+- Blocking: `test/store/reader.test.ts` has a new "the certs refetch" group, ported from Cadence's test, with a `fetchCerts` that counts its calls and an injected `now`. Two assertions from a rotated key within the interval get 403 and one certs fetch. With the clock one millisecond short of `CERTS_REFETCH_MS`, still 403 and one fetch; at `CERTS_REFETCH_MS`, with the team serving the rotated set, CI's assertion from the new key gets 200 and the link, after two fetches. Mutations: removing the interval check fails both tests; removing the refetch (`if (false && ...)`) fails the second. 161/161 pass.
+- 1: kept, as the plan orders it.
+- 2: kept as an early refusal. The "an empty assertion" row already sends an empty header, so the refusal is covered; with the check removed, Counterpoint refuses the same way.
+
+
+### Round 2 (PR 3): APPROVE (2026-12-10)
+Re-reviewed PR 3 of 5 (the reader) at 0656c11, as `origin/claude/project-thread-dikb3o-infra-0007-2...HEAD`, against round 1's blocking finding. The only change since round 1 is the new test group and the answers above.
+
+**Checks run** (Node 26.14.0, under `unshare -rn` with loopback brought up, through `check.sh --only edge-test`): every edge package passes, and the mail-capture Worker passes 161/161 across the local, staging and production projects. `backlog-lint.py` is clean.
+
+**Blocking 1 is resolved.** `test/store/reader.test.ts` has a "certs refetch" group with a counting `fetchCerts` and an injected clock. I applied each mutation to `src/shell/access_gate.ts:46` and reverted it:
+- Refetch removed (`if (false && ...)`): "when the interval has passed ... CI's assertion from the new key is read" fails.
+- `CERTS_REFETCH_MS` limit removed: both tests in the group fail, because the certs are fetched on every unknown kid.
+- Also `>=` loosened to `>`: the second test fails at exactly `CERTS_REFETCH_MS`, so the boundary is pinned too.
+
+**Round 1 notes:** both answers are fine. Non-blocking 1 follows the plan's order. Non-blocking 2 is covered by the "an empty assertion" row.
+
+No new findings. The paths stay inside `paths:`, no lint was weakened and no test was skipped.
