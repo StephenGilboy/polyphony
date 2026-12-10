@@ -1,12 +1,13 @@
 #!/usr/bin/env node
-// Keeps staging's two Access facts from `tofu output -json` on stdin
-// (CAD-0002): access_team_domain and access_aud, each checked against the
-// shapes the guard and Cadence accept. Writes {"teamDomain","aud"} to the
+// Keeps staging's Access facts from `tofu output -json` on stdin
+// (CAD-0002): access_team_domain and access_aud, and CI's token's client id
+// from access_tokens (D-280, INFRA-0007), each checked against the shapes the
+// guard and the Workers accept. Writes {"teamDomain","aud","ciClientId"} to the
 // given file (0600, new) and prints nothing else; a refusal names the
 // output, never a value.
 // Usage: tofu output -json | access-facts.mjs <out-file>
 import { readFileSync, writeFileSync } from "node:fs";
-import { ACCESS_AUD_RE, ACCESS_TEAM_RE } from "../../environments/lib/rules.mjs";
+import { ACCESS_AUD_RE, ACCESS_CLIENT_ID_RE, ACCESS_TEAM_RE } from "../../environments/lib/rules.mjs";
 
 /** The facts from tofu's outputs, or the reason they can't be read. */
 export function accessFactsFromOutputs(outputs) {
@@ -15,7 +16,9 @@ export function accessFactsFromOutputs(outputs) {
   const aud = value("access_aud");
   if (typeof teamDomain !== "string" || !ACCESS_TEAM_RE.test(teamDomain)) return { ok: false, reason: "staging's state has no well-formed access_team_domain output" };
   if (typeof aud !== "string" || !ACCESS_AUD_RE.test(aud)) return { ok: false, reason: "staging's state has no well-formed access_aud output" };
-  return { ok: true, value: { teamDomain, aud } };
+  const ciClientId = value("access_tokens")?.ci?.client_id;
+  if (typeof ciClientId !== "string" || !ACCESS_CLIENT_ID_RE.test(ciClientId)) return { ok: false, reason: "staging's state has no well-formed CI client id in the access_tokens output" };
+  return { ok: true, value: { teamDomain, aud, ciClientId } };
 }
 
 if (import.meta.main) {

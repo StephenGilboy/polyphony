@@ -67,11 +67,12 @@ function accessFacts(file) {
   } catch {
     throw new Error("staging's Access facts can't be read (access-facts.sh writes them)");
   }
-  const r = accessFactsFrom({ [ACCESS_VARS.teamDomain]: doc?.teamDomain, [ACCESS_VARS.aud]: doc?.aud });
-  if (!r.ok || r.value === undefined) throw new Error(`staging's Access facts: ${r.ok ? "missing" : r.reason}`);
+  const r = accessFactsFrom({ [ACCESS_VARS.teamDomain]: doc?.teamDomain, [ACCESS_VARS.aud]: doc?.aud, [ACCESS_VARS.ciClientId]: doc?.ciClientId });
+  if (!r.ok || r.value === undefined || r.value.ciClientId === undefined) throw new Error(`staging's Access facts: ${r.ok ? "missing" : r.reason}`);
   mask(r.value.teamDomain);
   mask(r.value.aud);
-  return { [ACCESS_VARS.teamDomain]: r.value.teamDomain, [ACCESS_VARS.aud]: r.value.aud };
+  mask(r.value.ciClientId);
+  return { [ACCESS_VARS.teamDomain]: r.value.teamDomain, [ACCESS_VARS.aud]: r.value.aud, [ACCESS_VARS.ciClientId]: r.value.ciClientId };
 }
 
 function runWith(extra, argv) {

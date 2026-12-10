@@ -10,6 +10,7 @@
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { NEVER_PRODUCTION } from "../../../../edge/packages/testkit/src/environments.ts";
 import { planGenerated } from "./generated.mjs";
 
 /** Worker directories (edge/workers/<component>/wrangler.jsonc), sorted. */
@@ -47,7 +48,9 @@ function namesIn(file, list, all) {
  * skip each Worker on the held list (development/scripts/deploy/held.json),
  * one whose storage or secrets don't exist yet (Fugue, until FU-360). A
  * listed name that isn't a Worker, a malformed list or a name on both lists
- * is refused, so a typo can't let a Worker through. Both lists are
+ * is refused, so a typo can't let a Worker through. A never-production
+ * Worker (D-280, NEVER_PRODUCTION) that neither list keeps off production
+ * is refused for production, so losing it from a list can't deploy it. Both lists are
  * required: a caller that forgets the held list is refused, never treated
  * as holding nothing. Returns
  * { components, stagingOnly, held } (the last two: the ones skipped), the
@@ -61,6 +64,8 @@ export function componentsFor(env, all, list, heldList) {
   const deployable = deployOrder(all.filter((c) => !held.includes(c)));
   const heldHere = all.filter((c) => held.includes(c));
   if (env !== "production") return { components: deployable, stagingOnly: [], held: heldHere };
+  const never = deployable.filter((c) => NEVER_PRODUCTION.includes(c) && !stagingOnly.includes(c));
+  if (never.length) throw new Error(`never deployed to production (D-280), but no deploy list keeps it off: ${never.join(", ")}`);
   return { components: deployable.filter((c) => !stagingOnly.includes(c)), stagingOnly: deployable.filter((c) => stagingOnly.includes(c)), held: heldHere };
 }
 

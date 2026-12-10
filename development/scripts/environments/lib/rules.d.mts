@@ -6,6 +6,7 @@ export type Finding = { path: string; rule: string; message: string };
 export const VAR_PLACEHOLDERS: Readonly<Record<string, readonly string[]>>;
 export const ACCESS_TEAM_RE: RegExp;
 export const ACCESS_AUD_RE: RegExp;
+export const ACCESS_CLIENT_ID_RE: RegExp;
 export function checkWorker(component: string, config: unknown): { findings: Finding[]; refs: unknown[] };
 export function checkAll(workers: { file: string; component: string; config: unknown }[]): (Finding & { file: string })[];
 export function deployConfigFor(

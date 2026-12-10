@@ -66,8 +66,9 @@ A var may hold, as its whole value, one placeholder the guard fills at deploy, a
 | `{{mcp-url}}` | `env.staging`, `env.production` | that environment's MCP resource URL, `https://<host>/mcp` (the claims issuer Cadence signs as and every Motif checks) |
 | `{{access-team-domain}}` | `env.staging` only | `POLYPHONY_ACCESS_TEAM_DOMAIN`: Access's team domain, the issuer of the `Cf-Access-Jwt-Assertion` |
 | `{{access-aud}}` | `env.staging` only | `POLYPHONY_ACCESS_AUD`: the staging Access application's audience tag |
+| `{{access-ci-client-id}}` | `env.staging` only | `POLYPHONY_ACCESS_CI_CLIENT_ID`: CI's Access service token's client id, the only identity staging's mail capture store answers (D-280) |
 
-The two Access facts are not deploy config an Owner sets: the staging deploy reads them from staging's state (`access_team_domain` and `access_aud`, `development/scripts/deploy/lib/access-facts.sh`), masks them, and hands them to the guard for staging calls only. A staging call whose config asks for them without both, or with one malformed, is refused, naming the variable and never its value; production never reads them.
+The Access facts are not deploy config an Owner sets: the staging deploy reads them from staging's state (`access_team_domain`, `access_aud` and CI's client id from `access_tokens`, `development/scripts/deploy/lib/access-facts.sh`), masks them, and hands them to the guard for staging calls only. A staging call whose config asks for them without the team domain and audience both, with CI's client id alone, or with one malformed, is refused, naming the variable and never its value; production never reads them.
 
 ## The rules, and why
 
@@ -80,8 +81,9 @@ Each finding names its rule in brackets.
 | `workers-dev`, `preview-urls` | `false`, written at the top level and in each env | D-46. `workers_dev` defaults to true with no routes; `preview_urls` left out keeps the remote setting. |
 | `environment-var` | `vars.POLYPHONY_ENVIRONMENT` is the level's environment | The same word in logs and code (D-46); `vars` aren't inherited. |
 | `missing-env`, `unknown-env` | Exactly `env.staging` and `env.production` | D-46. |
-| `route-table` | Each env's routes equal the table's for its component with `{{host}}` and `{{zone}}`, in any order; a component with no row (every Motif, D-02) has none | D-44 (with D-80/D-81's Overture rows). |
+| `route-table` | Each env's routes equal the table's for its component with `{{host}}` and `{{zone}}`, in any order; a component with no row (every Motif, D-02) has none; a row with `environments` (D-280) applies only there | D-44 (with D-80/D-81's Overture rows). |
 | `route-host-placeholder` | Every committed route is `{{host}}/<path>` on zone `{{zone}}`: no literal host or zone | D-104: hosts are deploy config; the guard fills each env's at deploy. |
+| `never-production` | A `NEVER_PRODUCTION` component (staging's mail capture store) has no routes and no placeholder in `env.production`; the deploy also refuses to put it on production when no deploy list keeps it off | D-280: it must never have a way in, or anything filled, on production. |
 | `var-placeholder` | A var holding `{{` is exactly one of the placeholders above, in an environment that placeholder is filled in | D-104: the deploy fills only what it knows; a stray or misplaced placeholder would deploy as a literal. |
 | `whole-host-route` | No route whose path is `/*`, `*` or empty | D-44: nothing else on the host is Polyphony's. |
 | `route-shape` | A route is `{ pattern, zone_name }` only: no `custom_domain`, `zone_id`, `previews_enabled`, `enabled`, no bare strings | Custom domains and Previews routes bypass the table; zones are named, never by id (D-06). |
