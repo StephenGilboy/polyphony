@@ -3,7 +3,7 @@
 // New values count from the committed file (HEAD), so running the same
 // command twice changes nothing more. Only the three access maps change.
 //
-// Usage: node access-rotate.mjs <tfvars> <committed-tfvars> <ci|owner|canary> [--leaked] [--grace <RFC 3339>] [--renew]
+// Usage: node access-rotate.mjs <tfvars> <committed-tfvars> <ci|owner|agent|canary> [--leaked] [--grace <RFC 3339>] [--renew]
 import { readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
@@ -34,7 +34,7 @@ export function parseAccessVars(text) {
 
 // As tofu fmt writes a map: one entry per line, `=` aligned; {} when empty.
 function renderMap(name, map) {
-  const keys = ["ci", "owner", "canary"].filter((k) => k in map);
+  const keys = ["ci", "owner", "agent", "canary"].filter((k) => k in map);
   if (!keys.length) return `${name} = {}`;
   const w = Math.max(...keys.map((k) => k.length));
   const val = (v) => (typeof v === "number" ? String(v) : `"${v}"`);
@@ -46,7 +46,7 @@ function renderMap(name, map) {
  * working copy. opts: { leaked, grace, renew }.
  */
 export function rotate(head, current, target, opts = {}) {
-  if (!["ci", "owner", "canary"].includes(target)) throw new Error("the target is ci, owner or canary");
+  if (!["ci", "owner", "agent", "canary"].includes(target)) throw new Error("the target is ci, owner, agent or canary");
   if (opts.renew && (opts.leaked || opts.grace)) throw new Error("--renew replaces the token; it takes no --leaked or --grace");
   if (opts.leaked && opts.grace) throw new Error("a leaked secret is rotated with no grace period: Cloudflare discards the previous secret at once");
   if (opts.grace !== undefined && !(RFC3339.test(opts.grace) && Number.isFinite(Date.parse(opts.grace)))) throw new Error("--grace takes an RFC 3339 time, for example 2027-01-08T00:00:00Z");

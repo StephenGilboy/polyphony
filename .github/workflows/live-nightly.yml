@@ -1,0 +1,49 @@
+# The nightly live checks (OPS-0003; D-250, D-150, D-170). The same two steps
+# as deploy.yml's staging-live job, against staging every night, so drift and
+# an expiring credential (CI's Access service token) fail a run without a
+# merge. Main only, in the staging-live environment, which holds only
+# staging's read-only state credential and passphrase. No concurrency group:
+# a pending nightly must never cancel a pending deploy. A red nightly doesn't
+# block promotion by itself; the next merge's staging-live meets the same
+# failure. production-plan refuses while this workflow is disabled.
+name: live-nightly
+
+on:
+  schedule:
+    - cron: '23 4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  staging-live:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: staging-live
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - run: development/scripts/deploy/setup.sh
+      - name: CI's Access pair from staging state (D-150)
+        env:
+          AWS_ENDPOINT_URL_S3: ${{ secrets.AWS_ENDPOINT_URL_S3 }}
+          TF_STATE_R2_READONLY_ACCESS_KEY_ID: ${{ secrets.TF_STATE_R2_READONLY_ACCESS_KEY_ID }}
+          TF_STATE_R2_READONLY_SECRET_ACCESS_KEY: ${{ secrets.TF_STATE_R2_READONLY_SECRET_ACCESS_KEY }}
+          TF_STATE_PASSPHRASE: ${{ secrets.TF_STATE_PASSPHRASE }}
+          POLYPHONY_STAGING_HOST: ${{ vars.POLYPHONY_STAGING_HOST }}
+        run: development/scripts/deploy/staging-live.sh token
+      - name: Live checks
+        env:
+          AWS_ENDPOINT_URL_S3: ${{ secrets.AWS_ENDPOINT_URL_S3 }}
+          TF_STATE_R2_READONLY_ACCESS_KEY_ID: ${{ secrets.TF_STATE_R2_READONLY_ACCESS_KEY_ID }}
+          TF_STATE_R2_READONLY_SECRET_ACCESS_KEY: ${{ secrets.TF_STATE_R2_READONLY_SECRET_ACCESS_KEY }}
+          TF_STATE_PASSPHRASE: ${{ secrets.TF_STATE_PASSPHRASE }}
+          POLYPHONY_STAGING_HOST: ${{ vars.POLYPHONY_STAGING_HOST }}
+        run: development/scripts/deploy/staging-live.sh check

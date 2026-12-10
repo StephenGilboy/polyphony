@@ -110,12 +110,12 @@ plan_json() {
       const day = 86400000, at = (d) => new Date(Date.now() + d * day).toISOString();
       const id = (x) => "0".repeat(30) + x;
       const r = (o) => ({ any_valid_service_token: false, everyone: false, service_token: null, service_token_tag: null, group: null, ...o });
-      const a = { host: "staging.example.test", production_host: "example.test", tag: { key: "environment", value: "staging" }, expiry_warning_days: 30, strict_service_token_auth: false,
-        names: { application: "polyphony-access-staging", tokens: { ci: "polyphony-ci-staging", owner: "polyphony-owner-staging", canary: "polyphony-canary-staging" } },
+      const a = { host: "staging.example.test", production_host: "example.test", tag: { key: "environment", value: "staging" }, expiry_warning_days: 30, agent_expiry_warning_days: 7, disabled: [], strict_service_token_auth: false,
+        names: { application: "polyphony-access-staging", tokens: { ci: "polyphony-ci-staging", owner: "polyphony-owner-staging", agent: "polyphony-agent-staging", canary: "polyphony-canary-staging" } },
         applications: [{ id: "app-ours", name: "polyphony-access-staging", domains: ["staging.example.test"], policies: [{ id: "pol-tokens", name: "polyphony-accesstokens-staging", decision: "non_identity", include: [] }] }],
-        policies: [{ id: "pol-tokens", name: "polyphony-accesstokens-staging", decision: "non_identity", include: [r({ service_token: id("c1") }), r({ service_token: id("c2") }), r({ service_token: id("c3") })] }],
+        policies: [{ id: "pol-tokens", name: "polyphony-accesstokens-staging", decision: "non_identity", include: [r({ service_token: id("c1") }), r({ service_token: id("c2") }), r({ service_token: id("c3") }), r({ service_token: id("c4") })] }],
         groups: [],
-        tokens: [["ci", "c1"], ["owner", "c2"], ["canary", "c3"]].map(([k, i]) => ({ id: id(i), name: `polyphony-${k}-staging`, expires_at: at(80), tags: { environment: "staging" } })) };
+        tokens: [["ci", "c1"], ["owner", "c2"], ["canary", "c3"], ["agent", "c4"]].map(([k, i]) => ({ id: id(i), name: `polyphony-${k}-staging`, expires_at: at(80), tags: { environment: "staging" } })) };
       if (process.env.ACCESS_FACTS_EDIT) new Function("a", "at", "r", "id", process.env.ACCESS_FACTS_EDIT)(a, at, r, id);
       require("fs").writeFileSync(file, JSON.stringify({ format_version: "1.2",
         resource_changes: JSON.parse(changes || "[]"), resource_drift: JSON.parse(drift || "[]"),
@@ -646,14 +646,15 @@ given_the_unit_checks_when_they_run_then_they_pass() {
 
 # ------------------------------------------------- INFRA-0005: Access, security
 
-# outputs_json <file> <secret>: `tofu output -json` with the three pairs.
+# outputs_json <file> <secret>: `tofu output -json` with the four pairs and the host.
 outputs_json() {
     # shellcheck disable=SC2016 # a JavaScript template literal, not shell
     node -e '
       const [file, s] = process.argv.slice(1);
       const pair = (k) => ({ client_id: `${k}.access`, client_secret: `${s}-${k}` });
       require("fs").writeFileSync(file, JSON.stringify({ access_aud: { sensitive: false, value: "aud" },
-        access_secrets: { sensitive: true, value: { ci: pair("ci"), owner: pair("owner"), canary: pair("canary") } } }));
+        access_secrets: { sensitive: true, value: { ci: pair("ci"), owner: pair("owner"), agent: pair("agent"), canary: pair("canary") } },
+        access_facts: { sensitive: false, value: { host: "staging.example.test" } } }));
     ' "$@"
 }
 token_cmd() { "$ROOT/development/scripts/infra/access-token.sh" "$@" 2>&1; }
@@ -712,7 +713,47 @@ security_given_the_owner_tokens_reader_then_it_refuses_without_a_terminal_or_on_
         then_ "it prints the owner pair, and no other token's secret"
         grep -q "CF-Access-Client-Id: owner.access" <<<"$out" || { show "$out"; fail "no client id header"; }
         grep -q "CF-Access-Client-Secret: $secret-owner" <<<"$out" || { show "$out"; fail "no secret header"; }
-        if grep -q -e "$secret-ci" -e "$secret-canary" <<<"$out"; then fail "another token's secret was printed"; fi
+        if grep -q -e "$secret-ci" -e "$secret-canary" -e "$secret-agent" <<<"$out"; then fail "another token's secret was printed"; fi
+    else
+        say "script(1) is not installed: the terminal case is covered by the unit tests only"
+    fi
+}
+
+security_given_the_agents_tokens_reader_then_it_prints_the_three_environment_lines_only_on_a_terminal_and_never_on_ci() {
+    local out secret
+    secret="$(sentinel secret)"
+    stub_env
+    outputs_json "$SCRATCH/out.json" "$secret"
+    export STUB_OUTPUT_JSON="$SCRATCH/out.json"
+    given "the Owner's reader for the agents' token with stdout piped"
+    when "access-token.sh agent runs"
+    if out="$(token_cmd agent)"; then show "$out"; fail "it printed to a pipe"; fi
+    then_ "it refuses, and prints no secret"
+    grep -q "only to a terminal" <<<"$out" || { show "$out"; fail "refused for another reason"; }
+    if grep -q "$secret" <<<"$out"; then fail "a secret was printed"; fi
+    given "agent --github-env in GitHub Actions"
+    export GITHUB_ACTIONS=true GITHUB_ENV="$SCRATCH/github_env"
+    if out="$(token_cmd agent --github-env)"; then show "$out"; fail "it wrote the agents' pair for CI"; fi
+    grep -q "for the ci token only" <<<"$out" || { show "$out"; fail "refused for another reason"; }
+    [[ ! -e "$GITHUB_ENV" ]] || fail "something was written"
+    unset GITHUB_ACTIONS GITHUB_ENV
+    given "CI set"
+    export CI=true
+    if out="$(token_cmd agent)"; then show "$out"; fail "it ran on CI"; fi
+    grep -q "never on CI" <<<"$out" || { show "$out"; fail "refused for another reason"; }
+    [[ ! -s "$STUB_LOG" ]] || fail "tofu was called"
+    if command -v script >/dev/null 2>&1; then
+        given "a terminal (script(1)) and no CI"
+        unset CI
+        when "it runs"
+        out="$(script -qec "$ROOT/development/scripts/infra/access-token.sh agent" /dev/null 2>&1 </dev/null)" || { show "$out"; fail "it failed on a terminal"; }
+        then_ "it prints exactly the three environment variable lines for the agents' cloud environment, and no other token's secret"
+        out="$(tr -d '\r' <<<"$out")"
+        grep -qx "CF_ACCESS_CLIENT_ID=agent.access" <<<"$out" || { show "$out"; fail "no client id line"; }
+        grep -qx "CF_ACCESS_CLIENT_SECRET=$secret-agent" <<<"$out" || { show "$out"; fail "no secret line"; }
+        grep -qx "POLYPHONY_STAGING_HOST=staging.example.test" <<<"$out" || { show "$out"; fail "no host line"; }
+        [[ "$(grep -c '=' <<<"$out")" == 3 ]] || { show "$out"; fail "not exactly three variable lines"; }
+        if grep -q -e "$secret-ci" -e "$secret-owner" -e "$secret-canary" <<<"$out"; then fail "another token's secret was printed"; fi
     else
         say "script(1) is not installed: the terminal case is covered by the unit tests only"
     fi
@@ -1011,6 +1052,7 @@ scenarios=(
     security_given_a_tofu_error_naming_the_account_when_plan_or_apply_prints_it_then_the_account_id_is_not_shown
     security_given_ci_tokens_reader_in_github_actions_then_it_masks_both_values_before_writing_them
     security_given_the_owner_tokens_reader_then_it_refuses_without_a_terminal_or_on_ci
+    security_given_the_agents_tokens_reader_then_it_prints_the_three_environment_lines_only_on_a_terminal_and_never_on_ci
     security_given_unreadable_state_then_the_reader_fails_without_printing_a_value
     security_given_a_leaked_secret_then_rotation_allows_no_grace
     security_given_a_token_renewal_plan_when_apply_runs_then_only_the_bumped_token_is_replaced

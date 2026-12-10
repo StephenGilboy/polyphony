@@ -4,12 +4,12 @@ Nobody deploys by hand (D-47). Every push to `main` runs `.github/workflows/depl
 
 | Job | Environment | Holds | Does |
 | --- | --- | --- | --- |
-| `staging` | `staging` | staging's deploy token and read-write state credential | applies staging's infrastructure; deploys every Worker tagged with the commit |
-| `staging-live` | `staging-live` | staging's read-only state credential and passphrase only | reads CI's Access pair from state (D-150); derives staging's TOTP secret (D-170); runs the live-check hook |
-| `production-plan` | `production-plan` | read-only production and shared credentials (D-171) | checks `drift.yml` is enabled; plans shared and production; posts the summary and digest |
-| `production` | `production` | production's write credentials, behind Stephen's approval | refuses an older commit or one without a passing `staging-live`; re-plans and refuses a changed digest; applies shared, then production; deploys the same commit; smoke checks |
+| `staging` | `staging` | staging's deploy token and read-write state credential | applies staging's infrastructure; deploys every Worker tagged with the commit; runs the live checks' reachability scenarios (workers.dev and preview URLs) |
+| `staging-live` | `staging-live` | staging's read-only state credential and passphrase only | reads CI's Access pair from state (D-150); derives staging's TOTP secret (D-170); runs the live checks through Access |
+| `production-plan` | `production-plan` | read-only production and shared credentials (D-171) | checks `drift.yml` and `live-nightly.yml` are enabled; plans shared and production; posts the summary and digest |
+| `production` | `production` | production's write credentials, behind Stephen's approval | refuses an older commit or one without a passing `staging-live`; re-plans and refuses a changed digest; applies shared, then production; deploys the same commit; runs the live checks' unauthenticated subset |
 
-Every environment allows only `main`. Only `production` has a reviewer: Stephen, with admin bypass off and prevent self-review on (D-172). The weekly `drift.yml` plans every root read-only and compares the repo settings with `development/scripts/repo-settings/settings.json`.
+Every environment allows only `main`. Only `production` has a reviewer: Stephen, with admin bypass off and prevent self-review on (D-172). The weekly `drift.yml` plans every root read-only and compares the repo settings with `development/scripts/repo-settings/settings.json`. The nightly `live-nightly.yml` runs `staging-live`'s steps against staging (D-250).
 
 ## Before the first deploy
 
@@ -73,8 +73,8 @@ Which processes in those two deploy steps see the pepper:
 | `node cli.mjs may-promote` (production; GitHub's API in-process, no child) | yes |
 | `node cli.mjs workers <env>`: the parent, which reads it for a `subject-pepper` row | yes |
 | … the wrangler guard, `pnpm exec wrangler`, esbuild and everything they load | no (held back; a Worker gets it only through the 0600 bulk file, removed at once) |
-| `node cli.mjs with-workers-dev -- …`: the parent (production) | yes |
-| … the live hook and everything it starts | no (held back) |
+| `node cli.mjs with-workers-dev <env> -- …`: the parent (staging and production) | yes |
+| … the live hook and everything it starts | no: the hook keeps only its allowlist (hosts, CI's Access pair, the workers.dev subdomain and version ids, the step summary, `PATH`, `HOME`) |
 | `node -p` reading `workers.json` in `staging.sh` (Node's own one-line evaluation; loads no module) | yes |
 | checkout, setup-node and `setup.sh`, the job's other steps | no: the secret is set only on the deploy step |
 
@@ -87,3 +87,19 @@ Echo imports Counterpoint (`@polyphony/counterpoint`), whose WASM glue is git-ig
 ## Expiring tokens
 
 The four API tokens expire (the bootstrap sets the expiry). Before they do, run `bootstrap.sh --rotate <token name>`. The Access service tokens have their own expiry guard (`staging-access.md`). `GH_SETTINGS_READ_TOKEN` and the agent token are Stephen's: renew them in GitHub and re-run the bootstrap with the new value.
+
+## Live checks
+
+The live check suite (`development/live/`, OPS-0003) runs in three places, each naming its selection:
+
+| Run | Selection | What it checks |
+| --- | --- | --- |
+| `staging` job, after the Workers | `component:reachability` | each staging Worker's workers.dev host and live preview URL don't answer |
+| `staging-live` (every merge) and `live-nightly.yml` (every night) | `without-need:workers-dev` | Access refuses every route without credentials, a made-up pair or a forged assertion, and admits CI's pair; Cadence's request gates and its 401 Bearer challenge |
+| `production` job, after the deploy | `without-need:access` | production's Workers' routes answer below 500 and their workers.dev hosts don't; no staging-only or held Worker answers on production |
+
+Reading a failure: each scenario prints `live-check: ok|FAIL <id>: <title> - <detail>`, a failure also an `::error title=<id>::` annotation, and the run's summary has a table. The id's first word is the folder under `development/live/`; the detail gives status codes and fixed words only. A scenario that needs something the job doesn't hold fails naming it (`needs access`, `needs workers-dev`). The first `deploy.yml` run on `main` after OPS-0003 is the proof of the real shapes (Access's refusal by redirect or by 401/403).
+
+Re-running the nightly: run `live-nightly.yml` by hand (`workflow_dispatch`, no inputs) on `main`. A red nightly doesn't block promotion by itself, since promotion counts only `staging-live` in `deploy.yml` push runs on `main` (D-172); the next merge's `staging-live` meets the same drift or expired credential, so fix a red nightly before the next merge. A nightly that overlapped a staging deploy may see a half-deployed state: re-run it. `production-plan` refuses while `live-nightly.yml` is disabled (GitHub disables a public repo's scheduled workflows after 60 days without activity); enable it again in the Actions tab.
+
+Adding scenarios: a boundary story adds `development/live/<component>/index.mjs` (`development/live/README.md` is the contract). `staging-live`'s selection picks it up with no script change.

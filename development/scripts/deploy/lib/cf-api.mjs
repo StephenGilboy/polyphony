@@ -1,5 +1,6 @@
 // The few Cloudflare API reads the deploy needs (INFRA-0004): a Worker's live
-// tag, bound resources' real names (FU-105) and the workers.dev subdomain.
+// tag, bound resources' real names (FU-105), the workers.dev subdomain and a
+// Worker's live version ids (its preview URL, OPS-0003).
 // Errors carry the status and a path with the account id redacted, never the
 // token or the id.
 import { liveTagFrom } from "./workers.mjs";
@@ -22,6 +23,12 @@ export function cfApi({ token, accountId, fetchImpl = globalThis.fetch }) {
       const id = d?.result?.deployments?.[0]?.versions?.length === 1 ? d.result.deployments[0].versions[0].version_id : null;
       const v = id ? await get(`/workers/scripts/${enc(script)}/versions/${enc(id)}`) : null;
       return liveTagFrom(d, () => v);
+    },
+    /** The version ids of a Worker's newest deployment; null when the Worker doesn't exist. */
+    async liveVersionIds(script) {
+      const d = await get(`/workers/scripts/${enc(script)}/deployments`);
+      if (d === null) return null;
+      return (d?.result?.deployments?.[0]?.versions ?? []).map((v) => String(v.version_id));
     },
     async kvTitle(id) {
       return (await get(`/storage/kv/namespaces/${enc(id)}`))?.result?.title ?? null;
