@@ -86,6 +86,12 @@ function world({ secrets = {}, variables = {}, tokens = {}, agent = "agent-login
       calls.push(["setSecret", env, name]);
       (secrets[env] ??= {})[stored(name)] = value;
     },
+    deleteSecret: async (env, name) => {
+      calls.push(["deleteSecret", env, name]);
+      const key = Object.keys(secrets[env] ?? {}).find((k) => k.toUpperCase() === name.toUpperCase());
+      if (key === undefined) throw new Error(`gh secret delete ${name} --env ${env} failed (HTTP 404)`);
+      delete secrets[env][key];
+    },
     variableNames: async (env) => {
       mustExist(env, "variable");
       return Object.keys(variables[env ?? "repo"] ?? {});
@@ -269,7 +275,7 @@ test("security: given a probe that couldn't check, the bootstrap refuses before 
 
 // ------------------------------------------- INFRA-0006: the Subject pepper (D-206, D-207)
 
-const writes = (w) => w.calls.filter((c) => ["setSecret", "setVariable", "applySettings", "inviteAgent", "createToken", "rollToken", "state", "deleteToken", "enableRoutingDns", "addSendingSubdomain"].includes(c[0]));
+const writes = (w) => w.calls.filter((c) => ["setSecret", "deleteSecret", "setVariable", "applySettings", "inviteAgent", "createToken", "rollToken", "state", "deleteToken", "enableRoutingDns", "addSendingSubdomain"].includes(c[0]));
 const PEPPER_WRITES = (w) => w.calls.filter((c) => (c[0] === "setSecret" || c[0] === "setVariable") && /SUBJECT|OWNER_EMAIL/.test(c[2]));
 const withConfig = (config) => ({ ...inputs, config: { variables: {}, secrets: ownerSecrets(), ...config } });
 const madeAlready = () => {
@@ -832,3 +838,24 @@ test("given Cloudflare's routing DNS answer with no missing record and records p
   assert.equal(await ready(null), false);
 });
 
+
+// OPS-0004: TF_VAR_access_alert_emails became TF_VAR_alert_emails.
+test("given staging still holding the retired alert secret, it is removed only once its replacement is there, and a re-run removes nothing", async () => {
+  const w = world();
+  await runBootstrap({ ...w, inputs, rotate: [] });
+  w.secrets.staging.TF_VAR_ACCESS_ALERT_EMAILS = "old";
+  const logged = [];
+  const w2 = world({ secrets: w.secrets, variables: w.variables, tokens: {} });
+  await runBootstrap({ ...w2, show: () => {}, log: (l) => logged.push(l), inputs, rotate: [] });
+  assert.deepEqual(w2.calls.filter((c) => c[0] === "deleteSecret"), [], "kept while TF_VAR_alert_emails is missing");
+  const withAlerts = { ...inputs, config: { ...inputs.config, secrets: { ...inputs.config.secrets, staging: { ...inputs.config.secrets.staging, TF_VAR_alert_emails: "[]" } } } };
+  const w3 = world({ secrets: w2.secrets, variables: w2.variables, tokens: {} });
+  await runBootstrap({ ...w3, show: () => {}, log: (l) => logged.push(l), inputs: withAlerts, rotate: [] });
+  assert.deepEqual(w3.calls.filter((c) => c[0] === "deleteSecret"), [["deleteSecret", "staging", "TF_VAR_access_alert_emails"]]);
+  assert.ok(!Object.keys(w3.secrets.staging).some((k) => k.toUpperCase() === "TF_VAR_ACCESS_ALERT_EMAILS"));
+  assert.match(logged.join("\n"), /staging: removed the retired secret TF_VAR_access_alert_emails/);
+  assert.ok(!logged.join("\n").includes("old"), "no value logged");
+  const w4 = world({ secrets: w3.secrets, variables: w3.variables, tokens: {} });
+  await runBootstrap({ ...w4, show: () => {}, log: () => {}, inputs: withAlerts, rotate: [] });
+  assert.deepEqual(w4.calls.filter((c) => c[0] === "deleteSecret"), []);
+});
