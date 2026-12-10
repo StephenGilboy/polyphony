@@ -1070,6 +1070,51 @@ given_fermata_s_placeholders_when_the_deploy_fills_them_then_ids_issuer_owner_an
     then_ "each is filled from the deploy's own facts, or refused naming the placeholder"
 }
 
+given_a_durable_object_class_in_exports_when_it_differs_between_levels_or_is_not_a_sqlite_durable_object_then_the_gate_fails() {
+    local t f
+    f=edge/workers/cadence/wrangler.jsonc
+    given "an exports map that only the top level declares (environments would inherit it unchecked)"
+    t="$(tree)"
+    jmut "$t/$f" 'delete c.env.staging.exports'
+    expect_finding "$t" do-exports "env.staging"
+
+    given "an exports map that differs in production"
+    t="$(tree)"
+    jmut "$t/$f" 'c.env.production.exports = { Counter: { type: "durable-object", storage: "sqlite" }, Other: { type: "durable-object", storage: "sqlite" } }'
+    expect_finding "$t" do-exports "env.production"
+
+    given "an exports entry that is not a Durable Object"
+    t="$(tree)"
+    jmut "$t/$f" 'for (const l of [c, c.env.staging, c.env.production]) l.exports.Counter = { type: "worker" }'
+    expect_finding "$t" do-exports "durable-object"
+
+    given "a Durable Object on the legacy key-value storage"
+    t="$(tree)"
+    jmut "$t/$f" 'for (const l of [c, c.env.staging, c.env.production]) l.exports.Counter.storage = "kv"'
+    expect_finding "$t" do-exports "sqlite"
+
+    given "an exports entry with a key outside the conventions"
+    t="$(tree)"
+    jmut "$t/$f" 'for (const l of [c, c.env.staging, c.env.production]) l.exports.Counter.jurisdiction = "eu"'
+    expect_finding "$t" do-exports "jurisdiction"
+
+    given "an exports entry for a class no level binds"
+    t="$(tree)"
+    jmut "$t/$f" 'for (const l of [c, c.env.staging, c.env.production]) l.exports.Ghost = { type: "durable-object", storage: "sqlite" }'
+    expect_finding "$t" do-exports "Ghost"
+
+    given "an exports value that is not a map of classes"
+    t="$(tree)"
+    jmut "$t/$f" 'for (const l of [c, c.env.staging, c.env.production]) l.exports = ["Counter"]'
+    expect_finding "$t" do-exports
+
+    given "exports beside migrations (Wrangler refuses the mix)"
+    t="$(tree)"
+    jmut "$t/$f" 'c.migrations = [{ tag: "v1", new_sqlite_classes: ["Counter"] }]'
+    expect_finding "$t" do-exports "migrations"
+    then_ "each is refused, naming the level"
+}
+
 # ---------------------------------------------------------------------------
 
 scenarios=(
@@ -1110,6 +1155,7 @@ scenarios=(
     given_the_real_edge_workers_tree_when_the_gate_runs_then_it_passes
     given_jsonc_text_when_the_reader_reads_it_then_it_accepts_only_comments_and_trailing_commas
     given_fermata_s_placeholders_when_the_deploy_fills_them_then_ids_issuer_owner_and_lifetimes_are_filled_or_refused
+    given_a_durable_object_class_in_exports_when_it_differs_between_levels_or_is_not_a_sqlite_durable_object_then_the_gate_fails
 )
 (($# > 0)) && scenarios=("$@")
 
