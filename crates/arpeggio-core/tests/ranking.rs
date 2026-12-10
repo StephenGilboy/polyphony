@@ -896,6 +896,7 @@ mod security {
         let owner_text = owner_id();
         for shown in [
             format!("{good:?}"),
+            format!("{:?}", owner()),
             format!(
                 "{:?}",
                 may_see(
