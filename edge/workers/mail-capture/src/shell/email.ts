@@ -28,7 +28,7 @@ export interface MailEnv {
 const reject = (mail: IncomingMail, reason: Refusal): void => mail.setReject(`mail-capture: ${reason}`);
 
 /** Reads at most `limit` bytes; null when the stream holds more. */
-async function readBounded(stream: ReadableStream<Uint8Array>, limit: number): Promise<Uint8Array | null> {
+export async function readBounded(stream: ReadableStream<Uint8Array>, limit: number): Promise<Uint8Array | null> {
   const reader = stream.getReader();
   const chunks: Uint8Array[] = [];
   let size = 0;

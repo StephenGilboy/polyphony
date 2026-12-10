@@ -2,7 +2,7 @@
 // real local Durable Object. read once, only `since` onward, bounded, and
 // emptied by its alarm once retention passes.
 import { env } from "cloudflare:workers";
-import { runDurableObjectAlarm } from "cloudflare:test";
+import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
 import { MAX_STORED, RETENTION_MS } from "../../src/domain/limits.ts";
 import { type CaptureStoreNamespace, captureStore, STORE_NAME } from "../../src/shell/store.ts";
@@ -10,6 +10,13 @@ import { HOST, SIGN_IN } from "../fixtures/mail.ts";
 
 const ns = env["CAPTURE_STORE"] as CaptureStoreNamespace;
 const store = () => captureStore(ns);
+const stub = () => ns.get(ns.idFromName(STORE_NAME));
+/** What the table holds and when the alarm is set, read directly (not through take, which sweeps). */
+const inside = () =>
+  runInDurableObject(stub(), async (_, state) => ({
+    rows: state.storage.sql.exec<{ received_at: number }>("SELECT received_at FROM captured ORDER BY received_at").toArray().map((r) => r.received_at),
+    alarm: await state.storage.getAlarm(),
+  }));
 const link = (n: number) => `https://${HOST}/sign-in/complete?code=fixture-${n}`;
 
 beforeEach(async () => {
@@ -48,8 +55,15 @@ describe("security: given a message older than retention", () => {
     const now = Date.now();
     await store().put([link(1)], now - RETENTION_MS - 1);
     await store().put([link(2)], now);
-    expect(await runDurableObjectAlarm(ns.get(ns.idFromName(STORE_NAME)))).toBe(true);
+    expect(await runDurableObjectAlarm(stub())).toBe(true);
+    expect(await inside()).toEqual({ rows: [now], alarm: now + RETENTION_MS });
     expect(await store().take(0, Date.now())).toEqual([{ receivedAt: now, links: [link(2)] }]);
+  });
+  it("when the only message expires and the alarm runs, then the table is empty and no alarm is left", async () => {
+    const now = Date.now();
+    await store().put([link(1)], now - RETENTION_MS - 1);
+    expect(await runDurableObjectAlarm(stub())).toBe(true);
+    expect(await inside()).toEqual({ rows: [], alarm: null });
   });
   it("when CI takes before the alarm has run, then the expired message isn't returned", async () => {
     const now = Date.now();
@@ -65,6 +79,7 @@ describe("security: given a message older than retention", () => {
     const now = Date.now();
     await store().put([SIGN_IN], now);
     await store().take(0, now);
-    expect(await runDurableObjectAlarm(ns.get(ns.idFromName(STORE_NAME)))).toBe(false);
+    expect(await runDurableObjectAlarm(stub())).toBe(false);
+    expect(await inside()).toEqual({ rows: [], alarm: null });
   });
 });
