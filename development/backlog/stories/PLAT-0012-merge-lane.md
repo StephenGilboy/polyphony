@@ -20,7 +20,7 @@ paths:
   - development/backlog/plans/PLAT-0012.md
   - development/backlog/pr-notes/PLAT-0012.md
   - development/backlog/readiness.md
-depends_on: [PLAT-0003, PLAT-0004, PLAT-0011]
+depends_on: [PLAT-0003, PLAT-0004, INFRA-0004, INFRA-0006]
 decisions: [D-20, D-41, D-43]
 blocked_by_oq: []
 acceptance:
@@ -56,7 +56,7 @@ Today any thread that finishes a review can merge, so merges arrive in bursts (e
 
 **Why not a full merge queue now.** GitHub's merge queue needs an organisation-owned repo, and the repo stays personal. A DIY bors queue (batch the labelled PRs onto a temporary branch from `main`, run the gate once, then merge, and bisect on failure) can't fast-forward `main` here anyway: both rulesets require a PR and have no bypass actors, and adding one for an agent token would weaken `main`. It would also need a new trigger in `check.yml`, which FU-293 and `gate.test.sh` guard. Its value is catching two PRs that each pass but break together, which has not happened yet. The design above leaves room to add it: the batch would be built and tested in the steward's own session (the full gate, as agents already run it), then merged PR by PR in the same order.
 
-**Order with PLAT-0011.** A single lane that merges one PR at a time is what makes numbering at merge safe, and both stories change how merging works, so this one comes after PLAT-0011. The plan checks whether the lane should land first instead.
+**Order with PLAT-0011.** This story goes first (Stephen said go on Dec 10; PLAT-0011 is not started). A single lane that merges one PR at a time is what makes PLAT-0011's numbering at merge safe, so PLAT-0011 builds on the lane.
 
 **Also for the plan:** whether `main`'s `check` should cancel superseded runs during a burst (it saves minutes but drops per-commit results the steward would bisect with; `deploy.yml` doesn't wait for `check`); how a stack is detected (a PR's base branch is another open PR's head); what the lane does with a draft PR that carries the label (refuse).
 
