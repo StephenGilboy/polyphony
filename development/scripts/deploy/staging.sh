@@ -4,7 +4,11 @@
 # through the guard, tagged with this commit; generated secrets are put once.
 # Staging's Access facts (team domain and audience) are read from staging's
 # state after the apply and handed to the guard for the Workers that check
-# Access's JWT (CAD-0002).
+# Access's JWT (CAD-0002). Then the live checks' reachability scenarios
+# (OPS-0003): each staging Worker's workers.dev host and live preview URL
+# don't answer. This job holds the API token that reads the subdomain and the
+# version ids; staging-live doesn't. A failure fails the job, so the commit
+# never reaches staging-live or promotion.
 # A run that changes nothing says so. GitHub Actions only.
 # Environment: the staging environment's secrets and variables (lib/config.mjs).
 set -euo pipefail
@@ -27,6 +31,7 @@ esac
 deploy_root staging staging "$DEPLOY_LIB/access-facts.sh" "$w/access.json"
 node "$DEPLOY_LIB/cli.mjs" workers staging --result "$w/workers.json" --access "$w/access.json"
 deployed="$(node -p 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).deployed.length' "$w/workers.json")"
+node "$DEPLOY_LIB/cli.mjs" with-workers-dev staging -- "$DEPLOY_REPO/development/live/hook/run.sh" staging --select component:reachability
 if ((rc == 0 && deployed == 0)); then
     echo "staging: nothing changed"
 else
