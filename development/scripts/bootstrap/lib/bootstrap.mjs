@@ -20,6 +20,7 @@ import { bootstrap as stateBootstrap, plannedSteps } from "../../infra/lib/state
 import { r2Client } from "./s3.mjs";
 import { randomBackupCodes, randomTotpSecret } from "../../deploy/lib/generated.mjs";
 import { applySettings, githubName, resolveSettings } from "../../repo-settings/diff.mjs";
+import { RETIRED } from "../../deploy/lib/config.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(HERE, "../../../..");
@@ -609,7 +610,7 @@ export async function runBootstrap({ gh, cf, state, show, derive, confirm, rando
   const have = {};
   for (const env of ENVIRONMENTS) {
     const names = new Set((await gh.secretNames(env)).map(githubName));
-    have[env] = { has: (n) => names.has(githubName(n)), add: (n) => names.add(githubName(n)) };
+    have[env] = { has: (n) => names.has(githubName(n)), add: (n) => names.add(githubName(n)), drop: (n) => names.delete(githubName(n)) };
   }
   const put = async (env, name, value) => {
     if (value === undefined || value === null || value === "") return;
@@ -646,6 +647,18 @@ export async function runBootstrap({ gh, cf, state, show, derive, confirm, rando
     }
     // The Owner email has one writer: the Subject pepper step, below.
     for (const [n, v] of Object.entries(inputs.config?.secrets?.[env] ?? {})) if (n !== OWNER_EMAIL) await put(env, n, v);
+  }
+  // A retired secret goes once its replacement is in that environment
+  // (OPS-0004: TF_VAR_access_alert_emails became TF_VAR_alert_emails), so
+  // the drift check's "no extra names" holds and the old name can't come back.
+  for (const env of ENVIRONMENTS) {
+    for (const [old, replacement] of Object.entries(RETIRED)) {
+      if (!have[env].has(old) || !have[env].has(replacement)) continue;
+      await gh.deleteSecret(env, old);
+      have[env].drop(old);
+      log(`${env}: removed the retired secret ${old} (${replacement} replaces it)`);
+      changed++;
+    }
   }
   const vars = inputs.config?.variables ?? {};
   for (const env of [...ENVIRONMENTS, "repo"]) {
@@ -778,6 +791,10 @@ export function realGh({ repo, agent, agentToken, owner, run = ghCli }) {
       const r = run(["secret", "set", name, "--repo", repo, "--env", env], value);
       if (r.status !== 0) throw new Error(`gh secret set ${name} --env ${env} failed`);
     },
+    deleteSecret: async (env, name) => {
+      const r = run(["secret", "delete", name, "--repo", repo, "--env", env]);
+      if (r.status !== 0) throw new Error(`gh secret delete ${name} --env ${env} failed`);
+    },
     variableNames: async (env) => ghJson(["variable", "list", "--repo", repo, ...(env ? ["--env", env] : []), "--json", "name"]).map((v) => v.name),
     variableGet: async (env, name) => {
       const r = run(["variable", "get", name, "--repo", repo, "--env", env]);
@@ -885,7 +902,7 @@ function dryRun() {
     "apply development/scripts/repo-settings/settings.json (prevent self-review on only once the agent checks pass)",
     ...plannedSteps(),
     ...Object.entries(tokenSpecs()).map(([n, t]) => `ensure API token ${n} (${t.permissions.length} permissions, ${t.expiresInDays} days) as ${t.env}/${t.secret}`),
-    "write each environment's secrets and variables (names in settings.json); keep any already there",
+    "write each environment's secrets and variables (names in settings.json); keep any already there; remove a retired secret once its replacement is there (TF_VAR_access_alert_emails, OPS-0004)",
     "make staging's and production's Subject pepper once each (32 random bytes; never shown), store the Owner email in its normalised form, and set POLYPHONY_OWNER_SUBJECT_ID from them with cargo's subject-id (D-206, D-207); keep both on a re-run",
     "generate production TOTP secret and backup codes once; show them once",
     "with content_source in the config: make staging's and production's Tonic publish key pair and KV token once each (never shown), write them into the content source's environments, and the public key sets into TF_VAR_tonic_publish_keys and the content source; key ids only are printed (D-231)",
