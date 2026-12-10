@@ -39,5 +39,5 @@ export function readPolicy(text: unknown): PolicyRead {
   const keys = Object.keys(o).sort();
   if (keys.length !== KEYS.length || keys.some((k, i) => k !== KEYS[i])) return { ok: false, problem: "wrong_keys" };
   if (!KEYS.every((k) => Number.isSafeInteger(o[k]) && (o[k] as number) >= 0)) return { ok: false, problem: "not_a_count" };
-  return { ok: true, policy: Object.fromEntries(KEYS.map((k) => [k, o[k]])) as HealthPolicy };
+  return { ok: true, policy: Object.fromEntries(KEYS.map((k) => [k, o[k]])) as unknown as HealthPolicy };
 }
