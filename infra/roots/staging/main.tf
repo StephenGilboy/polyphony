@@ -122,8 +122,13 @@ variable "access_generations" {
 }
 
 variable "access_disabled_tokens" {
-  description = "Live tokens switched off without rotating them (ci, owner)."
+  description = "Live tokens switched off without rotating them (ci, owner, agent)."
   type        = list(string)
+}
+
+variable "access_agent_expiry_warning_days" {
+  description = "The drift check fails when the agents' token (D-285) expires within this many days."
+  type        = number
 }
 
 variable "access_expiry_warning_days" {
@@ -145,6 +150,7 @@ module "access" {
   generations                = var.access_generations
   disabled                   = var.access_disabled_tokens
   expiry_warning_days        = var.access_expiry_warning_days
+  agent_expiry_warning_days  = var.access_agent_expiry_warning_days
 }
 
 output "access_aud" {
