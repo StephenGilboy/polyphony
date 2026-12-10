@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use counterpoint::{ScopeSet, SubjectId};
+use counterpoint::{OwnerSubject, ScopeSet, Subject, SubjectId, check_held_scopes, is_owner};
 use schemars::JsonSchema;
 use serde::Serialize;
 use serde_json::Value;
@@ -125,24 +125,11 @@ impl Board {
     }
 }
 
-/// The Configured Owner's SubjectId, which the shell builds from its secret
-/// (D-72). A newtype so it can't be swapped with the caller by accident.
-/// `Debug` never prints it.
-#[derive(Clone, PartialEq, Eq)]
-pub struct OwnerSubject(SubjectId);
-
-impl OwnerSubject {
-    /// The Owner, from the configured SubjectId.
-    pub fn new(subject: SubjectId) -> Self {
-        Self(subject)
-    }
-}
-
-impl fmt::Debug for OwnerSubject {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("OwnerSubject(..)")
-    }
-}
+/// The chat Subject held a Scope beyond the Public scope set (D-198). It
+/// names no Scope, so a refusal can't echo what the caller sent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("the caller holds a Scope it may not hold")]
+pub struct InvalidScopes;
 
 /// What a Visitor sees of a public Board: its id, title, summary, Rubric and
 /// Options with only the score in effect for each Criterion. It has no notes,
@@ -256,29 +243,36 @@ fn allows(scopes: &ScopeSet, scope: &str) -> bool {
     scopes.iter().any(|s| s.as_str() == scope)
 }
 
-/// Which view of a Board a caller may see, if any (D-24, D-72).
+/// Which view of a Board a caller may see, if any (D-24, D-72, D-198).
 ///
-/// - The Owner view when the caller owns the Board, is the configured Owner
-///   and holds `arpeggio:read_private`.
+/// - The chat Subject holding any Scope beyond the Public scope set is
+///   refused first, with [`InvalidScopes`], by Counterpoint's own
+///   [`check_held_scopes`], as `ScopeClaims::new` does.
+/// - The Owner view when the Board is owned by the configured Owner, the
+///   caller is that Owner ([`is_owner`]: never the chat Subject) and holds
+///   `arpeggio:read_private`.
 /// - Otherwise the Public view when the Board is public, is owned by the
 ///   configured Owner, and the caller holds `arpeggio:read`.
 /// - Otherwise `None`, exactly as for a Board that doesn't exist.
 pub fn may_see(
     board: &Board,
-    caller: &SubjectId,
+    caller: &Subject,
     scopes: &ScopeSet,
     owner: &OwnerSubject,
-) -> Option<BoardView> {
-    if board.owner != owner.0 {
-        return None;
+) -> Result<Option<BoardView>, InvalidScopes> {
+    if caller.is_chat() {
+        check_held_scopes(scopes, caller, Some(owner)).map_err(|_| InvalidScopes)?;
     }
-    if *caller == board.owner && allows(scopes, READ_PRIVATE) {
-        return Some(BoardView::Owner(owner_view(board)));
+    if board.owner != *owner.subject_id() {
+        return Ok(None);
+    }
+    if is_owner(caller, Some(owner)) && allows(scopes, READ_PRIVATE) {
+        return Ok(Some(BoardView::Owner(owner_view(board))));
     }
     if board.visibility == Visibility::Public && allows(scopes, READ) {
-        return Some(BoardView::Public(public_view(board)));
+        return Ok(Some(BoardView::Public(public_view(board))));
     }
-    None
+    Ok(None)
 }
 
 /// Checks a Public view before it is published (D-71): every object key and

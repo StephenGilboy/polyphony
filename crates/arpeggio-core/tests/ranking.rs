@@ -910,12 +910,15 @@ mod security {
             assert!(!shown.contains(&owner_text), "{shown}");
         }
         assert!(
-            !serde_json::to_string(&may_see(
-                &good,
-                &who(&owner_text),
-                &scopes(&["arpeggio:read_private"]),
-                &owner()
-            ))
+            !serde_json::to_string(
+                &may_see(
+                    &good,
+                    &who(&owner_text),
+                    &scopes(&["arpeggio:read_private"]),
+                    &owner()
+                )
+                .unwrap()
+            )
             .unwrap()
             .contains(&owner_text)
         );
