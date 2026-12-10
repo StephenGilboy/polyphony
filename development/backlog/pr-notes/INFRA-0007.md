@@ -1,6 +1,26 @@
-# PR notes: INFRA-0007 Staging's mail capture store (PR 1 of 5: guards)
+# PR notes: INFRA-0007 Staging's mail capture store (a chain of five PRs; newest first)
 
 ## What was built
+### PR 2: the store
+PR 2 of the five-PR chain under the approved plan: the store and the email() handler. The Worker stays in `held.json`, and the capture address arrives as a placeholder with PR 4, so nothing deploys or receives mail yet.
+- **Domain** (`edge/workers/mail-capture/src/domain/`, pure):
+  - `acceptEnvelope` runs before a byte is read. The recipient must equal the capture address exactly: the local part as is, so `capture+x@` and `Capture@` are refused, and the domain case-insensitively. `rawSize` must be within `MAX_MAIL_BYTES`.
+  - `acceptMail` adds the header checks. The topmost `Authentication-Results` must have authserv-id exactly `mx.cloudflare.net` and exactly one `dmarc` result whose token is `pass`. Comments are dropped first, quoted strings refuse, and there is no DKIM-only branch. There must be exactly one `From` field holding exactly one plain address whose domain is staging's host (case aside; subdomains and look-alikes are refused).
+  - `headerFields` reads the header block in order, unfolded, and refuses a malformed block or one with hundreds of fields.
+  - `linksIn` keeps only `https://<staging host>/...` links from the plain-text part: default port, no userinfo, distinct, each at most `MAX_LINK_CHARS`, at most `MAX_LINKS`.
+  - `captureConfig` reads `MAIL_CAPTURE_ADDRESS`. It refuses an unset or non-plain address by naming the variable, never echoing the value.
+  - `limits.ts` holds the fixture's bounds (size, links, stored messages, retention).
+- **Store** (`src/shell/store.ts`): `CaptureStore`, one SQLite-backed Durable Object with one fixed instance and a `captured(id, received_at, links)` table.
+  - `put` sweeps expired rows, refuses `full` at `MAX_STORED`, inserts, and arms the alarm for the oldest row's expiry.
+  - `take(since, now)` selects and deletes in one `transactionSync` (read once) and never returns an expired row.
+  - `alarm` deletes everything past retention and re-arms, or clears the alarm when the table is empty.
+- **email()** (`src/shell/email.ts`): applies the envelope check, then reads the stream bounded to `MAX_MAIL_BYTES` (a body larger than its stated size is refused), then the header checks, then parses with `postal-mime` and keeps only `linksIn` of the text part, then calls `put`.
+  - Every refusal is `setReject("mail-capture: <word>")`.
+  - A missing capture address throws, which Email Routing treats as a temporary refusal, before anything is read.
+  - It never forwards, replies or logs.
+- **wrangler.jsonc**: the `CAPTURE_STORE` Durable Object binding and its `new_sqlite_classes` migration at every level, since an env inherits no bindings. It has no OpenTofu resource and no id placeholder. The environments check passes.
+
+### PR 1: guards
 PR 1 of the five-PR chain under the approved plan: the guards that keep the capture Worker on staging only, before it holds anything.
 - **Route table** (`edge/packages/testkit/src/environments.ts`): a row may name the deployed `environments` it applies to (default both). New component `mail-capture`, one row, `/_mail-capture` prefix, staging only, so production's routes and route template for it are empty. `NEVER_PRODUCTION = ["mail-capture"]` beside the table.
 - **Environments check** (`rules.mjs`): new rule `never-production`: a `NEVER_PRODUCTION` component's `env.production` holds no routes and no placeholder. New placeholder `{{access-ci-client-id}}`, staging only, filled from `POLYPHONY_ACCESS_CI_CLIENT_ID` and checked as `<id>.access` (`ACCESS_CLIENT_ID_RE`).
@@ -10,9 +30,22 @@ PR 1 of the five-PR chain under the approved plan: the guards that keep the capt
 - **D-280** PROPOSED; environments README rows (`{{access-ci-client-id}}`, `never-production`, environment-limited rows); story updated from the approved plan.
 
 ## Why
+### PR 2: the store
+This is the store's whole trust decision, kept pure and tested row by row: what counts as staging's own authenticated mail, and the one thing kept from it. The Durable Object gives an atomic read-and-delete and an alarm for retention without waiting on FU-440's D1/KV id fill.
+
+### PR 1: guards
 The capture store is a new trust boundary that must never exist on production. Putting the route, rule, deploy refusal and CI's client id in place first means every later slice lands behind guards that already hold, and the Worker stays held until its Email Routing rule exists.
 
 ## How it's tested
+### PR 2: the store
+- `test/domain/accept.test.ts` (local project): accepted mail and From shapes; refused recipients (other, plus tag, local-part case, other domain, subdomain, none); size at and over the bound. Every row from the plan's table and the plan review's note 3 is covered: no field, another server, look-alike authserv-id, `dmarc=fail`/`none`, DKIM pass with DMARC fail, DKIM only, `(dmarc=pass)` in a comment, `x-dmarc=pass`, `dmarc=passed`, two dmarc results, `none`, unbalanced comment, quoted string, a forged Cloudflare pass below a failing top field, and below another server's field. Also covered: From from another domain, subdomain, look-alike suffix, two fields, none, two addresses, a group, a comment, unparseable and empty values; malformed and oversized header blocks; the address config, refused without echoing the value.
+- `test/domain/links.test.ts`: staging links kept in order, de-duplicated, bounded, host case. Refused: other host, subdomain, look-alike suffix, http, a port, userinfo (including userinfo hiding another host), scheme-relative, over-long.
+- `test/store/store.test.ts` (staging project, real local Durable Object): read once; only `since` onward; full at `MAX_STORED`, adding nothing; the alarm deletes an expired message unread and keeps the newer one; `take` before the alarm returns no expired row; expired rows don't keep the store full; no alarm stays armed when the table is empty.
+- `test/store/email.test.ts`: accepted mail leaves only its staging link (plain and multipart). Each refusal names its fixed word, stores nothing, and reads the body only when the envelope passed: wrong recipient, over size, a body bigger than stated, a forged lower pass, another domain, two Froms, no staging link, links only in HTML, a broken header block, a full store. An unconfigured Worker throws before reading.
+- Mutations checked: reading the last `Authentication-Results` fails 2 tests, keeping comments fails 1, and dropping the delete in `take` fails 19.
+- Full gate run locally before pushing; suites also under `unshare -rn`, as CI runs them.
+
+### PR 1: guards
 - `edge/packages/testkit/test/environments.test.ts`: the table's rows now include `mail-capture`; its staging route and template, and empty production and local routes; `NEVER_PRODUCTION`; staging-equals-production checked for rows with no environment limit.
 - `development/scripts/tests/environments/environments.test.sh` (+2 security scenarios): the committed mail-capture config passes; a production route or a production placeholder fails `never-production`; the guard fills `{{access-ci-client-id}}` from the fact, and refuses it missing, malformed (no value printed), or asked for in production; CI's client id alone (without team domain and audience) is refused.
 - `development/scripts/tests/deploy/unit/workers.test.mjs` (+2): production refuses a never-production Worker on neither list; staging-only or held, it is skipped; in the repo it is held in both environments.
@@ -21,6 +54,11 @@ The capture store is a new trust boundary that must never exist on production. P
 - Full gate run locally before pushing.
 
 ## Deviations from the approved plan
+### PR 2: the store
+- One var, `MAIL_CAPTURE_ADDRESS`, instead of separate host and sending-domain vars. Step 5 makes staging's host the capture domain, the sending domain and the link host, so the Worker derives all three from the address, which leaves one fewer value to keep consistent. PR 4 fills it from the `mail_capture_address` output.
+- Store tests live in the Workers pool (staging project) and the domain tests in the local project, not a Node project: the domain is pure either way, and the pool is the package's only runner.
+
+### PR 1: guards
 - `development/scripts/deploy/lib/cli.mjs` and `edge/packages/testkit/test/environments.test.ts` added to the story's paths (passing and masking CI's client id; the route table's own tests).
 - `accessFactsFrom` treats CI's client id as optional (the team domain and audience stay both-or-neither), so Cadence's existing staging deploy is unchanged; the deploy itself requires it from staging's state.
 
@@ -29,22 +67,42 @@ The capture store is a new trust boundary that must never exist on production. P
 - The plan's "PR 1: acceptance 5, security 6" uses the story's old numbering; in the updated story they are acceptance 6 and security 7.
 
 ## New dependencies
+### PR 2: the store
+`postal-mime` 4.2.1: MIT-0, no dependencies, published 2026-11-10 (past pnpm's minimum release age), pinned exactly (D-16). It is the MIME parser Cloudflare's email-handler page names, and the shell uses it only to get the text part, after every header check has passed. The gate's advisories step records 0 advisories for `edge/pnpm-lock.yaml` with it.
+
+### PR 1: guards
 None (the skeleton uses the workspace's existing pins; `edge/pnpm-lock.yaml` gains the new workspace member only).
 
 ## Blockers
+### PR 2: the store
+Merges after PR 1 (#97), which needs Stephen's merge (D-280). This PR touches no `requirements/`.
+
+### PR 1: guards
 Touches `requirements/` (D-280): needs Stephen's merge. Should merge after OVT-0001 (#86), which shares `environments.ts`, `rules.mjs`, the README and the lockfile.
 
 ## Follow-ups
+### PR 2: the store
+None new.
+
+### PR 1: guards
 FU-532 (the deploy guard itself refuses `guard.mjs deploy --env production` for a `NEVER_PRODUCTION` Worker; code review r1 note 2). FU-530 and FU-531 are filed with PR 4.
 
 ## Surprises
+### PR 2: the store
+- `env.production` must declare the Durable Object binding too: the environments check requires the same bindings in every environment.
+- Every case from the plan's acceptance table passed on the first green run, and the mutations above confirm the tests bite.
+
+### PR 1: guards
 - None beyond the deviations above.
 
 ## What slowed me down
+### PR 2: the store
+Nothing new; the Workers pool's `cloudflare:test` and `cloudflare:workers` types are declared by hand per package (no `@cloudflare/workers-types`), so a Durable Object needs its own small declaration.
+
+### PR 1: guards
 Reading three existing guard layers (route table, environments rules, deploy lists) to find where "never production" belongs in each.
 
 ## Code review
-
 ### Round 1: APPROVE (2026-12-10)
 Reviewed PR 1 of 5 (guards) against the approved plan (round 2, #89), its "PR split" row for PR 1, D-280 (PROPOSED) and the story. Only what the plan gives PR 1 was reviewed: the staging-only route row, `NEVER_PRODUCTION`, the `never-production` rule, the deploy refusal, `{{access-ci-client-id}}`, the held skeleton Worker and D-280.
 
@@ -64,3 +122,75 @@ Reviewed PR 1 of 5 (guards) against the approved plan (round 2, #89), its "PR sp
 2. The refusal sits only in the pipeline (`componentsFor`). A direct `guard.mjs deploy --env production` for `mail-capture` would still create a route-less script. Agents never deploy and the plan places the guard in `workers.mjs`, so this is acceptable. A refusal in the guard as well would make "never deployed to production" hold on every path.
 3. Every staging deploy now needs CI's client id in staging's state, including deploys that only touch Cadence. That is correct and fail-closed; it is mentioned here only so it isn't a surprise.
 4. The plan's "acceptance 5, security 6" for PR 1 uses the old numbering. In the story as amended, these are acceptance 6 and security 7. Acceptance 6's clause "production's live checks show nothing of it answers there" belongs to PR 5 (the `production-routes` target pin), and PR 1 doesn't claim it.
+
+### Round 1 (PR 2): CHANGES (2026-12-10)
+Reviewed PR 2 of 5 (the store) as `origin/claude/project-thread-dikb3o-infra-0007-1...HEAD`, against the plan's PR 2 row only: `acceptMail`, `linksIn`, config, the `CaptureStore` Durable Object and `email()`. The heading says `(PR 2)` after the round number because the merge tooling reads a verdict line only when it starts with `Round <n>`, and it takes the last one.
+
+**Checks run** (Node 26.14.0, under `unshare -rn` as CI does): `tools`, then `advisories`, `backlog`, `edge-scripts`, `edge-wasm`, `edge-typecheck`, `edge-lint`, `edge-test` and `secrets` all pass. The mail-capture Worker passes 96/96 across the local, staging and production projects. `environments.test.sh` passes 34/34, the environments check finds nothing, and `backlog-lint.py` is clean.
+
+**Mutations:** 11 tried, 9 caught. Each of these fails at least one test:
+- dropping the From domain check (9 fail);
+- allowing two From fields;
+- allowing two dmarc results;
+- doing the envelope check after reading;
+- accepting a plus tag;
+- matching the link host by suffix;
+- dropping the userinfo check;
+- removing `MAX_STORED`;
+- having `take` ignore `since`.
+
+The two that survive are BLOCKING 1 below and note 1.
+
+**Hostile mail, tried in workerd:** each case either failed closed or kept only the staging link.
+- An unterminated multipart: only the staging link was kept.
+- Nesting 2,000 multiparts deep, about 118 KB: refused `unreadable` in 13 ms.
+- 3,000 parts in about 108 KB: parsed in 37 ms, one link kept.
+- 3,000 links to other hosts: only the staging link was kept.
+- An unknown charset, UTF-7, a quoted-printable soft break inside a link, bad base64, bare LF line endings, binary garbage and an empty message: all were handled. None stored anything other than a staging link.
+- Anything over `MAX_MAIL_BYTES` is refused before it is read. A body larger than its stated size is cut off at the bound.
+- Every parse happens after the envelope and header checks. So only mail that DMARC-passes for staging's own domain reaches `postal-mime`.
+
+**Extra checks:**
+- **Sender:** mail is refused unless it comes from staging's own address. That needs the topmost `Authentication-Results` from `mx.cloudflare.net` with `dmarc=pass`, and one From with one address on staging's host. The tests cover the plan's whole table and the plan review's note 3.
+- **Limits:** the size, link, stored-message and retention bounds hold. One gap is BLOCKING 1.
+- **No logging:** there is no `console`, no observability setting and no tail. Refusals are fixed words. The one thrown error names the variable, never its value.
+- **postal-mime 4.2.1:** it is pinned exactly in `package.json` and the lockfile, and its integrity matches the registry. It has no dependencies. The gate's npm record and npm's bulk advisory endpoint both show 0 advisories. pnpm's supply-chain policy passes. Its licence is MIT-0. The repo has no JS licence check (cargo-deny is run for advisories and sources only), and MIT-0 is a permissive licence compatible with the repo's.
+- **FP split:** `src/domain/*` has no IO and no platform imports. All IO is in `src/shell/*`.
+- **Size:** the new code is about 402 lines in `src`, comments included, plus about 28 in config and the manifest. The tests come to 381 lines. That is near the plan's ~450 for code alone, and the size hides nothing.
+- **Repo rules:** all paths are inside `paths:`. No lint was weakened and no test was skipped. Public-repo rules hold.
+
+**BLOCKING:**
+1. `test/store/store.test.ts:47` ("when the alarm runs, then it is deleted unread") doesn't test the alarm. Its assertion goes through `take`, which sweeps expired rows itself (`src/shell/store.ts:70`). So with `alarm()` reduced to `await this.rearm()`, no expired row is ever deleted at rest, and all 96 tests still pass. That is acceptance 2's "gone after retention, without anyone running anything".
+   - Fix: after `runDurableObjectAlarm`, count the rows directly. Either use `runInDurableObject(stub, (_, state) => state.storage.sql.exec("SELECT COUNT(*) AS n FROM captured").one().n)` and expect 1, or add a read-only `size()` method. Then check that the alarm is re-armed for the remaining row.
+
+**Non-blocking:**
+1. `readBounded`'s cut-off at `MAX_MAIL_BYTES` (`src/shell/email.ts:39`) is not tested for its own effect. Without it, `acceptEnvelope` still refuses on the real byte length, so the "larger than stated" test passes either way. Only the memory bound is lost. A stream that throws on any read past the bound would pin it.
+2. This branch's merge of #97 resolved the notes conflict by dropping PR 1's whole notes, its verdict included. This review puts PR 1's verdict back above. PR 1's "What was built" and the sections after it are still gone, and they will be lost from `main` when this squash-merges after #97. Keep them as a PR 1 section.
+3. `env.production` in `wrangler.jsonc` declares the `CAPTURE_STORE` binding and its migration. This is inert, because the deploy refuses production for `mail-capture`. Dropping them would make security 8's "no ... store in production" true of the config too. The production test project doesn't need them.
+4. `cloudflareSaysDmarcPass` refuses any quote or backslash, and any part that isn't `method=result`. That is right for the documented format. But it hasn't been checked against a real Cloudflare header, so if Cloudflare ever adds a quoted `reason=`, real mail will be refused (fail closed). PR 5's first live run will show it.
+5. The deviation to one `MAIL_CAPTURE_ADDRESS` var is sound. PR 4 must fill exactly that name from `{{mail-capture-address}}`.
+
+### Answers to round 1 (PR 2) (2026-12-10)
+- Blocking: the alarm tests now read the table and the alarm directly (`runInDurableObject`, a `SELECT` and `getAlarm()`), not through `take`. After the alarm the newer row remains and the alarm is re-armed for its expiry; a new case has the only message expire, leaving an empty table and no alarm; the empty-table case checks no alarm is left. Mutation: cutting `alarm()` to re-arm only now fails the new case.
+- 1: `test/store/bounded.test.ts` tests `readBounded` at the limit across chunks, one byte over, and empty.
+- 2: the PR notes are now cumulative (each section has a `### PR n` part, newest first), so PR 1's notes reach main with PR 2's and the later PRs add theirs the same way.
+- 3: kept. The environments check's `binding-names` rule requires every environment to declare the same bindings ("binding durable_objects:CAPTURE_STORE is in local, staging but not in production"), so production keeps the declaration. It never deploys there: `NEVER_PRODUCTION`, the environments rule and the deploy refusal, plus FU-532 for the guard.
+- 4: noted for PR 5's first live run (the parser fails closed on a format it doesn't know, so a mismatch shows as `not_authenticated`, never as accepted mail).
+- 5: noted for PR 4: it fills exactly `MAIL_CAPTURE_ADDRESS`.
+
+### Round 2 (PR 2): APPROVE (2026-12-10)
+Re-reviewed PR 2 of 5 (the store) at 552a147, as `origin/claude/project-thread-dikb3o-infra-0007-1...HEAD`, against round 1's blocking finding and notes.
+
+**Checks run** (Node 26.14.0, under `unshare -rn` with loopback brought up, as the gate does): the mail-capture Worker passes 100/100 across the local, staging and production projects. Gate steps `backlog`, `edge-typecheck`, `edge-lint`, `edge-test` and `secrets` pass. The environments check finds nothing, and `backlog-lint.py` is clean.
+
+**Blocking 1 is resolved.** The alarm tests now read the `captured` table and `getAlarm()` directly through `runInDurableObject`, not through `take`. I re-applied the round 1 mutation, which cuts `alarm()` down to `this.schema(); await this.rearm();`. The new case "when the only message expires and the alarm runs" now fails: the expired row is still in the table. The mutation is reverted.
+
+**Notes from round 1:**
+1. `readBounded` is now exported and tested in `test/store/bounded.test.ts`. Removing the `size > limit` check fails "one byte more". So does loosening it to `limit + 1`.
+2. The notes are cumulative. PR 1's sections (What was built, Why, How it's tested, Deviations, New dependencies, Blockers, Follow-ups, Surprises, What slowed me down) and its round 1 verdict match `origin/...-infra-0007-1` word for word, under `### PR 1` headings.
+3. The reason for keeping it holds. I dropped `CAPTURE_STORE` and its migration from `env.production`, and the environments check failed `binding-names` ("in local, staging but not in production"). The rule is general to every Worker, so production has to keep the inert declaration. `NEVER_PRODUCTION`, the `never-production` rule and the deploy refusal still keep it off production.
+4. and 5. Recorded for PR 5 and PR 4.
+
+**Non-blocking:**
+1. Under the alarm mutation, the first alarm test (`store.test.ts:54`, "deleted unread") still passes. The second `put` already sweeps the expired row, so the alarm isn't what deletes it there. The new case is the real proof. A name such as "the alarm re-arms for the newer message" would describe what that test shows.
+2. `bounded.test.ts`'s "every byte is returned in order" checks only the length, and the bytes are all `A`, so order isn't shown. Varying the fill per chunk would show it.

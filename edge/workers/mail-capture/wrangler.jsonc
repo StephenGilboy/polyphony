@@ -3,6 +3,10 @@
 // env.production has no routes and no placeholders). Held (deploy/held.json)
 // until its Email Routing rule exists. The Access facts and CI's client id
 // are deploy config read from staging's state, never committed (D-104).
+// Storage: one SQLite-backed Durable Object, CaptureStore (no OpenTofu
+// resource and no id placeholder), declared at every level because an env
+// inherits no bindings. The capture address arrives as a placeholder with
+// the infra slice; until then the Worker refuses mail as unconfigured.
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "polyphony-mail-capture-local",
@@ -10,6 +14,8 @@
   "compatibility_date": "2026-12-01",
   "workers_dev": false,
   "preview_urls": false,
+  "durable_objects": { "bindings": [{ "name": "CAPTURE_STORE", "class_name": "CaptureStore" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["CaptureStore"] }],
   "vars": { "POLYPHONY_ENVIRONMENT": "local" },
   "env": {
     "staging": {
@@ -17,6 +23,8 @@
       "workers_dev": false,
       "preview_urls": false,
       "routes": [{ "pattern": "{{host}}/_mail-capture*", "zone_name": "{{zone}}" }],
+      "durable_objects": { "bindings": [{ "name": "CAPTURE_STORE", "class_name": "CaptureStore" }] },
+      "migrations": [{ "tag": "v1", "new_sqlite_classes": ["CaptureStore"] }],
       "vars": {
         "POLYPHONY_ENVIRONMENT": "staging",
         "ACCESS_TEAM_DOMAIN": "{{access-team-domain}}",
@@ -28,6 +36,8 @@
       "name": "polyphony-mail-capture-production",
       "workers_dev": false,
       "preview_urls": false,
+      "durable_objects": { "bindings": [{ "name": "CAPTURE_STORE", "class_name": "CaptureStore" }] },
+      "migrations": [{ "tag": "v1", "new_sqlite_classes": ["CaptureStore"] }],
       "vars": { "POLYPHONY_ENVIRONMENT": "production" }
     }
   }
