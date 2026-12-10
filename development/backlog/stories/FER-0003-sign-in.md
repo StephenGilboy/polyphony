@@ -23,6 +23,9 @@ paths:
   - edge/workers/fermata/wrangler.jsonc
   - edge/workers/fermata/package.json
   - edge/workers/fermata/tsconfig.a11y.json
+  - edge/workers/fermata/playwright.config.ts
+  - edge/workers/fermata/tsconfig.json
+  - edge/workers/fermata/vitest.config.ts
   - edge/workers/fermata/a11y/**
   - edge/packages/testkit/src/fermata/**
   - edge/pnpm-lock.yaml
