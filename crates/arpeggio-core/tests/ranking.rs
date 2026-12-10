@@ -9,7 +9,7 @@
 mod support {
     pub use arpeggio_core::limits::*;
     pub use arpeggio_core::*;
-    pub use counterpoint::{ScopeSet, SubjectId};
+    pub use counterpoint::{OwnerSubject, ScopeSet, Subject, SubjectId};
     pub use serde_json::{Value, json};
 
     /// The configured Owner's SubjectId (synthetic).
@@ -26,8 +26,14 @@ mod support {
         SubjectId::try_from(s).unwrap()
     }
 
+    /// A verified caller (D-198).
+    pub fn who(s: &str) -> Subject {
+        Subject::from(subject(s))
+    }
+
+    /// Counterpoint's configured Owner (FU-320).
     pub fn owner() -> OwnerSubject {
-        OwnerSubject::new(subject(&owner_id()))
+        OwnerSubject::from(subject(&owner_id()))
     }
 
     pub fn scopes(list: &[&str]) -> ScopeSet {
@@ -890,12 +896,11 @@ mod security {
         let owner_text = owner_id();
         for shown in [
             format!("{good:?}"),
-            format!("{:?}", owner()),
             format!(
                 "{:?}",
                 may_see(
                     &good,
-                    &subject(&owner_text),
+                    &who(&owner_text),
                     &scopes(&["arpeggio:read_private"]),
                     &owner()
                 )
@@ -907,7 +912,7 @@ mod security {
         assert!(
             !serde_json::to_string(&may_see(
                 &good,
-                &subject(&owner_text),
+                &who(&owner_text),
                 &scopes(&["arpeggio:read_private"]),
                 &owner()
             ))
@@ -1111,14 +1116,14 @@ mod security {
      {
         let b = board(&laptop_board("private"));
         let all = scopes(&["arpeggio:read", "arpeggio:read_private", "arpeggio:write"]);
-        assert_eq!(may_see(&b, &subject(&other_id()), &all, &owner()), None);
+        assert_eq!(may_see(&b, &who(&other_id()), &all, &owner()), Ok(None));
     }
 
     #[test]
     fn given_a_board_when_the_caller_has_the_wrong_scope_then_may_see_returns_nothing() {
         let private = board(&laptop_board("private"));
         let public = board(&laptop_board("public"));
-        let me = subject(&owner_id());
+        let me = who(&owner_id());
         for wrong in [
             scopes(&[]),
             scopes(&["arpeggio:write"]),
@@ -1128,17 +1133,21 @@ mod security {
             scopes(&["arpeggio:read_privates"]),
             scopes(&["arpeggio:readx"]),
         ] {
-            assert_eq!(may_see(&private, &me, &wrong, &owner()), None, "{wrong:?}");
             assert_eq!(
-                may_see(&public, &subject(&other_id()), &wrong, &owner()),
-                None,
+                may_see(&private, &me, &wrong, &owner()),
+                Ok(None),
+                "{wrong:?}"
+            );
+            assert_eq!(
+                may_see(&public, &who(&other_id()), &wrong, &owner()),
+                Ok(None),
                 "{wrong:?}"
             );
         }
         // The Owner with only arpeggio:read sees no private Board.
         assert_eq!(
             may_see(&private, &me, &scopes(&["arpeggio:read"]), &owner()),
-            None
+            Ok(None)
         );
     }
 
@@ -1150,17 +1159,17 @@ mod security {
         let b = board(&b);
         let all = scopes(&["arpeggio:read", "arpeggio:read_private"]);
         for caller in [owner_id(), other_id()] {
-            assert_eq!(may_see(&b, &subject(&caller), &all, &owner()), None);
+            assert_eq!(may_see(&b, &who(&caller), &all, &owner()), Ok(None));
         }
     }
 
     #[test]
     fn given_a_private_board_and_no_board_when_a_visitor_asks_then_both_answers_are_identical() {
         let private = board(&laptop_board("private"));
-        let visitor = subject(&other_id());
+        let visitor = who(&other_id());
         let read = scopes(&["arpeggio:read"]);
         let unknown: Option<BoardView> = None; // what the shell answers for a missing Board
-        let seen = may_see(&private, &visitor, &read, &owner());
+        let seen = may_see(&private, &visitor, &read, &owner()).unwrap();
         assert_eq!(seen, unknown);
         assert_eq!(serde_json::to_string(&seen).unwrap(), "null");
     }
@@ -1745,27 +1754,86 @@ mod acceptance {
     fn given_a_public_board_when_a_caller_with_read_asks_then_may_see_returns_the_public_view_and_a_private_board_returns_not_found()
      {
         let public = board(&laptop_board("public"));
-        let visitor = subject(&other_id());
+        let visitor = who(&other_id());
         let read = scopes(&["arpeggio:read"]);
         match may_see(&public, &visitor, &read, &owner()) {
-            Some(BoardView::Public(view)) => assert_eq!(view, public_view(&public)),
+            Ok(Some(BoardView::Public(view))) => assert_eq!(view, public_view(&public)),
             other => panic!("expected the Public view, got {other:?}"),
         }
         let private = board(&laptop_board("private"));
-        assert_eq!(may_see(&private, &visitor, &read, &owner()), None);
+        assert_eq!(may_see(&private, &visitor, &read, &owner()), Ok(None));
         // The Owner asking with only arpeggio:read sees the Public view of a public Board.
         assert!(matches!(
-            may_see(&public, &subject(&owner_id()), &read, &owner()),
-            Some(BoardView::Public(_))
+            may_see(&public, &who(&owner_id()), &read, &owner()),
+            Ok(Some(BoardView::Public(_)))
         ));
+    }
+
+    #[test]
+    fn given_the_chat_subject_with_public_scopes_when_it_asks_then_at_most_the_public_view_of_the_owners_public_board()
+     {
+        let public = board(&laptop_board("public"));
+        let private = board(&laptop_board("private"));
+        let chat = Subject::chat();
+        for held in [
+            scopes(&["arpeggio:read"]),
+            ScopeSet::public(),
+            ScopeSet::chat_model(),
+        ] {
+            assert_eq!(
+                may_see(&public, &chat, &held, &owner()),
+                Ok(Some(BoardView::Public(public_view(&public)))),
+                "{held:?}"
+            );
+            assert_eq!(may_see(&private, &chat, &held, &owner()), Ok(None));
+        }
+        // Without arpeggio:read, nothing, as for any caller.
+        assert_eq!(may_see(&public, &chat, &scopes(&[]), &owner()), Ok(None));
+    }
+
+    #[test]
+    fn given_the_chat_subject_holding_a_scope_beyond_the_public_set_when_it_asks_then_invalid_scopes_and_no_view()
+     {
+        let chat = Subject::chat();
+        for visibility in ["public", "private"] {
+            let b = board(&laptop_board(visibility));
+            for held in [
+                scopes(&["arpeggio:read_private"]),
+                scopes(&["arpeggio:read", "arpeggio:read_private"]),
+                scopes(&["arpeggio:read", "arpeggio:write"]),
+                scopes(&["arpeggio:read", "tonic:read_private"]),
+                // A near miss is no Public Scope either.
+                scopes(&["arpeggio:read", "arpeggio:readx"]),
+            ] {
+                let seen = may_see(&b, &chat, &held, &owner());
+                assert_eq!(seen, Err(InvalidScopes), "{visibility} {held:?}");
+                // The refusal names no Scope.
+                let shown = format!("{:?} {}", seen, InvalidScopes);
+                assert!(
+                    !shown.contains("arpeggio:") && !shown.contains("tonic:"),
+                    "{shown}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn given_a_subject_differing_from_the_owner_only_in_case_when_it_asks_then_it_is_not_the_owner()
+    {
+        let private = board(&laptop_board("private"));
+        let near = format!("O{}", &owner_id()[1..]);
+        let all = scopes(&["arpeggio:read", "arpeggio:read_private"]);
+        assert_eq!(may_see(&private, &who(&near), &all, &owner()), Ok(None));
     }
 
     #[test]
     fn given_a_private_board_when_its_owner_asks_with_read_private_then_may_see_returns_the_owner_view_with_notes()
      {
         let private = board(&laptop_board("private"));
-        let me = subject(&owner_id());
-        let view = may_see(&private, &me, &scopes(&["arpeggio:read_private"]), &owner()).unwrap();
+        let me = who(&owner_id());
+        let view = may_see(&private, &me, &scopes(&["arpeggio:read_private"]), &owner())
+            .unwrap()
+            .unwrap();
         let json = serde_json::to_value(&view).unwrap();
         assert_eq!(json["view"], "owner");
         assert_eq!(
@@ -1777,7 +1845,7 @@ mod acceptance {
         assert!(json.get("owner").is_none());
         for other in [other_id(), format!("{}A", "r".repeat(42))] {
             let all = scopes(&["arpeggio:read", "arpeggio:read_private", "arpeggio:write"]);
-            assert_eq!(may_see(&private, &subject(&other), &all, &owner()), None);
+            assert_eq!(may_see(&private, &who(&other), &all, &owner()), Ok(None));
         }
     }
 
@@ -2341,7 +2409,8 @@ mod properties {
         fn may_see_never_returns_a_private_board_to_anyone_but_its_owner_with_read_private_nor_notes_in_a_public_view(
             visibility in prop::sample::select(vec!["public", "private"]),
             board_owner in 0usize..3,
-            caller in 0usize..3,
+            // 3 is the chat Subject (D-198).
+            caller in 0usize..4,
             configured in 0usize..3,
             granted in prop::collection::vec(prop::sample::select(vec!["arpeggio:read", "arpeggio:read_private", "arpeggio:write", "tonic:read_private"]), 0..4),
         ) {
@@ -2350,11 +2419,23 @@ mod properties {
             bj["owner"] = json!(ids[board_owner]);
             let b = board(&bj);
             let set = scopes(&granted);
-            let seen = may_see(&b, &subject(&ids[caller]), &set, &OwnerSubject::new(subject(&ids[configured])));
+            let chat = caller == 3;
+            let who = if chat { Subject::chat() } else { who(&ids[caller]) };
+            let seen = may_see(&b, &who, &set, &OwnerSubject::from(subject(&ids[configured])));
             let has = |s: &str| granted.contains(&s);
+            // Of the four, only arpeggio:read is in the Public scope set.
+            let beyond_public = granted.iter().any(|s| *s != "arpeggio:read");
+            let seen = match seen {
+                Err(InvalidScopes) => {
+                    prop_assert!(chat && beyond_public);
+                    return Ok(());
+                }
+                Ok(seen) => seen,
+            };
+            prop_assert!(!(chat && beyond_public));
             match &seen {
                 Some(BoardView::Owner(_)) => {
-                    prop_assert!(caller == board_owner && board_owner == configured && has("arpeggio:read_private"));
+                    prop_assert!(!chat && caller == board_owner && board_owner == configured && has("arpeggio:read_private"));
                 }
                 Some(BoardView::Public(_)) => {
                     prop_assert!(visibility == "public" && board_owner == configured && has("arpeggio:read"));
@@ -2362,7 +2443,7 @@ mod properties {
                     prop_assert!(!text.contains("notes") && !text.contains("matte screen option"));
                 }
                 None => {
-                    let owner_view = caller == board_owner && board_owner == configured && has("arpeggio:read_private");
+                    let owner_view = !chat && caller == board_owner && board_owner == configured && has("arpeggio:read_private");
                     let public = visibility == "public" && board_owner == configured && has("arpeggio:read");
                     prop_assert!(!owner_view && !public);
                 }
