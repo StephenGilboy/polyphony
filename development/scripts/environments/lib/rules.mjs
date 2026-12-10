@@ -10,7 +10,7 @@
 //   the config the guard hands wrangler: the checked config with only the
 //   chosen env, its routes on that env's configured host and zone, and its
 //   vars' placeholders filled: {{mcp-url}} from the hosts, and staging's
-//   {{access-team-domain}} and {{access-aud}} from facts.access, which the
+//   {{access-team-domain}}, {{access-aud}} and {{access-ci-client-id}} from facts.access, which the
 //   deploy reads from staging's state (D-104; CAD-0002).
 // A finding is { path, rule, message }. The rules are listed, with why, in
 // development/scripts/environments/README.md.
@@ -19,6 +19,7 @@ import {
   COMPONENT_RE,
   DEPLOYED_ENVIRONMENTS,
   HOST_PLACEHOLDER,
+  NEVER_PRODUCTION,
   ZONE_PLACEHOLDER,
   mcpResourceUrl,
   routeTemplateFor,
@@ -114,11 +115,16 @@ export const VAR_PLACEHOLDERS = {
   "{{mcp-url}}": ["staging", "production"],
   "{{access-team-domain}}": ["staging"],
   "{{access-aud}}": ["staging"],
+  // CI's Access service token's client id (D-280, INFRA-0007): the only
+  // identity staging's mail capture store answers.
+  "{{access-ci-client-id}}": ["staging"],
 };
 // What the deploy may fill an Access placeholder with: Access's team domain
 // (the JWT issuer) and an application audience tag. Cadence reads the same.
 export const ACCESS_TEAM_RE = /^https:\/\/[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
 export const ACCESS_AUD_RE = /^[A-Za-z0-9._-]{1,128}$/;
+// An Access service token's client id: <id>.access.
+export const ACCESS_CLIENT_ID_RE = /^[A-Za-z0-9-]{1,64}\.access$/;
 
 const ENTRYPOINT_RE = /^[A-Z][A-Za-z0-9]*$/;
 const RESOURCE_PART = "[a-z][a-z0-9]*(?:-[a-z0-9]+)*";
@@ -356,6 +362,18 @@ function checkLevel(component, env, level, f, refs) {
       }
     }
   }
+  if (env === "production" && NEVER_PRODUCTION.includes(component)) {
+    // D-280: a never-production component has no way in on production and
+    // nothing the deploy would fill there.
+    if (has(level, "routes") && !(Array.isArray(level.routes) && level.routes.length === 0)) {
+      f.add(`${prefix}routes`, "never-production", `${component} never deploys to production (D-280): env.production has no routes`);
+    }
+    if (isObject(vars)) {
+      for (const [k, v] of Object.entries(vars)) {
+        if (typeof v === "string" && v.includes("{{")) f.add(`${prefix}vars.${k}`, "never-production", `${component} never deploys to production (D-280): env.production holds no placeholder`);
+      }
+    }
+  }
   if (top) {
     if (has(level, "routes") && !(Array.isArray(level.routes) && level.routes.length === 0)) {
       f.add("routes", "local-routes", "the top level is local and has no routes");
@@ -477,7 +495,8 @@ function fillVars(env, vars, hosts, facts) {
     if (!isObject(access)) {
       return { ok: false, reason: `vars.${k}: ${v} needs staging's Access facts (POLYPHONY_ACCESS_TEAM_DOMAIN and POLYPHONY_ACCESS_AUD, from staging's state)` };
     }
-    const [value, re] = v === "{{access-team-domain}}" ? [access.teamDomain, ACCESS_TEAM_RE] : [access.aud, ACCESS_AUD_RE];
+    const [value, re] =
+      v === "{{access-team-domain}}" ? [access.teamDomain, ACCESS_TEAM_RE] : v === "{{access-ci-client-id}}" ? [access.ciClientId, ACCESS_CLIENT_ID_RE] : [access.aud, ACCESS_AUD_RE];
     if (typeof value !== "string" || !re.test(value)) return { ok: false, reason: `vars.${k}: the Access fact for ${v} is malformed` };
     out[k] = value;
   }

@@ -146,6 +146,25 @@ test("given the repo, Echo deploys to staging and never to production (FU-330)",
   assert.ok(prod.stagingOnly.includes("motif-echo"));
 });
 
+// D-280, INFRA-0007: staging's mail capture store never reaches production.
+test("security: given a never-production Worker that no deploy list keeps off production, the production deploy refuses; staging-only or held, it is skipped", () => {
+  const all = ["cadence", "mail-capture"];
+  const none = { workers: [] };
+  assert.throws(() => componentsFor("production", all, none, none), /never deployed to production \(D-280\), but no deploy list keeps it off: mail-capture/);
+  assert.deepEqual(componentsFor("staging", all, none, none).components, ["cadence", "mail-capture"]);
+  assert.deepEqual(componentsFor("production", all, { workers: ["mail-capture"] }, none), { components: ["cadence"], stagingOnly: ["mail-capture"], held: [] });
+  assert.deepEqual(componentsFor("production", all, none, { workers: ["mail-capture"] }), { components: ["cadence"], stagingOnly: [], held: ["mail-capture"] });
+});
+
+test("given the repo, the mail capture store is held until its infrastructure exists, so no environment deploys it yet", () => {
+  const repo = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../..");
+  for (const env of ["staging", "production"]) {
+    const r = repoComponentsFor(repo, env);
+    assert.ok(!r.components.includes("mail-capture"), env);
+    assert.ok(r.held.includes("mail-capture"), env);
+  }
+});
+
 // FUG-0003: held Workers (Fugue, until FU-360 provisions it) reach neither environment.
 test("given a held Worker, staging and production both skip it and say so", () => {
   const all = ["cadence", "motif-echo", "motif-fugue"];
@@ -177,7 +196,7 @@ test("given the repo, Fermata, Fugue and Tonic are held back from staging and pr
     assert.ok(!r.components.includes("motif-tonic"), env);
     // FER-0001: Fermata is held until FU-440 delivers its pepper, Owner and lifetimes.
     assert.ok(!r.components.includes("fermata"), env);
-    assert.deepEqual(r.held, ["fermata", "motif-fugue", "motif-tonic"], env);
+    assert.deepEqual(r.held, ["fermata", "mail-capture", "motif-fugue", "motif-tonic"], env);
   }
   // Production with only Echo (staging-only), Fermata, Fugue and Tonic (held) has no components.
   assert.deepEqual(repoComponentsFor(repo, "production").components, []);

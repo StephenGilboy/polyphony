@@ -1,0 +1,34 @@
+// Staging's mail capture store (D-280, INFRA-0007). Staging only: one
+// staging route from the route table, never production (NEVER_PRODUCTION;
+// env.production has no routes and no placeholders). Held (deploy/held.json)
+// until its Email Routing rule exists. The Access facts and CI's client id
+// are deploy config read from staging's state, never committed (D-104).
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "polyphony-mail-capture-local",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "vars": { "POLYPHONY_ENVIRONMENT": "local" },
+  "env": {
+    "staging": {
+      "name": "polyphony-mail-capture-staging",
+      "workers_dev": false,
+      "preview_urls": false,
+      "routes": [{ "pattern": "{{host}}/_mail-capture*", "zone_name": "{{zone}}" }],
+      "vars": {
+        "POLYPHONY_ENVIRONMENT": "staging",
+        "ACCESS_TEAM_DOMAIN": "{{access-team-domain}}",
+        "ACCESS_AUD": "{{access-aud}}",
+        "ACCESS_CI_CLIENT_ID": "{{access-ci-client-id}}"
+      }
+    },
+    "production": {
+      "name": "polyphony-mail-capture-production",
+      "workers_dev": false,
+      "preview_urls": false,
+      "vars": { "POLYPHONY_ENVIRONMENT": "production" }
+    }
+  }
+}

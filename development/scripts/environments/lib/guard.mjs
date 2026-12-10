@@ -12,23 +12,32 @@
 // off and adds --strict to deploy. Any flag that would override the checked
 // config is refused. On staging, the Access facts the deploy read from
 // staging's state (POLYPHONY_ACCESS_TEAM_DOMAIN, POLYPHONY_ACCESS_AUD) come
-// back as `access`, both or neither, for the {{access-*}} vars (CAD-0002);
-// production never reads them.
+// back as `access`, both or neither, for the {{access-*}} vars (CAD-0002),
+// with CI's token's client id (POLYPHONY_ACCESS_CI_CLIENT_ID, D-280) when the
+// deploy read it; production never reads them.
 
 import { join } from "node:path";
 import { DEPLOYED_ENVIRONMENTS, readDeployConfig } from "../../../../edge/packages/testkit/src/environments.ts";
-import { ACCESS_AUD_RE, ACCESS_TEAM_RE } from "./rules.mjs";
+import { ACCESS_AUD_RE, ACCESS_CLIENT_ID_RE, ACCESS_TEAM_RE } from "./rules.mjs";
 
-export const ACCESS_VARS = { teamDomain: "POLYPHONY_ACCESS_TEAM_DOMAIN", aud: "POLYPHONY_ACCESS_AUD" };
+export const ACCESS_VARS = { teamDomain: "POLYPHONY_ACCESS_TEAM_DOMAIN", aud: "POLYPHONY_ACCESS_AUD", ciClientId: "POLYPHONY_ACCESS_CI_CLIENT_ID" };
 
-/** Staging's Access facts from the process environment: undefined when neither is set, else both, well formed. */
+/**
+ * Staging's Access facts from the process environment: undefined when none is
+ * set, else the team domain and audience both, well formed, and CI's client
+ * id when it is set (well formed; never without the other two).
+ */
 export function accessFactsFrom(processEnv) {
   const team = processEnv?.[ACCESS_VARS.teamDomain];
   const aud = processEnv?.[ACCESS_VARS.aud];
-  if ((team === undefined || team === "") && (aud === undefined || aud === "")) return { ok: true, value: undefined };
+  const ci = processEnv?.[ACCESS_VARS.ciClientId];
+  const unset = (v) => v === undefined || v === "";
+  if (unset(team) && unset(aud) && unset(ci)) return { ok: true, value: undefined };
   if (typeof team !== "string" || !ACCESS_TEAM_RE.test(team)) return refuse(`${ACCESS_VARS.teamDomain} is missing or not an Access team domain (https://<team domain>)`);
   if (typeof aud !== "string" || !ACCESS_AUD_RE.test(aud)) return refuse(`${ACCESS_VARS.aud} is missing or not an Access audience tag`);
-  return { ok: true, value: { teamDomain: team, aud } };
+  if (unset(ci)) return { ok: true, value: { teamDomain: team, aud } };
+  if (typeof ci !== "string" || !ACCESS_CLIENT_ID_RE.test(ci)) return refuse(`${ACCESS_VARS.ciClientId} is not an Access service token client id`);
+  return { ok: true, value: { teamDomain: team, aud, ciClientId: ci } };
 }
 
 /** Where the guard writes the generated config: beside wrangler.jsonc, so relative paths resolve the same. */
