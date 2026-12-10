@@ -1116,6 +1116,13 @@ Tonic's Profile versions, current pointer and pointer history live in one KV nam
 - A later Worker that sends HSTS follows the same switch, never its own value.
 *Why:* D-86 says to send HSTS; D-44 says "Always Use HTTPS and HSTS are host-wide, so they are the call of whoever runs the host, not Polyphony's (D-14)". HSTS from `/` covers the whole host for its max-age even without `includeSubDomains`, so someone deploying on a shared host must be able to turn it off.
 *Alternatives:* never send it (leaves HSTS wholly to the zone, as D-44 reads); always send it (amends D-44 and binds every host Polyphony is deployed on).
+
+### D-265 The sign-in seam previews before it signs in [PROPOSED 2026-12-10; written by FER-0003; amends D-255's sign-in seam and its routes line]
+- `/oauth/authorize` gives the sign-in seam `preview(email)`: the SubjectId and the Scopes Counterpoint would grant, decided with nothing written. The consent screen shows exactly those Scopes.
+- The seam answers `Signed` (the person approved; only then is the Subject recorded and the authorization completed), `Denied` (the client is told `access_denied`, with `state` and `iss`), or a response to send as it is.
+- The Sign-in link gets its own short path, `/oauth/link/<token>`, so the mailed URL never carries the OAuth query. Opening it only reads; Approve or Deny consumes it; every step re-validates the stored authorize query through the library (FER-0003 PR 2).
+*Why:* the story asks the consent screen to show the Scopes that will actually be granted, and FER-0004's seam decided them only after `Signed`; a mail scanner's GET must never use a link up.
+*Alternatives:* decide after consent and show the requested Scopes (the screen could promise what isn't granted); consume on GET (scanners would use links up).
 ### D-250 Staging's live checks also run nightly, from their own workflow in the `staging-live` environment [PROPOSED 2026-12-09; written by OPS-0003; amends INFRA-0004's workflow policy (D-47, D-126's narrow-widening pattern) and D-172's "production-plan checks drift.yml is enabled"]
 - `.github/workflows/live-nightly.yml` is a third workflow that may name an environment, and it may name only `staging-live` (staging's read-only state credential and passphrase; no API token, D-150). Its triggers are `schedule` and `workflow_dispatch` without inputs; every job runs on `main` only (`if: github.ref == 'refs/heads/main'`); its `run:` lines call only the reviewed deploy scripts, as in `deploy.yml`. It has no concurrency group, so a pending nightly can never cancel a pending deploy.
 - `production-plan` refuses while `live-nightly.yml` is disabled, as it does for `drift.yml` (GitHub disables a public repo's scheduled workflows after 60 days without activity).
