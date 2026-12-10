@@ -21,7 +21,7 @@ paths:
   - development/backlog/pr-notes/PLAT-0010.md
   - development/backlog/followups.md
   - development/backlog/readiness.md
-depends_on: [PLAT-0009, CAD-0002, CTR-0005, FER-0002, INFRA-0006, OPS-0003]
+depends_on: [PLAT-0009, CAD-0002, CTR-0005, FER-0002, FER-0004, INFRA-0006, OPS-0003]
 decisions: [D-15, D-21, D-127, D-205, D-270]
 blocked_by_oq: []
 acceptance:

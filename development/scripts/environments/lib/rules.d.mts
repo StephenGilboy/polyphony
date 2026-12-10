@@ -6,6 +6,10 @@ export type Finding = { path: string; rule: string; message: string };
 export const VAR_PLACEHOLDERS: Readonly<Record<string, readonly string[]>>;
 export const ACCESS_TEAM_RE: RegExp;
 export const ACCESS_AUD_RE: RegExp;
+export const STORAGE_ID_RE: { readonly d1: RegExp; readonly kv: RegExp };
+export function idPlaceholder(component: string, kind: "d1" | "kv", env: string): string;
+export function lifetimesProblem(raw: string | undefined): string | null;
+export const ACCESS_CLIENT_ID_RE: RegExp;
 export function checkWorker(component: string, config: unknown): { findings: Finding[]; refs: unknown[] };
 export function checkAll(workers: { file: string; component: string; config: unknown }[]): (Finding & { file: string })[];
 export function deployConfigFor(
@@ -13,5 +17,10 @@ export function deployConfigFor(
   env: string,
   config: unknown,
   hosts: Hosts,
-  facts?: { access?: AccessFacts | undefined },
+  facts?: {
+    access?: AccessFacts | undefined;
+    ownerSubjectId?: string | undefined;
+    lifetimes?: string | undefined;
+    storage?: { d1?: Record<string, string>; kv?: Record<string, string> } | undefined;
+  },
 ): { ok: true; value: Record<string, unknown> } | { ok: false; reason: string };

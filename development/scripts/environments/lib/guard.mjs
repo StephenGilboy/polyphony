@@ -12,23 +12,45 @@
 // off and adds --strict to deploy. Any flag that would override the checked
 // config is refused. On staging, the Access facts the deploy read from
 // staging's state (POLYPHONY_ACCESS_TEAM_DOMAIN, POLYPHONY_ACCESS_AUD) come
-// back as `access`, both or neither, for the {{access-*}} vars (CAD-0002);
-// production never reads them.
+// back as `access`, both or neither, for the {{access-*}} vars (CAD-0002),
+// with CI's token's client id (POLYPHONY_ACCESS_CI_CLIENT_ID, D-280) and the
+// capture address (POLYPHONY_MAIL_CAPTURE_ADDRESS, INFRA-0007) when the deploy
+// read them; production never reads them.
+//
+// For Fermata's placeholders (FER-0004) the plan also carries the Owner's
+// SubjectId (from the deploy config), the lifetimes value
+// (POLYPHONY_FERMATA_LIFETIMES) and the environment's storage ids by
+// component (POLYPHONY_STORAGE_IDS, JSON from OpenTofu's storage output);
+// the rules refuse a config whose placeholder needs one that is missing.
+// `d1 execute` reaches remote D1 with one --command only, for the deploy's
+// storage check.
 
-import { join } from "node:path";
-import { DEPLOYED_ENVIRONMENTS, readDeployConfig } from "../../../../edge/packages/testkit/src/environments.ts";
-import { ACCESS_AUD_RE, ACCESS_TEAM_RE } from "./rules.mjs";
+import { basename, join } from "node:path";
+import { DEPLOYED_ENVIRONMENTS, NEVER_PRODUCTION, readDeployConfig } from "../../../../edge/packages/testkit/src/environments.ts";
+import { ACCESS_AUD_RE, ACCESS_CLIENT_ID_RE, ACCESS_TEAM_RE } from "./rules.mjs";
 
-export const ACCESS_VARS = { teamDomain: "POLYPHONY_ACCESS_TEAM_DOMAIN", aud: "POLYPHONY_ACCESS_AUD" };
+export const ACCESS_VARS = { teamDomain: "POLYPHONY_ACCESS_TEAM_DOMAIN", aud: "POLYPHONY_ACCESS_AUD", ciClientId: "POLYPHONY_ACCESS_CI_CLIENT_ID", mailCaptureAddress: "POLYPHONY_MAIL_CAPTURE_ADDRESS" };
 
-/** Staging's Access facts from the process environment: undefined when neither is set, else both, well formed. */
+/**
+ * Staging's Access facts from the process environment: undefined when none is
+ * set, else the team domain and audience both, well formed, and CI's client
+ * id when it is set (well formed; never without the other two).
+ */
 export function accessFactsFrom(processEnv) {
   const team = processEnv?.[ACCESS_VARS.teamDomain];
   const aud = processEnv?.[ACCESS_VARS.aud];
-  if ((team === undefined || team === "") && (aud === undefined || aud === "")) return { ok: true, value: undefined };
+  const ci = processEnv?.[ACCESS_VARS.ciClientId];
+  const mail = processEnv?.[ACCESS_VARS.mailCaptureAddress];
+  const unset = (v) => v === undefined || v === "";
+  if (unset(team) && unset(aud) && unset(ci) && unset(mail)) return { ok: true, value: undefined };
   if (typeof team !== "string" || !ACCESS_TEAM_RE.test(team)) return refuse(`${ACCESS_VARS.teamDomain} is missing or not an Access team domain (https://<team domain>)`);
   if (typeof aud !== "string" || !ACCESS_AUD_RE.test(aud)) return refuse(`${ACCESS_VARS.aud} is missing or not an Access audience tag`);
-  return { ok: true, value: { teamDomain: team, aud } };
+  // The capture address is checked against staging's host where it is filled
+  // (rules.mjs); here it only rides along, as a string.
+  const extra = unset(mail) ? {} : { mailCaptureAddress: String(mail) };
+  if (unset(ci)) return { ok: true, value: { teamDomain: team, aud, ...extra } };
+  if (typeof ci !== "string" || !ACCESS_CLIENT_ID_RE.test(ci)) return refuse(`${ACCESS_VARS.ciClientId} is not an Access service token client id`);
+  return { ok: true, value: { teamDomain: team, aud, ciClientId: ci, ...extra } };
 }
 
 /** Where the guard writes the generated config: beside wrangler.jsonc, so relative paths resolve the same. */
@@ -65,6 +87,7 @@ const COMMANDS = [
   },
   { words: ["rollback"], flags: { message: "value", yes: "bool", y: "bool" }, positionals: [VERSION] },
   { words: ["d1", "migrations", "apply"], flags: { remote: "bool", local: "bool" }, positionals: [IDENT] },
+  { words: ["d1", "execute"], flags: { remote: "bool", json: "bool", command: "value" }, positionals: [IDENT], requires: ["command"] },
 ];
 
 // Flags refused whatever the command, with why.
@@ -93,11 +116,31 @@ const OVERRIDES = {
   "compatibility-flags": "it comes from the checked config",
   triggers: "it comes from the checked config",
   "legacy-env": "environments are always separate Workers (D-46)",
-  remote: "only d1 migrations apply may reach a remote database",
+  remote: "only d1 migrations apply and d1 execute may reach a remote database",
 };
 
 function refuse(reason) {
   return { ok: false, reason };
+}
+
+export const STORAGE_IDS_VAR = "POLYPHONY_STORAGE_IDS";
+export const LIFETIMES_VAR = "POLYPHONY_FERMATA_LIFETIMES";
+
+/** The environment's storage ids by component ({ d1: {...}, kv: {...} }), undefined when unset. Never echoes a value. */
+export function storageFactsFrom(processEnv) {
+  const raw = processEnv?.[STORAGE_IDS_VAR];
+  if (raw === undefined || raw === "") return { ok: true, value: undefined };
+  let v;
+  try {
+    v = JSON.parse(raw);
+  } catch {
+    return refuse(`${STORAGE_IDS_VAR} is not JSON`);
+  }
+  const isMap = (m) => typeof m === "object" && m !== null && !Array.isArray(m) && Object.values(m).every((x) => typeof x === "string");
+  if (typeof v !== "object" || v === null || Array.isArray(v) || !isMap(v.d1 ?? {}) || !isMap(v.kv ?? {})) {
+    return refuse(`${STORAGE_IDS_VAR} must be { "d1": { <component>: <id> }, "kv": { <component>: <id> } }`);
+  }
+  return { ok: true, value: { d1: { ...(v.d1 ?? {}) }, kv: { ...(v.kv ?? {}) } } };
 }
 
 export function planWranglerCall(argv, processEnv, facts) {
@@ -179,11 +222,20 @@ export function planWranglerCall(argv, processEnv, facts) {
       flags.push(`--${name}`, v.value);
     }
   }
+  for (const r of cmd.requires ?? []) {
+    if (!flags.includes(`--${r}`)) return refuse(`"${label}" without --${r} is not allowed: it runs only the statements given with --${r}, never a file`);
+  }
   if (envs.length === 0) return refuse("--env staging or --env production is required");
   if (envs.length > 1) return refuse("--env given more than once");
   const env = envs[0];
   if (!DEPLOYED_ENVIRONMENTS.includes(env)) {
     return refuse(`--env ${env} is not allowed: only staging and production reach Cloudflare`);
+  }
+  // FU-532: a never-production Worker (D-280) gets no command at all on
+  // production, even run through the guard directly: no Worker, routes or not.
+  const component = basename(facts.workerDir);
+  if (env === "production" && NEVER_PRODUCTION.includes(component)) {
+    return refuse(`${component} is never deployed to production (D-280): no wrangler command runs for it there`);
   }
   const config = readDeployConfig(processEnv ?? {});
   if (!config.ok) return refuse(config.reason);
@@ -193,6 +245,9 @@ export function planWranglerCall(argv, processEnv, facts) {
     if (!facts.ok) return facts;
     access = facts.value;
   }
+  const storage = storageFactsFrom(processEnv ?? {});
+  if (!storage.ok) return storage;
+  const lifetimes = processEnv?.[LIFETIMES_VAR];
   const configPath = generatedConfigPath(facts.workerDir, env);
   const args = [
     ...cmd.words,
@@ -205,5 +260,15 @@ export function planWranglerCall(argv, processEnv, facts) {
     ...PROVISIONING_OFF,
     ...(cmd.strict ? ["--strict"] : []),
   ];
-  return { ok: true, env, args, configPath, hosts: config.value.hosts, access };
+  return {
+    ok: true,
+    env,
+    args,
+    configPath,
+    hosts: config.value.hosts,
+    access,
+    ownerSubjectId: config.value.identity.POLYPHONY_OWNER_SUBJECT_ID,
+    lifetimes: typeof lifetimes === "string" && lifetimes !== "" ? lifetimes : undefined,
+    storage: storage.value,
+  };
 }

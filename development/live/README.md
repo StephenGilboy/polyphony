@@ -34,8 +34,14 @@ A boundary story adds its live replay as a folder `development/live/<component>/
 
 ## The hook
 
-`development/live/hook/run.sh <staging|production> --select <selector>` starts `lib/main.mjs` with an allowlisted environment only: the hosts, CI's Access pair, the workers.dev subdomain and version ids, the step summary file, `PATH` and `HOME`, through `env -i` (so a name that is not a shell identifier is dropped too). API tokens, state credentials, passphrases, held-back secrets, the TOTP secret and `NODE_OPTIONS` are dropped before node starts.
+`development/live/hook/run.sh <staging|production> --select <selector>` starts `lib/main.mjs` with an allowlisted environment only: the hosts, the Access pair (CI's in CI, the agents' in an agent session), the workers.dev subdomain and version ids, the step summary file, `PATH` and `HOME`, through `env -i` (so a name that is not a shell identifier is dropped too). API tokens, state credentials, passphrases, held-back secrets, the TOTP secret and `NODE_OPTIONS` are dropped before node starts.
+
+From a coding-agent session (D-285, INFRA-0008), the same command runs against staging with the agents' own Access pair, which the Owner puts in the agents' cloud environment under the same names as CI's (`CF_ACCESS_CLIENT_ID`, `CF_ACCESS_CLIENT_SECRET`, `POLYPHONY_STAGING_HOST`; the runbook `development/runbooks/staging-access.md` says how). Put Node from `.node-version` first on `PATH`. The session reaches the internet only through its egress proxy, which re-terminates TLS, so outside GitHub Actions the hook also passes `NODE_EXTRA_CA_CERTS` (an absolute path to a readable file) and, when set, `HTTPS_PROXY` (a loopback `http://` URL only) with `NODE_USE_ENV_PROXY=1`; any other shape exits 2 without printing the value, so on your own terminal unset a non-loopback `HTTPS_PROXY` for the run (`env -u HTTPS_PROXY development/live/hook/run.sh ...`). On GitHub Actions none of these pass, so CI's environment is as before. `https_proxy`, `HTTP_PROXY`, `ALL_PROXY`, `NO_PROXY` and the session's own `NODE_USE_ENV_PROXY` never pass. `http.mjs`'s https-only, exact-host and no-redirect rules run before `fetch`, so they hold through the proxy.
 
 ## The report
 
 Every write goes through `lib/report.mjs`, which redacts the secret values it was given and anything shaped like an email, a JWT or an Access secret, on stdout, in annotations, in the step summary and in the top-level error handler.
+
+## Reading staging's Sign-in mail (INFRA-0007)
+
+A scenario that signs in through the real flow reads the Sign-in link from staging's capture store with `takeSignInLinks(ctx, { since })` (`mail-capture/client.mjs`). Each link it returns is already registered with the report's redactor (`ctx.addSecret`), so it is redacted on stdout, stderr, the `::error` lines and the step summary. `addSecret` refuses a value too short to redact. See `development/runbooks/staging-mail-capture.md`.

@@ -61,6 +61,7 @@ job_env() {
     export POLYPHONY_PRODUCTION_HOST=example.net POLYPHONY_PRODUCTION_ZONE=example.net
     export POLYPHONY_OWNER_DISPLAY_NAME="Fixture Owner" POLYPHONY_SITE_NAME="Fixture Site" POLYPHONY_OWNER_SUBJECT_ID=fixture-subject
     export POLYPHONY_LICENCE_HOLDER="Fixture Owner" POLYPHONY_CONTENT_LICENCE="Fixture licence" POLYPHONY_LICENCE_REQUEST_POINTER="Fixture pointer"
+    [[ "$job" == staging ]] && export POLYPHONY_FERMATA_LIFETIMES="$FERMATA_LIFETIMES"
     [[ -n "${POLYPHONY_OWNER_EMAIL:-}" ]] && export POLYPHONY_OWNER_EMAIL="owner@example.net"
     [[ -n "${POLYPHONY_ACCESS_OWNER_IDENTITY:-}" ]] && export POLYPHONY_ACCESS_OWNER_IDENTITY="owner@example.net"
     if [[ -n "${POLYPHONY_SUBJECT_PEPPER:-}" ]]; then
@@ -94,12 +95,12 @@ plan_json() {
       const day = 86400000, at = (d) => new Date(Date.now() + d * day).toISOString();
       const id = (x) => "0".repeat(30) + x;
       const r = (o) => ({ any_valid_service_token: false, everyone: false, service_token: null, service_token_tag: null, group: null, ...o });
-      const a = { host: "staging.example.net", production_host: "example.net", tag: { key: "environment", value: "staging" }, expiry_warning_days: 30, strict_service_token_auth: false,
-        names: { application: "polyphony-access-staging", tokens: { ci: "polyphony-ci-staging", owner: "polyphony-owner-staging", canary: "polyphony-canary-staging" } },
+      const a = { host: "staging.example.net", production_host: "example.net", tag: { key: "environment", value: "staging" }, expiry_warning_days: 30, agent_expiry_warning_days: 7, disabled: [], strict_service_token_auth: false,
+        names: { application: "polyphony-access-staging", tokens: { ci: "polyphony-ci-staging", owner: "polyphony-owner-staging", agent: "polyphony-agent-staging", canary: "polyphony-canary-staging" } },
         applications: [{ id: "app-ours", name: "polyphony-access-staging", domains: ["staging.example.net"], policies: [{ id: "pol-tokens", name: "polyphony-accesstokens-staging", decision: "non_identity", include: [] }] }],
-        policies: [{ id: "pol-tokens", name: "polyphony-accesstokens-staging", decision: "non_identity", include: [r({ service_token: id("c1") }), r({ service_token: id("c2") }), r({ service_token: id("c3") })] }],
+        policies: [{ id: "pol-tokens", name: "polyphony-accesstokens-staging", decision: "non_identity", include: [r({ service_token: id("c1") }), r({ service_token: id("c2") }), r({ service_token: id("c3") }), r({ service_token: id("c4") })] }],
         groups: [],
-        tokens: [["ci", "c1"], ["owner", "c2"], ["canary", "c3"]].map(([k, i]) => ({ id: id(i), name: `polyphony-${k}-staging`, expires_at: at(80), tags: { environment: "staging" } })) };
+        tokens: [["ci", "c1"], ["owner", "c2"], ["canary", "c3"], ["agent", "c4"]].map(([k, i]) => ({ id: id(i), name: `polyphony-${k}-staging`, expires_at: at(80), tags: { environment: "staging" } })) };
       const outputs = root === "shared" ? {} : { zone_facts: { value: facts }, zone_id: { value: "zone", sensitive: true } };
       if (root === "staging") outputs.access_facts = { value: a };
       const dflt = JSON.stringify([{ address: `module.x.cloudflare_dns_record.this["${root}"]`, mode: "managed", type: "cloudflare_dns_record", change: { actions: ["update"], after: { comment: process.env.PLAN_VALUE || "v1" }, after_unknown: {} } }]);
@@ -180,6 +181,11 @@ cat >"$FAKEBIN/pnpm" <<'SH'
 printf 'cwd=%s argv=%s\n' "$PWD" "$*" >>"$FAKE_PNPM_LOG"
 [[ -n "${FAKE_PNPM_ENV:-}" ]] && env >>"$FAKE_PNPM_ENV"
 [[ " $* " == *" secret list "* ]] && printf '%s\n' "${FAKE_PNPM_SECRETS:-[]}"
+# `d1 execute --json --command <sql>`: run it against a SQLite file holding
+# Fermata's migrations (stub/d1.mjs), as staging's D1 would for FU-440's check.
+if [[ " $* " == *" d1 execute "* ]]; then
+    node "$FAKE_D1_STUB" "$FAKE_REPO_ROOT" "$@" || exit 1
+fi
 if [[ -n "${FAKE_PNPM_CONFIGS:-}" ]]; then
     args=("$@")
     for i in "${!args[@]}"; do [[ "${args[$i]}" == --config ]] && { cat "${args[$((i + 1))]}"; printf '\n'; } >>"$FAKE_PNPM_CONFIGS"; done
@@ -195,8 +201,9 @@ exit 0
 SH
 chmod +x "$FAKEBIN/pnpm"
 use_fake_pnpm() {
-    export PATH="$FAKEBIN:$PATH" FAKE_PNPM_LOG="$SCRATCH/pnpm.log"
+    export PATH="$FAKEBIN:$PATH" FAKE_PNPM_LOG="$SCRATCH/pnpm.log" FAKE_D1="$SCRATCH/fermata-d1.sqlite" FAKE_D1_STUB="$HERE/stub/d1.mjs" FAKE_REPO_ROOT="$ROOT"
     : >"$FAKE_PNPM_LOG"
+    rm -f "$FAKE_D1"
 }
 
 # The live hook starts the suite with an allowlisted environment (OPS-0003),
@@ -220,14 +227,15 @@ STUB_NODE_LOG="$SCRATCH/node-argv.log"
 # live with a version tagged <sha>.
 CF_SCRIPTS='/accounts/[^/]+/workers/scripts'
 # The staging Workers the repo deploys (Motifs first, CAD-0002).
-STAGING_WORKERS=(motif-echo cadence)
+STAGING_WORKERS=(motif-echo cadence mail-capture)
 # workers_absent: none of them is on staging yet.
 workers_absent() {
     local c out=""
     for c in "${STAGING_WORKERS[@]}"; do
         out+="${out:+,}$(printf '{"url":"%s/polyphony-%s-staging/deployments$","status":404,"body":{"success":false}}' "$CF_SCRIPTS" "$c")"
     done
-    printf '%s' "$out"
+    # Fermata's storage (held, prepared on staging): its bound D1 and KV's real names.
+    printf '%s,%s' "$out" "$(fermata_storage)"
 }
 # workers_live <tag>: each is live on staging with that tag.
 workers_live() {
@@ -236,7 +244,8 @@ workers_live() {
         out+="${out:+,}$(printf '{"url":"%s/polyphony-%s-staging/deployments$","body":{"success":true,"result":{"deployments":[{"versions":[{"version_id":"v-%s","percentage":100}]}]}}},
       {"url":"%s/polyphony-%s-staging/versions/v-%s$","body":{"success":true,"result":{"metadata":{"annotations":{"workers/tag":"%s"}}}}}' "$CF_SCRIPTS" "$c" "$c" "$CF_SCRIPTS" "$c" "$c" "$1")"
     done
-    printf '%s' "$out"
+    # Fermata's storage (held, prepared on staging): its bound D1 and KV's real names.
+    printf '%s,%s' "$out" "$(fermata_storage)"
 }
 # hook_routes [workers.dev status]: what the staging job's reachability step
 # reads (OPS-0003): the workers.dev subdomain, each staging Worker's live
@@ -259,11 +268,25 @@ hook_routes() {
     printf '%s' "$out"
 }
 # Staging's Access facts as `tofu output -json` gives them (CAD-0002): fixture
-# values, checked for like sentinels where they must be masked.
+# values, checked for like sentinels where they must be masked. With them,
+# staging's storage ids by component (FER-0004): Fermata's D1 and KV, Tonic's KV.
 ACCESS_TEAM="https://fixture-$RUN_ID.cloudflareaccess.com"
 ACCESS_AUD="aud$RUN_ID$(printf '0%.0s' {1..40})"
+FERMATA_D1_ID="11111111-2222-4333-8444-555555555555"
+FERMATA_KV_ID="0123456789abcdef0123456789abcdef"
+STORAGE_OUTPUT='{"sensitive":false,"value":{"d1":{"fermata":"'"$FERMATA_D1_ID"'"},"kv":{"fermata":"'"$FERMATA_KV_ID"'","tonic":"fedcba9876543210fedcba9876543210"},"r2":{},"queues":{}}}'
+# CI's token's client id (D-280, INFRA-0007), from the access_tokens output.
+ACCESS_CI_ID="ci$RUN_ID$(printf '0%.0s' {1..20}).access"
+# Staging's capture address (INFRA-0007), from the mail_capture_address output.
+MAIL_CAPTURE="capture$RUN_ID@staging.example.net"
 access_outputs() {
-    printf '{"access_team_domain":{"sensitive":false,"value":"%s"},"access_aud":{"sensitive":false,"value":"%s"}}' "$ACCESS_TEAM" "$ACCESS_AUD" >"$STUB_DIR/output.json"
+    printf '{"access_team_domain":{"sensitive":false,"value":"%s"},"access_aud":{"sensitive":false,"value":"%s"},"access_tokens":{"sensitive":false,"value":{"ci":{"id":"x","client_id":"%s","expires_at":"2027-03-01T00:00:00Z"}}},"mail_capture_address":{"sensitive":true,"value":"%s"},"storage":%s}' "$ACCESS_TEAM" "$ACCESS_AUD" "$ACCESS_CI_ID" "$MAIL_CAPTURE" "$STORAGE_OUTPUT" >"$STUB_DIR/output.json"
+}
+# Fermata's lifetimes as the staging environment's variable holds them (OQ-03's defaults; FER-0004).
+FERMATA_LIFETIMES='{"sign_in_link":900,"access_token":3600,"grant_visitor":2592000,"grant_owner":2592000}'
+# fermata_storage: the stub API's answers for the real names of Fermata's bound D1 and KV (FU-450).
+fermata_storage() {
+    printf '{"url":"/accounts/[^/]+/d1/database/%s$","body":{"success":true,"result":{"name":"polyphony-fermata-staging"}}},{"url":"/accounts/[^/]+/storage/kv/namespaces/%s$","body":{"success":true,"result":{"title":"polyphony-fermata-staging"}}}' "$FERMATA_D1_ID" "$FERMATA_KV_ID"
 }
 
 # repo_without_workers: a copy of this working tree without edge/workers/ and
@@ -574,20 +597,30 @@ security_given_the_staging_and_production_deploys_then_wrangler_and_the_live_hoo
 
 security_given_staging_state_without_good_access_facts_when_the_staging_job_runs_then_no_worker_is_deployed() {
     local out
-    for case in missing malformed; do
+    for case in missing malformed no-ci-client-id no-capture-address; do
         given "the staging job, where staging's state has $case Access facts"
         job_env staging
         use_fake_pnpm
         api "[$(hook_routes),$(workers_absent),$PAGE_RULES]"
         if [[ "$case" == missing ]]; then
             printf '{"access_aud":{"sensitive":false,"value":"%s"}}' "$ACCESS_AUD" >"$STUB_DIR/output.json"
+        elif [[ "$case" == no-capture-address ]]; then
+            printf '{"access_team_domain":{"sensitive":false,"value":"%s"},"access_aud":{"sensitive":false,"value":"%s"},"access_tokens":{"sensitive":false,"value":{"ci":{"client_id":"%s"}}},"mail_capture_address":{"sensitive":true,"value":"%s+x@staging.owner-fixture.net"}}' "$ACCESS_TEAM" "$ACCESS_AUD" "$ACCESS_CI_ID" "$SENTINEL" >"$STUB_DIR/output.json"
+        elif [[ "$case" == no-ci-client-id ]]; then
+            printf '{"access_team_domain":{"sensitive":false,"value":"%s"},"access_aud":{"sensitive":false,"value":"%s"},"access_tokens":{"sensitive":false,"value":{"ci":{"client_id":"%s"}}}}' "$ACCESS_TEAM" "$ACCESS_AUD" "$SENTINEL" >"$STUB_DIR/output.json"
         else
             printf '{"access_team_domain":{"sensitive":false,"value":"http://%s"},"access_aud":{"sensitive":false,"value":"%s"}}' "$SENTINEL" "$ACCESS_AUD" >"$STUB_DIR/output.json"
         fi
         when "staging.sh runs"
         if out="$(run "$DEPLOY/staging.sh")"; then show "$out"; fail "it passed"; fi
         then_ "it stops after the apply, naming the output and never its value, and runs wrangler for no Worker (CAD-0002, fail closed)"
-        grep -q "staging's state has no well-formed access_team_domain output" <<<"$out" || { show "$out"; fail "not named"; }
+        if [[ "$case" == no-ci-client-id ]]; then
+            grep -q "staging's state has no well-formed CI client id in the access_tokens output" <<<"$out" || { show "$out"; fail "not named"; }
+        elif [[ "$case" == no-capture-address ]]; then
+            grep -q "staging's state has no well-formed mail_capture_address output" <<<"$out" || { show "$out"; fail "not named"; }
+        else
+            grep -q "staging's state has no well-formed access_team_domain output" <<<"$out" || { show "$out"; fail "not named"; }
+        fi
         [[ ! -s "$FAKE_PNPM_LOG" ]] || { show "$(cat "$FAKE_PNPM_LOG")"; fail "wrangler ran"; }
         no_sentinel "$out"
     done
@@ -675,7 +708,7 @@ given_a_merge_to_main_when_the_staging_job_runs_then_it_applies_staging_and_says
 
 given_echo_and_cadence_on_main_when_the_staging_job_runs_then_it_deploys_echo_then_cadence_through_the_guard_tagged_with_the_commit() {
     local out
-    given "the repo's edge/workers/ (Echo and Cadence, not yet on staging; Fugue, held) and a staging plan with a change"
+    given "the repo's edge/workers/ (Echo and Cadence, not yet on staging; Fugue, held; Fermata, held with its storage prepared) and a staging plan with a change"
     job_env staging
     use_fake_pnpm
     export FAKE_PNPM_BULK="$SCRATCH/pnpm-bulk.log" FAKE_PNPM_CONFIGS="$SCRATCH/pnpm-configs.log"
@@ -684,12 +717,20 @@ given_echo_and_cadence_on_main_when_the_staging_job_runs_then_it_deploys_echo_th
     api "[$(hook_routes),$(workers_absent),$PAGE_RULES]"
     when "staging.sh runs"
     out="$(run "$DEPLOY/staging.sh")" || { show "$out"; fail "it failed"; }
-    then_ "it applies staging, reads staging's Access facts, then deploys Echo before Cadence through the guard (pnpm from edge/, --env staging, tagged with this commit)"
+    then_ "it applies staging, reads staging's Access facts, then deploys Echo before Cadence, then the mail capture store (INFRA-0007), through the guard (pnpm from edge/, --env staging, tagged with this commit)"
     grep -q '^apply root=staging' "$STUB_LOG" || fail "staging not applied"
     [[ "$(grep '^apply \|^output ' "$STUB_LOG" | cut -d' ' -f1 | tr '\n' ' ')" == "apply output " ]] || { show "$(cat "$STUB_LOG")"; fail "the Access facts weren't read after the apply"; }
     grep -q '^output root=staging api_token= ' "$STUB_LOG" || { show "$(cat "$STUB_LOG")"; fail "the Access facts were read with an API token"; }
     grep -Eq "^cwd=$ROOT/edge argv=exec wrangler deploy .*--env staging .*--tag $SHA_NEW" "$FAKE_PNPM_LOG" || { show "$(cat "$FAKE_PNPM_LOG")"; fail "not the guarded, tagged staging deploy"; }
-    [[ "$(grep -o 'workers/[a-z-]*/wrangler.deploy' "$FAKE_PNPM_LOG" | uniq | tr '\n' ' ')" == "workers/motif-echo/wrangler.deploy workers/cadence/wrangler.deploy " ]] || { show "$(cat "$FAKE_PNPM_LOG")"; fail "not Echo first, then Cadence"; }
+    [[ "$(grep 'argv=exec wrangler \(deploy\|secret\) ' "$FAKE_PNPM_LOG" | grep -o 'workers/[a-z-]*/wrangler.deploy' | uniq | tr '\n' ' ')" == "workers/motif-echo/wrangler.deploy workers/cadence/wrangler.deploy workers/mail-capture/wrangler.deploy " ]] || { show "$(cat "$FAKE_PNPM_LOG")"; fail "not Echo first, then Cadence, then the mail capture store"; }
+    then_ "before any deploy, Fermata (held, prepare_storage) gets its D1 migrations and FU-440's storage check, with its own storage ids filled, and is not deployed (D-256)"
+    [[ "$(grep -o 'argv=exec wrangler [a-z0-9]* [a-z]*' "$FAKE_PNPM_LOG" | head -2 | tr '\n' ' ')" == "argv=exec wrangler d1 migrations argv=exec wrangler d1 execute " ]] || { show "$(cat "$FAKE_PNPM_LOG")"; fail "Fermata's migrations and check didn't come first"; }
+    grep -q "argv=exec wrangler d1 migrations apply DB --env staging --remote --config $ROOT/edge/workers/fermata/" "$FAKE_PNPM_LOG" || { show "$(cat "$FAKE_PNPM_LOG")"; fail "Fermata's migrations weren't applied"; }
+    if grep -q "argv=exec wrangler deploy .*workers/fermata/" "$FAKE_PNPM_LOG"; then fail "Fermata was deployed"; fi
+    grep -q "fermata: held; storage prepared" <<<"$out" || { show "$out"; fail "Fermata's line missing"; }
+    if ! grep -q "\"database_id\": \"$FERMATA_D1_ID\"" "$FAKE_PNPM_CONFIGS" || ! grep -q "\"id\": \"$FERMATA_KV_ID\"" "$FAKE_PNPM_CONFIGS"; then
+      fail "Fermata's ids weren't filled from staging's storage output"
+    fi
     grep -q "motif-echo: deployed ${SHA_NEW:0:12}; generated CADENCE_VERIFYING_KEYS" <<<"$out" || { show "$out"; fail "Echo's line missing"; }
     grep -q "cadence: deployed ${SHA_NEW:0:12}; generated CADENCE_SIGNING_KEY, CADENCE_VERIFYING_KEYS" <<<"$out" || { show "$out"; fail "Cadence's line missing"; }
     then_ "Cadence holds the claims pair's private key, and Cadence and Echo get its key set under the same kid (FU-331)"
@@ -729,7 +770,8 @@ given_echo_and_cadence_on_main_when_the_staging_job_runs_then_it_deploys_echo_th
     then_ "the Access facts are masked before anything could print them, and appear nowhere else"
     grep -qxF "::add-mask::$ACCESS_AUD" <<<"$out" || fail "the audience isn't masked"
     grep -qxF "::add-mask::$ACCESS_TEAM" <<<"$out" || fail "the team domain isn't masked"
-    if grep -qF -e "$ACCESS_AUD" -e "$ACCESS_TEAM" < <(grep -v '^::add-mask::' <<<"$out"); then fail "an Access fact was printed"; fi
+    grep -qxF "::add-mask::$ACCESS_CI_ID" <<<"$out" || fail "CI's client id isn't masked"
+    if grep -qF -e "$ACCESS_AUD" -e "$ACCESS_TEAM" -e "$ACCESS_CI_ID" < <(grep -v '^::add-mask::' <<<"$out"); then fail "an Access fact was printed"; fi
     no_sentinel "$out" "$(cat "$FAKE_PNPM_LOG")"
     no_sentinel_in_files
     unset FAKE_PNPM_BULK FAKE_PNPM_CONFIGS

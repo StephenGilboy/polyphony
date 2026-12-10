@@ -28,7 +28,7 @@ export default defineConfig({
     fileParallelism: false,
     maxWorkers: 1,
     projects: [
-      workers("staging", "staging", ["test/*.test.ts", "test/storage/*.test.ts"]),
+      workers("staging", "staging", ["test/*.test.ts", "test/storage/*.test.ts", "test/oauth/*.test.ts"]),
       workers("local", "local", ["test/env/local.test.ts"]),
       workers("production", "production", ["test/env/production.test.ts"]),
       { test: { name: "node", include: ["test/node/*.test.ts", "test/storage/node/*.test.ts"], pool: "forks", testTimeout: 180_000 } },

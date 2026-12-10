@@ -194,7 +194,8 @@ export function readDeployConfig(vars: Vars): Result<DeployConfig> {
 /** A component is a Worker's directory name under edge/workers/. */
 export const COMPONENT_RE = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
 
-export type RoutePath = { readonly path: string; readonly match: "prefix" | "exact" };
+/** A route table row; `environments` (default both) limits it to some deployed environments (D-280). */
+export type RoutePath = { readonly path: string; readonly match: "prefix" | "exact"; readonly environments?: readonly DeployedEnvironment[] };
 export type Route = { pattern: string; zone_name: string };
 
 /**
@@ -219,7 +220,16 @@ export const ROUTE_TABLE: Readonly<Record<string, readonly RoutePath[]>> = {
     { path: "/llms.txt", match: "exact" },
     { path: "/.well-known/ai-catalog.json", match: "exact" },
   ],
+  // Staging's mail capture store (D-280, INFRA-0007): staging only.
+  "mail-capture": [{ path: "/_mail-capture", match: "prefix", environments: ["staging"] }],
 };
+
+/**
+ * Components that never deploy to production, whatever the deploy lists say
+ * (D-280): the environments check refuses routes or var placeholders in their
+ * env.production, and the deploy refuses to put them on production.
+ */
+export const NEVER_PRODUCTION: readonly string[] = ["mail-capture"];
 
 export function isEnvironment(env: string): env is Environment {
   return (ENVIRONMENTS as readonly string[]).includes(env);
@@ -267,6 +277,51 @@ export function mcpResourceUrl(env: string, hosts?: Hosts): Result<string> {
   return { ok: true, value: `${origin.value}/mcp` };
 }
 
+/**
+ * The name a component's storage goes by (FER-0004, FU-450): its key in
+ * OpenTofu's storage map, its resource names (polyphony-<key>-<env>) and its
+ * id placeholders ({{<key>-d1-id-<env>}}). A Motif's drops its motif- prefix.
+ */
+export function storageKey(component: string): string {
+  return component.startsWith("motif-") ? component.slice("motif-".length) : component;
+}
+
+/** Fermata's OAuth issuer (FER-0004, D-255): the environment's origin plus /oauth, inside Fermata's routes (D-44). */
+export function oauthIssuerUrl(env: string, hosts?: Hosts): Result<string> {
+  const origin = originFor(env, hosts);
+  if (!origin.ok) return origin;
+  return { ok: true, value: `${origin.value}/oauth` };
+}
+
+/** The four lifetimes Fermata's FERMATA_LIFETIMES holds (D-240). */
+export const FERMATA_LIFETIME_KEYS = ["sign_in_link", "access_token", "grant_visitor", "grant_owner"] as const;
+
+/**
+ * What is wrong with the deploy's POLYPHONY_FERMATA_LIFETIMES, or null: a
+ * JSON object with exactly the four lifetimes, each a number. Its values
+ * are Counterpoint's to judge at Fermata's startup; the problem names the
+ * variable, never its value.
+ */
+export function fermataLifetimesProblem(raw: string | undefined): string | null {
+  const bad = "POLYPHONY_FERMATA_LIFETIMES must be a JSON object with exactly sign_in_link, access_token, grant_visitor and grant_owner, each a number";
+  if (raw === undefined || raw === "") return bad;
+  let v: unknown;
+  try {
+    v = JSON.parse(raw);
+  } catch {
+    return bad;
+  }
+  if (typeof v !== "object" || v === null || Array.isArray(v)) return bad;
+  const keys = Object.keys(v).sort();
+  const want = [...FERMATA_LIFETIME_KEYS].sort();
+  if (keys.length !== want.length || keys.some((k, i) => k !== want[i])) return bad;
+  for (const k of FERMATA_LIFETIME_KEYS) {
+    const n = (v as Record<string, unknown>)[k];
+    if (typeof n !== "number" || !Number.isFinite(n)) return bad;
+  }
+  return null;
+}
+
 /** The `aud` a token for this environment carries: its MCP resource URL. */
 export function audienceFor(env: string, hosts?: Hosts): Result<string> {
   return mcpResourceUrl(env, hosts);
@@ -285,7 +340,7 @@ function buildRoutes(component: string, env: string, host: string, zone: string)
   if (env === "local" || rows === undefined) return { ok: true, value: [] };
   return {
     ok: true,
-    value: rows.map((r) => ({ pattern: `${host}${r.path}${r.match === "prefix" ? "*" : ""}`, zone_name: zone })),
+    value: rows.filter((r) => r.environments === undefined || (r.environments as readonly string[]).includes(env)).map((r) => ({ pattern: `${host}${r.path}${r.match === "prefix" ? "*" : ""}`, zone_name: zone })),
   };
 }
 

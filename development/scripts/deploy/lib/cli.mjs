@@ -9,8 +9,10 @@
 //   cli.mjs digest <production.json> <shared.json>   D-171 (TF_VAR_state_passphrase: production's)
 //   cli.mjs may-promote                         the promotion rule (GITHUB_TOKEN, GITHUB_REPOSITORY, GITHUB_SHA)
 //   cli.mjs drift-enabled                       fails unless drift.yml and live-nightly.yml are enabled (D-172, D-250)
-//   cli.mjs workers staging --result <file> --access <file>   deploy Workers through the guard,
-//                                               with staging's Access facts (access-facts.sh)
+//   cli.mjs workers staging --result <file> --access <file> --storage <file>
+//                                               deploy Workers through the guard, with staging's
+//                                               Access facts and storage ids (access-facts.sh); apply
+//                                               D1 migrations first and prepare held Workers' storage
 //   cli.mjs workers production --result <file>
 //   cli.mjs with-staging-totp -- <command...>   runs it with POLYPHONY_STAGING_TOTP_SECRET (D-170)
 //   cli.mjs with-workers-dev <staging|production> -- <command...>
@@ -25,12 +27,13 @@ import { planDigest, summaryLines } from "./plan-digest.mjs";
 import { isMainPushRun, mayPromote, passedFromRuns } from "./promotion.mjs";
 import { ghApi } from "./github.mjs";
 import { cfApi } from "./cf-api.mjs";
-import { boundNameProblems, deployWorkers, repoComponentsFor } from "./workers.mjs";
+import { boundNameProblems, deployWorkers, readConfigs, repoComponentsFor } from "./workers.mjs";
 import { deriveStagingTotpSecret, readManifest } from "./generated.mjs";
 import { childEnv } from "./config.mjs";
-import { readJsonc } from "../../environments/lib/jsonc.mjs";
-import { workerName } from "../../../../edge/packages/testkit/src/environments.ts";
-import { ACCESS_VARS, accessFactsFrom } from "../../environments/lib/guard.mjs";
+import { ACCESS_VARS, LIFETIMES_VAR, STORAGE_IDS_VAR, accessFactsFrom, storageFactsFrom } from "../../environments/lib/guard.mjs";
+import { deployConfigFor } from "../../environments/lib/rules.mjs";
+import { readDeployConfig, workerName } from "../../../../edge/packages/testkit/src/environments.ts";
+import { runFermataD1Check } from "../checks/fermata-d1.mjs";
 
 // What development/live/lib/main.mjs reads as "the account has no workers.dev
 // subdomain" (deploy.test.sh's reachability scenario pins the pair).
@@ -53,10 +56,27 @@ const gh = () => ghApi({ token: process.env.GITHUB_TOKEN, repo: process.env.GITH
 function guardEnv() {
   const env = childEnv(process.env);
   for (const k of Object.keys(env)) if (/^(TF_|AWS_|SHARED_|STAGING_|PRODUCTION_|GH_SETTINGS)/.test(k) || k === "GITHUB_TOKEN") delete env[k];
-  // Staging's Access facts come only from staging's state (accessFacts), never the job's environment.
+  // Staging's Access facts and storage ids come only from staging's state (accessFacts, storageFacts), never the job's environment.
   for (const k of Object.values(ACCESS_VARS)) delete env[k];
+  delete env[STORAGE_IDS_VAR];
   return env;
 }
+
+// Staging's storage ids by component, from the file access-facts.sh wrote, checked as the guard checks them (FER-0004).
+function storageFacts(file) {
+  let raw;
+  try {
+    raw = readFileSync(file, "utf8");
+  } catch {
+    throw new Error("staging's storage ids can't be read (access-facts.sh writes them)");
+  }
+  const r = storageFactsFrom({ [STORAGE_IDS_VAR]: raw });
+  if (!r.ok || r.value === undefined) throw new Error(`staging's storage ids: ${r.ok ? "missing" : r.reason}`);
+  return { [STORAGE_IDS_VAR]: JSON.stringify(r.value) };
+}
+
+// The storage check each prepared Worker gets (FU-440): exec runs one atomic batch through the guard.
+const STORAGE_CHECKS = { fermata: runFermataD1Check };
 
 // Staging's Access facts, from the file access-facts.sh wrote, checked as the
 // guard checks them, then masked (CAD-0002). A refusal names no value.
@@ -67,11 +87,13 @@ function accessFacts(file) {
   } catch {
     throw new Error("staging's Access facts can't be read (access-facts.sh writes them)");
   }
-  const r = accessFactsFrom({ [ACCESS_VARS.teamDomain]: doc?.teamDomain, [ACCESS_VARS.aud]: doc?.aud });
-  if (!r.ok || r.value === undefined) throw new Error(`staging's Access facts: ${r.ok ? "missing" : r.reason}`);
+  const r = accessFactsFrom({ [ACCESS_VARS.teamDomain]: doc?.teamDomain, [ACCESS_VARS.aud]: doc?.aud, [ACCESS_VARS.ciClientId]: doc?.ciClientId, [ACCESS_VARS.mailCaptureAddress]: doc?.mailCaptureAddress });
+  if (!r.ok || r.value === undefined || r.value.ciClientId === undefined || r.value.mailCaptureAddress === undefined) throw new Error(`staging's Access facts: ${r.ok ? "missing" : r.reason}`);
   mask(r.value.teamDomain);
   mask(r.value.aud);
-  return { [ACCESS_VARS.teamDomain]: r.value.teamDomain, [ACCESS_VARS.aud]: r.value.aud };
+  mask(r.value.ciClientId);
+  mask(r.value.mailCaptureAddress);
+  return { [ACCESS_VARS.teamDomain]: r.value.teamDomain, [ACCESS_VARS.aud]: r.value.aud, [ACCESS_VARS.ciClientId]: r.value.ciClientId, [ACCESS_VARS.mailCaptureAddress]: r.value.mailCaptureAddress };
 }
 
 function runWith(extra, argv) {
@@ -127,30 +149,61 @@ const commands = {
     }
     return 0;
   },
-  async workers([env, flag, resultFile, accessFlag, accessFile, ...extra]) {
-    const usage = "usage: workers staging --result <file> --access <file> | workers production --result <file>";
+  async workers([env, flag, resultFile, accessFlag, accessFile, storageFlag, storageFile, ...extra]) {
+    const usage = "usage: workers staging --result <file> --access <file> --storage <file> | workers production --result <file>";
     if (!["staging", "production"].includes(env) || flag !== "--result" || !resultFile || extra.length) throw new Error(usage);
-    if (env === "staging" ? accessFlag !== "--access" || !accessFile : accessFlag !== undefined) throw new Error(usage);
+    if (env === "staging" ? accessFlag !== "--access" || !accessFile || storageFlag !== "--storage" || !storageFile : accessFlag !== undefined) throw new Error(usage);
     const sha = String(process.env.GITHUB_SHA ?? "");
     if (!/^[0-9a-f]{40}$/.test(sha)) throw new Error("GITHUB_SHA is not a full commit SHA");
-    const { components, stagingOnly, held } = repoComponentsFor(REPO, env);
+    const { components, stagingOnly, held, prepare } = repoComponentsFor(REPO, env);
     const manifest = readManifest(readJson(join(REPO, "development/scripts/deploy/secrets.json")));
     const passphrase = env === "staging" ? process.env.TF_STATE_PASSPHRASE : undefined;
-    const genv = { ...guardEnv(), ...(env === "staging" ? accessFacts(accessFile) : {}) };
+    const genv = { ...guardEnv(), ...(env === "staging" ? { ...accessFacts(accessFile), ...storageFacts(storageFile) } : {}) };
     const guard = (component, args) => {
-      const list = args[0] === "secret" && args[1] === "list";
-      const r = spawnSync(process.execPath, ["--", GUARD, join(WORKERS, component), ...args], { env: genv, cwd: REPO, stdio: ["ignore", list ? "pipe" : "inherit", "inherit"], encoding: "utf8" });
-      return { status: r.status ?? 1, stdout: list ? r.stdout : "" };
+      const piped = (args[0] === "secret" && args[1] === "list") || (args[0] === "d1" && args[1] === "execute");
+      const r = spawnSync(process.execPath, ["--", GUARD, join(WORKERS, component), ...args], { env: genv, cwd: REPO, stdio: ["ignore", piped ? "pipe" : "inherit", "inherit"], encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
+      return { status: r.status ?? 1, stdout: piped ? r.stdout : "" };
     };
-    const api = components.length ? cfApi({ token: process.env.CLOUDFLARE_API_TOKEN, accountId: process.env.CLOUDFLARE_ACCOUNT_ID }) : null;
-    const checkNames = async (c) => {
-      const cfg = readJsonc(readFileSync(join(WORKERS, c, "wrangler.jsonc"), "utf8"));
-      if (!cfg.ok) return [`wrangler.jsonc doesn't read (line ${cfg.line})`];
-      return boundNameProblems({ config: cfg.value?.env?.[env] ?? {}, env, api });
+    const configs = readConfigs(REPO, [...components, ...prepare]);
+    const api = components.length || prepare.length ? cfApi({ token: process.env.CLOUDFLARE_API_TOKEN, accountId: process.env.CLOUDFLARE_ACCOUNT_ID }) : null;
+    // The env-level config the guard deploys: ids, issuer and the rest filled as the guard fills them, so FU-450 reads real ids.
+    const hosts = readDeployConfig(process.env);
+    const filled = (c) => {
+      if (!hosts.ok) throw new Error("the deploy config (D-104) doesn't read");
+      const storage = storageFactsFrom(genv);
+      // Every Access fact the guard fills (CAD-0002, D-280, INFRA-0007), read as the guard reads them.
+      const access = env === "staging" ? accessFactsFrom(genv) : undefined;
+      const g = deployConfigFor(c, env, configs[c], hosts.value.hosts, {
+        access: access?.ok ? access.value : undefined,
+        ownerSubjectId: process.env.POLYPHONY_OWNER_SUBJECT_ID,
+        lifetimes: process.env[LIFETIMES_VAR],
+        storage: storage.ok ? storage.value : undefined,
+      });
+      if (!g.ok) throw new Error(`${c}: ${g.reason}`);
+      return g.value.env[env];
     };
-    // Read here, in this process, for a subject-pepper row; never in genv.
+    const checkNames = async (c) => boundNameProblems({ config: filled(c), env, api, component: c });
+    const checkStorage = async (c) => {
+      const check = STORAGE_CHECKS[c];
+      if (check === undefined) return [`no storage check for ${c}`];
+      // deployWorkers has already checked this Worker's bound names (FU-450), before any migration.
+      const binding = (configs[c]?.env?.[env]?.d1_databases ?? [])[0]?.binding ?? "DB";
+      return check(async (statements) => {
+        const r = guard(c, ["d1", "execute", binding, "--remote", "--json", "--command", statements.join(";\n"), "--env", env]);
+        if (r.status !== 0) return { ok: false, rows: [] };
+        try {
+          const out = JSON.parse(r.stdout);
+          const last = Array.isArray(out) ? out[out.length - 1] : undefined;
+          return { ok: last?.success !== false, rows: Array.isArray(last?.results) ? last.results : [] };
+        } catch {
+          return { ok: false, rows: [] };
+        }
+      });
+    };
+    // Read here, in this process, for a subject-pepper or owner-email row; never in genv.
     const subjectPepper = process.env.POLYPHONY_SUBJECT_PEPPER;
-    const r = await deployWorkers({ components, env, sha, guard, api, manifest, passphrase, subjectPepper, checkNames, stagingOnly, held });
+    const ownerEmail = process.env.POLYPHONY_OWNER_EMAIL;
+    const r = await deployWorkers({ components, env, sha, guard, api, manifest, passphrase, subjectPepper, ownerEmail, checkNames, stagingOnly, held, prepare, configs, checkStorage });
     for (const l of r.lines) console.log(`workers: ${l}`);
     writeFileSync(resultFile, JSON.stringify({ deployed: r.deployed, skipped: r.skipped }));
     return 0;

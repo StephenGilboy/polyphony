@@ -30,7 +30,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | 7 | FER-0001 Fermata Worker and its access rules - Subjects, Sign-in link and Grant lifetimes | CTR-0005, INFRA-0006 and CAD-0002 merged; OQ-03 open |
 | 7 | INFRA-0006 The bootstrap makes each environment's Subject pepper and sets the Owner SubjectId from it | INFRA-0004, CTR-0005, PLAT-0008 and PLAT-0006 merged |
 | 7 | PLAT-0009 The gate's suites split over parallel CI jobs, exactly as strict | PLAT-0008 merged |
-| 7 | PLAT-0010 On a pull request the gate checks only what the change affects; main stays full | PLAT-0009, CAD-0002, CTR-0005, FER-0002, INFRA-0006 and OPS-0003 merged |
+| 7 | PLAT-0010 On a pull request the gate checks only what the change affects; main stays full | PLAT-0009, CAD-0002, CTR-0005, FER-0002, FER-0004, INFRA-0006 and OPS-0003 merged |
 | 8 | FER-0002 Fermata storage - Subjects, last-used and the Audit log in D1 | FER-0001 and INFRA-0005 merged |
 | 8 | OPS-0003 Live checks - smoke and attacker scenarios against a deployed environment | INFRA-0004, INFRA-0005, CAD-0002 and FER-0002 merged |
 | 8 | PLAT-0011 One file per decision and follow-up, numbered by the merge script | PLAT-0003, PLAT-0004, PLAT-0010, PLAT-0008, INFRA-0001, INFRA-0003, INFRA-0004, INFRA-0006, CTR-0005, CAD-0002, FER-0002 and OPS-0003 merged |
@@ -61,7 +61,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | CAD-0010 Staging sign-in through Access - the Owner's agent reaches Echo before Fermata exists | CAD-0002 and INFRA-0005 merged |
 | unplaced | CTR-0007 Motif health rules - states, circuit breaker and what is routable | CTR-0004 and CTR-0005 merged |
 | unplaced | CTR-0008 Contract for Motif views - UI resources, _meta.ui and their checks | CTR-0004, CTR-0005 and CTR-0007 merged |
-| unplaced | FER-0003 Sign-in - Turnstile, email, a single-use Sign-in link and the consent screen | FER-0004, ACC-0001, ACC-0002 and OVT-0001 merged; OQ-04 open; OQ-05 open |
+| unplaced | FER-0003 Sign-in - Turnstile, email, a single-use Sign-in link and the consent screen | FER-0004, ACC-0001, ACC-0002, OVT-0001 and INFRA-0007 merged; OQ-04 open; OQ-05 open |
 | unplaced | FER-0005 Grants page - see and revoke your own Grants; the Owner sees all | FER-0003 and ACC-0002 merged |
 | unplaced | FER-0006 Security review of Fermata and Cadence's token path, and an attack pass on staging | FER-0007, FER-0008, FER-0009, FER-0010, CAD-0003, CAD-0004 and OPS-0003 merged |
 | unplaced | FER-0007 Owner Grants are held until confirmed with a TOTP code | FER-0003, FER-0004, CTR-0005 and ACC-0002 merged |
@@ -81,7 +81,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | FUG-0011 Fugue behind Cadence on staging, deployed by the pipeline, with live checks | FUG-0004, FUG-0008, FUG-0010, CAD-0003, OPS-0003, FER-0007 and OVT-0009 merged |
 | unplaced | FUG-0012 Cadence's PublicChat methods for Fugue - a read-only reader for pages and the click-only writes | FUG-0005, OVT-0003 and CTR-0005 merged |
 | unplaced | FUG-0013 Publishing core for readers' words - Responses, the Disposition policy, featuring, limits, Reactions, Votes, the Feed cursor and retention | FUG-0001 merged |
-| unplaced | INFRA-0007 Staging's mail capture store - Email Routing to a staging-only Worker, read only by CI through Access | OPS-0003, FER-0004 and INFRA-0005 merged |
+| unplaced | INFRA-0007 Staging's mail capture store - Email Routing to a staging-only Worker, read only by CI through Access | OPS-0003, FER-0004, INFRA-0005 and OVT-0001 merged |
 | unplaced | INFRA-0008 Agent access to staging - the coding agents' own Access service token, never production | INFRA-0005 and OPS-0003 merged |
 | unplaced | MUI-0001 The view bridge and Echo's view, the template for every Motif view | CAD-0009, MOT-0001 and ACC-0001 merged |
 | unplaced | MUI-0002 The Motif status view | MUI-0001 and CAD-0008 merged |

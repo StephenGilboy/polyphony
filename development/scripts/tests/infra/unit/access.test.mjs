@@ -1,10 +1,10 @@
 // INFRA-0005: the Access check (another application admitting our tokens,
 // the expiry guard), the token reader and the rotation command's tfvars
-// edit. Security scenarios first (D-35).
+// edit; the agents' token (INFRA-0008, D-285). Security scenarios first (D-35).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { assertAccess, renewalsFromPlan, hostCovers, permissionsFromTofuError } from "../../../infra/lib/access-assert.mjs";
-import { selectPair, githubEnvLines } from "../../../infra/lib/access-tokens.mjs";
+import { selectPair, githubEnvLines, agentEnvLines, stagingHost } from "../../../infra/lib/access-tokens.mjs";
 import { parseAccessVars, rotate } from "../../../infra/lib/access-rotate.mjs";
 
 const HOST = "staging.example.test";
@@ -12,7 +12,7 @@ const PROD = "example.test";
 const DAY = 86400000;
 const NOW = Date.parse("2027-01-01T00:00:00Z");
 const at = (days) => new Date(NOW + days * DAY).toISOString();
-const ID = { ci: "0".repeat(30) + "c1", owner: "0".repeat(30) + "c2", canary: "0".repeat(30) + "c3" };
+const ID = { ci: "0".repeat(30) + "c1", owner: "0".repeat(30) + "c2", canary: "0".repeat(30) + "c3", agent: "0".repeat(30) + "c4" };
 const rule = (r = {}) => ({ any_valid_service_token: false, everyone: false, service_token: null, service_token_tag: null, group: null, ...r });
 const ours = () => ({
   id: "app-ours",
@@ -28,8 +28,10 @@ const facts = (extra = {}) => ({
   production_host: PROD,
   tag: { key: "environment", value: "staging" },
   expiry_warning_days: 30,
+  agent_expiry_warning_days: 7,
+  disabled: [],
   strict_service_token_auth: true,
-  names: { application: "polyphony-access-staging", tokens: { ci: "polyphony-ci-staging", owner: "polyphony-owner-staging", canary: "polyphony-canary-staging" } },
+  names: { application: "polyphony-access-staging", tokens: { ci: "polyphony-ci-staging", owner: "polyphony-owner-staging", agent: "polyphony-agent-staging", canary: "polyphony-canary-staging" } },
   applications: [ours()],
   policies: [
     { id: "pol-tokens", name: "polyphony-accesstokens-staging", decision: "non_identity", include: [rule({ service_token: ID.ci }), rule({ service_token: ID.owner }), rule({ service_token: ID.canary })] },
@@ -39,6 +41,7 @@ const facts = (extra = {}) => ({
     { id: ID.ci, name: "polyphony-ci-staging", expires_at: at(80), tags: { environment: "staging" } },
     { id: ID.owner, name: "polyphony-owner-staging", expires_at: at(80), tags: { environment: "staging" } },
     { id: ID.canary, name: "polyphony-canary-staging", expires_at: at(80), tags: { environment: "staging" } },
+    { id: ID.agent, name: "polyphony-agent-staging", expires_at: at(25), tags: { environment: "staging" } },
   ],
   ...extra,
 });
@@ -67,13 +70,14 @@ test("security: given another application whose reusable policy admits the stagi
 test("security: given another application that includes a staging token id, or attaches our token policy, the drift check fails naming it", () => {
   for (const pol of [
     { id: "p9", name: "theirs", decision: "non_identity", include: [rule({ service_token: ID.owner })] },
+    { id: "p10", name: "theirs-too", decision: "non_identity", include: [rule({ service_token: ID.agent })] },
     { id: "pol-tokens", name: "polyphony-accesstokens-staging", decision: "non_identity", include: [] },
   ]) {
     const f = facts();
     f.applications.push(other([pol]));
     const { findings } = run(f);
     assert.equal(findings.length, 1, findings.join("\n"));
-    assert.match(findings[0], /someone-else.*polyphony-owner-staging|someone-else.*staging token/);
+    assert.match(findings[0], pol.id === "p10" ? /someone-else.*polyphony-agent-staging/ : /someone-else.*polyphony-owner-staging|someone-else.*staging token/);
   }
 });
 
@@ -255,6 +259,7 @@ access_previous_secret_expires_at = {}
 access_generations = {
   ci     = 0
   owner  = 0
+  agent  = 0
   canary = 0
 }
 `;
@@ -286,9 +291,73 @@ test("security: given --leaked, the secret rotates with no grace, and --leaked w
 
 test("given --renew, only that token's generation moves, the canary included; the canary's secret never rotates", () => {
   const r = rotate(TFVARS, TFVARS, "canary", { renew: true });
-  assert.deepEqual(parseAccessVars(r).generations, { ci: 0, owner: 0, canary: 1 });
+  assert.deepEqual(parseAccessVars(r).generations, { ci: 0, owner: 0, agent: 0, canary: 1 });
   assert.equal(rotate(TFVARS, r, "canary", { renew: true }), r);
   assert.throws(() => rotate(TFVARS, TFVARS, "canary", {}), /canary/);
   assert.throws(() => rotate(TFVARS, TFVARS, "ci", { renew: true, leaked: true }), /--renew/);
-  assert.throws(() => rotate(TFVARS, TFVARS, "nobody", {}), /ci, owner/);
+  assert.throws(() => rotate(TFVARS, TFVARS, "nobody", {}), /ci, owner, agent/);
+});
+
+// ------------------------------------------- the agents' token (INFRA-0008)
+
+const tok = (f, key) => f.tokens.find((t) => t.name === `polyphony-${key}-staging`);
+
+test("security: given the agents' token 6 days from expiry, its own 7-day window fails the drift check; 8 days passes", () => {
+  const f = facts();
+  tok(f, "agent").expires_at = at(6);
+  const { findings } = run(f);
+  assert.equal(findings.length, 1, findings.join("\n"));
+  assert.match(findings[0], /polyphony-agent-staging expires .* within 7 days: renew it with .*access-rotate\.sh agent --renew/);
+  tok(f, "agent").expires_at = at(8);
+  assert.deepEqual(run(f).findings, []);
+});
+
+test("security: given the agents' token missing from the account, the drift check fails", () => {
+  const f = facts();
+  f.tokens = f.tokens.filter((t) => t.name !== "polyphony-agent-staging");
+  assert.match(run(f).findings.join("\n"), /polyphony-agent-staging is not on the account/);
+});
+
+test("given a PR plan with the agents' token expiring soon, it warns; its renewal plan mutes it", () => {
+  const f = facts();
+  tok(f, "agent").expires_at = at(3);
+  const pr = run(f, { drift: false });
+  assert.deepEqual(pr.findings, []);
+  assert.match(pr.warnings.join("\n"), /polyphony-agent-staging expires/);
+  const renewing = run(f, { renewing: new Set(["agent"]) });
+  assert.deepEqual(renewing.findings, []);
+  assert.match(renewing.report.join("\n"), /polyphony-agent-staging is renewed or rotated/);
+});
+
+test("given the agents' token switched off through disabled, its expiry is reported, never failed; a switched-off CI token still fails", () => {
+  const f = facts({ disabled: ["agent", "ci"] });
+  tok(f, "agent").expires_at = at(-2);
+  tok(f, "ci").expires_at = at(10);
+  const { findings, report } = run(f);
+  assert.equal(findings.length, 1, findings.join("\n"));
+  assert.match(findings[0], /polyphony-ci-staging/);
+  assert.match(report.join("\n"), /polyphony-agent-staging is switched off; renew it with .*access-rotate\.sh agent --renew/);
+});
+
+test("security: given the outputs, the agents' reader prints exactly the three environment lines, and an error never carries a value", () => {
+  const SECRET = "cfast_SentinelAgentSecret0123456789";
+  const outputs = { access_secrets: { sensitive: true, value: { agent: { client_id: "agent.access", client_secret: SECRET } } }, access_facts: { value: { host: HOST } } };
+  const pair = selectPair(outputs, "agent");
+  assert.deepEqual(agentEnvLines(pair, stagingHost(outputs)), ["CF_ACCESS_CLIENT_ID=agent.access", `CF_ACCESS_CLIENT_SECRET=${SECRET}`, `POLYPHONY_STAGING_HOST=${HOST}`]);
+  assert.throws(() => agentEnvLines({ client_id: "agent.access", client_secret: `${SECRET}\nX=1` }, HOST), (e) => !e.message.includes(SECRET));
+  for (const bad of [undefined, "", "Staging.Example.Test", "staging.example.test/x", "https://staging.example.test"]) {
+    assert.throws(() => stagingHost({ access_facts: { value: { host: bad } } }), /no readable host/);
+  }
+});
+
+test("given the tfvars, the agents' token rotates, takes --grace and --leaked, and renews, editing only its own entries", () => {
+  const r = rotate(TFVARS, TFVARS, "agent", {});
+  assert.deepEqual(parseAccessVars(r).versions, { agent: 2 });
+  assert.equal(rotate(TFVARS, r, "agent", {}), r, "idempotent");
+  const g = rotate(TFVARS, TFVARS, "agent", { grace: "2027-01-08T00:00:00Z" });
+  assert.deepEqual(parseAccessVars(g).grace, { agent: "2027-01-08T00:00:00Z" });
+  assert.deepEqual(parseAccessVars(rotate(g, g, "agent", { leaked: true })).grace, {});
+  const n = rotate(TFVARS, TFVARS, "agent", { renew: true });
+  assert.deepEqual(parseAccessVars(n).generations, { ci: 0, owner: 0, agent: 1, canary: 0 });
+  assert.match(n, /access_generations = \{\n  ci     = 0\n  owner  = 0\n  agent  = 1\n  canary = 0\n\}/, "tofu fmt's layout");
 });

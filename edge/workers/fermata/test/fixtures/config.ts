@@ -3,6 +3,7 @@
 // from D-207's vectors (crates/subject-id/vectors/subject-id.json), and
 // made-up lifetimes. Each environment has its own pepper (D-46). Nothing
 // here is committed in wrangler.jsonc, and none of it is anyone's.
+import { SAMPLE_HOSTS, mcpResourceUrl, originFor } from "@polyphony/testkit/environments";
 import vectors from "../../../../../crates/subject-id/vectors/subject-id.json";
 
 export type Env = "local" | "staging" | "production";
@@ -29,6 +30,17 @@ export function identityOf(env: Env): { pepper: string; ownerEmail: string; owne
   return { pepper: v.pepper, ownerEmail: v.email, ownerSubjectId: v.subject_id };
 }
 
+function must(r: { ok: true; value: string } | { ok: false; reason: string }): string {
+  if (!r.ok) throw new Error(r.reason);
+  return r.value;
+}
+
+/** Fermata's OAuth issuer and its one resource (Cadence's MCP URL) in `env`, on the sample hosts (FER-0004). */
+export function oauthOf(env: Env): { issuer: string; resource: string; origin: string } {
+  const origin = must(originFor(env, SAMPLE_HOSTS));
+  return { issuer: `${origin}/oauth`, resource: must(mcpResourceUrl(env, SAMPLE_HOSTS)), origin };
+}
+
 /** The bindings a configured Fermata gets in `env`. */
 export function fermataBindings(env: Env): Record<string, string> {
   const id = identityOf(env);
@@ -37,5 +49,7 @@ export function fermataBindings(env: Env): Record<string, string> {
     OWNER_EMAIL: id.ownerEmail,
     OWNER_SUBJECT_ID: id.ownerSubjectId,
     FERMATA_LIFETIMES: JSON.stringify(LIFETIMES),
+    FERMATA_ISSUER: oauthOf(env).issuer,
+    FERMATA_RESOURCE: oauthOf(env).resource,
   };
 }

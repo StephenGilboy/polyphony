@@ -5,9 +5,12 @@
 // sample (example.com) or a fixture config written in this file.
 // Run by Node's own test runner.
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { describe, it, test } from "node:test";
 import {
   AUDIENCE_FIXTURES,
+  fermataLifetimesProblem,
+  oauthIssuerUrl,
+  storageKey,
   COMPONENT_RE,
   DEPLOY_CONFIG_VARS,
   DEPLOYED_ENVIRONMENTS,
@@ -16,6 +19,7 @@ import {
   HOST_VARS,
   IDENTITY_VARS,
   LOCAL_HOST,
+  NEVER_PRODUCTION,
   ROUTE_TABLE,
   SAMPLE_DEPLOY_CONFIG,
   SAMPLE_HOSTS,
@@ -121,8 +125,17 @@ describe("Given an unknown environment or a bad component name", () => {
 });
 
 describe("Given the route table (D-44, with D-80/D-81's Overture rows)", () => {
-  it("then Cadence, Fermata and Overture are its only rows", () => {
-    assert.deepEqual(Object.keys(ROUTE_TABLE).sort(), ["cadence", "fermata", "overture"]);
+  it("then Cadence, Fermata, Overture and staging's mail capture store (D-280) are its only rows", () => {
+    assert.deepEqual(Object.keys(ROUTE_TABLE).sort(), ["cadence", "fermata", "mail-capture", "overture"]);
+  });
+
+  it("security: then the mail capture store has one staging-only prefix route and none on production, and never deploys to production (D-280)", () => {
+    assert.deepEqual(value(routesFor("mail-capture", "staging", H)), [{ pattern: "staging.owner-fixture.net/_mail-capture*", zone_name: "owner-fixture.net" }]);
+    assert.deepEqual(value(routeTemplateFor("mail-capture", "staging")), [{ pattern: "{{host}}/_mail-capture*", zone_name: "{{zone}}" }]);
+    assert.deepEqual(value(routesFor("mail-capture", "production", H)), []);
+    assert.deepEqual(value(routeTemplateFor("mail-capture", "production")), []);
+    assert.deepEqual(value(routesFor("mail-capture", "local")), []);
+    assert.deepEqual([...NEVER_PRODUCTION], ["mail-capture"]);
   });
 
   it("then the committed config's routes are the table with the host and zone as placeholders (D-104)", () => {
@@ -169,8 +182,8 @@ describe("Given the route table (D-44, with D-80/D-81's Overture rows)", () => {
     );
   });
 
-  it("then staging's routes equal production's with only the host changed", () => {
-    for (const component of Object.keys(ROUTE_TABLE)) {
+  it("then staging's routes equal production's with only the host changed, for every component with no environment-limited row", () => {
+    for (const component of Object.keys(ROUTE_TABLE).filter((c) => (ROUTE_TABLE[c] ?? []).every((r) => r.environments === undefined))) {
       const staging = value(routesFor(component, "staging", H));
       const production = value(routesFor(component, "production", H));
       assert.equal(staging.length, production.length);
@@ -339,4 +352,28 @@ describe("Security: given the staging and production audiences", () => {
     assert.equal(AUDIENCE_FIXTURES.stagingTokenAudience, "https://staging.example.com/mcp");
     assert.notEqual(AUDIENCE_FIXTURES.stagingTokenAudience, AUDIENCE_FIXTURES.productionExpectedAudience);
   });
+});
+
+// FER-0004 (D-255): Fermata's OAuth issuer is the environment's origin plus
+// /oauth, from the deploy's hosts (D-104), and its lifetimes' deploy value
+// has the four lifetimes and nothing else.
+test("the OAuth issuer is https://<host>/oauth per environment, and needs the hosts outside local", () => {
+  assert.deepEqual(oauthIssuerUrl("staging", SAMPLE_HOSTS), { ok: true, value: "https://staging.example.com/oauth" });
+  assert.deepEqual(oauthIssuerUrl("production", SAMPLE_HOSTS), { ok: true, value: "https://example.com/oauth" });
+  assert.deepEqual(oauthIssuerUrl("local"), { ok: true, value: "https://polyphony.test/oauth" });
+  assert.equal(oauthIssuerUrl("staging").ok, false);
+});
+
+test("Fermata's lifetimes deploy value is a JSON object with exactly the four lifetimes, each a number", () => {
+  const good = { sign_in_link: 420, access_token: 1800, grant_visitor: 864000, grant_owner: 432000 };
+  assert.equal(fermataLifetimesProblem(JSON.stringify(good)), null);
+  for (const bad of [undefined, "", "null", "[]", "{}", JSON.stringify({ ...good, extra: 1 }), JSON.stringify({ ...good, grant_owner: "1" }), JSON.stringify({ sign_in_link: 1 })]) {
+    assert.match(String(fermataLifetimesProblem(bad)), /POLYPHONY_FERMATA_LIFETIMES/);
+  }
+});
+
+test("a component's storage key is its name, a Motif's without motif- (the storage map's keys and resource names)", () => {
+  assert.equal(storageKey("fermata"), "fermata");
+  assert.equal(storageKey("motif-fugue"), "fugue");
+  assert.equal(storageKey("motif-tonic"), "tonic");
 });

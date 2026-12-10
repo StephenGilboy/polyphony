@@ -104,7 +104,7 @@ test("security (FU-105): given a bound KV, D1 or R2 resource whose real name isn
     r2_buckets: [{ binding: "R", bucket_name: "polyphony-fugue-production" }],
   };
   const api = { kvTitle: async (id) => (id === "kv1" ? "polyphony-fermata-staging" : "other-thing"), d1Name: async () => "polyphony-fermata-production" };
-  const p = await boundNameProblems({ config, env: "staging", api });
+  const p = await boundNameProblems({ config, env: "staging", api, component: "fermata" });
   assert.equal(p.length, 3, p.join("\n"));
   assert.match(p.join("\n"), /kv2/);
   assert.match(p.join("\n"), /d1/);
@@ -126,8 +126,8 @@ test("given a staging-only Worker, staging gets every Worker and production skip
   const list = { workers: ["motif-echo"] };
   const none = { workers: [] };
   // In deploy order: Motifs first (CAD-0002).
-  assert.deepEqual(componentsFor("staging", all, list, none), { components: ["motif-echo", "cadence"], stagingOnly: [], held: [] });
-  assert.deepEqual(componentsFor("production", all, list, none), { components: ["cadence"], stagingOnly: ["motif-echo"], held: [] });
+  assert.deepEqual(componentsFor("staging", all, list, none), { components: ["motif-echo", "cadence"], stagingOnly: [], held: [], prepare: [] });
+  assert.deepEqual(componentsFor("production", all, list, none), { components: ["cadence"], stagingOnly: ["motif-echo"], held: [], prepare: [] });
 });
 
 test("security: given a staging-only name that isn't a Worker, or a malformed list, it refuses", () => {
@@ -146,13 +146,34 @@ test("given the repo, Echo deploys to staging and never to production (FU-330)",
   assert.ok(prod.stagingOnly.includes("motif-echo"));
 });
 
+// D-280, INFRA-0007: staging's mail capture store never reaches production.
+test("security: given a never-production Worker that no deploy list keeps off production, the production deploy refuses; staging-only or held, it is skipped", () => {
+  const all = ["cadence", "mail-capture"];
+  const none = { workers: [] };
+  assert.throws(() => componentsFor("production", all, none, none), /never deployed to production \(D-280\), but no deploy list keeps it off: mail-capture/);
+  assert.deepEqual(componentsFor("staging", all, none, none).components, ["cadence", "mail-capture"]);
+  assert.deepEqual(componentsFor("production", all, { workers: ["mail-capture"] }, none), { components: ["cadence"], stagingOnly: ["mail-capture"], held: [], prepare: [] });
+  assert.deepEqual(componentsFor("production", all, none, { workers: ["mail-capture"] }), { components: ["cadence"], stagingOnly: [], held: ["mail-capture"], prepare: [] });
+});
+
+test("security: given the repo, the mail capture store deploys to staging and is skipped by production, never held and staging-only at once", () => {
+  const repo = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../..");
+  const staging = repoComponentsFor(repo, "staging");
+  assert.ok(staging.components.includes("mail-capture"));
+  assert.ok(!staging.held.includes("mail-capture"));
+  const production = repoComponentsFor(repo, "production");
+  assert.ok(!production.components.includes("mail-capture"));
+  assert.ok(production.stagingOnly.includes("mail-capture"));
+  assert.ok(!production.held.includes("mail-capture"));
+});
+
 // FUG-0003: held Workers (Fugue, until FU-360 provisions it) reach neither environment.
 test("given a held Worker, staging and production both skip it and say so", () => {
   const all = ["cadence", "motif-echo", "motif-fugue"];
   const list = { workers: ["motif-echo"] };
   const held = { workers: ["motif-fugue"] };
-  assert.deepEqual(componentsFor("staging", all, list, held), { components: ["motif-echo", "cadence"], stagingOnly: [], held: ["motif-fugue"] });
-  assert.deepEqual(componentsFor("production", all, list, held), { components: ["cadence"], stagingOnly: ["motif-echo"], held: ["motif-fugue"] });
+  assert.deepEqual(componentsFor("staging", all, list, held), { components: ["motif-echo", "cadence"], stagingOnly: [], held: ["motif-fugue"], prepare: [] });
+  assert.deepEqual(componentsFor("production", all, list, held), { components: ["cadence"], stagingOnly: ["motif-echo"], held: ["motif-fugue"], prepare: [] });
 });
 
 test("security: given a held name that isn't a Worker, a malformed held list, or a name on both lists, it refuses", () => {
@@ -229,13 +250,13 @@ test("given Cadence and Motifs, every Motif deploys first, then the rest, each g
   assert.deepEqual(r.components, ["motif-echo", "cadence", "overture"]);
 });
 
-test("given the repo, staging deploys Echo before Cadence, and production gets neither (both staging-only, D-18)", () => {
+test("given the repo, staging deploys Echo before Cadence, and production gets neither (both staging-only, D-18), nor the mail capture store (D-280)", () => {
   const repo = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../..");
   const staging = repoComponentsFor(repo, "staging").components;
   assert.ok(staging.indexOf("motif-echo") >= 0 && staging.indexOf("motif-echo") < staging.indexOf("cadence"), staging.join(", "));
   const production = repoComponentsFor(repo, "production");
   assert.deepEqual(production.components, []);
-  assert.deepEqual(production.stagingOnly, ["motif-echo", "cadence"]);
+  assert.deepEqual(production.stagingOnly, ["motif-echo", "cadence", "mail-capture"]);
 });
 
 test("given the repo's secrets manifest, Cadence holds the claims pair's private key and Cadence and Echo each get its key set", () => {

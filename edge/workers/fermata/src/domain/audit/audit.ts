@@ -99,8 +99,8 @@ function refused(cp: number): boolean {
   return REFUSED_RANGES.some(([lo, hi]) => cp >= lo && cp <= hi);
 }
 
-/** Text an entry may hold: non-empty, at most max characters, well-formed, nothing hidden. */
-function clean(value: string, max: number): boolean {
+/** Text an entry may hold: non-empty, at most max characters, well-formed, nothing hidden. Shared with the Client label rule (FER-0004). */
+export function clean(value: string, max: number): boolean {
   if (value.length === 0 || value.length > max || !value.isWellFormed()) return false;
   for (const ch of value) {
     if (refused(ch.codePointAt(0) ?? 0)) return false;

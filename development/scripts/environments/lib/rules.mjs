@@ -10,8 +10,13 @@
 //   the config the guard hands wrangler: the checked config with only the
 //   chosen env, its routes on that env's configured host and zone, and its
 //   vars' placeholders filled: {{mcp-url}} from the hosts, and staging's
-//   {{access-team-domain}} and {{access-aud}} from facts.access, which the
-//   deploy reads from staging's state (D-104; CAD-0002).
+//   {{access-team-domain}}, {{access-aud}}, {{access-ci-client-id}} and
+//   {{mail-capture-address}} from facts.access, which the deploy reads from
+//   staging's state (D-104; CAD-0002; INFRA-0007); Fermata's
+//   {{oauth-issuer}} from the hosts, {{owner-subject-id}} and
+//   {{fermata-lifetimes}} from facts, and each D1/KV id placeholder
+//   {{<component>-<d1|kv>-id-<env>}} from facts.storage, the environment's
+//   storage ids by component (FER-0004, FU-450).
 // A finding is { path, rule, message }. The rules are listed, with why, in
 // development/scripts/environments/README.md.
 
@@ -19,10 +24,14 @@ import {
   COMPONENT_RE,
   DEPLOYED_ENVIRONMENTS,
   HOST_PLACEHOLDER,
+  NEVER_PRODUCTION,
   ZONE_PLACEHOLDER,
+  fermataLifetimesProblem,
   mcpResourceUrl,
+  oauthIssuerUrl,
   routeTemplateFor,
   routesFor,
+  storageKey,
   workerName,
 } from "../../../../edge/packages/testkit/src/environments.ts";
 
@@ -114,11 +123,51 @@ export const VAR_PLACEHOLDERS = {
   "{{mcp-url}}": ["staging", "production"],
   "{{access-team-domain}}": ["staging"],
   "{{access-aud}}": ["staging"],
+  // Fermata (FER-0004, D-255): its OAuth issuer, the Owner's SubjectId and its lifetimes.
+  "{{oauth-issuer}}": ["staging", "production"],
+  "{{owner-subject-id}}": ["staging", "production"],
+  "{{fermata-lifetimes}}": ["staging", "production"],
+  // CI's Access service token's client id (D-280, INFRA-0007): the only
+  // identity staging's mail capture store answers.
+  "{{access-ci-client-id}}": ["staging"],
+  // Staging's capture address (INFRA-0007), from staging's state: one plain
+  // word on staging's own host.
+  "{{mail-capture-address}}": ["staging"],
 };
+
+// A resource id placeholder, by binding kind: the deploy fills it from that
+// environment's storage outputs for that component, and only that one.
+const ID_KINDS = { d1_databases: "d1", kv_namespaces: "kv" };
+// What a filled id must look like: a D1 database's UUID, a KV namespace's 32 hex.
+export const STORAGE_ID_RE = { d1: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/, kv: /^[0-9a-f]{32}$/ };
+// An Owner SubjectId: 43 base64url characters (32 bytes, D-11).
+const SUBJECT_ID_RE = /^[A-Za-z0-9_-]{43}$/;
+
+/** The id placeholder a component's binding of this kind may hold in env (by its storage key: a Motif's without motif-). */
+export function idPlaceholder(component, kind, env) {
+  return `{{${storageKey(component)}-${kind}-id-${env}}}`;
+}
+
+/** What is wrong with the deploy's lifetimes value, or null (shape only; Fermata's startup judges the values). */
+export function lifetimesProblem(raw) {
+  return fermataLifetimesProblem(raw);
+}
 // What the deploy may fill an Access placeholder with: Access's team domain
 // (the JWT issuer) and an application audience tag. Cadence reads the same.
 export const ACCESS_TEAM_RE = /^https:\/\/[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
 export const ACCESS_AUD_RE = /^[A-Za-z0-9._-]{1,128}$/;
+// An Access service token's client id: <id>.access.
+export const ACCESS_CLIENT_ID_RE = /^[A-Za-z0-9-]{1,64}\.access$/;
+// The capture address's local part: one lower-case word, no + and no dot
+// (the mail-capture module's rule); its domain must be staging's host.
+export const MAIL_CAPTURE_LOCAL_RE = /^[a-z][a-z0-9-]{0,30}[a-z0-9]$/;
+
+/** Whether `value` is a capture address on exactly `host`. */
+export function isCaptureAddress(value, host) {
+  if (typeof value !== "string" || typeof host !== "string") return false;
+  const at = value.indexOf("@");
+  return at > 0 && value.indexOf("@", at + 1) === -1 && MAIL_CAPTURE_LOCAL_RE.test(value.slice(0, at)) && value.slice(at + 1) === host;
+}
 
 const ENTRYPOINT_RE = /^[A-Z][A-Za-z0-9]*$/;
 const RESOURCE_PART = "[a-z][a-z0-9]*(?:-[a-z0-9]+)*";
@@ -166,7 +215,7 @@ function checkKeys(obj, allowed, prefix, f) {
   }
 }
 
-function checkBindingList(env, list, path, spec, kind, f, refs, bindingNames) {
+function checkBindingList(component, env, list, path, spec, kind, f, refs, bindingNames) {
   if (!Array.isArray(list)) {
     f.add(path, "bad-value", "must be a list");
     return;
@@ -206,6 +255,19 @@ function checkBindingList(env, list, path, spec, kind, f, refs, bindingNames) {
       if (typeof b[field] !== "string" || b[field] === "") {
         f.add(`${at}.${field}`, "bad-value", "must be a non-empty string");
         continue;
+      }
+      if (b[field].includes("{{")) {
+        const want = has(ID_KINDS, kind) && env !== "local" ? idPlaceholder(component, ID_KINDS[kind], env) : undefined;
+        if (b[field] !== want) {
+          f.add(
+            `${at}.${field}`,
+            "id-placeholder",
+            want === undefined
+              ? `${JSON.stringify(b[field])}: only a staging or production D1 or KV id may be a placeholder`
+              : `${JSON.stringify(b[field])} is not this binding's placeholder: ${component} in ${env} names only ${want}`,
+          );
+          continue;
+        }
       }
       refs.push({ env, path: `${at}.${field}`, value: b[field] });
     }
@@ -356,6 +418,18 @@ function checkLevel(component, env, level, f, refs) {
       }
     }
   }
+  if (env === "production" && NEVER_PRODUCTION.includes(component)) {
+    // D-280: a never-production component has no way in on production and
+    // nothing the deploy would fill there.
+    if (has(level, "routes") && !(Array.isArray(level.routes) && level.routes.length === 0)) {
+      f.add(`${prefix}routes`, "never-production", `${component} never deploys to production (D-280): env.production has no routes`);
+    }
+    if (isObject(vars)) {
+      for (const [k, v] of Object.entries(vars)) {
+        if (typeof v === "string" && v.includes("{{")) f.add(`${prefix}vars.${k}`, "never-production", `${component} never deploys to production (D-280): env.production holds no placeholder`);
+      }
+    }
+  }
   if (top) {
     if (has(level, "routes") && !(Array.isArray(level.routes) && level.routes.length === 0)) {
       f.add("routes", "local-routes", "the top level is local and has no routes");
@@ -368,7 +442,7 @@ function checkLevel(component, env, level, f, refs) {
 
   const bindingNames = new Set();
   for (const [kind, spec] of Object.entries(LIST_KINDS)) {
-    if (has(level, kind)) checkBindingList(env, level[kind], `${prefix}${kind}`, spec, kind, f, refs, bindingNames);
+    if (has(level, kind)) checkBindingList(component, env, level[kind], `${prefix}${kind}`, spec, kind, f, refs, bindingNames);
   }
   for (const [kind, { list, spec }] of Object.entries(NESTED_KINDS)) {
     if (!has(level, kind)) continue;
@@ -380,7 +454,7 @@ function checkLevel(component, env, level, f, refs) {
     for (const k of Object.keys(v)) {
       if (k !== list) f.add(`${prefix}${kind}.${k}`, "unknown-key", `${k} is not in the conventions; add it to ${README} with a rule and a test`);
     }
-    if (has(v, list)) checkBindingList(env, v[list], `${prefix}${kind}.${list}`, spec, kind, f, refs, bindingNames);
+    if (has(v, list)) checkBindingList(component, env, v[list], `${prefix}${kind}.${list}`, spec, kind, f, refs, bindingNames);
   }
   return bindingNames;
 }
@@ -467,24 +541,63 @@ function fillVars(env, vars, hosts, facts) {
       continue;
     }
     if (!VAR_PLACEHOLDERS[v].includes(env)) return { ok: false, reason: `vars.${k}: ${v} is filled only in ${VAR_PLACEHOLDERS[v].join(" and ")}, not ${env}` };
-    if (v === "{{mcp-url}}") {
-      const url = mcpResourceUrl(env, hosts);
+    if (v === "{{mcp-url}}" || v === "{{oauth-issuer}}") {
+      const url = v === "{{mcp-url}}" ? mcpResourceUrl(env, hosts) : oauthIssuerUrl(env, hosts);
       if (!url.ok) return url;
       out[k] = url.value;
       continue;
     }
+    if (v === "{{owner-subject-id}}") {
+      const id = facts?.ownerSubjectId;
+      if (typeof id !== "string" || !SUBJECT_ID_RE.test(id)) return { ok: false, reason: `vars.${k}: ${v} needs POLYPHONY_OWNER_SUBJECT_ID, 43 base64url characters` };
+      out[k] = id;
+      continue;
+    }
+    if (v === "{{fermata-lifetimes}}") {
+      const problem = lifetimesProblem(facts?.lifetimes);
+      if (problem !== null) return { ok: false, reason: `vars.${k}: ${v}: ${problem}` };
+      out[k] = facts?.lifetimes;
+      continue;
+    }
     const access = facts?.access;
+    if (v === "{{mail-capture-address}}") {
+      if (!isCaptureAddress(access?.mailCaptureAddress, hosts?.staging?.host)) return { ok: false, reason: `vars.${k}: the fact for ${v} is missing or malformed` };
+      out[k] = access.mailCaptureAddress;
+      continue;
+    }
     if (!isObject(access)) {
       return { ok: false, reason: `vars.${k}: ${v} needs staging's Access facts (POLYPHONY_ACCESS_TEAM_DOMAIN and POLYPHONY_ACCESS_AUD, from staging's state)` };
     }
-    const [value, re] = v === "{{access-team-domain}}" ? [access.teamDomain, ACCESS_TEAM_RE] : [access.aud, ACCESS_AUD_RE];
+    const [value, re] =
+      v === "{{access-team-domain}}" ? [access.teamDomain, ACCESS_TEAM_RE] : v === "{{access-ci-client-id}}" ? [access.ciClientId, ACCESS_CLIENT_ID_RE] : [access.aud, ACCESS_AUD_RE];
     if (typeof value !== "string" || !re.test(value)) return { ok: false, reason: `vars.${k}: the Access fact for ${v} is malformed` };
     out[k] = value;
   }
   return { ok: true, value: out };
 }
 
-export function deployConfigFor(component, env, config, hosts, facts = {}) {
+/** A D1 or KV binding with its id placeholder filled from facts.storage, or the reason it can't be. */
+function fillId(component, env, kind, short, b, facts, at) {
+  const field = kind === "d1_databases" ? "database_id" : "id";
+  if (!isObject(b) || typeof b[field] !== "string" || !b[field].includes("{{")) return { ok: true, value: b };
+  const want = idPlaceholder(component, short, env);
+  if (b[field] !== want) return { ok: false, reason: `${at}.${field}: ${b[field]} is not ${component}'s ${env} placeholder; the deploy fills only ${want}` };
+  // A caller with no deploy facts at all (a Worker's own repo test) gets the
+  // generic refusal below, as before; the deploy always passes facts.
+  if (facts === undefined) return { ok: true, value: b };
+  const storage = facts.storage;
+  if (!isObject(storage) || !isObject(storage[short])) {
+    return { ok: false, reason: `${at}.${field}: ${want} needs the environment's storage ids (POLYPHONY_STORAGE_IDS, from OpenTofu's storage output)` };
+  }
+  const key = storageKey(component);
+  const id = has(storage[short], key) ? storage[short][key] : undefined;
+  if (typeof id !== "string" || !STORAGE_ID_RE[short].test(id)) {
+    return { ok: false, reason: `${at}.${field}: ${want}: the storage ids have no well-formed ${short} id for ${key}` };
+  }
+  return { ok: true, value: { ...b, [field]: id } };
+}
+
+export function deployConfigFor(component, env, config, hosts, facts) {
   if (!DEPLOYED_ENVIRONMENTS.includes(env)) return { ok: false, reason: `${env} is not deployed` };
   if (!isObject(config) || !isObject(config.env) || !isObject(config.env[env])) {
     return { ok: false, reason: `the config has no env.${env}` };
@@ -499,6 +612,16 @@ export function deployConfigFor(component, env, config, hosts, facts = {}) {
     const vars = fillVars(env, level.vars, hosts, facts);
     if (!vars.ok) return vars;
     level.vars = vars.value;
+  }
+  for (const [kind, short] of Object.entries(ID_KINDS)) {
+    if (!Array.isArray(level[kind])) continue;
+    const filled = [];
+    for (const [i, b] of level[kind].entries()) {
+      const id = fillId(component, env, kind, short, b, facts, `env.${env}.${kind}[${i}]`);
+      if (!id.ok) return id;
+      filled.push(id.value);
+    }
+    level[kind] = filled;
   }
   const out = { ...top, env: { [env]: level } };
   if (JSON.stringify(out).includes("{{")) {

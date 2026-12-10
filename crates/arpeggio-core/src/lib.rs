@@ -76,7 +76,7 @@ mod score;
 mod text;
 
 pub use board::{
-    Board, BoardOption, BoardView, OwnerBoard, OwnerSubject, PublicBoard, Visibility, check_board,
+    Board, BoardOption, BoardView, InvalidScopes, OwnerBoard, PublicBoard, Visibility, check_board,
     may_see, public_view, publish_check,
 };
 pub use error::{RankingError, Rule};
