@@ -123,15 +123,21 @@ test("given a store that refuses, the client fails naming the status only", asyn
 
 const QUERY_LINK = `https://${STAGING}/sign-in/complete?next=%2Fhome&code=SentinelQueryToken0001`;
 const PATH_LINK = `https://${STAGING}/oauth/link/SentinelPathToken000001?lang=en`;
+const FRAGMENT_LINK = `https://${STAGING}/oauth/link#SentinelFragmentToken01`;
+const RAW_LINK = `https://${STAGING}/oauth/link?code=SentinelRaw%7eQueryToken01`;
+const PLUS_LINK = `https://${STAGING}/oauth/link?code=SentinelPlus+Decoded+Token01`;
 const FORMS = [
-  ["the token alone (a query value)", QUERY_LINK, "SentinelQueryToken0001"],
-  ["the path and query", QUERY_LINK, "/sign-in/complete?next=%2Fhome&code=SentinelQueryToken0001"],
-  ["the percent-encoded link", QUERY_LINK, encodeURIComponent(QUERY_LINK)],
-  ["the token alone (a path segment)", PATH_LINK, "SentinelPathToken000001"],
-  ["the path and query (path token)", PATH_LINK, "/oauth/link/SentinelPathToken000001?lang=en"],
-  ["the percent-encoded link (path token)", PATH_LINK, encodeURIComponent(PATH_LINK)],
+  ["the token alone (a query value)", QUERY_LINK, "SentinelQueryToken0001", "SentinelQueryToken0001"],
+  ["the path and query", QUERY_LINK, "/sign-in/complete?next=%2Fhome&code=SentinelQueryToken0001", "SentinelQueryToken0001"],
+  ["the percent-encoded link", QUERY_LINK, encodeURIComponent(QUERY_LINK), "SentinelQueryToken0001"],
+  ["the token alone (a path segment)", PATH_LINK, "SentinelPathToken000001", "SentinelPathToken000001"],
+  ["the path and query (path token)", PATH_LINK, "/oauth/link/SentinelPathToken000001?lang=en", "SentinelPathToken000001"],
+  ["the percent-encoded link (path token)", PATH_LINK, encodeURIComponent(PATH_LINK), "SentinelPathToken000001"],
+  ["the fragment", FRAGMENT_LINK, "SentinelFragmentToken01", "SentinelFragmentToken01"],
+  ["a query value as written, still percent-encoded", RAW_LINK, "SentinelRaw%7eQueryToken01", "SentinelRaw%7eQueryToken01"],
+  ["a query value as the URL parser decodes it (+ as a space)", PLUS_LINK, "SentinelPlus Decoded Token01", "SentinelPlus Decoded Token01"],
 ];
-for (const [name, link, form] of FORMS) {
+for (const [name, link, form, secret] of FORMS) {
   test(`security: given a captured link, ${name} is redacted on stdout, stderr, the ::error line and the summary`, async () => {
     const s = sink();
     const { ctx, out } = clientCtx(fakeWorld({ captured: [[link]] }), s.io);
@@ -140,11 +146,10 @@ for (const [name, link, form] of FORMS) {
     out.error(`stderr ${form}`);
     out.summary(`summary ${form}`);
     out.results("staging", "x", [{ id: "x.y", title: "t", ok: false, detail: `detail ${form}` }]);
-    const sentinel = /Sentinel\w+/.exec(link)[0];
     for (const where of ["stdout", "stderr", "summary"]) {
       const text = s.out[where].join("\n");
       assert.ok(text.includes("[redacted]"), `${where}: nothing redacted`);
-      assert.ok(!text.includes(sentinel), `${where}: ${text}`);
+      assert.ok(!text.includes(secret), `${where}: ${text}`);
     }
     assert.ok(s.out.stdout.some((l) => l.startsWith("::error ") && l.includes("[redacted]")));
   });

@@ -437,3 +437,22 @@ Reviewed PR 5 of 5 (live) at e6df0cd, as `origin/claude/project-thread-dikb3o-in
 - Non-blocking 1: the fake gains `capture-sniffable` and `capture-ignores-since`; each fails `ci-takes-once`.
 - Non-blocking 2: the production-routes test uses `repoComponentsFor(REPO, "production")`.
 - Non-blocking 3: PR 4 adds `mail-capture` to `staging-only.json` as it leaves `held.json`.
+### Round 2 (PR 5): APPROVE (2026-12-10)
+Re-reviewed PR 5 of 5 (live) at 3151d1a, as `origin/claude/project-thread-dikb3o-infra-0007-3...HEAD`, against round 1's blocking findings and notes.
+
+**Checks run** (Node 26.14.0, under `unshare -rn` with loopback brought up): `live.test.sh` passes 12/12, and `node --test` of `development/scripts/tests/live/**` passes 96/96. `backlog-lint.py` and `runbook-check.py` are clean. Paths stay inside `paths:`, no lint was weakened, no test was skipped, and the public-repo rules hold.
+
+**Blocking 1 is resolved.** I re-ran my own probes against `createOutput` after registering `linkSecrets(link)`, on stdout, stderr, the `::error` line and the summary. The links had a query token, a path token, a token containing `|`, a fragment token, a `+` value and a percent-encoded value. Each was checked in these forms: the bare token, its decoded form, the path and query, `encodeURIComponent` and `encodeURI` of the link, the whole link, and a `?next=` of the encoded path and query. Nothing leaked. Registering only the whole link fails 6 tests, and registering after the return fails 7.
+
+**Blocking 2 is resolved.** Reverting to `cell(r.detail)` fails the new `|` report test.
+
+**Blocking 3 is resolved.** The deviation is recorded under PR 5. FU-536 tells PR 4 to start with a read-only pre-flight, then add the before-and-after check and the second-run note, and the runbook points at it.
+
+**Notes from round 1:** dropping the `nosniff` check now fails 1 test, and dropping the empty-list check fails 2. The production-routes test reads `repoComponentsFor(REPO, "production")`.
+
+**Non-blocking:**
+1. Three branches of `linkSecrets` survive mutation: the decoded `searchParams` loop, the raw query-value loop and the fragment. My probes show each matters. A `+` value leaks decoded, a `%7E` value or a fragment token leaks raw. Add three `FORMS` rows covering a fragment token, a `+` value and a percent-encoded value, here or in FER-0003. The path-and-query and encoded-link forms are redundant with the token, so removing them leaks nothing.
+2. A token shorter than 16 characters is redacted only inside the longer forms. FER-0003 should keep its link tokens well above that.
+
+### After round 2 (PR 5) (2026-12-10)
+- Non-blocking: three more redaction rows, one each for the fragment, a query value as written (still percent-encoded) and a query value as the URL parser decodes it (`+` as a space). Removing any one of those three parts of `linkSecrets` now fails its row.
