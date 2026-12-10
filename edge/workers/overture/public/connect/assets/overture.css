@@ -92,7 +92,7 @@ a { color: var(--accent); text-underline-offset: 0.2em; }
 
 .site-footer { margin-top: 2.5rem; padding-bottom: 2rem; border-top: 1px solid var(--border); }
 .site-footer ul { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 0 1rem; }
-.site-footer li a { display: inline-flex; align-items: center; min-height: 2.75rem; }
+.site-footer li a { display: inline-flex; align-items: center; justify-content: center; min-height: 2.75rem; min-width: 2.75rem; }
 .accent-picker { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 1rem; }
 .accent-picker[hidden] { display: none; }
 .accent-picker p { margin: 0 0.5rem 0 0; color: var(--muted); }
@@ -121,6 +121,8 @@ a { color: var(--accent); text-underline-offset: 0.2em; }
   outline-offset: 2px;
   box-shadow: 0 0 0 2px var(--page);
 }
+/* Focus scrolls a control into view with room for both rings (2.4.11, 2.4.13). */
+a, button, [tabindex] { scroll-margin-block: 0.75rem; }
 
 /* Forced colours: system colours, and the controls' borders drawn. */
 @media (forced-colors: active) {

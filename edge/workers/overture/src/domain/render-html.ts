@@ -53,7 +53,7 @@ function section(s: Section): string {
 }
 
 function picker(model: HomePage): string {
-  const choices = model.accents.map((a, i) => `<button class="accent-choice" type="button" data-accent-choice="${attr(a)}" aria-pressed="${i === 0}">${html(a.charAt(0).toUpperCase() + a.slice(1))}</button>`);
+  const choices = model.accents.map((a, i) => `<button class="accent-choice" id="accent-${attr(a)}" type="button" data-accent-choice="${attr(a)}" aria-pressed="${i === 0}">${html(a.charAt(0).toUpperCase() + a.slice(1))}</button>`);
   return ['<div class="accent-picker" id="accent-picker" role="group" aria-labelledby="accent-label" hidden>', '<p id="accent-label">Accent colour</p>', ...choices, "</div>"].join("\n");
 }
 
