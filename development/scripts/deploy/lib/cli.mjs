@@ -8,12 +8,15 @@
 //   cli.mjs summary <root> <plan.json>         addresses and actions
 //   cli.mjs digest <production.json> <shared.json>   D-171 (TF_VAR_state_passphrase: production's)
 //   cli.mjs may-promote                         the promotion rule (GITHUB_TOKEN, GITHUB_REPOSITORY, GITHUB_SHA)
-//   cli.mjs drift-enabled                       fails unless drift.yml is enabled (D-172)
+//   cli.mjs drift-enabled                       fails unless drift.yml and live-nightly.yml are enabled (D-172, D-250)
 //   cli.mjs workers staging --result <file> --access <file>   deploy Workers through the guard,
 //                                               with staging's Access facts (access-facts.sh)
 //   cli.mjs workers production --result <file>
 //   cli.mjs with-staging-totp -- <command...>   runs it with POLYPHONY_STAGING_TOTP_SECRET (D-170)
-//   cli.mjs with-workers-dev -- <command...>    runs it with POLYPHONY_WORKERS_DEV_SUBDOMAIN, when production has Workers
+//   cli.mjs with-workers-dev <staging|production> -- <command...>
+//                                               runs it with POLYPHONY_WORKERS_DEV_SUBDOMAIN and
+//                                               POLYPHONY_PREVIEW_VERSIONS (each Worker's live version
+//                                               ids), when the environment has Workers (OPS-0003)
 import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -26,7 +29,12 @@ import { boundNameProblems, deployWorkers, repoComponentsFor } from "./workers.m
 import { deriveStagingTotpSecret, readManifest } from "./generated.mjs";
 import { childEnv } from "./config.mjs";
 import { readJsonc } from "../../environments/lib/jsonc.mjs";
+import { workerName } from "../../../../edge/packages/testkit/src/environments.ts";
 import { ACCESS_VARS, accessFactsFrom } from "../../environments/lib/guard.mjs";
+
+// What development/live/lib/main.mjs reads as "the account has no workers.dev
+// subdomain" (deploy.test.sh's reachability scenario pins the pair).
+const NO_SUBDOMAIN = "-";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../../..");
 const WORKERS = join(REPO, "edge/workers");
@@ -103,12 +111,20 @@ const commands = {
     return 0;
   },
   async "drift-enabled"() {
-    const state = await gh().workflowState("drift.yml");
-    if (state !== "active") {
-      console.error(`drift.yml is ${state}: the weekly drift check can't report itself while disabled; enable it (D-172)`);
-      return 1;
+    const api = gh();
+    // A scheduled workflow GitHub (or anyone with Actions write) has disabled
+    // can't report itself: drift.yml (D-172) and the nightly live checks (D-250).
+    for (const [file, what] of [
+      ["drift.yml", "the weekly drift check can't report itself while disabled; enable it (D-172)"],
+      ["live-nightly.yml", "the nightly live checks can't report drift or an expiring credential while disabled; enable it (D-250)"],
+    ]) {
+      const state = await api.workflowState(file);
+      if (state !== "active") {
+        console.error(`${file} is ${state}: ${what}`);
+        return 1;
+      }
+      console.log(`${file} is enabled`);
     }
-    console.log("drift.yml is enabled");
     return 0;
   },
   async workers([env, flag, resultFile, accessFlag, accessFile, ...extra]) {
@@ -144,14 +160,31 @@ const commands = {
     mask(secret);
     return runWith({ POLYPHONY_STAGING_TOTP_SECRET: secret }, argv);
   },
-  async "with-workers-dev"(argv) {
+  // The subdomain and each Worker's live version ids for the live checks'
+  // reachability scenarios (OPS-0003). Read only when the environment has
+  // Workers; a Worker that doesn't exist gets no ids, which the scenario fails.
+  // An account with no workers.dev subdomain gets "-" (never a DNS label), so
+  // the scenario reports nothing to probe instead of a missing need.
+  async "with-workers-dev"([env, ...argv]) {
+    if (!["staging", "production"].includes(env)) throw new Error("usage: with-workers-dev <staging|production> -- <command...>");
     const extra = {};
-    if (repoComponentsFor(REPO, "production").components.length) {
-      const sub = await cfApi({ token: process.env.CLOUDFLARE_API_TOKEN, accountId: process.env.CLOUDFLARE_ACCOUNT_ID }).workersSubdomain();
+    const { components } = repoComponentsFor(REPO, env);
+    if (components.length) {
+      const api = cfApi({ token: process.env.CLOUDFLARE_API_TOKEN, accountId: process.env.CLOUDFLARE_ACCOUNT_ID });
+      const sub = await api.workersSubdomain();
       if (sub) {
         mask(sub);
         extra.POLYPHONY_WORKERS_DEV_SUBDOMAIN = sub;
+      } else {
+        extra.POLYPHONY_WORKERS_DEV_SUBDOMAIN = NO_SUBDOMAIN;
       }
+      const versions = {};
+      for (const c of components) {
+        const name = workerName(c, env);
+        if (!name.ok) throw new Error(name.reason);
+        versions[name.value] = (await api.liveVersionIds(name.value)) ?? [];
+      }
+      extra.POLYPHONY_PREVIEW_VERSIONS = JSON.stringify(versions);
     }
     return runWith(extra, argv);
   },
