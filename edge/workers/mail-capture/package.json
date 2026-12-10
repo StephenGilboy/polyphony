@@ -8,13 +8,15 @@
     "typecheck": "tsc -p .",
     "test": "vitest run"
   },
+  "dependencies": {
+    "@polyphony/counterpoint": "workspace:*",
+    "postal-mime": "4.2.1"
+  },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "1.10.3",
+    "@polyphony/testkit": "workspace:*",
     "@types/node": "26.6.11",
     "vitest": "5.1.2",
     "wrangler": "4.171.0"
-  },
-  "dependencies": {
-    "postal-mime": "4.2.1"
   }
 }

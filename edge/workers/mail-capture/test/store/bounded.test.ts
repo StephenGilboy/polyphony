@@ -1,7 +1,7 @@
 // INFRA-0007: the bounded stream read that email() and the reader share
 // never holds more than its limit of a sender's bytes.
 import { describe, expect, it } from "vitest";
-import { readBounded } from "../../src/shell/email.ts";
+import { readBounded } from "../../src/shell/bounded.ts";
 
 /** Chunks of the given sizes holding the bytes 0, 1, 2, ... in order across chunks. */
 const stream = (...chunks: number[]) => {

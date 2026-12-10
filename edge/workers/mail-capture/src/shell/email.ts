@@ -10,6 +10,7 @@ import { acceptEnvelope, acceptMail, headerFields, type Refusal } from "../domai
 import { captureConfig } from "../domain/config.ts";
 import { linksIn } from "../domain/links.ts";
 import { MAX_MAIL_BYTES } from "../domain/limits.ts";
+import { readBounded } from "./bounded.ts";
 import { type CaptureStoreNamespace, captureStore } from "./store.ts";
 
 /** The part of Email Routing's message this handler uses. */
@@ -26,30 +27,6 @@ export interface MailEnv {
 }
 
 const reject = (mail: IncomingMail, reason: Refusal): void => mail.setReject(`mail-capture: ${reason}`);
-
-/** Reads at most `limit` bytes; null when the stream holds more. */
-export async function readBounded(stream: ReadableStream<Uint8Array>, limit: number): Promise<Uint8Array | null> {
-  const reader = stream.getReader();
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.byteLength;
-    if (size > limit) {
-      await reader.cancel();
-      return null;
-    }
-    chunks.push(value);
-  }
-  const out = new Uint8Array(size);
-  let at = 0;
-  for (const c of chunks) {
-    out.set(c, at);
-    at += c.byteLength;
-  }
-  return out;
-}
 
 export async function receiveMail(mail: IncomingMail, env: MailEnv, now: () => number = Date.now): Promise<void> {
   const cfg = captureConfig(env as unknown as Record<string, unknown>);

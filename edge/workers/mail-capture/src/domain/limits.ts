@@ -15,3 +15,9 @@ export const MAX_STORED = 32;
 export const RETENTION_MS = 10 * 60 * 1000;
 /** Header fields beyond this many make the message unreadable to us. */
 export const MAX_HEADER_FIELDS = 200;
+/** A take request's body larger than this is refused unread. */
+export const MAX_TAKE_BODY_BYTES = 256;
+/** How far ahead of the Worker's clock a reader's `since` may be (clock skew). */
+export const MAX_CLOCK_SKEW_MS = 60 * 1000;
+/** The team's certs are fetched again for an unknown key at most this often. */
+export const CERTS_REFETCH_MS = 60 * 1000;
