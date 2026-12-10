@@ -142,7 +142,7 @@ mod parity {
         stored_bad["revision"] = json!("three");
         stored_bad["options"][0]["notes"] = json!(["private notes in the wrong shape"]);
         let mut phone = laptop_board("public", &owner_id());
-        phone["summary"] = json!("Call me on 555-0100 about it.");
+        phone["summary"] = json!("Call me on 555-123-4567 about it.");
         let (own, other) = (owner_id(), other_id());
         let private = laptop_board("private", &own);
         let public = laptop_board("public", &own);
@@ -155,45 +155,198 @@ mod parity {
         vec![
             ("check_rubric laptops", "check_rubric", vec![v(&laptops())]),
             ("check_rubric songs", "check_rubric", vec![v(&songs())]),
-            ("check_rubric several problems", "check_rubric", vec![v(&bad)]),
-            ("check_rubric duplicate key", "check_rubric", vec![t(r#"{"criteria": [], "criteria": [], "must_haves": []}"#)]),
-            ("check_rubric minus zero", "check_rubric", vec![t(rubric.replacen(":30,", ":-0,", 1))]),
-            ("check_rubric exponent", "check_rubric", vec![t(rubric.replacen(":30,", ":3e1,", 1))]),
-            ("check_rubric reserved key", "check_rubric", vec![t(rubric.replacen("{", r#"{"__proto__": {},"#, 1))]),
-            ("check_rubric not json", "check_rubric", vec![t("{\"criteria\": [")]),
-            ("check_rubric over cap", "check_rubric", vec![Arg::OverCap("check_rubric.rubric", rubric.clone())]),
-            ("check_options laptops", "check_options", vec![t(rubric.clone()), t(options.clone())]),
-            ("check_options unknown criterion", "check_options", vec![t(rubric.clone()), v(&unknown)]),
-            ("check_options bad rubric", "check_options", vec![v(&bad), t(options.clone())]),
+            (
+                "check_rubric several problems",
+                "check_rubric",
+                vec![v(&bad)],
+            ),
+            (
+                "check_rubric duplicate key",
+                "check_rubric",
+                vec![t(r#"{"criteria": [], "criteria": [], "must_haves": []}"#)],
+            ),
+            (
+                "check_rubric minus zero",
+                "check_rubric",
+                vec![t(rubric.replacen(":30,", ":-0,", 1))],
+            ),
+            (
+                "check_rubric exponent",
+                "check_rubric",
+                vec![t(rubric.replacen(":30,", ":3e1,", 1))],
+            ),
+            (
+                "check_rubric reserved key",
+                "check_rubric",
+                vec![t(rubric.replacen("{", r#"{"__proto__": {},"#, 1))],
+            ),
+            (
+                "check_rubric not json",
+                "check_rubric",
+                vec![t("{\"criteria\": [")],
+            ),
+            (
+                "check_rubric over cap",
+                "check_rubric",
+                vec![Arg::OverCap("check_rubric.rubric", rubric.clone())],
+            ),
+            (
+                "check_options laptops",
+                "check_options",
+                vec![t(rubric.clone()), t(options.clone())],
+            ),
+            (
+                "check_options unknown criterion",
+                "check_options",
+                vec![t(rubric.clone()), v(&unknown)],
+            ),
+            (
+                "check_options bad rubric",
+                "check_options",
+                vec![v(&bad), t(options.clone())],
+            ),
             ("check_board private", "check_board", vec![v(&private)]),
             ("check_board problems", "check_board", vec![v(&stored_bad)]),
-            ("rank laptops", "rank", vec![t(rubric.clone()), t(options.clone())]),
+            (
+                "rank laptops",
+                "rank",
+                vec![t(rubric.clone()), t(options.clone())],
+            ),
             ("rank songs", "rank", vec![v(&songs()), v(&song_options())]),
-            ("rank options over cap", "rank", vec![t(rubric.clone()), Arg::OverCap("rank.options", options.clone())]),
-            ("explain alpha", "explain", vec![t(rubric.clone()), t(options.clone()), t("alpha")]),
-            ("explain unknown option", "explain", vec![t(rubric.clone()), t(options.clone()), t("zulu")]),
-            ("explain invalid option id", "explain", vec![t(rubric.clone()), t(options.clone()), t("Alpha")]),
-            ("may_see owner private", "may_see", see(&private, &own, "arpeggio:read_private")),
-            ("may_see owner public", "may_see", see(&public, &own, "arpeggio:read arpeggio:read_private")),
-            ("may_see owner without read_private", "may_see", see(&private, &own, "arpeggio:read")),
-            ("may_see other public", "may_see", see(&public, &other, "arpeggio:read")),
-            ("may_see other private", "may_see", see(&private, &other, "arpeggio:read arpeggio:read_private")),
-            ("may_see someone else's board", "may_see", see(&others, &other, "arpeggio:read arpeggio:read_private")),
-            ("may_see chat public", "may_see", see(&public, "chat", "arpeggio:read")),
-            ("may_see chat private", "may_see", see(&private, "chat", "arpeggio:read")),
-            ("may_see chat read_private", "may_see", see(&public, "chat", "arpeggio:read arpeggio:read_private")),
-            ("may_see near-miss scope", "may_see", see(&public, "chat", "arpeggio:Read")),
-            ("may_see double space", "may_see", see(&public, &other, "arpeggio:read  arpeggio:write")),
-            ("may_see invalid subject", "may_see", see(&public, "Chat", "arpeggio:read")),
-            ("may_see invalid owner", "may_see", vec![v(&public), t(other.clone()), t("arpeggio:read"), t(own.to_uppercase())]),
-            ("may_see bad stored board", "may_see", see(&stored_bad, &own, "arpeggio:read_private")),
-            ("may_see over-cap stored board", "may_see", vec![Arg::OverCap("may_see.board", private.to_string()), t(own.clone()), t("arpeggio:read_private"), t(own.clone())]),
+            (
+                "rank options over cap",
+                "rank",
+                vec![
+                    t(rubric.clone()),
+                    Arg::OverCap("rank.options", options.clone()),
+                ],
+            ),
+            (
+                "explain alpha",
+                "explain",
+                vec![t(rubric.clone()), t(options.clone()), t("alpha")],
+            ),
+            (
+                "explain unknown option",
+                "explain",
+                vec![t(rubric.clone()), t(options.clone()), t("zulu")],
+            ),
+            (
+                "explain invalid option id",
+                "explain",
+                vec![t(rubric.clone()), t(options.clone()), t("Alpha")],
+            ),
+            (
+                "may_see owner private",
+                "may_see",
+                see(&private, &own, "arpeggio:read_private"),
+            ),
+            (
+                "may_see owner public",
+                "may_see",
+                see(&public, &own, "arpeggio:read arpeggio:read_private"),
+            ),
+            (
+                "may_see owner without read_private",
+                "may_see",
+                see(&private, &own, "arpeggio:read"),
+            ),
+            (
+                "may_see other public",
+                "may_see",
+                see(&public, &other, "arpeggio:read"),
+            ),
+            (
+                "may_see other private",
+                "may_see",
+                see(&private, &other, "arpeggio:read arpeggio:read_private"),
+            ),
+            (
+                "may_see someone else's board",
+                "may_see",
+                see(&others, &other, "arpeggio:read arpeggio:read_private"),
+            ),
+            (
+                "may_see chat public",
+                "may_see",
+                see(&public, "chat", "arpeggio:read"),
+            ),
+            (
+                "may_see chat private",
+                "may_see",
+                see(&private, "chat", "arpeggio:read"),
+            ),
+            (
+                "may_see chat read_private",
+                "may_see",
+                see(&public, "chat", "arpeggio:read arpeggio:read_private"),
+            ),
+            (
+                "may_see near-miss scope",
+                "may_see",
+                see(&public, "chat", "arpeggio:Read"),
+            ),
+            (
+                "may_see double space",
+                "may_see",
+                see(&public, &other, "arpeggio:read  arpeggio:write"),
+            ),
+            (
+                "may_see invalid subject",
+                "may_see",
+                see(&public, "Chat", "arpeggio:read"),
+            ),
+            (
+                "may_see invalid owner",
+                "may_see",
+                vec![
+                    v(&public),
+                    t(other.clone()),
+                    t("arpeggio:read"),
+                    t(own.to_uppercase()),
+                ],
+            ),
+            (
+                "may_see bad stored board",
+                "may_see",
+                see(&stored_bad, &own, "arpeggio:read_private"),
+            ),
+            (
+                "may_see over-cap stored board",
+                "may_see",
+                vec![
+                    Arg::OverCap("may_see.board", private.to_string()),
+                    t(own.clone()),
+                    t("arpeggio:read_private"),
+                    t(own.clone()),
+                ],
+            ),
             ("publish_check public", "publish_check", vec![v(&public)]),
-            ("publish_check phone number", "publish_check", vec![v(&phone)]),
-            ("publish_check bad stored board", "publish_check", vec![v(&stored_bad)]),
-            ("publish_check over-cap stored board", "publish_check", vec![Arg::OverCap("publish_check.board", public.to_string())]),
-            ("oversized stored board", "oversized", vec![t("may_see"), t("board")]),
-            ("oversized unknown entry", "oversized", vec![t("rank"), t("board")]),
+            (
+                "publish_check phone number",
+                "publish_check",
+                vec![v(&phone)],
+            ),
+            (
+                "publish_check bad stored board",
+                "publish_check",
+                vec![v(&stored_bad)],
+            ),
+            (
+                "publish_check over-cap stored board",
+                "publish_check",
+                vec![Arg::OverCap("publish_check.board", public.to_string())],
+            ),
+            (
+                "oversized stored board",
+                "oversized",
+                vec![t("may_see"), t("board")],
+            ),
+            (
+                "oversized unknown entry",
+                "oversized",
+                vec![t("rank"), t("board")],
+            ),
         ]
     }
 
@@ -284,7 +437,10 @@ mod parity {
             let args: Vec<String> = raw.iter().map(resolve).collect();
             let envelope = case["envelope"].as_str().unwrap();
             assert_eq!(call(entry, &args), envelope, "{}", case["name"]);
-            for (arg, over) in raw.iter().filter_map(|a| a["over_cap"].as_str().map(|o| (a, o))) {
+            for (arg, over) in raw
+                .iter()
+                .filter_map(|a| a["over_cap"].as_str().map(|o| (a, o)))
+            {
                 let (e, a) = over.split_once('.').unwrap();
                 assert_eq!(e, entry, "{arg}");
                 assert_eq!(oversized(e, a), envelope, "{}", case["name"]);

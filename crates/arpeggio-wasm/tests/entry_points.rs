@@ -6,10 +6,9 @@
 
 #[cfg(test)]
 mod acceptance {
-    use arpeggio_core::{RankingError, Rule};
+    use arpeggio_core::RankingError;
     use arpeggio_wasm::{
-        check_board, check_options, check_rubric, explain, limits, may_see, oversized,
-        publish_check, rank,
+        check_board, check_options, check_rubric, explain, may_see, publish_check, rank,
     };
     use base64::Engine;
     use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -90,7 +89,9 @@ mod acceptance {
         let version = URL_SAFE_NO_PAD.encode(Sha256::digest(canonical.as_bytes()));
         assert_eq!(
             check_rubric(&a[0]),
-            format!(r#"{{"ok":true,"value":{{"rubric":{canonical},"rubric_version":"{version}"}}}}"#)
+            format!(
+                r#"{{"ok":true,"value":{{"rubric":{canonical},"rubric_version":"{version}"}}}}"#
+            )
         );
     }
 
@@ -108,8 +109,16 @@ mod acceptance {
             let a = args(case);
             let core = arpeggio_core::check_rubric(&a[0]).unwrap_err();
             assert!(!core.is_empty());
-            assert_eq!(error(&check_rubric(&a[0])), refused("rubric", &core), "{case}");
-            assert_eq!(error(&rank(&a[0], "[]")), refused("rubric", &core), "{case}");
+            assert_eq!(
+                error(&check_rubric(&a[0])),
+                refused("rubric", &core),
+                "{case}"
+            );
+            assert_eq!(
+                error(&rank(&a[0], "[]")),
+                refused("rubric", &core),
+                "{case}"
+            );
         }
         let a = args("check_rubric several problems");
         assert!(arpeggio_core::check_rubric(&a[0]).unwrap_err().len() >= 3);
@@ -120,7 +129,10 @@ mod acceptance {
         let a = args("check_options unknown criterion");
         let (r, _) = arpeggio_core::check_rubric(&a[0]).unwrap();
         let core = arpeggio_core::check_options(&r, &a[1]).unwrap_err();
-        assert_eq!(error(&check_options(&a[0], &a[1])), refused("options", &core));
+        assert_eq!(
+            error(&check_options(&a[0], &a[1])),
+            refused("options", &core)
+        );
         let a = args("explain unknown option");
         let e = error(&explain(&a[0], &a[1], &a[2]));
         assert_eq!(e["detail"]["argument"], "option");
@@ -136,7 +148,10 @@ mod acceptance {
             may_see(&a[0], &own, "arpeggio:read_private", &own),
             publish_check(&a[0]),
         ] {
-            assert_eq!(envelope, r#"{"ok":false,"error":{"type":"StoredBoardInvalid"}}"#);
+            assert_eq!(
+                envelope,
+                r#"{"ok":false,"error":{"type":"StoredBoardInvalid"}}"#
+            );
         }
         // The Owner's own write still gets every problem.
         let e = error(&check_board(&a[0]));
@@ -150,7 +165,10 @@ mod acceptance {
         let board = arpeggio_core::check_board(&a[0]).unwrap();
         let view = arpeggio_core::public_view(&board);
         assert_eq!(arpeggio_core::publish_check(&view), Ok(()));
-        assert_eq!(value(&publish_check(&a[0])), serde_json::to_value(view).unwrap());
+        assert_eq!(
+            value(&publish_check(&a[0])),
+            serde_json::to_value(view).unwrap()
+        );
         let a = args("publish_check phone number");
         let e = error(&publish_check(&a[0]));
         assert_eq!(e["type"], "Refused");
@@ -162,9 +180,15 @@ mod acceptance {
     fn given_a_chat_caller_when_may_see_runs_then_the_public_view_at_most_and_more_scopes_are_invalid()
      {
         let a = args("may_see chat public");
-        assert_eq!(value(&may_see(&a[0], &a[1], &a[2], &a[3]))["view"]["view"], "public");
+        assert_eq!(
+            value(&may_see(&a[0], &a[1], &a[2], &a[3]))["view"]["view"],
+            "public"
+        );
         let a = args("may_see chat private");
-        assert_eq!(value(&may_see(&a[0], &a[1], &a[2], &a[3])), json!({"view": null}));
+        assert_eq!(
+            value(&may_see(&a[0], &a[1], &a[2], &a[3])),
+            json!({"view": null})
+        );
         for case in ["may_see chat read_private", "may_see near-miss scope"] {
             let a = args(case);
             assert_eq!(
@@ -173,7 +197,10 @@ mod acceptance {
             );
         }
         let a = args("may_see owner private");
-        assert_eq!(value(&may_see(&a[0], &a[1], &a[2], &a[3]))["view"]["view"], "owner");
+        assert_eq!(
+            value(&may_see(&a[0], &a[1], &a[2], &a[3]))["view"]["view"],
+            "owner"
+        );
     }
 }
 
@@ -205,10 +232,13 @@ mod security {
             (may_see(&a[0], &own, &a[2], &secret), "InvalidOwner"),
             (may_see(&a[0], &own, &a[2], ""), "InvalidOwner"),
             (may_see(&a[0], &secret, &a[2], &own), "InvalidSubject"),
-            (may_see(&a[0], &own, "qqqq:read", &own), "InvalidScopes"),
+            (may_see(&a[0], &own, "qqqq qqqq", &own), "InvalidScopes"),
         ] {
             assert_eq!(error(&envelope), json!({"type": kind}));
-            assert!(!envelope.contains("qqqq") && !envelope.contains(&own), "{envelope}");
+            assert!(
+                !envelope.contains("qqqq") && !envelope.contains(&own),
+                "{envelope}"
+            );
         }
     }
 
@@ -231,16 +261,55 @@ mod security {
             json!({"type": "Refused", "detail": {"argument": "rubric", "problems": core}})
         );
         for (entry, argument, at, over) in [
-            ("check_rubric", "rubric", check_rubric(&padded(rubric, MAX_RUBRIC_BYTES)), check_rubric(&over_rubric)),
-            ("rank", "rubric", rank(&padded(rubric, MAX_RUBRIC_BYTES), options), rank(&over_rubric, options)),
-            ("rank", "options", rank(rubric, &padded(options, MAX_OPTIONS_BYTES)), rank(rubric, &padded(options, MAX_OPTIONS_BYTES + 1))),
-            ("check_options", "options", check_options(rubric, &padded(options, MAX_OPTIONS_BYTES)), check_options(rubric, &padded(options, MAX_OPTIONS_BYTES + 1))),
-            ("explain", "option", explain(rubric, options, "alpha"), explain(rubric, options, &"a".repeat(cap("explain", "option") + 1))),
-            ("check_board", "board", check_board(&padded(board, MAX_BOARD_BYTES)), check_board(&padded(board, MAX_BOARD_BYTES + 1))),
-            ("publish_check", "board", publish_check(&padded(board, MAX_BOARD_BYTES)), publish_check(&padded(board, MAX_BOARD_BYTES + 1))),
+            (
+                "check_rubric",
+                "rubric",
+                check_rubric(&padded(rubric, MAX_RUBRIC_BYTES)),
+                check_rubric(&over_rubric),
+            ),
+            (
+                "rank",
+                "rubric",
+                rank(&padded(rubric, MAX_RUBRIC_BYTES), options),
+                rank(&over_rubric, options),
+            ),
+            (
+                "rank",
+                "options",
+                rank(rubric, &padded(options, MAX_OPTIONS_BYTES)),
+                rank(rubric, &padded(options, MAX_OPTIONS_BYTES + 1)),
+            ),
+            (
+                "check_options",
+                "options",
+                check_options(rubric, &padded(options, MAX_OPTIONS_BYTES)),
+                check_options(rubric, &padded(options, MAX_OPTIONS_BYTES + 1)),
+            ),
+            (
+                "explain",
+                "option",
+                explain(rubric, options, "alpha"),
+                explain(rubric, options, &"a".repeat(cap("explain", "option") + 1)),
+            ),
+            (
+                "check_board",
+                "board",
+                check_board(&padded(board, MAX_BOARD_BYTES)),
+                check_board(&padded(board, MAX_BOARD_BYTES + 1)),
+            ),
+            (
+                "publish_check",
+                "board",
+                publish_check(&padded(board, MAX_BOARD_BYTES)),
+                publish_check(&padded(board, MAX_BOARD_BYTES + 1)),
+            ),
         ] {
             assert_eq!(parse(&at)["ok"], true, "{entry}.{argument} at its cap");
-            assert_eq!(over, oversized(entry, argument), "{entry}.{argument} over its cap");
+            assert_eq!(
+                over,
+                oversized(entry, argument),
+                "{entry}.{argument} over its cap"
+            );
         }
         let own = owner_id();
         let a = args("may_see owner private");
@@ -249,24 +318,47 @@ mod security {
         let long = format!("{own} ");
         let scopes = "arpeggio:read ".repeat(cap("may_see", "scopes"));
         for (argument, over, kind) in [
-            ("board", may_see(&padded(&a[0], MAX_BOARD_BYTES + 1), &own, &a[2], &own), "StoredBoardInvalid"),
-            ("subject", may_see(&a[0], &long, &a[2], &own), "InvalidSubject"),
-            ("scopes", may_see(&a[0], &own, &scopes, &own), "InvalidScopes"),
+            (
+                "board",
+                may_see(&padded(&a[0], MAX_BOARD_BYTES + 1), &own, &a[2], &own),
+                "StoredBoardInvalid",
+            ),
+            (
+                "subject",
+                may_see(&a[0], &long, &a[2], &own),
+                "InvalidSubject",
+            ),
+            (
+                "scopes",
+                may_see(&a[0], &own, &scopes, &own),
+                "InvalidScopes",
+            ),
             ("owner", may_see(&a[0], &own, &a[2], &long), "InvalidOwner"),
         ] {
             assert_eq!(over, oversized("may_see", argument), "{argument}");
             assert_eq!(error(&over), json!({"type": kind}), "{argument}");
         }
-        assert_eq!(parse(&may_see(&padded(&a[0], MAX_BOARD_BYTES), &own, &a[2], &own))["ok"], true);
+        assert_eq!(
+            parse(&may_see(&padded(&a[0], MAX_BOARD_BYTES), &own, &a[2], &own))["ok"],
+            true
+        );
     }
 
     #[test]
     fn given_an_unknown_entry_or_argument_then_oversized_answers_unknown_entry() {
-        for (e, a) in [("rank", "board"), ("", ""), ("limits", "x"), ("may_see", "may_see")] {
+        for (e, a) in [
+            ("rank", "board"),
+            ("", ""),
+            ("limits", "x"),
+            ("may_see", "may_see"),
+        ] {
             assert_eq!(error(&oversized(e, a)), json!({"type": "UnknownEntry"}));
         }
         let long = "x".repeat(cap("oversized", "entry") + 1);
-        assert_eq!(error(&oversized(&long, "board")), json!({"type": "UnknownEntry"}));
+        assert_eq!(
+            error(&oversized(&long, "board")),
+            json!({"type": "UnknownEntry"})
+        );
     }
 
     /// The committed export list equals the `#[wasm_bindgen]` items in the
@@ -274,25 +366,42 @@ mod security {
     /// every string argument of every export has a cap in `limits()`.
     #[test]
     fn exports_txt_lists_every_export_and_every_string_argument_has_a_cap() {
-        let committed = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/exports.txt")).unwrap();
-        let committed: Vec<&str> =
-            committed.lines().filter(|l| !l.trim().is_empty() && !l.starts_with('#')).collect();
+        let committed =
+            std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/exports.txt")).unwrap();
+        let committed: Vec<&str> = committed
+            .lines()
+            .filter(|l| !l.trim().is_empty() && !l.starts_with('#'))
+            .collect();
         let found = exported_from_source();
         let lines: Vec<String> = found
             .iter()
             .map(|(e, a)| format!("{e}: {}", a.join(" ")).trim_end().to_owned())
             .collect();
-        assert_eq!(lines, committed, "exports.txt must list every export and its string arguments");
+        assert_eq!(
+            lines, committed,
+            "exports.txt must list every export and its string arguments"
+        );
         let caps = parse(&limits());
         let mut counted = 0;
         for (entry, args) in &found {
             for a in args {
-                assert!(caps["bytes"][entry][a].is_u64(), "{entry}.{a} has no cap in limits()");
+                assert!(
+                    caps["bytes"][entry][a].is_u64(),
+                    "{entry}.{a} has no cap in limits()"
+                );
                 counted += 1;
             }
         }
-        let listed: usize = caps["bytes"].as_object().unwrap().values().map(|m| m.as_object().unwrap().len()).sum();
-        assert_eq!(listed, counted, "limits() lists a cap for an argument that isn't exported");
+        let listed: usize = caps["bytes"]
+            .as_object()
+            .unwrap()
+            .values()
+            .map(|m| m.as_object().unwrap().len())
+            .sum();
+        assert_eq!(
+            listed, counted,
+            "limits() lists a cap for an argument that isn't exported"
+        );
     }
 
     fn exported_from_source() -> Vec<(String, Vec<String>)> {
@@ -357,19 +466,39 @@ mod security {
 
     fn tree(invert: &str) -> String {
         let out = std::process::Command::new(env!("CARGO"))
-            .args(["tree", "--offline", "--locked", "-p", "arpeggio-wasm", "-e", "features,normal", "-i", invert])
+            .args([
+                "tree",
+                "--offline",
+                "--locked",
+                "-p",
+                "arpeggio-wasm",
+                "-e",
+                "features,normal",
+                "-i",
+                invert,
+            ])
             .current_dir(env!("CARGO_MANIFEST_DIR"))
             .output()
             .unwrap();
-        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
         String::from_utf8(out.stdout).unwrap()
     }
 
     #[test]
     fn the_wasm_crate_never_turns_on_serde_jsons_raw_value_or_counterpoints_edge_feature() {
         let serde = tree("serde_json");
-        assert!(serde.contains("serde_json") && !serde.contains("raw_value"), "{serde}");
+        assert!(
+            serde.contains("serde_json") && !serde.contains("raw_value"),
+            "{serde}"
+        );
         let cp = tree("counterpoint");
-        assert!(cp.contains("counterpoint") && !cp.contains("\"edge\""), "{cp}");
+        assert!(
+            cp.contains("counterpoint") && !cp.contains("\"edge\""),
+            "{cp}"
+        );
     }
 }

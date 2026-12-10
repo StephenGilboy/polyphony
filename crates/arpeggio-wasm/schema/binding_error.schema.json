@@ -1,0 +1,268 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "BindingError",
+  "description": "Why the binding refused a call. Adjacently tagged, like Counterpoint's\nand Fugue's errors: `{\"type\": \"Refused\", \"detail\": {...}}`, or\n`{\"type\": \"InvalidOwner\"}` for a variant that holds nothing. Only\n`Refused` carries anything from the input: the core's own escaped,\ncapped samples (D-118).",
+  "oneOf": [
+    {
+      "description": "arpeggio-core refused one argument: its own problems, with paths\nfrom that argument's `$` (for `publish_check`, from the Public\nview's), rules and samples.",
+      "type": "object",
+      "properties": {
+        "detail": {
+          "type": "object",
+          "properties": {
+            "argument": {
+              "description": "Which argument: `rubric`, `options`, `option` or `board`.",
+              "type": "string"
+            },
+            "problems": {
+              "description": "The core's problems.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/RankingError"
+              }
+            }
+          },
+          "required": [
+            "argument",
+            "problems"
+          ]
+        },
+        "type": {
+          "type": "string",
+          "const": "Refused"
+        }
+      },
+      "required": [
+        "type",
+        "detail"
+      ]
+    },
+    {
+      "description": "A stored Board failed its check or is over its cap. Nothing from it\nis shown: it may hold private notes or the Owner's SubjectId.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "StoredBoardInvalid"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "description": "The caller is neither a SubjectId nor exactly `chat`.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "InvalidSubject"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "description": "The configured Owner is not a SubjectId.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "InvalidOwner"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "description": "The held Scopes are not an OAuth scope string of our Scopes, or the\nchat Subject holds a Scope beyond the Public set (D-198).",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "InvalidScopes"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "description": "`oversized` was asked about an entry point or argument the binding\ndoesn't have.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "UnknownEntry"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    }
+  ],
+  "$defs": {
+    "RankingError": {
+      "description": "One problem with an input: where it is (`path`), which rule it breaks\n(`rule`) and, for most scalar values, the first [`MAX_SAMPLE_CHARS`]\ncharacters of the offending value (`sample`).\n\nA sample is escaped to printable ASCII (`\\\"`, `\\\\` and `\\uXXXX` for\neverything else), so a newline, a bidi override or a terminal escape in the\ninput can't reach a log or a model as itself. There is no sample for\nstructure problems, for the opaque ids (a Board's `owner`, a SubjectId, and\nits `id`), or for anything `publish_check` finds.",
+      "type": "object",
+      "properties": {
+        "path": {
+          "description": "Where the problem is, as a JSON path from `$`, e.g.\n`$.criteria[2].weight`. Keys that are data or aren't ids are written\n`[\"…\"]`, escaped and cut to 64 characters.",
+          "type": "string"
+        },
+        "rule": {
+          "description": "The rule that was broken.",
+          "$ref": "#/$defs/Rule"
+        },
+        "sample": {
+          "description": "The first characters of the offending value, escaped.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "path",
+        "rule"
+      ]
+    },
+    "Rule": {
+      "description": "Which rule an input broke.",
+      "oneOf": [
+        {
+          "description": "The input is longer than its byte cap.",
+          "type": "string",
+          "const": "too_large"
+        },
+        {
+          "description": "The input is nested deeper than `MAX_DEPTH`.",
+          "type": "string",
+          "const": "too_deep"
+        },
+        {
+          "description": "The input is not JSON. The sample gives the line and column only.",
+          "type": "string",
+          "const": "malformed_json"
+        },
+        {
+          "description": "An object has the same key twice.",
+          "type": "string",
+          "const": "duplicate_key"
+        },
+        {
+          "description": "A `__proto__`, `constructor` or `prototype` key.",
+          "type": "string",
+          "const": "reserved_key"
+        },
+        {
+          "description": "A field this object doesn't have.",
+          "type": "string",
+          "const": "unknown_field"
+        },
+        {
+          "description": "A field this object needs is absent.",
+          "type": "string",
+          "const": "missing_field"
+        },
+        {
+          "description": "A value of the wrong JSON type, or a word outside its fixed set.",
+          "type": "string",
+          "const": "wrong_type"
+        },
+        {
+          "description": "A number with a fraction or exponent, or past the integer range.",
+          "type": "string",
+          "const": "not_an_integer"
+        },
+        {
+          "description": "A whole number outside its range.",
+          "type": "string",
+          "const": "out_of_range"
+        },
+        {
+          "description": "A list or map longer than its limit; its items aren't checked.",
+          "type": "string",
+          "const": "too_many"
+        },
+        {
+          "description": "A text longer than its limit.",
+          "type": "string",
+          "const": "too_long"
+        },
+        {
+          "description": "An empty text.",
+          "type": "string",
+          "const": "empty"
+        },
+        {
+          "description": "A text holding a refused character (Counterpoint's table).",
+          "type": "string",
+          "const": "refused_character"
+        },
+        {
+          "description": "An id that is not in its one canonical form.",
+          "type": "string",
+          "const": "invalid_id"
+        },
+        {
+          "description": "A link that is not an allowed `https` link.",
+          "type": "string",
+          "const": "invalid_link"
+        },
+        {
+          "description": "The same id twice in one list.",
+          "type": "string",
+          "const": "duplicate_id"
+        },
+        {
+          "description": "Two scores for the same Option, Criterion and setter.",
+          "type": "string",
+          "const": "duplicate_score"
+        },
+        {
+          "description": "A Criterion the Rubric doesn't have.",
+          "type": "string",
+          "const": "unknown_criterion"
+        },
+        {
+          "description": "A score for a Numeric criterion, which is never judged.",
+          "type": "string",
+          "const": "score_for_numeric_criterion"
+        },
+        {
+          "description": "Every weight is 0.",
+          "type": "string",
+          "const": "all_weights_zero"
+        },
+        {
+          "description": "A Numeric criterion whose `zero_at` equals its `five_at`.",
+          "type": "string",
+          "const": "zero_at_equals_five_at"
+        },
+        {
+          "description": "An Option that isn't in the list.",
+          "type": "string",
+          "const": "unknown_option"
+        },
+        {
+          "description": "Public text holding an email address.",
+          "type": "string",
+          "const": "email_address"
+        },
+        {
+          "description": "Public text holding a phone number.",
+          "type": "string",
+          "const": "phone_number"
+        },
+        {
+          "description": "There were more problems than `MAX_PROBLEMS`.",
+          "type": "string",
+          "const": "too_many_problems"
+        }
+      ]
+    }
+  }
+}
