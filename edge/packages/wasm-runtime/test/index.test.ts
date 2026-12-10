@@ -36,7 +36,10 @@ class FakeRaw {
     return JSON.stringify({ ok: false, error: { type: "TooLarge", detail: { len: 99 } } });
   }
   trap(): string {
-    throw new WebAssembly.RuntimeError("unreachable");
+    // What a trap in wasm-bindgen's glue throws; Runtime.call catches any throw.
+    const e = new Error("unreachable");
+    e.name = "RuntimeError";
+    throw e;
   }
   __wbg_reset_state(): void {
     this.resets += 1;

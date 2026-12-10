@@ -229,6 +229,10 @@ importers:
         version: 5.1.2(@types/node@26.6.11)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2))
 
   packages/counterpoint:
+    dependencies:
+      '@polyphony/wasm-runtime':
+        specifier: workspace:*
+        version: link:../wasm-runtime
     devDependencies:
       '@cloudflare/vitest-plugin':
         specifier: 1.10.3
@@ -250,6 +254,10 @@ importers:
         version: 4.171.0(@types/node@26.6.11)(vitest@5.1.2(@types/node@26.6.11)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)))
 
   packages/fugue:
+    dependencies:
+      '@polyphony/wasm-runtime':
+        specifier: workspace:*
+        version: link:../wasm-runtime
     devDependencies:
       '@cloudflare/vitest-plugin':
         specifier: 1.10.3
