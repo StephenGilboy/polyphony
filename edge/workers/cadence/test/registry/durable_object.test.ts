@@ -199,14 +199,20 @@ describe("security: the registry Durable Object", () => {
     const strings: string[] = [];
     const walk = (v: unknown): void => {
       if (typeof v === "string") strings.push(v);
-      else if (v !== null && typeof v === "object") for (const [k, x] of Object.entries(v)) (strings.push(k), walk(x));
+      else if (Array.isArray(v)) for (const x of v) walk(x);
+      else if (v !== null && typeof v === "object")
+        for (const [k, x] of Object.entries(v)) {
+          strings.push(k);
+          walk(x);
+        }
     };
     walk(result);
     for (const s of strings) expect(s, s).toMatch(/^([a-z][a-z0-9_]{0,31}|[0-9a-f]{64}|[A-Z][A-Za-z]+)$/);
   });
 
   it("refuses to act without a usable Health policy, stores nothing, and logs the setting's name, never its value", async () => {
-    for (const env of [{ MOTIF_ECHO: {} }, { MOTIF_ECHO: {}, CADENCE_HEALTH_POLICY: '{"probe_timeout_ms": "VALUE-MARKER"' }]) {
+    const zero = JSON.stringify({ ...JSON.parse(TEST_HEALTH_POLICY_TEXT), probe_timeout_ms: 0 });
+    for (const env of [{ MOTIF_ECHO: {} }, { MOTIF_ECHO: {}, CADENCE_HEALTH_POLICY: '{"probe_timeout_ms": "VALUE-MARKER"' }, { MOTIF_ECHO: {}, CADENCE_HEALTH_POLICY: zero }]) {
       const { result, lines, records } = await logsOf(() =>
         withEnv(env, async (r) => ({
           run: await r.recordProbeRun({ MOTIF_ECHO: "TimedOut" }),
@@ -228,12 +234,12 @@ describe("security: the registry Durable Object", () => {
       const good = new MotifRegistry(state, env);
       good.ownerAction("echo", "Disable", "Tool");
       const before = structuredClone(good.snapshot().registry);
-      const kv = state.storage.kv;
-      const put = () => {
+      // The real storage, with its write made to fail for the broken calls.
+      const kv = state.storage.kv as { put: (k: string, v: unknown) => void };
+      const original = kv.put;
+      const failing = () => {
         throw new Error("injected write failure");
       };
-      const failing = { ...state, storage: { ...state.storage, kv: { get: (k: string) => kv.get(k), put } } } as unknown as DurableObjectState;
-      const broken = new MotifRegistry(failing, env);
       const throws = (f: () => unknown): boolean => {
         try {
           f();
@@ -242,10 +248,16 @@ describe("security: the registry Durable Object", () => {
           return true;
         }
       };
-      const threw = [
-        throws(() => broken.recordProbeRun({ MOTIF_ECHO: "TimedOut", MOTIF_FUGUE: answered(manifest("fugue")) })),
-        throws(() => broken.ownerAction("echo", "Enable", "Tool")),
-      ];
+      kv.put = failing;
+      let threw: boolean[];
+      try {
+        threw = [
+          throws(() => good.recordProbeRun({ MOTIF_ECHO: "TimedOut", MOTIF_FUGUE: answered(manifest("fugue")) })),
+          throws(() => good.ownerAction("echo", "Enable", "Tool")),
+        ];
+      } finally {
+        kv.put = original;
+      }
       return { threw, before, after: good.snapshot().registry };
     });
     expect(outcome.threw).toEqual([true, true]);

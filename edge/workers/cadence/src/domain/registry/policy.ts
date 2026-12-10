@@ -20,7 +20,8 @@ const KEYS: readonly (keyof HealthPolicy)[] = [
 ];
 
 /** Why the setting can't be used; never its value. */
-export type PolicyProblem = "missing" | "not_json" | "wrong_keys" | "not_a_count";
+// "refused": the shape was right but Counterpoint refused the values.
+export type PolicyProblem = "missing" | "not_json" | "wrong_keys" | "not_a_count" | "refused";
 
 export type PolicyRead = { ok: true; policy: HealthPolicy } | { ok: false; problem: PolicyProblem };
 
