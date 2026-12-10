@@ -348,3 +348,34 @@ Re-reviewed PR 3 of 5 (the reader) at 0656c11, as `origin/claude/project-thread-
 **Round 1 notes:** both answers are fine. Non-blocking 1 follows the plan's order. Non-blocking 2 is covered by the "an empty assertion" row.
 
 No new findings. The paths stay inside `paths:`, no lint was weakened and no test was skipped.
+
+### Round 1 (PR 5): CHANGES (2026-12-10)
+Reviewed PR 5 of 5 (live) at e6df0cd, as `origin/claude/project-thread-dikb3o-infra-0007-3...HEAD`, against the plan's PR 5 row only: step 6 (client, scenarios, `addSecret`) and step 7 (B21, runbook, FU-461).
+
+**Checks run** (Node 26.14.0, under `unshare -rn` with loopback brought up, as CI does): `live.test.sh` passes 12/12, and its `node --test` of `development/scripts/tests/live/**` passes 86/86. `backlog-lint.py` and `runbook-check.py` are clean. The Worker's code is unchanged from PR 3, so its workerd tests weren't rerun.
+
+**Extra checks:**
+- **Runner contract:** each scenario has `id`, `title`, `boundary` B21, `environments` `["staging"]`, `needs` and `run`. `targets` returns `mail-capture` only while it is in `ctx.components.deployed`, and the held case is tested. Requests go through `ctx.http.request`. `withAccess: true` carries CI's pair only to the staging capture path (tested), and `MADE_UP` sends the made-up pair. No detail prints a body.
+- **Production:** `reachability.production-routes` covers held and staging-only Workers. With the real lists, its production targets are `cadence, fermata, mail-capture`. A GET on `/_mail-capture` that gets the Worker's JSON refusal fails it.
+- **B21** is accurate. The sending domain is staging's host (`config.ts`), as the row and the runbook say. B22 (INFRA-0008) left B21 free.
+- **Redactor mutations:** 5 tried.
+  - Caught: removing `ctx.addSecret(l)` in the client, `addSecret` as a no-op, and the forged-assertion scenario ignoring the message count.
+  - Survived: dropping the `nosniff` check, and dropping the empty-list check in `ci-takes-once`. See non-blocking 1.
+  - Leak probes against `createOutput` after `addSecret(link)`: see BLOCKING 1 and 2.
+- **Size:** about 150 lines of code (`report.mjs` +18, `main.mjs` +9, `client.mjs` 49, `index.mjs` 75), about 165 lines of tests (the fake +22, `mail-capture.test.mjs` 115, `report.test.mjs` +24, the runner +4) and about 90 lines of docs. That is near the plan's ~270. All paths are inside `paths:`. No lint was weakened, no test was skipped, and the public-repo rules hold.
+
+**BLOCKING:**
+1. `development/live/mail-capture/client.mjs:44` registers only the whole link. These forms of the same token all reach stdout unredacted (probed): the token alone (`searchParams.get("code")`), the path and query (`/sign-in/complete?code=...`), and `encodeURIComponent(link)`. FER-0003's replay will open the link and handle its parts, for example in a redirect `Location`, an error naming the path, or a `?next=` value.
+   - Fix: for each link, also `addSecret` its `pathname + search`, every query value and path segment of 16 characters or more, and `encodeURIComponent(link)`.
+   - Test: in `mail-capture.test.mjs`, check each form on stdout, stderr, the `::error` line and the summary.
+2. `development/live/lib/report.mjs` `results()`: `cell()` escapes `|` to `\|` before `summary()` redacts. A captured link that contains `|` therefore leaks in the step summary (probed). `linksIn` keeps such a link, and `URL.href` doesn't encode `|`.
+   - Fix: redact before `cell()`, for example `cell(redact(r.detail))` and the same for the title.
+   - Test: add a report test with a `|` link.
+3. The plan's step 7, which the PR 5 row carries, puts these in this PR's runbook: the before-and-after apex MX and SPF check, and "the rule appears only on the second staging run; drift shows it pending until then". `development/runbooks/staging-mail-capture.md:30-32` defers them to PR 4, and the notes don't record that as a deviation. The runbook also has no pre-flight for those human steps (AGENTS.md, Habits). There are two acceptable fixes:
+   - Write "Switching it on" now. Start with a read-only pre-flight that prints every gap in one list: FU-135 done; the apex MX and SPF recorded from public DNS (`dig`); Workers Paid (E2); the deploy token's permissions (plan review change 5). Then add the before-and-after check and the second-run and drift note, with no dashboard step.
+   - Or record the deviation under "Deviations from the approved plan" and file an FU that tells PR 4 to carry exactly that, with the pre-flight.
+
+**Non-blocking:**
+1. Add fake misbehaviours for an answer without `nosniff` and a store that returns messages from now. Today removing either check in `index.mjs` (`ci-takes-once`) leaves every test green.
+2. The production-routes pin test builds the held list by hand. Use `repoComponentsFor(REPO, "production")`, so it follows the real lists.
+3. For PR 4: `staging-only.json` doesn't list `mail-capture`, although plan step 1 says it does. When PR 4 takes it out of `held.json`, `repoComponentsFor(production)` will throw (the `NEVER_PRODUCTION` guard), and the production live checks will stop with it. So add it to `staging-only.json` in PR 4.
