@@ -285,3 +285,17 @@ Reviewed PR 3 of 5 (the reader) at 330df0a, as `origin/claude/project-thread-dik
 - 1: kept, as the plan orders it.
 - 2: kept as an early refusal. The "an empty assertion" row already sends an empty header, so the refusal is covered; with the check removed, Counterpoint refuses the same way.
 
+
+### Round 2 (PR 3): APPROVE (2026-12-10)
+Re-reviewed PR 3 of 5 (the reader) at 0656c11, as `origin/claude/project-thread-dikb3o-infra-0007-2...HEAD`, against round 1's blocking finding. The only change since round 1 is the new test group and the answers above.
+
+**Checks run** (Node 26.14.0, under `unshare -rn` with loopback brought up, through `check.sh --only edge-test`): every edge package passes, and the mail-capture Worker passes 161/161 across the local, staging and production projects. `backlog-lint.py` is clean.
+
+**Blocking 1 is resolved.** `test/store/reader.test.ts` has a "certs refetch" group with a counting `fetchCerts` and an injected clock. I applied each mutation to `src/shell/access_gate.ts:46` and reverted it:
+- Refetch removed (`if (false && ...)`): "when the interval has passed ... CI's assertion from the new key is read" fails.
+- `CERTS_REFETCH_MS` limit removed: both tests in the group fail, because the certs are fetched on every unknown kid.
+- Also `>=` loosened to `>`: the second test fails at exactly `CERTS_REFETCH_MS`, so the boundary is pinned too.
+
+**Round 1 notes:** both answers are fine. Non-blocking 1 follows the plan's order. Non-blocking 2 is covered by the "an empty assertion" row.
+
+No new findings. The paths stay inside `paths:`, no lint was weakened and no test was skipped.
