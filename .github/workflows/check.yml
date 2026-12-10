@@ -13,6 +13,13 @@
 # (D-205). The required check is the check job, which passes only when the
 # gate job and every suites part passed.
 # Fork pull requests get no secrets under pull_request (D-15).
+# On a pull request each job plans the run with the base commit's
+# development/scripts/affected.py (PLAT-0010, D-270), so a change can't pick
+# the rules it is judged by; every step still runs and reports, and a push
+# to main plans a full run. The gate job plans with the whole graph after
+# the network steps (cargo metadata needs the toolchain); a suites leg plans
+# with the path classes alone before them, and its suites are then either
+# all run or not affected.
 name: check
 
 on:
@@ -44,6 +51,19 @@ jobs:
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Gate, network steps (pins, fetch, tools)
         run: development/scripts/check.sh --only pins --only fetch --only tools
+      - name: Plan the gate from the base commit's rules (PLAT-0010)
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          plan="$RUNNER_TEMP/gate-plan.json"
+          if [[ "$EVENT" == pull_request ]] && git cat-file -e "$BASE_SHA:development/scripts/affected.py" 2>/dev/null; then
+            git show "$BASE_SHA:development/scripts/affected.py" >"$RUNNER_TEMP/affected.py"
+            python3 -I "$RUNNER_TEMP/affected.py" plan --root "$PWD" --base "$BASE_SHA" --summary "$GITHUB_STEP_SUMMARY" --out "$plan"
+          else
+            echo '{"mode": "full", "reasons": ["not a pull request, or the base commit has no affected.py"]}' >"$plan"
+          fi
+          cat "$plan"
       # The owner-name step reads the upstream Owner's name from a repository
       # variable (never the repo, D-104). It is required on pushes to main
       # and on pull requests from this repository not opened by Dependabot;
@@ -56,7 +76,8 @@ jobs:
           # Of the suites, only the units that run alone; the suites jobs run
           # the rest. edge-wasm and suites run in both jobs on purpose.
           GATE_SUITES_PART: alone
-        run: unshare -rn development/scripts/check.sh --only backlog --only advisories --only fmt --only clippy --only test --only doc --only wasm32 --only edge-wasm --only edge-scripts --only edge-typecheck --only edge-gen --only edge-lint --only edge-test --only workflows --only shellcheck --only infra --only secrets --only owner-name --only suites
+          GATE_AFFECTED_PLAN: ${{ runner.temp }}/gate-plan.json
+        run: unshare -rn development/scripts/check.sh --only backlog --only advisories --only fmt --only clippy --only test --only doc --only wasm32 --only features --only edge-wasm --only edge-scripts --only edge-typecheck --only edge-gen --only edge-lint --only edge-test --only workflows --only shellcheck --only infra --only secrets --only owner-name --only suites
 
   # The suites' lane units, split into parts that run at once. The part is
   # the matrix leg over the leg count, so adding a leg needs no other edit.
@@ -82,12 +103,26 @@ jobs:
           echo "$PWD/development/scripts/lib/bootstrap/node_modules/.bin" >> "$GITHUB_PATH"
       - name: Allow unprivileged network namespaces (for the suites' offline run)
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Plan the gate from the base commit's rules (PLAT-0010)
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          plan="$RUNNER_TEMP/gate-plan.json"
+          if [[ "$EVENT" == pull_request ]] && git cat-file -e "$BASE_SHA:development/scripts/affected.py" 2>/dev/null; then
+            git show "$BASE_SHA:development/scripts/affected.py" >"$RUNNER_TEMP/affected.py"
+            python3 -I "$RUNNER_TEMP/affected.py" plan --root "$PWD" --base "$BASE_SHA" --mode-only --out "$plan"
+          else
+            echo '{"mode": "full", "reasons": ["not a pull request, or the base commit has no affected.py"]}' >"$plan"
+          fi
+          cat "$plan"
       - name: Gate, network steps (pins, fetch, tools)
         run: development/scripts/check.sh --only pins --only fetch --only tools
       # edge-wasm first: the gate-test copies take its git-ignored output.
       - name: Gate, edge-wasm and this part of the suites with no network at all
         env:
           GATE_SUITES_PART: ${{ matrix.part }}/${{ strategy.job-total }}
+          GATE_AFFECTED_PLAN: ${{ runner.temp }}/gate-plan.json
         run: unshare -rn development/scripts/check.sh --only edge-wasm --only suites
 
   check:
