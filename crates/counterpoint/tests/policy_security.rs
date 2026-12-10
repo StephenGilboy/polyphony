@@ -597,6 +597,25 @@ mod security {
         assert!(!shown.contains("example"), "{shown}");
     }
 
+    // Abuse case: leakage (FU-583). The Owner's SubjectId is held as a secret
+    // (D-72): an `OwnerSubject`'s Debug form never shows it, alone or inside
+    // an `Option`, however it was built.
+    #[test]
+    fn given_an_owner_subject_when_debug_printed_then_its_subject_id_is_redacted() {
+        let from_id = OwnerSubject::from(SubjectId::try_from(OWNER).unwrap());
+        for o in [owner(), from_id] {
+            for shown in [
+                format!("{o:?}"),
+                format!("{o:#?}"),
+                format!("{:?}", Some(&o)),
+            ] {
+                assert!(!shown.contains(OWNER), "{shown}");
+                assert!(!shown.contains("OwnerMarker"), "{shown}");
+                assert!(shown.contains("OwnerSubject(..)"), "{shown}");
+            }
+        }
+    }
+
     // Abuse case: OAuth-level tokens are a closed list.
     #[test]
     fn the_oauth_level_tokens_are_exactly_offline_access() {

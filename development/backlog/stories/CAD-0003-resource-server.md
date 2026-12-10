@@ -78,12 +78,11 @@ Only a token Fermata issued for this environment's Cadence opens the MCP endpoin
 
 ## Interface
 ```ts
-// CAD-0002's interface, now implemented against Fermata.
+// Cadence's side: CAD-0002's TokenAuthority seam (src/shell/authority.ts),
+// now implemented against Fermata (no `context` argument; 503 when Fermata doesn't answer, D-291).
 export interface TokenAuthority {
   authenticate(request: Request): Promise<{ ok: true; subject: string; grant: string; scopes: string } | { ok: false; status: 401 | 503 }>;
 }
-// Cadence's side: CAD-0002's TokenAuthority seam (src/shell/authority.ts),
-// authenticate(request), backed by Fermata's entrypoint (D-291: 503 when it doesn't answer).
 // Fermata's side (FER-0004, edge/workers/fermata/src/shell/oauth/authority.ts):
 // a named WorkerEntrypoint `TokenAuthority`, bound by Cadence alone with
 // { "service": "polyphony-fermata-<env>", "entrypoint": "TokenAuthority" }.
