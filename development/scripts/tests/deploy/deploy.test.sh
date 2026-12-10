@@ -264,8 +264,10 @@ ACCESS_TEAM="https://fixture-$RUN_ID.cloudflareaccess.com"
 ACCESS_AUD="aud$RUN_ID$(printf '0%.0s' {1..40})"
 # CI's token's client id (D-280, INFRA-0007), from the access_tokens output.
 ACCESS_CI_ID="ci$RUN_ID$(printf '0%.0s' {1..20}).access"
+# Staging's capture address (INFRA-0007), from the mail_capture_address output.
+MAIL_CAPTURE="capture$RUN_ID@staging.owner-fixture.net"
 access_outputs() {
-    printf '{"access_team_domain":{"sensitive":false,"value":"%s"},"access_aud":{"sensitive":false,"value":"%s"},"access_tokens":{"sensitive":false,"value":{"ci":{"id":"x","client_id":"%s","expires_at":"2027-03-01T00:00:00Z"}}}}' "$ACCESS_TEAM" "$ACCESS_AUD" "$ACCESS_CI_ID" >"$STUB_DIR/output.json"
+    printf '{"access_team_domain":{"sensitive":false,"value":"%s"},"access_aud":{"sensitive":false,"value":"%s"},"access_tokens":{"sensitive":false,"value":{"ci":{"id":"x","client_id":"%s","expires_at":"2027-03-01T00:00:00Z"}}},"mail_capture_address":{"sensitive":true,"value":"%s"}}' "$ACCESS_TEAM" "$ACCESS_AUD" "$ACCESS_CI_ID" "$MAIL_CAPTURE" >"$STUB_DIR/output.json"
 }
 
 # repo_without_workers: a copy of this working tree without edge/workers/ and
@@ -576,13 +578,15 @@ security_given_the_staging_and_production_deploys_then_wrangler_and_the_live_hoo
 
 security_given_staging_state_without_good_access_facts_when_the_staging_job_runs_then_no_worker_is_deployed() {
     local out
-    for case in missing malformed no-ci-client-id; do
+    for case in missing malformed no-ci-client-id no-capture-address; do
         given "the staging job, where staging's state has $case Access facts"
         job_env staging
         use_fake_pnpm
         api "[$(hook_routes),$(workers_absent),$PAGE_RULES]"
         if [[ "$case" == missing ]]; then
             printf '{"access_aud":{"sensitive":false,"value":"%s"}}' "$ACCESS_AUD" >"$STUB_DIR/output.json"
+        elif [[ "$case" == no-capture-address ]]; then
+            printf '{"access_team_domain":{"sensitive":false,"value":"%s"},"access_aud":{"sensitive":false,"value":"%s"},"access_tokens":{"sensitive":false,"value":{"ci":{"client_id":"%s"}}},"mail_capture_address":{"sensitive":true,"value":"%s+x@staging.owner-fixture.net"}}' "$ACCESS_TEAM" "$ACCESS_AUD" "$ACCESS_CI_ID" "$SENTINEL" >"$STUB_DIR/output.json"
         elif [[ "$case" == no-ci-client-id ]]; then
             printf '{"access_team_domain":{"sensitive":false,"value":"%s"},"access_aud":{"sensitive":false,"value":"%s"},"access_tokens":{"sensitive":false,"value":{"ci":{"client_id":"%s"}}}}' "$ACCESS_TEAM" "$ACCESS_AUD" "$SENTINEL" >"$STUB_DIR/output.json"
         else
@@ -593,6 +597,8 @@ security_given_staging_state_without_good_access_facts_when_the_staging_job_runs
         then_ "it stops after the apply, naming the output and never its value, and runs wrangler for no Worker (CAD-0002, fail closed)"
         if [[ "$case" == no-ci-client-id ]]; then
             grep -q "staging's state has no well-formed CI client id in the access_tokens output" <<<"$out" || { show "$out"; fail "not named"; }
+        elif [[ "$case" == no-capture-address ]]; then
+            grep -q "staging's state has no well-formed mail_capture_address output" <<<"$out" || { show "$out"; fail "not named"; }
         else
             grep -q "staging's state has no well-formed access_team_domain output" <<<"$out" || { show "$out"; fail "not named"; }
         fi

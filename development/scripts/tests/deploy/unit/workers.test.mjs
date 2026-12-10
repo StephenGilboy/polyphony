@@ -156,13 +156,15 @@ test("security: given a never-production Worker that no deploy list keeps off pr
   assert.deepEqual(componentsFor("production", all, none, { workers: ["mail-capture"] }), { components: ["cadence"], stagingOnly: [], held: ["mail-capture"] });
 });
 
-test("given the repo, the mail capture store is held until its infrastructure exists, so no environment deploys it yet", () => {
+test("security: given the repo, the mail capture store deploys to staging and is skipped by production, never held and staging-only at once", () => {
   const repo = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../..");
-  for (const env of ["staging", "production"]) {
-    const r = repoComponentsFor(repo, env);
-    assert.ok(!r.components.includes("mail-capture"), env);
-    assert.ok(r.held.includes("mail-capture"), env);
-  }
+  const staging = repoComponentsFor(repo, "staging");
+  assert.ok(staging.components.includes("mail-capture"));
+  assert.ok(!staging.held.includes("mail-capture"));
+  const production = repoComponentsFor(repo, "production");
+  assert.ok(!production.components.includes("mail-capture"));
+  assert.ok(production.stagingOnly.includes("mail-capture"));
+  assert.ok(!production.held.includes("mail-capture"));
 });
 
 // FUG-0003: held Workers (Fugue, until FU-360 provisions it) reach neither environment.
@@ -196,7 +198,7 @@ test("given the repo, Fermata, Fugue and Tonic are held back from staging and pr
     assert.ok(!r.components.includes("motif-tonic"), env);
     // FER-0001: Fermata is held until FU-440 delivers its pepper, Owner and lifetimes.
     assert.ok(!r.components.includes("fermata"), env);
-    assert.deepEqual(r.held, ["fermata", "mail-capture", "motif-fugue", "motif-tonic"], env);
+    assert.deepEqual(r.held, ["fermata", "motif-fugue", "motif-tonic"], env);
   }
   // Production with only Echo (staging-only), Fermata, Fugue and Tonic (held) has no components.
   assert.deepEqual(repoComponentsFor(repo, "production").components, []);
@@ -248,13 +250,13 @@ test("given Cadence and Motifs, every Motif deploys first, then the rest, each g
   assert.deepEqual(r.components, ["motif-echo", "cadence", "overture"]);
 });
 
-test("given the repo, staging deploys Echo before Cadence, and production gets neither (both staging-only, D-18)", () => {
+test("given the repo, staging deploys Echo before Cadence, and production gets neither (both staging-only, D-18), nor the mail capture store (D-280)", () => {
   const repo = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../..");
   const staging = repoComponentsFor(repo, "staging").components;
   assert.ok(staging.indexOf("motif-echo") >= 0 && staging.indexOf("motif-echo") < staging.indexOf("cadence"), staging.join(", "));
   const production = repoComponentsFor(repo, "production");
   assert.deepEqual(production.components, []);
-  assert.deepEqual(production.stagingOnly, ["motif-echo", "cadence"]);
+  assert.deepEqual(production.stagingOnly, ["motif-echo", "cadence", "mail-capture"]);
 });
 
 test("given the repo's secrets manifest, Cadence holds the claims pair's private key and Cadence and Echo each get its key set", () => {
