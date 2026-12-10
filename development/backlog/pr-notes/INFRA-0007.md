@@ -456,3 +456,4 @@ Re-reviewed PR 5 of 5 (live) at 3151d1a, as `origin/claude/project-thread-dikb3o
 
 ### After round 2 (PR 5) (2026-12-10)
 - Non-blocking: three more redaction rows, one each for the fragment, a query value as written (still percent-encoded) and a query value as the URL parser decodes it (`+` as a space). Removing any one of those three parts of `linkSecrets` now fails its row.
+- CI fix: `suites (1)` failed on the runner's deadline test (`given a scenario that outlives the suite's deadline`, about 1 run in 5 locally, and on #101 and #103 in CI). Root cause in `development/live/lib/runner.mjs`: the deadline timer can fire a millisecond before `Date.now()` reaches the end, so the next scenario's `now() >= end` check let it run. The runner now marks the suite cut off once a scenario times out. A new test with a clock that never moves fails without the fix; the old test passed 15 of 15 after it. The story's paths gain `runner.mjs`.

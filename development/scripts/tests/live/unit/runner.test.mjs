@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { discover, parseSelector, select } from "../../../../live/lib/runner.mjs";
+import { discover, parseSelector, runScenarios, select } from "../../../../live/lib/runner.mjs";
 import { runLive } from "../../../../live/lib/main.mjs";
 import { fakeWorld, vars, sink, WORKERS_DEV, STAGING_COMPONENTS, PRODUCTION_COMPONENTS, SUBDOMAIN } from "./fake.mjs";
 
@@ -200,6 +200,20 @@ test("given a scenario that outlives the suite's deadline, it fails by name and 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("given the deadline timer fires before the clock reaches the deadline, the scenarios after the cut-off one still don't run", async () => {
+  // A clock that never moves: the timer cuts the hang off, but now() never reaches the end.
+  const scenarios = [
+    { id: "slow.hangs", title: "hang", boundary: "B19", environments: ["staging"], needs: [], run: () => new Promise(() => {}) },
+    { id: "slow.after", title: "after", boundary: "B19", environments: ["staging"], needs: [], run: async () => ({ ok: true, detail: "ran" }) },
+  ];
+  const ctx = { has: () => true, host: "staging.example.test", env: "staging" };
+  const results = await runScenarios(scenarios, ctx, { deadlineMs: 20, now: () => 0 });
+  assert.deepEqual(results.map((r) => [r.id, r.ok, r.detail]), [
+    ["slow.hangs", false, "the suite's deadline passed"],
+    ["slow.after", false, "not run: the suite's deadline passed"],
+  ]);
 });
 
 test("given an unreachable host, the scenario fails rather than passing, naming itself", async () => {
