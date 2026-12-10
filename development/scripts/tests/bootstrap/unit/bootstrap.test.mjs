@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { EMAIL_SETUP_TOKEN, agentFindings, buildEnv, emailSetupTokenSpec, makeDeriver, planSubjectPepper, probeAnswer, realCf, realGh, subjectConfigFindings, tokenSpecs, runBootstrap } from "../../../bootstrap/lib/bootstrap.mjs";
+import { EMAIL_SETUP_TOKEN, agentFindings, samePolicies, buildEnv, emailSetupTokenSpec, makeDeriver, planSubjectPepper, probeAnswer, realCf, realGh, subjectConfigFindings, tokenSpecs, runBootstrap } from "../../../bootstrap/lib/bootstrap.mjs";
 import { parsePepper, subjectIdOf } from "../../../deploy/lib/subject.mjs";
 import { signV4 } from "../../../bootstrap/lib/s3.mjs";
 
@@ -22,12 +22,15 @@ test("given AWS's published SigV4 example (GET object), the signature matches", 
   assert.equal(h.authorization, "AWS4-HMAC-SHA256 Credential=AKIAIOSFODNN7EXAMPLE/20130524/us-east-1/s3/aws4_request,SignedHeaders=host;range;x-amz-content-sha256;x-amz-date,Signature=f0e8bdb87c964420e857bd35b5d6ed310bd44f0170aba48dd91039c6036bdb41");
 });
 
-test("given the token specs, staging's deploy token has the Access and notification permissions, production's doesn't, and every read-only token is Read only", () => {
+test("given the token specs, both deploy tokens can write notification policies, only staging's has Access, and every read-only token is Read only", () => {
   const s = tokenSpecs();
   const names = (k) => s[k].permissions.map((p) => p.name);
   assert.ok(names("polyphony-deploy-staging").includes("Access: Service Tokens Write"));
   assert.ok(names("polyphony-deploy-staging").includes("Notifications Write"));
-  assert.ok(!names("polyphony-deploy-production").some((n) => /^Access|Notifications/.test(n)));
+  assert.ok(!names("polyphony-deploy-production").some((n) => /^Access/.test(n)));
+  // OPS-0004: production's job applies the shared root's alerts; its plan token reads them.
+  assert.ok(names("polyphony-deploy-production").includes("Notifications Write"));
+  assert.ok(names("polyphony-plan-readonly-production").includes("Notifications Read"));
   for (const k of ["polyphony-drift-readonly", "polyphony-plan-readonly-production"]) {
     for (const n of names(k)) assert.match(n, /Read$/, `${k}: ${n}`);
   }
@@ -67,7 +70,7 @@ test("security: given the agent with maintain or admin, as a reviewer, or with a
 // that "appears" there, as one on an environment the plan missed would).
 // githubCase: store names in capitals, as GitHub does with every secret and
 // variable name.
-function world({ secrets = {}, variables = {}, tokens = {}, agent = "agent-login", drift = "active", deploymentsWrite = false, typed = [], afterSettings, githubCase = false, mail = {} } = {}) {
+function world({ stale = [], secrets = {}, variables = {}, tokens = {}, agent = "agent-login", drift = "active", deploymentsWrite = false, typed = [], afterSettings, githubCase = false, mail = {} } = {}) {
   const stored = (name) => (githubCase ? name.toUpperCase() : name);
   const calls = [];
   const shown = [];
@@ -114,6 +117,13 @@ function world({ secrets = {}, variables = {}, tokens = {}, agent = "agent-login
       calls.push(["createToken", name]);
       tokens[name] = { id: name };
       return { id: name, value: `value-of-${name}` };
+    },
+    // stale: token ids minted under an older spec (OPS-0004).
+    ensureTokenPermissions: async (id, permissions) => {
+      if (!stale.includes(id)) return false;
+      calls.push(["ensureTokenPermissions", id, permissions.map((p) => p.name)]);
+      stale.splice(stale.indexOf(id), 1);
+      return true;
     },
     rollToken: async (id, { expiresInDays } = {}) => {
       calls.push(["rollToken", id, expiresInDays]);
@@ -269,7 +279,7 @@ test("security: given a probe that couldn't check, the bootstrap refuses before 
 
 // ------------------------------------------- INFRA-0006: the Subject pepper (D-206, D-207)
 
-const writes = (w) => w.calls.filter((c) => ["setSecret", "setVariable", "applySettings", "inviteAgent", "createToken", "rollToken", "state", "deleteToken", "enableRoutingDns", "addSendingSubdomain"].includes(c[0]));
+const writes = (w) => w.calls.filter((c) => ["setSecret", "setVariable", "applySettings", "inviteAgent", "createToken", "ensureTokenPermissions", "rollToken", "state", "deleteToken", "enableRoutingDns", "addSendingSubdomain"].includes(c[0]));
 const PEPPER_WRITES = (w) => w.calls.filter((c) => (c[0] === "setSecret" || c[0] === "setVariable") && /SUBJECT|OWNER_EMAIL/.test(c[2]));
 const withConfig = (config) => ({ ...inputs, config: { variables: {}, secrets: ownerSecrets(), ...config } });
 const madeAlready = () => {
@@ -695,6 +705,62 @@ test("given a token roll against Cloudflare's API, the token's expires_on is ren
   assert.equal(update.name, "polyphony-deploy-staging");
   assert.deepEqual(update.policies, policies);
   assert.equal(update.expires_on, "2027-04-01T00:00:00Z", "90 days on, in whole seconds");
+});
+
+// OPS-0004: a token minted under an older spec (production's, before it had
+// Notifications Write) is brought in line on a re-run, its value kept.
+test("given production's deploy token minted before OPS-0004, a re-run gives it the spec's permissions and keeps its value and secret", async () => {
+  const w = world();
+  await runBootstrap({ ...w, inputs, rotate: [] });
+  const w2 = world({ secrets: w.secrets, variables: w.variables, tokens: { "polyphony-deploy-production": { id: "polyphony-deploy-production" } }, stale: ["polyphony-deploy-production"] });
+  const logged = [];
+  await runBootstrap({ ...w2, show: () => {}, log: (l) => logged.push(l), inputs, rotate: [] });
+  const ensured = w2.calls.filter((c) => c[0] === "ensureTokenPermissions");
+  assert.equal(ensured.length, 1);
+  assert.equal(ensured[0][1], "polyphony-deploy-production");
+  assert.ok(ensured[0][2].includes("Notifications Write"));
+  assert.deepEqual(w2.calls.filter((c) => ["rollToken", "createToken"].includes(c[0]) || (c[0] === "setSecret" && c[2] === "CLOUDFLARE_API_TOKEN")), [], "no roll, no new token, no secret write");
+  assert.match(logged.join("\n"), /polyphony-deploy-production: permissions brought in line/);
+  const w3 = world({ secrets: w2.secrets, variables: w2.variables, tokens: { "polyphony-deploy-production": { id: "polyphony-deploy-production" } } });
+  await runBootstrap({ ...w3, show: () => {}, log: () => {}, inputs, rotate: [] });
+  assert.deepEqual(w3.calls.filter((c) => ["ensureTokenPermissions", "rollToken", "createToken"].includes(c[0])), [], "a third run changes no token");
+});
+
+test("given two policy lists, samePolicies compares effect, resources and permission group ids in any order", () => {
+  const p = (ids, res = "com.cloudflare.api.account.acct") => ({ effect: "allow", resources: { [res]: "*" }, permission_groups: ids.map((id) => ({ id, name: `n-${id}` })) });
+  assert.ok(samePolicies([p(["a", "b"]), p(["z"], "com.cloudflare.api.account.zone.zone")], [p(["z"], "com.cloudflare.api.account.zone.zone"), p(["b", "a"])]));
+  assert.ok(!samePolicies([p(["a"])], [p(["a", "b"])]), "a missing group");
+  assert.ok(!samePolicies([p(["a"])], [p(["a"], "com.cloudflare.api.account.other")]), "another resource");
+  assert.ok(!samePolicies([p(["a"])], [{ ...p(["a"]), effect: "deny" }]), "another effect");
+});
+
+test("given a token against Cloudflare's API, ensureTokenPermissions writes the spec's policies (expiry kept) only when they differ, and never rolls the value", async () => {
+  const groups = [{ id: "g-workers", name: "Workers Scripts Write" }, { id: "g-notify", name: "Notifications Write" }];
+  const run = async (current) => {
+    const sent = [];
+    const fetch = async (url, init) => {
+      const path = new URL(url).pathname;
+      const body = init.body ? JSON.parse(init.body) : undefined;
+      sent.push([init.method, path, body]);
+      const result = path.endsWith("/permission_groups") ? groups : init.method === "GET" ? { id: "t1", name: "polyphony-deploy-production", status: "active", policies: current, expires_on: "2027-03-01T00:00:00Z" } : { id: "t1" };
+      return new Response(JSON.stringify({ success: true, result }), { status: 200 });
+    };
+    const cf = realCf({ token: "t", accountId: "acct", zoneId: "zone", fetch });
+    const changed = await cf.ensureTokenPermissions("t1", [{ name: "Workers Scripts Write", scope: "account" }, { name: "Notifications Write", scope: "account" }]);
+    return { changed, sent };
+  };
+  const res = { "com.cloudflare.api.account.acct": "*" };
+  const old = await run([{ id: "p1", effect: "allow", resources: res, permission_groups: [{ id: "g-workers", name: "Workers Scripts Write" }] }]);
+  assert.equal(old.changed, true);
+  const put = old.sent.filter(([m]) => m === "PUT");
+  assert.equal(put.length, 1);
+  assert.equal(put[0][1], "/client/v4/user/tokens/t1", "the token, not its value");
+  assert.deepEqual(put[0][2].policies, [{ effect: "allow", resources: res, permission_groups: [{ id: "g-workers" }, { id: "g-notify" }] }]);
+  assert.equal(put[0][2].expires_on, "2027-03-01T00:00:00Z");
+  assert.equal(put[0][2].name, "polyphony-deploy-production");
+  const same = await run([{ id: "p1", effect: "allow", resources: res, permission_groups: [{ id: "g-notify" }, { id: "g-workers" }] }]);
+  assert.equal(same.changed, false);
+  assert.deepEqual(same.sent.filter(([m]) => m !== "GET"), [], "nothing written");
 });
 
 // INFRA-0007 (Dec 10 decision): staging's Email Routing DNS and Email Sending
