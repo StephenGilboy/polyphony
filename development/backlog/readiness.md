@@ -53,7 +53,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | CAD-0003 Cadence as OAuth resource server - protected resource metadata, audience check, TokenAuthority backed by Fermata | CAD-0002, FER-0004, CTR-0005 and INFRA-0003 merged |
 | unplaced | CAD-0004 Per-Grant rate limits and last-used recording | CAD-0003, FER-0002 and FER-0004 merged |
 | unplaced | CAD-0005 First production deploy of the MCP endpoint, approved by the Owner after staging's live checks (human-gated) | CAD-0003, CAD-0004, FER-0006, FER-0007, FER-0008, FER-0009, FER-0010, TON-0005, OPS-0003, INFRA-0004 and OVT-0009 merged |
-| unplaced | CAD-0006 Motif registry - a Durable Object and a scheduled probe | CTR-0007 and CAD-0002 merged |
+| unplaced | CAD-0006 Motif registry - a Durable Object and a scheduled probe | CTR-0007, CAD-0002 and FER-0004 merged |
 | unplaced | CAD-0007 Registry on the call path - fail fast and skip a failing manifest | CAD-0006 merged |
 | unplaced | CAD-0008 Cadence's own Tools - Motif status and the Owner's Disable | CAD-0007, CAD-0003, CTR-0005, CTR-0008, FER-0009, OPS-0006, OPS-0004 and OPS-0008 merged |
 | unplaced | CAD-0009 Cadence serves Motif views - MCP Apps through the gateway | CTR-0008, CTR-0003 and CAD-0007 merged |
