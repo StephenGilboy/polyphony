@@ -75,7 +75,8 @@ export function createOutput({ secrets = [], io }) {
         if (!r.ok) io.stdout(`::error title=${escProp(r.id)}::${escData(redact(`${r.title} - ${r.detail}`))}`);
       }
       const failed = results.filter((r) => !r.ok);
-      const rows = results.map((r) => `| ${r.ok ? "ok" : "FAIL"} | \`${r.id}\` | ${cell(r.title)} | ${cell(r.detail)} |`);
+      // Redact before escaping: escaping `|` first would split a secret that contains it.
+      const rows = results.map((r) => `| ${r.ok ? "ok" : "FAIL"} | \`${r.id}\` | ${cell(redact(r.title))} | ${cell(redact(r.detail))} |`);
       summary(`### Live checks: ${env} (\`${selector}\`)\n\n${failed.length ? `**${failed.length} of ${results.length} failed.**` : `All ${results.length} passed.`}\n\n| Result | Scenario | Title | Detail |\n| --- | --- | --- | --- |\n${rows.join("\n")}\n\n`);
       line(failed.length ? `live-check: ${env}: FAILED (${failed.length} of ${results.length}): ${failed.map((r) => r.id).join(", ")}` : `live-check: ${env}: passed (${results.length} scenarios)`);
     },

@@ -29,4 +29,4 @@ Nothing to do. Every message is gone a few minutes after it arrived, read or not
 
 ## Switching it on
 
-Email Routing for staging's host and the routing rule come with the chain's infra PR, which also adds the steps here.
+Email Routing for staging's host and the routing rule come with the chain's infra PR, which also adds the steps here: a read-only pre-flight first, then the before-and-after apex MX and SPF check, and the second-run note (FU-536).

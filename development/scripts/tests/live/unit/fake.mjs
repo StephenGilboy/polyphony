@@ -68,7 +68,8 @@ export function fakeWorld({ misbehave = null, accessShape = "redirect", producti
     }
     if (!Number.isSafeInteger(since) && !m("capture-any-body")) return json(400, { error: "bad_request" });
     if (h["cf-access-jwt-assertion"] !== undefined && m("capture-forged-widens")) return json(200, { messages: [{ receivedAt: 1, links: [`https://${STAGING}/someone-elses-link`] }] });
-    const headers = m("capture-cacheable") ? {} : { "cache-control": "no-store", "x-content-type-options": "nosniff" };
+    const headers = m("capture-cacheable") ? {} : m("capture-sniffable") ? { "cache-control": "no-store" } : { "cache-control": "no-store", "x-content-type-options": "nosniff" };
+    if (m("capture-ignores-since")) return json(200, { messages: [{ receivedAt: since - 60_000, links: [`https://${STAGING}/an-older-link`] }] }, headers);
     return json(200, { messages: store.splice(0).map((links) => ({ receivedAt: Date.now(), links })) }, headers);
   }
 

@@ -83,6 +83,7 @@ The capture store is a new trust boundary that must never exist on production. P
 - `runner.test.mjs`: discovery now finds the `mail-capture` component.
 - Full gate run locally before pushing; suites also under `unshare -rn`, as CI runs them.
 
+- Review round 1: each form of a captured link (the token as a query value and as a path segment, the path and query, the percent-encoded link) is checked on stdout, stderr, the `::error` line and the summary; a link containing `|` is checked in the summary table; the fake gains a store without `nosniff` and one that ignores `since`, and the production-routes test reads the real deploy lists. Mutations: `linkSecrets` returning only the link fails 6 tests; dropping the `nosniff` check or the empty-list check in `ci-takes-once` now fails 1 each.
 ### PR 3: the reader
 - `test/domain/reader.test.ts` (local project):
   - The head: path, below-path, GET, no media type, form, `application/jsonp`, over-bound and malformed lengths.
@@ -122,6 +123,7 @@ The capture store is a new trust boundary that must never exist on production. P
 - The forged-assertion scenario checks that the take gets nothing more than CI's own (200 and an empty list from now), since Access replaces the header before the Worker. The Worker's own refusal of forged assertions is tested in workerd (PR 3).
 - FU-461 is marked done here; its Email Routing rule lands with PR 4.
 
+- Plan step 7's switching-on steps (the before-and-after apex MX and SPF check, and that the routing rule appears only on the second staging run) move to PR 4, which brings the infra they describe; FU-536 tells PR 4 to start them with a read-only pre-flight. Found in review round 1.
 ### PR 3: the reader
 - The certs-fetch gate is copied from Cadence's rather than moved to a shared module (the plan left that to the reviewer): about 50 lines, and moving it would touch Cadence's paths in this story.
 - Refusals by Access and by identity share one 403 body, so a probe learns nothing about which check failed.
@@ -168,6 +170,7 @@ Touches `requirements/` (D-280): needs Stephen's merge. Should merge after OVT-0
 ### PR 5: live
 FU-533 (confirm Cloudflare's real `Authentication-Results` is accepted at the first real capture; PR 2 review note 4).
 
+FU-536 (PR 4 writes "Switching it on" with a read-only pre-flight; review round 1).
 ### PR 3: the reader
 None new.
 
@@ -379,3 +382,11 @@ Reviewed PR 5 of 5 (live) at e6df0cd, as `origin/claude/project-thread-dikb3o-in
 1. Add fake misbehaviours for an answer without `nosniff` and a store that returns messages from now. Today removing either check in `index.mjs` (`ci-takes-once`) leaves every test green.
 2. The production-routes pin test builds the held list by hand. Use `repoComponentsFor(REPO, "production")`, so it follows the real lists.
 3. For PR 4: `staging-only.json` doesn't list `mail-capture`, although plan step 1 says it does. When PR 4 takes it out of `held.json`, `repoComponentsFor(production)` will throw (the `NEVER_PRODUCTION` guard), and the production live checks will stop with it. So add it to `staging-only.json` in PR 4.
+
+### Answers to round 1 (PR 5) (2026-12-10)
+- Blocking 1: `linkSecrets(link)` in `client.mjs` gives every form of a link: the link, `encodeURIComponent` and `encodeURI` of it, its path and query, and each path segment, query value or fragment of 16 characters or more (raw, decoded and encoded). The client registers each with `addSecret`. Each form is tested on all four outputs, for a query token and a path token.
+- Blocking 2: `results()` redacts the title and detail before `cell()` escapes `|`. A report test uses a link containing `|`.
+- Blocking 3: recorded as a deviation; FU-536 tells PR 4 to write "Switching it on" with a read-only pre-flight first, then the before-and-after check and the second-run note. The runbook points at FU-536.
+- Non-blocking 1: the fake gains `capture-sniffable` and `capture-ignores-since`; each fails `ci-takes-once`.
+- Non-blocking 2: the production-routes test uses `repoComponentsFor(REPO, "production")`.
+- Non-blocking 3: PR 4 adds `mail-capture` to `staging-only.json` as it leaves `held.json`.
