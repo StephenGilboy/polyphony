@@ -130,6 +130,9 @@ if [[ -n "${GATE_AFFECTED_PLAN:-}" ]]; then
         esac
     done <<<"$plan_lines"
 fi
+# The plan is for this run only: a gate that a step starts on a fixture of its
+# own (the shell suites do) checks that fixture in full, so it must not inherit it.
+unset GATE_AFFECTED_PLAN
 # The scopes the narrowed steps use (whole workspace unless narrowed).
 CARGO_SCOPE=(--workspace)
 PNPM_SCOPE=()
