@@ -6,6 +6,7 @@
 // answer (a Worker's JSON refusal there counts as answering). Each
 // `misbehave` flag makes it wrong in exactly one way, so a scenario can be
 // shown to fail against it. Every value here is synthetic.
+import { METADATA_PATH } from "../../../../../edge/workers/cadence/src/domain/auth/metadata.ts";
 import { MAX_REQUEST_BYTES } from "../../../../../edge/workers/cadence/src/domain/limits.ts";
 
 export const STAGING = "staging.example.test";
@@ -73,7 +74,26 @@ export function fakeWorld({ misbehave = null, accessShape = "redirect", producti
     return json(200, { messages: store.splice(0).map((links) => ({ receivedAt: Date.now(), links })) }, headers);
   }
 
+  // CAD-0003: Cadence's security headers on every answer, unless told otherwise.
+  const cadenceHeaders = () => (m("cadence-cacheable") ? { "x-content-type-options": "nosniff" } : m("cadence-sniffable") ? { "cache-control": "no-store" } : { "cache-control": "no-store", "x-content-type-options": "nosniff" });
+  const cj = (status, body, headers = {}) => json(status, body, { ...cadenceHeaders(), ...headers });
+
+  async function metadata(url, init) {
+    const method = init.method ?? "GET";
+    if (url.pathname !== METADATA_PATH && !m("metadata-variants-served")) return cj(404, { error: "not_found" });
+    if (method !== "GET") return cj(405, { error: "method_not_allowed" }, { allow: "GET, HEAD, OPTIONS" });
+    const doc = {
+      resource: m("metadata-wrong-resource") ? `https://${url.host}/mcp/` : `https://${url.host}/mcp`,
+      authorization_servers: m("metadata-foreign-server") ? ["https://issuer.attacker.example.test/oauth"] : [`https://${url.host}/oauth`],
+      scopes_supported: m("metadata-offline-access") ? ["echo:read", "offline_access"] : ["echo:read"],
+      bearer_methods_supported: ["header"],
+    };
+    const headers = m("metadata-sniffable") ? { "cache-control": "public, max-age=300" } : { "cache-control": "public, max-age=300", "x-content-type-options": "nosniff" };
+    return json(200, doc, { ...headers, "access-control-allow-origin": "*" });
+  }
+
   async function cadence(url, init, h) {
+    const json = cj;
     const method = init.method ?? "GET";
     if (url.pathname !== "/mcp" && !m("path-variants-served")) return json(404, { error: "not_found" });
     if (method !== "POST" && !m("get-answers")) return json(405, { error: "method_not_allowed" }, { allow: "POST" });
@@ -90,10 +110,12 @@ export function fakeWorld({ misbehave = null, accessShape = "redirect", producti
     const auth = h.authorization;
     if (auth !== undefined && m("bearer-admitted")) return json(200, TOOLS);
     if (h["cf-access-jwt-assertion"] !== undefined && m("assertion-trusted")) return json(200, TOOLS);
-    if (m("leaky-401")) return json(401, { error: "unauthorized", hint: LEAK }, { "www-authenticate": `Bearer realm="${LEAK}"` });
-    if (m("no-bearer-challenge")) return json(401, { error: "unauthorized" });
-    if (auth !== undefined && m("garbage-oracle")) return json(401, { error: "invalid_token" }, { "www-authenticate": "Bearer" });
-    return json(401, { error: "unauthorized" }, { "www-authenticate": "Bearer" });
+    const meta = `https://${url.host}${METADATA_PATH}`;
+    if (m("leaky-401")) return json(401, { error: "no_token", hint: LEAK }, { "www-authenticate": `Bearer realm="${LEAK}"` });
+    if (m("no-bearer-challenge")) return json(401, { error: auth === undefined ? "no_token" : "invalid_token" });
+    if (auth === undefined) return json(401, { error: "no_token" }, { "www-authenticate": m("no-resource-metadata") ? 'Bearer scope="echo:read"' : `Bearer resource_metadata="${meta}", scope="echo:read"` });
+    if (auth.includes("garbage") && m("garbage-oracle")) return json(401, { error: "invalid_token" }, { "www-authenticate": "Bearer" });
+    return json(401, { error: "invalid_token" }, { "www-authenticate": `Bearer error="invalid_token", resource_metadata="${meta}"` });
   }
 
   async function staging(url, init, h) {
@@ -107,7 +129,7 @@ export function fakeWorld({ misbehave = null, accessShape = "redirect", producti
     }
     if (url.pathname.startsWith("/mcp")) return cadence(url, init, h);
     if (url.pathname.startsWith("/_mail-capture")) return mailCapture(url, init, h);
-    if (url.pathname.startsWith("/.well-known/oauth-protected-resource/mcp")) return json(404, { error: "not_found" });
+    if (url.pathname.startsWith(METADATA_PATH)) return metadata(url, init);
     return html(404);
   }
 

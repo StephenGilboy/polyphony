@@ -10,9 +10,10 @@ import { assertion, freshEnv, harness, post, teamKey } from "./helpers.ts";
 const worker = (exports as unknown as { default: { fetch(r: Request): Promise<Response> } }).default;
 
 describe("paths, methods and scheme", () => {
-  it("answers 404 to /mcpx, /mcp%2Fx, /MCP and /mcp/", async () => {
+  it("answers 404 to /mcpx, /mcp%2Fx, /MCP, /mcp/ and the metadata path's variants", async () => {
     const h = await harness();
-    for (const path of ["/mcpx", "/mcp%2Fx", "/MCP", "/mcp/", "/", "/.well-known/oauth-protected-resource/mcp"]) {
+    const meta = "/.well-known/oauth-protected-resource/mcp";
+    for (const path of ["/mcpx", "/mcp%2Fx", "/MCP", "/mcp/", "/", "/.well-known/oauth-protected-resource", `${meta}x`, `${meta}/`, meta.toUpperCase(), "/.well-known/oauth-protected-resource%2Fmcp"]) {
       const r = await post(h, { jsonrpc: "2.0", id: 1, method: "ping" }, {}, `https://polyphony.test${path}`);
       expect(r.status, path).toBe(404);
     }
@@ -45,11 +46,14 @@ describe("paths, methods and scheme", () => {
 });
 
 describe("the live probe's requests (CI's Access pair, GET on every route-table path)", () => {
-  it("get neither 401 nor 403 from Cadence: 405 on /mcp and 404 on the metadata path, before the Access check", async () => {
-    for (const path of ["/mcp", "/.well-known/oauth-protected-resource/mcp"]) {
-      const r = await worker.fetch(new Request(`https://polyphony.test${path}`, { headers: { "cf-access-client-id": "ci", "cf-access-client-secret": "ci" } }));
-      expect([401, 403], path).not.toContain(r.status);
-    }
+  it("get 405 on /mcp before the Access check, and the metadata once Access has admitted them (CAD-0003)", async () => {
+    const pair = { "cf-access-client-id": "ci", "cf-access-client-secret": "ci" };
+    const mcp = await worker.fetch(new Request("https://polyphony.test/mcp", { headers: pair }));
+    expect(mcp.status).toBe(405);
+    // At the edge, Access turns CI's pair into an assertion; the testkit team's stands in for it.
+    const h = await harness();
+    const meta = await h.fetch(new Request("https://polyphony.test/.well-known/oauth-protected-resource/mcp", { headers: { ...pair, "cf-access-jwt-assertion": await assertion() } }));
+    expect(meta.status).toBe(200);
   });
 });
 
@@ -66,7 +70,7 @@ describe("the TokenAuthority seam (CAD-0010 replaces src/shell/access_authority/
       freshEnv(),
     );
     expect(r.status).toBe(401);
-    expect(r.headers.get("www-authenticate")).toBe("Bearer");
+    expect(r.headers.get("www-authenticate")).toBe('Bearer error="invalid_token", resource_metadata="https://cadence.example.test/.well-known/oauth-protected-resource/mcp"');
   });
 
   it("staging's deployed entry refuses a request without an Access assertion with 403", async () => {

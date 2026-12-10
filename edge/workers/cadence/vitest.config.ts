@@ -4,16 +4,19 @@
 // wrangler.jsonc). Echo runs beside it as an auxiliary Worker built by
 // wrangler's own bundler for staging, so MOTIF_ECHO is a real service
 // binding to the real Echo; test/fixtures/motifs.js holds the misbehaving
-// Motifs (stale Contract, cross-named, reserved, hanging, throwing). A Node
+// Motifs (stale Contract, cross-named, reserved, hanging, throwing). The
+// Motif registry's tests (CAD-0006) get a synthetic Health policy from
+// test/registry/fixtures.ts, never from wrangler.jsonc. A Node
 // project runs the production bundle and Wrangler's own reading of the
 // config.
 import { mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { cloudflareTest } from "@cloudflare/vitest-plugin";
 import { TEST_ACCESS_AUD, TEST_ACCESS_TEAM } from "@polyphony/testkit/access";
-import { TEST_ISSUER, TEST_KEY } from "@polyphony/testkit/claims";
+import { TEST_AUTHORIZATION_SERVER, TEST_ISSUER, TEST_KEY } from "@polyphony/testkit/claims";
 import { defineConfig } from "vitest/config";
 import { dryRunBundle } from "../../../development/scripts/edge/bundle.mjs";
+import { TEST_HEALTH_POLICY_TEXT } from "./test/registry/fixtures.ts";
 
 const cadence = import.meta.dirname;
 const edge = resolve(cadence, "..", "..");
@@ -60,8 +63,10 @@ function workers(name: string, environment: "staging" | "production" | undefined
   const wrangler = environment === undefined ? { configPath: "./wrangler.jsonc" } : { configPath: "./wrangler.jsonc", environment };
   const bindings = {
     CADENCE_ISSUER: TEST_ISSUER,
+    CADENCE_AUTHORIZATION_SERVER: TEST_AUTHORIZATION_SERVER,
     CADENCE_VERIFYING_KEYS: keys,
     CADENCE_SIGNING_KEY: signingKey,
+    CADENCE_HEALTH_POLICY: TEST_HEALTH_POLICY_TEXT,
     ...(env === "staging" ? { ACCESS_TEAM_DOMAIN: TEST_ACCESS_TEAM, ACCESS_AUD: TEST_ACCESS_AUD } : {}),
   };
   const serviceBindings = {
@@ -89,7 +94,7 @@ buildEcho();
 export default defineConfig({
   test: {
     projects: [
-      workers("staging", "staging", ["test/*.test.ts"]),
+      workers("staging", "staging", ["test/*.test.ts", "test/auth/*.test.ts", "test/registry/*.test.ts"]),
       workers("local", undefined, ["test/env/local.test.ts"]),
       workers("production", "production", ["test/env/production.test.ts"]),
       // The bundle check builds with wrangler in beforeAll, which took over the
