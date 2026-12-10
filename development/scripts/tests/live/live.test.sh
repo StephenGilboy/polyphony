@@ -183,7 +183,7 @@ security_given_a_loopback_proxy_when_the_real_node_runs_the_suite_then_every_tun
     ((rc != 0)) || { show "$out"; fail "the run passed with no staging behind the proxy"; }
     tr -d '\r' <"$SCRATCH/recorded.raw" >"$SCRATCH/recorded.txt"
     grep -q '^CONNECT ' "$SCRATCH/recorded.txt" || { show "$out"; fail "nothing went through the proxy"; }
-    if grep -E '^CONNECT ' "$SCRATCH/recorded.txt" | grep -vqx 'CONNECT staging.example.test:443 HTTP/1.1'; then show "$(grep '^CONNECT ' "$SCRATCH/recorded.txt")"; fail "a tunnel went elsewhere"; fi
+    if grep -vqx 'CONNECT staging.example.test:443 HTTP/1.1' < <(grep -E '^CONNECT ' "$SCRATCH/recorded.txt"); then show "$(grep '^CONNECT ' "$SCRATCH/recorded.txt")"; fail "a tunnel went elsewhere"; fi
     if grep -qF -e "$CI_ID" -e "$CI_SECRET" "$SCRATCH/recorded.txt"; then fail "the proxy saw the pair"; fi
     if grep -qF -e "$CI_ID" -e "$CI_SECRET" <<<"$out"; then fail "the pair was printed"; fi
 }
