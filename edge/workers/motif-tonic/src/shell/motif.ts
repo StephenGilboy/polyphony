@@ -24,11 +24,12 @@ import {
   type VerifyingKeys,
   authorizeCall,
   createVerifyingKeys,
+  isVerifiedClaims,
   parseManifest,
   verifyClaims,
 } from "@polyphony/counterpoint";
 import { logger } from "@polyphony/logging";
-import { MOTIF, type TonicFrame, answer as tonicAnswer, parseArgs, tonicManifest } from "@polyphony/tonic";
+import { MOTIF, type ProfileVersion, type TonicFrame, answer as tonicAnswer, parseArgs, tonicManifest } from "@polyphony/tonic";
 import {
   type CallAnswer,
   INVALID,
@@ -113,7 +114,7 @@ export function manifestJson(): string {
   return manifestText();
 }
 
-type Who = { claims: VerifiedClaims | null; profile_version: string | null };
+type Who = { claims: VerifiedClaims | null; profile_version: ProfileVersion | null };
 
 async function answer(env: Env, hooks: StoreHooks, signed: unknown, tool: unknown, argsJson: unknown, now: number, who: Who): Promise<CallAnswer> {
   if (!callShapeOk(signed, tool, argsJson)) return INVALID;
@@ -154,7 +155,7 @@ export async function handleCall(env: Env, signed: unknown, tool: unknown, argsJ
   const started = Date.now();
   const now = Math.floor(started / 1000);
   const manifest = tonicManifest(CONTRACT_VERSION);
-  const log = logger({ worker: "motif-tonic", environment: env.POLYPHONY_ENVIRONMENT, outcomes: OUTCOMES, names: [MOTIF, ...manifest.tools.map((t) => t.name)], paths: true });
+  const log = logger({ worker: "motif-tonic", environment: env.POLYPHONY_ENVIRONMENT, outcomes: OUTCOMES, names: [MOTIF, ...manifest.tools.map((t) => t.name)], paths: true, verified: isVerifiedClaims });
   const who: Who = { claims: null, profile_version: null };
   let a: CallAnswer;
   let thrown: { readonly e: unknown } | undefined;
@@ -167,7 +168,7 @@ export async function handleCall(env: Env, signed: unknown, tool: unknown, argsJ
   const fields = {
     claims: who.claims,
     motif: MOTIF,
-    tool: isListedTool(manifest, tool) ? tool : null,
+    tool: isListedTool(manifest, tool) ? tool : "unknown",
     profile_version: who.profile_version,
     reason: a.reason,
     kid: a.kid,

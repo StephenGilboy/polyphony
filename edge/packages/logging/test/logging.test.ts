@@ -1,6 +1,7 @@
 // The shared logger (OPS-0004, D-305): every field holds only its kind, so
 // no visitor value has a field to land in.
-import type { VerifiedClaims } from "@polyphony/counterpoint";
+import type { LoggableKid, VerifiedClaims } from "@polyphony/counterpoint";
+import type { ProfileVersion } from "@polyphony/tonic";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { COUNT_NAMES, type Fields, logger } from "../src/index.ts";
 
@@ -17,10 +18,19 @@ afterEach(() => {
 });
 
 const SUBJECT = "A".repeat(42) + "E";
-const verified = (over: Partial<{ request: string; subject: string; grant: string }> = {}): VerifiedClaims =>
-  ({ claims: { request: "req-1", subject: SUBJECT, grant: "grant-1", ...over } }) as unknown as VerifiedClaims;
+const REQUEST = "123e4567-e89b-42d3-a456-426614174000";
+// Stands in for Counterpoint's isVerifiedClaims (tested there and through
+// the Motifs' logs): only objects `verified()` made are accepted.
+const minted = new WeakSet<object>();
+const isVerified = (v: unknown): boolean => typeof v === "object" && v !== null && minted.has(v);
+const claimsOf = (over: Partial<Record<"request" | "subject" | "grant", unknown>> = {}) => ({ claims: { request: REQUEST, subject: SUBJECT, grant: "grant-1", ...over } });
+const verified = (over: Partial<Record<"request" | "subject" | "grant", unknown>> = {}): VerifiedClaims => {
+  const c = claimsOf(over);
+  minted.add(c);
+  return c as unknown as VerifiedClaims;
+};
 
-const log = () => logger({ worker: "motif-echo", environment: "staging", outcomes: ["ok", "refused"] as const, names: ["echo", "echo.say"] });
+const log = () => logger({ worker: "motif-echo", environment: "staging", outcomes: ["ok", "refused"] as const, names: ["echo", "echo.say"], verified: isVerified });
 const only = (): Record<string, unknown> => {
   expect(lines).toHaveLength(1);
   expect(lines[0]?.text).not.toContain("\n");
@@ -31,7 +41,7 @@ describe("a logged event", () => {
   it("carries the request id, Worker, environment and outcome, then its fields", () => {
     log().event("ok", { claims: verified(), motif: "echo", tool: "echo.say", reason: null, kid: null, duration_ms: 3 });
     expect(only()).toEqual({
-      request_id: "req-1",
+      request_id: REQUEST,
       worker: "motif-echo",
       environment: "staging",
       outcome: "ok",
@@ -43,6 +53,34 @@ describe("a logged event", () => {
       kid: null,
       duration_ms: 3,
     });
+  });
+
+  it("writes the chat Subject as chat", () => {
+    log().event("ok", { claims: verified({ subject: "chat" }) });
+    expect(only()).toMatchObject({ subject: "chat", request_id: REQUEST, grant_id: "grant-1" });
+  });
+
+  it("writes \"invalid\" for a claims request id that isn't a UUID, and a Subject without a SubjectId's last character", () => {
+    log().event("ok", { claims: verified({ request: "req-1", subject: "A".repeat(42) + "B" }) });
+    expect(only()).toMatchObject({ request_id: "invalid", subject: "invalid", grant_id: "grant-1" });
+  });
+
+  it("writes \"invalid\" for every id of claims Counterpoint didn't verify, or when the Worker gave no check", () => {
+    log().event("ok", { claims: claimsOf() as unknown as VerifiedClaims });
+    logger({ worker: "w", environment: "staging", outcomes: ["ok"] as const }).event("ok", { claims: verified() });
+    for (const { text } of lines) expect(JSON.parse(text)).toMatchObject({ request_id: "invalid", subject: "invalid", grant_id: "invalid" });
+    expect(lines).toHaveLength(2);
+  });
+
+  it("writes unknown for a Tool the Worker doesn't list, when the Worker says so", () => {
+    log().event("ok", { tool: "unknown" });
+    expect(only()).toMatchObject({ tool: "unknown" });
+  });
+
+  it("writes a problem line through console.error, for Workers Issues", () => {
+    log().problem("refused", { reason: "config:MCP_URL" });
+    expect(lines[0]?.stream).toBe("error");
+    expect(only()).toMatchObject({ outcome: "refused", reason: "config:MCP_URL" });
   });
 
   it("writes null ids when there are no claims yet, and the platform's UUID when given", () => {
@@ -106,14 +144,15 @@ describe("security: an entry point's catch", () => {
   });
 });
 
-// Every field is fed every hostile value. The ids and the Profile version
-// take a base64url value by shape (they are opaque ids and SHA-256
-// digests), so a bare token is checked against the other fields only; the
-// ids reach the logger only inside verified claims.
+// Every field is fed every hostile value, claims Counterpoint didn't verify
+// included. Two routes take a base64url value by shape, so only they may
+// write a bare token back: a SubjectId or Grant id inside claims
+// Counterpoint verified (it checked the signature over them), and a
+// ProfileVersion, which only Tonic's SHA-256 digest makes (its brand) and
+// which no runtime check can tell from other base64url of its shape.
 // Built in parts, so the secrets scan never takes a test value for a key.
 const TOKEN = ["Qk3mX9_pL2vR8sT1", "uW4yZ6aB0cD5eF7g", "H-iJ8kL9mN0"].join("");
 const HOSTILE = ["SECRET_" + TOKEN.toUpperCase().replace(/-/g, "_"), "192.0.2.44", "2001:db8::7", "fe80::ab", "FE80::AB:cafe", "be:ef::face", "https://staging.example.test/oauth/link?t=" + TOKEN, "someone.else@example.test", TOKEN];
-const TOKEN_SHAPED = new Set(["request_id", "subject", "grant_id", "profile_version"]);
 
 function randomText(seed: number): string {
   let x = seed;
@@ -122,27 +161,29 @@ function randomText(seed: number): string {
   return `${chars.join("")} ${seed}`; // a space: text, never a code word
 }
 
-const FIELD_FEEDS: ((v: unknown) => Fields)[] = [
-  (v) => ({ claims: { claims: { request: v, subject: v, grant: v } } as unknown as VerifiedClaims }),
-  (v) => ({ request_id: v as string }),
-  (v) => ({ kid: v as string }),
-  (v) => ({ motif: v as string }),
-  (v) => ({ tool: v as string }),
-  (v) => ({ reason: v as string }),
-  (v) => ({ status: v as number }),
-  (v) => ({ duration_ms: v as number }),
-  (v) => ({ count: v as number }),
-  (v) => ({ counts: Object.fromEntries(COUNT_NAMES.map((n) => [n, v])) as Record<(typeof COUNT_NAMES)[number], number> }),
-  (v) => ({ profile_version: v as string }),
+type Feed = { readonly feed: (v: unknown) => Fields; readonly mayEcho?: readonly string[] };
+const FIELD_FEEDS: Feed[] = [
+  { feed: (v) => ({ claims: verified({ request: v, subject: v, grant: v }) }), mayEcho: ["subject", "grant_id"] },
+  { feed: (v) => ({ claims: claimsOf({ request: v, subject: v, grant: v }) as unknown as VerifiedClaims }) },
+  { feed: (v) => ({ request_id: v as string }) },
+  { feed: (v) => ({ kid: v as LoggableKid }) },
+  { feed: (v) => ({ motif: v as string }) },
+  { feed: (v) => ({ tool: v as string }) },
+  { feed: (v) => ({ reason: v as string }) },
+  { feed: (v) => ({ status: v as number }) },
+  { feed: (v) => ({ duration_ms: v as number }) },
+  { feed: (v) => ({ count: v as number }) },
+  { feed: (v) => ({ counts: Object.fromEntries(COUNT_NAMES.map((n) => [n, v])) as Record<(typeof COUNT_NAMES)[number], number> }) },
+  { feed: (v) => ({ profile_version: v as ProfileVersion }), mayEcho: ["profile_version"] },
 ];
 
 describe("security: no hostile value appears in any field", () => {
   const values = [...HOSTILE, ...Array.from({ length: 200 }, (_, i) => randomText(i + 1))];
   for (const paths of [false, true]) {
     it(`for every field and value (paths ${paths ? "allowed" : "refused"})`, () => {
-      const l = logger({ worker: "w", environment: "staging", outcomes: ["ok"] as const, names: ["echo"], paths });
+      const l = logger({ worker: "w", environment: "staging", outcomes: ["ok"] as const, names: ["echo"], paths, verified: isVerified });
       for (const v of values) {
-        for (const feed of FIELD_FEEDS) {
+        for (const { feed, mayEcho = [] } of FIELD_FEEDS) {
           lines = [];
           const fields = feed(v);
           l.event("ok", fields);
@@ -150,7 +191,7 @@ describe("security: no hostile value appears in any field", () => {
           for (const { text } of lines) {
             const line = JSON.parse(text) as Record<string, unknown>;
             for (const [k, out] of Object.entries(line)) {
-              if (/^[A-Za-z0-9_-]+$/.test(v) && TOKEN_SHAPED.has(k)) continue;
+              if (mayEcho.includes(k)) continue;
               expect(JSON.stringify(out), `${k} <- ${String(v)}`).not.toContain(String(v));
             }
           }
@@ -158,6 +199,11 @@ describe("security: no hostile value appears in any field", () => {
       }
     });
   }
+
+  it("writes a token through no id field when the claims are not verified", () => {
+    log().event("ok", { claims: claimsOf({ request: TOKEN, subject: TOKEN, grant: TOKEN }) as unknown as VerifiedClaims });
+    expect(lines[0]?.text).not.toContain(TOKEN);
+  });
 });
 
 describe("the field types", () => {
@@ -169,6 +215,12 @@ describe("the field types", () => {
     l.event("whatever", {});
     // @ts-expect-error a subject only comes inside verified claims
     l.event("ok", { subject: SUBJECT });
-    expect(lines).toHaveLength(3);
+    // @ts-expect-error claims only come from verifyClaims, never a literal
+    l.event("ok", { claims: { claims: { request: REQUEST, subject: SUBJECT, grant: "grant-1" } } });
+    // @ts-expect-error a kid only comes from Counterpoint's loggableKid
+    l.event("ok", { kid: "test-1" });
+    // @ts-expect-error a Profile version only comes from Tonic's digest
+    l.event("ok", { profile_version: SUBJECT });
+    expect(lines).toHaveLength(6);
   });
 });

@@ -3,10 +3,14 @@
 // fields below, each bound to one narrow kind. There is no free text and no
 // free id: the ids come only from claims Counterpoint verified (or the
 // platform's request UUID), names and outcomes from the Worker's own closed
-// lists, reasons are code words, numbers are integers. A value that fails
-// its kind is written as "invalid"; a key the type doesn't know doesn't
-// compile and, at runtime, is dropped and counted (`dropped`).
-import type { VerifiedClaims } from "@polyphony/counterpoint";
+// lists, reasons are code words, numbers are integers. The id kinds are
+// nominal: VerifiedClaims only verifyClaims makes (and the spec's `verified`
+// check refuses any other object at runtime), LoggableKid only Counterpoint's
+// loggableKid, ProfileVersion only Tonic's digest. A value that fails its
+// kind is written as "invalid"; a key the type doesn't know doesn't compile
+// and, at runtime, is dropped and counted (`dropped`).
+import type { LoggableKid, VerifiedClaims } from "@polyphony/counterpoint";
+import type { ProfileVersion } from "@polyphony/tonic";
 
 export const ENVIRONMENTS = ["local", "staging", "production"] as const;
 export const COUNT_NAMES = ["items", "hits", "appended", "synced"] as const;
@@ -21,8 +25,9 @@ export type Fields = {
   /** The platform's request id (crypto.randomUUID), when there are no claims. */
   readonly request_id?: string;
   /** An UnknownKey refusal's key id. */
-  readonly kid?: string | null;
+  readonly kid?: LoggableKid | null;
   readonly motif?: string | null;
+  /** A Tool the Worker lists, or "unknown" for any other name a caller sent. */
   readonly tool?: string | null;
   /** Code words joined by ":" (Counterpoint's error types, config problems), never a value. */
   readonly reason?: string | null;
@@ -31,7 +36,7 @@ export type Fields = {
   readonly count?: number;
   readonly counts?: Readonly<Record<CountName, number>>;
   /** A signed Profile version: its SHA-256, base64url. */
-  readonly profile_version?: string | null;
+  readonly profile_version?: ProfileVersion | null;
 };
 
 export type LoggerSpec<O extends string> = {
@@ -43,18 +48,27 @@ export type LoggerSpec<O extends string> = {
   readonly names?: readonly string[];
   /** Whether a reason may hold a parser's path into signed config (Tonic). */
   readonly paths?: boolean;
+  /**
+   * Counterpoint's isVerifiedClaims, for a Worker that logs claims: only
+   * claims it accepts write their ids; without it, every claims field is
+   * "invalid". (Injected, so a Worker without claims doesn't load Counterpoint.)
+   */
+  readonly verified?: (v: unknown) => boolean;
 };
 
 export type Logger<O extends string> = {
   event(outcome: O, fields?: Fields): void;
+  /** Like event, but through console.error, for a line Workers Issues should group (a Worker that can't serve). */
+  problem(outcome: O, fields?: Fields): void;
   /** For an entry point's catch: outcome "error" and only the error's class, through console.error. */
   error(e: unknown, fields?: Fields): void;
 };
 
 const INVALID = "invalid";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-const OPAQUE_ID = /^[A-Za-z0-9_-]{1,64}$/; // ids.rs: grant and request ids
-const SUBJECT = /^[A-Za-z0-9_-]{43}$/; // ids.rs: SubjectId
+const OPAQUE_ID = /^[A-Za-z0-9_-]{1,64}$/; // ids.rs: grant ids
+const SUBJECT = /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/; // ids.rs: SubjectId (32 bytes, so the last character has 4 free bits)
+const CHAT_SUBJECT = "chat"; // ids.rs: Subject::Chat
 const KID = /^[a-z0-9-]{1,32}$/;
 const VERSION = /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/;
 // A code word (snake or kebab case, PascalCase, or an upper-case constant
@@ -78,10 +92,12 @@ function reasonOf(v: unknown, paths: boolean): string {
   return ok && v !== "" ? v : INVALID;
 }
 
-function idsOf(claims: unknown): Record<string, unknown> {
+function idsOf(claims: unknown, verified: (v: unknown) => boolean): Record<string, unknown> {
   if (claims === null) return { request_id: null, subject: null, grant_id: null };
-  const c = (claims as { claims?: { request?: unknown; subject?: unknown; grant?: unknown } } | undefined)?.claims;
-  return { request_id: str(c?.request, OPAQUE_ID), subject: str(c?.subject, SUBJECT), grant_id: str(c?.grant, OPAQUE_ID) };
+  if (!verified(claims)) return { request_id: INVALID, subject: INVALID, grant_id: INVALID };
+  const c = (claims as { claims: { request?: unknown; subject?: unknown; grant?: unknown } }).claims;
+  const subject = c.subject === CHAT_SUBJECT ? CHAT_SUBJECT : str(c.subject, SUBJECT);
+  return { request_id: str(c.request, UUID), subject, grant_id: str(c.grant, OPAQUE_ID) };
 }
 
 function countsOf(v: unknown): Record<string, unknown> | string {
@@ -98,15 +114,18 @@ export function logger<O extends string>(spec: LoggerSpec<O>): Logger<O> {
   const environment = listed(spec.environment, ENVIRONMENTS);
   const names = spec.names ?? [];
   const paths = spec.paths === true;
+  const verified = spec.verified ?? (() => false);
+  const tools = [...names, "unknown"];
   const outcomes: readonly string[] = [...spec.outcomes, "error"];
 
   function line(outcome: unknown, fields: Fields | undefined, extra: Record<string, unknown>): string {
     const f = (fields ?? {}) as Record<string, unknown>;
     const out: Record<string, unknown> = { request_id: null, worker: spec.worker, environment, outcome: listed(outcome, outcomes) };
     if ("request_id" in f) out["request_id"] = str(f["request_id"], UUID);
-    if ("claims" in f) Object.assign(out, idsOf(f["claims"]), "request_id" in f && f["claims"] === null ? { request_id: out["request_id"] } : {});
+    if ("claims" in f) Object.assign(out, idsOf(f["claims"], verified), "request_id" in f && f["claims"] === null ? { request_id: out["request_id"] } : {});
     for (const [k, v] of Object.entries(f)) {
-      if (k === "motif" || k === "tool") out[k] = orNull(v, (x) => listed(x, names));
+      if (k === "motif") out[k] = orNull(v, (x) => listed(x, names));
+      else if (k === "tool") out[k] = orNull(v, (x) => listed(x, tools));
       else if (k === "kid") out[k] = orNull(v, (x) => str(x, KID));
       else if (k === "reason") out[k] = orNull(v, (x) => reasonOf(x, paths));
       else if (k === "status") out[k] = orNull(v, (x) => int(x, 100, 599));
@@ -122,6 +141,7 @@ export function logger<O extends string>(spec: LoggerSpec<O>): Logger<O> {
 
   return {
     event: (outcome, fields) => console.log(line(outcome, fields, {})),
+    problem: (outcome, fields) => console.error(line(outcome, fields, {})),
     error: (e, fields) => console.error(line("error", fields, { error: errorClass(e) })),
   };
 }

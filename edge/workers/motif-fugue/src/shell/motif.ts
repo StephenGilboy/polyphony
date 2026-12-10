@@ -23,6 +23,7 @@ import {
   type VerifyingKeys,
   authorizeCall,
   createVerifyingKeys,
+  isVerifiedClaims,
   parseManifest,
   verifyClaims,
 } from "@polyphony/counterpoint";
@@ -178,7 +179,7 @@ export async function handleCall<A>(domain: MotifDomain<A>, env: Env, signed: un
   const started = Date.now();
   const now = Math.floor(started / 1000);
   const manifest = domain.manifest(CONTRACT_VERSION);
-  const log = logger({ worker: `motif-${domain.motif}`, environment: env.POLYPHONY_ENVIRONMENT, outcomes: OUTCOMES, names: [domain.motif, ...manifest.tools.map((t) => t.name)] });
+  const log = logger({ worker: `motif-${domain.motif}`, environment: env.POLYPHONY_ENVIRONMENT, outcomes: OUTCOMES, names: [domain.motif, ...manifest.tools.map((t) => t.name)], verified: isVerifiedClaims });
   const who: Who = { claims: null };
   let a: Answered;
   let thrown: { readonly e: unknown } | undefined;
@@ -191,7 +192,7 @@ export async function handleCall<A>(domain: MotifDomain<A>, env: Env, signed: un
   const fields = {
     claims: who.claims,
     motif: domain.motif,
-    tool: isListedTool(manifest, tool) ? tool : null,
+    tool: isListedTool(manifest, tool) ? tool : "unknown",
     reason: a.answer.reason,
     kid: a.answer.kid,
     duration_ms: Date.now() - started,

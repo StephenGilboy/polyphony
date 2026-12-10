@@ -1,16 +1,23 @@
 #!/usr/bin/env node
-// The console check (OPS-0004, D-305): a Worker logs only through the
-// shared logger (edge/packages/logging), so no file under any
-// edge/workers/*/src may name `console` at all (a call, an alias or a
-// bracket read). Workers still on their own loggers are listed in EXEMPT
-// until OPS-0004 PR 4 moves them; an exempt Worker that no longer names
-// `console` fails too, so the list only shrinks, and PR 4 empties it.
-// Usage: console-check.mjs <edge dir>
+// The console check (OPS-0004, D-305): code that runs on Cloudflare logs only
+// through the shared logger (edge/packages/logging), so no file under any
+// edge/workers/*/src or edge/packages/*/src may name `console` at all (a
+// call, an alias or a bracket read), except the exact files in ALLOWED: the
+// logger itself, and Cadence's and Fermata's own loggers until OPS-0004 PR 4
+// moves them. An allowed file that is gone or no longer names `console`
+// fails too, so the list only shrinks, and PR 4 leaves only the logger.
+// Usage: console-check.mjs <edge dir>     check the tree
+//        console-check.mjs --allowed      print ALLOWED, one path a line
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join, relative } from "node:path";
+import { join, relative, sep } from "node:path";
 
-/** Cadence and Fermata move onto the logger in OPS-0004 PR 4. */
-const EXEMPT = ["cadence", "fermata"];
+/** Paths relative to edge/. The logger stays; the rest go in OPS-0004 PR 4. */
+const ALLOWED = [
+  "packages/logging/src/index.ts",
+  "workers/cadence/src/shell/log.ts",
+  "workers/fermata/src/shell/oauth/log.ts",
+  "workers/fermata/src/shell/startup.ts",
+];
 const SOURCE = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/i;
 const CONSOLE = /\bconsole\b/;
 
@@ -25,41 +32,48 @@ function sources(dir) {
   return out;
 }
 
+function isDir(p) {
+  try {
+    return statSync(p).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+if (process.argv[2] === "--allowed") {
+  console.log(ALLOWED.join("\n"));
+  process.exit(0);
+}
 const edge = process.argv[2];
 if (edge === undefined) {
-  console.error("usage: console-check.mjs <edge dir>");
+  console.error("usage: console-check.mjs <edge dir> | --allowed");
   process.exit(2);
 }
-const workersDir = join(edge, "workers");
 const problems = [];
-for (const worker of readdirSync(workersDir).sort()) {
-  const src = join(workersDir, worker, "src");
-  const hits = [];
-  try {
-    if (!statSync(src).isDirectory()) continue;
-  } catch {
-    continue;
+const named = new Set();
+for (const kind of ["workers", "packages"]) {
+  const top = join(edge, kind);
+  if (!isDir(top)) continue;
+  for (const unit of readdirSync(top).sort()) {
+    const src = join(top, unit, "src");
+    if (!isDir(src)) continue;
+    for (const file of sources(src)) {
+      const rel = relative(edge, file).split(sep).join("/");
+      readFileSync(file, "utf8")
+        .split("\n")
+        .forEach((line, i) => {
+          if (!CONSOLE.test(line)) return;
+          named.add(rel);
+          if (!ALLOWED.includes(rel)) problems.push(`${rel}:${i + 1}: console is not allowed here; log through @polyphony/logging`);
+        });
+    }
   }
-  for (const file of sources(src)) {
-    readFileSync(file, "utf8")
-      .split("\n")
-      .forEach((line, i) => {
-        if (CONSOLE.test(line)) hits.push(`${relative(edge, file)}:${i + 1}`);
-      });
-  }
-  if (EXEMPT.includes(worker)) {
-    if (hits.length === 0) problems.push(`${worker} no longer names console: take it off the exemption list in console-check.mjs`);
-  } else for (const h of hits) problems.push(`${h}: console is not allowed in a Worker; log through @polyphony/logging`);
 }
-for (const name of EXEMPT) {
-  try {
-    statSync(join(workersDir, name, "src"));
-  } catch {
-    problems.push(`${name} is on the exemption list but has no src: take it off`);
-  }
+for (const rel of ALLOWED) {
+  if (!named.has(rel)) problems.push(`${rel} is allowed console but is gone or no longer names it: take it off ALLOWED in console-check.mjs`);
 }
 if (problems.length > 0) {
   console.error(problems.join("\n"));
   process.exit(1);
 }
-console.log(`console check: no Worker names console (exempt until OPS-0004 PR 4: ${EXEMPT.join(", ") || "none"})`);
+console.log(`console check: only ${ALLOWED.join(", ")} name console`);

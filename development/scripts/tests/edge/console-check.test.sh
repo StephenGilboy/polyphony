@@ -20,14 +20,17 @@ fail() {
     exit 1
 }
 
-# A scratch edge tree: one plain Worker, Cadence and Fermata with their old
-# loggers, and the logging package (which may name console). Sets $e.
+# A scratch edge tree: one plain Worker, one plain package, Cadence and
+# Fermata with their old loggers, and the logging package (which may name
+# console). Sets $e.
 tree() {
     e="$SCRATCH/$1/edge"
-    mkdir -p "$e/workers/motif-echo/src/shell" "$e/workers/cadence/src/shell" "$e/workers/fermata/src" "$e/packages/logging/src"
+    mkdir -p "$e/workers/motif-echo/src/shell" "$e/workers/cadence/src/shell" "$e/workers/fermata/src/shell/oauth" "$e/packages/logging/src" "$e/packages/tonic/src"
     printf 'export const x = 1;\n' >"$e/workers/motif-echo/src/shell/motif.ts"
+    printf 'export const y = 1;\n' >"$e/packages/tonic/src/index.ts"
     printf 'export const log = (s: string) => console.log(s);\n' >"$e/workers/cadence/src/shell/log.ts"
-    printf 'export const log = (s: string) => console.error(s);\n' >"$e/workers/fermata/src/startup.ts"
+    printf 'export const log = (s: string) => console.error(s);\n' >"$e/workers/fermata/src/shell/startup.ts"
+    printf 'export const log = (s: string) => console.log(s);\n' >"$e/workers/fermata/src/shell/oauth/log.ts"
     printf 'export const event = (s: string) => console.log(s);\n' >"$e/packages/logging/src/index.ts"
 }
 
@@ -41,7 +44,14 @@ refused_with() {
 }
 
 given_the_repository_when_the_check_runs_then_it_passes() {
-    check "$ROOT/edge" >/dev/null || fail "the repository's Workers name console: $(check "$ROOT/edge")"
+    check "$ROOT/edge" >/dev/null || fail "the repository names console outside the allowed files: $(check "$ROOT/edge")"
+}
+
+given_the_allowed_list_when_it_is_read_then_it_is_exactly_the_logger_and_cadences_and_fermatas_old_loggers() {
+    local want got
+    want="$(printf '%s\n' packages/logging/src/index.ts workers/cadence/src/shell/log.ts workers/fermata/src/shell/oauth/log.ts workers/fermata/src/shell/startup.ts)"
+    got="$(node "$CHECK" --allowed)"
+    [[ "$got" == "$want" ]] || fail "ALLOWED is: $got"
 }
 
 given_a_worker_that_calls_console_when_the_check_runs_then_it_names_the_line() {
@@ -63,31 +73,46 @@ given_console_in_a_nested_domain_file_when_the_check_runs_then_it_is_refused() {
     refused_with "workers/motif-echo/src/domain/deep/f.mjs:1"
 }
 
-given_only_the_exempt_workers_and_the_logger_name_console_when_the_check_runs_then_it_passes() {
-    tree exempt
-    check "$e" >/dev/null || fail "the check refused the exempt Workers or the logging package: $(check "$e")"
+given_console_in_another_file_of_cadence_when_the_check_runs_then_it_is_refused() {
+    tree cadence
+    printf 'export const f = () => console.warn("x");\n' >"$e/workers/cadence/src/shell/mcp.ts"
+    refused_with "workers/cadence/src/shell/mcp.ts:1: console is not allowed"
 }
 
-given_an_exempt_worker_that_no_longer_names_console_when_the_check_runs_then_it_asks_to_take_it_off() {
+given_console_in_a_shared_package_when_the_check_runs_then_it_is_refused() {
+    tree package
+    printf 'export const y = 1;\nconsole.debug(y);\n' >"$e/packages/tonic/src/index.ts"
+    refused_with "packages/tonic/src/index.ts:2: console is not allowed"
+}
+
+given_only_the_allowed_files_name_console_when_the_check_runs_then_it_passes() {
+    tree allowed
+    check "$e" >/dev/null || fail "the check refused the allowed files: $(check "$e")"
+}
+
+given_an_allowed_file_that_no_longer_names_console_when_the_check_runs_then_it_asks_to_take_it_off() {
     tree shrink
     printf 'export const log = 1;\n' >"$e/workers/cadence/src/shell/log.ts"
-    refused_with "cadence no longer names console: take it off the exemption list"
+    refused_with "workers/cadence/src/shell/log.ts is allowed console but is gone or no longer names it"
 }
 
-given_an_exempt_worker_that_is_gone_when_the_check_runs_then_it_asks_to_take_it_off() {
+given_an_allowed_file_that_is_gone_when_the_check_runs_then_it_asks_to_take_it_off() {
     tree gone
     rm -rf "$e/workers/fermata"
-    refused_with "fermata is on the exemption list but has no src"
+    refused_with "workers/fermata/src/shell/startup.ts is allowed console but is gone"
 }
 
 scenarios=(
     given_the_repository_when_the_check_runs_then_it_passes
+    given_the_allowed_list_when_it_is_read_then_it_is_exactly_the_logger_and_cadences_and_fermatas_old_loggers
     given_a_worker_that_calls_console_when_the_check_runs_then_it_names_the_line
     given_a_worker_that_aliases_console_when_the_check_runs_then_it_is_refused
     given_console_in_a_nested_domain_file_when_the_check_runs_then_it_is_refused
-    given_only_the_exempt_workers_and_the_logger_name_console_when_the_check_runs_then_it_passes
-    given_an_exempt_worker_that_no_longer_names_console_when_the_check_runs_then_it_asks_to_take_it_off
-    given_an_exempt_worker_that_is_gone_when_the_check_runs_then_it_asks_to_take_it_off
+    given_console_in_another_file_of_cadence_when_the_check_runs_then_it_is_refused
+    given_console_in_a_shared_package_when_the_check_runs_then_it_is_refused
+    given_only_the_allowed_files_name_console_when_the_check_runs_then_it_passes
+    given_an_allowed_file_that_no_longer_names_console_when_the_check_runs_then_it_asks_to_take_it_off
+    given_an_allowed_file_that_is_gone_when_the_check_runs_then_it_asks_to_take_it_off
 )
 (($# > 0)) && scenarios=("$@")
 

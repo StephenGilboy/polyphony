@@ -27,7 +27,7 @@ function configOf(env: Env): ConfigResult {
   const known = configs.get(env);
   if (known !== undefined) return known;
   const parsed = parseSiteConfig(env);
-  if (!parsed.ok) logFor(env).event("unconfigured", { reason: `config:${parsed.keys.join(":")}` });
+  if (!parsed.ok) logFor(env).problem("unconfigured", { reason: `config:${parsed.keys.join(":")}` });
   configs.set(env, parsed);
   return parsed;
 }

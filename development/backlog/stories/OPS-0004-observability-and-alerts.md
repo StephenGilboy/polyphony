@@ -63,6 +63,12 @@ paths:
   - development/templates/motif/README.md
   - development/templates/motif/worker/package.json
   - development/templates/motif/worker/src/shell/motif.ts
+  - development/templates/motif/worker/src/domain/call.ts
+  - edge/packages/counterpoint/src/index.ts
+  - edge/packages/counterpoint/test/security.test.ts
+  - edge/workers/motif-*/src/domain/call.ts
+  - edge/workers/overture/test/helpers.ts
+  - edge/workers/overture/test/security.test.ts
   - edge/pnpm-lock.yaml
   - development/backlog/pr-notes/OPS-0004.md
   - development/backlog/followups.md

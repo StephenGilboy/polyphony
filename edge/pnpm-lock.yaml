@@ -286,6 +286,9 @@ importers:
       '@polyphony/counterpoint':
         specifier: workspace:*
         version: link:../counterpoint
+      '@polyphony/tonic':
+        specifier: workspace:*
+        version: link:../tonic
       '@types/node':
         specifier: 26.6.11
         version: 26.6.11
