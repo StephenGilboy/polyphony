@@ -34,7 +34,7 @@ scenarios=(
     given_an_affected_run_then_the_summary_lists_each_path_and_why
     given_mode_only_then_the_plan_needs_no_cargo_and_carries_no_lists
     given_the_real_repository_then_discovery_finds_the_known_cross_package_reads
-    given_a_plan_in_the_environment_when_a_suite_runs_a_gate_of_its_own_then_that_gate_does_not_inherit_it
+    given_a_plan_in_the_environment_when_a_step_starts_a_gate_of_its_own_then_that_gate_does_not_inherit_it
     given_random_change_sets_then_the_affected_set_holds_every_changed_member_and_is_closed_under_dependents
 )
 (($# > 0)) && scenarios=("$@")
