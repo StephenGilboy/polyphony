@@ -43,12 +43,16 @@ The capture address is `capture@<staging's host>` (a fixed word; senders are aut
 
 The bootstrap's mail step ships in the infra PR, and the rule can only be made once staging's host has Email Routing, so:
 
-1. Owner: record the apex's MX and SPF from public DNS before anything changes: `dig +short MX <apex>` and `dig +short TXT <apex> | grep v=spf1`. Keep the output.
-2. Owner: merge the infra PR (Email Routing and Email Sending are on for the apex since Dec 10). Its staging run deploys the Worker and makes no rule yet.
+1. Owner: run the read-only pre-flight. It changes nothing; it checks that the apex's mail is Cloudflare's (MX and SPF, FU-135) and that staging's deploy token spec has Email Routing Rules Write, prints every gap in one list, and only when there is none keeps the apex's MX and SPF in the file you name:
+   `node development/scripts/infra/lib/mail-preflight.mjs --apex <apex> --host <staging host> --save ~/mail-apex-before.json`
+   Workers Paid is already on (decided Dec 10). Fix every gap it lists, then run it again until it says ready.
+2. Owner: merge the infra PR. Its staging run deploys the Worker and makes no rule yet.
 3. Owner: from `main`, run the bootstrap (`development/runbooks/bootstrap.md`) before the next staging run. Its mail step says how many pieces it enabled on staging's host. If a staging run gets there first, its apply fails on the rule and makes nothing; run the bootstrap, then run the staging workflow again.
-4. Owner: run the two `dig` commands again and compare. **Any difference on the apex stops the chain:** put the records back by hand and tell the build thread. Staging's records are on staging's host only (`dig +short MX <staging host>` now answers Cloudflare's).
+4. Owner: run the pre-flight again against the kept file:
+   `node development/scripts/infra/lib/mail-preflight.mjs --apex <apex> --host <staging host> --before ~/mail-apex-before.json`
+   **Any change on the apex stops the chain:** it names the change; put the records back and tell the build thread. Staging's own records are on staging's host only.
 5. The next staging run makes the rule. After it, the scheduled drift check is clean and `mail-capture.ci-takes-once` passes in the staging live run.
 
 ### Turning it off
 
-Remove the rule (revert the infra PR's `mail-capture.tf`), move `mail-capture` back to `held.json`, and turn off Email Routing for staging's host in the dashboard. Nothing kept needs deleting: every message expires within minutes.
+Remove the rule (revert the infra PR's `mail-capture.tf`) and move `mail-capture` from `staging-only.json` back to `held.json`, in one PR. Staging's Email Routing DNS can stay: with no rule, mail to the capture address reaches no Worker. Nothing kept needs deleting: every message expires within minutes.

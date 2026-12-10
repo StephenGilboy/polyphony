@@ -107,6 +107,17 @@ test("security: a value added with addSecret after createOutput is redacted on s
   assert.ok(got.stdout.some((l) => l.startsWith("::error ")));
 });
 
+test("security: a secret that contains | is redacted in the step summary's table, not split by the cell escaping", () => {
+  const got = { stdout: [], stderr: [], summary: [] };
+  const out = createOutput({ secrets: [], io: { stdout: (x) => got.stdout.push(x), stderr: (x) => got.stderr.push(x), appendSummary: (x) => got.summary.push(x) } });
+  const link = "https://staging.example.test/sign-in?code=Pipe|Sentinel0042";
+  out.addSecret(link);
+  out.results("staging", "x", [{ id: "x.y", title: `t ${link}`, ok: false, detail: `d ${link}` }]);
+  const summary = got.summary.join("\n");
+  assert.ok(summary.includes("[redacted]"), summary);
+  assert.ok(!summary.includes("Sentinel0042"), summary);
+});
+
 test("security: addSecret refuses a value too short to redact safely, rather than keeping it", () => {
   const out = createOutput({ secrets: [], io: { stdout() {}, stderr() {} } });
   assert.throws(() => out.addSecret("abc"));

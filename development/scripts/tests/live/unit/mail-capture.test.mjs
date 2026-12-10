@@ -7,7 +7,8 @@ import assert from "node:assert/strict";
 import { runLive, buildContext } from "../../../../live/lib/main.mjs";
 import { createOutput } from "../../../../live/lib/report.mjs";
 import { LiveCheckError } from "../../../../live/lib/scenario.mjs";
-import { takeSignInLinks } from "../../../../live/mail-capture/client.mjs";
+import { takeSignInLinks, linkSecrets } from "../../../../live/mail-capture/client.mjs";
+import { repoComponentsFor } from "../../../deploy/lib/workers.mjs";
 import { scenarios } from "../../../../live/mail-capture/index.mjs";
 import { scenarios as reachability } from "../../../../live/reachability/index.mjs";
 import { fakeWorld, vars, sink, STAGING, STAGING_COMPONENTS, PRODUCTION_COMPONENTS, CI_ID, CI_SECRET } from "./fake.mjs";
@@ -15,6 +16,7 @@ import { fakeWorld, vars, sink, STAGING, STAGING_COMPONENTS, PRODUCTION_COMPONEN
 const DEPLOYED = { ...STAGING_COMPONENTS, components: [...STAGING_COMPONENTS.components, "mail-capture"] };
 const HELD = { ...STAGING_COMPONENTS, held: [...STAGING_COMPONENTS.held, "mail-capture"] };
 const LINK = `https://${STAGING}/sign-in/complete?code=SentinelCaptureCode0001`;
+const REPO = new URL("../../../../../", import.meta.url).pathname;
 
 async function run(world, components = DEPLOYED, over = {}) {
   const s = sink();
@@ -44,6 +46,8 @@ for (const [misbehave, id] of [
   ["capture-any-content-type", "mail-capture.refuses-bad-requests"],
   ["capture-any-body", "mail-capture.refuses-bad-requests"],
   ["capture-cacheable", "mail-capture.ci-takes-once"],
+  ["capture-sniffable", "mail-capture.ci-takes-once"],
+  ["capture-ignores-since", "mail-capture.ci-takes-once"],
   ["capture-forged-widens", "mail-capture.forged-assertion-widens-nothing"],
 ]) {
   test(`security: given a capture store that misbehaves (${misbehave}), ${id} fails`, async () => {
@@ -75,7 +79,8 @@ test("security: given a store holding a link, the scenarios never print it", asy
 
 test("given production, reachability's production-routes checks the held capture Worker", async () => {
   const pr = reachability.find((x) => x.id === "reachability.production-routes");
-  const targets = pr.targets({ components: { deployed: PRODUCTION_COMPONENTS.components, stagingOnly: PRODUCTION_COMPONENTS.stagingOnly, held: [...PRODUCTION_COMPONENTS.held, "mail-capture"] } });
+  const real = repoComponentsFor(REPO, "production");
+  const targets = pr.targets({ components: { deployed: real.components, stagingOnly: real.stagingOnly, held: real.held } });
   assert.ok(targets.includes("mail-capture"));
 });
 
@@ -112,4 +117,40 @@ test("given an empty store, the client polls until the deadline and then fails w
 test("given a store that refuses, the client fails naming the status only", async () => {
   const { ctx } = clientCtx(fakeWorld({ misbehave: "access-refuses-ci" }), sink().io);
   await assert.rejects(takeSignInLinks(ctx, { since: Date.now(), sleep: async () => {} }), (e) => e instanceof LiveCheckError && /^the capture store answered \d+$/.test(e.message));
+});
+
+// Review round 1 (PR 5): every form of a captured link is redacted, not only the whole link.
+
+const QUERY_LINK = `https://${STAGING}/sign-in/complete?next=%2Fhome&code=SentinelQueryToken0001`;
+const PATH_LINK = `https://${STAGING}/oauth/link/SentinelPathToken000001?lang=en`;
+const FORMS = [
+  ["the token alone (a query value)", QUERY_LINK, "SentinelQueryToken0001"],
+  ["the path and query", QUERY_LINK, "/sign-in/complete?next=%2Fhome&code=SentinelQueryToken0001"],
+  ["the percent-encoded link", QUERY_LINK, encodeURIComponent(QUERY_LINK)],
+  ["the token alone (a path segment)", PATH_LINK, "SentinelPathToken000001"],
+  ["the path and query (path token)", PATH_LINK, "/oauth/link/SentinelPathToken000001?lang=en"],
+  ["the percent-encoded link (path token)", PATH_LINK, encodeURIComponent(PATH_LINK)],
+];
+for (const [name, link, form] of FORMS) {
+  test(`security: given a captured link, ${name} is redacted on stdout, stderr, the ::error line and the summary`, async () => {
+    const s = sink();
+    const { ctx, out } = clientCtx(fakeWorld({ captured: [[link]] }), s.io);
+    await takeSignInLinks(ctx, { since: Date.now() - 1000, sleep: async () => {} });
+    out.line(`stdout ${form}`);
+    out.error(`stderr ${form}`);
+    out.summary(`summary ${form}`);
+    out.results("staging", "x", [{ id: "x.y", title: "t", ok: false, detail: `detail ${form}` }]);
+    const sentinel = /Sentinel\w+/.exec(link)[0];
+    for (const where of ["stdout", "stderr", "summary"]) {
+      const text = s.out[where].join("\n");
+      assert.ok(text.includes("[redacted]"), `${where}: nothing redacted`);
+      assert.ok(!text.includes(sentinel), `${where}: ${text}`);
+    }
+    assert.ok(s.out.stdout.some((l) => l.startsWith("::error ") && l.includes("[redacted]")));
+  });
+}
+
+test("linkSecrets keeps short parts out, so ordinary words in other output are not redacted", () => {
+  const forms = linkSecrets(QUERY_LINK);
+  for (const short of ["sign-in", "complete", "code", "%2Fhome", "/home", "next"]) assert.ok(!forms.includes(short), short);
 });
