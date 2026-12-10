@@ -22,7 +22,7 @@ paths:
   - development/backlog/followups.md
   - development/backlog/readiness.md
 depends_on: [PLAT-0009, CAD-0002, CTR-0005, FER-0002, INFRA-0006]
-decisions: [D-15, D-21, D-127, D-205]
+decisions: [D-15, D-21, D-127, D-205, D-270]
 blocked_by_oq: []
 acceptance:
   - "Given a pull request that changes only a crate's or an edge package's own files, when the gate runs, then the Rust steps run only for the changed crates and every crate that depends on them, and the edge steps only for the changed packages and every package that depends on them"
@@ -32,9 +32,12 @@ acceptance:
   - "Given a pull request that changes only docs (the backlog, requirements, Markdown outside code), when the gate runs, then no Rust, edge, infra or suites work runs and the always-run steps do"
   - "Given a change to a lockfile, the toolchain or node pins, a workspace-wide config, a workflow, the gate's scripts, infra, an edge package's package.json or wrangler config, a file the gate's scripts name, or any path the rules don't know, when the gate runs, then everything runs"
   - "Given a push to main, a run with no plan, or a plan that can't be made, then everything runs, as before"
+  - "Given a base commit that is all zeros or not in the repository, then everything runs"
+  - "Given a new or deleted crate or edge package, then everything runs"
   - "Given an affected-only run, then the job summary lists each changed path with the reason it was given, and the crates, packages and steps that were run or skipped"
 security:
-  - "Given a pull request that edits the selection rules, when the gate plans, then the rules come from the base commit, not the pull request, so the change can't choose its own checks"
+  - "Given a pull request that edits the selection rules, when the gate plans, then the rules come from the base commit, and a change to the rules, the gate's scripts or the workflows runs everything"
+  - "Given a pull request that changes only one crate's Cargo.toml to turn on Counterpoint's edge feature, when the gate runs, then the FU-111 check runs and fails"
   - "Given a plan that names a crate or package that isn't in the workspace, has an unknown key or mode, or is not valid JSON, when check.sh reads it, then it fails before any step runs"
   - "Given a step skipped as not affected, then it is never added to the offline record, and only steps the gate lists as plannable can be skipped or narrowed"
   - "Given a workflow change that drops the plan, plans from the pull request's own rules, skips a job, or lets the check job pass a job that didn't succeed, when the gate runs, then the workflow scenario refuses it"
