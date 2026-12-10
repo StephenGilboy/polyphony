@@ -177,3 +177,20 @@ The two that survive are BLOCKING 1 below and note 1.
 - 3: kept. The environments check's `binding-names` rule requires every environment to declare the same bindings ("binding durable_objects:CAPTURE_STORE is in local, staging but not in production"), so production keeps the declaration. It never deploys there: `NEVER_PRODUCTION`, the environments rule and the deploy refusal, plus FU-532 for the guard.
 - 4: noted for PR 5's first live run (the parser fails closed on a format it doesn't know, so a mismatch shows as `not_authenticated`, never as accepted mail).
 - 5: noted for PR 4: it fills exactly `MAIL_CAPTURE_ADDRESS`.
+
+### Round 2 (PR 2): APPROVE (2026-12-10)
+Re-reviewed PR 2 of 5 (the store) at 552a147, as `origin/claude/project-thread-dikb3o-infra-0007-1...HEAD`, against round 1's blocking finding and notes.
+
+**Checks run** (Node 26.14.0, under `unshare -rn` with loopback brought up, as the gate does): the mail-capture Worker passes 100/100 across the local, staging and production projects. Gate steps `backlog`, `edge-typecheck`, `edge-lint`, `edge-test` and `secrets` pass. The environments check finds nothing, and `backlog-lint.py` is clean.
+
+**Blocking 1 is resolved.** The alarm tests now read the `captured` table and `getAlarm()` directly through `runInDurableObject`, not through `take`. I re-applied the round 1 mutation, which cuts `alarm()` down to `this.schema(); await this.rearm();`. The new case "when the only message expires and the alarm runs" now fails: the expired row is still in the table. The mutation is reverted.
+
+**Notes from round 1:**
+1. `readBounded` is now exported and tested in `test/store/bounded.test.ts`. Removing the `size > limit` check fails "one byte more". So does loosening it to `limit + 1`.
+2. The notes are cumulative. PR 1's sections (What was built, Why, How it's tested, Deviations, New dependencies, Blockers, Follow-ups, Surprises, What slowed me down) and its round 1 verdict match `origin/...-infra-0007-1` word for word, under `### PR 1` headings.
+3. The reason for keeping it holds. I dropped `CAPTURE_STORE` and its migration from `env.production`, and the environments check failed `binding-names` ("in local, staging but not in production"). The rule is general to every Worker, so production has to keep the inert declaration. `NEVER_PRODUCTION`, the `never-production` rule and the deploy refusal still keep it off production.
+4. and 5. Recorded for PR 5 and PR 4.
+
+**Non-blocking:**
+1. Under the alarm mutation, the first alarm test (`store.test.ts:54`, "deleted unread") still passes. The second `put` already sweeps the expired row, so the alarm isn't what deletes it there. The new case is the real proof. A name such as "the alarm re-arms for the newer message" would describe what that test shows.
+2. `bounded.test.ts`'s "every byte is returned in order" checks only the length, and the bytes are all `A`, so order isn't shown. Varying the fill per chunk would show it.
