@@ -1,0 +1,99 @@
+#!/usr/bin/env node
+// The live check suite's entry point (OPS-0003), started by the hook
+// (development/live/hook/run.sh) with an allowlisted environment only.
+// Usage: main.mjs <staging|production> --select <component:<name>|without-need:<need>>
+// Environment: POLYPHONY_STAGING_HOST, POLYPHONY_PRODUCTION_HOST,
+// CF_ACCESS_CLIENT_ID and CF_ACCESS_CLIENT_SECRET (CI's staging Access pair),
+// POLYPHONY_WORKERS_DEV_SUBDOMAIN and POLYPHONY_PREVIEW_VERSIONS (the staging
+// job and production only), GITHUB_STEP_SUMMARY.
+// Exit 0 when every selected scenario passed, 1 on any failure, 2 on usage.
+import { appendFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { repoComponentsFor } from "../../scripts/deploy/lib/workers.mjs";
+import { createHttp } from "./http.mjs";
+import { createOutput } from "./report.mjs";
+import { LIVE_DIR, discover as discoverAll, parseSelector, runScenarios, select } from "./runner.mjs";
+
+const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
+export const NO_SUBDOMAIN = "-";
+const USAGE = "usage: main.mjs <staging|production> --select <component:<name>|without-need:<need>>";
+
+function previewVersions(text) {
+  if (typeof text !== "string" || text === "") return null;
+  try {
+    const v = JSON.parse(text);
+    if (v === null || typeof v !== "object" || Array.isArray(v)) return null;
+    return Object.values(v).every((ids) => Array.isArray(ids) && ids.every((i) => typeof i === "string")) ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The context every scenario gets: never a secret value except through http (the pair) and workersDev (to build its URLs). */
+export function buildContext({ env, vars, fetch, components }) {
+  const hosts = { staging: vars.POLYPHONY_STAGING_HOST || null, production: vars.POLYPHONY_PRODUCTION_HOST || null };
+  const access = vars.CF_ACCESS_CLIENT_ID && vars.CF_ACCESS_CLIENT_SECRET ? { clientId: vars.CF_ACCESS_CLIENT_ID, clientSecret: vars.CF_ACCESS_CLIENT_SECRET } : null;
+  const versions = previewVersions(vars.POLYPHONY_PREVIEW_VERSIONS);
+  // "-": the account has no workers.dev subdomain (cli.mjs with-workers-dev); subdomain null.
+  const sub = vars.POLYPHONY_WORKERS_DEV_SUBDOMAIN;
+  const workersDev = sub && versions ? { subdomain: sub === NO_SUBDOMAIN ? null : sub, versions } : null;
+  const http = createHttp({ fetch, stagingHost: hosts.staging, access });
+  const host = hosts[env];
+  return {
+    env,
+    host,
+    hosts,
+    http,
+    workersDev,
+    components: { deployed: components.components, stagingOnly: components.stagingOnly, held: components.held },
+    url: (path) => `https://${host}${path}`,
+    has: (need) => (need === "access" ? env === "staging" && access !== null : need === "workers-dev" ? workersDev !== null : false),
+  };
+}
+
+/**
+ * runLive({ argv, vars, fetch, io, components?, liveDir?, discover?, deadlineMs? }): the exit code.
+ * Everything it writes goes through the report's redactor, its top-level error handler included.
+ */
+export async function runLive({ argv, vars, fetch, io, components, liveDir = LIVE_DIR, discover = discoverAll, deadlineMs }) {
+  const out = createOutput({ secrets: [vars.CF_ACCESS_CLIENT_ID, vars.CF_ACCESS_CLIENT_SECRET, vars.POLYPHONY_WORKERS_DEV_SUBDOMAIN, vars.POLYPHONY_STAGING_TOTP_SECRET], io });
+  const [env, flag, selectorText, ...extra] = argv;
+  if (!["staging", "production"].includes(env) || flag !== "--select" || !selectorText || extra.length) {
+    out.error(USAGE);
+    return 2;
+  }
+  let selector;
+  try {
+    selector = parseSelector(selectorText);
+  } catch (e) {
+    out.line(`live-check: FAIL selection ${selectorText}: ${e.message}`);
+    return 2;
+  }
+  try {
+    const chosen = select(await discover(liveDir), selector, env);
+    if (chosen.length === 0) {
+      out.line(`live-check: FAIL selection ${selectorText}: nothing selected`);
+      out.summary(`### Live checks: ${env} (\`${selectorText}\`)\n\nFAILED: nothing selected.\n\n`);
+      return 1;
+    }
+    out.selected(env, selectorText, chosen);
+    const ctx = buildContext({ env, vars, fetch, components: components ?? repoComponentsFor(REPO, env) });
+    const results = await runScenarios(chosen, ctx, deadlineMs === undefined ? {} : { deadlineMs });
+    out.results(env, selectorText, results);
+    return results.every((r) => r.ok) ? 0 : 1;
+  } catch (e) {
+    out.line(`live-check: FAIL ${env}: ${e?.message ?? "an unexpected error"}`);
+    return 1;
+  }
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
+  const summaryFile = process.env.GITHUB_STEP_SUMMARY;
+  const io = {
+    stdout: (s) => console.log(s),
+    stderr: (s) => console.error(s),
+    appendSummary: summaryFile ? (s) => appendFileSync(summaryFile, s) : undefined,
+  };
+  process.exitCode = await runLive({ argv: process.argv.slice(2), vars: process.env, fetch: globalThis.fetch, io });
+}
