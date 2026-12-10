@@ -111,6 +111,10 @@ DEPLOY_VARS=(
     # state and hands the guard for the {{access-*}} vars (CAD-0002).
     POLYPHONY_ACCESS_TEAM_DOMAIN=https://owner-fixture.cloudflareaccess.com
     POLYPHONY_ACCESS_AUD=fixture0access0aud0000000000000000000000000000000000000000000000
+    # CI's token's client id, for staging's mail capture store (D-280, INFRA-0007).
+    POLYPHONY_ACCESS_CI_CLIENT_ID=fixture0ci0client0id00000000000000.access
+    # Staging's capture address, from staging's state (INFRA-0007).
+    POLYPHONY_MAIL_CAPTURE_ADDRESS=capture@staging.owner-fixture.net
 )
 # The same, with one variable replaced (NAME=value) or removed (-u NAME).
 deploy_vars_with() {
@@ -525,12 +529,22 @@ given_staging_access_placeholders_without_good_access_facts_when_the_guard_runs_
     given "Cadence's staging vars ask for the Access facts, and the deploy passes neither"
     deploy_vars_with -u POLYPHONY_ACCESS_TEAM_DOMAIN
     deploy_vars_with -u POLYPHONY_ACCESS_AUD
+    deploy_vars_with -u POLYPHONY_ACCESS_CI_CLIENT_ID
+    deploy_vars_with -u POLYPHONY_MAIL_CAPTURE_ADDRESS
     expect_refused 'needs staging'"'"'s Access facts (POLYPHONY_ACCESS_TEAM_DOMAIN and POLYPHONY_ACCESS_AUD' "$w" deploy --env staging
     then_ "and production, which asks for none, still deploys without them"
     guard "$w" deploy --env production
     ((GUARD_RC == 0)) || { say "$GUARD_OUT"; fail "production refused without staging's facts"; }
     DEPLOY_VARS=("${saved[@]}")
     given "only one of the two"
+    deploy_vars_with -u POLYPHONY_ACCESS_AUD
+    expect_refused 'POLYPHONY_ACCESS_AUD is missing or not an Access audience tag' "$w" deploy --env staging
+    DEPLOY_VARS=("${saved[@]}")
+    given "CI's client id without the other two (D-280)"
+    deploy_vars_with -u POLYPHONY_ACCESS_TEAM_DOMAIN
+    deploy_vars_with -u POLYPHONY_ACCESS_AUD
+    expect_refused 'POLYPHONY_ACCESS_TEAM_DOMAIN is missing or not an Access team domain' "$w" deploy --env staging
+    DEPLOY_VARS=("${saved[@]}")
     deploy_vars_with -u POLYPHONY_ACCESS_AUD
     expect_refused 'POLYPHONY_ACCESS_AUD is missing or not an Access audience tag' "$w" deploy --env staging
     DEPLOY_VARS=("${saved[@]}")
@@ -543,6 +557,106 @@ given_staging_access_placeholders_without_good_access_facts_when_the_guard_runs_
     deploy_vars_with 'POLYPHONY_ACCESS_AUD=aud"x'
     expect_refused 'POLYPHONY_ACCESS_AUD is missing or not an Access audience tag' "$w" deploy --env staging
     DEPLOY_VARS=("${saved[@]}")
+    then_ "each is refused before wrangler runs, naming the variable and never its value"
+}
+
+# A tree with the real mail capture Worker's config beside the fixtures
+# (D-280, INFRA-0007); prints its root.
+mail_tree() {
+    local t
+    t="$(tree)"
+    mkdir -p "$t/edge/workers/mail-capture"
+    node --input-type=module -e '
+      import { readFileSync, writeFileSync } from "node:fs";
+      import { readJsonc } from "'"$ROOT"'/development/scripts/environments/lib/jsonc.mjs";
+      const r = readJsonc(readFileSync(process.argv[1], "utf8"));
+      if (!r.ok) { console.error(r.error); process.exit(1); }
+      writeFileSync(process.argv[2], JSON.stringify(r.value, null, 2) + "\n");
+    ' "$ROOT/edge/workers/mail-capture/wrangler.jsonc" "$t/edge/workers/mail-capture/wrangler.jsonc"
+    printf '%s\n' "$t"
+}
+
+security_given_the_mail_capture_store_with_a_way_in_on_production_when_the_gate_runs_then_it_fails() {
+    local t c
+    given "the mail capture store's committed config (D-280)"
+    t="$(mail_tree)"
+    expect_clean "$t"
+    given "a production route for it"
+    t="$(mail_tree)"; c="$t/edge/workers/mail-capture/wrangler.jsonc"
+    jmut "$c" 'c.env.production.routes = [{ pattern: "{{host}}/_mail-capture*", zone_name: "{{zone}}" }];'
+    expect_finding "$t" never-production 'env.production has no routes'
+    given "a placeholder in its production vars"
+    t="$(mail_tree)"; c="$t/edge/workers/mail-capture/wrangler.jsonc"
+    jmut "$c" 'c.env.production.vars.CADENCE_ISSUER = "{{mcp-url}}";'
+    expect_finding "$t" never-production 'env.production holds no placeholder'
+    then_ "each is refused: it never deploys to production"
+}
+
+security_given_the_mail_capture_store_when_the_guard_is_asked_for_production_then_it_refuses_every_command() {
+    local t w cmd
+    t="$(mail_tree)"; w="$t/edge/workers/mail-capture"
+    for cmd in "deploy" "versions upload" "secret list" "tail"; do
+        given "wrangler $cmd --env production for the mail capture store, run through the guard directly (FU-532)"
+        # shellcheck disable=SC2086
+        expect_refused 'mail-capture is never deployed to production (D-280)' "$w" $cmd --env production
+    done
+    then_ "each is refused before wrangler runs: no production Worker, not even one without routes"
+}
+
+security_given_the_ci_client_id_placeholder_when_the_guard_runs_then_it_is_filled_only_from_a_well_formed_fact() {
+    local t w saved=("${DEPLOY_VARS[@]}")
+    t="$(mail_tree)"; w="$t/edge/workers/mail-capture"
+    given "the mail capture store's staging vars and staging's Access facts with CI's client id"
+    guard "$w" deploy --env staging
+    ((GUARD_RC == 0)) || { say "$GUARD_OUT"; fail "the guard refused"; }
+    node -e '
+      const c = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+      const v = c.env.staging.vars;
+      if (v.ACCESS_CI_CLIENT_ID !== "fixture0ci0client0id00000000000000.access") { console.error("not filled"); process.exit(1); }
+    ' "$FAKE_PNPM_LOG.config" || fail "CI's client id was not filled from the deploy's facts"
+    then_ "it is filled from the fact"
+    given "no CI client id"
+    deploy_vars_with -u POLYPHONY_ACCESS_CI_CLIENT_ID
+    expect_refused 'the Access fact for {{access-ci-client-id}} is malformed' "$w" deploy --env staging
+    DEPLOY_VARS=("${saved[@]}")
+    given "a CI client id that isn't one"
+    deploy_vars_with 'POLYPHONY_ACCESS_CI_CLIENT_ID=sentinel-not-a-client-id'
+    expect_refused 'POLYPHONY_ACCESS_CI_CLIENT_ID is not an Access service token client id' "$w" deploy --env staging
+    grep -Fq 'sentinel' <<<"$GUARD_OUT" && fail "the refusal printed the value"
+    DEPLOY_VARS=("${saved[@]}")
+    given "the placeholder asked for in production"
+    t="$(tree)"; c="$t/edge/workers/cadence/wrangler.jsonc"
+    jmut "$c" 'c.env.production.vars.CI_ID = "{{access-ci-client-id}}";'
+    expect_finding "$t" var-placeholder '{{access-ci-client-id}} is filled only in staging, not production'
+    then_ "each is refused before wrangler runs, naming the variable and never its value"
+}
+
+security_given_the_capture_address_placeholder_when_the_guard_runs_then_it_is_filled_only_from_a_well_formed_fact_on_staging_s_host() {
+    local t c w saved=("${DEPLOY_VARS[@]}")
+    t="$(mail_tree)"; w="$t/edge/workers/mail-capture"
+    given "the mail capture store's staging vars and staging's capture address from its state (INFRA-0007)"
+    guard "$w" deploy --env staging
+    ((GUARD_RC == 0)) || { say "$GUARD_OUT"; fail "the guard refused"; }
+    node -e '
+      const c = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+      if (c.env.staging.vars.MAIL_CAPTURE_ADDRESS !== "capture@staging.owner-fixture.net") { console.error("not filled"); process.exit(1); }
+    ' "$FAKE_PNPM_LOG.config" || fail "the capture address was not filled from the deploy's facts"
+    then_ "it is filled from the fact"
+    given "no capture address"
+    deploy_vars_with -u POLYPHONY_MAIL_CAPTURE_ADDRESS
+    expect_refused 'the fact for {{mail-capture-address}} is missing or malformed' "$w" deploy --env staging
+    DEPLOY_VARS=("${saved[@]}")
+    for bad in sentinel-capture+x@staging.owner-fixture.net capture@sentinel.owner-fixture.net Sentinel@staging.owner-fixture.net; do
+        given "a capture address that isn't a plain word on staging's host: ${bad%%@*}@..."
+        deploy_vars_with "POLYPHONY_MAIL_CAPTURE_ADDRESS=$bad"
+        expect_refused 'the fact for {{mail-capture-address}} is missing or malformed' "$w" deploy --env staging
+        grep -Fqi 'sentinel' <<<"$GUARD_OUT" && fail "the refusal printed the value"
+        DEPLOY_VARS=("${saved[@]}")
+    done
+    given "the placeholder asked for in production"
+    t="$(tree)"; c="$t/edge/workers/cadence/wrangler.jsonc"
+    jmut "$c" 'c.env.production.vars.CAPTURE = "{{mail-capture-address}}";'
+    expect_finding "$t" var-placeholder '{{mail-capture-address}} is filled only in staging, not production'
     then_ "each is refused before wrangler runs, naming the variable and never its value"
 }
 
@@ -969,6 +1083,10 @@ given_a_worker_with_static_assets_when_the_gate_runs_then_only_worker_first_asse
 }
 
 scenarios=(
+    security_given_the_mail_capture_store_with_a_way_in_on_production_when_the_gate_runs_then_it_fails
+    security_given_the_ci_client_id_placeholder_when_the_guard_runs_then_it_is_filled_only_from_a_well_formed_fact
+    security_given_the_mail_capture_store_when_the_guard_is_asked_for_production_then_it_refuses_every_command
+    security_given_the_capture_address_placeholder_when_the_guard_runs_then_it_is_filled_only_from_a_well_formed_fact_on_staging_s_host
     given_a_staging_env_that_binds_a_production_resource_when_the_gate_runs_then_it_fails
     given_a_resource_id_in_two_environments_across_two_workers_when_the_gate_runs_then_it_fails
     given_a_worker_with_workers_dev_or_a_preview_url_on_when_the_gate_runs_then_it_fails

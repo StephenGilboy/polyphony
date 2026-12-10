@@ -41,3 +41,7 @@ From a coding-agent session (D-285, INFRA-0008), the same command runs against s
 ## The report
 
 Every write goes through `lib/report.mjs`, which redacts the secret values it was given and anything shaped like an email, a JWT or an Access secret, on stdout, in annotations, in the step summary and in the top-level error handler.
+
+## Reading staging's Sign-in mail (INFRA-0007)
+
+A scenario that signs in through the real flow reads the Sign-in link from staging's capture store with `takeSignInLinks(ctx, { since })` (`mail-capture/client.mjs`). Each link it returns is already registered with the report's redactor (`ctx.addSecret`), so it is redacted on stdout, stderr, the `::error` lines and the step summary. `addSecret` refuses a value too short to redact. See `development/runbooks/staging-mail-capture.md`.

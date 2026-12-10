@@ -87,11 +87,13 @@ function accessFacts(file) {
   } catch {
     throw new Error("staging's Access facts can't be read (access-facts.sh writes them)");
   }
-  const r = accessFactsFrom({ [ACCESS_VARS.teamDomain]: doc?.teamDomain, [ACCESS_VARS.aud]: doc?.aud });
-  if (!r.ok || r.value === undefined) throw new Error(`staging's Access facts: ${r.ok ? "missing" : r.reason}`);
+  const r = accessFactsFrom({ [ACCESS_VARS.teamDomain]: doc?.teamDomain, [ACCESS_VARS.aud]: doc?.aud, [ACCESS_VARS.ciClientId]: doc?.ciClientId, [ACCESS_VARS.mailCaptureAddress]: doc?.mailCaptureAddress });
+  if (!r.ok || r.value === undefined || r.value.ciClientId === undefined || r.value.mailCaptureAddress === undefined) throw new Error(`staging's Access facts: ${r.ok ? "missing" : r.reason}`);
   mask(r.value.teamDomain);
   mask(r.value.aud);
-  return { [ACCESS_VARS.teamDomain]: r.value.teamDomain, [ACCESS_VARS.aud]: r.value.aud };
+  mask(r.value.ciClientId);
+  mask(r.value.mailCaptureAddress);
+  return { [ACCESS_VARS.teamDomain]: r.value.teamDomain, [ACCESS_VARS.aud]: r.value.aud, [ACCESS_VARS.ciClientId]: r.value.ciClientId, [ACCESS_VARS.mailCaptureAddress]: r.value.mailCaptureAddress };
 }
 
 function runWith(extra, argv) {
@@ -169,8 +171,10 @@ const commands = {
     const filled = (c) => {
       if (!hosts.ok) throw new Error("the deploy config (D-104) doesn't read");
       const storage = storageFactsFrom(genv);
+      // Every Access fact the guard fills (CAD-0002, D-280, INFRA-0007), read as the guard reads them.
+      const access = env === "staging" ? accessFactsFrom(genv) : undefined;
       const g = deployConfigFor(c, env, configs[c], hosts.value.hosts, {
-        access: env === "staging" ? { teamDomain: genv[ACCESS_VARS.teamDomain], aud: genv[ACCESS_VARS.aud] } : undefined,
+        access: access?.ok ? access.value : undefined,
         ownerSubjectId: process.env.POLYPHONY_OWNER_SUBJECT_ID,
         lifetimes: process.env[LIFETIMES_VAR],
         storage: storage.ok ? storage.value : undefined,

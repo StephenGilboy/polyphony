@@ -13,6 +13,7 @@ import { fileURLToPath } from "node:url";
 import { repoComponentsFor } from "../../scripts/deploy/lib/workers.mjs";
 import { createHttp } from "./http.mjs";
 import { createOutput } from "./report.mjs";
+import { LiveCheckError } from "./scenario.mjs";
 import { LIVE_DIR, discover as discoverAll, parseSelector, runScenarios, select } from "./runner.mjs";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
@@ -30,8 +31,12 @@ function previewVersions(text) {
   }
 }
 
+const refuseSecret = () => {
+  throw new LiveCheckError("no report to register a secret with");
+};
+
 /** The context every scenario gets: never a secret value except through http (the pair) and workersDev (to build its URLs). */
-export function buildContext({ env, vars, fetch, components }) {
+export function buildContext({ env, vars, fetch, components, addSecret = refuseSecret }) {
   const hosts = { staging: vars.POLYPHONY_STAGING_HOST || null, production: vars.POLYPHONY_PRODUCTION_HOST || null };
   const access = vars.CF_ACCESS_CLIENT_ID && vars.CF_ACCESS_CLIENT_SECRET ? { clientId: vars.CF_ACCESS_CLIENT_ID, clientSecret: vars.CF_ACCESS_CLIENT_SECRET } : null;
   const versions = previewVersions(vars.POLYPHONY_PREVIEW_VERSIONS);
@@ -48,6 +53,8 @@ export function buildContext({ env, vars, fetch, components }) {
     workersDev,
     components: { deployed: components.components, stagingOnly: components.stagingOnly, held: components.held },
     url: (path) => `https://${host}${path}`,
+    /** Registers a value learned during the run (a captured link) with the report's redactor. */
+    addSecret,
     has: (need) => (need === "access" ? env === "staging" && access !== null : need === "workers-dev" ? workersDev !== null : false),
   };
 }
@@ -78,7 +85,7 @@ export async function runLive({ argv, vars, fetch, io, components, liveDir = LIV
       return 1;
     }
     out.selected(env, selectorText, chosen);
-    const ctx = buildContext({ env, vars, fetch, components: components ?? repoComponentsFor(REPO, env) });
+    const ctx = buildContext({ env, vars, fetch, components: components ?? repoComponentsFor(REPO, env), addSecret: out.addSecret });
     const results = await runScenarios(chosen, ctx, deadlineMs === undefined ? {} : { deadlineMs });
     out.results(env, selectorText, results);
     return results.every((r) => r.ok) ? 0 : 1;

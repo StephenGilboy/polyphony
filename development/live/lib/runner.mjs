@@ -67,9 +67,12 @@ const fixedWords = (e) => (e instanceof LiveCheckError ? e.message : `the reques
 export async function runScenarios(scenarios, ctx, { deadlineMs = SUITE_DEADLINE_MS, now = () => Date.now() } = {}) {
   const end = now() + deadlineMs;
   const results = [];
+  // Once a scenario has been cut off at the deadline, the suite's time is up, whatever the clock
+  // reads next: a timer can fire a millisecond before Date.now() reaches `end`.
+  let cutOff = false;
   for (const s of scenarios) {
     const r = (ok, detail) => results.push({ id: s.id, title: s.title, ok, detail });
-    if (now() >= end) {
+    if (cutOff || now() >= end) {
       r(false, "not run: the suite's deadline passed");
       continue;
     }
@@ -95,7 +98,10 @@ export async function runScenarios(scenarios, ctx, { deadlineMs = SUITE_DEADLINE
         timer = setTimeout(() => done({ late: true }), Math.max(0, end - now()));
       });
       const out = await Promise.race([Promise.resolve(s.run(ctx)), late]).finally(() => clearTimeout(timer));
-      if (out?.late) r(false, "the suite's deadline passed");
+      if (out?.late) {
+        cutOff = true;
+        r(false, "the suite's deadline passed");
+      }
       else r(out?.ok === true, typeof out?.detail === "string" ? out.detail : "no detail");
     } catch (e) {
       r(false, fixedWords(e));

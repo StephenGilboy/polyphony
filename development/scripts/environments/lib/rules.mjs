@@ -10,8 +10,9 @@
 //   the config the guard hands wrangler: the checked config with only the
 //   chosen env, its routes on that env's configured host and zone, and its
 //   vars' placeholders filled: {{mcp-url}} from the hosts, and staging's
-//   {{access-team-domain}} and {{access-aud}} from facts.access, which the
-//   deploy reads from staging's state (D-104; CAD-0002); Fermata's
+//   {{access-team-domain}}, {{access-aud}}, {{access-ci-client-id}} and
+//   {{mail-capture-address}} from facts.access, which the deploy reads from
+//   staging's state (D-104; CAD-0002; INFRA-0007); Fermata's
 //   {{oauth-issuer}} from the hosts, {{owner-subject-id}} and
 //   {{fermata-lifetimes}} from facts, and each D1/KV id placeholder
 //   {{<component>-<d1|kv>-id-<env>}} from facts.storage, the environment's
@@ -23,6 +24,7 @@ import {
   COMPONENT_RE,
   DEPLOYED_ENVIRONMENTS,
   HOST_PLACEHOLDER,
+  NEVER_PRODUCTION,
   ZONE_PLACEHOLDER,
   fermataLifetimesProblem,
   mcpResourceUrl,
@@ -131,6 +133,12 @@ export const VAR_PLACEHOLDERS = {
   "{{oauth-issuer}}": ["staging", "production"],
   "{{owner-subject-id}}": ["staging", "production"],
   "{{fermata-lifetimes}}": ["staging", "production"],
+  // CI's Access service token's client id (D-280, INFRA-0007): the only
+  // identity staging's mail capture store answers.
+  "{{access-ci-client-id}}": ["staging"],
+  // Staging's capture address (INFRA-0007), from staging's state: one plain
+  // word on staging's own host.
+  "{{mail-capture-address}}": ["staging"],
 };
 
 // A resource id placeholder, by binding kind: the deploy fills it from that
@@ -154,6 +162,18 @@ export function lifetimesProblem(raw) {
 // (the JWT issuer) and an application audience tag. Cadence reads the same.
 export const ACCESS_TEAM_RE = /^https:\/\/[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
 export const ACCESS_AUD_RE = /^[A-Za-z0-9._-]{1,128}$/;
+// An Access service token's client id: <id>.access.
+export const ACCESS_CLIENT_ID_RE = /^[A-Za-z0-9-]{1,64}\.access$/;
+// The capture address's local part: one lower-case word, no + and no dot
+// (the mail-capture module's rule); its domain must be staging's host.
+export const MAIL_CAPTURE_LOCAL_RE = /^[a-z][a-z0-9-]{0,30}[a-z0-9]$/;
+
+/** Whether `value` is a capture address on exactly `host`. */
+export function isCaptureAddress(value, host) {
+  if (typeof value !== "string" || typeof host !== "string") return false;
+  const at = value.indexOf("@");
+  return at > 0 && value.indexOf("@", at + 1) === -1 && MAIL_CAPTURE_LOCAL_RE.test(value.slice(0, at)) && value.slice(at + 1) === host;
+}
 
 const ENTRYPOINT_RE = /^[A-Z][A-Za-z0-9]*$/;
 const RESOURCE_PART = "[a-z][a-z0-9]*(?:-[a-z0-9]+)*";
@@ -444,6 +464,18 @@ function checkLevel(component, env, level, f, refs) {
       }
     }
   }
+  if (env === "production" && NEVER_PRODUCTION.includes(component)) {
+    // D-280: a never-production component has no way in on production and
+    // nothing the deploy would fill there.
+    if (has(level, "routes") && !(Array.isArray(level.routes) && level.routes.length === 0)) {
+      f.add(`${prefix}routes`, "never-production", `${component} never deploys to production (D-280): env.production has no routes`);
+    }
+    if (isObject(vars)) {
+      for (const [k, v] of Object.entries(vars)) {
+        if (typeof v === "string" && v.includes("{{")) f.add(`${prefix}vars.${k}`, "never-production", `${component} never deploys to production (D-280): env.production holds no placeholder`);
+      }
+    }
+  }
   if (top) {
     if (has(level, "routes") && !(Array.isArray(level.routes) && level.routes.length === 0)) {
       f.add("routes", "local-routes", "the top level is local and has no routes");
@@ -575,10 +607,16 @@ function fillVars(env, vars, hosts, facts) {
       continue;
     }
     const access = facts?.access;
+    if (v === "{{mail-capture-address}}") {
+      if (!isCaptureAddress(access?.mailCaptureAddress, hosts?.staging?.host)) return { ok: false, reason: `vars.${k}: the fact for ${v} is missing or malformed` };
+      out[k] = access.mailCaptureAddress;
+      continue;
+    }
     if (!isObject(access)) {
       return { ok: false, reason: `vars.${k}: ${v} needs staging's Access facts (POLYPHONY_ACCESS_TEAM_DOMAIN and POLYPHONY_ACCESS_AUD, from staging's state)` };
     }
-    const [value, re] = v === "{{access-team-domain}}" ? [access.teamDomain, ACCESS_TEAM_RE] : [access.aud, ACCESS_AUD_RE];
+    const [value, re] =
+      v === "{{access-team-domain}}" ? [access.teamDomain, ACCESS_TEAM_RE] : v === "{{access-ci-client-id}}" ? [access.ciClientId, ACCESS_CLIENT_ID_RE] : [access.aud, ACCESS_AUD_RE];
     if (typeof value !== "string" || !re.test(value)) return { ok: false, reason: `vars.${k}: the Access fact for ${v} is malformed` };
     out[k] = value;
   }

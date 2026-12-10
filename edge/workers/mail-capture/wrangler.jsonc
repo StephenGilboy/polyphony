@@ -1,0 +1,46 @@
+// Staging's mail capture store (D-280, INFRA-0007). Staging only: one
+// staging route from the route table, never production (NEVER_PRODUCTION;
+// env.production has no routes and no placeholders). Deployed to staging
+// only (deploy/staging-only.json). The Access facts, CI's client id and the
+// capture address are deploy config read from staging's state, never
+// committed (D-104); the Email Routing rule appears on the staging run after
+// the Worker's first deploy (FU-531).
+// Storage: one SQLite-backed Durable Object, CaptureStore (no OpenTofu
+// resource and no id placeholder), declared at every level because an env
+// inherits no bindings.
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "polyphony-mail-capture-local",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "durable_objects": { "bindings": [{ "name": "CAPTURE_STORE", "class_name": "CaptureStore" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["CaptureStore"] }],
+  "vars": { "POLYPHONY_ENVIRONMENT": "local" },
+  "env": {
+    "staging": {
+      "name": "polyphony-mail-capture-staging",
+      "workers_dev": false,
+      "preview_urls": false,
+      "routes": [{ "pattern": "{{host}}/_mail-capture*", "zone_name": "{{zone}}" }],
+      "durable_objects": { "bindings": [{ "name": "CAPTURE_STORE", "class_name": "CaptureStore" }] },
+      "migrations": [{ "tag": "v1", "new_sqlite_classes": ["CaptureStore"] }],
+      "vars": {
+        "POLYPHONY_ENVIRONMENT": "staging",
+        "ACCESS_TEAM_DOMAIN": "{{access-team-domain}}",
+        "ACCESS_AUD": "{{access-aud}}",
+        "ACCESS_CI_CLIENT_ID": "{{access-ci-client-id}}",
+        "MAIL_CAPTURE_ADDRESS": "{{mail-capture-address}}"
+      }
+    },
+    "production": {
+      "name": "polyphony-mail-capture-production",
+      "workers_dev": false,
+      "preview_urls": false,
+      "durable_objects": { "bindings": [{ "name": "CAPTURE_STORE", "class_name": "CaptureStore" }] },
+      "migrations": [{ "tag": "v1", "new_sqlite_classes": ["CaptureStore"] }],
+      "vars": { "POLYPHONY_ENVIRONMENT": "production" }
+    }
+  }
+}
