@@ -15,6 +15,7 @@ paths:
   - development/architecture.md
   - edge/workers/cadence/src/index.ts
   - edge/workers/cadence/vitest.config.ts
+  - edge/workers/cadence/test/node/**
   - edge/packages/counterpoint/src/index.ts
   - edge/packages/counterpoint/test/**
   - development/scripts/environments/**
