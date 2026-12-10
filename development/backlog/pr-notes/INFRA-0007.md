@@ -38,3 +38,25 @@ None new in this PR (FU-530 and FU-531 are filed with PR 4).
 
 ## What slowed me down
 Reading three existing guard layers (route table, environments rules, deploy lists) to find where "never production" belongs in each.
+
+## Code review
+
+### Round 1: APPROVE (2026-12-10)
+Reviewed PR 1 of 5 (guards) against the approved plan (round 2, #89), its "PR split" row for PR 1, D-280 (PROPOSED) and the story. Only what the plan gives PR 1 was reviewed: the staging-only route row, `NEVER_PRODUCTION`, the `never-production` rule, the deploy refusal, `{{access-ci-client-id}}`, the held skeleton Worker and D-280.
+
+**Checks run** (Node 26.14.0, under `unshare -rn` as CI does): `environments.test.sh` 34/34, `deploy.test.sh` 23/23, `workers.test.mjs` 24/24, testkit 36/36, the mail-capture Worker's tests (local, staging, production projects) 9/9; gate steps backlog, edge-wasm, edge-scripts, edge-typecheck, edge-lint, shellcheck and secrets pass; `backlog-lint.py` clean.
+
+**Mutations:** turning off the `never-production` rule in `rules.mjs` fails `environments.test.sh` (the finding isn't named); dropping the CI client id check in `access-facts.mjs` fails `deploy.test.sh` (the output isn't named). Removing the `componentsFor` refusal fails the new `workers.test.mjs` case.
+
+**Extra checks:**
+- Never production: the route row is staging only, so production's routes and template are empty; the environments check refuses routes or placeholders in `env.production`; the deploy refuses production when no list keeps the Worker off. All three are tested.
+- Held: `mail-capture` is in `held.json`, and a repo test shows neither environment deploys it.
+- No mail content logged: the skeleton has no `email()` handler, keeps nothing, logs nothing, and answers a fixed 404 (no-store, nosniff).
+- Nothing touches Cloudflare. `access_tokens.ci.client_id` matches `infra/modules/access`'s `tokens` output (`local.live` always has `ci`).
+- Code and tests come to about 330 changed lines (docs, plan and lockfile left out), within the 400 budget. All paths are inside the story's `paths:`. No lint was weakened and no test was skipped. Public-repo rules hold.
+
+**Non-blocking:**
+1. The plan says `staging-only.json` "also lists it". It doesn't, because `componentsFor` refuses a Worker that is on both lists. The notes record this under Surprises, but it is a deviation and belongs under Deviations. PR 4 must add `mail-capture` to `staging-only.json` in the same change that takes it off `held.json`. Otherwise the production deploy refuses, which fails closed but stops production.
+2. The refusal sits only in the pipeline (`componentsFor`). A direct `guard.mjs deploy --env production` for `mail-capture` would still create a route-less script. Agents never deploy and the plan places the guard in `workers.mjs`, so this is acceptable. A refusal in the guard as well would make "never deployed to production" hold on every path.
+3. Every staging deploy now needs CI's client id in staging's state, including deploys that only touch Cadence. That is correct and fail-closed; it is mentioned here only so it isn't a surprise.
+4. The plan's "acceptance 5, security 6" for PR 1 uses the old numbering. In the story as amended, these are acceptance 6 and security 7. Acceptance 6's clause "production's live checks show nothing of it answers there" belongs to PR 5 (the `production-routes` target pin), and PR 1 doesn't claim it.
