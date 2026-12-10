@@ -16,8 +16,6 @@ paths:
   - development/scripts/tests/backlog/**
   - development/backlog/followups.md
   - development/backlog/followups/**
-  - requirements/decisions.md
-  - requirements/decisions/**
   - development/orchestrator.md
   - AGENTS.md
   - development/backlog/STORY-TEMPLATE.md
@@ -48,7 +46,7 @@ Parallel threads keep colliding on D- and FU- numbers, and reserving blocks by h
 
 ## Notes
 - Another agent project solved the same problem this way; the idea came in through the "adopt lessons" work on Dec 10.
-- `requirements/` changes still need Stephen's merge (D-20), so this story's migration PR is his to merge. Keep the migration commit generated and separate from the script change so it reviews quickly.
+- The plan adds `requirements/decisions.md` and `requirements/decisions/**` to `paths:` when it is written; they are left out until then because almost every story lists `decisions.md`, so listing it here would make the overlap lint order PLAT-0011 after every story in flight. `requirements/` changes still need Stephen's merge (D-20), so this story's migration PR is his to merge. Keep the migration commit generated and separate from the script change so it reviews quickly.
 - Until this lands, threads keep reserving blocks; the plan should say how in-flight PRs with block numbers carry over.
 - Split into a chain if the plan passes the ~400-line budget: likely the script change first, then the migration.
 
