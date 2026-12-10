@@ -5,9 +5,9 @@
 # Usage: merge-lane.sh [--repo OWNER/NAME] [--dry-run] [--break-stale-lock]
 #
 # Stops first if main's check is red (exit 4: fix main, runbook). Holds the
-# label merge-lane-locked on the issue "merge-lane lock" while it runs; exit
-# 3 if another lane holds it (--break-stale-lock takes one older than 30
-# minutes). Owner paths get needs-owner, never a merge (D-313). Conflicts,
+# label merge-lane-locked on its own login's issue "merge-lane lock" while it
+# runs; exit 3 if another lane holds it (--break-stale-lock takes one older
+# than 30 minutes). Owner paths get needs-owner, never a merge (D-313). Conflicts,
 # drafts, stale stacks and rule refusals lose merge-ready, get merge-blocked
 # and one comment; brief GitHub errors keep the label for the next run.
 # --dry-run prints the queue only.
@@ -47,7 +47,7 @@ fi
 
 work="$(mktemp -d)"
 LOCK_LABEL=merge-lane-locked
-lock_issue="" mine=0 started=0 lock_st="" lock_run=""
+lock_issue="" login="" mine=0 started=0 lock_st="" lock_run=""
 merged=() blocked=() owner=() waiting=() retry=() by_hand=()
 summary() {
     echo "merge lane: merged ${merged[*]:-none}; blocked ${blocked[*]:-none}; needs owner ${owner[*]:-none}; waiting ${waiting[*]:-none}; retry ${retry[*]:-none}; by hand ${by_hand[*]:-none}"
@@ -64,10 +64,12 @@ print(v)' "$1"; }
 lock_read() {
     local line
     gh api --paginate "repos/$repo/issues/$lock_issue/timeline?per_page=100" >"$work/timeline.json" 2>"$work/err" || return 1
-    line="$("${LANE[@]}" lock "$work/timeline.json" "$(date +%s)")" || return 1
+    line="$("${LANE[@]}" lock "$work/timeline.json" "$(date +%s)" "$login")" || return 1
     lock_st="${line%% *}" lock_run="${line#* }"
 }
-lock_is_ours() { lock_read && [[ "$lock_st" != free && "$lock_run" == "$run_id" ]]; }
+# lock_issue_open: a closed lock issue is no lock (another lane would reopen it).
+lock_issue_open() { [[ "$(gh api "repos/$repo/issues/$lock_issue" 2>"$work/err" | jget state)" == open ]]; }
+lock_is_ours() { lock_issue_open && lock_read && [[ "$lock_st" != free && "$lock_run" == "$run_id" ]]; }
 cleanup() {
     # Remove the lock only while it is still ours (a stale-lock breaker may own it now).
     if ((mine)) && lock_is_ours; then
@@ -97,20 +99,32 @@ if ((red == 0)); then
 fi
 
 # ------------------------------------------------------------------- the lock
-# The lock (FU-604, D-314) uses only the issues API: the steward's proxy
-# refuses git data writes. A lane adds the label, posts a claim with its run
-# id, then reads the timeline: the first claim since the label went on owns
-# the lock, so a lane that lost a race leaves the winner's label alone.
+# The lock (FU-604, D-314, D-315) uses only the issues API: the steward's
+# proxy refuses git data writes. A lane adds the label, posts a claim with
+# its run id, then reads the timeline: the first claim by the lane's login
+# since the label went on owns the lock, so a lane that lost a race leaves
+# the winner's label alone. The issue is the oldest one the lane's login
+# opened, open or closed: an issue or claim by anyone else counts for nothing.
+list_lock_issues() {
+    gh api --paginate "repos/$repo/issues?state=all&creator=$("${PY[@]}" -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1]))' "$login")&per_page=100" \
+        >"$work/issues.json" 2>"$work/err"
+}
 find_lock_issue() {
-    local made
-    gh api --paginate "repos/$repo/issues?state=open&per_page=100" >"$work/issues.json" 2>"$work/err" ||
-        die "cannot list issues for the lock: $(cat "$work/err")"
-    lock_issue="$("${LANE[@]}" lock-issue "$work/issues.json")" && return 0
-    made="$(gh api -X POST "repos/$repo/issues" --input "$(body issue '{"title":"merge-lane lock","body":"The merge lane'"'"'s lock (development/runbooks/merge-lane.md). Keep this issue open. The label merge-lane-locked is on while a lane runs."}')" 2>"$work/err" | jget number)" ||
-        die "cannot make the lock issue: $(cat "$work/err")"
-    # Two first runs may each make one: every lane takes the lowest.
-    gh api --paginate "repos/$repo/issues?state=open&per_page=100" >"$work/issues.json" 2>/dev/null &&
-        lock_issue="$("${LANE[@]}" lock-issue "$work/issues.json")" || lock_issue="$made"
+    local found made
+    login="$(gh api user 2>"$work/err" | jget login)" && [[ -n "$login" ]] || die "cannot tell the lane's GitHub login: $(cat "$work/err")"
+    list_lock_issues || die "cannot list issues for the lock: $(cat "$work/err")"
+    if ! found="$("${LANE[@]}" lock-issue "$work/issues.json" "$login")"; then
+        made="$(gh api -X POST "repos/$repo/issues" --input "$(body issue '{"title":"merge-lane lock","body":"The merge lane'"'"'s lock (development/runbooks/merge-lane.md). Keep this issue open. The label merge-lane-locked is on while a lane runs."}')" 2>"$work/err" | jget number)" ||
+            die "cannot make the lock issue: $(cat "$work/err")"
+        # Two first runs may each make one: every lane takes the lowest.
+        list_lock_issues && found="$("${LANE[@]}" lock-issue "$work/issues.json" "$login")" || found="$made open"
+    fi
+    lock_issue="${found%% *}"
+    if [[ "${found#* }" != open ]]; then
+        gh api -X PATCH "repos/$repo/issues/$lock_issue" --input "$(body reopen '{"state":"open"}')" >/dev/null 2>"$work/err" ||
+            die "cannot reopen the lock issue #$lock_issue: $(cat "$work/err")"
+        echo "merge lane: reopened the lock issue #$lock_issue" >&2
+    fi
 }
 take_lock() {
     lock_read || die "cannot read the lock: $(cat "$work/err")"
@@ -122,6 +136,7 @@ take_lock() {
         die "cannot claim the lock: $(cat "$work/err")"
     lock_read || die "cannot read the lock: $(cat "$work/err")"
     [[ "$lock_run" == "$run_id" ]] || return 1 # another lane claimed first: its lock
+    lock_issue_open || die "the lock issue #$lock_issue was closed while the lock was taken; run again"
     mine=1
 }
 if ((!dry)); then

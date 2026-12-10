@@ -537,7 +537,7 @@ assert m.lock_state([L("labeled", "2026-12-10T09:30:00Z", 1)], now, me) == ("sta
 assert m.lock_state([L("labeled", t0, 1)], now, me) == ("held", "")
 # a comment that is not a claim, or a bad date, is not one; an undatable lock is live
 assert m.lock_state([L("labeled", t0, 1), {"event": "commented", "id": 2, "body": "merge-lane lock taken by run %s at x" % b, "created_at": t0},
-                     {"event": "commented", "id": 3, "body": "hi run " + b, "created_at": t0}, C(a, t0, 4)], now) == ("held", a)
+                     {"event": "commented", "id": 3, "body": "hi run " + b, "created_at": t0}, C(a, t0, 4)], now, me) == ("held", a)
 assert m.lock_state([{"event": "labeled", "label": {"name": "merge-lane-locked"}, "created_at": "soon"}], now, me) == ("held", "")
 # a claim by another account owns nothing, nor does one with no author
 assert m.lock_state([L("labeled", t0, 1), C(b, t0, 2, "outsider"), C(a, t0, 3)], now, me) == ("held", a)

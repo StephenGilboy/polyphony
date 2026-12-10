@@ -8,8 +8,9 @@ merge-lane.sh gathered with gh and git, and prints one answer:
   merge_lane.py queue PRS.json DIR   one line per labelled PR: VERDICT NUMBER
       DIR/<n>.files    the PR's changed files, NUL-separated (git -z, its head)
       DIR/<n>.subjects its commits' subjects since main, one per line
-  merge_lane.py lock-issue ISSUES.json  the lock issue's number; exit 1 if none
-  merge_lane.py lock TIMELINE.json NOW  the lock: free -, held RUN, stale RUN
+  merge_lane.py lock-issue ISSUES.json LOGIN  the lock issue: NUMBER STATE;
+                                       exit 1 if none
+  merge_lane.py lock TIMELINE.json NOW LOGIN  the lock: free -, held RUN, stale RUN
   merge_lane.py main-red CHECKS.json exit 0 if main's `check` failed
   merge_lane.py refusal OUTPUT_FILE  exit 0 if review-and-merge.sh's output is
                                      a rule refusal (block), 1 if brief (retry)
@@ -135,19 +136,29 @@ def _when(stamp: object) -> float | None:
     return None if when.tzinfo is None else when.astimezone(timezone.utc).timestamp()
 
 
-def lock_issue(issues: list) -> int | None:
-    """The lock issue (FU-604): the lowest-numbered open issue titled
-    LOCK_TITLE, so lanes that each made one on the first run agree."""
+def _login(item: dict, *keys: str) -> str | None:
+    for k in keys:
+        who = item.get(k)
+        if isinstance(who, dict) and isinstance(who.get("login"), str):
+            return who["login"]
+    return None
+
+
+def lock_issue(issues: list, login: str) -> tuple[int, str] | None:
+    """The lock issue (FU-604): the lowest-numbered issue titled LOCK_TITLE
+    that the lane's own login opened, open or closed, and its state. Lanes
+    that each made one on the first run agree on it; an issue someone else
+    opened, or closing it, never gives a lane a fresh lock."""
     found = [
-        i["number"]
+        (i["number"], str(i.get("state")))
         for i in issues
         if isinstance(i, dict) and i.get("title") == LOCK_TITLE and "pull_request" not in i
-        and i.get("state", "open") == "open" and isinstance(i.get("number"), int)
+        and _login(i, "user") == login and isinstance(i.get("number"), int)
     ]
     return min(found) if found else None
 
 
-def lock_state(timeline: list, now: float) -> tuple[str, str]:
+def lock_state(timeline: list, now: float, login: str) -> tuple[str, str]:
     """Who holds the lock, from the lock issue's timeline (FU-604, D-314).
 
     A lane adds the label, then posts a claim comment with its run id, then
@@ -155,6 +166,7 @@ def lock_state(timeline: list, now: float) -> tuple[str, str]:
     the first claim after the label went on (the first `labeled` event after
     the last `unlabeled` one). Comments are ordered as GitHub made them and
     each lane reads after its own claim, so racing lanes agree on one owner.
+    Only claims by the lane's login count: anyone can comment on the issue.
     Returns ("free", ""), ("held", RUN) or ("stale", RUN); RUN is "" when no
     claim came (a lane that died between the two steps). Stale is older than
     STALE_AFTER_SECONDS by GitHub's time on the claim, or on the label when
@@ -170,7 +182,7 @@ def lock_state(timeline: list, now: float) -> tuple[str, str]:
                 on_at, run, at = None, "", None
             elif on_at is None:
                 on_at = item.get("created_at")
-        elif ev == "commented" and on_at is not None and not run:
+        elif ev == "commented" and on_at is not None and not run and _login(item, "user", "actor") == login:
             m = CLAIM.match(str(item.get("body", "")).strip())
             if m and _when(m.group("at")) is not None:
                 run, at = m.group("run"), item.get("created_at")
@@ -280,14 +292,14 @@ def main(argv: list[str]) -> int:
             if READY in p.labels:
                 print(p.number)
         return 0
-    if cmd == "lock-issue" and len(args) == 1:
-        n = lock_issue(_concat_json(Path(args[0]).read_text()))
-        if n is None:
+    if cmd == "lock-issue" and len(args) == 2:
+        found = lock_issue(_concat_json(Path(args[0]).read_text()), args[1])
+        if found is None:
             return 1
-        print(n)
+        print(*found)
         return 0
-    if cmd == "lock" and len(args) == 2:
-        state, run = lock_state(_concat_json(Path(args[0]).read_text()), float(args[1]))
+    if cmd == "lock" and len(args) == 3:
+        state, run = lock_state(_concat_json(Path(args[0]).read_text()), float(args[1]), args[2])
         print(state, run or "-")
         return 0
     if cmd == "main-red" and len(args) == 1:
