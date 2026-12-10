@@ -175,7 +175,7 @@ locals {
   # maps them). The agents' token is never here, so no Worker can map it to
   # a Subject, Grant or Scope (D-285).
   mapped = ["ci", "owner"]
-  tag  = { key = "environment", value = var.environment }
+  tag    = { key = "environment", value = var.environment }
 }
 
 resource "terraform_data" "generation" {

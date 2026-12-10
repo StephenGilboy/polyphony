@@ -209,7 +209,7 @@ run "the_agents_token_is_switched_off_alone_and_ci_alone_leaves_it_on" {
     error_message = "disabling the agents' token leaves CI's and the owner's on"
   }
   assert {
-    condition     = output.facts.disabled == ["agent"]
+    condition     = length(output.facts.disabled) == 1 && contains(output.facts.disabled, "agent")
     error_message = "the facts carry the disabled list, so the expiry guard reports instead of failing"
   }
 }
@@ -320,7 +320,7 @@ run "the_drift_facts_carry_every_application_and_the_names_that_are_ours" {
     error_message = "the facts carry the account's applications and tokens as read, and our tag"
   }
   assert {
-    condition     = output.facts.expiry_warning_days == 30 && output.facts.agent_expiry_warning_days == 7 && output.facts.disabled == [] && output.facts.production_host == "example.test" && output.facts.names.tokens["agent"] == "polyphony-agent-staging"
+    condition     = output.facts.expiry_warning_days == 30 && output.facts.agent_expiry_warning_days == 7 && length(output.facts.disabled) == 0 && output.facts.production_host == "example.test" && output.facts.names.tokens["agent"] == "polyphony-agent-staging"
     error_message = "the warning window and production host reach the facts"
   }
 }
