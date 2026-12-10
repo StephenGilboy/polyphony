@@ -1,53 +1,50 @@
-# PR notes: INFRA-0007 Staging's mail capture store (PR 3 of 5: the reader)
+# PR notes: INFRA-0007 Staging's mail capture store (PR 5 of 5: live)
 
 ## What was built
-PR 3 of the five-PR chain under the approved plan: the Access-checked reader. The Worker stays in `held.json`, so nothing deploys yet.
-- **Domain** (`src/domain/reader.ts`, pure):
-  - `takeHead` checks the path (exactly `/_mail-capture/take`, else 404), the method (POST, else 405), the media type (`application/json`, optionally `charset=utf-8`, else 415) and the declared size (at most `MAX_TAKE_BODY_BYTES`, else 413).
-  - `takeBody` accepts exactly `{"since": <integer ms>}`, else 400 `bad_request`. `takeSince` refuses a `since` older than retention or ahead of now beyond `MAX_CLOCK_SKEW_MS` (400 `since_out_of_range`).
-  - `admit` lets in only a `ServiceToken` whose client id is CI's exactly. The Owner, the owner token, the agents' token (FU-541) and look-alike ids are refused.
-  - `readerConfig` reads `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD` and `ACCESS_CI_CLIENT_ID`. If any is missing, malformed or an unfilled placeholder, nobody reads.
-- **Shell:**
-  - `src/shell/access_gate.ts` follows Cadence's gate pattern. It checks the assertion with Counterpoint's `verifyAccessAssertion`. It caches the team's certs and refetches them for an unknown key at most once per `CERTS_REFETCH_MS`. A certs failure refuses, so it fails closed.
-  - `src/shell/reader.ts` runs head checks, then config, then the Access check, then `admit`, then a bounded body read, then `takeBody`, then the store's read-once `take`. Every Access or identity refusal is the same `403 {"error":"forbidden"}`. Every answer is `no-store` and `nosniff`.
-  - `src/shell/bounded.ts` is the bounded stream read, now shared by `email()` and the reader.
-- **Entry** (`src/index.ts`): `createCapture({ fetchCerts, now })` builds the Worker, so tests inject synthetic certs. The default export fetches the team's certs.
-- Package: `@polyphony/counterpoint` (workspace) and `@polyphony/testkit` (dev, tests only), as Cadence has them.
+PR 5 of the five-PR chain under the approved plan: the live side, the threat-model row, the runbook. It is green whether or not the infra PR (4) has landed.
+- **`addSecret`** (`development/live/lib/report.mjs`): the redactor now holds a value set that grows, and `redact.add(value)` adds to that same set. `createOutput` exposes it as `addSecret`, so a value added after the output exists is redacted on stdout, stderr, the `::error` lines and the step summary. A value under `MIN_SECRET_CHARS` (the redactor's old minimum, 4) is refused with a throw, never silently kept. `buildContext` passes it to scenarios as `ctx.addSecret`; without a report it throws a `LiveCheckError`.
+- **Client** (`development/live/mail-capture/client.mjs`):
+  - `takeSignInLinks(ctx, { since, deadlineMs, pollMs })` posts `{"since"}` to `/_mail-capture/take` through Access with CI's pair, polls until links arrive or the deadline passes, and registers each link with `ctx.addSecret` before returning it.
+  - It fails with fixed words: "the capture store answered <status>" or "no Sign-in mail arrived before the deadline".
+  - This is what FER-0003 and FER-0007's replay call (FU-463, FU-530).
+- **Scenarios** (`development/live/mail-capture/index.mjs`, B21, staging):
+  - `refuses-without-credentials` and `refuses-made-up-pair`: Access refuses.
+  - `refuses-bad-requests` (CI's pair): GET gets 405, another path 404, a form 415, a malformed body 400, each the Worker's fixed reason.
+  - `ci-takes-once`: 200, `no-store`, `nosniff`, an empty list when taking from now.
+  - `forged-assertion-widens-nothing`: CI's pair plus a forged `Cf-Access-Jwt-Assertion` gets the same 200 and empty list.
+  - Each targets `mail-capture` only while it is deployed, so while it is held they report "none deployed". The staging live suite (`without-need:workers-dev`) picks them up with no workflow change.
+- **Docs**: threat-model row **B21** (Mail to staging's capture store to CI); runbook `development/runbooks/staging-mail-capture.md` (what it keeps, reading it, emptying it, the checks; the switching-on steps come with PR 4); live README section; FU-461 done; story paths widened.
 
 ## Why
-The store holds live Sign-in links, so it is readable only the way CI already reads staging: through Access with CI's own service token. The Worker re-checks the assertion itself rather than trusting the path (B19, CAD-0002's pattern), and every other identity gets the same answer.
+FER-0003's sign-in replay needs the link without ever printing it. Registering it with the one redactor before any scenario sees it means no later output path can leak it. The scenarios replay B21 over the network the way OPS-0003 replays B19 and B2.
 
 ## How it's tested
-- `test/domain/reader.test.ts` (local project):
-  - The head: path, below-path, GET, no media type, form, `application/jsonp`, over-bound and malformed lengths.
-  - The body: not JSON, array, null, no `since`, an extra key, string, fractional.
-  - `since` at and past both edges.
-  - `admit`: CI; refused for the Owner, the owner token, the agents' token and a prefix look-alike.
-  - Config: refused for each fact missing or malformed and for an unfilled placeholder.
-- `test/store/reader.test.ts` (staging project, real local Durable Object, real Counterpoint over the testkit's synthetic team and keys):
-  - CI's token gets the link once, `no-store` and `nosniff`. An empty store answers an empty list.
-  - Each of these gets the same 403 and the message stays: no assertion, an empty one, a forgery by another key, expired, another audience, another issuer, the Owner, the owner token, the agents' token, `alg=none`.
-  - A certs failure refuses. A Worker without Access facts, without CI's id, or with an unfilled placeholder refuses even CI.
-  - Malformed requests get fixed answers and the message stays.
-- `test/routes.test.ts` (all three projects, the Worker's own wrangler env) replaces the skeleton test. It covers fixed refusals for other paths and methods, and 403 for a well-formed take when the env carries no Access facts.
-- Mutations checked: `admit` ignoring the client id fails 5 tests; the reader skipping `admit` fails 3.
+- `development/scripts/tests/live/unit/mail-capture.test.mjs` (OPS-0003's fake, which now has a capture store behind staging's Access):
+  - The honest world passes every scenario. Held, they report "none deployed" and send nothing.
+  - Each of seven misbehaviours fails its own scenario: open without Access, GET answered, any path, any content type, any body, cacheable answers, and a forged assertion widening the take. Access admitting anyone fails both credential scenarios.
+  - CI's pair goes only to staging's capture path. A stored link never reaches the output.
+  - `reachability.production-routes` targets the held capture Worker.
+  - The client returns a captured link that is then redacted in all four outputs. It polls to its deadline with fixed words, and names only the status on a refusal.
+- `report.test.mjs` (+2): a value added after `createOutput` is redacted on each output; a short or missing value is refused.
+- `runner.test.mjs`: discovery now finds the `mail-capture` component.
 - Full gate run locally before pushing; suites also under `unshare -rn`, as CI runs them.
 
 ## Deviations from the approved plan
-- The certs-fetch gate is copied from Cadence's rather than moved to a shared module (the plan left that to the reviewer): about 50 lines, and moving it would touch Cadence's paths in this story.
-- Refusals by Access and by identity share one 403 body, so a probe learns nothing about which check failed.
+- The story's paths gain `development/live/lib/main.mjs` (passing `addSecret` into the context), `development/live/README.md`, and `development/scripts/tests/live/unit/**` (the fake, runner and report tests).
+- The forged-assertion scenario checks that the take gets nothing more than CI's own (200 and an empty list from now), since Access replaces the header before the Worker. The Worker's own refusal of forged assertions is tested in workerd (PR 3).
+- FU-461 is marked done here; its Email Routing rule lands with PR 4.
 
 ## New dependencies
-None from outside the workspace (`@polyphony/counterpoint`, `@polyphony/testkit`).
+None.
 
 ## Blockers
-Merges after PR 2, which merges after PR 1 (#97, Stephen's merge for D-280).
+Merges after PR 3. Independent of PR 4.
 
 ## Follow-ups
 None new.
 
 ## Surprises
-- None.
+- The live selector is `component:mail-capture`, not the bare name; the staging suite selects by `without-need:workers-dev`, so new components join it without a workflow change.
 
 ## What slowed me down
-A fresh worktree has no Counterpoint WASM build, so the gate's `edge-wasm` step has to run before the package's own tests can.
+Nothing.

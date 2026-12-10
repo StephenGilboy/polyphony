@@ -26,7 +26,9 @@ paths:
   - development/scripts/tests/infra/mail-capture.test.mjs
   - development/live/mail-capture/**
   - development/live/lib/report.mjs
-  - development/scripts/tests/live/unit/mail-capture.test.mjs
+  - development/live/lib/main.mjs
+  - development/live/README.md
+  - development/scripts/tests/live/unit/**
   - development/threat-model.md
   - development/runbooks/staging-mail-capture.md
   - requirements/decisions.md
