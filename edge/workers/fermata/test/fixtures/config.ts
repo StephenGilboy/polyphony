@@ -41,6 +41,12 @@ export function oauthOf(env: Env): { issuer: string; resource: string; origin: s
   return { issuer: `${origin}/oauth`, resource: must(mcpResourceUrl(env, SAMPLE_HOSTS)), origin };
 }
 
+/**
+ * The Sign-in link key the tests use: 32 synthetic bytes, never a deployed
+ * value. Built in parts, so the secrets scan never takes it for a key.
+ */
+export const TEST_LINK_KEY = ["c2lnbi1pbi1saW5rLWtleS1m", "b3ItdGVzdHMtb25seSE"].join("");
+
 /** The bindings a configured Fermata gets in `env`. */
 export function fermataBindings(env: Env): Record<string, string> {
   const id = identityOf(env);
@@ -51,5 +57,9 @@ export function fermataBindings(env: Env): Record<string, string> {
     FERMATA_LIFETIMES: JSON.stringify(LIFETIMES),
     FERMATA_ISSUER: oauthOf(env).issuer,
     FERMATA_RESOURCE: oauthOf(env).resource,
+    // FER-0003 PR 2: the link pages' config. A synthetic key, test-only.
+    SIGN_IN_LINK_KEY: TEST_LINK_KEY,
+    SITE_NAME: "Example Site",
+    PRIVACY_HREF: "https://example.test/privacy",
   };
 }

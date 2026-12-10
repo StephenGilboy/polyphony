@@ -1,8 +1,9 @@
 // Fermata's routes (D-44): the exact paths it serves under its route
 // patterns. Anything else that reaches it is 404, never a redirect.
+import { LINK_PREFIX } from "../../domain/sign_in/links.ts";
 import { OAUTH_PATHS } from "../../domain/oauth/index.ts";
 
-export type Route = "metadata" | "authorize" | "token" | "register" | "not_found";
+export type Route = "metadata" | "authorize" | "token" | "register" | "link" | "not_found";
 
 const BY_PATH: Readonly<Record<string, Route>> = Object.freeze({
   [OAUTH_PATHS.metadata]: "metadata",
@@ -11,7 +12,8 @@ const BY_PATH: Readonly<Record<string, Route>> = Object.freeze({
   [OAUTH_PATHS.register]: "register",
 });
 
-/** The route for a URL's path, exactly as sent (no case folding, no decoding). */
+/** The route for a URL's path, exactly as sent (no case folding, no decoding). A Sign-in link is one segment under /oauth/link/ (the link page decides what the segment is). */
 export function routeOf(url: URL): Route {
+  if (url.pathname.startsWith(LINK_PREFIX) && !url.pathname.slice(LINK_PREFIX.length).includes("/")) return "link";
   return Object.hasOwn(BY_PATH, url.pathname) ? (BY_PATH[url.pathname] ?? "not_found") : "not_found";
 }
