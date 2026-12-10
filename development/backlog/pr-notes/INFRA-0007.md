@@ -406,3 +406,6 @@ Re-reviewed PR 5 of 5 (live) at 3151d1a, as `origin/claude/project-thread-dikb3o
 **Non-blocking:**
 1. Three branches of `linkSecrets` survive mutation: the decoded `searchParams` loop, the raw query-value loop and the fragment. My probes show each matters. A `+` value leaks decoded, a `%7E` value or a fragment token leaks raw. Add three `FORMS` rows covering a fragment token, a `+` value and a percent-encoded value, here or in FER-0003. The path-and-query and encoded-link forms are redundant with the token, so removing them leaks nothing.
 2. A token shorter than 16 characters is redacted only inside the longer forms. FER-0003 should keep its link tokens well above that.
+
+### After round 2 (PR 5) (2026-12-10)
+- Non-blocking: three more redaction rows, one each for the fragment, a query value as written (still percent-encoded) and a query value as the URL parser decodes it (`+` as a space). Removing any one of those three parts of `linkSecrets` now fails its row.
