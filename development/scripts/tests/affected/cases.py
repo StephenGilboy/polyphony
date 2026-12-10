@@ -46,6 +46,8 @@ FILES = {
     "Cargo.toml": '[workspace]\nmembers = ["crates/*"]\n',
     "Cargo.lock": "# lock\n",
     "README.md": "# fixture\n",
+    "SECURITY.md": "# security\n",
+    "GLOSSARY.md": "# words\n",
     ".github/workflows/c.yml": "name: c\n",
     "infra/main.tf": "# tf\n",
     "requirements/decisions.md": "# decisions\n",
@@ -312,14 +314,13 @@ def given_a_docs_only_change_then_no_rust_edge_infra_or_suites_work_runs(s: Path
 def given_a_change_that_reaches_the_whole_workspace_then_everything_runs(s: Path):
     cases = {
         "Cargo.lock": "the root",
-        "README.md": "a root-level file",
+        "SECURITY.md": "a root-level file",
         "edge/pnpm-lock.yaml": "an edge workspace file",
         "infra/main.tf": "the gate, CI, infra",
         "development/runbooks/r.md": "the gate, CI, infra",
         "edge/workers/k/wrangler.jsonc": "Wrangler config",
         "edge/packages/p/package.json": "package.json",
         "edge/packages/q/src/env.ts": "the gate's scripts read",
-        "development/backlog/followups.md": "the gate's scripts read",
         "notes/new.md": "don't place",
         "edge/packages/q/.npmrc": "package-manager config",
         "crates/c/Cargo.lock": "a lockfile",
@@ -332,9 +333,9 @@ def given_a_change_that_reaches_the_whole_workspace_then_everything_runs(s: Path
             why = "a root-level file"
         expect_full(p, why)
     root, base = repo(s, "decisions")
-    change(root, {"requirements/decisions.md": "# d3\n"})
+    change(root, {"requirements/decisions.md": "# d3\n", "development/backlog/followups.md": "# f2\n", "GLOSSARY.md": "# w2\n", "README.md": "# r2\n"})
     expect_affected(plan(root, base), [], [])
-    say("Then", "a lockfile, a root file, an edge workspace file, infra, runbooks, Wrangler config, package.json, files a script reads ($ROOT/... or relative) and unknown paths each run everything; a file named only in a suite's prose or fixture tree does not")
+    say("Then", "a lockfile, a root file, an edge workspace file, infra, runbooks, Wrangler config, package.json, files a script reads ($ROOT/... or relative) and unknown paths each run everything; a file named only in a suite's prose or fixture tree does not, nor do the root docs and followups.md (an accepted suite read, main is the backstop)")
 
 
 def given_no_base_an_all_zero_base_or_a_base_not_in_the_repository_then_everything_runs(s: Path):

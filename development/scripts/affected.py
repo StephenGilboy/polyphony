@@ -71,6 +71,10 @@ DOCS_PREFIXES = (
     "development/security/",
 )
 DOCS_FILES = (
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "GLOSSARY.md",
+    "README.md",
     "development/architecture.md",
     "development/implementer-brief.md",
     "development/threat-model.md",
@@ -79,6 +83,14 @@ DOCS_FILES = (
 # manager config inside a member reaches beyond it (the hygiene suite checks
 # every lockfile is covered).
 DEPENDENCY_FILES = ("Cargo.lock", "pnpm-lock.yaml", "package-lock.json", "yarn.lock", ".npmrc", ".pnpmfile.cjs")
+# Files a suite reads for sure that stay docs anyway, each with its reason:
+# nearly every story changes them, and main's full run is the backstop.
+ACCEPTED_SUITE_READS = {
+    "development/backlog/followups.md": (
+        "runbook-check.test.sh reads FU-152's status; a change to that row "
+        "without its runbook is caught on main"
+    ),
+}
 # An edge member's own config, read by the deploy and environment scripts.
 SUITES = "development/scripts/tests/"
 EDGE_CONFIG = ("package.json", "wrangler*.json", "wrangler*.jsonc", "wrangler*.json5")
@@ -100,6 +112,8 @@ class Workspace:
 
 def classify(path: str, ws: Workspace) -> tuple[str, str | None, str]:
     """(class, member or None, reason) for one changed path; first match wins."""
+    if path in DOCS_FILES:
+        return DOCS, None, "docs"
     if "/" not in path:
         return FULL, None, "a root-level file"
     if path.startswith(FULL_PREFIXES) or path in FULL_FILES:
@@ -193,6 +207,8 @@ def add_discovered(ws: Workspace, tracked: list[str], read_text) -> None:
                 # path): the always-run steps read the backlog and the
                 # requirements by design, and the suites' prose and fixtures
                 # name them too.
+                if p in ACCEPTED_SUITE_READS:
+                    continue
                 if p in tracked_set and (member_of(p, ws) or (path.startswith(SUITES) and p in sure)):
                     ws.script_reads.add(p)
                 continue
