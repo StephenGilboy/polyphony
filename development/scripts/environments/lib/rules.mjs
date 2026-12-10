@@ -55,6 +55,7 @@ const LEVEL_KEYS = [
   "services",
   "durable_objects",
   "migrations",
+  "exports",
   "queues",
 ];
 const TOP_KEYS = new Set(["$schema", "main", "env", ...LEVEL_KEYS]);
@@ -387,6 +388,69 @@ function checkMigrations(v, path, f) {
   });
 }
 
+// A Durable Object class declared in exports (CAD-0006, D-295): only
+// SQLite-backed Durable Objects, and nothing else an exports entry can be.
+const DO_EXPORT_KEYS = new Set(["type", "storage"]);
+
+function checkExportsShape(v, path, f) {
+  if (!isObject(v)) {
+    f.add(path, "do-exports", "exports must be a map of class name to { type, storage }");
+    return;
+  }
+  for (const [cls, e] of Object.entries(v)) {
+    const at = `${path}.${cls}`;
+    if (!ENTRYPOINT_RE.test(cls)) f.add(at, "do-exports", `${JSON.stringify(cls)} is not a class name (${ENTRYPOINT_RE.source})`);
+    if (!isObject(e)) {
+      f.add(at, "do-exports", "an exports entry is { type, storage }");
+      continue;
+    }
+    for (const k of Object.keys(e)) {
+      if (!DO_EXPORT_KEYS.has(k)) f.add(`${at}.${k}`, "do-exports", `${k} is not allowed in an exports entry: only type and storage`);
+    }
+    if (e.type !== "durable-object") f.add(`${at}.type`, "do-exports", `${JSON.stringify(e.type)}: an exports entry is only a durable-object`);
+    if (e.storage !== "sqlite") f.add(`${at}.storage`, "do-exports", `${JSON.stringify(e.storage)}: a Durable Object's storage is sqlite (new key-value-backed namespaces are refused)`);
+  }
+}
+
+/** A JSON spelling of `v` with object keys sorted, for comparing maps. */
+function canonical(v) {
+  if (Array.isArray(v)) return `[${v.map(canonical).join(",")}]`;
+  if (isObject(v)) return `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonical(v[k])}`).join(",")}}`;
+  return JSON.stringify(v);
+}
+
+/**
+ * Environments inherit a top-level exports map, so each level writes the
+ * same one; each class is one the Worker binds itself (no script_name);
+ * and exports never sits beside migrations, which Wrangler refuses.
+ */
+function checkExportsAcrossLevels(levels, f) {
+  const prefix = (l) => (l === "local" ? "" : `env.${l}.`);
+  const declared = Object.keys(levels).filter((l) => has(levels[l], "exports"));
+  if (declared.length === 0) return;
+  const want = has(levels.local, "exports") ? levels.local.exports : levels[declared[0]].exports;
+  for (const [l, level] of Object.entries(levels)) {
+    if (!has(level, "exports")) {
+      f.add(`${prefix(l)}exports`, "do-exports", `${prefix(l)}exports is missing: every level writes the same exports map (an environment would otherwise inherit it unchecked)`);
+    } else if (canonical(level.exports) !== canonical(want)) {
+      f.add(`${prefix(l)}exports`, "do-exports", `${prefix(l)}exports differs from the top level's: every level writes the same exports map`);
+    }
+    if (has(level, "exports") && has(level, "migrations")) {
+      f.add(`${prefix(l)}migrations`, "do-exports", "exports and migrations can't both declare Durable Objects: use exports alone");
+    }
+  }
+  const bound = new Set();
+  for (const level of Object.values(levels)) {
+    const list = isObject(level.durable_objects) && Array.isArray(level.durable_objects.bindings) ? level.durable_objects.bindings : [];
+    for (const b of list) if (isObject(b) && !has(b, "script_name") && typeof b.class_name === "string") bound.add(b.class_name);
+  }
+  if (isObject(want)) {
+    for (const cls of Object.keys(want)) {
+      if (!bound.has(cls)) f.add(`exports.${cls}`, "do-exports", `${cls} is in exports but no level binds it in durable_objects: declare only this Worker's own bound classes`);
+    }
+  }
+}
+
 function checkLevel(component, env, level, f, refs) {
   const top = env === "local";
   const prefix = top ? "" : `env.${env}.`;
@@ -439,6 +503,7 @@ function checkLevel(component, env, level, f, refs) {
   }
   if (has(level, "observability")) checkObservability(level.observability, `${prefix}observability`, f);
   if (has(level, "migrations")) checkMigrations(level.migrations, `${prefix}migrations`, f);
+  if (has(level, "exports")) checkExportsShape(level.exports, `${prefix}exports`, f);
 
   const bindingNames = new Set();
   for (const [kind, spec] of Object.entries(LIST_KINDS)) {
@@ -491,6 +556,12 @@ export function checkWorker(component, config) {
         names[e] = checkLevel(component, e, envs[e], f, refs);
       }
     }
+  }
+
+  if (isObject(env)) {
+    const levels = { local: config };
+    for (const e of DEPLOYED_ENVIRONMENTS) if (isObject(env[e])) levels[e] = env[e];
+    checkExportsAcrossLevels(levels, f);
   }
 
   // Bindings aren't inherited, so every level declares the same ones.
