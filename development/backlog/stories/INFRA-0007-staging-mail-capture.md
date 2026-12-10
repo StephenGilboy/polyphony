@@ -24,6 +24,8 @@ paths:
   - infra/modules/mail-capture/**
   - infra/modules/email/**
   - development/scripts/tests/infra/unit/mail-capture.test.mjs
+  - development/scripts/infra/lib/mail-preflight.mjs
+  - development/scripts/tests/infra/unit/mail-preflight.test.mjs
   - development/scripts/infra/lib/static-checks.mjs
   - development/scripts/tests/infra/unit/static-checks.test.mjs
   - development/scripts/bootstrap/lib/bootstrap.mjs

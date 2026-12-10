@@ -524,6 +524,7 @@ given_staging_access_placeholders_without_good_access_facts_when_the_guard_runs_
     deploy_vars_with -u POLYPHONY_ACCESS_TEAM_DOMAIN
     deploy_vars_with -u POLYPHONY_ACCESS_AUD
     deploy_vars_with -u POLYPHONY_ACCESS_CI_CLIENT_ID
+    deploy_vars_with -u POLYPHONY_MAIL_CAPTURE_ADDRESS
     expect_refused 'needs staging'"'"'s Access facts (POLYPHONY_ACCESS_TEAM_DOMAIN and POLYPHONY_ACCESS_AUD' "$w" deploy --env staging
     then_ "and production, which asks for none, still deploys without them"
     guard "$w" deploy --env production

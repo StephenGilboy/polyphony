@@ -10,6 +10,7 @@ PR 4 of the five-PR chain under the approved plan: switching the capture store o
 - **FU-532**: the guard refuses every wrangler command for a `NEVER_PRODUCTION` Worker with `--env production`.
 - **Docs**: D-281; the runbook's "Switching it on" (the three pieces, the first-time order with the before-and-after apex `dig`, turning it off); the bootstrap runbook's mail step and `--rotate staging-mail`; `self-hosting.md` row; story acceptance 4 and paths updated; FU-530, FU-531, FU-534, FU-535 filed, FU-532 closed.
 
+- **Pre-flight** (`development/scripts/infra/lib/mail-preflight.mjs`, FU-536): read-only. Checks the apex's MX and SPF are Cloudflare's (FU-135) and staging's deploy token spec has Email Routing Rules Write, lists every gap at once, and keeps the apex's records (`--save`) for the after check (`--before`), where any change on the apex stops the chain. The runbook's first-time order now starts and ends with it; turning it off has no dashboard step.
 ### PR 5: live
 PR 5 of the five-PR chain under the approved plan: the live side, the threat-model row, the runbook. It is green whether or not the infra PR (4) has landed.
 - **`addSecret`** (`development/live/lib/report.mjs`): the redactor now holds a value set that grows, and `redact.add(value)` adds to that same set. `createOutput` exposes it as `addSecret`, so a value added after the output exists is redacted on stdout, stderr, the `::error` lines and the step summary. A value under `MIN_SECRET_CHARS` (the redactor's old minimum, 4) is refused with a throw, never silently kept. `buildContext` passes it to scenarios as `ctx.addSecret`; without a report it throws a `LiveCheckError`.
@@ -93,6 +94,8 @@ The capture store is a new trust boundary that must never exist on production. P
 - `deploy.test.sh`: staging state without a well-formed `mail_capture_address` stops the deploy after the apply, naming the output and not the value. `workers.test.mjs`: mail-capture deploys to staging, production skips it as staging-only, and it is no longer held.
 - Full gate run locally before pushing; suites under `unshare -rn`, as CI runs them.
 
+- `mail-preflight.test.mjs` (9): a ready apex passes; every gap is listed in one run; SPF counts; a host outside the apex is refused; a changed MX after the bootstrap fails with "stop"; a run with a gap writes no snapshot; bad arguments exit 2 without reading DNS.
+- The deploy suite's stub now lists `mail-capture` among staging's Workers (deployed after Cadence) with a capture address on the stub's staging host; the environments suite's "no Access facts" case also unsets the capture address.
 ### PR 5: live
 - `development/scripts/tests/live/unit/mail-capture.test.mjs` (OPS-0003's fake, which now has a capture store behind staging's Access):
   - The honest world passes every scenario. Held, they report "none deployed" and send nothing.
@@ -203,6 +206,7 @@ Touches `requirements/` (D-280): needs Stephen's merge. Should merge after OVT-0
 ### PR 4: infra
 FU-530 (FER-0003's side), FU-531 (the rule on the second staging run), FU-534 (root `tofu test` never runs), FU-535 (confirm the routing DNS answer's shape at the first real run). FU-532 closed.
 
+FU-536 done (from PR 5's review).
 ### PR 5: live
 FU-533 (confirm Cloudflare's real `Authentication-Results` is accepted at the first real capture; PR 2 review note 4).
 
