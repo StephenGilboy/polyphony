@@ -60,3 +60,14 @@ Non-blocking: no unit test names the agents' id in "another application admits o
 1. The suites step now calls `loopback_up` (`development/scripts/check.sh`, added to the story's paths), as the edge-test step already does: CI's suites jobs run in a fresh `unshare -rn`, where loopback is down and node's `CONNECT` never reached the stand-in proxy. The scenario is unchanged in what it asserts; it now fails plainly, showing the run's output, when the recorder never listened or recorded nothing. Verified: with loopback down the scenario fails with that message (and the unit checks flake, as the reviewer saw); through the suites step under `unshare -rn` all 12 pass, and every suites part passes under `unshare -rn`.
 - Non-blocking: `access.test.mjs` now has another application admitting the agents' token by id, and the finding must name `polyphony-agent-staging`.
 - Local suites now run under `unshare -rn`, as CI does.
+
+### Round 2: APPROVE (2026-12-10)
+
+Reviewed `24f80c3` against round 1. The blocker is fixed.
+
+- **Loopback in CI's namespace.** `step_suites` now calls the existing `loopback_up` (3 lines in `development/scripts/check.sh`, added to the story's `paths:`), as `step_edge_test` already did. That helper only sets `IFF_UP` on `lo` inside the namespace `unshare -rn` made: no interface, route or DNS is added, so the suites stay offline with loopback only. Reproduced here: `unshare -rn bash live.test.sh` still fails the proxy scenario with loopback down (now with the plain "recorded nothing (is loopback up?)" message), passes 12/12 once loopback is up, and `GATE_SUITES_PART=1/6 unshare -rn check.sh --only suites` (the part that holds `live/live.test.sh`, the job that failed) prints "loopback was down ...; brought it up" and passes 15/15 units.
+- **No assertion weakened.** `live.test.sh` only adds two earlier, plainer failures (recorder never listened; nothing recorded); every CONNECT and pair check is unchanged.
+- **New `access.test.mjs` case.** Another application including the agents' token by id must produce one finding naming `polyphony-agent-staging`. Mutation: dropping `agent` from `names.tokens` in `access-assert.mjs` fails 3 tests, including this one. Access unit tests pass, with 31 tests across their files. Backlog lint passes.
+- **CI on `24f80c3`.** gate, check and suites (1) to (6) are all completed/success.
+
+Non-blocking: the diff is about 780 additions, past the 400-line budget (as in round 1).
