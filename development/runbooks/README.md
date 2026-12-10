@@ -46,5 +46,6 @@ Rotate before you clean: a leaked value is replaced first, and history is never 
 - [Deploying](deploy.md): the pipeline, approving production, a refused promotion.
 - [Staging behind Access](staging-access.md): reading, rotating and renewing the Access service tokens, and a leaked one.
 - [Alerts](alerts.md): what each alert means, its first three checks, and how to change where alerts go or the spend threshold.
+- [The merge lane](merge-lane.md): how a PR gets in line to merge, running the lane, and a red `main`.
 
 Later stories add their own: Lockdown (FER-0009), claim key rotation (OPS-0001), secret rotation (OPS-0007), restore (OPS-0005) and the Motif switch (CAD-0008). Each is linked from the incident pages that need it, marked planned until it exists.

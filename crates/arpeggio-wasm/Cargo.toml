@@ -1,0 +1,34 @@
+[package]
+name = "arpeggio-wasm"
+version = "0.1.0"
+description = "Arpeggio for Workers: arpeggio-core's rules in one WASM build, so no Ranking rule is written in TypeScript (D-24, D-73)."
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+# An rlib only until its edge package, edge/packages/arpeggio, exists (PR 3
+# of ARP-0002): the affected-only gate (PLAT-0010) refuses a cdylib with no
+# [package.metadata.polyphony] edge-package, and an edge-package that names
+# a directory that isn't there yet. PR 3 adds "cdylib" and both lines.
+[lib]
+crate-type = ["rlib"]
+
+[dependencies]
+arpeggio-core = { path = "../arpeggio-core" }
+base64 = { workspace = true, features = ["alloc"] }
+# Only the Subject, OwnerSubject and ScopeSet parsers; never the edge feature
+# (FU-111; the gate's edge-wasm step refuses any crate but counterpoint-wasm
+# turning it on).
+counterpoint = { path = "../counterpoint" }
+schemars = { workspace = true, features = ["std", "derive"] }
+serde = { workspace = true, features = ["std", "derive"] }
+serde_json = { workspace = true, features = ["std"] }
+sha2 = { workspace = true }
+wasm-bindgen = { workspace = true, features = ["std"] }
+
+[dev-dependencies]
+proptest = { workspace = true }
+
+[lints]
+workspace = true
