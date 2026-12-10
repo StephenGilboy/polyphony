@@ -8,11 +8,12 @@
 // Motif registry's tests (CAD-0006) get a synthetic Health policy from
 // test/registry/fixtures.ts, never from wrangler.jsonc. A Node
 // project runs the production bundle and Wrangler's own reading of the
-// config.
+// config. Outbound fetches go to the testkit's stand-in for Access's certs
+// endpoint, so the real fetchTeamCerts runs in workerd (FU-561).
 import { mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { cloudflareTest } from "@cloudflare/vitest-plugin";
-import { TEST_ACCESS_AUD, TEST_ACCESS_TEAM } from "@polyphony/testkit/access";
+import { TEST_ACCESS_AUD, TEST_ACCESS_TEAM, accessCertsOutbound } from "@polyphony/testkit/access";
 import { TEST_AUTHORIZATION_SERVER, TEST_ISSUER, TEST_KEY } from "@polyphony/testkit/claims";
 import { defineConfig } from "vitest/config";
 import { dryRunBundle } from "../../../development/scripts/edge/bundle.mjs";
@@ -81,7 +82,7 @@ function workers(name: string, environment: "staging" | "production" | undefined
     TEST_INSPECTING: { name: "test-motifs", entrypoint: "InspectingMotif" },
   };
   return {
-    plugins: [cloudflareTest({ wrangler, miniflare: { bindings, serviceBindings, workers: auxiliaries(env) } })],
+    plugins: [cloudflareTest({ wrangler, miniflare: { bindings, serviceBindings, workers: auxiliaries(env), outboundService: accessCertsOutbound } })],
     // CI runs every package's tests at once, so the first test in each workerd
     // project pays the runtime's cold start: 5.03 s for production's only test
     // against Vitest's 5 s default (FU-454). 20 s still shows a real hang.

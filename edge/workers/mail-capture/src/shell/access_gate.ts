@@ -13,8 +13,11 @@ import type { ReaderConfig } from "../domain/reader.ts";
 export type FetchCerts = (teamDomain: string) => Promise<string>;
 
 export const fetchTeamCerts: FetchCerts = async (teamDomain) => {
-  const r = await fetch(`${teamDomain}/cdn-cgi/access/certs`, { redirect: "error" });
-  if (!r.ok) throw new Error(`certs answered ${r.status}`);
+  // "manual", not "error": workerd refuses "error" without the
+  // fetch_redirect_error compatibility flag (FU-561). A redirect comes back
+  // as its own 3xx and is refused here, never followed.
+  const r = await fetch(`${teamDomain}/cdn-cgi/access/certs`, { redirect: "manual" });
+  if (r.status !== 200) throw new Error(`certs answered ${r.status}`);
   return r.text();
 };
 
