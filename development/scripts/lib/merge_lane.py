@@ -8,7 +8,8 @@ merge-lane.sh gathered with gh and git, and prints one answer:
   merge_lane.py queue PRS.json DIR   one line per labelled PR: VERDICT NUMBER
       DIR/<n>.files    the PR's changed files, NUL-separated (git -z, its head)
       DIR/<n>.subjects its commits' subjects since main, one per line
-  merge_lane.py stale TAG.json NOW   exit 0 if the lock is stale
+  merge_lane.py lock-issue ISSUES.json  the lock issue's number; exit 1 if none
+  merge_lane.py lock TIMELINE.json NOW  the lock: free -, held RUN, stale RUN
   merge_lane.py main-red CHECKS.json exit 0 if main's `check` failed
   merge_lane.py refusal OUTPUT_FILE  exit 0 if review-and-merge.sh's output is
                                      a rule refusal (block), 1 if brief (retry)
@@ -122,28 +123,62 @@ def queue(
     return out
 
 
-def lock_is_stale(tag: dict, now: float) -> bool:
-    """True when the lock's tag is older than STALE_AFTER_SECONDS, by its
-    tagger date or else the time the lane wrote in its message. A lock we
-    can't date is treated as live."""
-    stamps = []
+LOCK_TITLE, LOCK_LABEL = "merge-lane lock", "merge-lane-locked"
+CLAIM = re.compile(r"^merge-lane lock taken by run (?P<run>[0-9a-f]{16}) at (?P<at>\S+)$")
+
+
+def _when(stamp: object) -> float | None:
     try:
-        stamps.append(tag["tagger"]["date"])
-    except (KeyError, TypeError):
-        pass
-    m = re.search(r"since (\S+)", str(tag.get("message", "")) if isinstance(tag, dict) else "")
-    if m:
-        stamps.append(m.group(1))
-    when = None
-    for st in stamps:
-        try:
-            when = datetime.fromisoformat(str(st).replace("Z", "+00:00"))
-            break
-        except ValueError:
+        when = datetime.fromisoformat(str(stamp).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return None if when.tzinfo is None else when.astimezone(timezone.utc).timestamp()
+
+
+def lock_issue(issues: list) -> int | None:
+    """The lock issue (FU-604): the lowest-numbered open issue titled
+    LOCK_TITLE, so lanes that each made one on the first run agree."""
+    found = [
+        i["number"]
+        for i in issues
+        if isinstance(i, dict) and i.get("title") == LOCK_TITLE and "pull_request" not in i
+        and i.get("state", "open") == "open" and isinstance(i.get("number"), int)
+    ]
+    return min(found) if found else None
+
+
+def lock_state(timeline: list, now: float) -> tuple[str, str]:
+    """Who holds the lock, from the lock issue's timeline (FU-604, D-314).
+
+    A lane adds the label, then posts a claim comment with its run id, then
+    reads the timeline. The lock is held while the label is on; its owner is
+    the first claim after the label went on (the first `labeled` event after
+    the last `unlabeled` one). Comments are ordered as GitHub made them and
+    each lane reads after its own claim, so racing lanes agree on one owner.
+    Returns ("free", ""), ("held", RUN) or ("stale", RUN); RUN is "" when no
+    claim came (a lane that died between the two steps). Stale is older than
+    STALE_AFTER_SECONDS by GitHub's time on the claim, or on the label when
+    there is no claim; a lock that can't be dated is held."""
+    on_at: object = None
+    run, at = "", None
+    for item in timeline:
+        if not isinstance(item, dict):
             continue
-    if when is None or when.tzinfo is None:
-        return False
-    return now - when.astimezone(timezone.utc).timestamp() > STALE_AFTER_SECONDS
+        ev = item.get("event")
+        if ev in ("labeled", "unlabeled") and isinstance(item.get("label"), dict) and item["label"].get("name") == LOCK_LABEL:
+            if ev == "unlabeled":
+                on_at, run, at = None, "", None
+            elif on_at is None:
+                on_at = item.get("created_at")
+        elif ev == "commented" and on_at is not None and not run:
+            m = CLAIM.match(str(item.get("body", "")).strip())
+            if m and _when(m.group("at")) is not None:
+                run, at = m.group("run"), item.get("created_at")
+    if on_at is None:
+        return ("free", "")
+    when = _when(at if run else on_at)
+    stale = when is not None and now - when > STALE_AFTER_SECONDS
+    return ("stale" if stale else "held", run)
 
 
 def main_is_red(checks: list[dict]) -> bool:
@@ -245,8 +280,16 @@ def main(argv: list[str]) -> int:
             if READY in p.labels:
                 print(p.number)
         return 0
-    if cmd == "stale" and len(args) == 2:
-        return 0 if lock_is_stale(json.loads(Path(args[0]).read_text()), float(args[1])) else 1
+    if cmd == "lock-issue" and len(args) == 1:
+        n = lock_issue(_concat_json(Path(args[0]).read_text()))
+        if n is None:
+            return 1
+        print(n)
+        return 0
+    if cmd == "lock" and len(args) == 2:
+        state, run = lock_state(_concat_json(Path(args[0]).read_text()), float(args[1]))
+        print(state, run or "-")
+        return 0
     if cmd == "main-red" and len(args) == 1:
         try:
             runs = [r for page in _concat_json(Path(args[0]).read_text()) for r in page["check_runs"]]

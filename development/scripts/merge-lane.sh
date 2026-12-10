@@ -5,11 +5,12 @@
 # Usage: merge-lane.sh [--repo OWNER/NAME] [--dry-run] [--break-stale-lock]
 #
 # Stops first if main's check is red (exit 4: fix main, runbook). Holds the
-# tag merge-lane-lock while it runs; exit 3 if another lane holds it
-# (--break-stale-lock takes one older than 30 minutes). Owner paths get
-# needs-owner, never a merge (D-313). Conflicts, drafts, stale stacks and rule
-# refusals lose merge-ready, get merge-blocked and one comment; brief GitHub
-# errors keep the label for the next run. --dry-run prints the queue only.
+# label merge-lane-locked on the issue "merge-lane lock" while it runs; exit
+# 3 if another lane holds it (--break-stale-lock takes one older than 30
+# minutes). Owner paths get needs-owner, never a merge (D-313). Conflicts,
+# drafts, stale stacks and rule refusals lose merge-ready, get merge-blocked
+# and one comment; brief GitHub errors keep the label for the next run.
+# --dry-run prints the queue only.
 # Exit 0 run finished, 1 error, 3 lock held, 4 main red. Steward's side
 # (red main, reverts): development/runbooks/merge-lane.md.
 set -euo pipefail
@@ -19,7 +20,7 @@ PY=(python3 -I)
 LANE=("${PY[@]}" "$SCRIPTS/lib/merge_lane.py")
 
 die() { echo "merge lane: $*" >&2; exit 1; }
-usage() { sed -n '2,14p' "${BASH_SOURCE[0]}" >&2; exit 2; }
+usage() { sed -n '2,15p' "${BASH_SOURCE[0]}" >&2; exit 2; }
 
 # Merging is a person's act (D-312); a workflow must never run this.
 if [[ -n "${CI:-}" || -n "${GITHUB_ACTIONS:-}" ]]; then
@@ -45,7 +46,8 @@ fi
 [[ "$repo" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || die "cannot tell the repository; pass --repo OWNER/NAME"
 
 work="$(mktemp -d)"
-my_tag="" started=0
+LOCK_LABEL=merge-lane-locked
+lock_issue="" mine=0 started=0 lock_st="" lock_run=""
 merged=() blocked=() owner=() waiting=() retry=() by_hand=()
 summary() {
     echo "merge lane: merged ${merged[*]:-none}; blocked ${blocked[*]:-none}; needs owner ${owner[*]:-none}; waiting ${waiting[*]:-none}; retry ${retry[*]:-none}; by hand ${by_hand[*]:-none}"
@@ -57,12 +59,20 @@ v = json.load(sys.stdin)
 for k in sys.argv[1].split("."):
     v = v[k]
 print(v)' "$1"; }
-lock_points_at() { [[ "$(gh api "repos/$repo/git/ref/tags/merge-lane-lock" 2>/dev/null | jget object.sha 2>/dev/null)" == "$1" ]]; }
+# lock_read: the lock's state and owner from the lock issue's timeline
+# (FU-604; merge_lane.py lock_state says how a holder is told apart).
+lock_read() {
+    local line
+    gh api --paginate "repos/$repo/issues/$lock_issue/timeline?per_page=100" >"$work/timeline.json" 2>"$work/err" || return 1
+    line="$("${LANE[@]}" lock "$work/timeline.json" "$(date +%s)")" || return 1
+    lock_st="${line%% *}" lock_run="${line#* }"
+}
+lock_is_ours() { lock_read && [[ "$lock_st" != free && "$lock_run" == "$run_id" ]]; }
 cleanup() {
     # Remove the lock only while it is still ours (a stale-lock breaker may own it now).
-    if [[ -n "$my_tag" ]] && lock_points_at "$my_tag"; then
-        gh api -X DELETE "repos/$repo/git/refs/tags/merge-lane-lock" >/dev/null 2>&1 ||
-            echo "merge lane: could not remove the lock tag merge-lane-lock; delete it before the next run" >&2
+    if ((mine)) && lock_is_ours; then
+        gh api -X DELETE "repos/$repo/issues/$lock_issue/labels/$LOCK_LABEL" >/dev/null 2>&1 ||
+            echo "merge lane: could not remove the label $LOCK_LABEL from issue #$lock_issue; remove it before the next run" >&2
     fi
     ((started == 0)) || summary
     git for-each-ref --format='%(refname)' refs/merge-lane/ | while read -r r; do git update-ref -d "$r"; done 2>/dev/null || true
@@ -87,30 +97,45 @@ if ((red == 0)); then
 fi
 
 # ------------------------------------------------------------------- the lock
-take_lock() {
-    local tag
-    tag="$(gh api -X POST "repos/$repo/git/tags" \
-        --input "$(body tag "{\"tag\":\"merge-lane-lock\",\"message\":\"merge lane running since $(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"object\":\"$main_sha\",\"type\":\"commit\"}")" 2>"$work/err" | jget sha)" ||
-        die "cannot make the lock tag: $(cat "$work/err")"
-    if gh api -X POST "repos/$repo/git/refs" --input "$(body ref "{\"ref\":\"refs/tags/merge-lane-lock\",\"sha\":\"$tag\"}")" >/dev/null 2>"$work/err"; then
-        my_tag="$tag"
-        return 0
-    fi
-    grep -q 'HTTP 422' "$work/err" || die "cannot take the lock: $(cat "$work/err")"
-    return 1
+# The lock (FU-604, D-314) uses only the issues API: the steward's proxy
+# refuses git data writes. A lane adds the label, posts a claim with its run
+# id, then reads the timeline: the first claim since the label went on owns
+# the lock, so a lane that lost a race leaves the winner's label alone.
+find_lock_issue() {
+    local made
+    gh api --paginate "repos/$repo/issues?state=open&per_page=100" >"$work/issues.json" 2>"$work/err" ||
+        die "cannot list issues for the lock: $(cat "$work/err")"
+    lock_issue="$("${LANE[@]}" lock-issue "$work/issues.json")" && return 0
+    made="$(gh api -X POST "repos/$repo/issues" --input "$(body issue '{"title":"merge-lane lock","body":"The merge lane'"'"'s lock (development/runbooks/merge-lane.md). Keep this issue open. The label merge-lane-locked is on while a lane runs."}')" 2>"$work/err" | jget number)" ||
+        die "cannot make the lock issue: $(cat "$work/err")"
+    # Two first runs may each make one: every lane takes the lowest.
+    gh api --paginate "repos/$repo/issues?state=open&per_page=100" >"$work/issues.json" 2>/dev/null &&
+        lock_issue="$("${LANE[@]}" lock-issue "$work/issues.json")" || lock_issue="$made"
 }
-if ((!dry)) && ! take_lock; then
-    taken=0
-    if ((break_stale)) &&
-        stale_tag="$(gh api "repos/$repo/git/ref/tags/merge-lane-lock" 2>/dev/null | jget object.sha)" &&
-        gh api "repos/$repo/git/tags/$stale_tag" >"$work/lock.json" 2>/dev/null &&
-        "${LANE[@]}" stale "$work/lock.json" "$(date +%s)" &&
-        lock_points_at "$stale_tag"; then
-        gh api -X DELETE "repos/$repo/git/refs/tags/merge-lane-lock" >/dev/null 2>&1 || true
-        echo "merge lane: took over a stale lock" >&2
-        take_lock && taken=1
+take_lock() {
+    lock_read || die "cannot read the lock: $(cat "$work/err")"
+    [[ "$lock_st" == free ]] || return 1
+    gh api -X POST "repos/$repo/issues/$lock_issue/labels" --input "$(body lock "{\"labels\":[\"$LOCK_LABEL\"]}")" >/dev/null 2>"$work/err" ||
+        die "cannot take the lock: $(cat "$work/err")"
+    gh api -X POST "repos/$repo/issues/$lock_issue/comments" \
+        --input "$(body claim "{\"body\":\"merge-lane lock taken by run $run_id at $(date -u +%Y-%m-%dT%H:%M:%SZ)\"}")" >/dev/null 2>"$work/err" ||
+        die "cannot claim the lock: $(cat "$work/err")"
+    lock_read || die "cannot read the lock: $(cat "$work/err")"
+    [[ "$lock_run" == "$run_id" ]] || return 1 # another lane claimed first: its lock
+    mine=1
+}
+if ((!dry)); then
+    run_id="$("${PY[@]}" -c 'import secrets; print(secrets.token_hex(8))')"
+    find_lock_issue
+    if ! take_lock; then
+        taken=0
+        if ((break_stale)) && [[ "$lock_st" == stale ]]; then
+            gh api -X DELETE "repos/$repo/issues/$lock_issue/labels/$LOCK_LABEL" >/dev/null 2>&1 || true
+            echo "merge lane: took over a stale lock" >&2
+            take_lock && taken=1
+        fi
+        ((taken)) || { echo "merge lane: another lane holds the lock (label $LOCK_LABEL on issue #$lock_issue); stopping" >&2; exit 3; }
     fi
-    ((taken)) || { echo "merge lane: another lane holds the lock (tag merge-lane-lock); stopping" >&2; exit 3; }
 fi
 t0="$(date +%s)"
 
@@ -167,8 +192,8 @@ while read -r verdict n; do
         *) die "unknown verdict $verdict for #$n" ;;
     esac
     # Before each merge: still our lock, and well inside the stale age (D-314).
-    if ! lock_points_at "$my_tag"; then
-        my_tag=""
+    if ! lock_is_ours; then
+        mine=0
         die "the lock is no longer ours; stopping before PR #$n"
     fi
     if (($(date +%s) - t0 > 20 * 60)); then retry+=("#$n"); continue; fi
