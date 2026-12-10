@@ -1164,3 +1164,34 @@ Tonic's Profile versions, current pointer and pointer history live in one KV nam
 - Every answer carries `X-Content-Type-Options: nosniff`. The metadata is `Cache-Control: public, max-age=300`; every other answer is `no-store`.
 *Why:* an MCP client given only the MCP URL must be able to find where to get a token (the MCP authorization spec, RFC 9728, RFC 6750 §3). A browser-based MCP client must be able to read the metadata, but nothing about `/mcp` should invite browser calls. One refusal for every bad token keeps CAD-0002's no-oracle rule. The headers close FU-462.
 *Alternatives:* serving the metadata at the root `/.well-known/oauth-protected-resource` (the MCP spec prefers the path-suffixed URL, and one resource lives here); a CORS allowlist of client origins (the metadata is public and holds nothing secret); a `resource_name` hard-coded in Cadence (Owner-facing text belongs in config); telling a malformed header apart from a refused token (an oracle with no benefit to an honest client).
+
+### D-310 One merge lane [PROPOSED 2026-12-10; written by PLAT-0012; amends AGENTS.md's Orchestrator merge step; Stephen said go on the trial]
+- Story PRs reach `main` through the merge lane, `development/scripts/merge-lane.sh`. A session whose review returns APPROVE labels the PR `merge-ready` and does not merge it. The steward (the session that runs the lane; for the trial, the thread that plans and reviews) merges labelled PRs one at a time, oldest first, each through `review-and-merge.sh`, so D-43 and every refusal stay as they are.
+- A stacked PR waits until its base has merged and GitHub has moved it onto `main`. A PR the lane can't merge loses `merge-ready`, gets `merge-blocked` and one comment, and goes back to its own thread.
+- Stephen can still merge anything in the GitHub UI.
+*Why:* merges came in bursts from several threads (eight in five minutes on Dec 10), stacked PRs relied on someone remembering the order, and nobody owned a red `main`. One lane gives each of those one owner, and PLAT-0011's numbering at merge needs merges to happen one at a time.
+*Alternatives:* GitHub's merge queue (needs an organisation-owned repo); every thread merging its own PRs (today's bursts and no owner).
+
+### D-311 Merge first, then verify [PROPOSED 2026-12-10; written by PLAT-0012]
+- The lane does not test labelled PRs together before merging. It merges each PR whose own `check` is green, and the steward watches `main` afterwards: re-run failed jobs once, then find the first bad merge and revert it by PR (runbook `development/runbooks/merge-lane.md`).
+- Testing batches before merging (bors style: the labelled PRs on a temporary branch from `main`, the full gate once in the steward's session, then merged in the same order) is added when `main` goes red from two PRs clashing twice within two weeks, or when merges pass about thirty a day.
+*Why:* from Dec 7 to Dec 10, `main` was red three times in 81 merges, all flakes and none from PRs clashing. Batch testing costs a full gate per batch and bisecting on failure, for a problem not yet seen.
+*Alternatives:* batch testing now (cost without an observed benefit); requiring branches to be up to date (dropped on Dec 10: about a fifth of PR check minutes, and merges in series).
+
+### D-312 The lane is a script an agent runs; no workflow merges [PROPOSED 2026-12-10; written by PLAT-0012; applies D-43, D-172]
+- `merge-lane.sh` does the routine work: lock, labels, order, conflict check, `review-and-merge.sh`, comments. An agent session runs it and handles what needs judgement: telling a PR's thread about a block, and a red `main`.
+- The lane refuses to run in CI, as `review-and-merge.sh` does. No GitHub Actions workflow merges.
+*Why:* merging is a person's act here, and a workflow that merges would need a write token in CI. The script keeps the routine part deterministic and cheap; the agent is there only for the parts that need reading.
+*Alternatives:* an Actions workflow on label events (write token in CI, and it could not run `review-and-merge.sh`); an agent doing every step by hand (slower and less predictable).
+
+### D-313 A label is never the Owner's approval [PROPOSED 2026-12-10; written by PLAT-0012; applies D-20, D-172]
+- The lane never merges a PR that changes `requirements/`, `.github/`, `infra/`, a Worker's `wrangler.jsonc`, the route table the deploy imports, the deploy, bootstrap, repo-settings, infra or environments scripts, what the deploy's setup installs or sources, or the gate's entry point (`check.sh`) and the merge tooling's own files, whatever its labels (`OWNER_PATHS` in `development/scripts/lib/merge_lane.py`, each with its reason). It labels such a PR `needs-owner` and comments; Stephen merges it in the GitHub UI. Stephen can widen the list, up to all of `development/scripts/` as in CODEOWNERS; it stops short of that so most platform PRs don't wait for him.
+- The files are read with git from the head the lane fetched, and the merge is pinned to that head (`review-and-merge.sh --expect-head`), so a push after the lane looked can't slip an owner path in.
+*Why:* agents act with Stephen's own token (D-172), so a label added "by" him can't show that he added it.
+*Alternatives:* a label Stephen adds as his approval (indistinguishable from an agent's); a separate bot account for agents (declined for now on Dec 9).
+
+### D-314 One lane at a time [PROPOSED 2026-12-10; written by PLAT-0012]
+- The lane holds the annotated tag `merge-lane-lock` while it runs, made with a single create that GitHub refuses if the tag exists. A second lane stops at once. The lane removes the lock when it ends, only while it still points at its own tag, and checks the same before every merge: a lane that lost its lock stops. It starts no merge after twenty minutes, so a live lane never looks stale.
+- A lock older than half an hour (by its tag's date, or the time in its message) can be taken with `--break-stale-lock`. **Accepted risk:** two lanes breaking the same stale lock at the same moment could both start; the per-merge check stops the one that lost, after at most one merge, and every merge is still pinned to its head.
+*Why:* two lanes at once would bring back the bursts and could merge a stacked PR out of order.
+*Alternatives:* a lock in an issue or a comment (not atomic); a lock on one machine (lanes run in different cloud sessions).
