@@ -46,6 +46,87 @@ export function tokenSpecs() {
   };
 }
 
+// INFRA-0007 (Dec 10 decision): staging's Email Routing DNS and Email Sending
+// subdomain are made here once, with the Owner's token, through a one-off
+// token deleted again in the same run. CI's tokens never get these
+// permissions: Zone Settings Write on the shared zone would reach production.
+export const EMAIL_SETUP_TOKEN = "polyphony-bootstrap-email-staging";
+const STAGING_MAIL_HOST = "POLYPHONY_STAGING_MAIL_HOST";
+const STAGING_MAIL = "staging-mail";
+const DNS_NAME = /^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]([a-z0-9-]*[a-z0-9])?$/;
+
+/** The one-off token: zone settings (routing DNS) and Email Sending, on the zone, for a day. */
+export function emailSetupTokenSpec() {
+  return { permissions: [{ name: "Zone Settings Write", scope: "zone" }, { name: "Email Sending Write", scope: "zone" }], expiresInDays: 1 };
+}
+
+/**
+ * Staging's host for the mail set-up: the config's, else the staging
+ * environment's variable, else undefined (nothing to set up yet). A host that
+ * isn't a plain lower-case DNS name refuses (pre-flight, before any write).
+ */
+async function stagingMailHost(gh, inputs) {
+  const typed = inputs.config?.variables?.staging?.POLYPHONY_STAGING_HOST;
+  const host = typed !== undefined && typed !== "" ? typed : await varOf(gh, "staging", "POLYPHONY_STAGING_HOST");
+  if (host === undefined || host === "") return undefined;
+  if (typeof host !== "string" || !DNS_NAME.test(host)) throw new Error("config: POLYPHONY_STAGING_HOST is not a lower-case DNS name (no scheme, port, path or trailing dot)");
+  return host;
+}
+
+/**
+ * Enables Email Routing's DNS and the Email Sending subdomain on staging's
+ * host, each only if missing. Skipped when the staging environment's
+ * POLYPHONY_STAGING_MAIL_HOST already names the host (--rotate staging-mail
+ * checks again). Refuses when Email Routing is off on the apex: onboarding
+ * the apex changes the Owner's real mail and is his (FU-135). The one-off
+ * token is deleted on every path. Runs before any GitHub write; returns
+ * { changed, record }: the host to record once staging exists, or undefined.
+ */
+export async function runStagingMail({ gh, cf, log, host, rotate = [] }) {
+  if (host === undefined) {
+    log("staging mail: no POLYPHONY_STAGING_HOST yet; skipped (INFRA-0007)");
+    return { changed: 0, record: undefined };
+  }
+  if ((await varOf(gh, "staging", STAGING_MAIL_HOST)) === host && !rotate.includes(STAGING_MAIL)) {
+    log("staging mail: already set up for staging's host; kept (--rotate staging-mail checks it again)");
+    return { changed: 0, record: undefined };
+  }
+  const spec = emailSetupTokenSpec();
+  // A token left by a run that died before its delete: replaced, never reused.
+  const left = await cf.findToken(EMAIL_SETUP_TOKEN);
+  if (left) await cf.deleteToken(left.id);
+  const made = await cf.createToken({ name: EMAIL_SETUP_TOKEN, permissions: spec.permissions, expiresInDays: spec.expiresInDays });
+  let changed = 0;
+  let failure;
+  try {
+    const mail = cf.withToken(made.value);
+    if (!(await mail.emailRoutingEnabled())) {
+      throw new Error("staging mail: Email Routing is not on for the zone's apex; turn it on in the dashboard first (the email-domain onboarding, FU-135), then run the bootstrap again. Nothing else was changed");
+    }
+    if (!(await mail.routingDnsReady(host))) {
+      await mail.enableRoutingDns(host);
+      changed++;
+    }
+    if (!(await mail.sendingSubdomains()).some((d) => d?.name === host)) {
+      await mail.addSendingSubdomain(host);
+      changed++;
+    }
+  } catch (e) {
+    failure = e;
+    throw e;
+  } finally {
+    try {
+      await cf.deleteToken(made.id);
+    } catch (e) {
+      // Never hide the failure that brought us here; the next run deletes a leftover token first.
+      if (failure === undefined) throw e;
+      log(`staging mail: couldn't delete the one-off token ${EMAIL_SETUP_TOKEN} (it expires within a day); the next run deletes it`);
+    }
+  }
+  log(`staging mail: Email Routing DNS and the Email Sending subdomain are on for staging's host (${changed} enabled now); the one-off token is deleted`);
+  return { changed, record: host };
+}
+
 /** D-172: the agent account and its token, checked before prevent self-review goes on. */
 export function agentFindings({ role, reviewerOn = [], tokenReadsSecrets, tokenIsAdmin = false, tokenWritesDeployments = false }) {
   const out = [];
@@ -489,8 +570,12 @@ export async function runBootstrap({ gh, cf, state, show, derive, confirm, rando
   const tc = tonicConfigFindings(inputs.config, rotate);
   if (tc.length) throw new Error(`config: ${tc.join("; ")}`);
   for (const n of sc.notes) log(n);
+  const mailHost = await stagingMailHost(gh, inputs);
   const driftState = await gh.workflowState("drift.yml");
   if (driftState !== "active") throw new Error(`drift.yml is ${driftState}; enable it first (D-172: a disabled drift check can't report itself)`);
+  // Staging's mail (INFRA-0007), before any GitHub write: its apex check refuses first.
+  const mail = await runStagingMail({ gh, cf, log, host: mailHost, rotate });
+  changed += mail.changed;
   // Plan, derive and compare every environment's pepper before any write.
   const peppers = await prepareSubjectPeppers({ gh, derive, confirm, inputs, rotate, ...(randomPepper ? { randomPepper } : {}) });
 
@@ -570,6 +655,12 @@ export async function runBootstrap({ gh, cf, state, show, derive, confirm, rando
       await gh.setVariable(env === "repo" ? null : env, n, v);
       changed++;
     }
+  }
+
+  // The host staging's mail was set up for, now that staging exists (INFRA-0007).
+  if (mail.record !== undefined) {
+    await gh.setVariable("staging", STAGING_MAIL_HOST, mail.record);
+    changed++;
   }
 
   // Each deployed environment's Subject pepper, Owner email and Owner SubjectId (D-206).
@@ -730,7 +821,30 @@ export function realCf({ token, accountId, zoneId, fetch = globalThis.fetch }) {
   let groups;
   const permissionGroups = async () => (groups ??= await call("GET", "/user/tokens/permission_groups"));
   const resources = (scope) => (scope === "zone" ? { [`com.cloudflare.api.account.zone.${zoneId}`]: "*" } : { [`com.cloudflare.api.account.${accountId}`]: "*" });
+  // INFRA-0007: the zone's mail calls, with another token (the one-off one).
+  const withToken = (value) => {
+    const other = realCf({ token: value, accountId, zoneId, fetch });
+    return other.mail;
+  };
+  const z = `/zones/${zoneId}/email`;
+  const mail = {
+    emailRoutingEnabled: async () => (await call("GET", `${z}/routing`))?.enabled === true,
+    // Ready when Cloudflare lists the subdomain's records and none is missing.
+    routingDnsReady: async (name) => {
+      const r = await call("GET", `${z}/routing/dns?subdomain=${encodeURIComponent(name)}`);
+      return r !== null && typeof r === "object" && !Array.isArray(r) && Array.isArray(r.errors) && r.errors.length === 0 && Array.isArray(r.record) && r.record.length > 0;
+    },
+    enableRoutingDns: async (name) => call("POST", `${z}/routing/dns`, { name }),
+    sendingSubdomains: async () => {
+      const r = await call("GET", `${z}/sending/subdomains`);
+      return Array.isArray(r) ? r : [];
+    },
+    addSendingSubdomain: async (name) => call("POST", `${z}/sending/subdomains`, { name }),
+  };
   return {
+    mail,
+    withToken,
+    deleteToken: async (id) => call("DELETE", `/user/tokens/${id}`),
     permissionGroups,
     getBucket: async (name) => call("GET", `/accounts/${accountId}/r2/buckets/${name}`),
     createBucket: async (name) => call("POST", `/accounts/${accountId}/r2/buckets`, { name }),
@@ -766,6 +880,7 @@ export function realCf({ token, accountId, zoneId, fetch = globalThis.fetch }) {
 function dryRun() {
   const lines = [
     "check drift.yml is enabled (D-172)",
+    `with POLYPHONY_STAGING_HOST known: once, through a one-off token (${emailSetupTokenSpec().permissions.map((p) => p.name).join(", ")}; deleted in the same run), enable Email Routing DNS and the Email Sending subdomain on staging's host, refusing if Email Routing is off on the apex (FU-135); record the host as staging's ${STAGING_MAIL_HOST} (INFRA-0007)`,
     "check the agent account: invite it with write, accept with the agent token, and confirm it is no reviewer and its token can't read secrets, write deployments or administer the repo",
     "apply development/scripts/repo-settings/settings.json (prevent self-review on only once the agent checks pass)",
     ...plannedSteps(),

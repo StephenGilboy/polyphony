@@ -350,6 +350,31 @@ importers:
         specifier: 4.171.0
         version: 4.171.0(@types/node@26.6.11)(vitest@5.1.2(@types/node@26.6.11)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)))
 
+  workers/mail-capture:
+    dependencies:
+      '@polyphony/counterpoint':
+        specifier: workspace:*
+        version: link:../../packages/counterpoint
+      postal-mime:
+        specifier: 4.2.1
+        version: 4.2.1
+    devDependencies:
+      '@cloudflare/vitest-plugin':
+        specifier: 1.10.3
+        version: 1.10.3(@types/node@26.6.11)(vitest@5.1.2(@types/node@26.6.11)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)))
+      '@polyphony/testkit':
+        specifier: workspace:*
+        version: link:../../packages/testkit
+      '@types/node':
+        specifier: 26.6.11
+        version: 26.6.11
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@types/node@26.6.11)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2))
+      wrangler:
+        specifier: 4.171.0
+        version: 4.171.0(@types/node@26.6.11)(vitest@5.1.2(@types/node@26.6.11)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)))
+
   workers/motif-echo:
     devDependencies:
       '@cloudflare/vitest-plugin':
@@ -1872,6 +1897,10 @@ packages:
     resolution: {integrity: sha512-4dOqNo0Y2NpfSf9q4+zr4bh7pzNWeckIam34Z0KYJhg8qtNNfh59VbD+Yna5SjwcxawVvLKx5w5FtuCijpEF4Q==}
     engines: {node: '>=18'}
 
+  postal-mime@4.2.1:
+    resolution: {integrity: sha512-uFQnu6TPJe5IGzj3ZIjzAYCk7qnVYM3KFvo0JpRFftJKtxJcUSMgTaWsIXDakTKfN71fUULhjNNVbNonim5f0Q==}
+    engines: {node: '>=20'}
+
   postcss@8.5.34:
     resolution: {integrity: sha512-P1Qzj0XXZjMda74C7qiVnBG90UKNbyNUAOeQRBW8X63RsIMV57gevRqjnkELdwtZ/S2/uQFksJhmwuN8xShLPw==}
     engines: {node: ^10 || ^12 || >=14}
@@ -3285,6 +3314,8 @@ snapshots:
     dependencies:
       '@xmldom/xmldom': 0.9.12
       xmlbuilder: 15.1.1
+
+  postal-mime@4.2.1: {}
 
   postcss@8.5.34:
     dependencies:

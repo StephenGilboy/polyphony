@@ -1,9 +1,9 @@
 // Types for guard.mjs, for the TypeScript tests that import it (CAD-0002).
 import type { Hosts } from "../../../../edge/packages/testkit/src/environments.ts";
 
-export type AccessFacts = { readonly teamDomain: string; readonly aud: string };
+export type AccessFacts = { readonly teamDomain: string; readonly aud: string; readonly ciClientId?: string };
 export const PROVISIONING_OFF: readonly string[];
-export const ACCESS_VARS: { readonly teamDomain: string; readonly aud: string };
+export const ACCESS_VARS: { readonly teamDomain: string; readonly aud: string; readonly ciClientId: string };
 export function generatedConfigPath(workerDir: string, env: string): string;
 export function accessFactsFrom(
   processEnv: Record<string, string | undefined>,

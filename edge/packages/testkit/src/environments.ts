@@ -194,7 +194,8 @@ export function readDeployConfig(vars: Vars): Result<DeployConfig> {
 /** A component is a Worker's directory name under edge/workers/. */
 export const COMPONENT_RE = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
 
-export type RoutePath = { readonly path: string; readonly match: "prefix" | "exact" };
+/** A route table row; `environments` (default both) limits it to some deployed environments (D-280). */
+export type RoutePath = { readonly path: string; readonly match: "prefix" | "exact"; readonly environments?: readonly DeployedEnvironment[] };
 export type Route = { pattern: string; zone_name: string };
 
 /**
@@ -219,7 +220,16 @@ export const ROUTE_TABLE: Readonly<Record<string, readonly RoutePath[]>> = {
     { path: "/llms.txt", match: "exact" },
     { path: "/.well-known/ai-catalog.json", match: "exact" },
   ],
+  // Staging's mail capture store (D-280, INFRA-0007): staging only.
+  "mail-capture": [{ path: "/_mail-capture", match: "prefix", environments: ["staging"] }],
 };
+
+/**
+ * Components that never deploy to production, whatever the deploy lists say
+ * (D-280): the environments check refuses routes or var placeholders in their
+ * env.production, and the deploy refuses to put them on production.
+ */
+export const NEVER_PRODUCTION: readonly string[] = ["mail-capture"];
 
 export function isEnvironment(env: string): env is Environment {
   return (ENVIRONMENTS as readonly string[]).includes(env);
@@ -330,7 +340,7 @@ function buildRoutes(component: string, env: string, host: string, zone: string)
   if (env === "local" || rows === undefined) return { ok: true, value: [] };
   return {
     ok: true,
-    value: rows.map((r) => ({ pattern: `${host}${r.path}${r.match === "prefix" ? "*" : ""}`, zone_name: zone })),
+    value: rows.filter((r) => r.environments === undefined || (r.environments as readonly string[]).includes(env)).map((r) => ({ pattern: `${host}${r.path}${r.match === "prefix" ? "*" : ""}`, zone_name: zone })),
   };
 }
 
