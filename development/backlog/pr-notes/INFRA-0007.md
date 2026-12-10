@@ -165,7 +165,7 @@ Touches `requirements/` (D-280): needs Stephen's merge. Should merge after OVT-0
 
 ## Follow-ups
 ### PR 5: live
-None new.
+FU-533 (confirm Cloudflare's real `Authentication-Results` is accepted at the first real capture; PR 2 review note 4).
 
 ### PR 3: the reader
 None new.
