@@ -441,7 +441,13 @@ given_a_malformed_or_unconventional_config_when_the_gate_runs_then_it_fails() {
     expect_finding "$t" refused-key "account_id"
 
     local key
-    for key in ratelimits ai assets send_email unsafe tail_consumers; do
+    # assets left this list with its rule (OVT-0001, FU-100): a malformed one is its own finding.
+    given "an assets key that isn't the conventions' object"
+    t="$(tree)"
+    jmut "$t/edge/workers/cadence/wrangler.jsonc" "c.env.staging.assets = []"
+    expect_finding "$t" assets-shape "env.staging.assets"
+
+    for key in ratelimits ai send_email unsafe tail_consumers; do
         given "a $key key outside the conventions' allowlist"
         t="$(tree)"
         jmut "$t/edge/workers/cadence/wrangler.jsonc" "c.env.staging.$key = []"
@@ -1069,6 +1075,12 @@ given_fermata_s_placeholders_when_the_deploy_fills_them_then_ids_issuer_owner_an
 }
 
 # ---------------------------------------------------------------------------
+given_a_worker_with_static_assets_when_the_gate_runs_then_only_worker_first_assets_inside_its_folder_pass() {
+    given "Overture's assets block and public folder (OVT-0001, FU-100)"
+    when "the assets conventions run over configs and fixture trees mutated one way each"
+    (cd "$ROOT" && node --test development/scripts/tests/environments/unit/assets.test.mjs >"$SCRATCH/assets.log" 2>&1) || { sed 's/^/      | /' "$SCRATCH/assets.log" | grep -E 'not ok|Error|assert' | head -40; fail "assets tests failed"; }
+    then_ "the Worker first, Cloudflare's handling off, a folder inside the Worker's, one binding name and no _headers or _redirects pass; anything else is refused naming its rule"
+}
 
 scenarios=(
     security_given_the_mail_capture_store_with_a_way_in_on_production_when_the_gate_runs_then_it_fails
@@ -1108,6 +1120,7 @@ scenarios=(
     given_the_real_edge_workers_tree_when_the_gate_runs_then_it_passes
     given_jsonc_text_when_the_reader_reads_it_then_it_accepts_only_comments_and_trailing_commas
     given_fermata_s_placeholders_when_the_deploy_fills_them_then_ids_issuer_owner_and_lifetimes_are_filled_or_refused
+    given_a_worker_with_static_assets_when_the_gate_runs_then_only_worker_first_assets_inside_its_folder_pass
 )
 (($# > 0)) && scenarios=("$@")
 
