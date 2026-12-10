@@ -485,3 +485,26 @@ Reviewed PR 4 of 5 (infra) at 5e8b329, as `origin/claude/project-thread-dikb3o-i
 - Blocking 2: `mail-preflight.test.mjs` has an SPF-changed-after-bootstrap case (exit 1, "stop").
 - Non-blocking, done: the runbook says to wait one TTL before the after check, and that drift reports `POLYPHONY_STAGING_MAIL_HOST` until the bootstrap runs; `bootstrap.md` step 1 names the mail step as the one exception to "a refusal changes nothing"; a failed token delete no longer hides the first failure (it logs that the next run deletes the token, tested); the leftover-token delete is tested; the pre-flight's zone-scope check is tested; the production-routes test title says staging-only; the threat model's B21 row records the zone-wide Email Routing Rules Write as accepted under D-47.
 - Non-blocking, not done: the pre-flight reads the resolver's answer rather than the authoritative nameservers (the TTL wait covers it); the cli.mjs mask and the access-facts parts check stay covered only by the deploy suite's end-to-end masks.
+
+### Round 2 (PR 4): APPROVE (2026-12-10)
+Re-reviewed PR 4 of 5 (infra) at d9cb21a, as `origin/claude/project-thread-dikb3o-infra-0007-5...HEAD`, against round 1's blocking findings and notes.
+
+**Checks run** (Node 26.14.0, under `unshare -rn`): environments 36/36, bootstrap 4/4, deploy 23/23, and `node --test` of the infra, live and bootstrap unit tests 302/302. `backlog-lint.py` and `runbook-check.py` are clean. The fix commit's files are all inside `paths:`. No lint was weakened, no test was skipped, and no secrets, ids or addresses were added. Every mutation below was reverted, and the tree is clean.
+
+**Blocking 1 is resolved.** Both scenarios are now in `scenarios=(`. Removing the guard's FU-532 production refusal (`guard.mjs:205`) fails 1 scenario ("the guard ran: deploy --env production"). Dropping the host comparison in `isCaptureAddress` (`rules.mjs:139`) fails 1 ("the guard ran: deploy --env staging").
+
+**Blocking 2 is resolved.** Dropping `"spf"` from the loop at `mail-preflight.mjs:58` fails the new SPF-changed-after-bootstrap test.
+
+**Notes from round 1:**
+- The `finally` change is correct. A failed delete after an earlier failure is logged and the first error is re-thrown, and always re-throwing the delete error fails the new test.
+- The leftover-token delete is now tested: removing it fails 1.
+- The zone-scope check is tested: dropping `p.scope === "zone"` fails 1.
+- The runbook TTL wait, the drift note, bootstrap.md step 1's exception, the live test title and B21's accepted-risk line are all fine.
+
+**The two declined items:**
+- The resolver: accepting it is fine. The after check is an Owner step, and the runbook now says to wait one TTL.
+- The mask and parts check: also acceptable, but the stated reason is wrong. Removing `mask(r.value.mailCaptureAddress)` (`cli.mjs:75`) leaves the deploy suite at 23/23, so the end-to-end masks don't cover it. The capture address is a staging-only routing address, and DMARC plus the From check stop planted mail, so a leak would let someone send junk to the capture address but would expose no secret. That makes it non-blocking.
+
+**Non-blocking:**
+1. Add a deploy-suite assertion that the capture address is masked, for example by checking the `::add-mask::` line, as is already done for CI's client id.
+2. A delete failure on the success path isn't tested. Swallowing it there leaves every test green, yet the bootstrap would record the host and log "the one-off token is deleted", and the re-run skip means nothing would clean it up before it expires. Add a test that a delete failure after a clean run rejects and records nothing.
