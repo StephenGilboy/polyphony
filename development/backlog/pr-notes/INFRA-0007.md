@@ -68,6 +68,7 @@ The capture store is a new trust boundary that must never exist on production. P
   - Malformed requests get fixed answers and the message stays.
 - `test/routes.test.ts` (all three projects, the Worker's own wrangler env) replaces the skeleton test. It covers fixed refusals for other paths and methods, and 403 for a well-formed take when the env carries no Access facts.
 - Mutations checked: `admit` ignoring the client id fails 5 tests; the reader skipping `admit` fails 3.
+- The certs refetch (round 1): two assertions from a rotated key within the interval are refused with one certs fetch; once `CERTS_REFETCH_MS` has passed and the team serves the new set, CI's assertion from the new key is read (injected `now`, counting `fetchCerts`). Removing the interval fails the first; removing the refetch fails the second.
 - Full gate run locally before pushing; suites also under `unshare -rn`, as CI runs them.
 
 ### PR 2: the store
@@ -278,3 +279,9 @@ Reviewed PR 3 of 5 (the reader) at 330df0a, as `origin/claude/project-thread-dik
 **Non-blocking:**
 1. `takeHead` runs before the Access check, so a caller without credentials can tell 404 from 405 from 415. Access sits in front, and the answers are fixed words, so this reveals nothing about the store. It matches the plan's order.
 2. The empty-token check at `access_gate.ts:36` is redundant with Counterpoint. Keeping it is fine as an early refusal.
+
+### Answers to round 1 (PR 3) (2026-12-10)
+- Blocking: `test/store/reader.test.ts` has a new "the certs refetch" group, ported from Cadence's test, with a `fetchCerts` that counts its calls and an injected `now`. Two assertions from a rotated key within the interval get 403 and one certs fetch. With the clock one millisecond short of `CERTS_REFETCH_MS`, still 403 and one fetch; at `CERTS_REFETCH_MS`, with the team serving the rotated set, CI's assertion from the new key gets 200 and the link, after two fetches. Mutations: removing the interval check fails both tests; removing the refetch (`if (false && ...)`) fails the second. 161/161 pass.
+- 1: kept, as the plan orders it.
+- 2: kept as an early refusal. The "an empty assertion" row already sends an empty header, so the refusal is covered; with the check removed, Counterpoint refuses the same way.
+
