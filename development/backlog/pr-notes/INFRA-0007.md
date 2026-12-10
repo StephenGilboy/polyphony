@@ -24,6 +24,10 @@ The capture store is a new trust boundary that must never exist on production. P
 - `development/scripts/deploy/lib/cli.mjs` and `edge/packages/testkit/test/environments.test.ts` added to the story's paths (passing and masking CI's client id; the route table's own tests).
 - `accessFactsFrom` treats CI's client id as optional (the team domain and audience stay both-or-neither), so Cadence's existing staging deploy is unchanged; the deploy itself requires it from staging's state.
 
+- `staging-only.json` doesn't list `mail-capture` (the plan's step 1 said it would): `componentsFor` refuses a Worker on both `held.json` and `staging-only.json`, so PR 1 holds it only. PR 4 must add it to `staging-only.json` in the same change that takes it off `held.json`, or the production deploy refuses (plan review note 1; code review r1 note 1).
+- Every staging deploy now needs CI's client id in staging's `access_tokens` output; a state without a well-formed one stops the deploy (fails closed).
+- The plan's "PR 1: acceptance 5, security 6" uses the story's old numbering; in the updated story they are acceptance 6 and security 7.
+
 ## New dependencies
 None (the skeleton uses the workspace's existing pins; `edge/pnpm-lock.yaml` gains the new workspace member only).
 
@@ -31,10 +35,10 @@ None (the skeleton uses the workspace's existing pins; `edge/pnpm-lock.yaml` gai
 Touches `requirements/` (D-280): needs Stephen's merge. Should merge after OVT-0001 (#86), which shares `environments.ts`, `rules.mjs`, the README and the lockfile.
 
 ## Follow-ups
-None new in this PR (FU-530 and FU-531 are filed with PR 4).
+FU-532 (the deploy guard itself refuses `guard.mjs deploy --env production` for a `NEVER_PRODUCTION` Worker; code review r1 note 2). FU-530 and FU-531 are filed with PR 4.
 
 ## Surprises
-- `componentsFor` refuses a Worker on both `held.json` and `staging-only.json`, so the held skeleton can't also be listed staging-only until PR 4 takes it off the held list.
+- None beyond the deviations above.
 
 ## What slowed me down
 Reading three existing guard layers (route table, environments rules, deploy lists) to find where "never production" belongs in each.
