@@ -229,6 +229,10 @@ importers:
         version: 5.1.2(@types/node@26.6.11)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2))
 
   packages/counterpoint:
+    dependencies:
+      '@polyphony/wasm-runtime':
+        specifier: workspace:*
+        version: link:../wasm-runtime
     devDependencies:
       '@cloudflare/vitest-plugin':
         specifier: 1.10.3
@@ -250,6 +254,10 @@ importers:
         version: 4.171.0(@types/node@26.6.11)(vitest@5.1.2(@types/node@26.6.11)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)))
 
   packages/fugue:
+    dependencies:
+      '@polyphony/wasm-runtime':
+        specifier: workspace:*
+        version: link:../wasm-runtime
     devDependencies:
       '@cloudflare/vitest-plugin':
         specifier: 1.10.3
@@ -272,6 +280,15 @@ importers:
       wrangler:
         specifier: 4.171.0
         version: 4.171.0(@types/node@26.6.11)(vitest@5.1.2(@types/node@26.6.11)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)))
+
+  packages/site-shell:
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.11
+        version: 26.6.11
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@types/node@26.6.11)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2))
 
   packages/testkit:
     devDependencies:
@@ -296,6 +313,12 @@ importers:
       wrangler:
         specifier: 4.171.0
         version: 4.171.0(@types/node@26.6.11)(vitest@5.1.2(@types/node@26.6.11)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)))
+
+  packages/wasm-runtime:
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.11
+        version: 26.6.11
 
   workers/cadence:
     dependencies:
@@ -434,6 +457,31 @@ importers:
       '@polyphony/tonic':
         specifier: workspace:*
         version: link:../../packages/tonic
+      '@types/node':
+        specifier: 26.6.11
+        version: 26.6.11
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@types/node@26.6.11)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2))
+      wrangler:
+        specifier: 4.171.0
+        version: 4.171.0(@types/node@26.6.11)(vitest@5.1.2(@types/node@26.6.11)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)))
+
+  workers/overture:
+    dependencies:
+      '@polyphony/site-shell':
+        specifier: workspace:*
+        version: link:../../packages/site-shell
+    devDependencies:
+      '@cloudflare/vitest-plugin':
+        specifier: 1.10.3
+        version: 1.10.3(@types/node@26.6.11)(vitest@5.1.2(@types/node@26.6.11)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)))
+      '@playwright/test':
+        specifier: 1.65.2
+        version: 1.65.2
+      '@polyphony/a11y-testkit':
+        specifier: workspace:*
+        version: link:../../packages/a11y-testkit
       '@types/node':
         specifier: 26.6.11
         version: 26.6.11

@@ -10,10 +10,10 @@
 
 import { spawnSync } from "node:child_process";
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { COMPONENT_RE } from "../../../../edge/packages/testkit/src/environments.ts";
 import { readJsonc } from "./jsonc.mjs";
-import { checkAll } from "./rules.mjs";
+import { assetsDirectoryInside, checkAll } from "./rules.mjs";
 
 const WRANGLER_STATE = /(^|\/)\.wrangler(\/|$)/;
 // The guard's generated per-env config (it holds the deploy's real hosts).
@@ -87,10 +87,50 @@ export function checkTree(root) {
       add(file, "", "unreadable-config", `line ${parsed.line}: ${parsed.error}`);
       continue;
     }
+    for (const f of assetsFolderFindings(wdir, rel, parsed.value)) add(file, f.path, f.rule, f.message);
     workers.push({ file, component: entry, config: parsed.value });
   }
   findings.push(...checkAll(workers));
   return { workers: count, dirs, findings };
+}
+
+// Cloudflare's own files that would add headers or routes beside the Worker's
+// (OVT-0001): refused anywhere in an assets folder, so headers come only from
+// the Worker's one module (D-86).
+const ASSETS_CONTROL_FILES = new Set(["_headers", "_redirects"]);
+
+/** Each level's assets folder must be a real folder inside the Worker's, holding no _headers or _redirects. */
+function assetsFolderFindings(wdir, rel, config) {
+  const out = [];
+  const levels = [["", config], ...Object.entries(config?.env ?? {}).map(([e, l]) => [`env.${e}.`, l])];
+  const seen = new Set();
+  for (const [prefix, level] of levels) {
+    const inside = assetsDirectoryInside(level?.assets?.directory);
+    if (inside === null || seen.has(inside)) continue; // the rules report a bad path
+    seen.add(inside);
+    const path = `${prefix}assets.directory`;
+    const dir = join(wdir, inside);
+    if (!existsSync(dir) || lstatSync(dir).isSymbolicLink() || !lstatSync(dir).isDirectory()) {
+      out.push({ path, rule: "assets-directory", message: `${rel}/${inside} is not a folder in ${rel} (missing, a symlink, or a file)` });
+      continue;
+    }
+    const real = realpathSync(dir);
+    if (!real.startsWith(realpathSync(wdir) + sep)) {
+      out.push({ path, rule: "assets-directory", message: `${rel}/${inside} resolves outside ${rel}` });
+      continue;
+    }
+    const walk = (d, shown) => {
+      for (const e of readdirSync(d)) {
+        const p = join(d, e);
+        const st = lstatSync(p);
+        if (st.isSymbolicLink()) out.push({ path, rule: "assets-file", message: `${shown}/${e} is a symlink: an assets folder holds only real files` });
+        else if (st.isDirectory()) walk(p, `${shown}/${e}`);
+        else if (ASSETS_CONTROL_FILES.has(e)) out.push({ path, rule: "assets-file", message: `${shown}/${e} is refused: headers and routes come only from the Worker (D-86)` });
+      }
+    };
+    walk(dir, `${rel}/${inside}`);
+  }
+  return out;
 }
 
 export function formatFinding(f) {

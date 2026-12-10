@@ -1,0 +1,73 @@
+// Overture's request handling (D-30's shell): check the site config (kept
+// per env object), route, then render a page or fetch an asset from the
+// assets binding, and apply the one headers module. Nothing here reads a
+// request header but Accept, If-None-Match and the method: no URL is ever
+// built from Host or X-Forwarded-Host.
+import { parseSiteConfig, type ConfigResult } from "../domain/config.ts";
+import { ALLOW, assetHeaders, errorHeaders, pageHeaders } from "../domain/headers.ts";
+import { homePage } from "../domain/home.ts";
+import { preferredFormat } from "../domain/negotiate.ts";
+import { renderHtml } from "../domain/render-html.ts";
+import { renderMarkdown } from "../domain/render-markdown.ts";
+import { route, type AssetName } from "../domain/routes.ts";
+import { ASSET_TYPES, PAGE_ASSETS } from "./assets.ts";
+
+export interface Env {
+  readonly ASSETS: { fetch(request: Request): Promise<Response> };
+  readonly [key: string]: unknown;
+}
+
+const configs = new WeakMap<object, ConfigResult>();
+
+function configOf(env: Env): ConfigResult {
+  const known = configs.get(env);
+  if (known !== undefined) return known;
+  const parsed = parseSiteConfig(env);
+  if (!parsed.ok) console.error(`overture: site config refused: ${parsed.keys.join(", ")}`);
+  configs.set(env, parsed);
+  return parsed;
+}
+
+function answer(status: number, body: string | null, headers: Record<string, string>, head: boolean): Response {
+  return new Response(head ? null : body, { status, headers });
+}
+
+async function asset(env: Env, name: AssetName, request: Request, hsts: boolean, head: boolean): Promise<Response> {
+  const forwarded = new Headers();
+  const etag = request.headers.get("if-none-match");
+  if (etag !== null) forwarded.set("if-none-match", etag);
+  const got = await env.ASSETS.fetch(new Request(`https://assets.invalid/connect/assets/${name}`, { headers: forwarded }));
+  if (got.status !== 200 && got.status !== 304) return answer(404, "Not found.\n", errorHeaders(hsts), head);
+  const headers = assetHeaders(ASSET_TYPES[name] ?? "application/octet-stream", hsts);
+  const tag = got.headers.get("etag");
+  if (tag !== null) headers["etag"] = tag;
+  if (got.status === 304 || head) {
+    await got.body?.cancel();
+    return new Response(null, { status: got.status, headers });
+  }
+  return new Response(got.body, { status: 200, headers });
+}
+
+export async function handle(request: Request, env: Env): Promise<Response> {
+  const head = request.method === "HEAD";
+  const config = configOf(env);
+  if (!config.ok) return answer(503, "This site is not configured yet.\n", errorHeaders(false), head);
+  const { hsts } = config.config;
+  const r = route(request.method, new URL(request.url), config.config.origin);
+  switch (r.kind) {
+    case "not-found":
+      return answer(404, "Not found.\n", errorHeaders(hsts), head);
+    case "method-not-allowed":
+      return answer(405, "Method not allowed.\n", { ...errorHeaders(hsts), allow: ALLOW }, head);
+    case "redirect":
+      return answer(301, null, { ...errorHeaders(hsts), location: r.location }, true);
+    case "asset":
+      return asset(env, r.name, request, hsts, head);
+    case "home":
+    case "home-twin": {
+      const format = r.kind === "home-twin" ? "markdown" : preferredFormat(request.headers.get("accept"));
+      const model = homePage(config.config, PAGE_ASSETS);
+      return answer(200, format === "markdown" ? renderMarkdown(model) : renderHtml(model), pageHeaders(format, hsts), head);
+    }
+  }
+}

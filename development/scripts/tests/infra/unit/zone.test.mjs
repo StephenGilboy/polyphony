@@ -100,6 +100,13 @@ test("given a path pin that overlaps a route prefix or exact route, the check fa
   }
 });
 
+test("security: given a rule on the Home page's Markdown twin, /index.md (D-260), the check fails naming it", () => {
+  for (const e of [`http.host eq "${HOST}" and http.request.uri.path eq "/index.md"`, `starts_with(http.request.uri.path, "/index")`]) {
+    assert.equal(assertZone(facts([rule(e)])).findings.length, 1, e);
+  }
+  assert.deepEqual(assertZone(facts([rule(`http.request.uri.path eq "/index.html"`)])).findings, []);
+});
+
 test("given a disabled rule, the check ignores it", () => {
   assert.deepEqual(assertZone(facts([rule("true", { enabled: false })])).findings, []);
 });

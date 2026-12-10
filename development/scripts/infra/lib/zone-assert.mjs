@@ -7,7 +7,8 @@
 
 // D-44's route table, with the host as its only variable.
 export const ROUTE_PREFIXES = ["/mcp", "/.well-known/oauth-protected-resource/mcp", "/oauth", "/.well-known/oauth-authorization-server", "/.well-known/openid-configuration", "/connect", "/chat"];
-export const ROUTE_EXACT = ["/", "/llms.txt", "/.well-known/ai-catalog.json"];
+// D-260: /index.md is the Home page's Markdown twin.
+export const ROUTE_EXACT = ["/", "/index.md", "/llms.txt", "/.well-known/ai-catalog.json"];
 
 // The read permission each fact needs, named when a read is refused.
 export const PERMISSIONS = {

@@ -1095,6 +1095,27 @@ Tonic's Profile versions, current pointer and pointer history live in one KV nam
 - A Worker leaves `held.json` only by a release PR, after its storage check has passed on a staging deploy of `main`. Fermata goes to staging only; production gets it with CAD-0005.
 *Why:* FER-0002's storage rules (D-245) must be proven on real D1 before Fermata serves anyone, only CI touches staging (D-47), and a held Worker's failed check must leave staging as it was.
 *Alternatives:* un-holding Fermata in FER-0004's PR (the check would first run after merge, so a failure would be a broken staging deploy); migrations only for prepared Workers (a released Worker's later migrations would never reach staging).
+
+### D-260 Every exact page route has an exact `.md` twin route [PROPOSED 2026-12-09; written by OVT-0001; amends D-44's and D-80's path lists]
+- For each exact page route in D-44's table, the table gains the same path with `.md` as an exact row for the same Worker; `/` maps to `/index.md`. Pages under a prefix the Worker already owns (`/connect.md`, `/chat.md`) need no row.
+- The story that adds the page adds its row, in the same PR, everywhere D-44's table is kept: the testkit's `ROUTE_TABLE` (and its route test), the good environments fixture and the zone check's path list (`development/scripts/infra/lib/zone-assert.mjs`). OVT-0001 adds `/index.md`; OVT-0009 adds `/privacy.md` and `/terms.md`; ACC-0005 adds `/accessibility.md`.
+- `Accept: text/markdown` on the page's own path answers the twin as well, with `Vary: Accept`.
+*Why:* D-80 puts every page's twin "at the same path with `.md`", but an exact route such as `/` catches nothing else, so without a row `/index.md` never reaches Overture.
+*Alternatives:* twins of exact pages only through `Accept: text/markdown` (an agent that fetches the `.md` path, as D-80 promises, gets someone else's 404); a prefix route for `/` (takes the whole host, against D-44).
+
+### D-261 The page shell Fermata reuses: stable asset paths and an SRI manifest in a data-only package [PROPOSED 2026-12-09; written by OVT-0001; refines D-87]
+- Overture serves its token stylesheet, site stylesheet and scripts at stable names under `/connect/assets/` (`tokens.css`, `overture.css`, `accent.js`, `page.js`).
+- Their SRI hashes (`sha384`) are in `asset-manifest.json` in the data-only workspace package `@polyphony/site-shell`, with the page-shell markup contract in its README (skip link first, `header.site-header`, `main#main`, `footer.site-footer`, and the classes `.panel`, `.field` and `.error-summary`). Overture's `manifest` script regenerates it from Overture's assets, and an Overture test fails when it is stale. Fermata imports the manifest as JSON data; no Worker reads another Worker's folder or code.
+- **Release rule:** Fermata's pages leave `held.json` in an environment only once Overture is deployed there, since otherwise they link assets nobody serves. The PR that takes Fermata off `held.json` checks it.
+*Why:* D-87 wants one look across two Workers without shared code or cookies; SRI on every stylesheet and script (ACC-0001) needs the hashes where Fermata can read them.
+*Alternatives:* Fermata reading Overture's folder (one Worker's files reaching into another's); inlining the CSS in each Worker (two copies, and against the CSP without `'unsafe-inline'`); assets without SRI (refused by the a11y testkit's markup check).
+
+### D-262 HSTS is the host operator's switch [PROPOSED 2026-12-09; written by OVT-0001; reconciles D-86 with D-44]
+- Overture's site config has `HSTS`: `on` or `off`; missing means `on` (D-104's "some choices may default"). Any other value is a config refusal (503).
+- When on, every response but the config-refusal 503 carries `Strict-Transport-Security: max-age=31536000`, never with `includeSubDomains` or `preload`. The 503 sends none, since the operator's choice is then unknown and HSTS is sticky.
+- A later Worker that sends HSTS follows the same switch, never its own value.
+*Why:* D-86 says to send HSTS; D-44 says "Always Use HTTPS and HSTS are host-wide, so they are the call of whoever runs the host, not Polyphony's (D-14)". HSTS from `/` covers the whole host for its max-age even without `includeSubDomains`, so someone deploying on a shared host must be able to turn it off.
+*Alternatives:* never send it (leaves HSTS wholly to the zone, as D-44 reads); always send it (amends D-44 and binds every host Polyphony is deployed on).
 ### D-250 Staging's live checks also run nightly, from their own workflow in the `staging-live` environment [PROPOSED 2026-12-09; written by OPS-0003; amends INFRA-0004's workflow policy (D-47, D-126's narrow-widening pattern) and D-172's "production-plan checks drift.yml is enabled"]
 - `.github/workflows/live-nightly.yml` is a third workflow that may name an environment, and it may name only `staging-live` (staging's read-only state credential and passphrase; no API token, D-150). Its triggers are `schedule` and `workflow_dispatch` without inputs; every job runs on `main` only (`if: github.ref == 'refs/heads/main'`); its `run:` lines call only the reviewed deploy scripts, as in `deploy.yml`. It has no concurrency group, so a pending nightly can never cancel a pending deploy.
 - `production-plan` refuses while `live-nightly.yml` is disabled, as it does for `drift.yml` (GitHub disables a public repo's scheduled workflows after 60 days without activity).
