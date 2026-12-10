@@ -10,6 +10,11 @@ publish.workspace = true
 [lib]
 crate-type = ["cdylib", "rlib"]
 
+# Where edge-wasm puts this crate's glue; the affected-only gate (PLAT-0010)
+# checks that edge package and its dependents when this crate changes.
+[package.metadata.polyphony]
+edge-package = "edge/packages/fugue"
+
 [dependencies]
 base64 = { workspace = true, features = ["alloc"] }
 # Only the SubjectId and KeyId parsers; never the edge feature (FU-111; the

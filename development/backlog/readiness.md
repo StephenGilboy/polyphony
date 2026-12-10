@@ -30,9 +30,10 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | 7 | FER-0001 Fermata Worker and its access rules - Subjects, Sign-in link and Grant lifetimes | CTR-0005, INFRA-0006 and CAD-0002 merged; OQ-03 open |
 | 7 | INFRA-0006 The bootstrap makes each environment's Subject pepper and sets the Owner SubjectId from it | INFRA-0004, CTR-0005, PLAT-0008 and PLAT-0006 merged |
 | 7 | PLAT-0009 The gate's suites split over parallel CI jobs, exactly as strict | PLAT-0008 merged |
+| 7 | PLAT-0010 On a pull request the gate checks only what the change affects; main stays full | PLAT-0009, CAD-0002, CTR-0005, FER-0002, FER-0004, INFRA-0006 and OPS-0003 merged |
 | 8 | FER-0002 Fermata storage - Subjects, last-used and the Audit log in D1 | FER-0001 and INFRA-0005 merged |
 | 8 | OPS-0003 Live checks - smoke and attacker scenarios against a deployed environment | INFRA-0004, INFRA-0005, CAD-0002 and FER-0002 merged |
-| 8 | PLAT-0011 One file per decision and follow-up, numbered by the merge script | PLAT-0003, PLAT-0004, PLAT-0010 (not yet written), PLAT-0012, PLAT-0008, INFRA-0001, INFRA-0003, INFRA-0004, INFRA-0006, CTR-0005, CAD-0002, FER-0002 and OPS-0003 merged |
+| 8 | PLAT-0011 One file per decision and follow-up, numbered by the merge script | PLAT-0003, PLAT-0004, PLAT-0010, PLAT-0012, PLAT-0008, INFRA-0001, INFRA-0003, INFRA-0004, INFRA-0006, CTR-0005, CAD-0002, FER-0002 and OPS-0003 merged |
 | 8 | PLAT-0012 One merge lane - a steward merges labelled PRs in order and keeps main green | PLAT-0003, PLAT-0004, INFRA-0004 and INFRA-0006 merged |
 | 9 | FER-0004 Fermata as the OAuth authorization server - metadata, clients, tokens and the TokenAuthority entrypoint | FER-0002, INFRA-0004 and OPS-0003 merged |
 | unplaced | ACC-0002 Live regions, forms and ARIA snapshots in the testkit, with a virtual screen reader | ACC-0001 merged |
@@ -109,7 +110,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | TON-0004 tonic.search - find items by words | TON-0001 and TON-0002 merged |
 | unplaced | TON-0005 Tonic behind Cadence on staging, deployed by the pipeline, with live checks | TON-0002, TON-0003, CAD-0003, CTR-0005 and OPS-0003 merged |
 | unplaced | TON-0006 Public GitHub projects feed | TON-0002 and TON-0005 merged |
-| planned | CTR-0006, PLAT-0010 | story not yet written |
+| planned | CTR-0006 | story not yet written |
 
 <!-- backlog-lint:end -->
 
