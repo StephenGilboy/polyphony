@@ -10,6 +10,9 @@
 #   access-token.sh <ci|owner|canary> prints the pair once, to a terminal
 #                                     only, never on CI (Stephen: the owner
 #                                     pair for his MCP client; the probe kit)
+#   access-token.sh agent             prints the agents' three environment
+#                                     variable lines (D-285, INFRA-0008), to a
+#                                     terminal only, never on CI
 # Environment: TF_VAR_state_passphrase, AWS_ACCESS_KEY_ID,
 # AWS_SECRET_ACCESS_KEY, AWS_ENDPOINT_URL_S3 (the staging root's read-only
 # state credential is enough).
@@ -25,7 +28,7 @@ source "$LIB/tofu-env.sh"
 
 name="${1:-}"
 mode="${2:---tty}"
-case "$name" in ci | owner | canary) ;; *) echo "usage: access-token.sh <ci|owner|canary> [--github-env]" >&2; exit 2 ;; esac
+case "$name" in ci | owner | agent | canary) ;; *) echo "usage: access-token.sh <ci|owner|agent|canary> [--github-env]" >&2; exit 2 ;; esac
 case "$mode" in
     --github-env)
         [[ "$name" == ci ]] || { echo "access-token: --github-env is for the ci token only" >&2; exit 2; }
@@ -35,7 +38,7 @@ case "$mode" in
         if [[ "${CI:-}" == true || "${GITHUB_ACTIONS:-}" == true ]]; then echo "access-token: printing a pair runs never on CI" >&2; exit 2; fi
         [[ -t 1 ]] || { echo "access-token: prints a pair only to a terminal (stdout is not one)" >&2; exit 2; }
         ;;
-    *) echo "usage: access-token.sh <ci|owner|canary> [--github-env]" >&2; exit 2 ;;
+    *) echo "usage: access-token.sh <ci|owner|agent|canary> [--github-env]" >&2; exit 2 ;;
 esac
 
 missing=()
