@@ -94,12 +94,12 @@ plan_json() {
       const day = 86400000, at = (d) => new Date(Date.now() + d * day).toISOString();
       const id = (x) => "0".repeat(30) + x;
       const r = (o) => ({ any_valid_service_token: false, everyone: false, service_token: null, service_token_tag: null, group: null, ...o });
-      const a = { host: "staging.example.net", production_host: "example.net", tag: { key: "environment", value: "staging" }, expiry_warning_days: 30, strict_service_token_auth: false,
-        names: { application: "polyphony-access-staging", tokens: { ci: "polyphony-ci-staging", owner: "polyphony-owner-staging", canary: "polyphony-canary-staging" } },
+      const a = { host: "staging.example.net", production_host: "example.net", tag: { key: "environment", value: "staging" }, expiry_warning_days: 30, agent_expiry_warning_days: 7, disabled: [], strict_service_token_auth: false,
+        names: { application: "polyphony-access-staging", tokens: { ci: "polyphony-ci-staging", owner: "polyphony-owner-staging", agent: "polyphony-agent-staging", canary: "polyphony-canary-staging" } },
         applications: [{ id: "app-ours", name: "polyphony-access-staging", domains: ["staging.example.net"], policies: [{ id: "pol-tokens", name: "polyphony-accesstokens-staging", decision: "non_identity", include: [] }] }],
-        policies: [{ id: "pol-tokens", name: "polyphony-accesstokens-staging", decision: "non_identity", include: [r({ service_token: id("c1") }), r({ service_token: id("c2") }), r({ service_token: id("c3") })] }],
+        policies: [{ id: "pol-tokens", name: "polyphony-accesstokens-staging", decision: "non_identity", include: [r({ service_token: id("c1") }), r({ service_token: id("c2") }), r({ service_token: id("c3") }), r({ service_token: id("c4") })] }],
         groups: [],
-        tokens: [["ci", "c1"], ["owner", "c2"], ["canary", "c3"]].map(([k, i]) => ({ id: id(i), name: `polyphony-${k}-staging`, expires_at: at(80), tags: { environment: "staging" } })) };
+        tokens: [["ci", "c1"], ["owner", "c2"], ["canary", "c3"], ["agent", "c4"]].map(([k, i]) => ({ id: id(i), name: `polyphony-${k}-staging`, expires_at: at(80), tags: { environment: "staging" } })) };
       const outputs = root === "shared" ? {} : { zone_facts: { value: facts }, zone_id: { value: "zone", sensitive: true } };
       if (root === "staging") outputs.access_facts = { value: a };
       const dflt = JSON.stringify([{ address: `module.x.cloudflare_dns_record.this["${root}"]`, mode: "managed", type: "cloudflare_dns_record", change: { actions: ["update"], after: { comment: process.env.PLAN_VALUE || "v1" }, after_unknown: {} } }]);

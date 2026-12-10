@@ -651,12 +651,20 @@ test("given a token roll against Cloudflare's API, the token's expires_on is ren
     return new Response(JSON.stringify({ success: true, result }), { status: 200 });
   };
   const cf = realCf({ token: "t", accountId: "acct", zoneId: "zone", fetch });
-  const before = Date.now();
-  assert.equal(await cf.rollToken("t1", { expiresInDays: 90 }), "new-secret");
+  // A fixed clock (FU-543): with the real one, the call could cross a second
+  // boundary after `before` was read, and expires_on (whole seconds) then
+  // landed a fraction of a second past 90 days.
+  const before = Date.parse("2027-01-01T00:00:00.700Z");
+  const realNow = Date.now;
+  Date.now = () => before;
+  try {
+    assert.equal(await cf.rollToken("t1", { expiresInDays: 90 }), "new-secret");
+  } finally {
+    Date.now = realNow;
+  }
   assert.deepEqual(sent.map(([m, p]) => `${m} ${p}`), ["GET /client/v4/user/tokens/t1", "PUT /client/v4/user/tokens/t1", "PUT /client/v4/user/tokens/t1/value"]);
   const update = sent[1][2];
   assert.equal(update.name, "polyphony-deploy-staging");
   assert.deepEqual(update.policies, policies);
-  const days = (Date.parse(update.expires_on) - before) / 86400000;
-  assert.ok(days > 89.9 && days <= 90, `expires in ${days} days`);
+  assert.equal(update.expires_on, "2027-04-01T00:00:00Z", "90 days on, in whole seconds");
 });
