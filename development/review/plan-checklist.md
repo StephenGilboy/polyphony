@@ -18,5 +18,9 @@ CHANGES if any of these fail:
 12. Risks and questions are honest; anything only Stephen can answer is ESCALATE, not a guess.
 13. For a security story, `## Research` cites primary, current sources with dates; nothing superseded is relied on; advisories for the pinned versions were checked; and the findings show up in the approach, abuse cases and `security:` lines (D-42). Spot-check at least two sources yourself.
 14. A story that adds or changes a page, a view, the chat, a form or the words of a form: the plan registers each page with the a11y testkit, names its contrast rows, and says how D-122 to D-124 apply; an accessibility line isn't dropped (D-120, D-121).
+15. The approach estimates the hand-written code plus tests; a build over about 400 lines is split into a chain of small PRs by acceptance group, each mergeable on its own, or the plan says why it can't be.
+16. A step Stephen must run by hand has a read-only pre-flight that reports every missing prerequisite at once, and the plan names where that check runs.
+17. Nothing is to be created or changed by hand in a dashboard; resources the code needs are looked up by name, not by a pasted id.
+18. A story that puts a new name, host, route, token or path beside an old one says how the old one is removed: in this story, or as a follow-up with a check that fails while it remains.
 
 Also suggest improvements even when you APPROVE: a better name, a test you'd add, a follow-up worth filing.
