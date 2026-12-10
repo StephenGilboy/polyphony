@@ -1,4 +1,5 @@
-# FER-0002: the root declares Fermata's D1 database, polyphony-fermata-production
+# FER-0002, FER-0004: the root declares Fermata's D1 database and its OAuth
+# KV namespace (OAUTH_KV), polyphony-fermata-production
 # (D-245, D-47), and no other environment's. Mock provider; plan only.
 mock_provider "cloudflare" {}
 
@@ -31,5 +32,13 @@ run "declares_no_other_environments_fermata_database" {
   assert {
     condition     = !contains(module.storage.names, "polyphony-fermata-staging") && !contains(module.storage.names, "polyphony-fermata-local")
     error_message = "the production root declares only its own Fermata database (D-46)"
+  }
+}
+
+run "declares_the_fermata_oauth_namespace" {
+  command = plan
+  assert {
+    condition     = contains(keys(module.storage.kv), "fermata") && length([for n in module.storage.names : n if n == "polyphony-fermata-production"]) == 2
+    error_message = "the root declares Fermata's KV namespace, polyphony-fermata-production, beside its database (FER-0004)"
   }
 }

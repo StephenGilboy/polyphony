@@ -10,8 +10,13 @@
 //   the config the guard hands wrangler: the checked config with only the
 //   chosen env, its routes on that env's configured host and zone, and its
 //   vars' placeholders filled: {{mcp-url}} from the hosts, and staging's
-//   {{access-team-domain}}, {{access-aud}}, {{access-ci-client-id}} and {{mail-capture-address}}
-//   from facts.access, which the deploy reads from staging's state (D-104; CAD-0002; INFRA-0007).
+//   {{access-team-domain}}, {{access-aud}}, {{access-ci-client-id}} and
+//   {{mail-capture-address}} from facts.access, which the deploy reads from
+//   staging's state (D-104; CAD-0002; INFRA-0007); Fermata's
+//   {{oauth-issuer}} from the hosts, {{owner-subject-id}} and
+//   {{fermata-lifetimes}} from facts, and each D1/KV id placeholder
+//   {{<component>-<d1|kv>-id-<env>}} from facts.storage, the environment's
+//   storage ids by component (FER-0004, FU-450).
 // A finding is { path, rule, message }. The rules are listed, with why, in
 // development/scripts/environments/README.md.
 
@@ -21,9 +26,12 @@ import {
   HOST_PLACEHOLDER,
   NEVER_PRODUCTION,
   ZONE_PLACEHOLDER,
+  fermataLifetimesProblem,
   mcpResourceUrl,
+  oauthIssuerUrl,
   routeTemplateFor,
   routesFor,
+  storageKey,
   workerName,
 } from "../../../../edge/packages/testkit/src/environments.ts";
 
@@ -47,7 +55,9 @@ const LEVEL_KEYS = [
   "services",
   "durable_objects",
   "migrations",
+  "exports",
   "queues",
+  "assets",
 ];
 const TOP_KEYS = new Set(["$schema", "main", "env", ...LEVEL_KEYS]);
 const ENV_KEYS = new Set(LEVEL_KEYS);
@@ -68,6 +78,11 @@ const REFUSED = {
 const OBSERVABILITY_KEYS = new Set(["enabled", "head_sampling_rate", "logs"]);
 const OBSERVABILITY_LOGS_KEYS = new Set(["enabled", "head_sampling_rate", "invocation_logs"]);
 const MIGRATION_KEYS = new Set(["tag", "new_classes", "new_sqlite_classes", "renamed_classes", "deleted_classes"]);
+// Static assets (OVT-0001, FU-100): every request reaches the Worker first,
+// so its one headers module answers everything (D-86), and Cloudflare's own
+// HTML and not-found handling stay off; each must be written out.
+const ASSETS_KEYS = new Set(["directory", "binding", "run_worker_first", "html_handling", "not_found_handling"]);
+const ASSETS_REQUIRED = { run_worker_first: true, html_handling: "none", not_found_handling: "none" };
 
 // Binding kinds. `name` is the binding's own field; `ids` and `names` are
 // the resource references (names must be polyphony-...-<env>); `required`
@@ -115,6 +130,10 @@ export const VAR_PLACEHOLDERS = {
   "{{mcp-url}}": ["staging", "production"],
   "{{access-team-domain}}": ["staging"],
   "{{access-aud}}": ["staging"],
+  // Fermata (FER-0004, D-255): its OAuth issuer, the Owner's SubjectId and its lifetimes.
+  "{{oauth-issuer}}": ["staging", "production"],
+  "{{owner-subject-id}}": ["staging", "production"],
+  "{{fermata-lifetimes}}": ["staging", "production"],
   // CI's Access service token's client id (D-280, INFRA-0007): the only
   // identity staging's mail capture store answers.
   "{{access-ci-client-id}}": ["staging"],
@@ -122,6 +141,24 @@ export const VAR_PLACEHOLDERS = {
   // word on staging's own host.
   "{{mail-capture-address}}": ["staging"],
 };
+
+// A resource id placeholder, by binding kind: the deploy fills it from that
+// environment's storage outputs for that component, and only that one.
+const ID_KINDS = { d1_databases: "d1", kv_namespaces: "kv" };
+// What a filled id must look like: a D1 database's UUID, a KV namespace's 32 hex.
+export const STORAGE_ID_RE = { d1: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/, kv: /^[0-9a-f]{32}$/ };
+// An Owner SubjectId: 43 base64url characters (32 bytes, D-11).
+const SUBJECT_ID_RE = /^[A-Za-z0-9_-]{43}$/;
+
+/** The id placeholder a component's binding of this kind may hold in env (by its storage key: a Motif's without motif-). */
+export function idPlaceholder(component, kind, env) {
+  return `{{${storageKey(component)}-${kind}-id-${env}}}`;
+}
+
+/** What is wrong with the deploy's lifetimes value, or null (shape only; Fermata's startup judges the values). */
+export function lifetimesProblem(raw) {
+  return fermataLifetimesProblem(raw);
+}
 // What the deploy may fill an Access placeholder with: Access's team domain
 // (the JWT issuer) and an application audience tag. Cadence reads the same.
 export const ACCESS_TEAM_RE = /^https:\/\/[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
@@ -185,7 +222,7 @@ function checkKeys(obj, allowed, prefix, f) {
   }
 }
 
-function checkBindingList(env, list, path, spec, kind, f, refs, bindingNames) {
+function checkBindingList(component, env, list, path, spec, kind, f, refs, bindingNames) {
   if (!Array.isArray(list)) {
     f.add(path, "bad-value", "must be a list");
     return;
@@ -225,6 +262,19 @@ function checkBindingList(env, list, path, spec, kind, f, refs, bindingNames) {
       if (typeof b[field] !== "string" || b[field] === "") {
         f.add(`${at}.${field}`, "bad-value", "must be a non-empty string");
         continue;
+      }
+      if (b[field].includes("{{")) {
+        const want = has(ID_KINDS, kind) && env !== "local" ? idPlaceholder(component, ID_KINDS[kind], env) : undefined;
+        if (b[field] !== want) {
+          f.add(
+            `${at}.${field}`,
+            "id-placeholder",
+            want === undefined
+              ? `${JSON.stringify(b[field])}: only a staging or production D1 or KV id may be a placeholder`
+              : `${JSON.stringify(b[field])} is not this binding's placeholder: ${component} in ${env} names only ${want}`,
+          );
+          continue;
+        }
       }
       refs.push({ env, path: `${at}.${field}`, value: b[field] });
     }
@@ -344,6 +394,109 @@ function checkMigrations(v, path, f) {
   });
 }
 
+// A Durable Object class declared in exports (CAD-0006, D-295): only
+// SQLite-backed Durable Objects, and nothing else an exports entry can be.
+const DO_EXPORT_KEYS = new Set(["type", "storage"]);
+
+function checkExportsShape(v, path, f) {
+  if (!isObject(v)) {
+    f.add(path, "do-exports", "exports must be a map of class name to { type, storage }");
+    return;
+  }
+  for (const [cls, e] of Object.entries(v)) {
+    const at = `${path}.${cls}`;
+    if (!ENTRYPOINT_RE.test(cls)) f.add(at, "do-exports", `${JSON.stringify(cls)} is not a class name (${ENTRYPOINT_RE.source})`);
+    if (!isObject(e)) {
+      f.add(at, "do-exports", "an exports entry is { type, storage }");
+      continue;
+    }
+    for (const k of Object.keys(e)) {
+      if (!DO_EXPORT_KEYS.has(k)) f.add(`${at}.${k}`, "do-exports", `${k} is not allowed in an exports entry: only type and storage`);
+    }
+    if (e.type !== "durable-object") f.add(`${at}.type`, "do-exports", `${JSON.stringify(e.type)}: an exports entry is only a durable-object`);
+    if (e.storage !== "sqlite") f.add(`${at}.storage`, "do-exports", `${JSON.stringify(e.storage)}: a Durable Object's storage is sqlite (new key-value-backed namespaces are refused)`);
+  }
+}
+
+/** A JSON spelling of `v` with object keys sorted, for comparing maps. */
+function canonical(v) {
+  if (Array.isArray(v)) return `[${v.map(canonical).join(",")}]`;
+  if (isObject(v)) return `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonical(v[k])}`).join(",")}}`;
+  return JSON.stringify(v);
+}
+
+/**
+ * Environments inherit a top-level exports map, so each level writes the
+ * same one; each class is one the Worker binds itself (no script_name);
+ * and exports never sits beside migrations, which Wrangler refuses.
+ */
+function checkExportsAcrossLevels(levels, f) {
+  const prefix = (l) => (l === "local" ? "" : `env.${l}.`);
+  const declared = Object.keys(levels).filter((l) => has(levels[l], "exports"));
+  if (declared.length === 0) return;
+  const want = has(levels.local, "exports") ? levels.local.exports : levels[declared[0]].exports;
+  for (const [l, level] of Object.entries(levels)) {
+    if (!has(level, "exports")) {
+      f.add(`${prefix(l)}exports`, "do-exports", `${prefix(l)}exports is missing: every level writes the same exports map (an environment would otherwise inherit it unchecked)`);
+    } else if (canonical(level.exports) !== canonical(want)) {
+      f.add(`${prefix(l)}exports`, "do-exports", `${prefix(l)}exports differs from the top level's: every level writes the same exports map`);
+    }
+    if (has(level, "exports") && has(level, "migrations")) {
+      f.add(`${prefix(l)}migrations`, "do-exports", "exports and migrations can't both declare Durable Objects: use exports alone");
+    }
+  }
+  const bound = new Set();
+  for (const level of Object.values(levels)) {
+    const list = isObject(level.durable_objects) && Array.isArray(level.durable_objects.bindings) ? level.durable_objects.bindings : [];
+    for (const b of list) if (isObject(b) && !has(b, "script_name") && typeof b.class_name === "string") bound.add(b.class_name);
+  }
+  if (isObject(want)) {
+    for (const cls of Object.keys(want)) {
+      if (!bound.has(cls)) f.add(`exports.${cls}`, "do-exports", `${cls} is in exports but no level binds it in durable_objects: declare only this Worker's own bound classes`);
+    }
+  }
+}
+
+/** The assets directory, relative and inside the Worker's own folder (not the folder itself), or null. */
+export function assetsDirectoryInside(directory) {
+  if (typeof directory !== "string" || directory === "" || directory.startsWith("/") || directory.includes("\\")) return null;
+  const parts = [];
+  for (const p of directory.split("/")) {
+    if (p === "" || p === ".") continue;
+    if (p === "..") {
+      if (parts.length === 0) return null;
+      parts.pop();
+      continue;
+    }
+    parts.push(p);
+  }
+  return parts.length === 0 ? null : parts.join("/");
+}
+
+function checkAssets(v, path, f, bindingNames) {
+  if (!isObject(v)) {
+    f.add(path, "assets-shape", "assets must be an object: { directory, binding, run_worker_first, html_handling, not_found_handling }");
+    return;
+  }
+  for (const k of Object.keys(v)) {
+    if (has(REFUSED, k)) f.add(`${path}.${k}`, "refused-key", `${k} is refused: ${REFUSED[k]}`);
+    else if (!ASSETS_KEYS.has(k)) f.add(`${path}.${k}`, "unknown-key", `${k} is not in the conventions; add it to ${README} with a rule and a test`);
+  }
+  if (assetsDirectoryInside(v.directory) === null) {
+    f.add(`${path}.directory`, "assets-directory", `${JSON.stringify(v.directory)}: the assets directory is a relative path to a folder inside the Worker's own, never the Worker's folder itself`);
+  }
+  if (typeof v.binding !== "string" || v.binding === "") {
+    f.add(`${path}.binding`, "assets-shape", "the assets block needs a binding name, so only the Worker reaches the files");
+  } else {
+    bindingNames.add(`assets:${v.binding}`);
+  }
+  for (const [k, want] of Object.entries(ASSETS_REQUIRED)) {
+    if (v[k] !== want) {
+      f.add(`${path}.${k}`, "assets-setting", `${k} must be written as ${JSON.stringify(want)}: every request reaches the Worker first, so its one headers module answers everything (D-86)`);
+    }
+  }
+}
+
 function checkLevel(component, env, level, f, refs) {
   const top = env === "local";
   const prefix = top ? "" : `env.${env}.`;
@@ -396,10 +549,12 @@ function checkLevel(component, env, level, f, refs) {
   }
   if (has(level, "observability")) checkObservability(level.observability, `${prefix}observability`, f);
   if (has(level, "migrations")) checkMigrations(level.migrations, `${prefix}migrations`, f);
+  if (has(level, "exports")) checkExportsShape(level.exports, `${prefix}exports`, f);
 
   const bindingNames = new Set();
+  if (has(level, "assets")) checkAssets(level.assets, `${prefix}assets`, f, bindingNames);
   for (const [kind, spec] of Object.entries(LIST_KINDS)) {
-    if (has(level, kind)) checkBindingList(env, level[kind], `${prefix}${kind}`, spec, kind, f, refs, bindingNames);
+    if (has(level, kind)) checkBindingList(component, env, level[kind], `${prefix}${kind}`, spec, kind, f, refs, bindingNames);
   }
   for (const [kind, { list, spec }] of Object.entries(NESTED_KINDS)) {
     if (!has(level, kind)) continue;
@@ -411,7 +566,7 @@ function checkLevel(component, env, level, f, refs) {
     for (const k of Object.keys(v)) {
       if (k !== list) f.add(`${prefix}${kind}.${k}`, "unknown-key", `${k} is not in the conventions; add it to ${README} with a rule and a test`);
     }
-    if (has(v, list)) checkBindingList(env, v[list], `${prefix}${kind}.${list}`, spec, kind, f, refs, bindingNames);
+    if (has(v, list)) checkBindingList(component, env, v[list], `${prefix}${kind}.${list}`, spec, kind, f, refs, bindingNames);
   }
   return bindingNames;
 }
@@ -448,6 +603,12 @@ export function checkWorker(component, config) {
         names[e] = checkLevel(component, e, envs[e], f, refs);
       }
     }
+  }
+
+  if (isObject(env)) {
+    const levels = { local: config };
+    for (const e of DEPLOYED_ENVIRONMENTS) if (isObject(env[e])) levels[e] = env[e];
+    checkExportsAcrossLevels(levels, f);
   }
 
   // Bindings aren't inherited, so every level declares the same ones.
@@ -498,10 +659,22 @@ function fillVars(env, vars, hosts, facts) {
       continue;
     }
     if (!VAR_PLACEHOLDERS[v].includes(env)) return { ok: false, reason: `vars.${k}: ${v} is filled only in ${VAR_PLACEHOLDERS[v].join(" and ")}, not ${env}` };
-    if (v === "{{mcp-url}}") {
-      const url = mcpResourceUrl(env, hosts);
+    if (v === "{{mcp-url}}" || v === "{{oauth-issuer}}") {
+      const url = v === "{{mcp-url}}" ? mcpResourceUrl(env, hosts) : oauthIssuerUrl(env, hosts);
       if (!url.ok) return url;
       out[k] = url.value;
+      continue;
+    }
+    if (v === "{{owner-subject-id}}") {
+      const id = facts?.ownerSubjectId;
+      if (typeof id !== "string" || !SUBJECT_ID_RE.test(id)) return { ok: false, reason: `vars.${k}: ${v} needs POLYPHONY_OWNER_SUBJECT_ID, 43 base64url characters` };
+      out[k] = id;
+      continue;
+    }
+    if (v === "{{fermata-lifetimes}}") {
+      const problem = lifetimesProblem(facts?.lifetimes);
+      if (problem !== null) return { ok: false, reason: `vars.${k}: ${v}: ${problem}` };
+      out[k] = facts?.lifetimes;
       continue;
     }
     const access = facts?.access;
@@ -521,7 +694,28 @@ function fillVars(env, vars, hosts, facts) {
   return { ok: true, value: out };
 }
 
-export function deployConfigFor(component, env, config, hosts, facts = {}) {
+/** A D1 or KV binding with its id placeholder filled from facts.storage, or the reason it can't be. */
+function fillId(component, env, kind, short, b, facts, at) {
+  const field = kind === "d1_databases" ? "database_id" : "id";
+  if (!isObject(b) || typeof b[field] !== "string" || !b[field].includes("{{")) return { ok: true, value: b };
+  const want = idPlaceholder(component, short, env);
+  if (b[field] !== want) return { ok: false, reason: `${at}.${field}: ${b[field]} is not ${component}'s ${env} placeholder; the deploy fills only ${want}` };
+  // A caller with no deploy facts at all (a Worker's own repo test) gets the
+  // generic refusal below, as before; the deploy always passes facts.
+  if (facts === undefined) return { ok: true, value: b };
+  const storage = facts.storage;
+  if (!isObject(storage) || !isObject(storage[short])) {
+    return { ok: false, reason: `${at}.${field}: ${want} needs the environment's storage ids (POLYPHONY_STORAGE_IDS, from OpenTofu's storage output)` };
+  }
+  const key = storageKey(component);
+  const id = has(storage[short], key) ? storage[short][key] : undefined;
+  if (typeof id !== "string" || !STORAGE_ID_RE[short].test(id)) {
+    return { ok: false, reason: `${at}.${field}: ${want}: the storage ids have no well-formed ${short} id for ${key}` };
+  }
+  return { ok: true, value: { ...b, [field]: id } };
+}
+
+export function deployConfigFor(component, env, config, hosts, facts) {
   if (!DEPLOYED_ENVIRONMENTS.includes(env)) return { ok: false, reason: `${env} is not deployed` };
   if (!isObject(config) || !isObject(config.env) || !isObject(config.env[env])) {
     return { ok: false, reason: `the config has no env.${env}` };
@@ -536,6 +730,16 @@ export function deployConfigFor(component, env, config, hosts, facts = {}) {
     const vars = fillVars(env, level.vars, hosts, facts);
     if (!vars.ok) return vars;
     level.vars = vars.value;
+  }
+  for (const [kind, short] of Object.entries(ID_KINDS)) {
+    if (!Array.isArray(level[kind])) continue;
+    const filled = [];
+    for (const [i, b] of level[kind].entries()) {
+      const id = fillId(component, env, kind, short, b, facts, `env.${env}.${kind}[${i}]`);
+      if (!id.ok) return id;
+      filled.push(id.value);
+    }
+    level[kind] = filled;
   }
   const out = { ...top, env: { [env]: level } };
   if (JSON.stringify(out).includes("{{")) {

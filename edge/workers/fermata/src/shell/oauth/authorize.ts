@@ -1,0 +1,81 @@
+// /oauth/authorize (FER-0004): the library validates the client, its
+// redirect URI, PKCE and the resource; Fermata checks the Client label, has
+// the sign-in seam sign the person in, decides the Scopes with Counterpoint,
+// and completes the authorization. An error before the client and redirect
+// URI are validated is rendered here and never redirected.
+import { AuthorizationError, authorizationErrorRedirect, type AuthRequest, type OAuthHelpers } from "@cloudflare/workers-oauth-provider";
+import { clientIdFits, clientLabel, decideAuthorization, grantProps } from "../../domain/oauth/index.ts";
+import type { Fermata } from "../startup.ts";
+import { type D1Database, recordSubject } from "../storage/index.ts";
+import { logFermata } from "./log.ts";
+import { redirectTo, refusedLocally, unavailableNow } from "./respond.ts";
+import type { SignIn } from "./sign_in/index.ts";
+
+type Validated = { readonly ok: true; readonly ar: AuthRequest } | { readonly ok: false; readonly response: Response };
+
+async function validated(api: OAuthHelpers, request: Request): Promise<Validated> {
+  try {
+    return { ok: true, ar: await api.parseAuthRequest(request) };
+  } catch (e) {
+    // Only a library-validated redirect is ever followed; anything else (a CIMD document that
+    // failed, an unknown client, a redirect URI not registered) is answered here.
+    if (e instanceof AuthorizationError && typeof e.redirectTo === "string") return { ok: false, response: redirectTo(e.redirectTo) };
+    logFermata(e instanceof AuthorizationError ? "authorize_refused" : "authorize_client_unresolved");
+    return { ok: false, response: refusedLocally() };
+  }
+}
+
+const back = (ar: AuthRequest, code: "access_denied" | "invalid_scope" | "invalid_request") =>
+  redirectTo(authorizationErrorRedirect({ redirectUri: ar.redirectUri, state: ar.state, ...(ar.issuer === undefined ? {} : { issuer: ar.issuer }) }, code));
+
+export async function authorize(request: Request, f: Fermata, api: OAuthHelpers, db: D1Database, signIn: SignIn): Promise<Response> {
+  // A client id the Audit log can't hold is refused before any document is fetched (drift 7).
+  if (!clientIdFits(new URL(request.url).searchParams.get("client_id"))) return refusedLocally();
+  const v = await validated(api, request);
+  if (!v.ok) return v.response;
+  const ar = v.ar;
+  if (typeof ar.codeChallenge !== "string" || ar.codeChallenge === "" || ar.codeChallengeMethod !== "S256") return back(ar, "invalid_request");
+
+  let client;
+  try {
+    client = await api.lookupClient(ar.clientId);
+  } catch {
+    return refusedLocally();
+  }
+  const label = clientLabel(client?.clientName);
+  if (client === null || !label.ok) return refusedLocally();
+
+  const signed = await signIn.run(request, ar, label.value);
+  if (signed.kind === "Response") return signed.response;
+
+  const subject = await f.subjectFor(signed.email);
+  if (!subject.ok) {
+    logFermata("sign_in_address_refused");
+    return refusedLocally();
+  }
+  const stored = await recordSubject(db, { subjectId: subject.value.subjectId, email: subject.value.normalised });
+  if (!stored.ok) {
+    logFermata("subject_record_failed");
+    return unavailableNow();
+  }
+
+  const decision = decideAuthorization(subject.value, ar.scope.length === 0 ? undefined : ar.scope.join(" "), f.ownerSubjectId);
+  if (decision.kind === "Held") return back(ar, "access_denied");
+  if (decision.kind === "Refused") return back(ar, decision.error);
+
+  const props = grantProps(subject.value, decision.scopes, { id: ar.clientId, label: label.value });
+  try {
+    const { redirectTo: location } = await api.completeAuthorization({
+      request: ar,
+      userId: subject.value.subjectId,
+      metadata: { label: label.value },
+      scope: [...decision.scopes],
+      props,
+      revokeExistingGrants: false,
+    });
+    return redirectTo(location);
+  } catch {
+    logFermata("authorize_complete_failed");
+    return unavailableNow();
+  }
+}

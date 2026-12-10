@@ -4,6 +4,8 @@ import { TEST_KEY } from "@polyphony/testkit/claims";
 import { describe, expect, it } from "vitest";
 import { parseConfig, parseKeySet, parseSigningKey } from "../src/domain/config.ts";
 import { UNKNOWN_TOOL, callRefusal } from "../src/domain/errors.ts";
+
+const META = "https://h.example/.well-known/oauth-protected-resource/mcp";
 import { MAX_REQUEST_BYTES } from "../src/domain/limits.ts";
 import { TOOLS_LIST_CACHE, mcpTools } from "../src/domain/listing.ts";
 import { classifyRequest } from "../src/domain/request.ts";
@@ -43,22 +45,22 @@ describe("classifyRequest", () => {
   });
 
   it("takes a POST to exactly /mcp with JSON, this host's Origin or none, and a length within the bound", () => {
-    expect(classifyRequest(facts(), https)).toEqual({ ok: true });
-    expect(classifyRequest(facts({ origin: "https://h.example", contentType: "application/json; charset=utf-8", contentLength: null }), https)).toEqual({ ok: true });
-    expect(classifyRequest(facts({ url: "http://localhost:8787/mcp" }), { requireHttps: false })).toEqual({ ok: true });
+    expect(classifyRequest(facts(), https)).toEqual({ ok: true, route: "mcp" });
+    expect(classifyRequest(facts({ origin: "https://h.example", contentType: "application/json; charset=utf-8", contentLength: null }), https)).toEqual({ ok: true, route: "mcp" });
+    expect(classifyRequest(facts({ url: "http://localhost:8787/mcp" }), { requireHttps: false })).toEqual({ ok: true, route: "mcp" });
   });
 });
 
 describe("callRefusal (D-196)", () => {
   it("gives 403 insufficient_scope naming a Public Scope the token lacks", () => {
-    const a = callRefusal({ type: "ScopeNotGranted", detail: "echo:read" });
+    const a = callRefusal({ type: "ScopeNotGranted", detail: "echo:read" }, META);
     expect(a.status).toBe(403);
-    expect(a.headers["www-authenticate"]).toBe('Bearer error="insufficient_scope", scope="echo:read"');
+    expect(a.headers["www-authenticate"]).toBe(`Bearer error="insufficient_scope", scope="echo:read", resource_metadata="${META}"`);
   });
 
   it("gives one unknown-Tool answer for UnknownTool and a name that can't be a Tool", () => {
-    expect(callRefusal({ type: "UnknownTool", detail: "x.y" })).toBe(UNKNOWN_TOOL);
-    expect(callRefusal({ type: "InvalidName", detail: { kind: "ToolName", value: "bad name" } })).toBe(UNKNOWN_TOOL);
+    expect(callRefusal({ type: "UnknownTool", detail: "x.y" }, META)).toBe(UNKNOWN_TOOL);
+    expect(callRefusal({ type: "InvalidName", detail: { kind: "ToolName", value: "bad name" } }, META)).toBe(UNKNOWN_TOOL);
     expect(JSON.stringify(UNKNOWN_TOOL)).not.toContain("x.y");
   });
 });
@@ -106,7 +108,7 @@ describe("parseRpc and headersDisagree", () => {
 describe("parseConfig", () => {
   const keys = JSON.stringify({ keys: [{ kty: "OKP", crv: "Ed25519", kid: TEST_KEY.kid, x: TEST_KEY.jwk.x }] });
   const signing = JSON.stringify({ ...TEST_KEY.jwk, kid: TEST_KEY.kid });
-  const base = { POLYPHONY_ENVIRONMENT: "staging", CADENCE_ISSUER: "https://h.example/mcp", CADENCE_VERIFYING_KEYS: keys, CADENCE_SIGNING_KEY: signing, ACCESS_TEAM_DOMAIN: "https://team.cloudflareaccess.com", ACCESS_AUD: "abc123" };
+  const base = { POLYPHONY_ENVIRONMENT: "staging", CADENCE_ISSUER: "https://h.example/mcp", CADENCE_AUTHORIZATION_SERVER: "https://h.example/oauth", CADENCE_VERIFYING_KEYS: keys, CADENCE_SIGNING_KEY: signing, ACCESS_TEAM_DOMAIN: "https://team.cloudflareaccess.com", ACCESS_AUD: "abc123" };
 
   it("reads a complete staging configuration", () => {
     const c = parseConfig(base);

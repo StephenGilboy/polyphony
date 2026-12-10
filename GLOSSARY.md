@@ -55,6 +55,11 @@ Each term belongs to a bounded context (D-31): Contract (Counterpoint), Gateway 
 | **Granted Scopes** | `grant_scopes` | What a Grant gets: the Scopes asked for intersected with the Grantable Scopes; anything else is left out silently. |
 | **Scope request** | `ScopeRequest`, `split_scope_request` | A client's OAuth `scope` parameter, split into Scopes and OAuth-level tokens. One naming no Scope asks for the Public scope set (D-195). |
 | **OAuth-level token** | `OAUTH_LEVEL_TOKENS` | A token in a scope request that isn't a Scope and is passed to the OAuth layer as a flag: a closed list, today only `offline_access`. |
+| **OAuth issuer** | `FERMATA_ISSUER`, `oauthIssuerUrl` | Fermata's issuer in one environment, `https://<host>/oauth` (D-255): the value its metadata names byte for byte, at `/.well-known/oauth-authorization-server/oauth`. Not Cadence's Issuer (Scope claims). |
+| **TokenAuthority** | `TokenAuthority`, `validateToken`, `TokenAnswer` | Fermata's named entrypoint that only Cadence's service binding reaches (B4): answers an Access token with its SubjectId, Grant id, Scopes and expiry, or one refusal, and records Last used. It has no route. |
+| **Sign-in seam** | `SignIn`, `signIn` | Where `/oauth/authorize` hands a validated request to the sign-in step. Until FER-0003 its production module refuses every authorization with a fixed answer; tests use the testkit's. |
+| **Client label** | `clientLabel` | An MCP client's name as the client gave it, shown at sign-in and kept in the Audit log as plain text; a client with none, or one the Audit log can't hold, is refused before sign-in. |
+| **End entry** | `endEntry`, `audit_log_one_end` | A Grant's `revoked` or `expired` Audit entry: written only when the request in hand proves it, and at most once per Grant (D-255). |
 
 ## Contract
 
@@ -106,6 +111,8 @@ Cadence's rules for one Tool call (D-31). Pure functions in Counterpoint (D-24);
 | **Manifest digest** | `ManifestDigest`, `Sha256Digest` | SHA-256 of a Tool manifest's canonical JSON (keys sorted, no whitespace). It shows a changed definition, not a changed implementation behind the same definition. |
 | **Routable** | `routable`, `visible_tools_available` | Takes calls: Online or Degraded. Health only ever takes Tools away from what a Scope set already sees. |
 | **Call check** | `BoundMotifs::check_call` | The one ordered check for a call (D-60): Lockdown, unknown Tool, Scope, then availability (`RegistryUnavailable`, `MotifUnavailable`), then the claims. |
+| **Protected resource metadata** | `protectedResourceMetadata`, `METADATA_PATH` | The public JSON document at `/.well-known/oauth-protected-resource/mcp` that tells an MCP client with only the MCP URL where to get a token: the resource (Cadence's MCP URL), this environment's Fermata as its one authorization server, the Public Scopes and header-only bearer tokens (RFC 9728, D-290). |
+| **Bearer challenge** | `missingTokenChallenge`, `refusedTokenChallenge`, `insufficientScopeChallenge` | The `WWW-Authenticate` header on Cadence's 401 and 403: with no token, where the metadata is and which Scopes to ask for; with a refused token, one `invalid_token` whatever the reason; with a missing Public Scope, `insufficient_scope` naming it (D-290). |
 
 ## Profile
 
@@ -159,9 +166,12 @@ Overture's words (D-31, D-80 to D-89).
 
 | Term | Code identifier | Meaning |
 | --- | --- | --- |
-| **Home page** | | `/`. Leads with connecting your own agent; the chat is the fallback (D-80). |
+| **Home page** | `homePage` | `/`. Leads with connecting your own agent; the chat is the fallback (D-80). Its model and renderers are in `edge/workers/overture/src/domain/`. |
 | **Connection page** | | `/connect`. The MCP URL, per-client steps, the Scopes that exist and how the lockdown works, with the Public Tools read live (OVT-0004). |
-| **Markdown twin** | | The same page as Markdown, for agents, built from the same page model as the HTML (D-80). |
+| **Markdown twin** | `renderMarkdown` | The same page as Markdown, for agents, built from the same page model as the HTML (D-80): at the page's path with `.md` (`/index.md` for `/`, D-260) or for `Accept: text/markdown`. |
+| **Page shell** | `@polyphony/site-shell` | The markup and asset contract Overture's and Fermata's pages share: the stylesheets and scripts at `/connect/assets/`, their SRI manifest and the skip link, header, main and footer every page has (D-87, D-261). |
+| **Accent** | `ACCENTS` | The visitor's colour choice from the fixed set (indigo, the default, blue, sky, violet, orange), stored only in their browser (D-88). |
+| **Site config** | `SiteConfig` | The deploy's values for Overture's copy and links: site name, the Owner's display name, the one-line description, links to the rest of the host, example questions, the MCP URL and the HSTS switch; never in the repo but as neutral samples (D-104, D-262). |
 | **Chat** | | `/chat`. A browser conversation with a Workers AI model that reads Public Tools through PublicChat (D-82). |
 | **Chat session** | `ChatSession` | What passing Turnstile once gives a chat visitor: a short-lived signed `__Host-overture-chat` cookie. Not a Grant, and carries no Scopes (D-83). |
 | **PublicChat** | `PublicChat` | Cadence's RPC entrypoint for Overture, whose Scope set is always the Public scope (D-82). |

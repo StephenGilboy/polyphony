@@ -32,9 +32,11 @@ required_names() {
     node --input-type=module -e '
       const root = process.argv[1];
       const { DEPLOY_CONFIG_VARS } = await import(root + "/edge/packages/testkit/src/environments.ts");
-      const { JOBS, requiredNames } = await import(root + "/development/scripts/deploy/lib/config.mjs");
+      const { JOBS, requiredNames, CONDITIONAL_VARS } = await import(root + "/development/scripts/deploy/lib/config.mjs");
       const out = new Set(DEPLOY_CONFIG_VARS);
       for (const job of Object.keys(JOBS)) for (const n of requiredNames(job)) out.add(n);
+      // Required only when a Worker in the run uses the placeholder (FER-0004), but always listed.
+      for (const n of Object.keys(CONDITIONAL_VARS ?? {})) out.add(n);
       for (const n of out) console.log("env " + n);
     ' "$root"
     sed -nE 's/^variable "([a-z0-9_]+)".*/root \1/p' "$root"/infra/roots/*/*.tf | sort -u

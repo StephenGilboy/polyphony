@@ -1,0 +1,195 @@
+// FER-0004's pure rules (src/domain/oauth/), in the Workers runtime because
+// Counterpoint's WASM runs there. Every decision is Counterpoint's; these
+// check Fermata hands it the right things and keeps what it says.
+import { publicScopes } from "@polyphony/counterpoint";
+import { describe, expect, it } from "vitest";
+import {
+  OAUTH_PATHS,
+  RECORD_GRACE_SECONDS,
+  authorizationServerOptions,
+  clientIdFits,
+  clientLabel,
+  codeExchange,
+  decideAuthorization,
+  endEntry,
+  grantNamed,
+  grantProps,
+  readTokenProps,
+  refresh,
+  tokenAnswer,
+} from "../../src/domain/oauth/index.ts";
+import { MAX_CHARS } from "../../src/domain/audit/audit.ts";
+import { LIFETIMES, identityOf, oauthOf } from "../fixtures/config.ts";
+
+const owner = identityOf("staging").ownerSubjectId;
+const visitor = { subjectId: "FixtureVisitor".padEnd(43, "A"), kind: "Visitor" as const };
+const ownerSubject = { subjectId: owner, kind: "Owner" as const };
+const PUBLIC = (() => {
+  const p = publicScopes();
+  if (!p.ok) throw new Error("no public scopes");
+  return p.value;
+})();
+const CLIENT = { id: "client-fixture-1", label: "Fixture Client" };
+const NOW = 1_800_000_000;
+
+describe("authorizationServerOptions", () => {
+  it("names the issuer, the one resource, the three endpoints under /oauth, CIMD on and the Public scope set plus offline_access", () => {
+    const { issuer, resource } = oauthOf("staging");
+    const r = authorizationServerOptions({ issuer, resource, lifetimes: LIFETIMES });
+    if (!r.ok) throw new Error("options refused");
+    const o = r.value;
+    expect(o.issuer).toBe(issuer);
+    expect(o.resources).toEqual([resource]);
+    expect([o.authorizeEndpoint, o.tokenEndpoint, o.clientRegistrationEndpoint]).toEqual([
+      `${new URL(issuer).origin}${OAUTH_PATHS.authorize}`,
+      `${new URL(issuer).origin}${OAUTH_PATHS.token}`,
+      `${new URL(issuer).origin}${OAUTH_PATHS.register}`,
+    ]);
+    expect(o.scopesSupported).toEqual([...PUBLIC, "offline_access"]);
+    expect(o.clientIdMetadataDocumentEnabled).toBe(true);
+    expect(o.accessTokenTTL).toBe(LIFETIMES.access_token);
+    expect(o.refreshTokenIdleTTL).toBeUndefined();
+    expect(o.allowTokenExchangeGrant).toBe(false);
+    expect(o.allowPrivateUseRedirectUris).toBe(false);
+    expect(OAUTH_PATHS.metadata).toBe("/.well-known/oauth-authorization-server/oauth");
+  });
+});
+
+describe("the record grace", () => {
+  it("is six hours, far above the library's 60 s refresh_token_expired floor, so a late refresh reaches Fermata's callback", () => {
+    expect(RECORD_GRACE_SECONDS).toBe(6 * 60 * 60);
+    expect(RECORD_GRACE_SECONDS).toBeGreaterThanOrEqual(10 * 60);
+  });
+});
+
+describe("decideAuthorization", () => {
+  it("gives a Visitor asking for nothing the Public scope set", () => {
+    expect(decideAuthorization(visitor, undefined, owner)).toEqual({ kind: "Complete", scopes: PUBLIC });
+  });
+
+  it("gives a Visitor asking for a Private scope only what grant_scopes allows", () => {
+    expect(decideAuthorization(visitor, "fugue:read fugue:write", owner)).toEqual({ kind: "Complete", scopes: ["fugue:read"] });
+  });
+
+  it("accepts offline_access without granting it as a Scope", () => {
+    expect(decideAuthorization(visitor, "echo:read offline_access", owner)).toEqual({ kind: "Complete", scopes: ["echo:read"] });
+  });
+
+  it("holds an Owner request that would grant a Private scope (FER-0007), and completes a Public one", () => {
+    expect(decideAuthorization(ownerSubject, "fugue:write", owner)).toEqual({ kind: "Held" });
+    expect(decideAuthorization(ownerSubject, "fugue:read", owner)).toEqual({ kind: "Complete", scopes: ["fugue:read"] });
+  });
+
+  it("refuses a malformed scope request, and one that would grant nothing, with invalid_scope", () => {
+    expect(decideAuthorization(visitor, "fugue:*", owner)).toEqual({ kind: "Refused", error: "invalid_scope" });
+    expect(decideAuthorization(visitor, "nosuch:thing", owner)).toEqual({ kind: "Refused", error: "invalid_scope" });
+  });
+});
+
+describe("Grant and token props", () => {
+  it("hold the SubjectId, its kind, the Scopes and the client, never an email, frozen", () => {
+    const p = grantProps(visitor, ["echo:read", "fugue:read"], CLIENT);
+    expect(p).toEqual({ subjectId: visitor.subjectId, kind: "Visitor", scopes: "echo:read fugue:read", client: CLIENT });
+    expect(Object.isFrozen(p)).toBe(true);
+    expect(JSON.stringify(p)).not.toMatch(/@/);
+  });
+
+  it("at the code exchange fix the Grant's expiry from Counterpoint, cut the Access token to it and keep the record a grace longer", () => {
+    const p = grantProps(visitor, ["echo:read"], CLIENT);
+    const r = codeExchange(p, "grant-fixture-1", NOW, LIFETIMES);
+    if (!r.ok) throw new Error("refused");
+    expect(r.value.expiresAt).toBe(NOW + LIFETIMES.grant_visitor);
+    expect(r.value.accessTokenTTL).toBe(LIFETIMES.access_token);
+    expect(r.value.refreshTokenTTL).toBe(LIFETIMES.grant_visitor + RECORD_GRACE_SECONDS);
+    expect(r.value.newProps).toEqual({ ...p, grantId: "grant-fixture-1", expiresAt: NOW + LIFETIMES.grant_visitor });
+    const o = codeExchange(grantProps(ownerSubject, ["echo:read"], CLIENT), "grant-fixture-2", NOW, LIFETIMES);
+    expect(o.ok && o.value.expiresAt).toBe(NOW + LIFETIMES.grant_owner);
+  });
+
+  it("refuses props that aren't Fermata's", () => {
+    for (const bad of [null, {}, { subjectId: "x" }, { ...grantProps(visitor, ["echo:read"], CLIENT), kind: "Chat" }]) {
+      expect(codeExchange(bad, "grant-fixture-1", NOW, LIFETIMES).ok).toBe(false);
+      expect(readTokenProps(bad)).toBeNull();
+    }
+  });
+
+  it("at refresh give the Access token Counterpoint's life, never past the Grant, and Expired once the Grant is", () => {
+    const ex = codeExchange(grantProps(visitor, ["echo:read"], CLIENT), "grant-fixture-1", NOW, LIFETIMES);
+    if (!ex.ok) throw new Error("refused");
+    const props = ex.value.newProps;
+    expect(refresh(props, NOW + 10, LIFETIMES)).toEqual({ kind: "Refresh", accessTokenTTL: LIFETIMES.access_token });
+    expect(refresh(props, props.expiresAt - 600, LIFETIMES)).toEqual({ kind: "Refresh", accessTokenTTL: 600 });
+    expect(refresh(props, props.expiresAt - 59, LIFETIMES)).toEqual({ kind: "Expired" });
+    expect(refresh(props, props.expiresAt + 1, LIFETIMES)).toEqual({ kind: "Expired" });
+    expect(refresh({ nope: true }, NOW, LIFETIMES)).toEqual({ kind: "Invalid" });
+  });
+});
+
+describe("grantNamed", () => {
+  const sid = visitor.subjectId;
+  it("reads the SubjectId and Grant id prefix of a code or token", () => {
+    expect(grantNamed(`${sid}:AbCd_-12:secret`)).toEqual({ subjectId: sid, grantId: "AbCd_-12" });
+  });
+  it.each([[""], ["a:b:c"], [`${sid}:grant`], [`${sid}:gr ant:s`], [`${sid}:${"g".repeat(65)}:s`], [`${sid}::s`], [`${sid}:g:s:t`], [42]])("refuses %j", (t) => {
+    expect(grantNamed(t)).toBeNull();
+  });
+});
+
+describe("tokenAnswer", () => {
+  const ex = codeExchange(grantProps(visitor, ["echo:read"], CLIENT), "grantFixture1", NOW, LIFETIMES);
+  if (!ex.ok) throw new Error("refused");
+  const props = ex.value.newProps;
+  const validated = { userId: visitor.subjectId, props, scope: ["echo:read"], audience: oauthOf("staging").resource, expiresAt: NOW + 1800, clientId: CLIENT.id };
+  const named = { subjectId: visitor.subjectId, grantId: "grantFixture1" };
+
+  it("answers the SubjectId, Grant id, Scopes and expiry of a good token", () => {
+    expect(tokenAnswer(validated, named, false, owner)).toEqual({ ok: true, subjectId: visitor.subjectId, grantId: "grantFixture1", scopes: "echo:read", expiresAt: NOW + 1800 });
+  });
+
+  it("gives one refusal for an ended Grant, a mismatched prefix or Subject, bad props, no token, or Scopes the Subject may not hold", () => {
+    const refusals = [
+      tokenAnswer(validated, named, true, owner),
+      tokenAnswer(null, named, false, owner),
+      tokenAnswer(validated, null, false, owner),
+      tokenAnswer(validated, { ...named, grantId: "other" }, false, owner),
+      tokenAnswer(validated, { ...named, subjectId: "Other".padEnd(43, "A") }, false, owner),
+      tokenAnswer({ ...validated, userId: "Other".padEnd(43, "A") }, named, false, owner),
+      tokenAnswer({ ...validated, props: { ...props, grantId: "other" } }, named, false, owner),
+      tokenAnswer({ ...validated, props: {} }, named, false, owner),
+      tokenAnswer({ ...validated, scope: ["fugue:write"] }, named, false, owner),
+    ];
+    for (const r of refusals) expect(r).toEqual({ ok: false });
+  });
+});
+
+describe("endEntry: an end entry only on proof, once", () => {
+  const live = { granted: true, ended: false };
+  it.each([
+    ["second_redemption", "revoked"],
+    ["code_replayed", "revoked"],
+    ["client_mismatch", "revoked"],
+    ["refresh_revoked", "revoked"],
+    ["expired", "expired"],
+  ] as const)("%s on a live Grant writes %s", (proof, want) => {
+    expect(endEntry(proof, live)).toBe(want);
+  });
+  it("writes nothing without proof (a missing record is none), for a Grant never granted, or one already ended", () => {
+    expect(endEntry(null, live)).toBeNull();
+    expect(endEntry("code_replayed", { granted: false, ended: false })).toBeNull();
+    expect(endEntry("expired", { granted: true, ended: true })).toBeNull();
+  });
+});
+
+describe("clients", () => {
+  it("carries a plain name as its Client label, as given", () => {
+    expect(clientLabel("Fixture Client <b>")).toEqual({ ok: true, value: "Fixture Client <b>" });
+  });
+  it.each([[undefined], [""], ["a‮b"], ["a​b"], ["a\u0000b"], ["x".repeat(MAX_CHARS.client_name + 1)], [7]])("refuses %j as a Client label", (n) => {
+    expect(clientLabel(n)).toEqual({ ok: false });
+  });
+  it("fits a client id the Audit log can hold, and no longer", () => {
+    expect(clientIdFits("c".repeat(MAX_CHARS.client_id))).toBe(true);
+    expect(clientIdFits("c".repeat(MAX_CHARS.client_id + 1))).toBe(false);
+    expect(clientIdFits("")).toBe(false);
+  });
+});

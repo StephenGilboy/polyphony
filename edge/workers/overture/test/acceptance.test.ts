@@ -1,0 +1,135 @@
+// OVT-0001 acceptance, in the Workers runtime (the "staging" project): the
+// Worker as env.staging configures it, with staging's sample site config
+// bound as the deploy would fill it.
+import { ASSET_MANIFEST } from "@polyphony/site-shell";
+import { describe, expect, it } from "vitest";
+import { CSP } from "../src/domain/headers.ts";
+import { ASSET_NAMES } from "../src/domain/routes.ts";
+import { LOCAL_MCP_URL, STAGING_MCP_URL } from "./fixtures/site.ts";
+import { SECURITY_HEADERS, envWith, get } from "./helpers.ts";
+
+const MARKDOWN = { headers: { accept: "text/markdown" } };
+
+describe("given a visitor or an agent on /", () => {
+  it("then a browser gets the Home page as HTML, varying on Accept", async () => {
+    const r = await get("/", { headers: { accept: "text/html,application/xhtml+xml,*/*;q=0.8" } });
+    expect(r.status).toBe(200);
+    expect(r.headers.get("content-type")).toBe("text/html; charset=utf-8");
+    expect(r.headers.get("vary")).toBe("Accept");
+    const body = await r.text();
+    expect(body).toMatch(/^<!DOCTYPE html>/);
+    expect(body).toContain("<h2 id=\"connect\">Connect your agent</h2>");
+  });
+
+  it("then Accept text/markdown and /index.md both get the Markdown twin, varying on Accept, from the same model", async () => {
+    const negotiated = await get("/", MARKDOWN);
+    const twin = await get("/index.md");
+    for (const r of [negotiated, twin]) {
+      expect(r.status).toBe(200);
+      expect(r.headers.get("content-type")).toBe("text/markdown; charset=utf-8");
+      expect(r.headers.get("vary")).toBe("Accept");
+    }
+    const md = await twin.text();
+    expect(await negotiated.text()).toBe(md);
+    expect(md).toMatch(/^# Example Site\n/);
+    expect(md).toContain(STAGING_MCP_URL);
+  });
+
+  it("then staging shows staging's MCP URL, from its environment config, never local's", async () => {
+    const html = await (await get("/")).text();
+    expect(html).toContain(STAGING_MCP_URL);
+    expect(html).not.toContain(LOCAL_MCP_URL);
+    expect(html).toContain('href="https://example.com/blog"');
+  });
+
+  it("then the page links its stylesheets and scripts at /connect/assets/ with the manifest's SRI hashes", async () => {
+    const html = await (await get("/")).text();
+    expect(html).toContain(`<link rel="stylesheet" href="/connect/assets/tokens.css" integrity="${ASSET_MANIFEST.files["tokens.css"]}">`);
+    expect(html).toContain(`<link rel="stylesheet" href="/connect/assets/overture.css" integrity="${ASSET_MANIFEST.files["overture.css"]}">`);
+    expect(html).toContain(`src="/connect/assets/accent.js" integrity="${ASSET_MANIFEST.files["accent.js"]}"`);
+    expect(html).toContain(`src="/connect/assets/page.js" integrity="${ASSET_MANIFEST.files["page.js"]}"`);
+  });
+});
+
+describe("given the stable asset paths (acceptance 10; D-87, D-261)", () => {
+  it("then each is served from the assets binding, its bytes hashing to the manifest, with its type and the security headers", async () => {
+    const types: Record<string, RegExp> = { css: /^text\/css/, js: /^(text|application)\/javascript/ };
+    for (const name of ASSET_NAMES) {
+      const r = await get(`/connect/assets/${name}`);
+      expect(r.status, name).toBe(200);
+      expect(r.headers.get("content-type")).toMatch(types[name.split(".").pop() ?? ""] ?? /^$/);
+      const digest = new Uint8Array(await crypto.subtle.digest("SHA-384", await r.arrayBuffer()));
+      expect(`sha384-${btoa(String.fromCharCode(...digest))}`).toBe(ASSET_MANIFEST.files[name]);
+      for (const h of SECURITY_HEADERS) expect(r.headers.get(h), `${name} ${h}`).not.toBeNull();
+      expect(r.headers.get("vary")).toBeNull();
+    }
+  });
+
+  it("then a matching If-None-Match answers 304 with the same headers (acceptance 6)", async () => {
+    const first = await get("/connect/assets/tokens.css");
+    const etag = first.headers.get("etag");
+    expect(etag).not.toBeNull();
+    const again = await get("/connect/assets/tokens.css", { headers: { "if-none-match": etag ?? "" } });
+    expect(again.status).toBe(304);
+    for (const h of [...SECURITY_HEADERS, "strict-transport-security"]) expect(again.headers.get(h), h).toBe(first.headers.get(h));
+    expect(await again.text()).toBe("");
+  });
+});
+
+describe("given every response kind (acceptance 6; D-262)", () => {
+  const kinds: [string, () => Promise<Response>, number][] = [
+    ["page", () => get("/"), 200],
+    ["twin", () => get("/index.md"), 200],
+    ["asset", () => get("/connect/assets/page.js"), 200],
+    ["404", () => get("/nope"), 404],
+    ["405", () => get("/", { method: "POST" }), 405],
+    ["redirect", () => get("/", { base: "http://crafted-host.example" }), 301],
+  ];
+  it.each(kinds)("then a %s carries the one module's headers and HSTS by default", async (_, f, status) => {
+    const r = await f();
+    expect(r.status).toBe(status);
+    expect(r.headers.get("content-security-policy")).toBe(CSP);
+    for (const h of SECURITY_HEADERS) expect(r.headers.get(h), h).not.toBeNull();
+    expect(r.headers.get("strict-transport-security")).toBe("max-age=31536000");
+  });
+
+  it("then with HSTS off in the site config, no response sends it", async () => {
+    const env = envWith({ HSTS: "off" });
+    for (const path of ["/", "/index.md", "/connect/assets/tokens.css", "/nope"]) {
+      const r = await get(path, { env });
+      expect(r.headers.get("strict-transport-security"), path).toBeNull();
+      expect(r.headers.get("content-security-policy")).toBe(CSP);
+    }
+  });
+});
+
+describe("given methods (D-44)", () => {
+  it("then HEAD answers as GET without a body", async () => {
+    const getR = await get("/");
+    const head = await get("/", { method: "HEAD" });
+    expect(head.status).toBe(200);
+    expect(await head.text()).toBe("");
+    for (const h of ["content-type", "vary", ...SECURITY_HEADERS]) expect(head.headers.get(h), h).toBe(getR.headers.get(h));
+    const asset = await get("/connect/assets/tokens.css", { method: "HEAD" });
+    expect(asset.status).toBe(200);
+    expect(await asset.text()).toBe("");
+  });
+
+  it("then OPTIONS, POST and other methods answer 405 with Allow: GET, HEAD", async () => {
+    for (const method of ["OPTIONS", "POST", "PUT", "DELETE", "PATCH"]) {
+      const r = await get("/", { method, ...(method === "POST" || method === "PUT" || method === "PATCH" ? { body: "x" } : {}) });
+      expect(r.status, method).toBe(405);
+      expect(r.headers.get("allow")).toBe("GET, HEAD");
+    }
+  });
+
+  it("then a plain-HTTP GET or HEAD answers 301 to the same path and query on the configured https origin", async () => {
+    for (const method of ["GET", "HEAD"]) {
+      const r = await get("/index.md?x=1", { method, base: "http://crafted-host.example" });
+      expect(r.status).toBe(301);
+      expect(r.headers.get("location")).toBe("https://staging.example.com/index.md?x=1");
+    }
+    const post = await get("/", { method: "POST", body: "x", base: "http://crafted-host.example" });
+    expect(post.status).toBe(405);
+  });
+});

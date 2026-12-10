@@ -5,9 +5,12 @@
 // sample (example.com) or a fixture config written in this file.
 // Run by Node's own test runner.
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { describe, it, test } from "node:test";
 import {
   AUDIENCE_FIXTURES,
+  fermataLifetimesProblem,
+  oauthIssuerUrl,
+  storageKey,
   COMPONENT_RE,
   DEPLOY_CONFIG_VARS,
   DEPLOYED_ENVIRONMENTS,
@@ -166,13 +169,14 @@ describe("Given the route table (D-44, with D-80/D-81's Overture rows)", () => {
     );
   });
 
-  it("then Overture's home page is an exact route with no wildcard, beside its prefix and exact routes", () => {
+  it("then Overture's home page and its Markdown twin (D-260) are exact routes with no wildcard, beside its prefix and exact routes", () => {
     assert.deepEqual(
       value(routesFor("overture", "staging", H)).map((r) => r.pattern),
       [
         "staging.owner-fixture.net/connect*",
         "staging.owner-fixture.net/chat*",
         "staging.owner-fixture.net/",
+        "staging.owner-fixture.net/index.md",
         "staging.owner-fixture.net/llms.txt",
         "staging.owner-fixture.net/.well-known/ai-catalog.json",
       ],
@@ -349,4 +353,28 @@ describe("Security: given the staging and production audiences", () => {
     assert.equal(AUDIENCE_FIXTURES.stagingTokenAudience, "https://staging.example.com/mcp");
     assert.notEqual(AUDIENCE_FIXTURES.stagingTokenAudience, AUDIENCE_FIXTURES.productionExpectedAudience);
   });
+});
+
+// FER-0004 (D-255): Fermata's OAuth issuer is the environment's origin plus
+// /oauth, from the deploy's hosts (D-104), and its lifetimes' deploy value
+// has the four lifetimes and nothing else.
+test("the OAuth issuer is https://<host>/oauth per environment, and needs the hosts outside local", () => {
+  assert.deepEqual(oauthIssuerUrl("staging", SAMPLE_HOSTS), { ok: true, value: "https://staging.example.com/oauth" });
+  assert.deepEqual(oauthIssuerUrl("production", SAMPLE_HOSTS), { ok: true, value: "https://example.com/oauth" });
+  assert.deepEqual(oauthIssuerUrl("local"), { ok: true, value: "https://polyphony.test/oauth" });
+  assert.equal(oauthIssuerUrl("staging").ok, false);
+});
+
+test("Fermata's lifetimes deploy value is a JSON object with exactly the four lifetimes, each a number", () => {
+  const good = { sign_in_link: 420, access_token: 1800, grant_visitor: 864000, grant_owner: 432000 };
+  assert.equal(fermataLifetimesProblem(JSON.stringify(good)), null);
+  for (const bad of [undefined, "", "null", "[]", "{}", JSON.stringify({ ...good, extra: 1 }), JSON.stringify({ ...good, grant_owner: "1" }), JSON.stringify({ sign_in_link: 1 })]) {
+    assert.match(String(fermataLifetimesProblem(bad)), /POLYPHONY_FERMATA_LIFETIMES/);
+  }
+});
+
+test("a component's storage key is its name, a Motif's without motif- (the storage map's keys and resource names)", () => {
+  assert.equal(storageKey("fermata"), "fermata");
+  assert.equal(storageKey("motif-fugue"), "fugue");
+  assert.equal(storageKey("motif-tonic"), "tonic");
 });

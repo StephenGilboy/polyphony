@@ -59,6 +59,7 @@ jobs:
           POLYPHONY_LICENCE_HOLDER: ${{ vars.POLYPHONY_LICENCE_HOLDER }}
           POLYPHONY_CONTENT_LICENCE: ${{ vars.POLYPHONY_CONTENT_LICENCE }}
           POLYPHONY_LICENCE_REQUEST_POINTER: ${{ vars.POLYPHONY_LICENCE_REQUEST_POINTER }}
+          POLYPHONY_FERMATA_LIFETIMES: ${{ vars.POLYPHONY_FERMATA_LIFETIMES }}
         run: development/scripts/deploy/staging.sh
 
   staging-live:

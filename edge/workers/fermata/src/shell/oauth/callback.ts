@@ -1,0 +1,72 @@
+// Fermata's tokenExchangeCallback (FER-0004, drift 8): the library calls it
+// after every check and before it writes anything, so a Grant is recorded
+// in the Audit log before any token for it exists, and a refresh is
+// Counterpoint's to allow. An invalid_grant thrown here makes the library
+// revoke the Grant; a store failure answers temporarily_unavailable and
+// leaves the code or refresh token as it was.
+import { GrantType, OAuthError, type TokenExchangeCallbackOptions, type TokenExchangeCallbackResult } from "@cloudflare/workers-oauth-provider";
+import { makeAuditEntry } from "../../domain/audit/audit.ts";
+import { codeExchange, readTokenProps, refresh } from "../../domain/oauth/index.ts";
+import { type D1Database, appendAudit, grantEnded, grantedEntry, recordGranted } from "../storage/index.ts";
+import type { Fermata } from "../startup.ts";
+import { nowSeconds } from "./clock.ts";
+import { writeEnd } from "./ends.ts";
+import { logFermata } from "./log.ts";
+
+type Options = TokenExchangeCallbackOptions<Record<string, unknown>>;
+
+const invalidGrant = (reason: string) => new OAuthError("invalid_grant", { description: "The grant is not valid", internal: { category: "fermata", reason } });
+const unavailable = (reason: string) => new OAuthError("temporarily_unavailable", { description: "Try again later", statusCode: 503, internal: { category: "fermata", reason } });
+
+export function callbackFor(f: Fermata): (o: Options) => Promise<TokenExchangeCallbackResult> {
+  return async (o) => {
+    const db = o.env["DB"] as D1Database;
+    if (o.grantType === GrantType.AUTHORIZATION_CODE) return exchange(f, db, o);
+    if (o.grantType === GrantType.REFRESH_TOKEN) return refreshed(f, db, o);
+    throw invalidGrant("grant_type_refused");
+  };
+}
+
+async function exchange(f: Fermata, db: D1Database, o: Options): Promise<TokenExchangeCallbackResult> {
+  const now = nowSeconds();
+  const made = codeExchange(o.props, o.grantId, now, f.lifetimes);
+  if (!made.ok) throw invalidGrant("props_invalid");
+  const p = made.value.newProps;
+  if (p.subjectId !== o.userId || p.client.id !== o.clientId) throw invalidGrant("props_mismatch");
+  const entry = makeAuditEntry({ event: "granted", subjectId: p.subjectId, grantId: o.grantId, client: { id: p.client.id, name: p.client.label }, scopes: p.scopes });
+  if (!entry.ok) throw invalidGrant("entry_invalid");
+  const recorded = await recordGranted(db, entry.value);
+  if (!recorded.ok) {
+    // A second redemption racing the first: its Grant is already granted, so the code was redeemed twice.
+    const granted = await grantedEntry(db, o.grantId);
+    if (granted.ok && granted.value !== null) {
+      await writeEnd(db, o.grantId, "second_redemption");
+      throw invalidGrant("second_redemption");
+    }
+    logFermata("grant_record_failed");
+    throw unavailable("grant_record_failed");
+  }
+  return { accessTokenTTL: made.value.accessTokenTTL, refreshTokenTTL: made.value.refreshTokenTTL, newProps: p, accessTokenProps: p };
+}
+
+async function refreshed(f: Fermata, db: D1Database, o: Options): Promise<TokenExchangeCallbackResult> {
+  const p = readTokenProps(o.props);
+  if (p === null || p.grantId !== o.grantId || p.subjectId !== o.userId) throw invalidGrant("props_invalid");
+  const ended = await grantEnded(db, o.grantId);
+  if (!ended.ok) throw unavailable("end_read_failed");
+  if (ended.value) throw invalidGrant("grant_ended");
+  const rule = refresh(p, nowSeconds(), f.lifetimes);
+  if (rule.kind === "Invalid") throw invalidGrant("props_invalid");
+  if (rule.kind === "Expired") {
+    await writeEnd(db, o.grantId, "expired");
+    throw invalidGrant("grant_expired");
+  }
+  const entry = makeAuditEntry({ event: "refreshed", subjectId: p.subjectId, grantId: o.grantId, client: { id: p.client.id, name: p.client.label }, scopes: p.scopes });
+  if (!entry.ok) throw invalidGrant("entry_invalid");
+  const r = await appendAudit(db, entry.value);
+  if (!r.ok) {
+    logFermata("refresh_record_failed");
+    throw unavailable("refresh_record_failed");
+  }
+  return { accessTokenTTL: rule.accessTokenTTL };
+}

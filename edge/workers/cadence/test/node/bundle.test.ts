@@ -2,7 +2,7 @@
 // bundler (`deploy --dry-run`: nothing leaves the machine, no Cloudflare
 // credentials in the child), and Wrangler's own reading of wrangler.jsonc.
 // Runs in Node: it spawns wrangler.
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve, sep } from "node:path";
 import { TEST_ACCESS_AUD, TEST_ACCESS_CLIENT_ID, TEST_ACCESS_TEAM } from "@polyphony/testkit/access";
@@ -10,6 +10,7 @@ import { assertNoTestMaterial } from "@polyphony/testkit/claims";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { unstable_readConfig } from "wrangler";
 import { dryRunBundle } from "../../../../../development/scripts/edge/bundle.mjs";
+import { readJsonc } from "../../../../../development/scripts/environments/lib/jsonc.mjs";
 
 const COMPONENT = "cadence";
 const worker = resolve(import.meta.dirname, "..", "..");
@@ -46,7 +47,7 @@ describe.each(["staging", "production"])("security: the %s bundle", (env) => {
     }
   });
 
-  it("serves MCP through the SDK's server alone, with no Agents SDK or Durable Object (D-210)", () => {
+  it("serves MCP through the SDK's server alone, with no Agents SDK (D-210)", () => {
     const inputs = Object.keys(bundle(env).meta.inputs).map((p) => resolve(worker, p));
     expect(inputs.some((i) => i.includes(`${sep}@modelcontextprotocol${sep}server${sep}`))).toBe(true);
     for (const i of inputs) expect(/[\\/](agents|@modelcontextprotocol[\\/]client)[\\/]/.test(i), i).toBe(false);
@@ -89,14 +90,30 @@ describe("Wrangler's own reading of wrangler.jsonc", () => {
     }
   });
 
-  it("leaves the issuer and the Access facts to the deploy: placeholders in staging and production, none locally", () => {
+  it("binds the Motif registry, Cadence's own Durable Object, in every environment, declared in exports, never another Worker's (CAD-0006)", () => {
+    for (const env of [undefined, "staging", "production"] as const) {
+      const config = read(env);
+      expect(config.durable_objects.bindings).toEqual([{ name: "REGISTRY", class_name: "MotifRegistry" }]);
+      expect(config.migrations ?? []).toEqual([]);
+    }
+    const raw = (env: "staging" | "production" | undefined) => {
+      const parsed = readJsonc(readFileSync(join(worker, "wrangler.jsonc"), "utf8"));
+      if (!parsed.ok) throw new Error(parsed.error);
+      const top = parsed.value as { exports?: unknown; env: Record<string, { exports?: unknown }> };
+      return env === undefined ? top.exports : top.env[env]?.exports;
+    };
+    for (const env of [undefined, "staging", "production"] as const) expect(raw(env)).toEqual({ MotifRegistry: { type: "durable-object", storage: "sqlite" } });
+  });
+
+  it("leaves the issuer, the authorization server and the Access facts to the deploy: placeholders in staging and production, none locally", () => {
     expect(read(undefined).vars).toEqual({ POLYPHONY_ENVIRONMENT: "local" });
     expect(read("staging").vars).toEqual({
       POLYPHONY_ENVIRONMENT: "staging",
       CADENCE_ISSUER: "{{mcp-url}}",
+      CADENCE_AUTHORIZATION_SERVER: "{{oauth-issuer}}",
       ACCESS_TEAM_DOMAIN: "{{access-team-domain}}",
       ACCESS_AUD: "{{access-aud}}",
     });
-    expect(read("production").vars).toEqual({ POLYPHONY_ENVIRONMENT: "production", CADENCE_ISSUER: "{{mcp-url}}" });
+    expect(read("production").vars).toEqual({ POLYPHONY_ENVIRONMENT: "production", CADENCE_ISSUER: "{{mcp-url}}", CADENCE_AUTHORIZATION_SERVER: "{{oauth-issuer}}" });
   });
 });

@@ -441,7 +441,13 @@ given_a_malformed_or_unconventional_config_when_the_gate_runs_then_it_fails() {
     expect_finding "$t" refused-key "account_id"
 
     local key
-    for key in ratelimits ai assets send_email unsafe tail_consumers; do
+    # assets left this list with its rule (OVT-0001, FU-100): a malformed one is its own finding.
+    given "an assets key that isn't the conventions' object"
+    t="$(tree)"
+    jmut "$t/edge/workers/cadence/wrangler.jsonc" "c.env.staging.assets = []"
+    expect_finding "$t" assets-shape "env.staging.assets"
+
+    for key in ratelimits ai send_email unsafe tail_consumers; do
         given "a $key key outside the conventions' allowlist"
         t="$(tree)"
         jmut "$t/edge/workers/cadence/wrangler.jsonc" "c.env.staging.$key = []"
@@ -872,6 +878,7 @@ given_a_good_deploy_config_when_the_guard_runs_then_wrangler_gets_only_the_chose
       if (JSON.stringify(c).includes("{{")) fail("a placeholder is left");
       const v = c.env.staging.vars;
       if (v.CADENCE_ISSUER !== "https://staging.owner-fixture.net/mcp") fail("issuer: " + v.CADENCE_ISSUER);
+      if (v.CADENCE_AUTHORIZATION_SERVER !== "https://staging.owner-fixture.net/oauth") fail("authorization server: " + v.CADENCE_AUTHORIZATION_SERVER);
       if (v.ACCESS_TEAM_DOMAIN !== "https://owner-fixture.cloudflareaccess.com" || !/^fixture0access0aud/.test(v.ACCESS_AUD)) fail("Access facts not filled from the deploy");
     ' "$FAKE_PNPM_LOG.config" || fail "unexpected generated config"
     then_ "and the generated config is removed afterwards"
@@ -883,6 +890,7 @@ given_a_good_deploy_config_when_the_guard_runs_then_wrangler_gets_only_the_chose
     grep -Fq '"pattern": "owner-fixture.net/mcp*"' "$FAKE_PNPM_LOG.config" || fail "production routes not on the production host"
     then_ "production's issuer is its own MCP URL, and staging's Access facts never reach it"
     grep -Fq '"CADENCE_ISSUER": "https://owner-fixture.net/mcp"' "$FAKE_PNPM_LOG.config" || fail "production issuer not filled"
+    grep -Fq '"CADENCE_AUTHORIZATION_SERVER": "https://owner-fixture.net/oauth"' "$FAKE_PNPM_LOG.config" || fail "production authorization server not filled"
     grep -Fq -e 'cloudflareaccess' -e 'fixture0access0aud' "$FAKE_PNPM_LOG.config" && fail "production carries staging's Access facts"
     grep -Fq 'staging' <(node -e 'console.log(Object.keys(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).env).join())' "$FAKE_PNPM_LOG.config") \
         && fail "the production config carries staging"
@@ -1061,7 +1069,65 @@ JS
     then_ "comments and trailing commas read; duplicates, a BOM, trailing text and non-JSON values are refused"
 }
 
+given_fermata_s_placeholders_when_the_deploy_fills_them_then_ids_issuer_owner_and_lifetimes_are_filled_or_refused() {
+    given "a Fermata config with its issuer, Owner, lifetimes and storage id placeholders (FER-0004)"
+    when "the node unit tests run the conventions, the fill and the guard over it"
+    (cd "$ROOT" && node --test development/scripts/tests/environments/unit/*.test.mjs >"$SCRATCH/unit.log" 2>&1) || { sed 's/^/      | /' "$SCRATCH/unit.log" | grep -E 'not ok|Error|assert' | head -40; fail "unit tests failed"; }
+    then_ "each is filled from the deploy's own facts, or refused naming the placeholder"
+}
+
+given_a_durable_object_class_in_exports_when_it_differs_between_levels_or_is_not_a_sqlite_durable_object_then_the_gate_fails() {
+    local t f
+    f=edge/workers/cadence/wrangler.jsonc
+    given "an exports map that only the top level declares (environments would inherit it unchecked)"
+    t="$(tree)"
+    jmut "$t/$f" 'delete c.env.staging.exports'
+    expect_finding "$t" do-exports "env.staging"
+
+    given "an exports map that differs in production"
+    t="$(tree)"
+    jmut "$t/$f" 'c.env.production.exports = { Counter: { type: "durable-object", storage: "sqlite" }, Other: { type: "durable-object", storage: "sqlite" } }'
+    expect_finding "$t" do-exports "env.production"
+
+    given "an exports entry that is not a Durable Object"
+    t="$(tree)"
+    jmut "$t/$f" 'for (const l of [c, c.env.staging, c.env.production]) l.exports.Counter = { type: "worker" }'
+    expect_finding "$t" do-exports "durable-object"
+
+    given "a Durable Object on the legacy key-value storage"
+    t="$(tree)"
+    jmut "$t/$f" 'for (const l of [c, c.env.staging, c.env.production]) l.exports.Counter.storage = "kv"'
+    expect_finding "$t" do-exports "sqlite"
+
+    given "an exports entry with a key outside the conventions"
+    t="$(tree)"
+    jmut "$t/$f" 'for (const l of [c, c.env.staging, c.env.production]) l.exports.Counter.jurisdiction = "eu"'
+    expect_finding "$t" do-exports "jurisdiction"
+
+    given "an exports entry for a class no level binds"
+    t="$(tree)"
+    jmut "$t/$f" 'for (const l of [c, c.env.staging, c.env.production]) l.exports.Ghost = { type: "durable-object", storage: "sqlite" }'
+    expect_finding "$t" do-exports "Ghost"
+
+    given "an exports value that is not a map of classes"
+    t="$(tree)"
+    jmut "$t/$f" 'for (const l of [c, c.env.staging, c.env.production]) l.exports = ["Counter"]'
+    expect_finding "$t" do-exports
+
+    given "exports beside migrations (Wrangler refuses the mix)"
+    t="$(tree)"
+    jmut "$t/$f" 'c.migrations = [{ tag: "v1", new_sqlite_classes: ["Counter"] }]'
+    expect_finding "$t" do-exports "migrations"
+    then_ "each is refused, naming the level"
+}
+
 # ---------------------------------------------------------------------------
+given_a_worker_with_static_assets_when_the_gate_runs_then_only_worker_first_assets_inside_its_folder_pass() {
+    given "Overture's assets block and public folder (OVT-0001, FU-100)"
+    when "the assets conventions run over configs and fixture trees mutated one way each"
+    (cd "$ROOT" && node --test development/scripts/tests/environments/unit/assets.test.mjs >"$SCRATCH/assets.log" 2>&1) || { sed 's/^/      | /' "$SCRATCH/assets.log" | grep -E 'not ok|Error|assert' | head -40; fail "assets tests failed"; }
+    then_ "the Worker first, Cloudflare's handling off, a folder inside the Worker's, one binding name and no _headers or _redirects pass; anything else is refused naming its rule"
+}
 
 scenarios=(
     security_given_the_mail_capture_store_with_a_way_in_on_production_when_the_gate_runs_then_it_fails
@@ -1100,6 +1166,9 @@ scenarios=(
     given_the_entry_script_when_it_runs_then_it_exits_0_on_pass_and_1_on_fail
     given_the_real_edge_workers_tree_when_the_gate_runs_then_it_passes
     given_jsonc_text_when_the_reader_reads_it_then_it_accepts_only_comments_and_trailing_commas
+    given_fermata_s_placeholders_when_the_deploy_fills_them_then_ids_issuer_owner_and_lifetimes_are_filled_or_refused
+    given_a_durable_object_class_in_exports_when_it_differs_between_levels_or_is_not_a_sqlite_durable_object_then_the_gate_fails
+    given_a_worker_with_static_assets_when_the_gate_runs_then_only_worker_first_assets_inside_its_folder_pass
 )
 (($# > 0)) && scenarios=("$@")
 

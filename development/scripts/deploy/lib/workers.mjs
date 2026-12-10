@@ -7,10 +7,17 @@
 // makes a new, untagged version, the tagged code is deployed again after it,
 // so the run ends with the tag live. The guard and the Cloudflare API are
 // passed in, so this is tested with fakes.
+//
+// D1 migrations (FER-0004, D-256): before any Worker deploys, each Worker the
+// run deploys or prepares whose config binds D1 with a migrations_dir gets
+// `d1 migrations apply <binding> --remote`; a failure stops the run. A held
+// Worker named in held.json's prepare_storage is prepared on staging only:
+// its migrations, then its storage check (checks/), and it is not deployed.
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { NEVER_PRODUCTION } from "../../../../edge/packages/testkit/src/environments.ts";
+import { NEVER_PRODUCTION, storageKey } from "../../../../edge/packages/testkit/src/environments.ts";
+import { readJsonc } from "../../environments/lib/jsonc.mjs";
 import { planGenerated } from "./generated.mjs";
 
 /** Worker directories (edge/workers/<component>/wrangler.jsonc), sorted. */
@@ -52,21 +59,59 @@ function namesIn(file, list, all) {
  * Worker (D-280, NEVER_PRODUCTION) that neither list keeps off production
  * is refused for production, so losing it from a list can't deploy it. Both lists are
  * required: a caller that forgets the held list is refused, never treated
- * as holding nothing. Returns
- * { components, stagingOnly, held } (the last two: the ones skipped), the
- * components in deploy order (deployOrder).
+ * as holding nothing. held.json's optional prepare_storage names held
+ * Workers whose storage staging prepares (D-256); a name in it that isn't
+ * held is refused. Returns { components, stagingOnly, held, prepare } (the
+ * middle two: the ones skipped; prepare: staging's prepared Workers, none
+ * on production), the components in deploy order (deployOrder).
  */
 export function componentsFor(env, all, list, heldList) {
   const stagingOnly = namesIn("staging-only.json", list, all);
   const held = namesIn("held.json", heldList, all);
   const both = held.filter((n) => stagingOnly.includes(n));
   if (both.length) throw new Error(`held.json and staging-only.json both name: ${both.join(", ")}`);
+  const prepareList = heldList?.prepare_storage ?? [];
+  if (!Array.isArray(prepareList) || prepareList.some((n) => typeof n !== "string")) throw new Error(`held.json: expected "prepare_storage": [<held component>, ...]`);
+  const notHeld = prepareList.filter((n) => !held.includes(n));
+  if (notHeld.length) throw new Error(`held.json: prepare_storage names a Worker that isn't held: ${notHeld.join(", ")}`);
   const deployable = deployOrder(all.filter((c) => !held.includes(c)));
   const heldHere = all.filter((c) => held.includes(c));
-  if (env !== "production") return { components: deployable, stagingOnly: [], held: heldHere };
+  if (env !== "production") return { components: deployable, stagingOnly: [], held: heldHere, prepare: [...prepareList].sort() };
   const never = deployable.filter((c) => NEVER_PRODUCTION.includes(c) && !stagingOnly.includes(c));
   if (never.length) throw new Error(`never deployed to production (D-280), but no deploy list keeps it off: ${never.join(", ")}`);
-  return { components: deployable.filter((c) => !stagingOnly.includes(c)), stagingOnly: deployable.filter((c) => stagingOnly.includes(c)), held: heldHere };
+  return { components: deployable.filter((c) => !stagingOnly.includes(c)), stagingOnly: deployable.filter((c) => stagingOnly.includes(c)), held: heldHere, prepare: [] };
+}
+
+/** A Worker's env-level config (bindings aren't inherited, so the env's own). */
+function levelOf(config, env) {
+  return config?.env?.[env] ?? {};
+}
+
+/** The Workers, of those deployed and prepared, whose env binds D1 with migrations: the ones that get `d1 migrations apply`, in deploy order. */
+export function migrationTargets(env, components, prepare, configs) {
+  return deployOrder([...new Set([...components, ...prepare])]).filter((c) => (levelOf(configs[c], env).d1_databases ?? []).some((d) => typeof d?.migrations_dir === "string" && d.migrations_dir !== ""));
+}
+
+/** Each Worker's wrangler.jsonc under the repo, parsed; a throw names the one that doesn't read. */
+export function readConfigs(repo, components) {
+  const out = {};
+  for (const c of components) {
+    const r = readJsonc(readFileSync(join(repo, "edge/workers", c, "wrangler.jsonc"), "utf8"));
+    if (!r.ok) throw new Error(`${c}: wrangler.jsonc doesn't read (line ${r.line})`);
+    out[c] = r.value;
+  }
+  return out;
+}
+
+/** The placeholders the vars of every Worker a run deploys or prepares in env hold (config.mjs's conditional variables). */
+export function placeholdersInRun(repo, env) {
+  const { components, prepare } = repoComponentsFor(repo, env);
+  const configs = readConfigs(repo, [...components, ...prepare]);
+  const out = new Set();
+  for (const c of Object.keys(configs)) {
+    for (const v of Object.values(levelOf(configs[c], env).vars ?? {})) if (typeof v === "string" && /^\{\{[a-z0-9-]+\}\}$/.test(v)) out.add(v);
+  }
+  return out;
 }
 
 /** componentsFor over the repo's edge/workers/, staging-only list and held list. */
@@ -88,19 +133,22 @@ export function liveTagFrom(deployments, versionById) {
 const ENV_NAME = (env) => new RegExp(`^polyphony-[a-z0-9-]+-${env}$`);
 
 /**
- * FU-105: the real names behind a Worker's bound ids. config is the Worker's
- * env-level wrangler config; api has kvTitle(id) and d1Name(id).
+ * FU-105, FU-450: the real names behind a Worker's bound ids. config is the
+ * Worker's env-level wrangler config; api has kvTitle(id) and d1Name(id). A
+ * bound KV namespace or D1 database must be the component's own, named
+ * exactly polyphony-<storage key>-<env> (a Motif's key drops motif-).
  */
-export async function boundNameProblems({ config, env, api }) {
+export async function boundNameProblems({ config, env, api, component }) {
+  const own = `polyphony-${storageKey(String(component))}-${env}`;
   const want = ENV_NAME(env);
   const out = [];
   for (const kv of config.kv_namespaces ?? []) {
     const t = await api.kvTitle(kv.id);
-    if (!want.test(String(t))) out.push(`KV binding ${kv.binding}: namespace ${kv.id} is named ${JSON.stringify(t)}, not polyphony-...-${env}`);
+    if (String(t) !== own) out.push(`KV binding ${kv.binding}: namespace ${kv.id} is named ${JSON.stringify(t)}, not ${own}`);
   }
   for (const d of config.d1_databases ?? []) {
     const n = await api.d1Name(d.database_id);
-    if (!want.test(String(n))) out.push(`D1 binding ${d.binding}: database ${d.database_id} is named ${JSON.stringify(n)}, not polyphony-...-${env}`);
+    if (String(n) !== own) out.push(`D1 binding ${d.binding}: database ${d.database_id} is named ${JSON.stringify(n)}, not ${own}`);
   }
   for (const b of config.r2_buckets ?? []) {
     if (!want.test(String(b.bucket_name))) out.push(`R2 binding ${b.binding}: bucket ${b.bucket_name} is not polyphony-...-${env}`);
@@ -116,16 +164,44 @@ function call(guard, component, args, what) {
 
 /**
  * guard(component, args) -> { status, stdout }; api.liveTag(script) -> tag,
- * "" or null (no Worker yet); checkNames(component) -> problems (optional);
+ * "" or null (no Worker yet); checkNames(component) -> problems, run for
+ * every deployed and prepared Worker before the first migration (required
+ * when the run migrates or prepares anything);
  * stagingOnly and held: the Workers componentsFor left out, named in the
- * lines (held first). Returns { deployed, skipped, lines }; throws on any
- * failure or problem.
+ * lines (held first); prepare: held Workers whose storage this run prepares
+ * (FER-0004), with configs (each Worker's parsed wrangler.jsonc, for the
+ * migrations) and checkStorage(component) -> problems. Returns
+ * { deployed, skipped, lines }; throws on any failure or problem, before
+ * any deploy when it's a migration or a storage check.
  */
-export async function deployWorkers({ components, env, sha, guard, api, manifest, passphrase, subjectPepper, checkNames, stagingOnly = [], held = [] }) {
+export async function deployWorkers({ components, env, sha, guard, api, manifest, passphrase, subjectPepper, ownerEmail, checkNames, stagingOnly = [], held = [], prepare = [], configs = {}, checkStorage }) {
   const lines = [
-    ...held.map((c) => `${c}: held (FU-360); not deployed to ${env}`),
+    ...held.map((c) => (prepare.includes(c) ? `${c}: held; storage prepared (migrations applied, storage check passed); not deployed to ${env}` : `${c}: held (FU-360); not deployed to ${env}`)),
     ...stagingOnly.map((c) => `${c}: staging-only (FU-330); not deployed to ${env}`),
   ];
+  for (const c of prepare) if (!held.includes(c)) lines.unshift(`${c}: held; storage prepared (migrations applied, storage check passed); not deployed to ${env}`);
+  // FU-450 first: every deployed or prepared Worker's bound ids must name its own storage before anything is
+  // written, so a mis-wired id never gets a migration (or a deploy). Then migrations, for every deployed or
+  // prepared Worker with D1 (D-256), then the prepared Workers' storage checks.
+  const targets = migrationTargets(env, components, prepare, configs);
+  const checkedNames = [...new Set([...components, ...prepare])];
+  if (!checkNames && (targets.length || prepare.length)) throw new Error("bound resources (FU-450): no name check is wired, so no migration runs");
+  if (checkNames) {
+    const problems = [];
+    for (const c of checkedNames) problems.push(...(await checkNames(c)).map((p) => `${c}: ${p}`));
+    if (problems.length) throw new Error(`bound resources (FU-105, FU-450): ${problems.join("; ")}`);
+  }
+  for (const c of targets) {
+    for (const d of levelOf(configs[c], env).d1_databases ?? []) {
+      if (typeof d?.migrations_dir !== "string" || d.migrations_dir === "") continue;
+      call(guard, c, ["d1", "migrations", "apply", d.binding, "--remote", "--env", env], "d1 migrations apply");
+    }
+  }
+  for (const c of prepare) {
+    if (!checkStorage) throw new Error(`storage check (FU-440): ${c}: no storage check is wired`);
+    const problems = await checkStorage(c);
+    if (problems.length) throw new Error(`storage check (FU-440): ${c}: ${problems.join("; ")}`);
+  }
   if (components.length === 0) {
     lines.push(stagingOnly.length || held.length ? `no other Workers: nothing to deploy to ${env}` : "no Workers under edge/workers/: nothing to deploy");
     return { deployed: [], skipped: [], lines };
@@ -140,13 +216,8 @@ export async function deployWorkers({ components, env, sha, guard, api, manifest
       existing[c] = JSON.parse(r.stdout || "[]").map((s) => s.name);
     }
   }
-  const plan = planGenerated({ manifest, env, existing, passphrase, subjectPepper });
+  const plan = planGenerated({ manifest, env, existing, passphrase, subjectPepper, ownerEmail });
   if (plan.problems.length) throw new Error(`generated secrets: ${plan.problems.join("; ")}`);
-  if (checkNames) {
-    const problems = [];
-    for (const c of components) problems.push(...(await checkNames(c)).map((p) => `${c}: ${p}`));
-    if (problems.length) throw new Error(`bound resources (FU-105): ${problems.join("; ")}`);
-  }
   const deployed = [];
   const skipped = [];
   const short = sha.slice(0, 12);

@@ -17,6 +17,8 @@ export type AccessFacts = { readonly teamDomain: string; readonly aud: string };
 export type CadenceConfig = {
   readonly environment: Environment;
   readonly issuer: string;
+  /** This environment's Fermata issuer, the metadata's one authorization server (CAD-0003). */
+  readonly authorizationServer: string;
   readonly keys: readonly KeyEntry[];
   readonly signingKey: SigningJwk;
   /** Set on staging only, where Access is in front. */
@@ -26,6 +28,9 @@ export type CadenceConfig = {
 export type ConfigProblem =
   | "unknown-environment"
   | "missing-issuer"
+  | "bad-issuer"
+  | "missing-authorization-server"
+  | "bad-authorization-server"
   | "missing-keys"
   | "malformed-keys"
   | "empty-key-set"
@@ -48,6 +53,22 @@ const SIGNING_MEMBERS = ["crv", "d", "kid", "kty", "x"];
 const TEAM_RE = /^https:\/\/[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
 const AUD_RE = /^[A-Za-z0-9._-]{1,128}$/;
 const B64URL = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+
+/**
+ * An https:// URL written canonically (lower-case host, no userinfo, port,
+ * query, fragment or trailing slash), the same rule Fermata's config applies
+ * to its issuer and resource, so the two Workers can't disagree on a URL.
+ */
+function canonicalHttps(text: string): URL | undefined {
+  let u: URL;
+  try {
+    u = new URL(text);
+  } catch {
+    return undefined;
+  }
+  if (u.protocol !== "https:" || u.username !== "" || u.password !== "" || u.port !== "" || u.search !== "" || u.hash !== "") return undefined;
+  return u.href === text ? u : undefined;
+}
 
 /** A value that is a real setting: a non-empty string, not a placeholder left unfilled. */
 function setting(v: unknown): string | undefined {
@@ -158,6 +179,7 @@ export function parseAccess(team: unknown, aud: unknown): Parsed<AccessFacts> {
 export type ConfigVars = {
   readonly POLYPHONY_ENVIRONMENT?: unknown;
   readonly CADENCE_ISSUER?: unknown;
+  readonly CADENCE_AUTHORIZATION_SERVER?: unknown;
   readonly CADENCE_VERIFYING_KEYS?: unknown;
   readonly CADENCE_SIGNING_KEY?: unknown;
   readonly ACCESS_TEAM_DOMAIN?: unknown;
@@ -170,6 +192,12 @@ export function parseConfig(vars: ConfigVars): Parsed<CadenceConfig> {
   if (!environment.ok) return environment;
   const issuer = setting(vars.CADENCE_ISSUER);
   if (issuer === undefined) return { ok: false, problem: "missing-issuer" };
+  const issuerUrl = canonicalHttps(issuer);
+  if (issuerUrl === undefined || issuerUrl.pathname !== "/mcp") return { ok: false, problem: "bad-issuer" };
+  const authorizationServer = setting(vars.CADENCE_AUTHORIZATION_SERVER);
+  if (authorizationServer === undefined) return { ok: false, problem: "missing-authorization-server" };
+  const asUrl = canonicalHttps(authorizationServer);
+  if (asUrl === undefined || asUrl.origin !== issuerUrl.origin || asUrl.pathname !== "/oauth") return { ok: false, problem: "bad-authorization-server" };
   const keys = parseKeySet(vars.CADENCE_VERIFYING_KEYS);
   if (!keys.ok) return keys;
   const signingKey = parseSigningKey(vars.CADENCE_SIGNING_KEY);
@@ -180,5 +208,5 @@ export function parseConfig(vars: ConfigVars): Parsed<CadenceConfig> {
     if (!a.ok) return a;
     access = a.value;
   }
-  return { ok: true, value: { environment: environment.value, issuer, keys: keys.value, signingKey: signingKey.value, access } };
+  return { ok: true, value: { environment: environment.value, issuer, authorizationServer, keys: keys.value, signingKey: signingKey.value, access } };
 }
