@@ -6,7 +6,7 @@
 //
 // This production module still refuses every authorization with a fixed
 // answer, starting nothing and redirecting nowhere (FER-0004, security
-// line 8). TODO(FER-0003 PR 4): replace this module only with the email
+// line 8). TODO(FER-0003): PR 4 replaces this module only with the email
 // sign-in. Tests bring their own sign-in through the test entry
 // (test/oauth/harness.ts), never through config.
 

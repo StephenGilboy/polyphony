@@ -80,7 +80,7 @@ function signInForm(f: SignInForm): string {
   const summary =
     f.error === undefined
       ? ""
-      : `<div class="error-summary" role="alert" tabindex="-1" autofocus aria-labelledby="error-summary-title">
+      : `<div class="error-summary" tabindex="-1" autofocus aria-labelledby="error-summary-title">
 <h2 id="error-summary-title">There is a problem</h2>
 <ul><li><a href="#email">${html(error)}</a></li></ul>
 </div>
@@ -88,15 +88,15 @@ function signInForm(f: SignInForm): string {
   return `${summary}<form method="post" action="${html(action)}" novalidate>
 <div class="field">
 <label for="email">Email address</label>
-<p class="hint" id="email-hint">We send a Sign-in link to this address. It works once, in this browser, for ${html(lifetimeInWords(f.linkLifetime))}.</p>
-${f.error === undefined ? "" : `<p class="error" id="email-error">${html(error)}</p>\n`}<input id="email" name="email" type="email" autocomplete="email" spellcheck="false" value="${html(f.email)}" aria-describedby="email-hint${f.error === undefined ? "" : " email-error"}"${f.error === undefined ? "" : ' aria-invalid="true"'}>
+<p class="hint" id="email-hint" data-hint>We send a Sign-in link to this address. It works once, in this browser, for ${html(lifetimeInWords(f.linkLifetime))}.</p>
+${f.error === undefined ? "" : `<p class="error" id="email-error" data-error>${html(error)}</p>\n`}<input id="email" name="email" type="email" autocomplete="email" spellcheck="false" value="${html(f.email)}" aria-describedby="email-hint${f.error === undefined ? "" : " email-error"}"${f.error === undefined ? "" : ' aria-invalid="true"'}>
 </div>
 <button class="button" type="submit">Send me a Sign-in link</button>
 </form>
 <p>${privacy === null ? "How we use your email is in the privacy note." : `How we use your email: <a href="${html(privacy)}">the privacy note</a>.`}</p>`;
 }
 
-function page(shell: Shell, title: string, body: string): string {
+function page(shell: Shell, title: string, body: string, heading: string = title): string {
   const a = shell.assets;
   return `<!DOCTYPE html>
 <html lang="en">
@@ -115,7 +115,7 @@ function page(shell: Shell, title: string, body: string): string {
 <p class="site-name">${html(shell.siteName)}</p>
 </header>
 <main id="main" tabindex="-1">
-<h1>${html(title)}</h1>
+<h1>${html(heading)}</h1>
 ${body}
 </main>
 <footer class="site-footer">
@@ -127,7 +127,7 @@ ${body}
 }
 
 export function renderSignIn(m: SignInPage): string {
-  return page(m, m.form.error === undefined ? "Sign in" : "Error: Sign in", `<section class="panel" aria-label="Sign in">\n${signInForm(m.form)}\n</section>`);
+  return page(m, m.form.error === undefined ? "Sign in" : "Error: Sign in", `<section class="panel" aria-label="Sign in">\n${signInForm(m.form)}\n</section>`, "Sign in");
 }
 
 export function renderCheckInbox(m: Shell & { readonly linkLifetime: number }): string {
@@ -170,7 +170,7 @@ export const renderOtherBrowser = (m: Shell) =>
   linkEnd(m, "Open this link where you asked for it", "A Sign-in link works only in the browser where you asked for it. Open the mail there, or start again in this browser.");
 export const renderStartAgain = (m: Shell) => linkEnd(m, "This link can't be used", "This Sign-in link isn't one we can use.");
 
-/** The page registry the a11y testkit reads (D-121). The link's pages are all answered at /oauth/link/<token>; each has its own path here so each is checked. */
+/** The page registry the a11y checks read (D-121). The link's pages are all answered at /oauth/link/<token>; each has its own path here so each is checked. */
 export const pageRegistry = [
   { path: "/oauth/authorize", kind: "page", title: "Sign in", render: renderSignIn },
   { path: "/oauth/authorize/sent", kind: "page", title: "Check your inbox", render: renderCheckInbox },

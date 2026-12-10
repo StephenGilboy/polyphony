@@ -1,0 +1,10 @@
+- link "Skip to content":
+  - /url: "#main"
+- banner:
+  - paragraph: Example Site
+- main:
+  - heading "This link can't be used" [level=1]
+  - paragraph: This Sign-in link isn't one we can use.
+  - paragraph: Go back to your app and start signing in again.
+- contentinfo:
+  - paragraph: Signing in with your email only proves you can read it. Nothing is granted until you approve.

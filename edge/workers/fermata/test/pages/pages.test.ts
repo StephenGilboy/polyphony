@@ -32,12 +32,14 @@ describe("given a client starts an authorization, when the sign-in page renders"
 
   it("then a refused email shows a summary that takes focus and names the field, and keeps what was typed", () => {
     const page = renderSignIn({ ...shell, form: { ...form, email: "not-quite", error: "email-invalid" } });
-    expect(page).toMatch(/<div class="error-summary" role="alert" tabindex="-1" autofocus[^>]*>/);
+    expect(page).toMatch(/<div class="error-summary" tabindex="-1" autofocus[^>]*>/);
     expect(page).toContain('<a href="#email">Enter an email address like name@example.com</a>');
     expect(page).toContain('value="not-quite"');
     expect(page).toContain('aria-invalid="true"');
     expect(page).toContain('aria-describedby="email-hint email-error"');
     expect(page).toContain("<title>Error: Sign in - Example Site</title>");
+    expect(page).toContain('<p class="error" id="email-error" data-error>Enter an email address like name@example.com</p>');
+    expect(page).toContain("<h1>Sign in</h1>");
   });
 
   it("then the lifetime reads in words", () => {

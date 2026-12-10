@@ -1,6 +1,7 @@
 // The site Fermata hands the a11y testkit (D-121, FER-0003 acceptance 7):
 // its page registry, sample page models, headers module and the sign-in
-// form's error case. The pages use Overture's shell files (D-261); the
+// form's error case (the error state is checked by the form flow, which
+// submits it, not as a page sample: its summary takes focus on load). The pages use Overture's shell files (D-261); the
 // testkit serves Overture's committed assets folder at /assets/, so the
 // samples point there with SRI hashes of the same files. Test-only: the
 // Worker itself names the files only through @polyphony/site-shell.
@@ -35,7 +36,7 @@ export const fermataSite = {
   name: "fermata",
   registry: pageRegistry,
   samples: {
-    "/oauth/authorize": [{ ...shell, form }, { ...longShell, form: { ...form, email: "someone@example.test", error: "email-invalid" } }],
+    "/oauth/authorize": [{ ...shell, form }, { ...longShell, form: { ...form, email: "someone@example.test" } }],
     "/oauth/authorize/sent": [{ ...shell, linkLifetime: 900 }],
     "/oauth/link/consent": [
       { ...shell, clientLabel: "Fixture Client", redirectHost: "client.example.test", scopes: ["echo:read"], action: "/oauth/link/sample" },

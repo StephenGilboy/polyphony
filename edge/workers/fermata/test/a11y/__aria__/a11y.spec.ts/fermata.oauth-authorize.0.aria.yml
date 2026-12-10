@@ -1,0 +1,18 @@
+- link "Skip to content":
+  - /url: "#main"
+- banner:
+  - paragraph: Example Site
+- main:
+  - heading "Sign in" [level=1]
+  - region "Sign in":
+    - text: Email address
+    - paragraph: We send a Sign-in link to this address. It works once, in this browser, for 15 minutes.
+    - textbox "Email address"
+    - button "Send me a Sign-in link"
+    - paragraph:
+      - text: "How we use your email:"
+      - link "the privacy note":
+        - /url: https://example.test/privacy
+      - text: .
+- contentinfo:
+  - paragraph: Signing in with your email only proves you can read it. Nothing is granted until you approve.
