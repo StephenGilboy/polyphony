@@ -32,7 +32,7 @@ async function oneLine(run: () => Promise<unknown>): Promise<{ line: Line; raw: 
   return { line: JSON.parse(raw) as Line, raw };
 }
 
-const FIELDS = ["request_id", "subject", "grant_id", "motif", "tool", "outcome", "reason", "kid", "duration_ms"];
+const FIELDS = ["request_id", "worker", "environment", "subject", "grant_id", "motif", "tool", "outcome", "reason", "kid", "duration_ms"];
 
 describe("the Worker logs one JSON line per call", () => {
   it("with request_id, subject, grant_id, motif, tool, outcome and duration_ms on success", async () => {

@@ -11,6 +11,7 @@
     "manifest": "node scripts/manifest.ts"
   },
   "dependencies": {
+    "@polyphony/logging": "workspace:*",
     "@polyphony/site-shell": "workspace:*"
   },
   "devDependencies": {

@@ -8,7 +8,7 @@ import { REFUSED } from "./helpers.ts";
 
 beforeEach(reset);
 
-const FIELDS = ["request_id", "subject", "grant_id", "motif", "tool", "outcome", "reason", "kid", "duration_ms", "counts"];
+const FIELDS = ["request_id", "worker", "environment", "subject", "grant_id", "motif", "tool", "outcome", "reason", "kid", "duration_ms", "counts"];
 const WORDS = "zucchini-secretish";
 const ARGS: Record<string, unknown> = { "fugue.latest": {}, "fugue.search": { words: WORDS }, "fugue.read": { slug: "first-post" } };
 

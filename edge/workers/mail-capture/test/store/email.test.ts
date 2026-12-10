@@ -65,7 +65,15 @@ describe("security: given mail the store must not keep", () => {
 describe("security: given the capture address isn't configured", () => {
   it("when mail arrives, then the handler fails (a temporary refusal), reads nothing and stores nothing", async () => {
     const { message, state } = incoming(rawMail());
-    await expect(worker.email(message, { ...mailEnv, MAIL_CAPTURE_ADDRESS: undefined })).rejects.toThrow(/MAIL_CAPTURE_ADDRESS is not set/);
+    const errors: string[] = [];
+    const original = console.error;
+    console.error = (...a: unknown[]) => void errors.push(a.map(String).join(" "));
+    try {
+      await expect(worker.email(message, { ...mailEnv, MAIL_CAPTURE_ADDRESS: undefined })).rejects.toThrow(/^mail-capture: temporary refusal$/);
+    } finally {
+      console.error = original;
+    }
+    expect(errors.map((l) => JSON.parse(l) as Record<string, unknown>)).toMatchObject([{ worker: "mail-capture", outcome: "error", error: "Error" }]);
     expect(state.read).toBe(false);
     expect(state.rejected).toBeUndefined();
     expect(await everything()).toEqual([]);

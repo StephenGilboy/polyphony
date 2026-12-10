@@ -9,7 +9,7 @@ import { KV, TOOLS, callLogged, docVariant, publish, putPointer, putVersion, res
 
 beforeEach(reset);
 
-const FIELDS = ["request_id", "subject", "grant_id", "motif", "tool", "profile_version", "outcome", "reason", "kid", "duration_ms"];
+const FIELDS = ["request_id", "worker", "environment", "subject", "grant_id", "motif", "tool", "profile_version", "outcome", "reason", "kid", "duration_ms"];
 const AREA = "zucchini-areaish";
 const QUERY = "marmalade-queryish quokka";
 

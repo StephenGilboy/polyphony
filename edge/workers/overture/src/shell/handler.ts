@@ -3,6 +3,7 @@
 // assets binding, and apply the one headers module. Nothing here reads a
 // request header but Accept, If-None-Match and the method: no URL is ever
 // built from Host or X-Forwarded-Host.
+import { logger } from "@polyphony/logging";
 import { parseSiteConfig, type ConfigResult } from "../domain/config.ts";
 import { ALLOW, assetHeaders, errorHeaders, pageHeaders } from "../domain/headers.ts";
 import { homePage } from "../domain/home.ts";
@@ -19,11 +20,14 @@ export interface Env {
 
 const configs = new WeakMap<object, ConfigResult>();
 
+/** Overture's lines through the shared logger (OPS-0004): a config problem names its keys, never their values. */
+export const logFor = (env: Env) => logger({ worker: "overture", environment: env["POLYPHONY_ENVIRONMENT"], outcomes: ["unconfigured"] as const });
+
 function configOf(env: Env): ConfigResult {
   const known = configs.get(env);
   if (known !== undefined) return known;
   const parsed = parseSiteConfig(env);
-  if (!parsed.ok) console.error(`overture: site config refused: ${parsed.keys.join(", ")}`);
+  if (!parsed.ok) logFor(env).event("unconfigured", { reason: `config:${parsed.keys.join(":")}` });
   configs.set(env, parsed);
   return parsed;
 }
