@@ -5,7 +5,7 @@
 // Every call goes through Runtime.call, which never throws, never logs, and
 // turns a trap into Internal after resetting the module. Strings are checked
 // before they are copied into WASM.
-import { INTERNAL, Runtime as SharedRuntime, checkText, fail as sharedFail, MALFORMED as SHARED_MALFORMED } from "@polyphony/wasm-runtime";
+import { INTERNAL, Runtime as SharedRuntime, checkText, fail as sharedFail, MALFORMED as SHARED_MALFORMED, utf8Length } from "@polyphony/wasm-runtime";
 import type { CounterpointError as RustError } from "./generated/counterpoint_error.ts";
 
 /**
@@ -71,11 +71,15 @@ export class Runtime extends SharedRuntime<Limits, CounterpointError> {
    * Why `x` can't be passed into WASM, or undefined: not a string, not
    * well-formed UTF-16 (a lone surrogate, which encoding would silently
    * replace), or over Counterpoint's byte limit for `limit` (the same value
-   * Rust would give). With no limit, a well-formed string is accepted.
+   * Rust would give). With no limit, a well-formed string is accepted. A
+   * named limit whose cap is missing from Rust's limits() fails closed, with
+   * that limit's error, as before FU-351.
    */
   check(x: unknown, limit?: Limit): CounterpointError | undefined {
     if (limit === undefined) return checkText<CounterpointError>(x, undefined, () => INTERNAL, undefined);
     const tooLarge = TOO_LARGE[limit];
-    return checkText<CounterpointError>(x, this.limits[MAX_OF[limit]], (len) => ({ type: tooLarge, detail: { len } }), undefined);
+    const max = this.limits[MAX_OF[limit]] as number | undefined;
+    const noCap: CounterpointError | undefined = typeof x === "string" && max === undefined ? { type: tooLarge, detail: { len: utf8Length(x) } } : undefined;
+    return checkText<CounterpointError>(x, max, (len) => ({ type: tooLarge, detail: { len } }), noCap);
   }
 }
