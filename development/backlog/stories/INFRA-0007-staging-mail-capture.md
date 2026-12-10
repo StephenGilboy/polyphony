@@ -36,6 +36,7 @@ paths:
   - development/live/mail-capture/**
   - development/live/lib/report.mjs
   - development/live/lib/main.mjs
+  - development/live/lib/runner.mjs
   - development/live/README.md
   - development/scripts/tests/live/unit/**
   - development/threat-model.md
