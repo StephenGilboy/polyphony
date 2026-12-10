@@ -5,6 +5,7 @@
 import { ASSET_MANIFEST } from "@polyphony/site-shell";
 import { describe, expect, it } from "vitest";
 import { CSP, pageHeaders } from "../../src/domain/pages/headers.ts";
+import { oauthPath } from "../../src/domain/pages/escape.ts";
 import { HTML_ROUTES, assetsFrom, lifetimeInWords, pageRegistry, renderCheckInbox, renderConsent, renderExpired, renderOtherBrowser, renderSignIn, renderStartAgain, renderUsed } from "../../src/domain/pages/pages.ts";
 
 const shell = { siteName: "Example Site", assets: assetsFrom(ASSET_MANIFEST) };
@@ -95,6 +96,10 @@ describe("given Fermata's pages, when they render", () => {
     expect(CSP).toContain("frame-ancestors 'none'");
     expect(h["cache-control"]).toBe("no-store");
     expect(h["x-content-type-options"]).toBe("nosniff");
+    // PR 2 serves these pages at /oauth/link/<token>, and they link off-site: no Referer may carry the token.
+    expect(h["referrer-policy"]).toBe("no-referrer");
+    expect(pageHeaders(false)["referrer-policy"]).toBe("no-referrer");
+    for (const page of ALL) expect(page).toContain('<meta name="referrer" content="no-referrer">');
     expect(h["strict-transport-security"]).toBe("max-age=31536000");
     expect(pageHeaders(false)["strict-transport-security"]).toBeUndefined();
   });
@@ -126,5 +131,16 @@ describe("security: given values that reach a page from a client, a person or co
     }
     const page = renderSignIn({ ...shell, form: { ...form, privacyHref: "javascript:alert(1)" } });
     expect(page).not.toContain("javascript:");
+  });
+});
+
+describe("given a form target or a link, when a page writes it", () => {
+  it("then oauthPath keeps only same-origin /oauth/ paths, refusing dot segments plain or percent-encoded", () => {
+    expect(oauthPath("/oauth/authorize?client_id=abc")).toBe("/oauth/authorize?client_id=abc");
+    expect(oauthPath("/oauth/link/AbC-123_~")).toBe("/oauth/link/AbC-123_~");
+    expect(oauthPath("/oauth/authorize?redirect_uri=https%3A%2F%2Fapp%2Eexample%2Fcb")).toBe("/oauth/authorize?redirect_uri=https%3A%2F%2Fapp%2Eexample%2Fcb");
+    for (const bad of ["https://evil.example/oauth/x", "//evil.example/oauth/x", "/other", "/oauth/../admin", "/oauth/%2e%2e/admin", "/oauth/%2E%2E/admin", "/oauth/.%2e/admin", "/oauth/x\\y"]) {
+      expect(oauthPath(bad), bad).toBeNull();
+    }
   });
 });

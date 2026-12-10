@@ -23,5 +23,7 @@ export function safeHref(url: string): string | null {
 
 /** A form action: a path under /oauth/ on this origin, or null. */
 export function oauthPath(path: string): string | null {
-  return /^\/oauth\/[A-Za-z0-9/_.~%-]*(\?[A-Za-z0-9_.~%&=+-]*)?$/.test(path) && !path.includes("..") ? path : null;
+  // A percent-encoded dot (%2e) never appears in a real path part, and a URL parser would resolve %2e%2e as "..".
+  const pathPart = path.split("?", 1)[0] ?? "";
+  return /^\/oauth\/[A-Za-z0-9/_.~%-]*(\?[A-Za-z0-9_.~%&=+-]*)?$/.test(path) && !path.includes("..") && !/%2e/i.test(pathPart) ? path : null;
 }
