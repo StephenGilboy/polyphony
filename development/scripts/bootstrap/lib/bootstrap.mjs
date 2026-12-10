@@ -33,7 +33,22 @@ const STAGING_DEPLOY = [
   ...["Workers Routes Write", "DNS Write", "Email Routing Rules Write", "Zone Read", "Zone Settings Read", "Zone Transform Rules Read", "Sanitize Read", "Dynamic URL Redirects Read", "Origin Read", "Page Rules Read"].map((name) => ({ name, scope: "zone" })),
 ];
 const readForm = (perms) => [...new Map(perms.map((p) => [p.name.replace(/ Write$/, " Read"), { ...p, name: p.name.replace(/ Write$/, " Read") }])).values()];
-const PRODUCTION_DEPLOY = STAGING_DEPLOY.filter((p) => !/^(Access|Notifications)/.test(p.name));
+// Production keeps Notifications Write (OPS-0004): the shared root's
+// account-wide alerts are applied by production's job.
+const PRODUCTION_DEPLOY = STAGING_DEPLOY.filter((p) => !/^Access/.test(p.name));
+
+/**
+ * Whether two token policy lists grant the same thing: per effect and
+ * resources, the same permission group ids, in any order (OPS-0004).
+ */
+export function samePolicies(a, b) {
+  const key = (list) =>
+    list
+      .map((p) => JSON.stringify([p.effect, Object.entries(p.resources ?? {}).sort(), (p.permission_groups ?? []).map((g) => g.id).sort()]))
+      .sort()
+      .join("\n");
+  return key(a) === key(b);
+}
 
 /** The four API tokens the bootstrap mints, each with an expiry, and where each goes. */
 export function tokenSpecs() {
@@ -629,9 +644,15 @@ export async function runBootstrap({ gh, cf, state, show, derive, confirm, rando
   } else log("state: every credential and passphrase is already in GitHub; kept");
 
   // API tokens: minted once; an existing token whose secret is missing is rolled.
+  // An existing token minted under an older spec gets the spec's permissions
+  // first, its value kept (OPS-0004: production's gains Notifications Write).
   for (const [name, t] of Object.entries(tokenSpecs())) {
-    if (have[t.env].has(t.secret) && !rotate.includes(name)) continue;
     const existing = await cf.findToken(name);
+    if (existing && (await cf.ensureTokenPermissions(existing.id, t.permissions))) {
+      log(`API token ${name}: permissions brought in line with its spec; its value is kept`);
+      changed++;
+    }
+    if (have[t.env].has(t.secret) && !rotate.includes(name)) continue;
     const value = existing ? await cf.rollToken(existing.id, { expiresInDays: t.expiresInDays }) : (await cf.createToken({ name, permissions: t.permissions, expiresInDays: t.expiresInDays })).value;
     await gh.setSecret(t.env, t.secret, value);
     have[t.env].add(t.secret);
@@ -821,6 +842,18 @@ export function realCf({ token, accountId, zoneId, fetch = globalThis.fetch }) {
   let groups;
   const permissionGroups = async () => (groups ??= await call("GET", "/user/tokens/permission_groups"));
   const resources = (scope) => (scope === "zone" ? { [`com.cloudflare.api.account.zone.${zoneId}`]: "*" } : { [`com.cloudflare.api.account.${accountId}`]: "*" });
+  const policiesFor = async (permissions) => {
+    const all = await permissionGroups();
+    return ["account", "zone"].map((scope) => ({
+      effect: "allow",
+      resources: resources(scope),
+      permission_groups: permissions.filter((p) => p.scope === scope).map((p) => {
+        const g = all.find((x) => x.name === p.name);
+        if (!g) throw new Error(`permission group not found: ${p.name}`);
+        return { id: g.id };
+      }),
+    })).filter((p) => p.permission_groups.length);
+  };
   // INFRA-0007: the zone's mail calls, with another token (the one-off one).
   const withToken = (value) => {
     const other = realCf({ token: value, accountId, zoneId, fetch });
@@ -850,20 +883,20 @@ export function realCf({ token, accountId, zoneId, fetch = globalThis.fetch }) {
     createBucket: async (name) => call("POST", `/accounts/${accountId}/r2/buckets`, { name }),
     findToken: async (name) => ((await call("GET", "/user/tokens?per_page=50")) ?? []).find((t) => t.name === name) ?? null,
     createToken: async ({ name, permissions, policies, expiresInDays = EXPIRES_IN_DAYS }) => {
-      let pol = policies;
-      if (!pol) {
-        const all = await permissionGroups();
-        pol = ["account", "zone"].map((scope) => ({
-          effect: "allow",
-          resources: resources(scope),
-          permission_groups: permissions.filter((p) => p.scope === scope).map((p) => {
-            const g = all.find((x) => x.name === p.name);
-            if (!g) throw new Error(`permission group not found: ${p.name}`);
-            return { id: g.id };
-          }),
-        })).filter((p) => p.permission_groups.length);
-      }
+      const pol = policies ?? (await policiesFor(permissions));
       return call("POST", "/user/tokens", { name, policies: pol, expires_on: expiresOn(expiresInDays) });
+    },
+    // OPS-0004: brings an existing token's policies in line with its spec
+    // (name, status, conditions and expiry kept; the value never changes).
+    // true when it changed them.
+    ensureTokenPermissions: async (id, permissions) => {
+      const t = await call("GET", `/user/tokens/${id}`);
+      if (!t) throw new Error("Cloudflare API GET /user/tokens/<id> found no token to check");
+      const want = await policiesFor(permissions);
+      if (samePolicies(t.policies ?? [], want)) return false;
+      const { name, status, condition, not_before, expires_on } = t;
+      await call("PUT", `/user/tokens/${id}`, { name, policies: want, status, ...(condition ? { condition } : {}), ...(not_before ? { not_before } : {}), ...(expires_on ? { expires_on } : {}) });
+      return true;
     },
     // Rolling the value alone keeps the old expires_on, so the token is first
     // updated (same name, policies and conditions) with a fresh expiry.
@@ -884,7 +917,7 @@ function dryRun() {
     "check the agent account: invite it with write, accept with the agent token, and confirm it is no reviewer and its token can't read secrets, write deployments or administer the repo",
     "apply development/scripts/repo-settings/settings.json (prevent self-review on only once the agent checks pass)",
     ...plannedSteps(),
-    ...Object.entries(tokenSpecs()).map(([n, t]) => `ensure API token ${n} (${t.permissions.length} permissions, ${t.expiresInDays} days) as ${t.env}/${t.secret}`),
+    ...Object.entries(tokenSpecs()).map(([n, t]) => `ensure API token ${n} (${t.permissions.length} permissions, ${t.expiresInDays} days) as ${t.env}/${t.secret}; an existing one's permissions are brought in line, its value kept`),
     "write each environment's secrets and variables (names in settings.json); keep any already there",
     "make staging's and production's Subject pepper once each (32 random bytes; never shown), store the Owner email in its normalised form, and set POLYPHONY_OWNER_SUBJECT_ID from them with cargo's subject-id (D-206, D-207); keep both on a re-run",
     "generate production TOTP secret and backup codes once; show them once",

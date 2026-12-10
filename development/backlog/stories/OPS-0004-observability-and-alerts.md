@@ -22,6 +22,12 @@ paths:
   - development/scripts/bootstrap/lib/bootstrap.mjs
   - development/scripts/tests/bootstrap/**
   - development/scripts/deploy/setup.sh
+  - development/scripts/deploy/production-plan.sh
+  - development/scripts/deploy/production.sh
+  - development/scripts/deploy/lib/cf-api.mjs
+  - development/scripts/deploy/lib/cli.mjs
+  - development/scripts/tests/deploy/**
+  - development/runbooks/bootstrap.md
   - development/scripts/deploy/lib/config.mjs
   - development/scripts/repo-settings/settings.json
   - .github/workflows/deploy.yml
