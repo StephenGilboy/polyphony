@@ -48,3 +48,72 @@ None new.
 
 ## What slowed me down
 Nothing new; the Workers pool's `cloudflare:test` and `cloudflare:workers` types are declared by hand per package (no `@cloudflare/workers-types`), so a Durable Object needs its own small declaration.
+
+## Code review
+
+### Round 1: APPROVE (2026-12-10)
+Reviewed PR 1 of 5 (guards) against the approved plan (round 2, #89), its "PR split" row for PR 1, D-280 (PROPOSED) and the story. Only what the plan gives PR 1 was reviewed: the staging-only route row, `NEVER_PRODUCTION`, the `never-production` rule, the deploy refusal, `{{access-ci-client-id}}`, the held skeleton Worker and D-280.
+
+**Checks run** (Node 26.14.0, under `unshare -rn` as CI does): `environments.test.sh` 34/34, `deploy.test.sh` 23/23, `workers.test.mjs` 24/24, testkit 36/36, the mail-capture Worker's tests (local, staging, production projects) 9/9; gate steps backlog, edge-wasm, edge-scripts, edge-typecheck, edge-lint, shellcheck and secrets pass; `backlog-lint.py` clean.
+
+**Mutations:** turning off the `never-production` rule in `rules.mjs` fails `environments.test.sh` (the finding isn't named); dropping the CI client id check in `access-facts.mjs` fails `deploy.test.sh` (the output isn't named). Removing the `componentsFor` refusal fails the new `workers.test.mjs` case.
+
+**Extra checks:**
+- Never production: the route row is staging only, so production's routes and template are empty; the environments check refuses routes or placeholders in `env.production`; the deploy refuses production when no list keeps the Worker off. All three are tested.
+- Held: `mail-capture` is in `held.json`, and a repo test shows neither environment deploys it.
+- No mail content logged: the skeleton has no `email()` handler, keeps nothing, logs nothing, and answers a fixed 404 (no-store, nosniff).
+- Nothing touches Cloudflare. `access_tokens.ci.client_id` matches `infra/modules/access`'s `tokens` output (`local.live` always has `ci`).
+- Code and tests come to about 330 changed lines (docs, plan and lockfile left out), within the 400 budget. All paths are inside the story's `paths:`. No lint was weakened and no test was skipped. Public-repo rules hold.
+
+**Non-blocking:**
+1. The plan says `staging-only.json` "also lists it". It doesn't, because `componentsFor` refuses a Worker that is on both lists. The notes record this under Surprises, but it is a deviation and belongs under Deviations. PR 4 must add `mail-capture` to `staging-only.json` in the same change that takes it off `held.json`. Otherwise the production deploy refuses, which fails closed but stops production.
+2. The refusal sits only in the pipeline (`componentsFor`). A direct `guard.mjs deploy --env production` for `mail-capture` would still create a route-less script. Agents never deploy and the plan places the guard in `workers.mjs`, so this is acceptable. A refusal in the guard as well would make "never deployed to production" hold on every path.
+3. Every staging deploy now needs CI's client id in staging's state, including deploys that only touch Cadence. That is correct and fail-closed; it is mentioned here only so it isn't a surprise.
+4. The plan's "acceptance 5, security 6" for PR 1 uses the old numbering. In the story as amended, these are acceptance 6 and security 7. Acceptance 6's clause "production's live checks show nothing of it answers there" belongs to PR 5 (the `production-routes` target pin), and PR 1 doesn't claim it.
+
+### Round 1 (PR 2): CHANGES (2026-12-10)
+Reviewed PR 2 of 5 (the store) as `origin/claude/project-thread-dikb3o-infra-0007-1...HEAD`, against the plan's PR 2 row only: `acceptMail`, `linksIn`, config, the `CaptureStore` Durable Object and `email()`. The heading says `(PR 2)` after the round number because the merge tooling reads a verdict line only when it starts with `Round <n>`, and it takes the last one.
+
+**Checks run** (Node 26.14.0, under `unshare -rn` as CI does): `tools`, then `advisories`, `backlog`, `edge-scripts`, `edge-wasm`, `edge-typecheck`, `edge-lint`, `edge-test` and `secrets` all pass. The mail-capture Worker passes 96/96 across the local, staging and production projects. `environments.test.sh` passes 34/34, the environments check finds nothing, and `backlog-lint.py` is clean.
+
+**Mutations:** 11 tried, 9 caught. Each of these fails at least one test:
+- dropping the From domain check (9 fail);
+- allowing two From fields;
+- allowing two dmarc results;
+- doing the envelope check after reading;
+- accepting a plus tag;
+- matching the link host by suffix;
+- dropping the userinfo check;
+- removing `MAX_STORED`;
+- having `take` ignore `since`.
+
+The two that survive are BLOCKING 1 below and note 1.
+
+**Hostile mail, tried in workerd:** each case either failed closed or kept only the staging link.
+- An unterminated multipart: only the staging link was kept.
+- Nesting 2,000 multiparts deep, about 118 KB: refused `unreadable` in 13 ms.
+- 3,000 parts in about 108 KB: parsed in 37 ms, one link kept.
+- 3,000 links to other hosts: only the staging link was kept.
+- An unknown charset, UTF-7, a quoted-printable soft break inside a link, bad base64, bare LF line endings, binary garbage and an empty message: all were handled. None stored anything other than a staging link.
+- Anything over `MAX_MAIL_BYTES` is refused before it is read. A body larger than its stated size is cut off at the bound.
+- Every parse happens after the envelope and header checks. So only mail that DMARC-passes for staging's own domain reaches `postal-mime`.
+
+**Extra checks:**
+- **Sender:** mail is refused unless it comes from staging's own address. That needs the topmost `Authentication-Results` from `mx.cloudflare.net` with `dmarc=pass`, and one From with one address on staging's host. The tests cover the plan's whole table and the plan review's note 3.
+- **Limits:** the size, link, stored-message and retention bounds hold. One gap is BLOCKING 1.
+- **No logging:** there is no `console`, no observability setting and no tail. Refusals are fixed words. The one thrown error names the variable, never its value.
+- **postal-mime 4.2.1:** it is pinned exactly in `package.json` and the lockfile, and its integrity matches the registry. It has no dependencies. The gate's npm record and npm's bulk advisory endpoint both show 0 advisories. pnpm's supply-chain policy passes. Its licence is MIT-0. The repo has no JS licence check (cargo-deny is run for advisories and sources only), and MIT-0 is a permissive licence compatible with the repo's.
+- **FP split:** `src/domain/*` has no IO and no platform imports. All IO is in `src/shell/*`.
+- **Size:** the new code is about 402 lines in `src`, comments included, plus about 28 in config and the manifest. The tests come to 381 lines. That is near the plan's ~450 for code alone, and the size hides nothing.
+- **Repo rules:** all paths are inside `paths:`. No lint was weakened and no test was skipped. Public-repo rules hold.
+
+**BLOCKING:**
+1. `test/store/store.test.ts:47` ("when the alarm runs, then it is deleted unread") doesn't test the alarm. Its assertion goes through `take`, which sweeps expired rows itself (`src/shell/store.ts:70`). So with `alarm()` reduced to `await this.rearm()`, no expired row is ever deleted at rest, and all 96 tests still pass. That is acceptance 2's "gone after retention, without anyone running anything".
+   - Fix: after `runDurableObjectAlarm`, count the rows directly. Either use `runInDurableObject(stub, (_, state) => state.storage.sql.exec("SELECT COUNT(*) AS n FROM captured").one().n)` and expect 1, or add a read-only `size()` method. Then check that the alarm is re-armed for the remaining row.
+
+**Non-blocking:**
+1. `readBounded`'s cut-off at `MAX_MAIL_BYTES` (`src/shell/email.ts:39`) is not tested for its own effect. Without it, `acceptEnvelope` still refuses on the real byte length, so the "larger than stated" test passes either way. Only the memory bound is lost. A stream that throws on any read past the bound would pin it.
+2. This branch's merge of #97 resolved the notes conflict by dropping PR 1's whole notes, its verdict included. This review puts PR 1's verdict back above. PR 1's "What was built" and the sections after it are still gone, and they will be lost from `main` when this squash-merges after #97. Keep them as a PR 1 section.
+3. `env.production` in `wrangler.jsonc` declares the `CAPTURE_STORE` binding and its migration. This is inert, because the deploy refuses production for `mail-capture`. Dropping them would make security 8's "no ... store in production" true of the config too. The production test project doesn't need them.
+4. `cloudflareSaysDmarcPass` refuses any quote or backslash, and any part that isn't `method=result`. That is right for the documented format. But it hasn't been checked against a real Cloudflare header, so if Cloudflare ever adds a quoted `reason=`, real mail will be refused (fail closed). PR 5's first live run will show it.
+5. The deviation to one `MAIL_CAPTURE_ADDRESS` var is sound. PR 4 must fill exactly that name from `{{mail-capture-address}}`.
