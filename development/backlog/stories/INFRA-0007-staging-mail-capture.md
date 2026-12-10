@@ -9,34 +9,54 @@ branch: story/INFRA-0007-staging-mail-capture
 model_tier: top
 paths:
   - edge/workers/mail-capture/**
+  - edge/pnpm-lock.yaml
+  - edge/packages/testkit/src/environments.ts
+  - edge/packages/testkit/test/environments.test.ts
+  - development/scripts/environments/**
+  - development/scripts/tests/environments/**
+  - development/scripts/deploy/staging-only.json
+  - development/scripts/deploy/held.json
+  - development/scripts/deploy/lib/workers.mjs
+  - development/scripts/deploy/lib/access-facts.mjs
+  - development/scripts/deploy/lib/cli.mjs
+  - development/scripts/tests/deploy/**
   - infra/roots/staging/mail-capture.tf
   - infra/roots/staging/tests/mail-capture.tftest.hcl
   - infra/modules/email/**
+  - development/scripts/tests/infra/mail-capture.test.mjs
   - development/live/mail-capture/**
+  - development/live/lib/report.mjs
   - development/scripts/tests/live/unit/mail-capture.test.mjs
+  - development/threat-model.md
+  - development/runbooks/staging-mail-capture.md
+  - requirements/decisions.md
   - development/backlog/followups.md
-depends_on: [OPS-0003, FER-0004, INFRA-0005]
-decisions: [D-46, D-47, D-44, D-104, D-150, D-06, D-20, D-30, D-33, D-35, D-42]
+  - development/backlog/readiness.md
+depends_on: [OPS-0003, FER-0004, INFRA-0005, OVT-0001]
+decisions: [D-46, D-47, D-44, D-104, D-150, D-06, D-20, D-30, D-33, D-35, D-42, D-280]
 blocked_by_oq: []
 acceptance:
   - "Given Fermata on staging sends a Sign-in link to staging's capture address, when CI reads the capture store through Access with its service token, then it gets that Sign-in link"
   - "Given a captured message, when CI has read it once, then it is gone; and a message nobody reads is gone after the store's short retention, without anyone running anything"
-  - "Given the capture store, then it keeps only what the live checks need (when the message arrived and the Sign-in links in it), never the whole message, its headers or its sender"
+  - "Given the capture store, then it keeps only what the live checks need (when the message arrived and the Sign-in links in it that point at staging's own host), never the whole message, its headers or its sender"
+  - "Given a message is stored, then it can be read for a few minutes at most, and the store never holds more than a fixed number of messages"
   - "Email Routing's records and its one literal rule for the capture address are declared in staging's OpenTofu root only; the capture address is never committed (D-06) and production declares none of it"
   - "The capture Worker is staging-only: it is never deployed to production, whatever the deploy lists say, and production's live checks show nothing of it answers there"
 security:
-  - "Given a request to the capture store without CI's Access service token, or with the Owner's identity or the owner service token, when it reaches the host, then Access or the Worker refuses it and no message is returned or deleted"
+  - "Given a request to the capture store without CI's Access service token, or with the Owner's identity or any service token other than CI's, when it reaches the host, then Access or the Worker refuses it and no message is returned or deleted"
   - "Given a request that reaches the capture Worker with a missing, forged, expired or other-audience Cf-Access-Jwt-Assertion, then the Worker refuses it (defence in depth behind Access)"
-  - "Given mail to any address other than the capture address, or not authenticated by Cloudflare's own receiving check as sent by staging's sending domain, when it reaches the capture Worker, then it is rejected and nothing is stored"
+  - "Given mail to any address other than the capture address, or not authenticated by the topmost Authentication-Results field from Cloudflare's own receiving server (mx.cloudflare.net, dmarc=pass) with exactly one From address on staging's sending domain, never a later or forged field, when it reaches the capture Worker, then it is rejected and nothing is stored"
   - "Given a flood of mail, or one oversized or malformed message, then the store stays within a fixed bound, refuses the rest, and never fails open"
   - "Given a stored message, then its Sign-in links are never written to a log, an error, a run summary or the repo, and CI's report names the scenario only"
+  - "Given a captured Sign-in link handed to a live scenario, then the live report redacts it on every output"
+  - "Given the deploy lists are edited so the capture Worker is not staging-only, when production deploys, then it is still refused"
   - "Given production, then there is no capture address, rule, Worker or store, and no test-only sign-in path exists in any environment (D-46)"
 tasks:
-  - survey and plan first (D-41); the plan replaces these
-  - staging-only capture Worker with an email() handler and a read-once HTTP reader behind Access
-  - storage with a short retention and a fixed bound
-  - Email Routing's subdomain records and the literal rule in staging's OpenTofu root
-  - a reader for the live checks and the store's own attacker scenarios under development/live/mail-capture/
+  - PR 1 guards - staging-only route row, NEVER_PRODUCTION, the environments rule, the deploy guard, the CI client id placeholder, the held skeleton Worker, D-280
+  - PR 2 store - acceptMail, linksIn, the Durable Object, email()
+  - PR 3 reader - takeRequest, takeSince, admit, fetch() behind the Access check
+  - PR 4 infra - Email Routing DNS and the literal rule in staging's root, the capture address placeholder, out of held.json
+  - PR 5 live - the live client and scenarios, addSecret, B21, the runbook, FU-461 closed
 ---
 
 ## Intent
