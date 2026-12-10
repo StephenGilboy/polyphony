@@ -60,7 +60,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | CAD-0010 Staging sign-in through Access - the Owner's agent reaches Echo before Fermata exists | CAD-0002 and INFRA-0005 merged |
 | unplaced | CTR-0007 Motif health rules - states, circuit breaker and what is routable | CTR-0004 and CTR-0005 merged |
 | unplaced | CTR-0008 Contract for Motif views - UI resources, _meta.ui and their checks | CTR-0004, CTR-0005 and CTR-0007 merged |
-| unplaced | FER-0003 Sign-in - Turnstile, email, a single-use Sign-in link and the consent screen | FER-0004, ACC-0001, ACC-0002 and OVT-0001 merged; OQ-04 open; OQ-05 open |
+| unplaced | FER-0003 Sign-in - Turnstile, email, a single-use Sign-in link and the consent screen | FER-0004, ACC-0001, ACC-0002, OVT-0001 and INFRA-0007 merged; OQ-04 open; OQ-05 open |
 | unplaced | FER-0005 Grants page - see and revoke your own Grants; the Owner sees all | FER-0003 and ACC-0002 merged |
 | unplaced | FER-0006 Security review of Fermata and Cadence's token path, and an attack pass on staging | FER-0007, FER-0008, FER-0009, FER-0010, CAD-0003, CAD-0004 and OPS-0003 merged |
 | unplaced | FER-0007 Owner Grants are held until confirmed with a TOTP code | FER-0003, FER-0004, CTR-0005 and ACC-0002 merged |
