@@ -872,6 +872,7 @@ given_a_good_deploy_config_when_the_guard_runs_then_wrangler_gets_only_the_chose
       if (JSON.stringify(c).includes("{{")) fail("a placeholder is left");
       const v = c.env.staging.vars;
       if (v.CADENCE_ISSUER !== "https://staging.owner-fixture.net/mcp") fail("issuer: " + v.CADENCE_ISSUER);
+      if (v.CADENCE_AUTHORIZATION_SERVER !== "https://staging.owner-fixture.net/oauth") fail("authorization server: " + v.CADENCE_AUTHORIZATION_SERVER);
       if (v.ACCESS_TEAM_DOMAIN !== "https://owner-fixture.cloudflareaccess.com" || !/^fixture0access0aud/.test(v.ACCESS_AUD)) fail("Access facts not filled from the deploy");
     ' "$FAKE_PNPM_LOG.config" || fail "unexpected generated config"
     then_ "and the generated config is removed afterwards"
@@ -883,6 +884,7 @@ given_a_good_deploy_config_when_the_guard_runs_then_wrangler_gets_only_the_chose
     grep -Fq '"pattern": "owner-fixture.net/mcp*"' "$FAKE_PNPM_LOG.config" || fail "production routes not on the production host"
     then_ "production's issuer is its own MCP URL, and staging's Access facts never reach it"
     grep -Fq '"CADENCE_ISSUER": "https://owner-fixture.net/mcp"' "$FAKE_PNPM_LOG.config" || fail "production issuer not filled"
+    grep -Fq '"CADENCE_AUTHORIZATION_SERVER": "https://owner-fixture.net/oauth"' "$FAKE_PNPM_LOG.config" || fail "production authorization server not filled"
     grep -Fq -e 'cloudflareaccess' -e 'fixture0access0aud' "$FAKE_PNPM_LOG.config" && fail "production carries staging's Access facts"
     grep -Fq 'staging' <(node -e 'console.log(Object.keys(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).env).join())' "$FAKE_PNPM_LOG.config") \
         && fail "the production config carries staging"

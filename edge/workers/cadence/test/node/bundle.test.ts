@@ -89,14 +89,15 @@ describe("Wrangler's own reading of wrangler.jsonc", () => {
     }
   });
 
-  it("leaves the issuer and the Access facts to the deploy: placeholders in staging and production, none locally", () => {
+  it("leaves the issuer, the authorization server and the Access facts to the deploy: placeholders in staging and production, none locally", () => {
     expect(read(undefined).vars).toEqual({ POLYPHONY_ENVIRONMENT: "local" });
     expect(read("staging").vars).toEqual({
       POLYPHONY_ENVIRONMENT: "staging",
       CADENCE_ISSUER: "{{mcp-url}}",
+      CADENCE_AUTHORIZATION_SERVER: "{{oauth-issuer}}",
       ACCESS_TEAM_DOMAIN: "{{access-team-domain}}",
       ACCESS_AUD: "{{access-aud}}",
     });
-    expect(read("production").vars).toEqual({ POLYPHONY_ENVIRONMENT: "production", CADENCE_ISSUER: "{{mcp-url}}" });
+    expect(read("production").vars).toEqual({ POLYPHONY_ENVIRONMENT: "production", CADENCE_ISSUER: "{{mcp-url}}", CADENCE_AUTHORIZATION_SERVER: "{{oauth-issuer}}" });
   });
 });

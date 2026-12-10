@@ -10,7 +10,7 @@
 import { spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { TEST_ISSUER, TEST_KEY } from "@polyphony/testkit/claims";
+import { TEST_AUTHORIZATION_SERVER, TEST_ISSUER, TEST_KEY } from "@polyphony/testkit/claims";
 import { dryRunEnv, wranglerBin } from "../../../../../development/scripts/edge/bundle.mjs";
 
 const cadence = resolve(import.meta.dirname, "..", "..");
@@ -27,7 +27,7 @@ export function devConfigs(): { cadence: Record<string, unknown>; echo: Record<s
       ...common,
       name: "polyphony-cadence-local",
       main: join(cadence, "test", "dev", "entry.ts"),
-      vars: { POLYPHONY_ENVIRONMENT: "local", ...claims, CADENCE_SIGNING_KEY: JSON.stringify({ ...TEST_KEY.jwk, kid: TEST_KEY.kid }) },
+      vars: { POLYPHONY_ENVIRONMENT: "local", ...claims, CADENCE_AUTHORIZATION_SERVER: TEST_AUTHORIZATION_SERVER, CADENCE_SIGNING_KEY: JSON.stringify({ ...TEST_KEY.jwk, kid: TEST_KEY.kid }) },
       services: [{ binding: "MOTIF_ECHO", service: "polyphony-motif-echo-local", entrypoint: "EchoMotif" }],
     },
     echo: {

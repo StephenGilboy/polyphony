@@ -758,6 +758,7 @@ given_echo_and_cadence_on_main_when_the_staging_job_runs_then_it_deploys_echo_th
         for (const v of vs) if (v.CADENCE_ISSUER !== "https://staging.example.net/mcp") fail(name + " issuer: " + v.CADENCE_ISSUER);
       }
       for (const v of of("polyphony-cadence-staging")) {
+        if (v.CADENCE_AUTHORIZATION_SERVER !== "https://staging.example.net/oauth") fail("Cadence authorization server: " + v.CADENCE_AUTHORIZATION_SERVER);
         if (v.ACCESS_TEAM_DOMAIN !== process.argv[2] || v.ACCESS_AUD !== process.argv[3]) fail("Cadence'"'"'s Access facts are not staging'"'"'s");
       }
       if (text.includes("{{")) fail("a placeholder reached wrangler");
