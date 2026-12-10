@@ -9,6 +9,7 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 deploy_init production-plan
 node "$DEPLOY_LIB/cli.mjs" drift-enabled
+deploy_root production-plan shared node "$DEPLOY_LIB/cli.mjs" notifications-readable
 
 w="$(deploy_workdir)"
 trap 'rm -rf "$w"' EXIT

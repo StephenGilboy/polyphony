@@ -20,7 +20,13 @@ import { ownerSubjectProblem } from "./subject.mjs";
 
 const RW = (p = "") => ({ key: `${p}TF_STATE_R2_ACCESS_KEY_ID`, secret: `${p}TF_STATE_R2_SECRET_ACCESS_KEY`, pass: `${p}TF_STATE_PASSPHRASE` });
 const RO = (p = "") => ({ key: `${p}TF_STATE_R2_READONLY_ACCESS_KEY_ID`, secret: `${p}TF_STATE_R2_READONLY_SECRET_ACCESS_KEY`, pass: `${p}TF_STATE_PASSPHRASE` });
-const ACCESS_EMAILS = ["TF_VAR_access_owner_emails", "TF_VAR_access_alert_emails"];
+// Staging's Access inputs: who it admits, and who hears of its alerts.
+const ACCESS_EMAILS = ["TF_VAR_access_owner_emails", "TF_VAR_alert_emails"];
+// The shared root's account-wide alerts (OPS-0004, D-305): their addresses
+// and the spend threshold, secrets of every job that plans or applies it.
+const ALERTS = ["TF_VAR_alert_emails", "TF_VAR_budget_alert_limit"];
+// Names a job may no longer set, and what replaced each (checklist 18).
+export const RETIRED = { TF_VAR_access_alert_emails: "TF_VAR_alert_emails" };
 const HOSTS = ["POLYPHONY_STAGING_HOST", "POLYPHONY_STAGING_ZONE", "POLYPHONY_PRODUCTION_HOST", "POLYPHONY_PRODUCTION_ZONE"];
 // The Owner's identity values that are secrets (D-06), not passed to tofu.
 const IDENTITY_SECRETS = ["POLYPHONY_OWNER_EMAIL", "POLYPHONY_ACCESS_OWNER_IDENTITY"];
@@ -54,17 +60,17 @@ export function childEnv(env) {
 export const JOBS = {
   staging: { token: "CLOUDFLARE_API_TOKEN", roots: { staging: RW() }, ids: true, extra: [...ACCESS_EMAILS, SUBJECT_PEPPER], vars: [...DEPLOY_CONFIG_VARS], deployConfig: true },
   "staging-live": { token: null, roots: { staging: RO() }, ids: false, extra: [], vars: ["POLYPHONY_STAGING_HOST"] },
-  "production-plan": { token: "CLOUDFLARE_API_TOKEN_READONLY_PRODUCTION", roots: { production: RO(), shared: RO("SHARED_") }, ids: true, extra: [], vars: HOSTS },
+  "production-plan": { token: "CLOUDFLARE_API_TOKEN_READONLY_PRODUCTION", roots: { production: RO(), shared: RO("SHARED_") }, ids: true, extra: [...ALERTS], vars: HOSTS },
   // Production's Owner TOTP secret and backup codes: random, made by the
   // bootstrap and shown once (D-170), kept here for the deploy to put into
   // the Worker that signs the Owner in (FU-270). Its Subject pepper, likewise
   // from the bootstrap (D-206).
-  production: { token: "CLOUDFLARE_API_TOKEN", roots: { production: RW(), shared: RW("SHARED_") }, ids: true, extra: ["POLYPHONY_OWNER_TOTP_SECRET", "POLYPHONY_OWNER_BACKUP_CODES", SUBJECT_PEPPER], vars: [...DEPLOY_CONFIG_VARS], deployConfig: true },
+  production: { token: "CLOUDFLARE_API_TOKEN", roots: { production: RW(), shared: RW("SHARED_") }, ids: true, extra: ["POLYPHONY_OWNER_TOTP_SECRET", "POLYPHONY_OWNER_BACKUP_CODES", SUBJECT_PEPPER, ...ALERTS], vars: [...DEPLOY_CONFIG_VARS], deployConfig: true },
   drift: {
     token: "CLOUDFLARE_API_TOKEN_READONLY",
     roots: { staging: RO("STAGING_"), production: RO("PRODUCTION_"), shared: RO("SHARED_") },
     ids: true,
-    extra: [...ACCESS_EMAILS, "GH_SETTINGS_READ_TOKEN"],
+    extra: [...new Set([...ACCESS_EMAILS, ...ALERTS]), "GH_SETTINGS_READ_TOKEN"],
     vars: HOSTS,
   },
 };
@@ -107,6 +113,13 @@ export function missingFor(job, env) {
   return requiredNames(job).filter((n) => !set(env, n));
 }
 
+/** A refusal for each retired name the environment still sets, naming its replacement. */
+export function retiredIn(env) {
+  return Object.entries(RETIRED)
+    .filter(([old]) => set(env, old))
+    .map(([old, now]) => `refusing to run: ${old} is retired; rename that secret to ${now} (OPS-0004, runbook alerts.md)`);
+}
+
 /** The environment a root's command runs with, or a refusal naming variables. */
 export function rootEnv(job, root, env) {
   const spec = JOBS[job];
@@ -115,6 +128,8 @@ export function rootEnv(job, root, env) {
   if (!r) return { ok: false, reason: `the ${job} job holds no credential for the ${root} root` };
   const missing = missingFor(job, env);
   if (missing.length) return { ok: false, reason: `refusing to run: ${missing.join(", ")} not set (the ${job} environment's secrets and variables)` };
+  const retired = retiredIn(env);
+  if (retired.length) return { ok: false, reason: retired[0] };
   const out = { ...env };
   for (const n of [...secretNames(job), ...IDENTITY_SECRETS, ...HELD_BACK, "TF_VAR_host", "TF_VAR_production_host", "CLOUDFLARE_API_TOKEN", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "TF_VAR_state_passphrase", "TF_VAR_account_id"]) delete out[n];
   out.TF_VAR_state_passphrase = env[r.pass];
@@ -126,7 +141,9 @@ export function rootEnv(job, root, env) {
     out.TF_VAR_account_id = env.CLOUDFLARE_ACCOUNT_ID;
     if (root !== "shared") out.TF_VAR_zone_id = env.TF_VAR_zone_id;
   }
+  for (const n of Object.keys(RETIRED)) delete out[n];
   if (root === "staging") for (const n of ACCESS_EMAILS) if (set(env, n)) out[n] = env[n];
+  if (root === "shared") for (const n of ALERTS) if (set(env, n)) out[n] = env[n];
   return { ok: true, env: out };
 }
 
@@ -139,7 +156,9 @@ export function checkJob(job, env, { placeholders = new Set() } = {}) {
   if (!JOBS[job]) return [`unknown job: ${job}`];
   const needed = Object.entries(CONDITIONAL_VARS).filter(([, p]) => placeholders.has(p)).map(([n]) => n);
   const missing = [...missingFor(job, env), ...needed.filter((n) => !set(env, n))];
-  if (missing.length) return [`refusing to run: ${missing.join(", ")} not set (the ${job} environment's secrets and variables)`];
+  const retired = retiredIn(env);
+  if (missing.length) return [`refusing to run: ${missing.join(", ")} not set (the ${job} environment's secrets and variables)`, ...retired];
+  if (retired.length) return retired;
   const bad = needed.map((n) => SHAPE[n]?.(env[n]) ?? null).filter((p) => p !== null);
   if (bad.length) return bad.map((p) => `refusing to run: ${p}`);
   if (JOBS[job].deployConfig) {

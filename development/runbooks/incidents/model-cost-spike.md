@@ -4,7 +4,7 @@ The chat (Overture), Antiphon's triage and Fugue's moderation call models. Each 
 
 ## How you notice
 
-- A Cloudflare budget alert, or an alert from Polyphony's own spend checks; what each means is in `development/runbooks/alerts.md` (planned: OPS-0004).
+- The [spend alert](../alerts.md#spend) (Cloudflare's budget alert), or an alert from Polyphony's own spend checks; what each alert means is in `development/runbooks/alerts.md`.
 - A caller answers with its no-model fallback all day: its cap was reached.
 - The bill or the usage page climbs faster than visits do.
 
