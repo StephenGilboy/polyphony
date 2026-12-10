@@ -119,7 +119,7 @@ def git(root: Path, *args: str) -> str:
                GIT_COMMITTER_NAME="f", GIT_COMMITTER_EMAIL="f@example.invalid")
     for k in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"):
         env.pop(k, None)
-    return subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True, text=True, env=env).stdout
+    return subprocess.run(["git", "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false", "-C", str(root), *args], check=True, capture_output=True, text=True, env=env).stdout
 
 
 def repo(scratch: Path, name: str = "r") -> tuple[Path, str]:
@@ -333,9 +333,47 @@ def given_a_change_that_reaches_the_whole_workspace_then_everything_runs(s: Path
             why = "a root-level file"
         expect_full(p, why)
     root, base = repo(s, "decisions")
-    change(root, {"requirements/decisions.md": "# d3\n", "development/backlog/followups.md": "# f2\n", "GLOSSARY.md": "# w2\n", "README.md": "# r2\n"})
+    change(root, {"requirements/decisions.md": "# d3\n", "development/backlog/followups.md": "# f2\n", "README.md": "# r2\n"})
     expect_affected(plan(root, base), [], [])
     say("Then", "a lockfile, a root file, an edge workspace file, infra, runbooks, Wrangler config, package.json, files a script reads ($ROOT/... or relative) and unknown paths each run everything; a file named only in a suite's prose or fixture tree does not, nor do the root docs and followups.md (an accepted suite read, main is the backstop)")
+
+
+# Quoted root-doc names in member files that read some other file of that
+# name, each with what it reads.
+NOT_THE_ROOT_DOC = {
+    ("edge/packages/tonic/test/scripts/node/template.test.ts", "README.md"): "development/templates/profile-content/README.md (full)",
+}
+
+
+def given_a_doc_a_members_tests_read_then_that_member_is_checked(s: Path):
+    a = load()
+    say("Given", "GLOSSARY.md, whose Profile words tonic's schema test reads (DOCS_READ_BY)")
+    ws = a.load_workspace(ROOT, None, with_reads=False)
+    p = a.make_plan(["GLOSSARY.md"], ws, mode_only=False)
+    expect_affected(p, [], ["packages/tonic", "workers/motif-tonic"])
+    say("Then", "a GLOSSARY.md change checks tonic and its dependents, and nothing else")
+    say("Given", "every tracked member file that names a root doc in quotes")
+    names = ("README.md", "AGENTS.md", "CONTRIBUTING.md", "GLOSSARY.md")
+    tracked = subprocess.run(["git", "-C", str(ROOT), "ls-files", "-z"], capture_output=True, check=True).stdout.decode().split("\0")
+    tracked_set = set(tracked)
+    for f in tracked:
+        m = a.member_of(f, ws) if f else None
+        if not m:
+            continue
+        try:
+            text = (ROOT / f).read_text("utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        root = a.member_root(m, ws)
+        for n in names:
+            if f'"{n}"' not in text and f"'{n}'" not in text:
+                continue
+            own = any(t.startswith(root + "/") and t.endswith("/" + n) for t in tracked_set)
+            if own or (f, n) in NOT_THE_ROOT_DOC:
+                continue  # the member's own file of that name, or another file's
+            if a.DOCS_READ_BY.get(n, ("",))[0] != m:
+                fail(f"{f} names {n} but {m} is not its DOCS_READ_BY reader")
+    say("Then", "each is the reader DOCS_READ_BY names")
 
 
 def given_no_base_an_all_zero_base_or_a_base_not_in_the_repository_then_everything_runs(s: Path):

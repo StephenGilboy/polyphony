@@ -83,6 +83,13 @@ DOCS_FILES = (
 # manager config inside a member reaches beyond it (the hygiene suite checks
 # every lockfile is covered).
 DEPENDENCY_FILES = ("Cargo.lock", "pnpm-lock.yaml", "package-lock.json", "yarn.lock", ".npmrc", ".pnpmfile.cjs")
+# Docs a member's own tests read: a change to one checks that member (and its
+# dependents) and nothing else. The real-repo self-check in
+# tests/affected/cases.py fails if a member names one of the root docs and
+# isn't listed here.
+DOCS_READ_BY = {
+    "GLOSSARY.md": ("edge:packages/tonic", "tonic's schema test reads the Profile words (TON-0001)"),
+}
 # Files a suite reads for sure that stay docs anyway, each with its reason:
 # nearly every story changes them, and main's full run is the backstop.
 ACCEPTED_SUITE_READS = {
@@ -112,6 +119,14 @@ class Workspace:
 
 def classify(path: str, ws: Workspace) -> tuple[str, str | None, str]:
     """(class, member or None, reason) for one changed path; first match wins."""
+    if path in ws.script_reads:
+        return FULL, None, "a file the gate's scripts read"
+    if path in DOCS_READ_BY:
+        member, why = DOCS_READ_BY[path]
+        kind, key = member.split(":", 1)
+        if (kind == "edge" and key not in ws.edge) or (kind == "crate" and key not in ws.crates):
+            return FULL, None, f"docs read by {member}, which is not a current member"
+        return DOCS, member, f"docs; {why}"
     if path in DOCS_FILES:
         return DOCS, None, "docs"
     if "/" not in path:
@@ -121,8 +136,6 @@ def classify(path: str, ws: Workspace) -> tuple[str, str | None, str]:
     segs = path.split("/")
     if segs[0] == "edge" and len(segs) == 2:
         return FULL, None, "an edge workspace file"
-    if path in ws.script_reads:
-        return FULL, None, "a file the gate's scripts read"
     if segs[-1] in DEPENDENCY_FILES:
         return FULL, None, "a lockfile or package-manager config"
     if segs[0] == "edge" and segs[1] in ("packages", "workers"):
