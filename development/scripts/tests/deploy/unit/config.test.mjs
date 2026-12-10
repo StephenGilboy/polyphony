@@ -74,6 +74,34 @@ test("given the drift job, it maps each root's own read-only credential and the 
   assert.equal(r.env.TF_VAR_access_owner_emails, `${SENTINEL}-TF_VAR_access_owner_emails`);
 });
 
+// OPS-0004 (D-305): the account-wide alerts' addresses and spend threshold
+// reach only the shared root, in every job that plans or applies it.
+test("given the production, production-plan and drift jobs, the shared root gets the alert addresses and the spend threshold, and no other root gets the threshold", () => {
+  for (const job of ["production", "production-plan", "drift"]) {
+    const names = missingFor(job, {});
+    assert.ok(names.includes("TF_VAR_alert_emails") && names.includes("TF_VAR_budget_alert_limit"), job);
+    const shared = rootEnv(job, "shared", full(job));
+    assert.equal(shared.env.TF_VAR_alert_emails, `${SENTINEL}-TF_VAR_alert_emails`, job);
+    assert.equal(shared.env.TF_VAR_budget_alert_limit, `${SENTINEL}-TF_VAR_budget_alert_limit`, job);
+    for (const root of Object.keys(JOBS[job].roots).filter((r) => r !== "shared")) {
+      assert.equal(rootEnv(job, root, full(job)).env.TF_VAR_budget_alert_limit, undefined, `${job}/${root}`);
+    }
+  }
+  assert.equal(rootEnv("staging", "staging", full("staging")).env.TF_VAR_alert_emails, `${SENTINEL}-TF_VAR_alert_emails`);
+  assert.ok(!missingFor("staging", {}).includes("TF_VAR_budget_alert_limit"));
+});
+
+test("given a job that still sets the retired TF_VAR_access_alert_emails, it refuses by name, naming the replacement and never a value", () => {
+  for (const job of ["staging", "drift"]) {
+    const env = { ...full(job), TF_VAR_access_alert_emails: `${SENTINEL}-old` };
+    const r = rootEnv(job, "staging", env);
+    assert.equal(r.ok, false, job);
+    assert.match(r.reason, /TF_VAR_access_alert_emails is retired; rename that secret to TF_VAR_alert_emails/);
+    assert.ok(!r.reason.includes(SENTINEL));
+    assert.ok(checkJob(job, env).some((m) => /TF_VAR_access_alert_emails is retired/.test(m)), job);
+  }
+});
+
 test("given an unknown job or a root the job doesn't hold, the map refuses", () => {
   assert.equal(rootEnv("nope", "staging", {}).ok, false);
   assert.equal(rootEnv("staging", "production", full("staging")).ok, false);
