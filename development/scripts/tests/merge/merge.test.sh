@@ -444,6 +444,21 @@ given_the_merge_api_refuses_when_the_script_merges_then_it_reports_and_does_not_
     [[ "$(grep -c '^PUT ' "$GH_LOG")" == 1 ]] || fail "the merge was retried"
 }
 
+given_an_expected_head_that_is_not_the_prs_head_when_it_is_merged_then_it_is_refused() {
+    new_world expect
+    good_branch
+    publish 7
+    given "the merge lane pinned a head and the PR was pushed to since"
+    run_merge --expect-head 0123456789abcdef0123456789abcdef01234567 7
+    then_ "it refuses, says the head moved, and writes nothing"
+    expect_rc 1
+    expect_out 'head moved'
+    expect_no_writes
+    when "the pinned head is the PR's head"
+    run_merge --expect-head "$(head_sha)" --dry-run 7
+    expect_rc 0
+}
+
 given_the_script_when_it_is_read_then_it_has_no_push_and_no_force() {
     [[ -f "$MERGE" ]] || fail "review-and-merge.sh does not exist"
     ! grep -nE 'git +push|--force|-f +(origin|HEAD)|force-with-lease' "$MERGE" || fail "review-and-merge.sh pushes or forces"
@@ -645,6 +660,7 @@ scenarios=(
     given_a_good_story_branch_when_it_is_dry_run_then_it_prints_the_expected_message_and_writes_nothing
     given_a_good_story_branch_when_it_is_merged_then_the_pr_is_updated_once_and_squash_merged_with_the_head_sha
     given_the_merge_api_refuses_when_the_script_merges_then_it_reports_and_does_not_retry
+    given_an_expected_head_that_is_not_the_prs_head_when_it_is_merged_then_it_is_refused
     given_the_script_when_it_is_read_then_it_has_no_push_and_no_force
     given_no_plan_file_or_a_plans_last_review_not_approve_when_it_is_merged_then_it_is_refused
     given_a_re_review_after_code_exists_when_it_is_merged_then_it_passes
