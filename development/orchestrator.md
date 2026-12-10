@@ -4,13 +4,14 @@ How a new session, another model or Stephen picks up the work. `AGENTS.md` says 
 
 ## State
 
-As of 2026-12-07, `main` at 5d24304.
+As of 2026-12-10, `main` at a832bf4. The PRs and their branches are the source of truth; this section says where to look.
 
-- **Merged:** the workspace and toolchain (PLAT-0001), the gate and CI (PLAT-0002), the backlog lint (PLAT-0003), open-source hygiene (PLAT-0005), Counterpoint's types (CTR-0001), the Overture and Antiphon backlog (OVT, ANT).
-- **In flight (wave 3, at most two at once):** PLAT-0004, the worktree and merge scripts, PR #17: built, waiting for the code review. The other wave-3 stories are planned or building; their PRs and branches are the source of truth, not this line.
-- **Waiting for Stephen:** deploys, spend, scope, and any PR that changes `requirements/` (D-20). The merge script refuses those and says to merge in the GitHub UI, because an agent's PR is opened under Stephen's own account and so can't carry his approval (FU-029).
-- **Last merged:** the PR that shared `Cargo.lock`, follow-ups and readiness in the lint (#22).
-- **Next up:** the rest of wave 3, then wave 4 (`development/backlog/readiness.md`). INFRA-0004 needs `depends_on: [PLAT-0004]` added when wave 4 is planned, since both change `hygiene-check.mjs`.
+- **Who does what:** one thread plans, reviews and merges; a second builds (INFRA-0008, the INFRA-0007 chain, FER-0003, CAD-0003). Agents run the full gate in their own session and push only when it is green; PR CI becomes an affected-only check with PLAT-0010 (#90), and `main` still runs the full gate.
+- **Open PRs:** FER-0004 (#85) and OVT-0001 (#86, stacked on #85) are reviewed and wait for Stephen's merge; INFRA-0007 (#89) and INFRA-0008 (#92) are planned and building; PLAT-0010 (#90) is in review; #71 (the bootstrap's permission groups) is Stephen's.
+- **Waiting for Stephen:** deploys, spend, scope, and any PR that changes `requirements/` (D-20). The merge script refuses those and says to merge in the GitHub UI, because an agent's PR is opened under Stephen's own account and so can't carry his approval (FU-029). His open steps are kept on one private checklist page outside the repo, not here.
+- **Path to signing in on staging:** FER-0004, then FER-0003 (with INFRA-0007's mail capture store), then CAD-0003.
+- **Ways of working (Dec 10):** a PR stays near 400 lines of code and tests (a closer look past 1,000); a larger story becomes a chain of small PRs under one plan; every PR note has a "What slowed me down" line.
+- **Numbers:** D- and FU- numbers are still reserved in blocks per story until PLAT-0011 lets the merge script assign them.
 
 ## Where state lives
 

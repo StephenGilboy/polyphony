@@ -32,6 +32,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | 7 | PLAT-0009 The gate's suites split over parallel CI jobs, exactly as strict | PLAT-0008 merged |
 | 8 | FER-0002 Fermata storage - Subjects, last-used and the Audit log in D1 | FER-0001 and INFRA-0005 merged |
 | 8 | OPS-0003 Live checks - smoke and attacker scenarios against a deployed environment | INFRA-0004, INFRA-0005, CAD-0002 and FER-0002 merged |
+| 8 | PLAT-0011 One file per decision and follow-up, numbered by the merge script | PLAT-0003, PLAT-0004, PLAT-0008, INFRA-0001, INFRA-0003, INFRA-0004, INFRA-0006, CTR-0005, CAD-0002, FER-0002 and OPS-0003 merged |
 | 9 | FER-0004 Fermata as the OAuth authorization server - metadata, clients, tokens and the TokenAuthority entrypoint | FER-0002, INFRA-0004 and OPS-0003 merged |
 | unplaced | ACC-0002 Live regions, forms and ARIA snapshots in the testkit, with a virtual screen reader | ACC-0001 merged |
 | unplaced | ACC-0003 Real screen readers on hosted runners - VoiceOver and NVDA, nightly and on page changes | ACC-0002 and INFRA-0004 merged |
