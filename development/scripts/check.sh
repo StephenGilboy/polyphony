@@ -306,7 +306,7 @@ step_wasm32() {
           if (only && !only.includes(p.name)) continue;
           console.log(p.name);
         }
-      });' "$(step_effect wasm32 | grep -qx narrow && echo "${AFFECTED_CRATES[*]}")")"
+      });' "$(if [[ "$(step_effect wasm32)" == narrow ]]; then echo "${AFFECTED_CRATES[*]}"; fi)")"
     [[ -n "$pkgs" ]] || { echo "nothing to do"; return 0; }
     local args=()
     local p
@@ -917,7 +917,9 @@ notes=()
 if ((${#skipped[@]} > 0)); then notes+=("skipped: ${skipped[*]}"); fi
 if ((${#not_affected[@]} > 0)); then notes+=("not affected: ${not_affected[*]}"); fi
 if ((${#notes[@]} > 0)); then
-    echo "gate passed (${#selected[@]} steps, $(IFS=';'; echo "${notes[*]}" | sed 's/;/; /g'))"
+    joined="${notes[0]}"
+    for n in "${notes[@]:1}"; do joined+="; $n"; done
+    echo "gate passed (${#selected[@]} steps, $joined)"
 else
     echo "gate passed (${#selected[@]} steps)"
 fi

@@ -75,6 +75,10 @@ DOCS_FILES = (
     "development/implementer-brief.md",
     "development/threat-model.md",
 )
+# Dependency and package-manager files at any depth: a lockfile or package
+# manager config inside a member reaches beyond it (the hygiene suite checks
+# every lockfile is covered).
+DEPENDENCY_FILES = ("Cargo.lock", "pnpm-lock.yaml", "package-lock.json", "yarn.lock", ".npmrc", ".pnpmfile.cjs")
 # An edge member's own config, read by the deploy and environment scripts.
 SUITES = "development/scripts/tests/"
 EDGE_CONFIG = ("package.json", "wrangler*.json", "wrangler*.jsonc", "wrangler*.json5")
@@ -105,6 +109,8 @@ def classify(path: str, ws: Workspace) -> tuple[str, str | None, str]:
         return FULL, None, "an edge workspace file"
     if path in ws.script_reads:
         return FULL, None, "a file the gate's scripts read"
+    if segs[-1] in DEPENDENCY_FILES:
+        return FULL, None, "a lockfile or package-manager config"
     if segs[0] == "edge" and segs[1] in ("packages", "workers"):
         d = f"{segs[1]}/{segs[2]}" if len(segs) > 2 else ""
         if d not in ws.edge:
@@ -337,9 +343,15 @@ def summary_markdown(plan: dict) -> str:
         out.append("**Affected-only run.**")
         out.append(f"- Crates: {', '.join(plan['crates']) or 'none'}")
         out.append(f"- Edge packages: {', '.join(plan['edge']) or 'none'}")
-        out.append("- Not affected: infra, shellcheck, suites; Rust and edge steps with nothing to check")
+        skip = ["infra", "shellcheck", "suites"]
+        if not plan["crates"]:
+            skip += ["clippy", "test", "doc", "wasm32"]
+        if not plan["edge"]:
+            skip += ["edge-wasm", "edge-typecheck", "edge-gen", "edge-test"]
+        out.append(f"- Not affected: {', '.join(skip)}")
+        out.append("- Everything else runs; the Rust steps narrowed to the crates and the edge steps to the edge packages")
     else:
-        out.append("**Affected-only run** (suites not affected).")
+        out.append("**Affected-only run** (path classes only: the suites are not affected).")
     out += ["", "| Path | Class | Why |", "| --- | --- | --- |"]
     out += [f"| `{p}` | {c} | {r} |" for p, c, r in plan.get("paths", [])]
     return "\n".join(out) + "\n"

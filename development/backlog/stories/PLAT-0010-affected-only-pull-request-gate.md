@@ -52,8 +52,10 @@ tasks:
 Stephen's .NET monorepos rebuilt and tested only the projects a change touched and the projects that depend on them: a domain change rebuilt everything downstream, an application-layer change skipped the repository and infrastructure projects. Bring that pattern here so a pull request's `check` costs what the change affects, using the real dependency graph (Cargo's and pnpm's), while `main` keeps checking everything and anything uncertain falls back to a full run.
 
 ## Interface
-- `development/scripts/affected.py plan --base <sha> [--head <rev>] [--mode-only]`: prints a plan as JSON: `{"mode": "full" | "affected", "reasons": [...], "crates": [...], "edge": [...], "steps": {...}}`.
-- `GATE_AFFECTED_PLAN=<file>` for `check.sh`: unset or empty runs everything (a laptop, main).
+- `development/scripts/affected.py plan --base <sha> [--head <rev>] [--root <dir>] [--mode-only] [--cargo-metadata <file>] [--out <file>] [--summary <file>]`: a plan as JSON, either `{"mode": "full", "reasons": [...]}` or `{"mode": "affected", "paths": [[path, class, reason], ...], "crates": [...], "edge": [...]}` (`crates` and `edge` left out with `--mode-only`; both empty for a docs-only change).
+- `development/scripts/affected.py read --plan <file> [--root <dir>]`: validates a plan against the current workspace and prints it for `check.sh` (`mode`, `graph`, `crate <name>`, `edge <dir> <package name>` lines); exit 1 naming the problem.
+- `GATE_AFFECTED_PLAN=<file>` for `check.sh`: unset or empty runs everything (a laptop, main). `check.sh --explain` prints each selected step as `<step> <run|narrow|skip> [scope]` and exits.
+- New always-run gate step `features` (the FU-111 check, moved out of `edge-wasm`).
 
 ## Notes
 - D-127's a11y skip on pull requests is the precedent; a11y is nightly-only now (D-129) and is untouched.

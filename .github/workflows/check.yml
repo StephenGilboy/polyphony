@@ -19,7 +19,9 @@
 # to main plans a full run. The gate job plans with the whole graph after
 # the network steps (cargo metadata needs the toolchain); a suites leg plans
 # with the path classes alone before them, and its suites are then either
-# all run or not affected.
+# all run or not affected. So a gate plan made full by the graph alone (a
+# missing WASM link, an error) still leaves the suites not affected: whether
+# they are is decided by the path classes, which both plans share.
 name: check
 
 on:

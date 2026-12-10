@@ -490,6 +490,7 @@ check_ci_workflow() {
     node "$ROOT/development/scripts/lib/workflow-policy.mjs" --dump "$nightly" >"$SCRATCH/wf-a11y.json" || { echo "policy reader rejected $nightly"; return 1; }
     (cd "$ROOT" && development/scripts/check.sh --list) >"$SCRATCH/steps.txt"
     (cd "$ROOT" && development/scripts/check.sh --after-fetch --list) >"$SCRATCH/after.txt"
+    # shellcheck disable=SC2016 # JavaScript holding the plan step's shell text, not shell
     node -e '
       const fs=require("fs");
       const w=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));
@@ -2050,6 +2051,40 @@ security_given_a_malformed_suites_part_when_the_suites_step_runs_then_it_fails_b
     unset RUNS_LOG
 }
 
+security_given_a_check_workflow_that_drops_or_bends_the_plan_when_the_gate_runs_then_it_is_refused() {
+    local wf="$ROOT/.github/workflows/check.yml" fx="$SCRATCH/planwf" out f
+    mkdir -p "$fx"
+    given "the committed check.yml, whose gate job and suites legs plan with the base commit's affected.py (PLAT-0010)"
+    when "a change drops a plan step, plans with the pull request's own affected.py, stops an offline step reading the plan, lets a plan step fail quietly or run conditionally, or swaps the whole-graph and mode-only plans"
+    python3 -I - "$wf" "$fx" <<'PY'
+import re, sys
+wf, fx = sys.argv[1], sys.argv[2]
+text = open(wf).read()
+step = re.compile(r"      - name: Plan the gate from the base commit's rules \(PLAT-0010\)\n(?:        .*\n|          .*\n)+")
+blocks = step.findall(text)
+assert len(blocks) == 2, len(blocks)
+gate_block, legs_block = blocks
+def put(name, t):
+    assert t != text, name
+    open(f"{fx}/{name}.yml", "w").write(t)
+put("nogateplan", text.replace(gate_block, "", 1))
+put("nolegplan", text.replace(legs_block, "", 1))
+put("ownrules", text.replace('git show "$BASE_SHA:development/scripts/affected.py" >"$RUNNER_TEMP/affected.py"', 'cp development/scripts/affected.py "$RUNNER_TEMP/affected.py"'))
+put("noplanread", text.replace("          GATE_AFFECTED_PLAN: ${{ runner.temp }}/gate-plan.json\n", "", 1))
+put("quiet", text.replace(gate_block, gate_block.replace("        env:\n", "        continue-on-error: true\n        env:\n", 1), 1))
+put("conditional", text.replace(legs_block, legs_block.replace("        env:\n", "        if: github.event_name == 'push'\n        env:\n", 1), 1))
+put("gatemodeonly", text.replace(' --summary "$GITHUB_STEP_SUMMARY" --out', ' --summary "$GITHUB_STEP_SUMMARY" --mode-only --out', 1))
+put("legsgraph", text.replace(" --mode-only --out", " --out", 1))
+PY
+    for f in nogateplan nolegplan ownrules noplanread quiet conditional gatemodeonly legsgraph; do
+        [[ -f "$fx/$f.yml" ]] || fail "fixture $f missing"
+        if out="$(check_ci_workflow "$fx/$f.yml" 2>&1)"; then fail "check.yml with $f passed"; fi
+        grep -Eq "plan" <<<"$out" || { printf '%s\n' "$out" | sed 's/^/      | /'; fail "$f refused for another reason"; }
+    done
+    then_ "each is refused, and the committed check.yml passes"
+    check_ci_workflow "$wf" >/dev/null 2>&1 || fail "the committed check.yml is refused"
+}
+
 security_given_a_check_workflow_whose_suites_parts_leave_units_out_when_the_gate_runs_then_it_is_refused() {
     local wf="$ROOT/.github/workflows/check.yml" fx="$SCRATCH/partswf" out f
     mkdir -p "$fx"
@@ -2337,6 +2372,7 @@ scenarios=(
     given_the_suites_parts_when_alone_and_each_k_of_n_run_then_together_they_run_every_unit_exactly_once
     security_given_a_malformed_suites_part_when_the_suites_step_runs_then_it_fails_before_running_any_unit
     security_given_a_check_workflow_whose_suites_parts_leave_units_out_when_the_gate_runs_then_it_is_refused
+    security_given_a_check_workflow_that_drops_or_bends_the_plan_when_the_gate_runs_then_it_is_refused
     security_given_a_unit_that_leaves_a_file_in_the_repository_when_the_suites_step_runs_then_it_fails_naming_it
     security_given_a_test_profile_that_weakens_workspace_crates_then_the_gate_tests_refuse_it
     given_cargo_test_when_it_builds_then_only_the_named_crypto_dependencies_are_optimised

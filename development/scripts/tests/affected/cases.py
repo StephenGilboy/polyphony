@@ -321,6 +321,8 @@ def given_a_change_that_reaches_the_whole_workspace_then_everything_runs(s: Path
         "edge/packages/q/src/env.ts": "the gate's scripts read",
         "development/backlog/followups.md": "the gate's scripts read",
         "notes/new.md": "don't place",
+        "edge/packages/q/.npmrc": "package-manager config",
+        "crates/c/Cargo.lock": "a lockfile",
     }
     for rel, why in cases.items():
         root, base = repo(s, rel.replace("/", "_"))
@@ -386,7 +388,7 @@ def given_an_affected_run_then_the_summary_lists_each_path_and_why(s: Path):
     summ = s / "summary.md"
     plan(root, base, summary=summ)
     text = summ.read_text()
-    for want in ("Affected-only run", "| `edge/workers/k/src/index.ts` | edge | edge package @f/k |", "| `requirements/decisions.md` | docs | docs |", "Edge packages: workers/k", "Crates: none"):
+    for want in ("Affected-only run", "| `edge/workers/k/src/index.ts` | edge | edge package @f/k |", "| `requirements/decisions.md` | docs | docs |", "Edge packages: workers/k", "Crates: none", "Not affected: infra, shellcheck, suites, clippy, test, doc, wasm32\n"):
         if want not in text:
             fail(f"summary lacks {want!r}:\n{text}")
     say("Then", "the job summary names each path, its class and why, and what was affected")
@@ -419,6 +421,12 @@ def given_the_real_repository_then_discovery_finds_the_known_cross_package_reads
         missing = deps - ws.deps.get(member, set())
         if missing:
             fail(f"{member} lacks {sorted(missing)}")
+    # The edge packages' gen scripts read their crates' schemas by a computed
+    # path (join(root, "crates", ...)) discovery can't see; the WASM link
+    # covers them, and this pins that it does.
+    for crate, edge in (("counterpoint", "edge:packages/counterpoint"), ("fugue-core", "edge:packages/fugue")):
+        if edge not in a.dependents_closure({f"crate:{crate}"}, ws.deps):
+            fail(f"a change to crate {crate}'s schema does not reach {edge}")
     if "edge/packages/testkit/src/environments.ts" not in ws.script_reads:
         fail("the gate scripts' read of testkit's environments.ts was not found")
     say("Then", "tonic reads motif-tonic, arpeggio-core and fugue-core; counterpoint's tests read its edge package's fixtures; the WASM crates feed their edge packages; scripts read testkit's environments.ts")
