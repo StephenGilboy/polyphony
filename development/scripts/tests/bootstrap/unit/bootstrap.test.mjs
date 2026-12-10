@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { EMAIL_SETUP_TOKEN, agentFindings, samePolicies, buildEnv, emailSetupTokenSpec, makeDeriver, planSubjectPepper, probeAnswer, realCf, realGh, subjectConfigFindings, tokenSpecs, runBootstrap } from "../../../bootstrap/lib/bootstrap.mjs";
+import { EMAIL_SETUP_TOKEN, agentFindings, missingPermissionGroups, samePolicies, tonicTokenSpecs, buildEnv, emailSetupTokenSpec, makeDeriver, planSubjectPepper, probeAnswer, realCf, realGh, subjectConfigFindings, tokenSpecs, runBootstrap } from "../../../bootstrap/lib/bootstrap.mjs";
 import { parsePepper, subjectIdOf } from "../../../deploy/lib/subject.mjs";
 import { signV4 } from "../../../bootstrap/lib/s3.mjs";
 
@@ -70,7 +70,7 @@ test("security: given the agent with maintain or admin, as a reviewer, or with a
 // that "appears" there, as one on an environment the plan missed would).
 // githubCase: store names in capitals, as GitHub does with every secret and
 // variable name.
-function world({ stale = [], secrets = {}, variables = {}, tokens = {}, agent = "agent-login", drift = "active", deploymentsWrite = false, typed = [], afterSettings, githubCase = false, mail = {} } = {}) {
+function world({ unoffered = [], stale = [], secrets = {}, variables = {}, tokens = {}, agent = "agent-login", drift = "active", deploymentsWrite = false, typed = [], afterSettings, githubCase = false, mail = {} } = {}) {
   const stored = (name) => (githubCase ? name.toUpperCase() : name);
   const calls = [];
   const shown = [];
@@ -117,7 +117,10 @@ function world({ stale = [], secrets = {}, variables = {}, tokens = {}, agent = 
     },
     inviteAgent: async () => calls.push(["inviteAgent"]),
   };
+  // Every permission group the specs name, less `unoffered` (OPS-0004 review).
+  const allGroups = [...Object.values(tokenSpecs()), ...Object.values(tonicTokenSpecs()), emailSetupTokenSpec()].flatMap((t) => t.permissions.map((p) => p.name));
   const cf = {
+    permissionGroups: async () => [...new Set(allGroups)].filter((n) => !unoffered.includes(n)).map((name, i) => ({ id: `g${i}`, name })),
     findToken: async (name) => tokens[name] ?? null,
     createToken: async ({ name }) => {
       calls.push(["createToken", name]);
@@ -924,4 +927,24 @@ test("given staging still holding the retired alert secret, it is removed only o
   const w4 = world({ secrets: w3.secrets, variables: w3.variables, tokens: {} });
   await runBootstrap({ ...w4, show: () => {}, log: () => {}, inputs: withAlerts, rotate: [] });
   assert.deepEqual(w4.calls.filter((c) => c[0] === "deleteSecret"), []);
+});
+
+// OPS-0004 review round 1 (FU-560's permission groups): one read-only check, every gap at once.
+test("given permission groups the account doesn't offer, the bootstrap names every one at once and writes nothing", async () => {
+  const w = world({ unoffered: ["Notifications Read", "Notifications Write"], tokens: { "polyphony-deploy-staging": { id: "polyphony-deploy-staging" } }, stale: ["polyphony-deploy-staging"] });
+  await assert.rejects(runBootstrap({ ...w, show: () => {}, log: () => {}, inputs, rotate: [] }), (e) => {
+    assert.match(e.message, /Notifications Read, Notifications Write/);
+    assert.match(e.message, /nothing was changed/);
+    return true;
+  });
+  assert.deepEqual(writes(w), [], "no write before the refusal");
+  assert.deepEqual(w.calls.filter((c) => c[0] === "ensureTokenPermissions"), []);
+});
+
+test("given the account's groups, missingPermissionGroups lists only the names no group carries, sorted and once each", () => {
+  assert.deepEqual(missingPermissionGroups([]).includes("Workers Scripts Write"), true);
+  const all = [...Object.values(tokenSpecs()), ...Object.values(tonicTokenSpecs()), emailSetupTokenSpec()].flatMap((t) => t.permissions.map((p) => ({ name: p.name })));
+  assert.deepEqual(missingPermissionGroups(all), []);
+  const less = all.filter((g) => !["D1 Write", "Zone Settings Write"].includes(g.name));
+  assert.deepEqual(missingPermissionGroups(less), ["D1 Write", "Zone Settings Write"]);
 });

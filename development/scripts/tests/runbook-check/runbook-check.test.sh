@@ -553,6 +553,34 @@ given_the_committed_runbooks_when_the_gate_runs_then_they_pass_and_a_broken_one_
     grep -q 'gate failed at: backlog' <<<"$out" || { show "$out"; fail "the backlog step didn't fail"; }
 }
 
+given_an_alert_in_infra_when_the_gate_runs_then_the_alerts_runbook_has_a_section_naming_it() {
+    local d
+    given "an infra module that makes two alert types, and an alerts page whose sections name both"
+    d="$(base_tree alerts-ok)"
+    mkdir -p "$d/infra/modules/watch"
+    printf 'resource "x" "a" {\n  alert_type  = "billing_budget_alert"\n}\n\nresource "x" "b" {\n  alert_type = "workers_observability_real_time_issue"\n}\n' >"$d/infra/modules/watch/main.tf"
+    printf '# Alerts\n\n## Spend\n\nAlert type: `billing_budget_alert`.\n\n## Errors\n\nAlert type: `workers_observability_real_time_issue`.\n' >"$d/development/runbooks/alerts.md"
+    when "the gate runs the runbook check"
+    then_ "it passes"
+    expect_clean "$d"
+
+    given "the same module, and an alerts page with no section for the errors alert"
+    d="$(base_tree alerts-missing)"
+    mkdir -p "$d/infra/modules/watch"
+    printf 'resource "x" "a" {\n  alert_type  = "billing_budget_alert"\n}\n\nresource "x" "b" {\n  alert_type = "workers_observability_real_time_issue"\n}\n' >"$d/infra/modules/watch/main.tf"
+    printf '# Alerts\n\nworkers_observability_real_time_issue is mentioned before any section.\n\n## Spend\n\nAlert type: `billing_budget_alert`.\n' >"$d/development/runbooks/alerts.md"
+    then_ "it fails at the module line naming the missing alert type, and only that one"
+    expect_finding "$d" "^infra/modules/watch/main.tf:6: alerts: alert type workers_observability_real_time_issue "
+    if run_check "$d" | grep -q "billing_budget_alert"; then fail "the named alert was reported"; fi
+
+    given "an alert type and no alerts page at all"
+    d="$(base_tree alerts-no-page)"
+    mkdir -p "$d/infra/modules/watch"
+    printf 'resource "x" "a" {\n  alert_type = "billing_budget_alert"\n}\n' >"$d/infra/modules/watch/main.tf"
+    then_ "it fails naming the alert type"
+    expect_finding "$d" "^infra/modules/watch/main.tf:2: alerts: alert type billing_budget_alert "
+}
+
 scenarios=(
     security_given_an_email_an_account_id_or_a_dashboard_url_with_an_id_when_the_gate_runs_then_it_fails
     security_given_a_money_figure_or_a_bare_limit_figure_in_prose_when_the_gate_runs_then_it_fails
@@ -568,6 +596,7 @@ scenarios=(
     given_a_security_report_when_the_owner_follows_the_disclosure_runbook_then_its_times_match_security_md
     given_two_stories_finish_the_same_incident_page_when_neither_depends_on_the_other_then_the_gate_refuses_them
     given_the_committed_runbooks_when_the_gate_runs_then_they_pass_and_a_broken_one_fails_the_backlog_step
+    given_an_alert_in_infra_when_the_gate_runs_then_the_alerts_runbook_has_a_section_naming_it
 )
 (($# > 0)) && scenarios=("$@")
 

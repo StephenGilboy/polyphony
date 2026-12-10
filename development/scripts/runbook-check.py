@@ -27,6 +27,9 @@ under --root (default: this repo) and checks:
 - order: two stories whose paths list the same incident page are ordered by
   depends_on (directly or through other stories), so the backlog lint can
   never place them in one wave and have both edit the page at once.
+- alerts: every `alert_type` an infra module makes (infra/modules/*/*.tf)
+  has an H2 section in development/runbooks/alerts.md that names it in
+  inline code (OPS-0004, acceptance 6).
 - disclosure: the security-report page states SECURITY.md's acknowledge,
   first assessment and fix goals with the same times, and no other time.
 
@@ -52,6 +55,8 @@ PR_NOTES = "development/backlog/pr-notes"
 TOOLS_TABLE = "development/scripts/lib/tools.table"
 SECURITY_MD = "SECURITY.md"
 DISCLOSURE_PAGE = f"{INCIDENTS}/security-report.md"
+ALERTS_PAGE = f"{RUNBOOKS}/alerts.md"
+ALERT_TYPE = re.compile(r'^\s*alert_type\s*=\s*"([a-z0-9_]+)"', re.M)
 
 # The incident kinds the story lists (plus personal data exposure); dropping
 # one is a change to this check, reviewed like code. The leaked-pepper page
@@ -659,6 +664,24 @@ def load_repo(root: Path) -> Repo:
     return Repo(root, load_tools(root), load_stories(root), notes)
 
 
+def check_alerts(root: Path) -> list[Finding]:
+    """Every alert type an infra module makes has a section in alerts.md naming it."""
+    made: list[tuple[str, int, str]] = []
+    for tf in sorted((root / "infra" / "modules").glob("*/*.tf")):
+        text = read(tf) or ""
+        rel = tf.relative_to(root).as_posix()
+        for m in ALERT_TYPE.finditer(text):
+            made.append((rel, line_of(text, m.start()), m.group(1)))
+    if not made:
+        return []
+    page = read(root / ALERTS_PAGE)
+    named: set[str] = set()
+    if page is not None:
+        for section in re.split(r"(?m)^## ", page)[1:]:
+            named.update(re.findall(r"`([a-z0-9_]+)`", section))
+    return [Finding(rel, no, "alerts", f"alert type {kind} has no section in {ALERTS_PAGE} naming it as `{kind}`") for rel, no, kind in made if kind not in named]
+
+
 def check_repo(root: Path) -> list[Finding]:
     repo = load_repo(root)
     pages = sorted(f"{INCIDENTS}/{p.name}" for p in (root / INCIDENTS).glob("*.md"))
@@ -675,6 +698,7 @@ def check_repo(root: Path) -> list[Finding]:
             out += check_owner(rel, lines, blocks)
     out += check_order(repo.stories, pages)
     out += check_disclosure(read(root / SECURITY_MD), read(root / DISCLOSURE_PAGE))
+    out += check_alerts(root)
     return sorted(set(out))
 
 

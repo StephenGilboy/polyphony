@@ -12,6 +12,8 @@ The shared root is applied by the `production` job, after Stephen approves the r
 
 ## Spend
 
+Alert type: `billing_budget_alert`.
+
 Cloudflare's budget alert (D-305) watches the whole account's usage-based spend for the billing cycle. Cloudflare works it out once a day for the day before, so it fires the day after the threshold is passed, and once per cycle. It never stops anything (Stephen chose alerts and no account-wide spending limit, FU-310).
 
 It is also the backstop for a flood: a flood shows up as spend before anything else on the account. Cloudflare may also have made its own default budget alert on the account; that one is Cloudflare's, not managed here, and both can fire (OPS-0004 PR notes).
@@ -23,6 +25,8 @@ First three checks:
 
 ## Worker errors
 
+Alert type: `workers_observability_real_time_issue`.
+
 Workers Issues groups a Worker's uncaught exceptions, failed invocations, 5xx answers and error-level log lines, and this alert emails on each new or returning issue (D-306). It covers every Worker on the account that has Issues switched on; OPS-0004 PR 3 switches it on for Polyphony's Workers. Until then the policy exists and fires on nothing.
 
 A Worker's logs are sampled by `head_sampling_rate` (OPS-0004 PR 3). Below 1, Issues can miss a failure that happened only in an unsampled request.
@@ -33,6 +37,8 @@ First three checks:
 3. Whether staging shows the same: run the live checks (`development/live/README.md`).
 
 ## Access token expiry
+
+Alert type: `expiring_service_token_alert`.
 
 Staging's Access service tokens (INFRA-0005, INFRA-0008) expire. Renewing one is in `development/runbooks/staging-access.md`, "Renewing a token".
 

@@ -51,6 +51,17 @@ export function samePolicies(a, b) {
   return key(a) === key(b);
 }
 
+/**
+ * The permission groups any token the bootstrap may make names that the
+ * account's list doesn't offer, sorted (OPS-0004 review, FU-560): checked
+ * once, read-only, before the first write, so a run never stops partway.
+ */
+export function missingPermissionGroups(groups) {
+  const offered = new Set((groups ?? []).map((g) => g?.name));
+  const specs = [...Object.values(tokenSpecs()), ...Object.values(tonicTokenSpecs()), emailSetupTokenSpec()];
+  return [...new Set(specs.flatMap((s) => s.permissions.map((p) => p.name)))].filter((n) => !offered.has(n)).sort();
+}
+
 /** The four API tokens the bootstrap mints, each with an expiry, and where each goes. */
 export function tokenSpecs() {
   const spec = (permissions, env, secret) => ({ permissions, env, secret, expiresInDays: EXPIRES_IN_DAYS });
@@ -586,6 +597,9 @@ export async function runBootstrap({ gh, cf, state, show, derive, confirm, rando
   const tc = tonicConfigFindings(inputs.config, rotate);
   if (tc.length) throw new Error(`config: ${tc.join("; ")}`);
   for (const n of sc.notes) log(n);
+  // Every token's permission groups, read-only, before any write.
+  const missingGroups = missingPermissionGroups(await cf.permissionGroups());
+  if (missingGroups.length) throw new Error(`Cloudflare doesn't offer these permission groups to this account, so their tokens can't be made; nothing was changed: ${missingGroups.join(", ")}`);
   const mailHost = await stagingMailHost(gh, inputs);
   const driftState = await gh.workflowState("drift.yml");
   if (driftState !== "active") throw new Error(`drift.yml is ${driftState}; enable it first (D-172: a disabled drift check can't report itself)`);
