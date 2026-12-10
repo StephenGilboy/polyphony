@@ -35,7 +35,7 @@ paths:
   - GLOSSARY.md
   - development/threat-model.md
 depends_on: [CAD-0002, FER-0004, CTR-0005, INFRA-0003]
-decisions: [D-08, D-09, D-10, D-11, D-02, D-04, D-06, D-24, D-26, D-30, D-32, D-35, D-42, D-44, D-46, D-104]
+decisions: [D-08, D-09, D-10, D-11, D-02, D-04, D-06, D-24, D-26, D-30, D-32, D-35, D-42, D-44, D-46, D-104, D-290]
 blocked_by_oq: []
 acceptance:
   - "GET /.well-known/oauth-protected-resource/mcp returns protected resource metadata whose resource is this environment's canonical MCP URL and whose only authorization server is this environment's Fermata issuer"

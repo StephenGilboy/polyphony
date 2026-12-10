@@ -33,6 +33,14 @@ const CASES = [
   ["bearer-admitted", "cadence.bad-bearers", "component:cadence", "staging"],
   ["assertion-trusted", "cadence.bad-bearers", "component:cadence", "staging"],
   ["garbage-oracle", "cadence.no-oracle", "component:cadence", "staging"],
+  ["no-resource-metadata", "cadence.smoke", "component:cadence", "staging"],
+  ["metadata-variants-served", "cadence.path-variants", "component:cadence", "staging"],
+  ["metadata-wrong-resource", "cadence.metadata", "component:cadence", "staging"],
+  ["metadata-foreign-server", "cadence.metadata", "component:cadence", "staging"],
+  ["metadata-offline-access", "cadence.metadata", "component:cadence", "staging"],
+  ["cadence-cacheable", "cadence.headers", "component:cadence", "staging"],
+  ["cadence-sniffable", "cadence.headers", "component:cadence", "staging"],
+  ["metadata-sniffable", "cadence.headers", "component:cadence", "staging"],
   ["workers-dev-answers", "reachability.bypass-hosts", "component:reachability", "staging"],
   ["preview-answers", "reachability.bypass-hosts", "component:reachability", "staging"],
   ["workers-dev-refuses", "reachability.bypass-hosts", "component:reachability", "staging"],
@@ -70,7 +78,7 @@ test("security: given a production Worker whose route answers 5xx, production-ro
   assert.match(r.text, /FAIL reachability\.production-routes: .*cadence: \/mcp answered 502/);
 });
 
-test("security: the smoke sends an MCP initialize POST through Access with CI's pair and gets Cadence's own 401 Bearer challenge", async () => {
+test("security: the smoke sends an MCP initialize POST through Access with CI's pair and gets Cadence's own 401 Bearer challenge naming the metadata", async () => {
   const w = fakeWorld();
   const r = await run("staging", "component:cadence", w);
   assert.equal(r.code, 0, r.text);

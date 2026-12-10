@@ -490,6 +490,7 @@ check_ci_workflow() {
     node "$ROOT/development/scripts/lib/workflow-policy.mjs" --dump "$nightly" >"$SCRATCH/wf-a11y.json" || { echo "policy reader rejected $nightly"; return 1; }
     (cd "$ROOT" && development/scripts/check.sh --list) >"$SCRATCH/steps.txt"
     (cd "$ROOT" && development/scripts/check.sh --after-fetch --list) >"$SCRATCH/after.txt"
+    # shellcheck disable=SC2016 # JavaScript holding the plan step's shell text, not shell
     node -e '
       const fs=require("fs");
       const w=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));
@@ -525,6 +526,43 @@ check_ci_workflow() {
           if(uses.startsWith("actions/setup-node@")&&String(wth["package-manager-cache"])!=="false") fail(id+": setup-node must set package-manager-cache: false");
         }
       }
+      // PLAT-0010 (D-270): each check.yml job plans the run with the base
+      // commit affected.py, in one step of exactly this shape: the gate job
+      // with the whole graph just after the network steps, a suites leg with
+      // the path classes alone (--mode-only) just before them. Only the
+      // offline step reads the plan. The steps are taken out here so the
+      // rest of the shape is checked as before.
+      const planName="Plan the gate from the base commit\x27s rules (PLAT-0010)";
+      const planRun=(extra)=>[
+        "plan=\"$RUNNER_TEMP/gate-plan.json\"",
+        "if [[ \"$EVENT\" == pull_request ]] && git cat-file -e \"$BASE_SHA:development/scripts/affected.py\" 2>/dev/null; then",
+        "  git show \"$BASE_SHA:development/scripts/affected.py\" >\"$RUNNER_TEMP/affected.py\"",
+        "  python3 -I \"$RUNNER_TEMP/affected.py\" plan --root \"$PWD\" --base \"$BASE_SHA\""+extra+" --out \"$plan\"",
+        "else",
+        "  echo \x27{\"mode\": \"full\", \"reasons\": [\"not a pull request, or the base commit has no affected.py\"]}\x27 >\"$plan\"",
+        "fi",
+        "cat \"$plan\""].join("\n");
+      const planStep=(jn,j,extra,where)=>{
+        const idx=j.steps.map((st,i)=>[st,i]).filter(([st])=>/affected\.py|gate-plan/.test(JSON.stringify(st)));
+        const named=idx.filter(([st])=>st.name===planName);
+        if(named.length!==1) fail(jn+": exactly one plan step named "+planName);
+        const [st,i]=named[0];
+        if(Object.keys(st).sort().join(",")!=="env,name,run") fail(jn+": the plan step has only name, env and run: "+Object.keys(st));
+        const env=st.env||{};
+        if(Object.keys(env).sort().join(",")!=="BASE_SHA,EVENT"||env.EVENT!==expr("github.event_name")||env.BASE_SHA!==expr("github.event.pull_request.base.sha")) fail(jn+": the plan step env must be exactly EVENT and BASE_SHA: "+JSON.stringify(env));
+        if(runOf(st)!==planRun(extra)) fail(jn+": the plan step must run exactly:\n"+planRun(extra)+"\ngot:\n"+runOf(st));
+        const fetchAt=j.steps.findIndex(x=>onlyList(runOf(x),"")!==null);
+        if(where==="after-fetch"&&i!==fetchAt+1) fail(jn+": the plan step must come just after the network steps");
+        if(where==="before-fetch"&&i!==fetchAt-1) fail(jn+": the plan step must come just before the network steps");
+        const last=j.steps[j.steps.length-1];
+        if((last.env||{}).GATE_AFFECTED_PLAN!==expr("runner.temp")+"/gate-plan.json") fail(jn+": the offline step must read GATE_AFFECTED_PLAN from the plan step");
+        j.steps.forEach((x,k)=>{ if(k!==i&&k!==j.steps.length-1&&/affected\.py|gate-plan|GATE_AFFECTED_PLAN/.test(JSON.stringify(x))) fail(jn+" step "+k+" must not touch the plan"); });
+        return {...j, steps:j.steps.filter((_,k)=>k!==i)};
+      };
+      w.jobs.gate=planStep("gate",w.jobs.gate," --summary \"$GITHUB_STEP_SUMMARY\"","after-fetch");
+      w.jobs.suites=planStep("suites",w.jobs.suites," --mode-only","before-fetch");
+      for(const [jn,j] of Object.entries(n.jobs)) if(/affected\.py|gate-plan|GATE_AFFECTED_PLAN/.test(JSON.stringify(j))) fail("a11y-nightly "+jn+" must not plan: it runs in full");
+      if(/affected\.py|gate-plan|GATE_AFFECTED_PLAN/.test(JSON.stringify(w.jobs.check))) fail("the check job must not plan");
       const job=(j,fetchWant)=>{
         if(j["runs-on"]!=="ubuntu-24.04") fail("runs-on: "+j["runs-on"]);
         const steps=j.steps;
@@ -557,7 +595,7 @@ check_ci_workflow() {
       const parts=(Array.isArray(mx.part)?mx.part:[]).map(String);
       if(parts.length<2||parts.join(",")!==parts.map((_,i)=>String(i+1)).join(",")) fail("the suites parts must be 1 to n, n >= 2, in order: "+JSON.stringify(mx.part));
       const ss=w.jobs.suites.steps, senv=ss[ss.length-1].env||{};
-      if(Object.keys(senv).join(",")!=="GATE_SUITES_PART"||senv.GATE_SUITES_PART!==expr("matrix.part")+"/"+expr("strategy.job-total")) fail("the suites step must set only GATE_SUITES_PART to the leg over the leg count: "+JSON.stringify(senv));
+      if(Object.keys(senv).filter(k=>k!=="GATE_AFFECTED_PLAN").join(",")!=="GATE_SUITES_PART"||senv.GATE_SUITES_PART!==expr("matrix.part")+"/"+expr("strategy.job-total")) fail("the suites step must set only GATE_SUITES_PART to the leg over the leg count: "+JSON.stringify(senv));
       const gsteps=w.jobs.gate.steps;
       if((gsteps[gsteps.length-1].env||{}).GATE_SUITES_PART!=="alone") fail("the gate job offline step must set GATE_SUITES_PART: alone");
       for(const [jn,j] of Object.entries(w.jobs)) j.steps.forEach((st,i)=>{
@@ -634,7 +672,7 @@ given_the_gate_when_listing_steps_then_every_named_step_is_there_and_fast_skips_
     all="$("$ROOT/development/scripts/check.sh" --list)" || fail "--list failed"
     fast="$("$ROOT/development/scripts/check.sh" --fast --list)" || fail "--fast --list failed"
     then_ "all steps are named, in order"
-    [[ "$(tr '\n' ' ' <<<"$all")" == "pins fetch tools browsers backlog advisories fmt clippy test doc wasm32 edge-wasm edge-scripts edge-typecheck edge-gen edge-lint edge-test a11y workflows shellcheck infra secrets owner-name suites " ]] ||
+    [[ "$(tr '\n' ' ' <<<"$all")" == "pins fetch tools browsers backlog advisories fmt clippy test doc wasm32 features edge-wasm edge-scripts edge-typecheck edge-gen edge-lint edge-test a11y workflows shellcheck infra secrets owner-name suites " ]] ||
         fail "steps: $(tr '\n' ' ' <<<"$all")"
     then_ "--fast drops exactly doc and wasm32"
     [[ "$(grep -vxE 'doc|wasm32' <<<"$all")" == "$fast" ]] || fail "--fast: $(tr '\n' ' ' <<<"$fast")"
@@ -1514,7 +1552,7 @@ given_the_committed_tools_table_then_the_expected_count_is_its_distinct_tool_nam
     ! grep -Eq 'found == [0-9]' "$ROOT/development/scripts/lib/tools.sh" || fail "tools.sh still has a literal tool count"
 }
 
-security_given_a_crate_other_than_counterpoint_wasm_enabling_counterpoints_edge_feature_when_the_gate_runs_then_edge_wasm_fails() {
+security_given_a_crate_other_than_counterpoint_wasm_enabling_counterpoints_edge_feature_when_the_gate_runs_then_the_features_step_fails() {
     local ws="$SCRATCH/edge-feature" out how
     for how in dependency feature fugue-wasm; do
         given "a crate that turns on counterpoint's edge feature through a $how"
@@ -1534,9 +1572,9 @@ security_given_a_crate_other_than_counterpoint_wasm_enabling_counterpoints_edge_
         [[ "$how" == fugue-wasm ]] || printf '//! Rogue.\n' >"$ws/crates/rogue/src/lib.rs"
         (cd "$ws" && cargo generate-lockfile --offline -q) || fail "lockfile"
         commit_all "$ws" "rogue crate ($how)"
-        when "the edge-wasm step runs"
+        when "the features step runs (in every run, affected-only ones too: PLAT-0010)"
         then_ "it fails naming the crate, before building anything"
-        if out="$(gate_in "$ws" --only edge-wasm)"; then fail "a second crate enabling edge passed ($how)"; fi
+        if out="$(gate_in "$ws" --only features)"; then fail "a second crate enabling edge passed ($how)"; fi
         local name=rogue
         [[ "$how" == fugue-wasm ]] && name=fugue-wasm
         grep -q "$name enables counterpoint's edge feature" <<<"$out" || fail "failed for another reason: $out"
@@ -2013,6 +2051,40 @@ security_given_a_malformed_suites_part_when_the_suites_step_runs_then_it_fails_b
     unset RUNS_LOG
 }
 
+security_given_a_check_workflow_that_drops_or_bends_the_plan_when_the_gate_runs_then_it_is_refused() {
+    local wf="$ROOT/.github/workflows/check.yml" fx="$SCRATCH/planwf" out f
+    mkdir -p "$fx"
+    given "the committed check.yml, whose gate job and suites legs plan with the base commit's affected.py (PLAT-0010)"
+    when "a change drops a plan step, plans with the pull request's own affected.py, stops an offline step reading the plan, lets a plan step fail quietly or run conditionally, or swaps the whole-graph and mode-only plans"
+    python3 -I - "$wf" "$fx" <<'PY'
+import re, sys
+wf, fx = sys.argv[1], sys.argv[2]
+text = open(wf).read()
+step = re.compile(r"      - name: Plan the gate from the base commit's rules \(PLAT-0010\)\n(?:        .*\n|          .*\n)+")
+blocks = step.findall(text)
+assert len(blocks) == 2, len(blocks)
+gate_block, legs_block = blocks
+def put(name, t):
+    assert t != text, name
+    open(f"{fx}/{name}.yml", "w").write(t)
+put("nogateplan", text.replace(gate_block, "", 1))
+put("nolegplan", text.replace(legs_block, "", 1))
+put("ownrules", text.replace('git show "$BASE_SHA:development/scripts/affected.py" >"$RUNNER_TEMP/affected.py"', 'cp development/scripts/affected.py "$RUNNER_TEMP/affected.py"'))
+put("noplanread", text.replace("          GATE_AFFECTED_PLAN: ${{ runner.temp }}/gate-plan.json\n", "", 1))
+put("quiet", text.replace(gate_block, gate_block.replace("        env:\n", "        continue-on-error: true\n        env:\n", 1), 1))
+put("conditional", text.replace(legs_block, legs_block.replace("        env:\n", "        if: github.event_name == 'push'\n        env:\n", 1), 1))
+put("gatemodeonly", text.replace(' --summary "$GITHUB_STEP_SUMMARY" --out', ' --summary "$GITHUB_STEP_SUMMARY" --mode-only --out', 1))
+put("legsgraph", text.replace(" --mode-only --out", " --out", 1))
+PY
+    for f in nogateplan nolegplan ownrules noplanread quiet conditional gatemodeonly legsgraph; do
+        [[ -f "$fx/$f.yml" ]] || fail "fixture $f missing"
+        if out="$(check_ci_workflow "$fx/$f.yml" 2>&1)"; then fail "check.yml with $f passed"; fi
+        grep -Eq "plan" <<<"$out" || { printf '%s\n' "$out" | sed 's/^/      | /'; fail "$f refused for another reason"; }
+    done
+    then_ "each is refused, and the committed check.yml passes"
+    check_ci_workflow "$wf" >/dev/null 2>&1 || fail "the committed check.yml is refused"
+}
+
 security_given_a_check_workflow_whose_suites_parts_leave_units_out_when_the_gate_runs_then_it_is_refused() {
     local wf="$ROOT/.github/workflows/check.yml" fx="$SCRATCH/partswf" out f
     mkdir -p "$fx"
@@ -2285,7 +2357,7 @@ scenarios=(
     given_a_pull_request_that_changes_edge_code_or_an_unreadable_base_when_a11y_runs_then_it_does_not_skip
     security_given_a_tools_table_where_a_tool_lacks_a_platform_row_when_fetching_then_tools_fails_naming_it
     given_the_committed_tools_table_then_the_expected_count_is_its_distinct_tool_names
-    security_given_a_crate_other_than_counterpoint_wasm_enabling_counterpoints_edge_feature_when_the_gate_runs_then_edge_wasm_fails
+    security_given_a_crate_other_than_counterpoint_wasm_enabling_counterpoints_edge_feature_when_the_gate_runs_then_the_features_step_fails
     given_a_hand_edit_in_the_generated_types_when_the_gate_runs_then_edge_gen_fails
     security_given_domain_code_whose_imports_resolve_outside_its_domain_when_the_gate_runs_then_the_resolving_check_fails
     given_the_committed_workers_when_edge_lint_runs_then_the_resolving_check_passes_and_needs_edge_wasm
@@ -2300,6 +2372,7 @@ scenarios=(
     given_the_suites_parts_when_alone_and_each_k_of_n_run_then_together_they_run_every_unit_exactly_once
     security_given_a_malformed_suites_part_when_the_suites_step_runs_then_it_fails_before_running_any_unit
     security_given_a_check_workflow_whose_suites_parts_leave_units_out_when_the_gate_runs_then_it_is_refused
+    security_given_a_check_workflow_that_drops_or_bends_the_plan_when_the_gate_runs_then_it_is_refused
     security_given_a_unit_that_leaves_a_file_in_the_repository_when_the_suites_step_runs_then_it_fails_naming_it
     security_given_a_test_profile_that_weakens_workspace_crates_then_the_gate_tests_refuse_it
     given_cargo_test_when_it_builds_then_only_the_named_crypto_dependencies_are_optimised

@@ -1,0 +1,13 @@
+# The committed list of arpeggio-wasm's entry points and the string arguments
+# each copies into WASM (ARP-0002). tests/entry_points.rs checks it equals the
+# #[wasm_bindgen] items in src/ and that every string argument has a cap in
+# limits(). Nothing else is exported: no handle, no allocator, no test hook.
+check_board: board
+check_options: rubric options
+check_rubric: rubric
+explain: rubric options option
+limits:
+may_see: board subject scopes owner
+oversized: entry argument
+publish_check: board
+rank: rubric options

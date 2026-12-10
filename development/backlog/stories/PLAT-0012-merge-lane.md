@@ -11,7 +11,10 @@ paths:
   - development/scripts/merge-lane.sh
   - development/scripts/lib/merge_lane.py
   - development/scripts/tests/merge-lane/**
-  - development/scripts/repo-settings/**
+  - development/scripts/review-and-merge.sh
+  - development/scripts/tests/merge/merge.test.sh
+  - development/runbooks/README.md
+  - requirements/decisions.md
   - development/runbooks/merge-lane.md
   - development/orchestrator.md
   - AGENTS.md
@@ -20,25 +23,31 @@ paths:
   - development/backlog/plans/PLAT-0012.md
   - development/backlog/pr-notes/PLAT-0012.md
   - development/backlog/readiness.md
-depends_on: [PLAT-0003, PLAT-0004, INFRA-0004, INFRA-0006]
-decisions: [D-20, D-41, D-43]
+depends_on: [PLAT-0003, PLAT-0004, CAD-0002, CTR-0005, FER-0001, FER-0002, FER-0004, INFRA-0001, INFRA-0004, INFRA-0006, OPS-0003, PLAT-0008, PLAT-0010]
+decisions: [D-20, D-41, D-43, D-172, D-310, D-311, D-312, D-313, D-314]
 blocked_by_oq: []
 acceptance:
   - "Given several PRs labelled merge-ready, when the lane runs, then it merges them one at a time through review-and-merge.sh, oldest first, and a stacked PR never before the PR it sits on"
   - "Given a labelled PR that review-and-merge.sh refuses, when the lane runs, then the PR gets merge-blocked, the label merge-ready comes off, and one comment quotes the script's refusal; the lane goes on to the next PR"
   - "Given a labelled PR that no longer merges cleanly onto main, when the lane runs, then it is marked merge-blocked with the conflicting files named, and the lane never resolves a conflict outside generated files by itself"
   - "Given a labelled PR that changes requirements/ or a deploy path, when the lane runs, then it does not merge it and lists it for the Owner instead"
-  - "Given main's check turns red after the lane merged, when the steward looks, then it tells a flake from a real failure by re-running once, and for a real failure names the first bad commit and opens a revert PR"
+  - "Given the lane merged PRs, when it ends, then it prints the main commit after each merge, and the next run stops while main's check on its tip is red (the steward's re-run and revert are in the runbook)"
   - "Given the lane runs twice at the same time, then only one merges and the other stops at once"
+  - "Given a lock older than 30 minutes, when the lane runs with --break-stale-lock, then it takes the lock; without the flag it stops"
+  - "Given main's check finished red, when the lane runs, then it merges nothing and says main is red"
+  - "Given a brief GitHub error while merging, when the lane runs, then the PR keeps merge-ready and is listed to retry"
+  - "Given a stacked PR whose base is no longer an open PR, or that still carries its merged base's commits, when the lane runs, then it is sent back to rebase"
+  - "Given a labelled PR that is not a story PR (a revert, plan, backlog-only or Dependabot), when the lane runs, then it is listed for the steward and never passed to the merge script"
 security:
   - "Given anyone who can add a label (including an agent using the Owner's token), when they label a requirements/ or deploy PR merge-ready, then the lane still refuses it: a label is a queue signal, never the Owner's approval"
   - "Given a workflow run (CI, Actions), when it tries to run the lane, then the lane refuses, as review-and-merge.sh already does"
+  - "Given a PR pushed to after the lane judged its files, when the lane merges it, then review-and-merge.sh refuses because the head moved"
+  - "Given a lane that lost its lock to another, when it reaches its next merge, then it stops and leaves the other's lock in place"
 tasks:
-  - survey how merges happen now (who runs review-and-merge.sh, bursts, stacked PRs, how main went red since Dec 7)
-  - create the labels in code (repo-settings), not by hand
-  - merge-lane.sh - lock, sweep, order, call review-and-merge.sh, label and comment; dry-run first
-  - a steward runbook - when it runs, red-main triage, bisect, revert PR, what goes to the Owner
-  - AGENTS.md and orchestrator.md - reviewers label instead of merging; one steward merges
+  - pure core lib/merge_lane.py - verdicts, owner paths, stale lock, red main, refusal kinds, comment text
+  - merge-lane.sh - red-main stop, lock, labels made by the lane, queue from fetched heads, merge pinned with --expect-head
+  - review-and-merge.sh --expect-head
+  - runbook, AGENTS.md, orchestrator.md, D-310..D-314
 ---
 
 ## Intent

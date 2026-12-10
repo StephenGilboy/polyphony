@@ -287,8 +287,30 @@ export function fold(health: MotifHealth, event: HealthEvent, now: number, polic
   return rt.call(() => raw.fold(h, e, now, p));
 }
 
+// A Motif's manifest() answer can reach the shell at up to the RPC ceiling
+// (tens of MiB). Encoding it as JSON and copying it into WASM would hold it
+// twice more before Rust refuses it by length (CAD-0006, security 1). So a
+// well-formed text over the manifest limit is replaced, before any encoding,
+// by a stand-in exactly one byte over that limit: Rust still decides in its
+// own order (timeout, reserved binding, then ManifestTooLarge), on a bounded
+// copy. Text that isn't well-formed is left for the usual refusal.
+let standIn: string | undefined;
+
+/** `answer` with an oversized text replaced by the fixed stand-in; otherwise `answer` itself. */
+export function boundProbeAnswer(answer: ProbeAnswer): ProbeAnswer {
+  if (answer === null || typeof answer !== "object" || !("Answered" in answer)) return answer;
+  const a = answer.Answered as { text?: unknown; latency_ms?: unknown } | null;
+  if (a === null || typeof a !== "object") return answer;
+  const problem = rt.check(a.text, "manifest");
+  if (problem === undefined || problem.type !== "ManifestTooLarge") return answer;
+  standIn ??= "x".repeat(rt.limits.max_manifest_bytes + 1);
+  // Every other field is kept, so Rust refuses or accepts the shape as before.
+  return { ...answer, Answered: { ...a, text: standIn } } as ProbeAnswer;
+}
+
 /** Judges a probe's raw answer from the Motif bound as `binding` (a Motif id): accepted with its digest, or a reason code. */
 export function judgeProbe(binding: string, answer: ProbeAnswer, policy: HealthPolicy): Result<ProbeOutcome> {
+  answer = boundProbeAnswer(answer);
   const [a, p] = [answer === "TimedOut" || answer === "TransportFailed" ? JSON.stringify(answer) : objectText(answer), objectText(policy)];
   if (a === undefined || p === undefined) return fail(MALFORMED);
   const problem = rt.check(binding);

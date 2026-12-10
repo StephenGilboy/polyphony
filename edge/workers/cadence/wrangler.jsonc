@@ -4,9 +4,13 @@
 // is a service binding named MOTIF_<ID> (the checker requires the same
 // bindings in every environment; production's never resolves while Cadence
 // and Echo are staging-only, FU-380). CADENCE_ISSUER is Cadence's MCP URL,
+// CADENCE_AUTHORIZATION_SERVER its environment's Fermata issuer (CAD-0003),
 // and on staging the Access team and audience come from staging's state;
 // the guard fills each {{...}} at deploy. The claim keys are generated
 // secrets (development/scripts/deploy/secrets.json), never committed.
+// The Motif registry (CAD-0006) is Cadence's own SQLite-backed Durable
+// Object: bound as REGISTRY at every level (bindings aren't inherited) and
+// declared in exports, the same map at every level (D-295).
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "polyphony-cadence-local",
@@ -16,6 +20,8 @@
   "preview_urls": false,
   "vars": { "POLYPHONY_ENVIRONMENT": "local" },
   "services": [{ "binding": "MOTIF_ECHO", "service": "polyphony-motif-echo-local", "entrypoint": "EchoMotif" }],
+  "durable_objects": { "bindings": [{ "name": "REGISTRY", "class_name": "MotifRegistry" }] },
+  "exports": { "MotifRegistry": { "type": "durable-object", "storage": "sqlite" } },
   "env": {
     "staging": {
       "name": "polyphony-cadence-staging",
@@ -28,10 +34,13 @@
       "vars": {
         "POLYPHONY_ENVIRONMENT": "staging",
         "CADENCE_ISSUER": "{{mcp-url}}",
+        "CADENCE_AUTHORIZATION_SERVER": "{{oauth-issuer}}",
         "ACCESS_TEAM_DOMAIN": "{{access-team-domain}}",
         "ACCESS_AUD": "{{access-aud}}"
       },
-      "services": [{ "binding": "MOTIF_ECHO", "service": "polyphony-motif-echo-staging", "entrypoint": "EchoMotif" }]
+      "services": [{ "binding": "MOTIF_ECHO", "service": "polyphony-motif-echo-staging", "entrypoint": "EchoMotif" }],
+      "durable_objects": { "bindings": [{ "name": "REGISTRY", "class_name": "MotifRegistry" }] },
+      "exports": { "MotifRegistry": { "type": "durable-object", "storage": "sqlite" } }
     },
     "production": {
       "name": "polyphony-cadence-production",
@@ -41,8 +50,10 @@
         { "pattern": "{{host}}/mcp*", "zone_name": "{{zone}}" },
         { "pattern": "{{host}}/.well-known/oauth-protected-resource/mcp*", "zone_name": "{{zone}}" }
       ],
-      "vars": { "POLYPHONY_ENVIRONMENT": "production", "CADENCE_ISSUER": "{{mcp-url}}" },
-      "services": [{ "binding": "MOTIF_ECHO", "service": "polyphony-motif-echo-production", "entrypoint": "EchoMotif" }]
+      "vars": { "POLYPHONY_ENVIRONMENT": "production", "CADENCE_ISSUER": "{{mcp-url}}", "CADENCE_AUTHORIZATION_SERVER": "{{oauth-issuer}}" },
+      "services": [{ "binding": "MOTIF_ECHO", "service": "polyphony-motif-echo-production", "entrypoint": "EchoMotif" }],
+      "durable_objects": { "bindings": [{ "name": "REGISTRY", "class_name": "MotifRegistry" }] },
+      "exports": { "MotifRegistry": { "type": "durable-object", "storage": "sqlite" } }
     }
   }
 }

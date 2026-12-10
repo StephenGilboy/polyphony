@@ -3,8 +3,12 @@
 // short-lived signed claims (D-02, D-04, D-24). Its TokenAuthority comes
 // from the environment (shell/authority.ts): staging's Access authority,
 // none in production until FER-0004 (every request there answers 503).
+// MotifRegistry is Cadence's own Durable Object (CAD-0006), declared in
+// wrangler.jsonc's exports and bound as REGISTRY.
 import { authorityFor } from "./shell/authority.ts";
 import { type Cadence, createCadence } from "./shell/mcp.ts";
+
+export { MotifRegistry } from "./shell/registry/durable_object.ts";
 
 const instances = new WeakMap<object, Cadence>();
 
