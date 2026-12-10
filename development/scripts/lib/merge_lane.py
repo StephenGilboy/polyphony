@@ -159,7 +159,7 @@ def lock_issue(issues: list, login: str) -> tuple[int, str] | None:
 
 
 def lock_state(timeline: list, now: float, login: str) -> tuple[str, str]:
-    """Who holds the lock, from the lock issue's timeline (FU-604, D-314).
+    """Who holds the lock, from the lock issue's timeline (FU-604, D-314, D-315).
 
     A lane adds the label, then posts a claim comment with its run id, then
     reads the timeline. The lock is held while the label is on; its owner is
