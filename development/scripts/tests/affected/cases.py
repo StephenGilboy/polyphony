@@ -471,6 +471,17 @@ def given_the_real_repository_then_discovery_finds_the_known_cross_package_reads
     say("Then", "tonic reads motif-tonic, arpeggio-core and fugue-core; counterpoint's tests read its edge package's fixtures; the WASM crates feed their edge packages; scripts read testkit's environments.ts")
 
 
+def given_a_plan_in_the_environment_when_a_suite_runs_a_gate_of_its_own_then_that_gate_does_not_inherit_it(s: Path):
+    f = s / "full-plan.json"
+    f.write_text(json.dumps({"mode": "full", "reasons": ["a suites leg"]}))
+    unit = "security_given_a_malformed_suites_part_when_the_suites_step_runs_then_it_fails_before_running_any_unit"
+    r = subprocess.run(["bash", str(ROOT / "development/scripts/tests/gate/gate.test.sh"), unit],
+                       capture_output=True, text=True, env=dict(os.environ, GATE_AFFECTED_PLAN=str(f)))
+    if r.returncode != 0:
+        fail(f"a fixture gate read the outer plan:\n{r.stdout[-1500:]}{r.stderr[-500:]}")
+    say("Then", "a gate a suite starts on its own fixture checks that fixture, not the outer run's plan")
+
+
 def given_random_change_sets_then_the_affected_set_holds_every_changed_member_and_is_closed_under_dependents(s: Path):
     import random
     a = load()
