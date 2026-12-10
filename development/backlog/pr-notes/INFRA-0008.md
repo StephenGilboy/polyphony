@@ -22,7 +22,7 @@ Agents should test against staging the way CI does, without CI's secret leaving 
 
 ## Deviations from the approved plan
 - The threat-model row is B22, not B21, so it doesn't collide with INFRA-0007's planned B21.
-- `deploy.test.sh` and `development/review/abuse-cases.md` were added to the story's paths (Access-check fixtures; FU-154's catalogue line).
+- `deploy.test.sh`, `development/review/abuse-cases.md` and `development/self-hosting.md` (the new root variable, which the self-hosting check requires) were added to the story's paths.
 
 - FU-543: `bootstrap.test.mjs`'s token-roll test now fixes the clock and asserts the exact `expires_on`; it failed in #92's plan CI when the call crossed a second boundary. Story paths gain that file.
 - Review round 2's build notes: wording aligned with step 6, the CA bundle trusted like the session (B22), the README says to unset a non-loopback `HTTPS_PROXY` on your own terminal.

@@ -27,6 +27,7 @@ paths:
   - development/scripts/tests/live/**
   - development/scripts/tests/deploy/deploy.test.sh
   - development/scripts/tests/bootstrap/unit/bootstrap.test.mjs
+  - development/self-hosting.md
 depends_on: [INFRA-0005, OPS-0003]
 decisions: [D-46, D-47, D-150, D-172, D-20, D-06, D-35, D-42, D-285]
 blocked_by_oq: []
