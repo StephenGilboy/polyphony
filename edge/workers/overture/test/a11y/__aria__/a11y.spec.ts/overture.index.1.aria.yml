@@ -1,0 +1,52 @@
+- link "Skip to content":
+  - /url: "#main"
+- banner:
+  - paragraph: An Example Site With A Rather Long Name
+- main:
+  - heading "An Example Site With A Rather Long Name" [level=1]
+  - paragraph: A personal MCP server with a longer description, so the page has to wrap it at phone width without losing anything or scrolling sideways.
+  - paragraph: This is Example Owner's personal MCP server. Connect your own AI agent to it, then ask your agent about Example Owner.
+  - region "Connect your agent":
+    - heading "Connect your agent" [level=2]
+    - paragraph: "Add this MCP URL to your agent:"
+    - code: https://a-rather-long-subdomain-name.example-owner-site.example.com/mcp
+    - button "Copy the MCP URL"
+    - status
+    - paragraph: No agent? A chat in your browser, with nothing to install, is coming here soon.
+  - region "Add it to your agent":
+    - heading "Add it to your agent" [level=2]
+    - list:
+      - listitem: Open your agent's settings for MCP servers. Some agents call them connectors or integrations.
+      - listitem: Add a remote MCP server and paste the URL above.
+      - listitem: When your agent opens a sign-in page, enter your email address and follow the link you are sent. There is no password.
+      - listitem: Ask your agent a question, like the ones below.
+  - region "What your agent can ask":
+    - heading "What your agent can ask" [level=2]
+    - paragraph: "Once it is connected, your agent can ask things like:"
+    - list:
+      - listitem: What is Example Owner working on?
+      - listitem: Which talks has Example Owner given?
+      - listitem: How can I get in touch with Example Owner?
+  - region "How the lockdown works":
+    - heading "How the lockdown works" [level=2]
+    - list:
+      - listitem:
+        - strong: "Scopes:"
+        - text: your agent gets only the Scopes you approve. A Visitor can hold Public scopes only; Private scopes are the Owner's alone.
+      - listitem:
+        - strong: "Expiry:"
+        - text: every connection, called a Grant, ends by itself after a set time. Your agent then asks you to sign in again.
+      - listitem:
+        - strong: "Revocation:"
+        - text: a revoked Grant stops working from its next call.
+      - listitem:
+        - strong: "Last used:"
+        - text: each Grant records when it was last used, for you and the Owner to see.
+- contentinfo:
+  - group "Accent colour":
+    - paragraph: Accent colour
+    - button "Indigo" [pressed]
+    - button "Blue"
+    - button "Sky"
+    - button "Violet"
+    - button "Orange"

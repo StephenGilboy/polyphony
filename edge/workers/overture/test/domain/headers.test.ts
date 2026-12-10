@@ -1,0 +1,60 @@
+// The one security-headers module (acceptance 6, security 4; D-86, D-262).
+import { describe, expect, it } from "vitest";
+import { ALLOW, CSP, HSTS_VALUE, assetHeaders, errorHeaders, pageHeaders, securityHeaders } from "../../src/domain/headers.ts";
+
+const directives = (csp: string) => new Map(csp.split(";").map((d) => d.trim().split(/\s+/)).map(([k, ...v]) => [k ?? "", v.join(" ")]));
+
+describe("given the security headers", () => {
+  it("then the CSP allows no inline script or style, no framing, nothing fetched but our own files", () => {
+    const d = directives(CSP);
+    expect(d.get("default-src")).toBe("'none'");
+    expect(d.get("script-src")).toBe("'self'");
+    expect(d.get("style-src")).toBe("'self'");
+    expect(d.get("img-src")).toBe("'none'");
+    expect(d.get("connect-src")).toBe("'none'");
+    expect(d.get("base-uri")).toBe("'none'");
+    expect(d.get("form-action")).toBe("'none'");
+    expect(d.get("frame-ancestors")).toBe("'none'");
+    expect(d.get("require-trusted-types-for")).toBe("'script'");
+    expect(d.get("trusted-types")).toBe("'none'");
+    expect(CSP).not.toMatch(/unsafe-|data:|blob:|\*|https?:/);
+  });
+
+  it("then nosniff, no referrer, a narrow permissions policy and same-origin opener are always sent", () => {
+    for (const hsts of [true, false]) {
+      const h = securityHeaders(hsts);
+      expect(h["content-security-policy"]).toBe(CSP);
+      expect(h["x-content-type-options"]).toBe("nosniff");
+      expect(h["referrer-policy"]).toBe("no-referrer");
+      expect(h["cross-origin-opener-policy"]).toBe("same-origin");
+      const pp = h["permissions-policy"] ?? "";
+      for (const f of ["camera=()", "microphone=()", "geolocation=()", "payment=()", "usb=()", "clipboard-read=()", "clipboard-write=(self)"]) expect(pp).toContain(f);
+      expect(Object.keys(h).every((k) => k === k.toLowerCase())).toBe(true);
+    }
+  });
+
+  it("then HSTS is one year without includeSubDomains or preload when on, and absent when off (D-262)", () => {
+    expect(HSTS_VALUE).toBe("max-age=31536000");
+    expect(securityHeaders(true)["strict-transport-security"]).toBe("max-age=31536000");
+    expect(securityHeaders(false)["strict-transport-security"]).toBeUndefined();
+  });
+
+  it("then the Home page's two forms vary on Accept and say their type", () => {
+    expect(pageHeaders("html", true)["content-type"]).toBe("text/html; charset=utf-8");
+    expect(pageHeaders("markdown", true)["content-type"]).toBe("text/markdown; charset=utf-8");
+    for (const f of ["html", "markdown"] as const) {
+      expect(pageHeaders(f, true)["vary"]).toBe("Accept");
+      expect(pageHeaders(f, true)["cache-control"]).toBe("public, max-age=0, must-revalidate");
+    }
+  });
+
+  it("then assets and errors carry the same security headers", () => {
+    expect(assetHeaders("text/css; charset=utf-8", true)).toMatchObject({ ...securityHeaders(true), "content-type": "text/css; charset=utf-8" });
+    expect(errorHeaders(false)).toMatchObject({ ...securityHeaders(false), "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" });
+    expect(ALLOW).toBe("GET, HEAD");
+  });
+
+  it("then no header sets a cookie (security 6)", () => {
+    for (const h of [pageHeaders("html", true), assetHeaders("text/css", true), errorHeaders(true)]) expect(Object.keys(h)).not.toContain("set-cookie");
+  });
+});

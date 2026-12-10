@@ -10,9 +10,29 @@ model_tier: top
 paths:
   - edge/workers/cadence/src/domain/auth/**
   - edge/workers/cadence/src/shell/auth/**
-  - edge/workers/cadence/test/auth/**
+  - edge/workers/cadence/test/**
   - edge/workers/cadence/wrangler.jsonc
+  - edge/workers/cadence/vitest.config.ts
+  - edge/workers/cadence/src/index.ts
+  - edge/workers/cadence/src/shell/mcp.ts
+  - edge/workers/cadence/src/shell/authority.ts
+  - edge/workers/cadence/src/shell/access_authority/**
+  - edge/workers/cadence/src/domain/request.ts
+  - edge/workers/cadence/src/domain/errors.ts
+  - edge/workers/cadence/src/domain/config.ts
   - edge/packages/testkit/**
+  - development/scripts/environments/lib/rules.mjs
+  - development/scripts/environments/README.md
+  - development/scripts/tests/environments/**
+  - development/scripts/tests/deploy/deploy.test.sh
+  - development/live/cadence/**
+  - development/scripts/tests/live/unit/fake.mjs
+  - development/scripts/tests/live/unit/scenarios.test.mjs
+  - development/backlog/stories/CAD-0010-staging-sign-in-through-access.md
+  - development/backlog/pr-notes/CAD-0003.md
+  - development/backlog/followups.md
+  - requirements/decisions.md
+  - GLOSSARY.md
   - development/threat-model.md
 depends_on: [CAD-0002, FER-0004, CTR-0005, INFRA-0003]
 decisions: [D-08, D-09, D-10, D-11, D-02, D-04, D-06, D-24, D-26, D-30, D-32, D-35, D-42, D-44, D-46, D-104]
@@ -24,10 +44,10 @@ acceptance:
   - "the typed TODO from CAD-0002 is gone: the production entry point is built with the Fermata-backed TokenAuthority, and the test TokenAuthority stays in testkit"
   - "the Scopes Fermata returns are parsed by Counterpoint, and Cadence lists and calls Tools for exactly that Scope set"
   - "Cadence keeps no cache of a token's validity, so a revoked or expired Grant fails on its next call (D-09)"
-  - "the canonical MCP URL, the Fermata issuer and the metadata's display name come from environment config, never from code (D-104)"
+  - "the canonical MCP URL and the Fermata issuer come from environment config, never from code, and the metadata carries no display name or other Owner-facing text (D-104)"
   - "every URL Cadence advertises is https://, and a test pins each one"
   - "Cadence answers 404 to any path that reaches it outside /mcp and its metadata URL, including /mcpx, /mcp%2Fx and /MCP (D-44)"
-  - "OPTIONS and HEAD on Cadence's paths get a deliberate answer, under a CORS policy the plan sets"
+  - "OPTIONS and HEAD on Cadence's paths get a deliberate answer under D-290: the metadata answers GET, HEAD and a CORS preflight for any origin without credentials; /mcp answers POST only and no preflight"
   - "a manual check with a real MCP client against staging discovers Fermata from the metadata, signs in and calls a Tool (HUMAN step recorded in PR notes)"
 security:
   - "Given a token whose audience is another environment's Cadence URL, when it is presented, then 401 invalid_token and Fermata's answer is never used"
@@ -42,10 +62,12 @@ security:
   - "Given two Authorization headers, a non-Bearer scheme or a token in a cookie, when a request arrives, then it is refused as unauthenticated"
   - "Given a 401 for a token that was never valid and one that was revoked, when the answers are compared, then they are the same"
   - "Given a production build, when it is inspected, then no TokenAuthority other than the Fermata-backed one can be wired"
+  - "Given Fermata's answer is missing a field or has one of the wrong shape, when Cadence reads it, then the request is refused and the answer is never used"
+  - "Given a request to /mcp, when Cadence answers, then the answer is never cached (no-store) and never sniffed (nosniff)"
 tasks:
   - Fermata-backed TokenAuthority in Cadence's shell, calling FER-0004's validation entrypoint over the service binding
   - protected resource metadata and the 401 challenge, with URLs from environment config
-  - audience check against the canonical MCP URL, byte for byte
+  - "a token for another resource is refused: Fermata's library checks the resource byte for byte, and Cadence binds only its own environment's Fermata (config check and test)"
   - path, method, plain-HTTP and Origin handling per D-44
   - Workers-pool tests with Fermata bound; audience fixtures from INFRA-0003's testkit helpers
   - update B2 and B4 in development/threat-model.md
@@ -57,7 +79,10 @@ Only a token Fermata issued for this environment's Cadence opens the MCP endpoin
 ## Interface
 ```ts
 // Cadence's side: CAD-0002's TokenAuthority seam (src/shell/authority.ts),
-// authenticate(request, { access }), backed by Fermata's entrypoint.
+// now implemented against Fermata (no `context` argument; 503 when Fermata doesn't answer, D-291).
+export interface TokenAuthority {
+  authenticate(request: Request): Promise<{ ok: true; subject: string; grant: string; scopes: string } | { ok: false; status: 401 | 503 }>;
+}
 // Fermata's side (FER-0004, edge/workers/fermata/src/shell/oauth/authority.ts):
 // a named WorkerEntrypoint `TokenAuthority`, bound by Cadence alone with
 // { "service": "polyphony-fermata-<env>", "entrypoint": "TokenAuthority" }.
@@ -77,6 +102,8 @@ The answer type is exported from `src/shell/oauth/answer.ts`; import it by type 
 - FU-063: decide here or in CTR-0005's plan whether a Tool outside the caller's Scopes and an unknown Tool get the same answer when the Tool needs a Private scope, since CAD-0002's 403 names the required Scope.
 - FU-208: the metadata's display name and any server info Owner-facing text come from config.
 - Lockdown on Cadence's call path is FER-0009's; it depends on this story.
+- Plan (approved 2026-12-10, `development/backlog/plans/CAD-0003.md`): three PRs. D-290 Cadence's HTTP surface (PR 1), D-291 authentication through Fermata on every request, retiring D-140's Access TokenAuthority (PR 2). Each lands as a PROPOSED entry in the PR that builds it, which also adds it to `decisions:`. PR 2 merges after FU-470 releases Fermata to staging. Order with CAD-0006: CAD-0003 PR 1, CAD-0006 PRs 1 and 2, CAD-0003 PR 2, then CAD-0003 PR 3 and CAD-0006 PR 3 in either order.
+- FU-460's minted-token half waits for FU-470 and FER-0003; this story's live checks are the token-free half.
 - Research (D-42): the MCP authorization and security best practices pages (audience, token passthrough, confused deputy, DNS rebinding and Origin checks), RFC 9728 (protected resource metadata), RFC 8707 (resource indicators), RFC 9700, and `@cloudflare/workers-oauth-provider`'s resource-server docs and advisories for the pinned version.
 
 ## Out of scope

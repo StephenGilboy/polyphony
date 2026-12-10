@@ -1,0 +1,93 @@
+// Routing (security 1 and the asset line): exact, case-sensitive matches on
+// Overture's own paths; everything else is 404.
+import { describe, expect, it } from "vitest";
+import { ASSET_NAMES, route } from "../../src/domain/routes.ts";
+
+const ORIGIN = "https://example.com";
+const at = (path: string, method = "GET", scheme = "https:") => {
+  const u = new URL(`${scheme}//crafted.example${path}`);
+  return route(method, u, ORIGIN);
+};
+
+describe("given a request on https", () => {
+  it("then / is the Home page and /index.md its Markdown twin (D-260)", () => {
+    expect(at("/")).toEqual({ kind: "home" });
+    expect(at("/index.md")).toEqual({ kind: "home-twin" });
+    expect(at("/?utm=x")).toEqual({ kind: "home" });
+  });
+
+  it("then each manifest asset is served by name", () => {
+    expect(ASSET_NAMES).toEqual(["tokens.css", "overture.css", "accent.js", "page.js"]);
+    for (const name of ASSET_NAMES) expect(at(`/connect/assets/${name}`)).toEqual({ kind: "asset", name });
+  });
+
+  it("then HEAD follows the route, and other methods answer 405", () => {
+    expect(at("/", "HEAD")).toEqual({ kind: "home" });
+    expect(at("/connect/assets/tokens.css", "HEAD")).toEqual({ kind: "asset", name: "tokens.css" });
+    for (const m of ["POST", "PUT", "DELETE", "PATCH", "OPTIONS", "TRACE"]) {
+      expect(at("/", m)).toEqual({ kind: "method-not-allowed" });
+      expect(at("/index.md", m)).toEqual({ kind: "method-not-allowed" });
+    }
+  });
+});
+
+describe("security: given a path Overture doesn't own", () => {
+  it.each([
+    "/chatter",
+    "/chat",
+    "/connect",
+    "/connectx",
+    "/connect/",
+    "/connect/assets/",
+    "/connect/assets",
+    "/%2F",
+    "//",
+    "/INDEX.md",
+    "/index.html",
+    "/index.md/",
+    "/Connect/assets/tokens.css",
+    "/connect/assets/TOKENS.css",
+    "/connect/assets/../wrangler.jsonc",
+    "/connect/assets/%2e%2e/%2e%2e/wrangler.jsonc",
+    "/connect/assets/x.map",
+    "/connect/assets/tokens.css.map",
+    "/connect/assets/tokens.css/",
+    "/connect/assets/sub/tokens.css",
+    "/connect/assets/%74okens.css",
+    "/connect/assets/tokens.css%00",
+    "/llms.txt",
+    "/.well-known/ai-catalog.json",
+    "/src/index.ts",
+    "/wrangler.jsonc",
+  ])("%s answers 404, whatever the method", (path) => {
+    for (const m of ["GET", "HEAD", "POST", "OPTIONS"]) expect(at(path, m), `${m} ${path}`).toEqual({ kind: "not-found" });
+    expect(at(path, "GET", "http:")).toEqual({ kind: "not-found" });
+  });
+});
+
+describe("security: given dot segments, plain or encoded", () => {
+  it("then the URL parser resolves them before routing, so they reach only what their resolved path names", () => {
+    // WHATWG URL resolves "..", "%2e%2e" and "%2E." alike; nothing is decoded twice.
+    expect(at("/%2e%2e/")).toEqual({ kind: "home" });
+    expect(at("/connect/assets/x/../page.js")).toEqual({ kind: "asset", name: "page.js" });
+    expect(at("/connect/assets/%2E%2E/assets/tokens.css")).toEqual({ kind: "asset", name: "tokens.css" });
+    expect(at("/connect/assets/%2e%2e/%2e%2e/%2e%2e/etc/passwd")).toEqual({ kind: "not-found" });
+  });
+});
+
+describe("given a plain-HTTP request (D-44)", () => {
+  it("then GET and HEAD on an owned path redirect to the configured origin, path and query kept", () => {
+    expect(at("/?a=1&b=%20", "GET", "http:")).toEqual({ kind: "redirect", location: "https://example.com/?a=1&b=%20" });
+    expect(at("/index.md", "HEAD", "http:")).toEqual({ kind: "redirect", location: "https://example.com/index.md" });
+    expect(at("/connect/assets/page.js", "GET", "http:")).toEqual({ kind: "redirect", location: "https://example.com/connect/assets/page.js" });
+  });
+
+  it("then any other method is refused, never redirected", () => {
+    for (const m of ["POST", "PUT", "OPTIONS"]) expect(at("/", m, "http:")).toEqual({ kind: "method-not-allowed" });
+  });
+
+  it("security: then the Location comes from the configured origin, never the request's host", () => {
+    const r = route("GET", new URL("http://attacker.example/"), ORIGIN);
+    expect(r).toEqual({ kind: "redirect", location: "https://example.com/" });
+  });
+});
