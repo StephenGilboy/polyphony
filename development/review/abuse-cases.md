@@ -8,7 +8,7 @@ Walk this list for every story at a trust boundary (D-35). The boundaries, asset
 | --- | --- | --- |
 | **Forged or altered credentials** | Can a token, claim, code or link be made up or edited and still pass? | Given a claim with one byte changed, when verified, then rejected |
 | **Expired, revoked or replayed credentials** | Does anything still work after it should have stopped? Can it be used twice? | Given a revoked Grant, when its token is used, then 401 |
-| **Wrong audience or confused deputy** | Can something meant for A be accepted by B? Can a trusted part be tricked into acting for the attacker? | Given claims for Motif A, when sent to Motif B, then rejected |
+| **Wrong audience or confused deputy** | Can something meant for A be accepted by B? Can a trusted part be tricked into acting for the attacker? Can a platform feature in front of us (Managed OAuth on an Access application) answer for us, or another application on the shared account admit our service tokens? | Given claims for Motif A, when sent to Motif B, then rejected |
 | **Scope escalation** | Can the caller get more than they were granted, by asking, by name tricks, or through a hierarchy? | Given a public token, when it calls a private Tool by name, then 403 |
 | **Cross-context access** | Can one Motif or context reach another's data or secrets? | Given a binding from Echo, when it calls Tonic, then refused |
 | **Identity confusion** | Can two inputs map to the same identity, or one look like another (case, Unicode, plus tags)? | Given an address resembling the Owner's, when it signs in, then not the Owner |

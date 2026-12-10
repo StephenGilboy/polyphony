@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # INFRA-0004 scenarios: the deploy jobs' scripts (staging, staging-live,
 # production-plan, production) and the live-check hook, against a stub tofu
-# and a stub fetch for GitHub's and Cloudflare's APIs. Security scenarios
+# and a stub fetch for GitHub's and Cloudflare's APIs (and, for the hook, the
+# deployed hosts). Security scenarios
 # first (D-35), then acceptance. Every secret is a sentinel made at run time,
 # and every scenario fails if one appears in any output a log could show.
 # Nothing here reaches GitHub or Cloudflare.
@@ -66,6 +67,8 @@ job_env() {
     if [[ -n "${POLYPHONY_SUBJECT_PEPPER:-}" ]]; then
         export POLYPHONY_SUBJECT_PEPPER="$PEPPER" POLYPHONY_OWNER_SUBJECT_ID="$OWNER_SUBJECT"
     fi
+    export PATH="$STUBNODE:$PATH"
+    : >"$STUB_NODE_LOG"
     export INFRA_TOFU="$HERE/stub/tofu" STUB_DIR="$SCRATCH/stub" STUB_LOG="$SCRATCH/tofu.log"
     export NODE_OPTIONS="--import=$HERE/stub/fetch.mjs" STUB_API="$SCRATCH/api.json" STUB_API_LOG="$SCRATCH/api.log"
     export GITHUB_ACTIONS=true CI=true GITHUB_REPOSITORY=example-owner/example-repo GITHUB_SHA="$SHA_NEW" GITHUB_TOKEN="$SENTINEL-GITHUB_TOKEN"
@@ -92,12 +95,12 @@ plan_json() {
       const day = 86400000, at = (d) => new Date(Date.now() + d * day).toISOString();
       const id = (x) => "0".repeat(30) + x;
       const r = (o) => ({ any_valid_service_token: false, everyone: false, service_token: null, service_token_tag: null, group: null, ...o });
-      const a = { host: "staging.example.net", production_host: "example.net", tag: { key: "environment", value: "staging" }, expiry_warning_days: 30, strict_service_token_auth: false,
-        names: { application: "polyphony-access-staging", tokens: { ci: "polyphony-ci-staging", owner: "polyphony-owner-staging", canary: "polyphony-canary-staging" } },
+      const a = { host: "staging.example.net", production_host: "example.net", tag: { key: "environment", value: "staging" }, expiry_warning_days: 30, agent_expiry_warning_days: 7, disabled: [], strict_service_token_auth: false,
+        names: { application: "polyphony-access-staging", tokens: { ci: "polyphony-ci-staging", owner: "polyphony-owner-staging", agent: "polyphony-agent-staging", canary: "polyphony-canary-staging" } },
         applications: [{ id: "app-ours", name: "polyphony-access-staging", domains: ["staging.example.net"], policies: [{ id: "pol-tokens", name: "polyphony-accesstokens-staging", decision: "non_identity", include: [] }] }],
-        policies: [{ id: "pol-tokens", name: "polyphony-accesstokens-staging", decision: "non_identity", include: [r({ service_token: id("c1") }), r({ service_token: id("c2") }), r({ service_token: id("c3") })] }],
+        policies: [{ id: "pol-tokens", name: "polyphony-accesstokens-staging", decision: "non_identity", include: [r({ service_token: id("c1") }), r({ service_token: id("c2") }), r({ service_token: id("c3") }), r({ service_token: id("c4") })] }],
         groups: [],
-        tokens: [["ci", "c1"], ["owner", "c2"], ["canary", "c3"]].map(([k, i]) => ({ id: id(i), name: `polyphony-${k}-staging`, expires_at: at(80), tags: { environment: "staging" } })) };
+        tokens: [["ci", "c1"], ["owner", "c2"], ["canary", "c3"], ["agent", "c4"]].map(([k, i]) => ({ id: id(i), name: `polyphony-${k}-staging`, expires_at: at(80), tags: { environment: "staging" } })) };
       const outputs = root === "shared" ? {} : { zone_facts: { value: facts }, zone_id: { value: "zone", sensitive: true } };
       if (root === "staging") outputs.access_facts = { value: a };
       const dflt = JSON.stringify([{ address: `module.x.cloudflare_dns_record.this["${root}"]`, mode: "managed", type: "cloudflare_dns_record", change: { actions: ["update"], after: { comment: process.env.PLAN_VALUE || "v1" }, after_unknown: {} } }]);
@@ -112,7 +115,8 @@ PAGE_RULES='{"url":"/zones/[^/]+/pagerules$","body":{"success":true,"result":[]}
 
 # api <json>: the stub API's routes for this scenario.
 api() { printf '%s\n' "$1" >"$STUB_API"; }
-# gh_routes [drift-state] [runs]: GitHub's answers. runs is a space-separated
+# gh_routes [drift-state] [runs]: GitHub's answers ($NIGHTLY_STATE: live-nightly.yml's
+# state, default active), and the production host's other origin (404). runs is a space-separated
 # list of <sha>:<staging-live conclusion>[:<head_branch>[:<workflow path>]],
 # each a deploy.yml push run (default: the newest commit, passed). Every commit
 # on main also carries a forged staging-live deployment with a success status
@@ -130,14 +134,16 @@ gh_routes() {
     done
     printf '[{"url":"/repos/example-owner/example-repo$","body":{"default_branch":"main"}},
       {"url":"/repos/example-owner/example-repo/actions/workflows/drift\\\\.yml$","body":{"id":41,"path":".github/workflows/drift.yml","state":"%s"}},
+      {"url":"/repos/example-owner/example-repo/actions/workflows/live-nightly\\\\.yml$","body":{"id":43,"path":".github/workflows/live-nightly.yml","state":"%s"}},
       {"url":"/repos/example-owner/example-repo/actions/workflows/deploy\\\\.yml$","body":{"id":42,"path":".github/workflows/deploy.yml","state":"active"}},
       {"url":"/repos/example-owner/example-repo/actions/workflows/deploy\\\\.yml/runs\\\\?event=push&branch=main&","body":{"workflow_runs":[%s]}},
       %s
       {"url":"/repos/example-owner/example-repo/commits\\\\?sha=main","body":[{"sha":"%s"},{"sha":"%s"}]},
       {"url":"/repos/example-owner/example-repo/deployments\\\\?environment=staging-live","body":[{"id":1,"sha":"%s","creator":{"login":"github-actions[bot]"}},{"id":2,"sha":"%s","creator":{"login":"github-actions[bot]"}}]},
       {"url":"/repos/example-owner/example-repo/deployments/[0-9]+/statuses","body":[{"state":"success","creator":{"login":"github-actions[bot]"}}]},
-      %s]' \
-        "$drift_state" "$runs" "$jobs" "$SHA_NEW" "$SHA_OLD" "$SHA_NEW" "$SHA_OLD" "$PAGE_RULES"
+      %s,
+      {"url":"^https://example\\\\.net/","status":404,"headers":{"content-type":"text/html"}}]' \
+        "$drift_state" "${NIGHTLY_STATE:-active}" "$runs" "$jobs" "$SHA_NEW" "$SHA_OLD" "$SHA_NEW" "$SHA_OLD" "$PAGE_RULES"
 }
 
 # no_sentinel <text...>: fails if any sentinel, or the Subject pepper,
@@ -200,6 +206,23 @@ use_fake_pnpm() {
     rm -f "$FAKE_D1"
 }
 
+# The live hook starts the suite with an allowlisted environment (OPS-0003),
+# so NODE_OPTIONS can't carry the stub fetch there. A stand-in `node`, first
+# on PATH from job_env, preloads it with an explicit --import and points it
+# at this run's stub routes, appending its arguments to $STUB_NODE_LOG.
+STUBNODE="$ROOT/target/deploy-test-node.$RUN_ID"
+REAL_NODE="$(command -v node)"
+mkdir -p "$STUBNODE"
+trap 'rm -rf "$SCRATCH" "$FAKEBIN" "$STUBNODE"' EXIT
+{
+    printf '#!/usr/bin/env bash\n'
+    printf 'printf "%%s\\n" "$*" >>%q\n' "$SCRATCH/node-argv.log"
+    printf 'export STUB_API=%q STUB_API_LOG=%q\n' "$SCRATCH/api.json" "$SCRATCH/api.log"
+    printf 'exec %q --import=%q "$@"\n' "$REAL_NODE" "$HERE/stub/fetch.mjs"
+} >"$STUBNODE/node"
+chmod +x "$STUBNODE/node"
+STUB_NODE_LOG="$SCRATCH/node-argv.log"
+
 # Echo's staging Worker on the stub API: absent (404, the first deploy) or
 # live with a version tagged <sha>.
 CF_SCRIPTS='/accounts/[^/]+/workers/scripts'
@@ -223,6 +246,26 @@ workers_live() {
     done
     # Fermata's storage (held, prepared on staging): its bound D1 and KV's real names.
     printf '%s,%s' "$out" "$(fermata_storage)"
+}
+# hook_routes [workers.dev status]: what the staging job's reachability step
+# reads (OPS-0003): the workers.dev subdomain, each staging Worker's live
+# version id (asked only by `cli.mjs with-workers-dev`, after the deploy),
+# and the Workers' workers.dev and preview hosts (default: not answering).
+# NO_SUBDOMAIN=1: the account has no workers.dev subdomain (the API's 404).
+WORKERS_DEV_SUB="$SENTINEL-sub"
+hook_routes() {
+    local c n=0 out
+    if [[ -n "${NO_SUBDOMAIN:-}" ]]; then
+        out='{"url":"/accounts/[^/]+/workers/subdomain$","status":404,"body":{"success":false,"errors":[{"code":10007,"message":"not found"}]}}'
+    else
+        out="$(printf '{"url":"/accounts/[^/]+/workers/subdomain$","body":{"success":true,"result":{"subdomain":"%s"}}}' "$WORKERS_DEV_SUB")"
+    fi
+    for c in "${STAGING_WORKERS[@]}"; do
+        n=$((n + 1))
+        out+=",$(printf '{"url":"%s/polyphony-%s-staging/deployments$","argv":"with-workers-dev","body":{"success":true,"result":{"deployments":[{"versions":[{"version_id":"0000000%d-0000-4000-8000-000000000000","percentage":100}]}]}}}' "$CF_SCRIPTS" "$c" "$n")"
+    done
+    out+=",$(printf '{"url":"^https://[^/]+\\\\.workers\\\\.dev/","status":%s,"headers":{"content-type":"text/html"}}' "${1:-404}")"
+    printf '%s' "$out"
 }
 # Staging's Access facts as `tofu output -json` gives them (CAD-0002): fixture
 # values, checked for like sentinels where they must be masked. With them,
@@ -504,7 +547,7 @@ security_given_the_staging_and_production_deploys_then_wrangler_and_the_live_hoo
     job_env staging
     use_fake_pnpm
     export FAKE_PNPM_ENV="$SCRATCH/pnpm.env" POLYPHONY_OWNER_TOTP_SECRET="$SENTINEL-totp" POLYPHONY_OWNER_BACKUP_CODES="$SENTINEL-codes"
-    api "[$(workers_absent),$PAGE_RULES]"
+    api "[$(hook_routes),$(workers_absent),$PAGE_RULES]"
     when "staging.sh deploys Echo through the guard"
     out="$(run "$DEPLOY/staging.sh")" || { show "$out"; fail "it failed"; }
     then_ "wrangler's environment holds none of the three, by name or by value"
@@ -519,7 +562,7 @@ security_given_the_staging_and_production_deploys_then_wrangler_and_the_live_hoo
     export FAKE_PNPM_ENV="$SCRATCH/pnpm-pepper.env" FAKE_PNPM_BULK="$SCRATCH/pnpm-bulk.log"
     : >"$FAKE_PNPM_ENV"
     : >"$FAKE_PNPM_BULK"
-    api "[$(workers_absent),$PAGE_RULES]"
+    api "[$(hook_routes),$(workers_absent),$PAGE_RULES]"
     when "staging.sh deploys Echo"
     out="$(run "$repo/development/scripts/deploy/staging.sh")" || { show "$out"; fail "it failed"; }
     then_ "the CLI hands the pepper to the Worker step: wrangler's secret bulk file held it, was mode 0600 and is gone"
@@ -539,7 +582,7 @@ security_given_the_staging_and_production_deploys_then_wrangler_and_the_live_hoo
     job_env production
     envlog="$SCRATCH/hook.env"
     when "cli.mjs with-workers-dev starts the live hook (here, a command that records its environment)"
-    out="$(cd "$ROOT" && run node "$DEPLOY/lib/cli.mjs" with-workers-dev -- bash -c 'env >"$1"' _ "$envlog")" || { show "$out"; fail "it failed"; }
+    out="$(cd "$ROOT" && run node "$DEPLOY/lib/cli.mjs" with-workers-dev production -- bash -c 'env >"$1"' _ "$envlog")" || { show "$out"; fail "it failed"; }
     then_ "the hook's environment holds none of the three"
     [[ -s "$envlog" ]] || fail "the hook didn't run"
     if grep -E '^(POLYPHONY_SUBJECT_PEPPER|POLYPHONY_OWNER_TOTP_SECRET|POLYPHONY_OWNER_BACKUP_CODES)=' "$envlog" >/dev/null; then fail "a held-back name reached the hook"; fi
@@ -554,7 +597,7 @@ security_given_staging_state_without_good_access_facts_when_the_staging_job_runs
         given "the staging job, where staging's state has $case Access facts"
         job_env staging
         use_fake_pnpm
-        api "[$(workers_absent),$PAGE_RULES]"
+        api "[$(hook_routes),$(workers_absent),$PAGE_RULES]"
         if [[ "$case" == missing ]]; then
             printf '{"access_aud":{"sensitive":false,"value":"%s"}}' "$ACCESS_AUD" >"$STUB_DIR/output.json"
         else
@@ -572,7 +615,7 @@ security_given_staging_state_without_good_access_facts_when_the_staging_job_runs
     use_fake_pnpm
     export FAKE_PNPM_CONFIGS="$SCRATCH/pnpm-configs.log" POLYPHONY_ACCESS_TEAM_DOMAIN="https://planted.cloudflareaccess.com" POLYPHONY_ACCESS_AUD="planted"
     : >"$FAKE_PNPM_CONFIGS"
-    api "[$(workers_absent),$PAGE_RULES]"
+    api "[$(hook_routes),$(workers_absent),$PAGE_RULES]"
     when "staging.sh runs"
     out="$(run "$DEPLOY/staging.sh")" || { show "$out"; fail "it failed"; }
     then_ "the guard fills Cadence's Access facts from staging's state only"
@@ -585,7 +628,7 @@ security_given_staging_state_without_good_access_facts_when_the_staging_job_runs
 # -------------------------------------------------------------- acceptance
 
 given_the_unit_checks_when_they_run_then_they_pass() {
-    given "the deploy library's, the probe's and the workflow policy's unit tests"
+    given "the deploy library's and the workflow policy's unit tests (the live suite's are in development/scripts/tests/live/)"
     when "node --test runs them"
     then_ "they pass"
     (cd "$ROOT" && node --test development/scripts/tests/deploy/unit/*.test.mjs >"$SCRATCH/unit.log" 2>&1) || { show "$(grep -E '^not ok|fail|Error' "$SCRATCH/unit.log" | head -40)"; fail "unit tests failed"; }
@@ -657,7 +700,7 @@ given_echo_and_cadence_on_main_when_the_staging_job_runs_then_it_deploys_echo_th
     export FAKE_PNPM_BULK="$SCRATCH/pnpm-bulk.log" FAKE_PNPM_CONFIGS="$SCRATCH/pnpm-configs.log"
     : >"$FAKE_PNPM_BULK"
     : >"$FAKE_PNPM_CONFIGS"
-    api "[$(workers_absent),$PAGE_RULES]"
+    api "[$(hook_routes),$(workers_absent),$PAGE_RULES]"
     when "staging.sh runs"
     out="$(run "$DEPLOY/staging.sh")" || { show "$out"; fail "it failed"; }
     then_ "it applies staging, reads staging's Access facts, then deploys Echo before Cadence through the guard (pnpm from edge/, --env staging, tagged with this commit)"
@@ -725,7 +768,7 @@ given_nothing_changed_when_the_staging_job_runs_then_it_changes_nothing_and_says
     job_env staging
     use_fake_pnpm
     export FAKE_PNPM_SECRETS='[{"name":"CADENCE_SIGNING_KEY"},{"name":"CADENCE_VERIFYING_KEYS"}]'
-    api "[$(workers_live "$SHA_NEW"),$PAGE_RULES]"
+    api "[$(hook_routes),$(workers_live "$SHA_NEW"),$PAGE_RULES]"
     printf '0\n' >"$STUB_DIR/staging.plan.rc"
     plan_json "$STUB_DIR/staging.plan.json" staging "[]"
     when "staging.sh runs"
@@ -753,13 +796,17 @@ given_the_plan_stephen_saw_when_production_runs_then_it_applies_shared_then_prod
     export EXPECTED_DIGEST="$digest"
     when "production.sh runs"
     out="$(run "$DEPLOY/production.sh")" || { show "$out"; fail "it failed"; }
-    then_ "it applies shared, then production, never deploys Echo (FU-330), Cadence (D-18, CAD-0002) or Fugue (FU-360) and smoke-checks nothing"
+    then_ "it applies shared, then production, never deploys Echo (FU-330), Cadence (D-18, CAD-0002) or Fugue (FU-360), and runs the live checks' unauthenticated subset (without-need:access): no Workers' own hosts to check, and no staging-only or held Worker answering on production's routes"
     [[ "$(grep '^apply ' "$STUB_LOG" | sed 's/.*root=\([a-z]*\).*/\1/' | tr '\n' ' ')" == "shared production " ]] || { show "$(cat "$STUB_LOG")"; fail "wrong apply order"; }
     grep -q 'motif-echo: staging-only (FU-330); not deployed to production' <<<"$out" || { show "$out"; fail "Echo's skip line missing"; }
     grep -q 'cadence: staging-only (FU-330); not deployed to production' <<<"$out" || { show "$out"; fail "Cadence's skip line missing"; }
     grep -q 'motif-fugue: held (FU-360); not deployed to production' <<<"$out" || { show "$out"; fail "Fugue's held line missing"; }
     grep -q 'no other Workers: nothing to deploy to production' <<<"$out" || { show "$out"; fail "workers line missing"; }
-    grep -q 'no Workers: nothing to smoke-check' <<<"$out" || { show "$out"; fail "smoke line missing"; }
+    grep -q '^live-check: production --select without-need:access: ' <<<"$out" || { show "$out"; fail "the hook didn't run production's selection"; }
+    grep -q '^live-check: ok reachability.bypass-hosts: .* - none deployed$' <<<"$out" || { show "$out"; fail "bypass-hosts didn't say none deployed"; }
+    grep -q '^live-check: ok reachability.production-routes: ' <<<"$out" || { show "$out"; fail "production-routes didn't pass"; }
+    grep -q '^live-check: production: passed' <<<"$out" || { show "$out"; fail "the live checks didn't pass"; }
+    if grep -q 'access\.' <<<"$out"; then show "$out"; fail "an access scenario ran in production"; fi
     [[ ! -s "$FAKE_PNPM_LOG" ]] || { show "$(cat "$FAKE_PNPM_LOG")"; fail "wrangler ran in production"; }
     if grep -q '/workers/' "$STUB_API_LOG"; then show "$(cat "$STUB_API_LOG")"; fail "production read the Workers API"; fi
     no_sentinel "$out"
@@ -767,21 +814,90 @@ given_the_plan_stephen_saw_when_production_runs_then_it_applies_shared_then_prod
 
 given_the_live_check_hook_on_staging_when_access_admits_only_the_ci_token_then_it_passes_and_otherwise_fails() {
     local out
-    given "staging answering through Access: refused without the CI token, through with it"
+    given "staging answering through Access: refused without the CI token (and with a made-up pair), through with it"
     job_env staging-live
     export CF_ACCESS_CLIENT_ID=ci.access CF_ACCESS_CLIENT_SECRET="$SENTINEL-ci"
-    api '[{"url":"^https://staging\\.example\\.net/","withHeader":"CF-Access-Client-Id","status":404},
-          {"url":"^https://staging\\.example\\.net/","status":302,"location":"https://team.cloudflareaccess.com/cdn-cgi/access/login"}]'
-    when "the hook runs"
-    out="$(run "$ROOT/development/live/hook/run.sh" staging)" || { show "$out"; fail "it failed"; }
+    api "[{\"url\":\"^https://staging\\\\.example\\\\.net/\",\"headerEquals\":[\"CF-Access-Client-Secret\",\"$SENTINEL-ci\"],\"status\":404,\"headers\":{\"content-type\":\"text/html\"}},
+          {\"url\":\"^https://staging\\\\.example\\\\.net/\",\"status\":302,\"location\":\"https://team.cloudflareaccess.com/cdn-cgi/access/login\"}]"
+    when "the hook runs the access scenarios"
+    out="$(run "$ROOT/development/live/hook/run.sh" staging --select component:access)" || { show "$out"; fail "it failed"; }
     then_ "it passes, and never prints the CI token"
+    grep -q '^live-check: staging: passed' <<<"$out" || { show "$out"; fail "not passed"; }
     no_sentinel "$out"
     given "Access refusing the CI token too"
     api '[{"url":"^https://staging\\.example\\.net/","status":302,"location":"https://team.cloudflareaccess.com/cdn-cgi/access/login"}]'
     when "the hook runs"
-    if out="$(run "$ROOT/development/live/hook/run.sh" staging)"; then show "$out"; fail "it passed"; fi
-    then_ "it fails, naming the refusal"
-    grep -q 'refused the CI token' <<<"$out" || { show "$out"; fail "not named"; }
+    if out="$(run "$ROOT/development/live/hook/run.sh" staging --select component:access)"; then show "$out"; fail "it passed"; fi
+    then_ "it fails, naming the scenario and the refusal"
+    grep -q "^live-check: FAIL access.admits-ci-pair: .*Access refused CI's pair" <<<"$out" || { show "$out"; fail "not named"; }
+    no_sentinel "$out"
+}
+
+given_the_staging_live_job_when_it_checks_then_it_runs_the_hook_with_its_selection() {
+    local out
+    given "the staging-live job, holding CI's pair"
+    job_env staging-live
+    export CF_ACCESS_CLIENT_ID=ci.access CF_ACCESS_CLIENT_SECRET="$SENTINEL-ci"
+    api '[{"url":"^https://staging\\.example\\.net/","status":302,"location":"https://team.cloudflareaccess.com/cdn-cgi/access/login"}]'
+    when "staging-live.sh check runs"
+    out="$(run "$DEPLOY/staging-live.sh" check)" || true
+    then_ "the hook runs staging with --select without-need:workers-dev (everything but the workers.dev probes, so a new component folder joins with no script change)"
+    grep -q 'live/lib/main.mjs staging --select without-need:workers-dev$' "$STUB_NODE_LOG" || { show "$(cat "$STUB_NODE_LOG")"; fail "not the staging-live selection"; }
+    grep -q '^live-check: staging --select without-need:workers-dev: ' <<<"$out" || { show "$out"; fail "no selection line"; }
+    if grep -q 'reachability\.' <<<"$out"; then show "$out"; fail "a workers-dev scenario was selected"; fi
+    no_sentinel "$out"
+}
+
+security_given_the_staging_job_then_its_reachability_step_probes_each_worker_s_workers_dev_host_and_preview_url_with_the_subdomain_masked() {
+    local out c
+    given "the staging job deploying Echo and Cadence, whose workers.dev and preview hosts don't answer"
+    job_env staging
+    use_fake_pnpm
+    api "[$(hook_routes),$(workers_absent),$PAGE_RULES]"
+    when "staging.sh runs"
+    out="$(run "$DEPLOY/staging.sh")" || { show "$out"; fail "it failed"; }
+    then_ "after the Workers, the hook runs staging's reachability selection, probing each Worker's workers.dev host and live preview URL"
+    grep -q 'live/lib/main.mjs staging --select component:reachability$' "$STUB_NODE_LOG" || { show "$(cat "$STUB_NODE_LOG")"; fail "not the staging job's selection"; }
+    grep -q '^live-check: ok reachability.bypass-hosts: ' <<<"$out" || { show "$out"; fail "bypass-hosts didn't pass"; }
+    for c in "${STAGING_WORKERS[@]}"; do
+        grep -qF "GET https://polyphony-$c-staging.$WORKERS_DEV_SUB.workers.dev/ auth=no" "$STUB_API_LOG" || { show "$(cat "$STUB_API_LOG")"; fail "$c's workers.dev host wasn't probed"; }
+        grep -qE "GET https://0000000[0-9]-polyphony-$c-staging\.$WORKERS_DEV_SUB\.workers\.dev/ auth=no" "$STUB_API_LOG" || fail "$c's preview URL wasn't probed"
+    done
+    then_ "the subdomain is masked before anything could print it, and appears nowhere else"
+    grep -qxF "::add-mask::$WORKERS_DEV_SUB" <<<"$out" || { show "$out"; fail "the subdomain isn't masked"; }
+    no_sentinel "$out"
+    no_sentinel_in_files
+    given "the same deploy, where each workers.dev host answers"
+    job_env staging
+    use_fake_pnpm
+    api "[$(hook_routes 200),$(workers_absent),$PAGE_RULES]"
+    when "staging.sh runs"
+    if out="$(run "$DEPLOY/staging.sh")"; then show "$out"; fail "it passed"; fi
+    then_ "the staging job fails, naming reachability.bypass-hosts (so the commit never reaches staging-live or promotion)"
+    grep -q '^live-check: FAIL reachability.bypass-hosts: ' <<<"$out" || { show "$out"; fail "not named"; }
+    no_sentinel "$out"
+    given "the same deploy, where the account has no workers.dev subdomain"
+    job_env staging
+    use_fake_pnpm
+    api "[$(NO_SUBDOMAIN=1 hook_routes 200),$(workers_absent),$PAGE_RULES]"
+    : >"$STUB_API_LOG"
+    when "staging.sh runs"
+    out="$(run "$DEPLOY/staging.sh")" || { show "$out"; fail "it failed"; }
+    then_ "bypass-hosts passes saying there is nothing to probe, and no workers.dev host is requested"
+    grep -q '^live-check: ok reachability.bypass-hosts: .*no workers.dev subdomain on the account: nothing to probe' <<<"$out" || { show "$out"; fail "not reported as nothing to probe"; }
+    if grep -q 'workers\.dev/' "$STUB_API_LOG"; then show "$(cat "$STUB_API_LOG")"; fail "a workers.dev host was requested"; fi
+    no_sentinel "$out"
+}
+
+security_given_live_nightly_yml_disabled_then_production_plan_fails() {
+    local out
+    given "live-nightly.yml disabled (GitHub's 60-day rule, or by hand)"
+    job_env production-plan
+    api "$(NIGHTLY_STATE=disabled_inactivity gh_routes)"
+    when "production-plan.sh runs"
+    if out="$(run "$DEPLOY/production-plan.sh")"; then show "$out"; fail "it passed"; fi
+    then_ "it fails, naming the workflow and its state (D-250)"
+    grep -q 'live-nightly.yml is disabled_inactivity' <<<"$out" || { show "$out"; fail "not named"; }
     no_sentinel "$out"
 }
 
@@ -791,6 +907,7 @@ scenarios=(
     security_given_a_missing_secret_then_each_job_refuses_naming_it_and_runs_nothing
     security_given_the_production_plan_job_then_it_plans_read_only_without_a_lock_and_shows_no_value
     security_given_drift_yml_disabled_then_production_plan_fails
+    security_given_live_nightly_yml_disabled_then_production_plan_fails
     security_given_a_plan_that_changed_after_approval_then_production_refuses_and_applies_nothing
     security_given_a_commit_without_a_passing_staging_live_run_or_an_older_one_then_production_refuses
     security_given_a_passing_staging_live_job_outside_main_s_deploy_yml_then_production_refuses
@@ -799,6 +916,7 @@ scenarios=(
     security_given_the_staging_or_production_job_then_the_pepper_and_owner_email_are_masked_before_anything_else_runs
     security_given_the_staging_and_production_deploys_then_wrangler_and_the_live_hook_never_see_the_pepper_totp_or_backup_codes
     security_given_staging_state_without_good_access_facts_when_the_staging_job_runs_then_no_worker_is_deployed
+    security_given_the_staging_job_then_its_reachability_step_probes_each_worker_s_workers_dev_host_and_preview_url_with_the_subdomain_masked
     given_the_unit_checks_when_they_run_then_they_pass
     given_workers_when_the_staging_or_production_job_prepares_its_runner_then_it_builds_their_wasm_with_the_gate_s_own_step
     given_a_merge_to_main_when_the_staging_job_runs_then_it_applies_staging_and_says_there_are_no_workers
@@ -806,6 +924,7 @@ scenarios=(
     given_nothing_changed_when_the_staging_job_runs_then_it_changes_nothing_and_says_so
     given_the_plan_stephen_saw_when_production_runs_then_it_applies_shared_then_production_even_with_refresh_only_drift
     given_the_live_check_hook_on_staging_when_access_admits_only_the_ci_token_then_it_passes_and_otherwise_fails
+    given_the_staging_live_job_when_it_checks_then_it_runs_the_hook_with_its_selection
 )
 (($# > 0)) && scenarios=("$@")
 

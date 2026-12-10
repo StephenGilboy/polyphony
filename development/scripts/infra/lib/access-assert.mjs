@@ -1,6 +1,9 @@
 // The Access check (INFRA-0005): no other Access application on the account
 // may admit Polyphony's staging service tokens or cover Polyphony's hosts,
-// and the CI and owner tokens must not be about to expire. Pure: it takes
+// and the CI, owner and agents' tokens must not be about to expire (the
+// agents' token, D-285, has its own, shorter window, and when switched off
+// through `disabled` it is reported, never failed, so a revoked agents'
+// token left off doesn't turn the drift check red). Pure: it takes
 // facts already read (the access module's `facts` output) and returns
 // findings, warnings and report lines; the CLI reads them from a plan.
 //
@@ -15,7 +18,7 @@ import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
 const DAY = 86400000;
-const LIVE = ["ci", "owner"];
+const LIVE = ["ci", "owner", "agent"];
 
 // The read permission each fact needs, named when a read is refused.
 export const PERMISSIONS = {
@@ -49,7 +52,7 @@ export function hostCovers(domain, host) {
   return re.test(host.toLowerCase());
 }
 
-/** Token keys (ci, owner, canary) whose generation or token resource the plan changes. */
+/** Token keys (ci, owner, agent, canary) whose generation or token resource the plan changes. */
 export function renewalsFromPlan(plan) {
   const out = new Set();
   for (const rc of plan?.resource_changes ?? []) {
@@ -122,11 +125,15 @@ export function assertAccess(facts, { now = Date.now(), drift = false, renewing 
   const tagged = tokens.filter((t) => !ourTokenNames.has(t.name) && t.tags?.[tag.key] === tag.value).length;
   if (tagged) report.push(`${tagged} other service token${tagged === 1 ? " is" : "s are"} tagged ${tag.key}=${tag.value} but not admitted: Polyphony's policy includes its own tokens by id`);
 
-  const days = Number(facts.expiry_warning_days);
+  const disabled = new Set(facts.disabled ?? []);
   for (const key of LIVE) {
+    const days = Number(key === "agent" ? facts.agent_expiry_warning_days : facts.expiry_warning_days);
     const name = names.tokens?.[key];
     const found = tokens.filter((t) => t.name === name);
     if (renewing.has(key)) { report.push(`${name} is renewed or rotated in this plan; its expiry is checked again after the apply`); continue; }
+    // Only the agents' token: staging's deploys need CI's, so a switched-off
+    // CI or owner token still fails as before.
+    if (key === "agent" && disabled.has(key)) { report.push(`${name} is switched off; renew it with development/scripts/infra/access-rotate.sh agent --renew before turning it on`); continue; }
     if (!found.length) {
       const msg = `${name} is not on the account; the next staging apply creates it`;
       (drift ? findings : warnings).push(msg);
