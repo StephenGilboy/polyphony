@@ -11,6 +11,7 @@ As of 2026-12-10, `main` at a832bf4. The PRs and their branches are the source o
 - **Waiting for Stephen:** deploys, spend, scope, and any PR that changes `requirements/` (D-20). The merge script refuses those and says to merge in the GitHub UI, because an agent's PR is opened under Stephen's own account and so can't carry his approval (FU-029). His open steps are kept on one private checklist page outside the repo, not here.
 - **Path to signing in on staging:** FER-0004, then FER-0003 (with INFRA-0007's mail capture store), then CAD-0003.
 - **Ways of working (Dec 10):** a PR stays near 400 lines of code and tests (a closer look past 1,000); a larger story becomes a chain of small PRs under one plan; every PR note has a "What slowed me down" line.
+- **Merging (Dec 10):** "branch up to date" is off on both `main` rulesets; `check` is still required. PLAT-0012 (written, after PLAT-0011) proposes one merge lane: reviewers label `merge-ready` and one steward merges in order and owns a red `main`. Until it lands, the planning thread merges.
 - **Numbers:** D- and FU- numbers are still reserved in blocks per story until PLAT-0011 lets the merge script assign them.
 
 ## Where state lives
