@@ -16,6 +16,9 @@
     "gen": "node scripts/gen.mjs",
     "gen:check": "node scripts/gen.mjs --check"
   },
+  "dependencies": {
+    "@polyphony/wasm-runtime": "workspace:*"
+  },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "1.10.3",
     "@polyphony/counterpoint": "workspace:*",
