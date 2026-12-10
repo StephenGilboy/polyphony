@@ -3,14 +3,15 @@
 # story, plan, notes and CI, rebuilds its description, and squash-merges it.
 #
 # Usage: review-and-merge.sh [--repo OWNER/NAME] [--co-author "Name <addr>"]...
-#                            [--dry-run] <PR number>
+#                            [--dry-run] [--expect-head SHA] <PR number>
 #
 # Run by a person's session, never by a workflow. It reads GitHub with
 # `gh api` and the branch with git (objects only: it never touches the
 # working tree and has no push), lists every problem it finds, and writes to
 # GitHub only when there are none: first the PR's title and description, then
 # the squash merge, sent with the head sha so GitHub refuses if the head
-# moved. --dry-run prints the squash message and stops. Exit 0 merged (or
+# moved. --expect-head refuses unless the PR's head is SHA (the merge lane
+# pins the head it judged, PLAT-0012). --dry-run prints the squash message and stops. Exit 0 merged (or
 # dry run clean), 1 refused, 2 usage.
 #
 # Pure rules: lib/merge_rules.py, changed-scope.py, build-merge-message.py.
@@ -33,13 +34,14 @@ if [[ -n "${CI:-}" || -n "${GITHUB_ACTIONS:-}" ]]; then
     refuse "this script does not run inside CI or a workflow; merge from a person's session"
 fi
 
-repo="" dry=0 pr=""
+repo="" dry=0 pr="" expect_head=""
 co_authors=()
 while (($# > 0)); do
     case "$1" in
         --repo) (($# >= 2)) || usage; repo="$2"; shift 2 ;;
         --co-author) (($# >= 2)) || usage; co_authors+=(--co-author "$2"); shift 2 ;;
         --dry-run) dry=1; shift ;;
+        --expect-head) (($# >= 2)) || usage; expect_head="$2"; shift 2 ;;
         -h | --help) usage ;;
         -*) usage ;;
         *) [[ -z "$pr" ]] || usage; pr="$1"; shift ;;
@@ -83,6 +85,8 @@ gh api "repos/$repo/pulls/$pr" >"$facts/pr.json" 2>"$work/err" || refuse "cannot
 title="$(json_get "$facts/pr.json" title)" || refuse "cannot read PR #$pr's title"
 head_sha="$(json_get "$facts/pr.json" head.sha)" || refuse "cannot read PR #$pr's head"
 [[ "$head_sha" =~ ^[0-9a-f]{40}$ ]] || refuse "the PR's head is not a commit id"
+# The merge lane (PLAT-0012) pins the head it judged; a push since then refuses.
+[[ -z "$expect_head" || "$expect_head" == "$head_sha" ]] || refuse "the PR's head moved to ${head_sha:0:7} since the lane read ${expect_head:0:7}; run again"
 
 if ! parsed="$("${PY[@]}" "$rules" title "$title")"; then
     refuse "$parsed"
