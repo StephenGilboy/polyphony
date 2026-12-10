@@ -47,6 +47,7 @@ new_world() {
     cat >scripts/review-and-merge.sh <<'FAKE'
 #!/usr/bin/env bash
 n="${*: -1}"
+echo "$*" >>"$MERGED_LOG.args"
 if [[ " $BRIEF " == *" $n "* ]]; then
     echo "refused: GitHub refused the merge (the head moved or it is not mergeable; nothing was retried): HTTP 405" >&2
     exit 1
@@ -158,6 +159,42 @@ scenario_a_pr_stacked_on_an_owner_path_waits_instead_of_going_to_the_owner() {
     expect_rc 0
     grep -q 'waiting #7' <<<"$OUT" || { show "$OUT"; fail "#7 should wait for its base"; }
     log_lacks 'issues/7/'
+}
+
+scenario_a_file_name_git_would_quote_is_still_an_owner_path() {
+    new_world
+    add_pr 6 2026-12-10T11:00:00Z main false merge-ready 'requirements/décisions.md'
+    add_pr 9 2026-12-10T12:00:00Z main false merge-ready '.github/workflows/a"b.yml'
+    lane
+    expect_rc 0
+    [[ -z "$(merged_list)" ]] || fail "an owner path with an odd name was merged: $(merged_list)"
+    grep -q 'needs owner #6 #9' <<<"$OUT" || { show "$OUT"; fail "both should need the owner"; }
+}
+
+scenario_the_merge_is_pinned_to_the_head_the_lane_judged() {
+    new_world
+    add_pr 3 2026-12-10T11:00:00Z main false merge-ready src/three.txt
+    lane
+    expect_rc 0
+    grep -q -- "--expect-head $(git rev-parse pr3) 3" "$MERGED_LOG.args" || { show "$(cat "$MERGED_LOG.args")"; fail "the merge was not pinned to the judged head"; }
+    grep -Eq "merged #3@[0-9a-f]{7}" <<<"$OUT" || { show "$OUT"; fail "the summary has no main commit for #3"; }
+}
+
+scenario_a_lock_taken_during_the_last_merge_is_left_in_place() {
+    STEAL=1 new_world
+    add_pr 3 2026-12-10T11:00:00Z main false merge-ready src/three.txt
+    lane
+    expect_rc 0
+    [[ "$(cat "$GH_LOCK_HELD")" == othertag ]] || fail "the other lane's lock was removed at the end"
+}
+
+scenario_unreadable_main_checks_stop_the_lane() {
+    new_world
+    add_pr 3 2026-12-10T11:00:00Z main false merge-ready src/three.txt
+    echo 'not json' >"$FIX/${R}_commits_$(git rev-parse main)_check-runs.json"
+    lane
+    expect_rc 1
+    [[ -z "$(merged_list)" ]] || fail "merged without reading main's checks"
 }
 
 scenario_a_draft_is_blocked() {
@@ -288,15 +325,38 @@ scenario_a_dry_run_writes_nothing() {
     [[ -z "$(merged_list)" ]] || fail "a dry run merged"
 }
 
+scenario_every_repo_file_the_deploy_reaches_is_an_owner_path() {
+    capture python3 -I -c 'import os, re, sys
+from pathlib import Path
+root = Path(sys.argv[1]); sys.path.insert(0, str(root / "development/scripts/lib")); import merge_lane as m
+deploy = root / "development/scripts/deploy"
+reached = set()
+for f in deploy.rglob("*.mjs"):
+    for spec in re.findall(r"""(?:from\s+|import\()["\x27](\.[^"\x27]+)["\x27]""", f.read_text()):
+        reached.add(os.path.normpath(f.parent / spec))
+for f in deploy.rglob("*.sh"):
+    t = f.read_text()
+    reached.update(str(root / x) for x in re.findall(r"source \"\x24REPO/([^\"]+)\"", t))
+    reached.update(str(root / x / "package.json") for x in re.findall(r"--prefix (\S+)", t))
+rel = sorted(os.path.relpath(x, root) for x in reached)
+missing = [x for x in rel if not m.owner_paths([x])]
+assert len(rel) > 5, rel
+assert not missing, missing' "$ROOT"
+    expect_rc 0
+}
+
 scenario_owner_paths_match_only_whole_folders() {
     capture python3 -I -c 'import sys; sys.path.insert(0, sys.argv[1]); import merge_lane as m
 got = m.owner_paths(["requirements/decisions.md", "requirementsX/a", "infra/a/b.tf", "development/scripts/deployer.sh",
                      "development/scripts/deploy/run.sh", ".github/workflows/check.yml", "src/infra/x", ".github/CODEOWNERS",
                      "edge/workers/cadence/wrangler.jsonc", "edge/workers/cadence/src/a.ts", "development/scripts/lib/merge_rules.py",
-                     "development/scripts/check.sh", "development/scripts/tests/merge/lib.sh"])
+                     "development/scripts/check.sh", "development/scripts/tests/merge/lib.sh",
+                     "development/scripts/lib/tools.sh", "development/scripts/lib/bootstrap/package.json",
+                     "edge/packages/testkit/src/environments.ts"])
 assert got == ["requirements/decisions.md", "infra/a/b.tf", "development/scripts/deploy/run.sh", ".github/workflows/check.yml",
                ".github/CODEOWNERS", "edge/workers/cadence/wrangler.jsonc", "development/scripts/lib/merge_rules.py",
-               "development/scripts/check.sh"], got
+               "development/scripts/check.sh", "development/scripts/lib/tools.sh",
+               "development/scripts/lib/bootstrap/package.json", "edge/packages/testkit/src/environments.ts"], got
 assert m.carries_other_story("TST-0009", ["feat(TST-0005): base", "feat(TST-0009): mine"])
 assert not m.carries_other_story("TST-0009", ["feat(TST-0009): mine", "test(TST-0009): tests", "merge main"])
 assert m.is_rule_refusal("refused: PR #3 (TST-0001) is not ready to merge:\n  - x")

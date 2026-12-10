@@ -6,7 +6,7 @@ No IO and no clock in the rules. The command line only reads files that
 merge-lane.sh gathered with gh and git, and prints one answer:
 
   merge_lane.py queue PRS.json DIR   one line per labelled PR: VERDICT NUMBER
-      DIR/<n>.files    the PR's changed files, one per line (git, its head)
+      DIR/<n>.files    the PR's changed files, NUL-separated (git -z, its head)
       DIR/<n>.subjects its commits' subjects since main, one per line
   merge_lane.py stale TAG.json NOW   exit 0 if the lock is stale
   merge_lane.py main-red CHECKS.json exit 0 if main's `check` failed
@@ -44,11 +44,16 @@ OWNER_PATHS = (
     ".github/*",  # workflows, CODEOWNERS, Dependabot: what CI runs and who reviews
     "infra/*",  # OpenTofu: what is deployed
     "edge/workers/*/wrangler.jsonc",  # routes and bindings, deployed on every push
+    "edge/packages/testkit/src/environments.ts",  # the route table the deploy scripts import
     "development/scripts/deploy/*",  # how deploys run
     "development/scripts/bootstrap/*",  # his tokens and secrets
     "development/scripts/repo-settings/*",  # the repo's own protections
     "development/scripts/infra/*",  # the infra the deploy applies
     "development/scripts/environments/*",  # which environment gets what
+    # What deploy/setup.sh installs or sources in jobs that hold the deploy token.
+    "development/scripts/lib/bootstrap/*",
+    "development/scripts/lib/tools.sh",
+    "development/scripts/lib/tools.table",
     # The gate and the merge tooling: the gate can't protect its own files.
     "development/scripts/check.sh",
     "development/scripts/review-and-merge.sh",
@@ -219,11 +224,18 @@ def _lines(path: Path) -> list[str]:
     return [l for l in path.read_text().splitlines() if l] if path.exists() else []
 
 
+def _nul_list(path: Path) -> list[str]:
+    # File names as git wrote them with -z: no quoting, any byte but NUL.
+    if not path.exists():
+        return []
+    return [f for f in path.read_bytes().decode("utf-8", "surrogateescape").split("\0") if f]
+
+
 def main(argv: list[str]) -> int:
     cmd, args = (argv[0], argv[1:]) if argv else ("", [])
     if cmd == "queue" and len(args) == 2:
         pulls, d = _pulls(Path(args[0])), Path(args[1])
-        files = {p.number: _lines(d / f"{p.number}.files") for p in pulls}
+        files = {p.number: _nul_list(d / f"{p.number}.files") for p in pulls}
         subjects = {p.number: _lines(d / f"{p.number}.subjects") for p in pulls}
         for verdict, number in queue(pulls, files, subjects):
             print(verdict, number)
@@ -236,12 +248,15 @@ def main(argv: list[str]) -> int:
     if cmd == "stale" and len(args) == 2:
         return 0 if lock_is_stale(json.loads(Path(args[0]).read_text()), float(args[1])) else 1
     if cmd == "main-red" and len(args) == 1:
-        runs = [r for page in _concat_json(Path(args[0]).read_text()) for r in page.get("check_runs", [])]
+        try:
+            runs = [r for page in _concat_json(Path(args[0]).read_text()) for r in page["check_runs"]]
+        except (ValueError, KeyError, TypeError, AttributeError):
+            return 2  # unreadable is not green
         return 0 if main_is_red(runs) else 1
     if cmd == "refusal" and len(args) == 1:
         return 0 if is_rule_refusal(Path(args[0]).read_text()) else 1
     if cmd == "owner-paths" and len(args) == 1:
-        print("\n".join(owner_paths(_lines(Path(args[0])))))
+        print("\n".join(owner_paths(_nul_list(Path(args[0])))))
         return 0
     if cmd == "comment" and len(args) in (1, 2):
         print(comment(args[0], Path(args[1]).read_text() if len(args) == 2 else ""))

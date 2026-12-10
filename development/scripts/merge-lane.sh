@@ -79,7 +79,9 @@ main_sha="$(gh api "repos/$repo/git/ref/heads/main" 2>"$work/err" | jget object.
 # ----------------------------------------------- main first: red stops the line
 gh api --paginate "repos/$repo/commits/$main_sha/check-runs?per_page=100" >"$work/main-checks.json" 2>"$work/err" ||
     die "cannot read main's checks: $(cat "$work/err")"
-if "${LANE[@]}" main-red "$work/main-checks.json"; then
+"${LANE[@]}" main-red "$work/main-checks.json" && red=0 || red=$?
+((red <= 1)) || die "cannot read main's checks"
+if ((red == 0)); then
     echo "merge lane: main's check is red at ${main_sha:0:7}; merging nothing until main is green (development/runbooks/merge-lane.md)" >&2
     exit 4
 fi
@@ -122,7 +124,7 @@ while read -r n; do
     git fetch -q origin "+refs/pull/$n/head:refs/merge-lane/pr/$n" 2>"$work/err" || die "cannot fetch PR #$n: $(cat "$work/err")"
     git rev-parse "refs/merge-lane/pr/$n" >"$work/q/$n.head"
     # Judged on this head, from git (no API page limit); the merge is pinned to it.
-    git diff --no-renames --name-only "$(git merge-base refs/merge-lane/main "refs/merge-lane/pr/$n")" "refs/merge-lane/pr/$n" >"$work/q/$n.files"
+    git diff -z --no-renames --name-only "$(git merge-base refs/merge-lane/main "refs/merge-lane/pr/$n")" "refs/merge-lane/pr/$n" >"$work/q/$n.files"
     git log --no-merges --format=%s "refs/merge-lane/main..refs/merge-lane/pr/$n" >"$work/q/$n.subjects"
 done <"$work/labelled"
 "${LANE[@]}" queue "$work/pulls.json" "$work/q" >"$work/queue"
@@ -178,7 +180,7 @@ while read -r verdict n; do
         block "$n" conflict "$work/detail"
         continue
     fi
-    if "$SCRIPTS/review-and-merge.sh" --repo "$repo" --expect-head "$head" "$n" >"$work/detail" 2>&1; then
+    if "$SCRIPTS/review-and-merge.sh" --repo "$repo" --expect-head "$head" "$n" </dev/null >"$work/detail" 2>&1; then
         now="$(gh api "repos/$repo/git/ref/heads/main" 2>/dev/null | jget object.sha)" || now=unknown
         merged+=("#$n@${now:0:7}")
     elif "${LANE[@]}" refusal "$work/detail"; then

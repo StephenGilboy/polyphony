@@ -31,7 +31,7 @@ acceptance:
   - "Given a labelled PR that review-and-merge.sh refuses, when the lane runs, then the PR gets merge-blocked, the label merge-ready comes off, and one comment quotes the script's refusal; the lane goes on to the next PR"
   - "Given a labelled PR that no longer merges cleanly onto main, when the lane runs, then it is marked merge-blocked with the conflicting files named, and the lane never resolves a conflict outside generated files by itself"
   - "Given a labelled PR that changes requirements/ or a deploy path, when the lane runs, then it does not merge it and lists it for the Owner instead"
-  - "Given main's check turns red after the lane merged, when the steward looks, then it tells a flake from a real failure by re-running once, and for a real failure names the first bad commit and opens a revert PR"
+  - "Given the lane merged PRs, when it ends, then it prints the main commit after each merge, and the next run stops while main's check on its tip is red (the steward's re-run and revert are in the runbook)"
   - "Given the lane runs twice at the same time, then only one merges and the other stops at once"
   - "Given a lock older than 30 minutes, when the lane runs with --break-stale-lock, then it takes the lock; without the flag it stops"
   - "Given main's check finished red, when the lane runs, then it merges nothing and says main is red"
