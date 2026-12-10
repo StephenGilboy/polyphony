@@ -29,4 +29,26 @@ Nothing to do. Every message is gone a few minutes after it arrived, read or not
 
 ## Switching it on
 
-Email Routing for staging's host and the routing rule come with the chain's infra PR, which also adds the steps here.
+Three pieces, each made once and then kept (decided Dec 10):
+
+1. **Email Routing's DNS and the Email Sending subdomain on staging's host: the bootstrap.** It makes them with your token, through a one-off token it deletes again, and records the host as staging's variable `POLYPHONY_STAGING_MAIL_HOST` (`development/runbooks/bootstrap.md`, step 1). CI's deploy token can't: that needs Zone Settings Write, which on the shared zone would reach production. The bootstrap refuses, changing nothing, while Email Routing is off on the zone's apex: onboarding the apex is yours (FU-135).
+2. **The Worker: the staging deploy.** It is in `development/scripts/deploy/staging-only.json`, so every staging run deploys it, with its capture address (`{{mail-capture-address}}`, from staging's state) and the Access facts filled in. Production never gets it: the deploy skips it there and the guard refuses any wrangler command for it with `--env production` (FU-532).
+3. **The routing rule: OpenTofu, staging root only** (`infra/roots/staging/mail-capture.tf`, `infra/modules/mail-capture`). One literal rule, the capture address to `polyphony-mail-capture-staging`, made with the deploy token's Email Routing Rules Write. The rule is made only once the account lists the Worker, and the staging pipeline applies before it deploys, so:
+   - the **first** staging run after the infra PR deploys the Worker but makes no rule;
+   - the **second** staging run makes the rule (FU-531). Until then the scheduled drift check shows the rule as a pending change: that is expected. Run the staging workflow by hand to clear it sooner.
+
+The capture address is `capture@<staging's host>` (a fixed word; senders are authenticated anyway). Staging sends from its own host (`mail_sending_domain`); Fermata's side is FER-0003's (FU-530).
+
+### Order, the first time
+
+The bootstrap's mail step ships in the infra PR, and the rule can only be made once staging's host has Email Routing, so:
+
+1. Owner: record the apex's MX and SPF from public DNS before anything changes: `dig +short MX <apex>` and `dig +short TXT <apex> | grep v=spf1`. Keep the output.
+2. Owner: merge the infra PR (Email Routing and Email Sending are on for the apex since Dec 10). Its staging run deploys the Worker and makes no rule yet.
+3. Owner: from `main`, run the bootstrap (`development/runbooks/bootstrap.md`) before the next staging run. Its mail step says how many pieces it enabled on staging's host. If a staging run gets there first, its apply fails on the rule and makes nothing; run the bootstrap, then run the staging workflow again.
+4. Owner: run the two `dig` commands again and compare. **Any difference on the apex stops the chain:** put the records back by hand and tell the build thread. Staging's records are on staging's host only (`dig +short MX <staging host>` now answers Cloudflare's).
+5. The next staging run makes the rule. After it, the scheduled drift check is clean and `mail-capture.ci-takes-once` passes in the staging live run.
+
+### Turning it off
+
+Remove the rule (revert the infra PR's `mail-capture.tf`), move `mail-capture` back to `held.json`, and turn off Email Routing for staging's host in the dashboard. Nothing kept needs deleting: every message expires within minutes.

@@ -1,6 +1,15 @@
 # PR notes: INFRA-0007 Staging's mail capture store (a chain of five PRs; newest first)
 
 ## What was built
+### PR 4: infra
+PR 4 of the five-PR chain under the approved plan: switching the capture store on, staging only. Built on PR 5 (its runbook) and PR 3.
+- **The rule** (`infra/modules/mail-capture`, called only by `infra/roots/staging/mail-capture.tf`): one `cloudflare_email_routing_rule`, literal `to` = `capture@<staging host>`, action `worker` = `polyphony-mail-capture-staging`, named `polyphony-mailcapture-staging`. `count` is 1 only when `data "cloudflare_workers_scripts"` lists that Worker. Its inputs refuse any environment but staging, any other Worker, and a local part with `+`, a dot or capitals. Outputs `mail_capture_address` (sensitive) and `mail_sending_domain`.
+- **Static checks** (`static-checks.mjs`): `mail-capture` is a staging-only module like `access` (production or shared calling it fails `mail-capture-staging-only`), and `cloudflare_email_routing_rule` joins the naming rule.
+- **The bootstrap's mail step** (D-281, Stephen's Dec 10 choice): with staging's host known and before any GitHub write, it mints a one-off token (`polyphony-bootstrap-email-staging`: Zone Settings Write and Email Sending Write on the zone, one day), refuses if Email Routing is off on the apex (FU-135), enables Email Routing DNS and onboards Email Sending on staging's host if missing, deletes the token on every path, then records the host as staging's `POLYPHONY_STAGING_MAIL_HOST` (in `settings.json`, so drift checks it). Re-runs skip it; `--rotate staging-mail` re-checks. A staging host that isn't a plain DNS name refuses up front.
+- **The deploy**: `{{mail-capture-address}}` (staging only) fills `MAIL_CAPTURE_ADDRESS` from staging's `mail_capture_address` output, through `access-facts.mjs` (required, well formed), `cli.mjs` (masked) and the guard (`POLYPHONY_MAIL_CAPTURE_ADDRESS`), and only when its domain is staging's host exactly. `mail-capture` moves from `held.json` to `staging-only.json`.
+- **FU-532**: the guard refuses every wrangler command for a `NEVER_PRODUCTION` Worker with `--env production`.
+- **Docs**: D-281; the runbook's "Switching it on" (the three pieces, the first-time order with the before-and-after apex `dig`, turning it off); the bootstrap runbook's mail step and `--rotate staging-mail`; `self-hosting.md` row; story acceptance 4 and paths updated; FU-530, FU-531, FU-534, FU-535 filed, FU-532 closed.
+
 ### PR 5: live
 PR 5 of the five-PR chain under the approved plan: the live side, the threat-model row, the runbook. It is green whether or not the infra PR (4) has landed.
 - **`addSecret`** (`development/live/lib/report.mjs`): the redactor now holds a value set that grows, and `redact.add(value)` adds to that same set. `createOutput` exposes it as `addSecret`, so a value added after the output exists is redacted on stdout, stderr, the `::error` lines and the step summary. A value under `MIN_SECRET_CHARS` (the redactor's old minimum, 4) is refused with a throw, never silently kept. `buildContext` passes it to scenarios as `ctx.addSecret`; without a report it throws a `LiveCheckError`.
@@ -59,6 +68,9 @@ PR 1 of the five-PR chain under the approved plan: the guards that keep the capt
 - **D-280** PROPOSED; environments README rows (`{{access-ci-client-id}}`, `never-production`, environment-limited rows); story updated from the approved plan.
 
 ## Why
+### PR 4: infra
+CI's staging token can't enable Email Routing on a subdomain or onboard Email Sending without Zone Settings Write, which on the shared zone would reach production (D-47). Stephen chose the bootstrap for that one-time step (D-281); OpenTofu keeps the rule, which needs only what CI already has. Gating the rule on the Worker's existence means the order of the first apply and deploy never matters.
+
 ### PR 5: live
 FER-0003's sign-in replay needs the link without ever printing it. Registering it with the one redactor before any scenario sees it means no later output path can leak it. The scenarios replay B21 over the network the way OPS-0003 replays B19 and B2.
 
@@ -72,6 +84,15 @@ This is the store's whole trust decision, kept pure and tested row by row: what 
 The capture store is a new trust boundary that must never exist on production. Putting the route, rule, deploy refusal and CI's client id in place first means every later slice lands behind guards that already hold, and the Worker stays held until its Email Routing rule exists.
 
 ## How it's tested
+### PR 4: infra
+- `infra/modules/mail-capture/tests/mail-capture.tftest.hcl` (mock provider, run by the gate's infra step): one literal rule to the staging Worker once it exists, none before; production, another Worker and a `capture+x` local part each refused.
+- `static-checks.test.mjs`: production calling the module fails; staging calling it passes; a rule named outside the template fails naming.
+- `infra/unit/mail-capture.test.mjs`: the production and shared roots mention no routing rule, routing DNS, `mail-capture` or the email module; staging's file calls the module, outputs the address as sensitive, and declares no routing DNS or sending subdomain.
+- `bootstrap.test.mjs` (11 new): the full step and its call order; the one-off token's spec, and that no CI token holds either permission; a second run does nothing; only the missing piece is enabled; the apex off refuses before any GitHub write and still deletes the token; a Cloudflare failure part way still deletes the token and records nothing; a changed host or `--rotate staging-mail` re-runs; no host skips; a malformed host refuses before any write; the real adapter's paths, bodies and tokens; the routing DNS answer read as ready only with records and nothing missing.
+- `environments.test.sh`: the placeholder filled from the fact; missing, `+x`, another host and capitals each refused without printing the value; asked for in production refused; every wrangler command for mail-capture with `--env production` refused (FU-532).
+- `deploy.test.sh`: staging state without a well-formed `mail_capture_address` stops the deploy after the apply, naming the output and not the value. `workers.test.mjs`: mail-capture deploys to staging, production skips it as staging-only, and it is no longer held.
+- Full gate run locally before pushing; suites under `unshare -rn`, as CI runs them.
+
 ### PR 5: live
 - `development/scripts/tests/live/unit/mail-capture.test.mjs` (OPS-0003's fake, which now has a capture store behind staging's Access):
   - The honest world passes every scenario. Held, they report "none deployed" and send nothing.
@@ -117,6 +138,12 @@ The capture store is a new trust boundary that must never exist on production. P
 - Full gate run locally before pushing.
 
 ## Deviations from the approved plan
+### PR 4: infra
+- Email Routing DNS and the Email Sending subdomain are made by the bootstrap, not OpenTofu (D-281, Stephen's Dec 10 choice; the plan's build note 5 anticipated a bootstrap change). `modules/email` is left as it was, unused.
+- The rule is in a new `modules/mail-capture`, not an input on `modules/email`: the gate runs `tofu test` for modules only, so a root test (the plan's `infra/roots/staging/tests/mail-capture.tftest.hcl`) would never run (FU-534).
+- The plan's FU-532 refusal is done here, since this PR is the one that lets mail-capture deploy.
+- The PR builds on PR 5 rather than PR 3, so the runbook it extends exists. Merge order: #97, #98, #99, PR 5, then this.
+
 ### PR 5: live
 - The story's paths gain `development/live/lib/main.mjs` (passing `addSecret` into the context), `development/live/README.md`, and `development/scripts/tests/live/unit/**` (the fake, runner and report tests).
 - The forged-assertion scenario checks that the take gets nothing more than CI's own (200 and an empty list from now), since Access replaces the header before the Worker. The Worker's own refusal of forged assertions is tested in workerd (PR 3).
@@ -139,6 +166,9 @@ The capture store is a new trust boundary that must never exist on production. P
 - The plan's "PR 1: acceptance 5, security 6" uses the story's old numbering; in the updated story they are acceptance 6 and security 7.
 
 ## New dependencies
+### PR 4: infra
+None.
+
 ### PR 5: live
 None.
 
@@ -152,6 +182,9 @@ None from outside the workspace (`@polyphony/counterpoint`, `@polyphony/testkit`
 None (the skeleton uses the workspace's existing pins; `edge/pnpm-lock.yaml` gains the new workspace member only).
 
 ## Blockers
+### PR 4: infra
+Needs Stephen's merge (deploy and bootstrap change; D-281). After it merges, the runbook's first-time order: record the apex's MX and SPF, run the bootstrap from `main` before the next staging run, compare, then one more staging run makes the rule (FU-531).
+
 ### PR 5: live
 Merges after PR 3. Independent of PR 4.
 
@@ -165,6 +198,9 @@ Merges after PR 1 (#97), which needs Stephen's merge (D-280). This PR touches no
 Touches `requirements/` (D-280): needs Stephen's merge. Should merge after OVT-0001 (#86), which shares `environments.ts`, `rules.mjs`, the README and the lockfile.
 
 ## Follow-ups
+### PR 4: infra
+FU-530 (FER-0003's side), FU-531 (the rule on the second staging run), FU-534 (root `tofu test` never runs), FU-535 (confirm the routing DNS answer's shape at the first real run). FU-532 closed.
+
 ### PR 5: live
 FU-533 (confirm Cloudflare's real `Authentication-Results` is accepted at the first real capture; PR 2 review note 4).
 
@@ -178,6 +214,10 @@ None new.
 FU-532 (the deploy guard itself refuses `guard.mjs deploy --env production` for a `NEVER_PRODUCTION` Worker; code review r1 note 2). FU-530 and FU-531 are filed with PR 4.
 
 ## Surprises
+### PR 4: infra
+- The gate's infra step tests modules but never roots, so the staging root's existing `fermata.tftest.hcl` and `tonic.tftest.hcl` don't run anywhere (FU-534).
+- The bootstrap's own token is "Create Additional Tokens", so a one-time zone change has to go through a token it mints and deletes; there is no read of Email Routing state without one, which is why a marker variable keeps re-runs from minting it each time.
+
 ### PR 5: live
 - The live selector is `component:mail-capture`, not the bare name; the staging suite selects by `without-need:workers-dev`, so new components join it without a workflow change.
 
@@ -192,6 +232,9 @@ FU-532 (the deploy guard itself refuses `guard.mjs deploy --env production` for 
 - None beyond the deviations above.
 
 ## What slowed me down
+### PR 4: infra
+Finding the exact Email Routing DNS and Email Sending subdomain paths: Cloudflare's docs describe only the dashboard, so the paths come from the pinned provider's binary (5.30.0), and the answer's shape is left to FU-535.
+
 ### PR 5: live
 Nothing.
 

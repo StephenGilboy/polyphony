@@ -21,9 +21,16 @@ paths:
   - development/scripts/deploy/lib/cli.mjs
   - development/scripts/tests/deploy/**
   - infra/roots/staging/mail-capture.tf
-  - infra/roots/staging/tests/mail-capture.tftest.hcl
+  - infra/modules/mail-capture/**
   - infra/modules/email/**
-  - development/scripts/tests/infra/mail-capture.test.mjs
+  - development/scripts/tests/infra/unit/mail-capture.test.mjs
+  - development/scripts/infra/lib/static-checks.mjs
+  - development/scripts/tests/infra/unit/static-checks.test.mjs
+  - development/scripts/bootstrap/lib/bootstrap.mjs
+  - development/scripts/tests/bootstrap/unit/bootstrap.test.mjs
+  - development/scripts/repo-settings/settings.json
+  - development/runbooks/bootstrap.md
+  - development/self-hosting.md
   - development/live/mail-capture/**
   - development/live/lib/report.mjs
   - development/live/lib/main.mjs
@@ -35,14 +42,14 @@ paths:
   - development/backlog/followups.md
   - development/backlog/readiness.md
 depends_on: [OPS-0003, FER-0004, INFRA-0005, OVT-0001]
-decisions: [D-46, D-47, D-44, D-104, D-150, D-06, D-20, D-30, D-33, D-35, D-42, D-280]
+decisions: [D-46, D-47, D-44, D-104, D-150, D-06, D-20, D-30, D-33, D-35, D-42, D-280, D-281]
 blocked_by_oq: []
 acceptance:
   - "Given Fermata on staging sends a Sign-in link to staging's capture address, when CI reads the capture store through Access with its service token, then it gets that Sign-in link"
   - "Given a captured message, when CI has read it once, then it is gone; and a message nobody reads is gone after the store's short retention, without anyone running anything"
   - "Given the capture store, then it keeps only what the live checks need (when the message arrived and the Sign-in links in it that point at staging's own host), never the whole message, its headers or its sender"
   - "Given a message is stored, then it can be read for a few minutes at most, and the store never holds more than a fixed number of messages"
-  - "Email Routing's records and its one literal rule for the capture address are declared in staging's OpenTofu root only; the capture address is never committed (D-06) and production declares none of it"
+  - "Email Routing's one literal rule for the capture address is declared in staging's OpenTofu root only, and Email Routing's DNS and the Email Sending subdomain on staging's host are made once by the bootstrap with the Owner's token, never with CI's (D-281); the capture address is never committed (D-06) and production declares none of it"
   - "The capture Worker is staging-only: it is never deployed to production, whatever the deploy lists say, and production's live checks show nothing of it answers there"
 security:
   - "Given a request to the capture store without CI's Access service token, or with the Owner's identity or any service token other than CI's, when it reaches the host, then Access or the Worker refuses it and no message is returned or deleted"
@@ -57,7 +64,7 @@ tasks:
   - PR 1 guards - staging-only route row, NEVER_PRODUCTION, the environments rule, the deploy guard, the CI client id placeholder, the held skeleton Worker, D-280
   - PR 2 store - acceptMail, linksIn, the Durable Object, email()
   - PR 3 reader - takeRequest, takeSince, admit, fetch() behind the Access check
-  - PR 4 infra - Email Routing DNS and the literal rule in staging's root, the capture address placeholder, out of held.json
+  - PR 4 infra - the literal rule in staging's root, the bootstrap's one-time routing DNS and sending subdomain (D-281), the capture address placeholder, out of held.json, the guard's production refusal (FU-532)
   - PR 5 live - the live client and scenarios, addSecret, B21, the runbook, FU-461 closed
 ---
 
