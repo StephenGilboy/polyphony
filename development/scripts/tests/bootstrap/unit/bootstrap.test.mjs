@@ -122,6 +122,7 @@ function world({ secrets = {}, variables = {}, tokens = {}, agent = "agent-login
     // INFRA-0007: staging's mail set-up, through a one-off token.
     deleteToken: async (id) => {
       calls.push(["deleteToken", id]);
+      if (mail.deleteFails) throw new Error("Cloudflare API DELETE token answered 503");
       delete tokens[id];
     },
     withToken: (value) => {
@@ -754,6 +755,19 @@ test("security: given a Cloudflare failure part way, the one-off token is still 
     assert.equal(mailCalls(w).at(-1)[0], "deleteToken", failOn);
     assert.equal(w.variables.staging?.POLYPHONY_STAGING_MAIL_HOST, undefined, failOn);
   }
+});
+
+test("security: given a one-off token left by a run that died before deleting it, the bootstrap deletes it first and mints a new one, never reusing it", async () => {
+  const w = world({ tokens: { [EMAIL_SETUP_TOKEN]: { id: "leftover-id" } } });
+  await runBootstrap({ ...w, log: () => {}, inputs: withHost(), rotate: [] });
+  assert.deepEqual(mailCalls(w).slice(0, 3), [["deleteToken", "leftover-id"], ["createToken", EMAIL_SETUP_TOKEN], ["withToken", `value-of-${EMAIL_SETUP_TOKEN}`]]);
+});
+
+test("given a Cloudflare failure and then a failed token delete, the bootstrap reports the first failure and says the next run deletes the token", async () => {
+  const w = world({ mail: { failOn: "routing", deleteFails: true } });
+  const lines = [];
+  await assert.rejects(runBootstrap({ ...w, log: (l) => lines.push(l), inputs: withHost(), rotate: [] }), /POST routing answered 500/);
+  assert.match(lines.join("\n"), /staging mail: couldn't delete the one-off token .*the next run deletes it/);
 });
 
 test("given a recorded host that differs from staging's host now, or --rotate staging-mail, the set-up runs again", async () => {

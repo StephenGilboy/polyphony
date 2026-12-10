@@ -97,6 +97,7 @@ export async function runStagingMail({ gh, cf, log, host, rotate = [] }) {
   if (left) await cf.deleteToken(left.id);
   const made = await cf.createToken({ name: EMAIL_SETUP_TOKEN, permissions: spec.permissions, expiresInDays: spec.expiresInDays });
   let changed = 0;
+  let failure;
   try {
     const mail = cf.withToken(made.value);
     if (!(await mail.emailRoutingEnabled())) {
@@ -110,8 +111,17 @@ export async function runStagingMail({ gh, cf, log, host, rotate = [] }) {
       await mail.addSendingSubdomain(host);
       changed++;
     }
+  } catch (e) {
+    failure = e;
+    throw e;
   } finally {
-    await cf.deleteToken(made.id);
+    try {
+      await cf.deleteToken(made.id);
+    } catch (e) {
+      // Never hide the failure that brought us here; the next run deletes a leftover token first.
+      if (failure === undefined) throw e;
+      log(`staging mail: couldn't delete the one-off token ${EMAIL_SETUP_TOKEN} (it expires within a day); the next run deletes it`);
+    }
   }
   log(`staging mail: Email Routing DNS and the Email Sending subdomain are on for staging's host (${changed} enabled now); the one-off token is deleted`);
   return { changed, record: host };

@@ -479,3 +479,9 @@ Reviewed PR 4 of 5 (infra) at 5e8b329, as `origin/claude/project-thread-dikb3o-i
 7. This predates the PR: the staging deploy token's zone-wide Email Routing Rules Write could change the apex's routing rules on the shared zone. This PR doesn't widen it, but it deserves a threat-model line.
 
 **Size:** 445 lines of code, 437 of tests and 118 of docs, against about 210 planned. D-281's bootstrap step and FU-536's pre-flight justify the difference.
+
+### Answers to round 1 (PR 4) (2026-12-10)
+- Blocking 1: both scenarios (the FU-532 production refusal and the capture-address fill) are now in `environments.test.sh`'s `scenarios=(` list; both pass.
+- Blocking 2: `mail-preflight.test.mjs` has an SPF-changed-after-bootstrap case (exit 1, "stop").
+- Non-blocking, done: the runbook says to wait one TTL before the after check, and that drift reports `POLYPHONY_STAGING_MAIL_HOST` until the bootstrap runs; `bootstrap.md` step 1 names the mail step as the one exception to "a refusal changes nothing"; a failed token delete no longer hides the first failure (it logs that the next run deletes the token, tested); the leftover-token delete is tested; the pre-flight's zone-scope check is tested; the production-routes test title says staging-only; the threat model's B21 row records the zone-wide Email Routing Rules Write as accepted under D-47.
+- Non-blocking, not done: the pre-flight reads the resolver's answer rather than the authoritative nameservers (the TTL wait covers it); the cli.mjs mask and the access-facts parts check stay covered only by the deploy suite's end-to-end masks.

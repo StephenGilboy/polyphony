@@ -66,6 +66,20 @@ test("security: given the apex's MX changed after the bootstrap, the after run f
   assert.ok(got.error.some((l) => /MX changed.*stop/.test(l)), got.error.join("\n"));
 });
 
+test("security: given the apex's SPF changed after the bootstrap, the after run fails and says to stop", async () => {
+  const { got, opts } = io();
+  await main(["--apex", APEX, "--host", HOST, "--save", "before.json"], { ...opts, resolver: resolver() });
+  const code = await main(["--apex", APEX, "--host", HOST, "--before", "before.json"], { ...opts, resolver: resolver({ txt: [["v=spf1 include:_spf.mx.cloudflare.net include:other-mail.example ~all"]] }) });
+  assert.equal(code, 1);
+  assert.ok(got.error.some((l) => /SPF changed.*stop/.test(l)), got.error.join("\n"));
+});
+
+test("given Email Routing Rules Write only at account scope, the pre-flight still names it as missing", () => {
+  const found = preflightFindings({ apex: APEX, host: HOST, records: READY, permissions: [{ name: "Email Routing Rules Write", scope: "account" }] });
+  assert.equal(found.length, 1);
+  assert.match(found[0], /lacks Email Routing Rules Write/);
+});
+
 test("given a gap, the before run writes nothing, so a later after run can't compare against a bad snapshot", async () => {
   const { got, opts } = io();
   const code = await main(["--apex", APEX, "--host", HOST, "--save", "before.json"], { ...opts, resolver: resolver({ mx: [] }) });

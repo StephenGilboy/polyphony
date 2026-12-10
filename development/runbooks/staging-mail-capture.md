@@ -50,7 +50,9 @@ The bootstrap's mail step ships in the infra PR, and the rule can only be made o
 3. Owner: from `main`, run the bootstrap (`development/runbooks/bootstrap.md`) before the next staging run. Its mail step says how many pieces it enabled on staging's host. If a staging run gets there first, its apply fails on the rule and makes nothing; run the bootstrap, then run the staging workflow again.
 4. Owner: run the pre-flight again against the kept file:
    `node development/scripts/infra/lib/mail-preflight.mjs --apex <apex> --host <staging host> --before ~/mail-apex-before.json`
+   Public DNS answers from caches, so wait one TTL (the `dig` answer's second column, in seconds) after the bootstrap before this check.
    **Any change on the apex stops the chain:** it names the change; put the records back and tell the build thread. Staging's own records are on staging's host only.
+   Until the bootstrap has run, the scheduled drift check also reports staging's variable `POLYPHONY_STAGING_MAIL_HOST` as missing: that is expected, and the bootstrap writes it.
 5. The next staging run makes the rule. After it, the scheduled drift check is clean and `mail-capture.ci-takes-once` passes in the staging live run.
 
 ### Turning it off

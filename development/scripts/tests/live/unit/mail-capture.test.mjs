@@ -77,7 +77,7 @@ test("security: given a store holding a link, the scenarios never print it", asy
   assert.ok(!s.all().includes(CI_SECRET) && !s.all().includes(CI_ID));
 });
 
-test("given production, reachability's production-routes checks the held capture Worker", async () => {
+test("given production, reachability's production-routes checks the staging-only capture Worker", async () => {
   const pr = reachability.find((x) => x.id === "reachability.production-routes");
   const real = repoComponentsFor(REPO, "production");
   const targets = pr.targets({ components: { deployed: real.components, stagingOnly: real.stagingOnly, held: real.held } });
