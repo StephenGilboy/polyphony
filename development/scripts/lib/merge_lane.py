@@ -1,0 +1,254 @@
+#!/usr/bin/env python3
+"""The pure rules behind merge-lane.sh (PLAT-0012, D-310..D-314): which
+labelled PRs the lane merges, in what order, and what it says when it won't.
+
+No IO and no clock in the rules. The command line only reads files that
+merge-lane.sh gathered with gh and git, and prints one answer:
+
+  merge_lane.py queue PRS.json DIR   one line per labelled PR: VERDICT NUMBER
+      DIR/<n>.files    the PR's changed files, one per line (git, its head)
+      DIR/<n>.subjects its commits' subjects since main, one per line
+  merge_lane.py stale TAG.json NOW   exit 0 if the lock is stale
+  merge_lane.py main-red CHECKS.json exit 0 if main's `check` failed
+  merge_lane.py refusal OUTPUT_FILE  exit 0 if review-and-merge.sh's output is
+                                     a rule refusal (block), 1 if brief (retry)
+  merge_lane.py comment KIND [DETAIL_FILE]
+
+The lane reads only structured fields (numbers, refs, labels, file names,
+dates, commit subjects for their story ids); PR titles and bodies, which
+anyone with the token can write, never decide anything but the story id.
+Python stdlib only, run as `python3 -I`.
+"""
+
+from __future__ import annotations
+
+import fnmatch
+import json
+import re
+import sys
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from pathlib import Path
+
+BASE_BRANCH = "main"
+READY, BLOCKED, OWNER = "merge-ready", "merge-blocked", "needs-owner"
+STALE_AFTER_SECONDS = 30 * 60
+# Start no merge after this, so a live run never looks stale (D-314).
+STOP_AFTER_SECONDS = 20 * 60
+STORY_TITLE = re.compile(r"^(feat|fix|refactor|docs|chore|test)\((?P<id>[A-Z]{2,5}-[0-9]{4})\): ")
+STORY_ID = re.compile(r"\(([A-Z]{2,5}-[0-9]{4})\)")
+
+# Paths whose changes Stephen merges himself (D-20, D-313), each with why.
+OWNER_PATHS = (
+    "requirements/*",  # D-20: requirements are his
+    ".github/*",  # workflows, CODEOWNERS, Dependabot: what CI runs and who reviews
+    "infra/*",  # OpenTofu: what is deployed
+    "edge/workers/*/wrangler.jsonc",  # routes and bindings, deployed on every push
+    "development/scripts/deploy/*",  # how deploys run
+    "development/scripts/bootstrap/*",  # his tokens and secrets
+    "development/scripts/repo-settings/*",  # the repo's own protections
+    "development/scripts/infra/*",  # the infra the deploy applies
+    "development/scripts/environments/*",  # which environment gets what
+    # The gate and the merge tooling: the gate can't protect its own files.
+    "development/scripts/check.sh",
+    "development/scripts/review-and-merge.sh",
+    "development/scripts/merge-lane.sh",
+    "development/scripts/lib/merge_*.py",
+    "development/scripts/changed-scope.py",
+    "development/scripts/build-merge-message.py",
+)
+
+MERGE, WAIT, DRAFT, NEEDS_OWNER = "merge", "wait", "draft", "owner"
+BASE_GONE, REBASE, BY_HAND = "base-gone", "rebase", "by-hand"
+
+
+@dataclass(frozen=True)
+class Pull:
+    number: int
+    title: str
+    created_at: str
+    draft: bool
+    base: str
+    head: str
+    labels: frozenset[str]
+
+
+def owner_paths(files: list[str]) -> list[str]:
+    """The changed files that only Stephen may merge, in order."""
+    return [f for f in files if any(fnmatch.fnmatchcase(f, p) for p in OWNER_PATHS)]
+
+
+def story_id(title: str) -> str | None:
+    m = STORY_TITLE.match(title)
+    return m.group("id") if m else None
+
+
+def carries_other_story(own: str, subjects: list[str]) -> bool:
+    """A PR moved onto main after its base squash-merged still carries the
+    base's own commits, which name another story; review-and-merge.sh would
+    refuse it in confusing terms, so the lane asks for a rebase instead."""
+    return any(i != own for s in subjects for i in STORY_ID.findall(s.split(":", 1)[0]))
+
+
+def queue(
+    pulls: list[Pull], files: dict[int, list[str]], subjects: dict[int, list[str]]
+) -> list[tuple[str, int]]:
+    """Labelled PRs, oldest first, each with its verdict. Verdicts that never
+    merge come first (a stacked PR's files include its base's); after them,
+    owner paths win over every label (D-313)."""
+    open_heads = {p.head for p in pulls}
+    labelled = sorted((p for p in pulls if READY in p.labels), key=lambda p: (p.created_at, p.number))
+    out: list[tuple[str, int]] = []
+    for p in labelled:
+        own = story_id(p.title)
+        if p.draft:
+            v = DRAFT
+        elif p.base != BASE_BRANCH:
+            v = WAIT if p.base in open_heads else BASE_GONE
+        elif own is not None and carries_other_story(own, subjects.get(p.number, [])):
+            v = REBASE
+        elif owner_paths(files.get(p.number, [])):
+            v = NEEDS_OWNER
+        elif own is None:
+            v = BY_HAND  # not a story PR: a revert, plan, backlog-only or Dependabot
+        else:
+            v = MERGE
+        out.append((v, p.number))
+    return out
+
+
+def lock_is_stale(tag: dict, now: float) -> bool:
+    """True when the lock's tag is older than STALE_AFTER_SECONDS, by its
+    tagger date or else the time the lane wrote in its message. A lock we
+    can't date is treated as live."""
+    stamps = []
+    try:
+        stamps.append(tag["tagger"]["date"])
+    except (KeyError, TypeError):
+        pass
+    m = re.search(r"since (\S+)", str(tag.get("message", "")) if isinstance(tag, dict) else "")
+    if m:
+        stamps.append(m.group(1))
+    when = None
+    for st in stamps:
+        try:
+            when = datetime.fromisoformat(str(st).replace("Z", "+00:00"))
+            break
+        except ValueError:
+            continue
+    if when is None or when.tzinfo is None:
+        return False
+    return now - when.astimezone(timezone.utc).timestamp() > STALE_AFTER_SECONDS
+
+
+def main_is_red(checks: list[dict]) -> bool:
+    """True when main's latest `check` from GitHub Actions finished and did
+    not pass. Running or missing is not red."""
+    runs = [
+        c for c in checks
+        if c.get("name") == "check" and (c.get("app") or {}).get("slug") == "github-actions"
+    ]
+    if not runs:
+        return False
+    latest = max(runs, key=lambda c: (c.get("started_at") or "", c.get("id") or 0))
+    return latest.get("status") == "completed" and latest.get("conclusion") not in ("success", "neutral", "skipped")
+
+
+def is_rule_refusal(output: str) -> bool:
+    """review-and-merge.sh exits 1 both when a rule fails and when GitHub has
+    a brief problem (a fetch, a moved head, a 405 while mergeability is
+    recomputed). Only the first blocks a PR; the rest are retried later."""
+    return "is not ready to merge:" in output
+
+
+FOOTER = "\n\n---\n_Posted by the merge lane (`development/scripts/merge-lane.sh`, PLAT-0012)._"
+
+
+def _quoted(detail: str) -> str:
+    # A fence the detail can't close: PR titles appear in refusals.
+    body = detail.strip().replace("~~~", "~ ~ ~")
+    return f"~~~text\n{body}\n~~~" if body else ""
+
+
+def comment(kind: str, detail: str = "") -> str:
+    q = _quoted(detail)
+    again = f"then remove `{BLOCKED}` and add `{READY}` again."
+    texts = {
+        "refused": f"The merge lane did not merge this PR: `review-and-merge.sh` refused it.\n\n{q}\n\nFix it, {again}",
+        "conflict": f"The merge lane did not merge this PR: it no longer merges cleanly onto `main`. Conflicting files:\n\n{q}\n\nMerge `main` into the branch and resolve them, {again}",
+        "draft": f"The merge lane does not merge a draft. Mark it ready for review, {again}",
+        "base-gone": f"The merge lane did not merge this PR: it is based on a branch that is no longer an open PR. Rebase it onto `main` and point it at `main`, {again}",
+        "rebase": f"The merge lane did not merge this PR: its base has merged, but the branch still carries the base's own commits. Rebase it onto `main`, {again}",
+        "owner": f"This PR changes paths only the Owner merges (D-20, D-313), so the merge lane will not merge it, whatever its labels:\n\n{q}\n\nIt is labelled `{OWNER}`. Stephen merges it in the GitHub UI.",
+    }
+    if kind not in texts:
+        raise ValueError(f"unknown comment kind {kind!r}")
+    return texts[kind] + FOOTER
+
+
+def _concat_json(text: str) -> list:
+    """Paged gh answers concatenated: one or more JSON values."""
+    dec = json.JSONDecoder()
+    out: list = []
+    i = 0
+    while i < len(text):
+        if text[i].isspace():
+            i += 1
+            continue
+        value, i = dec.raw_decode(text, i)
+        out.extend(value if isinstance(value, list) else [value])
+    return out
+
+
+def _pulls(path: Path) -> list[Pull]:
+    return [
+        Pull(
+            number=int(p["number"]),
+            title=str(p.get("title", "")),
+            created_at=str(p["created_at"]),
+            draft=bool(p.get("draft", False)),
+            base=str(p["base"]["ref"]),
+            head=str(p["head"]["ref"]),
+            labels=frozenset(str(l["name"]) for l in p.get("labels", [])),
+        )
+        for p in _concat_json(path.read_text())
+    ]
+
+
+def _lines(path: Path) -> list[str]:
+    return [l for l in path.read_text().splitlines() if l] if path.exists() else []
+
+
+def main(argv: list[str]) -> int:
+    cmd, args = (argv[0], argv[1:]) if argv else ("", [])
+    if cmd == "queue" and len(args) == 2:
+        pulls, d = _pulls(Path(args[0])), Path(args[1])
+        files = {p.number: _lines(d / f"{p.number}.files") for p in pulls}
+        subjects = {p.number: _lines(d / f"{p.number}.subjects") for p in pulls}
+        for verdict, number in queue(pulls, files, subjects):
+            print(verdict, number)
+        return 0
+    if cmd == "labelled" and len(args) == 1:
+        for p in _pulls(Path(args[0])):
+            if READY in p.labels:
+                print(p.number)
+        return 0
+    if cmd == "stale" and len(args) == 2:
+        return 0 if lock_is_stale(json.loads(Path(args[0]).read_text()), float(args[1])) else 1
+    if cmd == "main-red" and len(args) == 1:
+        runs = [r for page in _concat_json(Path(args[0]).read_text()) for r in page.get("check_runs", [])]
+        return 0 if main_is_red(runs) else 1
+    if cmd == "refusal" and len(args) == 1:
+        return 0 if is_rule_refusal(Path(args[0]).read_text()) else 1
+    if cmd == "owner-paths" and len(args) == 1:
+        print("\n".join(owner_paths(_lines(Path(args[0])))))
+        return 0
+    if cmd == "comment" and len(args) in (1, 2):
+        print(comment(args[0], Path(args[1]).read_text() if len(args) == 2 else ""))
+        return 0
+    print(__doc__, file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
