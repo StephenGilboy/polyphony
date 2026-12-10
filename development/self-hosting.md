@@ -73,7 +73,7 @@ Three roots under `infra/roots/` (built: INFRA-0002, INFRA-0005). Run them only 
 | `zone_id` | staging, production | `TF_VAR_zone_id` (a secret) |
 | `state_passphrase` | all three | `TF_VAR_state_passphrase`, mapped from the root's passphrase secret |
 | `access_owner_emails`, `access_alert_emails` | staging | `TF_VAR_access_owner_emails`, `TF_VAR_access_alert_emails` (secrets) |
-| `access_expiry_warning_days`, `access_disabled_tokens`, `access_secret_versions`, `access_previous_secret_expires_at`, `access_generations` | staging | `terraform.tfvars`, edited only by `access-rotate.sh` through a pull request (`development/runbooks/staging-access.md`) |
+| `access_expiry_warning_days`, `access_agent_expiry_warning_days`, `access_disabled_tokens`, `access_secret_versions`, `access_previous_secret_expires_at`, `access_generations` | staging | `terraform.tfvars`, edited only by `access-rotate.sh` through a pull request (`development/runbooks/staging-access.md`) |
 | `tonic_publish_keys` | staging, production | `TF_VAR_tonic_publish_keys`, the public half of Tonic's publish key as a JWK Set, a variable the bootstrap writes in `staging`, `production-plan` and `production` (TON-0003, D-231); empty until then. The deploy passing it is TON-0005's (FU-421) |
 
 ## Generated secrets
