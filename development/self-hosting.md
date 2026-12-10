@@ -53,7 +53,8 @@ Each deploy job's names, from `development/scripts/deploy/lib/config.mjs`:
 | `STAGING_TF_STATE_R2_READONLY_ACCESS_KEY_ID`, `STAGING_TF_STATE_R2_READONLY_SECRET_ACCESS_KEY`, `STAGING_TF_STATE_PASSPHRASE` | staging's read-only state credential and passphrase | `drift` |
 | `PRODUCTION_TF_STATE_R2_READONLY_ACCESS_KEY_ID`, `PRODUCTION_TF_STATE_R2_READONLY_SECRET_ACCESS_KEY`, `PRODUCTION_TF_STATE_PASSPHRASE` | production's read-only state credential and passphrase | `drift` |
 | `TF_VAR_access_owner_emails` | who staging's Access policy admits, a JSON list (INFRA-0005) | `staging`, `drift` |
-| `TF_VAR_access_alert_emails` | who hears of an Access token near expiry, a JSON list | `staging`, `drift` |
+| `TF_VAR_alert_emails` | who hears of every alert, a JSON list: staging's Access token expiry, and the account-wide spend and Workers error alerts (OPS-0004, D-305) | `staging`, `production-plan`, `production`, `drift` |
+| `TF_VAR_budget_alert_limit` | the month's usage-based spend, in US dollars, at which the budget alert fires (OPS-0004) | `production-plan`, `production`, `drift` |
 | `GH_SETTINGS_READ_TOKEN` | a read-only GitHub token for the settings drift check, made by you (GitHub can't mint one by API) | `drift` |
 | `POLYPHONY_OWNER_TOTP_SECRET`, `POLYPHONY_OWNER_BACKUP_CODES` | production's Owner TOTP secret and backup codes, random, shown once by the bootstrap (D-34, D-170) | `production` |
 | `POLYPHONY_SUBJECT_PEPPER` | the environment's Subject pepper: 32 random bytes made once by the bootstrap and never shown; the deploy checks your Owner SubjectId against it (D-206) | `staging`, `production` |
@@ -73,7 +74,9 @@ Three roots under `infra/roots/` (built: INFRA-0002, INFRA-0005). Run them only 
 | `account_id` | all three | `TF_VAR_account_id`, mapped from `CLOUDFLARE_ACCOUNT_ID` |
 | `zone_id` | staging, production | `TF_VAR_zone_id` (a secret) |
 | `state_passphrase` | all three | `TF_VAR_state_passphrase`, mapped from the root's passphrase secret |
-| `access_owner_emails`, `access_alert_emails` | staging | `TF_VAR_access_owner_emails`, `TF_VAR_access_alert_emails` (secrets) |
+| `access_owner_emails` | staging | `TF_VAR_access_owner_emails` (a secret) |
+| `alert_emails` | staging, shared | `TF_VAR_alert_emails` (a secret; required, at least one address) |
+| `budget_alert_limit` | shared | `TF_VAR_budget_alert_limit` (a secret) |
 | `access_expiry_warning_days`, `access_agent_expiry_warning_days`, `access_disabled_tokens`, `access_secret_versions`, `access_previous_secret_expires_at`, `access_generations` | staging | `terraform.tfvars`, edited only by `access-rotate.sh` through a pull request (`development/runbooks/staging-access.md`) |
 | `tonic_publish_keys` | staging, production | `TF_VAR_tonic_publish_keys`, the public half of Tonic's publish key as a JWK Set, a variable the bootstrap writes in `staging`, `production-plan` and `production` (TON-0003, D-231); empty until then. The deploy passing it is TON-0005's (FU-421) |
 

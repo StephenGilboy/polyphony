@@ -42,7 +42,8 @@ jobs:
           SHARED_TF_STATE_R2_READONLY_SECRET_ACCESS_KEY: ${{ secrets.SHARED_TF_STATE_R2_READONLY_SECRET_ACCESS_KEY }}
           SHARED_TF_STATE_PASSPHRASE: ${{ secrets.SHARED_TF_STATE_PASSPHRASE }}
           TF_VAR_access_owner_emails: ${{ secrets.TF_VAR_access_owner_emails }}
-          TF_VAR_access_alert_emails: ${{ secrets.TF_VAR_access_alert_emails }}
+          TF_VAR_alert_emails: ${{ secrets.TF_VAR_alert_emails }}
+          TF_VAR_budget_alert_limit: ${{ secrets.TF_VAR_budget_alert_limit }}
           GH_SETTINGS_READ_TOKEN: ${{ secrets.GH_SETTINGS_READ_TOKEN }}
           POLYPHONY_STAGING_HOST: ${{ vars.POLYPHONY_STAGING_HOST }}
           POLYPHONY_STAGING_ZONE: ${{ vars.POLYPHONY_STAGING_ZONE }}

@@ -13,6 +13,15 @@ paths:
   - infra/roots/production/observability.tf
   - infra/roots/shared/observability.tf
   - development/scripts/tests/infra/observability*
+  - development/scripts/infra/lib/static-checks.mjs
+  - development/scripts/tests/infra/unit/static-checks.test.mjs
+  - development/scripts/tests/deploy/unit/config.test.mjs
+  - infra/roots/staging/main.tf
+  - infra/roots/staging/tests/fermata.tftest.hcl
+  - infra/roots/staging/tests/tonic.tftest.hcl
+  - development/runbooks/README.md
+  - development/runbooks/bootstrap.md
+  - development/runbooks/staging-access.md
   - development/runbooks/alerts.md
   - edge/packages/logging/**
   - development/runbooks/incidents/flood-on-antiphon-or-fugue.md
@@ -46,7 +55,7 @@ paths:
   - requirements/decisions.md
   - GLOSSARY.md
 depends_on: [INFRA-0004, INFRA-0005, OPS-0006]
-decisions: [D-47, D-06, D-39, D-29, D-46, D-20]
+decisions: [D-47, D-06, D-39, D-29, D-46, D-20, D-305, D-306]
 blocked_by_oq: []
 acceptance:
   - "Given any Worker, when it is deployed, then its logs are on, invocation logs off, sampling from config, and its wrangler config is checked for that; persisted logs hold no visitor data, so Workers Logs' fixed retention breaks no D-39 promise"

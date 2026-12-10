@@ -28,9 +28,10 @@ Stephen's human steps are exactly: create the agents' GitHub account and its tok
        "repo": { "POLYPHONY_UPSTREAM_OWNER_NAMES": "...", "POLYPHONY_AGENT_LOGIN": "the agents' login" }
      },
      "secrets": {
-       "staging": { "POLYPHONY_OWNER_EMAIL": "...", "POLYPHONY_ACCESS_OWNER_IDENTITY": "...", "TF_VAR_access_owner_emails": "[\"...\"]", "TF_VAR_access_alert_emails": "[\"...\"]" },
-       "production": { "POLYPHONY_OWNER_EMAIL": "...", "POLYPHONY_ACCESS_OWNER_IDENTITY": "..." },
-       "drift": { "TF_VAR_access_owner_emails": "[\"...\"]", "TF_VAR_access_alert_emails": "[\"...\"]", "GH_SETTINGS_READ_TOKEN": "..." }
+       "staging": { "POLYPHONY_OWNER_EMAIL": "...", "POLYPHONY_ACCESS_OWNER_IDENTITY": "...", "TF_VAR_access_owner_emails": "[\"...\"]", "TF_VAR_alert_emails": "[\"...\"]" },
+       "production-plan": { "TF_VAR_alert_emails": "[\"...\"]", "TF_VAR_budget_alert_limit": "..." },
+       "production": { "POLYPHONY_OWNER_EMAIL": "...", "POLYPHONY_ACCESS_OWNER_IDENTITY": "...", "TF_VAR_alert_emails": "[\"...\"]", "TF_VAR_budget_alert_limit": "..." },
+       "drift": { "TF_VAR_access_owner_emails": "[\"...\"]", "TF_VAR_alert_emails": "[\"...\"]", "TF_VAR_budget_alert_limit": "...", "GH_SETTINGS_READ_TOKEN": "..." }
      }
    }
    ```

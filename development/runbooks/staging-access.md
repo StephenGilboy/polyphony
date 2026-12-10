@@ -43,7 +43,7 @@ The secrets live only in the encrypted staging state.
 
 ## Renewing a token (before it expires)
 
-Service tokens last 90 days (`token_duration`), the agents' 30 (`agent_token_duration`, see above). Cloudflare's expiry alert (`polyphony-accessexpiry-staging`) emails `TF_VAR_access_alert_emails` about a week ahead, and the drift check fails 30 days ahead (`access_expiry_warning_days`); a PR plan only warns.
+Service tokens last 90 days (`token_duration`), the agents' 30 (`agent_token_duration`, see above). Cloudflare's expiry alert (`polyphony-accessexpiry-staging`) emails `TF_VAR_alert_emails` about a week ahead, and the drift check fails 30 days ahead (`access_expiry_warning_days`); a PR plan only warns.
 
 `development/scripts/infra/access-rotate.sh <ci|owner|agent|canary> --renew` bumps the token's `access_generations` entry. The apply replaces the token: a new one is created (new client id, new secret, new expiry) before the old one is deleted, and `infra-apply.sh` allows that replace only because the same plan changes the generation. The renewal PR's own plan says the token is being renewed and doesn't fail on its expiry. After the apply:
 

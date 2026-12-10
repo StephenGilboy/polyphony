@@ -100,8 +100,8 @@ variable "access_owner_emails" {
   sensitive   = true
 }
 
-variable "access_alert_emails" {
-  description = "Where the service-token expiry alert goes, from an environment secret (TF_VAR_access_alert_emails)."
+variable "alert_emails" {
+  description = "Who hears of staging's alerts (the service-token expiry alert), a JSON list from an environment secret (TF_VAR_alert_emails)."
   type        = list(string)
   sensitive   = true
 }
@@ -144,7 +144,7 @@ module "access" {
   host                       = var.host
   production_host            = var.production_host
   owner_emails               = var.access_owner_emails
-  alert_emails               = var.access_alert_emails
+  alert_emails               = var.alert_emails
   secret_versions            = var.access_secret_versions
   previous_secret_expires_at = var.access_previous_secret_expires_at
   generations                = var.access_generations
