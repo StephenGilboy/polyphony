@@ -559,7 +559,17 @@ given_an_alert_in_infra_when_the_gate_runs_then_the_alerts_runbook_has_a_section
     d="$(base_tree alerts-ok)"
     mkdir -p "$d/infra/modules/watch"
     printf 'resource "x" "a" {\n  alert_type  = "billing_budget_alert"\n}\n\nresource "x" "b" {\n  alert_type = "workers_observability_real_time_issue"\n}\n' >"$d/infra/modules/watch/main.tf"
-    printf '# Alerts\n\n## Spend\n\nAlert type: `billing_budget_alert`.\n\n## Errors\n\nAlert type: `workers_observability_real_time_issue`.\n' >"$d/development/runbooks/alerts.md"
+    cat >"$d/development/runbooks/alerts.md" <<'MD'
+# Alerts
+
+## Spend
+
+Alert type: `billing_budget_alert`.
+
+## Errors
+
+Alert type: `workers_observability_real_time_issue`.
+MD
     when "the gate runs the runbook check"
     then_ "it passes"
     expect_clean "$d"
@@ -568,10 +578,18 @@ given_an_alert_in_infra_when_the_gate_runs_then_the_alerts_runbook_has_a_section
     d="$(base_tree alerts-missing)"
     mkdir -p "$d/infra/modules/watch"
     printf 'resource "x" "a" {\n  alert_type  = "billing_budget_alert"\n}\n\nresource "x" "b" {\n  alert_type = "workers_observability_real_time_issue"\n}\n' >"$d/infra/modules/watch/main.tf"
-    printf '# Alerts\n\nworkers_observability_real_time_issue is mentioned before any section.\n\n## Spend\n\nAlert type: `billing_budget_alert`.\n' >"$d/development/runbooks/alerts.md"
+    cat >"$d/development/runbooks/alerts.md" <<'MD'
+# Alerts
+
+workers_observability_real_time_issue is mentioned before any section.
+
+## Spend
+
+Alert type: `billing_budget_alert`.
+MD
     then_ "it fails at the module line naming the missing alert type, and only that one"
     expect_finding "$d" "^infra/modules/watch/main.tf:6: alerts: alert type workers_observability_real_time_issue "
-    if run_check "$d" | grep -q "billing_budget_alert"; then fail "the named alert was reported"; fi
+    if grep -q "billing_budget_alert" <<<"$(run_check "$d")"; then fail "the named alert was reported"; fi
 
     given "an alert type and no alerts page at all"
     d="$(base_tree alerts-no-page)"
