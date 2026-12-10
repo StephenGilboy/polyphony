@@ -283,7 +283,7 @@ scenario_a_dry_run_writes_nothing() {
     add_pr 6 2026-12-10T12:00:00Z main false merge-ready requirements/x.md
     lane --dry-run
     expect_rc 0
-    grep -q 'merge 3' <<<"$OUT" && grep -q 'owner 6' <<<"$OUT" || { show "$OUT"; fail "dry run did not print the queue"; }
+    if ! grep -q 'merge 3' <<<"$OUT" || ! grep -q 'owner 6' <<<"$OUT"; then show "$OUT"; fail "dry run did not print the queue"; fi
     log_lacks '^(POST|DELETE|PUT|PATCH) '
     [[ -z "$(merged_list)" ]] || fail "a dry run merged"
 }

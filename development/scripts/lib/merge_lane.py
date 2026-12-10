@@ -38,7 +38,7 @@ STOP_AFTER_SECONDS = 20 * 60
 STORY_TITLE = re.compile(r"^(feat|fix|refactor|docs|chore|test)\((?P<id>[A-Z]{2,5}-[0-9]{4})\): ")
 STORY_ID = re.compile(r"\(([A-Z]{2,5}-[0-9]{4})\)")
 
-# Paths whose changes Stephen merges himself (D-20, D-313), each with why.
+# Paths whose changes the Owner merges (D-20, D-313), each with why.
 OWNER_PATHS = (
     "requirements/*",  # D-20: requirements are his
     ".github/*",  # workflows, CODEOWNERS, Dependabot: what CI runs and who reviews
@@ -74,7 +74,7 @@ class Pull:
 
 
 def owner_paths(files: list[str]) -> list[str]:
-    """The changed files that only Stephen may merge, in order."""
+    """The changed files that only the Owner may merge, in order."""
     return [f for f in files if any(fnmatch.fnmatchcase(f, p) for p in OWNER_PATHS)]
 
 
@@ -179,7 +179,7 @@ def comment(kind: str, detail: str = "") -> str:
         "draft": f"The merge lane does not merge a draft. Mark it ready for review, {again}",
         "base-gone": f"The merge lane did not merge this PR: it is based on a branch that is no longer an open PR. Rebase it onto `main` and point it at `main`, {again}",
         "rebase": f"The merge lane did not merge this PR: its base has merged, but the branch still carries the base's own commits. Rebase it onto `main`, {again}",
-        "owner": f"This PR changes paths only the Owner merges (D-20, D-313), so the merge lane will not merge it, whatever its labels:\n\n{q}\n\nIt is labelled `{OWNER}`. Stephen merges it in the GitHub UI.",
+        "owner": f"This PR changes paths only the Owner merges (D-20, D-313), so the merge lane will not merge it, whatever its labels:\n\n{q}\n\nIt is labelled `{OWNER}`. The Owner merges it in the GitHub UI.",
     }
     if kind not in texts:
         raise ValueError(f"unknown comment kind {kind!r}")
