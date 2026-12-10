@@ -51,7 +51,7 @@ describe("security: given the store holds the most messages it may", () => {
 });
 
 describe("security: given a message older than retention", () => {
-  it("when the alarm runs, then it is deleted unread and the newer one stays", async () => {
+  it("when a newer message arrives (which sweeps it) and the alarm runs, then only the newer one stays and the alarm is armed for it", async () => {
     const now = Date.now();
     await store().put([link(1)], now - RETENTION_MS - 1);
     await store().put([link(2)], now);
