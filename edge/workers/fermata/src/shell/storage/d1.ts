@@ -15,7 +15,8 @@ export interface D1Database {
 }
 
 /** Why storage said no. storage_failed covers anything D1 refused, a trigger or CHECK included. */
-export type StoreFailure = "storage_failed" | "invalid" | "subject_mismatch" | "not_granted";
+/** already_recorded: storage refused a second end entry for a Grant (FER-0004's audit_log_one_end). */
+export type StoreFailure = "storage_failed" | "invalid" | "subject_mismatch" | "not_granted" | "already_recorded";
 
 export type Stored<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: { readonly code: StoreFailure } };
 

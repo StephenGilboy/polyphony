@@ -116,14 +116,16 @@ describe("given a Grant is granted, refreshed, revoked or expires", () => {
   it("when Fermata records each, then an Audit entry holds the event, the SubjectId, the client, the Scopes and D1's time", async () => {
     const t0 = await d1Now();
     await ok(recordGranted(db, granted(VISITOR, "grant-a", CLIENT, "public private:notes")));
-    for (const event of ["refreshed", "revoked", "expired"]) {
-      await ok(appendAudit(db, entry({ event, subjectId: VISITOR, grantId: "grant-a", client: CLIENT, scopes: "public private:notes" })));
+    // A Grant ends once (FER-0004's audit_log_one_end): revoked for one Grant, expired for another.
+    await ok(recordGranted(db, granted(VISITOR, "grant-b", CLIENT, "public private:notes")));
+    for (const [event, grantId] of [["refreshed", "grant-a"], ["revoked", "grant-a"], ["expired", "grant-b"]] as const) {
+      await ok(appendAudit(db, entry({ event, subjectId: VISITOR, grantId, client: CLIENT, scopes: "public private:notes" })));
     }
     const t1 = await d1Now();
     const audit = await rows("audit_log");
-    expect(audit.map((r) => r["event"])).toEqual(["granted", "refreshed", "revoked", "expired"]);
+    expect(audit.map((r) => [r["event"], r["grant_id"]])).toEqual([["granted", "grant-a"], ["granted", "grant-b"], ["refreshed", "grant-a"], ["revoked", "grant-a"], ["expired", "grant-b"]]);
     for (const r of audit) {
-      expect(r).toMatchObject({ subject_id: VISITOR, grant_id: "grant-a", client_id: CLIENT.id, client_name: CLIENT.name, scopes: "public private:notes" });
+      expect(r).toMatchObject({ subject_id: VISITOR, client_id: CLIENT.id, client_name: CLIENT.name, scopes: "public private:notes" });
       expect(r["at"]).toBeGreaterThanOrEqual(t0);
       expect(r["at"]).toBeLessThanOrEqual(t1);
     }
@@ -253,8 +255,8 @@ describe("Fermata's D1 migrations (D-47)", () => {
     for (const table of ["subjects", "last_used", "audit_log", "sign_in_links"] as const) expect(await rows(table)).toEqual([]);
   });
 
-  it("are the two planned files, in order", () => {
+  it("are the planned files, in order (FER-0004 adds the one-end index)", () => {
     const migrations = (env as unknown as { TEST_MIGRATIONS: { name: string }[] }).TEST_MIGRATIONS;
-    expect(migrations.map((m) => m.name)).toEqual(["0001_fermata_storage.sql", "0002_sign_in_links.sql"]);
+    expect(migrations.map((m) => m.name)).toEqual(["0001_fermata_storage.sql", "0002_sign_in_links.sql", "0003_audit_one_end.sql"]);
   });
 });

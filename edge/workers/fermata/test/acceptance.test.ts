@@ -1,6 +1,8 @@
 // FER-0001 acceptance, in the Workers runtime (the "staging" project): the
 // Worker as env.staging configures it, with synthetic test configuration.
+import { createExecutionContext } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
+import worker from "../src/index.ts";
 import { startup } from "../src/shell/startup.ts";
 import { LIFETIMES, identityOf } from "./fixtures/config.ts";
 import { envWith, fetchWith } from "./helpers.ts";
@@ -14,9 +16,11 @@ async function fermata(over: Record<string, unknown> = {}) {
 }
 
 describe("given Fermata configured", () => {
-  it("serves its first request (404 for every path until FER-0004) once its config checks out", async () => {
-    for (const path of ["/oauth/authorize", "/.well-known/oauth-authorization-server", "/"]) {
-      const r = await fetchWith(envWith(), path);
+  it("serves its routes once its config checks out, and 404 elsewhere (FER-0004 serves the OAuth routes)", async () => {
+    const env = envWith();
+    expect((await worker.fetch(new Request("https://staging.example.com/.well-known/oauth-authorization-server/oauth"), env, createExecutionContext())).status).toBe(200);
+    for (const path of ["/", "/oauthx", "/.well-known/openid-configuration"]) {
+      const r = await worker.fetch(new Request(`https://staging.example.com${path}`), env, createExecutionContext());
       expect(r.status).toBe(404);
     }
   });

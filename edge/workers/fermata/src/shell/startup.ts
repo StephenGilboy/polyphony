@@ -15,6 +15,11 @@ export type Subject = { readonly normalised: string; readonly subjectId: string;
 export type Fermata = {
   readonly environment: Served;
   readonly lifetimes: Lifetimes;
+  /** The OAuth issuer and the one resource (Cadence's MCP URL), from the deploy (FER-0004). */
+  readonly issuer: string;
+  readonly resource: string;
+  /** The configured Owner's SubjectId, for Counterpoint's Scope rules. */
+  readonly ownerSubjectId: string;
   /** The Subject an email address derives to under this environment's pepper, and its kind. */
   subjectFor(address: string): Promise<Result<Subject>>;
 };
@@ -46,6 +51,9 @@ async function start(env: Readonly<Record<string, unknown>>): Promise<Startup> {
   const fermata: Fermata = Object.freeze({
     environment: config.environment,
     lifetimes: config.lifetimes,
+    issuer: config.issuer,
+    resource: config.resource,
+    ownerSubjectId: config.ownerSubjectId,
     async subjectFor(address: string): Promise<Result<Subject>> {
       const derived = await deriveSubjectId(address, pepper);
       if (!derived.ok) return derived;

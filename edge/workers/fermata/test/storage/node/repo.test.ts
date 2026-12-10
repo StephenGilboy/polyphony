@@ -17,6 +17,7 @@ const jsonc = (await import(join(lib, "jsonc.mjs"))) as { readJsonc(text: string
 const PINNED: Record<string, string> = {
   "0001_fermata_storage.sql": "6d85def1aec1c816bc12592ebab21eff0d1c7f99330971f66ee5c044c420c3e4",
   "0002_sign_in_links.sql": "d95a89422a2a5d114383416e4dafef96e8d3363f45fea240dec3aba46b95ea38",
+  "0003_audit_one_end.sql": "b105ae28ab433c01f508bf906d2712b2cb294ae9c5d305720760e1e94510db84",
 };
 
 function files(dir: string): string[] {

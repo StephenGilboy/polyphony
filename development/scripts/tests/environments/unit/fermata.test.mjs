@@ -1,0 +1,138 @@
+// FER-0004 (D-104, D-255, FU-360, FU-401, FU-450): what the deploy fills in a
+// Worker's config, and what it refuses: the OAuth issuer, the Owner's
+// SubjectId and Fermata's lifetimes in vars, and each component's own D1 and
+// KV ids from the environment's storage outputs, never another's.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { SAMPLE_HOSTS, oauthIssuerUrl } from "../../../../../edge/packages/testkit/src/environments.ts";
+import { checkWorker, deployConfigFor, lifetimesProblem } from "../../../environments/lib/rules.mjs";
+import { planWranglerCall } from "../../../environments/lib/guard.mjs";
+
+const OWNER = "FixtureOwnerSubject".padEnd(43, "_");
+const LIFETIMES = JSON.stringify({ sign_in_link: 420, access_token: 1800, grant_visitor: 864000, grant_owner: 432000 });
+const D1 = "11111111-2222-4333-8444-555555555555";
+const KV = "0123456789abcdef0123456789abcdef";
+const STORAGE = { d1: { fermata: D1, other: "99999999-2222-4333-8444-555555555555" }, kv: { fermata: KV } };
+const routes = [
+  { pattern: "{{host}}/oauth*", zone_name: "{{zone}}" },
+  { pattern: "{{host}}/.well-known/oauth-authorization-server*", zone_name: "{{zone}}" },
+  { pattern: "{{host}}/.well-known/openid-configuration*", zone_name: "{{zone}}" },
+];
+
+function level(env, over = {}) {
+  return {
+    name: `polyphony-fermata-${env}`,
+    workers_dev: false,
+    preview_urls: false,
+    routes,
+    vars: { POLYPHONY_ENVIRONMENT: env, FERMATA_ISSUER: "{{oauth-issuer}}", FERMATA_RESOURCE: "{{mcp-url}}", OWNER_SUBJECT_ID: "{{owner-subject-id}}", FERMATA_LIFETIMES: "{{fermata-lifetimes}}" },
+    d1_databases: [{ binding: "DB", database_name: `polyphony-fermata-${env}`, database_id: `{{fermata-d1-id-${env}}}`, migrations_dir: "migrations" }],
+    kv_namespaces: [{ binding: "OAUTH_KV", id: `{{fermata-kv-id-${env}}}` }],
+    ...over,
+  };
+}
+
+function config(over = {}) {
+  return {
+    name: "polyphony-fermata-local",
+    main: "src/index.ts",
+    compatibility_date: "2026-12-01",
+    compatibility_flags: ["global_fetch_strictly_public"],
+    workers_dev: false,
+    preview_urls: false,
+    vars: { POLYPHONY_ENVIRONMENT: "local" },
+    d1_databases: [{ binding: "DB", database_name: "polyphony-fermata-local", database_id: "00000000-0000-4000-8000-00000fe40002", migrations_dir: "migrations" }],
+    kv_namespaces: [{ binding: "OAUTH_KV", id: "00000000000040008000000fe4000004" }],
+    env: { staging: level("staging"), production: level("production") },
+    ...over,
+  };
+}
+
+const facts = (over = {}) => ({ ownerSubjectId: OWNER, lifetimes: LIFETIMES, storage: STORAGE, ...over });
+
+test("given Fermata's config, the conventions accept its placeholders", () => {
+  assert.deepEqual(checkWorker("fermata", config()).findings, []);
+});
+
+test("given staging, the deploy fills the issuer from the hosts, the Owner SubjectId, the lifetimes and Fermata's own ids", () => {
+  const r = deployConfigFor("fermata", "staging", config(), SAMPLE_HOSTS, facts());
+  assert.ok(r.ok, r.reason);
+  const l = r.value.env.staging;
+  const issuer = oauthIssuerUrl("staging", SAMPLE_HOSTS);
+  assert.ok(issuer.ok);
+  assert.equal(issuer.value, "https://staging.example.com/oauth");
+  assert.deepEqual(l.vars, { POLYPHONY_ENVIRONMENT: "staging", FERMATA_ISSUER: issuer.value, FERMATA_RESOURCE: "https://staging.example.com/mcp", OWNER_SUBJECT_ID: OWNER, FERMATA_LIFETIMES: LIFETIMES });
+  assert.equal(l.d1_databases[0].database_id, D1);
+  assert.equal(l.kv_namespaces[0].id, KV);
+  assert.doesNotMatch(JSON.stringify(r.value), /\{\{/);
+});
+
+test("security: given ids missing or malformed, or no Owner or lifetimes, the deploy refuses naming what is wrong, never a value", () => {
+  const cases = [
+    [facts({ storage: { d1: {}, kv: { fermata: KV } } }), /fermata-d1-id-staging/],
+    [facts({ storage: { d1: { fermata: D1 }, kv: {} } }), /fermata-kv-id-staging/],
+    [facts({ storage: { d1: { fermata: "not-an-id" }, kv: { fermata: KV } } }), /fermata-d1-id-staging/],
+    [facts({ storage: { d1: { fermata: D1 }, kv: { fermata: "zz" } } }), /fermata-kv-id-staging/],
+    [facts({ storage: undefined }), /storage/],
+    [facts({ ownerSubjectId: undefined }), /owner-subject-id/],
+    [facts({ ownerSubjectId: "short" }), /owner-subject-id/],
+    [facts({ lifetimes: undefined }), /POLYPHONY_FERMATA_LIFETIMES/],
+    [facts({ lifetimes: "{}" }), /POLYPHONY_FERMATA_LIFETIMES/],
+  ];
+  for (const [f, why] of cases) {
+    const r = deployConfigFor("fermata", "staging", config(), SAMPLE_HOSTS, f);
+    assert.equal(r.ok, false, JSON.stringify(f));
+    assert.match(r.reason, why);
+    assert.doesNotMatch(r.reason, /0123456789abcdef|FixtureOwner/);
+  }
+});
+
+test("security: given a component naming another component's or environment's id placeholder, the conventions refuse it and the deploy never fills it", () => {
+  for (const [db, kv] of [
+    ["{{fugue-d1-id-staging}}", "{{fermata-kv-id-staging}}"],
+    ["{{fermata-d1-id-production}}", "{{fermata-kv-id-staging}}"],
+    ["{{fermata-d1-id-staging}}", "{{tonic-kv-id-staging}}"],
+  ]) {
+    const c = config({ env: { staging: level("staging", { d1_databases: [{ binding: "DB", database_name: "polyphony-fermata-staging", database_id: db, migrations_dir: "migrations" }], kv_namespaces: [{ binding: "OAUTH_KV", id: kv }] }), production: level("production") } });
+    assert.ok(checkWorker("fermata", c).findings.some((f) => f.rule === "id-placeholder"), `${db} ${kv}`);
+    assert.equal(deployConfigFor("fermata", "staging", c, SAMPLE_HOSTS, facts({ storage: { d1: { fermata: D1, fugue: D1 }, kv: { fermata: KV, tonic: KV } } })).ok, false);
+  }
+});
+
+test("given Fermata's lifetimes, the shape check wants a JSON object with exactly the four lifetimes, and leaves their values to Counterpoint", () => {
+  assert.equal(lifetimesProblem(LIFETIMES), null);
+  for (const bad of [undefined, "", "x", "[]", "{}", JSON.stringify({ ...JSON.parse(LIFETIMES), extra: 1 }), JSON.stringify({ ...JSON.parse(LIFETIMES), access_token: "1800" })]) {
+    assert.ok(lifetimesProblem(bad), String(bad));
+  }
+  // A value out of D-240's bounds still has the right shape; Fermata's startup judges it.
+  assert.equal(lifetimesProblem(JSON.stringify({ ...JSON.parse(LIFETIMES), access_token: 999999 })), null);
+});
+
+test("given the guard, d1 migrations apply and d1 execute reach remote D1, and nothing else may", () => {
+  const env = { POLYPHONY_STAGING_HOST: "staging.polyphony.example", POLYPHONY_STAGING_ZONE: "polyphony.example", POLYPHONY_PRODUCTION_HOST: "polyphony.example", POLYPHONY_PRODUCTION_ZONE: "polyphony.example" };
+  const dir = { workerDir: "/x/edge/workers/fermata" };
+  for (const argv of [
+    ["d1", "migrations", "apply", "DB", "--remote", "--env", "staging"],
+    ["d1", "execute", "DB", "--remote", "--json", "--command", "SELECT 1", "--env", "staging"],
+  ]) {
+    const r = planWranglerCall(argv, env, dir);
+    // Refused, if at all, only for the incomplete deploy config, never for the command or its flags.
+    assert.ok(r.ok || !/not allowed|needs a value|remote database/.test(r.reason), r.reason);
+  }
+  for (const argv of [
+    ["d1", "execute", "DB", "--remote", "--file", "x.sql", "--env", "staging", "--config", "other.jsonc"],
+    ["d1", "delete", "DB", "--env", "staging"],
+    ["d1", "execute", "DB", "--remote", "--command", "--env", "staging"],
+  ]) {
+    assert.equal(planWranglerCall(argv, env, dir).ok, false, argv.join(" "));
+  }
+});
+
+test("given a Motif, its id placeholders go by its storage key, without motif-", () => {
+  const motif = (env) => ({ name: `polyphony-motif-tonic-${env}`, workers_dev: false, preview_urls: false, vars: { POLYPHONY_ENVIRONMENT: env }, kv_namespaces: [{ binding: "PROFILE", id: `{{tonic-kv-id-${env}}}` }] });
+  const c = { name: "polyphony-motif-tonic-local", main: "src/index.ts", workers_dev: false, preview_urls: false, vars: { POLYPHONY_ENVIRONMENT: "local" }, kv_namespaces: [{ binding: "PROFILE", id: "00000000000040008000000000070002" }], env: { staging: motif("staging"), production: motif("production") } };
+  assert.deepEqual(checkWorker("motif-tonic", c).findings.filter((f) => f.rule === "id-placeholder"), []);
+  const r = deployConfigFor("motif-tonic", "staging", c, SAMPLE_HOSTS, facts({ storage: { d1: {}, kv: { tonic: KV } } }));
+  assert.ok(r.ok, r.reason);
+  assert.equal(r.value.env.staging.kv_namespaces[0].id, KV);
+});
