@@ -45,5 +45,6 @@ Rotate before you clean: a leaked value is replaced first, and history is never 
 - [The bootstrap](bootstrap.md): Stephen's one local command, and `--rotate` for tokens, environment secrets and the Owner's TOTP secret.
 - [Deploying](deploy.md): the pipeline, approving production, a refused promotion.
 - [Staging behind Access](staging-access.md): reading, rotating and renewing the Access service tokens, and a leaked one.
+- [The merge lane](merge-lane.md): how a PR gets in line to merge, running the lane, and a red `main`.
 
 Later stories add their own: Lockdown (FER-0009), claim key rotation (OPS-0001), secret rotation (OPS-0007), restore (OPS-0005), alerts (OPS-0004) and the Motif switch (CAD-0008). Each is linked from the incident pages that need it, marked planned until it exists.
