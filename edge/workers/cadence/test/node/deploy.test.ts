@@ -72,10 +72,11 @@ function reportedBindings(out: string): string[] {
   return [...out.matchAll(/^env\.([A-Z][A-Z0-9_]*)\b/gm)].map((m) => m[1] ?? "").sort();
 }
 
-/** The checker's view of an env's bindings: its service bindings and vars. */
+/** The checker's view of an env's bindings: its service bindings, Durable Object bindings (CAD-0006) and vars. */
 function checkedBindings(level: Record<string, unknown>): string[] {
   const services = (level.services as { binding: string }[] | undefined) ?? [];
-  return [...services.map((s) => s.binding), ...Object.keys((level.vars as object | undefined) ?? {})].sort();
+  const objects = (level.durable_objects as { bindings?: { name: string }[] } | undefined)?.bindings ?? [];
+  return [...services.map((s) => s.binding), ...objects.map((o) => o.name), ...Object.keys((level.vars as object | undefined) ?? {})].sort();
 }
 
 describe("the checker", () => {
