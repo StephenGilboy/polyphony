@@ -828,9 +828,9 @@ test("given staging's host and Email Routing on the apex, the bootstrap enables 
   assert.equal(w.variables.staging.POLYPHONY_STAGING_MAIL_HOST, STAGING_HOST);
 });
 
-test("given the one-off token's spec, it holds only Zone Settings Write and Email Sending Write on the zone, for a day", () => {
+test("given the one-off token's spec, it holds only Zone Settings Write on the zone and Email Sending Write on the account (the only scope Cloudflare offers it at), for a day", () => {
   const spec = emailSetupTokenSpec();
-  assert.deepEqual(spec.permissions, [{ name: "Zone Settings Write", scope: "zone" }, { name: "Email Sending Write", scope: "zone" }]);
+  assert.deepEqual(spec.permissions, [{ name: "Zone Settings Write", scope: "zone" }, { name: "Email Sending Write", scope: "account" }]);
   assert.equal(spec.expiresInDays, 1);
   for (const t of Object.values(tokenSpecs())) assert.ok(!t.permissions.some((p) => p.name === "Zone Settings Write" || p.name === "Email Sending Write"), "no CI token gets them (Dec 10 decision)");
 });
@@ -975,7 +975,7 @@ test("security: given only the zone-scoped twin of an account permission and a d
   const w = world({ groups, tokens: { "polyphony-deploy-staging": { id: "polyphony-deploy-staging" } }, stale: ["polyphony-deploy-staging"] });
   // withHost(): staging's mail step runs too, the run's first writer, so a pre-check after it would fail here.
   await assert.rejects(runBootstrap({ ...w, show: () => {}, log: () => {}, inputs: withHost(), rotate: [] }), (e) => {
-    assert.match(e.message, /Access: Apps and Policies Write \(account\)/);
+    assert.match(e.message, /Access: Apps and Policies Write \(account; Cloudflare offers it at zone scope\)/);
     assert.match(e.message, /Zone Read \(zone, 2 groups\)/);
     assert.match(e.message, /nothing was changed/);
     return true;
@@ -1012,7 +1012,7 @@ test("security: given Cloudflare's look-alike groups, createToken posts the acco
 test("given permission groups the account doesn't offer, the bootstrap names every one at once and writes nothing", async () => {
   const w = world({ unoffered: ["Notifications Read", "Notifications Write"], tokens: { "polyphony-deploy-staging": { id: "polyphony-deploy-staging" } }, stale: ["polyphony-deploy-staging"] });
   await assert.rejects(runBootstrap({ ...w, show: () => {}, log: () => {}, inputs, rotate: [] }), (e) => {
-    assert.match(e.message, /Notifications Read \(account\), Notifications Write \(account\)/);
+    assert.match(e.message, /Notifications Read \(account; Cloudflare offers no group by that name\), Notifications Write \(account; Cloudflare offers no group by that name\)/);
     assert.match(e.message, /nothing was changed/);
     return true;
   });
@@ -1021,17 +1021,17 @@ test("given permission groups the account doesn't offer, the bootstrap names eve
 });
 
 test("given the account's groups, missingPermissionGroups lists each permission without exactly one group at its scope, sorted and once each", () => {
-  assert.deepEqual(missingPermissionGroups([]).includes("Workers Scripts Write (account)"), true);
+  assert.deepEqual(missingPermissionGroups([]).includes("Workers Scripts Write (account; Cloudflare offers no group by that name)"), true);
   const pairs = new Map([...Object.values(tokenSpecs()), ...Object.values(tonicTokenSpecs()), emailSetupTokenSpec()].flatMap((t) => t.permissions.map((p) => [`${p.name}|${p.scope}`, p])));
   const all = [...pairs.values()].map((p, i) => ({ id: `g${i}`, name: p.name, scopes: [SCOPE[p.scope]] }));
   assert.deepEqual(missingPermissionGroups(all), []);
   const less = all.filter((g) => !["D1 Write", "Zone Settings Write"].includes(g.name));
-  assert.deepEqual(missingPermissionGroups(less), ["D1 Write (account)", "Zone Settings Write (zone)"]);
+  assert.deepEqual(missingPermissionGroups(less), ["D1 Write (account; Cloudflare offers no group by that name)", "Zone Settings Write (zone; Cloudflare offers no group by that name)"]);
   // A scope that is neither account nor zone matches no group, so the pre-check refuses it before any write.
-  assert.deepEqual(missingPermissionGroups(all, [{ permissions: [{ name: "D1 Write", scope: "user" }] }]), ["D1 Write (user)"]);
-  // A name offered only at the other scope is missing; a group carrying both scopes serves either.
+  assert.deepEqual(missingPermissionGroups(all, [{ permissions: [{ name: "D1 Write", scope: "user" }] }]), ["D1 Write (user; Cloudflare offers it at account scope)"]);
+  // A name offered only at the other scope is missing, and the problem says where it is offered; a group carrying both scopes serves either.
   const flipped = all.map((g) => (g.name === "Access: Apps and Policies Write" ? { ...g, scopes: [SCOPE.zone] } : g));
-  assert.deepEqual(missingPermissionGroups(flipped), ["Access: Apps and Policies Write (account)"]);
+  assert.deepEqual(missingPermissionGroups(flipped), ["Access: Apps and Policies Write (account; Cloudflare offers it at zone scope)"]);
   const both = all.map((g) => (g.name === "Access: Apps and Policies Write" ? { ...g, scopes: [SCOPE.zone, SCOPE.account] } : g));
   assert.deepEqual(missingPermissionGroups(both), []);
   // Two groups at one scope with one name are as bad as none: the lookup can't choose.
@@ -1069,4 +1069,17 @@ test("security: given a token holding the zone-scoped twin of an account permiss
   const right = await run("apw-account");
   assert.equal(right.changed, false);
   assert.ok(!right.sent.some(([m]) => m === "PUT"), "nothing written for a token already right");
+});
+
+test("given Cloudflare's groups as they were on Dec 11, 2026 (Email Sending Write at account scope only), the pre-flight passes, and the old zone-scoped spec is refused naming where the group is offered", () => {
+  const pairs = new Map([...Object.values(tokenSpecs()), ...Object.values(tonicTokenSpecs()), emailSetupTokenSpec()].flatMap((t) => t.permissions.map((p) => [`${p.name}|${p.scope}`, p])));
+  const groups = [...pairs.values()].map((p, i) => ({ id: `g${i}`, name: p.name, scopes: [SCOPE[p.scope]] }));
+  assert.deepEqual(groups.filter((g) => g.name === "Email Sending Write").map((g) => g.scopes), [[SCOPE.account]]);
+  assert.deepEqual(missingPermissionGroups(groups), []);
+  const old = [{ permissions: [{ name: "Zone Settings Write", scope: "zone" }, { name: "Email Sending Write", scope: "zone" }] }];
+  assert.deepEqual(missingPermissionGroups(groups, old), ["Email Sending Write (zone; Cloudflare offers it at account scope)"]);
+  // The one-off token gets one policy per scope: Zone Settings Write on the zone, Email Sending Write on the account.
+  const policies = tokenPolicies(emailSetupTokenSpec().permissions, groups, { accountId: "acct", zoneId: "zone" });
+  assert.deepEqual(policies.map((p) => Object.keys(p.resources)), [[`${SCOPE.account}.acct`], [`${SCOPE.zone}.zone`]]);
+  assert.deepEqual(policies.map((p) => p.permission_groups.length), [1, 1]);
 });
