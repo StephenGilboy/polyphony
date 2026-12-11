@@ -80,12 +80,16 @@ STUB
     given "state-probe.sh with a stub tofu whose state pull prints the passphrase"
     when "it runs with a read-only credential and a passphrase, then with a pull that fails"
     out="$(STUB_LOG="$log" INFRA_TOFU="$stub" AWS_ACCESS_KEY_ID=ro-id AWS_SECRET_ACCESS_KEY=ro-secret AWS_ENDPOINT_URL_S3=https://r2.example.test TF_VAR_state_passphrase="$pass" bash "$ROOT/development/scripts/bootstrap/lib/state-probe.sh" 2>&1)" || { show "$(cat "$log")"; fail "a readable state didn't pass"; }
-    then_ "it inits and pulls staging's root with a temporary data directory, prints nothing, and fails when the pull fails"
+    then_ "it inits and pulls staging's root with a temporary data directory it removes, prints nothing, and fails when the pull fails"
     [[ -z "$out" ]] || { show "$out"; fail "the probe printed something"; }
     grep -q "^-chdir=$ROOT/infra/roots/staging init -input=false -lockfile=readonly -reconfigure -no-color|/tmp/.*/.terraform|set|ro-id$" "$log" || { show "$(cat "$log")"; fail "init"; }
     grep -q "^-chdir=$ROOT/infra/roots/staging state pull|/tmp/.*/.terraform|set|ro-id$" "$log" || { show "$(cat "$log")"; fail "state pull"; }
     STUB_PULL_RC=1 STUB_LOG="$log" INFRA_TOFU="$stub" TF_VAR_state_passphrase="$pass" bash "$ROOT/development/scripts/bootstrap/lib/state-probe.sh" >/dev/null 2>&1 && fail "an unreadable state passed"
     [[ ! -e "$ROOT/infra/roots/staging/.terraform" ]] || fail "it wrote tofu's data into the root"
+    local dir
+    while IFS='|' read -r _ dir _; do
+        [[ ! -e "$(dirname "$dir")" ]] || fail "it left its temporary data directory behind: $(dirname "$dir")"
+    done <"$log"
 }
 
 scenarios=(

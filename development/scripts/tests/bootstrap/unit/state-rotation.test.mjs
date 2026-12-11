@@ -8,7 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
 import { FORMS, rotate } from "../../../deploy/lib/state-rotate.mjs";
-import { MODE, NEXT, READ_ONLY_TOKEN, abortStagingState, realProbe, rotateStagingState, rotationGh } from "../../../bootstrap/lib/state-rotation.mjs";
+import { ACTIVE_STATUSES, FIND_RUN_MS, MODE, NEXT, READ_ONLY_TOKEN, abortStagingState, realProbe, rotateStagingState, rotationGh } from "../../../bootstrap/lib/state-rotation.mjs";
 import { stagingStateRun } from "../../../bootstrap/lib/bootstrap.mjs";
 
 const gen = (tag) => [tag, randomBytes(9).toString("hex")].join("-");
@@ -18,8 +18,13 @@ const STAGING_BUCKET = "polyphony-tfstate-staging";
 
 class Cut extends Error {}
 
-function world({ planClean = true, workflow = "active", active = [], token = true, tofu = true, leaky = false, runAppears = true } = {}) {
-  const w = { t: Date.parse("2026-12-11T20:00:00Z"), events: [], shown: [], logs: [], runs: [], dispatched: [], answers: [], cut: null, planClean };
+// A dispatched run is listed only from the listDelay-th listing after the
+// dispatch, queued, and runs when it is first polled, as on GitHub. w.nextJob
+// forces the next run's result ({ conclusion, outcome }, or "timeout": it
+// never completes). w.staleRuns are older runs that show up in the list
+// only after the dispatch.
+function world({ planClean = true, workflow = "active", active = [], token = true, tofu = true, leaky = false, runAppears = true, listDelay = 2 } = {}) {
+  const w = { t: Date.parse("2026-12-11T20:00:00Z"), events: [], shown: [], logs: [], runs: [], dispatched: [], answers: [], cut: null, planClean, nextJob: null, staleRuns: [], listings: 0 };
   const P1 = gen("p1");
   w.P1 = P1;
   w.tokenValue = gen("ro0");
@@ -53,7 +58,7 @@ function world({ planClean = true, workflow = "active", active = [], token = tru
     const reads = (f) => FORMS[f].name === w.state.name && passes[FORMS[f].pass] === w.state.pass;
     const tofuFake = {
       reads: async (f) => reads(f),
-      plan: async (f) => (reads(f) ? (w.planClean ? "clean" : "changes") : "error"),
+      plan: async (f) => (reads(f) ? ((typeof w.planClean === "function" ? w.planClean(f) : w.planClean) ? "clean" : "changes") : "error"),
       rewrite: async (from, to) => {
         if (!reads(from) || FORMS[from].name === FORMS[to].name) return false;
         w.state = { name: FORMS[to].name, pass: passes[FORMS[to].pass] };
@@ -93,11 +98,25 @@ function world({ planClean = true, workflow = "active", active = [], token = tru
       hit(`dispatch ${file}`);
       w.dispatched.push(file);
       if (file !== "state-rotate.yml" || !runAppears) return;
-      const r = await job();
-      w.runs.push({ id: w.runs.length + 1, status: "completed", url: `https://example.test/runs/${w.runs.length + 1}`, ...r });
+      const id = 100 + w.runs.length;
+      w.runs.push({ id, status: "queued", conclusion: null, url: `https://example.test/runs/${id}`, createdAt: new Date(w.t).toISOString(), listedFrom: w.listings + listDelay, forced: w.nextJob });
+      w.nextJob = null;
+      for (const r of w.staleRuns) w.runs.push({ ...r, listedFrom: 0 });
+      w.staleRuns = [];
     },
-    recentRuns: async () => [...w.runs].reverse().map(({ id, status, conclusion, url }) => ({ id, status, conclusion, url })),
-    run: async (id) => w.runs.find((r) => r.id === id),
+    recentRuns: async () => {
+      w.listings += 1;
+      return w.runs
+        .filter((r) => r.listedFrom <= w.listings)
+        .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
+        .map(({ id, status, conclusion, url, createdAt }) => ({ id, status, conclusion, url, createdAt }));
+    },
+    run: async (id) => {
+      const r = w.runs.find((x) => x.id === id);
+      if (r.status !== "completed" && r.forced !== "timeout") Object.assign(r, { status: "completed" }, r.forced ?? (await job()));
+      else if (r.forced === "timeout") r.status = "in_progress";
+      return r;
+    },
     runOutcome: async (id) => w.runs.find((r) => r.id === id)?.outcome ?? null,
   };
   w.cf = {
@@ -226,6 +245,90 @@ test("security: given --abort, it deletes NEXT only after the job finished, and 
   assert.match(r.lines[0], /^FAILED: the state-rotate\.yml run ended failure: "failed: neither passphrase reads/);
   assert.ok(w.value("staging", NEXT), "NEXT kept");
   assert.equal(w.vars.staging[MODE], "back", "the mode stays for the next --abort");
+});
+
+test("security: given an older run that only shows up in GitHub's list after the dispatch, --abort never takes its result for its own run", async () => {
+  const w = world();
+  await cutRun(w, "setSecret staging-live TF_STATE_PASSPHRASE");
+  // The forward job ran; the state is under NEXT. Its run is old news now.
+  const forward = w.runs[0];
+  w.runs = [];
+  w.staleRuns = [{ ...forward, id: 7, createdAt: new Date(w.t - 60 * 1000).toISOString() }];
+  w.nextJob = { conclusion: "cancelled", outcome: null };
+  const r = await abortStagingState(w.ports());
+  assert.equal(r.ok, false, r.lines.join("\n"));
+  assert.match(r.lines[0], /ended cancelled/);
+  assert.ok(w.value("staging", NEXT), "NEXT, the only passphrase that reads the state, is kept");
+  assert.ok(w.readsAs(w.value("staging", NEXT)), "the state is still under NEXT");
+});
+
+const ABORT_OUTCOMES = [
+  // [name, job result, staging's copy newer than NEXT, deletes]
+  ["rewritten", { conclusion: "success", outcome: "rewritten" }, false, true],
+  ["done", { conclusion: "success", outcome: "done, already rewritten" }, false, true],
+  ["rewritten with plan changes", { conclusion: "success", outcome: "rewritten; the plan shows changes, the next deploy applies them" }, false, true],
+  ["already promoted, staging newer", { conclusion: "failure", outcome: "refused, already promoted" }, true, true],
+  ["already promoted, staging older", { conclusion: "failure", outcome: "refused, already promoted" }, false, false],
+  ["a deploy_init refusal", { conclusion: "failure", outcome: "refused, nothing changed: TF_STATE_PASSPHRASE_NEXT is not set" }, false, false],
+  ["rewritten but the run failed", { conclusion: "failure", outcome: "rewritten" }, false, false],
+  ["cancelled", { conclusion: "cancelled", outcome: null }, false, false],
+  ["success with no line", { conclusion: "success", outcome: null }, false, false],
+  ["timed out", "timeout", false, false],
+  ["not found", "not found", false, false],
+];
+for (const [name, result, stagingNewer, deletes] of ABORT_OUTCOMES) {
+  test(`security: given --abort whose job ends "${name}", it ${deletes ? "deletes NEXT, then the mode" : "deletes nothing"}`, async () => {
+    const w = world({ runAppears: result !== "not found" });
+    await cutRun(w, "dispatch state-rotate.yml");
+    const nextAt = Date.parse(w.secrets.staging[NEXT].at);
+    w.secrets.staging.TF_STATE_PASSPHRASE.at = new Date(nextAt + (stagingNewer ? 5000 : -5000)).toISOString();
+    if (result !== "not found") w.nextJob = result;
+    const r = await abortStagingState(w.ports());
+    assert.equal(r.ok, deletes, r.lines.join("\n"));
+    if (deletes) {
+      assert.equal(w.value("staging", NEXT), undefined);
+      assert.equal(w.vars.staging[MODE], undefined);
+      assert.ok(w.events.indexOf(`deleteSecret staging ${NEXT}`) < w.events.indexOf(`deleteVariable staging ${MODE}`), "NEXT goes before the mode");
+    } else {
+      assert.ok(w.value("staging", NEXT), "NEXT kept");
+      assert.equal(w.vars.staging[MODE], "back", "the mode stays for the next --abort");
+      assert.ok(!w.events.some((e) => e.startsWith("delete")), w.events.join("\n"));
+    }
+  });
+}
+
+test("security: given forward rewrites but then sees an unclean plan, its failure promotes nothing, and a resume promotes", async () => {
+  const w = world({ planClean: (form) => form === "A" });
+  const r = await rotateStagingState(w.ports());
+  assert.equal(r.ok, false);
+  assert.match(r.lines[0], /^FAILED: the state-rotate\.yml run ended failure: "failed: rewritten, but/);
+  assert.equal(w.value("staging", "TF_STATE_PASSPHRASE"), w.P1, "nothing promoted");
+  assert.equal(w.value("staging-live", "TF_STATE_PASSPHRASE"), w.P1);
+  const v = fromShown(w);
+  assert.ok(w.readsAs(v.next), "the state is at C, under the new passphrase");
+  resumeWith(w, v);
+  const jobs = () => w.dispatched.filter((f) => f === "state-rotate.yml").length;
+  const before = jobs();
+  assert.equal((await rotateStagingState(w.ports())).ok, true);
+  assert.equal(jobs(), before, "the resume promotes on its own probe, without the job");
+  settled(w, v.next);
+});
+
+test("given an --abort cut before NEXT is deleted, or between NEXT and the mode, --abort again settles and a fresh run follows", async () => {
+  for (const label of [`deleteSecret staging ${NEXT}`, `deleteVariable staging ${MODE}`]) {
+    const w = world();
+    await cutRun(w, "dispatch state-rotate.yml");
+    w.cut = (l) => l === label;
+    await assert.rejects(abortStagingState(w.ports()), Cut);
+    const r = await abortStagingState(w.ports());
+    assert.equal(r.ok, true, r.lines.join("\n"));
+    assert.equal(w.value("staging", NEXT), undefined);
+    assert.equal(w.vars.staging[MODE], undefined);
+    assert.ok(w.readsAs(w.P1), `${label}: back under the old passphrase`);
+    w.shown = [];
+    assert.equal((await rotateStagingState(w.ports())).ok, true);
+    settled(w, fromShown(w).next);
+  }
 });
 
 // -------------------------------------------------------------- acceptance
@@ -390,7 +493,11 @@ test("given a mistyped passphrase on resume, the job still finishes from GitHub'
 
 test("given the dispatched run never appears, it fails after 2 minutes and promotes nothing", async () => {
   const w = world({ runAppears: false });
+  let dispatchedAt = null;
+  const d = w.gh.dispatch;
+  w.gh.dispatch = async (f) => ((dispatchedAt ??= f === "state-rotate.yml" ? w.t : null), d(f));
   const r = await rotateStagingState(w.ports());
+  assert.ok(w.t - dispatchedAt >= FIND_RUN_MS && w.t - dispatchedAt < FIND_RUN_MS + 30 * 1000, `waited ${w.t - dispatchedAt} ms`);
   assert.equal(r.ok, false);
   assert.match(r.lines[0], /wasn't found within 2 minutes.*nothing was promoted/);
   assert.equal(w.value("staging", "TF_STATE_PASSPHRASE"), w.P1);
@@ -409,7 +516,7 @@ test("given the arguments, --rotate staging-state runs alone and --abort only wi
 
 test("security: given the local probe, only its child gets the credential and passphrase, without the bootstrap's own tokens", async () => {
   const calls = [];
-  const env = { PATH: "/usr/bin", BOOTSTRAP_CF_TOKEN: gen("cf"), AWS_PROFILE: "x", TF_ENCRYPTION: "y", HOME: "/home/x" };
+  const env = { PATH: "/usr/bin", BOOTSTRAP_CF_TOKEN: gen("cf"), CLOUDFLARE_API_TOKEN: gen("cf"), AWS_PROFILE: "x", TF_ENCRYPTION: "y", HOME: "/home/x" };
   const p = realProbe({ endpoint: "https://acct.r2.example.test", env, run: (cmd, args, opts) => (calls.push({ cmd, args, opts }), { status: 0 }), repo: "/repo" });
   const pass = gen("pass");
   assert.equal(await p.reads({ accessKeyId: "id", secretAccessKey: "sk" }, pass), true);
@@ -432,12 +539,16 @@ test("given the job's log, runOutcome reads its last state-rotate line; stagingR
     if (path.endsWith("/actions/jobs/70/logs")) return { status: 0, out: "2026-12-11T20:00:01.0Z state-rotate: state is in form A\r\n2026-12-11T20:00:09.0Z state-rotate: rewritten\r\n2026-12-11T20:00:10.0Z Post job cleanup.\n" };
     if (/workflows\/deploy\.yml\/runs\?status=queued/.test(path)) return { status: 0, out: JSON.stringify({ workflow_runs: [{ id: 1, html_url: "https://example.test/1" }] }) };
     if (/\/runs\?status=/.test(path)) return { status: 0, out: JSON.stringify({ workflow_runs: [] }) };
+    if (/workflows\/state-rotate\.yml\/runs\?event=workflow_dispatch&branch=main&/.test(path)) return { status: 0, out: JSON.stringify({ workflow_runs: [{ id: 9, status: "queued", html_url: "https://example.test/9", created_at: "2026-12-11T20:00:00Z" }] }) };
     if (path.endsWith("/dispatches")) return { status: 0, out: "" };
     throw new Error(`unexpected ${path}`);
   };
   const g = rotationGh({ repo: "o/r", run });
   assert.equal(await g.runOutcome(7), "rewritten");
   assert.deepEqual(await g.stagingRunsActive(), ["deploy.yml queued https://example.test/1"]);
+  for (const file of ["deploy.yml", "state-rotate.yml"]) for (const status of ["queued", "in_progress", "pending", "requested", "waiting"]) assert.ok(seen.some((c) => c.includes(`workflows/${file}/runs?status=${status}&`)), `${file} ${status}`);
+  assert.deepEqual(ACTIVE_STATUSES, ["queued", "in_progress", "pending", "requested", "waiting"]);
+  assert.deepEqual(await g.recentRuns("state-rotate.yml"), [{ id: 9, status: "queued", conclusion: null, url: "https://example.test/9", createdAt: "2026-12-11T20:00:00Z" }], "only main's dispatched runs, with their creation time");
   await g.dispatch("state-rotate.yml");
   assert.ok(seen.includes("api --method POST -f ref=main repos/o/r/actions/workflows/state-rotate.yml/dispatches"), seen.join("\n"));
 });
