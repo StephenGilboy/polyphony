@@ -121,17 +121,21 @@ test("security (FU-450): given a bound D1 or KV id whose real name is another co
   assert.deepEqual(ok, []);
 });
 
-test("given Fermata's manifest rows, the deploy puts the environment's Subject pepper and the Owner's email, and refuses without the email", () => {
+test("given Fermata's manifest rows, the deploy puts the environment's Subject pepper, the Owner's email and a random Sign-in link key, and refuses without the email", () => {
   const manifest = readManifest(JSON.parse(readFileSync(join(REPO, "development/scripts/deploy/secrets.json"), "utf8")));
   assert.deepEqual(manifest.workers.fermata, [
     { name: "SUBJECT_PEPPER", kind: "subject-pepper" },
     { name: "OWNER_EMAIL", kind: "owner-email" },
+    { name: "SIGN_IN_LINK_KEY", kind: "random32" },
   ]);
   const pepper = Buffer.alloc(32, 7).toString("base64url");
   const only = readManifest({ workers: { fermata: manifest.workers.fermata } });
   const r = planGenerated({ manifest: only, env: "staging", subjectPepper: pepper, ownerEmail: "owner@example.test" });
   assert.deepEqual(r.problems, []);
-  assert.deepEqual(r.put.fermata, { SUBJECT_PEPPER: pepper, OWNER_EMAIL: "owner@example.test" });
+  const { SIGN_IN_LINK_KEY: linkKey, ...rest } = r.put.fermata;
+  assert.deepEqual(rest, { SUBJECT_PEPPER: pepper, OWNER_EMAIL: "owner@example.test" });
+  assert.equal(Buffer.from(linkKey, "base64url").length, 32, "the link key is 32 random bytes");
+  assert.notEqual(linkKey, pepper);
   const missing = planGenerated({ manifest: only, env: "staging", subjectPepper: pepper });
   assert.match(missing.problems.join("\n"), /OWNER_EMAIL.*POLYPHONY_OWNER_EMAIL/);
   assert.doesNotMatch(missing.problems.join("\n"), new RegExp(pepper));

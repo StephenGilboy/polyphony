@@ -14,3 +14,10 @@ export function logOAuthError(e: OAuthErrorReport): void {
 export function logFermata(event: string): void {
   console.error(JSON.stringify({ event: slug(event) }));
 }
+
+const SETTING = /^[A-Z][A-Z0-9_]{0,63}$/;
+
+/** One line for settings Fermata can't serve without: the event and the settings' names (never their values). */
+export function logFermataSettings(event: string, settings: readonly string[]): void {
+  console.error(JSON.stringify({ event: slug(event), settings: settings.map((s) => (SETTING.test(s) ? s : "other")) }));
+}

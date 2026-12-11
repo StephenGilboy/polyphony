@@ -9,7 +9,9 @@ import { makeSubject } from "../../src/domain/subject/subject.ts";
 import {
   appendAudit,
   consumeSignInLink,
+  consumeSignInLinkFrom,
   insertSignInLink,
+  insertSignInLinkRequest,
   readAudit,
   recordGranted,
   recordLastUsed,
@@ -223,6 +225,26 @@ describe("given a Sign-in link record", () => {
   });
 });
 
+describe("security: given a Sign-in link kept with its asking browser's hash (FER-0003 PR 2, D-266)", () => {
+  const browser = "b".repeat(64);
+  const other = "c".repeat(64);
+  const link = { tokenHash: tokenHash(1), email: email("visitor"), createdAt: 2_000_000_000 };
+  it("when another browser's hash consumes it, then nothing is consumed; when the asking browser's does, it is consumed once", async () => {
+    await ok(insertSignInLinkRequest(db, link, { authQuery: "client_id=c&state=s", browserHash: browser }));
+    expect(await consumeSignInLinkFrom(db, tokenHash(1), other, 2_000_000_060)).toEqual({ ok: true, value: null });
+    expect((await rows("sign_in_links"))[0]).toMatchObject({ used_at: null });
+    expect(await consumeSignInLinkFrom(db, tokenHash(1), browser, 2_000_000_061)).toEqual({ ok: true, value: { email: email("visitor"), createdAt: 2_000_000_000 } });
+    expect((await rows("sign_in_links"))[0]).toMatchObject({ used_at: 2_000_000_061 });
+    expect(await consumeSignInLinkFrom(db, tokenHash(1), browser, 2_000_000_062)).toEqual({ ok: true, value: null });
+  });
+
+  it("when a link was stored without a request, then no browser can consume it", async () => {
+    await ok(insertSignInLink(db, link));
+    expect(await consumeSignInLinkFrom(db, tokenHash(1), browser, 2_000_000_060)).toEqual({ ok: true, value: null });
+    expect((await rows("sign_in_links"))[0]).toMatchObject({ used_at: null });
+  });
+});
+
 describe("Grant state is never stored in these tables (D-26)", () => {
   it("no table has a column for a Grant's expiry, revocation, status or liveness", async () => {
     for (const table of ["subjects", "last_used", "audit_log", "sign_in_links"]) {
@@ -252,11 +274,11 @@ describe("Fermata's D1 migrations (D-47)", () => {
     await applyD1Migrations(db, migrations);
     for (const m of migrations) for (const q of m.queries) await db.prepare(q).run();
     expect(await schema()).toEqual(before);
-    for (const table of ["subjects", "last_used", "audit_log", "sign_in_links"] as const) expect(await rows(table)).toEqual([]);
+    for (const table of ["subjects", "last_used", "audit_log", "sign_in_links", "sign_in_link_requests"] as const) expect(await rows(table)).toEqual([]);
   });
 
-  it("are the planned files, in order (FER-0004 adds the one-end index)", () => {
+  it("are the planned files, in order (FER-0004 adds the one-end index, FER-0003 the links' requests)", () => {
     const migrations = (env as unknown as { TEST_MIGRATIONS: { name: string }[] }).TEST_MIGRATIONS;
-    expect(migrations.map((m) => m.name)).toEqual(["0001_fermata_storage.sql", "0002_sign_in_links.sql", "0003_audit_one_end.sql"]);
+    expect(migrations.map((m) => m.name)).toEqual(["0001_fermata_storage.sql", "0002_sign_in_links.sql", "0003_audit_one_end.sql", "0004_sign_in_link_request.sql"]);
   });
 });
