@@ -227,9 +227,9 @@ export function rotationGh({ repo, run = ghCli }) {
     return r.out;
   };
   // An Actions log holds terminal escape sequences. gh 2.106.1 refuses to
-  // print them without this flag, and an older gh doesn't know it. The log is
-  // only searched, never printed. Null when neither works: a caller without
-  // an outcome promotes nothing on it and deletes nothing.
+  // print them without this flag, and an older gh doesn't know it. Null when
+  // neither works: forward then goes by the run's conclusion and its own
+  // probe, and --abort deletes nothing.
   const jobLog = (id) => {
     for (const flag of [["--allow-escape-sequences"], []]) {
       const r = run(["api", ...flag, `repos/${repo}/actions/jobs/${id}/logs`]);
@@ -254,12 +254,13 @@ export function rotationGh({ repo, run = ghCli }) {
     },
     recentRuns: async (file) => runs(file, "event=workflow_dispatch&branch=main").map(brief),
     run: async (id) => brief(json(`actions/runs/${id}`)),
-    // The job's last "state-rotate: <outcome>" line, from its log; null when it can't be read.
+    // The job's last "state-rotate: <outcome>" line, from its log, with no
+    // terminal controls; null when the log can't be read.
     runOutcome: async (id) => {
       let found = null;
       for (const j of json(`actions/runs/${id}/jobs`)?.jobs ?? []) {
         const m = [...(jobLog(j.id) ?? "").matchAll(/state-rotate: (.+?)\r?$/gm)];
-        if (m.length > 0) found = m[m.length - 1][1].trim();
+        if (m.length > 0) found = m[m.length - 1][1].replace(/\u001b\[[0-9;?]*[ -/]*[@-~]|\p{Cc}/gu, "").trim();
       }
       return found;
     },

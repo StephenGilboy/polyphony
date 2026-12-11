@@ -595,3 +595,8 @@ test("given a gh that refuses escape sequences unless allowed, or one that doesn
 test("given a job's log that can't be read, then runOutcome has no outcome instead of throwing, so the summary still prints", async () => {
   assert.equal(await rotationGh({ repo: "o/r", run: ghThatPrintsLogs(() => false) }).runOutcome(7), null);
 });
+
+test("security: given terminal controls in the outcome line, then runOutcome returns only its text", async () => {
+  const run = (args) => (args.at(-1).endsWith("/jobs") ? { status: 0, out: JSON.stringify({ jobs: [{ id: 70 }] }) } : { status: 0, out: "state-rotate: \u001b[2J\u001b[31mrefused\u001b[0m\u0007, nothing changed\r\n" });
+  assert.equal(await rotationGh({ repo: "o/r", run }).runOutcome(7), "refused, nothing changed");
+});
