@@ -11,6 +11,7 @@ paths:
   - .github/workflows/state-rotate.yml
   - development/scripts/deploy/state-rotate.sh
   - development/scripts/deploy/lib/state-rotate.mjs
+  - development/scripts/deploy/lib/config.mjs
   - development/scripts/tests/deploy/**
   - development/scripts/lib/workflow-policy.mjs
   - development/scripts/tests/workflow-policy/**
