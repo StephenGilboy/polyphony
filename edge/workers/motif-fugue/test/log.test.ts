@@ -45,6 +45,12 @@ describe("the Worker logs one JSON line per call", () => {
     expect((search.line["counts"] as { synced: number }).synced).toBeGreaterThan(0);
     expect(search.line["counts"]).toMatchObject({ items: 1, hits: 1 });
   });
+
+  it("names the Tool only when it is one of Fugue's: any other is unknown, never its text", async () => {
+    const unknown = await callLogged(motif, "fugue.secret_tool_name");
+    expect(unknown.line).toMatchObject({ tool: "unknown", outcome: "not_found" });
+    expect(unknown.raw).not.toContain("secret_tool_name");
+  });
 });
 
 describe("given the floor update after a fresh accept failing", () => {

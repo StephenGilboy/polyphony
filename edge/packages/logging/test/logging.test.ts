@@ -149,10 +149,12 @@ describe("security: an entry point's catch", () => {
 
 // Every field is fed every hostile value, claims Counterpoint didn't verify
 // included. Two routes take a base64url value by shape, so only they may
-// write a bare token back: a SubjectId or Grant id inside claims
-// Counterpoint verified (it checked the signature over them), and a
-// ProfileVersion, which only Tonic's SHA-256 digest makes (its brand) and
-// which no runtime check can tell from other base64url of its shape.
+// write a value back, and only one that has that field's shape: a SubjectId
+// or Grant id inside claims Counterpoint verified (it checked the signature
+// over them), and a ProfileVersion, which only Tonic's SHA-256 digest makes
+// (its brand) and which no runtime check can tell from other base64url of
+// its shape. A hostile value of any other shape must never appear, so a
+// missing shape check fails here.
 // Built in parts, so the secrets scan never takes a test value for a key.
 const TOKEN = ["Qk3mX9_pL2vR8sT1", "uW4yZ6aB0cD5eF7g", "H-iJ8kL9mN0"].join("");
 const HOSTILE = ["SECRET_" + TOKEN.toUpperCase().replace(/-/g, "_"), "192.0.2.44", "2001:db8::7", "fe80::ab", "FE80::AB:cafe", "be:ef::face", "https://staging.example.test/oauth/link?t=" + TOKEN, "someone.else@example.test", TOKEN];
@@ -164,9 +166,13 @@ function randomText(seed: number): string {
   return `${chars.join("")} ${seed}`; // a space: text, never a code word
 }
 
-type Feed = { readonly feed: (v: unknown) => Fields<ProfileVersion>; readonly mayEcho?: readonly string[] };
+// The ids.rs shapes, written out here so the test doesn't share the logger's own patterns.
+const SUBJECT_SHAPE = /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/;
+const GRANT_SHAPE = /^[A-Za-z0-9_-]{1,64}$/;
+const VERSION_SHAPE = /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/;
+type Feed = { readonly feed: (v: unknown) => Fields<ProfileVersion>; readonly mayEcho?: Readonly<Record<string, RegExp>> };
 const FIELD_FEEDS: Feed[] = [
-  { feed: (v) => ({ claims: verified({ request: v, subject: v, grant: v }) }), mayEcho: ["subject", "grant_id"] },
+  { feed: (v) => ({ claims: verified({ request: v, subject: v, grant: v }) }), mayEcho: { subject: SUBJECT_SHAPE, grant_id: GRANT_SHAPE } },
   { feed: (v) => ({ claims: claimsOf({ request: v, subject: v, grant: v }) as unknown as VerifiedClaims }) },
   { feed: (v) => ({ request_id: v as string }) },
   { feed: (v) => ({ kid: v as LoggableKid }) },
@@ -177,7 +183,7 @@ const FIELD_FEEDS: Feed[] = [
   { feed: (v) => ({ duration_ms: v as number }) },
   { feed: (v) => ({ count: v as number }) },
   { feed: (v) => ({ counts: Object.fromEntries(COUNT_NAMES.map((n) => [n, v])) as Record<(typeof COUNT_NAMES)[number], number> }) },
-  { feed: (v) => ({ profile_version: v as ProfileVersion }), mayEcho: ["profile_version"] },
+  { feed: (v) => ({ profile_version: v as ProfileVersion }), mayEcho: { profile_version: VERSION_SHAPE } },
 ];
 
 describe("security: no hostile value appears in any field", () => {
@@ -186,7 +192,7 @@ describe("security: no hostile value appears in any field", () => {
     it(`for every field and value (paths ${paths ? "allowed" : "refused"})`, () => {
       const l = logger<"ok", ProfileVersion>({ worker: "w", environment: "staging", outcomes: ["ok"] as const, names: ["echo"], paths, verified: isVerified });
       for (const v of values) {
-        for (const { feed, mayEcho = [] } of FIELD_FEEDS) {
+        for (const { feed, mayEcho = {} } of FIELD_FEEDS) {
           lines = [];
           const fields = feed(v);
           l.event("ok", fields);
@@ -194,7 +200,7 @@ describe("security: no hostile value appears in any field", () => {
           for (const { text } of lines) {
             const line = JSON.parse(text) as Record<string, unknown>;
             for (const [k, out] of Object.entries(line)) {
-              if (mayEcho.includes(k)) continue;
+              if (mayEcho[k]?.test(String(v)) === true) continue;
               expect(JSON.stringify(out), `${k} <- ${String(v)}`).not.toContain(String(v));
             }
           }
