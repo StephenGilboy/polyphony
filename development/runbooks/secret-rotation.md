@@ -22,7 +22,7 @@ development/scripts/bootstrap/bootstrap.sh --config ~/polyphony-bootstrap.json -
 
 ### What it does
 
-1. Rolls the read-only state credential (same key id, a new secret: the old value stops working at once), writes it to `staging-live` and `drift`, checks it reads only staging's state, and shows it once. Store it then.
+1. Rolls the read-only state credential (same key id, a new secret: the old value stops working at once), writes it to `staging-live` and `drift`, checks it reads only staging's state, and shows it once as three lines: `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and staging's state endpoint, `AWS_ENDPOINT_URL_S3`. Store all three then.
 2. Makes a new passphrase, writes it to `staging` as `TF_STATE_PASSPHRASE_NEXT`, and shows it once. Store it then, as staging's `TF_VAR_state_passphrase`.
 3. Runs the `state-rotate.yml` job on staging, which re-encrypts the state under the new passphrase. The job refuses, with nothing changed, unless staging's plan is clean first; its last line says what it did.
 4. Reads the state here with the new pair. Only if that works, it writes the new passphrase to `staging-live`, then `drift`, then `staging` last, and deletes `TF_STATE_PASSPHRASE_NEXT` and the mode variable.
