@@ -94,7 +94,7 @@ export function emailSignIn(deps: EmailSignInDeps = { verify: siteverifyWith((r)
 
       // From here the answer is the same whatever happens: the same page, status and cookie.
       const browser = browserTokenOf(request.headers.get("cookie")) ?? deps.random();
-      const done = page(renderCheckInbox({ ...p.shell, linkLifetime: f.lifetimes.sign_in_link }), 200, { "set-cookie": browserCookie(browser) });
+      const done = page(renderCheckInbox({ ...p.shell, linkLifetime: f.lifetimes.sign_in_link }), 200, { "set-cookie": browserCookie(browser, f.lifetimes.sign_in_link) });
       const underIpLimit = (await limiter.limit({ key: await keyedHash(p.key, `ip-group:${ipGroup(ip)}`) })).success;
       if (!underIpLimit) {
         logFermata("sign_in_ip_limited");

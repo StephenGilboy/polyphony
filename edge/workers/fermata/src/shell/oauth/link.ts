@@ -62,12 +62,12 @@ function sameHash(a: string, b: string): boolean {
 
 const html = (body: string, p: Pages, status = 200) => new Response(body, { status, headers: pageHeaders(p.config.hsts) });
 
-function endPage(view: Exclude<LinkView, "consent">, p: Pages, found: ReadLink | null, sitekey: string | null = null): Response {
+function endPage(view: Exclude<LinkView, "consent">, p: Pages, found: ReadLink | null, linkLifetime: number, sitekey: string | null = null): Response {
   // The start-again form keeps the email typed, only in the browser that asked (the used and expired pages), with Turnstile when it is configured.
   const form =
     found === null || found.request === null
       ? undefined
-      : { action: `/oauth/authorize?${found.request.authQuery}`, email: found.email, linkLifetime: 0, privacyHref: p.config.privacyHref, ...(sitekey === null ? {} : { turnstileSitekey: sitekey }) };
+      : { action: `/oauth/authorize?${found.request.authQuery}`, email: found.email, linkLifetime, privacyHref: p.config.privacyHref, ...(sitekey === null ? {} : { turnstileSitekey: sitekey }) };
   const withForm = (status: number, body: string) => new Response(body, { status, headers: pageHeaders(p.config.hsts, form !== undefined && sitekey !== null) });
   if (view === "used") return withForm(410, renderUsed(form === undefined ? p.shell : { ...p.shell, form }));
   if (view === "expired") return withForm(410, renderExpired(form === undefined ? p.shell : { ...p.shell, form }));
@@ -127,7 +127,7 @@ export async function link(request: Request, env: Readonly<Record<string, unknow
     return new Response("Cross-site requests are refused.\n", { status: 403, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
   }
   const token = linkTokenOf(url.pathname);
-  if (token === null) return endPage("start-again", p, null);
+  if (token === null) return endPage("start-again", p, null, 0);
   const tokenHash = await keyedHash(p.key, token);
   const read = await readSignInLink(db, tokenHash);
   if (!read.ok) {
@@ -148,7 +148,7 @@ export async function link(request: Request, env: Readonly<Record<string, unknow
     const sameBrowser = found.request !== null && browserHash !== null && sameHash(browserHash, found.request.browserHash);
     view = linkView({ state: state.value, sameBrowser });
   }
-  if (view !== "consent" || found === null || found.request === null || browserHash === null) return endPage(view === "consent" ? "start-again" : view, p, found, sitekeyFor(env, f));
+  if (view !== "consent" || found === null || found.request === null || browserHash === null) return endPage(view === "consent" ? "start-again" : view, p, found, f.lifetimes.sign_in_link, sitekeyFor(env, f));
   const authQuery = found.request.authQuery;
 
   if (request.method === "GET") {
@@ -165,14 +165,14 @@ export async function link(request: Request, env: Readonly<Record<string, unknow
   }
 
   const decision = decisionOf((await formOf(request)) ?? "");
-  if (decision === null) return endPage("start-again", p, null);
+  if (decision === null) return endPage("start-again", p, null, 0);
   const consumed = await consumeSignInLinkFrom(db, tokenHash, browserHash, now);
   if (!consumed.ok) {
     logFermata("link_consume_failed");
     return unavailableNow();
   }
   // Another request consumed it first.
-  if (consumed.value === null) return endPage("used", p, found, sitekeyFor(env, f));
+  if (consumed.value === null) return endPage("used", p, found, f.lifetimes.sign_in_link, sitekeyFor(env, f));
   const email = consumed.value.email;
   const decided: SignIn = { run: async () => (decision === "approve" ? { kind: "Signed", email } : { kind: "Denied" }) };
   return authorize(resumed(url.origin, authQuery), f, api, db, decided, env);

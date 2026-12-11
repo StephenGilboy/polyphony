@@ -84,7 +84,7 @@ describe("given a Turnstile pass and an email (acceptance 2, up to the mail)", (
     const r = await send(s, "Visitor@Example.test");
     expect(r.status).toBe(200);
     expect(await r.text()).toContain("Check your inbox");
-    expect(r.headers.get("set-cookie")).toMatch(new RegExp(`^${BROWSER_COOKIE}=[A-Za-z0-9_-]{43}; Secure; HttpOnly; SameSite=Lax; Path=/$`));
+    expect(r.headers.get("set-cookie")).toMatch(new RegExp(`^${BROWSER_COOKIE}=[A-Za-z0-9_-]{43}; Max-Age=420; Secure; HttpOnly; SameSite=Lax; Path=/$`));
     const links = await rows("sign_in_links");
     expect(links).toHaveLength(1);
     expect(links[0]?.["email"]).toBe(VISITOR_EMAIL);

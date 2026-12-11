@@ -39,12 +39,17 @@ async function mint(f: Fermata, clientId: string, o: { email?: string; scope?: s
 }
 
 const open = (f: Fermata, path: string, cookie?: string) => f.send(new Request(`${f.origin}${path}`, { headers: cookie === undefined ? {} : { cookie }, redirect: "manual" }));
-const decide = (f: Fermata, path: string, decision: string, o: { cookie?: string; origin?: string | null } = {}) =>
+const decide = (f: Fermata, path: string, decision: string, o: { cookie?: string; origin?: string | null; site?: string } = {}) =>
   f.send(
     new Request(`${f.origin}${path}`, {
       method: "POST",
       redirect: "manual",
-      headers: { "content-type": "application/x-www-form-urlencoded", ...(o.origin === null ? {} : { origin: o.origin ?? f.origin }), ...(o.cookie === undefined ? {} : { cookie: o.cookie }) },
+      headers: {
+        "content-type": "application/x-www-form-urlencoded",
+        ...(o.origin === null ? {} : { origin: o.origin ?? f.origin }),
+        ...(o.site === undefined ? {} : { "sec-fetch-site": o.site }),
+        ...(o.cookie === undefined ? {} : { cookie: o.cookie }),
+      },
       body: `decision=${decision}`,
     }),
   );
@@ -110,6 +115,7 @@ describe("given a link used once", () => {
     // FER-0003 PR 3: the start-again form carries Turnstile, and only its page lets Turnstile's origin in.
     expect(page).toContain(`data-sitekey="${TEST_SITEKEY}"`);
     expect(again.headers.get("content-security-policy")).toBe(TURNSTILE_CSP);
+    expect(page).toContain("for 7 minutes");
     expect(page).toContain(`action="/oauth/authorize?${l.authQuery.replace(/&/g, "&amp;")}"`);
     const elsewhere = await open(f, l.path, `${BROWSER_COOKIE}=${random32()}`);
     expect(elsewhere.status).toBe(404);
@@ -183,6 +189,39 @@ describe("security: a consent post from another origin", () => {
     const l = await mint(f, await registered(f));
     const r = await decide(f, l.path, "approve", { cookie: l.cookie, origin });
     expect(r.status).toBe(403);
+    expect(await usedAt()).toEqual([null]);
+  });
+
+  it.each([["cross-site", "cross-site"], ["same-site", "same-site"], ["no Sec-Fetch-Site either", undefined]])("with no Origin and %s, is refused and consumes nothing", async (_name, site) => {
+    const f = fermataFor();
+    const l = await mint(f, await registered(f));
+    const r = await decide(f, l.path, "approve", { cookie: l.cookie, origin: null, ...(site === undefined ? {} : { site }) });
+    expect(r.status).toBe(403);
+    expect(await usedAt()).toEqual([null]);
+  });
+
+  it("with no Origin but Sec-Fetch-Site same-origin, is accepted", async () => {
+    const f = fermataFor();
+    const l = await mint(f, await registered(f));
+    const r = await decide(f, l.path, "approve", { cookie: l.cookie, origin: null, site: "same-origin" });
+    expect(r.status).toBe(302);
+    expect((await usedAt())[0]).not.toBeNull();
+  });
+});
+
+describe("security: a consent post larger than its form", () => {
+  it("is read to 1 KiB only: anything longer decides nothing and consumes nothing", async () => {
+    const f = fermataFor();
+    const l = await mint(f, await registered(f));
+    const r = await f.send(
+      new Request(`${f.origin}${l.path}`, {
+        method: "POST",
+        redirect: "manual",
+        headers: { "content-type": "application/x-www-form-urlencoded", origin: f.origin, cookie: l.cookie },
+        body: `decision=approve&pad=${"x".repeat(1100)}`,
+      }),
+    );
+    expect(r.status).toBe(404);
     expect(await usedAt()).toEqual([null]);
   });
 });
