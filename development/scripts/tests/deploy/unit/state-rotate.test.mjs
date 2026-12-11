@@ -1,9 +1,10 @@
 // OPS-0009: the staging state rotation's pure core and its routing, against
 // an in-memory state (the real-tofu scenarios are in
-// development/scripts/tests/state-rotate/). Security scenarios first (D-35).
+// development/scripts/tests/deploy/state-rotate.test.sh). Security scenarios
+// first (D-35).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { FORMS, OUTCOME, TARGET, derivedRows, hclString, preconditions, readHcl, rewriteHcl, rotate, route } from "../../../deploy/lib/state-rotate.mjs";
+import { FORMS, OUTCOME, TARGET, derivedRows, hclString, planChanges, preconditions, readHcl, redact, rewriteHcl, rotate, route } from "../../../deploy/lib/state-rotate.mjs";
 
 // Made at run time, never a real value (gitleaks: no token-like literals).
 const CURRENT = ["current", "passphrase", "fixture", "0001"].join("-");
@@ -13,7 +14,10 @@ const passes = { current: CURRENT, next: NEXT };
 // An in-memory state in one of the four forms, read and rewritten the way
 // tofu does: a form reads only itself, and a rewrite needs the state to read
 // under `from` and the two forms' provider names to differ.
-function fakeTofu(form, { cleanUnder = new Set(["A", "C"]), failRewriteAt = -1 } = {}) {
+// Faults: noopRewrite (a rewrite that reports success but leaves the state
+// where it was), alsoReads (forms that read too, from the start or only after
+// a rewrite), planError (forms whose plan fails).
+function fakeTofu(form, { cleanUnder = new Set(["A", "C"]), failRewriteAt = -1, noopRewrite = false, alsoReads = new Set(), alsoReadsAfterRewrite = new Set(), planError = new Set() } = {}) {
   const calls = [];
   let rewrites = 0;
   const t = {
@@ -21,15 +25,16 @@ function fakeTofu(form, { cleanUnder = new Set(["A", "C"]), failRewriteAt = -1 }
     get form() {
       return form;
     },
-    reads: async (f) => (calls.push(`reads ${f}`), f === form),
+    reads: async (f) => (calls.push(`reads ${f}`), f === form || alsoReads.has(f) || (rewrites > 0 && alsoReadsAfterRewrite.has(f))),
     plan: async (f) => {
       calls.push(`plan ${f}`);
-      if (f !== form) return "error";
+      if (f !== form || planError.has(f)) return "error";
       return cleanUnder.has(f) ? "clean" : "changes";
     },
     rewrite: async (from, to) => {
       calls.push(`rewrite ${from} ${to}`);
       if (rewrites++ === failRewriteAt) return false;
+      if (noopRewrite) return true;
       if (from !== form || FORMS[from].name === FORMS[to].name) return false;
       form = to;
       return true;
@@ -225,4 +230,65 @@ test("given every outcome line, preconditions and outcomes share the one result 
   assert.equal(OUTCOME.done, "done, already rewritten");
   assert.equal(OUTCOME.rewritten, "rewritten");
   assert.equal(OUTCOME.rewrittenPlanChanges, "rewritten; the plan shows changes, the next deploy applies them");
+});
+
+// Round 1 (PR 1): the checks after classification each fail the run.
+const noRewriteAfter = (calls, i) => !calls.slice(i + 1).some((c) => c.startsWith("rewrite"));
+
+test("security: given the state reads as two forms, it fails and rewrites nothing", async () => {
+  const t = fakeTofu("A", { alsoReads: new Set(["B"]) });
+  const r = await run("forward", t);
+  assert.equal(r.line, "failed: staging's state reads as forms A and B; expected exactly one, so nothing changed");
+  assert.ok(!t.calls.some((c) => c.startsWith("rewrite") || c.startsWith("plan")));
+});
+
+test("security: given forward from the current passphrase whose plan fails, it refuses and rewrites nothing", async () => {
+  const t = fakeTofu("A", { planError: new Set(["A"]) });
+  const r = await run("forward", t);
+  assert.equal(r.line, "refused, nothing changed: staging's plan failed under the current passphrase (see above)");
+  assert.equal(r.code, 1);
+  assert.ok(!t.calls.some((c) => c.startsWith("rewrite")));
+});
+
+test("security: given a rewrite that leaves the state where it was, verification fails naming the target", async () => {
+  for (const [mode, form, target] of [["forward", "B", "C"], ["back", "D", "A"]]) {
+    const t = fakeTofu(form, { noopRewrite: true });
+    const r = await run(mode, t);
+    assert.equal(r.line, `failed: the state doesn't read as ${target} after the rewrite`, mode);
+    assert.equal(r.code, 1);
+    assert.ok(!t.calls.some((c) => c.startsWith("plan")), `${mode}: no plan after a failed verification`);
+  }
+});
+
+test("security: given the other passphrase still reads after the rewrite, verification fails naming that form", async () => {
+  for (const [mode, form, still, which] of [["forward", "A", "D", "current"], ["back", "C", "B", "next"]]) {
+    const t = fakeTofu(form, { alsoReadsAfterRewrite: new Set([still]) });
+    const r = await run(mode, t);
+    assert.equal(r.line, `failed: the ${which} passphrase still reads the state (form ${still})`, mode);
+    assert.ok(!t.calls.some((c) => c.startsWith("plan ") && c !== "plan A"), `${mode}: no plan under the target after a failed verification`);
+  }
+});
+
+test("given the state already at the target, done still verifies the target and both forms of the other passphrase", async () => {
+  for (const [mode, form, others] of [["forward", "C", ["A", "D"]], ["back", "A", ["B", "C"]]]) {
+    const t = fakeTofu(form);
+    await run(mode, t);
+    const after = t.calls.slice(4);
+    assert.deepEqual(after.slice(0, 3), [`reads ${form}`, ...others.map((f) => `reads ${f}`)], mode);
+    assert.ok(noRewriteAfter(t.calls, -1));
+  }
+});
+
+test("security: given tofu's error text echoing either passphrase, raw or as an HCL string, redact hides it", () => {
+  const odd = 'a"b\\c' + "-0123456789abcdef";
+  const text = `bad ${CURRENT} and ${NEXT} in ${rewriteHcl("A", "B", { current: CURRENT, next: odd }).hcl} and ${odd}`;
+  const out = redact(text, [[CURRENT, "<passphrase>"], [odd, "<next passphrase>"]]);
+  assert.ok(!out.includes(CURRENT) && !out.includes(odd) && !out.includes(hclString(odd).slice(1, -1)), out);
+  assert.match(out, /<next passphrase>/);
+});
+
+test("given a plan's JSON, planChanges lists only addresses and actions, never a value", () => {
+  const plan = { resource_changes: [{ address: "a.b", change: { actions: ["update"], after: { secret: "v1" } } }, { address: "c.d", change: { actions: ["no-op"] } }, { address: "e.f", change: { actions: ["delete", "create"] } }], resource_drift: [{ address: "g.h", change: { actions: ["update"], after: { x: "v2" } } }] };
+  assert.deepEqual(planChanges(plan), ["update a.b", "delete+create e.f", "drift: update g.h"]);
+  assert.deepEqual(planChanges({}), []);
 });

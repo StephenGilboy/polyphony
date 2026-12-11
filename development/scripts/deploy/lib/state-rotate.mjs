@@ -203,10 +203,30 @@ async function planOutcome(tofu, mode, log) {
 
 // ------------------------------------------------------------------ shell
 
-/** Redacts each value from text (tofu's errors are printed only redacted). */
+/**
+ * Redacts each value from text, as written and as an HCL string's body
+ * (tofu may echo the TF_ENCRYPTION text it was given). tofu's errors are
+ * printed only redacted.
+ */
 export function redact(text, values) {
   let out = text;
-  for (const [v, label] of values) if (typeof v === "string" && v.length > 0) out = out.split(v).join(label);
+  for (const [v, label] of values) {
+    if (typeof v !== "string" || v.length === 0) continue;
+    for (const form of [v, hclString(v).slice(1, -1)]) out = out.split(form).join(label);
+  }
+  return out;
+}
+
+/** A plan's changes as "<actions> <address>" lines: addresses and actions only, never a value. */
+export function planChanges(plan) {
+  const out = [];
+  for (const [kind, list] of [["", plan?.resource_changes], ["drift: ", plan?.resource_drift]]) {
+    for (const c of Array.isArray(list) ? list : []) {
+      const actions = c?.change?.actions ?? [];
+      if (actions.length === 0 || (actions.length === 1 && actions[0] === "no-op")) continue;
+      out.push(`${kind}${actions.join("+")} ${c.address}`);
+    }
+  }
   return out;
 }
 
@@ -215,12 +235,13 @@ function realTofu({ bin, dir, base, passes, workdir, say }) {
   const secrets = [[passes.current, "<passphrase>"], [passes.next, "<next passphrase>"], [base.TF_VAR_account_id, "<account id>"]];
   // init reads the state too, so each command inits under its own
   // encryption first: a form that doesn't read fails there.
-  const run = (args, { hcl, statePassphrase }, { quiet = false } = {}) => {
+  const run = (args, { hcl, statePassphrase }, { quiet = false, capture = null } = {}) => {
     const env = { ...base, TF_DATA_DIR: join(workdir, ".terraform"), TF_VAR_state_passphrase: statePassphrase };
     delete env.TF_ENCRYPTION;
     if (hcl !== null) env.TF_ENCRYPTION = hcl;
     for (const a of [["init", "-input=false", "-lockfile=readonly", "-reconfigure", "-no-color"], args]) {
-      const r = spawnSync(bin, [`-chdir=${dir}`, ...a], { env, stdio: ["ignore", "ignore", "pipe"], maxBuffer: 64 * 1024 * 1024 });
+      const keep = capture !== null && a === args;
+      const r = spawnSync(bin, [`-chdir=${dir}`, ...a], { env, stdio: ["ignore", keep ? "pipe" : "ignore", "pipe"], maxBuffer: 64 * 1024 * 1024 });
       if (r.error) {
         say(`could not run tofu: ${r.error.code ?? r.error.message}`);
         return 1;
@@ -230,14 +251,28 @@ function realTofu({ bin, dir, base, passes, workdir, say }) {
         if (!quiet && err) say(err);
         return a === args ? (r.status ?? 1) : 1;
       }
+      if (keep) capture.out = r.stdout.toString("utf8");
     }
     return 0;
   };
   return {
     // A form that doesn't read is expected while classifying: no error text.
     reads: async (form) => run(["state", "pull"], readHcl(form, passes), { quiet: true }) === 0,
+    // An unclean plan names what would change: addresses and actions only.
     plan: async (form) => {
-      const rc = run(["plan", "-input=false", "-detailed-exitcode", "-no-color"], readHcl(form, passes));
+      const file = join(workdir, "rotate.tfplan");
+      const enc = readHcl(form, passes);
+      const rc = run(["plan", "-input=false", "-detailed-exitcode", "-no-color", `-out=${file}`], enc);
+      if (rc === 2) {
+        const shown = { out: "" };
+        if (run(["show", "-json", "-no-color", file], enc, { capture: shown }) === 0) {
+          try {
+            for (const l of planChanges(JSON.parse(shown.out))) say(`  plan: ${l}`);
+          } catch {
+            say("  plan: its changes couldn't be read");
+          }
+        }
+      }
       return rc === 0 ? "clean" : rc === 2 ? "changes" : "error";
     },
     rewrite: async (from, to) => run(["apply", "-refresh-only", "-auto-approve", "-input=false", "-no-color"], rewriteHcl(from, to, passes)) === 0,
