@@ -480,6 +480,9 @@ step_edge_lint() {
     if ((${#workers[@]} > 0)); then
         node "$ROOT/development/scripts/edge/domain-imports.mjs" "$ROOT/edge" "${workers[@]}" || bad=1
     fi
+    # OPS-0004 (D-305): Workers log only through @polyphony/logging; no
+    # Worker source names console (Cadence and Fermata exempt until PR 4).
+    node "$ROOT/development/scripts/edge/console-check.mjs" "$ROOT/edge" || bad=1
     return "$bad"
 }
 

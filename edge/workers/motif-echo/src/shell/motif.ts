@@ -17,15 +17,19 @@ import {
   type ParsedManifest,
   type ToolManifest,
   type ToolResult,
+  type VerifiedClaims,
   type VerifyingKeys,
   authorizeCall,
   createVerifyingKeys,
+  isVerifiedClaims,
   parseManifest,
   verifyClaims,
 } from "@polyphony/counterpoint";
+import { logger } from "@polyphony/logging";
 import {
   type CallAnswer,
   INVALID,
+  type Outcome,
   type ParsedArgs,
   callShapeOk,
   authorizationRefusal,
@@ -35,6 +39,8 @@ import {
   toolAnswer,
 } from "../domain/call.ts";
 import { parseIssuer, parseKeyConfig, serves } from "../domain/config.ts";
+
+const OUTCOMES: readonly Outcome[] = ["ok", "invalid_arguments", "not_found", "refused", "unavailable", "internal"];
 
 /** What a Motif reads from its environment. The issuer and keys are deploy config (D-104), never committed. */
 export interface Env {
@@ -84,7 +90,7 @@ export function manifestJson<A>(domain: MotifDomain<A>): string {
   return JSON.stringify(domain.manifest(CONTRACT_VERSION));
 }
 
-type Who = { request_id: string | null; subject: string | null; grant_id: string | null };
+type Who = { claims: VerifiedClaims | null };
 
 async function answer<A>(domain: MotifDomain<A>, env: Env, signed: unknown, tool: unknown, argsJson: unknown, now: number, who: Who): Promise<CallAnswer> {
   if (!callShapeOk(signed, tool, argsJson)) return INVALID;
@@ -95,9 +101,7 @@ async function answer<A>(domain: MotifDomain<A>, env: Env, signed: unknown, tool
   if (!config.ok) return refusedFor(config.reason);
   const verified = await verifyClaims(s, config.keys, domain.motif, now);
   if (!verified.ok) return claimsRefusal(verified.error);
-  who.request_id = verified.value.claims.request;
-  who.subject = verified.value.claims.subject;
-  who.grant_id = verified.value.claims.grant;
+  who.claims = verified.value;
   const allowed = authorizeCall(config.manifest, t, verified.value);
   if (!allowed.ok) return authorizationRefusal(allowed.error);
   const args = domain.parseArgs(t, argsJson as string);
@@ -107,29 +111,34 @@ async function answer<A>(domain: MotifDomain<A>, env: Env, signed: unknown, tool
 
 /**
  * Answers one call with a ToolResult as JSON text, and logs exactly one JSON
- * line: request_id, subject, grant_id, motif, tool, outcome, reason, kid
- * and duration_ms. Never the claims, the arguments or a key.
+ * line through the shared logger (OPS-0004): request_id, worker,
+ * environment, outcome, subject, grant_id, motif, tool, reason, kid and
+ * duration_ms. Never the claims, the arguments or a key. An exception is
+ * a refusal to the caller and an "error" line with only its class.
  */
 export async function handleCall<A>(domain: MotifDomain<A>, env: Env, signed: unknown, tool: unknown, argsJson: unknown): Promise<string> {
   const started = Date.now();
   const now = Math.floor(started / 1000);
-  const who: Who = { request_id: null, subject: null, grant_id: null };
+  const manifest = domain.manifest(CONTRACT_VERSION);
+  const log = logger({ worker: `motif-${domain.motif}`, environment: env.POLYPHONY_ENVIRONMENT, outcomes: OUTCOMES, names: [domain.motif, ...manifest.tools.map((t) => t.name)], verified: isVerifiedClaims });
+  const who: Who = { claims: null };
   let a: CallAnswer;
+  let thrown: { readonly e: unknown } | undefined;
   try {
     a = await answer(domain, env, signed, tool, argsJson, now, who);
-  } catch {
+  } catch (e) {
     a = refusedFor("exception");
+    thrown = { e };
   }
-  console.log(
-    JSON.stringify({
-      ...who,
-      motif: domain.motif,
-      tool: isListedTool(domain.manifest(CONTRACT_VERSION), tool) ? tool : null,
-      outcome: a.outcome,
-      reason: a.reason,
-      kid: a.kid,
-      duration_ms: Date.now() - started,
-    }),
-  );
+  const fields = {
+    claims: who.claims,
+    motif: domain.motif,
+    tool: isListedTool(manifest, tool) ? tool : "unknown",
+    reason: a.reason,
+    kid: a.kid,
+    duration_ms: Date.now() - started,
+  };
+  if (thrown === undefined) log.event(a.outcome, fields);
+  else log.error(thrown.e, fields);
   return JSON.stringify(a.result);
 }

@@ -26,9 +26,13 @@ export interface MailEnv {
   readonly CAPTURE_STORE: CaptureStoreNamespace;
 }
 
-const reject = (mail: IncomingMail, reason: Refusal): void => mail.setReject(`mail-capture: ${reason}`);
+const reject = (mail: IncomingMail, reason: Refusal): Refusal => {
+  mail.setReject(`mail-capture: ${reason}`);
+  return reason;
+};
 
-export async function receiveMail(mail: IncomingMail, env: MailEnv, now: () => number = Date.now): Promise<void> {
+/** Keeps a message's staging links, or refuses it with a fixed word (returned for the log; null when stored). */
+export async function receiveMail(mail: IncomingMail, env: MailEnv, now: () => number = Date.now): Promise<Refusal | null> {
   const cfg = captureConfig(env as unknown as Record<string, unknown>);
   if (!cfg.ok) throw new Error(`mail-capture is not configured: ${cfg.reason}`);
   const config = cfg.config;
@@ -48,4 +52,5 @@ export async function receiveMail(mail: IncomingMail, env: MailEnv, now: () => n
   const links = linksIn(text ?? "", config.host);
   if (links.length === 0) return reject(mail, "no_link");
   if ((await captureStore(env.CAPTURE_STORE).put(links, now())) === "full") return reject(mail, "full");
+  return null;
 }
