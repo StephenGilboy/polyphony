@@ -1,7 +1,6 @@
 // The shared logger (OPS-0004, D-305): every field holds only its kind, so
 // no visitor value has a field to land in.
 import type { LoggableKid, VerifiedClaims } from "@polyphony/counterpoint";
-import type { ProfileVersion } from "@polyphony/tonic";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { COUNT_NAMES, type Fields, logger } from "../src/index.ts";
 
@@ -16,6 +15,10 @@ afterEach(() => {
   console.log = original.log;
   console.error = original.error;
 });
+
+// Stands in for Tonic's ProfileVersion brand (the logger takes the Worker's own).
+declare const versionBrand: unique symbol;
+type ProfileVersion = string & { readonly [versionBrand]: true };
 
 const SUBJECT = "A".repeat(42) + "E";
 const REQUEST = "123e4567-e89b-42d3-a456-426614174000";
@@ -161,7 +164,7 @@ function randomText(seed: number): string {
   return `${chars.join("")} ${seed}`; // a space: text, never a code word
 }
 
-type Feed = { readonly feed: (v: unknown) => Fields; readonly mayEcho?: readonly string[] };
+type Feed = { readonly feed: (v: unknown) => Fields<ProfileVersion>; readonly mayEcho?: readonly string[] };
 const FIELD_FEEDS: Feed[] = [
   { feed: (v) => ({ claims: verified({ request: v, subject: v, grant: v }) }), mayEcho: ["subject", "grant_id"] },
   { feed: (v) => ({ claims: claimsOf({ request: v, subject: v, grant: v }) as unknown as VerifiedClaims }) },
@@ -181,7 +184,7 @@ describe("security: no hostile value appears in any field", () => {
   const values = [...HOSTILE, ...Array.from({ length: 200 }, (_, i) => randomText(i + 1))];
   for (const paths of [false, true]) {
     it(`for every field and value (paths ${paths ? "allowed" : "refused"})`, () => {
-      const l = logger({ worker: "w", environment: "staging", outcomes: ["ok"] as const, names: ["echo"], paths, verified: isVerified });
+      const l = logger<"ok", ProfileVersion>({ worker: "w", environment: "staging", outcomes: ["ok"] as const, names: ["echo"], paths, verified: isVerified });
       for (const v of values) {
         for (const { feed, mayEcho = [] } of FIELD_FEEDS) {
           lines = [];

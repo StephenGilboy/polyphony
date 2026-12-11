@@ -6,11 +6,11 @@
 // lists, reasons are code words, numbers are integers. The id kinds are
 // nominal: VerifiedClaims only verifyClaims makes (and the spec's `verified`
 // check refuses any other object at runtime), LoggableKid only Counterpoint's
-// loggableKid, ProfileVersion only Tonic's digest. A value that fails its
+// loggableKid, and profile_version only the Worker's own version brand (V:
+// Tonic's ProfileVersion, made from its digest). A value that fails its
 // kind is written as "invalid"; a key the type doesn't know doesn't compile
 // and, at runtime, is dropped and counted (`dropped`).
 import type { LoggableKid, VerifiedClaims } from "@polyphony/counterpoint";
-import type { ProfileVersion } from "@polyphony/tonic";
 
 export const ENVIRONMENTS = ["local", "staging", "production"] as const;
 export const COUNT_NAMES = ["items", "hits", "appended", "synced"] as const;
@@ -19,7 +19,12 @@ export type CountName = (typeof COUNT_NAMES)[number];
 /** Error classes the platform throws; any other is written as "other". The message is never written. */
 export const ERROR_CLASSES = ["Error", "TypeError", "RangeError", "SyntaxError", "ReferenceError", "EvalError", "URIError", "AggregateError", "DOMException"] as const;
 
-export type Fields = {
+/**
+ * A line's fields. V is the Worker's Profile version brand (Tonic passes its
+ * ProfileVersion); with the default, never, no Worker but Tonic can write
+ * `profile_version` at all.
+ */
+export type Fields<V extends string = never> = {
   /** Verified claims: writes request_id, subject and grant_id (null: all three null). */
   readonly claims?: VerifiedClaims | null;
   /** The platform's request id (crypto.randomUUID), when there are no claims. */
@@ -36,7 +41,7 @@ export type Fields = {
   readonly count?: number;
   readonly counts?: Readonly<Record<CountName, number>>;
   /** A signed Profile version: its SHA-256, base64url. */
-  readonly profile_version?: ProfileVersion | null;
+  readonly profile_version?: V | null;
 };
 
 export type LoggerSpec<O extends string> = {
@@ -56,12 +61,12 @@ export type LoggerSpec<O extends string> = {
   readonly verified?: (v: unknown) => boolean;
 };
 
-export type Logger<O extends string> = {
-  event(outcome: O, fields?: Fields): void;
+export type Logger<O extends string, V extends string = never> = {
+  event(outcome: O, fields?: Fields<V>): void;
   /** Like event, but through console.error, for a line Workers Issues should group (a Worker that can't serve). */
-  problem(outcome: O, fields?: Fields): void;
+  problem(outcome: O, fields?: Fields<V>): void;
   /** For an entry point's catch: outcome "error" and only the error's class, through console.error. */
-  error(e: unknown, fields?: Fields): void;
+  error(e: unknown, fields?: Fields<V>): void;
 };
 
 const INVALID = "invalid";
@@ -110,7 +115,7 @@ function errorClass(e: unknown): string {
   return (ERROR_CLASSES as readonly string[]).includes(name ?? "") ? (name as string) : "other";
 }
 
-export function logger<O extends string>(spec: LoggerSpec<O>): Logger<O> {
+export function logger<O extends string, V extends string = never>(spec: LoggerSpec<O>): Logger<O, V> {
   const environment = listed(spec.environment, ENVIRONMENTS);
   const names = spec.names ?? [];
   const paths = spec.paths === true;
@@ -118,7 +123,7 @@ export function logger<O extends string>(spec: LoggerSpec<O>): Logger<O> {
   const tools = [...names, "unknown"];
   const outcomes: readonly string[] = [...spec.outcomes, "error"];
 
-  function line(outcome: unknown, fields: Fields | undefined, extra: Record<string, unknown>): string {
+  function line(outcome: unknown, fields: Fields<V> | undefined, extra: Record<string, unknown>): string {
     const f = (fields ?? {}) as Record<string, unknown>;
     const out: Record<string, unknown> = { request_id: null, worker: spec.worker, environment, outcome: listed(outcome, outcomes) };
     if ("request_id" in f) out["request_id"] = str(f["request_id"], UUID);

@@ -155,7 +155,7 @@ export async function handleCall(env: Env, signed: unknown, tool: unknown, argsJ
   const started = Date.now();
   const now = Math.floor(started / 1000);
   const manifest = tonicManifest(CONTRACT_VERSION);
-  const log = logger({ worker: "motif-tonic", environment: env.POLYPHONY_ENVIRONMENT, outcomes: OUTCOMES, names: [MOTIF, ...manifest.tools.map((t) => t.name)], paths: true, verified: isVerifiedClaims });
+  const log = logger<Outcome, ProfileVersion>({ worker: "motif-tonic", environment: env.POLYPHONY_ENVIRONMENT, outcomes: OUTCOMES, names: [MOTIF, ...manifest.tools.map((t) => t.name)], paths: true, verified: isVerifiedClaims });
   const who: Who = { claims: null, profile_version: null };
   let a: CallAnswer;
   let thrown: { readonly e: unknown } | undefined;

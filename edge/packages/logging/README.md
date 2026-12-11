@@ -14,7 +14,7 @@ Every field has one narrow kind, so a visitor's email, a token, a link, Message 
 | `kid` | Counterpoint's `LoggableKid` (a key id's shape, `[a-z0-9-]{1,32}`) |
 | `status` | 100 to 599 |
 | `duration_ms`, `count`, `counts.*` | non-negative integers |
-| `profile_version` | Tonic's `ProfileVersion` (a SHA-256 in base64url) |
+| `profile_version` | the Worker's version brand, the logger's type parameter `V` (Tonic's `ProfileVersion`, a SHA-256 in base64url); no other Worker can write it |
 
 A value that fails its kind is written as `"invalid"`. A key the type doesn't know doesn't compile, and at runtime is dropped and counted (`dropped`). `problem` is `event` through `console.error`, for a line Workers Issues should group (a Worker that can't serve). `error(e)` writes through `console.error` (so Workers Issues groups it) with only the error's class from a fixed list, never its message.
 
