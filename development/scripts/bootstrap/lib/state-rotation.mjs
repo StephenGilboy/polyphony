@@ -78,21 +78,22 @@ export async function stagingFencing({ s3, creds }) {
 }
 
 /**
- * The run a dispatch made: not listed before it, created at or after it
- * (less the clock slack), the earliest such. Never an older run that only
+ * The runs a dispatch may have made, earliest first: not listed before it,
+ * created at or after it (less the clock slack). Never an older run that only
  * shows up in a later listing: an --abort that took an old forward run's
- * "rewritten" would delete NEXT while the state is under it.
+ * "rewritten" would delete NEXT while the state is under it. More than one
+ * means another dispatch raced this one, and runJob says so.
  */
-export function dispatchedRun(runs, before, dispatchedAt) {
+export function dispatchedRuns(runs, before, dispatchedAt) {
   const ours = runs.filter((r) => !before.has(r.id) && Date.parse(r.createdAt) >= dispatchedAt - CLOCK_SLACK_MS);
-  ours.sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
-  return ours[0] ?? null;
+  return ours.sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
 }
 
 /**
  * Sets the mode, dispatches the workflow and waits for its run:
- * { found, conclusion, outcome, url }. A run not found within FIND_RUN_MS,
- * or not finished within RUN_TIMEOUT_MS, is reported as such.
+ * { found, conclusion, outcome, url, ambiguous }. A run not found within
+ * FIND_RUN_MS, not finished within RUN_TIMEOUT_MS, or not the only run
+ * started after the dispatch, is reported as such, with no conclusion.
  */
 export async function runJob({ gh, mode, now, sleep, log }) {
   await gh.setVariable("staging", MODE, mode);
@@ -101,7 +102,7 @@ export async function runJob({ gh, mode, now, sleep, log }) {
   await gh.dispatch(WORKFLOW);
   let run = null;
   while (run === null) {
-    run = dispatchedRun(await gh.recentRuns(WORKFLOW), before, start);
+    run = dispatchedRuns(await gh.recentRuns(WORKFLOW), before, start)[0] ?? null;
     if (run !== null) break;
     if (now() - start > FIND_RUN_MS) return { found: false, conclusion: null, outcome: null, url: null };
     await sleep(POLL_MS);
@@ -112,10 +113,11 @@ export async function runJob({ gh, mode, now, sleep, log }) {
     await sleep(POLL_MS);
     run = await gh.run(run.id);
   }
+  if (dispatchedRuns(await gh.recentRuns(WORKFLOW), before, start).length > 1) return { found: true, ambiguous: true, conclusion: null, outcome: null, url: run.url };
   return { found: true, conclusion: run.conclusion, outcome: await gh.runOutcome(run.id), url: run.url };
 }
 
-const jobSays = (job) => (!job.found ? `the ${WORKFLOW} run wasn't found within 2 minutes of the dispatch` : job.conclusion === null ? `the ${WORKFLOW} run didn't finish within 45 minutes (${job.url})` : `the ${WORKFLOW} run ended ${job.conclusion}${job.outcome ? `: "${job.outcome}"` : ""} (${job.url})`);
+const jobSays = (job) => (!job.found ? `the ${WORKFLOW} run wasn't found within 2 minutes of the dispatch` : job.ambiguous ? `more than one ${WORKFLOW} run started after the dispatch, so which is this one's can't be told (${job.url})` : job.conclusion === null ? `the ${WORKFLOW} run didn't finish within 45 minutes (${job.url})` : `the ${WORKFLOW} run ended ${job.conclusion}${job.outcome ? `: "${job.outcome}"` : ""} (${job.url})`);
 
 /**
  * The forward rotation. Returns { ok, lines }: the summary. Throws, with
