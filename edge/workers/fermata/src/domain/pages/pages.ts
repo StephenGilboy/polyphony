@@ -5,6 +5,7 @@
 // native and labelled (D-123): an error shows a summary that takes focus
 // and names the field, and nothing typed is lost.
 import { html, oauthPath, safeHref } from "./escape.ts";
+import { TURNSTILE_ACTION, TURNSTILE_FIELD } from "../sign_in/turnstile.ts";
 
 export interface AssetRef {
   readonly href: string;
@@ -33,7 +34,9 @@ export interface SignInForm {
   /** The Sign-in link's lifetime, in seconds (D-240). */
   readonly linkLifetime: number;
   readonly privacyHref: string;
-  readonly error?: "email-missing" | "email-invalid";
+  readonly error?: "email-missing" | "email-invalid" | "check-failed";
+  /** Turnstile's sitekey (FER-0003 PR 3): the form shows the widget, and its page sends TURNSTILE_CSP. */
+  readonly turnstileSitekey?: string;
 }
 
 export interface SignInPage extends Shell {
@@ -71,27 +74,42 @@ export function lifetimeInWords(seconds: number): string {
   return [h > 0 ? part(h, "hour") : "", m > 0 ? part(m, "minute") : ""].filter((p) => p !== "").join(" ");
 }
 
-const ERROR_TEXT = { "email-missing": "Enter your email address", "email-invalid": "Enter an email address like name@example.com" } as const;
+const ERROR_TEXT = {
+  "email-missing": "Enter your email address",
+  "email-invalid": "Enter an email address like name@example.com",
+  "check-failed": "Confirm you're a person, then send the form again",
+} as const;
+
+/** Turnstile's script: Cloudflare serves it unversioned, so it can't carry SRI (D-87's one exception, on sign-in forms only). */
+export const TURNSTILE_SCRIPT = "https://challenges.cloudflare.com/turnstile/v0/api.js";
+
+function widget(sitekey: string | undefined): string {
+  if (sitekey === undefined) return "";
+  return `<div class="cf-turnstile" data-sitekey="${html(sitekey)}" data-action="${TURNSTILE_ACTION}" data-response-field-name="${TURNSTILE_FIELD}"></div>
+<script src="${TURNSTILE_SCRIPT}" async defer></script>
+`;
+}
 
 function signInForm(f: SignInForm): string {
   const action = oauthPath(f.action) ?? "/oauth/authorize";
   const privacy = safeHref(f.privacyHref);
   const error = f.error === undefined ? "" : ERROR_TEXT[f.error];
+  const emailError = f.error === "email-missing" || f.error === "email-invalid";
   const summary =
     f.error === undefined
       ? ""
       : `<div class="error-summary" tabindex="-1" autofocus aria-labelledby="error-summary-title">
 <h2 id="error-summary-title">There is a problem</h2>
-<ul><li><a href="#email">${html(error)}</a></li></ul>
+<ul><li><a href="#${f.error === "check-failed" ? "send" : "email"}">${html(error)}</a></li></ul>
 </div>
 `;
   return `${summary}<form method="post" action="${html(action)}" novalidate>
 <div class="field">
 <label for="email">Email address</label>
 <p class="hint" id="email-hint" data-hint>We send a Sign-in link to this address. It works once, in this browser, for ${html(lifetimeInWords(f.linkLifetime))}.</p>
-${f.error === undefined ? "" : `<p class="error" id="email-error" data-error>${html(error)}</p>\n`}<input id="email" name="email" type="email" autocomplete="email" spellcheck="false" value="${html(f.email)}" aria-describedby="email-hint${f.error === undefined ? "" : " email-error"}"${f.error === undefined ? "" : ' aria-invalid="true"'}>
+${emailError ? `<p class="error" id="email-error" data-error>${html(error)}</p>\n` : ""}<input id="email" name="email" type="email" autocomplete="email" spellcheck="false" value="${html(f.email)}" aria-describedby="email-hint${emailError ? " email-error" : ""}"${emailError ? ' aria-invalid="true"' : ""}>
 </div>
-<button class="button" type="submit">Send me a Sign-in link</button>
+${widget(f.turnstileSitekey)}<button class="button" id="send" type="submit">Send me a Sign-in link</button>
 </form>
 <p>${privacy === null ? "How we use your email is in the privacy note." : `How we use your email: <a href="${html(privacy)}">the privacy note</a>.`}</p>`;
 }

@@ -7,6 +7,7 @@ export { appendAudit, grantEnded, grantedEntry, readAudit, recordGranted } from 
 export { recordLastUsed } from "./last-used.ts";
 export {
   type ConsumedLink,
+  type LinkLimit,
   type ReadLink,
   type SignInLinkRecord,
   type SignInLinkRequest,
@@ -14,5 +15,6 @@ export {
   consumeSignInLinkFrom,
   insertSignInLink,
   insertSignInLinkRequest,
+  insertSignInLinkUnderLimit,
   readSignInLink,
 } from "./sign-in-links.ts";
