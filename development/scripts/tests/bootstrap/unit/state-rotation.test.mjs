@@ -262,6 +262,30 @@ test("security: given an older run that only shows up in GitHub's list after the
   assert.ok(w.readsAs(w.value("staging", NEXT)), "the state is still under NEXT");
 });
 
+test("security: given a finished run already listed before the dispatch but stamped after it (this clock behind GitHub's), --abort ignores it and waits for its own run", async () => {
+  const w = world();
+  await cutRun(w, "setSecret staging-live TF_STATE_PASSPHRASE");
+  const forward = w.runs[0];
+  w.runs = [{ ...forward, id: 8, status: "completed", conclusion: "success", outcome: "rewritten", createdAt: new Date(w.t + 5000).toISOString(), listedFrom: 0 }];
+  w.nextJob = { conclusion: "cancelled", outcome: null };
+  const r = await abortStagingState(w.ports());
+  assert.equal(r.ok, false, r.lines.join("\n"));
+  assert.match(r.lines[0], /ended cancelled/);
+  assert.ok(w.value("staging", NEXT), "NEXT kept");
+  assert.ok(w.readsAs(w.value("staging", NEXT)), "the state is still under NEXT");
+});
+
+test("security: given two runs start after the dispatch, --abort can't tell which is its own, so it deletes nothing", async () => {
+  const w = world();
+  await cutRun(w, "dispatch state-rotate.yml");
+  w.staleRuns = [{ id: 9, status: "completed", conclusion: "success", outcome: "rewritten", url: "https://example.test/runs/9", createdAt: new Date(w.t + 1000).toISOString() }];
+  const r = await abortStagingState(w.ports());
+  assert.equal(r.ok, false, r.lines.join("\n"));
+  assert.match(r.lines[0], /more than one state-rotate\.yml run started after the dispatch/);
+  assert.ok(w.value("staging", NEXT), "NEXT kept");
+  assert.ok(!w.events.some((e) => e.startsWith("delete")), w.events.join("\n"));
+});
+
 const ABORT_OUTCOMES = [
   // [name, job result, staging's copy newer than NEXT, deletes]
   ["rewritten", { conclusion: "success", outcome: "rewritten" }, false, true],
@@ -270,6 +294,7 @@ const ABORT_OUTCOMES = [
   ["already promoted, staging newer", { conclusion: "failure", outcome: "refused, already promoted" }, true, true],
   ["already promoted, staging older", { conclusion: "failure", outcome: "refused, already promoted" }, false, false],
   ["a deploy_init refusal", { conclusion: "failure", outcome: "refused, nothing changed: TF_STATE_PASSPHRASE_NEXT is not set" }, false, false],
+  ["a refusal, staging newer", { conclusion: "failure", outcome: "refused, nothing changed: TF_STATE_PASSPHRASE_NEXT is not set" }, true, false],
   ["rewritten but the run failed", { conclusion: "failure", outcome: "rewritten" }, false, false],
   ["cancelled", { conclusion: "cancelled", outcome: null }, false, false],
   ["success with no line", { conclusion: "success", outcome: null }, false, false],
