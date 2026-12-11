@@ -21,6 +21,7 @@ import { r2Client } from "./s3.mjs";
 import { randomBackupCodes, randomTotpSecret } from "../../deploy/lib/generated.mjs";
 import { applySettings, githubName, resolveSettings } from "../../repo-settings/diff.mjs";
 import { RETIRED } from "../../deploy/lib/config.mjs";
+import { abortStagingState, realProbe, rotateStagingState, rotationGh } from "./state-rotation.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(HERE, "../../../..");
@@ -976,6 +977,27 @@ export function realCf({ token, accountId, zoneId, fetch = globalThis.fetch }) {
   };
 }
 
+/**
+ * Whether the arguments ask for the staging state rotation: "rotate",
+ * "abort" or null. It runs alone, so it refuses any other --rotate name,
+ * and --abort means nothing without it (OPS-0009).
+ */
+export function stagingStateRun(rotate, abort) {
+  if (!rotate.includes("staging-state")) {
+    if (abort) throw new Error("--abort goes only with --rotate staging-state");
+    return null;
+  }
+  if (rotate.length > 1) throw new Error("--rotate staging-state runs alone; run the other --rotate names separately");
+  return abort ? "abort" : "rotate";
+}
+
+/** Asks for a value without echoing it (a resume's stored values). */
+async function askHidden(prompt) {
+  const r = spawnSync("bash", ["-c", 'read -r -s -p "$1: " v </dev/tty; echo >/dev/tty; printf "%s" "$v"', "ask", prompt], { stdio: ["inherit", "pipe", "inherit"], encoding: "utf8" });
+  if (r.status !== 0) throw new Error("couldn't read from the terminal");
+  return r.stdout;
+}
+
 function dryRun() {
   const lines = [
     "check drift.yml is enabled (D-172)",
@@ -989,6 +1011,7 @@ function dryRun() {
     "generate production TOTP secret and backup codes once; show them once",
     "with content_source in the config: make staging's and production's Tonic publish key pair and KV token once each (never shown), write them into the content source's environments, and the public key sets into TF_VAR_tonic_publish_keys and the content source; key ids only are printed (D-231)",
     "show staging's read-only state credential and passphrase once (FU-151)",
+    "--rotate staging-state, alone (OPS-0009, D-317): roll staging's read-only state token into staging-live and drift and make the next passphrase (each shown once), dispatch state-rotate.yml, check here that the new pair reads staging's state, promote the passphrase (staging-live, drift, then staging), and dispatch drift.yml and deploy.yml; a re-run resumes, --abort re-encrypts back",
   ];
   for (const l of lines) console.log(l);
 }
@@ -1000,11 +1023,14 @@ async function main(argv) {
   }
   const rotate = [];
   let configFile = "";
+  let abort = false;
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--rotate") rotate.push(argv[++i]);
     else if (argv[i] === "--config") configFile = argv[++i];
+    else if (argv[i] === "--abort") abort = true;
     else throw new Error(`unknown argument ${argv[i]}`);
   }
+  const stagingState = stagingStateRun(rotate, abort);
   const e = process.env;
   for (const n of ["BOOTSTRAP_CF_TOKEN", "BOOTSTRAP_ACCOUNT_ID", "BOOTSTRAP_ZONE_ID", "GITHUB_REPOSITORY", "POLYPHONY_REPO_OWNER"]) if (!e[n]) throw new Error(`${n} is not set`);
   const config = configFile ? JSON.parse(readFileSync(configFile, "utf8")) : { variables: {}, secrets: {} };
@@ -1023,6 +1049,14 @@ async function main(argv) {
       rl.close();
     }
   };
+  if (stagingState) {
+    // OPS-0009: the staging state rotation runs alone, not the whole bootstrap.
+    const g = { ...gh, ...rotationGh({ repo: e.GITHUB_REPOSITORY }) };
+    const ports = { gh: g, cf, s3: r2Client({ endpoint }), probe: realProbe({ endpoint }), ask: askHidden, show, log: console.log, sleep: (ms) => new Promise((r) => setTimeout(r, ms)) };
+    const result = stagingState === "abort" ? await abortStagingState(ports) : await rotateStagingState(ports);
+    for (const l of result.lines) console.log(l);
+    return result.ok ? 0 : 1;
+  }
   await runBootstrap({ gh, cf, state, show, derive: makeDeriver(), confirm, source, inputs: { accountId: e.BOOTSTRAP_ACCOUNT_ID, zoneId: e.BOOTSTRAP_ZONE_ID, endpoint, owner: e.POLYPHONY_REPO_OWNER, agent: e.POLYPHONY_AGENT_LOGIN ?? "", config }, rotate });
   return 0;
 }
