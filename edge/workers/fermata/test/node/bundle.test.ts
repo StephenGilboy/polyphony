@@ -8,7 +8,8 @@ import { assertNoTestMaterial } from "@polyphony/testkit/claims";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { unstable_readConfig } from "wrangler";
 import { dryRunBundle } from "../../../../../development/scripts/edge/bundle.mjs";
-import { identityOf } from "../fixtures/config.ts";
+import { readSignInConfig } from "../../src/domain/sign_in/config.ts";
+import { SIGN_IN_LIMIT, TEST_SECRET, TEST_SITEKEY, identityOf } from "../fixtures/config.ts";
 
 const COMPONENT = "fermata";
 const worker = resolve(import.meta.dirname, "..", "..");
@@ -73,7 +74,16 @@ describe("Wrangler's own reading of wrangler.jsonc", () => {
     expect(config.vars).toEqual(
       env === undefined
         ? { POLYPHONY_ENVIRONMENT: "local" }
-        : { POLYPHONY_ENVIRONMENT: env, FERMATA_ISSUER: "{{oauth-issuer}}", FERMATA_RESOURCE: "{{mcp-url}}", OWNER_SUBJECT_ID: "{{owner-subject-id}}", FERMATA_LIFETIMES: "{{fermata-lifetimes}}", FERMATA_SIGN_IN_LIMITS: "{{fermata-sign-in-limits}}" },
+        : {
+            POLYPHONY_ENVIRONMENT: env,
+            FERMATA_ISSUER: "{{oauth-issuer}}",
+            FERMATA_RESOURCE: "{{mcp-url}}",
+            OWNER_SUBJECT_ID: "{{owner-subject-id}}",
+            FERMATA_LIFETIMES: "{{fermata-lifetimes}}",
+            FERMATA_SIGN_IN_LIMITS: "{{fermata-sign-in-limits}}",
+            // Staging's Turnstile is Cloudflare's public test pair (FER-0003 PR 3c, D-267); production's comes with its widget (FU-497).
+            ...(env === "staging" ? { TURNSTILE_SITEKEY: TEST_SITEKEY, TURNSTILE_SECRET: TEST_SECRET } : {}),
+          },
     );
     // The per-network sign-in limit (FER-0003 PR 3b, D-268): its own namespace per environment; deployed envs carry the marker the deploy fills.
     expect(config.ratelimits).toEqual([
@@ -93,5 +103,17 @@ describe("Wrangler's own reading of wrangler.jsonc", () => {
     expect(config.services).toEqual([]);
     expect(config.durable_objects.bindings).toEqual([]);
     expect(config.secrets_store_secrets ?? []).toEqual([]);
+  });
+});
+
+describe("given staging's committed Turnstile pair (FER-0003 PR 3c, D-267)", () => {
+  it("then the sign-in form's staging check accepts it as the test pair, and production's check refuses the same values", () => {
+    const config = unstable_readConfig({ config: join(worker, "wrangler.jsonc"), env: "staging" }, { hideWarnings: true });
+    // The limits are deploy config (the deploy fills them), so the test supplies them.
+    const env = { ...config.vars, FERMATA_SIGN_IN_LIMITS: JSON.stringify({ per_email: SIGN_IN_LIMIT }) };
+    const staging = readSignInConfig(env, "staging", "staging.example.test");
+    expect(staging.ok && staging.value.check).toEqual({ kind: "test-pair" });
+    const production = readSignInConfig(env, "production", "example.test");
+    expect(production).toEqual({ ok: false, problems: ["TURNSTILE_SITEKEY", "TURNSTILE_SECRET"] });
   });
 });

@@ -30,6 +30,14 @@
 // the top level's numbers are local only. Each namespace_id is
 // this binding's alone in the account (bindings on one namespace share
 // counters).
+//
+// Turnstile (FER-0003 PR 3c, D-267): staging uses Cloudflare's public
+// always-pass test pair, written here as plain vars because both values are
+// published in Cloudflare's testing docs and staging sits behind Access, so
+// staging creates no widget and CI's live sign-in can pass. Production's
+// widget, sitekey and secret come from OpenTofu with production's Fermata
+// (FU-497); the environments check refuses a test key in any production
+// var (turnstile-test-key), and Fermata refuses one at startup there.
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "polyphony-fermata-local",
@@ -67,7 +75,9 @@
         "FERMATA_RESOURCE": "{{mcp-url}}",
         "OWNER_SUBJECT_ID": "{{owner-subject-id}}",
         "FERMATA_LIFETIMES": "{{fermata-lifetimes}}",
-        "FERMATA_SIGN_IN_LIMITS": "{{fermata-sign-in-limits}}"
+        "FERMATA_SIGN_IN_LIMITS": "{{fermata-sign-in-limits}}",
+        "TURNSTILE_SITEKEY": "1x00000000000000000000AA",
+        "TURNSTILE_SECRET": "1x0000000000000000000000000000000AA"
       },
       "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "{{fermata-kv-id-staging}}" }],
       "ratelimits": [{ "name": "SIGN_IN_IP_LIMIT", "namespace_id": "7031002", "simple": { "limit": 1, "period": 60 } }],
