@@ -37,7 +37,7 @@
     "required_status_checks": [
       "check"
     ],
-    "strict": true,
+    "strict": false,
     "required_linear_history": true,
     "non_fast_forward": true,
     "deletion": true
