@@ -7,7 +7,8 @@ import { describe, expect, it } from "vitest";
 import { BROWSER_COOKIE } from "../../src/domain/sign_in/links.ts";
 import { keyedHash, pagesFor } from "../../src/shell/oauth/link.ts";
 import { insertSignInLinkRequest } from "../../src/shell/storage/index.ts";
-import { LIFETIMES } from "../fixtures/config.ts";
+import { CSP, TURNSTILE_CSP } from "../../src/domain/pages/headers.ts";
+import { LIFETIMES, TEST_SITEKEY } from "../fixtures/config.ts";
 import { captured } from "../helpers.ts";
 import { freshStorePerTest } from "../storage/fixtures.ts";
 import { VISITOR_EMAIL, db, fermataFor, registered, rows } from "./harness.ts";
@@ -68,6 +69,8 @@ describe("given a usable Sign-in link, when it is opened in the browser that ask
       expect(page).not.toContain("fugue:write");
       expect(page).toContain(`action="${l.path}"`);
       expect(r.headers.get("referrer-policy")).toBe("no-referrer");
+      // D-267: only pages with the sign-in form let Turnstile's origin in; consent keeps the plain CSP.
+      expect(r.headers.get("content-security-policy")).toBe(CSP);
     }
     expect(await usedAt()).toEqual([null]);
     expect(await rows("audit_log")).toEqual([]);
@@ -111,11 +114,25 @@ describe("given a link used once", () => {
     const page = await again.text();
     expect(page).toContain("already used");
     expect(page).toContain(`value="${VISITOR_EMAIL}"`);
+    // FER-0003 PR 3: the start-again form carries Turnstile, and only its page lets Turnstile's origin in.
+    expect(page).toContain(`data-sitekey="${TEST_SITEKEY}"`);
+    expect(again.headers.get("content-security-policy")).toBe(TURNSTILE_CSP);
     expect(page).toContain("for 7 minutes");
     expect(page).toContain(`action="/oauth/authorize?${l.authQuery.replace(/&/g, "&amp;")}"`);
     const elsewhere = await open(f, l.path, `${BROWSER_COOKIE}=${random32()}`);
     expect(elsewhere.status).toBe(404);
     expect(await elsewhere.text()).not.toContain(VISITOR_EMAIL);
+    expect(elsewhere.headers.get("content-security-policy")).toBe(CSP);
+  });
+
+  it("when the sign-in settings are incomplete, then the used page's start-again form has no widget and the page keeps the plain CSP", async () => {
+    const f = fermataFor({ over: { TURNSTILE_SECRET: undefined } });
+    const l = await mint(f, await registered(f));
+    expect((await decide(f, l.path, "approve", { cookie: l.cookie })).status).toBe(302);
+    const again = await open(f, l.path, l.cookie);
+    expect(again.status).toBe(410);
+    expect(await again.text()).not.toContain("data-sitekey");
+    expect(again.headers.get("content-security-policy")).toBe(CSP);
   });
 
   it("when it is approved again, then nothing more is granted", async () => {

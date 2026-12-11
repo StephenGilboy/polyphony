@@ -3,7 +3,7 @@
 // its value; the rules themselves are Counterpoint's.
 import { describe, expect, it } from "vitest";
 import { readConfig } from "../src/domain/config.ts";
-import { LIFETIMES, fermataBindings } from "./fixtures/config.ts";
+import { LIFETIMES, TEST_SECRET, TEST_SITEKEY, fermataBindings } from "./fixtures/config.ts";
 
 const good = { POLYPHONY_ENVIRONMENT: "staging", ...fermataBindings("staging") };
 
@@ -38,6 +38,9 @@ describe("Fermata's config, read in the domain", () => {
     [{ FERMATA_LIFETIMES: JSON.stringify({ ...LIFETIMES, access_token: 3601 }) }, ["FERMATA_LIFETIMES.access_token:AboveCeiling"]],
     [{ FERMATA_LIFETIMES: JSON.stringify({ ...LIFETIMES, grant_owner: undefined }) }, ["FERMATA_LIFETIMES.grant_owner:Missing"]],
     [{ SUBJECT_PEPPER: undefined, OWNER_EMAIL: undefined }, ["SUBJECT_PEPPER", "OWNER_EMAIL"]],
+    // D-267: a production Fermata holding Cloudflare's public test keys doesn't start (security 10).
+    [{ POLYPHONY_ENVIRONMENT: "production", ...fermataBindings("production"), TURNSTILE_SECRET: TEST_SECRET }, ["TURNSTILE_SECRET"]],
+    [{ POLYPHONY_ENVIRONMENT: "production", ...fermataBindings("production"), TURNSTILE_SITEKEY: TEST_SITEKEY }, ["TURNSTILE_SITEKEY"]],
     // FER-0004: the OAuth issuer and the one resource, from the deploy.
     [{ FERMATA_ISSUER: undefined }, ["FERMATA_ISSUER"]],
     [{ FERMATA_RESOURCE: undefined }, ["FERMATA_RESOURCE"]],

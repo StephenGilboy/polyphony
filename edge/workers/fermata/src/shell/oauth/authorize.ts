@@ -30,7 +30,7 @@ async function validated(api: OAuthHelpers, request: Request): Promise<Validated
 const back = (ar: AuthRequest, code: "access_denied" | "invalid_scope" | "invalid_request") =>
   redirectTo(authorizationErrorRedirect({ redirectUri: ar.redirectUri, state: ar.state, ...(ar.issuer === undefined ? {} : { issuer: ar.issuer }) }, code));
 
-export async function authorize(request: Request, f: Fermata, api: OAuthHelpers, db: D1Database, signIn: SignIn): Promise<Response> {
+export async function authorize(request: Request, f: Fermata, api: OAuthHelpers, db: D1Database, signIn: SignIn, env: Readonly<Record<string, unknown>>): Promise<Response> {
   // A client id the Audit log can't hold is refused before any document is fetched (drift 7).
   if (!clientIdFits(new URL(request.url).searchParams.get("client_id"))) return refusedLocally();
   const v = await validated(api, request);
@@ -57,7 +57,7 @@ export async function authorize(request: Request, f: Fermata, api: OAuthHelpers,
     return d;
   };
 
-  const signed = await signIn.run(request, ar, label.value, preview);
+  const signed = await signIn.run(request, ar, label.value, preview, { env, db, fermata: f });
   if (signed.kind === "Response") return signed.response;
   if (signed.kind === "Denied") return back(ar, "access_denied");
 

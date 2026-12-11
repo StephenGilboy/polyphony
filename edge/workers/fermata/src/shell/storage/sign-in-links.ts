@@ -81,3 +81,29 @@ export function consumeSignInLinkFrom(db: D1Database, tokenHash: string, browser
     return stored(row === null ? null : Object.freeze({ email: row.email, createdAt: row.created_at }));
   });
 }
+
+// FER-0003 PR 3 (D-268): the per-email limit is part of the insert. One
+// statement counts the address's links since the window began and inserts
+// only under the limit, so concurrent requests can't all slip past a count
+// read first. The request row follows only if the link went in.
+
+/** The per-email limit as the insert applies it: fewer than count links for the address created after since. */
+export type LinkLimit = { readonly count: number; readonly since: number };
+
+/** Stores a link and its request if the address is under its limit; answers whether it did. */
+export function insertSignInLinkUnderLimit(db: D1Database, link: SignInLinkRecord, request: SignInLinkRequest, limit: LinkLimit): Promise<Stored<boolean>> {
+  if (!isTime(link.createdAt) || !isTime(limit.since) || !Number.isSafeInteger(limit.count) || limit.count < 1) return Promise.resolve(failed("invalid"));
+  return once(async () => {
+    const [made] = (await db.batch([
+      db
+        .prepare(
+          "INSERT INTO sign_in_links (token_hash, email, created_at) SELECT ?1, ?2, ?3 WHERE (SELECT count(*) FROM sign_in_links WHERE email = ?2 AND created_at > ?4) < ?5",
+        )
+        .bind(link.tokenHash, link.email, link.createdAt, limit.since, limit.count),
+      db
+        .prepare("INSERT INTO sign_in_link_requests (token_hash, auth_query, browser_hash) SELECT ?1, ?2, ?3 WHERE EXISTS (SELECT 1 FROM sign_in_links WHERE token_hash = ?1)")
+        .bind(link.tokenHash, request.authQuery, request.browserHash),
+    ])) as { meta?: { changes?: number } }[];
+    return stored(made?.meta?.changes === 1);
+  });
+}

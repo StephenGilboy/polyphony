@@ -4,9 +4,9 @@
 // summary taking focus) are the a11y step's, in test/a11y/.
 import { ASSET_MANIFEST } from "@polyphony/site-shell";
 import { describe, expect, it } from "vitest";
-import { CSP, pageHeaders } from "../../src/domain/pages/headers.ts";
+import { CSP, TURNSTILE_CSP, pageHeaders } from "../../src/domain/pages/headers.ts";
 import { oauthPath } from "../../src/domain/pages/escape.ts";
-import { HTML_ROUTES, assetsFrom, lifetimeInWords, pageRegistry, renderCheckInbox, renderConsent, renderExpired, renderOtherBrowser, renderSignIn, renderStartAgain, renderUsed } from "../../src/domain/pages/pages.ts";
+import { HTML_ROUTES, TURNSTILE_SCRIPT, assetsFrom, lifetimeInWords, pageRegistry, renderCheckInbox, renderConsent, renderExpired, renderOtherBrowser, renderSignIn, renderStartAgain, renderUsed } from "../../src/domain/pages/pages.ts";
 
 const shell = { siteName: "Example Site", assets: assetsFrom(ASSET_MANIFEST) };
 const form = { action: "/oauth/authorize?client_id=c&state=s", email: "", linkLifetime: 900, privacyHref: "https://example.test/privacy" };
@@ -142,5 +142,46 @@ describe("given a form target or a link, when a page writes it", () => {
     for (const bad of ["https://evil.example/oauth/x", "//evil.example/oauth/x", "/other", "/oauth/../admin", "/oauth/%2e%2e/admin", "/oauth/%2E%2E/admin", "/oauth/.%2e/admin", "/oauth/x\\y"]) {
       expect(oauthPath(bad), bad).toBeNull();
     }
+  });
+});
+
+describe("given the sign-in form with Turnstile (FER-0003 PR 3, D-267)", () => {
+  const withWidget = { ...form, turnstileSitekey: "1x00000000000000000000AA" };
+  it("then the widget names the sitekey and the sign-in action, and its script is Turnstile's only, after the email field", () => {
+    const page = renderSignIn({ ...shell, form: withWidget });
+    expect(page).toContain('<div class="cf-turnstile" data-sitekey="1x00000000000000000000AA" data-action="sign-in" data-response-field-name="cf-turnstile-response"></div>');
+    expect(page).toContain(`<script src="${TURNSTILE_SCRIPT}" async defer></script>`);
+    expect(page.indexOf("cf-turnstile")).toBeGreaterThan(page.indexOf('id="email"'));
+    expect(renderSignIn({ ...shell, form })).not.toContain("challenges.cloudflare.com");
+  });
+
+  it("then a failed check names the send button in the summary, keeps the email, and doesn't mark the email field invalid", () => {
+    const page = renderSignIn({ ...shell, form: { ...withWidget, email: "typed@example.test", error: "check-failed" } });
+    expect(page).toContain('<a href="#send">Confirm you&#39;re a person, then send the form again</a>');
+    expect(page).toContain('value="typed@example.test"');
+    expect(page).not.toContain("aria-invalid");
+    expect(page).toContain('id="send"');
+  });
+
+  it("then only a Turnstile page lets challenges.cloudflare.com in, for scripts and frames, and nothing else changes", () => {
+    expect(pageHeaders(true, true)["content-security-policy"]).toBe(TURNSTILE_CSP);
+    // Pinned in full: the page CSP plus Turnstile's origin in script-src and frame-src, Trusted Types kept (D-86, D-267).
+    expect(TURNSTILE_CSP).toBe(
+      [
+        "default-src 'none'",
+        "script-src 'self' https://challenges.cloudflare.com",
+        "style-src 'self'",
+        "img-src 'none'",
+        "connect-src 'none'",
+        "frame-src https://challenges.cloudflare.com",
+        "base-uri 'none'",
+        "form-action 'self'",
+        "frame-ancestors 'none'",
+        "require-trusted-types-for 'script'",
+        "trusted-types 'none'",
+      ].join("; "),
+    );
+    expect(pageHeaders(true)["content-security-policy"]).toBe(CSP);
+    expect(CSP).not.toContain("challenges.cloudflare.com");
   });
 });

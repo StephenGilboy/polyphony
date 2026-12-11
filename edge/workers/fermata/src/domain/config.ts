@@ -7,6 +7,7 @@
 // (src/shell/startup.ts). Nothing has a default. FER-0004 adds the OAuth
 // issuer and the one resource, both from the deploy (D-104, D-255).
 import { type Lifetimes, parseLifetimes, parseOwnerSubject } from "@polyphony/counterpoint";
+import { isTestKey } from "./sign_in/turnstile.ts";
 
 /** The environments Fermata serves: exactly these. */
 export type Served = "local" | "staging" | "production";
@@ -74,6 +75,9 @@ export function readConfig(env: Readonly<Record<string, unknown>>): ConfigRead {
   if (resourceUrl === undefined || resourceUrl.pathname === "/") problems.push("FERMATA_RESOURCE");
   const issuerUrl = httpsUrl(env["FERMATA_ISSUER"]);
   if (issuerUrl === undefined || issuerUrl.pathname !== "/oauth" || (resourceUrl !== undefined && issuerUrl.origin !== resourceUrl.origin)) problems.push("FERMATA_ISSUER");
+
+  // D-267: Cloudflare's public test keys pass anyone's Turnstile, so a production Fermata holding one doesn't start.
+  if (environment === "production") for (const k of ["TURNSTILE_SITEKEY", "TURNSTILE_SECRET"]) if (typeof env[k] === "string" && isTestKey(env[k])) problems.push(k);
 
   if (problems.length > 0 || !served || !present(pepper) || !present(ownerEmail) || owner === undefined || !owner.ok || lifetimes === undefined || !lifetimes.ok || issuerUrl === undefined || resourceUrl === undefined) {
     return { ok: false, problems };

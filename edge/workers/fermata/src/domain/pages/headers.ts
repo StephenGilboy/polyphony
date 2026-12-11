@@ -16,12 +16,26 @@ export const CSP = [
   "trusted-types 'none'",
 ].join("; ");
 
+/**
+ * A page that carries the sign-in form (FER-0003 PR 3, D-267): the same CSP
+ * with Turnstile's origin added to script-src and a frame-src for its
+ * challenge frame, and nothing else changed. Trusted Types stay on:
+ * Turnstile's script was checked in Chromium under `trusted-types 'none'`
+ * and fills its token without a violation.
+ */
+const TURNSTILE_ORIGIN = "https://challenges.cloudflare.com";
+export const TURNSTILE_CSP = CSP.replace("script-src 'self'", `script-src 'self' ${TURNSTILE_ORIGIN}`).replace(
+  "connect-src 'none'",
+  `connect-src 'none'; frame-src ${TURNSTILE_ORIGIN}`,
+);
+
 export const HSTS_VALUE = "max-age=31536000";
 
-export function pageHeaders(hsts: boolean): Record<string, string> {
+/** A page's headers; `turnstile` for a page that carries the sign-in form's widget. */
+export function pageHeaders(hsts: boolean, turnstile = false): Record<string, string> {
   return {
     "content-type": "text/html; charset=utf-8",
-    "content-security-policy": CSP,
+    "content-security-policy": turnstile ? TURNSTILE_CSP : CSP,
     "x-content-type-options": "nosniff",
     "referrer-policy": "no-referrer",
     "permissions-policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()",

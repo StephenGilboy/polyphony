@@ -11,6 +11,7 @@ import { type LinkView, browserTokenOf, decisionOf, linkTokenOf, linkView, sameO
 import { pageHeaders } from "../../domain/pages/headers.ts";
 import { type Shell, assetsFrom, renderConsent, renderExpired, renderOtherBrowser, renderStartAgain, renderUsed } from "../../domain/pages/pages.ts";
 import { type PageConfig, readPageConfig } from "../../domain/pages/site.ts";
+import { readSignInConfig } from "../../domain/sign_in/config.ts";
 import type { Fermata } from "../startup.ts";
 import { type D1Database, type ReadLink, consumeSignInLinkFrom, readSignInLink } from "../storage/index.ts";
 import { authorize } from "./authorize.ts";
@@ -61,14 +62,23 @@ function sameHash(a: string, b: string): boolean {
 
 const html = (body: string, p: Pages, status = 200) => new Response(body, { status, headers: pageHeaders(p.config.hsts) });
 
-function endPage(view: Exclude<LinkView, "consent">, p: Pages, found: ReadLink | null, linkLifetime = 0): Response {
-  // The start-again form keeps the email typed, only in the browser that asked (the used and expired pages).
+function endPage(view: Exclude<LinkView, "consent">, p: Pages, found: ReadLink | null, linkLifetime: number, sitekey: string | null = null): Response {
+  // The start-again form keeps the email typed, only in the browser that asked (the used and expired pages), with Turnstile when it is configured.
   const form =
-    found === null || found.request === null ? undefined : { action: `/oauth/authorize?${found.request.authQuery}`, email: found.email, linkLifetime, privacyHref: p.config.privacyHref };
-  if (view === "used") return html(renderUsed(form === undefined ? p.shell : { ...p.shell, form }), p, 410);
-  if (view === "expired") return html(renderExpired(form === undefined ? p.shell : { ...p.shell, form }), p, 410);
+    found === null || found.request === null
+      ? undefined
+      : { action: `/oauth/authorize?${found.request.authQuery}`, email: found.email, linkLifetime, privacyHref: p.config.privacyHref, ...(sitekey === null ? {} : { turnstileSitekey: sitekey }) };
+  const withForm = (status: number, body: string) => new Response(body, { status, headers: pageHeaders(p.config.hsts, form !== undefined && sitekey !== null) });
+  if (view === "used") return withForm(410, renderUsed(form === undefined ? p.shell : { ...p.shell, form }));
+  if (view === "expired") return withForm(410, renderExpired(form === undefined ? p.shell : { ...p.shell, form }));
   if (view === "other-browser") return html(renderOtherBrowser(p.shell), p, 403);
   return html(renderStartAgain(p.shell), p, 404);
+}
+
+/** Turnstile's sitekey for a start-again form, or null when the sign-in settings aren't complete (the form then has no widget). */
+function sitekeyFor(env: Readonly<Record<string, unknown>>, f: Fermata): string | null {
+  const read = readSignInConfig(env, f.environment, new URL(f.issuer).hostname);
+  return read.ok ? read.value.sitekey : null;
 }
 
 /** The authorization a link resumes: its stored query on this origin's /oauth/authorize. */
@@ -82,8 +92,8 @@ function hostOf(redirectUri: unknown): string {
   }
 }
 
-/** The posted form, read to at most MAX_FORM_BYTES; null when it is longer. */
-async function formOf(request: Request): Promise<string | null> {
+/** The posted form, read to at most `max` bytes; null when it is longer. */
+export async function formOf(request: Request, max = MAX_FORM_BYTES): Promise<string | null> {
   if (request.body === null) return "";
   const reader = request.body.getReader();
   const chunks: Uint8Array[] = [];
@@ -92,7 +102,7 @@ async function formOf(request: Request): Promise<string | null> {
     const { done, value } = await reader.read();
     if (done) break;
     total += value.byteLength;
-    if (total > MAX_FORM_BYTES) {
+    if (total > max) {
       await reader.cancel();
       return null;
     }
@@ -117,7 +127,7 @@ export async function link(request: Request, env: Readonly<Record<string, unknow
     return new Response("Cross-site requests are refused.\n", { status: 403, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
   }
   const token = linkTokenOf(url.pathname);
-  if (token === null) return endPage("start-again", p, null);
+  if (token === null) return endPage("start-again", p, null, 0);
   const tokenHash = await keyedHash(p.key, token);
   const read = await readSignInLink(db, tokenHash);
   if (!read.ok) {
@@ -138,7 +148,7 @@ export async function link(request: Request, env: Readonly<Record<string, unknow
     const sameBrowser = found.request !== null && browserHash !== null && sameHash(browserHash, found.request.browserHash);
     view = linkView({ state: state.value, sameBrowser });
   }
-  if (view !== "consent" || found === null || found.request === null || browserHash === null) return endPage(view === "consent" ? "start-again" : view, p, found, f.lifetimes.sign_in_link);
+  if (view !== "consent" || found === null || found.request === null || browserHash === null) return endPage(view === "consent" ? "start-again" : view, p, found, f.lifetimes.sign_in_link, sitekeyFor(env, f));
   const authQuery = found.request.authQuery;
 
   if (request.method === "GET") {
@@ -151,19 +161,19 @@ export async function link(request: Request, env: Readonly<Record<string, unknow
         return { kind: "Response", response: html(renderConsent({ ...p.shell, clientLabel, redirectHost, scopes: pv.scopes, action: url.pathname }), p) };
       },
     };
-    return authorize(resumed(url.origin, authQuery), f, api, db, consent);
+    return authorize(resumed(url.origin, authQuery), f, api, db, consent, env);
   }
 
   const decision = decisionOf((await formOf(request)) ?? "");
-  if (decision === null) return endPage("start-again", p, null);
+  if (decision === null) return endPage("start-again", p, null, 0);
   const consumed = await consumeSignInLinkFrom(db, tokenHash, browserHash, now);
   if (!consumed.ok) {
     logFermata("link_consume_failed");
     return unavailableNow();
   }
   // Another request consumed it first.
-  if (consumed.value === null) return endPage("used", p, found, f.lifetimes.sign_in_link);
+  if (consumed.value === null) return endPage("used", p, found, f.lifetimes.sign_in_link, sitekeyFor(env, f));
   const email = consumed.value.email;
   const decided: SignIn = { run: async () => (decision === "approve" ? { kind: "Signed", email } : { kind: "Denied" }) };
-  return authorize(resumed(url.origin, authQuery), f, api, db, decided);
+  return authorize(resumed(url.origin, authQuery), f, api, db, decided, env);
 }
