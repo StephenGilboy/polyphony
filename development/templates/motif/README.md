@@ -46,4 +46,4 @@ The Motif's own: `src/domain/manifest.ts` (its Tools and Scopes), `src/domain/ar
 ## The tests every Motif keeps
 
 - the generic ones above: configuration and environment refusals, the no-oracle mapping, production refusing every call over a real binding, local serving, and the production bundle holding no test material and Wrangler's own reading of `wrangler.jsonc`;
-- its own, written first: one or more per acceptance line and per security line (D-32, D-35), through a real service binding (`binding("<Name>Motif")` in `test/helpers.ts`), plus a log test like Echo's `test/log.test.ts` (one line per call; never the claims, argument text or a key).
+- its own, written first: one or more per acceptance line and per security line (D-32, D-35), through a real service binding (`binding("<Name>Motif")` in `test/helpers.ts`), plus a log test like Echo's `test/log.test.ts` (one line per call; never the claims, argument text or a key) and a no-leak test like its `test/no-leak.test.ts` (a thrown error logs its class only, through `@polyphony/logging`).

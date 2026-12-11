@@ -5,12 +5,14 @@
 import { TEST_ISSUER, TEST_KEY } from "@polyphony/testkit/claims";
 import { beforeEach, describe, expect, it } from "vitest";
 import { FRAME, PUBLISH_KEY } from "./fixtures/config.ts";
-import { KV, TOOLS, callLogged, docVariant, publish, putPointer, putVersion, reset, sampleDoc, tonicWith } from "./fixtures/world.ts";
+import { KV, TOOLS, callLogged, docVariant, publish, putPointer, putVersion, reset, sampleDoc, signedClaims, tonicWith } from "./fixtures/world.ts";
 
 beforeEach(reset);
 
-const FIELDS = ["request_id", "subject", "grant_id", "motif", "tool", "profile_version", "outcome", "reason", "kid", "duration_ms"];
+const FIELDS = ["request_id", "worker", "environment", "subject", "grant_id", "motif", "tool", "profile_version", "outcome", "reason", "kid", "duration_ms"];
 const AREA = "zucchini-areaish";
+// Cadence's request ids are UUIDs (crypto.randomUUID), the only kind the log writes.
+const REQUEST = "123e4567-e89b-42d3-a456-426614174000";
 const QUERY = "marmalade-queryish quokka";
 
 describe("the Worker logs one JSON line per call", () => {
@@ -20,9 +22,9 @@ describe("the Worker logs one JSON line per call", () => {
     const pointer = (await KV.get("profile/current", "text")) ?? "";
     const raws: string[] = [];
     for (const tool of TOOLS) {
-      const { line, raw, signed } = await callLogged(tonicWith(), tool, tool === "tonic.skills" ? { area: AREA } : tool === "tonic.search" ? { query: QUERY } : {});
+      const { line, raw, signed } = await callLogged(tonicWith(), tool, tool === "tonic.skills" ? { area: AREA } : tool === "tonic.search" ? { query: QUERY } : {}, await signedClaims({ request: REQUEST }));
       expect(Object.keys(line).sort()).toEqual([...FIELDS].sort());
-      expect(line).toMatchObject({ motif: "tonic", tool, profile_version: version, outcome: "ok", reason: null, kid: null, request_id: "testkit-synthetic", grant_id: "grant-1" });
+      expect(line).toMatchObject({ motif: "tonic", tool, profile_version: version, outcome: "ok", reason: null, kid: null, request_id: REQUEST, grant_id: "grant-1" });
       expect(typeof line["subject"]).toBe("string");
       expect(raw).not.toContain(signed);
       raws.push(raw);
@@ -38,7 +40,7 @@ describe("the Worker logs one JSON line per call", () => {
   it("names only listed Tools, and no profile version before a pointer's signature passed", async () => {
     await publish(docVariant(50));
     const unknown = await callLogged(tonicWith(), "tonic.secret_tool_name");
-    expect(unknown.line).toMatchObject({ tool: null, outcome: "not_found", profile_version: null });
+    expect(unknown.line).toMatchObject({ tool: "unknown", outcome: "not_found", profile_version: null });
     expect(unknown.raw).not.toContain("secret_tool_name");
     await KV.put("profile/current", "{");
     const bad = await callLogged(tonicWith(), "tonic.profile");

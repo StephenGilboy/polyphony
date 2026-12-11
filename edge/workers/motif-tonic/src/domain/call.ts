@@ -4,7 +4,7 @@
 // Unavailable answer of a Profile that can't be served. Pure. The access decision itself is
 // Counterpoint's (D-24); this file maps its answer to a Tool result without
 // deciding anything about access.
-import type { CounterpointError, ToolManifest, ToolResult } from "@polyphony/counterpoint";
+import { type CounterpointError, type LoggableKid, type ToolManifest, type ToolResult, loggableKid } from "@polyphony/counterpoint";
 
 /** The largest arguments a Tonic Tool takes: 4 KiB of UTF-8, checked before anything else. */
 export const MAX_ARGS_BYTES = 4 * 1024;
@@ -23,10 +23,8 @@ export type CallAnswer = {
   /** Why it was refused (a fixed word or Counterpoint's error type), for the log only. */
   readonly reason: string | null;
   /** The key id of an UnknownKey refusal, when it is a well-formed key id. */
-  readonly kid: string | null;
+  readonly kid: LoggableKid | null;
 };
-
-const KID_RE = /^[a-z0-9-]{1,32}$/;
 
 export const INVALID_ARGUMENTS: ToolResult = { kind: "err", code: "invalid_arguments", message: "invalid arguments" };
 export const NOT_FOUND: ToolResult = { kind: "err", code: "not_found", message: "not found" };
@@ -93,7 +91,7 @@ export function refusedFor(reason: string): CallAnswer {
 
 /** The fixed Unavailable answer; why (and a well-formed key id) go to the log only. */
 export function unavailableFor(reason: string, kid: string | null): CallAnswer {
-  return { result: UNAVAILABLE, outcome: "unavailable", reason, kid: kid !== null && KID_RE.test(kid) ? kid : null };
+  return { result: UNAVAILABLE, outcome: "unavailable", reason, kid: loggableKid(kid) };
 }
 
 /** The answer to a call whose shape or arguments are refused. */
@@ -105,7 +103,7 @@ export const INVALID: CallAnswer = { result: INVALID_ARGUMENTS, outcome: "invali
  * The reason, and an UnknownKey's well-formed key id, go to the log only.
  */
 export function claimsRefusal(error: CounterpointError): CallAnswer {
-  const kid = error.type === "UnknownKey" && typeof error.detail === "string" && KID_RE.test(error.detail) ? error.detail : null;
+  const kid = error.type === "UnknownKey" ? loggableKid(error.detail) : null;
   return { result: REFUSAL, outcome: "refused", reason: error.type, kid };
 }
 
