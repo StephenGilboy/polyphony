@@ -175,3 +175,56 @@ test("given a production var that only looks close to a test key, or a test key 
   const local = config({ vars: { POLYPHONY_ENVIRONMENT: "local", TURNSTILE_SITEKEY: TEST_SITEKEY }, env: { staging: withVars("staging", { TURNSTILE_SECRET: TEST_SECRET }), production: level("production") } });
   assert.deepEqual(turnstileFindings(local), []);
 });
+
+// FER-0003 PR 4b (D-269, D-46): the Sign-in mail's binding and sender, and
+// staging's capture address for the allowlist.
+const CAPTURE = `capture@${SAMPLE_HOSTS.staging.host}`;
+const ACCESS = { teamDomain: "team.cloudflareaccess.com", aud: "a".repeat(64), ciClientId: `${"b".repeat(32)}.access`, mailCaptureAddress: CAPTURE };
+const mailing = (over = {}) =>
+  config({
+    send_email: [{ name: "SIGN_IN_MAIL", allowed_sender_addresses: ["sign-in@fermata.test"] }],
+    env: {
+      staging: level("staging", {
+        vars: { ...level("staging").vars, SIGN_IN_SENDER: "{{sign-in-sender}}", MAIL_CAPTURE_ADDRESS: "{{mail-capture-address}}" },
+        send_email: [{ name: "SIGN_IN_MAIL", allowed_sender_addresses: ["{{sign-in-sender}}"] }],
+      }),
+      production: level("production", {
+        vars: { ...level("production").vars, SIGN_IN_SENDER: "{{sign-in-sender}}" },
+        send_email: [{ name: "SIGN_IN_MAIL", allowed_sender_addresses: ["{{sign-in-sender}}"] }],
+      }),
+    },
+    ...over,
+  });
+
+test("given staging's mail binding and sender, the deploy fills both with sign-in@ on staging's host, and the capture address from staging's state", () => {
+  assert.deepEqual(checkWorker("fermata", mailing()).findings, []);
+  const r = deployConfigFor("fermata", "staging", mailing(), SAMPLE_HOSTS, facts({ access: ACCESS }));
+  assert.ok(r.ok, r.reason);
+  const sender = `sign-in@${SAMPLE_HOSTS.staging.host}`;
+  assert.equal(r.value.env.staging.vars.SIGN_IN_SENDER, sender);
+  assert.deepEqual(r.value.env.staging.send_email, [{ name: "SIGN_IN_MAIL", allowed_sender_addresses: [sender] }]);
+  assert.equal(r.value.env.staging.vars.MAIL_CAPTURE_ADDRESS, CAPTURE);
+});
+
+test("security: given a staging deploy without its capture fact, or one on another host, the deploy refuses rather than allowing anything else", () => {
+  assert.equal(deployConfigFor("fermata", "staging", mailing(), SAMPLE_HOSTS, facts({ access: { ...ACCESS, mailCaptureAddress: undefined } })).ok, false);
+  assert.equal(deployConfigFor("fermata", "staging", mailing(), SAMPLE_HOSTS, facts({ access: { ...ACCESS, mailCaptureAddress: "capture@elsewhere.example.com" } })).ok, false);
+});
+
+test("security: given a mail binding that could send from more or from a written address, or a capture address outside staging, the conventions refuse it", () => {
+  const rules = (c) => checkWorker("fermata", c).findings.map((f) => `${f.rule} ${f.path}`);
+  const staging = (send_email) => mailing({ env: { staging: level("staging", { send_email }), production: mailing().env.production } });
+  assert.deepEqual(rules(staging([{ name: "SIGN_IN_MAIL", allowed_sender_addresses: ["someone@staging.example.com"] }])), ["send-email-sender env.staging.send_email[0].allowed_sender_addresses[0]"]);
+  assert.deepEqual(rules(staging([{ name: "SIGN_IN_MAIL" }])), ["send-email-shape env.staging.send_email[0].allowed_sender_addresses"]);
+  assert.deepEqual(rules(staging([{ name: "SIGN_IN_MAIL", allowed_sender_addresses: ["{{sign-in-sender}}", "{{sign-in-sender}}"] }])), ["send-email-shape env.staging.send_email[0].allowed_sender_addresses"]);
+  assert.deepEqual(rules(staging([{ name: "SIGN_IN_MAIL", allowed_sender_addresses: ["{{sign-in-sender}}"], destination_address: "x@example.com" }])), ["send-email-shape env.staging.send_email[0].destination_address"]);
+  assert.deepEqual(rules(mailing({ send_email: [{ name: "SIGN_IN_MAIL", allowed_sender_addresses: ["sign-in@example.com"] }] })), ["send-email-sender send_email[0].allowed_sender_addresses[0]"]);
+  // A capture address is staging's alone.
+  const prodCapture = mailing();
+  prodCapture.env.production.vars.MAIL_CAPTURE_ADDRESS = "{{mail-capture-address}}";
+  assert.ok(rules(prodCapture).includes("var-placeholder env.production.vars.MAIL_CAPTURE_ADDRESS"));
+  // Production's sender is sign-in@ on production's host.
+  const r = deployConfigFor("fermata", "production", mailing(), SAMPLE_HOSTS, facts());
+  assert.ok(r.ok, r.reason);
+  assert.deepEqual(r.value.env.production.send_email, [{ name: "SIGN_IN_MAIL", allowed_sender_addresses: [`sign-in@${SAMPLE_HOSTS.production.host}`] }]);
+});
