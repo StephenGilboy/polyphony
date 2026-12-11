@@ -17,6 +17,8 @@
 # into the content source, printing key ids only (TON-0003, D-231);
 # --rotate tonic-publish:<env> replaces both, tonic-publish-key:<env> the
 # key pair, polyphony-tonic-publish-<env> the token (D-232).
+# --rotate staging-state [--abort], alone, rotates staging's state passphrase
+# and read-only state credential (OPS-0009, D-317).
 # The Subject pepper step needs cargo (the workspace's toolchain).
 # It asks for: the short-lived Cloudflare "Create Additional Tokens" token,
 # the account id and zone id, and the agent account's fine-grained token.
