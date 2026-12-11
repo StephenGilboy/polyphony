@@ -13,8 +13,16 @@
 // codes and fixed words only, never a body, a header value or anything
 // Fermata sent.
 //
-// Nothing here imports anything but node: modules and this folder: no test
-// sign-in or test key enters the process holding CI's Access pair.
+// Nothing here imports anything but node: modules, this folder and the
+// capture store's client (development/live/mail-capture/client.mjs): no
+// test sign-in or test key enters the process holding CI's Access pair.
+// The sign-in replay (FER-0003 PR 5) signs in through the real flow: the
+// form with Turnstile's public dummy token (staging's test pair, D-267),
+// the Sign-in mail read from the capture store, consent, then the code
+// exchange. Every link, cookie, code and token it learns is registered
+// with the report's redactor (ctx.addSecret) before anything else.
+
+import { takeSignInLinks } from "../mail-capture/client.mjs";
 
 /** Counterpoint's Public scopes (crates/counterpoint/src/policy/table.rs; the unit test pins them). */
 export const PUBLIC_SCOPES = Object.freeze(["antiphon:send", "arpeggio:read", "echo:read", "fugue:read", "fugue:respond"]);
@@ -33,7 +41,10 @@ const UNSERVED = Object.freeze([
 // registration after 90 days (FER-0004 plan, Changes during build 3).
 const CLIENT_NAME = "Polyphony live check";
 const REDIRECT_URI = "https://live-check.example.com/callback";
-// Fermata's sign-in seam's fixed answer until FER-0003 (src/shell/oauth/sign_in/index.ts).
+/** The dummy token Cloudflare's always-pass test secret accepts (developers.cloudflare.com/turnstile/troubleshooting/testing/). */
+export const TURNSTILE_DUMMY_TOKEN = "XXXX.DUMMY.TOKEN.XXXX";
+/** Staging's capture address: one fixed word on staging's host (infra/roots/staging/mail-capture.tf). */
+export const captureAddress = (ctx) => `capture@${new URL(ctx.url("/")).host}`;
 /** Fermata's bound on a client id (MAX_CHARS.client_id in src/domain/audit/audit.ts; the unit test pins it). */
 export const MAX_CLIENT_ID_CHARS = 128;
 
@@ -82,9 +93,12 @@ async function clientFor(ctx) {
 }
 
 const b64url = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-async function s256() {
+async function pkcePair() {
   const verifier = b64url(crypto.getRandomValues(new Uint8Array(32)));
-  return b64url(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))));
+  return { verifier, challenge: b64url(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)))) };
+}
+async function s256() {
+  return (await pkcePair()).challenge;
 }
 
 /** The path and query of an authorization request. */
@@ -203,6 +217,66 @@ const signInForm = {
   }),
 };
 
+/** The name=value part of a Set-Cookie header, or null. */
+const cookieOf = (res) => {
+  const v = res.header("set-cookie");
+  return typeof v === "string" && /^__Host-fermata-sign-in=[A-Za-z0-9_-]{43};/.test(v) ? v.slice(0, v.indexOf(";")) : null;
+};
+
+const signInReplay = {
+  id: "fermata.sign-in-replay",
+  title: "Given a registered client and staging's capture address, when someone signs in through the form, the Sign-in mail and the consent screen, then the client gets a code that exchanges for an access token, and the used link can't be used again (FER-0003, FU-472)",
+  boundary: "B1",
+  environments: ["staging"],
+  needs: ["access"],
+  // The capture store must be up to read the mail.
+  targets: (ctx) => (ctx.components?.deployed?.includes("mail-capture") ? ["fermata", "mail-capture"] : []),
+  run: guarded(async (ctx) => {
+    const clientId = await clientFor(ctx);
+    if (clientId === null) return fail("the live check's client could not register");
+    const { verifier, challenge } = await pkcePair();
+    ctx.addSecret(verifier);
+    const path = authorizePath(ctx, { clientId, challenge });
+    const origin = new URL(ctx.url("/")).origin;
+    const since = Date.now();
+    const asked = await send(ctx, path, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded", origin },
+      body: new URLSearchParams({ email: captureAddress(ctx), "cf-turnstile-response": TURNSTILE_DUMMY_TOKEN }).toString(),
+    });
+    const cookie = cookieOf(asked);
+    if (asked.status !== 200 || cookie === null) return fail(`the sign-in form answered ${asked.status}${cookie === null ? " without the browser cookie" : ""}`);
+    ctx.addSecret(cookie);
+    const links = await takeSignInLinks(ctx, { since });
+    const link = links.find((l) => l.startsWith(`${origin}/oauth/link/`));
+    if (link === undefined) return fail("no Sign-in link for staging's host arrived");
+    const opened = await ctx.http.request(link, { headers: { cookie }, withAccess: true });
+    if (opened.status !== 200 || !opened.body.includes('value="approve"')) return fail(`the link opened ${opened.status}, not the consent screen`);
+    const approved = await ctx.http.request(link, { method: "POST", headers: { cookie, origin, "content-type": "application/x-www-form-urlencoded" }, body: "decision=approve", withAccess: true });
+    const location = approved.header("location");
+    let code = null;
+    try {
+      const back = new URL(location ?? "");
+      if (`${back.origin}${back.pathname}` === REDIRECT_URI && back.searchParams.get("state") === "live-check") code = back.searchParams.get("code");
+    } catch {
+      code = null;
+    }
+    if (approved.status !== 302 || code === null) return fail(`approving answered ${approved.status}${code === null ? " without a code for the client" : ""}`);
+    ctx.addSecret(code);
+    const exchanged = await send(ctx, "/oauth/token", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ grant_type: "authorization_code", code, code_verifier: verifier, redirect_uri: REDIRECT_URI, client_id: clientId, resource: ctx.url("/mcp") }).toString(),
+    });
+    const doc = jsonOf(exchanged);
+    for (const t of [doc?.access_token, doc?.refresh_token]) if (typeof t === "string") ctx.addSecret(t);
+    if (exchanged.status !== 200 || typeof doc?.access_token !== "string") return fail(`the code exchange answered ${exchanged.status}`);
+    const again = await ctx.http.request(link, { method: "POST", headers: { cookie, origin, "content-type": "application/x-www-form-urlencoded" }, body: "decision=approve", withAccess: true });
+    if (again.status !== 410 || again.header("location") !== null) return fail(`approving the used link again answered ${again.status}`);
+    return pass("signed in through the form, the mail and consent; the code exchanged for a token; the used link answered 410");
+  }),
+};
+
 const tokenRefused = {
   id: "fermata.token-refused",
   title: "Given a made-up authorization code and a made-up refresh token, when a registered client presents them, then each is refused with invalid_grant",
@@ -230,4 +304,4 @@ const tokenRefused = {
   }),
 };
 
-export const scenarios = Object.freeze([metadata, unservedPaths, authorizeRefused, signInForm, tokenRefused]);
+export const scenarios = Object.freeze([metadata, unservedPaths, authorizeRefused, signInForm, signInReplay, tokenRefused]);
