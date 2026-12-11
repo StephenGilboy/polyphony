@@ -56,6 +56,19 @@ paths:
   - edge/workers/mail-capture/package.json
   - edge/workers/motif-*/test/**
   - edge/workers/mail-capture/test/**
+  - edge/workers/overture/src/index.ts
+  - edge/workers/overture/src/shell/handler.ts
+  - edge/workers/overture/package.json
+  - development/scripts/check.sh
+  - development/templates/motif/README.md
+  - development/templates/motif/worker/package.json
+  - development/templates/motif/worker/src/shell/motif.ts
+  - development/templates/motif/worker/src/domain/call.ts
+  - edge/packages/counterpoint/src/index.ts
+  - edge/packages/counterpoint/test/security.test.ts
+  - edge/workers/motif-*/src/domain/call.ts
+  - edge/workers/overture/test/helpers.ts
+  - edge/workers/overture/test/security.test.ts
   - edge/pnpm-lock.yaml
   - development/backlog/pr-notes/OPS-0004.md
   - development/backlog/followups.md

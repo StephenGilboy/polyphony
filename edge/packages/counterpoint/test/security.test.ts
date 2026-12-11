@@ -6,6 +6,8 @@ import {
   authorizeCall,
   createVerifyingKeys,
   importSigningKey,
+  isVerifiedClaims,
+  loggableKid,
   motifForBinding,
   parseManifest,
   signClaims,
@@ -160,6 +162,16 @@ describe("security: VerifiedClaims that verifyClaims didn't return", () => {
     }
   });
 
+  it("are refused by isVerifiedClaims, which accepts only what verifyClaims returned (what the shared logger keys on)", async () => {
+    const keys = await testKeys();
+    const real = value(await verifyClaims(value(await signClaims(testClaims(), await signer(TEST_KEY, keys))), keys, "echo", TEST_NOW));
+    const forged = Object.freeze({ claims: real.claims }) as unknown as VerifiedClaims;
+    const copied = { ...real } as VerifiedClaims;
+    const proto = Object.create(real) as VerifiedClaims;
+    expect(isVerifiedClaims(real)).toBe(true);
+    for (const fake of [forged, copied, proto, real.claims, null, undefined, "claims", 1]) expect(isVerifiedClaims(fake)).toBe(false);
+  });
+
   it("can't be re-used with other claims or a later time: authorizeCall uses only what verifyClaims checked", async () => {
     const keys = await testKeys();
     const manifest = value(parseManifest(ECHO));
@@ -169,6 +181,16 @@ describe("security: VerifiedClaims that verifyClaims didn't return", () => {
     expect(value(authorizeCall(manifest, "echo.say", verified))).toBeNull();
     expect(errorOf(authorizeCall(manifest, "echo.write", verified))).toEqual({ type: "UnknownTool", detail: "echo.write" });
     expect(errorOf(authorizeCall(manifest, "tonic.ask", verified))).toEqual({ type: "UnknownTool", detail: "tonic.ask" });
+  });
+});
+
+describe("security: a refusal's kid in a log", () => {
+  it("keeps only a kid's shape, so a token, an address or a long value never passes as one", () => {
+    expect(loggableKid("test-1")).toBe("test-1");
+    expect(loggableKid("a".repeat(32))).toBe("a".repeat(32));
+    for (const bad of ["", "a".repeat(33), "Test-1", "a_b", "a.b", "me@example.com", "A".repeat(43), " test-1", 1, null, undefined, {}]) {
+      expect(loggableKid(bad)).toBeNull();
+    }
   });
 });
 

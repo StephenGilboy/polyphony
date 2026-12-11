@@ -8,7 +8,7 @@ import { REFUSED } from "./helpers.ts";
 
 beforeEach(reset);
 
-const FIELDS = ["request_id", "subject", "grant_id", "motif", "tool", "outcome", "reason", "kid", "duration_ms", "counts"];
+const FIELDS = ["request_id", "worker", "environment", "subject", "grant_id", "motif", "tool", "outcome", "reason", "kid", "duration_ms", "counts"];
 const WORDS = "zucchini-secretish";
 const ARGS: Record<string, unknown> = { "fugue.latest": {}, "fugue.search": { words: WORDS }, "fugue.read": { slug: "first-post" } };
 
@@ -44,6 +44,12 @@ describe("the Worker logs one JSON line per call", () => {
     const search = await callLogged(motif, "fugue.search", { words: "rhubarb" });
     expect((search.line["counts"] as { synced: number }).synced).toBeGreaterThan(0);
     expect(search.line["counts"]).toMatchObject({ items: 1, hits: 1 });
+  });
+
+  it("names the Tool only when it is one of Fugue's: any other is unknown, never its text", async () => {
+    const unknown = await callLogged(motif, "fugue.secret_tool_name");
+    expect(unknown.line).toMatchObject({ tool: "unknown", outcome: "not_found" });
+    expect(unknown.raw).not.toContain("secret_tool_name");
   });
 });
 

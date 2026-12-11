@@ -683,12 +683,40 @@ export async function createVerifyingKeys(
   return ok(makeVerifyingKeys(live, byKid));
 }
 
-/** Claims verifyClaims checked: both the signature (Web Crypto) and every Counterpoint check after it. */
-export type VerifiedClaims = { readonly claims: ScopeClaims };
+declare const verifiedBrand: unique symbol;
+
+/**
+ * Claims verifyClaims checked: both the signature (Web Crypto) and every
+ * Counterpoint check after it. Nominal: only verifyClaims makes one, so an
+ * object literal doesn't compile as VerifiedClaims, and isVerifiedClaims
+ * refuses any object verifyClaims didn't return.
+ */
+export type VerifiedClaims = { readonly claims: ScopeClaims; readonly [verifiedBrand]: true };
 
 /** What verifyClaims checked, for authorizeCall; never given by a caller. */
 type Checked = { signed: string; keys: KeysState; audience: string; now: number };
 const checked = new WeakMap<object, Checked>();
+
+declare const loggableKidBrand: unique symbol;
+
+/**
+ * A key id as a log may write it (OPS-0004): the shape every kid has
+ * (`[a-z0-9-]{1,32}`, ids.rs), which can't hold a token or an address. A
+ * refusal's kid is still the caller's text, so only this shape gets out.
+ */
+export type LoggableKid = string & { readonly [loggableKidBrand]: true };
+
+const LOGGABLE_KID = /^[a-z0-9-]{1,32}$/;
+
+/** `v` as a LoggableKid when it has a kid's shape, else null. */
+export function loggableKid(v: unknown): LoggableKid | null {
+  return typeof v === "string" && LOGGABLE_KID.test(v) ? (v as LoggableKid) : null;
+}
+
+/** Whether `v` is claims verifyClaims returned (not a copy, a literal or a cast). */
+export function isVerifiedClaims(v: unknown): v is VerifiedClaims {
+  return typeof v === "object" && v !== null && checked.has(v);
+}
 
 /**
  * Verifies signed Scope claims for Motif `audience` at `now`: Counterpoint
@@ -720,7 +748,7 @@ export async function verifyClaims(signed: string, keySet: VerifyingKeys, audien
   if (!good) return fail({ type: "BadSignature" });
   const r = rt.call<ScopeClaims>(() => keys.live.get().check_signed_payload(signed, audience, now));
   if (!r.ok) return r;
-  const verified: VerifiedClaims = Object.freeze({ claims: deepFreeze(r.value) });
+  const verified = Object.freeze({ claims: deepFreeze(r.value) }) as VerifiedClaims;
   checked.set(verified, { signed, keys, audience, now });
   return ok(verified);
 }
