@@ -116,7 +116,8 @@ PAGE_RULES='{"url":"/zones/[^/]+/pagerules$","body":{"success":true,"result":[]}
 # api <json>: the stub API's routes for this scenario.
 api() { printf '%s\n' "$1" >"$STUB_API"; }
 # gh_routes [drift-state] [runs]: GitHub's answers ($NIGHTLY_STATE: live-nightly.yml's
-# state, default active), and the production host's other origin (404). runs is a space-separated
+# state, default active), Cloudflare's notification policies list ($NOTIFY_STATUS,
+# default 200; OPS-0004), and the production host's other origin (404). runs is a space-separated
 # list of <sha>:<staging-live conclusion>[:<head_branch>[:<workflow path>]],
 # each a deploy.yml push run (default: the newest commit, passed). Every commit
 # on main also carries a forged staging-live deployment with a success status
@@ -142,8 +143,9 @@ gh_routes() {
       {"url":"/repos/example-owner/example-repo/deployments\\\\?environment=staging-live","body":[{"id":1,"sha":"%s","creator":{"login":"github-actions[bot]"}},{"id":2,"sha":"%s","creator":{"login":"github-actions[bot]"}}]},
       {"url":"/repos/example-owner/example-repo/deployments/[0-9]+/statuses","body":[{"state":"success","creator":{"login":"github-actions[bot]"}}]},
       %s,
+      {"url":"/accounts/[^/]+/alerting/v3/policies$","status":%s,"body":{"success":true,"result":[]}},
       {"url":"^https://example\\\\.net/","status":404,"headers":{"content-type":"text/html"}}]' \
-        "$drift_state" "${NIGHTLY_STATE:-active}" "$runs" "$jobs" "$SHA_NEW" "$SHA_OLD" "$SHA_NEW" "$SHA_OLD" "$PAGE_RULES"
+        "$drift_state" "${NIGHTLY_STATE:-active}" "$runs" "$jobs" "$SHA_NEW" "$SHA_OLD" "$SHA_NEW" "$SHA_OLD" "$PAGE_RULES" "${NOTIFY_STATUS:-200}"
 }
 
 # no_sentinel <text...>: fails if any sentinel, or the Subject pepper,
@@ -416,6 +418,24 @@ security_given_drift_yml_disabled_then_production_plan_fails() {
     if out="$(run "$DEPLOY/production-plan.sh")"; then show "$out"; fail "it passed"; fi
     then_ "it fails, naming the workflow and its state"
     grep -q 'drift.yml is disabled_manually' <<<"$out" || { show "$out"; fail "not named"; }
+}
+
+security_given_a_token_that_cant_read_notification_policies_then_both_production_jobs_refuse_before_tofu() {
+    local out job
+    for job in production-plan production; do
+        given "the $job job whose Cloudflare token was minted before OPS-0004 (no Notifications permission)"
+        job_env "$job"
+        NOTIFY_STATUS=403 api "$(NOTIFY_STATUS=403 gh_routes)"
+        export EXPECTED_DIGEST=0000
+        when "$job.sh runs"
+        if out="$(run "$DEPLOY/$job.sh")"; then show "$out"; fail "it ran"; fi
+        then_ "it names the gap and the fix, the probe sent the token, and tofu never ran"
+        grep -q "can't read notification policies" <<<"$out" || { show "$out"; fail "wrong refusal"; }
+        grep -q 'Re-run the bootstrap' <<<"$out" || { show "$out"; fail "no fix named"; }
+        grep -q 'GET .*/alerting/v3/policies auth=yes' "$STUB_API_LOG" || { show "$(cat "$STUB_API_LOG")"; fail "the probe didn't run with the token"; }
+        [[ ! -s "$STUB_LOG" ]] || fail "tofu ran"
+        no_sentinel "$out"
+    done
 }
 
 security_given_a_plan_that_changed_after_approval_then_production_refuses_and_applies_nothing() {
@@ -923,6 +943,7 @@ scenarios=(
     security_given_a_missing_secret_then_each_job_refuses_naming_it_and_runs_nothing
     security_given_the_production_plan_job_then_it_plans_read_only_without_a_lock_and_shows_no_value
     security_given_drift_yml_disabled_then_production_plan_fails
+    security_given_a_token_that_cant_read_notification_policies_then_both_production_jobs_refuse_before_tofu
     security_given_live_nightly_yml_disabled_then_production_plan_fails
     security_given_a_plan_that_changed_after_approval_then_production_refuses_and_applies_nothing
     security_given_a_commit_without_a_passing_staging_live_run_or_an_older_one_then_production_refuses

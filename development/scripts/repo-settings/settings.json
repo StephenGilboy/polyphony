@@ -60,8 +60,8 @@
         "TF_STATE_PASSPHRASE",
         "TF_STATE_R2_ACCESS_KEY_ID",
         "TF_STATE_R2_SECRET_ACCESS_KEY",
-        "TF_VAR_access_alert_emails",
         "TF_VAR_access_owner_emails",
+        "TF_VAR_alert_emails",
         "TF_VAR_zone_id"
       ],
       "variables": [
@@ -113,6 +113,8 @@
         "TF_STATE_PASSPHRASE",
         "TF_STATE_R2_READONLY_ACCESS_KEY_ID",
         "TF_STATE_R2_READONLY_SECRET_ACCESS_KEY",
+        "TF_VAR_alert_emails",
+        "TF_VAR_budget_alert_limit",
         "TF_VAR_zone_id"
       ],
       "variables": [
@@ -147,6 +149,8 @@
         "TF_STATE_PASSPHRASE",
         "TF_STATE_R2_ACCESS_KEY_ID",
         "TF_STATE_R2_SECRET_ACCESS_KEY",
+        "TF_VAR_alert_emails",
+        "TF_VAR_budget_alert_limit",
         "TF_VAR_zone_id"
       ],
       "variables": [
@@ -184,8 +188,9 @@
         "STAGING_TF_STATE_PASSPHRASE",
         "STAGING_TF_STATE_R2_READONLY_ACCESS_KEY_ID",
         "STAGING_TF_STATE_R2_READONLY_SECRET_ACCESS_KEY",
-        "TF_VAR_access_alert_emails",
         "TF_VAR_access_owner_emails",
+        "TF_VAR_alert_emails",
+        "TF_VAR_budget_alert_limit",
         "TF_VAR_zone_id"
       ],
       "variables": [

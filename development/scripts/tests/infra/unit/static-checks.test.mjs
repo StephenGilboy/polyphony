@@ -189,6 +189,21 @@ test("security: given production calling the mail capture module, the gate fails
   expectRule(t, "mail-capture-staging-only", /production/);
 });
 
+test("security: given staging or production calling the observability module, the gate fails: the account-wide alerts are the shared root's alone", () => {
+  for (const root of ["staging", "production"]) {
+    const t = tree();
+    edit(t, `infra/roots/${root}/main.tf`, (s) => s + '\nmodule "observability" {\n  source = "../../modules/observability"\n}\n');
+    expectRule(t, "observability-shared-only", new RegExp(root));
+  }
+});
+
+test("given the shared root calling the observability module, the gate allows it", () => {
+  const t = tree();
+  const got = rules(t);
+  rmSync(t, { recursive: true, force: true });
+  assert.deepEqual(got.filter((g) => /observability|same-modules/.test(g)), []);
+});
+
 test("given staging calling the mail capture module, the gate allows it: it is staging's own", () => {
   const t = tree();
   const got = rules(t);
