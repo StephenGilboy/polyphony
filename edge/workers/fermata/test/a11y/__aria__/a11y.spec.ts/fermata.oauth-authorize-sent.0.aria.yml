@@ -1,0 +1,10 @@
+- link "Skip to content":
+  - /url: "#main"
+- banner:
+  - paragraph: Example Site
+- main:
+  - heading "Check your inbox" [level=1]
+  - status: If that address can receive mail, a Sign-in link is on its way. Open it in this browser within 15 minutes. It works once.
+  - paragraph: No mail? Check your spam folder, or go back to your app and start again.
+- contentinfo:
+  - paragraph: Signing in with your email only proves you can read it. Nothing is granted until you approve.
