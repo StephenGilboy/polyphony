@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { cpSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { checkWorker } from "../../../environments/lib/rules.mjs";
+import { OBSERVABILITY, checkWorker } from "../../../environments/lib/rules.mjs";
 import { checkTree } from "../../../environments/lib/tree.mjs";
 
 const GOOD = new URL("../fixtures/good/", import.meta.url).pathname;
@@ -20,7 +20,7 @@ function level(env, assets = ASSETS) {
     name: `polyphony-overture-${env}`,
     workers_dev: false,
     preview_urls: false,
-    ...(env === "local" ? {} : { routes: ROUTES }),
+    ...(env === "local" ? {} : { routes: ROUTES, observability: OBSERVABILITY }),
     ...(assets === undefined ? {} : { assets }),
     vars: { POLYPHONY_ENVIRONMENT: env },
   };

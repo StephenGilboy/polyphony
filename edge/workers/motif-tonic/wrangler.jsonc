@@ -26,6 +26,7 @@
       "name": "polyphony-motif-tonic-staging",
       "workers_dev": false,
       "preview_urls": false,
+      "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false, "head_sampling_rate": 1 }, "issues": { "enabled": true } },
       "vars": { "POLYPHONY_ENVIRONMENT": "staging" },
       "kv_namespaces": [{ "binding": "PROFILE", "id": "{{tonic-kv-id-staging}}" }]
     },
@@ -33,6 +34,7 @@
       "name": "polyphony-motif-tonic-production",
       "workers_dev": false,
       "preview_urls": false,
+      "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false, "head_sampling_rate": 1 }, "issues": { "enabled": true } },
       "vars": { "POLYPHONY_ENVIRONMENT": "production" },
       "kv_namespaces": [{ "binding": "PROFILE", "id": "{{tonic-kv-id-production}}" }]
     }
