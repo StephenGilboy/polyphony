@@ -52,14 +52,20 @@ export function samePolicies(a, b) {
 }
 
 /**
- * The permission groups any token the bootstrap may make names that the
- * account's list doesn't offer, sorted (OPS-0004 review, FU-560): checked
- * once, read-only, before the first write, so a run never stops partway.
+ * The permissions any token the bootstrap may make names that the account
+ * doesn't offer as exactly one group at the permission's scope, sorted
+ * (OPS-0004 review, FU-560, #71): checked once, read-only, before the first
+ * write, with the same rule as tokenPolicies, so a run never stops partway.
+ * Each is "<name> (<scope>)", with the count when there is more than one.
  */
-export function missingPermissionGroups(groups) {
-  const offered = new Set((groups ?? []).map((g) => g?.name));
-  const specs = [...Object.values(tokenSpecs()), ...Object.values(tonicTokenSpecs()), emailSetupTokenSpec()];
-  return [...new Set(specs.flatMap((s) => s.permissions.map((p) => p.name)))].filter((n) => !offered.has(n)).sort();
+export function missingPermissionGroups(groups, specs = [...Object.values(tokenSpecs()), ...Object.values(tonicTokenSpecs()), emailSetupTokenSpec()]) {
+  const wanted = new Map(specs.flatMap((s) => s.permissions.map((p) => [`${p.name}\u0000${p.scope}`, p])));
+  const problems = [];
+  for (const { name, scope } of wanted.values()) {
+    const n = groupsAt(groups ?? [], name, scope).length;
+    if (n !== 1) problems.push(n === 0 ? `${name} (${scope})` : `${name} (${scope}, ${n} groups)`);
+  }
+  return problems.sort();
 }
 
 /** The four API tokens the bootstrap mints, each with an expiry, and where each goes. */
@@ -599,7 +605,7 @@ export async function runBootstrap({ gh, cf, state, show, derive, confirm, rando
   for (const n of sc.notes) log(n);
   // Every token's permission groups, read-only, before any write.
   const missingGroups = missingPermissionGroups(await cf.permissionGroups());
-  if (missingGroups.length) throw new Error(`Cloudflare doesn't offer these permission groups to this account, so their tokens can't be made; nothing was changed: ${missingGroups.join(", ")}`);
+  if (missingGroups.length) throw new Error(`Cloudflare doesn't offer exactly one permission group at the needed scope for each of these, so their tokens can't be made or checked; nothing was changed: ${missingGroups.join(", ")}`);
   const mailHost = await stagingMailHost(gh, inputs);
   const driftState = await gh.workflowState("drift.yml");
   if (driftState !== "active") throw new Error(`drift.yml is ${driftState}; enable it first (D-172: a disabled drift check can't report itself)`);
@@ -865,6 +871,11 @@ export function realGh({ repo, agent, agentToken, owner, run = ghCli }) {
 // matched by its name and its policy's scope, and must match exactly one.
 const SCOPE_IDS = { account: "com.cloudflare.api.account", zone: "com.cloudflare.api.account.zone" };
 
+/** The account's permission groups with this name that apply at this scope (a policy's scope must be among a group's scopes). */
+function groupsAt(groups, name, scope) {
+  return groups.filter((g) => g?.name === name && Array.isArray(g?.scopes) && g.scopes.includes(SCOPE_IDS[scope]));
+}
+
 /** The token's policies: one per scope, each holding that scope's groups. */
 export function tokenPolicies(permissions, groups, { accountId, zoneId }) {
   const resources = { account: { [`${SCOPE_IDS.account}.${accountId}`]: "*" }, zone: { [`${SCOPE_IDS.zone}.${zoneId}`]: "*" } };
@@ -872,7 +883,7 @@ export function tokenPolicies(permissions, groups, { accountId, zoneId }) {
     effect: "allow",
     resources: resources[scope],
     permission_groups: permissions.filter((p) => p.scope === scope).map((p) => {
-      const found = groups.filter((g) => g.name === p.name && (g.scopes ?? []).includes(SCOPE_IDS[scope]));
+      const found = groupsAt(groups, p.name, scope);
       if (found.length === 0) throw new Error(`permission group not found: no ${scope}-scoped permission group named ${p.name}`);
       if (found.length > 1) throw new Error(`permission group ambiguous: ${found.length} ${scope}-scoped permission groups named ${p.name}`);
       return { id: found[0].id };
