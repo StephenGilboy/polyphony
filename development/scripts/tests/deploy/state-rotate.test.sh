@@ -231,6 +231,34 @@ security_given_the_job_script_then_it_runs_only_in_github_actions_and_masks_the_
     grep -q "POLYPHONY_STATE_ROTATE_MODE not set" <<<"$out" || { show "$out"; fail "the refusal doesn't name the mode"; }
 }
 
+security_given_tofu_errors_that_echo_both_passphrases_and_the_hcl_then_the_job_prints_them_redacted() {
+    given "a stub tofu whose state reads only as form A, and whose plan, then apply, fail printing the passphrase and TF_ENCRYPTION to stderr"
+    fixture
+    local stub="$SCRATCH/tofu" out
+    cat >"$stub" <<'STUB'
+#!/usr/bin/env bash
+case " $* " in
+    *" init "*) exit 0 ;;
+    *" state pull "*) [[ -z "${TF_ENCRYPTION:-}" && "$TF_VAR_state_passphrase" == "$STUB_P1" ]] && exit 0; exit 1 ;;
+    *" plan "*) [[ -n "${STUB_PLAN_OK:-}" ]] && exit 0 ;;
+esac
+printf 'Error: passphrase %s, encryption:\n%s\n' "$TF_VAR_state_passphrase" "${TF_ENCRYPTION:-}" >&2
+exit 1
+STUB
+    chmod +x "$stub"
+    job_env forward
+    when "the job runs with the plan failing, then with the plan passing and the rewrite failing"
+    out="$(STUB_P1="$P1" INFRA_TOFU="$stub" rotate)" && fail "a failing plan passed"
+    [[ "$(last "$out")" == "state-rotate: refused, nothing changed: staging's plan failed under the current passphrase (see above)" ]] || { show "$out"; fail "the plan outcome"; }
+    grep -qF "Error: passphrase <passphrase>" <<<"$out" || { show "$out"; fail "tofu's error wasn't printed (redacted)"; }
+    no_secret "$out"
+    out="$(STUB_P1="$P1" STUB_PLAN_OK=1 INFRA_TOFU="$stub" rotate)" && fail "a failing rewrite passed"
+    then_ "both errors are printed with each passphrase redacted, the HCL's literal too"
+    [[ "$(last "$out")" == "state-rotate: failed: the rewrite from A to B failed"* ]] || { show "$out"; fail "the rewrite outcome"; }
+    grep -qF 'passphrase = "<next passphrase>"' <<<"$out" || { show "$out"; fail "the HCL wasn't printed (redacted)"; }
+    no_secret "$out"
+}
+
 # -------------------------------------------------------------- acceptance
 
 given_state_under_the_old_passphrase_when_forward_runs_then_only_the_new_one_reads_and_a_re_run_says_done() {
@@ -258,7 +286,9 @@ given_an_unclean_plan_under_the_old_passphrase_when_forward_runs_then_it_refuses
     out="$(rotate)" && fail "it passed"
     then_ "it refuses with nothing changed"
     [[ "$(last "$out")" == "state-rotate: refused, nothing changed: staging's plan isn't clean"* ]] || { show "$out"; fail "the outcome"; }
+    grep -qx "state-rotate:   plan: update terraform_data.held" <<<"$out" || { show "$out"; fail "the plan's change isn't named"; }
     at A
+    no_secret "$out"
 }
 
 given_forward_cut_after_its_first_rewrite_when_it_runs_again_then_it_finishes_and_back_returns_the_state_to_the_old_passphrase() {
@@ -314,7 +344,9 @@ given_state_under_the_new_passphrase_and_an_unclean_plan_when_back_runs_then_it_
     out="$(rotate)" || { show "$out"; fail "back failed"; }
     then_ "it rewrites to P1 and says the plan shows changes"
     [[ "$(last "$out")" == "state-rotate: rewritten; the plan shows changes, the next deploy applies them" ]] || { show "$out"; fail "the outcome"; }
+    grep -qx "state-rotate:   plan: update terraform_data.held" <<<"$out" || { show "$out"; fail "the plan's change isn't named"; }
     at A
+    no_secret "$out"
 }
 
 scenarios=(
@@ -322,6 +354,7 @@ scenarios=(
     security_given_a_derived_secret_row_then_the_job_refuses_and_the_state_is_unchanged
     security_given_a_bad_mode_no_next_passphrase_or_next_equal_to_current_then_it_refuses_and_nothing_changes
     security_given_the_job_script_then_it_runs_only_in_github_actions_and_masks_the_next_passphrase_before_anything_else
+    security_given_tofu_errors_that_echo_both_passphrases_and_the_hcl_then_the_job_prints_them_redacted
     given_state_under_the_old_passphrase_when_forward_runs_then_only_the_new_one_reads_and_a_re_run_says_done
     given_an_unclean_plan_under_the_old_passphrase_when_forward_runs_then_it_refuses_and_the_old_one_still_reads
     given_forward_cut_after_its_first_rewrite_when_it_runs_again_then_it_finishes_and_back_returns_the_state_to_the_old_passphrase
