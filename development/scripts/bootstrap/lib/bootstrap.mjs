@@ -56,14 +56,22 @@ export function samePolicies(a, b) {
  * doesn't offer as exactly one group at the permission's scope, sorted
  * (OPS-0004 review, FU-560, #71): checked once, read-only, before the first
  * write, with the same rule as tokenPolicies, so a run never stops partway.
- * Each is "<name> (<scope>)", with the count when there is more than one.
+ * Each is "<name> (<scope>)", with the count when there is more than one,
+ * and, when none is at that scope, the scopes Cloudflare does offer it at
+ * (or that it offers no group by that name), so one run says what to fix.
  */
 export function missingPermissionGroups(groups, specs = [...Object.values(tokenSpecs()), ...Object.values(tonicTokenSpecs()), emailSetupTokenSpec()]) {
   const wanted = new Map(specs.flatMap((s) => s.permissions.map((p) => [`${p.name}\u0000${p.scope}`, p])));
   const problems = [];
   for (const { name, scope } of wanted.values()) {
     const n = groupsAt(groups ?? [], name, scope).length;
-    if (n !== 1) problems.push(n === 0 ? `${name} (${scope})` : `${name} (${scope}, ${n} groups)`);
+    if (n === 1) continue;
+    if (n > 1) {
+      problems.push(`${name} (${scope}, ${n} groups)`);
+      continue;
+    }
+    const elsewhere = Object.keys(SCOPE_IDS).filter((s) => s !== scope && groupsAt(groups ?? [], name, s).length > 0);
+    problems.push(`${name} (${scope}; ${elsewhere.length ? `Cloudflare offers it at ${elsewhere.join(" and ")} scope` : "Cloudflare offers no group by that name"})`);
   }
   return problems.sort();
 }
@@ -88,9 +96,15 @@ const STAGING_MAIL_HOST = "POLYPHONY_STAGING_MAIL_HOST";
 const STAGING_MAIL = "staging-mail";
 const DNS_NAME = /^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]([a-z0-9-]*[a-z0-9])?$/;
 
-/** The one-off token: zone settings (routing DNS) and Email Sending, on the zone, for a day. */
+/**
+ * The one-off token, for a day: Zone Settings Write on the zone (routing
+ * DNS) and Email Sending Write on the account. Cloudflare offers Email
+ * Sending Write at account scope only (Dec 11, 2026: the bootstrap's
+ * pre-flight found no zone-scoped group by that name, D-316); it also
+ * covers the zone's sending-subdomain calls.
+ */
 export function emailSetupTokenSpec() {
-  return { permissions: [{ name: "Zone Settings Write", scope: "zone" }, { name: "Email Sending Write", scope: "zone" }], expiresInDays: 1 };
+  return { permissions: [{ name: "Zone Settings Write", scope: "zone" }, { name: "Email Sending Write", scope: "account" }], expiresInDays: 1 };
 }
 
 /**
