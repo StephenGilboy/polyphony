@@ -32,11 +32,12 @@ async function oneLine(run: () => Promise<unknown>): Promise<{ line: Line; raw: 
   return { line: JSON.parse(raw) as Line, raw };
 }
 
-const FIELDS = ["request_id", "subject", "grant_id", "motif", "tool", "outcome", "reason", "kid", "duration_ms"];
+const FIELDS = ["request_id", "worker", "environment", "subject", "grant_id", "motif", "tool", "outcome", "reason", "kid", "duration_ms"];
 
 describe("the Worker logs one JSON line per call", () => {
   it("with request_id, subject, grant_id, motif, tool, outcome and duration_ms on success", async () => {
-    const claims = claimsNow();
+    // Cadence's request ids are UUIDs (crypto.randomUUID), the only kind the log writes.
+    const claims = claimsNow({ request: "123e4567-e89b-42d3-a456-426614174000" });
     const signed = await sign(claims);
     const echo = echoWith();
     const { line, raw } = await oneLine(() => echo.call(signed, "echo.say", JSON.stringify({ text: "a secret-ish sentence" })));
@@ -58,6 +59,11 @@ describe("the Worker logs one JSON line per call", () => {
     expect(raw).not.toContain(TEST_ISSUER);
   });
 
+  it("with \"invalid\" for a verified request id that isn't a UUID", async () => {
+    const { line } = await oneLine(async () => echoWith().call(await sign(claimsNow({ request: "not-a-uuid" })), "echo.say", JSON.stringify({ text: "hi" })));
+    expect(line).toMatchObject({ request_id: "invalid", outcome: "ok" });
+  });
+
   it("with the reason on a refusal, and never the claims string", async () => {
     const signed = await sign(claimsNow({ scopes: ["echo:write"] }));
     const { line, raw } = await oneLine(() => echoWith().call(signed, "echo.hello", "{}"));
@@ -68,12 +74,12 @@ describe("the Worker logs one JSON line per call", () => {
 
   it("names the Tool only when it is one of Echo's", async () => {
     const { line } = await oneLine(() => echoWith().call("", "<b>not.a.tool</b>\n", "{}"));
-    expect(line["tool"]).toBeNull();
+    expect(line["tool"]).toBe("unknown");
   });
 
   it("logs exactly one line for a call whose shape is refused", async () => {
     const { line } = await oneLine(() => (echoWith() as unknown as MotifRpc).call(1, 2, 3));
-    expect(line).toMatchObject({ outcome: "invalid_arguments", tool: null, subject: null });
+    expect(line).toMatchObject({ outcome: "invalid_arguments", tool: "unknown", subject: null });
   });
 });
 

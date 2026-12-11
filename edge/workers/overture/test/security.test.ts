@@ -72,4 +72,29 @@ describe("security: given site config that is missing or invalid", () => {
     expect(lines.some((l) => l.includes(key))).toBe(true);
     expect(lines.join("\n")).not.toMatch(/secret-value|mcp-url/);
   });
+
+  it("then the config line goes through console.error, so Workers Issues groups it", async () => {
+    const { errors } = await captured(async () => get("/", { env: envWith({ SITE_NAME: undefined }) }));
+    expect(errors).toHaveLength(1);
+    expect(JSON.parse(errors[0] ?? "")).toMatchObject({ worker: "overture", outcome: "unconfigured", reason: "config:SITE_NAME" });
+  });
+});
+
+describe("security: given an exception while answering (OPS-0004)", () => {
+  it("then the answer is a fixed 500 with the security headers, and one console.error line with only the error's class", async () => {
+    const env = envWith();
+    Object.defineProperty(env, "SITE_NAME", {
+      get() {
+        throw new TypeError("visitor@example.test secret-value");
+      },
+    });
+    const { result: r, lines, errors } = await captured(async () => get("/", { env }));
+    expect(r.status).toBe(500);
+    expect(await r.text()).toBe("Something went wrong.\n");
+    for (const h of SECURITY_HEADERS) expect(r.headers.get(h), h).not.toBeNull();
+    expect(lines).toHaveLength(1);
+    expect(errors).toHaveLength(1);
+    expect(JSON.parse(errors[0] ?? "")).toMatchObject({ worker: "overture", outcome: "error", error: "TypeError" });
+    expect(lines.join("\n")).not.toMatch(/visitor|example\.test|secret-value/);
+  });
 });

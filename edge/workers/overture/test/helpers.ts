@@ -20,16 +20,19 @@ export async function get(path: string, init: RequestInit & { env?: Record<strin
   return worker.fetch(new Request(`${base ?? "https://crafted-host.example"}${path}`, rest), (env ?? envWith()) as never);
 }
 
-/** Runs `f` with every console method captured; answers what was logged, one string per call. */
-export async function captured<T>(f: () => Promise<T>): Promise<{ result: T; lines: string[] }> {
+/** Runs `f` with every console method captured; answers what was logged, one string per call (and the console.error ones again in `errors`). */
+export async function captured<T>(f: () => Promise<T>): Promise<{ result: T; lines: string[]; errors: string[] }> {
   const lines: string[] = [];
+  const errors: string[] = [];
   const spies = (["log", "info", "warn", "error", "debug"] as const).map((m) =>
     vi.spyOn(console, m).mockImplementation((...args: unknown[]) => {
-      lines.push(args.map((a) => (typeof a === "string" ? a : JSON.stringify(a))).join(" "));
+      const line = args.map((a) => (typeof a === "string" ? a : JSON.stringify(a))).join(" ");
+      lines.push(line);
+      if (m === "error") errors.push(line);
     }),
   );
   try {
-    return { result: await f(), lines };
+    return { result: await f(), lines, errors };
   } finally {
     for (const s of spies) s.mockRestore();
   }
