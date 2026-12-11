@@ -105,7 +105,7 @@ const jobSays = (job) => (!job.found ? `the ${WORKFLOW} run wasn't found within 
  * The forward rotation. Returns { ok, lines }: the summary. Throws, with
  * nothing changed, when the pre-flight finds a gap.
  */
-export async function rotateStagingState({ gh, cf, s3, probe, ask, show, log, now = Date.now, sleep, makePassphrase = newPassphrase }) {
+export async function rotateStagingState({ gh, cf, s3, probe, endpoint, ask, show, log, now = Date.now, sleep, makePassphrase = newPassphrase }) {
   const pf = await preflight({ gh, cf, probe });
   if (pf.problems.length > 0) throw new Error(`nothing was changed: ${pf.problems.join("; ")}`);
   const changed = [];
@@ -121,7 +121,7 @@ export async function rotateStagingState({ gh, cf, s3, probe, ask, show, log, no
     changed.push(`rolled ${READ_ONLY_TOKEN} (the old value no longer works) and wrote it to staging-live and drift`);
     const leaks = await stagingFencing({ s3, creds });
     if (leaks.length > 0) throw new Error(`staging's read-only state credential is not fenced: ${leaks.join("; ")}; it is in GitHub already, so fix the token's policy, then re-run`);
-    show(`staging's read-only state credential; keep it in your password store (a resume asks for it):\n  AWS_ACCESS_KEY_ID=${creds.accessKeyId}\n  AWS_SECRET_ACCESS_KEY=${creds.secretAccessKey}`);
+    show(`staging's read-only state credential; keep it in your password store (a resume asks for it):\n  AWS_ACCESS_KEY_ID=${creds.accessKeyId}\n  AWS_SECRET_ACCESS_KEY=${creds.secretAccessKey}\n  AWS_ENDPOINT_URL_S3=${endpoint}`);
     next = makePassphrase();
     await gh.setSecret("staging", NEXT, next);
     changed.push(`wrote staging's ${NEXT}`);
