@@ -46,6 +46,12 @@
 // Owner's (the OWNER_EMAIL secret). Local's sender is on a .test domain.
 // Production's sender works once production's domain is onboarded to Email
 // Sending with production's Fermata (FU-135, FU-476).
+//
+// The pages' settings on staging (FER-0003 PR 6, D-318, FU-491): SITE_NAME
+// is a fixed staging name, PRIVACY_HREF is /privacy on staging's host
+// (filled by the deploy; Overture serves it once it is deployed there), and
+// HSTS is unset, so on (D-262). Production's come with Overture's site
+// config (FU-480).
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "polyphony-fermata-local",
@@ -88,7 +94,9 @@
         "TURNSTILE_SITEKEY": "1x00000000000000000000AA",
         "TURNSTILE_SECRET": "1x0000000000000000000000000000000AA",
         "SIGN_IN_SENDER": "{{sign-in-sender}}",
-        "MAIL_CAPTURE_ADDRESS": "{{mail-capture-address}}"
+        "MAIL_CAPTURE_ADDRESS": "{{mail-capture-address}}",
+        "SITE_NAME": "Polyphony staging",
+        "PRIVACY_HREF": "{{privacy-href}}"
       },
       "send_email": [{ "name": "SIGN_IN_MAIL", "allowed_sender_addresses": ["{{sign-in-sender}}"] }],
       "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "{{fermata-kv-id-staging}}" }],

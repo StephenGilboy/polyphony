@@ -228,3 +228,19 @@ test("security: given a mail binding that could send from more or from a written
   assert.ok(r.ok, r.reason);
   assert.deepEqual(r.value.env.production.send_email, [{ name: "SIGN_IN_MAIL", allowed_sender_addresses: [`sign-in@${SAMPLE_HOSTS.production.host}`] }]);
 });
+
+// FER-0003 PR 6 (D-318, FU-491): the pages' privacy link on staging.
+test("given staging's PRIVACY_HREF placeholder, the deploy fills it with /privacy on staging's host", () => {
+  const c = mailing();
+  c.env.staging.vars.PRIVACY_HREF = "{{privacy-href}}";
+  assert.deepEqual(checkWorker("fermata", c).findings, []);
+  const r = deployConfigFor("fermata", "staging", c, SAMPLE_HOSTS, facts({ access: ACCESS }));
+  assert.ok(r.ok, r.reason);
+  assert.equal(r.value.env.staging.vars.PRIVACY_HREF, `https://${SAMPLE_HOSTS.staging.host}/privacy`);
+});
+
+test("given the privacy-href placeholder in production, the conventions refuse it: production's link comes with Overture's site config (FU-480)", () => {
+  const c = mailing();
+  c.env.production.vars.PRIVACY_HREF = "{{privacy-href}}";
+  assert.ok(checkWorker("fermata", c).findings.some((f) => f.rule === "var-placeholder" && f.path === "env.production.vars.PRIVACY_HREF"));
+});
