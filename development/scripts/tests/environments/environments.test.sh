@@ -1159,6 +1159,11 @@ given_a_deployed_env_without_the_pinned_observability_block_when_the_gate_runs_t
     jmut "$t/edge/workers/cadence/wrangler.jsonc" 'c.env.staging.observability.logs.head_sampling_rate = 0.5'
     expect_finding "$t" observability
 
+    given "an allowlisted key added beside the pinned block in staging (a second, lower sampling rate)"
+    t="$(tree)"
+    jmut "$t/edge/workers/cadence/wrangler.jsonc" 'c.env.staging.observability.head_sampling_rate = 0.01'
+    expect_finding "$t" observability
+
     given "an extra key in the issues block"
     t="$(tree)"
     jmut "$t/edge/workers/cadence/wrangler.jsonc" 'c.env.staging.observability.issues.sample = 1'
