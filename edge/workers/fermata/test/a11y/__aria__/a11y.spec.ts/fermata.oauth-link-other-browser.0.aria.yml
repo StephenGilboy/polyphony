@@ -1,0 +1,10 @@
+- link "Skip to content":
+  - /url: "#main"
+- banner:
+  - paragraph: Example Site
+- main:
+  - heading "Open this link where you asked for it" [level=1]
+  - paragraph: A Sign-in link works only in the browser where you asked for it. Open the mail there, or start again in this browser.
+  - paragraph: Go back to your app and start signing in again.
+- contentinfo:
+  - paragraph: Signing in with your email only proves you can read it. Nothing is granted until you approve.

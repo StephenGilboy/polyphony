@@ -64,7 +64,7 @@ describe("given a client that names a Client ID Metadata Document, when it start
     });
     const { tokens } = await f.client.signInAndRedeem(cimd);
     expect(fetched).toContain(cimd);
-    expect((f.signIn as { calls: { label: string }[] }).calls).toEqual([{ label: "Fixture CIMD Client" }]);
+    expect((f.signIn as { calls: unknown[] }).calls).toEqual([{ label: "Fixture CIMD Client", preview: { kind: "Granted", scopes: PUBLIC } }]);
     expect(tokens.access_token).toMatch(/:/);
     const [granted] = await auditFor(grantOf(tokens.access_token));
     expect(granted).toMatchObject({ event: "granted", client_id: cimd, client_name: "Fixture CIMD Client" });
@@ -75,7 +75,7 @@ describe("given a client that names a Client ID Metadata Document, when it start
     const clientId = await registered(f);
     const { tokens } = await f.client.signInAndRedeem(clientId);
     expect(tokens.refresh_token).toBeDefined();
-    expect((f.signIn as { calls: { label: string }[] }).calls).toEqual([{ label: "Fixture Client" }]);
+    expect((f.signIn as { calls: unknown[] }).calls).toEqual([{ label: "Fixture Client", preview: { kind: "Granted", scopes: PUBLIC } }]);
   });
 });
 

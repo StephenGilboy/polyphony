@@ -5,15 +5,19 @@
   "license": "PolyForm-Noncommercial-1.0.0",
   "type": "module",
   "scripts": {
-    "typecheck": "tsc -p .",
-    "test": "vitest run"
+    "typecheck": "tsc -p . && tsc -p tsconfig.a11y.json",
+    "test": "vitest run",
+    "a11y": "playwright test"
   },
   "dependencies": {
     "@cloudflare/workers-oauth-provider": "1.4.2",
-    "@polyphony/counterpoint": "workspace:*"
+    "@polyphony/counterpoint": "workspace:*",
+    "@polyphony/site-shell": "workspace:*"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "1.10.3",
+    "@playwright/test": "1.65.2",
+    "@polyphony/a11y-testkit": "workspace:*",
     "@polyphony/testkit": "workspace:*",
     "@types/node": "26.6.11",
     "vitest": "5.1.2",

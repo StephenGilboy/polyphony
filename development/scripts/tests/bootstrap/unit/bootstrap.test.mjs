@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { EMAIL_SETUP_TOKEN, agentFindings, missingPermissionGroups, samePolicies, tonicTokenSpecs, buildEnv, emailSetupTokenSpec, makeDeriver, planSubjectPepper, probeAnswer, realCf, realGh, subjectConfigFindings, tokenSpecs, runBootstrap } from "../../../bootstrap/lib/bootstrap.mjs";
+import { EMAIL_SETUP_TOKEN, agentFindings, missingPermissionGroups, samePolicies, tokenPolicies, tonicTokenSpecs, buildEnv, emailSetupTokenSpec, makeDeriver, planSubjectPepper, probeAnswer, realCf, realGh, subjectConfigFindings, tokenSpecs, runBootstrap } from "../../../bootstrap/lib/bootstrap.mjs";
 import { parsePepper, subjectIdOf } from "../../../deploy/lib/subject.mjs";
 import { signV4 } from "../../../bootstrap/lib/s3.mjs";
 
@@ -36,6 +36,39 @@ test("given the token specs, both deploy tokens can write notification policies,
   }
   assert.ok(!names("polyphony-plan-readonly-production").some((n) => /^Access/.test(n)), "no Access reads in the production plan token");
   for (const [k, v] of Object.entries(s)) assert.ok(v.expiresInDays > 0 && v.expiresInDays <= 90, `${k} expires`);
+});
+
+test("security: given Cloudflare lists a permission name twice, once per scope, each token policy gets the group of its own scope, whatever the list's order", () => {
+  // Cloudflare's /user/tokens/permission_groups, 2026-12-09: "Access: Apps and Policies Write"
+  // is listed with zone scope first, then account scope; the zone one in an account policy grants nothing.
+  const ZONE = "com.cloudflare.api.account.zone", ACCOUNT = "com.cloudflare.api.account";
+  const groups = [
+    { id: "apw-zone", name: "Access: Apps and Policies Write", scopes: [ZONE] },
+    { id: "apw-account", name: "Access: Apps and Policies Write", scopes: [ACCOUNT] },
+    { id: "zone-read", name: "Zone Read", scopes: [ZONE] },
+  ];
+  const perms = [{ name: "Access: Apps and Policies Write", scope: "account" }, { name: "Zone Read", scope: "zone" }];
+  for (const list of [groups, [...groups].reverse()]) {
+    const p = tokenPolicies(perms, list, { accountId: "acct", zoneId: "zone" });
+    assert.deepEqual(p.map((x) => [Object.keys(x.resources)[0], x.permission_groups.map((g) => g.id)]), [
+      ["com.cloudflare.api.account.acct", ["apw-account"]],
+      ["com.cloudflare.api.account.zone.zone", ["zone-read"]],
+    ]);
+  }
+  assert.throws(() => tokenPolicies([{ name: "Zone Read", scope: "account" }], groups, { accountId: "a", zoneId: "z" }), /no account-scoped permission group named Zone Read/);
+  assert.throws(() => tokenPolicies(perms, [...groups, { id: "apw-account-2", name: "Access: Apps and Policies Write", scopes: [ACCOUNT] }], { accountId: "a", zoneId: "z" }), /2 account-scoped permission groups named Access: Apps and Policies Write/);
+});
+
+test("given every token spec, each permission resolves to exactly one group of its scope in a list shaped like Cloudflare's", () => {
+  const ZONE = "com.cloudflare.api.account.zone", ACCOUNT = "com.cloudflare.api.account";
+  for (const [k, v] of Object.entries(tokenSpecs())) {
+    const list = v.permissions.flatMap((p, i) => [{ id: `z${i}`, name: p.name, scopes: [ZONE] }, { id: `a${i}`, name: p.name, scopes: [ACCOUNT] }]);
+    const p = tokenPolicies(v.permissions, list, { accountId: "a", zoneId: "z" });
+    for (const pol of p) {
+      const zone = Object.keys(pol.resources)[0].startsWith(`${ZONE}.`);
+      for (const g of pol.permission_groups) assert.equal(g.id[0], zone ? "z" : "a", `${k}: ${g.id}`);
+    }
+  }
 });
 
 test("given the zone check reads URL normalization, every token asks for Sanitize Read on the zone, the one permission that read accepts besides Sanitize Write", () => {
@@ -70,7 +103,9 @@ test("security: given the agent with maintain or admin, as a reviewer, or with a
 // that "appears" there, as one on an environment the plan missed would).
 // githubCase: store names in capitals, as GitHub does with every secret and
 // variable name.
-function world({ unoffered = [], stale = [], secrets = {}, variables = {}, tokens = {}, agent = "agent-login", drift = "active", deploymentsWrite = false, typed = [], afterSettings, githubCase = false, mail = {} } = {}) {
+const SCOPE = { account: "com.cloudflare.api.account", zone: "com.cloudflare.api.account.zone" };
+
+function world({ unoffered = [], groups: groupsOver, stale = [], secrets = {}, variables = {}, tokens = {}, agent = "agent-login", drift = "active", deploymentsWrite = false, typed = [], afterSettings, githubCase = false, mail = {} } = {}) {
   const stored = (name) => (githubCase ? name.toUpperCase() : name);
   const calls = [];
   const shown = [];
@@ -117,10 +152,11 @@ function world({ unoffered = [], stale = [], secrets = {}, variables = {}, token
     },
     inviteAgent: async () => calls.push(["inviteAgent"]),
   };
-  // Every permission group the specs name, less `unoffered` (OPS-0004 review).
-  const allGroups = [...Object.values(tokenSpecs()), ...Object.values(tonicTokenSpecs()), emailSetupTokenSpec()].flatMap((t) => t.permissions.map((p) => p.name));
+  // Every permission group the specs name, at its scope, less `unoffered` (OPS-0004 review, #71).
+  const pairs = new Map([...Object.values(tokenSpecs()), ...Object.values(tonicTokenSpecs()), emailSetupTokenSpec()].flatMap((t) => t.permissions.map((p) => [`${p.name}|${p.scope}`, p])));
+  const offered = [...pairs.values()].filter((p) => !unoffered.includes(p.name)).map((p, i) => ({ id: `g${i}`, name: p.name, scopes: [SCOPE[p.scope]] }));
   const cf = {
-    permissionGroups: async () => [...new Set(allGroups)].filter((n) => !unoffered.includes(n)).map((name, i) => ({ id: `g${i}`, name })),
+    permissionGroups: async () => groupsOver ?? offered,
     findToken: async (name) => tokens[name] ?? null,
     createToken: async ({ name }) => {
       calls.push(["createToken", name]);
@@ -744,7 +780,7 @@ test("given two policy lists, samePolicies compares effect, resources and permis
 });
 
 test("given a token against Cloudflare's API, ensureTokenPermissions writes the spec's policies (expiry kept) only when they differ, and never rolls the value", async () => {
-  const groups = [{ id: "g-workers", name: "Workers Scripts Write" }, { id: "g-notify", name: "Notifications Write" }];
+  const groups = [{ id: "g-workers", name: "Workers Scripts Write", scopes: ["com.cloudflare.api.account"] }, { id: "g-notify", name: "Notifications Write", scopes: ["com.cloudflare.api.account"] }];
   const run = async (current) => {
     const sent = [];
     const fetch = async (url, init) => {
@@ -929,11 +965,54 @@ test("given staging still holding the retired alert secret, it is removed only o
   assert.deepEqual(w4.calls.filter((c) => c[0] === "deleteSecret"), []);
 });
 
+// #71 review round 1: the pre-check applies tokenPolicies' rule (name, scope, exactly one), so a
+// refusal never lands after the first write, and every problem is named at once.
+test("security: given only the zone-scoped twin of an account permission and a duplicated group, the bootstrap names both and writes nothing", async () => {
+  const pairs = new Map([...Object.values(tokenSpecs()), ...Object.values(tonicTokenSpecs()), emailSetupTokenSpec()].flatMap((t) => t.permissions.map((p) => [`${p.name}|${p.scope}`, p])));
+  const groups = [...pairs.values()]
+    .map((p, i) => ({ id: `g${i}`, name: p.name, scopes: [SCOPE[p.name === "Access: Apps and Policies Write" ? "zone" : p.scope]] }))
+    .concat([{ id: "dup", name: "Zone Read", scopes: [SCOPE.zone] }]);
+  const w = world({ groups, tokens: { "polyphony-deploy-staging": { id: "polyphony-deploy-staging" } }, stale: ["polyphony-deploy-staging"] });
+  // withHost(): staging's mail step runs too, the run's first writer, so a pre-check after it would fail here.
+  await assert.rejects(runBootstrap({ ...w, show: () => {}, log: () => {}, inputs: withHost(), rotate: [] }), (e) => {
+    assert.match(e.message, /Access: Apps and Policies Write \(account\)/);
+    assert.match(e.message, /Zone Read \(zone, 2 groups\)/);
+    assert.match(e.message, /nothing was changed/);
+    return true;
+  });
+  assert.deepEqual(writes(w), [], "no write before the refusal");
+  assert.deepEqual(w.calls.filter((c) => ["ensureTokenPermissions", "createToken", "enableRoutingDns", "addSendingSubdomain"].includes(c[0])), []);
+});
+
+test("security: given Cloudflare's look-alike groups, createToken posts the account policy with the account-scoped group", async () => {
+  const groups = [
+    { id: "apw-zone", name: "Access: Apps and Policies Write", scopes: [SCOPE.zone] },
+    { id: "apw-account", name: "Access: Apps and Policies Write", scopes: [SCOPE.account] },
+    { id: "zone-read", name: "Zone Read", scopes: [SCOPE.zone] },
+  ];
+  const sent = [];
+  const fetch = async (url, init) => {
+    const path = new URL(url).pathname;
+    sent.push([init.method, path, init.body ? JSON.parse(init.body) : undefined]);
+    return new Response(JSON.stringify({ success: true, result: path.endsWith("/permission_groups") ? groups : { id: "t-new", value: "v" } }), { status: 200 });
+  };
+  const cf = realCf({ token: "t", accountId: "acct", zoneId: "zone", fetch });
+  await cf.createToken({ name: "polyphony-deploy-staging", permissions: [{ name: "Access: Apps and Policies Write", scope: "account" }, { name: "Zone Read", scope: "zone" }] });
+  const [post] = sent.filter(([m, p]) => m === "POST" && p.endsWith("/user/tokens"));
+  assert.deepEqual(
+    post[2].policies.map((p) => [Object.keys(p.resources), p.permission_groups]),
+    [
+      [["com.cloudflare.api.account.acct"], [{ id: "apw-account" }]],
+      [["com.cloudflare.api.account.zone.zone"], [{ id: "zone-read" }]],
+    ],
+  );
+});
+
 // OPS-0004 review round 1 (FU-560's permission groups): one read-only check, every gap at once.
 test("given permission groups the account doesn't offer, the bootstrap names every one at once and writes nothing", async () => {
   const w = world({ unoffered: ["Notifications Read", "Notifications Write"], tokens: { "polyphony-deploy-staging": { id: "polyphony-deploy-staging" } }, stale: ["polyphony-deploy-staging"] });
   await assert.rejects(runBootstrap({ ...w, show: () => {}, log: () => {}, inputs, rotate: [] }), (e) => {
-    assert.match(e.message, /Notifications Read, Notifications Write/);
+    assert.match(e.message, /Notifications Read \(account\), Notifications Write \(account\)/);
     assert.match(e.message, /nothing was changed/);
     return true;
   });
@@ -941,10 +1020,53 @@ test("given permission groups the account doesn't offer, the bootstrap names eve
   assert.deepEqual(w.calls.filter((c) => c[0] === "ensureTokenPermissions"), []);
 });
 
-test("given the account's groups, missingPermissionGroups lists only the names no group carries, sorted and once each", () => {
-  assert.deepEqual(missingPermissionGroups([]).includes("Workers Scripts Write"), true);
-  const all = [...Object.values(tokenSpecs()), ...Object.values(tonicTokenSpecs()), emailSetupTokenSpec()].flatMap((t) => t.permissions.map((p) => ({ name: p.name })));
+test("given the account's groups, missingPermissionGroups lists each permission without exactly one group at its scope, sorted and once each", () => {
+  assert.deepEqual(missingPermissionGroups([]).includes("Workers Scripts Write (account)"), true);
+  const pairs = new Map([...Object.values(tokenSpecs()), ...Object.values(tonicTokenSpecs()), emailSetupTokenSpec()].flatMap((t) => t.permissions.map((p) => [`${p.name}|${p.scope}`, p])));
+  const all = [...pairs.values()].map((p, i) => ({ id: `g${i}`, name: p.name, scopes: [SCOPE[p.scope]] }));
   assert.deepEqual(missingPermissionGroups(all), []);
   const less = all.filter((g) => !["D1 Write", "Zone Settings Write"].includes(g.name));
-  assert.deepEqual(missingPermissionGroups(less), ["D1 Write", "Zone Settings Write"]);
+  assert.deepEqual(missingPermissionGroups(less), ["D1 Write (account)", "Zone Settings Write (zone)"]);
+  // A scope that is neither account nor zone matches no group, so the pre-check refuses it before any write.
+  assert.deepEqual(missingPermissionGroups(all, [{ permissions: [{ name: "D1 Write", scope: "user" }] }]), ["D1 Write (user)"]);
+  // A name offered only at the other scope is missing; a group carrying both scopes serves either.
+  const flipped = all.map((g) => (g.name === "Access: Apps and Policies Write" ? { ...g, scopes: [SCOPE.zone] } : g));
+  assert.deepEqual(missingPermissionGroups(flipped), ["Access: Apps and Policies Write (account)"]);
+  const both = all.map((g) => (g.name === "Access: Apps and Policies Write" ? { ...g, scopes: [SCOPE.zone, SCOPE.account] } : g));
+  assert.deepEqual(missingPermissionGroups(both), []);
+  // Two groups at one scope with one name are as bad as none: the lookup can't choose.
+  const twice = [...all, { id: "dup", name: "D1 Write", scopes: [SCOPE.account] }];
+  assert.deepEqual(missingPermissionGroups(twice), ["D1 Write (account, 2 groups)"]);
+});
+
+test("security: given a token holding the zone-scoped twin of an account permission, bringing it in line swaps in the account-scoped group, and a token already right is left alone", async () => {
+  // Dec 11, 2026: a bootstrap that matched by name alone put the zone-scoped
+  // "Access: Apps and Policies Write" back on the staging token, and its
+  // Access policy reads were refused (403, code 1010).
+  const ZONE = "com.cloudflare.api.account.zone", ACCOUNT = "com.cloudflare.api.account";
+  const groups = [
+    { id: "apw-zone", name: "Access: Apps and Policies Write", scopes: [ZONE] },
+    { id: "apw-account", name: "Access: Apps and Policies Write", scopes: [ACCOUNT] },
+  ];
+  const res = { "com.cloudflare.api.account.acct": "*" };
+  const run = async (heldId) => {
+    const sent = [];
+    const fetch = async (url, init) => {
+      const path = new URL(url).pathname;
+      sent.push([init.method, path, init.body ? JSON.parse(init.body) : undefined]);
+      const result = path.endsWith("/permission_groups") ? groups : init.method === "GET"
+        ? { id: "t1", name: "polyphony-deploy-staging", status: "active", expires_on: "2027-03-01T00:00:00Z", policies: [{ effect: "allow", resources: res, permission_groups: [{ id: heldId }] }] }
+        : { id: "t1" };
+      return new Response(JSON.stringify({ success: true, result }), { status: 200 });
+    };
+    const cf = realCf({ token: "t", accountId: "acct", zoneId: "zone", fetch });
+    return { changed: await cf.ensureTokenPermissions("t1", [{ name: "Access: Apps and Policies Write", scope: "account" }]), sent };
+  };
+  const wrong = await run("apw-zone");
+  assert.equal(wrong.changed, true);
+  const put = wrong.sent.filter(([m]) => m === "PUT");
+  assert.deepEqual(put.map(([, , b]) => b.policies[0].permission_groups), [[{ id: "apw-account" }]]);
+  const right = await run("apw-account");
+  assert.equal(right.changed, false);
+  assert.ok(!right.sent.some(([m]) => m === "PUT"), "nothing written for a token already right");
 });
