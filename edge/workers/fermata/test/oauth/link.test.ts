@@ -7,7 +7,8 @@ import { describe, expect, it } from "vitest";
 import { BROWSER_COOKIE } from "../../src/domain/sign_in/links.ts";
 import { keyedHash, pagesFor } from "../../src/shell/oauth/link.ts";
 import { insertSignInLinkRequest } from "../../src/shell/storage/index.ts";
-import { LIFETIMES } from "../fixtures/config.ts";
+import { TURNSTILE_CSP } from "../../src/domain/pages/headers.ts";
+import { LIFETIMES, TEST_SITEKEY } from "../fixtures/config.ts";
 import { captured } from "../helpers.ts";
 import { freshStorePerTest } from "../storage/fixtures.ts";
 import { VISITOR_EMAIL, db, fermataFor, registered, rows } from "./harness.ts";
@@ -106,6 +107,9 @@ describe("given a link used once", () => {
     const page = await again.text();
     expect(page).toContain("already used");
     expect(page).toContain(`value="${VISITOR_EMAIL}"`);
+    // FER-0003 PR 3: the start-again form carries Turnstile, and only its page lets Turnstile's origin in.
+    expect(page).toContain(`data-sitekey="${TEST_SITEKEY}"`);
+    expect(again.headers.get("content-security-policy")).toBe(TURNSTILE_CSP);
     expect(page).toContain(`action="/oauth/authorize?${l.authQuery.replace(/&/g, "&amp;")}"`);
     const elsewhere = await open(f, l.path, `${BROWSER_COOKIE}=${random32()}`);
     expect(elsewhere.status).toBe(404);
