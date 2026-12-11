@@ -55,7 +55,7 @@ FAILED: the bootstrap changed nothing.
 ```
 
 ## Notes
-- Lesson LRN-0035 (private learnings log). D-316 (proposed in the token-scope fix PR) is the Dec 11 case.
+- D-316 (proposed in the token-scope fix PR) is the Dec 11 case.
 - Keep it small: one helper, no new dependency, colours only on a TTY, `NO_COLOR` respected (no-color.org).
 - The bootstrap already lists every pre-flight problem at once (FU-560, #71); this story is about how the end of the run looks and reads.
 
