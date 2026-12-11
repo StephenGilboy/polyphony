@@ -121,6 +121,7 @@ function world({ planClean = true, workflow = "active", active = [], token = tru
     cf: w.cf,
     s3: w.s3,
     probe: w.probe,
+    endpoint: ENDPOINT,
     ask: async (prompt, opts) => {
       assert.equal(opts?.hidden, true, `asked in the clear: ${prompt}`);
       if (w.answers.length === 0) throw new Error(`unexpected question: ${prompt}`);
@@ -136,6 +137,8 @@ function world({ planClean = true, workflow = "active", active = [], token = tru
   w.roCreds = roCreds;
   return w;
 }
+
+const ENDPOINT = "https://acct.r2.example.test";
 
 // The values a fresh run showed: { creds, next }.
 function fromShown(w) {
@@ -172,6 +175,13 @@ test("security: given a fresh run, each value is shown once and only after it is
   assert.ok(at("setSecret drift STAGING_TF_STATE_R2_READONLY_SECRET_ACCESS_KEY") < w.events.indexOf("show"), "the credential is in GitHub before it is shown");
   assert.ok(at(`setSecret staging ${NEXT}`) < w.events.lastIndexOf("show"), "NEXT is in GitHub before it is shown");
   for (const l of [...w.logs, ...r.lines]) for (const s of [v.next, v.secretAccessKey, w.P1]) assert.ok(!l.includes(s), l);
+});
+
+test("given a fresh run, the credential it shows carries staging's state endpoint, so the stored values alone run access-token.sh", async () => {
+  const w = world();
+  const r = await rotateStagingState(w.ports());
+  assert.equal(r.ok, true, r.lines.join("\n"));
+  assert.match(w.shown[0], new RegExp(`^  AWS_ENDPOINT_URL_S3=${ENDPOINT.replaceAll(".", "\\.")}$`, "m"));
 });
 
 test("security: given gaps, the pre-flight lists every one at once and nothing changes", async () => {
