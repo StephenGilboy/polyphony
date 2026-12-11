@@ -9,11 +9,14 @@
 //   - no "${{" anywhere in a run: value (contexts go through env:),
 //   - permissions, at the top and on any job, only as a mapping of read/none
 //     (zizmor 1.33.1 at default settings let a top-level write-all through),
-//   - the deploy shape (INFRA-0004, D-47, D-126, D-250): environments only in
-//     deploy.yml, drift.yml and live-nightly.yml, only by the names listed in
-//     DEPLOY_WORKFLOWS (live-nightly.yml: staging-live only); deploy.yml only
-//     on push to main (and workflow_dispatch), drift.yml and live-nightly.yml
-//     only on schedule (and workflow_dispatch); every job there runs on main only
+//   - the deploy shape (INFRA-0004, D-47, D-126, D-250, D-317): environments
+//     only in deploy.yml, drift.yml, live-nightly.yml and state-rotate.yml,
+//     only by the names listed in DEPLOY_WORKFLOWS (live-nightly.yml:
+//     staging-live only; state-rotate.yml: staging only); deploy.yml only on
+//     push to main (and workflow_dispatch), drift.yml and live-nightly.yml
+//     only on schedule (and workflow_dispatch), state-rotate.yml only on
+//     workflow_dispatch, in staging's deploy concurrency group, never
+//     cancelling; every job there runs on main only
 //     and its run: lines only call the deploy, hook and drift scripts, with no
 //     shell:, working-directory:, defaults: or interpreter-startup env names
 //     (BASH_ENV, NODE_OPTIONS, PATH, LD_*, ...) there; secrets
@@ -54,6 +57,9 @@ const DEPLOY_WORKFLOWS = {
   "deploy.yml": { environments: ["staging", "staging-live", "production-plan", "production"], trigger: "push", say: "push to main (and workflow_dispatch)" },
   "drift.yml": { environments: ["drift"], trigger: "schedule", say: "schedule (and workflow_dispatch)" },
   "live-nightly.yml": { environments: ["staging-live"], trigger: "schedule", say: "schedule (and workflow_dispatch)" },
+  // Staging's state rotation (OPS-0009, D-317): dispatched only, by the
+  // Owner's bootstrap, and only in staging's deploy concurrency group.
+  "state-rotate.yml": { environments: ["staging"], trigger: "workflow_dispatch", say: "workflow_dispatch only", concurrency: "deploy-staging" },
 };
 const MAIN_ONLY = "github.ref == 'refs/heads/main'";
 // A run: line in a deploy or drift job: one of these scripts and plain words.
@@ -327,7 +333,7 @@ function checkDeployShape(doc, name, problems) {
   const triggers = typeof doc.on === "string" ? [doc.on] : Array.isArray(doc.on) ? doc.on.map(String) : Object.keys(on);
   // A parked screen-reader workflow (D-129) is workflow_dispatch alone; its
   // own shape check below refuses anything else.
-  if (triggers.includes("workflow_dispatch") && !shape && !SCREEN_READER_WORKFLOWS.has(base)) problems.push(`${name}: trigger workflow_dispatch is allowed only in deploy.yml and drift.yml (and live-nightly.yml, D-250; or alone in a parked screen-reader workflow, D-129)`);
+  if (triggers.includes("workflow_dispatch") && !shape && !SCREEN_READER_WORKFLOWS.has(base)) problems.push(`${name}: trigger workflow_dispatch is allowed only in deploy.yml and drift.yml (and live-nightly.yml, D-250; state-rotate.yml, D-317; or alone in a parked screen-reader workflow, D-129)`);
   // schedule: drift.yml (its shape below), or a workflow whose only trigger is
   // schedule, which GitHub runs on the default branch only (D-126, D-128).
   if (triggers.includes("schedule") && !shape && triggers.length !== 1) problems.push(`${name}: schedule is allowed only in a workflow whose only trigger is schedule (or drift.yml and live-nightly.yml)`);
@@ -354,8 +360,14 @@ function checkDeployShape(doc, name, problems) {
     const env = job.environment;
     if (env !== undefined) {
       if (typeof env !== "string" || !/^[a-z][a-z0-9-]*$/.test(env)) problems.push(`${at}: environment must be a plain name`);
-      else if (!shape) problems.push(`${at}: environment is allowed only in deploy.yml and drift.yml (and live-nightly.yml, D-250)`);
+      else if (!shape) problems.push(`${at}: environment is allowed only in deploy.yml and drift.yml (and live-nightly.yml, D-250; state-rotate.yml, D-317)`);
       else if (!shape.environments.includes(env)) problems.push(`${at}: environment ${env} is not allowed in ${base}`);
+      if (shape?.concurrency !== undefined) {
+        const c = job.concurrency;
+        if (!isObj(c) || c.group !== shape.concurrency || String(c["cancel-in-progress"]) !== "false") {
+          problems.push(`${at}: ${base} needs concurrency: group ${shape.concurrency} with cancel-in-progress: false`);
+        }
+      }
       if (env === "production") {
         const c = job.concurrency;
         if (!isObj(c) || c.group !== PRODUCTION_CONCURRENCY || String(c["cancel-in-progress"]) !== "false") {

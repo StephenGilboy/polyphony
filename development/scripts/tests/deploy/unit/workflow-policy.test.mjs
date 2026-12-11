@@ -135,7 +135,7 @@ test("security: given write permissions on a deploy job, they are still refused 
 });
 
 test("given the committed deploy, drift and check workflows, the policy accepts them", () => {
-  for (const f of ["deploy.yml", "drift.yml", "check.yml"]) {
+  for (const f of ["deploy.yml", "drift.yml", "check.yml", "state-rotate.yml"]) {
     const name = `.github/workflows/${f}`;
     assert.deepEqual(problems(readFileSync(join(ROOT, name), "utf8"), name), [], f);
   }
@@ -176,4 +176,50 @@ test("security: given the committed workflows, the Subject pepper is read only b
   // eslint-disable-next-line no-template-curly-in-string
   const read = "${{ secrets.POLYPHONY_SUBJECT_PEPPER }}";
   assert.deepEqual(found.sort(), [`deploy.yml:production:development/scripts/deploy/production.sh:${read}`, `deploy.yml:staging:development/scripts/deploy/staging.sh:${read}`]);
+});
+
+// OPS-0009 (D-317): the staging state rotation's workflow. Dispatched only,
+// with no inputs, on main, in the staging environment, in staging's deploy
+// concurrency group, never cancelling.
+const ROTATE = ".github/workflows/state-rotate.yml";
+const STAGING_GROUP = "    concurrency:\n      group: deploy-staging\n      cancel-in-progress: false\n";
+const rotateYaml = ({ on = "  workflow_dispatch:", env = "staging", job = STAGING_GROUP, iff = MAIN, run = "development/scripts/deploy/state-rotate.sh" } = {}) => deployYaml({ on, env, job, iff, run });
+
+test("given the baseline state rotation fixture, the policy accepts it", () => {
+  assert.deepEqual(problems(rotateYaml(), ROTATE), []);
+});
+
+test("security: given the state rotation workflow with any trigger but workflow_dispatch, or with inputs, it is refused", () => {
+  refused(rotateYaml({ on: "  push:\n    branches: [main]\n  workflow_dispatch:" }), /state-rotate\.yml: on: must be workflow_dispatch only/, ROTATE);
+  refused(rotateYaml({ on: "  schedule:\n    - cron: '0 6 * * 1'" }), /state-rotate\.yml: on: must be workflow_dispatch only/, ROTATE);
+  refused(rotateYaml({ on: "  workflow_dispatch:\n    inputs:\n      mode:\n        type: string" }), /with no workflow_dispatch inputs/, ROTATE);
+});
+
+test("security: given the state rotation job in any environment but staging, or off main, it is refused", () => {
+  refused(rotateYaml({ env: "production" }), /environment production is not allowed in state-rotate\.yml/, ROTATE);
+  refused(rotateYaml({ env: "staging-live" }), /environment staging-live is not allowed in state-rotate\.yml/, ROTATE);
+  refused(rotateYaml({ iff: "always()" }), /if: must be exactly/, ROTATE);
+});
+
+test("security: given the state rotation job outside staging's deploy concurrency group, or cancelling in progress, it is refused", () => {
+  refused(rotateYaml({ job: "" }), /state-rotate\.yml needs concurrency: group deploy-staging with cancel-in-progress: false/, ROTATE);
+  refused(rotateYaml({ job: "    concurrency:\n      group: deploy-staging\n      cancel-in-progress: true\n" }), /needs concurrency: group deploy-staging/, ROTATE);
+  refused(rotateYaml({ job: "    concurrency:\n      group: rotate\n      cancel-in-progress: false\n" }), /needs concurrency: group deploy-staging/, ROTATE);
+  refused(rotateYaml({ job: "    concurrency: deploy-staging\n" }), /needs concurrency: group deploy-staging/, ROTATE);
+});
+
+test("security: given the state rotation workflow, its run: lines only call the deploy scripts", () => {
+  refused(rotateYaml({ run: "node development/scripts/deploy/lib/state-rotate.mjs run" }), /run: may only call/, ROTATE);
+});
+
+test("security: given the committed state rotation workflow, only its one step reads the next passphrase, and no other workflow names it", () => {
+  const found = [];
+  for (const f of ["deploy.yml", "drift.yml", "check.yml", "live-nightly.yml", "state-rotate.yml"]) {
+    const doc = readYaml(readFileSync(join(ROOT, ".github/workflows", f), "utf8"), f);
+    for (const [job, j] of Object.entries(doc.jobs)) {
+      assert.ok(!JSON.stringify(j.env ?? {}).includes("PASSPHRASE_NEXT"), `${f} ${job}: job-level env`);
+      for (const step of j.steps ?? []) if (JSON.stringify(step).includes("PASSPHRASE_NEXT")) found.push(`${f}:${job}:${step.run}`);
+    }
+  }
+  assert.deepEqual(found, ["state-rotate.yml:rotate:development/scripts/deploy/state-rotate.sh"]);
 });

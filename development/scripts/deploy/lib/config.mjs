@@ -34,6 +34,9 @@ const IDENTITY_SECRETS = ["POLYPHONY_OWNER_EMAIL", "POLYPHONY_ACCESS_OWNER_IDENT
 // bootstrap, checked against the Owner SubjectId before anything runs, and
 // handed to a Worker only through the 0600 bulk secret file.
 const SUBJECT_PEPPER = "POLYPHONY_SUBJECT_PEPPER";
+// Staging's next state passphrase, only for the minutes of a rotation
+// (OPS-0009): no root's command gets it, in any job.
+const NEXT_PASSPHRASE = "TF_STATE_PASSPHRASE_NEXT";
 
 /**
  * Secrets no child process of the deploy gets in its environment (INFRA-0006):
@@ -66,6 +69,11 @@ export const JOBS = {
   // the Worker that signs the Owner in (FU-270). Its Subject pepper, likewise
   // from the bootstrap (D-206).
   production: { token: "CLOUDFLARE_API_TOKEN", roots: { production: RW(), shared: RW("SHARED_") }, ids: true, extra: ["POLYPHONY_OWNER_TOTP_SECRET", "POLYPHONY_OWNER_BACKUP_CODES", SUBJECT_PEPPER, ...ALERTS], vars: [...DEPLOY_CONFIG_VARS], deployConfig: true },
+  // Staging's state rotation (OPS-0009, D-317): staging's own credentials
+  // plus the next passphrase, masked first and never in a root's
+  // environment; state-rotate.mjs hands it to tofu alone. The mode
+  // (forward or back) is a staging variable the bootstrap sets.
+  "state-rotate": { token: "CLOUDFLARE_API_TOKEN", roots: { staging: RW() }, ids: true, extra: [...ACCESS_EMAILS, NEXT_PASSPHRASE], vars: [...HOSTS, "POLYPHONY_STATE_ROTATE_MODE"] },
   drift: {
     token: "CLOUDFLARE_API_TOKEN_READONLY",
     roots: { staging: RO("STAGING_"), production: RO("PRODUCTION_"), shared: RO("SHARED_") },
@@ -136,7 +144,7 @@ export function rootEnv(job, root, env) {
   const retired = retiredIn(env);
   if (retired.length) return { ok: false, reason: retired[0] };
   const out = { ...env };
-  for (const n of [...secretNames(job), ...IDENTITY_SECRETS, ...HELD_BACK, "TF_VAR_host", "TF_VAR_production_host", "CLOUDFLARE_API_TOKEN", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "TF_VAR_state_passphrase", "TF_VAR_account_id"]) delete out[n];
+  for (const n of [...secretNames(job), ...IDENTITY_SECRETS, ...HELD_BACK, "TF_VAR_host", "TF_VAR_production_host", "CLOUDFLARE_API_TOKEN", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "TF_VAR_state_passphrase", "TF_VAR_account_id", NEXT_PASSPHRASE]) delete out[n];
   out.TF_VAR_state_passphrase = env[r.pass];
   out.AWS_ACCESS_KEY_ID = env[r.key];
   out.AWS_SECRET_ACCESS_KEY = env[r.secret];
