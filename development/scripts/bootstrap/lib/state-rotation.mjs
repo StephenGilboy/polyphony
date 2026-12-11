@@ -226,6 +226,17 @@ export function rotationGh({ repo, run = ghCli }) {
     if (r.status !== 0) throw new Error(`gh api ${path.split("?")[0]} failed`);
     return r.out;
   };
+  // An Actions log holds terminal escape sequences. gh 2.106.1 refuses to
+  // print them without this flag, and an older gh doesn't know it. The log is
+  // only searched, never printed. Null when neither works: a caller without
+  // an outcome promotes nothing on it and deletes nothing.
+  const jobLog = (id) => {
+    for (const flag of [["--allow-escape-sequences"], []]) {
+      const r = run(["api", ...flag, `repos/${repo}/actions/jobs/${id}/logs`]);
+      if (r.status === 0) return r.out;
+    }
+    return null;
+  };
   const json = (path) => JSON.parse(api(path) || "null");
   const runs = (file, query) => json(`actions/workflows/${file}/runs?${query}&per_page=20`)?.workflow_runs ?? [];
   const brief = (r) => ({ id: r.id, status: r.status, conclusion: r.conclusion ?? null, url: r.html_url, createdAt: r.created_at ?? null });
@@ -243,11 +254,11 @@ export function rotationGh({ repo, run = ghCli }) {
     },
     recentRuns: async (file) => runs(file, "event=workflow_dispatch&branch=main").map(brief),
     run: async (id) => brief(json(`actions/runs/${id}`)),
-    // The job's last "state-rotate: <outcome>" line, from its log.
+    // The job's last "state-rotate: <outcome>" line, from its log; null when it can't be read.
     runOutcome: async (id) => {
       let found = null;
       for (const j of json(`actions/runs/${id}/jobs`)?.jobs ?? []) {
-        const m = [...api(`actions/jobs/${j.id}/logs`).matchAll(/state-rotate: (.+?)\r?$/gm)];
+        const m = [...(jobLog(j.id) ?? "").matchAll(/state-rotate: (.+?)\r?$/gm)];
         if (m.length > 0) found = m[m.length - 1][1].trim();
       }
       return found;
