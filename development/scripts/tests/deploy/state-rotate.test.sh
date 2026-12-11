@@ -99,7 +99,7 @@ form_reads() {
       delete env.TF_ENCRYPTION;
       if (hcl !== null) env.TF_ENCRYPTION = hcl;
       for (const args of [["init", "-input=false", "-no-color"], ["state", "pull"]]) {
-        const r = spawnSync(tofu, [`-chdir=${dir}`, ...args], { env, stdio: "ignore" });
+        const r = spawnSync(tofu, ["-chdir=" + dir, ...args], { env, stdio: "ignore" });
         if (r.status !== 0) process.exit(1);
       }
     ' -- "$TOFU" "$FIX" "$SCRATCH/probe" "$1" "$P1" "$P2"
@@ -126,7 +126,7 @@ rewrite_to() {
       const { hcl, statePassphrase } = rewriteHcl(from, to, { current, next });
       const env = { ...process.env, TF_DATA_DIR: data, TF_VAR_state_passphrase: statePassphrase, TF_ENCRYPTION: hcl };
       for (const args of [["init", "-input=false", "-no-color"], ["apply", "-refresh-only", "-auto-approve", "-input=false", "-no-color"]]) {
-        const r = spawnSync(tofu, [`-chdir=${dir}`, ...args], { env, stdio: "ignore" });
+        const r = spawnSync(tofu, ["-chdir=" + dir, ...args], { env, stdio: "ignore" });
         if (r.status !== 0) process.exit(1);
       }
     ' -- "$TOFU" "$FIX" "$SCRATCH/cut" "$1" "$2" "$P1" "$P2" || fail "the cut rewrite $1 to $2 failed"
