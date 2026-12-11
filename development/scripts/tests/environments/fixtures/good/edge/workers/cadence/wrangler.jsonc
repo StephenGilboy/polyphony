@@ -19,6 +19,7 @@
       "name": "polyphony-cadence-staging",
       "workers_dev": false,
       "preview_urls": false,
+      "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false, "head_sampling_rate": 1 }, "issues": { "enabled": true } },
       "routes": [
         { "pattern": "{{host}}/mcp*", "zone_name": "{{zone}}" },
         { "pattern": "{{host}}/.well-known/oauth-protected-resource/mcp*", "zone_name": "{{zone}}" }
@@ -43,6 +44,7 @@
       "name": "polyphony-cadence-production",
       "workers_dev": false,
       "preview_urls": false,
+      "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false, "head_sampling_rate": 1 }, "issues": { "enabled": true } },
       "routes": [
         { "pattern": "{{host}}/mcp*", "zone_name": "{{zone}}" },
         { "pattern": "{{host}}/.well-known/oauth-protected-resource/mcp*", "zone_name": "{{zone}}" }

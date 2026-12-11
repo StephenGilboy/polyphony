@@ -74,6 +74,11 @@ paths:
   - development/backlog/followups.md
   - requirements/decisions.md
   - GLOSSARY.md
+  - edge/workers/*/wrangler.jsonc
+  - development/templates/motif/worker/wrangler.jsonc
+  - development/scripts/environments/README.md
+  - development/scripts/environments/lib/rules.mjs
+  - development/scripts/tests/environments/**
 depends_on: [INFRA-0004, INFRA-0005, OPS-0006]
 decisions: [D-47, D-06, D-39, D-29, D-46, D-20, D-305, D-306]
 blocked_by_oq: []

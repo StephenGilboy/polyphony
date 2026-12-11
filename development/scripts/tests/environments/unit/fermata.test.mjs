@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { SAMPLE_HOSTS, oauthIssuerUrl } from "../../../../../edge/packages/testkit/src/environments.ts";
-import { checkWorker, deployConfigFor, lifetimesProblem } from "../../../environments/lib/rules.mjs";
+import { OBSERVABILITY, checkWorker, deployConfigFor, lifetimesProblem } from "../../../environments/lib/rules.mjs";
 import { planWranglerCall } from "../../../environments/lib/guard.mjs";
 
 const OWNER = "FixtureOwnerSubject".padEnd(43, "_");
@@ -24,6 +24,7 @@ function level(env, over = {}) {
     name: `polyphony-fermata-${env}`,
     workers_dev: false,
     preview_urls: false,
+    observability: OBSERVABILITY,
     routes,
     vars: { POLYPHONY_ENVIRONMENT: env, FERMATA_ISSUER: "{{oauth-issuer}}", FERMATA_RESOURCE: "{{mcp-url}}", OWNER_SUBJECT_ID: "{{owner-subject-id}}", FERMATA_LIFETIMES: "{{fermata-lifetimes}}" },
     d1_databases: [{ binding: "DB", database_name: `polyphony-fermata-${env}`, database_id: `{{fermata-d1-id-${env}}}`, migrations_dir: "migrations" }],
@@ -129,7 +130,7 @@ test("given the guard, d1 migrations apply and d1 execute reach remote D1, and n
 });
 
 test("given a Motif, its id placeholders go by its storage key, without motif-", () => {
-  const motif = (env) => ({ name: `polyphony-motif-tonic-${env}`, workers_dev: false, preview_urls: false, vars: { POLYPHONY_ENVIRONMENT: env }, kv_namespaces: [{ binding: "PROFILE", id: `{{tonic-kv-id-${env}}}` }] });
+  const motif = (env) => ({ name: `polyphony-motif-tonic-${env}`, workers_dev: false, preview_urls: false, observability: OBSERVABILITY, vars: { POLYPHONY_ENVIRONMENT: env }, kv_namespaces: [{ binding: "PROFILE", id: `{{tonic-kv-id-${env}}}` }] });
   const c = { name: "polyphony-motif-tonic-local", main: "src/index.ts", workers_dev: false, preview_urls: false, vars: { POLYPHONY_ENVIRONMENT: "local" }, kv_namespaces: [{ binding: "PROFILE", id: "00000000000040008000000000070002" }], env: { staging: motif("staging"), production: motif("production") } };
   assert.deepEqual(checkWorker("motif-tonic", c).findings.filter((f) => f.rule === "id-placeholder"), []);
   const r = deployConfigFor("motif-tonic", "staging", c, SAMPLE_HOSTS, facts({ storage: { d1: {}, kv: { tonic: KV } } }));

@@ -23,6 +23,7 @@
       "name": "polyphony-mail-capture-staging",
       "workers_dev": false,
       "preview_urls": false,
+      "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false, "head_sampling_rate": 1 }, "issues": { "enabled": true } },
       "routes": [{ "pattern": "{{host}}/_mail-capture*", "zone_name": "{{zone}}" }],
       "durable_objects": { "bindings": [{ "name": "CAPTURE_STORE", "class_name": "CaptureStore" }] },
       "migrations": [{ "tag": "v1", "new_sqlite_classes": ["CaptureStore"] }],
@@ -38,6 +39,7 @@
       "name": "polyphony-mail-capture-production",
       "workers_dev": false,
       "preview_urls": false,
+      "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false, "head_sampling_rate": 1 }, "issues": { "enabled": true } },
       "durable_objects": { "bindings": [{ "name": "CAPTURE_STORE", "class_name": "CaptureStore" }] },
       "migrations": [{ "tag": "v1", "new_sqlite_classes": ["CaptureStore"] }],
       "vars": { "POLYPHONY_ENVIRONMENT": "production" }
