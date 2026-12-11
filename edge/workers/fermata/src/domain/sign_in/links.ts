@@ -32,9 +32,14 @@ export function browserTokenOf(cookieHeader: string | null): string | null {
   return values.length === 1 && TOKEN.test(values[0] ?? "") ? (values[0] ?? null) : null;
 }
 
-/** The Set-Cookie value that binds a sign-in to this browser (D-266). Lax: a link opened from a mail client is a top-level GET, which carries it. */
-export function browserCookie(token: string): string {
-  return `${BROWSER_COOKIE}=${token}; Secure; HttpOnly; SameSite=Lax; Path=/`;
+/**
+ * The Set-Cookie value that binds a sign-in to this browser (D-266). Lax: a
+ * link opened from a mail client is a top-level GET, which carries it.
+ * Max-Age is the link's lifetime (D-240), so the cookie lasts as long as the
+ * link it binds and no longer.
+ */
+export function browserCookie(token: string, linkLifetime: number): string {
+  return `${BROWSER_COOKIE}=${token}; Max-Age=${Math.max(1, Math.floor(linkLifetime))}; Secure; HttpOnly; SameSite=Lax; Path=/`;
 }
 
 /** An authorize query a link may keep: a query string's text without its "?", within the bound. */

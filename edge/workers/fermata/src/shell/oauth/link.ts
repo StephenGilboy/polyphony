@@ -61,10 +61,10 @@ function sameHash(a: string, b: string): boolean {
 
 const html = (body: string, p: Pages, status = 200) => new Response(body, { status, headers: pageHeaders(p.config.hsts) });
 
-function endPage(view: Exclude<LinkView, "consent">, p: Pages, found: ReadLink | null): Response {
+function endPage(view: Exclude<LinkView, "consent">, p: Pages, found: ReadLink | null, linkLifetime = 0): Response {
   // The start-again form keeps the email typed, only in the browser that asked (the used and expired pages).
   const form =
-    found === null || found.request === null ? undefined : { action: `/oauth/authorize?${found.request.authQuery}`, email: found.email, linkLifetime: 0, privacyHref: p.config.privacyHref };
+    found === null || found.request === null ? undefined : { action: `/oauth/authorize?${found.request.authQuery}`, email: found.email, linkLifetime, privacyHref: p.config.privacyHref };
   if (view === "used") return html(renderUsed(form === undefined ? p.shell : { ...p.shell, form }), p, 410);
   if (view === "expired") return html(renderExpired(form === undefined ? p.shell : { ...p.shell, form }), p, 410);
   if (view === "other-browser") return html(renderOtherBrowser(p.shell), p, 403);
@@ -138,7 +138,7 @@ export async function link(request: Request, env: Readonly<Record<string, unknow
     const sameBrowser = found.request !== null && browserHash !== null && sameHash(browserHash, found.request.browserHash);
     view = linkView({ state: state.value, sameBrowser });
   }
-  if (view !== "consent" || found === null || found.request === null || browserHash === null) return endPage(view === "consent" ? "start-again" : view, p, found);
+  if (view !== "consent" || found === null || found.request === null || browserHash === null) return endPage(view === "consent" ? "start-again" : view, p, found, f.lifetimes.sign_in_link);
   const authQuery = found.request.authQuery;
 
   if (request.method === "GET") {
@@ -162,7 +162,7 @@ export async function link(request: Request, env: Readonly<Record<string, unknow
     return unavailableNow();
   }
   // Another request consumed it first.
-  if (consumed.value === null) return endPage("used", p, found);
+  if (consumed.value === null) return endPage("used", p, found, f.lifetimes.sign_in_link);
   const email = consumed.value.email;
   const decided: SignIn = { run: async () => (decision === "approve" ? { kind: "Signed", email } : { kind: "Denied" }) };
   return authorize(resumed(url.origin, authQuery), f, api, db, decided);

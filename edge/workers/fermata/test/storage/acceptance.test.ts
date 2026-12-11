@@ -9,7 +9,9 @@ import { makeSubject } from "../../src/domain/subject/subject.ts";
 import {
   appendAudit,
   consumeSignInLink,
+  consumeSignInLinkFrom,
   insertSignInLink,
+  insertSignInLinkRequest,
   readAudit,
   recordGranted,
   recordLastUsed,
@@ -220,6 +222,26 @@ describe("given a Sign-in link record", () => {
     const unknown = await consumeSignInLink(db, tokenHash(2), 2_000_000_061);
     expect(second).toEqual({ ok: true, value: null });
     expect(unknown).toEqual(second);
+  });
+});
+
+describe("security: given a Sign-in link kept with its asking browser's hash (FER-0003 PR 2, D-266)", () => {
+  const browser = "b".repeat(64);
+  const other = "c".repeat(64);
+  const link = { tokenHash: tokenHash(1), email: email("visitor"), createdAt: 2_000_000_000 };
+  it("when another browser's hash consumes it, then nothing is consumed; when the asking browser's does, it is consumed once", async () => {
+    await ok(insertSignInLinkRequest(db, link, { authQuery: "client_id=c&state=s", browserHash: browser }));
+    expect(await consumeSignInLinkFrom(db, tokenHash(1), other, 2_000_000_060)).toEqual({ ok: true, value: null });
+    expect((await rows("sign_in_links"))[0]).toMatchObject({ used_at: null });
+    expect(await consumeSignInLinkFrom(db, tokenHash(1), browser, 2_000_000_061)).toEqual({ ok: true, value: { email: email("visitor"), createdAt: 2_000_000_000 } });
+    expect((await rows("sign_in_links"))[0]).toMatchObject({ used_at: 2_000_000_061 });
+    expect(await consumeSignInLinkFrom(db, tokenHash(1), browser, 2_000_000_062)).toEqual({ ok: true, value: null });
+  });
+
+  it("when a link was stored without a request, then no browser can consume it", async () => {
+    await ok(insertSignInLink(db, link));
+    expect(await consumeSignInLinkFrom(db, tokenHash(1), browser, 2_000_000_060)).toEqual({ ok: true, value: null });
+    expect((await rows("sign_in_links"))[0]).toMatchObject({ used_at: null });
   });
 });
 
