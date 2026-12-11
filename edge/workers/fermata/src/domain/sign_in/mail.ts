@@ -3,6 +3,7 @@
 // itself. The shell sends it through the send_email binding, after the
 // answer, so nothing here touches the network. A problem names the setting,
 // never its value.
+import { normaliseEmail } from "@polyphony/counterpoint";
 import { lifetimeInWords } from "../pages/pages.ts";
 
 export type MailConfig = {
@@ -29,11 +30,20 @@ export function hasControl(text: string): boolean {
 
 const address = (v: unknown): v is string => typeof v === "string" && v.length <= 254 && ADDRESS.test(v) && !hasControl(v);
 
+/** An allowlist entry in the same normalised form the form's email is compared in (D-197); null when it doesn't normalise. */
+function allowlisted(v: unknown): string | null {
+  if (!address(v)) return null;
+  const n = normaliseEmail(v);
+  return n.ok ? n.value : null;
+}
+
 /**
  * Reads SIGN_IN_SENDER and, on staging, the allowlist (D-46): staging's
  * capture address (MAIL_CAPTURE_ADDRESS, from staging's state) and the
  * Owner's (OWNER_EMAIL, the secret Fermata already holds). Outside staging
  * there is no allowlist, and a capture address there is a configuration error.
+ * Both entries are normalised as the typed email is (D-197), so a mixed-case
+ * setting still matches; one that doesn't normalise is a setting problem.
  */
 export function readMailConfig(env: Readonly<Record<string, unknown>>, environment: "local" | "staging" | "production"): MailConfigRead {
   const problems: string[] = [];
@@ -43,9 +53,11 @@ export function readMailConfig(env: Readonly<Record<string, unknown>>, environme
   const capture = env["MAIL_CAPTURE_ADDRESS"];
   const owner = env["OWNER_EMAIL"];
   if (environment === "staging") {
-    if (!address(capture)) problems.push("MAIL_CAPTURE_ADDRESS");
-    if (!address(owner)) problems.push("OWNER_EMAIL");
-    if (address(capture) && address(owner)) allowlist = new Set([capture, owner]);
+    const c = allowlisted(capture);
+    const o = allowlisted(owner);
+    if (c === null) problems.push("MAIL_CAPTURE_ADDRESS");
+    if (o === null) problems.push("OWNER_EMAIL");
+    if (c !== null && o !== null) allowlist = new Set([c, o]);
   } else if (capture !== undefined) {
     // Only staging captures mail; a capture address elsewhere means a staging config reached the wrong place.
     problems.push("MAIL_CAPTURE_ADDRESS");

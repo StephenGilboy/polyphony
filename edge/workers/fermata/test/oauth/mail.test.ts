@@ -9,7 +9,8 @@ import { emailSignIn } from "../../src/shell/oauth/sign_in/email.ts";
 import { TEST_CAPTURE_ADDRESS, TEST_SENDER, TEST_TURNSTILE_TOKEN, identityOf } from "../fixtures/config.ts";
 import { captured } from "../helpers.ts";
 import { freshStorePerTest } from "../storage/fixtures.ts";
-import { VISITOR_EMAIL, fermataFor, recordingMail, registered, rows } from "./harness.ts";
+import { startup } from "../../src/shell/startup.ts";
+import { VISITOR_EMAIL, db, fermataFor, recordingMail, registered, rows } from "./harness.ts";
 
 freshStorePerTest();
 
@@ -92,6 +93,24 @@ describe("security: given staging and an address not on its allowlist (security 
   });
 });
 
+describe("security: given staging's allowlist settings in mixed case (D-197)", () => {
+  it("then they are normalised as the typed email is, so the capture address and the Owner still get mail", async () => {
+    const owner = identityOf("staging").ownerEmail;
+    const s = await setup({ over: { MAIL_CAPTURE_ADDRESS: "Visitor@Example.TEST" } });
+    expect((await send(s, TEST_CAPTURE_ADDRESS)).status).toBe(200);
+    expect(s.f.mail.sent.map((m) => m.to)).toEqual([TEST_CAPTURE_ADDRESS]);
+    const { readMailConfig } = await import("../../src/domain/sign_in/mail.ts");
+    const read = readMailConfig({ SIGN_IN_SENDER: TEST_SENDER, MAIL_CAPTURE_ADDRESS: "Visitor@Example.TEST", OWNER_EMAIL: owner.toUpperCase() }, "staging");
+    expect(read.ok && [...(read.value.allowlist ?? [])]).toEqual([TEST_CAPTURE_ADDRESS, owner]);
+  });
+
+  it("then an entry that passes the address shape but doesn't normalise is named as a setting problem", async () => {
+    const { readMailConfig } = await import("../../src/domain/sign_in/mail.ts");
+    const owner = identityOf("staging").ownerEmail;
+    expect(readMailConfig({ SIGN_IN_SENDER: TEST_SENDER, MAIL_CAPTURE_ADDRESS: "a@b", OWNER_EMAIL: owner }, "staging")).toEqual({ ok: false, problems: ["MAIL_CAPTURE_ADDRESS"] });
+  });
+});
+
 describe("security: given an email with header-injection characters (security 7)", () => {
   it("then it is refused before anything is checked, made or sent, and isn't echoed back", async () => {
     const s = await setup();
@@ -132,6 +151,61 @@ describe("security: given a send that fails (security 3, 9)", () => {
       expect(log).toContain('"code":"other"');
       expect(log).not.toContain("visitor");
     }
+  });
+});
+
+describe("security: given a binding whose send throws before it returns a promise (security 3, 9)", () => {
+  it("then the answer is still the same as a sent one, and the log says other", async () => {
+    let n = 0;
+    const tokens = () => `${"T".repeat(42)}${"AEIM"[n++ % 4]}`;
+    const sent = await answerOf(await send(await setup({ random: tokens })));
+    const throwing = {
+      send() {
+        throw new Error("delivery to visitor@example.test failed");
+      },
+    };
+    const s = await setup({ over: { SIGN_IN_MAIL: throwing }, random: tokens });
+    const { result, lines } = await captured(async () => answerOf(await send(s)));
+    expect(result).toEqual(sent);
+    const log = lines.join("\n");
+    expect(log).toContain('"code":"other"');
+    expect(log).not.toMatch(/visitor|TTTT|oauth\/link/);
+  });
+});
+
+describe("given a request whose origin differs from the issuer's", () => {
+  it("then the mailed link points at the issuer's origin, port included, not the request's", async () => {
+    // The app refuses a foreign Host before the seam, so the seam is called directly with an issuer on a port.
+    const s = await setup();
+    const started = await startup(s.f.env);
+    if (!started.ok) throw new Error("startup refused");
+    const issuer = "https://issuer.example.test:8443";
+    const work: Promise<unknown>[] = [];
+    const request = new Request(s.url, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded", origin: s.f.origin, "cf-connecting-ip": "192.0.2.44" },
+      body: new URLSearchParams({ email: VISITOR_EMAIL, "cf-turnstile-response": TEST_TURNSTILE_TOKEN }).toString(),
+    });
+    const verify = async (v: { token: string }) => v.token === TEST_TURNSTILE_TOKEN;
+    const seam = emailSignIn({ verify, now: () => Math.floor(Date.now() / 1000), random });
+    const preview = async () => ({ kind: "Granted" as const, scopes: [] });
+    const r = await seam.run(request, {}, "Fixture Client", preview as never, { env: s.f.env, db, fermata: { ...started.fermata, issuer }, waitUntil: (p) => work.push(p) });
+    await Promise.all(work);
+    expect(r.kind).toBe("Response");
+    const text = s.f.mail.sent[0]?.text ?? "";
+    expect(text).toContain(`${issuer}/oauth/link/`);
+    expect(text).not.toContain(s.f.origin);
+  });
+});
+
+describe("security: given text with a control character (security 7)", () => {
+  it("then hasControl finds every C0 and C1 character and nothing printable, and the mail isn't built from such text", async () => {
+    const { hasControl, signInMail } = await import("../../src/domain/sign_in/mail.ts");
+    for (const c of ["\u0000", "\t", "\n", "\r", "\u001f", "\u007f", "\u0085", "\u009f"]) expect(hasControl(`a${c}b`), JSON.stringify(c)).toBe(true);
+    for (const t of ["visitor@example.test", " ~", "\u00a0é😀"]) expect(hasControl(t)).toBe(false);
+    const m = { to: VISITOR_EMAIL, from: TEST_SENDER, siteName: "Example Site", link: "https://example.test/oauth/link/x", lifetimeSeconds: 420 };
+    expect(signInMail(m)).not.toBeNull();
+    for (const k of ["to", "from", "siteName", "link"] as const) expect(signInMail({ ...m, [k]: `${m[k]}\r\nBcc: x@example.test` }), k).toBeNull();
   });
 });
 
