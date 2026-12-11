@@ -44,13 +44,14 @@ describe("Wrangler's own reading of wrangler.jsonc", () => {
     ["staging", `polyphony-${COMPONENT}-staging`],
     ["production", `polyphony-${COMPONENT}-production`],
     [undefined, `polyphony-${COMPONENT}-local`],
-  ] as const)("gives %s the name %s, no routes, and workers_dev and preview_urls false", (env, name) => {
+  ] as const)("gives %s the name %s, no routes, workers_dev and preview_urls false, and (on staging) the issuer the deploy fills", (env, name) => {
     const config = unstable_readConfig({ config: join(worker, "wrangler.jsonc"), ...(env === undefined ? {} : { env }) }, { hideWarnings: true });
     expect(config.name).toBe(name);
     expect(config.routes ?? []).toEqual([]);
     expect(config.route).toBeUndefined();
     expect(config.workers_dev).toBe(false);
     expect(config.preview_urls).toBe(false);
-    expect(config.vars).toEqual({ POLYPHONY_ENVIRONMENT: env ?? "local" });
+    // The guard fills {{mcp-url}} with Cadence's MCP URL at deploy (CAD-0002).
+    expect(config.vars).toEqual({ POLYPHONY_ENVIRONMENT: env ?? "local", ...(env === "staging" ? { CADENCE_ISSUER: "{{mcp-url}}" } : {}) });
   });
 });

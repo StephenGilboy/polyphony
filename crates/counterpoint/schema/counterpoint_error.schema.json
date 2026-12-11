@@ -1118,9 +1118,183 @@
         "type",
         "detail"
       ]
+    },
+    {
+      "description": "A Cloudflare Access assertion (`Cf-Access-Jwt-Assertion`) is longer\nthan `MAX_ACCESS_ASSERTION_BYTES` (CAD-0002).",
+      "type": "object",
+      "properties": {
+        "detail": {
+          "type": "object",
+          "properties": {
+            "len": {
+              "description": "The assertion's length in bytes.",
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "len"
+          ]
+        },
+        "type": {
+          "type": "string",
+          "const": "AccessAssertionTooLarge"
+        }
+      },
+      "required": [
+        "type",
+        "detail"
+      ]
+    },
+    {
+      "description": "The Access team's key set (its certs) is longer than\n`MAX_ACCESS_KEYS_BYTES`.",
+      "type": "object",
+      "properties": {
+        "detail": {
+          "type": "object",
+          "properties": {
+            "len": {
+              "description": "The key set's length in bytes.",
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "len"
+          ]
+        },
+        "type": {
+          "type": "string",
+          "const": "AccessKeysTooLarge"
+        }
+      },
+      "required": [
+        "type",
+        "detail"
+      ]
+    },
+    {
+      "description": "A Cloudflare Access assertion was refused (CAD-0002, FU-152). Holds\nthe reason only: never the token, a claim or a key.",
+      "type": "object",
+      "properties": {
+        "detail": {
+          "$ref": "#/$defs/AccessRefusal"
+        },
+        "type": {
+          "type": "string",
+          "const": "AccessAssertionRefused"
+        }
+      },
+      "required": [
+        "type",
+        "detail"
+      ]
+    },
+    {
+      "description": "A configured lifetime was refused (FER-0001, D-240). Names the\nsetting (`lifetimes` for the config as a whole) and the reason,\nnever the value.",
+      "type": "object",
+      "properties": {
+        "detail": {
+          "type": "object",
+          "properties": {
+            "reason": {
+              "description": "Why it was refused.",
+              "$ref": "#/$defs/LifetimeRefusal"
+            },
+            "setting": {
+              "description": "The setting: `sign_in_link`, `access_token`, `grant_visitor`,\n`grant_owner`, or `lifetimes`.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "setting",
+            "reason"
+          ]
+        },
+        "type": {
+          "type": "string",
+          "const": "InvalidLifetime"
+        }
+      },
+      "required": [
+        "type",
+        "detail"
+      ]
     }
   ],
   "$defs": {
+    "AccessRefusal": {
+      "description": "Why an Access assertion was refused. A reason, never a value.",
+      "oneOf": [
+        {
+          "description": "Not a compact JWT of the accepted shape (segments, base64url, JSON,\na `kid`, no `crit`), or a claim of the wrong type.",
+          "type": "string",
+          "const": "Malformed"
+        },
+        {
+          "description": "The header's `alg` is not exactly `RS256` (`none` and `HS256`\nincluded).",
+          "type": "string",
+          "const": "Algorithm"
+        },
+        {
+          "description": "The team's key set is not a JWK Set.",
+          "type": "string",
+          "const": "MalformedKeys"
+        },
+        {
+          "description": "No key in the team's set has the assertion's `kid`.",
+          "type": "string",
+          "const": "UnknownKey"
+        },
+        {
+          "description": "More than one key in the team's set has the assertion's `kid`.",
+          "type": "string",
+          "const": "AmbiguousKey"
+        },
+        {
+          "description": "The key with the assertion's `kid` is not an RS256 signing key of\n2048 to 4096 bits with exponent 65537, or holds a private member.",
+          "type": "string",
+          "const": "BadKey"
+        },
+        {
+          "description": "The signature does not verify (judged by Web Crypto).",
+          "type": "string",
+          "const": "BadSignature"
+        },
+        {
+          "description": "`iss` is not the team domain.",
+          "type": "string",
+          "const": "WrongIssuer"
+        },
+        {
+          "description": "`aud` does not hold the application's audience tag.",
+          "type": "string",
+          "const": "WrongAudience"
+        },
+        {
+          "description": "Now is at or after `exp`.",
+          "type": "string",
+          "const": "Expired"
+        },
+        {
+          "description": "`nbf` is further ahead than the allowed clock skew.",
+          "type": "string",
+          "const": "NotYetValid"
+        },
+        {
+          "description": "`iat` is further ahead than the allowed clock skew.",
+          "type": "string",
+          "const": "IssuedInFuture"
+        },
+        {
+          "description": "Neither exactly a service token (`common_name`, no `email`) nor\nexactly a user (`email`, no `common_name`).",
+          "type": "string",
+          "const": "NoIdentity"
+        }
+      ]
+    },
     "ContractVersion": {
       "description": "MAJOR.MINOR.PATCH, each 0..=65535 with no leading zeros.",
       "type": "string",
@@ -1152,6 +1326,41 @@
       "maxLength": 32,
       "minLength": 1,
       "pattern": "^[a-z0-9-]{1,32}$"
+    },
+    "LifetimeRefusal": {
+      "description": "Why a configured lifetime was refused. Never holds the value.",
+      "oneOf": [
+        {
+          "description": "Not a JSON object of exactly the four settings (syntax, another\nmember, a member twice).",
+          "type": "string",
+          "const": "Malformed"
+        },
+        {
+          "description": "The setting is absent or null.",
+          "type": "string",
+          "const": "Missing"
+        },
+        {
+          "description": "The setting is not a whole number of seconds (a string, a fraction,\na negative).",
+          "type": "string",
+          "const": "NotWhole"
+        },
+        {
+          "description": "Below the setting's floor.",
+          "type": "string",
+          "const": "BelowFloor"
+        },
+        {
+          "description": "Above the setting's ceiling.",
+          "type": "string",
+          "const": "AboveCeiling"
+        },
+        {
+          "description": "Out of order with another setting: a Grant no longer than an Access\ntoken, the Owner's Grant longer than a Visitor's, or a Sign-in link\nnot shorter than either Grant.",
+          "type": "string",
+          "const": "Order"
+        }
+      ]
     },
     "MotifId": {
       "type": "string",

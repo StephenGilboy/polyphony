@@ -100,8 +100,8 @@ variable "access_owner_emails" {
   sensitive   = true
 }
 
-variable "access_alert_emails" {
-  description = "Where the service-token expiry alert goes, from an environment secret (TF_VAR_access_alert_emails)."
+variable "alert_emails" {
+  description = "Who hears of staging's alerts (the service-token expiry alert), a JSON list from an environment secret (TF_VAR_alert_emails)."
   type        = list(string)
   sensitive   = true
 }
@@ -122,8 +122,13 @@ variable "access_generations" {
 }
 
 variable "access_disabled_tokens" {
-  description = "Live tokens switched off without rotating them (ci, owner)."
+  description = "Live tokens switched off without rotating them (ci, owner, agent)."
   type        = list(string)
+}
+
+variable "access_agent_expiry_warning_days" {
+  description = "The drift check fails when the agents' token (D-285) expires within this many days."
+  type        = number
 }
 
 variable "access_expiry_warning_days" {
@@ -139,12 +144,13 @@ module "access" {
   host                       = var.host
   production_host            = var.production_host
   owner_emails               = var.access_owner_emails
-  alert_emails               = var.access_alert_emails
+  alert_emails               = var.alert_emails
   secret_versions            = var.access_secret_versions
   previous_secret_expires_at = var.access_previous_secret_expires_at
   generations                = var.access_generations
   disabled                   = var.access_disabled_tokens
   expiry_warning_days        = var.access_expiry_warning_days
+  agent_expiry_warning_days  = var.access_agent_expiry_warning_days
 }
 
 output "access_aud" {

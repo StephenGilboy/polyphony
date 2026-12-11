@@ -48,6 +48,10 @@ strip = "symbols"
 [profile.release.package.fugue-wasm]
 strip = "symbols"
 
+# arpeggio-wasm too (ARP-0002), for the same reason.
+[profile.release.package.arpeggio-wasm]
+strip = "symbols"
+
 # `cargo test` only (PLAT-0008): the three crypto dependencies optimised, so
 # Counterpoint's claims tests run in seconds, not a minute. Workspace crates
 # and every other dependency build exactly as the dev profile says, debug

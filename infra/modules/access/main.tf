@@ -1,7 +1,7 @@
 # Staging behind Cloudflare Access (D-46, D-47; INFRA-0005). One self-hosted
 # application over the whole staging host, an Allow policy for the Owner,
-# and a Service Auth policy for the CI and owner service tokens (and a
-# disabled canary that proves revocation). Only the staging root calls this
+# and a Service Auth policy for the CI, owner and agents' service tokens
+# (D-285, INFRA-0008) and a disabled canary that proves revocation. Only the staging root calls this
 # module; the gate's static checks refuse it anywhere else.
 #
 # Renewal is a replacement: bump a token's entry in `generations` and the
@@ -94,13 +94,27 @@ variable "token_duration" {
   }
 }
 
+variable "agent_token_duration" {
+  description = "How long the coding agents' token lives (D-285): shorter than the others, never forever."
+  type        = string
+  default     = "720h"
+  validation {
+    condition     = can(regex("^[0-9]+h$", var.agent_token_duration)) && var.agent_token_duration != "0h"
+    error_message = "agent_token_duration must be a whole number of hours (for example 720h); forever is refused."
+  }
+  validation {
+    condition     = !can(regex("^[0-9]+h$", var.token_duration)) || !can(regex("^[0-9]+h$", var.agent_token_duration)) || tonumber(trimsuffix(var.agent_token_duration, "h")) <= tonumber(trimsuffix(var.token_duration, "h"))
+    error_message = "agent_token_duration may not be longer than token_duration."
+  }
+}
+
 variable "secret_versions" {
   description = "Each live token's client_secret_version; a bump rotates its secret and keeps its client id (access-rotate.sh)."
   type        = map(number)
   default     = {}
   validation {
-    condition     = alltrue([for k in keys(var.secret_versions) : contains(["ci", "owner"], k)])
-    error_message = "secret_versions has entries for ci and owner only."
+    condition     = alltrue([for k in keys(var.secret_versions) : contains(["ci", "owner", "agent"], k)])
+    error_message = "secret_versions has entries for ci, owner and agent only."
   }
 }
 
@@ -109,8 +123,8 @@ variable "previous_secret_expires_at" {
   type        = map(string)
   default     = {}
   validation {
-    condition     = alltrue([for k in keys(var.previous_secret_expires_at) : contains(["ci", "owner"], k)])
-    error_message = "previous_secret_expires_at has entries for ci and owner only."
+    condition     = alltrue([for k in keys(var.previous_secret_expires_at) : contains(["ci", "owner", "agent"], k)])
+    error_message = "previous_secret_expires_at has entries for ci, owner and agent only."
   }
 }
 
@@ -118,8 +132,8 @@ variable "generations" {
   description = "Each token's generation; a bump replaces that token (renewal, access-rotate.sh --renew)."
   type        = map(number)
   validation {
-    condition     = length(var.generations) == 3 && alltrue([for k in ["ci", "owner", "canary"] : contains(keys(var.generations), k)])
-    error_message = "generations has exactly ci, owner and canary."
+    condition     = length(var.generations) == 4 && alltrue([for k in ["ci", "owner", "agent", "canary"] : contains(keys(var.generations), k)])
+    error_message = "generations has exactly ci, owner, agent and canary."
   }
 }
 
@@ -128,8 +142,18 @@ variable "disabled" {
   type        = list(string)
   default     = []
   validation {
-    condition     = alltrue([for k in var.disabled : contains(["ci", "owner"], k)])
-    error_message = "disabled lists ci and owner only."
+    condition     = alltrue([for k in var.disabled : contains(["ci", "owner", "agent"], k)])
+    error_message = "disabled lists ci, owner and agent only."
+  }
+}
+
+variable "agent_expiry_warning_days" {
+  description = "The drift check fails when the agents' token expires within this many days (its own window: it lives 30 days)."
+  type        = number
+  default     = 7
+  validation {
+    condition     = var.agent_expiry_warning_days > 0
+    error_message = "agent_expiry_warning_days must be positive."
   }
 }
 
@@ -143,11 +167,15 @@ variable "expiry_warning_days" {
 }
 
 locals {
-  tokens = toset(["ci", "owner", "canary"])
+  tokens = toset(["ci", "owner", "agent", "canary"])
   # The tokens anything uses: the canary is disabled, never output, never
   # alerted on and never checked for expiry.
-  live = ["ci", "owner"]
-  tag  = { key = "environment", value = var.environment }
+  live = ["ci", "owner", "agent"]
+  # The tokens a deploy or Worker config may learn the client id of (CAD-0010
+  # maps them). The agents' token is never here, so no Worker can map it to
+  # a Subject, Grant or Scope (D-285).
+  mapped = ["ci", "owner"]
+  tag    = { key = "environment", value = var.environment }
 }
 
 resource "terraform_data" "generation" {
@@ -161,7 +189,7 @@ resource "cloudflare_zero_trust_access_service_token" "this" {
 
   account_id                        = var.account_id
   name                              = "polyphony-${each.key}-${var.environment}"
-  duration                          = var.token_duration
+  duration                          = each.key == "agent" ? var.agent_token_duration : var.token_duration
   tags                              = { (local.tag.key) = local.tag.value }
   enabled                           = each.key != "canary" && !contains(var.disabled, each.key)
   client_secret_version             = lookup(var.secret_versions, each.key, null)
@@ -187,7 +215,7 @@ resource "cloudflare_zero_trust_access_policy" "tokens" {
   account_id = var.account_id
   name       = "polyphony-${var.component}tokens-${var.environment}"
   decision   = "non_identity"
-  include    = [for k in ["ci", "owner", "canary"] : { service_token = { token_id = cloudflare_zero_trust_access_service_token.this[k].id } }]
+  include    = [for k in ["ci", "owner", "agent", "canary"] : { service_token = { token_id = cloudflare_zero_trust_access_service_token.this[k].id } }]
   require    = [{ service_token_tag = { key = local.tag.key, value = local.tag.value } }]
 }
 
@@ -297,8 +325,8 @@ output "strict_service_token_auth" {
 }
 
 output "tokens" {
-  description = "The CI and owner tokens' ids, client ids and expiry: account-specific, passed on by the deploy, never committed. CAD-0010 maps the client ids."
-  value = { for k in local.live : k => {
+  description = "The CI and owner tokens' ids, client ids and expiry: account-specific, passed on by the deploy, never committed. CAD-0010 maps the client ids. Never the agents' token (D-285)."
+  value = { for k in local.mapped : k => {
     id         = cloudflare_zero_trust_access_service_token.this[k].id
     client_id  = cloudflare_zero_trust_access_service_token.this[k].client_id
     expires_at = cloudflare_zero_trust_access_service_token.this[k].expires_at
@@ -306,7 +334,7 @@ output "tokens" {
 }
 
 output "secrets" {
-  description = "Read only through development/scripts/infra/access-token.sh: CI's into masked environment variables, the owner's and the canary's to a terminal."
+  description = "Read only through development/scripts/infra/access-token.sh: CI's into masked environment variables, the owner's, the agents' and the canary's to a terminal."
   sensitive   = true
   value = { for k in local.tokens : k => {
     client_id     = cloudflare_zero_trust_access_service_token.this[k].client_id
@@ -321,6 +349,8 @@ output "facts" {
     production_host           = var.production_host
     tag                       = local.tag
     expiry_warning_days       = var.expiry_warning_days
+    agent_expiry_warning_days = var.agent_expiry_warning_days
+    disabled                  = var.disabled
     strict_service_token_auth = data.cloudflare_zero_trust_organization.this.strict_service_token_auth
     names = {
       application = "polyphony-${var.component}-${var.environment}"

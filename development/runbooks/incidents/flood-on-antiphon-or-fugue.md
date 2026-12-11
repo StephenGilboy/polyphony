@@ -6,7 +6,7 @@ Many Messages to Antiphon, or Responses to Fugue, arrive at once: spam, abuse, o
 
 - Antiphon's one "flood" alert: it has switched to flood mode, so per-Message emails stop and Digests carry on (D-97).
 - "The switchboard is full today": the daily cap on stored Messages was reached.
-- A volume or error-rate alert; what each alert means is in `development/runbooks/alerts.md` (planned: OPS-0004).
+- The [spend alert](../alerts.md#spend) or the [Worker errors alert](../alerts.md#worker-errors); what each alert means is in `development/runbooks/alerts.md`.
 
 ## First five minutes
 

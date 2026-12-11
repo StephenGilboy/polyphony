@@ -1,0 +1,8 @@
+// Fermata's D1 store (FER-0002, D-245): the functions FER-0003, FER-0004,
+// FER-0005, FER-0007 and FER-0010 call. Prepared statements with bound
+// values only.
+export { type D1Database, type StoreFailure, type Stored } from "./d1.ts";
+export { recordSubject } from "./subjects.ts";
+export { appendAudit, grantEnded, grantedEntry, readAudit, recordGranted } from "./audit.ts";
+export { recordLastUsed } from "./last-used.ts";
+export { type ConsumedLink, type SignInLinkRecord, consumeSignInLink, insertSignInLink } from "./sign-in-links.ts";

@@ -4,12 +4,12 @@ Nobody deploys by hand (D-47). Every push to `main` runs `.github/workflows/depl
 
 | Job | Environment | Holds | Does |
 | --- | --- | --- | --- |
-| `staging` | `staging` | staging's deploy token and read-write state credential | applies staging's infrastructure; deploys every Worker tagged with the commit |
-| `staging-live` | `staging-live` | staging's read-only state credential and passphrase only | reads CI's Access pair from state (D-150); derives staging's TOTP secret (D-170); runs the live-check hook |
-| `production-plan` | `production-plan` | read-only production and shared credentials (D-171) | checks `drift.yml` is enabled; plans shared and production; posts the summary and digest |
-| `production` | `production` | production's write credentials, behind Stephen's approval | refuses an older commit or one without a passing `staging-live`; re-plans and refuses a changed digest; applies shared, then production; deploys the same commit; smoke checks |
+| `staging` | `staging` | staging's deploy token and read-write state credential | applies staging's infrastructure; deploys every Worker tagged with the commit; runs the live checks' reachability scenarios (workers.dev and preview URLs) |
+| `staging-live` | `staging-live` | staging's read-only state credential and passphrase only | reads CI's Access pair from state (D-150); derives staging's TOTP secret (D-170); runs the live checks through Access |
+| `production-plan` | `production-plan` | read-only production and shared credentials (D-171) | checks `drift.yml` and `live-nightly.yml` are enabled; plans shared and production; posts the summary and digest |
+| `production` | `production` | production's write credentials, behind Stephen's approval | refuses an older commit or one without a passing `staging-live`; re-plans and refuses a changed digest; applies shared, then production; deploys the same commit; runs the live checks' unauthenticated subset |
 
-Every environment allows only `main`. Only `production` has a reviewer: Stephen, with admin bypass off and prevent self-review on (D-172). The weekly `drift.yml` plans every root read-only and compares the repo settings with `development/scripts/repo-settings/settings.json`.
+Every environment allows only `main`. Only `production` has a reviewer: Stephen, with admin bypass off and prevent self-review on (D-172). The weekly `drift.yml` plans every root read-only and compares the repo settings with `development/scripts/repo-settings/settings.json`. The nightly `live-nightly.yml` runs `staging-live`'s steps against staging (D-250).
 
 ## Before the first deploy
 
@@ -46,6 +46,18 @@ A run whose plans have no changes and whose Workers are already tagged with the 
 
 Both staging and production skip every Worker on `development/scripts/deploy/held.json` and say so (`<worker>: held (FU-360); not deployed to <env>`). A held Worker is one whose storage or secrets don't exist yet: Fugue, until FU-360 provisions its D1 database and R2 bucket, fills its database ids and delivers its secrets. The list must name only Workers that exist and none on the staging-only list, or the deploy stops. The story that provisions a held Worker takes it off the list.
 
+## D1 migrations, prepared storage and Fermata (FER-0004)
+
+Before any Worker deploys, staging and production apply D1 migrations (`wrangler d1 migrations apply <binding> --remote`, through the guard) for every Worker the run deploys or prepares whose config binds D1 with a `migrations_dir` (D-256). A failed migration stops the job before any Worker deploys. Production deploys no Worker with D1 today, so it applies none.
+
+`held.json`'s `prepare_storage` names held Workers whose storage staging prepares without deploying them: today Fermata. For each, the staging job fills its storage ids from staging's state (the `storage` output), checks its bound D1 and KV are its own (`polyphony-fermata-staging`, FU-450; this check runs for every deployed and prepared Worker before the first migration, so a mis-wired id gets nothing written: `bound resources (FU-105, FU-450): ...`), applies its migrations, and runs its storage check: FU-440's real-D1 check (`development/scripts/deploy/checks/fermata-d1.mjs`), which proves on real D1 that the triggers and the one-end index hold. The log says `fermata: held; storage prepared (migrations applied, storage check passed); not deployed to staging`. If the check fails (`storage check (FU-440): fermata: ...`), nothing deploys, Fermata stays held, and FER-0004 escalates to Stephen: never weaken a trigger to get past it. The check's synthetic rows (a fixture SubjectId, an `example.test` address) stay; a second run adds nothing, except that the synthetic granted entry is per half-year (so the early-DELETE refusal always runs against an entry younger than D-39's year): one new entry each half-year.
+
+Fermata leaves `held.json` in its own release PR (FU-470) once a staging deploy of `main` shows that line. Production gets Fermata with CAD-0005 (FU-476).
+
+Fermata's lifetimes are the `staging` environment's variable `POLYPHONY_FERMATA_LIFETIMES`, a JSON object with exactly `sign_in_link`, `access_token`, `grant_visitor` and `grant_owner` in seconds. Set it in the bootstrap config's `variables.staging` before FER-0004 merges (OQ-03's working values until Stephen answers: 900, 3600, 2592000 and 2592000). The staging job refuses to start without it, or with another shape (`refusing to run: POLYPHONY_FERMATA_LIFETIMES ...`), whenever a Worker it deploys or prepares uses `{{fermata-lifetimes}}`; production's job doesn't read it until CAD-0005.
+
+A bump of `@cloudflare/workers-oauth-provider` is its own reviewed change: its PR reads the library's CHANGELOG for upgrade notes, and one that asks for an atomic cutover (as 1.4.2's did from 1.4.1 or earlier) deploys Fermata in one step, never as a gradual rollout.
+
 ## The Owner check and the Subject pepper
 
 The `staging` and `production` jobs hold the environment's Subject pepper (`POLYPHONY_SUBJECT_PEPPER`, made by the bootstrap, D-206) and refuse to run unless it, the stored `POLYPHONY_OWNER_EMAIL` and `POLYPHONY_OWNER_SUBJECT_ID` agree (`refusing to run: POLYPHONY_SUBJECT_PEPPER, POLYPHONY_OWNER_EMAIL and POLYPHONY_OWNER_SUBJECT_ID don't agree`). The check runs before any infrastructure is applied or Worker deployed, and names the variables, never their values. It also refuses a pepper that isn't 32 bytes of unpadded base64url and an email that isn't in its normalised form, rather than repairing either. If it refuses: someone changed the secret, the variable or the email. Don't edit the variable to match; find out which changed. Before Fermata has run, re-running the bootstrap after deleting both the pepper and the variable is safe (`bootstrap.md`, "A half-made environment"); after, it is a re-key (FU-368).
@@ -61,8 +73,8 @@ Which processes in those two deploy steps see the pepper:
 | `node cli.mjs may-promote` (production; GitHub's API in-process, no child) | yes |
 | `node cli.mjs workers <env>`: the parent, which reads it for a `subject-pepper` row | yes |
 | … the wrangler guard, `pnpm exec wrangler`, esbuild and everything they load | no (held back; a Worker gets it only through the 0600 bulk file, removed at once) |
-| `node cli.mjs with-workers-dev -- …`: the parent (production) | yes |
-| … the live hook and everything it starts | no (held back) |
+| `node cli.mjs with-workers-dev <env> -- …`: the parent (staging and production) | yes |
+| … the live hook and everything it starts | no: the hook keeps only its allowlist (hosts, CI's Access pair, the workers.dev subdomain and version ids, the step summary, `PATH`, `HOME`) |
 | `node -p` reading `workers.json` in `staging.sh` (Node's own one-line evaluation; loads no module) | yes |
 | checkout, setup-node and `setup.sh`, the job's other steps | no: the secret is set only on the deploy step |
 
@@ -75,3 +87,19 @@ Echo imports Counterpoint (`@polyphony/counterpoint`), whose WASM glue is git-ig
 ## Expiring tokens
 
 The four API tokens expire (the bootstrap sets the expiry). Before they do, run `bootstrap.sh --rotate <token name>`. The Access service tokens have their own expiry guard (`staging-access.md`). `GH_SETTINGS_READ_TOKEN` and the agent token are Stephen's: renew them in GitHub and re-run the bootstrap with the new value.
+
+## Live checks
+
+The live check suite (`development/live/`, OPS-0003) runs in three places, each naming its selection:
+
+| Run | Selection | What it checks |
+| --- | --- | --- |
+| `staging` job, after the Workers | `component:reachability` | each staging Worker's workers.dev host and live preview URL don't answer |
+| `staging-live` (every merge) and `live-nightly.yml` (every night) | `without-need:workers-dev` | Access refuses every route without credentials, a made-up pair or a forged assertion, and admits CI's pair; Cadence's request gates and its 401 Bearer challenge |
+| `production` job, after the deploy | `without-need:access` | production's Workers' routes answer below 500 and their workers.dev hosts don't; no staging-only or held Worker answers on production |
+
+Reading a failure: each scenario prints `live-check: ok|FAIL <id>: <title> - <detail>`, a failure also an `::error title=<id>::` annotation, and the run's summary has a table. The id's first word is the folder under `development/live/`; the detail gives status codes and fixed words only. A scenario that needs something the job doesn't hold fails naming it (`needs access`, `needs workers-dev`). The first `deploy.yml` run on `main` after OPS-0003 is the proof of the real shapes (Access's refusal by redirect or by 401/403).
+
+Re-running the nightly: run `live-nightly.yml` by hand (`workflow_dispatch`, no inputs) on `main`. A red nightly doesn't block promotion by itself, since promotion counts only `staging-live` in `deploy.yml` push runs on `main` (D-172); the next merge's `staging-live` meets the same drift or expired credential, so fix a red nightly before the next merge. A nightly that overlapped a staging deploy may see a half-deployed state: re-run it. `production-plan` refuses while `live-nightly.yml` is disabled (GitHub disables a public repo's scheduled workflows after 60 days without activity); enable it again in the Actions tab.
+
+Adding scenarios: a boundary story adds `development/live/<component>/index.mjs` (`development/live/README.md` is the contract). `staging-live`'s selection picks it up with no script change.

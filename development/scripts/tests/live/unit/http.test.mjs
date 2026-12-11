@@ -1,0 +1,90 @@
+// OPS-0003: the suite's one way to make a request. Never follows a redirect,
+// https only, and CI's Access pair only to the configured staging host
+// exactly. Security scenarios (D-35): the attacker controls a redirect target
+// or a look-alike host and wants the pair.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createHttp, refusedBy } from "../../../../live/lib/http.mjs";
+
+const PAIR = { clientId: "id-sentinel.access", clientSecret: "cfast_secretsentinel" };
+function recorder(answer = () => new Response(null, { status: 302, headers: { location: "https://evil.test/steal" } })) {
+  const seen = [];
+  return {
+    seen,
+    fetch: async (url, init) => {
+      seen.push({ url: String(url), init });
+      return answer(url, init);
+    },
+  };
+}
+const carries = (r) => r.seen.some((q) => Object.keys(q.init.headers ?? {}).some((h) => /^cf-access-client/i.test(h)));
+
+test("security: given a redirect, the request is not followed and the pair is sent once, to staging only", async () => {
+  const r = recorder();
+  const http = createHttp({ fetch: r.fetch, stagingHost: "staging.example.test", access: PAIR });
+  const res = await http.request("https://staging.example.test/mcp", { withAccess: true });
+  assert.equal(res.status, 302);
+  assert.equal(r.seen.length, 1);
+  assert.equal(r.seen[0].init.redirect, "manual");
+  assert.equal(r.seen[0].init.headers["CF-Access-Client-Id"], PAIR.clientId);
+});
+
+test("security: given plain http, the request is refused before anything is sent", async () => {
+  const r = recorder();
+  const http = createHttp({ fetch: r.fetch, stagingHost: "staging.example.test", access: PAIR });
+  await assert.rejects(http.request("http://staging.example.test/mcp", { withAccess: true }), /https/);
+  await assert.rejects(http.request("http://example.test/"), /https/);
+  assert.equal(r.seen.length, 0);
+});
+
+test("security: given a host that isn't exactly staging's, the pair is never attached", async () => {
+  for (const url of [
+    "https://staging.example.test.evil.test/mcp",
+    "https://xstaging.example.test/mcp",
+    "https://evil.staging.example.test/mcp",
+    "https://example.test/mcp",
+    "https://polyphony-cadence-staging.sub.workers.dev/",
+    "https://user:pw@staging.example.test/mcp",
+    "https://staging.example.test:8443/mcp",
+  ]) {
+    const r = recorder();
+    const http = createHttp({ fetch: r.fetch, stagingHost: "staging.example.test", access: PAIR });
+    await assert.rejects(http.request(url, { withAccess: true }), /Access pair/, url);
+    assert.equal(carries(r), false, url);
+  }
+});
+
+test("security: given a caller that puts CF-Access-Client headers itself on a non-staging host, they are refused", async () => {
+  const r = recorder();
+  const http = createHttp({ fetch: r.fetch, stagingHost: "staging.example.test", access: PAIR });
+  await assert.rejects(http.request("https://example.test/", { headers: { "cf-access-client-secret": "x" } }), /Access/);
+  assert.equal(r.seen.length, 0);
+});
+
+test("given no pair configured, a request that asks for it is refused naming the need", async () => {
+  const http = createHttp({ fetch: recorder().fetch, stagingHost: "staging.example.test", access: null });
+  await assert.rejects(http.request("https://staging.example.test/mcp", { withAccess: true }), /Access pair/);
+});
+
+test("given a response, the request answers its status, header lookup and body text", async () => {
+  const http = createHttp({ fetch: async () => new Response('{"error":"x"}', { status: 400, headers: { "content-type": "application/json" } }), stagingHost: "s.test", access: null });
+  const res = await http.request("https://s.test/a");
+  assert.equal(res.status, 400);
+  assert.equal(res.header("Content-Type"), "application/json");
+  assert.equal(res.body, '{"error":"x"}');
+});
+
+const r = (status, headers = {}, body = "") => ({ status, header: (n) => headers[n.toLowerCase()] ?? null, body });
+
+test("given 401, 403 or a redirect to the Access team domain without a Worker's body, Access refused (FU-381); a Worker's JSON reason is the Worker's", () => {
+  assert.equal(refusedBy(r(401, {}, "<html>")), "access");
+  assert.equal(refusedBy(r(403, { "content-type": "text/html" }, "<html>Forbidden</html>")), "access");
+  assert.equal(refusedBy(r(302, { location: "https://team.cloudflareaccess.com/cdn-cgi/access/login?x" })), "access");
+  assert.equal(refusedBy(r(302, { location: "https://team.cloudflareaccess.com.evil.test/" })), "other");
+  assert.equal(refusedBy(r(302, { location: "https://elsewhere.example/" })), "other");
+  assert.equal(refusedBy(r(403, { "content-type": "application/json" }, '{"error":"origin"}')), "worker");
+  assert.equal(refusedBy(r(401, { "content-type": "application/json", "www-authenticate": "Bearer" }, '{"error":"unauthorized"}')), "worker");
+  assert.equal(refusedBy(r(404, { "content-type": "application/json" }, '{"error":"not_found"}')), "worker");
+  assert.equal(refusedBy(r(404)), "other");
+  assert.equal(refusedBy(r(200)), "other");
+});

@@ -1,3 +1,4 @@
 {
-  "workers": ["motif-fugue"]
+  "workers": ["fermata", "motif-fugue", "motif-tonic", "overture"],
+  "prepare_storage": ["fermata"]
 }

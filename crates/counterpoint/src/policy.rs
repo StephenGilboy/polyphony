@@ -17,6 +17,8 @@ pub use email::{MAX_EMAIL_BYTES, NormalisedEmail, normalise_email};
 pub use request::{MAX_SCOPE_REQUEST_BYTES, OAUTH_LEVEL_TOKENS, ScopeRequest, split_scope_request};
 pub use table::SCOPE_POLICY;
 
+use std::fmt;
+
 use crate::error::CounterpointError;
 use crate::ids::{Subject, SubjectId};
 use crate::scope::{Scope, ScopeSet};
@@ -102,9 +104,16 @@ impl ScopeSet {
 /// The Owner's SubjectId, from config (D-104). Built only from a SubjectId,
 /// so it can never be the chat Subject; an empty or malformed configured
 /// value is refused (`InvalidOpaqueId` of kind `OwnerSubject`, length only),
-/// never read as "no Owner".
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+/// never read as "no Owner". The Owner's SubjectId is held as a secret
+/// (D-72), so the Debug form is `OwnerSubject(..)` and never shows it.
+#[derive(Clone, PartialEq, Eq, Hash)]
 pub struct OwnerSubject(SubjectId);
+
+impl fmt::Debug for OwnerSubject {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("OwnerSubject(..)")
+    }
+}
 
 impl OwnerSubject {
     /// The Owner's SubjectId.

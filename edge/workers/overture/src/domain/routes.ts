@@ -1,0 +1,43 @@
+// Overture's routing (D-44, D-80, D-260). Pure. Exact, case-sensitive
+// matches on its own paths; everything else is 404, so a route that reaches
+// Overture by mistake serves nothing. Plain HTTP is redirected for GET and
+// HEAD on an owned path, to the configured origin, never the request's host.
+
+/** The page shell's assets, served at /connect/assets/<name> (D-261); the manifest in @polyphony/site-shell names the same. */
+export const ASSET_NAMES = ["tokens.css", "overture.css", "accent.js", "page.js"] as const;
+export type AssetName = (typeof ASSET_NAMES)[number];
+
+export const ASSETS_PREFIX = "/connect/assets/";
+
+export type Route =
+  | { readonly kind: "home" }
+  | { readonly kind: "home-twin" }
+  | { readonly kind: "asset"; readonly name: AssetName }
+  | { readonly kind: "redirect"; readonly location: string }
+  | { readonly kind: "method-not-allowed" }
+  | { readonly kind: "not-found" };
+
+type Owned = { readonly kind: "home" } | { readonly kind: "home-twin" } | { readonly kind: "asset"; readonly name: AssetName };
+
+function owned(path: string): Owned | null {
+  if (path === "/") return { kind: "home" };
+  if (path === "/index.md") return { kind: "home-twin" };
+  if (path.startsWith(ASSETS_PREFIX)) {
+    const name = ASSET_NAMES.find((n) => ASSETS_PREFIX + n === path);
+    if (name !== undefined) return { kind: "asset", name };
+  }
+  return null;
+}
+
+/**
+ * `url` is the request's parsed URL (dot segments already resolved by the
+ * URL parser); `origin` the configured https origin.
+ */
+export function route(method: string, url: { readonly protocol: string; readonly pathname: string; readonly search: string }, origin: string): Route {
+  const target = owned(url.pathname);
+  if (target === null) return { kind: "not-found" };
+  const readOnly = method === "GET" || method === "HEAD";
+  if (!readOnly) return { kind: "method-not-allowed" };
+  if (url.protocol !== "https:") return { kind: "redirect", location: `${origin}${url.pathname}${url.search}` };
+  return target;
+}

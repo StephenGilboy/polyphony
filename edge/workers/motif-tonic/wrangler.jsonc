@@ -1,0 +1,40 @@
+// A Motif: no routes and no workers.dev at any level (D-02, D-44); reached
+// only over a service binding from Cadence. The issuer, the claims
+// verifying keys, the publish verifying keys and the frame (TONIC_FRAME:
+// owner, about, source) are deploy config, never committed (D-104); until
+// they are set, every call is refused. Tonic serves local, staging and
+// production, but is held from every deploy
+// (development/scripts/deploy/held.json) until FU-401 provisions its KV
+// namespace and delivers its configuration.
+//
+// Storage (TON-0002, D-48): KV `PROFILE` only (`profile/current`, the
+// signed pointer; `profile/version/<v>`, the canonical bytes with their
+// signature as metadata). Tonic only reads it. Local uses a synthetic id;
+// staging and production name placeholders the guard refuses to deploy
+// until TON-0003 provisions the namespace (FU-400, FU-401).
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "polyphony-motif-tonic-local",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "vars": { "POLYPHONY_ENVIRONMENT": "local" },
+  "kv_namespaces": [{ "binding": "PROFILE", "id": "00000000000040008000000000070002" }],
+  "env": {
+    "staging": {
+      "name": "polyphony-motif-tonic-staging",
+      "workers_dev": false,
+      "preview_urls": false,
+      "vars": { "POLYPHONY_ENVIRONMENT": "staging" },
+      "kv_namespaces": [{ "binding": "PROFILE", "id": "{{tonic-kv-id-staging}}" }]
+    },
+    "production": {
+      "name": "polyphony-motif-tonic-production",
+      "workers_dev": false,
+      "preview_urls": false,
+      "vars": { "POLYPHONY_ENVIRONMENT": "production" },
+      "kv_namespaces": [{ "binding": "PROFILE", "id": "{{tonic-kv-id-production}}" }]
+    }
+  }
+}

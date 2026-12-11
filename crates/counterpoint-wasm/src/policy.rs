@@ -5,8 +5,9 @@
 //! Scope sets.
 
 use counterpoint::{
-    CounterpointError, OwnerSubject, ScopeSet, Subject, SubjectId, check_held_scopes as check,
-    grant_scopes as grant, grantable_scopes as grantable, is_owner as owner_check,
+    CounterpointError, OwnerSubject, ScopeSet, Subject, SubjectId, SubjectKind,
+    check_held_scopes as check, grant_scopes as grant, grantable_scopes as grantable,
+    is_owner as owner_check,
 };
 use wasm_bindgen::prelude::wasm_bindgen;
 
@@ -101,4 +102,23 @@ pub fn subject_id_from_digest(digest: &[u8]) -> String {
                 len: digest.len(),
             }),
     )
+}
+
+/// The configured Owner's SubjectId, parsed as an `OwnerSubject`: the chat
+/// Subject, an empty or a malformed value is refused (`InvalidOpaqueId` of
+/// kind `OwnerSubject`, length only), never read as "no Owner".
+#[wasm_bindgen]
+pub fn owner_subject(owner_id: &str) -> String {
+    answer::<SubjectId>(OwnerSubject::try_from(owner_id).map(|o| o.subject_id().clone()))
+}
+
+/// The kind of the Subject `subject_id` (a SubjectId; the chat Subject is
+/// refused), given the configured Owner's SubjectId, if any (FER-0001).
+#[wasm_bindgen]
+pub fn subject_kind(subject_id: &str, owner_id: Option<String>) -> String {
+    answer::<SubjectKind>((|| {
+        let who = SubjectId::try_from(subject_id)?;
+        let o = owner(owner_id)?;
+        Ok(counterpoint::subject_kind(&who, o.as_ref()))
+    })())
 }

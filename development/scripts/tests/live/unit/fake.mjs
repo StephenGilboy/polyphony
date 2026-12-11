@@ -1,0 +1,184 @@
+// OPS-0003: an in-process fake of the deployed system for the live check
+// tests. A fetch stub that plays staging's Access in front of a Cadence that
+// answers from the table of its documented refusals (in the order of
+// edge/workers/cadence/src/domain/request.ts, then the stub authority's 401),
+// the production host's other origin, and workers.dev hosts that don't
+// answer (a Worker's JSON refusal there counts as answering). Each
+// `misbehave` flag makes it wrong in exactly one way, so a scenario can be
+// shown to fail against it. Every value here is synthetic.
+import { METADATA_PATH } from "../../../../../edge/workers/cadence/src/domain/auth/metadata.ts";
+import { MAX_REQUEST_BYTES } from "../../../../../edge/workers/cadence/src/domain/limits.ts";
+
+export const STAGING = "staging.example.test";
+export const PRODUCTION = "example.test";
+// Sentinels: none may ever appear in the suite's output.
+export const CI_ID = "0123456789abcdef0123456789abcdef.access";
+export const CI_SECRET = "cfast_SentinelSecretValue0123456789";
+export const SUBDOMAIN = "sentinel-sub-7c1";
+export const TOTP = "SENTINELTOTPSECRETBASE32AAAA";
+export const VERSIONS = {
+  "polyphony-cadence-staging": ["a1b2c3d4-0000-4000-8000-000000000001"],
+  "polyphony-motif-echo-staging": ["e5f6a7b8-0000-4000-8000-000000000002"],
+};
+// What a leaky fake puts in bodies and headers: an email, a JWT and the secrets.
+export const LEAK = `owner@example.test eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiJ4In0.c2lnbmF0dXJl ${CI_SECRET} ${CI_ID} ${SUBDOMAIN} ${TOTP} deadbeefdeadbeefdeadbeefdeadbeefdeadbeef`;
+
+const json = (status, body, headers = {}) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } });
+const html = (status, headers = {}) => new Response("<html><body>not here</body></html>", { status, headers: { "content-type": "text/html", ...headers } });
+const TOOLS = { jsonrpc: "2.0", id: 1, result: { tools: [{ name: "echo.say", inputSchema: { type: "object" } }] } };
+
+async function bodyOf(init) {
+  const b = init.body;
+  if (b === undefined || b === null) return { declared: "0", bytes: 0, text: "" };
+  if (typeof b === "string") return { declared: String(Buffer.byteLength(b)), bytes: Buffer.byteLength(b), text: b };
+  if (b instanceof Uint8Array) return { declared: String(b.byteLength), bytes: b.byteLength, text: Buffer.from(b).toString("utf8") };
+  // A stream: no declared length; Cadence reads it and stops past the bound.
+  let bytes = 0;
+  const reader = b.getReader();
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    bytes += value.byteLength;
+    if (bytes > MAX_REQUEST_BYTES) {
+      await reader.cancel().catch(() => undefined);
+      break;
+    }
+  }
+  return { declared: null, bytes, text: "" };
+}
+
+/** A fake world. `misbehave` names one wrong behaviour (see the cases below). */
+export function fakeWorld({ misbehave = null, accessShape = "redirect", productionWorkers = false, captured = [] } = {}) {
+  const seen = [];
+  const m = (k) => misbehave === k;
+  // INFRA-0007: the capture store, holding `captured` (lists of links) until CI takes them.
+  const store = [...captured];
+
+  async function mailCapture(url, init, h) {
+    const method = init.method ?? "GET";
+    if (url.pathname !== "/_mail-capture/take" && !m("capture-any-path")) return json(404, { error: "not_found" });
+    if (method !== "POST" && !m("capture-get-answers")) return json(405, { error: "method_not_allowed" });
+    if (method !== "POST") return json(200, { messages: store.splice(0).map((links) => ({ receivedAt: 1, links })) });
+    if ((h["content-type"] ?? "").split(";")[0].trim() !== "application/json" && !m("capture-any-content-type")) return json(415, { error: "unsupported_media_type" });
+    let since;
+    try {
+      const b = JSON.parse((await bodyOf(init)).text);
+      since = Object.keys(b).length === 1 ? b.since : undefined;
+    } catch {
+      since = undefined;
+    }
+    if (!Number.isSafeInteger(since) && !m("capture-any-body")) return json(400, { error: "bad_request" });
+    if (h["cf-access-jwt-assertion"] !== undefined && m("capture-forged-widens")) return json(200, { messages: [{ receivedAt: 1, links: [`https://${STAGING}/someone-elses-link`] }] });
+    const headers = m("capture-cacheable") ? {} : m("capture-sniffable") ? { "cache-control": "no-store" } : { "cache-control": "no-store", "x-content-type-options": "nosniff" };
+    if (m("capture-ignores-since")) return json(200, { messages: [{ receivedAt: since - 60_000, links: [`https://${STAGING}/an-older-link`] }] }, headers);
+    return json(200, { messages: store.splice(0).map((links) => ({ receivedAt: Date.now(), links })) }, headers);
+  }
+
+  // CAD-0003: Cadence's security headers on every answer, unless told otherwise.
+  const cadenceHeaders = () => (m("cadence-cacheable") ? { "x-content-type-options": "nosniff" } : m("cadence-sniffable") ? { "cache-control": "no-store" } : { "cache-control": "no-store", "x-content-type-options": "nosniff" });
+  const cj = (status, body, headers = {}) => json(status, body, { ...cadenceHeaders(), ...headers });
+
+  async function metadata(url, init) {
+    const method = init.method ?? "GET";
+    if (url.pathname !== METADATA_PATH && !m("metadata-variants-served")) return cj(404, { error: "not_found" });
+    if (method !== "GET") return cj(405, { error: "method_not_allowed" }, { allow: "GET, HEAD, OPTIONS" });
+    const doc = {
+      resource: m("metadata-wrong-resource") ? `https://${url.host}/mcp/` : `https://${url.host}/mcp`,
+      authorization_servers: m("metadata-foreign-server") ? ["https://issuer.attacker.example.test/oauth"] : [`https://${url.host}/oauth`],
+      scopes_supported: m("metadata-offline-access") ? ["echo:read", "offline_access"] : ["echo:read"],
+      bearer_methods_supported: ["header"],
+    };
+    const headers = m("metadata-sniffable") ? { "cache-control": "public, max-age=300" } : { "cache-control": "public, max-age=300", "x-content-type-options": "nosniff" };
+    return json(200, doc, { ...headers, "access-control-allow-origin": "*" });
+  }
+
+  async function cadence(url, init, h) {
+    const json = cj;
+    const method = init.method ?? "GET";
+    if (url.pathname !== "/mcp" && !m("path-variants-served")) return json(404, { error: "not_found" });
+    if (method !== "POST" && !m("get-answers")) return json(405, { error: "method_not_allowed" }, { allow: "POST" });
+    if (method !== "POST") return json(200, TOOLS);
+    if ([...url.searchParams.keys()].some((k) => k.toLowerCase() === "access_token")) {
+      if (m("reads-query-token")) return json(200, TOOLS);
+      if (!(m("query-token-case") && url.searchParams.has("ACCESS_TOKEN"))) return json(400, { error: "token_in_query" });
+    }
+    if (h.origin !== undefined && h.origin !== `https://${url.host}` && !m("origin-ignored")) return json(403, { error: "origin" });
+    if ((h["content-type"] ?? "").split(";")[0].trim() !== "application/json" && !m("any-content-type")) return json(415, { error: "content_type" });
+    const body = await bodyOf(init);
+    if (body.declared !== null && Number(body.declared) > MAX_REQUEST_BYTES && !m("no-declared-bound")) return json(413, { error: "too_large" });
+    if (body.declared === null && body.bytes > MAX_REQUEST_BYTES && !m("no-stream-bound")) return json(413, { error: "too_large" });
+    const auth = h.authorization;
+    if (auth !== undefined && m("bearer-admitted")) return json(200, TOOLS);
+    if (h["cf-access-jwt-assertion"] !== undefined && m("assertion-trusted")) return json(200, TOOLS);
+    const meta = `https://${url.host}${METADATA_PATH}`;
+    if (m("leaky-401")) return json(401, { error: "no_token", hint: LEAK }, { "www-authenticate": `Bearer realm="${LEAK}"` });
+    if (m("no-bearer-challenge")) return json(401, { error: auth === undefined ? "no_token" : "invalid_token" });
+    if (auth === undefined) return json(401, { error: "no_token" }, { "www-authenticate": m("no-resource-metadata") ? 'Bearer scope="echo:read"' : `Bearer resource_metadata="${meta}", scope="echo:read"` });
+    if (auth.includes("garbage") && m("garbage-oracle")) return json(401, { error: "invalid_token" }, { "www-authenticate": "Bearer" });
+    return json(401, { error: "invalid_token" }, { "www-authenticate": `Bearer error="invalid_token", resource_metadata="${meta}"` });
+  }
+
+  async function staging(url, init, h) {
+    const ci = h["cf-access-client-id"] === CI_ID && h["cf-access-client-secret"] === CI_SECRET;
+    if (url.pathname.startsWith("/_mail-capture") && m("capture-open")) return mailCapture(url, init, h);
+    const admitted = m("access-admits-all") ? true : m("access-refuses-ci") ? false : m("access-admits-forged-assertion") && h["cf-access-jwt-assertion"] !== undefined ? true : ci;
+    if (!admitted) {
+      if (accessShape === "403") return html(403);
+      if (accessShape === "401") return html(401);
+      return new Response(null, { status: 302, headers: { location: "https://fixture-team.cloudflareaccess.com/cdn-cgi/access/login/x" } });
+    }
+    if (url.pathname.startsWith("/mcp")) return cadence(url, init, h);
+    if (url.pathname.startsWith("/_mail-capture")) return mailCapture(url, init, h);
+    if (url.pathname.startsWith(METADATA_PATH)) return metadata(url, init);
+    return html(404);
+  }
+
+  async function production(url, init, h) {
+    if (m("cadence-on-production") && url.pathname.startsWith("/mcp")) return cadence(url, init, h);
+    if (productionWorkers && url.pathname.startsWith("/mcp")) return m("production-5xx") ? html(502) : json(405, { error: "method_not_allowed" }, { allow: "POST" });
+    return html(404);
+  }
+
+  async function fetch(input, init = {}) {
+    const url = new URL(String(input));
+    const h = Object.fromEntries(Object.entries(init.headers ?? {}).map(([k, v]) => [k.toLowerCase(), String(v)]));
+    seen.push({ url: url.href, host: url.hostname, headers: h, redirect: init.redirect, method: init.method ?? "GET" });
+    if (url.hostname === STAGING) return staging(url, init, h);
+    if (url.hostname === PRODUCTION) return production(url, init, h);
+    if (url.hostname.endsWith(`.${SUBDOMAIN}.workers.dev`)) {
+      const preview = /^[0-9a-f]{8}-/.test(url.hostname);
+      if ((m("workers-dev-answers") && !preview) || (m("preview-answers") && preview)) return html(200);
+      // An exposed Worker refusing with its own JSON reason (Cadence's 404 at /) still answers.
+      if ((m("workers-dev-refuses") && !preview) || (m("preview-refuses") && preview)) return json(404, { error: "not_found" });
+      if (m("workers-dev-leaky-error")) throw new TypeError(`fetch failed: ${url.href} (${SUBDOMAIN})`);
+      return html(404);
+    }
+    if (m("hang")) return new Promise(() => undefined);
+    throw new TypeError(`fake: unexpected ${url.href}`);
+  }
+  return { fetch, seen };
+}
+
+/** The environment a job would give the hook, all synthetic. */
+export function vars(over = {}) {
+  return {
+    POLYPHONY_STAGING_HOST: STAGING,
+    POLYPHONY_PRODUCTION_HOST: PRODUCTION,
+    CF_ACCESS_CLIENT_ID: CI_ID,
+    CF_ACCESS_CLIENT_SECRET: CI_SECRET,
+    ...over,
+  };
+}
+export const WORKERS_DEV = { POLYPHONY_WORKERS_DEV_SUBDOMAIN: SUBDOMAIN, POLYPHONY_PREVIEW_VERSIONS: JSON.stringify(VERSIONS) };
+export const STAGING_COMPONENTS = { components: ["motif-echo", "cadence"], stagingOnly: [], held: ["fermata", "motif-fugue", "motif-tonic"] };
+export const PRODUCTION_COMPONENTS = { components: [], stagingOnly: ["motif-echo", "cadence"], held: ["fermata", "motif-fugue", "motif-tonic"] };
+
+/** Collects what the suite writes, to check for sentinels. */
+export function sink() {
+  const out = { stdout: [], stderr: [], summary: [] };
+  return {
+    out,
+    io: { stdout: (s) => out.stdout.push(s), stderr: (s) => out.stderr.push(s), appendSummary: (s) => out.summary.push(s) },
+    all: () => [...out.stdout, ...out.stderr, ...out.summary].join("\n"),
+  };
+}

@@ -18,30 +18,38 @@
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
+mod access;
 mod calls;
 mod claims;
 mod envelope;
 mod health;
+mod lifetime;
 mod manifest;
 mod policy;
 mod view;
 
+pub use access::{access_key_for, check_access_assertion, split_access_assertion};
 pub use calls::{Bound, CallContextWire, ChatCallContextWire, last_used_due, motif_for_binding};
 pub use claims::{Keys, assemble, signing_input, split};
 pub use health::{
     breaker_allows, breaker_step, fold, judge_probe, motif_status_for, registry_apply,
     visible_tools_available,
 };
+pub use lifetime::{
+    access_token_lifetime, check_lifetimes, grant_expires_at, grant_lifetime, may_refresh,
+    sign_in_link_state,
+};
 pub use manifest::{Manifest, visible_tools};
 pub use policy::{
     chat_model_scopes, check_held_scopes, grant_scopes, grantable_scopes, is_owner,
-    normalise_email, public_scopes, split_scope_request, subject_id_from_digest,
+    normalise_email, owner_subject, public_scopes, split_scope_request, subject_id_from_digest,
+    subject_kind,
 };
 pub use view::{check_ui_resource, resolve_view, view_digest};
 
 use counterpoint::{
-    CONTRACT_VERSION, MAX_EMAIL_BYTES, MAX_MANIFEST_BYTES, MAX_SCOPE_REQUEST_BYTES,
-    MAX_SIGNED_CLAIMS_BYTES, MAX_UI_RESOURCE_BYTES,
+    CONTRACT_VERSION, MAX_ACCESS_ASSERTION_BYTES, MAX_ACCESS_KEYS_BYTES, MAX_EMAIL_BYTES,
+    MAX_MANIFEST_BYTES, MAX_SCOPE_REQUEST_BYTES, MAX_SIGNED_CLAIMS_BYTES, MAX_UI_RESOURCE_BYTES,
 };
 use serde::Serialize;
 use wasm_bindgen::prelude::wasm_bindgen;
@@ -56,6 +64,8 @@ struct Limits {
     max_email_bytes: usize,
     max_scope_request_bytes: usize,
     max_ui_resource_bytes: usize,
+    max_access_assertion_bytes: usize,
+    max_access_keys_bytes: usize,
     contract_version: String,
 }
 
@@ -69,6 +79,8 @@ pub fn limits() -> String {
         max_email_bytes: MAX_EMAIL_BYTES,
         max_scope_request_bytes: MAX_SCOPE_REQUEST_BYTES,
         max_ui_resource_bytes: MAX_UI_RESOURCE_BYTES,
+        max_access_assertion_bytes: MAX_ACCESS_ASSERTION_BYTES,
+        max_access_keys_bytes: MAX_ACCESS_KEYS_BYTES,
         contract_version: CONTRACT_VERSION.to_string(),
     })
 }

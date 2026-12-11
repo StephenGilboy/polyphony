@@ -362,6 +362,42 @@ export type CounterpointError =
   | {
       detail: string;
       type: "InvalidAnnotations";
+    }
+  | {
+      detail: {
+        /**
+         * The assertion's length in bytes.
+         */
+        len: number;
+      };
+      type: "AccessAssertionTooLarge";
+    }
+  | {
+      detail: {
+        /**
+         * The key set's length in bytes.
+         */
+        len: number;
+      };
+      type: "AccessKeysTooLarge";
+    }
+  | {
+      detail: AccessRefusal;
+      type: "AccessAssertionRefused";
+    }
+  | {
+      detail: {
+        /**
+         * Why it was refused.
+         */
+        reason: "Malformed" | "Missing" | "NotWhole" | "BelowFloor" | "AboveCeiling" | "Order";
+        /**
+         * The setting: `sign_in_link`, `access_token`, `grant_visitor`,
+         * `grant_owner`, or `lifetimes`.
+         */
+        setting: string;
+      };
+      type: "InvalidLifetime";
     };
 export type ToolName = string;
 export type Scope = string;
@@ -371,3 +407,20 @@ export type MotifId = string;
  * A view's URI: ui://<motif>/<view>, both parts 1 to 32 lower-case ASCII letters, digits and _, starting with a letter.
  */
 export type ViewUri = string;
+/**
+ * Why an Access assertion was refused. A reason, never a value.
+ */
+export type AccessRefusal =
+  | "Malformed"
+  | "Algorithm"
+  | "MalformedKeys"
+  | "UnknownKey"
+  | "AmbiguousKey"
+  | "BadKey"
+  | "BadSignature"
+  | "WrongIssuer"
+  | "WrongAudience"
+  | "Expired"
+  | "NotYetValid"
+  | "IssuedInFuture"
+  | "NoIdentity";

@@ -1,16 +1,17 @@
-// Copied from @polyphony/counterpoint's src/runtime.ts (CTR-0003) and adapted
-// to fugue-wasm's limits and errors (FUG-0002, drift 5). FU-351 extracts one
-// shared runtime once CTR-0007 and CTR-0008 merge. Plumbing only: no rule.
+// The shell over the raw WASM bindings (FUG-0002), adapted from the shared
+// @polyphony/wasm-runtime (FU-351, which replaced the copy of
+// @polyphony/counterpoint's runtime this file was), which holds the call,
+// the trap reset, Live handles and the string checks. What stays here is
+// fugue-wasm's own: caps from limits(), over-cap answers from oversized(),
+// and the missing-over-cap and item-count rules. Plumbing only: no rule.
 //
-// The shell over the raw WASM bindings: every call goes through
-// Runtime.call, which never throws, never logs, and turns a trap into
-// Internal after resetting the module (wasm-bindgen's
-// --experimental-reset-state-function). Handles made before a reset are
-// stale, so long-lived ones are Live values, rebuilt from the inputs they
-// were made from. Every string is checked before it is copied into WASM:
-// its type, that it is well-formed, and its UTF-8 length against the cap
-// Rust gives in limits(); over the cap, Rust's own answer comes from
-// oversized(), without the string being copied in.
+// Every call goes through Runtime.call, which never throws, never logs, and
+// turns a trap into Internal after resetting the module. Every string is
+// checked before it is copied into WASM: its type, that it is well-formed,
+// and its UTF-8 length against the cap Rust gives in limits(); over the
+// cap, Rust's own answer comes from oversized(), without the string being
+// copied in.
+import { type RawCore as SharedRawCore, Runtime as SharedRuntime, checkText, fail as sharedFail, ok as sharedOk, INTERNAL as SHARED_INTERNAL, MALFORMED as SHARED_MALFORMED, utf8Length } from "@polyphony/wasm-runtime";
 import type { BindingError as RustError } from "./generated/binding_error.ts";
 import type { Limits } from "./generated/limits.ts";
 
@@ -26,119 +27,29 @@ export type BindingError = RustError | { type: "MalformedInput" } | { type: "Int
 export type Result<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: BindingError };
 
 /** What the shell needs of the raw module besides the functions it calls. */
-export interface RawCore {
-  limits(): string;
+export interface RawCore extends SharedRawCore {
   oversized(entry: string, argument: string): string;
-  __wbg_reset_state(): void;
 }
 
 export function fail<T>(error: BindingError): Result<T> {
-  return Object.freeze({ ok: false, error: deepFreeze(error) });
+  return sharedFail(error);
 }
 
 export function ok<T>(value: T): Result<T> {
-  return Object.freeze({ ok: true, value });
+  return sharedOk(value);
 }
 
-export const MALFORMED: BindingError = Object.freeze({ type: "MalformedInput" });
-export const INTERNAL: BindingError = Object.freeze({ type: "Internal" });
+export const MALFORMED: BindingError = SHARED_MALFORMED;
+export const INTERNAL: BindingError = SHARED_INTERNAL;
 
-export function deepFreeze<T>(v: T): T {
-  if (v !== null && typeof v === "object" && !Object.isFrozen(v)) {
-    for (const x of Object.values(v)) deepFreeze(x);
-    Object.freeze(v);
-  }
-  return v;
-}
+export { Live, deepFreeze, utf8Length } from "@polyphony/wasm-runtime";
 
-/** UTF-8 length of a well-formed string, counted without copying it. */
-export function utf8Length(s: string): number {
-  let n = 0;
-  for (let i = 0; i < s.length; i++) {
-    const c = s.charCodeAt(i);
-    if (c < 0x80) n += 1;
-    else if (c < 0x800) n += 2;
-    else if (c >= 0xd800 && c <= 0xdbff) {
-      n += 4;
-      i += 1;
-    } else n += 3;
-  }
-  return n;
-}
-
-export class Live<H> {
-  #runtime: Runtime;
-  #build: () => H;
-  #handle: H | undefined;
-  #generation = -1;
-
-  constructor(runtime: Runtime, build: () => H) {
-    this.#runtime = runtime;
-    this.#build = build;
-  }
-
-  /** The handle, rebuilt first if the module was reset since it was made. */
-  get(): H {
-    if (this.#handle === undefined || this.#generation !== this.#runtime.generation) {
-      this.#generation = this.#runtime.generation;
-      this.#handle = this.#build();
-    }
-    return this.#handle;
-  }
-}
-
-export class Runtime {
+export class Runtime extends SharedRuntime<Limits, BindingError> {
   #raw: RawCore;
-  #generation = 0;
-  readonly limits: Limits;
 
   constructor(raw: RawCore) {
+    super(raw);
     this.#raw = raw;
-    this.limits = deepFreeze(JSON.parse(raw.limits()) as Limits);
-  }
-
-  get generation(): number {
-    return this.#generation;
-  }
-
-  live<H>(build: () => H): Live<H> {
-    return new Live(this, build);
-  }
-
-  /**
-   * Runs one raw call and reads its envelope. A throw (a trap, a stale
-   * handle) resets the module and gives Internal; an answer that isn't an
-   * envelope gives Internal. Never re-throws and never logs.
-   */
-  call<T>(f: () => string): Result<T> {
-    let text: string;
-    try {
-      text = f();
-    } catch {
-      this.#reset();
-      return fail(INTERNAL);
-    }
-    try {
-      const v = JSON.parse(text) as { ok?: unknown; value?: unknown; error?: { type?: unknown } };
-      if (v !== null && typeof v === "object") {
-        if (v.ok === true && "value" in v) return Object.freeze({ ok: true, value: deepFreeze(v.value as T) });
-        if (v.ok === false && v.error !== null && typeof v.error === "object" && typeof v.error.type === "string") {
-          return fail(v.error as BindingError);
-        }
-      }
-    } catch {
-      // Not JSON: falls through to Internal.
-    }
-    return fail(INTERNAL);
-  }
-
-  #reset(): void {
-    try {
-      this.#raw.__wbg_reset_state();
-    } catch {
-      // A failed reset leaves the next call to fail closed with Internal.
-    }
-    this.#generation += 1;
   }
 
   /** Rust's answer for `entry`'s `argument` over its cap. */
@@ -159,11 +70,7 @@ export class Runtime {
    * Rust's own answer. An argument with no cap fails closed.
    */
   check(x: unknown, entry: string, argument: string): BindingError | undefined {
-    if (typeof x !== "string" || !x.isWellFormed()) return MALFORMED;
-    const max = this.#cap(entry, argument);
-    if (max === undefined) return INTERNAL;
-    if (x.length * 3 <= max || utf8Length(x) <= max) return undefined;
-    return this.oversized(entry, argument);
+    return checkText(x, this.#cap(entry, argument), () => this.oversized(entry, argument), INTERNAL);
   }
 
   /**

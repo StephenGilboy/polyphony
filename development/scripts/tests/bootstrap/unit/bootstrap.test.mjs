@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { agentFindings, buildEnv, makeDeriver, planSubjectPepper, tokenPolicies, probeAnswer, realGh, subjectConfigFindings, tokenSpecs, runBootstrap } from "../../../bootstrap/lib/bootstrap.mjs";
+import { EMAIL_SETUP_TOKEN, agentFindings, missingPermissionGroups, samePolicies, tokenPolicies, tonicTokenSpecs, buildEnv, emailSetupTokenSpec, makeDeriver, planSubjectPepper, probeAnswer, realCf, realGh, subjectConfigFindings, tokenSpecs, runBootstrap } from "../../../bootstrap/lib/bootstrap.mjs";
 import { parsePepper, subjectIdOf } from "../../../deploy/lib/subject.mjs";
 import { signV4 } from "../../../bootstrap/lib/s3.mjs";
 
@@ -22,12 +22,15 @@ test("given AWS's published SigV4 example (GET object), the signature matches", 
   assert.equal(h.authorization, "AWS4-HMAC-SHA256 Credential=AKIAIOSFODNN7EXAMPLE/20130524/us-east-1/s3/aws4_request,SignedHeaders=host;range;x-amz-content-sha256;x-amz-date,Signature=f0e8bdb87c964420e857bd35b5d6ed310bd44f0170aba48dd91039c6036bdb41");
 });
 
-test("given the token specs, staging's deploy token has the Access and notification permissions, production's doesn't, and every read-only token is Read only", () => {
+test("given the token specs, both deploy tokens can write notification policies, only staging's has Access, and every read-only token is Read only", () => {
   const s = tokenSpecs();
   const names = (k) => s[k].permissions.map((p) => p.name);
   assert.ok(names("polyphony-deploy-staging").includes("Access: Service Tokens Write"));
   assert.ok(names("polyphony-deploy-staging").includes("Notifications Write"));
-  assert.ok(!names("polyphony-deploy-production").some((n) => /^Access|Notifications/.test(n)));
+  assert.ok(!names("polyphony-deploy-production").some((n) => /^Access/.test(n)));
+  // OPS-0004: production's job applies the shared root's alerts; its plan token reads them.
+  assert.ok(names("polyphony-deploy-production").includes("Notifications Write"));
+  assert.ok(names("polyphony-plan-readonly-production").includes("Notifications Read"));
   for (const k of ["polyphony-drift-readonly", "polyphony-plan-readonly-production"]) {
     for (const n of names(k)) assert.match(n, /Read$/, `${k}: ${n}`);
   }
@@ -68,6 +71,15 @@ test("given every token spec, each permission resolves to exactly one group of i
   }
 });
 
+test("given the zone check reads URL normalization, every token asks for Sanitize Read on the zone, the one permission that read accepts besides Sanitize Write", () => {
+  // developers.cloudflare.com/api/resources/url_normalization/methods/get, 2026-12-09:
+  // accepted token permissions are Sanitize Read and Sanitize Write only.
+  for (const [k, v] of Object.entries(tokenSpecs())) {
+    assert.ok(v.permissions.some((p) => p.name === "Sanitize Read" && p.scope === "zone"), `${k} can read URL normalization`);
+    assert.ok(!v.permissions.some((p) => p.name === "Sanitize Write"), `${k} never writes it`);
+  }
+});
+
 test("security: given the agent account with write, never a reviewer, and a token that can't read secrets, the identity checks pass", () => {
   assert.deepEqual(agentFindings({ role: "write", reviewerOn: [], tokenReadsSecrets: false, tokenIsAdmin: false }), []);
 });
@@ -89,7 +101,10 @@ test("security: given the agent with maintain or admin, as a reviewer, or with a
 // secrets or variables fails as `gh` does on its 404. afterSettings(world)
 // runs once applySettings has created the environments (round 2: a pepper
 // that "appears" there, as one on an environment the plan missed would).
-function world({ secrets = {}, variables = {}, tokens = {}, agent = "agent-login", drift = "active", deploymentsWrite = false, typed = [], afterSettings } = {}) {
+// githubCase: store names in capitals, as GitHub does with every secret and
+// variable name.
+function world({ unoffered = [], stale = [], secrets = {}, variables = {}, tokens = {}, agent = "agent-login", drift = "active", deploymentsWrite = false, typed = [], afterSettings, githubCase = false, mail = {} } = {}) {
+  const stored = (name) => (githubCase ? name.toUpperCase() : name);
   const calls = [];
   const shown = [];
   const derived = [];
@@ -105,7 +120,13 @@ function world({ secrets = {}, variables = {}, tokens = {}, agent = "agent-login
     },
     setSecret: async (env, name, value) => {
       calls.push(["setSecret", env, name]);
-      (secrets[env] ??= {})[name] = value;
+      (secrets[env] ??= {})[stored(name)] = value;
+    },
+    deleteSecret: async (env, name) => {
+      calls.push(["deleteSecret", env, name]);
+      const key = Object.keys(secrets[env] ?? {}).find((k) => k.toUpperCase() === name.toUpperCase());
+      if (key === undefined) throw new Error(`gh secret delete ${name} --env ${env} failed (HTTP 404)`);
+      delete secrets[env][key];
     },
     variableNames: async (env) => {
       mustExist(env, "variable");
@@ -114,7 +135,7 @@ function world({ secrets = {}, variables = {}, tokens = {}, agent = "agent-login
     variableGet: async (env, name) => variables[env]?.[name],
     setVariable: async (env, name, value) => {
       calls.push(["setVariable", env, name]);
-      (variables[env ?? "repo"] ??= {})[name] = value;
+      (variables[env ?? "repo"] ??= {})[stored(name)] = value;
     },
     agentRole: async () => (agent ? "write" : null),
     reviewersByEnv: async () => ({}),
@@ -129,16 +150,54 @@ function world({ secrets = {}, variables = {}, tokens = {}, agent = "agent-login
     },
     inviteAgent: async () => calls.push(["inviteAgent"]),
   };
+  // Every permission group the specs name, less `unoffered` (OPS-0004 review).
+  const allGroups = [...Object.values(tokenSpecs()), ...Object.values(tonicTokenSpecs()), emailSetupTokenSpec()].flatMap((t) => t.permissions.map((p) => p.name));
   const cf = {
+    permissionGroups: async () => [...new Set(allGroups)].filter((n) => !unoffered.includes(n)).map((name, i) => ({ id: `g${i}`, name })),
     findToken: async (name) => tokens[name] ?? null,
     createToken: async ({ name }) => {
       calls.push(["createToken", name]);
       tokens[name] = { id: name };
       return { id: name, value: `value-of-${name}` };
     },
-    rollToken: async (id) => {
-      calls.push(["rollToken", id]);
+    // stale: token ids minted under an older spec (OPS-0004).
+    ensureTokenPermissions: async (id, permissions) => {
+      if (!stale.includes(id)) return false;
+      calls.push(["ensureTokenPermissions", id, permissions.map((p) => p.name)]);
+      stale.splice(stale.indexOf(id), 1);
+      return true;
+    },
+    rollToken: async (id, { expiresInDays } = {}) => {
+      calls.push(["rollToken", id, expiresInDays]);
       return `rolled-${id}`;
+    },
+    // INFRA-0007: staging's mail set-up, through a one-off token.
+    deleteToken: async (id) => {
+      calls.push(["deleteToken", id]);
+      if (mail.deleteFails) throw new Error("Cloudflare API DELETE token answered 503");
+      delete tokens[id];
+    },
+    withToken: (value) => {
+      calls.push(["withToken", value]);
+      const m = { apex: true, routing: [], sending: [], ...mail };
+      const fail = (what) => {
+        if (m.failOn === what) throw new Error(`Cloudflare API POST ${what} answered 500`);
+      };
+      return {
+        emailRoutingEnabled: async () => m.apex,
+        routingDnsReady: async (name) => m.routing.includes(name),
+        enableRoutingDns: async (name) => {
+          calls.push(["enableRoutingDns", name]);
+          fail("routing");
+          m.routing.push(name);
+        },
+        sendingSubdomains: async () => [...m.sending],
+        addSendingSubdomain: async (name) => {
+          calls.push(["addSendingSubdomain", name]);
+          fail("sending");
+          m.sending.push(name);
+        },
+      };
     },
   };
   const state = async () => {
@@ -182,6 +241,21 @@ test("given a second run, nothing is created or written again and it says so", a
   await runBootstrap({ ...w, show: () => {}, log: (l) => lines.push(l), inputs, rotate: [] });
   const again = w.calls.slice(before).filter((c) => c[0] !== "applySettings");
   assert.deepEqual(again, []);
+  assert.match(lines.join("\n"), /nothing to do/);
+});
+
+test("given GitHub keeps every name in capitals, a second run still writes nothing, lower-case names in settings.json and the config included", async () => {
+  const w = world({ githubCase: true });
+  const config = {
+    variables: { staging: { POLYPHONY_SITE_NAME: "site" }, repo: { polyphony_upstream_owner_names: "owner" } },
+    secrets: { ...ownerSecrets(), staging: { ...ownerSecrets().staging, TF_VAR_access_owner_emails: '["owner@example.test"]' } },
+  };
+  await runBootstrap({ ...w, log: () => {}, inputs: { ...inputs, config }, rotate: [] });
+  assert.ok("TF_VAR_ZONE_ID" in w.secrets.staging, "the fake stores names as GitHub does");
+  const before = w.calls.length;
+  const lines = [];
+  await runBootstrap({ ...w, show: () => {}, log: (l) => lines.push(l), inputs: { ...inputs, config }, rotate: [] });
+  assert.deepEqual(w.calls.slice(before).filter((c) => c[0] !== "applySettings"), []);
   assert.match(lines.join("\n"), /nothing to do/);
 });
 
@@ -247,7 +321,7 @@ test("security: given a probe that couldn't check, the bootstrap refuses before 
 
 // ------------------------------------------- INFRA-0006: the Subject pepper (D-206, D-207)
 
-const writes = (w) => w.calls.filter((c) => ["setSecret", "setVariable", "applySettings", "inviteAgent", "createToken", "rollToken", "state"].includes(c[0]));
+const writes = (w) => w.calls.filter((c) => ["setSecret", "deleteSecret", "setVariable", "applySettings", "inviteAgent", "createToken", "ensureTokenPermissions", "rollToken", "state", "deleteToken", "enableRoutingDns", "addSendingSubdomain"].includes(c[0]));
 const PEPPER_WRITES = (w) => w.calls.filter((c) => (c[0] === "setSecret" || c[0] === "setVariable") && /SUBJECT|OWNER_EMAIL/.test(c[2]));
 const withConfig = (config) => ({ ...inputs, config: { variables: {}, secrets: ownerSecrets(), ...config } });
 const madeAlready = () => {
@@ -638,4 +712,304 @@ test("security: given the tool refuses the email, the adapter fails with the rea
 test("given a parent environment, buildEnv keeps only PATH, HOME, CARGO_HOME and RUSTUP_HOME", () => {
   assert.deepEqual(buildEnv({ PATH: "/p", HOME: "/h", CARGO_HOME: "/c", RUSTUP_HOME: "/r", CARGO_TARGET_DIR: "/t", BOOTSTRAP_CF_TOKEN: "t", RUSTFLAGS: "x", HTTPS_PROXY: "y" }), { PATH: "/p", HOME: "/h", CARGO_HOME: "/c", RUSTUP_HOME: "/r" });
   assert.deepEqual(buildEnv({ PATH: "/p", HOME: "/h" }), { PATH: "/p", HOME: "/h" });
+});
+
+test("given --rotate on an API token, the token is rolled with a fresh expiry from its spec", async () => {
+  const w = world();
+  await runBootstrap({ ...w, inputs, rotate: [] });
+  await runBootstrap({ ...w, show: () => {}, log: () => {}, inputs, rotate: ["polyphony-deploy-staging"] });
+  assert.deepEqual(w.calls.filter((c) => c[0] === "rollToken"), [["rollToken", "polyphony-deploy-staging", 90]]);
+});
+
+test("given a token roll against Cloudflare's API, the token's expires_on is renewed (policies kept) before its value is rolled", async () => {
+  const sent = [];
+  const policies = [{ effect: "allow", resources: { "com.cloudflare.api.account.acct": "*" }, permission_groups: [{ id: "g1" }] }];
+  const fetch = async (url, init) => {
+    const body = init.body ? JSON.parse(init.body) : undefined;
+    sent.push([init.method, new URL(url).pathname, body]);
+    const result = init.method === "GET" ? { id: "t1", name: "polyphony-deploy-staging", status: "active", policies, expires_on: "2026-01-01T00:00:00Z" } : init.method === "PUT" && url.endsWith("/value") ? "new-secret" : { id: "t1" };
+    return new Response(JSON.stringify({ success: true, result }), { status: 200 });
+  };
+  const cf = realCf({ token: "t", accountId: "acct", zoneId: "zone", fetch });
+  // A fixed clock (FU-543): with the real one, the call could cross a second
+  // boundary after `before` was read, and expires_on (whole seconds) then
+  // landed a fraction of a second past 90 days.
+  const before = Date.parse("2027-01-01T00:00:00.700Z");
+  const realNow = Date.now;
+  Date.now = () => before;
+  try {
+    assert.equal(await cf.rollToken("t1", { expiresInDays: 90 }), "new-secret");
+  } finally {
+    Date.now = realNow;
+  }
+  assert.deepEqual(sent.map(([m, p]) => `${m} ${p}`), ["GET /client/v4/user/tokens/t1", "PUT /client/v4/user/tokens/t1", "PUT /client/v4/user/tokens/t1/value"]);
+  const update = sent[1][2];
+  assert.equal(update.name, "polyphony-deploy-staging");
+  assert.deepEqual(update.policies, policies);
+  assert.equal(update.expires_on, "2027-04-01T00:00:00Z", "90 days on, in whole seconds");
+});
+
+// OPS-0004: a token minted under an older spec (production's, before it had
+// Notifications Write) is brought in line on a re-run, its value kept.
+test("given production's deploy token minted before OPS-0004, a re-run gives it the spec's permissions and keeps its value and secret", async () => {
+  const w = world();
+  await runBootstrap({ ...w, inputs, rotate: [] });
+  const w2 = world({ secrets: w.secrets, variables: w.variables, tokens: { "polyphony-deploy-production": { id: "polyphony-deploy-production" } }, stale: ["polyphony-deploy-production"] });
+  const logged = [];
+  await runBootstrap({ ...w2, show: () => {}, log: (l) => logged.push(l), inputs, rotate: [] });
+  const ensured = w2.calls.filter((c) => c[0] === "ensureTokenPermissions");
+  assert.equal(ensured.length, 1);
+  assert.equal(ensured[0][1], "polyphony-deploy-production");
+  assert.ok(ensured[0][2].includes("Notifications Write"));
+  assert.deepEqual(w2.calls.filter((c) => ["rollToken", "createToken"].includes(c[0]) || (c[0] === "setSecret" && c[2] === "CLOUDFLARE_API_TOKEN")), [], "no roll, no new token, no secret write");
+  assert.match(logged.join("\n"), /polyphony-deploy-production: permissions brought in line/);
+  const w3 = world({ secrets: w2.secrets, variables: w2.variables, tokens: { "polyphony-deploy-production": { id: "polyphony-deploy-production" } } });
+  await runBootstrap({ ...w3, show: () => {}, log: () => {}, inputs, rotate: [] });
+  assert.deepEqual(w3.calls.filter((c) => ["ensureTokenPermissions", "rollToken", "createToken"].includes(c[0])), [], "a third run changes no token");
+});
+
+test("given two policy lists, samePolicies compares effect, resources and permission group ids in any order", () => {
+  const p = (ids, res = "com.cloudflare.api.account.acct") => ({ effect: "allow", resources: { [res]: "*" }, permission_groups: ids.map((id) => ({ id, name: `n-${id}` })) });
+  assert.ok(samePolicies([p(["a", "b"]), p(["z"], "com.cloudflare.api.account.zone.zone")], [p(["z"], "com.cloudflare.api.account.zone.zone"), p(["b", "a"])]));
+  assert.ok(!samePolicies([p(["a"])], [p(["a", "b"])]), "a missing group");
+  assert.ok(!samePolicies([p(["a"])], [p(["a"], "com.cloudflare.api.account.other")]), "another resource");
+  assert.ok(!samePolicies([p(["a"])], [{ ...p(["a"]), effect: "deny" }]), "another effect");
+});
+
+test("given a token against Cloudflare's API, ensureTokenPermissions writes the spec's policies (expiry kept) only when they differ, and never rolls the value", async () => {
+  const groups = [{ id: "g-workers", name: "Workers Scripts Write", scopes: ["com.cloudflare.api.account"] }, { id: "g-notify", name: "Notifications Write", scopes: ["com.cloudflare.api.account"] }];
+  const run = async (current) => {
+    const sent = [];
+    const fetch = async (url, init) => {
+      const path = new URL(url).pathname;
+      const body = init.body ? JSON.parse(init.body) : undefined;
+      sent.push([init.method, path, body]);
+      const result = path.endsWith("/permission_groups") ? groups : init.method === "GET" ? { id: "t1", name: "polyphony-deploy-production", status: "active", policies: current, expires_on: "2027-03-01T00:00:00Z" } : { id: "t1" };
+      return new Response(JSON.stringify({ success: true, result }), { status: 200 });
+    };
+    const cf = realCf({ token: "t", accountId: "acct", zoneId: "zone", fetch });
+    const changed = await cf.ensureTokenPermissions("t1", [{ name: "Workers Scripts Write", scope: "account" }, { name: "Notifications Write", scope: "account" }]);
+    return { changed, sent };
+  };
+  const res = { "com.cloudflare.api.account.acct": "*" };
+  const old = await run([{ id: "p1", effect: "allow", resources: res, permission_groups: [{ id: "g-workers", name: "Workers Scripts Write" }] }]);
+  assert.equal(old.changed, true);
+  const put = old.sent.filter(([m]) => m === "PUT");
+  assert.equal(put.length, 1);
+  assert.equal(put[0][1], "/client/v4/user/tokens/t1", "the token, not its value");
+  assert.deepEqual(put[0][2].policies, [{ effect: "allow", resources: res, permission_groups: [{ id: "g-workers" }, { id: "g-notify" }] }]);
+  assert.equal(put[0][2].expires_on, "2027-03-01T00:00:00Z");
+  assert.equal(put[0][2].name, "polyphony-deploy-production");
+  const same = await run([{ id: "p1", effect: "allow", resources: res, permission_groups: [{ id: "g-notify" }, { id: "g-workers" }] }]);
+  assert.equal(same.changed, false);
+  assert.deepEqual(same.sent.filter(([m]) => m !== "GET"), [], "nothing written");
+});
+
+// INFRA-0007 (Dec 10 decision): staging's Email Routing DNS and Email Sending
+// subdomain, made once with the Owner's token through a one-off token that is
+// deleted again, never with CI's.
+const STAGING_HOST = "staging.example.test";
+const withHost = (host = STAGING_HOST) => withConfig({ variables: { staging: { POLYPHONY_STAGING_HOST: host } } });
+const mailCalls = (w) => w.calls.filter((c) => ["createToken", "withToken", "enableRoutingDns", "addSendingSubdomain", "deleteToken"].includes(c[0]) && (c[0] !== "createToken" || c[1] === EMAIL_SETUP_TOKEN));
+
+test("given staging's host and Email Routing on the apex, the bootstrap enables routing DNS and the sending subdomain on staging's host through a one-off token, deletes it, and records the host", async () => {
+  const w = world();
+  await runBootstrap({ ...w, log: () => {}, inputs: withHost(), rotate: [] });
+  assert.deepEqual(mailCalls(w), [
+    ["createToken", EMAIL_SETUP_TOKEN],
+    ["withToken", `value-of-${EMAIL_SETUP_TOKEN}`],
+    ["enableRoutingDns", STAGING_HOST],
+    ["addSendingSubdomain", STAGING_HOST],
+    ["deleteToken", EMAIL_SETUP_TOKEN],
+  ]);
+  assert.equal(w.variables.staging.POLYPHONY_STAGING_MAIL_HOST, STAGING_HOST);
+});
+
+test("given the one-off token's spec, it holds only Zone Settings Write and Email Sending Write on the zone, for a day", () => {
+  const spec = emailSetupTokenSpec();
+  assert.deepEqual(spec.permissions, [{ name: "Zone Settings Write", scope: "zone" }, { name: "Email Sending Write", scope: "zone" }]);
+  assert.equal(spec.expiresInDays, 1);
+  for (const t of Object.values(tokenSpecs())) assert.ok(!t.permissions.some((p) => p.name === "Zone Settings Write" || p.name === "Email Sending Write"), "no CI token gets them (Dec 10 decision)");
+});
+
+test("given a second run, the mail set-up is not repeated: no token is minted and nothing is enabled", async () => {
+  const w = world();
+  await runBootstrap({ ...w, log: () => {}, inputs: withHost(), rotate: [] });
+  const before = mailCalls(w).length;
+  const lines = [];
+  await runBootstrap({ ...w, log: (l) => lines.push(l), inputs: withHost(), rotate: [] });
+  assert.equal(mailCalls(w).length, before);
+  assert.match(lines.join("\n"), /staging mail: already set up for staging's host/);
+});
+
+test("given routing DNS or the sending subdomain already there, the bootstrap enables only what is missing", async () => {
+  const w = world({ mail: { routing: [STAGING_HOST], sending: [{ name: STAGING_HOST }] } });
+  await runBootstrap({ ...w, log: () => {}, inputs: withHost(), rotate: [] });
+  assert.deepEqual(mailCalls(w).map((c) => c[0]), ["createToken", "withToken", "deleteToken"]);
+  assert.equal(w.variables.staging.POLYPHONY_STAGING_MAIL_HOST, STAGING_HOST);
+});
+
+test("security: given Email Routing off on the apex, the bootstrap refuses before any GitHub write, never onboards the apex, and deletes the one-off token", async () => {
+  const w = world({ mail: { apex: false } });
+  await assert.rejects(runBootstrap({ ...w, log: () => {}, inputs: withHost(), rotate: [] }), /staging mail: Email Routing is not on for the zone's apex.*FU-135/);
+  assert.deepEqual(mailCalls(w).map((c) => c[0]), ["createToken", "withToken", "deleteToken"]);
+  assert.deepEqual(writes(w).filter((c) => !["createToken", "deleteToken"].includes(c[0])), []);
+});
+
+test("security: given a Cloudflare failure part way, the one-off token is still deleted and the host is not recorded", async () => {
+  for (const failOn of ["routing", "sending"]) {
+    const w = world({ mail: { failOn } });
+    await assert.rejects(runBootstrap({ ...w, log: () => {}, inputs: withHost(), rotate: [] }), /answered 500/);
+    assert.equal(mailCalls(w).at(-1)[0], "deleteToken", failOn);
+    assert.equal(w.variables.staging?.POLYPHONY_STAGING_MAIL_HOST, undefined, failOn);
+  }
+});
+
+test("security: given a one-off token left by a run that died before deleting it, the bootstrap deletes it first and mints a new one, never reusing it", async () => {
+  const w = world({ tokens: { [EMAIL_SETUP_TOKEN]: { id: "leftover-id" } } });
+  await runBootstrap({ ...w, log: () => {}, inputs: withHost(), rotate: [] });
+  assert.deepEqual(mailCalls(w).slice(0, 3), [["deleteToken", "leftover-id"], ["createToken", EMAIL_SETUP_TOKEN], ["withToken", `value-of-${EMAIL_SETUP_TOKEN}`]]);
+});
+
+test("given a Cloudflare failure and then a failed token delete, the bootstrap reports the first failure and says the next run deletes the token", async () => {
+  const w = world({ mail: { failOn: "routing", deleteFails: true } });
+  const lines = [];
+  await assert.rejects(runBootstrap({ ...w, log: (l) => lines.push(l), inputs: withHost(), rotate: [] }), /POST routing answered 500/);
+  assert.match(lines.join("\n"), /staging mail: couldn't delete the one-off token .*the next run deletes it/);
+});
+
+test("given a recorded host that differs from staging's host now, or --rotate staging-mail, the set-up runs again", async () => {
+  const w = world({ variables: { staging: { POLYPHONY_STAGING_MAIL_HOST: "old.example.test" } } });
+  await runBootstrap({ ...w, log: () => {}, inputs: withHost(), rotate: [] });
+  assert.ok(mailCalls(w).some((c) => c[0] === "enableRoutingDns"));
+  const before = mailCalls(w).length;
+  await runBootstrap({ ...w, log: () => {}, inputs: withHost(), rotate: ["staging-mail"] });
+  assert.ok(mailCalls(w).length > before, "re-checked on --rotate staging-mail");
+});
+
+test("given no staging host in the config or in GitHub yet, the mail set-up is skipped and says so", async () => {
+  const w = world();
+  const lines = [];
+  await runBootstrap({ ...w, log: (l) => lines.push(l), inputs, rotate: [] });
+  assert.deepEqual(mailCalls(w), []);
+  assert.match(lines.join("\n"), /staging mail: no POLYPHONY_STAGING_HOST yet; skipped/);
+});
+
+test("security: given a staging host that isn't a plain lower-case DNS name, the bootstrap refuses before changing anything", async () => {
+  const w = world();
+  await assert.rejects(runBootstrap({ ...w, log: () => {}, inputs: withHost("Staging.Example.test/x"), rotate: [] }), /POLYPHONY_STAGING_HOST is not a lower-case DNS name/);
+  assert.deepEqual(writes(w), []);
+});
+
+test("given the real adapter, the mail calls use the zone's Email Routing and Email Sending paths with the one-off token, and a token is deleted by id", async () => {
+  const sent = [];
+  const fetch = async (url, init) => {
+    const u = new URL(url);
+    sent.push([init.method, u.pathname + u.search, init.headers.Authorization, init.body ? JSON.parse(init.body) : undefined]);
+    const result =
+      u.pathname.endsWith("/email/routing") ? { enabled: true, status: "ready" } :
+      u.pathname.endsWith("/email/routing/dns") && init.method === "GET" ? { errors: [{ code: "missing" }], record: [] } :
+      u.pathname.endsWith("/email/sending/subdomains") && init.method === "GET" ? [{ name: "other.example.test" }] : {};
+    return new Response(JSON.stringify({ success: true, result }), { status: 200 });
+  };
+  const cf = realCf({ token: "bootstrap", accountId: "acct", zoneId: "zone", fetch });
+  const mail = cf.withToken("one-off");
+  assert.equal(await mail.emailRoutingEnabled(), true);
+  assert.equal(await mail.routingDnsReady(STAGING_HOST), false);
+  await mail.enableRoutingDns(STAGING_HOST);
+  assert.deepEqual(await mail.sendingSubdomains(), [{ name: "other.example.test" }]);
+  await mail.addSendingSubdomain(STAGING_HOST);
+  await cf.deleteToken("t9");
+  assert.deepEqual(sent.map(([m, p, a, b]) => [m, p, a, b]), [
+    ["GET", "/client/v4/zones/zone/email/routing", "Bearer one-off", undefined],
+    ["GET", `/client/v4/zones/zone/email/routing/dns?subdomain=${STAGING_HOST}`, "Bearer one-off", undefined],
+    ["POST", "/client/v4/zones/zone/email/routing/dns", "Bearer one-off", { name: STAGING_HOST }],
+    ["GET", "/client/v4/zones/zone/email/sending/subdomains", "Bearer one-off", undefined],
+    ["POST", "/client/v4/zones/zone/email/sending/subdomains", "Bearer one-off", { name: STAGING_HOST }],
+    ["DELETE", "/client/v4/user/tokens/t9", "Bearer bootstrap", undefined],
+  ]);
+});
+
+test("given Cloudflare's routing DNS answer with no missing record and records present, the subdomain counts as ready; anything else does not", async () => {
+  const answer = (result) => async () => new Response(JSON.stringify({ success: true, result }), { status: 200 });
+  const ready = (result) => realCf({ token: "b", accountId: "a", zoneId: "z", fetch: answer(result) }).withToken("o").routingDnsReady(STAGING_HOST);
+  assert.equal(await ready({ errors: [], record: [{ type: "MX" }] }), true);
+  assert.equal(await ready({ errors: [{ code: "missing" }], record: [{ type: "MX" }] }), false);
+  assert.equal(await ready({ errors: [], record: [] }), false);
+  assert.equal(await ready([]), false);
+  assert.equal(await ready(null), false);
+});
+
+
+// OPS-0004: TF_VAR_access_alert_emails became TF_VAR_alert_emails.
+test("given staging still holding the retired alert secret, it is removed only once its replacement is there, and a re-run removes nothing", async () => {
+  const w = world();
+  await runBootstrap({ ...w, inputs, rotate: [] });
+  w.secrets.staging.TF_VAR_ACCESS_ALERT_EMAILS = "old";
+  const logged = [];
+  const w2 = world({ secrets: w.secrets, variables: w.variables, tokens: {} });
+  await runBootstrap({ ...w2, show: () => {}, log: (l) => logged.push(l), inputs, rotate: [] });
+  assert.deepEqual(w2.calls.filter((c) => c[0] === "deleteSecret"), [], "kept while TF_VAR_alert_emails is missing");
+  const withAlerts = { ...inputs, config: { ...inputs.config, secrets: { ...inputs.config.secrets, staging: { ...inputs.config.secrets.staging, TF_VAR_alert_emails: "[]" } } } };
+  const w3 = world({ secrets: w2.secrets, variables: w2.variables, tokens: {} });
+  await runBootstrap({ ...w3, show: () => {}, log: (l) => logged.push(l), inputs: withAlerts, rotate: [] });
+  assert.deepEqual(w3.calls.filter((c) => c[0] === "deleteSecret"), [["deleteSecret", "staging", "TF_VAR_access_alert_emails"]]);
+  assert.ok(!Object.keys(w3.secrets.staging).some((k) => k.toUpperCase() === "TF_VAR_ACCESS_ALERT_EMAILS"));
+  assert.match(logged.join("\n"), /staging: removed the retired secret TF_VAR_access_alert_emails/);
+  assert.ok(!logged.join("\n").includes("old"), "no value logged");
+  const w4 = world({ secrets: w3.secrets, variables: w3.variables, tokens: {} });
+  await runBootstrap({ ...w4, show: () => {}, log: () => {}, inputs: withAlerts, rotate: [] });
+  assert.deepEqual(w4.calls.filter((c) => c[0] === "deleteSecret"), []);
+});
+
+// OPS-0004 review round 1 (FU-560's permission groups): one read-only check, every gap at once.
+test("given permission groups the account doesn't offer, the bootstrap names every one at once and writes nothing", async () => {
+  const w = world({ unoffered: ["Notifications Read", "Notifications Write"], tokens: { "polyphony-deploy-staging": { id: "polyphony-deploy-staging" } }, stale: ["polyphony-deploy-staging"] });
+  await assert.rejects(runBootstrap({ ...w, show: () => {}, log: () => {}, inputs, rotate: [] }), (e) => {
+    assert.match(e.message, /Notifications Read, Notifications Write/);
+    assert.match(e.message, /nothing was changed/);
+    return true;
+  });
+  assert.deepEqual(writes(w), [], "no write before the refusal");
+  assert.deepEqual(w.calls.filter((c) => c[0] === "ensureTokenPermissions"), []);
+});
+
+test("given the account's groups, missingPermissionGroups lists only the names no group carries, sorted and once each", () => {
+  assert.deepEqual(missingPermissionGroups([]).includes("Workers Scripts Write"), true);
+  const all = [...Object.values(tokenSpecs()), ...Object.values(tonicTokenSpecs()), emailSetupTokenSpec()].flatMap((t) => t.permissions.map((p) => ({ name: p.name })));
+  assert.deepEqual(missingPermissionGroups(all), []);
+  const less = all.filter((g) => !["D1 Write", "Zone Settings Write"].includes(g.name));
+  assert.deepEqual(missingPermissionGroups(less), ["D1 Write", "Zone Settings Write"]);
+});
+
+test("security: given a token holding the zone-scoped twin of an account permission, bringing it in line swaps in the account-scoped group, and a token already right is left alone", async () => {
+  // Dec 11, 2026: a bootstrap that matched by name alone put the zone-scoped
+  // "Access: Apps and Policies Write" back on the staging token, and its
+  // Access policy reads were refused (403, code 1010).
+  const ZONE = "com.cloudflare.api.account.zone", ACCOUNT = "com.cloudflare.api.account";
+  const groups = [
+    { id: "apw-zone", name: "Access: Apps and Policies Write", scopes: [ZONE] },
+    { id: "apw-account", name: "Access: Apps and Policies Write", scopes: [ACCOUNT] },
+  ];
+  const res = { "com.cloudflare.api.account.acct": "*" };
+  const run = async (heldId) => {
+    const sent = [];
+    const fetch = async (url, init) => {
+      const path = new URL(url).pathname;
+      sent.push([init.method, path, init.body ? JSON.parse(init.body) : undefined]);
+      const result = path.endsWith("/permission_groups") ? groups : init.method === "GET"
+        ? { id: "t1", name: "polyphony-deploy-staging", status: "active", expires_on: "2027-03-01T00:00:00Z", policies: [{ effect: "allow", resources: res, permission_groups: [{ id: heldId }] }] }
+        : { id: "t1" };
+      return new Response(JSON.stringify({ success: true, result }), { status: 200 });
+    };
+    const cf = realCf({ token: "t", accountId: "acct", zoneId: "zone", fetch });
+    return { changed: await cf.ensureTokenPermissions("t1", [{ name: "Access: Apps and Policies Write", scope: "account" }]), sent };
+  };
+  const wrong = await run("apw-zone");
+  assert.equal(wrong.changed, true);
+  const put = wrong.sent.filter(([m]) => m === "PUT");
+  assert.deepEqual(put.map(([, , b]) => b.policies[0].permission_groups), [[{ id: "apw-account" }]]);
+  const right = await run("apw-account");
+  assert.equal(right.changed, false);
+  assert.ok(!right.sent.some(([m]) => m === "PUT"), "nothing written for a token already right");
 });

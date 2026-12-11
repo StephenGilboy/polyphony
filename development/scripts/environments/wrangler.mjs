@@ -74,7 +74,12 @@ for (const d of [workerDir, edgeDir]) {
 // The checked file, read again and filled for this env only (D-104).
 const parsed = readJsonc(readFileSync(join(workerDir, "wrangler.jsonc"), "utf8"));
 if (!parsed.ok) refuse(`wrangler.jsonc: line ${parsed.line}: ${parsed.error}`);
-const generated = deployConfigFor(basename(workerDir), plan.env, parsed.value, plan.hosts);
+const generated = deployConfigFor(basename(workerDir), plan.env, parsed.value, plan.hosts, {
+  access: plan.access,
+  ownerSubjectId: plan.ownerSubjectId,
+  lifetimes: plan.lifetimes,
+  storage: plan.storage,
+});
 if (!generated.ok) refuse(generated.reason);
 try {
   // wx: never overwrite one that is already there (a running or interrupted

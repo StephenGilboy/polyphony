@@ -18,12 +18,14 @@ The hosts and the Owner's identity (built: INFRA-0003). Committed routes hold `{
 | `POLYPHONY_PRODUCTION_ZONE` | the zone production's routes are on | variable in `staging`, `production-plan`, `production`, `drift` |
 | `POLYPHONY_OWNER_DISPLAY_NAME` | how you are named wherever code would name the Owner | variable in `staging`, `production` |
 | `POLYPHONY_SITE_NAME` | your site's name | variable in `staging`, `production` |
+| `POLYPHONY_STAGING_MAIL_HOST` | the host the bootstrap last enabled Email Routing DNS and the Email Sending subdomain on, through a one-off token (INFRA-0007); set by the bootstrap, not in your config | variable in `staging` |
 | `POLYPHONY_OWNER_SUBJECT_ID` | your SubjectId (D-11), derived and set by the bootstrap from the environment's Subject pepper and your email (D-206); not in your config | variable in `staging`, `production` |
 | `POLYPHONY_LICENCE_HOLDER` | who holds your content's licence | variable in `staging`, `production` |
 | `POLYPHONY_CONTENT_LICENCE` | the licence your content is under (D-119) | variable in `staging`, `production` |
 | `POLYPHONY_LICENCE_REQUEST_POINTER` | where to ask you for a commercial licence (D-103) | variable in `staging`, `production` |
 | `POLYPHONY_OWNER_EMAIL` | your email (D-06), stored by the bootstrap in its normalised form (D-197) | secret in `staging`, `production` |
 | `POLYPHONY_ACCESS_OWNER_IDENTITY` | the identity staging's Access policy lets in | secret in `staging`, `production` |
+| `POLYPHONY_FERMATA_LIFETIMES` | Fermata's lifetimes in seconds (D-240), a JSON object with exactly `sign_in_link`, `access_token`, `grant_visitor` and `grant_owner` (OQ-03's working values: `{"sign_in_link":900,"access_token":3600,"grant_visitor":2592000,"grant_owner":2592000}`). The deploy checks its shape and requires it only when a Worker it deploys or prepares uses `{{fermata-lifetimes}}`; Fermata's startup judges the values. Set it in your bootstrap config's `variables.staging` now, and in `variables.production` when Fermata reaches production (CAD-0005, FU-476) | variable in `staging` (and `production` with CAD-0005) |
 
 OpenTofu takes its hosts from the same variables: `infra-plan.sh` sets `TF_VAR_host` (and staging's `TF_VAR_production_host`) from `POLYPHONY_<ENV>_HOST` and refuses a `TF_VAR_host` set any other way (PLAT-0006). No `terraform.tfvars` names a host.
 
@@ -52,7 +54,8 @@ Each deploy job's names, from `development/scripts/deploy/lib/config.mjs`:
 | `STAGING_TF_STATE_R2_READONLY_ACCESS_KEY_ID`, `STAGING_TF_STATE_R2_READONLY_SECRET_ACCESS_KEY`, `STAGING_TF_STATE_PASSPHRASE` | staging's read-only state credential and passphrase | `drift` |
 | `PRODUCTION_TF_STATE_R2_READONLY_ACCESS_KEY_ID`, `PRODUCTION_TF_STATE_R2_READONLY_SECRET_ACCESS_KEY`, `PRODUCTION_TF_STATE_PASSPHRASE` | production's read-only state credential and passphrase | `drift` |
 | `TF_VAR_access_owner_emails` | who staging's Access policy admits, a JSON list (INFRA-0005) | `staging`, `drift` |
-| `TF_VAR_access_alert_emails` | who hears of an Access token near expiry, a JSON list | `staging`, `drift` |
+| `TF_VAR_alert_emails` | who hears of every alert, a JSON list: staging's Access token expiry, and the account-wide spend and Workers error alerts (OPS-0004, D-305) | `staging`, `production-plan`, `production`, `drift` |
+| `TF_VAR_budget_alert_limit` | the month's usage-based spend, in US dollars, at which the budget alert fires (OPS-0004) | `production-plan`, `production`, `drift` |
 | `GH_SETTINGS_READ_TOKEN` | a read-only GitHub token for the settings drift check, made by you (GitHub can't mint one by API) | `drift` |
 | `POLYPHONY_OWNER_TOTP_SECRET`, `POLYPHONY_OWNER_BACKUP_CODES` | production's Owner TOTP secret and backup codes, random, shown once by the bootstrap (D-34, D-170) | `production` |
 | `POLYPHONY_SUBJECT_PEPPER` | the environment's Subject pepper: 32 random bytes made once by the bootstrap and never shown; the deploy checks your Owner SubjectId against it (D-206) | `staging`, `production` |
@@ -72,8 +75,11 @@ Three roots under `infra/roots/` (built: INFRA-0002, INFRA-0005). Run them only 
 | `account_id` | all three | `TF_VAR_account_id`, mapped from `CLOUDFLARE_ACCOUNT_ID` |
 | `zone_id` | staging, production | `TF_VAR_zone_id` (a secret) |
 | `state_passphrase` | all three | `TF_VAR_state_passphrase`, mapped from the root's passphrase secret |
-| `access_owner_emails`, `access_alert_emails` | staging | `TF_VAR_access_owner_emails`, `TF_VAR_access_alert_emails` (secrets) |
-| `access_expiry_warning_days`, `access_disabled_tokens`, `access_secret_versions`, `access_previous_secret_expires_at`, `access_generations` | staging | `terraform.tfvars`, edited only by `access-rotate.sh` through a pull request (`development/runbooks/staging-access.md`) |
+| `access_owner_emails` | staging | `TF_VAR_access_owner_emails` (a secret) |
+| `alert_emails` | staging, shared | `TF_VAR_alert_emails` (a secret; required, at least one address) |
+| `budget_alert_limit` | shared | `TF_VAR_budget_alert_limit` (a secret) |
+| `access_expiry_warning_days`, `access_agent_expiry_warning_days`, `access_disabled_tokens`, `access_secret_versions`, `access_previous_secret_expires_at`, `access_generations` | staging | `terraform.tfvars`, edited only by `access-rotate.sh` through a pull request (`development/runbooks/staging-access.md`) |
+| `tonic_publish_keys` | staging, production | `TF_VAR_tonic_publish_keys`, the public half of Tonic's publish key as a JWK Set, a variable the bootstrap writes in `staging`, `production-plan` and `production` (TON-0003, D-231); empty until then. The deploy passing it is TON-0005's (FU-421) |
 
 ## Generated secrets
 
@@ -81,6 +87,7 @@ Worker secrets the deploy makes itself and never shows, per Worker, from `develo
 
 - **Claim signing keys** (D-04): an Ed25519 pair per environment, the private key to Cadence and the public key to each Motif (comes with CAD-0002).
 - **The Subject pepper** (D-11, D-206): not made by the deploy. The bootstrap makes it once per environment (`POLYPHONY_SUBJECT_PEPPER`, above), and the deploy puts it into Fermata's Worker secret through the `subject-pepper` kind (comes with FER-0001, FU-367). A manifest row that would make a Subject pepper is refused.
+- **The Owner's email for Fermata** (FER-0004): not made either. The deploy puts `POLYPHONY_OWNER_EMAIL` (above, already checked against the pepper and your SubjectId) into Fermata's `OWNER_EMAIL` through the `owner-email` kind.
 - **The backup-code pepper** (D-142): a second random pepper for the Owner's backup codes, made by the deploy (comes with FER-0007).
 - **Staging's Owner TOTP secret and backup codes**: derived from staging's state passphrase, never stored (D-170). Production's are the bootstrap's (above).
 
@@ -93,7 +100,7 @@ What your site says is yours to write; the repo holds only synthetic samples and
 | What | Sample or template in the repo | Status |
 | --- | --- | --- |
 | Antiphon's vocabulary (the categories and questions visitors are asked) | `development/samples/antiphon-vocabulary.json` | built (ANT-0001); deployed with ANT-0003 |
-| Tonic's Profile document (what agents may say about you) | a synthetic, invented person | comes with TON-0001 (sample) and TON-0003 (`development/templates/profile-content/`) |
+| Tonic's Profile document (what agents may say about you) | a synthetic, invented person (TON-0001), and the content source template `development/templates/profile-content/` | built (TON-0003): create your private content source from the template, name it in the bootstrap's config (`content_source`), and the bootstrap writes its publish keys and KV tokens (D-231); deployed with TON-0005 |
 | Fugue's posts and notes | `development/templates/posts-content/` | comes with FUG-0004 |
 | Arpeggio's boards | none: you make them through its Owner tools | comes with ARP-0004 |
 | Overture's site config (description, Server Card, `/llms.txt`, the chat prompt's Owner part, robots and AI-training lines) | a neutral sample | comes with OVT-0001, OVT-0002, OVT-0005 (FU-201) |

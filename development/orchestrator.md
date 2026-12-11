@@ -4,13 +4,15 @@ How a new session, another model or Stephen picks up the work. `AGENTS.md` says 
 
 ## State
 
-As of 2026-12-07, `main` at 5d24304.
+As of 2026-12-10, `main` at a832bf4. The PRs and their branches are the source of truth; this section says where to look.
 
-- **Merged:** the workspace and toolchain (PLAT-0001), the gate and CI (PLAT-0002), the backlog lint (PLAT-0003), open-source hygiene (PLAT-0005), Counterpoint's types (CTR-0001), the Overture and Antiphon backlog (OVT, ANT).
-- **In flight (wave 3, at most two at once):** PLAT-0004, the worktree and merge scripts, PR #17: built, waiting for the code review. The other wave-3 stories are planned or building; their PRs and branches are the source of truth, not this line.
-- **Waiting for Stephen:** deploys, spend, scope, and any PR that changes `requirements/` (D-20). The merge script refuses those and says to merge in the GitHub UI, because an agent's PR is opened under Stephen's own account and so can't carry his approval (FU-029).
-- **Last merged:** the PR that shared `Cargo.lock`, follow-ups and readiness in the lint (#22).
-- **Next up:** the rest of wave 3, then wave 4 (`development/backlog/readiness.md`). INFRA-0004 needs `depends_on: [PLAT-0004]` added when wave 4 is planned, since both change `hygiene-check.mjs`.
+- **Who does what:** one thread plans, reviews and merges; a second builds (INFRA-0008, the INFRA-0007 chain, FER-0003, CAD-0003). Agents run the full gate in their own session and push only when it is green; PR CI becomes an affected-only check with PLAT-0010 (#90), and `main` still runs the full gate.
+- **Open PRs:** FER-0004 (#85) and OVT-0001 (#86, stacked on #85) are reviewed and wait for Stephen's merge; INFRA-0007 (#89) and INFRA-0008 (#92) are planned and building; PLAT-0010 (#90) is in review; #71 (the bootstrap's permission groups) is Stephen's.
+- **Waiting for Stephen:** deploys, spend, scope, and any PR that changes `requirements/` (D-20). The merge script refuses those and says to merge in the GitHub UI, because an agent's PR is opened under Stephen's own account and so can't carry his approval (FU-029). His open steps are kept on one private checklist page outside the repo, not here.
+- **Path to signing in on staging:** FER-0004, then FER-0003 (with INFRA-0007's mail capture store), then CAD-0003.
+- **Ways of working (Dec 10):** a PR stays near 400 lines of code and tests (a closer look past 1,000); a larger story becomes a chain of small PRs under one plan; every PR note has a "What slowed me down" line.
+- **Merging (Dec 10):** "branch up to date" is off on both `main` rulesets; `check` is still required. PLAT-0012 adds one merge lane: reviewers label `merge-ready`, the steward runs `development/scripts/merge-lane.sh`, and owns a red `main` (runbook `development/runbooks/merge-lane.md`). The planning thread is the steward for the trial.
+- **Numbers:** D- and FU- numbers are still reserved in blocks per story until PLAT-0011 lets the merge script assign them.
 
 ## Where state lives
 
@@ -28,6 +30,6 @@ As of 2026-12-07, `main` at 5d24304.
 
 ## Merging
 
-`development/scripts/review-and-merge.sh <PR>` is the only way. Run `--dry-run` first: it prints the squash message and every problem, and writes nothing. It refuses a PR out of order (tests or code before the plan's APPROVE, or after the Code review's APPROVE; a merge of `main` counts by what it adds itself), out of scope (outside the story's `paths:` as frozen at approval), with a red or missing `check`, with an empty required section, or that changes `requirements/` without the owner's approval of the head. See `development/merge-message-template.md` for the message.
+Label the PR `merge-ready` and run `development/scripts/merge-lane.sh` (PLAT-0012); it calls `development/scripts/review-and-merge.sh <PR>`, which is still the only way a story PR merges. Run `--dry-run` first: it prints the squash message and every problem, and writes nothing. It refuses a PR out of order (tests or code before the plan's APPROVE, or after the Code review's APPROVE; a merge of `main` counts by what it adds itself), out of scope (outside the story's `paths:` as frozen at approval), with a red or missing `check`, with an empty required section, or that changes `requirements/` without the owner's approval of the head. See `development/merge-message-template.md` for the message.
 
 What it does not check: a story widened between the plan's APPROVE and the first code commit is trusted as the Implementer's update from the approved plan, not compared with the plan's "Changes to the story" table. The Code reviewer compares them. An APPROVE is pinned to the commit that first recorded that round's APPROVE, so rewording the line moves nothing, but a new round number is taken as a new review until verdicts carry their author (FU-029).

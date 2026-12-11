@@ -1,5 +1,7 @@
 // The few Cloudflare API reads the deploy needs (INFRA-0004): a Worker's live
-// tag, bound resources' real names (FU-105) and the workers.dev subdomain.
+// tag, bound resources' real names (FU-105), the workers.dev subdomain and a
+// Worker's live version ids (its preview URL, OPS-0003), and whether the job's
+// token can read notification policies (OPS-0004's pre-flight).
 // Errors carry the status and a path with the account id redacted, never the
 // token or the id.
 import { liveTagFrom } from "./workers.mjs";
@@ -9,8 +11,9 @@ const BASE = "https://api.cloudflare.com/client/v4";
 export function cfApi({ token, accountId, fetchImpl = globalThis.fetch }) {
   if (!token || !accountId) throw new Error("the Cloudflare API needs CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID");
   const enc = encodeURIComponent;
+  const call = (path) => fetchImpl(`${BASE}/accounts/${enc(accountId)}${path}`, { headers: { Authorization: `Bearer ${token}` } });
   async function get(path) {
-    const res = await fetchImpl(`${BASE}/accounts/${enc(accountId)}${path}`, { headers: { Authorization: `Bearer ${token}` } });
+    const res = await call(path);
     if (res.status === 404) return null;
     if (!res.ok) throw new Error(`Cloudflare API GET /accounts/<account>${path} answered ${res.status}`);
     return res.json();
@@ -23,11 +26,25 @@ export function cfApi({ token, accountId, fetchImpl = globalThis.fetch }) {
       const v = id ? await get(`/workers/scripts/${enc(script)}/versions/${enc(id)}`) : null;
       return liveTagFrom(d, () => v);
     },
+    /** The version ids of a Worker's newest deployment; null when the Worker doesn't exist. */
+    async liveVersionIds(script) {
+      const d = await get(`/workers/scripts/${enc(script)}/deployments`);
+      if (d === null) return null;
+      return (d?.result?.deployments?.[0]?.versions ?? []).map((v) => String(v.version_id));
+    },
     async kvTitle(id) {
       return (await get(`/storage/kv/namespaces/${enc(id)}`))?.result?.title ?? null;
     },
     async d1Name(id) {
       return (await get(`/d1/database/${enc(id)}`))?.result?.name ?? null;
+    },
+    /** true when the token may list notification policies; false when Cloudflare refuses it (401, 403). */
+    async canReadNotificationPolicies() {
+      const path = "/alerting/v3/policies";
+      const res = await call(path);
+      if (res.ok) return true;
+      if (res.status === 401 || res.status === 403) return false;
+      throw new Error(`Cloudflare API GET /accounts/<account>${path} answered ${res.status}`);
     },
     async workersSubdomain() {
       return (await get("/workers/subdomain"))?.result?.subdomain ?? null;

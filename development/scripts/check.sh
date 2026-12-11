@@ -4,19 +4,32 @@
 # tools and browsers steps use the network; every later step, suites
 # included, runs offline (CI runs them in a network namespace with no network).
 #
-# Usage: check.sh [--fast] [--after-fetch] [--only <step>]... [--list]
+# Usage: check.sh [--fast] [--after-fetch] [--only <step>]... [--list] [--explain]
 #   --fast         skip doc and wasm32
 #   --after-fetch  skip the network steps, fetch, tools and browsers (CI runs
 #                  these first, then the rest of the gate with no network)
 #   --only <step>  run only the named step(s), in gate order (repeatable)
 #   --list         print the steps that would run, one per line, and exit
+#   --explain      read GATE_AFFECTED_PLAN, print each step that would run
+#                  as `<step> <run|narrow|skip> [scope...]`, and exit
 #
 # Environment: GATE_BASE_SHA (base commit for the secret scan of branch
 # commits; CI passes it), CI (set by CI: a missing or shallow base fails),
 # GATE_A11Y_BASE (a pull request's base commit: the browsers and a11y steps
 # skip the browsers when no edge code or a11y plumbing changed, D-127),
 # POLYPHONY_UPSTREAM_OWNER_NAMES and OWNER_NAME_CHECK_REQUIRED (the
-# owner-name step; CI passes both from check.yml).
+# owner-name step; CI passes both from check.yml), GATE_AFFECTED_PLAN (below).
+#
+# The affected plan (PLAT-0010, D-270): GATE_AFFECTED_PLAN names a plan from
+# development/scripts/affected.py (CI makes it on a pull request with the
+# base commit's rules). Unset or empty, or a full plan: every step runs. An
+# affected plan narrows the Rust steps to its crates (-p) and the edge steps
+# to its edge packages (--filter), and reports a step with nothing to check
+# as not affected; infra, shellcheck and the suites are then not affected.
+# Only PLANNABLE_STEPS are ever narrowed or reported not affected, and only
+# a step that ran in full joins the offline record. A plan that isn't
+# exactly the expected shape, or names a crate or package that isn't in this
+# workspace, fails the gate before any step runs.
 #
 # A step passes or fails. Only a step in SKIPPABLE_STEPS may instead report
 # that it was skipped (it exits 3): the run says so and the summary names
@@ -40,21 +53,24 @@ cd "$ROOT"
 # shellcheck source=development/scripts/lib/tools.sh
 source "$ROOT/development/scripts/lib/tools.sh"
 
-STEPS=(pins fetch tools browsers backlog advisories fmt clippy test doc wasm32 edge-wasm edge-scripts edge-typecheck edge-gen edge-lint edge-test a11y workflows shellcheck infra secrets owner-name suites)
+STEPS=(pins fetch tools browsers backlog advisories fmt clippy test doc wasm32 features edge-wasm edge-scripts edge-typecheck edge-gen edge-lint edge-test a11y workflows shellcheck infra secrets owner-name suites)
 FAST_SKIPS=(doc wasm32)
 NETWORK_STEPS=(fetch tools browsers)
 SKIPPABLE_STEPS=(owner-name)
+PLANNABLE_STEPS=(clippy test doc wasm32 edge-wasm edge-typecheck edge-gen edge-test edge-lint infra shellcheck suites)
 BIN="$ROOT/target/gate/bin"
 
 fast=0
 after_fetch=0
 list=0
+explain=0
 only=()
 while (($# > 0)); do
     case "$1" in
         --fast) fast=1 ;;
         --after-fetch) after_fetch=1 ;;
         --list) list=1 ;;
+        --explain) explain=1 ;;
         --only)
             shift
             [[ $# -gt 0 ]] || { echo "--only needs a step name" >&2; exit 2; }
@@ -88,6 +104,82 @@ done
 
 if ((list)); then
     printf '%s\n' "${selected[@]}"
+    exit 0
+fi
+
+# ------------------------------------------------------- the affected plan
+
+AFFECTED_MODE=full
+AFFECTED_GRAPH=no
+AFFECTED_CRATES=()
+AFFECTED_EDGE_DIRS=()
+AFFECTED_EDGE_NAMES=()
+if [[ -n "${GATE_AFFECTED_PLAN:-}" ]]; then
+    if ! plan_lines="$(python3 -I "$ROOT/development/scripts/affected.py" read --plan "$GATE_AFFECTED_PLAN" --root "$ROOT" 2>&1)"; then
+        printf '%s\n' "$plan_lines"
+        echo "gate failed: the affected plan is refused"
+        exit 1
+    fi
+    while read -r kind a b; do
+        case "$kind" in
+            mode) AFFECTED_MODE="$a" ;;
+            graph) AFFECTED_GRAPH="$a" ;;
+            crate) AFFECTED_CRATES+=("$a") ;;
+            edge) AFFECTED_EDGE_DIRS+=("$a") AFFECTED_EDGE_NAMES+=("$b") ;;
+            *) echo "gate failed: the affected plan reader printed: $kind $a $b"; exit 1 ;;
+        esac
+    done <<<"$plan_lines"
+fi
+# The plan is for this run only: a gate that a step starts on a fixture of its
+# own (the shell suites do) checks that fixture in full, so it must not inherit it.
+unset GATE_AFFECTED_PLAN
+# The scopes the narrowed steps use (whole workspace unless narrowed).
+CARGO_SCOPE=(--workspace)
+PNPM_SCOPE=()
+if [[ "$AFFECTED_MODE" == affected && "$AFFECTED_GRAPH" == yes ]]; then
+    CARGO_SCOPE=()
+    for c in "${AFFECTED_CRATES[@]}"; do CARGO_SCOPE+=(-p "$c"); done
+    for n in "${AFFECTED_EDGE_NAMES[@]}"; do PNPM_SCOPE+=(--filter "$n"); done
+fi
+
+# step_effect <step>: run (in full), narrow (to the plan's crates or edge
+# packages) or skip (not affected).
+step_effect() {
+    local s="$1"
+    if [[ "$AFFECTED_MODE" != affected ]] || ! contains "$s" "${PLANNABLE_STEPS[@]}"; then
+        echo run
+        return 0
+    fi
+    case "$s" in
+        infra | shellcheck | suites) echo skip; return 0 ;;
+    esac
+    if [[ "$AFFECTED_GRAPH" != yes ]]; then
+        echo run
+        return 0
+    fi
+    case "$s" in
+        clippy | test | doc | wasm32)
+            if ((${#AFFECTED_CRATES[@]} > 0)); then echo narrow; else echo skip; fi ;;
+        edge-wasm)
+            if ((${#AFFECTED_EDGE_DIRS[@]} > 0)); then echo run; else echo skip; fi ;;
+        edge-typecheck | edge-gen | edge-test)
+            if ((${#AFFECTED_EDGE_DIRS[@]} > 0)); then echo narrow; else echo skip; fi ;;
+        edge-lint) echo narrow ;;
+        *) echo run ;;
+    esac
+}
+
+if ((explain)); then
+    echo "mode $AFFECTED_MODE"
+    for s in "${selected[@]}"; do
+        e="$(step_effect "$s")"
+        case "$s:$e" in
+            clippy:narrow | test:narrow | doc:narrow | wasm32:narrow) echo "$s $e ${CARGO_SCOPE[*]}" ;;
+            edge-typecheck:narrow | edge-gen:narrow | edge-test:narrow) echo "$s $e ${PNPM_SCOPE[*]}" ;;
+            edge-lint:narrow) echo "$s $e ${AFFECTED_EDGE_DIRS[*]}" ;;
+            *) echo "$s $e" ;;
+        esac
+    done
     exit 0
 fi
 
@@ -201,9 +293,9 @@ step_advisories() {
 }
 
 step_fmt() { cargo fmt --all --check; }
-step_clippy() { cargo clippy --workspace --all-targets --locked -- -D warnings; }
-step_test() { cargo test --workspace --locked; }
-step_doc() { RUSTDOCFLAGS='-D warnings' cargo doc --workspace --no-deps --locked; }
+step_clippy() { cargo clippy "${CARGO_SCOPE[@]}" --all-targets --locked -- -D warnings; }
+step_test() { cargo test "${CARGO_SCOPE[@]}" --locked; }
+step_doc() { RUSTDOCFLAGS='-D warnings' cargo doc "${CARGO_SCOPE[@]}" --no-deps --locked; }
 
 step_wasm32() {
     local pkgs
@@ -213,9 +305,11 @@ step_wasm32() {
         for (const p of m.packages) {
           const opt = p.metadata && p.metadata.polyphony && p.metadata.polyphony.wasm32;
           if (opt === false) { console.error("  skipping " + p.name + " (wasm32 = false)"); continue; }
+          const only = process.argv[1] ? process.argv[1].split(" ") : null;
+          if (only && !only.includes(p.name)) continue;
           console.log(p.name);
         }
-      });')"
+      });' "$(if [[ "$(step_effect wasm32)" == narrow ]]; then echo "${AFFECTED_CRATES[*]}"; fi)")"
     [[ -n "$pkgs" ]] || { echo "nothing to do"; return 0; }
     local args=()
     local p
@@ -255,8 +349,11 @@ edge_feature_check() {
       });'
 }
 
+# The FU-111 check runs on its own, in every run, so an affected-only run
+# that builds no WASM still refuses a crate that turns the feature on.
+step_features() { edge_feature_check; }
+
 step_edge_wasm() {
-    edge_feature_check
     need_tool wasm-bindgen
     tool_ok "$ROOT" wasm-bindgen
     cargo build -p counterpoint-wasm -p fugue-wasm --release --target wasm32-unknown-unknown --locked
@@ -287,14 +384,14 @@ step_edge_scripts() {
 
 step_edge_typecheck() {
     [[ -n "$(edge_packages)" ]] || { echo "nothing to do (no edge packages yet)"; return 0; }
-    (cd "$ROOT/edge" && pnpm -r run typecheck)
+    (cd "$ROOT/edge" && pnpm -r "${PNPM_SCOPE[@]}" run typecheck)
 }
 
 # Generated TypeScript (CTR-0003) must equal what the JSON Schemas give:
 # every package's gen:check, where it has one.
 step_edge_gen() {
     [[ -n "$(edge_packages)" ]] || { echo "nothing to do (no edge packages yet)"; return 0; }
-    (cd "$ROOT/edge" && pnpm -r --if-present run gen:check)
+    (cd "$ROOT/edge" && pnpm -r --if-present "${PNPM_SCOPE[@]}" run gen:check)
 }
 
 EDGE_SOURCE_RE='\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$'
@@ -374,7 +471,12 @@ step_edge_lint() {
     # at runtime (wrangler's production bundle, offline, no credentials) and
     # as types (TypeScript's resolution). Needs edge-wasm's output.
     local workers=() w
-    for w in "$ROOT"/edge/workers/*/; do [[ -f "$w/wrangler.jsonc" ]] && workers+=("${w%/}"); done
+    for w in "$ROOT"/edge/workers/*/; do
+        [[ -f "$w/wrangler.jsonc" ]] || continue
+        # An affected-only run bundles only the affected Workers (PLAT-0010).
+        if [[ "$(step_effect edge-lint)" == narrow ]] && ! contains "workers/$(basename "$w")" "${AFFECTED_EDGE_DIRS[@]}"; then continue; fi
+        workers+=("${w%/}")
+    done
     if ((${#workers[@]} > 0)); then
         node "$ROOT/development/scripts/edge/domain-imports.mjs" "$ROOT/edge" "${workers[@]}" || bad=1
     fi
@@ -401,7 +503,7 @@ PY
 step_edge_test() {
     [[ -n "$(edge_packages)" ]] || { echo "nothing to do (no edge packages yet)"; return 0; }
     loopback_up
-    (cd "$ROOT/edge" && pnpm -r run test)
+    (cd "$ROOT/edge" && pnpm -r "${PNPM_SCOPE[@]}" run test)
 }
 
 # The a11y step (ACC-0001, D-121 layer 2): every edge package's a11y script
@@ -689,6 +791,9 @@ step_suites() {
     timeout="${GATE_UNIT_TIMEOUT:-1200}"
     lanes_posint GATE_UNIT_TIMEOUT "$timeout" || return 1
     suites_part_ok || return 1
+    # Suites start loopback stand-ins (the live hook's proxy recorder,
+    # workerd); CI runs them in a fresh `unshare -rn` (INFRA-0008).
+    loopback_up
     # The part is this run's alone: the units (gate-test scenarios run
     # check.sh's suites step on fixtures) must never inherit it.
     local part="${GATE_SUITES_PART:-}"
@@ -768,13 +873,23 @@ net="$(gate_offline_probe)"
 
 failed=""
 skipped=()
+not_affected=()
+if [[ "$AFFECTED_MODE" == affected ]]; then
+    echo "affected-only run (PLAT-0010): crates: ${AFFECTED_CRATES[*]:-none}; edge: ${AFFECTED_EDGE_DIRS[*]:-none}$([[ "$AFFECTED_GRAPH" == yes ]] || echo " (no graph: only infra, shellcheck and suites are not affected)")"
+fi
 for s in "${selected[@]}"; do
     if contains "$s" "${NETWORK_STEPS[@]}"; then
         unset CARGO_NET_OFFLINE pnpm_config_offline
     else
         offline_env
     fi
-    echo "▶ $s"
+    effect="$(step_effect "$s")"
+    if [[ "$effect" == skip ]]; then
+        echo "○ $s not affected"
+        not_affected+=("$s")
+        continue
+    fi
+    if [[ "$effect" == narrow ]]; then echo "▶ $s (narrowed to the affected plan)"; else echo "▶ $s"; fi
     start=$SECONDS
     fn="step_${s//-/_}"
     # A subshell outside any `if`, so set -e stops the step at its first failure.
@@ -784,7 +899,8 @@ for s in "${selected[@]}"; do
     set -e
     if ((rc == 0)); then
         echo "✓ $s ($((SECONDS - start))s)"
-        if [[ "$net" == offline ]] && ! contains "$s" "${NETWORK_STEPS[@]}"; then
+        # Only a step that ran in full joins the offline record (PLAT-0010).
+        if [[ "$net" == offline && "$effect" == run ]] && ! contains "$s" "${NETWORK_STEPS[@]}"; then
             GATE_OFFLINE_PASSED="${GATE_OFFLINE_PASSED:+$GATE_OFFLINE_PASSED }$s"
             export GATE_OFFLINE_PASSED
             export GATE_OFFLINE_ROOT="$ROOT"
@@ -803,8 +919,13 @@ if [[ -n "$failed" ]]; then
     echo "gate failed at: $failed"
     exit 1
 fi
-if ((${#skipped[@]} > 0)); then
-    echo "gate passed (${#selected[@]} steps, skipped: ${skipped[*]})"
+notes=()
+if ((${#skipped[@]} > 0)); then notes+=("skipped: ${skipped[*]}"); fi
+if ((${#not_affected[@]} > 0)); then notes+=("not affected: ${not_affected[*]}"); fi
+if ((${#notes[@]} > 0)); then
+    joined="${notes[0]}"
+    for n in "${notes[@]:1}"; do joined+="; $n"; done
+    echo "gate passed (${#selected[@]} steps, $joined)"
 else
     echo "gate passed (${#selected[@]} steps)"
 fi

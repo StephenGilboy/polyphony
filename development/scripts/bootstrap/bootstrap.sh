@@ -12,6 +12,11 @@
 #        bootstrap.sh [--config <file outside the repo>] [--rotate <name>]...
 # --rotate subject-pepper:<staging|production> remakes a half-made
 # environment's Subject pepper after Stephen types its name (INFRA-0006).
+# With content_source (owner/name) in the config, it also makes Tonic's
+# publish key pair and KV token for staging and production and writes them
+# into the content source, printing key ids only (TON-0003, D-231);
+# --rotate tonic-publish:<env> replaces both, tonic-publish-key:<env> the
+# key pair, polyphony-tonic-publish-<env> the token (D-232).
 # The Subject pepper step needs cargo (the workspace's toolchain).
 # It asks for: the short-lived Cloudflare "Create Additional Tokens" token,
 # the account id and zone id, and the agent account's fine-grained token.

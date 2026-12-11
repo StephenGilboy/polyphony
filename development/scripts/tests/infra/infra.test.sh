@@ -94,7 +94,7 @@ stub_env() {
     export NODE_OPTIONS="--import=$HERE/stub/fetch.mjs"
     export STUB_PAGE_RULES="$SCRATCH/pagerules.json"
     printf '{"success":true,"result":[]}\n' >"$STUB_PAGE_RULES"
-    unset STUB_PLAN_RC STUB_PLAN_ERR STUB_PAGE_RULES_STATUS ACCESS_FACTS_EDIT STUB_OUTPUT_RC CI GITHUB_ACTIONS GITHUB_ENV TF_VAR_host TF_VAR_production_host
+    unset STUB_PLAN_RC STUB_PLAN_ERR STUB_APPLY_RC STUB_APPLY_ERR STUB_PAGE_RULES_STATUS ACCESS_FACTS_EDIT STUB_OUTPUT_RC CI GITHUB_ACTIONS GITHUB_ENV TF_VAR_host TF_VAR_production_host
 }
 
 # plan_json <file> [resource_changes-json] [resource_drift-json] [rules-json]
@@ -110,12 +110,12 @@ plan_json() {
       const day = 86400000, at = (d) => new Date(Date.now() + d * day).toISOString();
       const id = (x) => "0".repeat(30) + x;
       const r = (o) => ({ any_valid_service_token: false, everyone: false, service_token: null, service_token_tag: null, group: null, ...o });
-      const a = { host: "staging.example.test", production_host: "example.test", tag: { key: "environment", value: "staging" }, expiry_warning_days: 30, strict_service_token_auth: false,
-        names: { application: "polyphony-access-staging", tokens: { ci: "polyphony-ci-staging", owner: "polyphony-owner-staging", canary: "polyphony-canary-staging" } },
+      const a = { host: "staging.example.test", production_host: "example.test", tag: { key: "environment", value: "staging" }, expiry_warning_days: 30, agent_expiry_warning_days: 7, disabled: [], strict_service_token_auth: false,
+        names: { application: "polyphony-access-staging", tokens: { ci: "polyphony-ci-staging", owner: "polyphony-owner-staging", agent: "polyphony-agent-staging", canary: "polyphony-canary-staging" } },
         applications: [{ id: "app-ours", name: "polyphony-access-staging", domains: ["staging.example.test"], policies: [{ id: "pol-tokens", name: "polyphony-accesstokens-staging", decision: "non_identity", include: [] }] }],
-        policies: [{ id: "pol-tokens", name: "polyphony-accesstokens-staging", decision: "non_identity", include: [r({ service_token: id("c1") }), r({ service_token: id("c2") }), r({ service_token: id("c3") })] }],
+        policies: [{ id: "pol-tokens", name: "polyphony-accesstokens-staging", decision: "non_identity", include: [r({ service_token: id("c1") }), r({ service_token: id("c2") }), r({ service_token: id("c3") }), r({ service_token: id("c4") })] }],
         groups: [],
-        tokens: [["ci", "c1"], ["owner", "c2"], ["canary", "c3"]].map(([k, i]) => ({ id: id(i), name: `polyphony-${k}-staging`, expires_at: at(80), tags: { environment: "staging" } })) };
+        tokens: [["ci", "c1"], ["owner", "c2"], ["canary", "c3"], ["agent", "c4"]].map(([k, i]) => ({ id: id(i), name: `polyphony-${k}-staging`, expires_at: at(80), tags: { environment: "staging" } })) };
       if (process.env.ACCESS_FACTS_EDIT) new Function("a", "at", "r", "id", process.env.ACCESS_FACTS_EDIT)(a, at, r, id);
       require("fs").writeFileSync(file, JSON.stringify({ format_version: "1.2",
         resource_changes: JSON.parse(changes || "[]"), resource_drift: JSON.parse(drift || "[]"),
@@ -263,7 +263,7 @@ security_given_an_unreadable_zone_fact_then_the_plan_fails_naming_the_permission
     when "the plan runs"
     if out="$(plan_cmd staging)"; then show "$out"; fail "an unreadable setting passed"; fi
     then_ "it fails and names the permission"
-    grep -q "Zone Transform Rules Read" <<<"$out" || { show "$out"; fail "the permission isn't named"; }
+    grep -q "Sanitize Read" <<<"$out" || { show "$out"; fail "the permission isn't named"; }
     given "a token that gets HTTP 403 on Page Rules"
     stub_env
     plan_json "$SCRATCH/plan.json"
@@ -330,6 +330,83 @@ security_given_the_callers_environment_then_it_cannot_reattach_a_provider_or_ove
     then_ "neither reaches tofu"
     if grep -qE '^(TF_REATTACH_PROVIDERS|TF_ENCRYPTION)=' <<<"$out"; then fail "an override survived"; fi
     grep -q '^TF_CLI_CONFIG_FILE=' <<<"$out" || fail "the environment wasn't set up"
+}
+
+# A scratch copy of the shared root, verbatim apart from a local backend in
+# place of R2 (so tofu plans it offline): its variables, import blocks and
+# resources are the committed ones.
+shared_root_copy() {
+    local dir="$1"
+    mkdir -p "$dir"
+    cp "$ROOT/infra/roots/shared/main.tf" "$ROOT/infra/roots/shared/.terraform.lock.hcl" "$dir/"
+    awk -v path="$dir/state.tfstate" '
+      /^  backend "s3" \{/ { skip = 1; printf "  backend \"local\" {\n    path = \"%s\"\n  }\n", path; next }
+      skip && /^  \}/ { skip = 0; next }
+      !skip { print }
+    ' "$ROOT/infra/roots/shared/backend.tf" >"$dir/backend.tf"
+    grep -q 'backend "local"' "$dir/backend.tf" || fail "the shared root's backend block wasn't found"
+}
+
+security_given_the_shared_root_with_its_sensitive_account_id_when_tofu_plans_then_it_reaches_the_imports() {
+    local dir="$SCRATCH/shared" account pass out err
+    need_tofu
+    account="$(sentinel account)"
+    pass="$(sentinel passphrase)"
+    given "the shared root, whose account_id stays sensitive (D-06), planned by real tofu with no network"
+    node --input-type=module -e '
+      import { readFileSync } from "node:fs";
+      import { stripComments, blocks, attributes } from "'"$ROOT"'/development/scripts/infra/lib/hcl.mjs";
+      const v = blocks(stripComments(readFileSync(process.argv[1], "utf8"))).find((b) => b.type === "variable" && b.labels[0] === "account_id");
+      if (!v || attributes(v.body).sensitive !== "true") process.exit(1);
+    ' "$ROOT/infra/roots/shared/backend.tf" || fail "the shared root's account_id is not declared sensitive"
+    shared_root_copy "$dir"
+    TF_VAR_state_passphrase="$pass" gate_tofu -chdir="$dir" init -input=false -no-color >/dev/null || fail "init failed"
+    when "tofu plans it (the production-plan job's first shared plan, Stephen's run of 2026-12-09)"
+    # No route out even where the host can't drop the network: the provider's
+    # calls go to a closed local port, so nothing reaches Cloudflare.
+    set +e
+    HTTPS_PROXY=http://127.0.0.1:9 HTTP_PROXY=http://127.0.0.1:9 NO_PROXY='' CLOUDFLARE_API_TOKEN="$(sentinel token)" \
+        TF_VAR_state_passphrase="$pass" TF_VAR_account_id="$account" \
+        gate_tofu -chdir="$dir" plan -input=false -no-color -lock=false >"$SCRATCH/shared.out" 2>"$SCRATCH/shared.err"
+    set -e
+    out="$(cat "$SCRATCH/shared.out")"
+    err="$(cat "$SCRATCH/shared.err")"
+    then_ "the import ids evaluate (no 'import id cannot be sensitive') and tofu gets as far as importing each state bucket"
+    if grep -qi "cannot be sensitive" <<<"$err"; then show "$err"; fail "the import id is refused as sensitive"; fi
+    local r
+    for r in staging production shared; do
+        grep -qF "cloudflare_r2_bucket.state[\"$r\"]: Preparing import" <<<"$out" || { show "$out"; show "$err"; fail "tofu didn't reach the import of polyphony-tfstate-$r"; }
+    done
+}
+
+security_given_a_tofu_error_naming_the_account_when_plan_or_apply_prints_it_then_the_account_id_is_not_shown() {
+    local account out
+    account="$(sentinel account)"
+    given "tofu failing with the provider's API URL, which holds the account id, as an attacker reading the public deploy log would see it"
+    stub_env
+    export TF_VAR_account_id="$account"
+    plan_json "$SCRATCH/plan.json"
+    export STUB_PLAN_JSON="$SCRATCH/plan.json" STUB_PLAN_RC=1
+    export STUB_PLAN_ERR="Error: failed to make http request
+Get \"https://api.cloudflare.com/client/v4/accounts/$account/r2/buckets/polyphony-tfstate-shared\": connection refused"
+    when "the plan command prints tofu's error"
+    if out="$(plan_cmd shared)"; then show "$out"; fail "the plan passed"; fi
+    then_ "the error is shown with the account id replaced, not in the clear"
+    grep -q "failed to make http request" <<<"$out" || { show "$out"; fail "the error isn't shown"; }
+    grep -qF "accounts/<account id>/r2" <<<"$out" || { show "$out"; fail "the account id isn't replaced"; }
+    if grep -qF "$account" <<<"$out"; then show "$out"; fail "the account id was printed"; fi
+    given "the same error from tofu apply"
+    unset STUB_PLAN_ERR
+    plan_json "$SCRATCH/plan.json" "[$(change 'cloudflare_r2_bucket.state["shared"]' '["update"]')]"
+    export STUB_PLAN_RC=2
+    plan_cmd shared --out "$SCRATCH/shared.tfplan" >/dev/null || true
+    export STUB_APPLY_RC=1 STUB_APPLY_ERR="Error: failed to make http request
+Get \"https://api.cloudflare.com/client/v4/accounts/$account/r2/buckets/polyphony-tfstate-shared\": connection refused"
+    when "the apply command prints tofu's error"
+    if out="$(apply_cmd shared "$SCRATCH/shared.tfplan")"; then show "$out"; fail "the apply passed"; fi
+    then_ "the account id is replaced there too"
+    grep -qF "accounts/<account id>/r2" <<<"$out" || { show "$out"; fail "the account id isn't replaced"; }
+    if grep -qF "$account" <<<"$out"; then show "$out"; fail "the account id was printed"; fi
 }
 
 # -------------------------------------------------------------- acceptance
@@ -569,14 +646,15 @@ given_the_unit_checks_when_they_run_then_they_pass() {
 
 # ------------------------------------------------- INFRA-0005: Access, security
 
-# outputs_json <file> <secret>: `tofu output -json` with the three pairs.
+# outputs_json <file> <secret>: `tofu output -json` with the four pairs and the host.
 outputs_json() {
     # shellcheck disable=SC2016 # a JavaScript template literal, not shell
     node -e '
       const [file, s] = process.argv.slice(1);
       const pair = (k) => ({ client_id: `${k}.access`, client_secret: `${s}-${k}` });
       require("fs").writeFileSync(file, JSON.stringify({ access_aud: { sensitive: false, value: "aud" },
-        access_secrets: { sensitive: true, value: { ci: pair("ci"), owner: pair("owner"), canary: pair("canary") } } }));
+        access_secrets: { sensitive: true, value: { ci: pair("ci"), owner: pair("owner"), agent: pair("agent"), canary: pair("canary") } },
+        access_facts: { sensitive: false, value: { host: "staging.example.test" } } }));
     ' "$@"
 }
 token_cmd() { "$ROOT/development/scripts/infra/access-token.sh" "$@" 2>&1; }
@@ -635,7 +713,47 @@ security_given_the_owner_tokens_reader_then_it_refuses_without_a_terminal_or_on_
         then_ "it prints the owner pair, and no other token's secret"
         grep -q "CF-Access-Client-Id: owner.access" <<<"$out" || { show "$out"; fail "no client id header"; }
         grep -q "CF-Access-Client-Secret: $secret-owner" <<<"$out" || { show "$out"; fail "no secret header"; }
-        if grep -q -e "$secret-ci" -e "$secret-canary" <<<"$out"; then fail "another token's secret was printed"; fi
+        if grep -q -e "$secret-ci" -e "$secret-canary" -e "$secret-agent" <<<"$out"; then fail "another token's secret was printed"; fi
+    else
+        say "script(1) is not installed: the terminal case is covered by the unit tests only"
+    fi
+}
+
+security_given_the_agents_tokens_reader_then_it_prints_the_three_environment_lines_only_on_a_terminal_and_never_on_ci() {
+    local out secret
+    secret="$(sentinel secret)"
+    stub_env
+    outputs_json "$SCRATCH/out.json" "$secret"
+    export STUB_OUTPUT_JSON="$SCRATCH/out.json"
+    given "the Owner's reader for the agents' token with stdout piped"
+    when "access-token.sh agent runs"
+    if out="$(token_cmd agent)"; then show "$out"; fail "it printed to a pipe"; fi
+    then_ "it refuses, and prints no secret"
+    grep -q "only to a terminal" <<<"$out" || { show "$out"; fail "refused for another reason"; }
+    if grep -q "$secret" <<<"$out"; then fail "a secret was printed"; fi
+    given "agent --github-env in GitHub Actions"
+    export GITHUB_ACTIONS=true GITHUB_ENV="$SCRATCH/github_env"
+    if out="$(token_cmd agent --github-env)"; then show "$out"; fail "it wrote the agents' pair for CI"; fi
+    grep -q "for the ci token only" <<<"$out" || { show "$out"; fail "refused for another reason"; }
+    [[ ! -e "$GITHUB_ENV" ]] || fail "something was written"
+    unset GITHUB_ACTIONS GITHUB_ENV
+    given "CI set"
+    export CI=true
+    if out="$(token_cmd agent)"; then show "$out"; fail "it ran on CI"; fi
+    grep -q "never on CI" <<<"$out" || { show "$out"; fail "refused for another reason"; }
+    [[ ! -s "$STUB_LOG" ]] || fail "tofu was called"
+    if command -v script >/dev/null 2>&1; then
+        given "a terminal (script(1)) and no CI"
+        unset CI
+        when "it runs"
+        out="$(script -qec "$ROOT/development/scripts/infra/access-token.sh agent" /dev/null 2>&1 </dev/null)" || { show "$out"; fail "it failed on a terminal"; }
+        then_ "it prints exactly the three environment variable lines for the agents' cloud environment, and no other token's secret"
+        out="$(tr -d '\r' <<<"$out")"
+        grep -qx "CF_ACCESS_CLIENT_ID=agent.access" <<<"$out" || { show "$out"; fail "no client id line"; }
+        grep -qx "CF_ACCESS_CLIENT_SECRET=$secret-agent" <<<"$out" || { show "$out"; fail "no secret line"; }
+        grep -qx "POLYPHONY_STAGING_HOST=staging.example.test" <<<"$out" || { show "$out"; fail "no host line"; }
+        [[ "$(grep -c '=' <<<"$out")" == 3 ]] || { show "$out"; fail "not exactly three variable lines"; }
+        if grep -q -e "$secret-ci" -e "$secret-owner" -e "$secret-canary" <<<"$out"; then fail "another token's secret was printed"; fi
     else
         say "script(1) is not installed: the terminal case is covered by the unit tests only"
     fi
@@ -930,8 +1048,11 @@ scenarios=(
     security_given_tofu_reports_changes_the_summary_cannot_show_then_plan_and_drift_do_not_say_no_changes
     security_given_tofu_reports_changes_the_summary_cannot_show_then_apply_does_not_say_no_changes
     security_given_the_callers_environment_then_it_cannot_reattach_a_provider_or_override_encryption
+    security_given_the_shared_root_with_its_sensitive_account_id_when_tofu_plans_then_it_reaches_the_imports
+    security_given_a_tofu_error_naming_the_account_when_plan_or_apply_prints_it_then_the_account_id_is_not_shown
     security_given_ci_tokens_reader_in_github_actions_then_it_masks_both_values_before_writing_them
     security_given_the_owner_tokens_reader_then_it_refuses_without_a_terminal_or_on_ci
+    security_given_the_agents_tokens_reader_then_it_prints_the_three_environment_lines_only_on_a_terminal_and_never_on_ci
     security_given_unreadable_state_then_the_reader_fails_without_printing_a_value
     security_given_a_leaked_secret_then_rotation_allows_no_grace
     security_given_a_token_renewal_plan_when_apply_runs_then_only_the_bumped_token_is_replaced

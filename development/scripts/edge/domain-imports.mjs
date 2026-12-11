@@ -1,16 +1,16 @@
 #!/usr/bin/env node
 // The resolving domain-import check (MOT-0001, FU-006): a Worker's
 // src/domain may import, at runtime and as types, only files in that same
-// src/domain and the src/ of @polyphony/counterpoint and @polyphony/fugue,
-// as they really resolve. edge-lint runs it for every edge/workers/* with a
-// wrangler.jsonc, after edge-wasm (the bundle needs both packages' WASM
-// builds).
+// src/domain and the src/ of @polyphony/counterpoint, @polyphony/fugue and
+// @polyphony/tonic (TON-0002; pure TypeScript, no WASM), as they really
+// resolve. edge-lint runs it for every edge/workers/* with a wrangler.jsonc,
+// after edge-wasm (the bundle needs the WASM builds).
 //
 //   node development/scripts/edge/domain-imports.mjs <edge dir> <worker dir>...
 //
 // For each Worker:
-//   - package.json: @polyphony/counterpoint and @polyphony/fugue are
-//     `workspace:*`; no `link:` or
+//   - package.json: @polyphony/counterpoint, @polyphony/fugue and
+//     @polyphony/tonic are `workspace:*`; no `link:` or
 //     `file:` dependency and no `imports` map (package-name redirects);
 //   - tsconfig.json and every file it extends: no `paths`, `baseUrl` or
 //     `rootDirs`;
@@ -38,15 +38,17 @@ const edgeDir = realpathSync(edgeArg);
 const packages = [
   { name: "@polyphony/counterpoint", label: "Counterpoint", dir: "counterpoint", wasm: "counterpoint_wasm_bg.wasm" },
   { name: "@polyphony/fugue", label: "Fugue", dir: "fugue", wasm: "fugue_wasm_bg.wasm" },
+  // Tonic's domain is plain TypeScript: no WASM build to require.
+  { name: "@polyphony/tonic", label: "Tonic", dir: "tonic", wasm: null },
 ];
 const packageSrcs = packages.map((p) => join(edgeDir, "packages", p.dir, "src"));
 for (const p of packages) {
-  if (!existsSync(join(edgeDir, "packages", p.dir, "wasm", p.wasm))) {
+  if (p.wasm !== null && !existsSync(join(edgeDir, "packages", p.dir, "wasm", p.wasm))) {
     console.error(`${p.label}'s WASM build is missing (edge/packages/${p.dir}/wasm): run the edge-wasm step first (check.sh --only edge-wasm)`);
     process.exit(1);
   }
 }
-const allowedNames = "src/domain, @polyphony/counterpoint and @polyphony/fugue";
+const allowedNames = "src/domain, @polyphony/counterpoint, @polyphony/fugue and @polyphony/tonic";
 
 function inside(file, root) {
   return file === root || file.startsWith(root + sep);

@@ -1,0 +1,49 @@
+# Runbook: what each alert means
+
+Every Polyphony alert is a Cloudflare notification policy in OpenTofu (OPS-0004, D-305). Each one emails the addresses in `TF_VAR_alert_emails`, and nothing else: no webhook or paging service. The thresholds are environment secrets, never figures in the repo (D-06).
+
+| Alert | Name | Root | Fires when |
+| --- | --- | --- | --- |
+| [Spend](#spend) | `polyphony-alertsbudget-shared` | shared | the account's usage-based spend this billing cycle passes `TF_VAR_budget_alert_limit` |
+| [Worker errors](#worker-errors) | `polyphony-alertsissues-shared` | shared | Workers Issues finds a new or returning failure in a Worker with Issues on |
+| [Access token expiry](#access-token-expiry) | `polyphony-accessexpiry-staging` | staging | a staging Access service token expires within about a week |
+
+The shared root is applied by the `production` job, after Stephen approves the run (`development/runbooks/deploy.md`). So a change to the two account-wide alerts goes live on the next approved production run.
+
+## Spend
+
+Alert type: `billing_budget_alert`.
+
+Cloudflare's budget alert (D-305) watches the whole account's usage-based spend for the billing cycle. Cloudflare works it out once a day for the day before, so it fires the day after the threshold is passed, and once per cycle. It never stops anything (Stephen chose alerts and no account-wide spending limit, FU-310).
+
+It is also the backstop for a flood: a flood shows up as spend before anything else on the account. Cloudflare may also have made its own default budget alert on the account; that one is Cloudflare's, not managed here, and both can fire (OPS-0004 PR notes).
+
+First three checks:
+1. Which product is spending, from the billable usage figures. Owner: the account's Billing, Billable Usage page, filtered to the current cycle.
+2. Whether a caller hit its own cap: [a model cost spike](incidents/model-cost-spike.md).
+3. Whether it is a flood: [spam or a flood](incidents/flood-on-antiphon-or-fugue.md), and what each Worker logged (below).
+
+## Worker errors
+
+Alert type: `workers_observability_real_time_issue`.
+
+Workers Issues groups a Worker's uncaught exceptions, failed invocations, 5xx answers and error-level log lines, and this alert emails on each new or returning issue (D-306). It covers every Worker on the account that has Issues switched on; OPS-0004 PR 3 switches it on for Polyphony's Workers. Until then the policy exists and fires on nothing.
+
+A Worker's logs are sampled by `head_sampling_rate` (OPS-0004 PR 3). Below 1, Issues can miss a failure that happened only in an unsampled request.
+
+First three checks:
+1. Which Worker and which outcome: the alert names the Worker; its log lines carry `outcome` and `reason` codes only, never a request's content (D-305).
+2. What changed: the Worker's recent deployments, `pnpm wrangler deployments list --name <the Worker's name>`, run from `edge/` with a read-only token.
+3. Whether staging shows the same: run the live checks (`development/live/README.md`).
+
+## Access token expiry
+
+Alert type: `expiring_service_token_alert`.
+
+Staging's Access service tokens (INFRA-0005, INFRA-0008) expire. Renewing one is in `development/runbooks/staging-access.md`, "Renewing a token".
+
+## Changing an alert
+
+- The addresses: the `TF_VAR_alert_emails` secret of the `staging`, `production-plan`, `production` and `drift` environments, a JSON list, set through the bootstrap's config (`development/runbooks/bootstrap.md`). An empty list fails the plan: every alert needs somewhere to go.
+- The spend threshold: the `TF_VAR_budget_alert_limit` secret of the `production-plan`, `production` and `drift` environments, a dollar amount greater than zero, with at most two decimals.
+- Anything else (a new alert, another destination kind): a pull request to `infra/modules/observability/`, whose tests pin email as the only destination.

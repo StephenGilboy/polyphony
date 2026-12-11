@@ -107,6 +107,14 @@ DEPLOY_VARS=(
     "POLYPHONY_LICENCE_HOLDER=Fixture Owner"
     "POLYPHONY_CONTENT_LICENCE=All rights reserved"
     "POLYPHONY_LICENCE_REQUEST_POINTER=Ask your agent to get in touch; reason: Commercial licence request"
+    # Staging's Access facts, which the staging deploy reads from staging's
+    # state and hands the guard for the {{access-*}} vars (CAD-0002).
+    POLYPHONY_ACCESS_TEAM_DOMAIN=https://owner-fixture.cloudflareaccess.com
+    POLYPHONY_ACCESS_AUD=fixture0access0aud0000000000000000000000000000000000000000000000
+    # CI's token's client id, for staging's mail capture store (D-280, INFRA-0007).
+    POLYPHONY_ACCESS_CI_CLIENT_ID=fixture0ci0client0id00000000000000.access
+    # Staging's capture address, from staging's state (INFRA-0007).
+    POLYPHONY_MAIL_CAPTURE_ADDRESS=capture@staging.owner-fixture.net
 )
 # The same, with one variable replaced (NAME=value) or removed (-u NAME).
 deploy_vars_with() {
@@ -433,7 +441,13 @@ given_a_malformed_or_unconventional_config_when_the_gate_runs_then_it_fails() {
     expect_finding "$t" refused-key "account_id"
 
     local key
-    for key in ratelimits ai assets send_email unsafe tail_consumers; do
+    # assets left this list with its rule (OVT-0001, FU-100): a malformed one is its own finding.
+    given "an assets key that isn't the conventions' object"
+    t="$(tree)"
+    jmut "$t/edge/workers/cadence/wrangler.jsonc" "c.env.staging.assets = []"
+    expect_finding "$t" assets-shape "env.staging.assets"
+
+    for key in ratelimits ai send_email unsafe tail_consumers; do
         given "a $key key outside the conventions' allowlist"
         t="$(tree)"
         jmut "$t/edge/workers/cadence/wrangler.jsonc" "c.env.staging.$key = []"
@@ -487,6 +501,164 @@ given_a_local_binding_that_reaches_a_deployed_resource_when_the_gate_runs_then_i
 }
 
 # ---------------------------------------------------------- acceptance
+
+given_a_var_placeholder_the_deploy_does_not_fill_there_when_the_gate_runs_then_it_fails() {
+    local t c
+    given "a var holding a placeholder the deploy doesn't fill"
+    t="$(tree)"; c="$t/edge/workers/cadence/wrangler.jsonc"
+    jmut "$c" 'c.env.staging.vars.CADENCE_ISSUER = "{{host}}";'
+    expect_finding "$t" var-placeholder 'env.staging.vars.CADENCE_ISSUER'
+    given "a placeholder inside a longer value"
+    t="$(tree)"; c="$t/edge/workers/cadence/wrangler.jsonc"
+    jmut "$c" 'c.env.staging.vars.CADENCE_ISSUER = "{{mcp-url}}/x";'
+    expect_finding "$t" var-placeholder 'is not a placeholder the deploy fills'
+    given "staging's Access facts asked for in production"
+    t="$(tree)"; c="$t/edge/workers/cadence/wrangler.jsonc"
+    jmut "$c" 'c.env.production.vars.ACCESS_AUD = "{{access-aud}}";'
+    expect_finding "$t" var-placeholder '{{access-aud}} is filled only in staging, not production'
+    given "a placeholder at the top level, which is local and never deployed"
+    t="$(tree)"; c="$t/edge/workers/cadence/wrangler.jsonc"
+    jmut "$c" 'c.vars.CADENCE_ISSUER = "{{mcp-url}}";'
+    expect_finding "$t" var-placeholder 'filled only in staging and production, not local'
+    then_ "each is refused, naming the var"
+}
+
+given_staging_access_placeholders_without_good_access_facts_when_the_guard_runs_then_it_is_refused() {
+    local t w saved=("${DEPLOY_VARS[@]}")
+    t="$(tree)"; w="$t/edge/workers/cadence"
+    given "Cadence's staging vars ask for the Access facts, and the deploy passes neither"
+    deploy_vars_with -u POLYPHONY_ACCESS_TEAM_DOMAIN
+    deploy_vars_with -u POLYPHONY_ACCESS_AUD
+    deploy_vars_with -u POLYPHONY_ACCESS_CI_CLIENT_ID
+    deploy_vars_with -u POLYPHONY_MAIL_CAPTURE_ADDRESS
+    expect_refused 'needs staging'"'"'s Access facts (POLYPHONY_ACCESS_TEAM_DOMAIN and POLYPHONY_ACCESS_AUD' "$w" deploy --env staging
+    then_ "and production, which asks for none, still deploys without them"
+    guard "$w" deploy --env production
+    ((GUARD_RC == 0)) || { say "$GUARD_OUT"; fail "production refused without staging's facts"; }
+    DEPLOY_VARS=("${saved[@]}")
+    given "only one of the two"
+    deploy_vars_with -u POLYPHONY_ACCESS_AUD
+    expect_refused 'POLYPHONY_ACCESS_AUD is missing or not an Access audience tag' "$w" deploy --env staging
+    DEPLOY_VARS=("${saved[@]}")
+    given "CI's client id without the other two (D-280)"
+    deploy_vars_with -u POLYPHONY_ACCESS_TEAM_DOMAIN
+    deploy_vars_with -u POLYPHONY_ACCESS_AUD
+    expect_refused 'POLYPHONY_ACCESS_TEAM_DOMAIN is missing or not an Access team domain' "$w" deploy --env staging
+    DEPLOY_VARS=("${saved[@]}")
+    deploy_vars_with -u POLYPHONY_ACCESS_AUD
+    expect_refused 'POLYPHONY_ACCESS_AUD is missing or not an Access audience tag' "$w" deploy --env staging
+    DEPLOY_VARS=("${saved[@]}")
+    given "a team domain that isn't https"
+    deploy_vars_with POLYPHONY_ACCESS_TEAM_DOMAIN=http://owner-fixture.cloudflareaccess.com
+    expect_refused 'POLYPHONY_ACCESS_TEAM_DOMAIN is missing or not an Access team domain' "$w" deploy --env staging
+    grep -Fq 'http://owner-fixture' <<<"$GUARD_OUT" && fail "the refusal printed the value"
+    DEPLOY_VARS=("${saved[@]}")
+    given "an audience with a quote in it"
+    deploy_vars_with 'POLYPHONY_ACCESS_AUD=aud"x'
+    expect_refused 'POLYPHONY_ACCESS_AUD is missing or not an Access audience tag' "$w" deploy --env staging
+    DEPLOY_VARS=("${saved[@]}")
+    then_ "each is refused before wrangler runs, naming the variable and never its value"
+}
+
+# A tree with the real mail capture Worker's config beside the fixtures
+# (D-280, INFRA-0007); prints its root.
+mail_tree() {
+    local t
+    t="$(tree)"
+    mkdir -p "$t/edge/workers/mail-capture"
+    node --input-type=module -e '
+      import { readFileSync, writeFileSync } from "node:fs";
+      import { readJsonc } from "'"$ROOT"'/development/scripts/environments/lib/jsonc.mjs";
+      const r = readJsonc(readFileSync(process.argv[1], "utf8"));
+      if (!r.ok) { console.error(r.error); process.exit(1); }
+      writeFileSync(process.argv[2], JSON.stringify(r.value, null, 2) + "\n");
+    ' "$ROOT/edge/workers/mail-capture/wrangler.jsonc" "$t/edge/workers/mail-capture/wrangler.jsonc"
+    printf '%s\n' "$t"
+}
+
+security_given_the_mail_capture_store_with_a_way_in_on_production_when_the_gate_runs_then_it_fails() {
+    local t c
+    given "the mail capture store's committed config (D-280)"
+    t="$(mail_tree)"
+    expect_clean "$t"
+    given "a production route for it"
+    t="$(mail_tree)"; c="$t/edge/workers/mail-capture/wrangler.jsonc"
+    jmut "$c" 'c.env.production.routes = [{ pattern: "{{host}}/_mail-capture*", zone_name: "{{zone}}" }];'
+    expect_finding "$t" never-production 'env.production has no routes'
+    given "a placeholder in its production vars"
+    t="$(mail_tree)"; c="$t/edge/workers/mail-capture/wrangler.jsonc"
+    jmut "$c" 'c.env.production.vars.CADENCE_ISSUER = "{{mcp-url}}";'
+    expect_finding "$t" never-production 'env.production holds no placeholder'
+    then_ "each is refused: it never deploys to production"
+}
+
+security_given_the_mail_capture_store_when_the_guard_is_asked_for_production_then_it_refuses_every_command() {
+    local t w cmd
+    t="$(mail_tree)"; w="$t/edge/workers/mail-capture"
+    for cmd in "deploy" "versions upload" "secret list" "tail"; do
+        given "wrangler $cmd --env production for the mail capture store, run through the guard directly (FU-532)"
+        # shellcheck disable=SC2086
+        expect_refused 'mail-capture is never deployed to production (D-280)' "$w" $cmd --env production
+    done
+    then_ "each is refused before wrangler runs: no production Worker, not even one without routes"
+}
+
+security_given_the_ci_client_id_placeholder_when_the_guard_runs_then_it_is_filled_only_from_a_well_formed_fact() {
+    local t w saved=("${DEPLOY_VARS[@]}")
+    t="$(mail_tree)"; w="$t/edge/workers/mail-capture"
+    given "the mail capture store's staging vars and staging's Access facts with CI's client id"
+    guard "$w" deploy --env staging
+    ((GUARD_RC == 0)) || { say "$GUARD_OUT"; fail "the guard refused"; }
+    node -e '
+      const c = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+      const v = c.env.staging.vars;
+      if (v.ACCESS_CI_CLIENT_ID !== "fixture0ci0client0id00000000000000.access") { console.error("not filled"); process.exit(1); }
+    ' "$FAKE_PNPM_LOG.config" || fail "CI's client id was not filled from the deploy's facts"
+    then_ "it is filled from the fact"
+    given "no CI client id"
+    deploy_vars_with -u POLYPHONY_ACCESS_CI_CLIENT_ID
+    expect_refused 'the Access fact for {{access-ci-client-id}} is malformed' "$w" deploy --env staging
+    DEPLOY_VARS=("${saved[@]}")
+    given "a CI client id that isn't one"
+    deploy_vars_with 'POLYPHONY_ACCESS_CI_CLIENT_ID=sentinel-not-a-client-id'
+    expect_refused 'POLYPHONY_ACCESS_CI_CLIENT_ID is not an Access service token client id' "$w" deploy --env staging
+    grep -Fq 'sentinel' <<<"$GUARD_OUT" && fail "the refusal printed the value"
+    DEPLOY_VARS=("${saved[@]}")
+    given "the placeholder asked for in production"
+    t="$(tree)"; c="$t/edge/workers/cadence/wrangler.jsonc"
+    jmut "$c" 'c.env.production.vars.CI_ID = "{{access-ci-client-id}}";'
+    expect_finding "$t" var-placeholder '{{access-ci-client-id}} is filled only in staging, not production'
+    then_ "each is refused before wrangler runs, naming the variable and never its value"
+}
+
+security_given_the_capture_address_placeholder_when_the_guard_runs_then_it_is_filled_only_from_a_well_formed_fact_on_staging_s_host() {
+    local t c w saved=("${DEPLOY_VARS[@]}")
+    t="$(mail_tree)"; w="$t/edge/workers/mail-capture"
+    given "the mail capture store's staging vars and staging's capture address from its state (INFRA-0007)"
+    guard "$w" deploy --env staging
+    ((GUARD_RC == 0)) || { say "$GUARD_OUT"; fail "the guard refused"; }
+    node -e '
+      const c = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+      if (c.env.staging.vars.MAIL_CAPTURE_ADDRESS !== "capture@staging.owner-fixture.net") { console.error("not filled"); process.exit(1); }
+    ' "$FAKE_PNPM_LOG.config" || fail "the capture address was not filled from the deploy's facts"
+    then_ "it is filled from the fact"
+    given "no capture address"
+    deploy_vars_with -u POLYPHONY_MAIL_CAPTURE_ADDRESS
+    expect_refused 'the fact for {{mail-capture-address}} is missing or malformed' "$w" deploy --env staging
+    DEPLOY_VARS=("${saved[@]}")
+    for bad in sentinel-capture+x@staging.owner-fixture.net capture@sentinel.owner-fixture.net Sentinel@staging.owner-fixture.net; do
+        given "a capture address that isn't a plain word on staging's host: ${bad%%@*}@..."
+        deploy_vars_with "POLYPHONY_MAIL_CAPTURE_ADDRESS=$bad"
+        expect_refused 'the fact for {{mail-capture-address}} is missing or malformed' "$w" deploy --env staging
+        grep -Fqi 'sentinel' <<<"$GUARD_OUT" && fail "the refusal printed the value"
+        DEPLOY_VARS=("${saved[@]}")
+    done
+    given "the placeholder asked for in production"
+    t="$(tree)"; c="$t/edge/workers/cadence/wrangler.jsonc"
+    jmut "$c" 'c.env.production.vars.CAPTURE = "{{mail-capture-address}}";'
+    expect_finding "$t" var-placeholder '{{mail-capture-address}} is filled only in staging, not production'
+    then_ "each is refused before wrangler runs, naming the variable and never its value"
+}
 
 given_the_good_fixture_tree_when_the_gate_runs_then_it_passes() {
     given "Cadence (routes, KV, D1, R2, a service), Overture (five routes, JSONC, PublicChat) and a Motif (none)"
@@ -704,6 +876,10 @@ given_a_good_deploy_config_when_the_guard_runs_then_wrangler_gets_only_the_chose
       if (c.name !== "polyphony-cadence-local" || c.env.staging.name !== "polyphony-cadence-staging") fail("names changed");
       if (c.env.staging.kv_namespaces[0].id !== "0000000000000000000000000000b001") fail("bindings changed");
       if (JSON.stringify(c).includes("{{")) fail("a placeholder is left");
+      const v = c.env.staging.vars;
+      if (v.CADENCE_ISSUER !== "https://staging.owner-fixture.net/mcp") fail("issuer: " + v.CADENCE_ISSUER);
+      if (v.CADENCE_AUTHORIZATION_SERVER !== "https://staging.owner-fixture.net/oauth") fail("authorization server: " + v.CADENCE_AUTHORIZATION_SERVER);
+      if (v.ACCESS_TEAM_DOMAIN !== "https://owner-fixture.cloudflareaccess.com" || !/^fixture0access0aud/.test(v.ACCESS_AUD)) fail("Access facts not filled from the deploy");
     ' "$FAKE_PNPM_LOG.config" || fail "unexpected generated config"
     then_ "and the generated config is removed afterwards"
     [[ ! -e "$w/wrangler.deploy.staging.json" ]] || fail "the generated config was left behind"
@@ -712,6 +888,10 @@ given_a_good_deploy_config_when_the_guard_runs_then_wrangler_gets_only_the_chose
     guard "$w" deploy --env production
     ((GUARD_RC == 0)) || { say "$GUARD_OUT"; fail "the guard refused a production call"; }
     grep -Fq '"pattern": "owner-fixture.net/mcp*"' "$FAKE_PNPM_LOG.config" || fail "production routes not on the production host"
+    then_ "production's issuer is its own MCP URL, and staging's Access facts never reach it"
+    grep -Fq '"CADENCE_ISSUER": "https://owner-fixture.net/mcp"' "$FAKE_PNPM_LOG.config" || fail "production issuer not filled"
+    grep -Fq '"CADENCE_AUTHORIZATION_SERVER": "https://owner-fixture.net/oauth"' "$FAKE_PNPM_LOG.config" || fail "production authorization server not filled"
+    grep -Fq -e 'cloudflareaccess' -e 'fixture0access0aud' "$FAKE_PNPM_LOG.config" && fail "production carries staging's Access facts"
     grep -Fq 'staging' <(node -e 'console.log(Object.keys(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).env).join())' "$FAKE_PNPM_LOG.config") \
         && fail "the production config carries staging"
 
@@ -889,9 +1069,71 @@ JS
     then_ "comments and trailing commas read; duplicates, a BOM, trailing text and non-JSON values are refused"
 }
 
+given_fermata_s_placeholders_when_the_deploy_fills_them_then_ids_issuer_owner_and_lifetimes_are_filled_or_refused() {
+    given "a Fermata config with its issuer, Owner, lifetimes and storage id placeholders (FER-0004)"
+    when "the node unit tests run the conventions, the fill and the guard over it"
+    (cd "$ROOT" && node --test development/scripts/tests/environments/unit/*.test.mjs >"$SCRATCH/unit.log" 2>&1) || { sed 's/^/      | /' "$SCRATCH/unit.log" | grep -E 'not ok|Error|assert' | head -40; fail "unit tests failed"; }
+    then_ "each is filled from the deploy's own facts, or refused naming the placeholder"
+}
+
+given_a_durable_object_class_in_exports_when_it_differs_between_levels_or_is_not_a_sqlite_durable_object_then_the_gate_fails() {
+    local t f
+    f=edge/workers/cadence/wrangler.jsonc
+    given "an exports map that only the top level declares (environments would inherit it unchecked)"
+    t="$(tree)"
+    jmut "$t/$f" 'delete c.env.staging.exports'
+    expect_finding "$t" do-exports "env.staging"
+
+    given "an exports map that differs in production"
+    t="$(tree)"
+    jmut "$t/$f" 'c.env.production.exports = { Counter: { type: "durable-object", storage: "sqlite" }, Other: { type: "durable-object", storage: "sqlite" } }'
+    expect_finding "$t" do-exports "env.production"
+
+    given "an exports entry that is not a Durable Object"
+    t="$(tree)"
+    jmut "$t/$f" 'for (const l of [c, c.env.staging, c.env.production]) l.exports.Counter = { type: "worker" }'
+    expect_finding "$t" do-exports "durable-object"
+
+    given "a Durable Object on the legacy key-value storage"
+    t="$(tree)"
+    jmut "$t/$f" 'for (const l of [c, c.env.staging, c.env.production]) l.exports.Counter.storage = "kv"'
+    expect_finding "$t" do-exports "sqlite"
+
+    given "an exports entry with a key outside the conventions"
+    t="$(tree)"
+    jmut "$t/$f" 'for (const l of [c, c.env.staging, c.env.production]) l.exports.Counter.jurisdiction = "eu"'
+    expect_finding "$t" do-exports "jurisdiction"
+
+    given "an exports entry for a class no level binds"
+    t="$(tree)"
+    jmut "$t/$f" 'for (const l of [c, c.env.staging, c.env.production]) l.exports.Ghost = { type: "durable-object", storage: "sqlite" }'
+    expect_finding "$t" do-exports "Ghost"
+
+    given "an exports value that is not a map of classes"
+    t="$(tree)"
+    jmut "$t/$f" 'for (const l of [c, c.env.staging, c.env.production]) l.exports = ["Counter"]'
+    expect_finding "$t" do-exports
+
+    given "exports beside migrations (Wrangler refuses the mix)"
+    t="$(tree)"
+    jmut "$t/$f" 'c.migrations = [{ tag: "v1", new_sqlite_classes: ["Counter"] }]'
+    expect_finding "$t" do-exports "migrations"
+    then_ "each is refused, naming the level"
+}
+
 # ---------------------------------------------------------------------------
+given_a_worker_with_static_assets_when_the_gate_runs_then_only_worker_first_assets_inside_its_folder_pass() {
+    given "Overture's assets block and public folder (OVT-0001, FU-100)"
+    when "the assets conventions run over configs and fixture trees mutated one way each"
+    (cd "$ROOT" && node --test development/scripts/tests/environments/unit/assets.test.mjs >"$SCRATCH/assets.log" 2>&1) || { sed 's/^/      | /' "$SCRATCH/assets.log" | grep -E 'not ok|Error|assert' | head -40; fail "assets tests failed"; }
+    then_ "the Worker first, Cloudflare's handling off, a folder inside the Worker's, one binding name and no _headers or _redirects pass; anything else is refused naming its rule"
+}
 
 scenarios=(
+    security_given_the_mail_capture_store_with_a_way_in_on_production_when_the_gate_runs_then_it_fails
+    security_given_the_ci_client_id_placeholder_when_the_guard_runs_then_it_is_filled_only_from_a_well_formed_fact
+    security_given_the_mail_capture_store_when_the_guard_is_asked_for_production_then_it_refuses_every_command
+    security_given_the_capture_address_placeholder_when_the_guard_runs_then_it_is_filled_only_from_a_well_formed_fact_on_staging_s_host
     given_a_staging_env_that_binds_a_production_resource_when_the_gate_runs_then_it_fails
     given_a_resource_id_in_two_environments_across_two_workers_when_the_gate_runs_then_it_fails
     given_a_worker_with_workers_dev_or_a_preview_url_on_when_the_gate_runs_then_it_fails
@@ -907,6 +1149,8 @@ scenarios=(
     given_a_committed_route_that_names_a_host_or_zone_when_the_gate_runs_then_it_fails
     given_a_missing_sample_or_unsafe_deploy_config_when_a_call_goes_through_the_guard_then_it_is_refused
     given_a_generated_deploy_config_left_behind_or_tracked_when_the_guard_or_the_gate_runs_then_it_refuses
+    given_a_var_placeholder_the_deploy_does_not_fill_there_when_the_gate_runs_then_it_fails
+    given_staging_access_placeholders_without_good_access_facts_when_the_guard_runs_then_it_is_refused
     given_the_good_fixture_tree_when_the_gate_runs_then_it_passes
     given_the_top_level_when_it_is_not_local_only_then_the_gate_fails
     given_an_env_that_does_not_set_its_own_name_when_the_gate_runs_then_it_fails
@@ -922,6 +1166,9 @@ scenarios=(
     given_the_entry_script_when_it_runs_then_it_exits_0_on_pass_and_1_on_fail
     given_the_real_edge_workers_tree_when_the_gate_runs_then_it_passes
     given_jsonc_text_when_the_reader_reads_it_then_it_accepts_only_comments_and_trailing_commas
+    given_fermata_s_placeholders_when_the_deploy_fills_them_then_ids_issuer_owner_and_lifetimes_are_filled_or_refused
+    given_a_durable_object_class_in_exports_when_it_differs_between_levels_or_is_not_a_sqlite_durable_object_then_the_gate_fails
+    given_a_worker_with_static_assets_when_the_gate_runs_then_only_worker_first_assets_inside_its_folder_pass
 )
 (($# > 0)) && scenarios=("$@")
 

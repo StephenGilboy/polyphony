@@ -1,0 +1,55 @@
+// Fermata's synthetic test configuration (FER-0001): per environment, a
+// pepper, an Owner email and the Owner SubjectId it derives to, all taken
+// from D-207's vectors (crates/subject-id/vectors/subject-id.json), and
+// made-up lifetimes. Each environment has its own pepper (D-46). Nothing
+// here is committed in wrangler.jsonc, and none of it is anyone's.
+import { SAMPLE_HOSTS, mcpResourceUrl, originFor } from "@polyphony/testkit/environments";
+import vectors from "../../../../../crates/subject-id/vectors/subject-id.json";
+
+export type Env = "local" | "staging" | "production";
+
+type Accepted = { name: string; pepper: string; email: string; normalised: string; subject_id: string };
+
+function vector(prefix: string): Accepted {
+  const v = (vectors.accepted as Accepted[]).find((a) => a.name.startsWith(prefix));
+  if (v === undefined) throw new Error(`no vector named ${prefix}`);
+  return v;
+}
+
+const BY_ENV: Record<Env, Accepted> = {
+  staging: vector("already normalised"),
+  production: vector("the same address under another pepper"),
+  local: vector("an all-zero pepper"),
+};
+
+/** Made-up lifetimes, inside D-240's bounds. */
+export const LIFETIMES = { sign_in_link: 420, access_token: 1800, grant_visitor: 864_000, grant_owner: 432_000 } as const;
+
+export function identityOf(env: Env): { pepper: string; ownerEmail: string; ownerSubjectId: string } {
+  const v = BY_ENV[env];
+  return { pepper: v.pepper, ownerEmail: v.email, ownerSubjectId: v.subject_id };
+}
+
+function must(r: { ok: true; value: string } | { ok: false; reason: string }): string {
+  if (!r.ok) throw new Error(r.reason);
+  return r.value;
+}
+
+/** Fermata's OAuth issuer and its one resource (Cadence's MCP URL) in `env`, on the sample hosts (FER-0004). */
+export function oauthOf(env: Env): { issuer: string; resource: string; origin: string } {
+  const origin = must(originFor(env, SAMPLE_HOSTS));
+  return { issuer: `${origin}/oauth`, resource: must(mcpResourceUrl(env, SAMPLE_HOSTS)), origin };
+}
+
+/** The bindings a configured Fermata gets in `env`. */
+export function fermataBindings(env: Env): Record<string, string> {
+  const id = identityOf(env);
+  return {
+    SUBJECT_PEPPER: id.pepper,
+    OWNER_EMAIL: id.ownerEmail,
+    OWNER_SUBJECT_ID: id.ownerSubjectId,
+    FERMATA_LIFETIMES: JSON.stringify(LIFETIMES),
+    FERMATA_ISSUER: oauthOf(env).issuer,
+    FERMATA_RESOURCE: oauthOf(env).resource,
+  };
+}

@@ -60,9 +60,12 @@ test("security: given a Bulk Redirect rule (a list match), the check fails: it c
 test("security: given unreadable facts (HTTP 403 or 400), the check fails naming the permission, never passes", () => {
   const { findings } = assertZone(facts([], { pageRules: { unreadable: 403 }, unreadable: ["url_normalization"], url_normalization: undefined }));
   assert.match(findings.join("\n"), /page_rules is unreadable \(HTTP 403\); the token needs Zone Page Rules Read/);
-  assert.match(findings.join("\n"), /url_normalization is unreadable; the token needs Zone Transform Rules Read/);
+  assert.match(findings.join("\n"), /url_normalization is unreadable; the token needs Sanitize Read/);
   assert.equal(assertZone(facts([], { rulesets: undefined })).findings.length, 1);
-  assert.match(permissionsFromTofuError('Error: 403 Forbidden\n  with module.zone_facts.data.cloudflare_url_normalization_settings.this').join(), /Transform Rules Read/);
+  assert.match(permissionsFromTofuError('Error: 403 Forbidden\n  with module.zone_facts.data.cloudflare_url_normalization_settings.this').join(), /url_normalization: Sanitize Read/);
+  // FU-359: the API's own names (developers.cloudflare.com permission groups, 2026-12-07).
+  assert.match(permissionsFromTofuError('Error: 403 Forbidden\n  with module.zone_facts.data.cloudflare_rulesets.zone').join(), /zone_rulesets: Zone Transform Rules Read, Dynamic URL Redirects Read and Origin Read$/);
+  assert.match(permissionsFromTofuError('Error: 403 Forbidden\n  with module.zone_facts.data.cloudflare_rulesets.account').join(), /account_rulesets: Mass URL Redirects Read$/);
 });
 
 test("security: given the Page Rules API refuses (403), the read reports it unreadable", async () => {
@@ -95,6 +98,13 @@ test("given a path pin that overlaps a route prefix or exact route, the check fa
   for (const e of [`http.request.uri.path eq "/mcpx"`, `http.request.uri.path eq "/"`, `starts_with(http.request.uri.path, "/c")`, `starts_with(http.request.uri.path, "/.well-known/")`]) {
     assert.equal(assertZone(facts([rule(e)])).findings.length, 1, e);
   }
+});
+
+test("security: given a rule on the Home page's Markdown twin, /index.md (D-260), the check fails naming it", () => {
+  for (const e of [`http.host eq "${HOST}" and http.request.uri.path eq "/index.md"`, `starts_with(http.request.uri.path, "/index")`]) {
+    assert.equal(assertZone(facts([rule(e)])).findings.length, 1, e);
+  }
+  assert.deepEqual(assertZone(facts([rule(`http.request.uri.path eq "/index.html"`)])).findings, []);
 });
 
 test("given a disabled rule, the check ignores it", () => {

@@ -11,6 +11,7 @@
 // id, held in a secret: Web Crypto can't import a raw Ed25519 private key.
 import * as raw from "../wasm/counterpoint_wasm.js";
 import wasmModule from "../wasm/counterpoint_wasm_bg.wasm";
+import type { AccessIdentity } from "./generated/access_identity.ts";
 import type { CallContext } from "./generated/call_context.ts";
 import type { ChatCallContext } from "./generated/chat_call_context.ts";
 import type { MotifHealth } from "./generated/motif_health.ts";
@@ -18,6 +19,9 @@ import type { IsolateBreakers } from "./generated/motif_health_breakers.ts";
 import type { CallFailure } from "./generated/motif_health_call_failure.ts";
 import type { HealthEvent, ProbeOutcome } from "./generated/motif_health_event.ts";
 import type { HealthPolicy } from "./generated/motif_health_policy.ts";
+import type { Lifetimes } from "./generated/lifetimes.ts";
+import type { LinkState } from "./generated/link_state.ts";
+import type { SubjectKind } from "./generated/subject_kind.ts";
 import type { ProbeAnswer } from "./generated/motif_health_probe_answer.ts";
 import type { Registry, Transition } from "./generated/motif_health_registry.ts";
 import type { MotifStatus } from "./generated/motif_health_status.ts";
@@ -28,6 +32,7 @@ import type { ToolManifest, ToolSpec, ViewSpec } from "./generated/tool_manifest
 import type { UiResource } from "./generated/ui_resource.ts";
 import { type CounterpointError, Live, MALFORMED, type Result, Runtime, deepFreeze, fail } from "./runtime.ts";
 
+export type { AccessIdentity } from "./generated/access_identity.ts";
 export type { CallContext } from "./generated/call_context.ts";
 export type { ChatCallContext } from "./generated/chat_call_context.ts";
 export type { ScopeRequest } from "./generated/scope_request.ts";
@@ -43,6 +48,9 @@ export type { IsolateBreaker, IsolateBreakers, OpenBreaker } from "./generated/m
 export type { CallFailure } from "./generated/motif_health_call_failure.ts";
 export type { HealthEvent, ProbeOutcome } from "./generated/motif_health_event.ts";
 export type { HealthPolicy } from "./generated/motif_health_policy.ts";
+export type { Lifetimes } from "./generated/lifetimes.ts";
+export type { LinkState } from "./generated/link_state.ts";
+export type { SubjectKind } from "./generated/subject_kind.ts";
 export type { ProbeAnswer } from "./generated/motif_health_probe_answer.ts";
 export type { HistoryEntry, OwnerVia, Registry, Transition } from "./generated/motif_health_registry.ts";
 export type { MotifStatus, StatusDetail } from "./generated/motif_health_status.ts";
@@ -279,8 +287,30 @@ export function fold(health: MotifHealth, event: HealthEvent, now: number, polic
   return rt.call(() => raw.fold(h, e, now, p));
 }
 
+// A Motif's manifest() answer can reach the shell at up to the RPC ceiling
+// (tens of MiB). Encoding it as JSON and copying it into WASM would hold it
+// twice more before Rust refuses it by length (CAD-0006, security 1). So a
+// well-formed text over the manifest limit is replaced, before any encoding,
+// by a stand-in exactly one byte over that limit: Rust still decides in its
+// own order (timeout, reserved binding, then ManifestTooLarge), on a bounded
+// copy. Text that isn't well-formed is left for the usual refusal.
+let standIn: string | undefined;
+
+/** `answer` with an oversized text replaced by the fixed stand-in; otherwise `answer` itself. */
+export function boundProbeAnswer(answer: ProbeAnswer): ProbeAnswer {
+  if (answer === null || typeof answer !== "object" || !("Answered" in answer)) return answer;
+  const a = answer.Answered as { text?: unknown; latency_ms?: unknown } | null;
+  if (a === null || typeof a !== "object") return answer;
+  const problem = rt.check(a.text, "manifest");
+  if (problem === undefined || problem.type !== "ManifestTooLarge") return answer;
+  standIn ??= "x".repeat(rt.limits.max_manifest_bytes + 1);
+  // Every other field is kept, so Rust refuses or accepts the shape as before.
+  return { ...answer, Answered: { ...a, text: standIn } } as ProbeAnswer;
+}
+
 /** Judges a probe's raw answer from the Motif bound as `binding` (a Motif id): accepted with its digest, or a reason code. */
 export function judgeProbe(binding: string, answer: ProbeAnswer, policy: HealthPolicy): Result<ProbeOutcome> {
+  answer = boundProbeAnswer(answer);
   const [a, p] = [answer === "TimedOut" || answer === "TransportFailed" ? JSON.stringify(answer) : objectText(answer), objectText(policy)];
   if (a === undefined || p === undefined) return fail(MALFORMED);
   const problem = rt.check(binding);
@@ -453,6 +483,145 @@ export function subjectIdFromDigest(digest: Uint8Array): Result<string> {
   if (!(digest instanceof Uint8Array)) return fail(MALFORMED);
   const copy = new Uint8Array(digest);
   return rt.call(() => raw.subject_id_from_digest(copy));
+}
+
+/** The configured Owner's SubjectId, checked: the chat Subject, an empty or a malformed value is refused (never read as "no Owner"). */
+export function parseOwnerSubject(owner: string): Result<string> {
+  const problem = rt.check(owner);
+  return problem ? fail(problem) : rt.call(() => raw.owner_subject(owner));
+}
+
+/** The kind of the Subject `subjectId` (a SubjectId; `chat` is refused): Owner only when it is the configured Owner. */
+export function subjectKind(subjectId: string, owner: string | undefined): Result<SubjectKind> {
+  const problem = firstProblem(rt.check(subjectId), checkOwner(owner));
+  return problem ? fail(problem) : rt.call(() => raw.subject_kind(subjectId, owner));
+}
+
+// ------------------------------------------- the Subject pepper (D-241)
+//
+// FER-0001: Fermata's SubjectId engine (D-207). The pepper's bytes are
+// checked for their one spelling here, imported into Web Crypto as a
+// non-extractable HMAC key and wiped; they never enter WASM (D-25).
+// Counterpoint normalises the address and encodes the digest.
+
+const B64URL = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+const PEPPER_REFUSED: CounterpointError = Object.freeze({ type: "InvalidSubjectPepper" });
+
+/** 32 bytes from canonical unpadded base64url (43 characters, unused bits zero), or undefined. */
+function pepperBytes(text: string): Uint8Array<ArrayBuffer> | undefined {
+  if (text.length !== 43) return undefined;
+  const out = new Uint8Array(33);
+  let bits = 0;
+  let acc = 0;
+  let n = 0;
+  for (let i = 0; i < text.length; i++) {
+    const v = B64URL.indexOf(text.charAt(i));
+    if (v < 0) {
+      out.fill(0);
+      return undefined;
+    }
+    acc = (acc << 6) | v;
+    bits += 6;
+    if (bits >= 8) {
+      bits -= 8;
+      out[n++] = (acc >> bits) & 0xff;
+    }
+    acc &= (1 << bits) - 1;
+  }
+  const bytes = out.slice(0, 32);
+  out.fill(0);
+  if (n !== 32 || acc !== 0) {
+    bytes.fill(0);
+    return undefined;
+  }
+  return bytes;
+}
+
+/**
+ * Imports the Subject pepper (its one spelling: 32 bytes as 43 characters of
+ * unpadded base64url) as a non-extractable HMAC-SHA256 key that can only
+ * sign. Any other spelling, or anything not a string, is
+ * InvalidSubjectPepper, which never holds the input.
+ */
+export async function importSubjectPepper(text: string): Promise<Result<CryptoKey>> {
+  if (typeof text !== "string") return fail(PEPPER_REFUSED);
+  const bytes = pepperBytes(text);
+  if (bytes === undefined) return fail(PEPPER_REFUSED);
+  try {
+    return ok(await crypto.subtle.importKey("raw", bytes, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]));
+  } catch {
+    return fail({ type: "Internal" });
+  } finally {
+    bytes.fill(0);
+  }
+}
+
+/**
+ * The SubjectId of `address` under the pepper key (D-207): Counterpoint
+ * normalises the address (D-197), Web Crypto computes HMAC-SHA256 over its
+ * UTF-8 bytes, and Counterpoint encodes the digest. Answers the normalised
+ * address with it: store and mail only that form.
+ */
+export async function deriveSubjectId(address: string, pepper: CryptoKey): Promise<Result<{ normalised: string; subjectId: string }>> {
+  if (!(pepper instanceof CryptoKey)) return fail(MALFORMED);
+  const normalised = normaliseEmail(address);
+  if (!normalised.ok) return normalised;
+  let digest: Uint8Array;
+  try {
+    digest = new Uint8Array(await crypto.subtle.sign("HMAC", pepper, encoder.encode(normalised.value)));
+  } catch {
+    return fail({ type: "Internal" });
+  }
+  const id = subjectIdFromDigest(digest);
+  return id.ok ? ok(Object.freeze({ normalised: normalised.value, subjectId: id.value })) : id;
+}
+
+// ------------------------------------------------- lifetimes (D-240)
+//
+// FER-0001: how long a Sign-in link, an Access token and a Grant may live.
+// Lifetimes are read from config with parseLifetimes and passed to each rule
+// as the object it answered; Counterpoint checks them again on every call.
+
+/** Lifetimes from config (JSON text), checked against D-240's bounds; a refusal names the setting, never its value. */
+export function parseLifetimes(text: string): Result<Lifetimes> {
+  const problem = rt.check(text);
+  return problem ? fail(problem) : rt.call(() => raw.check_lifetimes(text));
+}
+
+/** The state of a Sign-in link made at `createdAt` (Unix seconds), at `now`. */
+export function signInLinkState(createdAt: number, used: boolean, now: number, lifetimes: Lifetimes): Result<LinkState> {
+  const l = objectText(lifetimes);
+  if (l === undefined || !isTime(createdAt) || !isTime(now) || typeof used !== "boolean") return fail(MALFORMED);
+  return rt.call(() => raw.sign_in_link_state(createdAt, used, now, l));
+}
+
+/** How long a Grant for `kind` lives, in seconds. */
+export function grantLifetime(kind: SubjectKind, lifetimes: Lifetimes): Result<number> {
+  const l = objectText(lifetimes);
+  const problem = rt.check(kind);
+  if (l === undefined || problem) return fail(problem ?? MALFORMED);
+  return rt.call(() => raw.grant_lifetime(kind, l));
+}
+
+/** When a Grant made at `grantedAt` for `kind` expires (fixed when it is made). */
+export function grantExpiresAt(grantedAt: number, kind: SubjectKind, lifetimes: Lifetimes): Result<number> {
+  const l = objectText(lifetimes);
+  const problem = rt.check(kind);
+  if (l === undefined || problem || !isTime(grantedAt)) return fail(problem ?? MALFORMED);
+  return rt.call(() => raw.grant_expires_at(grantedAt, kind, l));
+}
+
+/** How long an Access token issued at `now` for a Grant expiring at `expiresAt` lives: never past the Grant; null when none may be issued. */
+export function accessTokenLifetime(expiresAt: number, now: number, lifetimes: Lifetimes): Result<number | null> {
+  const l = objectText(lifetimes);
+  if (l === undefined || !isTime(expiresAt) || !isTime(now)) return fail(MALFORMED);
+  return rt.call(() => raw.access_token_lifetime(expiresAt, now, l));
+}
+
+/** Whether a Grant expiring at `expiresAt` may be refreshed at `now`: exactly when accessTokenLifetime is not null. */
+export function mayRefresh(expiresAt: number, now: number): Result<boolean> {
+  if (!isTime(expiresAt) || !isTime(now)) return fail(MALFORMED);
+  return rt.call(() => raw.may_refresh(expiresAt, now));
 }
 
 // ------------------------------------------------------------- claims
@@ -640,4 +809,44 @@ export async function signClaims(claims: ScopeClaims, signerIn: Signer): Promise
     return fail({ type: "Internal" });
   }
   return rt.call(() => raw.assemble(claimsJson, signer.kid, signature));
+}
+
+// ---------------------------------------------------- Access assertions
+//
+// CAD-0002 (FU-152): a staging Worker checks Cloudflare Access's
+// Cf-Access-Jwt-Assertion itself. Counterpoint splits the token, chooses the
+// team key its kid names and checks every claim; Web Crypto checks the RS256
+// signature in between (D-25). One call runs all three, so no caller can
+// skip a half.
+
+/**
+ * Verifies a Cloudflare Access assertion for the Access application whose
+ * audience tag is `audience`, from the team whose issuer is `issuer`
+ * (`https://<team>.cloudflareaccess.com`), against the team's JWK Set
+ * (`keysJson`, the text of `<issuer>/cdn-cgi/access/certs`), at `now`.
+ * Counterpoint splits it (`alg` exactly RS256) and chooses the one RS256 key
+ * its kid names; Web Crypto verifies the signature with that key; only then
+ * Counterpoint checks issuer, audience, expiry, not-before and issued-at,
+ * and names who Access admitted. Every refusal is Counterpoint's error
+ * (`AccessAssertionRefused` with a reason), never a token or claim value.
+ */
+export async function verifyAccessAssertion(token: string, keysJson: string, issuer: string, audience: string, now: number): Promise<Result<AccessIdentity>> {
+  if (!isTime(now)) return fail(MALFORMED);
+  const problem = firstProblem(rt.check(token, "accessAssertion"), rt.check(keysJson, "accessKeys"), rt.check(issuer), rt.check(audience));
+  if (problem) return fail(problem);
+  const parts = rt.call<{ kid: string; signing_input: string; signature: number[] }>(() => raw.split_access_assertion(token));
+  if (!parts.ok) return parts;
+  const key = rt.call<{ kid: string; n: string; e: string }>(() => raw.access_key_for(keysJson, parts.value.kid));
+  if (!key.ok) return key;
+  let good: boolean;
+  try {
+    const algorithm = { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" };
+    const jwk: JsonWebKey = { kty: "RSA", n: key.value.n, e: key.value.e, alg: "RS256", ext: true };
+    const cryptoKey = await crypto.subtle.importKey("jwk", jwk, algorithm, false, ["verify"]);
+    good = await crypto.subtle.verify(algorithm, cryptoKey, Uint8Array.from(parts.value.signature), encoder.encode(parts.value.signing_input));
+  } catch {
+    return fail({ type: "AccessAssertionRefused", detail: "BadKey" });
+  }
+  if (!good) return fail({ type: "AccessAssertionRefused", detail: "BadSignature" });
+  return rt.call(() => raw.check_access_assertion(token, issuer, audience, now));
 }

@@ -1,0 +1,475 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Profile document",
+  "type": "object",
+  "description": "What the Owner has chosen to publish about their work (TON-0001). Closed at every depth. Rules this schema can't say: every text is plain (NFC, no surrounding white space, no controls, invisible or format characters, markup, character references or Markdown links); no email address or phone number anywhere (D-51); no duplicate keys and no __proto__, constructor or prototype key; nested at most 16 deep; a role, project or skill group needs a public Source; a review finding's Sources are all agent reviews; a role's end is not before its start; as_of is a real date; at most 256 KiB of UTF-8.",
+  "properties": {
+    "schema": {
+      "const": 1,
+      "description": "The schema version: 1."
+    },
+    "synthetic": {
+      "type": "boolean",
+      "description": "True only for test fixtures; the publish command refuses one."
+    },
+    "as_of": {
+      "type": "string",
+      "format": "date",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+      "description": "The date the Owner last reviewed the document, as YYYY-MM-DD."
+    },
+    "person": {
+      "type": "object",
+      "description": "Who the profile is about.",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "The display name."
+        },
+        "headline": {
+          "$ref": "#/$defs/Headline"
+        },
+        "summary": {
+          "$ref": "#/$defs/Summary"
+        },
+        "region": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "A broad region, never an address."
+        },
+        "links": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Link"
+          },
+          "maxItems": 12,
+          "description": "Public pages about the person."
+        }
+      },
+      "required": [
+        "name",
+        "headline",
+        "summary",
+        "links"
+      ],
+      "additionalProperties": false
+    },
+    "roles": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Role"
+      },
+      "maxItems": 40,
+      "description": "Roles held."
+    },
+    "skills": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/SkillGroup"
+      },
+      "maxItems": 30,
+      "description": "Skill groups."
+    },
+    "projects": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Project"
+      },
+      "maxItems": 40,
+      "description": "Projects."
+    },
+    "review_findings": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ReviewFinding"
+      },
+      "maxItems": 40,
+      "description": "What agent reviews of the Owner's private work found."
+    },
+    "contact": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Link"
+      },
+      "maxItems": 12,
+      "description": "How to get in touch: links only, no email, phone or address kind (D-51)."
+    }
+  },
+  "required": [
+    "schema",
+    "synthetic",
+    "as_of",
+    "person",
+    "roles",
+    "skills",
+    "projects",
+    "review_findings",
+    "contact"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "Headline": {
+      "type": "object",
+      "description": "A one-line headline with its Sources.",
+      "properties": {
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "The text."
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Source"
+          },
+          "maxItems": 8,
+          "minItems": 1,
+          "description": "At least one Source."
+        }
+      },
+      "required": [
+        "text",
+        "sources"
+      ],
+      "additionalProperties": false
+    },
+    "Highlight": {
+      "type": "object",
+      "description": "One thing done in a role, with its Sources.",
+      "properties": {
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300,
+          "description": "The text."
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Source"
+          },
+          "maxItems": 8,
+          "minItems": 1,
+          "description": "At least one Source."
+        }
+      },
+      "required": [
+        "text",
+        "sources"
+      ],
+      "additionalProperties": false
+    },
+    "Link": {
+      "type": "object",
+      "description": "An https link. The label says where it goes: not empty, not a URL, not the link's own address and not a vague text such as 'here' (D-121).",
+      "properties": {
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "What the link is, in plain text."
+        },
+        "url": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https://",
+          "maxLength": 500,
+          "description": "An https URL in its one canonical spelling: no username, password or port; a dotted ASCII host, not an IP address, with no xn-- label; no email address or phone number, raw or percent-decoded."
+        }
+      },
+      "required": [
+        "label",
+        "url"
+      ],
+      "additionalProperties": false
+    },
+    "Project": {
+      "type": "object",
+      "description": "One project. Needs a public Source.",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "The project's name."
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000,
+          "description": "What it is."
+        },
+        "links": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Link"
+          },
+          "maxItems": 8,
+          "description": "Where to see it."
+        },
+        "skills": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "description": "A skill."
+          },
+          "maxItems": 30,
+          "description": "Skills used."
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Source"
+          },
+          "maxItems": 8,
+          "minItems": 1,
+          "description": "At least one Source, one of them public."
+        }
+      },
+      "required": [
+        "name",
+        "summary",
+        "links",
+        "skills",
+        "sources"
+      ],
+      "additionalProperties": false
+    },
+    "ReviewFinding": {
+      "type": "object",
+      "description": "One finding. Its Sources are all agent reviews.",
+      "properties": {
+        "statement": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "description": "The finding."
+        },
+        "area": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "The area it is about."
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Source"
+          },
+          "maxItems": 8,
+          "minItems": 1,
+          "description": "At least one Source, all agent reviews."
+        }
+      },
+      "required": [
+        "statement",
+        "area",
+        "sources"
+      ],
+      "additionalProperties": false
+    },
+    "Role": {
+      "type": "object",
+      "description": "One role. Needs a public Source.",
+      "properties": {
+        "organisation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "The organisation, as the Owner chooses to name it (D-48)."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "The role's title."
+        },
+        "start": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+          "description": "The first month, as YYYY-MM."
+        },
+        "end": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+          "description": "The last month, as YYYY-MM; absent while the role is ongoing."
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000,
+          "description": "What the role was."
+        },
+        "highlights": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Highlight"
+          },
+          "maxItems": 12,
+          "description": "Things done in the role."
+        },
+        "skills": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "description": "A skill."
+          },
+          "maxItems": 30,
+          "description": "Skills used."
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Source"
+          },
+          "maxItems": 8,
+          "minItems": 1,
+          "description": "At least one Source, one of them public."
+        }
+      },
+      "required": [
+        "organisation",
+        "title",
+        "start",
+        "summary",
+        "highlights",
+        "skills",
+        "sources"
+      ],
+      "additionalProperties": false
+    },
+    "SkillGroup": {
+      "type": "object",
+      "description": "Skills in one area. Needs a public Source.",
+      "properties": {
+        "area": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "The area."
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "description": "A skill."
+          },
+          "maxItems": 40,
+          "description": "The skills."
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Source"
+          },
+          "maxItems": 8,
+          "minItems": 1,
+          "description": "At least one Source, one of them public."
+        }
+      },
+      "required": [
+        "area",
+        "items",
+        "sources"
+      ],
+      "additionalProperties": false
+    },
+    "Source": {
+      "description": "Where an item comes from (D-50).",
+      "oneOf": [
+        {
+          "type": "object",
+          "description": "A public page that shows the item.",
+          "properties": {
+            "kind": {
+              "const": "public"
+            },
+            "link": {
+              "$ref": "#/$defs/Link"
+            }
+          },
+          "required": [
+            "kind",
+            "link"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "description": "Agent reviews of the Owner's private work demonstrated the item; no link.",
+          "properties": {
+            "kind": {
+              "const": "agent_review"
+            },
+            "reviewed": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "description": "The kind of work reviewed, in a few words."
+            },
+            "month": {
+              "type": "string",
+              "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+              "description": "When, as YYYY-MM."
+            }
+          },
+          "required": [
+            "kind",
+            "reviewed",
+            "month"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "description": "The Owner's own statement; nothing else.",
+          "properties": {
+            "kind": {
+              "const": "owner"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "Summary": {
+      "type": "object",
+      "description": "A short summary with its Sources.",
+      "properties": {
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000,
+          "description": "The text."
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Source"
+          },
+          "maxItems": 8,
+          "minItems": 1,
+          "description": "At least one Source."
+        }
+      },
+      "required": [
+        "text",
+        "sources"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

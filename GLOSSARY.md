@@ -29,20 +29,24 @@ Each term belongs to a bounded context (D-31): Contract (Counterpoint), Gateway 
 | **Subject** | `Subject`, `SubjectId` | Who a token or call acts for: a verified Subject, whose `SubjectId` is derived from the Normalised email (D-11; the email itself is not in the token), or the Chat Subject (D-198). |
 | **Chat Subject** | `Subject::Chat` | The Subject of calls from the public chat, spelled `chat` on the wire; no SubjectId can equal it. Never the Owner, holds the Public scope set at most, and never reaches a call context from a token: only `CallContext::chat` makes one (D-198). |
 | **Normalised email** | `NormalisedEmail`, `normalise_email` | An address trimmed and ASCII lower-cased, then validated; any non-ASCII character is refused. The only form Fermata mails, stores and derives a Subject from (D-197). |
-| **Subject pepper** | | The secret key of the HMAC that turns a Normalised email into a SubjectId. Held only by Fermata as a non-extractable Web Crypto key, never rotated (D-142); Counterpoint sees only the digest (`subject_from_digest`). |
+| **Subject pepper** | `importSubjectPepper`, `deriveSubjectId` | The secret key of the HMAC that turns a Normalised email into a SubjectId. Held only by Fermata as a non-extractable Web Crypto key, imported from its one spelling, never rotated (D-142); Counterpoint sees only the digest (`subject_from_digest`), never the pepper (D-241). |
+| **Subject kind** | `SubjectKind`, `subject_kind` | Whether a Grant is for a Visitor or the Owner: Owner only when the SubjectId is the configured Owner's. Decides which Grant lifetime applies. |
 | **Pending owner grant** | `PendingOwnerGrant` | An Owner Grant with Private scopes that exists but is not released: the client has no code or token until the Owner enters a valid TOTP code (D-34). Expires after 10 minutes. |
 | **Owner alert** | `OwnerAlert` | The email Fermata sends the Owner when a Pending owner grant is created or denied. |
 | **TOTP code** | `TotpStep` | The 6-digit code from the Owner's authenticator app, one per 30-second step. |
 | **Backup code** | `BackupCode` | One of ten single-use offline codes that can stand in for a TOTP code (D-36). |
 | **Lockdown** | `LockdownState` | The state the panic button sets: every Grant revoked, Cadence refuses all calls, Fermata issues nothing, until the Owner clears it with a code (D-37). |
 | **Forget me** | | A Visitor's one-step erasure of their email and Subject records (D-39). |
-| **Sign-in link** | `SignInLink` | The one-time link Fermata emails after a Turnstile-checked request. Single use, short-lived. |
-| **Grant** | `GrantId` | One authorization of one MCP client for one Subject, with a Scope set and an expiry. What a person sees as "a connection" and can revoke. Tokens hang off a Grant. |
-| **Access token** | `AccessToken` | Short-lived bearer token an MCP client sends to Cadence. Bound to Cadence's URL as its audience. |
+| **Sign-in link** | `SignInLink`, `sign_in_link_state`, `consumeSignInLink` | The one-time link Fermata emails after a Turnstile-checked request. Single use, short-lived: usable only from its creation until its configured life after, and only unused (D-240). Its record keeps the token's keyed hash and its creation time, never an expiry; single use is one guarded consume in D1, and a used link answers the same as an unknown one (D-245). |
+| **Link state** | `LinkState` | Where a Sign-in link stands: Usable, Used or Expired. |
+| **Lifetimes** | `Lifetimes`, `check_lifetimes` | The four configured lives (Sign-in link, Access token, a Visitor's Grant, the Owner's Grant), deploy config never in the repo, checked against Counterpoint's bounds (D-240). |
+| **Grant** | `GrantId`, `grant_expires_at`, `may_refresh` | One authorization of one MCP client for one Subject, with a Scope set and an expiry fixed when it is made by its Subject kind. What a person sees as "a connection" and can revoke. Tokens hang off a Grant; it may be refreshed only while an Access token could still be issued for it. |
+| **Access token** | `AccessToken`, `access_token_lifetime` | Short-lived bearer token an MCP client sends to Cadence. Bound to Cadence's URL as its audience. Lives its configured life or what is left of its Grant, whichever is shorter. |
 | **Refresh token** | `RefreshToken` | Longer-lived token the client trades for new Access tokens until the Grant expires or is revoked. |
 | **Revocation** | audit entry `revoked` | Ending a Grant before its expiry. Takes effect on the next call (D-09). |
-| **Audit log** | `AuditEntry` | Fermata's append-only record of Grants being granted, refreshed, revoked and expired, and of Owner grants being requested, released, denied or expired (D-26, D-34). Not the Grant's state; the OAuth library's record is. |
-| **Last used** | `last_used_at`, `last_used_due` | When a Grant's tokens were last accepted by Cadence. Shown to the Grant's Subject and the Owner. Written at most once a minute (D-09): due when nothing was written, the last write is a minute or more old, or the last write is after now. |
+| **Audit log** | `AuditEntry` | Fermata's append-only record of Grants being granted, refreshed, revoked and expired, and of Owner grants being requested, released, denied or expired (D-26, D-34). Not the Grant's state; the OAuth library's record is. Holds SubjectIds, never emails; storage itself refuses to update, replace, back-date or delete an entry younger than a year (D-245). |
+| **Audit event** | `AuditEvent` | The name of what an Audit log entry records, from a closed list: `granted`, `refreshed`, `revoked`, `expired` (D-26); `owner_grant_requested`, `owner_grant_released`, `owner_grant_denied`, `owner_grant_expired`, `owner_totp_failed` (D-34); `owner_backup_code_used` (D-36). A story that needs a new one adds it with the fields it needs. |
+| **Last used** | `last_used_at`, `last_used_due`, `recordLastUsed` | When a Grant's tokens were last accepted by Cadence. Shown to the Grant's Subject and the Owner. Written at most once a minute (D-09): due when nothing was written, the last write is a minute or more old, or the last write is after now. Recorded only for a Grant Fermata made, and never moved earlier (D-245). |
 | **Public scope** | `ScopeSet::public()`, `Scope::is_public` | A Scope anyone may be granted; the Public scope set holds every one. |
 | **Private scope** | `Scope::is_private` | A Scope only the Owner may be granted. |
 | **Scope policy** | `scope_policy`, `SCOPE_POLICY`, `Reach`, `Effect` | Counterpoint's one reviewed table of every Motif's Scopes: Public or Private (Reach), read or write (Effect). A Scope it doesn't list is neither and never grantable. |
@@ -51,6 +55,11 @@ Each term belongs to a bounded context (D-31): Contract (Counterpoint), Gateway 
 | **Granted Scopes** | `grant_scopes` | What a Grant gets: the Scopes asked for intersected with the Grantable Scopes; anything else is left out silently. |
 | **Scope request** | `ScopeRequest`, `split_scope_request` | A client's OAuth `scope` parameter, split into Scopes and OAuth-level tokens. One naming no Scope asks for the Public scope set (D-195). |
 | **OAuth-level token** | `OAUTH_LEVEL_TOKENS` | A token in a scope request that isn't a Scope and is passed to the OAuth layer as a flag: a closed list, today only `offline_access`. |
+| **OAuth issuer** | `FERMATA_ISSUER`, `oauthIssuerUrl` | Fermata's issuer in one environment, `https://<host>/oauth` (D-255): the value its metadata names byte for byte, at `/.well-known/oauth-authorization-server/oauth`. Not Cadence's Issuer (Scope claims). |
+| **TokenAuthority** | `TokenAuthority`, `validateToken`, `TokenAnswer` | Fermata's named entrypoint that only Cadence's service binding reaches (B4): answers an Access token with its SubjectId, Grant id, Scopes and expiry, or one refusal, and records Last used. It has no route. |
+| **Sign-in seam** | `SignIn`, `signIn` | Where `/oauth/authorize` hands a validated request to the sign-in step. Until FER-0003 its production module refuses every authorization with a fixed answer; tests use the testkit's. |
+| **Client label** | `clientLabel` | An MCP client's name as the client gave it, shown at sign-in and kept in the Audit log as plain text; a client with none, or one the Audit log can't hold, is refused before sign-in. |
+| **End entry** | `endEntry`, `audit_log_one_end` | A Grant's `revoked` or `expired` Audit entry: written only when the request in hand proves it, and at most once per Grant (D-255). |
 
 ## Contract
 
@@ -102,6 +111,28 @@ Cadence's rules for one Tool call (D-31). Pure functions in Counterpoint (D-24);
 | **Manifest digest** | `ManifestDigest`, `Sha256Digest` | SHA-256 of a Tool manifest's canonical JSON (keys sorted, no whitespace). It shows a changed definition, not a changed implementation behind the same definition. |
 | **Routable** | `routable`, `visible_tools_available` | Takes calls: Online or Degraded. Health only ever takes Tools away from what a Scope set already sees. |
 | **Call check** | `BoundMotifs::check_call` | The one ordered check for a call (D-60): Lockdown, unknown Tool, Scope, then availability (`RegistryUnavailable`, `MotifUnavailable`), then the claims. |
+| **Protected resource metadata** | `protectedResourceMetadata`, `METADATA_PATH` | The public JSON document at `/.well-known/oauth-protected-resource/mcp` that tells an MCP client with only the MCP URL where to get a token: the resource (Cadence's MCP URL), this environment's Fermata as its one authorization server, the Public Scopes and header-only bearer tokens (RFC 9728, D-290). |
+| **Bearer challenge** | `missingTokenChallenge`, `refusedTokenChallenge`, `insufficientScopeChallenge` | The `WWW-Authenticate` header on Cadence's 401 and 403: with no token, where the metadata is and which Scopes to ask for; with a refused token, one `invalid_token` whatever the reason; with a missing Public Scope, `insufficient_scope` naming it (D-290). |
+
+## Profile
+
+Tonic's words (D-31, D-48 to D-51, TON-0001).
+
+| Term | Code identifier | Meaning |
+| --- | --- | --- |
+| **Profile document** | `ProfileDocument`, `parseProfileDocument` | What the Owner has chosen to publish about their work: person, roles, skills, projects, review findings and contact links. Closed at every depth, plain text and https links only, no email address or phone number anywhere (D-49, D-51). Every item names its Sources. |
+| **Profile version** | `ProfileVersion` | base64url SHA-256 of a Profile document's canonical bytes (keys sorted, no white space). Every answer names the version it came from. |
+| **Profile section** | `tonic.profile` ... `tonic.contact` | One part of the Profile document as one Tool answers it: profile, work history, skills, projects, review findings or contact. |
+| **Search result** | `tonic.search`, `searchIndex`, `rank` | One row of a `tonic.search` answer: `{section, item}`, an item that holds at least one of the query's words, rendered exactly as its section's Tool renders it (a profile field as `{field, text, sources}`). Plain word matching: folded case and accents, whole words, 30 fixed function words ignored, at most 10, most words matched first (TON-0004). |
+| **Source** | `Source` | Where an item comes from (D-50): a public link, an agent review of the Owner's private work (what kind of work and the month, no link), or the Owner's statement. A role, project or skill group needs a public one. |
+| **Owner's statement** | `Source` `owner` | A Source that is only the Owner's word. Answers attribute it as "{owner}'s own statement", the name from config (D-104). |
+| **Review finding** | `ReviewFinding` | Something agent reviews of the Owner's private work found, with only agent-review Sources. Answers attribute each as "agent reviews of {owner}'s private work have demonstrated this". |
+| **Content source** | | Where the Owner keeps and reviews the Profile document before publishing it (D-48); never read by the Worker. |
+| **Publish** | | The Owner's command that checks a reviewed Profile document, signs it and makes it the current Profile version (TON-0003). |
+| **Current pointer** | `profile/current`, `parsePointer`, `pointerSigningInput` | Which Profile version Tonic serves: `{environment, version, kid, signature}`, signed with a Publish key over its own label, the environment and the version, so it can't stand in for a version's signature or serve another environment (D-48, TON-0002). |
+| **Publish key** | `PUBLISH_VERIFYING_KEYS`, `versionSigningInput` | The Ed25519 key the Owner signs Profile versions and the Current pointer with (TON-0003). Tonic holds only the verifying keys, from config; it never verifies claims with them, and anything not signed by one is never served. |
+| **Content source** | `content_source` (bootstrap config), `development/templates/profile-content` | The Owner's private repository that holds the Profile document and the workflow that publishes it (D-48). Never named in this repo; only its environments hold a Publish key and the KV token (D-231). |
+| **Pointer history** | `profile/history`, `reconcileHistory`, `planPrune` | The publish command's record of when each Profile version was current, so prune deletes a version 90 days after it stopped being current and never the current one. Unsigned and never read by Tonic (D-232). |
 
 ## Ranking
 
@@ -135,9 +166,12 @@ Overture's words (D-31, D-80 to D-89).
 
 | Term | Code identifier | Meaning |
 | --- | --- | --- |
-| **Home page** | | `/`. Leads with connecting your own agent; the chat is the fallback (D-80). |
+| **Home page** | `homePage` | `/`. Leads with connecting your own agent; the chat is the fallback (D-80). Its model and renderers are in `edge/workers/overture/src/domain/`. |
 | **Connection page** | | `/connect`. The MCP URL, per-client steps, the Scopes that exist and how the lockdown works, with the Public Tools read live (OVT-0004). |
-| **Markdown twin** | | The same page as Markdown, for agents, built from the same page model as the HTML (D-80). |
+| **Markdown twin** | `renderMarkdown` | The same page as Markdown, for agents, built from the same page model as the HTML (D-80): at the page's path with `.md` (`/index.md` for `/`, D-260) or for `Accept: text/markdown`. |
+| **Page shell** | `@polyphony/site-shell` | The markup and asset contract Overture's and Fermata's pages share: the stylesheets and scripts at `/connect/assets/`, their SRI manifest and the skip link, header, main and footer every page has (D-87, D-261). |
+| **Accent** | `ACCENTS` | The visitor's colour choice from the fixed set (indigo, the default, blue, sky, violet, orange), stored only in their browser (D-88). |
+| **Site config** | `SiteConfig` | The deploy's values for Overture's copy and links: site name, the Owner's display name, the one-line description, links to the rest of the host, example questions, the MCP URL and the HSTS switch; never in the repo but as neutral samples (D-104, D-262). |
 | **Chat** | | `/chat`. A browser conversation with a Workers AI model that reads Public Tools through PublicChat (D-82). |
 | **Chat session** | `ChatSession` | What passing Turnstile once gives a chat visitor: a short-lived signed `__Host-overture-chat` cookie. Not a Grant, and carries no Scopes (D-83). |
 | **PublicChat** | `PublicChat` | Cadence's RPC entrypoint for Overture, whose Scope set is always the Public scope (D-82). |

@@ -8,8 +8,10 @@
 // Secrets go to GitHub on stdin and are shown only through show(), once.
 // Each deployed environment's Subject pepper (INFRA-0006, D-206) is made
 // here once, never shown, and the Owner SubjectId derived from it (D-207).
+// Tonic's publish key pairs and KV tokens (TON-0003, D-231) are made here
+// and written straight into the content source, named only in the config.
 import { spawnSync } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { generateKeyPairSync, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createInterface } from "node:readline/promises";
 import { dirname, join, resolve } from "node:path";
@@ -17,7 +19,8 @@ import { fileURLToPath } from "node:url";
 import { bootstrap as stateBootstrap, plannedSteps } from "../../infra/lib/state-bootstrap.mjs";
 import { r2Client } from "./s3.mjs";
 import { randomBackupCodes, randomTotpSecret } from "../../deploy/lib/generated.mjs";
-import { applySettings, resolveSettings } from "../../repo-settings/diff.mjs";
+import { applySettings, githubName, resolveSettings } from "../../repo-settings/diff.mjs";
+import { RETIRED } from "../../deploy/lib/config.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(HERE, "../../../..");
@@ -28,10 +31,36 @@ const EXPIRES_IN_DAYS = 90;
 // A name the account doesn't list fails the run, naming it.
 const STAGING_DEPLOY = [
   ...["Workers Scripts Write", "D1 Write", "Workers KV Storage Write", "Workers R2 Storage Write", "Access: Apps and Policies Write", "Access: Service Tokens Write", "Access: Organizations, Identity Providers, and Groups Read", "Turnstile Sites Write", "Notifications Write", "Account Settings Read", "Mass URL Redirects Read"].map((name) => ({ name, scope: "account" })),
-  ...["Workers Routes Write", "DNS Write", "Email Routing Rules Write", "Zone Read", "Zone Settings Read", "Zone Transform Rules Read", "Dynamic URL Redirects Read", "Origin Read", "Page Rules Read"].map((name) => ({ name, scope: "zone" })),
+  ...["Workers Routes Write", "DNS Write", "Email Routing Rules Write", "Zone Read", "Zone Settings Read", "Zone Transform Rules Read", "Sanitize Read", "Dynamic URL Redirects Read", "Origin Read", "Page Rules Read"].map((name) => ({ name, scope: "zone" })),
 ];
 const readForm = (perms) => [...new Map(perms.map((p) => [p.name.replace(/ Write$/, " Read"), { ...p, name: p.name.replace(/ Write$/, " Read") }])).values()];
-const PRODUCTION_DEPLOY = STAGING_DEPLOY.filter((p) => !/^(Access|Notifications)/.test(p.name));
+// Production keeps Notifications Write (OPS-0004): the shared root's
+// account-wide alerts are applied by production's job.
+const PRODUCTION_DEPLOY = STAGING_DEPLOY.filter((p) => !/^Access/.test(p.name));
+
+/**
+ * Whether two token policy lists grant the same thing: per effect and
+ * resources, the same permission group ids, in any order (OPS-0004).
+ */
+export function samePolicies(a, b) {
+  const key = (list) =>
+    list
+      .map((p) => JSON.stringify([p.effect, Object.entries(p.resources ?? {}).sort(), (p.permission_groups ?? []).map((g) => g.id).sort()]))
+      .sort()
+      .join("\n");
+  return key(a) === key(b);
+}
+
+/**
+ * The permission groups any token the bootstrap may make names that the
+ * account's list doesn't offer, sorted (OPS-0004 review, FU-560): checked
+ * once, read-only, before the first write, so a run never stops partway.
+ */
+export function missingPermissionGroups(groups) {
+  const offered = new Set((groups ?? []).map((g) => g?.name));
+  const specs = [...Object.values(tokenSpecs()), ...Object.values(tonicTokenSpecs()), emailSetupTokenSpec()];
+  return [...new Set(specs.flatMap((s) => s.permissions.map((p) => p.name)))].filter((n) => !offered.has(n)).sort();
+}
 
 /** The four API tokens the bootstrap mints, each with an expiry, and where each goes. */
 export function tokenSpecs() {
@@ -42,6 +71,87 @@ export function tokenSpecs() {
     "polyphony-plan-readonly-production": spec(readForm(PRODUCTION_DEPLOY), "production-plan", "CLOUDFLARE_API_TOKEN_READONLY_PRODUCTION"),
     "polyphony-drift-readonly": spec(readForm(STAGING_DEPLOY), "drift", "CLOUDFLARE_API_TOKEN_READONLY"),
   };
+}
+
+// INFRA-0007 (Dec 10 decision): staging's Email Routing DNS and Email Sending
+// subdomain are made here once, with the Owner's token, through a one-off
+// token deleted again in the same run. CI's tokens never get these
+// permissions: Zone Settings Write on the shared zone would reach production.
+export const EMAIL_SETUP_TOKEN = "polyphony-bootstrap-email-staging";
+const STAGING_MAIL_HOST = "POLYPHONY_STAGING_MAIL_HOST";
+const STAGING_MAIL = "staging-mail";
+const DNS_NAME = /^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]([a-z0-9-]*[a-z0-9])?$/;
+
+/** The one-off token: zone settings (routing DNS) and Email Sending, on the zone, for a day. */
+export function emailSetupTokenSpec() {
+  return { permissions: [{ name: "Zone Settings Write", scope: "zone" }, { name: "Email Sending Write", scope: "zone" }], expiresInDays: 1 };
+}
+
+/**
+ * Staging's host for the mail set-up: the config's, else the staging
+ * environment's variable, else undefined (nothing to set up yet). A host that
+ * isn't a plain lower-case DNS name refuses (pre-flight, before any write).
+ */
+async function stagingMailHost(gh, inputs) {
+  const typed = inputs.config?.variables?.staging?.POLYPHONY_STAGING_HOST;
+  const host = typed !== undefined && typed !== "" ? typed : await varOf(gh, "staging", "POLYPHONY_STAGING_HOST");
+  if (host === undefined || host === "") return undefined;
+  if (typeof host !== "string" || !DNS_NAME.test(host)) throw new Error("config: POLYPHONY_STAGING_HOST is not a lower-case DNS name (no scheme, port, path or trailing dot)");
+  return host;
+}
+
+/**
+ * Enables Email Routing's DNS and the Email Sending subdomain on staging's
+ * host, each only if missing. Skipped when the staging environment's
+ * POLYPHONY_STAGING_MAIL_HOST already names the host (--rotate staging-mail
+ * checks again). Refuses when Email Routing is off on the apex: onboarding
+ * the apex changes the Owner's real mail and is his (FU-135). The one-off
+ * token is deleted on every path. Runs before any GitHub write; returns
+ * { changed, record }: the host to record once staging exists, or undefined.
+ */
+export async function runStagingMail({ gh, cf, log, host, rotate = [] }) {
+  if (host === undefined) {
+    log("staging mail: no POLYPHONY_STAGING_HOST yet; skipped (INFRA-0007)");
+    return { changed: 0, record: undefined };
+  }
+  if ((await varOf(gh, "staging", STAGING_MAIL_HOST)) === host && !rotate.includes(STAGING_MAIL)) {
+    log("staging mail: already set up for staging's host; kept (--rotate staging-mail checks it again)");
+    return { changed: 0, record: undefined };
+  }
+  const spec = emailSetupTokenSpec();
+  // A token left by a run that died before its delete: replaced, never reused.
+  const left = await cf.findToken(EMAIL_SETUP_TOKEN);
+  if (left) await cf.deleteToken(left.id);
+  const made = await cf.createToken({ name: EMAIL_SETUP_TOKEN, permissions: spec.permissions, expiresInDays: spec.expiresInDays });
+  let changed = 0;
+  let failure;
+  try {
+    const mail = cf.withToken(made.value);
+    if (!(await mail.emailRoutingEnabled())) {
+      throw new Error("staging mail: Email Routing is not on for the zone's apex; turn it on in the dashboard first (the email-domain onboarding, FU-135), then run the bootstrap again. Nothing else was changed");
+    }
+    if (!(await mail.routingDnsReady(host))) {
+      await mail.enableRoutingDns(host);
+      changed++;
+    }
+    if (!(await mail.sendingSubdomains()).some((d) => d?.name === host)) {
+      await mail.addSendingSubdomain(host);
+      changed++;
+    }
+  } catch (e) {
+    failure = e;
+    throw e;
+  } finally {
+    try {
+      await cf.deleteToken(made.id);
+    } catch (e) {
+      // Never hide the failure that brought us here; the next run deletes a leftover token first.
+      if (failure === undefined) throw e;
+      log(`staging mail: couldn't delete the one-off token ${EMAIL_SETUP_TOKEN} (it expires within a day); the next run deletes it`);
+    }
+  }
+  log(`staging mail: Email Routing DNS and the Email Sending subdomain are on for staging's host (${changed} enabled now); the one-off token is deleted`);
+  return { changed, record: host };
 }
 
 /** D-172: the agent account and its token, checked before prevent self-review goes on. */
@@ -238,6 +348,203 @@ export async function writeSubjectPeppers({ gh, prepared, log }) {
   return changed;
 }
 
+// ------------------------------------- Tonic's publish keys (TON-0003, D-231)
+
+/** The environments that publish a Profile, each with its own key pair and KV token. */
+export const TONIC_ENVIRONMENTS = ["staging", "production"];
+// Polyphony's environments that plan each root, so get its public key set.
+const TONIC_ROOT_ENVIRONMENTS = { staging: ["staging"], production: ["production-plan", "production"] };
+const TONIC = {
+  seed: "TONIC_PUBLISH_PRIVATE_KEY",
+  kid: "TONIC_PUBLISH_KID",
+  set: "TONIC_PUBLISH_VERIFYING_KEYS",
+  stagingSet: "TONIC_STAGING_VERIFYING_KEYS",
+  token: "CLOUDFLARE_KV_TOKEN",
+  account: "CLOUDFLARE_ACCOUNT_ID",
+  tfVar: "TF_VAR_tonic_publish_keys",
+};
+const CONTENT_SOURCE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9._-]{1,100}$/;
+const tonicToken = (env) => `polyphony-tonic-publish-${env}`;
+
+/** The KV tokens the Tonic step mints, one per environment, each with an expiry (D-232). */
+export function tonicTokenSpecs() {
+  return Object.fromEntries(TONIC_ENVIRONMENTS.map((env) => [tonicToken(env), { env, permissions: [{ name: "Workers KV Storage Write", scope: "account" }], expiresInDays: EXPIRES_IN_DAYS }]));
+}
+
+/** What --rotate asks of the Tonic step for env: { key, token }. */
+function tonicRotation(rotate, env) {
+  const both = rotate.includes(`tonic-publish:${env}`);
+  return { key: both || rotate.includes(`tonic-publish-key:${env}`), token: both || rotate.includes(tonicToken(env)) };
+}
+
+/** The config and --rotate names the Tonic step refuses, before anything changes. */
+export function tonicConfigFindings(config = {}, rotate = []) {
+  const problems = [];
+  const cs = config?.content_source;
+  if (cs !== undefined && !(typeof cs === "string" && CONTENT_SOURCE.test(cs))) problems.push("content_source must be the content source's owner/name, as GitHub spells it");
+  for (const r of rotate) {
+    const m = /^(?:tonic-publish|tonic-publish-key):(.*)$/.exec(r) ?? /^polyphony-tonic-publish-(.*)$/.exec(r);
+    if (!m) continue;
+    if (!TONIC_ENVIRONMENTS.includes(m[1])) problems.push(`--rotate ${r} is refused: Tonic's publish keys and tokens exist for ${TONIC_ENVIRONMENTS.join(" and ")} only`);
+    else if (cs === undefined) problems.push(`--rotate ${r} needs content_source in the config (D-231)`);
+  }
+  return problems;
+}
+
+function nextKid(env, kid) {
+  const n = Number(new RegExp(`^tonic-${env}-(\\d+)$`).exec(kid ?? "")?.[1] ?? 0);
+  return `tonic-${env}-${n + 1}`;
+}
+
+/**
+ * One environment's key step (pure): { action: "keep" | "make" | "rotate" |
+ * "converge", kid? } or { refuse }. kid: the content source's kid when its
+ * kid and public set are both there, else null. copiesAgree: every copy of
+ * the public set holds exactly the content source's current key. A rotation
+ * that stopped part-way converges on the new pair instead of making another.
+ */
+export function planTonicKey({ env, hasSeed, kid, copiesAgree, rotate = false }) {
+  if (hasSeed !== (kid !== null)) {
+    const state = hasSeed ? "a private key but no kid or public set" : "a kid and public set but no private key";
+    if (rotate) return { action: "make", kid: nextKid(env, kid) };
+    return { refuse: `${env} is half-made (${state}); nothing was changed. If it has never published, remake it with --rotate tonic-publish-key:${env}` };
+  }
+  if (!hasSeed) return { action: "make", kid: nextKid(env, null) };
+  if (!copiesAgree) return { action: "converge" };
+  if (rotate) return { action: "rotate", kid: nextKid(env, kid) };
+  return { action: "keep" };
+}
+
+function newPublishKey(kid) {
+  const { privateKey } = generateKeyPairSync("ed25519");
+  const jwk = privateKey.export({ format: "jwk" });
+  return { seed: jwk.d, publicJwk: { kty: "OKP", crv: "Ed25519", kid, x: jwk.x } };
+}
+
+const setText = (keys) => JSON.stringify({ keys });
+function readSet(text) {
+  try {
+    const keys = JSON.parse(text ?? "")?.keys;
+    return Array.isArray(keys) ? keys : null;
+  } catch {
+    return null;
+  }
+}
+const sameSet = (text, keys) => {
+  const have = readSet(text);
+  return have !== null && JSON.stringify(have) === JSON.stringify(keys);
+};
+
+async function varOf(repo, env, name) {
+  if (repo.environmentExists && !(await repo.environmentExists(env))) return undefined;
+  return (await repo.variableNames(env)).includes(name) ? await repo.variableGet(env, name) : undefined;
+}
+
+/**
+ * The Tonic step (D-231, D-232): for staging and production, the publish
+ * key pair and KV token in the content source's environments, and the
+ * public set in every copy: the content source's own (with the previous key
+ * beside a new one, so --rotate-key can check what it re-signs), Polyphony's
+ * TF_VAR_tonic_publish_keys (the new key only), and for staging, the
+ * content source's production copy. Checks it can write both repos before
+ * the first write. Prints key ids only. Returns the number of changes.
+ * gh: Polyphony's adapter; source: the content source's (realGh); cf: Cloudflare's.
+ */
+export async function runTonicPublish({ gh, source, cf, log, inputs, rotate = [], makeKey = newPublishKey }) {
+  for (const [who, repo] of [["Polyphony", gh], ["the content source", source]]) {
+    if (!(await repo.canAdmin())) throw new Error(`Tonic publish: can't write ${who}'s environments (admin is needed); nothing was changed`);
+  }
+  const plans = {};
+  const problems = [];
+  for (const env of TONIC_ENVIRONMENTS) {
+    const exists = source.environmentExists ? await source.environmentExists(env) : true;
+    const hasSeed = exists && (await source.secretNames(env)).includes(TONIC.seed);
+    const hasToken = exists && (await source.secretNames(env)).includes(TONIC.token);
+    const kidVar = await varOf(source, env, TONIC.kid);
+    const setVar = await varOf(source, env, TONIC.set);
+    const kid = kidVar && setVar ? kidVar : null;
+    const current = kid ? readSet(setVar)?.find((k) => k.kid === kid) : undefined;
+    if (hasSeed && kid && !current) {
+      problems.push(`${env}: the content source's ${TONIC.set} doesn't hold ${kid}; nothing was changed; remake it with --rotate tonic-publish-key:${env}`);
+      continue;
+    }
+    let copiesAgree = true;
+    if (current) {
+      for (const pe of TONIC_ROOT_ENVIRONMENTS[env]) if (!sameSet(await varOf(gh, pe, TONIC.tfVar), [current])) copiesAgree = false;
+      if (env === "staging" && !sameSet(await varOf(source, "production", TONIC.stagingSet), [current])) copiesAgree = false;
+    }
+    const want = tonicRotation(rotate, env);
+    const p = planTonicKey({ env, hasSeed, kid, copiesAgree, rotate: want.key });
+    if (p.refuse) problems.push(p.refuse);
+    else plans[env] = { ...p, current, setVar, hasToken, rotateToken: want.token, hasAccount: (await varOf(source, env, TONIC.account)) !== undefined };
+  }
+  if (problems.length) throw new Error(`Tonic publish: ${problems.join("; ")}`);
+
+  await source.ensureEnvironment("staging", { reviewer: false });
+  await source.ensureEnvironment("production", { reviewer: true });
+  let changed = 0;
+  for (const env of TONIC_ENVIRONMENTS) {
+    const p = plans[env];
+    let key = p.current;
+    if (p.action === "make" || p.action === "rotate") {
+      const made = makeKey(p.kid);
+      // The seed first: if a later write fails, a re-run sees the copies disagree and converges.
+      await source.setSecret(env, TONIC.seed, made.seed);
+      changed++;
+      key = made.publicJwk;
+      const own = p.action === "rotate" && p.current ? [key, p.current] : [key];
+      const copies = [
+        [source, env, TONIC.kid, key.kid, "content source"],
+        [source, env, TONIC.set, setText(own), "content source"],
+      ];
+      changed += await writeCopies(env, key.kid, copies, [...tfCopies(gh, env, key), ...stagingCopy(source, env, key)]);
+      log(`${env}: Tonic publish key ${key.kid} ${p.action === "make" ? "made" : `made, replacing ${p.current?.kid}; now run --rotate-key in the content source's ${env} workflow, then deploy (D-232)`}; the private key went straight to the content source and is never shown`);
+    } else if (p.action === "converge") {
+      changed += await writeCopies(env, key.kid, [], [...tfCopies(gh, env, key), ...stagingCopy(source, env, key)]);
+      log(`${env}: Tonic publish key ${key.kid} kept; its public set's copies brought up to date`);
+    } else log(`${env}: Tonic publish key ${key.kid} kept`);
+    if (!p.hasAccount) {
+      await source.setVariable(env, TONIC.account, inputs.accountId);
+      changed++;
+    }
+    const name = tonicToken(env);
+    if (!p.hasToken || p.rotateToken) {
+      const spec = tonicTokenSpecs()[name];
+      const existing = await cf.findToken(name);
+      const value = existing ? await cf.rollToken(existing.id, { expiresInDays: spec.expiresInDays }) : (await cf.createToken({ name, permissions: spec.permissions, expiresInDays: spec.expiresInDays })).value;
+      await source.setSecret(env, TONIC.token, value);
+      changed++;
+      log(`${env}: KV token ${name} ${existing ? "rolled" : "made"} (expires in ${spec.expiresInDays} days) and written to the content source`);
+    } else log(`${env}: KV token ${name} kept`);
+  }
+  return changed;
+}
+
+function tfCopies(gh, env, key) {
+  return TONIC_ROOT_ENVIRONMENTS[env].map((pe) => [gh, pe, TONIC.tfVar, setText([key]), "Polyphony"]);
+}
+
+function stagingCopy(source, env, key) {
+  return env === "staging" ? [[source, "production", TONIC.stagingSet, setText([key]), "content source"]] : [];
+}
+
+/** Writes each copy in order; on a failure, names every copy still stale. */
+async function writeCopies(env, kid, first, rest) {
+  const all = [...first, ...rest];
+  let n = 0;
+  for (let i = 0; i < all.length; i++) {
+    const [repo, e, name, value] = all[i];
+    try {
+      await repo.setVariable(e, name, value);
+      n++;
+    } catch {
+      const stale = all.slice(i).map(([, se, sn, , who]) => `${who} ${se} ${sn}`).join(", ");
+      throw new Error(`Tonic publish: ${env}: ${kid}'s copies are stale: ${stale}; run the same --rotate again to converge (the new key is kept)`);
+    }
+  }
+  return n;
+}
+
 /** The names a minimal build environment keeps: no token, no GitHub or bootstrap name, no target override. */
 export function buildEnv(env) {
   const out = {};
@@ -281,14 +588,24 @@ export function makeDeriver({ repo = REPO, env = process.env, run = spawnSync } 
  * Stephen typed; inputs:
  * { accountId, zoneId, endpoint, owner, agent, config: { variables: { env: {..} | repo: {..} }, secrets: { env: {..} } } }.
  */
-export async function runBootstrap({ gh, cf, state, show, derive, confirm, randomPepper, log = console.log, inputs, rotate = [] }) {
+export async function runBootstrap({ gh, cf, state, show, derive, confirm, randomPepper, source, log = console.log, inputs, rotate = [] }) {
   let changed = 0;
   // The Subject pepper's config rules, before anything changes (INFRA-0006).
   const sc = subjectConfigFindings(inputs.config, rotate);
   if (sc.problems.length) throw new Error(`config: ${sc.problems.join("; ")}`);
+  // Tonic's content source and --rotate names (TON-0003), before anything changes.
+  const tc = tonicConfigFindings(inputs.config, rotate);
+  if (tc.length) throw new Error(`config: ${tc.join("; ")}`);
   for (const n of sc.notes) log(n);
+  // Every token's permission groups, read-only, before any write.
+  const missingGroups = missingPermissionGroups(await cf.permissionGroups());
+  if (missingGroups.length) throw new Error(`Cloudflare doesn't offer these permission groups to this account, so their tokens can't be made; nothing was changed: ${missingGroups.join(", ")}`);
+  const mailHost = await stagingMailHost(gh, inputs);
   const driftState = await gh.workflowState("drift.yml");
   if (driftState !== "active") throw new Error(`drift.yml is ${driftState}; enable it first (D-172: a disabled drift check can't report itself)`);
+  // Staging's mail (INFRA-0007), before any GitHub write: its apex check refuses first.
+  const mail = await runStagingMail({ gh, cf, log, host: mailHost, rotate });
+  changed += mail.changed;
   // Plan, derive and compare every environment's pepper before any write.
   const peppers = await prepareSubjectPeppers({ gh, derive, confirm, inputs, rotate, ...(randomPepper ? { randomPepper } : {}) });
 
@@ -318,8 +635,12 @@ export async function runBootstrap({ gh, cf, state, show, derive, confirm, rando
   const raw = JSON.parse(readFileSync(join(REPO, "development/scripts/repo-settings/settings.json"), "utf8"));
   await gh.applySettings(resolveSettings(raw, { owner: inputs.owner, agent }));
 
+  // Names as GitHub keeps them (capitals), so TF_VAR_zone_id is found as TF_VAR_ZONE_ID.
   const have = {};
-  for (const env of ENVIRONMENTS) have[env] = new Set(await gh.secretNames(env));
+  for (const env of ENVIRONMENTS) {
+    const names = new Set((await gh.secretNames(env)).map(githubName));
+    have[env] = { has: (n) => names.has(githubName(n)), add: (n) => names.add(githubName(n)), drop: (n) => names.delete(githubName(n)) };
+  }
   const put = async (env, name, value) => {
     if (value === undefined || value === null || value === "") return;
     if (have[env].has(name) && !rotate.includes(name)) return;
@@ -338,10 +659,16 @@ export async function runBootstrap({ gh, cf, state, show, derive, confirm, rando
   } else log("state: every credential and passphrase is already in GitHub; kept");
 
   // API tokens: minted once; an existing token whose secret is missing is rolled.
+  // An existing token minted under an older spec gets the spec's permissions
+  // first, its value kept (OPS-0004: production's gains Notifications Write).
   for (const [name, t] of Object.entries(tokenSpecs())) {
-    if (have[t.env].has(t.secret) && !rotate.includes(name)) continue;
     const existing = await cf.findToken(name);
-    const value = existing ? await cf.rollToken(existing.id) : (await cf.createToken({ name, permissions: t.permissions, expiresInDays: t.expiresInDays })).value;
+    if (existing && (await cf.ensureTokenPermissions(existing.id, t.permissions))) {
+      log(`API token ${name}: permissions brought in line with its spec; its value is kept`);
+      changed++;
+    }
+    if (have[t.env].has(t.secret) && !rotate.includes(name)) continue;
+    const value = existing ? await cf.rollToken(existing.id, { expiresInDays: t.expiresInDays }) : (await cf.createToken({ name, permissions: t.permissions, expiresInDays: t.expiresInDays })).value;
     await gh.setSecret(t.env, t.secret, value);
     have[t.env].add(t.secret);
     changed++;
@@ -356,18 +683,40 @@ export async function runBootstrap({ gh, cf, state, show, derive, confirm, rando
     // The Owner email has one writer: the Subject pepper step, below.
     for (const [n, v] of Object.entries(inputs.config?.secrets?.[env] ?? {})) if (n !== OWNER_EMAIL) await put(env, n, v);
   }
+  // A retired secret goes once its replacement is in that environment
+  // (OPS-0004: TF_VAR_access_alert_emails became TF_VAR_alert_emails), so
+  // the drift check's "no extra names" holds and the old name can't come back.
+  for (const env of ENVIRONMENTS) {
+    for (const [old, replacement] of Object.entries(RETIRED)) {
+      if (!have[env].has(old) || !have[env].has(replacement)) continue;
+      await gh.deleteSecret(env, old);
+      have[env].drop(old);
+      log(`${env}: removed the retired secret ${old} (${replacement} replaces it)`);
+      changed++;
+    }
+  }
   const vars = inputs.config?.variables ?? {};
   for (const env of [...ENVIRONMENTS, "repo"]) {
-    const existing = new Set(await gh.variableNames(env === "repo" ? null : env));
+    const existing = new Set((await gh.variableNames(env === "repo" ? null : env)).map(githubName));
     for (const [n, v] of Object.entries(vars[env] ?? {})) {
-      if (n === OWNER_SUBJECT || existing.has(n) || v === undefined || v === "") continue;
+      if (githubName(n) === OWNER_SUBJECT || existing.has(githubName(n)) || v === undefined || v === "") continue;
       await gh.setVariable(env === "repo" ? null : env, n, v);
       changed++;
     }
   }
 
+  // The host staging's mail was set up for, now that staging exists (INFRA-0007).
+  if (mail.record !== undefined) {
+    await gh.setVariable("staging", STAGING_MAIL_HOST, mail.record);
+    changed++;
+  }
+
   // Each deployed environment's Subject pepper, Owner email and Owner SubjectId (D-206).
   changed += await writeSubjectPeppers({ gh, prepared: peppers, log });
+
+  // Tonic's publish key pairs and KV tokens, into the content source (D-231).
+  if (inputs.config?.content_source) changed += await runTonicPublish({ gh, source, cf, log, inputs: { accountId: inputs.accountId }, rotate });
+  else log("content source: not in the config; Tonic's publish keys and KV tokens were not made (D-231)");
 
   // Production's Owner TOTP secret and backup codes: random, shown once (D-170).
   if (!have.production.has("POLYPHONY_OWNER_TOTP_SECRET") || rotate.includes("owner-totp")) {
@@ -397,7 +746,7 @@ const MAX_PAGES = 100;
  * The real GitHub adapter, through `gh` (Stephen's admin login). run(args,
  * input) -> { status, out } is ghCli; the tests pass a fake.
  */
-export function realGh({ repo, agent, agentToken, run = ghCli }) {
+export function realGh({ repo, agent, agentToken, owner, run = ghCli }) {
   const ghJson = (args) => {
     const r = run(args);
     if (r.status !== 0) throw new Error(`gh ${args.slice(0, 3).join(" ")} failed`);
@@ -477,6 +826,10 @@ export function realGh({ repo, agent, agentToken, run = ghCli }) {
       const r = run(["secret", "set", name, "--repo", repo, "--env", env], value);
       if (r.status !== 0) throw new Error(`gh secret set ${name} --env ${env} failed`);
     },
+    deleteSecret: async (env, name) => {
+      const r = run(["secret", "delete", name, "--repo", repo, "--env", env]);
+      if (r.status !== 0) throw new Error(`gh secret delete ${name} --env ${env} failed`);
+    },
     variableNames: async (env) => ghJson(["variable", "list", "--repo", repo, ...(env ? ["--env", env] : []), "--json", "name"]).map((v) => v.name),
     variableGet: async (env, name) => {
       const r = run(["variable", "get", name, "--repo", repo, "--env", env]);
@@ -486,6 +839,22 @@ export function realGh({ repo, agent, agentToken, run = ghCli }) {
     setVariable: async (env, name, value) => {
       const r = run(["variable", "set", name, "--repo", repo, ...(env ? ["--env", env] : []), "--body", value]);
       if (r.status !== 0) throw new Error(`gh variable set ${name} failed`);
+    },
+    // TON-0003: whether this login can write the repo's environments, and
+    // an environment made main-only, with the owner as its one required
+    // reviewer and prevent self-review on when asked (the content source's).
+    canAdmin: async () => ghJson(["api", `repos/${repo}`])?.permissions?.admin === true,
+    ensureEnvironment: async (env, { reviewer }) => {
+      const id = reviewer ? ghJson(["api", `users/${owner}`])?.id : undefined;
+      if (reviewer && !Number.isInteger(id)) throw new Error("couldn't read the owner's GitHub id");
+      const body = { reviewers: reviewer ? [{ type: "User", id }] : [], prevent_self_review: reviewer, deployment_branch_policy: { protected_branches: false, custom_branch_policies: true } };
+      const put = run(["api", "--method", "PUT", `repos/${repo}/environments/${env}`, "--input", "-"], JSON.stringify(body));
+      if (put.status !== 0) throw new Error(`gh api PUT environments/${env} failed`);
+      const policies = ghJson(["api", `repos/${repo}/environments/${env}/deployment-branch-policies`])?.branch_policies ?? [];
+      if (!policies.some((p) => p.name === "main")) {
+        const r = run(["api", "--method", "POST", `repos/${repo}/environments/${env}/deployment-branch-policies`, "--input", "-"], JSON.stringify({ name: "main", type: "branch" }));
+        if (r.status !== 0) throw new Error(`gh api POST deployment-branch-policies for ${env} failed`);
+      }
     },
   };
 }
@@ -511,7 +880,10 @@ export function tokenPolicies(permissions, groups, { accountId, zoneId }) {
   })).filter((p) => p.permission_groups.length);
 }
 
-function realCf({ token, accountId, zoneId }) {
+const expiresOn = (days) => new Date(Date.now() + days * 86400000).toISOString().replace(/\.\d{3}Z$/, "Z");
+
+/** Cloudflare's API, as the bootstrap uses it; `fetch` is injectable for tests. */
+export function realCf({ token, accountId, zoneId, fetch = globalThis.fetch }) {
   const call = async (method, path, body) => {
     const res = await fetch(`https://api.cloudflare.com/client/v4${path}`, { method, headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
     const json = await res.json().catch(() => ({}));
@@ -521,31 +893,76 @@ function realCf({ token, accountId, zoneId }) {
   };
   let groups;
   const permissionGroups = async () => (groups ??= await call("GET", "/user/tokens/permission_groups"));
+  // One lookup for minting and for bringing a token in line: by name and scope (tokenPolicies).
+  const policiesFor = async (permissions) => tokenPolicies(permissions, await permissionGroups(), { accountId, zoneId });
+  // INFRA-0007: the zone's mail calls, with another token (the one-off one).
+  const withToken = (value) => {
+    const other = realCf({ token: value, accountId, zoneId, fetch });
+    return other.mail;
+  };
+  const z = `/zones/${zoneId}/email`;
+  const mail = {
+    emailRoutingEnabled: async () => (await call("GET", `${z}/routing`))?.enabled === true,
+    // Ready when Cloudflare lists the subdomain's records and none is missing.
+    routingDnsReady: async (name) => {
+      const r = await call("GET", `${z}/routing/dns?subdomain=${encodeURIComponent(name)}`);
+      return r !== null && typeof r === "object" && !Array.isArray(r) && Array.isArray(r.errors) && r.errors.length === 0 && Array.isArray(r.record) && r.record.length > 0;
+    },
+    enableRoutingDns: async (name) => call("POST", `${z}/routing/dns`, { name }),
+    sendingSubdomains: async () => {
+      const r = await call("GET", `${z}/sending/subdomains`);
+      return Array.isArray(r) ? r : [];
+    },
+    addSendingSubdomain: async (name) => call("POST", `${z}/sending/subdomains`, { name }),
+  };
   return {
+    mail,
+    withToken,
+    deleteToken: async (id) => call("DELETE", `/user/tokens/${id}`),
     permissionGroups,
     getBucket: async (name) => call("GET", `/accounts/${accountId}/r2/buckets/${name}`),
     createBucket: async (name) => call("POST", `/accounts/${accountId}/r2/buckets`, { name }),
     findToken: async (name) => ((await call("GET", "/user/tokens?per_page=50")) ?? []).find((t) => t.name === name) ?? null,
     createToken: async ({ name, permissions, policies, expiresInDays = EXPIRES_IN_DAYS }) => {
-      let pol = policies;
-      if (!pol) pol = tokenPolicies(permissions, await permissionGroups(), { accountId, zoneId });
-      const expires_on = new Date(Date.now() + expiresInDays * 86400000).toISOString().replace(/\.\d{3}Z$/, "Z");
-      return call("POST", "/user/tokens", { name, policies: pol, expires_on });
+      const pol = policies ?? (await policiesFor(permissions));
+      return call("POST", "/user/tokens", { name, policies: pol, expires_on: expiresOn(expiresInDays) });
     },
-    rollToken: async (id) => call("PUT", `/user/tokens/${id}/value`, {}),
+    // OPS-0004: brings an existing token's policies in line with its spec
+    // (name, status, conditions and expiry kept; the value never changes).
+    // true when it changed them.
+    ensureTokenPermissions: async (id, permissions) => {
+      const t = await call("GET", `/user/tokens/${id}`);
+      if (!t) throw new Error("Cloudflare API GET /user/tokens/<id> found no token to check");
+      const want = await policiesFor(permissions);
+      if (samePolicies(t.policies ?? [], want)) return false;
+      const { name, status, condition, not_before, expires_on } = t;
+      await call("PUT", `/user/tokens/${id}`, { name, policies: want, status, ...(condition ? { condition } : {}), ...(not_before ? { not_before } : {}), ...(expires_on ? { expires_on } : {}) });
+      return true;
+    },
+    // Rolling the value alone keeps the old expires_on, so the token is first
+    // updated (same name, policies and conditions) with a fresh expiry.
+    rollToken: async (id, { expiresInDays = EXPIRES_IN_DAYS } = {}) => {
+      const t = await call("GET", `/user/tokens/${id}`);
+      if (!t) throw new Error("Cloudflare API GET /user/tokens/<id> found no token to roll");
+      const { name, policies, status, condition, not_before } = t;
+      await call("PUT", `/user/tokens/${id}`, { name, policies, status, ...(condition ? { condition } : {}), ...(not_before ? { not_before } : {}), expires_on: expiresOn(expiresInDays) });
+      return call("PUT", `/user/tokens/${id}/value`, {});
+    },
   };
 }
 
 function dryRun() {
   const lines = [
     "check drift.yml is enabled (D-172)",
+    `with POLYPHONY_STAGING_HOST known: once, through a one-off token (${emailSetupTokenSpec().permissions.map((p) => p.name).join(", ")}; deleted in the same run), enable Email Routing DNS and the Email Sending subdomain on staging's host, refusing if Email Routing is off on the apex (FU-135); record the host as staging's ${STAGING_MAIL_HOST} (INFRA-0007)`,
     "check the agent account: invite it with write, accept with the agent token, and confirm it is no reviewer and its token can't read secrets, write deployments or administer the repo",
     "apply development/scripts/repo-settings/settings.json (prevent self-review on only once the agent checks pass)",
     ...plannedSteps(),
-    ...Object.entries(tokenSpecs()).map(([n, t]) => `ensure API token ${n} (${t.permissions.length} permissions, ${t.expiresInDays} days) as ${t.env}/${t.secret}`),
-    "write each environment's secrets and variables (names in settings.json); keep any already there",
+    ...Object.entries(tokenSpecs()).map(([n, t]) => `ensure API token ${n} (${t.permissions.length} permissions, ${t.expiresInDays} days) as ${t.env}/${t.secret}; an existing one's permissions are brought in line, its value kept`),
+    "write each environment's secrets and variables (names in settings.json); keep any already there; remove a retired secret once its replacement is there (TF_VAR_access_alert_emails, OPS-0004)",
     "make staging's and production's Subject pepper once each (32 random bytes; never shown), store the Owner email in its normalised form, and set POLYPHONY_OWNER_SUBJECT_ID from them with cargo's subject-id (D-206, D-207); keep both on a re-run",
     "generate production TOTP secret and backup codes once; show them once",
+    "with content_source in the config: make staging's and production's Tonic publish key pair and KV token once each (never shown), write them into the content source's environments, and the public key sets into TF_VAR_tonic_publish_keys and the content source; key ids only are printed (D-231)",
     "show staging's read-only state credential and passphrase once (FU-151)",
   ];
   for (const l of lines) console.log(l);
@@ -568,7 +985,9 @@ async function main(argv) {
   const config = configFile ? JSON.parse(readFileSync(configFile, "utf8")) : { variables: {}, secrets: {} };
   const endpoint = `https://${e.BOOTSTRAP_ACCOUNT_ID}.r2.cloudflarestorage.com`;
   const cf = realCf({ token: e.BOOTSTRAP_CF_TOKEN, accountId: e.BOOTSTRAP_ACCOUNT_ID, zoneId: e.BOOTSTRAP_ZONE_ID });
-  const gh = realGh({ repo: e.GITHUB_REPOSITORY, agent: e.POLYPHONY_AGENT_LOGIN, agentToken: e.BOOTSTRAP_AGENT_TOKEN });
+  const gh = realGh({ repo: e.GITHUB_REPOSITORY, agent: e.POLYPHONY_AGENT_LOGIN, agentToken: e.BOOTSTRAP_AGENT_TOKEN, owner: e.POLYPHONY_REPO_OWNER });
+  // The content source is named only in the local config (D-231).
+  const source = config.content_source ? realGh({ repo: config.content_source, owner: e.POLYPHONY_REPO_OWNER }) : null;
   const state = () => stateBootstrap({ api: cf, s3: r2Client({ endpoint }), accountId: e.BOOTSTRAP_ACCOUNT_ID, log: console.log });
   const show = (text) => console.log(`\n----- shown once -----\n${text}\n----------------------\n`);
   const confirm = async (prompt) => {
@@ -579,7 +998,7 @@ async function main(argv) {
       rl.close();
     }
   };
-  await runBootstrap({ gh, cf, state, show, derive: makeDeriver(), confirm, inputs: { accountId: e.BOOTSTRAP_ACCOUNT_ID, zoneId: e.BOOTSTRAP_ZONE_ID, endpoint, owner: e.POLYPHONY_REPO_OWNER, agent: e.POLYPHONY_AGENT_LOGIN ?? "", config }, rotate });
+  await runBootstrap({ gh, cf, state, show, derive: makeDeriver(), confirm, source, inputs: { accountId: e.BOOTSTRAP_ACCOUNT_ID, zoneId: e.BOOTSTRAP_ZONE_ID, endpoint, owner: e.POLYPHONY_REPO_OWNER, agent: e.POLYPHONY_AGENT_LOGIN ?? "", config }, rotate });
   return 0;
 }
 

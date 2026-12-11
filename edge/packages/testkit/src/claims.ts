@@ -46,6 +46,9 @@ export const OTHER_TEST_KEY: TestKey = {
 export const TEST_KEYS: readonly TestKey[] = [TEST_KEY, OTHER_TEST_KEY];
 
 export const TEST_ISSUER = "https://cadence.example.test/mcp";
+
+/** The test Fermata issuer on TEST_ISSUER's origin: what Cadence's metadata names as its authorization server in tests (CAD-0003). */
+export const TEST_AUTHORIZATION_SERVER = "https://cadence.example.test/oauth";
 export const TEST_SUBJECT = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 export const TEST_NOW = 1_765_000_000;
 

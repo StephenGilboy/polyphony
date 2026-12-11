@@ -1,0 +1,12 @@
+// The Workers pool's runtime settings for TON-0003's tests: two local KV
+// namespaces standing in for polyphony-tonic-staging and
+// polyphony-tonic-production (the tests' fake KV API maps the titles to
+// them). Synthetic ids; nothing is deployed from here.
+{
+  "name": "tonic-publish-test",
+  "compatibility_date": "2026-12-01",
+  "kv_namespaces": [
+    { "binding": "STAGING", "id": "00000000000040008000000000030001" },
+    { "binding": "PRODUCTION", "id": "00000000000040008000000000030002" }
+  ]
+}
