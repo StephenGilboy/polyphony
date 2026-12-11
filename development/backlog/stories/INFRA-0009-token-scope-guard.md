@@ -16,6 +16,8 @@ paths:
   - .github/workflows/drift.yml
   - development/runbooks/bootstrap.md
   - development/runbooks/deploy.md
+  - development/scripts/infra/lib/state-bootstrap.mjs
+  - development/scripts/tests/infra/**
   - development/backlog/followups.md
   - development/backlog/pr-notes/INFRA-0009.md
   - requirements/decisions.md
@@ -32,6 +34,10 @@ security:
 tasks:
   - "missingPermissionGroups checks name and scope against /user/tokens/permission_groups (id plus scopes), sharing the lookup from #71."
   - After createToken and ensureTokenPermissions, read the token back and assert each group's scopes include its policy's resource scope.
+  - "The R2 state tokens (development/scripts/infra/lib/state-bootstrap.mjs) resolve groups by name only, outside the pre-check, after other writes: give them the same matcher and pre-check (from the #71 review)."
+  - tokenPolicies refuses a permission whose scope is neither account nor zone, instead of dropping it.
+  - permissionGroups reads every page Cloudflare returns (or the plan shows the endpoint is unpaginated), and the matcher skips groups Cloudflare marks not selectable.
+  - Record in the bootstrap runbook the Dec 11 hand repair of polyphony-deploy-staging and polyphony-drift-readonly, and how to check a token's groups by id and scope.
   - The drift workflow checks the four bootstrap tokens' groups the same way; the plan decides which credential may read token policies (a read-only token cannot read other tokens without API Tokens Read).
 ---
 
