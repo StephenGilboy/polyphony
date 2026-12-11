@@ -31,6 +31,10 @@ const EXPIRES_IN_DAYS = 90;
 export const FIND_RUN_MS = 2 * 60 * 1000;
 export const RUN_TIMEOUT_MS = 45 * 60 * 1000;
 const POLL_MS = 10 * 1000;
+// GitHub stamps created_at to the second, and two clocks never agree exactly.
+const CLOCK_SLACK_MS = 10 * 1000;
+// Every status a run has before it completes.
+export const ACTIVE_STATUSES = Object.freeze(["queued", "in_progress", "pending", "requested", "waiting"]);
 const FINISHED = /^(rewritten|done)\b/;
 export const ALREADY_PROMOTED = "refused, already promoted";
 
@@ -74,6 +78,18 @@ export async function stagingFencing({ s3, creds }) {
 }
 
 /**
+ * The run a dispatch made: not listed before it, created at or after it
+ * (less the clock slack), the earliest such. Never an older run that only
+ * shows up in a later listing: an --abort that took an old forward run's
+ * "rewritten" would delete NEXT while the state is under it.
+ */
+export function dispatchedRun(runs, before, dispatchedAt) {
+  const ours = runs.filter((r) => !before.has(r.id) && Date.parse(r.createdAt) >= dispatchedAt - CLOCK_SLACK_MS);
+  ours.sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+  return ours[0] ?? null;
+}
+
+/**
  * Sets the mode, dispatches the workflow and waits for its run:
  * { found, conclusion, outcome, url }. A run not found within FIND_RUN_MS,
  * or not finished within RUN_TIMEOUT_MS, is reported as such.
@@ -81,11 +97,11 @@ export async function stagingFencing({ s3, creds }) {
 export async function runJob({ gh, mode, now, sleep, log }) {
   await gh.setVariable("staging", MODE, mode);
   const before = new Set((await gh.recentRuns(WORKFLOW)).map((r) => r.id));
-  await gh.dispatch(WORKFLOW);
   const start = now();
+  await gh.dispatch(WORKFLOW);
   let run = null;
   while (run === null) {
-    run = (await gh.recentRuns(WORKFLOW)).find((r) => !before.has(r.id)) ?? null;
+    run = dispatchedRun(await gh.recentRuns(WORKFLOW), before, start);
     if (run !== null) break;
     if (now() - start > FIND_RUN_MS) return { found: false, conclusion: null, outcome: null, url: null };
     await sleep(POLL_MS);
@@ -210,7 +226,7 @@ export function rotationGh({ repo, run = ghCli }) {
   };
   const json = (path) => JSON.parse(api(path) || "null");
   const runs = (file, query) => json(`actions/workflows/${file}/runs?${query}&per_page=20`)?.workflow_runs ?? [];
-  const brief = (r) => ({ id: r.id, status: r.status, conclusion: r.conclusion ?? null, url: r.html_url });
+  const brief = (r) => ({ id: r.id, status: r.status, conclusion: r.conclusion ?? null, url: r.html_url, createdAt: r.created_at ?? null });
   return {
     secretUpdatedAt: async (env, name) => {
       const r = run(["api", `repos/${repo}/environments/${env}/secrets/${name}`]);
@@ -236,7 +252,7 @@ export function rotationGh({ repo, run = ghCli }) {
     },
     stagingRunsActive: async () => {
       const out = [];
-      for (const file of ["deploy.yml", WORKFLOW]) for (const status of ["queued", "in_progress"]) for (const r of runs(file, `status=${status}`)) out.push(`${file} ${status} ${r.html_url}`);
+      for (const file of ["deploy.yml", WORKFLOW]) for (const status of ACTIVE_STATUSES) for (const r of runs(file, `status=${status}`)) out.push(`${file} ${status} ${r.html_url}`);
       return out;
     },
   };
