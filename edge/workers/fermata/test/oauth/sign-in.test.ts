@@ -42,7 +42,7 @@ const random = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint
 async function setup(o: { ipMax?: number; pass?: (v: Verified) => boolean; over?: Record<string, unknown> } = {}) {
   const v = fakeVerify(o.pass);
   const limiter = fakeLimiter(o.ipMax ?? 100);
-  const f = fermataFor({ signIn: emailSignIn({ verify: v.verify, now: () => Math.floor(Date.now() / 1000), random }), over: { SIGN_IN_IP_LIMIT: limiter, ...(o.over ?? {}) } });
+  const f = fermataFor({ signIn: emailSignIn({ verify: v.verify, now: () => Math.floor(Date.now() / 1000), random }), over: { SIGN_IN_IP_LIMIT: limiter, ...o.over } });
   const clientId = await registered(f);
   const { challenge } = await pkce();
   const url = f.client.authorizeUrl({ clientId, redirectUri: TEST_REDIRECT_URI, challenge, scope: "echo:read" });
