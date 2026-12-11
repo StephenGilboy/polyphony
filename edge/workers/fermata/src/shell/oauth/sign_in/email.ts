@@ -68,8 +68,9 @@ export function emailSignIn(deps: EmailSignInDeps = { verify: siteverifyWith((r)
         turnstileSitekey: config.sitekey,
         ...(error === undefined ? {} : { error }),
       });
-      const page = (body: string, status: number, extra: Record<string, string> = {}) =>
-        answer(new Response(body, { status, headers: { ...pageHeaders(p.config.hsts, true), ...extra } }));
+      // The form's pages carry Turnstile's CSP (D-267); the "check your inbox" page has no form, so it keeps the plain one.
+      const page = (body: string, status: number, extra: Record<string, string> = {}, turnstile = true) =>
+        answer(new Response(body, { status, headers: { ...pageHeaders(p.config.hsts, turnstile), ...extra } }));
 
       if (request.method === "GET") return page(renderSignIn({ ...p.shell, form: form("") }), 200);
       if (request.method !== "POST") return answer(new Response(null, { status: 405, headers: { allow: "GET, POST", "cache-control": "no-store" } }));
@@ -94,7 +95,7 @@ export function emailSignIn(deps: EmailSignInDeps = { verify: siteverifyWith((r)
 
       // From here the answer is the same whatever happens: the same page, status and cookie.
       const browser = browserTokenOf(request.headers.get("cookie")) ?? deps.random();
-      const done = page(renderCheckInbox({ ...p.shell, linkLifetime: f.lifetimes.sign_in_link }), 200, { "set-cookie": browserCookie(browser, f.lifetimes.sign_in_link) });
+      const done = page(renderCheckInbox({ ...p.shell, linkLifetime: f.lifetimes.sign_in_link }), 200, { "set-cookie": browserCookie(browser, f.lifetimes.sign_in_link) }, false);
       const underIpLimit = (await limiter.limit({ key: await keyedHash(p.key, `ip-group:${ipGroup(ip)}`) })).success;
       if (!underIpLimit) {
         logFermata("sign_in_ip_limited");

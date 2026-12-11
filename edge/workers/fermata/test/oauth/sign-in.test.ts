@@ -5,7 +5,7 @@
 // check is stored and nothing is sent.
 import { TEST_REDIRECT_URI, pkce } from "@polyphony/testkit/fermata/client";
 import { describe, expect, it } from "vitest";
-import { TURNSTILE_CSP } from "../../src/domain/pages/headers.ts";
+import { CSP, TURNSTILE_CSP } from "../../src/domain/pages/headers.ts";
 import { BROWSER_COOKIE } from "../../src/domain/sign_in/links.ts";
 import { type EmailSignInDeps, emailSignIn } from "../../src/shell/oauth/sign_in/email.ts";
 import { SITEVERIFY_URL, siteverifyWith } from "../../src/shell/oauth/sign_in/siteverify.ts";
@@ -85,6 +85,8 @@ describe("given a Turnstile pass and an email (acceptance 2, up to the mail)", (
     const r = await send(s, "Visitor@Example.test");
     expect(r.status).toBe(200);
     expect(await r.text()).toContain("Check your inbox");
+    // D-267: the check-inbox page has no form, so it keeps the plain CSP.
+    expect(r.headers.get("content-security-policy")).toBe(CSP);
     expect(r.headers.get("set-cookie")).toMatch(new RegExp(`^${BROWSER_COOKIE}=[A-Za-z0-9_-]{43}; Max-Age=420; Secure; HttpOnly; SameSite=Lax; Path=/$`));
     const links = await rows("sign_in_links");
     expect(links).toHaveLength(1);
