@@ -8,6 +8,8 @@
 //   cli.mjs summary <root> <plan.json>         addresses and actions
 //   cli.mjs digest <production.json> <shared.json>   D-171 (TF_VAR_state_passphrase: production's)
 //   cli.mjs may-promote                         the promotion rule (GITHUB_TOKEN, GITHUB_REPOSITORY, GITHUB_SHA)
+//   cli.mjs notifications-readable              fails unless the job's token can list notification
+//                                               policies (OPS-0004; run through deploy_root <job> shared)
 //   cli.mjs drift-enabled                       fails unless drift.yml and live-nightly.yml are enabled (D-172, D-250)
 //   cli.mjs workers staging --result <file> --access <file> --storage <file>
 //                                               deploy Workers through the guard, with staging's
@@ -131,6 +133,18 @@ const commands = {
     }
     console.log(`production: ${process.env.GITHUB_SHA.slice(0, 12)} is the newest commit that passed staging-live`);
     return 0;
+  },
+  // OPS-0004: the shared root's alert policies need the job's token to reach
+  // notification policies (Write for production, Read for the plan). A token
+  // minted before OPS-0004 lacks it; say so before any plan or apply.
+  async "notifications-readable"() {
+    const api = cfApi({ token: process.env.CLOUDFLARE_API_TOKEN, accountId: process.env.TF_VAR_account_id });
+    if (await api.canReadNotificationPolicies()) {
+      console.log("notifications: the job's token can read notification policies");
+      return 0;
+    }
+    console.error("notifications: refused: the job's Cloudflare token can't read notification policies, which the shared root's alerts need (OPS-0004). Re-run the bootstrap, which brings the token's permissions in line with its spec; nothing was planned or applied.");
+    return 1;
   },
   async "drift-enabled"() {
     const api = gh();

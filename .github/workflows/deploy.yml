@@ -45,7 +45,7 @@ jobs:
           TF_STATE_R2_SECRET_ACCESS_KEY: ${{ secrets.TF_STATE_R2_SECRET_ACCESS_KEY }}
           TF_STATE_PASSPHRASE: ${{ secrets.TF_STATE_PASSPHRASE }}
           TF_VAR_access_owner_emails: ${{ secrets.TF_VAR_access_owner_emails }}
-          TF_VAR_access_alert_emails: ${{ secrets.TF_VAR_access_alert_emails }}
+          TF_VAR_alert_emails: ${{ secrets.TF_VAR_alert_emails }}
           POLYPHONY_OWNER_EMAIL: ${{ secrets.POLYPHONY_OWNER_EMAIL }}
           POLYPHONY_SUBJECT_PEPPER: ${{ secrets.POLYPHONY_SUBJECT_PEPPER }}
           POLYPHONY_ACCESS_OWNER_IDENTITY: ${{ secrets.POLYPHONY_ACCESS_OWNER_IDENTITY }}
@@ -127,6 +127,8 @@ jobs:
           SHARED_TF_STATE_R2_READONLY_ACCESS_KEY_ID: ${{ secrets.SHARED_TF_STATE_R2_READONLY_ACCESS_KEY_ID }}
           SHARED_TF_STATE_R2_READONLY_SECRET_ACCESS_KEY: ${{ secrets.SHARED_TF_STATE_R2_READONLY_SECRET_ACCESS_KEY }}
           SHARED_TF_STATE_PASSPHRASE: ${{ secrets.SHARED_TF_STATE_PASSPHRASE }}
+          TF_VAR_alert_emails: ${{ secrets.TF_VAR_alert_emails }}
+          TF_VAR_budget_alert_limit: ${{ secrets.TF_VAR_budget_alert_limit }}
           POLYPHONY_STAGING_HOST: ${{ vars.POLYPHONY_STAGING_HOST }}
           POLYPHONY_STAGING_ZONE: ${{ vars.POLYPHONY_STAGING_ZONE }}
           POLYPHONY_PRODUCTION_HOST: ${{ vars.POLYPHONY_PRODUCTION_HOST }}
@@ -167,6 +169,8 @@ jobs:
           SHARED_TF_STATE_R2_ACCESS_KEY_ID: ${{ secrets.SHARED_TF_STATE_R2_ACCESS_KEY_ID }}
           SHARED_TF_STATE_R2_SECRET_ACCESS_KEY: ${{ secrets.SHARED_TF_STATE_R2_SECRET_ACCESS_KEY }}
           SHARED_TF_STATE_PASSPHRASE: ${{ secrets.SHARED_TF_STATE_PASSPHRASE }}
+          TF_VAR_alert_emails: ${{ secrets.TF_VAR_alert_emails }}
+          TF_VAR_budget_alert_limit: ${{ secrets.TF_VAR_budget_alert_limit }}
           POLYPHONY_OWNER_TOTP_SECRET: ${{ secrets.POLYPHONY_OWNER_TOTP_SECRET }}
           POLYPHONY_OWNER_BACKUP_CODES: ${{ secrets.POLYPHONY_OWNER_BACKUP_CODES }}
           POLYPHONY_OWNER_EMAIL: ${{ secrets.POLYPHONY_OWNER_EMAIL }}

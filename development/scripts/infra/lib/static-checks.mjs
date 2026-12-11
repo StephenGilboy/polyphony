@@ -117,7 +117,7 @@ function moduleCalls(text) {
 
 const moduleName = (source) => source.replace(/\/+$/, "").split("/").pop();
 
-/** Only staging calls `access`; production calls nothing staging doesn't. */
+/** Only staging calls `access`; only shared calls `observability`; production calls nothing staging doesn't. */
 export function checkModuleCalls(files) {
   const out = [];
   const byRoot = {};
@@ -134,6 +134,10 @@ export function checkModuleCalls(files) {
       // Staging's mail capture store (D-280): never production's or shared's.
       if ((c.label === "mail_capture" || moduleName(c.source) === "mail-capture") && place.root !== "staging") {
         out.push(finding("mail-capture-staging-only", `${f.path}:${c.line}`, "only the staging root may call the mail-capture module (D-280)"));
+      }
+      // The account-wide alerts (OPS-0004, D-305): applied once, by the shared root.
+      if ((c.label === "observability" || moduleName(c.source) === "observability") && place.root !== "shared") {
+        out.push(finding("observability-shared-only", `${f.path}:${c.line}`, "only the shared root may call the observability module: its alerts are account-wide (D-305)"));
       }
     }
   }

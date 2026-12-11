@@ -36,3 +36,22 @@ test("security: given an API error, the error carries the status and a path with
     return true;
   });
 });
+
+// OPS-0004: the production jobs' pre-flight, before any plan or apply.
+test("given the job's token, canReadNotificationPolicies answers true on 200 and false when Cloudflare refuses it (401, 403)", async () => {
+  const seen = [];
+  const api = (status) => cfApi({ token: TOKEN, accountId: ACCOUNT, fetchImpl: async (url) => (seen.push(url), answer(status, { result: [] })) });
+  assert.equal(await api(200).canReadNotificationPolicies(), true);
+  assert.match(seen[0], new RegExp(`/accounts/${ACCOUNT}/alerting/v3/policies$`));
+  assert.equal(await api(403).canReadNotificationPolicies(), false);
+  assert.equal(await api(401).canReadNotificationPolicies(), false);
+});
+
+test("security: given another API error, canReadNotificationPolicies throws with the status and the account redacted, never the token", async () => {
+  const api = cfApi({ token: TOKEN, accountId: ACCOUNT, fetchImpl: async () => answer(500, {}) });
+  await assert.rejects(api.canReadNotificationPolicies(), (e) => {
+    assert.match(e.message, /GET \/accounts\/<account>\/alerting\/v3\/policies answered 500/);
+    assert.ok(!e.message.includes(TOKEN) && !e.message.includes(ACCOUNT));
+    return true;
+  });
+});

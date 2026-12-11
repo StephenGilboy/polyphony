@@ -20,6 +20,7 @@ import { bootstrap as stateBootstrap, plannedSteps } from "../../infra/lib/state
 import { r2Client } from "./s3.mjs";
 import { randomBackupCodes, randomTotpSecret } from "../../deploy/lib/generated.mjs";
 import { applySettings, githubName, resolveSettings } from "../../repo-settings/diff.mjs";
+import { RETIRED } from "../../deploy/lib/config.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(HERE, "../../../..");
@@ -33,7 +34,33 @@ const STAGING_DEPLOY = [
   ...["Workers Routes Write", "DNS Write", "Email Routing Rules Write", "Zone Read", "Zone Settings Read", "Zone Transform Rules Read", "Sanitize Read", "Dynamic URL Redirects Read", "Origin Read", "Page Rules Read"].map((name) => ({ name, scope: "zone" })),
 ];
 const readForm = (perms) => [...new Map(perms.map((p) => [p.name.replace(/ Write$/, " Read"), { ...p, name: p.name.replace(/ Write$/, " Read") }])).values()];
-const PRODUCTION_DEPLOY = STAGING_DEPLOY.filter((p) => !/^(Access|Notifications)/.test(p.name));
+// Production keeps Notifications Write (OPS-0004): the shared root's
+// account-wide alerts are applied by production's job.
+const PRODUCTION_DEPLOY = STAGING_DEPLOY.filter((p) => !/^Access/.test(p.name));
+
+/**
+ * Whether two token policy lists grant the same thing: per effect and
+ * resources, the same permission group ids, in any order (OPS-0004).
+ */
+export function samePolicies(a, b) {
+  const key = (list) =>
+    list
+      .map((p) => JSON.stringify([p.effect, Object.entries(p.resources ?? {}).sort(), (p.permission_groups ?? []).map((g) => g.id).sort()]))
+      .sort()
+      .join("\n");
+  return key(a) === key(b);
+}
+
+/**
+ * The permission groups any token the bootstrap may make names that the
+ * account's list doesn't offer, sorted (OPS-0004 review, FU-560): checked
+ * once, read-only, before the first write, so a run never stops partway.
+ */
+export function missingPermissionGroups(groups) {
+  const offered = new Set((groups ?? []).map((g) => g?.name));
+  const specs = [...Object.values(tokenSpecs()), ...Object.values(tonicTokenSpecs()), emailSetupTokenSpec()];
+  return [...new Set(specs.flatMap((s) => s.permissions.map((p) => p.name)))].filter((n) => !offered.has(n)).sort();
+}
 
 /** The four API tokens the bootstrap mints, each with an expiry, and where each goes. */
 export function tokenSpecs() {
@@ -570,6 +597,9 @@ export async function runBootstrap({ gh, cf, state, show, derive, confirm, rando
   const tc = tonicConfigFindings(inputs.config, rotate);
   if (tc.length) throw new Error(`config: ${tc.join("; ")}`);
   for (const n of sc.notes) log(n);
+  // Every token's permission groups, read-only, before any write.
+  const missingGroups = missingPermissionGroups(await cf.permissionGroups());
+  if (missingGroups.length) throw new Error(`Cloudflare doesn't offer these permission groups to this account, so their tokens can't be made; nothing was changed: ${missingGroups.join(", ")}`);
   const mailHost = await stagingMailHost(gh, inputs);
   const driftState = await gh.workflowState("drift.yml");
   if (driftState !== "active") throw new Error(`drift.yml is ${driftState}; enable it first (D-172: a disabled drift check can't report itself)`);
@@ -609,7 +639,7 @@ export async function runBootstrap({ gh, cf, state, show, derive, confirm, rando
   const have = {};
   for (const env of ENVIRONMENTS) {
     const names = new Set((await gh.secretNames(env)).map(githubName));
-    have[env] = { has: (n) => names.has(githubName(n)), add: (n) => names.add(githubName(n)) };
+    have[env] = { has: (n) => names.has(githubName(n)), add: (n) => names.add(githubName(n)), drop: (n) => names.delete(githubName(n)) };
   }
   const put = async (env, name, value) => {
     if (value === undefined || value === null || value === "") return;
@@ -629,9 +659,15 @@ export async function runBootstrap({ gh, cf, state, show, derive, confirm, rando
   } else log("state: every credential and passphrase is already in GitHub; kept");
 
   // API tokens: minted once; an existing token whose secret is missing is rolled.
+  // An existing token minted under an older spec gets the spec's permissions
+  // first, its value kept (OPS-0004: production's gains Notifications Write).
   for (const [name, t] of Object.entries(tokenSpecs())) {
-    if (have[t.env].has(t.secret) && !rotate.includes(name)) continue;
     const existing = await cf.findToken(name);
+    if (existing && (await cf.ensureTokenPermissions(existing.id, t.permissions))) {
+      log(`API token ${name}: permissions brought in line with its spec; its value is kept`);
+      changed++;
+    }
+    if (have[t.env].has(t.secret) && !rotate.includes(name)) continue;
     const value = existing ? await cf.rollToken(existing.id, { expiresInDays: t.expiresInDays }) : (await cf.createToken({ name, permissions: t.permissions, expiresInDays: t.expiresInDays })).value;
     await gh.setSecret(t.env, t.secret, value);
     have[t.env].add(t.secret);
@@ -646,6 +682,18 @@ export async function runBootstrap({ gh, cf, state, show, derive, confirm, rando
     }
     // The Owner email has one writer: the Subject pepper step, below.
     for (const [n, v] of Object.entries(inputs.config?.secrets?.[env] ?? {})) if (n !== OWNER_EMAIL) await put(env, n, v);
+  }
+  // A retired secret goes once its replacement is in that environment
+  // (OPS-0004: TF_VAR_access_alert_emails became TF_VAR_alert_emails), so
+  // the drift check's "no extra names" holds and the old name can't come back.
+  for (const env of ENVIRONMENTS) {
+    for (const [old, replacement] of Object.entries(RETIRED)) {
+      if (!have[env].has(old) || !have[env].has(replacement)) continue;
+      await gh.deleteSecret(env, old);
+      have[env].drop(old);
+      log(`${env}: removed the retired secret ${old} (${replacement} replaces it)`);
+      changed++;
+    }
   }
   const vars = inputs.config?.variables ?? {};
   for (const env of [...ENVIRONMENTS, "repo"]) {
@@ -778,6 +826,10 @@ export function realGh({ repo, agent, agentToken, owner, run = ghCli }) {
       const r = run(["secret", "set", name, "--repo", repo, "--env", env], value);
       if (r.status !== 0) throw new Error(`gh secret set ${name} --env ${env} failed`);
     },
+    deleteSecret: async (env, name) => {
+      const r = run(["secret", "delete", name, "--repo", repo, "--env", env]);
+      if (r.status !== 0) throw new Error(`gh secret delete ${name} --env ${env} failed`);
+    },
     variableNames: async (env) => ghJson(["variable", "list", "--repo", repo, ...(env ? ["--env", env] : []), "--json", "name"]).map((v) => v.name),
     variableGet: async (env, name) => {
       const r = run(["variable", "get", name, "--repo", repo, "--env", env]);
@@ -821,6 +873,18 @@ export function realCf({ token, accountId, zoneId, fetch = globalThis.fetch }) {
   let groups;
   const permissionGroups = async () => (groups ??= await call("GET", "/user/tokens/permission_groups"));
   const resources = (scope) => (scope === "zone" ? { [`com.cloudflare.api.account.zone.${zoneId}`]: "*" } : { [`com.cloudflare.api.account.${accountId}`]: "*" });
+  const policiesFor = async (permissions) => {
+    const all = await permissionGroups();
+    return ["account", "zone"].map((scope) => ({
+      effect: "allow",
+      resources: resources(scope),
+      permission_groups: permissions.filter((p) => p.scope === scope).map((p) => {
+        const g = all.find((x) => x.name === p.name);
+        if (!g) throw new Error(`permission group not found: ${p.name}`);
+        return { id: g.id };
+      }),
+    })).filter((p) => p.permission_groups.length);
+  };
   // INFRA-0007: the zone's mail calls, with another token (the one-off one).
   const withToken = (value) => {
     const other = realCf({ token: value, accountId, zoneId, fetch });
@@ -850,20 +914,20 @@ export function realCf({ token, accountId, zoneId, fetch = globalThis.fetch }) {
     createBucket: async (name) => call("POST", `/accounts/${accountId}/r2/buckets`, { name }),
     findToken: async (name) => ((await call("GET", "/user/tokens?per_page=50")) ?? []).find((t) => t.name === name) ?? null,
     createToken: async ({ name, permissions, policies, expiresInDays = EXPIRES_IN_DAYS }) => {
-      let pol = policies;
-      if (!pol) {
-        const all = await permissionGroups();
-        pol = ["account", "zone"].map((scope) => ({
-          effect: "allow",
-          resources: resources(scope),
-          permission_groups: permissions.filter((p) => p.scope === scope).map((p) => {
-            const g = all.find((x) => x.name === p.name);
-            if (!g) throw new Error(`permission group not found: ${p.name}`);
-            return { id: g.id };
-          }),
-        })).filter((p) => p.permission_groups.length);
-      }
+      const pol = policies ?? (await policiesFor(permissions));
       return call("POST", "/user/tokens", { name, policies: pol, expires_on: expiresOn(expiresInDays) });
+    },
+    // OPS-0004: brings an existing token's policies in line with its spec
+    // (name, status, conditions and expiry kept; the value never changes).
+    // true when it changed them.
+    ensureTokenPermissions: async (id, permissions) => {
+      const t = await call("GET", `/user/tokens/${id}`);
+      if (!t) throw new Error("Cloudflare API GET /user/tokens/<id> found no token to check");
+      const want = await policiesFor(permissions);
+      if (samePolicies(t.policies ?? [], want)) return false;
+      const { name, status, condition, not_before, expires_on } = t;
+      await call("PUT", `/user/tokens/${id}`, { name, policies: want, status, ...(condition ? { condition } : {}), ...(not_before ? { not_before } : {}), ...(expires_on ? { expires_on } : {}) });
+      return true;
     },
     // Rolling the value alone keeps the old expires_on, so the token is first
     // updated (same name, policies and conditions) with a fresh expiry.
@@ -884,8 +948,8 @@ function dryRun() {
     "check the agent account: invite it with write, accept with the agent token, and confirm it is no reviewer and its token can't read secrets, write deployments or administer the repo",
     "apply development/scripts/repo-settings/settings.json (prevent self-review on only once the agent checks pass)",
     ...plannedSteps(),
-    ...Object.entries(tokenSpecs()).map(([n, t]) => `ensure API token ${n} (${t.permissions.length} permissions, ${t.expiresInDays} days) as ${t.env}/${t.secret}`),
-    "write each environment's secrets and variables (names in settings.json); keep any already there",
+    ...Object.entries(tokenSpecs()).map(([n, t]) => `ensure API token ${n} (${t.permissions.length} permissions, ${t.expiresInDays} days) as ${t.env}/${t.secret}; an existing one's permissions are brought in line, its value kept`),
+    "write each environment's secrets and variables (names in settings.json); keep any already there; remove a retired secret once its replacement is there (TF_VAR_access_alert_emails, OPS-0004)",
     "make staging's and production's Subject pepper once each (32 random bytes; never shown), store the Owner email in its normalised form, and set POLYPHONY_OWNER_SUBJECT_ID from them with cargo's subject-id (D-206, D-207); keep both on a re-run",
     "generate production TOTP secret and backup codes once; show them once",
     "with content_source in the config: make staging's and production's Tonic publish key pair and KV token once each (never shown), write them into the content source's environments, and the public key sets into TF_VAR_tonic_publish_keys and the content source; key ids only are printed (D-231)",

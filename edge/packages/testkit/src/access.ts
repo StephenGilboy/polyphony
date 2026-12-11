@@ -76,3 +76,23 @@ export async function accessAssertion(
   const signature = options.signature ?? (await (options.signWith ?? key).sign(input));
   return `${input}.${b64url(signature)}`;
 }
+
+/**
+ * The team's certs endpoint as Miniflare's outboundService (FU-561), so a
+ * test can call a Worker's real fetchTeamCerts in workerd, offline. The
+ * synthetic team answers 200 with ACCESS_CERTS_BODY; a team on
+ * REDIRECTING_ACCESS_TEAM answers 302 to the synthetic team's certs (a
+ * fetch that follows it would get them); any other URL answers 503.
+ */
+export const ACCESS_CERTS_BODY = JSON.stringify({ keys: [], public_cert: { kid: "testkit-outbound", cert: "synthetic" } });
+export const REDIRECTING_ACCESS_TEAM = "https://polyphony-testkit-redirect.cloudflareaccess.example.test";
+export function accessCertsOutbound(request: Request): Response {
+  const url = new URL(request.url);
+  if (url.pathname === "/cdn-cgi/access/certs" && url.origin === TEST_ACCESS_TEAM) {
+    return new Response(ACCESS_CERTS_BODY, { status: 200, headers: { "content-type": "application/json" } });
+  }
+  if (url.pathname === "/cdn-cgi/access/certs" && url.origin === REDIRECTING_ACCESS_TEAM) {
+    return new Response(null, { status: 302, headers: { location: `${TEST_ACCESS_TEAM}/cdn-cgi/access/certs` } });
+  }
+  return new Response(null, { status: 503 });
+}
