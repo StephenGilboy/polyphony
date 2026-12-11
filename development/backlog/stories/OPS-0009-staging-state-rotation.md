@@ -24,6 +24,7 @@ paths:
   - development/runbooks/staging-access.md
   - development/runbooks/incidents/tofu-state-passphrase-lost-or-leaked.md
   - development/threat-model.md
+  - development/self-hosting.md
   - requirements/decisions.md
   - development/backlog/followups.md
   - development/backlog/stories/OPS-0009-staging-state-rotation.md
@@ -31,7 +32,7 @@ paths:
   - development/backlog/pr-notes/OPS-0009.md
   - development/backlog/readiness.md
 depends_on: [INFRA-0004, INFRA-0005, INFRA-0008, OPS-0006, PLAT-0010, PLAT-0012]
-decisions: [D-47, D-126, D-150, D-170, D-172, D-250]
+decisions: [D-47, D-126, D-150, D-170, D-172, D-250, D-317]
 blocked_by_oq: []
 acceptance:
   - "Given the Owner runs the bootstrap with --rotate staging-state, when it finishes, then staging's state is encrypted only with a new passphrase, every environment that reads staging's state holds the new passphrase, and the old passphrase can't read it"
