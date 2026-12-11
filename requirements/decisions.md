@@ -1145,6 +1145,22 @@ Tonic's Profile versions, current pointer and pointer history live in one KV nam
 *Why:* the story asks that drift and expiring credentials show up without a merge; the merge-time run alone can stay green for weeks while a CI Access token expires.
 *Alternatives:* the nightly in `drift.yml` (weekly, and mixing its read-only Cloudflare credentials with `staging-live`'s widens both); no nightly until Fermata (loses the expiring-credential signal now).
 
+### D-267 Staging's Turnstile uses Cloudflare's test pair; production checks strictly [PROPOSED 2026-12-11; written by FER-0003; applies D-46 (staging behind Access) to the sign-in form]
+- Production's siteverify pass is `success: true` with `hostname` equal to Fermata's host and `action` equal to `sign-in`. Anything else, a non-2xx answer, a redirect or a 10-second timeout is a failed check (fail closed). A missing token, more than one, or one over 2,048 characters never reaches siteverify.
+- Staging and local use Cloudflare's public test pair, so CI's live sign-in can pass (FU-463, FU-472). Their check accepts only the documented test answer: `success: true`, hostname `example.com`, no action.
+- Production refuses to start holding a test sitekey or secret, and staging and local refuse a real one, so neither check ever meets the other's keys. A problem names the setting, never its value.
+- Each siteverify call carries an `idempotency_key` and the client IP as `remoteip`.
+*Why:* a test pair answers the same for every site, so it can't prove hostname or action; staging sits behind Access, so accepting it there opens nothing to the internet, and a production key never meets the lenient check.
+*Alternatives:* a real widget on staging (no live sign-in replay in CI, which Stephen's capture-store choice relies on); one strict check everywhere (CI could never sign in).
+
+### D-268 Sign-in limits: exact per address in D1, approximate per network with the Rate Limiting binding [PROPOSED 2026-12-11; written by FER-0003; answers OQ-05 for Fermata; applies D-06]
+- Per normalised email: at most `count` links in `window_seconds`, counted from `sign_in_links` by its Subject index. The count and the insert are one guarded `INSERT ... SELECT ... WHERE count < limit`, batched with the link's request, so two racing requests can't both pass.
+- Per network: the Rate Limiting binding `SIGN_IN_IP_LIMIT`, keyed by the HMAC (under `SIGN_IN_LINK_KEY`) of the client IP's group, IPv4 /24 or IPv6 /56. A missing or malformed address counts in one shared group.
+- The numbers are deploy config (`FERMATA_SIGN_IN_LIMITS`: `per_email.count` 1 to 100, `per_email.window_seconds` 60 to 86,400), read when the form is used; a bad or missing value answers 503 on the form with a line naming the setting, and leaves OAuth untouched. The binding's own `limit` and `period` come from the deploy (FER-0003 PR 3b).
+- Past either limit, no link is made and the page is the same "check your inbox" as a sent link, with the same cookie, so the answer says nothing about the address.
+*Why:* the binding counts per location and approximately, so a mail flood aimed at one inbox from many locations could slip past it; D1 is exact for the one count that guards a person's inbox.
+*Alternatives:* the binding for both (approximate per inbox); a Durable Object counter (another moving part for a count D1 already indexes).
+
 ### D-280 Staging's mail capture store [PROPOSED 2026-12-10; written by INFRA-0007; amends D-44's route table with a staging-only row; fills in D-46's "capture store readable only through Access by CI"]
 - One capture address on staging's host. Mail is accepted only when the topmost `Authentication-Results` field, from Cloudflare's own receiving server, says DMARC passed for exactly one From address on staging's sending domain; anything else is rejected and nothing is stored.
 - Only the Sign-in links that point at staging's own host are kept, with when the message arrived; never the message, its headers or its sender. A message is read once, and one nobody reads is gone after a short retention; the store holds a fixed number of messages at most. It lives in one SQLite-backed Durable Object.

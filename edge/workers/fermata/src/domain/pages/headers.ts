@@ -20,7 +20,7 @@ export const CSP = [
  * A page with the sign-in form (FER-0003 PR 3, D-87): Turnstile's origin in
  * script-src and frame-src, and no Trusted Types lines, because Turnstile's
  * script loads its frame and scripts through DOM sinks Trusted Types would
- * block with no policy of ours to allow them (FU-492 checks a real browser).
+ * block with no policy of ours to allow them (FU-495 checks a real browser).
  */
 const TURNSTILE_ORIGIN = "https://challenges.cloudflare.com";
 export const TURNSTILE_CSP = [
