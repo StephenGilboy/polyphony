@@ -80,8 +80,18 @@ const REFUSED = {
   legacy_env: "environments are always separate Workers (D-46)",
 };
 
-const OBSERVABILITY_KEYS = new Set(["enabled", "head_sampling_rate", "logs"]);
+const OBSERVABILITY_KEYS = new Set(["enabled", "head_sampling_rate", "logs", "issues"]);
 const OBSERVABILITY_LOGS_KEYS = new Set(["enabled", "head_sampling_rate", "invocation_logs"]);
+const OBSERVABILITY_ISSUES_KEYS = new Set(["enabled"]);
+// OPS-0004 (D-305, D-306): what every deployed env writes, exactly. Workers
+// Logs on, every request sampled, no invocation logs (each records the
+// request's URL, and a Sign-in link's token is in its path, D-266), and
+// Workers Issues on, which the Worker errors alert listens to.
+export const OBSERVABILITY = Object.freeze({
+  enabled: true,
+  logs: Object.freeze({ enabled: true, invocation_logs: false, head_sampling_rate: 1 }),
+  issues: Object.freeze({ enabled: true }),
+});
 const MIGRATION_KEYS = new Set(["tag", "new_classes", "new_sqlite_classes", "renamed_classes", "deleted_classes"]);
 // Static assets (OVT-0001, FU-100): every request reaches the Worker first,
 // so its one headers module answers everything (D-86), and Cloudflare's own
@@ -395,15 +405,24 @@ function checkObservability(v, path, f) {
   for (const k of Object.keys(v)) {
     if (!OBSERVABILITY_KEYS.has(k)) f.add(`${path}.${k}`, "unknown-key", `${k} is not in the conventions; add it to ${README} with a rule and a test`);
   }
-  if (has(v, "logs")) {
-    if (!isObject(v.logs)) {
-      f.add(`${path}.logs`, "bad-value", "must be an object");
-    } else {
-      for (const k of Object.keys(v.logs)) {
-        if (!OBSERVABILITY_LOGS_KEYS.has(k)) f.add(`${path}.logs.${k}`, "unknown-key", `${k} is not in the conventions; add it to ${README} with a rule and a test`);
-      }
+  for (const [sub, keys] of [["logs", OBSERVABILITY_LOGS_KEYS], ["issues", OBSERVABILITY_ISSUES_KEYS]]) {
+    if (!has(v, sub)) continue;
+    if (!isObject(v[sub])) {
+      f.add(`${path}.${sub}`, "bad-value", "must be an object");
+      continue;
+    }
+    for (const k of Object.keys(v[sub])) {
+      if (!keys.has(k)) f.add(`${path}.${sub}.${k}`, "unknown-key", `${k} is not in the conventions; add it to ${README} with a rule and a test`);
     }
   }
+}
+
+/** Whether `v` is exactly the pinned value: the same keys, nothing more, at every depth. */
+function sameValue(v, want) {
+  if (!isObject(want)) return v === want;
+  if (!isObject(v)) return false;
+  const keys = Object.keys(want);
+  return Object.keys(v).length === keys.length && keys.every((k) => has(v, k) && sameValue(v[k], want[k]));
 }
 
 function checkMigrations(v, path, f) {
@@ -631,6 +650,9 @@ function checkLevel(component, env, level, f, refs, namespaces) {
     checkRoutes(component, env, level, prefix, f);
   }
   if (has(level, "observability")) checkObservability(level.observability, `${prefix}observability`, f);
+  if (!top && !(has(level, "observability") && sameValue(level.observability, OBSERVABILITY))) {
+    f.add(`${prefix}observability`, "observability", `${prefix}observability must be written as ${JSON.stringify(OBSERVABILITY)}: logs on, no invocation logs, Issues on (D-305, D-306)`);
+  }
   if (has(level, "migrations")) checkMigrations(level.migrations, `${prefix}migrations`, f);
   if (has(level, "exports")) checkExportsShape(level.exports, `${prefix}exports`, f);
 

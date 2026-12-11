@@ -32,6 +32,7 @@
       "name": "polyphony-motif-fugue-staging",
       "workers_dev": false,
       "preview_urls": false,
+      "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false, "head_sampling_rate": 1 }, "issues": { "enabled": true } },
       "vars": { "POLYPHONY_ENVIRONMENT": "staging" },
       "d1_databases": [
         {
@@ -47,6 +48,7 @@
       "name": "polyphony-motif-fugue-production",
       "workers_dev": false,
       "preview_urls": false,
+      "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false, "head_sampling_rate": 1 }, "issues": { "enabled": true } },
       "vars": { "POLYPHONY_ENVIRONMENT": "production" },
       "d1_databases": [
         {
