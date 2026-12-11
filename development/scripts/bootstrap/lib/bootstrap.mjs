@@ -58,8 +58,7 @@ export function samePolicies(a, b) {
  * write, with the same rule as tokenPolicies, so a run never stops partway.
  * Each is "<name> (<scope>)", with the count when there is more than one.
  */
-export function missingPermissionGroups(groups) {
-  const specs = [...Object.values(tokenSpecs()), ...Object.values(tonicTokenSpecs()), emailSetupTokenSpec()];
+export function missingPermissionGroups(groups, specs = [...Object.values(tokenSpecs()), ...Object.values(tonicTokenSpecs()), emailSetupTokenSpec()]) {
   const wanted = new Map(specs.flatMap((s) => s.permissions.map((p) => [`${p.name}\u0000${p.scope}`, p])));
   const problems = [];
   for (const { name, scope } of wanted.values()) {

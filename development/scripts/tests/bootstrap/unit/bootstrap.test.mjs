@@ -973,7 +973,8 @@ test("security: given only the zone-scoped twin of an account permission and a d
     .map((p, i) => ({ id: `g${i}`, name: p.name, scopes: [SCOPE[p.name === "Access: Apps and Policies Write" ? "zone" : p.scope]] }))
     .concat([{ id: "dup", name: "Zone Read", scopes: [SCOPE.zone] }]);
   const w = world({ groups, tokens: { "polyphony-deploy-staging": { id: "polyphony-deploy-staging" } }, stale: ["polyphony-deploy-staging"] });
-  await assert.rejects(runBootstrap({ ...w, show: () => {}, log: () => {}, inputs, rotate: [] }), (e) => {
+  // withHost(): staging's mail step runs too, the run's first writer, so a pre-check after it would fail here.
+  await assert.rejects(runBootstrap({ ...w, show: () => {}, log: () => {}, inputs: withHost(), rotate: [] }), (e) => {
     assert.match(e.message, /Access: Apps and Policies Write \(account\)/);
     assert.match(e.message, /Zone Read \(zone, 2 groups\)/);
     assert.match(e.message, /nothing was changed/);
@@ -1025,7 +1026,9 @@ test("given the account's groups, missingPermissionGroups lists each permission 
   const all = [...pairs.values()].map((p, i) => ({ id: `g${i}`, name: p.name, scopes: [SCOPE[p.scope]] }));
   assert.deepEqual(missingPermissionGroups(all), []);
   const less = all.filter((g) => !["D1 Write", "Zone Settings Write"].includes(g.name));
-  assert.deepEqual(missingPermissionGroups(less), ["D1 Write (account)", "Zone Settings Write (zone)"].filter((n) => missingPermissionGroups([]).includes(n)));
+  assert.deepEqual(missingPermissionGroups(less), ["D1 Write (account)", "Zone Settings Write (zone)"]);
+  // A scope that is neither account nor zone matches no group, so the pre-check refuses it before any write.
+  assert.deepEqual(missingPermissionGroups(all, [{ permissions: [{ name: "D1 Write", scope: "user" }] }]), ["D1 Write (user)"]);
   // A name offered only at the other scope is missing; a group carrying both scopes serves either.
   const flipped = all.map((g) => (g.name === "Access: Apps and Policies Write" ? { ...g, scopes: [SCOPE.zone] } : g));
   assert.deepEqual(missingPermissionGroups(flipped), ["Access: Apps and Policies Write (account)"]);
