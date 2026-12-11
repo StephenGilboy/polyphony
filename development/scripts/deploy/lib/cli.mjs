@@ -32,7 +32,7 @@ import { cfApi } from "./cf-api.mjs";
 import { boundNameProblems, deployWorkers, readConfigs, repoComponentsFor } from "./workers.mjs";
 import { deriveStagingTotpSecret, readManifest } from "./generated.mjs";
 import { childEnv } from "./config.mjs";
-import { ACCESS_VARS, LIFETIMES_VAR, STORAGE_IDS_VAR, accessFactsFrom, storageFactsFrom } from "../../environments/lib/guard.mjs";
+import { ACCESS_VARS, LIFETIMES_VAR, SIGN_IN_LIMITS_VAR, STORAGE_IDS_VAR, accessFactsFrom, storageFactsFrom } from "../../environments/lib/guard.mjs";
 import { deployConfigFor } from "../../environments/lib/rules.mjs";
 import { readDeployConfig, workerName } from "../../../../edge/packages/testkit/src/environments.ts";
 import { runFermataD1Check } from "../checks/fermata-d1.mjs";
@@ -191,6 +191,7 @@ const commands = {
         access: access?.ok ? access.value : undefined,
         ownerSubjectId: process.env.POLYPHONY_OWNER_SUBJECT_ID,
         lifetimes: process.env[LIFETIMES_VAR],
+        signInLimits: process.env[SIGN_IN_LIMITS_VAR],
         storage: storage.ok ? storage.value : undefined,
       });
       if (!g.ok) throw new Error(`${c}: ${g.reason}`);

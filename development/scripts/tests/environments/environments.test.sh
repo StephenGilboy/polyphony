@@ -447,7 +447,19 @@ given_a_malformed_or_unconventional_config_when_the_gate_runs_then_it_fails() {
     jmut "$t/edge/workers/cadence/wrangler.jsonc" "c.env.staging.assets = []"
     expect_finding "$t" assets-shape "env.staging.assets"
 
-    for key in ratelimits ai send_email unsafe tail_consumers; do
+    # ratelimits left this list with its rules (FER-0003 PR 3b, D-268): numbers in a deployed level are their own finding.
+    given "a Rate Limiting binding whose numbers are written in staging's config"
+    t="$(tree)"
+    jmut "$t/edge/workers/cadence/wrangler.jsonc" '
+        const b = (ns, simple) => [{ name: "LIMIT", namespace_id: ns, simple }];
+        c.ratelimits = b("7039000", { limit: 100, period: 60 });
+        c.env.staging.ratelimits = b("7039002", { limit: 100, period: 60 });
+        c.env.production.ratelimits = b("7039001", { limit: 1, period: 60 });'
+    then_ "the numbers are refused as deploy config, and the unlisted binding as one the deploy can't fill"
+    expect_finding "$t" ratelimit-placeholder "env.staging.ratelimits[0].simple"
+    expect_finding "$t" ratelimit-placeholder "RATELIMIT_FILLS"
+
+    for key in ai send_email unsafe tail_consumers; do
         given "a $key key outside the conventions' allowlist"
         t="$(tree)"
         jmut "$t/edge/workers/cadence/wrangler.jsonc" "c.env.staging.$key = []"

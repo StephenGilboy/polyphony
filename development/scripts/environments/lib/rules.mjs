@@ -14,7 +14,9 @@
 //   {{mail-capture-address}} from facts.access, which the deploy reads from
 //   staging's state (D-104; CAD-0002; INFRA-0007); Fermata's
 //   {{oauth-issuer}} from the hosts, {{owner-subject-id}} and
-//   {{fermata-lifetimes}} from facts, and each D1/KV id placeholder
+//   {{fermata-lifetimes}} and {{fermata-sign-in-limits}} from facts, each
+//   listed Rate Limiting binding's numbers from facts.signInLimits
+//   (FER-0003 PR 3b, RATELIMIT_FILLS), and each D1/KV id placeholder
 //   {{<component>-<d1|kv>-id-<env>}} from facts.storage, the environment's
 //   storage ids by component (FER-0004, FU-450).
 // A finding is { path, rule, message }. The rules are listed, with why, in
@@ -28,6 +30,8 @@ import {
   ZONE_PLACEHOLDER,
   fermataLifetimesProblem,
   mcpResourceUrl,
+  RATE_LIMIT_PERIODS,
+  readFermataSignInLimits,
   oauthIssuerUrl,
   routeTemplateFor,
   routesFor,
@@ -58,6 +62,7 @@ const LEVEL_KEYS = [
   "exports",
   "queues",
   "assets",
+  "ratelimits",
 ];
 const TOP_KEYS = new Set(["$schema", "main", "env", ...LEVEL_KEYS]);
 const ENV_KEYS = new Set(LEVEL_KEYS);
@@ -134,6 +139,9 @@ export const VAR_PLACEHOLDERS = {
   "{{oauth-issuer}}": ["staging", "production"],
   "{{owner-subject-id}}": ["staging", "production"],
   "{{fermata-lifetimes}}": ["staging", "production"],
+  // Fermata's per-address sign-in limit (FER-0003 PR 3b, D-268), from
+  // POLYPHONY_FERMATA_SIGN_IN_LIMITS's per_email.
+  "{{fermata-sign-in-limits}}": ["staging", "production"],
   // CI's Access service token's client id (D-280, INFRA-0007): the only
   // identity staging's mail capture store answers.
   "{{access-ci-client-id}}": ["staging"],
@@ -141,6 +149,26 @@ export const VAR_PLACEHOLDERS = {
   // word on staging's own host.
   "{{mail-capture-address}}": ["staging"],
 };
+
+// Rate Limiting bindings (FER-0003 PR 3b, D-268): { name, namespace_id,
+// simple }. The numbers are deploy config (D-06). Wrangler (and the Workers
+// test pool, which reads each environment) refuses a `simple` that isn't
+// { limit: <number>, period: 10 | 60 }, so a string placeholder can't stand
+// there: in staging and production `simple` is exactly the marker
+// UNFILLED_LIMIT, and the deploy replaces both numbers for the bindings
+// listed here, by component and binding name, from the deploy config named
+// by the placeholder, refusing when it can't. The marker is the strictest
+// limit the test pool accepts (a limit must be above 0), so an unfilled
+// config could only fail closed. Only the never-deployed top level writes
+// real numbers. A namespace_id is a positive integer, unique to one
+// binding in one environment across every Worker (two bindings on one
+// namespace share their counters).
+export const UNFILLED_LIMIT = Object.freeze({ limit: 1, period: 60 });
+export const RATELIMIT_FILLS = {
+  "fermata:SIGN_IN_IP_LIMIT": { placeholder: "{{fermata-sign-in-network-limit}}", envs: ["staging", "production"] },
+};
+const RATELIMIT_KEYS = new Set(["name", "namespace_id", "simple"]);
+const NAMESPACE_ID_RE = /^[1-9][0-9]{0,9}$/;
 
 // A resource id placeholder, by binding kind: the deploy fills it from that
 // environment's storage outputs for that component, and only that one.
@@ -497,7 +525,62 @@ function checkAssets(v, path, f, bindingNames) {
   }
 }
 
-function checkLevel(component, env, level, f, refs) {
+/** The deploy config that fills a Rate Limiting binding's numbers in env, or undefined. */
+export function ratelimitFill(component, name, env) {
+  const key = `${component}:${name}`;
+  const fill = has(RATELIMIT_FILLS, key) ? RATELIMIT_FILLS[key] : undefined;
+  return fill !== undefined && fill.envs.includes(env) ? fill : undefined;
+}
+
+/** Whether `v` is a literal Rate Limiting `simple`: exactly { limit, period }, a positive whole limit and an allowed period. */
+function isSimpleLimit(v) {
+  return (
+    isObject(v) &&
+    Object.keys(v).sort().join() === "limit,period" &&
+    Number.isSafeInteger(v.limit) &&
+    v.limit > 0 &&
+    RATE_LIMIT_PERIODS.includes(v.period)
+  );
+}
+
+function checkRatelimits(component, env, list, path, f, bindingNames, namespaces) {
+  if (!Array.isArray(list)) {
+    f.add(path, "ratelimit-shape", "ratelimits must be a list of { name, namespace_id, simple }");
+    return;
+  }
+  list.forEach((b, i) => {
+    const at = `${path}[${i}]`;
+    if (!isObject(b)) {
+      f.add(at, "ratelimit-shape", "a Rate Limiting binding is { name, namespace_id, simple }");
+      return;
+    }
+    for (const k of Object.keys(b)) {
+      if (has(REFUSED, k)) f.add(`${at}.${k}`, "refused-key", `${k} is refused: ${REFUSED[k]}`);
+      else if (!RATELIMIT_KEYS.has(k)) f.add(`${at}.${k}`, "ratelimit-shape", `${k} is not allowed: a Rate Limiting binding is { name, namespace_id, simple }`);
+    }
+    if (typeof b.name !== "string" || b.name === "") f.add(`${at}.name`, "ratelimit-shape", "the binding needs a name");
+    else bindingNames.add(`ratelimits:${b.name}`);
+    if (typeof b.namespace_id !== "string" || !NAMESPACE_ID_RE.test(b.namespace_id)) {
+      f.add(`${at}.namespace_id`, "ratelimit-shape", `${JSON.stringify(b.namespace_id)}: namespace_id is a positive integer written as a string`);
+    } else {
+      namespaces.push({ env, path: `${at}.namespace_id`, value: b.namespace_id });
+    }
+    const simple = b.simple;
+    if (env === "local") {
+      if (!isSimpleLimit(simple)) f.add(`${at}.simple`, "ratelimit-shape", `the top level's simple is { limit, period }: a positive whole limit, period ${RATE_LIMIT_PERIODS.join(" or ")}`);
+      return;
+    }
+    const fill = typeof b.name === "string" ? ratelimitFill(component, b.name, env) : undefined;
+    if (fill === undefined) {
+      f.add(`${at}`, "ratelimit-placeholder", `${component}'s ${JSON.stringify(b.name)} has no deploy config to fill its numbers in ${env}: add it to RATELIMIT_FILLS with its placeholder (D-06)`);
+    }
+    if (canonical(simple) !== canonical(UNFILLED_LIMIT)) {
+      f.add(`${at}.simple`, "ratelimit-placeholder", `${canonical(simple)}: in ${env} a limit's numbers are deploy config (D-06), so simple is exactly ${canonical(UNFILLED_LIMIT)}, which the deploy fills`);
+    }
+  });
+}
+
+function checkLevel(component, env, level, f, refs, namespaces) {
   const top = env === "local";
   const prefix = top ? "" : `env.${env}.`;
   checkKeys(level, top ? TOP_KEYS : ENV_KEYS, prefix, f);
@@ -553,6 +636,7 @@ function checkLevel(component, env, level, f, refs) {
 
   const bindingNames = new Set();
   if (has(level, "assets")) checkAssets(level.assets, `${prefix}assets`, f, bindingNames);
+  if (has(level, "ratelimits")) checkRatelimits(component, env, level.ratelimits, `${prefix}ratelimits`, f, bindingNames, namespaces);
   for (const [kind, spec] of Object.entries(LIST_KINDS)) {
     if (has(level, kind)) checkBindingList(component, env, level[kind], `${prefix}${kind}`, spec, kind, f, refs, bindingNames);
   }
@@ -574,15 +658,16 @@ function checkLevel(component, env, level, f, refs) {
 export function checkWorker(component, config) {
   const f = new Findings();
   const refs = [];
+  const namespaces = [];
   if (!COMPONENT_RE.test(component)) {
     f.add("", "component-name", `${JSON.stringify(component)} is not a component name (${COMPONENT_RE.source})`);
-    return { findings: f.list, refs };
+    return { findings: f.list, refs, namespaces };
   }
   if (!isObject(config)) {
     f.add("", "bad-value", "wrangler.jsonc must hold an object");
-    return { findings: f.list, refs };
+    return { findings: f.list, refs, namespaces };
   }
-  const names = { local: checkLevel(component, "local", config, f, refs) };
+  const names = { local: checkLevel(component, "local", config, f, refs, namespaces) };
 
   const env = has(config, "env") ? config.env : undefined;
   if (env !== undefined && !isObject(env)) {
@@ -600,7 +685,7 @@ export function checkWorker(component, config) {
       } else if (!isObject(envs[e])) {
         f.add(`env.${e}`, "bad-value", "must be an object");
       } else {
-        names[e] = checkLevel(component, e, envs[e], f, refs);
+        names[e] = checkLevel(component, e, envs[e], f, refs, namespaces);
       }
     }
   }
@@ -621,15 +706,20 @@ export function checkWorker(component, config) {
       f.add("", "binding-names", `binding ${b} is in ${present.join(", ")} but not in ${missing.join(", ")}; every environment declares the same bindings`);
     }
   }
-  return { findings: f.list, refs };
+  return { findings: f.list, refs, namespaces };
 }
 
 export function checkAll(workers) {
   const out = [];
   const byValue = new Map();
+  const byNamespace = new Map();
   for (const { file, component, config } of workers) {
-    const { findings, refs } = checkWorker(component, config);
+    const { findings, refs, namespaces } = checkWorker(component, config);
     for (const x of findings) out.push({ file, ...x });
+    for (const n of namespaces) {
+      if (!byNamespace.has(n.value)) byNamespace.set(n.value, []);
+      byNamespace.get(n.value).push({ file, ...n });
+    }
     for (const r of refs) {
       if (!byValue.has(r.value)) byValue.set(r.value, []);
       byValue.get(r.value).push({ file, ...r });
@@ -646,6 +736,15 @@ export function checkAll(workers) {
         message: `${JSON.stringify(value)} is used in more than one environment: ${where}`,
       });
     }
+  }
+  for (const [value, uses] of byNamespace) {
+    if (uses.length < 2) continue;
+    out.push({
+      file: uses[0].file,
+      path: uses[0].path,
+      rule: "ratelimit-namespace",
+      message: `namespace_id ${value} is used by more than one binding: ${uses.map((u) => `${u.env} (${u.file}: ${u.path})`).join(", ")}; bindings on one namespace share their counters`,
+    });
   }
   return out;
 }
@@ -675,6 +774,12 @@ function fillVars(env, vars, hosts, facts) {
       const problem = lifetimesProblem(facts?.lifetimes);
       if (problem !== null) return { ok: false, reason: `vars.${k}: ${v}: ${problem}` };
       out[k] = facts?.lifetimes;
+      continue;
+    }
+    if (v === "{{fermata-sign-in-limits}}") {
+      const limits = readFermataSignInLimits(facts?.signInLimits);
+      if (!limits.ok) return { ok: false, reason: `vars.${k}: ${v}: ${limits.reason}` };
+      out[k] = JSON.stringify({ per_email: limits.value.perEmail });
       continue;
     }
     const access = facts?.access;
@@ -715,6 +820,18 @@ function fillId(component, env, kind, short, b, facts, at) {
   return { ok: true, value: { ...b, [field]: id } };
 }
 
+/** A Rate Limiting binding with its numbers filled from the deploy config, or the reason it can't be. */
+function fillRatelimit(component, env, b, facts, at) {
+  const fill = isObject(b) && typeof b.name === "string" ? ratelimitFill(component, b.name, env) : undefined;
+  if (fill === undefined || canonical(b.simple) !== canonical(UNFILLED_LIMIT)) {
+    return { ok: false, reason: `${at}.simple: the deploy fills only a listed binding's ${canonical(UNFILLED_LIMIT)} (D-06)` };
+  }
+  // One deploy config today: Fermata's sign-in limits' per_network.
+  const limits = readFermataSignInLimits(facts?.signInLimits);
+  if (!limits.ok) return { ok: false, reason: `${at}.simple: ${fill.placeholder}: ${limits.reason}` };
+  return { ok: true, value: { ...b, simple: { limit: limits.value.perNetwork.limit, period: limits.value.perNetwork.period } } };
+}
+
 export function deployConfigFor(component, env, config, hosts, facts) {
   if (!DEPLOYED_ENVIRONMENTS.includes(env)) return { ok: false, reason: `${env} is not deployed` };
   if (!isObject(config) || !isObject(config.env) || !isObject(config.env[env])) {
@@ -740,6 +857,15 @@ export function deployConfigFor(component, env, config, hosts, facts) {
       filled.push(id.value);
     }
     level[kind] = filled;
+  }
+  if (Array.isArray(level.ratelimits)) {
+    const filled = [];
+    for (const [i, b] of level.ratelimits.entries()) {
+      const r = fillRatelimit(component, env, b, facts, `env.${env}.ratelimits[${i}]`);
+      if (!r.ok) return r;
+      filled.push(r.value);
+    }
+    level.ratelimits = filled;
   }
   const out = { ...top, env: { [env]: level } };
   if (JSON.stringify(out).includes("{{")) {

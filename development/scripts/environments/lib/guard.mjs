@@ -19,7 +19,8 @@
 //
 // For Fermata's placeholders (FER-0004) the plan also carries the Owner's
 // SubjectId (from the deploy config), the lifetimes value
-// (POLYPHONY_FERMATA_LIFETIMES) and the environment's storage ids by
+// (POLYPHONY_FERMATA_LIFETIMES), the sign-in limits
+// (POLYPHONY_FERMATA_SIGN_IN_LIMITS, FER-0003 PR 3b) and the environment's storage ids by
 // component (POLYPHONY_STORAGE_IDS, JSON from OpenTofu's storage output);
 // the rules refuse a config whose placeholder needs one that is missing.
 // `d1 execute` reaches remote D1 with one --command only, for the deploy's
@@ -125,6 +126,7 @@ function refuse(reason) {
 
 export const STORAGE_IDS_VAR = "POLYPHONY_STORAGE_IDS";
 export const LIFETIMES_VAR = "POLYPHONY_FERMATA_LIFETIMES";
+export const SIGN_IN_LIMITS_VAR = "POLYPHONY_FERMATA_SIGN_IN_LIMITS";
 
 /** The environment's storage ids by component ({ d1: {...}, kv: {...} }), undefined when unset. Never echoes a value. */
 export function storageFactsFrom(processEnv) {
@@ -248,6 +250,7 @@ export function planWranglerCall(argv, processEnv, facts) {
   const storage = storageFactsFrom(processEnv ?? {});
   if (!storage.ok) return storage;
   const lifetimes = processEnv?.[LIFETIMES_VAR];
+  const signInLimits = processEnv?.[SIGN_IN_LIMITS_VAR];
   const configPath = generatedConfigPath(facts.workerDir, env);
   const args = [
     ...cmd.words,
@@ -269,6 +272,7 @@ export function planWranglerCall(argv, processEnv, facts) {
     access,
     ownerSubjectId: config.value.identity.POLYPHONY_OWNER_SUBJECT_ID,
     lifetimes: typeof lifetimes === "string" && lifetimes !== "" ? lifetimes : undefined,
+    signInLimits: typeof signInLimits === "string" && signInLimits !== "" ? signInLimits : undefined,
     storage: storage.value,
   };
 }

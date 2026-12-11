@@ -18,6 +18,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { NEVER_PRODUCTION, storageKey } from "../../../../edge/packages/testkit/src/environments.ts";
 import { readJsonc } from "../../environments/lib/jsonc.mjs";
+import { ratelimitFill } from "../../environments/lib/rules.mjs";
 import { planGenerated } from "./generated.mjs";
 
 /** Worker directories (edge/workers/<component>/wrangler.jsonc), sorted. */
@@ -103,13 +104,20 @@ export function readConfigs(repo, components) {
   return out;
 }
 
-/** The placeholders the vars of every Worker a run deploys or prepares in env hold (config.mjs's conditional variables). */
+/** The placeholders the vars and Rate Limiting bindings of every Worker a run deploys or prepares in env hold (config.mjs's conditional variables). */
 export function placeholdersInRun(repo, env) {
   const { components, prepare } = repoComponentsFor(repo, env);
   const configs = readConfigs(repo, [...components, ...prepare]);
   const out = new Set();
   for (const c of Object.keys(configs)) {
-    for (const v of Object.values(levelOf(configs[c], env).vars ?? {})) if (typeof v === "string" && /^\{\{[a-z0-9-]+\}\}$/.test(v)) out.add(v);
+    const level = levelOf(configs[c], env);
+    const isPlaceholder = (v) => typeof v === "string" && /^\{\{[a-z0-9-]+\}\}$/.test(v);
+    for (const v of Object.values(level.vars ?? {})) if (isPlaceholder(v)) out.add(v);
+    // A listed Rate Limiting binding's numbers are deploy config too (FER-0003 PR 3b).
+    for (const r of Array.isArray(level.ratelimits) ? level.ratelimits : []) {
+      const fill = typeof r?.name === "string" ? ratelimitFill(c, r.name, env) : undefined;
+      if (fill !== undefined) out.add(fill.placeholder);
+    }
   }
   return out;
 }

@@ -37,6 +37,9 @@ paths:
   - development/scripts/tests/environments/**
   - development/scripts/deploy/secrets.json
   - development/scripts/deploy/lib/**
+  - .github/workflows/deploy.yml
+  - edge/packages/testkit/src/environments.ts
+  - development/runbooks/deploy.md
   - development/scripts/tests/deploy/**
   - development/scripts/bootstrap/**
   - development/scripts/tests/bootstrap/**
