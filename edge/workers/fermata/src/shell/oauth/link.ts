@@ -77,7 +77,7 @@ function endPage(view: Exclude<LinkView, "consent">, p: Pages, found: ReadLink |
 
 /** Turnstile's sitekey for a start-again form, or null when the sign-in settings aren't complete (the form then has no widget). */
 function sitekeyFor(env: Readonly<Record<string, unknown>>, f: Fermata): string | null {
-  const read = readSignInConfig(env, f.environment, new URL(f.issuer).host);
+  const read = readSignInConfig(env, f.environment, new URL(f.issuer).hostname);
   return read.ok ? read.value.sitekey : null;
 }
 

@@ -79,6 +79,9 @@ describe("given a client IP", () => {
   it("then it counts in its IPv4 /24 or IPv6 /56, and a missing or malformed one in one shared group", () => {
     expect(ipGroup("192.0.2.44")).toBe("v4:192.0.2");
     expect(ipGroup("192.0.2.200")).toBe(ipGroup("192.0.2.1"));
+    expect(ipGroup("::ffff:192.0.2.9")).toBe("v4:192.0.2");
+    expect(ipGroup("::FFFF:192.0.2.9")).toBe("v4:192.0.2");
+    expect(ipGroup("::ffff:192.0.2.300")).toBe("none");
     expect(ipGroup("192.0.3.1")).not.toBe(ipGroup("192.0.2.1"));
     expect(ipGroup("2001:db8:1:2ab::7")).toBe("v6:2001:0db8:0001:02");
     expect(ipGroup("2001:db8:1:2ff:ffff::1")).toBe(ipGroup("2001:DB8:1:200::"));

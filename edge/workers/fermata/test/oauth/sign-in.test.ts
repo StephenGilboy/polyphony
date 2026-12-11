@@ -9,8 +9,9 @@ import { TURNSTILE_CSP } from "../../src/domain/pages/headers.ts";
 import { BROWSER_COOKIE } from "../../src/domain/sign_in/links.ts";
 import { type EmailSignInDeps, emailSignIn } from "../../src/shell/oauth/sign_in/email.ts";
 import { SITEVERIFY_URL, siteverifyWith } from "../../src/shell/oauth/sign_in/siteverify.ts";
-import { SIGN_IN_LIMIT, TEST_SECRET, TEST_SITEKEY, TEST_TURNSTILE_TOKEN } from "../fixtures/config.ts";
+import { PRODUCTION_SECRET, SIGN_IN_LIMIT, TEST_SECRET, TEST_SITEKEY, TEST_TURNSTILE_TOKEN } from "../fixtures/config.ts";
 import { captured } from "../helpers.ts";
+import { db } from "../storage/fixtures.ts";
 import { freshStorePerTest } from "../storage/fixtures.ts";
 import { VISITOR_EMAIL, fermataFor, registered, rows } from "./harness.ts";
 
@@ -39,10 +40,10 @@ function fakeLimiter(max: number) {
 
 const random = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 
-async function setup(o: { ipMax?: number; pass?: (v: Verified) => boolean; over?: Record<string, unknown> } = {}) {
+async function setup(o: { ipMax?: number; pass?: (v: Verified) => boolean; over?: Record<string, unknown>; now?: () => number } = {}) {
   const v = fakeVerify(o.pass);
   const limiter = fakeLimiter(o.ipMax ?? 100);
-  const f = fermataFor({ signIn: emailSignIn({ verify: v.verify, now: () => Math.floor(Date.now() / 1000), random }), over: { SIGN_IN_IP_LIMIT: limiter, ...o.over } });
+  const f = fermataFor({ signIn: emailSignIn({ verify: v.verify, now: o.now ?? (() => Math.floor(Date.now() / 1000)), random }), over: { SIGN_IN_IP_LIMIT: limiter, ...o.over } });
   const clientId = await registered(f);
   const { challenge } = await pkce();
   const url = f.client.authorizeUrl({ clientId, redirectUri: TEST_REDIRECT_URI, challenge, scope: "echo:read" });
@@ -148,6 +149,61 @@ describe("security: given many requests (security 4, D-268)", () => {
   });
 });
 
+describe("security: given every outcome after Turnstile passes (security 3, 4)", () => {
+  it("then made, over the per-email limit, over the IP limit and a failed store answer the same status, page and cookie", async () => {
+    // One flow, so the page's form action is the same: two made (the limit), one store failure between, then each limit in turn.
+    let broken = false;
+    const flaky = { prepare: (q: string) => db.prepare(q), batch: (s: Parameters<typeof db.batch>[0]) => (broken ? Promise.reject(new Error("D1 unavailable")) : db.batch(s)) };
+    const s = await setup({ ipMax: SIGN_IN_LIMIT.count + 2, over: { DB: flaky } });
+    const browser = `${BROWSER_COOKIE}=${random()}`;
+    const ask = async (email: string) => {
+      const r = await send(s, email, { cookie: browser });
+      return { status: r.status, cookie: r.headers.get("set-cookie"), body: await r.text() };
+    };
+    const { result, lines } = await captured(async () => {
+      const made = await ask(VISITOR_EMAIL);
+      broken = true;
+      const failed = await ask("other@example.test");
+      broken = false;
+      await ask(VISITOR_EMAIL);
+      const emailLimited = await ask(VISITOR_EMAIL);
+      const ipLimited = await ask(VISITOR_EMAIL);
+      return [made, failed, emailLimited, ipLimited];
+    });
+    const [made, ...others] = result;
+    expect(made?.status).toBe(200);
+    expect(made?.cookie).toMatch(new RegExp(`^${browser}; Max-Age=`));
+    for (const o of others) expect(o).toEqual(made);
+    const log = lines.join("\n");
+    for (const outcome of ["sign_in_store_failed", "sign_in_email_limited", "sign_in_ip_limited"]) expect(log).toContain(outcome);
+    expect(await rows("sign_in_links")).toHaveLength(SIGN_IN_LIMIT.count);
+  });
+});
+
+describe("given the per-email window (D-268)", () => {
+  it("then a link made one second inside the window still counts, and one made exactly a window ago no longer does", async () => {
+    let now = 1_800_000_000;
+    const s = await setup({ now: () => now });
+    for (let i = 0; i < SIGN_IN_LIMIT.count; i++) await send(s);
+    now += SIGN_IN_LIMIT.window_seconds - 1;
+    await send(s);
+    expect(await rows("sign_in_links")).toHaveLength(SIGN_IN_LIMIT.count);
+    now += 1;
+    await send(s);
+    expect(await rows("sign_in_links")).toHaveLength(SIGN_IN_LIMIT.count + 1);
+  });
+});
+
+describe("security: given a form over 4 KiB (security 1)", () => {
+  it("then it is read as no form: nothing reaches siteverify and nothing is stored", async () => {
+    const s = await setup();
+    const r = await post(s, { email: VISITOR_EMAIL, "cf-turnstile-response": TEST_TURNSTILE_TOKEN, pad: "x".repeat(4096) });
+    expect(r.status).toBe(400);
+    expect(s.v.calls).toEqual([]);
+    expect(await rows("sign_in_links")).toEqual([]);
+  });
+});
+
 describe("security: given a known and an unknown email (security 3)", () => {
   it("then the page and status are the same", async () => {
     const s = await setup();
@@ -183,8 +239,14 @@ describe("security: given any path through the form (security 9)", () => {
 });
 
 describe("given the sign-in settings are missing or wrong (D-267)", () => {
-  it.each([["TURNSTILE_SECRET"], ["FERMATA_SIGN_IN_LIMITS"], ["SIGN_IN_IP_LIMIT"]])("then without %s the form answers 503 and names it in the log, never a value", async (name) => {
-    const s = await setup({ over: { [name]: undefined } });
+  it.each([
+    ["TURNSTILE_SECRET", undefined],
+    ["FERMATA_SIGN_IN_LIMITS", undefined],
+    ["SIGN_IN_IP_LIMIT", undefined],
+    ["TURNSTILE_SECRET", PRODUCTION_SECRET],
+    ["FERMATA_SIGN_IN_LIMITS", JSON.stringify({ per_email: { count: 0, window_seconds: 600 } })],
+  ])("then with %s missing or wrong the form answers 503 and names it in the log, never a value", async (name, value) => {
+    const s = await setup({ over: { [name]: value } });
     const { result, lines } = await captured(async () => s.f.send(new Request(s.url, { redirect: "manual" })));
     expect(result.status).toBe(503);
     expect(lines.join("\n")).toContain(name);

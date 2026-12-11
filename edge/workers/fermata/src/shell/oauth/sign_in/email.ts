@@ -50,7 +50,7 @@ export function emailSignIn(deps: EmailSignInDeps = { verify: siteverifyWith((r)
       const { env, db, fermata: f } = context;
       const url = new URL(request.url);
       const p = await pagesFor(env);
-      const read = readSignInConfig(env, f.environment, new URL(f.issuer).host);
+      const read = readSignInConfig(env, f.environment, new URL(f.issuer).hostname);
       const limiter = rateLimitOf(env);
       if (p === null) return answer(unavailableNow());
       if (!read.ok || limiter === null) {

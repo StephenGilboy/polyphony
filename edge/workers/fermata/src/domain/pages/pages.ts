@@ -80,7 +80,7 @@ const ERROR_TEXT = {
   "check-failed": "Confirm you're a person, then send the form again",
 } as const;
 
-/** Turnstile's script: Cloudflare serves it unversioned, so it can't carry SRI (D-87's one exception, on sign-in forms only). */
+/** Turnstile's script: Cloudflare serves it unversioned, so it can't carry SRI: D-267's one exception to D-261, on pages with the sign-in form only. */
 export const TURNSTILE_SCRIPT = "https://challenges.cloudflare.com/turnstile/v0/api.js";
 
 function widget(sitekey: string | undefined): string {

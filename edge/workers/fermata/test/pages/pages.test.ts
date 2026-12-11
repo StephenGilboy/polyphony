@@ -145,7 +145,7 @@ describe("given a form target or a link, when a page writes it", () => {
   });
 });
 
-describe("given the sign-in form with Turnstile (FER-0003 PR 3, D-87)", () => {
+describe("given the sign-in form with Turnstile (FER-0003 PR 3, D-267)", () => {
   const withWidget = { ...form, turnstileSitekey: "1x00000000000000000000AA" };
   it("then the widget names the sitekey and the sign-in action, and its script is Turnstile's only, after the email field", () => {
     const page = renderSignIn({ ...shell, form: withWidget });
@@ -165,9 +165,22 @@ describe("given the sign-in form with Turnstile (FER-0003 PR 3, D-87)", () => {
 
   it("then only a Turnstile page lets challenges.cloudflare.com in, for scripts and frames, and nothing else changes", () => {
     expect(pageHeaders(true, true)["content-security-policy"]).toBe(TURNSTILE_CSP);
-    expect(TURNSTILE_CSP).toContain("script-src 'self' https://challenges.cloudflare.com");
-    expect(TURNSTILE_CSP).toContain("frame-src https://challenges.cloudflare.com");
-    expect(TURNSTILE_CSP).toContain("frame-ancestors 'none'");
+    // Pinned in full: the page CSP plus Turnstile's origin in script-src and frame-src, Trusted Types kept (D-86, D-267).
+    expect(TURNSTILE_CSP).toBe(
+      [
+        "default-src 'none'",
+        "script-src 'self' https://challenges.cloudflare.com",
+        "style-src 'self'",
+        "img-src 'none'",
+        "connect-src 'none'",
+        "frame-src https://challenges.cloudflare.com",
+        "base-uri 'none'",
+        "form-action 'self'",
+        "frame-ancestors 'none'",
+        "require-trusted-types-for 'script'",
+        "trusted-types 'none'",
+      ].join("; "),
+    );
     expect(pageHeaders(true)["content-security-policy"]).toBe(CSP);
     expect(CSP).not.toContain("challenges.cloudflare.com");
   });

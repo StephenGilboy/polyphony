@@ -54,8 +54,11 @@ function v6Group(ip: string): string | null {
   return `v6:${hex.slice(0, 3).join(":")}:${(hex[3] ?? "").slice(0, 2)}`;
 }
 
-/** The group an address counts in: IPv4 /24, IPv6 /56. A missing or malformed address counts in one shared group, "none". */
+/** The group an address counts in: IPv4 /24 (an IPv4-mapped IPv6 address too), IPv6 /56. A missing or malformed address counts in one shared group, "none". */
 export function ipGroup(ip: string | null): string {
   if (ip === null) return "none";
+  // An IPv4-mapped IPv6 address (::ffff:a.b.c.d) counts in its IPv4 /24, so dual-stack clients don't share "none".
+  const mapped = ip.match(/^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i);
+  if (mapped !== null) return v4Group(mapped[1] ?? "") ?? "none";
   return v4Group(ip) ?? v6Group(ip) ?? "none";
 }
