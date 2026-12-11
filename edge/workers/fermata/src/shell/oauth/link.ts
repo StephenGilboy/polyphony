@@ -15,7 +15,7 @@ import type { Fermata } from "../startup.ts";
 import { type D1Database, type ReadLink, consumeSignInLinkFrom, readSignInLink } from "../storage/index.ts";
 import { authorize } from "./authorize.ts";
 import { nowSeconds } from "./clock.ts";
-import { logFermata } from "./log.ts";
+import { logFermata, logFermataSettings } from "./log.ts";
 import { unavailableNow } from "./respond.ts";
 import type { SignIn } from "./sign_in/index.ts";
 
@@ -36,7 +36,7 @@ export function pagesFor(env: Readonly<Record<string, unknown>>): Promise<Pages 
     p = (async (): Promise<Pages | null> => {
       const read = readPageConfig(env);
       if (!read.ok) {
-        console.error(JSON.stringify({ event: "pages_unconfigured", settings: read.problems }));
+        logFermataSettings("pages_unconfigured", read.problems);
         return null;
       }
       const key = await crypto.subtle.importKey("raw", bytesOf(read.value.linkKey), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
