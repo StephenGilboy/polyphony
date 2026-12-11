@@ -13,7 +13,7 @@ const passes = { current: CURRENT, next: NEXT };
 // An in-memory state in one of the four forms, read and rewritten the way
 // tofu does: a form reads only itself, and a rewrite needs the state to read
 // under `from` and the two forms' provider names to differ.
-function fakeTofu(form, { cleanUnder = new Set(["A", "C"]), failRewriteAt = -1, failInit = false } = {}) {
+function fakeTofu(form, { cleanUnder = new Set(["A", "C"]), failRewriteAt = -1 } = {}) {
   const calls = [];
   let rewrites = 0;
   const t = {
@@ -21,7 +21,6 @@ function fakeTofu(form, { cleanUnder = new Set(["A", "C"]), failRewriteAt = -1, 
     get form() {
       return form;
     },
-    init: async () => (calls.push("init"), !failInit),
     reads: async (f) => (calls.push(`reads ${f}`), f === form),
     plan: async (f) => {
       calls.push(`plan ${f}`);
@@ -212,14 +211,11 @@ test("given forward rewritten but the plan under the new passphrase isn't clean,
   assert.equal(t.form, "C");
 });
 
-test("given no form reads the state, or init fails, it fails saying so and rewrites nothing", async () => {
+test("given no form reads the state, it fails saying so and rewrites nothing", async () => {
   const none = fakeTofu("Z");
   const r = await run("forward", none);
   assert.match(r.line, /^failed: neither passphrase reads staging's state/);
-  assert.ok(!none.calls.some((c) => c.startsWith("rewrite")));
-  const bad = fakeTofu("A", { failInit: true });
-  assert.match((await run("forward", bad)).line, /^failed: tofu init failed/);
-  assert.deepEqual(bad.calls, ["init"]);
+  assert.ok(!none.calls.some((c) => c.startsWith("rewrite") || c.startsWith("plan")));
 });
 
 test("given every outcome line, preconditions and outcomes share the one result shape", () => {
