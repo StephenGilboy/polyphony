@@ -340,7 +340,8 @@ const exactKeys = (v: unknown, keys: readonly string[]): v is Record<string, unk
 /**
  * Reads the deploy's POLYPHONY_FERMATA_SIGN_IN_LIMITS: a JSON object with
  * exactly `per_email` ({ count, window_seconds }) and `per_network`
- * ({ limit, period }), each a positive whole number and `period` 10 or 60.
+ * ({ limit, period }), each a positive whole number, `period` 10 or 60, and
+ * `per_email` inside D-268's bounds (count 1 to 100, window 60 to 86,400 s).
  * The per-email values are Fermata's to judge when the form is used
  * (FERMATA_SIGN_IN_LIMITS, D-268); the per-network ones become the Rate
  * Limiting binding's `simple`. The problem names the variable, never a value.
@@ -349,7 +350,7 @@ export function readFermataSignInLimits(raw: string | undefined): Result<Fermata
   const bad = {
     ok: false as const,
     reason:
-      "POLYPHONY_FERMATA_SIGN_IN_LIMITS must be a JSON object with exactly per_email ({ count, window_seconds }) and per_network ({ limit, period }), each a positive whole number, period 10 or 60",
+      "POLYPHONY_FERMATA_SIGN_IN_LIMITS must be a JSON object with exactly per_email ({ count, window_seconds }) and per_network ({ limit, period }), each a positive whole number, count 1 to 100, window_seconds 60 to 86400, period 10 or 60",
   };
   if (raw === undefined || raw === "") return bad;
   let v: unknown;
@@ -364,6 +365,8 @@ export function readFermataSignInLimits(raw: string | undefined): Result<Fermata
   if (!exactKeys(e, ["count", "window_seconds"]) || !exactKeys(n, ["limit", "period"])) return bad;
   if (!isPositiveInt(e["count"]) || !isPositiveInt(e["window_seconds"]) || !isPositiveInt(n["limit"])) return bad;
   if (!(RATE_LIMIT_PERIODS as readonly unknown[]).includes(n["period"])) return bad;
+  // D-268's bounds, which Fermata checks again when the form is used: refused here, at deploy time, too.
+  if ((e["count"] as number) > 100 || (e["window_seconds"] as number) < 60 || (e["window_seconds"] as number) > 86_400) return bad;
   return {
     ok: true,
     value: Object.freeze({

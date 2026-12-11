@@ -64,6 +64,9 @@ test("security: given no limits or a bad shape, the deploy refuses naming the va
     JSON.stringify({ per_email: { count: "4", window_seconds: 1200 }, per_network: { limit: 37, period: 60 } }),
     JSON.stringify({ per_email: { count: 4, window_seconds: 1200, extra: 1 }, per_network: { limit: 37, period: 60 } }),
     JSON.stringify({ per_email: { count: 4, window_seconds: 1200 }, per_network: { limit: 37, period: 60 }, extra: {} }),
+    JSON.stringify({ per_email: { count: 101, window_seconds: 1200 }, per_network: { limit: 37, period: 60 } }),
+    JSON.stringify({ per_email: { count: 4, window_seconds: 59 }, per_network: { limit: 37, period: 60 } }),
+    JSON.stringify({ per_email: { count: 4, window_seconds: 86401 }, per_network: { limit: 37, period: 60 } }),
   ]) {
     const r = deployConfigFor("fermata", "staging", fermata(), SAMPLE_HOSTS, facts({ signInLimits: bad }));
     assert.equal(r.ok, false, String(bad));
@@ -72,7 +75,30 @@ test("security: given no limits or a bad shape, the deploy refuses naming the va
     assert.ok(fermataSignInLimitsProblem(bad), String(bad));
   }
   assert.equal(fermataSignInLimitsProblem(LIMITS), null);
+  for (const edge of [{ count: 1, window_seconds: 60 }, { count: 100, window_seconds: 86400 }]) {
+    assert.equal(fermataSignInLimitsProblem(JSON.stringify({ per_email: edge, per_network: { limit: 37, period: 60 } })), null);
+  }
   assert.deepEqual(readFermataSignInLimits(LIMITS), { ok: true, value: { perEmail: { count: 4, window_seconds: 1200 }, perNetwork: { limit: 37, period: 10 } } });
+});
+
+test("security: given only the binding or only the var to fill, each fill alone refuses a missing or bad value", () => {
+  const onlyBinding = (c) => {
+    const vars = { ...c.env.staging.vars };
+    delete vars.FERMATA_SIGN_IN_LIMITS;
+    return { ...c, env: { ...c.env, staging: { ...c.env.staging, vars } } };
+  };
+  const onlyVar = (c) => ({ ...c, env: { ...c.env, staging: { ...c.env.staging, ratelimits: [] } } });
+  for (const [what, shape, at] of [["binding", onlyBinding, /ratelimits/], ["var", onlyVar, /vars\.FERMATA_SIGN_IN_LIMITS/]]) {
+    const c = shape(fermata());
+    const good = deployConfigFor("fermata", "staging", c, SAMPLE_HOSTS, facts());
+    assert.ok(good.ok, `${what}: ${good.reason}`);
+    for (const bad of [undefined, JSON.stringify({ per_email: { count: 4, window_seconds: 1200 } })]) {
+      const r = deployConfigFor("fermata", "staging", c, SAMPLE_HOSTS, facts({ signInLimits: bad }));
+      assert.equal(r.ok, false, `${what}: ${String(bad)}`);
+      assert.match(r.reason, at);
+      assert.match(r.reason, /POLYPHONY_FERMATA_SIGN_IN_LIMITS/);
+    }
+  }
 });
 
 test("security: given numbers written in a deployed level, the conventions refuse them as deploy config, and the deploy never passes them on", () => {
