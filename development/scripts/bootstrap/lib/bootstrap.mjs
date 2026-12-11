@@ -1052,7 +1052,7 @@ async function main(argv) {
   if (stagingState) {
     // OPS-0009: the staging state rotation runs alone, not the whole bootstrap.
     const g = { ...gh, ...rotationGh({ repo: e.GITHUB_REPOSITORY }) };
-    const ports = { gh: g, cf, s3: r2Client({ endpoint }), probe: realProbe({ endpoint }), ask: askHidden, show, log: console.log, sleep: (ms) => new Promise((r) => setTimeout(r, ms)) };
+    const ports = { gh: g, cf, s3: r2Client({ endpoint }), probe: realProbe({ endpoint }), endpoint, ask: askHidden, show, log: console.log, sleep: (ms) => new Promise((r) => setTimeout(r, ms)) };
     const result = stagingState === "abort" ? await abortStagingState(ports) : await rotateStagingState(ports);
     for (const l of result.lines) console.log(l);
     return result.ok ? 0 : 1;
