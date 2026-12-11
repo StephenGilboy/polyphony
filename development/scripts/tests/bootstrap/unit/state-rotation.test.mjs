@@ -577,3 +577,21 @@ test("given the job's log, runOutcome reads its last state-rotate line; stagingR
   await g.dispatch("state-rotate.yml");
   assert.ok(seen.includes("api --method POST -f ref=main repos/o/r/actions/workflows/state-rotate.yml/dispatches"), seen.join("\n"));
 });
+
+// gh 2.106.1 refuses to print a response with terminal escape sequences, and
+// an Actions log always has them; an older gh doesn't know the flag.
+const LOG = "2026-12-11T23:49:01.0Z \u001b[36;1mdevelopment/scripts/deploy/state-rotate.sh\u001b[0m\n2026-12-11T23:49:09.0Z state-rotate: rewritten\n";
+const ghThatPrintsLogs = (accepts) => (args) => {
+  if (args.at(-1).endsWith("/actions/runs/7/jobs")) return { status: 0, out: JSON.stringify({ jobs: [{ id: 70 }] }) };
+  if (args.at(-1).endsWith("/actions/jobs/70/logs")) return accepts(args.includes("--allow-escape-sequences")) ? { status: 0, out: LOG } : { status: 1, out: "" };
+  throw new Error(`unexpected ${args.at(-1)}`);
+};
+
+test("given a gh that refuses escape sequences unless allowed, or one that doesn't know the flag, then runOutcome still reads the job's log", async () => {
+  assert.equal(await rotationGh({ repo: "o/r", run: ghThatPrintsLogs((flag) => flag) }).runOutcome(7), "rewritten", "a gh that needs the flag");
+  assert.equal(await rotationGh({ repo: "o/r", run: ghThatPrintsLogs((flag) => !flag) }).runOutcome(7), "rewritten", "a gh without the flag");
+});
+
+test("given a job's log that can't be read, then runOutcome has no outcome instead of throwing, so the summary still prints", async () => {
+  assert.equal(await rotationGh({ repo: "o/r", run: ghThatPrintsLogs(() => false) }).runOutcome(7), null);
+});
