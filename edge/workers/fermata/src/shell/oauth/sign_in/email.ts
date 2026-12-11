@@ -7,24 +7,31 @@
 // with the same status and the browser cookie, so the page never tells
 // whether an address is known, limited or sent to.
 //
-// TODO(FER-0003): PR 4 sends the Sign-in mail for a link this makes (it is
-// dropped here) and makes this the production seam (src/index.ts).
+// The Sign-in mail (PR 4, D-269): an email holding a control character is
+// refused before anything is built; on staging an address off the
+// allowlist gets nothing (D-46); a made link is mailed through the
+// send_email binding SIGN_IN_MAIL in waitUntil, after the answer, so the
+// answer, its status and its timing are the same whether the mail was
+// allowed, limited, sent or failed. A failed send logs only its E_* code.
 import { browserCookie, browserTokenOf, authQueryFits, sameOrigin } from "../../../domain/sign_in/links.ts";
 import { pageHeaders } from "../../../domain/pages/headers.ts";
 import { type SignInForm, renderCheckInbox, renderSignIn } from "../../../domain/pages/pages.ts";
 import { readSignInConfig } from "../../../domain/sign_in/config.ts";
+import { type SignInMail, hasControl, mayMail, readMailConfig, signInMail } from "../../../domain/sign_in/mail.ts";
 import { ipGroup } from "../../../domain/sign_in/limits.ts";
 import { turnstileTokenOf } from "../../../domain/sign_in/turnstile.ts";
 import { insertSignInLinkUnderLimit } from "../../storage/index.ts";
 import { nowSeconds } from "../clock.ts";
 import { type Pages, formOf, keyedHash, pagesFor } from "../link.ts";
-import { logFermata, logFermataSettings } from "../log.ts";
+import { logFermata, logFermataCode, logFermataSettings } from "../log.ts";
 import { refusedLocally, unavailableNow } from "../respond.ts";
-import type { SignIn, SignInContext, SignInResult } from "./index.ts";
+import type { SignIn, SignInContext, SignInResult, WaitUntil } from "./index.ts";
 import { type Verify, siteverifyWith } from "./siteverify.ts";
 
 /** The Rate Limiting binding's one method (developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/). */
 type RateLimit = { limit(options: { key: string }): Promise<{ success: boolean }> };
+/** The send_email binding's one method this uses (developers.cloudflare.com/email-service/api/send-emails/workers-api/). */
+type Mailer = { send(message: SignInMail): Promise<unknown> };
 
 /** The form: an email (at most 254), a Turnstile token (at most 2,048) and their names, well under this. */
 const MAX_FORM_BYTES = 4096;
@@ -43,18 +50,40 @@ function rateLimitOf(env: Readonly<Record<string, unknown>>): RateLimit | null {
   return b !== undefined && b !== null && typeof b.limit === "function" ? (b as RateLimit) : null;
 }
 
+function mailerOf(env: Readonly<Record<string, unknown>>): Mailer | null {
+  const b = env["SIGN_IN_MAIL"] as { send?: unknown } | undefined;
+  return b !== undefined && b !== null && typeof b.send === "function" ? (b as Mailer) : null;
+}
+
+/** Sends after the answer; a failure logs only Email Service's error code. */
+function sendLater(waitUntil: WaitUntil, mailer: Mailer, mail: SignInMail): void {
+  waitUntil(
+    mailer.send(mail).then(
+      () => logFermata("sign_in_mail_sent"),
+      (e: unknown) => logFermataCode("sign_in_mail_failed", (e as { code?: unknown } | null)?.code),
+    ),
+  );
+}
+
 /** The email sign-in seam. Production's deps are the defaults; tests pass a fake siteverify. */
 export function emailSignIn(deps: EmailSignInDeps = { verify: siteverifyWith((r) => fetch(r)), now: nowSeconds, random: random32 }): SignIn {
   return Object.freeze({
     async run(request: Request, _authRequest: unknown, _label: string, _preview: unknown, context: SignInContext): Promise<SignInResult> {
-      const { env, db, fermata: f } = context;
+      const { env, db, fermata: f, waitUntil } = context;
       const url = new URL(request.url);
       const p = await pagesFor(env);
       const read = readSignInConfig(env, f.environment, new URL(f.issuer).hostname);
       const limiter = rateLimitOf(env);
+      const mail = readMailConfig(env, f.environment);
+      const mailer = mailerOf(env);
       if (p === null) return answer(unavailableNow());
-      if (!read.ok || limiter === null) {
-        logFermataSettings("sign_in_unconfigured", read.ok ? ["SIGN_IN_IP_LIMIT"] : [...read.problems, ...(limiter === null ? ["SIGN_IN_IP_LIMIT"] : [])]);
+      if (!read.ok || limiter === null || !mail.ok || mailer === null) {
+        logFermataSettings("sign_in_unconfigured", [
+          ...(read.ok ? [] : read.problems),
+          ...(limiter === null ? ["SIGN_IN_IP_LIMIT"] : []),
+          ...(mail.ok ? [] : mail.problems),
+          ...(mailer === null ? ["SIGN_IN_MAIL"] : []),
+        ]);
         return answer(unavailableNow());
       }
       const config = read.value;
@@ -82,6 +111,8 @@ export function emailSignIn(deps: EmailSignInDeps = { verify: siteverifyWith((r)
       const emails = body.getAll("email");
       const typed = emails.length === 1 ? (emails[0] ?? "") : "";
       if (typed === "") return page(renderSignIn({ ...p.shell, form: form("", "email-missing") }), 400);
+      // Security 7: a control character (CR, LF, NUL...) could inject a mail header; refused before anything is built, and not echoed.
+      if (hasControl(typed)) return page(renderSignIn({ ...p.shell, form: form("", "email-invalid") }), 400);
       const subject = typed.length <= 254 ? await f.subjectFor(typed) : null;
       if (subject === null || !subject.ok) return page(renderSignIn({ ...p.shell, form: form(typed, "email-invalid") }), 400);
 
@@ -101,21 +132,32 @@ export function emailSignIn(deps: EmailSignInDeps = { verify: siteverifyWith((r)
         logFermata("sign_in_ip_limited");
         return done;
       }
-      const made = await mint(p, db, deps, { email: subject.value.normalised, authQuery, browser, window: config.limits.perEmail });
+      const email = subject.value.normalised;
+      if (!mayMail(mail.value, email)) {
+        // Staging's allowlist (D-46): nothing is made or sent, and the answer is the same.
+        logFermata("sign_in_not_allowlisted");
+        return done;
+      }
+      const made = await mint(p, db, deps, { email, authQuery, browser, window: config.limits.perEmail });
       if (made === "failed") logFermata("sign_in_store_failed");
       else if (made === "limited") logFermata("sign_in_email_limited");
+      else {
+        const message = signInMail({ to: email, from: mail.value.sender, siteName: p.shell.siteName, link: `${url.origin}/oauth/link/${made.token}`, lifetimeSeconds: f.lifetimes.sign_in_link });
+        if (message === null) logFermata("sign_in_mail_refused");
+        else sendLater(waitUntil, mailer, message);
+      }
       return done;
     },
   });
 }
 
-/** Makes a link under the per-email limit; its token goes to PR 4's mail. */
+/** Makes a link under the per-email limit; its token goes only into the mail. */
 async function mint(
   p: Pages,
   db: SignInContext["db"],
   deps: EmailSignInDeps,
   m: { readonly email: string; readonly authQuery: string; readonly browser: string; readonly window: { readonly count: number; readonly windowSeconds: number } },
-): Promise<"made" | "limited" | "failed"> {
+): Promise<{ readonly token: string } | "limited" | "failed"> {
   const now = deps.now();
   const token = deps.random();
   const stored = await insertSignInLinkUnderLimit(
@@ -125,5 +167,5 @@ async function mint(
     { count: m.window.count, since: Math.max(0, now - m.window.windowSeconds) },
   );
   if (!stored.ok) return "failed";
-  return stored.value ? "made" : "limited";
+  return stored.value ? { token } : "limited";
 }

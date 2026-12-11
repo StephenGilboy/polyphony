@@ -150,6 +150,9 @@ describe("given a link used once", () => {
     const l = await mint(f, await registered(f));
     const both = await Promise.all([decide(f, l.path, "approve", { cookie: l.cookie }), decide(f, l.path, "approve", { cookie: l.cookie })]);
     expect(both.map((r) => r.status).sort()).toEqual([302, 410]);
+    // The one that lost reads as used, with the configured lifetime on its start-again form.
+    const lost = both.find((r) => r.status === 410);
+    expect(await lost?.text()).toContain("for 7 minutes");
   });
 });
 
@@ -159,9 +162,12 @@ describe("given an expired Sign-in link", () => {
     const l = await mint(f, await registered(f), { createdAt: now() - LIFETIMES.sign_in_link - 5 });
     const opened = await open(f, l.path, l.cookie);
     expect(opened.status).toBe(410);
-    expect(await opened.text()).toContain("has expired");
+    const page = await opened.text();
+    expect(page).toContain("has expired");
+    expect(page).toContain("for 7 minutes");
     const approved = await decide(f, l.path, "approve", { cookie: l.cookie });
     expect(approved.status).toBe(410);
+    expect(await approved.text()).toContain("for 7 minutes");
     expect(await rows("audit_log")).toEqual([]);
   });
 });

@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest";
 // @ts-expect-error: a plain .mjs module outside this package, without types.
 import { scenarios } from "../../../../../development/live/fermata/scenarios.mjs";
-import { signIn } from "../../src/shell/oauth/sign_in/index.ts";
+import { emailSignIn } from "../../src/shell/oauth/sign_in/email.ts";
 import { freshStorePerTest } from "../storage/fixtures.ts";
 import { fermataFor } from "./harness.ts";
 
@@ -36,7 +36,7 @@ function runnerCtx(f: ReturnType<typeof fermataFor>) {
 describe("given Fermata as staging deploys it (the production sign-in seam), when the live scenarios run against it", () => {
   for (const s of scenarios as Scenario[]) {
     it(`then ${s.id} passes`, async () => {
-      const f = fermataFor({ signIn });
+      const f = fermataFor({ signIn: emailSignIn() });
       const r = await s.run(runnerCtx(f));
       expect(r, s.id).toMatchObject({ ok: true });
     });

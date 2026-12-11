@@ -55,6 +55,10 @@ export const TEST_TURNSTILE_TOKEN = "XXXX.DUMMY.TOKEN.XXXX";
 /** Synthetic production keys, never real ones. Built in parts, so the secrets scan never takes one for a key. */
 export const PRODUCTION_SITEKEY = ["0x4AAAAAAAsynthetic", "Sitekey"].join("");
 export const PRODUCTION_SECRET = ["0x4AAAAAAAsynthetic", "SecretOnlyForTests"].join("");
+/** The Sign-in mail's sender in tests (FER-0003 PR 4, D-269). */
+export const TEST_SENDER = "sign-in@example.test";
+/** Staging's capture address in tests: the Visitor's, so the tests' Visitor is on staging's allowlist with the Owner (D-46). */
+export const TEST_CAPTURE_ADDRESS = "visitor@example.test";
 /** The tests' per-email limit (deploy config elsewhere, D-06). */
 export const SIGN_IN_LIMIT = { count: 2, window_seconds: 600 } as const;
 
@@ -76,5 +80,8 @@ export function fermataBindings(env: Env): Record<string, string> {
     TURNSTILE_SITEKEY: env === "production" ? PRODUCTION_SITEKEY : TEST_SITEKEY,
     TURNSTILE_SECRET: env === "production" ? PRODUCTION_SECRET : TEST_SECRET,
     FERMATA_SIGN_IN_LIMITS: JSON.stringify({ per_email: SIGN_IN_LIMIT }),
+    // FER-0003 PR 4 (D-269, D-46): the sender everywhere; on staging the capture address, which with OWNER_EMAIL is the allowlist.
+    SIGN_IN_SENDER: TEST_SENDER,
+    ...(env === "staging" ? { MAIL_CAPTURE_ADDRESS: TEST_CAPTURE_ADDRESS } : {}),
   };
 }
