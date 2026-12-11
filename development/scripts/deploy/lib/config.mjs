@@ -15,7 +15,7 @@
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
-import { DEPLOY_CONFIG_VARS, fermataLifetimesProblem, readDeployConfig } from "../../../../edge/packages/testkit/src/environments.ts";
+import { DEPLOY_CONFIG_VARS, fermataLifetimesProblem, fermataSignInLimitsProblem, readDeployConfig } from "../../../../edge/packages/testkit/src/environments.ts";
 import { ownerSubjectProblem } from "./subject.mjs";
 
 const RW = (p = "") => ({ key: `${p}TF_STATE_R2_ACCESS_KEY_ID`, secret: `${p}TF_STATE_R2_SECRET_ACCESS_KEY`, pass: `${p}TF_STATE_PASSPHRASE` });
@@ -78,12 +78,17 @@ export const JOBS = {
 /**
  * Variables a job needs only when a Worker it deploys or prepares holds the
  * placeholder they fill (FER-0004): POLYPHONY_FERMATA_LIFETIMES fills
- * {{fermata-lifetimes}}. checkJob is told the run's placeholders (the
+ * {{fermata-lifetimes}}; POLYPHONY_FERMATA_SIGN_IN_LIMITS fills
+ * {{fermata-sign-in-limits}} and the Rate Limiting binding's
+ * {{fermata-sign-in-network-limit}} (FER-0003 PR 3b), so either asks for it. checkJob is told the run's placeholders (the
  * deploying jobs' scripts read them from the Workers, workers.mjs's
  * placeholdersInRun); a job whose run uses none needs none of these.
  */
-export const CONDITIONAL_VARS = Object.freeze({ POLYPHONY_FERMATA_LIFETIMES: "{{fermata-lifetimes}}" });
-const SHAPE = { POLYPHONY_FERMATA_LIFETIMES: fermataLifetimesProblem };
+export const CONDITIONAL_VARS = Object.freeze({
+  POLYPHONY_FERMATA_LIFETIMES: ["{{fermata-lifetimes}}"],
+  POLYPHONY_FERMATA_SIGN_IN_LIMITS: ["{{fermata-sign-in-limits}}", "{{fermata-sign-in-network-limit}}"],
+});
+const SHAPE = { POLYPHONY_FERMATA_LIFETIMES: fermataLifetimesProblem, POLYPHONY_FERMATA_SIGN_IN_LIMITS: fermataSignInLimitsProblem };
 
 /** The environment a deploying job's run deploys or prepares Workers in, or null. */
 export function runEnvironment(job) {
@@ -154,7 +159,7 @@ export function rootEnv(job, root, env) {
  */
 export function checkJob(job, env, { placeholders = new Set() } = {}) {
   if (!JOBS[job]) return [`unknown job: ${job}`];
-  const needed = Object.entries(CONDITIONAL_VARS).filter(([, p]) => placeholders.has(p)).map(([n]) => n);
+  const needed = Object.entries(CONDITIONAL_VARS).filter(([, ps]) => ps.some((p) => placeholders.has(p))).map(([n]) => n);
   const missing = [...missingFor(job, env), ...needed.filter((n) => !set(env, n))];
   const retired = retiredIn(env);
   if (missing.length) return [`refusing to run: ${missing.join(", ")} not set (the ${job} environment's secrets and variables)`, ...retired];

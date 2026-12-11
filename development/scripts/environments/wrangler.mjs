@@ -78,6 +78,7 @@ const generated = deployConfigFor(basename(workerDir), plan.env, parsed.value, p
   access: plan.access,
   ownerSubjectId: plan.ownerSubjectId,
   lifetimes: plan.lifetimes,
+  signInLimits: plan.signInLimits,
   storage: plan.storage,
 });
 if (!generated.ok) refuse(generated.reason);
