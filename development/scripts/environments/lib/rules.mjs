@@ -48,6 +48,8 @@ const TURNSTILE_TEST_SITEKEY = /^[123]x0{20}[A-F]{2}$/;
 const TURNSTILE_TEST_SECRET = /^[123]x0{31}AA$/;
 /** Whether a value is one of Cloudflare's public Turnstile test keys. */
 export const isTurnstileTestKey = (v) => typeof v === "string" && (TURNSTILE_TEST_SITEKEY.test(v) || TURNSTILE_TEST_SECRET.test(v));
+/** Whether a var's value holds a test key anywhere: itself, or any string inside an object or list it holds. */
+const holdsTurnstileTestKey = (v) => (isObject(v) || Array.isArray(v) ? Object.values(v).some(holdsTurnstileTestKey) : isTurnstileTestKey(v));
 
 // Keys the conventions know, per level. Anything else is a finding that
 // points to the README: a new key arrives with its rule and its test.
@@ -629,7 +631,7 @@ function checkLevel(component, env, level, f, refs, namespaces) {
   }
   if (isObject(vars)) {
     for (const [k, v] of Object.entries(vars)) {
-      if (env === "production" && isTurnstileTestKey(v)) {
+      if (env === "production" && holdsTurnstileTestKey(v)) {
         // D-267: by value, never by name, so a test key under any name is caught.
         f.add(`${prefix}vars.${k}`, "turnstile-test-key", "a Turnstile test key always passes, so production never holds one (D-267); production's sitekey and secret come from its own widget");
       }
