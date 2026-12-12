@@ -60,8 +60,8 @@ def plan(a: argparse.Namespace) -> int:
             except (subprocess.CalledProcessError, ValueError):
                 packages[m.group(1)] = {}
         if status != "D" and rm.lang(path) == rm.RUST and not rm.is_test_file(path):
-            diff = git(a.repo, "diff", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", "--text", base, head, "--", path)
-            if any(rm.TEST_FN[rm.RUST].search(t) for _, t in rm.parse_hunks(rm.FileDiff(path, status), diff).added):
+            diff = rm.parse_hunks(rm.FileDiff(path, status), git(a.repo, "diff", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", "--text", base, head, "--", path))
+            if proof.inline_test_changed(git(a.repo, "show", f"{head}:{path}").split("\n"), diff.added, diff.removed, rm.TEST_FN[rm.RUST]):
                 inline.add(path)
     items = proof.select(changed, packages, inline)
     tests = [p for s, p in changed if s != "D" and rm.is_test_file(p)]
@@ -69,9 +69,10 @@ def plan(a: argparse.Namespace) -> int:
     runnable = any(i.kind for i in items)
     with open(a.output, "a", encoding="utf-8") as out:
         out.write(f"run={'true' if runnable else 'false'}\n")
-    if not runnable:
-        with open(a.summary, "a", encoding="utf-8") as out:
-            out.write(proof.nothing_to_prove(items))
+    with open(a.summary, "a", encoding="utf-8") as out:
+        # When the PR's code is about to run, the forgeable line goes first,
+        # now, before any of it runs: a summary it writes lands below this.
+        out.write(proof.FORGEABLE if runnable else proof.nothing_to_prove(items))
     return 0
 
 
@@ -111,11 +112,17 @@ class Runner:
             except OSError:
                 return False
             try:
-                return p.wait(timeout=left) == 0
+                rc: int | None = p.wait(timeout=left)
             except subprocess.TimeoutExpired:
+                rc = None
+            # The whole group, every time: nothing a test leaves running
+            # carries into the next command or the head tree.
+            try:
                 os.killpg(p.pid, signal.SIGKILL)
-                p.wait()
-                return None
+            except ProcessLookupError:
+                pass
+            p.wait()
+            return None if rc is None else rc == 0
 
 
 def run(a: argparse.Namespace) -> int:
@@ -161,7 +168,7 @@ def run(a: argparse.Namespace) -> int:
             else:
                 results[i.path] = {"outcome": proof.outcome(*before[i.path], now)}
     except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as e:
-        print(f"review-proof: stopped early: {type(e).__name__}{' from git ' + e.cmd[5] if isinstance(e, subprocess.CalledProcessError) else ''}", file=sys.stderr)
+        print(f"review-proof: stopped early: {type(e).__name__}{' from git ' + e.cmd[6] if isinstance(e, subprocess.CalledProcessError) else ''}", file=sys.stderr)
     Path(a.results).write_text(json.dumps(results), encoding="utf-8")
     print(f"review-proof: {len(results)} results written")
     return 0

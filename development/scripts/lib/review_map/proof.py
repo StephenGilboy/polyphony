@@ -79,6 +79,18 @@ def select(changed: list[tuple[str, str]], packages: dict[str, dict], inline: se
     return out
 
 
+CFG_TEST = re.compile(r"^\s*#\[\s*cfg\s*\(\s*test\s*\)\s*\]")
+
+
+def inline_test_changed(head_lines: list[str], added: list[tuple[int, str]], removed: list[tuple[int, str]], test_fn: re.Pattern[str]) -> bool:
+    """Whether a Rust source file's diff touches its inline tests: a line
+    added or removed at or below the head's first #[cfg(test)], or a test
+    attribute or #[cfg(test)] added or removed anywhere."""
+    first = next((n for n, t in enumerate(head_lines, 1) if CFG_TEST.search(t)), None)
+    marks = any(CFG_TEST.search(t) or test_fn.search(t) for _, t in added + removed)
+    return marks or (first is not None and any(n >= first for n, _ in added + removed))
+
+
 def outcome(built_before: bool, passed_before: bool, passed_now: bool) -> str:
     if not passed_now:
         return FAILS
@@ -133,7 +145,10 @@ FORGEABLE = "**Made in the job that ran this PR's code, so the PR could forge it
 
 
 def summary(items: list[Item], results: dict[str, tuple[str, str]]) -> str:
-    out = [FORGEABLE, "## Before-and-after proof\n", "Each changed test file run on the PR's base with the head's tests, then on the head.\n"]
+    """The table, written by the step after the run. The plan step has
+    already written FORGEABLE as the job summary's first line, before any
+    of the PR's code ran, so nothing the PR writes can sit above it."""
+    out = ["## Before-and-after proof\n", "Each changed test file run on the PR's base with the head's tests, then on the head. Made in the job that ran this PR's code: see the first line of this summary.\n"]
     order = {w: n for n, w in enumerate(OUTCOMES)}
     rows = sorted(((results[i.path], i.path) for i in items), key=lambda r: (order[r[0][0]], r[1]))
     table = [f"| {escape_md(w)} | {escape_md(p)} | {escape_md(note)} |" for (w, note), p in rows]
@@ -146,6 +161,6 @@ def nothing_to_prove(items: list[Item]) -> str:
     """The summary when nothing can run: written before any of the PR's
     code runs, so it is not forgeable."""
     if not items:
-        return "## Before-and-after proof\n\nNothing to prove: the PR changes no test file.\n"
+        return "## Before-and-after proof\n\nNothing to prove: the PR changes no test the proof knows of (a Rust or Vitest test file, a shell suite, an inline Rust test).\n"
     reasons = sorted({i.reason for i in items})
     return f"## Before-and-after proof\n\nNothing to prove: {len(items)} changed test file{'s' * (len(items) > 1)} not proved ({escape_md('; '.join(reasons))}).\n"

@@ -109,6 +109,7 @@ jobs:
       - name: Gate, network steps (pins, fetch, tools)
         if: steps.plan.outputs.run == 'true'
         continue-on-error: true
+        timeout-minutes: 6
         run: development/scripts/check.sh --only pins --only fetch --only tools
       - name: Run the tests before and after, with no network and a cleaned environment
         if: steps.plan.outputs.run == 'true'

@@ -47,8 +47,9 @@ commit() {
 }
 
 # The fakes. A test file's markers: "needs: W" (does not build unless the
-# code has W), "expect: W" (fails unless the code has W), "sleep", and
-# "print: X" (writes X to its output). The code is src/lib.rs for a crate
+# code has W), "expect: W" (fails unless the code has W), "sleep",
+# "spawn" (leaves a process running) and "print: X" (writes X to its
+# output). The code is src/lib.rs for a crate
 # and src/index.ts for an edge package.
 fakes() {
     local bin="$SCRATCH/bin"
@@ -66,6 +67,7 @@ done <"$test_file"
 while IFS= read -r line; do
     case "$line" in
         *"print: "*) echo "${line#*print: }" ;;
+        *spawn*) sleep 37.31 & ;;
         *sleep*) sleep 30 ;;
         *"expect: "*) grep -qF -- "${line#*expect: }" "$code" 2>/dev/null || exit 1 ;;
     esac
@@ -174,7 +176,8 @@ assert "evil.rs" not in r, r
 assert p.read_results("not json", items)["crates/a/tests/t.rs"][0] == p.NOT
 assert p.read_results(None, items)["crates/a/tests/t.rs"][0] == p.NOT
 s = p.summary(items, r)
-assert s.splitlines()[0].startswith("**Made in the job that ran this PR's code, so the PR could forge it.**"), s
+assert p.FORGEABLE.startswith("**Made in the job that ran this PR's code, so the PR could forge it.**")
+assert "see the first line" in s, s
 assert "evil" not in s and "<b>" not in s
 odd = [p.Item("crates/a/tests/[x](https:", "rust", ("cargo",), ())]
 assert "](" not in p.summary(odd, p.read_results(None, odd))
@@ -252,6 +255,49 @@ print("ok")
 PY
 }
 
+security_given_a_pr_whose_code_will_run_when_planned_then_the_forgeable_line_is_written_first_before_any_of_its_code() {
+    world
+    fakes
+    put crates/demo/tests/one.rs $'// expect: one\n// changed'
+    HEAD="$(commit head)"
+    given "a PR with a runnable test"
+    local tool="$SCRATCH/tool" f
+    rm -rf "$tool"
+    mkdir -p "$tool/review_map"
+    for f in $(git -C "$REPO" ls-tree --name-only "$BASE" development/scripts/lib/review_map/); do
+        git -C "$REPO" show "$BASE:$f" >"$tool/review_map/$(basename "$f")"
+    done
+    : >"$SCRATCH/s"
+    : >"$SCRATCH/o"
+    python3 -I "$tool/review_map/review_proof.py" plan --repo "$REPO" --base "$BASE" --head "$HEAD" --plan "$SCRATCH/p" --summary "$SCRATCH/s" --output "$SCRATCH/o"
+    then_ "the plan step, which runs before any head code, has already written the forgeable line"
+    grep -q '^run=true$' "$SCRATCH/o" || fail "not runnable"
+    grep -q 'could forge it' <<<"$(head -1 "$SCRATCH/s")" || { show "$(cat "$SCRATCH/s")"; fail "the plan step wrote no forgeable line"; }
+    then_ "and in the workflow the plan step comes before setup-node, npm ci and the head's check.sh"
+    local job plan_at node_at npm_at fetch_at
+    job="$(sed -n '/^  review-proof:/,$p' "$WORKFLOW")"
+    at() { grep -n -m1 -- "$1" <<<"$job" | cut -d: -f1; }
+    plan_at="$(at 'Plan the proof from the base commit')"
+    node_at="$(at 'actions/setup-node')"
+    npm_at="$(at 'npm ci')"
+    fetch_at="$(at 'check.sh --only pins')"
+    ((plan_at < node_at && plan_at < npm_at && plan_at < fetch_at)) || fail "plan at $plan_at, setup-node $node_at, npm ci $npm_at, fetch $fetch_at"
+}
+
+security_given_a_test_that_leaves_a_process_running_when_proved_then_the_process_is_killed() {
+    world
+    fakes
+    put crates/demo/tests/one.rs $'// spawn\n// expect: one'
+    HEAD="$(commit head)"
+    given "a test that starts a background process and exits"
+    prove
+    then_ "nothing it started is still running after its command"
+    if pgrep -f 'sleep 37.31' >/dev/null; then
+        pkill -f 'sleep 37.31' || true
+        fail "a process the test started is still running"
+    fi
+}
+
 # ---------------------------------------------------------------- acceptance
 
 given_changed_tests_when_proved_then_each_says_whether_it_failed_before_and_passes_now() {
@@ -322,14 +368,37 @@ given_tests_the_proof_cannot_run_alone_when_planned_then_each_is_listed_as_not_p
 given_a_test_that_runs_past_the_budget_when_proved_then_it_is_not_proved_out_of_time() {
     world
     fakes
-    put crates/demo/tests/slow.rs '// sleep'
+    put crates/demo/tests/slow.rs $'// spawn\n// sleep'
     HEAD="$(commit head)"
-    given "a test that sleeps past a 2-second budget"
+    given "a test that sleeps past a 2-second budget, with a child of its own"
     local start=$SECONDS
     prove 2
     then_ "it is not proved: out of time, and the run stops near the budget"
     expect_out '\| not proved \| crates/demo/tests/slow\.rs \| out of time \|'
     ((SECONDS - start < 20)) || fail "the run took $((SECONDS - start))s"
+    if pgrep -f 'sleep 30$' >/dev/null || pgrep -f 'sleep 37.31' >/dev/null; then
+        pkill -f 'sleep 37.31' || true
+        fail "the timed-out test's process group is still running"
+    fi
+}
+
+given_a_change_to_only_an_inline_rust_tests_body_when_planned_then_it_is_listed_as_not_proved() {
+    world
+    put crates/demo/src/lib.rs $'pub fn one() -> u8 { 1 }\n\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn one_is_one() {\n        assert_eq!(super::one(), 1);\n    }\n}'
+    BASE="$(commit base-with-an-inline-test)"
+    put crates/demo/src/lib.rs $'pub fn one() -> u8 { 1 }\n\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn one_is_one() {\n        assert!(super::one() > 0);\n    }\n}'
+    HEAD="$(commit head)"
+    given "a PR that changes only an inline test's assertion"
+    prove
+    then_ "the file is listed as not proved, not left out"
+    expect_out '^run=false$' 'Nothing to prove: 1 changed test file not proved' 'inline Rust tests'
+    put crates/demo/src/lib.rs $'pub fn one() -> u8 { 2 }\n\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn one_is_one() {\n        assert!(super::one() > 0);\n    }\n}'
+    BASE="$HEAD"
+    HEAD="$(commit head-2)"
+    given "a PR that changes only code above the inline tests"
+    prove
+    then_ "there is no test to list"
+    expect_out 'Nothing to prove: the PR changes no test'
 }
 
 given_a_pr_with_no_test_change_when_planned_then_it_has_nothing_to_prove() {
@@ -337,7 +406,7 @@ given_a_pr_with_no_test_change_when_planned_then_it_has_nothing_to_prove() {
     put README.md 'docs only'
     HEAD="$(commit head)"
     prove
-    expect_out '^run=false$' 'Nothing to prove: the PR changes no test file'
+    expect_out '^run=false$' 'Nothing to prove: the PR changes no test'
 }
 
 scenarios=(
@@ -346,10 +415,13 @@ scenarios=(
     security_given_the_proof_job_then_it_runs_the_base_copy_offline_with_a_cleaned_environment_and_never_fails
     security_given_the_workflows_copy_loops_when_run_then_they_copy_the_base_package_and_report_a_missing_one
     security_given_a_review_proof_run_in_any_state_when_the_lane_judges_ci_then_it_is_ignored_but_a_failed_map_blocks
+    security_given_a_pr_whose_code_will_run_when_planned_then_the_forgeable_line_is_written_first_before_any_of_its_code
+    security_given_a_test_that_leaves_a_process_running_when_proved_then_the_process_is_killed
     given_changed_tests_when_proved_then_each_says_whether_it_failed_before_and_passes_now
     given_a_vitest_file_when_proved_then_it_runs_in_its_package_and_a_failed_wasm_build_is_not_proof
     given_tests_the_proof_cannot_run_alone_when_planned_then_each_is_listed_as_not_proved_with_why
     given_a_test_that_runs_past_the_budget_when_proved_then_it_is_not_proved_out_of_time
+    given_a_change_to_only_an_inline_rust_tests_body_when_planned_then_it_is_listed_as_not_proved
     given_a_pr_with_no_test_change_when_planned_then_it_has_nothing_to_prove
 )
 (($# > 0)) && scenarios=("$@")
