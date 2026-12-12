@@ -1,7 +1,7 @@
 // CAD-0002 security lines (D-35), in the staging project: Cadence with the
 // testkit's TokenAuthority and Access team, Motifs over real service
 // bindings. Attacker scenarios from development/review/abuse-cases.md.
-import { TEST_ACCESS_AUD, TEST_ACCESS_CLIENT_ID, accessAssertion, accessTestKey, serviceTokenClaims } from "@polyphony/testkit/access";
+import { TEST_ACCESS_AUD, accessAssertion, accessTestKey, serviceTokenClaims } from "@polyphony/testkit/access";
 import { testToken } from "@polyphony/testkit/authority";
 import { OTHER_TEST_KEY, TEST_KEY } from "@polyphony/testkit/claims";
 import { describe, expect, it } from "vitest";
@@ -208,11 +208,11 @@ describe("security: staging's Access assertion (FU-152, B19)", () => {
     expect(h.certFetches).toHaveLength(1);
   });
 
-  it("hands the TokenAuthority the verified service token's client id, never a header", async () => {
+  it("admits a verified service token, and the TokenAuthority sees only the bearer token: Access never stands in for one (D-291)", async () => {
     const h = await harness();
     const r = await post(h, { jsonrpc: "2.0", id: 1, method: "ping" }, { "cf-access-client-id": "spoofed" });
     expect(r.status).toBe(200);
-    expect(h.authority.calls).toEqual([{ access: { kind: "ServiceToken", client_id: TEST_ACCESS_CLIENT_ID } }]);
+    expect(h.authority.calls).toEqual([{ authorization: `Bearer ${testToken("reader")}` }]);
     expect(TEST_ACCESS_AUD).toContain("testkit");
   });
 });

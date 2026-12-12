@@ -20,7 +20,9 @@ describe("bearerToken: exactly one RFC 6750 bearer token from the Authorization 
     expect(bearerToken("Bearer abc.DEF-_~+/9==")).toEqual({ kind: "token", token: "abc.DEF-_~+/9==" });
     expect(bearerToken("bearer abc")).toEqual({ kind: "token", token: "abc" });
     expect(bearerToken("BEARER abc")).toEqual({ kind: "token", token: "abc" });
-    const fermata = `${"A".repeat(43)}:${"g".repeat(32)}:${"s".repeat(43)}`;
+    // The library's real shape: SubjectId (43) : Grant id (16) : secret (32), 93 characters.
+    const fermata = `${"A".repeat(43)}:${"g".repeat(16)}:${"s".repeat(32)}`;
+    expect(fermata).toHaveLength(93);
     expect(bearerToken(`Bearer ${fermata}`)).toEqual({ kind: "token", token: fermata });
     expect(bearerToken(`Bearer ${"a".repeat(MAX_BEARER_CHARS)}`)).toEqual({ kind: "token", token: "a".repeat(MAX_BEARER_CHARS) });
   });

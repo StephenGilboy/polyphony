@@ -266,6 +266,10 @@ Fugue's words (D-110 to D-119).
 | **Survey** | What an Implementer does before planning: read the current state of `main`, merged stories, decisions, open questions and related code, instead of trusting the story text. |
 | **Plan** | `development/backlog/plans/<ID>.md`: how the Implementer will meet a story's intent given the current state. Reviewed before any test or code. |
 | **Plan review** | A separate agent's APPROVE, CHANGES or ESCALATE on a Plan. |
+| **Review map** | The `review-map` check's summary and diff annotations: each changed file in a Risk tier, and the Weakened tests, made by the base commit's script and rules so the PR can't shape it (D-320 to D-322). |
+| **Risk tier** | Where a changed file sits in the Review map (owner, security, behaviour, tests, docs), by the first matching glob in `development/review/risk-paths.toml`. |
+| **Weakened test** | A test deleted or loosened in a diff: a new skip, ignore or only marker (fails the map), fewer assertions or test functions, a new lint allow. |
+| **Before-and-after proof** | The `review-proof` check: each changed test file that can run alone, run on the merge base with the head's tests and then on the head. Proved means it failed before and passes now. It runs the PR's code, so the PR could forge it; it never fails and the merge lane ignores it (D-322, D-323). |
 | **Not checked list** | The `#### Not checked` list that ends every review round: what the reviewer could not verify, or `nothing`. The squash commit carries the code review's (D-324). |
 | **Squash commit** | The one commit a PR becomes on `main`, with a message from `development/merge-message-template.md` (D-43). |
 | **Wave** | Stories with no unmet dependencies, built in parallel. |

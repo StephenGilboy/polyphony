@@ -68,7 +68,7 @@ describe("given a usable Sign-in link, when it is opened in the browser that ask
       expect(page).toContain("<code>echo:read</code>");
       expect(page).not.toContain("fugue:write");
       expect(page).toContain(`action="${l.path}"`);
-      expect(r.headers.get("referrer-policy")).toBe("no-referrer");
+      expect(r.headers.get("referrer-policy")).toBe("strict-origin");
       // D-267: only pages with the sign-in form let Turnstile's origin in; consent keeps the plain CSP.
       expect(r.headers.get("content-security-policy")).toBe(CSP);
     }

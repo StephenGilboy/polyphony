@@ -196,6 +196,59 @@ given_a_renamed_test_file_when_the_map_is_made_then_it_is_judged_against_its_old
     expect_out 'crates/demo/tests/slower\.rs.*1 assertion line fewer'
 }
 
+security_given_an_email_shaped_file_name_when_rendered_then_the_address_is_broken_after_the_at_sign() {
+    py <<'PY2'
+import sys
+sys.path.insert(0, sys.argv[1])
+import review_map as rm
+# GitHub decodes &#64; before it autolinks (checked with cmark-gfm), so the
+# escaped "@" needs a zero-width space after it too (FU-627).
+for s in ["a@b.example", "xmpp:a@b.example/r", "@octocat"]:
+    md = rm.escape_md(s)
+    assert "&#64;&#8203;" in md and "@" not in md, (s, md)
+print("ok")
+PY2
+}
+
+security_given_a_file_moved_into_a_test_path_when_the_map_is_made_then_markers_it_held_count_as_new() {
+    world
+    put edge/workers/demo/src/later.ts $'it.only("was not a test", () => {});'
+    BASE="$(commit base-with-a-non-test-file)"
+    git -C "$REPO" mv edge/workers/demo/src/later.ts edge/workers/demo/test/later.test.ts
+    HEAD="$(commit head)"
+    given "a source file holding it.only, moved unchanged into a test path"
+    map
+    then_ "the marker fails the map"
+    expect_rc 1
+    expect_out '::error file=edge/workers/demo/test/later.test.ts,line=1'
+}
+
+given_a_test_file_replaced_by_a_symlink_when_the_map_is_made_then_its_lost_assertions_are_listed() {
+    world
+    rm "$REPO/crates/demo/tests/one.rs"
+    ln -s ../src/lib.rs "$REPO/crates/demo/tests/one.rs"
+    HEAD="$(commit head)"
+    given "a test file swapped for a symlink"
+    map
+    then_ "the type change is read and its assertions are listed as lost"
+    expect_rc 0
+    expect_out 'crates/demo/tests/one\.rs.*2 assertion lines fewer'
+}
+
+given_a_test_changed_to_skip_or_the_rules_file_when_the_map_is_made_then_each_gets_its_own_finding_and_reason() {
+    world
+    put edge/workers/demo/test/demo.test.ts $'it.skip("adds", () => {\n  expect(1 + 1).toBe(2);\n});'
+    put development/review/risk-paths.toml "$(cat "$RULES")
+# changed"
+    HEAD="$(commit head)"
+    given "it( changed to it.skip( and the risk rules edited"
+    map
+    then_ "the skip fails without a second 'test function removed' warning, and the rules file has its own reason"
+    expect_rc 1
+    expect_not_out 'test function'
+    expect_out "risk-paths\.toml \| the review map&#39;s own rules|risk-paths\.toml \| the review map's own rules"
+}
+
 # ---------------------------------------------------------------- acceptance
 
 given_changed_files_when_the_map_is_made_then_each_is_in_a_tier_with_its_reason_highest_first() {
@@ -315,6 +368,10 @@ scenarios=(
     security_given_hostile_file_names_and_lines_when_rendered_then_they_form_no_link_mention_html_heading_or_command
     security_given_a_file_name_that_is_pathspec_magic_when_the_map_is_made_then_its_marker_is_still_found
     security_given_a_gitattributes_that_marks_tests_binary_when_the_map_is_made_then_markers_are_still_found
+    security_given_an_email_shaped_file_name_when_rendered_then_the_address_is_broken_after_the_at_sign
+    security_given_a_file_moved_into_a_test_path_when_the_map_is_made_then_markers_it_held_count_as_new
+    given_a_test_file_replaced_by_a_symlink_when_the_map_is_made_then_its_lost_assertions_are_listed
+    given_a_test_changed_to_skip_or_the_rules_file_when_the_map_is_made_then_each_gets_its_own_finding_and_reason
     given_a_renamed_test_file_when_the_map_is_made_then_it_is_judged_against_its_old_self
     given_changed_files_when_the_map_is_made_then_each_is_in_a_tier_with_its_reason_highest_first
     given_the_owner_tier_then_it_lists_exactly_the_merge_lanes_owner_paths

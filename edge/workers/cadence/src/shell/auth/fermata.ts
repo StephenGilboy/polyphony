@@ -1,0 +1,43 @@
+// The Fermata-backed TokenAuthority (CAD-0003 PR 2, D-291): staging's and
+// production's only source of a request's Subject, Grant and Scopes. It asks
+// Fermata over the FERMATA service binding (Fermata's TokenAuthority
+// entrypoint) and trusts nothing it sends until it has the answer's shape.
+// A thrown, timed-out or ill-shaped answer is 503, never a 401 and never a
+// pass. A refusal is 401. A granted answer still goes through Counterpoint's
+// held-Scope check against this environment's Owner. Nothing is cached, and
+// the token is never logged, stored or forwarded.
+import { checkHeldScopes } from "@polyphony/counterpoint";
+import { readAnswer } from "../../domain/auth/answer.ts";
+import { bearerToken } from "../../domain/auth/bearer.ts";
+import { AUTHORITY_TIMEOUT_MS } from "../../domain/limits.ts";
+import type { Authenticated, TokenAuthority } from "../authority.ts";
+import { within } from "../motifs.ts";
+
+/** Fermata's TokenAuthority entrypoint as Cadence uses it. */
+export type FermataBinding = { validateToken(token: string): Promise<unknown> };
+
+export function isFermataBinding(v: unknown): v is FermataBinding {
+  return typeof v === "object" && v !== null && typeof (v as { validateToken?: unknown }).validateToken === "function";
+}
+
+export function fermataAuthority(fermata: FermataBinding, ownerSubjectId: string, timeoutMs = AUTHORITY_TIMEOUT_MS): TokenAuthority {
+  return Object.freeze({
+    async authenticate(request: Request): Promise<Authenticated> {
+      const bearer = bearerToken(request.headers.get("authorization"));
+      // Cadence refuses an absent or malformed token before it asks; this keeps the authority safe on its own.
+      if (bearer.kind !== "token") return { ok: false, status: 401 };
+      let raw: unknown;
+      try {
+        raw = await within(Promise.resolve().then(() => fermata.validateToken(bearer.token)), timeoutMs, "authority");
+      } catch {
+        return { ok: false, status: 503 };
+      }
+      const answer = readAnswer(raw);
+      if (answer.kind === "ill-shaped") return { ok: false, status: 503 };
+      if (answer.kind === "refused") return { ok: false, status: 401 };
+      const held = checkHeldScopes(answer.scopes, answer.subjectId, ownerSubjectId);
+      if (!held.ok) return { ok: false, status: 401, reason: "held_scope" };
+      return { ok: true, subject: answer.subjectId, grant: answer.grantId, scopes: answer.scopes };
+    },
+  });
+}

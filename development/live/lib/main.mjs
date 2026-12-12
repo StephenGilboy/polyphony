@@ -35,6 +35,17 @@ const refuseSecret = () => {
   throw new LiveCheckError("no report to register a secret with");
 };
 
+/**
+ * Whether this run may send a Sign-in mail (FER-0003 PR 5): the nightly
+ * (live-nightly.yml, by the workflow ref Actions sets), or a run outside
+ * Actions that asks for it (POLYPHONY_LIVE_SIGN_IN_MAIL=1, an agent's
+ * session). Staging allows 3 Sign-in mails per address per hour, and main
+ * can deploy several times an hour, so a deploy's run never sends one.
+ */
+export function mailsSignIn(vars) {
+  return /^[^@]+\/\.github\/workflows\/live-nightly\.yml@/.test(vars.GITHUB_WORKFLOW_REF ?? "") || vars.POLYPHONY_LIVE_SIGN_IN_MAIL === "1";
+}
+
 /** The context every scenario gets: never a secret value except through http (the pair) and workersDev (to build its URLs). */
 export function buildContext({ env, vars, fetch, components, addSecret = refuseSecret }) {
   const hosts = { staging: vars.POLYPHONY_STAGING_HOST || null, production: vars.POLYPHONY_PRODUCTION_HOST || null };
@@ -52,6 +63,8 @@ export function buildContext({ env, vars, fetch, components, addSecret = refuseS
     http,
     workersDev,
     components: { deployed: components.components, stagingOnly: components.stagingOnly, held: components.held },
+    /** Whether a scenario may send a Sign-in mail on this run (mailsSignIn). */
+    signInMail: mailsSignIn(vars),
     url: (path) => `https://${host}${path}`,
     /** Registers a value learned during the run (a captured link) with the report's redactor. */
     addSecret,

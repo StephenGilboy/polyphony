@@ -20,6 +20,7 @@ paths:
   - edge/workers/cadence/src/domain/request.ts
   - edge/workers/cadence/src/domain/errors.ts
   - edge/workers/cadence/src/domain/config.ts
+  - edge/workers/cadence/src/domain/limits.ts
   - edge/packages/testkit/**
   - development/scripts/environments/lib/rules.mjs
   - development/scripts/environments/README.md
@@ -28,6 +29,10 @@ paths:
   - development/live/cadence/**
   - development/scripts/tests/live/unit/fake.mjs
   - development/scripts/tests/live/unit/scenarios.test.mjs
+  - development/scripts/tests/live/unit/end-to-end.test.mjs
+  - development/scripts/tests/live/fermata-fake.mjs
+  - development/live/fermata/scenarios.mjs
+  - development/backlog/plans/CAD-0003.md
   - development/backlog/stories/CAD-0010-staging-sign-in-through-access.md
   - development/backlog/pr-notes/CAD-0003.md
   - development/backlog/followups.md
@@ -35,7 +40,7 @@ paths:
   - GLOSSARY.md
   - development/threat-model.md
 depends_on: [CAD-0002, FER-0004, CTR-0005, INFRA-0003]
-decisions: [D-08, D-09, D-10, D-11, D-02, D-04, D-06, D-24, D-26, D-30, D-32, D-35, D-42, D-44, D-46, D-104, D-290]
+decisions: [D-08, D-09, D-10, D-11, D-02, D-04, D-06, D-24, D-26, D-30, D-32, D-35, D-42, D-44, D-46, D-104, D-290, D-291]
 blocked_by_oq: []
 acceptance:
   - "GET /.well-known/oauth-protected-resource/mcp returns protected resource metadata whose resource is this environment's canonical MCP URL and whose only authorization server is this environment's Fermata issuer"

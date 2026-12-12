@@ -75,6 +75,8 @@ export function fakeWorld({ misbehave = null, accessShape = "redirect", producti
     if (h["cf-access-jwt-assertion"] !== undefined && m("capture-forged-widens")) return json(200, { messages: [{ receivedAt: 1, links: [`https://${STAGING}/someone-elses-link`] }] });
     const headers = m("capture-cacheable") ? {} : m("capture-sniffable") ? { "cache-control": "no-store" } : { "cache-control": "no-store", "x-content-type-options": "nosniff" };
     if (m("capture-ignores-since")) return json(200, { messages: [{ receivedAt: since - 60_000, links: [`https://${STAGING}/an-older-link`] }] }, headers);
+    // FER-0003 PR 5: what staging's Fermata mailed to the capture address arrives here.
+    for (const l of fermata.mailed()) store.push([l]);
     return json(200, { messages: store.splice(0).map((links) => ({ receivedAt: Date.now(), links })) }, headers);
   }
 
@@ -96,6 +98,22 @@ export function fakeWorld({ misbehave = null, accessShape = "redirect", producti
     return json(200, doc, { ...headers, "access-control-allow-origin": "*" });
   }
 
+  // Echo behind Cadence: echo.say answers Polo to Marco, as JSON or (echo-sse) one server-sent event.
+  function echo(text) {
+    let call;
+    try {
+      call = JSON.parse(text);
+    } catch {
+      return cj(400, { error: "bad_request" });
+    }
+    const said = call?.params?.arguments?.text;
+    const reply = m("echo-wrong-answer") ? said : said === "Marco" ? "Polo" : said;
+    const rpc = { jsonrpc: "2.0", id: call?.id ?? null, result: { content: [{ type: "text", text: reply }] } };
+    if (call?.method !== "tools/call" || call?.params?.name !== "echo.say") return cj(200, { jsonrpc: "2.0", id: call?.id ?? null, error: { code: -32602, message: "unknown tool" } });
+    if (m("echo-sse")) return new Response(`event: message\ndata: ${JSON.stringify(rpc)}\n\n`, { status: 200, headers: { "content-type": "text/event-stream", ...cadenceHeaders() } });
+    return cj(200, rpc);
+  }
+
   async function cadence(url, init, h) {
     const json = cj;
     const method = init.method ?? "GET";
@@ -112,6 +130,11 @@ export function fakeWorld({ misbehave = null, accessShape = "redirect", producti
     if (body.declared !== null && Number(body.declared) > MAX_REQUEST_BYTES && !m("no-declared-bound")) return json(413, { error: "too_large" });
     if (body.declared === null && body.bytes > MAX_REQUEST_BYTES && !m("no-stream-bound")) return json(413, { error: "too_large" });
     const auth = h.authorization;
+    // CAD-0003 PR 3: a token Fermata issued reaches Echo (echo.say: Marco gets Polo).
+    const bearer = auth?.startsWith("Bearer ") ? auth.slice(7) : undefined;
+    const accepted = bearer !== undefined && !m("issued-refused") && (fermata.validates(bearer) || (m("altered-accepted") && [...bearer].length > 1 && fermata.validates(`${bearer.slice(0, -1)}t`)));
+    if (accepted) return echo(body.text);
+    if (bearer !== undefined && m("altered-own-reason") && fermata.validates(`${bearer.slice(0, -1)}t`)) return json(401, { error: "token_revoked" }, { "www-authenticate": 'Bearer error="invalid_token"' });
     if (auth !== undefined && m("bearer-admitted")) return json(200, TOOLS);
     if (h["cf-access-jwt-assertion"] !== undefined && m("assertion-trusted")) return json(200, TOOLS);
     const meta = `https://${url.host}${METADATA_PATH}`;

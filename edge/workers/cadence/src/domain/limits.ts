@@ -8,6 +8,9 @@ export const MAX_REQUEST_BYTES = 256 * 1024;
 /** How long Cadence waits for a Motif's answer to a Tool call. */
 export const MOTIF_TIMEOUT_MS = 10_000;
 
+/** How long Cadence waits for Fermata's answer about a token; past it the request is 503, never a pass (D-291). */
+export const AUTHORITY_TIMEOUT_MS = 5_000;
+
 /** How long Cadence waits for a Motif's manifest. */
 export const MANIFEST_TIMEOUT_MS = 5_000;
 
