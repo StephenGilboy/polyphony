@@ -1,0 +1,10 @@
+- link "Skip to content":
+  - /url: "#main"
+- banner:
+  - paragraph: Example Site
+- main:
+  - heading "Open your connections" [level=1]
+  - paragraph: This link opens the page where you see and revoke your connections, in this browser, for a short time.
+  - button "Open your connections"
+- contentinfo:
+  - paragraph: Signing in with your email only proves you can read it. You see and revoke only your own connections.

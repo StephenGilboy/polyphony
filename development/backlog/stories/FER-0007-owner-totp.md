@@ -79,3 +79,4 @@ The shell computes the code for each candidate step with Web Crypto, finds which
 ## Notes
 - The Owner's address for alerts and the TOTP secret are Wrangler secrets. Tests use a fixed test secret from the testkit and a fixed clock.
 - RFC 6238 test vectors (SHA-1) are part of the tests for the shell's HMAC step.
+- The Grants page's TOTP step (FER-0005 PR 4, D-326) uses this story's window, per-Owner hourly lockout, used-step replay store and alert, so expose them as reusable shell functions, not inside the release route.

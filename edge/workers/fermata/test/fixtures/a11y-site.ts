@@ -9,7 +9,10 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { pageHeaders } from "../../src/domain/pages/headers.ts";
-import { HTML_ROUTES, type PageAssets, type SignInForm, pageRegistry, renderSignIn } from "../../src/domain/pages/pages.ts";
+import { type PageAssets, type SignInForm, renderSignIn } from "../../src/domain/pages/pages.ts";
+import { HTML_ROUTES, pageRegistry } from "../../src/domain/pages/registry.ts";
+import { renderGrantsSignIn } from "../../src/domain/pages/grants.ts";
+import type { GrantRow } from "../../src/domain/grants_view/grants_view.ts";
 
 export const ASSETS_DIR = fileURLToPath(new URL("../../../overture/public/connect/assets/", import.meta.url));
 
@@ -32,6 +35,23 @@ function respond(_path: string, body: URLSearchParams): string {
   return renderSignIn({ ...shell, form: { ...form, email, error } });
 }
 
+const grantsForm: SignInForm = { ...form, action: "/oauth/grants", purpose: "grants" };
+
+/** The Grants page's email form, checked the same way (FER-0005). */
+function respondGrants(_path: string, body: URLSearchParams): string {
+  const email = body.get("email") ?? "";
+  const error = email.trim() === "" ? "email-missing" : "email-invalid";
+  return renderGrantsSignIn({ ...shell, form: { ...grantsForm, email, error } });
+}
+
+const T = 1_800_000_000;
+const rows: readonly GrantRow[] = [
+  { grantId: "g1", client: "Fixture Client", scopes: ["echo:read"], grantedAt: T - 86_400, expiresAt: T + 86_400, lastUsedAt: T - 60, state: "active", endedAt: null },
+  { grantId: "g2", client: "A Fixture Client With A Long Descriptive Name", scopes: ["echo:read", "tonic:read", "fugue:read"], grantedAt: T - 7 * 86_400, expiresAt: T + 86_400, lastUsedAt: null, state: "active", endedAt: null },
+  { grantId: "g3", client: "Revoked Client", scopes: ["echo:read"], grantedAt: T - 9 * 86_400, expiresAt: T - 86_400, lastUsedAt: null, state: "revoked", endedAt: T - 2 * 86_400 },
+  { grantId: "g4", client: "Old Client", scopes: ["echo:read"], grantedAt: T - 30 * 86_400, expiresAt: null, lastUsedAt: null, state: "ended", endedAt: null },
+];
+
 export const fermataSite = {
   name: "fermata",
   registry: pageRegistry,
@@ -46,6 +66,14 @@ export const fermataSite = {
     "/oauth/link/expired": [{ ...shell, form: { ...form, email: "someone@example.test" } }],
     "/oauth/link/other-browser": [shell],
     "/oauth/link/start-again": [shell],
+    "/oauth/grants": [{ ...shell, form: grantsForm }],
+    "/oauth/grants/sent": [{ ...shell, linkLifetime: 900 }],
+    // No status: a status takes focus on load, like the error summary.
+    "/oauth/grants/list": [
+      { ...shell, rows, status: null, more: false },
+      { ...longShell, rows: [], status: null, more: true },
+    ],
+    "/oauth/link/open-grants": [{ ...shell, action: "/oauth/link/sample" }],
   },
   htmlRoutes: HTML_ROUTES,
   headers: pageHeaders(true),
@@ -53,6 +81,9 @@ export const fermataSite = {
   // Overture's accent set and storage key (D-88), which accent.js reads.
   accents: ["indigo", "blue", "sky", "violet", "orange"],
   accentStorageKey: "overture-accent",
-  forms: [{ path: "/oauth/authorize", form: "form", invalid: { email: "not-an-address" }, respond }],
+  forms: [
+    { path: "/oauth/authorize", form: "form", invalid: { email: "not-an-address" }, respond },
+    { path: "/oauth/grants", form: "form", invalid: { email: "not-an-address" }, respond: respondGrants },
+  ],
   chats: [],
 };

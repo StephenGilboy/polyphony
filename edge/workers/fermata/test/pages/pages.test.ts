@@ -6,7 +6,8 @@ import { ASSET_MANIFEST } from "@polyphony/site-shell";
 import { describe, expect, it } from "vitest";
 import { CSP, TURNSTILE_CSP, pageHeaders } from "../../src/domain/pages/headers.ts";
 import { oauthPath } from "../../src/domain/pages/escape.ts";
-import { HTML_ROUTES, TURNSTILE_SCRIPT, assetsFrom, lifetimeInWords, pageRegistry, renderCheckInbox, renderConsent, renderExpired, renderOtherBrowser, renderSignIn, renderStartAgain, renderUsed } from "../../src/domain/pages/pages.ts";
+import { HTML_ROUTES, pageRegistry } from "../../src/domain/pages/registry.ts";
+import { TURNSTILE_SCRIPT, assetsFrom, lifetimeInWords, renderCheckInbox, renderConsent, renderExpired, renderOtherBrowser, renderSignIn, renderStartAgain, renderUsed } from "../../src/domain/pages/pages.ts";
 
 const shell = { siteName: "Example Site", assets: assetsFrom(ASSET_MANIFEST) };
 const form = { action: "/oauth/authorize?client_id=c&state=s", email: "", linkLifetime: 900, privacyHref: "https://example.test/privacy" };
@@ -107,7 +108,7 @@ describe("given Fermata's pages, when they render", () => {
 
   it("then the registry names every page, each at its own path, and the HTML routes are the registry's", () => {
     expect(pageRegistry.map((p) => p.path)).toEqual(HTML_ROUTES);
-    expect(new Set(HTML_ROUTES).size).toBe(7);
+    expect(new Set(HTML_ROUTES).size).toBe(11);
   });
 });
 
