@@ -1,0 +1,78 @@
+// Fermata's two forms in a real browser, from a real server (D-266): what a
+// browser says about a page's own POST depends on the page's referrer
+// policy, and only a browser shows it. Under `no-referrer` it sends
+// `Origin: null`, which the same-origin check refuses, so nobody could sign
+// in. The page's own headers and markup are served over loopback, because an
+// intercepted request doesn't carry the headers the network would.
+import { type IncomingHttpHeaders, type Server, createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { expect, test } from "@playwright/test";
+import { pageHeaders } from "../../src/domain/pages/headers.ts";
+import { renderConsent, renderSignIn } from "../../src/domain/pages/pages.ts";
+import { fermataSite } from "../fixtures/a11y-site.ts";
+
+const TOKEN = "t".repeat(43);
+const LINK = `/oauth/link/${TOKEN}`;
+const SIGN_IN = "/oauth/authorize?state=private-state";
+
+interface Got {
+  readonly method: string;
+  readonly path: string;
+  readonly headers: IncomingHttpHeaders;
+}
+
+/** A loopback server answering each path's HTML with Fermata's page headers; anything else is an empty 404. */
+async function serve(pages: (path: string) => string | undefined): Promise<{ readonly origin: string; readonly got: Got[]; readonly server: Server }> {
+  const got: Got[] = [];
+  const server = createServer((req, res) => {
+    const path = req.url ?? "";
+    got.push({ method: req.method ?? "", path, headers: req.headers });
+    const html = pages(path);
+    res.writeHead(html === undefined ? 404 : 200, pageHeaders(false));
+    res.end(html ?? "");
+  });
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  return { origin: `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`, got, server };
+}
+
+const [shell] = fermataSite.samples["/oauth/link/other-browser"];
+const [consent] = fermataSite.samples["/oauth/link/consent"];
+if (shell === undefined || consent === undefined) throw new Error("the a11y samples hold no shell or consent page");
+
+const signIn = (privacyHref: string) => renderSignIn({ ...shell, form: { action: SIGN_IN, email: "someone@example.test", linkLifetime: 900, privacyHref } });
+
+for (const form of [
+  { name: "the sign-in form", path: SIGN_IN, html: signIn("https://example.test/privacy"), button: "Send me a Sign-in link" },
+  { name: "the consent form", path: LINK, html: renderConsent({ ...consent, action: LINK }), button: /approve/i },
+]) {
+  test(`given ${form.name}, when a person submits it in a browser, then the POST names this origin, which the same-origin check needs`, async ({ page }) => {
+    const site = await serve((path) => (path === form.path ? form.html : undefined));
+    try {
+      await page.goto(`${site.origin}${form.path}`);
+      await page.getByRole("button", { name: form.button }).click();
+      await expect.poll(() => site.got.filter((g) => g.method === "POST").length).toBe(1);
+      expect(site.got.find((g) => g.method === "POST")?.headers.origin).toBe(site.origin);
+    } finally {
+      site.server.close();
+    }
+  });
+}
+
+test("security: given a page whose URL holds a Sign-in link's token, when the browser asks for anything from it, then no Referer carries the token or the query", async ({ page }) => {
+  const other = await serve(() => "<!DOCTYPE html><title>Elsewhere</title>");
+  // The pages link only to https, so the elsewhere server's loopback address goes in after rendering.
+  const site = await serve((path) => (path === LINK || path === SIGN_IN ? signIn("https://example.test/privacy").replace("https://example.test/privacy", `${other.origin}/privacy`) : undefined));
+  try {
+    for (const path of [LINK, SIGN_IN]) {
+      await page.goto(`${site.origin}${path}`);
+      await page.getByRole("link", { name: "the privacy note" }).click();
+      await page.waitForURL(`${other.origin}/privacy`);
+    }
+    const away = other.got.filter((g) => g.path === "/privacy");
+    expect(away).toHaveLength(2);
+    for (const g of [...away, ...site.got]) expect([undefined, `${site.origin}/`], g.path).toContain(g.headers.referer);
+  } finally {
+    site.server.close();
+    other.server.close();
+  }
+});

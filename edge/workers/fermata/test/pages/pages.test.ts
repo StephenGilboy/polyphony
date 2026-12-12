@@ -96,10 +96,11 @@ describe("given Fermata's pages, when they render", () => {
     expect(CSP).toContain("frame-ancestors 'none'");
     expect(h["cache-control"]).toBe("no-store");
     expect(h["x-content-type-options"]).toBe("nosniff");
-    // PR 2 serves these pages at /oauth/link/<token>, and they link off-site: no Referer may carry the token.
-    expect(h["referrer-policy"]).toBe("no-referrer");
-    expect(pageHeaders(false)["referrer-policy"]).toBe("no-referrer");
-    for (const page of ALL) expect(page).toContain('<meta name="referrer" content="no-referrer">');
+    // These pages are served at /oauth/link/<token> and link off-site: a Referer may name the origin, never the token.
+    // Not no-referrer: a browser then posts the page's own form with "Origin: null", which D-266's check refuses.
+    expect(h["referrer-policy"]).toBe("strict-origin");
+    expect(pageHeaders(false)["referrer-policy"]).toBe("strict-origin");
+    for (const page of ALL) expect(page).toContain('<meta name="referrer" content="strict-origin">');
     expect(h["strict-transport-security"]).toBe("max-age=31536000");
     expect(pageHeaders(false)["strict-transport-security"]).toBeUndefined();
   });
