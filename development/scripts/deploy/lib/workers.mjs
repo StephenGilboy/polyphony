@@ -29,15 +29,19 @@ export function listComponents(workersDir) {
     .sort();
 }
 
+/** Workers other Workers bind to, deployed right after the Motifs (CAD-0003 PR 2: Cadence's FERMATA binding). */
+const BOUND_TO = ["fermata"];
+
 /**
- * The order Workers deploy in (CAD-0002): every Motif (motif-*) first, then
- * the rest, each group sorted, so a Worker's service binding to a Motif
- * (Cadence's MOTIF_*) names a Worker that already exists on a fresh
- * environment.
+ * The order Workers deploy in (CAD-0002, CAD-0003): every Motif (motif-*)
+ * first, then the Workers in BOUND_TO, then the rest, each group sorted, so
+ * a service binding (Cadence's MOTIF_* and FERMATA) names a Worker that
+ * already exists on a fresh environment.
  */
 export function deployOrder(components) {
   const motifs = components.filter((c) => c.startsWith("motif-")).sort();
-  return [...motifs, ...components.filter((c) => !c.startsWith("motif-")).sort()];
+  const bound = components.filter((c) => BOUND_TO.includes(c)).sort();
+  return [...motifs, ...bound, ...components.filter((c) => !c.startsWith("motif-") && !BOUND_TO.includes(c)).sort()];
 }
 
 /** The workers named in a deploy list file, or a throw naming the file. */
