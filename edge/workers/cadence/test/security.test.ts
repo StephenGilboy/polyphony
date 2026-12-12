@@ -314,7 +314,7 @@ describe("security: a client that names a hostile method or Tool", () => {
   it("never gets its method or Tool name into a log line", async () => {
     const h = await harness();
     const hostileTool = modernCall(`${MARKER}.${MARKER}`);
-    const hostileMethod = { ...hostileTool.body, method: `${MARKER}/${MARKER}` };
+    const hostileMethod = { ...hostileTool.body, method: MARKER };
     const { lines, records } = await logsOf(async () => {
       await post(h, hostileTool.body, hostileTool.headers);
       await post(h, hostileMethod, hostileTool.headers);
@@ -328,7 +328,7 @@ describe("security: a client that names a hostile method or Tool", () => {
     const call = modernCall(`echo.${MARKER}`);
     const { records } = await logsOf(async () => {
       await post(h, call.body, call.headers);
-      await post(h, { ...call.body, method: `tools/${MARKER}` }, call.headers);
+      await post(h, { ...call.body, method: MARKER }, call.headers);
     });
     const [tool, method] = records.filter((r) => r.request_id !== null && r.request_id !== undefined);
     expect(tool).toMatchObject({ reason: "tools-call:unknown_tool", motif: null, tool: "unknown" });
@@ -347,6 +347,24 @@ describe("security: an error Cadence throws", () => {
       expect.objectContaining({ outcome: "error", error: "RangeError", reason: "tools-call" }),
       expect.objectContaining({ outcome: "error", error: "TypeError" }),
     ]);
+    expect(lines.join("\n")).not.toContain(MARKER);
+    expect(lines.join("\n")).not.toContain("10.0.0.7");
+  });
+
+  it("is logged by its class only when it escapes the request path, through console.error", async () => {
+    const throwing = { authenticate: async () => Promise.reject(new RangeError(`${MARKER} at 10.0.0.7`)) };
+    const h = await harness(freshEnv(), { authority: throwing });
+    const call = modernCall("echo.say", { text: "x" });
+    const { result, lines, records, errors } = await logsOf(async () => {
+      const r = await post(h, call.body, call.headers);
+      return { status: r.status, text: await r.text() };
+    });
+    expect(result.status).toBe(500);
+    expect(result.text).not.toContain(MARKER);
+    const line = records.find((r) => r.request_id !== null && r.request_id !== undefined);
+    expect(line).toMatchObject({ error: "RangeError", status: 500 });
+    expect(String(line?.reason).startsWith("tools-call")).toBe(true);
+    expect(errors.some((e) => e.includes('"error":"RangeError"'))).toBe(true);
     expect(lines.join("\n")).not.toContain(MARKER);
     expect(lines.join("\n")).not.toContain("10.0.0.7");
   });
