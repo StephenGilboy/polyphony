@@ -1320,6 +1320,26 @@ Under the verdict line, `#### Not checked` lists what the reviewer could not ver
 - **Last used.** After the answer, Cadence reports the Grant's use through the TokenAuthority, at most once a minute per Grant per isolate to save calls; Fermata's write changes the row only when the stored time is at least D-09's minute old, so the minute holds across isolates and a late report never moves the time back. A report that fails is logged and never changes the answer.
 *Why:* the limit must key on what Fermata vouched for and fail closed; last-used is bookkeeping that must never slow or break a call (the story's intent).
 
+## 2026-12-12 Grants page (FER-0005)
+
+### D-325 The Grants page signs in by a Grants link and keeps a short, absolute Grants session [PROPOSED 2026-12-12; written by FER-0005; amends D-266, D-267, D-268 and D-269; applies D-09, D-87, D-255]
+- **Grants link.** `GET /oauth/grants` without a session shows the sign-in form with `action=/oauth/grants`. Its POST mails a Sign-in link whose purpose is the Grants page: a `sign_in_links` row plus a `grants_link_requests(token_hash, browser_hash)` row. A link has exactly one purpose, the request table that holds its row; a trigger on each request table refuses a row when the other already holds that token. An approve or deny form posted to a Grants link consumes and completes nothing; an Open form posted to an authorize link starts nothing. The Grants consume is its own guarded `UPDATE` that matches the token hash and the asking browser's hash.
+- **Grants session.** Open, a same-origin POST from the asking browser, starts a session: a fresh 32-byte random id in `__Host-fermata-grants` (Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age the Sign-in link's lifetime). Storage keeps only `HMAC(SIGN_IN_LINK_KEY, "grants-session:" + id)`, the Subject and the start time; rows are fixed. The session is absolute: it ends at its start plus the Sign-in link's lifetime, is checked on the server on every request, and is never renewed or extended. The server accepts only ids whose hash it holds. Sign-out is a same-origin POST that deletes the row and clears the cookie. Starting one writes the Audit event `grants_session_started` (Subject only).
+- **Revoke** is a same-origin POST, scoped by the session Subject's own Grants from the OAuth library. It writes the end entry first (proof `subject_revoked`, event `revoked`) and only then deletes the library's Grant; if the entry fails, nothing is revoked (D-255).
+- **Amends D-266:** the asking-browser cookie serves both purposes; asking for a new link of either kind renews it, which voids an earlier unused link of either kind in that browser.
+- **Amends D-267:** the Grants form page joins the pages that carry the Turnstile CSP, with Turnstile action `grants`.
+- **Amends D-268:** both link kinds go through the same guarded under-limit insert and count toward one budget per address and per network.
+- **Amends D-269:** a second mail wording, whose subject and line say the link opens the Grants page.
+*Why:* a Visitor needs a way to come back to their Grants without an OAuth client, and the Sign-in link already proves the inbox with Turnstile, limits and a browser binding. A separate Strict, absolute session with only a keyed hash stored keeps the page's power short-lived and unforgeable, and one purpose per link stops a Grants link from completing an authorization.
+*Alternatives:* reuse the authorize flow's state as the session (ties the page to an OAuth client); a long-lived or sliding session (more exposure for a page that can revoke); a separate budget per link kind (doubles the mail an attacker can trigger).
+
+### D-326 The Owner's all-Grants view needs a TOTP step [DECIDED 2026-12-12 by Stephen (card: "Yes, TOTP for the Owner view"); written by FER-0005; extends D-34]
+- A Grants session proven by the Owner's inbox alone sees only the Owner's own Grants and no other Subject's email.
+- To see and revoke every Subject's Grants, the Owner enters a TOTP code. The step uses FER-0007's window, the same per-Owner hourly failed-code count and lockout, the same used-step replay store, and a failure writes `owner_totp_failed` and alerts the Owner.
+- A valid code replaces the session with a new id that keeps the original start time, so the absolute end never moves. Revoking another Subject's Grant writes `revoked_by_owner` (proof `owner_revoked`).
+*Why:* without a second factor, whoever holds the Owner's inbox would see every Visitor's email and could revoke any Grant.
+*Alternatives:* the inbox alone (one factor for the most powerful view); no Owner view (the Owner couldn't end a Visitor's Grant without the CLI).
+
 ### D-329 The privacy notice and the retention job read one table; the page lists what the deploy deploys [PROPOSED 2026-12-12; written by OVT-0009; applies D-143, D-39, D-104, D-280]
 - D-39's retention periods live once, as data, in Counterpoint's `retention.rs`, exported as committed JSON with a drift test. Overture's `/privacy` reads the JSON; FER-0010's daily job reads the same table (FU-645).
 - The components `/privacy` lists in an environment are the ones that environment's deploy deploys, without never-production Workers (D-280), filled in by the deploy. A listed component without data facts refuses the config, so the page never says less than is collected.
