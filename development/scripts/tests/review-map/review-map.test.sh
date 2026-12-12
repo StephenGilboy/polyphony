@@ -1,0 +1,279 @@
+#!/usr/bin/env bash
+# PLAT-0014 PR 2 scenarios for the review map (D-320 to D-322): risk tiers
+# from the base commit's rules, weakened tests, the summary and the
+# annotations. Security scenarios first (D-35). Each scenario builds a
+# throwaway git repo with a base commit and a head commit.
+# Usage: review-map.test.sh [scenario-name ...]
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
+MAP="$ROOT/development/scripts/review-map.py"
+PKG="$ROOT/development/scripts/lib/review_map"
+RULES="$ROOT/development/review/risk-paths.toml"
+WORKFLOW="$ROOT/.github/workflows/review-map.yml"
+SCRATCH="$(mktemp -d)"
+trap 'rm -rf "$SCRATCH"' EXIT
+
+passed=0
+failed=0
+failures=()
+say() { printf '    %s\n' "$*"; }
+given() { say "Given $*"; }
+then_() { say "Then $*"; }
+fail() {
+    say "FAIL: $*"
+    exit 1
+}
+show() { printf '%s\n' "$1" | sed 's/^/      | /'; }
+capture() { OUT="$("$@" 2>&1)" && RC=0 || RC=$?; }
+expect_rc() { ((RC == $1)) || { show "$OUT"; fail "expected exit $1, got $RC"; }; }
+expect_out() {
+    local re
+    for re in "$@"; do grep -Eq -- "$re" <<<"$OUT" || { show "$OUT"; fail "output has no match for: $re"; }; done
+}
+expect_not_out() {
+    local re
+    for re in "$@"; do if grep -Eq -- "$re" <<<"$OUT"; then show "$OUT"; fail "output unexpectedly matches: $re"; fi; done
+}
+
+GIT_ID=(-c user.name=map-test -c user.email=map-test@example.invalid -c commit.gpgsign=false)
+g() { git -C "$REPO" "${GIT_ID[@]}" "$@"; }
+put() {
+    mkdir -p "$(dirname "$REPO/$1")"
+    printf '%s\n' "$2" >"$REPO/$1"
+}
+commit() {
+    g add -A
+    g commit -qm "$1"
+    g rev-parse HEAD
+}
+
+# world: a repo whose base commit carries the real script, package and
+# rules, plus a few ordinary files.
+world() {
+    REPO="$SCRATCH/repo"
+    rm -rf "$REPO"
+    mkdir -p "$REPO"
+    git -C "$REPO" init -q -b main
+    mkdir -p "$REPO/development/scripts/lib/review_map" "$REPO/development/review"
+    cp "$MAP" "$REPO/development/scripts/review-map.py"
+    cp "$PKG"/*.py "$REPO/development/scripts/lib/review_map/"
+    cp "$RULES" "$REPO/development/review/risk-paths.toml"
+    put crates/demo/src/lib.rs 'pub fn one() -> u8 { 1 }'
+    put crates/demo/tests/one.rs $'#[test]\nfn one_is_one() {\n    assert_eq!(demo::one(), 1);\n    assert!(true);\n}'
+    put edge/workers/demo/test/demo.test.ts $'it("adds", () => {\n  expect(1 + 1).toBe(2);\n});'
+    put README.md 'demo'
+    BASE="$(commit base)"
+}
+
+# map: run the base commit's copy of the script, as the workflow does.
+map() {
+    local tool="$SCRATCH/tool"
+    rm -rf "$tool"
+    mkdir -p "$tool/lib/review_map"
+    git -C "$REPO" show "$BASE:development/scripts/review-map.py" >"$tool/review-map.py"
+    local f
+    for f in $(git -C "$REPO" ls-tree --name-only "$BASE" development/scripts/lib/review_map/); do
+        git -C "$REPO" show "$BASE:$f" >"$tool/lib/review_map/$(basename "$f")"
+    done
+    git -C "$REPO" show "$BASE:development/review/risk-paths.toml" >"$tool/risk-paths.toml"
+    SUMMARY="$SCRATCH/summary.md"
+    : >"$SUMMARY"
+    capture python3 -I "$tool/review-map.py" --repo "$REPO" --base "$BASE" --head "$HEAD" --rules "$tool/risk-paths.toml" --summary "$SUMMARY"
+    ANN="$OUT"
+    OUT="$(cat "$SUMMARY")
+$ANN"
+}
+
+py() { python3 -I - "$ROOT/development/scripts/lib"; }
+
+# ------------------------------------------------------------------ security
+
+security_given_a_head_that_rewrites_the_rules_and_script_when_the_map_is_made_then_the_base_copies_judge_it() {
+    world
+    put development/review/risk-paths.toml $'[[tier]]\nname = "docs"\ntitle = "Nothing to see"\n[[tier.rule]]\nglob = "*"\nreason = "all fine"'
+    put development/scripts/review-map.py 'print("all clear")'
+    put .github/workflows/check.yml 'name: check'
+    HEAD="$(commit head)"
+    given "a head that puts every file in docs and replaces the script"
+    map
+    then_ "the base rules still put the workflow in the owner tier and the rules file in security"
+    expect_out 'owner' '\.github/workflows/check\.yml' 'risk-paths\.toml'
+    expect_not_out 'all clear' 'all fine'
+}
+
+security_given_a_head_that_changes_a_workflow_when_the_map_is_made_then_its_first_line_says_it_is_not_evidence() {
+    world
+    put .github/workflows/other.yml 'name: other'
+    HEAD="$(commit head)"
+    given "a head that adds a workflow"
+    map
+    then_ "the summary opens by saying the map is not evidence for this PR"
+    head -3 "$SUMMARY" | grep -q 'not evidence' || { show "$(cat "$SUMMARY")"; fail "no not-evidence line at the top"; }
+    world
+    put crates/demo/src/lib.rs 'pub fn one() -> u8 { 2 }'
+    HEAD="$(commit head)"
+    map
+    then_ "a head that changes no workflow gets no such line"
+    expect_not_out 'not evidence'
+}
+
+security_given_a_base_with_no_review_map_when_the_workflow_runs_then_it_reports_and_passes_without_the_heads_copy() {
+    grep -q 'the base commit has none' "$WORKFLOW" || fail "the workflow does not report a missing base copy"
+    grep -Eq 'git (cat-file -e|show) "\$BASE_SHA:development/scripts/review-map.py"' "$WORKFLOW" || fail "the workflow does not read the script from the base commit"
+    if grep -Eq 'python3[^|]* development/scripts/review-map\.py' "$WORKFLOW"; then fail "the workflow runs the head's copy of the script"; fi
+}
+
+security_given_the_workflow_then_it_is_read_only_holds_no_secret_and_keeps_no_credentials() {
+    given "the review-map workflow"
+    then_ "it runs only on pull_request, reads contents only, keeps no credentials and names no secret"
+    grep -Eq '^  pull_request:' "$WORKFLOW" || fail "not on pull_request"
+    if grep -Eq 'pull_request_target|workflow_run|write|secrets\.' "$WORKFLOW"; then fail "a write scope, a secret or a privileged trigger"; fi
+    grep -Eq '^  contents: read$' "$WORKFLOW" || fail "contents is not read"
+    grep -q 'persist-credentials: false' "$WORKFLOW" || fail "credentials persist"
+}
+
+security_given_hostile_file_names_and_lines_when_rendered_then_they_form_no_link_mention_html_heading_or_command() {
+    py <<'PY'
+import sys
+sys.path.insert(0, sys.argv[1])
+import review_map as rm
+for s in ["[x](https://evil.test)", "@someone", "<details>", "# Heading", "`code`", "a|b", "line\nbreak", "::error::x", "%0A::set-output"]:
+    md = rm.escape_md(s)
+    assert "](" not in md and "<" not in md and "@" not in md and "\n" not in md and "`" not in md and "|" not in md, (s, md)
+    assert not md.startswith("#"), (s, md)
+    data, prop = rm.escape_data(s), rm.escape_prop(s)
+    assert "\n" not in data and "\r" not in data and "\n" not in prop, (s, data)
+    assert "::" not in prop and "," not in prop, (s, prop)
+line = rm.annotation("warning", "a,b:c\n.rs", 3, "t", "x\n::error::y")
+assert line.count("::") == 2 and "\n" not in line, line
+print("ok")
+PY
+}
+
+# ---------------------------------------------------------------- acceptance
+
+given_changed_files_when_the_map_is_made_then_each_is_in_a_tier_with_its_reason_highest_first() {
+    world
+    put README.md 'demo, changed'
+    put crates/demo/src/lib.rs 'pub fn one() -> u8 { 1 } // same'
+    put requirements/decisions.md '### D-1'
+    put edge/workers/fermata/src/oauth.ts 'export {};'
+    HEAD="$(commit head)"
+    given "a docs file, a code file, a requirements file and a Fermata file"
+    map
+    then_ "owner comes first, then security, behaviour and docs, each with a reason"
+    local order
+    order="$(grep -Eo 'requirements/decisions\.md|edge/workers/fermata/src/oauth\.ts|crates/demo/src/lib\.rs|README\.md' "$SUMMARY" | tr '\n' ' ')"
+    [[ "$order" == "requirements/decisions.md edge/workers/fermata/src/oauth.ts crates/demo/src/lib.rs README.md " ]] || { show "$(cat "$SUMMARY")"; fail "wrong order: $order"; }
+    expect_out '::notice file=requirements/decisions.md' '::notice file=edge/workers/fermata/src/oauth.ts'
+}
+
+given_the_owner_tier_then_it_lists_exactly_the_merge_lanes_owner_paths() {
+    py <<PY
+import sys, tomllib, importlib.util
+sys.path.insert(0, sys.argv[1])
+import review_map as rm
+spec = importlib.util.spec_from_file_location("ml", "$ROOT/development/scripts/lib/merge_lane.py")
+ml = importlib.util.module_from_spec(spec); sys.modules["ml"] = ml; spec.loader.exec_module(ml)
+tiers = rm.load_rules(open("$RULES", encoding="utf-8").read())
+owner = [r.glob for t in tiers if t.name == "owner" for r in t.rules]
+assert owner == list(ml.OWNER_PATHS), (owner, ml.OWNER_PATHS)
+assert [t.name for t in tiers] == ["owner", "security", "behaviour", "tests", "docs"], [t.name for t in tiers]
+placed = rm.classify(["a/new/thing.xyz"], tiers)
+assert placed[0].tier == "behaviour", placed
+print("ok")
+PY
+}
+
+given_a_diff_that_weakens_tests_when_the_map_is_made_then_each_is_listed_with_file_and_line() {
+    world
+    put crates/demo/tests/one.rs $'#[test]\nfn one_is_one() {\n    let _ = demo::one();\n}'
+    git -C "$REPO" rm -q edge/workers/demo/test/demo.test.ts
+    put crates/demo/src/lib.rs $'#[allow(dead_code)]\npub fn one() -> u8 { 1 }'
+    HEAD="$(commit head)"
+    given "assertions removed, a test file deleted and a lint allow added"
+    map
+    then_ "each is listed and annotated, and the job passes"
+    expect_rc 0
+    expect_out 'Weakened tests' 'crates/demo/tests/one\.rs.*2 assertion' 'edge/workers/demo/test/demo\.test\.ts.*deleted' 'crates/demo/src/lib\.rs.*lint allow' '::warning file=crates/demo/src/lib.rs,line=1'
+}
+
+given_a_new_skip_ignore_or_only_marker_in_a_test_file_when_the_map_is_made_then_the_job_fails_naming_each() {
+    world
+    put crates/demo/tests/one.rs $'#[test]\n#[ignore]\nfn one_is_one() {\n    assert_eq!(demo::one(), 1);\n    assert!(true);\n}'
+    put edge/workers/demo/test/demo.test.ts $'it.only("adds", () => {\n  expect(1 + 1).toBe(2);\n});\ndescribe.skip("later", () => {});'
+    HEAD="$(commit head)"
+    given "an #[ignore], an it.only and a describe.skip in test files"
+    map
+    then_ "the job exits 1 naming each, as errors on their lines"
+    expect_rc 1
+    expect_out '::error file=crates/demo/tests/one.rs,line=2' '::error file=edge/workers/demo/test/demo.test.ts,line=1' '::error file=edge/workers/demo/test/demo.test.ts,line=4'
+}
+
+given_skip_text_outside_a_test_file_or_a_pure_rename_when_the_map_is_made_then_neither_is_a_finding() {
+    world
+    put edge/packages/x/src/jsonc.mjs 'const rest = s.skip(1); // a parser, not a test'
+    put crates/demo/src/markdown.rs 'fn f(i: impl Iterator) { i.skip(1); }'
+    git -C "$REPO" mv crates/demo/tests/one.rs crates/demo/tests/renamed.rs
+    HEAD="$(commit head)"
+    given "a .skip( call in source and a test file moved unchanged"
+    map
+    then_ "nothing is listed and the job passes"
+    expect_rc 0
+    expect_out 'None found'
+}
+
+given_a_review_with_an_empty_not_checked_bullet_then_it_counts_as_no_list() {
+    python3 -I - "$ROOT/development/scripts/lib/merge_rules.py" <<'PY'
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location("mr", sys.argv[1])
+m = importlib.util.module_from_spec(spec); sys.modules["mr"] = m; spec.loader.exec_module(m)
+assert not m.not_checked("### Round 1: APPROVE (top tier, 2026-12-14)\n#### Not checked\n- \n"), "an empty bullet passed"
+print("ok")
+PY
+}
+
+given_a_pr_that_changes_a_workflow_when_the_lane_says_it_needs_the_owner_then_the_comment_says_its_map_is_not_evidence() {
+    py <<PY
+import sys, importlib.util
+spec = importlib.util.spec_from_file_location("ml", "$ROOT/development/scripts/lib/merge_lane.py")
+ml = importlib.util.module_from_spec(spec); sys.modules["ml"] = ml; spec.loader.exec_module(ml)
+with_wf = ml.comment("owner", ".github/workflows/check.yml\ninfra/x.tf\n")
+assert "review map is not evidence" in with_wf, with_wf
+without = ml.comment("owner", "infra/x.tf\n")
+assert "review map" not in without, without
+print("ok")
+PY
+}
+
+scenarios=(
+    security_given_a_head_that_rewrites_the_rules_and_script_when_the_map_is_made_then_the_base_copies_judge_it
+    security_given_a_head_that_changes_a_workflow_when_the_map_is_made_then_its_first_line_says_it_is_not_evidence
+    security_given_a_base_with_no_review_map_when_the_workflow_runs_then_it_reports_and_passes_without_the_heads_copy
+    security_given_the_workflow_then_it_is_read_only_holds_no_secret_and_keeps_no_credentials
+    security_given_hostile_file_names_and_lines_when_rendered_then_they_form_no_link_mention_html_heading_or_command
+    given_changed_files_when_the_map_is_made_then_each_is_in_a_tier_with_its_reason_highest_first
+    given_the_owner_tier_then_it_lists_exactly_the_merge_lanes_owner_paths
+    given_a_diff_that_weakens_tests_when_the_map_is_made_then_each_is_listed_with_file_and_line
+    given_a_new_skip_ignore_or_only_marker_in_a_test_file_when_the_map_is_made_then_the_job_fails_naming_each
+    given_skip_text_outside_a_test_file_or_a_pure_rename_when_the_map_is_made_then_neither_is_a_finding
+    given_a_review_with_an_empty_not_checked_bullet_then_it_counts_as_no_list
+    given_a_pr_that_changes_a_workflow_when_the_lane_says_it_needs_the_owner_then_the_comment_says_its_map_is_not_evidence
+)
+(($# > 0)) && scenarios=("$@")
+for s in "${scenarios[@]}"; do
+    echo "scenario: $s"
+    if ("$s"); then
+        echo "  ok"
+        passed=$((passed + 1))
+    else
+        echo "  FAILED"
+        failed=$((failed + 1))
+        failures+=("$s")
+    fi
+done
+echo
+echo "review-map: $passed passed, $failed failed"
+for f in "${failures[@]}"; do echo "  $f"; done
+((failed == 0))
