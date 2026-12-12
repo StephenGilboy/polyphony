@@ -1,6 +1,9 @@
 // What a plan would do, without any value (INFRA-0002). Reads `tofu show
-// -json` output and returns resource addresses and actions only, so a log
-// never shows an attribute, sensitive or not. An import counts as a change
+// -json` output and returns resource addresses and actions, and for an
+// update the names of the top-level attributes that change, so a log never
+// shows an attribute's value, sensitive or not. The names come from the
+// provider's schema; nothing inside an attribute (a map key, a list item)
+// is printed. An import counts as a change
 // (OpenTofu's JSON plan marks it `no-op` with `change.importing`), and so does
 // an output that isn't `no-op`, so neither can hide behind "no changes".
 // Whether a change destroys something is decided from tofu's own actions
@@ -29,7 +32,29 @@ const ACTION = (actions) => {
   return actions.join(",");
 };
 
-/** { changes: [{address, action, destroys}], drift: [{address, action}], outputs: [{name, action}] } */
+const unknownSomewhere = (v) => v === true || (v !== null && typeof v === "object" && Object.values(v).some(unknownSomewhere));
+const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+
+/**
+ * The top-level attribute names an update changes, sorted: those whose
+ * value differs, and those only known after apply (marked so). Empty
+ * unless both sides are objects (a create or delete has nothing to compare).
+ */
+export function changedAttributes(change) {
+  const before = change?.before;
+  const after = change?.after;
+  if (!isObject(before) || !isObject(after)) return [];
+  const unknown = isObject(change.after_unknown) ? change.after_unknown : {};
+  const names = new Set([...Object.keys(before), ...Object.keys(after), ...Object.keys(unknown)]);
+  const out = [];
+  for (const k of [...names].sort()) {
+    if (unknownSomewhere(unknown[k])) out.push(`${k} (known after apply)`);
+    else if (JSON.stringify(before[k] ?? null) !== JSON.stringify(after[k] ?? null)) out.push(k);
+  }
+  return out;
+}
+
+/** { changes: [{address, action, destroys, attributes?}], drift: [{address, action}], outputs: [{name, action}] } */
 export function summarizePlan(plan) {
   const changes = [];
   for (const rc of plan.resource_changes ?? []) {
@@ -37,7 +62,11 @@ export function summarizePlan(plan) {
     const actions = rc.change?.actions ?? [];
     let action = ACTION(actions);
     if (rc.change?.importing) action = action ? `import,${action}` : "import";
-    if (action) changes.push({ address: rc.address, action, destroys: actions.includes("delete") });
+    if (!action) continue;
+    const c = { address: rc.address, action, destroys: actions.includes("delete") };
+    const attributes = actions.includes("update") ? changedAttributes(rc.change) : [];
+    if (attributes.length) c.attributes = attributes;
+    changes.push(c);
   }
   const outputs = [];
   for (const [name, oc] of Object.entries(plan.output_changes ?? {})) {
@@ -48,7 +77,10 @@ export function summarizePlan(plan) {
   for (const rd of plan.resource_drift ?? []) {
     if (rd.mode === "data") continue;
     const actions = rd.change?.actions ?? [];
-    drift.push({ address: rd.address, action: actions.join(",") || "changed" });
+    const d = { address: rd.address, action: actions.join(",") || "changed" };
+    const attributes = changedAttributes(rd.change);
+    if (attributes.length) d.attributes = attributes;
+    drift.push(d);
   }
   return { changes, drift, outputs };
 }
@@ -84,8 +116,8 @@ export function refusedDestroys(summary, allow = []) {
 
 export function formatSummary(summary) {
   const lines = [];
-  for (const d of summary.drift) lines.push(`  drifted: ${d.address} (${d.action})`);
-  for (const c of summary.changes) lines.push(`  ${c.action}: ${c.address}`);
+  for (const d of summary.drift) lines.push(`  drifted: ${d.address} (${d.action}${d.attributes ? `; changes: ${d.attributes.join(", ")}` : ""})`);
+  for (const c of summary.changes) lines.push(`  ${c.action}: ${c.address}${c.attributes ? ` (changes: ${c.attributes.join(", ")})` : ""}`);
   for (const o of summary.outputs ?? []) lines.push(`  output ${o.action}: ${o.name}`);
   return lines;
 }
