@@ -58,6 +58,7 @@ world() {
     mkdir -p "$REPO/development/scripts/lib/review_map" "$REPO/development/review"
     cp "$MAP" "$REPO/development/scripts/review-map.py"
     cp "$PKG"/*.py "$REPO/development/scripts/lib/review_map/"
+    cp "$ROOT/development/scripts/lib/merge_rules.py" "$REPO/development/scripts/lib/merge_rules.py"
     cp "$RULES" "$REPO/development/review/risk-paths.toml"
     put crates/demo/src/lib.rs 'pub fn one() -> u8 { 1 }'
     put crates/demo/tests/one.rs $'#[test]\nfn one_is_one() {\n    assert_eq!(demo::one(), 1);\n    assert!(true);\n}'
@@ -77,6 +78,9 @@ map() {
         git -C "$REPO" show "$BASE:$f" >"$tool/lib/review_map/$(basename "$f")"
     done
     git -C "$REPO" show "$BASE:development/review/risk-paths.toml" >"$tool/risk-paths.toml"
+    if git -C "$REPO" cat-file -e "$BASE:development/scripts/lib/merge_rules.py" 2>/dev/null; then
+        git -C "$REPO" show "$BASE:development/scripts/lib/merge_rules.py" >"$tool/lib/merge_rules.py"
+    fi
     SUMMARY="$SCRATCH/summary.md"
     : >"$SUMMARY"
     capture python3 -I "$tool/review-map.py" --repo "$REPO" --base "$BASE" --head "$HEAD" --rules "$tool/risk-paths.toml" --summary "$SUMMARY"
@@ -249,6 +253,17 @@ given_a_test_changed_to_skip_or_the_rules_file_when_the_map_is_made_then_each_ge
     expect_out "risk-paths\.toml \| the review map&#39;s own rules|risk-paths\.toml \| the review map's own rules"
 }
 
+security_given_a_not_checked_list_with_hostile_text_when_the_map_is_made_then_it_is_copied_escaped() {
+    world
+    put development/backlog/pr-notes/DEMO-0001.md $'# Notes\n\n## Code review\n\n### Round 1: CHANGES (top tier, 2026-12-13)\n#### Not checked\n- old gap\n\n### Round 2: APPROVE (top tier, 2026-12-13)\n#### Not checked\n- staging behaviour [x](https://evil.example) @team\n- the <details> page'
+    HEAD="$(commit head)"
+    given "PR notes whose last round lists hostile text"
+    map
+    then_ "the last round's list is under the map, escaped, and the older round's is not"
+    expect_out '### Not checked by the code reviewer' 'Round 2' 'staging behaviour &#91;x&#93;&#40;https&#58;//evil' '&#64;&#8203;team' '&lt;details&gt;'
+    expect_not_out 'old gap' '\]\(https' '<details>' '@team'
+}
+
 # ---------------------------------------------------------------- acceptance
 
 given_changed_files_when_the_map_is_made_then_each_is_in_a_tier_with_its_reason_highest_first() {
@@ -360,6 +375,38 @@ print("ok")
 PY
 }
 
+given_pr_notes_with_and_without_a_not_checked_list_when_the_map_is_made_then_the_map_says_which() {
+    world
+    put development/backlog/pr-notes/DEMO-0001.md $'## Code review\n\n### Round 1: APPROVE (top tier, 2026-12-13)\n#### Not checked\n- a path no test reaches'
+    put development/backlog/pr-notes/DEMO-0002.md $'## Code review\n\n### Round 1: APPROVE (top tier, 2026-12-13)\nLooks fine.'
+    put development/backlog/pr-notes/DEMO-0003.md $'## What was built\nthings'
+    HEAD="$(commit head)"
+    given "one notes file with a list, one whose review has none and one with no review yet"
+    map
+    then_ "the map copies the list and names the other two"
+    expect_out 'DEMO-0001\.md, Round 1' '  - a path no test reaches' 'DEMO-0002\.md, Round 1.*no Not checked list' 'DEMO-0003\.md&#58; no code review round yet|DEMO-0003\.md: no code review round yet'
+    world
+    put README.md 'no notes'
+    HEAD="$(commit head-2)"
+    given "a PR that changes no notes"
+    map
+    expect_out 'changes no PR notes'
+}
+
+given_a_base_without_the_not_checked_parser_when_the_map_is_made_then_it_says_so() {
+    world
+    git -C "$REPO" rm -q development/scripts/lib/merge_rules.py
+    BASE="$(commit base-without-the-parser)"
+    put development/backlog/pr-notes/DEMO-0001.md $'## Code review\n\n### Round 1: APPROVE (top tier, 2026-12-13)\n#### Not checked\n- something'
+    HEAD="$(commit head)"
+    given "a base commit with no merge_rules.py and a head that adds one"
+    map
+    then_ "the map says the base has no parser and still passes"
+    expect_rc 0
+    expect_out 'the base commit has no parser'
+    expect_not_out '  - something'
+}
+
 scenarios=(
     security_given_a_head_that_rewrites_the_rules_and_script_when_the_map_is_made_then_the_base_copies_judge_it
     security_given_a_head_that_changes_a_workflow_when_the_map_is_made_then_its_first_line_says_it_is_not_evidence
@@ -372,6 +419,7 @@ scenarios=(
     security_given_a_file_moved_into_a_test_path_when_the_map_is_made_then_markers_it_held_count_as_new
     given_a_test_file_replaced_by_a_symlink_when_the_map_is_made_then_its_lost_assertions_are_listed
     given_a_test_changed_to_skip_or_the_rules_file_when_the_map_is_made_then_each_gets_its_own_finding_and_reason
+    security_given_a_not_checked_list_with_hostile_text_when_the_map_is_made_then_it_is_copied_escaped
     given_a_renamed_test_file_when_the_map_is_made_then_it_is_judged_against_its_old_self
     given_changed_files_when_the_map_is_made_then_each_is_in_a_tier_with_its_reason_highest_first
     given_the_owner_tier_then_it_lists_exactly_the_merge_lanes_owner_paths
@@ -381,6 +429,8 @@ scenarios=(
     given_skip_text_outside_a_test_file_or_a_pure_rename_when_the_map_is_made_then_neither_is_a_finding
     given_a_review_with_an_empty_not_checked_bullet_then_it_counts_as_no_list
     given_a_pr_that_changes_a_workflow_when_the_lane_says_it_needs_the_owner_then_the_comment_says_its_map_is_not_evidence
+    given_pr_notes_with_and_without_a_not_checked_list_when_the_map_is_made_then_the_map_says_which
+    given_a_base_without_the_not_checked_parser_when_the_map_is_made_then_it_says_so
 )
 (($# > 0)) && scenarios=("$@")
 for s in "${scenarios[@]}"; do
