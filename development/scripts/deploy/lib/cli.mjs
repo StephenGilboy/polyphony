@@ -25,7 +25,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { planDigest, summaryLines } from "./plan-digest.mjs";
+import { jobOutputDigest, planDigest, summaryLines } from "./plan-digest.mjs";
 import { isMainPushRun, mayPromote, passedFromRuns } from "./promotion.mjs";
 import { ghApi } from "./github.mjs";
 import { cfApi } from "./cf-api.mjs";
@@ -111,7 +111,7 @@ const commands = {
     return 0;
   },
   digest([production, shared]) {
-    console.log(planDigest({ production: readJson(production), shared: readJson(shared) }, process.env.TF_VAR_state_passphrase));
+    console.log(jobOutputDigest(planDigest({ production: readJson(production), shared: readJson(shared) }, process.env.TF_VAR_state_passphrase)));
     return 0;
   },
   async "may-promote"() {

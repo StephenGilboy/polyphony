@@ -28,6 +28,8 @@ Every environment allows only `main`. Only `production` has a reviewer: Stephen,
 
 The run stops at `production`. Open the run's summary: the `production-plan` job lists every change for shared and production (addresses and actions, never values) and a digest. Approve only if the changes are what you expect. On approval, `production` re-plans; if the plan's digest differs from the one shown (someone changed the account in between), it refuses, applies nothing, and asks for a re-run: re-run the workflow and review the new plan. A plan that differs only by refresh (drift the plan doesn't change) keeps the same digest.
 
+The digest is written in letters g to v (each hex digit moved up the alphabet), never digits or a to f. GitHub drops a job output whole if any secret's value appears in it, and a short numeric secret such as the budget alert limit turned up inside the old hex digest in about one run in five, so `production` got no digest and refused (FU-638). If `production` ever refuses with "no digest from the production-plan job", look in the `production-plan` job's log for "Skip output 'digest' since it may contain secret": a secret short enough to collide has been added, and the fix is to keep it out of `production-plan`'s environment or out of the digest's alphabet. Nothing is applied in either case.
+
 ## A refused promotion
 
 `production` refuses a commit without a passing `staging-live` run, or one older than the newest commit that passed. Let the newest run go through instead; one concurrency group means production never runs twice at once, and a waiting run isn't cancelled.
