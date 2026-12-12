@@ -197,7 +197,7 @@ security_given_the_proof_job_then_it_runs_the_base_copy_offline_with_a_cleaned_e
     grep -q 'timeout-minutes: 20' <<<"$job" || fail "no 20-minute timeout"
     grep -q -- '--budget 720' <<<"$job" || fail "no 12-minute budget"
     then_ "the summary is its own, later step"
-    grep -A3 'Proof summary' <<<"$job" | grep -q 'always()' || fail "the summary step does not always run"
+    grep -q 'always()' < <(grep -A3 'Proof summary' <<<"$job") || fail "the summary step does not always run"
 }
 
 security_given_the_workflows_copy_loops_when_run_then_they_copy_the_base_package_and_report_a_missing_one() {
