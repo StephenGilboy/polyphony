@@ -8,7 +8,8 @@ import { assertNoTestMaterial } from "@polyphony/testkit/claims";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { unstable_readConfig } from "wrangler";
 import { dryRunBundle } from "../../../../../development/scripts/edge/bundle.mjs";
-import { identityOf } from "../fixtures/config.ts";
+import { readSignInConfig } from "../../src/domain/sign_in/config.ts";
+import { SIGN_IN_LIMIT, TEST_SECRET, TEST_SITEKEY, identityOf } from "../fixtures/config.ts";
 
 const COMPONENT = "fermata";
 const worker = resolve(import.meta.dirname, "..", "..");
@@ -31,9 +32,10 @@ describe("security: given a production build, when it is inspected", () => {
     }
   });
 
-  it("then its sign-in seam is the module that refuses every authorization, and the TokenAuthority entrypoint is exported", () => {
+  it("then its sign-in seam is the email sign-in (FER-0003 PR 4), and the TokenAuthority entrypoint is exported", () => {
     const inputs = Object.keys(bundle.meta.inputs).map((p) => resolve(worker, p));
-    expect(inputs).toContain(join(worker, "src", "shell", "oauth", "sign_in", "index.ts"));
+    expect(inputs).toContain(join(worker, "src", "shell", "oauth", "sign_in", "email.ts"));
+    expect(inputs).toContain(join(worker, "src", "domain", "sign_in", "mail.ts"));
     expect(inputs.some((p) => p.includes(`${sep}testkit${sep}`))).toBe(false);
     // esbuild writes a class as `var TokenAuthority = class extends WorkerEntrypoint2`.
     expect(bundle.text).toMatch(/(class TokenAuthority|TokenAuthority = class) extends WorkerEntrypoint/);
@@ -62,7 +64,7 @@ describe("Wrangler's own reading of wrangler.jsonc", () => {
     ["staging", `polyphony-${COMPONENT}-staging`],
     ["production", `polyphony-${COMPONENT}-production`],
     [undefined, `polyphony-${COMPONENT}-local`],
-  ] as const)("gives %s the name %s, workers_dev and preview_urls false, the route table's rows only outside local, and no binding but its environment, its own D1 and its sign-in limit", (env, name) => {
+  ] as const)("gives %s the name %s, workers_dev and preview_urls false, the route table's rows only outside local, and no binding but its environment, its own D1, its sign-in limit and its mail", (env, name) => {
     const config = unstable_readConfig({ config: join(worker, "wrangler.jsonc"), ...(env === undefined ? {} : { env }) }, { hideWarnings: true });
     expect(config.name).toBe(name);
     expect(config.workers_dev).toBe(false);
@@ -73,7 +75,21 @@ describe("Wrangler's own reading of wrangler.jsonc", () => {
     expect(config.vars).toEqual(
       env === undefined
         ? { POLYPHONY_ENVIRONMENT: "local" }
-        : { POLYPHONY_ENVIRONMENT: env, FERMATA_ISSUER: "{{oauth-issuer}}", FERMATA_RESOURCE: "{{mcp-url}}", OWNER_SUBJECT_ID: "{{owner-subject-id}}", FERMATA_LIFETIMES: "{{fermata-lifetimes}}", FERMATA_SIGN_IN_LIMITS: "{{fermata-sign-in-limits}}" },
+        : {
+            POLYPHONY_ENVIRONMENT: env,
+            FERMATA_ISSUER: "{{oauth-issuer}}",
+            FERMATA_RESOURCE: "{{mcp-url}}",
+            OWNER_SUBJECT_ID: "{{owner-subject-id}}",
+            FERMATA_LIFETIMES: "{{fermata-lifetimes}}",
+            FERMATA_SIGN_IN_LIMITS: "{{fermata-sign-in-limits}}",
+            // Staging's Turnstile is Cloudflare's public test pair (FER-0003 PR 3c, D-267); production's comes with its widget (FU-497).
+            ...(env === "staging" ? { TURNSTILE_SITEKEY: TEST_SITEKEY, TURNSTILE_SECRET: TEST_SECRET } : {}),
+            // The Sign-in mail's sender in every deployed env, and staging's capture address, filled by the deploy (FER-0003 PR 4b, D-269).
+            SIGN_IN_SENDER: "{{sign-in-sender}}",
+            ...(env === "staging" ? { MAIL_CAPTURE_ADDRESS: "{{mail-capture-address}}" } : {}),
+            // The pages' settings on staging (FER-0003 PR 6, D-318); production's come with Overture's site config (FU-480).
+            ...(env === "staging" ? { SITE_NAME: "Polyphony staging", PRIVACY_HREF: "{{privacy-href}}" } : {}),
+          },
     );
     // The per-network sign-in limit (FER-0003 PR 3b, D-268): its own namespace per environment; deployed envs carry the marker the deploy fills.
     expect(config.ratelimits).toEqual([
@@ -89,9 +105,23 @@ describe("Wrangler's own reading of wrangler.jsonc", () => {
     expect(config.d1_databases.map((d) => [d.binding, d.database_name, d.database_id])).toEqual([
       ["DB", `polyphony-${COMPONENT}-${env ?? "local"}`, env === undefined ? "00000000-0000-4000-8000-00000fe40002" : `{{fermata-d1-id-${env}}}`],
     ]);
+    // The Sign-in mail's binding sends from one address: a .test one locally, the deploy's derived sender elsewhere.
+    expect(config.send_email).toEqual([{ name: "SIGN_IN_MAIL", allowed_sender_addresses: [env === undefined ? "sign-in@fermata.test" : "{{sign-in-sender}}"] }]);
     expect(config.r2_buckets).toEqual([]);
     expect(config.services).toEqual([]);
     expect(config.durable_objects.bindings).toEqual([]);
     expect(config.secrets_store_secrets ?? []).toEqual([]);
+  });
+});
+
+describe("given staging's committed Turnstile pair (FER-0003 PR 3c, D-267)", () => {
+  it("then the sign-in form's staging check accepts it as the test pair, and production's check refuses the same values", () => {
+    const config = unstable_readConfig({ config: join(worker, "wrangler.jsonc"), env: "staging" }, { hideWarnings: true });
+    // The limits are deploy config (the deploy fills them), so the test supplies them.
+    const env = { ...config.vars, FERMATA_SIGN_IN_LIMITS: JSON.stringify({ per_email: SIGN_IN_LIMIT }) };
+    const staging = readSignInConfig(env, "staging", "staging.example.test");
+    expect(staging.ok && staging.value.check).toEqual({ kind: "test-pair" });
+    const production = readSignInConfig(env, "production", "example.test");
+    expect(production).toEqual({ ok: false, problems: ["TURNSTILE_SITEKEY", "TURNSTILE_SECRET"] });
   });
 });

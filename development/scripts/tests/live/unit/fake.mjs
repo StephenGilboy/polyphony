@@ -8,6 +8,7 @@
 // shown to fail against it. Every value here is synthetic.
 import { METADATA_PATH } from "../../../../../edge/workers/cadence/src/domain/auth/metadata.ts";
 import { MAX_REQUEST_BYTES } from "../../../../../edge/workers/cadence/src/domain/limits.ts";
+import { honestFermata } from "../fermata-fake.mjs";
 
 export const STAGING = "staging.example.test";
 export const PRODUCTION = "example.test";
@@ -19,6 +20,7 @@ export const TOTP = "SENTINELTOTPSECRETBASE32AAAA";
 export const VERSIONS = {
   "polyphony-cadence-staging": ["a1b2c3d4-0000-4000-8000-000000000001"],
   "polyphony-motif-echo-staging": ["e5f6a7b8-0000-4000-8000-000000000002"],
+  "polyphony-fermata-staging": ["f9e8d7c6-0000-4000-8000-000000000003"],
 };
 // What a leaky fake puts in bodies and headers: an email, a JWT and the secrets.
 export const LEAK = `owner@example.test eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiJ4In0.c2lnbmF0dXJl ${CI_SECRET} ${CI_ID} ${SUBDOMAIN} ${TOTP} deadbeefdeadbeefdeadbeefdeadbeefdeadbeef`;
@@ -51,6 +53,8 @@ async function bodyOf(init) {
 export function fakeWorld({ misbehave = null, accessShape = "redirect", productionWorkers = false, captured = [] } = {}) {
   const seen = [];
   const m = (k) => misbehave === k;
+  // FER-0003 PR 6: Fermata is released to staging, so the honest world has it there.
+  const fermata = honestFermata({ host: STAGING });
   // INFRA-0007: the capture store, holding `captured` (lists of links) until CI takes them.
   const store = [...captured];
 
@@ -130,6 +134,9 @@ export function fakeWorld({ misbehave = null, accessShape = "redirect", producti
     if (url.pathname.startsWith("/mcp")) return cadence(url, init, h);
     if (url.pathname.startsWith("/_mail-capture")) return mailCapture(url, init, h);
     if (url.pathname.startsWith(METADATA_PATH)) return metadata(url, init);
+    if (url.pathname.startsWith("/oauth") || url.pathname.startsWith("/.well-known/oauth-authorization-server") || url.pathname.startsWith("/.well-known/openid-configuration")) {
+      return fermata(new Request(url.href, { method: init.method ?? "GET", headers: h, ...(init.body === undefined ? {} : { body: init.body }) }));
+    }
     return html(404);
   }
 
@@ -170,8 +177,8 @@ export function vars(over = {}) {
   };
 }
 export const WORKERS_DEV = { POLYPHONY_WORKERS_DEV_SUBDOMAIN: SUBDOMAIN, POLYPHONY_PREVIEW_VERSIONS: JSON.stringify(VERSIONS) };
-export const STAGING_COMPONENTS = { components: ["motif-echo", "cadence"], stagingOnly: [], held: ["fermata", "motif-fugue", "motif-tonic"] };
-export const PRODUCTION_COMPONENTS = { components: [], stagingOnly: ["motif-echo", "cadence"], held: ["fermata", "motif-fugue", "motif-tonic"] };
+export const STAGING_COMPONENTS = { components: ["motif-echo", "fermata", "cadence"], stagingOnly: [], held: ["motif-fugue", "motif-tonic"] };
+export const PRODUCTION_COMPONENTS = { components: [], stagingOnly: ["motif-echo", "fermata", "cadence"], held: ["motif-fugue", "motif-tonic"] };
 
 /** Collects what the suite writes, to check for sentinels. */
 export function sink() {

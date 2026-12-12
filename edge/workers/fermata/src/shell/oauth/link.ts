@@ -18,7 +18,7 @@ import { authorize } from "./authorize.ts";
 import { nowSeconds } from "./clock.ts";
 import { logFermata, logFermataSettings } from "./log.ts";
 import { unavailableNow } from "./respond.ts";
-import type { SignIn } from "./sign_in/index.ts";
+import type { SignIn, WaitUntil } from "./sign_in/index.ts";
 
 /** What the link and sign-in pages need: their config, the page shell and the HMAC key links are hashed under. */
 export type Pages = { readonly config: PageConfig; readonly shell: Shell; readonly key: CryptoKey };
@@ -117,7 +117,7 @@ export async function formOf(request: Request, max = MAX_FORM_BYTES): Promise<st
   return new TextDecoder().decode(all);
 }
 
-export async function link(request: Request, env: Readonly<Record<string, unknown>>, f: Fermata, api: OAuthHelpers, db: D1Database): Promise<Response> {
+export async function link(request: Request, env: Readonly<Record<string, unknown>>, f: Fermata, api: OAuthHelpers, db: D1Database, waitUntil: WaitUntil): Promise<Response> {
   const p = await pagesFor(env);
   if (p === null) return unavailableNow();
   if (request.method !== "GET" && request.method !== "POST") return new Response(null, { status: 405, headers: { allow: "GET, POST", "cache-control": "no-store" } });
@@ -161,7 +161,7 @@ export async function link(request: Request, env: Readonly<Record<string, unknow
         return { kind: "Response", response: html(renderConsent({ ...p.shell, clientLabel, redirectHost, scopes: pv.scopes, action: url.pathname }), p) };
       },
     };
-    return authorize(resumed(url.origin, authQuery), f, api, db, consent, env);
+    return authorize(resumed(url.origin, authQuery), f, api, db, consent, env, waitUntil);
   }
 
   const decision = decisionOf((await formOf(request)) ?? "");
@@ -175,5 +175,5 @@ export async function link(request: Request, env: Readonly<Record<string, unknow
   if (consumed.value === null) return endPage("used", p, found, f.lifetimes.sign_in_link, sitekeyFor(env, f));
   const email = consumed.value.email;
   const decided: SignIn = { run: async () => (decision === "approve" ? { kind: "Signed", email } : { kind: "Denied" }) };
-  return authorize(resumed(url.origin, authQuery), f, api, db, decided, env);
+  return authorize(resumed(url.origin, authQuery), f, api, db, decided, env, waitUntil);
 }

@@ -20,13 +20,13 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { MAX_CLIENT_ID_CHARS, PUBLIC_SCOPES, scenarios } from "../../../live/fermata/scenarios.mjs";
+import { honestFermata } from "./fermata-fake.mjs";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../../..");
 const HOST = "staging.example.net";
 const ORIGIN = `https://${HOST}`;
 const ISSUER = `${ORIGIN}/oauth`;
 const SECRET_MARK = "body-or-header-secret-text";
-const UNAVAILABLE = "Signing in isn't available yet.\n";
 
 const byId = (id) => {
   const s = scenarios.find((x) => x.id === id);
@@ -40,7 +40,6 @@ function counterpointPublic() {
   return [...text.matchAll(/\("([a-z]+:[a-z_]+)", Reach::Public,/g)].map((m) => m[1]).sort();
 }
 
-const json = (status, body, headers = {}) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "x-mark": SECRET_MARK, ...headers } });
 
 const PAIR = { clientId: `${"a".repeat(32)}.access`, clientSecret: "ci-access-pair-secret-for-the-fake" };
 
@@ -68,7 +67,7 @@ const createHttp = existsSync(OPS_HTTP) ? (await import(pathToFileURL(OPS_HTTP).
 
 /** A fake honest Fermata at HOST behind a fake Access, with `bad` naming one way to misbehave. */
 function fermata(bad = null) {
-  const clients = new Map();
+  const handler = honestFermata({ host: HOST, bad, mark: SECRET_MARK });
   return async (input, init = {}) => {
     const req = input instanceof Request ? input : new Request(input, init);
     const url = new URL(req.url);
@@ -78,56 +77,7 @@ function fermata(bad = null) {
     if (req.headers.get("cf-access-client-id") !== PAIR.clientId || req.headers.get("cf-access-client-secret") !== PAIR.clientSecret) {
       return new Response("Access login page", { status: 302, headers: { location: "https://team.cloudflareaccess.com/cdn-cgi/access/login" } });
     }
-    const p = url.pathname;
-    if (p === "/.well-known/oauth-authorization-server/oauth") {
-      const doc = {
-        issuer: bad === "issuer" ? `${ORIGIN}/oauth/` : ISSUER,
-        authorization_endpoint: `${ORIGIN}/oauth/authorize`,
-        token_endpoint: bad === "http-url" ? `http://${HOST}/oauth/token` : `${ORIGIN}/oauth/token`,
-        registration_endpoint: `${ORIGIN}/oauth/register`,
-        response_types_supported: ["code"],
-        code_challenge_methods_supported: bad === "plain" ? ["plain", "S256"] : ["S256"],
-        client_id_metadata_document_supported: true,
-        authorization_response_iss_parameter_supported: true,
-        scopes_supported: bad === "private-scope" ? [...PUBLIC_SCOPES, "fugue:write", "offline_access"] : [...PUBLIC_SCOPES, "offline_access"],
-      };
-      return json(200, doc);
-    }
-    if (p === "/oauth/register" && req.method === "POST") {
-      const body = await req.json();
-      const id = `client-${clients.size + 1}`;
-      clients.set(id, body);
-      return json(201, { client_id: id, ...body });
-    }
-    if (p === "/oauth/authorize") {
-      const q = url.searchParams;
-      const client = clients.get(q.get("client_id") ?? "");
-      const validRedirect = client !== undefined && client.redirect_uris.includes(q.get("redirect_uri"));
-      if (bad === "authorize-location" && !validRedirect) return new Response(SECRET_MARK, { status: 302, headers: { location: `https://attacker.example.net/?${SECRET_MARK}` } });
-      if (!validRedirect) return new Response("This authorization request can't be completed.\n", { status: 400, headers: { "content-type": "text/plain" } });
-      if (q.get("code_challenge_method") !== "S256" || !q.get("code_challenge")) {
-        const back = new URL(q.get("redirect_uri"));
-        back.searchParams.set("error", "invalid_request");
-        if (q.get("state")) back.searchParams.set("state", q.get("state"));
-        back.searchParams.set("iss", ISSUER);
-        return new Response(null, { status: 302, headers: { location: back.toString() } });
-      }
-      if (bad === "code-issued") {
-        const back = new URL(q.get("redirect_uri"));
-        back.searchParams.set("code", `${SECRET_MARK}:g:s`);
-        back.searchParams.set("iss", ISSUER);
-        return new Response(null, { status: 302, headers: { location: back.toString() } });
-      }
-      return new Response(UNAVAILABLE, { status: 503, headers: { "content-type": "text/plain; charset=utf-8" } });
-    }
-    if (p === "/oauth/token" && req.method === "POST") {
-      const form = new URLSearchParams(await req.text());
-      if (!clients.has(form.get("client_id") ?? "")) return json(401, { error: "invalid_client", error_description: SECRET_MARK });
-      if (bad === "token-accepted") return json(200, { access_token: `${SECRET_MARK}:a:b`, token_type: "bearer", expires_in: 60 });
-      return json(400, { error: "invalid_grant", error_description: `${SECRET_MARK} not valid` });
-    }
-    if (bad === "oidc-path" && p === "/.well-known/openid-configuration") return json(200, { issuer: ISSUER });
-    return json(404, { error: "not_found" });
+    return handler(req);
   };
 }
 
@@ -151,7 +101,7 @@ test("every scenario has OPS-0003's record shape: fermata.*, boundary B1, stagin
     assert.deepEqual(s.needs, ["access"]);
     assert.equal(typeof s.run, "function");
   }
-  for (const id of ["fermata.metadata", "fermata.unserved-paths", "fermata.authorize-refused", "fermata.sign-in-unavailable", "fermata.token-refused"]) assert.ok(ids.has(id), id);
+  for (const id of ["fermata.metadata", "fermata.unserved-paths", "fermata.authorize-refused", "fermata.sign-in-form", "fermata.token-refused"]) assert.ok(ids.has(id), id);
 });
 
 test("against an honest Fermata, every scenario passes", async () => {
@@ -169,7 +119,9 @@ for (const [bad, id] of [
   ["private-scope", "fermata.metadata"],
   ["oidc-path", "fermata.unserved-paths"],
   ["authorize-location", "fermata.authorize-refused"],
-  ["code-issued", "fermata.sign-in-unavailable"],
+  ["code-issued", "fermata.sign-in-form"],
+  ["no-form", "fermata.sign-in-form"],
+  ["no-turnstile-csp", "fermata.sign-in-form"],
   ["token-accepted", "fermata.token-refused"],
 ]) {
   test(`security: given a Fermata whose fault is ${bad}, then ${id} fails`, async () => {
@@ -180,7 +132,7 @@ for (const [bad, id] of [
 }
 
 test("security: detail never carries a body or header value, whatever the answers", async () => {
-  for (const bad of [null, "issuer", "http-url", "plain", "private-scope", "oidc-path", "authorize-location", "code-issued", "token-accepted"]) {
+  for (const bad of [null, "issuer", "http-url", "plain", "private-scope", "oidc-path", "authorize-location", "code-issued", "no-form", "no-turnstile-csp", "token-accepted"]) {
     for (const s of scenarios) {
       const r = await s.run(ctx(bad));
       assert.ok(!r.detail.includes(SECRET_MARK), `${s.id} against ${bad}`);

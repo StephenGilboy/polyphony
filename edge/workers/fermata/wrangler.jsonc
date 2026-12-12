@@ -30,6 +30,28 @@
 // the top level's numbers are local only. Each namespace_id is
 // this binding's alone in the account (bindings on one namespace share
 // counters).
+//
+// Turnstile (FER-0003 PR 3c, D-267): staging uses Cloudflare's public
+// always-pass test pair, written here as plain vars because both values are
+// published in Cloudflare's testing docs and staging sits behind Access, so
+// staging creates no widget and CI's live sign-in can pass. Production's
+// widget, sitekey and secret come from OpenTofu with production's Fermata
+// (FU-497); the environments check refuses a test key in any production
+// var (turnstile-test-key), and Fermata refuses one at startup there.
+//
+// The Sign-in mail (FER-0003 PR 4b, D-269): the send_email binding
+// SIGN_IN_MAIL sends from one address only, SIGN_IN_SENDER (sign-in@ on the
+// environment's host, filled by the deploy); staging's allowlist is its
+// capture address (MAIL_CAPTURE_ADDRESS, from staging's state) and the
+// Owner's (the OWNER_EMAIL secret). Local's sender is on a .test domain.
+// Production's sender works once production's domain is onboarded to Email
+// Sending with production's Fermata (FU-135, FU-476).
+//
+// The pages' settings on staging (FER-0003 PR 6, D-318, FU-491): SITE_NAME
+// is a fixed staging name, PRIVACY_HREF is /privacy on staging's host
+// (filled by the deploy; Overture serves it once it is deployed there), and
+// HSTS is unset, so on (D-262). Production's come with Overture's site
+// config (FU-480).
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "polyphony-fermata-local",
@@ -49,6 +71,7 @@
     }
   ],
   "ratelimits": [{ "name": "SIGN_IN_IP_LIMIT", "namespace_id": "7031000", "simple": { "limit": 1000, "period": 60 } }],
+  "send_email": [{ "name": "SIGN_IN_MAIL", "allowed_sender_addresses": ["sign-in@fermata.test"] }],
   "env": {
     "staging": {
       "name": "polyphony-fermata-staging",
@@ -67,8 +90,15 @@
         "FERMATA_RESOURCE": "{{mcp-url}}",
         "OWNER_SUBJECT_ID": "{{owner-subject-id}}",
         "FERMATA_LIFETIMES": "{{fermata-lifetimes}}",
-        "FERMATA_SIGN_IN_LIMITS": "{{fermata-sign-in-limits}}"
+        "FERMATA_SIGN_IN_LIMITS": "{{fermata-sign-in-limits}}",
+        "TURNSTILE_SITEKEY": "1x00000000000000000000AA",
+        "TURNSTILE_SECRET": "1x0000000000000000000000000000000AA",
+        "SIGN_IN_SENDER": "{{sign-in-sender}}",
+        "MAIL_CAPTURE_ADDRESS": "{{mail-capture-address}}",
+        "SITE_NAME": "Polyphony staging",
+        "PRIVACY_HREF": "{{privacy-href}}"
       },
+      "send_email": [{ "name": "SIGN_IN_MAIL", "allowed_sender_addresses": ["{{sign-in-sender}}"] }],
       "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "{{fermata-kv-id-staging}}" }],
       "ratelimits": [{ "name": "SIGN_IN_IP_LIMIT", "namespace_id": "7031002", "simple": { "limit": 1, "period": 60 } }],
       "d1_databases": [
@@ -97,8 +127,10 @@
         "FERMATA_RESOURCE": "{{mcp-url}}",
         "OWNER_SUBJECT_ID": "{{owner-subject-id}}",
         "FERMATA_LIFETIMES": "{{fermata-lifetimes}}",
-        "FERMATA_SIGN_IN_LIMITS": "{{fermata-sign-in-limits}}"
+        "FERMATA_SIGN_IN_LIMITS": "{{fermata-sign-in-limits}}",
+        "SIGN_IN_SENDER": "{{sign-in-sender}}"
       },
+      "send_email": [{ "name": "SIGN_IN_MAIL", "allowed_sender_addresses": ["{{sign-in-sender}}"] }],
       "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "{{fermata-kv-id-production}}" }],
       "ratelimits": [{ "name": "SIGN_IN_IP_LIMIT", "namespace_id": "7031001", "simple": { "limit": 1, "period": 60 } }],
       "d1_databases": [

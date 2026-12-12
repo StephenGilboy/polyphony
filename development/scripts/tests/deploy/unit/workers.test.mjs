@@ -189,20 +189,21 @@ test("security: given a held name that isn't a Worker, a malformed held list, or
   }
 });
 
-test("given the repo, Fermata, Fugue, Tonic and Overture are held back from staging and production, so the deploy, with-workers-dev and the production probe never include them", () => {
+test("given the repo, Fugue, Tonic and Overture are held back from staging and production, so the deploy, with-workers-dev and the production probe never include them", () => {
   const repo = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../..");
   for (const env of ["staging", "production"]) {
     const r = repoComponentsFor(repo, env);
     assert.ok(!r.components.includes("motif-fugue"), env);
     // TON-0002: Tonic is held until FU-401 delivers its KV namespace and configuration.
     assert.ok(!r.components.includes("motif-tonic"), env);
-    // FER-0001: Fermata is held until FU-440 delivers its pepper, Owner and lifetimes.
-    assert.ok(!r.components.includes("fermata"), env);
     // OVT-0001: Overture is held until OVT-0007 delivers its site config (FU-480).
     assert.ok(!r.components.includes("overture"), env);
-    assert.deepEqual(r.held, ["fermata", "motif-fugue", "motif-tonic", "overture"], env);
+    assert.deepEqual(r.held, ["motif-fugue", "motif-tonic", "overture"], env);
   }
-  // Production with only Echo (staging-only), Fermata, Fugue, Tonic and Overture (held) has no components.
+  // FU-470, D-318: Fermata is released to staging only (before Overture there); production gets it with CAD-0005 (FU-476).
+  assert.ok(repoComponentsFor(repo, "staging").components.includes("fermata"));
+  assert.ok(repoComponentsFor(repo, "production").stagingOnly.includes("fermata"));
+  // Production with only Echo, Cadence, mail capture and Fermata (staging-only), and Fugue, Tonic and Overture (held) has no components.
   assert.deepEqual(repoComponentsFor(repo, "production").components, []);
 });
 
@@ -247,20 +248,20 @@ test("security (INFRA-0006): given a Worker whose row asks for the Subject peppe
 // environment's service bindings name Workers that exist.
 test("given Cadence and Motifs, every Motif deploys first, then the rest, each group sorted", () => {
   assert.deepEqual(deployOrder(["overture", "cadence", "motif-tonic", "motif-echo"]), ["motif-echo", "motif-tonic", "cadence", "overture"]);
-  // CAD-0003 PR 2: Cadence binds FERMATA, so Fermata goes up before it.
+  // FER-0003 PR 6, for CAD-0003 PR 2: Cadence binds FERMATA, so Fermata goes up before it.
   assert.deepEqual(deployOrder(["mail-capture", "fermata", "cadence", "motif-echo"]), ["motif-echo", "fermata", "cadence", "mail-capture"]);
   const all = ["cadence", "motif-echo", "motif-fugue", "overture"];
   const r = componentsFor("staging", all, { workers: [] }, { workers: ["motif-fugue"] });
   assert.deepEqual(r.components, ["motif-echo", "cadence", "overture"]);
 });
 
-test("given the repo, staging deploys Echo before Cadence, and production gets neither (both staging-only, D-18), nor the mail capture store (D-280)", () => {
+test("given the repo, staging deploys Echo before Cadence, and production gets neither (both staging-only, D-18), nor the mail capture store (D-280), nor Fermata (D-318)", () => {
   const repo = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../..");
   const staging = repoComponentsFor(repo, "staging").components;
   assert.ok(staging.indexOf("motif-echo") >= 0 && staging.indexOf("motif-echo") < staging.indexOf("cadence"), staging.join(", "));
   const production = repoComponentsFor(repo, "production");
   assert.deepEqual(production.components, []);
-  assert.deepEqual(production.stagingOnly, ["motif-echo", "cadence", "mail-capture"]);
+  assert.deepEqual(production.stagingOnly, ["motif-echo", "fermata", "cadence", "mail-capture"]);
 });
 
 test("given the repo's secrets manifest, Cadence holds the claims pair's private key and Cadence and Echo each get its key set", () => {

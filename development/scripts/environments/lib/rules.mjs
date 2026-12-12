@@ -41,6 +41,16 @@ import {
 
 const README = "development/scripts/environments/README.md";
 
+// Cloudflare's public Turnstile test keys (developers.cloudflare.com/turnstile/troubleshooting/testing/):
+// sitekeys 1x, 2x or 3x, twenty zeros, two letters; secrets 1x, 2x or 3x,
+// thirty-one zeros, AA. The same shapes as Fermata's own isTestKey (D-267).
+const TURNSTILE_TEST_SITEKEY = /^[123]x0{20}[A-F]{2}$/;
+const TURNSTILE_TEST_SECRET = /^[123]x0{31}AA$/;
+/** Whether a value is one of Cloudflare's public Turnstile test keys. */
+export const isTurnstileTestKey = (v) => typeof v === "string" && (TURNSTILE_TEST_SITEKEY.test(v) || TURNSTILE_TEST_SECRET.test(v));
+/** Whether a var's value holds a test key anywhere: itself, or any string inside an object or list it holds. */
+const holdsTurnstileTestKey = (v) => (isObject(v) || Array.isArray(v) ? Object.values(v).some(holdsTurnstileTestKey) : isTurnstileTestKey(v));
+
 // Keys the conventions know, per level. Anything else is a finding that
 // points to the README: a new key arrives with its rule and its test.
 const LEVEL_KEYS = [
@@ -63,6 +73,7 @@ const LEVEL_KEYS = [
   "queues",
   "assets",
   "ratelimits",
+  "send_email",
 ];
 const TOP_KEYS = new Set(["$schema", "main", "env", ...LEVEL_KEYS]);
 const ENV_KEYS = new Set(LEVEL_KEYS);
@@ -156,9 +167,44 @@ export const VAR_PLACEHOLDERS = {
   // identity staging's mail capture store answers.
   "{{access-ci-client-id}}": ["staging"],
   // Staging's capture address (INFRA-0007), from staging's state: one plain
-  // word on staging's own host.
+  // word on staging's own host. Fermata reads it too, for staging's sign-in
+  // allowlist (FER-0003 PR 4b, D-46).
   "{{mail-capture-address}}": ["staging"],
+  // The Sign-in mail's sender (FER-0003 PR 4b, D-269): sign-in@ on the
+  // environment's own host. Production's sends only once its domain is
+  // onboarded to Email Sending with production's Fermata (FU-135, FU-476).
+  "{{sign-in-sender}}": ["staging", "production"],
+  // Fermata's pages' privacy link on staging (FER-0003 PR 6, D-318, FU-491):
+  // /privacy on staging's own host. Production's comes with Overture's site
+  // config (FU-480).
+  "{{privacy-href}}": ["staging"],
 };
+
+// The send_email binding (FER-0003 PR 4b, D-269): { name,
+// allowed_sender_addresses: [one address] }. In env.staging and
+// env.production the address is exactly {{sign-in-sender}}, which the
+// deploy fills with the same sender as the SIGN_IN_SENDER var, so the
+// binding can send from that one address only. The top level (local, never
+// deployed) names an address on a .test domain.
+export const SIGN_IN_SENDER_PLACEHOLDER = "{{sign-in-sender}}";
+const SEND_EMAIL_KEYS = new Set(["name", "allowed_sender_addresses"]);
+const LOCAL_SENDER_RE = /^[a-z0-9-]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.test$/;
+
+export const PRIVACY_HREF_PLACEHOLDER = "{{privacy-href}}";
+
+/** The pages' privacy link in env: https://<host>/privacy, or the reason it can't be made. */
+export function privacyHref(env, hosts) {
+  const host = hosts?.[env]?.host;
+  if (typeof host !== "string" || host === "") return { ok: false, reason: `${PRIVACY_HREF_PLACEHOLDER} needs ${env}'s host in the deploy config` };
+  return { ok: true, value: `https://${host}/privacy` };
+}
+
+/** The Sign-in mail's sender in env: sign-in@ on that environment's host, or the reason it can't be made. */
+export function signInSender(env, hosts) {
+  const host = hosts?.[env]?.host;
+  if (typeof host !== "string" || host === "") return { ok: false, reason: `${SIGN_IN_SENDER_PLACEHOLDER} needs ${env}'s host in the deploy config` };
+  return { ok: true, value: `sign-in@${host}` };
+}
 
 // Rate Limiting bindings (FER-0003 PR 3b, D-268): { name, namespace_id,
 // simple }. The numbers are deploy config (D-06). Wrangler (and the Workers
@@ -562,6 +608,38 @@ function isSimpleLimit(v) {
   );
 }
 
+function checkSendEmail(env, list, path, f, bindingNames) {
+  if (!Array.isArray(list)) {
+    f.add(path, "send-email-shape", "send_email must be a list of { name, allowed_sender_addresses }");
+    return;
+  }
+  list.forEach((b, i) => {
+    const at = `${path}[${i}]`;
+    if (!isObject(b)) {
+      f.add(at, "send-email-shape", "a send_email binding is { name, allowed_sender_addresses }");
+      return;
+    }
+    for (const k of Object.keys(b)) {
+      if (has(REFUSED, k)) f.add(`${at}.${k}`, "refused-key", `${k} is refused: ${REFUSED[k]}`);
+      else if (!SEND_EMAIL_KEYS.has(k)) f.add(`${at}.${k}`, "send-email-shape", `${k} is not allowed: a send_email binding is { name, allowed_sender_addresses }`);
+    }
+    if (typeof b.name !== "string" || b.name === "") f.add(`${at}.name`, "send-email-shape", "the binding needs a name");
+    else bindingNames.add(`send_email:${b.name}`);
+    const senders = b.allowed_sender_addresses;
+    if (!Array.isArray(senders) || senders.length !== 1 || typeof senders[0] !== "string") {
+      f.add(`${at}.allowed_sender_addresses`, "send-email-shape", "allowed_sender_addresses is written out with exactly one address: the binding sends from nothing else");
+      return;
+    }
+    if (env === "local" ? !LOCAL_SENDER_RE.test(senders[0]) : senders[0] !== SIGN_IN_SENDER_PLACEHOLDER) {
+      f.add(
+        `${at}.allowed_sender_addresses[0]`,
+        "send-email-sender",
+        env === "local" ? "the top level's sender is on a .test domain (local never sends real mail)" : `in ${env} the sender is exactly ${SIGN_IN_SENDER_PLACEHOLDER}, which the deploy fills (D-104)`,
+      );
+    }
+  });
+}
+
 function checkRatelimits(component, env, list, path, f, bindingNames, namespaces) {
   if (!Array.isArray(list)) {
     f.add(path, "ratelimit-shape", "ratelimits must be a list of { name, namespace_id, simple }");
@@ -621,6 +699,10 @@ function checkLevel(component, env, level, f, refs, namespaces) {
   }
   if (isObject(vars)) {
     for (const [k, v] of Object.entries(vars)) {
+      if (env === "production" && holdsTurnstileTestKey(v)) {
+        // D-267: by value, never by name, so a test key under any name is caught.
+        f.add(`${prefix}vars.${k}`, "turnstile-test-key", "a Turnstile test key always passes, so production never holds one (D-267); production's sitekey and secret come from its own widget");
+      }
       if (typeof v !== "string" || !v.includes("{{")) continue;
       const envs = has(VAR_PLACEHOLDERS, v) ? VAR_PLACEHOLDERS[v] : undefined;
       if (envs === undefined) {
@@ -659,6 +741,7 @@ function checkLevel(component, env, level, f, refs, namespaces) {
   const bindingNames = new Set();
   if (has(level, "assets")) checkAssets(level.assets, `${prefix}assets`, f, bindingNames);
   if (has(level, "ratelimits")) checkRatelimits(component, env, level.ratelimits, `${prefix}ratelimits`, f, bindingNames, namespaces);
+  if (has(level, "send_email")) checkSendEmail(env, level.send_email, `${prefix}send_email`, f, bindingNames);
   for (const [kind, spec] of Object.entries(LIST_KINDS)) {
     if (has(level, kind)) checkBindingList(component, env, level[kind], `${prefix}${kind}`, spec, kind, f, refs, bindingNames);
   }
@@ -798,6 +881,18 @@ function fillVars(env, vars, hosts, facts) {
       out[k] = facts?.lifetimes;
       continue;
     }
+    if (v === SIGN_IN_SENDER_PLACEHOLDER) {
+      const sender = signInSender(env, hosts);
+      if (!sender.ok) return { ok: false, reason: `vars.${k}: ${sender.reason}` };
+      out[k] = sender.value;
+      continue;
+    }
+    if (v === PRIVACY_HREF_PLACEHOLDER) {
+      const href = privacyHref(env, hosts);
+      if (!href.ok) return { ok: false, reason: `vars.${k}: ${href.reason}` };
+      out[k] = href.value;
+      continue;
+    }
     if (v === "{{fermata-sign-in-limits}}") {
       const limits = readFermataSignInLimits(facts?.signInLimits);
       if (!limits.ok) return { ok: false, reason: `vars.${k}: ${v}: ${limits.reason}` };
@@ -879,6 +974,16 @@ export function deployConfigFor(component, env, config, hosts, facts) {
       filled.push(id.value);
     }
     level[kind] = filled;
+  }
+  if (Array.isArray(level.send_email)) {
+    const sender = signInSender(env, hosts);
+    const filled = [];
+    for (const b of level.send_email) {
+      const uses = isObject(b) && Array.isArray(b.allowed_sender_addresses) && b.allowed_sender_addresses.includes(SIGN_IN_SENDER_PLACEHOLDER);
+      if (uses && !sender.ok) return { ok: false, reason: `env.${env}.send_email: ${sender.reason}` };
+      filled.push(uses ? { ...b, allowed_sender_addresses: b.allowed_sender_addresses.map((a) => (a === SIGN_IN_SENDER_PLACEHOLDER ? sender.value : a)) } : b);
+    }
+    level.send_email = filled;
   }
   if (Array.isArray(level.ratelimits)) {
     const filled = [];

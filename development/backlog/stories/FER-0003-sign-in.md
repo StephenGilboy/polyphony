@@ -36,6 +36,8 @@ paths:
   - development/scripts/environments/**
   - development/scripts/tests/environments/**
   - development/scripts/deploy/secrets.json
+  - development/scripts/deploy/held.json
+  - development/scripts/deploy/staging-only.json
   - development/scripts/repo-settings/settings.json
   - development/scripts/deploy/lib/**
   - .github/workflows/deploy.yml
@@ -52,7 +54,7 @@ paths:
   - development/backlog/followups.md
   - requirements/decisions.md
 depends_on: [FER-0004, ACC-0001, ACC-0002, OVT-0001, INFRA-0007]
-decisions: [D-07, D-08, D-10, D-11, D-34, D-39, D-46, D-47, D-86, D-87, D-104, D-120, D-123, D-06, D-30, D-32, D-33, D-35, D-42, D-255, D-261, D-265, D-266, D-267, D-268]
+decisions: [D-07, D-08, D-10, D-11, D-34, D-39, D-46, D-47, D-86, D-87, D-104, D-120, D-123, D-06, D-30, D-32, D-33, D-35, D-42, D-255, D-261, D-265, D-266, D-267, D-268, D-269, D-318]
 blocked_by_oq: [OQ-04, OQ-05]
 acceptance:
   - "Given a client starts an authorization, when /oauth/authorize loads, then the page shows Turnstile and an email field, says how long a Sign-in link lasts, and links the privacy note"
