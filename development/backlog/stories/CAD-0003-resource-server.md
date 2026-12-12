@@ -29,6 +29,10 @@ paths:
   - development/live/cadence/**
   - development/scripts/tests/live/unit/fake.mjs
   - development/scripts/tests/live/unit/scenarios.test.mjs
+  - development/scripts/tests/live/unit/end-to-end.test.mjs
+  - development/scripts/tests/live/fermata-fake.mjs
+  - development/live/fermata/scenarios.mjs
+  - development/backlog/plans/CAD-0003.md
   - development/backlog/stories/CAD-0010-staging-sign-in-through-access.md
   - development/backlog/pr-notes/CAD-0003.md
   - development/backlog/followups.md
