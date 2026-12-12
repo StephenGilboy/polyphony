@@ -8,12 +8,33 @@ wave: null   # after CAD-0003, FER-0002 and FER-0004
 branch: story/CAD-0004-grant-limits
 model_tier: top
 paths:
-  - edge/workers/cadence/src/domain/limits/**
-  - edge/workers/cadence/src/shell/limits/**
-  - edge/workers/cadence/test/limits/**
+  - edge/workers/cadence/src/domain/grant_limit.ts
+  - edge/workers/cadence/src/domain/last_used.ts
+  - edge/workers/cadence/src/shell/grant_limit.ts
+  - edge/workers/cadence/src/shell/mcp.ts
+  - edge/workers/cadence/src/shell/authority.ts
+  - edge/workers/cadence/src/shell/auth/fermata.ts
+  - edge/workers/cadence/src/shell/log.ts
+  - edge/workers/cadence/src/index.ts
+  - edge/workers/cadence/test/**
+  - edge/workers/cadence/vitest.config.ts
   - edge/workers/cadence/wrangler.jsonc
+  - edge/workers/fermata/src/shell/storage/last-used.ts
+  - edge/workers/fermata/test/storage/**
+  - edge/packages/counterpoint/src/index.ts
+  - crates/counterpoint-wasm/**
+  - edge/packages/testkit/src/authority*
+  - edge/packages/testkit/src/environments.ts
+  - development/scripts/environments/**
+  - development/scripts/deploy/**
+  - development/scripts/repo-settings/settings.json
+  - development/scripts/tests/environments/**
+  - development/scripts/tests/deploy/**
+  - .github/workflows/deploy.yml
+  - development/self-hosting.md
+  - development/runbooks/deploy.md
 depends_on: [CAD-0003, FER-0002, FER-0004]
-decisions: [D-09, D-26, D-82, D-02, D-06, D-24, D-30, D-32, D-33, D-35, D-42, D-46, D-60]
+decisions: [D-09, D-26, D-82, D-02, D-06, D-24, D-30, D-32, D-33, D-35, D-42, D-46, D-60, D-327]
 blocked_by_oq: []
 acceptance:
   - "Given a Grant within its limit, when it calls Cadence, then the call goes through as before"
@@ -32,12 +53,13 @@ security:
   - "Given a revoked, expired or forged token, when it is presented, then no last-used is recorded and no limit counter for a real Grant moves"
   - "Given a burst of calls on one Grant across isolates, when last-used is recorded, then Fermata's write stays within D-09's interval and a delayed write never moves last-used backwards"
   - "Given recording last-used fails, when the call finishes, then the client gets its normal answer, the failure is logged, and the Grant's expiry is unchanged"
+  - "Given a Grant over its limit, when it calls Cadence, then the Motif registry is never read"
   - "Given a 429, when the client reads it, then it says nothing about other Grants, the configured numbers, or any Motif"
   - "Given the repo, the deploy log and the response bodies, then no limit number appears in any of them (D-06)"
 tasks:
-  - pure limit decision in Cadence's domain; the binding call in the shell
-  - last-used record through FER-0004's entrypoint, throttled per isolate and guarded in Fermata's write
-  - Rate Limiting namespaces per environment in wrangler.jsonc, numbers in config
+  - "PR 1: GRANT_LIMIT binding and the staging-only deploy variable POLYPHONY_CADENCE_GRANT_LIMIT (CONDITIONAL_VARS, RATELIMIT_FILLS), numbers in config"
+  - "PR 2: pure limit decision in Cadence's domain (domain/grant_limit.ts); the binding call in the shell; 429 with a fixed Retry-After; fail closed"
+  - "PR 3: last-used through the TokenAuthority's recordUse, throttled per isolate, and Fermata's write guarded to D-09's minute"
   - Workers-pool tests with Fermata bound, including the 429 and the throttle
 ---
 
@@ -48,7 +70,9 @@ One Grant can't flood Cadence or the Motifs behind it, and every person can see 
 ```ts
 // A starting point; the plan shapes it.
 export type LimitDecision = { allowed: true } | { allowed: false; retryAfterSeconds: number };
-export function checkGrantLimit(env: Env, grant: string): Promise<LimitDecision>;
+export function checkGrantLimit(env: Env, grant: string): Promise<LimitDecision | { unavailable: true }>;
+// TokenAuthority gains:
+recordUse(grant: string): Promise<void>; // rejects only on a throw or timeout
 ```
 
 ## Notes
