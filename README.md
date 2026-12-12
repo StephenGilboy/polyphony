@@ -4,23 +4,123 @@ Stephen Gilboy's personal MCP server, source-available. Any AI client can connec
 
 It is also a worked example: a small, secure, multi-service system on Cloudflare, planned in stories and built by coding agents under review gates, with a Rust core for every rule.
 
-> **Status (Dec 10, 2026):** the MCP endpoint (Cadence, calling the Echo Motif) is live on staging, behind Cloudflare Access. Production launch is in progress: CAD-0005 and the stories it waits on are in `development/backlog/readiness.md`. New here? Start with `requirements/product.md`, then `requirements/decisions.md`.
+> **Status:** the whole path works end to end on staging, behind Cloudflare Access: an AI client signs in through Fermata, Cadence checks its token with Fermata, and the Echo Motif answers. Production launch is next: CAD-0005 and the stories it waits on are in `development/backlog/readiness.md`. New here? Start with `requirements/product.md`, then `requirements/decisions.md`.
+
+## From first commit to "Polo" in under a week
+
+The first commit landed on Dec 6, 2026 (UTC): a planning set and nothing else. Six and a half days later, on Dec 12, Stephen connected his own MCP client to staging, signed in by email, said "Marco" to Echo and got "Polo" back. Every step on the way went through a written plan, a plan review, tests first, a code review and the same gate in CI.
+
+| Date (UTC) | Milestone | Pull requests |
+| --- | --- | --- |
+| Dec 6 | Planning set, then the workspace, toolchain pins and the gate (`check.sh`) running in CI | #1, #2, #4 |
+| Dec 6 | Counterpoint's first types: ids, Scopes and Tool manifests | #8 |
+| Dec 6–7 | Every Motif planned as epics and stories: Tonic, Arpeggio, Antiphon, Fugue, Overture | #9, #12, #14, #21, #26 |
+| Dec 7 | Scope claims signed and verified with Ed25519 | #19 |
+| Dec 7 | Licences chosen: PolyForm Noncommercial for code, CC BY-NC-SA for content | #30 |
+| Dec 7 | Cloudflare infrastructure as code with OpenTofu, and staging behind Cloudflare Access | #20, #37 |
+| Dec 7 | Counterpoint compiled to WASM for the Workers, and Echo, the "Hello, World!" Motif | #49, #52 |
+| Dec 8 | The deploy pipeline: main to staging, live checks, approved promotion to production | #47 |
+| Dec 8 | Counterpoint's access policy: Public and Private Scopes, the Owner and Subjects | #53 |
+| Dec 9 | Tonic, the profile Motif: profile document, Worker and search | #73, #77, #79 |
+| Dec 9 | Cadence's walking skeleton: the MCP endpoint calls Echo over a service binding | #75 |
+| Dec 9 | Fermata's Worker, access rules and storage | #81, #83 |
+| Dec 10 | Live checks: smoke and attacker scenarios against a deployed environment | #84 |
+| Dec 10 | Fermata becomes the OAuth authorization server; Overture serves its first page | #85, #86 |
+| Dec 10 | One merge lane, and pull requests check only what they affect | #90, #117 |
+| Dec 11 | Sign-in: the pages, links that work only in the browser that asked, Turnstile and limits | #114, #121, #122, #130 |
+| Dec 11–12 | Staging's state and Access secrets rotated by a repeatable job | #133, #134, #147 |
+| Dec 12 | Cadence asks Fermata about every token; the sign-in replay runs live | #151, #152 |
+| Dec 12 | **Echo works end to end on staging from a real MCP client**, after the sign-in fix in #155 | #155 |
+
+**By Dec 12:** 145 merged pull requests, 8 Rust crates, 7 Workers, and 170 numbered decisions, each with the reason it was made.
+
+## How a call flows
+
+```mermaid
+flowchart TB
+    client["AI client<br/>(any MCP client)"]
+    browser["Your browser"]
+
+    subgraph cf["Cloudflare"]
+        direction TB
+        cadence["<b>Cadence</b><br/>the MCP gateway"]
+        fermata["<b>Fermata</b><br/>sign-in, tokens, revocation"]
+        overture["<b>Overture</b><br/>home page and chat"]
+        subgraph motifs["Motifs, with no public route"]
+            echo["Echo"]
+            tonic["Tonic"]
+            more["Arpeggio, Antiphon, Fugue"]
+        end
+    end
+
+    client -- "MCP + Bearer token" --> cadence
+    browser -- "email sign-in, consent" --> fermata
+    browser --> overture
+    cadence -- "is this token good?" --> fermata
+    cadence -- "signed scope claims" --> motifs
+```
+
+And the call Stephen made on Dec 12, step by step:
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor You
+    participant Client as AI client
+    participant Fermata
+    participant Cadence
+    participant Echo
+    Client->>Cadence: connect
+    Cadence-->>Client: 401, sign in at Fermata
+    You->>Fermata: email, Turnstile, link, consent
+    Fermata-->>Client: token (scoped, expires, revocable)
+    Client->>Cadence: echo.say "Marco"
+    Cadence->>Fermata: is this token good?
+    Fermata-->>Cadence: yes, with these Scopes
+    Cadence->>Echo: call + Ed25519-signed scope claims
+    Echo->>Echo: verify the claims, check the Tool's Scope
+    Echo-->>Client: "Polo"
+```
+
+Every access decision (which Tools a token sees, where a call goes, what the claims say) is made in the Counterpoint Rust crate, compiled to WASM. TypeScript routes, stores and calls; it never decides who may do what. `development/architecture.md` has the full picture.
+
+## What we learned
+
+Building this fast with agents taught us a lot. Each lesson below is a headline and one line; the full stories will be written up separately.
+
+- **Checks belong before the push.** CI makes a slow, expensive test runner for agents; the full gate runs locally first.
+- **Small pull requests are faster pull requests.** A ~400-line budget per PR, and bigger stories become chains of small, mergeable slices.
+- **Merge mechanics set the pace.** A single merge lane, and dropping the "branch up to date" rule, kept agents moving.
+- **Checks should match what exists.** Browser accessibility checks wait for the first real pages.
+- **A green replay isn't a working browser.** Tests set a header by hand and passed while a real browser's sign-in was refused.
+- **Cloud permissions are where the surprises live.** Several fixes in a row came down to how permission groups are named and scoped.
+- **Reviews need proof the author can't edit.** Reviews now end with a "Not checked" list and tool-made evidence.
+- **Rotating a secret is a feature, not a chore.** It became a repeatable job instead of a one-off.
 
 ## The parts
 
-| Name | What it is |
-| --- | --- |
-| **Cadence** | The gateway Worker. The only public MCP endpoint. Checks the token, shows only the tools in its scope, forwards each call to a Motif with signed scope claims. |
-| **Fermata** | The authorization server Worker. Signs people in by email link, issues tokens, expires and revokes them, and records when each was last used. |
-| **Counterpoint** | The contract crate: tool manifests, scopes, scope claims and their signatures. Cadence and every Motif depend on it. |
-| **Motif** | One app behind Cadence, as its own Worker with no public route. |
-| **Tonic** | The profile Motif: answers questions about Stephen. |
-| **Overture** | The chat page and MCP connection page on stephengilboy.com. |
-| **Arpeggio** | The ranking Motif: ranks options against a weighted rubric with must-haves, and says why. |
-| **Antiphon** | The contact Motif: a switchboard instead of a contact form. Takes a visitor's message, asks back for what's missing, triages it and tells Stephen at the pace it deserves. |
-| **Fugue** | The writing Motif: Stephen's posts and notes, which visitors' agents follow and answer. Hate and spam are dropped without a word, constructive answers are collected, and only the ones Stephen features, with their sender's consent, are ever public. Posts are readable on the web; answering happens through an agent. |
+| Name | What it is | Where it is |
+| --- | --- | --- |
+| **Cadence** | The gateway Worker. The only public MCP endpoint. Checks the token, shows only the tools in its scope, forwards each call to a Motif with signed scope claims. | On staging |
+| **Fermata** | The authorization server Worker. Signs people in by email link, issues tokens, expires and revokes them, and records when each was last used. | On staging |
+| **Counterpoint** | The contract crate: tool manifests, scopes, scope claims and their signatures. Cadence and every Motif depend on it. | In every Worker |
+| **Motif** | One app behind Cadence, as its own Worker with no public route. | |
+| **Echo** | The "Hello, World!" Motif: "Marco" gets "Polo", and `echo.hello` says hello. The template every Motif starts from. | On staging |
+| **Tonic** | The profile Motif: answers questions about Stephen. | Built, held from deploy |
+| **Overture** | The chat page and MCP connection page on stephengilboy.com. | Built, held from deploy |
+| **Arpeggio** | The ranking Motif: ranks options against a weighted rubric with must-haves, and says why. | Rust core built |
+| **Antiphon** | The contact Motif: a switchboard instead of a contact form. Takes a visitor's message, asks back for what's missing, triages it and tells Stephen at the pace it deserves. | Rust core built |
+| **Fugue** | The writing Motif: Stephen's posts and notes, which visitors' agents follow and answer. Hate and spam are dropped without a word, constructive answers are collected, and only the ones Stephen features, with their sender's consent, are ever public. Posts are readable on the web; answering happens through an agent. | Built, held from deploy |
 
-The words are defined in `GLOSSARY.md`; use them in code.
+The words are defined in `GLOSSARY.md`; use them in code. Which Workers deploy and which are held is in `development/scripts/deploy/`.
+
+## How it's built
+
+- **Rust for the rules, TypeScript on Cloudflare.** Pure Rust crates with no IO hold every rule; Workers do routing, storage and provider calls.
+- **Stories, plans and reviews.** Each story gets a written plan, a plan review, tests first, then a code review (`AGENTS.md`).
+- **Decisions are numbered and never erased.** `requirements/decisions.md` says what was decided and why; a change is a new entry.
+- **One gate, everywhere.** `development/scripts/check.sh` runs the same checks locally and in CI.
+- **No manual steps where a script can do it.** Infrastructure is OpenTofu, deploys run from CI, and staging sits behind Cloudflare Access.
 
 ## Run your own
 
