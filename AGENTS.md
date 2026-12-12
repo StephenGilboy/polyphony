@@ -58,7 +58,7 @@ A higher-tier model that did not see the code being written. Read the story, its
 - `CHANGES`: a numbered list of BLOCKING findings, each with `file:line` and what would make it pass; optional non-blocking notes after.
 - `ESCALATE`: the story, plan or a decision is wrong or missing; say what Stephen must decide.
 
-Under the verdict, end every round with `#### Not checked`: one line for each thing you could not verify (a step that couldn't run in your session, behaviour only staging or production shows, an outside API's shape taken from its docs, a path no test reaches), or the single word `nothing`. Be specific; "everything else" is not an item. `build-merge-message.py` refuses a code review dated on or after 2026-12-13 without one and copies it into the squash message (D-324), so Stephen sees the gaps next to the verdict.
+Under the verdict, end every round with `#### Not checked`: one line for each thing you could not verify (a step that couldn't run in your session, behaviour only staging or production shows, an outside API's shape taken from its docs, a path no test reaches), or the single word `nothing`. Be specific; "everything else" is not an item. `build-merge-message.py` refuses a code review without one when it is dated on or after `NOT_CHECKED_FROM` in `development/scripts/lib/merge_rules.py`, or not dated at all, and copies it into the squash message (D-324), so Stephen sees the gaps next to the verdict.
 
 ## Orchestrator
 

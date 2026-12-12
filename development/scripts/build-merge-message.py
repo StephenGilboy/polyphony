@@ -287,9 +287,10 @@ def _not_checked(section_text: str, refusals: list[str]) -> str:
     items = R.not_checked(section_text)
     if not items:
         if R.needs_not_checked(v.line):
+            why = "it has no date" if R.review_date(v.line) is None else f"it is dated on or after {R.NOT_CHECKED_FROM}"
             refusals.append(
-                f'required section "Not checked" is missing or empty under the last code review (PR notes ## Code review, round {v.round}): '
-                'list what the reviewer could not verify, or write "nothing" (D-324)'
+                f'required section "Not checked" is missing or empty under the last code review (PR notes ## Code review, round {v.round}; '
+                f'required because {why}): list what the reviewer could not verify, or write "nothing" (D-324)'
             )
         return ""
     return "; ".join(items)

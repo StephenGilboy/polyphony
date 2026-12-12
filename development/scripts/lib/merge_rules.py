@@ -111,6 +111,7 @@ NOT_CHECKED_FROM = "2026-12-13"
 REVIEW_DATE = re.compile(r"\b(\d{4}-\d{2}-\d{2})\b")
 NOT_CHECKED_HEADING = re.compile(r"^\s*#{3,}\s*Not checked\s*$", re.I)
 HEADING = re.compile(r"^\s*#")
+LIST_MARKER = re.compile(r"^\s*(?:[-*]|\d+\.)\s+")
 
 
 def review_date(verdict_line: str) -> str | None:
@@ -128,9 +129,11 @@ def needs_not_checked(verdict_line: str) -> bool:
 
 def not_checked(section_text: str) -> list[str] | None:
     """The items of the `Not checked` list under the last verdict line of a
-    review section; None when that round has no such heading. An item is a
-    list line (`-`/`*`) or a plain line; a list that says only "nothing"
-    gives ["nothing"]. The list ends at the next heading."""
+    review section; None when that round has no such heading. An item starts
+    at a list line (`-`, `*`, `1.`, nested or not) or a plain line; an
+    indented line with no marker continues the item above it. A list that
+    says only "nothing" gives ["nothing"]. The list ends at the next heading,
+    a code fence, or the first unindented plain line after a blank line."""
     lines = section_text.split("\n")
     last = None
     for i, line in enumerate(lines):
@@ -140,9 +143,11 @@ def not_checked(section_text: str) -> list[str] | None:
     if last is None:
         return None
     items: list[str] | None = None
-    for line in lines[last + 1 :]:
+    blank = False
+    for raw in lines[last + 1 :]:
+        line = raw.rstrip("\r")
         if NOT_CHECKED_HEADING.match(line):
-            items = []
+            items, blank = [], False
             continue
         if HEADING.match(line):
             if items is not None or VERDICT_LINE.match(line):
@@ -150,9 +155,22 @@ def not_checked(section_text: str) -> list[str] | None:
             continue
         if items is None:
             continue
-        text = re.sub(r"^\s*(?:[-*]|\d+\.)\s+", "", line).strip()
-        if text:
-            items.append(text)
+        if line.lstrip().startswith("```"):
+            break
+        if not line.strip():
+            blank = True
+            continue
+        marker = LIST_MARKER.match(line)
+        indented = line[:1] in (" ", "\t")
+        if marker:
+            items.append(line[marker.end() :].strip())
+        elif indented and items:
+            items[-1] = f"{items[-1]} {line.strip()}"
+        elif blank and items:
+            break
+        else:
+            items.append(line.strip())
+        blank = False
     if items and len(items) == 1 and items[0].rstrip(".").lower() == "nothing":
         return ["nothing"]
     return items

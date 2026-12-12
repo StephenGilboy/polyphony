@@ -247,9 +247,9 @@ given_a_code_review_from_the_cut_over_on_without_a_not_checked_list_when_the_mes
     replace_in "$SCRATCH/f/notes.md" "### Round 1: APPROVE (mid tier, 2026-12-07)" "### Round 1: APPROVE (mid tier)"
     given "a code review with no date and no Not checked list"
     build "$SCRATCH/f"
-    then_ "it is refused too: a missing date never skips the rule"
+    then_ "it is refused too, saying the missing date is why: a missing date never skips the rule"
     expect_rc 1
-    expect_out 'Not checked'
+    expect_out 'Not checked' 'it has no date'
 }
 
 given_a_code_review_with_a_not_checked_list_when_the_message_is_built_then_the_reviews_carry_it() {
@@ -308,6 +308,10 @@ assert m.not_checked("### Round 2: APPROVE (top tier, 2026-12-14)\n#### Not chec
 assert m.not_checked("### Round 1: APPROVE (top tier, 2026-12-14)\n### Not checked\n* a gap\n") == ["a gap"]
 assert m.not_checked("### Round 1: APPROVE\n#### Not checked\nNothing.\n") == ["nothing"]
 assert m.not_checked("") is None
+wrapped = "### Round 1: APPROVE (top tier, 2026-12-14)\n#### Not checked\n- the staging run, which needs\n  a token we lack\n  - a nested item\n1. a numbered item\r\n\nProse after the list is not an item.\n"
+assert m.not_checked(wrapped) == ["the staging run, which needs a token we lack", "a nested item", "a numbered item"], m.not_checked(wrapped)
+fenced = "### Round 1: APPROVE (top tier, 2026-12-14)\n#### Not checked\n- a gap\n```\n# not a heading\n```\n"
+assert m.not_checked(fenced) == ["a gap"], m.not_checked(fenced)
 assert m.review_date("### Round 2: APPROVE (top tier, 2026-12-14)") == "2026-12-14"
 assert m.review_date("### Round 2: APPROVE (top tier)") is None
 assert m.needs_not_checked("### Round 1: APPROVE (mid tier, 2026-12-12)") is False
