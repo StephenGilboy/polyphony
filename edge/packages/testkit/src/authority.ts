@@ -5,11 +5,8 @@
 // marker in a production bundle (CAD-0002 security 7).
 import { TESTKIT_MARKER, TEST_SUBJECT } from "./claims.ts";
 
-/** The answer of Cadence's TokenAuthority interface (structurally the same). */
+/** The answer of Cadence's TokenAuthority interface (structurally a subset: the testkit never answers 503). */
 export type Authenticated = { ok: true; subject: string; grant: string; scopes: string } | { ok: false; status: 401 };
-
-/** What a TokenAuthority is told besides the request: who Access admitted, if anyone. */
-export type AuthorityContext = { readonly access: unknown };
 
 export type TestGrant = { readonly subject?: string; readonly grant?: string; readonly scopes: string };
 
@@ -22,14 +19,14 @@ export function testToken(name: string): string {
  * A TokenAuthority over `grants` (bearer token name -> Scopes): `Bearer
  * <testToken(name)>` gets that grant (Subject TEST_SUBJECT and Grant
  * `grant-<name>` unless given); anything else is 401. Every call is
- * recorded, with the Access identity it was given.
+ * recorded.
  */
 export function testAuthority(grants: Readonly<Record<string, TestGrant>>) {
-  const calls: { access: unknown }[] = [];
+  const calls: { authorization: string | null }[] = [];
   return {
     calls,
-    async authenticate(request: Request, context: AuthorityContext): Promise<Authenticated> {
-      calls.push({ access: context.access });
+    async authenticate(request: Request): Promise<Authenticated> {
+      calls.push({ authorization: request.headers.get("authorization") });
       const header = request.headers.get("authorization") ?? "";
       const m = /^Bearer (\S+)$/.exec(header);
       const prefix = `${TESTKIT_MARKER}.`;

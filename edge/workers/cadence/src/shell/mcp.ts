@@ -6,8 +6,8 @@
 //   1. classify it before any IO (domain/request.ts): 404, 400, 405, 403,
 //      415, 413; the route is /mcp, the protected resource metadata, or the
 //      metadata's CORS preflight (CAD-0003, D-290);
-//   2. the environment: production and anything unknown get 503 (no
-//      TokenAuthority until FER-0004), as does a configuration problem;
+//   2. the environment: anything unknown gets 503, as does a configuration
+//      problem;
 //   3. on staging, the Access gate: a missing or bad Cf-Access-Jwt-Assertion,
 //      or certs that can't be fetched, get 403 with no detail;
 //   then the metadata (GET/HEAD) or its preflight is answered, and /mcp goes on:
@@ -16,7 +16,8 @@
 //      Mcp-Method / Mcp-Name headers that disagree with it get 400;
 //   6. the bearer token: none gets 401 naming the metadata and the Public
 //      Scopes; a malformed one, or one the TokenAuthority refuses, gets the
-//      one 401 invalid_token (CAD-0003);
+//      one 401 invalid_token (CAD-0003); when Fermata can't answer (thrown,
+//      timed out, ill-shaped), 503, never a 401 or a pass (D-291);
 //   7. tools/call: Counterpoint's claims for the body's Tool name, before the
 //      SDK runs, so 403 insufficient_scope and the unknown-Tool error are
 //      HTTP answers and no Motif is contacted for either;
@@ -175,14 +176,13 @@ export function createCadence(options: CadenceOptions): Cadence {
       { requireHttps: environment !== "local" },
     );
     if (!classified.ok) return refuse(plain(classified.status, classified.reason, classified.headers));
-    if (environment !== "local" && environment !== "staging") return refuse(plain(503, "unavailable"));
+    if (environment !== "local" && environment !== "staging" && environment !== "production") return refuse(plain(503, "unavailable"));
     const config = configFor(env);
     if (!config.ok) return refuse(plain(503, `config:${config.problem satisfies ConfigProblem}`));
-    let access = null;
+    // Staging's whole host is behind Access: the gate runs before anything is answered, and never stands in for a token.
     if (config.value.access !== null) {
       const g = await gate(request, config.value.access, started);
       if (!g.ok) return refuse(plain(403, g.reason));
-      access = g.identity;
     }
     // The issuer is checked to be https://<host>/mcp, so this is always a URL.
     const resourceMetadata = metadataUrl(config.value.issuer);
@@ -215,8 +215,13 @@ export function createCadence(options: CadenceOptions): Cadence {
     const bearer = bearerToken(request.headers.get("authorization"));
     if (bearer.kind === "absent") return refuse(missingToken(resourceMetadata, scopes.value));
     if (bearer.kind === "malformed") return refuse(refusedToken(resourceMetadata));
-    const who = await options.authority.authenticate(request, { access });
-    if (!who.ok) return refuse(refusedToken(resourceMetadata));
+    const who = await options.authority.authenticate(request);
+    if (!who.ok) {
+      // Fermata couldn't answer: never a 401 (the token may be fine) and never a pass (D-291).
+      if (who.status === 503) return refuse(plain(503, "unavailable"));
+      const refused = refusedToken(resourceMetadata);
+      return refuse(who.reason === undefined ? refused : { ...refused, reason: who.reason });
+    }
 
     const motifs = await motifsFor(env, started);
     const ctx: CallContext = { issuer: config.value.issuer, subject: who.subject, grant: who.grant, token_scopes: who.scopes, request: log.request_id };

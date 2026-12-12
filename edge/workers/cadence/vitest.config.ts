@@ -6,7 +6,10 @@
 // binding to the real Echo; test/fixtures/motifs.js holds the misbehaving
 // Motifs (stale Contract, cross-named, reserved, hanging, throwing). The
 // Motif registry's tests (CAD-0006) get a synthetic Health policy from
-// test/registry/fixtures.ts, never from wrangler.jsonc. A Node
+// test/registry/fixtures.ts, never from wrangler.jsonc. Fermata's
+// TokenAuthority is test/fixtures/fermata.js, a stand-in answering by token
+// name (CAD-0003 PR 2; the plan's named fallback), under each environment's
+// polyphony-fermata-<env>. A Node
 // project runs the production bundle and Wrangler's own reading of the
 // config. Outbound fetches go to the testkit's stand-in for Access's certs
 // endpoint, so the real fetchTeamCerts runs in workerd (FU-561).
@@ -18,6 +21,9 @@ import { TEST_AUTHORIZATION_SERVER, TEST_ISSUER, TEST_KEY } from "@polyphony/tes
 import { defineConfig } from "vitest/config";
 import { dryRunBundle } from "../../../development/scripts/edge/bundle.mjs";
 import { TEST_HEALTH_POLICY_TEXT } from "./test/registry/fixtures.ts";
+
+/** The Owner's SubjectId in tests: a well-formed one that isn't the testkit's Subject, so the fake Fermata's grants are a visitor's. */
+const TEST_OWNER_SUBJECT_ID = `${"B".repeat(42)}E`;
 
 const cadence = import.meta.dirname;
 const edge = resolve(cadence, "..", "..");
@@ -50,6 +56,13 @@ function auxiliaries(env: "local" | "staging" | "production") {
       bindings: { POLYPHONY_ENVIRONMENT: env === "production" ? "staging" : env, CADENCE_ISSUER: TEST_ISSUER, CADENCE_VERIFYING_KEYS: keys },
     },
     {
+      // Fermata's TokenAuthority as each environment's FERMATA binding names it (CAD-0003 PR 2).
+      name: `polyphony-fermata-${env}`,
+      modules: true,
+      scriptPath: join(cadence, "test", "fixtures", "fermata.js"),
+      compatibilityDate: "2026-12-01",
+    },
+    {
       name: "test-motifs",
       modules: true,
       scriptPath: join(cadence, "test", "fixtures", "motifs.js"),
@@ -68,6 +81,7 @@ function workers(name: string, environment: "staging" | "production" | undefined
     CADENCE_VERIFYING_KEYS: keys,
     CADENCE_SIGNING_KEY: signingKey,
     CADENCE_HEALTH_POLICY: TEST_HEALTH_POLICY_TEXT,
+    CADENCE_OWNER_SUBJECT_ID: TEST_OWNER_SUBJECT_ID,
     ...(env === "staging" ? { ACCESS_TEAM_DOMAIN: TEST_ACCESS_TEAM, ACCESS_AUD: TEST_ACCESS_AUD } : {}),
   };
   const serviceBindings = {

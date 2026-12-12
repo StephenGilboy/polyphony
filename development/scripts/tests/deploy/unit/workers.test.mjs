@@ -247,6 +247,8 @@ test("security (INFRA-0006): given a Worker whose row asks for the Subject peppe
 // environment's service bindings name Workers that exist.
 test("given Cadence and Motifs, every Motif deploys first, then the rest, each group sorted", () => {
   assert.deepEqual(deployOrder(["overture", "cadence", "motif-tonic", "motif-echo"]), ["motif-echo", "motif-tonic", "cadence", "overture"]);
+  // CAD-0003 PR 2: Cadence binds FERMATA, so Fermata goes up before it.
+  assert.deepEqual(deployOrder(["mail-capture", "fermata", "cadence", "motif-echo"]), ["motif-echo", "fermata", "cadence", "mail-capture"]);
   const all = ["cadence", "motif-echo", "motif-fugue", "overture"];
   const r = componentsFor("staging", all, { workers: [] }, { workers: ["motif-fugue"] });
   assert.deepEqual(r.components, ["motif-echo", "cadence", "overture"]);

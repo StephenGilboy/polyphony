@@ -108,12 +108,11 @@ describe("Motifs Cadence won't bind", () => {
 });
 
 describe("the TokenAuthority seam", () => {
-  it("is the only source of the Subject, Grant and Scopes, and gets the verified Access identity", async () => {
+  it("is the only source of the Subject, Grant and Scopes", async () => {
     const h = await harness();
     const client = await connect(h, "2026-07-28", "reader", { "x-polyphony-scopes": "tonic:write", "x-subject": "someone" });
     expect((await client.listTools()).tools.map((t) => t.name)).toEqual(["echo.hello", "echo.say"]);
     await client.close();
     expect(h.authority.calls.length).toBeGreaterThan(0);
-    for (const c of h.authority.calls) expect(c.access).toEqual({ kind: "ServiceToken", client_id: "testkit-synthetic-client.access" });
   });
 });
