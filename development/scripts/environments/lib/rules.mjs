@@ -15,7 +15,8 @@
 //   staging's state (D-104; CAD-0002; INFRA-0007); Fermata's
 //   {{oauth-issuer}} from the hosts, {{owner-subject-id}} and
 //   {{fermata-lifetimes}} and {{fermata-sign-in-limits}} from facts, each
-//   listed Rate Limiting binding's numbers from facts.signInLimits
+//   listed Rate Limiting binding's numbers from its own deploy config
+//   (facts.signInLimits for Fermata's, facts.grantLimit for Cadence's, CAD-0004)
 //   (FER-0003 PR 3b, RATELIMIT_FILLS), and each D1/KV id placeholder
 //   {{<component>-<d1|kv>-id-<env>}} from facts.storage, the environment's
 //   storage ids by component (FER-0004, FU-450).
@@ -32,6 +33,7 @@ import {
   mcpResourceUrl,
   RATE_LIMIT_PERIODS,
   readFermataSignInLimits,
+  readCadenceGrantLimit,
   oauthIssuerUrl,
   routeTemplateFor,
   routesFor,
@@ -222,6 +224,17 @@ export function signInSender(env, hosts) {
 export const UNFILLED_LIMIT = Object.freeze({ limit: 1, period: 60 });
 export const RATELIMIT_FILLS = {
   "fermata:SIGN_IN_IP_LIMIT": { placeholder: "{{fermata-sign-in-network-limit}}", envs: ["staging", "production"] },
+  // CAD-0004 (D-327): Cadence's per-Grant limit, from POLYPHONY_CADENCE_GRANT_LIMIT.
+  "cadence:GRANT_LIMIT": { placeholder: "{{cadence-grant-limit}}", envs: ["staging", "production"] },
+};
+
+/** Each listed binding's numbers, read from its own deploy config (a { limit, period } result). */
+const RATELIMIT_READERS = {
+  "fermata:SIGN_IN_IP_LIMIT": (facts) => {
+    const limits = readFermataSignInLimits(facts?.signInLimits);
+    return limits.ok ? { ok: true, value: limits.value.perNetwork } : limits;
+  },
+  "cadence:GRANT_LIMIT": (facts) => readCadenceGrantLimit(facts?.grantLimit),
 };
 const RATELIMIT_KEYS = new Set(["name", "namespace_id", "simple"]);
 const NAMESPACE_ID_RE = /^[1-9][0-9]{0,9}$/;
@@ -943,10 +956,9 @@ function fillRatelimit(component, env, b, facts, at) {
   if (fill === undefined || canonical(b.simple) !== canonical(UNFILLED_LIMIT)) {
     return { ok: false, reason: `${at}.simple: the deploy fills only a listed binding's ${canonical(UNFILLED_LIMIT)} (D-06)` };
   }
-  // One deploy config today: Fermata's sign-in limits' per_network.
-  const limits = readFermataSignInLimits(facts?.signInLimits);
+  const limits = RATELIMIT_READERS[`${component}:${b.name}`](facts);
   if (!limits.ok) return { ok: false, reason: `${at}.simple: ${fill.placeholder}: ${limits.reason}` };
-  return { ok: true, value: { ...b, simple: { limit: limits.value.perNetwork.limit, period: limits.value.perNetwork.period } } };
+  return { ok: true, value: { ...b, simple: { limit: limits.value.limit, period: limits.value.period } } };
 }
 
 export function deployConfigFor(component, env, config, hosts, facts) {
