@@ -248,6 +248,8 @@ test("security (INFRA-0006): given a Worker whose row asks for the Subject peppe
 // environment's service bindings name Workers that exist.
 test("given Cadence and Motifs, every Motif deploys first, then the rest, each group sorted", () => {
   assert.deepEqual(deployOrder(["overture", "cadence", "motif-tonic", "motif-echo"]), ["motif-echo", "motif-tonic", "cadence", "overture"]);
+  // FER-0003 PR 6, for CAD-0003 PR 2: Cadence binds FERMATA, so Fermata goes up before it.
+  assert.deepEqual(deployOrder(["mail-capture", "fermata", "cadence", "motif-echo"]), ["motif-echo", "fermata", "cadence", "mail-capture"]);
   const all = ["cadence", "motif-echo", "motif-fugue", "overture"];
   const r = componentsFor("staging", all, { workers: [] }, { workers: ["motif-fugue"] });
   assert.deepEqual(r.components, ["motif-echo", "cadence", "overture"]);
@@ -259,7 +261,7 @@ test("given the repo, staging deploys Echo before Cadence, and production gets n
   assert.ok(staging.indexOf("motif-echo") >= 0 && staging.indexOf("motif-echo") < staging.indexOf("cadence"), staging.join(", "));
   const production = repoComponentsFor(repo, "production");
   assert.deepEqual(production.components, []);
-  assert.deepEqual(production.stagingOnly, ["motif-echo", "cadence", "fermata", "mail-capture"]);
+  assert.deepEqual(production.stagingOnly, ["motif-echo", "fermata", "cadence", "mail-capture"]);
 });
 
 test("given the repo's secrets manifest, Cadence holds the claims pair's private key and Cadence and Echo each get its key set", () => {

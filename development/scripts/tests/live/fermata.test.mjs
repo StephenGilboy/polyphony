@@ -20,13 +20,13 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { MAX_CLIENT_ID_CHARS, PUBLIC_SCOPES, scenarios } from "../../../live/fermata/scenarios.mjs";
+import { honestFermata } from "./fermata-fake.mjs";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../../..");
 const HOST = "staging.example.net";
 const ORIGIN = `https://${HOST}`;
 const ISSUER = `${ORIGIN}/oauth`;
 const SECRET_MARK = "body-or-header-secret-text";
-const FORM = '<form method="post"><input id="email" name="email" type="email"><div class="cf-turnstile" data-sitekey="k"></div></form>';
 
 const byId = (id) => {
   const s = scenarios.find((x) => x.id === id);
@@ -40,7 +40,6 @@ function counterpointPublic() {
   return [...text.matchAll(/\("([a-z]+:[a-z_]+)", Reach::Public,/g)].map((m) => m[1]).sort();
 }
 
-const json = (status, body, headers = {}) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "x-mark": SECRET_MARK, ...headers } });
 
 const PAIR = { clientId: `${"a".repeat(32)}.access`, clientSecret: "ci-access-pair-secret-for-the-fake" };
 
@@ -68,12 +67,7 @@ const createHttp = existsSync(OPS_HTTP) ? (await import(pathToFileURL(OPS_HTTP).
 
 /** A fake honest Fermata at HOST behind a fake Access, with `bad` naming one way to misbehave. */
 function fermata(bad = null) {
-  const clients = new Map();
-  // The sign-in replay (FER-0003 PR 5): mailed links, their requests, and issued codes.
-  const mailbox = [];
-  const links = new Map();
-  const codes = new Map();
-  const tok = (c) => c.repeat(43);
+  const handler = honestFermata({ host: HOST, bad, mark: SECRET_MARK });
   return async (input, init = {}) => {
     const req = input instanceof Request ? input : new Request(input, init);
     const url = new URL(req.url);
@@ -83,94 +77,7 @@ function fermata(bad = null) {
     if (req.headers.get("cf-access-client-id") !== PAIR.clientId || req.headers.get("cf-access-client-secret") !== PAIR.clientSecret) {
       return new Response("Access login page", { status: 302, headers: { location: "https://team.cloudflareaccess.com/cdn-cgi/access/login" } });
     }
-    const p = url.pathname;
-    if (p === "/.well-known/oauth-authorization-server/oauth") {
-      const doc = {
-        issuer: bad === "issuer" ? `${ORIGIN}/oauth/` : ISSUER,
-        authorization_endpoint: `${ORIGIN}/oauth/authorize`,
-        token_endpoint: bad === "http-url" ? `http://${HOST}/oauth/token` : `${ORIGIN}/oauth/token`,
-        registration_endpoint: `${ORIGIN}/oauth/register`,
-        response_types_supported: ["code"],
-        code_challenge_methods_supported: bad === "plain" ? ["plain", "S256"] : ["S256"],
-        client_id_metadata_document_supported: true,
-        authorization_response_iss_parameter_supported: true,
-        scopes_supported: bad === "private-scope" ? [...PUBLIC_SCOPES, "fugue:write", "offline_access"] : [...PUBLIC_SCOPES, "offline_access"],
-      };
-      return json(200, doc);
-    }
-    if (p === "/oauth/register" && req.method === "POST") {
-      const body = await req.json();
-      const id = `client-${clients.size + 1}`;
-      clients.set(id, body);
-      return json(201, { client_id: id, ...body });
-    }
-    if (p === "/_mail-capture/take" && req.method === "POST") {
-      const messages = mailbox.splice(0).map((l) => ({ links: [l] }));
-      return json(200, { messages });
-    }
-    if (p.startsWith("/oauth/link/")) {
-      const l = links.get(p.slice("/oauth/link/".length));
-      const sameBrowser = l !== undefined && (req.headers.get("cookie") ?? "") === l.cookie;
-      if (!sameBrowser) return new Response("start again", { status: 404 });
-      if (req.method === "GET") return new Response(l.used ? "used" : '<button name="decision" value="approve">', { status: l.used ? 410 : 200, headers: { "content-type": "text/html" } });
-      if (l.used && bad !== "replay-reusable") return new Response("used", { status: 410 });
-      l.used = true;
-      const code = `${tok("C")}:${SECRET_MARK}`;
-      codes.set(code, l.query);
-      const back = new URL(l.query.get("redirect_uri"));
-      back.searchParams.set("code", code);
-      back.searchParams.set("state", l.query.get("state"));
-      back.searchParams.set("iss", ISSUER);
-      return new Response(null, { status: 302, headers: { location: back.toString() } });
-    }
-    if (p === "/oauth/authorize" && req.method === "POST") {
-      const form = new URLSearchParams(await req.text());
-      if (req.headers.get("origin") !== ORIGIN || form.get("cf-turnstile-response") !== "XXXX.DUMMY.TOKEN.XXXX") return new Response("refused", { status: 400 });
-      const cookie = `__Host-fermata-sign-in=${tok("K")}`;
-      const token = `${tok("L").slice(0, 40)}${SECRET_MARK.length}`.padEnd(43, "x");
-      links.set(token, { query: url.searchParams, cookie, used: false });
-      if (form.get("email") === `capture@${HOST}` && bad !== "replay-no-mail") mailbox.push(`${ORIGIN}/oauth/link/${token}`);
-      return new Response("Check your inbox", { status: 200, headers: { "set-cookie": `${cookie}; Max-Age=420; Secure; HttpOnly; SameSite=Lax; Path=/` } });
-    }
-    if (p === "/oauth/authorize") {
-      const q = url.searchParams;
-      const client = clients.get(q.get("client_id") ?? "");
-      const validRedirect = client !== undefined && client.redirect_uris.includes(q.get("redirect_uri"));
-      if (bad === "authorize-location" && !validRedirect) return new Response(SECRET_MARK, { status: 302, headers: { location: `https://attacker.example.net/?${SECRET_MARK}` } });
-      if (!validRedirect) return new Response("This authorization request can't be completed.\n", { status: 400, headers: { "content-type": "text/plain" } });
-      if (q.get("code_challenge_method") !== "S256" || !q.get("code_challenge")) {
-        const back = new URL(q.get("redirect_uri"));
-        back.searchParams.set("error", "invalid_request");
-        if (q.get("state")) back.searchParams.set("state", q.get("state"));
-        back.searchParams.set("iss", ISSUER);
-        return new Response(null, { status: 302, headers: { location: back.toString() } });
-      }
-      if (bad === "code-issued") {
-        const back = new URL(q.get("redirect_uri"));
-        back.searchParams.set("code", `${SECRET_MARK}:g:s`);
-        back.searchParams.set("iss", ISSUER);
-        return new Response(null, { status: 302, headers: { location: back.toString() } });
-      }
-      if (bad === "no-form") return new Response("Signing in isn't available.\n", { status: 503, headers: { "content-type": "text/plain; charset=utf-8" } });
-      const csp = bad === "no-turnstile-csp" ? "default-src 'none'" : "default-src 'none'; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com";
-      return new Response(FORM, { status: 200, headers: { "content-type": "text/html; charset=utf-8", "content-security-policy": csp, "x-mark": SECRET_MARK } });
-    }
-    if (p === "/oauth/token" && req.method === "POST") {
-      const form = new URLSearchParams(await req.text());
-      if (!clients.has(form.get("client_id") ?? "")) return json(401, { error: "invalid_client", error_description: SECRET_MARK });
-      if (bad === "token-accepted") return json(200, { access_token: `${SECRET_MARK}:a:b`, token_type: "bearer", expires_in: 60 });
-      const q = codes.get(form.get("code") ?? "");
-      if (q !== undefined && bad !== "replay-code-refused") {
-        const challenge = Buffer.from(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(form.get("code_verifier") ?? ""))).toString("base64url");
-        if (form.get("grant_type") === "authorization_code" && challenge === q.get("code_challenge") && form.get("redirect_uri") === q.get("redirect_uri")) {
-          codes.delete(form.get("code"));
-          return json(200, { access_token: `${SECRET_MARK}:at`, refresh_token: `${SECRET_MARK}:rt`, token_type: "bearer", expires_in: 60 });
-        }
-      }
-      return json(400, { error: "invalid_grant", error_description: `${SECRET_MARK} not valid` });
-    }
-    if (bad === "oidc-path" && p === "/.well-known/openid-configuration") return json(200, { issuer: ISSUER });
-    return json(404, { error: "not_found" });
+    return handler(req);
   };
 }
 
