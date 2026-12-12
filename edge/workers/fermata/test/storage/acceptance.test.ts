@@ -274,11 +274,11 @@ describe("Fermata's D1 migrations (D-47)", () => {
     await applyD1Migrations(db, migrations);
     for (const m of migrations) for (const q of m.queries) await db.prepare(q).run();
     expect(await schema()).toEqual(before);
-    for (const table of ["subjects", "last_used", "audit_log", "sign_in_links", "sign_in_link_requests"] as const) expect(await rows(table)).toEqual([]);
+    for (const table of ["subjects", "last_used", "audit_log", "sign_in_links", "sign_in_link_requests", "grants_link_requests", "grants_sessions"] as const) expect(await rows(table)).toEqual([]);
   });
 
-  it("are the planned files, in order (FER-0004 adds the one-end index, FER-0003 the links' requests)", () => {
+  it("are the planned files, in order (FER-0004 adds the one-end index, FER-0003 the links' requests, FER-0005 the Grants page's)", () => {
     const migrations = (env as unknown as { TEST_MIGRATIONS: { name: string }[] }).TEST_MIGRATIONS;
-    expect(migrations.map((m) => m.name)).toEqual(["0001_fermata_storage.sql", "0002_sign_in_links.sql", "0003_audit_one_end.sql", "0004_sign_in_link_request.sql"]);
+    expect(migrations.map((m) => m.name)).toEqual(["0001_fermata_storage.sql", "0002_sign_in_links.sql", "0003_audit_one_end.sql", "0004_sign_in_link_request.sql", "0005_grants.sql"]);
   });
 });
