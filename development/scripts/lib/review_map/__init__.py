@@ -235,6 +235,38 @@ def _capped(rows: list[str]) -> list[str]:
     return rows[:LIST_CAP] + ([f"| | and {extra} more | |"] if extra > 0 else [])
 
 
+@dataclass(frozen=True)
+class Gaps:
+    """One PR notes file's last code review round, as the base commit's
+    merge_rules parser read it from the head."""
+
+    notes: str  # the notes file's path
+    round: str | None  # the last verdict line, or None when no round has one
+    items: list[str] | None  # its Not checked items; None when it has no list
+
+
+def not_checked_section(gaps: list[Gaps] | None) -> str:
+    """The reviewer's Not checked list beside the map (D-324). These are
+    the reviewer's words, copied: the map vouches only for where they came
+    from. `None` means the base commit has no parser."""
+    out = ["\n### Not checked by the code reviewer\n"]
+    if gaps is None:
+        return "\n".join(out + ["No Not checked list: the base commit has no parser for it."]) + "\n"
+    if not gaps:
+        return "\n".join(out + ["This PR changes no PR notes, so there is no code review to read."]) + "\n"
+    out.append("Copied from the last code review round in the PR's notes, as the head has them: the reviewer's words, not the tool's.\n")
+    for g in gaps:
+        if g.round is None:
+            out.append(f"- {escape_md(g.notes)}: no code review round yet.")
+        elif not g.items:
+            out.append(f"- {escape_md(g.notes)}, {escape_md(g.round)}: no Not checked list (the merge message builder refuses it).")
+        else:
+            out.append(f"- {escape_md(g.notes)}, {escape_md(g.round)}:")
+            extra = len(g.items) - LIST_CAP
+            out += [f"  - {escape_md(i)}" for i in g.items[:LIST_CAP]] + ([f"  - and {extra} more"] if extra > 0 else [])
+    return "\n".join(out) + "\n"
+
+
 def summary(placed: list[Placed], tiers: list[Tier], findings: list[Finding], workflows_changed: bool) -> str:
     titles = {t.name: t.title for t in tiers}
     out: list[str] = []

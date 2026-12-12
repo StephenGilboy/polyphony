@@ -4,6 +4,10 @@
 Usage:
   review-map.py --repo DIR --base SHA --head SHA --rules FILE --summary FILE
 
+Beside the map it puts the last code review's Not checked list from the
+PR notes the head changes, read with lib/merge_rules.py (the base commit's
+copy in CI; without one it says so).
+
 Places every changed file in a risk tier, lists weakened tests, appends the
 summary to FILE (the job summary) and prints annotations as workflow
 commands. Exit 1 when a test file gains a skip, ignore or only marker; 0
@@ -23,6 +27,13 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
 
 import review_map as rm  # noqa: E402
+
+try:
+    import merge_rules  # noqa: E402  (the base commit's copy, beside the package)
+except ImportError:
+    merge_rules = None
+
+NOTES = "development/backlog/pr-notes/"
 
 MAX_FILES = 400  # other files read for lint allows; test and Rust files are always read
 
@@ -51,6 +62,21 @@ def changed(repo: str, base: str, head: str) -> list[rm.FileDiff]:
     return files
 
 
+def gaps(repo: str, head: str, files: list[rm.FileDiff]) -> list[rm.Gaps] | None:
+    """The last code review round's Not checked list in each PR notes file
+    the head changes, read from the head with the base's parser."""
+    if merge_rules is None or not hasattr(merge_rules, "not_checked"):
+        return None
+    out = []
+    for f in files:
+        if f.status == "D" or not f.path.startswith(NOTES) or not f.path.endswith(".md"):
+            continue
+        review = merge_rules.section(git(repo, "show", f"{head}:{f.path}"), "Code review")
+        rounds = [line.strip().lstrip("#").strip() for line in review.split("\n") if merge_rules.VERDICT_LINE.match(line) and merge_rules.VERDICT_WORD.search(line)]
+        out.append(rm.Gaps(f.path, rounds[-1] if rounds else None, merge_rules.not_checked(review)))
+    return out
+
+
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(prog="review-map.py")
     for a in ("--repo", "--base", "--head", "--rules", "--summary"):
@@ -68,6 +94,7 @@ def main(argv: list[str]) -> int:
                 paths = [f.old_path, f.path] if f.old_path else [f.path]
                 diff = ["diff", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", "--text", "-M", f"{args.base}...{args.head}", "--", *paths]
                 rm.parse_hunks(f, git(args.repo, *diff))
+        reviewed = gaps(args.repo, args.head, files)
     except (OSError, ValueError, subprocess.CalledProcessError) as e:
         detail = e.stderr.strip() if isinstance(e, subprocess.CalledProcessError) and e.stderr else str(e)
         with open(args.summary, "a", encoding="utf-8") as out:
@@ -79,6 +106,7 @@ def main(argv: list[str]) -> int:
     workflows = any(f.path.startswith(".github/workflows/") for f in files)
     with open(args.summary, "a", encoding="utf-8") as out:
         out.write(rm.summary(placed, tiers, findings, workflows))
+        out.write(rm.not_checked_section(reviewed))
         skipped = len(files) - len(read)
         if skipped > 0:
             out.write(f"\n{skipped} files that are neither tests nor Rust were not read for lint allows (cap {MAX_FILES}).\n")
