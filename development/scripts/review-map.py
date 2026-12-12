@@ -39,7 +39,11 @@ def changed(repo: str, base: str, head: str) -> list[rm.FileDiff]:
     while i < len(parts) and parts[i]:
         status = parts[i][0]
         if status in ("R", "C"):
-            files.append(rm.FileDiff(parts[i + 2], "R", old_path=parts[i + 1]))
+            old, new = parts[i + 1], parts[i + 2]
+            # A move that changes whether a file is a test, or its language,
+            # is judged as a new file: markers it already held count (FU-626).
+            same = rm.is_test_file(old) == rm.is_test_file(new) and rm.lang(old) == rm.lang(new)
+            files.append(rm.FileDiff(new, "R", old_path=old) if same else rm.FileDiff(new, "A"))
             i += 3
         else:
             files.append(rm.FileDiff(parts[i + 1], status))
@@ -58,7 +62,7 @@ def main(argv: list[str]) -> int:
         read = [f for f in files if rm.is_test_file(f.path) or rm.lang(f.path) == rm.RUST]
         read += [f for f in files if f not in read][:MAX_FILES]
         for f in read:
-            if f.status in ("A", "M", "R"):
+            if f.status in ("A", "M", "R", "T"):  # T: a type change, such as a file made a symlink
                 # --text and --no-textconv: a .gitattributes in the PR can't
                 # turn a file binary or rewrite it to hide its lines.
                 paths = [f.old_path, f.path] if f.old_path else [f.path]
