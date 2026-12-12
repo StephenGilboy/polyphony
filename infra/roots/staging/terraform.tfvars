@@ -10,7 +10,11 @@ access_expiry_warning_days       = 30
 access_agent_expiry_warning_days = 7
 access_disabled_tokens           = []
 
-access_secret_versions = {}
+access_secret_versions = {
+  ci    = 2
+  owner = 2
+  agent = 2
+}
 
 access_previous_secret_expires_at = {}
 
@@ -18,5 +22,5 @@ access_generations = {
   ci     = 0
   owner  = 0
   agent  = 0
-  canary = 0
+  canary = 1
 }

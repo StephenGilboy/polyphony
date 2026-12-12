@@ -22,5 +22,6 @@ CHANGES if any of these fail:
 16. A step Stephen must run by hand has a read-only pre-flight that reports every missing prerequisite at once, and the plan names where that check runs.
 17. Nothing is to be created or changed by hand in a dashboard; resources the code needs are looked up by name, not by a pasted id.
 18. A story that puts a new name, host, route, token or path beside an old one says how the old one is removed: in this story, or as a follow-up with a check that fails while it remains.
+19. Your verdict ends with a `#### Not checked` list: what you took on trust from the plan or couldn't verify yourself, or `nothing` (D-324).
 
 Also suggest improvements even when you APPROVE: a better name, a test you'd add, a follow-up worth filing.

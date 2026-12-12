@@ -83,7 +83,17 @@ function fermata(bad = null) {
 
 /** The runner's ctx (OPS-0003's buildContext), over `fetch`. */
 function ctxOver(fetch, { access = PAIR } = {}) {
-  return { env: "staging", host: HOST, hosts: { staging: HOST, production: null }, url: (path) => `https://${HOST}${path}`, http: createHttp({ fetch, stagingHost: HOST, access }) };
+  const secrets = [];
+  return {
+    env: "staging",
+    host: HOST,
+    hosts: { staging: HOST, production: null },
+    url: (path) => `https://${HOST}${path}`,
+    http: createHttp({ fetch, stagingHost: HOST, access }),
+    components: { deployed: ["fermata", "mail-capture"], stagingOnly: [], held: [] },
+    secrets,
+    addSecret: (v) => secrets.push(v),
+  };
 }
 const ctx = (bad) => ctxOver(fermata(bad));
 
@@ -118,10 +128,14 @@ for (const [bad, id] of [
   ["plain", "fermata.metadata"],
   ["private-scope", "fermata.metadata"],
   ["oidc-path", "fermata.unserved-paths"],
+  ["case-token", "fermata.unserved-paths"],
   ["authorize-location", "fermata.authorize-refused"],
   ["code-issued", "fermata.sign-in-form"],
   ["no-form", "fermata.sign-in-form"],
   ["no-turnstile-csp", "fermata.sign-in-form"],
+  ["replay-no-mail", "fermata.sign-in-replay"],
+  ["replay-reusable", "fermata.sign-in-replay"],
+  ["replay-code-refused", "fermata.sign-in-replay"],
   ["token-accepted", "fermata.token-refused"],
 ]) {
   test(`security: given a Fermata whose fault is ${bad}, then ${id} fails`, async () => {
@@ -132,7 +146,7 @@ for (const [bad, id] of [
 }
 
 test("security: detail never carries a body or header value, whatever the answers", async () => {
-  for (const bad of [null, "issuer", "http-url", "plain", "private-scope", "oidc-path", "authorize-location", "code-issued", "no-form", "no-turnstile-csp", "token-accepted"]) {
+  for (const bad of [null, "issuer", "http-url", "plain", "private-scope", "oidc-path", "case-token", "authorize-location", "code-issued", "no-form", "no-turnstile-csp", "replay-reusable", "replay-code-refused", "token-accepted"]) {
     for (const s of scenarios) {
       const r = await s.run(ctx(bad));
       assert.ok(!r.detail.includes(SECRET_MARK), `${s.id} against ${bad}`);
@@ -196,4 +210,19 @@ test("security: given no Access pair, Access refuses every request and every sce
 test("the over-long client id the authorize scenario sends is just past Fermata's own bound (MAX_CHARS.client_id)", async () => {
   const { MAX_CHARS } = await import(pathToFileURL(join(REPO, "edge/workers/fermata/src/domain/audit/audit.ts")).href);
   assert.equal(MAX_CLIENT_ID_CHARS, MAX_CHARS.client_id);
+});
+
+test("security: the sign-in replay registers every link, cookie, code and token with the redactor before reporting", async () => {
+  const c = ctx(null);
+  const r = await byId("fermata.sign-in-replay").run(c);
+  assert.equal(r.ok, true, r.detail);
+  const all = c.secrets.join("\n");
+  for (const part of ["/oauth/link/", "__Host-fermata-sign-in=", ":at", ":rt", "CCCC"]) assert.ok(all.includes(part), part);
+});
+
+test("given no capture store deployed, the sign-in replay has nothing to target", async () => {
+  const c = ctx(null);
+  c.components = { deployed: ["fermata"], stagingOnly: [], held: [] };
+  assert.deepEqual(await byId("fermata.sign-in-replay").targets(c), []);
+  assert.deepEqual(await byId("fermata.sign-in-replay").targets(ctx(null)), ["fermata", "mail-capture"]);
 });
