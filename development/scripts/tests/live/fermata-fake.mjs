@@ -110,6 +110,7 @@ export function honestFermata({ host, bad = null, mark = "body-or-header-secret-
       return json(400, { error: "invalid_grant", error_description: `${SECRET_MARK} not valid` });
     }
     if (bad === "oidc-path" && p === "/.well-known/openid-configuration") return json(200, { issuer: ISSUER });
+    if (bad === "case-token" && p === "/OAUTH/token") return json(200, { access_token: `${SECRET_MARK}:a:b`, token_type: "bearer" });
     return json(404, { error: "not_found" });
   };
   // A capture store in front of this Fermata (the fake staging world's) takes the mailed links from here.

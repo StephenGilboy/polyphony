@@ -128,6 +128,7 @@ for (const [bad, id] of [
   ["plain", "fermata.metadata"],
   ["private-scope", "fermata.metadata"],
   ["oidc-path", "fermata.unserved-paths"],
+  ["case-token", "fermata.unserved-paths"],
   ["authorize-location", "fermata.authorize-refused"],
   ["code-issued", "fermata.sign-in-form"],
   ["no-form", "fermata.sign-in-form"],
@@ -145,7 +146,7 @@ for (const [bad, id] of [
 }
 
 test("security: detail never carries a body or header value, whatever the answers", async () => {
-  for (const bad of [null, "issuer", "http-url", "plain", "private-scope", "oidc-path", "authorize-location", "code-issued", "no-form", "no-turnstile-csp", "replay-reusable", "replay-code-refused", "token-accepted"]) {
+  for (const bad of [null, "issuer", "http-url", "plain", "private-scope", "oidc-path", "case-token", "authorize-location", "code-issued", "no-form", "no-turnstile-csp", "replay-reusable", "replay-code-refused", "token-accepted"]) {
     for (const s of scenarios) {
       const r = await s.run(ctx(bad));
       assert.ok(!r.detail.includes(SECRET_MARK), `${s.id} against ${bad}`);

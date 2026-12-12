@@ -34,8 +34,11 @@ const UNSERVED = Object.freeze([
   "/oauth/.well-known/openid-configuration",
   "/oauth/",
   "/oauthx",
-  "/OAUTH/token",
 ]);
+// Outside Fermata's routes: Cloudflare matches route paths case-sensitively,
+// so this never reaches Fermata. Whatever answers it (no Worker on staging
+// before Overture, so Cloudflare's 522) must not serve or redirect it.
+const OUTSIDE_ROUTES = Object.freeze(["/OAUTH/token"]);
 // The live check's DCR client: a fixed name and redirect URI on a reserved
 // domain, so nothing is ever sent anywhere. The library expires an unused
 // registration after 90 days (FER-0004 plan, Changes during build 3).
@@ -161,7 +164,7 @@ const metadata = {
 
 const unservedPaths = {
   id: "fermata.unserved-paths",
-  title: "Given paths under Fermata's routes that it doesn't serve (OpenID discovery, /oauth/, /oauthx, /OAUTH/token), when they are requested, then each is 404 and never a redirect",
+  title: "Given paths under Fermata's routes that it doesn't serve (OpenID discovery, /oauth/, /oauthx), when they are requested, then each is 404 and never a redirect; /OAUTH/token, outside the routes, is never served or redirected",
   boundary: "B1",
   environments: ["staging"],
   needs: ["access"],
@@ -170,7 +173,13 @@ const unservedPaths = {
       const res = await send(ctx, path);
       if (res.status !== 404 || res.header("location") !== null) return fail(`unserved path ${i + 1} of ${UNSERVED.length} answered ${res.status}`);
     }
-    return pass(`${UNSERVED.length} unserved paths answered 404`);
+    const outside = [];
+    for (const [i, path] of OUTSIDE_ROUTES.entries()) {
+      const res = await send(ctx, path);
+      if (res.status < 400 || res.header("location") !== null) return fail(`path ${i + 1} outside the routes answered ${res.status}${res.header("location") === null ? "" : " with a Location"}`);
+      outside.push(res.status);
+    }
+    return pass(`${UNSERVED.length} unserved paths answered 404; outside the routes: ${outside.join(", ")}`);
   }),
 };
 
