@@ -182,3 +182,8 @@ Non-blocking:
 ### Round 1 (fix, #144): CHANGES (2026-12-12)
 1. Add a test where the unknown marker is nested (`after_unknown: { read_replication: { mode: true } }`), so replacing `unknownSomewhere(unknown[k])` with `unknown[k] === true` fails a test. Done: a new unit test; that mutation now fails it.
 2. Add notes for this fix after merge, with this round recorded. Done: this section, and the tools.sh part in PLAT-0007's notes.
+
+### Round 2 (fix, #144): APPROVE (2026-12-12)
+
+- Both items are done. The nested after_unknown test fails when `unknownSomewhere` is changed to `=== true` (checked). The notes now have What slowed me down here and in PLAT-0007.
+- The plan-summary units pass 18/18.
