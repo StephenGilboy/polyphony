@@ -99,12 +99,12 @@ glob = "AGENTS.md"
 reason = "the rules every agent works and reviews by"
 
 [[tier.rule]]
-glob = "development/review/*"
-reason = "the review checklists and these risk rules"
-
-[[tier.rule]]
 glob = "development/review/risk-paths.toml"
 reason = "the review map's own rules: loosening them hides risk on every later PR"
+
+[[tier.rule]]
+glob = "development/review/*"
+reason = "the review checklists"
 
 [[tier.rule]]
 glob = "development/scripts/review-map.py"
@@ -112,7 +112,7 @@ reason = "the review map's own script"
 
 [[tier.rule]]
 glob = "development/scripts/lib/review_map/*"
-reason = "the review map's own package"
+reason = "the review map's and the before-and-after proof's own package"
 
 [[tier.rule]]
 glob = "edge/workers/fermata/*"

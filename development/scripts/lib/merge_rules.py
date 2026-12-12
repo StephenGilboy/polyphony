@@ -27,6 +27,12 @@ from pathlib import Path
 
 REQUIRED_CHECK = "check"
 REQUIRED_CHECK_APP = "github-actions"
+# The before-and-after proof runs the PR's own code and never fails, so the
+# lane neither waits for it nor reads it (PLAT-0014, D-322). Matched on name
+# and app, like the required check: a run of that name from any other app
+# still counts.
+IGNORED_CHECK = "review-proof"
+IGNORED_CHECK_APP = "github-actions"
 BASE_BRANCH = "main"
 TYPES = ("feat", "fix", "refactor", "docs", "chore", "test")
 FOLLOWUPS = "development/backlog/followups.md"
@@ -304,13 +310,15 @@ def check_pr_state(pr: dict, repo: str) -> list[str]:
 
 def check_ci(check_runs: list[dict]) -> list[str]:
     """The `check` run from github-actions must be completed and green, and
-    no other run may be pending or failed."""
+    no other run may be pending or failed, but github-actions' review-proof."""
     problems = []
     found = False
     for r in check_runs:
         name = r.get("name")
         app = (r.get("app") or {}).get("slug")
         status, conclusion = r.get("status"), r.get("conclusion")
+        if name == IGNORED_CHECK and app == IGNORED_CHECK_APP:
+            continue
         if name == REQUIRED_CHECK and app == REQUIRED_CHECK_APP:
             found = True
             if status != "completed":

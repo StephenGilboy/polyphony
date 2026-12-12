@@ -52,3 +52,73 @@ jobs:
           git show "$BASE_SHA:development/review/risk-paths.toml" >"$tool/risk-paths.toml"
           python3 -I "$tool/review-map.py" --repo "$PWD" --base "$BASE_SHA" --head "$HEAD_SHA" \
             --rules "$tool/risk-paths.toml" --summary "$GITHUB_STEP_SUMMARY"
+
+  # The before-and-after proof (PLAT-0014 PR 3, D-323): each changed test
+  # file that can run alone, run on the merge base with the head's tests and
+  # then on the head. The only job that runs the PR's code: read-only token,
+  # no secret, no network once the fetch is done, a cleaned environment, the
+  # tests' output kept out of the log, and the summary written in a later
+  # step. Head code could still forge it, so the summary says so, the job
+  # never fails, and the merge lane ignores it by name (D-322). It plans
+  # with the BASE commit's copy and stops before any install when nothing
+  # can run.
+  review-proof:
+    name: review-proof
+    needs: review-map
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+      - name: Plan the proof from the base commit's script
+        id: plan
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          tool="$RUNNER_TEMP/review-proof"
+          if ! git cat-file -e "$BASE_SHA:development/scripts/lib/review_map/review_proof.py" 2>/dev/null \
+            || ! git cat-file -e "$BASE_SHA:development/scripts/lib/review_map/proof.py" 2>/dev/null; then
+            echo "No before-and-after proof: the base commit has none." >>"$GITHUB_STEP_SUMMARY"
+            echo "run=false" >>"$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git ls-tree -r -z --name-only "$BASE_SHA" -- development/scripts/lib/review_map/ | while IFS= read -r -d '' f; do
+            mkdir -p "$tool/review_map/$(dirname "${f#development/scripts/lib/review_map/}")"
+            git show "$BASE_SHA:$f" >"$tool/review_map/${f#development/scripts/lib/review_map/}"
+          done
+          python3 -I "$tool/review_map/review_proof.py" plan --repo "$PWD" --base "$BASE_SHA" --head "$HEAD_SHA" \
+            --plan "$RUNNER_TEMP/proof-plan.json" --summary "$GITHUB_STEP_SUMMARY" --output "$GITHUB_OUTPUT"
+      - if: steps.plan.outputs.run == 'true'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Install the pinned pnpm from its lockfile
+        if: steps.plan.outputs.run == 'true'
+        run: |
+          npm ci --prefix development/scripts/lib/bootstrap --no-audit --no-fund
+          echo "$PWD/development/scripts/lib/bootstrap/node_modules/.bin" >> "$GITHUB_PATH"
+      - name: Allow unprivileged network namespaces (for the offline run)
+        if: steps.plan.outputs.run == 'true'
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Gate, network steps (pins, fetch, tools)
+        if: steps.plan.outputs.run == 'true'
+        continue-on-error: true
+        run: development/scripts/check.sh --only pins --only fetch --only tools
+      - name: Run the tests before and after, with no network and a cleaned environment
+        if: steps.plan.outputs.run == 'true'
+        continue-on-error: true
+        run: |
+          unshare -rn env -i PATH="$PATH" HOME="$HOME" CI=true CARGO_NET_OFFLINE=true pnpm_config_offline=true \
+            python3 -I "$RUNNER_TEMP/review-proof/review_map/review_proof.py" run --repo "$PWD" \
+            --plan "$RUNNER_TEMP/proof-plan.json" --results "$RUNNER_TEMP/proof-results.json" --budget 720
+      - name: Proof summary (forgeable by the PR, says so)
+        if: always() && steps.plan.outputs.run == 'true'
+        run: |
+          python3 -I "$RUNNER_TEMP/review-proof/review_map/review_proof.py" summary \
+            --plan "$RUNNER_TEMP/proof-plan.json" --results "$RUNNER_TEMP/proof-results.json" --summary "$GITHUB_STEP_SUMMARY"

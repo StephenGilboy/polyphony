@@ -124,7 +124,7 @@ MARKERS = {
 }
 TEST_FN = {
     RUST: re.compile(r"^\s*#\[\s*(?:tokio::)?test\b|^\s*#\[\s*should_panic\b"),
-    JS: re.compile(r"^\s*(?:it|test)\s*\("),
+    JS: re.compile(r"^\s*(?:it|test)(?:\s*\.\s*\w+)*\s*\("),  # it.skip( is still a test, flagged by MARKERS
 }
 ASSERT = {
     RUST: re.compile(r"\bassert\w*!"),
@@ -194,12 +194,14 @@ def weakened(files: list[FileDiff]) -> list[Finding]:
 
 # ---------------------------------------------------------------- outputs
 
-_MD = {"&": "&amp;", "<": "&lt;", ">": "&gt;", "@": "&#64;", "|": "&#124;", "`": "&#96;", "[": "&#91;", "]": "&#93;", "(": "&#40;", ")": "&#41;", "#": "&#35;", "*": "&#42;", "_": "&#95;", "~": "&#126;", "!": "&#33;", "\\": "&#92;", ":": "&#58;"}
+_MD = {"&": "&amp;", "<": "&lt;", ">": "&gt;", "@": "&#64;&#8203;", "|": "&#124;", "`": "&#96;", "[": "&#91;", "]": "&#93;", "(": "&#40;", ")": "&#41;", "#": "&#35;", "*": "&#42;", "_": "&#95;", "~": "&#126;", "!": "&#33;", "\\": "&#92;", ":": "&#58;"}
 
 
 def escape_md(s: str) -> str:
     """Text from the PR made inert in Markdown: no link, mention, HTML,
-    heading, emphasis, table cell or line break."""
+    heading, emphasis, table cell or line break. GitHub decodes entities
+    before it autolinks, so "@" also gets a zero-width space after it: an
+    email-shaped name (a@b.example, xmpp:a@b.example) is no link (FU-627)."""
     flat = re.sub(r"[\r\n\t]+", " ", s)
     out = "".join(_MD.get(c, c) for c in flat)
     # GFM autolinks "www." (schemes need ":" and emails "@", both escaped).
