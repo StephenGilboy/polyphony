@@ -84,3 +84,17 @@ The two other round-1 notes are addressed: the runbook's leaked-secret step 3 no
 Ran: backlog lint (clean); infra unit tests (102 passed); `infra.test.sh` (31 passed). The fix commit touches only files in the story's `paths:`. It skips no test and weakens no lint. The diff has no secret, email (only `example.invalid` in a test), account id or private link. Copilot left no comments on #37 (`pulls/37/comments` is empty), and the PR has no reviews.
 
 Nothing new is blocking.
+
+## Fix after merge (2026-12-12): a rotation the provider can't plan (FU-625)
+- **What broke.** OPS-0009 PR 4 (#147) committed `access-rotate.sh --leaked` output for ci, owner and agent. Every staging plan then failed with "Invalid Attribute Combination": Cloudflare provider 5.30.0 requires `previous_client_secret_expires_at` whenever `client_secret_version` is set, although Cloudflare's API revokes the old secret at once when the field is left out. #150 renewed the three tokens instead and added an offline plan of the staging root to the gate.
+- **What changed.** `access-rotate.sh` refuses a secret rotation without `--grace` and points at `--renew`. `--leaked` now renews the token (generation + 1), so the leaked secret is deleted with the old token, and it leaves the secret versions alone. Any edit refuses a tfvars with a secret version and no expiry beside it, naming the token. The staging-access runbook's rotation and leak sections say so, including the dashboard-first leak step.
+- **How it was checked.** Unit tests for the refusal, the renewal on `--leaked`, its idempotence and the bare-version guard; the infra leak scenario now asserts the refusal and the renewal; the offline staging plan scenario still passes. Full local gate.
+- **Not checked.** Whether a later provider accepts the field left out. 5.30.0 is pinned; OPS-0002's refresh can look.
+- **What slowed me down.** Nothing ran the real provider against the committed tfvars before #150, so the gap only showed in CI's staging plan.
+
+### Round 1 (fix, #156, FU-625): APPROVE (2026-12-12)
+
+- Reviewed 4b87ea7. A rotation now needs `--grace`, and the error points at `--renew`. `--leaked` renews the token: a new generation, with its secret deleted along with the old token, and it refuses the canary. Any edit refuses committed tfvars that have a secret version with no expiry beside it, which is the exact shape that failed run 48934042858.
+- The unit tests pass 32/32. Mutations caught: dropping the `--grace` requirement (1 fail), dropping the bare-version refusal (1), `--leaked` rotating instead of renewing (2), and `--leaked` on the canary (1). The infra leak scenario checks that the secret versions are untouched after `--leaked`.
+- Not needs-owner: no tfvars, workflow or deploy script changes, and `access-rotate.sh` only writes a diff for a PR.
+- Non-blocking: after `--leaked` on a token that had a grace rotation, its `access_secret_versions` and `access_previous_secret_expires_at` entries stay. The new token is then created with that version and a past expiry. The offline staging plan scenario (#150) will show whether the provider accepts that the first time it happens. If it doesn't, have `--leaked` clear both entries for that token.
