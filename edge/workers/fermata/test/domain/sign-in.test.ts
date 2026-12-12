@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest";
 import { readSignInConfig } from "../../src/domain/sign_in/config.ts";
 import { ipGroup, parseSignInLimits } from "../../src/domain/sign_in/limits.ts";
-import { TURNSTILE_FIELD, isTestKey, turnstilePassed, turnstileTokenOf } from "../../src/domain/sign_in/turnstile.ts";
+import { TURNSTILE_ACTION, TURNSTILE_FIELD, TURNSTILE_GRANTS_ACTION, isTestKey, turnstilePassed, turnstileTokenOf } from "../../src/domain/sign_in/turnstile.ts";
 import { PRODUCTION_SECRET, SIGN_IN_LIMIT, TEST_SECRET, TEST_SITEKEY, fermataBindings } from "../fixtures/config.ts";
 
 const HOST = "auth.example.test";
@@ -27,6 +27,15 @@ describe("security: given a siteverify answer (security 1)", () => {
     ]) {
       expect(turnstilePassed(bad, strict), JSON.stringify(bad)).toBe(false);
     }
+  });
+
+  it("then the Grants form's check passes only the grants action, and neither form's answer passes the other's check (FER-0005)", () => {
+    const grants = { ...strict, action: TURNSTILE_GRANTS_ACTION };
+    expect(turnstilePassed({ success: true, hostname: HOST, action: TURNSTILE_GRANTS_ACTION }, grants)).toBe(true);
+    expect(turnstilePassed({ success: true, hostname: HOST, action: TURNSTILE_ACTION }, grants)).toBe(false);
+    expect(turnstilePassed({ success: true, hostname: HOST, action: TURNSTILE_GRANTS_ACTION }, strict)).toBe(false);
+    expect(turnstilePassed({ success: true, hostname: HOST }, grants)).toBe(false);
+    expect(turnstilePassed({ success: true, hostname: "other.example.test", action: TURNSTILE_GRANTS_ACTION }, grants)).toBe(false);
   });
 
   it("then staging's test pair passes only the documented test answer (example.com, no action)", () => {

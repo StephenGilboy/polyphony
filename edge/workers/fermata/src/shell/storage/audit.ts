@@ -82,3 +82,19 @@ export function readAudit(db: D1Database, q: AuditQuery): Promise<Stored<AuditPa
     return stored(auditPage(results.map(entryOf), q.limit));
   });
 }
+
+/** The most entries the Grants page reads for one Subject: their granted and end entries, newest first (FER-0005). */
+export const GRANTS_HISTORY_MAX = 500;
+
+/** A Subject's granted and end entries, newest first, at most GRANTS_HISTORY_MAX: what the Grants page shows (D-255: no end is inferred). */
+export function grantsHistory(db: D1Database, subjectId: string): Promise<Stored<readonly StoredAuditEntry[]>> {
+  return once(async () => {
+    const { results } = await db
+      .prepare(
+        "SELECT id, at, event, subject_id, grant_id, client_id, client_name, scopes FROM audit_log WHERE subject_id = ?1 AND event IN ('granted', 'revoked', 'revoked_by_owner', 'expired') ORDER BY id DESC LIMIT ?2",
+      )
+      .bind(subjectId, GRANTS_HISTORY_MAX)
+      .all<Row>();
+    return stored(Object.freeze(results.map(entryOf)));
+  });
+}

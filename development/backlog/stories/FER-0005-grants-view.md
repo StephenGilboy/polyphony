@@ -16,6 +16,8 @@ paths:
   - edge/workers/fermata/src/shell/oauth/routes.ts
   - edge/workers/fermata/src/shell/oauth/link.ts
   - edge/workers/fermata/src/shell/oauth/ends.ts
+  - edge/workers/fermata/src/shell/oauth/app.ts
+  - edge/workers/fermata/src/shell/oauth/log.ts
   - edge/workers/fermata/src/shell/oauth/sign_in/**
   - edge/workers/fermata/src/shell/storage/**
   - edge/workers/fermata/src/domain/oauth/index.ts

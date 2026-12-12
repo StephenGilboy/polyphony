@@ -15,12 +15,12 @@
 // allowed, limited, sent or failed. A failed send logs only its E_* code.
 import { browserCookie, browserTokenOf, authQueryFits, sameOrigin } from "../../../domain/sign_in/links.ts";
 import { pageHeaders } from "../../../domain/pages/headers.ts";
-import { type SignInForm, renderCheckInbox, renderSignIn } from "../../../domain/pages/pages.ts";
+import { type Shell, type SignInForm, type SignInPage, renderCheckInbox, renderSignIn } from "../../../domain/pages/pages.ts";
 import { readSignInConfig } from "../../../domain/sign_in/config.ts";
 import { type SignInMail, hasControl, mayMail, readMailConfig, signInMail } from "../../../domain/sign_in/mail.ts";
 import { ipGroup } from "../../../domain/sign_in/limits.ts";
-import { turnstileTokenOf } from "../../../domain/sign_in/turnstile.ts";
-import { insertSignInLinkUnderLimit } from "../../storage/index.ts";
+import { TURNSTILE_GRANTS_ACTION, turnstileTokenOf } from "../../../domain/sign_in/turnstile.ts";
+import { type D1Database, type LinkLimit, type SignInLinkRecord, type Stored, insertSignInLinkUnderLimit } from "../../storage/index.ts";
 import { nowSeconds } from "../clock.ts";
 import { type Pages, formOf, keyedHash, pagesFor } from "../link.ts";
 import { type FermataLog, logFermata, logFermataCode, logFermataSettings } from "../log.ts";
@@ -38,7 +38,8 @@ const MAX_FORM_BYTES = 4096;
 
 export type EmailSignInDeps = { readonly verify: Verify; readonly now: () => number; readonly random: () => string };
 
-function random32(): string {
+/** 32 random bytes as base64url: link tokens, browser tokens and Grants session ids. */
+export function random32(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
   return btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
@@ -67,90 +68,140 @@ function sendLater(log: FermataLog, waitUntil: WaitUntil, mailer: Mailer, mail: 
   );
 }
 
+/** What differs between the sign-in form and the Grants page's email form (D-325). */
+export type LinkRequestSpec = {
+  readonly purpose: "authorize" | "grants";
+  /** Where the form posts. */
+  readonly action: string;
+  readonly renderForm: (m: SignInPage) => string;
+  readonly renderSent: (m: Shell & { readonly linkLifetime: number }) => string;
+  /** Stores the link and its request under the per-address limit (one budget for both kinds, D-268). */
+  readonly insert: (db: D1Database, link: SignInLinkRecord, browserHash: string, limit: LinkLimit) => Promise<Stored<boolean>>;
+};
+
+/** The authorize form's spec: the link resumes this authorization. */
+function authorizeSpec(authQuery: string): LinkRequestSpec {
+  return {
+    purpose: "authorize",
+    action: `/oauth/authorize?${authQuery}`,
+    renderForm: renderSignIn,
+    renderSent: renderCheckInbox,
+    insert: (db, link, browserHash, limit) => insertSignInLinkUnderLimit(db, link, { authQuery, browserHash }, limit),
+  };
+}
+
 /** The email sign-in seam. Production's deps are the defaults; tests pass a fake siteverify. */
-export function emailSignIn(deps: EmailSignInDeps = { verify: siteverifyWith((r) => fetch(r)), now: nowSeconds, random: random32 }): SignIn {
+export function emailSignIn(deps: EmailSignInDeps = defaultDeps()): SignIn {
   return Object.freeze({
     async run(request: Request, _authRequest: unknown, _label: string, _preview: unknown, context: SignInContext): Promise<SignInResult> {
-      const { env, db, fermata: f, waitUntil } = context;
-      const url = new URL(request.url);
-      const p = await pagesFor(env);
-      const read = readSignInConfig(env, f.environment, new URL(f.issuer).hostname);
-      const limiter = rateLimitOf(env);
-      const mail = readMailConfig(env, f.environment);
-      const mailer = mailerOf(env);
-      if (p === null) return answer(unavailableNow());
-      if (!read.ok || limiter === null || !mail.ok || mailer === null) {
-        logFermataSettings(f.log, "sign_in_unconfigured", [
-          ...(read.ok ? [] : read.problems),
-          ...(limiter === null ? ["SIGN_IN_IP_LIMIT"] : []),
-          ...(mail.ok ? [] : mail.problems),
-          ...(mailer === null ? ["SIGN_IN_MAIL"] : []),
-        ]);
-        return answer(unavailableNow());
+      const authQuery = new URL(request.url).search.slice(1);
+      if (!authQueryFits(authQuery)) {
+        const p = await pagesFor(context.env);
+        return answer(p === null ? unavailableNow() : refusedLocally());
       }
-      const config = read.value;
-      const authQuery = url.search.slice(1);
-      if (!authQueryFits(authQuery)) return answer(refusedLocally());
-      const form = (email: string, error?: SignInForm["error"]): SignInForm => ({
-        action: `/oauth/authorize?${authQuery}`,
-        email,
-        linkLifetime: f.lifetimes.sign_in_link,
-        privacyHref: p.config.privacyHref,
-        turnstileSitekey: config.sitekey,
-        ...(error === undefined ? {} : { error }),
-      });
-      // The form's pages carry Turnstile's CSP (D-267); the "check your inbox" page has no form, so it keeps the plain one.
-      const page = (body: string, status: number, extra: Record<string, string> = {}, turnstile = true) =>
-        answer(new Response(body, { status, headers: { ...pageHeaders(p.config.hsts, turnstile), ...extra } }));
-
-      if (request.method === "GET") return page(renderSignIn({ ...p.shell, form: form("") }), 200);
-      if (request.method !== "POST") return answer(new Response(null, { status: 405, headers: { allow: "GET, POST", "cache-control": "no-store" } }));
-      if (!sameOrigin(url.origin, request.headers.get("origin"), request.headers.get("sec-fetch-site"))) {
-        logFermata(f.log, "sign_in_cross_site");
-        return answer(new Response("Cross-site requests are refused.\n", { status: 403, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } }));
-      }
-      const body = new URLSearchParams((await formOf(request, MAX_FORM_BYTES)) ?? "");
-      const emails = body.getAll("email");
-      const typed = emails.length === 1 ? (emails[0] ?? "") : "";
-      if (typed === "") return page(renderSignIn({ ...p.shell, form: form("", "email-missing") }), 400);
-      // Security 7: a control character (CR, LF, NUL...) could inject a mail header; refused before anything is built, and not echoed.
-      if (hasControl(typed)) return page(renderSignIn({ ...p.shell, form: form("", "email-invalid") }), 400);
-      const subject = typed.length <= 254 ? await f.subjectFor(typed) : null;
-      if (subject === null || !subject.ok) return page(renderSignIn({ ...p.shell, form: form(typed, "email-invalid") }), 400);
-
-      const ip = request.headers.get("cf-connecting-ip");
-      const token = turnstileTokenOf(body);
-      const passed = token !== null && (await deps.verify({ secret: config.secret, token, ip, idempotencyKey: crypto.randomUUID(), check: config.check }));
-      if (!passed) {
-        logFermata(f.log, "sign_in_turnstile_failed");
-        return page(renderSignIn({ ...p.shell, form: form(typed, "check-failed") }), 400);
-      }
-
-      // From here the answer is the same whatever happens: the same page, status and cookie.
-      const browser = browserTokenOf(request.headers.get("cookie")) ?? deps.random();
-      const done = page(renderCheckInbox({ ...p.shell, linkLifetime: f.lifetimes.sign_in_link }), 200, { "set-cookie": browserCookie(browser, f.lifetimes.sign_in_link) }, false);
-      const underIpLimit = (await limiter.limit({ key: await keyedHash(p.key, `ip-group:${ipGroup(ip)}`) })).success;
-      if (!underIpLimit) {
-        logFermata(f.log, "sign_in_ip_limited");
-        return done;
-      }
-      const email = subject.value.normalised;
-      if (!mayMail(mail.value, email)) {
-        // Staging's allowlist (D-46): nothing is made or sent, and the answer is the same.
-        logFermata(f.log, "sign_in_not_allowlisted");
-        return done;
-      }
-      const made = await mint(p, db, deps, { email, authQuery, browser, window: config.limits.perEmail });
-      if (made === "failed") logFermata(f.log, "sign_in_store_failed");
-      else if (made === "limited") logFermata(f.log, "sign_in_email_limited");
-      else {
-        const message = signInMail({ to: email, from: mail.value.sender, siteName: p.shell.siteName, link: `${new URL(f.issuer).origin}/oauth/link/${made.token}`, lifetimeSeconds: f.lifetimes.sign_in_link });
-        if (message === null) logFermata(f.log, "sign_in_mail_refused");
-        else sendLater(f.log, waitUntil, mailer, message);
-      }
-      return done;
+      return answer(await requestLink(request, context, deps, authorizeSpec(authQuery)));
     },
   });
+}
+
+/** Production's deps: Cloudflare's siteverify, the clock and 32 random bytes. */
+export function defaultDeps(): EmailSignInDeps {
+  return { verify: siteverifyWith((r) => fetch(r)), now: nowSeconds, random: random32 };
+}
+
+/**
+ * An email form that mails a Sign-in link: GET shows the form, POST checks
+ * the address, Turnstile and both limits, stores the link through the
+ * spec's insert and mails it after the answer. The same "check your inbox"
+ * answer whatever happened past Turnstile.
+ */
+export async function requestLink(request: Request, context: SignInContext, deps: EmailSignInDeps, spec: LinkRequestSpec): Promise<Response> {
+  const { env, db, fermata: f, waitUntil } = context;
+  const url = new URL(request.url);
+  const p = await pagesFor(env);
+  const read = readSignInConfig(env, f.environment, new URL(f.issuer).hostname);
+  const limiter = rateLimitOf(env);
+  const mail = readMailConfig(env, f.environment);
+  const mailer = mailerOf(env);
+  if (p === null) return unavailableNow();
+  if (!read.ok || limiter === null || !mail.ok || mailer === null) {
+    logFermataSettings(f.log, "sign_in_unconfigured", [
+      ...(read.ok ? [] : read.problems),
+      ...(limiter === null ? ["SIGN_IN_IP_LIMIT"] : []),
+      ...(mail.ok ? [] : mail.problems),
+      ...(mailer === null ? ["SIGN_IN_MAIL"] : []),
+    ]);
+    return unavailableNow();
+  }
+  const config = read.value;
+  const grants = spec.purpose === "grants";
+  const form = (email: string, error?: SignInForm["error"]): SignInForm => ({
+    action: spec.action,
+    email,
+    linkLifetime: f.lifetimes.sign_in_link,
+    privacyHref: p.config.privacyHref,
+    turnstileSitekey: config.sitekey,
+    ...(grants ? { purpose: "grants" as const } : {}),
+    ...(error === undefined ? {} : { error }),
+  });
+  // The form's pages carry Turnstile's CSP (D-267); the "check your inbox" page has no form, so it keeps the plain one.
+  const page = (body: string, status: number, extra: Record<string, string> = {}, turnstile = true) => new Response(body, { status, headers: { ...pageHeaders(p.config.hsts, turnstile), ...extra } });
+  const formPage = (email: string, status: number, error?: SignInForm["error"]) => page(spec.renderForm({ ...p.shell, form: form(email, error) }), status);
+
+  if (request.method === "GET") return formPage("", 200);
+  if (request.method !== "POST") return new Response(null, { status: 405, headers: { allow: "GET, POST", "cache-control": "no-store" } });
+  if (!sameOrigin(url.origin, request.headers.get("origin"), request.headers.get("sec-fetch-site"))) {
+    logFermata(f.log, "sign_in_cross_site");
+    return new Response("Cross-site requests are refused.\n", { status: 403, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
+  }
+  const body = new URLSearchParams((await formOf(request, MAX_FORM_BYTES)) ?? "");
+  const emails = body.getAll("email");
+  const typed = emails.length === 1 ? (emails[0] ?? "") : "";
+  if (typed === "") return formPage("", 400, "email-missing");
+  // Security 7: a control character (CR, LF, NUL...) could inject a mail header; refused before anything is built, and not echoed.
+  if (hasControl(typed)) return formPage("", 400, "email-invalid");
+  const subject = typed.length <= 254 ? await f.subjectFor(typed) : null;
+  if (subject === null || !subject.ok) return formPage(typed, 400, "email-invalid");
+
+  const ip = request.headers.get("cf-connecting-ip");
+  const token = turnstileTokenOf(body);
+  const check = grants && config.check.kind === "strict" ? { ...config.check, action: TURNSTILE_GRANTS_ACTION } : config.check;
+  const passed = token !== null && (await deps.verify({ secret: config.secret, token, ip, idempotencyKey: crypto.randomUUID(), check }));
+  if (!passed) {
+    logFermata(f.log, "sign_in_turnstile_failed");
+    return formPage(typed, 400, "check-failed");
+  }
+
+  // From here the answer is the same whatever happens: the same page, status and cookie.
+  const browser = browserTokenOf(request.headers.get("cookie")) ?? deps.random();
+  const done = page(spec.renderSent({ ...p.shell, linkLifetime: f.lifetimes.sign_in_link }), 200, { "set-cookie": browserCookie(browser, f.lifetimes.sign_in_link) }, false);
+  const underIpLimit = (await limiter.limit({ key: await keyedHash(p.key, `ip-group:${ipGroup(ip)}`) })).success;
+  if (!underIpLimit) {
+    logFermata(f.log, "sign_in_ip_limited");
+    return done;
+  }
+  const email = subject.value.normalised;
+  if (!mayMail(mail.value, email)) {
+    // Staging's allowlist (D-46): nothing is made or sent, and the answer is the same.
+    logFermata(f.log, "sign_in_not_allowlisted");
+    return done;
+  }
+  const made = await mint(p, db, deps, spec, { email, browser, window: config.limits.perEmail });
+  if (made === "failed") logFermata(f.log, "sign_in_store_failed");
+  else if (made === "limited") logFermata(f.log, "sign_in_email_limited");
+  else {
+    const message = signInMail({
+      to: email,
+      from: mail.value.sender,
+      siteName: p.shell.siteName,
+      link: `${new URL(f.issuer).origin}/oauth/link/${made.token}`,
+      lifetimeSeconds: f.lifetimes.sign_in_link,
+      ...(grants ? { purpose: "grants" as const } : {}),
+    });
+    if (message === null) logFermata(f.log, "sign_in_mail_refused");
+    else sendLater(f.log, waitUntil, mailer, message);
+  }
+  return done;
 }
 
 /** Makes a link under the per-email limit; its token goes only into the mail. */
@@ -158,16 +209,15 @@ async function mint(
   p: Pages,
   db: SignInContext["db"],
   deps: EmailSignInDeps,
-  m: { readonly email: string; readonly authQuery: string; readonly browser: string; readonly window: { readonly count: number; readonly windowSeconds: number } },
+  spec: LinkRequestSpec,
+  m: { readonly email: string; readonly browser: string; readonly window: { readonly count: number; readonly windowSeconds: number } },
 ): Promise<{ readonly token: string } | "limited" | "failed"> {
   const now = deps.now();
   const token = deps.random();
-  const stored = await insertSignInLinkUnderLimit(
-    db,
-    { tokenHash: await keyedHash(p.key, token), email: m.email, createdAt: now },
-    { authQuery: m.authQuery, browserHash: await keyedHash(p.key, m.browser) },
-    { count: m.window.count, since: Math.max(0, now - m.window.windowSeconds) },
-  );
+  const stored = await spec.insert(db, { tokenHash: await keyedHash(p.key, token), email: m.email, createdAt: now }, await keyedHash(p.key, m.browser), {
+    count: m.window.count,
+    since: Math.max(0, now - m.window.windowSeconds),
+  });
   if (!stored.ok) return "failed";
   return stored.value ? { token } : "limited";
 }

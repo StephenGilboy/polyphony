@@ -1,6 +1,7 @@
 // Fermata's fetch handler (FER-0004): startup first, https only, then the
-// exact routes. The sign-in seam is a parameter so tests can sign in
-// synthetic addresses; src/index.ts gives it the production seam.
+// exact routes. The sign-in seam and the Grants page are parameters so
+// tests can sign in synthetic addresses; src/index.ts gives the production ones.
+import { grantsPage } from "../grants_view/page.ts";
 import { startup } from "../startup.ts";
 import type { D1Database } from "../storage/index.ts";
 import { authorize } from "./authorize.ts";
@@ -11,7 +12,7 @@ import { type Env, serverFor } from "./server.ts";
 import type { SignIn } from "./sign_in/index.ts";
 import { token } from "./token.ts";
 
-export function fermataApp(signIn: SignIn) {
+export function fermataApp(signIn: SignIn, grants: ReturnType<typeof grantsPage> = grantsPage()) {
   return {
     async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
       const s = await startup(env);
@@ -25,6 +26,10 @@ export function fermataApp(signIn: SignIn) {
       if (server === null) return jsonError("unavailable", 503);
       if (route === "authorize") return authorize(request, s.fermata, server.getOAuthApi(env), env["DB"] as D1Database, signIn, env, (p) => ctx.waitUntil(p));
       if (route === "token") return token(request, env, ctx, s.fermata);
+      if (route === "grants" || route === "grants_sign_out") {
+        const c = { env, db: env["DB"] as D1Database, fermata: s.fermata, waitUntil: (p: Promise<unknown>) => ctx.waitUntil(p), api: server.getOAuthApi(env) };
+        return route === "grants" ? grants.page(request, c) : grants.signOut(request, c);
+      }
       if (route === "link") return link(request, env, s.fermata, server.getOAuthApi(env), env["DB"] as D1Database, (p) => ctx.waitUntil(p));
       return server.fetch(request, env, ctx);
     },
