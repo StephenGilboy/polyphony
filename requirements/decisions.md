@@ -1284,7 +1284,7 @@ The review map's script, its package and its risk rules run from the base commit
 ### D-321 The review map is a read-only check's summary and diff annotations; it informs and never approves [PROPOSED 2026-12-12; written by PLAT-0014; applies D-313; keeps D-126 unchanged]
 The `review-map` workflow runs on `pull_request` with `contents: read`, no secret and `persist-credentials: false`. Its output is the job summary and `::notice`/`::warning` annotations on the diff. No job writes to the pull request. Nothing in the map is the Owner's approval.
 *Why:* a PR comment needs a write token on a job a pull request triggers, which D-126 refuses. The summary and annotations need none and behave the same for forks and Dependabot.
-*Alternatives:* a comment edited in place (FU-623, the Owner's call, would amend D-126 narrowly).
+*Alternatives:* a comment edited in place (FU-623; the Owner chose the summary and annotations on 2026-12-12, and a comment would amend D-126 narrowly).
 
 ### D-322 A new skip, ignore or only marker in a test file fails `review-map` [PROPOSED 2026-12-12; written by PLAT-0014; makes AGENTS.md's "never skip a test" mechanical]
 Markers are matched only in test files and through test APIs (`#[ignore]`, `#[cfg(any())]` on a test, `it.skip(`, `test.skip(`, `describe.skip(`, `.only(`, `.todo(`, `xit(`, `xdescribe(`, a skipped shell suite). Every other weakened-test finding (a deleted test, net assertions lost, a new lint allow) is listed, not failed. `review-map` is not a GitHub-required check, but the merge lane waits for every check (`merge_rules.check_ci`), so it gates lane merges.
