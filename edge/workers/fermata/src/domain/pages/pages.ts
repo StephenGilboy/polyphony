@@ -121,7 +121,7 @@ function page(shell: Shell, title: string, body: string, heading: string = title
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="referrer" content="no-referrer">
+<meta name="referrer" content="strict-origin">
 <title>${html(title)} - ${html(shell.siteName)}</title>
 <link rel="stylesheet" href="${html(a.tokens.href)}" integrity="${html(a.tokens.integrity)}">
 <link rel="stylesheet" href="${html(a.site.href)}" integrity="${html(a.site.integrity)}">

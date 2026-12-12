@@ -37,7 +37,10 @@ export function pageHeaders(hsts: boolean, turnstile = false): Record<string, st
     "content-type": "text/html; charset=utf-8",
     "content-security-policy": turnstile ? TURNSTILE_CSP : CSP,
     "x-content-type-options": "nosniff",
-    "referrer-policy": "no-referrer",
+    // Origin only, so no Referer carries a link's token. Not no-referrer: a
+    // browser then posts these pages' own forms with "Origin: null", which the
+    // same-origin check refuses (D-266).
+    "referrer-policy": "strict-origin",
     "permissions-policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
     "cross-origin-opener-policy": "same-origin",
     "cache-control": "no-store",
