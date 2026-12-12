@@ -10,7 +10,8 @@
 //! and the status answer), and Motif views (View URIs, the views a manifest
 //! pins, who may read a view, and the UI resource check), and the checks on
 //! a Cloudflare Access assertion (CAD-0002), and the lifetimes of Sign-in
-//! links, Access tokens and Grants, and the Subject kind (FER-0001).
+//! links, Access tokens and Grants, and the Subject kind (FER-0001), and
+//! the retention table (D-39, OVT-0009).
 //! Every function is pure: no IO, no clock, no randomness. Nothing is
 //! normalised: a look-alike name is refused, never quietly fixed. The one
 //! exception is an email address, trimmed and ASCII lower-cased (D-197).
@@ -29,6 +30,7 @@ mod manifest;
 mod policy;
 pub mod refused;
 mod result;
+mod retention;
 mod scope;
 mod signing;
 mod version;
@@ -71,6 +73,7 @@ pub use policy::{
     subject_from_digest,
 };
 pub use result::{Content, ToolErrorCode, ToolResult};
+pub use retention::{RETENTION, RetentionFrom, RetentionRule, retention_json};
 pub use scope::{Scope, ScopeSet, Verb};
 #[cfg(feature = "edge")]
 pub use signing::edge;

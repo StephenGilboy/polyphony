@@ -1,0 +1,38 @@
+[
+  {
+    "record": "sign_in_link",
+    "holds": "a Sign-in link's hashed token, its expiry and whether it was used",
+    "keep_hours": 24,
+    "counts_from": "created"
+  },
+  {
+    "record": "email",
+    "holds": "the email address a Visitor signed in with",
+    "keep_hours": 2160,
+    "counts_from": "last_grant_ended"
+  },
+  {
+    "record": "subject_id",
+    "holds": "the SubjectId made from that email",
+    "keep_hours": 2160,
+    "counts_from": "last_grant_ended"
+  },
+  {
+    "record": "last_used",
+    "holds": "when each Grant was last used",
+    "keep_hours": 2160,
+    "counts_from": "last_grant_ended"
+  },
+  {
+    "record": "audit_log",
+    "holds": "Audit log entries: when a Grant was made, refreshed or ended, with its SubjectId and Scopes",
+    "keep_hours": 8760,
+    "counts_from": "written"
+  },
+  {
+    "record": "pending_owner_grant",
+    "holds": "a Pending owner grant, waiting for the Owner to confirm it",
+    "keep_hours": 24,
+    "counts_from": "grant_ended"
+  }
+]
