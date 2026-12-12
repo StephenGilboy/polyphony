@@ -70,7 +70,7 @@ describe("tools/call", () => {
     expect(result.status).toBe(200);
     expect(await result.json()).toEqual({ jsonrpc: "2.0", id: 1, error: { code: -32602, message: "Unknown tool" } });
     const line = records.find((r) => r.request_id !== undefined);
-    expect(line).toMatchObject({ outcome: "refused", reason: "unknown_tool", motif: null });
+    expect(line).toMatchObject({ outcome: "refused", reason: "tools-call:unknown_tool", motif: null, tool: "unknown" });
   });
 });
 
@@ -85,8 +85,8 @@ describe("Motifs Cadence won't bind", () => {
         await client.close();
       }
     });
-    const refused = records.filter((r) => r.event === "motif_refused");
-    expect(refused).toEqual([{ event: "motif_refused", binding: "MOTIF_STALE", reason: "IncompatibleContract" }]);
+    const refused = records.filter((r) => r.outcome === "motif_refused");
+    expect(refused).toEqual([{ request_id: null, worker: "cadence", environment: "staging", outcome: "motif_refused", reason: "MOTIF_STALE:IncompatibleContract" }]);
   });
 
   it("asks again for a manifest it couldn't fetch, rather than leaving the Motif out for good", async () => {

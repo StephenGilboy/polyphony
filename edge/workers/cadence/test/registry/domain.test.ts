@@ -50,10 +50,10 @@ describe("the registry's log lines", () => {
   });
 
   it("names a skipped binding and nothing else", () => {
-    expect(skippedBindingLine("MOTIF_CADENCE")).toEqual({ event: "registry_binding_skipped", binding: "MOTIF_CADENCE" });
+    expect(skippedBindingLine("MOTIF_CADENCE")).toEqual({ outcome: "registry_binding_skipped", reason: "MOTIF_CADENCE" });
   });
 
   it("names the unusable setting and its problem, never its value", () => {
-    expect(policyUnusableLine("not_json")).toEqual({ event: "registry_policy_unusable", setting: "CADENCE_HEALTH_POLICY", problem: "not_json" });
+    expect(policyUnusableLine("not_json")).toEqual({ outcome: "registry_policy_unusable", reason: "CADENCE_HEALTH_POLICY:not_json" });
   });
 });

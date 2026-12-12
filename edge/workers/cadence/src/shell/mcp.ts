@@ -42,12 +42,12 @@ import { type Answer, HEADER_MISMATCH, INTERNAL, RPC, callRefusal, missingToken,
 import { MAX_REQUEST_BYTES, MOTIF_TIMEOUT_MS } from "../domain/limits.ts";
 import { TOOLS_LIST_CACHE, mcpTools } from "../domain/listing.ts";
 import { METADATA_CORS, METADATA_PREFLIGHT, classifyRequest } from "../domain/request.ts";
-import { GENERIC_FAILURE, type McpCallResult, logDetail, mapMotifAnswer } from "../domain/result.ts";
+import { GENERIC_FAILURE, type McpCallResult, mapMotifAnswer } from "../domain/result.ts";
 import { type RpcMessage, headersDisagree, parseRpc } from "../domain/rpc.ts";
 import { type FetchCerts, accessGate, fetchTeamCerts } from "./access_gate.ts";
 import type { TokenAuthority } from "./authority.ts";
 import { keysFor } from "./keys.ts";
-import { type RequestLog, loggedToolName, newRequestLog, writeLog } from "./log.ts";
+import { type RequestLog, cadenceLog, newRequestLog, writeRequestLog } from "./log.ts";
 import { type MotifRpc, motifsFor, within } from "./motifs.ts";
 
 export type CadenceOptions = {
@@ -153,7 +153,6 @@ export function createCadence(options: CadenceOptions): Cadence {
       const timedOut = e instanceof Error && e.message === "motif call timed out";
       log.outcome = timedOut ? "motif_timeout" : "motif_error";
       log.reason = log.outcome;
-      log.detail = timedOut ? null : logDetail(e);
       return GENERIC_FAILURE;
     }
     const mapped = mapMotifAnswer(text);
@@ -208,8 +207,8 @@ export function createCadence(options: CadenceOptions): Cadence {
       return refuse({ status: 400, headers: {}, rpcError: { code: parsed.reason === "parse_error" ? RPC.parseError : RPC.invalidRequest, message: "Invalid request" }, reason: parsed.reason });
     }
     const message = parsed.message;
-    log.rpc_method = message.method.slice(0, 64);
-    if (message.toolName !== undefined) log.tool = loggedToolName(message.toolName);
+    log.method = message.method;
+    log.toolSent = message.toolName !== undefined;
     if (headersDisagree(message, request.headers.get("mcp-method"), request.headers.get("mcp-name"))) return refuse(HEADER_MISMATCH, message.id);
     if (options.authority === undefined) return refuse(plain(503, "no_authority"));
     const bearer = bearerToken(request.headers.get("authorization"));
@@ -238,7 +237,9 @@ export function createCadence(options: CadenceOptions): Cadence {
         const answer = callRefusal(claims.error, resourceMetadata);
         return refuse(answer === INTERNAL ? { ...INTERNAL, reason: `claims:${claims.error.type}` } : answer, message.id);
       }
+      // Counterpoint matched the Tool to a bound Motif, so both may be named now.
       log.motif = claims.value.audience;
+      log.tool = message.toolName;
       prepared = { tools: null, call: { name: message.toolName, motif: claims.value.audience, claims: claims.value } };
     }
 
@@ -259,7 +260,7 @@ export function createCadence(options: CadenceOptions): Cadence {
     const handler = createMcpHandler(factory, {
       legacy: "stateless",
       maxRequestBodySize: MAX_REQUEST_BYTES,
-      onerror: (e) => writeLog({ event: "mcp_error", request_id: log.request_id, name: e.name }),
+      onerror: (e) => cadenceLog(env).error(e, { request_id: log.request_id }),
     });
     const response = await handler.fetch(request, { parsedBody: message.body });
     if (log.outcome === null) log.outcome = response.ok ? "ok" : "refused";
@@ -283,12 +284,12 @@ export function createCadence(options: CadenceOptions): Cadence {
       } catch (e) {
         log.outcome = "internal";
         log.reason = "exception";
-        log.detail = logDetail(e);
+        log.error = e;
         response = respond(INTERNAL, null);
       }
       log.status = response.status;
       log.duration_ms = Date.now() - started;
-      writeLog(log);
+      writeRequestLog(env, log);
       return withSecurityHeaders(response, cacheable);
     },
   };

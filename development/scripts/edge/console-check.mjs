@@ -2,20 +2,15 @@
 // The console check (OPS-0004, D-305): code that runs on Cloudflare logs only
 // through the shared logger (edge/packages/logging), so no file under any
 // edge/workers/*/src or edge/packages/*/src may name `console` at all (a
-// call, an alias or a bracket read), except the exact files in ALLOWED: the
-// logger itself, and Cadence's and Fermata's own loggers until OPS-0004 PR 4
-// moves them. An allowed file that is gone or no longer names `console`
-// fails too, so the list only shrinks, and PR 4 leaves only the logger.
-// Usage: console-check.mjs <edge dir>     check the tree
-//        console-check.mjs --allowed      print ALLOWED, one path a line
+// call, an alias or a bracket read), except the logger itself. There is no
+// exemption list: OPS-0004 PR 4 moved Cadence and Fermata onto the logger and
+// retired it.
+// Usage: console-check.mjs <edge dir>
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 
-/** Paths relative to edge/. The logger stays; the rest go in OPS-0004 PR 4. */
-const ALLOWED = [
-  "packages/logging/src/index.ts",
-  "workers/cadence/src/shell/log.ts",
-];
+/** The one file that may name console, relative to edge/. */
+const LOGGER = "packages/logging/src/index.ts";
 const SOURCE = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/i;
 const CONSOLE = /\bconsole\b/;
 
@@ -38,17 +33,12 @@ function isDir(p) {
   }
 }
 
-if (process.argv[2] === "--allowed") {
-  console.log(ALLOWED.join("\n"));
-  process.exit(0);
-}
 const edge = process.argv[2];
-if (edge === undefined) {
-  console.error("usage: console-check.mjs <edge dir> | --allowed");
+if (edge === undefined || !isDir(join(edge, "workers"))) {
+  console.error("usage: console-check.mjs <edge dir> (a directory with workers/ in it)");
   process.exit(2);
 }
 const problems = [];
-const named = new Set();
 for (const kind of ["workers", "packages"]) {
   const top = join(edge, kind);
   if (!isDir(top)) continue;
@@ -61,17 +51,13 @@ for (const kind of ["workers", "packages"]) {
         .split("\n")
         .forEach((line, i) => {
           if (!CONSOLE.test(line)) return;
-          named.add(rel);
-          if (!ALLOWED.includes(rel)) problems.push(`${rel}:${i + 1}: console is not allowed here; log through @polyphony/logging`);
+          if (rel !== LOGGER) problems.push(`${rel}:${i + 1}: console is not allowed here; log through @polyphony/logging`);
         });
     }
   }
-}
-for (const rel of ALLOWED) {
-  if (!named.has(rel)) problems.push(`${rel} is allowed console but is gone or no longer names it: take it off ALLOWED in console-check.mjs`);
 }
 if (problems.length > 0) {
   console.error(problems.join("\n"));
   process.exit(1);
 }
-console.log(`console check: only ${ALLOWED.join(", ")} name console`);
+console.log(`console check: only ${LOGGER} names console`);

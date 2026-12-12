@@ -2,7 +2,6 @@
 // security 4). Pure. A Motif's ToolResult (JSON text) becomes MCP text
 // content; an error, a malformed answer, a throw or a timeout becomes a
 // fixed, generic MCP Tool error, and any detail goes to the log only.
-import { MAX_LOGGED_DETAIL_CHARS } from "./limits.ts";
 
 export type McpCallResult = { readonly content: { type: "text"; text: string }[]; readonly isError?: true };
 
@@ -46,10 +45,4 @@ export function mapMotifAnswer(text: unknown): Mapped {
     return { result: known === undefined ? FAILED : { content: [{ type: "text", text: known }], isError: true }, outcome: "tool_error", reason: `motif:${code}` };
   }
   return { result: FAILED, outcome: "bad_answer", reason: "malformed" };
-}
-
-/** A failure's detail, cut for the log (JSON escapes the rest when the line is written). */
-export function logDetail(detail: unknown): string {
-  const s = detail instanceof Error ? `${detail.name}: ${detail.message}` : String(detail);
-  return s.slice(0, MAX_LOGGED_DETAIL_CHARS);
 }

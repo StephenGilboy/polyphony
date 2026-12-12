@@ -7,8 +7,7 @@
 // fetched is asked for again after MANIFEST_RETRY_MS, never cached (D-60).
 import { BoundMotifs, motifForBinding } from "@polyphony/counterpoint";
 import { MANIFEST_RETRY_MS, MANIFEST_TIMEOUT_MS } from "../domain/limits.ts";
-import { logDetail } from "../domain/result.ts";
-import { writeLog } from "./log.ts";
+import { cadenceLog, logCadence } from "./log.ts";
 
 /** A Motif as Cadence reaches it over a service binding. */
 export type MotifRpc = {
@@ -46,7 +45,7 @@ function isMotif(v: unknown): v is MotifRpc {
 async function load(env: Record<string, unknown>, m: Motifs, binding: string, now: number): Promise<void> {
   const refuse = (reason: string) => {
     m.entries.set(binding, { state: "refused", retryAt: Number.POSITIVE_INFINITY });
-    writeLog({ event: "motif_refused", binding, reason });
+    logCadence(cadenceLog(env), "motif_refused", `${binding}:${reason}`);
   };
   const motif = motifForBinding(binding);
   if (!motif.ok) return refuse(motif.error.type);
@@ -55,9 +54,10 @@ async function load(env: Record<string, unknown>, m: Motifs, binding: string, no
   let manifest: string;
   try {
     manifest = await within(rpc.manifest(), MANIFEST_TIMEOUT_MS, "manifest");
-  } catch (e) {
+  } catch {
     m.entries.set(binding, { state: "failed", retryAt: now + MANIFEST_RETRY_MS });
-    writeLog({ event: "motif_manifest_failed", binding, detail: logDetail(e) });
+    // Only the binding: a failure's message could hold anything (OPS-0004 PR 4b).
+    logCadence(cadenceLog(env), "motif_manifest_failed", binding);
     return;
   }
   if (typeof manifest !== "string") return refuse("manifest_not_text");

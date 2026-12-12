@@ -164,9 +164,9 @@ describe("security: the registry Durable Object", () => {
     );
     expect(result.run).toEqual({ ok: true, transitions: [] });
     expect(result.registry).toEqual({ version: 0, motifs: {}, history: [] });
-    const skipped = records.filter((l) => l.event === "registry_binding_skipped");
-    expect(skipped.map((l) => l.binding).sort()).toEqual(["MOTIF_CADENCE", "MOTIF_ECHO", "MOTIF_FUGUE", "REGISTRY_OTHER", "constructor"]);
-    for (const l of skipped) expect(Object.keys(l).sort()).toEqual(["binding", "event"]);
+    const skipped = records.filter((l) => l.outcome === "registry_binding_skipped");
+    expect(skipped.map((l) => l.reason).sort()).toEqual(["MOTIF_CADENCE", "MOTIF_ECHO", "MOTIF_FUGUE", "REGISTRY_OTHER", "constructor"]);
+    for (const l of skipped) expect(Object.keys(l).sort()).toEqual(["environment", "outcome", "reason", "request_id", "worker"]);
   });
 
   it("refuses answers that aren't a plain object of bindings", async () => {
@@ -223,7 +223,7 @@ describe("security: the registry Durable Object", () => {
       expect(result.run).toEqual({ ok: false, reason: "policy_unusable" });
       expect(result.owner).toEqual({ ok: false, reason: "policy_unusable" });
       expect(result.registry.version).toBe(0);
-      expect(records.filter((l) => l.event === "registry_policy_unusable").map((l) => l.setting)).toEqual(["CADENCE_HEALTH_POLICY", "CADENCE_HEALTH_POLICY"]);
+      expect(records.filter((l) => l.outcome === "registry_policy_unusable").map((l) => String(l.reason).split(":")[0])).toEqual(["CADENCE_HEALTH_POLICY", "CADENCE_HEALTH_POLICY"]);
       expect(lines.join("\n")).not.toContain("VALUE-MARKER");
     }
   });
