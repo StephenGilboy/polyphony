@@ -155,6 +155,18 @@ test("given an in-place update, the summary names the top-level attributes that 
   assert.ok(!text.includes(SENTINEL), "neither a value nor a key inside an attribute is printed");
 });
 
+test("given an attribute only partly known after apply (a nested unknown), it is named as known after apply, and a nested false is not", () => {
+  const change = {
+    actions: ["update"],
+    before: { read_replication: { mode: "disabled" }, settings: { a: 1 }, name: "db" },
+    after: { read_replication: {}, settings: { a: 1 }, name: "db" },
+    after_unknown: { read_replication: { mode: true }, settings: { a: false } },
+  };
+  assert.deepEqual(changedAttributes(change), ["read_replication (known after apply)"]);
+  const s = summarizePlan({ resource_changes: [{ address: "a.d", mode: "managed", change }] });
+  assert.deepEqual(formatSummary(s), ["  update: a.d (changes: read_replication (known after apply))"]);
+});
+
 test("given a create, a replace or a change with nothing to compare, no attribute list is added", () => {
   assert.deepEqual(changedAttributes({ actions: ["create"], before: null, after: { a: 1 } }), []);
   assert.deepEqual(changedAttributes({ actions: ["update"] }), []);
