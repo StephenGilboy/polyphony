@@ -127,6 +127,8 @@ function refuse(reason) {
 export const STORAGE_IDS_VAR = "POLYPHONY_STORAGE_IDS";
 export const LIFETIMES_VAR = "POLYPHONY_FERMATA_LIFETIMES";
 export const SIGN_IN_LIMITS_VAR = "POLYPHONY_FERMATA_SIGN_IN_LIMITS";
+/** Cadence's per-Grant limit numbers (CAD-0004, D-327), which fill GRANT_LIMIT. */
+export const GRANT_LIMIT_VAR = "POLYPHONY_CADENCE_GRANT_LIMIT";
 
 /** The environment's storage ids by component ({ d1: {...}, kv: {...} }), undefined when unset. Never echoes a value. */
 export function storageFactsFrom(processEnv) {
@@ -251,6 +253,7 @@ export function planWranglerCall(argv, processEnv, facts) {
   if (!storage.ok) return storage;
   const lifetimes = processEnv?.[LIFETIMES_VAR];
   const signInLimits = processEnv?.[SIGN_IN_LIMITS_VAR];
+  const grantLimit = processEnv?.[GRANT_LIMIT_VAR];
   const configPath = generatedConfigPath(facts.workerDir, env);
   const args = [
     ...cmd.words,
@@ -273,6 +276,7 @@ export function planWranglerCall(argv, processEnv, facts) {
     ownerSubjectId: config.value.identity.POLYPHONY_OWNER_SUBJECT_ID,
     lifetimes: typeof lifetimes === "string" && lifetimes !== "" ? lifetimes : undefined,
     signInLimits: typeof signInLimits === "string" && signInLimits !== "" ? signInLimits : undefined,
+    grantLimit: typeof grantLimit === "string" && grantLimit !== "" ? grantLimit : undefined,
     storage: storage.value,
   };
 }
