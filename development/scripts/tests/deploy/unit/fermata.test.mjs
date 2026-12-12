@@ -190,11 +190,11 @@ test("given Fermata's migrations on SQLite, FU-440's storage check passes, and p
   const before = { audit: count("audit_log"), links: count("sign_in_links"), lastUsed: count("last_used") };
   assert.deepEqual(await runFermataD1Check(exec), []);
   assert.deepEqual({ audit: count("audit_log"), links: count("sign_in_links"), lastUsed: count("last_used") }, before);
-  assert.equal(FERMATA_D1_CHECK.triggers.length, 8);
+  assert.equal(FERMATA_D1_CHECK.triggers.length, 17);
 });
 
 test("security: given a dropped trigger or index, FU-440's storage check fails naming it", async () => {
-  for (const drop of ["DROP TRIGGER audit_log_no_update", "DROP TRIGGER sign_in_links_issued_once", "DROP INDEX audit_log_one_end", "DROP TRIGGER last_used_from_granted"]) {
+  for (const drop of ["DROP TRIGGER audit_log_no_update", "DROP TRIGGER sign_in_links_issued_once", "DROP INDEX audit_log_one_end", "DROP TRIGGER last_used_from_granted", "DROP INDEX audit_log_one_end_v2", "DROP TRIGGER grants_link_requests_one_purpose", "DROP TRIGGER grants_link_requests_follow_link", "DROP TRIGGER sign_in_link_requests_follow_link"]) {
     const { db, exec } = sqliteExec();
     db.exec(drop);
     const problems = await runFermataD1Check(exec);
