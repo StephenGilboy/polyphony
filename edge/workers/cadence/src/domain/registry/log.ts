@@ -11,12 +11,12 @@ export function transitionLine(motif: string, t: Transition): Record<string, unk
   return line;
 }
 
-/** A probe answer the registry didn't apply: its binding's name, nothing else. */
-export function skippedBindingLine(binding: string): Record<string, unknown> {
-  return { event: "registry_binding_skipped", binding };
+/** A probe answer the registry didn't apply: its binding's name as the reason, nothing else. */
+export function skippedBindingLine(binding: string): { readonly outcome: "registry_binding_skipped"; readonly reason: string } {
+  return { outcome: "registry_binding_skipped", reason: binding };
 }
 
 /** The Health policy can't be used: the setting's name and the problem, never the value. */
-export function policyUnusableLine(problem: PolicyProblem): Record<string, unknown> {
-  return { event: "registry_policy_unusable", setting: POLICY_SETTING, problem };
+export function policyUnusableLine(problem: PolicyProblem): { readonly outcome: "registry_policy_unusable"; readonly reason: string } {
+  return { outcome: "registry_policy_unusable", reason: `${POLICY_SETTING}:${problem}` };
 }

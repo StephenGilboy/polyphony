@@ -18,4 +18,4 @@ Every field has one narrow kind, so a visitor's email, a token, a link, Message 
 
 A value that fails its kind is written as `"invalid"`. A key the type doesn't know doesn't compile, and at runtime is dropped and counted (`dropped`). `problem` is `event` through `console.error`, for a line Workers Issues should group (a Worker that can't serve). `error(e)` writes through `console.error` (so Workers Issues groups it) with only the error's class from a fixed list, never its message.
 
-The gate's console check (`development/scripts/edge/console-check.mjs`, run by `edge-lint`) refuses `console` anywhere under `edge/workers/*/src` and `edge/packages/*/src` but in exact allowed files: this package's `src/index.ts`, and Cadence's and Fermata's old logger files until OPS-0004 PR 4.
+The gate's console check (`development/scripts/edge/console-check.mjs`, run by `edge-lint`) refuses `console` anywhere under `edge/workers/*/src` and `edge/packages/*/src` but in this package's `src/index.ts`. There is no exemption list: OPS-0004 PR 4 moved Cadence and Fermata onto this logger.

@@ -22,7 +22,7 @@ import {
 import { DurableObject } from "cloudflare:workers";
 import { policyUnusableLine, skippedBindingLine } from "../../domain/registry/log.ts";
 import { POLICY_SETTING, readPolicy } from "../../domain/registry/policy.ts";
-import { writeLog } from "../log.ts";
+import { cadenceLog, logCadence } from "../log.ts";
 
 /** The one registry object's name in each environment's namespace. */
 export const REGISTRY_OBJECT = "registry";
@@ -72,7 +72,7 @@ export class MotifRegistry extends DurableObject<Record<string, unknown>> {
       if (outcome !== undefined && !outcome.ok && outcome.error.type === "InvalidHealthPolicy") return this.#policyRefused();
       const applied = motif !== undefined && outcome?.ok ? registryApply(registry, motif, { Probe: outcome.value }, now, policy) : undefined;
       if (applied === undefined || !applied.ok) {
-        writeLog(skippedBindingLine(binding));
+        this.#line(skippedBindingLine(binding));
         continue;
       }
       registry = applied.value.registry;
@@ -105,15 +105,19 @@ export class MotifRegistry extends DurableObject<Record<string, unknown>> {
     this.ctx.storage.kv.put(KEY, registry);
   }
 
+  #line(l: { readonly outcome: "registry_binding_skipped" | "registry_policy_unusable"; readonly reason: string }): void {
+    logCadence(cadenceLog(this.env), l.outcome, l.reason);
+  }
+
   #policy(): HealthPolicy | undefined {
     const read = readPolicy(this.env[POLICY_SETTING]);
     if (read.ok) return read.policy;
-    writeLog(policyUnusableLine(read.problem));
+    this.#line(policyUnusableLine(read.problem));
     return undefined;
   }
 
   #policyRefused(): Refusal {
-    writeLog(policyUnusableLine("refused"));
+    this.#line(policyUnusableLine("refused"));
     return POLICY_UNUSABLE;
   }
 
