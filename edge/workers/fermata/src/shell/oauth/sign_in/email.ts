@@ -55,13 +55,15 @@ function mailerOf(env: Readonly<Record<string, unknown>>): Mailer | null {
   return b !== undefined && b !== null && typeof b.send === "function" ? (b as Mailer) : null;
 }
 
-/** Sends after the answer; a failure logs only Email Service's error code. */
+/** Sends after the answer; a failure, thrown at once or later, logs only Email Service's error code. */
 function sendLater(waitUntil: WaitUntil, mailer: Mailer, mail: SignInMail): void {
   waitUntil(
-    mailer.send(mail).then(
-      () => logFermata("sign_in_mail_sent"),
-      (e: unknown) => logFermataCode("sign_in_mail_failed", (e as { code?: unknown } | null)?.code),
-    ),
+    Promise.resolve()
+      .then(() => mailer.send(mail))
+      .then(
+        () => logFermata("sign_in_mail_sent"),
+        (e: unknown) => logFermataCode("sign_in_mail_failed", (e as { code?: unknown } | null)?.code),
+      ),
   );
 }
 
@@ -142,7 +144,7 @@ export function emailSignIn(deps: EmailSignInDeps = { verify: siteverifyWith((r)
       if (made === "failed") logFermata("sign_in_store_failed");
       else if (made === "limited") logFermata("sign_in_email_limited");
       else {
-        const message = signInMail({ to: email, from: mail.value.sender, siteName: p.shell.siteName, link: `${url.origin}/oauth/link/${made.token}`, lifetimeSeconds: f.lifetimes.sign_in_link });
+        const message = signInMail({ to: email, from: mail.value.sender, siteName: p.shell.siteName, link: `${new URL(f.issuer).origin}/oauth/link/${made.token}`, lifetimeSeconds: f.lifetimes.sign_in_link });
         if (message === null) logFermata("sign_in_mail_refused");
         else sendLater(waitUntil, mailer, message);
       }
