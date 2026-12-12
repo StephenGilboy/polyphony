@@ -234,6 +234,11 @@ def comment(kind: str, detail: str = "") -> str:
         "rebase": f"The merge lane did not merge this PR: its base has merged, but the branch still carries the base's own commits. Rebase it onto `main`, {again}",
         "owner": f"This PR changes paths only the Owner merges (D-20, D-313), so the merge lane will not merge it, whatever its labels:\n\n{q}\n\nIt is labelled `{OWNER}`. The Owner merges it in the GitHub UI.",
     }
+    if kind == "owner" and any(line.strip().startswith(".github/workflows/") for line in detail.split("\n")):
+        texts["owner"] += (
+            "\n\nThis PR changes a workflow, so its review map ran from the PR's own workflow copy: "
+            "that review map is not evidence for this PR (D-320)."
+        )
     if kind not in texts:
         raise ValueError(f"unknown comment kind {kind!r}")
     return texts[kind] + FOOTER

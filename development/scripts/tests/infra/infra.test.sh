@@ -379,6 +379,46 @@ security_given_the_shared_root_with_its_sensitive_account_id_when_tofu_plans_the
     done
 }
 
+# A scratch copy of the staging root and the modules, verbatim apart from a
+# local backend in place of R2: its committed tfvars included.
+staging_root_copy() {
+    local dir="$1"
+    mkdir -p "$dir/roots/staging"
+    cp -R "$ROOT/infra/modules" "$dir/"
+    cp "$ROOT"/infra/roots/staging/*.tf "$ROOT/infra/roots/staging/terraform.tfvars" "$ROOT/infra/roots/staging/.terraform.lock.hcl" "$dir/roots/staging/"
+    awk -v path="$dir/state.tfstate" '
+      /^  backend "s3" \{/ { skip = 1; printf "  backend \"local\" {\n    path = \"%s\"\n  }\n", path; next }
+      skip && /^  \}/ { skip = 0; next }
+      !skip { print }
+    ' "$ROOT/infra/roots/staging/backend.tf" >"$dir/roots/staging/backend.tf"
+    grep -q 'backend "local"' "$dir/roots/staging/backend.tf" || fail "the staging root's backend block wasn't found"
+}
+
+given_the_committed_staging_tfvars_when_tofu_plans_the_staging_root_then_only_the_network_fails() {
+    local dir="$SCRATCH/staging-root" d pass err others
+    need_tofu
+    pass="$(sentinel passphrase)"
+    given "the staging root with its committed tfvars, planned by real tofu and the pinned provider with no network"
+    staging_root_copy "$dir"
+    d="$dir/roots/staging"
+    TF_VAR_state_passphrase="$pass" gate_tofu -chdir="$d" init -input=false -no-color >/dev/null || fail "init failed"
+    when "tofu plans it (the provider checks each resource's attributes before any API call)"
+    # Sample values for the variables set only in CI; nothing reaches
+    # Cloudflare (the proxy is a closed local port).
+    set +e
+    HTTPS_PROXY=http://127.0.0.1:9 HTTP_PROXY=http://127.0.0.1:9 NO_PROXY='' CLOUDFLARE_API_TOKEN="$(sentinel token)" \
+        TF_VAR_state_passphrase="$pass" TF_VAR_account_id=0123456789abcdef0123456789abcdef TF_VAR_zone_id=0123456789abcdef0123456789abcdef \
+        TF_VAR_host=staging.example.invalid TF_VAR_production_host=example.invalid \
+        TF_VAR_access_owner_emails='["owner@example.invalid"]' TF_VAR_alert_emails='["alerts@example.invalid"]' \
+        gate_tofu -chdir="$d" plan -input=false -no-color -lock=false -refresh=false >/dev/null 2>"$SCRATCH/staging-root.err"
+    set -e
+    err="$(cat "$SCRATCH/staging-root.err")"
+    then_ "every error is the provider's API call failing offline; none is a configuration error (such as 2026-12-12's Invalid Attribute Combination)"
+    grep -q "^Error: failed to make http request" <<<"$err" || { show "$err"; fail "tofu didn't get as far as the provider's API calls"; }
+    others="$(grep "^Error:" <<<"$err" | grep -v "^Error: failed to make http request" || true)"
+    [[ -z "$others" ]] || { show "$err"; fail "the committed staging configuration doesn't plan: $(head -1 <<<"$others") (a new required variable needs a sample value above)"; }
+}
+
 security_given_a_tofu_error_naming_the_account_when_plan_or_apply_prints_it_then_the_account_id_is_not_shown() {
     local account out
     account="$(sentinel account)"
@@ -796,7 +836,8 @@ security_given_a_leaked_secret_then_rotation_allows_no_grace() {
     given "the committed staging tfvars"
     rotate_tree "$ws"
     was="$(tfvar_in "$ws" access_secret_versions ci)"
-    [[ "$was" =~ ^[0-9]+$ ]] || fail "no ci secret version in the committed tfvars"
+    was="${was:-1}" # absent: the account's first secret, version 1
+    [[ "$was" =~ ^[0-9]+$ ]] || fail "the committed ci secret version isn't a number"
     when "access-rotate.sh ci --leaked --grace runs"
     if out="$(rotate_cmd "$ws" ci --leaked --grace 2027-01-08T00:00:00Z)"; then show "$out"; fail "a grace period was allowed for a leak"; fi
     then_ "it refuses and changes nothing"
@@ -897,6 +938,7 @@ given_the_rotation_command_when_it_runs_then_it_edits_only_the_access_lines_and_
     given "the committed staging tfvars"
     rotate_tree "$ws"
     was="$(tfvar_in "$ws" access_secret_versions owner)"
+    was="${was:-1}" # absent: the account's first secret, version 1
     gen="$(tfvar_in "$ws" access_generations canary)"
     [[ "$was" =~ ^[0-9]+$ && "$gen" =~ ^[0-9]+$ ]] || fail "no owner version or canary generation in the committed tfvars"
     when "access-rotate.sh owner --grace runs"
@@ -1057,6 +1099,7 @@ scenarios=(
     security_given_tofu_reports_changes_the_summary_cannot_show_then_apply_does_not_say_no_changes
     security_given_the_callers_environment_then_it_cannot_reattach_a_provider_or_override_encryption
     security_given_the_shared_root_with_its_sensitive_account_id_when_tofu_plans_then_it_reaches_the_imports
+    given_the_committed_staging_tfvars_when_tofu_plans_the_staging_root_then_only_the_network_fails
     security_given_a_tofu_error_naming_the_account_when_plan_or_apply_prints_it_then_the_account_id_is_not_shown
     security_given_ci_tokens_reader_in_github_actions_then_it_masks_both_values_before_writing_them
     security_given_the_owner_tokens_reader_then_it_refuses_without_a_terminal_or_on_ci

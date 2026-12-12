@@ -163,7 +163,8 @@ def not_checked(section_text: str) -> list[str] | None:
         marker = LIST_MARKER.match(line)
         indented = line[:1] in (" ", "\t")
         if marker:
-            items.append(line[marker.end() :].strip())
+            if line[marker.end() :].strip():
+                items.append(line[marker.end() :].strip())
         elif indented and items:
             items[-1] = f"{items[-1]} {line.strip()}"
         elif blank and items:

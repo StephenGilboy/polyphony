@@ -22,7 +22,7 @@ Staging must admit only the Owner and CI (D-46, INFRA-0005). This page is for wh
   ```
 
 - Owner: if an Access application or policy was changed outside OpenTofu, put it back by re-running staging's apply from `main` ([deploying](../deploy.md)). In an emergency, fix it by hand in Cloudflare's Access settings first, then open the PR that matches.
-- If a service token leaked, rotate it with `development/scripts/infra/access-rotate.sh` and `--leaked` ([staging behind Access](../staging-access.md#a-leaked-secret)).
+- If a service token leaked, renew it with `development/scripts/infra/access-rotate.sh` and `--renew` ([staging behind Access](../staging-access.md#a-leaked-secret)).
 
 ## Recover
 

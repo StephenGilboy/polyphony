@@ -1,0 +1,239 @@
+# Risk tiers for the review map (PLAT-0014, D-320, D-321). The review-map
+# workflow reads this file from the pull request's BASE commit, so a pull
+# request can't change the rules it is judged by. Tiers are listed highest
+# first; a path takes the first rule that matches, in this order. Globs use
+# Python's fnmatchcase, where * also crosses "/" (as OWNER_PATHS does). A
+# path no rule matches is "behaviour". The owner tier must list exactly
+# merge_lane.py's OWNER_PATHS, in order (a review-map test checks).
+
+[[tier]]
+name = "owner"
+title = "Only the Owner merges these"
+
+[[tier.rule]]
+glob = "requirements/*"
+reason = "Owner merges: D-20: requirements are his"
+
+[[tier.rule]]
+glob = ".github/*"
+reason = "Owner merges: workflows, CODEOWNERS, Dependabot: what CI runs and who reviews"
+
+[[tier.rule]]
+glob = "infra/*"
+reason = "Owner merges: OpenTofu: what is deployed"
+
+[[tier.rule]]
+glob = "edge/workers/*/wrangler.jsonc"
+reason = "Owner merges: routes and bindings, deployed on every push"
+
+[[tier.rule]]
+glob = "edge/packages/testkit/src/environments.ts"
+reason = "Owner merges: the route table the deploy scripts import"
+
+[[tier.rule]]
+glob = "development/scripts/deploy/*"
+reason = "Owner merges: how deploys run"
+
+[[tier.rule]]
+glob = "development/scripts/bootstrap/*"
+reason = "Owner merges: his tokens and secrets"
+
+[[tier.rule]]
+glob = "development/scripts/repo-settings/*"
+reason = "Owner merges: the repo's own protections"
+
+[[tier.rule]]
+glob = "development/scripts/infra/*"
+reason = "Owner merges: the infra the deploy applies"
+
+[[tier.rule]]
+glob = "development/scripts/environments/*"
+reason = "Owner merges: which environment gets what"
+
+[[tier.rule]]
+glob = "development/scripts/lib/bootstrap/*"
+reason = "Owner merges: what deploy/setup.sh installs or sources in jobs that hold the deploy token"
+
+[[tier.rule]]
+glob = "development/scripts/lib/tools.sh"
+reason = "Owner merges: what deploy/setup.sh installs or sources in jobs that hold the deploy token"
+
+[[tier.rule]]
+glob = "development/scripts/lib/tools.table"
+reason = "Owner merges: what deploy/setup.sh installs or sources in jobs that hold the deploy token"
+
+[[tier.rule]]
+glob = "development/scripts/check.sh"
+reason = "Owner merges: the gate and the merge tooling (the gate can't protect its own files)"
+
+[[tier.rule]]
+glob = "development/scripts/review-and-merge.sh"
+reason = "Owner merges: the gate and the merge tooling (the gate can't protect its own files)"
+
+[[tier.rule]]
+glob = "development/scripts/merge-lane.sh"
+reason = "Owner merges: the gate and the merge tooling (the gate can't protect its own files)"
+
+[[tier.rule]]
+glob = "development/scripts/lib/merge_*.py"
+reason = "Owner merges: the gate and the merge tooling (the gate can't protect its own files)"
+
+[[tier.rule]]
+glob = "development/scripts/changed-scope.py"
+reason = "Owner merges: the gate and the merge tooling (the gate can't protect its own files)"
+
+[[tier.rule]]
+glob = "development/scripts/build-merge-message.py"
+reason = "Owner merges: the gate and the merge tooling (the gate can't protect its own files)"
+
+[[tier]]
+name = "security"
+title = "Security-sensitive: read these closely"
+
+[[tier.rule]]
+glob = "*.gitattributes"
+reason = "decides how git diffs files: can hide lines from the review map"
+
+[[tier.rule]]
+glob = "AGENTS.md"
+reason = "the rules every agent works and reviews by"
+
+[[tier.rule]]
+glob = "development/review/*"
+reason = "the review checklists and these risk rules"
+
+[[tier.rule]]
+glob = "development/review/risk-paths.toml"
+reason = "the review map's own rules: loosening them hides risk on every later PR"
+
+[[tier.rule]]
+glob = "development/scripts/review-map.py"
+reason = "the review map's own script"
+
+[[tier.rule]]
+glob = "development/scripts/lib/review_map/*"
+reason = "the review map's own package"
+
+[[tier.rule]]
+glob = "edge/workers/fermata/*"
+reason = "Fermata: sign-in, tokens and revocation"
+
+[[tier.rule]]
+glob = "edge/workers/cadence/src/shell/access_gate.ts"
+reason = "Cadence's Access gate"
+
+[[tier.rule]]
+glob = "edge/workers/mail-capture/src/shell/access_gate.ts"
+reason = "the capture store's Access gate"
+
+[[tier.rule]]
+glob = "crates/counterpoint/*"
+reason = "Counterpoint: Scopes, claims and their signatures"
+
+[[tier.rule]]
+glob = "crates/counterpoint-wasm/*"
+reason = "Counterpoint's WASM build, which Workers call to check claims"
+
+[[tier.rule]]
+glob = "edge/packages/counterpoint/*"
+reason = "Counterpoint for Workers"
+
+[[tier.rule]]
+glob = "crates/subject-id/*"
+reason = "SubjectId derivation from the pepper"
+
+[[tier.rule]]
+glob = "*auth*"
+reason = "the name says authentication or authorisation"
+
+[[tier.rule]]
+glob = "*token*"
+reason = "the name says token"
+
+[[tier.rule]]
+glob = "*secret*"
+reason = "the name says secret"
+
+[[tier.rule]]
+glob = "*crypto*"
+reason = "the name says crypto"
+
+[[tier.rule]]
+glob = "*signing*"
+reason = "the name says signing"
+
+[[tier.rule]]
+glob = "*signature*"
+reason = "the name says signature"
+
+[[tier.rule]]
+glob = "Cargo.lock"
+reason = "dependencies: new code from outside"
+
+[[tier.rule]]
+glob = "*Cargo.toml"
+reason = "dependencies and build settings"
+
+[[tier.rule]]
+glob = "*pnpm-lock.yaml"
+reason = "dependencies: new code from outside"
+
+[[tier.rule]]
+glob = "*package.json"
+reason = "dependencies and scripts that run on install"
+
+[[tier.rule]]
+glob = "*pnpm-workspace.yaml"
+reason = "install settings that decide which code runs"
+
+[[tier.rule]]
+glob = "*.npmrc"
+reason = "install settings that decide which code runs"
+
+[[tier.rule]]
+glob = "rust-toolchain.toml"
+reason = "the compiler everything is built with"
+
+[[tier]]
+name = "behaviour"
+title = "Behaviour: the change itself"
+
+[[tier.rule]]
+glob = "crates/*/src/*"
+reason = "Rust code"
+
+[[tier.rule]]
+glob = "edge/*/src/*"
+reason = "Worker and package code"
+
+[[tier]]
+name = "tests"
+title = "Tests"
+
+[[tier.rule]]
+glob = "crates/*/tests/*"
+reason = "Rust integration tests"
+
+[[tier.rule]]
+glob = "edge/*/test/*"
+reason = "edge tests"
+
+[[tier.rule]]
+glob = "*.test.*"
+reason = "a test file"
+
+[[tier.rule]]
+glob = "development/scripts/tests/*"
+reason = "script suites"
+
+[[tier]]
+name = "docs"
+title = "Docs and backlog"
+
+[[tier.rule]]
+glob = "*.md"
+reason = "Markdown"
+
+[[tier.rule]]
+glob = "development/backlog/*"
+reason = "backlog files"
