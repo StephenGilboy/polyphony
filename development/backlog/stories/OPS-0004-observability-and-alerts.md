@@ -56,6 +56,12 @@ paths:
   - edge/workers/mail-capture/package.json
   - edge/workers/motif-*/test/**
   - edge/workers/mail-capture/test/**
+  - edge/workers/fermata/package.json
+  - edge/workers/fermata/src/shell/**
+  - edge/workers/fermata/test/**
+  - edge/workers/cadence/package.json
+  - edge/workers/cadence/src/shell/**
+  - edge/workers/cadence/test/**
   - edge/workers/overture/src/index.ts
   - edge/workers/overture/src/shell/handler.ts
   - edge/workers/overture/package.json

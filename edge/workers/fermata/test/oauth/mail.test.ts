@@ -137,7 +137,7 @@ describe("security: given a send that fails (security 3, 9)", () => {
     const { result, lines } = await captured(async () => answerOf(await send(s)));
     expect(result).toEqual(sent);
     const log = lines.join("\n");
-    expect(log).toContain('"code":"E_DELIVERY_FAILED"');
+    expect(log).toContain('"outcome":"sign_in_mail_failed","reason":"E_DELIVERY_FAILED"');
     expect(log).not.toMatch(/visitor|example\.test|TTTT|oauth\/link|delivery to/);
   });
 
@@ -148,7 +148,7 @@ describe("security: given a send that fails (security 3, 9)", () => {
       const s = await setup({ over: { SIGN_IN_MAIL: recordingMail(failWith) } });
       const { lines } = await captured(async () => send(s, email));
       const log = lines.join("\n");
-      expect(log).toContain('"code":"other"');
+      expect(log).toContain('"outcome":"sign_in_mail_failed","reason":"other"');
       expect(log).not.toContain("visitor");
     }
   });
@@ -168,7 +168,7 @@ describe("security: given a binding whose send throws before it returns a promis
     const { result, lines } = await captured(async () => answerOf(await send(s)));
     expect(result).toEqual(sent);
     const log = lines.join("\n");
-    expect(log).toContain('"code":"other"');
+    expect(log).toContain('"outcome":"sign_in_mail_failed","reason":"other"');
     expect(log).not.toMatch(/visitor|TTTT|oauth\/link/);
   });
 });

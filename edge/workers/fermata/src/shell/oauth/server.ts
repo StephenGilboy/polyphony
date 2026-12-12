@@ -12,7 +12,7 @@ export type Server = OAuthAuthorizationServer<Env>;
 export type OnError = (e: OAuthErrorReport) => void;
 
 /** A server for this Fermata whose library errors go to `onError` (logged, never changed). */
-export function buildServer(f: Fermata, onError: OnError = logOAuthError): Server | null {
+export function buildServer(f: Fermata, onError: OnError = (e) => logOAuthError(f.log, e)): Server | null {
   const options = authorizationServerOptions({ issuer: f.issuer, resource: f.resource, lifetimes: f.lifetimes });
   if (!options.ok) return null;
   // refreshTokenIdleTTL is left unset: a Grant's refresh token has no idle life, only the Grant's fixed one.
