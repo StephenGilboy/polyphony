@@ -235,6 +235,59 @@ def _capped(rows: list[str]) -> list[str]:
     return rows[:LIST_CAP] + ([f"| | and {extra} more | |"] if extra > 0 else [])
 
 
+@dataclass(frozen=True)
+class Gaps:
+    """One PR notes file's last code review round, as the base commit's
+    merge_rules parser read it from the head."""
+
+    notes: str  # the notes file's path
+    round: str | None  # the last verdict line, or None when no round has one
+    items: list[str] | None  # its Not checked items; None when it has no list
+
+
+ITEM_CAP = 300  # characters of one copied item or round line
+SECTION_CAP = 64 * 1024  # characters of the copied section: GitHub drops a step summary over 1 MiB whole
+LIST_START = re.compile(r"^\s*(?:[-+*>]|\d+[.)])")
+
+
+def _copied(text: str) -> str:
+    """One line of the reviewer's text: cut to ITEM_CAP, escaped, and kept
+    from opening a nested list, quote or rule."""
+    cut = text if len(text) <= ITEM_CAP else text[:ITEM_CAP] + " (cut)"
+    out = escape_md(cut)
+    return "&#8203;" + out if LIST_START.match(out) else out
+
+
+def not_checked_section(gaps: list[Gaps] | None) -> str:
+    """The reviewer's Not checked list beside the map (D-324). These are
+    the reviewer's words, copied: the map vouches only for where they came
+    from. Every line is capped and so is the whole section, so a PR can't
+    push the step summary past GitHub's limit and hide the map. `None`
+    means the base commit has no parser."""
+    out = ["\n### Not checked by the code reviewer\n"]
+    if gaps is None:
+        return "\n".join(out + ["No Not checked list: the base commit has no parser for it."]) + "\n"
+    if not gaps:
+        return "\n".join(out + ["This PR changes no PR notes, so there is no code review to read."]) + "\n"
+    out.append("Copied from the last code review round in the PR's notes, as the head has them: the reviewer's words, not the tool's. In a story built as a chain of PRs, that round may be an earlier PR's until this PR's review is pushed.\n")
+    rows: list[str] = []
+    for g in gaps:
+        if g.round is None:
+            rows.append(f"- {escape_md(g.notes)}: no code review round yet.")
+        elif not g.items:
+            rows.append(f"- {escape_md(g.notes)}, {_copied(g.round)}: no Not checked list (the merge message builder refuses it).")
+        else:
+            rows.append(f"- {escape_md(g.notes)}, {_copied(g.round)}:")
+            rows += [f"  - {_copied(i)}" for i in g.items]
+    size, kept = 0, 0
+    for r in rows:
+        if kept == LIST_CAP or size + len(r) > SECTION_CAP:
+            break
+        size, kept = size + len(r) + 1, kept + 1
+    out += rows[:kept] + ([f"- and {len(rows) - kept} more lines (cut)"] if kept < len(rows) else [])
+    return "\n".join(out) + "\n"
+
+
 def summary(placed: list[Placed], tiers: list[Tier], findings: list[Finding], workflows_changed: bool) -> str:
     titles = {t.name: t.title for t in tiers}
     out: list[str] = []
