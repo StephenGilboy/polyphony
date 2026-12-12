@@ -8,7 +8,11 @@
 // (declared and streamed), then bad bearers and a forged assertion (401 or
 // 403, never a Tool), no oracle between a garbage token and a forged one,
 // and the security headers on every answer.
-// The suite holds no Polyphony token: every bearer here is made up.
+// Every bearer here is made up, except in the end-to-end check (CAD-0003
+// PR 3): on a run that may send a Sign-in mail (the nightly), it signs in
+// through Fermata once (shared with fermata.sign-in-replay, so one mail a
+// run) and calls Echo with the real token.
+import { signInOnce } from "../fermata/scenarios.mjs";
 import { refusedBy, workerReason } from "../lib/http.mjs";
 
 const JSON_TYPE = { "content-type": "application/json", accept: "application/json, text/event-stream" };
@@ -36,6 +40,50 @@ function expect(checks) {
 }
 
 const scenario = (name, title, run) => ({ id: `cadence.${name}`, title, boundary: "B2", environments: ["staging"], needs: ["access"], run });
+
+/** A 2026-07-28 tools/call, its body and headers (Cadence reads the method and name headers). */
+const toolsCall = (name, args) => ({
+  body: JSON.stringify({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name, arguments: args, _meta: { "io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientInfo": { name: "polyphony-live-checks", version: "1" }, "io.modelcontextprotocol/clientCapabilities": {} } } }),
+  headers: { "mcp-protocol-version": "2026-07-28", "mcp-method": "tools/call", "mcp-name": name },
+});
+
+/** The JSON-RPC message in an answer, sent as JSON or as one server-sent event; undefined if neither. */
+export function rpcOf(res) {
+  const type = (res.header("content-type") ?? "").split(";")[0].trim();
+  const text = type === "text/event-stream" ? res.body.split("\n").filter((l) => l.startsWith("data:")).map((l) => l.slice(5).trim()).join("") : res.body;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
+const SAY = "echo.say";
+const endToEnd = {
+  ...scenario(
+    "echo-end-to-end",
+    "Given a token from a real sign-in through Fermata (the form, the Sign-in mail, consent and the code exchange), when an MCP client calls Echo through Cadence with it, then Marco gets Polo, and the same token altered by one character gets the one 401 invalid_token (CAD-0003, FU-472)",
+    async (ctx) => {
+      const signed = await signInOnce(ctx);
+      if (!signed.ok) return { ok: false, detail: `the sign-in failed: ${signed.detail}` };
+      const call = toolsCall(SAY, { text: "Marco" });
+      const res = await post(ctx, { headers: { ...call.headers, authorization: `Bearer ${signed.accessToken}` }, body: call.body });
+      const said = rpcOf(res)?.result?.content?.[0];
+      const polo = res.status === 200 && said?.type === "text" && said.text === "Polo";
+      const last = signed.accessToken.slice(-1);
+      const altered = `${signed.accessToken.slice(0, -1)}${last === "A" ? "B" : "A"}`;
+      ctx.addSecret(altered);
+      const refused = await post(ctx, { headers: { ...call.headers, authorization: `Bearer ${altered}` }, body: call.body });
+      const one401 = cadenceRefused(refused, 401, "invalid_token") && /error="invalid_token"/.test(refused.header("www-authenticate") ?? "");
+      return expect([
+        { ok: polo, detail: polo ? "echo.say Marco: Polo" : `echo.say answered ${shape(res)}${res.status === 200 ? ", not Polo" : ""}` },
+        { ok: one401, detail: one401 ? "the altered token: 401 (invalid_token)" : `the altered token answered ${shape(refused)}` },
+      ]);
+    },
+  ),
+  // Echo, Fermata and the capture store deployed, on a run that may send a Sign-in mail (staging allows 3 per address per hour; see fermata.sign-in-replay).
+  targets: (ctx) => (ctx.signInMail === true && ["fermata", "mail-capture", "motif-echo"].every((c) => ctx.components?.deployed?.includes(c)) ? ["cadence", "fermata", "motif-echo"] : []),
+};
 
 export const scenarios = [
   scenario("smoke", "Given staging, when an MCP client sends initialize through Access with CI's pair and no token, then Cadence itself answers 401 with a Bearer challenge naming its protected resource metadata", async (ctx) => {
@@ -142,4 +190,5 @@ export const scenarios = [
     ];
     return expect(checks);
   }),
+  endToEnd,
 ];

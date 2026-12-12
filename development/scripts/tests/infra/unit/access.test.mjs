@@ -265,28 +265,35 @@ access_generations = {
 `;
 
 test("given the tfvars, rotating ci bumps its secret version from the committed one, and running it again changes nothing", () => {
-  const once = rotate(TFVARS, TFVARS, "ci", {});
+  const once = rotate(TFVARS, TFVARS, "ci", { grace: "2027-01-08T00:00:00Z" });
   assert.deepEqual(parseAccessVars(once).versions, { ci: 2 });
-  assert.equal(rotate(TFVARS, once, "ci", {}), once, "idempotent against the committed file");
+  assert.equal(rotate(TFVARS, once, "ci", { grace: "2027-01-08T00:00:00Z" }), once, "idempotent against the committed file");
   assert.ok(once.startsWith('environment = "staging"\n'), "other lines are untouched");
-  const twice = rotate(once, once, "ci", {});
+  const twice = rotate(once, once, "ci", { grace: "2027-02-08T00:00:00Z" });
   assert.deepEqual(parseAccessVars(twice).versions, { ci: 3 });
 });
 
-test("given --grace, the previous secret's expiry is set; a rotation without it clears an old one", () => {
+test("given --grace, the previous secret's expiry is set; a rotation without one is refused, since the provider can't plan it (FU-625)", () => {
   const g = rotate(TFVARS, TFVARS, "owner", { grace: "2027-01-08T00:00:00Z" });
   assert.deepEqual(parseAccessVars(g).grace, { owner: "2027-01-08T00:00:00Z" });
-  const again = rotate(g, g, "owner", {});
-  assert.deepEqual(parseAccessVars(again).grace, {});
+  assert.throws(() => rotate(g, g, "owner", {}), /needs --grace.*--renew/);
   assert.throws(() => rotate(TFVARS, TFVARS, "owner", { grace: "next tuesday" }), /RFC 3339/);
 });
 
-test("security: given --leaked, the secret rotates with no grace, and --leaked with --grace is refused", () => {
+test("given committed tfvars with a secret version but no expiry for it, any edit is refused, naming the token", () => {
+  const bad = TFVARS.replace("access_secret_versions = {}", "access_secret_versions = {\n  ci = 2\n}");
+  assert.throws(() => rotate(bad, bad, "canary", { renew: true }), /ci with no access_previous_secret_expires_at/);
+});
+
+test("security: given --leaked, the token is renewed so the leaked secret is deleted with it, and --leaked with --grace is refused", () => {
   const g = rotate(TFVARS, TFVARS, "ci", { grace: "2027-01-08T00:00:00Z" });
   const l = rotate(g, g, "ci", { leaked: true });
-  assert.deepEqual(parseAccessVars(l).grace, {});
-  assert.deepEqual(parseAccessVars(l).versions, { ci: 3 });
+  assert.deepEqual(parseAccessVars(l).generations, { ci: 1, owner: 0, agent: 0, canary: 0 });
+  assert.deepEqual(parseAccessVars(l).versions, { ci: 2 }, "the secret version is left as it was");
+  assert.deepEqual(parseAccessVars(l).grace, { ci: "2027-01-08T00:00:00Z" }, "and so is its expiry, which the provider needs beside it");
+  assert.equal(rotate(g, l, "ci", { leaked: true }), l, "idempotent");
   assert.throws(() => rotate(TFVARS, TFVARS, "ci", { leaked: true, grace: "2027-01-08T00:00:00Z" }), /no grace/);
+  assert.throws(() => rotate(TFVARS, TFVARS, "canary", { leaked: true }), /canary/);
 });
 
 test("given --renew, only that token's generation moves, the canary included; the canary's secret never rotates", () => {
@@ -350,13 +357,12 @@ test("security: given the outputs, the agents' reader prints exactly the three e
   }
 });
 
-test("given the tfvars, the agents' token rotates, takes --grace and --leaked, and renews, editing only its own entries", () => {
-  const r = rotate(TFVARS, TFVARS, "agent", {});
-  assert.deepEqual(parseAccessVars(r).versions, { agent: 2 });
-  assert.equal(rotate(TFVARS, r, "agent", {}), r, "idempotent");
+test("given the tfvars, the agents' token rotates with --grace, renews with --leaked or --renew, editing only its own entries", () => {
   const g = rotate(TFVARS, TFVARS, "agent", { grace: "2027-01-08T00:00:00Z" });
+  assert.deepEqual(parseAccessVars(g).versions, { agent: 2 });
   assert.deepEqual(parseAccessVars(g).grace, { agent: "2027-01-08T00:00:00Z" });
-  assert.deepEqual(parseAccessVars(rotate(g, g, "agent", { leaked: true })).grace, {});
+  assert.equal(rotate(TFVARS, g, "agent", { grace: "2027-01-08T00:00:00Z" }), g, "idempotent");
+  assert.deepEqual(parseAccessVars(rotate(g, g, "agent", { leaked: true })).generations, { ci: 0, owner: 0, agent: 1, canary: 0 });
   const n = rotate(TFVARS, TFVARS, "agent", { renew: true });
   assert.deepEqual(parseAccessVars(n).generations, { ci: 0, owner: 0, agent: 1, canary: 0 });
   assert.match(n, /access_generations = \{\n  ci     = 0\n  owner  = 0\n  agent  = 1\n  canary = 0\n\}/, "tofu fmt's layout");
