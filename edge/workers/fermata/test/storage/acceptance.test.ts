@@ -94,6 +94,15 @@ describe("given a Grant's tokens were accepted", () => {
     expect(await recordLastUsed(db, "grant-a", 2_000_000_200)).toEqual({ ok: true, value: true });
     expect(await lastUsedOf("grant-a")).toBe(2_000_000_200);
   });
+
+  it("given a report inside a minute of the last one (another isolate's), when recorded, then nothing changes; a minute on, it moves (D-09)", async () => {
+    await ok(recordGranted(db, granted(VISITOR, "grant-a")));
+    await ok(recordLastUsed(db, "grant-a", 2_000_000_000));
+    expect(await recordLastUsed(db, "grant-a", 2_000_000_059)).toEqual({ ok: true, value: false });
+    expect(await lastUsedOf("grant-a")).toBe(2_000_000_000);
+    expect(await recordLastUsed(db, "grant-a", 2_000_000_060)).toEqual({ ok: true, value: true });
+    expect(await lastUsedOf("grant-a")).toBe(2_000_000_060);
+  });
 });
 
 describe("given a Grant is made", () => {
