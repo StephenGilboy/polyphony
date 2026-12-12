@@ -81,6 +81,7 @@ class FileDiff:
     status: str  # A, M, D or R
     added: list[tuple[int, str]] = field(default_factory=list)  # (head line, text)
     removed: list[tuple[int, str]] = field(default_factory=list)  # (nearest head line, text)
+    old_path: str | None = None  # a rename's or copy's base path
 
 
 HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
@@ -113,11 +114,11 @@ LANGS = {".rs": RUST, ".ts": JS, ".mts": JS, ".js": JS, ".mjs": JS, ".cjs": JS, 
 # string in one language inside another's file is not a finding.
 MARKERS = {
     RUST: (
-        (re.compile(r"#\[\s*ignore\b"), "a test marked #[ignore]"),
+        (re.compile(r"#\[\s*ignore\b|#\[\s*cfg_attr\s*\(.*\bignore\b"), "a test marked #[ignore]"),
         (re.compile(r"#\[\s*cfg\s*\(\s*any\s*\(\s*\)\s*\)\s*\]"), "a test switched off with #[cfg(any())]"),
     ),
     JS: (
-        (re.compile(r"\b(?:it|test|describe|suite)\s*\.\s*(?:skip|only|todo)\s*\("), "a skip, only or todo on a test"),
+        (re.compile(r"\b(?:it|test|describe|suite)(?:\s*\.\s*(?:concurrent|sequential|each\b[^.]*))*\s*(?:\.\s*(?:skip|only|todo|skipIf|runIf)\b|\[\s*[\"'](?:skip|only|todo)[\"']\s*\])"), "a skip, only or todo on a test"),
         (re.compile(r"(?<![\w.$])x(?:it|describe|test)\s*\("), "a test switched off with an x prefix"),
     ),
 }
@@ -200,7 +201,9 @@ def escape_md(s: str) -> str:
     """Text from the PR made inert in Markdown: no link, mention, HTML,
     heading, emphasis, table cell or line break."""
     flat = re.sub(r"[\r\n\t]+", " ", s)
-    return "".join(_MD.get(c, c) for c in flat)
+    out = "".join(_MD.get(c, c) for c in flat)
+    # GFM autolinks "www." (schemes need ":" and emails "@", both escaped).
+    return re.sub(r"(?i)(www)\.", r"\1&#46;", out)
 
 
 def escape_data(s: str) -> str:
@@ -215,12 +218,13 @@ def annotation(kind: str, path: str, line: int, title: str, message: str) -> str
     return f"::{kind} file={escape_prop(path)},line={int(line)},title={escape_prop(title)}::{escape_data(message)}"
 
 
-def annotations(placed: list[Placed], findings: list[Finding]) -> list[str]:
+def annotations(placed: list[Placed], findings: list[Finding], files: list[FileDiff] | None = None) -> list[str]:
     """Errors for failing markers, warnings for other weakened tests,
     notices for owner and security files; at most ANNOTATION_CAP of each."""
     errors = [annotation("error", f.path, f.line, "Weakened test (fails the review map)", f.what) for f in findings if f.fails]
     warnings = [annotation("warning", f.path, f.line, "Weakened test", f.what) for f in findings if not f.fails]
-    notices = [annotation("notice", p.path, 1, f"Read first: {p.tier}", p.reason) for p in placed if p.tier in ("owner", "security")]
+    first = {f.path: f.added[0][0] for f in files if f.added} if files else {}
+    notices = [annotation("notice", p.path, first.get(p.path, 1), f"Read first: {p.tier}", p.reason) for p in placed if p.tier in ("owner", "security")]
     return errors[:ANNOTATION_CAP] + warnings[:ANNOTATION_CAP] + notices[:ANNOTATION_CAP]
 
 

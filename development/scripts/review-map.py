@@ -24,11 +24,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
 
 import review_map as rm  # noqa: E402
 
-MAX_FILES = 400  # files read for weakened tests; the tiers cover every file
+MAX_FILES = 400  # other files read for lint allows; test and Rust files are always read
 
 
 def git(repo: str, *args: str) -> str:
-    return subprocess.run(["git", "-C", repo, "-c", "core.quotePath=false", *args], check=True, capture_output=True, text=True, errors="replace").stdout
+    return subprocess.run(["git", "--literal-pathspecs", "-C", repo, "-c", "core.quotePath=false", *args], check=True, capture_output=True, text=True, errors="replace").stdout
 
 
 def changed(repo: str, base: str, head: str) -> list[rm.FileDiff]:
@@ -38,8 +38,8 @@ def changed(repo: str, base: str, head: str) -> list[rm.FileDiff]:
     files, i = [], 0
     while i < len(parts) and parts[i]:
         status = parts[i][0]
-        if status == "R":
-            files.append(rm.FileDiff(parts[i + 2], "R"))
+        if status in ("R", "C"):
+            files.append(rm.FileDiff(parts[i + 2], "R", old_path=parts[i + 1]))
             i += 3
         else:
             files.append(rm.FileDiff(parts[i + 1], status))
@@ -55,20 +55,30 @@ def main(argv: list[str]) -> int:
     try:
         tiers = rm.load_rules(Path(args.rules).read_text(encoding="utf-8"))
         files = changed(args.repo, args.base, args.head)
-        for f in files[:MAX_FILES]:
+        read = [f for f in files if rm.is_test_file(f.path) or rm.lang(f.path) == rm.RUST]
+        read += [f for f in files if f not in read][:MAX_FILES]
+        for f in read:
             if f.status in ("A", "M", "R"):
-                rm.parse_hunks(f, git(args.repo, "diff", "-U0", "--no-color", "--no-ext-diff", "-M", f"{args.base}...{args.head}", "--", f.path))
+                # --text and --no-textconv: a .gitattributes in the PR can't
+                # turn a file binary or rewrite it to hide its lines.
+                paths = [f.old_path, f.path] if f.old_path else [f.path]
+                diff = ["diff", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", "--text", "-M", f"{args.base}...{args.head}", "--", *paths]
+                rm.parse_hunks(f, git(args.repo, *diff))
     except (OSError, ValueError, subprocess.CalledProcessError) as e:
-        print(f"review-map: {e}", file=sys.stderr)
+        detail = e.stderr.strip() if isinstance(e, subprocess.CalledProcessError) and e.stderr else str(e)
+        with open(args.summary, "a", encoding="utf-8") as out:
+            out.write(f"## Review map\n\nThe review map could not be made, so this check fails closed: {rm.escape_md(detail)[:500]}\n")
+        print(f"review-map: {detail}", file=sys.stderr)
         return 2
     placed = rm.classify([f.path for f in files], tiers)
-    findings = rm.weakened(files[:MAX_FILES])
+    findings = rm.weakened(read)
     workflows = any(f.path.startswith(".github/workflows/") for f in files)
     with open(args.summary, "a", encoding="utf-8") as out:
         out.write(rm.summary(placed, tiers, findings, workflows))
-        if len(files) > MAX_FILES:
-            out.write(f"\nOnly the first {MAX_FILES} of {len(files)} files were read for weakened tests.\n")
-    for line in rm.annotations(placed, findings):
+        skipped = len(files) - len(read)
+        if skipped > 0:
+            out.write(f"\n{skipped} files that are neither tests nor Rust were not read for lint allows (cap {MAX_FILES}).\n")
+    for line in rm.annotations(placed, findings, read):
         print(line)
     return 1 if any(f.fails for f in findings) else 0
 

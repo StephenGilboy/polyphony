@@ -38,14 +38,16 @@ jobs:
           set -euo pipefail
           tool="$RUNNER_TEMP/review-map"
           if ! git cat-file -e "$BASE_SHA:development/scripts/review-map.py" 2>/dev/null \
+            || ! git cat-file -e "$BASE_SHA:development/scripts/lib/review_map/__init__.py" 2>/dev/null \
             || ! git cat-file -e "$BASE_SHA:development/review/risk-paths.toml" 2>/dev/null; then
             echo "No review map: the base commit has none." >>"$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           mkdir -p "$tool/lib/review_map"
           git show "$BASE_SHA:development/scripts/review-map.py" >"$tool/review-map.py"
-          git ls-tree --name-only "$BASE_SHA" development/scripts/lib/review_map/ | while read -r f; do
-            git show "$BASE_SHA:$f" >"$tool/lib/review_map/${f##*/}"
+          git ls-tree -r -z --name-only "$BASE_SHA" -- development/scripts/lib/review_map/ | while IFS= read -r -d '' f; do
+            mkdir -p "$tool/lib/review_map/$(dirname "${f#development/scripts/lib/review_map/}")"
+            git show "$BASE_SHA:$f" >"$tool/lib/review_map/${f#development/scripts/lib/review_map/}"
           done
           git show "$BASE_SHA:development/review/risk-paths.toml" >"$tool/risk-paths.toml"
           python3 -I "$tool/review-map.py" --repo "$PWD" --base "$BASE_SHA" --head "$HEAD_SHA" \

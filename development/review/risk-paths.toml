@@ -52,43 +52,55 @@ reason = "Owner merges: which environment gets what"
 
 [[tier.rule]]
 glob = "development/scripts/lib/bootstrap/*"
-reason = "Owner merges: which environment gets what"
+reason = "Owner merges: what deploy/setup.sh installs or sources in jobs that hold the deploy token"
 
 [[tier.rule]]
 glob = "development/scripts/lib/tools.sh"
-reason = "Owner merges: which environment gets what"
+reason = "Owner merges: what deploy/setup.sh installs or sources in jobs that hold the deploy token"
 
 [[tier.rule]]
 glob = "development/scripts/lib/tools.table"
-reason = "Owner merges: which environment gets what"
+reason = "Owner merges: what deploy/setup.sh installs or sources in jobs that hold the deploy token"
 
 [[tier.rule]]
 glob = "development/scripts/check.sh"
-reason = "Owner merges: which environment gets what"
+reason = "Owner merges: the gate and the merge tooling (the gate can't protect its own files)"
 
 [[tier.rule]]
 glob = "development/scripts/review-and-merge.sh"
-reason = "Owner merges: which environment gets what"
+reason = "Owner merges: the gate and the merge tooling (the gate can't protect its own files)"
 
 [[tier.rule]]
 glob = "development/scripts/merge-lane.sh"
-reason = "Owner merges: which environment gets what"
+reason = "Owner merges: the gate and the merge tooling (the gate can't protect its own files)"
 
 [[tier.rule]]
 glob = "development/scripts/lib/merge_*.py"
-reason = "Owner merges: which environment gets what"
+reason = "Owner merges: the gate and the merge tooling (the gate can't protect its own files)"
 
 [[tier.rule]]
 glob = "development/scripts/changed-scope.py"
-reason = "Owner merges: which environment gets what"
+reason = "Owner merges: the gate and the merge tooling (the gate can't protect its own files)"
 
 [[tier.rule]]
 glob = "development/scripts/build-merge-message.py"
-reason = "Owner merges: which environment gets what"
+reason = "Owner merges: the gate and the merge tooling (the gate can't protect its own files)"
 
 [[tier]]
 name = "security"
 title = "Security-sensitive: read these closely"
+
+[[tier.rule]]
+glob = "*.gitattributes"
+reason = "decides how git diffs files: can hide lines from the review map"
+
+[[tier.rule]]
+glob = "AGENTS.md"
+reason = "the rules every agent works and reviews by"
+
+[[tier.rule]]
+glob = "development/review/*"
+reason = "the review checklists and these risk rules"
 
 [[tier.rule]]
 glob = "development/review/risk-paths.toml"

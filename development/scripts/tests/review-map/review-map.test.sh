@@ -138,10 +138,11 @@ security_given_hostile_file_names_and_lines_when_rendered_then_they_form_no_link
 import sys
 sys.path.insert(0, sys.argv[1])
 import review_map as rm
-for s in ["[x](https://evil.test)", "@someone", "<details>", "# Heading", "`code`", "a|b", "line\nbreak", "::error::x", "%0A::set-output"]:
+for s in ["www.evil.example/a.md", "WWW.evil.example", "[x](https://evil.test)", "@someone", "<details>", "# Heading", "`code`", "a|b", "line\nbreak", "::error::x", "%0A::set-output"]:
     md = rm.escape_md(s)
     assert "](" not in md and "<" not in md and "@" not in md and "\n" not in md and "`" not in md and "|" not in md, (s, md)
     assert not md.startswith("#"), (s, md)
+    assert "www." not in md.lower() and "://" not in md, (s, md)
     data, prop = rm.escape_data(s), rm.escape_prop(s)
     assert "\n" not in data and "\r" not in data and "\n" not in prop, (s, data)
     assert "::" not in prop and "," not in prop, (s, prop)
@@ -150,6 +151,49 @@ line = rm.annotation("warning", "a,b:c\n.rs", 3, "t", "x\n::error::y")
 assert "\n" not in line and line.split("::")[1] == "warning file=a%2Cb%3Ac%0A.rs,line=3,title=t", line
 print("ok")
 PY
+}
+
+security_given_a_file_name_that_is_pathspec_magic_when_the_map_is_made_then_its_marker_is_still_found() {
+    world
+    put ':(exclude)*.test.ts' $'it.skip("hidden", () => {});'
+    HEAD="$(commit head)"
+    given "a test file whose name is git pathspec magic and that adds it.skip"
+    map
+    then_ "the marker is found and the job fails"
+    expect_rc 1
+    expect_out 'skip, only or todo'
+}
+
+security_given_a_gitattributes_that_marks_tests_binary_when_the_map_is_made_then_markers_are_still_found() {
+    world
+    put .gitattributes '*.ts -diff'
+    put edge/workers/demo/test/demo.test.ts $'it.skip("adds", () => {\n  expect(1 + 1).toBe(2);\n});'
+    HEAD="$(commit head)"
+    given "a head that adds '*.ts -diff' and an it.skip"
+    map
+    then_ "the marker is still found, and .gitattributes is in the security tier"
+    expect_rc 1
+    expect_out '::error file=edge/workers/demo/test/demo.test.ts,line=1' '\.gitattributes \| decides how git diffs'
+}
+
+given_a_renamed_test_file_when_the_map_is_made_then_it_is_judged_against_its_old_self() {
+    world
+    put crates/demo/tests/slow.rs $'#[test]\n#[ignore]\nfn slow() {\n    assert!(true);\n    assert!(true);\n    assert!(true);\n    assert!(true);\n}'
+    BASE="$(commit base-with-an-ignored-test)"
+    git -C "$REPO" mv crates/demo/tests/slow.rs crates/demo/tests/slower.rs
+    HEAD="$(commit head)"
+    given "a test file that already had #[ignore], renamed unchanged"
+    map
+    then_ "the old marker is not a new one"
+    expect_rc 0
+    expect_out 'None found'
+    put crates/demo/tests/slower.rs $'#[test]\n#[ignore]\nfn slow() {\n    assert!(true);\n    assert!(true);\n    assert!(true);\n    let _ = 1;\n}'
+    HEAD="$(commit head-2)"
+    given "the same rename that also drops an assertion"
+    map
+    then_ "the loss is listed against the renamed file"
+    expect_rc 0
+    expect_out 'crates/demo/tests/slower\.rs.*1 assertion line fewer'
 }
 
 # ---------------------------------------------------------------- acceptance
@@ -212,6 +256,20 @@ given_a_new_skip_ignore_or_only_marker_in_a_test_file_when_the_map_is_made_then_
     expect_out '::error file=crates/demo/tests/one.rs,line=2' '::error file=edge/workers/demo/test/demo.test.ts,line=1' '::error file=edge/workers/demo/test/demo.test.ts,line=4'
 }
 
+given_other_spellings_of_skip_and_ignore_when_the_map_is_made_then_each_fails() {
+    world
+    put edge/workers/demo/test/demo.test.ts $'it.skipIf(ci)("a", f);\nit.concurrent.skip("b", f);\ntest["only"]("c", f);\nxdescribe("d", f);'
+    put crates/demo/tests/one.rs $'#[cfg_attr(not(feature = "slow"), ignore)]\n#[test]\nfn one_is_one() {\n    assert_eq!(demo::one(), 1);\n    assert!(true);\n}'
+    HEAD="$(commit head)"
+    given "skipIf, concurrent.skip, a bracketed only, xdescribe and a cfg_attr ignore"
+    map
+    then_ "each is an error on its line"
+    expect_rc 1
+    local n
+    for n in 1 2 3 4; do expect_out "::error file=edge/workers/demo/test/demo.test.ts,line=$n,"; done
+    expect_out '::error file=crates/demo/tests/one.rs,line=1,'
+}
+
 given_skip_text_outside_a_test_file_or_a_pure_rename_when_the_map_is_made_then_neither_is_a_finding() {
     world
     put edge/packages/x/src/jsonc.mjs 'const rest = s.skip(1); // a parser, not a test'
@@ -255,10 +313,14 @@ scenarios=(
     security_given_a_base_with_no_review_map_when_the_workflow_runs_then_it_reports_and_passes_without_the_heads_copy
     security_given_the_workflow_then_it_is_read_only_holds_no_secret_and_keeps_no_credentials
     security_given_hostile_file_names_and_lines_when_rendered_then_they_form_no_link_mention_html_heading_or_command
+    security_given_a_file_name_that_is_pathspec_magic_when_the_map_is_made_then_its_marker_is_still_found
+    security_given_a_gitattributes_that_marks_tests_binary_when_the_map_is_made_then_markers_are_still_found
+    given_a_renamed_test_file_when_the_map_is_made_then_it_is_judged_against_its_old_self
     given_changed_files_when_the_map_is_made_then_each_is_in_a_tier_with_its_reason_highest_first
     given_the_owner_tier_then_it_lists_exactly_the_merge_lanes_owner_paths
     given_a_diff_that_weakens_tests_when_the_map_is_made_then_each_is_listed_with_file_and_line
     given_a_new_skip_ignore_or_only_marker_in_a_test_file_when_the_map_is_made_then_the_job_fails_naming_each
+    given_other_spellings_of_skip_and_ignore_when_the_map_is_made_then_each_fails
     given_skip_text_outside_a_test_file_or_a_pure_rename_when_the_map_is_made_then_neither_is_a_finding
     given_a_review_with_an_empty_not_checked_bullet_then_it_counts_as_no_list
     given_a_pr_that_changes_a_workflow_when_the_lane_says_it_needs_the_owner_then_the_comment_says_its_map_is_not_evidence
