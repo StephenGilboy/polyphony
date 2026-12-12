@@ -75,6 +75,8 @@ export function fakeWorld({ misbehave = null, accessShape = "redirect", producti
     if (h["cf-access-jwt-assertion"] !== undefined && m("capture-forged-widens")) return json(200, { messages: [{ receivedAt: 1, links: [`https://${STAGING}/someone-elses-link`] }] });
     const headers = m("capture-cacheable") ? {} : m("capture-sniffable") ? { "cache-control": "no-store" } : { "cache-control": "no-store", "x-content-type-options": "nosniff" };
     if (m("capture-ignores-since")) return json(200, { messages: [{ receivedAt: since - 60_000, links: [`https://${STAGING}/an-older-link`] }] }, headers);
+    // FER-0003 PR 5: what staging's Fermata mailed to the capture address arrives here.
+    for (const l of fermata.mailed()) store.push([l]);
     return json(200, { messages: store.splice(0).map((links) => ({ receivedAt: Date.now(), links })) }, headers);
   }
 

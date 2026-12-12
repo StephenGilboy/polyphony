@@ -21,7 +21,7 @@ export function honestFermata({ host, bad = null, mark = "body-or-header-secret-
   const links = new Map();
   const codes = new Map();
   const tok = (c) => c.repeat(43);
-  return async (req) => {
+  const handler = async (req) => {
     const url = new URL(req.url);
     const p = url.pathname;
     if (p === "/.well-known/oauth-authorization-server/oauth") {
@@ -112,4 +112,7 @@ export function honestFermata({ host, bad = null, mark = "body-or-header-secret-
     if (bad === "oidc-path" && p === "/.well-known/openid-configuration") return json(200, { issuer: ISSUER });
     return json(404, { error: "not_found" });
   };
+  // A capture store in front of this Fermata (the fake staging world's) takes the mailed links from here.
+  handler.mailed = () => mailbox.splice(0);
+  return handler;
 }
