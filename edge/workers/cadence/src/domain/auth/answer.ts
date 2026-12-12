@@ -1,8 +1,9 @@
 // Fermata's answer over the FERMATA binding (CAD-0003 PR 2, D-291). Pure.
 // Nothing Fermata sends is trusted until it has this shape: a Subject id
-// (43 base64url), a Grant id (the OAuth library's alphabet, bounded), a
+// (43 base64url, canonical by Counterpoint's own SubjectId rule), a Grant id (the OAuth library's alphabet, bounded), a
 // non-empty Scope string and an integer expiry. Anything else, a refusal
 // included, is not a call context.
+import { parseOwnerSubject } from "@polyphony/counterpoint";
 
 export type FermataAnswer =
   | { readonly kind: "granted"; readonly subjectId: string; readonly grantId: string; readonly scopes: string; readonly expiresAt: number }
@@ -22,7 +23,8 @@ export function readAnswer(v: unknown): FermataAnswer {
   if (v.ok === false) return Object.keys(v).length === 1 ? { kind: "refused" } : { kind: "ill-shaped" };
   if (v.ok !== true) return { kind: "ill-shaped" };
   const { subjectId, grantId, scopes, expiresAt } = v;
-  if (typeof subjectId !== "string" || !SUBJECT_ID.test(subjectId)) return { kind: "ill-shaped" };
+  // Counterpoint's SubjectId parse (it reads any SubjectId, not only the Owner's): a non-canonical last character is ill-shaped, not a held-Scope refusal.
+  if (typeof subjectId !== "string" || !SUBJECT_ID.test(subjectId) || !parseOwnerSubject(subjectId).ok) return { kind: "ill-shaped" };
   if (typeof grantId !== "string" || !GRANT_ID.test(grantId)) return { kind: "ill-shaped" };
   if (typeof scopes !== "string" || scopes.length > MAX_SCOPES_CHARS || !SCOPES.test(scopes)) return { kind: "ill-shaped" };
   if (typeof expiresAt !== "number" || !Number.isSafeInteger(expiresAt) || expiresAt <= 0) return { kind: "ill-shaped" };

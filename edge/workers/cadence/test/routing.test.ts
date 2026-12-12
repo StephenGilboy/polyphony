@@ -78,7 +78,7 @@ describe("the TokenAuthority seam: Fermata over the FERMATA binding (CAD-0003 PR
     expect(r.headers.get("www-authenticate")).toMatch(/^Bearer error="invalid_token", resource_metadata=/);
   });
 
-  it("security: a Fermata that throws, hangs past the limit or answers ill-shaped gets 503 with no challenge, never a 401 or a pass", async () => {
+  it("security: a Fermata that throws or answers ill-shaped gets 503 with no challenge, never a 401 or a pass", async () => {
     for (const token of ["fermata-throws", "fermata-ill-shaped", "fermata-extra-key"]) {
       const r = await ask(token);
       expect(r.status, token).toBe(503);
@@ -87,9 +87,35 @@ describe("the TokenAuthority seam: Fermata over the FERMATA binding (CAD-0003 PR
     }
   });
 
-  it("security: given a visitor's Grant holding a Private Scope, Cadence's own held-Scope check refuses it with 401", async () => {
-    const r = await ask("fermata-held-private");
-    expect(r.status).toBe(401);
+  it("security: given a visitor's Grant holding a Private Scope, Cadence's own held-Scope check refuses it with the one 401, byte for byte a refused token's (D-290)", async () => {
+    const held = await ask("fermata-held-private");
+    const refused = await ask("fermata-refused");
+    expect(held.status).toBe(401);
+    expect([...held.headers.entries()].filter(([k]) => k !== "date")).toEqual([...refused.headers.entries()].filter(([k]) => k !== "date"));
+    expect(await held.text()).toBe(await refused.text());
+  });
+
+  it("security: nothing is cached: given a token granted and then revoked, the second call is the one 401 and Fermata is asked both times (D-291, D-34)", async () => {
+    const count = async () => (freshEnv().FERMATA as { callCount(t: string): Promise<number> }).callCount("fermata-revoked-after-first");
+    const before = await count();
+    // One Cadence, so one authority: a cache inside it would answer the second call from the first.
+    const key = await teamKey();
+    const cadence = createCadence({ authority: authorityFor(freshEnv()), fetchCerts: async () => key.jwksJson });
+    const call = async () =>
+      cadence.fetch(
+        new Request("https://polyphony.test/mcp", {
+          method: "POST",
+          headers: { "content-type": "application/json", accept: "application/json, text/event-stream", authorization: "Bearer fermata-revoked-after-first", "cf-access-jwt-assertion": await assertion() },
+          body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+        }),
+        freshEnv({ MOTIF_ECHO: "TEST_RECORDING_ECHO" }),
+      );
+    const first = await call();
+    const second = await call();
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(401);
+    expect(second.headers.get("www-authenticate")).toMatch(/^Bearer error="invalid_token"/);
+    expect((await count()) - before).toBe(2);
   });
 
   it("security: no Access assertion gets 403 on /mcp and the metadata before Fermata is asked", async () => {

@@ -30,6 +30,8 @@ describe("readAnswer: nothing Fermata sends is trusted before it has the answer'
       { ok: false, reason: "x" },
       { ...GRANTED, subjectId: "A".repeat(42) },
       { ...GRANTED, subjectId: `${"A".repeat(42)}=` },
+      // 43 base64url characters, but not a SubjectId: its last character carries bits a 32-byte digest never has (review r1 note 2).
+      { ...GRANTED, subjectId: `${"A".repeat(42)}B` },
       { ...GRANTED, grantId: "" },
       { ...GRANTED, grantId: "g".repeat(65) },
       { ...GRANTED, grantId: "a b" },

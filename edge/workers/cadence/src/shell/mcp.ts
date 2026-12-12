@@ -218,9 +218,10 @@ export function createCadence(options: CadenceOptions): Cadence {
     const who = await options.authority.authenticate(request);
     if (!who.ok) {
       // Fermata couldn't answer: never a 401 (the token may be fine) and never a pass (D-291).
-      if (who.status === 503) return refuse(plain(503, "unavailable"));
+      if (who.status === 503) return { response: respond(plain(503, "unavailable"), undefined), answer: plain(503, "fermata_unavailable") };
+      // One 401 for every refused token (D-290): a held-Scope refusal is told apart in the log line only, never in the answer.
       const refused = refusedToken(resourceMetadata);
-      return refuse(who.reason === undefined ? refused : { ...refused, reason: who.reason });
+      return { response: respond(refused, undefined), answer: who.reason === undefined ? refused : { ...refused, reason: who.reason } };
     }
 
     const motifs = await motifsFor(env, started);

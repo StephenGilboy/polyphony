@@ -1,9 +1,10 @@
 // A stand-in for Fermata's TokenAuthority entrypoint (CAD-0003 PR 2), bound
 // to Cadence as FERMATA in every test environment. It answers by the bearer
-// token's name, the way Fermata's real answers look (edge/workers/fermata/
-// src/domain/oauth/index.ts TokenAnswer; Fermata's own suite checks that
-// Cadence's reader accepts them), and counts the calls it gets. Plain JS:
-// no imports beyond the runtime's own.
+// token's name, shaped like Fermata's TokenAnswer (edge/workers/fermata/
+// src/domain/oauth/index.ts; test/auth/fermata-contract.test.ts feeds
+// Fermata's own tokenAnswer() output to Cadence's readAnswer), and counts
+// the calls it gets, in all and per token. Plain JS: no imports beyond the
+// runtime's own.
 import { WorkerEntrypoint } from "cloudflare:workers";
 
 const SUBJECT = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
@@ -22,18 +23,23 @@ const ANSWERS = {
     throw new Error("fermata is down");
   },
   "fermata-hangs": () => new Promise(() => {}),
+  // Granted on its first call, refused after it (a Grant revoked between two calls).
+  "fermata-revoked-after-first": (n) => (n === 1 ? granted("grant-revoked", "echo:read") : { ok: false }),
 };
 
 let calls = 0;
+const perToken = new Map();
 
 export class TokenAuthority extends WorkerEntrypoint {
   async validateToken(token) {
     calls += 1;
+    const n = (perToken.get(token) ?? 0) + 1;
+    perToken.set(token, n);
     const answer = Object.hasOwn(ANSWERS, token) ? ANSWERS[token] : () => ({ ok: false });
-    return answer();
+    return answer(n);
   }
-  async callCount() {
-    return calls;
+  async callCount(token) {
+    return token === undefined ? calls : (perToken.get(token) ?? 0);
   }
 }
 
