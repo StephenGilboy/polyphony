@@ -31,7 +31,8 @@ const DEPLOY_CONFIG = {
   POLYPHONY_OWNER_DISPLAY_NAME: "Fixture Owner",
   POLYPHONY_SITE_NAME: "Fixture Site",
   POLYPHONY_OWNER_EMAIL: "owner@example.net",
-  POLYPHONY_OWNER_SUBJECT_ID: "fixture-subject",
+  // A SubjectId shape (43 base64url characters, D-207), filled into CADENCE_OWNER_SUBJECT_ID (CAD-0003 PR 2).
+  POLYPHONY_OWNER_SUBJECT_ID: `${"B".repeat(42)}E`,
   POLYPHONY_ACCESS_OWNER_IDENTITY: "owner@example.net",
   POLYPHONY_LICENCE_HOLDER: "Fixture Owner",
   POLYPHONY_CONTENT_LICENCE: "Fixture licence",
@@ -52,7 +53,7 @@ function raw(): Record<string, unknown> {
 function dryRun(env: Env, extra: string[] = []) {
   const plan = planWranglerCall(["deploy", "--env", env, "--dry-run"], processEnv, { workerDir: worker });
   if (!plan.ok) throw new Error(plan.reason);
-  const generated = deployConfigFor("cadence", env, raw(), plan.hosts, { access: plan.access });
+  const generated = deployConfigFor("cadence", env, raw(), plan.hosts, { access: plan.access, ownerSubjectId: plan.ownerSubjectId });
   if (!generated.ok) throw new Error(generated.reason);
   writeFileSync(plan.configPath, JSON.stringify(generated.value), { flag: "wx", mode: 0o600 });
   try {
@@ -98,19 +99,22 @@ describe.each(["staging", "production"] as const)("the guard's %s deploy, as a w
     expect(reportedBindings(r.out)).toEqual(checkedBindings(level));
     expect(reportedBindings(r.out)).toContain("MOTIF_ECHO");
     expect(r.out).toContain(`polyphony-motif-echo-${env}#EchoMotif`);
+    expect(reportedBindings(r.out)).toContain("FERMATA");
+    expect(r.out).toContain(`polyphony-fermata-${env}#TokenAuthority`);
   });
 
-  it("fills the issuer with the environment's MCP URL, the authorization server with its Fermata issuer, and staging's Access facts from the deploy, with no placeholder left", () => {
+  it("fills the issuer with the environment's MCP URL, the authorization server with its Fermata issuer, the Owner's SubjectId, and staging's Access facts from the deploy, with no placeholder left", () => {
     const vars = r.config.env[env].vars as Record<string, string>;
     const url = mcpResourceUrl(env, hosts.ok ? hosts.value : undefined);
     expect(url.ok && vars.CADENCE_ISSUER).toBe(url.ok ? url.value : "");
     const as = oauthIssuerUrl(env, hosts.ok ? hosts.value : undefined);
     expect(as.ok && vars.CADENCE_AUTHORIZATION_SERVER).toBe(as.ok ? as.value : "");
+    expect(vars.CADENCE_OWNER_SUBJECT_ID).toBe(DEPLOY_CONFIG.POLYPHONY_OWNER_SUBJECT_ID);
     if (env === "staging") {
       expect(vars.ACCESS_TEAM_DOMAIN).toBe(ACCESS.POLYPHONY_ACCESS_TEAM_DOMAIN);
       expect(vars.ACCESS_AUD).toBe(ACCESS.POLYPHONY_ACCESS_AUD);
     } else {
-      expect(Object.keys(vars).sort()).toEqual(["CADENCE_AUTHORIZATION_SERVER", "CADENCE_ISSUER", "POLYPHONY_ENVIRONMENT"]);
+      expect(Object.keys(vars).sort()).toEqual(["CADENCE_AUTHORIZATION_SERVER", "CADENCE_ISSUER", "CADENCE_OWNER_SUBJECT_ID", "POLYPHONY_ENVIRONMENT"]);
     }
     expect(JSON.stringify(r.config)).not.toContain("{{");
   });
@@ -129,7 +133,7 @@ describe("security: staging without its Access facts", () => {
     const plan = planWranglerCall(["deploy", "--env", "staging", "--dry-run"], DEPLOY_CONFIG, { workerDir: worker });
     expect(plan.ok).toBe(true);
     if (!plan.ok) return;
-    const generated = deployConfigFor("cadence", "staging", raw(), plan.hosts, { access: plan.access });
+    const generated = deployConfigFor("cadence", "staging", raw(), plan.hosts, { access: plan.access, ownerSubjectId: plan.ownerSubjectId });
     expect(generated).toEqual({ ok: false, reason: expect.stringMatching(/POLYPHONY_ACCESS_TEAM_DOMAIN and POLYPHONY_ACCESS_AUD/) });
   });
 });

@@ -38,10 +38,10 @@ describe("the testkit's TokenAuthority", () => {
   it("maps a marked bearer token to its grant and refuses anything else with 401", async () => {
     const authority = testAuthority({ reader: { scopes: "echo:read" } });
     const req = (auth?: string) => new Request("https://polyphony.test/mcp", { headers: auth ? { authorization: auth } : {} });
-    const ok = await authority.authenticate(req(`Bearer ${testToken("reader")}`), { access: null });
+    const ok = await authority.authenticate(req(`Bearer ${testToken("reader")}`));
     assert.deepEqual(ok, { ok: true, subject: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", grant: "grant-reader", scopes: "echo:read" });
     for (const auth of [undefined, "Bearer reader", `Bearer ${testToken("nobody")}`, `Basic ${testToken("reader")}`]) {
-      assert.deepEqual(await authority.authenticate(req(auth), { access: null }), { ok: false, status: 401 });
+      assert.deepEqual(await authority.authenticate(req(auth)), { ok: false, status: 401 });
     }
     assert.equal(authority.calls.length, 5);
   });

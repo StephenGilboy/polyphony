@@ -1,25 +1,30 @@
 // The TokenAuthority seam (CAD-0002): the only source of a request's
-// Subject, Grant and Scopes. Fermata implements it (FER-0004); on staging,
-// CAD-0010's Access authority does, by replacing access_authority/index.ts
-// and nothing else. Production has none until then, so Cadence refuses
-// every request there (and the deploy never sends it there, D-18).
-import type { AccessIdentity } from "@polyphony/counterpoint";
-import { accessAuthority } from "./access_authority/index.ts";
+// Subject, Grant and Scopes. In staging and production it is Fermata, over
+// the FERMATA service binding (CAD-0003 PR 2, D-291); tests and the dev
+// entry inject the testkit's. D-140's Access authority is retired: the
+// Access gate in front of staging stays, and never stands in for a token.
+import { parseOwnerSubject } from "@polyphony/counterpoint";
+import { fermataAuthority, isFermataBinding } from "./auth/fermata.ts";
 
-/** A token's call context, or a refusal. */
-export type Authenticated = { ok: true; subject: string; grant: string; scopes: string } | { ok: false; status: 401 };
+/** A token's call context, or a refusal: 401 for a token that isn't a live Grant's, 503 when Fermata can't be asked. */
+export type Authenticated =
+  | { ok: true; subject: string; grant: string; scopes: string }
+  | { ok: false; status: 401; reason?: "held_scope" }
+  | { ok: false; status: 503 };
 
 export interface TokenAuthority {
-  /**
-   * Resolves the request's bearer token to who it acts for, its Grant and
-   * its Scopes (the OAuth scope string), or refuses. `access` is who
-   * Cloudflare Access admitted, set only by Cadence's own verified Access
-   * gate on staging (never read from a header by the authority).
-   */
-  authenticate(request: Request, context: { readonly access: AccessIdentity | null }): Promise<Authenticated>;
+  /** Resolves the request's bearer token to who it acts for, its Grant and its Scopes (the OAuth scope string), or refuses. */
+  authenticate(request: Request): Promise<Authenticated>;
 }
 
-/** The authority for an environment: staging's Access authority, and none anywhere else (tests and the dev entry inject one). */
-export function authorityFor(environment: unknown): TokenAuthority | undefined {
-  return environment === "staging" ? accessAuthority() : undefined;
+/** The authority for an env: Fermata in staging and production, when its binding and the Owner's SubjectId are there; none otherwise (503). */
+export function authorityFor(env: Readonly<Record<string, unknown>>): TokenAuthority | undefined {
+  const environment = env.POLYPHONY_ENVIRONMENT;
+  if (environment !== "staging" && environment !== "production") return undefined;
+  const binding = env.FERMATA;
+  const owner = env.CADENCE_OWNER_SUBJECT_ID;
+  if (!isFermataBinding(binding) || typeof owner !== "string") return undefined;
+  const parsed = parseOwnerSubject(owner);
+  if (!parsed.ok) return undefined;
+  return fermataAuthority(binding, parsed.value);
 }
