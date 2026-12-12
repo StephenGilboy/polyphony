@@ -68,7 +68,7 @@ while IFS= read -r line; do
     case "$line" in
         *"print: "*) echo "${line#*print: }" ;;
         *spawn*) sleep 37.31 & ;;
-        *sleep*) sleep 30 ;;
+        *sleep*) sleep 30.17 ;;
         *"expect: "*) grep -qF -- "${line#*expect: }" "$code" 2>/dev/null || exit 1 ;;
     esac
 done <"$test_file"
@@ -281,6 +281,7 @@ security_given_a_pr_whose_code_will_run_when_planned_then_the_forgeable_line_is_
     node_at="$(at 'actions/setup-node')"
     npm_at="$(at 'npm ci')"
     fetch_at="$(at 'check.sh --only pins')"
+    [[ -n "$plan_at" && -n "$node_at" && -n "$npm_at" && -n "$fetch_at" ]] || fail "a step is missing: plan '$plan_at', setup-node '$node_at', npm ci '$npm_at', fetch '$fetch_at'"
     ((plan_at < node_at && plan_at < npm_at && plan_at < fetch_at)) || fail "plan at $plan_at, setup-node $node_at, npm ci $npm_at, fetch $fetch_at"
 }
 
@@ -353,7 +354,7 @@ given_tests_the_proof_cannot_run_alone_when_planned_then_each_is_listed_as_not_p
     given "an inline Rust test, a shell suite and a package whose tests don't run with plain vitest"
     prove
     then_ "nothing is runnable, no toolchain is needed, and each is listed with its reason"
-    expect_out '^run=false$' 'Nothing to prove: 3 changed test files not proved' 'inline Rust tests' 'shell suite' 'plain vitest run'
+    expect_out '^run=false$' 'Nothing to prove: 3 changed tests not proved' 'inline Rust tests' 'shell suite' 'plain vitest run'
     world
     fakes
     put Cargo.lock 'changed'
@@ -376,7 +377,7 @@ given_a_test_that_runs_past_the_budget_when_proved_then_it_is_not_proved_out_of_
     then_ "it is not proved: out of time, and the run stops near the budget"
     expect_out '\| not proved \| crates/demo/tests/slow\.rs \| out of time \|'
     ((SECONDS - start < 20)) || fail "the run took $((SECONDS - start))s"
-    if pgrep -f 'sleep 30$' >/dev/null || pgrep -f 'sleep 37.31' >/dev/null; then
+    if pgrep -f 'sleep 30.17' >/dev/null || pgrep -f 'sleep 37.31' >/dev/null; then
         pkill -f 'sleep 37.31' || true
         fail "the timed-out test's process group is still running"
     fi
@@ -391,7 +392,7 @@ given_a_change_to_only_an_inline_rust_tests_body_when_planned_then_it_is_listed_
     given "a PR that changes only an inline test's assertion"
     prove
     then_ "the file is listed as not proved, not left out"
-    expect_out '^run=false$' 'Nothing to prove: 1 changed test file not proved' 'inline Rust tests'
+    expect_out '^run=false$' 'Nothing to prove: 1 changed test not proved' 'inline Rust tests'
     put crates/demo/src/lib.rs $'pub fn one() -> u8 { 2 }\n\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn one_is_one() {\n        assert!(super::one() > 0);\n    }\n}'
     BASE="$HEAD"
     HEAD="$(commit head-2)"

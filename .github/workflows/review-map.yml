@@ -3,7 +3,9 @@
 # BASE commit's copy of development/scripts/review-map.py, its package and
 # development/review/risk-paths.toml, so a pull request can't change the
 # rules it is judged by; the head is read only through git. Output is this
-# job's summary and annotations on the diff. Read-only token, no secret, no
+# job's summary and annotations on the diff, with the last code review's
+# Not checked list from the PR notes beside it (D-324), read with the base
+# commit's merge_rules.py. Read-only token, no secret, no
 # pull request comment (D-321, D-126). A new skip, ignore or only marker in
 # a test file fails it (D-322). GitHub runs a pull_request workflow from the
 # pull request's own copy, so a map on a PR that changes a workflow is not
@@ -50,6 +52,11 @@ jobs:
             git show "$BASE_SHA:$f" >"$tool/lib/review_map/${f#development/scripts/lib/review_map/}"
           done
           git show "$BASE_SHA:development/review/risk-paths.toml" >"$tool/risk-paths.toml"
+          # The Not checked parser (PR 1's), so the reviewer's list sits beside
+          # the map; an older base without it makes the map say so.
+          if git cat-file -e "$BASE_SHA:development/scripts/lib/merge_rules.py" 2>/dev/null; then
+            git show "$BASE_SHA:development/scripts/lib/merge_rules.py" >"$tool/lib/merge_rules.py"
+          fi
           python3 -I "$tool/review-map.py" --repo "$PWD" --base "$BASE_SHA" --head "$HEAD_SHA" \
             --rules "$tool/risk-paths.toml" --summary "$GITHUB_STEP_SUMMARY"
 
@@ -58,10 +65,10 @@ jobs:
   # then on the head. The only job that runs the PR's code: read-only token,
   # no secret, no network once the fetch is done, a cleaned environment, the
   # tests' output kept out of the log, and the summary written in a later
-  # step. Head code could still forge it, so the summary says so, the job
-  # never fails, and the merge lane ignores it by name (D-322). It plans
-  # with the BASE commit's copy and stops before any install when nothing
-  # can run.
+  # step. Head code could still forge it, so the summary says so, no test
+  # outcome fails the job, and the merge lane ignores it by name (D-322).
+  # It plans with the BASE commit's copy and stops before any install when
+  # nothing can run.
   review-proof:
     name: review-proof
     needs: review-map

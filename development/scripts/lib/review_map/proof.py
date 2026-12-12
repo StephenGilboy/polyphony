@@ -47,7 +47,7 @@ def deps_changed(paths: list[str]) -> bool:
 def select(changed: list[tuple[str, str]], packages: dict[str, dict], inline: set[str]) -> list[Item]:
     """Each changed test file (status, path) and how to run it alone.
     `packages` maps an edge package dir to its head package.json; `inline`
-    names Rust source files that gained a test. A dependency change makes
+    names Rust source files whose inline tests changed. A dependency change makes
     every test not proved: the before tree would build against other
     dependencies, and a build failure would read as proof."""
     deps = deps_changed([p for _, p in changed])
@@ -141,7 +141,7 @@ NO_WASM_BEFORE = "the WASM build failed on the before tree"
 NO_WASM_NOW = "the WASM build failed on the head"
 RUN_REASONS = (OUT_OF_TIME, NO_WASM_BEFORE, NO_WASM_NOW)
 
-FORGEABLE = "**Made in the job that ran this PR's code, so the PR could forge it.** The review map is the evidence the PR can't touch (D-323). This check never fails, and the merge lane doesn't wait for it (D-322).\n"
+FORGEABLE = "**Made in the job that ran this PR's code, so the PR could forge it.** The review map is the evidence the PR can't touch (D-323). No test outcome fails this check, and the merge lane doesn't wait for it (D-322).\n"
 
 
 def summary(items: list[Item], results: dict[str, tuple[str, str]]) -> str:
@@ -163,4 +163,4 @@ def nothing_to_prove(items: list[Item]) -> str:
     if not items:
         return "## Before-and-after proof\n\nNothing to prove: the PR changes no test the proof knows of (a Rust or Vitest test file, a shell suite, an inline Rust test).\n"
     reasons = sorted({i.reason for i in items})
-    return f"## Before-and-after proof\n\nNothing to prove: {len(items)} changed test file{'s' * (len(items) > 1)} not proved ({escape_md('; '.join(reasons))}).\n"
+    return f"## Before-and-after proof\n\nNothing to prove: {len(items)} changed test{'s' * (len(items) > 1)} not proved ({escape_md('; '.join(reasons))}).\n"

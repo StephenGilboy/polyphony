@@ -12,6 +12,7 @@
   "dependencies": {
     "@cloudflare/workers-oauth-provider": "1.4.2",
     "@polyphony/counterpoint": "workspace:*",
+    "@polyphony/logging": "workspace:*",
     "@polyphony/site-shell": "workspace:*"
   },
   "devDependencies": {

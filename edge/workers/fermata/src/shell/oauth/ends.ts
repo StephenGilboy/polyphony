@@ -6,19 +6,19 @@
 import { makeAuditEntry } from "../../domain/audit/audit.ts";
 import { type Proof, endEntry } from "../../domain/oauth/index.ts";
 import { type D1Database, appendAudit, grantEnded, grantedEntry } from "../storage/index.ts";
-import { logFermata } from "./log.ts";
+import { type FermataLog, logFermata } from "./log.ts";
 
 /** Writes the end entry `proof` allows for `grantId`; answers whether one was written (or was already there). */
-export async function writeEnd(db: D1Database, grantId: string, proof: Proof): Promise<boolean> {
+export async function writeEnd(log: FermataLog, db: D1Database, grantId: string, proof: Proof): Promise<boolean> {
   const granted = await grantedEntry(db, grantId);
   if (!granted.ok) {
-    logFermata("end_entry_read_failed");
+    logFermata(log, "end_entry_read_failed");
     return false;
   }
   if (granted.value === null) return false;
   const ended = await grantEnded(db, grantId);
   if (!ended.ok) {
-    logFermata("end_entry_read_failed");
+    logFermata(log, "end_entry_read_failed");
     return false;
   }
   const event = endEntry(proof, { granted: true, ended: ended.value });
@@ -33,6 +33,6 @@ export async function writeEnd(db: D1Database, grantId: string, proof: Proof): P
   });
   if (!entry.ok) return false;
   const r = await appendAudit(db, entry.value);
-  if (!r.ok && r.error.code !== "already_recorded") logFermata("end_entry_failed");
+  if (!r.ok && r.error.code !== "already_recorded") logFermata(log, "end_entry_failed");
   return r.ok || r.error.code === "already_recorded";
 }
