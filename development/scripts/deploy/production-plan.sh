@@ -2,8 +2,9 @@
 # The deploy workflow's production-plan job (INFRA-0004, D-171): plans shared
 # and production with read-only credentials and no lock, writes the summary
 # (addresses and actions, never values) to the run's summary, and the digest
-# to the job's outputs, for Stephen to approve. Also fails unless drift.yml is
-# enabled (D-172). GitHub Actions only.
+# to the job's outputs, for Stephen to approve. The digest is in its job-output
+# form (g..v, FU-630), which no numeric or hex secret can mask. Also fails
+# unless drift.yml is enabled (D-172). GitHub Actions only.
 set -euo pipefail
 # shellcheck source=development/scripts/deploy/lib/common.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
@@ -21,7 +22,7 @@ for root in shared production; do
     ((rc == 0 || rc == 2)) || { echo "production-plan: the $root plan failed" >&2; exit 1; }
 done
 digest="$(deploy_root production-plan production node "$DEPLOY_LIB/cli.mjs" digest "$w/production.json" "$w/shared.json")"
-[[ "$digest" =~ ^[0-9a-f]{64}$ ]] || { echo "production-plan: no digest" >&2; exit 1; }
+[[ "$digest" =~ ^[g-v]{64}$ ]] || { echo "production-plan: no digest" >&2; exit 1; }
 {
     echo "## Production plan for ${GITHUB_SHA:0:12}"
     echo
