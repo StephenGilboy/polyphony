@@ -1319,3 +1319,8 @@ Under the verdict line, `#### Not checked` lists what the reviewer could not ver
 - **How.** A Workers Rate Limiting binding, numbers in deploy config (D-06). Over the limit is 429 with a fixed `Retry-After: 60` (the binding's longest period), naming no Grant, number or Motif. A binding that is missing, throws or answers oddly refuses the call with 503: never a pass.
 - **Last used.** After the answer, Cadence reports the Grant's use through the TokenAuthority, at most once a minute per Grant per isolate to save calls; Fermata's write changes the row only when the stored time is at least D-09's minute old, so the minute holds across isolates and a late report never moves the time back. A report that fails is logged and never changes the answer.
 *Why:* the limit must key on what Fermata vouched for and fail closed; last-used is bookkeeping that must never slow or break a call (the story's intent).
+
+### D-329 The privacy notice and the retention job read one table; the page lists what the deploy deploys [PROPOSED 2026-12-12; written by OVT-0009; applies D-143, D-39, D-104, D-280]
+- D-39's retention periods live once, as data, in Counterpoint's `retention.rs`, exported as committed JSON with a drift test. Overture's `/privacy` reads the JSON; FER-0010's daily job reads the same table (FU-645).
+- The components `/privacy` lists in an environment are the ones that environment's deploy deploys, without never-production Workers (D-280), filled in by the deploy. A listed component without data facts refuses the config, so the page never says less than is collected.
+*Why:* D-143 asks that the page can't disagree with the code; one table and the deploy's own list are the two places that disagreement would come from.
