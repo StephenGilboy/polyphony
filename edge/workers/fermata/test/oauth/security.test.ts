@@ -422,7 +422,7 @@ describe("security: forged credentials and end entries", () => {
     const forged = `${sid}:${gid}:${"F".repeat(32)}`;
     const { result, lines } = await captured(() => f.client.exchange(other, forged, verifier));
     expect(result.status).toBe(400);
-    const reasons = lines.map((l) => (JSON.parse(l) as { reason?: string }).reason).filter((r) => r !== undefined);
+    const reasons = lines.map((l) => JSON.parse(l) as { outcome?: string; reason?: string }).filter((l) => l.outcome === "oauth_error").map((l) => l.reason?.split(":")[1]);
     expect(reasons).toEqual(["code_mismatch"]);
     expect(await auditFor(gid ?? "")).toEqual([]);
     expect((await f.kv.list({ prefix: "grant:" })).keys).toHaveLength(1);
@@ -442,7 +442,7 @@ describe("security: forged credentials and end entries", () => {
     const { verifier } = await pkce();
     const { result, lines } = await captured(() => f.client.exchange(other, `${sid}:${gid}:${"F".repeat(32)}`, verifier));
     expect(result.status).toBe(400);
-    expect(lines.map((l) => (JSON.parse(l) as { reason?: string }).reason).filter((r) => r !== undefined)).toEqual(["code_mismatch"]);
+    expect(lines.map((l) => JSON.parse(l) as { outcome?: string; reason?: string }).filter((l) => l.outcome === "oauth_error").map((l) => l.reason?.split(":")[1])).toEqual(["code_mismatch"]);
     expect((await auditFor(gid ?? "")).map((e) => e["event"])).toEqual(["granted"]);
     expect((await f.authority().validateToken(tokens.access_token)).ok).toBe(true);
     expect((await f.client.refresh(clientId, tokens.refresh_token ?? "")).status).toBe(200);
