@@ -64,7 +64,7 @@ describe("Wrangler's own reading of wrangler.jsonc", () => {
     ["staging", `polyphony-${COMPONENT}-staging`],
     ["production", `polyphony-${COMPONENT}-production`],
     [undefined, `polyphony-${COMPONENT}-local`],
-  ] as const)("gives %s the name %s, workers_dev and preview_urls false, the route table's rows only outside local, and no binding but its environment, its own D1 and its sign-in limit", (env, name) => {
+  ] as const)("gives %s the name %s, workers_dev and preview_urls false, the route table's rows only outside local, and no binding but its environment, its own D1, its sign-in limit and its mail", (env, name) => {
     const config = unstable_readConfig({ config: join(worker, "wrangler.jsonc"), ...(env === undefined ? {} : { env }) }, { hideWarnings: true });
     expect(config.name).toBe(name);
     expect(config.workers_dev).toBe(false);
@@ -84,6 +84,9 @@ describe("Wrangler's own reading of wrangler.jsonc", () => {
             FERMATA_SIGN_IN_LIMITS: "{{fermata-sign-in-limits}}",
             // Staging's Turnstile is Cloudflare's public test pair (FER-0003 PR 3c, D-267); production's comes with its widget (FU-497).
             ...(env === "staging" ? { TURNSTILE_SITEKEY: TEST_SITEKEY, TURNSTILE_SECRET: TEST_SECRET } : {}),
+            // The Sign-in mail's sender in every deployed env, and staging's capture address, filled by the deploy (FER-0003 PR 4b, D-269).
+            SIGN_IN_SENDER: "{{sign-in-sender}}",
+            ...(env === "staging" ? { MAIL_CAPTURE_ADDRESS: "{{mail-capture-address}}" } : {}),
           },
     );
     // The per-network sign-in limit (FER-0003 PR 3b, D-268): its own namespace per environment; deployed envs carry the marker the deploy fills.
@@ -100,6 +103,8 @@ describe("Wrangler's own reading of wrangler.jsonc", () => {
     expect(config.d1_databases.map((d) => [d.binding, d.database_name, d.database_id])).toEqual([
       ["DB", `polyphony-${COMPONENT}-${env ?? "local"}`, env === undefined ? "00000000-0000-4000-8000-00000fe40002" : `{{fermata-d1-id-${env}}}`],
     ]);
+    // The Sign-in mail's binding sends from one address: a .test one locally, the deploy's derived sender elsewhere.
+    expect(config.send_email).toEqual([{ name: "SIGN_IN_MAIL", allowed_sender_addresses: [env === undefined ? "sign-in@fermata.test" : "{{sign-in-sender}}"] }]);
     expect(config.r2_buckets).toEqual([]);
     expect(config.services).toEqual([]);
     expect(config.durable_objects.bindings).toEqual([]);

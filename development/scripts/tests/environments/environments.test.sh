@@ -466,7 +466,17 @@ given_a_malformed_or_unconventional_config_when_the_gate_runs_then_it_fails() {
     then_ "it is refused by value, so the production deploy's pre-flight stops it"
     expect_finding "$t" turnstile-test-key "env.production.vars.TURNSTILE_SECRET"
 
-    for key in ai send_email unsafe tail_consumers; do
+    given "a send_email binding on staging with a written sender (FER-0003 PR 4b, D-269)"
+    t="$(tree)"
+    jmut "$t/edge/workers/cadence/wrangler.jsonc" '
+        const b = (a) => [{ name: "MAIL", allowed_sender_addresses: [a] }];
+        c.send_email = b("mail@cadence.test");
+        c.env.production.send_email = b("{{sign-in-sender}}");
+        c.env.staging.send_email = b("someone@staging.example.com");'
+    then_ "the sender must be the placeholder the deploy fills"
+    expect_finding "$t" send-email-sender "env.staging.send_email[0].allowed_sender_addresses[0]"
+
+    for key in ai unsafe tail_consumers; do
         given "a $key key outside the conventions' allowlist"
         t="$(tree)"
         jmut "$t/edge/workers/cadence/wrangler.jsonc" "c.env.staging.$key = []"

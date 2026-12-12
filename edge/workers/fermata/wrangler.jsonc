@@ -38,6 +38,14 @@
 // widget, sitekey and secret come from OpenTofu with production's Fermata
 // (FU-497); the environments check refuses a test key in any production
 // var (turnstile-test-key), and Fermata refuses one at startup there.
+//
+// The Sign-in mail (FER-0003 PR 4b, D-269): the send_email binding
+// SIGN_IN_MAIL sends from one address only, SIGN_IN_SENDER (sign-in@ on the
+// environment's host, filled by the deploy); staging's allowlist is its
+// capture address (MAIL_CAPTURE_ADDRESS, from staging's state) and the
+// Owner's (the OWNER_EMAIL secret). Local's sender is on a .test domain.
+// Production's sender works once production's domain is onboarded to Email
+// Sending with production's Fermata (FU-135, FU-476).
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "polyphony-fermata-local",
@@ -57,6 +65,7 @@
     }
   ],
   "ratelimits": [{ "name": "SIGN_IN_IP_LIMIT", "namespace_id": "7031000", "simple": { "limit": 1000, "period": 60 } }],
+  "send_email": [{ "name": "SIGN_IN_MAIL", "allowed_sender_addresses": ["sign-in@fermata.test"] }],
   "env": {
     "staging": {
       "name": "polyphony-fermata-staging",
@@ -77,8 +86,11 @@
         "FERMATA_LIFETIMES": "{{fermata-lifetimes}}",
         "FERMATA_SIGN_IN_LIMITS": "{{fermata-sign-in-limits}}",
         "TURNSTILE_SITEKEY": "1x00000000000000000000AA",
-        "TURNSTILE_SECRET": "1x0000000000000000000000000000000AA"
+        "TURNSTILE_SECRET": "1x0000000000000000000000000000000AA",
+        "SIGN_IN_SENDER": "{{sign-in-sender}}",
+        "MAIL_CAPTURE_ADDRESS": "{{mail-capture-address}}"
       },
+      "send_email": [{ "name": "SIGN_IN_MAIL", "allowed_sender_addresses": ["{{sign-in-sender}}"] }],
       "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "{{fermata-kv-id-staging}}" }],
       "ratelimits": [{ "name": "SIGN_IN_IP_LIMIT", "namespace_id": "7031002", "simple": { "limit": 1, "period": 60 } }],
       "d1_databases": [
@@ -107,8 +119,10 @@
         "FERMATA_RESOURCE": "{{mcp-url}}",
         "OWNER_SUBJECT_ID": "{{owner-subject-id}}",
         "FERMATA_LIFETIMES": "{{fermata-lifetimes}}",
-        "FERMATA_SIGN_IN_LIMITS": "{{fermata-sign-in-limits}}"
+        "FERMATA_SIGN_IN_LIMITS": "{{fermata-sign-in-limits}}",
+        "SIGN_IN_SENDER": "{{sign-in-sender}}"
       },
+      "send_email": [{ "name": "SIGN_IN_MAIL", "allowed_sender_addresses": ["{{sign-in-sender}}"] }],
       "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "{{fermata-kv-id-production}}" }],
       "ratelimits": [{ "name": "SIGN_IN_IP_LIMIT", "namespace_id": "7031001", "simple": { "limit": 1, "period": 60 } }],
       "d1_databases": [
