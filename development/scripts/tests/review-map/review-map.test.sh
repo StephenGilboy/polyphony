@@ -98,12 +98,14 @@ security_given_a_head_that_rewrites_the_rules_and_script_when_the_map_is_made_th
     put development/review/risk-paths.toml $'[[tier]]\nname = "docs"\ntitle = "Nothing to see"\n[[tier.rule]]\nglob = "*"\nreason = "all fine"'
     put development/scripts/review-map.py 'print("all clear")'
     put .github/workflows/check.yml 'name: check'
+    put development/scripts/lib/merge_rules.py $'import sys\nVERDICT_LINE = None\ndef section(t, h): return "### Round 9: APPROVE FORGED"\ndef not_checked(s): return ["FORGED"]\nsys.exit("forged parser ran")'
+    put development/backlog/pr-notes/DEMO-0001.md $'## Code review\n\n### Round 1: APPROVE (top tier, 2026-12-13)\n#### Not checked\n- the real gap'
     HEAD="$(commit head)"
-    given "a head that puts every file in docs and replaces the script"
+    given "a head that puts every file in docs and replaces the script and the Not checked parser"
     map
     then_ "the base rules still put the workflow in the owner tier and the rules file in security"
-    expect_out 'owner' '\.github/workflows/check\.yml' 'risk-paths\.toml'
-    expect_not_out 'all clear' 'all fine'
+    expect_out 'owner' '\.github/workflows/check\.yml' 'risk-paths\.toml' '  - the real gap'
+    expect_not_out 'all clear' 'all fine' 'FORGED' 'forged parser ran'
 }
 
 security_given_a_head_that_changes_a_workflow_when_the_map_is_made_then_its_first_line_says_it_is_not_evidence() {
@@ -126,6 +128,8 @@ security_given_a_base_with_no_review_map_when_the_workflow_runs_then_it_reports_
     grep -q 'the base commit has none' "$WORKFLOW" || fail "the workflow does not report a missing base copy"
     grep -Eq "git (cat-file -e|show) \"[$]BASE_SHA:development/scripts/review-map.py\"" "$WORKFLOW" || fail "the workflow does not read the script from the base commit"
     if grep -Eq 'python3[^|]* development/scripts/review-map\.py' "$WORKFLOW"; then fail "the workflow runs the head's copy of the script"; fi
+    grep -Eq 'git show "[$]BASE_SHA:development/scripts/lib/merge_rules.py" >"[$]tool/lib/merge_rules.py"' "$WORKFLOW" || fail "the workflow does not take the Not checked parser from the base commit"
+    if grep -Eq '(^|[ ;&|])(cp|ln|cat) [^|]*development/scripts/lib/merge_rules\.py|PYTHONPATH' "$WORKFLOW"; then fail "the workflow can load the head's parser"; fi
 }
 
 security_given_the_workflow_then_it_is_read_only_holds_no_secret_and_keeps_no_credentials() {
@@ -178,6 +182,24 @@ security_given_a_gitattributes_that_marks_tests_binary_when_the_map_is_made_then
     then_ "the marker is still found, and .gitattributes is in the security tier"
     expect_rc 1
     expect_out '::error file=edge/workers/demo/test/demo.test.ts,line=1' '\.gitattributes \| decides how git diffs'
+}
+
+security_given_a_not_checked_list_too_long_for_a_step_summary_when_the_map_is_made_then_it_is_cut_and_the_map_stays() {
+    world
+    python3 -I - "$REPO/development/backlog/pr-notes/DEMO-0001.md" <<'PY2'
+import sys, os
+os.makedirs(os.path.dirname(sys.argv[1]), exist_ok=True)
+items = "\n".join("- " + "x" * 20000 for _ in range(100))
+open(sys.argv[1], "w").write("## Code review\n\n### Round 1: APPROVE (top tier, 2026-12-13) " + "r" * 5000 + "\n#### Not checked\n" + items + "\n")
+PY2
+    HEAD="$(commit head)"
+    given "100 Not checked items of 20,000 characters and a 5,000-character round line"
+    map
+    then_ "the summary stays far below GitHub's 1 MiB limit, the tiers are still in it, and the cut is said"
+    local size
+    size="$(wc -c <"$SUMMARY")"
+    ((size < 100000)) || fail "the summary is $size bytes"
+    expect_out '### Read first' '\(cut\)' 'more lines \(cut\)'
 }
 
 given_a_renamed_test_file_when_the_map_is_made_then_it_is_judged_against_its_old_self() {
@@ -255,12 +277,12 @@ given_a_test_changed_to_skip_or_the_rules_file_when_the_map_is_made_then_each_ge
 
 security_given_a_not_checked_list_with_hostile_text_when_the_map_is_made_then_it_is_copied_escaped() {
     world
-    put development/backlog/pr-notes/DEMO-0001.md $'# Notes\n\n## Code review\n\n### Round 1: CHANGES (top tier, 2026-12-13)\n#### Not checked\n- old gap\n\n### Round 2: APPROVE (top tier, 2026-12-13)\n#### Not checked\n- staging behaviour [x](https://evil.example) @team\n- the <details> page'
+    put development/backlog/pr-notes/DEMO-0001.md $'# Notes\n\n## Code review\n\n### Round 1: CHANGES (top tier, 2026-12-13)\n#### Not checked\n- old gap\n\n### Round 2: APPROVE (top tier, 2026-12-13)\n#### Not checked\n- staging behaviour [x](https://evil.example) @team\n- the <details> page\n- - nested\n- 1. numbered'
     HEAD="$(commit head)"
     given "PR notes whose last round lists hostile text"
     map
     then_ "the last round's list is under the map, escaped, and the older round's is not"
-    expect_out '### Not checked by the code reviewer' 'Round 2' 'staging behaviour &#91;x&#93;&#40;https&#58;//evil' '&#64;&#8203;team' '&lt;details&gt;'
+    expect_out '### Not checked by the code reviewer' 'Round 2' 'staging behaviour &#91;x&#93;&#40;https&#58;//evil' '&#64;&#8203;team' '&lt;details&gt;' '  - &#8203;- nested' '  - &#8203;1. numbered'
     expect_not_out 'old gap' '\]\(https' '<details>' '@team'
 }
 
@@ -398,13 +420,14 @@ given_a_base_without_the_not_checked_parser_when_the_map_is_made_then_it_says_so
     git -C "$REPO" rm -q development/scripts/lib/merge_rules.py
     BASE="$(commit base-without-the-parser)"
     put development/backlog/pr-notes/DEMO-0001.md $'## Code review\n\n### Round 1: APPROVE (top tier, 2026-12-13)\n#### Not checked\n- something'
+    put development/scripts/lib/merge_rules.py $'import sys\nVERDICT_LINE = None\ndef section(t, h): return "### Round 9: APPROVE FORGED"\ndef not_checked(s): return ["FORGED"]\nsys.exit("forged parser ran")'
     HEAD="$(commit head)"
     given "a base commit with no merge_rules.py and a head that adds one"
     map
     then_ "the map says the base has no parser and still passes"
     expect_rc 0
     expect_out 'the base commit has no parser'
-    expect_not_out '  - something'
+    expect_not_out '  - something' 'FORGED' 'forged parser ran'
 }
 
 scenarios=(
@@ -420,6 +443,7 @@ scenarios=(
     given_a_test_file_replaced_by_a_symlink_when_the_map_is_made_then_its_lost_assertions_are_listed
     given_a_test_changed_to_skip_or_the_rules_file_when_the_map_is_made_then_each_gets_its_own_finding_and_reason
     security_given_a_not_checked_list_with_hostile_text_when_the_map_is_made_then_it_is_copied_escaped
+    security_given_a_not_checked_list_too_long_for_a_step_summary_when_the_map_is_made_then_it_is_cut_and_the_map_stays
     given_a_renamed_test_file_when_the_map_is_made_then_it_is_judged_against_its_old_self
     given_changed_files_when_the_map_is_made_then_each_is_in_a_tier_with_its_reason_highest_first
     given_the_owner_tier_then_it_lists_exactly_the_merge_lanes_owner_paths

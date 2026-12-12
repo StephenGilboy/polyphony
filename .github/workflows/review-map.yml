@@ -65,10 +65,10 @@ jobs:
   # then on the head. The only job that runs the PR's code: read-only token,
   # no secret, no network once the fetch is done, a cleaned environment, the
   # tests' output kept out of the log, and the summary written in a later
-  # step. Head code could still forge it, so the summary says so, the job
-  # never fails, and the merge lane ignores it by name (D-322). It plans
-  # with the BASE commit's copy and stops before any install when nothing
-  # can run.
+  # step. Head code could still forge it, so the summary says so, no test
+  # outcome fails the job, and the merge lane ignores it by name (D-322).
+  # It plans with the BASE commit's copy and stops before any install when
+  # nothing can run.
   review-proof:
     name: review-proof
     needs: review-map

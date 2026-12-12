@@ -71,6 +71,8 @@ def gaps(repo: str, head: str, files: list[rm.FileDiff]) -> list[rm.Gaps] | None
     for f in files:
         if f.status == "D" or not f.path.startswith(NOTES) or not f.path.endswith(".md"):
             continue
+        if not git(repo, "ls-tree", head, "--", f.path).startswith("100"):
+            continue  # a symlink, submodule or other non-file entry: nothing to read
         review = merge_rules.section(git(repo, "show", f"{head}:{f.path}"), "Code review")
         rounds = [line.strip().lstrip("#").strip() for line in review.split("\n") if merge_rules.VERDICT_LINE.match(line) and merge_rules.VERDICT_WORD.search(line)]
         out.append(rm.Gaps(f.path, rounds[-1] if rounds else None, merge_rules.not_checked(review)))
