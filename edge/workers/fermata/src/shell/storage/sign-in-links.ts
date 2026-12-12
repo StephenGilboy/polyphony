@@ -38,8 +38,19 @@ export function consumeSignInLink(db: D1Database, tokenHash: string, now: number
 
 export type SignInLinkRequest = { readonly authQuery: string; readonly browserHash: string };
 
-/** A link as its page reads it: never consumes. request is null for a link stored without one. */
-export type ReadLink = { readonly email: string; readonly createdAt: number; readonly used: boolean; readonly request: SignInLinkRequest | null };
+/**
+ * A link as its page reads it: never consumes. Its purpose is the request
+ * table holding its row (D-325): authorize with its request, grants with
+ * the asking browser's hash, or null for a link stored without one.
+ */
+export type ReadLink = {
+  readonly email: string;
+  readonly createdAt: number;
+  readonly used: boolean;
+  readonly purpose: "authorize" | "grants" | null;
+  readonly request: SignInLinkRequest | null;
+  readonly grantsBrowserHash: string | null;
+};
 
 /** Stores a link and its request in one batch: both or neither. */
 export function insertSignInLinkRequest(db: D1Database, link: SignInLinkRecord, request: SignInLinkRequest): Promise<Stored<null>> {
@@ -58,13 +69,16 @@ export function readSignInLink(db: D1Database, tokenHash: string): Promise<Store
   return once(async () => {
     const row = await db
       .prepare(
-        "SELECT l.email, l.created_at, l.used_at, r.auth_query, r.browser_hash FROM sign_in_links l LEFT JOIN sign_in_link_requests r ON r.token_hash = l.token_hash WHERE l.token_hash = ?1",
+        "SELECT l.email, l.created_at, l.used_at, r.auth_query, r.browser_hash, g.browser_hash AS grants_browser_hash FROM sign_in_links l LEFT JOIN sign_in_link_requests r ON r.token_hash = l.token_hash LEFT JOIN grants_link_requests g ON g.token_hash = l.token_hash WHERE l.token_hash = ?1",
       )
       .bind(tokenHash)
-      .first<{ email: string; created_at: number; used_at: number | null; auth_query: string | null; browser_hash: string | null }>();
+      .first<{ email: string; created_at: number; used_at: number | null; auth_query: string | null; browser_hash: string | null; grants_browser_hash: string | null }>();
     if (row === null) return stored(null);
     const request = row.auth_query === null || row.browser_hash === null ? null : Object.freeze({ authQuery: row.auth_query, browserHash: row.browser_hash });
-    return stored(Object.freeze({ email: row.email, createdAt: row.created_at, used: row.used_at !== null, request }));
+    const grantsBrowserHash = row.grants_browser_hash;
+    // Storage keeps the two apart (migration 0005); a row with both would be no purpose at all.
+    const purpose = request !== null && grantsBrowserHash === null ? "authorize" : request === null && grantsBrowserHash !== null ? "grants" : null;
+    return stored(Object.freeze({ email: row.email, createdAt: row.created_at, used: row.used_at !== null, purpose, request, grantsBrowserHash }));
   });
 }
 

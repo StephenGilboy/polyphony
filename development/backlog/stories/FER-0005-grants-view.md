@@ -28,6 +28,8 @@ paths:
   - edge/workers/overture/src/**
   - edge/workers/overture/test/**
   - development/live/fermata/**
+  - development/scripts/deploy/checks/fermata-d1.mjs
+  - development/scripts/tests/deploy/unit/fermata.test.mjs
   - development/scripts/tests/live/**
   - development/threat-model.md
   - GLOSSARY.md
