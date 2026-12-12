@@ -232,6 +232,95 @@ print("ok", n)
 PY
 }
 
+# PLAT-0014 PR 1 (D-324): every code review dated on or after the cut-over
+# ends with a Not checked list, and the squash message carries it.
+given_a_code_review_from_the_cut_over_on_without_a_not_checked_list_when_the_message_is_built_then_it_is_refused_naming_it() {
+    facts "$SCRATCH/f"
+    replace_in "$SCRATCH/f/notes.md" "### Round 1: APPROVE (mid tier, 2026-12-07)" "### Round 1: APPROVE (mid tier, 2026-12-13)"
+    given "a code review dated on the cut-over day with no Not checked list"
+    build "$SCRATCH/f"
+    then_ "the message is refused, naming the list"
+    expect_rc 1
+    expect_out 'Not checked'
+    [[ ! -e "$SCRATCH/f/out/message.txt" ]] || fail "a message was written for a refused build"
+    facts "$SCRATCH/f"
+    replace_in "$SCRATCH/f/notes.md" "### Round 1: APPROVE (mid tier, 2026-12-07)" "### Round 1: APPROVE (mid tier)"
+    given "a code review with no date and no Not checked list"
+    build "$SCRATCH/f"
+    then_ "it is refused too, saying the missing date is why: a missing date never skips the rule"
+    expect_rc 1
+    expect_out 'Not checked' 'it has no date'
+}
+
+given_a_code_review_with_a_not_checked_list_when_the_message_is_built_then_the_reviews_carry_it() {
+    facts "$SCRATCH/f"
+    replace_in "$SCRATCH/f/notes.md" "### Round 1: APPROVE (mid tier, 2026-12-07)" "### Round 1: APPROVE (mid tier, 2026-12-14)
+#### Not checked
+- the live staging run (no Access token in this session)
+- the shape of the provider's answer, taken from its docs"
+    given "a code review with a two-item Not checked list"
+    build "$SCRATCH/f"
+    then_ "the message's Reviews part ends with the list"
+    expect_rc 0
+    OUT="$(cat "$SCRATCH/f/out/message.txt")"
+    expect_out '^Code review: APPROVE in round 1, mid tier$' '^Not checked: the live staging run \(no Access token in this session\); the$' '^  shape of the provider.s answer, taken from its docs$'
+    facts "$SCRATCH/f"
+    replace_in "$SCRATCH/f/notes.md" "### Round 1: APPROVE (mid tier, 2026-12-07)" "### Round 1: APPROVE (mid tier, 2026-12-14)
+
+#### Not checked
+nothing"
+    given "a code review whose list says nothing"
+    build "$SCRATCH/f"
+    then_ "it is accepted and says so"
+    expect_rc 0
+    OUT="$(cat "$SCRATCH/f/out/message.txt")"
+    expect_out '^Not checked: nothing$'
+    facts "$SCRATCH/f"
+    replace_in "$SCRATCH/f/notes.md" "### Round 1: APPROVE (mid tier, 2026-12-07)" "### Round 1: APPROVE (mid tier, 2026-12-14)
+#### Not checked
+"
+    given "a code review whose list is empty"
+    build "$SCRATCH/f"
+    then_ "it is refused: nothing must be written, not left blank"
+    expect_rc 1
+    expect_out 'Not checked'
+}
+
+given_a_code_review_before_the_cut_over_without_a_list_when_the_message_is_built_then_it_is_accepted_without_the_line() {
+    facts "$SCRATCH/f"
+    given "a code review dated before the cut-over, with no list"
+    build "$SCRATCH/f"
+    then_ "the message builds as before, with no Not checked line"
+    expect_rc 0
+    OUT="$(cat "$SCRATCH/f/out/message.txt")"
+    expect_not_out '^Not checked'
+}
+
+given_not_checked_lists_in_several_rounds_when_parsed_then_only_the_last_rounds_list_counts() {
+    py <<'PY'
+import importlib.util, sys
+sys.dont_write_bytecode = True
+spec = importlib.util.spec_from_file_location("mr", sys.argv[2])
+m = importlib.util.module_from_spec(spec); sys.modules["mr"] = m; spec.loader.exec_module(m)
+two = "### Round 1: CHANGES (top tier, 2026-12-13)\n1. fix\n#### Not checked\n- old gap\n### Round 2: APPROVE (top tier, 2026-12-14)\n#### Not checked\n- new gap\n- second\n\n#### Notes\n- not part of it\n"
+assert m.not_checked(two) == ["new gap", "second"], m.not_checked(two)
+assert m.not_checked("### Round 2: APPROVE (top tier, 2026-12-14)\n#### Not checked\n- old\n### Round 3: APPROVE (top tier, 2026-12-15)\n") is None
+assert m.not_checked("### Round 1: APPROVE (top tier, 2026-12-14)\n### Not checked\n* a gap\n") == ["a gap"]
+assert m.not_checked("### Round 1: APPROVE\n#### Not checked\nNothing.\n") == ["nothing"]
+assert m.not_checked("") is None
+wrapped = "### Round 1: APPROVE (top tier, 2026-12-14)\n#### Not checked\n- the staging run, which needs\n  a token we lack\n  - a nested item\n1. a numbered item\r\n\nProse after the list is not an item.\n"
+assert m.not_checked(wrapped) == ["the staging run, which needs a token we lack", "a nested item", "a numbered item"], m.not_checked(wrapped)
+fenced = "### Round 1: APPROVE (top tier, 2026-12-14)\n#### Not checked\n- a gap\n```\n# not a heading\n```\n"
+assert m.not_checked(fenced) == ["a gap"], m.not_checked(fenced)
+assert m.review_date("### Round 2: APPROVE (top tier, 2026-12-14)") == "2026-12-14"
+assert m.review_date("### Round 2: APPROVE (top tier)") is None
+assert m.needs_not_checked("### Round 1: APPROVE (mid tier, 2026-12-12)") is False
+assert m.needs_not_checked("### Round 1: APPROVE (mid tier, " + m.NOT_CHECKED_FROM + ")") is True
+assert m.needs_not_checked("### Round 1: APPROVE (mid tier)") is True
+print("ok")
+PY
+}
+
 scenarios=(
     security_given_notes_with_a_session_link_an_email_a_robot_or_a_rule_line_when_the_message_is_built_then_it_is_refused
     security_given_trailers_when_the_message_is_built_then_only_exact_co_authored_by_lines_pass
@@ -244,6 +333,10 @@ scenarios=(
     given_a_missing_or_not_approved_plan_verdict_or_missing_intent_when_the_message_is_built_then_it_names_the_section
     given_verdict_lines_in_both_shapes_when_parsed_then_the_last_one_wins_and_ambiguity_is_refused
     given_every_real_plan_in_the_repo_when_parsed_then_none_is_ambiguous_and_merged_plans_end_approved
+    given_a_code_review_from_the_cut_over_on_without_a_not_checked_list_when_the_message_is_built_then_it_is_refused_naming_it
+    given_a_code_review_with_a_not_checked_list_when_the_message_is_built_then_the_reviews_carry_it
+    given_a_code_review_before_the_cut_over_without_a_list_when_the_message_is_built_then_it_is_accepted_without_the_line
+    given_not_checked_lists_in_several_rounds_when_parsed_then_only_the_last_rounds_list_counts
 )
 (($# > 0)) && scenarios=("$@")
 run_suite message "${scenarios[@]}"

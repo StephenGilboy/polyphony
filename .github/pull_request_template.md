@@ -31,6 +31,7 @@ Tests
 Reviews
 Plan review: <APPROVE in round n, by tier>
 Code review: <APPROVE in round n, by tier>
+Not checked: <what the code reviewer could not verify, or "nothing">
 
 Follow-ups: <FU-nnn, ...> or none
 Surprises: <one line each, or none>
