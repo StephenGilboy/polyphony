@@ -109,7 +109,7 @@ security_given_a_head_that_changes_a_workflow_when_the_map_is_made_then_its_firs
     given "a head that adds a workflow"
     map
     then_ "the summary opens by saying the map is not evidence for this PR"
-    head -3 "$SUMMARY" | grep -q 'not evidence' || { show "$(cat "$SUMMARY")"; fail "no not-evidence line at the top"; }
+    grep -q 'not evidence' <<<"$(head -3 "$SUMMARY")" || { show "$(cat "$SUMMARY")"; fail "no not-evidence line at the top"; }
     world
     put crates/demo/src/lib.rs 'pub fn one() -> u8 { 2 }'
     HEAD="$(commit head)"
@@ -120,7 +120,7 @@ security_given_a_head_that_changes_a_workflow_when_the_map_is_made_then_its_firs
 
 security_given_a_base_with_no_review_map_when_the_workflow_runs_then_it_reports_and_passes_without_the_heads_copy() {
     grep -q 'the base commit has none' "$WORKFLOW" || fail "the workflow does not report a missing base copy"
-    grep -Eq 'git (cat-file -e|show) "\$BASE_SHA:development/scripts/review-map.py"' "$WORKFLOW" || fail "the workflow does not read the script from the base commit"
+    grep -Eq "git (cat-file -e|show) \"[$]BASE_SHA:development/scripts/review-map.py\"" "$WORKFLOW" || fail "the workflow does not read the script from the base commit"
     if grep -Eq 'python3[^|]* development/scripts/review-map\.py' "$WORKFLOW"; then fail "the workflow runs the head's copy of the script"; fi
 }
 
@@ -146,7 +146,8 @@ for s in ["[x](https://evil.test)", "@someone", "<details>", "# Heading", "`code
     assert "\n" not in data and "\r" not in data and "\n" not in prop, (s, data)
     assert "::" not in prop and "," not in prop, (s, prop)
 line = rm.annotation("warning", "a,b:c\n.rs", 3, "t", "x\n::error::y")
-assert line.count("::") == 2 and "\n" not in line, line
+# the command and its properties end at the first "::" after them; "::" later in the message is text
+assert "\n" not in line and line.split("::")[1] == "warning file=a%2Cb%3Ac%0A.rs,line=3,title=t", line
 print("ok")
 PY
 }
@@ -215,9 +216,10 @@ given_skip_text_outside_a_test_file_or_a_pure_rename_when_the_map_is_made_then_n
     world
     put edge/packages/x/src/jsonc.mjs 'const rest = s.skip(1); // a parser, not a test'
     put crates/demo/src/markdown.rs 'fn f(i: impl Iterator) { i.skip(1); }'
+    put development/scripts/tests/x/x.test.sh $'cat <<FIXTURE\n#[ignore]\nit.only("a fixture string", f);\nFIXTURE'
     git -C "$REPO" mv crates/demo/tests/one.rs crates/demo/tests/renamed.rs
     HEAD="$(commit head)"
-    given "a .skip( call in source and a test file moved unchanged"
+    given "a .skip( call in source, Rust and JS markers as text in a shell suite, and a test file moved unchanged"
     map
     then_ "nothing is listed and the job passes"
     expect_rc 0
