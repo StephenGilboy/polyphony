@@ -6,6 +6,7 @@ import { testToken } from "@polyphony/testkit/authority";
 import { OTHER_TEST_KEY, TEST_KEY } from "@polyphony/testkit/claims";
 import { describe, expect, it } from "vitest";
 import { MAX_REQUEST_BYTES } from "../src/domain/limits.ts";
+import { cadenceLog, newRequestLog, writeRequestLog } from "../src/shell/log.ts";
 import { assertion, connect, freshEnv, harness, logsOf, modernCall, post, teamKey, URL_MCP } from "./helpers.ts";
 
 type Counting = { callCount(): Promise<number> };
@@ -76,7 +77,7 @@ describe("security: a Motif's internal detail", () => {
   it("never reaches the client, who gets a generic MCP error; the detail goes to the log", async () => {
     const env = freshEnv({ MOTIF_THROWING: "TEST_THROWING" });
     const h = await harness(env);
-    const { result, records } = await logsOf(async () => {
+    const { result, lines, records } = await logsOf(async () => {
       const client = await connect(h, "2026-07-28", "all");
       const r = await client.callTool({ name: "throwing.fail", arguments: {} });
       await client.close();
@@ -86,7 +87,9 @@ describe("security: a Motif's internal detail", () => {
     expect(JSON.stringify(result)).not.toContain("10.0.0.7");
     const line = records.find((r) => r.tool === "throwing.fail");
     expect(line).toMatchObject({ outcome: "motif_error", motif: "throwing" });
-    expect(String(line?.detail)).toContain("10.0.0.7");
+    // The Motif's error message is the client's and the Motif's business: no line holds it (OPS-0004 PR 4b).
+    expect(line).not.toHaveProperty("detail");
+    expect(lines.join("\n")).not.toContain("10.0.0.7");
   });
 });
 
@@ -270,7 +273,7 @@ describe("security: Motif manifests Cadence refuses", () => {
         await client.close();
       }
     });
-    const refused = records.filter((r) => r.event === "motif_refused").map((r) => r.binding);
+    const refused = records.filter((r) => r.outcome === "motif_refused").map((r) => String(r.reason).split(":")[0]);
     expect(refused.sort()).toEqual(["MOTIF_CADENCE", "MOTIF_CROSS", "MOTIF_IMPOSTOR"]);
     const client = await connect(h, "2026-07-28", "all");
     expect(await client.callTool({ name: "echo.say", arguments: { text: "still Echo" } })).toMatchObject({ content: [{ text: "still Echo" }] });
@@ -298,5 +301,71 @@ describe("security: Mcp-Method and Mcp-Name headers that disagree with the body"
     expect(await priv.json()).toEqual({ jsonrpc: "2.0", id: 1, error: { code: -32602, message: "Unknown tool" } });
     expect(await counter(env, "MOTIF_VAULT").callCount()).toBe(vaultBefore);
     expect(await counter(env, "MOTIF_ECHO").callCount()).toBe(echoBefore + 1);
+  });
+});
+
+// OPS-0004 PR 4b: a line's reason and Tool come from Cadence's own code
+// words, never from what a client sent. The marker is word-shaped on purpose,
+// so the logger's own "invalid" check would let it through: only the code-word
+// mapping keeps it out.
+const MARKER = "zq7marker";
+
+describe("security: a client that names a hostile method or Tool", () => {
+  it("never gets its method or Tool name into a log line", async () => {
+    const h = await harness();
+    const hostileTool = modernCall(`${MARKER}.${MARKER}`);
+    const hostileMethod = { ...hostileTool.body, method: MARKER };
+    const { lines, records } = await logsOf(async () => {
+      await post(h, hostileTool.body, hostileTool.headers);
+      await post(h, hostileMethod, hostileTool.headers);
+    });
+    expect(records.filter((r) => r.request_id !== null && r.request_id !== undefined)).toHaveLength(2);
+    expect(lines.join("\n")).not.toContain(MARKER);
+  });
+
+  it("is logged as method \"other\" for a method Cadence doesn't know, and Tool \"unknown\" for a Tool no Motif offers", async () => {
+    const h = await harness();
+    const call = modernCall(`echo.${MARKER}`);
+    const { records } = await logsOf(async () => {
+      await post(h, call.body, call.headers);
+      await post(h, { ...call.body, method: MARKER }, call.headers);
+    });
+    const [tool, method] = records.filter((r) => r.request_id !== null && r.request_id !== undefined);
+    expect(tool).toMatchObject({ reason: "tools-call:unknown_tool", motif: null, tool: "unknown" });
+    expect(String(method?.reason).split(":")[0]).toBe("other");
+  });
+});
+
+describe("security: an error Cadence throws", () => {
+  it("is logged by its class only, never its message", async () => {
+    const env = freshEnv();
+    const { lines, records } = await logsOf(async () => {
+      writeRequestLog(env, { ...newRequestLog(crypto.randomUUID()), method: "tools/call", error: new RangeError(`${MARKER} at 10.0.0.7`) });
+      cadenceLog(env).error(new TypeError(MARKER));
+    });
+    expect(records).toEqual([
+      expect.objectContaining({ outcome: "error", error: "RangeError", reason: "tools-call" }),
+      expect.objectContaining({ outcome: "error", error: "TypeError" }),
+    ]);
+    expect(lines.join("\n")).not.toContain(MARKER);
+    expect(lines.join("\n")).not.toContain("10.0.0.7");
+  });
+
+  it("is logged by its class only when it escapes the request path, through console.error", async () => {
+    const throwing = { authenticate: async () => Promise.reject(new RangeError(`${MARKER} at 10.0.0.7`)) };
+    const h = await harness(freshEnv(), { authority: throwing });
+    const call = modernCall("echo.say", { text: "x" });
+    const { result, lines, records, errors } = await logsOf(async () => {
+      const r = await post(h, call.body, call.headers);
+      return { status: r.status, text: await r.text() };
+    });
+    expect(result.status).toBe(500);
+    expect(result.text).not.toContain(MARKER);
+    const line = records.find((r) => r.request_id !== null && r.request_id !== undefined);
+    expect(line).toMatchObject({ error: "RangeError", status: 500 });
+    expect(String(line?.reason).startsWith("tools-call")).toBe(true);
+    expect(errors.some((e) => e.includes('"error":"RangeError"'))).toBe(true);
+    expect(lines.join("\n")).not.toContain(MARKER);
+    expect(lines.join("\n")).not.toContain("10.0.0.7");
   });
 });

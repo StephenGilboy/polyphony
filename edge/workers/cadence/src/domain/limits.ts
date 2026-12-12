@@ -22,9 +22,3 @@ export const CERTS_REFETCH_MS = 60_000;
 
 /** How long a client may cache a tools/list answer (2026-07-28 `ttlMs`); always `private`, since the list depends on the token. */
 export const TOOLS_LIST_TTL_MS = 60_000;
-
-/** The most characters of a client-sent Tool name that reach the log. */
-export const MAX_LOGGED_TOOL_CHARS = 64;
-
-/** The most characters of a Motif's failure detail that reach the log. */
-export const MAX_LOGGED_DETAIL_CHARS = 200;
