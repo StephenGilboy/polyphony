@@ -787,11 +787,16 @@ rotate_tree() {
     (cd "$dest" && git init -q -b main && git add -A && git -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false commit -qm fx)
 }
 rotate_cmd() { (cd "$1" && shift && development/scripts/infra/access-rotate.sh "$@" 2>&1); }
+# The number a token has in one block of the staging tfvars (the committed
+# value moves with every rotation PR, so scenarios expect "one more").
+tfvar_in() { awk -v b="$2" -v k="$3" '$1 == b { on = 1; next } on && $1 == "}" { on = 0 } on && $1 == k { print $3 }' "$1/infra/roots/staging/terraform.tfvars"; }
 
 security_given_a_leaked_secret_then_rotation_allows_no_grace() {
-    local ws="$SCRATCH/rot-leak" out
+    local ws="$SCRATCH/rot-leak" out was
     given "the committed staging tfvars"
     rotate_tree "$ws"
+    was="$(tfvar_in "$ws" access_secret_versions ci)"
+    [[ "$was" =~ ^[0-9]+$ ]] || fail "no ci secret version in the committed tfvars"
     when "access-rotate.sh ci --leaked --grace runs"
     if out="$(rotate_cmd "$ws" ci --leaked --grace 2027-01-08T00:00:00Z)"; then show "$out"; fail "a grace period was allowed for a leak"; fi
     then_ "it refuses and changes nothing"
@@ -800,7 +805,7 @@ security_given_a_leaked_secret_then_rotation_allows_no_grace() {
     when "access-rotate.sh ci --leaked runs"
     out="$(rotate_cmd "$ws" ci --leaked)" || { show "$out"; fail "it failed"; }
     then_ "the secret version moves and no grace is set"
-    grep -q 'ci *= *2' "$ws/infra/roots/staging/terraform.tfvars" || { show "$(cat "$ws/infra/roots/staging/terraform.tfvars")"; fail "no bump"; }
+    [[ "$(tfvar_in "$ws" access_secret_versions ci)" == "$((was + 1))" ]] || { show "$(cat "$ws/infra/roots/staging/terraform.tfvars")"; fail "no bump"; }
     grep -q 'access_previous_secret_expires_at = {}' "$ws/infra/roots/staging/terraform.tfvars" || fail "a grace was set"
 }
 
@@ -887,14 +892,17 @@ security_given_an_unreadable_access_fact_then_the_plan_fails_naming_the_permissi
 # ----------------------------------------------- INFRA-0005: Access, acceptance
 
 given_the_rotation_command_when_it_runs_then_it_edits_only_the_access_lines_and_running_it_again_changes_nothing() {
-    local ws="$SCRATCH/rot" out first other
+    local ws="$SCRATCH/rot" out first other was gen
     need_tofu
     given "the committed staging tfvars"
     rotate_tree "$ws"
+    was="$(tfvar_in "$ws" access_secret_versions owner)"
+    gen="$(tfvar_in "$ws" access_generations canary)"
+    [[ "$was" =~ ^[0-9]+$ && "$gen" =~ ^[0-9]+$ ]] || fail "no owner version or canary generation in the committed tfvars"
     when "access-rotate.sh owner --grace runs"
     out="$(rotate_cmd "$ws" owner --grace 2027-01-08T00:00:00Z)" || { show "$out"; fail "it failed"; }
     then_ "it prints the PR-ready diff, which changes only the owner's secret version and grace"
-    grep -q '^+.*owner *= *2' <<<"$out" || { show "$out"; fail "no version line in the diff"; }
+    grep -qE "^\+ *owner *= *$((was + 1))\$" <<<"$out" || { show "$out"; fail "no version line in the diff"; }
     grep -q '^+.*owner *= *"2027-01-08T00:00:00Z"' <<<"$out" || { show "$out"; fail "no grace line in the diff"; }
     other="$(cd "$ws" && git diff -U0 | grep -E '^[-+][^-+]' | grep -vE 'access_secret_versions|access_previous_secret_expires_at|owner|^[-+]\}$|^[-+]$' || true)"
     [[ -z "$other" ]] || { show "$(cd "$ws" && git diff)"; fail "other lines changed"; }
@@ -908,7 +916,7 @@ given_the_rotation_command_when_it_runs_then_it_edits_only_the_access_lines_and_
     when "access-rotate.sh canary --renew runs"
     rotate_cmd "$ws" canary --renew >/dev/null || fail "renew failed"
     then_ "the canary's generation moves"
-    grep -q 'canary *= *1' "$ws/infra/roots/staging/terraform.tfvars" || fail "no generation bump"
+    [[ "$(tfvar_in "$ws" access_generations canary)" == "$((gen + 1))" ]] || { show "$(cat "$ws/infra/roots/staging/terraform.tfvars")"; fail "no generation bump"; }
     gate_tofu fmt -check "$ws/infra/roots/staging/terraform.tfvars" >/dev/null || fail "not fmt'ed after renew"
 }
 
