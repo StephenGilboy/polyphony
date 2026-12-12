@@ -76,5 +76,8 @@ export type OAuthErrorReport = { readonly code: string; readonly status: number;
 
 /** One line for an OAuth error the library reported: its category, reason and code as the reason, and its status. */
 export function logOAuthError(log: FermataLog, e: OAuthErrorReport): void {
-  log.event("oauth_error", { reason: [e.internal?.category, e.internal?.reason, e.code].map((s) => (typeof s === "string" ? s : "other")).join(":"), status: e.status });
+  const fields = { reason: [e.internal?.category, e.internal?.reason, e.code].map((s) => (typeof s === "string" ? s : "other")).join(":"), status: e.status };
+  // A server-side failure (5xx, e.g. temporarily_unavailable) goes through problem, so Workers Issues still groups it.
+  if (typeof e.status === "number" && e.status >= 500) log.problem("oauth_error", fields);
+  else log.event("oauth_error", fields);
 }

@@ -1,29 +1,86 @@
-// Cadence's log lines (CAD-0002): JSON, one per request, plus one per Motif
-// refused at load. Never a token, the Access assertion, a CF-Access-*
-// header, claims or Tool arguments; a client-sent Tool name is cut to
-// MAX_LOGGED_TOOL_CHARS and JSON-escaped.
-import { MAX_LOGGED_TOOL_CHARS } from "../domain/limits.ts";
+// Cadence's log lines, through @polyphony/logging (OPS-0004 PR 4b, D-305):
+// one line per request plus the Motif loader's and the registry's lines, a
+// closed list of outcomes and the logger's narrow fields only. Never a token,
+// the Access assertion, a CF-Access-* header, claims, Tool arguments, an
+// error's message or anything else a client chose: the reason is built from
+// code words only (the method map, Cadence's own reasons, binding and
+// setting names), and a Tool is named only once Counterpoint matched it to a
+// bound Motif.
+import { type Logger, logger } from "@polyphony/logging";
 
+/** Lines for something Cadence can't serve past: through `problem`, so Workers Issues groups them. */
+export const PROBLEMS = ["internal", "motif_timeout", "motif_error", "motif_refused", "motif_manifest_failed", "mcp_error", "registry_policy_unusable"] as const;
+/** Every other outcome. */
+export const EVENTS = ["ok", "refused", "preflight", "metadata", "tool_error", "bad_answer", "registry_binding_skipped"] as const;
+
+export type CadenceOutcome = (typeof PROBLEMS)[number] | (typeof EVENTS)[number];
+export type CadenceLog = Logger<CadenceOutcome>;
+
+const OUTCOMES: readonly CadenceOutcome[] = [...PROBLEMS, ...EVENTS];
+const problems: ReadonlySet<string> = new Set(PROBLEMS);
+
+/** MCP methods as code words for the reason; any other method is "other". */
+const METHODS: Readonly<Record<string, string>> = Object.freeze({
+  initialize: "initialize",
+  ping: "ping",
+  "tools/list": "tools-list",
+  "tools/call": "tools-call",
+  "notifications/initialized": "notifications-initialized",
+});
+
+export function methodWord(method: string | null): string | null {
+  if (method === null) return null;
+  return Object.hasOwn(METHODS, method) ? (METHODS[method] as string) : "other";
+}
+
+/** Cadence's logger for an env object; `names` are the Motif and Tool this request may name. */
+export function cadenceLog(env: Readonly<Record<string, unknown>>, names: readonly string[] = []): CadenceLog {
+  return logger({ worker: "cadence", environment: env["POLYPHONY_ENVIRONMENT"], outcomes: OUTCOMES, names });
+}
+
+/** One line for an outcome Cadence names, through `problem` when it can't serve past it. */
+export function logCadence(log: CadenceLog, outcome: CadenceOutcome, reason?: string): void {
+  const fields = reason === undefined ? {} : { reason };
+  if (problems.has(outcome)) log.problem(outcome, fields);
+  else log.event(outcome, fields);
+}
+
+/** What a request found out, written as one line when it ends. */
 export type RequestLog = {
-  request_id: string;
-  rpc_method: string | null;
-  tool: string | null;
+  readonly request_id: string;
+  /** The JSON-RPC method the body named (mapped to a code word when written). */
+  method: string | null;
+  /** Whether the body named a Tool at all. */
+  toolSent: boolean;
+  /** The Motif and Tool, set only once Counterpoint matched the Tool to a bound Motif. */
   motif: string | null;
+  tool: string | null;
   status: number | null;
-  outcome: string | null;
+  outcome: CadenceOutcome | null;
   reason: string | null;
-  detail: string | null;
+  /** A thrown error, logged by its class only. */
+  error: unknown;
   duration_ms: number;
 };
 
 export function newRequestLog(requestId: string): RequestLog {
-  return { request_id: requestId, rpc_method: null, tool: null, motif: null, status: null, outcome: null, reason: null, detail: null, duration_ms: 0 };
+  return { request_id: requestId, method: null, toolSent: false, motif: null, tool: null, status: null, outcome: null, reason: null, error: undefined, duration_ms: 0 };
 }
 
-export function loggedToolName(name: string): string {
-  return name.slice(0, MAX_LOGGED_TOOL_CHARS);
-}
-
-export function writeLog(line: Record<string, unknown>): void {
-  console.log(JSON.stringify(line));
+/** The request's one line. */
+export function writeRequestLog(env: Readonly<Record<string, unknown>>, r: RequestLog): void {
+  const names = [r.motif, r.tool].filter((n): n is string => n !== null);
+  const log = cadenceLog(env, names);
+  const reason = [methodWord(r.method), r.reason].filter((s): s is string => s !== null && s !== "").join(":");
+  const fields = {
+    request_id: r.request_id,
+    motif: r.motif,
+    tool: r.tool ?? (r.toolSent ? "unknown" : null),
+    reason: reason === "" ? null : reason,
+    status: r.status,
+    duration_ms: r.duration_ms,
+  };
+  if (r.error !== undefined) log.error(r.error, fields);
+  else if (r.outcome !== null && problems.has(r.outcome)) log.problem(r.outcome, fields);
+  else log.event(r.outcome ?? "ok", fields);
 }

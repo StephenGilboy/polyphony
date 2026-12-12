@@ -20,15 +20,15 @@ fail() {
     exit 1
 }
 
-# A scratch edge tree: one plain Worker, one plain package, Cadence with its
-# old logger, Fermata on the logger (OPS-0004 PR 4), and the logging package
-# (which may name console). Sets $e.
+# A scratch edge tree: one plain Worker, one plain package, Cadence and
+# Fermata on the logger (OPS-0004 PR 4), and the logging package (the only
+# file that may name console). Sets $e.
 tree() {
     e="$SCRATCH/$1/edge"
     mkdir -p "$e/workers/motif-echo/src/shell" "$e/workers/cadence/src/shell" "$e/workers/fermata/src/shell/oauth" "$e/packages/logging/src" "$e/packages/tonic/src"
     printf 'export const x = 1;\n' >"$e/workers/motif-echo/src/shell/motif.ts"
     printf 'export const y = 1;\n' >"$e/packages/tonic/src/index.ts"
-    printf 'export const log = (s: string) => console.log(s);\n' >"$e/workers/cadence/src/shell/log.ts"
+    printf 'export const log = 1;\n' >"$e/workers/cadence/src/shell/log.ts"
     printf 'export const started = 1;\n' >"$e/workers/fermata/src/shell/startup.ts"
     printf 'export const log = 1;\n' >"$e/workers/fermata/src/shell/oauth/log.ts"
     printf 'export const event = (s: string) => console.log(s);\n' >"$e/packages/logging/src/index.ts"
@@ -44,14 +44,7 @@ refused_with() {
 }
 
 given_the_repository_when_the_check_runs_then_it_passes() {
-    check "$ROOT/edge" >/dev/null || fail "the repository names console outside the allowed files: $(check "$ROOT/edge")"
-}
-
-given_the_allowed_list_when_it_is_read_then_it_is_exactly_the_logger_and_cadences_old_logger() {
-    local want got
-    want="$(printf '%s\n' packages/logging/src/index.ts workers/cadence/src/shell/log.ts)"
-    got="$(node "$CHECK" --allowed)"
-    [[ "$got" == "$want" ]] || fail "ALLOWED is: $got"
+    check "$ROOT/edge" >/dev/null || fail "the repository names console outside the logger: $(check "$ROOT/edge")"
 }
 
 given_a_worker_that_calls_console_when_the_check_runs_then_it_names_the_line() {
@@ -85,21 +78,9 @@ given_console_in_a_shared_package_when_the_check_runs_then_it_is_refused() {
     refused_with "packages/tonic/src/index.ts:2: console is not allowed"
 }
 
-given_only_the_allowed_files_name_console_when_the_check_runs_then_it_passes() {
+given_only_the_logger_names_console_when_the_check_runs_then_it_passes() {
     tree allowed
-    check "$e" >/dev/null || fail "the check refused the allowed files: $(check "$e")"
-}
-
-given_an_allowed_file_that_no_longer_names_console_when_the_check_runs_then_it_asks_to_take_it_off() {
-    tree shrink
-    printf 'export const log = 1;\n' >"$e/workers/cadence/src/shell/log.ts"
-    refused_with "workers/cadence/src/shell/log.ts is allowed console but is gone or no longer names it"
-}
-
-given_an_allowed_file_that_is_gone_when_the_check_runs_then_it_asks_to_take_it_off() {
-    tree gone
-    rm -rf "$e/workers/cadence"
-    refused_with "workers/cadence/src/shell/log.ts is allowed console but is gone"
+    check "$e" >/dev/null || fail "the check refused the logger: $(check "$e")"
 }
 
 given_console_in_fermatas_old_logger_files_when_the_check_runs_then_it_is_refused() {
@@ -111,18 +92,41 @@ given_console_in_fermatas_old_logger_files_when_the_check_runs_then_it_is_refuse
     done
 }
 
+given_console_in_cadences_old_logger_when_the_check_runs_then_it_is_refused() {
+    tree cadence-log
+    printf 'export const log = (s: string) => console.log(s);\n' >"$e/workers/cadence/src/shell/log.ts"
+    refused_with "workers/cadence/src/shell/log.ts:1: console is not allowed"
+}
+
+given_a_gone_logger_when_the_check_runs_then_the_rest_is_still_checked() {
+    tree no-logger
+    rm -rf "$e/packages/logging"
+    printf 'export const x = 1;\nconsole.log(x);\n' >"$e/workers/motif-echo/src/shell/motif.ts"
+    refused_with "workers/motif-echo/src/shell/motif.ts:2: console is not allowed"
+}
+
+given_something_that_is_not_an_edge_tree_when_the_check_runs_then_it_refuses_rather_than_passing() {
+    local arg out rc
+    for arg in --allowed "$SCRATCH/missing"; do
+        rc=0
+        out="$(node "$CHECK" "$arg" 2>&1)" || rc=$?
+        ((rc == 2)) || fail "the check passed or failed oddly on '$arg' (exit $rc): $out"
+        grep -qF "usage:" <<<"$out" || fail "no usage line for '$arg': $out"
+    done
+}
+
 scenarios=(
     given_the_repository_when_the_check_runs_then_it_passes
-    given_the_allowed_list_when_it_is_read_then_it_is_exactly_the_logger_and_cadences_old_logger
     given_a_worker_that_calls_console_when_the_check_runs_then_it_names_the_line
     given_a_worker_that_aliases_console_when_the_check_runs_then_it_is_refused
     given_console_in_a_nested_domain_file_when_the_check_runs_then_it_is_refused
     given_console_in_another_file_of_cadence_when_the_check_runs_then_it_is_refused
     given_console_in_a_shared_package_when_the_check_runs_then_it_is_refused
-    given_only_the_allowed_files_name_console_when_the_check_runs_then_it_passes
-    given_an_allowed_file_that_no_longer_names_console_when_the_check_runs_then_it_asks_to_take_it_off
-    given_an_allowed_file_that_is_gone_when_the_check_runs_then_it_asks_to_take_it_off
+    given_only_the_logger_names_console_when_the_check_runs_then_it_passes
     given_console_in_fermatas_old_logger_files_when_the_check_runs_then_it_is_refused
+    given_console_in_cadences_old_logger_when_the_check_runs_then_it_is_refused
+    given_a_gone_logger_when_the_check_runs_then_the_rest_is_still_checked
+    given_something_that_is_not_an_edge_tree_when_the_check_runs_then_it_refuses_rather_than_passing
 )
 (($# > 0)) && scenarios=("$@")
 

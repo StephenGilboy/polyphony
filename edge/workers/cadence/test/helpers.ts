@@ -105,18 +105,20 @@ export async function connect(h: Harness, era: "2026-07-28" | "2025-11-25", gran
   return client;
 }
 
-/** Every line `console.log` got while `run` ran, parsed as JSON where it is JSON. */
+/** Every line `console.log` or `console.error` got while `run` ran (the logger writes problems through console.error), parsed as JSON where it is JSON. */
 export async function logsOf<T>(run: () => Promise<T>): Promise<{ result: T; lines: string[]; records: Record<string, unknown>[] }> {
   const lines: string[] = [];
-  const original = console.log;
+  const original = { log: console.log, error: console.error };
   console.log = (...args: unknown[]) => {
     lines.push(args.map(String).join(" "));
   };
+  console.error = console.log;
   let result: T;
   try {
     result = await run();
   } finally {
-    console.log = original;
+    console.log = original.log;
+    console.error = original.error;
   }
   const records = lines.flatMap((l) => {
     try {
