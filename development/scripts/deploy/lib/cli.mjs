@@ -25,14 +25,14 @@ import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { planDigest, summaryLines } from "./plan-digest.mjs";
+import { jobOutputDigest, planDigest, summaryLines } from "./plan-digest.mjs";
 import { isMainPushRun, mayPromote, passedFromRuns } from "./promotion.mjs";
 import { ghApi } from "./github.mjs";
 import { cfApi } from "./cf-api.mjs";
 import { boundNameProblems, deployWorkers, readConfigs, repoComponentsFor } from "./workers.mjs";
 import { deriveStagingTotpSecret, readManifest } from "./generated.mjs";
 import { childEnv } from "./config.mjs";
-import { ACCESS_VARS, LIFETIMES_VAR, SIGN_IN_LIMITS_VAR, STORAGE_IDS_VAR, accessFactsFrom, storageFactsFrom } from "../../environments/lib/guard.mjs";
+import { ACCESS_VARS, GRANT_LIMIT_VAR, LIFETIMES_VAR, SIGN_IN_LIMITS_VAR, STORAGE_IDS_VAR, accessFactsFrom, storageFactsFrom } from "../../environments/lib/guard.mjs";
 import { deployConfigFor } from "../../environments/lib/rules.mjs";
 import { readDeployConfig, workerName } from "../../../../edge/packages/testkit/src/environments.ts";
 import { runFermataD1Check } from "../checks/fermata-d1.mjs";
@@ -111,7 +111,7 @@ const commands = {
     return 0;
   },
   digest([production, shared]) {
-    console.log(planDigest({ production: readJson(production), shared: readJson(shared) }, process.env.TF_VAR_state_passphrase));
+    console.log(jobOutputDigest(planDigest({ production: readJson(production), shared: readJson(shared) }, process.env.TF_VAR_state_passphrase)));
     return 0;
   },
   async "may-promote"() {
@@ -192,6 +192,7 @@ const commands = {
         ownerSubjectId: process.env.POLYPHONY_OWNER_SUBJECT_ID,
         lifetimes: process.env[LIFETIMES_VAR],
         signInLimits: process.env[SIGN_IN_LIMITS_VAR],
+        grantLimit: process.env[GRANT_LIMIT_VAR],
         storage: storage.ok ? storage.value : undefined,
       });
       if (!g.ok) throw new Error(`${c}: ${g.reason}`);

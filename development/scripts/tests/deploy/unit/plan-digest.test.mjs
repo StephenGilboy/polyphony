@@ -1,7 +1,7 @@
 // INFRA-0004 (D-171): the digest Stephen sees binds the plan production applies.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { planDigest, summaryLines, canonicalJson } from "../../../deploy/lib/plan-digest.mjs";
+import { planDigest, summaryLines, canonicalJson, jobOutputDigest } from "../../../deploy/lib/plan-digest.mjs";
 
 const SENTINEL = "sentinel-digest-5d1e";
 const PASS = "passphrase-for-tests-only";
@@ -53,4 +53,30 @@ test("security: given a plan holding a secret, the summary names addresses and a
 
 test("given objects, canonical JSON sorts keys at every depth", () => {
   assert.equal(canonicalJson({ b: [{ d: 1, c: 2 }], a: null }), '{"a":null,"b":[{"c":2,"d":1}]}');
+});
+
+// FU-638: GitHub drops a job output that contains any secret's value, and a
+// short numeric secret (the budget alert limit) turns up inside a hex digest
+// in about one run in five, so the production job got no digest and refused.
+test("security: given a digest, its job-output form has no digit and no hex letter, so no numeric or hex secret can appear in it", () => {
+  for (let i = 0; i < 200; i += 1) {
+    const d = planDigest({ production: plan([rc(`a.x${i}`, ["update"])]) }, PASS);
+    const out = jobOutputDigest(d);
+    assert.match(out, /^[g-v]{64}$/);
+    for (let n = 0; n < 1000; n += 1) assert.ok(!out.includes(String(n)));
+  }
+});
+
+test("given two digests, their job-output forms are equal exactly when the digests are", () => {
+  const a = planDigest({ production: plan([rc("a.x", ["update"], { v: 1 })]) }, PASS);
+  const b = planDigest({ production: plan([rc("a.x", ["update"], { v: 2 })]) }, PASS);
+  assert.equal(jobOutputDigest(a), jobOutputDigest(a));
+  assert.notEqual(jobOutputDigest(a), jobOutputDigest(b));
+  assert.equal(jobOutputDigest("0123456789abcdef".repeat(4)), "ghijklmnopqrstuv".repeat(4));
+});
+
+test("given anything but a 64-character lower-case hex digest, the job-output form refuses it", () => {
+  for (const bad of ["", "0".repeat(63), "0".repeat(65), "A".repeat(64), "g".repeat(64), null]) {
+    assert.throws(() => jobOutputDigest(bad), /not a plan digest/);
+  }
 });

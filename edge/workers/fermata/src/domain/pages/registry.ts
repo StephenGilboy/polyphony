@@ -1,0 +1,22 @@
+// The page registry the a11y checks read (D-121): every page Fermata serves
+// as HTML, each at its own path so each is checked. A link's pages are all
+// answered at /oauth/link/<token>; the Grants page's list is answered at
+// /oauth/grants once a Grants session is live (D-325).
+import { renderGrants, renderGrantsCheckInbox, renderGrantsSignIn, renderOpenGrants } from "./grants.ts";
+import { renderCheckInbox, renderConsent, renderExpired, renderOtherBrowser, renderSignIn, renderStartAgain, renderUsed } from "./pages.ts";
+
+export const pageRegistry = [
+  { path: "/oauth/authorize", kind: "page", title: "Sign in", render: renderSignIn },
+  { path: "/oauth/authorize/sent", kind: "page", title: "Check your inbox", render: renderCheckInbox },
+  { path: "/oauth/link/consent", kind: "page", title: "Approve access", render: renderConsent },
+  { path: "/oauth/link/used", kind: "page", title: "Link already used", render: renderUsed },
+  { path: "/oauth/link/expired", kind: "page", title: "Link expired", render: renderExpired },
+  { path: "/oauth/link/other-browser", kind: "page", title: "Other browser", render: renderOtherBrowser },
+  { path: "/oauth/link/start-again", kind: "page", title: "Start again", render: renderStartAgain },
+  { path: "/oauth/grants", kind: "page", title: "See your connections", render: renderGrantsSignIn },
+  { path: "/oauth/grants/sent", kind: "page", title: "Check your inbox for your connections link", render: renderGrantsCheckInbox },
+  { path: "/oauth/grants/list", kind: "page", title: "Your connections", render: renderGrants },
+  { path: "/oauth/link/open-grants", kind: "page", title: "Open your connections", render: renderOpenGrants },
+] as const;
+
+export const HTML_ROUTES = pageRegistry.map((p) => p.path);

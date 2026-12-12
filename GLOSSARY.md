@@ -45,7 +45,7 @@ Each term belongs to a bounded context (D-31): Contract (Counterpoint), Gateway 
 | **Refresh token** | `RefreshToken` | Longer-lived token the client trades for new Access tokens until the Grant expires or is revoked. |
 | **Revocation** | audit entry `revoked` | Ending a Grant before its expiry. Takes effect on the next call (D-09). |
 | **Audit log** | `AuditEntry` | Fermata's append-only record of Grants being granted, refreshed, revoked and expired, and of Owner grants being requested, released, denied or expired (D-26, D-34). Not the Grant's state; the OAuth library's record is. Holds SubjectIds, never emails; storage itself refuses to update, replace, back-date or delete an entry younger than a year (D-245). |
-| **Audit event** | `AuditEvent` | The name of what an Audit log entry records, from a closed list: `granted`, `refreshed`, `revoked`, `expired` (D-26); `owner_grant_requested`, `owner_grant_released`, `owner_grant_denied`, `owner_grant_expired`, `owner_totp_failed` (D-34); `owner_backup_code_used` (D-36). A story that needs a new one adds it with the fields it needs. |
+| **Audit event** | `AuditEvent` | The name of what an Audit log entry records, from a closed list: `granted`, `refreshed`, `revoked`, `expired` (D-26); `owner_grant_requested`, `owner_grant_released`, `owner_grant_denied`, `owner_grant_expired`, `owner_totp_failed` (D-34); `owner_backup_code_used` (D-36); `grants_session_started`, `revoked_by_owner` (D-325, D-326). A story that needs a new one adds it with the fields it needs. |
 | **Last used** | `last_used_at`, `last_used_due`, `recordLastUsed` | When a Grant's tokens were last accepted by Cadence. Shown to the Grant's Subject and the Owner. Written at most once a minute (D-09): due when nothing was written, the last write is a minute or more old, or the last write is after now. Recorded only for a Grant Fermata made, and never moved earlier (D-245). |
 | **Public scope** | `ScopeSet::public()`, `Scope::is_public` | A Scope anyone may be granted; the Public scope set holds every one. |
 | **Private scope** | `Scope::is_private` | A Scope only the Owner may be granted. |
@@ -59,7 +59,10 @@ Each term belongs to a bounded context (D-31): Contract (Counterpoint), Gateway 
 | **TokenAuthority** | `TokenAuthority`, `validateToken`, `TokenAnswer` | Fermata's named entrypoint that only Cadence's service binding reaches (B4): answers an Access token with its SubjectId, Grant id, Scopes and expiry, or one refusal, and records Last used. It has no route. |
 | **Sign-in seam** | `SignIn`, `signIn` | Where `/oauth/authorize` hands a validated request to the sign-in step. Until FER-0003 its production module refuses every authorization with a fixed answer; tests use the testkit's. |
 | **Client label** | `clientLabel` | An MCP client's name as the client gave it, shown at sign-in and kept in the Audit log as plain text; a client with none, or one the Audit log can't hold, is refused before sign-in. |
-| **End entry** | `endEntry`, `audit_log_one_end` | A Grant's `revoked` or `expired` Audit entry: written only when the request in hand proves it, and at most once per Grant (D-255). |
+| **End entry** | `endEntry`, `audit_log_one_end` | A Grant's `revoked`, `revoked_by_owner` or `expired` Audit entry: written only when the request in hand proves it, and at most once per Grant (D-255). |
+| **Grants page** | `grantsView`, `renderGrants` | Fermata's page at `/oauth/grants` where a Visitor sees and revokes their own Grants, and the Owner, after a TOTP step, everyone's (D-325, D-326). |
+| **Grants link** | `grants_link_requests` | A Sign-in link whose purpose is the Grants page. A link has one purpose; a Grants link never completes an authorization (D-325). |
+| **Grants session** | `__Host-fermata-grants`, `grants_sessions` | The short session a Grants link starts in the browser that asked. Absolute: it ends the Sign-in link's lifetime after it started and is never renewed or extended (D-325). |
 
 ## Contract
 

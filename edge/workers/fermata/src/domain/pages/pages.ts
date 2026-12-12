@@ -5,7 +5,7 @@
 // native and labelled (D-123): an error shows a summary that takes focus
 // and names the field, and nothing typed is lost.
 import { html, oauthPath, safeHref } from "./escape.ts";
-import { TURNSTILE_ACTION, TURNSTILE_FIELD } from "../sign_in/turnstile.ts";
+import { TURNSTILE_ACTION, TURNSTILE_FIELD, TURNSTILE_GRANTS_ACTION } from "../sign_in/turnstile.ts";
 
 export interface AssetRef {
   readonly href: string;
@@ -37,6 +37,8 @@ export interface SignInForm {
   readonly error?: "email-missing" | "email-invalid" | "check-failed";
   /** Turnstile's sitekey (FER-0003 PR 3): the form shows the widget, and its page sends TURNSTILE_CSP. */
   readonly turnstileSitekey?: string;
+  /** What the link opens: an authorization (the default) or the Grants page (D-325). */
+  readonly purpose?: "grants";
 }
 
 export interface SignInPage extends Shell {
@@ -83,15 +85,17 @@ const ERROR_TEXT = {
 /** Turnstile's script: Cloudflare serves it unversioned, so it can't carry SRI: D-267's one exception to D-261, on pages with the sign-in form only. */
 export const TURNSTILE_SCRIPT = "https://challenges.cloudflare.com/turnstile/v0/api.js";
 
-function widget(sitekey: string | undefined): string {
+function widget(sitekey: string | undefined, action: string): string {
   if (sitekey === undefined) return "";
-  return `<div class="cf-turnstile" data-sitekey="${html(sitekey)}" data-action="${TURNSTILE_ACTION}" data-response-field-name="${TURNSTILE_FIELD}"></div>
+  return `<div class="cf-turnstile" data-sitekey="${html(sitekey)}" data-action="${action}" data-response-field-name="${TURNSTILE_FIELD}"></div>
 <script src="${TURNSTILE_SCRIPT}" async defer></script>
 `;
 }
 
-function signInForm(f: SignInForm): string {
-  const action = oauthPath(f.action) ?? "/oauth/authorize";
+/** The sign-in form, for an authorization or the Grants page. */
+export function signInForm(f: SignInForm): string {
+  const grants = f.purpose === "grants";
+  const action = oauthPath(f.action) ?? (grants ? "/oauth/grants" : "/oauth/authorize");
   const privacy = safeHref(f.privacyHref);
   const error = f.error === undefined ? "" : ERROR_TEXT[f.error];
   const emailError = f.error === "email-missing" || f.error === "email-invalid";
@@ -106,15 +110,18 @@ function signInForm(f: SignInForm): string {
   return `${summary}<form method="post" action="${html(action)}" novalidate>
 <div class="field">
 <label for="email">Email address</label>
-<p class="hint" id="email-hint" data-hint>We send a Sign-in link to this address. It works once, in this browser, for ${html(lifetimeInWords(f.linkLifetime))}.</p>
+<p class="hint" id="email-hint" data-hint>We send a Sign-in link${grants ? " that opens your connections" : ""} to this address. It works once, in this browser, for ${html(lifetimeInWords(f.linkLifetime))}.</p>
 ${emailError ? `<p class="error" id="email-error" data-error>${html(error)}</p>\n` : ""}<input id="email" name="email" type="email" autocomplete="email" spellcheck="false" value="${html(f.email)}" aria-describedby="email-hint${emailError ? " email-error" : ""}"${emailError ? ' aria-invalid="true"' : ""}>
 </div>
-${widget(f.turnstileSitekey)}<button class="button" id="send" type="submit">Send me a Sign-in link</button>
+${widget(f.turnstileSitekey, grants ? TURNSTILE_GRANTS_ACTION : TURNSTILE_ACTION)}<button class="button" id="send" type="submit">Send me a Sign-in link</button>
 </form>
 <p>${privacy === null ? "How we use your email is in the privacy note." : `How we use your email: <a href="${html(privacy)}">the privacy note</a>.`}</p>`;
 }
 
-function page(shell: Shell, title: string, body: string, heading: string = title): string {
+const SIGN_IN_FOOTER = "Signing in with your email only proves you can read it. Nothing is granted until you approve.";
+
+/** A whole page in Overture's shell. */
+export function page(shell: Shell, title: string, body: string, heading: string = title, footer: string = SIGN_IN_FOOTER): string {
   const a = shell.assets;
   return `<!DOCTYPE html>
 <html lang="en">
@@ -137,7 +144,7 @@ function page(shell: Shell, title: string, body: string, heading: string = title
 ${body}
 </main>
 <footer class="site-footer">
-<p>Signing in with your email only proves you can read it. Nothing is granted until you approve.</p>
+<p>${html(footer)}</p>
 </footer>
 </body>
 </html>
@@ -187,16 +194,3 @@ export const renderExpired = (m: LinkEndPage) => linkEnd(m, "This Sign-in link h
 export const renderOtherBrowser = (m: Shell) =>
   linkEnd(m, "Open this link where you asked for it", "A Sign-in link works only in the browser where you asked for it. Open the mail there, or start again in this browser.");
 export const renderStartAgain = (m: Shell) => linkEnd(m, "This link can't be used", "This Sign-in link isn't one we can use.");
-
-/** The page registry the a11y checks read (D-121). The link's pages are all answered at /oauth/link/<token>; each has its own path here so each is checked. */
-export const pageRegistry = [
-  { path: "/oauth/authorize", kind: "page", title: "Sign in", render: renderSignIn },
-  { path: "/oauth/authorize/sent", kind: "page", title: "Check your inbox", render: renderCheckInbox },
-  { path: "/oauth/link/consent", kind: "page", title: "Approve access", render: renderConsent },
-  { path: "/oauth/link/used", kind: "page", title: "Link already used", render: renderUsed },
-  { path: "/oauth/link/expired", kind: "page", title: "Link expired", render: renderExpired },
-  { path: "/oauth/link/other-browser", kind: "page", title: "Other browser", render: renderOtherBrowser },
-  { path: "/oauth/link/start-again", kind: "page", title: "Start again", render: renderStartAgain },
-] as const;
-
-export const HTML_ROUTES = pageRegistry.map((p) => p.path);

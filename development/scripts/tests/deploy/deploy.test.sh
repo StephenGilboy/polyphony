@@ -63,6 +63,7 @@ job_env() {
     export POLYPHONY_LICENCE_HOLDER="Fixture Owner" POLYPHONY_CONTENT_LICENCE="Fixture licence" POLYPHONY_LICENCE_REQUEST_POINTER="Fixture pointer"
     [[ "$job" == staging ]] && export POLYPHONY_FERMATA_LIFETIMES="$FERMATA_LIFETIMES"
     [[ "$job" == staging ]] && export POLYPHONY_FERMATA_SIGN_IN_LIMITS="$FERMATA_SIGN_IN_LIMITS"
+    [[ "$job" == staging ]] && export POLYPHONY_CADENCE_GRANT_LIMIT="$CADENCE_GRANT_LIMIT"
     [[ -n "${POLYPHONY_OWNER_EMAIL:-}" ]] && export POLYPHONY_OWNER_EMAIL="owner@example.net"
     [[ -n "${POLYPHONY_ACCESS_OWNER_IDENTITY:-}" ]] && export POLYPHONY_ACCESS_OWNER_IDENTITY="owner@example.net"
     if [[ -n "${POLYPHONY_SUBJECT_PEPPER:-}" ]]; then
@@ -290,6 +291,8 @@ access_outputs() {
 FERMATA_LIFETIMES='{"sign_in_link":900,"access_token":3600,"grant_visitor":2592000,"grant_owner":2592000}'
 # Fermata's sign-in limits as the staging environment's variable holds them, made-up numbers (FER-0003 PR 3b; the real ones are deploy config, D-268).
 FERMATA_SIGN_IN_LIMITS='{"per_email":{"count":4,"window_seconds":1200},"per_network":{"limit":37,"period":60}}'
+# Cadence's per-Grant limit as the staging environment's variable holds it, made-up numbers (CAD-0004 PR 1; the real ones are deploy config, D-06).
+CADENCE_GRANT_LIMIT='{"limit":41,"period":60}'
 # fermata_storage: the stub API's answers for the real names of Fermata's bound D1 and KV (FU-450).
 fermata_storage() {
     printf '{"url":"/accounts/[^/]+/d1/database/%s$","body":{"success":true,"result":{"name":"polyphony-fermata-staging"}}},{"url":"/accounts/[^/]+/storage/kv/namespaces/%s$","body":{"success":true,"result":{"title":"polyphony-fermata-staging"}}}' "$FERMATA_D1_ID" "$FERMATA_KV_ID"
@@ -404,11 +407,12 @@ security_given_the_production_plan_job_then_it_plans_read_only_without_a_lock_an
     PLAN_VALUE="$SENTINEL-in-plan" plan_json "$STUB_DIR/production.plan.json" production
     when "production-plan.sh runs"
     out="$(run "$DEPLOY/production-plan.sh")" || { show "$out"; fail "it failed"; }
-    then_ "shared and production were planned with -lock=false, the summary names addresses and actions, and the digest is a job output"
+    then_ "shared and production were planned with -lock=false, the summary names addresses and actions, and the digest is a job output in a form no numeric or hex secret can mask, as the summary shows it"
     [[ "$(grep -c '^plan .*-lock=false' "$STUB_LOG")" == 2 ]] || { show "$(cat "$STUB_LOG")"; fail "not two lock-free plans"; }
     if grep -vq -- '-lock=false' < <(grep '^plan ' "$STUB_LOG"); then fail "a plan took the lock"; fi
     grep -q 'update module.x.cloudflare_dns_record.this\["production"\]' "$GITHUB_STEP_SUMMARY" || { show "$(cat "$GITHUB_STEP_SUMMARY")"; fail "summary missing the change"; }
-    grep -Eq '^digest=[0-9a-f]{64}$' "$GITHUB_OUTPUT" || { show "$(cat "$GITHUB_OUTPUT")"; fail "no digest output"; }
+    grep -Eq '^digest=[g-v]{64}$' "$GITHUB_OUTPUT" || { show "$(cat "$GITHUB_OUTPUT")"; fail "no digest output, or one a numeric or hex secret could mask (FU-638)"; }
+    grep -Fq "Digest: \`$(sed -n 's/^digest=//p' "$GITHUB_OUTPUT")\`" "$GITHUB_STEP_SUMMARY" || { show "$(cat "$GITHUB_STEP_SUMMARY")"; fail "the summary doesn't show the digest the job passes on"; }
     no_sentinel "$out"
     no_sentinel_in_files
 }
@@ -459,6 +463,22 @@ security_given_a_plan_that_changed_after_approval_then_production_refuses_and_ap
     grep -q 'plan changed since it was shown' <<<"$out" || { show "$out"; fail "wrong refusal"; }
     if grep -q '^apply ' "$STUB_LOG"; then fail "something was applied"; fi
     no_sentinel "$out"
+}
+
+security_given_no_digest_or_one_in_another_form_then_production_refuses_before_tofu() {
+    local out expected
+    for expected in "" "$(printf '0%.0s' {1..64})"; do
+        given "the production job with EXPECTED_DIGEST '${expected:0:8}' (none, as when GitHub drops a masked output, or the old hex form, FU-638)"
+        job_env production
+        api "$(gh_routes)"
+        export EXPECTED_DIGEST="$expected"
+        when "production.sh runs"
+        if out="$(run "$DEPLOY/production.sh")"; then show "$out"; fail "it ran"; fi
+        then_ "it refuses for want of a digest, says why one can go missing, and tofu never ran"
+        grep -q 'no digest from the production-plan job' <<<"$out" || { show "$out"; fail "wrong refusal"; }
+        grep -q 'masked' <<<"$out" || { show "$out"; fail "no hint at the cause"; }
+        [[ ! -s "$STUB_LOG" ]] || { show "$(cat "$STUB_LOG")"; fail "tofu ran"; }
+    done
 }
 
 security_given_a_commit_without_a_passing_staging_live_run_or_an_older_one_then_production_refuses() {
@@ -954,6 +974,7 @@ scenarios=(
     security_given_a_token_that_cant_read_notification_policies_then_both_production_jobs_refuse_before_tofu
     security_given_live_nightly_yml_disabled_then_production_plan_fails
     security_given_a_plan_that_changed_after_approval_then_production_refuses_and_applies_nothing
+    security_given_no_digest_or_one_in_another_form_then_production_refuses_before_tofu
     security_given_a_commit_without_a_passing_staging_live_run_or_an_older_one_then_production_refuses
     security_given_a_passing_staging_live_job_outside_main_s_deploy_yml_then_production_refuses
     security_given_a_multi_line_secret_then_every_line_is_masked_before_anything_else_runs

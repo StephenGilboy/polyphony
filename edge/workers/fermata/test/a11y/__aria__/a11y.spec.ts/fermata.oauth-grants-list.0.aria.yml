@@ -1,0 +1,93 @@
+- link "Skip to content":
+  - /url: "#main"
+- banner:
+  - paragraph: Example Site
+- main:
+  - heading "Your connections" [level=1]
+  - paragraph: Each app you connected, what it can use, and when it was last used. Revoking one stops it on its next call.
+  - article "Fixture Client":
+    - heading "Fixture Client" [level=2]
+    - term: Status
+    - definition: Active
+    - term: Can use
+    - definition:
+      - list:
+        - listitem:
+          - code: echo:read
+    - term: Connected
+    - definition:
+      - time: 14 January 2027 at 08:00 UTC
+    - term: Expires
+    - definition:
+      - time: 16 January 2027 at 08:00 UTC
+    - term: Last used
+    - definition:
+      - time: 15 January 2027 at 07:59 UTC
+    - form "Revoke Fixture Client":
+      - group "Revoke Fixture Client":
+        - text: Revoke Fixture Client
+        - checkbox "Yes, revoke Fixture Client (required)"
+        - text: Yes, revoke Fixture Client (required)
+      - button "Revoke"
+  - article "A Fixture Client With A Long Descriptive Name":
+    - heading "A Fixture Client With A Long Descriptive Name" [level=2]
+    - term: Status
+    - definition: Active
+    - term: Can use
+    - definition:
+      - list:
+        - listitem:
+          - code: echo:read
+        - listitem:
+          - code: tonic:read
+        - listitem:
+          - code: fugue:read
+    - term: Connected
+    - definition:
+      - time: 8 January 2027 at 08:00 UTC
+    - term: Expires
+    - definition:
+      - time: 16 January 2027 at 08:00 UTC
+    - term: Last used
+    - definition: Never
+    - form "Revoke A Fixture Client With A Long Descriptive Name":
+      - group "Revoke A Fixture Client With A Long Descriptive Name":
+        - text: Revoke A Fixture Client With A Long Descriptive Name
+        - checkbox "Yes, revoke A Fixture Client With A Long Descriptive Name (required)"
+        - text: Yes, revoke A Fixture Client With A Long Descriptive Name (required)
+      - button "Revoke"
+  - article "Revoked Client":
+    - heading "Revoked Client" [level=2]
+    - term: Status
+    - definition: Revoked on 13 January 2027 at 08:00 UTC
+    - term: Can use
+    - definition:
+      - list:
+        - listitem:
+          - code: echo:read
+    - term: Connected
+    - definition:
+      - time: 6 January 2027 at 08:00 UTC
+    - term: Was due to expire
+    - definition:
+      - time: 14 January 2027 at 08:00 UTC
+    - term: Last used
+    - definition: Never
+  - article "Old Client":
+    - heading "Old Client" [level=2]
+    - term: Status
+    - definition: Ended
+    - term: Can use
+    - definition:
+      - list:
+        - listitem:
+          - code: echo:read
+    - term: Connected
+    - definition:
+      - time: 16 December 2026 at 08:00 UTC
+    - term: Last used
+    - definition: Never
+  - form "Sign out":
+    - button "Sign out"
+- contentinfo:
+  - paragraph: Signing in with your email only proves you can read it. You see and revoke only your own connections.

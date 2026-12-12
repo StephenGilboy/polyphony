@@ -1,0 +1,126 @@
+// FER-0005 PR 1: the Grants page's renderers (D-123, D-261, D-325).
+// Acceptance 1, 4 and 5 as rendered markup, security 4 (escaping). The
+// browser checks (axe, keyboard, the status taking focus, real submits)
+// are the a11y step's and PR 3's.
+import { ASSET_MANIFEST } from "@polyphony/site-shell";
+import { describe, expect, it } from "vitest";
+import type { GrantRow } from "../../src/domain/grants_view/grants_view.ts";
+import { dateInWords, isoUtc, renderGrants, renderGrantsCheckInbox, renderGrantsSignIn, renderOpenGrants } from "../../src/domain/pages/grants.ts";
+import { assetsFrom } from "../../src/domain/pages/pages.ts";
+import { HTML_ROUTES, pageRegistry } from "../../src/domain/pages/registry.ts";
+
+const shell = { siteName: "Example Site", assets: assetsFrom(ASSET_MANIFEST) };
+const NOW = 1_800_000_000;
+const form = { action: "/oauth/grants", email: "", linkLifetime: 900, privacyHref: "https://example.test/privacy", purpose: "grants" as const, turnstileSitekey: "sitekey-fixture" };
+const active: GrantRow = { grantId: "g1", client: "Fixture Client", scopes: ["echo:read", "tonic:read"], grantedAt: NOW - 86_400, expiresAt: NOW + 86_400, lastUsedAt: NOW - 60, state: "active", endedAt: null };
+const page = (rows: readonly GrantRow[], status: Parameters<typeof renderGrants>[0]["status"] = null, more = false) => renderGrants({ ...shell, rows, status, more });
+
+describe("given a Visitor without a Grants session, when the Grants page's sign-in renders (D-325)", () => {
+  it("then the form posts to /oauth/grants, the widget sends the grants action, and the page says a link from another site shows this form", () => {
+    const html = renderGrantsSignIn({ ...shell, form });
+    expect(html).toContain("<h1>See your connections</h1>");
+    expect(html).toContain('<form method="post" action="/oauth/grants" novalidate>');
+    expect(html).toContain('data-action="grants"');
+    expect(html).toContain("opens your connections");
+    expect(html).toContain("Following a link from another site shows this form again");
+  });
+
+  it("then the check-inbox page says the link opens the connections page, not an app", () => {
+    const html = renderGrantsCheckInbox({ ...shell, linkLifetime: 900 });
+    expect(html).toContain("<p role=\"status\">If that address can receive mail, a Sign-in link to your connections is on its way.");
+    expect(html).not.toContain("go back to your app");
+  });
+
+  it("then a Grants link's page has one Open button posting decision=open to the link (purpose binding)", () => {
+    const html = renderOpenGrants({ ...shell, action: "/oauth/link/abc" });
+    expect(html).toContain('<form method="post" action="/oauth/link/abc">');
+    expect(html).toContain('<button class="button" type="submit" name="decision" value="open">Open your connections</button>');
+    expect(html).not.toContain('value="approve"');
+  });
+});
+
+describe("given a Visitor's Grants, when the page renders (acceptance 1 and 5)", () => {
+  it("then each Grant is a panel naming its client, Scopes, when it was granted, expires and was last used", () => {
+    const html = page([active]);
+    expect(html).toContain('<article class="panel" aria-labelledby="grant-1">');
+    expect(html).toContain('<h2 id="grant-1">Fixture Client</h2>');
+    expect(html).toContain("<dt>Status</dt>\n<dd>Active</dd>");
+    expect(html).toContain("<li><code>echo:read</code></li>\n<li><code>tonic:read</code></li>");
+    expect(html).toContain(`<dt>Connected</dt>\n<dd><time datetime="${isoUtc(NOW - 86_400)}">${dateInWords(NOW - 86_400)}</time></dd>`);
+    expect(html).toContain("<dt>Expires</dt>");
+    expect(html).toContain("<dt>Last used</dt>");
+  });
+
+  it("then an active Grant's revoke is a native form with the Grant id, a labelled required confirmation and a Revoke button, no script (D-123)", () => {
+    const html = page([active]);
+    expect(html).toContain('<form method="post" action="/oauth/grants/revoke" aria-label="Revoke Fixture Client">');
+    expect(html).toContain('<input type="hidden" name="grant" value="g1">');
+    expect(html).toContain('<fieldset class="field">\n<legend>Revoke Fixture Client</legend>');
+    expect(html).toContain('<label for="confirm-1">Yes, revoke Fixture Client (required)</label>');
+    expect(html).toContain('<input id="confirm-1" name="confirm" type="checkbox" value="yes" required>');
+    expect(html).toContain('<button class="button" type="submit">Revoke</button>');
+    expect(html).not.toMatch(/<script>|onclick|onsubmit/);
+  });
+
+  it("then a never-used Grant says Never, and the page has a sign-out form", () => {
+    const html = page([{ ...active, lastUsedAt: null }]);
+    expect(html).toContain("<dt>Last used</dt>\n<dd>Never</dd>");
+    expect(html).toContain('<form method="post" action="/oauth/grants/sign-out" aria-label="Sign out">');
+  });
+
+  it("then no Grants says so, and more than the first page says only the first are shown", () => {
+    expect(page([])).toContain("You have no connections.");
+    expect(page([active], null, true)).toContain("Only your first 100 connections are shown.");
+  });
+});
+
+describe("given a Grant that ended, when the page lists it (acceptance 4)", () => {
+  it("then it says how it ended when the Audit log records it, a neutral Ended otherwise, and offers no revoke", () => {
+    const at = NOW - 300;
+    const html = page([
+      { ...active, grantId: "r", state: "revoked", endedAt: at },
+      { ...active, grantId: "o", state: "revoked_by_owner", endedAt: at },
+      { ...active, grantId: "e", state: "expired", endedAt: at },
+      { ...active, grantId: "n", state: "ended", endedAt: null, expiresAt: null },
+    ]);
+    expect(html).toContain(`<dd>Revoked on ${dateInWords(at)}</dd>`);
+    expect(html).toContain(`<dd>Revoked by the site owner on ${dateInWords(at)}</dd>`);
+    expect(html).toContain(`<dd>Expired on ${dateInWords(at)}</dd>`);
+    expect(html).toContain("<dd>Ended</dd>");
+    expect(html).not.toContain('action="/oauth/grants/revoke"');
+  });
+});
+
+describe("given a status, when the page renders (acceptance 5)", () => {
+  it("then it is a status that takes focus on load and says what was revoked, or why nothing was", () => {
+    expect(page([], { kind: "revoked", client: "Fixture Client" })).toContain('<p class="status" role="status" tabindex="-1" autofocus>Revoked Fixture Client. It can no longer use your connection.</p>');
+    expect(page([], { kind: "nothing" })).toContain('autofocus>Nothing was revoked.</p>');
+    expect(page([], { kind: "failed" })).toContain("autofocus>We couldn&#39;t revoke that. Try again.</p>");
+    expect(page([], null)).not.toContain("autofocus");
+  });
+});
+
+describe("security: given values from a client or the Audit log, when the page renders (security 4)", () => {
+  it("then client names, Scopes and Grant ids are escaped text", () => {
+    const evil = '<script>x()</script>"onmouseover="y‮';
+    const html = page([{ ...active, grantId: evil, client: evil, scopes: [evil] }], { kind: "revoked", client: evil });
+    expect(html).not.toContain("<script>x()");
+    expect(html).not.toContain('"onmouseover="');
+    expect(html).toContain("&lt;script&gt;");
+  });
+});
+
+describe("given the page registry (D-121)", () => {
+  it("then it names the Grants pages beside the sign-in pages, each once", () => {
+    expect(pageRegistry.map((p) => p.path)).toEqual(HTML_ROUTES);
+    for (const path of ["/oauth/grants", "/oauth/grants/sent", "/oauth/grants/list", "/oauth/link/open-grants"]) expect(HTML_ROUTES).toContain(path);
+    expect(new Set(HTML_ROUTES).size).toBe(11);
+  });
+
+  it("then dates read in words in UTC, and as ISO times, the same as the platform's calendar", () => {
+    expect(dateInWords(Date.UTC(2026, 11, 12, 17, 5) / 1000)).toBe("12 December 2026 at 17:05 UTC");
+    for (const t of [0, 951_782_400, 1_709_164_800, 1_800_000_000, 4_102_444_799, 1_234_567_890]) {
+      expect(isoUtc(t)).toBe(new Date(t * 1000).toISOString().replace(".000Z", "Z"));
+    }
+  });
+});
