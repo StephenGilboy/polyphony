@@ -206,6 +206,7 @@ def build(
 
     plan_verdict = _verdict(R.section(plan, "Plan review"), "Plan review", "the plan's ## Plan review", refusals)
     code_verdict = _verdict(R.section(n, "Code review"), "Code review", "PR notes ## Code review", refusals)
+    gaps = _not_checked(R.section(n, "Code review"), refusals)
 
     research_text = R.section(plan, "Research").strip()
     research = _research(research_text)
@@ -238,7 +239,7 @@ def build(
         labelled("Decisions", ", ".join(decisions) or "none") + "\n" + labelled("Deviations from the story", deviations),
         "Security\n" + "\n".join(_wrap(s, "- ", "  ") for s in security) + "\n" + labelled("Research", research),
         f"Tests\n{render(tests)}",
-        f"Reviews\nPlan review: {plan_verdict}\nCode review: {code_verdict}",
+        f"Reviews\nPlan review: {plan_verdict}\nCode review: {code_verdict}" + (f"\n{labelled('Not checked', gaps)}" if gaps else ""),
         labelled("Follow-ups", ", ".join(followups) or "none") + "\n" + labelled("Surprises", surprises),
     ]
     links = f"Story: {story_rel}\nPlan: {plan_rel}\nNotes: {notes_rel}"
@@ -272,6 +273,26 @@ def _verdict(section_text: str, label: str, where: str, refusals: list[str]) -> 
         refusals.append(f'required section "{label}": the last verdict is {v.word}, not APPROVE ({where})')
         return ""
     return f"APPROVE in round {v.round}" + (f", {v.tier}" if v.tier else "")
+
+
+def _not_checked(section_text: str, refusals: list[str]) -> str:
+    """The last code review's Not checked list joined for the message, ''
+    when the review predates the rule (D-324), or a refusal."""
+    try:
+        v = R.parse_verdict(section_text)
+    except R.AmbiguousVerdict:
+        return ""  # _verdict already refused it
+    if v is None:
+        return ""
+    items = R.not_checked(section_text)
+    if not items:
+        if R.needs_not_checked(v.line):
+            refusals.append(
+                f'required section "Not checked" is missing or empty under the last code review (PR notes ## Code review, round {v.round}): '
+                'list what the reviewer could not verify, or write "nothing" (D-324)'
+            )
+        return ""
+    return "; ".join(items)
 
 
 def _research(text: str) -> str | None:

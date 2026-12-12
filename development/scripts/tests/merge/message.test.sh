@@ -263,7 +263,7 @@ given_a_code_review_with_a_not_checked_list_when_the_message_is_built_then_the_r
     then_ "the message's Reviews part ends with the list"
     expect_rc 0
     OUT="$(cat "$SCRATCH/f/out/message.txt")"
-    expect_out '^Code review: APPROVE in round 1, mid tier$' '^Not checked: the live staging run \(no Access token in this' 'the shape of the provider.s answer, taken from its docs$'
+    expect_out '^Code review: APPROVE in round 1, mid tier$' '^Not checked: the live staging run \(no Access token in this session\); the$' '^  shape of the provider.s answer, taken from its docs$'
     facts "$SCRATCH/f"
     replace_in "$SCRATCH/f/notes.md" "### Round 1: APPROVE (mid tier, 2026-12-07)" "### Round 1: APPROVE (mid tier, 2026-12-14)
 

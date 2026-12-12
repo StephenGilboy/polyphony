@@ -266,6 +266,7 @@ Fugue's words (D-110 to D-119).
 | **Survey** | What an Implementer does before planning: read the current state of `main`, merged stories, decisions, open questions and related code, instead of trusting the story text. |
 | **Plan** | `development/backlog/plans/<ID>.md`: how the Implementer will meet a story's intent given the current state. Reviewed before any test or code. |
 | **Plan review** | A separate agent's APPROVE, CHANGES or ESCALATE on a Plan. |
+| **Not checked list** | The `#### Not checked` list that ends every review round: what the reviewer could not verify, or `nothing`. The squash commit carries the code review's (D-324). |
 | **Squash commit** | The one commit a PR becomes on `main`, with a message from `development/merge-message-template.md` (D-43). |
 | **Wave** | Stories with no unmet dependencies, built in parallel. |
 | **Gate** | `development/scripts/check.sh`. Green gate or no merge. |
