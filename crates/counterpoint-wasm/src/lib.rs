@@ -25,6 +25,7 @@ mod envelope;
 mod health;
 mod lifetime;
 mod manifest;
+mod owner_totp;
 mod policy;
 mod view;
 
@@ -40,6 +41,9 @@ pub use lifetime::{
     sign_in_link_state,
 };
 pub use manifest::{Manifest, visible_tools};
+pub use owner_totp::{
+    accept_code, attempt_allowed, candidate_steps, code_well_formed, pending_expired,
+};
 pub use policy::{
     chat_model_scopes, check_held_scopes, grant_scopes, grantable_scopes, is_owner,
     normalise_email, owner_subject, public_scopes, split_scope_request, subject_id_from_digest,

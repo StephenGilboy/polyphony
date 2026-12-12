@@ -1,0 +1,57 @@
+//! The Owner code rules (FER-0007, D-34): the candidate steps, whether a
+//! code may be evaluated, what a code does, its shape and a Pending owner
+//! grant's expiry. Times, steps and counts travel as whole, non-negative
+//! numbers no larger than 2^53 - 1; anything else is refused, never rounded.
+
+use counterpoint::{CodeDecision, CounterpointError, OwnerAttempt, TotpStep, UnixSeconds};
+use wasm_bindgen::prelude::wasm_bindgen;
+
+use crate::envelope::{answer, unix_seconds};
+
+/// A step number, checked as a whole number in JavaScript's safe range.
+fn step(n: f64) -> Result<TotpStep, CounterpointError> {
+    unix_seconds(n).map(|s| TotpStep(u64::from(s)))
+}
+
+/// A failed-code count; any count past 255 is still past the limit.
+fn count(n: f64) -> Result<u8, CounterpointError> {
+    unix_seconds(n).map(|c| u8::try_from(u64::from(c)).unwrap_or(u8::MAX))
+}
+
+/// The steps a code entered at `now` may match: before, current, after.
+#[wasm_bindgen]
+pub fn candidate_steps(now: f64) -> String {
+    answer::<[TotpStep; 3]>(unix_seconds(now).map(counterpoint::candidate_steps))
+}
+
+/// Whether a code may be evaluated after `failed_this_hour` failures.
+#[wasm_bindgen]
+pub fn attempt_allowed(failed_this_hour: f64) -> String {
+    answer::<OwnerAttempt>(count(failed_this_hour).map(counterpoint::attempt_allowed))
+}
+
+/// What a code does: the step the shell matched (if any), the last used
+/// step (if any) and the failed codes counted before this one.
+#[wasm_bindgen]
+pub fn accept_code(matched: Option<f64>, last_used: Option<f64>, failed_before: f64) -> String {
+    answer::<CodeDecision>((|| {
+        let m = matched.map(step).transpose()?;
+        let l = last_used.map(step).transpose()?;
+        Ok(counterpoint::accept_code(m, l, count(failed_before)?))
+    })())
+}
+
+/// Whether `code` is exactly six ASCII digits.
+#[wasm_bindgen]
+pub fn code_well_formed(code: &str) -> String {
+    answer::<bool>(Ok(counterpoint::code_well_formed(code)))
+}
+
+/// Whether a Pending owner grant made at `created_at` has expired at `now`.
+#[wasm_bindgen]
+pub fn pending_expired(created_at: f64, now: f64) -> String {
+    answer::<bool>((|| {
+        let c: UnixSeconds = unix_seconds(created_at)?;
+        Ok(counterpoint::pending_expired(c, unix_seconds(now)?))
+    })())
+}

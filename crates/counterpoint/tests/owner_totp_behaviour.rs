@@ -145,7 +145,8 @@ mod security {
     }
 
     #[test]
-    fn given_the_failure_that_reaches_the_limit_when_it_is_decided_then_it_is_deny_and_only_that_one() {
+    fn given_the_failure_that_reaches_the_limit_when_it_is_decided_then_it_is_deny_and_only_that_one()
+     {
         let decisions: Vec<CodeDecision> = (0..=6).map(|f| accept_code(None, None, f)).collect();
         assert_eq!(
             decisions,
