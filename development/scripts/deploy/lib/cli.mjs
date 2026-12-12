@@ -7,6 +7,7 @@
 // Usage:
 //   cli.mjs summary <root> <plan.json>         addresses and actions
 //   cli.mjs digest <production.json> <shared.json>   D-171 (TF_VAR_state_passphrase: production's)
+//   cli.mjs digest-parts <production.json> <shared.json> [indent]   the digest's keyed parts (FU-665)
 //   cli.mjs may-promote                         the promotion rule (GITHUB_TOKEN, GITHUB_REPOSITORY, GITHUB_SHA)
 //   cli.mjs notifications-readable              fails unless the job's token can list notification
 //                                               policies (OPS-0004; run through deploy_root <job> shared)
@@ -25,7 +26,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { jobOutputDigest, planDigest, summaryLines } from "./plan-digest.mjs";
+import { digestParts, jobOutputDigest, planDigest, summaryLines } from "./plan-digest.mjs";
 import { isMainPushRun, mayPromote, passedFromRuns } from "./promotion.mjs";
 import { ghApi } from "./github.mjs";
 import { cfApi } from "./cf-api.mjs";
@@ -112,6 +113,10 @@ const commands = {
   },
   digest([production, shared]) {
     console.log(jobOutputDigest(planDigest({ production: readJson(production), shared: readJson(shared) }, process.env.TF_VAR_state_passphrase)));
+    return 0;
+  },
+  "digest-parts"([production, shared, indent = ""]) {
+    for (const l of digestParts({ production: readJson(production), shared: readJson(shared) }, process.env.TF_VAR_state_passphrase)) console.log(`${indent}${l}`);
     return 0;
   },
   async "may-promote"() {
