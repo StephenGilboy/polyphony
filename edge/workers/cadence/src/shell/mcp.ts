@@ -40,6 +40,7 @@ import { bearerToken } from "../domain/auth/bearer.ts";
 import { metadataUrl, protectedResourceMetadata } from "../domain/auth/metadata.ts";
 import { type Answer, HEADER_MISMATCH, INTERNAL, RPC, callRefusal, missingToken, plain, refusedToken } from "../domain/errors.ts";
 import { type LimitOutcome, tooManyRequests } from "../domain/grant_limit.ts";
+import { reportDue } from "../domain/last_used.ts";
 import { MAX_REQUEST_BYTES, MOTIF_TIMEOUT_MS } from "../domain/limits.ts";
 import { TOOLS_LIST_CACHE, mcpTools } from "../domain/listing.ts";
 import { METADATA_CORS, METADATA_PREFLIGHT, classifyRequest } from "../domain/request.ts";
@@ -48,7 +49,7 @@ import { type RpcMessage, headersDisagree, parseRpc } from "../domain/rpc.ts";
 import { type FetchCerts, accessGate, fetchTeamCerts } from "./access_gate.ts";
 import type { TokenAuthority } from "./authority.ts";
 import { keysFor } from "./keys.ts";
-import { type RequestLog, cadenceLog, newRequestLog, writeRequestLog } from "./log.ts";
+import { type RequestLog, cadenceLog, logCadence, newRequestLog, writeRequestLog } from "./log.ts";
 import { checkGrantLimit } from "./grant_limit.ts";
 import { type MotifRpc, motifsFor, within } from "./motifs.ts";
 
@@ -59,9 +60,14 @@ export type CadenceOptions = {
   readonly fetchCerts?: FetchCerts;
   /** The Motif timeout (tests shorten it); MOTIF_TIMEOUT_MS otherwise. */
   readonly motifTimeoutMs?: number;
+  /** The clock for last-used, in Unix seconds (tests move it); the Worker's otherwise. */
+  readonly nowSeconds?: () => number;
 };
 
-export type Cadence = { fetch(request: Request, env: Record<string, unknown>): Promise<Response> };
+/** The part of the Workers ExecutionContext Cadence uses: work that may finish after the answer. */
+export type WaitUntil = { waitUntil(promise: Promise<unknown>): void };
+
+export type Cadence = { fetch(request: Request, env: Record<string, unknown>, ctx?: WaitUntil): Promise<Response> };
 
 const configs = new WeakMap<object, Parsed<CadenceConfig>>();
 
@@ -138,6 +144,9 @@ type Prepared = {
 export function createCadence(options: CadenceOptions): Cadence {
   const gate = accessGate(options.fetchCerts ?? fetchTeamCerts);
   const motifTimeoutMs = options.motifTimeoutMs ?? MOTIF_TIMEOUT_MS;
+  const nowSeconds = options.nowSeconds ?? (() => Math.floor(Date.now() / 1000));
+  /** When this isolate last reported each Grant's use (D-09). */
+  const reported = new Map<string, number>();
 
   async function callMotif(env: Record<string, unknown>, binding: string, prepared: NonNullable<Prepared["call"]>, args: unknown, log: RequestLog, signer: Parameters<typeof signClaims>[1]): Promise<McpCallResult> {
     const signed = await signClaims(prepared.claims, signer);
@@ -163,7 +172,7 @@ export function createCadence(options: CadenceOptions): Cadence {
     return mapped.result;
   }
 
-  async function serve(request: Request, env: Record<string, unknown>, log: RequestLog, started: number): Promise<{ response: Response; answer?: Answer; outcome?: LimitOutcome; cacheable?: true }> {
+  async function serve(request: Request, env: Record<string, unknown>, log: RequestLog, started: number, used: { grant?: string }): Promise<{ response: Response; answer?: Answer; outcome?: LimitOutcome; cacheable?: true }> {
     const refuse = (answer: Answer, id?: RpcMessage["id"]) => ({ response: respond(answer, id), answer });
     const environment = env.POLYPHONY_ENVIRONMENT;
     const classified = classifyRequest(
@@ -229,6 +238,8 @@ export function createCadence(options: CadenceOptions): Cadence {
     const limit = await checkGrantLimit(env, who.grant);
     if ("unavailable" in limit) return { response: respond(plain(503, "unavailable"), undefined), answer: plain(503, "grant_limit"), outcome: "limit_unavailable" };
     if (!limit.allowed) return { ...refuse(tooManyRequests(limit.retryAfterSeconds), message.id), outcome: "limited" };
+    // From here the call counts as a use, whatever its answer (D-09).
+    used.grant = who.grant;
 
     const motifs = await motifsFor(env, started);
     const ctx: CallContext = { issuer: config.value.issuer, subject: who.subject, grant: who.grant, token_scopes: who.scopes, request: log.request_id };
@@ -275,13 +286,14 @@ export function createCadence(options: CadenceOptions): Cadence {
   }
 
   return {
-    async fetch(request, env) {
+    async fetch(request, env, ctx) {
       const started = Date.now();
       const log = newRequestLog(crypto.randomUUID());
+      const used: { grant?: string } = {};
       let response: Response;
       let cacheable = false;
       try {
-        const r = await serve(request, env, log, started);
+        const r = await serve(request, env, log, started, used);
         response = r.response;
         cacheable = r.cacheable === true;
         if (r.answer !== undefined) {
@@ -297,6 +309,11 @@ export function createCadence(options: CadenceOptions): Cadence {
       log.status = response.status;
       log.duration_ms = Date.now() - started;
       writeRequestLog(env, log);
+      // The answer is fixed; the report runs after it and can't change it. Its failure names no Grant.
+      const authority = options.authority;
+      if (used.grant !== undefined && authority !== undefined && ctx !== undefined && reportDue(reported, used.grant, nowSeconds())) {
+        ctx.waitUntil(authority.recordUse(used.grant).catch(() => logCadence(cadenceLog(env), "last_used_failed")));
+      }
       return withSecurityHeaders(response, cacheable);
     },
   };

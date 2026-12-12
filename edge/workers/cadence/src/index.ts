@@ -6,19 +6,19 @@
 // MotifRegistry is Cadence's own Durable Object (CAD-0006), declared in
 // wrangler.jsonc's exports and bound as REGISTRY.
 import { authorityFor } from "./shell/authority.ts";
-import { type Cadence, createCadence } from "./shell/mcp.ts";
+import { type Cadence, type WaitUntil, createCadence } from "./shell/mcp.ts";
 
 export { MotifRegistry } from "./shell/registry/durable_object.ts";
 
 const instances = new WeakMap<object, Cadence>();
 
 export default {
-  async fetch(request: Request, env: Record<string, unknown>): Promise<Response> {
+  async fetch(request: Request, env: Record<string, unknown>, ctx: WaitUntil): Promise<Response> {
     let cadence = instances.get(env);
     if (cadence === undefined) {
       cadence = createCadence({ authority: authorityFor(env) });
       instances.set(env, cadence);
     }
-    return cadence.fetch(request, env);
+    return cadence.fetch(request, env, ctx);
   },
 };
