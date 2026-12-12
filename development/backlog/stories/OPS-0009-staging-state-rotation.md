@@ -18,6 +18,7 @@ paths:
   - development/scripts/bootstrap/**
   - development/scripts/tests/bootstrap/**
   - development/scripts/infra/lib/state-bootstrap.mjs
+  - infra/roots/staging/terraform.tfvars
   - development/scripts/tests/infra/unit/state-bootstrap.test.mjs
   - development/runbooks/secret-rotation.md
   - development/runbooks/bootstrap.md

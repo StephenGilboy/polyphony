@@ -172,3 +172,18 @@ Non-blocking:
 - **Cause.** Cloudflare reports `read_replication: { mode: "disabled" }` for the database. The configuration left the attribute out, and provider 5.30.0 then plans an update each time.
 - **What changed.** The storage module sets `read_replication = { mode = "disabled" }`, the mode the database already has. Replication does not change.
 - **How it was checked.** The pinned provider ran against a local mock API: with the attribute out, apply then plan always shows one update; with it set, the plan is clean. The module's test pins the attribute, because `tofu test` with a mock provider can't show the repeated update. The live proof is the first staging plan after the one that applies this.
+
+## Fix after merge (2026-12-12): the plan summary names what an update changes (#144)
+- **What broke.** The D1 update above showed only as an address in every plan summary, so nobody could tell which attribute kept changing without running tofu by hand. The rotation job's refusal (run 48900899631) said the same: an address and nothing else.
+- **What changed.** `plan-summary.mjs` gains `changedAttributes`: for an in-place update (and for drift), the top-level attribute names whose value differs, plus those only known after apply, marked so. The summary prints `update: <address> (changes: a, b)` and `drifted: <address> (update; changes: a)`. The rotation job's plan lines use the same helper. Names only: a value, or a key inside an attribute, is never printed. Creates, deletes and replaces are unchanged. FU-608 and FU-609 are filed from this incident.
+- **How it was checked.** Unit tests cover a changed value, an unknown attribute, a nested unknown (`read_replication: { mode: true }`, so a check of `=== true` alone fails), a nested `false`, and a secret sentinel that must never print. The rotation suite runs real tofu and greps the new plan line. The infra unit tests, the backlog and notes checks, and the rotation suite ran locally before the push; the code is unchanged since the round 1 gate.
+- **What slowed me down.** The plan JSON already held the answer. Without it in the summary, finding the D1 attribute took a mock API and a hand-run provider.
+
+### Round 1 (fix, #144): CHANGES (2026-12-12)
+1. Add a test where the unknown marker is nested (`after_unknown: { read_replication: { mode: true } }`), so replacing `unknownSomewhere(unknown[k])` with `unknown[k] === true` fails a test. Done: a new unit test; that mutation now fails it.
+2. Add notes for this fix after merge, with this round recorded. Done: this section, and the tools.sh part in PLAT-0007's notes.
+
+### Round 2 (fix, #144): APPROVE (2026-12-12)
+
+- Both items are done. The nested after_unknown test fails when `unknownSomewhere` is changed to `=== true` (checked). The notes now have What slowed me down here and in PLAT-0007.
+- The plan-summary units pass 18/18.
