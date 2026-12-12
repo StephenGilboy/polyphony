@@ -174,6 +174,10 @@ export const VAR_PLACEHOLDERS = {
   // environment's own host. Production's sends only once its domain is
   // onboarded to Email Sending with production's Fermata (FU-135, FU-476).
   "{{sign-in-sender}}": ["staging", "production"],
+  // Fermata's pages' privacy link on staging (FER-0003 PR 6, D-318, FU-491):
+  // /privacy on staging's own host. Production's comes with Overture's site
+  // config (FU-480).
+  "{{privacy-href}}": ["staging"],
 };
 
 // The send_email binding (FER-0003 PR 4b, D-269): { name,
@@ -185,6 +189,15 @@ export const VAR_PLACEHOLDERS = {
 export const SIGN_IN_SENDER_PLACEHOLDER = "{{sign-in-sender}}";
 const SEND_EMAIL_KEYS = new Set(["name", "allowed_sender_addresses"]);
 const LOCAL_SENDER_RE = /^[a-z0-9-]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.test$/;
+
+export const PRIVACY_HREF_PLACEHOLDER = "{{privacy-href}}";
+
+/** The pages' privacy link in env: https://<host>/privacy, or the reason it can't be made. */
+export function privacyHref(env, hosts) {
+  const host = hosts?.[env]?.host;
+  if (typeof host !== "string" || host === "") return { ok: false, reason: `${PRIVACY_HREF_PLACEHOLDER} needs ${env}'s host in the deploy config` };
+  return { ok: true, value: `https://${host}/privacy` };
+}
 
 /** The Sign-in mail's sender in env: sign-in@ on that environment's host, or the reason it can't be made. */
 export function signInSender(env, hosts) {
@@ -872,6 +885,12 @@ function fillVars(env, vars, hosts, facts) {
       const sender = signInSender(env, hosts);
       if (!sender.ok) return { ok: false, reason: `vars.${k}: ${sender.reason}` };
       out[k] = sender.value;
+      continue;
+    }
+    if (v === PRIVACY_HREF_PLACEHOLDER) {
+      const href = privacyHref(env, hosts);
+      if (!href.ok) return { ok: false, reason: `vars.${k}: ${href.reason}` };
+      out[k] = href.value;
       continue;
     }
     if (v === "{{fermata-sign-in-limits}}") {

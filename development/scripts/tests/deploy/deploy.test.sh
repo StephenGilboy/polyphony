@@ -229,15 +229,16 @@ STUB_NODE_LOG="$SCRATCH/node-argv.log"
 # Echo's staging Worker on the stub API: absent (404, the first deploy) or
 # live with a version tagged <sha>.
 CF_SCRIPTS='/accounts/[^/]+/workers/scripts'
-# The staging Workers the repo deploys (Motifs first, CAD-0002).
-STAGING_WORKERS=(motif-echo cadence mail-capture)
+# The staging Workers the repo deploys (Motifs first, CAD-0002; then
+# Fermata, which Cadence binds, FER-0003 PR 6).
+STAGING_WORKERS=(motif-echo fermata cadence mail-capture)
 # workers_absent: none of them is on staging yet.
 workers_absent() {
     local c out=""
     for c in "${STAGING_WORKERS[@]}"; do
         out+="${out:+,}$(printf '{"url":"%s/polyphony-%s-staging/deployments$","status":404,"body":{"success":false}}' "$CF_SCRIPTS" "$c")"
     done
-    # Fermata's storage (held, prepared on staging): its bound D1 and KV's real names.
+    # Fermata's storage: its bound D1 and KV's real names (FU-450).
     printf '%s,%s' "$out" "$(fermata_storage)"
 }
 # workers_live <tag>: each is live on staging with that tag.
@@ -247,7 +248,7 @@ workers_live() {
         out+="${out:+,}$(printf '{"url":"%s/polyphony-%s-staging/deployments$","body":{"success":true,"result":{"deployments":[{"versions":[{"version_id":"v-%s","percentage":100}]}]}}},
       {"url":"%s/polyphony-%s-staging/versions/v-%s$","body":{"success":true,"result":{"metadata":{"annotations":{"workers/tag":"%s"}}}}}' "$CF_SCRIPTS" "$c" "$c" "$CF_SCRIPTS" "$c" "$c" "$1")"
     done
-    # Fermata's storage (held, prepared on staging): its bound D1 and KV's real names.
+    # Fermata's storage: its bound D1 and KV's real names (FU-450).
     printf '%s,%s' "$out" "$(fermata_storage)"
 }
 # hook_routes [workers.dev status]: what the staging job's reachability step
@@ -731,7 +732,7 @@ given_a_merge_to_main_when_the_staging_job_runs_then_it_applies_staging_and_says
 
 given_echo_and_cadence_on_main_when_the_staging_job_runs_then_it_deploys_echo_then_cadence_through_the_guard_tagged_with_the_commit() {
     local out
-    given "the repo's edge/workers/ (Echo and Cadence, not yet on staging; Fugue, held; Fermata, held with its storage prepared) and a staging plan with a change"
+    given "the repo's edge/workers/ (Echo, Fermata and Cadence, not yet on staging; Fugue, Tonic and Overture, held) and a staging plan with a change"
     job_env staging
     use_fake_pnpm
     export FAKE_PNPM_BULK="$SCRATCH/pnpm-bulk.log" FAKE_PNPM_CONFIGS="$SCRATCH/pnpm-configs.log"
@@ -740,17 +741,18 @@ given_echo_and_cadence_on_main_when_the_staging_job_runs_then_it_deploys_echo_th
     api "[$(hook_routes),$(workers_absent),$PAGE_RULES]"
     when "staging.sh runs"
     out="$(run "$DEPLOY/staging.sh")" || { show "$out"; fail "it failed"; }
-    then_ "it applies staging, reads staging's Access facts, then deploys Echo before Cadence, then the mail capture store (INFRA-0007), through the guard (pnpm from edge/, --env staging, tagged with this commit)"
+    then_ "it applies staging, reads staging's Access facts, then deploys Echo, then Fermata, before Cadence, then the mail capture store (INFRA-0007, FER-0003 PR 6), through the guard (pnpm from edge/, --env staging, tagged with this commit)"
     grep -q '^apply root=staging' "$STUB_LOG" || fail "staging not applied"
     [[ "$(grep '^apply \|^output ' "$STUB_LOG" | cut -d' ' -f1 | tr '\n' ' ')" == "apply output " ]] || { show "$(cat "$STUB_LOG")"; fail "the Access facts weren't read after the apply"; }
     grep -q '^output root=staging api_token= ' "$STUB_LOG" || { show "$(cat "$STUB_LOG")"; fail "the Access facts were read with an API token"; }
     grep -Eq "^cwd=$ROOT/edge argv=exec wrangler deploy .*--env staging .*--tag $SHA_NEW" "$FAKE_PNPM_LOG" || { show "$(cat "$FAKE_PNPM_LOG")"; fail "not the guarded, tagged staging deploy"; }
-    [[ "$(grep 'argv=exec wrangler \(deploy\|secret\) ' "$FAKE_PNPM_LOG" | grep -o 'workers/[a-z-]*/wrangler.deploy' | uniq | tr '\n' ' ')" == "workers/motif-echo/wrangler.deploy workers/cadence/wrangler.deploy workers/mail-capture/wrangler.deploy " ]] || { show "$(cat "$FAKE_PNPM_LOG")"; fail "not Echo first, then Cadence, then the mail capture store"; }
-    then_ "before any deploy, Fermata (held, prepare_storage) gets its D1 migrations and FU-440's storage check, with its own storage ids filled, and is not deployed (D-256)"
-    [[ "$(grep -o 'argv=exec wrangler [a-z0-9]* [a-z]*' "$FAKE_PNPM_LOG" | head -2 | tr '\n' ' ')" == "argv=exec wrangler d1 migrations argv=exec wrangler d1 execute " ]] || { show "$(cat "$FAKE_PNPM_LOG")"; fail "Fermata's migrations and check didn't come first"; }
+    [[ "$(grep 'argv=exec wrangler \(deploy\|secret\) ' "$FAKE_PNPM_LOG" | grep -o 'workers/[a-z-]*/wrangler.deploy' | uniq | tr '\n' ' ')" == "workers/motif-echo/wrangler.deploy workers/fermata/wrangler.deploy workers/cadence/wrangler.deploy workers/mail-capture/wrangler.deploy " ]] || { show "$(cat "$FAKE_PNPM_LOG")"; fail "not Echo first, then Fermata, then Cadence, then the mail capture store"; }
+    then_ "before any deploy, Fermata (released to staging, D-318) gets its D1 migrations as a deployed Worker, with its own storage ids filled, and no storage check (D-256)"
+    [[ "$(grep -o 'argv=exec wrangler [a-z0-9]* [a-z]*' "$FAKE_PNPM_LOG" | head -1)" == "argv=exec wrangler d1 migrations" ]] || { show "$(cat "$FAKE_PNPM_LOG")"; fail "Fermata's migrations didn't come first"; }
     grep -q "argv=exec wrangler d1 migrations apply DB --env staging --remote --config $ROOT/edge/workers/fermata/" "$FAKE_PNPM_LOG" || { show "$(cat "$FAKE_PNPM_LOG")"; fail "Fermata's migrations weren't applied"; }
-    if grep -q "argv=exec wrangler deploy .*workers/fermata/" "$FAKE_PNPM_LOG"; then fail "Fermata was deployed"; fi
-    grep -q "fermata: held; storage prepared" <<<"$out" || { show "$out"; fail "Fermata's line missing"; }
+    if grep -q "argv=exec wrangler d1 execute" "$FAKE_PNPM_LOG"; then fail "the held Worker's storage check ran for a deployed Fermata"; fi
+    grep -q "argv=exec wrangler deploy .*workers/fermata/" "$FAKE_PNPM_LOG" || { show "$(cat "$FAKE_PNPM_LOG")"; fail "Fermata wasn't deployed"; }
+    grep -q "fermata: deployed ${SHA_NEW:0:12}" <<<"$out" || { show "$out"; fail "Fermata's line missing"; }
     if ! grep -q "\"database_id\": \"$FERMATA_D1_ID\"" "$FAKE_PNPM_CONFIGS" || ! grep -q "\"id\": \"$FERMATA_KV_ID\"" "$FAKE_PNPM_CONFIGS"; then
       fail "Fermata's ids weren't filled from staging's storage output"
     fi
@@ -760,9 +762,11 @@ given_echo_and_cadence_on_main_when_the_staging_job_runs_then_it_deploys_echo_th
     node -e '
       const lines = require("fs").readFileSync(process.argv[1], "utf8").split("\n").filter((l) => l.startsWith("{"));
       const files = lines.map((l) => JSON.parse(l));
-      const echo = files.find((f) => !f.CADENCE_SIGNING_KEY), cadence = files.find((f) => f.CADENCE_SIGNING_KEY);
+      const echo = files.find((f) => f.CADENCE_VERIFYING_KEYS && !f.CADENCE_SIGNING_KEY), cadence = files.find((f) => f.CADENCE_SIGNING_KEY);
       const fail = (m) => { console.log("    " + m); process.exit(1); };
-      if (files.length !== 2 || !echo || !cadence) fail("expected one bulk file each");
+      // Fermata (FER-0003 PR 6) has a bulk file of its own, holding neither key.
+      const others = files.filter((f) => f !== echo && f !== cadence);
+      if (files.length !== 3 || !echo || !cadence || others.some((f) => "CADENCE_VERIFYING_KEYS" in f || "CADENCE_SIGNING_KEY" in f)) fail("expected one bulk file each");
       const priv = JSON.parse(cadence.CADENCE_SIGNING_KEY);
       const set = JSON.parse(cadence.CADENCE_VERIFYING_KEYS);
       if (JSON.stringify(Object.keys(priv).sort()) !== JSON.stringify(["crv", "d", "kid", "kty", "x"])) fail("private key shape");
@@ -803,19 +807,20 @@ given_echo_and_cadence_on_main_when_the_staging_job_runs_then_it_deploys_echo_th
 
 given_nothing_changed_when_the_staging_job_runs_then_it_changes_nothing_and_says_so() {
     local out
-    given "a staging plan with no changes, and Echo and Cadence live on staging with this commit's tag and their claim keys"
+    given "a staging plan with no changes, and Echo, Fermata and Cadence live on staging with this commit's tag and their secrets"
     job_env staging
     use_fake_pnpm
-    export FAKE_PNPM_SECRETS='[{"name":"CADENCE_SIGNING_KEY"},{"name":"CADENCE_VERIFYING_KEYS"}]'
+    export FAKE_PNPM_SECRETS='[{"name":"CADENCE_SIGNING_KEY"},{"name":"CADENCE_VERIFYING_KEYS"},{"name":"SUBJECT_PEPPER"},{"name":"OWNER_EMAIL"},{"name":"SIGN_IN_LINK_KEY"}]'
     api "[$(hook_routes),$(workers_live "$SHA_NEW"),$PAGE_RULES]"
     printf '0\n' >"$STUB_DIR/staging.plan.rc"
     plan_json "$STUB_DIR/staging.plan.json" staging "[]"
     when "staging.sh runs"
     out="$(run "$DEPLOY/staging.sh")" || { show "$out"; fail "it failed"; }
-    then_ "it skips Echo and Cadence, deploys nothing and says nothing changed"
+    then_ "it skips Echo, Fermata and Cadence, deploys nothing and says nothing changed"
     grep -q 'staging: nothing changed' <<<"$out" || { show "$out"; fail "doesn't say so"; }
     grep -q "motif-echo: live version already tagged ${SHA_NEW:0:12}; skipped" <<<"$out" || { show "$out"; fail "Echo not skipped"; }
     grep -q "cadence: live version already tagged ${SHA_NEW:0:12}; skipped" <<<"$out" || { show "$out"; fail "Cadence not skipped"; }
+    grep -q "fermata: live version already tagged ${SHA_NEW:0:12}; skipped" <<<"$out" || { show "$out"; fail "Fermata not skipped"; }
     if grep -q '^apply ' "$STUB_LOG"; then fail "something was applied"; fi
     if grep -q ' deploy ' "$FAKE_PNPM_LOG"; then show "$(cat "$FAKE_PNPM_LOG")"; fail "a Worker was deployed"; fi
 }
