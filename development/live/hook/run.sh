@@ -19,7 +19,7 @@ usage() {
 case "$1" in staging | production) ;; *) usage ;; esac
 [[ "$2" == --select && -n "$3" ]] || usage
 
-ALLOW=(POLYPHONY_STAGING_HOST POLYPHONY_PRODUCTION_HOST CF_ACCESS_CLIENT_ID CF_ACCESS_CLIENT_SECRET POLYPHONY_WORKERS_DEV_SUBDOMAIN POLYPHONY_PREVIEW_VERSIONS GITHUB_STEP_SUMMARY PATH HOME)
+ALLOW=(POLYPHONY_STAGING_HOST POLYPHONY_PRODUCTION_HOST CF_ACCESS_CLIENT_ID CF_ACCESS_CLIENT_SECRET POLYPHONY_WORKERS_DEV_SUBDOMAIN POLYPHONY_PREVIEW_VERSIONS GITHUB_STEP_SUMMARY GITHUB_WORKFLOW_REF POLYPHONY_LIVE_SIGN_IN_MAIL PATH HOME)
 main="$(cd "$HERE/../lib" && pwd)/main.mjs"
 # Node starts from an empty environment (env -i) plus the allowlisted names
 # that are set: nothing else reaches it, including names that aren't shell

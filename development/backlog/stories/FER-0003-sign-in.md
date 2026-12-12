@@ -47,6 +47,8 @@ paths:
   - development/scripts/bootstrap/**
   - development/scripts/tests/bootstrap/**
   - development/live/fermata/**
+  - development/live/lib/main.mjs
+  - development/live/hook/run.sh
   - development/scripts/tests/live/**
   - development/self-hosting.md
   - development/runbooks/bootstrap.md
