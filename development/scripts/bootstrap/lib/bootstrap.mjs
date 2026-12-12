@@ -21,6 +21,7 @@ import { r2Client } from "./s3.mjs";
 import { randomBackupCodes, randomTotpSecret } from "../../deploy/lib/generated.mjs";
 import { applySettings, githubName, resolveSettings } from "../../repo-settings/diff.mjs";
 import { RETIRED } from "../../deploy/lib/config.mjs";
+import { abortStagingState, realProbe, rotateStagingState, rotationGh } from "./state-rotation.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(HERE, "../../../..");
@@ -52,14 +53,28 @@ export function samePolicies(a, b) {
 }
 
 /**
- * The permission groups any token the bootstrap may make names that the
- * account's list doesn't offer, sorted (OPS-0004 review, FU-560): checked
- * once, read-only, before the first write, so a run never stops partway.
+ * The permissions any token the bootstrap may make names that the account
+ * doesn't offer as exactly one group at the permission's scope, sorted
+ * (OPS-0004 review, FU-560, #71): checked once, read-only, before the first
+ * write, with the same rule as tokenPolicies, so a run never stops partway.
+ * Each is "<name> (<scope>)", with the count when there is more than one,
+ * and, when none is at that scope, the scopes Cloudflare does offer it at
+ * (or that it offers no group by that name), so one run says what to fix.
  */
-export function missingPermissionGroups(groups) {
-  const offered = new Set((groups ?? []).map((g) => g?.name));
-  const specs = [...Object.values(tokenSpecs()), ...Object.values(tonicTokenSpecs()), emailSetupTokenSpec()];
-  return [...new Set(specs.flatMap((s) => s.permissions.map((p) => p.name)))].filter((n) => !offered.has(n)).sort();
+export function missingPermissionGroups(groups, specs = [...Object.values(tokenSpecs()), ...Object.values(tonicTokenSpecs()), emailSetupTokenSpec()]) {
+  const wanted = new Map(specs.flatMap((s) => s.permissions.map((p) => [`${p.name}\u0000${p.scope}`, p])));
+  const problems = [];
+  for (const { name, scope } of wanted.values()) {
+    const n = groupsAt(groups ?? [], name, scope).length;
+    if (n === 1) continue;
+    if (n > 1) {
+      problems.push(`${name} (${scope}, ${n} groups)`);
+      continue;
+    }
+    const elsewhere = Object.keys(SCOPE_IDS).filter((s) => s !== scope && groupsAt(groups ?? [], name, s).length > 0);
+    problems.push(`${name} (${scope}; ${elsewhere.length ? `Cloudflare offers it at ${elsewhere.join(" and ")} scope` : "Cloudflare offers no group by that name"})`);
+  }
+  return problems.sort();
 }
 
 /** The four API tokens the bootstrap mints, each with an expiry, and where each goes. */
@@ -82,9 +97,15 @@ const STAGING_MAIL_HOST = "POLYPHONY_STAGING_MAIL_HOST";
 const STAGING_MAIL = "staging-mail";
 const DNS_NAME = /^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]([a-z0-9-]*[a-z0-9])?$/;
 
-/** The one-off token: zone settings (routing DNS) and Email Sending, on the zone, for a day. */
+/**
+ * The one-off token, for a day: Zone Settings Write on the zone (routing
+ * DNS) and Email Sending Write on the account. Cloudflare offers Email
+ * Sending Write at account scope only (Dec 11, 2026: the bootstrap's
+ * pre-flight found no zone-scoped group by that name, D-316); it also
+ * covers the zone's sending-subdomain calls.
+ */
 export function emailSetupTokenSpec() {
-  return { permissions: [{ name: "Zone Settings Write", scope: "zone" }, { name: "Email Sending Write", scope: "zone" }], expiresInDays: 1 };
+  return { permissions: [{ name: "Zone Settings Write", scope: "zone" }, { name: "Email Sending Write", scope: "account" }], expiresInDays: 1 };
 }
 
 /**
@@ -599,7 +620,7 @@ export async function runBootstrap({ gh, cf, state, show, derive, confirm, rando
   for (const n of sc.notes) log(n);
   // Every token's permission groups, read-only, before any write.
   const missingGroups = missingPermissionGroups(await cf.permissionGroups());
-  if (missingGroups.length) throw new Error(`Cloudflare doesn't offer these permission groups to this account, so their tokens can't be made; nothing was changed: ${missingGroups.join(", ")}`);
+  if (missingGroups.length) throw new Error(`Cloudflare doesn't offer exactly one permission group at the needed scope for each of these, so their tokens can't be made or checked; nothing was changed: ${missingGroups.join(", ")}`);
   const mailHost = await stagingMailHost(gh, inputs);
   const driftState = await gh.workflowState("drift.yml");
   if (driftState !== "active") throw new Error(`drift.yml is ${driftState}; enable it first (D-172: a disabled drift check can't report itself)`);
@@ -859,6 +880,32 @@ export function realGh({ repo, agent, agentToken, owner, run = ghCli }) {
   };
 }
 
+// Cloudflare lists some permission names twice, once per scope (for example
+// "Access: Apps and Policies Write", zone first, then account), and a group
+// of the wrong scope in a policy grants nothing. So each permission is
+// matched by its name and its policy's scope, and must match exactly one.
+const SCOPE_IDS = { account: "com.cloudflare.api.account", zone: "com.cloudflare.api.account.zone" };
+
+/** The account's permission groups with this name that apply at this scope (a policy's scope must be among a group's scopes). */
+function groupsAt(groups, name, scope) {
+  return groups.filter((g) => g?.name === name && Array.isArray(g?.scopes) && g.scopes.includes(SCOPE_IDS[scope]));
+}
+
+/** The token's policies: one per scope, each holding that scope's groups. */
+export function tokenPolicies(permissions, groups, { accountId, zoneId }) {
+  const resources = { account: { [`${SCOPE_IDS.account}.${accountId}`]: "*" }, zone: { [`${SCOPE_IDS.zone}.${zoneId}`]: "*" } };
+  return ["account", "zone"].map((scope) => ({
+    effect: "allow",
+    resources: resources[scope],
+    permission_groups: permissions.filter((p) => p.scope === scope).map((p) => {
+      const found = groupsAt(groups, p.name, scope);
+      if (found.length === 0) throw new Error(`permission group not found: no ${scope}-scoped permission group named ${p.name}`);
+      if (found.length > 1) throw new Error(`permission group ambiguous: ${found.length} ${scope}-scoped permission groups named ${p.name}`);
+      return { id: found[0].id };
+    }),
+  })).filter((p) => p.permission_groups.length);
+}
+
 const expiresOn = (days) => new Date(Date.now() + days * 86400000).toISOString().replace(/\.\d{3}Z$/, "Z");
 
 /** Cloudflare's API, as the bootstrap uses it; `fetch` is injectable for tests. */
@@ -872,19 +919,8 @@ export function realCf({ token, accountId, zoneId, fetch = globalThis.fetch }) {
   };
   let groups;
   const permissionGroups = async () => (groups ??= await call("GET", "/user/tokens/permission_groups"));
-  const resources = (scope) => (scope === "zone" ? { [`com.cloudflare.api.account.zone.${zoneId}`]: "*" } : { [`com.cloudflare.api.account.${accountId}`]: "*" });
-  const policiesFor = async (permissions) => {
-    const all = await permissionGroups();
-    return ["account", "zone"].map((scope) => ({
-      effect: "allow",
-      resources: resources(scope),
-      permission_groups: permissions.filter((p) => p.scope === scope).map((p) => {
-        const g = all.find((x) => x.name === p.name);
-        if (!g) throw new Error(`permission group not found: ${p.name}`);
-        return { id: g.id };
-      }),
-    })).filter((p) => p.permission_groups.length);
-  };
+  // One lookup for minting and for bringing a token in line: by name and scope (tokenPolicies).
+  const policiesFor = async (permissions) => tokenPolicies(permissions, await permissionGroups(), { accountId, zoneId });
   // INFRA-0007: the zone's mail calls, with another token (the one-off one).
   const withToken = (value) => {
     const other = realCf({ token: value, accountId, zoneId, fetch });
@@ -941,6 +977,27 @@ export function realCf({ token, accountId, zoneId, fetch = globalThis.fetch }) {
   };
 }
 
+/**
+ * Whether the arguments ask for the staging state rotation: "rotate",
+ * "abort" or null. It runs alone, so it refuses any other --rotate name,
+ * and --abort means nothing without it (OPS-0009).
+ */
+export function stagingStateRun(rotate, abort) {
+  if (!rotate.includes("staging-state")) {
+    if (abort) throw new Error("--abort goes only with --rotate staging-state");
+    return null;
+  }
+  if (rotate.length > 1) throw new Error("--rotate staging-state runs alone; run the other --rotate names separately");
+  return abort ? "abort" : "rotate";
+}
+
+/** Asks for a value without echoing it (a resume's stored values). */
+async function askHidden(prompt) {
+  const r = spawnSync("bash", ["-c", 'read -r -s -p "$1: " v </dev/tty; echo >/dev/tty; printf "%s" "$v"', "ask", prompt], { stdio: ["inherit", "pipe", "inherit"], encoding: "utf8" });
+  if (r.status !== 0) throw new Error("couldn't read from the terminal");
+  return r.stdout;
+}
+
 function dryRun() {
   const lines = [
     "check drift.yml is enabled (D-172)",
@@ -954,6 +1011,7 @@ function dryRun() {
     "generate production TOTP secret and backup codes once; show them once",
     "with content_source in the config: make staging's and production's Tonic publish key pair and KV token once each (never shown), write them into the content source's environments, and the public key sets into TF_VAR_tonic_publish_keys and the content source; key ids only are printed (D-231)",
     "show staging's read-only state credential and passphrase once (FU-151)",
+    "--rotate staging-state, alone (OPS-0009, D-317): roll staging's read-only state token into staging-live and drift and make the next passphrase (each shown once), dispatch state-rotate.yml, check here that the new pair reads staging's state, promote the passphrase (staging-live, drift, then staging), and dispatch drift.yml and deploy.yml; a re-run resumes, --abort re-encrypts back",
   ];
   for (const l of lines) console.log(l);
 }
@@ -965,11 +1023,14 @@ async function main(argv) {
   }
   const rotate = [];
   let configFile = "";
+  let abort = false;
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--rotate") rotate.push(argv[++i]);
     else if (argv[i] === "--config") configFile = argv[++i];
+    else if (argv[i] === "--abort") abort = true;
     else throw new Error(`unknown argument ${argv[i]}`);
   }
+  const stagingState = stagingStateRun(rotate, abort);
   const e = process.env;
   for (const n of ["BOOTSTRAP_CF_TOKEN", "BOOTSTRAP_ACCOUNT_ID", "BOOTSTRAP_ZONE_ID", "GITHUB_REPOSITORY", "POLYPHONY_REPO_OWNER"]) if (!e[n]) throw new Error(`${n} is not set`);
   const config = configFile ? JSON.parse(readFileSync(configFile, "utf8")) : { variables: {}, secrets: {} };
@@ -988,6 +1049,14 @@ async function main(argv) {
       rl.close();
     }
   };
+  if (stagingState) {
+    // OPS-0009: the staging state rotation runs alone, not the whole bootstrap.
+    const g = { ...gh, ...rotationGh({ repo: e.GITHUB_REPOSITORY }) };
+    const ports = { gh: g, cf, s3: r2Client({ endpoint }), probe: realProbe({ endpoint }), endpoint, ask: askHidden, show, log: console.log, sleep: (ms) => new Promise((r) => setTimeout(r, ms)) };
+    const result = stagingState === "abort" ? await abortStagingState(ports) : await rotateStagingState(ports);
+    for (const l of result.lines) console.log(l);
+    return result.ok ? 0 : 1;
+  }
   await runBootstrap({ gh, cf, state, show, derive: makeDeriver(), confirm, source, inputs: { accountId: e.BOOTSTRAP_ACCOUNT_ID, zoneId: e.BOOTSTRAP_ZONE_ID, endpoint, owner: e.POLYPHONY_REPO_OWNER, agent: e.POLYPHONY_AGENT_LOGIN ?? "", config }, rotate });
   return 0;
 }

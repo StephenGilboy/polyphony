@@ -1,7 +1,9 @@
 // /oauth/authorize (FER-0004): the library validates the client, its
 // redirect URI, PKCE and the resource; Fermata checks the Client label, has
 // the sign-in seam sign the person in, decides the Scopes with Counterpoint,
-// and completes the authorization. An error before the client and redirect
+// and completes the authorization. The seam can preview that decision for
+// an address before anyone approves, writing nothing, so the consent screen
+// shows the Scopes that will really be granted (FER-0003, D-265). An error before the client and redirect
 // URI are validated is rendered here and never redirected.
 import { AuthorizationError, authorizationErrorRedirect, type AuthRequest, type OAuthHelpers } from "@cloudflare/workers-oauth-provider";
 import { clientIdFits, clientLabel, decideAuthorization, grantProps } from "../../domain/oauth/index.ts";
@@ -9,7 +11,7 @@ import type { Fermata } from "../startup.ts";
 import { type D1Database, recordSubject } from "../storage/index.ts";
 import { logFermata } from "./log.ts";
 import { redirectTo, refusedLocally, unavailableNow } from "./respond.ts";
-import type { SignIn } from "./sign_in/index.ts";
+import type { Preview, SignIn } from "./sign_in/index.ts";
 
 type Validated = { readonly ok: true; readonly ar: AuthRequest } | { readonly ok: false; readonly response: Response };
 
@@ -28,7 +30,7 @@ async function validated(api: OAuthHelpers, request: Request): Promise<Validated
 const back = (ar: AuthRequest, code: "access_denied" | "invalid_scope" | "invalid_request") =>
   redirectTo(authorizationErrorRedirect({ redirectUri: ar.redirectUri, state: ar.state, ...(ar.issuer === undefined ? {} : { issuer: ar.issuer }) }, code));
 
-export async function authorize(request: Request, f: Fermata, api: OAuthHelpers, db: D1Database, signIn: SignIn): Promise<Response> {
+export async function authorize(request: Request, f: Fermata, api: OAuthHelpers, db: D1Database, signIn: SignIn, env: Readonly<Record<string, unknown>>): Promise<Response> {
   // A client id the Audit log can't hold is refused before any document is fetched (drift 7).
   if (!clientIdFits(new URL(request.url).searchParams.get("client_id"))) return refusedLocally();
   const v = await validated(api, request);
@@ -45,8 +47,19 @@ export async function authorize(request: Request, f: Fermata, api: OAuthHelpers,
   const label = clientLabel(client?.clientName);
   if (client === null || !label.ok) return refusedLocally();
 
-  const signed = await signIn.run(request, ar, label.value);
+  const requested = ar.scope.length === 0 ? undefined : ar.scope.join(" ");
+  // The same decision as after Signed, for the consent screen: no Subject is recorded, nothing is completed.
+  const preview = async (email: string): Promise<Preview> => {
+    const subject = await f.subjectFor(email);
+    if (!subject.ok) return Object.freeze({ kind: "Refused" as const, error: "address_refused" as const });
+    const d = decideAuthorization(subject.value, requested, f.ownerSubjectId);
+    if (d.kind === "Complete") return Object.freeze({ kind: "Granted" as const, scopes: d.scopes });
+    return d;
+  };
+
+  const signed = await signIn.run(request, ar, label.value, preview, { env, db, fermata: f });
   if (signed.kind === "Response") return signed.response;
+  if (signed.kind === "Denied") return back(ar, "access_denied");
 
   const subject = await f.subjectFor(signed.email);
   if (!subject.ok) {
@@ -59,7 +72,7 @@ export async function authorize(request: Request, f: Fermata, api: OAuthHelpers,
     return unavailableNow();
   }
 
-  const decision = decideAuthorization(subject.value, ar.scope.length === 0 ? undefined : ar.scope.join(" "), f.ownerSubjectId);
+  const decision = decideAuthorization(subject.value, requested, f.ownerSubjectId);
   if (decision.kind === "Held") return back(ar, "access_denied");
   if (decision.kind === "Refused") return back(ar, decision.error);
 

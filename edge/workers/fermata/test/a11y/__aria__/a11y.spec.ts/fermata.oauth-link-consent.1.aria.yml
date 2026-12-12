@@ -1,0 +1,24 @@
+- link "Skip to content":
+  - /url: "#main"
+- banner:
+  - paragraph: An Example Site With A Rather Long Name For Phone Widths
+- main:
+  - heading "Approve access" [level=1]
+  - region "A Fixture Client With A Long Descriptive Name":
+    - heading "A Fixture Client With A Long Descriptive Name" [level=2]
+    - paragraph:
+      - text: If you approve, you go back to
+      - strong: a-rather-long-subdomain.client-example-host.example.test
+      - text: ", and this app can use:"
+    - list:
+      - listitem:
+        - code: echo:read
+      - listitem:
+        - code: tonic:read
+      - listitem:
+        - code: fugue:read
+    - paragraph: Didn't start this? Choose Deny. Nothing is granted.
+    - button "Approve"
+    - button "Deny"
+- contentinfo:
+  - paragraph: Signing in with your email only proves you can read it. Nothing is granted until you approve.

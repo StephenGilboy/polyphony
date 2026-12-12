@@ -20,16 +20,20 @@
 import {
   CONTRACT_VERSION,
   type ParsedManifest,
+  type VerifiedClaims,
   type VerifyingKeys,
   authorizeCall,
   createVerifyingKeys,
+  isVerifiedClaims,
   parseManifest,
   verifyClaims,
 } from "@polyphony/counterpoint";
-import { MOTIF, type TonicFrame, answer as tonicAnswer, parseArgs, tonicManifest } from "@polyphony/tonic";
+import { logger } from "@polyphony/logging";
+import { MOTIF, type ProfileVersion, type TonicFrame, answer as tonicAnswer, parseArgs, tonicManifest } from "@polyphony/tonic";
 import {
   type CallAnswer,
   INVALID,
+  type Outcome,
   argsObject,
   authorizationRefusal,
   callShapeOk,
@@ -41,6 +45,8 @@ import {
 } from "../domain/call.ts";
 import { type Served, environmentOf, parseIssuer, parseKeyConfig, parseTonicFrame } from "../domain/config.ts";
 import { type ProfileKv, ProfileStore, type StoreHooks } from "./profile-store.ts";
+
+const OUTCOMES: readonly Outcome[] = ["ok", "invalid_arguments", "not_found", "refused", "unavailable", "internal"];
 
 /** What Tonic reads from its environment. Every key and the frame are deploy config (D-104), never committed. */
 export interface Env {
@@ -108,7 +114,7 @@ export function manifestJson(): string {
   return manifestText();
 }
 
-type Who = { request_id: string | null; subject: string | null; grant_id: string | null; profile_version: string | null };
+type Who = { claims: VerifiedClaims | null; profile_version: ProfileVersion | null };
 
 async function answer(env: Env, hooks: StoreHooks, signed: unknown, tool: unknown, argsJson: unknown, now: number, who: Who): Promise<CallAnswer> {
   if (!callShapeOk(signed, tool, argsJson)) return INVALID;
@@ -120,9 +126,7 @@ async function answer(env: Env, hooks: StoreHooks, signed: unknown, tool: unknow
   if (!config.ok) return refusedFor(config.reason);
   const verified = await verifyClaims(s, config.keys, MOTIF, now);
   if (!verified.ok) return claimsRefusal(verified.error);
-  who.request_id = verified.value.claims.request;
-  who.subject = verified.value.claims.subject;
-  who.grant_id = verified.value.claims.grant;
+  who.claims = verified.value;
   const allowed = authorizeCall(config.manifest, t, verified.value);
   if (!allowed.ok) return authorizationRefusal(allowed.error);
   const obj = argsObject(argsJson as string);
@@ -140,33 +144,37 @@ async function answer(env: Env, hooks: StoreHooks, signed: unknown, tool: unknow
 
 /**
  * Answers one call with a ToolResult as JSON text, and logs exactly one JSON
- * line: request_id, subject, grant_id, motif, tool, profile_version,
- * outcome, reason, kid and duration_ms. Never the claims, the arguments, the
- * pointer or document text, a KV key name, a parser's sample or a key.
+ * line through the shared logger (OPS-0004): request_id, worker,
+ * environment, outcome, subject, grant_id, motif, tool, profile_version,
+ * reason, kid and duration_ms. Never the claims, the arguments, the pointer
+ * or document text, a KV key name, a parser's sample or a key. A reason may
+ * hold a parser's path into the signed Profile. An exception is a refusal
+ * to the caller and an "error" line with only its class.
  */
 export async function handleCall(env: Env, signed: unknown, tool: unknown, argsJson: unknown, hooks: StoreHooks = {}): Promise<string> {
   const started = Date.now();
   const now = Math.floor(started / 1000);
-  const who: Who = { request_id: null, subject: null, grant_id: null, profile_version: null };
+  const manifest = tonicManifest(CONTRACT_VERSION);
+  const log = logger<Outcome, ProfileVersion>({ worker: "motif-tonic", environment: env.POLYPHONY_ENVIRONMENT, outcomes: OUTCOMES, names: [MOTIF, ...manifest.tools.map((t) => t.name)], paths: true, verified: isVerifiedClaims });
+  const who: Who = { claims: null, profile_version: null };
   let a: CallAnswer;
+  let thrown: { readonly e: unknown } | undefined;
   try {
     a = await answer(env, hooks, signed, tool, argsJson, now, who);
-  } catch {
+  } catch (e) {
     a = refusedFor("exception");
+    thrown = { e };
   }
-  console.log(
-    JSON.stringify({
-      request_id: who.request_id,
-      subject: who.subject,
-      grant_id: who.grant_id,
-      motif: MOTIF,
-      tool: isListedTool(tonicManifest(CONTRACT_VERSION), tool) ? tool : null,
-      profile_version: who.profile_version,
-      outcome: a.outcome,
-      reason: a.reason,
-      kid: a.kid,
-      duration_ms: Date.now() - started,
-    }),
-  );
+  const fields = {
+    claims: who.claims,
+    motif: MOTIF,
+    tool: isListedTool(manifest, tool) ? tool : "unknown",
+    profile_version: who.profile_version,
+    reason: a.reason,
+    kid: a.kid,
+    duration_ms: Date.now() - started,
+  };
+  if (thrown === undefined) log.event(a.outcome, fields);
+  else log.error(thrown.e, fields);
   return JSON.stringify(a.result);
 }

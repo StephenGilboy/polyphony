@@ -169,3 +169,28 @@ test("security: given a staging or production job whose pepper, Owner email or O
     }
   }
 });
+
+// OPS-0009 (D-317): the staging state rotation job holds staging's own
+// credentials plus the next passphrase, which is masked and never reaches a
+// root's command; only state-rotate.mjs hands it to tofu.
+test("security: given the state-rotate job, the next passphrase is a secret it requires (so it is masked first) and no root's command gets it", () => {
+  assert.ok(secretNames("state-rotate").includes("TF_STATE_PASSPHRASE_NEXT"));
+  assert.ok(missingFor("state-rotate", {}).includes("TF_STATE_PASSPHRASE_NEXT"));
+  assert.ok(missingFor("state-rotate", {}).includes("POLYPHONY_STATE_ROTATE_MODE"));
+  assert.ok(!secretNames("state-rotate").includes("POLYPHONY_STATE_ROTATE_MODE"), "the mode is a variable, not a secret");
+  assert.deepEqual(Object.keys(JOBS["state-rotate"].roots), ["staging"]);
+  assert.equal(JOBS["state-rotate"].deployConfig, undefined, "it deploys nothing");
+  for (const job of Object.keys(JOBS)) {
+    if (job !== "state-rotate") assert.ok(!secretNames(job).includes("TF_STATE_PASSPHRASE_NEXT"), `${job} holds no next passphrase`);
+    const env = { ...full(job), TF_STATE_PASSPHRASE_NEXT: `${SENTINEL}-next` };
+    for (const root of Object.keys(JOBS[job].roots)) {
+      const r = rootEnv(job, root, env);
+      assert.equal(r.ok, true, `${job}/${root}`);
+      assert.equal(r.env.TF_STATE_PASSPHRASE_NEXT, undefined, `${job}/${root}`);
+      assert.ok(!Object.values(r.env).includes(`${SENTINEL}-next`), `${job}/${root}: the next passphrase under another name`);
+    }
+  }
+  const r = rootEnv("state-rotate", "staging", full("state-rotate"));
+  assert.equal(r.env.TF_VAR_state_passphrase, `${SENTINEL}-TF_STATE_PASSPHRASE`, "tofu's own variable is the current passphrase");
+  assert.equal(r.env.AWS_ACCESS_KEY_ID, `${SENTINEL}-TF_STATE_R2_ACCESS_KEY_ID`, "the read-write state credential");
+});

@@ -272,7 +272,7 @@ describe("security: Client labels", () => {
     const f = fermataFor();
     const clientId = await registered(f, { client_name: "<script>alert(1)</script>" });
     const { tokens } = await f.client.signInAndRedeem(clientId);
-    expect(calls(f)).toEqual([{ label: "<script>alert(1)</script>" }]);
+    expect(calls(f)).toEqual([{ label: "<script>alert(1)</script>", preview: expect.objectContaining({ kind: "Granted" }) }]);
     expect((await auditFor(grantOf(tokens.access_token)))[0]?.["client_name"]).toBe("<script>alert(1)</script>");
   });
 

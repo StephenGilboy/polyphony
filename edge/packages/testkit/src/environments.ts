@@ -324,6 +324,64 @@ export function fermataLifetimesProblem(raw: string | undefined): string | null 
   return null;
 }
 
+/** The Rate Limiting binding's two allowed periods, in seconds (developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/). */
+export const RATE_LIMIT_PERIODS = [10, 60] as const;
+
+/** Fermata's sign-in limits as the deploy holds them (FER-0003 PR 3b, D-268): the per-address count and the per-network binding's numbers. */
+export type FermataSignInLimits = {
+  readonly perEmail: { readonly count: number; readonly window_seconds: number };
+  readonly perNetwork: { readonly limit: number; readonly period: number };
+};
+
+const isPositiveInt = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && n > 0;
+const exactKeys = (v: unknown, keys: readonly string[]): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v) && Object.keys(v).sort().join() === [...keys].sort().join();
+
+/**
+ * Reads the deploy's POLYPHONY_FERMATA_SIGN_IN_LIMITS: a JSON object with
+ * exactly `per_email` ({ count, window_seconds }) and `per_network`
+ * ({ limit, period }), each a positive whole number, `period` 10 or 60, and
+ * `per_email` inside D-268's bounds (count 1 to 100, window 60 to 86,400 s).
+ * The per-email values are Fermata's to judge when the form is used
+ * (FERMATA_SIGN_IN_LIMITS, D-268); the per-network ones become the Rate
+ * Limiting binding's `simple`. The problem names the variable, never a value.
+ */
+export function readFermataSignInLimits(raw: string | undefined): Result<FermataSignInLimits> {
+  const bad = {
+    ok: false as const,
+    reason:
+      "POLYPHONY_FERMATA_SIGN_IN_LIMITS must be a JSON object with exactly per_email ({ count, window_seconds }) and per_network ({ limit, period }), each a positive whole number, count 1 to 100, window_seconds 60 to 86400, period 10 or 60",
+  };
+  if (raw === undefined || raw === "") return bad;
+  let v: unknown;
+  try {
+    v = JSON.parse(raw);
+  } catch {
+    return bad;
+  }
+  if (!exactKeys(v, ["per_email", "per_network"])) return bad;
+  const e = v["per_email"];
+  const n = v["per_network"];
+  if (!exactKeys(e, ["count", "window_seconds"]) || !exactKeys(n, ["limit", "period"])) return bad;
+  if (!isPositiveInt(e["count"]) || !isPositiveInt(e["window_seconds"]) || !isPositiveInt(n["limit"])) return bad;
+  if (!(RATE_LIMIT_PERIODS as readonly unknown[]).includes(n["period"])) return bad;
+  // D-268's bounds, which Fermata checks again when the form is used: refused here, at deploy time, too.
+  if ((e["count"] as number) > 100 || (e["window_seconds"] as number) < 60 || (e["window_seconds"] as number) > 86_400) return bad;
+  return {
+    ok: true,
+    value: Object.freeze({
+      perEmail: Object.freeze({ count: e["count"], window_seconds: e["window_seconds"] }),
+      perNetwork: Object.freeze({ limit: n["limit"], period: n["period"] as number }),
+    }),
+  };
+}
+
+/** What is wrong with the deploy's POLYPHONY_FERMATA_SIGN_IN_LIMITS, or null. */
+export function fermataSignInLimitsProblem(raw: string | undefined): string | null {
+  const r = readFermataSignInLimits(raw);
+  return r.ok ? null : r.reason;
+}
+
 /** The `aud` a token for this environment carries: its MCP resource URL. */
 export function audienceFor(env: string, hosts?: Hosts): Result<string> {
   return mcpResourceUrl(env, hosts);

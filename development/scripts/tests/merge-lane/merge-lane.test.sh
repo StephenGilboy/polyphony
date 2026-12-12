@@ -32,7 +32,7 @@ new_world() {
     mkdir -p "$WD/fix" "$WD/bin"
     FIX="$WD/fix" W="$WD/work"
     ln -s "$HERE/stub-gh.sh" "$WD/bin/gh"
-    export GH_FIXTURES="$FIX" GH_LOG="$WD/gh.log" GH_LOCK_HELD="$WD/lock" MERGED_LOG="$WD/merged" REFUSE="${REFUSE:-}" BRIEF="${BRIEF:-}" STEAL="${STEAL:-}"
+    export GH_FIXTURES="$FIX" GH_LOG="$WD/gh.log" GH_LOCK_DIR="$WD/lock" MERGED_LOG="$WD/merged" REFUSE="${REFUSE:-}" BRIEF="${BRIEF:-}" STEAL="${STEAL:-}" CLOSE="${CLOSE:-}" GH_RACE="${GH_RACE:-}" GH_REOPEN_FAILS="${GH_REOPEN_FAILS:-}"
     : >"$GH_LOG"
     PATH="$WD/bin:$PATH"
     git init -q --bare -b main "$WD/origin.git"
@@ -52,7 +52,8 @@ if [[ " $BRIEF " == *" $n "* ]]; then
     echo "refused: GitHub refused the merge (the head moved or it is not mergeable; nothing was retried): HTTP 405" >&2
     exit 1
 fi
-[[ -z "$STEAL" ]] || echo othertag >"$GH_LOCK_HELD"
+[[ -z "$STEAL" ]] || gh other-lane-takes-the-lock
+[[ -z "$CLOSE" ]] || gh someone-closes-the-lock-issue
 if [[ " $REFUSE " == *" $n "* ]]; then
     echo "refused: PR #$n (TST-0001) is not ready to merge:" >&2
     echo "  - check is red on the head" >&2
@@ -99,6 +100,28 @@ print(json.dumps(p))' "$PULLS" "$n" "$created" "$base" "$draft" "$labels" "${TIT
 
 lane() { capture scripts/merge-lane.sh --repo octo/demo "$@"; }
 
+# The lock (FU-604): the label merge-lane-locked on the issue `merge-lane lock`.
+OTHER_RUN=0123456789abcdef
+# other_lane_holds SINCE [noclaim]: another lane took the lock at SINCE (its
+# label add, then its claim comment, unless it died between the two).
+other_lane_holds() {
+    mkdir -p "$GH_LOCK_DIR"
+    echo 900 >"$GH_LOCK_DIR/issue"
+    touch "$GH_LOCK_DIR/held"
+    python3 -I -c 'import json,sys
+me = {"login": "lane-bot"}
+t = [{"event": "labeled", "id": 1, "label": {"name": "merge-lane-locked"}, "created_at": sys.argv[2], "actor": me}]
+if sys.argv[3] != "noclaim":
+    t.append({"event": "commented", "id": 2, "body": "merge-lane lock taken by run %s at %s" % (sys.argv[4], sys.argv[2]),
+              "created_at": sys.argv[2], "user": me, "actor": me})
+open(sys.argv[1], "w").write(json.dumps(t))' "$GH_LOCK_DIR/timeline.json" "$1" "${2:-claim}" "$OTHER_RUN"
+}
+lock_on() { [[ -e "$GH_LOCK_DIR/held" ]]; }
+# last_claim: the run id in the lock issue's newest claim comment.
+last_claim() { python3 -I -c 'import json,re,sys
+c = [x["body"] for x in json.load(open(sys.argv[1])) if x["event"] == "commented"]
+print(re.search(r"run (\S+)", c[-1]).group(1) if c else "")' "$GH_LOCK_DIR/timeline.json"; }
+
 scenario_merges_oldest_first_and_a_stacked_pr_waits() {
     new_world
     add_pr 5 2026-12-10T12:00:00Z main false merge-ready src/five.txt
@@ -111,7 +134,7 @@ scenario_merges_oldest_first_and_a_stacked_pr_waits() {
     grep -q 'waiting #7' <<<"$OUT" || { show "$OUT"; fail "the stacked PR is not reported as waiting"; }
     log_lacks 'issues/7/'
     log_lacks 'issues/8/'
-    log_has '^DELETE repos/octo/demo/git/refs/tags/merge-lane-lock'
+    log_has '^DELETE repos/octo/demo/issues/900/labels/merge-lane-locked'
 }
 
 scenario_a_refused_pr_is_blocked_once_and_the_lane_goes_on() {
@@ -185,7 +208,10 @@ scenario_a_lock_taken_during_the_last_merge_is_left_in_place() {
     add_pr 3 2026-12-10T11:00:00Z main false merge-ready src/three.txt
     lane
     expect_rc 0
-    [[ "$(cat "$GH_LOCK_HELD")" == othertag ]] || fail "the other lane's lock was removed at the end"
+    lock_on || fail "the other lane's lock was removed at the end"
+    [[ "$(last_claim)" == "$OTHER_RUN" ]] || fail "the other lane's claim is not the last"
+    log_lacks '^DELETE repos/octo/demo/issues/900/labels/'
+
 }
 
 scenario_unreadable_main_checks_stop_the_lane() {
@@ -210,26 +236,28 @@ scenario_a_draft_is_blocked() {
 scenario_a_second_lane_stops_while_the_lock_is_held() {
     new_world
     add_pr 3 2026-12-10T11:00:00Z main false merge-ready src/three.txt
-    echo oldtag >"$GH_LOCK_HELD"
-    echo "{\"tagger\":{\"date\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\"}}" >"$FIX/${R}_git_tags_oldtag.json"
+    other_lane_holds "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
     lane --break-stale-lock
     expect_rc 3
     [[ -z "$(merged_list)" ]] || fail "merged while another lane held the lock"
-    log_lacks '^DELETE repos/octo/demo/git/refs/tags/merge-lane-lock'
-    [[ -e "$GH_LOCK_HELD" ]] || fail "the other lane's lock was removed"
+    log_lacks '^DELETE repos/octo/demo/issues/900/labels/'
+    log_lacks '^POST repos/octo/demo/issues/900/'
+    lock_on || fail "the other lane's lock was removed"
 }
 
 scenario_a_stale_lock_is_taken_only_with_the_flag() {
     new_world
     add_pr 3 2026-12-10T11:00:00Z main false merge-ready src/three.txt
-    echo oldtag >"$GH_LOCK_HELD"
-    echo '{"tagger":{"date":"2026-01-01T00:00:00Z"}}' >"$FIX/${R}_git_tags_oldtag.json"
+    other_lane_holds 2026-01-01T00:00:00Z
     lane
     expect_rc 3
+    lock_on || fail "the stale lock was broken without the flag"
     lane --break-stale-lock
     expect_rc 0
     [[ "$(merged_list)" == "3 " ]] || fail "expected #3 merged after taking the stale lock"
-    [[ ! -e "$GH_LOCK_HELD" ]] || fail "the lock was not released"
+    grep -q 'stale' <<<"$OUT" || { show "$OUT"; fail "no word that a stale lock was taken"; }
+    lock_on && fail "the lock was not released"
+    [[ "$(grep -c '^DELETE repos/octo/demo/issues/900/labels/merge-lane-locked' "$GH_LOG")" == 2 ]] || { show "$(cat "$GH_LOG")"; fail "expected the stale label removed, then ours"; }
 }
 
 scenario_a_red_main_stops_the_line() {
@@ -260,7 +288,10 @@ scenario_a_lane_that_lost_its_lock_stops_and_leaves_the_new_lock() {
     expect_rc 1
     [[ "$(merged_list)" == "3 " ]] || fail "expected only #3 merged before the lock was lost: $(merged_list)"
     grep -q 'merged #3' <<<"$OUT" || { show "$OUT"; fail "the summary did not list what merged"; }
-    [[ "$(cat "$GH_LOCK_HELD")" == othertag ]] || fail "the new holder's lock was removed"
+    lock_on || fail "the new holder's lock was removed"
+    [[ "$(last_claim)" == "$OTHER_RUN" ]] || fail "the new holder's claim is not the last"
+    log_lacks '^DELETE repos/octo/demo/issues/900/labels/'
+
 }
 
 scenario_a_stack_whose_base_is_gone_or_merged_is_sent_back() {
@@ -314,6 +345,125 @@ scenario_missing_labels_are_made_once() {
     log_lacks '"name":"merge-ready","color"'
 }
 
+scenario_the_lock_is_a_label_on_one_issue_and_no_git_data_write() {
+    new_world
+    add_pr 3 2026-12-10T11:00:00Z main false merge-ready src/three.txt
+    lane
+    expect_rc 0
+    [[ "$(merged_list)" == "3 " ]] || fail "expected #3 merged under a new lock"
+    log_lacks '/git/(tags|refs)'
+    [[ "$(grep -c '^POST repos/octo/demo/issues$' "$GH_LOG")" == 1 ]] || fail "expected the lock issue made once"
+    log_has '"title":"merge-lane lock"'
+    log_has '^POST repos/octo/demo/issues/900/labels'
+    log_has '"merge-lane-locked"'
+    log_has 'merge-lane lock taken by run [0-9a-f]{16} at 20[0-9-]+T'
+    lock_on && fail "the lock was not released"
+    # the next run reuses the issue
+    lane
+    expect_rc 0
+    [[ "$(grep -c '^POST repos/octo/demo/issues$' "$GH_LOG")" == 1 ]] || fail "a second lock issue was made"
+    [[ "$(grep -c '^DELETE repos/octo/demo/issues/900/labels/merge-lane-locked' "$GH_LOG")" == 2 ]] || fail "the second run did not release"
+}
+
+scenario_a_lane_that_dies_between_label_and_claim_leaves_a_lock_that_goes_stale() {
+    new_world
+    add_pr 3 2026-12-10T11:00:00Z main false merge-ready src/three.txt
+    other_lane_holds "$(date -u +%Y-%m-%dT%H:%M:%SZ)" noclaim
+    lane --break-stale-lock
+    expect_rc 3
+    other_lane_holds 2026-01-01T00:00:00Z noclaim
+    lane --break-stale-lock
+    expect_rc 0
+    [[ "$(merged_list)" == "3 " ]] || fail "expected #3 merged after taking the unclaimed stale lock"
+}
+
+scenario_racing_lanes_the_other_label_and_claim_land_first_and_we_back_off() {
+    GH_RACE=label new_world
+    add_pr 3 2026-12-10T11:00:00Z main false merge-ready src/three.txt
+    lane
+    expect_rc 3
+    [[ -z "$(merged_list)" ]] || fail "merged after losing the race"
+    lock_on || fail "the winner's lock was removed"
+    log_lacks '^DELETE repos/octo/demo/issues/900/labels/'
+}
+
+scenario_racing_lanes_the_other_claim_lands_first_and_we_back_off() {
+    GH_RACE=claim new_world
+    add_pr 3 2026-12-10T11:00:00Z main false merge-ready src/three.txt
+    lane --break-stale-lock
+    expect_rc 3
+    [[ -z "$(merged_list)" ]] || fail "merged after losing the race"
+    lock_on || fail "the winner's lock was removed"
+    log_lacks '^DELETE repos/octo/demo/issues/900/labels/'
+}
+
+# other_issues JSON: more issues the issue list returns beside the lock issue.
+other_issues() { mkdir -p "$GH_LOCK_DIR"; echo "$1" >"$GH_LOCK_DIR/other-issues.json"; }
+
+scenario_the_lock_issue_is_the_lanes_own_oldest_and_a_closed_one_is_reopened() {
+    new_world
+    add_pr 3 2026-12-10T11:00:00Z main false merge-ready src/three.txt
+    mkdir -p "$GH_LOCK_DIR"
+    echo 850 >"$GH_LOCK_DIR/issue"
+    touch "$GH_LOCK_DIR/closed"
+    other_issues '[{"number": 5, "title": "merge-lane lock", "state": "open", "user": {"login": "outsider"}},
+                   {"number": 900, "title": "merge-lane lock", "state": "open", "user": {"login": "lane-bot"}},
+                   {"number": 7, "title": "merge-lane lock", "state": "open", "user": {"login": "lane-bot"}, "pull_request": {}}]'
+    lane
+    expect_rc 0
+    [[ "$(merged_list)" == "3 " ]] || fail "expected #3 merged under the reopened lock issue"
+    log_has '^PATCH repos/octo/demo/issues/850$'
+    log_has '"state":"open"'
+    log_has '^POST repos/octo/demo/issues/850/labels'
+    log_lacks '^POST repos/octo/demo/issues$'
+    log_lacks 'issues/(5|7|900)/'
+    [[ ! -e "$GH_LOCK_DIR/closed" ]] || fail "the lock issue was not reopened"
+}
+
+scenario_a_lock_issue_that_cannot_be_reopened_stops_the_lane() {
+    GH_REOPEN_FAILS=1 new_world
+    add_pr 3 2026-12-10T11:00:00Z main false merge-ready src/three.txt
+    mkdir -p "$GH_LOCK_DIR"
+    echo 900 >"$GH_LOCK_DIR/issue"
+    touch "$GH_LOCK_DIR/closed"
+    lane
+    expect_rc 1
+    grep -q 'reopen' <<<"$OUT" || { show "$OUT"; fail "no word that the lock issue could not be reopened"; }
+    [[ -z "$(merged_list)" ]] || fail "merged without a lock"
+    log_lacks '^POST repos/octo/demo/issues'
+}
+
+scenario_an_issue_by_another_account_is_never_the_lock() {
+    new_world
+    add_pr 3 2026-12-10T11:00:00Z main false merge-ready src/three.txt
+    other_issues '[{"number": 5, "title": "merge-lane lock", "state": "open", "user": {"login": "outsider"}}]'
+    lane
+    expect_rc 0
+    [[ "$(merged_list)" == "3 " ]] || fail "expected #3 merged under the lane's own lock issue"
+    [[ "$(grep -c '^POST repos/octo/demo/issues$' "$GH_LOG")" == 1 ]] || fail "expected the lane to make its own lock issue"
+    log_lacks 'issues/5/'
+}
+
+scenario_a_lane_whose_lock_issue_is_closed_stops_before_the_next_merge() {
+    CLOSE=1 new_world
+    add_pr 3 2026-12-10T11:00:00Z main false merge-ready src/three.txt
+    add_pr 5 2026-12-10T12:00:00Z main false merge-ready src/five.txt
+    lane
+    expect_rc 1
+    [[ "$(merged_list)" == "3 " ]] || fail "expected only #3 merged before the issue was closed: $(merged_list)"
+    grep -q 'no longer ours' <<<"$OUT" || { show "$OUT"; fail "no word that the lock was lost"; }
+}
+
+scenario_a_claim_from_another_account_owns_nothing() {
+    GH_RACE=foreign new_world
+    add_pr 3 2026-12-10T11:00:00Z main false merge-ready src/three.txt
+    lane
+    expect_rc 0
+    [[ "$(merged_list)" == "3 " ]] || fail "another account's claim stopped the lane"
+    lock_on && fail "the lock was not released"
+    true
+}
+
 scenario_a_dry_run_writes_nothing() {
     new_world
     add_pr 3 2026-12-10T11:00:00Z main false merge-ready src/three.txt
@@ -361,9 +511,40 @@ assert m.carries_other_story("TST-0009", ["feat(TST-0005): base", "feat(TST-0009
 assert not m.carries_other_story("TST-0009", ["feat(TST-0009): mine", "test(TST-0009): tests", "merge main"])
 assert m.is_rule_refusal("refused: PR #3 (TST-0001) is not ready to merge:\n  - x")
 assert not m.is_rule_refusal("refused: GitHub refused the merge (HTTP 405)")
-assert m.lock_is_stale({"message": "merge lane running since 2026-01-01T00:00:00Z"}, 1.8e9)
-assert not m.lock_is_stale({"message": "merge lane running"}, 1.8e9)
-assert not m.lock_is_stale({"tagger": {"date": "2026-12-10T10:00:00Z"}}, 1796897400)
+L = lambda kind, at, i: {"event": kind, "id": i, "label": {"name": "merge-lane-locked"}, "created_at": at}
+me = "lane-bot"
+C = lambda run, at, i, who=me: {"event": "commented", "id": i, "body": "merge-lane lock taken by run %s at %s" % (run, at), "created_at": at,
+                                "user": {"login": who}, "actor": {"login": who}}
+I = lambda n, state="open", who=me, **kw: dict({"number": n, "title": "merge-lane lock", "state": state, "user": {"login": who}}, **kw)
+# the lock issue: made by the lane login, of any state, the oldest; not a PR, not another title
+assert m.lock_issue([], me) is None
+assert m.lock_issue([I(900), I(850)], me) == (850, "open")
+assert m.lock_issue([I(900), I(850, "closed")], me) == (850, "closed")
+assert m.lock_issue([I(5, who="outsider"), I(900)], me) == (900, "open")
+assert m.lock_issue([I(5, who="outsider")], me) is None
+assert m.lock_issue([I(3, pull_request={}), dict(I(4), title="merge-lane lock!"), I(900)], me) == (900, "open")
+a, b = "aaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbb"
+t0, now = "2026-12-10T10:00:00Z", 1796897400  # 10:10Z
+assert m.lock_state([], now, me) == ("free", "")
+assert m.lock_state([L("labeled", t0, 1), C(a, t0, 2), C(b, t0, 3)], now, me) == ("held", a)
+assert m.lock_state([L("labeled", t0, 1), C(a, t0, 2), L("unlabeled", t0, 3)], now, me) == ("free", "")
+# a claim from before the last release, or before the label went on, owns nothing
+assert m.lock_state([C(a, t0, 1), L("labeled", t0, 2), C(b, t0, 3)], now, me) == ("held", b)
+assert m.lock_state([L("labeled", t0, 1), C(a, t0, 2), L("unlabeled", t0, 3), L("labeled", t0, 4), C(b, t0, 5)], now, me) == ("held", b)
+# stale by the time of the claim, or of the label when no claim came
+assert m.lock_state([L("labeled", "2026-12-10T09:30:00Z", 1), C(a, "2026-12-10T09:30:00Z", 2)], now, me) == ("stale", a)
+assert m.lock_state([L("labeled", "2026-12-10T09:30:00Z", 1)], now, me) == ("stale", "")
+assert m.lock_state([L("labeled", t0, 1)], now, me) == ("held", "")
+# a comment that is not a claim, or a bad date, is not one; an undatable lock is live
+assert m.lock_state([L("labeled", t0, 1), {"event": "commented", "id": 2, "body": "merge-lane lock taken by run %s at x" % b, "created_at": t0},
+                     {"event": "commented", "id": 3, "body": "hi run " + b, "created_at": t0}, C(a, t0, 4)], now, me) == ("held", a)
+assert m.lock_state([{"event": "labeled", "label": {"name": "merge-lane-locked"}, "created_at": "soon"}], now, me) == ("held", "")
+# a claim by another account owns nothing, nor does one with no author
+assert m.lock_state([L("labeled", t0, 1), C(b, t0, 2, "outsider"), C(a, t0, 3)], now, me) == ("held", a)
+assert m.lock_state([L("labeled", t0, 1), {"event": "commented", "id": 2, "body": "merge-lane lock taken by run %s at %s" % (b, t0), "created_at": t0},
+                     C(a, t0, 3)], now, me) == ("held", a)
+# events of another label do not count
+assert m.lock_state([{"event": "labeled", "label": {"name": "merge-ready"}, "created_at": t0}], now, me) == ("free", "")
 c = m.comment("refused", "title with ~~~ fence")
 assert c.count("~~~") == 2, c' "$ROOT/development/scripts/lib"
     expect_rc 0

@@ -23,6 +23,9 @@ paths:
   - edge/workers/fermata/wrangler.jsonc
   - edge/workers/fermata/package.json
   - edge/workers/fermata/tsconfig.a11y.json
+  - edge/workers/fermata/playwright.config.ts
+  - edge/workers/fermata/tsconfig.json
+  - edge/workers/fermata/vitest.config.ts
   - edge/workers/fermata/a11y/**
   - edge/packages/testkit/src/fermata/**
   - edge/pnpm-lock.yaml
@@ -33,7 +36,11 @@ paths:
   - development/scripts/environments/**
   - development/scripts/tests/environments/**
   - development/scripts/deploy/secrets.json
+  - development/scripts/repo-settings/settings.json
   - development/scripts/deploy/lib/**
+  - .github/workflows/deploy.yml
+  - edge/packages/testkit/src/environments.ts
+  - development/runbooks/deploy.md
   - development/scripts/tests/deploy/**
   - development/scripts/bootstrap/**
   - development/scripts/tests/bootstrap/**
@@ -45,7 +52,7 @@ paths:
   - development/backlog/followups.md
   - requirements/decisions.md
 depends_on: [FER-0004, ACC-0001, ACC-0002, OVT-0001, INFRA-0007]
-decisions: [D-07, D-08, D-10, D-11, D-34, D-39, D-46, D-47, D-86, D-87, D-104, D-120, D-123, D-06, D-30, D-32, D-33, D-35, D-42]
+decisions: [D-07, D-08, D-10, D-11, D-34, D-39, D-46, D-47, D-86, D-87, D-104, D-120, D-123, D-06, D-30, D-32, D-33, D-35, D-42, D-255, D-261, D-265, D-266, D-267, D-268]
 blocked_by_oq: [OQ-04, OQ-05]
 acceptance:
   - "Given a client starts an authorization, when /oauth/authorize loads, then the page shows Turnstile and an email field, says how long a Sign-in link lasts, and links the privacy note"
@@ -55,7 +62,7 @@ acceptance:
   - "Given a Sign-in link was used once, when it is opened again in the browser that asked, then it says the link was used and offers to start again, keeping the email typed; in any other browser it shows the generic start-again page"
   - "Given an expired Sign-in link, when it is opened or approved, then it says what happened and how to start again, and no Grant exists"
   - "the email form is a native labelled field with autocomplete email; an error shows a summary that takes focus and names the field; nothing typed is lost; the pages pass the a11y testkit in light, dark and at phone width (D-123, 3.3.8)"
-  - "Fermata's pages use Overture's stylesheet from its stable path and send headers from one module: a CSP with no inline script or style, Turnstile's origin only on /authorize (D-86, D-87)"
+  - "Fermata's pages use Overture's stylesheet from its stable path and send headers from one module: a CSP with no inline script or style, Turnstile's origin only on pages that carry the sign-in form: /authorize and the used and expired link pages' start-again form (D-86, D-87, D-267)"
 security:
   - "Given a Turnstile token that is missing, reused, for another hostname or another action, when the form is sent, then no email is sent and the page answers as for a failed check"
   - "Given an attacker starts an authorization for their own client and enters someone else's email, when that person opens the link in their own browser, then no Grant reaches the attacker's client"

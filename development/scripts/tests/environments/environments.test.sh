@@ -447,7 +447,19 @@ given_a_malformed_or_unconventional_config_when_the_gate_runs_then_it_fails() {
     jmut "$t/edge/workers/cadence/wrangler.jsonc" "c.env.staging.assets = []"
     expect_finding "$t" assets-shape "env.staging.assets"
 
-    for key in ratelimits ai send_email unsafe tail_consumers; do
+    # ratelimits left this list with its rules (FER-0003 PR 3b, D-268): numbers in a deployed level are their own finding.
+    given "a Rate Limiting binding whose numbers are written in staging's config"
+    t="$(tree)"
+    jmut "$t/edge/workers/cadence/wrangler.jsonc" '
+        const b = (ns, simple) => [{ name: "LIMIT", namespace_id: ns, simple }];
+        c.ratelimits = b("7039000", { limit: 100, period: 60 });
+        c.env.staging.ratelimits = b("7039002", { limit: 100, period: 60 });
+        c.env.production.ratelimits = b("7039001", { limit: 1, period: 60 });'
+    then_ "the numbers are refused as deploy config, and the unlisted binding as one the deploy can't fill"
+    expect_finding "$t" ratelimit-placeholder "env.staging.ratelimits[0].simple"
+    expect_finding "$t" ratelimit-placeholder "RATELIMIT_FILLS"
+
+    for key in ai send_email unsafe tail_consumers; do
         given "a $key key outside the conventions' allowlist"
         t="$(tree)"
         jmut "$t/edge/workers/cadence/wrangler.jsonc" "c.env.staging.$key = []"
@@ -1129,6 +1141,58 @@ given_a_worker_with_static_assets_when_the_gate_runs_then_only_worker_first_asse
     then_ "the Worker first, Cloudflare's handling off, a folder inside the Worker's, one binding name and no _headers or _redirects pass; anything else is refused naming its rule"
 }
 
+given_a_deployed_env_without_the_pinned_observability_block_when_the_gate_runs_then_it_fails() {
+    local t lvl
+    for lvl in staging production; do
+        given "no observability block in $lvl (Workers Logs and Issues would stay off, so the errors alert hears nothing)"
+        t="$(tree)"
+        jmut "$t/edge/workers/cadence/wrangler.jsonc" "delete c.env.$lvl.observability"
+        then_ "the gate fails under observability"
+        expect_finding "$t" observability "env.$lvl.observability"
+    done
+
+    given "invocation logs left on in production (each records the request URL, and a Sign-in link's token is in its path)"
+    t="$(tree)"
+    jmut "$t/edge/workers/motif-echo/wrangler.jsonc" 'c.env.production.observability.logs.invocation_logs = true'
+    expect_finding "$t" observability
+
+    given "invocation_logs left out of staging (Cloudflare's default is on)"
+    t="$(tree)"
+    jmut "$t/edge/workers/cadence/wrangler.jsonc" 'delete c.env.staging.observability.logs.invocation_logs'
+    expect_finding "$t" observability
+
+    given "Issues off in production"
+    t="$(tree)"
+    jmut "$t/edge/workers/cadence/wrangler.jsonc" 'c.env.production.observability.issues.enabled = false'
+    expect_finding "$t" observability
+
+    given "a sampling rate below 1 in staging"
+    t="$(tree)"
+    jmut "$t/edge/workers/cadence/wrangler.jsonc" 'c.env.staging.observability.logs.head_sampling_rate = 0.5'
+    expect_finding "$t" observability
+
+    given "an allowlisted key added beside the pinned block in staging (a second, lower sampling rate)"
+    t="$(tree)"
+    jmut "$t/edge/workers/cadence/wrangler.jsonc" 'c.env.staging.observability.head_sampling_rate = 0.01'
+    expect_finding "$t" observability
+
+    given "an extra key in the issues block"
+    t="$(tree)"
+    jmut "$t/edge/workers/cadence/wrangler.jsonc" 'c.env.staging.observability.issues.sample = 1'
+    expect_finding "$t" unknown-key "sample"
+
+    given "traces switched on in production"
+    t="$(tree)"
+    jmut "$t/edge/workers/cadence/wrangler.jsonc" 'c.env.production.observability.traces = { enabled: true }'
+    expect_finding "$t" unknown-key "traces"
+
+    given "logs off at the top level (local, never deployed)"
+    t="$(tree)"
+    jmut "$t/edge/workers/cadence/wrangler.jsonc" 'c.observability = { enabled: false }'
+    then_ "the gate passes"
+    expect_clean "$t"
+}
+
 scenarios=(
     security_given_the_mail_capture_store_with_a_way_in_on_production_when_the_gate_runs_then_it_fails
     security_given_the_ci_client_id_placeholder_when_the_guard_runs_then_it_is_filled_only_from_a_well_formed_fact
@@ -1169,6 +1233,7 @@ scenarios=(
     given_fermata_s_placeholders_when_the_deploy_fills_them_then_ids_issuer_owner_and_lifetimes_are_filled_or_refused
     given_a_durable_object_class_in_exports_when_it_differs_between_levels_or_is_not_a_sqlite_durable_object_then_the_gate_fails
     given_a_worker_with_static_assets_when_the_gate_runs_then_only_worker_first_assets_inside_its_folder_pass
+    given_a_deployed_env_without_the_pinned_observability_block_when_the_gate_runs_then_it_fails
 )
 (($# > 0)) && scenarios=("$@")
 

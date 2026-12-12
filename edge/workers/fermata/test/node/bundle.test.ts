@@ -62,7 +62,7 @@ describe("Wrangler's own reading of wrangler.jsonc", () => {
     ["staging", `polyphony-${COMPONENT}-staging`],
     ["production", `polyphony-${COMPONENT}-production`],
     [undefined, `polyphony-${COMPONENT}-local`],
-  ] as const)("gives %s the name %s, workers_dev and preview_urls false, the route table's rows only outside local, and no binding but its environment and its own D1", (env, name) => {
+  ] as const)("gives %s the name %s, workers_dev and preview_urls false, the route table's rows only outside local, and no binding but its environment, its own D1 and its sign-in limit", (env, name) => {
     const config = unstable_readConfig({ config: join(worker, "wrangler.jsonc"), ...(env === undefined ? {} : { env }) }, { hideWarnings: true });
     expect(config.name).toBe(name);
     expect(config.workers_dev).toBe(false);
@@ -73,8 +73,14 @@ describe("Wrangler's own reading of wrangler.jsonc", () => {
     expect(config.vars).toEqual(
       env === undefined
         ? { POLYPHONY_ENVIRONMENT: "local" }
-        : { POLYPHONY_ENVIRONMENT: env, FERMATA_ISSUER: "{{oauth-issuer}}", FERMATA_RESOURCE: "{{mcp-url}}", OWNER_SUBJECT_ID: "{{owner-subject-id}}", FERMATA_LIFETIMES: "{{fermata-lifetimes}}" },
+        : { POLYPHONY_ENVIRONMENT: env, FERMATA_ISSUER: "{{oauth-issuer}}", FERMATA_RESOURCE: "{{mcp-url}}", OWNER_SUBJECT_ID: "{{owner-subject-id}}", FERMATA_LIFETIMES: "{{fermata-lifetimes}}", FERMATA_SIGN_IN_LIMITS: "{{fermata-sign-in-limits}}" },
     );
+    // The per-network sign-in limit (FER-0003 PR 3b, D-268): its own namespace per environment; deployed envs carry the marker the deploy fills.
+    expect(config.ratelimits).toEqual([
+      env === undefined
+        ? { name: "SIGN_IN_IP_LIMIT", namespace_id: "7031000", simple: { limit: 1000, period: 60 } }
+        : { name: "SIGN_IN_IP_LIMIT", namespace_id: env === "staging" ? "7031002" : "7031001", simple: { limit: 1, period: 60 } },
+    ]);
     // The library's store (FER-0004, D-255): OAUTH_KV, a synthetic local id, a placeholder elsewhere.
     expect(config.kv_namespaces.map((k) => [k.binding, k.id])).toEqual([["OAUTH_KV", env === undefined ? "00000000000040008000000fe4000004" : `{{fermata-kv-id-${env}}}`]]);
     // CIMD fetches only public addresses; without the flag the library turns CIMD off with a warning.

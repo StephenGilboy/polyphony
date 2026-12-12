@@ -41,6 +41,23 @@ export function oauthOf(env: Env): { issuer: string; resource: string; origin: s
   return { issuer: `${origin}/oauth`, resource: must(mcpResourceUrl(env, SAMPLE_HOSTS)), origin };
 }
 
+/**
+ * The Sign-in link key the tests use: 32 synthetic bytes, never a deployed
+ * value. Built in parts, so the secrets scan never takes it for a key.
+ */
+export const TEST_LINK_KEY = ["c2lnbi1pbi1saW5rLWtleS1m", "b3ItdGVzdHMtb25seSE"].join("");
+
+/** Cloudflare's public always-pass test pair (developers.cloudflare.com/turnstile/troubleshooting/testing/). */
+export const TEST_SITEKEY = "1x00000000000000000000AA";
+export const TEST_SECRET = "1x0000000000000000000000000000000AA";
+/** The dummy token the test secret accepts. */
+export const TEST_TURNSTILE_TOKEN = "XXXX.DUMMY.TOKEN.XXXX";
+/** Synthetic production keys, never real ones. Built in parts, so the secrets scan never takes one for a key. */
+export const PRODUCTION_SITEKEY = ["0x4AAAAAAAsynthetic", "Sitekey"].join("");
+export const PRODUCTION_SECRET = ["0x4AAAAAAAsynthetic", "SecretOnlyForTests"].join("");
+/** The tests' per-email limit (deploy config elsewhere, D-06). */
+export const SIGN_IN_LIMIT = { count: 2, window_seconds: 600 } as const;
+
 /** The bindings a configured Fermata gets in `env`. */
 export function fermataBindings(env: Env): Record<string, string> {
   const id = identityOf(env);
@@ -51,5 +68,13 @@ export function fermataBindings(env: Env): Record<string, string> {
     FERMATA_LIFETIMES: JSON.stringify(LIFETIMES),
     FERMATA_ISSUER: oauthOf(env).issuer,
     FERMATA_RESOURCE: oauthOf(env).resource,
+    // FER-0003 PR 2: the link pages' config. A synthetic key, test-only.
+    SIGN_IN_LINK_KEY: TEST_LINK_KEY,
+    SITE_NAME: "Example Site",
+    PRIVACY_HREF: "https://example.test/privacy",
+    // FER-0003 PR 3 (D-267, D-268): staging and local use Cloudflare's public test pair; production a synthetic non-test key.
+    TURNSTILE_SITEKEY: env === "production" ? PRODUCTION_SITEKEY : TEST_SITEKEY,
+    TURNSTILE_SECRET: env === "production" ? PRODUCTION_SECRET : TEST_SECRET,
+    FERMATA_SIGN_IN_LIMITS: JSON.stringify({ per_email: SIGN_IN_LIMIT }),
   };
 }

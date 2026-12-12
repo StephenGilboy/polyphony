@@ -13,7 +13,7 @@ paths:
   - development/runbooks/secret-rotation.md
   - development/runbooks/incidents/tofu-state-passphrase-lost-or-leaked.md
   - development/runbooks/incidents/leaked-cloudflare-or-github-token.md
-depends_on: [INFRA-0004, INFRA-0005, FER-0001, OPS-0006]
+depends_on: [INFRA-0004, INFRA-0005, FER-0001, OPS-0006, OPS-0009]
 decisions: [D-37, D-47, D-06, D-11, D-36, D-46, D-142]
 blocked_by_oq: []
 acceptance:

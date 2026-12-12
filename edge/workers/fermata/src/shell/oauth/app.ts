@@ -4,6 +4,7 @@
 import { startup } from "../startup.ts";
 import type { D1Database } from "../storage/index.ts";
 import { authorize } from "./authorize.ts";
+import { link } from "./link.ts";
 import { jsonError } from "./respond.ts";
 import { routeOf } from "./routes.ts";
 import { type Env, serverFor } from "./server.ts";
@@ -22,8 +23,9 @@ export function fermataApp(signIn: SignIn) {
       if (route === "not_found") return jsonError("not_found", 404);
       const server = await serverFor(env);
       if (server === null) return jsonError("unavailable", 503);
-      if (route === "authorize") return authorize(request, s.fermata, server.getOAuthApi(env), env["DB"] as D1Database, signIn);
+      if (route === "authorize") return authorize(request, s.fermata, server.getOAuthApi(env), env["DB"] as D1Database, signIn, env);
       if (route === "token") return token(request, env, ctx, s.fermata);
+      if (route === "link") return link(request, env, s.fermata, server.getOAuthApi(env), env["DB"] as D1Database);
       return server.fetch(request, env, ctx);
     },
   };

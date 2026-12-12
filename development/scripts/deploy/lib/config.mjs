@@ -15,7 +15,7 @@
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
-import { DEPLOY_CONFIG_VARS, fermataLifetimesProblem, readDeployConfig } from "../../../../edge/packages/testkit/src/environments.ts";
+import { DEPLOY_CONFIG_VARS, fermataLifetimesProblem, fermataSignInLimitsProblem, readDeployConfig } from "../../../../edge/packages/testkit/src/environments.ts";
 import { ownerSubjectProblem } from "./subject.mjs";
 
 const RW = (p = "") => ({ key: `${p}TF_STATE_R2_ACCESS_KEY_ID`, secret: `${p}TF_STATE_R2_SECRET_ACCESS_KEY`, pass: `${p}TF_STATE_PASSPHRASE` });
@@ -34,6 +34,9 @@ const IDENTITY_SECRETS = ["POLYPHONY_OWNER_EMAIL", "POLYPHONY_ACCESS_OWNER_IDENT
 // bootstrap, checked against the Owner SubjectId before anything runs, and
 // handed to a Worker only through the 0600 bulk secret file.
 const SUBJECT_PEPPER = "POLYPHONY_SUBJECT_PEPPER";
+// Staging's next state passphrase, only for the minutes of a rotation
+// (OPS-0009): no root's command gets it, in any job.
+const NEXT_PASSPHRASE = "TF_STATE_PASSPHRASE_NEXT";
 
 /**
  * Secrets no child process of the deploy gets in its environment (INFRA-0006):
@@ -66,6 +69,11 @@ export const JOBS = {
   // the Worker that signs the Owner in (FU-270). Its Subject pepper, likewise
   // from the bootstrap (D-206).
   production: { token: "CLOUDFLARE_API_TOKEN", roots: { production: RW(), shared: RW("SHARED_") }, ids: true, extra: ["POLYPHONY_OWNER_TOTP_SECRET", "POLYPHONY_OWNER_BACKUP_CODES", SUBJECT_PEPPER, ...ALERTS], vars: [...DEPLOY_CONFIG_VARS], deployConfig: true },
+  // Staging's state rotation (OPS-0009, D-317): staging's own credentials
+  // plus the next passphrase, masked first and never in a root's
+  // environment; state-rotate.mjs hands it to tofu alone. The mode
+  // (forward or back) is a staging variable the bootstrap sets.
+  "state-rotate": { token: "CLOUDFLARE_API_TOKEN", roots: { staging: RW() }, ids: true, extra: [...ACCESS_EMAILS, NEXT_PASSPHRASE], vars: [...HOSTS, "POLYPHONY_STATE_ROTATE_MODE"] },
   drift: {
     token: "CLOUDFLARE_API_TOKEN_READONLY",
     roots: { staging: RO("STAGING_"), production: RO("PRODUCTION_"), shared: RO("SHARED_") },
@@ -78,12 +86,17 @@ export const JOBS = {
 /**
  * Variables a job needs only when a Worker it deploys or prepares holds the
  * placeholder they fill (FER-0004): POLYPHONY_FERMATA_LIFETIMES fills
- * {{fermata-lifetimes}}. checkJob is told the run's placeholders (the
+ * {{fermata-lifetimes}}; POLYPHONY_FERMATA_SIGN_IN_LIMITS fills
+ * {{fermata-sign-in-limits}} and the Rate Limiting binding's
+ * {{fermata-sign-in-network-limit}} (FER-0003 PR 3b), so either asks for it. checkJob is told the run's placeholders (the
  * deploying jobs' scripts read them from the Workers, workers.mjs's
  * placeholdersInRun); a job whose run uses none needs none of these.
  */
-export const CONDITIONAL_VARS = Object.freeze({ POLYPHONY_FERMATA_LIFETIMES: "{{fermata-lifetimes}}" });
-const SHAPE = { POLYPHONY_FERMATA_LIFETIMES: fermataLifetimesProblem };
+export const CONDITIONAL_VARS = Object.freeze({
+  POLYPHONY_FERMATA_LIFETIMES: ["{{fermata-lifetimes}}"],
+  POLYPHONY_FERMATA_SIGN_IN_LIMITS: ["{{fermata-sign-in-limits}}", "{{fermata-sign-in-network-limit}}"],
+});
+const SHAPE = { POLYPHONY_FERMATA_LIFETIMES: fermataLifetimesProblem, POLYPHONY_FERMATA_SIGN_IN_LIMITS: fermataSignInLimitsProblem };
 
 /** The environment a deploying job's run deploys or prepares Workers in, or null. */
 export function runEnvironment(job) {
@@ -131,7 +144,7 @@ export function rootEnv(job, root, env) {
   const retired = retiredIn(env);
   if (retired.length) return { ok: false, reason: retired[0] };
   const out = { ...env };
-  for (const n of [...secretNames(job), ...IDENTITY_SECRETS, ...HELD_BACK, "TF_VAR_host", "TF_VAR_production_host", "CLOUDFLARE_API_TOKEN", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "TF_VAR_state_passphrase", "TF_VAR_account_id"]) delete out[n];
+  for (const n of [...secretNames(job), ...IDENTITY_SECRETS, ...HELD_BACK, "TF_VAR_host", "TF_VAR_production_host", "CLOUDFLARE_API_TOKEN", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "TF_VAR_state_passphrase", "TF_VAR_account_id", NEXT_PASSPHRASE]) delete out[n];
   out.TF_VAR_state_passphrase = env[r.pass];
   out.AWS_ACCESS_KEY_ID = env[r.key];
   out.AWS_SECRET_ACCESS_KEY = env[r.secret];
@@ -154,7 +167,7 @@ export function rootEnv(job, root, env) {
  */
 export function checkJob(job, env, { placeholders = new Set() } = {}) {
   if (!JOBS[job]) return [`unknown job: ${job}`];
-  const needed = Object.entries(CONDITIONAL_VARS).filter(([, p]) => placeholders.has(p)).map(([n]) => n);
+  const needed = Object.entries(CONDITIONAL_VARS).filter(([, ps]) => ps.some((p) => placeholders.has(p))).map(([n]) => n);
   const missing = [...missingFor(job, env), ...needed.filter((n) => !set(env, n))];
   const retired = retiredIn(env);
   if (missing.length) return [`refusing to run: ${missing.join(", ")} not set (the ${job} environment's secrets and variables)`, ...retired];

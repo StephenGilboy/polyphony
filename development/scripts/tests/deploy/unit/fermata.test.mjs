@@ -121,24 +121,28 @@ test("security (FU-450): given a bound D1 or KV id whose real name is another co
   assert.deepEqual(ok, []);
 });
 
-test("given Fermata's manifest rows, the deploy puts the environment's Subject pepper and the Owner's email, and refuses without the email", () => {
+test("given Fermata's manifest rows, the deploy puts the environment's Subject pepper, the Owner's email and a random Sign-in link key, and refuses without the email", () => {
   const manifest = readManifest(JSON.parse(readFileSync(join(REPO, "development/scripts/deploy/secrets.json"), "utf8")));
   assert.deepEqual(manifest.workers.fermata, [
     { name: "SUBJECT_PEPPER", kind: "subject-pepper" },
     { name: "OWNER_EMAIL", kind: "owner-email" },
+    { name: "SIGN_IN_LINK_KEY", kind: "random32" },
   ]);
   const pepper = Buffer.alloc(32, 7).toString("base64url");
   const only = readManifest({ workers: { fermata: manifest.workers.fermata } });
   const r = planGenerated({ manifest: only, env: "staging", subjectPepper: pepper, ownerEmail: "owner@example.test" });
   assert.deepEqual(r.problems, []);
-  assert.deepEqual(r.put.fermata, { SUBJECT_PEPPER: pepper, OWNER_EMAIL: "owner@example.test" });
+  const { SIGN_IN_LINK_KEY: linkKey, ...rest } = r.put.fermata;
+  assert.deepEqual(rest, { SUBJECT_PEPPER: pepper, OWNER_EMAIL: "owner@example.test" });
+  assert.equal(Buffer.from(linkKey, "base64url").length, 32, "the link key is 32 random bytes");
+  assert.notEqual(linkKey, pepper);
   const missing = planGenerated({ manifest: only, env: "staging", subjectPepper: pepper });
   assert.match(missing.problems.join("\n"), /OWNER_EMAIL.*POLYPHONY_OWNER_EMAIL/);
   assert.doesNotMatch(missing.problems.join("\n"), new RegExp(pepper));
 });
 
 test("given the Workers a run deploys or prepares, the lifetimes are required exactly when one of them uses {{fermata-lifetimes}}", () => {
-  assert.equal(CONDITIONAL_VARS.POLYPHONY_FERMATA_LIFETIMES, "{{fermata-lifetimes}}");
+  assert.deepEqual(CONDITIONAL_VARS.POLYPHONY_FERMATA_LIFETIMES, ["{{fermata-lifetimes}}"]);
   assert.ok(placeholdersInRun(REPO, "staging").has("{{fermata-lifetimes}}"), "staging prepares Fermata");
   assert.ok(!placeholdersInRun(REPO, "production").has("{{fermata-lifetimes}}"), "production deploys no Fermata");
 });
@@ -229,4 +233,37 @@ test("given deploy.yml, the staging job passes POLYPHONY_FERMATA_LIFETIMES from 
   const job = (name, next) => yml.slice(yml.indexOf(`\n  ${name}:\n`), next ? yml.indexOf(`\n  ${next}:\n`) : undefined);
   assert.match(job("staging", "staging-live"), /\n {10}POLYPHONY_FERMATA_LIFETIMES: \$\{\{ vars\.POLYPHONY_FERMATA_LIFETIMES \}\}\n/);
   for (const [name, next] of [["staging-live", "production-plan"], ["production-plan", "production"], ["production", null]]) assert.doesNotMatch(job(name, next), /FERMATA_LIFETIMES/, name);
+});
+
+// FER-0003 PR 3b (D-268): the sign-in limits are deploy config, needed when
+// a Worker in the run holds FERMATA_SIGN_IN_LIMITS's placeholder or a Rate
+// Limiting binding the deploy fills from them.
+test("given the Workers a run deploys or prepares, the sign-in limits are required when Fermata's limits var or its Rate Limiting binding is among them", () => {
+  assert.deepEqual(CONDITIONAL_VARS.POLYPHONY_FERMATA_SIGN_IN_LIMITS, ["{{fermata-sign-in-limits}}", "{{fermata-sign-in-network-limit}}"]);
+  const staging = placeholdersInRun(REPO, "staging");
+  assert.ok(staging.has("{{fermata-sign-in-limits}}") && staging.has("{{fermata-sign-in-network-limit}}"), "staging prepares Fermata");
+  assert.ok(!placeholdersInRun(REPO, "production").has("{{fermata-sign-in-network-limit}}"), "production deploys no Fermata");
+  const base = Object.fromEntries(requiredNames("staging-live").map((n) => [n, "set"]));
+  // Either placeholder alone asks for the variable.
+  for (const p of ["{{fermata-sign-in-limits}}", "{{fermata-sign-in-network-limit}}"]) {
+    assert.ok(checkJob("staging-live", base, { placeholders: new Set([p]) }).some((x) => /POLYPHONY_FERMATA_SIGN_IN_LIMITS not set/.test(x)), p);
+  }
+});
+
+test("security: given a job whose run uses the sign-in limits, a bad shape refuses naming the variable only", () => {
+  const uses = new Set(["{{fermata-sign-in-network-limit}}"]);
+  const base = Object.fromEntries(requiredNames("staging-live").map((n) => [n, "set"]));
+  const bad = JSON.stringify({ per_email: { count: 4, window_seconds: 1200 }, per_network: { limit: 37, period: 30 } });
+  const p = checkJob("staging-live", { ...base, POLYPHONY_FERMATA_SIGN_IN_LIMITS: bad }, { placeholders: uses });
+  assert.ok(p.some((x) => /POLYPHONY_FERMATA_SIGN_IN_LIMITS/.test(x)), p.join("; "));
+  assert.ok(!p.join(" ").includes("1200"), "never echoes the value");
+  const good = JSON.stringify({ per_email: { count: 4, window_seconds: 1200 }, per_network: { limit: 37, period: 60 } });
+  assert.deepEqual(checkJob("staging-live", { ...base, POLYPHONY_FERMATA_SIGN_IN_LIMITS: good }, { placeholders: uses }), []);
+});
+
+test("given deploy.yml, the staging job passes POLYPHONY_FERMATA_SIGN_IN_LIMITS from the environment's variables, and the other jobs don't", () => {
+  const yml = readFileSync(join(REPO, ".github/workflows/deploy.yml"), "utf8");
+  const job = (name, next) => yml.slice(yml.indexOf(`\n  ${name}:\n`), next ? yml.indexOf(`\n  ${next}:\n`) : undefined);
+  assert.match(job("staging", "staging-live"), /\n {10}POLYPHONY_FERMATA_SIGN_IN_LIMITS: \$\{\{ vars\.POLYPHONY_FERMATA_SIGN_IN_LIMITS \}\}\n/);
+  for (const [name, next] of [["staging-live", "production-plan"], ["production-plan", "production"], ["production", null]]) assert.doesNotMatch(job(name, next), /SIGN_IN_LIMITS/, name);
 });
