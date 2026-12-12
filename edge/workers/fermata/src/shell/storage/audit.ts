@@ -2,7 +2,7 @@
 // appended with D1's own time; the migration's triggers refuse any update,
 // replacement, back-dating or early delete, whatever calls. A Grant's
 // granted entry and its last-used row are one batch: both or neither.
-import { type AuditEntry, type AuditEvent, type AuditPage, type AuditQuery, type StoredAuditEntry, auditPage, grantRowOf } from "../../domain/audit/audit.ts";
+import { type AuditEntry, type AuditEvent, type AuditPage, type AuditQuery, END_EVENTS, type StoredAuditEntry, auditPage, grantRowOf } from "../../domain/audit/audit.ts";
 import { type D1Database, type D1PreparedStatement, type Stored, failed, once, stored } from "./d1.ts";
 
 function insert(db: D1Database, e: AuditEntry): D1PreparedStatement {
@@ -11,21 +11,24 @@ function insert(db: D1Database, e: AuditEntry): D1PreparedStatement {
     .bind(e.event, e.subjectId, e.grantId, e.client?.id ?? null, e.client?.name ?? null, e.scopes);
 }
 
-/** Appends one entry. A second end entry for a Grant is refused by storage and answered "already recorded" (FER-0004). */
+/** Appends one entry. A second end entry for a Grant is refused by storage and answered "already recorded" (FER-0004, audit_log_one_end_v2). */
 export async function appendAudit(db: D1Database, entry: AuditEntry): Promise<Stored<null>> {
   try {
     await insert(db, entry).run();
     return stored(null);
   } catch (e) {
-    const end = entry.event === "revoked" || entry.event === "expired";
+    const end = (END_EVENTS as readonly string[]).includes(entry.event);
     return failed(end && /UNIQUE constraint failed/.test(String((e as Error)?.message)) ? "already_recorded" : "storage_failed");
   }
 }
 
-/** Whether a Grant has an end entry (revoked or expired): one indexed read (audit_log_one_end). FER-0004's TokenAuthority and refresh rule. */
+/** Whether a Grant has an end entry (revoked, revoked_by_owner or expired): one indexed read (audit_log_one_end_v2). FER-0004's TokenAuthority and refresh rule. */
 export function grantEnded(db: D1Database, grantId: string): Promise<Stored<boolean>> {
   return once(async () => {
-    const row = await db.prepare("SELECT 1 AS one FROM audit_log WHERE grant_id = ?1 AND event IN ('revoked', 'expired') LIMIT 1").bind(grantId).first<{ one: number }>();
+    const row = await db
+      .prepare("SELECT 1 AS one FROM audit_log WHERE grant_id = ?1 AND event IN ('revoked', 'revoked_by_owner', 'expired') LIMIT 1")
+      .bind(grantId)
+      .first<{ one: number }>();
     return stored(row !== null);
   });
 }

@@ -41,6 +41,20 @@ export function planDigest(plans, passphrase) {
   return createHmac("sha256", key).update(canonicalJson(body)).digest("hex");
 }
 
+// GitHub drops a job output that contains any secret's value, whole. A short
+// numeric secret (the budget alert limit) turns up inside a hex digest in
+// about one run in five, so the production job got no digest and refused
+// (FU-638). The job output, and the summary that shows it, carry the digest
+// with each hex digit moved to g..v: no digit and no hex letter, so no numeric
+// or hex secret (account and zone ids) can ever appear in it.
+const HEX = "0123456789abcdef";
+const OUTPUT_ALPHABET = "ghijklmnopqrstuv";
+
+export function jobOutputDigest(hex) {
+  if (typeof hex !== "string" || !/^[0-9a-f]{64}$/.test(hex)) throw new Error("not a plan digest");
+  return [...hex].map((c) => OUTPUT_ALPHABET[HEX.indexOf(c)]).join("");
+}
+
 /** Addresses and actions only, never a value. */
 export function summaryLines(root, plan) {
   const d = digestInput(plan);
