@@ -91,3 +91,10 @@ Nothing new is blocking.
 - **How it was checked.** Unit tests for the refusal, the renewal on `--leaked`, its idempotence and the bare-version guard; the infra leak scenario now asserts the refusal and the renewal; the offline staging plan scenario still passes. Full local gate.
 - **Not checked.** Whether a later provider accepts the field left out. 5.30.0 is pinned; OPS-0002's refresh can look.
 - **What slowed me down.** Nothing ran the real provider against the committed tfvars before #150, so the gap only showed in CI's staging plan.
+
+### Round 1 (fix, #156, FU-625): APPROVE (2026-12-12)
+
+- Reviewed 4b87ea7. A rotation now needs `--grace`, and the error points at `--renew`. `--leaked` renews the token: a new generation, with its secret deleted along with the old token, and it refuses the canary. Any edit refuses committed tfvars that have a secret version with no expiry beside it, which is the exact shape that failed run 48934042858.
+- The unit tests pass 32/32. Mutations caught: dropping the `--grace` requirement (1 fail), dropping the bare-version refusal (1), `--leaked` rotating instead of renewing (2), and `--leaked` on the canary (1). The infra leak scenario checks that the secret versions are untouched after `--leaked`.
+- Not needs-owner: no tfvars, workflow or deploy script changes, and `access-rotate.sh` only writes a diff for a PR.
+- Non-blocking: after `--leaked` on a token that had a grace rotation, its `access_secret_versions` and `access_previous_secret_expires_at` entries stay. The new token is then created with that version and a past expiry. The offline staging plan scenario (#150) will show whether the provider accepts that the first time it happens. If it doesn't, have `--leaked` clear both entries for that token.
