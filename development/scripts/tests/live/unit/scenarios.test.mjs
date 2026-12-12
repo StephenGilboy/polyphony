@@ -108,7 +108,7 @@ test("security: CI's Access pair goes only to the staging host, never to product
   assert.ok(w.seen.filter((q) => q.host !== "staging.example.test").every((q) => !Object.keys(q.headers).some((h) => h.startsWith("cf-access-client"))));
 });
 
-test("security: the suite holds no Polyphony token and has no source for one: every bearer it sends is a made-up value", async () => {
+test("security: on a run that sends no Sign-in mail, the suite holds no Polyphony token and has no source for one: every bearer it sends is a made-up value", async () => {
   const w = fakeWorld();
   await run("staging", "without-need:workers-dev", w);
   const bearers = new Set(w.seen.map((q) => q.headers.authorization).filter(Boolean));

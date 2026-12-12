@@ -232,18 +232,22 @@ const cookieOf = (res) => {
   return typeof v === "string" && /^__Host-fermata-sign-in=[A-Za-z0-9_-]{43};/.test(v) ? v.slice(0, v.indexOf(";")) : null;
 };
 
-const signInReplay = {
-  id: "fermata.sign-in-replay",
-  title: "Given a registered client and staging's capture address, when someone signs in through the form, the Sign-in mail and the consent screen, then the client gets a code that exchanges for an access token, and the used link can't be used again (FER-0003, FU-472)",
-  boundary: "B1",
-  environments: ["staging"],
-  needs: ["access"],
-  // The capture store must be up to read the mail. Budget: one Sign-in mail
-  // per run that may send one (ctx.signInMail: the nightly, or an agent's run
-  // that asks), against staging's 3 per address per hour; a deploy's run
-  // reports it as none deployed.
-  targets: (ctx) => (ctx.signInMail === true && ctx.components?.deployed?.includes("mail-capture") ? ["fermata", "mail-capture"] : []),
-  run: guarded(async (ctx) => {
+const signedIn = new WeakMap();
+/**
+ * One sign-in per run (one per ctx), shared by the replay and Cadence's
+ * end-to-end check (CAD-0003 PR 3), so a run sends one Sign-in mail: the
+ * form with staging's capture address and Turnstile's dummy token, the link
+ * from the capture store, consent, then the code exchanged with its PKCE
+ * verifier. Every link, the cookie, the verifier, the code and the tokens
+ * are registered as secrets first. Answers the access token, or a fixed-words
+ * failure.
+ */
+export function signInOnce(ctx) {
+  if (!signedIn.has(ctx)) signedIn.set(ctx, signInFlow(ctx).catch(() => fail("a request failed")));
+  return signedIn.get(ctx);
+}
+
+async function signInFlow(ctx) {
     const clientId = await clientFor(ctx);
     if (clientId === null) return fail("the live check's client could not register");
     const { verifier, challenge } = await pkcePair();
@@ -283,6 +287,25 @@ const signInReplay = {
     const doc = jsonOf(exchanged);
     for (const t of [doc?.access_token, doc?.refresh_token]) if (typeof t === "string") ctx.addSecret(t);
     if (exchanged.status !== 200 || typeof doc?.access_token !== "string") return fail(`the code exchange answered ${exchanged.status}`);
+    return { ok: true, accessToken: doc.access_token, link, cookie, origin };
+}
+
+const signInReplay = {
+  id: "fermata.sign-in-replay",
+  title: "Given a registered client and staging's capture address, when someone signs in through the form, the Sign-in mail and the consent screen, then the client gets a code that exchanges for an access token, and the used link can't be used again (FER-0003, FU-472)",
+  boundary: "B1",
+  environments: ["staging"],
+  needs: ["access"],
+  // The capture store must be up to read the mail. Budget: one Sign-in mail
+  // per run that may send one (ctx.signInMail: the nightly, or an agent's run
+  // that asks), against staging's 3 per address per hour; a deploy's run
+  // reports it as none deployed. Cadence's end-to-end check shares this
+  // run's sign-in (signInOnce), so the budget stays one mail a run.
+  targets: (ctx) => (ctx.signInMail === true && ctx.components?.deployed?.includes("mail-capture") ? ["fermata", "mail-capture"] : []),
+  run: guarded(async (ctx) => {
+    const signed = await signInOnce(ctx);
+    if (!signed.ok) return fail(signed.detail);
+    const { link, cookie, origin } = signed;
     const again = await ctx.http.request(link, { method: "POST", headers: { cookie, origin, "content-type": "application/x-www-form-urlencoded" }, body: "decision=approve", withAccess: true });
     if (again.status !== 410 || again.header("location") !== null) return fail(`approving the used link again answered ${again.status}`);
     return pass("signed in through the form, the mail and consent; the code exchanged for a token; the used link answered 410");
