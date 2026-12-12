@@ -382,6 +382,34 @@ export function fermataSignInLimitsProblem(raw: string | undefined): string | nu
   return r.ok ? null : r.reason;
 }
 
+/** Cadence's per-Grant limit as the deploy holds it (CAD-0004, D-327): the Rate Limiting binding's numbers. */
+export type CadenceGrantLimit = { readonly limit: number; readonly period: number };
+
+/**
+ * Reads the deploy's POLYPHONY_CADENCE_GRANT_LIMIT: a JSON object with
+ * exactly `limit` (a positive whole number) and `period` (10 or 60), which
+ * become GRANT_LIMIT's `simple`. The problem names the variable, never a value.
+ */
+export function readCadenceGrantLimit(raw: string | undefined): Result<CadenceGrantLimit> {
+  const bad = { ok: false as const, reason: "POLYPHONY_CADENCE_GRANT_LIMIT must be a JSON object with exactly limit (a positive whole number) and period (10 or 60)" };
+  if (raw === undefined || raw === "") return bad;
+  let v: unknown;
+  try {
+    v = JSON.parse(raw);
+  } catch {
+    return bad;
+  }
+  if (!exactKeys(v, ["limit", "period"]) || !isPositiveInt(v["limit"])) return bad;
+  if (!(RATE_LIMIT_PERIODS as readonly unknown[]).includes(v["period"])) return bad;
+  return { ok: true, value: Object.freeze({ limit: v["limit"], period: v["period"] as number }) };
+}
+
+/** What is wrong with the deploy's POLYPHONY_CADENCE_GRANT_LIMIT, or null. */
+export function cadenceGrantLimitProblem(raw: string | undefined): string | null {
+  const r = readCadenceGrantLimit(raw);
+  return r.ok ? null : r.reason;
+}
+
 /** The `aud` a token for this environment carries: its MCP resource URL. */
 export function audienceFor(env: string, hosts?: Hosts): Result<string> {
   return mcpResourceUrl(env, hosts);
