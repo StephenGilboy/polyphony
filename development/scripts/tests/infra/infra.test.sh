@@ -832,22 +832,27 @@ rotate_cmd() { (cd "$1" && shift && development/scripts/infra/access-rotate.sh "
 tfvar_in() { awk -v b="$2" -v k="$3" '$1 == b { on = 1; next } on && $1 == "}" { on = 0 } on && $1 == k { print $3 }' "$1/infra/roots/staging/terraform.tfvars"; }
 
 security_given_a_leaked_secret_then_rotation_allows_no_grace() {
-    local ws="$SCRATCH/rot-leak" out was
+    local ws="$SCRATCH/rot-leak" out gen versions
     given "the committed staging tfvars"
     rotate_tree "$ws"
-    was="$(tfvar_in "$ws" access_secret_versions ci)"
-    was="${was:-1}" # absent: the account's first secret, version 1
-    [[ "$was" =~ ^[0-9]+$ ]] || fail "the committed ci secret version isn't a number"
+    gen="$(tfvar_in "$ws" access_generations ci)"
+    [[ "$gen" =~ ^[0-9]+$ ]] || fail "the committed ci generation isn't a number"
+    versions="$(sed -n '/^access_secret_versions = /,/^}\{0,1\}$/p' "$ws/infra/roots/staging/terraform.tfvars")"
     when "access-rotate.sh ci --leaked --grace runs"
     if out="$(rotate_cmd "$ws" ci --leaked --grace 2027-01-08T00:00:00Z)"; then show "$out"; fail "a grace period was allowed for a leak"; fi
     then_ "it refuses and changes nothing"
     grep -q "no grace" <<<"$out" || { show "$out"; fail "refused for another reason"; }
     (cd "$ws" && git diff --quiet) || fail "the tfvars changed"
+    when "access-rotate.sh ci without --grace runs"
+    if out="$(rotate_cmd "$ws" ci)"; then show "$out"; fail "a rotation with no grace was written (the provider can't plan it, FU-625)"; fi
+    then_ "it refuses, points at --renew, and changes nothing"
+    grep -q -- "--renew" <<<"$out" || { show "$out"; fail "refused for another reason"; }
+    (cd "$ws" && git diff --quiet) || fail "the tfvars changed"
     when "access-rotate.sh ci --leaked runs"
     out="$(rotate_cmd "$ws" ci --leaked)" || { show "$out"; fail "it failed"; }
-    then_ "the secret version moves and no grace is set"
-    [[ "$(tfvar_in "$ws" access_secret_versions ci)" == "$((was + 1))" ]] || { show "$(cat "$ws/infra/roots/staging/terraform.tfvars")"; fail "no bump"; }
-    grep -q 'access_previous_secret_expires_at = {}' "$ws/infra/roots/staging/terraform.tfvars" || fail "a grace was set"
+    then_ "the token is renewed (its generation moves, so the leaked secret is deleted with the old token) and the secret versions are untouched"
+    [[ "$(tfvar_in "$ws" access_generations ci)" == "$((gen + 1))" ]] || { show "$(cat "$ws/infra/roots/staging/terraform.tfvars")"; fail "no renewal"; }
+    [[ "$(sed -n '/^access_secret_versions = /,/^}\{0,1\}$/p' "$ws/infra/roots/staging/terraform.tfvars")" == "$versions" ]] || fail "the secret versions changed"
 }
 
 security_given_a_token_renewal_plan_when_apply_runs_then_only_the_bumped_token_is_replaced() {
