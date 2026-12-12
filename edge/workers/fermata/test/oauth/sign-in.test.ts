@@ -1,15 +1,14 @@
 // FER-0003 PR 3 (acceptance 1; security 1, 3, 4, 6, 9 and 10 for the form;
 // D-267, D-268): the email sign-in's form at /oauth/authorize in the Workers
 // runtime, against real local D1 and KV, with a fake siteverify and a fake
-// Rate Limiting binding. PR 4 adds the mail; here a link that passes every
-// check is stored and nothing is sent.
+// Rate Limiting binding. The mail itself (PR 4) is test/oauth/mail.test.ts.
 import { TEST_REDIRECT_URI, pkce } from "@polyphony/testkit/fermata/client";
 import { describe, expect, it } from "vitest";
 import { CSP, TURNSTILE_CSP } from "../../src/domain/pages/headers.ts";
 import { BROWSER_COOKIE } from "../../src/domain/sign_in/links.ts";
 import { type EmailSignInDeps, emailSignIn } from "../../src/shell/oauth/sign_in/email.ts";
 import { SITEVERIFY_URL, siteverifyWith } from "../../src/shell/oauth/sign_in/siteverify.ts";
-import { PRODUCTION_SECRET, SIGN_IN_LIMIT, TEST_SECRET, TEST_SITEKEY, TEST_TURNSTILE_TOKEN } from "../fixtures/config.ts";
+import { PRODUCTION_SECRET, SIGN_IN_LIMIT, TEST_SECRET, identityOf, TEST_SITEKEY, TEST_TURNSTILE_TOKEN } from "../fixtures/config.ts";
 import { captured } from "../helpers.ts";
 import { db } from "../storage/fixtures.ts";
 import { freshStorePerTest } from "../storage/fixtures.ts";
@@ -99,7 +98,8 @@ describe("given a Turnstile pass and an email (acceptance 2, up to the mail)", (
     const s = await setup();
     const first = (await send(s)).headers.get("set-cookie")?.split(";")[0] ?? "";
     const second = await send(s, VISITOR_EMAIL, { cookie: first });
-    expect(second.headers.get("set-cookie")?.split(";")[0]).toBe(first);
+    // The same value, renewed with a fresh Max-Age (the whole lifetime again).
+    expect(second.headers.get("set-cookie")).toBe(`${first}; Max-Age=420; Secure; HttpOnly; SameSite=Lax; Path=/`);
   });
 });
 
@@ -143,7 +143,9 @@ describe("security: given many requests (security 4, D-268)", () => {
   it("then past the grouped-IP limit, across many emails, nothing more is stored and the answer is the same; the IP is never the key", async () => {
     const s = await setup({ ipMax: 2 });
     const statuses = [];
-    for (const [i, ip] of ["192.0.2.1", "192.0.2.77", "192.0.2.200", "192.0.2.9"].entries()) statuses.push((await send(s, `person${i}@example.test`, { "cf-connecting-ip": ip })).status);
+    // The two addresses on staging's allowlist (PR 4), one link each per request, so only the IP limit decides.
+    const owner = identityOf("staging").ownerEmail;
+    for (const [email, ip] of [[VISITOR_EMAIL, "192.0.2.1"], [owner, "192.0.2.77"], [VISITOR_EMAIL, "192.0.2.200"], [owner, "192.0.2.9"]] as const) statuses.push((await send(s, email, { "cf-connecting-ip": ip })).status);
     expect(statuses).toEqual([200, 200, 200, 200]);
     expect(await rows("sign_in_links")).toHaveLength(2);
     expect([...s.limiter.seen.keys()]).toHaveLength(1);
@@ -165,7 +167,7 @@ describe("security: given every outcome after Turnstile passes (security 3, 4)",
     const { result, lines } = await captured(async () => {
       const made = await ask(VISITOR_EMAIL);
       broken = true;
-      const failed = await ask("other@example.test");
+      const failed = await ask(identityOf("staging").ownerEmail);
       broken = false;
       await ask(VISITOR_EMAIL);
       const emailLimited = await ask(VISITOR_EMAIL);

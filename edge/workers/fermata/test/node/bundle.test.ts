@@ -32,9 +32,10 @@ describe("security: given a production build, when it is inspected", () => {
     }
   });
 
-  it("then its sign-in seam is the module that refuses every authorization, and the TokenAuthority entrypoint is exported", () => {
+  it("then its sign-in seam is the email sign-in (FER-0003 PR 4), and the TokenAuthority entrypoint is exported", () => {
     const inputs = Object.keys(bundle.meta.inputs).map((p) => resolve(worker, p));
-    expect(inputs).toContain(join(worker, "src", "shell", "oauth", "sign_in", "index.ts"));
+    expect(inputs).toContain(join(worker, "src", "shell", "oauth", "sign_in", "email.ts"));
+    expect(inputs).toContain(join(worker, "src", "domain", "sign_in", "mail.ts"));
     expect(inputs.some((p) => p.includes(`${sep}testkit${sep}`))).toBe(false);
     // esbuild writes a class as `var TokenAuthority = class extends WorkerEntrypoint2`.
     expect(bundle.text).toMatch(/(class TokenAuthority|TokenAuthority = class) extends WorkerEntrypoint/);

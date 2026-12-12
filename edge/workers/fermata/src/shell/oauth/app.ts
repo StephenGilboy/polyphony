@@ -23,9 +23,9 @@ export function fermataApp(signIn: SignIn) {
       if (route === "not_found") return jsonError("not_found", 404);
       const server = await serverFor(env);
       if (server === null) return jsonError("unavailable", 503);
-      if (route === "authorize") return authorize(request, s.fermata, server.getOAuthApi(env), env["DB"] as D1Database, signIn, env);
+      if (route === "authorize") return authorize(request, s.fermata, server.getOAuthApi(env), env["DB"] as D1Database, signIn, env, (p) => ctx.waitUntil(p));
       if (route === "token") return token(request, env, ctx, s.fermata);
-      if (route === "link") return link(request, env, s.fermata, server.getOAuthApi(env), env["DB"] as D1Database);
+      if (route === "link") return link(request, env, s.fermata, server.getOAuthApi(env), env["DB"] as D1Database, (p) => ctx.waitUntil(p));
       return server.fetch(request, env, ctx);
     },
   };

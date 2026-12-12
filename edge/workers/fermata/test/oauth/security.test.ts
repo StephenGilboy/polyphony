@@ -383,13 +383,14 @@ describe("security: open redirect", () => {
 });
 
 describe("security: the production seam", () => {
-  it("given the production sign-in seam, when an authorization reaches it, then it is refused with a fixed answer, never a code or a redirect", async () => {
-    const { signIn } = await import("../../src/shell/oauth/sign_in/index.ts");
-    const f = fermataFor({ signIn });
+  it("given the production sign-in seam, when an authorization reaches it, then it answers the sign-in form, never a code or a redirect", async () => {
+    const { emailSignIn } = await import("../../src/shell/oauth/sign_in/email.ts");
+    const f = fermataFor({ signIn: emailSignIn() });
     const clientId = await registered(f);
     const { challenge } = await pkce();
     const r = await f.client.authorize({ clientId, redirectUri: TEST_REDIRECT_URI, challenge });
-    expect(r.status).toBe(503);
+    expect(r.status).toBe(200);
+    expect(await r.text()).toContain('name="email"');
     expect(r.headers.get("location")).toBeNull();
     expect(await rows("subjects")).toEqual([]);
     expect((await f.kv.list({ prefix: "grant:" })).keys).toEqual([]);
