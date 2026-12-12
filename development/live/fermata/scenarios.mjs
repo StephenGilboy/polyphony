@@ -227,8 +227,8 @@ const signInForm = {
 };
 
 const GRANTS_PATH = "/oauth/grants";
-/** A well-formed Grants session id the server never issued (43 base64url characters). */
-const FORGED_GRANTS_COOKIE = `__Host-fermata-grants=${"F".repeat(43)}`;
+/** A well-formed Grants session id the server never issued: 43 base64url characters whose last one encodes 32 whole bytes, so it reaches the session lookup. */
+const FORGED_GRANTS_COOKIE = `__Host-fermata-grants=${"F".repeat(42)}A`;
 
 const grantsPage = {
   id: "fermata.grants-page",

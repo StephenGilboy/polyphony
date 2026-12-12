@@ -18,8 +18,9 @@ import { fermataLog } from "../../src/shell/oauth/log.ts";
 import { type EmailSignInDeps, emailSignIn } from "../../src/shell/oauth/sign_in/email.ts";
 import { insertGrantsSession, insertSignInLinkRequest } from "../../src/shell/storage/index.ts";
 import { LIFETIMES, TEST_TURNSTILE_TOKEN } from "../fixtures/config.ts";
+import { captured } from "../helpers.ts";
 import { freshStorePerTest } from "../storage/fixtures.ts";
-import { VISITOR_EMAIL, db, fermataFor, registered, rows } from "./harness.ts";
+import { type KvLike, VISITOR_EMAIL, db, fermataFor, registered, rows } from "./harness.ts";
 
 freshStorePerTest();
 
@@ -424,6 +425,36 @@ describe("given the end entry can't be written (D-255: the entry comes first)", 
     expect(await libraryHas(f, s.subjectId, s.grantId)).toBe(true);
     expect((await f.authority().validateToken(s.tokens.access_token)).ok).toBe(true);
     expect(await (await get(f, "/oauth/grants?result=failed", s.cookie)).text()).toContain("revoke that. Try again.");
+  });
+});
+
+describe("given the end entry is written but the library can't drop the Grant", () => {
+  it("then the answer is still revoked, the line is logged, and the TokenAuthority refuses its token while the library holds it", async () => {
+    const { f } = setup();
+    const s = await signedInWithGrant(f);
+    const kv = f.env["OAUTH_KV"] as KvLike;
+    const failingDelete: KvLike = { get: (k, o) => kv.get(k, o), put: (k, v, o) => kv.put(k, v, o), list: (o) => kv.list(o), delete: async () => Promise.reject(new Error("KV unavailable")) };
+    const broken = fermataFor({ grants: grantsPage({ verify: async () => true, now: realNow, random }), over: { OAUTH_KV: failingDelete } });
+    const { result: r, lines } = await captured(() => revoke(broken, `grant=${s.grantId}&confirm=yes`, { cookie: s.cookie }));
+    expect(r.status).toBe(303);
+    expect(r.headers.get("location")).toBe(`/oauth/grants?revoked=${s.grantId}`);
+    expect(await ends(s.grantId)).toEqual(["revoked"]);
+    expect(lines.join("\n")).toContain("grants_revoke_library_failed");
+    expect(await libraryHas(f, s.subjectId, s.grantId)).toBe(true);
+    expect(await f.authority().validateToken(s.tokens.access_token)).toEqual({ ok: false });
+  });
+});
+
+describe("security: given a session past its life, when it posts a revoke", () => {
+  it("then it goes back to the form and nothing is revoked", async () => {
+    const { f } = setup();
+    const s = await signedInWithGrant(f);
+    const stale = await sessionAt(f, s.subjectId, realNow() - LIFETIMES.sign_in_link);
+    const r = await revoke(f, `grant=${s.grantId}&confirm=yes`, { cookie: stale });
+    expect(r.status).toBe(303);
+    expect(r.headers.get("location")).toBe("/oauth/grants");
+    expect(await ends(s.grantId)).toEqual([]);
+    expect((await f.authority().validateToken(s.tokens.access_token)).ok).toBe(true);
   });
 });
 
