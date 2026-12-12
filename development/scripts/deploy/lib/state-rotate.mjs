@@ -28,6 +28,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { rootEnv } from "./config.mjs";
 import { tofuHostVars } from "../../infra/lib/deploy-config.mjs";
+import { changedAttributes } from "../../infra/lib/plan-summary.mjs";
 
 /** The four forms: the provider name the state is under, and which passphrase. */
 export const FORMS = Object.freeze({
@@ -229,7 +230,8 @@ export function planChanges(plan) {
       if (c?.mode !== "managed") continue;
       const actions = c?.change?.actions ?? [];
       if (actions.length === 0 || (actions.length === 1 && actions[0] === "no-op")) continue;
-      out.push(`${kind}${actions.join("+")} ${c.address}`);
+      const attributes = actions.includes("update") ? changedAttributes(c.change) : [];
+      out.push(`${kind}${actions.join("+")} ${c.address}${attributes.length ? ` (changes: ${attributes.join(", ")})` : ""}`);
     }
   }
   return out;

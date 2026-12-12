@@ -2,7 +2,7 @@
 // and the apply check refuses deletes and replaces unless named.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { summarizePlan, refusedDestroys, formatSummary } from "../../../infra/lib/plan-summary.mjs";
+import { summarizePlan, refusedDestroys, formatSummary, changedAttributes } from "../../../infra/lib/plan-summary.mjs";
 
 const SENTINEL = "sentinel-value-7f3a";
 const rc = (address, actions, mode = "managed") => ({ address, mode, change: { actions, before: { secret: SENTINEL }, after: { secret: SENTINEL } } });
@@ -134,4 +134,42 @@ test("security: given a token replace with no generation change, or another toke
 test("security: given a generation bump, a bare token delete and an application replace are still refused", () => {
   const s = summarizePlan({ resource_changes: [rc(GEN("ci"), ["update"]), rc(TOKEN("ci"), ["delete"]), rc("module.access.cloudflare_zero_trust_access_application.this", ["delete", "create"])] });
   assert.deepEqual(refusedDestroys(s).map((x) => x.address).sort(), [TOKEN("ci"), "module.access.cloudflare_zero_trust_access_application.this"].sort());
+});
+
+test("given an in-place update, the summary names the top-level attributes that change, and never a value", () => {
+  const change = {
+    address: 'module.storage.cloudflare_d1_database.this["fermata"]',
+    mode: "managed",
+    change: {
+      actions: ["update"],
+      before: { name: "db", read_replication: null, file_size: 1, secret: SENTINEL, tags: { [SENTINEL]: "x" } },
+      after: { name: "db", read_replication: null, secret: SENTINEL, tags: { [SENTINEL]: "y" } },
+      after_unknown: { read_replication: true, file_size: true, nested: { inner: false } },
+    },
+  };
+  assert.deepEqual(changedAttributes(change.change), ["file_size (known after apply)", "read_replication (known after apply)", "tags"]);
+  const s = summarizePlan({ resource_changes: [change], resource_drift: [{ ...change, change: { actions: ["update"], before: { a: 1 }, after: { a: 2 } } }] });
+  const text = formatSummary(s).join("\n");
+  assert.match(text, /^  update: module\.storage\.cloudflare_d1_database\.this\["fermata"\] \(changes: file_size \(known after apply\), read_replication \(known after apply\), tags\)$/m);
+  assert.match(text, /^  drifted: module\.storage\.cloudflare_d1_database\.this\["fermata"\] \(update; changes: a\)$/m);
+  assert.ok(!text.includes(SENTINEL), "neither a value nor a key inside an attribute is printed");
+});
+
+test("given an attribute only partly known after apply (a nested unknown), it is named as known after apply, and a nested false is not", () => {
+  const change = {
+    actions: ["update"],
+    before: { read_replication: { mode: "disabled" }, settings: { a: 1 }, name: "db" },
+    after: { read_replication: {}, settings: { a: 1 }, name: "db" },
+    after_unknown: { read_replication: { mode: true }, settings: { a: false } },
+  };
+  assert.deepEqual(changedAttributes(change), ["read_replication (known after apply)"]);
+  const s = summarizePlan({ resource_changes: [{ address: "a.d", mode: "managed", change }] });
+  assert.deepEqual(formatSummary(s), ["  update: a.d (changes: read_replication (known after apply))"]);
+});
+
+test("given a create, a replace or a change with nothing to compare, no attribute list is added", () => {
+  assert.deepEqual(changedAttributes({ actions: ["create"], before: null, after: { a: 1 } }), []);
+  assert.deepEqual(changedAttributes({ actions: ["update"] }), []);
+  const s = summarizePlan({ resource_changes: [{ address: "a.c", mode: "managed", change: { actions: ["create"], before: null, after: { a: 1 } } }] });
+  assert.deepEqual(formatSummary(s), ["  create: a.c"]);
 });

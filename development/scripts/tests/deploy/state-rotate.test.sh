@@ -286,7 +286,7 @@ given_an_unclean_plan_under_the_old_passphrase_when_forward_runs_then_it_refuses
     out="$(rotate)" && fail "it passed"
     then_ "it refuses with nothing changed"
     [[ "$(last "$out")" == "state-rotate: refused, nothing changed: staging's plan isn't clean"* ]] || { show "$out"; fail "the outcome"; }
-    grep -qx "state-rotate:   plan: update terraform_data.held" <<<"$out" || { show "$out"; fail "the plan's change isn't named"; }
+    grep -qx "state-rotate:   plan: update terraform_data.held (changes: input, output (known after apply))" <<<"$out" || { show "$out"; fail "the plan's change isn't named"; }
     at A
     no_secret "$out"
 }
@@ -344,7 +344,7 @@ given_state_under_the_new_passphrase_and_an_unclean_plan_when_back_runs_then_it_
     out="$(rotate)" || { show "$out"; fail "back failed"; }
     then_ "it rewrites to P1 and says the plan shows changes"
     [[ "$(last "$out")" == "state-rotate: rewritten; the plan shows changes, the next deploy applies them" ]] || { show "$out"; fail "the outcome"; }
-    grep -qx "state-rotate:   plan: update terraform_data.held" <<<"$out" || { show "$out"; fail "the plan's change isn't named"; }
+    grep -qx "state-rotate:   plan: update terraform_data.held (changes: input, output (known after apply))" <<<"$out" || { show "$out"; fail "the plan's change isn't named"; }
     at A
     no_secret "$out"
 }
