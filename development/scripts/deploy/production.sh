@@ -13,7 +13,7 @@ deploy_init production
 node "$DEPLOY_LIB/cli.mjs" may-promote
 deploy_root production shared node "$DEPLOY_LIB/cli.mjs" notifications-readable
 if [[ ! "${EXPECTED_DIGEST:-}" =~ ^[g-v]{64}$ ]]; then
-    echo "production: refused: no digest from the production-plan job (GitHub drops an output it finds a secret in, and logs \"Skip output 'digest' since it may contain secret\" if it masked one; FU-630). Nothing applied." >&2
+    echo "production: refused: no digest from the production-plan job (GitHub drops an output it finds a secret in, and logs \"Skip output 'digest' since it may contain secret\" if it masked one; FU-638). Nothing applied." >&2
     exit 1
 fi
 

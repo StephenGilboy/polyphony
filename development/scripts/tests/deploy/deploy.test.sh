@@ -408,7 +408,7 @@ security_given_the_production_plan_job_then_it_plans_read_only_without_a_lock_an
     [[ "$(grep -c '^plan .*-lock=false' "$STUB_LOG")" == 2 ]] || { show "$(cat "$STUB_LOG")"; fail "not two lock-free plans"; }
     if grep -vq -- '-lock=false' < <(grep '^plan ' "$STUB_LOG"); then fail "a plan took the lock"; fi
     grep -q 'update module.x.cloudflare_dns_record.this\["production"\]' "$GITHUB_STEP_SUMMARY" || { show "$(cat "$GITHUB_STEP_SUMMARY")"; fail "summary missing the change"; }
-    grep -Eq '^digest=[g-v]{64}$' "$GITHUB_OUTPUT" || { show "$(cat "$GITHUB_OUTPUT")"; fail "no digest output, or one a numeric or hex secret could mask (FU-630)"; }
+    grep -Eq '^digest=[g-v]{64}$' "$GITHUB_OUTPUT" || { show "$(cat "$GITHUB_OUTPUT")"; fail "no digest output, or one a numeric or hex secret could mask (FU-638)"; }
     grep -Fq "Digest: \`$(sed -n 's/^digest=//p' "$GITHUB_OUTPUT")\`" "$GITHUB_STEP_SUMMARY" || { show "$(cat "$GITHUB_STEP_SUMMARY")"; fail "the summary doesn't show the digest the job passes on"; }
     no_sentinel "$out"
     no_sentinel_in_files
@@ -465,7 +465,7 @@ security_given_a_plan_that_changed_after_approval_then_production_refuses_and_ap
 security_given_no_digest_or_one_in_another_form_then_production_refuses_before_tofu() {
     local out expected
     for expected in "" "$(printf '0%.0s' {1..64})"; do
-        given "the production job with EXPECTED_DIGEST '${expected:0:8}' (none, as when GitHub drops a masked output, or the old hex form, FU-630)"
+        given "the production job with EXPECTED_DIGEST '${expected:0:8}' (none, as when GitHub drops a masked output, or the old hex form, FU-638)"
         job_env production
         api "$(gh_routes)"
         export EXPECTED_DIGEST="$expected"

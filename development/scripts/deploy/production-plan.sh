@@ -3,7 +3,7 @@
 # and production with read-only credentials and no lock, writes the summary
 # (addresses and actions, never values) to the run's summary, and the digest
 # to the job's outputs, for Stephen to approve. The digest is in its job-output
-# form (g..v, FU-630), which no numeric or hex secret can mask. Also fails
+# form (g..v, FU-638), which no numeric or hex secret can mask. Also fails
 # unless drift.yml is enabled (D-172). GitHub Actions only.
 set -euo pipefail
 # shellcheck source=development/scripts/deploy/lib/common.sh

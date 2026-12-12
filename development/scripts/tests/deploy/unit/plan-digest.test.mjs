@@ -55,7 +55,7 @@ test("given objects, canonical JSON sorts keys at every depth", () => {
   assert.equal(canonicalJson({ b: [{ d: 1, c: 2 }], a: null }), '{"a":null,"b":[{"c":2,"d":1}]}');
 });
 
-// FU-630: GitHub drops a job output that contains any secret's value, and a
+// FU-638: GitHub drops a job output that contains any secret's value, and a
 // short numeric secret (the budget alert limit) turns up inside a hex digest
 // in about one run in five, so the production job got no digest and refused.
 test("security: given a digest, its job-output form has no digit and no hex letter, so no numeric or hex secret can appear in it", () => {
