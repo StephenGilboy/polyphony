@@ -166,3 +166,9 @@ Non-blocking:
   The stub `tofu` gains `STUB_APPLY_RC` and `STUB_APPLY_ERR`.
 - **No step for Stephen.** The next approved production run imports the three state buckets. After that, the import blocks are inert.
 - **Surprise.** OpenTofu's `tofu test` with a mock provider can't exercise an import: it panics with "Importing is not supported in testing context". So the scenario plans with the real provider offline instead.
+
+## Fix after merge (2026-12-11): the D1 update that never settled
+- **What broke.** Every staging plan since `fermata`'s database was created showed `update: module.storage.cloudflare_d1_database.this["fermata"]`, and applying it never cleared it. OPS-0009's rotation job needs a clean plan, so it refused (run 48900899631, nothing changed).
+- **Cause.** Cloudflare reports `read_replication: { mode: "disabled" }` for the database. The configuration left the attribute out, and provider 5.30.0 then plans an update each time.
+- **What changed.** The storage module sets `read_replication = { mode = "disabled" }`, the mode the database already has. Replication does not change.
+- **How it was checked.** The pinned provider ran against a local mock API: with the attribute out, apply then plan always shows one update; with it set, the plan is clean. The module's test pins the attribute, because `tofu test` with a mock provider can't show the repeated update. The live proof is the first staging plan after the one that applies this.

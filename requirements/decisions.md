@@ -1289,3 +1289,27 @@ Tonic's Profile versions, current pointer and pointer history live in one KV nam
 - Staging's page settings: `SITE_NAME` is a fixed staging name in Fermata's `env.staging`, `PRIVACY_HREF` is `/privacy` on staging's host (the deploy fills `{{privacy-href}}`, staging only), and `HSTS` is unset, so on (D-262). Production's come with Overture's site config (FU-480).
 *Why:* the Owner wants Echo working end to end on staging before any production deploy, and Overture's site config (FU-480) isn't built yet. Staging sits behind Access, so only the Owner and CI see the unstyled pages.
 *Alternatives:* deploy Overture to staging first (FU-480's site config and OVT-0007 come before any sign-in can be tried); inline a copy of the styles in Fermata (against D-261 and the CSP).
+
+## 2026-12-12 Review evidence (PLAT-0014)
+
+### D-320 Review evidence is made by the base commit's tools in CI, never by the pull request's author [PROPOSED 2026-12-12; written by PLAT-0014; applies D-270]
+The review map's script, its package and its risk rules run from the base commit's copies (`git show`), as `affected.py` does; head content is read only through `git diff`. With no base copy the job reports that and passes; it never runs the pull request's copy. A pull request that changes any workflow is told, in the merge lane's `needs-owner` comment (built from `main`), that its review map is not evidence for it, because GitHub runs a `pull_request` workflow from the pull request's own copy.
+*Why:* the Owner can't follow every agent-written diff, and the agent's own account is the thing being judged. Evidence the author can't edit is worth reading; narration isn't.
+*Alternatives:* agents post the map from their sessions (the author makes its own evidence, and under D-172's fallback agent and Owner look the same); `pull_request_target` or `workflow_run` (default-branch workflow, but a write token on runs a pull request triggers; see D-321).
+
+### D-321 The review map is a read-only check's summary and diff annotations; it informs and never approves [PROPOSED 2026-12-12; written by PLAT-0014; applies D-313; keeps D-126 unchanged]
+The `review-map` workflow runs on `pull_request` with `contents: read`, no secret and `persist-credentials: false`. Its output is the job summary and `::notice`/`::warning` annotations on the diff. No job writes to the pull request. Nothing in the map is the Owner's approval.
+*Why:* a PR comment needs a write token on a job a pull request triggers, which D-126 refuses. The summary and annotations need none and behave the same for forks and Dependabot.
+*Alternatives:* a comment edited in place (FU-623; the Owner chose the summary and annotations on 2026-12-12, and a comment would amend D-126 narrowly).
+
+### D-322 A new skip, ignore or only marker in a test file fails `review-map` [PROPOSED 2026-12-12; written by PLAT-0014; makes AGENTS.md's "never skip a test" mechanical]
+Markers are matched only in test files and through test APIs (`#[ignore]`, `#[cfg(any())]` on a test, `it.skip(`, `test.skip(`, `describe.skip(`, `.only(`, `.todo(`, `xit(`, `xdescribe(`, a skipped shell suite). Every other weakened-test finding (a deleted test, net assertions lost, a new lint allow) is listed, not failed. `review-map` is not a GitHub-required check, but the merge lane waits for every check (`merge_rules.check_ci`), so it gates lane merges.
+*Why:* the rule already exists and costs nothing to check; line heuristics for the rest misfire too often to gate on.
+
+### D-323 Head code runs only in `review-proof`, and its result is evidence, not a gate [PROPOSED 2026-12-12; written by PLAT-0014]
+`review-proof` runs the pull request's changed test files on the base code and on the head, read-only, without network after the fetch, with a cleaned environment, and reports each as proved, proved weakly (didn't build before), passed before, fails now or not proved (with why). It always exits 0, has its own time budget, and its summary says the pull request could forge it. The merge lane ignores a `review-proof` run from `github-actions` by name. No result crosses a job boundary.
+*Why:* "fails without the change" (review checklist item 1) is the cheap test of a test's strength, but head code can write its own job's files, so it can't be trusted as a gate; `check` stays the gate.
+
+### D-324 Every review ends with a Not checked list, and the squash message carries it [PROPOSED 2026-12-12; written by PLAT-0014; amends AGENTS.md's Reviewer and Plan reviewer output and D-43's message sections]
+Under the verdict line, `#### Not checked` lists what the reviewer could not verify (a step that couldn't run, live-only behaviour, an outside shape taken on trust, a path no test reaches), or says `nothing`. `build-merge-message.py` refuses a code review dated on or after `NOT_CHECKED_FROM` without one, and the message gets a `Not checked:` line under Reviews.
+*Why:* agent reviewers sound equally sure about what they checked and what they didn't; the Owner needs to see the gaps.
