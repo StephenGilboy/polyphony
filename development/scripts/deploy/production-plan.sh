@@ -32,5 +32,11 @@ digest="$(deploy_root production-plan production node "$DEPLOY_LIB/cli.mjs" dige
     echo '```'
     echo
     echo "Digest: \`$digest\`. Production applies only a plan with this digest (D-171)."
+    echo
+    echo "If production refuses this digest, compare these lines with the ones in its log (FU-665):"
+    echo
+    echo '```'
+    deploy_root production-plan production node "$DEPLOY_LIB/cli.mjs" digest-parts "$w/production.json" "$w/shared.json"
+    echo '```'
 } | tee -a "$GITHUB_STEP_SUMMARY"
 echo "digest=$digest" >>"$GITHUB_OUTPUT"

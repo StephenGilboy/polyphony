@@ -413,6 +413,7 @@ security_given_the_production_plan_job_then_it_plans_read_only_without_a_lock_an
     grep -q 'update module.x.cloudflare_dns_record.this\["production"\]' "$GITHUB_STEP_SUMMARY" || { show "$(cat "$GITHUB_STEP_SUMMARY")"; fail "summary missing the change"; }
     grep -Eq '^digest=[g-v]{64}$' "$GITHUB_OUTPUT" || { show "$(cat "$GITHUB_OUTPUT")"; fail "no digest output, or one a numeric or hex secret could mask (FU-638)"; }
     grep -Fq "Digest: \`$(sed -n 's/^digest=//p' "$GITHUB_OUTPUT")\`" "$GITHUB_STEP_SUMMARY" || { show "$(cat "$GITHUB_STEP_SUMMARY")"; fail "the summary doesn't show the digest the job passes on"; }
+    grep -Eq '^key check: [g-v]{12}$' "$GITHUB_STEP_SUMMARY" || { show "$(cat "$GITHUB_STEP_SUMMARY")"; fail "the summary has no key check (FU-665)"; }
     no_sentinel "$out"
     no_sentinel_in_files
 }
@@ -459,8 +460,10 @@ security_given_a_plan_that_changed_after_approval_then_production_refuses_and_ap
     export EXPECTED_DIGEST="$digest"
     when "production.sh runs"
     if out="$(run "$DEPLOY/production.sh")"; then show "$out"; fail "it applied"; fi
-    then_ "it refuses, asks for a re-run, and nothing is applied"
+    then_ "it refuses, asks for a re-run, prints the keyed digest parts to compare with the plan job's (FU-665), and nothing is applied"
     grep -q 'plan changed since it was shown' <<<"$out" || { show "$out"; fail "wrong refusal"; }
+    grep -Eq '^  key check: [g-v]{12}$' <<<"$out" || { show "$out"; fail "no key check to compare with the plan job's (FU-665)"; }
+    grep -Eq '^  production: [^ ]+ [g-v]{12}$' <<<"$out" || { show "$out"; fail "no digest parts to compare with the plan job's (FU-665)"; }
     if grep -q '^apply ' "$STUB_LOG"; then fail "something was applied"; fi
     no_sentinel "$out"
 }
