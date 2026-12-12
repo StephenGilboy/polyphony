@@ -8,15 +8,15 @@
 #[cfg(test)]
 mod entry_points {
     use counterpoint::{
-        CONTRACT_VERSION, KeyId, LAST_USED_INTERVAL_SECS, MAX_ACCESS_ASSERTION_BYTES, MAX_ACCESS_KEYS_BYTES,
-        MAX_EMAIL_BYTES, MAX_MANIFEST_BYTES, MAX_SCOPE_REQUEST_BYTES, MAX_SIGNED_CLAIMS_BYTES,
-        MAX_UI_RESOURCE_BYTES, ScopeClaims, SigningKey, sign,
+        CONTRACT_VERSION, KeyId, LAST_USED_INTERVAL_SECS, MAX_ACCESS_ASSERTION_BYTES,
+        MAX_ACCESS_KEYS_BYTES, MAX_EMAIL_BYTES, MAX_MANIFEST_BYTES, MAX_SCOPE_REQUEST_BYTES,
+        MAX_SIGNED_CLAIMS_BYTES, MAX_UI_RESOURCE_BYTES, ScopeClaims, SigningKey, sign,
     };
     use counterpoint_wasm::{
         Bound, Keys, Manifest, assemble, chat_model_scopes, check_held_scopes, check_ui_resource,
-        grant_scopes, grantable_scopes, is_owner, last_used_due, last_used_interval_secs, limits, motif_for_binding,
-        normalise_email, public_scopes, resolve_view, signing_input, split, split_scope_request,
-        subject_id_from_digest, view_digest, visible_tools,
+        grant_scopes, grantable_scopes, is_owner, last_used_due, last_used_interval_secs, limits,
+        motif_for_binding, normalise_email, public_scopes, resolve_view, signing_input, split,
+        split_scope_request, subject_id_from_digest, view_digest, visible_tools,
     };
     use proptest::prelude::*;
     use serde_json::{Value, json};

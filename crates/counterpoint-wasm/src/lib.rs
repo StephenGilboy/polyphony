@@ -29,7 +29,10 @@ mod policy;
 mod view;
 
 pub use access::{access_key_for, check_access_assertion, split_access_assertion};
-pub use calls::{Bound, CallContextWire, ChatCallContextWire, last_used_due, last_used_interval_secs, motif_for_binding};
+pub use calls::{
+    Bound, CallContextWire, ChatCallContextWire, last_used_due, last_used_interval_secs,
+    motif_for_binding,
+};
 pub use claims::{Keys, assemble, signing_input, split};
 pub use health::{
     breaker_allows, breaker_step, fold, judge_probe, motif_status_for, registry_apply,
