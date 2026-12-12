@@ -26,7 +26,7 @@ const HOST = "staging.example.net";
 const ORIGIN = `https://${HOST}`;
 const ISSUER = `${ORIGIN}/oauth`;
 const SECRET_MARK = "body-or-header-secret-text";
-const UNAVAILABLE = "Signing in isn't available yet.\n";
+const FORM = '<form method="post"><input id="email" name="email" type="email"><div class="cf-turnstile" data-sitekey="k"></div></form>';
 
 const byId = (id) => {
   const s = scenarios.find((x) => x.id === id);
@@ -118,7 +118,9 @@ function fermata(bad = null) {
         back.searchParams.set("iss", ISSUER);
         return new Response(null, { status: 302, headers: { location: back.toString() } });
       }
-      return new Response(UNAVAILABLE, { status: 503, headers: { "content-type": "text/plain; charset=utf-8" } });
+      if (bad === "no-form") return new Response("Signing in isn't available.\n", { status: 503, headers: { "content-type": "text/plain; charset=utf-8" } });
+      const csp = bad === "no-turnstile-csp" ? "default-src 'none'" : "default-src 'none'; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com";
+      return new Response(FORM, { status: 200, headers: { "content-type": "text/html; charset=utf-8", "content-security-policy": csp, "x-mark": SECRET_MARK } });
     }
     if (p === "/oauth/token" && req.method === "POST") {
       const form = new URLSearchParams(await req.text());
@@ -151,7 +153,7 @@ test("every scenario has OPS-0003's record shape: fermata.*, boundary B1, stagin
     assert.deepEqual(s.needs, ["access"]);
     assert.equal(typeof s.run, "function");
   }
-  for (const id of ["fermata.metadata", "fermata.unserved-paths", "fermata.authorize-refused", "fermata.sign-in-unavailable", "fermata.token-refused"]) assert.ok(ids.has(id), id);
+  for (const id of ["fermata.metadata", "fermata.unserved-paths", "fermata.authorize-refused", "fermata.sign-in-form", "fermata.token-refused"]) assert.ok(ids.has(id), id);
 });
 
 test("against an honest Fermata, every scenario passes", async () => {
@@ -169,7 +171,9 @@ for (const [bad, id] of [
   ["private-scope", "fermata.metadata"],
   ["oidc-path", "fermata.unserved-paths"],
   ["authorize-location", "fermata.authorize-refused"],
-  ["code-issued", "fermata.sign-in-unavailable"],
+  ["code-issued", "fermata.sign-in-form"],
+  ["no-form", "fermata.sign-in-form"],
+  ["no-turnstile-csp", "fermata.sign-in-form"],
   ["token-accepted", "fermata.token-refused"],
 ]) {
   test(`security: given a Fermata whose fault is ${bad}, then ${id} fails`, async () => {
@@ -180,7 +184,7 @@ for (const [bad, id] of [
 }
 
 test("security: detail never carries a body or header value, whatever the answers", async () => {
-  for (const bad of [null, "issuer", "http-url", "plain", "private-scope", "oidc-path", "authorize-location", "code-issued", "token-accepted"]) {
+  for (const bad of [null, "issuer", "http-url", "plain", "private-scope", "oidc-path", "authorize-location", "code-issued", "no-form", "no-turnstile-csp", "token-accepted"]) {
     for (const s of scenarios) {
       const r = await s.run(ctx(bad));
       assert.ok(!r.detail.includes(SECRET_MARK), `${s.id} against ${bad}`);

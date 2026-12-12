@@ -459,6 +459,13 @@ given_a_malformed_or_unconventional_config_when_the_gate_runs_then_it_fails() {
     expect_finding "$t" ratelimit-placeholder "env.staging.ratelimits[0].simple"
     expect_finding "$t" ratelimit-placeholder "RATELIMIT_FILLS"
 
+    given "a Turnstile test secret in a production var (FER-0003 PR 3c, D-267)"
+    t="$(tree)"
+    jmut "$t/edge/workers/cadence/wrangler.jsonc" '
+        c.env.production.vars.TURNSTILE_SECRET = ["1x", "0".repeat(31), "AA"].join("");'
+    then_ "it is refused by value, so the production deploy's pre-flight stops it"
+    expect_finding "$t" turnstile-test-key "env.production.vars.TURNSTILE_SECRET"
+
     for key in ai send_email unsafe tail_consumers; do
         given "a $key key outside the conventions' allowlist"
         t="$(tree)"

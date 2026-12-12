@@ -183,7 +183,8 @@ def lock_state(timeline: list, now: float, login: str) -> tuple[str, str]:
             elif on_at is None:
                 on_at = item.get("created_at")
         elif ev == "commented" and on_at is not None and not run and _login(item, "user", "actor") == login:
-            m = CLAIM.match(str(item.get("body", "")).strip())
+            # The first line only: a client may append a footer to every comment it posts.
+            m = CLAIM.match(str(item.get("body", "")).strip().split("\n", 1)[0].strip())
             if m and _when(m.group("at")) is not None:
                 run, at = m.group("run"), item.get("created_at")
     if on_at is None:

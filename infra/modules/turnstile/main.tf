@@ -1,6 +1,7 @@
 # One Turnstile widget for one Worker in one environment (D-46). Called by
-# the Worker's own story (OVT-0007 for Overture, Fermata's sign-in later),
-# which also decides staging's test keys versus production keys.
+# the Worker's own story (OVT-0007 for Overture; Fermata's production widget
+# is FU-497). Fermata's staging creates no widget: it uses Cloudflare's
+# public test pair, committed as staging's vars (FER-0003 PR 3c, D-267).
 terraform {
   required_providers {
     cloudflare = {

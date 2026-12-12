@@ -1164,6 +1164,16 @@ Tonic's Profile versions, current pointer and pointer history live in one KV nam
 *Why:* the binding counts per location and approximately, so a mail flood aimed at one inbox from many locations could slip past it; D1 is exact for the one count that guards a person's inbox.
 *Alternatives:* the binding for both (approximate per inbox); a Durable Object counter (another moving part for a count D1 already indexes).
 
+### D-269 The Sign-in mail [PROPOSED 2026-12-11; written by FER-0003; closes OQ-04 for Fermata; applies D-46, D-06, D-104]
+- Fermata mails a Sign-in link through Cloudflare Email Service's `send_email` binding (`SIGN_IN_MAIL`), from the sender in deploy config (`SIGN_IN_SENDER`, never in the repo). The binding's `allowed_sender_addresses` holds that one address. Staging sends from its own host (D-281).
+- The mail is plain text with a fixed subject naming the site (`SITE_NAME`): the link, how long it works, and what to do if you didn't ask. It names no client, Scope or IP; the consent screen shows those.
+- An email holding a control character (CR, LF, NUL or any C0 or C1 control) is refused on the form before anything is checked or built, and isn't echoed back. The message builder refuses one in any part too.
+- On staging, only two addresses get a link: staging's capture address (`MAIL_CAPTURE_ADDRESS`, the deploy fills it from staging's state as it does for the capture Worker) and the Owner's (`OWNER_EMAIL`, the secret Fermata already holds). Any other gets nothing and the same answer (D-46). A capture address outside staging is a configuration error.
+- The send runs in `waitUntil` after the answer, so the page, its status and its timing are the same whether the mail was allowed, limited, sent or failed. A failed send logs only Email Service's `E_*` code.
+- A missing or malformed sender, capture address (on staging) or binding answers 503 on the form with a line naming the setting, and leaves OAuth untouched.
+*Why:* the default in OQ-04 is Cloudflare's own service (D-02 first choice), and keeping the send off the answer path is what keeps enumeration closed (security 3).
+*Alternatives:* a third-party mail API (a new secret and vendor); sending before answering (timing tells whether a mail went out); an HTML mail (more to escape, nothing gained for one link).
+
 ### D-280 Staging's mail capture store [PROPOSED 2026-12-10; written by INFRA-0007; amends D-44's route table with a staging-only row; fills in D-46's "capture store readable only through Access by CI"]
 - One capture address on staging's host. Mail is accepted only when the topmost `Authentication-Results` field, from Cloudflare's own receiving server, says DMARC passed for exactly one From address on staging's sending domain; anything else is rejected and nothing is stored.
 - Only the Sign-in links that point at staging's own host are kept, with when the message arrived; never the message, its headers or its sender. A message is read once, and one nobody reads is gone after a short retention; the store holds a fixed number of messages at most. It lives in one SQLite-backed Durable Object.

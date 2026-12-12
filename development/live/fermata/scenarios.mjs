@@ -34,7 +34,6 @@ const UNSERVED = Object.freeze([
 const CLIENT_NAME = "Polyphony live check";
 const REDIRECT_URI = "https://live-check.example.com/callback";
 // Fermata's sign-in seam's fixed answer until FER-0003 (src/shell/oauth/sign_in/index.ts).
-const SIGN_IN_UNAVAILABLE = "Signing in isn't available yet.\n";
 /** Fermata's bound on a client id (MAX_CHARS.client_id in src/domain/audit/audit.ts; the unit test pins it). */
 export const MAX_CLIENT_ID_CHARS = 128;
 
@@ -185,9 +184,9 @@ const authorizeRefused = {
   }),
 };
 
-const signInUnavailable = {
-  id: "fermata.sign-in-unavailable",
-  title: "Given a well-formed authorization from a registered client, when it reaches the sign-in seam before FER-0003, then it gets the fixed unavailable answer and never a code or a redirect",
+const signInForm = {
+  id: "fermata.sign-in-form",
+  title: "Given a well-formed authorization from a registered client, when it reaches the sign-in seam, then it gets the email form behind Turnstile and never a code or a redirect (FER-0003)",
   boundary: "B1",
   environments: ["staging"],
   needs: ["access"],
@@ -196,9 +195,11 @@ const signInUnavailable = {
     if (clientId === null) return fail("the live check's client could not register");
     const res = await send(ctx, authorizePath(ctx, { clientId, challenge: await s256() }));
     if (issuesCode(res)) return fail(`the authorization answered ${res.status} with a code`);
-    if (res.status !== 503 || res.header("location") !== null) return fail(`the authorization answered ${res.status}, not the unavailable answer`);
-    if (res.body !== SIGN_IN_UNAVAILABLE) return fail("503 without the fixed unavailable text");
-    return pass("503 with the fixed unavailable answer and no Location");
+    if (res.status !== 200 || res.header("location") !== null) return fail(`the authorization answered ${res.status}, not the sign-in form`);
+    if (!/^text\/html/.test(res.header("content-type") ?? "")) return fail("the sign-in form isn't HTML");
+    if (!res.body.includes('name="email"') || !res.body.includes('class="cf-turnstile"')) return fail("the page has no email field or no Turnstile widget");
+    if (!(res.header("content-security-policy") ?? "").includes("https://challenges.cloudflare.com")) return fail("the form's CSP doesn't let Turnstile in");
+    return pass("200 with the email form, Turnstile and its CSP, and no Location");
   }),
 };
 
@@ -229,4 +230,4 @@ const tokenRefused = {
   }),
 };
 
-export const scenarios = Object.freeze([metadata, unservedPaths, authorizeRefused, signInUnavailable, tokenRefused]);
+export const scenarios = Object.freeze([metadata, unservedPaths, authorizeRefused, signInForm, tokenRefused]);

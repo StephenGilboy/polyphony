@@ -71,3 +71,22 @@ Reviewed `24f80c3` against round 1. The blocker is fixed.
 - **CI on `24f80c3`.** gate, check and suites (1) to (6) are all completed/success.
 
 Non-blocking: the diff is about 780 additions, past the 400-line budget (as in round 1).
+
+## Acceptance 1: the first agent session (2026-12-12)
+
+Run once from a fresh Claude Code cloud session in the full-network environment, after Stephen put the agents' pair (`CF_ACCESS_CLIENT_ID`, `CF_ACCESS_CLIENT_SECRET`) and `POLYPHONY_STAGING_HOST` in the environment's variables. Staging state had just been rotated (OPS-0009, run 48907840296) and main was at `faa5c47`. The token expires 2027-01-09.
+
+Command, with Node 26.14.0 from `.node-version` first on `PATH` (the image ships Node 22, FU-542):
+
+```
+development/live/hook/run.sh staging --select without-need:workers-dev
+```
+
+The session set `NODE_EXTRA_CA_CERTS` to its CA bundle and `HTTPS_PROXY` to a loopback proxy, so the hook passed both, with `NODE_USE_ENV_PROXY=1`. Nothing else was passed, and the report printed no value.
+
+Result: 21 selected, 18 passed, 3 failed (exit 1).
+
+- **Passed: acceptance 1 holds.** The four Access scenarios: no credentials, a made-up pair and a forged assertion are refused by Access on all 12 route paths, and the agents' pair is let through on all 12 (`access.admits-ci-pair`; the scenario titles say "CI's pair" because the suite reads whichever pair is in `CF_ACCESS_CLIENT_*`). All 12 Cadence scenarios (smoke, metadata, path variants, GET refused, token in query, foreign origin, content type, both oversize checks, bad bearers, no oracle, headers) got Cadence's own answers, so the requests reached staging's Workers through Access and the session's egress proxy, as CI's do. The two mail-capture scenarios without a pair were refused by Access too.
+- **Failed, by design: the capture store refuses the agents' token.** `mail-capture.refuses-bad-requests` (only its malformed-body case), `mail-capture.ci-takes-once` and `mail-capture.forged-assertion-widens-nothing` got the reader's `403 forbidden`. The reader checks the Access identity before the body, and `admit` lets in only CI's client id (INFRA-0007, D-280), so the agents' real token is refused on staging exactly as the unit test's made-up id is. This is the security property FU-541 asked for, now seen live; FU-541 is closed. These three scenarios need CI's own pair, so an agent run can't be green until they say so (FU-544).
+
+No secret, client id or account id was written to the repo, the PR or a log; the run's output was kept only in the session.

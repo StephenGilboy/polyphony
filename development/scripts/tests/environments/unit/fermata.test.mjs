@@ -137,3 +137,49 @@ test("given a Motif, its id placeholders go by its storage key, without motif-",
   assert.ok(r.ok, r.reason);
   assert.equal(r.value.env.staging.kv_namespaces[0].id, KV);
 });
+
+// FER-0003 PR 3c (D-267): staging carries Cloudflare's public Turnstile test
+// pair as plain vars; production never holds a test key, under any name.
+const TEST_SITEKEY = "1x00000000000000000000AA";
+const TEST_SECRET = ["1x", "0".repeat(31), "AA"].join("");
+const withVars = (env, vars) => level(env, { vars: { ...level(env).vars, ...vars } });
+const turnstileFindings = (c) => checkWorker("fermata", c).findings.filter((f) => f.rule === "turnstile-test-key");
+
+test("given staging's vars holding Turnstile's test pair, the conventions accept them and the deploy passes them on unchanged", () => {
+  const c = config({ env: { staging: withVars("staging", { TURNSTILE_SITEKEY: TEST_SITEKEY, TURNSTILE_SECRET: TEST_SECRET }), production: level("production") } });
+  assert.deepEqual(checkWorker("fermata", c).findings, []);
+  const r = deployConfigFor("fermata", "staging", c, SAMPLE_HOSTS, facts());
+  assert.ok(r.ok, r.reason);
+  assert.equal(r.value.env.staging.vars.TURNSTILE_SITEKEY, TEST_SITEKEY);
+  assert.equal(r.value.env.staging.vars.TURNSTILE_SECRET, TEST_SECRET);
+});
+
+// The guard runs these conventions over the whole tree before every wrangler
+// call (wrangler.mjs), so a finding here is the production deploy's pre-flight.
+test("security: given any Turnstile test key in a production var, whatever its name, the conventions refuse it without echoing it", () => {
+  // Every key on Cloudflare's testing page: five sitekeys and three secrets.
+  const secret = (n) => [`${n}x`, "0".repeat(31), "AA"].join("");
+  for (const key of [TEST_SITEKEY, "2x00000000000000000000AB", "1x00000000000000000000BB", "2x00000000000000000000BB", "3x00000000000000000000FF", TEST_SECRET, secret(2), secret(3)]) {
+    for (const name of ["TURNSTILE_SITEKEY", "TURNSTILE_SECRET", "SOMETHING_ELSE"]) {
+      const c = config({ env: { staging: level("staging"), production: withVars("production", { [name]: key }) } });
+      const found = turnstileFindings(c);
+      assert.equal(found.length, 1, `${name}=${key}`);
+      assert.equal(found[0].path, `env.production.vars.${name}`);
+      assert.ok(!found[0].message.includes(key), "the finding never echoes the key");
+    }
+  }
+});
+
+test("security: given a test key inside a JSON object held by a production var, the conventions still find it", () => {
+  const c = config({ env: { staging: level("staging"), production: withVars("production", { TURNSTILE: { keys: [TEST_SITEKEY] } }) } });
+  assert.deepEqual(turnstileFindings(c).map((f) => f.path), ["env.production.vars.TURNSTILE"]);
+});
+
+test("given a production var that only looks close to a test key, or a test key at the top level or on staging, the Turnstile rule says nothing", () => {
+  // Near misses at both ends of each pattern: one character short or long, trailing or leading text, another prefix digit, lower case.
+  for (const v of ["0x4AAAAAAABkMYinukE8nzY", "1x00000000000000000000A", "1x00000000000000000000AAx", "x1x00000000000000000000AA", "1x000000000000000000000000000000AA", ["1x", "0".repeat(31), "AAx"].join(""), "4x00000000000000000000AA", ["4x", "0".repeat(31), "AA"].join(""), "1x00000000000000000000aa"]) {
+    assert.deepEqual(turnstileFindings(config({ env: { staging: level("staging"), production: withVars("production", { TURNSTILE_SITEKEY: v }) } })), [], v);
+  }
+  const local = config({ vars: { POLYPHONY_ENVIRONMENT: "local", TURNSTILE_SITEKEY: TEST_SITEKEY }, env: { staging: withVars("staging", { TURNSTILE_SECRET: TEST_SECRET }), production: level("production") } });
+  assert.deepEqual(turnstileFindings(local), []);
+});
