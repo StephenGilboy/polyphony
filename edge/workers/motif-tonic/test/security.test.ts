@@ -44,6 +44,7 @@ import { PUBLISH_LABEL } from "../src/shell/profile-store.ts";
 beforeEach(reset);
 
 const NOT_FOUND = { kind: "err", code: "not_found", message: "not found" };
+const REFUSED = { kind: "err", code: "internal", message: "refused" };
 const INVALID = { kind: "err", code: "invalid_arguments", message: "invalid arguments" };
 
 /** Calls through a fresh env whose KV records every read. */
@@ -122,19 +123,21 @@ describe("security: given claims signed with Tonic's publish key under a configu
 });
 
 describe("security: given valid claims for tonic without tonic:read", () => {
-  // Counterpoint decides (D-24): while tonic:read is not a Public Scope
-  // (TON-0005, FU-327), a missing private Scope is answered exactly as a Tool
-  // nobody lists (D-196, so a private Tool's existence isn't told). Tonic
-  // passes that on; it never branches on a Scope itself.
-  it("when any Tool is called, then the call is refused with Counterpoint's answer, the one an unlisted Tool gets, and no KV read happens", async () => {
+  // Counterpoint decides (D-24): tonic:read is a Public Scope (TON-0005), so
+  // a Tool called without it is ScopeNotGranted, not hidden (D-196 hides only
+  // private Tools), and Tonic gives the one fixed "refused" every refusal
+  // gets. An unlisted Tool is still not_found. Tonic never branches on a
+  // Scope itself.
+  it("when any Tool is called, then the call gets the fixed refusal, an unlisted Tool is still not found, and no KV read happens", async () => {
     await publish(sampleDoc());
     for (const scopes of [["tonic:write"], ["tonic:admin"], ["tonic:publish"]]) {
       const signed = await sign(tonicClaims({ scopes }));
       const unlisted = await withReads(signed, "tonic.not_a_tool");
+      expect(unlisted.result).toEqual(NOT_FOUND);
+      expect(unlisted.reads).toEqual([]);
       for (const tool of TOOLS) {
         const { result, reads } = await withReads(signed, tool);
-        expect(result, `${tool} ${scopes.join(",")}`).not.toHaveProperty("kind", "ok");
-        expect(result).toEqual(unlisted.result);
+        expect(result, `${tool} ${scopes.join(",")}`).toEqual(REFUSED);
         expect(reads).toEqual([]);
       }
     }
