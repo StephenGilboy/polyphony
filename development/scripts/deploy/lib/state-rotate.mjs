@@ -217,11 +217,16 @@ export function redact(text, values) {
   return out;
 }
 
-/** A plan's changes as "<actions> <address>" lines: addresses and actions only, never a value. */
+/**
+ * A plan's changes as "<actions> <address>" lines: managed resources'
+ * addresses and actions only, never a value. Data sources are left out, so
+ * one keyed by something private can't reach the log.
+ */
 export function planChanges(plan) {
   const out = [];
   for (const [kind, list] of [["", plan?.resource_changes], ["drift: ", plan?.resource_drift]]) {
     for (const c of Array.isArray(list) ? list : []) {
+      if (c?.mode !== "managed") continue;
       const actions = c?.change?.actions ?? [];
       if (actions.length === 0 || (actions.length === 1 && actions[0] === "no-op")) continue;
       out.push(`${kind}${actions.join("+")} ${c.address}`);

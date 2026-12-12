@@ -47,6 +47,10 @@ resource "cloudflare_d1_database" "this" {
   account_id = var.account_id
   name       = "polyphony-${each.key}-${var.environment}"
 
+  # Cloudflare's default, stated: the API always reports it, and provider
+  # 5.30.0 plans an update on every run when the configuration leaves it out.
+  read_replication = { mode = "disabled" }
+
   lifecycle {
     prevent_destroy = true
   }
