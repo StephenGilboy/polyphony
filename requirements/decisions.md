@@ -1346,3 +1346,8 @@ Under the verdict line, `#### Not checked` lists what the reviewer could not ver
 - Rotating staging's state passphrase (OPS-0009) rotates staging's claims pair on the next deploy.
 *Why:* Worker secrets can't be read back, so a Motif added after the pair exists can't be given its public half; a derived pair can be given to it at any time, and staging holds no long-lived claims, so rewriting it costs only seconds of refused calls during a deploy.
 *Alternatives considered:* rotating a random pair when a verifier lacks its half (fires on every run if a held Worker has a row, and a run that stops after the Motifs leaves Cadence on the old key with nothing to notice it); a readable public-half variable (fixes the late verifier, not the halfway run, and is one more value to keep in step with a secret); waiting for FU-280 (blocks TON-0005).
+
+### D-329 The privacy notice and the retention job read one table; the page lists what the deploy deploys [PROPOSED 2026-12-12; written by OVT-0009; applies D-143, D-39, D-104, D-280]
+- D-39's retention periods live once, as data, in Counterpoint's `retention.rs`, exported as committed JSON with a drift test. Overture's `/privacy` reads the JSON; FER-0010's daily job reads the same table (FU-645).
+- The components `/privacy` lists in an environment are the ones that environment's deploy deploys, without never-production Workers (D-280), filled in by the deploy. A listed component without data facts refuses the config, so the page never says less than is collected.
+*Why:* D-143 asks that the page can't disagree with the code; one table and the deploy's own list are the two places that disagreement would come from.
