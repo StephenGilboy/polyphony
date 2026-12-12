@@ -3,8 +3,8 @@
 // values only.
 export { type D1Database, type StoreFailure, type Stored } from "./d1.ts";
 export { recordSubject } from "./subjects.ts";
-export { appendAudit, grantEnded, grantedEntry, readAudit, recordGranted } from "./audit.ts";
-export { recordLastUsed } from "./last-used.ts";
+export { GRANTS_HISTORY_MAX, appendAudit, grantEnded, grantedEntry, grantsHistory, readAudit, recordGranted } from "./audit.ts";
+export { lastUsedOf, recordLastUsed } from "./last-used.ts";
 export {
   type ConsumedLink,
   type LinkLimit,

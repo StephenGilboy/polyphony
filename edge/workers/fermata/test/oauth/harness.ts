@@ -48,12 +48,12 @@ export function recordingMail(failWith?: { code?: string; message?: string }) {
 }
 
 /** A Fermata to talk to: its env, the app with a test sign-in for `email`, a client, and the TokenAuthority. */
-export function fermataFor(opts: { email?: string; env?: Env; over?: Record<string, unknown>; signIn?: Parameters<typeof fermataApp>[0] } = {}) {
+export function fermataFor(opts: { email?: string; env?: Env; over?: Record<string, unknown>; signIn?: Parameters<typeof fermataApp>[0]; grants?: Parameters<typeof fermataApp>[1] } = {}) {
   const which = opts.env ?? "staging";
   const mail = recordingMail();
   const env = envWith({ SIGN_IN_MAIL: mail, ...opts.over });
   const signIn: Parameters<typeof fermataApp>[0] & { readonly calls?: { readonly label: string }[] } = opts.signIn ?? testSignIn(opts.email ?? VISITOR_EMAIL);
-  const app = fermataApp(signIn);
+  const app = fermataApp(signIn, opts.grants);
   const send = async (request: Request): Promise<Response> => {
     const ctx = createExecutionContext();
     const r = await app.fetch(request, env, ctx);

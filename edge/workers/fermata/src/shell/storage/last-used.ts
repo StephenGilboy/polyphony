@@ -19,3 +19,11 @@ export function recordLastUsed(db: D1Database, grantId: string, at: number): Pro
     return stored((r.meta?.changes ?? 0) > 0);
   });
 }
+
+/** A Subject's Grants and when each was last used (null: never), for the Grants page. */
+export function lastUsedOf(db: D1Database, subjectId: string): Promise<Stored<ReadonlyMap<string, number | null>>> {
+  return once(async () => {
+    const { results } = await db.prepare("SELECT grant_id, last_used_at FROM last_used WHERE subject_id = ?1").bind(subjectId).all<{ grant_id: string; last_used_at: number | null }>();
+    return stored(new Map(results.map((r) => [r.grant_id, r.last_used_at])));
+  });
+}

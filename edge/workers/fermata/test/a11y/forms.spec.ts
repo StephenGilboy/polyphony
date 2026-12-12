@@ -1,4 +1,4 @@
-// Fermata's two forms in a real browser, from a real server (D-266): what a
+// Fermata's forms in a real browser, from a real server (D-266): what a
 // browser says about a page's own POST depends on the page's referrer
 // policy, and only a browser shows it. Under `no-referrer` it sends
 // `Origin: null`, which the same-origin check refuses, so nobody could sign
@@ -8,6 +8,7 @@ import { type IncomingHttpHeaders, type Server, createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { expect, test } from "@playwright/test";
 import { pageHeaders } from "../../src/domain/pages/headers.ts";
+import { renderGrants, renderGrantsSignIn, renderOpenGrants } from "../../src/domain/pages/grants.ts";
 import { renderConsent, renderSignIn } from "../../src/domain/pages/pages.ts";
 import { fermataSite } from "../fixtures/a11y-site.ts";
 
@@ -39,11 +40,20 @@ const [shell] = fermataSite.samples["/oauth/link/other-browser"];
 const [consent] = fermataSite.samples["/oauth/link/consent"];
 if (shell === undefined || consent === undefined) throw new Error("the a11y samples hold no shell or consent page");
 
+const GRANTS = "/oauth/grants";
+const grantsForm = { action: GRANTS, email: "someone@example.test", linkLifetime: 900, privacyHref: "https://example.test/privacy", purpose: "grants" as const };
+const [list] = fermataSite.samples["/oauth/grants/list"];
+if (list === undefined) throw new Error("the a11y samples hold no Grants list");
+
 const signIn = (privacyHref: string) => renderSignIn({ ...shell, form: { action: SIGN_IN, email: "someone@example.test", linkLifetime: 900, privacyHref } });
 
 for (const form of [
   { name: "the sign-in form", path: SIGN_IN, html: signIn("https://example.test/privacy"), button: "Send me a Sign-in link" },
   { name: "the consent form", path: LINK, html: renderConsent({ ...consent, action: LINK }), button: /approve/i },
+  // FER-0005 (D-325): the Grants page's email form, a Grants link's Open, and sign-out are same-origin POSTs too.
+  { name: "the Grants page's email form", path: GRANTS, html: renderGrantsSignIn({ ...shell, form: grantsForm }), button: "Send me a Sign-in link" },
+  { name: "a Grants link's Open", path: LINK, html: renderOpenGrants({ ...shell, action: LINK }), button: "Open your connections" },
+  { name: "the Grants page's sign-out", path: GRANTS, html: renderGrants(list), button: "Sign out" },
 ]) {
   test(`given ${form.name}, when a person submits it in a browser, then the POST names this origin, which the same-origin check needs`, async ({ page }) => {
     const site = await serve((path) => (path === form.path ? form.html : undefined));

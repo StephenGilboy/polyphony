@@ -3,21 +3,27 @@
 // Deny, same origin only) consumes the link from the browser that asked,
 // then resumes the authorization the link keeps through FER-0004's
 // authorize(), which re-validates the client, its redirect URI and PKCE.
+// A Grants link (FER-0005, D-325) shows Open instead, and its POST starts
+// a Grants session in the browser that asked.
 // Nothing here logs the token, the cookie, the email or the stored query.
 import type { OAuthHelpers } from "@cloudflare/workers-oauth-provider";
 import { signInLinkState } from "@polyphony/counterpoint";
 import { ASSET_MANIFEST } from "@polyphony/site-shell";
 import { type LinkView, browserTokenOf, decisionOf, linkTokenOf, linkView, sameOrigin } from "../../domain/sign_in/links.ts";
 import { pageHeaders } from "../../domain/pages/headers.ts";
-import { type Shell, assetsFrom, renderConsent, renderExpired, renderOtherBrowser, renderStartAgain, renderUsed } from "../../domain/pages/pages.ts";
+import { GRANTS_PATH, openDecisionOf } from "../../domain/grants_view/grants_view.ts";
+import { renderOpenGrants } from "../../domain/pages/grants.ts";
+import { type Shell, type SignInForm, assetsFrom, renderConsent, renderExpired, renderOtherBrowser, renderStartAgain, renderUsed } from "../../domain/pages/pages.ts";
 import { type PageConfig, readPageConfig } from "../../domain/pages/site.ts";
 import { readSignInConfig } from "../../domain/sign_in/config.ts";
 import type { Fermata } from "../startup.ts";
-import { type D1Database, type ReadLink, consumeSignInLinkFrom, readSignInLink } from "../storage/index.ts";
+import { startSession } from "../grants_view/session.ts";
+import { type D1Database, type ReadLink, consumeGrantsLinkFrom, consumeSignInLinkFrom, readSignInLink } from "../storage/index.ts";
 import { authorize } from "./authorize.ts";
 import { nowSeconds } from "./clock.ts";
 import { fermataLogFor, logFermata, logFermataSettings } from "./log.ts";
 import { unavailableNow } from "./respond.ts";
+import { random32 } from "./sign_in/email.ts";
 import type { SignIn, WaitUntil } from "./sign_in/index.ts";
 
 /** What the link and sign-in pages need: their config, the page shell and the HMAC key links are hashed under. */
@@ -62,12 +68,18 @@ function sameHash(a: string, b: string): boolean {
 
 const html = (body: string, p: Pages, status = 200) => new Response(body, { status, headers: pageHeaders(p.config.hsts) });
 
+/** The start-again form for a link's used and expired pages: the email typed, where its kind of link is asked for, with Turnstile when it is configured. */
+function startAgainForm(p: Pages, found: ReadLink | null, linkLifetime: number, sitekey: string | null): SignInForm | undefined {
+  if (found === null) return undefined;
+  const widget = sitekey === null ? {} : { turnstileSitekey: sitekey };
+  if (found.purpose === "grants") return { action: GRANTS_PATH, email: found.email, linkLifetime, privacyHref: p.config.privacyHref, purpose: "grants", ...widget };
+  if (found.request === null) return undefined;
+  return { action: `/oauth/authorize?${found.request.authQuery}`, email: found.email, linkLifetime, privacyHref: p.config.privacyHref, ...widget };
+}
+
 function endPage(view: Exclude<LinkView, "consent">, p: Pages, found: ReadLink | null, linkLifetime: number, sitekey: string | null = null): Response {
-  // The start-again form keeps the email typed, only in the browser that asked (the used and expired pages), with Turnstile when it is configured.
-  const form =
-    found === null || found.request === null
-      ? undefined
-      : { action: `/oauth/authorize?${found.request.authQuery}`, email: found.email, linkLifetime, privacyHref: p.config.privacyHref, ...(sitekey === null ? {} : { turnstileSitekey: sitekey }) };
+  // Only the used and expired pages reach the browser that asked; the others never carry the form.
+  const form = view === "used" || view === "expired" ? startAgainForm(p, found, linkLifetime, sitekey) : undefined;
   const withForm = (status: number, body: string) => new Response(body, { status, headers: pageHeaders(p.config.hsts, form !== undefined && sitekey !== null) });
   if (view === "used") return withForm(410, renderUsed(form === undefined ? p.shell : { ...p.shell, form }));
   if (view === "expired") return withForm(410, renderExpired(form === undefined ? p.shell : { ...p.shell, form }));
@@ -138,6 +150,7 @@ export async function link(request: Request, env: Readonly<Record<string, unknow
   const browser = browserTokenOf(request.headers.get("cookie"));
   const browserHash = browser === null ? null : await keyedHash(p.key, browser);
   const now = nowSeconds();
+  if (found !== null && found.purpose === "grants") return grantsLink(request, env, f, db, p, { found, tokenHash, browserHash, now });
   let view: LinkView = "start-again";
   if (found !== null) {
     const state = signInLinkState(found.createdAt, found.used, now, f.lifetimes);
@@ -176,4 +189,50 @@ export async function link(request: Request, env: Readonly<Record<string, unknow
   const email = consumed.value.email;
   const decided: SignIn = { run: async () => (decision === "approve" ? { kind: "Signed", email } : { kind: "Denied" }) };
   return authorize(resumed(url.origin, authQuery), f, api, db, decided, env, waitUntil);
+}
+
+/**
+ * A Grants link (D-325): GET shows Open, never consuming; POST with
+ * decision=open consumes it from the browser that asked and starts a
+ * Grants session for the link's Subject. Any other decision is refused.
+ */
+async function grantsLink(
+  request: Request,
+  env: Readonly<Record<string, unknown>>,
+  f: Fermata,
+  db: D1Database,
+  p: Pages,
+  m: { readonly found: ReadLink; readonly tokenHash: string; readonly browserHash: string | null; readonly now: number },
+): Promise<Response> {
+  const { found, browserHash, now } = m;
+  const lifetime = f.lifetimes.sign_in_link;
+  const state = signInLinkState(found.createdAt, found.used, now, f.lifetimes);
+  if (!state.ok) {
+    logFermata(f.log, "link_state_failed");
+    return unavailableNow();
+  }
+  const sameBrowser = browserHash !== null && found.grantsBrowserHash !== null && sameHash(browserHash, found.grantsBrowserHash);
+  const view = linkView({ state: state.value, sameBrowser });
+  if (view !== "consent" || browserHash === null) return endPage(view === "consent" ? "start-again" : view, p, found, lifetime, sitekeyFor(env, f));
+  const url = new URL(request.url);
+  if (request.method === "GET") return html(renderOpenGrants({ ...p.shell, action: url.pathname }), p);
+
+  if (!openDecisionOf((await formOf(request)) ?? "")) return endPage("start-again", p, null, 0);
+  const consumed = await consumeGrantsLinkFrom(db, m.tokenHash, browserHash, now);
+  if (!consumed.ok) {
+    logFermata(f.log, "link_consume_failed");
+    return unavailableNow();
+  }
+  if (consumed.value === null) return endPage("used", p, found, lifetime, sitekeyFor(env, f));
+  const subject = await f.subjectFor(consumed.value.email);
+  if (!subject.ok) {
+    logFermata(f.log, "subject_record_failed");
+    return unavailableNow();
+  }
+  const started = await startSession(p, db, { subjectId: subject.value.subjectId, id: random32(), now, linkLifetime: lifetime });
+  if (started === null) {
+    logFermata(f.log, "grants_session_failed");
+    return unavailableNow();
+  }
+  return started;
 }

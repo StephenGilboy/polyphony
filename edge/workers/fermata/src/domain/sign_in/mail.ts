@@ -69,10 +69,37 @@ export function readMailConfig(env: Readonly<Record<string, unknown>>, environme
 /** Whether a link may be mailed to this normalised address: anywhere but staging, or on staging's allowlist. */
 export const mayMail = (config: MailConfig, email: string): boolean => config.allowlist === null || config.allowlist.has(email);
 
-/** The Sign-in mail: plain text, a fixed subject, the link and how long it lasts. Null when any part could inject a header. */
-export function signInMail(m: { readonly to: string; readonly from: string; readonly siteName: string; readonly link: string; readonly lifetimeSeconds: number }): SignInMail | null {
+/**
+ * The Sign-in mail: plain text, a fixed subject, the link and how long it
+ * lasts. A Grants link's mail (D-325 amends D-269) says it opens the page
+ * where the person sees and revokes their connections. Null when any part
+ * could inject a header.
+ */
+export function signInMail(m: {
+  readonly to: string;
+  readonly from: string;
+  readonly siteName: string;
+  readonly link: string;
+  readonly lifetimeSeconds: number;
+  readonly purpose?: "grants";
+}): SignInMail | null {
   if ([m.to, m.from, m.siteName, m.link].some(hasControl)) return null;
   const lifetime = lifetimeInWords(m.lifetimeSeconds);
+  if (m.purpose === "grants") {
+    const grants = [
+      `Someone asked to see the connections made with this email address on ${m.siteName}.`,
+      "",
+      "To see the apps you connected and switch any of them off, open this link in the browser where you asked:",
+      "",
+      m.link,
+      "",
+      `The link works once, for ${lifetime}.`,
+      "",
+      "If you didn't ask, you can ignore this email. Nothing changes unless the link is opened.",
+      "",
+    ].join("\n");
+    return Object.freeze({ to: m.to, from: m.from, subject: `Your link to your connections on ${m.siteName}`, text: grants });
+  }
   const text = [
     `Someone asked to sign in to ${m.siteName} with this email address.`,
     "",

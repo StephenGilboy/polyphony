@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import { CSP, TURNSTILE_CSP, pageHeaders } from "../../src/domain/pages/headers.ts";
 import { oauthPath } from "../../src/domain/pages/escape.ts";
 import { HTML_ROUTES, pageRegistry } from "../../src/domain/pages/registry.ts";
+import { renderGrants, renderGrantsCheckInbox, renderGrantsSignIn, renderOpenGrants } from "../../src/domain/pages/grants.ts";
 import { TURNSTILE_SCRIPT, assetsFrom, lifetimeInWords, renderCheckInbox, renderConsent, renderExpired, renderOtherBrowser, renderSignIn, renderStartAgain, renderUsed } from "../../src/domain/pages/pages.ts";
 
 const shell = { siteName: "Example Site", assets: assetsFrom(ASSET_MANIFEST) };
@@ -20,6 +21,16 @@ const ALL = [
   renderExpired({ ...shell, form }),
   renderOtherBrowser(shell),
   renderStartAgain(shell),
+  // FER-0005: the Grants pages meet the same shell, CSP and referrer rules.
+  renderGrantsSignIn({ ...shell, form: { ...form, action: "/oauth/grants", purpose: "grants" } }),
+  renderGrantsCheckInbox({ ...shell, linkLifetime: 900 }),
+  renderOpenGrants({ ...shell, action: "/oauth/link/abc" }),
+  renderGrants({
+    ...shell,
+    rows: [{ grantId: "g1", client: "Fixture Client", scopes: ["echo:read"], grantedAt: 1_800_000_000, expiresAt: 1_800_086_400, lastUsedAt: null, state: "active", endedAt: null }],
+    status: { kind: "nothing" },
+    more: true,
+  }),
 ];
 
 describe("given a client starts an authorization, when the sign-in page renders", () => {
