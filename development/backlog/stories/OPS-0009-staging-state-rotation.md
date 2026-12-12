@@ -23,6 +23,8 @@ paths:
   - development/runbooks/bootstrap.md
   - development/runbooks/staging-access.md
   - development/runbooks/incidents/tofu-state-passphrase-lost-or-leaked.md
+  - development/runbooks/incidents/leaked-cloudflare-or-github-token.md
+  - development/runbooks/README.md
   - development/threat-model.md
   - development/self-hosting.md
   - requirements/decisions.md

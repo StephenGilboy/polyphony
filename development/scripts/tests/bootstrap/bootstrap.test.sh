@@ -51,8 +51,8 @@ given_the_dry_run_when_it_runs_then_it_lists_the_steps_and_touches_nothing() {
     when "it runs"
     out="$(env -u CI -u GITHUB_ACTIONS "$BOOT" --dry-run 2>&1)" || { show "$out"; fail "it failed"; }
     then_ "it lists the steps, including the agent identity checks, the once-shown production TOTP and the Subject peppers (INFRA-0006)"
-    for want in 'ensure bucket polyphony-tfstate-staging' 'agent' 'production TOTP' 'drift.yml' 'Subject pepper once each' 'never shown'; do
-        grep -q "$want" <<<"$out" || { show "$out"; fail "missing: $want"; }
+    for want in 'ensure bucket polyphony-tfstate-staging' 'agent' 'production TOTP' 'drift.yml' 'Subject pepper once each' 'never shown' '--rotate staging-state'; do
+        grep -q -- "$want" <<<"$out" || { show "$out"; fail "missing: $want"; }
     done
 }
 
@@ -64,10 +64,39 @@ given_the_unit_checks_when_they_run_then_they_pass() {
     say "$(grep -E '^ℹ (pass|fail) ' "$SCRATCH/unit.log" | tr '\n' ' ')"
 }
 
+# OPS-0009: the rotation's local probe, against a stub tofu that prints a
+# "state" and records how it was called.
+security_given_the_state_probe_then_it_reads_staging_s_root_without_a_lock_prints_nothing_and_answers_with_tofu_s_status() {
+    local stub="$SCRATCH/tofu" log="$SCRATCH/tofu.log" out pass
+    pass="probe-$(LC_ALL=C tr -dc 'a-z0-9' </dev/urandom | head -c 16 || true)"
+    cat >"$stub" <<'STUB'
+#!/usr/bin/env bash
+printf '%s|%s|%s|%s\n' "$*" "${TF_DATA_DIR:-}" "${TF_VAR_state_passphrase:+set}" "${AWS_ACCESS_KEY_ID:-}" >>"$STUB_LOG"
+echo "{\"secret\": \"$TF_VAR_state_passphrase\"}"
+[[ "$*" == *"state pull"* ]] && exit "${STUB_PULL_RC:-0}"
+exit 0
+STUB
+    chmod +x "$stub"
+    given "state-probe.sh with a stub tofu whose state pull prints the passphrase"
+    when "it runs with a read-only credential and a passphrase, then with a pull that fails"
+    out="$(STUB_LOG="$log" INFRA_TOFU="$stub" AWS_ACCESS_KEY_ID=ro-id AWS_SECRET_ACCESS_KEY=ro-secret AWS_ENDPOINT_URL_S3=https://r2.example.test TF_VAR_state_passphrase="$pass" bash "$ROOT/development/scripts/bootstrap/lib/state-probe.sh" 2>&1)" || { show "$(cat "$log")"; fail "a readable state didn't pass"; }
+    then_ "it inits and pulls staging's root with a temporary data directory it removes, prints nothing, and fails when the pull fails"
+    [[ -z "$out" ]] || { show "$out"; fail "the probe printed something"; }
+    grep -q "^-chdir=$ROOT/infra/roots/staging init -input=false -lockfile=readonly -reconfigure -no-color|/tmp/.*/.terraform|set|ro-id$" "$log" || { show "$(cat "$log")"; fail "init"; }
+    grep -q "^-chdir=$ROOT/infra/roots/staging state pull|/tmp/.*/.terraform|set|ro-id$" "$log" || { show "$(cat "$log")"; fail "state pull"; }
+    STUB_PULL_RC=1 STUB_LOG="$log" INFRA_TOFU="$stub" TF_VAR_state_passphrase="$pass" bash "$ROOT/development/scripts/bootstrap/lib/state-probe.sh" >/dev/null 2>&1 && fail "an unreadable state passed"
+    [[ ! -e "$ROOT/infra/roots/staging/.terraform" ]] || fail "it wrote tofu's data into the root"
+    local dir
+    while IFS='|' read -r _ dir _; do
+        [[ ! -e "$(dirname "$dir")" ]] || fail "it left its temporary data directory behind: $(dirname "$dir")"
+    done <"$log"
+}
+
 scenarios=(
     security_given_ci_or_github_actions_then_bootstrap_refuses
     security_given_stdout_is_not_a_terminal_then_bootstrap_refuses
     given_the_dry_run_when_it_runs_then_it_lists_the_steps_and_touches_nothing
+    security_given_the_state_probe_then_it_reads_staging_s_root_without_a_lock_prints_nothing_and_answers_with_tofu_s_status
     given_the_unit_checks_when_they_run_then_they_pass
 )
 (($# > 0)) && scenarios=("$@")

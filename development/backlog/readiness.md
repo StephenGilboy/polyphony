@@ -33,11 +33,12 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | 7 | PLAT-0010 On a pull request the gate checks only what the change affects; main stays full | PLAT-0009, CAD-0002, CTR-0005, FER-0002, FER-0004, INFRA-0006 and OPS-0003 merged |
 | 8 | FER-0002 Fermata storage - Subjects, last-used and the Audit log in D1 | FER-0001 and INFRA-0005 merged |
 | 8 | OPS-0003 Live checks - smoke and attacker scenarios against a deployed environment | INFRA-0004, INFRA-0005, CAD-0002 and FER-0002 merged |
-| 8 | PLAT-0011 One file per decision and follow-up, numbered by the merge script | PLAT-0003, PLAT-0004, PLAT-0010, PLAT-0012, PLAT-0008, INFRA-0001, INFRA-0003, INFRA-0004, INFRA-0006, CTR-0005, CAD-0002, FER-0002 and OPS-0003 merged |
+| 8 | PLAT-0011 One file per decision and follow-up, numbered by the merge script | PLAT-0003, PLAT-0004, PLAT-0010, PLAT-0012, PLAT-0014, PLAT-0008, INFRA-0001, INFRA-0003, INFRA-0004, INFRA-0006, CTR-0005, CAD-0002, FER-0002 and OPS-0003 merged |
 | 8 | PLAT-0012 One merge lane - a steward merges labelled PRs in order and keeps main green | PLAT-0003, PLAT-0004, CAD-0002, CTR-0005, FER-0001, FER-0002, FER-0004, INFRA-0001, INFRA-0004, INFRA-0006, OPS-0003, PLAT-0008 and PLAT-0010 merged |
 | 9 | FER-0004 Fermata as the OAuth authorization server - metadata, clients, tokens and the TokenAuthority entrypoint | FER-0002, INFRA-0004 and OPS-0003 merged |
 | 9 | OPS-0009 Rotate staging's state passphrase and read-only state credential, so the Owner holds working ones | INFRA-0004, INFRA-0005, INFRA-0008, OPS-0006, PLAT-0010 and PLAT-0012 merged |
 | 9 | PLAT-0013 Scripts a person runs end with a result they can't miss | INFRA-0004, PLAT-0011, PLAT-0012 and OPS-0009 merged |
+| 9 | PLAT-0014 Review evidence a tool made - a risk map, weakened tests, tests that fail before and pass after, and what reviewers could not check | PLAT-0010, PLAT-0012 and OPS-0009 merged |
 | unplaced | ACC-0002 Live regions, forms and ARIA snapshots in the testkit, with a virtual screen reader | ACC-0001 merged |
 | unplaced | ACC-0003 Real screen readers on hosted runners - VoiceOver and NVDA, nightly and on page changes | ACC-0002 and INFRA-0004 merged |
 | unplaced | ACC-0004 Live sweeps - the testkit against staging before promotion, and production daily | ACC-0003, OPS-0003 and OVT-0001 merged |
@@ -86,6 +87,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | FUG-0013 Publishing core for readers' words - Responses, the Disposition policy, featuring, limits, Reactions, Votes, the Feed cursor and retention | FUG-0001 merged |
 | unplaced | INFRA-0007 Staging's mail capture store - Email Routing to a staging-only Worker, read only by CI through Access | OPS-0003, FER-0004, INFRA-0005 and OVT-0001 merged |
 | unplaced | INFRA-0008 Agent access to staging - the coding agents' own Access service token, never production | INFRA-0005 and OPS-0003 merged |
+| unplaced | INFRA-0009 Token permission groups are checked by scope before, after and between bootstrap runs | INFRA-0004, OPS-0004 and OPS-0009 merged |
 | unplaced | MUI-0001 The view bridge and Echo's view, the template for every Motif view | CAD-0009, MOT-0001 and ACC-0001 merged |
 | unplaced | MUI-0002 The Motif status view | MUI-0001 and CAD-0008 merged |
 | unplaced | OPS-0001 Rotate Cadence's claim signing key without dropping calls | CAD-0002, OPS-0006 and FER-0009 merged |

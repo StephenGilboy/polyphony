@@ -30,6 +30,18 @@ run "names_every_resource_for_its_component_and_environment" {
   }
 }
 
+# Cloudflare reports every database's read replication. Left unset, the
+# provider plans an update on every run, so no plan is ever clean and the
+# staging state rotation refuses (OPS-0009).
+run "states_read_replication_so_an_unchanged_database_plans_no_update" {
+  command = plan
+
+  assert {
+    condition     = alltrue([for d in cloudflare_d1_database.this : d.read_replication.mode == "disabled"])
+    error_message = "every D1 database sets read_replication to disabled, the mode Cloudflare reports"
+  }
+}
+
 run "creates_nothing_for_an_empty_map" {
   command = plan
   variables {
