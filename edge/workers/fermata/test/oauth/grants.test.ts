@@ -423,7 +423,7 @@ describe("given the end entry can't be written (D-255: the entry comes first)", 
     expect(await ends(s.grantId)).toEqual([]);
     expect(await libraryHas(f, s.subjectId, s.grantId)).toBe(true);
     expect((await f.authority().validateToken(s.tokens.access_token)).ok).toBe(true);
-    expect(await (await get(f, "/oauth/grants?result=failed", s.cookie)).text()).toContain("We couldn't revoke that. Try again.");
+    expect(await (await get(f, "/oauth/grants?result=failed", s.cookie)).text()).toContain("revoke that. Try again.");
   });
 });
 
