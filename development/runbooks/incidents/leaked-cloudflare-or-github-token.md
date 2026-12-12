@@ -23,7 +23,7 @@ Covers the four Cloudflare API tokens the bootstrap mints, the Access service to
   ```
 
 - Owner: for a GitHub token, revoke it in GitHub's token settings, create a new one with the same permissions and an expiry ([the bootstrap](../bootstrap.md), "Before the first run"), and run the bootstrap again with it.
-- Owner: a state credential (an R2 token for a state bucket) is replaced through the state bootstrap; the secret inventory and its rotation steps are in `development/runbooks/secret-rotation.md` (planned: OPS-0007).
+- Owner: a state credential (an R2 token for a state bucket) is replaced through the state bootstrap; staging's read-only one with its passphrase, by `development/scripts/bootstrap/bootstrap.sh --rotate staging-state`; the rotation steps are in `development/runbooks/secret-rotation.md`.
 
 ## Recover
 
