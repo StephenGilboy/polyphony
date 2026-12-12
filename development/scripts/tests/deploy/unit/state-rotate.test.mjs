@@ -288,8 +288,9 @@ test("security: given tofu's error text echoing either passphrase, raw or as an 
 });
 
 test("given a plan's JSON, planChanges lists only addresses and actions, never a value", () => {
-  const m = (address, actions, after) => ({ address, mode: "managed", change: { actions, after } });
+  const m = (address, actions, after) => ({ address, mode: "managed", change: { actions, before: after && Object.fromEntries(Object.keys(after).map((k) => [k, "v0"])), after } });
   const plan = { resource_changes: [m("a.b", ["update"], { secret: "v1" }), m("c.d", ["no-op"]), m("e.f", ["delete", "create"]), { address: 'data.x.private["owner@example.net"]', mode: "data", change: { actions: ["read"] } }], resource_drift: [m("g.h", ["update"], { x: "v2" })] };
-  assert.deepEqual(planChanges(plan), ["update a.b", "delete+create e.f", "drift: update g.h"], "data sources are left out");
+  assert.deepEqual(planChanges(plan), ["update a.b (changes: secret)", "delete+create e.f", "drift: update g.h (changes: x)"], "data sources are left out; an update names its changed attributes, never their values");
+  assert.ok(!planChanges(plan).join("\n").includes("v1"));
   assert.deepEqual(planChanges({}), []);
 });
