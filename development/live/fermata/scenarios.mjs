@@ -238,8 +238,11 @@ const signInReplay = {
   boundary: "B1",
   environments: ["staging"],
   needs: ["access"],
-  // The capture store must be up to read the mail.
-  targets: (ctx) => (ctx.components?.deployed?.includes("mail-capture") ? ["fermata", "mail-capture"] : []),
+  // The capture store must be up to read the mail. Budget: one Sign-in mail
+  // per run that may send one (ctx.signInMail: the nightly, or an agent's run
+  // that asks), against staging's 3 per address per hour; a deploy's run
+  // reports it as none deployed.
+  targets: (ctx) => (ctx.signInMail === true && ctx.components?.deployed?.includes("mail-capture") ? ["fermata", "mail-capture"] : []),
   run: guarded(async (ctx) => {
     const clientId = await clientFor(ctx);
     if (clientId === null) return fail("the live check's client could not register");

@@ -21,6 +21,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { MAX_CLIENT_ID_CHARS, PUBLIC_SCOPES, scenarios } from "../../../live/fermata/scenarios.mjs";
 import { honestFermata } from "./fermata-fake.mjs";
+import { mailsSignIn } from "../../../live/lib/main.mjs";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../../..");
 const HOST = "staging.example.net";
@@ -91,6 +92,7 @@ function ctxOver(fetch, { access = PAIR } = {}) {
     url: (path) => `https://${HOST}${path}`,
     http: createHttp({ fetch, stagingHost: HOST, access }),
     components: { deployed: ["fermata", "mail-capture"], stagingOnly: [], held: [] },
+    signInMail: true,
     secrets,
     addSecret: (v) => secrets.push(v),
   };
@@ -225,4 +227,16 @@ test("given no capture store deployed, the sign-in replay has nothing to target"
   c.components = { deployed: ["fermata"], stagingOnly: [], held: [] };
   assert.deepEqual(await byId("fermata.sign-in-replay").targets(c), []);
   assert.deepEqual(await byId("fermata.sign-in-replay").targets(ctx(null)), ["fermata", "mail-capture"]);
+});
+
+test("budget: the sign-in replay sends a Sign-in mail only on a run that may (the nightly, or an agent's run that asks), never on a deploy's", async () => {
+  const c = ctx(null);
+  c.signInMail = false;
+  assert.deepEqual(await byId("fermata.sign-in-replay").targets(c), []);
+  const nightly = "StephenGilboy/polyphony/.github/workflows/live-nightly.yml@refs/heads/main";
+  assert.equal(mailsSignIn({ GITHUB_WORKFLOW_REF: nightly }), true);
+  assert.equal(mailsSignIn({ POLYPHONY_LIVE_SIGN_IN_MAIL: "1" }), true);
+  for (const vars of [{}, { GITHUB_WORKFLOW_REF: "StephenGilboy/polyphony/.github/workflows/deploy.yml@refs/heads/main" }, { GITHUB_WORKFLOW_REF: "x/.github/workflows/live-nightly.yml.bak@refs/heads/main" }, { GITHUB_WORKFLOW_REF: "live-nightly.yml@main" }, { POLYPHONY_LIVE_SIGN_IN_MAIL: "true" }]) {
+    assert.equal(mailsSignIn(vars), false, JSON.stringify(vars));
+  }
 });
