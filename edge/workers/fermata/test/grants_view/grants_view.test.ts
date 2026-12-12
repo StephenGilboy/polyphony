@@ -44,6 +44,22 @@ function record(id: string, grantExpiry: number, createdAt = NOW - DAY, userId =
 const base = { subjectId: VISITOR, records: [], more: false, entries: [], lastUsed: new Map<string, number | null>(), now: NOW };
 
 describe("given a Visitor's Grants, when the view is made (acceptance 1 and 4)", () => {
+  // PR 1 review, note 1: these two killed mutants survived before.
+  it("security: then a record held for another Subject never shows as this Subject's, and never proves expiry", () => {
+    const v = grantsView({ ...base, records: [record("g1", NOW + DAY, NOW - DAY, OTHER), record("g2", NOW - 1, NOW - DAY, OTHER)], entries: [entry("granted", "g1", NOW - DAY), entry("granted", "g2", NOW - DAY)] });
+    expect(v.rows.map((r) => [r.grantId, r.state])).toEqual([
+      ["g1", "ended"],
+      ["g2", "ended"],
+    ]);
+    expect(v.expiredProofs).toEqual([]);
+  });
+
+  it("then a record past its Grant's expiry proves nothing when an end entry already says how the Grant ended", () => {
+    const v = grantsView({ ...base, records: [record("g1", NOW - 1)], entries: [entry("granted", "g1", NOW - DAY), entry("revoked", "g1", NOW - 10)] });
+    expect(v.rows.map((r) => r.state)).toEqual(["revoked"]);
+    expect(v.expiredProofs).toEqual([]);
+  });
+
   it("then a live record with its granted entry is active, with its client, Scopes, times and last use", () => {
     const v = grantsView({ ...base, records: [record("g1", NOW + DAY)], entries: [entry("granted", "g1", NOW - DAY)], lastUsed: new Map([["g1", NOW - 60]]) });
     expect(v.rows).toEqual([
