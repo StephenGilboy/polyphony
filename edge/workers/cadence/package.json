@@ -11,7 +11,8 @@
   },
   "dependencies": {
     "@modelcontextprotocol/server": "2.4.0",
-    "@polyphony/counterpoint": "workspace:*"
+    "@polyphony/counterpoint": "workspace:*",
+    "@polyphony/logging": "workspace:*"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "1.10.3",

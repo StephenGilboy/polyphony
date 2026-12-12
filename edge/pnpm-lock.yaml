@@ -340,6 +340,9 @@ importers:
       '@polyphony/counterpoint':
         specifier: workspace:*
         version: link:../../packages/counterpoint
+      '@polyphony/logging':
+        specifier: workspace:*
+        version: link:../../packages/logging
     devDependencies:
       '@cloudflare/vitest-plugin':
         specifier: 1.10.3

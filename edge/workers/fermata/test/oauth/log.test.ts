@@ -57,6 +57,15 @@ describe("security: given values a client or a service chose", () => {
     expect(JSON.stringify(out)).not.toContain(address);
   });
 
+  it("then a library error with a server status (5xx) goes through console.error, so Workers Issues groups it, and a client one doesn't", () => {
+    const { out, err } = linesOf(() => {
+      logOAuthError(log, { code: "temporarily_unavailable", status: 503, internal: { category: "storage", reason: "unavailable" } });
+      logOAuthError(log, { code: "invalid_request", status: 400, internal: { category: "authorize", reason: "bad_request" } });
+    });
+    expect(err).toEqual([{ request_id: null, worker: "fermata", environment: "production", outcome: "oauth_error", reason: "storage:unavailable:temporarily_unavailable", status: 503 }]);
+    expect(out).toEqual([{ request_id: null, worker: "fermata", environment: "production", outcome: "oauth_error", reason: "authorize:bad_request:invalid_request", status: 400 }]);
+  });
+
   it("then a setting name that isn't a constant's shape makes the reason invalid, never the name", () => {
     const { err } = linesOf(() => logFermataSettings(log, "pages_unconfigured", ["SITE_NAME", address]));
     expect(err).toEqual([{ request_id: null, worker: "fermata", environment: "production", outcome: "pages_unconfigured", reason: "invalid" }]);
