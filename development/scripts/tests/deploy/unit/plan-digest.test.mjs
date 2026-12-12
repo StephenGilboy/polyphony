@@ -1,7 +1,7 @@
 // INFRA-0004 (D-171): the digest Stephen sees binds the plan production applies.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { planDigest, summaryLines, canonicalJson, jobOutputDigest } from "../../../deploy/lib/plan-digest.mjs";
+import { planDigest, summaryLines, canonicalJson, jobOutputDigest, digestParts } from "../../../deploy/lib/plan-digest.mjs";
 
 const SENTINEL = "sentinel-digest-5d1e";
 const PASS = "passphrase-for-tests-only";
@@ -79,4 +79,26 @@ test("given anything but a 64-character lower-case hex digest, the job-output fo
   for (const bad of ["", "0".repeat(63), "0".repeat(65), "A".repeat(64), "g".repeat(64), null]) {
     assert.throws(() => jobOutputDigest(bad), /not a plan digest/);
   }
+});
+
+// FU-665: when production's re-plan doesn't match the digest Stephen saw,
+// both jobs print the same keyed parts, so the log shows which change or key
+// differs, never a value.
+test("security: given a plan holding a secret, its digest parts name addresses with a short keyed fingerprint and never a value", () => {
+  const p = plan([rc("module.o.cloudflare_notification_policy.budget", ["create"], { email: SENTINEL })], { output_changes: { zone_id: { actions: ["create"], after: SENTINEL } } });
+  const lines = digestParts({ production: p, shared: plan([]) }, PASS);
+  const text = lines.join("\n");
+  assert.ok(!text.includes(SENTINEL));
+  assert.match(lines[0], /^key check: [g-v]{12}$/);
+  assert.ok(lines.some((l) => /^production: module\.o\.cloudflare_notification_policy\.budget [g-v]{12}$/.test(l)));
+  assert.ok(lines.some((l) => /^production: output zone_id [g-v]{12}$/.test(l)));
+});
+
+test("given one change's values differ, only that change's part differs; given another passphrase, the key check and every part differ", () => {
+  const base = [rc("a.x", ["create"], { v: 1 }), rc("a.y", ["create"], { v: 2 })];
+  const a = digestParts({ production: plan(base) }, PASS);
+  const b = digestParts({ production: plan([base[0], rc("a.y", ["create"], { v: 3 })]) }, PASS);
+  const c = digestParts({ production: plan(base) }, PASS + "x");
+  assert.deepEqual(a.filter((l, i) => l !== b[i]), [a.find((l) => l.startsWith("production: a.y "))]);
+  assert.ok(a.every((l, i) => l !== c[i]));
 });
