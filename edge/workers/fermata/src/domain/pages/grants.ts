@@ -1,0 +1,173 @@
+// The Grants page's render functions (FER-0005, D-123, D-325). Pure, in
+// Overture's shell like the sign-in pages: every value is escaped text,
+// forms are native and labelled, a revoke needs a ticked confirmation
+// (no script), and a status takes focus on load. Fermata ships no CSS.
+// Each form is named: readers list a page's forms as landmarks, and an
+// unnamed one is a stop nobody can tell apart from the next.
+import { GRANTS_LIST_MAX, GRANTS_REVOKE_PATH, GRANTS_SIGN_OUT_PATH, type GrantRow, type GrantsStatus } from "../grants_view/grants_view.ts";
+import { html, oauthPath } from "./escape.ts";
+import { type Shell, type SignInPage, lifetimeInWords, page, signInForm } from "./pages.ts";
+
+const FOOTER = "Signing in with your email only proves you can read it. You see and revoke only your own connections.";
+
+export interface GrantsPage extends Shell {
+  readonly rows: readonly GrantRow[];
+  readonly status: GrantsStatus | null;
+  readonly more: boolean;
+}
+
+export interface OpenGrantsPage extends Shell {
+  /** Where Open posts: the link's own path. */
+  readonly action: string;
+}
+
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"] as const;
+
+type Utc = { readonly year: number; readonly month: number; readonly day: number; readonly hour: number; readonly minute: number; readonly second: number };
+
+/** A time in seconds as UTC calendar parts (days to civil date, proleptic Gregorian). No clock is read. */
+const MINUTE = 60;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+
+function utc(seconds: number): Utc {
+  const whole = Math.floor(seconds);
+  const days = Math.floor(whole / DAY);
+  const rest = whole - days * DAY;
+  const z = days + 719_468;
+  const era = Math.floor(z / 146_097);
+  const doe = z - era * 146_097;
+  const yoe = Math.floor((doe - Math.floor(doe / 1460) + Math.floor(doe / 36_524) - Math.floor(doe / 146_096)) / 365);
+  const doy = doe - (365 * yoe + Math.floor(yoe / 4) - Math.floor(yoe / 100));
+  const mp = Math.floor((5 * doy + 2) / 153);
+  const day = doy - Math.floor((153 * mp + 2) / 5) + 1;
+  const month = mp < 10 ? mp + 3 : mp - 9;
+  const year = yoe + era * 400 + (month <= 2 ? 1 : 0);
+  return { year, month, day, hour: Math.floor(rest / HOUR), minute: Math.floor((rest % HOUR) / MINUTE), second: rest % MINUTE };
+}
+
+const two = (n: number) => String(n).padStart(2, "0");
+
+/** A time in seconds, in words, in UTC: "12 December 2026 at 17:05 UTC". */
+export function dateInWords(seconds: number): string {
+  const t = utc(seconds);
+  return `${t.day} ${MONTHS[t.month - 1] ?? ""} ${t.year} at ${two(t.hour)}:${two(t.minute)} UTC`;
+}
+
+/** The same time as a machine-readable `datetime`: "2026-12-12T17:05:00Z". */
+export function isoUtc(seconds: number): string {
+  const t = utc(seconds);
+  return `${t.year}-${two(t.month)}-${two(t.day)}T${two(t.hour)}:${two(t.minute)}:${two(t.second)}Z`;
+}
+
+function time(seconds: number): string {
+  return `<time datetime="${isoUtc(seconds)}">${html(dateInWords(seconds))}</time>`;
+}
+
+function stateWords(r: GrantRow): string {
+  const at = r.endedAt === null ? "" : ` on ${dateInWords(r.endedAt)}`;
+  switch (r.state) {
+    case "active":
+      return "Active";
+    case "revoked":
+      return `Revoked${at}`;
+    case "revoked_by_owner":
+      return `Revoked by the site owner${at}`;
+    case "expired":
+      return `Expired${at}`;
+    case "ended":
+      return "Ended";
+  }
+}
+
+function grantPanel(r: GrantRow, n: number): string {
+  const scopes = r.scopes.map((s) => `<li><code>${html(s)}</code></li>`).join("\n");
+  const revoke =
+    r.state !== "active"
+      ? ""
+      : `
+<form method="post" action="${GRANTS_REVOKE_PATH}" aria-label="Revoke ${html(r.client)}">
+<input type="hidden" name="grant" value="${html(r.grantId)}">
+<fieldset class="field">
+<legend>Revoke ${html(r.client)}</legend>
+<input id="confirm-${n}" name="confirm" type="checkbox" value="yes" required>
+<label for="confirm-${n}">Yes, revoke ${html(r.client)} (required)</label>
+</fieldset>
+<button class="button" type="submit">Revoke</button>
+</form>`;
+  return `<article class="panel" aria-labelledby="grant-${n}">
+<h2 id="grant-${n}">${html(r.client)}</h2>
+<dl>
+<dt>Status</dt>
+<dd>${html(stateWords(r))}</dd>
+<dt>Can use</dt>
+<dd><ul>
+${scopes}
+</ul></dd>
+<dt>Connected</dt>
+<dd>${time(r.grantedAt)}</dd>
+${r.expiresAt === null ? "" : `<dt>${r.state === "active" ? "Expires" : "Was due to expire"}</dt>\n<dd>${time(r.expiresAt)}</dd>\n`}<dt>Last used</dt>
+<dd>${r.lastUsedAt === null ? "Never" : time(r.lastUsedAt)}</dd>
+</dl>${revoke}
+</article>`;
+}
+
+function statusWords(s: GrantsStatus): string {
+  if (s.kind === "revoked") return `Revoked ${s.client}. It can no longer use your connection.`;
+  return s.kind === "nothing" ? "Nothing was revoked." : "We couldn't revoke that. Try again.";
+}
+
+/** The Grants page's email form (D-325): the sign-in form, posting to /oauth/grants with the grants Turnstile action. */
+export function renderGrantsSignIn(m: SignInPage): string {
+  const title = "See your connections";
+  const body = `<p>Enter your email address to see the apps you connected and switch any of them off.</p>
+<section class="panel" aria-label="${title}">
+${signInForm({ ...m.form, purpose: "grants" })}
+</section>
+<p>Following a link from another site shows this form again, even if you are signed in: the page only opens from this site.</p>`;
+  return page(m, m.form.error === undefined ? title : `Error: ${title}`, body, title, FOOTER);
+}
+
+export function renderGrantsCheckInbox(m: Shell & { readonly linkLifetime: number }): string {
+  return page(
+    m,
+    "Check your inbox for your connections link",
+    `<p role="status">If that address can receive mail, a Sign-in link to your connections is on its way. Open it in this browser within ${html(lifetimeInWords(m.linkLifetime))}. It works once.</p>
+<p>No mail? Check your spam folder, or ask again.</p>`,
+    "Check your inbox",
+    FOOTER,
+  );
+}
+
+/** A Grants link's page in the browser that asked: one button, which starts the Grants session. */
+export function renderOpenGrants(m: OpenGrantsPage): string {
+  const action = oauthPath(m.action) ?? "/oauth/link";
+  return page(
+    m,
+    "Open your connections",
+    `<p>This link opens the page where you see and revoke your connections, in this browser, for a short time.</p>
+<form method="post" action="${html(action)}">
+<button class="button" type="submit" name="decision" value="open">Open your connections</button>
+</form>`,
+    "Open your connections",
+    FOOTER,
+  );
+}
+
+/** The Grants page itself: the session Subject's Grants, a status if any, and sign-out. */
+export function renderGrants(m: GrantsPage): string {
+  const status = m.status === null ? "" : `<p class="status" role="status" tabindex="-1" autofocus>${html(statusWords(m.status))}</p>\n`;
+  const list = m.rows.length === 0 ? "<p>You have no connections.</p>" : m.rows.map((r, i) => grantPanel(r, i + 1)).join("\n");
+  const more = m.more ? `\n<p>Only your first ${GRANTS_LIST_MAX} connections are shown.</p>` : "";
+  return page(
+    m,
+    "Your connections",
+    `${status}<p>Each app you connected, what it can use, and when it was last used. Revoking one stops it on its next call.</p>
+${list}${more}
+<form method="post" action="${GRANTS_SIGN_OUT_PATH}" aria-label="Sign out">
+<button class="button" type="submit">Sign out</button>
+</form>`,
+    "Your connections",
+    FOOTER,
+  );
+}

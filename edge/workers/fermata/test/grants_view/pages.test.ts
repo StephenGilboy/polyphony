@@ -5,7 +5,7 @@
 import { ASSET_MANIFEST } from "@polyphony/site-shell";
 import { describe, expect, it } from "vitest";
 import type { GrantRow } from "../../src/domain/grants_view/grants_view.ts";
-import { dateInWords, renderGrants, renderGrantsCheckInbox, renderGrantsSignIn, renderOpenGrants } from "../../src/domain/pages/grants.ts";
+import { dateInWords, isoUtc, renderGrants, renderGrantsCheckInbox, renderGrantsSignIn, renderOpenGrants } from "../../src/domain/pages/grants.ts";
 import { assetsFrom } from "../../src/domain/pages/pages.ts";
 import { HTML_ROUTES, pageRegistry } from "../../src/domain/pages/registry.ts";
 
@@ -42,20 +42,21 @@ describe("given a Visitor without a Grants session, when the Grants page's sign-
 describe("given a Visitor's Grants, when the page renders (acceptance 1 and 5)", () => {
   it("then each Grant is a panel naming its client, Scopes, when it was granted, expires and was last used", () => {
     const html = page([active]);
-    expect(html).toContain('<section class="panel" aria-labelledby="grant-1">');
+    expect(html).toContain('<article class="panel" aria-labelledby="grant-1">');
     expect(html).toContain('<h2 id="grant-1">Fixture Client</h2>');
     expect(html).toContain("<dt>Status</dt>\n<dd>Active</dd>");
     expect(html).toContain("<li><code>echo:read</code></li>\n<li><code>tonic:read</code></li>");
-    expect(html).toContain(`<dt>Connected</dt>\n<dd><time datetime="${new Date((NOW - 86_400) * 1000).toISOString()}">${dateInWords(NOW - 86_400)}</time></dd>`);
+    expect(html).toContain(`<dt>Connected</dt>\n<dd><time datetime="${isoUtc(NOW - 86_400)}">${dateInWords(NOW - 86_400)}</time></dd>`);
     expect(html).toContain("<dt>Expires</dt>");
     expect(html).toContain("<dt>Last used</dt>");
   });
 
   it("then an active Grant's revoke is a native form with the Grant id, a labelled required confirmation and a Revoke button, no script (D-123)", () => {
     const html = page([active]);
-    expect(html).toContain('<form method="post" action="/oauth/grants/revoke">');
+    expect(html).toContain('<form method="post" action="/oauth/grants/revoke" aria-label="Revoke Fixture Client">');
     expect(html).toContain('<input type="hidden" name="grant" value="g1">');
-    expect(html).toContain('<label for="confirm-1">Yes, revoke Fixture Client</label>');
+    expect(html).toContain('<fieldset class="field">\n<legend>Revoke Fixture Client</legend>');
+    expect(html).toContain('<label for="confirm-1">Yes, revoke Fixture Client (required)</label>');
     expect(html).toContain('<input id="confirm-1" name="confirm" type="checkbox" value="yes" required>');
     expect(html).toContain('<button class="button" type="submit">Revoke</button>');
     expect(html).not.toMatch(/<script>|onclick|onsubmit/);
@@ -64,7 +65,7 @@ describe("given a Visitor's Grants, when the page renders (acceptance 1 and 5)",
   it("then a never-used Grant says Never, and the page has a sign-out form", () => {
     const html = page([{ ...active, lastUsedAt: null }]);
     expect(html).toContain("<dt>Last used</dt>\n<dd>Never</dd>");
-    expect(html).toContain('<form method="post" action="/oauth/grants/sign-out">');
+    expect(html).toContain('<form method="post" action="/oauth/grants/sign-out" aria-label="Sign out">');
   });
 
   it("then no Grants says so, and more than the first page says only the first are shown", () => {
@@ -116,7 +117,10 @@ describe("given the page registry (D-121)", () => {
     expect(new Set(HTML_ROUTES).size).toBe(11);
   });
 
-  it("then dates read in words in UTC", () => {
+  it("then dates read in words in UTC, and as ISO times, the same as the platform's calendar", () => {
     expect(dateInWords(Date.UTC(2026, 11, 12, 17, 5) / 1000)).toBe("12 December 2026 at 17:05 UTC");
+    for (const t of [0, 951_782_400, 1_709_164_800, 1_800_000_000, 4_102_444_799, 1_234_567_890]) {
+      expect(isoUtc(t)).toBe(new Date(t * 1000).toISOString().replace(".000Z", "Z"));
+    }
   });
 });

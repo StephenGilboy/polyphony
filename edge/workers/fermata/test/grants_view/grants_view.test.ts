@@ -4,7 +4,7 @@
 // status may name a client. Storage and routes come in PRs 2 and 3.
 import { describe, expect, it } from "vitest";
 import { AUDIT_EVENTS, END_EVENTS, type StoredAuditEntry, makeAuditEntry } from "../../src/domain/audit/audit.ts";
-import { RECORD_GRANT_GRACE, endEntry } from "../../src/domain/oauth/index.ts";
+import { RECORD_GRACE_SECONDS } from "../../src/domain/oauth/grant.ts";
 import {
   GRANTS_COOKIE,
   GRANTS_LIST_MAX,
@@ -38,7 +38,7 @@ function entry(event: string, grantId: string, at: number, subjectId = VISITOR, 
 
 /** A library record for a Grant that expires at `grantExpiry` (the record lives the grace past it). */
 function record(id: string, grantExpiry: number, createdAt = NOW - DAY, userId = VISITOR): LibraryGrant {
-  return { id, clientId: client.id, userId, scope: ["echo:read", "tonic:read"], createdAt, expiresAt: grantExpiry + RECORD_GRANT_GRACE };
+  return { id, clientId: client.id, userId, scope: ["echo:read", "tonic:read"], createdAt, expiresAt: grantExpiry + RECORD_GRACE_SECONDS };
 }
 
 const base = { subjectId: VISITOR, records: [], more: false, entries: [], lastUsed: new Map<string, number | null>(), now: NOW };
@@ -114,7 +114,7 @@ describe("security: given records or entries of another Subject (acceptance 1, s
   });
 });
 
-describe("given the new audit events and proofs (D-325, D-326)", () => {
+describe("given the new audit events (D-325, D-326); the new proofs are in test/oauth/domain.test.ts", () => {
   it("then the closed list has grants_session_started and revoked_by_owner, and the end events are revoked, revoked_by_owner and expired", () => {
     expect(AUDIT_EVENTS).toContain("grants_session_started");
     expect(AUDIT_EVENTS).toContain("revoked_by_owner");
@@ -126,14 +126,6 @@ describe("given the new audit events and proofs (D-325, D-326)", () => {
     expect(started).toEqual({ ok: true, value: { event: "grants_session_started", subjectId: VISITOR, grantId: null, client: null, scopes: null } });
     expect(makeAuditEntry({ event: "revoked_by_owner", subjectId: VISITOR, client, scopes: "echo:read" })).toEqual({ ok: false, error: { code: "missing_field", field: "grant_id" } });
     expect(makeAuditEntry({ event: "revoked_by_owner", subjectId: VISITOR, grantId: "g1", scopes: "echo:read" })).toEqual({ ok: false, error: { code: "missing_field", field: "client_id" } });
-  });
-
-  it("then subject_revoked writes revoked and owner_revoked writes revoked_by_owner, once, on a granted Grant only", () => {
-    const live = { granted: true, ended: false };
-    expect(endEntry("subject_revoked", live)).toBe("revoked");
-    expect(endEntry("owner_revoked", live)).toBe("revoked_by_owner");
-    expect(endEntry("subject_revoked", { granted: true, ended: true })).toBeNull();
-    expect(endEntry("owner_revoked", { granted: false, ended: false })).toBeNull();
   });
 });
 
