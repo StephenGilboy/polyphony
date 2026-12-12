@@ -27,7 +27,7 @@ export class TokenAuthority extends WorkerEntrypoint<Record<string, unknown>> {
       if (v === null) return REFUSED;
       const ended = await grantEnded(this.env["DB"] as D1Database, named.grantId);
       if (!ended.ok) {
-        logFermata("authority_end_read_failed");
+        logFermata(st.fermata.log, "authority_end_read_failed");
         return REFUSED;
       }
       return tokenAnswer({ userId: v.userId, props: v.props, scope: v.scope, expiresAt: v.expiresAt }, named, ended.value, st.fermata.ownerSubjectId);

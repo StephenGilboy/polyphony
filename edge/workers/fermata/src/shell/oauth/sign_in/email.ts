@@ -23,7 +23,7 @@ import { turnstileTokenOf } from "../../../domain/sign_in/turnstile.ts";
 import { insertSignInLinkUnderLimit } from "../../storage/index.ts";
 import { nowSeconds } from "../clock.ts";
 import { type Pages, formOf, keyedHash, pagesFor } from "../link.ts";
-import { logFermata, logFermataCode, logFermataSettings } from "../log.ts";
+import { type FermataLog, logFermata, logFermataCode, logFermataSettings } from "../log.ts";
 import { refusedLocally, unavailableNow } from "../respond.ts";
 import type { SignIn, SignInContext, SignInResult, WaitUntil } from "./index.ts";
 import { type Verify, siteverifyWith } from "./siteverify.ts";
@@ -56,13 +56,13 @@ function mailerOf(env: Readonly<Record<string, unknown>>): Mailer | null {
 }
 
 /** Sends after the answer; a failure, thrown at once or later, logs only Email Service's error code. */
-function sendLater(waitUntil: WaitUntil, mailer: Mailer, mail: SignInMail): void {
+function sendLater(log: FermataLog, waitUntil: WaitUntil, mailer: Mailer, mail: SignInMail): void {
   waitUntil(
     Promise.resolve()
       .then(() => mailer.send(mail))
       .then(
-        () => logFermata("sign_in_mail_sent"),
-        (e: unknown) => logFermataCode("sign_in_mail_failed", (e as { code?: unknown } | null)?.code),
+        () => logFermata(log, "sign_in_mail_sent"),
+        (e: unknown) => logFermataCode(log, "sign_in_mail_failed", (e as { code?: unknown } | null)?.code),
       ),
   );
 }
@@ -80,7 +80,7 @@ export function emailSignIn(deps: EmailSignInDeps = { verify: siteverifyWith((r)
       const mailer = mailerOf(env);
       if (p === null) return answer(unavailableNow());
       if (!read.ok || limiter === null || !mail.ok || mailer === null) {
-        logFermataSettings("sign_in_unconfigured", [
+        logFermataSettings(f.log, "sign_in_unconfigured", [
           ...(read.ok ? [] : read.problems),
           ...(limiter === null ? ["SIGN_IN_IP_LIMIT"] : []),
           ...(mail.ok ? [] : mail.problems),
@@ -106,7 +106,7 @@ export function emailSignIn(deps: EmailSignInDeps = { verify: siteverifyWith((r)
       if (request.method === "GET") return page(renderSignIn({ ...p.shell, form: form("") }), 200);
       if (request.method !== "POST") return answer(new Response(null, { status: 405, headers: { allow: "GET, POST", "cache-control": "no-store" } }));
       if (!sameOrigin(url.origin, request.headers.get("origin"), request.headers.get("sec-fetch-site"))) {
-        logFermata("sign_in_cross_site");
+        logFermata(f.log, "sign_in_cross_site");
         return answer(new Response("Cross-site requests are refused.\n", { status: 403, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } }));
       }
       const body = new URLSearchParams((await formOf(request, MAX_FORM_BYTES)) ?? "");
@@ -122,7 +122,7 @@ export function emailSignIn(deps: EmailSignInDeps = { verify: siteverifyWith((r)
       const token = turnstileTokenOf(body);
       const passed = token !== null && (await deps.verify({ secret: config.secret, token, ip, idempotencyKey: crypto.randomUUID(), check: config.check }));
       if (!passed) {
-        logFermata("sign_in_turnstile_failed");
+        logFermata(f.log, "sign_in_turnstile_failed");
         return page(renderSignIn({ ...p.shell, form: form(typed, "check-failed") }), 400);
       }
 
@@ -131,22 +131,22 @@ export function emailSignIn(deps: EmailSignInDeps = { verify: siteverifyWith((r)
       const done = page(renderCheckInbox({ ...p.shell, linkLifetime: f.lifetimes.sign_in_link }), 200, { "set-cookie": browserCookie(browser, f.lifetimes.sign_in_link) }, false);
       const underIpLimit = (await limiter.limit({ key: await keyedHash(p.key, `ip-group:${ipGroup(ip)}`) })).success;
       if (!underIpLimit) {
-        logFermata("sign_in_ip_limited");
+        logFermata(f.log, "sign_in_ip_limited");
         return done;
       }
       const email = subject.value.normalised;
       if (!mayMail(mail.value, email)) {
         // Staging's allowlist (D-46): nothing is made or sent, and the answer is the same.
-        logFermata("sign_in_not_allowlisted");
+        logFermata(f.log, "sign_in_not_allowlisted");
         return done;
       }
       const made = await mint(p, db, deps, { email, authQuery, browser, window: config.limits.perEmail });
-      if (made === "failed") logFermata("sign_in_store_failed");
-      else if (made === "limited") logFermata("sign_in_email_limited");
+      if (made === "failed") logFermata(f.log, "sign_in_store_failed");
+      else if (made === "limited") logFermata(f.log, "sign_in_email_limited");
       else {
         const message = signInMail({ to: email, from: mail.value.sender, siteName: p.shell.siteName, link: `${new URL(f.issuer).origin}/oauth/link/${made.token}`, lifetimeSeconds: f.lifetimes.sign_in_link });
-        if (message === null) logFermata("sign_in_mail_refused");
-        else sendLater(waitUntil, mailer, message);
+        if (message === null) logFermata(f.log, "sign_in_mail_refused");
+        else sendLater(f.log, waitUntil, mailer, message);
       }
       return done;
     },

@@ -92,7 +92,7 @@ export async function token(request: Request, env: Env, ctx: ExecutionContext, f
   const reasons: string[] = [];
   const server = buildServer(f, (e) => {
     reasons.push(e.internal?.reason);
-    logOAuthError(e);
+    logOAuthError(f.log, e);
   });
   if (server === null) return new Response('{"error":"unavailable"}', { status: 503, headers: { "content-type": "application/json", "cache-control": "no-store" } });
   const text = await boundedText(request);
@@ -107,12 +107,12 @@ export async function token(request: Request, env: Env, ctx: ExecutionContext, f
 
   if (body !== null && grantType === "authorization_code") {
     const named = grantNamed(body.get("code"));
-    if (named !== null && reasons.includes("code_replayed")) await writeEnd(db, named.grantId, "code_replayed");
+    if (named !== null && reasons.includes("code_replayed")) await writeEnd(f.log, db, named.grantId, "code_replayed");
     if (named !== null && reasons.includes("client_mismatch")) {
       // A genuine code (its hash matched) presented by another client: the code is out, so its Grant goes.
       try {
         await server.getOAuthApi(env).revokeGrant(named.grantId, named.subjectId);
-        await writeEnd(db, named.grantId, "client_mismatch");
+        await writeEnd(f.log, db, named.grantId, "client_mismatch");
       } catch {
         // The library's refusal stands; the Grant is ended by the end entry or not at all.
       }
@@ -120,7 +120,7 @@ export async function token(request: Request, env: Env, ctx: ExecutionContext, f
   }
   if (revocation && proof && response.status === 200) {
     const named = grantNamed(body?.get("token"));
-    if (named !== null) await writeEnd(db, named.grantId, "refresh_revoked");
+    if (named !== null) await writeEnd(f.log, db, named.grantId, "refresh_revoked");
   }
   return response;
 }

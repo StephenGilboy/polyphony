@@ -368,6 +368,9 @@ importers:
       '@polyphony/counterpoint':
         specifier: workspace:*
         version: link:../../packages/counterpoint
+      '@polyphony/logging':
+        specifier: workspace:*
+        version: link:../../packages/logging
       '@polyphony/site-shell':
         specifier: workspace:*
         version: link:../../packages/site-shell

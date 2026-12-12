@@ -38,6 +38,7 @@ security:
   - "Given Cadence cannot read the Lockdown flag, when a call arrives, then Cadence fails closed and refuses the call"
   - "Given repeated panic or clear attempts with wrong codes, when they are entered, then they count toward the per-Owner lockout"
   - "Given Lockdown is turned on or off, when it happens, then it is in the Audit log with who and how, and the Owner is alerted"
+  - "Given Lockdown is on, when the page loads, then it still shows Grants and revoking still works"
 tasks:
   - lockdown.rs in Counterpoint - LockdownState and the pure decision for each request kind
   - a Durable Object holding the flag, read by Fermata and Cadence on each request
@@ -50,3 +51,4 @@ If anything might be loose, one action confirmed by the second factor stops ever
 
 ## Notes
 - `development/runbooks/incidents/leaked-grant-or-owner-token.md`, `development/runbooks/incidents/compromised-claim-or-publish-key.md`, `development/runbooks/incidents/owner-inbox-or-authenticator-compromised.md` and `development/runbooks/incidents/personal-data-exposed.md` are in paths because OPS-0006's runbook check refuses its `(planned: FER-0009)` marker once this story's PR notes exist; replace the marker with the real command or runbook.
+- The Grants page line ("Given Lockdown is on, when the page loads...") moved here from FER-0005 (plan approved 2026-12-12): Lockdown can't be tested before it exists. Grants links and Grants sessions (D-325) must keep working under Lockdown, so a Visitor can still see and revoke.

@@ -16,7 +16,7 @@ import type { Fermata } from "../startup.ts";
 import { type D1Database, type ReadLink, consumeSignInLinkFrom, readSignInLink } from "../storage/index.ts";
 import { authorize } from "./authorize.ts";
 import { nowSeconds } from "./clock.ts";
-import { logFermata, logFermataSettings } from "./log.ts";
+import { fermataLogFor, logFermata, logFermataSettings } from "./log.ts";
 import { unavailableNow } from "./respond.ts";
 import type { SignIn, WaitUntil } from "./sign_in/index.ts";
 
@@ -37,7 +37,7 @@ export function pagesFor(env: Readonly<Record<string, unknown>>): Promise<Pages 
     p = (async (): Promise<Pages | null> => {
       const read = readPageConfig(env);
       if (!read.ok) {
-        logFermataSettings("pages_unconfigured", read.problems);
+        logFermataSettings(fermataLogFor(env), "pages_unconfigured", read.problems);
         return null;
       }
       const key = await crypto.subtle.importKey("raw", bytesOf(read.value.linkKey), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
@@ -123,7 +123,7 @@ export async function link(request: Request, env: Readonly<Record<string, unknow
   if (request.method !== "GET" && request.method !== "POST") return new Response(null, { status: 405, headers: { allow: "GET, POST", "cache-control": "no-store" } });
   const url = new URL(request.url);
   if (request.method === "POST" && !sameOrigin(url.origin, request.headers.get("origin"), request.headers.get("sec-fetch-site"))) {
-    logFermata("link_cross_site");
+    logFermata(f.log, "link_cross_site");
     return new Response("Cross-site requests are refused.\n", { status: 403, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
   }
   const token = linkTokenOf(url.pathname);
@@ -131,7 +131,7 @@ export async function link(request: Request, env: Readonly<Record<string, unknow
   const tokenHash = await keyedHash(p.key, token);
   const read = await readSignInLink(db, tokenHash);
   if (!read.ok) {
-    logFermata("link_read_failed");
+    logFermata(f.log, "link_read_failed");
     return unavailableNow();
   }
   const found = read.value;
@@ -142,7 +142,7 @@ export async function link(request: Request, env: Readonly<Record<string, unknow
   if (found !== null) {
     const state = signInLinkState(found.createdAt, found.used, now, f.lifetimes);
     if (!state.ok) {
-      logFermata("link_state_failed");
+      logFermata(f.log, "link_state_failed");
       return unavailableNow();
     }
     const sameBrowser = found.request !== null && browserHash !== null && sameHash(browserHash, found.request.browserHash);
@@ -168,7 +168,7 @@ export async function link(request: Request, env: Readonly<Record<string, unknow
   if (decision === null) return endPage("start-again", p, null, 0);
   const consumed = await consumeSignInLinkFrom(db, tokenHash, browserHash, now);
   if (!consumed.ok) {
-    logFermata("link_consume_failed");
+    logFermata(f.log, "link_consume_failed");
     return unavailableNow();
   }
   // Another request consumed it first.

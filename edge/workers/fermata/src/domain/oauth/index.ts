@@ -13,8 +13,11 @@ import {
   publicScopes,
   splitScopeRequest,
 } from "@polyphony/counterpoint";
-import { MAX_CHARS, clean } from "../audit/audit.ts";
+import { type EndEvent, MAX_CHARS, clean } from "../audit/audit.ts";
 import { isSubjectId } from "../subject/subject.ts";
+import { RECORD_GRACE_SECONDS, isGrantId } from "./grant.ts";
+
+export { RECORD_GRACE_SECONDS, isGrantId };
 
 /** Fermata's routes under the host (D-44): the issuer's path and its endpoints, and RFC 8414's metadata URL for it. */
 export const OAUTH_PATHS = Object.freeze({
@@ -25,13 +28,6 @@ export const OAUTH_PATHS = Object.freeze({
   metadata: "/.well-known/oauth-authorization-server/oauth",
 });
 
-/**
- * How long the library keeps a Grant's record past the Grant's expiry, so a
- * late refresh reaches Fermata's callback and proves `expired` (drift 8).
- * Far above the library's 60 s refresh_token_expired floor; never a life
- * of anything: Fermata's callback refuses every refresh past the expiry.
- */
-export const RECORD_GRACE_SECONDS = 6 * 60 * 60;
 
 /**
  * The most bytes Fermata reads of a request to /oauth/token (a code
@@ -177,14 +173,8 @@ export function refresh(props: unknown, now: number, lifetimes: Lifetimes): Refr
   return Object.freeze({ kind: "Refresh" as const, accessTokenTTL: life.value });
 }
 
-const GRANT_ID = /^[A-Za-z0-9_-]{1,64}$/;
 function grantNamedId(id: string): string | null {
-  return GRANT_ID.test(id) ? id : null;
-}
-
-/** Whether `id` has a Grant id's shape (the library's alphabet, bounded). */
-export function isGrantId(id: unknown): id is string {
-  return typeof id === "string" && grantNamedId(id) !== null;
+  return isGrantId(id) ? id : null;
 }
 
 export type Named = { readonly subjectId: string; readonly grantId: string };
@@ -225,12 +215,14 @@ export function tokenAnswer(validated: Validated | null, named: Named | null, en
 }
 
 /** What the request in hand proved about a Grant's end (drift 8). Absence of a record proves nothing. */
-export type Proof = "second_redemption" | "code_replayed" | "client_mismatch" | "refresh_revoked" | "expired";
+/** What the request in hand proves. `subject_revoked` and `owner_revoked` are the Grants page's revokes (D-325, D-326). */
+export type Proof = "second_redemption" | "code_replayed" | "client_mismatch" | "refresh_revoked" | "expired" | "subject_revoked" | "owner_revoked";
 
 /** The end entry a proof allows: only for a Grant with a `granted` entry and no end entry yet. */
-export function endEntry(proof: Proof | null, state: { readonly granted: boolean; readonly ended: boolean }): "revoked" | "expired" | null {
+export function endEntry(proof: Proof | null, state: { readonly granted: boolean; readonly ended: boolean }): EndEvent | null {
   if (proof === null || !state.granted || state.ended) return null;
-  return proof === "expired" ? "expired" : "revoked";
+  if (proof === "expired") return "expired";
+  return proof === "owner_revoked" ? "revoked_by_owner" : "revoked";
 }
 
 /** A client's name as its Client label: plain text the Audit log can hold, never missing (a client without one is refused before sign-in). */

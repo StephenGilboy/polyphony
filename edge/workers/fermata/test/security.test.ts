@@ -95,6 +95,6 @@ describe("security: no secret or personal data in logs or answers", () => {
       await fetchWith(env);
       await fetchWith(env);
     });
-    expect(lines).toEqual(['{"event":"startup_refused","settings":["SUBJECT_PEPPER"]}']);
+    expect(lines.map((l) => JSON.parse(l) as unknown)).toEqual([{ request_id: null, worker: "fermata", environment: env["POLYPHONY_ENVIRONMENT"], outcome: "startup_refused", reason: "SUBJECT_PEPPER" }]);
   });
 });

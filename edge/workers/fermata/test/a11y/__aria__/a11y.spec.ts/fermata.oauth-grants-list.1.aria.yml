@@ -1,0 +1,13 @@
+- link "Skip to content":
+  - /url: "#main"
+- banner:
+  - paragraph: An Example Site With A Rather Long Name For Phone Widths
+- main:
+  - heading "Your connections" [level=1]
+  - paragraph: Each app you connected, what it can use, and when it was last used. Revoking one stops it on its next call.
+  - paragraph: You have no connections.
+  - paragraph: Only your first 100 connections are shown.
+  - form "Sign out":
+    - button "Sign out"
+- contentinfo:
+  - paragraph: Signing in with your email only proves you can read it. You see and revoke only your own connections.

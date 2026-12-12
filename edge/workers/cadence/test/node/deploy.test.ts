@@ -38,7 +38,9 @@ const DEPLOY_CONFIG = {
   POLYPHONY_CONTENT_LICENCE: "Fixture licence",
   POLYPHONY_LICENCE_REQUEST_POINTER: "Fixture pointer",
 };
-const processEnv = { ...DEPLOY_CONFIG, ...ACCESS };
+// Made-up per-Grant limit numbers (CAD-0004 PR 1; the real ones are deploy config, D-06).
+const GRANT_LIMIT = { limit: 41, period: 10 };
+const processEnv = { ...DEPLOY_CONFIG, ...ACCESS, POLYPHONY_CADENCE_GRANT_LIMIT: JSON.stringify(GRANT_LIMIT) };
 const hosts = readHosts(DEPLOY_CONFIG);
 
 type Env = "staging" | "production";
@@ -53,7 +55,7 @@ function raw(): Record<string, unknown> {
 function dryRun(env: Env, extra: string[] = []) {
   const plan = planWranglerCall(["deploy", "--env", env, "--dry-run"], processEnv, { workerDir: worker });
   if (!plan.ok) throw new Error(plan.reason);
-  const generated = deployConfigFor("cadence", env, raw(), plan.hosts, { access: plan.access, ownerSubjectId: plan.ownerSubjectId });
+  const generated = deployConfigFor("cadence", env, raw(), plan.hosts, { access: plan.access, ownerSubjectId: plan.ownerSubjectId, grantLimit: plan.grantLimit });
   if (!generated.ok) throw new Error(generated.reason);
   writeFileSync(plan.configPath, JSON.stringify(generated.value), { flag: "wx", mode: 0o600 });
   try {
@@ -73,11 +75,12 @@ function reportedBindings(out: string): string[] {
   return [...out.matchAll(/^env\.([A-Z][A-Z0-9_]*)\b/gm)].map((m) => m[1] ?? "").sort();
 }
 
-/** The checker's view of an env's bindings: its service bindings, Durable Object bindings (CAD-0006) and vars. */
+/** The checker's view of an env's bindings: its service bindings, Durable Object bindings (CAD-0006), Rate Limiting bindings (CAD-0004) and vars. */
 function checkedBindings(level: Record<string, unknown>): string[] {
   const services = (level.services as { binding: string }[] | undefined) ?? [];
   const objects = (level.durable_objects as { bindings?: { name: string }[] } | undefined)?.bindings ?? [];
-  return [...services.map((s) => s.binding), ...objects.map((o) => o.name), ...Object.keys((level.vars as object | undefined) ?? {})].sort();
+  const limits = (level.ratelimits as { name: string }[] | undefined) ?? [];
+  return [...services.map((s) => s.binding), ...objects.map((o) => o.name), ...limits.map((l) => l.name), ...Object.keys((level.vars as object | undefined) ?? {})].sort();
 }
 
 describe("the checker", () => {
@@ -117,6 +120,12 @@ describe.each(["staging", "production"] as const)("the guard's %s deploy, as a w
       expect(Object.keys(vars).sort()).toEqual(["CADENCE_AUTHORIZATION_SERVER", "CADENCE_ISSUER", "CADENCE_OWNER_SUBJECT_ID", "POLYPHONY_ENVIRONMENT"]);
     }
     expect(JSON.stringify(r.config)).not.toContain("{{");
+  });
+
+  it("fills GRANT_LIMIT's numbers from POLYPHONY_CADENCE_GRANT_LIMIT, on this environment's own namespace (CAD-0004, D-327)", () => {
+    const limits = r.config.env[env].ratelimits as { name: string; namespace_id: string; simple: unknown }[];
+    expect(limits).toEqual([{ name: "GRANT_LIMIT", namespace_id: env === "staging" ? "7032002" : "7032001", simple: GRANT_LIMIT }]);
+    expect(reportedBindings(r.out)).toContain("GRANT_LIMIT");
   });
 });
 

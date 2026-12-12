@@ -15,8 +15,6 @@ import { join, relative, sep } from "node:path";
 const ALLOWED = [
   "packages/logging/src/index.ts",
   "workers/cadence/src/shell/log.ts",
-  "workers/fermata/src/shell/oauth/log.ts",
-  "workers/fermata/src/shell/startup.ts",
 ];
 const SOURCE = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/i;
 const CONSOLE = /\bconsole\b/;

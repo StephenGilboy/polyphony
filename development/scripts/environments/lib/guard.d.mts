@@ -28,6 +28,8 @@ export function planWranglerCall(
       access: AccessFacts | undefined;
       ownerSubjectId: string;
       lifetimes: string | undefined;
+      signInLimits: string | undefined;
+      grantLimit: string | undefined;
       storage: StorageFacts | undefined;
     }
   | { ok: false; reason: string };

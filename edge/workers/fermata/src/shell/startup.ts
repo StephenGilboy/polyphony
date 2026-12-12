@@ -8,6 +8,7 @@
 // serve, naming settings only; there are no defaults.
 import { type CounterpointError, type Lifetimes, type Result, type SubjectKind, deriveSubjectId, importSubjectPepper, isOwner, subjectKind } from "@polyphony/counterpoint";
 import { type Served, readConfig } from "../domain/config.ts";
+import { type FermataLog, fermataLog, fermataLogFor, logFermataSettings } from "./oauth/log.ts";
 
 export type Subject = { readonly normalised: string; readonly subjectId: string; readonly kind: SubjectKind };
 
@@ -20,6 +21,8 @@ export type Fermata = {
   readonly resource: string;
   /** The configured Owner's SubjectId, for Counterpoint's Scope rules. */
   readonly ownerSubjectId: string;
+  /** Fermata's logger, for this environment (OPS-0004). */
+  readonly log: FermataLog;
   /** The Subject an email address derives to under this environment's pepper, and its kind. */
   subjectFor(address: string): Promise<Result<Subject>>;
 };
@@ -28,25 +31,25 @@ export type Startup = { readonly ok: true; readonly fermata: Fermata } | { reado
 
 const started = new WeakMap<object, Promise<Startup>>();
 
-function refused(settings: readonly string[]): Startup {
+function refused(env: Readonly<Record<string, unknown>>, settings: readonly string[]): Startup {
   // One fixed line: setting names only, never a value (security line 4).
-  console.error(JSON.stringify({ event: "startup_refused", settings }));
+  logFermataSettings(fermataLogFor(env), "startup_refused", settings);
   return Object.freeze({ ok: false, settings: Object.freeze([...settings]) });
 }
 
 async function start(env: Readonly<Record<string, unknown>>): Promise<Startup> {
   const read = readConfig(env);
-  if (!read.ok) return refused(read.problems);
+  if (!read.ok) return refused(env, read.problems);
   const config = read.value;
 
   const key = await importSubjectPepper(config.pepper);
-  if (!key.ok) return refused(["SUBJECT_PEPPER"]);
+  if (!key.ok) return refused(env, ["SUBJECT_PEPPER"]);
   const pepper = key.value;
 
   const owner = await deriveSubjectId(config.ownerEmail, pepper);
-  if (!owner.ok) return refused(["OWNER_EMAIL"]);
+  if (!owner.ok) return refused(env, ["OWNER_EMAIL"]);
   const same = isOwner(owner.value.subjectId, config.ownerSubjectId);
-  if (!same.ok || !same.value) return refused(["OWNER_SUBJECT_ID"]);
+  if (!same.ok || !same.value) return refused(env, ["OWNER_SUBJECT_ID"]);
 
   const fermata: Fermata = Object.freeze({
     environment: config.environment,
@@ -54,6 +57,7 @@ async function start(env: Readonly<Record<string, unknown>>): Promise<Startup> {
     issuer: config.issuer,
     resource: config.resource,
     ownerSubjectId: config.ownerSubjectId,
+    log: fermataLog(config.environment),
     async subjectFor(address: string): Promise<Result<Subject>> {
       const derived = await deriveSubjectId(address, pepper);
       if (!derived.ok) return derived;
@@ -69,7 +73,7 @@ async function start(env: Readonly<Record<string, unknown>>): Promise<Startup> {
 export function startup(env: Readonly<Record<string, unknown>>): Promise<Startup> {
   let s = started.get(env);
   if (s === undefined) {
-    s = start(env).catch((): Startup => refused(["STARTUP"]));
+    s = start(env).catch((): Startup => refused(env, ["STARTUP"]));
     started.set(env, s);
   }
   return s;

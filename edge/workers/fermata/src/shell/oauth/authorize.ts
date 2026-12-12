@@ -9,20 +9,20 @@ import { AuthorizationError, authorizationErrorRedirect, type AuthRequest, type 
 import { clientIdFits, clientLabel, decideAuthorization, grantProps } from "../../domain/oauth/index.ts";
 import type { Fermata } from "../startup.ts";
 import { type D1Database, recordSubject } from "../storage/index.ts";
-import { logFermata } from "./log.ts";
+import { type FermataLog, logFermata } from "./log.ts";
 import { redirectTo, refusedLocally, unavailableNow } from "./respond.ts";
 import type { Preview, SignIn, WaitUntil } from "./sign_in/index.ts";
 
 type Validated = { readonly ok: true; readonly ar: AuthRequest } | { readonly ok: false; readonly response: Response };
 
-async function validated(api: OAuthHelpers, request: Request): Promise<Validated> {
+async function validated(api: OAuthHelpers, request: Request, log: FermataLog): Promise<Validated> {
   try {
     return { ok: true, ar: await api.parseAuthRequest(request) };
   } catch (e) {
     // Only a library-validated redirect is ever followed; anything else (a CIMD document that
     // failed, an unknown client, a redirect URI not registered) is answered here.
     if (e instanceof AuthorizationError && typeof e.redirectTo === "string") return { ok: false, response: redirectTo(e.redirectTo) };
-    logFermata(e instanceof AuthorizationError ? "authorize_refused" : "authorize_client_unresolved");
+    logFermata(log, e instanceof AuthorizationError ? "authorize_refused" : "authorize_client_unresolved");
     return { ok: false, response: refusedLocally() };
   }
 }
@@ -33,7 +33,7 @@ const back = (ar: AuthRequest, code: "access_denied" | "invalid_scope" | "invali
 export async function authorize(request: Request, f: Fermata, api: OAuthHelpers, db: D1Database, signIn: SignIn, env: Readonly<Record<string, unknown>>, waitUntil: WaitUntil): Promise<Response> {
   // A client id the Audit log can't hold is refused before any document is fetched (drift 7).
   if (!clientIdFits(new URL(request.url).searchParams.get("client_id"))) return refusedLocally();
-  const v = await validated(api, request);
+  const v = await validated(api, request, f.log);
   if (!v.ok) return v.response;
   const ar = v.ar;
   if (typeof ar.codeChallenge !== "string" || ar.codeChallenge === "" || ar.codeChallengeMethod !== "S256") return back(ar, "invalid_request");
@@ -63,12 +63,12 @@ export async function authorize(request: Request, f: Fermata, api: OAuthHelpers,
 
   const subject = await f.subjectFor(signed.email);
   if (!subject.ok) {
-    logFermata("sign_in_address_refused");
+    logFermata(f.log, "sign_in_address_refused");
     return refusedLocally();
   }
   const stored = await recordSubject(db, { subjectId: subject.value.subjectId, email: subject.value.normalised });
   if (!stored.ok) {
-    logFermata("subject_record_failed");
+    logFermata(f.log, "subject_record_failed");
     return unavailableNow();
   }
 
@@ -88,7 +88,7 @@ export async function authorize(request: Request, f: Fermata, api: OAuthHelpers,
     });
     return redirectTo(location);
   } catch {
-    logFermata("authorize_complete_failed");
+    logFermata(f.log, "authorize_complete_failed");
     return unavailableNow();
   }
 }

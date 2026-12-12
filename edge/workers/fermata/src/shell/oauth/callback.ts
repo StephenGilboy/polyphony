@@ -40,10 +40,10 @@ async function exchange(f: Fermata, db: D1Database, o: Options): Promise<TokenEx
     // A second redemption racing the first: its Grant is already granted, so the code was redeemed twice.
     const granted = await grantedEntry(db, o.grantId);
     if (granted.ok && granted.value !== null) {
-      await writeEnd(db, o.grantId, "second_redemption");
+      await writeEnd(f.log, db, o.grantId, "second_redemption");
       throw invalidGrant("second_redemption");
     }
-    logFermata("grant_record_failed");
+    logFermata(f.log, "grant_record_failed");
     throw unavailable("grant_record_failed");
   }
   return { accessTokenTTL: made.value.accessTokenTTL, refreshTokenTTL: made.value.refreshTokenTTL, newProps: p, accessTokenProps: p };
@@ -58,14 +58,14 @@ async function refreshed(f: Fermata, db: D1Database, o: Options): Promise<TokenE
   const rule = refresh(p, nowSeconds(), f.lifetimes);
   if (rule.kind === "Invalid") throw invalidGrant("props_invalid");
   if (rule.kind === "Expired") {
-    await writeEnd(db, o.grantId, "expired");
+    await writeEnd(f.log, db, o.grantId, "expired");
     throw invalidGrant("grant_expired");
   }
   const entry = makeAuditEntry({ event: "refreshed", subjectId: p.subjectId, grantId: o.grantId, client: { id: p.client.id, name: p.client.label }, scopes: p.scopes });
   if (!entry.ok) throw invalidGrant("entry_invalid");
   const r = await appendAudit(db, entry.value);
   if (!r.ok) {
-    logFermata("refresh_record_failed");
+    logFermata(f.log, "refresh_record_failed");
     throw unavailable("refresh_record_failed");
   }
   return { accessTokenTTL: rule.accessTokenTTL };

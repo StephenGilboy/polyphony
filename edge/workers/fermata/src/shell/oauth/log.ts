@@ -1,30 +1,80 @@
-// Fermata's OAuth log lines: fixed fields only. Never a token, code,
+// Fermata's log lines, through @polyphony/logging (OPS-0004, D-305): a closed
+// list of outcomes and the logger's narrow fields only. Never a token, code,
 // verifier, email or anything a client sent (security: secrets never leak).
+import { type Logger, logger } from "@polyphony/logging";
+
+/** Lines for something Fermata can't serve, or failed at: through `problem`, so Workers Issues groups them. */
+export const PROBLEMS = [
+  "startup_refused",
+  "pages_unconfigured",
+  "sign_in_unconfigured",
+  "authority_end_read_failed",
+  "authorize_complete_failed",
+  "end_entry_failed",
+  "end_entry_read_failed",
+  "grant_record_failed",
+  "link_consume_failed",
+  "link_read_failed",
+  "link_state_failed",
+  "refresh_record_failed",
+  "sign_in_mail_failed",
+  "sign_in_store_failed",
+  "subject_record_failed",
+] as const;
+
+/** Lines for what Fermata refused or did on purpose. */
+export const EVENTS = [
+  "oauth_error",
+  "authorize_refused",
+  "authorize_client_unresolved",
+  "link_cross_site",
+  "sign_in_address_refused",
+  "sign_in_cross_site",
+  "sign_in_email_limited",
+  "sign_in_ip_limited",
+  "sign_in_mail_refused",
+  "sign_in_mail_sent",
+  "sign_in_not_allowlisted",
+  "sign_in_turnstile_failed",
+] as const;
+
+export type FermataProblem = (typeof PROBLEMS)[number];
+export type FermataEvent = (typeof EVENTS)[number];
+export type FermataOutcome = FermataProblem | FermataEvent;
+export type FermataLog = Logger<FermataOutcome>;
+
+const OUTCOMES: readonly FermataOutcome[] = [...PROBLEMS, ...EVENTS];
+const problems: ReadonlySet<string> = new Set(PROBLEMS);
+
+/** Fermata's logger for a deploy's POLYPHONY_ENVIRONMENT (the logger writes "invalid" for anything else). */
+export function fermataLog(environment: unknown): FermataLog {
+  return logger({ worker: "fermata", environment, outcomes: OUTCOMES });
+}
+
+/** The logger for a Worker env object, when no started Fermata is at hand. */
+export const fermataLogFor = (env: Readonly<Record<string, unknown>>): FermataLog => fermataLog(env["POLYPHONY_ENVIRONMENT"]);
+
+/** One line for an outcome Fermata names, through `problem` when it can't serve. */
+export function logFermata(log: FermataLog, outcome: FermataOutcome): void {
+  if (problems.has(outcome)) log.problem(outcome);
+  else log.event(outcome);
+}
+
+/** One line naming settings Fermata can't serve without (their names, never their values) as the reason. */
+export function logFermataSettings(log: FermataLog, outcome: FermataProblem, settings: readonly string[]): void {
+  log.problem(outcome, { reason: settings.join(":") });
+}
+
+const MAIL_CODE = /^E_[A-Z_]{1,30}$/;
+
+/** One line for a failure that came with a service's error code (Email Service's E_*); anything else is "other". */
+export function logFermataCode(log: FermataLog, outcome: FermataProblem, code: unknown): void {
+  log.problem(outcome, { reason: typeof code === "string" && MAIL_CODE.test(code) ? code : "other" });
+}
+
 export type OAuthErrorReport = { readonly code: string; readonly status: number; readonly internal: { readonly category: string; readonly reason: string } };
 
-const SLUG = /^[a-z0-9_-]{1,64}$/;
-const slug = (s: unknown): string => (typeof s === "string" && SLUG.test(s) ? s : "other");
-
-/** One line for an OAuth error the library reported: its category, reason, code and status. */
-export function logOAuthError(e: OAuthErrorReport): void {
-  console.error(JSON.stringify({ event: "oauth_error", category: slug(e.internal?.category), reason: slug(e.internal?.reason), code: slug(e.code), status: Number.isSafeInteger(e.status) ? e.status : 0 }));
-}
-
-/** One line for something Fermata itself refused or failed at, by a fixed name. */
-export function logFermata(event: string): void {
-  console.error(JSON.stringify({ event: slug(event) }));
-}
-
-const SETTING = /^[A-Z][A-Z0-9_]{0,63}$/;
-
-/** One line for settings Fermata can't serve without: the event and the settings' names (never their values). */
-export function logFermataSettings(event: string, settings: readonly string[]): void {
-  console.error(JSON.stringify({ event: slug(event), settings: settings.map((s) => (SETTING.test(s) ? s : "other")) }));
-}
-
-const MAIL_CODE = /^E_[A-Z_]{1,40}$/;
-
-/** One line for a failure that came with a service's error code (Email Service's E_*); anything else logs as "other". */
-export function logFermataCode(event: string, code: unknown): void {
-  console.error(JSON.stringify({ event: slug(event), code: typeof code === "string" && MAIL_CODE.test(code) ? code : "other" }));
+/** One line for an OAuth error the library reported: its category, reason and code as the reason, and its status. */
+export function logOAuthError(log: FermataLog, e: OAuthErrorReport): void {
+  log.event("oauth_error", { reason: [e.internal?.category, e.internal?.reason, e.code].map((s) => (typeof s === "string" ? s : "other")).join(":"), status: e.status });
 }
