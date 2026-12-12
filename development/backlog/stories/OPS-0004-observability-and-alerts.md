@@ -61,6 +61,9 @@ paths:
   - edge/workers/fermata/test/**
   - edge/workers/cadence/package.json
   - edge/workers/cadence/src/shell/**
+  - edge/workers/cadence/src/domain/limits.ts
+  - edge/workers/cadence/src/domain/result.ts
+  - edge/workers/cadence/src/domain/registry/log.ts
   - edge/workers/cadence/test/**
   - edge/workers/overture/src/index.ts
   - edge/workers/overture/src/shell/handler.ts
