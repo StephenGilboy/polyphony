@@ -44,7 +44,7 @@ describe("given a Subject", () => {
 });
 
 describe("given the Audit log's event names", () => {
-  it("the closed list is D-26's Grant events, D-34's Owner grant events and D-36's backup code event", () => {
+  it("the closed list is D-26's Grant events, D-34's Owner grant events, D-36's backup code event and D-325/D-326's Grants page events", () => {
     expect([...AUDIT_EVENTS].sort()).toEqual(
       [
         "granted",
@@ -57,6 +57,8 @@ describe("given the Audit log's event names", () => {
         "owner_grant_expired",
         "owner_totp_failed",
         "owner_backup_code_used",
+        "grants_session_started",
+        "revoked_by_owner",
       ].sort(),
     );
   });
@@ -68,7 +70,7 @@ describe("given the Audit log's event names", () => {
   });
 
   it("given a Grant event, when made without its Grant id, client or Scopes, then it is refused naming the missing field", () => {
-    for (const event of ["granted", "refreshed", "revoked", "expired", "owner_grant_released"]) {
+    for (const event of ["granted", "refreshed", "revoked", "expired", "owner_grant_released", "revoked_by_owner"]) {
       expect(makeAuditEntry({ event, subjectId: VISITOR, client: CLIENT, scopes: SCOPES })).toEqual({ ok: false, error: { code: "missing_field", field: "grant_id" } });
       expect(makeAuditEntry({ event, subjectId: VISITOR, grantId: "g1", scopes: SCOPES })).toEqual({ ok: false, error: { code: "missing_field", field: "client_id" } });
       expect(makeAuditEntry({ event, subjectId: VISITOR, grantId: "g1", client: CLIENT })).toEqual({ ok: false, error: { code: "missing_field", field: "scopes" } });
