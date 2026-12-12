@@ -33,13 +33,17 @@ The secrets live only in the encrypted staging state. Reading one as the Owner n
 4. **An agent runs** `development/live/hook/run.sh staging --select without-need:workers-dev` with Node from `.node-version` first on `PATH`. The hook passes the session's CA bundle and loopback proxy (outside GitHub Actions only); the suite sends the pair only to the exact staging host over https.
 
 - **Expiry:** Cloudflare's alert emails a week ahead; the nightly drift check fails 7 days ahead (`access_agent_expiry_warning_days`), unless the token is switched off, when it only reports; a PR plan warns. Renew with `development/scripts/infra/access-rotate.sh agent --renew`, PR, apply, then steps 1 and 2 (both variables change).
-- **Rotate** (same client id): `access-rotate.sh agent [--grace <time>]`, PR, apply, step 1, replace `CF_ACCESS_CLIENT_SECRET`.
+- **Rotate** (same client id): `access-rotate.sh agent --grace <time>`, PR, apply, step 1, replace `CF_ACCESS_CLIENT_SECRET`. To cut the old secret off at once, renew instead (see [Rotating a secret](#rotating-a-secret)).
 - **Switch off** (CI's token untouched): add `agent` to `access_disabled_tokens` in a PR. Renew before switching it on again.
-- **Emergency or suspected leak, in this order:** (1) turn the token off in the dashboard (Zero Trust, Access, Service credentials): no new sessions, and any grace secret stops too; (2) on the staging application, "Revoke existing tokens": ends sessions already issued, and also signs the Owner out of staging. If the plan output says strict service token authentication is on, Access never gave the token a session cookie, so step 2 is belt and braces; (3) `access-rotate.sh agent --leaked`, and `agent` in `access_disabled_tokens`, in one PR so state matches the dashboard and the drift check is green; (4) after the apply, steps 1 and 2 with the new secret, and take `agent` out of the list in a second PR when wanted. Whether sessions outlive a disable is part of FU-153's drill.
+- **Emergency or suspected leak, in this order:** (1) turn the token off in the dashboard (Zero Trust, Access, Service credentials): no new sessions, and any grace secret stops too; (2) on the staging application, "Revoke existing tokens": ends sessions already issued, and also signs the Owner out of staging. If the plan output says strict service token authentication is on, Access never gave the token a session cookie, so step 2 is belt and braces; (3) `access-rotate.sh agent --renew`, and `agent` in `access_disabled_tokens`, in one PR so state matches the dashboard and the drift check is green; (4) after the apply, steps 1 and 2 with the new pair, and take `agent` out of the list in a second PR when wanted. Whether sessions outlive a disable is part of FU-153's drill.
 
 ## Rotating a secret
 
-`development/scripts/infra/access-rotate.sh <ci|owner|agent> [--grace <RFC 3339 time>]` bumps the token's `access_secret_versions` entry and prints the diff. Commit it in a PR; CI's staging apply rotates the secret. The client id stays the same, so nothing keyed on it changes. With `--grace`, the old secret keeps working until that time; without it, it stops at once. Afterwards CI reads the new secret from state on its next run, and the Owner re-reads his pair.
+`development/scripts/infra/access-rotate.sh <ci|owner|agent> [--grace <RFC 3339 time>]` bumps the token's `access_secret_versions` entry and prints the diff. Commit it in a PR; CI's staging apply rotates the secret. The client id stays the same, so nothing keyed on it changes. With `--grace`, the old secret keeps working until that time.
+
+**Without a grace time, renew instead.** Cloudflare provider 5.30.0 refuses `client_secret_version` without `previous_client_secret_expires_at` ("Invalid Attribute Combination"), although Cloudflare's API revokes the old secret at once when that field is left out. So `access-rotate.sh` without `--grace`, and `--leaked`, write a tfvars that can't plan (staging run 48934042858, 2026-12-12; nothing was applied). To cut a secret off at once, use `--renew`: the old token, and its secret, is deleted. The gate now plans the staging root offline with the committed tfvars, so such a change fails locally. FU-625 changes the command itself.
+
+Afterwards CI reads the new secret from state on its next run, and the Owner re-reads his pair.
 
 ## Renewing a token (before it expires)
 
@@ -56,9 +60,9 @@ Renew the canary the same way when the probe's preflight says it has expired.
 
 Cloudflare may disable a token whose secret is reported as leaked and refuses to re-enable it (409) until it is rotated; a rotation after a leak gets no grace period.
 
-1. `development/scripts/infra/access-rotate.sh <ci|owner> --leaked` (it refuses `--grace`), PR, apply.
+1. `development/scripts/infra/access-rotate.sh <ci|owner|agent> --renew`, PR, apply (not `--leaked`: see [Rotating a secret](#rotating-a-secret)). The old token is deleted, and the new one has a new client id.
 2. If the token is still disabled after the apply, run the apply again (the first leak drill records which is needed; FU-153).
-3. If the PR can't wait, rotate in the dashboard, then open the matching `--leaked` PR at once so the drift check goes green again. A dashboard rotation has already moved the token's `client_secret_version` on the account, so the command's committed value + 1 may rotate a second time or merely match: in that PR, set the token's entry in `access_secret_versions` to the account's value (the drift plan shows it as the value the apply would change), so the apply rotates nothing more. The first leak drill confirms this (FU-153).
+3. If the PR can't wait, rotate in the dashboard, then open the matching PR at once so the drift check goes green again. A dashboard rotation has already moved the token's `client_secret_version` on the account, so the command's committed value + 1 may rotate a second time or merely match: in that PR, set the token's entry in `access_secret_versions` to the account's value (the drift plan shows it as the value the apply would change), so the apply rotates nothing more. The first leak drill confirms this (FU-153).
 4. Then the Owner re-reads his pair, and CI picks its new secret up on its next run.
 
 To switch a token off without rotating it (for example the owner token while it is unused), add it to `access_disabled_tokens` in `infra/roots/staging/terraform.tfvars` in a PR; that is not the response to a leak.
