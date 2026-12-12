@@ -33,12 +33,19 @@ export async function assertion(overrides: Record<string, unknown> = {}): Promis
   return accessAssertion(await teamKey(), serviceTokenClaims(Math.floor(Date.now() / 1000), overrides));
 }
 
+/** A Rate Limiting stand-in that always has room. */
+export const ALLOW_ALL = Object.freeze({ limit: async (_options: { key: string }) => ({ success: true }) });
+
 /** An env for one test: the Worker's env without the TEST_* bindings, plus Motifs under MOTIF_* names. */
 export function freshEnv(motifs: Record<string, string> = {}, overrides: Record<string, unknown> = {}): Record<string, unknown> {
   const base = workerEnv as Record<string, unknown>;
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(base)) if (!k.startsWith("TEST_")) out[k] = v;
   for (const [name, test] of Object.entries(motifs)) out[name] = base[test];
+  // The deployed levels hold the marker { limit: 1, period: 60 } until the deploy fills it, so the
+  // pool's real GRANT_LIMIT would refuse every second call: tests get a limiter that always allows,
+  // and grant_limit.test.ts passes its own (CAD-0004).
+  out["GRANT_LIMIT"] = ALLOW_ALL;
   return { ...out, ...overrides };
 }
 
