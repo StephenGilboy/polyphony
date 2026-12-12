@@ -2,6 +2,7 @@
 // the staging pool with a fake Rate Limiting binding that counts by key and
 // can be told to deny, throw or answer oddly. Security scenarios first.
 import { testToken } from "@polyphony/testkit/authority";
+import { env as workerEnv } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { RETRY_AFTER_SECONDS, grantLimitDecision, limitKey } from "../src/domain/grant_limit.ts";
 import { checkGrantLimit } from "../src/shell/grant_limit.ts";
@@ -68,7 +69,7 @@ describe("security: a Grant over its limit", () => {
     const call = modernCall("echo.say", { text: "x" }, 7);
     const r = await post(h, call.body, call.headers);
     expect(r.status).toBe(429);
-    expect(r.headers.get("retry-after")).toBe(String(RETRY_AFTER_SECONDS));
+    expect(r.headers.get("retry-after")).toBe("60");
     expect(await r.json()).toEqual({ jsonrpc: "2.0", id: 7, error: { code: -32000, message: "Too many requests" } });
     expect(await counter(env, "MOTIF_ECHO").callCount()).toBe(motifCalls);
     expect(registry.seen.reads).toBe(reads);
@@ -79,6 +80,15 @@ describe("security: a Grant over its limit", () => {
     const h = await harness(env);
     const body = { jsonrpc: "2.0", id: 2, method: "tools/list", params: { _meta: modernCall("x").body.params._meta } };
     const callOnce = async () => post(h, body, { "mcp-protocol-version": "2026-07-28", "mcp-method": "tools/list" });
+    expect((await callOnce()).status).toBe(200);
+    expect((await callOnce()).status).toBe(429);
+  });
+
+  it("is counted on initialize too", async () => {
+    const env = freshEnv({ MOTIF_ECHO: "TEST_RECORDING_ECHO" }, { GRANT_LIMIT: overOne() });
+    const h = await harness(env);
+    const body = { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "0" } } };
+    const callOnce = async () => post(h, body, {});
     expect((await callOnce()).status).toBe(200);
     expect((await callOnce()).status).toBe(429);
   });
@@ -125,12 +135,13 @@ describe("security: a limiter that can't answer fails closed", () => {
       const h = await harness(env);
       const before = await counter(env, "MOTIF_ECHO").callCount();
       const call = SAY();
-      const { result, records } = await logsOf(async () => {
+      const { result, lines, records } = await logsOf(async () => {
         const r = await post(h, call.body, call.headers);
         return { status: r.status, text: await r.text() };
       });
       expect(result.status).toBe(503);
-      expect(result.text).not.toContain("rate limiter down");
+      expect(JSON.parse(result.text)).toEqual({ error: "unavailable" });
+      expect(lines.join("\n")).not.toContain("grant-reader");
       expect(await counter(env, "MOTIF_ECHO").callCount()).toBe(before);
       expect(records.at(-1)).toMatchObject({ outcome: "limit_unavailable", status: 503 });
     });
@@ -174,5 +185,15 @@ describe("the limit decision (pure)", () => {
     expect(grantLimitDecision({ success: true })).toEqual({ allowed: true });
     expect(grantLimitDecision({ success: false })).toEqual({ allowed: false, retryAfterSeconds: 60 });
     for (const odd of [undefined, null, {}, { success: 1 }, "ok", []]) expect(grantLimitDecision(odd)).toEqual({ unavailable: true });
+  });
+});
+
+describe("the pool's real GRANT_LIMIT binding", () => {
+  it("answers in the shape the decision reads: the staging marker { limit: 1 } serves once, then 429", async () => {
+    const env = freshEnv({ MOTIF_ECHO: "TEST_RECORDING_ECHO" }, { GRANT_LIMIT: (workerEnv as Record<string, unknown>)["GRANT_LIMIT"] });
+    const h = await harness(env);
+    const call = SAY();
+    expect((await post(h, call.body, call.headers)).status).toBe(200);
+    expect((await post(h, call.body, call.headers)).status).toBe(429);
   });
 });

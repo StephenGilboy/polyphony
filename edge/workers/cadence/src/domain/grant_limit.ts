@@ -3,6 +3,8 @@
 // answer, or anything that isn't one, maps to a decision that never passes
 // by default.
 
+import type { Answer } from "./errors.ts";
+
 /**
  * The `Retry-After` on a 429, in seconds: the Rate Limiting binding's longest
  * period. A fixed constant (the binding gives no reset time), so the header
@@ -25,4 +27,12 @@ export function grantLimitDecision(answer: unknown): LimitDecision {
   if (success === true) return { allowed: true };
   if (success === false) return { allowed: false, retryAfterSeconds: RETRY_AFTER_SECONDS };
   return { unavailable: true };
+}
+
+/** The log line's outcome for a limit answer: an event when over, a problem when the limiter can't answer. */
+export type LimitOutcome = "limited" | "limit_unavailable";
+
+/** A Grant over its limit (D-327): 429 with a fixed Retry-After, naming no Grant, number or Motif. */
+export function tooManyRequests(retryAfterSeconds: number): Answer {
+  return { status: 429, headers: { "retry-after": String(retryAfterSeconds) }, rpcError: { code: -32000, message: "Too many requests" }, reason: "grant_limit" };
 }

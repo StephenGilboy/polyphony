@@ -13,8 +13,6 @@ export type Answer = {
   readonly rpcError: { readonly code: number; readonly message: string } | null;
   /** The plain error word, for a body without JSON-RPC (and the log). */
   readonly reason: string;
-  /** The log line's outcome when it isn't "refused" (the per-Grant limit's, D-327). */
-  readonly outcome?: "limited" | "limit_unavailable";
 };
 
 /** JSON-RPC codes Cadence uses. */
@@ -78,9 +76,4 @@ export function callRefusal(error: CounterpointError, metadataUrl: string): Answ
   if (error.type === "UnknownTool") return UNKNOWN_TOOL;
   if (error.type === "InvalidName" && error.detail.kind === "ToolName") return UNKNOWN_TOOL;
   return INTERNAL;
-}
-
-/** A Grant over its limit (D-327): 429 with a fixed Retry-After, naming no Grant, number or Motif. */
-export function tooManyRequests(retryAfterSeconds: number): Answer {
-  return { status: 429, headers: { "retry-after": String(retryAfterSeconds) }, rpcError: { code: -32000, message: "Too many requests" }, reason: "grant_limit", outcome: "limited" };
 }

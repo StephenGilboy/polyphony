@@ -38,7 +38,8 @@ import { Server, createMcpHandler } from "@modelcontextprotocol/server";
 import { type CadenceConfig, type ConfigProblem, type Parsed, parseConfig } from "../domain/config.ts";
 import { bearerToken } from "../domain/auth/bearer.ts";
 import { metadataUrl, protectedResourceMetadata } from "../domain/auth/metadata.ts";
-import { type Answer, HEADER_MISMATCH, INTERNAL, RPC, callRefusal, missingToken, plain, refusedToken, tooManyRequests } from "../domain/errors.ts";
+import { type Answer, HEADER_MISMATCH, INTERNAL, RPC, callRefusal, missingToken, plain, refusedToken } from "../domain/errors.ts";
+import { type LimitOutcome, tooManyRequests } from "../domain/grant_limit.ts";
 import { MAX_REQUEST_BYTES, MOTIF_TIMEOUT_MS } from "../domain/limits.ts";
 import { TOOLS_LIST_CACHE, mcpTools } from "../domain/listing.ts";
 import { METADATA_CORS, METADATA_PREFLIGHT, classifyRequest } from "../domain/request.ts";
@@ -162,7 +163,7 @@ export function createCadence(options: CadenceOptions): Cadence {
     return mapped.result;
   }
 
-  async function serve(request: Request, env: Record<string, unknown>, log: RequestLog, started: number): Promise<{ response: Response; answer?: Answer; cacheable?: true }> {
+  async function serve(request: Request, env: Record<string, unknown>, log: RequestLog, started: number): Promise<{ response: Response; answer?: Answer; outcome?: LimitOutcome; cacheable?: true }> {
     const refuse = (answer: Answer, id?: RpcMessage["id"]) => ({ response: respond(answer, id), answer });
     const environment = env.POLYPHONY_ENVIRONMENT;
     const classified = classifyRequest(
@@ -226,8 +227,8 @@ export function createCadence(options: CadenceOptions): Cadence {
 
     // The per-Grant limit (D-327): after Fermata vouched for the Grant, before any Motif or the registry is read.
     const limit = await checkGrantLimit(env, who.grant);
-    if ("unavailable" in limit) return { response: respond(plain(503, "unavailable"), undefined), answer: { ...plain(503, "grant_limit"), outcome: "limit_unavailable" } };
-    if (!limit.allowed) return refuse(tooManyRequests(limit.retryAfterSeconds), message.id);
+    if ("unavailable" in limit) return { response: respond(plain(503, "unavailable"), undefined), answer: plain(503, "grant_limit"), outcome: "limit_unavailable" };
+    if (!limit.allowed) return { ...refuse(tooManyRequests(limit.retryAfterSeconds), message.id), outcome: "limited" };
 
     const motifs = await motifsFor(env, started);
     const ctx: CallContext = { issuer: config.value.issuer, subject: who.subject, grant: who.grant, token_scopes: who.scopes, request: log.request_id };
@@ -284,7 +285,7 @@ export function createCadence(options: CadenceOptions): Cadence {
         response = r.response;
         cacheable = r.cacheable === true;
         if (r.answer !== undefined) {
-          log.outcome = r.answer.outcome ?? "refused";
+          log.outcome = r.outcome ?? "refused";
           log.reason = r.answer.reason;
         }
       } catch (e) {
