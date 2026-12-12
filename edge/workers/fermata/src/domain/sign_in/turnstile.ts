@@ -8,6 +8,8 @@
 
 /** The action the sign-in widget sends, and production checks. */
 export const TURNSTILE_ACTION = "sign-in";
+/** The action the Grants page's sign-in widget sends (D-325 amends D-267). */
+export const TURNSTILE_GRANTS_ACTION = "grants";
 /** siteverify's longest token (Cloudflare's server-side validation). */
 export const TURNSTILE_TOKEN_MAX = 2048;
 /** The form field the widget fills. */

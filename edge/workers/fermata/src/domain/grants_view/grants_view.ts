@@ -1,0 +1,187 @@
+// The Grants page's rules (FER-0005, D-255, D-325). Pure. What each of a
+// Subject's Grants shows, from what the shell read: the OAuth library's
+// records, the Subject's Audit entries and last-used times. A Grant is a
+// record or a `granted` entry; how it ended comes only from an end entry,
+// or from a record in hand read past the Grant's expiry (the shell then
+// writes `expired`). A Grant with neither is a neutral Ended, never inferred.
+// Also the revoke and Open forms, the Grants session's cookie and life, and
+// when a status may name a client.
+import { END_EVENTS, type EndEvent, type StoredAuditEntry } from "../audit/audit.ts";
+import { RECORD_GRACE_SECONDS, isGrantId } from "../oauth/grant.ts";
+
+export const GRANTS_PATH = "/oauth/grants";
+export const GRANTS_SENT_PATH = "/oauth/grants/sent";
+export const GRANTS_REVOKE_PATH = "/oauth/grants/revoke";
+export const GRANTS_SIGN_OUT_PATH = "/oauth/grants/sign-out";
+export const GRANTS_COOKIE = "__Host-fermata-grants";
+/** The library's first page of a Subject's Grants; the page says when there are more (FU-632). */
+export const GRANTS_LIST_MAX = 100;
+/** The largest revoke form read, in bytes. */
+export const REVOKE_FORM_MAX = 1024;
+
+/** A session id: 32 random bytes in unpadded base64url, as a Sign-in link's token. */
+const SESSION_ID = /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/;
+
+/** The fields Fermata reads from the library's Grant summary (`listUserGrants`). Times in seconds. */
+export type LibraryGrant = {
+  readonly id: string;
+  readonly clientId: string;
+  readonly userId: string;
+  readonly scope: readonly string[];
+  readonly createdAt: number;
+  /** The record's life: the Grant's own expiry plus RECORD_GRACE_SECONDS (codeExchange). */
+  readonly expiresAt?: number | undefined;
+};
+
+export type GrantState = "active" | EndEvent | "ended";
+
+/** One Grant as the page shows it. */
+export type GrantRow = {
+  readonly grantId: string;
+  readonly client: string;
+  readonly scopes: readonly string[];
+  readonly grantedAt: number;
+  /** The Grant's own expiry; null when no record is in hand. */
+  readonly expiresAt: number | null;
+  readonly lastUsedAt: number | null;
+  readonly state: GrantState;
+  /** When its end entry was written; null for active and Ended. */
+  readonly endedAt: number | null;
+};
+
+export type GrantsViewInput = {
+  readonly subjectId: string;
+  readonly records: readonly LibraryGrant[];
+  /** The library had more than its first page. */
+  readonly more: boolean;
+  readonly entries: readonly StoredAuditEntry[];
+  readonly lastUsed: ReadonlyMap<string, number | null>;
+  readonly now: number;
+};
+
+export type GrantsView = {
+  readonly rows: readonly GrantRow[];
+  readonly more: boolean;
+  /** Grants whose record in hand is past the Grant's expiry with no end entry: the shell writes `expired` for each (D-255). */
+  readonly expiredProofs: readonly string[];
+};
+
+function isEnd(event: string): event is EndEvent {
+  return (END_EVENTS as readonly string[]).includes(event);
+}
+
+/** The Grant's own expiry from its record's life, or null when the record has none. */
+function grantExpiry(r: LibraryGrant): number | null {
+  return r.expiresAt === undefined ? null : r.expiresAt - RECORD_GRACE_SECONDS;
+}
+
+/**
+ * The page's rows for one Subject: only that Subject's records and entries,
+ * and only Grants with a `granted` entry (a record without one is a code
+ * never exchanged, not a Grant). Active first, then newest first.
+ */
+export function grantsView(i: GrantsViewInput): GrantsView {
+  const mine = i.entries.filter((e) => e.subjectId === i.subjectId && e.grantId !== null);
+  const granted = new Map(mine.filter((e) => e.event === "granted").map((e) => [e.grantId ?? "", e]));
+  const ended = new Map(mine.filter((e) => isEnd(e.event)).map((e) => [e.grantId ?? "", e]));
+  const records = new Map(i.records.filter((r) => r.userId === i.subjectId).map((r) => [r.id, r]));
+
+  const proofs: string[] = [];
+  const rows = [...granted.values()].map((g): GrantRow => {
+    const id = g.grantId ?? "";
+    const r = records.get(id);
+    const end = ended.get(id);
+    const expiresAt = r === undefined ? null : grantExpiry(r);
+    const pastExpiry = r !== undefined && expiresAt !== null && i.now >= expiresAt;
+    if (end === undefined && pastExpiry) proofs.push(id);
+    const state: GrantState = end !== undefined && isEnd(end.event) ? end.event : r === undefined ? "ended" : pastExpiry ? "expired" : "active";
+    return Object.freeze({
+      grantId: id,
+      client: g.client?.name ?? "",
+      scopes: Object.freeze(r !== undefined ? [...r.scope] : (g.scopes ?? "").split(" ").filter((s) => s !== "")),
+      grantedAt: g.at,
+      expiresAt,
+      lastUsedAt: i.lastUsed.get(id) ?? null,
+      state,
+      endedAt: end?.at ?? null,
+    });
+  });
+  rows.sort((a, b) => Number(b.state === "active") - Number(a.state === "active") || b.grantedAt - a.grantedAt || (a.grantId < b.grantId ? -1 : 1));
+  return Object.freeze({ rows: Object.freeze(rows), more: i.more, expiredProofs: Object.freeze(proofs) });
+}
+
+/** The one value of `name` in a form, or null when it is missing or repeated. */
+function only(form: URLSearchParams, name: string): string | null {
+  const values = form.getAll(name);
+  return values.length === 1 ? (values[0] ?? null) : null;
+}
+
+/** A revoke form: at most REVOKE_FORM_MAX bytes, exactly a Grant id and `confirm=yes`, nothing else. */
+export function revokeFormOf(body: string): { readonly grantId: string } | null {
+  if (new TextEncoder().encode(body).length > REVOKE_FORM_MAX) return null;
+  const form = new URLSearchParams(body);
+  if ([...form.keys()].some((k) => k !== "grant" && k !== "confirm")) return null;
+  const grantId = only(form, "grant");
+  if (grantId === null || !isGrantId(grantId) || only(form, "confirm") !== "yes") return null;
+  return Object.freeze({ grantId });
+}
+
+/** Whether a link's form is a Grants link's Open: exactly one `decision=open`. An authorize link's approve or deny never is. */
+export function openDecisionOf(body: string): boolean {
+  return only(new URLSearchParams(body), "decision") === "open";
+}
+
+/** The Grants session id from a Cookie header, or null: exactly one `__Host-fermata-grants`, well formed. */
+export function grantsSessionIdOf(cookieHeader: string | null): string | null {
+  if (cookieHeader === null) return null;
+  const values = cookieHeader
+    .split(/;\s*/)
+    .filter((p) => p.startsWith(`${GRANTS_COOKIE}=`))
+    .map((p) => p.slice(GRANTS_COOKIE.length + 1));
+  return values.length === 1 && SESSION_ID.test(values[0] ?? "") ? (values[0] ?? null) : null;
+}
+
+/**
+ * The Set-Cookie value of a new Grants session (D-325). Strict: the page
+ * never needs it on a request from another site. Max-Age is the Sign-in
+ * link's lifetime; the server's own check (grantsSessionLive) is what ends it.
+ */
+export function grantsSessionCookie(id: string, linkLifetime: number): string {
+  return `${GRANTS_COOKIE}=${id}; Max-Age=${Math.max(1, Math.floor(linkLifetime))}; Secure; HttpOnly; SameSite=Strict; Path=/`;
+}
+
+/** The Set-Cookie value that ends the session in the browser (sign-out). */
+export function grantsSessionClear(): string {
+  return `${GRANTS_COOKIE}=; Max-Age=0; Secure; HttpOnly; SameSite=Strict; Path=/`;
+}
+
+/** Whether a session that started at `createdAt` is live at `now`: absolute, never renewed or extended. */
+export function grantsSessionLive(createdAt: number, now: number, linkLifetime: number): boolean {
+  return now >= createdAt && now < createdAt + linkLifetime;
+}
+
+/** What is keyed-hashed to store a session: domain-separated from link and browser tokens. */
+export function grantsSessionHashInput(id: string): string {
+  return `grants-session:${id}`;
+}
+
+export type GrantsStatus = { readonly kind: "revoked"; readonly client: string } | { readonly kind: "nothing" } | { readonly kind: "failed" };
+
+/**
+ * The status the page shows, from its query. `revoked=<id>` names a client
+ * only for this Subject's own revoked Grant, so a made-up link can't make
+ * the page say something false. Anything else shows no status.
+ */
+export function grantsStatus(query: URLSearchParams, view: GrantsView): GrantsStatus | null {
+  const keys = [...query.keys()];
+  if (keys.length !== 1) return null;
+  if (keys[0] === "revoked") {
+    const id = only(query, "revoked");
+    const row = view.rows.find((r) => r.grantId === id && (r.state === "revoked" || r.state === "revoked_by_owner"));
+    return row === undefined ? null : Object.freeze({ kind: "revoked" as const, client: row.client });
+  }
+  const result = only(query, "result");
+  if (result === "nothing") return Object.freeze({ kind: "nothing" as const });
+  if (result === "failed") return Object.freeze({ kind: "failed" as const });
+  return null;
+}
