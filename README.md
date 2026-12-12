@@ -12,9 +12,9 @@ The first commit landed on Dec 6, 2026 (UTC): a planning set and nothing else. S
 
 | Date (UTC) | Milestone | Pull requests |
 | --- | --- | --- |
-| Dec 6 | Planning set, then the workspace, toolchain pins and the gate (`check.sh`) running in CI | #1, #2, #4 |
+| Dec 6 | Planning set and the plan-first process, then the workspace, toolchain pins and the gate (`check.sh`) running in CI | #1, #2, #4 |
 | Dec 6 | Counterpoint's first types: ids, Scopes and Tool manifests | #8 |
-| Dec 6–7 | Every Motif planned as epics and stories: Tonic, Arpeggio, Antiphon, Fugue, Overture | #9, #12, #14, #21, #26 |
+| Dec 6–7 | Tonic, Arpeggio, Antiphon, Fugue and Echo planned as epics and stories, and Overture, the site | #9, #12, #14, #21, #26, #27 |
 | Dec 7 | Scope claims signed and verified with Ed25519 | #19 |
 | Dec 7 | Licences chosen: PolyForm Noncommercial for code, CC BY-NC-SA for content | #30 |
 | Dec 7 | Cloudflare infrastructure as code with OpenTofu, and staging behind Cloudflare Access | #20, #37 |
@@ -32,7 +32,7 @@ The first commit landed on Dec 6, 2026 (UTC): a planning set and nothing else. S
 | Dec 12 | Cadence asks Fermata about every token; the sign-in replay runs live | #151, #152 |
 | Dec 12 | **Echo works end to end on staging from a real MCP client**, after the sign-in fix in #155 | #155 |
 
-**By Dec 12:** 145 merged pull requests, 8 Rust crates, 7 Workers, and 170 numbered decisions, each with the reason it was made.
+**By Dec 12:** 145 merged pull requests, 8 Rust crates, 7 Workers, and 170 numbered decisions (decided or proposed), each with its reason.
 
 ## How a call flows
 
@@ -79,7 +79,8 @@ sequenceDiagram
     Fermata-->>Cadence: yes, with these Scopes
     Cadence->>Echo: call + Ed25519-signed scope claims
     Echo->>Echo: verify the claims, check the Tool's Scope
-    Echo-->>Client: "Polo"
+    Echo-->>Cadence: "Polo"
+    Cadence-->>Client: "Polo"
 ```
 
 Every access decision (which Tools a token sees, where a call goes, what the claims say) is made in the Counterpoint Rust crate, compiled to WASM. TypeScript routes, stores and calls; it never decides who may do what. `development/architecture.md` has the full picture.
@@ -88,8 +89,8 @@ Every access decision (which Tools a token sees, where a call goes, what the cla
 
 Building this fast with agents taught us a lot. Each lesson below is a headline and one line; the full stories will be written up separately.
 
-- **Checks belong before the push.** CI makes a slow, expensive test runner for agents; the full gate runs locally first.
-- **Small pull requests are faster pull requests.** A ~400-line budget per PR, and bigger stories become chains of small, mergeable slices.
+- **Checks belong before the push.** CI is a slow test runner for agents, since every failed push is a round trip; the full gate runs locally first.
+- **Small pull requests keep review honest.** A ~400-line budget per PR, and bigger stories become chains of small, mergeable slices.
 - **Merge mechanics set the pace.** A single merge lane, and dropping the "branch up to date" rule, kept agents moving.
 - **Checks should match what exists.** Browser accessibility checks wait for the first real pages.
 - **A green replay isn't a working browser.** Tests set a header by hand and passed while a real browser's sign-in was refused.
@@ -103,7 +104,7 @@ Building this fast with agents taught us a lot. Each lesson below is a headline 
 | --- | --- | --- |
 | **Cadence** | The gateway Worker. The only public MCP endpoint. Checks the token, shows only the tools in its scope, forwards each call to a Motif with signed scope claims. | On staging |
 | **Fermata** | The authorization server Worker. Signs people in by email link, issues tokens, expires and revokes them, and records when each was last used. | On staging |
-| **Counterpoint** | The contract crate: tool manifests, scopes, scope claims and their signatures. Cadence and every Motif depend on it. | In every Worker |
+| **Counterpoint** | The contract crate: tool manifests, scopes, scope claims and their signatures. Cadence and every Motif depend on it. | In Cadence, Fermata and every Motif |
 | **Motif** | One app behind Cadence, as its own Worker with no public route. | |
 | **Echo** | The "Hello, World!" Motif: "Marco" gets "Polo", and `echo.hello` says hello. The template every Motif starts from. | On staging |
 | **Tonic** | The profile Motif: answers questions about Stephen. | Built, held from deploy |
