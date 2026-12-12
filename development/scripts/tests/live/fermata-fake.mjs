@@ -20,6 +20,8 @@ export function honestFermata({ host, bad = null, mark = "body-or-header-secret-
   const mailbox = [];
   const links = new Map();
   const codes = new Map();
+  // CAD-0003 PR 3: the access tokens it issued, for a fake Cadence's TokenAuthority to look up.
+  const issued = new Set();
   const tok = (c) => c.repeat(43);
   const handler = async (req) => {
     const url = new URL(req.url);
@@ -104,6 +106,7 @@ export function honestFermata({ host, bad = null, mark = "body-or-header-secret-
         const challenge = Buffer.from(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(form.get("code_verifier") ?? ""))).toString("base64url");
         if (form.get("grant_type") === "authorization_code" && challenge === q.get("code_challenge") && form.get("redirect_uri") === q.get("redirect_uri")) {
           codes.delete(form.get("code"));
+          issued.add(`${SECRET_MARK}:at`);
           return json(200, { access_token: `${SECRET_MARK}:at`, refresh_token: `${SECRET_MARK}:rt`, token_type: "bearer", expires_in: 60 });
         }
       }
@@ -115,5 +118,7 @@ export function honestFermata({ host, bad = null, mark = "body-or-header-secret-
   };
   // A capture store in front of this Fermata (the fake staging world's) takes the mailed links from here.
   handler.mailed = () => mailbox.splice(0);
+  // What validateToken would answer: only a token this Fermata issued, exactly.
+  handler.validates = (token) => issued.has(token);
   return handler;
 }
