@@ -2,14 +2,18 @@
 // patterns. Anything else that reaches it is 404, never a redirect.
 import { LINK_PREFIX } from "../../domain/sign_in/links.ts";
 import { OAUTH_PATHS } from "../../domain/oauth/index.ts";
+import { GRANTS_PATH, GRANTS_SIGN_OUT_PATH } from "../../domain/grants_view/grants_view.ts";
 
-export type Route = "metadata" | "authorize" | "token" | "register" | "link" | "not_found";
+export type Route = "metadata" | "authorize" | "token" | "register" | "link" | "grants" | "grants_sign_out" | "not_found";
 
 const BY_PATH: Readonly<Record<string, Route>> = Object.freeze({
   [OAUTH_PATHS.metadata]: "metadata",
   [OAUTH_PATHS.authorize]: "authorize",
   [OAUTH_PATHS.token]: "token",
   [OAUTH_PATHS.register]: "register",
+  // The Grants page (FER-0005, D-325).
+  [GRANTS_PATH]: "grants",
+  [GRANTS_SIGN_OUT_PATH]: "grants_sign_out",
 });
 
 /** The route for a URL's path, exactly as sent (no case folding, no decoding). A Sign-in link is one segment under /oauth/link/ (the link page decides what the segment is). */

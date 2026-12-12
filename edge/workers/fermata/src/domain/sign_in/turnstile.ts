@@ -26,7 +26,8 @@ export function isTestKey(key: string): boolean {
 }
 
 /** How this environment checks an answer: strictly against its host, or as the test pair (staging, local). */
-export type TurnstileCheck = { readonly kind: "strict"; readonly hostname: string } | { readonly kind: "test-pair" };
+/** strict checks the action too: the sign-in form's unless `action` names another form's (the Grants page, D-325). */
+export type TurnstileCheck = { readonly kind: "strict"; readonly hostname: string; readonly action?: string } | { readonly kind: "test-pair" };
 
 /** The form's Turnstile token, or null: exactly one, 1 to 2,048 characters, so nothing else reaches siteverify. */
 export function turnstileTokenOf(form: URLSearchParams): string | null {
@@ -41,5 +42,5 @@ export function turnstilePassed(answer: unknown, check: TurnstileCheck): boolean
   const a = answer as Record<string, unknown>;
   if (a["success"] !== true) return false;
   if (check.kind === "test-pair") return a["hostname"] === TEST_HOSTNAME && (a["action"] === undefined || a["action"] === "");
-  return a["hostname"] === check.hostname && a["action"] === TURNSTILE_ACTION;
+  return a["hostname"] === check.hostname && a["action"] === (check.action ?? TURNSTILE_ACTION);
 }
