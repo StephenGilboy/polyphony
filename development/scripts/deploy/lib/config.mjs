@@ -15,7 +15,7 @@
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
-import { DEPLOY_CONFIG_VARS, fermataLifetimesProblem, fermataSignInLimitsProblem, readDeployConfig } from "../../../../edge/packages/testkit/src/environments.ts";
+import { DEPLOY_CONFIG_VARS, cadenceGrantLimitProblem, fermataLifetimesProblem, fermataSignInLimitsProblem, readDeployConfig } from "../../../../edge/packages/testkit/src/environments.ts";
 import { ownerSubjectProblem } from "./subject.mjs";
 
 const RW = (p = "") => ({ key: `${p}TF_STATE_R2_ACCESS_KEY_ID`, secret: `${p}TF_STATE_R2_SECRET_ACCESS_KEY`, pass: `${p}TF_STATE_PASSPHRASE` });
@@ -95,8 +95,14 @@ export const JOBS = {
 export const CONDITIONAL_VARS = Object.freeze({
   POLYPHONY_FERMATA_LIFETIMES: ["{{fermata-lifetimes}}"],
   POLYPHONY_FERMATA_SIGN_IN_LIMITS: ["{{fermata-sign-in-limits}}", "{{fermata-sign-in-network-limit}}"],
+  // CAD-0004 (D-327): Cadence's GRANT_LIMIT binding.
+  POLYPHONY_CADENCE_GRANT_LIMIT: ["{{cadence-grant-limit}}"],
 });
-const SHAPE = { POLYPHONY_FERMATA_LIFETIMES: fermataLifetimesProblem, POLYPHONY_FERMATA_SIGN_IN_LIMITS: fermataSignInLimitsProblem };
+const SHAPE = {
+  POLYPHONY_FERMATA_LIFETIMES: fermataLifetimesProblem,
+  POLYPHONY_FERMATA_SIGN_IN_LIMITS: fermataSignInLimitsProblem,
+  POLYPHONY_CADENCE_GRANT_LIMIT: cadenceGrantLimitProblem,
+};
 
 /** The environment a deploying job's run deploys or prepares Workers in, or null. */
 export function runEnvironment(job) {

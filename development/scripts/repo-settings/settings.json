@@ -65,6 +65,7 @@
         "TF_VAR_zone_id"
       ],
       "variables": [
+        "POLYPHONY_CADENCE_GRANT_LIMIT",
         "POLYPHONY_CONTENT_LICENCE",
         "POLYPHONY_FERMATA_LIFETIMES",
         "POLYPHONY_FERMATA_SIGN_IN_LIMITS",
