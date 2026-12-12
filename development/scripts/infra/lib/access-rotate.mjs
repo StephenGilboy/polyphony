@@ -3,6 +3,11 @@
 // New values count from the committed file (HEAD), so running the same
 // command twice changes nothing more. Only the three access maps change.
 //
+// A secret rotation always takes --grace: Cloudflare provider 5.30.0 refuses
+// client_secret_version without previous_client_secret_expires_at ("Invalid
+// Attribute Combination"; staging run 48934042858, 2026-12-12). To cut the old
+// secret off at once, renew the token: --leaked does that.
+//
 // Usage: node access-rotate.mjs <tfvars> <committed-tfvars> <ci|owner|agent|canary> [--leaked] [--grace <RFC 3339>] [--renew]
 import { readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
@@ -48,20 +53,23 @@ function renderMap(name, map) {
 export function rotate(head, current, target, opts = {}) {
   if (!["ci", "owner", "agent", "canary"].includes(target)) throw new Error("the target is ci, owner, agent or canary");
   if (opts.renew && (opts.leaked || opts.grace)) throw new Error("--renew replaces the token; it takes no --leaked or --grace");
-  if (opts.leaked && opts.grace) throw new Error("a leaked secret is rotated with no grace period: Cloudflare discards the previous secret at once");
+  if (opts.leaked && opts.grace) throw new Error("a leaked secret gets no grace period: --leaked renews the token, so its secret is deleted with it");
   if (opts.grace !== undefined && !(RFC3339.test(opts.grace) && Number.isFinite(Date.parse(opts.grace)))) throw new Error("--grace takes an RFC 3339 time, for example 2027-01-08T00:00:00Z");
   const was = parseAccessVars(head);
   const now = parseAccessVars(current);
-  if (opts.renew) {
+  if (opts.renew || opts.leaked) {
+    if (opts.leaked && target === "canary") throw new Error("the canary's secret never rotates (it is disabled); renew it with --renew");
     if (!(target in was.generations)) throw new Error(`access_generations has no ${target} entry`);
     now.generations[target] = was.generations[target] + 1;
   } else {
     if (target === "canary") throw new Error("the canary's secret never rotates (it is disabled); renew it with --renew");
+    if (!opts.grace) throw new Error("a secret rotation needs --grace <RFC 3339> (Cloudflare provider 5.30.0 requires the previous secret's expiry); to cut the old secret off at once, use --renew, or --leaked for a leak");
     // Absent means the account's first secret: version 1.
     now.versions[target] = (was.versions[target] ?? 1) + 1;
-    if (opts.grace) now.grace[target] = opts.grace;
-    else delete now.grace[target];
+    now.grace[target] = opts.grace;
   }
+  const bare = Object.keys(now.versions).filter((k) => !(k in now.grace));
+  if (bare.length) throw new Error(`access_secret_versions has ${bare.join(", ")} with no access_previous_secret_expires_at entry, which the provider refuses: add one, or renew instead`);
   let text = current;
   for (const [k, name] of Object.entries(MAPS)) text = text.replace(block(text, name)[0], renderMap(name, now[k]));
   return text;

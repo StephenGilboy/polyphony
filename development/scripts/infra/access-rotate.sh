@@ -6,11 +6,12 @@
 # nothing more.
 #
 # Usage:
-#   access-rotate.sh <ci|owner|agent> [--grace <RFC 3339>]  new secret, same
+#   access-rotate.sh <ci|owner|agent> --grace <RFC 3339>  new secret, same
 #                                                    client id; the old secret
-#                                                    works until --grace, else
-#                                                    stops at once
-#   access-rotate.sh <ci|owner|agent> --leaked       new secret, no grace (a leak)
+#                                                    works until --grace (the
+#                                                    provider needs one, FU-625)
+#   access-rotate.sh <ci|owner|agent> --leaked       a leak: renews the token, so
+#                                                    the old secret dies with it
 #   access-rotate.sh <ci|owner|agent|canary> --renew new token: new client id and
 #                                                    secret, new expiry
 set -euo pipefail
