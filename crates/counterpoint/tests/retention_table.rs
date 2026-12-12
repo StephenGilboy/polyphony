@@ -1,0 +1,98 @@
+//! The retention table (D-39, D-329, OVT-0009): what Fermata keeps and for
+//! how long, as data. The privacy page reads the committed JSON
+//! `crates/counterpoint/data/retention.json`; FER-0010's daily job will read
+//! the same table (FU-645).
+//!
+//! The drift test compares the rendered table with the committed file byte
+//! for byte. To refresh it after changing the table, run
+//!
+//! ```text
+//! COUNTERPOINT_WRITE_RETENTION=1 cargo test -p counterpoint --test retention_table
+//! ```
+//!
+//! which writes it and still fails, so the change is reviewed and committed;
+//! it is refused when `CI` is set.
+
+#[cfg(test)]
+mod retention_table {
+    use std::collections::HashSet;
+    use std::fs;
+    use std::path::PathBuf;
+
+    use counterpoint::{RETENTION, RetentionFrom, retention_json};
+
+    const HOUR: u64 = 1;
+    const DAY: u64 = 24 * HOUR;
+
+    fn committed_path() -> PathBuf {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("data")
+            .join("retention.json")
+    }
+
+    #[test]
+    fn given_d39_then_the_table_holds_exactly_its_rows() {
+        let rows: Vec<(&str, u64, RetentionFrom)> = RETENTION
+            .iter()
+            .map(|r| (r.record, r.keep_hours, r.counts_from))
+            .collect();
+        assert_eq!(
+            rows,
+            vec![
+                ("sign_in_link", DAY, RetentionFrom::Created),
+                ("email", 90 * DAY, RetentionFrom::LastGrantEnded),
+                ("subject_id", 90 * DAY, RetentionFrom::LastGrantEnded),
+                ("last_used", 90 * DAY, RetentionFrom::LastGrantEnded),
+                ("audit_log", 365 * DAY, RetentionFrom::Written),
+                ("pending_owner_grant", DAY, RetentionFrom::GrantEnded),
+            ]
+        );
+    }
+
+    #[test]
+    fn given_the_table_then_every_row_is_named_once_and_says_what_it_holds() {
+        let mut seen = HashSet::new();
+        for row in RETENTION {
+            assert!(seen.insert(row.record), "{} is listed twice", row.record);
+            assert!(!row.holds.trim().is_empty(), "{} says nothing", row.record);
+            assert!(row.keep_hours > 0, "{} keeps nothing", row.record);
+        }
+    }
+
+    #[test]
+    fn given_the_committed_json_then_it_is_the_table_rendered() {
+        let rendered = retention_json();
+        let path = committed_path();
+        let committed = fs::read_to_string(&path).ok();
+        if committed.as_deref() == Some(rendered.as_str()) {
+            return;
+        }
+        let write = std::env::var_os("COUNTERPOINT_WRITE_RETENTION").is_some();
+        let ci = std::env::var_os("CI").is_some();
+        assert!(!(write && ci), "retention write mode is refused in CI");
+        if write {
+            fs::write(&path, &rendered).unwrap();
+            panic!("rewrote {}; review and commit it", path.display());
+        }
+        panic!(
+            "{} differs from the table; to refresh: COUNTERPOINT_WRITE_RETENTION=1 cargo test -p counterpoint --test retention_table",
+            path.display()
+        );
+    }
+
+    #[test]
+    fn given_the_json_then_every_row_has_exactly_the_four_fields() {
+        let value: serde_json::Value = serde_json::from_str(&retention_json()).unwrap();
+        let rows = value.as_array().unwrap();
+        assert_eq!(rows.len(), RETENTION.len());
+        for row in rows {
+            let keys: Vec<&str> = row
+                .as_object()
+                .unwrap()
+                .keys()
+                .map(String::as_str)
+                .collect();
+            assert_eq!(keys, vec!["counts_from", "holds", "keep_hours", "record"]);
+        }
+    }
+}
