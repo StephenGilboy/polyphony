@@ -1,8 +1,8 @@
 // FER-0004's Workers-pool harness: Fermata's app built with the testkit's
-// sign-in (the test entry; production's entry point uses the seam module
-// that refuses every authorization), a fresh env object per test (startup
-// and the OAuth server are kept per env object), real local D1 and KV, the
-// scripted client, and the TokenAuthority entrypoint.
+// sign-in (the test entry; production's entry point uses the email sign-in),
+// a fresh env object per test (startup and the OAuth server are kept per env
+// object), real local D1 and KV, a recording send_email binding
+// (FER-0003 PR 4), the scripted client, and the TokenAuthority entrypoint.
 import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { env as workerEnv } from "cloudflare:workers";
 import { testClient } from "@polyphony/testkit/fermata/client";
@@ -34,10 +34,24 @@ beforeEach(async () => {
   } while (cursor !== undefined);
 });
 
+/** A send_email binding that records what it was asked to send, or throws `failWith` as Email Service does. */
+export function recordingMail(failWith?: { code?: string; message?: string }) {
+  const sent: { to: string; from: string; subject: string; text: string }[] = [];
+  return {
+    sent,
+    async send(m: { to: string; from: string; subject: string; text: string }) {
+      if (failWith !== undefined) throw Object.assign(new Error(failWith.message ?? "send failed"), failWith.code === undefined ? {} : { code: failWith.code });
+      sent.push(m);
+      return { messageId: `fixture-${sent.length}` };
+    },
+  };
+}
+
 /** A Fermata to talk to: its env, the app with a test sign-in for `email`, a client, and the TokenAuthority. */
 export function fermataFor(opts: { email?: string; env?: Env; over?: Record<string, unknown>; signIn?: Parameters<typeof fermataApp>[0] } = {}) {
   const which = opts.env ?? "staging";
-  const env = envWith(opts.over ?? {});
+  const mail = recordingMail();
+  const env = envWith({ SIGN_IN_MAIL: mail, ...opts.over });
   const signIn: Parameters<typeof fermataApp>[0] & { readonly calls?: { readonly label: string }[] } = opts.signIn ?? testSignIn(opts.email ?? VISITOR_EMAIL);
   const app = fermataApp(signIn);
   const send = async (request: Request): Promise<Response> => {
@@ -49,7 +63,7 @@ export function fermataFor(opts: { email?: string; env?: Env; over?: Record<stri
   const { issuer, resource, origin } = oauthOf(which);
   const client = testClient({ send, origin, issuer, resource });
   const authority = () => new TokenAuthority(createExecutionContext(), env);
-  return { env, app, send, client, signIn, issuer, resource, origin, authority, kv: env["OAUTH_KV"] as KvLike };
+  return { env, app, send, client, signIn, issuer, resource, origin, authority, kv: env["OAUTH_KV"] as KvLike, mail: env["SIGN_IN_MAIL"] as ReturnType<typeof recordingMail> };
 }
 
 /** Registers a DCR client named "Fixture Client" and answers its id. */

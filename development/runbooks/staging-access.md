@@ -15,7 +15,7 @@ No policy bypasses, admits everyone or admits any valid service token, and Manag
 
 ## Reading a token
 
-The secrets live only in the encrypted staging state.
+The secrets live only in the encrypted staging state. Reading one as the Owner needs staging's read-only state credential and passphrase from your password store, as `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `TF_VAR_state_passphrase`, with staging's state endpoint as `AWS_ENDPOINT_URL_S3`. If you don't hold them, `bootstrap.sh --rotate staging-state` replaces both and shows them once (`development/runbooks/secret-rotation.md`).
 
 - **CI** (INFRA-0004's staging job): `development/scripts/infra/access-token.sh ci --github-env` masks the client id and secret and writes them to `$GITHUB_ENV` as `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET`. It refuses outside GitHub Actions.
 - **The Owner** (an MCP client on staging): with the staging root's read-only state credential and passphrase in the environment (FU-151), run `development/scripts/infra/access-token.sh owner` in a terminal. It prints the pair once, as headers, and refuses when stdout isn't a terminal or `CI` is set. Put them in the MCP client's configuration, for example Claude Code's `"type": "http"` server with `"headers": { "CF-Access-Client-Id": "...", "CF-Access-Client-Secret": "..." }`. If a client drops these headers on discovery or token requests, Access refuses those requests; see the probe's FINDING.md.
