@@ -86,7 +86,7 @@ describe("Wrangler's own reading of wrangler.jsonc", () => {
       ["staging", "polyphony-motif-echo-staging"],
       ["production", "polyphony-motif-echo-production"],
     ] as const) {
-      expect(read(env).services).toEqual([{ binding: "MOTIF_ECHO", service: name, entrypoint: "EchoMotif" }]);
+      expect(read(env).services?.filter((s) => s.binding.startsWith("MOTIF_"))).toEqual([{ binding: "MOTIF_ECHO", service: name, entrypoint: "EchoMotif" }]);
     }
   });
 
@@ -105,15 +105,34 @@ describe("Wrangler's own reading of wrangler.jsonc", () => {
     for (const env of [undefined, "staging", "production"] as const) expect(raw(env)).toEqual({ MotifRegistry: { type: "durable-object", storage: "sqlite" } });
   });
 
-  it("leaves the issuer, the authorization server and the Access facts to the deploy: placeholders in staging and production, none locally", () => {
+  it("leaves the issuer, the authorization server, the Owner's SubjectId and the Access facts to the deploy: placeholders in staging and production, none locally", () => {
     expect(read(undefined).vars).toEqual({ POLYPHONY_ENVIRONMENT: "local" });
     expect(read("staging").vars).toEqual({
       POLYPHONY_ENVIRONMENT: "staging",
       CADENCE_ISSUER: "{{mcp-url}}",
       CADENCE_AUTHORIZATION_SERVER: "{{oauth-issuer}}",
+      CADENCE_OWNER_SUBJECT_ID: "{{owner-subject-id}}",
       ACCESS_TEAM_DOMAIN: "{{access-team-domain}}",
       ACCESS_AUD: "{{access-aud}}",
     });
-    expect(read("production").vars).toEqual({ POLYPHONY_ENVIRONMENT: "production", CADENCE_ISSUER: "{{mcp-url}}", CADENCE_AUTHORIZATION_SERVER: "{{oauth-issuer}}" });
+    expect(read("production").vars).toEqual({
+      POLYPHONY_ENVIRONMENT: "production",
+      CADENCE_ISSUER: "{{mcp-url}}",
+      CADENCE_AUTHORIZATION_SERVER: "{{oauth-issuer}}",
+      CADENCE_OWNER_SUBJECT_ID: "{{owner-subject-id}}",
+    });
+  });
+
+  it("binds its environment's Fermata TokenAuthority as FERMATA at every level, and Fermata's resource is Cadence's own MCP URL (CAD-0003 PR 2)", () => {
+    for (const [env, name] of [
+      [undefined, "polyphony-fermata-local"],
+      ["staging", "polyphony-fermata-staging"],
+      ["production", "polyphony-fermata-production"],
+    ] as const) {
+      expect(read(env).services).toContainEqual({ binding: "FERMATA", service: name, entrypoint: "TokenAuthority" });
+    }
+    const fermata = (env: "staging" | "production") =>
+      unstable_readConfig({ config: join(edge, "workers", "fermata", "wrangler.jsonc"), env }, { hideWarnings: true }).vars as Record<string, unknown>;
+    for (const env of ["staging", "production"] as const) expect(fermata(env)["FERMATA_RESOURCE"], env).toBe(read(env).vars["CADENCE_ISSUER"]);
   });
 });

@@ -33,6 +33,8 @@ tasks:
 ---
 
 ## Intent
+**Withdrawn (CAD-0003 PR 2, D-291):** Cadence now asks Fermata for every token, on staging too, so the Access stand-in this story would have filled is retired. Nothing here gets built.
+
 The Owner can connect his own agent to Echo on staging as soon as the walking skeleton is deployed, without waiting for Fermata, and production can never use this shortcut (D-140).
 
 ## Notes
