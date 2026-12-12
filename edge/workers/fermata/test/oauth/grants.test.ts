@@ -30,11 +30,11 @@ const SESSION = new RegExp(`^${GRANTS_COOKIE}=([A-Za-z0-9_-]{43}); Max-Age=${LIF
 type Verified = Parameters<EmailSignInDeps["verify"]>[0];
 
 /** A Fermata whose Grants page (and, with `emailForm`, its authorize form) mails links; its test sign-in makes Grants for VISITOR_EMAIL. */
-function setup(o: { now?: () => number; emailForm?: boolean } = {}) {
+function setup(o: { now?: () => number; emailForm?: boolean; over?: Record<string, unknown> } = {}) {
   const checks: Verified["check"][] = [];
   const deps: EmailSignInDeps = { verify: async (v) => (checks.push(v.check), v.token === TEST_TURNSTILE_TOKEN), now: o.now ?? realNow, random };
   const limiter = { limit: async () => ({ success: true }) };
-  const f = fermataFor({ grants: grantsPage(deps), over: { SIGN_IN_IP_LIMIT: limiter }, ...(o.emailForm === true ? { signIn: emailSignIn(deps) } : {}) });
+  const f = fermataFor({ grants: grantsPage(deps), over: { SIGN_IN_IP_LIMIT: limiter, ...o.over }, ...(o.emailForm === true ? { signIn: emailSignIn(deps) } : {}) });
   return { f, checks };
 }
 
@@ -68,10 +68,10 @@ async function signInToGrants(f: F): Promise<string> {
   return opened.headers.get("set-cookie")?.split(";")[0] ?? "";
 }
 
-/** A Grant for VISITOR_EMAIL through the test sign-in: answers its id and Subject. */
+/** A Grant for the Fermata's test sign-in address (VISITOR_EMAIL unless set): answers its id and Subject. */
 async function grantFor(f: F): Promise<{ grantId: string; subjectId: string }> {
   await f.client.signInAndRedeem(await registered(f));
-  const g = (await rows("audit_log")).find((e) => e["event"] === "granted");
+  const g = (await rows("audit_log")).filter((e) => e["event"] === "granted").at(-1);
   return { grantId: String(g?.["grant_id"]), subjectId: String(g?.["subject_id"]) };
 }
 
@@ -294,10 +294,65 @@ describe("given a library record read past its Grant's expiry (D-255)", () => {
 describe("security: given two people's Grants", () => {
   it("then a session lists only its own Subject's", async () => {
     const { f } = setup();
-    await grantFor(f);
+    const mine = await grantFor(f);
     const other = fermataFor({ grants: grantsPage({ verify: async () => true, now: realNow, random }), signIn: testSignIn("someone@example.test") });
-    const { subjectId } = await grantFor(other);
-    const page = await (await get(f, "/oauth/grants", await sessionAt(f, subjectId, realNow()))).text();
+    const theirs = await grantFor(other);
+    expect(theirs.subjectId).not.toBe(mine.subjectId);
+    const page = await (await get(f, "/oauth/grants", await sessionAt(f, theirs.subjectId, realNow()))).text();
     expect((page.match(/<article/g) ?? []).length).toBe(1);
+    expect(page).toContain(`value="${theirs.grantId}"`);
+    expect(page).not.toContain(mine.grantId);
+  });
+
+  it("then another Subject's newer entries, a full history's worth, never push this Subject's Grant off its page", async () => {
+    const { f } = setup();
+    const mine = await grantFor(f);
+    // 500 granted entries for another Subject, newer than the Visitor's (straight SQL: the Audit log's triggers still apply).
+    await db
+      .prepare(
+        "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 500) INSERT INTO audit_log (at, event, subject_id, grant_id, client_id, client_name, scopes) SELECT unixepoch(), 'granted', ?1, 'other-grant-' || i, 'other-client', 'Other Client', 'echo:read' FROM n",
+      )
+      .bind("FixtureOtherSubject".padEnd(43, "_"))
+      .run();
+    const page = await (await get(f, "/oauth/grants", await sessionAt(f, mine.subjectId, realNow()))).text();
+    expect(page).toContain(`value="${mine.grantId}"`);
+    expect(page).not.toContain("Other Client");
+  });
+});
+
+describe("security: given Open, the session id is always the server's own (fixed ids)", () => {
+  it("when the browser already carries a planted Grants cookie, then Open sets a fresh id and the planted one lists nothing; two Opens give two ids", async () => {
+    const { f } = setup();
+    await grantFor(f);
+    const planted = random();
+    const ids: string[] = [];
+    for (let i = 0; i < 2; i++) {
+      const l = await askForLink(f);
+      const opened = await post(f, l.path, { decision: "open" }, { cookie: `${l.browser}; ${GRANTS_COOKIE}=${planted}` });
+      expect(opened.status).toBe(303);
+      ids.push(SESSION.exec(opened.headers.get("set-cookie") ?? "")?.[1] ?? "");
+    }
+    expect(ids[0]).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(ids[1]).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(new Set([planted, ...ids]).size).toBe(3);
+    const page = await (await get(f, "/oauth/grants", `${GRANTS_COOKIE}=${planted}`)).text();
+    expect(page).toContain("See your connections");
+    expect(page).not.toContain("Fixture Client");
+  });
+});
+
+describe("given Open, when grants_session_started can't be written", () => {
+  it("then the session is deleted again, no cookie is set and the page says it is unavailable", async () => {
+    const auditRefused = {
+      prepare: (q: string) => (/INSERT INTO audit_log/.test(q) ? db.prepare("SELECT RAISE(ABORT, 'audit refused for the test')") : db.prepare(q)),
+      batch: (b: Parameters<typeof db.batch>[0]) => db.batch(b),
+    };
+    const { f } = setup({ over: { DB: auditRefused } });
+    const l = await askForLink(f);
+    const opened = await post(f, l.path, { decision: "open" }, { cookie: l.browser });
+    expect(opened.status).toBe(503);
+    expect(opened.headers.get("set-cookie")).toBeNull();
+    expect(await rows("grants_sessions")).toEqual([]);
+    expect((await rows("audit_log")).filter((e) => e["event"] === "grants_session_started")).toEqual([]);
   });
 });
