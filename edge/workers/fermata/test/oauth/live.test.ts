@@ -33,8 +33,13 @@ type Init = { method?: string; headers?: Record<string, string>; body?: string; 
  * Access isn't in front of the pool, so a request without withAccess: true is
  * refused here as Access would refuse it.
  */
+let networks = 0;
 function runnerCtx(f: ReturnType<typeof fermataFor>, secrets: string[]) {
   const host = new URL(f.origin).host;
+  // Cloudflare's edge adds the caller's address. Each run gets its own network, as each staging-live run would:
+  // staging's per-network limit (1 a minute) outlives the per-test store, and a second sign-in from one network would send no mail.
+  networks += 1;
+  const network = `10.${networks}.0.1`;
   const url = (path: string) => `https://${host}${path}`;
   let taken = 0;
   async function request(u: string, { method = "GET", headers = {}, body, withAccess = false }: Init = {}) {
@@ -47,7 +52,7 @@ function runnerCtx(f: ReturnType<typeof fermataFor>, secrets: string[]) {
       const messages = fresh.map((m) => ({ links: m.text.match(/https:\/\/\S+/g) ?? [] }));
       return { status: 200, header: () => null, body: JSON.stringify({ messages }) };
     }
-    const res = await f.send(new Request(u, { method, headers, redirect: "manual", ...(body === undefined ? {} : { body }) }));
+    const res = await f.send(new Request(u, { method, headers: { ...headers, "cf-connecting-ip": network }, redirect: "manual", ...(body === undefined ? {} : { body }) }));
     const text = await res.text();
     return { status: res.status, header: (n: string) => res.headers.get(n), body: text };
   }
