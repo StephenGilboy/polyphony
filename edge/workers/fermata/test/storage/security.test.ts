@@ -148,7 +148,7 @@ describe("security: the Audit log refuses to rewrite history (D-245)", () => {
     expect((await db.prepare("SELECT count(*) AS n FROM sqlite_master WHERE name = 'audit_log_time_is_now'").first<{ n: number }>())?.n).toBe(1);
   });
 
-  it("all sixteen storage triggers (four Audit log, one last-used, three Sign-in link, four link request, three Grants link request, one Grants session) exist after the migrations", async () => {
+  it("all seventeen storage triggers (four Audit log, one last-used, three Sign-in link, four link request, four Grants link request, one Grants session) exist after the migrations", async () => {
     const names = (await db.prepare("SELECT name FROM sqlite_master WHERE type = 'trigger' ORDER BY name").all<{ name: string }>()).results.map((r) => r.name);
     expect(names).toEqual([
       "audit_log_no_replace",
@@ -158,6 +158,7 @@ describe("security: the Audit log refuses to rewrite history (D-245)", () => {
       "grants_link_requests_fixed",
       "grants_link_requests_follow_link",
       "grants_link_requests_for_a_link",
+      "grants_link_requests_one_purpose",
       "grants_sessions_fixed",
       "last_used_from_granted",
       "sign_in_link_requests_fixed",

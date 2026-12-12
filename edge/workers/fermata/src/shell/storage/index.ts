@@ -18,3 +18,4 @@ export {
   insertSignInLinkUnderLimit,
   readSignInLink,
 } from "./sign-in-links.ts";
+export { type GrantsSession, type GrantsSessionRecord, consumeGrantsLinkFrom, deleteGrantsSession, insertGrantsLinkUnderLimit, insertGrantsSession, readGrantsSession } from "./grants.ts";

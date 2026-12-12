@@ -1,8 +1,8 @@
 // FU-440's real-D1 check (FER-0004, D-245, D-255, D-256): run by the staging
 // deploy against polyphony-fermata-staging, after its migrations, while
 // Fermata is held (held.json's prepare_storage). It proves on real D1 what
-// FER-0002 and FER-0004 proved locally: the eight triggers and the one-end
-// index exist; an Audit entry can't be updated, replaced by id (recursive
+// FER-0002 and FER-0004 proved locally: the thirteen triggers and the two
+// one-end indexes exist (FER-0005 added five and the second); an Audit entry can't be updated, replaced by id (recursive
 // triggers on or off), back-dated or deleted, and a Grant can't end twice;
 // a Sign-in link is consumed once and can't be set back or re-issued; a
 // last-used row needs its granted entry; a token_hash is 64 hex, never a raw
@@ -46,8 +46,14 @@ export const FERMATA_D1_CHECK = Object.freeze({
     "sign_in_links_used_once",
     "sign_in_links_hash_fixed",
     "sign_in_links_issued_once",
+    // FER-0005 (migration 0005, D-325): one purpose per link, fixed Grants link requests and sessions.
+    "grants_link_requests_for_a_link",
+    "grants_link_requests_one_purpose",
+    "sign_in_link_requests_one_purpose",
+    "grants_link_requests_fixed",
+    "grants_sessions_fixed",
   ]),
-  indexes: Object.freeze(["audit_log_one_end"]),
+  indexes: Object.freeze(["audit_log_one_end", "audit_log_one_end_v2"]),
   subjectId: SUBJECT,
   linkHash: LINK,
 });
@@ -109,6 +115,9 @@ export async function runFermataD1Check(exec, { now = new Date() } = {}) {
   ]);
   await refused("a second end entry for one Grant (audit_log_one_end)", [
     `INSERT INTO audit_log (event, subject_id, grant_id, client_id, client_name, scopes) VALUES ('revoked', ${q(SUBJECT)}, ${q(ENDED)}, ${q(CLIENT)}, 'Fermata D1 check', 'echo:read')`,
+  ]);
+  await refused("an Owner's revoke of an ended Grant (audit_log_one_end_v2)", [
+    `INSERT INTO audit_log (event, subject_id, grant_id, client_id, client_name, scopes) VALUES ('revoked_by_owner', ${q(SUBJECT)}, ${q(ENDED)}, ${q(CLIENT)}, 'Fermata D1 check', 'echo:read')`,
   ]);
   const after = await must("reading the synthetic Audit entry again", [ENTRY]);
   if (JSON.stringify(after.rows?.[0]) !== JSON.stringify(entry)) problems.push("the synthetic Audit entry changed");

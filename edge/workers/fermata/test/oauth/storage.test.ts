@@ -31,8 +31,11 @@ describe("one end entry per Grant", () => {
     expect(await grantedEntry(db, "nope")).toEqual({ ok: true, value: null });
   });
 
-  it("reads whether a Grant has ended through the audit_log_one_end index", async () => {
-    const plan = await db.prepare("EXPLAIN QUERY PLAN SELECT 1 AS one FROM audit_log WHERE grant_id = ?1 AND event IN ('revoked', 'expired') LIMIT 1").bind("g1").all<{ detail: string }>();
-    expect(plan.results.map((r) => r.detail).join("\n")).toMatch(/audit_log_one_end/);
+  it("reads whether a Grant has ended through the one-end index (audit_log_one_end_v2 since FER-0005 counts revoked_by_owner)", async () => {
+    const plan = await db
+      .prepare("EXPLAIN QUERY PLAN SELECT 1 AS one FROM audit_log WHERE grant_id = ?1 AND event IN ('revoked', 'revoked_by_owner', 'expired') LIMIT 1")
+      .bind("g1")
+      .all<{ detail: string }>();
+    expect(plan.results.map((r) => r.detail).join("\n")).toMatch(/audit_log_one_end_v2/);
   });
 });
