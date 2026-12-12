@@ -44,7 +44,6 @@ import { PUBLISH_LABEL } from "../src/shell/profile-store.ts";
 beforeEach(reset);
 
 const NOT_FOUND = { kind: "err", code: "not_found", message: "not found" };
-const REFUSED = { kind: "err", code: "internal", message: "refused" };
 const INVALID = { kind: "err", code: "invalid_arguments", message: "invalid arguments" };
 
 /** Calls through a fresh env whose KV records every read. */
