@@ -29,6 +29,7 @@ paths:
   - development/backlog/plans/PLAT-0014.md
   - development/backlog/pr-notes/PLAT-0014.md
   - development/backlog/readiness.md
+  - development/backlog/stories/PLAT-0011-numbers-at-merge.md
 depends_on: [PLAT-0010, PLAT-0012, OPS-0009]
 decisions: [D-20, D-41, D-43, D-172, D-205, D-270, D-310]
 blocked_by_oq: []
