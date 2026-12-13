@@ -19,7 +19,7 @@ import { join } from "node:path";
 import { NEVER_PRODUCTION, storageKey } from "../../../../edge/packages/testkit/src/environments.ts";
 import { readJsonc } from "../../environments/lib/jsonc.mjs";
 import { ratelimitFill } from "../../environments/lib/rules.mjs";
-import { planGenerated } from "./generated.mjs";
+import { planGenerated, sourceFromMessage } from "./generated.mjs";
 
 /** Worker directories (edge/workers/<component>/wrangler.jsonc), sorted. */
 export function listComponents(workersDir) {
@@ -135,11 +135,19 @@ export function repoComponentsFor(repo, env) {
 
 /** The live version's commit tag ("" when untagged or split), from Cloudflare's answers. */
 export function liveTagFrom(deployments, versionById) {
+  return String(liveAnnotations(deployments, versionById)?.["workers/tag"] ?? "");
+}
+
+/** The live version's source fingerprint (FER-0007 PR 6a), null when untagged, split or without one. */
+export function liveSourceFrom(deployments, versionById) {
+  return sourceFromMessage(liveAnnotations(deployments, versionById)?.["workers/message"]);
+}
+
+function liveAnnotations(deployments, versionById) {
   const latest = deployments?.result?.deployments?.[0];
   const versions = latest?.versions ?? [];
-  if (versions.length !== 1 || Number(versions[0].percentage) !== 100) return "";
-  const v = versionById(versions[0].version_id);
-  return String(v?.result?.metadata?.annotations?.["workers/tag"] ?? "");
+  if (versions.length !== 1 || Number(versions[0].percentage) !== 100) return null;
+  return versionById(versions[0].version_id)?.result?.metadata?.annotations ?? null;
 }
 
 const ENV_NAME = (env) => new RegExp(`^polyphony-[a-z0-9-]+-${env}$`);
@@ -186,7 +194,7 @@ function call(guard, component, args, what) {
  * { deployed, skipped, lines }; throws on any failure or problem, before
  * any deploy when it's a migration or a storage check.
  */
-export async function deployWorkers({ components, env, sha, guard, api, manifest, passphrase, subjectPepper, ownerEmail, ownerTotpSecret, checkNames, stagingOnly = [], held = [], prepare = [], configs = {}, checkStorage }) {
+export async function deployWorkers({ components, env, sha, guard, api, manifest, passphrase, subjectPepper, ownerEmail, ownerTotpSecret, checkNames, stagingOnly = [], held = [], prepare = [], configs = {}, checkStorage, mask = () => {} }) {
   const lines = [
     ...held.map((c) => (prepare.includes(c) ? `${c}: held; storage prepared (migrations applied, storage check passed); not deployed to ${env}` : `${c}: held (FU-360); not deployed to ${env}`)),
     ...stagingOnly.map((c) => `${c}: staging-only (FU-330); not deployed to ${env}`),
@@ -220,20 +228,27 @@ export async function deployWorkers({ components, env, sha, guard, api, manifest
   }
   const tags = {};
   const existing = {};
+  const liveSource = {};
   for (const c of components) {
     tags[c] = await api.liveTag(`polyphony-${c}-${env}`);
+    // No reader, or no fingerprint: the Worker's sourced rows are put again (FU-703, FU-605).
+    liveSource[c] = tags[c] === null || !api.liveSource ? null : await api.liveSource(`polyphony-${c}-${env}`);
     if (tags[c] === null) existing[c] = [];
     else {
       const r = call(guard, c, ["secret", "list", "--format", "json", "--env", env], "secret list");
       existing[c] = JSON.parse(r.stdout || "[]").map((s) => s.name);
     }
   }
-  const plan = planGenerated({ manifest, env, existing, deployed: components, current: components.filter((c) => tags[c] === sha), passphrase, subjectPepper, ownerEmail, ownerTotpSecret });
+  const plan = planGenerated({ manifest, env, existing, deployed: components, current: components.filter((c) => tags[c] === sha), liveSource, passphrase, subjectPepper, ownerEmail, ownerTotpSecret });
   if (plan.problems.length) throw new Error(`generated secrets: ${plan.problems.join("; ")}`);
+  // Never in a log line: Actions logs are public, so each fingerprint is masked before any deploy runs.
+  for (const fp of Object.values(plan.source)) mask(fp);
   const deployed = [];
   const skipped = [];
   const short = sha.slice(0, 12);
-  const deploy = (c) => call(guard, c, ["deploy", "--env", env, "--tag", sha, "--message", `deploy ${short}`], "deploy");
+  // Only the tagged deploy, after the secrets, carries the fingerprint: a run that fails
+  // between the two leaves none, so the next run puts the sourced rows again.
+  const deploy = (c) => call(guard, c, ["deploy", "--env", env, "--tag", sha, "--message", `deploy ${short}${plan.source[c] ? ` src:${plan.source[c]}` : ""}`], "deploy");
   // The deploy before a secret write carries no tag (TON-0005, D-328): a Worker is
   // tagged with this commit only once its secrets are written, so a run that fails
   // between the two leaves it untagged, and a re-run of the same commit writes them
