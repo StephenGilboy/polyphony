@@ -115,6 +115,9 @@ describe("security: given site config that is missing or invalid", () => {
     ["CONTENT_LICENCE", { CONTENT_LICENCE: "l".repeat(81) }],
     ["LICENCE_HOLDER", { LICENCE_HOLDER: undefined }],
     ["LICENCE_HOLDER", { LICENCE_HOLDER: "tab\there" }],
+    ["LICENCE_HOLDER", { LICENCE_HOLDER: "h".repeat(81) }],
+    ["CONTENT_LICENCE", { CONTENT_LICENCE: ["licence", "example.com"].join("@") }],
+    ["LICENCE_HOLDER", { LICENCE_HOLDER: ["holder", "example.com"].join("@") }],
   ];
   it.each(refused)("then it is refused naming %s, never its value", (key, over) => {
     const r = parseSiteConfig(vars(over));

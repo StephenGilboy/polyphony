@@ -374,7 +374,12 @@ export async function writeSubjectPeppers({ gh, prepared, log }) {
 /** The environments that publish a Profile, each with its own key pair and KV token. */
 export const TONIC_ENVIRONMENTS = ["staging", "production"];
 // Polyphony's environments that plan each root, so get its public key set.
-const TONIC_ROOT_ENVIRONMENTS = { staging: ["staging"], production: ["production-plan", "production"] };
+// Each copy is [environment, variable]: the drift check plans both roots, so
+// it holds each one's under the root's prefix (TON-0005 PR 2b, FU-421).
+const TONIC_ROOT_ENVIRONMENTS = {
+  staging: [["staging", "TF_VAR_tonic_publish_keys"], ["drift", "STAGING_TF_VAR_tonic_publish_keys"]],
+  production: [["production-plan", "TF_VAR_tonic_publish_keys"], ["production", "TF_VAR_tonic_publish_keys"], ["drift", "PRODUCTION_TF_VAR_tonic_publish_keys"]],
+};
 const TONIC = {
   seed: "TONIC_PUBLISH_PRIVATE_KEY",
   kid: "TONIC_PUBLISH_KID",
@@ -491,7 +496,7 @@ export async function runTonicPublish({ gh, source, cf, log, inputs, rotate = []
     }
     let copiesAgree = true;
     if (current) {
-      for (const pe of TONIC_ROOT_ENVIRONMENTS[env]) if (!sameSet(await varOf(gh, pe, TONIC.tfVar), [current])) copiesAgree = false;
+      for (const [pe, name] of TONIC_ROOT_ENVIRONMENTS[env]) if (!sameSet(await varOf(gh, pe, name), [current])) copiesAgree = false;
       if (env === "staging" && !sameSet(await varOf(source, "production", TONIC.stagingSet), [current])) copiesAgree = false;
     }
     const want = tonicRotation(rotate, env);
@@ -542,7 +547,7 @@ export async function runTonicPublish({ gh, source, cf, log, inputs, rotate = []
 }
 
 function tfCopies(gh, env, key) {
-  return TONIC_ROOT_ENVIRONMENTS[env].map((pe) => [gh, pe, TONIC.tfVar, setText([key]), "Polyphony"]);
+  return TONIC_ROOT_ENVIRONMENTS[env].map(([pe, name]) => [gh, pe, name, setText([key]), "Polyphony"]);
 }
 
 function stagingCopy(source, env, key) {
@@ -1009,7 +1014,7 @@ function dryRun() {
     "write each environment's secrets and variables (names in settings.json); keep any already there; remove a retired secret once its replacement is there (TF_VAR_access_alert_emails, OPS-0004)",
     "make staging's and production's Subject pepper once each (32 random bytes; never shown), store the Owner email in its normalised form, and set POLYPHONY_OWNER_SUBJECT_ID from them with cargo's subject-id (D-206, D-207); keep both on a re-run",
     "generate production TOTP secret and backup codes once; show them once",
-    "with content_source in the config: make staging's and production's Tonic publish key pair and KV token once each (never shown), write them into the content source's environments, and the public key sets into TF_VAR_tonic_publish_keys and the content source; key ids only are printed (D-231)",
+    "with content_source in the config: make staging's and production's Tonic publish key pair and KV token once each (never shown), write them into the content source's environments, and the public key sets into TF_VAR_tonic_publish_keys (the drift check's prefixed copies too) and the content source; key ids only are printed (D-231)",
     "show staging's read-only state credential and passphrase once (FU-151)",
     "--rotate staging-state, alone (OPS-0009, D-317): roll staging's read-only state token into staging-live and drift and make the next passphrase (each shown once), dispatch state-rotate.yml, check here that the new pair reads staging's state, promote the passphrase (staging-live, drift, then staging), and dispatch drift.yml and deploy.yml; a re-run resumes, --abort re-encrypts back",
   ];

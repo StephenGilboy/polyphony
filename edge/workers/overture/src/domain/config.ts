@@ -182,8 +182,8 @@ export function parseSiteConfig(vars: Readonly<Record<string, unknown>>): Config
   const fermataLifetimes = check("FERMATA_LIFETIMES", lifetimes(vars["FERMATA_LIFETIMES"]));
   const jurisdiction = check("OWNER_JURISDICTION", noAt(text(vars["OWNER_JURISDICTION"], MAX.name)));
   const contactHref = check("CONTACT_HREF", httpsLink(vars["CONTACT_HREF"]));
-  const licence = check("CONTENT_LICENCE", text(vars["CONTENT_LICENCE"], MAX.name));
-  const licenceHolder = check("LICENCE_HOLDER", text(vars["LICENCE_HOLDER"], MAX.name));
+  const licence = check("CONTENT_LICENCE", noAt(text(vars["CONTENT_LICENCE"], MAX.name)));
+  const licenceHolder = check("LICENCE_HOLDER", noAt(text(vars["LICENCE_HOLDER"], MAX.name)));
   if (bad.length > 0) return { ok: false, keys: bad };
   return {
     ok: true,
