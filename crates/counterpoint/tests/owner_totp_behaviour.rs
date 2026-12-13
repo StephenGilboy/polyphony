@@ -172,6 +172,14 @@ mod security {
     }
 
     #[test]
+    fn given_four_failures_in_the_hour_when_a_valid_code_is_entered_then_it_still_releases() {
+        assert_eq!(
+            accept_code(Some(step(1_000)), Some(step(999)), 4),
+            CodeDecision::Release { step: step(1_000) }
+        );
+    }
+
+    #[test]
     fn given_a_used_step_is_replayed_at_the_last_allowed_failure_then_it_is_deny_not_release() {
         assert_eq!(
             accept_code(Some(step(1_000)), Some(step(1_000)), 4),

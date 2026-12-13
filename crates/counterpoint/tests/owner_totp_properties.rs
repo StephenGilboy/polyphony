@@ -77,7 +77,7 @@ mod properties {
         }
 
         #[test]
-        fn a_well_formed_code_is_exactly_six_ascii_digits(code in "\\PC{0,8}") {
+        fn a_well_formed_code_is_exactly_six_ascii_digits(code in prop_oneof!["\\PC{0,8}", "[0-9]{5,7}"]) {
             let expected = code.len() == 6 && code.chars().all(|c| c.is_ascii_digit());
             prop_assert_eq!(code_well_formed(&code), expected);
         }
