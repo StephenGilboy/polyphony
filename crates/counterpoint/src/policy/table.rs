@@ -14,9 +14,9 @@ use super::{Effect, Reach};
 ///   reaches nothing)
 /// - `fugue:read`, `fugue:respond` (D-113), `fugue:read_private`,
 ///   `fugue:write` (D-115)
+/// - `tonic:read` (D-49, TON-0005)
 ///
-/// `tonic:read` arrives with TON-0005 and `cadence:read` and `cadence:admin`
-/// with CAD-0008 (FU-327).
+/// `cadence:read` and `cadence:admin` arrive with CAD-0008 (FU-327).
 pub const SCOPE_POLICY: &[(&str, Reach, Effect)] = &[
     ("antiphon:send", Reach::Public, Effect::Write),
     ("antiphon:read_private", Reach::Private, Effect::Read),
@@ -29,4 +29,5 @@ pub const SCOPE_POLICY: &[(&str, Reach, Effect)] = &[
     ("fugue:respond", Reach::Public, Effect::Write),
     ("fugue:read_private", Reach::Private, Effect::Read),
     ("fugue:write", Reach::Private, Effect::Write),
+    ("tonic:read", Reach::Public, Effect::Read),
 ];

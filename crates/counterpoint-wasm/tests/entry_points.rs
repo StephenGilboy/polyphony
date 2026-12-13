@@ -640,7 +640,7 @@ mod entry_points {
         let ctx = |scopes: &str| {
             json!({"issuer": ISSUER, "grant": "grant-1", "token_scopes": scopes, "request": "req-1"}).to_string()
         };
-        for extra in ["fugue:write", "fugue:read_private", "tonic:read"] {
+        for extra in ["fugue:write", "fugue:read_private", "tonic:write"] {
             assert_eq!(
                 err(&bound.chat_claims_for_call(
                     &ctx(&format!("fugue:read {extra}")),
@@ -704,12 +704,13 @@ mod entry_points {
                 "arpeggio:read",
                 "echo:read",
                 "fugue:read",
-                "fugue:respond"
+                "fugue:respond",
+                "tonic:read"
             ])
         );
         assert_eq!(
             ok(&chat_model_scopes()),
-            json!(["arpeggio:read", "echo:read", "fugue:read"])
+            json!(["arpeggio:read", "echo:read", "fugue:read", "tonic:read"])
         );
         assert_eq!(
             ok(&grantable_scopes(VISITOR, owner())),
@@ -722,11 +723,11 @@ mod entry_points {
                 .as_array()
                 .unwrap()
                 .len(),
-            11
+            12
         );
         assert_eq!(
             ok(&grant_scopes(
-                "arpeggio:read arpeggio:write tonic:read",
+                "arpeggio:read arpeggio:write tonic:write",
                 VISITOR,
                 owner()
             )),
