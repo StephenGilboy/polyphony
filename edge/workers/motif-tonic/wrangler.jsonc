@@ -1,17 +1,22 @@
 // A Motif: no routes and no workers.dev at any level (D-02, D-44); reached
-// only over a service binding from Cadence. The issuer, the claims
-// verifying keys, the publish verifying keys and the frame (TONIC_FRAME:
-// owner, about, source) are deploy config, never committed (D-104); until
-// they are set, every call is refused. Tonic serves local, staging and
-// production, but is held from every deploy
-// (development/scripts/deploy/held.json) until FU-401 provisions its KV
-// namespace and delivers its configuration.
+// only over a service binding from Cadence (MOTIF_TONIC). The issuer
+// (CADENCE_ISSUER, Cadence's MCP URL) and the frame (TONIC_FRAME: owner,
+// about, source; POLYPHONY_TONIC_FRAME) are deploy config the guard fills,
+// never committed (D-104); the claims verifying keys are a generated secret
+// (development/scripts/deploy/secrets.json). Tonic is released to staging
+// only (development/scripts/deploy/staging-only.json); production gets it
+// with CAD-0005, like Echo and Cadence.
+//
+// Publish verifying keys: none yet. The Profile is written through Tonic by
+// the Owner (TON-0007), whose first PR gives Tonic its own key pair as
+// secrets. With no key set, every call with good claims answers
+// Unavailable, as for no Profile.
 //
 // Storage (TON-0002, D-48): KV `PROFILE` only (`profile/current`, the
 // signed pointer; `profile/version/<v>`, the canonical bytes with their
 // signature as metadata). Tonic only reads it. Local uses a synthetic id;
-// staging and production name placeholders the guard refuses to deploy
-// until TON-0003 provisions the namespace (FU-400, FU-401).
+// staging and production name the id placeholder the deploy fills from that
+// environment's storage outputs (polyphony-tonic-<env>, D-230).
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "polyphony-motif-tonic-local",
@@ -27,7 +32,7 @@
       "workers_dev": false,
       "preview_urls": false,
       "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false, "head_sampling_rate": 1 }, "issues": { "enabled": true } },
-      "vars": { "POLYPHONY_ENVIRONMENT": "staging" },
+      "vars": { "POLYPHONY_ENVIRONMENT": "staging", "CADENCE_ISSUER": "{{mcp-url}}", "TONIC_FRAME": "{{tonic-frame}}" },
       "kv_namespaces": [{ "binding": "PROFILE", "id": "{{tonic-kv-id-staging}}" }]
     },
     "production": {
@@ -35,7 +40,7 @@
       "workers_dev": false,
       "preview_urls": false,
       "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false, "head_sampling_rate": 1 }, "issues": { "enabled": true } },
-      "vars": { "POLYPHONY_ENVIRONMENT": "production" },
+      "vars": { "POLYPHONY_ENVIRONMENT": "production", "CADENCE_ISSUER": "{{mcp-url}}", "TONIC_FRAME": "{{tonic-frame}}" },
       "kv_namespaces": [{ "binding": "PROFILE", "id": "{{tonic-kv-id-production}}" }]
     }
   }
