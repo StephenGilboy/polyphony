@@ -6,7 +6,6 @@ import {
   type ScopeClaims,
   authorizeCall,
   createVerifyingKeys,
-  LAST_USED_INTERVAL_SECS,
   lastUsedDue,
   motifForBinding,
   parseManifest,
@@ -60,12 +59,6 @@ describe("last-used", () => {
     expect(value(lastUsedDue(TEST_NOW - 59, TEST_NOW))).toBe(false);
     expect(value(lastUsedDue(TEST_NOW - 60, TEST_NOW))).toBe(true);
     expect(errorOf(lastUsedDue(undefined, TEST_NOW + 0.5)).type).toBe("TimeOutOfRange");
-  });
-
-  it("exports D-09's interval, the same one lastUsedDue uses", () => {
-    expect(LAST_USED_INTERVAL_SECS).toBe(60);
-    expect(value(lastUsedDue(TEST_NOW - LAST_USED_INTERVAL_SECS, TEST_NOW))).toBe(true);
-    expect(value(lastUsedDue(TEST_NOW - LAST_USED_INTERVAL_SECS + 1, TEST_NOW))).toBe(false);
   });
 });
 

@@ -2,6 +2,7 @@
 // TokenAuthority after the answer is fixed, at most once a minute per Grant
 // per isolate, and never lets the report change the client's answer.
 // Fermata's own guard (fermata test/storage) keeps D-09 across isolates.
+import { LAST_USED_INTERVAL_SECS, lastUsedDue } from "@polyphony/counterpoint";
 import { testAuthority, testToken } from "@polyphony/testkit/authority";
 import { describe, expect, it } from "vitest";
 import { MAX_TRACKED_GRANTS, reportDue } from "../src/domain/last_used.ts";
@@ -70,6 +71,16 @@ describe("security: only an accepted, allowed call is recorded", () => {
   });
 });
 
+describe("security: the report names only the Grant Fermata accepted", () => {
+  it("given the reader's token with forged x-grant and x-subject headers, only grant-reader is reported", async () => {
+    const h = await harness(freshEnv({ MOTIF_ECHO: "TEST_RECORDING_ECHO" }), { nowSeconds: clock().nowSeconds });
+    const call = SAY();
+    const forged = { ...call.headers, "x-grant": "grant-all", "x-subject": "someone-else" };
+    expect((await post(h, call.body, forged)).status).toBe(200);
+    expect(h.authority.uses).toEqual(["grant-reader"]);
+  });
+});
+
 describe("a Grant's last use", () => {
   it("is reported once for a burst and again a minute later", async () => {
     const t = clock();
@@ -104,6 +115,24 @@ describe("the per-isolate map (pure)", () => {
     expect(map.size).toBe(MAX_TRACKED_GRANTS);
     expect(map.has("grant-0")).toBe(false);
     expect(map.has(`grant-${MAX_TRACKED_GRANTS + 4}`)).toBe(true);
+  });
+
+  it("forgets the least recently reported Grant first: a report moves its Grant to the newest end", () => {
+    const map = new Map<string, number>();
+    for (let i = 0; i < MAX_TRACKED_GRANTS; i++) reportDue(map, `grant-${i}`, T0);
+    expect(reportDue(map, "grant-0", T0 + 60)).toBe(true);
+    reportDue(map, "grant-new", T0 + 60);
+    expect(map.has("grant-0")).toBe(true);
+    expect(map.has("grant-1")).toBe(false);
+  });
+});
+
+describe("D-09's interval", () => {
+  it("is Counterpoint's exported constant, the same one lastUsedDue uses", () => {
+    expect(LAST_USED_INTERVAL_SECS).toBe(60);
+    const at = (d: number) => lastUsedDue(T0 - d, T0);
+    expect(at(LAST_USED_INTERVAL_SECS)).toMatchObject({ ok: true, value: true });
+    expect(at(LAST_USED_INTERVAL_SECS - 1)).toMatchObject({ ok: true, value: false });
   });
 });
 
