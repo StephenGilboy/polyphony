@@ -170,6 +170,33 @@ scenario_index_prints_the_decisions_in_order() {
     expect_rc 0; expect_out "- D-01 One [CARRIED]"
 }
 
+scenario_check_claims_passes_numbers_claimed_for_the_key_and_names_the_rest() {
+    new_world; ledger 30 670
+    N claim FU --for PLAT-0011 >/dev/null 2>&1
+    printf 'D-20\nFU-669\n' >"$SCRATCH/taken"
+    capture N check-claims --for PLAT-0011 --taken "$SCRATCH/taken" FU-671
+    expect_rc 0
+    capture N check-claims --for TON-0005 --taken "$SCRATCH/taken" FU-671 FU-672 FU-669
+    expect_rc 1
+    expect_out "FU-671 was claimed for PLAT-0011, not for TON-0005"
+    expect_out "FU-672 was not claimed"
+    expect_out "FU-669 is already on main"
+}
+scenario_security_check_claims_refuses_with_no_ledger_or_two() {
+    new_world
+    : >"$SCRATCH/taken"
+    capture N check-claims --for PLAT-0011 --taken "$SCRATCH/taken" FU-671
+    expect_rc 1; expect_out 'no open "number ledger" issue'
+    echo '[{"number":7,"title":"number ledger","user":{"login":"owner"}},{"number":8,"title":"number ledger","user":{"login":"owner"}}]' >"$GH_STATE/issues.json"
+    capture N check-claims --for PLAT-0011 --taken "$SCRATCH/taken" FU-671
+    expect_rc 1; expect_out "more than one open"
+}
+scenario_check_claims_takes_only_entry_ids() {
+    new_world; ledger 30 670; : >"$SCRATCH/taken"
+    capture N check-claims --for PLAT-0011 --taken "$SCRATCH/taken" 'FU-671;rm'
+    expect_rc 2
+}
+
 echo "numbers.sh"
 for s in $(declare -F | awk '{print $3}' | grep '^scenario_'); do
     echo "  ${s#scenario_}"
