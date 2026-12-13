@@ -4,7 +4,7 @@
 // token can read notification policies (OPS-0004's pre-flight).
 // Errors carry the status and a path with the account id redacted, never the
 // token or the id.
-import { liveTagFrom } from "./workers.mjs";
+import { liveSourceFrom, liveTagFrom } from "./workers.mjs";
 
 const BASE = "https://api.cloudflare.com/client/v4";
 
@@ -25,6 +25,14 @@ export function cfApi({ token, accountId, fetchImpl = globalThis.fetch }) {
       const id = d?.result?.deployments?.[0]?.versions?.length === 1 ? d.result.deployments[0].versions[0].version_id : null;
       const v = id ? await get(`/workers/scripts/${enc(script)}/versions/${enc(id)}`) : null;
       return liveTagFrom(d, () => v);
+    },
+    /** The live version's source fingerprint (FER-0007 PR 6a), or null. */
+    async liveSource(script) {
+      const d = await get(`/workers/scripts/${enc(script)}/deployments`);
+      if (d === null) return null;
+      const id = d?.result?.deployments?.[0]?.versions?.length === 1 ? d.result.deployments[0].versions[0].version_id : null;
+      const v = id ? await get(`/workers/scripts/${enc(script)}/versions/${enc(id)}`) : null;
+      return liveSourceFrom(d, () => v);
     },
     /** The version ids of a Worker's newest deployment; null when the Worker doesn't exist. */
     async liveVersionIds(script) {

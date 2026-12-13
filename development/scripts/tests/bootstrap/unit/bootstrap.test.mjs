@@ -236,6 +236,21 @@ test("given a first run, every environment's secrets are written, and production
   assert.ok(w.calls.some((c) => c[0] === "applySettings" && c[1] === true), "prevent self-review on once the agent checks pass");
 });
 
+test("given --rotate owner-totp, a new secret is shown once and the output says Fermata keeps the old one until the next production deploy (FU-703)", async () => {
+  const w = world();
+  await runBootstrap({ ...w, inputs, rotate: [] });
+  const old = w.secrets.production.POLYPHONY_OWNER_TOTP_SECRET;
+  const lines = [];
+  w.shown.length = 0;
+  await runBootstrap({ ...w, log: (l) => lines.push(l), inputs, rotate: ["owner-totp"] });
+  assert.notEqual(w.secrets.production.POLYPHONY_OWNER_TOTP_SECRET, old);
+  assert.match(w.shown.join("\n"), /production TOTP secret/);
+  assert.match(lines.join("\n"), /old secret until the next production deploy is approved.*FU-703/);
+  const first = [];
+  await runBootstrap({ ...world(), log: (l) => first.push(l), inputs, rotate: [] });
+  assert.doesNotMatch(first.join("\n"), /FU-703/, "a first run makes the secret; nothing old to keep");
+});
+
 test("given a second run, nothing is created or written again and it says so", async () => {
   const w = world();
   await runBootstrap({ ...w, inputs, rotate: [] });

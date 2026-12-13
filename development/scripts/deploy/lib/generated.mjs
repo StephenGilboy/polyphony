@@ -32,6 +32,13 @@
 // so rotating the passphrase rotates it on the next deploy that changes one,
 // and a run that stopped halfway (its Worker left untagged) is put right by
 // the next run of the same commit.
+// Sourced rows (FER-0007 PR 6a, FU-703, FU-605) are those whose value comes
+// from outside the deploy and can change under a Worker that holds it:
+// owner-totp, derived-*, and staging's claims pair. Each Worker's tagged
+// version message carries `src:<fp>`, a fingerprint of its sourced values
+// (sourceFingerprint); when the live one is missing or differs, the Worker's
+// sourced rows are put again. owner-email is not sourced: it is low-entropy,
+// and a fingerprint of it would confirm a guess.
 import { createHash, createHmac, createPrivateKey, generateKeyPairSync, hkdfSync, randomBytes } from "node:crypto";
 import { parsePepper } from "./subject.mjs";
 
@@ -40,6 +47,29 @@ export const LABELS = { totp: "polyphony/staging/totp/v1", backupCodes: "polypho
 export const DERIVED_STAGING_PAIR = "claims";
 export const KINDS = ["random32", "ed25519-private", "ed25519-public", "derived-totp", "derived-backup-codes", "subject-pepper", "owner-email", "owner-totp"];
 const STAGING_ONLY = new Set(["derived-totp", "derived-backup-codes"]);
+const SOURCED = new Set(["owner-totp", "derived-totp", "derived-backup-codes"]);
+/** The fingerprint's fixed label; a new version changes every fingerprint, so every sourced row is put once. */
+export const SOURCE_LABEL = "polyphony/source-fp/v1";
+const SRC = /^[A-Za-z0-9_-]{11}$/;
+
+/**
+ * A Worker's sourced values as one fingerprint: the first 64 bits, base64url,
+ * of SHA-256 over the label, then each row's name and value in order. Every
+ * value in it carries at least 128 bits (random or derived from staging's
+ * passphrase), so 64 bits of its hash confirm nothing. null for none.
+ */
+export function sourceFingerprint(entries) {
+  if (entries.length === 0) return null;
+  const h = createHash("sha256").update(SOURCE_LABEL);
+  for (const [name, value] of entries) h.update(`\0${name}\0${value}`);
+  return h.digest().subarray(0, 8).toString("base64url");
+}
+
+/** The `src:<fp>` a version message carries, or null. */
+export function sourceFromMessage(message) {
+  const m = / src:(\S+)$/.exec(String(message ?? ""));
+  return m && SRC.test(m[1]) ? m[1] : null;
+}
 const COMPONENT = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
 const NAME = /^[A-Z][A-Z0-9_]*$/;
 // A pair name and its 9-character suffix fit the kid Motifs accept (1-32 of [a-z0-9-]).
@@ -179,13 +209,16 @@ const defaultGen = {
  * { put: { component: { NAME: value } }, problems: [..] }; nothing is put
  * when there is any problem.
  */
-export function planGenerated({ manifest, env, existing = {}, deployed = [], current = [], passphrase, subjectPepper, ownerEmail, ownerTotpSecret, gen = {} }) {
+export function planGenerated({ manifest, env, existing = {}, deployed = [], current = [], liveSource = {}, passphrase, subjectPepper, ownerEmail, ownerTotpSecret, gen = {} }) {
   const g = { ...defaultGen, ...gen };
   const put = {};
   const problems = [];
+  const sourced = {};
   const has = (c, n) => (existing[c] ?? []).includes(n);
   const add = (c, n, v) => ((put[c] ??= {})[n] = v);
+  const source = (c, n, v) => (sourced[c] ??= []).push([n, v]);
   const pairs = {};
+  const claims = [];
   for (const [c, rows] of Object.entries(manifest.workers)) {
     for (const r of rows) {
       const at = `${c}.${r.name}`;
@@ -196,6 +229,11 @@ export function planGenerated({ manifest, env, existing = {}, deployed = [], cur
       if (r.pair) {
         const p = (pairs[r.pair] ??= { priv: [], pub: [] });
         (r.kind === "ed25519-private" ? p.priv : p.pub).push({ c, name: r.name });
+        continue;
+      }
+      if (SOURCED.has(r.kind)) {
+        const v = sourcedValue(r, at, env, { passphrase, ownerTotpSecret }, problems);
+        if (v !== null) source(c, r.name, v);
         continue;
       }
       if (has(c, r.name)) continue;
@@ -214,27 +252,6 @@ export function planGenerated({ manifest, env, existing = {}, deployed = [], cur
         }
         add(c, r.name, ownerEmail);
       }
-      else if (r.kind === "owner-totp" && env === "staging") {
-        if (typeof passphrase !== "string" || passphrase === "") {
-          problems.push(`${at}: owner-totp needs staging's state passphrase (TF_STATE_PASSPHRASE)`);
-          continue;
-        }
-        add(c, r.name, deriveStagingTotpSecret(passphrase));
-      }
-      else if (r.kind === "owner-totp") {
-        if (!totpSecretFits(ownerTotpSecret)) {
-          problems.push(`${at}: owner-totp needs the deploy's POLYPHONY_OWNER_TOTP_SECRET, base32 of at least 128 bits from the bootstrap (D-330)`);
-          continue;
-        }
-        add(c, r.name, ownerTotpSecret);
-      }
-      else if (r.kind === "derived-totp" || r.kind === "derived-backup-codes") {
-        if (typeof passphrase !== "string" || passphrase === "") {
-          problems.push(`${at}: ${r.kind} needs staging's state passphrase (TF_STATE_PASSPHRASE)`);
-          continue;
-        }
-        add(c, r.name, r.kind === "derived-totp" ? deriveStagingTotpSecret(passphrase) : JSON.stringify(deriveStagingBackupCodes(passphrase)));
-      }
     }
   }
   for (const [name, p] of Object.entries(pairs)) {
@@ -249,12 +266,14 @@ export function planGenerated({ manifest, env, existing = {}, deployed = [], cur
         problems.push(`pair ${name}: staging's ${name} pair is derived from staging's state passphrase (TF_STATE_PASSPHRASE), which is not set (D-328)`);
         continue;
       }
-      const users = [holder, ...p.pub].filter((u) => deployed.includes(u.c));
-      if (users.every((u) => current.includes(u.c) && has(u.c, u.name))) continue;
+      // Sourced too: every user's fingerprint covers its half, and a stale one (after a
+      // passphrase rotation, all of them) writes the pair to every user this run deploys.
       const jwk = deriveStagingClaimsJwk(passphrase);
       const kid = pairKid(name, jwk.x);
-      if (deployed.includes(holder.c)) add(holder.c, holder.name, JSON.stringify({ kty: "OKP", crv: "Ed25519", kid, x: jwk.x, d: jwk.d }));
-      for (const v of p.pub) if (deployed.includes(v.c)) add(v.c, v.name, JSON.stringify({ keys: [{ kty: "OKP", crv: "Ed25519", kid, x: jwk.x }] }));
+      const values = [[holder, JSON.stringify({ kty: "OKP", crv: "Ed25519", kid, x: jwk.x, d: jwk.d })], ...p.pub.map((v) => [v, JSON.stringify({ keys: [{ kty: "OKP", crv: "Ed25519", kid, x: jwk.x }] })])];
+      const users = values.filter(([u]) => deployed.includes(u.c));
+      for (const [u, v] of users) source(u.c, u.name, v);
+      claims.push({ users, ok: (stale) => users.every(([u]) => current.includes(u.c) && has(u.c, u.name) && !stale(u.c)) });
       continue;
     }
     if (!has(holder.c, holder.name)) {
@@ -267,5 +286,31 @@ export function planGenerated({ manifest, env, existing = {}, deployed = [], cur
       if (missing.length) problems.push(`pair ${name}: ${missing.join(", ")} lacks its public key, but the private key exists and can't be read back; rotate the pair (FU-270)`);
     }
   }
-  return problems.length ? { put: {}, problems } : { put, problems };
+  // A Worker's sourced rows go again, all of them, when its live fingerprint is missing or differs.
+  const fps = {};
+  for (const [c, entries] of Object.entries(sourced)) fps[c] = sourceFingerprint(entries);
+  const stale = (c) => Object.hasOwn(fps, c) && liveSource[c] !== fps[c];
+  const pairRows = new Set(claims.flatMap((k) => k.users.map(([u]) => `${u.c}.${u.name}`)));
+  for (const [c, entries] of Object.entries(sourced)) {
+    for (const [n, v] of entries) if (!pairRows.has(`${c}.${n}`) && (stale(c) || !has(c, n))) add(c, n, v);
+  }
+  // The claims pair goes to every user this run deploys at once (D-332), when any is new, changed or stale.
+  for (const k of claims) if (!k.ok(stale)) for (const [u, v] of k.users) add(u.c, u.name, v);
+  return problems.length ? { put: {}, problems, source: {} } : { put, problems, source: fps };
+}
+
+// A sourced row's value, or null with a problem.
+function sourcedValue(r, at, env, { passphrase, ownerTotpSecret }, problems) {
+  const pass = typeof passphrase === "string" && passphrase !== "";
+  if (r.kind === "owner-totp" && env !== "staging") {
+    if (totpSecretFits(ownerTotpSecret)) return ownerTotpSecret;
+    problems.push(`${at}: owner-totp needs the deploy's POLYPHONY_OWNER_TOTP_SECRET, base32 of at least 128 bits from the bootstrap (D-330)`);
+    return null;
+  }
+  if (!pass) {
+    problems.push(`${at}: ${r.kind} needs staging's state passphrase (TF_STATE_PASSPHRASE)`);
+    return null;
+  }
+  if (r.kind === "derived-backup-codes") return JSON.stringify(deriveStagingBackupCodes(passphrase));
+  return deriveStagingTotpSecret(passphrase);
 }

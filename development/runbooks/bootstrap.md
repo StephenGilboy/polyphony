@@ -81,7 +81,7 @@ In order, each step keeping what exists:
 
 - a token by its name (`polyphony-deploy-staging`, ...): rolled with a fresh expiry (its policies kept), and its secret rewritten;
 - an environment secret by its name;
-- `owner-totp`: a new production TOTP secret and backup codes, shown once. The next production deploy puts them (FU-270); re-enrol.
+- `owner-totp`: a new production TOTP secret and backup codes, shown once. Enrol the new secret as a second authenticator entry. The next production deploy puts it into Fermata, because its source fingerprint changed (FU-703). Until you approve that deploy, Fermata takes codes only from the old secret, and after it only from the new one, so remove the old entry once the deploy is done.
 - `staging-state`: rotates staging's state passphrase and read-only state credential together and shows both once (OPS-0009, D-317); re-run it to resume, `--abort` to undo. The steps are in `development/runbooks/secret-rotation.md`.
 - `staging-mail`: checks staging's mail set-up again even though `POLYPHONY_STAGING_MAIL_HOST` names the host (for example after routing was turned off in the dashboard). It enables only what is missing.
 

@@ -753,6 +753,8 @@ export async function runBootstrap({ gh, cf, state, show, derive, confirm, rando
     have.production.add("POLYPHONY_OWNER_TOTP_SECRET");
     changed += 2;
     show(`production TOTP secret (enrol it in your authenticator now; it is shown once):\n  ${secret}\nbackup codes (keep them offline; each works once):\n  ${codes.join("\n  ")}`);
+    // FU-703: the next production deploy puts it into Fermata (its source fingerprint changes); until then Fermata takes the old one.
+    if (rotate.includes("owner-totp")) log("production TOTP: Fermata takes codes from the old secret until the next production deploy is approved, and from the new one only after; keep the old authenticator entry until then (FU-703)");
   }
   log(changed ? `bootstrap: ${changed} change(s) made` : "bootstrap: nothing to do; everything was already in place");
 }

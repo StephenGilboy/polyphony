@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { boundNameProblems, componentsFor, deployOrder, deployWorkers, listComponents, liveTagFrom, repoComponentsFor } from "../../../deploy/lib/workers.mjs";
-import { readManifest } from "../../../deploy/lib/generated.mjs";
+import { readManifest, sourceFromMessage } from "../../../deploy/lib/generated.mjs";
 
 const SHA = "a".repeat(40);
 const OLD = "b".repeat(40);
@@ -299,13 +299,17 @@ const CLAIMS_MANIFEST = readManifest({
 /** A Cloudflare that remembers: a tagged deploy sets the live tag, an untagged one clears it, a put secret stays. */
 function liveFakes({ failBulkOn } = {}) {
   const tags = {};
+  const messages = {};
   const secrets = {};
   const puts = [];
+  const deploys = [];
   const guard = (component, args) => {
     const script = `polyphony-${component}-staging`;
     if (args[0] === "deploy") {
       const t = args.indexOf("--tag");
       tags[script] = t >= 0 ? args[t + 1] : "";
+      messages[script] = args[args.indexOf("--message") + 1];
+      deploys.push([component, t >= 0, messages[script]]);
     }
     if (args[0] === "secret" && args[1] === "bulk") {
       if (failBulkOn?.has(component)) return { status: 1, stdout: "" };
@@ -316,8 +320,8 @@ function liveFakes({ failBulkOn } = {}) {
     if (args[0] === "secret" && args[1] === "list") return { status: 0, stdout: JSON.stringify((secrets[component] ?? []).map((name) => ({ name, type: "secret_text" }))) };
     return { status: 0, stdout: "" };
   };
-  const api = { liveTag: async (script) => (Object.hasOwn(tags, script) ? tags[script] : null) };
-  return { guard, api, tags, puts };
+  const api = { liveTag: async (script) => (Object.hasOwn(tags, script) ? tags[script] : null), liveSource: async (script) => sourceFromMessage(messages[script]) };
+  return { guard, api, tags, messages, secrets, puts, deploys };
 }
 
 test("security: given a staging run whose secret write fails on Cadence after Echo got the pair, a re-run of the same commit writes the pair to both again", async () => {
@@ -342,4 +346,60 @@ test("given a deploy that writes secrets, the version before the write carries n
   const deploys = f.calls.filter((c) => c[1] === "deploy");
   assert.equal(deploys[0].includes("--tag"), false);
   assert.equal(deploys[1][deploys[1].indexOf("--tag") + 1], SHA);
+});
+
+// FER-0007 PR 6a/6b (FU-703, FU-605): the source fingerprint in the tagged version's message.
+const SOURCED_MANIFEST = readManifest({
+  workers: {
+    fermata: [{ name: "OWNER_TOTP_SECRET", kind: "owner-totp" }, { name: "LINK_PEPPER", kind: "random32" }],
+    "motif-echo": [{ name: "ECHO_PEPPER", kind: "random32" }],
+  },
+});
+
+test("given a sourced row, only the tagged deploy after the secrets carries `src:`, a same-commit re-run deploys nothing, and a rotated passphrase puts only the sourced rows again", async () => {
+  const f = liveFakes();
+  const masked = [];
+  const go = (passphrase) => deployWorkers({ components: ["fermata", "motif-echo"], env: "staging", sha: SHA, guard: f.guard, api: f.api, manifest: SOURCED_MANIFEST, passphrase, mask: (v) => masked.push(v) });
+  const first = await go(SENTINEL_PASS);
+  assert.deepEqual(first.deployed, ["fermata", "motif-echo"]);
+  const fermataDeploys = f.deploys.filter(([c]) => c === "fermata");
+  assert.deepEqual(fermataDeploys.map(([, tagged, m]) => [tagged, / src:/.test(m)]), [[false, false], [true, true]]);
+  assert.doesNotMatch(f.messages["polyphony-motif-echo-staging"], / src:/, "a Worker with no sourced rows writes none");
+  const fp = sourceFromMessage(f.messages["polyphony-fermata-staging"]);
+  assert.ok(fp);
+  assert.deepEqual(masked, [fp], "each fingerprint is masked before any deploy");
+  assert.ok(first.lines.every((l) => !l.includes(fp)), "no line holds the fingerprint");
+
+  f.puts.length = 0;
+  f.deploys.length = 0;
+  const again = await go(SENTINEL_PASS);
+  assert.deepEqual(again.deployed, []);
+  assert.deepEqual(f.puts, []);
+
+  const rotated = await go(`${SENTINEL_PASS}-rotated`);
+  assert.deepEqual(rotated.deployed, ["fermata"]);
+  assert.deepEqual(f.puts.map(([c, put]) => [c, Object.keys(put)]), [["fermata", ["OWNER_TOTP_SECRET"]]]);
+  assert.notEqual(sourceFromMessage(f.messages["polyphony-fermata-staging"]), fp);
+});
+
+test("security: given a run that fails between the untagged deploy and the tagged one, the Worker is left with no fingerprint and a same-commit re-run puts its sourced rows again, and only its", async () => {
+  const f = liveFakes();
+  const go = () => deployWorkers({ components: ["fermata", "motif-echo"], env: "staging", sha: SHA, guard: f.guard, api: f.api, manifest: SOURCED_MANIFEST, passphrase: SENTINEL_PASS });
+  await go();
+  f.puts.length = 0;
+  // The Owner TOTP secret changes, and the next run's secret write fails on Fermata.
+  const failing = liveFakes({ failBulkOn: new Set(["fermata"]) });
+  Object.assign(failing.tags, f.tags);
+  Object.assign(failing.messages, f.messages);
+  Object.assign(failing.secrets, f.secrets);
+  const rotated = () => deployWorkers({ components: ["fermata", "motif-echo"], env: "staging", sha: SHA, guard: failing.guard, api: failing.api, manifest: SOURCED_MANIFEST, passphrase: `${SENTINEL_PASS}-rotated` });
+  await assert.rejects(rotated(), /fermata: wrangler secret bulk failed/);
+  assert.equal(sourceFromMessage(failing.messages["polyphony-fermata-staging"]), null, "the untagged deploy left no fingerprint");
+  const g = liveFakes();
+  Object.assign(g.tags, failing.tags);
+  Object.assign(g.messages, failing.messages);
+  Object.assign(g.secrets, failing.secrets);
+  const rerun = await deployWorkers({ components: ["fermata", "motif-echo"], env: "staging", sha: SHA, guard: g.guard, api: g.api, manifest: SOURCED_MANIFEST, passphrase: `${SENTINEL_PASS}-rotated` });
+  assert.deepEqual(rerun.deployed, ["fermata"]);
+  assert.deepEqual(g.puts.map(([c, put]) => [c, Object.keys(put)]), [["fermata", ["OWNER_TOTP_SECRET"]]]);
 });
