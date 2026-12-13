@@ -5,7 +5,7 @@
 // id's keyed hash; whether it is still live is the domain's rule, read here
 // so an expired session is the same as none.
 import { grantsSessionLive } from "../../domain/grants_view/grants_view.ts";
-import { type D1Database, type Stored, failed, isTime, once, stored } from "./d1.ts";
+import { type D1Database, type D1PreparedStatement, type Stored, failed, isTime, once, stored } from "./d1.ts";
 import { type ConsumedLink, type LinkLimit, type LinkStored, type SignInLinkRecord, capFits } from "./sign-in-links.ts";
 
 /** Stores a Grants link and its request if the address is under its limit; answers whether it did. */
@@ -77,5 +77,34 @@ export function deleteGrantsSession(db: D1Database, sessionHash: string): Promis
   return once(async () => {
     await db.prepare("DELETE FROM grants_sessions WHERE session_hash = ?1").bind(sessionHash).run();
     return stored(null);
+  });
+}
+
+const HASH = /^[0-9a-f]{64}$/;
+
+/**
+ * The Owner's code step replacing a session (FER-0005 PR 4a, D-326): a new
+ * row under a new id's hash, with the old row's Subject and start and
+ * owner_verified set, then the old row deleted only if the new one is
+ * there. For commitOwnerCode's batch, so the step, the reservation and the
+ * new session hold together or not at all. Never extends the session's
+ * life: the start is copied, not renewed. Null for a malformed hash.
+ */
+export function ownerVerifiedSession(db: D1Database, oldHash: string, newHash: string): readonly D1PreparedStatement[] | null {
+  if (!HASH.test(oldHash) || !HASH.test(newHash) || oldHash === newHash) return null;
+  return [
+    db
+      .prepare("INSERT INTO grants_sessions (session_hash, subject_id, created_at, owner_verified) SELECT ?2, subject_id, created_at, 1 FROM grants_sessions WHERE session_hash = ?1 AND owner_verified = 0")
+      .bind(oldHash, newHash),
+    db.prepare("DELETE FROM grants_sessions WHERE session_hash = ?1 AND EXISTS (SELECT 1 FROM grants_sessions WHERE session_hash = ?2)").bind(oldHash, newHash),
+  ];
+}
+
+/** Every Subject with its email, oldest first, at most limit (D-326's all-Grants view). */
+export function subjectsWithEmail(db: D1Database, limit: number): Promise<Stored<readonly { readonly subjectId: string; readonly email: string }[]>> {
+  if (!Number.isSafeInteger(limit) || limit < 1) return Promise.resolve(failed("invalid"));
+  return once(async () => {
+    const { results } = await db.prepare("SELECT subject_id, email FROM subjects ORDER BY created_at, subject_id LIMIT ?1").bind(limit).all<{ subject_id: string; email: string }>();
+    return stored(Object.freeze(results.map((r) => Object.freeze({ subjectId: r.subject_id, email: r.email }))));
   });
 }

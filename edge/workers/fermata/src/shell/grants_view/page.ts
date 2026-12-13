@@ -9,13 +9,45 @@
 // Grants: its end entry first (what makes Cadence refuse, D-255), then the
 // library's record and tokens.
 import type { OAuthHelpers } from "@cloudflare/workers-oauth-provider";
-import { GRANTS_LIST_MAX, GRANTS_PATH, type LibraryGrant, REVOKE_FORM_MAX, grantsSessionClear, grantsStatus, grantsView, revokeFormOf } from "../../domain/grants_view/grants_view.ts";
-import { renderGrants, renderGrantsCheckInbox, renderGrantsSignIn } from "../../domain/pages/grants.ts";
+import { makeAuditEntry } from "../../domain/audit/audit.ts";
+import {
+  GRANTS_LIST_MAX,
+  GRANTS_PATH,
+  type LibraryGrant,
+  OWNER_STEP_FORM_MAX,
+  OWNER_VIEW_SUBJECTS_MAX,
+  REVOKE_FORM_MAX,
+  type SubjectGrants,
+  grantsSessionClear,
+  grantsSessionCookie,
+  grantsSessionHashInput,
+  grantsStatus,
+  grantsView,
+  ownerStepCodeOf,
+  revokeFormOf,
+} from "../../domain/grants_view/grants_view.ts";
+import { grantsSessionIsOwner } from "../../domain/owner_grant/code.ts";
+import { type OwnerSection, type OwnerStepError, renderGrants, renderGrantsCheckInbox, renderGrantsSignIn } from "../../domain/pages/grants.ts";
 import { pageHeaders } from "../../domain/pages/headers.ts";
 import { sameOrigin } from "../../domain/sign_in/links.ts";
-import { type GrantsSession, deleteGrantsSession, grantEnded, grantsHistory, insertGrantsLinkUnderLimit, lastUsedOf } from "../storage/index.ts";
+import {
+  type GrantsSession,
+  appendAudit,
+  commitOwnerCode,
+  deleteGrantsSession,
+  grantEnded,
+  grantsHistory,
+  insertGrantsLinkUnderLimit,
+  lastUsedOf,
+  ownerVerifiedSession,
+  readGrantsSession,
+  subjectsWithEmail,
+} from "../storage/index.ts";
+import { alertOwner } from "../owner_grant/alert.ts";
+import { checkOwnerCode } from "../owner_grant/check.ts";
+import { ownerTotpKeyFrom } from "../owner_grant/totp.ts";
 import { writeEnd } from "../oauth/ends.ts";
-import { type Pages, formOf, pagesFor } from "../oauth/link.ts";
+import { type Pages, formOf, keyedHash, pagesFor } from "../oauth/link.ts";
 import { logFermata } from "../oauth/log.ts";
 import { unavailableNow } from "../oauth/respond.ts";
 import type { SignInContext } from "../oauth/sign_in/index.ts";
@@ -90,7 +122,85 @@ export function grantsPage(deps: EmailSignInDeps = defaultDeps()) {
       const form = revokeFormOf((await formOf(request, REVOKE_FORM_MAX)) ?? "");
       return seeOther(`${GRANTS_PATH}?${await revokeOwn(c, session.subjectId, form?.grantId ?? null)}`);
     },
+
+    /**
+     * The Owner's code step (D-326): same origin, a live session whose
+     * Subject Counterpoint says is the Owner, not yet verified, and the TOTP
+     * secret configured, all before checkOwnerCode, so nothing else spends
+     * the Owner's hourly budget. A release replaces the session in the
+     * step's own batch; anything else answers the page with the error.
+     */
+    async ownerStep(request: Request, c: GrantsContext): Promise<Response> {
+      const p = await pagesFor(c.env);
+      if (p === null) return unavailableNow();
+      if (request.method !== "POST") return new Response(null, { status: 405, headers: { allow: "POST", "cache-control": "no-store" } });
+      const url = new URL(request.url);
+      if (!sameOrigin(url.origin, request.headers.get("origin"), request.headers.get("sec-fetch-site"))) {
+        logFermata(c.fermata.log, "grants_cross_site");
+        return refusedCrossSite();
+      }
+      const now = deps.now();
+      const linkLifetime = c.fermata.lifetimes.sign_in_link;
+      const oldHash = await sessionHashOf(request, p);
+      const read = oldHash === null ? null : await readGrantsSession(c.db, oldHash, now, linkLifetime);
+      if (read !== null && !read.ok) {
+        logFermata(c.fermata.log, "grants_session_read_failed");
+        return unavailableNow();
+      }
+      const session = read?.value ?? null;
+      const key = await ownerTotpKeyFrom(c.env);
+      if (oldHash === null || session === null || session.ownerVerified || key === null || !grantsSessionIsOwner(session.subjectId, c.fermata.ownerSubjectId)) return seeOther(GRANTS_PATH);
+
+      const typed = ownerStepCodeOf((await formOf(request, OWNER_STEP_FORM_MAX)) ?? "");
+      const guessId = hex16();
+      const owner = session.subjectId;
+      const outcome = await checkOwnerCode(c.db, { key, owner, code: typed, now, guessId });
+      if (outcome.kind === "failed") return unavailableNow();
+      const again = (error: OwnerStepError) => list(request, c, p, session, now, { kind: "step", error, typed });
+      const alert = (kind: "denied" | "locked") => alertOwner({ env: c.env, f: c.fermata, db: c.db, waitUntil: c.waitUntil, request, siteName: p.shell.siteName, kind, owner, now, pending: null });
+      if (outcome.kind === "Refuse") return again("refused");
+      if (outcome.kind === "Locked") {
+        alert("locked");
+        return again("locked");
+      }
+      if (outcome.kind === "Deny") {
+        await audit(c, "owner_view_denied", owner);
+        logFermata(c.fermata.log, "grants_owner_denied");
+        alert("denied");
+        return again("locked");
+      }
+
+      const id = deps.random();
+      const newHash = await keyedHash(p.key, grantsSessionHashInput(id));
+      const replace = ownerVerifiedSession(c.db, oldHash, newHash);
+      const committed = replace === null ? null : await commitOwnerCode(c.db, { owner, step: outcome.step, guessId }, replace);
+      if (committed === null || !committed.ok) {
+        logFermata(c.fermata.log, "grants_owner_step_failed");
+        return unavailableNow();
+      }
+      if (!committed.value) {
+        // A racing code took this step: this guess stays counted, and the Audit log says so.
+        await audit(c, "owner_totp_failed", owner);
+        return again("refused");
+      }
+      const replaced = await readGrantsSession(c.db, newHash, now, linkLifetime);
+      // Signed out meanwhile: the step is spent and there is no session to raise.
+      if (!replaced.ok || replaced.value === null) return seeOther(GRANTS_PATH, grantsSessionClear());
+      await audit(c, "owner_view_verified", owner);
+      logFermata(c.fermata.log, "grants_owner_verified");
+      return seeOther(GRANTS_PATH, grantsSessionCookie(id, linkLifetime));
+    },
   });
+}
+
+/** 16 random bytes as 32 lower-case hex characters: a guess's id. */
+function hex16(): string {
+  return [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+async function audit(c: GrantsContext, event: "owner_view_verified" | "owner_view_denied" | "owner_totp_failed", subjectId: string): Promise<void> {
+  const entry = makeAuditEntry({ event, subjectId });
+  if (!entry.ok || !(await appendAudit(c.db, entry.value)).ok) logFermata(c.fermata.log, "grants_owner_step_failed");
 }
 
 const NOTHING = "result=nothing";
@@ -128,24 +238,61 @@ async function revokeOwn(c: GrantsContext, subjectId: string, grantId: string | 
   return `revoked=${encodeURIComponent(grantId)}`;
 }
 
-/** The session Subject's Grants, and `expired` written for each record in hand past its Grant's expiry. */
-async function list(request: Request, c: GrantsContext, p: Pages, session: GrantsSession, now: number): Promise<Response> {
-  const subjectId = session.subjectId;
+/** One Subject's Grants as the page shows them, and `expired` written for each record in hand past its Grant's expiry; null when a read failed (logged). */
+async function viewOf(c: GrantsContext, subjectId: string, now: number) {
   let records: { items: LibraryGrant[]; cursor?: string | undefined };
   try {
     records = await c.api.listUserGrants(subjectId, { limit: GRANTS_LIST_MAX });
   } catch {
     logFermata(c.fermata.log, "grants_list_failed");
-    return unavailableNow();
+    return null;
   }
   const [history, lastUsed] = await Promise.all([grantsHistory(c.db, subjectId), lastUsedOf(c.db, subjectId)]);
   if (!history.ok || !lastUsed.ok) {
     logFermata(c.fermata.log, "grants_read_failed");
-    return unavailableNow();
+    return null;
   }
   const view = grantsView({ subjectId, records: records.items, more: records.cursor !== undefined, entries: history.value, lastUsed: lastUsed.value, now });
   // The record in hand proves expiry (D-255); a write that fails leaves the row shown as Expired and is tried again on the next read.
   for (const id of view.expiredProofs) await writeEnd(c.fermata.log, c.db, id, "expired");
-  const status = grantsStatus(new URL(request.url).searchParams, view);
-  return new Response(renderGrants({ ...p.shell, rows: view.rows, status, more: view.more }), { status: 200, headers: pageHeaders(p.config.hsts) });
+  return view;
+}
+
+/** Every other Subject's Grants with its email, one Subject at a time (D-326); null when a read failed. */
+async function everyoneElse(c: GrantsContext, owner: string, now: number): Promise<{ readonly others: readonly SubjectGrants[]; readonly more: boolean } | null> {
+  const subjects = await subjectsWithEmail(c.db, OWNER_VIEW_SUBJECTS_MAX + 1);
+  if (!subjects.ok) {
+    logFermata(c.fermata.log, "grants_read_failed");
+    return null;
+  }
+  const rest = subjects.value.filter((s) => !grantsSessionIsOwner(s.subjectId, owner));
+  const others: SubjectGrants[] = [];
+  for (const s of rest.slice(0, OWNER_VIEW_SUBJECTS_MAX)) {
+    const view = await viewOf(c, s.subjectId, now);
+    if (view === null) return null;
+    others.push(Object.freeze({ email: s.email, rows: view.rows, more: view.more }));
+  }
+  return { others, more: rest.length > OWNER_VIEW_SUBJECTS_MAX };
+}
+
+/**
+ * The page with a session: its Subject's own Grants, and for the Owner
+ * (Counterpoint decides) either the code step or, once the session is
+ * verified, everyone else's. `step` is a code step's answer (D-123: what
+ * was typed stays in the field); its status is the error's.
+ */
+async function list(request: Request, c: GrantsContext, p: Pages, session: GrantsSession, now: number, step?: Extract<OwnerSection, { kind: "step" }>): Promise<Response> {
+  const view = await viewOf(c, session.subjectId, now);
+  if (view === null) return unavailableNow();
+  let owner: OwnerSection | undefined;
+  if (grantsSessionIsOwner(session.subjectId, c.fermata.ownerSubjectId)) {
+    if (session.ownerVerified) {
+      const all = await everyoneElse(c, session.subjectId, now);
+      if (all === null) return unavailableNow();
+      owner = { kind: "all", others: all.others, more: all.more };
+    } else if ((await ownerTotpKeyFrom(c.env)) !== null) owner = step ?? { kind: "step" };
+  }
+  const status = step === undefined ? grantsStatus(new URL(request.url).searchParams, view) : null;
+  const code = step?.error === "locked" ? 429 : step?.error === "refused" ? 400 : 200;
+  return new Response(renderGrants({ ...p.shell, rows: view.rows, status, more: view.more, ...(owner === undefined ? {} : { owner }) }), { status: code, headers: pageHeaders(p.config.hsts) });
 }
