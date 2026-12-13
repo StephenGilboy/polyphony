@@ -114,11 +114,14 @@ export interface Release {
 /**
  * Releases a live, unexpired pending at step, in one batch: ends it, then
  * consumes the step and drops the guess's reservation, each only if this
- * pending is now released at this very step. So of two racing codes only
- * the one whose end changed the row consumes a step; the other's guess
- * stays counted. Answers whether this call released it; false too when D1
- * refused the batch (a step that doesn't move forward), and then nothing in
- * it happened.
+ * pending is now released at this very step. Two racing codes for
+ * different steps: the loser's end changes nothing, so its step guard finds
+ * no pending released at its step and consumes none. Two racing codes for
+ * the same step: both guards can match, and it is owner_totp_state's
+ * forward-only trigger that aborts the second batch whole (PR 3b review
+ * note 1). Either way the loser's guess stays counted. Answers whether this
+ * call released it; false too when D1 refused the batch, and then nothing
+ * in it happened.
  */
 export function releasePendingOwnerGrant(db: D1Database, r: Release): Promise<Stored<boolean>> {
   if (!HASH.test(r.cookieHash) || !SUBJECT.test(r.owner) || !/^[0-9a-f]{32}$/.test(r.guessId) || !isTime(r.step) || !isTime(r.now) || !Number.isSafeInteger(r.lifetime) || r.lifetime < 1)
@@ -147,5 +150,27 @@ export function releasePendingOwnerGrant(db: D1Database, r: Release): Promise<St
       return stored(false);
     }
     return stored(ended?.meta?.changes === 1);
+  });
+}
+
+/** A pending this run ended for its time, with what its owner_grant_expired entry names. */
+export interface StalePending extends EndedPending {
+  readonly ownerSubject: string;
+}
+
+/** Ends every live pending made at or before now - lifetime, in one statement: each row is returned to one caller only. */
+export function endStalePendingOwnerGrants(db: D1Database, now: number, lifetime: number): Promise<Stored<readonly StalePending[]>> {
+  if (!isTime(now) || !Number.isSafeInteger(lifetime) || lifetime < 1) return Promise.resolve(failed("invalid"));
+  return once(async () => {
+    const r = await db
+      .prepare("UPDATE pending_owner_grants SET ended_at = ?1, end_reason = 'expired' WHERE ended_at IS NULL AND created_at <= ?2 RETURNING owner_subject, client_id, client_name, scopes")
+      .bind(now, now - lifetime)
+      .all<{ owner_subject?: unknown; client_id?: unknown; client_name?: unknown; scopes?: unknown }>();
+    const ended: StalePending[] = [];
+    for (const row of r.results) {
+      if (typeof row.owner_subject !== "string" || typeof row.client_id !== "string" || typeof row.client_name !== "string" || typeof row.scopes !== "string") return failed("storage_failed");
+      ended.push(Object.freeze({ ownerSubject: row.owner_subject, clientId: row.client_id, clientName: row.client_name, scopes: row.scopes }));
+    }
+    return stored(Object.freeze(ended));
   });
 }

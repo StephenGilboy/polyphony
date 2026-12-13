@@ -52,6 +52,11 @@
 // (filled by the deploy; Overture serves it once it is deployed there), and
 // HSTS is unset, so on (D-262). Production's come with Overture's site
 // config (FU-480).
+//
+// The hourly cron (FER-0007 PR 4b, D-331): staging and production run
+// scheduled() once an hour, at a minute off the hour, to send each Owner
+// alert digest whose 24-hour window has ended and end Pending owner grants
+// past their time. Cron times are UTC.
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "polyphony-fermata-local",
@@ -75,6 +80,7 @@
   "env": {
     "staging": {
       "name": "polyphony-fermata-staging",
+      "triggers": { "crons": ["17 * * * *"] },
       "workers_dev": false,
       "preview_urls": false,
       "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false, "head_sampling_rate": 1 }, "issues": { "enabled": true } },
@@ -112,6 +118,7 @@
     },
     "production": {
       "name": "polyphony-fermata-production",
+      "triggers": { "crons": ["17 * * * *"] },
       "workers_dev": false,
       "preview_urls": false,
       "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false, "head_sampling_rate": 1 }, "issues": { "enabled": true } },
