@@ -1,0 +1,25 @@
+---
+group: "2026-12-13 Repertoire"
+---
+
+### D-344 A Lesson: its shape, and why nothing published is edited [PROPOSED 2026-12-13; starts from the entry shape the Owner's lessons logs already use]
+**Shape.** A Lesson is a closed record checked in `repertoire-core`:
+
+| Field | Rule |
+| --- | --- |
+| Lesson id | `L-<n>`, assigned when published, never reused. A Proposal carries a random reference until then. |
+| Title | plain text, at most 100 characters |
+| What happened | plain text, at most 1,200 characters |
+| What we learned | plain text, at most 800 characters; inline code spans allowed, no code blocks |
+| Applies when | plain text, at most 300 characters: the kind of work where an agent should read it ("when a merge rule is about to change") |
+| Themes | one to three from the Owner's Theme vocabulary (config, D-349) |
+| Basis | `measured` (numbers before and after), `observed` (seen, not measured) or `judgement` (an opinion with reasons) |
+| Evidence | zero to five items, each either a link to an allowlisted host (config) or one sentence that describes private evidence without identifying it |
+| Source label | a project label the Owner chooses (config); never a private repository's real name unless the Owner made it public |
+| Dates | the month it happened, the date it was published |
+| Supersedes | zero or more earlier Lesson ids, each with how: `replaces`, `narrows` or `contradicts` |
+
+**Append-only.** A published Lesson's text never changes. A correction is a new Lesson that supersedes the earlier one; the earlier one stays readable, and every answer that returns it says "superseded by L-n" and which way. Every answer also shows the Lesson's age, so a reader can weigh a stale one.
+**Withdrawal, the one exception.** A Lesson found to break the shareable rule (D-347) or to cause harm is withdrawn by the Owner: its text is deleted, its id stays as a tombstone with the date and a reason from a closed set (`privacy`, `harmful`, `mistaken`, `duplicate`), and Lessons that superseded or cited it keep their pointers. Nothing else deletes a Lesson.
+*Why:* the logs' shape (id, date, title, what happened, what we learned, evidence, theme) works; two fields are added because an agent needs them: **Applies when**, which is how a survey finds a Lesson before the agent knows the words it used, and **Basis**, which says how much to weigh it. Strict append-only can't remove a privacy slip, so Withdrawal deletes the text but keeps the record that something was there.
+*Alternatives:* edit in place (a silent change to text agents already acted on); strict append-only with no deletion (a leak stays public for good); a free tag list instead of Themes (search noise, and a place to stuff keywords).

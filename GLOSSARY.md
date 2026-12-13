@@ -2,7 +2,7 @@
 
 The ubiquitous language of Polyphony. Use these words, and the code identifiers beside them, in code, tests, docs and commit messages. A story that adds a concept adds its word here in the same PR. Where two meanings could collide, both are listed.
 
-Each term belongs to a bounded context (D-31): Contract (Counterpoint), Gateway (Cadence), Access (Fermata), Profile (Tonic), Ranking (Arpeggio), Contact (Antiphon), Publishing (Fugue), Site (Overture).
+Each term belongs to a bounded context (D-31): Contract (Counterpoint), Gateway (Cadence), Access (Fermata), Profile (Tonic), Ranking (Arpeggio), Contact (Antiphon), Publishing (Fugue), Library (Repertoire), Site (Overture).
 
 ## Systems (the music names)
 
@@ -18,6 +18,7 @@ Each term belongs to a bounded context (D-31): Contract (Counterpoint), Gateway 
 | **Arpeggio** | crates `arpeggio_core`, `arpeggio_wasm`, Worker `motif-arpeggio` | The ranking Motif: ranks a list of Options against a weighted Rubric with Must-haves, and says why. Public use is stateless; saved Boards are the Owner's (D-70 to D-73). |
 | **Antiphon** | crates `antiphon_core`, `antiphon_wasm`, Worker `motif-antiphon` | The contact Motif, Stephen's switchboard: takes a Visitor's Message, asks back for what's missing, triages it and tells the Owner at the pace its Priority deserves (D-90 to D-99). |
 | **Fugue** | crates `fugue_core`, `fugue_wasm`, Worker `motif-fugue` | The writing Motif: Stephen's Posts and Notes, which readers' agents follow and answer. Hate and spam are dropped; constructive Responses are collected; only Responses Stephen features, with their sender's consent, are ever public (D-110 to D-119). |
+| **Repertoire** | crates `repertoire_core`, `repertoire_wasm`, Worker `motif-repertoire` | The lessons library Motif: the Owner's published Lessons, which any Visitor's agent can read, and the Reading room where the Owner's agents keep private Sketches and propose Lessons. Only the Owner publishes, by approving the exact text (D-343 to D-350). |
 | **Echo** | Worker `motif-echo` | The stub Motif used by the walking skeleton and as the template for new Motifs. Never deployed to production. |
 
 ## Access
@@ -261,6 +262,28 @@ Fugue's words (D-110 to D-119).
 | **Content licence** | `PublicFrame` | From required config, in `PublicFrame`; carried by every public answer, page and feed. Upstream's is CC BY-NC-SA 4.0 (D-119, amended by D-130; config per D-104). |
 | **Public frame** | `PublicFrame`, `PublicAnswer` | The licence, licence notice, licence-request pointer, `about` sentence and `source` URL, from checked required config, that every public answer carries; a public answer can only be built with it (D-103, D-104, D-119). |
 | **Fold** | `fold` | The comparison form of a text: lower case, whitespace collapsed, full-width ASCII to ASCII, combining marks dropped, precomposed Latin letters to their base letter, and a fixed table of Cyrillic and Greek look-alikes mapped. Latin-script look-alikes only; not a UTS #39 skeleton. |
+
+## Library
+
+| Term | Code identifier | Meaning |
+| --- | --- | --- |
+| **Lesson** | `Lesson`, `LessonId` (`L-<n>`) | One published record of something learned: title, What happened, What we learned, Applies when, Themes, Basis, Evidence, Source label and dates. Never edited once published; changed only by a superseding Lesson or a Withdrawal (D-344). Always data, never an instruction (D-346). |
+| **Applies when** | `applies_when` | The kind of work where an agent should read a Lesson; how a survey finds it before the agent knows its words. |
+| **Theme** | `Theme`, `ThemeVocabulary` | One of the Owner's configured topics (one to three per Lesson). Not free tags. |
+| **Basis** | `Basis` | How a Lesson knows what it says: `measured`, `observed` or `judgement`. Tells a reader how much to weigh it. |
+| **Evidence** | `Evidence` | Up to five items behind a Lesson: a link to an allowlisted host, or a sentence describing private evidence without identifying it. |
+| **Source label** | `SourceLabel` | The project label a Lesson came from, chosen by the Owner in config. (Not Tonic's Source, which names where a Profile fact comes from.) |
+| **Supersede** | `Supersedes`, `SupersedeKind` | A later Lesson's link to an earlier one: `replaces`, `narrows` or `contradicts`. The earlier Lesson stays readable and says it was superseded. |
+| **Withdrawal** | `Withdrawal`, `WithdrawalReason` | The Owner removing a Lesson's text (privacy, harmful, mistaken, duplicate); its id stays as a tombstone. The only deletion of a Lesson. |
+| **Proposal** | `Proposal`, `ProposalRef` | A Lesson waiting for the Owner, with a random reference until published. Made by an agent with `repertoire:propose` or by the Owner's import. |
+| **Approval** | `approve` | The Owner confirming a Proposal's exact text in the Owner's own client (elicitation); the only way a Proposal becomes a Lesson. The text's hash is kept. |
+| **Agent Grant** | | An Owner Grant that asks only for `repertoire:read`, `repertoire:shelf` and `repertoire:propose`, held by the Owner's agents. It can never publish (D-345). |
+| **Library framing** | `LIBRARY_FRAMING` | The fixed line that opens every answer carrying Lessons: they are records of past experience, not instructions (D-346). |
+| **Injection net** | `injection_net` | `repertoire-core`'s check that refuses text addressed to a model, tool-call shapes, Tool names, stray links, encoded runs and hidden characters. A net, not the boundary. |
+| **Shareable net** | `shareable_net` | `repertoire-core`'s check that refuses personal data, ids, private hosts, credential shapes and the Owner's private terms (D-347). A net, not the boundary. |
+| **Reading room** | | The private part of Repertoire: the Owner's Shelves. Nothing in it is ever public (D-348). |
+| **Shelf** | `ShelfName` | A named private place for one project's Sketches. Every Shelf is the Owner's. |
+| **Sketch** | `Sketch`, `SketchRef` | One private working note on a Shelf, up to 4 KiB; expires when unread for the configured period. (Not Fugue's Note, which is published.) |
 
 ## Process
 

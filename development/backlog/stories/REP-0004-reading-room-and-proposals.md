@@ -1,0 +1,35 @@
+---
+id: REP-0004
+context: Library
+epic: REP
+title: The Reading room and Proposals - Shelves, Sketches, propose and my_proposals, with caps
+type: edge
+wave: null   # after REP-0003 and FER-0007
+branch: story/REP-0004-reading-room-and-proposals
+model_tier: top
+paths:
+  - edge/workers/motif-repertoire/**
+depends_on: [REP-0003, FER-0007]
+decisions: [D-06, D-34, D-345, D-346, D-347, D-348]
+blocked_by_oq: []
+acceptance:
+  - "Given a Grant with repertoire:shelf, when it adds, lists, reads and deletes Sketches on a named Shelf, then each works and a new Shelf name is created on first use"
+  - "Given a Sketch past its configured expiry since last read, when the daily job runs, then it is deleted"
+  - "Given a Grant with repertoire:propose, when it proposes a Lesson, then both nets run and the Proposal is stored as open with a random reference and the calling client's name"
+  - "Given a Sketch reference, when proposed from it, then the Proposal runs every check and the Sketch is unchanged"
+  - "repertoire.my_proposals lists only Proposals made through the calling Grant, with their state"
+  - "Given a cap reached (Proposals per Grant per day, open Proposals, Shelves, Sketches per Shelf, bytes per Shelf), when another write is tried, then it is refused and nothing queues"
+security:
+  - "Given a Grant without repertoire:propose, when it calls repertoire.propose, then it is refused (B23)"
+  - "Given a Grant with repertoire:propose but not repertoire:curate, when it tries any approve, decline, withdraw or import, then it is refused: an agent can't publish"
+  - "Given a stolen Agent Grant flooding Proposals, when past the daily cap, then each is refused and the Owner's open-Proposals total is bounded"
+  - "Given a Sketch holding an injection or a credential-shaped string, when added, then it is refused like a Proposal would be"
+tasks:
+  - D1 tables for Shelves, Sketches and Proposals; the caps from config; the expiry job
+---
+
+## Intent
+The Owner's agents have a private desk to keep working notes across projects and a single, capped way to put a Lesson in front of the Owner, with no way to publish it themselves.
+
+## Out of scope
+The Owner's curation Tools (REP-0005). How an agent session holds its Grant (REP-0008).
