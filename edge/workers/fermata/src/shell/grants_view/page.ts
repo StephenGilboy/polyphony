@@ -119,8 +119,11 @@ export function grantsPage(deps: EmailSignInDeps = defaultDeps()) {
         return unavailableNow();
       }
       if (session === null) return seeOther(GRANTS_PATH);
-      const form = revokeFormOf((await formOf(request, REVOKE_FORM_MAX)) ?? "");
-      return seeOther(`${GRANTS_PATH}?${await revokeOwn(c, session.subjectId, form?.grantId ?? null)}`);
+      const grantId = revokeFormOf((await formOf(request, REVOKE_FORM_MAX)) ?? "")?.grantId ?? null;
+      const own = await revokeOwn(c, session.subjectId, grantId);
+      // Another Subject's Grant only for the verified Owner (D-326), and only one the Owner's view lists.
+      if (own !== NOTHING || grantId === null || !session.ownerVerified || !grantsSessionIsOwner(session.subjectId, c.fermata.ownerSubjectId)) return seeOther(`${GRANTS_PATH}?${own}`);
+      return seeOther(`${GRANTS_PATH}?${await revokeAsOwner(c, session.subjectId, grantId)}`);
     },
 
     /**
@@ -221,6 +224,33 @@ async function revokeOwn(c: GrantsContext, subjectId: string, grantId: string | 
     return FAILED;
   }
   if (grantId === null || !records.items.some((r) => r.id === grantId && r.userId === subjectId)) return NOTHING;
+  return endGrant(c, subjectId, grantId, "subject_revoked");
+}
+
+/**
+ * The verified Owner ends `grantId` held by one of the Subjects the
+ * all-Grants view lists (D-326): the same reads as the view, one Subject at
+ * a time, then the same end as a Subject's own, as `owner_revoked`. A
+ * Grant nobody listed holds answers NOTHING.
+ */
+async function revokeAsOwner(c: GrantsContext, owner: string, grantId: string): Promise<string> {
+  const listed = await othersListed(c, owner);
+  if (listed === null) return FAILED;
+  for (const s of listed.subjects) {
+    let records: { items: LibraryGrant[] };
+    try {
+      records = await c.api.listUserGrants(s.subjectId, { limit: GRANTS_LIST_MAX });
+    } catch {
+      logFermata(c.fermata.log, "grants_list_failed");
+      return FAILED;
+    }
+    if (records.items.some((r) => r.id === grantId && r.userId === s.subjectId)) return endGrant(c, s.subjectId, grantId, "owner_revoked");
+  }
+  return NOTHING;
+}
+
+/** Ends a Grant the caller found `subjectId` holds: unless it already has an end entry, the entry (under the Grant's own Subject) first, then the library's record. */
+async function endGrant(c: GrantsContext, subjectId: string, grantId: string, proof: "subject_revoked" | "owner_revoked"): Promise<string> {
   const ended = await grantEnded(c.db, grantId);
   if (!ended.ok) {
     logFermata(c.fermata.log, "grants_read_failed");
@@ -228,7 +258,7 @@ async function revokeOwn(c: GrantsContext, subjectId: string, grantId: string | 
   }
   if (ended.value) return NOTHING;
   // The end entry first: it is what makes the TokenAuthority refuse, whatever the library's KV still holds (D-255).
-  if (!(await writeEnd(c.fermata.log, c.db, grantId, "subject_revoked"))) return FAILED;
+  if (!(await writeEnd(c.fermata.log, c.db, grantId, proof))) return FAILED;
   try {
     await c.api.revokeGrant(grantId, subjectId);
   } catch {
@@ -258,21 +288,38 @@ async function viewOf(c: GrantsContext, subjectId: string, now: number) {
   return view;
 }
 
-/** Every other Subject's Grants with its email, one Subject at a time (D-326); null when a read failed. */
-async function everyoneElse(c: GrantsContext, owner: string, now: number): Promise<{ readonly others: readonly SubjectGrants[]; readonly more: boolean } | null> {
-  const subjects = await subjectsWithEmail(c.db, OWNER_VIEW_SUBJECTS_MAX + 1);
+/**
+ * The other Subjects the Owner's view lists: the first OWNER_VIEW_SUBJECTS_MAX
+ * with an email, the Owner left out, and whether there are more. One more
+ * than the view's room is read past the Owner's own row, so the Owner never
+ * takes a place. Null when the read failed (logged).
+ */
+async function othersListed(c: GrantsContext, owner: string): Promise<{ readonly subjects: readonly { readonly subjectId: string; readonly email: string }[]; readonly more: boolean } | null> {
+  const subjects = await subjectsWithEmail(c.db, OWNER_VIEW_SUBJECTS_MAX + 2);
   if (!subjects.ok) {
     logFermata(c.fermata.log, "grants_read_failed");
     return null;
   }
   const rest = subjects.value.filter((s) => !grantsSessionIsOwner(s.subjectId, owner));
+  return { subjects: rest.slice(0, OWNER_VIEW_SUBJECTS_MAX), more: rest.length > OWNER_VIEW_SUBJECTS_MAX };
+}
+
+/**
+ * Every other listed Subject's Grants with its email, one Subject at a time
+ * (D-326); null when a read failed. Like the Subject's own page, each read
+ * writes `expired` for a record in hand past its Grant's expiry, so the
+ * Owner's view writes end entries under other Subjects too.
+ */
+async function everyoneElse(c: GrantsContext, owner: string, now: number): Promise<{ readonly others: readonly SubjectGrants[]; readonly more: boolean } | null> {
+  const listed = await othersListed(c, owner);
+  if (listed === null) return null;
   const others: SubjectGrants[] = [];
-  for (const s of rest.slice(0, OWNER_VIEW_SUBJECTS_MAX)) {
+  for (const s of listed.subjects) {
     const view = await viewOf(c, s.subjectId, now);
     if (view === null) return null;
     others.push(Object.freeze({ email: s.email, rows: view.rows, more: view.more }));
   }
-  return { others, more: rest.length > OWNER_VIEW_SUBJECTS_MAX };
+  return { others, more: listed.more };
 }
 
 /**
@@ -292,7 +339,7 @@ async function list(request: Request, c: GrantsContext, p: Pages, session: Grant
       owner = { kind: "all", others: all.others, more: all.more };
     } else if ((await ownerTotpKeyFrom(c.env)) !== null) owner = step ?? { kind: "step" };
   }
-  const status = step === undefined ? grantsStatus(new URL(request.url).searchParams, view) : null;
+  const status = step === undefined ? grantsStatus(new URL(request.url).searchParams, view, owner?.kind === "all" ? owner.others : []) : null;
   const code = step?.error === "locked" ? 429 : step?.error === "refused" ? 400 : 200;
   return new Response(renderGrants({ ...p.shell, rows: view.rows, status, more: view.more, ...(owner === undefined ? {} : { owner }) }), { status: code, headers: pageHeaders(p.config.hsts) });
 }
