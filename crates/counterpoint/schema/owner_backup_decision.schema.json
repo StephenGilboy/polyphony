@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "BackupDecision",
+  "description": "What a submitted backup code does.",
+  "oneOf": [
+    {
+      "description": "An unspent code of the live set: spend it and release.",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "Release"
+        }
+      },
+      "required": [
+        "kind"
+      ]
+    },
+    {
+      "description": "A failure that leaves the Owner under the limit. `spent_reuse` says\nthe code was one already spent, which alerts the Owner at once.",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "Refuse"
+        },
+        "spent_reuse": {
+          "description": "The code was spent before.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "kind",
+        "spent_reuse"
+      ]
+    },
+    {
+      "description": "The failure that reaches the limit (the same count as TOTP codes).",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "Deny"
+        },
+        "spent_reuse": {
+          "description": "The code was spent before.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "kind",
+        "spent_reuse"
+      ]
+    },
+    {
+      "description": "The Owner was already locked out: nothing is evaluated or released.",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "Locked"
+        }
+      },
+      "required": [
+        "kind"
+      ]
+    }
+  ]
+}

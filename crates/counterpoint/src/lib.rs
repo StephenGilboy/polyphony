@@ -28,6 +28,7 @@ mod health;
 mod ids;
 mod lifetime;
 mod manifest;
+mod owner_backup;
 mod owner_totp;
 mod policy;
 pub mod refused;
@@ -67,6 +68,10 @@ pub use lifetime::{
 };
 pub use manifest::{
     MAX_DESCRIPTION_CHARS, MAX_MANIFEST_BYTES, MAX_SCHEMA_DEPTH, ToolManifest, ToolSpec,
+};
+pub use owner_backup::{
+    BACKUP_CODE_CHARS, BACKUP_SET_SIZE, BackupCode, BackupDecision, BackupFound, OwnerCodeKind,
+    accept_backup, display_backup_code, normalise_backup_code, owner_code_kind,
 };
 pub use owner_totp::{
     ALERT_WINDOW_SECS, CODE_DIGITS, CodeDecision, FAILED_CODE_WINDOW_SECS, MAX_FAILED_CODES,
