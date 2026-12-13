@@ -4,16 +4,22 @@
 // (no script), and a status takes focus on load. Fermata ships no CSS.
 // Each form is named: readers list a page's forms as landmarks, and an
 // unnamed one is a stop nobody can tell apart from the next.
-import { GRANTS_LIST_MAX, GRANTS_REVOKE_PATH, GRANTS_SIGN_OUT_PATH, type GrantRow, type GrantsStatus } from "../grants_view/grants_view.ts";
+import { GRANTS_LIST_MAX, GRANTS_OWNER_PATH, OWNER_VIEW_SUBJECTS_MAX, GRANTS_REVOKE_PATH, GRANTS_SIGN_OUT_PATH, type GrantRow, type GrantsStatus, type SubjectGrants } from "../grants_view/grants_view.ts";
 import { html, oauthPath } from "./escape.ts";
 import { type Shell, type SignInPage, lifetimeInWords, page, signInForm } from "./pages.ts";
 
 const FOOTER = "Signing in with your email only proves you can read it. You see and revoke only your own connections.";
 
+/** The Owner's part of the page (D-326): the code step, or everyone else's Grants once it passed. Absent for a Visitor. */
+export type OwnerSection = { readonly kind: "step"; readonly error?: OwnerStepError; readonly typed?: string } | { readonly kind: "all"; readonly others: readonly SubjectGrants[]; readonly more: boolean };
+
+export type OwnerStepError = "refused" | "locked";
+
 export interface GrantsPage extends Shell {
   readonly rows: readonly GrantRow[];
   readonly status: GrantsStatus | null;
   readonly more: boolean;
+  readonly owner?: OwnerSection;
 }
 
 export interface OpenGrantsPage extends Shell {
@@ -80,10 +86,13 @@ function stateWords(r: GrantRow): string {
   }
 }
 
-function grantPanel(r: GrantRow, n: number): string {
+/** One Grant's panel. `id` names its heading; `level` is its heading's; only the session Subject's own active Grants get a revoke form here. */
+function grantPanel(r: GrantRow, n: number, o: { readonly id?: string; readonly level?: 2 | 4; readonly revocable?: boolean } = {}): string {
+  const id = o.id ?? `grant-${n}`;
+  const h = `h${o.level ?? 2}`;
   const scopes = r.scopes.map((s) => `<li><code>${html(s)}</code></li>`).join("\n");
   const revoke =
-    r.state !== "active"
+    r.state !== "active" || o.revocable === false
       ? ""
       : `
 <form method="post" action="${GRANTS_REVOKE_PATH}" aria-label="Revoke ${html(r.client)}">
@@ -95,8 +104,8 @@ function grantPanel(r: GrantRow, n: number): string {
 </fieldset>
 <button class="button" type="submit">Revoke</button>
 </form>`;
-  return `<article class="panel" aria-labelledby="grant-${n}">
-<h2 id="grant-${n}">${html(r.client)}</h2>
+  return `<article class="panel" aria-labelledby="${id}">
+<${h} id="${id}">${html(r.client)}</${h}>
 <dl>
 <dt>Status</dt>
 <dd>${html(stateWords(r))}</dd>
@@ -154,16 +163,80 @@ export function renderOpenGrants(m: OpenGrantsPage): string {
   );
 }
 
-/** The Grants page itself: the session Subject's Grants, a status if any, and sign-out. */
+const STEP_ERROR: Record<OwnerStepError, string> = {
+  refused: "That code didn't work. Wait for the next code in your authenticator app and enter it.",
+  locked: "Too many codes were wrong in the last hour. Try again later.",
+};
+
+/** The Owner's code step: a native labelled field that accepts paste and password managers, and an error that names it (D-123). */
+function ownerStep(error: OwnerStepError | undefined, typed: string | undefined): string {
+  const message = error === undefined ? "" : STEP_ERROR[error];
+  return `<section class="panel" aria-labelledby="owner-step">
+<h2 id="owner-step">Everyone's connections</h2>
+<p>As the site owner you can see every connection, after a code from your authenticator app.</p>
+<form method="post" action="${GRANTS_OWNER_PATH}" novalidate aria-label="Confirm with your authenticator">
+<div class="field">
+<label for="owner-code">Code from your authenticator app</label>
+<p class="hint" id="owner-code-hint" data-hint>It changes every 30 seconds.</p>
+${error === undefined ? "" : `<p class="error" id="owner-code-error" data-error>${html(message)}</p>\n`}<input id="owner-code" name="code" type="text" autocomplete="one-time-code" spellcheck="false"${typed === undefined ? "" : ` value="${html(typed)}"`} aria-describedby="owner-code-hint${error === undefined ? "" : " owner-code-error"}"${error === undefined ? "" : ' aria-invalid="true"'}>
+</div>
+<button class="button" type="submit">See everyone's connections</button>
+</form>
+</section>`;
+}
+
+/** Everyone else's Grants, by Subject email, after the Owner's code step. Revoking them is PR 4b's. */
+function others(list: readonly SubjectGrants[], more: boolean): string {
+  const body =
+    list.length === 0
+      ? "<p>Nobody else has connections.</p>"
+      : list
+          .map((s, i) => {
+            const rows = s.rows.length === 0 ? "<p>No connections.</p>" : s.rows.map((r, j) => grantPanel(r, j + 1, { id: `subject-${i + 1}-grant-${j + 1}`, level: 4, revocable: false })).join("\n");
+            const more = s.more ? `\n<p>Only the first ${GRANTS_LIST_MAX} are shown.</p>` : "";
+            return `<section aria-labelledby="subject-${i + 1}">
+<h3 id="subject-${i + 1}">${html(s.email)}</h3>
+${rows}${more}
+</section>`;
+          })
+          .join("\n");
+  return `<section aria-labelledby="everyone">
+<h2 id="everyone">Everyone else's connections</h2>
+${body}${more ? `\n<p>Only the first ${OWNER_VIEW_SUBJECTS_MAX} people are shown.</p>` : ""}
+</section>`;
+}
+
+function ownerPart(o: OwnerSection | undefined): string {
+  if (o === undefined) return "";
+  return `\n${o.kind === "step" ? ownerStep(o.error, o.typed) : others(o.others, o.more)}`;
+}
+
+/** Each state of the page has its own title, each naming the h1 (WCAG 2.4.2). */
+function titleOf(o: OwnerSection | undefined): string {
+  if (o === undefined) return "Your connections";
+  return o.kind === "step" ? "Your connections, site owner" : "Your connections and everyone else's";
+}
+
+/** The Grants page itself: the session Subject's Grants, a status if any, the Owner's part, and sign-out. */
 export function renderGrants(m: GrantsPage): string {
-  const status = m.status === null ? "" : `<p class="status" role="status" tabindex="-1" autofocus>${html(statusWords(m.status))}</p>\n`;
+  const stepError = m.owner?.kind === "step" ? m.owner.error : undefined;
+  const status =
+    stepError !== undefined
+      ? `<div class="error-summary" tabindex="-1" autofocus aria-labelledby="error-summary-title">
+<h2 id="error-summary-title">There is a problem</h2>
+<ul><li><a href="#owner-code">${html(STEP_ERROR[stepError])}</a></li></ul>
+</div>
+`
+      : m.status === null
+        ? ""
+        : `<p class="status" role="status" tabindex="-1" autofocus>${html(statusWords(m.status))}</p>\n`;
   const list = m.rows.length === 0 ? "<p>You have no connections.</p>" : m.rows.map((r, i) => grantPanel(r, i + 1)).join("\n");
   const more = m.more ? `\n<p>Only your first ${GRANTS_LIST_MAX} connections are shown.</p>` : "";
   return page(
     m,
-    "Your connections",
+    `${stepError === undefined ? "" : "Error: "}${titleOf(m.owner)}`,
     `${status}<p>Each app you connected, what it can use, and when it was last used. Revoking one stops it on its next call.</p>
-${list}${more}
+${list}${more}${ownerPart(m.owner)}
 <form method="post" action="${GRANTS_SIGN_OUT_PATH}" aria-label="Sign out">
 <button class="button" type="submit">Sign out</button>
 </form>`,
