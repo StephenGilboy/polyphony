@@ -9,9 +9,8 @@ import type { ParsedArgs } from "./args.ts";
 import { type DiffLine, diffDocuments } from "./diff.ts";
 import type { HistoryRow } from "./history.ts";
 import { parseProfileDocument } from "./parse.ts";
-import type { ProfileDocument, ProfileVersion } from "./profile.ts";
+import { type ProfileDocument, type ProfileVersion, isProfileVersion } from "./profile.ts";
 import { secretFindings } from "./secrets.ts";
-import type { OwnerTool } from "./tools.ts";
 
 /** The largest arguments tonic.draft_profile takes: the parser's 256 KiB and room for the wrapper. */
 export const MAX_DRAFT_ARGS_BYTES = 260 * 1024;
@@ -19,7 +18,10 @@ export const MAX_DRAFT_ARGS_BYTES = 260 * 1024;
 export type OwnerArgs =
   /** `text`: the document, serialised for the parser. */
   | { readonly tool: "tonic.draft_profile"; readonly text: string }
-  | { readonly tool: Exclude<OwnerTool, "tonic.draft_profile"> };
+  /** `replaces`: the version the Owner expects to be current now; null when none is published. */
+  | { readonly tool: "tonic.publish_profile" | "tonic.rollback_profile"; readonly version: ProfileVersion; readonly replaces: ProfileVersion | null }
+  | { readonly tool: "tonic.withdraw_version"; readonly version: ProfileVersion }
+  | { readonly tool: "tonic.show_draft" | "tonic.profile_versions" };
 
 function plainObject(v: unknown): v is Readonly<Record<string, unknown>> {
   if (typeof v !== "object" || v === null || Array.isArray(v)) return false;
@@ -37,6 +39,14 @@ export function parseOwnerArgs(tool: string, args: unknown): ParsedArgs<OwnerArg
     return { ok: true, value: { tool, text: JSON.stringify(document) } };
   }
   if (tool === "tonic.show_draft" || tool === "tonic.profile_versions") return keys.length === 0 ? { ok: true, value: { tool } } : { ok: false };
+  const version = args["version"];
+  if (!isProfileVersion(version)) return { ok: false };
+  if (tool === "tonic.withdraw_version") return keys.length === 1 ? { ok: true, value: { tool, version } } : { ok: false };
+  if (tool === "tonic.publish_profile" || tool === "tonic.rollback_profile") {
+    const replaces = args["replaces"];
+    if (keys.length !== 2 || !("replaces" in args) || (replaces !== null && !isProfileVersion(replaces))) return { ok: false };
+    return { ok: true, value: { tool, version, replaces } };
+  }
   return { ok: false };
 }
 
@@ -122,6 +132,28 @@ export function versionsAnswer(input: {
       until: t === undefined ? null : t.until,
     };
   });
-  rows.sort((a, b) => (a.from === b.from ? (a.version < b.version ? -1 : 1) : a.from === null ? 1 : b.from === null ? -1 : a.from < b.from ? 1 : -1));
+  // Newest first; a version history doesn't know last; on a tie (one
+  // millisecond) the current one first, then by version.
+  const rank = (r: (typeof rows)[number]) => [r.from === null ? 1 : 0, r.from === null ? "" : r.from, r.current ? 0 : 1] as const;
+  rows.sort((a, b) => {
+    const [ua, fa, ca] = rank(a);
+    const [ub, fb, cb] = rank(b);
+    if (ua !== ub) return ua - ub;
+    if (fa !== fb) return fa < fb ? 1 : -1;
+    if (ca !== cb) return ca - cb;
+    return a.version < b.version ? -1 : 1;
+  });
   return okJson({ times: "unsigned", versions: rows });
+}
+
+/** What a publishing Tool did. `unchanged`: the version was already current, signed with Tonic's key. */
+export type WriteAction = "published" | "rolled_back" | "withdrawn" | "unchanged";
+
+export function writeAnswer(done: { readonly action: WriteAction; readonly version: ProfileVersion; readonly replaces: ProfileVersion | null; readonly pruned: readonly ProfileVersion[] }): ToolResult {
+  return okJson({ done: true, action: done.action, version: done.version, replaces: done.replaces, pruned: done.pruned });
+}
+
+/** A refused publish, rollback or withdraw: nothing was written. The detail names versions and key ids only. */
+export function refusedWriteAnswer(refusal: string, detail: string): ToolResult {
+  return okJson({ done: false, refusal, detail });
 }

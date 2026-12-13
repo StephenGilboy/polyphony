@@ -152,7 +152,8 @@ async function answer(env: Env, hooks: StoreHooks, signed: unknown, tool: unknow
     // Only reached with tonic:write granted (step 4): the Owner's Tools.
     const owner = obj === undefined ? undefined : parseOwnerArgs(t, obj);
     if (owner === undefined || !owner.ok) return INVALID;
-    return ownerAnswer({ kv: env.PROFILE, store: config.store, credentials: credentialsOf(env), ...(hooks.deadlineMs === undefined ? {} : { deadlineMs: hooks.deadlineMs }) }, owner.value, who);
+    const ctx = { kv: env.PROFILE, store: config.store, credentials: credentialsOf(env), signingKey: env.TONIC_SIGNING_KEY, now: new Date().toISOString() };
+    return ownerAnswer(hooks.deadlineMs === undefined ? ctx : { ...ctx, deadlineMs: hooks.deadlineMs }, owner.value, who);
   }
   const args = obj === undefined ? undefined : parseArgs(t, obj);
   if (args === undefined || !args.ok) return INVALID;

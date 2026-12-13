@@ -32,20 +32,40 @@ const OWNER_DESCRIPTIONS: Readonly<Record<OwnerTool, string>> = {
     "Stores a whole Profile document as the one unpublished draft, after the Profile parser and the secret-pattern check accept it. Answers the draft's version and the per-section diff against the current version, or each finding by path and rule.",
   "tonic.show_draft": "The unpublished draft document, its version and the per-section diff against the current version.",
   "tonic.profile_versions": "The stored Profile versions, newest first, the current one marked, each with its signing key id.",
+  "tonic.publish_profile":
+    "Signs the draft's version (or a stored version) with Tonic's key and makes it current, after checking its bytes again. replaces is the version expected to be current now, null when none is published.",
+  "tonic.rollback_profile": "Makes an earlier stored version current again. replaces is the version expected to be current now.",
+  "tonic.withdraw_version": "Deletes a stored version that is not current.",
 };
 
-/** tonic.draft_profile replaces only the one draft; the other two read. */
-const DRAFT_ANNOTATIONS: ToolAnnotations = { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false };
+const VERSION = { type: "string", pattern: "^[A-Za-z0-9_-]{43}$" };
+const MOVE_SCHEMA = { type: "object", properties: { version: VERSION, replaces: { anyOf: [VERSION, { type: "null" }] } }, required: ["version", "replaces"], additionalProperties: false };
+
+/** Draft, publish and rollback change what is stored or served, and can be undone; withdraw deletes. The other two read. */
+const WRITE_ANNOTATIONS: ToolAnnotations = { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false };
+const DELETE_ANNOTATIONS: ToolAnnotations = { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false };
+
+function ownerSchema(name: OwnerTool): ToolSpec["input_schema"] {
+  switch (name) {
+    case "tonic.draft_profile":
+      return { type: "object", properties: { document: { type: "object" } }, required: ["document"], additionalProperties: false };
+    case "tonic.publish_profile":
+    case "tonic.rollback_profile":
+      return MOVE_SCHEMA;
+    case "tonic.withdraw_version":
+      return { type: "object", properties: { version: VERSION }, required: ["version"], additionalProperties: false };
+    default:
+      return NO_ARGS;
+  }
+}
+
+function ownerAnnotations(name: OwnerTool): ToolAnnotations {
+  if (name === "tonic.withdraw_version") return DELETE_ANNOTATIONS;
+  return name === "tonic.show_draft" || name === "tonic.profile_versions" ? ANNOTATIONS : WRITE_ANNOTATIONS;
+}
 
 function ownerSpec(name: OwnerTool): ToolSpec {
-  const draft = name === "tonic.draft_profile";
-  return {
-    name,
-    description: OWNER_DESCRIPTIONS[name],
-    input_schema: draft ? { type: "object", properties: { document: { type: "object" } }, required: ["document"], additionalProperties: false } : NO_ARGS,
-    required_scope: WRITE_SCOPE,
-    annotations: { ...(draft ? DRAFT_ANNOTATIONS : ANNOTATIONS) },
-  };
+  return { name, description: OWNER_DESCRIPTIONS[name], input_schema: ownerSchema(name), required_scope: WRITE_SCOPE, annotations: { ...ownerAnnotations(name) } };
 }
 
 function inputSchema(tool: TonicTool): ToolSpec["input_schema"] {

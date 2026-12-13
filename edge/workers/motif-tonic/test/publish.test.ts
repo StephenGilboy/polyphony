@@ -3,6 +3,7 @@
 // (or handleCall with a chosen env) and real local KV. Before signing,
 // Tonic checks the bytes it is about to sign again: their SHA-256 is the
 // version, and the parser and both nets accept them.
+import { TEST_KEY } from "@polyphony/testkit/claims";
 import { historyText, parsePointer } from "@polyphony/tonic";
 import { beforeEach, describe, expect, it } from "vitest";
 import { PUBLISH_KEY } from "./fixtures/config.ts";
@@ -183,7 +184,8 @@ describe("security: given a Public Grant", () => {
 describe("given a signing key whose kid doesn't name its own public half in Tonic's set", () => {
   it("then publish refuses as misconfigured and writes nothing, and the read Tools still serve", async () => {
     const current = await publish(sampleDoc());
-    const badKey = JSON.stringify({ ...PUBLISH_KEY.jwk, x: (await freshKey("x")).x, kid: PUBLISH_KEY.kid });
+    // Another pair's private key under the publish key's kid.
+    const badKey = JSON.stringify({ ...TEST_KEY.jwk, kid: PUBLISH_KEY.kid });
     const { kv, writes } = recordingKv();
     const t = tonicWith({ PROFILE: kv, TONIC_SIGNING_KEY: badKey });
     const version = await versionOf(canonical(sampleDoc()));
