@@ -93,14 +93,20 @@ describe("the Owner's Tools' arguments", () => {
 
 describe("the draft check", () => {
   it("given a document the parser and the net accept, then it gives the document and its canonical bytes", () => {
-    const r = checkDraft(JSON.stringify(sample()), []);
+    const r = checkDraft(JSON.stringify(sample()), [], "allow");
     if (!r.ok) throw new Error(JSON.stringify(r));
     expect(r.canonical).toEqual(canonicalBytes(doc()));
   });
 
+  it("security: given a document marked synthetic, then it is refused unless the run is local, so a test fixture never reaches staging or production", () => {
+    const fixture = { ...sample(), synthetic: true };
+    expect(checkDraft(JSON.stringify(fixture), [], "refuse")).toEqual({ ok: false, findings: [{ path: "synthetic", rule: "synthetic-document" }] });
+    expect(checkDraft(JSON.stringify(fixture), [], "allow").ok).toBe(true);
+  });
+
   it("security: given a contact detail, then the parser's rule and path are the finding, never the value", () => {
     const email = ["robin", "@", "example", ".org"].join("");
-    const r = checkDraft(JSON.stringify(withValue(["person", "summary", "text"], `Write to ${email} any time.`)), []);
+    const r = checkDraft(JSON.stringify(withValue(["person", "summary", "text"], `Write to ${email} any time.`)), [], "allow");
     expect(r).toEqual({ ok: false, findings: [{ path: "person.summary.text", rule: "contact_detail" }] });
     expect(JSON.stringify(r)).not.toContain(email);
   });
@@ -109,7 +115,7 @@ describe("the draft check", () => {
     const token = ["gh", "p_", "aB3dE6gH9k".repeat(4)].join("");
     const aws = ["AK", "IA", "ABCDEFGHIJ234567"].join("");
     const d = withValue(["person", "region"], `near ${token}`, withValue(["roles", 0, "title"], `Engineer ${aws}`));
-    const r = checkDraft(JSON.stringify(d), []);
+    const r = checkDraft(JSON.stringify(d), [], "allow");
     if (r.ok) throw new Error("accepted");
     expect(r.findings).toContainEqual({ path: "person.region", rule: "github-token" });
     expect(r.findings).toContainEqual({ path: "roles[0].title", rule: "aws-access-key" });
@@ -119,7 +125,7 @@ describe("the draft check", () => {
 
   it("security: given Tonic's own signing key material anywhere, links included, then it is refused as run-credential", () => {
     const secret = ["Zx9", "Qw8", "Er7", "Ty6", "Ui5", "Op4"].join("-");
-    const r = checkDraft(JSON.stringify(withValue(["person", "summary", "text"], `Notes ${secret} end`)), [secret]);
+    const r = checkDraft(JSON.stringify(withValue(["person", "summary", "text"], `Notes ${secret} end`)), [secret], "allow");
     expect(r).toEqual({ ok: false, findings: [{ path: "person.summary.text", rule: "run-credential" }] });
   });
 });

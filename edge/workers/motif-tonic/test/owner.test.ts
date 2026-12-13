@@ -26,6 +26,7 @@ import {
   putVersion,
   recordingKv,
   reset,
+  ownerDoc,
   sampleDoc,
   servedVersion,
   signedClaims,
@@ -42,7 +43,7 @@ const INVALID = { kind: "err", code: "invalid_arguments", message: "invalid argu
 
 /** The sample with one highlight reworded: a document whose diff from the sample is one changed role. */
 function changedDoc(): Record<string, unknown> {
-  const d = sampleDoc();
+  const d = ownerDoc();
   const role = (d["roles"] as Record<string, unknown>[])[0] as Record<string, unknown>;
   (role["highlights"] as Record<string, unknown>[])[0] = { ...(role["highlights"] as Record<string, unknown>[])[0], text: "Moved the nightly batch job to a durable event queue" };
   return d;
@@ -55,7 +56,7 @@ async function draftBytes(): Promise<Uint8Array | null> {
 
 describe("given an Owner Grant (tonic:write), when tonic.draft_profile is called with a whole Profile document", () => {
   it("then the parser and both nets accept it, its canonical bytes are stored as the one draft, and the answer is its version and the diff against nothing published", async () => {
-    const doc = sampleDoc();
+    const doc = ownerDoc();
     const b = body<{ stored: boolean; version: string; replaces: string | null; diff: { change: string }[] }>(await ownerCall(motif, "tonic.draft_profile", { document: doc }));
     expect(b.stored).toBe(true);
     expect(b.version).toBe(await versionOf(canonical(doc)));
@@ -68,7 +69,7 @@ describe("given an Owner Grant (tonic:write), when tonic.draft_profile is called
   });
 
   it("then, with a version published, the diff is against the current version and replaces names it", async () => {
-    const current = await publish(sampleDoc());
+    const current = await publish(ownerDoc());
     const b = body<{ version: string; replaces: string; diff: { section: string; change: string }[] }>(await ownerCall(motif, "tonic.draft_profile", { document: changedDoc() }));
     expect(b.replaces).toBe(current);
     expect(b.version).toBe(await versionOf(canonical(changedDoc())));
@@ -85,10 +86,19 @@ describe("given an Owner Grant (tonic:write), when tonic.draft_profile is called
 describe("given a document the parser or the nets refuse, when drafted", () => {
   it("then every finding is answered by path and rule, nothing is stored, and the earlier draft stays", async () => {
     await ownerCall(motif, "tonic.draft_profile", { document: docVariant(1) });
-    const doc = sampleDoc();
+    const doc = ownerDoc();
     (doc["person"] as Record<string, unknown>)["region"] = 5;
     const r = await ownerCall(motif, "tonic.draft_profile", { document: doc });
     expect(body(r)).toEqual({ stored: false, findings: [{ path: "person.region", rule: "wrong_type" }] });
+    expect(await draftBytes()).toEqual(canonical(docVariant(1)));
+  });
+});
+
+describe("security: given TON-0001's synthetic test document, when drafted on staging", () => {
+  it("then it is refused as synthetic-document, nothing is stored, and the earlier draft stays", async () => {
+    await ownerCall(motif, "tonic.draft_profile", { document: docVariant(1) });
+    const r = await ownerCall(motif, "tonic.draft_profile", { document: sampleDoc() });
+    expect(body(r)).toEqual({ stored: false, findings: [{ path: "synthetic", rule: "synthetic-document" }] });
     expect(await draftBytes()).toEqual(canonical(docVariant(1)));
   });
 });
@@ -99,7 +109,7 @@ describe("tonic.show_draft", () => {
   });
 
   it("given a draft, then the answer is the draft document, its version and the diff against the current version", async () => {
-    const current = await publish(sampleDoc());
+    const current = await publish(ownerDoc());
     await ownerCall(motif, "tonic.draft_profile", { document: changedDoc() });
     const b = body<{ draft: unknown; version: string; replaces: string; diff: unknown[] }>(await ownerCall(motif, "tonic.show_draft"));
     const parsed = parseProfileDocument(JSON.stringify(changedDoc()));
@@ -150,7 +160,7 @@ describe("security: given a Grant without tonic:write (a Public Grant)", () => {
     const { kv, reads, writes } = recordingKv();
     const t = tonicWith({ PROFILE: kv });
     for (const tool of OWNER_TOOLS) {
-      const args = tool === "tonic.draft_profile" ? { document: sampleDoc() } : {};
+      const args = tool === "tonic.draft_profile" ? { document: ownerDoc() } : {};
       expect(JSON.parse(await t.call(await signedClaims(), tool, JSON.stringify(args))), tool).toEqual(NOT_FOUND);
     }
     expect(reads).toEqual([]);
@@ -166,7 +176,7 @@ describe("security: given claims naming tonic:write that Tonic can't trust", () 
     const forged = await sign(tonicClaims({ scopes: ["tonic:read", "tonic:write"] }), OTHER_TEST_KEY, TEST_KEY.kid);
     const otherIssuer = await ownerClaims({ issuer: "https://production.example.test/mcp" });
     for (const signed of [forged, otherIssuer]) {
-      expect(JSON.parse(await t.call(signed, "tonic.draft_profile", JSON.stringify({ document: sampleDoc() })))).toEqual(REFUSED);
+      expect(JSON.parse(await t.call(signed, "tonic.draft_profile", JSON.stringify({ document: ownerDoc() })))).toEqual(REFUSED);
     }
     expect(writes).toEqual([]);
   });
@@ -180,7 +190,7 @@ describe("security: given a token shape or a contact detail in a draft", () => {
       [`near ${token}`, "github-token"],
       [`write ${email}`, "contact_detail"],
     ] as const) {
-      const doc = sampleDoc();
+      const doc = ownerDoc();
       (doc["person"] as Record<string, unknown>)["region"] = value;
       let r: unknown;
       const lines = await logsOf(async () => {
@@ -198,7 +208,7 @@ describe("security: given a draft larger than the size cap", () => {
   it("when drafted, then it is invalid arguments before any claims or KV read, and nothing is stored", async () => {
     const { kv, reads, writes } = recordingKv();
     const t = tonicWith({ PROFILE: kv });
-    const doc = sampleDoc();
+    const doc = ownerDoc();
     (doc["person"] as Record<string, unknown>)["padding"] = "x".repeat(260 * 1024);
     expect(JSON.parse(await t.call("not even claims", "tonic.draft_profile", JSON.stringify({ document: doc })))).toEqual(INVALID);
     expect(reads).toEqual([]);
@@ -212,7 +222,7 @@ describe("security: given a draft larger than the size cap", () => {
   });
 
   it("a read Tool still refuses arguments over 4 KiB", async () => {
-    await publish(sampleDoc());
+    await publish(ownerDoc());
     expect(await call(motif, "tonic.search", { query: "x".repeat(5000) })).toEqual(INVALID);
   });
 });
@@ -229,7 +239,7 @@ describe("security: given a draft stored but not published", () => {
   });
 
   it("when nothing is published, then every tonic:read Tool is Unavailable, never the draft", async () => {
-    await ownerCall(motif, "tonic.draft_profile", { document: sampleDoc() });
+    await ownerCall(motif, "tonic.draft_profile", { document: ownerDoc() });
     for (const tool of TOOLS) expect(await call(tonicWith(), tool), tool).toEqual(UNAVAILABLE);
   });
 });

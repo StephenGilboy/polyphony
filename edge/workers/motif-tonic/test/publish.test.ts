@@ -22,6 +22,7 @@ import {
   putVersion,
   recordingKv,
   reset,
+  ownerDoc,
   sampleDoc,
   servedVersion,
   signedClaims,
@@ -42,7 +43,7 @@ function answer(r: Awaited<ReturnType<typeof ownerCall>>): Done | Refused {
 
 /** The sample with one highlight reworded. */
 function changedDoc(): Record<string, unknown> {
-  const d = sampleDoc();
+  const d = ownerDoc();
   const role = (d["roles"] as Record<string, unknown>[])[0] as Record<string, unknown>;
   (role["highlights"] as Record<string, unknown>[])[0] = { ...(role["highlights"] as Record<string, unknown>[])[0], text: "Moved the nightly batch job to a durable event queue" };
   return d;
@@ -60,7 +61,7 @@ async function keys(): Promise<string[]> {
 
 describe("given a draft and nothing published, when the Owner publishes the draft's version", () => {
   it("then Tonic signs the version and the pointer with its own key, clears the draft, records the history, and tonic:read Tools serve it", async () => {
-    const version = await drafted(sampleDoc());
+    const version = await drafted(ownerDoc());
     expect(answer(await ownerCall(motif, "tonic.publish_profile", { version, replaces: null }))).toEqual({ done: true, action: "published", version, replaces: null, pruned: [] });
     const pointer = parsePointer(await KV.get("profile/current", "text"));
     if (!pointer.ok) throw new Error("pointer");
@@ -70,7 +71,7 @@ describe("given a draft and nothing published, when the Owner publishes the draf
   });
 
   it("then publishing the current version again writes nothing", async () => {
-    const version = await drafted(sampleDoc());
+    const version = await drafted(ownerDoc());
     await ownerCall(motif, "tonic.publish_profile", { version, replaces: null });
     const { kv, writes } = recordingKv();
     const again = answer(JSON.parse(await tonicWith({ PROFILE: kv }).call(await ownerClaims(), "tonic.publish_profile", JSON.stringify({ version, replaces: version }))));
@@ -81,7 +82,7 @@ describe("given a draft and nothing published, when the Owner publishes the draf
 
 describe("tonic.rollback_profile and tonic.profile_versions", () => {
   it("given two published versions, when the Owner rolls back to the first, then it is current again and the list shows both, newest first, the first marked current", async () => {
-    const first = await drafted(sampleDoc());
+    const first = await drafted(ownerDoc());
     await ownerCall(motif, "tonic.publish_profile", { version: first, replaces: null });
     const second = await drafted(changedDoc());
     await ownerCall(motif, "tonic.publish_profile", { version: second, replaces: first });
@@ -94,8 +95,19 @@ describe("tonic.rollback_profile and tonic.profile_versions", () => {
     ]);
   });
 
+  it("security: given TON-0001's synthetic test document stored and signed with Tonic's own key, when the Owner rolls back to it on staging, then it refuses and writes nothing", async () => {
+    const current = await drafted(ownerDoc());
+    await ownerCall(motif, "tonic.publish_profile", { version: current, replaces: null });
+    const fixture = await putVersion(canonical(sampleDoc()));
+    const { kv, writes } = recordingKv();
+    const r = answer(JSON.parse(await tonicWith({ PROFILE: kv }).call(await ownerClaims(), "tonic.rollback_profile", JSON.stringify({ version: fixture, replaces: current }))));
+    expect(r).toMatchObject({ done: false, refusal: "target-unverified" });
+    expect(JSON.stringify(r)).toContain("synthetic-document");
+    expect(writes).toEqual([]);
+  });
+
   it("security: given a stored version signed by a key not in Tonic's set, when the Owner rolls back to it, then it refuses and writes nothing", async () => {
-    const current = await drafted(sampleDoc());
+    const current = await drafted(ownerDoc());
     await ownerCall(motif, "tonic.publish_profile", { version: current, replaces: null });
     const stranger = await putVersion(canonical(changedDoc()), { key: await freshKey("tonic-profile-57a2a6e1") });
     const { kv, writes } = recordingKv();
@@ -108,7 +120,7 @@ describe("tonic.rollback_profile and tonic.profile_versions", () => {
 
 describe("tonic.withdraw_version", () => {
   it("deletes a stored version at once, and refuses the current one", async () => {
-    const first = await drafted(sampleDoc());
+    const first = await drafted(ownerDoc());
     await ownerCall(motif, "tonic.publish_profile", { version: first, replaces: null });
     const second = await drafted(changedDoc());
     await ownerCall(motif, "tonic.publish_profile", { version: second, replaces: first });
@@ -120,7 +132,7 @@ describe("tonic.withdraw_version", () => {
 
 describe("security: given a publish whose expected current version is no longer current", () => {
   it("when called, then it refuses as current-moved and writes nothing", async () => {
-    const first = await drafted(sampleDoc());
+    const first = await drafted(ownerDoc());
     await ownerCall(motif, "tonic.publish_profile", { version: first, replaces: null });
     const next = await drafted(changedDoc());
     const { kv, writes } = recordingKv();
@@ -132,7 +144,7 @@ describe("security: given a publish whose expected current version is no longer 
 
 describe("security: given a draft planted straight into KV", () => {
   it("when its bytes' SHA-256 isn't the version asked for, then Tonic refuses and signs nothing", async () => {
-    await drafted(sampleDoc());
+    await drafted(ownerDoc());
     const other = await versionOf(canonical(changedDoc()));
     const r = answer(await ownerCall(motif, "tonic.publish_profile", { version: other, replaces: null }));
     expect(r).toMatchObject({ done: false, refusal: "not-stored" });
@@ -140,7 +152,7 @@ describe("security: given a draft planted straight into KV", () => {
   });
 
   it("when it holds a token shape the nets refuse, even under its own hash, then Tonic refuses and signs nothing", async () => {
-    const doc = sampleDoc();
+    const doc = ownerDoc();
     (doc["person"] as Record<string, unknown>)["region"] = `near ${["gh", "p_", "aB3dE6gH9k".repeat(4)].join("")}`;
     const bytes = canonical(doc);
     await KV.put("profile/draft", bytes);
@@ -161,14 +173,14 @@ describe("security: given a draft planted straight into KV", () => {
 describe("security: given a forged version or pointer written straight into KV", () => {
   it("when Tonic reads it, then its signature fails and Tonic answers Unavailable", async () => {
     const forger = await freshKey(PUBLISH_KEY.kid);
-    await publish(sampleDoc(), { key: forger });
+    await publish(ownerDoc(), { key: forger });
     expect((await call(motif, "tonic.profile")).kind).toBe("err");
   });
 });
 
 describe("security: given a Public Grant", () => {
   it("when it calls a publishing Tool, then Tonic answers not found and writes nothing", async () => {
-    const version = await drafted(sampleDoc());
+    const version = await drafted(ownerDoc());
     const { kv, writes } = recordingKv();
     const t = tonicWith({ PROFILE: kv });
     for (const [tool, args] of [
@@ -184,12 +196,12 @@ describe("security: given a Public Grant", () => {
 
 describe("given a signing key whose kid doesn't name its own public half in Tonic's set", () => {
   it("then publish refuses as misconfigured and writes nothing, and the read Tools still serve", async () => {
-    const current = await publish(sampleDoc());
+    const current = await publish(ownerDoc());
     // Another pair's private key under the publish key's kid.
     const badKey = JSON.stringify({ ...TEST_KEY.jwk, kid: PUBLISH_KEY.kid });
     const { kv, writes } = recordingKv();
     const t = tonicWith({ PROFILE: kv, TONIC_SIGNING_KEY: badKey });
-    const version = await versionOf(canonical(sampleDoc()));
+    const version = await versionOf(canonical(ownerDoc()));
     expect(JSON.parse(await t.call(await ownerClaims(), "tonic.publish_profile", JSON.stringify({ version, replaces: current })))).toEqual(REFUSED);
     expect(writes).toEqual([]);
     expect(servedVersion(JSON.parse(await t.call(await signedClaims(), "tonic.profile", "{}")))).toBe(current);
@@ -243,7 +255,7 @@ describe("withdraw prunes too", () => {
 
 describe("security: given the pointer moves between Tonic's first read and its write", () => {
   it("when publishing, then Tonic reads it again before moving it, refuses as current-moved, and never writes the pointer", async () => {
-    const first = await drafted(sampleDoc());
+    const first = await drafted(ownerDoc());
     await ownerCall(motif, "tonic.publish_profile", { version: first, replaces: null });
     const next = await drafted(changedDoc());
     const raced = await pointerFor(next as ProfileVersion);
