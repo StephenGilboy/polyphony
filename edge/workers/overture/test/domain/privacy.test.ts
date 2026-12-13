@@ -2,7 +2,7 @@
 // security: no limit number, D-06; no email address, D-143), built from the
 // facts the code holds: Counterpoint's retention table, Fermata's lifetimes
 // and the components deployed here.
-import { readdirSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { checkMarkup } from "@polyphony/a11y-testkit/markup";
 import { describe, expect, it } from "vitest";
 import { NEVER_PRODUCTION } from "../../../../packages/testkit/src/environments.ts";
@@ -32,8 +32,10 @@ const EVERY: Component[] = [...COMPONENTS];
 
 describe("given the facts each component holds", () => {
   it("then every Worker under edge/workers/ has facts, or is one the deploy never sends to production", () => {
-    const workers = readdirSync(new URL("../../../", import.meta.url), { withFileTypes: true })
-      .filter((d) => d.isDirectory())
+    // A Worker is a directory with a wrangler.jsonc; other tests make scratch directories beside them while they run.
+    const root = new URL("../../../", import.meta.url);
+    const workers = readdirSync(root, { withFileTypes: true })
+      .filter((d) => d.isDirectory() && existsSync(new URL(`${d.name}/wrangler.jsonc`, root)))
       .map((d) => d.name)
       .sort();
     expect([...COMPONENTS, ...NEVER_LISTED].sort()).toEqual(workers);
