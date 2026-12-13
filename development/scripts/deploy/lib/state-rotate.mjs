@@ -125,11 +125,15 @@ export function rewriteHcl(from, to, passes) {
   return { hcl: nextProvider(passes[nextForm.pass]) + targets(b.name, a.name), statePassphrase: passes[stateForm.pass] };
 }
 
-/** The secrets manifest's derived-* rows, as component.NAME (FU-605). */
+/**
+ * The secrets manifest's rows derived from staging's passphrase, as
+ * component.NAME (FU-605): the derived-* kinds, and owner-totp, which is
+ * derived on staging (FER-0007 PR 5, D-330).
+ */
 export function derivedRows(doc) {
   const out = [];
   for (const [component, rows] of Object.entries(doc?.workers ?? {})) {
-    for (const r of Array.isArray(rows) ? rows : []) if (String(r?.kind).startsWith("derived-")) out.push(`${component}.${r.name}`);
+    for (const r of Array.isArray(rows) ? rows : []) if (String(r?.kind).startsWith("derived-") || r?.kind === "owner-totp") out.push(`${component}.${r.name}`);
   }
   return out;
 }

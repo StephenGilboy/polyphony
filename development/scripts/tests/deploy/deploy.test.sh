@@ -833,7 +833,7 @@ given_nothing_changed_when_the_staging_job_runs_then_it_changes_nothing_and_says
     given "a staging plan with no changes, and Echo, Fermata and Cadence live on staging with this commit's tag and their secrets"
     job_env staging
     use_fake_pnpm
-    export FAKE_PNPM_SECRETS='[{"name":"CADENCE_SIGNING_KEY"},{"name":"CADENCE_VERIFYING_KEYS"},{"name":"SUBJECT_PEPPER"},{"name":"OWNER_EMAIL"},{"name":"SIGN_IN_LINK_KEY"}]'
+    export FAKE_PNPM_SECRETS='[{"name":"CADENCE_SIGNING_KEY"},{"name":"CADENCE_VERIFYING_KEYS"},{"name":"SUBJECT_PEPPER"},{"name":"OWNER_EMAIL"},{"name":"SIGN_IN_LINK_KEY"},{"name":"OWNER_TOTP_SECRET"}]'
     api "[$(hook_routes),$(workers_live "$SHA_NEW"),$PAGE_RULES]"
     printf '0\n' >"$STUB_DIR/staging.plan.rc"
     plan_json "$STUB_DIR/staging.plan.json" staging "[]"

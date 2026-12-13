@@ -85,7 +85,7 @@ test("given a failing wrangler call, the deploy fails and stops", async () => {
 
 test("given a manifest problem (a derived kind in production), the deploy refuses before any wrangler write", async () => {
   const f = fakes();
-  const m = readManifest({ workers: { fermata: [{ name: "OWNER_TOTP_SECRET", kind: "derived-totp" }] } });
+  const m = readManifest({ workers: { fermata: [{ name: "TOTP_SECRET", kind: "derived-totp" }] } });
   await assert.rejects(deployWorkers({ components: ["fermata"], env: "production", sha: SHA, ...f, manifest: m, passphrase: SENTINEL_PASS }), /staging only/);
   assert.ok(f.calls.every((c) => c[1] === "secret" && c[2] === "list"));
 });
@@ -242,6 +242,17 @@ test("security (INFRA-0006): given a Worker whose row asks for the Subject peppe
   for (const [, , , file] of f.calls.filter((c) => c[2] === "bulk")) assert.equal(existsSync(file), false, "the secrets file is removed");
   assert.ok(!JSON.stringify(f.calls).includes(pepper), "the pepper is in no argument");
   assert.ok(!r.lines.join("\n").includes(pepper), "the pepper is in no line");
+});
+
+// FER-0007 PR 5 (D-330): production's Owner TOTP secret, like the pepper.
+test("security: given production and the Owner TOTP row, the bootstrap's secret reaches wrangler only in the 0600 bulk file, and never in an argument or a line", async () => {
+  const f = fakes({ tags: {} });
+  const secret = ["GEZDGNBVGY3TQOJQ", "GEZDGNBVGY3TQOJQ"].join("");
+  const m = readManifest({ workers: { fermata: [{ name: "OWNER_TOTP_SECRET", kind: "owner-totp" }] } });
+  const r = await deployWorkers({ components: ["fermata"], env: "production", sha: SHA, guard: f.guard, api: f.api, manifest: m, ownerTotpSecret: secret });
+  assert.deepEqual(f.files, [{ OWNER_TOTP_SECRET: secret }]);
+  assert.ok(!JSON.stringify(f.calls).includes(secret), "the secret is in no argument");
+  assert.ok(!r.lines.join("\n").includes(secret), "the secret is in no line");
 });
 
 // CAD-0002: a Motif is deployed before the Workers that bind it, so a fresh

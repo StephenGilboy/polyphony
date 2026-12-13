@@ -87,14 +87,14 @@ test("given a first deploy, each missing secret is generated once, and two peppe
 });
 
 test("given staging, the derived TOTP and backup codes are what the live checks derive", () => {
-  const m = manifest({ fermata: [{ name: "OWNER_TOTP_SECRET", kind: "derived-totp" }, { name: "OWNER_BACKUP_CODES", kind: "derived-backup-codes" }] });
+  const m = manifest({ fermata: [{ name: "TOTP_SECRET", kind: "derived-totp" }, { name: "OWNER_BACKUP_CODES", kind: "derived-backup-codes" }] });
   const r = planGenerated({ manifest: m, env: "staging", existing: {}, passphrase: PASS, gen });
-  assert.equal(r.put.fermata.OWNER_TOTP_SECRET, deriveStagingTotpSecret(PASS));
+  assert.equal(r.put.fermata.TOTP_SECRET, deriveStagingTotpSecret(PASS));
   assert.deepEqual(JSON.parse(r.put.fermata.OWNER_BACKUP_CODES), deriveStagingBackupCodes(PASS));
 });
 
 test("security: given production, a derived kind is refused (production's are random, from the bootstrap)", () => {
-  const m = manifest({ fermata: [{ name: "OWNER_TOTP_SECRET", kind: "derived-totp" }] });
+  const m = manifest({ fermata: [{ name: "TOTP_SECRET", kind: "derived-totp" }] });
   const r = planGenerated({ manifest: m, env: "production", existing: {}, passphrase: PASS, gen });
   assert.deepEqual(r.put, {});
   assert.match(r.problems.join("\n"), /derived-totp.*staging only/);
@@ -251,4 +251,50 @@ test("given staging's derived claims pair, a signature by its private half verif
   const sig = sign(null, msg, priv);
   assert.ok(verify(null, msg, createPublicKey({ key: { kty: pub.kty, crv: pub.crv, x: pub.x }, format: "jwk" }), sig));
   assert.ok(!verify(null, Buffer.from("other"), createPublicKey({ key: { kty: pub.kty, crv: pub.crv, x: pub.x }, format: "jwk" }), sig));
+});
+
+// FER-0007 PR 5 (D-330, D-34, D-36): the Owner's TOTP secret reaches
+// Fermata. Staging's is the derived one the live checks compute codes from;
+// production's is the bootstrap's random one, held back from every child
+// process and read by the deploy itself.
+const TOTP_ROW = [{ name: "OWNER_TOTP_SECRET", kind: "owner-totp" }];
+// A synthetic 160-bit base32 secret for these tests only, built in parts so the secrets scan never takes it for a key.
+const PRODUCTION_TOTP = ["GEZDGNBVGY3TQOJQ", "GEZDGNBVGY3TQOJQ"].join("");
+
+test("given staging, the Owner TOTP row puts the derived secret the live checks compute codes from", () => {
+  const r = planGenerated({ manifest: manifest({ fermata: TOTP_ROW }), env: "staging", existing: {}, passphrase: PASS, gen });
+  assert.deepEqual(r, { put: { fermata: { OWNER_TOTP_SECRET: deriveStagingTotpSecret(PASS) } }, problems: [] });
+});
+
+test("given production, the Owner TOTP row puts the bootstrap's secret, and a later deploy puts nothing", () => {
+  const m = manifest({ fermata: TOTP_ROW });
+  assert.deepEqual(planGenerated({ manifest: m, env: "production", existing: {}, passphrase: PASS, ownerTotpSecret: PRODUCTION_TOTP, gen }), { put: { fermata: { OWNER_TOTP_SECRET: PRODUCTION_TOTP } }, problems: [] });
+  assert.deepEqual(planGenerated({ manifest: m, env: "production", existing: { fermata: ["OWNER_TOTP_SECRET"] }, ownerTotpSecret: PRODUCTION_TOTP, gen }), { put: {}, problems: [] });
+});
+
+test("security: given production without the bootstrap's secret, or one that isn't base32 of at least 128 bits, nothing is put and the problem names the variable, never the value", () => {
+  const m = manifest({ fermata: [...TOTP_ROW, { name: "BACKUP_CODE_PEPPER", kind: "random32" }] });
+  for (const bad of [undefined, "", PRODUCTION_TOTP.slice(0, 25), `${PRODUCTION_TOTP}1`, ` ${PRODUCTION_TOTP}`, PRODUCTION_TOTP.toLowerCase()]) {
+    const r = planGenerated({ manifest: m, env: "production", existing: {}, passphrase: PASS, ownerTotpSecret: bad, gen });
+    assert.deepEqual(r.put, {}, String(bad));
+    assert.match(r.problems.join(), /fermata\.OWNER_TOTP_SECRET: owner-totp needs the deploy's POLYPHONY_OWNER_TOTP_SECRET/);
+    assert.ok(!r.problems.join().includes(PRODUCTION_TOTP.slice(0, 12)), "a problem quotes the secret");
+  }
+});
+
+test("security: given staging without its passphrase, nothing is put; production's secret is never used on staging", () => {
+  const r = planGenerated({ manifest: manifest({ fermata: TOTP_ROW }), env: "staging", existing: {}, passphrase: undefined, ownerTotpSecret: PRODUCTION_TOTP, gen });
+  assert.deepEqual(r.put, {});
+  assert.match(r.problems.join(), /fermata\.OWNER_TOTP_SECRET: owner-totp needs staging's state passphrase/);
+});
+
+test("security: given a manifest row that would make the Owner TOTP secret any other way, the manifest is refused", () => {
+  for (const kind of ["random32", "derived-totp", "subject-pepper"]) {
+    assert.throws(() => manifest({ fermata: [{ name: "OWNER_TOTP_SECRET", kind }] }), /OWNER_TOTP_SECRET.*owner-totp/, kind);
+  }
+});
+
+test("given the committed secrets manifest, Fermata gets its Owner TOTP secret by the owner-totp kind", () => {
+  const m = readManifest(JSON.parse(readFileSync(new URL("../../../deploy/secrets.json", import.meta.url), "utf8")));
+  assert.deepEqual(m.workers.fermata.filter((r) => r.name === "OWNER_TOTP_SECRET"), TOTP_ROW);
 });
