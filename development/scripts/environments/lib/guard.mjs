@@ -129,6 +129,10 @@ export const LIFETIMES_VAR = "POLYPHONY_FERMATA_LIFETIMES";
 export const SIGN_IN_LIMITS_VAR = "POLYPHONY_FERMATA_SIGN_IN_LIMITS";
 /** Cadence's per-Grant limit numbers (CAD-0004, D-327), which fill GRANT_LIMIT. */
 export const GRANT_LIMIT_VAR = "POLYPHONY_CADENCE_GRANT_LIMIT";
+/** Tonic's frame (TON-0005), which fills {{tonic-frame}}. */
+export const TONIC_FRAME_VAR = "POLYPHONY_TONIC_FRAME";
+/** Tonic's publish verifying keys, read from the root's output by the deploy (FU-421), which fill {{tonic-publish-keys}}. */
+export const TONIC_PUBLISH_KEYS_VAR = "POLYPHONY_TONIC_PUBLISH_KEYS";
 
 /** The environment's storage ids by component ({ d1: {...}, kv: {...} }), undefined when unset. Never echoes a value. */
 export function storageFactsFrom(processEnv) {
@@ -254,6 +258,8 @@ export function planWranglerCall(argv, processEnv, facts) {
   const lifetimes = processEnv?.[LIFETIMES_VAR];
   const signInLimits = processEnv?.[SIGN_IN_LIMITS_VAR];
   const grantLimit = processEnv?.[GRANT_LIMIT_VAR];
+  const tonicFrame = processEnv?.[TONIC_FRAME_VAR];
+  const tonicPublishKeys = processEnv?.[TONIC_PUBLISH_KEYS_VAR];
   const configPath = generatedConfigPath(facts.workerDir, env);
   const args = [
     ...cmd.words,
@@ -277,6 +283,8 @@ export function planWranglerCall(argv, processEnv, facts) {
     lifetimes: typeof lifetimes === "string" && lifetimes !== "" ? lifetimes : undefined,
     signInLimits: typeof signInLimits === "string" && signInLimits !== "" ? signInLimits : undefined,
     grantLimit: typeof grantLimit === "string" && grantLimit !== "" ? grantLimit : undefined,
+    tonicFrame: typeof tonicFrame === "string" && tonicFrame !== "" ? tonicFrame : undefined,
+    tonicPublishKeys: typeof tonicPublishKeys === "string" && tonicPublishKeys !== "" ? tonicPublishKeys : undefined,
     storage: storage.value,
   };
 }

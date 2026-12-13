@@ -54,7 +54,26 @@ export function changedAttributes(change) {
   return out;
 }
 
-/** { changes: [{address, action, destroys, attributes?}], drift: [{address, action}], outputs: [{name, action}] } */
+// FU-681: attributes the provider computes from use, which change on every
+// refresh without anyone touching the resource (a D1 database's size and
+// table count, a notification policy's timestamps). Drift in only these,
+// by exact name and resource type, is reported as ignored, never as drift.
+// A drift that names any other attribute, or none, still fails; planned
+// changes are never filtered.
+export const COMPUTED_DRIFT = Object.freeze({
+  cloudflare_d1_database: Object.freeze(["file_size", "num_tables"]),
+  cloudflare_notification_policy: Object.freeze(["created", "modified"]),
+});
+
+const resourceType = (rd) => rd.type ?? /(?:^|\.)([a-z0-9_]+)\.[A-Za-z0-9_-]+(?:\[[^\]]*\])?$/.exec(rd.address ?? "")?.[1];
+
+/** True when a drift names attributes and every one is computed for its type. */
+export function onlyComputedDrift(type, attributes) {
+  const computed = Object.hasOwn(COMPUTED_DRIFT, type) ? COMPUTED_DRIFT[type] : [];
+  return attributes.length > 0 && attributes.every((a) => computed.includes(a));
+}
+
+/** { changes: [{address, action, destroys, attributes?}], drift: [{address, action}], ignoredDrift: [{address, action, attributes}], outputs: [{name, action}] } */
 export function summarizePlan(plan) {
   const changes = [];
   for (const rc of plan.resource_changes ?? []) {
@@ -74,15 +93,17 @@ export function summarizePlan(plan) {
     if (action) outputs.push({ name, action });
   }
   const drift = [];
+  const ignoredDrift = [];
   for (const rd of plan.resource_drift ?? []) {
     if (rd.mode === "data") continue;
     const actions = rd.change?.actions ?? [];
     const d = { address: rd.address, action: actions.join(",") || "changed" };
     const attributes = changedAttributes(rd.change);
     if (attributes.length) d.attributes = attributes;
-    drift.push(d);
+    if (onlyComputedDrift(resourceType(rd), attributes)) ignoredDrift.push(d);
+    else drift.push(d);
   }
-  return { changes, drift, outputs };
+  return { changes, drift, ignoredDrift, outputs };
 }
 
 /** Every change and output change, as one list (outputs as `output.<name>`). */
@@ -116,6 +137,7 @@ export function refusedDestroys(summary, allow = []) {
 
 export function formatSummary(summary) {
   const lines = [];
+  for (const d of summary.ignoredDrift ?? []) lines.push(`  ignored drift: ${d.address} (provider-computed: ${d.attributes.join(", ")})`);
   for (const d of summary.drift) lines.push(`  drifted: ${d.address} (${d.action}${d.attributes ? `; changes: ${d.attributes.join(", ")}` : ""})`);
   for (const c of summary.changes) lines.push(`  ${c.action}: ${c.address}${c.attributes ? ` (changes: ${c.attributes.join(", ")})` : ""}`);
   for (const o of summary.outputs ?? []) lines.push(`  output ${o.action}: ${o.name}`);
