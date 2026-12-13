@@ -25,6 +25,7 @@ paths:
   - development/scripts/repo-settings/settings.json
   - development/scripts/tests/deploy/**
   - development/scripts/tests/environments/**
+  - development/scripts/tests/self-hosting/self-hosting.test.sh
   - .github/workflows/deploy.yml
   - .github/workflows/drift.yml
   - development/live/tonic/**
