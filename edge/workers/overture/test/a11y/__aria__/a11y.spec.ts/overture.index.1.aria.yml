@@ -43,6 +43,12 @@
         - strong: "Last used:"
         - text: each Grant records when it was last used, for you and the Owner to see.
 - contentinfo:
+  - navigation "About this site":
+    - heading "About this site" [level=2]
+    - list:
+      - listitem:
+        - link "Privacy notice":
+          - /url: /privacy
   - group "Accent colour":
     - paragraph: Accent colour
     - button "Indigo" [pressed]
