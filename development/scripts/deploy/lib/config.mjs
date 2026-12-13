@@ -17,6 +17,7 @@ import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 import { DEPLOY_CONFIG_VARS, cadenceGrantLimitProblem, fermataLifetimesProblem, fermataSignInLimitsProblem, readDeployConfig } from "../../../../edge/packages/testkit/src/environments.ts";
 import { ownerSubjectProblem } from "./subject.mjs";
+import { tonicFrameProblem } from "../../environments/lib/tonic.mjs";
 
 const RW = (p = "") => ({ key: `${p}TF_STATE_R2_ACCESS_KEY_ID`, secret: `${p}TF_STATE_R2_SECRET_ACCESS_KEY`, pass: `${p}TF_STATE_PASSPHRASE` });
 const RO = (p = "") => ({ key: `${p}TF_STATE_R2_READONLY_ACCESS_KEY_ID`, secret: `${p}TF_STATE_R2_READONLY_SECRET_ACCESS_KEY`, pass: `${p}TF_STATE_PASSPHRASE` });
@@ -97,11 +98,14 @@ export const CONDITIONAL_VARS = Object.freeze({
   POLYPHONY_FERMATA_SIGN_IN_LIMITS: ["{{fermata-sign-in-limits}}", "{{fermata-sign-in-network-limit}}"],
   // CAD-0004 (D-327): Cadence's GRANT_LIMIT binding.
   POLYPHONY_CADENCE_GRANT_LIMIT: ["{{cadence-grant-limit}}"],
+  // TON-0005: Tonic's frame, checked by Tonic's own parseFrame.
+  POLYPHONY_TONIC_FRAME: ["{{tonic-frame}}"],
 });
 const SHAPE = {
   POLYPHONY_FERMATA_LIFETIMES: fermataLifetimesProblem,
   POLYPHONY_FERMATA_SIGN_IN_LIMITS: fermataSignInLimitsProblem,
   POLYPHONY_CADENCE_GRANT_LIMIT: cadenceGrantLimitProblem,
+  POLYPHONY_TONIC_FRAME: tonicFrameProblem,
 };
 
 /** The environment a deploying job's run deploys or prepares Workers in, or null. */
