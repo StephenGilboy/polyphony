@@ -1,0 +1,10 @@
+- link "Skip to content":
+  - /url: "#main"
+- banner:
+  - paragraph: An Example Site With A Rather Long Name For Phone Widths
+- main:
+  - heading "Request expired" [level=1]
+  - paragraph: This request waited too long for a code and has expired. Nothing was granted.
+  - paragraph: Go back to your app and start again.
+- contentinfo:
+  - paragraph: A code from your authenticator app is needed because this app asked for private access.

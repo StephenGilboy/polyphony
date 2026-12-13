@@ -66,6 +66,8 @@ const rt = new Runtime(raw);
 export const CONTRACT_VERSION: string = rt.limits.contract_version;
 /** Failed Owner codes in an hour that lock every release (D-34), for a storage guard that must hold the same limit. */
 export const MAX_FAILED_CODES: number = rt.limits.max_failed_codes;
+/** How long a Pending owner grant waits for a code, in seconds (D-34): its cookie's Max-Age and the storage guard's cutoff. */
+export const PENDING_LIFETIME_SECS: number = rt.limits.pending_lifetime_secs;
 
 const encoder = new TextEncoder();
 

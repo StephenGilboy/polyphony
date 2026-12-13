@@ -50,7 +50,7 @@ async function bodyOf(init) {
 }
 
 /** A fake world. `misbehave` names one wrong behaviour (see the cases below). */
-export function fakeWorld({ misbehave = null, accessShape = "redirect", productionWorkers = false, captured = [] } = {}) {
+export function fakeWorld({ misbehave = null, accessShape = "redirect", productionWorkers = false, productionUnresolved = false, captured = [] } = {}) {
   const seen = [];
   const m = (k) => misbehave === k;
   // FER-0003 PR 6: Fermata is released to staging, so the honest world has it there.
@@ -174,6 +174,9 @@ export function fakeWorld({ misbehave = null, accessShape = "redirect", producti
     const h = Object.fromEntries(Object.entries(init.headers ?? {}).map(([k, v]) => [k.toLowerCase(), String(v)]));
     seen.push({ url: url.href, host: url.hostname, headers: h, redirect: init.redirect, method: init.method ?? "GET" });
     if (url.hostname === STAGING) return staging(url, init, h);
+    // FU-680: the production host before it has a DNS record (no Worker
+    // deployed there yet): every request fails to connect.
+    if (url.hostname === PRODUCTION && productionUnresolved) throw new TypeError(`fetch failed: getaddrinfo ENOTFOUND ${url.hostname}`);
     if (url.hostname === PRODUCTION) return production(url, init, h);
     if (url.hostname.endsWith(`.${SUBDOMAIN}.workers.dev`)) {
       const preview = /^[0-9a-f]{8}-/.test(url.hostname);

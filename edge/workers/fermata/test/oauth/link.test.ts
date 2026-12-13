@@ -8,7 +8,7 @@ import { BROWSER_COOKIE } from "../../src/domain/sign_in/links.ts";
 import { keyedHash, pagesFor } from "../../src/shell/oauth/link.ts";
 import { insertSignInLinkRequest } from "../../src/shell/storage/index.ts";
 import { CSP, TURNSTILE_CSP } from "../../src/domain/pages/headers.ts";
-import { LIFETIMES, TEST_SITEKEY } from "../fixtures/config.ts";
+import { LIFETIMES, TEST_SITEKEY, identityOf } from "../fixtures/config.ts";
 import { captured } from "../helpers.ts";
 import { freshStorePerTest } from "../storage/fixtures.ts";
 import { VISITOR_EMAIL, db, fermataFor, registered, rows } from "./harness.ts";
@@ -297,5 +297,45 @@ describe("security: a link's request in storage (migration 0004)", () => {
     await insertRequest(3);
     await db.prepare("DELETE FROM sign_in_links WHERE token_hash = ?1").bind(hash(3)).run();
     expect(await rows("sign_in_link_requests")).toEqual([]);
+  });
+});
+
+describe("FER-0007: given the Owner's Sign-in link for a request with a Private scope", () => {
+  // A synthetic base32 TOTP secret for these tests only (160 bits), never anyone's.
+  const secret = ["GEZDGNBVGY3TQOJQ", "GEZDGNBVGY3TQOJQ"].join("");
+  const ownerEmail = identityOf("staging").ownerEmail;
+  const ownerGrantCookie = (r: Response) => r.headers.getSetCookie().find((c) => c.startsWith("__Host-fermata-owner-grant=")) ?? null;
+
+  it("when the consent page loads with the TOTP secret set, then it says a code from the authenticator will be asked for, shows the Scope, and nothing is written", async () => {
+    const f = fermataFor({ over: { OWNER_TOTP_SECRET: secret } });
+    const l = await mint(f, await registered(f), { email: ownerEmail, scope: "fugue:write" });
+    const r = await open(f, l.path, l.cookie);
+    expect(r.status).toBe(200);
+    const page = await r.text();
+    expect(page).toContain("<code>fugue:write</code>");
+    expect(page).toContain("you'll be asked for a code from your authenticator app");
+    expect(await usedAt()).toEqual([null]);
+    expect(await rows("pending_owner_grants")).toEqual([]);
+    expect(await rows("audit_log")).toEqual([]);
+  });
+
+  it("when the TOTP secret is not set, then the client gets access_denied and nothing is held", async () => {
+    const f = fermataFor({ over: { OWNER_TOTP_SECRET: undefined } });
+    const l = await mint(f, await registered(f), { email: ownerEmail, scope: "fugue:write" });
+    const r = await open(f, l.path, l.cookie);
+    expect(r.status).toBe(302);
+    expect(new URL(r.headers.get("location") ?? "").searchParams.get("error")).toBe("access_denied");
+    expect(await rows("pending_owner_grants")).toEqual([]);
+  });
+
+  it("when the Owner approves, then the Owner-grant cookie is set, one pending is held, and the client gets no code", async () => {
+    const f = fermataFor({ over: { OWNER_TOTP_SECRET: secret } });
+    const l = await mint(f, await registered(f), { email: ownerEmail, scope: "fugue:write" });
+    const r = await decide(f, l.path, "approve", { cookie: l.cookie });
+    expect(r.status).toBe(200);
+    expect(r.headers.get("location")).toBeNull();
+    expect(ownerGrantCookie(r)).toMatch(/; SameSite=Strict; Path=\/$/);
+    expect(await rows("pending_owner_grants")).toHaveLength(1);
+    expect((await f.kv.list({ prefix: "grant:" })).keys).toEqual([]);
   });
 });

@@ -2,9 +2,10 @@
 // patterns. Anything else that reaches it is 404, never a redirect.
 import { LINK_PREFIX } from "../../domain/sign_in/links.ts";
 import { OAUTH_PATHS } from "../../domain/oauth/index.ts";
+import { OWNER_CODE_ACTION } from "../../domain/pages/owner_code.ts";
 import { GRANTS_PATH, GRANTS_REVOKE_PATH, GRANTS_SIGN_OUT_PATH } from "../../domain/grants_view/grants_view.ts";
 
-export type Route = "metadata" | "authorize" | "token" | "register" | "link" | "grants" | "grants_sign_out" | "grants_revoke" | "not_found";
+export type Route = "metadata" | "authorize" | "token" | "register" | "link" | "grants" | "grants_sign_out" | "grants_revoke" | "owner_grant" | "not_found";
 
 const BY_PATH: Readonly<Record<string, Route>> = Object.freeze({
   [OAUTH_PATHS.metadata]: "metadata",
@@ -15,6 +16,8 @@ const BY_PATH: Readonly<Record<string, Route>> = Object.freeze({
   [GRANTS_PATH]: "grants",
   [GRANTS_SIGN_OUT_PATH]: "grants_sign_out",
   [GRANTS_REVOKE_PATH]: "grants_revoke",
+  // The Owner code (FER-0007, D-34).
+  [OWNER_CODE_ACTION]: "owner_grant",
 });
 
 /** The route for a URL's path, exactly as sent (no case folding, no decoding). A Sign-in link is one segment under /oauth/link/ (the link page decides what the segment is). */

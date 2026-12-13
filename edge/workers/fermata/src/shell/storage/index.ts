@@ -20,3 +20,14 @@ export {
 } from "./sign-in-links.ts";
 export { type GrantsSession, type GrantsSessionRecord, consumeGrantsLinkFrom, deleteGrantsSession, insertGrantsLinkUnderLimit, insertGrantsSession, readGrantsSession } from "./grants.ts";
 export { type Guess, type GuessRequest, type Commit, commitOwnerCode, reserveOwnerGuess } from "./owner_codes.ts";
+export {
+  type EndedPending,
+  type Hold,
+  type PendingOwnerGrantRecord,
+  type Release,
+  type StoredPendingOwnerGrant,
+  endPendingOwnerGrant,
+  holdPendingOwnerGrant,
+  readPendingOwnerGrant,
+  releasePendingOwnerGrant,
+} from "./pending_owner_grants.ts";

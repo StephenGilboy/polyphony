@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import { pageHeaders } from "../../src/domain/pages/headers.ts";
 import { type PageAssets, type SignInForm, renderSignIn } from "../../src/domain/pages/pages.ts";
 import { HTML_ROUTES, pageRegistry } from "../../src/domain/pages/registry.ts";
+import { renderOwnerCode } from "../../src/domain/pages/owner_code.ts";
 import { renderGrantsSignIn } from "../../src/domain/pages/grants.ts";
 import type { GrantRow } from "../../src/domain/grants_view/grants_view.ts";
 
@@ -44,6 +45,13 @@ function respondGrants(_path: string, body: URLSearchParams): string {
   return renderGrantsSignIn({ ...shell, form: { ...grantsForm, email, error } });
 }
 
+const ownerCode = { ...shell, clientLabel: "Fixture Client", redirectHost: "client.example.test", scopes: ["fugue:write"], lifetime: 600 };
+
+/** The Owner code form (FER-0007): a wrong code shows the error summary. */
+function respondOwnerCode(_path: string, body: URLSearchParams): string {
+  return renderOwnerCode({ ...ownerCode, error: "refused", typed: body.get("code") ?? "" });
+}
+
 const T = 1_800_000_000;
 const rows: readonly GrantRow[] = [
   { grantId: "g1", client: "Fixture Client", scopes: ["echo:read"], grantedAt: T - 86_400, expiresAt: T + 86_400, lastUsedAt: T - 60, state: "active", endedAt: null },
@@ -74,6 +82,9 @@ export const fermataSite = {
       { ...longShell, rows: [], status: null, more: true },
     ],
     "/oauth/link/open-grants": [{ ...shell, action: "/oauth/link/sample" }],
+    "/oauth/owner-grant": [ownerCode, { ...longShell, clientLabel: "A Fixture Client With A Long Descriptive Name", redirectHost: "a-rather-long-subdomain.client-example-host.example.test", scopes: ["fugue:write", "tonic:write"], lifetime: 600 }],
+    "/oauth/owner-grant/waiting": [{ ...shell, lifetime: 600 }],
+    "/oauth/owner-grant/ended": [{ ...shell, reason: "denied" }, { ...longShell, reason: "expired" }],
   },
   htmlRoutes: HTML_ROUTES,
   headers: pageHeaders(true),
@@ -84,6 +95,7 @@ export const fermataSite = {
   forms: [
     { path: "/oauth/authorize", form: "form", invalid: { email: "not-an-address" }, respond },
     { path: "/oauth/grants", form: "form", invalid: { email: "not-an-address" }, respond: respondGrants },
+    { path: "/oauth/owner-grant", form: "form", invalid: { code: "12" }, respond: respondOwnerCode },
   ],
   chats: [],
 };

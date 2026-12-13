@@ -76,7 +76,7 @@ describe("decideAuthorization", () => {
   });
 
   it("holds an Owner request that would grant a Private scope (FER-0007), and completes a Public one", () => {
-    expect(decideAuthorization(ownerSubject, "fugue:write", owner)).toEqual({ kind: "Held" });
+    expect(decideAuthorization(ownerSubject, "fugue:write", owner)).toEqual({ kind: "Held", scopes: ["fugue:write"] });
     expect(decideAuthorization(ownerSubject, "fugue:read", owner)).toEqual({ kind: "Complete", scopes: ["fugue:read"] });
   });
 

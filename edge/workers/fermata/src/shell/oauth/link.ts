@@ -20,6 +20,7 @@ import type { Fermata } from "../startup.ts";
 import { startSession } from "../grants_view/session.ts";
 import { type D1Database, type ReadLink, consumeGrantsLinkFrom, consumeSignInLinkFrom, readSignInLink } from "../storage/index.ts";
 import { authorize } from "./authorize.ts";
+import { ownerTotpKeyFrom } from "../owner_grant/totp.ts";
 import { nowSeconds } from "./clock.ts";
 import { fermataLogFor, logFermata, logFermataSettings } from "./log.ts";
 import { unavailableNow } from "./respond.ts";
@@ -96,7 +97,7 @@ function sitekeyFor(env: Readonly<Record<string, unknown>>, f: Fermata): string 
 /** The authorization a link resumes: its stored query on this origin's /oauth/authorize. */
 const resumed = (origin: string, authQuery: string) => new Request(`${origin}/oauth/authorize?${authQuery}`, { method: "GET" });
 
-function hostOf(redirectUri: unknown): string {
+export function hostOf(redirectUri: unknown): string {
   try {
     return typeof redirectUri === "string" ? new URL(redirectUri).host : "";
   } catch {
@@ -169,9 +170,12 @@ export async function link(request: Request, env: Readonly<Record<string, unknow
     const consent: SignIn = {
       async run(_request, authRequest, clientLabel, preview) {
         const pv = await preview(found.email);
-        if (pv.kind !== "Granted") return { kind: "Denied" };
+        // FER-0007: a Held preview shows its Scopes and says a code follows, once the TOTP secret is configured.
+        const held = pv.kind === "Held" && (await ownerTotpKeyFrom(env)) !== null;
+        if (pv.kind !== "Granted" && !held) return { kind: "Denied" };
         const redirectHost = hostOf((authRequest as { redirectUri?: unknown }).redirectUri);
-        return { kind: "Response", response: html(renderConsent({ ...p.shell, clientLabel, redirectHost, scopes: pv.scopes, action: url.pathname }), p) };
+        const scopes = pv.kind === "Granted" || pv.kind === "Held" ? pv.scopes : [];
+        return { kind: "Response", response: html(renderConsent({ ...p.shell, clientLabel, redirectHost, scopes, action: url.pathname, ownerCode: held }), p) };
       },
     };
     return authorize(resumed(url.origin, authQuery), f, api, db, consent, env, waitUntil);
