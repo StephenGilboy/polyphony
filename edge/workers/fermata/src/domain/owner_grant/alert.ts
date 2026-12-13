@@ -93,6 +93,11 @@ export function ownerAlertMail(m: { readonly to: string; readonly from: string; 
 
 const KINDS: Record<AlertKind, string> = { held: "An Owner sign-in waited for a code", denied: "Wrong codes entered the lockout", locked: "A code was posted during the lockout" };
 
+/** Text with each C0 or C1 control character turned into a space. */
+function spaced(text: string): string {
+  return Array.from(text, (c) => (hasControl(c) ? " " : c)).join("");
+}
+
 /** A stored digest line read back, or null when it isn't one this module wrote. */
 function lineOf(v: unknown): Omit<AlertFacts, "country" | "browser"> | null {
   const l = v as Partial<Record<keyof AlertFacts, unknown>> | null;
@@ -116,7 +121,7 @@ export function ownerDigestMail(m: { readonly to: string; readonly from: string;
     return typeof c === "number" && Number.isSafeInteger(c) && c > 0 ? n + c : n;
   }, 0);
   const read = m.lines.filter((v) => (v as { kind?: unknown } | null)?.kind !== "more").map(lineOf);
-  const entries = read.flatMap((l) => (l === null ? [] : [[`${KINDS[l.kind]}, ${isoUtc(l.at)}`, `  The app calls itself "${l.client.replace(/[\u0000-\u001f\u007f-\u009f]/g, " ")}" (its own words, not checked).`, `  It returns to: ${l.host}`, `  It asked for: ${l.scopes}`].join("\n")]));
+  const entries = read.flatMap((l) => (l === null ? [] : [[`${KINDS[l.kind]}, ${isoUtc(l.at)}`, `  The app calls itself "${spaced(l.client)}" (its own words, not checked).`, `  It returns to: ${spaced(l.host)}`, `  It asked for: ${spaced(l.scopes)}`].join("\n")]));
   const unread = read.length - entries.length;
   const text = [
     `Your Owner alert digest for ${m.siteName}: what happened after the alert you were sent, in the day that followed it.`,
