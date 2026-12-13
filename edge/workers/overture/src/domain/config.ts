@@ -32,6 +32,9 @@ export interface SiteConfig {
   readonly jurisdiction: string;
   /** How to reach the Owner: an https link, never an email address (D-143). */
   readonly contactHref: string;
+  /** The content licence's name, and who licenses it (D-119, D-130). */
+  readonly licence: string;
+  readonly licenceHolder: string;
 }
 
 /** D-240's four lifetimes, in whole seconds; Fermata checks their bounds. */
@@ -42,7 +45,7 @@ export interface Lifetimes {
   readonly grant_owner: number;
 }
 
-export const CONFIG_KEYS = ["MCP_URL", "SITE_NAME", "OWNER_DISPLAY_NAME", "SITE_DESCRIPTION", "SITE_LINKS", "AGENT_EXAMPLES", "HSTS", "LIVE_COMPONENTS", "FERMATA_LIFETIMES", "OWNER_JURISDICTION", "CONTACT_HREF"] as const;
+export const CONFIG_KEYS = ["MCP_URL", "SITE_NAME", "OWNER_DISPLAY_NAME", "SITE_DESCRIPTION", "SITE_LINKS", "AGENT_EXAMPLES", "HSTS", "LIVE_COMPONENTS", "FERMATA_LIFETIMES", "OWNER_JURISDICTION", "CONTACT_HREF", "CONTENT_LICENCE", "LICENCE_HOLDER"] as const;
 export type ConfigKey = (typeof CONFIG_KEYS)[number];
 
 export type ConfigResult = { readonly ok: true; readonly config: SiteConfig } | { readonly ok: false; readonly keys: readonly ConfigKey[] };
@@ -179,6 +182,8 @@ export function parseSiteConfig(vars: Readonly<Record<string, unknown>>): Config
   const fermataLifetimes = check("FERMATA_LIFETIMES", lifetimes(vars["FERMATA_LIFETIMES"]));
   const jurisdiction = check("OWNER_JURISDICTION", noAt(text(vars["OWNER_JURISDICTION"], MAX.name)));
   const contactHref = check("CONTACT_HREF", httpsLink(vars["CONTACT_HREF"]));
+  const licence = check("CONTENT_LICENCE", noAt(text(vars["CONTENT_LICENCE"], MAX.name)));
+  const licenceHolder = check("LICENCE_HOLDER", noAt(text(vars["LICENCE_HOLDER"], MAX.name)));
   if (bad.length > 0) return { ok: false, keys: bad };
   return {
     ok: true,
@@ -195,6 +200,8 @@ export function parseSiteConfig(vars: Readonly<Record<string, unknown>>): Config
       lifetimes: fermataLifetimes,
       jurisdiction,
       contactHref,
+      licence,
+      licenceHolder,
     },
   };
 }

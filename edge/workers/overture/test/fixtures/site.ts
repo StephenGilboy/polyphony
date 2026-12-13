@@ -25,6 +25,8 @@ export function siteVars(mcpUrl: string): Record<string, string> {
     FERMATA_LIFETIMES: JSON.stringify(SAMPLE_LIFETIMES),
     OWNER_JURISDICTION: "Example Country",
     CONTACT_HREF: SAMPLE_CONTACT,
+    CONTENT_LICENCE: "Example licence",
+    LICENCE_HOLDER: "Example Owner",
   };
 }
 
@@ -55,6 +57,8 @@ export function sampleConfig(over: Partial<SiteConfig> = {}): SiteConfig {
     lifetimes: SAMPLE_LIFETIMES,
     jurisdiction: "Example Country",
     contactHref: SAMPLE_CONTACT,
+    licence: "Example licence",
+    licenceHolder: "Example Owner",
     ...over,
   };
 }

@@ -11,6 +11,7 @@ import { parseSiteConfig } from "../../src/domain/config.ts";
 import { homePage, type PageAssets } from "../../src/domain/home.ts";
 import { COMPONENTS } from "../../src/domain/legal/facts.ts";
 import { privacyPage } from "../../src/domain/legal/privacy.ts";
+import { termsPage } from "../../src/domain/legal/terms.ts";
 import { RETENTION } from "../../src/shell/retention.ts";
 import { pageHeaders } from "../../src/domain/headers.ts";
 import { ACCENTS, ACCENT_STORAGE_KEY, HTML_ROUTES, pageRegistry } from "../../src/domain/pages.ts";
@@ -57,10 +58,19 @@ export const privacySamples = [
   ),
 ];
 
+/** The sample terms: the plain sample, and one with a long site name and licence (titles must differ). */
+export const termsSamples = [
+  termsPage(config(siteVars(LOCAL_MCP_URL)), TESTKIT_ASSETS),
+  termsPage(
+    config({ ...siteVars(LOCAL_MCP_URL), SITE_NAME: "An Example Site With A Rather Long Name", CONTENT_LICENCE: "An Example Licence With A Long Name, Version 4.0" }),
+    TESTKIT_ASSETS,
+  ),
+];
+
 export const overtureSite = {
   name: "overture",
   registry: pageRegistry,
-  samples: { "/": homeSamples, "/privacy": privacySamples },
+  samples: { "/": homeSamples, "/privacy": privacySamples, "/terms": termsSamples },
   htmlRoutes: HTML_ROUTES,
   headers: pageHeaders("html", true),
   assetsDir: ASSETS_DIR,
