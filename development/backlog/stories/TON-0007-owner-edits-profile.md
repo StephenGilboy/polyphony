@@ -16,6 +16,7 @@ paths:
   - edge/packages/counterpoint/test/policy.test.ts
   - edge/workers/fermata/test/**
   - edge/workers/cadence/test/**
+  - edge/workers/cadence/vitest.config.ts
   - development/scripts/deploy/**
   - development/scripts/environments/**
   - development/scripts/tests/deploy/**
