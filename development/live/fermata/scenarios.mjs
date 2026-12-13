@@ -25,7 +25,7 @@
 import { takeSignInLinks } from "../mail-capture/client.mjs";
 
 /** Counterpoint's Public scopes (crates/counterpoint/src/policy/table.rs; the unit test pins them). */
-export const PUBLIC_SCOPES = Object.freeze(["antiphon:send", "arpeggio:read", "echo:read", "fugue:read", "fugue:respond"]);
+export const PUBLIC_SCOPES = Object.freeze(["antiphon:send", "arpeggio:read", "echo:read", "fugue:read", "fugue:respond", "tonic:read"]);
 
 const METADATA_PATH = "/.well-known/oauth-authorization-server/oauth";
 const UNSERVED = Object.freeze([

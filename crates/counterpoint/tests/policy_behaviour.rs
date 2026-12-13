@@ -31,6 +31,7 @@ mod helpers {
         "echo:read",
         "fugue:read",
         "fugue:respond",
+        "tonic:read",
     ];
     pub(crate) const PRIVATE: &[&str] = &[
         "antiphon:read_private",
@@ -95,7 +96,7 @@ mod acceptance {
      {
         for s in [
             "echo:write",
-            "tonic:read",
+            "tonic:write",
             "cadence:admin",
             "arpeggio:read_all",
             "x:y",
@@ -151,7 +152,7 @@ mod acceptance {
             "arpeggio:read",
             "arpeggio:write",
             "fugue:read",
-            "tonic:read",
+            "tonic:write",
         ]);
         assert_eq!(
             grant_scopes(&asked, &subject(VISITOR), Some(&owner())),
@@ -199,7 +200,7 @@ mod acceptance {
     fn given_the_policy_when_the_chat_model_scope_set_is_built_then_public_minus_writes() {
         assert_eq!(
             ScopeSet::chat_model(),
-            scopes(&["arpeggio:read", "echo:read", "fugue:read"])
+            scopes(&["arpeggio:read", "echo:read", "fugue:read", "tonic:read"])
         );
         for s in WRITES {
             assert!(!ScopeSet::chat_model().allows(&scope(s)), "{s}");
@@ -207,7 +208,7 @@ mod acceptance {
     }
 
     // "Given the policy, then arpeggio:read, antiphon:send, echo:read,
-    // fugue:read and fugue:respond are Public; antiphon:send and fugue:respond
+    // fugue:read, fugue:respond and tonic:read are Public; antiphon:send and fugue:respond
     // are writes; echo:read is a read; arpeggio:read_private, arpeggio:write,
     // antiphon:read_private, antiphon:write, fugue:read_private and
     // fugue:write are Private"
@@ -219,6 +220,7 @@ mod acceptance {
             ("echo:read", Reach::Public, Effect::Read),
             ("fugue:read", Reach::Public, Effect::Read),
             ("fugue:respond", Reach::Public, Effect::Write),
+            ("tonic:read", Reach::Public, Effect::Read),
             ("antiphon:read_private", Reach::Private, Effect::Read),
             ("antiphon:write", Reach::Private, Effect::Write),
             ("arpeggio:read_private", Reach::Private, Effect::Read),
@@ -453,8 +455,8 @@ mod acceptance {
             )))
         );
         assert_eq!(
-            check_held_scopes(&scopes(&["tonic:read"]), &subject(OWNER), Some(&owner())),
-            Err(CounterpointError::ScopesNotGrantable(scope("tonic:read")))
+            check_held_scopes(&scopes(&["tonic:write"]), &subject(OWNER), Some(&owner())),
+            Err(CounterpointError::ScopesNotGrantable(scope("tonic:write")))
         );
         assert_eq!(
             check_held_scopes(&ScopeSet::public(), &Subject::chat(), Some(&owner())),
