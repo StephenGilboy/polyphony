@@ -108,6 +108,8 @@ describe("security: given site config that is missing or invalid", () => {
     ["CONTACT_HREF", { CONTACT_HREF: "javascript:alert(1)" }],
     ["CONTACT_HREF", { CONTACT_HREF: ["mail", "to:someone@example.com"].join("") }],
     ["CONTACT_HREF", { CONTACT_HREF: "https://user:pw@example.com/contact" }],
+    ["CONTACT_HREF", { CONTACT_HREF: ["https://example.com/someone", "example.com"].join("@") }],
+    ["OWNER_JURISDICTION", { OWNER_JURISDICTION: ["someone", "example.com"].join("@") }],
     ["CONTENT_LICENCE", { CONTENT_LICENCE: undefined }],
     ["CONTENT_LICENCE", { CONTENT_LICENCE: "" }],
     ["CONTENT_LICENCE", { CONTENT_LICENCE: "l".repeat(81) }],

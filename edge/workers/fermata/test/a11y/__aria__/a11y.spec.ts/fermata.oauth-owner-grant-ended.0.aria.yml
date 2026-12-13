@@ -1,0 +1,10 @@
+- link "Skip to content":
+  - /url: "#main"
+- banner:
+  - paragraph: Example Site
+- main:
+  - heading "Request denied" [level=1]
+  - paragraph: Too many codes were wrong, so this request was denied and nothing was granted.
+  - paragraph: Go back to your app and start again.
+- contentinfo:
+  - paragraph: A code from your authenticator app is needed because this app asked for private access.

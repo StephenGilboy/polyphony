@@ -20,6 +20,8 @@
       - listitem: when each Grant was last used
       - listitem: "Audit log entries: when a Grant was made, refreshed or ended"
       - listitem: Sign-in link records
+      - listitem: "Grants page sessions: a keyed hash of the session's id, your SubjectId, when it started and whether the Owner's second step made it"
+      - listitem: "cookies, each holding only a random value: one ties a sign-in link to the browser that asked for it, one keeps you signed in to the Grants page, and one holds the Owner's pending confirmation"
     - paragraph:
       - strong: "Why:"
       - text: To send you a sign-in link, to know which connections are yours, to let you and the Owner see them, and to keep the service safe from abuse.
@@ -44,7 +46,8 @@
         - strong: "1 day after the Grant ends:"
         - text: "a Pending owner grant waiting for the Owner to confirm it: the client's id and name, its redirect host, the Scopes asked for, the authorization request's query, a hash of the asking browser's cookie and the Owner's SubjectId."
       - listitem: "Cloudflare Turnstile checks the sign-in form: it sees your network address and signals from your browser to tell people from bots."
-      - listitem: Counters used to slow down too many requests, keyed by a hash of your network address or your Grant, are kept only for a short window.
+      - listitem: Counters used to slow down too many sign-in requests, keyed by a hash of your network, are kept only for a short window; the limit per email address counts your Sign-in link records.
+      - listitem: A Grants page session and its cookie last as long as a sign-in link works; signing out deletes the session.
     - paragraph:
       - strong: "Lifetimes:"
       - text: a sign-in link works for 15 minutes. A Visitor's Grant lasts 30 days and the Owner's 7 days; an access token lasts at most 1 hour.
@@ -65,7 +68,7 @@
       - listitem:
         - strong: "90 days after your last Grant ends:"
         - text: when each Grant was last used.
-      - listitem: Counters used to slow down too many requests, keyed by a hash of your network address or your Grant, are kept only for a short window.
+      - listitem: Counters used to slow down too many calls, keyed by your Grant, are kept only for a short window.
       - listitem: What your agent asks is passed to the Motif that answers it and is not kept.
     - paragraph:
       - strong: "Who processes it:"
@@ -95,7 +98,7 @@
       - text: Cloudflare, which hosts and stores everything this site runs on.
   - region "Request logs":
     - heading "Request logs" [level=2]
-    - paragraph: Each part of this site writes a line for each request, without your network address or what you asked. Cloudflare keeps these lines for up to 7 days.
+    - paragraph: "Each part of this site writes a line for each request: what kind of request it was and how it ended, and for a call from your agent, your SubjectId, the Grant's id and the name of the Tool called. A line never holds your network address, your email address or what you asked. Cloudflare keeps these lines for up to 7 days."
   - region "Deleting your data":
     - heading "Deleting your data" [level=2]
     - paragraph: Records are deleted on the schedule above.

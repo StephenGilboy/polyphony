@@ -80,6 +80,8 @@ const generated = deployConfigFor(basename(workerDir), plan.env, parsed.value, p
   lifetimes: plan.lifetimes,
   signInLimits: plan.signInLimits,
   grantLimit: plan.grantLimit,
+  tonicFrame: plan.tonicFrame,
+  tonicPublishKeys: plan.tonicPublishKeys,
   storage: plan.storage,
 });
 if (!generated.ok) refuse(generated.reason);

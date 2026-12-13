@@ -2,7 +2,7 @@
 // holds, so changing one changes the page. It lists only the components
 // deployed here (LIVE_COMPONENTS), each with what it collects, why, how long
 // it is kept (Counterpoint's retention table and Fermata's lifetimes) and who
-// processes it. Wording only Stephen can commit to (Q1 to Q4) stays neutral
+// processes it. Wording only the Owner can commit to (Q1 to Q4) stays neutral
 // until he answers. No limit number appears (D-06).
 import type { Lifetimes, SiteConfig } from "../config.ts";
 import { siteFooter, type Block, type Inline, type PageAssets, type PageView, type Section } from "../home.ts";
@@ -105,7 +105,13 @@ export function privacySections(model: PrivacyPage): Section[] {
       level: 2,
       heading: "Request logs",
       place: "main",
-      blocks: [para(t(`Each part of this site writes a line for each request, without your network address or what you asked. Cloudflare keeps these lines for up to ${REQUEST_LOG_DAYS} days.`))],
+      blocks: [
+        para(
+          t(
+            `Each part of this site writes a line for each request: what kind of request it was and how it ended, and for a call from your agent, your SubjectId, the Grant's id and the name of the Tool called. A line never holds your network address, your email address or what you asked. Cloudflare keeps these lines for up to ${REQUEST_LOG_DAYS} days.`,
+          ),
+        ),
+      ],
     },
     {
       id: "deleting",

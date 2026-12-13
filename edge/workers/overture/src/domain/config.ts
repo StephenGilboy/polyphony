@@ -148,6 +148,11 @@ function lifetimes(v: unknown): Lifetimes | null {
   return values as unknown as Lifetimes;
 }
 
+/** The privacy page shows no email address (D-143), so a value shaped like one is refused. */
+function noAt(t: string | null): string | null {
+  return t === null || t.includes("@") ? null : t;
+}
+
 function httpsLink(v: unknown): string | null {
   const t = text(v, MAX.href);
   if (t === null) return null;
@@ -157,7 +162,7 @@ function httpsLink(v: unknown): string | null {
   } catch {
     return null;
   }
-  return u.protocol === "https:" && u.username === "" && u.password === "" ? u.href : null;
+  return u.protocol === "https:" && u.username === "" && u.password === "" && !t.includes("@") ? u.href : null;
 }
 
 export function parseSiteConfig(vars: Readonly<Record<string, unknown>>): ConfigResult {
@@ -175,7 +180,7 @@ export function parseSiteConfig(vars: Readonly<Record<string, unknown>>): Config
   const hstsOn = check("HSTS", hsts(vars["HSTS"]));
   const liveComponents = check("LIVE_COMPONENTS", live(vars["LIVE_COMPONENTS"]));
   const fermataLifetimes = check("FERMATA_LIFETIMES", lifetimes(vars["FERMATA_LIFETIMES"]));
-  const jurisdiction = check("OWNER_JURISDICTION", text(vars["OWNER_JURISDICTION"], MAX.name));
+  const jurisdiction = check("OWNER_JURISDICTION", noAt(text(vars["OWNER_JURISDICTION"], MAX.name)));
   const contactHref = check("CONTACT_HREF", httpsLink(vars["CONTACT_HREF"]));
   const licence = check("CONTENT_LICENCE", text(vars["CONTENT_LICENCE"], MAX.name));
   const licenceHolder = check("LICENCE_HOLDER", text(vars["LICENCE_HOLDER"], MAX.name));

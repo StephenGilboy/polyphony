@@ -8,7 +8,7 @@ import { CSP, TURNSTILE_CSP, pageHeaders } from "../../src/domain/pages/headers.
 import { oauthPath } from "../../src/domain/pages/escape.ts";
 import { HTML_ROUTES, pageRegistry } from "../../src/domain/pages/registry.ts";
 import { renderGrants, renderGrantsCheckInbox, renderGrantsSignIn, renderOpenGrants } from "../../src/domain/pages/grants.ts";
-import { renderOwnerCode, renderOwnerWaiting } from "../../src/domain/pages/owner_code.ts";
+import { renderOwnerCode, renderOwnerEnded, renderOwnerWaiting } from "../../src/domain/pages/owner_code.ts";
 import { TURNSTILE_SCRIPT, assetsFrom, lifetimeInWords, renderCheckInbox, renderConsent, renderExpired, renderOtherBrowser, renderSignIn, renderStartAgain, renderUsed } from "../../src/domain/pages/pages.ts";
 
 const shell = { siteName: "Example Site", assets: assetsFrom(ASSET_MANIFEST) };
@@ -38,6 +38,9 @@ const ALL = [
   renderOwnerCode({ ...shell, clientLabel: "Fixture Client", redirectHost: "client.example.test", scopes: ["fugue:write"], lifetime: 600, error: "refused", typed: "12" }),
   renderOwnerCode({ ...shell, clientLabel: "Fixture Client", redirectHost: "client.example.test", scopes: ["fugue:write"], lifetime: 600, error: "locked" }),
   renderOwnerWaiting({ ...shell, lifetime: 600 }),
+  renderOwnerEnded({ ...shell, reason: "denied" }),
+  renderOwnerEnded({ ...shell, reason: "expired" }),
+  renderOwnerEnded({ ...shell, reason: "gone" }),
 ];
 
 describe("given a client starts an authorization, when the sign-in page renders", () => {
@@ -126,7 +129,7 @@ describe("given Fermata's pages, when they render", () => {
 
   it("then the registry names every page, each at its own path, and the HTML routes are the registry's", () => {
     expect(pageRegistry.map((p) => p.path)).toEqual(HTML_ROUTES);
-    expect(new Set(HTML_ROUTES).size).toBe(13);
+    expect(new Set(HTML_ROUTES).size).toBe(14);
   });
 });
 
@@ -240,5 +243,15 @@ describe("given the Owner approved a Private scope, when the code page renders (
 
   it("then a waiting request says how long until another can start", () => {
     expect(renderOwnerWaiting({ ...shell, lifetime: 600 })).toContain("wait 10 minutes, then start again");
+  });
+});
+
+describe("given a Pending owner grant has ended, when the page renders (FER-0007)", () => {
+  it("then it says why in words, offers no form, and says how to start again", () => {
+    const denied = renderOwnerEnded({ ...shell, reason: "denied" });
+    expect(denied).toContain("denied");
+    expect(denied).not.toContain("<form");
+    expect(renderOwnerEnded({ ...shell, reason: "expired" })).toContain("expired");
+    for (const reason of ["denied", "expired", "gone"] as const) expect(renderOwnerEnded({ ...shell, reason })).toContain("start again");
   });
 });

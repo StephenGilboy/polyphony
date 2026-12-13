@@ -5,7 +5,7 @@
 import { existsSync, readdirSync } from "node:fs";
 import { checkMarkup } from "@polyphony/a11y-testkit/markup";
 import { describe, expect, it } from "vitest";
-import { NEVER_PRODUCTION } from "../../../../packages/testkit/src/environments.ts";
+import { COMPONENT_RE, NEVER_PRODUCTION } from "../../../../packages/testkit/src/environments.ts";
 import type { SiteConfig } from "../../src/domain/config.ts";
 import { CHAT } from "../../src/domain/home.ts";
 import { COMPONENTS, FACTS, NEVER_LISTED, REQUEST_LOG_DAYS, type Component } from "../../src/domain/legal/facts.ts";
@@ -32,10 +32,10 @@ const EVERY: Component[] = [...COMPONENTS];
 
 describe("given the facts each component holds", () => {
   it("then every Worker under edge/workers/ has facts, or is one the deploy never sends to production", () => {
-    // A Worker is a directory with a wrangler.jsonc; other tests make scratch directories beside them while they run.
+    // A Worker is a directory with a component's name and a wrangler.jsonc; other tests make scratch directories (.motif-template-check-*) beside them while they run.
     const root = new URL("../../../", import.meta.url);
     const workers = readdirSync(root, { withFileTypes: true })
-      .filter((d) => d.isDirectory() && existsSync(new URL(`${d.name}/wrangler.jsonc`, root)))
+      .filter((d) => d.isDirectory() && COMPONENT_RE.test(d.name) && existsSync(new URL(`${d.name}/wrangler.jsonc`, root)))
       .map((d) => d.name)
       .sort();
     expect([...COMPONENTS, ...NEVER_LISTED].sort()).toEqual(workers);
@@ -81,6 +81,26 @@ describe("given a visitor opens /privacy", () => {
     expect(fermata).toContain("366 days after it is written: Audit log entries");
     expect(fermata).toContain("1 day after the Grant ends: a Pending owner grant");
     for (const r of RETENTION) expect(fermata).toContain(`${duration(r.keep_hours * 3600)}`);
+  });
+
+  it("then the page renders the table it is given, so a changed period changes the page", () => {
+    const changed = RETENTION.map((r) => (r.record === "audit_log" ? { ...r, keep_hours: 48 } : r));
+    const before = sectionOf(renderPrivacyHtml(privacyPage(sampleConfig({ live: ["fermata"] }), FAKE_ASSETS, RETENTION)), FACTS.fermata.name);
+    const after = sectionOf(renderPrivacyHtml(privacyPage(sampleConfig({ live: ["fermata"] }), FAKE_ASSETS, changed)), FACTS.fermata.name);
+    expect(before).toContain("366 days after it is written: Audit log entries");
+    expect(after).toContain("2 days after it is written: Audit log entries");
+    expect(after).not.toContain("366 days");
+  });
+
+  it("then Fermata's facts name its Grants page sessions and every cookie it sets", () => {
+    const fermata = sectionOf(html({ live: ["fermata"] }), FACTS.fermata.name);
+    expect(fermata).toContain("Grants page sessions");
+    expect(fermata).toMatch(/cookies.*sign-in link.*Grants page.*pending confirmation/);
+  });
+
+  it("then the request logs say what a line holds: the SubjectId, the Grant's id and the Tool's name", () => {
+    const logs = sectionOf(html(), "Request logs");
+    for (const w of ["SubjectId", "Grant's id", "Tool"]) expect(logs).toContain(w);
   });
 
   it("then Fermata's lifetimes on the page are the configured ones, so changing the config changes the page", () => {

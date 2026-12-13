@@ -86,6 +86,10 @@ given_a_root_variable_or_deploy_variable_the_guide_lacks_when_the_check_runs_the
     cp "$ROOT/development/scripts/deploy/lib/config.mjs" "$root/development/scripts/deploy/lib/"
     # config.mjs imports the Owner check (INFRA-0006).
     cp "$ROOT/development/scripts/deploy/lib/subject.mjs" "$root/development/scripts/deploy/lib/"
+    # and Tonic's frame check (TON-0005), which reads Tonic's own pure domain.
+    mkdir -p "$root/development/scripts/environments/lib" "$root/edge/packages/tonic/src"
+    cp "$ROOT/development/scripts/environments/lib/tonic.mjs" "$root/development/scripts/environments/lib/"
+    cp -R "$ROOT/edge/packages/tonic/src/domain" "$root/edge/packages/tonic/src/"
     cp "$ROOT"/infra/roots/staging/main.tf "$root/infra/roots/fixture/main.tf"
     printf '\nvariable "fixture_new_thing" {\n  type = string\n}\n' >>"$root/infra/roots/fixture/main.tf"
     grep -v 'POLYPHONY_SITE_NAME' "$GUIDE" >"$copy"

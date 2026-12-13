@@ -39,7 +39,6 @@ export interface ComponentFacts {
 
 const CLOUDFLARE = "Cloudflare, which hosts and stores everything this site runs on.";
 const NOTHING = "Nothing about you is stored.";
-const COUNTERS = "Counters used to slow down too many requests, keyed by a hash of your network address or your Grant, are kept only for a short window.";
 
 export const FACTS: Readonly<Record<Component, ComponentFacts>> = {
   fermata: {
@@ -50,12 +49,15 @@ export const FACTS: Readonly<Record<Component, ComponentFacts>> = {
       "when each Grant was last used",
       "Audit log entries: when a Grant was made, refreshed or ended",
       "Sign-in link records",
+      "Grants page sessions: a keyed hash of the session's id, your SubjectId, when it started and whether the Owner's second step made it",
+      "cookies, each holding only a random value: one ties a sign-in link to the browser that asked for it, one keeps you signed in to the Grants page, and one holds the Owner's pending confirmation",
     ],
     why: "To send you a sign-in link, to know which connections are yours, to let you and the Owner see them, and to keep the service safe from abuse.",
     retention: ["sign_in_link", "email", "subject_id", "last_used", "audit_log", "pending_owner_grant"],
     kept: [
       "Cloudflare Turnstile checks the sign-in form: it sees your network address and signals from your browser to tell people from bots.",
-      COUNTERS,
+      "Counters used to slow down too many sign-in requests, keyed by a hash of your network, are kept only for a short window; the limit per email address counts your Sign-in link records.",
+      "A Grants page session and its cookie last as long as a sign-in link works; signing out deletes the session.",
     ],
     processors: `${CLOUDFLARE} Sign-in emails are sent through Cloudflare's email service.`,
   },
@@ -64,7 +66,7 @@ export const FACTS: Readonly<Record<Component, ComponentFacts>> = {
     collects: ["which Grant made each call, counted to keep within limits", "when each Grant was last used, which it passes to Fermata"],
     why: "To check every call against its Grant and to keep the service available to everyone.",
     retention: ["last_used"],
-    kept: [COUNTERS, "What your agent asks is passed to the Motif that answers it and is not kept."],
+    kept: ["Counters used to slow down too many calls, keyed by your Grant, are kept only for a short window.", "What your agent asks is passed to the Motif that answers it and is not kept."],
     processors: CLOUDFLARE,
   },
   overture: {

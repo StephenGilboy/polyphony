@@ -2,6 +2,7 @@
 // exact routes. The sign-in seam and the Grants page are parameters so
 // tests can sign in synthetic addresses; src/index.ts gives the production ones.
 import { grantsPage } from "../grants_view/page.ts";
+import { ownerGrant } from "../owner_grant/release.ts";
 import { startup } from "../startup.ts";
 import type { D1Database } from "../storage/index.ts";
 import { authorize } from "./authorize.ts";
@@ -31,6 +32,7 @@ export function fermataApp(signIn: SignIn, grants: ReturnType<typeof grantsPage>
         if (route === "grants_revoke") return grants.revoke(request, c);
         return route === "grants" ? grants.page(request, c) : grants.signOut(request, c);
       }
+      if (route === "owner_grant") return ownerGrant(request, env, s.fermata, server.getOAuthApi(env), env["DB"] as D1Database);
       if (route === "link") return link(request, env, s.fermata, server.getOAuthApi(env), env["DB"] as D1Database, (p) => ctx.waitUntil(p));
       return server.fetch(request, env, ctx);
     },
