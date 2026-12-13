@@ -270,6 +270,7 @@ mod security {
             ("fugue:read_private", Reach::Private, Effect::Read),
             ("fugue:respond", Reach::Public, Effect::Write),
             ("fugue:write", Reach::Private, Effect::Write),
+            ("tonic:read", Reach::Public, Effect::Read),
         ];
         let mut table: Vec<(&str, Reach, Effect)> = SCOPE_POLICY.to_vec();
         table.sort_by_key(|(s, _, _)| *s);
@@ -493,7 +494,7 @@ mod security {
         };
         for extra in private_scopes()
             .into_iter()
-            .chain(["tonic:read", "echo:write"])
+            .chain(["tonic:write", "echo:write"])
         {
             assert_eq!(
                 chat(&["antiphon:send", "fugue:read", extra]).map(|_| ()),
@@ -537,7 +538,7 @@ mod security {
         };
         for extra in private_scopes()
             .into_iter()
-            .chain(["tonic:read", "echo:write"])
+            .chain(["tonic:write", "echo:write"])
         {
             let audience = extra.split(':').next().unwrap();
             let public = ScopeSet::public();

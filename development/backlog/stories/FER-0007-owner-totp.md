@@ -16,6 +16,7 @@ paths:
   - edge/workers/fermata/migrations/*_owner_grants.sql
   - crates/counterpoint/src/lib.rs
   - crates/counterpoint-wasm/src/**
+  - crates/counterpoint-wasm/tests/entry_points.rs
   - edge/packages/counterpoint/**
   - crates/counterpoint/schema/**
   - crates/counterpoint/tests/schema_export.rs

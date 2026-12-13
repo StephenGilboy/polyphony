@@ -19,12 +19,17 @@ export function testToken(name: string): string {
  * A TokenAuthority over `grants` (bearer token name -> Scopes): `Bearer
  * <testToken(name)>` gets that grant (Subject TEST_SUBJECT and Grant
  * `grant-<name>` unless given); anything else is 401. Every call is
- * recorded.
+ * recorded, and so is every reported use (`uses`, by Grant id).
  */
 export function testAuthority(grants: Readonly<Record<string, TestGrant>>) {
   const calls: { authorization: string | null }[] = [];
+  const uses: string[] = [];
   return {
     calls,
+    uses,
+    async recordUse(grant: string): Promise<void> {
+      uses.push(grant);
+    },
     async authenticate(request: Request): Promise<Authenticated> {
       calls.push({ authorization: request.headers.get("authorization") });
       const header = request.headers.get("authorization") ?? "";

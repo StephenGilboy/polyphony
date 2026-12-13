@@ -113,7 +113,7 @@ test("every scenario has OPS-0003's record shape: fermata.*, boundary B1, stagin
     assert.deepEqual(s.needs, ["access"]);
     assert.equal(typeof s.run, "function");
   }
-  for (const id of ["fermata.metadata", "fermata.unserved-paths", "fermata.authorize-refused", "fermata.sign-in-form", "fermata.token-refused"]) assert.ok(ids.has(id), id);
+  for (const id of ["fermata.metadata", "fermata.unserved-paths", "fermata.authorize-refused", "fermata.sign-in-form", "fermata.grants-page", "fermata.token-refused"]) assert.ok(ids.has(id), id);
 });
 
 test("against an honest Fermata, every scenario passes", async () => {
@@ -135,6 +135,9 @@ for (const [bad, id] of [
   ["code-issued", "fermata.sign-in-form"],
   ["no-form", "fermata.sign-in-form"],
   ["no-turnstile-csp", "fermata.sign-in-form"],
+  ["grants-no-form", "fermata.grants-page"],
+  ["grants-list", "fermata.grants-page"],
+  ["grants-revoke-get", "fermata.grants-page"],
   ["replay-no-mail", "fermata.sign-in-replay"],
   ["replay-reusable", "fermata.sign-in-replay"],
   ["replay-code-refused", "fermata.sign-in-replay"],
@@ -148,7 +151,7 @@ for (const [bad, id] of [
 }
 
 test("security: detail never carries a body or header value, whatever the answers", async () => {
-  for (const bad of [null, "issuer", "http-url", "plain", "private-scope", "oidc-path", "case-token", "authorize-location", "code-issued", "no-form", "no-turnstile-csp", "replay-reusable", "replay-code-refused", "token-accepted"]) {
+  for (const bad of [null, "issuer", "http-url", "plain", "private-scope", "oidc-path", "case-token", "authorize-location", "code-issued", "no-form", "no-turnstile-csp", "grants-no-form", "grants-list", "grants-revoke-get", "replay-reusable", "replay-code-refused", "token-accepted"]) {
     for (const s of scenarios) {
       const r = await s.run(ctx(bad));
       assert.ok(!r.detail.includes(SECRET_MARK), `${s.id} against ${bad}`);

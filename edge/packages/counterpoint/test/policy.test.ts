@@ -25,7 +25,7 @@ import { errorOf, manifestJson, signer, testKeys, value } from "./helpers";
 // Synthetic SubjectIds, never anyone's.
 const OWNER = "OwnerMarkerOwnerMarkerOwnerMarkerOwnerMarkA";
 const VISITOR = "VisitorMarkerVisitorMarkerVisitorMarkerVisA";
-const PUBLIC = ["antiphon:send", "arpeggio:read", "echo:read", "fugue:read", "fugue:respond"];
+const PUBLIC = ["antiphon:send", "arpeggio:read", "echo:read", "fugue:read", "fugue:respond", "tonic:read"];
 const FUGUE = manifestJson("fugue", [
   ["fugue.ask", "fugue:read"],
   ["fugue.edit", "fugue:write"],
@@ -89,7 +89,7 @@ describe("security: identity confusion", () => {
   it("refuses a chat call context holding a Private scope or an unlisted Scope", () => {
     const bound = new BoundMotifs();
     value(bound.acceptManifest("MOTIF_FUGUE", FUGUE));
-    for (const extra of ["fugue:write", "tonic:read"]) {
+    for (const extra of ["fugue:write", "tonic:write"]) {
       const ctx = { issuer: TEST_ISSUER, grant: "grant-1", token_scopes: `fugue:read ${extra}`.split(" ").sort().join(" "), request: "req-1" };
       expect(errorOf(bound.chatClaimsForCall(ctx, "fugue.ask", TEST_NOW))).toEqual({ type: "ScopesNotGrantable", detail: extra });
     }
@@ -163,13 +163,13 @@ describe("security: oversized and malformed input", () => {
 describe("the access policy", () => {
   it("gives the Public scope set and the chat model's set, both from WASM", () => {
     expect(value(publicScopes())).toEqual(PUBLIC);
-    expect(value(chatModelScopes())).toEqual(["arpeggio:read", "echo:read", "fugue:read"]);
+    expect(value(chatModelScopes())).toEqual(["arpeggio:read", "echo:read", "fugue:read", "tonic:read"]);
     expectTypeOf(publicScopes()).toEqualTypeOf<import("@polyphony/counterpoint").Result<ScopeSet>>();
   });
 
   it("grants the Owner every Private scope and a Visitor the Public ones", () => {
     expect(value(grantableScopes(VISITOR, OWNER))).toEqual(PUBLIC);
-    expect(value(grantableScopes(OWNER, OWNER))).toHaveLength(11);
+    expect(value(grantableScopes(OWNER, OWNER))).toHaveLength(12);
     expect(value(isOwner(OWNER, OWNER))).toBe(true);
   });
 

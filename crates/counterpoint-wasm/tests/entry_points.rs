@@ -8,15 +8,16 @@
 #[cfg(test)]
 mod entry_points {
     use counterpoint::{
-        CONTRACT_VERSION, KeyId, MAX_ACCESS_ASSERTION_BYTES, MAX_ACCESS_KEYS_BYTES,
-        MAX_EMAIL_BYTES, MAX_MANIFEST_BYTES, MAX_SCOPE_REQUEST_BYTES, MAX_SIGNED_CLAIMS_BYTES,
-        MAX_UI_RESOURCE_BYTES, ScopeClaims, SigningKey, sign,
+        CONTRACT_VERSION, KeyId, LAST_USED_INTERVAL_SECS, MAX_ACCESS_ASSERTION_BYTES,
+        MAX_ACCESS_KEYS_BYTES, MAX_EMAIL_BYTES, MAX_FAILED_CODES, MAX_MANIFEST_BYTES,
+        MAX_SCOPE_REQUEST_BYTES, MAX_SIGNED_CLAIMS_BYTES, MAX_UI_RESOURCE_BYTES, ScopeClaims,
+        SigningKey, sign,
     };
     use counterpoint_wasm::{
         Bound, Keys, Manifest, assemble, chat_model_scopes, check_held_scopes, check_ui_resource,
-        grant_scopes, grantable_scopes, is_owner, last_used_due, limits, motif_for_binding,
-        normalise_email, public_scopes, resolve_view, signing_input, split, split_scope_request,
-        subject_id_from_digest, view_digest, visible_tools,
+        grant_scopes, grantable_scopes, is_owner, last_used_due, last_used_interval_secs, limits,
+        motif_for_binding, normalise_email, public_scopes, resolve_view, signing_input, split,
+        split_scope_request, subject_id_from_digest, view_digest, visible_tools,
     };
     use proptest::prelude::*;
     use serde_json::{Value, json};
@@ -415,6 +416,11 @@ mod entry_points {
     // ---------------------------------------------------------- acceptance
 
     #[test]
+    fn given_the_last_used_interval_then_it_is_counterpoints_own() {
+        assert_eq!(last_used_interval_secs(), LAST_USED_INTERVAL_SECS as f64);
+    }
+
+    #[test]
     fn given_the_limits_and_contract_version_then_they_are_counterpoints_own() {
         assert_eq!(
             parse(&limits()),
@@ -427,6 +433,7 @@ mod entry_points {
                 "max_access_assertion_bytes": MAX_ACCESS_ASSERTION_BYTES,
                 "max_access_keys_bytes": MAX_ACCESS_KEYS_BYTES,
                 "contract_version": CONTRACT_VERSION.to_string(),
+                "max_failed_codes": MAX_FAILED_CODES,
             })
         );
     }
@@ -640,7 +647,7 @@ mod entry_points {
         let ctx = |scopes: &str| {
             json!({"issuer": ISSUER, "grant": "grant-1", "token_scopes": scopes, "request": "req-1"}).to_string()
         };
-        for extra in ["fugue:write", "fugue:read_private", "tonic:read"] {
+        for extra in ["fugue:write", "fugue:read_private", "tonic:write"] {
             assert_eq!(
                 err(&bound.chat_claims_for_call(
                     &ctx(&format!("fugue:read {extra}")),
@@ -704,12 +711,13 @@ mod entry_points {
                 "arpeggio:read",
                 "echo:read",
                 "fugue:read",
-                "fugue:respond"
+                "fugue:respond",
+                "tonic:read"
             ])
         );
         assert_eq!(
             ok(&chat_model_scopes()),
-            json!(["arpeggio:read", "echo:read", "fugue:read"])
+            json!(["arpeggio:read", "echo:read", "fugue:read", "tonic:read"])
         );
         assert_eq!(
             ok(&grantable_scopes(VISITOR, owner())),
@@ -722,11 +730,11 @@ mod entry_points {
                 .as_array()
                 .unwrap()
                 .len(),
-            11
+            12
         );
         assert_eq!(
             ok(&grant_scopes(
-                "arpeggio:read arpeggio:write tonic:read",
+                "arpeggio:read arpeggio:write tonic:write",
                 VISITOR,
                 owner()
             )),

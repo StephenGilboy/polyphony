@@ -15,6 +15,7 @@ export const PROBLEMS = [
   "grant_record_failed",
   "grants_list_failed",
   "grants_read_failed",
+  "grants_revoke_library_failed",
   "grants_session_failed",
   "grants_session_read_failed",
   "grants_sign_out_failed",

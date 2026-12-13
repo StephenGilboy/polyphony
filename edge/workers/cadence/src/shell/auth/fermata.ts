@@ -14,7 +14,7 @@ import type { Authenticated, TokenAuthority } from "../authority.ts";
 import { within } from "../motifs.ts";
 
 /** Fermata's TokenAuthority entrypoint as Cadence uses it. */
-export type FermataBinding = { validateToken(token: string): Promise<unknown> };
+export type FermataBinding = { validateToken(token: string): Promise<unknown>; recordLastUsed?: unknown };
 
 export function isFermataBinding(v: unknown): v is FermataBinding {
   return typeof v === "object" && v !== null && typeof (v as { validateToken?: unknown }).validateToken === "function";
@@ -38,6 +38,12 @@ export function fermataAuthority(fermata: FermataBinding, ownerSubjectId: string
       const held = checkHeldScopes(answer.scopes, answer.subjectId, ownerSubjectId);
       if (!held.ok) return { ok: false, status: 401, reason: "held_scope" };
       return { ok: true, subject: answer.subjectId, grant: answer.grantId, scopes: answer.scopes };
+    },
+    // Last used (D-09): any answer means Fermata handled it (false: no row changed); only a throw, a timeout or a missing method rejects.
+    async recordUse(grant: string): Promise<void> {
+      const record = fermata.recordLastUsed;
+      if (typeof record !== "function") throw new Error("recordLastUsed missing");
+      await within(Promise.resolve().then(() => record.call(fermata, grant)), timeoutMs, "last_used");
     },
   });
 }

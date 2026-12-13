@@ -3,7 +3,7 @@
 // deploy builds src/index.ts, and Oxlint refuses the testkit in src/.
 // Bearer tokens are testkit tokens (`testToken("owner")` and so on).
 import { testAuthority } from "@polyphony/testkit/authority";
-import { createCadence } from "../../src/shell/mcp.ts";
+import { type WaitUntil, createCadence } from "../../src/shell/mcp.ts";
 
 export const DEV_GRANTS = {
   owner: { scopes: "echo:read" },
@@ -13,7 +13,7 @@ export const DEV_GRANTS = {
 const cadence = createCadence({ authority: testAuthority(DEV_GRANTS) });
 
 export default {
-  fetch(request: Request, env: Record<string, unknown>): Promise<Response> {
-    return cadence.fetch(request, env);
+  fetch(request: Request, env: Record<string, unknown>, ctx: WaitUntil): Promise<Response> {
+    return cadence.fetch(request, env, ctx);
   },
 };

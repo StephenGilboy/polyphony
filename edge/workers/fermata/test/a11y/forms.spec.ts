@@ -20,6 +20,7 @@ interface Got {
   readonly method: string;
   readonly path: string;
   readonly headers: IncomingHttpHeaders;
+  body: string;
 }
 
 /** A loopback server answering each path's HTML with Fermata's page headers; anything else is an empty 404. */
@@ -27,7 +28,13 @@ async function serve(pages: (path: string) => string | undefined): Promise<{ rea
   const got: Got[] = [];
   const server = createServer((req, res) => {
     const path = req.url ?? "";
-    got.push({ method: req.method ?? "", path, headers: req.headers });
+    const g: Got = { method: req.method ?? "", path, headers: req.headers, body: "" };
+    req.setEncoding("utf8");
+    req.on("data", (chunk: string) => {
+      g.body += chunk;
+    });
+    // Recorded once the body is in, so a poll on the count sees whole bodies.
+    req.on("end", () => got.push(g));
     const html = pages(path);
     res.writeHead(html === undefined ? 404 : 200, pageHeaders(false));
     res.end(html ?? "");
@@ -67,6 +74,27 @@ for (const form of [
     }
   });
 }
+
+// FER-0005 PR 3b: revoke needs its confirmation ticked, then POSTs with this origin and exactly the Grant and the confirmation.
+test("given the Grants page, when a person ticks a Grant's confirmation and presses Revoke, then the POST names this origin and carries only that Grant", async ({ page }) => {
+  const site = await serve((path) => (path === GRANTS ? renderGrants(list) : undefined));
+  try {
+    await page.goto(`${site.origin}${GRANTS}`);
+    const form = page.getByRole("form", { name: "Revoke Fixture Client" });
+    await form.getByRole("button", { name: "Revoke" }).click();
+    // The required confirmation stops an unticked submit in the browser itself.
+    expect(site.got.filter((g) => g.method === "POST")).toHaveLength(0);
+    await form.getByRole("checkbox").check();
+    await form.getByRole("button", { name: "Revoke" }).click();
+    await expect.poll(() => site.got.filter((g) => g.method === "POST").length).toBe(1);
+    const post = site.got.find((g) => g.method === "POST");
+    expect(post?.path).toBe("/oauth/grants/revoke");
+    expect(post?.headers.origin).toBe(site.origin);
+    expect(post?.body).toBe("grant=g1&confirm=yes");
+  } finally {
+    site.server.close();
+  }
+});
 
 test("security: given a page whose URL holds a Sign-in link's token, when the browser asks for anything from it, then no Referer carries the token or the query", async ({ page }) => {
   const other = await serve(() => "<!DOCTYPE html><title>Elsewhere</title>");

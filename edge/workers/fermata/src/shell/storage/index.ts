@@ -19,3 +19,4 @@ export {
   readSignInLink,
 } from "./sign-in-links.ts";
 export { type GrantsSession, type GrantsSessionRecord, consumeGrantsLinkFrom, deleteGrantsSession, insertGrantsLinkUnderLimit, insertGrantsSession, readGrantsSession } from "./grants.ts";
+export { type Guess, type GuessRequest, type Commit, commitOwnerCode, reserveOwnerGuess } from "./owner_codes.ts";
