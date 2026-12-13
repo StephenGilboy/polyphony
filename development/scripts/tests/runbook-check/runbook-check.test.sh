@@ -321,8 +321,9 @@ security_given_a_runbook_names_a_tool_the_repo_doesnt_have_or_pin_when_the_gate_
 security_given_staging_is_found_open_when_the_owner_reads_its_runbook_then_it_counts_on_access_alone_while_fu_152_is_open() {
     local page="$ROOT/$INC/staging-reachable-without-access.md" row
     given "FU-152 (each staging Worker checks the Access JWT itself)"
-    row="$(grep -E '^\| FU-152 \|' "$ROOT/development/backlog/followups.md")" || fail "no FU-152 row in followups.md"
-    if [[ "$row" != *"| open |" ]]; then
+    # FU-152's status, from its own file (PLAT-0011).
+    row="$(cat "$ROOT"/development/backlog/followups/FU-0152-*.md 2>/dev/null | grep -E '^status: ')" || fail "no FU-152 file under development/backlog/followups/"
+    if [[ "$row" != 'status: "open"' ]]; then
         then_ "it is closed, so the Workers check the JWT; nothing to hold the page to"
         return 0
     fi

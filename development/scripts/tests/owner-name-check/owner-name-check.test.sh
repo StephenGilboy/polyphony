@@ -210,6 +210,28 @@ given_an_allowlisted_file_when_its_follow_up_is_open_then_it_passes_and_when_clo
     grep -q '^crates/x/tests/t.rs:1: ' <<<"$out" || { show "$out"; fail "the file was not a finding"; }
 }
 
+given_an_allowlist_entry_under_an_open_follow_up_file_when_it_closes_then_the_check_fails() {
+    local dir out rc
+    given "an allowlisted file under FU-903, a follow-up in its own file (PLAT-0011)"
+    dir="$(fixture_repo fu-file)"
+    mkdir -p "$dir/crates/x/tests" "$dir/development/backlog/followups"
+    printf -- '---\nid: FU-903\npicked_up_by: "b"\nstatus: "open"\n---\n\na\n' >"$dir/development/backlog/followups/FU-0903-a.md"
+    printf 'const A: &str = "Ask about Ada'"'"'s work.";\n' >"$dir/crates/x/tests/t.rs"
+    printf 'crates/x/tests/t.rs  2026-12-13  FU-903\n' >>"$dir/development/scripts/owner-name-allowlist.txt"
+    commit "$dir"
+    when "the check runs"
+    run check "$dir" POLYPHONY_UPSTREAM_OWNER_NAMES="$TERMS"
+    then_ "it passes, counting one allowlisted file"
+    ((rc == 0)) || { show "$out"; fail "exit $rc, want 0"; }
+    when "the follow-up's status closes"
+    sed -i 's/^status: "open"$/status: "closed: PR #3"/' "$dir/development/backlog/followups/FU-0903-a.md"
+    commit "$dir"
+    run check "$dir" POLYPHONY_UPSTREAM_OWNER_NAMES="$TERMS"
+    then_ "it fails, naming the allowlist entry"
+    ((rc == 1)) || { show "$out"; fail "exit $rc, want 1"; }
+    grep -q 'FU-903 is not open' <<<"$out" || { show "$out"; fail "no allowlist finding"; }
+}
+
 given_a_stale_allowlist_entry_when_the_check_runs_then_it_fails_so_the_list_only_shrinks() {
     local dir out rc
     given "an allowlist entry for a file that no longer names the Owner"
