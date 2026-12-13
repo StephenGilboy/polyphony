@@ -103,7 +103,7 @@ fi
 # proxy refuses git data writes. A lane adds the label, posts a claim with
 # its run id, then reads the timeline: the first claim by the lane's login
 # made in or after the label's second, the previous holder's excepted, owns
-# the lock (FU-666: GitHub may list a claim before a label of the same
+# the lock (FU-669: GitHub may list a claim before a label of the same
 # second), so a lane that lost a race leaves the winner's label alone. The issue is the oldest one the lane's login
 # opened, open or closed: an issue or claim by anyone else counts for nothing.
 list_lock_issues() {
@@ -137,7 +137,7 @@ take_lock() {
         die "cannot claim the lock: $(cat "$work/err")"
     lock_read || die "cannot read the lock: $(cat "$work/err")"
     if [[ "$lock_run" == - ]]; then
-        # Our own claim isn't in the timeline yet (FU-666): read once more before deciding.
+        # Our own claim isn't in the timeline yet (FU-669): read once more before deciding.
         sleep "${MERGE_LANE_REREAD_SECONDS:-2}"
         lock_read || die "cannot read the lock: $(cat "$work/err")"
     fi
@@ -152,7 +152,7 @@ if ((!dry)); then
         taken=0
         if ((break_stale)) && [[ "$lock_st" == stale ]]; then
             gh api -X DELETE "repos/$repo/issues/$lock_issue/labels/$LOCK_LABEL" >/dev/null 2>&1 || true
-            # Into the next second (FU-666): a claim in the release's second could be read as the old cycle's.
+            # Into the next second (FU-669): a claim in the release's second could be read as the old cycle's.
             sleep "${MERGE_LANE_REREAD_SECONDS:-1}"
             echo "merge lane: took over a stale lock" >&2
             take_lock && taken=1

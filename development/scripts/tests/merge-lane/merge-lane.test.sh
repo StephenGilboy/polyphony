@@ -399,7 +399,7 @@ scenario_racing_lanes_the_other_claim_lands_first_and_we_back_off() {
 }
 
 scenario_our_claim_listed_before_our_label_in_the_same_second_still_takes_the_lock() {
-    # FU-666: GitHub lists events of one second in either order.
+    # FU-669: GitHub lists events of one second in either order.
     GH_RACE=tie new_world
     add_pr 3 2026-12-10T11:00:00Z main false merge-ready src/three.txt
     lane
@@ -410,7 +410,7 @@ scenario_our_claim_listed_before_our_label_in_the_same_second_still_takes_the_lo
 }
 
 scenario_our_claim_missing_from_the_first_read_is_read_again_before_giving_up() {
-    # FU-666: the timeline can lag the claim just posted.
+    # FU-669: the timeline can lag the claim just posted.
     GH_RACE=lag new_world
     add_pr 3 2026-12-10T11:00:00Z main false merge-ready src/three.txt
     lane
@@ -553,7 +553,7 @@ assert m.lock_state([L("labeled", t0, 1), C(a, t0, 2), C(b, t0, 3)], now, me) ==
 assert m.lock_state([L("labeled", t0, 1), C(a, t0, 2), L("unlabeled", t0, 3)], now, me) == ("free", "")
 # a claim from before the last release owns nothing
 assert m.lock_state([L("labeled", t0, 1), C(a, t0, 2), L("unlabeled", t0, 3), L("labeled", t0, 4), C(b, t0, 5)], now, me) == ("held", b)
-# FU-666: GitHub dates events to the second and lists a comment before a label event of the
+# FU-669: GitHub dates events to the second and lists a comment before a label event of the
 # same second, so a claim made in the label second may come before the label. The owner is
 # the earliest claim made in or after the label second (list order within a second), never
 # the previous holder; a claim posted later never displaces an earlier one.

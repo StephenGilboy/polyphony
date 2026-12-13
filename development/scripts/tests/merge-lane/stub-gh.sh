@@ -17,7 +17,7 @@
 # claim just before our add; $GH_RACE=claim puts its claim (its add changed
 # nothing) just before ours; $GH_RACE=foreign puts a claim from another
 # account just before ours. $GH_RACE=tie lists our claim before our label,
-# in the label's second, as GitHub may for events of one second (FU-666);
+# in the label's second, as GitHub may for events of one second (FU-669);
 # $GH_RACE=lag leaves our claim out of the first timeline read after it.
 # $GH_REOPEN_FAILS refuses reopening the issue.
 # `gh other-lane-takes-the-lock` stands for a stale-lock breaker taking the
