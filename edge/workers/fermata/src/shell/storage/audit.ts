@@ -99,11 +99,11 @@ export function grantsHistory(db: D1Database, subjectId: string): Promise<Stored
   });
 }
 
-/** How many owner_grant_denied entries the Owner has after since (FER-0007 PR 4a): whether a lockout was already mailed this hour. */
+/** How many lockout entries (owner_grant_denied, or owner_view_denied on the Grants page) the Owner has after since (FER-0007 PR 4a, FER-0005 PR 4a): whether a lockout was already mailed this hour. */
 export function ownerDenialsSince(db: D1Database, subjectId: string, since: number): Promise<Stored<number>> {
   if (!Number.isSafeInteger(since) || since < 0) return Promise.resolve(failed("invalid"));
   return once(async () => {
-    const row = await db.prepare("SELECT count(*) AS n FROM audit_log WHERE subject_id = ?1 AND event = 'owner_grant_denied' AND at > ?2").bind(subjectId, since).first<{ n: number }>();
+    const row = await db.prepare("SELECT count(*) AS n FROM audit_log WHERE subject_id = ?1 AND event IN ('owner_grant_denied', 'owner_view_denied') AND at > ?2").bind(subjectId, since).first<{ n: number }>();
     return typeof row?.n === "number" ? stored(row.n) : failed("storage_failed");
   });
 }

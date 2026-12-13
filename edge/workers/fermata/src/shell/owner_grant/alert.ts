@@ -26,7 +26,8 @@ export interface OwnerAlert {
   /** The Owner's SubjectId: only to count this hour's lockouts, never in a mail. */
   readonly owner: string;
   readonly now: number;
-  readonly pending: { readonly clientName: string; readonly redirectHost: string; readonly scopes: string };
+  /** The Pending owner grant the code was for, or null for the Grants page's Owner step (FER-0005 PR 4a, D-326). */
+  readonly pending: { readonly clientName: string; readonly redirectHost: string; readonly scopes: string } | null;
 }
 
 function mailerOf(env: Readonly<Record<string, unknown>>): Mailer | null {
@@ -81,11 +82,12 @@ async function run(a: OwnerAlert): Promise<void> {
   const facts: AlertFacts = {
     kind: a.kind,
     at: a.now,
-    client: a.pending.clientName,
-    host: a.pending.redirectHost,
-    scopes: a.pending.scopes,
+    client: a.pending?.clientName ?? "",
+    host: a.pending?.redirectHost ?? "",
+    scopes: a.pending?.scopes ?? "",
     country: countryOf((a.request as { cf?: unknown }).cf),
     browser: browserFamily(a.request.headers.get("user-agent")),
+    ...(a.pending === null ? { place: "grants" as const } : {}),
   };
   if (a.kind === "locked") return addLine(a.db, a.f.log, facts, since);
   const opened = await openOwnerAlertWindow(a.db, a.now, since);
