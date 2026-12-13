@@ -112,3 +112,5 @@ D-195 to D-199 are reserved for CTR-0005; D-199 is unused.
 ### 2026-12-12 Grants page (FER-0005)
 
 ### 2026-12-12 Owner TOTP (FER-0007)
+
+### 2026-12-13 Decision and follow-up numbers (PLAT-0011)
