@@ -1,5 +1,4 @@
-// FER-0007 PR 4c (acceptance 13; D-34 as amended by D-331, Stephen's card
-// 2026-12-12): the Owner's Sign-in link cap, per asking browser. While an
+// FER-0007 PR 4c (acceptance 13; D-34 as amended by D-331): the Owner's Sign-in link cap, per asking browser. While an
 // unused, unexpired link for the Owner's address exists that the same
 // browser asked for, a new one is not made or mailed, and the answer is the
 // same as a sent link. Another browser still gets its link within D-268's
@@ -8,6 +7,7 @@
 // fake siteverify and limiter, and the recording send_email binding.
 import { TEST_REDIRECT_URI, pkce } from "@polyphony/testkit/fermata/client";
 import { describe, expect, it } from "vitest";
+import { ownerLinkCap } from "../../src/domain/owner_grant/code.ts";
 import { grantsPage } from "../../src/shell/grants_view/page.ts";
 import { type EmailSignInDeps, emailSignIn } from "../../src/shell/oauth/sign_in/email.ts";
 import { LIFETIMES, TEST_TURNSTILE_TOKEN, identityOf } from "../fixtures/config.ts";
@@ -71,6 +71,15 @@ describe("given the Owner's browser already holds an unused, unexpired link (acc
     expect(s.f.mail.sent).toHaveLength(1);
   });
 
+  it("then, when the first link came from the Grants form, asking again from that browser on either form makes and mails nothing", async () => {
+    const s = await setup();
+    const first = await ask(s, { form: "grants" });
+    await ask(s, { cookie: first.cookie, form: "grants" });
+    await ask(s, { cookie: first.cookie });
+    expect(s.f.mail.sent).toHaveLength(1);
+    expect(await rows("sign_in_links")).toHaveLength(1);
+  });
+
   it("then another browser still gets its own link within the per-address count (D-268)", async () => {
     const s = await setup();
     await ask(s);
@@ -114,5 +123,13 @@ describe("security: given many requests for the Owner's address from one browser
     await Promise.all(Array.from({ length: 8 }, () => ask(s, { cookie: first.cookie })));
     expect(s.f.mail.sent.filter((m) => m.to === OWNER_EMAIL)).toHaveLength(1);
     expect((await rows("sign_in_links")).filter((r) => r["email"] === OWNER_EMAIL)).toHaveLength(1);
+  });
+});
+
+describe("security: given Counterpoint can't say whether a Subject is the Owner", () => {
+  it("then the cap applies: a refusal fails toward fewer links, never more", () => {
+    const owner = identityOf("staging").ownerSubjectId;
+    expect(ownerLinkCap("not-a-subject-id", owner, LIFETIMES.sign_in_link)).toEqual({ linkLifetime: LIFETIMES.sign_in_link });
+    expect(ownerLinkCap(owner, owner, LIFETIMES.sign_in_link)).toEqual({ linkLifetime: LIFETIMES.sign_in_link });
   });
 });
