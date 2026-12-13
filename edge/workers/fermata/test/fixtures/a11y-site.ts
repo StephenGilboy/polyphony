@@ -84,6 +84,7 @@ export const fermataSite = {
     "/oauth/link/open-grants": [{ ...shell, action: "/oauth/link/sample" }],
     "/oauth/owner-grant": [ownerCode, { ...longShell, clientLabel: "A Fixture Client With A Long Descriptive Name", redirectHost: "a-rather-long-subdomain.client-example-host.example.test", scopes: ["fugue:write", "tonic:write"], lifetime: 600 }],
     "/oauth/owner-grant/waiting": [{ ...shell, lifetime: 600 }],
+    "/oauth/owner-grant/ended": [{ ...shell, reason: "denied" }, { ...longShell, reason: "expired" }],
   },
   htmlRoutes: HTML_ROUTES,
   headers: pageHeaders(true),

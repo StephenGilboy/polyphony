@@ -74,7 +74,7 @@ acceptance:
   - "Given the Owner has a released Owner Grant, when a new Owner Grant is released with a valid code, then the existing Grant is not revoked or replaced"
   - "Given the Owner signs in asking for Public scopes only, when the consent page loads, then no code is asked for"
   - "Given any Visitor other than the Owner asks for a Private scope, when the consent page loads, then the Private scope is not offered and no Pending owner grant is created"
-  - "Given any request, when Fermata logs or responds, then the TOTP secret and submitted codes never appear"
+  - "Given any request, when Fermata logs, stores or responds, then the TOTP secret never appears, and a submitted code appears only back in the Owner's own code field after a refusal (D-123), never in a log, storage, the Audit log or a redirect"
   - "the code form is a native labelled field with autocomplete one-time-code that accepts paste and password managers; a wrong code shows an error summary that takes focus and names the field, and the page passes the a11y testkit (D-123, 3.3.8)"
 security:
   - "Given an attacker with the Owner's inbox but not the authenticator, when they spread wrong codes across successive Pending owner grants, then the failed-code count is kept per Owner per hour, all releases lock after 5 failures, and the Owner is alerted"
