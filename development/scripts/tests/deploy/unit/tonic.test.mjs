@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { tonicFrameProblem } from "../../../../../edge/packages/testkit/src/environments.ts";
+import { tonicFrameProblem } from "../../../environments/lib/tonic.mjs";
 import { parseTonicFrame } from "../../../../../edge/workers/motif-tonic/src/domain/config.ts";
 import { CONDITIONAL_VARS, checkJob, requiredNames } from "../../../deploy/lib/config.mjs";
 import { accessFactsFromOutputs } from "../../../deploy/lib/access-facts.mjs";
@@ -66,6 +66,10 @@ test("given staging's outputs, the access facts keep tonic_publish_keys, checked
   const r = accessFactsFromOutputs(outputs(keys));
   assert.ok(r.ok, r.reason);
   assert.equal(r.value.tonicPublishKeys, keys);
+  // The root's default before the bootstrap writes keys: kept, so the deploy
+  // runs, and the guard refuses to fill Tonic from it.
+  const empty = accessFactsFromOutputs(outputs('{"keys":[]}'));
+  assert.ok(empty.ok, empty.reason);
   const priv = JSON.stringify({ keys: [{ ...JSON.parse(keys).keys[0], d: "c2VjcmV0LXByaXZhdGUta2V5LW1hdGVyaWFsLXRlc3Q" }] });
   for (const bad of [priv, "{}", "not json", 7]) {
     const b = accessFactsFromOutputs(outputs(bad));

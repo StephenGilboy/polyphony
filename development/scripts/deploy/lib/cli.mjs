@@ -33,7 +33,7 @@ import { cfApi } from "./cf-api.mjs";
 import { boundNameProblems, deployWorkers, readConfigs, repoComponentsFor } from "./workers.mjs";
 import { deriveStagingTotpSecret, readManifest } from "./generated.mjs";
 import { childEnv } from "./config.mjs";
-import { ACCESS_VARS, GRANT_LIMIT_VAR, LIFETIMES_VAR, SIGN_IN_LIMITS_VAR, STORAGE_IDS_VAR, accessFactsFrom, storageFactsFrom } from "../../environments/lib/guard.mjs";
+import { ACCESS_VARS, GRANT_LIMIT_VAR, LIFETIMES_VAR, SIGN_IN_LIMITS_VAR, STORAGE_IDS_VAR, TONIC_FRAME_VAR, TONIC_PUBLISH_KEYS_VAR, accessFactsFrom, storageFactsFrom } from "../../environments/lib/guard.mjs";
 import { deployConfigFor } from "../../environments/lib/rules.mjs";
 import { readDeployConfig, workerName } from "../../../../edge/packages/testkit/src/environments.ts";
 import { runFermataD1Check } from "../checks/fermata-d1.mjs";
@@ -62,6 +62,8 @@ function guardEnv() {
   // Staging's Access facts and storage ids come only from staging's state (accessFacts, storageFacts), never the job's environment.
   for (const k of Object.values(ACCESS_VARS)) delete env[k];
   delete env[STORAGE_IDS_VAR];
+  // Tonic's publish keys likewise come only from the root's output (FU-421).
+  delete env[TONIC_PUBLISH_KEYS_VAR];
   return env;
 }
 
@@ -96,7 +98,12 @@ function accessFacts(file) {
   mask(r.value.aud);
   mask(r.value.ciClientId);
   mask(r.value.mailCaptureAddress);
-  return { [ACCESS_VARS.teamDomain]: r.value.teamDomain, [ACCESS_VARS.aud]: r.value.aud, [ACCESS_VARS.ciClientId]: r.value.ciClientId, [ACCESS_VARS.mailCaptureAddress]: r.value.mailCaptureAddress };
+  // Tonic's publish verifying keys (TON-0005, FU-421): public, so not
+  // masked; access-facts.mjs checked them. The empty set the root holds
+  // before the bootstrap writes keys passes nothing, so the guard refuses
+  // to fill Tonic's {{tonic-publish-keys}} from it.
+  const keys = typeof doc?.tonicPublishKeys === "string" && doc.tonicPublishKeys !== '{"keys":[]}' ? { [TONIC_PUBLISH_KEYS_VAR]: doc.tonicPublishKeys } : {};
+  return { [ACCESS_VARS.teamDomain]: r.value.teamDomain, [ACCESS_VARS.aud]: r.value.aud, [ACCESS_VARS.ciClientId]: r.value.ciClientId, [ACCESS_VARS.mailCaptureAddress]: r.value.mailCaptureAddress, ...keys };
 }
 
 function runWith(extra, argv) {
@@ -198,6 +205,8 @@ const commands = {
         lifetimes: process.env[LIFETIMES_VAR],
         signInLimits: process.env[SIGN_IN_LIMITS_VAR],
         grantLimit: process.env[GRANT_LIMIT_VAR],
+        tonicFrame: process.env[TONIC_FRAME_VAR],
+        tonicPublishKeys: genv[TONIC_PUBLISH_KEYS_VAR],
         storage: storage.ok ? storage.value : undefined,
       });
       if (!g.ok) throw new Error(`${c}: ${g.reason}`);
