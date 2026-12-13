@@ -100,7 +100,7 @@ describe("given no usable OWNER_TOTP_SECRET", () => {
   for (const [what, over] of [
     ["absent", {}],
     ["malformed", { OWNER_TOTP_SECRET: "not base32!" }],
-    ["under 128 bits", { OWNER_TOTP_SECRET: "GEZDGNBVGY3TQOJQ" }],
+    ["under 128 bits", { OWNER_TOTP_SECRET: FIXTURE_SECRET.slice(0, 16) }],
   ] as const) {
     it(`when it is ${what} and the Owner asks for a Private scope, then the client gets access_denied and nothing is held`, async () => {
       const { f, r } = await asOwner(over);
