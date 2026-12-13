@@ -88,3 +88,37 @@ export function ownerAlertMail(m: { readonly to: string; readonly from: string; 
   ].join("\n");
   return Object.freeze({ to: m.to, from: m.from, subject: SUBJECTS[kind](m.siteName), text });
 }
+
+const KINDS: Record<AlertKind, string> = { held: "An Owner sign-in waited for a code", denied: "Wrong codes entered the lockout", locked: "A code was posted during the lockout" };
+
+/** A stored digest line read back, or null when it isn't one this module wrote. */
+function lineOf(v: unknown): Omit<AlertFacts, "country" | "browser"> | null {
+  const l = v as Partial<Record<keyof AlertFacts, unknown>> | null;
+  if (l === null || typeof l !== "object") return null;
+  const kind = l.kind;
+  if (kind !== "held" && kind !== "denied" && kind !== "locked") return null;
+  if (typeof l.at !== "number" || !Number.isSafeInteger(l.at) || l.at < 0) return null;
+  if (typeof l.client !== "string" || typeof l.host !== "string" || typeof l.scopes !== "string") return null;
+  return { kind, at: l.at, client: l.client, host: l.host, scopes: l.scopes };
+}
+
+/**
+ * The digest of an ended window (D-331): one entry per line, in order. Null
+ * when there is nothing to send, the recipient isn't an address or a part
+ * could inject a header; a line that can't be read is counted, not shown.
+ */
+export function ownerDigestMail(m: { readonly to: string; readonly from: string; readonly siteName: string; readonly lines: readonly unknown[] }): SignInMail | null {
+  if (m.lines.length === 0 || !address(m.to) || !address(m.from) || hasControl(m.siteName)) return null;
+  const read = m.lines.map(lineOf);
+  const entries = read.flatMap((l) => (l === null ? [] : [[`${KINDS[l.kind]}, ${isoUtc(l.at)}`, `  The app calls itself "${l.client.replace(/[\u0000-\u001f\u007f-\u009f]/g, " ")}" (its own words, not checked).`, `  It returns to: ${l.host}`, `  It asked for: ${l.scopes}`].join("\n")]));
+  const unread = read.length - entries.length;
+  const text = [
+    `Your Owner alert digest for ${m.siteName}: what happened after the alert you were sent, in the day that followed it.`,
+    "",
+    ...entries.flatMap((e) => [e, ""]),
+    ...(unread > 0 ? [`${unread} more could not be read.`, ""] : []),
+    "If none of this was you, someone can read your email. Nothing was granted without a code from your authenticator.",
+    "",
+  ].join("\n");
+  return Object.freeze({ to: m.to, from: m.from, subject: `Your Owner alert digest for ${m.siteName}`, text });
+}

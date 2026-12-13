@@ -7,13 +7,13 @@
 // it. Only OWNER_EMAIL is ever a recipient; a failure logs its E_* code.
 import { type AlertFacts, type AlertKind, browserFamily, countryOf, digestLine, ownerAlertMail } from "../../domain/owner_grant/alert.ts";
 import { alertWindowStart } from "../../domain/owner_grant/code.ts";
-import { readMailConfig } from "../../domain/sign_in/mail.ts";
+import { type SignInMail, readMailConfig } from "../../domain/sign_in/mail.ts";
 import { type FermataLog, logFermata, logFermataCode } from "../oauth/log.ts";
 import type { WaitUntil } from "../oauth/sign_in/index.ts";
 import type { Fermata } from "../startup.ts";
 import { type D1Database, addOwnerAlertLine, openOwnerAlertWindow } from "../storage/index.ts";
 
-type Mailer = { send(message: { to: string; from: string; subject: string; text: string }): Promise<unknown> };
+type Mailer = { send(message: SignInMail): Promise<unknown> };
 
 export interface OwnerAlert {
   readonly env: Readonly<Record<string, unknown>>;
@@ -40,25 +40,27 @@ async function addLine(db: D1Database, log: FermataLog, facts: AlertFacts, since
   else logFermata(log, "owner_alert_digested");
 }
 
-/** Sends the alert to OWNER_EMAIL; false when it couldn't be built or sent. */
-async function sendNow(a: OwnerAlert, facts: AlertFacts): Promise<boolean> {
-  const mail = readMailConfig(a.env, a.f.environment);
-  const mailer = mailerOf(a.env);
-  const to = a.env["OWNER_EMAIL"];
-  const message = mail.ok && typeof to === "string" ? ownerAlertMail({ to, from: mail.value.sender, siteName: a.siteName, facts }) : null;
+/** Sends a message built for OWNER_EMAIL from the configured sender; false when it couldn't be built or sent. */
+export async function mailOwner(env: Readonly<Record<string, unknown>>, f: Pick<Fermata, "environment" | "log">, build: (to: string, from: string) => SignInMail | null): Promise<boolean> {
+  const mail = readMailConfig(env, f.environment);
+  const mailer = mailerOf(env);
+  const to = env["OWNER_EMAIL"];
+  const message = mail.ok && typeof to === "string" ? build(to, mail.value.sender) : null;
   if (message === null || mailer === null) {
-    logFermata(a.f.log, "owner_alert_refused");
+    logFermata(f.log, "owner_alert_refused");
     return false;
   }
   try {
     await mailer.send(message);
-    logFermata(a.f.log, "owner_alert_sent");
+    logFermata(f.log, "owner_alert_sent");
     return true;
   } catch (e) {
-    logFermataCode(a.f.log, "owner_alert_mail_failed", (e as { code?: unknown } | null)?.code);
+    logFermataCode(f.log, "owner_alert_mail_failed", (e as { code?: unknown } | null)?.code);
     return false;
   }
 }
+
+const sendNow = (a: OwnerAlert, facts: AlertFacts): Promise<boolean> => mailOwner(a.env, a.f, (to, from) => ownerAlertMail({ to, from, siteName: a.siteName, facts }));
 
 async function run(a: OwnerAlert): Promise<void> {
   const since = alertWindowStart(a.now);

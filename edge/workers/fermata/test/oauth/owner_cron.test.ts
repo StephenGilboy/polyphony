@@ -39,7 +39,7 @@ async function held(f: F, clientId: string): Promise<string> {
 async function cron(f: F): Promise<void> {
   const ctx = createExecutionContext();
   const controller = { scheduledTime: Date.now(), cron: "17 * * * *", noRetry: () => undefined };
-  await f.app.scheduled(controller as unknown as ScheduledController, f.env, ctx);
+  await f.app.scheduled(controller, f.env, ctx);
   await waitOnExecutionContext(ctx);
 }
 

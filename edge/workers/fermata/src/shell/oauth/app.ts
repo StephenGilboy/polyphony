@@ -2,11 +2,13 @@
 // exact routes. The sign-in seam and the Grants page are parameters so
 // tests can sign in synthetic addresses; src/index.ts gives the production ones.
 import { grantsPage } from "../grants_view/page.ts";
+import { ownerCron } from "../owner_grant/cron.ts";
 import { ownerGrant } from "../owner_grant/release.ts";
 import { startup } from "../startup.ts";
 import type { D1Database } from "../storage/index.ts";
 import { authorize } from "./authorize.ts";
 import { link } from "./link.ts";
+import { nowSeconds } from "./clock.ts";
 import { jsonError } from "./respond.ts";
 import { routeOf } from "./routes.ts";
 import { type Env, serverFor } from "./server.ts";
@@ -35,6 +37,13 @@ export function fermataApp(signIn: SignIn, grants: ReturnType<typeof grantsPage>
       if (route === "owner_grant") return ownerGrant(request, env, s.fermata, server.getOAuthApi(env), env["DB"] as D1Database, (p) => ctx.waitUntil(p));
       if (route === "link") return link(request, env, s.fermata, server.getOAuthApi(env), env["DB"] as D1Database, (p) => ctx.waitUntil(p));
       return server.fetch(request, env, ctx);
+    },
+
+    /** The hourly cron (FER-0007 PR 4b, D-331): Owner alert digests and stale Pending owner grants. */
+    async scheduled(_controller: { readonly scheduledTime: number; readonly cron: string }, env: Env, ctx: ExecutionContext): Promise<void> {
+      const s = await startup(env);
+      if (!s.ok) return;
+      ctx.waitUntil(ownerCron(env, s.fermata, env["DB"] as D1Database, nowSeconds()));
     },
   };
 }

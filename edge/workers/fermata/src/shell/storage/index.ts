@@ -25,10 +25,12 @@ export {
   type Hold,
   type PendingOwnerGrantRecord,
   type Release,
+  type StalePending,
   type StoredPendingOwnerGrant,
   endPendingOwnerGrant,
+  endStalePendingOwnerGrants,
   holdPendingOwnerGrant,
   readPendingOwnerGrant,
   releasePendingOwnerGrant,
 } from "./pending_owner_grants.ts";
-export { addOwnerAlertLine, openOwnerAlertWindow } from "./owner_alerts.ts";
+export { type DueDigest, addOwnerAlertLine, claimDueOwnerDigests, openOwnerAlertWindow, unclaimOwnerDigest } from "./owner_alerts.ts";

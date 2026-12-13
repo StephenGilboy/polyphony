@@ -29,3 +29,37 @@ export function addOwnerAlertLine(db: D1Database, line: string, since: number): 
     return stored(r.meta?.changes === 1);
   });
 }
+
+/** A window whose digest this run claimed. */
+export interface DueDigest {
+  readonly windowStart: number;
+  readonly lines: readonly unknown[];
+}
+
+/**
+ * Claims every window that opened at or before since and isn't sent, in one
+ * statement, so of two runs at once only one gets each window.
+ */
+export function claimDueOwnerDigests(db: D1Database, since: number): Promise<Stored<readonly DueDigest[]>> {
+  if (!isTime(since)) return Promise.resolve(failed("invalid"));
+  return once(async () => {
+    const r = await db.prepare("UPDATE owner_alerts SET sent = 1 WHERE window_start <= ?1 AND sent = 0 RETURNING window_start, digest").bind(since).all<{ window_start?: unknown; digest?: unknown }>();
+    const due: DueDigest[] = [];
+    for (const row of r.results) {
+      if (typeof row.window_start !== "number" || typeof row.digest !== "string") return failed("storage_failed");
+      const lines: unknown = JSON.parse(row.digest);
+      if (!Array.isArray(lines)) return failed("storage_failed");
+      due.push(Object.freeze({ windowStart: row.window_start, lines: Object.freeze(lines) }));
+    }
+    return stored(Object.freeze(due));
+  });
+}
+
+/** Gives a claimed window back, so the next run sends it again. */
+export function unclaimOwnerDigest(db: D1Database, windowStart: number): Promise<Stored<boolean>> {
+  if (!isTime(windowStart)) return Promise.resolve(failed("invalid"));
+  return once(async () => {
+    const r = await db.prepare("UPDATE owner_alerts SET sent = 0 WHERE window_start = ?1 AND sent = 1").bind(windowStart).run();
+    return stored(r.meta?.changes === 1);
+  });
+}
