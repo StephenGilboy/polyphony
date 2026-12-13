@@ -1,0 +1,92 @@
+// TON-0005 PR 2: Tonic's deploy config. POLYPHONY_TONIC_FRAME is required
+// exactly when a run fills {{tonic-frame}} and is checked by Tonic's own
+// frame rules; the publish keys come from the root's tonic_publish_keys
+// output, which the deploy now passes to tofu (FU-421).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { tonicFrameProblem } from "../../../../../edge/packages/testkit/src/environments.ts";
+import { parseTonicFrame } from "../../../../../edge/workers/motif-tonic/src/domain/config.ts";
+import { CONDITIONAL_VARS, checkJob, requiredNames } from "../../../deploy/lib/config.mjs";
+import { accessFactsFromOutputs } from "../../../deploy/lib/access-facts.mjs";
+
+const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../..");
+const VAR = "POLYPHONY_TONIC_FRAME";
+const FRAME = { owner: "Robin Example", about: "Tonic answers questions about Robin Example's published work.", source: "https://forge.example.org/robin/polyphony" };
+const base = (job) => Object.fromEntries(requiredNames(job).map((n) => [n, "set"]));
+const SAMPLES = [
+  JSON.stringify(FRAME),
+  undefined,
+  "",
+  "not json",
+  "[]",
+  "null",
+  JSON.stringify({ owner: FRAME.owner, about: FRAME.about }),
+  JSON.stringify({ ...FRAME, extra: "x" }),
+  JSON.stringify({ ...FRAME, owner: 7 }),
+  JSON.stringify({ ...FRAME, about: "a".repeat(501) }),
+  JSON.stringify({ ...FRAME, source: "http://forge.example.org/robin" }),
+  JSON.stringify({ ...FRAME, owner: "Robin\u0000Example" }),
+];
+
+test("given any frame, the deploy's check and Tonic's own parser agree on whether it is accepted", () => {
+  for (const s of SAMPLES) assert.equal(tonicFrameProblem(s) === null, parseTonicFrame(s).ok, String(s));
+});
+
+test("security: a refused frame names the variable and Tonic's reason, never the value", () => {
+  for (const s of SAMPLES.slice(1)) {
+    const p = tonicFrameProblem(s);
+    assert.match(p, /^POLYPHONY_TONIC_FRAME/);
+    assert.ok(!p.includes("Robin") && !p.includes("forge.example.org"), p);
+  }
+});
+
+test("given the Workers a run deploys, the frame is required when one fills {{tonic-frame}}, and a bad one refuses by name", () => {
+  assert.deepEqual(CONDITIONAL_VARS[VAR], ["{{tonic-frame}}"]);
+  const uses = new Set(["{{tonic-frame}}"]);
+  for (const job of ["staging", "production"]) {
+    assert.ok(checkJob(job, base(job), { placeholders: uses }).some((x) => x.includes(`${VAR} not set`)), job);
+    assert.ok(!checkJob(job, base(job), { placeholders: new Set() }).some((x) => x.includes(VAR)), `${job}: a run without Tonic needs none`);
+    const bad = checkJob(job, { ...base(job), [VAR]: JSON.stringify({ ...FRAME, source: "http://x.example" }) }, { placeholders: uses });
+    assert.ok(bad.some((x) => x.includes(VAR)) && !bad.join(" ").includes("x.example"), bad.join("; "));
+  }
+});
+
+test("given staging's outputs, the access facts keep tonic_publish_keys, checked as Ed25519 public keys only", () => {
+  const keys = JSON.stringify({ keys: [{ kty: "OKP", crv: "Ed25519", kid: "publish-1", x: "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo" }] });
+  const outputs = (k) => ({
+    access_team_domain: { value: "https://team.cloudflareaccess.com" },
+    access_aud: { value: "a".repeat(64) },
+    access_tokens: { value: { ci: { client_id: `${"b".repeat(32)}.access` } } },
+    mail_capture_address: { value: "capture@staging.example.org" },
+    tonic_publish_keys: { value: k },
+  });
+  const r = accessFactsFromOutputs(outputs(keys));
+  assert.ok(r.ok, r.reason);
+  assert.equal(r.value.tonicPublishKeys, keys);
+  const priv = JSON.stringify({ keys: [{ ...JSON.parse(keys).keys[0], d: "c2VjcmV0LXByaXZhdGUta2V5LW1hdGVyaWFsLXRlc3Q" }] });
+  for (const bad of [priv, "{}", "not json", 7]) {
+    const b = accessFactsFromOutputs(outputs(bad));
+    assert.equal(b.ok, false, String(bad));
+    assert.match(b.reason, /tonic_publish_keys/);
+    assert.ok(!b.reason.includes("c2VjcmV0"));
+  }
+});
+
+test("given deploy.yml, every job that runs tofu passes TF_VAR_tonic_publish_keys from its environment's variables (FU-421), and the deploying jobs the frame", () => {
+  const yml = readFileSync(join(REPO, ".github/workflows/deploy.yml"), "utf8");
+  const job = (name, next) => yml.slice(yml.indexOf(`\n  ${name}:\n`), next ? yml.indexOf(`\n  ${next}:\n`) : undefined);
+  for (const [name, next] of [["staging", "staging-live"], ["production-plan", "production"], ["production", null]]) {
+    assert.match(job(name, next), /\n {10}TF_VAR_tonic_publish_keys: \$\{\{ vars\.TF_VAR_tonic_publish_keys \}\}\n/, name);
+  }
+  for (const [name, next] of [["staging", "staging-live"], ["production", null]]) {
+    assert.match(job(name, next), /\n {10}POLYPHONY_TONIC_FRAME: \$\{\{ vars\.POLYPHONY_TONIC_FRAME \}\}\n/, name);
+  }
+});
+
+test("given the repo settings, staging's and production's environments list the frame", () => {
+  const settings = JSON.parse(readFileSync(join(REPO, "development/scripts/repo-settings/settings.json"), "utf8"));
+  for (const env of ["staging", "production"]) assert.ok(settings.environments[env].variables.includes(VAR), env);
+});
