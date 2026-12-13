@@ -15,9 +15,7 @@
 //   4. Counterpoint authorizes the Tool, else not_found for UnknownTool
 //      (only ever after valid claims) or refused;
 //   5. the Tool's arguments, else invalid_arguments;
-//   6. the current signed Profile version, else Unavailable (also when no
-//      publish key is set at all: nothing can have been published); then
-//      the answer.
+//   6. the current signed Profile version, else Unavailable; then the answer.
 // Nothing before step 6 reads KV.
 import {
   CONTRACT_VERSION,
@@ -55,7 +53,10 @@ export interface Env {
   readonly POLYPHONY_ENVIRONMENT?: string;
   readonly CADENCE_ISSUER?: string;
   readonly CADENCE_VERIFYING_KEYS?: string;
+  /** Tonic's own pair, tonic-profile (D-351): the public set, a generated secret. */
   readonly PUBLISH_VERIFYING_KEYS?: string;
+  /** The pair's private key, a generated secret; read only by the publishing Tools (TON-0007 PR 3). */
+  readonly TONIC_SIGNING_KEY?: string;
   readonly TONIC_FRAME?: string;
   readonly PROFILE: ProfileKv;
 }
@@ -65,8 +66,7 @@ type Ready = {
   readonly manifest: ParsedManifest;
   readonly keys: VerifyingKeys;
   readonly frame: TonicFrame;
-  /** Null when no publish key is set: nothing can have been published yet (TON-0005 PR 3, before TON-0007). */
-  readonly store: ProfileStore | null;
+  readonly store: ProfileStore;
 };
 type Config = Ready | { readonly ok: false; readonly reason: string; readonly transient: boolean };
 
@@ -92,10 +92,6 @@ async function buildConfig(env: Env, environment: Served, hooks: StoreHooks): Pr
   if (!keys.ok) return { ok: false, reason: `config:${keys.error.type}`, transient: keys.error.type === "Internal" };
   const frame = parseTonicFrame(env.TONIC_FRAME);
   if (!frame.ok) return { ok: false, reason: `config:${frame.problem}`, transient: false };
-  // No key set at all: Tonic is bound before it has a publish key (TON-0007
-  // gives it one), so it answers as for no Profile. A set that is present
-  // but empty or malformed is still a misconfiguration, refused below.
-  if (env.PUBLISH_VERIFYING_KEYS === undefined) return { ok: true, manifest: manifest.value, keys: keys.value, frame: frame.value, store: null };
   const publish = parseKeyConfig(env.PUBLISH_VERIFYING_KEYS);
   if (!publish.ok) return { ok: false, reason: `config:publish-keys:${publish.problem}`, transient: false };
   const store = await ProfileStore.create(env.PROFILE, environment, publish.value, hooks);
@@ -139,7 +135,6 @@ async function answer(env: Env, hooks: StoreHooks, signed: unknown, tool: unknow
   const obj = argsObject(argsJson as string);
   const args = obj === undefined ? undefined : parseArgs(t, obj);
   if (args === undefined || !args.ok) return INVALID;
-  if (config.store === null) return unavailableFor("config:no-publish-keys", null);
   const current = await config.store.current();
   if (!current.ok) {
     who.profile_version = current.version;
