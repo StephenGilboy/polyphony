@@ -26,6 +26,7 @@ paths:
   - development/scripts/repo-settings/settings.json
   - development/scripts/tests/deploy/**
   - development/scripts/tests/environments/**
+  - development/scripts/tests/self-hosting/self-hosting.test.sh
   - .github/workflows/deploy.yml
   - .github/workflows/drift.yml
   - development/live/tonic/**
@@ -35,7 +36,7 @@ paths:
   - development/runbooks/deploy.md
   - requirements/decisions.md
 depends_on: [TON-0002, TON-0003, CAD-0003, CTR-0005, OPS-0003]
-decisions: [D-02, D-10, D-17, D-24, D-35, D-38, D-46, D-47, D-49, D-170, D-328]
+decisions: [D-02, D-10, D-17, D-24, D-35, D-38, D-46, D-47, D-49, D-170, D-328, D-332]
 blocked_by_oq: []
 acceptance:
   - "tonic:read is in the Public scope set, decided by Counterpoint's grantable-scopes function and nowhere else"

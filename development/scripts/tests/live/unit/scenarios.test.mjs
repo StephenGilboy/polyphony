@@ -115,3 +115,18 @@ test("security: on a run that sends no Sign-in mail, the suite holds no Polyphon
   assert.ok(bearers.size >= 2);
   for (const b of bearers) assert.match(b, /^Bearer (garbage-|eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.forged)/);
 });
+
+// FU-680: the first production run (49054720131) failed here because the
+// production host had no DNS record yet, so every route request threw.
+test("given a production host that doesn't resolve and no production Worker, production-routes passes: no staging-only or held Worker answers there", async () => {
+  const r = await run("production", "without-need:access", fakeWorld({ productionUnresolved: true }));
+  assert.equal(r.code, 0, r.text);
+  assert.match(r.text, /^live-check: ok reachability\.production-routes: .*not answering on/m);
+});
+
+test("security: given a production Worker whose host doesn't resolve, production-routes fails naming the component and path", async () => {
+  const one = { components: ["cadence"], stagingOnly: ["motif-echo"], held: [] };
+  const r = await run("production", "component:reachability", fakeWorld({ productionUnresolved: true }), { POLYPHONY_WORKERS_DEV_SUBDOMAIN: "sentinel-sub-7c1", POLYPHONY_PREVIEW_VERSIONS: "{}" }, one);
+  assert.equal(r.code, 1, r.text);
+  assert.match(r.text, /FAIL reachability\.production-routes: .*cadence: \/mcp didn't answer/);
+});

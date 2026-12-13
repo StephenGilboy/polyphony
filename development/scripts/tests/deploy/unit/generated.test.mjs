@@ -1,7 +1,7 @@
 // INFRA-0004 (D-170, D-142, D-37): generated Worker secrets.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createHmac } from "node:crypto";
+import { createHmac, createPrivateKey, createPublicKey, sign, verify } from "node:crypto";
 import { readFileSync } from "node:fs";
 import {
   LABELS,
@@ -169,4 +169,86 @@ test("security: given a manifest row that would make a Subject pepper itself (ra
       assert.throws(() => manifest({ fermata: [{ name, kind, pair: "p" }] }), /a Subject pepper comes only from the bootstrap/, `${name} ${kind}`);
     }
   }
+});
+
+// TON-0005 PR 2 (D-328): staging's claims pair follows staging's state
+// passphrase and is written on every run to its holder and to each verifier
+// this run deploys, so a run that stopped halfway is healed by the next.
+const CLAIMS = () =>
+  manifest({
+    cadence: [
+      { name: "CADENCE_SIGNING_KEY", kind: "ed25519-private", pair: "claims" },
+      { name: "CADENCE_VERIFYING_KEYS", kind: "ed25519-public", pair: "claims" },
+    ],
+    "motif-echo": [{ name: "CADENCE_VERIFYING_KEYS", kind: "ed25519-public", pair: "claims" }],
+    "motif-tonic": [{ name: "CADENCE_VERIFYING_KEYS", kind: "ed25519-public", pair: "claims" }],
+  });
+const ALL_PRESENT = { cadence: ["CADENCE_SIGNING_KEY", "CADENCE_VERIFYING_KEYS"], "motif-echo": ["CADENCE_VERIFYING_KEYS"], "motif-tonic": ["CADENCE_VERIFYING_KEYS"] };
+
+/** The Ed25519 public x for a 32-byte seed, through Node's own PKCS8 import (independent of the module). */
+function publicX(seed) {
+  const der = Buffer.concat([Buffer.from("302e020100300506032b657004220420", "hex"), seed]);
+  return createPrivateKey({ key: der, format: "der", type: "pkcs8" }).export({ format: "jwk" }).x;
+}
+
+test("given staging, the claims pair is HKDF of the passphrase under its own label, written every run to the holder and each deployed verifier", () => {
+  assert.equal(LABELS.claims, "polyphony/staging/claims/v1");
+  const deployed = ["motif-echo", "motif-tonic", "cadence"];
+  const first = planGenerated({ manifest: CLAIMS(), env: "staging", existing: {}, deployed, passphrase: PASS, gen });
+  const again = planGenerated({ manifest: CLAIMS(), env: "staging", existing: ALL_PRESENT, deployed, passphrase: PASS, gen });
+  assert.deepEqual(first.problems, []);
+  assert.deepEqual(again, first, "the same values every run, whatever is already there");
+  const x = publicX(hkdf(PASS, LABELS.claims, 32));
+  const kid = pairKid("claims", x);
+  const priv = JSON.parse(first.put.cadence.CADENCE_SIGNING_KEY);
+  assert.deepEqual({ ...priv, d: undefined }, { kty: "OKP", crv: "Ed25519", kid, x, d: undefined });
+  const set = { keys: [{ kty: "OKP", crv: "Ed25519", kid, x }] };
+  for (const c of deployed) assert.deepEqual(JSON.parse(first.put[c].CADENCE_VERIFYING_KEYS), set, c);
+});
+
+test("given staging and a held verifier, it gets nothing; the others still get the same pair", () => {
+  const r = planGenerated({ manifest: CLAIMS(), env: "staging", existing: ALL_PRESENT, deployed: ["motif-echo", "cadence"], passphrase: PASS, gen });
+  assert.deepEqual(r.problems, []);
+  assert.equal(r.put["motif-tonic"], undefined);
+  assert.deepEqual(Object.keys(r.put).sort(), ["cadence", "motif-echo"]);
+});
+
+test("given a staging run that changes none of the pair's holders or verifiers, the pair isn't written again, and one changed Worker writes it to all", () => {
+  const all = ["motif-echo", "cadence"];
+  const same = planGenerated({ manifest: CLAIMS(), env: "staging", existing: ALL_PRESENT, deployed: all, current: all, passphrase: PASS, gen });
+  assert.deepEqual(same, { put: {}, problems: [] });
+  const one = planGenerated({ manifest: CLAIMS(), env: "staging", existing: ALL_PRESENT, deployed: all, current: ["cadence"], passphrase: PASS, gen });
+  assert.deepEqual(Object.keys(one.put).sort(), ["cadence", "motif-echo"]);
+  const missing = planGenerated({ manifest: CLAIMS(), env: "staging", existing: { ...ALL_PRESENT, "motif-echo": [] }, deployed: all, current: all, passphrase: PASS, gen });
+  assert.deepEqual(Object.keys(missing.put).sort(), ["cadence", "motif-echo"]);
+});
+
+test("security: given another passphrase, staging's claims pair is another pair", () => {
+  const a = planGenerated({ manifest: CLAIMS(), env: "staging", existing: {}, deployed: ["cadence"], passphrase: PASS, gen });
+  const b = planGenerated({ manifest: CLAIMS(), env: "staging", existing: {}, deployed: ["cadence"], passphrase: `${PASS}-rotated`, gen });
+  assert.notEqual(JSON.parse(a.put.cadence.CADENCE_SIGNING_KEY).x, JSON.parse(b.put.cadence.CADENCE_SIGNING_KEY).x);
+});
+
+test("security: given staging without its passphrase, the claims pair is a problem and nothing is put", () => {
+  const r = planGenerated({ manifest: CLAIMS(), env: "staging", existing: {}, deployed: ["cadence", "motif-echo"], passphrase: undefined, gen });
+  assert.deepEqual(r.put, {});
+  assert.match(r.problems.join("\n"), /claims.*passphrase/);
+  assert.doesNotMatch(r.problems.join("\n"), new RegExp(PASS));
+});
+
+test("given production, the claims pair keeps generate-once and its refusal of a late verifier (FU-280)", () => {
+  const present = planGenerated({ manifest: CLAIMS(), env: "production", existing: ALL_PRESENT, deployed: ["cadence", "motif-echo"], passphrase: undefined, gen });
+  assert.deepEqual(present, { put: {}, problems: [] });
+  const late = planGenerated({ manifest: CLAIMS(), env: "production", existing: { cadence: ["CADENCE_SIGNING_KEY", "CADENCE_VERIFYING_KEYS"] }, deployed: ["cadence", "motif-echo"], passphrase: undefined, gen });
+  assert.match(late.problems.join("\n"), /claims.*rotate/);
+});
+
+test("given staging's derived claims pair, a signature by its private half verifies with the public set a verifier gets", () => {
+  const r = planGenerated({ manifest: CLAIMS(), env: "staging", existing: {}, deployed: ["cadence", "motif-echo"], passphrase: PASS, gen });
+  const priv = createPrivateKey({ key: JSON.parse(r.put.cadence.CADENCE_SIGNING_KEY), format: "jwk" });
+  const [pub] = JSON.parse(r.put["motif-echo"].CADENCE_VERIFYING_KEYS).keys;
+  const msg = Buffer.from("claims");
+  const sig = sign(null, msg, priv);
+  assert.ok(verify(null, msg, createPublicKey({ key: { kty: pub.kty, crv: pub.crv, x: pub.x }, format: "jwk" }), sig));
+  assert.ok(!verify(null, Buffer.from("other"), createPublicKey({ key: { kty: pub.kty, crv: pub.crv, x: pub.x }, format: "jwk" }), sig));
 });
