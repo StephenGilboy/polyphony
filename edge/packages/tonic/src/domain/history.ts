@@ -1,6 +1,6 @@
 // The pointer history (TON-0003, D-232): `profile/history`, a JSON record of
-// which version was current when. Kept by the publish command and never
-// read by Tonic, and unsigned: tampering with it moves prune timing only.
+// which version was current when. Kept by Tonic's Owner Tools (TON-0007),
+// never read to serve, and unsigned: tampering with it moves prune timing only.
 // Every run first reconciles it with the pointer, so an interrupted run
 // heals. Pure.
 

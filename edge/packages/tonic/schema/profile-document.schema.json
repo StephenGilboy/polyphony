@@ -10,7 +10,7 @@
     },
     "synthetic": {
       "type": "boolean",
-      "description": "True only for test fixtures; the publish command refuses one."
+      "description": "True only for test fixtures; Tonic refuses to store one outside local runs."
     },
     "as_of": {
       "type": "string",

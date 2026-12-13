@@ -45,6 +45,7 @@ import {
   type OwnerArgs,
   type ProfileVersion,
   type StoredVersion,
+  type SyntheticRule,
   VERSION_PREFIX,
   checkDraft,
   draftAnswer,
@@ -86,6 +87,11 @@ export type OwnerContext = {
   readonly deadlineMs?: number;
 };
 
+/** A document marked synthetic is stored only where Tonic runs locally (TON-0003's rule). */
+function syntheticRule(ctx: OwnerContext): SyntheticRule {
+  return ctx.store.environment === "local" ? "allow" : "refuse";
+}
+
 class StorageFailure extends Error {
   constructor(readonly reason: string) {
     super(reason);
@@ -115,7 +121,7 @@ function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
 }
 
 async function draft(ctx: OwnerContext, text: string, who: { profile_version: ProfileVersion | null }): Promise<CallAnswer> {
-  const checked = checkDraft(text, ctx.credentials);
+  const checked = checkDraft(text, ctx.credentials, syntheticRule(ctx));
   if (!checked.ok) return { ...toolAnswer(refusedDraftAnswer(checked.findings)), reason: "draft:refused" };
   const version = await versionOf(checked.canonical);
   if (version === null) return unavailableFor("draft:hash", null);
@@ -134,7 +140,7 @@ async function showDraft(ctx: OwnerContext, who: { profile_version: ProfileVersi
   } catch {
     return unavailableFor("draft:encoding", null);
   }
-  const checked = checkDraft(text, ctx.credentials);
+  const checked = checkDraft(text, ctx.credentials, syntheticRule(ctx));
   if (!checked.ok) return unavailableFor("draft:refused", null);
   if (!sameBytes(checked.canonical, bytes)) return unavailableFor("draft:not_canonical", null);
   const version = await versionOf(checked.canonical);
@@ -238,6 +244,7 @@ async function readStored(ctx: OwnerContext, version: ProfileVersion): Promise<{
   const parsed = parseProfileDocument(text);
   if (!parsed.ok) return bad(`parse:${parsed.error.path}:${parsed.error.rule}`);
   if (!sameBytes(parsed.canonical, bytes)) return bad("parse::not_canonical");
+  if (parsed.document.synthetic && syntheticRule(ctx) === "refuse") return bad("synthetic:synthetic-document");
   const net = secretFindings(parsed.document, ctx.credentials)[0];
   if (net !== undefined) return bad(`net:${net.path}:${net.rule}`);
   return { state: { kind: "valid", kid: meta.value.kid }, bytes };
@@ -255,7 +262,7 @@ async function draftOf(ctx: OwnerContext, version: ProfileVersion): Promise<Uint
   } catch {
     throw new Refusal("draft-refused", "the draft is not UTF-8");
   }
-  const checked = checkDraft(text, ctx.credentials);
+  const checked = checkDraft(text, ctx.credentials, syntheticRule(ctx));
   if (!checked.ok) throw new Refusal("draft-refused", `the draft fails today's checks: ${checked.findings.map((f) => `${f.path || "(document)"}: ${f.rule}`).join("; ")}`);
   if (!sameBytes(checked.canonical, bytes)) throw new Refusal("draft-refused", "the draft is not in canonical form");
   return bytes;
