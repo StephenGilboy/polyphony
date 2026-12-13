@@ -9,6 +9,8 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parseSiteConfig } from "../../src/domain/config.ts";
 import { homePage, type PageAssets } from "../../src/domain/home.ts";
+import { COMPONENTS } from "../../src/domain/legal/facts.ts";
+import { privacyPage } from "../../src/domain/legal/privacy.ts";
 import { pageHeaders } from "../../src/domain/headers.ts";
 import { ACCENTS, ACCENT_STORAGE_KEY, HTML_ROUTES, pageRegistry } from "../../src/domain/pages.ts";
 import { LOCAL_MCP_URL, siteVars } from "./site.ts";
@@ -44,10 +46,16 @@ export const homeSamples = [
   ),
 ];
 
+/** The sample privacy notices: the plain sample, and one listing every component. */
+export const privacySamples = [
+  privacyPage(config(siteVars(LOCAL_MCP_URL)), TESTKIT_ASSETS),
+  privacyPage(config({ ...siteVars(LOCAL_MCP_URL), LIVE_COMPONENTS: JSON.stringify(COMPONENTS) }), TESTKIT_ASSETS),
+];
+
 export const overtureSite = {
   name: "overture",
   registry: pageRegistry,
-  samples: { "/": homeSamples },
+  samples: { "/": homeSamples, "/privacy": privacySamples },
   htmlRoutes: HTML_ROUTES,
   headers: pageHeaders("html", true),
   assetsDir: ASSETS_DIR,

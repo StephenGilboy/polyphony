@@ -3,7 +3,7 @@
 // the key, never its value.
 import { describe, expect, it } from "vitest";
 import { parseSiteConfig } from "../../src/domain/config.ts";
-import { LOCAL_MCP_URL, SAMPLE_EXAMPLES, SAMPLE_LINKS, siteVars } from "../fixtures/site.ts";
+import { LOCAL_MCP_URL, SAMPLE_CONTACT, SAMPLE_EXAMPLES, SAMPLE_LIFETIMES, SAMPLE_LINKS, SAMPLE_LIVE, siteVars } from "../fixtures/site.ts";
 
 const vars = (over: Record<string, unknown> = {}) => {
   const out: Record<string, unknown> = { ...siteVars(LOCAL_MCP_URL), POLYPHONY_ENVIRONMENT: "local" };
@@ -27,6 +27,10 @@ describe("given the sample site config", () => {
         links: SAMPLE_LINKS,
         examples: SAMPLE_EXAMPLES,
         hsts: true,
+        live: SAMPLE_LIVE,
+        lifetimes: SAMPLE_LIFETIMES,
+        jurisdiction: "Example Country",
+        contactHref: SAMPLE_CONTACT,
       },
     });
   });
@@ -82,6 +86,26 @@ describe("security: given site config that is missing or invalid", () => {
     ["HSTS", { HSTS: "yes" }],
     ["HSTS", { HSTS: "max-age=31536000; includeSubDomains" }],
     ["HSTS", { HSTS: "" }],
+    ["LIVE_COMPONENTS", { LIVE_COMPONENTS: undefined }],
+    ["LIVE_COMPONENTS", { LIVE_COMPONENTS: "[]" }],
+    ["LIVE_COMPONENTS", { LIVE_COMPONENTS: "{{live-components}}" }],
+    ["LIVE_COMPONENTS", { LIVE_COMPONENTS: JSON.stringify(["fermata", "fermata"]) }],
+    ["LIVE_COMPONENTS", { LIVE_COMPONENTS: JSON.stringify(["mail-capture"]) }],
+    ["LIVE_COMPONENTS", { LIVE_COMPONENTS: JSON.stringify(["motif-unknown"]) }],
+    ["FERMATA_LIFETIMES", { FERMATA_LIFETIMES: undefined }],
+    ["FERMATA_LIFETIMES", { FERMATA_LIFETIMES: "{{fermata-lifetimes}}" }],
+    ["FERMATA_LIFETIMES", { FERMATA_LIFETIMES: JSON.stringify({ sign_in_link: 900, access_token: 3600, grant_visitor: 86400 }) }],
+    ["FERMATA_LIFETIMES", { FERMATA_LIFETIMES: JSON.stringify({ sign_in_link: 900, access_token: 3600, grant_visitor: 86400, grant_owner: 86400, extra: 1 }) }],
+    ["FERMATA_LIFETIMES", { FERMATA_LIFETIMES: JSON.stringify({ sign_in_link: 0, access_token: 3600, grant_visitor: 86400, grant_owner: 86400 }) }],
+    ["FERMATA_LIFETIMES", { FERMATA_LIFETIMES: JSON.stringify({ sign_in_link: 1.5, access_token: 3600, grant_visitor: 86400, grant_owner: 86400 }) }],
+    ["FERMATA_LIFETIMES", { FERMATA_LIFETIMES: JSON.stringify({ sign_in_link: "900", access_token: 3600, grant_visitor: 86400, grant_owner: 86400 }) }],
+    ["OWNER_JURISDICTION", { OWNER_JURISDICTION: undefined }],
+    ["OWNER_JURISDICTION", { OWNER_JURISDICTION: "new\nline" }],
+    ["CONTACT_HREF", { CONTACT_HREF: undefined }],
+    ["CONTACT_HREF", { CONTACT_HREF: "http://example.com/contact" }],
+    ["CONTACT_HREF", { CONTACT_HREF: "javascript:alert(1)" }],
+    ["CONTACT_HREF", { CONTACT_HREF: ["mail", "to:someone@example.com"].join("") }],
+    ["CONTACT_HREF", { CONTACT_HREF: "https://user:pw@example.com/contact" }],
   ];
   it.each(refused)("then it is refused naming %s, never its value", (key, over) => {
     const r = parseSiteConfig(vars(over));
