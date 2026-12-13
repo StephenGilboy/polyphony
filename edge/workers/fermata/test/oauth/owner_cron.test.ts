@@ -138,6 +138,15 @@ describe("given an Owner alert window still open", () => {
     expect(f.mail.sent).toHaveLength(1);
     expect((await rows("owner_alerts"))[0]?.sent).toBe(0);
   });
+
+  it("when it opened a minute short of 24 hours ago, then its digest still waits (the window is a day, not an hour)", async () => {
+    const { f, clientId } = await owner();
+    await windowWithLine(f, clientId);
+    await ageWindows(DAY - 60);
+    await cron(f);
+    expect(f.mail.sent).toHaveLength(1);
+    expect((await rows("owner_alerts"))[0]?.sent).toBe(0);
+  });
 });
 
 describe("given Pending owner grants", () => {
@@ -153,6 +162,15 @@ describe("given Pending owner grants", () => {
     await cron(f);
     expect((await rows("pending_owner_grants"))[1]?.ended_at).toBeNull();
     expect(await expiredEntries()).toHaveLength(1);
+  });
+
+  it("when one is a second short of its 10 minutes, then the cron leaves it live and writes nothing", async () => {
+    const { f, clientId } = await owner();
+    await held(f, clientId);
+    await agePendings(599);
+    await cron(f);
+    expect((await rows("pending_owner_grants"))[0]?.ended_at).toBeNull();
+    expect(await expiredEntries()).toEqual([]);
   });
 
   it("security: when two runs overlap, then the Owner gets one digest and each stale pending gets one owner_grant_expired", async () => {
