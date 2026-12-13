@@ -154,11 +154,16 @@ const defaultGen = {
 /**
  * existing: { component: [secret names present] }. deployed: the
  * components this run deploys; on staging the claims pair (D-328) is written
- * to each of them that holds or verifies it, every run. Returns
+ * to each of them that holds or verifies it, whenever the run changes any of
+ * them. current: the deployed components whose live version already carries
+ * this run's tag. When every holder and verifier among them is current and
+ * already has its secret, the pair is not written again, so a run that
+ * changes nothing deploys nothing; the pair can only differ after a
+ * passphrase rotation, and then all of them still hold the same old one. Returns
  * { put: { component: { NAME: value } }, problems: [..] }; nothing is put
  * when there is any problem.
  */
-export function planGenerated({ manifest, env, existing = {}, deployed = [], passphrase, subjectPepper, ownerEmail, gen = {} }) {
+export function planGenerated({ manifest, env, existing = {}, deployed = [], current = [], passphrase, subjectPepper, ownerEmail, gen = {} }) {
   const g = { ...defaultGen, ...gen };
   const put = {};
   const problems = [];
@@ -214,6 +219,8 @@ export function planGenerated({ manifest, env, existing = {}, deployed = [], pas
         problems.push(`pair ${name}: staging's ${name} pair is derived from staging's state passphrase (TF_STATE_PASSPHRASE), which is not set (D-328)`);
         continue;
       }
+      const users = [holder, ...p.pub].filter((u) => deployed.includes(u.c));
+      if (users.every((u) => current.includes(u.c) && has(u.c, u.name))) continue;
       const jwk = deriveStagingClaimsJwk(passphrase);
       const kid = pairKid(name, jwk.x);
       if (deployed.includes(holder.c)) add(holder.c, holder.name, JSON.stringify({ kty: "OKP", crv: "Ed25519", kid, x: jwk.x, d: jwk.d }));

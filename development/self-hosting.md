@@ -90,7 +90,7 @@ Three roots under `infra/roots/` (built: INFRA-0002, INFRA-0005). Run them only 
 
 Worker secrets the deploy makes itself and never shows, per Worker, from `development/scripts/deploy/secrets.json` (built: INFRA-0004, `deploy/lib/generated.mjs`; the Workers that use them come with their stories):
 
-- **Claim signing keys** (D-04): an Ed25519 pair per environment, the private key to Cadence and the public key to each Motif (comes with CAD-0002). Staging's pair is derived from staging's state passphrase and written to Cadence and every deployed Motif on each staging run, so a Motif that joins later gets the same public key (D-328, TON-0005); production's is random, made once.
+- **Claim signing keys** (D-04): an Ed25519 pair per environment, the private key to Cadence and the public key to each Motif (comes with CAD-0002). Staging's pair is derived from staging's state passphrase and written to Cadence and every deployed Motif whenever a staging run changes any of them, so a Motif that joins later gets the same public key (D-328, TON-0005); production's is random, made once.
 - **The Subject pepper** (D-11, D-206): not made by the deploy. The bootstrap makes it once per environment (`POLYPHONY_SUBJECT_PEPPER`, above), and the deploy puts it into Fermata's Worker secret through the `subject-pepper` kind (comes with FER-0001, FU-367). A manifest row that would make a Subject pepper is refused.
 - **The Owner's email for Fermata** (FER-0004): not made either. The deploy puts `POLYPHONY_OWNER_EMAIL` (above, already checked against the pepper and your SubjectId) into Fermata's `OWNER_EMAIL` through the `owner-email` kind.
 - **The backup-code pepper** (D-142): a second random pepper for the Owner's backup codes, made by the deploy (comes with FER-0007).

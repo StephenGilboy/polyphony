@@ -70,6 +70,11 @@ test("given staging's outputs, the access facts keep tonic_publish_keys, checked
   // runs, and the guard refuses to fill Tonic from it.
   const empty = accessFactsFromOutputs(outputs('{"keys":[]}'));
   assert.ok(empty.ok, empty.reason);
+  // A state without the output (applied before TON-0003) likewise passes nothing on.
+  const { tonic_publish_keys: _, ...without } = outputs(keys);
+  const none = accessFactsFromOutputs(without);
+  assert.ok(none.ok, none.reason);
+  assert.equal(none.value.tonicPublishKeys, undefined);
   const priv = JSON.stringify({ keys: [{ ...JSON.parse(keys).keys[0], d: "c2VjcmV0LXByaXZhdGUta2V5LW1hdGVyaWFsLXRlc3Q" }] });
   for (const bad of [priv, "{}", "not json", 7]) {
     const b = accessFactsFromOutputs(outputs(bad));

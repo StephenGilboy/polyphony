@@ -213,6 +213,16 @@ test("given staging and a held verifier, it gets nothing; the others still get t
   assert.deepEqual(Object.keys(r.put).sort(), ["cadence", "motif-echo"]);
 });
 
+test("given a staging run that changes none of the pair's holders or verifiers, the pair isn't written again, and one changed Worker writes it to all", () => {
+  const all = ["motif-echo", "cadence"];
+  const same = planGenerated({ manifest: CLAIMS(), env: "staging", existing: ALL_PRESENT, deployed: all, current: all, passphrase: PASS, gen });
+  assert.deepEqual(same, { put: {}, problems: [] });
+  const one = planGenerated({ manifest: CLAIMS(), env: "staging", existing: ALL_PRESENT, deployed: all, current: ["cadence"], passphrase: PASS, gen });
+  assert.deepEqual(Object.keys(one.put).sort(), ["cadence", "motif-echo"]);
+  const missing = planGenerated({ manifest: CLAIMS(), env: "staging", existing: { ...ALL_PRESENT, "motif-echo": [] }, deployed: all, current: all, passphrase: PASS, gen });
+  assert.deepEqual(Object.keys(missing.put).sort(), ["cadence", "motif-echo"]);
+});
+
 test("security: given another passphrase, staging's claims pair is another pair", () => {
   const a = planGenerated({ manifest: CLAIMS(), env: "staging", existing: {}, deployed: ["cadence"], passphrase: PASS, gen });
   const b = planGenerated({ manifest: CLAIMS(), env: "staging", existing: {}, deployed: ["cadence"], passphrase: `${PASS}-rotated`, gen });
