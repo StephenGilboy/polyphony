@@ -62,8 +62,11 @@ describe("Wrangler's own reading of wrangler.jsonc", () => {
     expect(config.route).toBeUndefined();
     expect(config.workers_dev).toBe(false);
     expect(config.preview_urls).toBe(false);
-    // Plain vars only: the environment. The keys and the frame are deploy config.
-    expect(config.vars).toEqual({ POLYPHONY_ENVIRONMENT: env ?? "local" });
+    // The environment, and on the deployed levels the placeholders the guard fills
+    // (TON-0005 PR 3): the issuer and the frame. No publish keys (TON-0007), and
+    // the claims keys are a generated secret.
+    const filled = env === undefined ? {} : { CADENCE_ISSUER: "{{mcp-url}}", TONIC_FRAME: "{{tonic-frame}}" };
+    expect(config.vars).toEqual({ POLYPHONY_ENVIRONMENT: env ?? "local", ...filled });
     expect(config.kv_namespaces.map((k) => [k.binding, k.id])).toEqual([["PROFILE", env === undefined ? "00000000000040008000000000070002" : `{{tonic-kv-id-${env}}}`]]);
     expect(config.d1_databases).toEqual([]);
     expect(config.r2_buckets).toEqual([]);

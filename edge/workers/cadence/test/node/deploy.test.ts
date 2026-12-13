@@ -102,6 +102,8 @@ describe.each(["staging", "production"] as const)("the guard's %s deploy, as a w
     expect(reportedBindings(r.out)).toEqual(checkedBindings(level));
     expect(reportedBindings(r.out)).toContain("MOTIF_ECHO");
     expect(r.out).toContain(`polyphony-motif-echo-${env}#EchoMotif`);
+    expect(reportedBindings(r.out)).toContain("MOTIF_TONIC");
+    expect(r.out).toContain(`polyphony-motif-tonic-${env}#TonicMotif`);
     expect(reportedBindings(r.out)).toContain("FERMATA");
     expect(r.out).toContain(`polyphony-fermata-${env}#TokenAuthority`);
   });
