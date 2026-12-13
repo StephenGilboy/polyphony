@@ -20,7 +20,8 @@ export {
   readSignInLink,
 } from "./sign-in-links.ts";
 export { type GrantsSession, type GrantsSessionRecord, consumeGrantsLinkFrom, deleteGrantsSession, insertGrantsLinkUnderLimit, insertGrantsSession, ownerVerifiedSession, readGrantsSession, subjectsWithEmail } from "./grants.ts";
-export { type Guess, type GuessRequest, type Commit, commitOwnerCode, reserveOwnerGuess } from "./owner_codes.ts";
+export { type Guess, type GuessRequest, type Commit, type Spend, commitOwnerCode, reserveOwnerGuess } from "./owner_codes.ts";
+export { type BackupFound, findBackupCode, unspentBackupCodes } from "./owner_backup.ts";
 export {
   type EndedPending,
   type Hold,
