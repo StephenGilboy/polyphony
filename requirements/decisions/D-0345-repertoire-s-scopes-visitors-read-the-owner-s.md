@@ -2,7 +2,7 @@
 group: "2026-12-13 Repertoire"
 ---
 
-### D-345 Repertoire's Scopes: Visitors read, the Owner's agents propose, only the Owner publishes [PROPOSED 2026-12-13; applies D-10, D-34, D-38, D-115's model; Agent Grant awaits the Owner]
+### D-345 Repertoire's Scopes: Visitors read, the Owner's agents propose, only the Owner publishes [DECIDED 2026-12-13 by Stephen (Visitors read only in v1; the Owner's agents use a narrowed Owner Grant); mechanics PROPOSED; applies D-10, D-34, D-38, D-115's model]
 
 | Scope | Reach | Effect | Tools |
 | --- | --- | --- | --- |

@@ -2,7 +2,7 @@
 group: "2026-12-13 Repertoire"
 ---
 
-### D-344 A Lesson: its shape, and why nothing published is edited [PROPOSED 2026-12-13; starts from the entry shape the Owner's lessons logs already use]
+### D-344 A Lesson: its shape, and why nothing published is edited [DECIDED 2026-12-13 by Stephen (Withdrawal as the one exception to append-only, and the added fields); mechanics PROPOSED; starts from the entry shape the Owner's lessons logs already use]
 **Shape.** A Lesson is a closed record checked in `repertoire-core`:
 
 | Field | Rule |

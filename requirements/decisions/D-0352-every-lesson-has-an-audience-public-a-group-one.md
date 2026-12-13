@@ -2,7 +2,7 @@
 group: "2026-12-13 Repertoire"
 ---
 
-### D-352 Every Lesson has an Audience: public, a Group, one person, or the Owner only [DECIDED 2026-12-13 by Stephen (scoped content); mechanics PROPOSED; amends D-343, D-344, D-345]
+### D-352 Every Lesson has an Audience: public, a Group, one person, or the Owner only [DECIDED 2026-12-13 by Stephen (scoped content); mechanics PROPOSED; amends D-343, D-344, D-345 and the product's non-goal on public writes]
 *Stephen's requirement (2026-12-13):* content in Repertoire can be scoped to public, a group or an individual.
 - **Audience.** Every Lesson has exactly one: `public` (any caller with `repertoire:read`, including the chat), `group` (the members of one named Group), `person` (one Subject) or `owner` (the Owner's own Grants, Agent Grants included). Which Lessons a caller may see is a pure function in `repertoire-core` over the caller's Subject and the Lesson's Audience (as D-71 does for Boards), never a check in the Worker.
 - **Not visible means not there.** A Lesson outside the caller's Audience answers exactly as a Lesson that doesn't exist: search never matches it, read returns the same not-found, and counts and ids reveal nothing. Lesson ids are therefore random (`L-` and ten base32 characters), not sequential (amends D-344).

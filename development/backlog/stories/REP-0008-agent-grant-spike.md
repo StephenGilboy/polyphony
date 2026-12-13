@@ -4,7 +4,7 @@ context: Library
 epic: REP
 title: Spike - how an agent session holds the Owner's Agent Grant
 type: spike
-wave: null   # after FER-0007; needs the Owner's choice on the Agent Grant (D-345)
+wave: null   # after FER-0007
 branch: story/REP-0008-agent-grant-spike
 model_tier: top
 paths:
