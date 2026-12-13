@@ -31,6 +31,8 @@ done
 digest="$(deploy_root production production node "$DEPLOY_LIB/cli.mjs" digest "$w/production.json" "$w/shared.json")"
 if [[ "$digest" != "$EXPECTED_DIGEST" ]]; then
     echo "production: refused: the plan changed since it was shown (digest ${digest:0:12}, shown ${EXPECTED_DIGEST:0:12}); nothing applied. Re-run the deploy workflow to see the new plan." >&2
+    echo "production: the digest's parts here; compare them with the production-plan job's summary (a different key check means the two environments' TF_STATE_PASSPHRASE copies differ; FU-665):" >&2
+    deploy_root production production node "$DEPLOY_LIB/cli.mjs" digest-parts "$w/production.json" "$w/shared.json" "  " >&2
     exit 1
 fi
 echo "production: the plan matches the one approved (${digest:0:12})"

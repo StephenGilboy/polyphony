@@ -34,9 +34,13 @@ export function digestInput(plan) {
   return { resources, outputs };
 }
 
-export function planDigest(plans, passphrase) {
+function digestKey(passphrase) {
   if (typeof passphrase !== "string" || passphrase === "") throw new Error("the plan digest needs production's state passphrase");
-  const key = Buffer.from(hkdfSync("sha256", passphrase, Buffer.alloc(0), DIGEST_LABEL, 32));
+  return Buffer.from(hkdfSync("sha256", passphrase, Buffer.alloc(0), DIGEST_LABEL, 32));
+}
+
+export function planDigest(plans, passphrase) {
+  const key = digestKey(passphrase);
   const body = Object.fromEntries(Object.entries(plans).map(([root, p]) => [root, digestInput(p)]));
   return createHmac("sha256", key).update(canonicalJson(body)).digest("hex");
 }
@@ -53,6 +57,25 @@ const OUTPUT_ALPHABET = "ghijklmnopqrstuv";
 export function jobOutputDigest(hex) {
   if (typeof hex !== "string" || !/^[0-9a-f]{64}$/.test(hex)) throw new Error("not a plan digest");
   return [...hex].map((c) => OUTPUT_ALPHABET[HEX.indexOf(c)]).join("");
+}
+
+// FU-665: the digest in parts, for when production's re-plan doesn't match the
+// one Stephen approved. Both jobs print the same lines: a key check (the HMAC
+// key, so one passphrase copy differing from the other shows on its own line)
+// and each change's address with a 12-letter keyed fingerprint of what the
+// digest covers for it. Comparing the two jobs' lines names what differs;
+// nothing here can be read back to a value.
+const PART = (key, v) => jobOutputDigest(createHmac("sha256", key).update(canonicalJson(v)).digest("hex")).slice(0, 12);
+
+export function digestParts(plans, passphrase) {
+  const key = digestKey(passphrase);
+  const lines = [`key check: ${PART(key, "polyphony/production/plan-digest/key-check")}`];
+  for (const [root, p] of Object.entries(plans).sort(([a], [b]) => (a < b ? -1 : 1))) {
+    const d = digestInput(p);
+    for (const r of d.resources) lines.push(`${root}: ${r.address} ${PART(key, r)}`);
+    for (const o of d.outputs) lines.push(`${root}: output ${o.name} ${PART(key, o)}`);
+  }
+  return lines;
 }
 
 /** Addresses and actions only, never a value. */
