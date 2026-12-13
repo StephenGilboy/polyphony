@@ -20,17 +20,18 @@ const mdHeadings = (m: string) => [...m.matchAll(/^(#{1,2}) (.*)$/gm)].map((x) =
 
 // The words of the terms, pinned with the date they last changed. Changing
 // any fixed sentence changes this hash: update TERMS_CHANGED with it.
-const PINNED = { changed: "2026-12-13", sha256: "1144b1a6dc52583c25e44deb90e6953cb6f670536ec0c3cd7a02d7776dddc7f2" };
+const PINNED = { changed: "2026-12-13", sha256: "80beb3dd2103067523d14315bd1a7eaab30f526677e7c583610365b3afe752e2" };
 
 describe("given a visitor opens /terms", () => {
   it("then it states what this is, acceptable use, no warranty, the content licence and the date it last changed", () => {
     const h = html();
     expect(htmlHeadings(h)).toEqual(["1:Terms of use", "2:What this is", "2:Acceptable use", "2:No warranty", "2:Content licence", "2:Privacy", "2:About this site"]);
     const text = textOf(h);
-    expect(text).toContain(`Last changed: ${TERMS_CHANGED}.`);
+    expect(text).toContain(`Last changed: ${TERMS_CHANGED}. These terms may change; this date shows when they last did.`);
     expect(text).toContain("Don't attack the service, flood it with requests, or test its security outside its published security policy.");
     expect(text).toContain("Answers are provided as they are, without any promise that they are complete or correct.");
-    expect(text).toContain("licensed by Example Owner under Example licence.");
+    expect(text).toContain("Unless it says otherwise, the writing on this site and in its answers is licensed by Example Owner under Example licence.");
+    expect(text).toContain("What you send stays yours, and the site's code has its own licence, stated with its source.");
     expect(h).toContain('<a href="/privacy">Privacy notice</a>');
     expect(h).toContain("<title>Terms of use - Example Site</title>");
   });
@@ -63,6 +64,20 @@ describe("given the terms' fixed words", () => {
   it("then the date is a real calendar date", () => {
     expect(TERMS_CHANGED).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(new Date(`${TERMS_CHANGED}T00:00:00Z`).toISOString().slice(0, 10)).toBe(TERMS_CHANGED);
+  });
+});
+
+describe("security: given the terms page", () => {
+  it("then the only numbers on it are the date it last changed: no limit number (D-06)", () => {
+    const allowed = new Set(TERMS_CHANGED.split("-"));
+    for (const body of [textOf(html()), markdown()]) {
+      const numbers = [...body.matchAll(/\d+/g)].map((m) => m[0]);
+      expect(numbers.filter((n) => !allowed.has(n))).toEqual([]);
+    }
+  });
+
+  it("then no email address appears on it (D-143: contact is a link)", () => {
+    for (const body of [html(), markdown()]) expect(body).not.toMatch(/[^\s"'<>()]+@[^\s"'<>()]+\.[a-z]/i);
   });
 });
 

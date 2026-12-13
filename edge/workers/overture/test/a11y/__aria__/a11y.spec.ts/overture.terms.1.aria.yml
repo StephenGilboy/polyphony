@@ -5,7 +5,7 @@
 - main:
   - heading "Terms of use" [level=1]
   - paragraph: These terms cover using An Example Site With A Rather Long Name and its MCP server. Example Owner runs this site.
-  - paragraph: "Last changed: 2026-12-13."
+  - paragraph: "Last changed: 2026-12-13. These terms may change; this date shows when they last did."
   - paragraph:
     - text: Back to
     - link "the home page":
@@ -22,7 +22,7 @@
     - paragraph: Answers are provided as they are, without any promise that they are complete or correct.
   - region "Content licence":
     - heading "Content licence" [level=2]
-    - paragraph: Content on this site and in its answers is licensed by Example Owner under An Example Licence With A Long Name, Version 4.0.
+    - paragraph: Unless it says otherwise, the writing on this site and in its answers is licensed by Example Owner under An Example Licence With A Long Name, Version 4.0. What you send stays yours, and the site's code has its own licence, stated with its source.
   - region "Privacy":
     - heading "Privacy" [level=2]
     - paragraph:
