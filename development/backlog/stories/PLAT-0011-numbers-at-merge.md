@@ -14,6 +14,7 @@ paths:
   - development/scripts/backlog-lint.py
   - development/scripts/tests/merge/**
   - development/scripts/tests/backlog/**
+  - development/scripts/tests/backlog-lint/**
   - development/backlog/followups.md
   - development/backlog/followups/**
   - development/orchestrator.md
