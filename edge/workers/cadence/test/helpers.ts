@@ -53,6 +53,8 @@ export type Harness = {
   readonly env: Record<string, unknown>;
   readonly authority: ReturnType<typeof testAuthority>;
   readonly certFetches: string[];
+  /** Every promise Cadence handed to waitUntil (CAD-0004 PR 3: last-used), in order. */
+  readonly waits: Promise<unknown>[];
   fetch(request: Request): Promise<Response>;
 };
 
@@ -70,7 +72,9 @@ export async function harness(env = freshEnv(), options: Partial<CadenceOptions>
     },
     ...options,
   });
-  return { env, authority, certFetches, fetch: (r) => cadence.fetch(r, env) };
+  const waits: Promise<unknown>[] = [];
+  const ctx = { waitUntil: (p: Promise<unknown>) => void waits.push(p) };
+  return { env, authority, certFetches, waits, fetch: (r) => cadence.fetch(r, env, ctx) };
 }
 
 /** The headers every test request carries unless told otherwise: the bearer token and, on staging, a good Access assertion. */

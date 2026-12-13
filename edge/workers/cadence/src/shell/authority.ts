@@ -15,6 +15,8 @@ export type Authenticated =
 export interface TokenAuthority {
   /** Resolves the request's bearer token to who it acts for, its Grant and its Scopes (the OAuth scope string), or refuses. */
   authenticate(request: Request): Promise<Authenticated>;
+  /** Reports that a Grant was used now (D-09); resolves once the authority answered, rejects on a failure or timeout. */
+  recordUse(grant: string): Promise<void>;
 }
 
 /** The authority for an env: Fermata in staging and production, when its binding and the Owner's SubjectId are there; none otherwise (503). */
