@@ -16,7 +16,7 @@ const encoder = new TextEncoder();
  * trailing `=` padding allowed), or null for anything malformed or shorter
  * than 128 bits: an absent secret, so the Owner flow fails closed.
  */
-export function decodeOwnerTotpSecret(text: string): Uint8Array | null {
+export function decodeOwnerTotpSecret(text: string): Uint8Array<ArrayBuffer> | null {
   if (typeof text !== "string") return null;
   const body = text.replace(/=+$/, "").toUpperCase();
   if (body.length === 0 || !/^[A-Z2-7]+$/.test(body)) return null;
@@ -37,7 +37,7 @@ export function decodeOwnerTotpSecret(text: string): Uint8Array | null {
 }
 
 /** The secret as a non-extractable HMAC-SHA-1 signing key. */
-export function totpKey(secret: Uint8Array): Promise<CryptoKey> {
+export function totpKey(secret: Uint8Array<ArrayBuffer>): Promise<CryptoKey> {
   return crypto.subtle.importKey("raw", secret, { name: "HMAC", hash: "SHA-1" }, false, ["sign"]);
 }
 
