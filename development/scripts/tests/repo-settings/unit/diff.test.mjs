@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { applyCalls, diffSettings, resolveSettings } from "../../../repo-settings/diff.mjs";
+import { applyCalls, diffSettings, resolveSettings, notVisible } from "../../../repo-settings/diff.mjs";
 import { ALLOWED_USES } from "../../../lib/workflow-policy.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../../../../..");
@@ -142,4 +142,35 @@ test("given the deploy jobs' credential map, each environment's expected secret 
     const want = [...secretNames(name), ...(["staging", "production"].includes(name) ? identity : [])].sort();
     assert.deepEqual([...e.secrets].sort(), want, name);
   }
+});
+
+// FU-706: GitHub returns a repository's merge settings only to a token with
+// contents read and write; the read-only settings token sees none of them.
+const MERGE_FIELDS = ["allow_merge_commit", "allow_rebase_merge", "allow_squash_merge", "squash_merge_commit_title", "squash_merge_commit_message", "allow_auto_merge", "delete_branch_on_merge"];
+const withoutMerge = () => { const o = clone(desired()); for (const k of MERGE_FIELDS) delete o.repository[k]; return o; };
+
+test("given a token that sees none of the merge settings, drift reports them as not visible, not as drift", () => {
+  const observed = withoutMerge();
+  assert.deepEqual(diffSettings(desired(), observed), []);
+  assert.deepEqual(notVisible(desired(), observed), MERGE_FIELDS.map((k) => `repository.${k}`));
+});
+
+test("security: given a merge setting the token can see that differs, drift fails naming it", () => {
+  const observed = clone(desired());
+  observed.repository.allow_merge_commit = true;
+  assert.deepEqual(diffSettings(desired(), observed), ["repository.allow_merge_commit: expected false, got true"]);
+  assert.deepEqual(notVisible(desired(), observed), []);
+});
+
+test("security: given only some merge settings missing, the missing ones are drift", () => {
+  const observed = clone(desired());
+  delete observed.repository.allow_auto_merge;
+  assert.deepEqual(diffSettings(desired(), observed), ["repository.allow_auto_merge: expected false, got (absent)"]);
+  assert.deepEqual(notVisible(desired(), observed), []);
+});
+
+test("security: given a setting outside the merge settings missing, it is drift", () => {
+  const observed = withoutMerge();
+  delete observed.security.secret_scanning;
+  assert.equal(diffSettings(desired(), observed).length, 1);
 });
