@@ -1,0 +1,9 @@
+---
+group: "2026-12-06 Overture"
+---
+
+### D-82 The chat reaches Tools through Cadence's public entrypoint, fixed to the Public scope [PROPOSED 2026-12-06; answers OQ-01; amends D-38's mechanics: no service Grant]
+Cadence exposes a second RPC entrypoint, `PublicChat` (a `WorkerEntrypoint`), on a service binding that only Overture holds. It lists and calls Tools exactly as the MCP endpoint does, through the same Counterpoint functions, with one difference: its Scope set is not an argument and not a token. It is Counterpoint's Public scope set, computed inside Cadence. Claims it signs carry a reserved chat Subject and the Grant `chat`, so Motifs and logs can tell chat calls apart; Counterpoint gains a reserved-Subject form that no email-derived SubjectId (D-11) can equal (FU-084). Cadence's per-Grant rate limit (OQ-05) applies to the `chat` Grant too, as a second fence behind Overture's own limits; no last-used is written for it. It honours Lockdown (D-37) like every other path, and offers a `status()` call so Overture can stop a chat turn before spending on the model. Overture never holds a token, never sees claims, and never talks to a Motif directly.
+Chat visitors give no email (OQ-01 default kept); they pass Turnstile (D-83).
+*Why:* the binding is the capability, and the capability is exactly what any verified Visitor already gets, so a Fermata token for Overture would add a credential to protect and rotate without narrowing anything. Keeping the Scope set inside Cadence means no Overture bug can widen it. D-38's rule holds unchanged (the model can at most read public material); only its mechanism changes, from a service Grant to this entrypoint.
+*Alternatives:* a Fermata client-credentials Grant for Overture (a stored secret and a refresh path for no extra limit); Overture speaking MCP over HTTP to `/mcp` (a public round trip and a token anyway).

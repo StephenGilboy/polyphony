@@ -1,0 +1,148 @@
+- link "Skip to content":
+  - /url: "#main"
+- banner:
+  - paragraph: An Example Site With A Rather Long Name
+- main:
+  - heading "Privacy notice" [level=1]
+  - paragraph: What An Example Site With A Rather Long Name collects about you, why, how long it is kept, who processes it and how it is deleted. Example Owner runs this site.
+  - paragraph: Nothing is sold, and nothing is used for advertising.
+  - paragraph:
+    - text: Back to
+    - link "the home page":
+      - /url: /
+    - text: .
+  - region "Sign-in and connections (Fermata)":
+    - heading "Sign-in and connections (Fermata)" [level=2]
+    - paragraph: "What it collects:"
+    - list:
+      - listitem: the email address you sign in with, and the SubjectId made from it
+      - listitem: "your Grants: which agent you connected, the Scopes you approved, when each was made and when it ends"
+      - listitem: when each Grant was last used
+      - listitem: "Audit log entries: when a Grant was made, refreshed or ended"
+      - listitem: Sign-in link records
+      - listitem: "Grants page sessions: a keyed hash of the session's id, your SubjectId, when it started and whether the Owner's second step made it"
+      - listitem: "cookies, each holding only a random value: one ties a sign-in link to the browser that asked for it, one keeps you signed in to the Grants page, and one holds the Owner's pending confirmation"
+    - paragraph:
+      - strong: "Why:"
+      - text: To send you a sign-in link, to know which connections are yours, to let you and the Owner see them, and to keep the service safe from abuse.
+    - paragraph: "How long it is kept:"
+    - list:
+      - listitem:
+        - strong: "1 day after it is made:"
+        - text: "a Sign-in link: its hashed token, the email address it was sent to, when it was made and whether it was used, and the sign-in request it carries (the authorization request's query and a hash of the asking browser's cookie)."
+      - listitem:
+        - strong: "90 days after your last Grant ends:"
+        - text: the email address a Visitor signed in with.
+      - listitem:
+        - strong: "90 days after your last Grant ends:"
+        - text: the SubjectId made from that email.
+      - listitem:
+        - strong: "90 days after your last Grant ends:"
+        - text: when each Grant was last used.
+      - listitem:
+        - strong: "366 days after it is written:"
+        - text: "Audit log entries: when a Grant was made, refreshed or ended, with its SubjectId and Scopes."
+      - listitem:
+        - strong: "1 day after the Grant ends:"
+        - text: "a Pending owner grant waiting for the Owner to confirm it: the client's id and name, its redirect host, the Scopes asked for, the authorization request's query, a hash of the asking browser's cookie and the Owner's SubjectId."
+      - listitem: "Cloudflare Turnstile checks the sign-in form: it sees your network address and signals from your browser to tell people from bots."
+      - listitem: Counters used to slow down too many sign-in requests, keyed by a hash of your network, are kept only for a short window; the limit per email address counts your Sign-in link records.
+      - listitem: A Grants page session and its cookie last as long as a sign-in link works; signing out deletes the session.
+    - paragraph:
+      - strong: "Lifetimes:"
+      - text: a sign-in link works for 15 minutes. A Visitor's Grant lasts 30 days and the Owner's 7 days; an access token lasts at most 1 hour.
+    - paragraph:
+      - strong: "Who processes it:"
+      - text: Cloudflare, which hosts and stores everything this site runs on. Sign-in emails are sent through Cloudflare's email service.
+  - region "The MCP server (Cadence)":
+    - heading "The MCP server (Cadence)" [level=2]
+    - paragraph: "What it collects:"
+    - list:
+      - listitem: which Grant made each call, counted to keep within limits
+      - listitem: when each Grant was last used, which it passes to Fermata
+    - paragraph:
+      - strong: "Why:"
+      - text: To check every call against its Grant and to keep the service available to everyone.
+    - paragraph: "How long it is kept:"
+    - list:
+      - listitem:
+        - strong: "90 days after your last Grant ends:"
+        - text: when each Grant was last used.
+      - listitem: Counters used to slow down too many calls, keyed by your Grant, are kept only for a short window.
+      - listitem: What your agent asks is passed to the Motif that answers it and is not kept.
+    - paragraph:
+      - strong: "Who processes it:"
+      - text: Cloudflare, which hosts and stores everything this site runs on.
+  - region "These pages (Overture)":
+    - heading "These pages (Overture)" [level=2]
+    - paragraph:
+      - strong: "Why:"
+      - text: To show you these pages.
+    - paragraph: "How long it is kept:"
+    - list:
+      - listitem: Nothing about you is stored.
+      - listitem: The accent colour you pick is kept in your own browser, not on the server.
+    - paragraph:
+      - strong: "Who processes it:"
+      - text: Cloudflare, which hosts and stores everything this site runs on.
+  - region "The echo test (Echo)":
+    - heading "The echo test (Echo)" [level=2]
+    - paragraph:
+      - strong: "Why:"
+      - text: To answer a test question.
+    - paragraph: "How long it is kept:"
+    - list:
+      - listitem: Nothing about you is stored.
+    - paragraph:
+      - strong: "Who processes it:"
+      - text: Cloudflare, which hosts and stores everything this site runs on.
+  - region "The Owner's profile (Tonic)":
+    - heading "The Owner's profile (Tonic)" [level=2]
+    - paragraph:
+      - strong: "Why:"
+      - text: To answer questions about the Owner from what the Owner has published.
+    - paragraph: "How long it is kept:"
+    - list:
+      - listitem: Nothing about you is stored.
+    - paragraph:
+      - strong: "Who processes it:"
+      - text: Cloudflare, which hosts and stores everything this site runs on.
+  - region "The blog (Fugue)":
+    - heading "The blog (Fugue)" [level=2]
+    - paragraph:
+      - strong: "Why:"
+      - text: To serve the Owner's posts.
+    - paragraph: "How long it is kept:"
+    - list:
+      - listitem: Nothing about you is stored.
+    - paragraph:
+      - strong: "Who processes it:"
+      - text: Cloudflare, which hosts and stores everything this site runs on.
+  - region "Request logs":
+    - heading "Request logs" [level=2]
+    - paragraph: "Each part of this site writes a line for each request: what kind of request it was and how it ended, and for a call from your agent, your SubjectId, the Grant's id and the name of the Tool called. A line never holds your network address, your email address or what you asked. Cloudflare keeps these lines for up to 7 days."
+  - region "Deleting your data":
+    - heading "Deleting your data" [level=2]
+    - paragraph: Records are deleted on the schedule above.
+    - paragraph: You can see and revoke your connections on the Grants page, where you sign in.
+  - region "Contact":
+    - heading "Contact" [level=2]
+    - paragraph:
+      - text: "Contact:"
+      - link "https://example.com/contact":
+        - /url: https://example.com/contact
+    - paragraph: "Jurisdiction: Example Country"
+- contentinfo:
+  - navigation "About this site":
+    - heading "About this site" [level=2]
+    - list:
+      - listitem:
+        - link "Privacy notice":
+          - /url: /privacy
+  - group "Accent colour":
+    - paragraph: Accent colour
+    - button "Indigo" [pressed]
+    - button "Blue"
+    - button "Sky"
+    - button "Violet"
+    - button "Orange"

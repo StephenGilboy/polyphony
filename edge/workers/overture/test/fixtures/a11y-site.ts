@@ -9,6 +9,9 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parseSiteConfig } from "../../src/domain/config.ts";
 import { homePage, type PageAssets } from "../../src/domain/home.ts";
+import { COMPONENTS } from "../../src/domain/legal/facts.ts";
+import { privacyPage } from "../../src/domain/legal/privacy.ts";
+import { RETENTION } from "../../src/shell/retention.ts";
 import { pageHeaders } from "../../src/domain/headers.ts";
 import { ACCENTS, ACCENT_STORAGE_KEY, HTML_ROUTES, pageRegistry } from "../../src/domain/pages.ts";
 import { LOCAL_MCP_URL, siteVars } from "./site.ts";
@@ -44,10 +47,20 @@ export const homeSamples = [
   ),
 ];
 
+/** The sample privacy notices: the plain sample, and one listing every component under a long site name (titles must differ). */
+export const privacySamples = [
+  privacyPage(config(siteVars(LOCAL_MCP_URL)), TESTKIT_ASSETS, RETENTION),
+  privacyPage(
+    config({ ...siteVars(LOCAL_MCP_URL), SITE_NAME: "An Example Site With A Rather Long Name", LIVE_COMPONENTS: JSON.stringify(COMPONENTS) }),
+    TESTKIT_ASSETS,
+    RETENTION,
+  ),
+];
+
 export const overtureSite = {
   name: "overture",
   registry: pageRegistry,
-  samples: { "/": homeSamples },
+  samples: { "/": homeSamples, "/privacy": privacySamples },
   htmlRoutes: HTML_ROUTES,
   headers: pageHeaders("html", true),
   assetsDir: ASSETS_DIR,

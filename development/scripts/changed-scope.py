@@ -16,7 +16,8 @@ A path is in scope when it matches a glob with the backlog lint's meaning
 (`*` inside a segment, `**` whole segments, a bare name also covers
 name/**) but case-sensitively, since the lint ignores case for macOS and a
 merge must not. Always allowed besides `paths:`: the story's own story, plan
-and PR notes files, followups.md, readiness.md when a story file changed and
+and PR notes files, followups.md, any decision or follow-up entry file
+(PLAT-0011), readiness.md when a story file changed and
 only its generated block differs, and Cargo.lock when a Cargo.toml in scope
 changed. Paths holding glob characters or a newline, or not UTF-8, are
 violations: something downstream might read them as globs.
@@ -40,6 +41,8 @@ STORIES = "development/backlog/stories/"
 PLANS = "development/backlog/plans/"
 PR_NOTES = "development/backlog/pr-notes/"
 FOLLOWUPS = "development/backlog/followups.md"
+# One file per decision and follow-up (PLAT-0011): any story may add or edit one.
+ENTRY_FILE = re.compile(r"(?:requirements/decisions/D|development/backlog/followups/FU)-[0-9]{4,}-[a-z0-9-]+\.md")
 READINESS = "development/backlog/readiness.md"
 BEGIN_PREFIX = "<!-- backlog-lint:begin"
 END_PREFIX = "<!-- backlog-lint:end"
@@ -128,7 +131,7 @@ def scope_violations(
         if why:
             out.append(f"{p!r}: {why}")
             continue
-        if p in own or own_story.fullmatch(p) or any(matches(p, g) for g in globs):
+        if p in own or own_story.fullmatch(p) or ENTRY_FILE.fullmatch(p) or any(matches(p, g) for g in globs):
             continue
         if p == READINESS and story_changed and readiness_ok(base_readiness, head_readiness):
             continue

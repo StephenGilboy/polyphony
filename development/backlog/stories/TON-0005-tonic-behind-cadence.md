@@ -29,6 +29,9 @@ paths:
   - development/scripts/tests/self-hosting/self-hosting.test.sh
   - .github/workflows/deploy.yml
   - .github/workflows/drift.yml
+  - development/scripts/bootstrap/lib/bootstrap.mjs
+  - development/scripts/tests/bootstrap/unit/tonic-publish.test.mjs
+  - development/runbooks/bootstrap.md
   - development/live/tonic/**
   - development/live/fermata/scenarios.mjs
   - development/live/README.md
