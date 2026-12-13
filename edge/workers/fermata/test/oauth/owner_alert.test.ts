@@ -1,0 +1,215 @@
+// FER-0007 PR 4a: the Owner alert (D-34, D-331). The first Pending owner
+// grant in a 24-hour window and the entry into the lockout email the Owner
+// at once, only at OWNER_EMAIL; later holds and attempts during the lockout
+// add a line to that window's digest instead (the hourly cron that sends
+// digests is PR 4b). An alert whose send fails stays as a digest line.
+// Neither the mail nor a digest line carries a code, the secret or a
+// SubjectId, and the client's name, which is its own words, stays out of
+// the Subject. On real local D1 and KV.
+import { TEST_REDIRECT_URI, pkce } from "@polyphony/testkit/fermata/client";
+import { describe, expect, it } from "vitest";
+import { OWNER_GRANT_COOKIE } from "../../src/domain/owner_grant/pending.ts";
+import { codeAt, decodeOwnerTotpSecret, totpKey } from "../../src/shell/owner_grant/totp.ts";
+import { TEST_SENDER, identityOf } from "../fixtures/config.ts";
+import { freshStorePerTest } from "../storage/fixtures.ts";
+import { db, fermataFor, recordingMail, registered, rows } from "./harness.ts";
+
+freshStorePerTest();
+
+// A synthetic base32 TOTP secret for these tests only (160 bits), never anyone's.
+const FIXTURE_SECRET = ["GEZDGNBVGY3TQOJQ", "GEZDGNBVGY3TQOJQ"].join("");
+const OWNER_EMAIL = identityOf("staging").ownerEmail;
+const OWNER = identityOf("staging").ownerSubjectId;
+const DAY = 24 * 60 * 60;
+const FIREFOX = "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0";
+
+type F = ReturnType<typeof fermataFor>;
+
+async function codeFor(offset = 0): Promise<string> {
+  const bytes = decodeOwnerTotpSecret(FIXTURE_SECRET);
+  if (bytes === null) throw new Error("fixture secret");
+  return codeAt(await totpKey(bytes), Math.floor(Date.now() / 30_000) + offset);
+}
+
+const cookieValue = (r: Response): string | null => {
+  const c = r.headers.getSetCookie().find((s) => s.startsWith(`${OWNER_GRANT_COOKIE}=`));
+  return c === undefined ? null : (c.split(";")[0]?.slice(OWNER_GRANT_COOKIE.length + 1) ?? null);
+};
+
+async function owner(over: Record<string, unknown> = {}): Promise<{ f: F; clientId: string }> {
+  const f = fermataFor({ email: OWNER_EMAIL, over: { OWNER_TOTP_SECRET: FIXTURE_SECRET, ...over } });
+  return { f, clientId: await registered(f, { client_name: "Totally Your Laptop" }) };
+}
+
+/** Signs the Owner in and approves a Private scope from Firefox: answers the held pending's cookie value. */
+async function held(f: F, clientId: string): Promise<string> {
+  const { challenge } = await pkce();
+  const r = await f.send(new Request(f.client.authorizeUrl({ clientId, redirectUri: TEST_REDIRECT_URI, challenge, scope: "fugue:write" }), { redirect: "manual", headers: { "user-agent": FIREFOX } }));
+  const cookie = cookieValue(r);
+  if (r.status !== 200 || cookie === null) throw new Error(`not held: ${r.status}`);
+  return cookie;
+}
+
+function post(f: F, cookie: string, code: string): Promise<Response> {
+  return f.send(
+    new Request(`${f.origin}/oauth/owner-grant`, {
+      method: "POST",
+      redirect: "manual",
+      headers: { "content-type": "application/x-www-form-urlencoded", cookie: `${OWNER_GRANT_COOKIE}=${cookie}`, origin: f.origin },
+      body: new URLSearchParams({ code }).toString(),
+    }),
+  );
+}
+
+/** Ends the live pending so the next hold is allowed (as a release or the cron would). */
+const endLive = () => db.prepare("UPDATE pending_owner_grants SET ended_at = created_at, end_reason = 'expired' WHERE ended_at IS NULL").run();
+
+type Line = { kind: string; at: number; client: string; host: string; scopes: string };
+const windows = async () => (await rows("owner_alerts")).map((w) => ({ start: w.window_start as number, lines: JSON.parse(w.digest as string) as Line[], sent: w.sent }));
+
+/** Denies the live pending with five wrong codes. */
+async function deny(f: F, cookie: string): Promise<void> {
+  for (let i = 0; i < 5; i++) await post(f, cookie, (await codeFor(-3)) === "000000" ? "000001" : "000000");
+}
+
+describe("given no Owner alert in the last 24 hours, when a Pending owner grant is held", () => {
+  it("then the Owner is emailed at once, only at OWNER_EMAIL, and a window opens with an empty digest", async () => {
+    const { f, clientId } = await owner();
+    await held(f, clientId);
+    expect(f.mail.sent).toHaveLength(1);
+    const [m] = f.mail.sent;
+    expect(m?.to).toBe(OWNER_EMAIL);
+    expect(m?.from).toBe(TEST_SENDER);
+    expect(m?.text).toContain('calls itself "Totally Your Laptop"');
+    expect(m?.text).toContain(new URL(TEST_REDIRECT_URI).host);
+    expect(m?.text).toContain("fugue:write");
+    expect(m?.text).toContain("Firefox");
+    expect(m?.text).toMatch(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z/);
+    const [w] = await windows();
+    expect(w?.lines).toEqual([]);
+    expect(w?.sent).toBe(0);
+  });
+
+  it("then the client's name, its own words, stays out of the Subject", async () => {
+    const { f, clientId } = await owner();
+    await held(f, clientId);
+    expect(f.mail.sent[0]?.subject).not.toContain("Totally Your Laptop");
+    expect(f.mail.sent[0]?.subject).toContain("Example Site");
+  });
+});
+
+describe("given an Owner alert was sent within the last 24 hours", () => {
+  it("when another Pending owner grant is held, then no email is sent and it is a line in that window's digest", async () => {
+    const { f, clientId } = await owner();
+    await held(f, clientId);
+    await endLive();
+    await held(f, clientId);
+    expect(f.mail.sent).toHaveLength(1);
+    const ws = await windows();
+    expect(ws).toHaveLength(1);
+    expect(ws[0]?.lines).toHaveLength(1);
+    expect(ws[0]?.lines[0]).toMatchObject({ kind: "held", client: "Totally Your Laptop", host: new URL(TEST_REDIRECT_URI).host, scopes: "fugue:write" });
+    expect(typeof ws[0]?.lines[0]?.at).toBe("number");
+  });
+
+  it("when the window has passed and a Pending owner grant is held, then the Owner is emailed at once and a new window opens", async () => {
+    const { f, clientId } = await owner();
+    await held(f, clientId);
+    await db.prepare("UPDATE owner_alerts SET window_start = window_start - ?1").bind(DAY).run();
+    await endLive();
+    await held(f, clientId);
+    expect(f.mail.sent).toHaveLength(2);
+    expect(await windows()).toHaveLength(2);
+  });
+
+  it("when a second Owner Grant is asked for while one is waiting, then no alert is sent and nothing joins the digest", async () => {
+    const { f, clientId } = await owner();
+    await held(f, clientId);
+    const { challenge } = await pkce();
+    const r = await f.client.authorize({ clientId, redirectUri: TEST_REDIRECT_URI, challenge, scope: "fugue:write" });
+    expect(r.status).toBe(409);
+    expect(f.mail.sent).toHaveLength(1);
+    expect((await windows())[0]?.lines).toEqual([]);
+  });
+});
+
+describe("given a Pending owner grant, when the 5th wrong code enters the lockout", () => {
+  it("then the Owner is emailed at once even inside a window, and codes during the lockout are digest lines, not emails", async () => {
+    const { f, clientId } = await owner();
+    const cookie = await held(f, clientId);
+    await deny(f, cookie);
+    expect(f.mail.sent).toHaveLength(2);
+    expect(f.mail.sent[1]?.to).toBe(OWNER_EMAIL);
+    expect(f.mail.sent[1]?.subject).toContain("denied");
+    expect(f.mail.sent[1]?.text).toContain('calls itself "Totally Your Laptop"');
+    // A new pending in the lockout: its hold and each locked code join the digest.
+    const again = await held(f, clientId);
+    expect((await post(f, again, await codeFor())).status).toBe(429);
+    expect((await post(f, again, await codeFor())).status).toBe(429);
+    expect(f.mail.sent).toHaveLength(2);
+    expect((await windows())[0]?.lines.map((l) => l.kind)).toEqual(["held", "locked", "locked"]);
+  });
+
+  it("with no window open, then the denial opens one", async () => {
+    const { f, clientId } = await owner();
+    const cookie = await held(f, clientId);
+    await db.prepare("DELETE FROM owner_alerts").run();
+    await deny(f, cookie);
+    expect(f.mail.sent).toHaveLength(2);
+    expect(await windows()).toHaveLength(1);
+  });
+
+  it("then a wrong code before the 5th sends nothing", async () => {
+    const { f, clientId } = await owner();
+    const cookie = await held(f, clientId);
+    expect((await post(f, cookie, (await codeFor(-3)) === "000000" ? "000001" : "000000")).status).toBe(400);
+    expect(f.mail.sent).toHaveLength(1);
+    expect((await windows())[0]?.lines).toEqual([]);
+  });
+});
+
+describe("given the alert can't be sent", () => {
+  it("when the first hold's email fails, then it stays as the window's first digest line and only its error code is logged", async () => {
+    const mail = recordingMail({ code: "E_RATE_LIMIT_EXCEEDED", message: OWNER_EMAIL });
+    const { f, clientId } = await owner({ SIGN_IN_MAIL: mail });
+    await held(f, clientId);
+    expect(mail.sent).toEqual([]);
+    const ws = await windows();
+    expect(ws).toHaveLength(1);
+    expect(ws[0]?.lines.map((l) => l.kind)).toEqual(["held"]);
+  });
+
+  it("when the denial's email fails, then it is a digest line", async () => {
+    const { f, clientId } = await owner();
+    const cookie = await held(f, clientId);
+    const failing = recordingMail({ code: "E_INTERNAL_SERVER_ERROR" });
+    (f.env as Record<string, unknown>)["SIGN_IN_MAIL"] = failing;
+    await deny(f, cookie);
+    expect((await windows())[0]?.lines.map((l) => l.kind)).toEqual(["denied"]);
+  });
+
+  it("when there is no mail binding, then the hold still waits and the line is kept", async () => {
+    const { clientId, f } = await owner({ SIGN_IN_MAIL: undefined });
+    await held(f, clientId);
+    expect((await rows("pending_owner_grants"))[0]?.ended_at).toBeNull();
+    expect((await windows())[0]?.lines.map((l) => l.kind)).toEqual(["held"]);
+  });
+});
+
+describe("security: given an Owner alert, when it is sent", () => {
+  it("then its only recipient is OWNER_EMAIL and it carries no code, secret or SubjectId, nor does any digest line", async () => {
+    const { f, clientId } = await owner();
+    const cookie = await held(f, clientId);
+    const typed: string[] = [];
+    for (let i = 0; i < 5; i++) {
+      const c = String(100000 + i);
+      typed.push(c);
+      await post(f, cookie, c);
+    }
+    const again = await held(f, clientId);
+    await post(f, again, await codeFor());
+    expect(f.mail.sent.map((m) => m.to)).toEqual([OWNER_EMAIL, OWNER_EMAIL]);
+    const everything = JSON.stringify([f.mail.sent, await rows("owner_alerts")]);
+    for (const secret of [FIXTURE_SECRET, OWNER, cookie, again, ...typed, await codeFor()]) expect(everything).not.toContain(secret);
+  });
+});
