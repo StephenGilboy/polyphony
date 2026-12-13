@@ -64,14 +64,30 @@ function compare(path, want, got, out) {
   if (want !== got) out.push(`${path}: expected ${show(want)}, got ${show(got)}`);
 }
 
+// FU-706: GitHub returns a repository's merge settings only to a token with
+// contents read AND write (GET /repos/{owner}/{repo}), so the read-only
+// settings token sees none of them. When every one is missing, they are
+// reported as not visible to the token, never as drift; when only some are
+// missing, or one the token sees differs, that is drift as before.
+export const MERGE_SETTINGS = Object.freeze(["allow_merge_commit", "allow_rebase_merge", "allow_squash_merge", "squash_merge_commit_title", "squash_merge_commit_message", "allow_auto_merge", "delete_branch_on_merge"]);
+
+const mergeHidden = (observed) => isObj(observed?.repository) && MERGE_SETTINGS.every((k) => observed.repository[k] === undefined);
+
+/** The paths the token can't see, as "repository.<name>"; empty unless every merge setting is missing. */
+export function notVisible(desired, observed) {
+  if (!mergeHidden(observed)) return [];
+  return MERGE_SETTINGS.filter((k) => desired?.repository?.[k] !== undefined).map((k) => `repository.${k}`);
+}
+
 /** Every difference, as "<path>: expected X, got Y". */
 export function diffSettings(desired, observed) {
   const out = [];
+  const hidden = new Set(notVisible(desired, observed));
   for (const k of new Set([...Object.keys(desired), ...Object.keys(observed)])) {
     if (k === "notes") continue;
     compare(k, desired[k], observed[k], out);
   }
-  return out;
+  return out.filter((line) => !hidden.has(line.slice(0, line.indexOf(": "))));
 }
 
 const R = "/repos/:repo";
@@ -255,9 +271,11 @@ async function main(cmd) {
     if (!token) throw new Error("GH_SETTINGS_READ_TOKEN is not set (the drift environment's read-only settings token)");
     const observed = await readObserved(fetchGetter({ token, repo }));
     const d = diffSettings(desired, observed);
+    const hidden = notVisible(desired, observed);
+    if (hidden.length) console.log(`not checked: ${hidden.join(", ")} (not visible to this token: GitHub shows merge settings only to a token with contents write; check them with an admin login)`);
     for (const line of d) console.log(`drift: ${line}`);
     if (d.length) {
-      console.log(`repo settings: ${d.length} difference(s) from development/scripts/repo-settings/settings.json; apply the file from Stephen's machine (apply.sh) or change it in a PR`);
+      console.log(`repo settings: ${d.length} difference(s) from development/scripts/repo-settings/settings.json; change GitHub's settings to match, or the file in a PR`);
       return 1;
     }
     console.log("repo settings: no drift");
