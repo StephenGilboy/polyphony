@@ -14,6 +14,8 @@ paths:
   - development/review/checklist.md
   - development/orchestrator.md
   - development/samples/repertoire/**
+  - development/scripts/backlog-lint.py
+  - development/scripts/tests/backlog-lint/**
 depends_on: [REP-0007, REP-0008]
 decisions: [D-346, D-347, D-350]
 blocked_by_oq: []

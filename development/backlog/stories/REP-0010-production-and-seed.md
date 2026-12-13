@@ -4,7 +4,7 @@ context: Library
 epic: REP
 title: Repertoire on production, and the Owner's seed Lessons
 type: infra
-wave: null   # after REP-0007 and REP-0009; the seed needs the Owner's second log located
+wave: null   # after REP-0007 and REP-0009
 branch: story/REP-0010-production-and-seed
 model_tier: top
 paths:

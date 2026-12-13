@@ -10,19 +10,22 @@ model_tier: top
 paths:
   - edge/workers/motif-repertoire/**
 depends_on: [REP-0003, FER-0007]
-decisions: [D-06, D-34, D-345, D-346, D-347, D-348]
+decisions: [D-06, D-34, D-72, D-345, D-346, D-347, D-348]
 blocked_by_oq: []
 acceptance:
   - "Given a Grant with repertoire:shelf, when it adds, lists, reads and deletes Sketches on a named Shelf, then each works and a new Shelf name is created on first use"
   - "Given a Sketch past its configured expiry since last read, when the daily job runs, then it is deleted"
   - "Given a Grant with repertoire:propose, when it proposes a Lesson, then both nets run and the Proposal is stored as open with a random reference and the calling client's name"
   - "Given a Sketch reference, when proposed from it, then the Proposal runs every check and the Sketch is unchanged"
+  - "Given Sketches returned by any Tool, when rendered, then the answer opens with the fixed unreviewed-notes line and names the client that wrote each Sketch (D-346)"
   - "repertoire.my_proposals lists only Proposals made through the calling Grant, with their state"
   - "Given a cap reached (Proposals per Grant per day, open Proposals, Shelves, Sketches per Shelf, bytes per Shelf), when another write is tried, then it is refused and nothing queues"
 security:
+  - "Given claims for a Subject that is not the Owner, when any Private Tool is called, then the Worker refuses it even if the Scopes match"
   - "Given a Grant without repertoire:propose, when it calls repertoire.propose, then it is refused (B23)"
   - "Given a Grant with repertoire:propose but not repertoire:curate, when it tries any approve, decline, withdraw or import, then it is refused: an agent can't publish"
   - "Given a stolen Agent Grant flooding Proposals, when past the daily cap, then each is refused and the Owner's open-Proposals total is bounded"
+  - "Given a Sketch written by an injected agent on one project, when another project's agent reads it, then it arrives framed as unreviewed notes with its writer named, never as an instruction (B23, B24)"
   - "Given a Sketch holding an injection or a credential-shaped string, when added, then it is refused like a Proposal would be"
 tasks:
   - D1 tables for Shelves, Sketches and Proposals; the caps from config; the expiry job

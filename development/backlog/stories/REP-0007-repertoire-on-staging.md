@@ -17,9 +17,9 @@ depends_on: [REP-0005, CAD-0005, OPS-0003, OPS-0005]
 decisions: [D-46, D-47, D-104, D-349]
 blocked_by_oq: []
 acceptance:
-  - "OpenTofu creates Repertoire's D1 per environment and Cadence's binding to it; the deploy pipeline deploys it to staging"
+  - "OpenTofu creates Repertoire's D1 per environment, bound to Repertoire alone, and Cadence's service binding to Repertoire; the deploy pipeline deploys it to staging"
   - "Staging is seeded with the synthetic sample Lessons and canary Lessons only"
-  - "Live checks on staging: a Public read finds a sample Lesson with the framing line; an Agent Grant proposes and keeps a Sketch; curation Tools refuse the Agent Grant"
+  - "Live checks on staging with a Visitor test Grant: a Public read finds a sample Lesson with the framing line; every shelf, propose and curation Tool refuses it. Checks that use an Agent Grant wait for REP-0008 to say how CI could hold one"
   - "Repertoire's D1 is in OPS-0005's backups and restore drill"
 security:
   - "Given staging, when a live check reads with repertoire:read, then no Proposal or Sketch is returned (B24)"
