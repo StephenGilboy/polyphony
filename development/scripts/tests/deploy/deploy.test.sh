@@ -261,6 +261,7 @@ workers_live() {
 }
 # source_fps: each staging Worker's source fingerprint for this job's values, as JSON.
 source_fps() {
+    # shellcheck disable=SC2016 # the single-quoted text is JavaScript, read by node, not the shell
     "$REAL_NODE" --input-type=module -e '
 const [lib, manifestFile, ...workers] = process.argv.slice(1);
 const { planGenerated, readManifest } = await import(`${lib}/generated.mjs`);
