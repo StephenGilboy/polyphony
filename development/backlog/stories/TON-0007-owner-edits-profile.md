@@ -42,6 +42,7 @@ acceptance:
   - "tonic.draft_profile answers every parser and net finding by path and rule, and stores nothing, when the document is refused"
   - "tonic.publish_profile signs the draft's version and the pointer with Tonic's own key and makes it current; publishing the current version again writes nothing"
   - "tonic.rollback_profile makes an earlier stored version current again; tonic.profile_versions lists the stored versions, newest first, with the current one marked"
+  - "tonic.withdraw_version deletes a stored version at once and refuses the current one"
   - "no Tool, Visitor or Owner, ever serves the draft through tonic:read"
   - "the content source, its workflow template, the publish command and the bootstrap's Tonic step are retired, with their variables and secrets"
 security:
@@ -51,6 +52,8 @@ security:
   - "Given a forged version or pointer written straight into KV, when Tonic reads it, then its signature fails and Tonic answers Unavailable"
   - "Given a draft stored but not published, when a Visitor calls any tonic:read Tool, then the answer is built from the current version only"
   - "Given a publish whose expected current version is no longer current, when called, then it refuses and writes nothing"
+  - "Given a draft planted straight into KV, when the Owner publishes a version, then Tonic signs only bytes whose SHA-256 is that version and that pass the parser and both nets again, and otherwise refuses and writes nothing"
+  - "Given a draft argument larger than the size cap, when drafted, then it is refused before parsing and nothing is stored"
 tasks:
   - outlined by the plan; a new decision amends D-48 (the Profile is written through Tonic by the Owner) and supersedes D-231..D-233's content source
 ---
