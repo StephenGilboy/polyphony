@@ -352,7 +352,7 @@ describe("security: an error Cadence throws", () => {
   });
 
   it("is logged by its class only when it escapes the request path, through console.error", async () => {
-    const throwing = { authenticate: async () => Promise.reject(new RangeError(`${MARKER} at 10.0.0.7`)) };
+    const throwing = { authenticate: async () => Promise.reject(new RangeError(`${MARKER} at 10.0.0.7`)), recordUse: async () => {} };
     const h = await harness(freshEnv(), { authority: throwing });
     const call = modernCall("echo.say", { text: "x" });
     const { result, lines, records, errors } = await logsOf(async () => {

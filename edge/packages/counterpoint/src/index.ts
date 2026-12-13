@@ -146,6 +146,9 @@ export function motifForBinding(name: string): Result<string> {
   return problem ? fail(problem) : rt.call(() => raw.motif_for_binding(name));
 }
 
+/** D-09's interval in seconds: a Grant's last use is written at most this often (Counterpoint's own constant). */
+export const LAST_USED_INTERVAL_SECS: number = raw.last_used_interval_secs();
+
 /** Whether last-used is due again (at most once a minute, D-09). */
 export function lastUsedDue(lastWritten: number | undefined, now: number): Result<boolean> {
   if ((lastWritten !== undefined && !isTime(lastWritten)) || !isTime(now)) return fail(MALFORMED);
