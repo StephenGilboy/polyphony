@@ -167,7 +167,7 @@ export function sections(model: HomePage): Section[] {
           items: [
             [strong("Scopes:"), t(" your agent gets only the Scopes you approve. A Visitor can hold Public scopes only; Private scopes are the Owner's alone.")],
             [strong("Expiry:"), t(" every connection, called a Grant, ends by itself after a set time. Your agent then asks you to sign in again.")],
-            [strong("Revocation:"), t(" a revoked Grant stops working from its next call.")],
+            [strong("Revocation:"), t(" a revoked Grant stops working from its next call. "), { kind: "page", label: "See and revoke your connections", path: "/oauth/grants" }, t(".")],
             [strong("Last used:"), t(" each Grant records when it was last used, for you and the Owner to see.")],
           ],
         },

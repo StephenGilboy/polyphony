@@ -181,20 +181,30 @@ export function grantsSessionHashInput(id: string): string {
   return `grants-session:${id}`;
 }
 
-export type GrantsStatus = { readonly kind: "revoked"; readonly client: string } | { readonly kind: "nothing" } | { readonly kind: "failed" };
+/** A status after a revoke; `email` is set when the verified Owner revoked another Subject's Grant (FER-0005 PR 4b). */
+export type GrantsStatus = { readonly kind: "revoked"; readonly client: string; readonly email?: string } | { readonly kind: "nothing" } | { readonly kind: "failed" };
+
+const ended = (r: GrantRow, id: string | null) => r.grantId === id && (r.state === "revoked" || r.state === "revoked_by_owner");
 
 /**
  * The status the page shows, from its query. `revoked=<id>` names a client
- * only for this Subject's own revoked Grant, so a made-up link can't make
- * the page say something false. Anything else shows no status.
+ * only for a revoked Grant the page itself lists: this Subject's own, or,
+ * in the verified Owner's view, `others`' with their email. So a made-up
+ * link can't make the page say something false. Anything else shows no
+ * status.
  */
-export function grantsStatus(query: URLSearchParams, view: GrantsView): GrantsStatus | null {
+export function grantsStatus(query: URLSearchParams, view: GrantsView, others: readonly SubjectGrants[] = []): GrantsStatus | null {
   const keys = [...query.keys()];
   if (keys.length !== 1) return null;
   if (keys[0] === "revoked") {
     const id = only(query, "revoked");
-    const row = view.rows.find((r) => r.grantId === id && (r.state === "revoked" || r.state === "revoked_by_owner"));
-    return row === undefined ? null : Object.freeze({ kind: "revoked" as const, client: row.client });
+    const row = view.rows.find((r) => ended(r, id));
+    if (row !== undefined) return Object.freeze({ kind: "revoked" as const, client: row.client });
+    for (const s of others) {
+      const theirs = s.rows.find((r) => ended(r, id));
+      if (theirs !== undefined) return Object.freeze({ kind: "revoked" as const, client: theirs.client, email: s.email });
+    }
+    return null;
   }
   const result = only(query, "result");
   if (result === "nothing") return Object.freeze({ kind: "nothing" as const });
