@@ -38,6 +38,10 @@ paths:
   - requirements/decisions/**
   - development/scripts/tests/live/**
   - development/backlog/followups/**
+  - GLOSSARY.md
+  - development/self-hosting.md
+  - development/architecture.md
+  - development/scripts/tests/affected/cases.py
 depends_on: [TON-0005]
 decisions: [D-34, D-35, D-37, D-48, D-49, D-50, D-51, D-230, D-231, D-232, D-233, D-351]
 blocked_by_oq: []
