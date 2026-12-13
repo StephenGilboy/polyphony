@@ -8,7 +8,7 @@
 // the Subject. On real local D1 and KV.
 import { TEST_REDIRECT_URI, pkce } from "@polyphony/testkit/fermata/client";
 import { describe, expect, it } from "vitest";
-import { type AlertFacts, browserFamily, countryOf, digestLine, ownerAlertMail } from "../../src/domain/owner_grant/alert.ts";
+import { type AlertFacts, browserFamily, countryOf, digestLine, ownerAlertMail, ownerDigestMail } from "../../src/domain/owner_grant/alert.ts";
 import { OWNER_GRANT_COOKIE } from "../../src/domain/owner_grant/pending.ts";
 import { codeAt, decodeOwnerTotpSecret, totpKey } from "../../src/shell/owner_grant/totp.ts";
 import { addOwnerAlertLine } from "../../src/shell/storage/index.ts";
@@ -307,5 +307,22 @@ describe("the alert's parts", () => {
 
   it("keeps a digest line to the kind, time, client, host and Scopes", () => {
     expect(JSON.parse(digestLine(facts))).toEqual({ kind: "held", at: 1_797_000_000, client: "Laptop", host: "app.example.test", scopes: "fugue:write" });
+  });
+
+  it("given the Grants page's Owner step (FER-0005 PR 4a), then only the lockout entry is mailed at once, it names the connections page and no app, and its digest line says where", () => {
+    const grants = { client: "", host: "", scopes: "", place: "grants" as const };
+    const denied = mail({ ...grants, kind: "denied" });
+    expect(denied?.subject).toBe("Wrong codes on your connections page on Example Site");
+    expect(denied?.text).toContain("on your connections page on Example Site");
+    expect(denied?.text).not.toContain("The app calls itself");
+    expect(denied?.text).toContain("country NZ");
+    expect(mail({ ...grants, kind: "held" })).toBeNull();
+    expect(mail({ ...grants, kind: "locked" })).toBeNull();
+    const line = JSON.parse(digestLine({ ...facts, ...grants, kind: "locked" }));
+    expect(line).toEqual({ kind: "locked", at: 1_797_000_000, client: "", host: "", scopes: "", place: "grants" });
+    const digest = ownerDigestMail({ to: OWNER_EMAIL, from: TEST_SENDER, siteName: "Example Site", lines: [line, { ...line, place: "elsewhere" }] });
+    expect(digest?.text).toContain("A code was posted on your connections page during the lockout");
+    expect(digest?.text).not.toContain("The app calls itself");
+    expect(digest?.text).toContain("1 more could not be read.");
   });
 });

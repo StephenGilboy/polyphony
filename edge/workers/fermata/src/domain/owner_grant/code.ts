@@ -83,3 +83,13 @@ export function ownerLinkCap(subjectId: string, ownerSubjectId: string, linkLife
   const owner = isOwner(subjectId, ownerSubjectId);
   return owner.ok && !owner.value ? undefined : { linkLifetime };
 }
+
+/**
+ * Whether a Grants session's Subject is the Owner (FER-0005 PR 4a, D-326):
+ * Counterpoint decides; a refusal there answers false, so the page shows
+ * only the session Subject's own Grants and offers no Owner step.
+ */
+export function grantsSessionIsOwner(subjectId: string, ownerSubjectId: string): boolean {
+  const owner = isOwner(subjectId, ownerSubjectId);
+  return owner.ok && owner.value;
+}

@@ -59,6 +59,8 @@ describe("given the Audit log's event names", () => {
         "owner_backup_code_used",
         "grants_session_started",
         "revoked_by_owner",
+        "owner_view_verified",
+        "owner_view_denied",
       ].sort(),
     );
   });
@@ -91,8 +93,8 @@ describe("given the Audit log's event names", () => {
     }
   });
 
-  it("given a failed code or a used backup code, when made, then only the SubjectId is needed", () => {
-    for (const event of ["owner_totp_failed", "owner_backup_code_used"]) {
+  it("given a failed code, a used backup code or the Owner's Grants-page step, when made, then only the SubjectId is needed", () => {
+    for (const event of ["owner_totp_failed", "owner_backup_code_used", "owner_view_verified", "owner_view_denied"]) {
       expect(made({ event, subjectId: VISITOR })).toEqual({ event, subjectId: VISITOR, grantId: null, client: null, scopes: null });
     }
   });
