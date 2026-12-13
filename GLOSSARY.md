@@ -32,6 +32,7 @@ Each term belongs to a bounded context (D-31): Contract (Counterpoint), Gateway 
 | **Subject pepper** | `importSubjectPepper`, `deriveSubjectId` | The secret key of the HMAC that turns a Normalised email into a SubjectId. Held only by Fermata as a non-extractable Web Crypto key, imported from its one spelling, never rotated (D-142); Counterpoint sees only the digest (`subject_from_digest`), never the pepper (D-241). |
 | **Subject kind** | `SubjectKind`, `subject_kind` | Whether a Grant is for a Visitor or the Owner: Owner only when the SubjectId is the configured Owner's. Decides which Grant lifetime applies. |
 | **Pending owner grant** | `PendingOwnerGrant` | An Owner Grant with Private scopes that exists but is not released: the client has no code or token until the Owner enters a valid TOTP code (D-34). Expires after 10 minutes. |
+| **Owner code** | `OwnerCode`, `CodeDecision` | A code that releases a Pending owner grant or opens the Owner's all-Grants view: a 6-digit TOTP code from the Owner's authenticator (later also a backup code). Five failed Owner codes in an hour lock every release for the rest of the hour (D-34). |
 | **Owner alert** | `OwnerAlert` | The email Fermata sends the Owner when a Pending owner grant is created or denied. |
 | **TOTP code** | `TotpStep` | The 6-digit code from the Owner's authenticator app, one per 30-second step. |
 | **Backup code** | `BackupCode` | One of ten single-use offline codes that can stand in for a TOTP code (D-36). |
