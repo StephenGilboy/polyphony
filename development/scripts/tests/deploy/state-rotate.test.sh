@@ -181,17 +181,18 @@ security_given_any_run_then_neither_passphrase_appears_in_its_output_or_tofus_er
     [[ "$(last "$d")" == "state-rotate: failed: neither passphrase reads staging's state"* ]] || { show "$d"; fail "the unreadable run's outcome"; }
 }
 
-security_given_a_derived_secret_row_then_the_job_refuses_and_the_state_is_unchanged() {
-    given "a secrets manifest with a derived-totp row (FU-605)"
+given_a_derived_secret_row_when_forward_runs_then_it_rewrites_and_names_the_row_the_next_deploy_puts_again() {
+    given "state under P1 (form A), a clean plan, and a secrets manifest with a derived-totp row (FU-605, FER-0007 PR 6b)"
     fixture
     printf '{ "workers": { "fermata": [{ "name": "OWNER_TOTP_SECRET", "kind": "derived-totp" }] } }\n' >"$SCRATCH/secrets.json"
     job_env forward
     when "the job runs"
     local out
-    out="$(rotate)" && fail "it passed"
-    then_ "it refuses with nothing changed, naming the row"
-    [[ "$(last "$out")" == "state-rotate: refused, nothing changed: "*"fermata.OWNER_TOTP_SECRET"* ]] || { show "$out"; fail "the outcome"; }
-    at A
+    out="$(rotate)" || { show "$out"; fail "it failed"; }
+    then_ "it rewrites, and names the row staging's next deploy puts again"
+    [[ "$(last "$out")" == "state-rotate: rewritten" ]] || { show "$out"; fail "the outcome"; }
+    grep -q "staging's next deploy puts these again.*fermata.OWNER_TOTP_SECRET" <<<"$out" || { show "$out"; fail "the row isn't named"; }
+    at C
     no_secret "$out"
 }
 
@@ -351,7 +352,7 @@ given_state_under_the_new_passphrase_and_an_unclean_plan_when_back_runs_then_it_
 
 scenarios=(
     security_given_any_run_then_neither_passphrase_appears_in_its_output_or_tofus_errors
-    security_given_a_derived_secret_row_then_the_job_refuses_and_the_state_is_unchanged
+    given_a_derived_secret_row_when_forward_runs_then_it_rewrites_and_names_the_row_the_next_deploy_puts_again
     security_given_a_bad_mode_no_next_passphrase_or_next_equal_to_current_then_it_refuses_and_nothing_changes
     security_given_the_job_script_then_it_runs_only_in_github_actions_and_masks_the_next_passphrase_before_anything_else
     security_given_tofu_errors_that_echo_both_passphrases_and_the_hcl_then_the_job_prints_them_redacted
