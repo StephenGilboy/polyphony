@@ -147,11 +147,23 @@ function wordsText(max: number, seed: number): string {
   }
 }
 
+let largest: Mutable | undefined;
+
 /**
- * Nearly the largest document the parser accepts: forty long roles, then
- * projects added while the canonical bytes stay within the document limit.
+ * Nearly the largest document the parser accepts (see buildLargestDoc),
+ * built once per test file: the build parses up to 40 times, which a busy CI
+ * runner can stretch past vitest's 5 s alone. Each caller gets its own copy.
  */
 export function largestDoc(): Mutable {
+  largest ??= buildLargestDoc();
+  return structuredClone(largest);
+}
+
+/**
+ * Forty long roles, then projects added while the canonical bytes stay
+ * within the document limit.
+ */
+function buildLargestDoc(): Mutable {
   const d = sampleDoc();
   const role0 = (d["roles"] as Mutable[])[0] as Mutable;
   const source = (role0["sources"] as unknown[])[0];
