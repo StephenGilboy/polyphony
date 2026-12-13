@@ -1,13 +1,33 @@
-// TON-0003: the diff printed before any write (scripts/lib/diff.ts), and the
-// secret-pattern net run after the parse (scripts/lib/secrets.ts). Every
+// TON-0003: the diff shown before any write (src/domain/diff.ts), and the
+// secret-pattern net run after the parse (src/domain/secrets.ts). Every
 // token-shaped value here is assembled at run time from parts, so no
 // committed file holds one (the gate's secret scan reads this file too).
 import { describe, expect, it } from "vitest";
-import { parseProfileDocument } from "../../src/domain/parse.ts";
-import type { ProfileDocument } from "../../src/domain/profile.ts";
-import { diffDocuments, formatDiff } from "../../scripts/lib/diff.ts";
-import { secretFinding } from "../../scripts/lib/secrets.ts";
-import { document, secondDocument } from "./fixtures.ts";
+import { diffDocuments, formatDiff } from "../src/domain/diff.ts";
+import { parseProfileDocument } from "../src/domain/parse.ts";
+import type { ProfileDocument } from "../src/domain/profile.ts";
+import { secretFinding } from "../src/domain/secrets.ts";
+import fixture from "./fixtures/synthetic-profile.json" with { type: "json" };
+
+type Mutable = Record<string, unknown>;
+
+/** TON-0001's invented person, not marked synthetic, after `edit`. */
+function document(edit: (d: Mutable) => void = () => {}): Mutable {
+  const d = structuredClone(fixture) as Mutable;
+  d.synthetic = false;
+  edit(d);
+  return d;
+}
+
+/** A second document: the first with one highlight changed and one project removed. */
+function secondDocument(): Mutable {
+  return document((d) => {
+    const roles = d.roles as Mutable[];
+    const role = roles[0] as Mutable;
+    (role.highlights as Mutable[])[0] = { text: "Moved the nightly batch job to an event queue and retired the cron host", sources: [{ kind: "owner" }] };
+    d.projects = (d.projects as unknown[]).slice(1);
+  });
+}
 
 function parsed(d: unknown): ProfileDocument {
   const r = parseProfileDocument(JSON.stringify(d));

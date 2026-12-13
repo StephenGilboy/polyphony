@@ -57,15 +57,25 @@ describe("the environments conventions and the deploy guard", () => {
   });
 });
 
-describe("security: the source never writes KV, fetches, or judges claims itself", () => {
-  it("has no put, delete or list call and no fetch", () => {
+describe("security: the source writes KV only in the Owner's Tools, never fetches, and never judges claims itself", () => {
+  it("has no put, delete or list call outside shell/owner.ts, and no fetch anywhere", () => {
     expect(sources.length).toBeGreaterThan(0);
     for (const f of sources) {
       const t = text(f);
+      expect(t, f).not.toMatch(/\bfetch\(/);
+      if (f.endsWith(join("shell", "owner.ts"))) continue;
       expect(t, f).not.toMatch(/\.(put|list)\(/);
       expect(t, f).not.toMatch(/(kv|PROFILE)\.delete\(/i);
-      expect(t, f).not.toMatch(/\bfetch\(/);
     }
+  });
+
+  it("reaches the Owner's Tools (TON-0007) only after Counterpoint has granted the call", () => {
+    const shell = text(join(worker, "src", "shell", "motif.ts"));
+    const granted = shell.indexOf("authorizeCall(config.manifest, t, verified.value)");
+    const owner = shell.indexOf("ownerAnswer(");
+    expect(granted).toBeGreaterThan(0);
+    expect(owner).toBeGreaterThan(granted);
+    expect(shell.match(/ownerAnswer\(/g)).toHaveLength(1);
   });
 
   it("the claim and Scope check is Counterpoint's verifyClaims and authorizeCall (D-24), not Tonic's own", () => {
