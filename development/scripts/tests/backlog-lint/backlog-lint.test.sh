@@ -421,6 +421,34 @@ given_a_story_listing_an_unknown_decision_or_open_question_when_the_lint_runs_th
     expect_finding "$b" "^$STORIES/TST-0001-first\.md: open-question: OQ-99"
 }
 
+given_decisions_and_follow_ups_in_their_own_files_when_the_lint_runs_then_it_checks_them() {
+    local b
+    given "the base fixture moved to one file per decision and follow-up (PLAT-0011)"
+    when "the lint runs"
+    then_ "it passes: stories' decisions and D-31's table are read from the files"
+    b="$(backlog entries)"
+    printf '# Follow-ups\n\n| Id | Follow-up | Picked up by | Status |\n| --- | --- | --- | --- |\n| FU-001 | A thing. | TST-0001 | open |\n' >"$b/development/backlog/followups.md"
+    python3 -I "$ROOT/development/scripts/lib/number_ledger.py" split "$b" >/dev/null
+    expect_clean "$b"
+    given "a new ### D- entry or follow-up row added to the old files"
+    then_ "each fails, naming the folder to add a file to"
+    printf '\n### D-50 Late [PROPOSED]\nText.\n' >>"$b/requirements/decisions.md"
+    printf '| FU-002 | Late. | TST-0001 | open |\n' >>"$b/development/backlog/followups.md"
+    expect_finding "$b" "^requirements/decisions\.md: entry-file: .*requirements/decisions/"
+    expect_finding "$b" "^development/backlog/followups\.md: entry-file: .*development/backlog/followups/"
+    given "a file whose name doesn't carry its own number, or a number used twice"
+    then_ "each fails naming the file"
+    b="$(backlog entries2)"
+    printf '# Follow-ups\n\n| Id | Follow-up | Picked up by | Status |\n| --- | --- | --- | --- |\n| FU-001 | A thing. | TST-0001 | open |\n' >"$b/development/backlog/followups.md"
+    python3 -I "$ROOT/development/scripts/lib/number_ledger.py" split "$b" >/dev/null
+    cp "$b"/requirements/decisions/D-0001-*.md "$b/requirements/decisions/D-0002-copy.md"
+    cp "$b"/development/backlog/followups/FU-0001-*.md "$b/development/backlog/followups/FU-0001-again.md"
+    printf 'x\n' >"$b/requirements/decisions/d-3.md"
+    expect_finding "$b" "^requirements/decisions/D-0002-copy\.md: entry-file: the file must hold exactly one D-2 entry"
+    expect_finding "$b" "^development/backlog/followups/FU-0001-.*\.md: entry-number: FU-1 is also"
+    expect_finding "$b" "^requirements/decisions/d-3\.md: entry-file: name it D-"
+}
+
 given_a_boundary_story_without_security_when_the_lint_runs_then_it_fails() {
     local b c
     given "a story in Contract, Gateway, Access or Motif with no security list (each in turn)"
@@ -767,6 +795,7 @@ given_the_current_backlog_when_the_gate_runs_then_it_passes_and_fails_when_readi
 }
 
 scenarios=(
+    given_decisions_and_follow_ups_in_their_own_files_when_the_lint_runs_then_it_checks_them
     security_given_a_story_or_plan_the_lint_cant_read_when_the_gate_runs_then_it_fails_naming_the_file
     security_given_a_file_folder_or_symlink_that_isnt_a_markdown_story_or_plan_when_the_gate_runs_then_it_fails
     security_given_frontmatter_with_yaml_tags_anchors_or_block_scalars_when_the_lint_reads_it_then_it_is_refused_and_nothing_is_evaluated

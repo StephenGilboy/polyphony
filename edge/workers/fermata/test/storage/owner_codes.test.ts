@@ -4,7 +4,7 @@
 // only moves forward. A Pending owner grant's shown fields are fixed, it
 // ends once, and an Owner has at most one live at a time.
 import { describe, expect, it } from "vitest";
-import { commitOwnerCode, reserveOwnerGuess } from "../../src/shell/storage/index.ts";
+import { commitOwnerCode, releasePendingOwnerGrant, reserveOwnerGuess } from "../../src/shell/storage/index.ts";
 import { db, freshStorePerTest, refusal, rows, subjectId } from "./fixtures.ts";
 
 freshStorePerTest();
@@ -97,5 +97,53 @@ describe("a Pending owner grant's row", () => {
     await pending("a".repeat(64)).run();
     expect(String(await refusal(() => db.prepare("UPDATE pending_owner_grants SET ended_at = ?1, end_reason = 'released'").bind(T).run()))).toMatch(/CHECK/);
     expect(String(await refusal(() => db.prepare("UPDATE pending_owner_grants SET end_reason = 'denied'").run()))).toMatch(/CHECK/);
+  });
+});
+
+describe("security: the used step can't be reset (PR 4b, migration 0007)", () => {
+  const refused = async (sql: string, ...binds: unknown[]) => {
+    await expect(db.prepare(sql).bind(...binds).run()).rejects.toThrow();
+  };
+
+  it("given a used step, when its row is deleted, then D1 refuses and the step stays", async () => {
+    await value(commitOwnerCode(db, { owner: OWNER, step: 10, guessId: attempt(1) }));
+    await refused("DELETE FROM owner_totp_state WHERE owner_subject = ?1", OWNER);
+    await refused("DELETE FROM owner_totp_state");
+    expect(await rows("owner_totp_state")).toEqual([{ owner_subject: OWNER, last_used_step: 10 }]);
+  });
+
+  it("given a used step, when INSERT OR REPLACE writes it at or below that step, then D1 refuses, with recursive triggers on or off", async () => {
+    await value(commitOwnerCode(db, { owner: OWNER, step: 10, guessId: attempt(1) }));
+    for (const mode of ["ON", "OFF"]) {
+      for (const step of [10, 9, 0]) {
+        await expect(db.batch([db.prepare(`PRAGMA recursive_triggers = ${mode}`), db.prepare("INSERT OR REPLACE INTO owner_totp_state (owner_subject, last_used_step) VALUES (?1, ?2)").bind(OWNER, step)])).rejects.toThrow();
+      }
+    }
+    expect(await rows("owner_totp_state")).toEqual([{ owner_subject: OWNER, last_used_step: 10 }]);
+  });
+
+  it("given a used step, when a later step is committed, then it still moves forward", async () => {
+    await value(commitOwnerCode(db, { owner: OWNER, step: 10, guessId: attempt(1) }));
+    expect(await value(commitOwnerCode(db, { owner: OWNER, step: 11, guessId: attempt(2) }))).toBe(true);
+    expect(await rows("owner_totp_state")).toEqual([{ owner_subject: OWNER, last_used_step: 11 }]);
+  });
+});
+
+describe("security: releasing a Pending owner grant at its time limit (PR 3b review note 4)", () => {
+  it("given a pending exactly its lifetime old, when it is released, then nothing changes and the reservation stays", async () => {
+    const cookie = "b".repeat(64);
+    await pending(cookie, T - 600).run();
+    await value(reserveOwnerGuess(db, { owner: OWNER, guessId: attempt(1), now: T, since: HOUR_AGO, max: 5 }));
+    expect(await value(releasePendingOwnerGrant(db, { cookieHash: cookie, owner: OWNER, step: 20, guessId: attempt(1), now: T, lifetime: 600 }))).toBe(false);
+    expect((await rows("pending_owner_grants"))[0]?.ended_at).toBeNull();
+    expect(await rows("owner_totp_state")).toEqual([]);
+    expect(await rows("owner_code_failures")).toHaveLength(1);
+  });
+
+  it("given a pending one second younger, when it is released, then it is", async () => {
+    const cookie = "c".repeat(64);
+    await pending(cookie, T - 599).run();
+    await value(reserveOwnerGuess(db, { owner: OWNER, guessId: attempt(1), now: T, since: HOUR_AGO, max: 5 }));
+    expect(await value(releasePendingOwnerGrant(db, { cookieHash: cookie, owner: OWNER, step: 20, guessId: attempt(1), now: T, lifetime: 600 }))).toBe(true);
   });
 });

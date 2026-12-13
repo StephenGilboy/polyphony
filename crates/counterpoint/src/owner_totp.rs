@@ -22,6 +22,9 @@ pub const MAX_FAILED_CODES: u8 = 5;
 pub const FAILED_CODE_WINDOW_SECS: u64 = 60 * 60;
 /// How long a Pending owner grant waits for a code.
 pub const PENDING_LIFETIME_SECS: u64 = 600;
+/// How long an Owner alert window lasts from the alert sent at once that
+/// opens it (D-331): later holds and locked attempts join its digest.
+pub const ALERT_WINDOW_SECS: u64 = 24 * 60 * 60;
 /// Digits in an Owner code.
 pub const CODE_DIGITS: usize = 6;
 
@@ -113,6 +116,12 @@ pub fn accept_code(
 /// the last hour, never before the epoch.
 pub fn failure_window_start(now: UnixSeconds) -> UnixSeconds {
     UnixSeconds::try_from(now.get().saturating_sub(FAILED_CODE_WINDOW_SECS)).unwrap_or(now)
+}
+
+/// An Owner alert window that opened after this time is still open at
+/// `now`: the last 24 hours, never before the epoch.
+pub fn alert_window_since(now: UnixSeconds) -> UnixSeconds {
+    UnixSeconds::try_from(now.get().saturating_sub(ALERT_WINDOW_SECS)).unwrap_or(now)
 }
 
 /// Whether `code` is exactly six ASCII digits: no spaces, no other digits.

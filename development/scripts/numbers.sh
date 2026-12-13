@@ -13,6 +13,9 @@
 #   split                                    the one-time migration (PLAT-0011 PR 2)
 #   make-ledger --floor D-<n> FU-<m>         once, at cutover: make and lock the ledger
 #   floor D-<n> FU-<m>                       compact the ledger above every claim
+#   check-claims --for <ID> --taken FILE D-n|FU-n...   the merge check: refuse new
+#                                            numbers not claimed for <ID>, or in FILE
+#                                            (the ids on main, one per line)
 # Exit 0 done, 1 refused, 2 usage. Reads GitHub with `gh api`, paged by hand.
 set -euo pipefail
 
@@ -21,7 +24,7 @@ LIB=(python3 -I "$SCRIPTS/lib/number_ledger.py")
 TITLE="number ledger"
 
 die() { echo "numbers: $*" >&2; exit 1; }
-usage() { sed -n '2,16p' "${BASH_SOURCE[0]}" >&2; exit 2; }
+usage() { sed -n '2,19p' "${BASH_SOURCE[0]}" >&2; exit 2; }
 jget() { python3 -I -c 'import json,sys; print(json.load(sys.stdin)[sys.argv[1]])' "$1"; }
 
 repo=""
@@ -52,7 +55,7 @@ case "$cmd" in
         [[ -z "${clash:-}" ]] || die "entries moved, except those named above: main changed them too; merge each by hand into its file, then commit the merge"
         echo "numbers: entries moved into files; check them, resolve anything else, then commit the merge" >&2
         exit 0 ;;
-    claim | make-ledger | floor) ;;
+    claim | make-ledger | floor | check-claims) ;;
     *) usage ;;
 esac
 
@@ -137,6 +140,22 @@ case "$cmd" in
         pages "repos/$repo/issues/$n/comments" "$work/ledger.json"
         floor_check "$1" "$2" "$work/ledger.json"
         comment "$n" "$text" >/dev/null ;;
+    check-claims)
+        key="" taken=""
+        while [[ "${1:-}" == --* ]]; do
+            case "$1" in
+                --for) key="${2:-}"; shift 2 || usage ;;
+                --taken) taken="${2:-}"; shift 2 || usage ;;
+                *) usage ;;
+            esac
+        done
+        [[ "$key" =~ ^([A-Z]{2,5}-[0-9]{4}|(D|FU)-[0-9]+)$ && -f "$taken" && $# -gt 0 ]] || usage
+        for a in "$@"; do [[ "$a" =~ ^(D|FU)-[0-9]+$ ]] || usage; done
+        n="$(the_ledger)"
+        pages "repos/$repo/issues/$n/comments" "$work/ledger.json"
+        "${LIB[@]}" check "$key" "$work/ledger.json" "$login" "$taken" "$@" && rc=0 || rc=$?
+        ((rc <= 1)) || die "cannot check the claims"
+        exit "$rc" ;;
     claim)
         kind="${1:-}" key="" count=1
         [[ "$kind" == D || "$kind" == FU ]] || usage

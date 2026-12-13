@@ -51,7 +51,7 @@ export async function d1Now(): Promise<number> {
 }
 
 /** Every row of `table`, raw. */
-export async function rows(table: "subjects" | "last_used" | "audit_log" | "sign_in_links" | "sign_in_link_requests" | "grants_link_requests" | "grants_sessions" | "pending_owner_grants" | "owner_totp_state" | "owner_code_failures"): Promise<Record<string, unknown>[]> {
+export async function rows(table: "subjects" | "last_used" | "audit_log" | "sign_in_links" | "sign_in_link_requests" | "grants_link_requests" | "grants_sessions" | "pending_owner_grants" | "owner_totp_state" | "owner_code_failures" | "owner_alerts"): Promise<Record<string, unknown>[]> {
   const sql = {
     subjects: "SELECT * FROM subjects",
     last_used: "SELECT * FROM last_used",
@@ -63,6 +63,7 @@ export async function rows(table: "subjects" | "last_used" | "audit_log" | "sign
     pending_owner_grants: "SELECT * FROM pending_owner_grants",
     owner_totp_state: "SELECT * FROM owner_totp_state",
     owner_code_failures: "SELECT * FROM owner_code_failures",
+    owner_alerts: "SELECT * FROM owner_alerts ORDER BY window_start",
   }[table];
   return (await db.prepare(sql).all()).results;
 }

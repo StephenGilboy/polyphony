@@ -123,6 +123,15 @@ mod acceptance {
     }
 
     #[test]
+    fn given_a_time_when_the_alert_window_is_taken_then_a_window_opened_in_the_last_24_hours_is_still_open()
+     {
+        use counterpoint::{ALERT_WINDOW_SECS, alert_window_since};
+        assert_eq!(ALERT_WINDOW_SECS, 24 * 60 * 60);
+        assert_eq!(alert_window_since(at(100_000)), at(13_600));
+        assert_eq!(alert_window_since(at(100)), at(0));
+    }
+
+    #[test]
     fn given_the_first_step_when_candidates_are_taken_then_none_is_before_step_zero() {
         assert_eq!(candidate_steps(at(5)), [step(0), step(0), step(1)]);
     }

@@ -1,0 +1,10 @@
+---
+group: "2026-12-07 Fugue"
+---
+
+### D-112 Posts come from a private content source as signed versions; Notes come from the Owner's own agent [PROPOSED 2026-12-07; applies D-48's pattern, D-06, D-47]
+- **Posts** follow Tonic's model (D-48): written and kept, drafts included, in a private content source that this repo doesn't name; validated against `fugue-core`'s schema; signed by the content source's CI with an Ed25519 key held only in its Environments; published as immutable, content-addressed Post versions in Fugue's own storage, with a signed **Post index** (the list of current Posts and their versions, signed together with the environment) that Fugue serves. Staging first; production only with Stephen's approval. Unpublishing removes a Post from the Post index at once. As with Tonic (D-48), someone holding the storage credential could put back an older signed Post index (bring back an unpublished Post); key rotation is the answer when that matters, and the threat model records it. The publish command is public code here; where TON-0003's command can be shared, it is (FU-179).
+- **Notes** are written from Stephen's own client through Private scope Tools (D-115): draft, then publish, which asks him to confirm the exact text in his client (MCP elicitation, as D-92) and runs the same net. They live in Fugue's D1. A Note is never published by a model on its own: the publish Tool takes a draft's id, and only the confirmation publishes it.
+- Nothing Stephen hasn't published is ever in this repo, its fixtures or its logs. Staging holds synthetic Posts and Notes only.
+*Why:* long posts deserve review and history in his own repo; quick notes are the "share how I want" part and belong in his agent. Signing means storage access alone can't put words in his mouth.
+*Alternatives:* Posts in this repo (personal drafts in public history forever); everything through Owner Tools (no history or review for long pieces); a hosted CMS (a vendor holding drafts, and nothing to show).

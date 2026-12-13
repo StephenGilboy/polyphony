@@ -162,6 +162,7 @@ describe("given a Pending owner grant, when 10 minutes pass without a valid code
     expect(r.status).toBe(410);
     expect(await r.text()).toContain("expired");
     expect(f.client.codeFrom(r)).toBeNull();
+    expect(r.headers.getSetCookie()).toContain(`${OWNER_GRANT_COOKIE}=; Max-Age=0; Secure; HttpOnly; SameSite=Strict; Path=/`);
     expect((await post(f, cookie, await codeFor())).status).toBe(410);
     expect(await events()).toEqual(["owner_grant_requested", "owner_grant_expired"]);
     expect(await guesses()).toBe(0);
@@ -235,7 +236,10 @@ describe("security: two submits race", () => {
     const code = await codeFor();
     const rs = await Promise.all([post(f, cookie, code), post(f, cookie, code)]);
     expect(rs.filter((r) => f.client.codeFrom(r) !== null)).toHaveLength(1);
-    expect((await events()).filter((e) => e === "owner_grant_released")).toHaveLength(1);
+    const e = await events();
+    expect(e.filter((x) => x === "owner_grant_released")).toHaveLength(1);
+    // A loser's guess stays counted only with its owner_totp_failed entry (PR 3b review note 1).
+    expect(e.filter((x) => x === "owner_totp_failed").length).toBe(await guesses());
   });
 
   it("with codes for steps s and s+1, then exactly one releases, one step is used, and the other is a failure in the Audit log", async () => {
@@ -263,6 +267,19 @@ describe("security: the Scopes released are those shown when the pending was cre
     const got = f.client.codeFrom(await post(f, cookie, await codeFor()));
     const t = await f.client.exchange(clientId, got?.code ?? "", verifier);
     expect(((await t.json()) as { scope: string }).scope).toBe("fugue:write");
+  });
+
+  it("when the stored request names another client, then nothing is released and the Owner starts again (PR 3b review note 2)", async () => {
+    const { f, clientId } = await owner();
+    const other = await registered(f);
+    const { cookie } = await held(f, clientId);
+    await db.batch([db.prepare("DROP TRIGGER IF EXISTS pending_owner_grants_fixed")]);
+    await db.prepare("UPDATE pending_owner_grants SET auth_query = replace(auth_query, ?1, ?2)").bind(encodeURIComponent(clientId), encodeURIComponent(other)).run();
+    const r = await post(f, cookie, await codeFor());
+    expect(r.status).toBe(410);
+    expect(f.client.codeFrom(r)).toBeNull();
+    expect((await f.kv.list({ prefix: "grant:" })).keys).toEqual([]);
+    expect(await events()).not.toContain("owner_grant_released");
   });
 
   it("when the stored Owner is not the configured Owner, then nothing is released and nothing is counted", async () => {

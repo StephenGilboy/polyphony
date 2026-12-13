@@ -21,6 +21,8 @@ Command line (ROOT is the repository root):
   number_ledger.py floor-ok ROOT LEDGER OWNER D FU   exit 0 if that floor hides nothing taken
   number_ledger.py next ROOT KIND LEDGER OWNER      the next free number
   number_ledger.py won KIND N COMMENT_ID LEDGER OWNER   exit 0 if that comment won N
+  number_ledger.py check KEY LEDGER OWNER TAKEN ID...   the merge check: exit 1 and one line
+                                                    per new ID not claimed for KEY or in TAKEN
 """
 
 from __future__ import annotations
@@ -113,6 +115,32 @@ def floor_problem(new: dict[str, int], on_main: dict[str, set[int]], ledger: Led
 def winner(ledger: Ledger, kind: str, number: int) -> Claim | None:
     """The earliest claim of that number after the latest floor."""
     return next((c for c in ledger.claims if c.kind == kind and c.number == number), None)
+
+
+def claim_problems(key: str, new: list[tuple[str, int]], ledger: Ledger, taken: dict[str, set[int]]) -> list[str]:
+    """The merge check: why each number a PR adds may not land, in order.
+
+    TAKEN holds the numbers already on main. A number at or below the latest
+    floor isn't looked up: it was numbered before the cutover, or its claim sits
+    below a compacting floor; only a clash with main refuses it.
+    """
+    out = []
+    for kind, n in sorted(new, key=lambda p: (KINDS.index(p[0]), p[1])):
+        name = f"{kind}-{n}"
+        if n in taken[kind]:
+            out.append(f"{name} is already on main; claim a new number with numbers.sh claim {kind} --for {key}")
+            continue
+        if n <= ledger.floor[kind]:
+            continue
+        w = winner(ledger, kind, n)
+        if w is None:
+            out.append(f"{name} was not claimed on the number ledger; claim one with numbers.sh claim {kind} --for {key}")
+        elif w.key != key:
+            out.append(
+                f"{name} was claimed for {w.key}, not for {key} (the ID in this PR's title); "
+                f"if the title was edited, put {w.key} back, or claim new numbers for {key}"
+            )
+    return out
 
 
 def title_key(title: str) -> str | None:
@@ -359,6 +387,21 @@ def main(argv: list[str]) -> int:
     if len(argv) == 7 and argv[1] == "won" and argv[2] in KINDS:
         w = winner(read_ledger(json.loads(Path(argv[5]).read_text(encoding="utf-8")), argv[6]), argv[2], int(argv[3]))
         return 0 if w is not None and w.comment_id == int(argv[4]) else 1
+    if len(argv) >= 7 and argv[1] == "check" and re.fullmatch(KEY, argv[2]):
+        ids = [re.fullmatch(r"(D|FU)-0*([0-9]+)", a) for a in argv[6:]]
+        if not all(ids):
+            print(f"not an entry id: {argv[6:][ids.index(None)]!r}", file=sys.stderr)
+            return 2
+        taken: dict[str, set[int]] = {"D": set(), "FU": set()}
+        for line in Path(argv[5]).read_text(encoding="utf-8").split():
+            m = re.fullmatch(r"(D|FU)-0*([0-9]+)", line)
+            if m:
+                taken[m.group(1)].add(int(m.group(2)))
+        ledger = read_ledger(json.loads(Path(argv[3]).read_text(encoding="utf-8")), argv[4])
+        problems = claim_problems(argv[2], [(m.group(1), int(m.group(2))) for m in ids], ledger, taken)
+        for p in problems:
+            print(p)
+        return 1 if problems else 0
     print(__doc__.split("Command line")[1], file=sys.stderr)
     return 2
 

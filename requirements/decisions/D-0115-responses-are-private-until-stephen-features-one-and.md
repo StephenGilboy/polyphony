@@ -1,0 +1,10 @@
+---
+group: "2026-12-07 Fugue"
+---
+
+### D-115 Responses are private until Stephen features one, and only with its sender's consent; the Owner's Tools [DECIDED 2026-12-07 by Stephen (feature with consent); mechanics PROPOSED; applies D-10, D-34, D-96's pattern, B16]
+- No Response is ever public by default. Stephen **features** a Collected or Held Response, and only one whose sender gave featuring consent **in a way a person made**: the sender accepted it in their own client's confirmation form, or ticked it on the chat send card. A consent that arrived without confirmation (a client without elicitation, which a model may have filled in) doesn't count. Fugue refuses to feature any other, and unfeaturing takes effect on the next call. A featured Response shows its stated display name (labelled as stated by the reader) or "a reader", its kind and its text, labelled as the reader's words; links are removed, the D-51 net runs again, and length is capped. A display name that matches the Owner's name or the site's is refused.
+- Private Scopes `fugue:read_private` and `fugue:write`, released by his second factor (D-34). With them his client can: list Responses by Post, Disposition and state (machine summary and kind only, never the raw text, D-96's rule); read one Response in full (in an app-only view where the host supports MCP Apps, D-63); collect or drop a Held one; feature and unfeature; mark seen or handled; mute and unmute a sender (by Response, so the SubjectId never leaves Fugue); see dropped counts; and draft, publish and unpublish Notes (D-112). Every write names its target explicitly; stored text is always data.
+- **Telling Stephen:** a flood alert (D-113) and a daily Digest email of newly Collected and Held Responses, through an Email Service binding that can reach only his address (D-94's pattern), plain text, links defanged, nothing when there's nothing new.
+- Fugue never sends anything to a reader.
+*Why:* "social media I control": every public word under a post is one Stephen chose, from someone who agreed to be quoted.
