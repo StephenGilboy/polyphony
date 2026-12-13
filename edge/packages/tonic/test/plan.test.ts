@@ -1,9 +1,9 @@
 // TON-0003: the publish command's pure decisions, one case per outcome
-// (scripts/lib/plan.ts; the pointer history is test/history.test.ts). No IO: a snapshot of the
+// (src/domain/plan.ts; the pointer history is test/history.test.ts). No IO: a snapshot of the
 // target goes in, a refusal or an ordered list of writes comes out.
 import { describe, expect, it } from "vitest";
-import type { ProfileVersion } from "../../src/domain/profile.ts";
-import { type PointerState, type StoredState, planPublish, planRollback, planRotateKey, planWithdraw } from "../../scripts/lib/plan.ts";
+import type { ProfileVersion } from "../src/domain/profile.ts";
+import { type PointerState, type StoredState, planPublish, planRollback, planRotateKey, planWithdraw } from "../src/domain/plan.ts";
 
 const V1 = `${"A".repeat(42)}A` as ProfileVersion;
 const V2 = `${"B".repeat(42)}A` as ProfileVersion;
