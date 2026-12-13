@@ -83,7 +83,9 @@ describe("given a Pending owner grant, when a valid code is entered", () => {
     expect(p).toMatchObject({ end_reason: "released" });
     expect(typeof p?.released_step).toBe("number");
     const audit = await rows("audit_log");
-    expect(audit.map((e) => e.event)).toEqual(["owner_grant_requested", "owner_grant_released"]);
+    // The exchange then writes the Grant's own granted entry, as for any Grant.
+    expect(audit.map((e) => e.event)).toEqual(["owner_grant_requested", "owner_grant_released", "granted"]);
+    expect(audit[2]?.grant_id).toBe(audit[1]?.grant_id);
     expect(audit[1]).toMatchObject({ subject_id: OWNER, client_id: clientId, scopes: "fugue:write" });
     expect(typeof audit[1]?.grant_id).toBe("string");
     expect(await guesses()).toBe(0);
@@ -114,7 +116,7 @@ describe("given a Pending owner grant, when a wrong code is entered", () => {
     expect(r.status).toBe(400);
     const page = await r.text();
     expect(page).toContain('class="error-summary"');
-    expect(page).toContain("That code didn't work");
+    expect(page).toContain("That code didn&#39;t work");
     expect(await events()).toEqual(["owner_grant_requested", "owner_totp_failed"]);
     expect((await rows("pending_owner_grants"))[0]?.ended_at).toBeNull();
   });
@@ -239,7 +241,8 @@ describe("security: two submits race", () => {
   it("with codes for steps s and s+1, then exactly one releases, one step is used, and the other is a failure in the Audit log", async () => {
     const { f, clientId } = await owner();
     const { cookie } = await held(f, clientId);
-    const rs = await Promise.all([post(f, cookie, await codeFor(0)), post(f, cookie, await codeFor(1))]);
+    const [now, next] = [await codeFor(0), await codeFor(1)];
+    const rs = await Promise.all([post(f, cookie, now), post(f, cookie, next)]);
     expect(rs.filter((r) => f.client.codeFrom(r) !== null)).toHaveLength(1);
     const e = await events();
     expect(e.filter((x) => x === "owner_grant_released")).toHaveLength(1);
