@@ -8,6 +8,7 @@
 // the Subject. On real local D1 and KV.
 import { TEST_REDIRECT_URI, pkce } from "@polyphony/testkit/fermata/client";
 import { describe, expect, it } from "vitest";
+import { type AlertFacts, browserFamily, countryOf, digestLine, ownerAlertMail } from "../../src/domain/owner_grant/alert.ts";
 import { OWNER_GRANT_COOKIE } from "../../src/domain/owner_grant/pending.ts";
 import { codeAt, decodeOwnerTotpSecret, totpKey } from "../../src/shell/owner_grant/totp.ts";
 import { TEST_SENDER, identityOf } from "../fixtures/config.ts";
@@ -211,5 +212,41 @@ describe("security: given an Owner alert, when it is sent", () => {
     expect(f.mail.sent.map((m) => m.to)).toEqual([OWNER_EMAIL, OWNER_EMAIL]);
     const everything = JSON.stringify([f.mail.sent, await rows("owner_alerts")]);
     for (const secret of [FIXTURE_SECRET, OWNER, cookie, again, ...typed, await codeFor()]) expect(everything).not.toContain(secret);
+  });
+});
+
+describe("the alert's parts", () => {
+  const facts: AlertFacts = { kind: "held", at: 1_797_000_000, client: "Laptop", host: "app.example.test", scopes: "fugue:write", country: "NZ", browser: "Safari" };
+  const mail = (f: Partial<AlertFacts>, to = OWNER_EMAIL) => ownerAlertMail({ to, from: TEST_SENDER, siteName: "Example Site", facts: { ...facts, ...f } });
+
+  it("names the browser's family only, never its version", () => {
+    expect(browserFamily(FIREFOX)).toBe("Firefox");
+    expect(browserFamily("Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.0 Safari/605.1.15")).toBe("Safari");
+    expect(browserFamily("Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36 Chrome/140.0.0.0 Safari/537.36")).toBe("Chrome");
+    expect(browserFamily("Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36 Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0")).toBe("Edge");
+    expect(browserFamily("curl/8.0")).toBe("another browser");
+    expect(browserFamily(null)).toBe("another browser");
+  });
+
+  it("takes only a two-letter country, never a city", () => {
+    expect(countryOf({ country: "NZ", city: "Wellington" })).toBe("NZ");
+    expect(countryOf({ country: "nz" })).toBeNull();
+    expect(countryOf({ country: "New Zealand" })).toBeNull();
+    expect(countryOf(undefined)).toBeNull();
+    expect(mail({})?.text).toContain("country NZ");
+    expect(mail({})?.text).not.toContain("Wellington");
+    expect(mail({ country: null })?.text).toContain("country unknown");
+  });
+
+  it("is never built for a locked attempt, a recipient that isn't an address, or a part holding a line break", () => {
+    expect(mail({ kind: "locked" })).toBeNull();
+    expect(mail({}, "not an address")).toBeNull();
+    expect(mail({}, `${OWNER_EMAIL}\r\nBcc: x@example.test`)).toBeNull();
+    expect(mail({ client: "Laptop\nBcc: x@example.test" })).toBeNull();
+    expect(mail({})?.subject).not.toContain("Laptop");
+  });
+
+  it("keeps a digest line to the kind, time, client, host and Scopes", () => {
+    expect(JSON.parse(digestLine(facts))).toEqual({ kind: "held", at: 1_797_000_000, client: "Laptop", host: "app.example.test", scopes: "fugue:write" });
   });
 });

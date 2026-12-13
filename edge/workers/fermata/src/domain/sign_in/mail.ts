@@ -28,7 +28,7 @@ export function hasControl(text: string): boolean {
   return false;
 }
 
-const address = (v: unknown): v is string => typeof v === "string" && v.length <= 254 && ADDRESS.test(v) && !hasControl(v);
+export const address = (v: unknown): v is string => typeof v === "string" && v.length <= 254 && ADDRESS.test(v) && !hasControl(v);
 
 /** An allowlist entry in the same normalised form the form's email is compared in (D-197); null when it doesn't normalise. */
 function allowlisted(v: unknown): string | null {

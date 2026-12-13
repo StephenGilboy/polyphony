@@ -45,8 +45,8 @@ pub use lifetime::{
 };
 pub use manifest::{Manifest, visible_tools};
 pub use owner_totp::{
-    accept_code, attempt_allowed, candidate_steps, code_well_formed, failure_window_start,
-    pending_expired,
+    accept_code, alert_window_since, attempt_allowed, candidate_steps, code_well_formed,
+    failure_window_start, pending_expired,
 };
 pub use policy::{
     chat_model_scopes, check_held_scopes, grant_scopes, grantable_scopes, is_owner,

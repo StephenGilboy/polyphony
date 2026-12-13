@@ -31,3 +31,4 @@ export {
   readPendingOwnerGrant,
   releasePendingOwnerGrant,
 } from "./pending_owner_grants.ts";
+export { addOwnerAlertLine, openOwnerAlertWindow } from "./owner_alerts.ts";

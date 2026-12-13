@@ -32,7 +32,7 @@ export function fermataApp(signIn: SignIn, grants: ReturnType<typeof grantsPage>
         if (route === "grants_revoke") return grants.revoke(request, c);
         return route === "grants" ? grants.page(request, c) : grants.signOut(request, c);
       }
-      if (route === "owner_grant") return ownerGrant(request, env, s.fermata, server.getOAuthApi(env), env["DB"] as D1Database);
+      if (route === "owner_grant") return ownerGrant(request, env, s.fermata, server.getOAuthApi(env), env["DB"] as D1Database, (p) => ctx.waitUntil(p));
       if (route === "link") return link(request, env, s.fermata, server.getOAuthApi(env), env["DB"] as D1Database, (p) => ctx.waitUntil(p));
       return server.fetch(request, env, ctx);
     },

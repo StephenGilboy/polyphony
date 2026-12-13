@@ -4,13 +4,17 @@
 // browser with its own Strict cookie (only the keyed hash is stored), writes
 // owner_grant_requested and answers the code page. A live pending blocks a
 // new one (logged, nothing written, no alert); a timed-out one is ended
-// first, once. The alert itself is PR 4's.
+// first, once. A new hold alerts the Owner (PR 4a): at once if it is the
+// first in a window, else as a digest line.
 import { makeAuditEntry } from "../../domain/audit/audit.ts";
 import { PENDING_LIFETIME_SECS, ownerGrantCookie, ownerGrantHashInput } from "../../domain/owner_grant/pending.ts";
 import { pageHeaders } from "../../domain/pages/headers.ts";
 import { renderOwnerCode, renderOwnerWaiting } from "../../domain/pages/owner_code.ts";
 import { hostOf, keyedHash, pagesFor } from "../oauth/link.ts";
 import { type FermataLog, logFermata } from "../oauth/log.ts";
+import type { WaitUntil } from "../oauth/sign_in/index.ts";
+import type { Fermata } from "../startup.ts";
+import { alertOwner } from "./alert.ts";
 import { unavailableNow } from "../oauth/respond.ts";
 import { type D1Database, appendAudit, holdPendingOwnerGrant } from "../storage/index.ts";
 
@@ -18,7 +22,8 @@ export interface HoldRequest {
   readonly request: Request;
   readonly env: Readonly<Record<string, unknown>>;
   readonly db: D1Database;
-  readonly log: FermataLog;
+  readonly f: Pick<Fermata, "environment" | "log">;
+  readonly waitUntil: WaitUntil;
   readonly owner: string;
   readonly client: { readonly id: string; readonly label: string };
   readonly redirectUri: unknown;
@@ -58,17 +63,18 @@ export async function holdOwnerGrant(h: HoldRequest): Promise<Response> {
     PENDING_LIFETIME_SECS,
   );
   if (!held.ok) {
-    logFermata(h.log, "owner_grant_hold_failed");
+    logFermata(h.f.log, "owner_grant_hold_failed");
     return unavailableNow();
   }
   const e = held.value.expired;
-  if (e !== null) await audit(h.db, h.log, "owner_grant_expired", h.owner, { id: e.clientId, name: e.clientName }, e.scopes);
+  if (e !== null) await audit(h.db, h.f.log, "owner_grant_expired", h.owner, { id: e.clientId, name: e.clientName }, e.scopes);
   if (!held.value.held) {
-    logFermata(h.log, "owner_grant_waiting");
+    logFermata(h.f.log, "owner_grant_waiting");
     return new Response(renderOwnerWaiting({ ...p.shell, lifetime: PENDING_LIFETIME_SECS }), { status: 409, headers: pageHeaders(p.config.hsts) });
   }
-  await audit(h.db, h.log, "owner_grant_requested", h.owner, { id: h.client.id, name: h.client.label }, scopes);
-  logFermata(h.log, "owner_grant_held");
+  await audit(h.db, h.f.log, "owner_grant_requested", h.owner, { id: h.client.id, name: h.client.label }, scopes);
+  logFermata(h.f.log, "owner_grant_held");
+  alertOwner({ env: h.env, f: h.f, db: h.db, waitUntil: h.waitUntil, request: h.request, siteName: p.shell.siteName, kind: "held", now: h.now, pending: { clientName: h.client.label, redirectHost, scopes } });
   const headers = new Headers(pageHeaders(p.config.hsts));
   headers.append("set-cookie", ownerGrantCookie(value));
   return new Response(renderOwnerCode({ ...p.shell, clientLabel: h.client.label, redirectHost, scopes: h.scopes, lifetime: PENDING_LIFETIME_SECS }), { status: 200, headers });

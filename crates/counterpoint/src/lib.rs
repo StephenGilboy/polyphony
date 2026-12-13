@@ -67,9 +67,10 @@ pub use manifest::{
     MAX_DESCRIPTION_CHARS, MAX_MANIFEST_BYTES, MAX_SCHEMA_DEPTH, ToolManifest, ToolSpec,
 };
 pub use owner_totp::{
-    CODE_DIGITS, CodeDecision, FAILED_CODE_WINDOW_SECS, MAX_FAILED_CODES, OwnerAttempt,
-    PENDING_LIFETIME_SECS, STEP_SECS, TotpStep, WINDOW, accept_code, attempt_allowed,
-    candidate_steps, code_well_formed, failure_window_start, pending_expired,
+    ALERT_WINDOW_SECS, CODE_DIGITS, CodeDecision, FAILED_CODE_WINDOW_SECS, MAX_FAILED_CODES,
+    OwnerAttempt, PENDING_LIFETIME_SECS, STEP_SECS, TotpStep, WINDOW, accept_code,
+    alert_window_since, attempt_allowed, candidate_steps, code_well_formed, failure_window_start,
+    pending_expired,
 };
 pub use policy::{
     Effect, MAX_EMAIL_BYTES, MAX_SCOPE_REQUEST_BYTES, NormalisedEmail, OAUTH_LEVEL_TOKENS,

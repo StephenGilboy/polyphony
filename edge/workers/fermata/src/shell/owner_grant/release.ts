@@ -8,7 +8,8 @@
 // request wins). The winner completes the authorization with exactly the
 // stored Scopes; existing Grants are never touched. The code and the secret
 // are never logged, stored or answered (the refused page keeps what the
-// Owner typed in his own field, D-123).
+// Owner typed in his own field, D-123). The code that enters the lockout
+// alerts the Owner at once; a code during it joins the digest (PR 4a).
 import type { OAuthHelpers } from "@cloudflare/workers-oauth-provider";
 import { makeAuditEntry } from "../../domain/audit/audit.ts";
 import { clientLabel, grantProps, releasableScopes } from "../../domain/oauth/index.ts";
@@ -21,8 +22,10 @@ import { nowSeconds } from "../oauth/clock.ts";
 import { type Pages, formOf, keyedHash, pagesFor } from "../oauth/link.ts";
 import { type FermataLog, logFermata } from "../oauth/log.ts";
 import { redirectTo, unavailableNow } from "../oauth/respond.ts";
+import type { WaitUntil } from "../oauth/sign_in/index.ts";
 import type { Fermata } from "../startup.ts";
 import { type D1Database, type StoredPendingOwnerGrant, appendAudit, endPendingOwnerGrant, readPendingOwnerGrant, releasePendingOwnerGrant } from "../storage/index.ts";
+import { alertOwner } from "./alert.ts";
 import { checkOwnerCode } from "./check.ts";
 import { ownerTotpKeyFrom } from "./totp.ts";
 
@@ -67,7 +70,7 @@ function guessId(): string {
   return [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-export async function ownerGrant(request: Request, env: Readonly<Record<string, unknown>>, f: Fermata, api: OAuthHelpers, db: D1Database): Promise<Response> {
+export async function ownerGrant(request: Request, env: Readonly<Record<string, unknown>>, f: Fermata, api: OAuthHelpers, db: D1Database, waitUntil: WaitUntil): Promise<Response> {
   if (request.method !== "POST") return new Response(null, { status: 405, headers: { allow: "POST", "cache-control": "no-store" } });
   const p = await pagesFor(env);
   if (p === null) return unavailableNow();
@@ -109,10 +112,15 @@ export async function ownerGrant(request: Request, env: Readonly<Record<string, 
   const outcome = await checkOwnerCode(db, { key, owner: pending.ownerSubject, code: typed, now, guessId: id });
   if (outcome.kind === "failed") return unavailableNow();
   if (outcome.kind === "Refuse") return codePage(p, pending, "refused", typed);
-  if (outcome.kind === "Locked") return codePage(p, pending, "locked", typed);
+  const alert = (kind: "denied" | "locked") => alertOwner({ env, f, db, waitUntil, request, siteName: p.shell.siteName, kind, now, pending });
+  if (outcome.kind === "Locked") {
+    alert("locked");
+    return codePage(p, pending, "locked", typed);
+  }
   if (outcome.kind === "Deny") {
     if (!(await end(db, f.log, pending, "denied", now))) return unavailableNow();
     logFermata(f.log, "owner_grant_denied");
+    alert("denied");
     return ended(p, "denied");
   }
 

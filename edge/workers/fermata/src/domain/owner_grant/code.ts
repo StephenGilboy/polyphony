@@ -5,6 +5,7 @@ import {
   type CodeDecision,
   MAX_FAILED_CODES,
   acceptCode,
+  alertWindowSince,
   attemptAllowed,
   candidateSteps,
   codeWellFormed,
@@ -62,5 +63,11 @@ export function decide(facts: GuessFacts, matched: number | undefined): CodeDeci
 /** Whether a Pending owner grant made at createdAt has run out by now; null when Counterpoint refuses a time. */
 export function pendingTimedOut(createdAt: number, now: number): boolean | null {
   const r = pendingExpired(createdAt, now);
+  return r.ok ? r.value : null;
+}
+
+/** The time after which an Owner alert window is still open at now (D-331), or null. */
+export function alertWindowStart(now: number): number | null {
+  const r = alertWindowSince(now);
   return r.ok ? r.value : null;
 }
