@@ -4,7 +4,7 @@
 // one Fermata's daily job will enforce (FER-0010, FU-645), so the privacy
 // page can't say a period the code doesn't hold. No limit number appears
 // anywhere here (D-06): counters are "a short window".
-import table from "../../../../../../crates/counterpoint/data/retention.json";
+import table from "../../../../../../crates/counterpoint/data/retention.json" with { type: "json" };
 
 export type RecordKind = "sign_in_link" | "email" | "subject_id" | "last_used" | "audit_log" | "pending_owner_grant";
 export type CountsFrom = "created" | "last_grant_ended" | "written" | "grant_ended";
