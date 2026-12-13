@@ -1,0 +1,7 @@
+---
+id: FU-150
+picked_up_by: "INFRA-0004's survey"
+status: "closed: INFRA-0004's token specs (a), (b) for the drift token; PR plans hold no token; (c) under D-150, `staging-live` reads the pair from state"
+---
+
+INFRA-0004's credentials table, from INFRA-0005: (a) the staging deploy token gains Notifications Edit and Access: Organizations, Identity Providers, and Groups Read (it already has Access: Apps and Policies Edit and Access: Service Tokens Edit); (b) the drift token, **and whichever token runs PR plans** (the Access, policy, group, service-token, organization and notification reads run on every staging plan), gain Access: Apps and Policies Read, Access: Service Tokens Read, Access: Organizations, Identity Providers, and Groups Read and Notifications Read; (c) if D-150 is accepted, drop the `CF_ACCESS_CLIENT_*` staging secrets and call `development/scripts/infra/access-token.sh ci --github-env` in the live-check job, which holds only staging's read-only state credential and passphrase, never the deploy token; under D-47 as written, a sync command Stephen runs after each rotation or renewal instead. The same tension applies to INFRA-0004's "staging TOTP secret to the staging environment" line; (d) pass the staging root's `access_aud`, `access_team_domain` and the CI and owner client ids (`access_tokens`) to the staging Workers' config on every deploy (a renewal changes the client ids; CAD-0010 maps them); (e) `TF_VAR_access_owner_emails` and `TF_VAR_access_alert_emails` are staging secrets for every staging plan and apply.

@@ -1,0 +1,7 @@
+---
+id: FU-500
+picked_up_by: "the next story that changes each package's `vitest.config.ts`"
+status: "open"
+---
+
+The CI timeouts of FU-454 can hit the other `cloudflareTest` configs as more tests run in parallel: the Workers fermata, motif-echo, motif-tonic and motif-fugue, and the packages tonic and fugue (see also FU-444 for Tonic). Give their workerd projects the same justified 20 s `testTimeout`, and their node projects that build in `beforeAll` a `hookTimeout` matching `testTimeout`, when each next changes its `vitest.config.ts`, or sooner if one flakes.

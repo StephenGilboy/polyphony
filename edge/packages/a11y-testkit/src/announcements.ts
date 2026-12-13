@@ -35,7 +35,7 @@ export interface RecordingWhere {
   readonly mode: string;
 }
 
-const D122 = "requirements/decisions.md#d-122";
+const D122 = "requirements/decisions/D-0122-the-chat-speaks-well-to-a-screen-reader.md";
 
 function finding(where: RecordingWhere, rule: string, selector: string, message: string, help = D122): Finding {
   return { check: "chat", page: where.page, mode: where.mode, rule, selector, help, message };
