@@ -87,14 +87,14 @@ test("given a first deploy, each missing secret is generated once, and two peppe
 });
 
 test("given staging, the derived TOTP and backup codes are what the live checks derive", () => {
-  const m = manifest({ fermata: [{ name: "OWNER_TOTP_SECRET", kind: "derived-totp" }, { name: "OWNER_BACKUP_CODES", kind: "derived-backup-codes" }] });
+  const m = manifest({ fermata: [{ name: "TOTP_SECRET", kind: "derived-totp" }, { name: "OWNER_BACKUP_CODES", kind: "derived-backup-codes" }] });
   const r = planGenerated({ manifest: m, env: "staging", existing: {}, passphrase: PASS, gen });
-  assert.equal(r.put.fermata.OWNER_TOTP_SECRET, deriveStagingTotpSecret(PASS));
+  assert.equal(r.put.fermata.TOTP_SECRET, deriveStagingTotpSecret(PASS));
   assert.deepEqual(JSON.parse(r.put.fermata.OWNER_BACKUP_CODES), deriveStagingBackupCodes(PASS));
 });
 
 test("security: given production, a derived kind is refused (production's are random, from the bootstrap)", () => {
-  const m = manifest({ fermata: [{ name: "OWNER_TOTP_SECRET", kind: "derived-totp" }] });
+  const m = manifest({ fermata: [{ name: "TOTP_SECRET", kind: "derived-totp" }] });
   const r = planGenerated({ manifest: m, env: "production", existing: {}, passphrase: PASS, gen });
   assert.deepEqual(r.put, {});
   assert.match(r.problems.join("\n"), /derived-totp.*staging only/);

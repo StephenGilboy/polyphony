@@ -85,7 +85,7 @@ test("given a failing wrangler call, the deploy fails and stops", async () => {
 
 test("given a manifest problem (a derived kind in production), the deploy refuses before any wrangler write", async () => {
   const f = fakes();
-  const m = readManifest({ workers: { fermata: [{ name: "OWNER_TOTP_SECRET", kind: "derived-totp" }] } });
+  const m = readManifest({ workers: { fermata: [{ name: "TOTP_SECRET", kind: "derived-totp" }] } });
   await assert.rejects(deployWorkers({ components: ["fermata"], env: "production", sha: SHA, ...f, manifest: m, passphrase: SENTINEL_PASS }), /staging only/);
   assert.ok(f.calls.every((c) => c[1] === "secret" && c[2] === "list"));
 });
