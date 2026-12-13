@@ -1,0 +1,59 @@
+// The Owner code rules as Fermata asks them (FER-0007, D-34, D-30): every
+// decision is Counterpoint's. A Counterpoint refusal (a time out of range)
+// is reported as such, never turned into a release.
+import {
+  type CodeDecision,
+  MAX_FAILED_CODES,
+  acceptCode,
+  attemptAllowed,
+  candidateSteps,
+  codeWellFormed,
+  failureWindowStart,
+} from "@polyphony/counterpoint";
+
+export { MAX_FAILED_CODES };
+export type { CodeDecision };
+
+/** What the shell knows about one attempt, before and after the compare. */
+export interface AttemptFacts {
+  readonly reserved: boolean;
+  readonly count: number;
+  readonly lastUsed: number | undefined;
+}
+
+/** The time after which failed codes still count, or null. */
+export function windowStart(now: number): number | null {
+  const r = failureWindowStart(now);
+  return r.ok ? r.value : null;
+}
+
+/** The steps to compare the code against, or null when Counterpoint refuses `now`. */
+export function stepsFor(now: number): readonly number[] | null {
+  const r = candidateSteps(now);
+  return r.ok ? r.value : null;
+}
+
+/** Whether the code is exactly six ASCII digits; anything Counterpoint can't read is not. */
+export function wellFormed(code: unknown): boolean {
+  if (typeof code !== "string") return false;
+  const r = codeWellFormed(code);
+  return r.ok && r.value;
+}
+
+/** Whether to compare at all: only for a reserved attempt that Counterpoint lets evaluate. */
+export function evaluate(facts: AttemptFacts): boolean {
+  if (!facts.reserved) return false;
+  const r = attemptAllowed(facts.count - 1);
+  return r.ok && r.value === "Evaluate";
+}
+
+/**
+ * What the code does, given the step the compare matched (if any). An
+ * attempt that wasn't reserved never matched anything: the Owner is
+ * locked out, or another request filled the hour first.
+ */
+export function decide(facts: AttemptFacts, matched: number | undefined): CodeDecision | null {
+  const failedBefore = facts.reserved ? facts.count - 1 : Math.max(facts.count, MAX_FAILED_CODES);
+  const r = acceptCode(facts.reserved ? matched : undefined, facts.lastUsed, failedBefore);
+  return r.ok ? r.value : null;
+}

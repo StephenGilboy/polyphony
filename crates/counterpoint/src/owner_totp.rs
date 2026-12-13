@@ -18,6 +18,8 @@ pub const STEP_SECS: u64 = 30;
 pub const WINDOW: u64 = 1;
 /// Failed Owner codes in an hour that lock every release for the Owner.
 pub const MAX_FAILED_CODES: u8 = 5;
+/// The window the failed-code count covers: the last hour (D-34).
+pub const FAILED_CODE_WINDOW_SECS: u64 = 60 * 60;
 /// How long a Pending owner grant waits for a code.
 pub const PENDING_LIFETIME_SECS: u64 = 600;
 /// Digits in an Owner code.
@@ -105,6 +107,12 @@ pub fn accept_code(
         _ if failed_before.saturating_add(1) >= MAX_FAILED_CODES => CodeDecision::Deny,
         _ => CodeDecision::Refuse,
     }
+}
+
+/// The failed codes that count at `now` are those made after this time:
+/// the last hour, never before the epoch.
+pub fn failure_window_start(now: UnixSeconds) -> UnixSeconds {
+    UnixSeconds::try_from(now.get().saturating_sub(FAILED_CODE_WINDOW_SECS)).unwrap_or(now)
 }
 
 /// Whether `code` is exactly six ASCII digits: no spaces, no other digits.
