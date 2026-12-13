@@ -6,10 +6,10 @@ group: "2026-12-13 Repertoire"
 
 | Scope | Reach | Effect | Tools |
 | --- | --- | --- | --- |
-| `repertoire:read` | Public | read | `repertoire.search` (words, optional Themes), `repertoire.read` (a Lesson id), `repertoire.themes`. In the chat model Scope set: it only reads published Lessons. |
+| `repertoire:read` | Public | read | `repertoire.search` (words, optional Themes), `repertoire.read` (a Lesson id), `repertoire.themes`, each over the Lessons whose Audience includes the caller (D-352); `repertoire.join` (redeem an Invite). In the chat model Scope set for reading only: the chat sees `public` Lessons and can never join. |
 | `repertoire:shelf` | Private | write | `repertoire.shelves`, `repertoire.sketch_add`, `repertoire.sketches`, `repertoire.sketch`, `repertoire.sketch_delete` (D-348) |
 | `repertoire:propose` | Private | write | `repertoire.propose` (a full Lesson, optionally from a Sketch), `repertoire.my_proposals` (Proposals made through the calling Grant, with their state) |
-| `repertoire:curate` | Private | write | `repertoire.proposals`, `repertoire.proposal`, `repertoire.approve`, `repertoire.decline`, `repertoire.withdraw`, `repertoire.import` |
+| `repertoire:curate` | Private | write | `repertoire.proposals`, `repertoire.proposal`, `repertoire.approve`, `repertoire.decline`, `repertoire.withdraw`, `repertoire.import`, `repertoire.audience_set`, and Group tools: `repertoire.groups`, `repertoire.group_create`, `repertoire.invite`, `repertoire.members`, `repertoire.member_remove`, `repertoire.group_close` (D-352) |
 
 - **Nothing public without the Owner (D-115's model).** A Proposal becomes a Lesson only through `repertoire.approve`, which takes Proposal references and asks the Owner to confirm the exact text shown, at most ten Proposals per confirmation, through MCP elicitation (as D-92 and D-112's Notes). A client that can't show the confirmation can't approve: the Tool refuses rather than publishing unconfirmed. The approval records the text's hash, and what is published must match it. A Supersede link is part of the approved text.
 - **The Agent Grant.** The Owner's agents connect with an ordinary Owner Grant that asks only for `repertoire:read repertoire:shelf repertoire:propose`. D-34 holds: it is released once with the Owner's TOTP code and lasts the Owner Grant lifetime (OQ-03). `repertoire:curate` is never in an Agent Grant, so an agent can't publish, withdraw or import; that needs the Owner's own client. No new Subject kind and no change to D-10. How an agent session holds the Grant is REP-0008's spike.

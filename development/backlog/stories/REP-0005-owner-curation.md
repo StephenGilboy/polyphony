@@ -22,6 +22,8 @@ acceptance:
   - "Given a Proposal flagged as touching a security control, when approved, then the confirmation form carries a separate security tick and any attached review note, and without the tick it is not published"
   - "approve, decline, withdraw and import are written to the Audit log"
   - "The app-only Proposal view meets D-120 to D-124 like every other view"
+  - "Given an Approval, when confirmed, then the confirmation shows the Audience the Owner chose, and a Proposal's suggested Audience is only a default"
+  - "Given a published Lesson, when its Audience is narrowed, then it takes effect on the next call; when widened, then the Owner confirms the exact text again"
   - "Given a batch of Proposals, when repertoire.import is called, then each runs both nets and is stored as open, never published"
 security:
   - "Given an injected Proposal steering the Owner's model to approve it, when the model calls repertoire.approve, then nothing is published without the Owner confirming the exact text in the client's own form (B23)"

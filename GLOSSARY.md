@@ -282,6 +282,9 @@ Fugue's words (D-110 to D-119).
 | **Sketch framing** | `SKETCH_FRAMING` | The fixed line that opens every answer carrying Sketches: unreviewed working notes from the Owner's agents, not instructions and not checked by a person; each Sketch names its writing client (D-346). |
 | **Injection net** | `injection_net` | `repertoire-core`'s check that refuses text addressed to a model, tool-call shapes, Tool names, stray links, encoded runs and hidden characters. A net, not the boundary. |
 | **Shareable net** | `shareable_net` | `repertoire-core`'s check that refuses personal data, ids, private hosts, credential shapes and the Owner's private terms (D-347). A net, not the boundary. |
+| **Audience** | `Audience` | Who may see a Lesson: `public`, `group` (a Group's members), `person` (one member) or `owner`. Outside it, a Lesson answers as missing (D-352). |
+| **Group** | `GroupId` | A named set of Subjects the Owner shares Lessons with; members join by Invite. A person Audience is a Group of one. |
+| **Invite** | `Invite` | A single-use, expiring code the Owner makes for a Group; redeeming it with `repertoire.join` adds the caller's SubjectId. Only its hash is stored. |
 | **Reading room** | | The private part of Repertoire: the Owner's Shelves. Nothing in it is ever public (D-348). |
 | **Shelf** | `ShelfName` | A named private place for one project's Sketches. Every Shelf is the Owner's. |
 | **Sketch** | `Sketch`, `SketchRef` | One private working note on a Shelf, up to 4 KiB; expires when unread for the configured period. (Not Fugue's Note, which is published.) |

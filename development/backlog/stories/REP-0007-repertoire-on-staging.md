@@ -4,7 +4,7 @@ context: Library
 epic: REP
 title: Repertoire behind Cadence on staging, deployed by the pipeline, with live checks and backups
 type: infra
-wave: null   # after REP-0005, CAD-0005, OPS-0003 and OPS-0005
+wave: null   # after REP-0005, REP-0011, CAD-0005, OPS-0003 and OPS-0005
 branch: story/REP-0007-on-staging
 model_tier: top
 paths:
@@ -13,7 +13,7 @@ paths:
   - infra/**
   - development/scripts/live-checks/repertoire/**
   - development/scripts/deploy/**
-depends_on: [REP-0005, CAD-0005, OPS-0003, OPS-0005]
+depends_on: [REP-0005, REP-0011, CAD-0005, OPS-0003, OPS-0005]
 decisions: [D-46, D-47, D-104, D-349]
 blocked_by_oq: []
 acceptance:

@@ -13,7 +13,7 @@ paths:
   - Cargo.lock
   - GLOSSARY.md
 depends_on: [CTR-0001, CAD-0005]
-decisions: [D-24, D-38, D-51, D-104, D-343, D-344, D-345, D-346, D-347, D-348, D-349]
+decisions: [D-24, D-38, D-51, D-104, D-343, D-344, D-345, D-346, D-347, D-348, D-349, D-352]
 blocked_by_oq: []
 acceptance:
   - "Given a Proposal with every field inside its limits, when checked, then it is accepted, and each field over its limit or empty where required is refused naming the field"
@@ -28,6 +28,9 @@ acceptance:
   - "Given a review_note, when checked, then it is plain text within its cap and both nets apply"
   - "Given a client name, when shown, then it is capped and passes the closed-text rules and the injection net, or the client id is shown instead"
   - "Given a Sketch, when checked, then the same two nets apply and its size is capped"
+  - "Given a caller and a Lesson's Audience (public, group, person, owner), when visibility is asked, then the pure rule answers, and the Chat Subject sees only public Lessons"
+  - "Given a Lesson the caller may not see, when looked up, then the answer is the same as for an id that doesn't exist"
+  - "Given a new Lesson, when its id is made, then it is random and never sequential"
   - "Given a fixture marked synthetic, when the deployed-environment rule is asked, then it is refused"
 security:
   - "Given a Proposal that tells the reading model to ignore its instructions, in any field, when checked, then the injection net refuses it and names the rule (B23)"

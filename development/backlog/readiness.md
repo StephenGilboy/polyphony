@@ -114,10 +114,11 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | REP-0004 The Reading room and Proposals - Shelves, Sketches, propose and my_proposals, with caps | REP-0003 and FER-0007 merged |
 | unplaced | REP-0005 The Owner's curation - Proposals list and view, Approval of the exact text, decline, Withdrawal and import | REP-0004, CTR-0005, CTR-0008 and MUI-0001 merged |
 | unplaced | REP-0006 The poisoning and privacy eval set, and canary Lessons | REP-0003 merged |
-| unplaced | REP-0007 Repertoire behind Cadence on staging, deployed by the pipeline, with live checks and backups | REP-0005, CAD-0005, OPS-0003 and OPS-0005 merged |
+| unplaced | REP-0007 Repertoire behind Cadence on staging, deployed by the pipeline, with live checks and backups | REP-0005, REP-0011, CAD-0005, OPS-0003 and OPS-0005 merged |
 | unplaced | REP-0008 Spike - how an agent session holds the Owner's Agent Grant | FER-0007 merged |
 | unplaced | REP-0009 The story process consults the library and proposes Lessons | REP-0007 and REP-0008 merged |
 | unplaced | REP-0010 Repertoire on production, and the Owner's seed Lessons | REP-0007 and REP-0009 merged |
+| unplaced | REP-0011 Audiences - Groups, one-person Audiences, Invites and members, and Forget me | REP-0005 merged |
 | unplaced | TON-0001 Profile document - schema, validation, sources and section answers | MOT-0001 merged |
 | unplaced | TON-0002 Tonic Worker - verified Tool calls over the current signed Profile version | TON-0001, CTR-0003 and MOT-0001 merged |
 | unplaced | TON-0003 Publish command - validated, signed, idempotent; promote, roll back and withdraw | TON-0002, INFRA-0002, INFRA-0003 and INFRA-0004 merged |

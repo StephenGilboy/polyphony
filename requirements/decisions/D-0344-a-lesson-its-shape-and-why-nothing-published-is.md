@@ -7,7 +7,7 @@ group: "2026-12-13 Repertoire"
 
 | Field | Rule |
 | --- | --- |
-| Lesson id | `L-<n>`, assigned when published, never reused. A Proposal carries a random reference until then. |
+| Lesson id | `L-` and ten random base32 characters, assigned when published, never reused, so ids reveal nothing about Lessons a caller can't see (D-352). A Proposal carries a random reference until then. |
 | Title | plain text, at most 100 characters |
 | What happened | plain text, at most 1,200 characters |
 | What we learned | plain text, at most 800 characters; inline code spans allowed, no code blocks |
@@ -17,6 +17,7 @@ group: "2026-12-13 Repertoire"
 | Evidence | zero to five items, each either a link to an allowlisted host (config) or one sentence that describes private evidence without identifying it |
 | Source label | a project label the Owner chooses (config); never a private repository's real name unless the Owner made it public |
 | Dates | the month it happened, the date it was published |
+| Audience | `public`, `group`, `person` or `owner` (D-352) |
 | Supersedes | zero or more earlier Lesson ids, each with how: `replaces`, `narrows` or `contradicts` |
 
 **Append-only.** A published Lesson's text never changes. A correction is a new Lesson that supersedes the earlier one; the earlier one stays readable, and every answer that returns it says "superseded by L-n" and which way. Every answer also shows the Lesson's age, so a reader can weigh a stale one.
