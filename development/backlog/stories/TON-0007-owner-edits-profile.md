@@ -16,6 +16,7 @@ paths:
   - edge/packages/counterpoint/test/policy.test.ts
   - edge/workers/fermata/test/**
   - edge/workers/cadence/test/**
+  - edge/workers/cadence/vitest.config.ts
   - development/scripts/deploy/**
   - development/scripts/environments/**
   - development/scripts/tests/deploy/**
@@ -34,8 +35,11 @@ paths:
   - development/threat-model.md
   - development/review/abuse-cases.md
   - requirements/decisions.md
+  - requirements/decisions/**
+  - development/scripts/tests/live/**
+  - development/backlog/followups/**
 depends_on: [TON-0005]
-decisions: [D-34, D-35, D-37, D-48, D-49, D-50, D-51, D-230, D-231, D-232, D-233]
+decisions: [D-34, D-35, D-37, D-48, D-49, D-50, D-51, D-230, D-231, D-232, D-233, D-351]
 blocked_by_oq: []
 acceptance:
   - "with an Owner Grant, tonic.draft_profile stores a whole Profile document as the draft after TON-0001's parser and the secret-pattern net accept it, and answers the diff against the current version"

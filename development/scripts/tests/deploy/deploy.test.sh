@@ -802,7 +802,7 @@ given_echo_and_cadence_on_main_when_the_staging_job_runs_then_it_deploys_echo_th
       fail "Fermata's ids weren't filled from staging's storage output"
     fi
     grep -q "motif-echo: deployed ${SHA_NEW:0:12}; generated CADENCE_VERIFYING_KEYS" <<<"$out" || { show "$out"; fail "Echo's line missing"; }
-    grep -q "motif-tonic: deployed ${SHA_NEW:0:12}; generated CADENCE_VERIFYING_KEYS" <<<"$out" || { show "$out"; fail "Tonic's line missing"; }
+    grep -q "motif-tonic: deployed ${SHA_NEW:0:12}; generated TONIC_SIGNING_KEY, PUBLISH_VERIFYING_KEYS, CADENCE_VERIFYING_KEYS" <<<"$out" || { show "$out"; fail "Tonic's line missing"; }
     grep -q "\"id\": \"$TONIC_KV_ID\"" "$FAKE_PNPM_CONFIGS" || fail "Tonic's KV id wasn't filled from staging's storage output"
     grep -q "cadence: deployed ${SHA_NEW:0:12}; generated CADENCE_SIGNING_KEY, CADENCE_VERIFYING_KEYS" <<<"$out" || { show "$out"; fail "Cadence's line missing"; }
     then_ "Cadence holds the claims pair's private key, and Cadence, Echo and Tonic get its key set under the same kid (FU-331, TON-0005)"
@@ -820,6 +820,20 @@ given_echo_and_cadence_on_main_when_the_staging_job_runs_then_it_deploys_echo_th
       if (motifs.some((m) => m.CADENCE_VERIFYING_KEYS !== cadence.CADENCE_VERIFYING_KEYS)) fail("Echo, Tonic and Cadence got different key sets");
       if (set.keys.length !== 1 || set.keys[0].kid !== priv.kid || set.keys[0].x !== priv.x || "d" in set.keys[0]) fail("the key set is not the pair'"'"'s public half under its kid");
     ' "$FAKE_PNPM_BULK" || fail "the claims pair is not as Cadence, Echo and Tonic read it"
+    then_ "Tonic alone holds its own profile pair: the private key and its public half under one tonic-profile kid, not the claims pair (TON-0007 PR 1, D-351)"
+    node -e '
+      const lines = require("fs").readFileSync(process.argv[1], "utf8").split("\n").filter((l) => l.startsWith("{"));
+      const files = lines.map((l) => JSON.parse(l));
+      const fail = (m) => { console.log("    " + m); process.exit(1); };
+      const holders = files.filter((f) => "TONIC_SIGNING_KEY" in f || "PUBLISH_VERIFYING_KEYS" in f);
+      if (holders.length !== 1) fail("expected one bulk file with the Tonic profile pair");
+      const tonic = holders[0];
+      const priv = JSON.parse(tonic.TONIC_SIGNING_KEY), set = JSON.parse(tonic.PUBLISH_VERIFYING_KEYS);
+      const claims = JSON.parse(tonic.CADENCE_VERIFYING_KEYS ?? "{\"keys\":[]}");
+      if (!/^tonic-profile-[0-9a-f]{8}$/.test(priv.kid ?? "")) fail("the profile kid is not tonic-profile-<8 hex>");
+      if (set.keys.length !== 1 || set.keys[0].kid !== priv.kid || set.keys[0].x !== priv.x || "d" in set.keys[0]) fail("the publish key set is not the public half of the profile pair");
+      if (claims.keys.some((k) => k.kid === priv.kid || k.x === priv.x)) fail("the profile pair is the claims pair");
+    ' "$FAKE_PNPM_BULK" || fail "the Tonic profile pair is not as Tonic reads it"
     then_ "the guard filled each issuer with staging's MCP URL, and Cadence's Access facts with staging's state's"
     node -e '
       const text = require("fs").readFileSync(process.argv[1], "utf8");
@@ -854,18 +868,19 @@ given_echo_and_cadence_on_main_when_the_staging_job_runs_then_it_deploys_echo_th
 
 given_nothing_changed_when_the_staging_job_runs_then_it_changes_nothing_and_says_so() {
     local out
-    given "a staging plan with no changes, and Echo, Fermata and Cadence live on staging with this commit's tag and their secrets"
+    given "a staging plan with no changes, and Echo, Tonic, Fermata and Cadence live on staging with this commit's tag and their secrets"
     job_env staging
     use_fake_pnpm
-    export FAKE_PNPM_SECRETS='[{"name":"CADENCE_SIGNING_KEY"},{"name":"CADENCE_VERIFYING_KEYS"},{"name":"SUBJECT_PEPPER"},{"name":"OWNER_EMAIL"},{"name":"SIGN_IN_LINK_KEY"},{"name":"OWNER_TOTP_SECRET"}]'
+    export FAKE_PNPM_SECRETS='[{"name":"CADENCE_SIGNING_KEY"},{"name":"CADENCE_VERIFYING_KEYS"},{"name":"SUBJECT_PEPPER"},{"name":"OWNER_EMAIL"},{"name":"SIGN_IN_LINK_KEY"},{"name":"OWNER_TOTP_SECRET"},{"name":"TONIC_SIGNING_KEY"},{"name":"PUBLISH_VERIFYING_KEYS"}]'
     api "[$(hook_routes),$(workers_live "$SHA_NEW" sourced),$PAGE_RULES]"
     printf '0\n' >"$STUB_DIR/staging.plan.rc"
     plan_json "$STUB_DIR/staging.plan.json" staging "[]"
     when "staging.sh runs"
     out="$(run "$DEPLOY/staging.sh")" || { show "$out"; fail "it failed"; }
-    then_ "it skips Echo, Fermata and Cadence, deploys nothing and says nothing changed"
+    then_ "it skips Echo, Tonic, Fermata and Cadence, deploys nothing and says nothing changed"
     grep -q 'staging: nothing changed' <<<"$out" || { show "$out"; fail "doesn't say so"; }
     grep -q "motif-echo: live version already tagged ${SHA_NEW:0:12}; skipped" <<<"$out" || { show "$out"; fail "Echo not skipped"; }
+    grep -q "motif-tonic: live version already tagged ${SHA_NEW:0:12}; skipped" <<<"$out" || { show "$out"; fail "Tonic not skipped"; }
     grep -q "cadence: live version already tagged ${SHA_NEW:0:12}; skipped" <<<"$out" || { show "$out"; fail "Cadence not skipped"; }
     grep -q "fermata: live version already tagged ${SHA_NEW:0:12}; skipped" <<<"$out" || { show "$out"; fail "Fermata not skipped"; }
     if grep -q '^apply ' "$STUB_LOG"; then fail "something was applied"; fi
@@ -877,7 +892,7 @@ given_a_rotated_staging_passphrase_when_the_staging_job_runs_then_it_puts_the_so
     given "Echo, Fermata and Cadence live with this commit's tag, their secrets, and fingerprints from the passphrase before a rotation (FU-605, FER-0007 PR 6a)"
     job_env staging
     use_fake_pnpm
-    export FAKE_PNPM_SECRETS='[{"name":"CADENCE_SIGNING_KEY"},{"name":"CADENCE_VERIFYING_KEYS"},{"name":"SUBJECT_PEPPER"},{"name":"OWNER_EMAIL"},{"name":"SIGN_IN_LINK_KEY"},{"name":"OWNER_TOTP_SECRET"}]'
+    export FAKE_PNPM_SECRETS='[{"name":"CADENCE_SIGNING_KEY"},{"name":"CADENCE_VERIFYING_KEYS"},{"name":"SUBJECT_PEPPER"},{"name":"OWNER_EMAIL"},{"name":"SIGN_IN_LINK_KEY"},{"name":"OWNER_TOTP_SECRET"},{"name":"TONIC_SIGNING_KEY"},{"name":"PUBLISH_VERIFYING_KEYS"}]'
     export FAKE_PNPM_BULK="$SCRATCH/pnpm-bulk-rotated.log"
     : >"$FAKE_PNPM_BULK"
     api "[$(hook_routes),$(workers_live "$SHA_NEW" sourced-before-rotation),$PAGE_RULES]"
