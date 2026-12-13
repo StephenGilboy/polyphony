@@ -47,6 +47,9 @@ describe("the TOTP code", () => {
     expect(decodeOwnerTotpSecret(FIXTURE_SECRET.toLowerCase())).toEqual(RFC_SEED);
     expect(decodeOwnerTotpSecret(`${FIXTURE_SECRET}====`)).toEqual(RFC_SEED);
     for (const bad of ["", "GEZDGNBVGY3TQOJQ", `${FIXTURE_SECRET}1`, `${FIXTURE_SECRET.slice(0, -1)}!`, ` ${FIXTURE_SECRET}`]) expect(decodeOwnerTotpSecret(bad)).toBeNull();
+    // The 128-bit edge: 24 characters carry 15 bytes and are refused; 26 carry 16.
+    expect(decodeOwnerTotpSecret("A".repeat(24))).toBeNull();
+    expect(decodeOwnerTotpSecret("A".repeat(26))).toEqual(new Uint8Array(16));
   });
 
   it("matches only a candidate step's code", async () => {
