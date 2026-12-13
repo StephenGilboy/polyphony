@@ -19,7 +19,7 @@ mod retention_table {
     use std::fs;
     use std::path::PathBuf;
 
-    use counterpoint::{RETENTION, RetentionFrom, retention_json};
+    use counterpoint::{RETENTION, RetentionFrom, RetentionRecord, retention_json};
 
     const HOUR: u64 = 1;
     const DAY: u64 = 24 * HOUR;
@@ -32,19 +32,35 @@ mod retention_table {
 
     #[test]
     fn given_d39_then_the_table_holds_exactly_its_rows() {
-        let rows: Vec<(&str, u64, RetentionFrom)> = RETENTION
+        let rows: Vec<(RetentionRecord, u64, RetentionFrom)> = RETENTION
             .iter()
             .map(|r| (r.record, r.keep_hours, r.counts_from))
             .collect();
         assert_eq!(
             rows,
             vec![
-                ("sign_in_link", DAY, RetentionFrom::Created),
-                ("email", 90 * DAY, RetentionFrom::LastGrantEnded),
-                ("subject_id", 90 * DAY, RetentionFrom::LastGrantEnded),
-                ("last_used", 90 * DAY, RetentionFrom::LastGrantEnded),
-                ("audit_log", 365 * DAY, RetentionFrom::Written),
-                ("pending_owner_grant", DAY, RetentionFrom::GrantEnded),
+                (RetentionRecord::SignInLink, DAY, RetentionFrom::Created),
+                (
+                    RetentionRecord::Email,
+                    90 * DAY,
+                    RetentionFrom::LastGrantEnded
+                ),
+                (
+                    RetentionRecord::SubjectId,
+                    90 * DAY,
+                    RetentionFrom::LastGrantEnded
+                ),
+                (
+                    RetentionRecord::LastUsed,
+                    90 * DAY,
+                    RetentionFrom::LastGrantEnded
+                ),
+                (RetentionRecord::AuditLog, 366 * DAY, RetentionFrom::Written),
+                (
+                    RetentionRecord::PendingOwnerGrant,
+                    DAY,
+                    RetentionFrom::GrantEnded
+                ),
             ]
         );
     }
@@ -53,9 +69,13 @@ mod retention_table {
     fn given_the_table_then_every_row_is_named_once_and_says_what_it_holds() {
         let mut seen = HashSet::new();
         for row in RETENTION {
-            assert!(seen.insert(row.record), "{} is listed twice", row.record);
-            assert!(!row.holds.trim().is_empty(), "{} says nothing", row.record);
-            assert!(row.keep_hours > 0, "{} keeps nothing", row.record);
+            assert!(seen.insert(row.record), "{:?} is listed twice", row.record);
+            assert!(
+                !row.holds.trim().is_empty(),
+                "{:?} says nothing",
+                row.record
+            );
+            assert!(row.keep_hours > 0, "{:?} keeps nothing", row.record);
         }
     }
 
@@ -93,6 +113,56 @@ mod retention_table {
                 .map(String::as_str)
                 .collect();
             assert_eq!(keys, vec!["counts_from", "holds", "keep_hours", "record"]);
+        }
+    }
+
+    #[test]
+    fn given_fermatas_audit_log_guard_then_the_tables_period_is_never_shorter_than_a_calendar_year()
+    {
+        // D-245: Fermata refuses to delete an Audit log entry younger than
+        // `unixepoch('now', '-1 year')`, which is 366 days across 29 February.
+        // A shorter period would have the retention job's DELETE aborted.
+        let audit = RETENTION
+            .iter()
+            .find(|r| r.record == RetentionRecord::AuditLog)
+            .map(|r| r.keep_hours);
+        assert_eq!(audit, Some(366 * DAY));
+    }
+
+    #[test]
+    fn given_what_fermata_stores_then_each_rows_holds_names_it() {
+        // D-329: the page never says less than is collected.
+        let holds = |record: RetentionRecord| {
+            RETENTION
+                .iter()
+                .find(|r| r.record == record)
+                .map(|r| r.holds)
+                .unwrap_or_default()
+        };
+        let link = holds(RetentionRecord::SignInLink);
+        for word in ["email address", "made", "used", "query", "browser"] {
+            assert!(
+                link.contains(word),
+                "the Sign-in link row doesn't name its {word}"
+            );
+        }
+        assert!(
+            !link.contains("expiry"),
+            "a link's period counts from its creation (D-245)"
+        );
+        let pending = holds(RetentionRecord::PendingOwnerGrant);
+        for word in [
+            "client",
+            "redirect host",
+            "Scopes",
+            "query",
+            "browser",
+            "SubjectId",
+        ] {
+            assert!(
+                pending.contains(word),
+                "the Pending owner grant row doesn't name its {word}"
+            );
         }
     }
 }

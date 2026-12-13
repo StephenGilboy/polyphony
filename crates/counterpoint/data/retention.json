@@ -1,7 +1,7 @@
 [
   {
     "record": "sign_in_link",
-    "holds": "a Sign-in link's hashed token, its expiry and whether it was used",
+    "holds": "a Sign-in link: its hashed token, the email address it was sent to, when it was made and whether it was used, and the sign-in request it carries (the authorization request's query and a hash of the asking browser's cookie)",
     "keep_hours": 24,
     "counts_from": "created"
   },
@@ -26,12 +26,12 @@
   {
     "record": "audit_log",
     "holds": "Audit log entries: when a Grant was made, refreshed or ended, with its SubjectId and Scopes",
-    "keep_hours": 8760,
+    "keep_hours": 8784,
     "counts_from": "written"
   },
   {
     "record": "pending_owner_grant",
-    "holds": "a Pending owner grant, waiting for the Owner to confirm it",
+    "holds": "a Pending owner grant waiting for the Owner to confirm it: the client's id and name, its redirect host, the Scopes asked for, the authorization request's query, a hash of the asking browser's cookie and the Owner's SubjectId",
     "keep_hours": 24,
     "counts_from": "grant_ended"
   }
