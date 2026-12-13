@@ -11,7 +11,7 @@
     - paragraph: As the site owner you can see every connection, after a code from your authenticator app.
     - form "Confirm with your authenticator":
       - text: Code from your authenticator app
-      - paragraph: It changes every 30 seconds.
+      - paragraph: The 6-digit code from your authenticator app, or one of your backup codes.
       - textbox "Code from your authenticator app"
       - button "See everyone's connections"
   - form "Sign out":

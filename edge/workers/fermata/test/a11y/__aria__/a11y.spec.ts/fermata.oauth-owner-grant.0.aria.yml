@@ -15,7 +15,7 @@
         - code: fugue:write
     - form "Your code":
       - text: Code from your authenticator app
-      - paragraph: 6 digits. It changes every 30 seconds. This request waits for 10 minutes.
+      - paragraph: The 6-digit code from your authenticator app, or one of your backup codes. This request waits for 10 minutes.
       - textbox "Code from your authenticator app"
       - button "Continue"
     - paragraph: Didn't start this? Close this page. Nothing is granted without the code.
