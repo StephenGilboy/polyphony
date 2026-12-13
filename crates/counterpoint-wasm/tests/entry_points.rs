@@ -10,7 +10,8 @@ mod entry_points {
     use counterpoint::{
         CONTRACT_VERSION, KeyId, MAX_ACCESS_ASSERTION_BYTES, MAX_ACCESS_KEYS_BYTES,
         MAX_EMAIL_BYTES, MAX_FAILED_CODES, MAX_MANIFEST_BYTES, MAX_SCOPE_REQUEST_BYTES,
-        MAX_SIGNED_CLAIMS_BYTES, MAX_UI_RESOURCE_BYTES, ScopeClaims, SigningKey, sign,
+        MAX_SIGNED_CLAIMS_BYTES, MAX_UI_RESOURCE_BYTES, PENDING_LIFETIME_SECS, ScopeClaims,
+        SigningKey, sign,
     };
     use counterpoint_wasm::{
         Bound, Keys, Manifest, assemble, chat_model_scopes, check_held_scopes, check_ui_resource,
@@ -428,6 +429,7 @@ mod entry_points {
                 "max_access_keys_bytes": MAX_ACCESS_KEYS_BYTES,
                 "contract_version": CONTRACT_VERSION.to_string(),
                 "max_failed_codes": MAX_FAILED_CODES,
+                "pending_lifetime_secs": PENDING_LIFETIME_SECS,
             })
         );
     }
