@@ -16,7 +16,7 @@ test("security: given a plan whose attributes hold a secret, the summary never p
 
 test("given a plan with no changes, the summary is empty", () => {
   const s = summarizePlan({ resource_changes: [rc("a.b", ["no-op"]), rc("data.c.d", ["read"], "data")], output_changes: { zone_facts: { actions: ["no-op"], before: SENTINEL, after: SENTINEL } } });
-  assert.deepEqual(s, { changes: [], drift: [], outputs: [] });
+  assert.deepEqual(s, { changes: [], drift: [], ignoredDrift: [], outputs: [] });
 });
 
 test("given a resource changed by hand, the drift is named by address", () => {
@@ -172,4 +172,47 @@ test("given a create, a replace or a change with nothing to compare, no attribut
   assert.deepEqual(changedAttributes({ actions: ["update"] }), []);
   const s = summarizePlan({ resource_changes: [{ address: "a.c", mode: "managed", change: { actions: ["create"], before: null, after: { a: 1 } } }] });
   assert.deepEqual(formatSummary(s), ["  create: a.c"]);
+});
+
+// FU-681: the first drift run after production's foundation apply failed on
+// values the provider computes from use, not on any change by hand.
+const driftOf = (address, type, before, after) => ({ address, type, mode: "managed", change: { actions: ["update"], before, after } });
+
+test("given a D1 database whose size and table count moved, the drift check reports it as ignored, not drifted", () => {
+  const s = summarizePlan({ resource_changes: [], resource_drift: [driftOf('module.storage.cloudflare_d1_database.this["fermata"]', "cloudflare_d1_database", { name: "f", file_size: 1, num_tables: 2 }, { name: "f", file_size: 9, num_tables: 3 })] });
+  assert.deepEqual(s.drift, []);
+  assert.deepEqual(formatSummary(s), ['  ignored drift: module.storage.cloudflare_d1_database.this["fermata"] (provider-computed: file_size, num_tables)']);
+});
+
+test("given notification policies whose timestamps moved, the drift is ignored", () => {
+  const s = summarizePlan({ resource_drift: ["budget", "issues"].map((n) => driftOf(`module.observability.cloudflare_notification_policy.${n}`, "cloudflare_notification_policy", { enabled: true, created: "a", modified: "a" }, { enabled: true, created: "b", modified: "c" })) });
+  assert.deepEqual(s.drift, []);
+  assert.equal(s.ignoredDrift.length, 2);
+});
+
+test("security: given a computed attribute that moved alongside one changed by hand, the whole resource is drift", () => {
+  const s = summarizePlan({ resource_drift: [driftOf("module.observability.cloudflare_notification_policy.budget", "cloudflare_notification_policy", { enabled: true, modified: "a" }, { enabled: false, modified: "b" })] });
+  assert.deepEqual(s.drift.map((d) => d.attributes), [["enabled", "modified"]]);
+  assert.deepEqual(s.ignoredDrift, []);
+});
+
+test("security: given another resource type with an attribute of a computed name, its drift still fails", () => {
+  const s = summarizePlan({ resource_drift: [driftOf('module.dns.cloudflare_dns_record.this["host"]', "cloudflare_dns_record", { modified: "a" }, { modified: "b" })] });
+  assert.equal(s.drift.length, 1);
+});
+
+test("security: given a drift with no attribute to name, it is never ignored", () => {
+  const s = summarizePlan({ resource_drift: [{ address: 'module.storage.cloudflare_d1_database.this["fermata"]', type: "cloudflare_d1_database", mode: "managed", change: { actions: ["delete"], before: { file_size: 1 }, after: null } }] });
+  assert.equal(s.drift.length, 1);
+});
+
+test("security: given only computed attributes changing in a planned update, the change is never filtered", () => {
+  const s = summarizePlan({ resource_changes: [driftOf('module.storage.cloudflare_d1_database.this["fermata"]', "cloudflare_d1_database", { file_size: 1 }, { file_size: 2 })] });
+  assert.equal(s.changes.length, 1);
+});
+
+test("given a drift entry without a type, the type comes from its address", () => {
+  const { type, ...noType } = driftOf('module.storage.cloudflare_d1_database.this["fermata"]', "cloudflare_d1_database", { file_size: 1 }, { file_size: 2 });
+  assert.equal(type, "cloudflare_d1_database");
+  assert.equal(summarizePlan({ resource_drift: [noType] }).ignoredDrift.length, 1);
 });

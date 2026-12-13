@@ -18,7 +18,7 @@ paths:
   - edge/workers/overture/wrangler.jsonc
   - crates/counterpoint/src/retention.rs
   - crates/counterpoint/src/lib.rs
-  - crates/counterpoint/schema/retention.json
+  - crates/counterpoint/data/retention.json
   - crates/counterpoint/tests/retention_*.rs
   - edge/packages/testkit/src/environments.ts
   - development/scripts/environments/**
