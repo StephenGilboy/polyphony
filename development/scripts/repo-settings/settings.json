@@ -79,6 +79,7 @@
         "POLYPHONY_STAGING_HOST",
         "POLYPHONY_STAGING_MAIL_HOST",
         "POLYPHONY_STAGING_ZONE",
+        "POLYPHONY_TONIC_FRAME",
         "TF_VAR_tonic_publish_keys"
       ]
     },
@@ -167,6 +168,7 @@
         "POLYPHONY_SITE_NAME",
         "POLYPHONY_STAGING_HOST",
         "POLYPHONY_STAGING_ZONE",
+        "POLYPHONY_TONIC_FRAME",
         "TF_VAR_tonic_publish_keys"
       ]
     },
