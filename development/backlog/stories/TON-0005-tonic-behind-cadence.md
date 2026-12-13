@@ -12,8 +12,8 @@ paths:
   - edge/workers/cadence/vitest.config.ts
   - edge/workers/cadence/test/**
   - edge/workers/motif-tonic/wrangler.jsonc
-  - edge/workers/motif-tonic/test/node/**
-  - edge/workers/motif-tonic/test/security.test.ts
+  - edge/workers/motif-tonic/src/shell/motif.ts
+  - edge/workers/motif-tonic/test/**
   - edge/workers/fermata/test/**
   - crates/counterpoint/src/policy/**
   - crates/counterpoint/tests/policy_*.rs
@@ -33,6 +33,7 @@ paths:
   - development/scripts/tests/bootstrap/unit/tonic-publish.test.mjs
   - development/runbooks/bootstrap.md
   - development/live/tonic/**
+  - development/scripts/tests/live/**
   - development/live/fermata/scenarios.mjs
   - development/live/README.md
   - development/self-hosting.md
