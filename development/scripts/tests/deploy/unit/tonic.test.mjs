@@ -9,7 +9,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tonicFrameProblem } from "../../../environments/lib/tonic.mjs";
 import { parseTonicFrame } from "../../../../../edge/workers/motif-tonic/src/domain/config.ts";
-import { CONDITIONAL_VARS, checkJob, requiredNames } from "../../../deploy/lib/config.mjs";
+import { CONDITIONAL_VARS, checkJob, requiredNames, rootEnv } from "../../../deploy/lib/config.mjs";
 import { accessFactsFromOutputs } from "../../../deploy/lib/access-facts.mjs";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../..");
@@ -98,4 +98,15 @@ test("given deploy.yml, every job that runs tofu passes TF_VAR_tonic_publish_key
 test("given the repo settings, staging's and production's environments list the frame", () => {
   const settings = JSON.parse(readFileSync(join(REPO, "development/scripts/repo-settings/settings.json"), "utf8"));
   for (const env of ["staging", "production"]) assert.ok(settings.environments[env].variables.includes(VAR), env);
+});
+
+test("given an unset TF_VAR_tonic_publish_keys (an empty string from GitHub), a root's command doesn't get it, so the root uses its default; a set one passes through", () => {
+  const keys = JSON.stringify({ keys: [{ kty: "OKP", crv: "Ed25519", kid: "publish-1", x: "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo" }] });
+  for (const [job, root] of [["staging", "staging"], ["production-plan", "production"], ["production", "production"]]) {
+    const unset = rootEnv(job, root, { ...base(job), TF_VAR_tonic_publish_keys: "" });
+    assert.ok(unset.ok, unset.reason);
+    assert.equal(Object.hasOwn(unset.env, "TF_VAR_tonic_publish_keys"), false, job);
+    const given = rootEnv(job, root, { ...base(job), TF_VAR_tonic_publish_keys: keys });
+    assert.equal(given.env.TF_VAR_tonic_publish_keys, keys, job);
+  }
 });

@@ -61,14 +61,33 @@ test("security: given publish keys that aren't a JWK Set of Ed25519 public keys,
   }
 });
 
-test("given the guard, it carries the frame and the publish keys from its environment to the generated config", () => {
-  const dir = join(REPO, "edge/workers/motif-tonic");
-  const env = { POLYPHONY_ROOT_HOST: SAMPLE_HOSTS.production.host, [TONIC_FRAME_VAR]: FRAME, [TONIC_PUBLISH_KEYS_VAR]: KEYS };
-  const plan = planWranglerCall(["deploy", "--env", "production"], env, { workerDir: dir });
-  if (!plan.ok) assert.doesNotMatch(plan.reason, /TONIC/, "the guard itself never refuses on Tonic's facts; the fill does");
-  else {
-    assert.equal(plan.tonicFrame, FRAME);
-    assert.equal(plan.tonicPublishKeys, KEYS);
+test("given the guard, it carries the frame and the publish keys from its environment to the generated config, and nothing when they're unset", () => {
+  // A complete deploy config on names nobody routes but the guard accepts (the sample's are refused by design).
+  const env = {
+    POLYPHONY_STAGING_HOST: "staging.example.net",
+    POLYPHONY_STAGING_ZONE: "example.net",
+    POLYPHONY_PRODUCTION_HOST: "example.net",
+    POLYPHONY_PRODUCTION_ZONE: "example.net",
+    POLYPHONY_OWNER_DISPLAY_NAME: "Robin Fixture",
+    POLYPHONY_SITE_NAME: "Fixture Site",
+    POLYPHONY_OWNER_EMAIL: "owner@example.net",
+    POLYPHONY_OWNER_SUBJECT_ID: "A".repeat(43),
+    POLYPHONY_ACCESS_OWNER_IDENTITY: "owner@example.net",
+    POLYPHONY_LICENCE_HOLDER: "Robin Fixture",
+    POLYPHONY_CONTENT_LICENCE: "CC BY-NC-SA 4.0",
+    POLYPHONY_LICENCE_REQUEST_POINTER: "https://example.net/licence",
+  };
+  const dir = { workerDir: join(REPO, "edge/workers/motif-tonic") };
+  const argv = ["deploy", "--env", "production"];
+  const given = planWranglerCall(argv, { ...env, [TONIC_FRAME_VAR]: FRAME, [TONIC_PUBLISH_KEYS_VAR]: KEYS }, dir);
+  assert.ok(given.ok, given.reason);
+  assert.equal(given.tonicFrame, FRAME);
+  assert.equal(given.tonicPublishKeys, KEYS);
+  for (const unset of [{}, { [TONIC_FRAME_VAR]: "", [TONIC_PUBLISH_KEYS_VAR]: "" }]) {
+    const none = planWranglerCall(argv, { ...env, ...unset }, dir);
+    assert.ok(none.ok, none.reason);
+    assert.equal(none.tonicFrame, undefined);
+    assert.equal(none.tonicPublishKeys, undefined);
   }
   assert.equal(TONIC_FRAME_VAR, "POLYPHONY_TONIC_FRAME");
   assert.equal(TONIC_PUBLISH_KEYS_VAR, "POLYPHONY_TONIC_PUBLISH_KEYS");

@@ -1,7 +1,7 @@
 // INFRA-0004 (D-170, D-142, D-37): generated Worker secrets.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createHmac, createPrivateKey } from "node:crypto";
+import { createHmac, createPrivateKey, createPublicKey, sign, verify } from "node:crypto";
 import { readFileSync } from "node:fs";
 import {
   LABELS,
@@ -241,4 +241,14 @@ test("given production, the claims pair keeps generate-once and its refusal of a
   assert.deepEqual(present, { put: {}, problems: [] });
   const late = planGenerated({ manifest: CLAIMS(), env: "production", existing: { cadence: ["CADENCE_SIGNING_KEY", "CADENCE_VERIFYING_KEYS"] }, deployed: ["cadence", "motif-echo"], passphrase: undefined, gen });
   assert.match(late.problems.join("\n"), /claims.*rotate/);
+});
+
+test("given staging's derived claims pair, a signature by its private half verifies with the public set a verifier gets", () => {
+  const r = planGenerated({ manifest: CLAIMS(), env: "staging", existing: {}, deployed: ["cadence", "motif-echo"], passphrase: PASS, gen });
+  const priv = createPrivateKey({ key: JSON.parse(r.put.cadence.CADENCE_SIGNING_KEY), format: "jwk" });
+  const [pub] = JSON.parse(r.put["motif-echo"].CADENCE_VERIFYING_KEYS).keys;
+  const msg = Buffer.from("claims");
+  const sig = sign(null, msg, priv);
+  assert.ok(verify(null, msg, createPublicKey({ key: { kty: pub.kty, crv: pub.crv, x: pub.x }, format: "jwk" }), sig));
+  assert.ok(!verify(null, Buffer.from("other"), createPublicKey({ key: { kty: pub.kty, crv: pub.crv, x: pub.x }, format: "jwk" }), sig));
 });

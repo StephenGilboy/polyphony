@@ -21,9 +21,11 @@
 //                         config.mjs's checkJob (D-206)
 // Production's TOTP secret and backup codes are random, from the bootstrap.
 // Staging's claims pair (D-328, TON-0005) is the one pair not generated once:
-// it is derived from staging's state passphrase and written on every run to
-// the holder and each verifier the run deploys, so rotating the passphrase
-// rotates it on the next deploy and a run that stopped halfway heals itself.
+// it is derived from staging's state passphrase and written to the holder and
+// each verifier the run deploys whenever the run changes any of them (D-332),
+// so rotating the passphrase rotates it on the next deploy that changes one,
+// and a run that stopped halfway (its Worker left untagged) is put right by
+// the next run of the same commit.
 import { createHash, createHmac, createPrivateKey, generateKeyPairSync, hkdfSync, randomBytes } from "node:crypto";
 import { parsePepper } from "./subject.mjs";
 
@@ -214,7 +216,7 @@ export function planGenerated({ manifest, env, existing = {}, deployed = [], cur
     }
     const holder = p.priv[0];
     if (env === "staging" && name === DERIVED_STAGING_PAIR) {
-      // D-328: the same pair every run, from staging's passphrase, so writing it again is always safe.
+      // D-328, D-332: the same pair every run, from staging's passphrase, so writing it again is always safe.
       if (typeof passphrase !== "string" || passphrase === "") {
         problems.push(`pair ${name}: staging's ${name} pair is derived from staging's state passphrase (TF_STATE_PASSPHRASE), which is not set (D-328)`);
         continue;

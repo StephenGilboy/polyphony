@@ -165,6 +165,10 @@ export function rootEnv(job, root, env) {
     if (root !== "shared") out.TF_VAR_zone_id = env.TF_VAR_zone_id;
   }
   for (const n of Object.keys(RETIRED)) delete out[n];
+  // An unset GitHub variable arrives as "" (`${{ vars.X }}`), which the roots'
+  // validation refuses; dropped, the root uses its default, the empty key set
+  // (TON-0005, FU-421: the bootstrap writes it only with a content source).
+  if (out.TF_VAR_tonic_publish_keys === "") delete out.TF_VAR_tonic_publish_keys;
   if (root === "staging") for (const n of ACCESS_EMAILS) if (set(env, n)) out[n] = env[n];
   if (root === "shared") for (const n of ALERTS) if (set(env, n)) out[n] = env[n];
   return { ok: true, env: out };

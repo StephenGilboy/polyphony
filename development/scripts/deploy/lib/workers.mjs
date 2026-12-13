@@ -3,9 +3,9 @@
 // environments/wrangler.mjs) only, as `deploy --env <env> --tag <sha>`. A
 // Worker whose live version already carries this commit's tag, with no
 // generated secret missing, is skipped. Missing generated secrets are put
-// with `secret bulk` from a 0600 file that is removed at once, and since that
-// makes a new, untagged version, the tagged code is deployed again after it,
-// so the run ends with the tag live. The guard and the Cloudflare API are
+// with `secret bulk` from a 0600 file that is removed at once, between an
+// untagged deploy (so the Worker exists) and the tagged one, so the run ends
+// with the tag live and a Worker carries the tag only once its secrets are in. The guard and the Cloudflare API are
 // passed in, so this is tested with fakes.
 //
 // D1 migrations (FER-0004, D-256): before any Worker deploys, each Worker the
@@ -234,6 +234,11 @@ export async function deployWorkers({ components, env, sha, guard, api, manifest
   const skipped = [];
   const short = sha.slice(0, 12);
   const deploy = (c) => call(guard, c, ["deploy", "--env", env, "--tag", sha, "--message", `deploy ${short}`], "deploy");
+  // The deploy before a secret write carries no tag (TON-0005, D-328): a Worker is
+  // tagged with this commit only once its secrets are written, so a run that fails
+  // between the two leaves it untagged, and a re-run of the same commit writes them
+  // (and staging's claims pair to every holder and verifier) again.
+  const deployUntagged = (c) => call(guard, c, ["deploy", "--env", env, "--message", `deploy ${short} (before its secrets)`], "deploy");
   for (const c of components) {
     const put = plan.put[c] ?? {};
     const names = Object.keys(put);
@@ -242,8 +247,9 @@ export async function deployWorkers({ components, env, sha, guard, api, manifest
       lines.push(`${c}: live version already tagged ${short}; skipped`);
       continue;
     }
-    deploy(c);
-    if (names.length) {
+    if (names.length === 0) deploy(c);
+    else {
+      deployUntagged(c);
       const dir = mkdtempSync(join(tmpdir(), "polyphony-secrets-"));
       const file = join(dir, "secrets.json");
       try {

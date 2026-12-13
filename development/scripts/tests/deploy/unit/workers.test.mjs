@@ -273,3 +273,62 @@ test("given the repo's secrets manifest, Cadence holds the claims pair's private
   ]);
   assert.deepEqual(m.workers["motif-echo"], [{ name: "CADENCE_VERIFYING_KEYS", kind: "ed25519-public", pair: "claims" }]);
 });
+
+// TON-0005 (D-328): staging's claims pair stays one pair across a failed run.
+const CLAIMS_MANIFEST = readManifest({
+  workers: {
+    cadence: [
+      { name: "CADENCE_SIGNING_KEY", kind: "ed25519-private", pair: "claims" },
+      { name: "CADENCE_VERIFYING_KEYS", kind: "ed25519-public", pair: "claims" },
+    ],
+    "motif-echo": [{ name: "CADENCE_VERIFYING_KEYS", kind: "ed25519-public", pair: "claims" }],
+  },
+});
+
+/** A Cloudflare that remembers: a tagged deploy sets the live tag, an untagged one clears it, a put secret stays. */
+function liveFakes({ failBulkOn } = {}) {
+  const tags = {};
+  const secrets = {};
+  const puts = [];
+  const guard = (component, args) => {
+    const script = `polyphony-${component}-staging`;
+    if (args[0] === "deploy") {
+      const t = args.indexOf("--tag");
+      tags[script] = t >= 0 ? args[t + 1] : "";
+    }
+    if (args[0] === "secret" && args[1] === "bulk") {
+      if (failBulkOn?.has(component)) return { status: 1, stdout: "" };
+      const put = JSON.parse(readFileSync(args[2], "utf8"));
+      puts.push([component, put]);
+      secrets[component] = [...new Set([...(secrets[component] ?? []), ...Object.keys(put)])];
+    }
+    if (args[0] === "secret" && args[1] === "list") return { status: 0, stdout: JSON.stringify((secrets[component] ?? []).map((name) => ({ name, type: "secret_text" }))) };
+    return { status: 0, stdout: "" };
+  };
+  const api = { liveTag: async (script) => (Object.hasOwn(tags, script) ? tags[script] : null) };
+  return { guard, api, tags, puts };
+}
+
+test("security: given a staging run whose secret write fails on Cadence after Echo got the pair, a re-run of the same commit writes the pair to both again", async () => {
+  const f = liveFakes({ failBulkOn: new Set(["cadence"]) });
+  const run = () => deployWorkers({ components: ["motif-echo", "cadence"], env: "staging", sha: SHA, guard: f.guard, api: f.api, manifest: CLAIMS_MANIFEST, passphrase: SENTINEL_PASS });
+  await assert.rejects(run(), /cadence: wrangler secret bulk failed/);
+  assert.equal(f.tags["polyphony-motif-echo-staging"], SHA);
+  assert.notEqual(f.tags["polyphony-cadence-staging"], SHA, "a Worker whose secrets weren't written doesn't carry the commit's tag");
+  f.puts.length = 0;
+  const g = liveFakes();
+  Object.assign(g.tags, f.tags);
+  const rerun = await deployWorkers({ components: ["motif-echo", "cadence"], env: "staging", sha: SHA, guard: g.guard, api: g.api, manifest: CLAIMS_MANIFEST, passphrase: SENTINEL_PASS });
+  assert.deepEqual(rerun.deployed, ["motif-echo", "cadence"]);
+  assert.deepEqual(g.puts.map(([c]) => c), ["motif-echo", "cadence"]);
+  const x = (s) => JSON.parse(s).x ?? JSON.parse(s).keys[0].x;
+  assert.equal(x(g.puts[0][1].CADENCE_VERIFYING_KEYS), x(g.puts[1][1].CADENCE_SIGNING_KEY));
+});
+
+test("given a deploy that writes secrets, the version before the write carries no tag and the one after carries the commit's", async () => {
+  const f = fakes({ tags: {} });
+  await deployWorkers({ components: ["fermata"], env: "staging", sha: SHA, ...f, manifest });
+  const deploys = f.calls.filter((c) => c[1] === "deploy");
+  assert.equal(deploys[0].includes("--tag"), false);
+  assert.equal(deploys[1][deploys[1].indexOf("--tag") + 1], SHA);
+});
