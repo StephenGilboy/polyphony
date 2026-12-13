@@ -10,11 +10,11 @@
 // the secret are never logged, stored or answered.
 import { makeAuditEntry } from "../../domain/audit/audit.ts";
 import { MAX_FAILED_CODES, decide, evaluate, stepsFor, wellFormed, windowStart } from "../../domain/owner_grant/code.ts";
-import { type D1Database, appendAudit, reserveOwnerAttempt } from "../storage/index.ts";
+import { type D1Database, appendAudit, reserveOwnerGuess } from "../storage/index.ts";
 import { matchStep } from "./totp.ts";
 
 export type OwnerCodeOutcome =
-  | { readonly kind: "Release"; readonly step: number; readonly attemptId: string }
+  | { readonly kind: "Release"; readonly step: number; readonly guessId: string }
   | { readonly kind: "Refuse" }
   | { readonly kind: "Deny" }
   | { readonly kind: "Locked" }
@@ -27,7 +27,7 @@ export interface OwnerCodeRequest {
   readonly code: string;
   readonly now: number;
   /** 32 random lower-case hex characters, fresh for this attempt. */
-  readonly attemptId: string;
+  readonly guessId: string;
 }
 
 const FAILED: OwnerCodeOutcome = Object.freeze({ kind: "failed" });
@@ -36,13 +36,13 @@ export async function checkOwnerCode(db: D1Database, r: OwnerCodeRequest): Promi
   const since = windowStart(r.now);
   const steps = stepsFor(r.now);
   if (since === null || steps === null) return FAILED;
-  const reserved = await reserveOwnerAttempt(db, { owner: r.owner, attemptId: r.attemptId, now: r.now, since, max: MAX_FAILED_CODES });
+  const reserved = await reserveOwnerGuess(db, { owner: r.owner, guessId: r.guessId, now: r.now, since, max: MAX_FAILED_CODES });
   if (!reserved.ok) return FAILED;
   const facts = reserved.value;
   const matched = evaluate(facts) && wellFormed(r.code) ? await matchStep(r.key, r.code, steps) : undefined;
   const decision = decide(facts, matched);
   if (decision === null) return FAILED;
-  if (decision.kind === "Release") return Object.freeze({ kind: "Release", step: decision.step, attemptId: r.attemptId });
+  if (decision.kind === "Release") return Object.freeze({ kind: "Release", step: decision.step, guessId: r.guessId });
   if (decision.kind === "Locked") return Object.freeze({ kind: "Locked" });
   const entry = makeAuditEntry({ event: "owner_totp_failed", subjectId: r.owner });
   if (!entry.ok || !(await appendAudit(db, entry.value)).ok) return FAILED;
