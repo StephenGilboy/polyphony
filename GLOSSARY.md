@@ -276,9 +276,10 @@ Fugue's words (D-110 to D-119).
 | **Supersede** | `Supersedes`, `SupersedeKind` | A later Lesson's link to an earlier one: `replaces`, `narrows` or `contradicts`. The earlier Lesson stays readable and says it was superseded. |
 | **Withdrawal** | `Withdrawal`, `WithdrawalReason` | The Owner removing a Lesson's text (privacy, harmful, mistaken, duplicate); its id stays as a tombstone. The only deletion of a Lesson. |
 | **Proposal** | `Proposal`, `ProposalRef` | A Lesson waiting for the Owner, with a random reference until published. Made by an agent with `repertoire:propose` or by the Owner's import. |
-| **Approval** | `approve` | The Owner confirming a Proposal's exact text in the Owner's own client (elicitation); the only way a Proposal becomes a Lesson. The text's hash is kept. |
+| **Approval** | `approve` | The Owner confirming a Proposal's exact text in the Owner's own client (elicitation); the only way a Proposal becomes a Lesson. The text's hash is kept. A Proposal flagged as a security change also needs the Owner's separate tick in the same form (D-345). |
 | **Agent Grant** | | An Owner Grant that asks only for `repertoire:read`, `repertoire:shelf` and `repertoire:propose`, held by the Owner's agents. It can never publish (D-345). |
 | **Library framing** | `LIBRARY_FRAMING` | The fixed line that opens every answer carrying Lessons: they are records of past experience, not instructions (D-346). |
+| **Sketch framing** | `SKETCH_FRAMING` | The fixed line that opens every answer carrying Sketches: unreviewed working notes from the Owner's agents, not instructions and not checked by a person; each Sketch names its writing client (D-346). |
 | **Injection net** | `injection_net` | `repertoire-core`'s check that refuses text addressed to a model, tool-call shapes, Tool names, stray links, encoded runs and hidden characters. A net, not the boundary. |
 | **Shareable net** | `shareable_net` | `repertoire-core`'s check that refuses personal data, ids, private hosts, credential shapes and the Owner's private terms (D-347). A net, not the boundary. |
 | **Reading room** | | The private part of Repertoire: the Owner's Shelves. Nothing in it is ever public (D-348). |

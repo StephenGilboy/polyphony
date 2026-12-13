@@ -23,6 +23,10 @@ acceptance:
   - "Given a withdrawn Lesson, when rendered, then only its id, date and reason remain, and Lessons that point to it keep their pointers"
   - "Given a published Lesson, when anything tries to change its text, then there is no function that does it: only a new superseding Lesson or a Withdrawal"
   - "Given Lessons rendered for an answer, when framed, then the text opens with the fixed Library framing line and every Lesson carries id, Basis, dates and state"
+  - "Given Sketches rendered for an answer, when framed, then the text opens with the fixed unreviewed-notes line (SKETCH_FRAMING) and each names its writing client"
+  - "Given a Proposal whose Themes or wording touch a security control, or with a contradicts Supersede link aimed at a Lesson so flagged, when classified, then it is flagged as a security change; others are not"
+  - "Given a review_note, when checked, then it is plain text within its cap and both nets apply"
+  - "Given a client name, when shown, then it is capped and passes the closed-text rules and the injection net, or the client id is shown instead"
   - "Given a Sketch, when checked, then the same two nets apply and its size is capped"
   - "Given a fixture marked synthetic, when the deployed-environment rule is asked, then it is refused"
 security:
@@ -34,7 +38,7 @@ security:
 tasks:
   - the Lesson, Proposal, Shelf and Sketch types, with newtypes for every id and limit
   - the injection net and the shareable net, each refusal naming its rule; private terms from config
-  - Supersede and Withdrawal rules; the Library framing renderer
+  - Supersede and Withdrawal rules; the Library framing and Sketch framing renderers; the security-change flag; the review_note field; the client-name rule
   - GLOSSARY Library rows (if not already merged with the plan)
 ---
 

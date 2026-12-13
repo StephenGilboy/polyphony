@@ -24,7 +24,7 @@ agent (Agent Grant: read, shelf, propose)
    ──sketch_add──▶ the project's Shelf (private; nets run; expires unread)
    ──propose──▶ injection net + shareable net (repertoire-core) ──▶ open Proposal (capped)
 Owner's client (repertoire:curate, second factor)
-   ──proposals──▶ titles, Themes, warnings (no text) ──proposal──▶ full text, app-only
+   ──proposals──▶ references, Themes, Basis, warnings (no agent text) ──proposal──▶ full text, app-only
    ──approve──▶ elicitation: the Owner confirms the exact text ──▶ Lesson L-n (text hash kept)
 every Visitor's agent ──repertoire:read──▶ published Lessons + framing line + licence
 ```

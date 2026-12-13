@@ -16,6 +16,7 @@ acceptance:
   - "Given a Grant with repertoire:shelf, when it adds, lists, reads and deletes Sketches on a named Shelf, then each works and a new Shelf name is created on first use"
   - "Given a Sketch past its configured expiry since last read, when the daily job runs, then it is deleted"
   - "Given a Grant with repertoire:propose, when it proposes a Lesson, then both nets run and the Proposal is stored as open with a random reference and the calling client's name"
+  - "Given an optional review_note, when proposed, then both nets run on it and it is stored with the Proposal"
   - "Given a Sketch reference, when proposed from it, then the Proposal runs every check and the Sketch is unchanged"
   - "Given Sketches returned by any Tool, when rendered, then the answer opens with the fixed unreviewed-notes line and names the client that wrote each Sketch (D-346)"
   - "repertoire.my_proposals lists only Proposals made through the calling Grant, with their state"
