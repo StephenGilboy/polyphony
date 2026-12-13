@@ -28,6 +28,13 @@ test.describe("the clean form and chats", () => {
     }
   });
 
+  test("given the server-answered clean form and a browser that starts the post 600 ms late, past the 250 ms grace (FU-691), when it is submitted with errors with JavaScript, then the flow still follows the post to the server's answer and finds nothing", async ({ browser, browserName }) => {
+    const plain = cleanSite.forms.find((f) => f.path === "/form-plain");
+    expect(plain).toBeDefined();
+    const findings = await checkFormFlow(browser, cleanSite, plain!, engineOf(browserName), { navEventDelayMs: 600 });
+    expect(findings, describeFindings(findings)).toEqual([]);
+  });
+
   test("given every clean sample, when the form audit and paste check run, then every control is labelled, grouped, says required in words, ties hints and errors, has valid autocomplete, no submit is disabled, and paste works", async ({ browser, browserName }) => {
     for (const sample of renderSamples(cleanSite)) {
       const findings = await checkFormAudit(browser, cleanSite, sample, engineOf(browserName));
