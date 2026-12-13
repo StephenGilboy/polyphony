@@ -21,6 +21,8 @@ paths:
   - edge/workers/fermata/src/shell/oauth/sign_in/**
   - edge/workers/fermata/src/shell/storage/**
   - edge/workers/fermata/src/domain/oauth/index.ts
+  - edge/workers/fermata/src/domain/owner_grant/**
+  - edge/workers/fermata/src/shell/owner_grant/alert.ts
   - edge/workers/fermata/src/domain/oauth/grant.ts
   - edge/workers/fermata/vitest.config.ts
   - edge/workers/fermata/src/domain/audit/**

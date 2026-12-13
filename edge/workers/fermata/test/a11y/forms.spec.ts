@@ -75,6 +75,25 @@ for (const form of [
   });
 }
 
+// FER-0005 PR 4a (D-326): the Owner's code step POSTs with this origin and exactly the typed code, pasted as a password manager would.
+test("given the Owner's Grants page, when the Owner pastes a code and presses the step's button, then the POST names this origin and carries only the code", async ({ page }) => {
+  const [step] = fermataSite.samples["/oauth/grants/owner"];
+  if (step === undefined) throw new Error("the a11y samples hold no Owner step");
+  const site = await serve((path) => (path === GRANTS ? renderGrants(step) : undefined));
+  try {
+    await page.goto(`${site.origin}${GRANTS}`);
+    await page.getByLabel("Code from your authenticator app").fill("123456");
+    await page.getByRole("button", { name: "See everyone's connections" }).click();
+    await expect.poll(() => site.got.filter((g) => g.method === "POST").length).toBe(1);
+    const post = site.got.find((g) => g.method === "POST");
+    expect(post?.path).toBe("/oauth/grants/owner");
+    expect(post?.headers.origin).toBe(site.origin);
+    expect(post?.body).toBe("code=123456");
+  } finally {
+    site.server.close();
+  }
+});
+
 // FER-0005 PR 3b: revoke needs its confirmation ticked, then POSTs with this origin and exactly the Grant and the confirmation.
 test("given the Grants page, when a person ticks a Grant's confirmation and presses Revoke, then the POST names this origin and carries only that Grant", async ({ page }) => {
   const site = await serve((path) => (path === GRANTS ? renderGrants(list) : undefined));

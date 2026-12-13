@@ -13,11 +13,16 @@ export const GRANTS_PATH = "/oauth/grants";
 export const GRANTS_SENT_PATH = "/oauth/grants/sent";
 export const GRANTS_REVOKE_PATH = "/oauth/grants/revoke";
 export const GRANTS_SIGN_OUT_PATH = "/oauth/grants/sign-out";
+export const GRANTS_OWNER_PATH = "/oauth/grants/owner";
 export const GRANTS_COOKIE = "__Host-fermata-grants";
 /** The library's first page of a Subject's Grants; the page says when there are more (FU-632). */
 export const GRANTS_LIST_MAX = 100;
 /** The largest revoke form read, in bytes. */
 export const REVOKE_FORM_MAX = 1024;
+/** The most other Subjects the Owner's all-Grants view lists, each with its own library and storage reads; the page says when there are more. */
+export const OWNER_VIEW_SUBJECTS_MAX = 20;
+/** The largest Owner step form read, in bytes. */
+export const OWNER_STEP_FORM_MAX = 256;
 
 /** A session id: 32 random bytes in unpadded base64url, as a Sign-in link's token. */
 const SESSION_ID = /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/;
@@ -125,6 +130,17 @@ export function revokeFormOf(body: string): { readonly grantId: string } | null 
   if (grantId === null || !isGrantId(grantId) || only(form, "confirm") !== "yes") return null;
   return Object.freeze({ grantId });
 }
+
+/** What the Owner typed in the step's form: exactly one `code` field, else "" (which no code matches). */
+export function ownerStepCodeOf(body: string): string {
+  if (new TextEncoder().encode(body).length > OWNER_STEP_FORM_MAX) return "";
+  const form = new URLSearchParams(body);
+  if ([...form.keys()].some((k) => k !== "code")) return "";
+  return only(form, "code") ?? "";
+}
+
+/** One other Subject's Grants in the Owner's all-Grants view (D-326): the Subject's email and rows. */
+export type SubjectGrants = { readonly email: string; readonly rows: readonly GrantRow[]; readonly more: boolean };
 
 /** Whether a link's form is a Grants link's Open: exactly one `decision=open`. An authorize link's approve or deny never is. */
 export function openDecisionOf(body: string): boolean {
