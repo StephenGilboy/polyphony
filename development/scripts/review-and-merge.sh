@@ -154,8 +154,20 @@ git show "$head_sha:$story_rel" >"$facts/story.md" 2>/dev/null || true
 git show "$head_sha:$plan_rel" >"$facts/plan.md" 2>/dev/null || true
 git show "$head_sha:$notes_rel" >"$facts/notes.md" 2>/dev/null || true
 printf '%s\n' "$story_rel" >"$facts/story_path"
-git diff --no-renames -U0 "$merge_base" "$head_sha" -- requirements/decisions.md |
-    { grep -oE '^\+### D-[0-9]+' || true; } | sed 's/^+### //' >"$facts/decisions_added"
+# New decisions: added ### D- headings in the old file, and the first heading
+# of each added file under requirements/decisions/ (PLAT-0011), less the ids
+# main already had (the migration moves them, it adds none).
+{
+    git diff --no-renames -U0 "$merge_base" "$head_sha" -- requirements/decisions.md |
+        { grep -oE '^\+### D-[0-9]+' || true; } | sed 's/^+### //'
+    while IFS= read -r -d '' f; do
+        git show "$head_sha:$f" | { grep -m1 -oE '^### D-[0-9]+' || true; } | sed 's/^### //'
+    done < <(git diff --no-renames --name-only --diff-filter=A -z "$merge_base" "$head_sha" -- requirements/decisions/)
+} | awk 'NR == FNR { had[$0] = 1; next } !had[$0]' \
+    <({ git show "$merge_base:requirements/decisions.md" 2>/dev/null || true; } | { grep -oE '^### D-[0-9]+' || true; } | sed 's/^### //'
+      git ls-tree --name-only "$merge_base" requirements/decisions/ | while IFS= read -r f; do
+          git show "$merge_base:$f" | { grep -m1 -oE '^### D-[0-9]+' || true; } | sed 's/^### //'
+      done) - >"$facts/decisions_added"
 git log --no-merges --format=%B "$base_tip..$head_sha" | { grep -iE '^co-authored-by:' || true; } >"$facts/trailers"
 
 # ------------------------------------------------------------------ the rules

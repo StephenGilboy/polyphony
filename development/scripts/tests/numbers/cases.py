@@ -1,0 +1,210 @@
+"""PLAT-0011: the pure rules of number_ledger.py. Run by numbers.test.sh as
+`python3 -I cases.py ROOT`; one line per scenario, exit 1 on the first failure."""
+import importlib.util
+import sys
+from pathlib import Path
+
+ROOT = Path(sys.argv[1])
+spec = importlib.util.spec_from_file_location("number_ledger", ROOT / "development/scripts/lib/number_ledger.py")
+N = importlib.util.module_from_spec(spec)
+sys.modules["number_ledger"] = N
+spec.loader.exec_module(N)
+
+OWNER = "owner"
+
+
+def c(i, body, login=OWNER):
+    return {"id": i, "user": {"login": login}, "body": body}
+
+
+def scenario(name):
+    def wrap(f):
+        try:
+            f()
+        except AssertionError as e:
+            print(f"  FAIL {name}: {e}")
+            sys.exit(1)
+        print(f"  ok   {name}")
+    return wrap
+
+
+@scenario("a claim gets one above everything on main, the floor and every claim")
+def _():
+    led = N.read_ledger([c(1, "floor D-300 FU-600"), c(2, "claim FU-601 for PLAT-0011")], OWNER)
+    assert N.next_free("FU", {12, 590}, led) == 602
+    assert N.next_free("D", {331}, led) == 332
+    assert N.next_free("FU", {700}, led) == 701
+
+
+@scenario("two claims of the same number: the earlier comment wins, the other is told to take the next")
+def _():
+    led = N.read_ledger([c(1, "floor D-1 FU-10"), c(9, "claim FU-11 for TON-0005"), c(5, "claim FU-11 for PLAT-0011")], OWNER)
+    w = N.winner(led, "FU", 11)
+    assert w.key == "PLAT-0011" and w.comment_id == 5, w
+    assert N.next_free("FU", set(), led) == 12
+
+
+@scenario("security: a claim by anyone but the owner's login counts for nothing")
+def _():
+    led = N.read_ledger([c(1, "floor D-1 FU-10"), c(2, "claim FU-11 for EVIL-0001", "stranger"), c(3, "floor D-900 FU-900", "stranger"), c(4, "claim FU-11 for PLAT-0011")], OWNER)
+    assert N.winner(led, "FU", 11).key == "PLAT-0011"
+    assert led.floor == {"D": 1, "FU": 10}
+
+
+@scenario("a later floor hides older claims and the next number starts above it")
+def _():
+    led = N.read_ledger([c(1, "claim FU-11 for PLAT-0011"), c(2, "floor D-50 FU-40"), c(3, "claim D-51 for TON-0005")], OWNER)
+    assert N.winner(led, "FU", 11) is None
+    assert N.next_free("FU", set(), led) == 41 and N.next_free("D", set(), led) == 52
+
+
+@scenario("a claim on the second page of the ledger is seen")
+def _():
+    comments = [c(i, f"claim FU-{i} for PLAT-0011") for i in range(1, 151)]
+    led = N.read_ledger(comments, OWNER)
+    assert N.winner(led, "FU", 140).comment_id == 140
+    assert N.next_free("FU", set(), led) == 151
+
+
+@scenario("claims read their first line only, padded or not, and ignore other comments")
+def _():
+    led = N.read_ledger([c(1, "claim FU-0012 for PLAT-0011\n\n---\nfooter"), c(2, "thanks!"), c(3, "claim FU-13 for fix")], OWNER)
+    assert [(x.number, x.key) for x in led.claims] == [(12, "PLAT-0011")]
+    assert N.claim_text("FU", 12, "PLAT-0011") == "claim FU-12 for PLAT-0011"
+
+
+@scenario("an edited comment counts for nothing, so a claim can't be moved later")
+def _():
+    edited = dict(c(2, "claim FU-11 for TON-0005"), created_at="2026-12-13T07:00:00Z", updated_at="2026-12-13T07:05:00Z")
+    same = dict(c(3, "claim FU-11 for PLAT-0011"), created_at="2026-12-13T07:01:00Z", updated_at="2026-12-13T07:01:00Z")
+    led = N.read_ledger([c(1, "floor D-1 FU-10"), edited, same], OWNER)
+    assert N.winner(led, "FU", 11).key == "PLAT-0011"
+
+
+@scenario("security: a floor below a number in use is refused, so it can't be handed out again")
+def _():
+    led = N.read_ledger([c(1, "floor D-30 FU-600"), c(2, "claim FU-601 for PLAT-0011")], OWNER)
+    main = {"D": {31}, "FU": {12}}
+    assert N.floor_problem({"D": 31, "FU": 601}, main, led) is None
+    assert "FU-601" in N.floor_problem({"D": 40, "FU": 600}, main, led)
+    assert "D-31" in N.floor_problem({"D": 30, "FU": 700}, main, led)
+
+
+@scenario("a claim is keyed by the ID in the PR title: a story, a plan, or a fix(FU-n)")
+def _():
+    assert N.title_key("feat(PLAT-0011): numbers") == "PLAT-0011"
+    assert N.title_key("plan(TON-0005): Tonic") == "TON-0005"
+    assert N.title_key("fix(FU-680): route check") == "FU-680"
+    assert N.title_key("docs: a README fix") is None
+
+
+@scenario("slugs are short, lower case and safe")
+def _():
+    assert N.slug("`numbers.sh` claims: Ledger's FIRST line!") == "numbers-sh-claims-ledger-s-first-line"
+    assert N.slug("one two three four five six seven eight nine") == "one-two-three-four-five-six-seven-eight"
+    assert N.slug("**") == "entry"
+    assert N.Entry("FU", 63, "x", "").name == "FU-0063-x.md"
+
+
+DECISIONS = """# Decisions
+
+Preamble.
+
+## Principles
+
+- **P-1 Functional.** Pure.
+
+---
+
+### D-01 Rust everywhere [CARRIED]
+Logic in Rust.
+*Why:* types.
+
+### D-02 Path B [DECIDED 2026-12-05]
+Gateway.
+
+---
+
+## 2026-12-06 fit review
+
+Stephen asked about fit.
+
+### D-14 Glossary [PROPOSED 2026-12-06]
+Words.
+"""
+
+FOLLOWUPS = """# Follow-ups
+
+Filed by stories. Numbers are never reused.
+
+| Id | Follow-up | Picked up by | Status |
+| --- | --- | --- | --- |
+| FU-002 | Adopt `a | b` lockfiles, and `gh pr review 1 \\` too. | PLAT-0005 | open |
+| FU-001 | The gate "runs" spikes. | First story | closed: INFRA-0002 (PR #20) |
+"""
+
+
+@scenario("the migration gives each decision its own file with the same text, its group kept")
+def _():
+    d, f, entries = N.migrate(DECISIONS, FOLLOWUPS)
+    ds = {e.name: e.text for e in entries if e.kind == "D"}
+    assert list(ds) == ["D-0001-rust-everywhere.md", "D-0002-path-b.md", "D-0014-glossary.md"], list(ds)
+    assert ds["D-0001-rust-everywhere.md"] == '---\ngroup: ""\n---\n\n### D-01 Rust everywhere [CARRIED]\nLogic in Rust.\n*Why:* types.\n'
+    assert ds["D-0002-path-b.md"] == '---\ngroup: ""\n---\n\n### D-02 Path B [DECIDED 2026-12-05]\nGateway.\n'
+    assert 'group: "2026-12-06 fit review"' in ds["D-0014-glossary.md"]
+    assert not [l for l in d.split("\n") if l.startswith("### D-")] and "- **P-1 Functional.** Pure." in d
+    assert "### 2026-12-06 fit review\n\nStephen asked about fit." in d
+
+
+@scenario("the migration keeps every follow-up cell verbatim, pipes in code spans included")
+def _():
+    _, f, entries = N.migrate(DECISIONS, FOLLOWUPS)
+    fs = {e.name: e.text for e in entries if e.kind == "FU"}
+    assert set(fs) == {"FU-0002-adopt-a-b-lockfiles-and-gh-pr-review.md", "FU-0001-the-gate-runs-spikes.md"}, set(fs)
+    rows = sorted(l for l in FOLLOWUPS.split("\n") if l.startswith("| FU-"))
+    printed = sorted(l for l in N.index("followups", fs).split("\n") if l.startswith("| FU-"))
+    assert rows == printed, (rows, printed)
+    assert "| FU-" not in f and "Numbers are never reused." in f
+
+
+@scenario("the index lists entries in number order; --open drops closed follow-ups")
+def _():
+    _, _, entries = N.migrate(DECISIONS, FOLLOWUPS)
+    ds = {e.name: e.text for e in entries if e.kind == "D"}
+    out = N.index("decisions", ds)
+    assert out.index("- D-01 Rust") < out.index("- D-02 Path") < out.index("## 2026-12-06 fit review") < out.index("- D-14 Glossary"), out
+    assert "Logic in Rust." in N.index("decisions", ds, full=True)
+    late = dict(ds, **{"D-0003-late.md": '---\ngroup: ""\n---\n\n### D-03 Late [PROPOSED]\nX.\n'})
+    out = N.index("decisions", late)
+    assert out.count("## Foundations") == 1 and out.index("- D-03 Late") < out.index("## 2026-12-06"), out
+    fs = {e.name: e.text for e in entries if e.kind == "FU"}
+    opened = N.index("followups", fs, open_only=True)
+    assert "FU-002" in opened and "FU-001" not in opened
+
+
+@scenario("carry turns the rows an in-flight PR added or changed into files with the same numbers")
+def _():
+    mine = FOLLOWUPS.replace("| closed: INFRA-0002 (PR #20) |", "| closed: INFRA-0002 (PR #20) |\n| FU-681 | New one. | Next story | open |")
+    mine = mine.replace("| PLAT-0005 | open |", "| PLAT-0005 | closed: PR #9 |")
+    got = {e.name for e in N.carry("FU", FOLLOWUPS, mine)}
+    assert got == {"FU-0681-new-one.md", "FU-0002-adopt-a-b-lockfiles-and-gh-pr-review.md"}, got
+    newd = DECISIONS + "\n### D-332 Ledger numbers [PROPOSED 2026-12-13]\nClaims.\n"
+    assert [e.name for e in N.carry("D", DECISIONS, newd)] == ["D-0332-ledger-numbers.md"]
+
+
+@scenario("on the real files: every decision and follow-up becomes one file, none lost")
+def _():
+    d = (ROOT / N.DECISIONS).read_text(encoding="utf-8")
+    f = (ROOT / N.FOLLOWUPS).read_text(encoding="utf-8")
+    if "### D-" not in d:
+        return  # already migrated
+    nd, _, entries = N.migrate(d, f)
+    heads = [l for l in d.split("\n") if l.startswith("### D-")]
+    rows = sorted(l for l in f.split("\n") if l.startswith("| FU-"))
+    assert len([e for e in entries if e.kind == "D"]) == len(heads)
+    assert len({e.name for e in entries}) == len(entries)
+    text = nd + "".join(e.text for e in entries)
+    lost = [l for l in d.split("\n") if l.strip() not in ("", "---") and not l.startswith("## ") and l not in text]
+    assert not lost, lost[:3]
+    fs = {e.name: e.text for e in entries if e.kind == "FU"}
+    assert rows == sorted(l for l in N.index("followups", fs).split("\n") if l.startswith("| FU-"))

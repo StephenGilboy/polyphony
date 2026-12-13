@@ -1,0 +1,7 @@
+---
+id: FU-060
+picked_up_by: "Overture epic"
+status: "open"
+---
+
+Overture's chat as an MCP Apps host for Motif views (D-62). Planned by the Overture epic; it needs a separate-origin sandbox as the MCP Apps spec requires.

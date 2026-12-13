@@ -12,7 +12,7 @@ As of 2026-12-10, `main` at a832bf4. The PRs and their branches are the source o
 - **Path to signing in on staging:** FER-0004, then FER-0003 (with INFRA-0007's mail capture store), then CAD-0003.
 - **Ways of working (Dec 10):** a PR stays near 400 lines of code and tests (a closer look past 1,000); a larger story becomes a chain of small PRs under one plan; every PR note has a "What slowed me down" line.
 - **Merging (Dec 10):** "branch up to date" is off on both `main` rulesets; `check` is still required. PLAT-0012 adds one merge lane: reviewers label `merge-ready`, the steward runs `development/scripts/merge-lane.sh`, and owns a red `main` (runbook `development/runbooks/merge-lane.md`). The planning thread is the steward for the trial.
-- **Numbers:** D- and FU- numbers are still reserved in blocks per story until PLAT-0011 lets the merge script assign them.
+- **Numbers (PLAT-0011):** one file per decision and follow-up; numbers are claimed from the `number ledger` issue with `development/scripts/numbers.sh claim`, no more blocks.
 
 ## Where state lives
 
@@ -21,9 +21,9 @@ As of 2026-12-10, `main` at a832bf4. The PRs and their branches are the source o
 | Stories (what we want, and the best guess at the time) | `development/backlog/stories/<ID>-<slug>.md` | The backlog's author; the Implementer updates it from the approved plan |
 | Plans and Plan review verdicts | `development/backlog/plans/<ID>.md` (`## Plan review`, one `### Round <n>: <VERDICT>` line per round) | Implementer (plan), Plan reviewer (verdict) |
 | PR notes and Code review verdicts | `development/backlog/pr-notes/<ID>.md` (`## Why`, `## Follow-ups`, `## Code review`) | Implementer, Reviewer |
-| Follow-ups (`FU-nnn`) | `development/backlog/followups.md` | Any role; numbers come from the story's own block |
+| Follow-ups (`FU-nnn`) | `development/backlog/followups/`, one file each (`numbers.sh index followups`) | Any role; numbers claimed with `numbers.sh claim FU` |
 | Generated readiness table | `development/backlog/readiness.md`, between its markers; regenerate with `backlog-lint.py --write` | The lint, never by hand |
-| Decisions and open questions | `requirements/decisions.md`, `requirements/open-questions.md` | Stephen; a story PR may propose one |
+| Decisions and open questions | `requirements/decisions/`, one file each (principles and groups in `requirements/decisions.md`), `requirements/open-questions.md` | Stephen; a story PR may propose one, numbered with `numbers.sh claim D` |
 | PRs and checks | GitHub: the PR, its `check` run from `github-actions`, reviews on the head commit | CI, people |
 | Repo settings (squash only, default message from PR title and body, Actions can't approve PRs, the main ruleset) | GitHub settings (D-40, D-43, D-47); changed only by Stephen | Stephen |
 | What `review-and-merge.sh` refuses, and why | its output, one line per problem; the rules are in `development/scripts/lib/merge_rules.py`, `changed-scope.py` and `build-merge-message.py` | The scripts |
