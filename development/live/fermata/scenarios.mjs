@@ -25,7 +25,7 @@
 import { takeSignInLinks } from "../mail-capture/client.mjs";
 
 /** Counterpoint's Public scopes (crates/counterpoint/src/policy/table.rs; the unit test pins them). */
-export const PUBLIC_SCOPES = Object.freeze(["antiphon:send", "arpeggio:read", "echo:read", "fugue:read", "fugue:respond"]);
+export const PUBLIC_SCOPES = Object.freeze(["antiphon:send", "arpeggio:read", "echo:read", "fugue:read", "fugue:respond", "tonic:read"]);
 
 const METADATA_PATH = "/.well-known/oauth-authorization-server/oauth";
 const UNSERVED = Object.freeze([
@@ -226,6 +226,34 @@ const signInForm = {
   }),
 };
 
+const GRANTS_PATH = "/oauth/grants";
+/** A well-formed Grants session id the server never issued: 43 base64url characters whose last one encodes 32 whole bytes, so it reaches the session lookup. */
+const FORGED_GRANTS_COOKIE = `__Host-fermata-grants=${"F".repeat(42)}A`;
+
+const grantsPage = {
+  id: "fermata.grants-page",
+  title: "Given the Grants page (FER-0005), when it is opened with no session or with a session id the server never issued, then it is the email form behind Turnstile and never a list; a GET to revoke is 405",
+  boundary: "B1",
+  environments: ["staging"],
+  needs: ["access"],
+  run: guarded(async (ctx) => {
+    for (const [what, headers] of [
+      ["with no session", {}],
+      ["with a forged session", { cookie: FORGED_GRANTS_COOKIE }],
+    ]) {
+      const res = await send(ctx, GRANTS_PATH, { headers });
+      if (res.status !== 200 || res.header("location") !== null) return fail(`the page ${what} answered ${res.status}, not the email form`);
+      if (!/^text\/html/.test(res.header("content-type") ?? "")) return fail(`the page ${what} isn't HTML`);
+      if (!res.body.includes('name="email"') || !res.body.includes('data-action="grants"')) return fail(`the page ${what} has no email field or no grants Turnstile widget`);
+      if (res.body.includes("/oauth/grants/revoke")) return fail(`the page ${what} lists Grants`);
+      if (!(res.header("content-security-policy") ?? "").includes("https://challenges.cloudflare.com")) return fail(`the form's CSP ${what} doesn't let Turnstile in`);
+    }
+    const get = await send(ctx, `${GRANTS_PATH}/revoke`);
+    if (get.status !== 405) return fail(`a GET to revoke answered ${get.status}`);
+    return pass("200 with the grants email form and its CSP, with no session and with a forged one, never a list; GET revoke 405");
+  }),
+};
+
 /** The name=value part of a Set-Cookie header, or null. */
 const cookieOf = (res) => {
   const v = res.header("set-cookie");
@@ -339,4 +367,4 @@ const tokenRefused = {
   }),
 };
 
-export const scenarios = Object.freeze([metadata, unservedPaths, authorizeRefused, signInForm, signInReplay, tokenRefused]);
+export const scenarios = Object.freeze([metadata, unservedPaths, authorizeRefused, signInForm, grantsPage, signInReplay, tokenRefused]);

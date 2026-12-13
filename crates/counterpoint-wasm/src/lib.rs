@@ -25,6 +25,7 @@ mod envelope;
 mod health;
 mod lifetime;
 mod manifest;
+mod owner_totp;
 mod policy;
 mod view;
 
@@ -43,6 +44,10 @@ pub use lifetime::{
     sign_in_link_state,
 };
 pub use manifest::{Manifest, visible_tools};
+pub use owner_totp::{
+    accept_code, attempt_allowed, candidate_steps, code_well_formed, failure_window_start,
+    pending_expired,
+};
 pub use policy::{
     chat_model_scopes, check_held_scopes, grant_scopes, grantable_scopes, is_owner,
     normalise_email, owner_subject, public_scopes, split_scope_request, subject_id_from_digest,
@@ -70,9 +75,10 @@ struct Limits {
     max_access_assertion_bytes: usize,
     max_access_keys_bytes: usize,
     contract_version: String,
+    max_failed_codes: u8,
 }
 
-/// Counterpoint's byte limits and Contract version, so TypeScript refuses
+/// Counterpoint's byte limits, Contract version and the Owner code limit, so TypeScript refuses
 /// an oversized string before copying it in without writing the limit twice.
 #[wasm_bindgen]
 pub fn limits() -> String {
@@ -85,5 +91,6 @@ pub fn limits() -> String {
         max_access_assertion_bytes: MAX_ACCESS_ASSERTION_BYTES,
         max_access_keys_bytes: MAX_ACCESS_KEYS_BYTES,
         contract_version: CONTRACT_VERSION.to_string(),
+        max_failed_codes: counterpoint::MAX_FAILED_CODES,
     })
 }

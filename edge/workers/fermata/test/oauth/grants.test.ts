@@ -18,8 +18,9 @@ import { fermataLog } from "../../src/shell/oauth/log.ts";
 import { type EmailSignInDeps, emailSignIn } from "../../src/shell/oauth/sign_in/email.ts";
 import { insertGrantsSession, insertSignInLinkRequest } from "../../src/shell/storage/index.ts";
 import { LIFETIMES, TEST_TURNSTILE_TOKEN } from "../fixtures/config.ts";
+import { captured } from "../helpers.ts";
 import { freshStorePerTest } from "../storage/fixtures.ts";
-import { VISITOR_EMAIL, db, fermataFor, registered, rows } from "./harness.ts";
+import { type KvLike, VISITOR_EMAIL, db, fermataFor, registered, rows } from "./harness.ts";
 
 freshStorePerTest();
 
@@ -354,5 +355,161 @@ describe("given Open, when grants_session_started can't be written", () => {
     expect(opened.headers.get("set-cookie")).toBeNull();
     expect(await rows("grants_sessions")).toEqual([]);
     expect((await rows("audit_log")).filter((e) => e["event"] === "grants_session_started")).toEqual([]);
+  });
+});
+
+// FER-0005 PR 3b (acceptance 2 and 3, security 1 and 2; D-255): revoke.
+/** A Grant for VISITOR_EMAIL with its tokens, and a live session for its Subject. */
+async function signedInWithGrant(f: F) {
+  const clientId = await registered(f);
+  const { tokens } = await f.client.signInAndRedeem(clientId);
+  const g = (await rows("audit_log")).filter((e) => e["event"] === "granted").at(-1);
+  const grantId = String(g?.["grant_id"]);
+  const subjectId = String(g?.["subject_id"]);
+  return { clientId, tokens, grantId, subjectId, cookie: await sessionAt(f, subjectId, realNow()) };
+}
+
+const revoke = (f: F, body: string, o: { cookie?: string; origin?: string; site?: string | null } = {}) =>
+  f.send(
+    new Request(at(f, "/oauth/grants/revoke"), {
+      method: "POST",
+      redirect: "manual",
+      headers: {
+        "content-type": "application/x-www-form-urlencoded",
+        ...(o.origin === undefined ? { origin: f.origin } : o.origin === "" ? {} : { origin: o.origin }),
+        ...(o.site === undefined || o.site === null ? {} : { "sec-fetch-site": o.site }),
+        ...(o.cookie === undefined ? {} : { cookie: o.cookie }),
+      },
+      body,
+    }),
+  );
+const ends = async (grantId: string) => (await rows("audit_log")).filter((e) => e["grant_id"] === grantId && e["event"] !== "granted").map((e) => e["event"]);
+const libraryHas = async (f: F, subjectId: string, grantId: string) => (await f.kv.list({ prefix: `grant:${subjectId}:${grantId}` })).keys.length > 0;
+
+describe("given a live session and one of its active Grants, when the person revokes it (acceptance 2 and 3)", () => {
+  it("then `revoked` is written, the library drops the Grant, its access token fails at the TokenAuthority, and the page names the client", async () => {
+    const { f } = setup();
+    const s = await signedInWithGrant(f);
+    expect((await f.authority().validateToken(s.tokens.access_token)).ok).toBe(true);
+    const r = await revoke(f, `grant=${s.grantId}&confirm=yes`, { cookie: s.cookie });
+    expect(r.status).toBe(303);
+    expect(r.headers.get("location")).toBe(`/oauth/grants?revoked=${s.grantId}`);
+    expect(await ends(s.grantId)).toEqual(["revoked"]);
+    expect(await libraryHas(f, s.subjectId, s.grantId)).toBe(false);
+    expect(await f.authority().validateToken(s.tokens.access_token)).toEqual({ ok: false });
+    const page = await (await get(f, `/oauth/grants?revoked=${s.grantId}`, s.cookie)).text();
+    expect(page).toContain("Revoked Fixture Client.");
+    expect(page).toContain('role="status" tabindex="-1" autofocus');
+  });
+
+  it("then revoking it again changes nothing and says nothing was revoked", async () => {
+    const { f } = setup();
+    const s = await signedInWithGrant(f);
+    expect((await revoke(f, `grant=${s.grantId}&confirm=yes`, { cookie: s.cookie })).status).toBe(303);
+    const again = await revoke(f, `grant=${s.grantId}&confirm=yes`, { cookie: s.cookie });
+    expect(again.headers.get("location")).toBe("/oauth/grants?result=nothing");
+    expect(await ends(s.grantId)).toEqual(["revoked"]);
+  });
+});
+
+describe("given the end entry can't be written (D-255: the entry comes first)", () => {
+  it("then nothing is revoked: the library keeps the Grant, its token still works, and the page asks to try again", async () => {
+    const { f } = setup();
+    const s = await signedInWithGrant(f);
+    const refusing = { prepare: (q: string) => (/INSERT INTO audit_log/.test(q) ? db.prepare("SELECT RAISE(ABORT, 'audit refused for the test')") : db.prepare(q)), batch: (b: Parameters<typeof db.batch>[0]) => db.batch(b) };
+    const broken = fermataFor({ grants: grantsPage({ verify: async () => true, now: realNow, random }), over: { DB: refusing } });
+    const r = await revoke(broken, `grant=${s.grantId}&confirm=yes`, { cookie: s.cookie });
+    expect(r.status).toBe(303);
+    expect(r.headers.get("location")).toBe("/oauth/grants?result=failed");
+    expect(await ends(s.grantId)).toEqual([]);
+    expect(await libraryHas(f, s.subjectId, s.grantId)).toBe(true);
+    expect((await f.authority().validateToken(s.tokens.access_token)).ok).toBe(true);
+    expect(await (await get(f, "/oauth/grants?result=failed", s.cookie)).text()).toContain("revoke that. Try again.");
+  });
+});
+
+describe("given the end entry is written but the library can't drop the Grant", () => {
+  it("then the answer is still revoked, the line is logged, and the TokenAuthority refuses its token while the library holds it", async () => {
+    const { f } = setup();
+    const s = await signedInWithGrant(f);
+    const kv = f.env["OAUTH_KV"] as KvLike;
+    const failingDelete: KvLike = { get: (k, o) => kv.get(k, o), put: (k, v, o) => kv.put(k, v, o), list: (o) => kv.list(o), delete: async () => Promise.reject(new Error("KV unavailable")) };
+    const broken = fermataFor({ grants: grantsPage({ verify: async () => true, now: realNow, random }), over: { OAUTH_KV: failingDelete } });
+    const { result: r, lines } = await captured(() => revoke(broken, `grant=${s.grantId}&confirm=yes`, { cookie: s.cookie }));
+    expect(r.status).toBe(303);
+    expect(r.headers.get("location")).toBe(`/oauth/grants?revoked=${s.grantId}`);
+    expect(await ends(s.grantId)).toEqual(["revoked"]);
+    expect(lines.join("\n")).toContain("grants_revoke_library_failed");
+    expect(await libraryHas(f, s.subjectId, s.grantId)).toBe(true);
+    expect(await f.authority().validateToken(s.tokens.access_token)).toEqual({ ok: false });
+  });
+});
+
+describe("security: given a session past its life, when it posts a revoke", () => {
+  it("then it goes back to the form and nothing is revoked", async () => {
+    const { f } = setup();
+    const s = await signedInWithGrant(f);
+    const stale = await sessionAt(f, s.subjectId, realNow() - LIFETIMES.sign_in_link);
+    const r = await revoke(f, `grant=${s.grantId}&confirm=yes`, { cookie: stale });
+    expect(r.status).toBe(303);
+    expect(r.headers.get("location")).toBe("/oauth/grants");
+    expect(await ends(s.grantId)).toEqual([]);
+    expect((await f.authority().validateToken(s.tokens.access_token)).ok).toBe(true);
+  });
+});
+
+describe("security: given a revoke that isn't this Subject's own active Grant (security 1)", () => {
+  it("then an unknown id, another Subject's Grant, an already-ended Grant and a form without its confirmation all answer the same and revoke nothing", async () => {
+    const { f } = setup();
+    const mine = await signedInWithGrant(f);
+    const other = fermataFor({ grants: grantsPage({ verify: async () => true, now: realNow, random }), signIn: testSignIn("someone@example.test") });
+    const theirs = await signedInWithGrant(other);
+    const ended = await signedInWithGrant(f);
+    expect(await writeEnd(fermataLog("staging"), db, ended.grantId, "expired")).toBe(true);
+    const unknown = `${mine.grantId.startsWith("A") ? "B" : "A"}${mine.grantId.slice(1)}`;
+    for (const body of [`grant=${unknown}&confirm=yes`, `grant=${theirs.grantId}&confirm=yes`, `grant=${ended.grantId}&confirm=yes`, `grant=${mine.grantId}`, `grant=${mine.grantId}&confirm=yes&extra=1`, `grant=${mine.grantId}&confirm=yes&x=${"a".repeat(1100)}`]) {
+      const r = await revoke(f, body, { cookie: mine.cookie });
+      expect(r.status, body.slice(0, 60)).toBe(303);
+      expect(r.headers.get("location"), body.slice(0, 60)).toBe("/oauth/grants?result=nothing");
+    }
+    expect(await ends(mine.grantId)).toEqual([]);
+    expect(await ends(theirs.grantId)).toEqual([]);
+    expect(await ends(ended.grantId)).toEqual(["expired"]);
+    expect((await other.authority().validateToken(theirs.tokens.access_token)).ok).toBe(true);
+    expect((await f.authority().validateToken(mine.tokens.access_token)).ok).toBe(true);
+  });
+
+  it("then a page link naming another Subject's revoked Grant, or a made-up id, names no client", async () => {
+    const { f } = setup();
+    const mine = await signedInWithGrant(f);
+    const other = fermataFor({ grants: grantsPage({ verify: async () => true, now: realNow, random }), signIn: testSignIn("someone@example.test") });
+    const theirs = await signedInWithGrant(other);
+    expect((await revoke(other, `grant=${theirs.grantId}&confirm=yes`, { cookie: theirs.cookie })).status).toBe(303);
+    for (const q of [`revoked=${theirs.grantId}`, "revoked=made-up", `revoked=${mine.grantId}`, "revoked=%3Cb%3E"]) {
+      const page = await (await get(f, `/oauth/grants?${q}`, mine.cookie)).text();
+      expect(page, q).not.toContain('role="status" tabindex="-1"');
+      expect(page, q).not.toContain("Revoked ");
+    }
+  });
+});
+
+describe("security: given a request to revoke that isn't a same-origin POST with a session (security 2)", () => {
+  it("then GET is 405, another site, Origin null and no Fetch Metadata are 403, no session goes back to the form, and nothing is revoked", async () => {
+    const { f } = setup();
+    const s = await signedInWithGrant(f);
+    const body = `grant=${s.grantId}&confirm=yes`;
+    const g = await get(f, `/oauth/grants/revoke?${body}`, s.cookie);
+    expect(g.status).toBe(405);
+    expect(g.headers.get("allow")).toBe("POST");
+    for (const o of [{ origin: "https://evil.example.test" }, { origin: "null" }, { origin: "" }, { origin: "", site: "cross-site" }]) {
+      expect((await revoke(f, body, { cookie: s.cookie, ...o })).status, JSON.stringify(o)).toBe(403);
+    }
+    const none = await revoke(f, body);
+    expect(none.status).toBe(303);
+    expect(none.headers.get("location")).toBe("/oauth/grants");
+    const forged = await revoke(f, body, { cookie: `${GRANTS_COOKIE}=${random()}` });
+    expect(forged.headers.get("location")).toBe("/oauth/grants");
+    expect(await ends(s.grantId)).toEqual([]);
+    expect((await f.authority().validateToken(s.tokens.access_token)).ok).toBe(true);
   });
 });

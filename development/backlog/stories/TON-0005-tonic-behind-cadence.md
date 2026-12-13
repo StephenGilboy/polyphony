@@ -13,6 +13,7 @@ paths:
   - edge/workers/cadence/test/**
   - edge/workers/motif-tonic/wrangler.jsonc
   - edge/workers/motif-tonic/test/node/**
+  - edge/workers/motif-tonic/test/security.test.ts
   - edge/workers/fermata/test/**
   - crates/counterpoint/src/policy/**
   - crates/counterpoint/tests/policy_*.rs

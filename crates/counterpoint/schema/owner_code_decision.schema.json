@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CodeDecision",
+  "description": "What a submitted Owner code does.",
+  "oneOf": [
+    {
+      "description": "The code matched a step after the last one used: release, and\nconsume `step`.",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "Release"
+        },
+        "step": {
+          "description": "The step to record as used.",
+          "$ref": "#/$defs/TotpStep"
+        }
+      },
+      "required": [
+        "kind",
+        "step"
+      ]
+    },
+    {
+      "description": "No match, a step already used, or a malformed code: a failure that\nleaves the Owner under the limit.",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "Refuse"
+        }
+      },
+      "required": [
+        "kind"
+      ]
+    },
+    {
+      "description": "The failure that reaches the limit: end the Pending owner grant and\nalert the Owner at once.",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "Deny"
+        }
+      },
+      "required": [
+        "kind"
+      ]
+    },
+    {
+      "description": "The Owner was already locked out: nothing is evaluated or released.",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "Locked"
+        }
+      },
+      "required": [
+        "kind"
+      ]
+    }
+  ],
+  "$defs": {
+    "TotpStep": {
+      "description": "A TOTP time step: floor(Unix seconds / 30). JSON: an integer.",
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    }
+  }
+}

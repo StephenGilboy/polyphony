@@ -21,9 +21,10 @@ mod schema_export {
     use std::path::{Path, PathBuf};
 
     use counterpoint::{
-        AccessIdentity, CallFailure, CounterpointError, HealthEvent, HealthPolicy, IsolateBreakers,
-        Lifetimes, LinkState, MotifHealth, MotifStatus, ProbeAnswer, Registry, Scope, ScopeClaims,
-        ScopeRequest, ScopeSet, SubjectKind, ToolManifest, ToolName, ToolResult, UiResource,
+        AccessIdentity, CallFailure, CodeDecision, CounterpointError, HealthEvent, HealthPolicy,
+        IsolateBreakers, Lifetimes, LinkState, MotifHealth, MotifStatus, OwnerAttempt, ProbeAnswer,
+        Registry, Scope, ScopeClaims, ScopeRequest, ScopeSet, SubjectKind, ToolManifest, ToolName,
+        ToolResult, UiResource,
     };
     use schemars::{JsonSchema, schema_for};
 
@@ -66,6 +67,8 @@ mod schema_export {
                 "motif_health_status.schema.json",
                 render::<Vec<MotifStatus>>(),
             ),
+            ("owner_attempt.schema.json", render::<OwnerAttempt>()),
+            ("owner_code_decision.schema.json", render::<CodeDecision>()),
             ("scope.schema.json", render::<Scope>()),
             ("scope_claims.schema.json", render::<ScopeClaims>()),
             ("scope_request.schema.json", render::<ScopeRequest>()),
@@ -150,7 +153,7 @@ mod schema_export {
         let outcome = export(&dir, write, ci);
         assert_eq!(
             outcome,
-            Ok(Outcome { checked: 21 }),
+            Ok(Outcome { checked: 23 }),
             "{}",
             outcome.as_ref().err().map_or("", String::as_str)
         );
@@ -187,8 +190,8 @@ mod schema_export {
     #[test]
     fn given_matching_files_when_compared_then_it_passes() {
         let s = Scratch::filled("matching");
-        assert_eq!(export(&s.0, false, false), Ok(Outcome { checked: 21 }));
-        assert_eq!(export(&s.0, false, true), Ok(Outcome { checked: 21 }));
+        assert_eq!(export(&s.0, false, false), Ok(Outcome { checked: 23 }));
+        assert_eq!(export(&s.0, false, true), Ok(Outcome { checked: 23 }));
     }
 
     #[test]
@@ -248,14 +251,14 @@ mod schema_export {
         let s = Scratch::new("write");
         let error = export(&s.0, true, false).unwrap_err();
         assert!(
-            error.contains("rewrote 21 schema files; review and commit them"),
+            error.contains("rewrote 23 schema files; review and commit them"),
             "{error}"
         );
         fs::write(s.0.join("scope.schema.json"), "{}\n").unwrap();
         let error = export(&s.0, true, false).unwrap_err();
         assert!(error.contains("rewrote 1 schema files"), "{error}");
-        assert_eq!(export(&s.0, true, false), Ok(Outcome { checked: 21 }));
-        assert_eq!(export(&s.0, false, false), Ok(Outcome { checked: 21 }));
+        assert_eq!(export(&s.0, true, false), Ok(Outcome { checked: 23 }));
+        assert_eq!(export(&s.0, false, false), Ok(Outcome { checked: 23 }));
     }
 
     /// CTR-0003: errors travel to TypeScript adjacently tagged, so the

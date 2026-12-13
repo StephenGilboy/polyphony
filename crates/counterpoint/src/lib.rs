@@ -10,7 +10,8 @@
 //! and the status answer), and Motif views (View URIs, the views a manifest
 //! pins, who may read a view, and the UI resource check), and the checks on
 //! a Cloudflare Access assertion (CAD-0002), and the lifetimes of Sign-in
-//! links, Access tokens and Grants, and the Subject kind (FER-0001).
+//! links, Access tokens and Grants, and the Subject kind (FER-0001), and
+//! the Owner code rules (TOTP window, replay, lockout; FER-0007).
 //! Every function is pure: no IO, no clock, no randomness. Nothing is
 //! normalised: a look-alike name is refused, never quietly fixed. The one
 //! exception is an email address, trimmed and ASCII lower-cased (D-197).
@@ -26,6 +27,7 @@ mod health;
 mod ids;
 mod lifetime;
 mod manifest;
+mod owner_totp;
 mod policy;
 pub mod refused;
 mod result;
@@ -63,6 +65,11 @@ pub use lifetime::{
 };
 pub use manifest::{
     MAX_DESCRIPTION_CHARS, MAX_MANIFEST_BYTES, MAX_SCHEMA_DEPTH, ToolManifest, ToolSpec,
+};
+pub use owner_totp::{
+    CODE_DIGITS, CodeDecision, FAILED_CODE_WINDOW_SECS, MAX_FAILED_CODES, OwnerAttempt,
+    PENDING_LIFETIME_SECS, STEP_SECS, TotpStep, WINDOW, accept_code, attempt_allowed,
+    candidate_steps, code_well_formed, failure_window_start, pending_expired,
 };
 pub use policy::{
     Effect, MAX_EMAIL_BYTES, MAX_SCOPE_REQUEST_BYTES, NormalisedEmail, OAUTH_LEVEL_TOKENS,

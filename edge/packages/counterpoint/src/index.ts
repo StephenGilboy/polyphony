@@ -21,6 +21,8 @@ import type { HealthEvent, ProbeOutcome } from "./generated/motif_health_event.t
 import type { HealthPolicy } from "./generated/motif_health_policy.ts";
 import type { Lifetimes } from "./generated/lifetimes.ts";
 import type { LinkState } from "./generated/link_state.ts";
+import type { CodeDecision } from "./generated/owner_code_decision.ts";
+import type { OwnerAttempt } from "./generated/owner_attempt.ts";
 import type { SubjectKind } from "./generated/subject_kind.ts";
 import type { ProbeAnswer } from "./generated/motif_health_probe_answer.ts";
 import type { Registry, Transition } from "./generated/motif_health_registry.ts";
@@ -50,6 +52,8 @@ export type { HealthEvent, ProbeOutcome } from "./generated/motif_health_event.t
 export type { HealthPolicy } from "./generated/motif_health_policy.ts";
 export type { Lifetimes } from "./generated/lifetimes.ts";
 export type { LinkState } from "./generated/link_state.ts";
+export type { CodeDecision } from "./generated/owner_code_decision.ts";
+export type { OwnerAttempt } from "./generated/owner_attempt.ts";
 export type { SubjectKind } from "./generated/subject_kind.ts";
 export type { ProbeAnswer } from "./generated/motif_health_probe_answer.ts";
 export type { HistoryEntry, OwnerVia, Registry, Transition } from "./generated/motif_health_registry.ts";
@@ -60,6 +64,8 @@ const rt = new Runtime(raw);
 
 /** The Contract version this build of Counterpoint speaks. */
 export const CONTRACT_VERSION: string = rt.limits.contract_version;
+/** Failed Owner codes in an hour that lock every release (D-34), for a storage guard that must hold the same limit. */
+export const MAX_FAILED_CODES: number = rt.limits.max_failed_codes;
 
 const encoder = new TextEncoder();
 
@@ -880,4 +886,47 @@ export async function verifyAccessAssertion(token: string, keysJson: string, iss
   }
   if (!good) return fail({ type: "AccessAssertionRefused", detail: "BadSignature" });
   return rt.call(() => raw.check_access_assertion(token, issuer, audience, now));
+}
+
+// --------------------------------------------------------- Owner codes (FER-0007)
+
+/** The TOTP steps a code entered at `now` (Unix seconds) may match: before, current, after. */
+export function candidateSteps(now: number): Result<[number, number, number]> {
+  if (!isTime(now)) return fail(MALFORMED);
+  return rt.call(() => raw.candidate_steps(now));
+}
+
+/** Whether a code may be evaluated after `failedThisHour` failed Owner codes (D-34's lockout). */
+export function attemptAllowed(failedThisHour: number): Result<OwnerAttempt> {
+  if (!isTime(failedThisHour)) return fail(MALFORMED);
+  return rt.call(() => raw.attempt_allowed(failedThisHour));
+}
+
+/**
+ * What a submitted Owner code does: `matched` is the step the shell's
+ * constant-time compare found among `candidateSteps` (undefined for none or a
+ * malformed code), `lastUsed` the Owner's last consumed step, `failedBefore`
+ * the failed codes counted in the last hour before this one.
+ */
+export function acceptCode(matched: number | undefined, lastUsed: number | undefined, failedBefore: number): Result<CodeDecision> {
+  if ((matched !== undefined && !isTime(matched)) || (lastUsed !== undefined && !isTime(lastUsed)) || !isTime(failedBefore)) return fail(MALFORMED);
+  return rt.call(() => raw.accept_code(matched, lastUsed, failedBefore));
+}
+
+/** Whether `code` is exactly six ASCII digits. */
+export function codeWellFormed(code: string): Result<boolean> {
+  const problem = rt.check(code);
+  return problem ? fail(problem) : rt.call(() => raw.code_well_formed(code));
+}
+
+/** Whether a Pending owner grant made at `createdAt` (Unix seconds) has expired at `now`. */
+export function pendingExpired(createdAt: number, now: number): Result<boolean> {
+  if (!isTime(createdAt) || !isTime(now)) return fail(MALFORMED);
+  return rt.call(() => raw.pending_expired(createdAt, now));
+}
+
+/** The time (Unix seconds) after which failed Owner codes still count at `now`: the last hour (D-34). */
+export function failureWindowStart(now: number): Result<number> {
+  if (!isTime(now)) return fail(MALFORMED);
+  return rt.call(() => raw.failure_window_start(now));
 }
