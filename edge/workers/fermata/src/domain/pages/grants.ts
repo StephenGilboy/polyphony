@@ -211,6 +211,12 @@ function ownerPart(o: OwnerSection | undefined): string {
   return `\n${o.kind === "step" ? ownerStep(o.error, o.typed) : others(o.others, o.more)}`;
 }
 
+/** Each state of the page has its own title, each naming the h1 (WCAG 2.4.2). */
+function titleOf(o: OwnerSection | undefined): string {
+  if (o === undefined) return "Your connections";
+  return o.kind === "step" ? "Your connections, site owner" : "Your connections and everyone else's";
+}
+
 /** The Grants page itself: the session Subject's Grants, a status if any, the Owner's part, and sign-out. */
 export function renderGrants(m: GrantsPage): string {
   const stepError = m.owner?.kind === "step" ? m.owner.error : undefined;
@@ -228,7 +234,7 @@ export function renderGrants(m: GrantsPage): string {
   const more = m.more ? `\n<p>Only your first ${GRANTS_LIST_MAX} connections are shown.</p>` : "";
   return page(
     m,
-    stepError === undefined ? "Your connections" : "Error: Your connections",
+    `${stepError === undefined ? "" : "Error: "}${titleOf(m.owner)}`,
     `${status}<p>Each app you connected, what it can use, and when it was last used. Revoking one stops it on its next call.</p>
 ${list}${more}${ownerPart(m.owner)}
 <form method="post" action="${GRANTS_SIGN_OUT_PATH}" aria-label="Sign out">

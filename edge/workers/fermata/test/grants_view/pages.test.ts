@@ -138,7 +138,7 @@ describe("given the Owner's Grants page (FER-0005 PR 4a, D-326)", () => {
 
   it("after a wrong code, then an error summary takes focus and names the field, the title says Error, and what was typed stays (D-123)", () => {
     const html = owner({ kind: "step", error: "refused", typed: "12 34" });
-    expect(html).toContain("<title>Error: Your connections - Example Site</title>");
+    expect(html).toContain("<title>Error: Your connections, site owner - Example Site</title>");
     expect(html).toContain("<h1>Your connections</h1>");
     expect(html).toContain('<div class="error-summary" tabindex="-1" autofocus aria-labelledby="error-summary-title">');
     expect(html).toContain('<li><a href="#owner-code">');
@@ -148,6 +148,7 @@ describe("given the Owner's Grants page (FER-0005 PR 4a, D-326)", () => {
 
   it("after the code step, then each other Subject's Grants are under its email, with no revoke form for them and no code field", () => {
     const html = owner({ kind: "all", others: [{ email: "someone@example.test", rows: [active], more: false }], more: false });
+    expect(html).toContain("<title>Your connections and everyone else&#39;s - Example Site</title>");
     expect(html).toContain('<h3 id="subject-1">someone@example.test</h3>');
     expect(html).toContain('<h4 id="subject-1-grant-1">Fixture Client</h4>');
     expect(html.match(/action="\/oauth\/grants\/revoke"/g)).toHaveLength(1);

@@ -18,7 +18,7 @@ export const pageRegistry = [
   { path: "/oauth/grants", kind: "page", title: "See your connections", render: renderGrantsSignIn },
   { path: "/oauth/grants/sent", kind: "page", title: "Check your inbox for your connections link", render: renderGrantsCheckInbox },
   { path: "/oauth/grants/list", kind: "page", title: "Your connections", render: renderGrants },
-  { path: "/oauth/grants/owner", kind: "page", title: "Your connections", render: renderGrants },
+  { path: "/oauth/grants/owner", kind: "page", title: "Your connections, site owner", render: renderGrants },
   { path: "/oauth/link/open-grants", kind: "page", title: "Open your connections", render: renderOpenGrants },
   { path: "/oauth/owner-grant", kind: "page", title: "Enter your code", render: renderOwnerCode },
   { path: "/oauth/owner-grant/waiting", kind: "page", title: "A request is already waiting", render: renderOwnerWaiting },
