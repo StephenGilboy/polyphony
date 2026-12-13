@@ -5,7 +5,8 @@ by the gate like code.
 Usage: python3 -I development/scripts/backlog-lint.py [--root DIR] [--write]
 
 Reads development/backlog/{stories,plans,epics}/, the two templates,
-requirements/decisions.md, requirements/open-questions.md and
+requirements/decisions.md and decisions/, development/backlog/followups.md
+and followups/, requirements/open-questions.md and
 development/backlog/readiness.md under --root (default: this repo). Prints
 one finding per line, `path: rule: detail`, sorted. --write rewrites only
 the generated table in readiness.md, and only when there is no other
@@ -34,6 +35,10 @@ STORY_TEMPLATE = "development/backlog/STORY-TEMPLATE.md"
 PLAN_TEMPLATE = "development/backlog/plans/TEMPLATE.md"
 READINESS = "development/backlog/readiness.md"
 DECISIONS = "requirements/decisions.md"
+DECISIONS_DIR = "requirements/decisions"
+FOLLOWUPS = "development/backlog/followups.md"
+FOLLOWUPS_DIR = "development/backlog/followups"
+ENTRY_NAME = re.compile(r"^(D|FU)-([0-9]{4,})-[a-z0-9]+(?:-[a-z0-9]+)*\.md$")
 OPEN_QUESTIONS = "requirements/open-questions.md"
 
 
@@ -396,6 +401,45 @@ def check_template(keys: frozenset[str]) -> list[Finding]:
 
 
 # ------------------------------------------------- references and cycles
+
+
+def check_entries(
+    decisions_md: str, followups_md: str, decisions: list[tuple[str, str]] | None, followups: list[tuple[str, str]] | None
+) -> list[Finding]:
+    """One file per decision and follow-up (PLAT-0011): once a kind's folder
+    exists, its old file holds no entries; each file's name carries its own
+    number, and no number is used twice. None: the folder doesn't exist yet."""
+    out = []
+    for n, line in enumerate(decisions_md.split("\n") if decisions is not None else [], 1):
+        if line.startswith("### D-"):
+            out.append(Finding(DECISIONS, "entry-file", f"line {n}: a decision goes in its own file under {DECISIONS_DIR}/ (number from development/scripts/numbers.sh claim D)"))
+    for n, line in enumerate(followups_md.split("\n") if followups is not None else [], 1):
+        if line.startswith("| FU-"):
+            out.append(Finding(FOLLOWUPS, "entry-file", f"line {n}: a follow-up goes in its own file under {FOLLOWUPS_DIR}/ (number from development/scripts/numbers.sh claim FU)"))
+    for kind, d, files, own in (
+        ("D", DECISIONS_DIR, decisions, re.compile(r"^### D-0*([0-9]+) ", re.M)),
+        ("FU", FOLLOWUPS_DIR, followups, re.compile(r"^id: FU-0*([0-9]+)$", re.M)),
+    ):
+        seen: dict[int, str] = {}
+        for name, text in files or []:
+            rel = f"{d}/{name}"
+            m = ENTRY_NAME.match(name)
+            if not m or m.group(1) != kind:
+                out.append(Finding(rel, "entry-file", f"name it {kind}-<number padded to 4>-<slug>.md"))
+                continue
+            number = int(m.group(2))
+            ids = own.findall(text)
+            if [int(i) for i in ids] != [number]:
+                out.append(Finding(rel, "entry-file", f"the file must hold exactly one {kind}-{number} entry, its own"))
+            if number in seen:
+                out.append(Finding(rel, "entry-number", f"{kind}-{number} is also {seen[number]}; claim a new number"))
+            seen[number] = rel
+    return out
+
+
+def joined_decisions(decisions_md: str, decisions: list[tuple[str, str]] | None) -> str:
+    """The old file's text plus every decision file, so readers of ### D- headings still work."""
+    return "\n".join([decisions_md] + [t for _, t in decisions or []])
 
 
 def decision_ids(decisions_text: str) -> frozenset[str]:
@@ -821,6 +865,18 @@ def main(argv: list[str]) -> int:
             except UnicodeDecodeError:
                 raise UsageError(f"{rel}: not UTF-8") from None
         plan_files = [(r, d) for r, d in markdown_files(root, PLANS, findings) if r != PLAN_TEMPLATE]
+        texts[FOLLOWUPS] = read_text(root, FOLLOWUPS) if (root / FOLLOWUPS).exists() else ""
+        entries: dict[str, list[tuple[str, str]] | None] = {}
+        for d in (DECISIONS_DIR, FOLLOWUPS_DIR):
+            if not (root / d).exists():
+                entries[d] = None
+                continue
+            entries[d] = []
+            for rel, data in markdown_files(root, d, findings):
+                try:
+                    entries[d].append((rel.rsplit("/", 1)[-1], data.decode("utf-8")))
+                except UnicodeDecodeError:
+                    raise UsageError(f"{rel}: not UTF-8") from None
     except UsageError as e:
         print(f"backlog-lint: {e}", file=sys.stderr)
         return 2
@@ -829,7 +885,9 @@ def main(argv: list[str]) -> int:
         findings.extend(check_template(frozenset(read_frontmatter(texts[STORY_TEMPLATE]).fields)))
     except ReadError as e:
         findings.append(Finding(STORY_TEMPLATE, "frontmatter", str(e)))
-    findings.extend(check_contexts_table(texts[DECISIONS]))
+    findings.extend(check_entries(texts[DECISIONS], texts[FOLLOWUPS], entries[DECISIONS_DIR], entries[FOLLOWUPS_DIR]))
+    all_decisions = joined_decisions(texts[DECISIONS], entries[DECISIONS_DIR])
+    findings.extend(check_contexts_table(all_decisions))
 
     stories = []
     for rel, fm in parse_files(story_files, findings):
@@ -843,7 +901,7 @@ def main(argv: list[str]) -> int:
 
     questions = open_question_rows(texts[OPEN_QUESTIONS])
     planned = planned_ids(epics)
-    findings.extend(check_refs(stories, decision_ids(texts[DECISIONS]), questions, planned))
+    findings.extend(check_refs(stories, decision_ids(all_decisions), questions, planned))
     cycles = find_cycles(stories)
     findings.extend(cycles)
     findings.extend(check_globs(stories))

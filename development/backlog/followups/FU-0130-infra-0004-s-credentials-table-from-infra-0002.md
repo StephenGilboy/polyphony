@@ -1,0 +1,7 @@
+---
+id: FU-130
+picked_up_by: "INFRA-0004's survey"
+status: "closed: INFRA-0004's bootstrap mints the tokens with these permissions; the `drift` environment holds each root's read-only credential and passphrase; the risk is D-171's list"
+---
+
+INFRA-0004's credentials table, from INFRA-0002: (a) the plan and drift API tokens need Zone Settings Read, DNS Read, Zone Transform Rules Read, Dynamic URL Redirects Read, Origin Rules Read, Page Rules Read and Account Mass URL Redirects Read for the zone check (a refused read fails, naming the permission); (b) each root also needs `TF_VAR_account_id`, `TF_VAR_zone_id` (not shared) and `AWS_ENDPOINT_URL_S3`; (c) the `drift` environment holds each root's read-only R2 state credential and passphrase (INFRA-0002's Q2 default). Risk: once INFRA-0005 and TON-0003 land, decrypted state holds the Access service-token secret and the KV write token, so whoever controls a `drift` run can read them with no approval; mitigations are `drift` on `main` only, only the drift workflow may name `drift`, and CODEOWNERS on `.github/**`; the alternative is drift inside the approval-gated environments with a weekly click. Amend the "no secrets beyond this" row for `drift` to match; (d) `SHARED_`-prefixed names for the shared root's credentials in the production job. (e) Mask the R2 endpoint (`AWS_ENDPOINT_URL_S3`, which carries the account id) in public logs, since init and plan errors can print it. Take the next free decision number if a decision is needed.
