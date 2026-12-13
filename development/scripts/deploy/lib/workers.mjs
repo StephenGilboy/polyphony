@@ -87,6 +87,11 @@ export function componentsFor(env, all, list, heldList) {
   return { components: deployable.filter((c) => !stagingOnly.includes(c)), stagingOnly: deployable.filter((c) => stagingOnly.includes(c)), held: heldHere, prepare: [] };
 }
 
+/** The components live in an environment, as Overture's privacy notice lists them (OVT-0009): its deploy list minus the never-public Workers (D-280). */
+export function liveComponentsFor(components) {
+  return components.filter((c) => !NEVER_PRODUCTION.includes(c));
+}
+
 /** A Worker's env-level config (bindings aren't inherited, so the env's own). */
 function levelOf(config, env) {
   return config?.env?.[env] ?? {};
