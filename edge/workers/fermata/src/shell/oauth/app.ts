@@ -26,8 +26,9 @@ export function fermataApp(signIn: SignIn, grants: ReturnType<typeof grantsPage>
       if (server === null) return jsonError("unavailable", 503);
       if (route === "authorize") return authorize(request, s.fermata, server.getOAuthApi(env), env["DB"] as D1Database, signIn, env, (p) => ctx.waitUntil(p));
       if (route === "token") return token(request, env, ctx, s.fermata);
-      if (route === "grants" || route === "grants_sign_out") {
+      if (route === "grants" || route === "grants_sign_out" || route === "grants_revoke") {
         const c = { env, db: env["DB"] as D1Database, fermata: s.fermata, waitUntil: (p: Promise<unknown>) => ctx.waitUntil(p), api: server.getOAuthApi(env) };
+        if (route === "grants_revoke") return grants.revoke(request, c);
         return route === "grants" ? grants.page(request, c) : grants.signOut(request, c);
       }
       if (route === "link") return link(request, env, s.fermata, server.getOAuthApi(env), env["DB"] as D1Database, (p) => ctx.waitUntil(p));
