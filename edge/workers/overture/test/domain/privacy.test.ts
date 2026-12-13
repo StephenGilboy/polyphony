@@ -51,7 +51,7 @@ describe("given the facts each component holds", () => {
   it("then Overture, which says it collects nothing, serves no route that takes input: the chat is off and its pages refuse POST", () => {
     expect(FACTS.overture.collects).toEqual([]);
     expect(CHAT).toBe(false);
-    for (const path of ["/", "/index.md", "/privacy", "/privacy.md"]) expect(route("POST", new URL(`https://example.com${path}`), "https://example.com")).toEqual({ kind: "method-not-allowed" });
+    for (const path of ["/", "/index.md", "/privacy", "/privacy.md", "/terms", "/terms.md"]) expect(route("POST", new URL(`https://example.com${path}`), "https://example.com")).toEqual({ kind: "method-not-allowed" });
   });
 });
 

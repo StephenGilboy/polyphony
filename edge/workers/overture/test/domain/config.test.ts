@@ -31,6 +31,8 @@ describe("given the sample site config", () => {
         lifetimes: SAMPLE_LIFETIMES,
         jurisdiction: "Example Country",
         contactHref: SAMPLE_CONTACT,
+        licence: "Example licence",
+        licenceHolder: "Example Owner",
       },
     });
   });
@@ -106,6 +108,11 @@ describe("security: given site config that is missing or invalid", () => {
     ["CONTACT_HREF", { CONTACT_HREF: "javascript:alert(1)" }],
     ["CONTACT_HREF", { CONTACT_HREF: ["mail", "to:someone@example.com"].join("") }],
     ["CONTACT_HREF", { CONTACT_HREF: "https://user:pw@example.com/contact" }],
+    ["CONTENT_LICENCE", { CONTENT_LICENCE: undefined }],
+    ["CONTENT_LICENCE", { CONTENT_LICENCE: "" }],
+    ["CONTENT_LICENCE", { CONTENT_LICENCE: "l".repeat(81) }],
+    ["LICENCE_HOLDER", { LICENCE_HOLDER: undefined }],
+    ["LICENCE_HOLDER", { LICENCE_HOLDER: "tab\there" }],
   ];
   it.each(refused)("then it is refused naming %s, never its value", (key, over) => {
     const r = parseSiteConfig(vars(over));
