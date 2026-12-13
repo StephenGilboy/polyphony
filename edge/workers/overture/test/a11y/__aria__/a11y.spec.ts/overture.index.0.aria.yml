@@ -49,6 +49,15 @@
       - listitem:
         - link "Blog":
           - /url: https://example.com/blog
+  - navigation "About this site":
+    - heading "About this site" [level=2]
+    - list:
+      - listitem:
+        - link "Privacy notice":
+          - /url: /privacy
+      - listitem:
+        - link "Terms of use":
+          - /url: /terms
   - group "Accent colour":
     - paragraph: Accent colour
     - button "Indigo" [pressed]

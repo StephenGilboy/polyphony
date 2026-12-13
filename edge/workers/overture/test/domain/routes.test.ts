@@ -16,6 +16,20 @@ describe("given a request on https", () => {
     expect(at("/?utm=x")).toEqual({ kind: "home" });
   });
 
+  it("then /privacy is the privacy notice and /privacy.md its Markdown twin (OVT-0009)", () => {
+    expect(at("/privacy")).toEqual({ kind: "privacy" });
+    expect(at("/privacy.md")).toEqual({ kind: "privacy-twin" });
+    expect(at("/privacy", "HEAD")).toEqual({ kind: "privacy" });
+    expect(at("/privacy.md", "GET", "http:")).toEqual({ kind: "redirect", location: "https://example.com/privacy.md" });
+  });
+
+  it("then /terms is the terms of use and /terms.md their Markdown twin (OVT-0009)", () => {
+    expect(at("/terms")).toEqual({ kind: "terms" });
+    expect(at("/terms.md")).toEqual({ kind: "terms-twin" });
+    expect(at("/terms", "HEAD")).toEqual({ kind: "terms" });
+    expect(at("/terms", "POST")).toEqual({ kind: "method-not-allowed" });
+  });
+
   it("then each manifest asset is served by name", () => {
     expect(ASSET_NAMES).toEqual(["tokens.css", "overture.css", "accent.js", "page.js"]);
     for (const name of ASSET_NAMES) expect(at(`/connect/assets/${name}`)).toEqual({ kind: "asset", name });
@@ -45,6 +59,14 @@ describe("security: given a path Overture doesn't own", () => {
     "/INDEX.md",
     "/index.html",
     "/index.md/",
+    "/privacy/",
+    "/Privacy",
+    "/privacy.html",
+    "/privacy.md/",
+    "/privacy%2Emd",
+    "/terms/",
+    "/Terms",
+    "/terms.html",
     "/Connect/assets/tokens.css",
     "/connect/assets/TOKENS.css",
     "/connect/assets/../wrangler.jsonc",
