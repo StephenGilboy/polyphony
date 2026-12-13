@@ -128,7 +128,7 @@ describe("the draft answers", () => {
   });
 
   it("with a current version, the diff is against it and replaces names it", () => {
-    const after = withValue(["roles", 0, "title"], "Principal Engineer");
+    const after = withValue(["roles", 0, "highlights", 0, "text"], "Moved the nightly batch job to a durable event queue");
     const b = bodyOf(draftAnswer(V2, doc(after), { version: V1, document: doc(), unavailable: false }));
     expect(b["replaces"]).toBe(V1);
     expect(b["diff"]).toEqual([expect.objectContaining({ section: "roles", change: "changed" })]);

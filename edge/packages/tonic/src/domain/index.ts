@@ -15,3 +15,4 @@ export * from "./signed.ts";
 export * from "./diff.ts";
 export * from "./secrets.ts";
 export * from "./history.ts";
+export * from "./owner.ts";

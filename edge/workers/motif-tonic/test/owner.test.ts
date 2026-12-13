@@ -17,6 +17,7 @@ import {
   canonical,
   docVariant,
   freshKey,
+  largestDoc,
   motif,
   ownerCall,
   ownerClaims,
@@ -36,7 +37,16 @@ import { REFUSED, logsOf, sign } from "./helpers.ts";
 
 beforeEach(reset);
 
+const NOT_FOUND = { kind: "err", code: "not_found", message: "not found" };
 const INVALID = { kind: "err", code: "invalid_arguments", message: "invalid arguments" };
+
+/** The sample with one highlight reworded: a document whose diff from the sample is one changed role. */
+function changedDoc(): Record<string, unknown> {
+  const d = sampleDoc();
+  const role = (d["roles"] as Record<string, unknown>[])[0] as Record<string, unknown>;
+  (role["highlights"] as Record<string, unknown>[])[0] = { ...(role["highlights"] as Record<string, unknown>[])[0], text: "Moved the nightly batch job to a durable event queue" };
+  return d;
+}
 
 async function draftBytes(): Promise<Uint8Array | null> {
   const v = await KV.get("profile/draft", "arrayBuffer" as "text");
@@ -58,11 +68,11 @@ describe("given an Owner Grant (tonic:write), when tonic.draft_profile is called
   });
 
   it("then, with a version published, the diff is against the current version and replaces names it", async () => {
-    const current = await publish(docVariant(1));
-    const b = body<{ version: string; replaces: string; diff: unknown[] }>(await ownerCall(motif, "tonic.draft_profile", { document: docVariant(2) }));
+    const current = await publish(sampleDoc());
+    const b = body<{ version: string; replaces: string; diff: { section: string; change: string }[] }>(await ownerCall(motif, "tonic.draft_profile", { document: changedDoc() }));
     expect(b.replaces).toBe(current);
-    expect(b.version).toBe(await versionOf(canonical(docVariant(2))));
-    expect(b.diff.length).toBeGreaterThan(0);
+    expect(b.version).toBe(await versionOf(canonical(changedDoc())));
+    expect(b.diff).toEqual([expect.objectContaining({ section: "roles", change: "changed" })]);
   });
 
   it("then a second draft replaces the first: there is one draft", async () => {
@@ -89,15 +99,15 @@ describe("tonic.show_draft", () => {
   });
 
   it("given a draft, then the answer is the draft document, its version and the diff against the current version", async () => {
-    const current = await publish(docVariant(1));
-    await ownerCall(motif, "tonic.draft_profile", { document: docVariant(2) });
+    const current = await publish(sampleDoc());
+    await ownerCall(motif, "tonic.draft_profile", { document: changedDoc() });
     const b = body<{ draft: unknown; version: string; replaces: string; diff: unknown[] }>(await ownerCall(motif, "tonic.show_draft"));
-    const parsed = parseProfileDocument(JSON.stringify(docVariant(2)));
+    const parsed = parseProfileDocument(JSON.stringify(changedDoc()));
     if (!parsed.ok) throw new Error("fixture rejected");
     expect(b.draft).toEqual(JSON.parse(new TextDecoder().decode(canonicalBytes(parsed.document))));
-    expect(b.version).toBe(await versionOf(canonical(docVariant(2))));
+    expect(b.version).toBe(await versionOf(canonical(changedDoc())));
     expect(b.replaces).toBe(current);
-    expect(b.diff.length).toBeGreaterThan(0);
+    expect(b.diff).toHaveLength(1);
   });
 
   it("security: given a draft planted straight into KV that the parser refuses, then show_draft answers Unavailable and never echoes it", async () => {
@@ -134,12 +144,14 @@ describe("tonic.profile_versions", () => {
 });
 
 describe("security: given a Grant without tonic:write (a Public Grant)", () => {
-  it("when it calls any Owner Tool, then Tonic refuses it and reads or writes nothing in KV", async () => {
+  // Counterpoint answers a Private Scope's Tool the caller lacks as an unknown
+  // Tool (D-196), so a Visitor can't even learn the Owner's Tools exist.
+  it("when it calls any Owner Tool, then Tonic answers not found, as for a Tool it doesn't have, and reads or writes nothing in KV", async () => {
     const { kv, reads, writes } = recordingKv();
     const t = tonicWith({ PROFILE: kv });
     for (const tool of OWNER_TOOLS) {
       const args = tool === "tonic.draft_profile" ? { document: sampleDoc() } : {};
-      expect(JSON.parse(await t.call(await signedClaims(), tool, JSON.stringify(args))), tool).toEqual(REFUSED);
+      expect(JSON.parse(await t.call(await signedClaims(), tool, JSON.stringify(args))), tool).toEqual(NOT_FOUND);
     }
     expect(reads).toEqual([]);
     expect(writes).toEqual([]);
@@ -147,13 +159,13 @@ describe("security: given a Grant without tonic:write (a Public Grant)", () => {
 });
 
 describe("security: given claims naming tonic:write that Tonic can't trust", () => {
-  it("when they are signed by another key, or name another audience, then Tonic refuses and writes nothing", async () => {
+  it("when they are signed by another key, or issued by another environment's Cadence, then Tonic refuses and writes nothing", async () => {
     const { kv, writes } = recordingKv();
     const t = tonicWith({ PROFILE: kv });
     // Cadence's kid, but signed by another key: the signature fails.
     const forged = await sign(tonicClaims({ scopes: ["tonic:read", "tonic:write"] }), OTHER_TEST_KEY, TEST_KEY.kid);
-    const wrongAudience = await ownerClaims({ audience: "echo" });
-    for (const signed of [forged, wrongAudience]) {
+    const otherIssuer = await ownerClaims({ issuer: "https://production.example.test/mcp" });
+    for (const signed of [forged, otherIssuer]) {
       expect(JSON.parse(await t.call(signed, "tonic.draft_profile", JSON.stringify({ document: sampleDoc() })))).toEqual(REFUSED);
     }
     expect(writes).toEqual([]);
@@ -193,8 +205,8 @@ describe("security: given a draft larger than the size cap", () => {
     expect(writes).toEqual([]);
   });
 
-  it("a draft under the cap but over a read Tool's 4 KiB passes the shape check", async () => {
-    const doc = sampleDoc();
+  it("the largest document the parser takes, far over a read Tool's 4 KiB, passes the shape check and is stored", async () => {
+    const doc = largestDoc();
     expect(JSON.stringify({ document: doc }).length).toBeGreaterThan(4 * 1024);
     expect(body(await ownerCall(motif, "tonic.draft_profile", { document: doc }))).toMatchObject({ stored: true });
   });

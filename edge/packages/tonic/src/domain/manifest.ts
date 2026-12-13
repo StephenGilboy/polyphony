@@ -1,11 +1,11 @@
-// Tonic's Tool manifest (TON-0001, TON-0004): seven read-only Tools under tonic:read,
-// built from code. The Contract version is a parameter, so the domain needs
+// Tonic's Tool manifest (TON-0001, TON-0004): seven read-only Tools under
+// tonic:read, then the Owner's Tools under tonic:write (TON-0007), built from code. The Contract version is a parameter, so the domain needs
 // no WASM value. Descriptions describe data; none addresses a model.
 import type { ToolAnnotations, ToolManifest, ToolSpec } from "@polyphony/counterpoint";
 import { MAX_AREA, MAX_SINCE_YEAR, MIN_SINCE_YEAR } from "./args.ts";
 import { MAX_RESULTS } from "./search/rank.ts";
 import { MAX_QUERY, MAX_QUERY_WORDS } from "./search/tokenise.ts";
-import { MOTIF, SCOPE, TONIC_TOOLS, type TonicTool } from "./tools.ts";
+import { MOTIF, OWNER_TOOLS, type OwnerTool, SCOPE, TONIC_TOOLS, type TonicTool, WRITE_SCOPE } from "./tools.ts";
 
 /** Every Tool only reads the published document. */
 export const ANNOTATIONS: ToolAnnotations = {
@@ -26,6 +26,27 @@ const DESCRIPTIONS: Readonly<Record<TonicTool, string>> = {
   "tonic.contact": "Public links for contacting the Owner.",
   "tonic.search": `The Owner's published items whose text contains the query's words, most words matched first, at most ${MAX_RESULTS}, each with its section and sources. Matching is by whole words, ignoring case and accents; common English function words are ignored. The query is at most ${MAX_QUERY} characters and ${MAX_QUERY_WORDS} words.`,
 };
+
+const OWNER_DESCRIPTIONS: Readonly<Record<OwnerTool, string>> = {
+  "tonic.draft_profile":
+    "Stores a whole Profile document as the one unpublished draft, after the Profile parser and the secret-pattern check accept it. Answers the draft's version and the per-section diff against the current version, or each finding by path and rule.",
+  "tonic.show_draft": "The unpublished draft document, its version and the per-section diff against the current version.",
+  "tonic.profile_versions": "The stored Profile versions, newest first, the current one marked, each with its signing key id.",
+};
+
+/** tonic.draft_profile replaces only the one draft; the other two read. */
+const DRAFT_ANNOTATIONS: ToolAnnotations = { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false };
+
+function ownerSpec(name: OwnerTool): ToolSpec {
+  const draft = name === "tonic.draft_profile";
+  return {
+    name,
+    description: OWNER_DESCRIPTIONS[name],
+    input_schema: draft ? { type: "object", properties: { document: { type: "object" } }, required: ["document"], additionalProperties: false } : NO_ARGS,
+    required_scope: WRITE_SCOPE,
+    annotations: { ...(draft ? DRAFT_ANNOTATIONS : ANNOTATIONS) },
+  };
+}
 
 function inputSchema(tool: TonicTool): ToolSpec["input_schema"] {
   if (tool === "tonic.work_history") {
@@ -53,12 +74,15 @@ export function tonicManifest(contract: string): ToolManifest {
   return {
     motif: MOTIF,
     contract,
-    tools: TONIC_TOOLS.map((name) => ({
+    tools: [
+      ...TONIC_TOOLS.map((name): ToolSpec => ({
       name,
       description: DESCRIPTIONS[name],
       input_schema: inputSchema(name),
       required_scope: SCOPE,
       annotations: { ...ANNOTATIONS },
     })),
+      ...OWNER_TOOLS.map(ownerSpec),
+    ],
   };
 }
