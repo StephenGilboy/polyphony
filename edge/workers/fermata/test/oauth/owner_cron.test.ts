@@ -116,6 +116,20 @@ describe("given an Owner alert window whose 24 hours have ended", () => {
   });
 });
 
+describe("given an ended window whose digest reached its cap", () => {
+  it("when the cron runs, then the digest lists the lines it kept and says how many more were counted", async () => {
+    const { f } = await owner();
+    const T = Math.floor(Date.now() / 1000) - 2 * DAY;
+    const line = { kind: "locked", at: T, client: "Laptop", host: "app.example.test", scopes: "fugue:write" };
+    await db.prepare("INSERT INTO owner_alerts (window_start, digest) VALUES (?1, ?2)").bind(T, JSON.stringify([line, line, { kind: "more", count: 48 }])).run();
+    await cron(f);
+    expect(f.mail.sent).toHaveLength(1);
+    expect(f.mail.sent[0]?.text.match(/A code was posted during the lockout/g)).toHaveLength(2);
+    expect(f.mail.sent[0]?.text).toContain("48 more after these were counted but not listed.");
+    expect(f.mail.sent[0]?.text).not.toContain("could not be read");
+  });
+});
+
 describe("given an Owner alert window still open", () => {
   it("when the cron runs, then its digest waits", async () => {
     const { f, clientId } = await owner();

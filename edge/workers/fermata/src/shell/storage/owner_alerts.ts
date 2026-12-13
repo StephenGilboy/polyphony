@@ -16,15 +16,20 @@ export function openOwnerAlertWindow(db: D1Database, now: number, since: number)
   });
 }
 
-/** Adds one line (a JSON object) to the open window's digest. False when no window is open. */
-export function addOwnerAlertLine(db: D1Database, line: string, since: number): Promise<Stored<boolean>> {
-  if (!isTime(since) || line.length === 0 || line.length > 4096) return Promise.resolve(failed("invalid"));
+/**
+ * Adds one line (a JSON object) to the open window's digest. Past max lines
+ * the digest keeps one more entry, { kind: "more", count }, and counts the
+ * rest there, so a flood of posts can't grow a digest without bound. False
+ * when no window is open.
+ */
+export function addOwnerAlertLine(db: D1Database, line: string, since: number, max: number): Promise<Stored<boolean>> {
+  if (!isTime(since) || line.length === 0 || line.length > 4096 || !Number.isSafeInteger(max) || max < 1) return Promise.resolve(failed("invalid"));
   return once(async () => {
     const r = await db
       .prepare(
-        "UPDATE owner_alerts SET digest = json_insert(digest, '$[#]', json(?1)) WHERE window_start = (SELECT max(window_start) FROM owner_alerts WHERE window_start > ?2) AND json_type(?1) = 'object'",
+        "UPDATE owner_alerts SET digest = CASE WHEN json_array_length(digest) < ?3 THEN json_insert(digest, '$[#]', json(?1)) WHEN json_array_length(digest) = ?3 THEN json_insert(digest, '$[#]', json_object('kind', 'more', 'count', 1)) ELSE json_set(digest, '$[#-1].count', json_extract(digest, '$[#-1].count') + 1) END WHERE window_start = (SELECT max(window_start) FROM owner_alerts WHERE window_start > ?2) AND json_type(?1) = 'object'",
       )
-      .bind(line, since)
+      .bind(line, since, max)
       .run();
     return stored(r.meta?.changes === 1);
   });

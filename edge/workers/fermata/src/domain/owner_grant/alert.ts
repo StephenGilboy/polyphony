@@ -23,6 +23,9 @@ export interface AlertFacts {
   readonly browser: string;
 }
 
+/** The most lines one window's digest keeps; the rest are counted in one more entry. */
+export const DIGEST_MAX_LINES = 50;
+
 /** A digest line: what happened, when, and the client, host and Scopes. Not the country or browser. */
 export function digestLine(f: AlertFacts): string {
   return JSON.stringify({ kind: f.kind, at: f.at, client: f.client, host: f.host, scopes: f.scopes });
@@ -60,8 +63,8 @@ const OPENINGS: Record<Exclude<AlertKind, "locked">, (site: string) => string> =
 };
 
 const CLOSINGS: Record<Exclude<AlertKind, "locked">, string> = {
-  held: "If this was you, enter the code on the page in your browser. If it wasn't, someone can read your email: enter no code, and nothing is granted.",
-  denied: "If this wasn't you, someone can read your email and is guessing codes. Existing connections are unchanged.",
+  held: "If this was you, enter the code on the page in your browser. If it wasn't, someone can read your email: enter no code, and nothing is granted. Later Owner sign-ins within a day of this one come together in one digest.",
+  denied: "If this wasn't you, someone can read your email and is guessing codes. Existing connections are unchanged. Another lockout within the hour goes in the digest, not a new email.",
 };
 
 /**
@@ -83,7 +86,6 @@ export function ownerAlertMail(m: { readonly to: string; readonly from: string; 
     `From: ${m.facts.browser}, country ${m.facts.country ?? "unknown"}`,
     "",
     CLOSINGS[kind],
-    "Later alerts within a day of this one come together in one digest.",
     "",
   ].join("\n");
   return Object.freeze({ to: m.to, from: m.from, subject: SUBJECTS[kind](m.siteName), text });
@@ -109,13 +111,18 @@ function lineOf(v: unknown): Omit<AlertFacts, "country" | "browser"> | null {
  */
 export function ownerDigestMail(m: { readonly to: string; readonly from: string; readonly siteName: string; readonly lines: readonly unknown[] }): SignInMail | null {
   if (m.lines.length === 0 || !address(m.to) || !address(m.from) || hasControl(m.siteName)) return null;
-  const read = m.lines.map(lineOf);
+  const more = m.lines.reduce<number>((n, v) => {
+    const c = (v as { kind?: unknown; count?: unknown } | null)?.kind === "more" ? (v as { count?: unknown }).count : undefined;
+    return typeof c === "number" && Number.isSafeInteger(c) && c > 0 ? n + c : n;
+  }, 0);
+  const read = m.lines.filter((v) => (v as { kind?: unknown } | null)?.kind !== "more").map(lineOf);
   const entries = read.flatMap((l) => (l === null ? [] : [[`${KINDS[l.kind]}, ${isoUtc(l.at)}`, `  The app calls itself "${l.client.replace(/[\u0000-\u001f\u007f-\u009f]/g, " ")}" (its own words, not checked).`, `  It returns to: ${l.host}`, `  It asked for: ${l.scopes}`].join("\n")]));
   const unread = read.length - entries.length;
   const text = [
     `Your Owner alert digest for ${m.siteName}: what happened after the alert you were sent, in the day that followed it.`,
     "",
     ...entries.flatMap((e) => [e, ""]),
+    ...(more > 0 ? [`${more} more after these were counted but not listed.`, ""] : []),
     ...(unread > 0 ? [`${unread} more could not be read.`, ""] : []),
     "If none of this was you, someone can read your email. Nothing was granted without a code from your authenticator.",
     "",

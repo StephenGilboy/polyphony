@@ -5,13 +5,13 @@
 // mail and never tells whether an alert went. A send that fails, or that
 // can't be built, becomes a digest line instead: the Owner still hears of
 // it. Only OWNER_EMAIL is ever a recipient; a failure logs its E_* code.
-import { type AlertFacts, type AlertKind, browserFamily, countryOf, digestLine, ownerAlertMail } from "../../domain/owner_grant/alert.ts";
-import { alertWindowStart } from "../../domain/owner_grant/code.ts";
+import { type AlertFacts, type AlertKind, DIGEST_MAX_LINES, browserFamily, countryOf, digestLine, ownerAlertMail } from "../../domain/owner_grant/alert.ts";
+import { alertWindowStart, windowStart } from "../../domain/owner_grant/code.ts";
 import { type SignInMail, readMailConfig } from "../../domain/sign_in/mail.ts";
 import { type FermataLog, logFermata, logFermataCode } from "../oauth/log.ts";
 import type { WaitUntil } from "../oauth/sign_in/index.ts";
 import type { Fermata } from "../startup.ts";
-import { type D1Database, addOwnerAlertLine, openOwnerAlertWindow } from "../storage/index.ts";
+import { type D1Database, addOwnerAlertLine, openOwnerAlertWindow, ownerDenialsSince } from "../storage/index.ts";
 
 type Mailer = { send(message: SignInMail): Promise<unknown> };
 
@@ -23,6 +23,8 @@ export interface OwnerAlert {
   readonly request: Request;
   readonly siteName: string;
   readonly kind: AlertKind;
+  /** The Owner's SubjectId: only to count this hour's lockouts, never in a mail. */
+  readonly owner: string;
   readonly now: number;
   readonly pending: { readonly clientName: string; readonly redirectHost: string; readonly scopes: string };
 }
@@ -35,7 +37,7 @@ function mailerOf(env: Readonly<Record<string, unknown>>): Mailer | null {
 async function addLine(db: D1Database, log: FermataLog, facts: AlertFacts, since: number): Promise<void> {
   // A lone locked attempt (its window passed) opens a window that sends nothing at once.
   const opened = await openOwnerAlertWindow(db, facts.at, since);
-  const added = opened.ok ? await addOwnerAlertLine(db, digestLine(facts), since) : opened;
+  const added = opened.ok ? await addOwnerAlertLine(db, digestLine(facts), since, DIGEST_MAX_LINES) : opened;
   if (!added.ok || !added.value) logFermata(log, "owner_alert_failed");
   else logFermata(log, "owner_alert_digested");
 }
@@ -62,6 +64,14 @@ export async function mailOwner(env: Readonly<Record<string, unknown>>, f: Pick<
 
 const sendNow = (a: OwnerAlert, facts: AlertFacts): Promise<boolean> => mailOwner(a.env, a.f, (to, from) => ownerAlertMail({ to, from, siteName: a.siteName, facts }));
 
+/** Whether an earlier lockout was entered in the failure window (this one's owner_grant_denied is already written). A failed read says no, so the Owner hears. */
+async function lockedThisHourAlready(a: OwnerAlert): Promise<boolean> {
+  const hour = windowStart(a.now);
+  if (hour === null) return false;
+  const n = await ownerDenialsSince(a.db, a.owner, hour);
+  return n.ok && n.value > 1;
+}
+
 async function run(a: OwnerAlert): Promise<void> {
   const since = alertWindowStart(a.now);
   if (since === null) {
@@ -80,8 +90,11 @@ async function run(a: OwnerAlert): Promise<void> {
   if (a.kind === "locked") return addLine(a.db, a.f.log, facts, since);
   const opened = await openOwnerAlertWindow(a.db, a.now, since);
   if (!opened.ok) logFermata(a.f.log, "owner_alert_failed");
-  // A hold inside an open window is only a digest line; the entry into the lockout always goes at once.
+  // A hold inside an open window is only a digest line.
   if (a.kind === "held" && opened.ok && !opened.value) return addLine(a.db, a.f.log, facts, since);
+  // The entry into the lockout goes at once, but only the first this hour: the failure count is a
+  // sliding hour, so each failure that ages out lets one more wrong code enter it again.
+  if (a.kind === "denied" && (await lockedThisHourAlready(a))) return addLine(a.db, a.f.log, facts, since);
   if (!(await sendNow(a, facts))) await addLine(a.db, a.f.log, facts, since);
 }
 

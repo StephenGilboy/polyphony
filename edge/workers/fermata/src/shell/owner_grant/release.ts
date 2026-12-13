@@ -112,7 +112,7 @@ export async function ownerGrant(request: Request, env: Readonly<Record<string, 
   const outcome = await checkOwnerCode(db, { key, owner: pending.ownerSubject, code: typed, now, guessId: id });
   if (outcome.kind === "failed") return unavailableNow();
   if (outcome.kind === "Refuse") return codePage(p, pending, "refused", typed);
-  const alert = (kind: "denied" | "locked") => alertOwner({ env, f, db, waitUntil, request, siteName: p.shell.siteName, kind, now, pending });
+  const alert = (kind: "denied" | "locked") => alertOwner({ env, f, db, waitUntil, request, siteName: p.shell.siteName, kind, owner: pending.ownerSubject, now, pending });
   if (outcome.kind === "Locked") {
     alert("locked");
     return codePage(p, pending, "locked", typed);
