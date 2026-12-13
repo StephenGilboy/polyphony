@@ -10,6 +10,7 @@ import {
   checkHeldScopes,
   grantExpiresAt,
   grantScopes,
+  isOwner,
   publicScopes,
   splitScopeRequest,
 } from "@polyphony/counterpoint";
@@ -106,6 +107,19 @@ export function decideAuthorization(subject: Subject, requestedScope: string | u
   if (!granted.ok || !pub.ok || granted.value.length === 0) return Object.freeze({ kind: "Refused" as const, error: "invalid_scope" as const });
   if (granted.value.some((s) => !pub.value.includes(s))) return Object.freeze({ kind: "Held" as const, scopes: Object.freeze([...granted.value]) });
   return Object.freeze({ kind: "Complete" as const, scopes: Object.freeze([...granted.value]) });
+}
+
+/**
+ * The Scopes a held Owner Grant may be released with (FER-0007): exactly
+ * those stored when it was held, only when the stored Subject is the
+ * configured Owner and Counterpoint still lets the Owner hold every one;
+ * otherwise null and nothing is released.
+ */
+export function releasableScopes(storedOwner: string, storedScopes: string, ownerSubjectId: string): readonly string[] | null {
+  const owner = isOwner(storedOwner, ownerSubjectId);
+  if (!owner.ok || !owner.value || storedScopes === "") return null;
+  const held = checkHeldScopes(storedScopes, storedOwner, ownerSubjectId);
+  return held.ok ? Object.freeze(storedScopes.split(" ")) : null;
 }
 
 export type Client = { readonly id: string; readonly label: string };

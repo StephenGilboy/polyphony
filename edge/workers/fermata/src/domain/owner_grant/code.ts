@@ -9,6 +9,7 @@ import {
   candidateSteps,
   codeWellFormed,
   failureWindowStart,
+  pendingExpired,
 } from "@polyphony/counterpoint";
 
 export { MAX_FAILED_CODES };
@@ -55,5 +56,11 @@ export function evaluate(facts: GuessFacts): boolean {
 export function decide(facts: GuessFacts, matched: number | undefined): CodeDecision | null {
   const failedBefore = facts.reserved ? facts.count - 1 : Math.max(facts.count, MAX_FAILED_CODES);
   const r = acceptCode(facts.reserved ? matched : undefined, facts.lastUsed, failedBefore);
+  return r.ok ? r.value : null;
+}
+
+/** Whether a Pending owner grant made at createdAt has run out by now; null when Counterpoint refuses a time. */
+export function pendingTimedOut(createdAt: number, now: number): boolean | null {
+  const r = pendingExpired(createdAt, now);
   return r.ok ? r.value : null;
 }

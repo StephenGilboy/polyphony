@@ -2,7 +2,7 @@
 // as HTML, each at its own path so each is checked. A link's pages are all
 // answered at /oauth/link/<token>; the Grants page's list is answered at
 // /oauth/grants once a Grants session is live (D-325).
-import { renderOwnerCode, renderOwnerWaiting } from "./owner_code.ts";
+import { renderOwnerCode, renderOwnerEnded, renderOwnerWaiting } from "./owner_code.ts";
 import { renderGrants, renderGrantsCheckInbox, renderGrantsSignIn, renderOpenGrants } from "./grants.ts";
 import { renderCheckInbox, renderConsent, renderExpired, renderOtherBrowser, renderSignIn, renderStartAgain, renderUsed } from "./pages.ts";
 
@@ -20,6 +20,7 @@ export const pageRegistry = [
   { path: "/oauth/link/open-grants", kind: "page", title: "Open your connections", render: renderOpenGrants },
   { path: "/oauth/owner-grant", kind: "page", title: "Enter your code", render: renderOwnerCode },
   { path: "/oauth/owner-grant/waiting", kind: "page", title: "A request is already waiting", render: renderOwnerWaiting },
+  { path: "/oauth/owner-grant/ended", kind: "page", title: "Request ended", render: renderOwnerEnded },
 ] as const;
 
 export const HTML_ROUTES = pageRegistry.map((p) => p.path);
