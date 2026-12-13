@@ -74,7 +74,7 @@ export async function holdOwnerGrant(h: HoldRequest): Promise<Response> {
   }
   await audit(h.db, h.f.log, "owner_grant_requested", h.owner, { id: h.client.id, name: h.client.label }, scopes);
   logFermata(h.f.log, "owner_grant_held");
-  alertOwner({ env: h.env, f: h.f, db: h.db, waitUntil: h.waitUntil, request: h.request, siteName: p.shell.siteName, kind: "held", now: h.now, pending: { clientName: h.client.label, redirectHost, scopes } });
+  alertOwner({ env: h.env, f: h.f, db: h.db, waitUntil: h.waitUntil, request: h.request, siteName: p.shell.siteName, kind: "held", owner: h.owner, now: h.now, pending: { clientName: h.client.label, redirectHost, scopes } });
   const headers = new Headers(pageHeaders(p.config.hsts));
   headers.append("set-cookie", ownerGrantCookie(value));
   return new Response(renderOwnerCode({ ...p.shell, clientLabel: h.client.label, redirectHost, scopes: h.scopes, lifetime: PENDING_LIFETIME_SECS }), { status: 200, headers });

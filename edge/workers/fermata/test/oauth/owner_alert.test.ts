@@ -11,7 +11,9 @@ import { describe, expect, it } from "vitest";
 import { type AlertFacts, browserFamily, countryOf, digestLine, ownerAlertMail } from "../../src/domain/owner_grant/alert.ts";
 import { OWNER_GRANT_COOKIE } from "../../src/domain/owner_grant/pending.ts";
 import { codeAt, decodeOwnerTotpSecret, totpKey } from "../../src/shell/owner_grant/totp.ts";
+import { addOwnerAlertLine } from "../../src/shell/storage/index.ts";
 import { TEST_SENDER, identityOf } from "../fixtures/config.ts";
+import { captured } from "../helpers.ts";
 import { freshStorePerTest } from "../storage/fixtures.ts";
 import { db, fermataFor, recordingMail, registered, rows } from "./harness.ts";
 
@@ -113,6 +115,18 @@ describe("given an Owner alert was sent within the last 24 hours", () => {
     expect(typeof ws[0]?.lines[0]?.at).toBe("number");
   });
 
+  it("opened 23 hours 59 minutes ago, when another Pending owner grant is held, then it is still a line, not an email", async () => {
+    const { f, clientId } = await owner();
+    await held(f, clientId);
+    await db.prepare("UPDATE owner_alerts SET window_start = window_start - ?1").bind(DAY - 60).run();
+    await endLive();
+    await held(f, clientId);
+    expect(f.mail.sent).toHaveLength(1);
+    const ws = await windows();
+    expect(ws).toHaveLength(1);
+    expect(ws[0]?.lines.map((l) => l.kind)).toEqual(["held"]);
+  });
+
   it("when the window has passed and a Pending owner grant is held, then the Owner is emailed at once and a new window opens", async () => {
     const { f, clientId } = await owner();
     await held(f, clientId);
@@ -151,6 +165,21 @@ describe("given a Pending owner grant, when the 5th wrong code enters the lockou
     expect((await windows())[0]?.lines.map((l) => l.kind)).toEqual(["held", "locked", "locked"]);
   });
 
+  it("again within the hour, after an old failure ages out, then the second lockout is a digest line, not another email", async () => {
+    const { f, clientId } = await owner();
+    const cookie = await held(f, clientId);
+    await deny(f, cookie);
+    expect(f.mail.sent).toHaveLength(2);
+    // The oldest failure leaves the sliding hour, which lets one more wrong code enter the lockout again.
+    await db.batch([db.prepare("DROP TRIGGER IF EXISTS owner_code_failures_fixed")]);
+    await db.prepare("UPDATE owner_code_failures SET at = at - ?1 WHERE guess_id = (SELECT min(guess_id) FROM owner_code_failures WHERE at = (SELECT min(at) FROM owner_code_failures))").bind(60 * 60).run();
+    const again = await held(f, clientId);
+    const r = await post(f, again, (await codeFor(-3)) === "000000" ? "000001" : "000000");
+    expect(r.status).toBe(403);
+    expect(f.mail.sent).toHaveLength(2);
+    expect((await windows())[0]?.lines.map((l) => l.kind)).toEqual(["held", "denied"]);
+  });
+
   it("with no window open, then the denial opens one", async () => {
     const { f, clientId } = await owner();
     const cookie = await held(f, clientId);
@@ -169,12 +198,42 @@ describe("given a Pending owner grant, when the 5th wrong code enters the lockou
   });
 });
 
+describe("given the Owner is locked out and no window is open", () => {
+  it("when a code is posted, then a window opens holding the locked line and nothing is sent at once", async () => {
+    const { f, clientId } = await owner();
+    const cookie = await held(f, clientId);
+    await deny(f, cookie);
+    await db.prepare("DELETE FROM owner_alerts").run();
+    const sent = f.mail.sent.length;
+    const again = await held(f, clientId);
+    await db.prepare("DELETE FROM owner_alerts").run();
+    expect((await post(f, again, await codeFor())).status).toBe(429);
+    expect(f.mail.sent.length).toBe(sent + 1);
+    expect((await windows())[0]?.lines.map((l) => l.kind)).toEqual(["locked"]);
+  });
+});
+
+describe("given a flood of posts in one window", () => {
+  it("then the digest keeps at most its cap of lines and counts the rest in one entry", async () => {
+    const T = 1_797_000_000;
+    await db.prepare("INSERT INTO owner_alerts (window_start, digest) VALUES (?1, '[]')").bind(T).run();
+    const line = JSON.stringify({ kind: "locked", at: T, client: "Laptop", host: "app.example.test", scopes: "fugue:write" });
+    for (let i = 0; i < 7; i++) expect(await addOwnerAlertLine(db, line, T - 1, 3)).toEqual({ ok: true, value: true });
+    const [w] = await windows();
+    expect(w?.lines).toHaveLength(4);
+    expect(w?.lines[3]).toEqual({ kind: "more", count: 4 });
+  });
+});
+
 describe("given the alert can't be sent", () => {
   it("when the first hold's email fails, then it stays as the window's first digest line and only its error code is logged", async () => {
     const mail = recordingMail({ code: "E_RATE_LIMIT_EXCEEDED", message: OWNER_EMAIL });
     const { f, clientId } = await owner({ SIGN_IN_MAIL: mail });
-    await held(f, clientId);
+    const { lines } = await captured(() => held(f, clientId));
     expect(mail.sent).toEqual([]);
+    const failedLine = lines.find((l) => l.includes("owner_alert_mail_failed"));
+    expect(failedLine).toContain("E_RATE_LIMIT_EXCEEDED");
+    expect(lines.join("\n")).not.toContain(OWNER_EMAIL);
     const ws = await windows();
     expect(ws).toHaveLength(1);
     expect(ws[0]?.lines.map((l) => l.kind)).toEqual(["held"]);

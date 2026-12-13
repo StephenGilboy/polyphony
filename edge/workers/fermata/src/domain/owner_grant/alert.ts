@@ -23,6 +23,9 @@ export interface AlertFacts {
   readonly browser: string;
 }
 
+/** The most lines one window's digest keeps; the rest are counted in one more entry. */
+export const DIGEST_MAX_LINES = 50;
+
 /** A digest line: what happened, when, and the client, host and Scopes. Not the country or browser. */
 export function digestLine(f: AlertFacts): string {
   return JSON.stringify({ kind: f.kind, at: f.at, client: f.client, host: f.host, scopes: f.scopes });
@@ -60,8 +63,8 @@ const OPENINGS: Record<Exclude<AlertKind, "locked">, (site: string) => string> =
 };
 
 const CLOSINGS: Record<Exclude<AlertKind, "locked">, string> = {
-  held: "If this was you, enter the code on the page in your browser. If it wasn't, someone can read your email: enter no code, and nothing is granted.",
-  denied: "If this wasn't you, someone can read your email and is guessing codes. Existing connections are unchanged.",
+  held: "If this was you, enter the code on the page in your browser. If it wasn't, someone can read your email: enter no code, and nothing is granted. Later Owner sign-ins within a day of this one come together in one digest.",
+  denied: "If this wasn't you, someone can read your email and is guessing codes. Existing connections are unchanged. Another lockout within the hour goes in the digest, not a new email.",
 };
 
 /**
@@ -83,7 +86,6 @@ export function ownerAlertMail(m: { readonly to: string; readonly from: string; 
     `From: ${m.facts.browser}, country ${m.facts.country ?? "unknown"}`,
     "",
     CLOSINGS[kind],
-    "Later alerts within a day of this one come together in one digest.",
     "",
   ].join("\n");
   return Object.freeze({ to: m.to, from: m.from, subject: SUBJECTS[kind](m.siteName), text });
