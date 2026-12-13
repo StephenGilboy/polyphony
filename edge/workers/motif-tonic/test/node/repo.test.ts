@@ -1,6 +1,6 @@
 // TON-0002, in Node: the Worker against the repo's own rules. The
 // environments checker's conventions, the deploy guard refusing a config
-// with Tonic's KV placeholders left in, Tonic on the held list, and a scan
+// with Tonic's placeholders left in, Tonic on the staging-only list, and a scan
 // of src/ for anything that writes, lists, fetches or judges claims itself.
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -35,9 +35,12 @@ describe("the environments conventions and the deploy guard", () => {
     expect(rules.checkWorker("motif-tonic", raw).findings).toEqual([]);
   });
 
-  it.each(["staging", "production"])("refuses to generate a %s deploy config while Tonic's KV id is a placeholder", (env) => {
+  // TON-0005 PR 3: the frame is filled first, so with no deploy facts the guard stops there; the KV id would stop it next.
+  it.each(["staging", "production"])("refuses to generate a %s deploy config while Tonic's frame and KV id are unfilled", (env) => {
     const hosts = { staging: { host: "staging.example.com", zone: "example.com" }, production: { host: "example.com", zone: "example.com" } };
-    expect(rules.deployConfigFor("motif-tonic", env, raw, hosts)).toEqual({ ok: false, reason: "a placeholder is left in the generated config" });
+    const r = rules.deployConfigFor("motif-tonic", env, raw, hosts);
+    expect(r.ok).toBe(false);
+    expect(r.reason).toMatch(/^vars\.TONIC_FRAME: \{\{tonic-frame\}\}: POLYPHONY_TONIC_FRAME is not set$/);
   });
 
   it("each environment names its own KV namespace id", () => {
@@ -46,21 +49,33 @@ describe("the environments conventions and the deploy guard", () => {
     expect(new Set(ids).size).toBe(3);
   });
 
-  it("Tonic is held from every deploy until FU-401", () => {
-    const held = JSON.parse(readFileSync(join(repo, "development", "scripts", "deploy", "held.json"), "utf8")) as { workers: string[] };
-    expect(held.workers).toContain("motif-tonic");
+  // TON-0005 PR 3: released to staging only; production with CAD-0005.
+  it("Tonic is not held, and is staging-only", () => {
+    const list = (f: string) => (JSON.parse(readFileSync(join(repo, "development", "scripts", "deploy", f), "utf8")) as { workers: string[] }).workers;
+    expect(list("held.json")).not.toContain("motif-tonic");
+    expect(list("staging-only.json")).toContain("motif-tonic");
   });
 });
 
-describe("security: the source never writes KV, fetches, or judges claims itself", () => {
-  it("has no put, delete or list call and no fetch", () => {
+describe("security: the source writes KV only in the Owner's Tools, never fetches, and never judges claims itself", () => {
+  it("has no put, delete or list call outside shell/owner.ts, and no fetch anywhere", () => {
     expect(sources.length).toBeGreaterThan(0);
     for (const f of sources) {
       const t = text(f);
+      expect(t, f).not.toMatch(/\bfetch\(/);
+      if (f.endsWith(join("shell", "owner.ts"))) continue;
       expect(t, f).not.toMatch(/\.(put|list)\(/);
       expect(t, f).not.toMatch(/(kv|PROFILE)\.delete\(/i);
-      expect(t, f).not.toMatch(/\bfetch\(/);
     }
+  });
+
+  it("reaches the Owner's Tools (TON-0007) only after Counterpoint has granted the call", () => {
+    const shell = text(join(worker, "src", "shell", "motif.ts"));
+    const granted = shell.indexOf("authorizeCall(config.manifest, t, verified.value)");
+    const owner = shell.indexOf("ownerAnswer(");
+    expect(granted).toBeGreaterThan(0);
+    expect(owner).toBeGreaterThan(granted);
+    expect(shell.match(/ownerAnswer\(/g)).toHaveLength(1);
   });
 
   it("the claim and Scope check is Counterpoint's verifyClaims and authorizeCall (D-24), not Tonic's own", () => {

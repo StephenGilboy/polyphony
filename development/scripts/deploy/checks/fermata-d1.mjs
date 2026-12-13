@@ -1,9 +1,9 @@
 // FU-440's real-D1 check (FER-0004, D-245, D-255, D-256): run by the staging
 // deploy against polyphony-fermata-staging, after its migrations, while
 // Fermata is held (held.json's prepare_storage). It proves on real D1 what
-// FER-0002 and FER-0004 proved locally: the twenty triggers and three
+// FER-0002 and FER-0004 proved locally: the twenty-two triggers and three
 // indexes exist (FER-0003 PR 2 added three, FER-0005 six and the second
-// one-end index, FER-0007 three and the one-live index); an Audit entry can't be updated, replaced by id (recursive
+// one-end index, FER-0007 five and the one-live index); an Audit entry can't be updated, replaced by id (recursive
 // triggers on or off), back-dated or deleted, and a Grant can't end twice;
 // a Sign-in link is consumed once and can't be set back or re-issued; a
 // last-used row needs its granted entry; a token_hash is 64 hex, never a raw
@@ -62,6 +62,9 @@ export const FERMATA_D1_CHECK = Object.freeze({
     "pending_owner_grants_fixed",
     "owner_totp_state_forward",
     "owner_code_failures_fixed",
+    // FER-0007 PR 4b (migration 0007): the used step is never deleted or replaced at or below itself.
+    "owner_totp_state_no_delete",
+    "owner_totp_state_no_reset",
   ]),
   indexes: Object.freeze(["audit_log_one_end", "audit_log_one_end_v2", "pending_owner_grants_one_live"]),
   subjectId: SUBJECT,

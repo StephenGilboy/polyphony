@@ -16,7 +16,7 @@
 // OWNER_NAME_CHECK_REQUIRED=true; 3 skipped (the variable is unset, as on
 // a fork's or Dependabot's pull request, or locally).
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -24,6 +24,7 @@ export const VARIABLE = "POLYPHONY_UPSTREAM_OWNER_NAMES";
 export const REQUIRED = "OWNER_NAME_CHECK_REQUIRED";
 export const ALLOWLIST_PATH = "development/scripts/owner-name-allowlist.txt";
 export const FOLLOWUPS_PATH = "development/backlog/followups.md";
+export const FOLLOWUPS_DIR = "development/backlog/followups";
 export const SCOPE = Object.freeze(["crates", "edge"]);
 export const MIN_TERM = 3;
 export const SKIPPED = 3;
@@ -85,6 +86,17 @@ export function openFollowups(markdown) {
     if (cells.length < 4 || !/^FU-\d{3,}$/.test(cells[1])) continue;
     const status = cells[cells.length - 2];
     if (/^open\b/i.test(status)) out.add(cells[1]);
+  }
+  return out;
+}
+
+/** Open follow-ups among one-file-per-entry texts (PLAT-0011): `id:` and `status:` front matter. */
+export function openFollowupFiles(texts) {
+  const out = new Set();
+  for (const text of texts) {
+    const id = /^id: (FU-\d{3,})$/m.exec(String(text));
+    const status = /^status: "?(.*?)"?$/m.exec(String(text));
+    if (id && status && /^open\b/i.test(status[1])) out.add(id[1]);
   }
   return out;
 }
@@ -165,7 +177,9 @@ function main(argv) {
   }
   const files = scopeFiles(repo);
   const allowlist = parseAllowlist(readOr(join(repo, ALLOWLIST_PATH), ""));
-  const open = openFollowups(readOr(join(repo, FOLLOWUPS_PATH), ""));
+  const dir = join(repo, FOLLOWUPS_DIR);
+  const entryTexts = existsSync(dir) ? readdirSync(dir).filter((n) => n.endsWith(".md")).map((n) => readFileSync(join(dir, n), "utf8")) : [];
+  const open = new Set([...openFollowups(readOr(join(repo, FOLLOWUPS_PATH), "")), ...openFollowupFiles(entryTexts)]);
   const { findings, allowlisted } = findOwnerName(files, parsed.terms, allowlist, open);
   for (const f of findings) console.log(formatFinding(f));
   if (findings.length > 0) {

@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "BackupFound",
+  "description": "What the shell found for a backup code's keyed hash in the Owner's live\nset.",
+  "oneOf": [
+    {
+      "description": "In the live set and not yet spent.",
+      "type": "string",
+      "const": "Unspent"
+    },
+    {
+      "description": "In the live set and already spent: a replay, alerted at once.",
+      "type": "string",
+      "const": "Spent"
+    },
+    {
+      "description": "Not in the live set (or no pepper to hash it with).",
+      "type": "string",
+      "const": "Unknown"
+    }
+  ]
+}

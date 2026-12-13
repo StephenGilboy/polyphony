@@ -3,7 +3,10 @@
 // testkit's claim keys, issuer and Access team; nothing committed in
 // wrangler.jsonc). Echo runs beside it as an auxiliary Worker built by
 // wrangler's own bundler for staging, so MOTIF_ECHO is a real service
-// binding to the real Echo; test/fixtures/motifs.js holds the misbehaving
+// binding to the real Echo. Tonic runs beside it the same way (TON-0005
+// PR 3), as staging runs it until TON-0007: the testkit's claim keys and
+// issuer, a made-up frame, an empty KV and no publish keys, so every call
+// with good claims answers Unavailable; test/fixtures/motifs.js holds the misbehaving
 // Motifs (stale Contract, cross-named, reserved, hanging, throwing). The
 // Motif registry's tests (CAD-0006) get a synthetic Health policy from
 // test/registry/fixtures.ts, never from wrangler.jsonc. Fermata's
@@ -28,16 +31,29 @@ const TEST_OWNER_SUBJECT_ID = `${"B".repeat(42)}E`;
 const cadence = import.meta.dirname;
 const edge = resolve(cadence, "..", "..");
 const echoOut = join(edge, "..", "target", "cadence-test", "echo");
+const tonicOut = join(edge, "..", "target", "cadence-test", "tonic");
+/** Tonic's frame in these tests: an invented Owner, never a real one. */
+const TONIC_FRAME = JSON.stringify({ owner: "Robin Example", about: "Tonic answers questions about Robin Example's published work (cadence-test).", source: "https://forge.example.org/robin/polyphony" });
 
 // The Contract version this build speaks: Counterpoint's crate version (CONTRACT_VERSION).
 const contract = /^version = "([0-9.]+)"$/m.exec(readFileSync(join(edge, "..", "crates", "counterpoint", "Cargo.toml"), "utf8"))?.[1] ?? "";
 const keys = JSON.stringify({ keys: [{ kty: "OKP", crv: "Ed25519", kid: TEST_KEY.kid, x: TEST_KEY.jwk.x }] });
 const signingKey = JSON.stringify({ ...TEST_KEY.jwk, kid: TEST_KEY.kid });
 
-function buildEcho(): void {
-  rmSync(echoOut, { recursive: true, force: true });
-  mkdirSync(echoOut, { recursive: true });
-  dryRunBundle(edge, join(edge, "workers", "motif-echo"), echoOut, "staging");
+function build(motif: string, out: string): void {
+  rmSync(out, { recursive: true, force: true });
+  mkdirSync(out, { recursive: true });
+  dryRunBundle(edge, join(edge, "workers", motif), out, "staging");
+}
+
+/** A Motif's staging bundle as Miniflare modules: the entry and any WASM beside it. */
+function modulesOf(out: string) {
+  return [
+    { type: "ESModule" as const, path: join(out, "out", "index.js") },
+    ...readdirSync(join(out, "out"))
+      .filter((f) => f.endsWith(".wasm"))
+      .map((f) => ({ type: "CompiledWasm" as const, path: join(out, "out", f) })),
+  ];
 }
 
 /** Echo and the test Motifs, named as each environment's service bindings name them. */
@@ -46,14 +62,19 @@ function auxiliaries(env: "local" | "staging" | "production") {
     {
       name: `polyphony-motif-echo-${env}`,
       modulesRoot: join(echoOut, "out"),
-      modules: [
-        { type: "ESModule" as const, path: join(echoOut, "out", "index.js") },
-        ...readdirSync(join(echoOut, "out"))
-          .filter((f) => f.endsWith(".wasm"))
-          .map((f) => ({ type: "CompiledWasm" as const, path: join(echoOut, "out", f) })),
-      ],
+      modules: modulesOf(echoOut),
       compatibilityDate: "2026-12-01",
       bindings: { POLYPHONY_ENVIRONMENT: env === "production" ? "staging" : env, CADENCE_ISSUER: TEST_ISSUER, CADENCE_VERIFYING_KEYS: keys },
+    },
+    {
+      // Tonic as staging runs it before the Owner's first publish (TON-0007 PR 1):
+      // a publish key set, but no signed Profile pointer in its KV.
+      name: `polyphony-motif-tonic-${env}`,
+      modulesRoot: join(tonicOut, "out"),
+      modules: modulesOf(tonicOut),
+      compatibilityDate: "2026-12-01",
+      bindings: { POLYPHONY_ENVIRONMENT: env, CADENCE_ISSUER: TEST_ISSUER, CADENCE_VERIFYING_KEYS: keys, PUBLISH_VERIFYING_KEYS: keys, TONIC_FRAME },
+      kvNamespaces: { PROFILE: `tonic-profile-${env}` },
     },
     {
       // Fermata's TokenAuthority as each environment's FERMATA binding names it (CAD-0003 PR 2).
@@ -104,7 +125,8 @@ function workers(name: string, environment: "staging" | "production" | undefined
   };
 }
 
-buildEcho();
+build("motif-echo", echoOut);
+build("motif-tonic", tonicOut);
 
 export default defineConfig({
   test: {

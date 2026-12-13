@@ -1,8 +1,8 @@
-// The Home page's Markdown twin (D-80): pure, from the same sections as the
+// Each page's Markdown twin (D-80): pure, from the same sections as the
 // HTML, so the headings and facts are the same, in the same order. Config
 // text is escaped (escape.ts); only an https link is live. No HTML.
 import { markdownText, safeHref } from "./escape.ts";
-import { sections, type Block, type HomePage, type Inline, type Section } from "./home.ts";
+import { homeView, type Block, type HomePage, type Inline, type PageView, type Section } from "./home.ts";
 
 /** A URL as a Markdown link destination: parentheses encoded, so it can't close the link early. */
 const destination = (url: string) => url.replace(/\(/g, "%28").replace(/\)/g, "%29");
@@ -43,6 +43,12 @@ function section(s: Section): string {
   return [`${"#".repeat(s.level)} ${markdownText(s.heading)}`, ...s.blocks.map(block)].join("\n\n");
 }
 
+/** The Home page's twin. */
 export function renderMarkdown(model: HomePage): string {
-  return `${sections(model).map(section).join("\n\n")}\n`;
+  return renderMarkdownPage(homeView(model));
+}
+
+/** Any page's twin, from the same sections as its HTML. */
+export function renderMarkdownPage(model: PageView): string {
+  return `${model.sections.map(section).join("\n\n")}\n`;
 }

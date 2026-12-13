@@ -77,6 +77,7 @@ const LEVEL_KEYS = [
   "assets",
   "ratelimits",
   "send_email",
+  "triggers",
 ];
 const TOP_KEYS = new Set(["$schema", "main", "env", ...LEVEL_KEYS]);
 const ENV_KEYS = new Set(LEVEL_KEYS);
@@ -185,7 +186,31 @@ export const VAR_PLACEHOLDERS = {
   // publish verifying keys, from the root's tonic_publish_keys output (FU-421).
   "{{tonic-frame}}": ["staging", "production"],
   "{{tonic-publish-keys}}": ["staging", "production"],
+  // Overture's privacy notice (OVT-0009, D-143): the components deployed in
+  // this environment, and the content licence and its holder (D-119), from
+  // the identity config.
+  "{{live-components}}": ["staging", "production"],
+  "{{content-licence}}": ["staging", "production"],
+  "{{licence-holder}}": ["staging", "production"],
 };
+
+/** The deploy's list of the components live in an environment (OVT-0009), which fills {{live-components}}. */
+export const LIVE_COMPONENTS_VAR = "POLYPHONY_LIVE_COMPONENTS";
+
+/** Why a live-components list can't be used, or null: a JSON array of component names, none repeated, none never-production. Never echoes the value. */
+export function liveComponentsProblem(raw) {
+  if (typeof raw !== "string" || raw === "") return `${LIVE_COMPONENTS_VAR} is not set`;
+  let v;
+  try {
+    v = JSON.parse(raw);
+  } catch {
+    return `${LIVE_COMPONENTS_VAR} is not JSON`;
+  }
+  if (!Array.isArray(v) || v.length === 0 || !v.every((c) => typeof c === "string" && COMPONENT_RE.test(c))) return `${LIVE_COMPONENTS_VAR} must be a non-empty JSON array of component names`;
+  if (new Set(v).size !== v.length) return `${LIVE_COMPONENTS_VAR} names a component twice`;
+  if (v.some((c) => NEVER_PRODUCTION.includes(c))) return `${LIVE_COMPONENTS_VAR} names a Worker that is never public (D-280)`;
+  return null;
+}
 
 // The send_email binding (FER-0003 PR 4b, D-269): { name,
 // allowed_sender_addresses: [one address] }. In env.staging and
@@ -662,6 +687,28 @@ function checkSendEmail(env, list, path, f, bindingNames) {
   });
 }
 
+/** One cron field: digits, *, and the , - / that join them. */
+const CRON_FIELD = /^[0-9*][0-9*,/-]*$/;
+/** The most Cron Triggers one level may hold. */
+const MAX_CRONS = 3;
+
+/** triggers is { crons: [...] }: one to three five-field UTC cron expressions, nothing else (FER-0007 PR 4b, D-331). */
+function checkTriggers(triggers, path, f) {
+  if (!isObject(triggers) || Object.keys(triggers).some((k) => k !== "crons")) {
+    f.add(path, "cron-shape", "triggers is { crons: [...] } and nothing else");
+    return;
+  }
+  const crons = triggers.crons;
+  if (!Array.isArray(crons) || crons.length < 1 || crons.length > MAX_CRONS) {
+    f.add(`${path}.crons`, "cron-shape", `crons is a list of 1 to ${MAX_CRONS} cron expressions`);
+    return;
+  }
+  crons.forEach((c, i) => {
+    const fields = typeof c === "string" ? c.split(" ") : [];
+    if (fields.length !== 5 || !fields.every((x) => CRON_FIELD.test(x))) f.add(`${path}.crons[${i}]`, "cron-shape", `${JSON.stringify(c)}: a cron is five fields (minute hour day month weekday) of digits and * , - /`);
+  });
+}
+
 function checkRatelimits(component, env, list, path, f, bindingNames, namespaces) {
   if (!Array.isArray(list)) {
     f.add(path, "ratelimit-shape", "ratelimits must be a list of { name, namespace_id, simple }");
@@ -764,6 +811,7 @@ function checkLevel(component, env, level, f, refs, namespaces) {
   if (has(level, "assets")) checkAssets(level.assets, `${prefix}assets`, f, bindingNames);
   if (has(level, "ratelimits")) checkRatelimits(component, env, level.ratelimits, `${prefix}ratelimits`, f, bindingNames, namespaces);
   if (has(level, "send_email")) checkSendEmail(env, level.send_email, `${prefix}send_email`, f, bindingNames);
+  if (has(level, "triggers")) checkTriggers(level.triggers, `${prefix}triggers`, f);
   for (const [kind, spec] of Object.entries(LIST_KINDS)) {
     if (has(level, kind)) checkBindingList(component, env, level[kind], `${prefix}${kind}`, spec, kind, f, refs, bindingNames);
   }
@@ -925,6 +973,18 @@ function fillVars(env, vars, hosts, facts) {
       const problem = tonicPublishKeysProblem(facts?.tonicPublishKeys);
       if (problem !== null) return { ok: false, reason: `vars.${k}: ${v}: ${problem} (the root's output, from TF_VAR_tonic_publish_keys)` };
       out[k] = facts.tonicPublishKeys;
+      continue;
+    }
+    if (v === "{{live-components}}") {
+      const problem = liveComponentsProblem(facts?.liveComponents);
+      if (problem !== null) return { ok: false, reason: `vars.${k}: ${v}: ${problem}` };
+      out[k] = facts.liveComponents;
+      continue;
+    }
+    if (v === "{{content-licence}}" || v === "{{licence-holder}}") {
+      const [name, value] = v === "{{content-licence}}" ? ["POLYPHONY_CONTENT_LICENCE", facts?.contentLicence] : ["POLYPHONY_LICENCE_HOLDER", facts?.licenceHolder];
+      if (typeof value !== "string" || value.trim() === "") return { ok: false, reason: `vars.${k}: ${v} needs ${name} in the deploy config` };
+      out[k] = value;
       continue;
     }
     if (v === "{{fermata-sign-in-limits}}") {

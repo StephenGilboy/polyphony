@@ -7,6 +7,10 @@ import type { PageAssets } from "../../src/domain/home.ts";
 
 export const SAMPLE_EXAMPLES = ["What is Example Owner working on?", "Which talks has Example Owner given?", "How can I get in touch with Example Owner?"];
 export const SAMPLE_LINKS = [{ label: "Blog", href: "https://example.com/blog" }];
+/** Made-up lifetimes inside D-240's bounds, and a made-up contact page (nobody's real values). */
+export const SAMPLE_LIFETIMES = { sign_in_link: 900, access_token: 3_600, grant_visitor: 2_592_000, grant_owner: 604_800 } as const;
+export const SAMPLE_LIVE = ["fermata", "cadence", "overture", "motif-echo"] as const;
+export const SAMPLE_CONTACT = "https://example.com/contact";
 
 /** The site config vars, as strings, for an environment whose MCP URL is `mcpUrl`. */
 export function siteVars(mcpUrl: string): Record<string, string> {
@@ -17,6 +21,12 @@ export function siteVars(mcpUrl: string): Record<string, string> {
     SITE_DESCRIPTION: "A personal MCP server: ask your AI agent about Example Owner's work.",
     SITE_LINKS: JSON.stringify(SAMPLE_LINKS),
     AGENT_EXAMPLES: JSON.stringify(SAMPLE_EXAMPLES),
+    LIVE_COMPONENTS: JSON.stringify(SAMPLE_LIVE),
+    FERMATA_LIFETIMES: JSON.stringify(SAMPLE_LIFETIMES),
+    OWNER_JURISDICTION: "Example Country",
+    CONTACT_HREF: SAMPLE_CONTACT,
+    CONTENT_LICENCE: "Example licence",
+    LICENCE_HOLDER: "Example Owner",
   };
 }
 
@@ -43,6 +53,12 @@ export function sampleConfig(over: Partial<SiteConfig> = {}): SiteConfig {
     links: SAMPLE_LINKS,
     examples: SAMPLE_EXAMPLES,
     hsts: true,
+    live: SAMPLE_LIVE,
+    lifetimes: SAMPLE_LIFETIMES,
+    jurisdiction: "Example Country",
+    contactHref: SAMPLE_CONTACT,
+    licence: "Example licence",
+    licenceHolder: "Example Owner",
     ...over,
   };
 }

@@ -1,10 +1,10 @@
-// The Home page as HTML (D-86): pure, page model in, HTML out. Every config
+// Overture's pages as HTML (D-86): pure, page model in, HTML out. Every config
 // value goes through escape.ts. No inline script or style (D-86's CSP): the
 // stylesheets and scripts are the page shell's files at /connect/assets/,
 // with SRI (D-261). Without JavaScript nothing is missing but the copy button
 // and the accent picker, which page.js reveals (D-80).
 import { attr, html, safeHref } from "./escape.ts";
-import { sections, type Block, type HomePage, type Inline, type Section } from "./home.ts";
+import { homeView, type Block, type HomePage, type Inline, type PageView, type Section } from "./home.ts";
 
 function inline(parts: readonly Inline[]): string {
   return parts
@@ -52,13 +52,19 @@ function section(s: Section): string {
   return `<section${s.place === "panel" ? ' class="panel"' : ""} aria-labelledby="${attr(s.id)}">\n${heading}\n${body}\n</section>`;
 }
 
-function picker(model: HomePage): string {
+function picker(model: PageView): string {
   const choices = model.accents.map((a, i) => `<button class="accent-choice" id="accent-${attr(a)}" type="button" data-accent-choice="${attr(a)}" aria-pressed="${i === 0}">${html(a.charAt(0).toUpperCase() + a.slice(1))}</button>`);
   return ['<div class="accent-picker" id="accent-picker" role="group" aria-labelledby="accent-label" hidden>', '<p id="accent-label">Accent colour</p>', ...choices, "</div>"].join("\n");
 }
 
+/** The Home page (the registry's render for "/"). */
 export function renderHtml(model: HomePage): string {
-  const all = sections(model);
+  return renderPage(homeView(model));
+}
+
+/** Any page: the shell (assets, skip link, header, footer with the accent picker) around its sections. */
+export function renderPage(model: PageView): string {
+  const all = model.sections;
   const main = all.filter((s) => s.place !== "footer").map(section).join("\n");
   const footer = all.filter((s) => s.place === "footer").map(section);
   const a = model.assets;

@@ -28,7 +28,7 @@
 
 import { basename, join } from "node:path";
 import { DEPLOYED_ENVIRONMENTS, NEVER_PRODUCTION, readDeployConfig } from "../../../../edge/packages/testkit/src/environments.ts";
-import { ACCESS_AUD_RE, ACCESS_CLIENT_ID_RE, ACCESS_TEAM_RE } from "./rules.mjs";
+import { ACCESS_AUD_RE, ACCESS_CLIENT_ID_RE, ACCESS_TEAM_RE, LIVE_COMPONENTS_VAR } from "./rules.mjs";
 
 export const ACCESS_VARS = { teamDomain: "POLYPHONY_ACCESS_TEAM_DOMAIN", aud: "POLYPHONY_ACCESS_AUD", ciClientId: "POLYPHONY_ACCESS_CI_CLIENT_ID", mailCaptureAddress: "POLYPHONY_MAIL_CAPTURE_ADDRESS" };
 
@@ -260,6 +260,7 @@ export function planWranglerCall(argv, processEnv, facts) {
   const grantLimit = processEnv?.[GRANT_LIMIT_VAR];
   const tonicFrame = processEnv?.[TONIC_FRAME_VAR];
   const tonicPublishKeys = processEnv?.[TONIC_PUBLISH_KEYS_VAR];
+  const liveComponents = processEnv?.[LIVE_COMPONENTS_VAR];
   const configPath = generatedConfigPath(facts.workerDir, env);
   const args = [
     ...cmd.words,
@@ -285,6 +286,9 @@ export function planWranglerCall(argv, processEnv, facts) {
     grantLimit: typeof grantLimit === "string" && grantLimit !== "" ? grantLimit : undefined,
     tonicFrame: typeof tonicFrame === "string" && tonicFrame !== "" ? tonicFrame : undefined,
     tonicPublishKeys: typeof tonicPublishKeys === "string" && tonicPublishKeys !== "" ? tonicPublishKeys : undefined,
+    liveComponents: typeof liveComponents === "string" && liveComponents !== "" ? liveComponents : undefined,
+    contentLicence: config.value.identity.POLYPHONY_CONTENT_LICENCE,
+    licenceHolder: config.value.identity.POLYPHONY_LICENCE_HOLDER,
     storage: storage.value,
   };
 }

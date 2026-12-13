@@ -34,6 +34,7 @@ Each term belongs to a bounded context (D-31): Contract (Counterpoint), Gateway 
 | **Pending owner grant** | `PendingOwnerGrant` | An Owner Grant with Private scopes that exists but is not released: the client has no code or token until the Owner enters a valid TOTP code (D-34). Expires after 10 minutes. |
 | **Owner code** | `CodeDecision`, `checkOwnerCode` | A code that releases a Pending owner grant or opens the Owner's all-Grants view: a 6-digit TOTP code from the Owner's authenticator (later also a backup code). Five failed Owner codes in an hour lock every release for the rest of the hour (D-34). |
 | **Owner alert** | `OwnerAlert` | The email Fermata sends the Owner when a Pending owner grant is created or denied. |
+| **Owner alert digest** | `owner_alerts` | One mail per 24-hour Owner alert window, listing the holds and locked codes that came after the alert sent at once. |
 | **TOTP code** | `TotpStep` | The 6-digit code from the Owner's authenticator app, one per 30-second step. |
 | **Backup code** | `BackupCode` | One of ten single-use offline codes that can stand in for a TOTP code (D-36). |
 | **Lockdown** | `LockdownState` | The state the panic button sets: every Grant revoked, Cadence refuses all calls, Fermata issues nothing, until the Owner clears it with a code (D-37). |

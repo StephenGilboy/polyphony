@@ -5,10 +5,12 @@ import {
   type CodeDecision,
   MAX_FAILED_CODES,
   acceptCode,
+  alertWindowSince,
   attemptAllowed,
   candidateSteps,
   codeWellFormed,
   failureWindowStart,
+  isOwner,
   pendingExpired,
 } from "@polyphony/counterpoint";
 
@@ -63,4 +65,31 @@ export function decide(facts: GuessFacts, matched: number | undefined): CodeDeci
 export function pendingTimedOut(createdAt: number, now: number): boolean | null {
   const r = pendingExpired(createdAt, now);
   return r.ok ? r.value : null;
+}
+
+/** The time after which an Owner alert window is still open at now (D-331), or null. */
+export function alertWindowStart(now: number): number | null {
+  const r = alertWindowSince(now);
+  return r.ok ? r.value : null;
+}
+
+/**
+ * The Owner's link cap for a Sign-in link request (D-331, FER-0007 PR 4c):
+ * for the Owner's Subject, a link's lifetime, within which the same browser
+ * gets no second link; none for a Visitor. Counterpoint decides who the
+ * Owner is; a refusal there applies the cap, so it fails toward fewer links.
+ */
+export function ownerLinkCap(subjectId: string, ownerSubjectId: string, linkLifetime: number): { readonly linkLifetime: number } | undefined {
+  const owner = isOwner(subjectId, ownerSubjectId);
+  return owner.ok && !owner.value ? undefined : { linkLifetime };
+}
+
+/**
+ * Whether a Grants session's Subject is the Owner (FER-0005 PR 4a, D-326):
+ * Counterpoint decides; a refusal there answers false, so the page shows
+ * only the session Subject's own Grants and offers no Owner step.
+ */
+export function grantsSessionIsOwner(subjectId: string, ownerSubjectId: string): boolean {
+  const owner = isOwner(subjectId, ownerSubjectId);
+  return owner.ok && owner.value;
 }

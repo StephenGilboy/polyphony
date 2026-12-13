@@ -19,6 +19,7 @@ import {
   publish,
   putPointer,
   putVersion,
+  recordingKv,
   largestDoc,
   reset,
   sampleDoc,
@@ -171,12 +172,27 @@ describe("a verified, parsed document is cached per isolate by ProfileVersion", 
 });
 
 describe("each environment's own publish verifying keys, read from env", () => {
-  it("until they are set, every call is refused, and the log names the problem", async () => {
+  // TON-0007 PR 1 (D-351): the deploy always makes Tonic's own pair, so a
+  // missing, empty or malformed key set is a misconfiguration: every call is
+  // refused, and a lost key never reads as "no Profile" (TON-0005 PR 3 had
+  // answered Unavailable while no key existed).
+  it("security: until they are set, every call is refused, reads no KV, and the log names the problem", async () => {
     await publish(sampleDoc());
     for (const tool of TOOLS) {
-      const { result, line } = await callLogged(tonicWith({ PUBLISH_VERIFYING_KEYS: undefined }), tool);
+      const { kv, reads } = recordingKv();
+      const { result, line } = await callLogged(tonicWith({ PUBLISH_VERIFYING_KEYS: undefined, PROFILE: kv }), tool);
       expect(result).toEqual(REFUSED);
       expect(line["reason"]).toBe("config:publish-keys:missing-keys");
+      expect(reads).toEqual([]);
+    }
+  });
+
+  it("security: an empty or malformed set is refused the same way", async () => {
+    await publish(sampleDoc());
+    for (const [set, reason] of [["", "config:publish-keys:missing-keys"], ["{not-json", "config:publish-keys:malformed-keys"]] as const) {
+      const { result, line } = await callLogged(tonicWith({ PUBLISH_VERIFYING_KEYS: set }), "tonic.profile");
+      expect(result).toEqual(REFUSED);
+      expect(line["reason"]).toBe(reason);
     }
   });
 

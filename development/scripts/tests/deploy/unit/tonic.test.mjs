@@ -11,6 +11,7 @@ import { tonicFrameProblem } from "../../../environments/lib/tonic.mjs";
 import { parseTonicFrame } from "../../../../../edge/workers/motif-tonic/src/domain/config.ts";
 import { CONDITIONAL_VARS, checkJob, requiredNames, rootEnv } from "../../../deploy/lib/config.mjs";
 import { accessFactsFromOutputs } from "../../../deploy/lib/access-facts.mjs";
+import { placeholdersInRun } from "../../../deploy/lib/workers.mjs";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../..");
 const VAR = "POLYPHONY_TONIC_FRAME";
@@ -109,4 +110,42 @@ test("given an unset TF_VAR_tonic_publish_keys (an empty string from GitHub), a 
     const given = rootEnv(job, root, { ...base(job), TF_VAR_tonic_publish_keys: keys });
     assert.equal(given.env.TF_VAR_tonic_publish_keys, keys, job);
   }
+});
+
+// TON-0005 PR 2b (FU-421): the drift job plans staging and production with each root's own publish keys.
+test("given the drift job, each root's tofu gets its own publish keys as TF_VAR_tonic_publish_keys, and an unset one is dropped", () => {
+  const set = (kid) => JSON.stringify({ keys: [{ kty: "OKP", crv: "Ed25519", kid, x: "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo" }] });
+  const env = { ...base("drift"), STAGING_TF_VAR_tonic_publish_keys: set("tonic-staging-1"), PRODUCTION_TF_VAR_tonic_publish_keys: set("tonic-production-1") };
+  for (const [root, kid] of [["staging", "tonic-staging-1"], ["production", "tonic-production-1"]]) {
+    const r = rootEnv("drift", root, env);
+    assert.ok(r.ok, r.reason);
+    assert.equal(r.env.TF_VAR_tonic_publish_keys, set(kid), root);
+    assert.equal(r.env.STAGING_TF_VAR_tonic_publish_keys, undefined, `${root}: no other root's copy`);
+    assert.equal(r.env.PRODUCTION_TF_VAR_tonic_publish_keys, undefined, `${root}: no other root's copy`);
+  }
+  const shared = rootEnv("drift", "shared", env);
+  assert.equal(shared.env.TF_VAR_tonic_publish_keys, undefined);
+  const unset = rootEnv("drift", "staging", { ...env, STAGING_TF_VAR_tonic_publish_keys: "" });
+  assert.equal(Object.hasOwn(unset.env, "TF_VAR_tonic_publish_keys"), false);
+});
+
+test("given drift.yml and the repo settings, the drift job passes both prefixed publish key variables from its environment", () => {
+  const yml = readFileSync(join(REPO, ".github/workflows/drift.yml"), "utf8");
+  for (const n of ["STAGING_TF_VAR_tonic_publish_keys", "PRODUCTION_TF_VAR_tonic_publish_keys"]) {
+    assert.match(yml, new RegExp(`\\n {10}${n}: \\$\\{\\{ vars\\.${n} \\}\\}\\n`), n);
+  }
+  const settings = JSON.parse(readFileSync(join(REPO, "development/scripts/repo-settings/settings.json"), "utf8"));
+  for (const n of ["STAGING_TF_VAR_tonic_publish_keys", "PRODUCTION_TF_VAR_tonic_publish_keys"]) assert.ok(settings.environments.drift.variables.includes(n), n);
+});
+
+// TON-0005 PR 3: Tonic deploys to staging with its issuer and frame. It names
+// no publish keys: the Profile is written through Tonic (TON-0007), whose
+// first PR gives Tonic its own pair as secrets. Until then it answers
+// Unavailable. Production gets Tonic with CAD-0005, like Echo and Cadence.
+test("given the repo, a staging run fills Tonic's issuer and frame and no publish keys, and production fills neither", () => {
+  const staging = placeholdersInRun(REPO, "staging");
+  for (const p of ["{{tonic-frame}}", "{{mcp-url}}"]) assert.ok(staging.has(p), p);
+  assert.ok(!staging.has("{{tonic-publish-keys}}"), "the roots' empty default would stop the guard");
+  const production = placeholdersInRun(REPO, "production");
+  assert.ok(!production.has("{{tonic-frame}}"), "production deploys no Tonic yet (staging-only)");
 });

@@ -39,6 +39,9 @@ const SUBJECT_PEPPER = "POLYPHONY_SUBJECT_PEPPER";
 // (OPS-0009): no root's command gets it, in any job.
 const NEXT_PASSPHRASE = "TF_STATE_PASSPHRASE_NEXT";
 
+// Each root's Tonic publish keys in the drift environment (TON-0005 PR 2b, FU-421).
+const DRIFT_TONIC_KEYS = { staging: "STAGING_TF_VAR_tonic_publish_keys", production: "PRODUCTION_TF_VAR_tonic_publish_keys" };
+
 /**
  * Secrets no child process of the deploy gets in its environment (INFRA-0006):
  * not wrangler, esbuild or the npm code they load, not the live hook, not an
@@ -168,6 +171,12 @@ export function rootEnv(job, root, env) {
   // An unset GitHub variable arrives as "" (`${{ vars.X }}`), which the roots'
   // validation refuses; dropped, the root uses its default, the empty key set
   // (TON-0005, FU-421: the bootstrap writes it only with a content source).
+  // The drift job holds each root's under the root's prefix (PR 2b) and gives a root only its own.
+  for (const n of Object.values(DRIFT_TONIC_KEYS)) delete out[n];
+  if (job === "drift") {
+    if (DRIFT_TONIC_KEYS[root] !== undefined && set(env, DRIFT_TONIC_KEYS[root])) out.TF_VAR_tonic_publish_keys = env[DRIFT_TONIC_KEYS[root]];
+    else delete out.TF_VAR_tonic_publish_keys;
+  }
   if (out.TF_VAR_tonic_publish_keys === "") delete out.TF_VAR_tonic_publish_keys;
   if (root === "staging") for (const n of ACCESS_EMAILS) if (set(env, n)) out[n] = env[n];
   if (root === "shared") for (const n of ALERTS) if (set(env, n)) out[n] = env[n];

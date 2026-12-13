@@ -61,3 +61,9 @@ pub fn pending_expired(created_at: f64, now: f64) -> String {
 pub fn failure_window_start(now: f64) -> String {
     answer::<UnixSeconds>(unix_seconds(now).map(counterpoint::failure_window_start))
 }
+
+/// The time after which an Owner alert window is still open at `now`: the last 24 hours.
+#[wasm_bindgen]
+pub fn alert_window_since(now: f64) -> String {
+    answer::<UnixSeconds>(unix_seconds(now).map(counterpoint::alert_window_since))
+}

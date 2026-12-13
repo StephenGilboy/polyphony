@@ -40,6 +40,7 @@ mod helpers {
         "arpeggio:write",
         "fugue:read_private",
         "fugue:write",
+        "tonic:write",
     ];
     pub(crate) const WRITES: &[&str] = &[
         "antiphon:send",
@@ -47,6 +48,7 @@ mod helpers {
         "arpeggio:write",
         "fugue:respond",
         "fugue:write",
+        "tonic:write",
     ];
 
     pub(crate) fn scope(s: &str) -> Scope {
@@ -96,7 +98,7 @@ mod acceptance {
      {
         for s in [
             "echo:write",
-            "tonic:write",
+            "tonic:admin",
             "cadence:admin",
             "arpeggio:read_all",
             "x:y",
@@ -153,14 +155,21 @@ mod acceptance {
             "arpeggio:write",
             "fugue:read",
             "tonic:write",
+            "tonic:admin",
         ]);
         assert_eq!(
             grant_scopes(&asked, &subject(VISITOR), Some(&owner())),
             scopes(&["arpeggio:read", "fugue:read"])
         );
+        // TON-0007 (D-351): tonic:write is Private, so only the Owner gets it.
         assert_eq!(
             grant_scopes(&asked, &subject(OWNER), Some(&owner())),
-            scopes(&["arpeggio:read", "arpeggio:write", "fugue:read"])
+            scopes(&[
+                "arpeggio:read",
+                "arpeggio:write",
+                "fugue:read",
+                "tonic:write"
+            ])
         );
     }
 
@@ -210,8 +219,8 @@ mod acceptance {
     // "Given the policy, then arpeggio:read, antiphon:send, echo:read,
     // fugue:read, fugue:respond and tonic:read are Public; antiphon:send and fugue:respond
     // are writes; echo:read is a read; arpeggio:read_private, arpeggio:write,
-    // antiphon:read_private, antiphon:write, fugue:read_private and
-    // fugue:write are Private"
+    // antiphon:read_private, antiphon:write, fugue:read_private,
+    // fugue:write and tonic:write are Private; tonic:write is a write"
     #[test]
     fn given_the_policy_then_each_motifs_scopes_have_their_reach_and_effect() {
         let want = [
@@ -227,6 +236,7 @@ mod acceptance {
             ("arpeggio:write", Reach::Private, Effect::Write),
             ("fugue:read_private", Reach::Private, Effect::Read),
             ("fugue:write", Reach::Private, Effect::Write),
+            ("tonic:write", Reach::Private, Effect::Write),
         ];
         for (s, reach, effect) in want {
             assert_eq!(scope_policy(&scope(s)), Some((reach, effect)), "{s}");
@@ -455,8 +465,8 @@ mod acceptance {
             )))
         );
         assert_eq!(
-            check_held_scopes(&scopes(&["tonic:write"]), &subject(OWNER), Some(&owner())),
-            Err(CounterpointError::ScopesNotGrantable(scope("tonic:write")))
+            check_held_scopes(&scopes(&["tonic:admin"]), &subject(OWNER), Some(&owner())),
+            Err(CounterpointError::ScopesNotGrantable(scope("tonic:admin")))
         );
         assert_eq!(
             check_held_scopes(&ScopeSet::public(), &Subject::chat(), Some(&owner())),

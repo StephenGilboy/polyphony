@@ -1,7 +1,8 @@
 // The page registry the a11y checks read (D-121): every page Fermata serves
 // as HTML, each at its own path so each is checked. A link's pages are all
 // answered at /oauth/link/<token>; the Grants page's list is answered at
-// /oauth/grants once a Grants session is live (D-325).
+// /oauth/grants once a Grants session is live (D-325); the Owner's code step
+// and all-Grants view (D-326) are that page too, checked at their own path.
 import { renderOwnerCode, renderOwnerEnded, renderOwnerWaiting } from "./owner_code.ts";
 import { renderGrants, renderGrantsCheckInbox, renderGrantsSignIn, renderOpenGrants } from "./grants.ts";
 import { renderCheckInbox, renderConsent, renderExpired, renderOtherBrowser, renderSignIn, renderStartAgain, renderUsed } from "./pages.ts";
@@ -17,6 +18,7 @@ export const pageRegistry = [
   { path: "/oauth/grants", kind: "page", title: "See your connections", render: renderGrantsSignIn },
   { path: "/oauth/grants/sent", kind: "page", title: "Check your inbox for your connections link", render: renderGrantsCheckInbox },
   { path: "/oauth/grants/list", kind: "page", title: "Your connections", render: renderGrants },
+  { path: "/oauth/grants/owner", kind: "page", title: "Your connections, site owner", render: renderGrants },
   { path: "/oauth/link/open-grants", kind: "page", title: "Open your connections", render: renderOpenGrants },
   { path: "/oauth/owner-grant", kind: "page", title: "Enter your code", render: renderOwnerCode },
   { path: "/oauth/owner-grant/waiting", kind: "page", title: "A request is already waiting", render: renderOwnerWaiting },

@@ -11,9 +11,10 @@ import { dirname, join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { boundNameProblems, componentsFor, deployWorkers, migrationTargets, placeholdersInRun } from "../../../deploy/lib/workers.mjs";
-import { planGenerated, readManifest } from "../../../deploy/lib/generated.mjs";
+import { deriveStagingTotpSecret, planGenerated, readManifest } from "../../../deploy/lib/generated.mjs";
 import { CONDITIONAL_VARS, checkJob, requiredNames } from "../../../deploy/lib/config.mjs";
 import { FERMATA_D1_CHECK, runFermataD1Check, syntheticGrantId } from "../../../deploy/checks/fermata-d1.mjs";
+import { readJsonc } from "../../../environments/lib/jsonc.mjs";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../..");
 const SHA = "a".repeat(40);
@@ -122,22 +123,23 @@ test("security (FU-450): given a bound D1 or KV id whose real name is another co
   assert.deepEqual(ok, []);
 });
 
-test("given Fermata's manifest rows, the deploy puts the environment's Subject pepper, the Owner's email and a random Sign-in link key, and refuses without the email", () => {
+test("given Fermata's manifest rows, the deploy puts the environment's Subject pepper, the Owner's email, a random Sign-in link key and the Owner's TOTP secret, and refuses without the email", () => {
   const manifest = readManifest(JSON.parse(readFileSync(join(REPO, "development/scripts/deploy/secrets.json"), "utf8")));
   assert.deepEqual(manifest.workers.fermata, [
     { name: "SUBJECT_PEPPER", kind: "subject-pepper" },
     { name: "OWNER_EMAIL", kind: "owner-email" },
     { name: "SIGN_IN_LINK_KEY", kind: "random32" },
+    { name: "OWNER_TOTP_SECRET", kind: "owner-totp" },
   ]);
   const pepper = Buffer.alloc(32, 7).toString("base64url");
   const only = readManifest({ workers: { fermata: manifest.workers.fermata } });
-  const r = planGenerated({ manifest: only, env: "staging", subjectPepper: pepper, ownerEmail: "owner@example.test" });
+  const r = planGenerated({ manifest: only, env: "staging", subjectPepper: pepper, ownerEmail: "owner@example.test", passphrase: "staging-passphrase-for-tests-only" });
   assert.deepEqual(r.problems, []);
   const { SIGN_IN_LINK_KEY: linkKey, ...rest } = r.put.fermata;
-  assert.deepEqual(rest, { SUBJECT_PEPPER: pepper, OWNER_EMAIL: "owner@example.test" });
+  assert.deepEqual(rest, { SUBJECT_PEPPER: pepper, OWNER_EMAIL: "owner@example.test", OWNER_TOTP_SECRET: deriveStagingTotpSecret("staging-passphrase-for-tests-only") });
   assert.equal(Buffer.from(linkKey, "base64url").length, 32, "the link key is 32 random bytes");
   assert.notEqual(linkKey, pepper);
-  const missing = planGenerated({ manifest: only, env: "staging", subjectPepper: pepper });
+  const missing = planGenerated({ manifest: only, env: "staging", subjectPepper: pepper, passphrase: "staging-passphrase-for-tests-only" });
   assert.match(missing.problems.join("\n"), /OWNER_EMAIL.*POLYPHONY_OWNER_EMAIL/);
   assert.doesNotMatch(missing.problems.join("\n"), new RegExp(pepper));
 });
@@ -190,12 +192,12 @@ test("given Fermata's migrations on SQLite, FU-440's storage check passes, and p
   const before = { audit: count("audit_log"), links: count("sign_in_links"), lastUsed: count("last_used") };
   assert.deepEqual(await runFermataD1Check(exec), []);
   assert.deepEqual({ audit: count("audit_log"), links: count("sign_in_links"), lastUsed: count("last_used") }, before);
-  assert.equal(FERMATA_D1_CHECK.triggers.length, 20);
+  assert.equal(FERMATA_D1_CHECK.triggers.length, 22);
   assert.equal(FERMATA_D1_CHECK.indexes.length, 3);
 });
 
 test("security: given a dropped trigger or index, FU-440's storage check fails naming it", async () => {
-  for (const drop of ["DROP TRIGGER audit_log_no_update", "DROP TRIGGER sign_in_links_issued_once", "DROP INDEX audit_log_one_end", "DROP TRIGGER last_used_from_granted", "DROP INDEX audit_log_one_end_v2", "DROP TRIGGER grants_link_requests_one_purpose", "DROP TRIGGER grants_link_requests_follow_link", "DROP TRIGGER sign_in_link_requests_follow_link", "DROP TRIGGER pending_owner_grants_fixed", "DROP TRIGGER owner_totp_state_forward", "DROP TRIGGER owner_code_failures_fixed", "DROP INDEX pending_owner_grants_one_live"]) {
+  for (const drop of ["DROP TRIGGER audit_log_no_update", "DROP TRIGGER sign_in_links_issued_once", "DROP INDEX audit_log_one_end", "DROP TRIGGER last_used_from_granted", "DROP INDEX audit_log_one_end_v2", "DROP TRIGGER grants_link_requests_one_purpose", "DROP TRIGGER grants_link_requests_follow_link", "DROP TRIGGER sign_in_link_requests_follow_link", "DROP TRIGGER pending_owner_grants_fixed", "DROP TRIGGER owner_totp_state_forward", "DROP TRIGGER owner_code_failures_fixed", "DROP INDEX pending_owner_grants_one_live", "DROP TRIGGER owner_totp_state_no_delete", "DROP TRIGGER owner_totp_state_no_reset"]) {
     const { db, exec } = sqliteExec();
     db.exec(drop);
     const problems = await runFermataD1Check(exec);
@@ -268,4 +270,14 @@ test("given deploy.yml, the staging job passes POLYPHONY_FERMATA_SIGN_IN_LIMITS 
   const job = (name, next) => yml.slice(yml.indexOf(`\n  ${name}:\n`), next ? yml.indexOf(`\n  ${next}:\n`) : undefined);
   assert.match(job("staging", "staging-live"), /\n {10}POLYPHONY_FERMATA_SIGN_IN_LIMITS: \$\{\{ vars\.POLYPHONY_FERMATA_SIGN_IN_LIMITS \}\}\n/);
   for (const [name, next] of [["staging-live", "production-plan"], ["production-plan", "production"], ["production", null]]) assert.doesNotMatch(job(name, next), /SIGN_IN_LIMITS/, name);
+});
+
+test("given Fermata's config, staging and production run its scheduled() hourly, which sends Owner alert digests and ends stale Pending owner grants (FER-0007 PR 4b, D-331)", () => {
+  const read = readJsonc(readFileSync(join(REPO, "edge/workers/fermata/wrangler.jsonc"), "utf8"));
+  assert.ok(read.ok);
+  for (const env of ["staging", "production"]) {
+    const crons = read.value.env?.[env]?.triggers?.crons;
+    assert.ok(Array.isArray(crons) && crons.length === 1, `${env}: one cron`);
+    assert.match(crons[0], /^\d{1,2} \* \* \* \*$/, `${env}: hourly`);
+  }
 });

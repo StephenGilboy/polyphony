@@ -1,0 +1,12 @@
+---
+group: "2026-12-07 Fugue"
+---
+
+### D-117 Hybrid: read on the web, answer through an agent [DECIDED 2026-12-07 by Stephen; mechanics PROPOSED; amends D-14 and D-80's paths; applies D-62]
+- Overture serves Posts and Notes as pages: `/posts` (list), `/posts/<slug>`, `/notes`, `/feed.xml` (Atom) and `/feed.json` (JSON Feed), each page with a Markdown twin (D-80). It reads them through a read-only `PublicChat` method that calls only `fugue.latest` and `fugue.read` and runs no model (FU-172); pages are cached at the edge for a short time set in config, so an unpublish shows within that bound.
+- **Who renders what.** Fugue sends data (the checked Block tree), never markup; Overture renders it with its own pure functions in the site's look. So publishing, unpublishing and featuring never touch Overture; only a change to how a Block looks, or a new Block kind, changes Overture's code, and that deploys through the same pipeline. A compromised Fugue can't put markup on the main origin.
+- **There is no comment box.** A post page offers "Answer with your agent" (the MCP URL and a sentence to say) and "No agent? Answer in the chat", which opens Overture's chat with the Post as context; the chat model can read the Post and help draft, and the visitor sends with the send card (D-113). Reactions and Poll votes on the page are buttons that go through the same click-only path and Turnstile check.
+- Inside agents, `fugue.read` has a post view and the Owner's list has a responses view, as MCP Apps (D-62, D-63): Polls and Prompts are interactive there, and the full text is always in the text content too.
+- Paths (amends D-14 and D-80): Overture gains `/posts*`, `/notes*`, `/feed.xml`, `/feed.json` and `/robots.txt` (D-119). INFRA-0001's route table gains these rows. `/robots.txt` is host-wide, so this is the first path Polyphony serves that speaks for parts of the host it doesn't own; it states only Content Signals and crawler rules, and anything else on the host that needs a line in it gets one through config, not this repo.
+*Why:* a page is the thing people share where they already are and the thing search engines find; reading costs no model call; answering where a person confirms every word leaves bots nothing to fill. It matches the home page's order: connect an agent first, chat as the fallback.
+*Alternatives (on the design board):* chat only (no shareable links or search); web first with a comment form (the traditional blog Stephen doesn't want, and the largest spam target).

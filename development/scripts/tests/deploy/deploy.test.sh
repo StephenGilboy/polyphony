@@ -64,6 +64,7 @@ job_env() {
     [[ "$job" == staging ]] && export POLYPHONY_FERMATA_LIFETIMES="$FERMATA_LIFETIMES"
     [[ "$job" == staging ]] && export POLYPHONY_FERMATA_SIGN_IN_LIMITS="$FERMATA_SIGN_IN_LIMITS"
     [[ "$job" == staging ]] && export POLYPHONY_CADENCE_GRANT_LIMIT="$CADENCE_GRANT_LIMIT"
+    [[ "$job" == staging ]] && export POLYPHONY_TONIC_FRAME="$TONIC_FRAME"
     [[ -n "${POLYPHONY_OWNER_EMAIL:-}" ]] && export POLYPHONY_OWNER_EMAIL="owner@example.net"
     [[ -n "${POLYPHONY_ACCESS_OWNER_IDENTITY:-}" ]] && export POLYPHONY_ACCESS_OWNER_IDENTITY="owner@example.net"
     if [[ -n "${POLYPHONY_SUBJECT_PEPPER:-}" ]]; then
@@ -232,25 +233,43 @@ STUB_NODE_LOG="$SCRATCH/node-argv.log"
 CF_SCRIPTS='/accounts/[^/]+/workers/scripts'
 # The staging Workers the repo deploys (Motifs first, CAD-0002; then
 # Fermata, which Cadence binds, FER-0003 PR 6).
-STAGING_WORKERS=(motif-echo fermata cadence mail-capture)
+STAGING_WORKERS=(motif-echo motif-tonic fermata cadence mail-capture)
 # workers_absent: none of them is on staging yet.
 workers_absent() {
     local c out=""
     for c in "${STAGING_WORKERS[@]}"; do
         out+="${out:+,}$(printf '{"url":"%s/polyphony-%s-staging/deployments$","status":404,"body":{"success":false}}' "$CF_SCRIPTS" "$c")"
     done
-    # Fermata's storage: its bound D1 and KV's real names (FU-450).
+    # Fermata's storage, its bound D1 and KV, and Tonic's KV: their real names (FU-450).
     printf '%s,%s' "$out" "$(fermata_storage)"
 }
-# workers_live <tag>: each is live on staging with that tag.
+# workers_live <tag> [sourced]: each is live on staging with that tag; with
+# "sourced", each version's message also carries the source fingerprint this
+# job's values give (FER-0007 PR 6a), as the deploy that tagged it wrote it.
 workers_live() {
-    local c out=""
+    local c out="" fps="{}"
+    [[ "${2:-}" == sourced ]] && fps="$(source_fps)"
+    [[ "${2:-}" == sourced-before-rotation ]] && fps="$(TF_STATE_PASSPHRASE="$TF_STATE_PASSPHRASE-before" source_fps)"
     for c in "${STAGING_WORKERS[@]}"; do
+        local fp msg
+        fp="$(FPS="$fps" C="$c" "$REAL_NODE" -e 'process.stdout.write(JSON.parse(process.env.FPS)[process.env.C] ?? "")')"
+        msg="deploy ${1:0:12}${fp:+ src:$fp}"
         out+="${out:+,}$(printf '{"url":"%s/polyphony-%s-staging/deployments$","body":{"success":true,"result":{"deployments":[{"versions":[{"version_id":"v-%s","percentage":100}]}]}}},
-      {"url":"%s/polyphony-%s-staging/versions/v-%s$","body":{"success":true,"result":{"metadata":{"annotations":{"workers/tag":"%s"}}}}}' "$CF_SCRIPTS" "$c" "$c" "$CF_SCRIPTS" "$c" "$c" "$1")"
+      {"url":"%s/polyphony-%s-staging/versions/v-%s$","body":{"success":true,"result":{"metadata":{"annotations":{"workers/tag":"%s","workers/message":"%s"}}}}}' "$CF_SCRIPTS" "$c" "$c" "$CF_SCRIPTS" "$c" "$c" "$1" "$msg")"
     done
-    # Fermata's storage: its bound D1 and KV's real names (FU-450).
+    # Fermata's storage, its bound D1 and KV, and Tonic's KV: their real names (FU-450).
     printf '%s,%s' "$out" "$(fermata_storage)"
+}
+# source_fps: each staging Worker's source fingerprint for this job's values, as JSON.
+source_fps() {
+    # shellcheck disable=SC2016 # the single-quoted text is JavaScript, read by node, not the shell
+    "$REAL_NODE" --input-type=module -e '
+const [lib, manifestFile, ...workers] = process.argv.slice(1);
+const { planGenerated, readManifest } = await import(`${lib}/generated.mjs`);
+const { readFileSync } = await import("node:fs");
+const r = planGenerated({ manifest: readManifest(JSON.parse(readFileSync(manifestFile, "utf8"))), env: "staging", deployed: workers, passphrase: process.env.TF_STATE_PASSPHRASE, subjectPepper: process.env.POLYPHONY_SUBJECT_PEPPER, ownerEmail: process.env.POLYPHONY_OWNER_EMAIL });
+if (r.problems.length) throw new Error(r.problems.join("; "));
+process.stdout.write(JSON.stringify(r.source));' -- "$DEPLOY/lib" "$DEPLOY/secrets.json" "${STAGING_WORKERS[@]}"
 }
 # hook_routes [workers.dev status]: what the staging job's reachability step
 # reads (OPS-0003): the workers.dev subdomain, each staging Worker's live
@@ -279,7 +298,8 @@ ACCESS_TEAM="https://fixture-$RUN_ID.cloudflareaccess.com"
 ACCESS_AUD="aud$RUN_ID$(printf '0%.0s' {1..40})"
 FERMATA_D1_ID="11111111-2222-4333-8444-555555555555"
 FERMATA_KV_ID="0123456789abcdef0123456789abcdef"
-STORAGE_OUTPUT='{"sensitive":false,"value":{"d1":{"fermata":"'"$FERMATA_D1_ID"'"},"kv":{"fermata":"'"$FERMATA_KV_ID"'","tonic":"fedcba9876543210fedcba9876543210"},"r2":{},"queues":{}}}'
+TONIC_KV_ID="fedcba9876543210fedcba9876543210"
+STORAGE_OUTPUT='{"sensitive":false,"value":{"d1":{"fermata":"'"$FERMATA_D1_ID"'"},"kv":{"fermata":"'"$FERMATA_KV_ID"'","tonic":"'"$TONIC_KV_ID"'"},"r2":{},"queues":{}}}'
 # CI's token's client id (D-280, INFRA-0007), from the access_tokens output.
 ACCESS_CI_ID="ci$RUN_ID$(printf '0%.0s' {1..20}).access"
 # Staging's capture address (INFRA-0007), from the mail_capture_address output.
@@ -293,9 +313,11 @@ FERMATA_LIFETIMES='{"sign_in_link":900,"access_token":3600,"grant_visitor":25920
 FERMATA_SIGN_IN_LIMITS='{"per_email":{"count":4,"window_seconds":1200},"per_network":{"limit":37,"period":60}}'
 # Cadence's per-Grant limit as the staging environment's variable holds it, made-up numbers (CAD-0004 PR 1; the real ones are deploy config, D-06).
 CADENCE_GRANT_LIMIT='{"limit":41,"period":60}'
-# fermata_storage: the stub API's answers for the real names of Fermata's bound D1 and KV (FU-450).
+# Tonic's frame as the staging environment's variable holds it, for an invented Owner (TON-0005 PR 3; the real one is deploy config, D-104).
+TONIC_FRAME='{"owner":"Fixture Owner","about":"Tonic answers questions about the published work of Fixture Owner.","source":"https://forge.example.net/fixture/polyphony"}'
+# fermata_storage: the stub API's answers for the real names of Fermata's bound D1 and KV, and Tonic's KV (FU-450).
 fermata_storage() {
-    printf '{"url":"/accounts/[^/]+/d1/database/%s$","body":{"success":true,"result":{"name":"polyphony-fermata-staging"}}},{"url":"/accounts/[^/]+/storage/kv/namespaces/%s$","body":{"success":true,"result":{"title":"polyphony-fermata-staging"}}}' "$FERMATA_D1_ID" "$FERMATA_KV_ID"
+    printf '{"url":"/accounts/[^/]+/d1/database/%s$","body":{"success":true,"result":{"name":"polyphony-fermata-staging"}}},{"url":"/accounts/[^/]+/storage/kv/namespaces/%s$","body":{"success":true,"result":{"title":"polyphony-fermata-staging"}}},{"url":"/accounts/[^/]+/storage/kv/namespaces/%s$","body":{"success":true,"result":{"title":"polyphony-tonic-staging"}}}' "$FERMATA_D1_ID" "$FERMATA_KV_ID" "$TONIC_KV_ID"
 }
 
 # repo_without_workers: a copy of this working tree without edge/workers/ and
@@ -764,12 +786,12 @@ given_echo_and_cadence_on_main_when_the_staging_job_runs_then_it_deploys_echo_th
     api "[$(hook_routes),$(workers_absent),$PAGE_RULES]"
     when "staging.sh runs"
     out="$(run "$DEPLOY/staging.sh")" || { show "$out"; fail "it failed"; }
-    then_ "it applies staging, reads staging's Access facts, then deploys Echo, then Fermata, before Cadence, then the mail capture store (INFRA-0007, FER-0003 PR 6), through the guard (pnpm from edge/, --env staging, tagged with this commit)"
+    then_ "it applies staging, reads staging's Access facts, then deploys Echo and Tonic (TON-0005), then Fermata, before Cadence, then the mail capture store (INFRA-0007, FER-0003 PR 6), through the guard (pnpm from edge/, --env staging, tagged with this commit)"
     grep -q '^apply root=staging' "$STUB_LOG" || fail "staging not applied"
     [[ "$(grep '^apply \|^output ' "$STUB_LOG" | cut -d' ' -f1 | tr '\n' ' ')" == "apply output " ]] || { show "$(cat "$STUB_LOG")"; fail "the Access facts weren't read after the apply"; }
     grep -q '^output root=staging api_token= ' "$STUB_LOG" || { show "$(cat "$STUB_LOG")"; fail "the Access facts were read with an API token"; }
     grep -Eq "^cwd=$ROOT/edge argv=exec wrangler deploy .*--env staging .*--tag $SHA_NEW" "$FAKE_PNPM_LOG" || { show "$(cat "$FAKE_PNPM_LOG")"; fail "not the guarded, tagged staging deploy"; }
-    [[ "$(grep 'argv=exec wrangler \(deploy\|secret\) ' "$FAKE_PNPM_LOG" | grep -o 'workers/[a-z-]*/wrangler.deploy' | uniq | tr '\n' ' ')" == "workers/motif-echo/wrangler.deploy workers/fermata/wrangler.deploy workers/cadence/wrangler.deploy workers/mail-capture/wrangler.deploy " ]] || { show "$(cat "$FAKE_PNPM_LOG")"; fail "not Echo first, then Fermata, then Cadence, then the mail capture store"; }
+    [[ "$(grep 'argv=exec wrangler \(deploy\|secret\) ' "$FAKE_PNPM_LOG" | grep -o 'workers/[a-z-]*/wrangler.deploy' | uniq | tr '\n' ' ')" == "workers/motif-echo/wrangler.deploy workers/motif-tonic/wrangler.deploy workers/fermata/wrangler.deploy workers/cadence/wrangler.deploy workers/mail-capture/wrangler.deploy " ]] || { show "$(cat "$FAKE_PNPM_LOG")"; fail "not Echo and Tonic first, then Fermata, then Cadence, then the mail capture store"; }
     then_ "before any deploy, Fermata (released to staging, D-318) gets its D1 migrations as a deployed Worker, with its own storage ids filled, and no storage check (D-256)"
     [[ "$(grep -o 'argv=exec wrangler [a-z0-9]* [a-z]*' "$FAKE_PNPM_LOG" | head -1)" == "argv=exec wrangler d1 migrations" ]] || { show "$(cat "$FAKE_PNPM_LOG")"; fail "Fermata's migrations didn't come first"; }
     grep -q "argv=exec wrangler d1 migrations apply DB --env staging --remote --config $ROOT/edge/workers/fermata/" "$FAKE_PNPM_LOG" || { show "$(cat "$FAKE_PNPM_LOG")"; fail "Fermata's migrations weren't applied"; }
@@ -780,22 +802,38 @@ given_echo_and_cadence_on_main_when_the_staging_job_runs_then_it_deploys_echo_th
       fail "Fermata's ids weren't filled from staging's storage output"
     fi
     grep -q "motif-echo: deployed ${SHA_NEW:0:12}; generated CADENCE_VERIFYING_KEYS" <<<"$out" || { show "$out"; fail "Echo's line missing"; }
+    grep -q "motif-tonic: deployed ${SHA_NEW:0:12}; generated TONIC_SIGNING_KEY, PUBLISH_VERIFYING_KEYS, CADENCE_VERIFYING_KEYS" <<<"$out" || { show "$out"; fail "Tonic's line missing"; }
+    grep -q "\"id\": \"$TONIC_KV_ID\"" "$FAKE_PNPM_CONFIGS" || fail "Tonic's KV id wasn't filled from staging's storage output"
     grep -q "cadence: deployed ${SHA_NEW:0:12}; generated CADENCE_SIGNING_KEY, CADENCE_VERIFYING_KEYS" <<<"$out" || { show "$out"; fail "Cadence's line missing"; }
-    then_ "Cadence holds the claims pair's private key, and Cadence and Echo get its key set under the same kid (FU-331)"
+    then_ "Cadence holds the claims pair's private key, and Cadence, Echo and Tonic get its key set under the same kid (FU-331, TON-0005)"
     node -e '
       const lines = require("fs").readFileSync(process.argv[1], "utf8").split("\n").filter((l) => l.startsWith("{"));
       const files = lines.map((l) => JSON.parse(l));
-      const echo = files.find((f) => f.CADENCE_VERIFYING_KEYS && !f.CADENCE_SIGNING_KEY), cadence = files.find((f) => f.CADENCE_SIGNING_KEY);
+      const motifs = files.filter((f) => f.CADENCE_VERIFYING_KEYS && !f.CADENCE_SIGNING_KEY), cadence = files.find((f) => f.CADENCE_SIGNING_KEY);
       const fail = (m) => { console.log("    " + m); process.exit(1); };
       // Fermata (FER-0003 PR 6) has a bulk file of its own, holding neither key.
-      const others = files.filter((f) => f !== echo && f !== cadence);
-      if (files.length !== 3 || !echo || !cadence || others.some((f) => "CADENCE_VERIFYING_KEYS" in f || "CADENCE_SIGNING_KEY" in f)) fail("expected one bulk file each");
+      const others = files.filter((f) => !motifs.includes(f) && f !== cadence);
+      if (files.length !== 4 || motifs.length !== 2 || !cadence || others.some((f) => "CADENCE_VERIFYING_KEYS" in f || "CADENCE_SIGNING_KEY" in f)) fail("expected one bulk file each");
       const priv = JSON.parse(cadence.CADENCE_SIGNING_KEY);
       const set = JSON.parse(cadence.CADENCE_VERIFYING_KEYS);
       if (JSON.stringify(Object.keys(priv).sort()) !== JSON.stringify(["crv", "d", "kid", "kty", "x"])) fail("private key shape");
-      if (echo.CADENCE_VERIFYING_KEYS !== cadence.CADENCE_VERIFYING_KEYS) fail("Echo and Cadence got different key sets");
+      if (motifs.some((m) => m.CADENCE_VERIFYING_KEYS !== cadence.CADENCE_VERIFYING_KEYS)) fail("Echo, Tonic and Cadence got different key sets");
       if (set.keys.length !== 1 || set.keys[0].kid !== priv.kid || set.keys[0].x !== priv.x || "d" in set.keys[0]) fail("the key set is not the pair'"'"'s public half under its kid");
-    ' "$FAKE_PNPM_BULK" || fail "the claims pair is not as Cadence and Echo read it"
+    ' "$FAKE_PNPM_BULK" || fail "the claims pair is not as Cadence, Echo and Tonic read it"
+    then_ "Tonic alone holds its own profile pair: the private key and its public half under one tonic-profile kid, not the claims pair (TON-0007 PR 1, D-351)"
+    node -e '
+      const lines = require("fs").readFileSync(process.argv[1], "utf8").split("\n").filter((l) => l.startsWith("{"));
+      const files = lines.map((l) => JSON.parse(l));
+      const fail = (m) => { console.log("    " + m); process.exit(1); };
+      const holders = files.filter((f) => "TONIC_SIGNING_KEY" in f || "PUBLISH_VERIFYING_KEYS" in f);
+      if (holders.length !== 1) fail("expected one bulk file with the Tonic profile pair");
+      const tonic = holders[0];
+      const priv = JSON.parse(tonic.TONIC_SIGNING_KEY), set = JSON.parse(tonic.PUBLISH_VERIFYING_KEYS);
+      const claims = JSON.parse(tonic.CADENCE_VERIFYING_KEYS ?? "{\"keys\":[]}");
+      if (!/^tonic-profile-[0-9a-f]{8}$/.test(priv.kid ?? "")) fail("the profile kid is not tonic-profile-<8 hex>");
+      if (set.keys.length !== 1 || set.keys[0].kid !== priv.kid || set.keys[0].x !== priv.x || "d" in set.keys[0]) fail("the publish key set is not the public half of the profile pair");
+      if (claims.keys.some((k) => k.kid === priv.kid || k.x === priv.x)) fail("the profile pair is the claims pair");
+    ' "$FAKE_PNPM_BULK" || fail "the Tonic profile pair is not as Tonic reads it"
     then_ "the guard filled each issuer with staging's MCP URL, and Cadence's Access facts with staging's state's"
     node -e '
       const text = require("fs").readFileSync(process.argv[1], "utf8");
@@ -830,22 +868,45 @@ given_echo_and_cadence_on_main_when_the_staging_job_runs_then_it_deploys_echo_th
 
 given_nothing_changed_when_the_staging_job_runs_then_it_changes_nothing_and_says_so() {
     local out
-    given "a staging plan with no changes, and Echo, Fermata and Cadence live on staging with this commit's tag and their secrets"
+    given "a staging plan with no changes, and Echo, Tonic, Fermata and Cadence live on staging with this commit's tag and their secrets"
     job_env staging
     use_fake_pnpm
-    export FAKE_PNPM_SECRETS='[{"name":"CADENCE_SIGNING_KEY"},{"name":"CADENCE_VERIFYING_KEYS"},{"name":"SUBJECT_PEPPER"},{"name":"OWNER_EMAIL"},{"name":"SIGN_IN_LINK_KEY"}]'
-    api "[$(hook_routes),$(workers_live "$SHA_NEW"),$PAGE_RULES]"
+    export FAKE_PNPM_SECRETS='[{"name":"CADENCE_SIGNING_KEY"},{"name":"CADENCE_VERIFYING_KEYS"},{"name":"SUBJECT_PEPPER"},{"name":"OWNER_EMAIL"},{"name":"SIGN_IN_LINK_KEY"},{"name":"OWNER_TOTP_SECRET"},{"name":"TONIC_SIGNING_KEY"},{"name":"PUBLISH_VERIFYING_KEYS"}]'
+    api "[$(hook_routes),$(workers_live "$SHA_NEW" sourced),$PAGE_RULES]"
     printf '0\n' >"$STUB_DIR/staging.plan.rc"
     plan_json "$STUB_DIR/staging.plan.json" staging "[]"
     when "staging.sh runs"
     out="$(run "$DEPLOY/staging.sh")" || { show "$out"; fail "it failed"; }
-    then_ "it skips Echo, Fermata and Cadence, deploys nothing and says nothing changed"
+    then_ "it skips Echo, Tonic, Fermata and Cadence, deploys nothing and says nothing changed"
     grep -q 'staging: nothing changed' <<<"$out" || { show "$out"; fail "doesn't say so"; }
     grep -q "motif-echo: live version already tagged ${SHA_NEW:0:12}; skipped" <<<"$out" || { show "$out"; fail "Echo not skipped"; }
+    grep -q "motif-tonic: live version already tagged ${SHA_NEW:0:12}; skipped" <<<"$out" || { show "$out"; fail "Tonic not skipped"; }
     grep -q "cadence: live version already tagged ${SHA_NEW:0:12}; skipped" <<<"$out" || { show "$out"; fail "Cadence not skipped"; }
     grep -q "fermata: live version already tagged ${SHA_NEW:0:12}; skipped" <<<"$out" || { show "$out"; fail "Fermata not skipped"; }
     if grep -q '^apply ' "$STUB_LOG"; then fail "something was applied"; fi
     if grep -q ' deploy ' "$FAKE_PNPM_LOG"; then show "$(cat "$FAKE_PNPM_LOG")"; fail "a Worker was deployed"; fi
+}
+
+given_a_rotated_staging_passphrase_when_the_staging_job_runs_then_it_puts_the_sourced_secrets_again() {
+    local out
+    given "Echo, Fermata and Cadence live with this commit's tag, their secrets, and fingerprints from the passphrase before a rotation (FU-605, FER-0007 PR 6a)"
+    job_env staging
+    use_fake_pnpm
+    export FAKE_PNPM_SECRETS='[{"name":"CADENCE_SIGNING_KEY"},{"name":"CADENCE_VERIFYING_KEYS"},{"name":"SUBJECT_PEPPER"},{"name":"OWNER_EMAIL"},{"name":"SIGN_IN_LINK_KEY"},{"name":"OWNER_TOTP_SECRET"},{"name":"TONIC_SIGNING_KEY"},{"name":"PUBLISH_VERIFYING_KEYS"}]'
+    export FAKE_PNPM_BULK="$SCRATCH/pnpm-bulk-rotated.log"
+    : >"$FAKE_PNPM_BULK"
+    api "[$(hook_routes),$(workers_live "$SHA_NEW" sourced-before-rotation),$PAGE_RULES]"
+    printf '0\n' >"$STUB_DIR/staging.plan.rc"
+    plan_json "$STUB_DIR/staging.plan.json" staging "[]"
+    when "staging.sh runs"
+    out="$(run "$DEPLOY/staging.sh")" || { show "$out"; fail "it failed"; }
+    then_ "Fermata gets its Owner TOTP secret again, and the claims pair goes to its holder and verifiers again, with no other secret"
+    grep -q "fermata: deployed ${SHA_NEW:0:12}; generated .*OWNER_TOTP_SECRET" <<<"$out" || { show "$out"; fail "Fermata's sourced secret wasn't put again"; }
+    grep -q "cadence: deployed ${SHA_NEW:0:12}; generated CADENCE_SIGNING_KEY" <<<"$out" || { show "$out"; fail "Cadence's half of the pair wasn't put again"; }
+    if grep -q '"SIGN_IN_LINK_KEY"\|"SUBJECT_PEPPER"\|"OWNER_EMAIL"' "$FAKE_PNPM_BULK"; then fail "a secret the deploy makes itself was put again"; fi
+    then_ "no line of its output holds a fingerprint"
+    if grep -q 'src:' < <(grep -v '^::add-mask::' <<<"$out"); then show "$out"; fail "a fingerprint was printed"; fi
+    unset FAKE_PNPM_BULK
 }
 
 given_the_plan_stephen_saw_when_production_runs_then_it_applies_shared_then_production_even_with_refresh_only_drift() {
@@ -991,6 +1052,7 @@ scenarios=(
     given_a_merge_to_main_when_the_staging_job_runs_then_it_applies_staging_and_says_there_are_no_workers
     given_echo_and_cadence_on_main_when_the_staging_job_runs_then_it_deploys_echo_then_cadence_through_the_guard_tagged_with_the_commit
     given_nothing_changed_when_the_staging_job_runs_then_it_changes_nothing_and_says_so
+    given_a_rotated_staging_passphrase_when_the_staging_job_runs_then_it_puts_the_sourced_secrets_again
     given_the_plan_stephen_saw_when_production_runs_then_it_applies_shared_then_production_even_with_refresh_only_drift
     given_the_live_check_hook_on_staging_when_access_admits_only_the_ci_token_then_it_passes_and_otherwise_fails
     given_the_staging_live_job_when_it_checks_then_it_runs_the_hook_with_its_selection

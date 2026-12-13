@@ -36,8 +36,12 @@ paths:
   - edge/workers/fermata/test/**
   - development/scripts/deploy/checks/fermata-d1.mjs
   - development/scripts/tests/deploy/**
+  - development/scripts/environments/lib/rules.mjs
+  - development/scripts/environments/README.md
+  - development/scripts/tests/environments/unit/triggers.test.mjs
   - development/scripts/tests/live/fermata*.mjs
   - development/scripts/deploy/secrets.json
+  - .github/workflows/deploy.yml
   - development/scripts/deploy/lib/**
   - development/scripts/bootstrap/lib/**
   - development/scripts/tests/bootstrap/**

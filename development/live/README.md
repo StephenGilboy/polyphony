@@ -14,6 +14,8 @@ Every run names what it runs with `--select`; nothing is inferred from the envir
 
 `staging-live`'s selector takes every staging scenario except those that need the workers.dev subdomain, so a new component folder's `index.mjs` joins the merge and nightly runs with no script change.
 
+Checks that need a Polyphony token (Cadence's end-to-end check, Tonic's Tool list, `tonic.profile` and unknown-Tool checks) run only on a run that may send a Sign-in mail (the nightly), and share that run's one sign-in (`signInOnce` in `fermata/scenarios.mjs`), so a run sends at most one mail. A deploy's run reports them as `none deployed`.
+
 ## Adding a component's scenarios
 
 A boundary story adds its live replay as a folder `development/live/<component>/`:

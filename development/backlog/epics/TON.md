@@ -24,8 +24,9 @@ The stories share the `motif-tonic` package, so they run one at a time after TON
 | TON-0004 | `tonic.search`: find items by words | mid (top plan review) | TON-0002 |
 | TON-0005 | Tonic behind Cadence on staging, deployed by the pipeline, with live checks | top | TON-0003, CAD-0003, CTR-0005, OPS-0003 |
 | TON-0006 | Public GitHub projects feed (after launch) | top | TON-0005 |
+| TON-0007 | The Owner edits the Profile through Tonic (replaces the content source, Dec 13) | top | TON-0005 |
 
-**Launch:** CAD-0005 (first production deploy of `/mcp`) follows TON-0005 and FER-0006. Before it, Stephen (HUMAN): creates the private content source, completes the bootstrap handover (D-48), and writes, checks against the D-51 list, and approves the first real Profile document.
+**Launch:** CAD-0005 (first production deploy of `/mcp`) follows TON-0005 and FER-0006. Before it, Stephen writes the first real Profile document through Tonic's Owner Tools (TON-0007), checks it against the D-51 list, and publishes it.
 
 ## Tools (best guess; TON-0001's plan settles them)
 

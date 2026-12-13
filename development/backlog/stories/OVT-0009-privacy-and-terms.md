@@ -14,6 +14,11 @@ paths:
   - edge/workers/overture/src/domain/pages.ts
   - edge/workers/overture/src/domain/home.ts
   - edge/workers/overture/src/domain/render-html.ts
+  - edge/workers/overture/src/domain/render-markdown.ts
+  - edge/workers/overture/src/shell/handler.ts
+  - edge/workers/overture/src/shell/retention.ts
+  - edge/workers/overture/public/connect/assets/overture.css
+  - edge/packages/site-shell/asset-manifest.json
   - edge/workers/overture/test/**
   - edge/workers/overture/wrangler.jsonc
   - crates/counterpoint/src/retention.rs

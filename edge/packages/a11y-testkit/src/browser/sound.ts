@@ -18,8 +18,8 @@ import { repoRoot } from "./paths.ts";
 
 
 export const STORY_HELP = "development/backlog/stories/ACC-0002-live-regions-forms-snapshots.md";
-const D122 = "requirements/decisions.md#d-122";
-const D123 = "requirements/decisions.md#d-123";
+const D122 = "requirements/decisions/D-0122-the-chat-speaks-well-to-a-screen-reader.md";
+const D123 = "requirements/decisions/D-0123-forms-use-native-html-and-every-form-we.md";
 const AUTH = "https://www.w3.org/WAI/WCAG22/Understanding/accessible-authentication-minimum.html";
 const IDENTIFY = "https://www.w3.org/WAI/WCAG22/Understanding/identify-input-purpose.html";
 const ERRORS = "https://www.w3.org/WAI/WCAG22/Understanding/error-identification.html";

@@ -13,14 +13,19 @@
 // send_email binding SIGN_IN_MAIL in waitUntil, after the answer, so the
 // answer, its status and its timing are the same whether the mail was
 // allowed, limited, sent or failed. A failed send logs only its E_* code.
+//
+// The Owner's link cap (FER-0007 PR 4c, D-331): for the Owner's address the
+// insert also holds a link back while the same browser has an unused,
+// unexpired one; the answer is the same as a sent link.
 import { browserCookie, browserTokenOf, authQueryFits, sameOrigin } from "../../../domain/sign_in/links.ts";
+import { ownerLinkCap } from "../../../domain/owner_grant/code.ts";
 import { pageHeaders } from "../../../domain/pages/headers.ts";
 import { type Shell, type SignInForm, type SignInPage, renderCheckInbox, renderSignIn } from "../../../domain/pages/pages.ts";
 import { readSignInConfig } from "../../../domain/sign_in/config.ts";
 import { type SignInMail, hasControl, mayMail, readMailConfig, signInMail } from "../../../domain/sign_in/mail.ts";
 import { ipGroup } from "../../../domain/sign_in/limits.ts";
 import { TURNSTILE_GRANTS_ACTION, turnstileTokenOf } from "../../../domain/sign_in/turnstile.ts";
-import { type D1Database, type LinkLimit, type SignInLinkRecord, type Stored, insertSignInLinkUnderLimit } from "../../storage/index.ts";
+import { type D1Database, type LinkLimit, type LinkStored, type SignInLinkRecord, type Stored, insertSignInLinkUnderLimit } from "../../storage/index.ts";
 import { nowSeconds } from "../clock.ts";
 import { type Pages, formOf, keyedHash, pagesFor } from "../link.ts";
 import { type FermataLog, logFermata, logFermataCode, logFermataSettings } from "../log.ts";
@@ -76,7 +81,7 @@ export type LinkRequestSpec = {
   readonly renderForm: (m: SignInPage) => string;
   readonly renderSent: (m: Shell & { readonly linkLifetime: number }) => string;
   /** Stores the link and its request under the per-address limit (one budget for both kinds, D-268). */
-  readonly insert: (db: D1Database, link: SignInLinkRecord, browserHash: string, limit: LinkLimit) => Promise<Stored<boolean>>;
+  readonly insert: (db: D1Database, link: SignInLinkRecord, browserHash: string, limit: LinkLimit) => Promise<Stored<LinkStored>>;
 };
 
 /** The authorize form's spec: the link resumes this authorization. */
@@ -186,9 +191,12 @@ export async function requestLink(request: Request, context: SignInContext, deps
     logFermata(f.log, "sign_in_not_allowlisted");
     return done;
   }
-  const made = await mint(p, db, deps, spec, { email, browser, window: config.limits.perEmail });
+  // The Owner's link cap, per asking browser (D-331): only for the Owner's address, within a link's lifetime.
+  const ownerCap = ownerLinkCap(subject.value.subjectId, f.ownerSubjectId, f.lifetimes.sign_in_link);
+  const made = await mint(p, db, deps, spec, { email, browser, window: config.limits.perEmail, ownerCap });
   if (made === "failed") logFermata(f.log, "sign_in_store_failed");
   else if (made === "limited") logFermata(f.log, "sign_in_email_limited");
+  else if (made === "capped") logFermata(f.log, "sign_in_owner_capped");
   else {
     const message = signInMail({
       to: email,
@@ -210,14 +218,15 @@ async function mint(
   db: SignInContext["db"],
   deps: EmailSignInDeps,
   spec: LinkRequestSpec,
-  m: { readonly email: string; readonly browser: string; readonly window: { readonly count: number; readonly windowSeconds: number } },
-): Promise<{ readonly token: string } | "limited" | "failed"> {
+  m: { readonly email: string; readonly browser: string; readonly window: { readonly count: number; readonly windowSeconds: number }; readonly ownerCap: LinkLimit["ownerCap"] },
+): Promise<{ readonly token: string } | "limited" | "capped" | "failed"> {
   const now = deps.now();
   const token = deps.random();
   const stored = await spec.insert(db, { tokenHash: await keyedHash(p.key, token), email: m.email, createdAt: now }, await keyedHash(p.key, m.browser), {
     count: m.window.count,
     since: Math.max(0, now - m.window.windowSeconds),
+    ...(m.ownerCap === undefined ? {} : { ownerCap: m.ownerCap }),
   });
   if (!stored.ok) return "failed";
-  return stored.value ? { token } : "limited";
+  return stored.value === true ? { token } : stored.value === "capped" ? "capped" : "limited";
 }

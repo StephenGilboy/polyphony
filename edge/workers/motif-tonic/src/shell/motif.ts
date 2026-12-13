@@ -6,7 +6,7 @@
 // (D-24, D-30).
 //
 // Order, for each call (`now` read once):
-//   1. the call's shape: three strings, arguments within 4 KiB, else
+//   1. the call's shape: three strings, arguments within the bound, else
 //      invalid_arguments (needs no claims, reveals only the bound);
 //   2. the environment (local, staging and production) and the
 //      configuration (issuer, claims keys, frame and publish keys), else
@@ -16,7 +16,9 @@
 //      (only ever after valid claims) or refused;
 //   5. the Tool's arguments, else invalid_arguments;
 //   6. the current signed Profile version, else Unavailable; then the answer.
-// Nothing before step 6 reads KV.
+//      The Owner's Tools (tonic:write, TON-0007) go to shell/owner.ts instead.
+// Nothing before step 6 reads or writes KV. A call's arguments are bound to
+// 4 KiB, or 260 KiB for tonic.draft_profile (a whole Profile document).
 import {
   CONTRACT_VERSION,
   type ParsedManifest,
@@ -29,7 +31,7 @@ import {
   verifyClaims,
 } from "@polyphony/counterpoint";
 import { logger } from "@polyphony/logging";
-import { MOTIF, type ProfileVersion, type TonicFrame, answer as tonicAnswer, parseArgs, tonicManifest } from "@polyphony/tonic";
+import { MOTIF, type ProfileVersion, type TonicFrame, isOwnerTool, parseArgs, parseOwnerArgs, answer as tonicAnswer, tonicManifest } from "@polyphony/tonic";
 import {
   type CallAnswer,
   INVALID,
@@ -39,12 +41,14 @@ import {
   callShapeOk,
   claimsRefusal,
   isListedTool,
+  maxArgsBytes,
   refusedFor,
   toolAnswer,
   unavailableFor,
 } from "../domain/call.ts";
 import { type Served, environmentOf, parseIssuer, parseKeyConfig, parseTonicFrame } from "../domain/config.ts";
-import { type ProfileKv, ProfileStore, type StoreHooks } from "./profile-store.ts";
+import { type OwnerKv, ownerAnswer } from "./owner.ts";
+import { ProfileStore, type StoreHooks } from "./profile-store.ts";
 
 const OUTCOMES: readonly Outcome[] = ["ok", "invalid_arguments", "not_found", "refused", "unavailable", "internal"];
 
@@ -53,9 +57,13 @@ export interface Env {
   readonly POLYPHONY_ENVIRONMENT?: string;
   readonly CADENCE_ISSUER?: string;
   readonly CADENCE_VERIFYING_KEYS?: string;
+  /** Tonic's own pair, tonic-profile (D-351): the public set, a generated secret. */
   readonly PUBLISH_VERIFYING_KEYS?: string;
+  /** The pair's private key, a generated secret: signs in the publishing Tools (TON-0007 PR 3); no draft may contain it. */
+  readonly TONIC_SIGNING_KEY?: string;
   readonly TONIC_FRAME?: string;
-  readonly PROFILE: ProfileKv;
+  /** Read by every Tool; written only by the Owner's Tools (shell/owner.ts). */
+  readonly PROFILE: OwnerKv;
 }
 
 type Ready = {
@@ -114,6 +122,16 @@ export function manifestJson(): string {
   return manifestText();
 }
 
+/** Tonic's own key material a draft must never contain: the signing key's private part, when it reads as a JWK. */
+function credentialsOf(env: Env): string[] {
+  try {
+    const d = (JSON.parse(env.TONIC_SIGNING_KEY ?? "null") as { d?: unknown } | null)?.d;
+    return typeof d === "string" ? [d] : [];
+  } catch {
+    return [];
+  }
+}
+
 type Who = { claims: VerifiedClaims | null; profile_version: ProfileVersion | null };
 
 async function answer(env: Env, hooks: StoreHooks, signed: unknown, tool: unknown, argsJson: unknown, now: number, who: Who): Promise<CallAnswer> {
@@ -129,7 +147,13 @@ async function answer(env: Env, hooks: StoreHooks, signed: unknown, tool: unknow
   who.claims = verified.value;
   const allowed = authorizeCall(config.manifest, t, verified.value);
   if (!allowed.ok) return authorizationRefusal(allowed.error);
-  const obj = argsObject(argsJson as string);
+  const obj = argsObject(argsJson as string, maxArgsBytes(t));
+  if (isOwnerTool(t)) {
+    // Only reached with tonic:write granted (step 4): the Owner's Tools.
+    const owner = obj === undefined ? undefined : parseOwnerArgs(t, obj);
+    if (owner === undefined || !owner.ok) return INVALID;
+    return ownerAnswer({ kv: env.PROFILE, store: config.store, credentials: credentialsOf(env), ...(hooks.deadlineMs === undefined ? {} : { deadlineMs: hooks.deadlineMs }) }, owner.value, who);
+  }
   const args = obj === undefined ? undefined : parseArgs(t, obj);
   if (args === undefined || !args.ok) return INVALID;
   const current = await config.store.current();
