@@ -113,8 +113,8 @@ describe("security: given values from a client or the Audit log, when the page r
 describe("given the page registry (D-121)", () => {
   it("then it names the Grants pages beside the sign-in pages, each once", () => {
     expect(pageRegistry.map((p) => p.path)).toEqual(HTML_ROUTES);
-    for (const path of ["/oauth/grants", "/oauth/grants/sent", "/oauth/grants/list", "/oauth/link/open-grants"]) expect(HTML_ROUTES).toContain(path);
-    expect(new Set(HTML_ROUTES).size).toBe(14);
+    for (const path of ["/oauth/grants", "/oauth/grants/sent", "/oauth/grants/list", "/oauth/grants/owner", "/oauth/link/open-grants"]) expect(HTML_ROUTES).toContain(path);
+    expect(new Set(HTML_ROUTES).size).toBe(15);
   });
 
   it("then dates read in words in UTC, and as ISO times, the same as the platform's calendar", () => {
@@ -122,5 +122,43 @@ describe("given the page registry (D-121)", () => {
     for (const t of [0, 951_782_400, 1_709_164_800, 1_800_000_000, 4_102_444_799, 1_234_567_890]) {
       expect(isoUtc(t)).toBe(new Date(t * 1000).toISOString().replace(".000Z", "Z"));
     }
+  });
+});
+
+describe("given the Owner's Grants page (FER-0005 PR 4a, D-326)", () => {
+  const owner = (o: NonNullable<Parameters<typeof renderGrants>[0]["owner"]>) => renderGrants({ ...shell, rows: [active], status: null, more: false, owner: o });
+
+  it("before the code step, then a named form posts one labelled code field to /oauth/grants/owner, with no digit-only keypad", () => {
+    const html = owner({ kind: "step" });
+    expect(html).toContain('<form method="post" action="/oauth/grants/owner" novalidate aria-label="Confirm with your authenticator">');
+    expect(html).toContain('<input id="owner-code" name="code" type="text" autocomplete="one-time-code" spellcheck="false" aria-describedby="owner-code-hint">');
+    expect(html).not.toContain("inputmode");
+    expect(html).not.toContain("error-summary");
+  });
+
+  it("after a wrong code, then an error summary takes focus and names the field, the title says Error, and what was typed stays (D-123)", () => {
+    const html = owner({ kind: "step", error: "refused", typed: "12 34" });
+    expect(html).toContain("<title>Error: Your connections - Example Site</title>");
+    expect(html).toContain("<h1>Your connections</h1>");
+    expect(html).toContain('<div class="error-summary" tabindex="-1" autofocus aria-labelledby="error-summary-title">');
+    expect(html).toContain('<li><a href="#owner-code">');
+    expect(html).toContain('value="12 34"');
+    expect(html).toContain('aria-describedby="owner-code-hint owner-code-error" aria-invalid="true"');
+  });
+
+  it("after the code step, then each other Subject's Grants are under its email, with no revoke form for them and no code field", () => {
+    const html = owner({ kind: "all", others: [{ email: "someone@example.test", rows: [active], more: false }], more: false });
+    expect(html).toContain('<h3 id="subject-1">someone@example.test</h3>');
+    expect(html).toContain('<h4 id="subject-1-grant-1">Fixture Client</h4>');
+    expect(html.match(/action="\/oauth\/grants\/revoke"/g)).toHaveLength(1);
+    expect(html).not.toContain("owner-code");
+  });
+
+  it("security: then emails and typed codes are escaped text", () => {
+    const evil = '<script>x()</script>"onmouseover="y';
+    expect(owner({ kind: "step", error: "refused", typed: evil })).not.toContain('"onmouseover="');
+    const all = owner({ kind: "all", others: [{ email: evil, rows: [], more: false }], more: true });
+    expect(all).not.toContain("<script>x()");
+    expect(all).toContain("Only the first 20 people are shown.");
   });
 });
