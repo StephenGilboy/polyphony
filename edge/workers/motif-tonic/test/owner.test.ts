@@ -219,7 +219,9 @@ describe("security: given a draft larger than the size cap", () => {
     const doc = largestDoc();
     expect(JSON.stringify({ document: doc }).length).toBeGreaterThan(4 * 1024);
     expect(body(await ownerCall(motif, "tonic.draft_profile", { document: doc }))).toMatchObject({ stored: true });
-  });
+    // Pins what is stored, not speed: building the document and parsing it
+    // again in the draft passed 5 s on a busy CI runner (main at 2aff0ad).
+  }, 30_000);
 
   it("a read Tool still refuses arguments over 4 KiB", async () => {
     await publish(ownerDoc());

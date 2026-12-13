@@ -277,5 +277,7 @@ describe("tonic.search through Tonic (TON-0004)", () => {
     const size = canonical(largestDoc()).length;
     expect(size).toBeLessThanOrEqual(MAX_DOCUMENT_BYTES);
     expect(size).toBeGreaterThan(MAX_DOCUMENT_BYTES * 0.9);
-  });
+    // Pins the size, not speed: the first build in a file parses up to 40
+    // times (5 s was too little on a busy CI runner, main at 2aff0ad).
+  }, 30_000);
 });
