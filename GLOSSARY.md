@@ -37,6 +37,7 @@ Each term belongs to a bounded context (D-31): Contract (Counterpoint), Gateway 
 | **Owner alert digest** | `owner_alerts` | One mail per 24-hour Owner alert window, listing the holds and locked codes that came after the alert sent at once. |
 | **TOTP code** | `TotpStep` | The 6-digit code from the Owner's authenticator app, one per 30-second step. |
 | **Backup code** | `BackupCode` | One of ten single-use offline codes that can stand in for a TOTP code (D-36). |
+| **Backup set** | `owner_backup_sets` | The ten backup codes Fermata made at once; only the Owner's live set works, and a new set replaces it whole (D-353). |
 | **Lockdown** | `LockdownState` | The state the panic button sets: every Grant revoked, Cadence refuses all calls, Fermata issues nothing, until the Owner clears it with a code (D-37). |
 | **Forget me** | | A Visitor's one-step erasure of their email and Subject records (D-39). |
 | **Sign-in link** | `SignInLink`, `sign_in_link_state`, `consumeSignInLink` | The one-time link Fermata emails after a Turnstile-checked request. Single use, short-lived: usable only from its creation until its configured life after, and only unused (D-240). Its record keeps the token's keyed hash and its creation time, never an expiry; single use is one guarded consume in D1, and a used link answers the same as an unknown one (D-245). |
