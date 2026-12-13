@@ -87,9 +87,9 @@ export interface PageView {
   readonly sections: readonly Section[];
 }
 
-/** The footer every page carries, so the privacy notice is one step from anywhere (OVT-0009). */
+/** The footer every page carries, so the privacy notice and the terms are one step from anywhere (OVT-0009). */
 export function siteFooter(): Section {
-  return { id: "about-site", level: 2, heading: "About this site", place: "footer", blocks: [{ kind: "list", items: [[{ kind: "page", label: "Privacy notice", path: "/privacy" }]] }] };
+  return { id: "about-site", level: 2, heading: "About this site", place: "footer", blocks: [{ kind: "list", items: [[{ kind: "page", label: "Privacy notice", path: "/privacy" }], [{ kind: "page", label: "Terms of use", path: "/terms" }]] }] };
 }
 
 export function homeView(model: HomePage): PageView {

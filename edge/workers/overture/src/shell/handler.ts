@@ -8,6 +8,7 @@ import { parseSiteConfig, type ConfigResult } from "../domain/config.ts";
 import { ALLOW, assetHeaders, errorHeaders, pageHeaders } from "../domain/headers.ts";
 import { homePage } from "../domain/home.ts";
 import { privacyPage, privacyView } from "../domain/legal/privacy.ts";
+import { termsPage, termsView } from "../domain/legal/terms.ts";
 import { preferredFormat } from "../domain/negotiate.ts";
 import { renderHtml, renderPage } from "../domain/render-html.ts";
 import { renderMarkdown, renderMarkdownPage } from "../domain/render-markdown.ts";
@@ -79,6 +80,12 @@ export async function handle(request: Request, env: Env): Promise<Response> {
     case "privacy-twin": {
       const format = r.kind === "privacy-twin" ? "markdown" : preferredFormat(request.headers.get("accept"));
       const view = privacyView(privacyPage(config.config, PAGE_ASSETS, RETENTION));
+      return answer(200, format === "markdown" ? renderMarkdownPage(view) : renderPage(view), pageHeaders(format, hsts), head);
+    }
+    case "terms":
+    case "terms-twin": {
+      const format = r.kind === "terms-twin" ? "markdown" : preferredFormat(request.headers.get("accept"));
+      const view = termsView(termsPage(config.config, PAGE_ASSETS));
       return answer(200, format === "markdown" ? renderMarkdownPage(view) : renderPage(view), pageHeaders(format, hsts), head);
     }
   }
