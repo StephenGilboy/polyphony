@@ -1,7 +1,7 @@
 // FER-0007 in the Workers runtime: Counterpoint's Owner code rules (D-34)
 // reached from TypeScript, every decision made in WASM. The HMAC is the
 // shell's (Fermata), so a "valid code" here is the step the shell matched.
-import { acceptCode, attemptAllowed, candidateSteps, codeWellFormed, failureWindowStart, pendingExpired } from "@polyphony/counterpoint";
+import { acceptCode, alertWindowSince, attemptAllowed, candidateSteps, codeWellFormed, failureWindowStart, pendingExpired } from "@polyphony/counterpoint";
 import { describe, expect, it } from "vitest";
 import { errorOf, value } from "./helpers";
 
@@ -40,6 +40,12 @@ describe("Owner code rules from TypeScript", () => {
   it("counts failed codes made in the last hour", () => {
     expect(value(failureWindowStart(NOW))).toBe(NOW - 60 * 60);
     expect(value(failureWindowStart(10))).toBe(0);
+  });
+
+  it("keeps an Owner alert window open for 24 hours from the alert that opened it", () => {
+    expect(value(alertWindowSince(NOW))).toBe(NOW - 24 * 60 * 60);
+    expect(value(alertWindowSince(10))).toBe(0);
+    expect(errorOf(alertWindowSince(-1))).toBeDefined();
   });
 
   it("expires a Pending owner grant at exactly ten minutes", () => {

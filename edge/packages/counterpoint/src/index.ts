@@ -921,6 +921,12 @@ export function codeWellFormed(code: string): Result<boolean> {
   return problem ? fail(problem) : rt.call(() => raw.code_well_formed(code));
 }
 
+/** The time (Unix seconds) after which an Owner alert window is still open at `now`: the last 24 hours (D-331). */
+export function alertWindowSince(now: number): Result<number> {
+  if (!isTime(now)) return fail(MALFORMED);
+  return rt.call(() => raw.alert_window_since(now));
+}
+
 /** Whether a Pending owner grant made at `createdAt` (Unix seconds) has expired at `now`. */
 export function pendingExpired(createdAt: number, now: number): Result<boolean> {
   if (!isTime(createdAt) || !isTime(now)) return fail(MALFORMED);
