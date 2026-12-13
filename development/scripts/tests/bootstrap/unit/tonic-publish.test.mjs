@@ -60,7 +60,7 @@ function cloudflare() {
 }
 
 function setup(over = {}) {
-  const gh = over.gh ?? repo("polyphony", { variables: { staging: {}, "production-plan": {}, production: {} } });
+  const gh = over.gh ?? repo("polyphony", { variables: { staging: {}, "production-plan": {}, production: {}, drift: {} } });
   const source = over.source ?? repo(CS);
   const cf = over.cf ?? cloudflare();
   const lines = [];
@@ -251,4 +251,30 @@ test("security: the real adapter writes the seed on stdin, never in argv, and cr
   assert.equal(body.prevent_self_review, true);
   assert.deepEqual(body.deployment_branch_policy, { protected_branches: false, custom_branch_policies: true });
   assert.ok(calls.some((c) => c.args.includes("POST") && c.args.includes(`repos/${CS}/environments/production/deployment-branch-policies`) && JSON.parse(c.input).name === "main"));
+});
+
+// TON-0005 PR 2b (FU-421): the weekly drift check plans staging and production
+// with each root's own public set, so the drift environment holds both copies.
+test("given a first run, the drift environment gets each root's public set under its root's prefix", async () => {
+  const w = setup();
+  await w.run();
+  assert.deepEqual(setOf(w.gh.variables.drift.STAGING_TF_VAR_tonic_publish_keys), setOf(w.source.variables.staging.TONIC_PUBLISH_VERIFYING_KEYS));
+  assert.deepEqual(setOf(w.gh.variables.drift.PRODUCTION_TF_VAR_tonic_publish_keys), setOf(w.source.variables.production.TONIC_PUBLISH_VERIFYING_KEYS));
+  assert.equal(w.gh.variables.drift.TF_VAR_tonic_publish_keys, undefined, "drift plans two roots, so it never holds an unprefixed copy");
+});
+
+test("given keys made before the drift copies existed, a re-run keeps the keys and writes only the drift copies", async () => {
+  const w = setup();
+  await w.run();
+  const kept = { staging: w.source.secrets.staging[SEED], production: w.source.secrets.production[SEED] };
+  delete w.gh.variables.drift.STAGING_TF_VAR_tonic_publish_keys;
+  delete w.gh.variables.drift.PRODUCTION_TF_VAR_tonic_publish_keys;
+  w.gh.calls.length = 0;
+  await w.run();
+  assert.deepEqual(w.gh.calls.filter((c) => c[0] === "setVariable").map((c) => [c[1], c[2]]), [
+    ["drift", "STAGING_TF_VAR_tonic_publish_keys"],
+    ["drift", "PRODUCTION_TF_VAR_tonic_publish_keys"],
+  ]);
+  assert.equal(w.source.secrets.staging[SEED], kept.staging);
+  assert.equal(w.source.secrets.production[SEED], kept.production);
 });
