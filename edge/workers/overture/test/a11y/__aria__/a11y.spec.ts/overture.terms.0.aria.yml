@@ -1,0 +1,49 @@
+- link "Skip to content":
+  - /url: "#main"
+- banner:
+  - paragraph: Example Site
+- main:
+  - heading "Terms of use" [level=1]
+  - paragraph: These terms cover using Example Site and its MCP server. Example Owner runs this site.
+  - paragraph: "Last changed: 2026-12-13. These terms may change; this date shows when they last did."
+  - paragraph:
+    - text: Back to
+    - link "the home page":
+      - /url: /
+    - text: .
+  - region "What this is":
+    - heading "What this is" [level=2]
+    - paragraph: "A personal MCP server: your agent can ask about Example Owner and use the tools that are public here."
+  - region "Acceptable use":
+    - heading "Acceptable use" [level=2]
+    - paragraph: Don't attack the service, flood it with requests, or test its security outside its published security policy.
+  - region "No warranty":
+    - heading "No warranty" [level=2]
+    - paragraph: Answers are provided as they are, without any promise that they are complete or correct.
+  - region "Content licence":
+    - heading "Content licence" [level=2]
+    - paragraph: Unless it says otherwise, the writing on this site and in its answers is licensed by Example Owner under Example licence. What you send stays yours, and the site's code has its own licence, stated with its source.
+  - region "Privacy":
+    - heading "Privacy" [level=2]
+    - paragraph:
+      - text: What is collected about you, and for how long, is in the
+      - link "Privacy notice":
+        - /url: /privacy
+      - text: .
+- contentinfo:
+  - navigation "About this site":
+    - heading "About this site" [level=2]
+    - list:
+      - listitem:
+        - link "Privacy notice":
+          - /url: /privacy
+      - listitem:
+        - link "Terms of use":
+          - /url: /terms
+  - group "Accent colour":
+    - paragraph: Accent colour
+    - button "Indigo" [pressed]
+    - button "Blue"
+    - button "Sky"
+    - button "Violet"
+    - button "Orange"

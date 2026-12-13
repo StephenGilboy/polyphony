@@ -32,6 +32,16 @@ Run the lane after each review you approve, and before you end a session that la
 
 `review-and-merge.sh` merges only story PRs. For a labelled revert, backlog-only PR or Dependabot update, the steward checks it by hand: `check` green on its head, nothing under `requirements/` or a deploy path (those are Stephen's), and for a revert that it undoes exactly one squash commit on `main` (its tree matches `git revert` of that commit). Then it squash-merges through the API pinned to the head sha, like backlog PRs today. FU-601 moves this into the lane.
 
+## Decision and follow-up numbers
+
+Numbers come from the `number ledger` issue (PLAT-0011): threads claim them with `development/scripts/numbers.sh claim D|FU --for <ID>`. The steward looks after the ledger.
+
+- **Cutover, once.** `development/scripts/numbers.sh make-ledger --floor D-<n> FU-<m>` makes the issue, locks its conversation and posts the first floor. Set the floor above every number on `main`, in an open PR, or held by a thread (ask the builder threads). It refuses if a ledger already exists or if it can't list the open issues. Done 2026-12-13: the ledger is issue #195, first floor `D-340 FU-700`. Right after it is made, GitHub's issue list can take a few seconds to show it, so a `claim` straight after can say there is no ledger: wait and run it again.
+- **The merge check.** `review-and-merge.sh` refuses a story PR whose new entry files hold a number above the latest floor that wasn't claimed for the ID in the PR title, or a number `main` already has. A title edited to another ID after the claims is refused naming both IDs: put the title back, or claim new numbers. Numbers at or below the floor were numbered before the cutover and are checked only against `main`. Run the same check by hand on a `fix(...)`, `plan(...)` or `backlog(...)` PR before a by-hand merge: `numbers.sh check-claims --for <ID in the title> --taken <file of ids on main> <new ids>`.
+- **Compacting.** Each claim adds a comment. Now and then, post a new floor above everything claimed: `numbers.sh floor D-<n> FU-<m>`. It refuses a floor below a number that is taken. Compact only when no open PR holds a claim above the old floor, since a floor hides the claims below it and the merge check then can't tell who they were for.
+- **Never edit or delete a ledger comment.** An edited comment counts for nothing, so editing a claim releases its number.
+- **In-flight PRs.** A PR that still adds rows to the old `decisions.md` or `followups.md` gets a conflict once. Its thread merges `main` in, runs `numbers.sh carry` to move its entries into files with the same numbers, and commits the merge. `carry` stops on an entry that `main` also changed, and that one is merged by hand.
+
 ## When main goes red
 
 Watch `main`'s `check` for the commits the lane printed; the next lane run also stops with exit 4 while `main` is red. `main`'s `check` runs on every push and never cancels a superseded run, so each merge has its own result. When one goes red:

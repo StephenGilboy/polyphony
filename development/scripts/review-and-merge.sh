@@ -154,8 +154,39 @@ git show "$head_sha:$story_rel" >"$facts/story.md" 2>/dev/null || true
 git show "$head_sha:$plan_rel" >"$facts/plan.md" 2>/dev/null || true
 git show "$head_sha:$notes_rel" >"$facts/notes.md" 2>/dev/null || true
 printf '%s\n' "$story_rel" >"$facts/story_path"
-git diff --no-renames -U0 "$merge_base" "$head_sha" -- requirements/decisions.md |
-    { grep -oE '^\+### D-[0-9]+' || true; } | sed 's/^+### //' >"$facts/decisions_added"
+# Entry files (PLAT-0011): requirements/decisions/D-<n>-*.md and
+# development/backlog/followups/FU-<n>-*.md. entry_ids TREE prints the ids
+# a tree holds, from the file names and from the old one-page files.
+entry_dirs=(requirements/decisions/ development/backlog/followups/)
+entry_ids() {
+    {
+        git ls-tree -r --name-only "$1" -- "${entry_dirs[@]}" | sed -nE 's#^.*/(D|FU)-0*([0-9]+)-[a-z0-9-]+\.md$#\1-\2#p'
+        { git show "$1:requirements/decisions.md" 2>/dev/null || true; } | { grep -oE '^### D-[0-9]+' || true; } | sed 's/^### //'
+        { git show "$1:development/backlog/followups.md" 2>/dev/null || true; } | { grep -oE '^\| FU-[0-9]+' || true; } | sed 's/^| //'
+    } | sed -E 's/^(D|FU)-0*([0-9])/\1-\2/'
+}
+entry_ids "$merge_base" | sort -u >"$work/ids-base"
+entry_ids "$base_tip" | sort -u >"$work/ids-main"
+# The branch's new numbers: the ids of the entry files it adds, less those
+# main's merge base had (a moved entry keeps its number).
+git diff --no-renames --name-only --diff-filter=A "$merge_base" "$head_sha" -- "${entry_dirs[@]}" |
+    sed -nE 's#^.*/(D|FU)-0*([0-9]+)-[a-z0-9-]+\.md$#\1-\2#p' | sort -u |
+    comm -23 - "$work/ids-base" >"$work/ids-new"
+# New decisions for the message: added ### D- headings in the old file, and
+# the new decision files, less the ids the merge base had.
+{
+    git diff --no-renames -U0 "$merge_base" "$head_sha" -- requirements/decisions.md |
+        { grep -oE '^\+### D-[0-9]+' || true; } | sed 's/^+### //'
+    { grep -E '^D-' "$work/ids-new" || true; }
+} | awk 'NR == FNR { had[$0] = 1; next } !had[$0] && !seen[$0]++' "$work/ids-base" - >"$facts/decisions_added"
+# Every new number must be claimed on the ledger for this PR's ID and not be
+# on main already (numbers.sh check-claims; D-341).
+if [[ -s "$work/ids-new" ]]; then
+    mapfile -t new_ids <"$work/ids-new"
+    claims_out="$("$SCRIPTS/numbers.sh" --repo "$repo" check-claims --for "$id" --taken "$work/ids-main" "${new_ids[@]}" 2>&1)" && rc=0 || rc=$?
+    ((rc <= 1)) || refuse "the number check failed to run: $claims_out"
+    [[ -z "$claims_out" ]] || printf '%s\n' "$claims_out" | sed 's/^numbers: //' >>"$work/problems"
+fi
 git log --no-merges --format=%B "$base_tip..$head_sha" | { grep -iE '^co-authored-by:' || true; } >"$facts/trailers"
 
 # ------------------------------------------------------------------ the rules

@@ -38,6 +38,8 @@ TYPES = ("feat", "fix", "refactor", "docs", "chore", "test")
 FOLLOWUPS = "development/backlog/followups.md"
 READINESS = "development/backlog/readiness.md"
 DECISIONS = "requirements/decisions.md"
+# One file per decision and follow-up (PLAT-0011): paperwork like the old files.
+ENTRY_FILE = re.compile(r"(?:requirements/decisions/D|development/backlog/followups/FU)-[0-9]{4,}-[a-z0-9-]+\.md")
 
 VERDICT_WORD = re.compile(r"\b(APPROVE|CHANGES|ESCALATE)\b")
 VERDICT_LINE = re.compile(r"^\s*#*\s*Round\s+(\d+)\b(.*)$")
@@ -238,7 +240,7 @@ def check_order(
     latest Code review APPROVE is refused: it was never reviewed."""
     if not commits:
         return ["the branch has no commits of its own"], None
-    paperwork = {plan_rel, story_rel, notes_rel, DECISIONS, FOLLOWUPS, READINESS}
+    paperwork = _Paperwork({plan_rel, story_rel, notes_rel, DECISIONS, FOLLOWUPS, READINESS})
     problems: list[str] = []
     verdicts: list[Verdict | None] = []
     head_ambiguity: str | None = None
@@ -284,6 +286,13 @@ def check_order(
     if frozen is None:
         problems.append(f"no story file at {story_rel}")
     return problems, frozen
+
+
+class _Paperwork(set):
+    """The named files, and every decision or follow-up entry file."""
+
+    def __contains__(self, f: object) -> bool:
+        return super().__contains__(f) or (isinstance(f, str) and ENTRY_FILE.fullmatch(f) is not None)
 
 
 def _first_code_file(c: Commit, paperwork: set[str]) -> str:

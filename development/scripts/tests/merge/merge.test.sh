@@ -392,6 +392,130 @@ security_given_a_pr_that_is_a_draft_closed_for_another_base_or_from_another_repo
 
 # ---------------------------------------------------------------- acceptance
 
+# ledger_fixtures <comment body>...: one open `number ledger` issue (#9) by
+# the owner with those comments, for numbers.sh check-claims (PLAT-0011).
+ledger_fixtures() {
+    local body i=0 items=""
+    printf '{"login":"%s"}' "$OWNER" >"$FIX/user.json"
+    printf '[{"number":9,"title":"number ledger","state":"open","user":{"login":"%s"}}]' "$OWNER" >"$FIX/repos_${OWNER}_${REPO}_issues.json"
+    for body in "$@"; do
+        i=$((i + 1))
+        items+="${items:+,}{\"id\":$i,\"user\":{\"login\":\"$OWNER\"},\"body\":\"$body\"}"
+    done
+    printf '[%s]' "$items" >"$FIX/repos_${OWNER}_${REPO}_issues_9_comments.json"
+}
+
+# fu_branch <FU file name>: a good branch that files that follow-up in its own file.
+fu_branch() {
+    good_branch
+    put "development/backlog/followups/$1" '---
+id: FU-'"$(sed -E 's/^FU-0*([0-9]+)-.*/\1/' <<<"$1")"'
+picked_up_by: "later"
+status: "open"
+---
+
+A follow-up.'
+    commit_all "backlog(TST-0001): a follow-up"
+}
+
+security_given_a_new_follow_up_number_not_claimed_for_the_title_when_it_is_merged_then_it_is_refused() {
+    new_world ledger_none
+    fu_branch FU-0705-a-follow-up.md
+    ledger_fixtures "floor D-340 FU-700" "claim FU-701 for TST-0001"
+    given "a follow-up FU-705 nobody claimed"
+    dry
+    then_ "it is refused, saying how to claim one"
+    expect_refused 'FU-705 was not claimed' 'numbers.sh claim FU --for TST-0001'
+
+    new_world ledger_other
+    fu_branch FU-0701-a-follow-up.md
+    ledger_fixtures "floor D-340 FU-700" "claim FU-701 for TON-0005"
+    given "FU-701, claimed for another story (or under a title since edited)"
+    dry
+    then_ "it is refused naming both IDs"
+    expect_refused 'FU-701 was claimed for TON-0005, not for TST-0001'
+
+    new_world ledger_none_at_all
+    fu_branch FU-0701-a-follow-up.md
+    printf '{"login":"%s"}' "$OWNER" >"$FIX/user.json"
+    echo '[]' >"$FIX/repos_${OWNER}_${REPO}_issues.json"
+    given "no ledger issue"
+    dry
+    then_ "it is refused"
+    expect_refused 'no open "number ledger" issue'
+}
+
+security_given_a_new_number_main_already_has_when_it_is_merged_then_it_is_refused() {
+    new_world ledger_dup
+    put development/backlog/followups/FU-0701-theirs.md '---
+id: FU-701
+picked_up_by: "later"
+status: "open"
+---
+
+Theirs.'
+    commit_all "backlog: another PR's follow-up"
+    g push -q origin main 2>/dev/null
+    g checkout -q -b claude/tst HEAD~1
+    step_plan; step_approve; step_tests; step_code; step_notes
+    put development/backlog/followups/FU-0701-mine.md '---
+id: FU-701
+picked_up_by: "later"
+status: "open"
+---
+
+Mine.'
+    commit_all "backlog(TST-0001): a follow-up"
+    ledger_fixtures "floor D-340 FU-700" "claim FU-701 for TST-0001"
+    given "a branch from before main took FU-701 in another file"
+    dry
+    then_ "it is refused as already on main"
+    expect_refused 'FU-701 is already on main'
+}
+
+given_new_numbers_claimed_for_the_title_when_it_is_merged_then_the_check_passes() {
+    new_world ledger_ok
+    fu_branch FU-0701-a-follow-up.md
+    ledger_fixtures "floor D-340 FU-700" "claim FU-701 for TST-0001"
+    given "FU-701, claimed for TST-0001"
+    dry
+    then_ "it passes"
+    expect_rc 0
+
+    new_world ledger_below
+    fu_branch FU-0695-a-follow-up.md
+    given "FU-695, numbered before the cutover, and no ledger read needed for it"
+    ledger_fixtures "floor D-340 FU-700"
+    dry
+    then_ "it passes"
+    expect_rc 0
+}
+
+given_a_decision_in_an_added_file_and_moved_decisions_when_it_is_dry_run_then_only_the_new_one_is_new() {
+    new_world moved
+    start_branch
+    step_plan
+    step_approve
+    widen_story 'requirements/**'
+    step_tests
+    put requirements/decisions.md "# Decisions"
+    put requirements/decisions/D-0021-merges-only-through-the-script.md "### D-21 Merges only through the script [DECIDED]"
+    put requirements/decisions/D-0351-a-new-one.md '---
+group: "x"
+---
+
+### D-351 A new one [PROPOSED]'
+    commit_all "docs(TST-0001): a decision"
+    step_notes
+    ledger_fixtures "floor D-340 FU-700" "claim D-351 for TST-0001"
+    given "a branch that moves D-21 into its own file and adds D-351"
+    REVIEWS_JSON='[{"state":"APPROVED","user":{"login":"octo"},"commit_id":"@HEAD@"}]' dry
+    then_ "the message lists D-351 as new and not D-21"
+    expect_rc 0
+    expect_out 'D-351 \(new\)'
+    expect_not_out 'D-21 \(new\)'
+}
+
 given_a_good_story_branch_when_it_is_dry_run_then_it_prints_the_expected_message_and_writes_nothing() {
     new_world golden
     good_branch
@@ -670,6 +794,10 @@ scenarios=(
     given_followups_readiness_and_own_files_when_the_branch_changes_them_then_they_are_allowed
     given_a_notes_file_with_a_missing_or_empty_required_section_when_it_is_merged_then_it_names_the_section
     given_a_title_with_another_type_or_a_non_story_pr_when_it_is_merged_then_it_is_refused_or_uses_the_type
+    security_given_a_new_follow_up_number_not_claimed_for_the_title_when_it_is_merged_then_it_is_refused
+    security_given_a_new_number_main_already_has_when_it_is_merged_then_it_is_refused
+    given_new_numbers_claimed_for_the_title_when_it_is_merged_then_the_check_passes
+    given_a_decision_in_an_added_file_and_moved_decisions_when_it_is_dry_run_then_only_the_new_one_is_new
 )
 (($# > 0)) && scenarios=("$@")
 run_suite merge "${scenarios[@]}"
