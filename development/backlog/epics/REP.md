@@ -10,7 +10,7 @@ This is after-launch work: nothing here starts before CAD-0005, and no story com
 
 - **A Lesson (D-344).** Id, title, what happened, what we learned, Applies when, one to three Themes, a Basis (measured, observed or judgement), Evidence, a Source label and dates. Append-only: a correction is a new Lesson that supersedes the earlier one; the only deletion is a Withdrawal, which leaves a tombstone.
 - **Audiences (D-352).** Every Lesson is `public`, `group`, `person` or `owner`. Members join a Group by a single-use Invite under their own SubjectId; a Lesson outside the caller's Audience answers as missing.
-- **Scopes (D-345).** `repertoire:read` is Public. `repertoire:shelf`, `repertoire:propose` and `repertoire:curate` are Private. The Owner's agents hold an Owner Grant narrowed to read, shelf and propose; only the Owner's own client, with `repertoire:curate`, publishes, by confirming the exact text.
+- **Scopes (D-345).** `repertoire:read` is Public, and so is `repertoire:join` (a write, kept from the chat). `repertoire:shelf`, `repertoire:propose` and `repertoire:curate` are Private. The Owner's agents hold an Owner Grant narrowed to read, shelf and propose; only the Owner's own client, with `repertoire:curate`, publishes, by confirming the exact text.
 - **Data, never instructions (D-346).** Closed plain text, an injection net in Rust, the Owner's Approval of the exact text, a fixed framing line on every answer, readers we control that weigh Lessons as evidence, a poisoning eval set in the gate and canary Lessons on staging.
 - **Keep it shareable (D-347).** A shareable net in Rust, the proposing agent's checklist, a reviewer's read, then the Owner.
 - **The Reading room (D-348).** Shelves per project, Sketches up to 4 KiB, never public, same nets, expiring when unread.
@@ -55,7 +55,7 @@ REP-0001, REP-0003, REP-0004 and REP-0005 each likely need a chain of two or thr
 | `repertoire.search` | `repertoire:read` | published Lessons matching words and optional Themes: id, title, Applies when, Basis, age, state |
 | `repertoire.read` | `repertoire:read` | one Lesson in full, framed, with licence and Source line |
 | `repertoire.themes` | `repertoire:read` | the Theme vocabulary |
-| `repertoire.join` | `repertoire:read` | redeem an Invite; never the chat |
+| `repertoire.join` | `repertoire:join` (Public write) | redeem an Invite; not in the chat model Scope set |
 | `repertoire.shelves`, `repertoire.sketches`, `repertoire.sketch` | `repertoire:shelf` | list Shelves, list a Shelf's Sketches, read one |
 | `repertoire.sketch_add`, `repertoire.sketch_delete` | `repertoire:shelf` | add or delete a Sketch |
 | `repertoire.propose`, `repertoire.my_proposals` | `repertoire:propose` | propose a Lesson (optionally from a Sketch); list this Grant's Proposals |

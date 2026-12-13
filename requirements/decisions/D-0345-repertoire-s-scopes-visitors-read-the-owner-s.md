@@ -6,7 +6,8 @@ group: "2026-12-13 Repertoire"
 
 | Scope | Reach | Effect | Tools |
 | --- | --- | --- | --- |
-| `repertoire:read` | Public | read | `repertoire.search` (words, optional Themes), `repertoire.read` (a Lesson id), `repertoire.themes`, each over the Lessons whose Audience includes the caller (D-352); `repertoire.join` (redeem an Invite). In the chat model Scope set for reading only: the chat sees `public` Lessons and can never join. |
+| `repertoire:read` | Public | read | `repertoire.search` (words, optional Themes), `repertoire.read` (a Lesson id), `repertoire.themes`, each over the Lessons whose Audience includes the caller (D-352). In the chat model Scope set: the chat sees `public` Lessons only. |
+| `repertoire:join` | Public | write | `repertoire.join` (redeem an Invite; appends only the caller's own membership, D-352). Not in the chat model Scope set. |
 | `repertoire:shelf` | Private | write | `repertoire.shelves`, `repertoire.sketch_add`, `repertoire.sketches`, `repertoire.sketch`, `repertoire.sketch_delete` (D-348) |
 | `repertoire:propose` | Private | write | `repertoire.propose` (a full Lesson, optionally from a Sketch), `repertoire.my_proposals` (Proposals made through the calling Grant, with their state) |
 | `repertoire:curate` | Private | write | `repertoire.proposals`, `repertoire.proposal`, `repertoire.approve`, `repertoire.decline`, `repertoire.withdraw`, `repertoire.import`, `repertoire.audience_set`, and Group tools: `repertoire.groups`, `repertoire.group_create`, `repertoire.invite`, `repertoire.members`, `repertoire.member_remove`, `repertoire.group_close` (D-352) |

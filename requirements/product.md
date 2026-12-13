@@ -37,7 +37,7 @@ The goal is **robust, scalable, secure apps built fast with AI while staying cor
 ## Non-goals for v1
 
 - No accounts, passwords or social login. Email link only.
-- No public write Tools except `antiphon.send` and Fugue's `fugue:respond` Tools, each of which appends or replaces only the caller's own record (D-91, D-113). Anything else that changes state is a Private scope.
+- No public write Tools except `antiphon.send`, Fugue's `fugue:respond` Tools and `repertoire.join`, each of which appends or replaces only the caller's own record (D-91, D-113, D-352). Anything else that changes state is a Private scope.
 - No paid model calls from the public chat unless OQ-02 decides otherwise; Workers AI only by default, under a daily spend cap.
 - No general website. Polyphony serves only its own paths on stephengilboy.com (D-14).
 - No UI framework.

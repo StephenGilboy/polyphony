@@ -10,7 +10,7 @@ model_tier: top
 paths:
   - edge/workers/motif-repertoire/**
 depends_on: [REP-0004, CTR-0005, CTR-0008, MUI-0001]
-decisions: [D-34, D-63, D-92, D-96, D-112, D-344, D-345, D-346, D-347, D-349]
+decisions: [D-34, D-63, D-92, D-96, D-112, D-344, D-345, D-346, D-347, D-349, D-352]
 blocked_by_oq: []
 acceptance:
   - "repertoire.proposals lists open Proposals by reference with Themes, Basis, Source label, client name and net warnings, never the title or any proposed text"
@@ -23,7 +23,7 @@ acceptance:
   - "approve, decline, withdraw and import are written to the Audit log"
   - "The app-only Proposal view meets D-120 to D-124 like every other view"
   - "Given an Approval, when confirmed, then the confirmation shows the Audience the Owner chose, and a Proposal's suggested Audience is only a default"
-  - "Given a published Lesson, when its Audience is narrowed, then it takes effect on the next call; when widened, then the Owner confirms the exact text again"
+  - "Given a published Lesson, when its Audience is narrowed, then it takes effect on the next call; when widened, then the Owner confirms the exact text again. This story offers public and owner Audiences and builds repertoire.audience_set; REP-0011 adds group and person"
   - "Given a batch of Proposals, when repertoire.import is called, then each runs both nets and is stored as open, never published"
 security:
   - "Given an injected Proposal steering the Owner's model to approve it, when the model calls repertoire.approve, then nothing is published without the Owner confirming the exact text in the client's own form (B23)"
@@ -32,7 +32,7 @@ security:
   - "Given a fixture marked synthetic, when imported or approved in a deployed environment, then it is refused (D-349)"
   - "Given a Grant without repertoire:curate, including the Owner's Agent Grant, when any curation Tool is called, then it is refused"
 tasks:
-  - the six curation Tools; the app-only Proposal view; the approval flow with hashes
+  - the curation Tools including audience_set (public and owner); the app-only Proposal view; the approval flow with hashes
 ---
 
 ## Intent

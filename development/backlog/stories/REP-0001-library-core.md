@@ -30,6 +30,7 @@ acceptance:
   - "Given a Sketch, when checked, then the same two nets apply and its size is capped"
   - "Given a caller and a Lesson's Audience (public, group, person, owner), when visibility is asked, then the pure rule answers, and the Chat Subject sees only public Lessons"
   - "Given a Lesson the caller may not see, when looked up, then the answer is the same as for an id that doesn't exist"
+  - "Given a visible Lesson superseded by one the caller can't see, when rendered, then the Supersede pointer is left out"
   - "Given a new Lesson, when its id is made, then it is random and never sequential"
   - "Given a fixture marked synthetic, when the deployed-environment rule is asked, then it is refused"
 security:
