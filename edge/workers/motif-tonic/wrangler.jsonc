@@ -2,15 +2,16 @@
 // only over a service binding from Cadence (MOTIF_TONIC). The issuer
 // (CADENCE_ISSUER, Cadence's MCP URL) and the frame (TONIC_FRAME: owner,
 // about, source; POLYPHONY_TONIC_FRAME) are deploy config the guard fills,
-// never committed (D-104); the claims verifying keys are a generated secret
+// never committed (D-104); the claims verifying keys are a generated secret too
 // (development/scripts/deploy/secrets.json). Tonic is released to staging
 // only (development/scripts/deploy/staging-only.json); production gets it
 // with CAD-0005, like Echo and Cadence.
 //
-// Publish verifying keys: none yet. The Profile is written through Tonic by
-// the Owner (TON-0007), whose first PR gives Tonic its own key pair as
-// secrets. With no key set, every call with good claims answers
-// Unavailable, as for no Profile.
+// Tonic's own key pair, tonic-profile (D-351): TONIC_SIGNING_KEY and
+// PUBLISH_VERIFYING_KEYS are generated secrets the deploy makes once per
+// environment (secrets.json), never shown. The Owner writes the Profile
+// through Tonic (TON-0007); until the first publish, Tonic answers
+// Unavailable.
 //
 // Storage (TON-0002, D-48): KV `PROFILE` only (`profile/current`, the
 // signed pointer; `profile/version/<v>`, the canonical bytes with their

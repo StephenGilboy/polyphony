@@ -564,7 +564,10 @@ describe("security: tonic.search's query (TON-0004)", () => {
       expect(r).toEqual(first);
     }
     expect([builds, parses]).toEqual([1, 1]);
-  });
+    // What this pins is the counts, not speed: building the largest document
+    // (up to 40 parses) and 20 searches can pass the default 5 s on a busy CI
+    // runner (5.25 s on #215's run), so it gets more time.
+  }, 30_000);
 
   it("given a query that tells the model to do something, when searched through Tonic, then the answer holds only document items and not the query", async () => {
     await publish(searchDoc());
