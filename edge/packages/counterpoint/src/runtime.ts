@@ -33,6 +33,7 @@ export type Limits = {
   readonly max_access_keys_bytes: number;
   readonly contract_version: string;
   readonly max_failed_codes: number;
+  readonly pending_lifetime_secs: number;
 };
 
 /** Which of Counterpoint's byte limits a string is checked against. */

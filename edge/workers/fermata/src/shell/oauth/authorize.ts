@@ -9,6 +9,9 @@ import { AuthorizationError, authorizationErrorRedirect, type AuthRequest, type 
 import { clientIdFits, clientLabel, decideAuthorization, grantProps } from "../../domain/oauth/index.ts";
 import type { Fermata } from "../startup.ts";
 import { type D1Database, recordSubject } from "../storage/index.ts";
+import { holdOwnerGrant } from "../owner_grant/hold.ts";
+import { ownerTotpKeyFrom } from "../owner_grant/totp.ts";
+import { nowSeconds } from "./clock.ts";
 import { type FermataLog, logFermata } from "./log.ts";
 import { redirectTo, refusedLocally, unavailableNow } from "./respond.ts";
 import type { Preview, SignIn, WaitUntil } from "./sign_in/index.ts";
@@ -73,7 +76,21 @@ export async function authorize(request: Request, f: Fermata, api: OAuthHelpers,
   }
 
   const decision = decideAuthorization(subject.value, requested, f.ownerSubjectId);
-  if (decision.kind === "Held") return back(ar, "access_denied");
+  if (decision.kind === "Held") {
+    // FER-0007: held for the Owner's code, only once the TOTP secret is configured (D-330); until then, refused as before.
+    if ((await ownerTotpKeyFrom(env)) === null) return back(ar, "access_denied");
+    return holdOwnerGrant({
+      request,
+      env,
+      db,
+      log: f.log,
+      owner: subject.value.subjectId,
+      client: { id: ar.clientId, label: label.value },
+      redirectUri: ar.redirectUri,
+      scopes: decision.scopes,
+      now: nowSeconds(),
+    });
+  }
   if (decision.kind === "Refused") return back(ar, decision.error);
 
   const props = grantProps(subject.value, decision.scopes, { id: ar.clientId, label: label.value });
