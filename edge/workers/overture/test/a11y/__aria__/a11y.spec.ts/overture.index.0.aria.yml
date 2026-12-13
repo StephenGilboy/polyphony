@@ -39,12 +39,13 @@
       - listitem:
         - strong: "Revocation:"
         - text: a revoked Grant stops working from its next call.
-        - link "See and revoke your connections":
-          - /url: /oauth/grants
-        - text: .
       - listitem:
         - strong: "Last used:"
         - text: each Grant records when it was last used, for you and the Owner to see.
+    - paragraph:
+      - link "Your connections":
+        - /url: https://example.com/oauth/grants
+      - text: ": see each one and revoke it."
 - contentinfo:
   - navigation "Elsewhere on this site":
     - heading "Elsewhere on this site" [level=2]

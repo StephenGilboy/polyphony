@@ -40,7 +40,7 @@ describe("given a visitor opens /", () => {
     const lockdown = sectionOf(html, "How the lockdown works");
     for (const w of ["Scopes", "expir", "revoke", "Last used"]) expect(lockdown).toMatch(new RegExp(w, "i"));
     // FER-0005 PR 4b: where a person sees and revokes their own Grants, a plain link to Fermata's page (D-87).
-    expect(lockdown).toContain('<a href="/oauth/grants">See and revoke your connections</a>');
+    expect(lockdown).toContain('<p><a href="https://example.com/oauth/grants">Your connections</a>: see each one and revoke it.</p>');
   });
 
   it("then the title names the page and contains its h1", () => {
