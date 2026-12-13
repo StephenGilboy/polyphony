@@ -221,6 +221,11 @@ export const ROUTE_TABLE: Readonly<Record<string, readonly RoutePath[]>> = {
     { path: "/index.md", match: "exact" },
     { path: "/llms.txt", match: "exact" },
     { path: "/.well-known/ai-catalog.json", match: "exact" },
+    // OVT-0009 (D-143): the privacy notice and the terms, each with its twin (D-260).
+    { path: "/privacy", match: "exact" },
+    { path: "/privacy.md", match: "exact" },
+    { path: "/terms", match: "exact" },
+    { path: "/terms.md", match: "exact" },
   ],
   // Staging's mail capture store (D-280, INFRA-0007): staging only.
   "mail-capture": [{ path: "/_mail-capture", match: "prefix", environments: ["staging"] }],

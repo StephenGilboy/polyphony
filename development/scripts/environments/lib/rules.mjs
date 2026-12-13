@@ -185,7 +185,31 @@ export const VAR_PLACEHOLDERS = {
   // publish verifying keys, from the root's tonic_publish_keys output (FU-421).
   "{{tonic-frame}}": ["staging", "production"],
   "{{tonic-publish-keys}}": ["staging", "production"],
+  // Overture's privacy notice (OVT-0009, D-143): the components deployed in
+  // this environment, and the content licence and its holder (D-119), from
+  // the identity config.
+  "{{live-components}}": ["staging", "production"],
+  "{{content-licence}}": ["staging", "production"],
+  "{{licence-holder}}": ["staging", "production"],
 };
+
+/** The deploy's list of the components live in an environment (OVT-0009), which fills {{live-components}}. */
+export const LIVE_COMPONENTS_VAR = "POLYPHONY_LIVE_COMPONENTS";
+
+/** Why a live-components list can't be used, or null: a JSON array of component names, none repeated, none never-production. Never echoes the value. */
+export function liveComponentsProblem(raw) {
+  if (typeof raw !== "string" || raw === "") return `${LIVE_COMPONENTS_VAR} is not set`;
+  let v;
+  try {
+    v = JSON.parse(raw);
+  } catch {
+    return `${LIVE_COMPONENTS_VAR} is not JSON`;
+  }
+  if (!Array.isArray(v) || v.length === 0 || !v.every((c) => typeof c === "string" && COMPONENT_RE.test(c))) return `${LIVE_COMPONENTS_VAR} must be a non-empty JSON array of component names`;
+  if (new Set(v).size !== v.length) return `${LIVE_COMPONENTS_VAR} names a component twice`;
+  if (v.some((c) => NEVER_PRODUCTION.includes(c))) return `${LIVE_COMPONENTS_VAR} names a Worker that is never public (D-280)`;
+  return null;
+}
 
 // The send_email binding (FER-0003 PR 4b, D-269): { name,
 // allowed_sender_addresses: [one address] }. In env.staging and
@@ -925,6 +949,18 @@ function fillVars(env, vars, hosts, facts) {
       const problem = tonicPublishKeysProblem(facts?.tonicPublishKeys);
       if (problem !== null) return { ok: false, reason: `vars.${k}: ${v}: ${problem} (the root's output, from TF_VAR_tonic_publish_keys)` };
       out[k] = facts.tonicPublishKeys;
+      continue;
+    }
+    if (v === "{{live-components}}") {
+      const problem = liveComponentsProblem(facts?.liveComponents);
+      if (problem !== null) return { ok: false, reason: `vars.${k}: ${v}: ${problem}` };
+      out[k] = facts.liveComponents;
+      continue;
+    }
+    if (v === "{{content-licence}}" || v === "{{licence-holder}}") {
+      const [name, value] = v === "{{content-licence}}" ? ["POLYPHONY_CONTENT_LICENCE", facts?.contentLicence] : ["POLYPHONY_LICENCE_HOLDER", facts?.licenceHolder];
+      if (typeof value !== "string" || value.trim() === "") return { ok: false, reason: `vars.${k}: ${v} needs ${name} in the deploy config` };
+      out[k] = value;
       continue;
     }
     if (v === "{{fermata-sign-in-limits}}") {
