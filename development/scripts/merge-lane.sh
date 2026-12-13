@@ -102,8 +102,9 @@ fi
 # The lock (FU-604, D-314, D-315) uses only the issues API: the steward's
 # proxy refuses git data writes. A lane adds the label, posts a claim with
 # its run id, then reads the timeline: the first claim by the lane's login
-# since the label went on owns the lock, so a lane that lost a race leaves
-# the winner's label alone. The issue is the oldest one the lane's login
+# made in or after the label's second, the previous holder's excepted, owns
+# the lock (FU-666: GitHub may list a claim before a label of the same
+# second), so a lane that lost a race leaves the winner's label alone. The issue is the oldest one the lane's login
 # opened, open or closed: an issue or claim by anyone else counts for nothing.
 list_lock_issues() {
     gh api --paginate "repos/$repo/issues?state=all&creator=$("${PY[@]}" -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1]))' "$login")&per_page=100" \
@@ -151,6 +152,8 @@ if ((!dry)); then
         taken=0
         if ((break_stale)) && [[ "$lock_st" == stale ]]; then
             gh api -X DELETE "repos/$repo/issues/$lock_issue/labels/$LOCK_LABEL" >/dev/null 2>&1 || true
+            # Into the next second (FU-666): a claim in the release's second could be read as the old cycle's.
+            sleep "${MERGE_LANE_REREAD_SECONDS:-1}"
             echo "merge lane: took over a stale lock" >&2
             take_lock && taken=1
         fi

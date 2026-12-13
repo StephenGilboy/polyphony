@@ -184,38 +184,51 @@ def lock_state(timeline: list, now: float, login: str) -> tuple[str, str]:
             return str(i["event"])
         return None
 
-    # The current cycle: the first `labeled` after the last `unlabeled`.
-    last_off = max((n for n, i in enumerate(items) if lock_event(i) == "unlabeled"), default=-1)
-    on = next((n for n, i in enumerate(items) if n > last_off and lock_event(i) == "labeled"), None)
-    if on is None:
-        return ("free", "")
-    on_at = items[on].get("created_at")
-    on_when = _when(on_at)
-    # The previous holder keeps nothing: its claim may share the second.
-    before = "" if last_off < 0 else lock_state(items[:last_off], now, login)[1]
-
-    claims: list[tuple[int, str, object]] = []
-    for n, i in enumerate(items):
+    def claim(i: dict) -> tuple[str, object] | None:
         if i.get("event") != "commented" or _login(i, "user", "actor") != login:
-            continue
+            return None
         # The first line only: a client may append a footer to every comment it posts.
         m = CLAIM.match(str(i.get("body", "")).strip().split("\n", 1)[0].strip())
-        if m and _when(m.group("at")) is not None:
-            claims.append((n, m.group("run"), i.get("created_at")))
+        return (m.group("run"), i.get("created_at")) if m and _when(m.group("at")) is not None else None
 
-    def eligible(n: int, r: str, a: object) -> bool:
-        if r == before:
-            return False
-        w = _when(a)
-        if on_when is None or w is None:
-            # Undatable: only claims listed after the label count.
-            return n > on
-        return w >= on_when and (n > last_off or int(w) == int(on_when))
+    def second(stamp: object) -> int | None:
+        w = _when(stamp)
+        return None if w is None else int(w)
 
-    # The timeline is in time order, ties within a second listed in order: the first eligible claim is the earliest.
-    owners = [(r, a) for n, r, a in claims if eligible(n, r, a)]
-    run, at = owners[0] if owners else ("", None)
-    when = _when(at if run else on_at)
+    def cycle(start: int, end: int, before: str, floor: int) -> tuple[int | None, str, object]:
+        """The cycle after the release at `start` (-1: none) up to `end`:
+        its label's index, its owner's run and claim time. Claims listed
+        before the release count back to `floor` (after the previous label)."""
+        on = next((n for n in range(start + 1, end) if lock_event(items[n]) == "labeled"), None)
+        if on is None:
+            return (None, "", None)
+        on_s = second(items[on].get("created_at"))
+        first = start + 1
+        if on_s is not None:
+            # Claims listed before the release count only in the label's own second.
+            while first > floor and second(items[first - 1].get("created_at")) == on_s:
+                first -= 1
+        for n in range(first, end):
+            c = claim(items[n])
+            if c is None or c[0] == before:
+                continue
+            c_s = second(c[1])
+            if (n > on) if on_s is None or c_s is None else c_s >= on_s:
+                return (on, c[0], c[1])
+        return (on, "", None)
+
+    # Walk the cycles in order, carrying each holder forward (no recursion: the
+    # lock issue gains a release every run).
+    releases = [n for n, i in enumerate(items) if lock_event(i) == "unlabeled"]
+    before, start, floor = "", -1, 0
+    for u in releases:
+        prev_on, before, _ = cycle(start, u, before, floor)
+        floor = floor if prev_on is None else prev_on + 1
+        start = u
+    on, run, at = cycle(start, len(items), before, floor)
+    if on is None:
+        return ("free", "")
+    when = _when(at if run else items[on].get("created_at"))
     stale = when is not None and now - when > STALE_AFTER_SECONDS
     return ("stale" if stale else "held", run)
 

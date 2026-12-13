@@ -566,6 +566,17 @@ assert m.lock_state([L("labeled", t0, 1), C(b, t0, 2), L("unlabeled", t0, 3), C(
 assert m.lock_state([C(a, t0, 1), L("unlabeled", t0, 2), L("labeled", t0, 3)], now, me) == ("held", a)
 # ... but the previous holder claim of that second owns nothing again
 assert m.lock_state([L("labeled", t0, 1), C(b, t0, 2), L("unlabeled", t0, 3), L("labeled", t0, 4)], now, me) == ("held", "")
+# each release hands over: after two releases the third cycle is its own claim, and a long
+# history (one release per run) is walked without recursion
+assert m.lock_state([L("labeled", t0, 1), C(b, t0, 2), L("unlabeled", t0, 3), L("labeled", t0, 4), C("cccccccccccccccc", t0, 5),
+                     L("unlabeled", t0, 6), L("labeled", t0, 7), C(a, t0, 8)], now, me) == ("held", a)
+long = []
+for k in range(1500):
+    at = "2026-12-10T%02d:%02d:%02dZ" % (8 + k // 3600, (k // 60) % 60, k % 60)
+    long += [L("labeled", at, 3 * k), C("%016x" % k, at, 3 * k + 1), L("unlabeled", at, 3 * k + 2)]
+long += [L("labeled", t0, 9000), C(a, t0, 9001)]
+assert m.lock_state(long, now, me) == ("held", a)
+assert m.lock_state(long[:-2], now, me) == ("free", "")
 # an older claim, or one by another account, owns nothing
 assert m.lock_state([C(a, "2026-12-10T09:59:59Z", 1), L("labeled", t0, 2)], now, me) == ("held", "")
 assert m.lock_state([C(b, t0, 1, "outsider"), L("labeled", t0, 2)], now, me) == ("held", "")
