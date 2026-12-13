@@ -284,8 +284,12 @@ test("given the repo's secrets manifest, Cadence holds the claims pair's private
     { name: "CADENCE_VERIFYING_KEYS", kind: "ed25519-public", pair: "claims" },
   ]);
   assert.deepEqual(m.workers["motif-echo"], [{ name: "CADENCE_VERIFYING_KEYS", kind: "ed25519-public", pair: "claims" }]);
-  // TON-0005 PR 3: Tonic verifies Cadence's claims. Its publish keys are not a deploy secret yet (TON-0007 PR 1).
-  assert.deepEqual(m.workers["motif-tonic"], [{ name: "CADENCE_VERIFYING_KEYS", kind: "ed25519-public", pair: "claims" }]);
+  // TON-0005 PR 3: Tonic verifies Cadence's claims. TON-0007 PR 1 (D-351): Tonic holds its own signing pair, tonic-profile.
+  assert.deepEqual(m.workers["motif-tonic"], [
+    { name: "CADENCE_VERIFYING_KEYS", kind: "ed25519-public", pair: "claims" },
+    { name: "TONIC_SIGNING_KEY", kind: "ed25519-private", pair: "tonic-profile" },
+    { name: "PUBLISH_VERIFYING_KEYS", kind: "ed25519-public", pair: "tonic-profile" },
+  ]);
 });
 
 // TON-0005 (D-328): staging's claims pair stays one pair across a failed run.

@@ -1,7 +1,7 @@
 // TON-0005 PR 3: Cadence with its MOTIF_TONIC binding to the real Tonic
-// bundle (vitest.config.ts), configured as staging runs it until TON-0007
-// gives Tonic a publish key: good claims, no publish keys, so every Tool
-// answers Unavailable. No Cadence source file changes for this (product O3):
+// bundle (vitest.config.ts), configured as staging runs it until the Owner's
+// first publish (TON-0007): good claims and a publish key set, but no signed
+// Profile, so every Tool answers Unavailable. No Cadence source file changes for this (product O3):
 // the binding alone makes Tonic's Tools reachable.
 import { testToken } from "@polyphony/testkit/authority";
 import { describe, expect, it } from "vitest";
@@ -32,7 +32,7 @@ describe("given a Visitor's Grant with tonic:read (the Public scope set)", () =>
     await client.close();
   });
 
-  it("when tonic.profile is called before any publish key exists, then the answer is Tonic's Unavailable error, through the real binding", async () => {
+  it("when tonic.profile is called before any Profile is published, then the answer is Tonic's Unavailable error, through the real binding", async () => {
     const h = await harness(freshEnv());
     const call = modernCall("tonic.profile");
     const { result: r, records } = await logsOf(async () => post(h, call.body, { ...call.headers, authorization: `Bearer ${testToken("other")}` }));

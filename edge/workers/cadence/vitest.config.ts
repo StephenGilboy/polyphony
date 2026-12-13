@@ -67,12 +67,13 @@ function auxiliaries(env: "local" | "staging" | "production") {
       bindings: { POLYPHONY_ENVIRONMENT: env === "production" ? "staging" : env, CADENCE_ISSUER: TEST_ISSUER, CADENCE_VERIFYING_KEYS: keys },
     },
     {
-      // Tonic as staging runs it before TON-0007: no PUBLISH_VERIFYING_KEYS.
+      // Tonic as staging runs it before the Owner's first publish (TON-0007 PR 1):
+      // a publish key set, but no signed Profile pointer in its KV.
       name: `polyphony-motif-tonic-${env}`,
       modulesRoot: join(tonicOut, "out"),
       modules: modulesOf(tonicOut),
       compatibilityDate: "2026-12-01",
-      bindings: { POLYPHONY_ENVIRONMENT: env, CADENCE_ISSUER: TEST_ISSUER, CADENCE_VERIFYING_KEYS: keys, TONIC_FRAME },
+      bindings: { POLYPHONY_ENVIRONMENT: env, CADENCE_ISSUER: TEST_ISSUER, CADENCE_VERIFYING_KEYS: keys, PUBLISH_VERIFYING_KEYS: keys, TONIC_FRAME },
       kvNamespaces: { PROFILE: `tonic-profile-${env}` },
     },
     {

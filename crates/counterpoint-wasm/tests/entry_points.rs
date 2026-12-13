@@ -731,7 +731,7 @@ mod entry_points {
                 .as_array()
                 .unwrap()
                 .len(),
-            12
+            13
         );
         assert_eq!(
             ok(&grant_scopes(
@@ -748,6 +748,15 @@ mod entry_points {
                 owner()
             )),
             json!(["arpeggio:read", "arpeggio:write"])
+        );
+        // TON-0007 (D-351): tonic:write is Private, the Owner's only.
+        assert_eq!(
+            ok(&grant_scopes(
+                "arpeggio:read arpeggio:write tonic:write",
+                OWNER,
+                owner()
+            )),
+            json!(["arpeggio:read", "arpeggio:write", "tonic:write"])
         );
         assert_eq!(
             ok(&check_held_scopes("arpeggio:write", OWNER, owner())),
