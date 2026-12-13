@@ -1,10 +1,10 @@
 // What each deployable component collects about the people who use it, why,
 // how long it keeps it and who processes it (OVT-0009, D-39, D-143). Pure
 // data. The periods come from Counterpoint's retention table (D-329), the
-// one Fermata's daily job will enforce (FER-0010, FU-645), so the privacy
+// one Fermata's daily job will enforce (FER-0010, FU-645); the shell reads
+// it (shell/retention.ts) and the page model carries it, so the privacy
 // page can't say a period the code doesn't hold. No limit number appears
 // anywhere here (D-06): counters are "a short window".
-import table from "../../../../../../crates/counterpoint/data/retention.json" with { type: "json" };
 
 export type RecordKind = "sign_in_link" | "email" | "subject_id" | "last_used" | "audit_log" | "pending_owner_grant";
 export type CountsFrom = "created" | "last_grant_ended" | "written" | "grant_ended";
@@ -16,8 +16,6 @@ export interface RetentionRow {
   readonly keep_hours: number;
   readonly counts_from: CountsFrom;
 }
-
-export const RETENTION: readonly RetentionRow[] = table as RetentionRow[];
 
 /** Workers the deploy never sends to production (D-280): a staging test inbox, not a public service, so not on the page. */
 export const NEVER_LISTED = ["mail-capture"] as const;

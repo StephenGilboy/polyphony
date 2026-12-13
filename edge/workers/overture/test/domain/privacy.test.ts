@@ -8,15 +8,16 @@ import { describe, expect, it } from "vitest";
 import { NEVER_PRODUCTION } from "../../../../packages/testkit/src/environments.ts";
 import type { SiteConfig } from "../../src/domain/config.ts";
 import { CHAT } from "../../src/domain/home.ts";
-import { COMPONENTS, FACTS, NEVER_LISTED, REQUEST_LOG_DAYS, RETENTION, type Component } from "../../src/domain/legal/facts.ts";
+import { COMPONENTS, FACTS, NEVER_LISTED, REQUEST_LOG_DAYS, type Component } from "../../src/domain/legal/facts.ts";
 import { duration, privacyPage, privacyView } from "../../src/domain/legal/privacy.ts";
 import { renderPrivacyHtml } from "../../src/domain/pages.ts";
 import { renderMarkdownPage } from "../../src/domain/render-markdown.ts";
 import { route } from "../../src/domain/routes.ts";
+import { RETENTION } from "../../src/shell/retention.ts";
 import { FAKE_ASSETS, HOSTILE, SAMPLE_LIFETIMES, sampleConfig } from "../fixtures/site.ts";
 import { hostileStrings } from "./generate.ts";
 
-const page = (over: Partial<SiteConfig> = {}) => privacyPage(sampleConfig(over), FAKE_ASSETS);
+const page = (over: Partial<SiteConfig> = {}) => privacyPage(sampleConfig(over), FAKE_ASSETS, RETENTION);
 const html = (over: Partial<SiteConfig> = {}) => renderPrivacyHtml(page(over));
 const markdown = (over: Partial<SiteConfig> = {}) => renderMarkdownPage(privacyView(page(over)));
 const textOf = (h: string) => h.replace(/<[^>]*>/g, "").replace(/&amp;/g, "&").replace(/&#39;/g, "'").replace(/&quot;/g, '"').trim();

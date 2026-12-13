@@ -13,6 +13,7 @@ import { renderHtml, renderPage } from "../domain/render-html.ts";
 import { renderMarkdown, renderMarkdownPage } from "../domain/render-markdown.ts";
 import { route, type AssetName } from "../domain/routes.ts";
 import { ASSET_TYPES, PAGE_ASSETS } from "./assets.ts";
+import { RETENTION } from "./retention.ts";
 
 export interface Env {
   readonly ASSETS: { fetch(request: Request): Promise<Response> };
@@ -77,7 +78,7 @@ export async function handle(request: Request, env: Env): Promise<Response> {
     case "privacy":
     case "privacy-twin": {
       const format = r.kind === "privacy-twin" ? "markdown" : preferredFormat(request.headers.get("accept"));
-      const view = privacyView(privacyPage(config.config, PAGE_ASSETS));
+      const view = privacyView(privacyPage(config.config, PAGE_ASSETS, RETENTION));
       return answer(200, format === "markdown" ? renderMarkdownPage(view) : renderPage(view), pageHeaders(format, hsts), head);
     }
   }

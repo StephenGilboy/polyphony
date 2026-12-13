@@ -7,7 +7,7 @@
 import type { Lifetimes, SiteConfig } from "../config.ts";
 import { siteFooter, type Block, type Inline, type PageAssets, type PageView, type Section } from "../home.ts";
 import { ACCENTS } from "../accents.ts";
-import { COMPONENTS, FACTS, REQUEST_LOG_DAYS, RETENTION, type Component, type CountsFrom, type RetentionRow } from "./facts.ts";
+import { COMPONENTS, FACTS, REQUEST_LOG_DAYS, type Component, type CountsFrom, type RetentionRow } from "./facts.ts";
 
 export interface PrivacyPage {
   readonly title: string;
@@ -17,11 +17,13 @@ export interface PrivacyPage {
   readonly lifetimes: Lifetimes;
   readonly jurisdiction: string;
   readonly contactHref: string;
+  /** Counterpoint's retention table, as the shell read it. */
+  readonly retention: readonly RetentionRow[];
   readonly accents: readonly string[];
   readonly assets: PageAssets;
 }
 
-export function privacyPage(config: SiteConfig, assets: PageAssets): PrivacyPage {
+export function privacyPage(config: SiteConfig, assets: PageAssets, retention: readonly RetentionRow[]): PrivacyPage {
   return {
     title: `Privacy notice - ${config.siteName}`,
     siteName: config.siteName,
@@ -30,6 +32,7 @@ export function privacyPage(config: SiteConfig, assets: PageAssets): PrivacyPage
     lifetimes: config.lifetimes,
     jurisdiction: config.jurisdiction,
     contactHref: config.contactHref,
+    retention,
     accents: ACCENTS,
     assets,
   };
@@ -73,7 +76,7 @@ function lifetimes(l: Lifetimes): Block {
 
 function component(c: Component, model: PrivacyPage): Section {
   const f = FACTS[c];
-  const rows = RETENTION.filter((r) => f.retention.includes(r.record));
+  const rows = model.retention.filter((r) => f.retention.includes(r.record));
   const blocks: Block[] = [];
   if (f.collects.length > 0) blocks.push(para(t("What it collects:")), { kind: "list", items: f.collects.map((x) => [t(x)]) });
   blocks.push(para(strong("Why:"), t(` ${f.why}`)));
