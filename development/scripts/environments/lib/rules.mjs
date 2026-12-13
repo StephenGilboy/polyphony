@@ -40,7 +40,7 @@ import {
   storageKey,
   workerName,
 } from "../../../../edge/packages/testkit/src/environments.ts";
-import { tonicFrameProblem, tonicPublishKeysProblem } from "./tonic.mjs";
+import { tonicFrameProblem } from "./tonic.mjs";
 
 const README = "development/scripts/environments/README.md";
 
@@ -182,10 +182,9 @@ export const VAR_PLACEHOLDERS = {
   // /privacy on staging's own host. Production's comes with Overture's site
   // config (FU-480).
   "{{privacy-href}}": ["staging"],
-  // Tonic's frame (TON-0005, D-104), from POLYPHONY_TONIC_FRAME, and its
-  // publish verifying keys, from the root's tonic_publish_keys output (FU-421).
+  // Tonic's frame (TON-0005, D-104), from POLYPHONY_TONIC_FRAME. Its publish
+  // verifying keys are a generated secret since TON-0007, not a placeholder.
   "{{tonic-frame}}": ["staging", "production"],
-  "{{tonic-publish-keys}}": ["staging", "production"],
   // Overture's privacy notice (OVT-0009, D-143): the components deployed in
   // this environment, and the content licence and its holder (D-119), from
   // the identity config.
@@ -967,12 +966,6 @@ function fillVars(env, vars, hosts, facts) {
       const problem = tonicFrameProblem(facts?.tonicFrame);
       if (problem !== null) return { ok: false, reason: `vars.${k}: ${v}: ${problem}` };
       out[k] = facts.tonicFrame;
-      continue;
-    }
-    if (v === "{{tonic-publish-keys}}") {
-      const problem = tonicPublishKeysProblem(facts?.tonicPublishKeys);
-      if (problem !== null) return { ok: false, reason: `vars.${k}: ${v}: ${problem} (the root's output, from TF_VAR_tonic_publish_keys)` };
-      out[k] = facts.tonicPublishKeys;
       continue;
     }
     if (v === "{{live-components}}") {
