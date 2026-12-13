@@ -3,8 +3,9 @@
 // first, so its one headers module answers everything, and the assets
 // binding serves only what the Worker asks for (FU-100's assets rule).
 // The site config is deploy config (D-104): local holds a neutral sample;
-// staging and production hold only the MCP URL the deploy fills, so they
-// answer 503 until OVT-0007 adds the rest (FU-480). Held from deploys
+// staging and production hold what the deploy fills (the MCP URL, the live
+// components, Fermata's lifetimes, the content licence and its holder), so
+// they answer 503 until OVT-0007 adds the rest (FU-480). Held from deploys
 // (development/scripts/deploy/held.json) until then.
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
@@ -43,10 +44,21 @@
         { "pattern": "{{host}}/", "zone_name": "{{zone}}" },
         { "pattern": "{{host}}/index.md", "zone_name": "{{zone}}" },
         { "pattern": "{{host}}/llms.txt", "zone_name": "{{zone}}" },
-        { "pattern": "{{host}}/.well-known/ai-catalog.json", "zone_name": "{{zone}}" }
+        { "pattern": "{{host}}/.well-known/ai-catalog.json", "zone_name": "{{zone}}" },
+        { "pattern": "{{host}}/privacy", "zone_name": "{{zone}}" },
+        { "pattern": "{{host}}/privacy.md", "zone_name": "{{zone}}" },
+        { "pattern": "{{host}}/terms", "zone_name": "{{zone}}" },
+        { "pattern": "{{host}}/terms.md", "zone_name": "{{zone}}" }
       ],
       "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": true, "html_handling": "none", "not_found_handling": "none" },
-      "vars": { "POLYPHONY_ENVIRONMENT": "staging", "MCP_URL": "{{mcp-url}}" }
+      "vars": {
+        "POLYPHONY_ENVIRONMENT": "staging",
+        "MCP_URL": "{{mcp-url}}",
+        "LIVE_COMPONENTS": "{{live-components}}",
+        "FERMATA_LIFETIMES": "{{fermata-lifetimes}}",
+        "CONTENT_LICENCE": "{{content-licence}}",
+        "LICENCE_HOLDER": "{{licence-holder}}"
+      }
     },
     "production": {
       "name": "polyphony-overture-production",
@@ -60,10 +72,21 @@
         { "pattern": "{{host}}/", "zone_name": "{{zone}}" },
         { "pattern": "{{host}}/index.md", "zone_name": "{{zone}}" },
         { "pattern": "{{host}}/llms.txt", "zone_name": "{{zone}}" },
-        { "pattern": "{{host}}/.well-known/ai-catalog.json", "zone_name": "{{zone}}" }
+        { "pattern": "{{host}}/.well-known/ai-catalog.json", "zone_name": "{{zone}}" },
+        { "pattern": "{{host}}/privacy", "zone_name": "{{zone}}" },
+        { "pattern": "{{host}}/privacy.md", "zone_name": "{{zone}}" },
+        { "pattern": "{{host}}/terms", "zone_name": "{{zone}}" },
+        { "pattern": "{{host}}/terms.md", "zone_name": "{{zone}}" }
       ],
       "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": true, "html_handling": "none", "not_found_handling": "none" },
-      "vars": { "POLYPHONY_ENVIRONMENT": "production", "MCP_URL": "{{mcp-url}}" }
+      "vars": {
+        "POLYPHONY_ENVIRONMENT": "production",
+        "MCP_URL": "{{mcp-url}}",
+        "LIVE_COMPONENTS": "{{live-components}}",
+        "FERMATA_LIFETIMES": "{{fermata-lifetimes}}",
+        "CONTENT_LICENCE": "{{content-licence}}",
+        "LICENCE_HOLDER": "{{licence-holder}}"
+      }
     }
   }
 }

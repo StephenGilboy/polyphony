@@ -30,11 +30,11 @@ import { digestParts, jobOutputDigest, planDigest, summaryLines } from "./plan-d
 import { isMainPushRun, mayPromote, passedFromRuns } from "./promotion.mjs";
 import { ghApi } from "./github.mjs";
 import { cfApi } from "./cf-api.mjs";
-import { boundNameProblems, deployWorkers, readConfigs, repoComponentsFor } from "./workers.mjs";
+import { boundNameProblems, deployWorkers, liveComponentsFor, readConfigs, repoComponentsFor } from "./workers.mjs";
 import { deriveStagingTotpSecret, readManifest } from "./generated.mjs";
 import { childEnv } from "./config.mjs";
 import { ACCESS_VARS, GRANT_LIMIT_VAR, LIFETIMES_VAR, SIGN_IN_LIMITS_VAR, STORAGE_IDS_VAR, TONIC_FRAME_VAR, TONIC_PUBLISH_KEYS_VAR, accessFactsFrom, storageFactsFrom } from "../../environments/lib/guard.mjs";
-import { deployConfigFor } from "../../environments/lib/rules.mjs";
+import { LIVE_COMPONENTS_VAR, deployConfigFor } from "../../environments/lib/rules.mjs";
 import { readDeployConfig, workerName } from "../../../../edge/packages/testkit/src/environments.ts";
 import { runFermataD1Check } from "../checks/fermata-d1.mjs";
 
@@ -184,7 +184,9 @@ const commands = {
     const { components, stagingOnly, held, prepare } = repoComponentsFor(REPO, env);
     const manifest = readManifest(readJson(join(REPO, "development/scripts/deploy/secrets.json")));
     const passphrase = env === "staging" ? process.env.TF_STATE_PASSPHRASE : undefined;
-    const genv = { ...guardEnv(), ...(env === "staging" ? { ...accessFacts(accessFile), ...storageFacts(storageFile) } : {}) };
+    // The environment's whole deploy list, not this run's changes: what Overture's privacy notice lists (OVT-0009).
+    const live = JSON.stringify(liveComponentsFor(components));
+    const genv = { ...guardEnv(), [LIVE_COMPONENTS_VAR]: live, ...(env === "staging" ? { ...accessFacts(accessFile), ...storageFacts(storageFile) } : {}) };
     const guard = (component, args) => {
       const piped = (args[0] === "secret" && args[1] === "list") || (args[0] === "d1" && args[1] === "execute");
       const r = spawnSync(process.execPath, ["--", GUARD, join(WORKERS, component), ...args], { env: genv, cwd: REPO, stdio: ["ignore", piped ? "pipe" : "inherit", "inherit"], encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
@@ -207,6 +209,9 @@ const commands = {
         grantLimit: process.env[GRANT_LIMIT_VAR],
         tonicFrame: process.env[TONIC_FRAME_VAR],
         tonicPublishKeys: genv[TONIC_PUBLISH_KEYS_VAR],
+        liveComponents: live,
+        contentLicence: hosts.value.identity.POLYPHONY_CONTENT_LICENCE,
+        licenceHolder: hosts.value.identity.POLYPHONY_LICENCE_HOLDER,
         storage: storage.ok ? storage.value : undefined,
       });
       if (!g.ok) throw new Error(`${c}: ${g.reason}`);
@@ -230,10 +235,11 @@ const commands = {
         }
       });
     };
-    // Read here, in this process, for a subject-pepper or owner-email row; never in genv.
+    // Read here, in this process, for a subject-pepper, owner-email or owner-totp row; never in genv.
     const subjectPepper = process.env.POLYPHONY_SUBJECT_PEPPER;
     const ownerEmail = process.env.POLYPHONY_OWNER_EMAIL;
-    const r = await deployWorkers({ components, env, sha, guard, api, manifest, passphrase, subjectPepper, ownerEmail, checkNames, stagingOnly, held, prepare, configs, checkStorage });
+    const ownerTotpSecret = process.env.POLYPHONY_OWNER_TOTP_SECRET;
+    const r = await deployWorkers({ components, env, sha, guard, api, manifest, passphrase, subjectPepper, ownerEmail, ownerTotpSecret, checkNames, stagingOnly, held, prepare, configs, checkStorage });
     for (const l of r.lines) console.log(`workers: ${l}`);
     writeFileSync(resultFile, JSON.stringify({ deployed: r.deployed, skipped: r.skipped }));
     return 0;

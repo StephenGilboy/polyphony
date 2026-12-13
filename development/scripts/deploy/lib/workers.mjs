@@ -87,6 +87,11 @@ export function componentsFor(env, all, list, heldList) {
   return { components: deployable.filter((c) => !stagingOnly.includes(c)), stagingOnly: deployable.filter((c) => stagingOnly.includes(c)), held: heldHere, prepare: [] };
 }
 
+/** The components live in an environment, as Overture's privacy notice lists them (OVT-0009): its deploy list minus the never-public Workers (D-280). */
+export function liveComponentsFor(components) {
+  return components.filter((c) => !NEVER_PRODUCTION.includes(c));
+}
+
 /** A Worker's env-level config (bindings aren't inherited, so the env's own). */
 function levelOf(config, env) {
   return config?.env?.[env] ?? {};
@@ -186,7 +191,7 @@ function call(guard, component, args, what) {
  * { deployed, skipped, lines }; throws on any failure or problem, before
  * any deploy when it's a migration or a storage check.
  */
-export async function deployWorkers({ components, env, sha, guard, api, manifest, passphrase, subjectPepper, ownerEmail, checkNames, stagingOnly = [], held = [], prepare = [], configs = {}, checkStorage }) {
+export async function deployWorkers({ components, env, sha, guard, api, manifest, passphrase, subjectPepper, ownerEmail, ownerTotpSecret, checkNames, stagingOnly = [], held = [], prepare = [], configs = {}, checkStorage }) {
   const lines = [
     ...held.map((c) => (prepare.includes(c) ? `${c}: held; storage prepared (migrations applied, storage check passed); not deployed to ${env}` : `${c}: held (FU-360); not deployed to ${env}`)),
     ...stagingOnly.map((c) => `${c}: staging-only (FU-330); not deployed to ${env}`),
@@ -228,7 +233,7 @@ export async function deployWorkers({ components, env, sha, guard, api, manifest
       existing[c] = JSON.parse(r.stdout || "[]").map((s) => s.name);
     }
   }
-  const plan = planGenerated({ manifest, env, existing, deployed: components, current: components.filter((c) => tags[c] === sha), passphrase, subjectPepper, ownerEmail });
+  const plan = planGenerated({ manifest, env, existing, deployed: components, current: components.filter((c) => tags[c] === sha), passphrase, subjectPepper, ownerEmail, ownerTotpSecret });
   if (plan.problems.length) throw new Error(`generated secrets: ${plan.problems.join("; ")}`);
   const deployed = [];
   const skipped = [];

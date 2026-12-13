@@ -82,6 +82,9 @@ const generated = deployConfigFor(basename(workerDir), plan.env, parsed.value, p
   grantLimit: plan.grantLimit,
   tonicFrame: plan.tonicFrame,
   tonicPublishKeys: plan.tonicPublishKeys,
+  liveComponents: plan.liveComponents,
+  contentLicence: plan.contentLicence,
+  licenceHolder: plan.licenceHolder,
   storage: plan.storage,
 });
 if (!generated.ok) refuse(generated.reason);

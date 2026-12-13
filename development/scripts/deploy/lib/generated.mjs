@@ -15,6 +15,12 @@
 //                         bootstrap (D-206), from POLYPHONY_SUBJECT_PEPPER;
 //                         the only kind a Subject pepper row may have, so no
 //                         Worker ever makes one of its own (INFRA-0006)
+//   owner-totp            the Owner's TOTP secret (FER-0007, D-330): on
+//                         staging the derived one above (the live checks
+//                         compute codes from it), on production the
+//                         bootstrap's random POLYPHONY_OWNER_TOTP_SECRET,
+//                         base32 of at least 128 bits; the only kind an
+//                         OWNER_TOTP_SECRET row may have
 //   owner-email           the Owner's email, from the deploy's
 //                         POLYPHONY_OWNER_EMAIL (FER-0004), already checked
 //                         against the pepper and the Owner SubjectId by
@@ -32,7 +38,7 @@ import { parsePepper } from "./subject.mjs";
 export const LABELS = { totp: "polyphony/staging/totp/v1", backupCodes: "polyphony/staging/backup-codes/v1", claims: "polyphony/staging/claims/v1" };
 /** The pair staging derives from its state passphrase (D-328); every other pair, and production's, is generated once. */
 export const DERIVED_STAGING_PAIR = "claims";
-export const KINDS = ["random32", "ed25519-private", "ed25519-public", "derived-totp", "derived-backup-codes", "subject-pepper", "owner-email"];
+export const KINDS = ["random32", "ed25519-private", "ed25519-public", "derived-totp", "derived-backup-codes", "subject-pepper", "owner-email", "owner-totp"];
 const STAGING_ONLY = new Set(["derived-totp", "derived-backup-codes"]);
 const COMPONENT = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
 const NAME = /^[A-Z][A-Z0-9_]*$/;
@@ -88,6 +94,11 @@ const derive = (passphrase, label, len) => {
   return Buffer.from(hkdfSync("sha256", passphrase, Buffer.alloc(0), label, len));
 };
 
+/** A TOTP secret as the bootstrap writes it: unpadded upper-case base32 of at least 16 bytes (RFC 4226 R6). */
+export function totpSecretFits(text) {
+  return typeof text === "string" && /^[A-Z2-7]+$/.test(text) && base32Decode(text).length >= 16;
+}
+
 export function deriveStagingTotpSecret(passphrase) {
   return base32Encode(derive(passphrase, LABELS.totp, 20));
 }
@@ -137,6 +148,9 @@ export function readManifest(doc) {
       if (/SUBJECT_PEPPER/.test(r.name) && r.kind !== "subject-pepper") {
         throw new Error(`secrets manifest: ${component}.${r.name}: a Subject pepper comes only from the bootstrap (D-206); its kind must be subject-pepper, not ${r.kind}`);
       }
+      if (r.name === "OWNER_TOTP_SECRET" && r.kind !== "owner-totp") {
+        throw new Error(`secrets manifest: ${component}.${r.name}: the Owner's TOTP secret is staging's derived one or production's from the bootstrap (D-330); its kind must be owner-totp, not ${r.kind}`);
+      }
       const isPair = r.kind.startsWith("ed25519-");
       if (isPair && !PAIR.test(String(r.pair))) throw new Error(`secrets manifest: ${component}.${r.name}: ${r.kind} needs a pair name`);
       return isPair ? { name: r.name, kind: r.kind, pair: r.pair } : { name: r.name, kind: r.kind };
@@ -165,7 +179,7 @@ const defaultGen = {
  * { put: { component: { NAME: value } }, problems: [..] }; nothing is put
  * when there is any problem.
  */
-export function planGenerated({ manifest, env, existing = {}, deployed = [], current = [], passphrase, subjectPepper, ownerEmail, gen = {} }) {
+export function planGenerated({ manifest, env, existing = {}, deployed = [], current = [], passphrase, subjectPepper, ownerEmail, ownerTotpSecret, gen = {} }) {
   const g = { ...defaultGen, ...gen };
   const put = {};
   const problems = [];
@@ -199,6 +213,20 @@ export function planGenerated({ manifest, env, existing = {}, deployed = [], cur
           continue;
         }
         add(c, r.name, ownerEmail);
+      }
+      else if (r.kind === "owner-totp" && env === "staging") {
+        if (typeof passphrase !== "string" || passphrase === "") {
+          problems.push(`${at}: owner-totp needs staging's state passphrase (TF_STATE_PASSPHRASE)`);
+          continue;
+        }
+        add(c, r.name, deriveStagingTotpSecret(passphrase));
+      }
+      else if (r.kind === "owner-totp") {
+        if (!totpSecretFits(ownerTotpSecret)) {
+          problems.push(`${at}: owner-totp needs the deploy's POLYPHONY_OWNER_TOTP_SECRET, base32 of at least 128 bits from the bootstrap (D-330)`);
+          continue;
+        }
+        add(c, r.name, ownerTotpSecret);
       }
       else if (r.kind === "derived-totp" || r.kind === "derived-backup-codes") {
         if (typeof passphrase !== "string" || passphrase === "") {

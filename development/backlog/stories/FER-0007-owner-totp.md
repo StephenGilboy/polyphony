@@ -41,6 +41,7 @@ paths:
   - development/scripts/tests/environments/unit/triggers.test.mjs
   - development/scripts/tests/live/fermata*.mjs
   - development/scripts/deploy/secrets.json
+  - .github/workflows/deploy.yml
   - development/scripts/deploy/lib/**
   - development/scripts/bootstrap/lib/**
   - development/scripts/tests/bootstrap/**

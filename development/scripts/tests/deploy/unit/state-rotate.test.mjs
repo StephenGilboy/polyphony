@@ -70,6 +70,8 @@ test("security: given a rewrite between two forms with the same provider name, i
 
 test("security: given a derived-* row in the secrets manifest, the rotation refuses before changing anything (FU-605)", async () => {
   assert.deepEqual(derivedRows({ workers: { fermata: [{ name: "OWNER_TOTP_SECRET", kind: "derived-totp" }, { name: "SIGN_IN_LINK_KEY", kind: "random32" }] } }), ["fermata.OWNER_TOTP_SECRET"]);
+  // FER-0007 PR 5: staging's Owner TOTP secret is derived from the passphrase too, so the rotation refuses while it is in the manifest (until FU-605).
+  assert.deepEqual(derivedRows({ workers: { fermata: [{ name: "OWNER_TOTP_SECRET", kind: "owner-totp" }] } }), ["fermata.OWNER_TOTP_SECRET"]);
   assert.deepEqual(derivedRows({ workers: { fermata: [{ name: "SIGN_IN_LINK_KEY", kind: "random32" }] } }), []);
   const t = fakeTofu("A");
   const r = await run("forward", t, { derived: ["fermata.OWNER_TOTP_SECRET"] });
