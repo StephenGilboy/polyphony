@@ -208,3 +208,52 @@ def _():
     assert not lost, lost[:3]
     fs = {e.name: e.text for e in entries if e.kind == "FU"}
     assert rows == sorted(l for l in N.index("followups", fs).split("\n") if l.startswith("| FU-"))
+
+
+# ------------------------------------------------------- the merge check (PR 3)
+LED3 = [c(1, "floor D-340 FU-700"), c(2, "claim D-341 for PLAT-0011"), c(3, "claim FU-701 for TON-0005"),
+        c(4, "claim FU-702 for FU-702"), c(5, "claim FU-703 for PLAT-0011"), c(6, "claim FU-703 for TON-0005")]
+NONE3 = {"D": set(), "FU": set()}
+
+
+@scenario("merge check: numbers claimed for the PR title's ID pass")
+def _():
+    led = N.read_ledger(LED3, OWNER)
+    assert N.claim_problems("PLAT-0011", [("D", 341), ("FU", 703)], led, NONE3) == []
+
+
+@scenario("security: merge check refuses a number nobody claimed")
+def _():
+    led = N.read_ledger(LED3, OWNER)
+    p = N.claim_problems("PLAT-0011", [("FU", 704)], led, NONE3)
+    assert len(p) == 1 and "FU-704 was not claimed" in p[0] and "numbers.sh claim FU --for PLAT-0011" in p[0], p
+
+
+@scenario("security: merge check refuses a number claimed for another ID, naming both (an edited title)")
+def _():
+    led = N.read_ledger(LED3, OWNER)
+    p = N.claim_problems("PLAT-0011", [("FU", 701)], led, NONE3)
+    assert len(p) == 1 and "claimed for TON-0005, not for PLAT-0011" in p[0] and "title" in p[0], p
+    p = N.claim_problems("TON-0005", [("FU", 703)], led, NONE3)
+    assert len(p) == 1 and "claimed for PLAT-0011" in p[0], p  # it lost the race to the earlier comment
+
+
+@scenario("security: merge check refuses a number main already has, even below the floor")
+def _():
+    led = N.read_ledger(LED3, OWNER)
+    p = N.claim_problems("PLAT-0011", [("D", 341), ("FU", 650)], led, {"D": {341}, "FU": {650}})
+    assert len(p) == 2 and all("already on main" in x for x in p), p
+
+
+@scenario("merge check: a fix(FU-n) PR's own claim (--for self) is keyed by its FU-n")
+def _():
+    led = N.read_ledger(LED3, OWNER)
+    assert N.title_key("fix(FU-702): the thing") == "FU-702"
+    assert N.claim_problems("FU-702", [("FU", 702)], led, NONE3) == []
+    assert N.claim_problems("FU-701", [("FU", 702)], led, NONE3) != []
+
+
+@scenario("merge check: a number at or below the latest floor isn't looked up (numbered before the cutover)")
+def _():
+    led = N.read_ledger(LED3, OWNER)
+    assert N.claim_problems("OPS-0004", [("FU", 695), ("D", 340)], led, NONE3) == []
