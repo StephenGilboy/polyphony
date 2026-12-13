@@ -14,6 +14,8 @@ export type Route =
   | { readonly kind: "home-twin" }
   | { readonly kind: "privacy" }
   | { readonly kind: "privacy-twin" }
+  | { readonly kind: "terms" }
+  | { readonly kind: "terms-twin" }
   | { readonly kind: "asset"; readonly name: AssetName }
   | { readonly kind: "redirect"; readonly location: string }
   | { readonly kind: "method-not-allowed" }
@@ -24,6 +26,8 @@ type Owned =
   | { readonly kind: "home-twin" }
   | { readonly kind: "privacy" }
   | { readonly kind: "privacy-twin" }
+  | { readonly kind: "terms" }
+  | { readonly kind: "terms-twin" }
   | { readonly kind: "asset"; readonly name: AssetName };
 
 function owned(path: string): Owned | null {
@@ -31,6 +35,8 @@ function owned(path: string): Owned | null {
   if (path === "/index.md") return { kind: "home-twin" };
   if (path === "/privacy") return { kind: "privacy" };
   if (path === "/privacy.md") return { kind: "privacy-twin" };
+  if (path === "/terms") return { kind: "terms" };
+  if (path === "/terms.md") return { kind: "terms-twin" };
   if (path.startsWith(ASSETS_PREFIX)) {
     const name = ASSET_NAMES.find((n) => ASSETS_PREFIX + n === path);
     if (name !== undefined) return { kind: "asset", name };

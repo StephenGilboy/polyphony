@@ -26,7 +26,9 @@
     "LIVE_COMPONENTS": "[\"fermata\",\"cadence\",\"overture\",\"motif-echo\"]",
     "FERMATA_LIFETIMES": "{\"sign_in_link\":900,\"access_token\":3600,\"grant_visitor\":2592000,\"grant_owner\":604800}",
     "OWNER_JURISDICTION": "Example Country",
-    "CONTACT_HREF": "https://example.com/contact"
+    "CONTACT_HREF": "https://example.com/contact",
+    "CONTENT_LICENCE": "Example licence",
+    "LICENCE_HOLDER": "Example Owner"
   },
   "env": {
     "staging": {
