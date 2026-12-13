@@ -8,7 +8,7 @@
 #[cfg(test)]
 mod entry_points {
     use counterpoint::{
-        CONTRACT_VERSION, KeyId, MAX_ACCESS_ASSERTION_BYTES, MAX_ACCESS_KEYS_BYTES,
+        CONTRACT_VERSION, KeyId, MAX_ACCESS_ASSERTION_BYTES, MAX_FAILED_CODES, MAX_ACCESS_KEYS_BYTES,
         MAX_EMAIL_BYTES, MAX_MANIFEST_BYTES, MAX_SCOPE_REQUEST_BYTES, MAX_SIGNED_CLAIMS_BYTES,
         MAX_UI_RESOURCE_BYTES, ScopeClaims, SigningKey, sign,
     };
@@ -427,6 +427,7 @@ mod entry_points {
                 "max_access_assertion_bytes": MAX_ACCESS_ASSERTION_BYTES,
                 "max_access_keys_bytes": MAX_ACCESS_KEYS_BYTES,
                 "contract_version": CONTRACT_VERSION.to_string(),
+                "max_failed_codes": MAX_FAILED_CODES,
             })
         );
     }

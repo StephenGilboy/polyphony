@@ -9,7 +9,7 @@ import type { D1Database } from "../../src/shell/storage/d1.ts";
 export const db = (env as unknown as { DB: D1Database }).DB;
 
 const migrations = (env as unknown as { TEST_MIGRATIONS: { queries: string[] }[] }).TEST_MIGRATIONS;
-const TABLES = ["audit_log", "last_used", "subjects", "grants_sessions", "grants_link_requests", "sign_in_link_requests", "sign_in_links"];
+const TABLES = ["pending_owner_grants", "owner_totp_state", "owner_code_failures", "owner_alerts", "audit_log", "last_used", "subjects", "grants_sessions", "grants_link_requests", "sign_in_link_requests", "sign_in_links"];
 
 /**
  * Gives every test in the calling file a fresh store. The Workers pool keeps
@@ -51,7 +51,7 @@ export async function d1Now(): Promise<number> {
 }
 
 /** Every row of `table`, raw. */
-export async function rows(table: "subjects" | "last_used" | "audit_log" | "sign_in_links" | "sign_in_link_requests" | "grants_link_requests" | "grants_sessions"): Promise<Record<string, unknown>[]> {
+export async function rows(table: "subjects" | "last_used" | "audit_log" | "sign_in_links" | "sign_in_link_requests" | "grants_link_requests" | "grants_sessions" | "pending_owner_grants" | "owner_totp_state" | "owner_code_failures"): Promise<Record<string, unknown>[]> {
   const sql = {
     subjects: "SELECT * FROM subjects",
     last_used: "SELECT * FROM last_used",
@@ -60,6 +60,9 @@ export async function rows(table: "subjects" | "last_used" | "audit_log" | "sign
     sign_in_link_requests: "SELECT * FROM sign_in_link_requests",
     grants_link_requests: "SELECT * FROM grants_link_requests",
     grants_sessions: "SELECT * FROM grants_sessions",
+    pending_owner_grants: "SELECT * FROM pending_owner_grants",
+    owner_totp_state: "SELECT * FROM owner_totp_state",
+    owner_code_failures: "SELECT * FROM owner_code_failures",
   }[table];
   return (await db.prepare(sql).all()).results;
 }
