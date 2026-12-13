@@ -15,7 +15,7 @@ export { MAX_FAILED_CODES };
 export type { CodeDecision };
 
 /** What the shell knows about one attempt, before and after the compare. */
-export interface AttemptFacts {
+export interface GuessFacts {
   readonly reserved: boolean;
   readonly count: number;
   readonly lastUsed: number | undefined;
@@ -41,7 +41,7 @@ export function wellFormed(code: unknown): boolean {
 }
 
 /** Whether to compare at all: only for a reserved attempt that Counterpoint lets evaluate. */
-export function evaluate(facts: AttemptFacts): boolean {
+export function evaluate(facts: GuessFacts): boolean {
   if (!facts.reserved) return false;
   const r = attemptAllowed(facts.count - 1);
   return r.ok && r.value === "Evaluate";
@@ -52,7 +52,7 @@ export function evaluate(facts: AttemptFacts): boolean {
  * attempt that wasn't reserved never matched anything: the Owner is
  * locked out, or another request filled the hour first.
  */
-export function decide(facts: AttemptFacts, matched: number | undefined): CodeDecision | null {
+export function decide(facts: GuessFacts, matched: number | undefined): CodeDecision | null {
   const failedBefore = facts.reserved ? facts.count - 1 : Math.max(facts.count, MAX_FAILED_CODES);
   const r = acceptCode(facts.reserved ? matched : undefined, facts.lastUsed, failedBefore);
   return r.ok ? r.value : null;

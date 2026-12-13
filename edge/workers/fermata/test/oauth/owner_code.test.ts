@@ -18,7 +18,7 @@ const OWNER = subjectId("Owner");
 const NOW = 2_000_000_000;
 const STEP = Math.floor(NOW / 30);
 let n = 0;
-const nextAttempt = () => (++n).toString(16).padStart(32, "0");
+const nextGuess = () => (++n).toString(16).padStart(32, "0");
 
 async function key() {
   const bytes = decodeOwnerTotpSecret(FIXTURE_SECRET);
@@ -26,7 +26,7 @@ async function key() {
   return totpKey(bytes);
 }
 
-const check = async (code: string, now = NOW) => checkOwnerCode(db, { key: await key(), owner: OWNER, code, now, attemptId: nextAttempt() });
+const check = async (code: string, now = NOW) => checkOwnerCode(db, { key: await key(), owner: OWNER, code, now, guessId: nextGuess() });
 
 describe("the TOTP code", () => {
   it("matches RFC 6238's SHA-1 vectors (6 digits, the RFC's 8 taken mod 10^6)", async () => {
@@ -63,7 +63,7 @@ describe("checking an Owner code", () => {
     const r = await check(await codeAt(k, STEP));
     expect(r).toMatchObject({ kind: "Release", step: STEP });
     if (r.kind !== "Release") throw new Error("not released");
-    expect(await commitOwnerCode(db, { owner: OWNER, step: r.step, attemptId: r.attemptId })).toEqual({ ok: true, value: true });
+    expect(await commitOwnerCode(db, { owner: OWNER, step: r.step, guessId: r.guessId })).toEqual({ ok: true, value: true });
     expect(await check(await codeAt(k, STEP))).toEqual({ kind: "Refuse" });
   });
 
@@ -108,7 +108,7 @@ describe("checking an Owner code", () => {
   it("security: given the same valid code twice at once, then only one commit consumes it", async () => {
     const code = await codeAt(await key(), STEP);
     const both = await Promise.all([check(code), check(code)]);
-    const commits = await Promise.all(both.map((r) => (r.kind === "Release" ? commitOwnerCode(db, { owner: OWNER, step: r.step, attemptId: r.attemptId }) : null)));
+    const commits = await Promise.all(both.map((r) => (r.kind === "Release" ? commitOwnerCode(db, { owner: OWNER, step: r.step, guessId: r.guessId }) : null)));
     expect(commits.filter((c) => c?.ok === true && c.value)).toHaveLength(1);
   });
 

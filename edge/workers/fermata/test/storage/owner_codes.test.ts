@@ -4,7 +4,7 @@
 // only moves forward. A Pending owner grant's shown fields are fixed, it
 // ends once, and an Owner has at most one live at a time.
 import { describe, expect, it } from "vitest";
-import { commitOwnerCode, reserveOwnerAttempt } from "../../src/shell/storage/index.ts";
+import { commitOwnerCode, reserveOwnerGuess } from "../../src/shell/storage/index.ts";
 import { db, freshStorePerTest, refusal, rows, subjectId } from "./fixtures.ts";
 
 freshStorePerTest();
@@ -28,27 +28,27 @@ function pending(cookie: string, createdAt = T) {
 
 describe("reserving an Owner code attempt", () => {
   it("reserves under the limit and answers the count with the reservation and the last used step", async () => {
-    const r = await value(reserveOwnerAttempt(db, { owner: OWNER, attemptId: attempt(1), now: T, since: HOUR_AGO, max: 5 }));
+    const r = await value(reserveOwnerGuess(db, { owner: OWNER, guessId: attempt(1), now: T, since: HOUR_AGO, max: 5 }));
     expect(r).toEqual({ reserved: true, count: 1, lastUsed: undefined });
     expect(await rows("owner_code_failures")).toHaveLength(1);
   });
 
   it("security: given 20 attempts at once, when they reserve, then exactly 5 are reserved", async () => {
-    const all = await Promise.all(Array.from({ length: 20 }, (_, i) => value(reserveOwnerAttempt(db, { owner: OWNER, attemptId: attempt(i), now: T, since: HOUR_AGO, max: 5 }))));
+    const all = await Promise.all(Array.from({ length: 20 }, (_, i) => value(reserveOwnerGuess(db, { owner: OWNER, guessId: attempt(i), now: T, since: HOUR_AGO, max: 5 }))));
     expect(all.filter((r) => r.reserved)).toHaveLength(5);
     expect(all.filter((r) => !r.reserved).every((r) => r.count === 5)).toBe(true);
     expect(await rows("owner_code_failures")).toHaveLength(5);
   });
 
   it("counts only the last hour and prunes older attempts", async () => {
-    await db.prepare("INSERT INTO owner_code_failures (attempt_id, owner_subject, at) VALUES (?1, ?2, ?3)").bind(attempt(90), OWNER, HOUR_AGO).run();
-    const r = await value(reserveOwnerAttempt(db, { owner: OWNER, attemptId: attempt(1), now: T, since: HOUR_AGO, max: 5 }));
+    await db.prepare("INSERT INTO owner_code_failures (guess_id, owner_subject, at) VALUES (?1, ?2, ?3)").bind(attempt(90), OWNER, HOUR_AGO).run();
+    const r = await value(reserveOwnerGuess(db, { owner: OWNER, guessId: attempt(1), now: T, since: HOUR_AGO, max: 5 }));
     expect(r.count).toBe(1);
-    expect((await rows("owner_code_failures")).map((x) => x.attempt_id)).toEqual([attempt(1)]);
+    expect((await rows("owner_code_failures")).map((x) => x.guess_id)).toEqual([attempt(1)]);
   });
 
   it("refuses a malformed request without writing", async () => {
-    const r = await reserveOwnerAttempt(db, { owner: OWNER, attemptId: "not-hex", now: T, since: HOUR_AGO, max: 5 });
+    const r = await reserveOwnerGuess(db, { owner: OWNER, guessId: "not-hex", now: T, since: HOUR_AGO, max: 5 });
     expect(r.ok).toBe(false);
     expect(await rows("owner_code_failures")).toHaveLength(0);
   });
@@ -56,24 +56,24 @@ describe("reserving an Owner code attempt", () => {
 
 describe("committing a released Owner code", () => {
   it("consumes the step and drops the reservation in one batch", async () => {
-    await value(reserveOwnerAttempt(db, { owner: OWNER, attemptId: attempt(1), now: T, since: HOUR_AGO, max: 5 }));
-    expect(await value(commitOwnerCode(db, { owner: OWNER, step: 66_666_666, attemptId: attempt(1) }))).toBe(true);
+    await value(reserveOwnerGuess(db, { owner: OWNER, guessId: attempt(1), now: T, since: HOUR_AGO, max: 5 }));
+    expect(await value(commitOwnerCode(db, { owner: OWNER, step: 66_666_666, guessId: attempt(1) }))).toBe(true);
     expect(await rows("owner_totp_state")).toEqual([{ owner_subject: OWNER, last_used_step: 66_666_666 }]);
     expect(await rows("owner_code_failures")).toHaveLength(0);
-    const again = await value(reserveOwnerAttempt(db, { owner: OWNER, attemptId: attempt(2), now: T, since: HOUR_AGO, max: 5 }));
+    const again = await value(reserveOwnerGuess(db, { owner: OWNER, guessId: attempt(2), now: T, since: HOUR_AGO, max: 5 }));
     expect(again.lastUsed).toBe(66_666_666);
   });
 
   it("security: given a step at or before the last used one, when it is committed, then the whole batch is refused and the reservation stays", async () => {
-    await value(commitOwnerCode(db, { owner: OWNER, step: 10, attemptId: attempt(1) }));
-    await value(reserveOwnerAttempt(db, { owner: OWNER, attemptId: attempt(2), now: T, since: HOUR_AGO, max: 5 }));
-    for (const step of [10, 9]) expect(await commitOwnerCode(db, { owner: OWNER, step, attemptId: attempt(2) })).toEqual({ ok: true, value: false });
+    await value(commitOwnerCode(db, { owner: OWNER, step: 10, guessId: attempt(1) }));
+    await value(reserveOwnerGuess(db, { owner: OWNER, guessId: attempt(2), now: T, since: HOUR_AGO, max: 5 }));
+    for (const step of [10, 9]) expect(await commitOwnerCode(db, { owner: OWNER, step, guessId: attempt(2) })).toEqual({ ok: true, value: false });
     expect(await rows("owner_totp_state")).toEqual([{ owner_subject: OWNER, last_used_step: 10 }]);
     expect(await rows("owner_code_failures")).toHaveLength(1);
   });
 
   it("security: given the same step committed twice at once, then exactly one succeeds", async () => {
-    const both = await Promise.all([1, 2].map((n) => commitOwnerCode(db, { owner: OWNER, step: 500, attemptId: attempt(n) })));
+    const both = await Promise.all([1, 2].map((n) => commitOwnerCode(db, { owner: OWNER, step: 500, guessId: attempt(n) })));
     expect(both.filter((r) => r.ok && r.value)).toHaveLength(1);
   });
 });
