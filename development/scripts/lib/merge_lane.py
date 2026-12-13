@@ -159,37 +159,76 @@ def lock_issue(issues: list, login: str) -> tuple[int, str] | None:
 
 
 def lock_state(timeline: list, now: float, login: str) -> tuple[str, str]:
-    """Who holds the lock, from the lock issue's timeline (FU-604, D-314, D-315).
+    """Who holds the lock, from the lock issue's timeline (FU-604, D-314,
+    D-315, FU-669).
 
     A lane adds the label, then posts a claim comment with its run id, then
-    reads the timeline. The lock is held while the label is on; its owner is
-    the first claim after the label went on (the first `labeled` event after
-    the last `unlabeled` one). Comments are ordered as GitHub made them and
-    each lane reads after its own claim, so racing lanes agree on one owner.
+    reads the timeline. The lock is held while the label is on (the last
+    `labeled` event with no `unlabeled` after it). Its owner is the earliest
+    claim by the lane's login made in or after the label's second, the
+    previous holder's claim excepted. GitHub dates events to the second and
+    lists a comment before a label event of the same second (seen on the
+    lock issue, Dec 13), so a claim made in the label's second may come
+    before the label in the list; list order breaks ties within a second.
+    Every lane applies this to the same timeline, so racing lanes agree on
+    one owner, and a claim posted later never displaces an earlier one.
     Only claims by the lane's login count: anyone can comment on the issue.
     Returns ("free", ""), ("held", RUN) or ("stale", RUN); RUN is "" when no
     claim came (a lane that died between the two steps). Stale is older than
     STALE_AFTER_SECONDS by GitHub's time on the claim, or on the label when
     there is no claim; a lock that can't be dated is held."""
-    on_at: object = None
-    run, at = "", None
-    for item in timeline:
-        if not isinstance(item, dict):
-            continue
-        ev = item.get("event")
-        if ev in ("labeled", "unlabeled") and isinstance(item.get("label"), dict) and item["label"].get("name") == LOCK_LABEL:
-            if ev == "unlabeled":
-                on_at, run, at = None, "", None
-            elif on_at is None:
-                on_at = item.get("created_at")
-        elif ev == "commented" and on_at is not None and not run and _login(item, "user", "actor") == login:
-            # The first line only: a client may append a footer to every comment it posts.
-            m = CLAIM.match(str(item.get("body", "")).strip().split("\n", 1)[0].strip())
-            if m and _when(m.group("at")) is not None:
-                run, at = m.group("run"), item.get("created_at")
-    if on_at is None:
+    items = [i for i in timeline if isinstance(i, dict)]
+
+    def lock_event(i: dict) -> str | None:
+        if i.get("event") in ("labeled", "unlabeled") and isinstance(i.get("label"), dict) and i["label"].get("name") == LOCK_LABEL:
+            return str(i["event"])
+        return None
+
+    def claim(i: dict) -> tuple[str, object] | None:
+        if i.get("event") != "commented" or _login(i, "user", "actor") != login:
+            return None
+        # The first line only: a client may append a footer to every comment it posts.
+        m = CLAIM.match(str(i.get("body", "")).strip().split("\n", 1)[0].strip())
+        return (m.group("run"), i.get("created_at")) if m and _when(m.group("at")) is not None else None
+
+    def second(stamp: object) -> int | None:
+        w = _when(stamp)
+        return None if w is None else int(w)
+
+    def cycle(start: int, end: int, before: str, floor: int) -> tuple[int | None, str, object]:
+        """The cycle after the release at `start` (-1: none) up to `end`:
+        its label's index, its owner's run and claim time. Claims listed
+        before the release count back to `floor` (after the previous label)."""
+        on = next((n for n in range(start + 1, end) if lock_event(items[n]) == "labeled"), None)
+        if on is None:
+            return (None, "", None)
+        on_s = second(items[on].get("created_at"))
+        first = start + 1
+        if on_s is not None:
+            # Claims listed before the release count only in the label's own second.
+            while first > floor and second(items[first - 1].get("created_at")) == on_s:
+                first -= 1
+        for n in range(first, end):
+            c = claim(items[n])
+            if c is None or c[0] == before:
+                continue
+            c_s = second(c[1])
+            if (n > on) if on_s is None or c_s is None else c_s >= on_s:
+                return (on, c[0], c[1])
+        return (on, "", None)
+
+    # Walk the cycles in order, carrying each holder forward (no recursion: the
+    # lock issue gains a release every run).
+    releases = [n for n, i in enumerate(items) if lock_event(i) == "unlabeled"]
+    before, start, floor = "", -1, 0
+    for u in releases:
+        prev_on, before, _ = cycle(start, u, before, floor)
+        floor = floor if prev_on is None else prev_on + 1
+        start = u
+    on, run, at = cycle(start, len(items), before, floor)
+    if on is None:
         return ("free", "")
-    when = _when(at if run else on_at)
+    when = _when(at if run else items[on].get("created_at"))
     stale = when is not None and now - when > STALE_AFTER_SECONDS
     return ("stale" if stale else "held", run)
 
