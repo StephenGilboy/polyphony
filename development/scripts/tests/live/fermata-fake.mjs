@@ -8,6 +8,9 @@ import { PUBLIC_SCOPES } from "../../../live/fermata/scenarios.mjs";
 
 const FORM = '<form method="post"><input id="email" name="email" type="email"><div class="cf-turnstile" data-sitekey="k"></div></form>';
 
+// FER-0005: the Grants page's email form (the grants Turnstile action).
+const GRANTS_FORM = '<form method="post" action="/oauth/grants"><input id="email" name="email" type="email"><div class="cf-turnstile" data-sitekey="k" data-action="grants"></div></form>';
+
 /** The fake Fermata on `host`: (Request) -> Response. */
 export function honestFermata({ host, bad = null, mark = "body-or-header-secret-text" }) {
   const ORIGIN = `https://${host}`;
@@ -65,6 +68,13 @@ export function honestFermata({ host, bad = null, mark = "body-or-header-secret-
       back.searchParams.set("iss", ISSUER);
       return new Response(null, { status: 302, headers: { location: back.toString() } });
     }
+    if (p === "/oauth/grants") {
+      if (bad === "grants-no-form") return new Response("Signing in isn't available.\n", { status: 503, headers: { "content-type": "text/plain; charset=utf-8" } });
+      const forged = (req.headers.get("cookie") ?? "").includes("__Host-fermata-grants=");
+      const body = bad === "grants-list" && forged ? `${GRANTS_FORM}<form action="/oauth/grants/revoke">` : GRANTS_FORM;
+      return new Response(body, { status: 200, headers: { "content-type": "text/html; charset=utf-8", "content-security-policy": "default-src 'none'; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com", "x-mark": SECRET_MARK } });
+    }
+    if (p === "/oauth/grants/revoke") return new Response(null, { status: bad === "grants-revoke-get" ? 303 : 405, headers: bad === "grants-revoke-get" ? { location: "/oauth/grants" } : { allow: "POST" } });
     if (p === "/oauth/authorize" && req.method === "POST") {
       const form = new URLSearchParams(await req.text());
       if (req.headers.get("origin") !== ORIGIN || form.get("cf-turnstile-response") !== "XXXX.DUMMY.TOKEN.XXXX") return new Response("refused", { status: 400 });

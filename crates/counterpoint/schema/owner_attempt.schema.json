@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "OwnerAttempt",
+  "description": "Whether the shell may evaluate a code at all, given the failed codes\nalready counted for the Owner in the last hour.",
+  "oneOf": [
+    {
+      "description": "Under the limit: reserve the attempt and evaluate the code.",
+      "type": "string",
+      "const": "Evaluate"
+    },
+    {
+      "description": "The Owner is locked out for the rest of the hour: the code is never\nevaluated.",
+      "type": "string",
+      "const": "Locked"
+    }
+  ]
+}
