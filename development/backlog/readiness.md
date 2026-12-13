@@ -114,6 +114,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | TON-0004 tonic.search - find items by words | TON-0001 and TON-0002 merged |
 | unplaced | TON-0005 Tonic behind Cadence on staging, deployed by the pipeline, with live checks | TON-0002, TON-0003, CAD-0003, CTR-0005 and OPS-0003 merged |
 | unplaced | TON-0006 Public GitHub projects feed | TON-0002 and TON-0005 merged |
+| unplaced | TON-0007 The Owner edits the Profile through Tonic | TON-0005 merged |
 | planned | CTR-0006 | story not yet written |
 
 <!-- backlog-lint:end -->
