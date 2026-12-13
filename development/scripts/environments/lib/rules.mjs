@@ -40,6 +40,7 @@ import {
   storageKey,
   workerName,
 } from "../../../../edge/packages/testkit/src/environments.ts";
+import { tonicFrameProblem, tonicPublishKeysProblem } from "./tonic.mjs";
 
 const README = "development/scripts/environments/README.md";
 
@@ -180,6 +181,10 @@ export const VAR_PLACEHOLDERS = {
   // /privacy on staging's own host. Production's comes with Overture's site
   // config (FU-480).
   "{{privacy-href}}": ["staging"],
+  // Tonic's frame (TON-0005, D-104), from POLYPHONY_TONIC_FRAME, and its
+  // publish verifying keys, from the root's tonic_publish_keys output (FU-421).
+  "{{tonic-frame}}": ["staging", "production"],
+  "{{tonic-publish-keys}}": ["staging", "production"],
 };
 
 // The send_email binding (FER-0003 PR 4b, D-269): { name,
@@ -387,6 +392,10 @@ function checkBindingList(component, env, list, path, spec, kind, f, refs, bindi
         continue;
       }
       refs.push({ env, path: `${at}.${field}`, value: v });
+    }
+    // Only Cadence may call a Motif (TON-0005, security line 3): any other Worker binding a motif-* Worker is refused, at every level.
+    if (kind === "services" && component !== "cadence" && typeof b.service === "string" && b.service.startsWith("polyphony-motif-")) {
+      f.add(`${at}.service`, "motif-binder", `${component} binds ${b.service}: only cadence may hold a service binding to a Motif`);
     }
     if (kind === "services" && has(b, "entrypoint")) {
       if (typeof b.entrypoint !== "string" || !ENTRYPOINT_RE.test(b.entrypoint)) {
@@ -904,6 +913,18 @@ function fillVars(env, vars, hosts, facts) {
       const href = privacyHref(env, hosts);
       if (!href.ok) return { ok: false, reason: `vars.${k}: ${href.reason}` };
       out[k] = href.value;
+      continue;
+    }
+    if (v === "{{tonic-frame}}") {
+      const problem = tonicFrameProblem(facts?.tonicFrame);
+      if (problem !== null) return { ok: false, reason: `vars.${k}: ${v}: ${problem}` };
+      out[k] = facts.tonicFrame;
+      continue;
+    }
+    if (v === "{{tonic-publish-keys}}") {
+      const problem = tonicPublishKeysProblem(facts?.tonicPublishKeys);
+      if (problem !== null) return { ok: false, reason: `vars.${k}: ${v}: ${problem} (the root's output, from TF_VAR_tonic_publish_keys)` };
+      out[k] = facts.tonicPublishKeys;
       continue;
     }
     if (v === "{{fermata-sign-in-limits}}") {

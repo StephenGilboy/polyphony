@@ -33,7 +33,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | 7 | PLAT-0010 On a pull request the gate checks only what the change affects; main stays full | PLAT-0009, CAD-0002, CTR-0005, FER-0002, FER-0004, INFRA-0006 and OPS-0003 merged |
 | 8 | FER-0002 Fermata storage - Subjects, last-used and the Audit log in D1 | FER-0001 and INFRA-0005 merged |
 | 8 | OPS-0003 Live checks - smoke and attacker scenarios against a deployed environment | INFRA-0004, INFRA-0005, CAD-0002 and FER-0002 merged |
-| 8 | PLAT-0011 One file per decision and follow-up, numbered by the merge script | PLAT-0003, PLAT-0004, PLAT-0010, PLAT-0012, PLAT-0014, PLAT-0008, INFRA-0001, INFRA-0003, INFRA-0004, INFRA-0006, CTR-0005, CAD-0002, FER-0002 and OPS-0003 merged |
+| 8 | PLAT-0011 One file per decision and follow-up, numbers claimed from a ledger and checked at merge | PLAT-0003, PLAT-0004, PLAT-0010, PLAT-0012, PLAT-0014, PLAT-0008, INFRA-0001, INFRA-0003, INFRA-0004, INFRA-0006, CTR-0005, CAD-0002, FER-0002 and OPS-0003 merged |
 | 8 | PLAT-0012 One merge lane - a steward merges labelled PRs in order and keeps main green | PLAT-0003, PLAT-0004, CAD-0002, CTR-0005, FER-0001, FER-0002, FER-0004, INFRA-0001, INFRA-0004, INFRA-0006, OPS-0003, PLAT-0008 and PLAT-0010 merged |
 | 9 | FER-0004 Fermata as the OAuth authorization server - metadata, clients, tokens and the TokenAuthority entrypoint | FER-0002, INFRA-0004 and OPS-0003 merged |
 | 9 | OPS-0009 Rotate staging's state passphrase and read-only state credential, so the Owner holds working ones | INFRA-0004, INFRA-0005, INFRA-0008, OPS-0006, PLAT-0010 and PLAT-0012 merged |
