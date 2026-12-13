@@ -196,6 +196,13 @@ test("security: given a fresh run, each value is shown once and only after it is
   for (const l of [...w.logs, ...r.lines]) for (const s of [v.next, v.secretAccessKey, w.P1]) assert.ok(!l.includes(s), l);
 });
 
+test("given a finished rotation, the summary says staging's deploy puts the derived secrets again and an Owner sign-in check can fail until then (FU-605)", async () => {
+  const w = world();
+  const r = await rotateStagingState(w.ports());
+  assert.equal(r.ok, true, r.lines.join("\n"));
+  assert.match(r.lines.join("\n"), /staging job puts staging's passphrase-derived secrets again \(FU-605\); until it finishes, an Owner sign-in live check can fail/);
+});
+
 test("given a fresh run, the credential it shows carries staging's state endpoint, so the stored values alone run access-token.sh", async () => {
   const w = world();
   const r = await rotateStagingState(w.ports());

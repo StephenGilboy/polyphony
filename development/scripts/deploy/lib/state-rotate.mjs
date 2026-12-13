@@ -127,8 +127,10 @@ export function rewriteHcl(from, to, passes) {
 
 /**
  * The secrets manifest's rows derived from staging's passphrase, as
- * component.NAME (FU-605): the derived-* kinds, and owner-totp, which is
- * derived on staging (FER-0007 PR 5, D-330).
+ * component.NAME: the derived-* kinds, and owner-totp, which is derived on
+ * staging (FER-0007 PR 5, D-330). A rotation names them: their source
+ * fingerprint changes, so staging's next deploy puts them again (FU-605,
+ * FER-0007 PR 6a/6b).
  */
 export function derivedRows(doc) {
   const out = [];
@@ -143,7 +145,6 @@ const blank = (v) => typeof v !== "string" || v.trim() === "";
 /** The refusal for the job's inputs, or null when it may run. */
 export function preconditions({ mode, current, next, derived }) {
   if (mode !== "forward" && mode !== "back") return refused("POLYPHONY_STATE_ROTATE_MODE must be forward or back (the bootstrap sets it)");
-  if (derived.length > 0) return refused(`the secrets manifest has derived-* rows (${derived.join(", ")}), which are derived from the state passphrase; a rotation can't replace them yet (FU-605)`);
   if (blank(next)) return refused("TF_STATE_PASSPHRASE_NEXT is not set (the bootstrap writes it)");
   if (blank(current)) return refused("TF_STATE_PASSPHRASE is not set");
   if (next === current) return { line: OUTCOME.alreadyPromoted, code: 1 };
@@ -182,7 +183,14 @@ export async function rotate({ mode, passes, derived, tofu, log }) {
     if (!(await tofu.rewrite(at, next))) return failed(`the rewrite from ${at} to ${next} failed (see above); the state reads as ${at} or ${next}, and a re-run continues`);
     at = next;
   }
-  return (await verify(tofu, mode, log)) ?? (await planOutcome(tofu, mode, log));
+  const result = (await verify(tofu, mode, log)) ?? (await planOutcome(tofu, mode, log));
+  if (result.code === 0) namePutAgain(derived, log);
+  return result;
+}
+
+// FU-605: rows derived from the passphrase are put again by staging's next deploy, since their fingerprint changes.
+function namePutAgain(derived, log) {
+  if (derived.length > 0) log(`staging's next deploy puts these again, derived from the passphrase now in use: ${derived.join(", ")} (FU-605)`);
 }
 
 // The target reads alone, and the other passphrase reads nothing.

@@ -11,6 +11,7 @@ import { tonicFrameProblem } from "../../../environments/lib/tonic.mjs";
 import { parseTonicFrame } from "../../../../../edge/workers/motif-tonic/src/domain/config.ts";
 import { CONDITIONAL_VARS, checkJob, requiredNames, rootEnv } from "../../../deploy/lib/config.mjs";
 import { accessFactsFromOutputs } from "../../../deploy/lib/access-facts.mjs";
+import { placeholdersInRun } from "../../../deploy/lib/workers.mjs";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../..");
 const VAR = "POLYPHONY_TONIC_FRAME";
@@ -135,4 +136,16 @@ test("given drift.yml and the repo settings, the drift job passes both prefixed 
   }
   const settings = JSON.parse(readFileSync(join(REPO, "development/scripts/repo-settings/settings.json"), "utf8"));
   for (const n of ["STAGING_TF_VAR_tonic_publish_keys", "PRODUCTION_TF_VAR_tonic_publish_keys"]) assert.ok(settings.environments.drift.variables.includes(n), n);
+});
+
+// TON-0005 PR 3: Tonic deploys to staging with its issuer and frame. It names
+// no publish keys: the Profile is written through Tonic (TON-0007), whose
+// first PR gives Tonic its own pair as secrets. Until then it answers
+// Unavailable. Production gets Tonic with CAD-0005, like Echo and Cadence.
+test("given the repo, a staging run fills Tonic's issuer and frame and no publish keys, and production fills neither", () => {
+  const staging = placeholdersInRun(REPO, "staging");
+  for (const p of ["{{tonic-frame}}", "{{mcp-url}}"]) assert.ok(staging.has(p), p);
+  assert.ok(!staging.has("{{tonic-publish-keys}}"), "the roots' empty default would stop the guard");
+  const production = placeholdersInRun(REPO, "production");
+  assert.ok(!production.has("{{tonic-frame}}"), "production deploys no Tonic yet (staging-only)");
 });

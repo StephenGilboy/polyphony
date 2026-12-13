@@ -21,6 +21,7 @@ export const VERSIONS = {
   "polyphony-cadence-staging": ["a1b2c3d4-0000-4000-8000-000000000001"],
   "polyphony-motif-echo-staging": ["e5f6a7b8-0000-4000-8000-000000000002"],
   "polyphony-fermata-staging": ["f9e8d7c6-0000-4000-8000-000000000003"],
+  "polyphony-motif-tonic-staging": ["c0ffee00-0000-4000-8000-000000000004"],
 };
 // What a leaky fake puts in bodies and headers: an email, a JWT and the secrets.
 export const LEAK = `owner@example.test eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiJ4In0.c2lnbmF0dXJl ${CI_SECRET} ${CI_ID} ${SUBDOMAIN} ${TOTP} deadbeefdeadbeefdeadbeefdeadbeefdeadbeef`;
@@ -28,6 +29,9 @@ export const LEAK = `owner@example.test eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiJ4In0.c2l
 const json = (status, body, headers = {}) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } });
 const html = (status, headers = {}) => new Response("<html><body>not here</body></html>", { status, headers: { "content-type": "text/html", ...headers } });
 const TOOLS = { jsonrpc: "2.0", id: 1, result: { tools: [{ name: "echo.say", inputSchema: { type: "object" } }] } };
+const TONIC = ["tonic.contact", "tonic.profile", "tonic.projects", "tonic.review_findings", "tonic.search", "tonic.skills", "tonic.work_history"];
+/** Words a Tonic answer in the fake carries, which must never reach the report. */
+export const TONIC_ANSWER_MARK = "tonic-answer-text-never-reported";
 
 async function bodyOf(init) {
   const b = init.body;
@@ -50,7 +54,7 @@ async function bodyOf(init) {
 }
 
 /** A fake world. `misbehave` names one wrong behaviour (see the cases below). */
-export function fakeWorld({ misbehave = null, accessShape = "redirect", productionWorkers = false, productionUnresolved = false, captured = [] } = {}) {
+export function fakeWorld({ misbehave = null, accessShape = "redirect", productionWorkers = false, productionUnresolved = false, captured = [], tonicVersion = null } = {}) {
   const seen = [];
   const m = (k) => misbehave === k;
   // FER-0003 PR 6: Fermata is released to staging, so the honest world has it there.
@@ -91,7 +95,7 @@ export function fakeWorld({ misbehave = null, accessShape = "redirect", producti
     const doc = {
       resource: m("metadata-wrong-resource") ? `https://${url.host}/mcp/` : `https://${url.host}/mcp`,
       authorization_servers: m("metadata-foreign-server") ? ["https://issuer.attacker.example.test/oauth"] : [`https://${url.host}/oauth`],
-      scopes_supported: m("metadata-offline-access") ? ["echo:read", "offline_access"] : ["echo:read"],
+      scopes_supported: m("metadata-offline-access") ? ["echo:read", "offline_access"] : m("tonic-scope-unlisted") ? ["echo:read"] : ["echo:read", "tonic:read"],
       bearer_methods_supported: ["header"],
     };
     const headers = m("metadata-sniffable") ? { "cache-control": "public, max-age=300" } : { "cache-control": "public, max-age=300", "x-content-type-options": "nosniff" };
@@ -106,12 +110,28 @@ export function fakeWorld({ misbehave = null, accessShape = "redirect", producti
     } catch {
       return cj(400, { error: "bad_request" });
     }
+    // TON-0005 PR 3: Tonic behind Cadence. Unavailable (Cadence's one tool error)
+    // until a Profile is published, then an answer carrying its version.
+    if (call?.method === "tools/list") return cj(200, { jsonrpc: "2.0", id: call.id ?? null, result: { tools: listed().map((name) => ({ name, inputSchema: { type: "object" } })) } });
+    const name = call?.params?.name;
+    if (call?.method === "tools/call" && (TONIC.includes(name) || (m("unknown-tool-answered") && name?.startsWith("tonic.")))) return cj(200, { jsonrpc: "2.0", id: call.id ?? null, result: tonicResult() });
     const said = call?.params?.arguments?.text;
     const reply = m("echo-wrong-answer") ? said : said === "Marco" ? "Polo" : said;
     const rpc = { jsonrpc: "2.0", id: call?.id ?? null, result: { content: [{ type: "text", text: reply }] } };
     if (call?.method !== "tools/call" || call?.params?.name !== "echo.say") return cj(200, { jsonrpc: "2.0", id: call?.id ?? null, error: { code: -32602, message: "unknown tool" } });
     if (m("echo-sse")) return new Response(`event: message\ndata: ${JSON.stringify(rpc)}\n\n`, { status: 200, headers: { "content-type": "text/event-stream", ...cadenceHeaders() } });
     return cj(200, rpc);
+  }
+
+  function listed() {
+    const tonic = m("tonic-tools-missing") ? TONIC.slice(1) : TONIC;
+    return ["echo.hello", "echo.say", ...tonic, ...(m("private-tool-listed") ? ["fugue.write_post"] : [])];
+  }
+  function tonicResult() {
+    if (m("tonic-other-error")) return { content: [{ type: "text", text: "Internal error: kv unavailable" }], isError: true };
+    if (m("tonic-bad-version")) return { content: [{ type: "text", text: JSON.stringify({ profile: {}, version: "not-a-version" }) }] };
+    if (tonicVersion === null) return { content: [{ type: "text", text: "The tool failed." }], isError: true };
+    return { content: [{ type: "text", text: JSON.stringify({ profile: { name: "Robin Example" }, version: tonicVersion, about: TONIC_ANSWER_MARK }) }] };
   }
 
   async function cadence(url, init, h) {
@@ -203,8 +223,8 @@ export function vars(over = {}) {
   };
 }
 export const WORKERS_DEV = { POLYPHONY_WORKERS_DEV_SUBDOMAIN: SUBDOMAIN, POLYPHONY_PREVIEW_VERSIONS: JSON.stringify(VERSIONS) };
-export const STAGING_COMPONENTS = { components: ["motif-echo", "fermata", "cadence"], stagingOnly: [], held: ["motif-fugue", "motif-tonic"] };
-export const PRODUCTION_COMPONENTS = { components: [], stagingOnly: ["motif-echo", "fermata", "cadence"], held: ["motif-fugue", "motif-tonic"] };
+export const STAGING_COMPONENTS = { components: ["motif-echo", "motif-tonic", "fermata", "cadence"], stagingOnly: [], held: ["motif-fugue"] };
+export const PRODUCTION_COMPONENTS = { components: [], stagingOnly: ["motif-echo", "motif-tonic", "fermata", "cadence"], held: ["motif-fugue"] };
 
 /** Collects what the suite writes, to check for sentinels. */
 export function sink() {
