@@ -1,8 +1,7 @@
-// What a publish changes (TON-0003), printed before any write so the
-// reviewer of the content source's workflow sees it: per section, the items
+// What a publish changes (TON-0003; Tonic's draft Tool since TON-0007): per section, the items
 // added, changed or removed, and the sources each one cites by kind. Pure.
-import { escapeSample } from "../../src/domain/parse.ts";
-import type { ProfileDocument, Source } from "../../src/domain/profile.ts";
+import { escapeSample } from "./parse.ts";
+import type { ProfileDocument, Source } from "./profile.ts";
 
 export type Section = "person" | "roles" | "skills" | "projects" | "review_findings" | "contact";
 export type Change = "added" | "changed" | "removed";

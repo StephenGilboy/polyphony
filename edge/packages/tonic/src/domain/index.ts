@@ -12,3 +12,6 @@ export * from "./manifest.ts";
 export { type SearchIndex, searchIndex } from "./search/rank.ts";
 export * from "./storage-keys.ts";
 export * from "./signed.ts";
+export * from "./diff.ts";
+export * from "./secrets.ts";
+export * from "./history.ts";

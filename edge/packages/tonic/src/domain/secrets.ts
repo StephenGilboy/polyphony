@@ -4,7 +4,7 @@
 // contact-detail net, not a proof; FU-420 asks whether it belongs in the
 // parser, where Tonic would apply it on read too. Pure. A finding names the
 // rule and the path, never the value.
-import type { ProfileDocument } from "../../src/domain/profile.ts";
+import type { ProfileDocument } from "./profile.ts";
 
 export type SecretRule = "run-credential" | "github-token" | "private-key-block" | "jwk-private-member" | "aws-access-key" | "long-opaque-run";
 export type SecretFinding = { readonly rule: SecretRule; readonly path: string };
