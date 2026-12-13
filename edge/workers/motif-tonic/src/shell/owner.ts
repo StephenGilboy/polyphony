@@ -340,7 +340,7 @@ async function publishOrRollback(ctx: OwnerContext, args: { tool: "tonic.publish
     const fromDraft = stored.state.kind === "missing" ? await draftOf(ctx, args.version) : null;
     if (stored.state.kind === "missing" && fromDraft === null) throw new Refusal("not-stored", `${args.version} is neither the draft nor a stored version`);
     bytes = fromDraft ?? bytes;
-    if (stored.state.kind === "unverified") throw new Refusal("target-unverified", `${args.version} fails today's checks (${stored.state.rule})`);
+    if (stored.state.kind === "unverified") throw new Refusal("target-unverified", `${args.version} is stored but fails today's checks (${stored.state.rule}): withdraw it first, then publish the draft`);
     p = planned(planPublish({ version: args.version, kid: signer.kid, current: cur.state, stored: stored.state }));
   } else {
     p = planned(planRollback({ version: args.version, kid: signer.kid, current: cur.state, stored: stored.state }));
@@ -364,8 +364,8 @@ async function withdraw(ctx: OwnerContext, version: ProfileVersion): Promise<Cal
   const p = planned(planWithdraw({ version, current: cur.state, stored: present }));
   await apply(ctx, null, p, cur.text, undefined);
   const current = cur.state.kind === "none" ? null : cur.state.version;
-  await settleHistory(ctx, { previous: cur.state.kind === "valid" ? cur.state.version : null, next: null, moved: false, drop: version });
-  return toolAnswer(writeAnswer({ action: "withdrawn", version, replaces: current, pruned: [] }));
+  const pruned = await settleHistory(ctx, { previous: cur.state.kind === "valid" ? cur.state.version : null, next: null, moved: false, drop: version });
+  return toolAnswer(writeAnswer({ action: "withdrawn", version, replaces: current, pruned }));
 }
 
 /** One Owner Tool's answer; a KV failure or timeout is the fixed Unavailable. */

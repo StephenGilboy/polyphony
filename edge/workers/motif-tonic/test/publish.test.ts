@@ -4,7 +4,7 @@
 // Tonic checks the bytes it is about to sign again: their SHA-256 is the
 // version, and the parser and both nets accept them.
 import { TEST_KEY } from "@polyphony/testkit/claims";
-import { historyText, parsePointer } from "@polyphony/tonic";
+import { type ProfileVersion, historyText, parsePointer } from "@polyphony/tonic";
 import { beforeEach, describe, expect, it } from "vitest";
 import { PUBLISH_KEY } from "./fixtures/config.ts";
 import {
@@ -17,6 +17,7 @@ import {
   body,
   ownerCall,
   ownerClaims,
+  pointerFor,
   publish,
   putVersion,
   recordingKv,
@@ -215,5 +216,58 @@ describe("pruning on publish", () => {
     expect(r).toMatchObject({ done: true, action: "published", pruned: [old] });
     expect(await KV.get(`profile/version/${old}`, "text")).toBeNull();
     expect(await KV.get(`profile/version/${recent}`, "text")).not.toBeNull();
+  });
+});
+
+describe("withdraw prunes too", () => {
+  it("given a version due for pruning, when the Owner withdraws another, then the answer lists the pruned one and it is gone", async () => {
+    const old = await putVersion(canonical(docVariant(1)));
+    const other = await putVersion(canonical(docVariant(2)));
+    const current = await publish(docVariant(3));
+    const long = new Date(Date.now() - 91 * 86_400_000).toISOString();
+    const lately = new Date(Date.now() - 10 * 86_400_000).toISOString();
+    await KV.put(
+      "profile/history",
+      historyText([
+        { version: old, from: long, until: long },
+        { version: other, from: lately, until: lately },
+        { version: current, from: lately, until: null },
+      ]),
+    );
+    const r = answer(await ownerCall(motif, "tonic.withdraw_version", { version: other }));
+    expect(r).toMatchObject({ done: true, action: "withdrawn", version: other, pruned: [old] });
+    expect(await KV.get(`profile/version/${old}`, "text")).toBeNull();
+    expect(await KV.get(`profile/version/${current}`, "text")).not.toBeNull();
+  });
+});
+
+describe("security: given the pointer moves between Tonic's first read and its write", () => {
+  it("when publishing, then Tonic reads it again before moving it, refuses as current-moved, and never writes the pointer", async () => {
+    const first = await drafted(sampleDoc());
+    await ownerCall(motif, "tonic.publish_profile", { version: first, replaces: null });
+    const next = await drafted(changedDoc());
+    const raced = await pointerFor(next as ProfileVersion);
+    // A KV whose second read of profile/current sees another writer's pointer.
+    let reads = 0;
+    const pointerWrites: string[] = [];
+    const kv = {
+      ...KV,
+      get: async (key: string, type: "text" | "arrayBuffer") => {
+        if (key === "profile/current" && ++reads === 2) await KV.put("profile/current", raced);
+        return KV.get(key, type as "text");
+      },
+      getWithMetadata: (key: string, type: "arrayBuffer") => KV.getWithMetadata(key, type),
+      put: (key: string, value: string | ArrayBuffer | Uint8Array, o?: { metadata?: unknown }) => {
+        if (key === "profile/current") pointerWrites.push(key);
+        return KV.put(key, value, o);
+      },
+      delete: (key: string) => KV.delete(key),
+      list: (o?: { prefix?: string; cursor?: string }) => KV.list(o),
+    };
+    const r = answer(JSON.parse(await tonicWith({ PROFILE: kv }).call(await ownerClaims(), "tonic.publish_profile", JSON.stringify({ version: next, replaces: first }))));
+    expect(r).toMatchObject({ done: false, refusal: "current-moved" });
+    expect(reads).toBeGreaterThanOrEqual(2);
+    expect(pointerWrites).toEqual([]);
+    expect(await KV.get("profile/current", "text")).toBe(raced);
   });
 });
