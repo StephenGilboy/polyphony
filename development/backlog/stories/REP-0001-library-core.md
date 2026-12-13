@@ -4,7 +4,7 @@ context: Library
 epic: REP
 title: Library core - Lessons, Proposals, Supersede and Withdrawal, Shelves and Sketches, the two nets and the Library framing
 type: domain
-wave: null   # after CAD-0005 (after-launch backlog); the name in D-343 must be settled first
+wave: null   # after CAD-0005 (after-launch backlog)
 branch: story/REP-0001-library-core
 model_tier: top
 paths:
