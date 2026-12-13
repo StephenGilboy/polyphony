@@ -19,7 +19,7 @@ beforeAll(() => {
 });
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));
 
-const ROUTES = ["/connect*", "/chat*", "/", "/index.md", "/llms.txt", "/.well-known/ai-catalog.json"];
+const ROUTES = ["/connect*", "/chat*", "/", "/index.md", "/llms.txt", "/.well-known/ai-catalog.json", "/privacy", "/privacy.md", "/terms", "/terms.md"];
 const ASSETS = { directory: "./public", binding: "ASSETS", run_worker_first: true, html_handling: "none", not_found_handling: "none" };
 
 describe("security: the production bundle", () => {
@@ -67,8 +67,15 @@ describe("Wrangler's own reading of wrangler.jsonc", () => {
     const patterns = (config.routes ?? []).map((r) => (typeof r === "string" ? r : r.pattern));
     expect(patterns).toEqual(env === undefined ? [] : ROUTES.map((p) => `{{host}}${p}`));
     if (env !== undefined) {
-      // Staging and production hold only the MCP URL the deploy fills; the rest of the site config is FU-480's.
-      expect(config.vars).toEqual({ POLYPHONY_ENVIRONMENT: env, MCP_URL: "{{mcp-url}}" });
+      // Staging and production hold the values the deploy fills (OVT-0009 PR 4); the jurisdiction and contact stay FU-480's.
+      expect(config.vars).toEqual({
+        POLYPHONY_ENVIRONMENT: env,
+        MCP_URL: "{{mcp-url}}",
+        LIVE_COMPONENTS: "{{live-components}}",
+        FERMATA_LIFETIMES: "{{fermata-lifetimes}}",
+        CONTENT_LICENCE: "{{content-licence}}",
+        LICENCE_HOLDER: "{{licence-holder}}",
+      });
     }
   });
 });
