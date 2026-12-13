@@ -23,6 +23,9 @@ import type { Lifetimes } from "./generated/lifetimes.ts";
 import type { LinkState } from "./generated/link_state.ts";
 import type { CodeDecision } from "./generated/owner_code_decision.ts";
 import type { OwnerAttempt } from "./generated/owner_attempt.ts";
+import type { BackupDecision } from "./generated/owner_backup_decision.ts";
+import type { BackupFound } from "./generated/owner_backup_found.ts";
+import type { OwnerCodeKind } from "./generated/owner_code_kind.ts";
 import type { SubjectKind } from "./generated/subject_kind.ts";
 import type { ProbeAnswer } from "./generated/motif_health_probe_answer.ts";
 import type { Registry, Transition } from "./generated/motif_health_registry.ts";
@@ -54,6 +57,9 @@ export type { Lifetimes } from "./generated/lifetimes.ts";
 export type { LinkState } from "./generated/link_state.ts";
 export type { CodeDecision } from "./generated/owner_code_decision.ts";
 export type { OwnerAttempt } from "./generated/owner_attempt.ts";
+export type { BackupDecision } from "./generated/owner_backup_decision.ts";
+export type { BackupFound } from "./generated/owner_backup_found.ts";
+export type { OwnerCodeKind } from "./generated/owner_code_kind.ts";
 export type { SubjectKind } from "./generated/subject_kind.ts";
 export type { ProbeAnswer } from "./generated/motif_health_probe_answer.ts";
 export type { HistoryEntry, OwnerVia, Registry, Transition } from "./generated/motif_health_registry.ts";
@@ -68,6 +74,10 @@ export const CONTRACT_VERSION: string = rt.limits.contract_version;
 export const MAX_FAILED_CODES: number = rt.limits.max_failed_codes;
 /** How long a Pending owner grant waits for a code, in seconds (D-34): its cookie's Max-Age and the storage guard's cutoff. */
 export const PENDING_LIFETIME_SECS: number = rt.limits.pending_lifetime_secs;
+/** Codes in a backup set (D-36), for the shell that makes them. */
+export const BACKUP_SET_SIZE: number = rt.limits.backup_set_size;
+/** Characters in a backup code (D-36): 16 base32 characters, 80 bits. */
+export const BACKUP_CODE_CHARS: number = rt.limits.backup_code_chars;
 
 const encoder = new TextEncoder();
 
@@ -937,4 +947,28 @@ export function pendingExpired(createdAt: number, now: number): Result<boolean> 
 export function failureWindowStart(now: number): Result<number> {
   if (!isTime(now)) return fail(MALFORMED);
   return rt.call(() => raw.failure_window_start(now));
+}
+
+// --------------------------------------------------------- Backup codes (FER-0008)
+
+/** Which kind of Owner code `typed` is: a TOTP code, a backup code in its normal form (for the shell to hash), or malformed. */
+export function ownerCodeKind(typed: string): Result<OwnerCodeKind> {
+  const problem = rt.check(typed);
+  return problem ? fail(problem) : rt.call(() => raw.owner_code_kind(typed));
+}
+
+/** A backup code as shown once (`ABCD-EFGH-JKLM-NPQR`), or null when it isn't one. */
+export function displayBackupCode(code: string): Result<string | null> {
+  const problem = rt.check(code);
+  return problem ? fail(problem) : rt.call(() => raw.display_backup_code(code));
+}
+
+/**
+ * What a backup code does: `found` is what the shell's lookup of its keyed
+ * hash in the Owner's live set answered, `failedBefore` the failed Owner
+ * codes of any kind counted in the last hour before this one (D-34, D-36).
+ */
+export function acceptBackup(found: BackupFound, failedBefore: number): Result<BackupDecision> {
+  if (!isTime(failedBefore)) return fail(MALFORMED);
+  return rt.call(() => raw.accept_backup(found, failedBefore));
 }
