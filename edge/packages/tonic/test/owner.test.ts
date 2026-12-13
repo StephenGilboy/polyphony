@@ -14,8 +14,10 @@ import {
   draftAnswer,
   parseOwnerArgs,
   refusedDraftAnswer,
+  refusedWriteAnswer,
   showDraftAnswer,
   versionsAnswer,
+  writeAnswer,
 } from "../src/domain/owner.ts";
 import type { ProfileDocument, ProfileVersion } from "../src/domain/profile.ts";
 import { OWNER_TOOLS, SCOPE, TONIC_TOOLS, WRITE_SCOPE, isOwnerTool } from "../src/domain/tools.ts";
@@ -39,7 +41,6 @@ function bodyOf(r: ReturnType<typeof draftAnswer>): Record<string, unknown> {
 describe("the Owner's Tools in the manifest", () => {
   it("lists tonic.draft_profile, tonic.show_draft and tonic.profile_versions after the read Tools, each requiring tonic:write", () => {
     const m = tonicManifest(CONTRACT_VERSION);
-    expect(OWNER_TOOLS).toEqual(["tonic.draft_profile", "tonic.show_draft", "tonic.profile_versions"]);
     expect(WRITE_SCOPE).toBe("tonic:write");
     expect(m.tools.map((t) => t.name)).toEqual([...TONIC_TOOLS, ...OWNER_TOOLS]);
     for (const t of m.tools) expect(t.required_scope, t.name).toBe(isOwnerTool(t.name) ? WRITE_SCOPE : SCOPE);
@@ -59,7 +60,13 @@ describe("the Owner's Tools in the manifest", () => {
 
   it("no read Tool is an Owner Tool, and no Owner Tool parses as a read Tool's arguments", () => {
     for (const t of TONIC_TOOLS) expect(isOwnerTool(t)).toBe(false);
-    for (const t of OWNER_TOOLS) expect(parseOwnerArgs(t, t === "tonic.draft_profile" ? { document: sample() } : {}).ok).toBe(true);
+    const valid: Record<string, unknown> = {
+      "tonic.draft_profile": { document: sample() },
+      "tonic.publish_profile": { version: V1, replaces: null },
+      "tonic.rollback_profile": { version: V1, replaces: V2 },
+      "tonic.withdraw_version": { version: V1 },
+    };
+    for (const t of OWNER_TOOLS) expect(parseOwnerArgs(t, valid[t] ?? {}).ok, t).toBe(true);
     expect(parseOwnerArgs("tonic.profile", {}).ok).toBe(false);
   });
 });
@@ -190,5 +197,43 @@ describe("the stored versions", () => {
       [V1, T0],
       [V2, null],
     ]);
+  });
+});
+
+describe("the publishing Tools (PR 3)", () => {
+  it("are listed after the draft Tools, each requiring tonic:write; withdraw is the one destructive Tool", () => {
+    const m = tonicManifest(CONTRACT_VERSION);
+    expect(OWNER_TOOLS).toEqual(["tonic.draft_profile", "tonic.show_draft", "tonic.profile_versions", "tonic.publish_profile", "tonic.rollback_profile", "tonic.withdraw_version"]);
+    const version = { type: "string", pattern: "^[A-Za-z0-9_-]{43}$" };
+    const replaces = { anyOf: [version, { type: "null" }] };
+    for (const name of ["tonic.publish_profile", "tonic.rollback_profile"]) {
+      const t = m.tools.find((x) => x.name === name);
+      expect(t?.input_schema).toEqual({ type: "object", properties: { version, replaces }, required: ["version", "replaces"], additionalProperties: false });
+      expect(t?.annotations).toEqual({ readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false });
+    }
+    const w = m.tools.find((x) => x.name === "tonic.withdraw_version");
+    expect(w?.input_schema).toEqual({ type: "object", properties: { version }, required: ["version"], additionalProperties: false });
+    expect(w?.annotations).toEqual({ readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false });
+  });
+
+  it("take a version and the version they expect to replace (null: nothing published); withdraw takes a version alone", () => {
+    expect(parseOwnerArgs("tonic.publish_profile", { version: V1, replaces: null })).toEqual({ ok: true, value: { tool: "tonic.publish_profile", version: V1, replaces: null } });
+    expect(parseOwnerArgs("tonic.rollback_profile", { version: V1, replaces: V2 })).toEqual({ ok: true, value: { tool: "tonic.rollback_profile", version: V1, replaces: V2 } });
+    expect(parseOwnerArgs("tonic.withdraw_version", { version: V1 })).toEqual({ ok: true, value: { tool: "tonic.withdraw_version", version: V1 } });
+    for (const [tool, args] of [
+      ["tonic.publish_profile", { version: V1 }],
+      ["tonic.publish_profile", { version: "short", replaces: null }],
+      ["tonic.publish_profile", { version: V1, replaces: "short" }],
+      ["tonic.rollback_profile", { version: V1, replaces: null, extra: 1 }],
+      ["tonic.withdraw_version", { version: V1, replaces: null }],
+      ["tonic.withdraw_version", {}],
+    ] as const) {
+      expect(parseOwnerArgs(tool, args).ok, `${tool} ${JSON.stringify(args)}`).toBe(false);
+    }
+  });
+
+  it("answer what was done, or the refusal with its detail; nothing else", () => {
+    expect(bodyOf(writeAnswer({ action: "published", version: V2, replaces: V1, pruned: [V3] }))).toEqual({ done: true, action: "published", version: V2, replaces: V1, pruned: [V3] });
+    expect(bodyOf(refusedWriteAnswer("current-moved", `${V2} is current, not ${V1}`))).toEqual({ done: false, refusal: "current-moved", detail: `${V2} is current, not ${V1}` });
   });
 });

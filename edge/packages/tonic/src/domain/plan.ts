@@ -1,8 +1,9 @@
-// The publish command's decisions (TON-0003), pure: a snapshot of the target
+// The publish decisions (TON-0003; Tonic's Owner Tools since TON-0007), pure: a snapshot of the target
 // goes in (what the shell read and verified), a refusal or an ordered list
 // of writes comes out. Idempotence and every refusal are decided here; the
-// shell (command.ts) only reads, verifies, signs and writes.
-import type { ProfileVersion } from "../../src/domain/profile.ts";
+// shells (the publish command, Tonic's shell/owner.ts) only read, verify,
+// sign and write.
+import type { ProfileVersion } from "./profile.ts";
 
 export type PublishEnvironment = "staging" | "production";
 
@@ -39,13 +40,15 @@ function pointerNote(environment: PublishEnvironment | undefined, current: Point
 }
 
 /**
- * Publish `version` (already parsed, checked and hashed). Production takes
- * only staging's current version, as staging's own signed pointer names it.
+ * Publish `version` (already parsed, checked and hashed). When the caller
+ * names the environment production (the publish command), it takes only
+ * staging's current version, as staging's own signed pointer names it;
+ * Tonic names none, since each environment has its own Profile (TON-0007).
  * The version is written unless it is stored and signed with the run's key;
  * the pointer moves unless it already names it under the run's key.
  */
 export function planPublish(input: {
-  environment: PublishEnvironment;
+  environment?: PublishEnvironment;
   version: ProfileVersion;
   kid: string;
   current: PointerState;

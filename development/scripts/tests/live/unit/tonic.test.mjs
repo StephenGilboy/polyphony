@@ -3,20 +3,20 @@
 // Cadence's and Fermata's metadata list tonic:read. On a run that may send a
 // Sign-in mail, the token checks share the run's one sign-in: the Tool list,
 // tonic.profile's version (or "no staging Profile published" until TON-0007)
-// and the unknown-Tool error. Each passes against the honest fake world and
+// the unknown-Tool error, and (TON-0007) the same error for an Owner Tool. Each passes against the honest fake world and
 // fails, naming itself, against a world wrong in exactly one way; answer
 // text never reaches the report.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { runLive } from "../../../../live/lib/main.mjs";
-import { PUBLIC_TOOLS, TONIC_TOOLS } from "../../../../live/tonic/index.mjs";
-import { TONIC_TOOLS as MANIFEST_TONIC_TOOLS } from "../../../../../edge/packages/tonic/src/domain/tools.ts";
+import { OWNER_TOOL, PUBLIC_TOOLS, TONIC_TOOLS } from "../../../../live/tonic/index.mjs";
+import { OWNER_TOOLS, TONIC_TOOLS as MANIFEST_TONIC_TOOLS } from "../../../../../edge/packages/tonic/src/domain/tools.ts";
 import { echoManifest } from "../../../../../edge/workers/motif-echo/src/domain/manifest.ts";
 import { fakeWorld, vars, sink, WORKERS_DEV, STAGING_COMPONENTS, TONIC_ANSWER_MARK } from "./fake.mjs";
 
 const DEPLOYED = { ...STAGING_COMPONENTS, components: [...STAGING_COMPONENTS.components, "mail-capture"] };
 const MAIL = { POLYPHONY_LIVE_SIGN_IN_MAIL: "1" };
-const IDS = ["tonic.scope-advertised", "tonic.tools-listed", "tonic.profile-version", "tonic.unknown-tool"];
+const IDS = ["tonic.scope-advertised", "tonic.tools-listed", "tonic.profile-version", "tonic.unknown-tool", "tonic.owner-tools-hidden"];
 const VERSION = "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_abcde";
 
 async function run(world, { over = MAIL, components = DEPLOYED, select = "component:tonic" } = {}) {
@@ -31,6 +31,7 @@ test("given the Tool lists, Tonic's are its manifest's and the Public set is Ech
   assert.deepEqual([...TONIC_TOOLS].sort(), [...MANIFEST_TONIC_TOOLS].sort());
   const echo = echoManifest("0.0.0").tools.map((t) => t.name);
   assert.deepEqual([...PUBLIC_TOOLS].sort(), [...echo, ...TONIC_TOOLS].sort());
+  assert.ok(OWNER_TOOLS.includes(OWNER_TOOL));
 });
 
 test("given the honest world before any publish, every Tonic check passes and tonic.profile reports no staging Profile published", async () => {
@@ -54,6 +55,7 @@ for (const [misbehave, id] of [
   ["tonic-other-error", "tonic.profile-version"],
   ["tonic-bad-version", "tonic.profile-version"],
   ["unknown-tool-answered", "tonic.unknown-tool"],
+  ["owner-tool-answered", "tonic.owner-tools-hidden"],
 ]) {
   test(`security: given a world where ${misbehave}, ${id} fails and the report names it`, async () => {
     const r = await run(fakeWorld({ misbehave }));
