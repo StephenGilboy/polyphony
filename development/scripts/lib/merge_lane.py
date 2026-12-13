@@ -159,51 +159,62 @@ def lock_issue(issues: list, login: str) -> tuple[int, str] | None:
 
 
 def lock_state(timeline: list, now: float, login: str) -> tuple[str, str]:
-    """Who holds the lock, from the lock issue's timeline (FU-604, D-314, D-315).
+    """Who holds the lock, from the lock issue's timeline (FU-604, D-314,
+    D-315, FU-666).
 
     A lane adds the label, then posts a claim comment with its run id, then
-    reads the timeline. The lock is held while the label is on; its owner is
-    the first claim after the label went on (the first `labeled` event after
-    the last `unlabeled` one). GitHub lists events of one second in either
-    order, so when no claim follows the label, the first claim since the last
-    release made in the label's own second owns it (FU-666). Comments are
-    ordered as GitHub made them and each lane reads after its own claim, so
-    racing lanes agree on one owner.
+    reads the timeline. The lock is held while the label is on (the last
+    `labeled` event with no `unlabeled` after it). Its owner is the earliest
+    claim by the lane's login made in or after the label's second, the
+    previous holder's claim excepted. GitHub dates events to the second and
+    lists a comment before a label event of the same second (seen on the
+    lock issue, Dec 13), so a claim made in the label's second may come
+    before the label in the list; list order breaks ties within a second.
+    Every lane applies this to the same timeline, so racing lanes agree on
+    one owner, and a claim posted later never displaces an earlier one.
     Only claims by the lane's login count: anyone can comment on the issue.
     Returns ("free", ""), ("held", RUN) or ("stale", RUN); RUN is "" when no
     claim came (a lane that died between the two steps). Stale is older than
     STALE_AFTER_SECONDS by GitHub's time on the claim, or on the label when
     there is no claim; a lock that can't be dated is held."""
-    on_at: object = None
-    run, at = "", None
-    # Claims since the last release but listed before the label (FU-666):
-    # GitHub orders events of one second either way, so a lane's own claim,
-    # made in the second its label went on, can come first.
-    early: list[tuple[str, object]] = []
-    for item in timeline:
-        if not isinstance(item, dict):
-            continue
-        ev = item.get("event")
-        if ev in ("labeled", "unlabeled") and isinstance(item.get("label"), dict) and item["label"].get("name") == LOCK_LABEL:
-            if ev == "unlabeled":
-                on_at, run, at, early = None, "", None, []
-            elif on_at is None:
-                on_at = item.get("created_at")
-        elif ev == "commented" and not run and _login(item, "user", "actor") == login:
-            # The first line only: a client may append a footer to every comment it posts.
-            m = CLAIM.match(str(item.get("body", "")).strip().split("\n", 1)[0].strip())
-            if m and _when(m.group("at")) is not None:
-                if on_at is not None:
-                    run, at = m.group("run"), item.get("created_at")
-                else:
-                    early.append((m.group("run"), item.get("created_at")))
-    if on_at is None:
+    items = [i for i in timeline if isinstance(i, dict)]
+
+    def lock_event(i: dict) -> str | None:
+        if i.get("event") in ("labeled", "unlabeled") and isinstance(i.get("label"), dict) and i["label"].get("name") == LOCK_LABEL:
+            return str(i["event"])
+        return None
+
+    # The current cycle: the first `labeled` after the last `unlabeled`.
+    last_off = max((n for n, i in enumerate(items) if lock_event(i) == "unlabeled"), default=-1)
+    on = next((n for n, i in enumerate(items) if n > last_off and lock_event(i) == "labeled"), None)
+    if on is None:
         return ("free", "")
-    if not run:
-        # No claim after the label: the first earlier claim of the label's own second.
-        same = [(r, a) for r, a in early if a is not None and a == on_at]
-        if same:
-            run, at = same[0]
+    on_at = items[on].get("created_at")
+    on_when = _when(on_at)
+    # The previous holder keeps nothing: its claim may share the second.
+    before = "" if last_off < 0 else lock_state(items[:last_off], now, login)[1]
+
+    claims: list[tuple[int, str, object]] = []
+    for n, i in enumerate(items):
+        if i.get("event") != "commented" or _login(i, "user", "actor") != login:
+            continue
+        # The first line only: a client may append a footer to every comment it posts.
+        m = CLAIM.match(str(i.get("body", "")).strip().split("\n", 1)[0].strip())
+        if m and _when(m.group("at")) is not None:
+            claims.append((n, m.group("run"), i.get("created_at")))
+
+    def eligible(n: int, r: str, a: object) -> bool:
+        if r == before:
+            return False
+        w = _when(a)
+        if on_when is None or w is None:
+            # Undatable: only claims listed after the label count.
+            return n > on
+        return w >= on_when and (n > last_off or int(w) == int(on_when))
+
+    # The timeline is in time order, ties within a second listed in order: the first eligible claim is the earliest.
+    owners = [(r, a) for n, r, a in claims if eligible(n, r, a)]
+    run, at = owners[0] if owners else ("", None)
     when = _when(at if run else on_at)
     stale = when is not None and now - when > STALE_AFTER_SECONDS
     return ("stale" if stale else "held", run)

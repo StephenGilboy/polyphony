@@ -551,17 +551,23 @@ t0, now = "2026-12-10T10:00:00Z", 1796897400  # 10:10Z
 assert m.lock_state([], now, me) == ("free", "")
 assert m.lock_state([L("labeled", t0, 1), C(a, t0, 2), C(b, t0, 3)], now, me) == ("held", a)
 assert m.lock_state([L("labeled", t0, 1), C(a, t0, 2), L("unlabeled", t0, 3)], now, me) == ("free", "")
-# a claim from before the last release, or before the label went on, owns nothing
-assert m.lock_state([C(a, t0, 1), L("labeled", t0, 2), C(b, t0, 3)], now, me) == ("held", b)
+# a claim from before the last release owns nothing
 assert m.lock_state([L("labeled", t0, 1), C(a, t0, 2), L("unlabeled", t0, 3), L("labeled", t0, 4), C(b, t0, 5)], now, me) == ("held", b)
-# FU-666: GitHub lists events of one second in either order, so a claim a lane made in the
-# same second as its label may come before the label. With no claim after the label, the
-# claim of that same second since the last release owns the lock; an older one never does.
+# FU-666: GitHub dates events to the second and lists a comment before a label event of the
+# same second, so a claim made in the label second may come before the label. The owner is
+# the earliest claim made in or after the label second (list order within a second), never
+# the previous holder; a claim posted later never displaces an earlier one.
 assert m.lock_state([C(a, t0, 1), L("labeled", t0, 2)], now, me) == ("held", a)
-assert m.lock_state([L("labeled", t0, 1), C(b, t0, 2), L("unlabeled", t0, 3), C(a, t0, 4), L("labeled", t0, 5)], now, me) == ("held", a)
+assert m.lock_state([C(a, t0, 1), L("labeled", t0, 2), C(b, t0, 3)], now, me) == ("held", a)
+assert m.lock_state([C(a, t0, 1), L("labeled", t0, 2), C(b, "2026-12-10T10:00:01Z", 3)], now, me) == ("held", a)
 assert m.lock_state([C(b, t0, 1), C(a, t0, 2), L("labeled", t0, 3)], now, me) == ("held", b)
+assert m.lock_state([L("labeled", t0, 1), C(b, t0, 2), L("unlabeled", t0, 3), C(a, t0, 4), L("labeled", t0, 5)], now, me) == ("held", a)
+# a stale-lock break in one second: our claim, then the release, then our label
+assert m.lock_state([C(a, t0, 1), L("unlabeled", t0, 2), L("labeled", t0, 3)], now, me) == ("held", a)
+# ... but the previous holder claim of that second owns nothing again
+assert m.lock_state([L("labeled", t0, 1), C(b, t0, 2), L("unlabeled", t0, 3), L("labeled", t0, 4)], now, me) == ("held", "")
+# an older claim, or one by another account, owns nothing
 assert m.lock_state([C(a, "2026-12-10T09:59:59Z", 1), L("labeled", t0, 2)], now, me) == ("held", "")
-assert m.lock_state([C(a, t0, 1), L("unlabeled", t0, 2), L("labeled", t0, 3)], now, me) == ("held", "")
 assert m.lock_state([C(b, t0, 1, "outsider"), L("labeled", t0, 2)], now, me) == ("held", "")
 # stale by the time of the claim, or of the label when no claim came
 assert m.lock_state([L("labeled", "2026-12-10T09:30:00Z", 1), C(a, "2026-12-10T09:30:00Z", 2)], now, me) == ("stale", a)
@@ -571,6 +577,8 @@ assert m.lock_state([L("labeled", t0, 1)], now, me) == ("held", "")
 assert m.lock_state([L("labeled", t0, 1), {"event": "commented", "id": 2, "body": "merge-lane lock taken by run %s at x" % b, "created_at": t0},
                      {"event": "commented", "id": 3, "body": "hi run " + b, "created_at": t0}, C(a, t0, 4)], now, me) == ("held", a)
 assert m.lock_state([{"event": "labeled", "label": {"name": "merge-lane-locked"}, "created_at": "soon"}], now, me) == ("held", "")
+assert m.lock_state([C(a, t0, 1), {"event": "labeled", "label": {"name": "merge-lane-locked"}, "created_at": "soon"}], now, me) == ("held", "")
+assert m.lock_state([{"event": "labeled", "label": {"name": "merge-lane-locked"}, "created_at": "soon"}, C(a, t0, 2)], now, me) == ("held", a)
 # a claim by another account owns nothing, nor does one with no author
 assert m.lock_state([L("labeled", t0, 1), C(b, t0, 2, "outsider"), C(a, t0, 3)], now, me) == ("held", a)
 assert m.lock_state([L("labeled", t0, 1), {"event": "commented", "id": 2, "body": "merge-lane lock taken by run %s at %s" % (b, t0), "created_at": t0},
