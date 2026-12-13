@@ -32,6 +32,7 @@ new_world() {
     mkdir -p "$WD/fix" "$WD/bin"
     FIX="$WD/fix" W="$WD/work"
     ln -s "$HERE/stub-gh.sh" "$WD/bin/gh"
+    export MERGE_LANE_REREAD_SECONDS=0
     export GH_FIXTURES="$FIX" GH_LOG="$WD/gh.log" GH_LOCK_DIR="$WD/lock" MERGED_LOG="$WD/merged" REFUSE="${REFUSE:-}" BRIEF="${BRIEF:-}" STEAL="${STEAL:-}" CLOSE="${CLOSE:-}" GH_RACE="${GH_RACE:-}" GH_REOPEN_FAILS="${GH_REOPEN_FAILS:-}"
     : >"$GH_LOG"
     PATH="$WD/bin:$PATH"
@@ -397,6 +398,28 @@ scenario_racing_lanes_the_other_claim_lands_first_and_we_back_off() {
     log_lacks '^DELETE repos/octo/demo/issues/900/labels/'
 }
 
+scenario_our_claim_listed_before_our_label_in_the_same_second_still_takes_the_lock() {
+    # FU-666: GitHub lists events of one second in either order.
+    GH_RACE=tie new_world
+    add_pr 3 2026-12-10T11:00:00Z main false merge-ready src/three.txt
+    lane
+    expect_rc 0
+    [[ "$(merged_list)" == "3 " ]] || fail "expected #3 merged: the lock was ours"
+    lock_on && fail "our lock was left on"
+    true
+}
+
+scenario_our_claim_missing_from_the_first_read_is_read_again_before_giving_up() {
+    # FU-666: the timeline can lag the claim just posted.
+    GH_RACE=lag new_world
+    add_pr 3 2026-12-10T11:00:00Z main false merge-ready src/three.txt
+    lane
+    expect_rc 0
+    [[ "$(merged_list)" == "3 " ]] || fail "expected #3 merged after reading the lock again"
+    lock_on && fail "our lock was left on"
+    true
+}
+
 # other_issues JSON: more issues the issue list returns beside the lock issue.
 other_issues() { mkdir -p "$GH_LOCK_DIR"; echo "$1" >"$GH_LOCK_DIR/other-issues.json"; }
 
@@ -531,6 +554,15 @@ assert m.lock_state([L("labeled", t0, 1), C(a, t0, 2), L("unlabeled", t0, 3)], n
 # a claim from before the last release, or before the label went on, owns nothing
 assert m.lock_state([C(a, t0, 1), L("labeled", t0, 2), C(b, t0, 3)], now, me) == ("held", b)
 assert m.lock_state([L("labeled", t0, 1), C(a, t0, 2), L("unlabeled", t0, 3), L("labeled", t0, 4), C(b, t0, 5)], now, me) == ("held", b)
+# FU-666: GitHub lists events of one second in either order, so a claim a lane made in the
+# same second as its label may come before the label. With no claim after the label, the
+# claim of that same second since the last release owns the lock; an older one never does.
+assert m.lock_state([C(a, t0, 1), L("labeled", t0, 2)], now, me) == ("held", a)
+assert m.lock_state([L("labeled", t0, 1), C(b, t0, 2), L("unlabeled", t0, 3), C(a, t0, 4), L("labeled", t0, 5)], now, me) == ("held", a)
+assert m.lock_state([C(b, t0, 1), C(a, t0, 2), L("labeled", t0, 3)], now, me) == ("held", b)
+assert m.lock_state([C(a, "2026-12-10T09:59:59Z", 1), L("labeled", t0, 2)], now, me) == ("held", "")
+assert m.lock_state([C(a, t0, 1), L("unlabeled", t0, 2), L("labeled", t0, 3)], now, me) == ("held", "")
+assert m.lock_state([C(b, t0, 1, "outsider"), L("labeled", t0, 2)], now, me) == ("held", "")
 # stale by the time of the claim, or of the label when no claim came
 assert m.lock_state([L("labeled", "2026-12-10T09:30:00Z", 1), C(a, "2026-12-10T09:30:00Z", 2)], now, me) == ("stale", a)
 assert m.lock_state([L("labeled", "2026-12-10T09:30:00Z", 1)], now, me) == ("stale", "")

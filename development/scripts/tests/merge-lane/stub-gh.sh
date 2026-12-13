@@ -16,7 +16,10 @@
 # steward's proxy does. $GH_RACE=label puts another lane's label add and
 # claim just before our add; $GH_RACE=claim puts its claim (its add changed
 # nothing) just before ours; $GH_RACE=foreign puts a claim from another
-# account just before ours. $GH_REOPEN_FAILS refuses reopening the issue.
+# account just before ours. $GH_RACE=tie lists our claim before our label,
+# in the label's second, as GitHub may for events of one second (FU-666);
+# $GH_RACE=lag leaves our claim out of the first timeline read after it.
+# $GH_REOPEN_FAILS refuses reopening the issue.
 # `gh other-lane-takes-the-lock` stands for a stale-lock breaker taking the
 # lock from whoever holds it; `gh someone-closes-the-lock-issue` closes it.
 set -euo pipefail
@@ -97,6 +100,10 @@ print(json.dumps(out))' "$GH_LOCK_DIR" "$issue" "$LOGIN"
         grep -q '"state": *"open"' "$input" && rm -f "$GH_LOCK_DIR/closed"
         echo '{}'; exit 0 ;;
     "GET "*/issues/"$issue"/timeline)
+        if [[ -e "$GH_LOCK_DIR/lag" ]]; then
+            rm "$GH_LOCK_DIR/lag"
+            python3 -I -c 'import json,sys; print(json.dumps(json.load(open(sys.argv[1]))[:-1]))' "$GH_LOCK_DIR/timeline.json"; exit 0
+        fi
         cat "$GH_LOCK_DIR/timeline.json" 2>/dev/null || echo '[]'; exit 0 ;;
     "POST "*/issues/"$issue"/labels)
         if [[ "${GH_RACE:-}" == label ]]; then label_on; other_claim; fi
@@ -109,6 +116,19 @@ print(json.dumps(out))' "$GH_LOCK_DIR" "$issue" "$LOGIN"
         if [[ "${GH_RACE:-}" == claim ]]; then other_claim; fi
         if [[ "${GH_RACE:-}" == foreign ]]; then other_claim outsider fedcba9876543210; fi
         event commented "$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["body"])' "$input")"
+        if [[ "${GH_RACE:-}" == tie ]]; then
+            python3 -I - "$GH_LOCK_DIR/timeline.json" <<'PY'
+import json, sys
+p = sys.argv[1]
+t = json.load(open(p))
+claim = t.pop()
+at = max(i for i, e in enumerate(t) if e.get("event") == "labeled")
+claim["created_at"] = t[at]["created_at"]
+t.insert(at, claim)
+open(p, "w").write(json.dumps(t))
+PY
+        fi
+        if [[ "${GH_RACE:-}" == lag ]]; then touch "$GH_LOCK_DIR/lag"; fi
         exit 0 ;;
     GET\ *) ;;
     *) echo '{}'; exit 0 ;;

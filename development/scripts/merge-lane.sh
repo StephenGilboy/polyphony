@@ -135,6 +135,11 @@ take_lock() {
         --input "$(body claim "{\"body\":\"merge-lane lock taken by run $run_id at $(date -u +%Y-%m-%dT%H:%M:%SZ)\"}")" >/dev/null 2>"$work/err" ||
         die "cannot claim the lock: $(cat "$work/err")"
     lock_read || die "cannot read the lock: $(cat "$work/err")"
+    if [[ "$lock_run" == - ]]; then
+        # Our own claim isn't in the timeline yet (FU-666): read once more before deciding.
+        sleep "${MERGE_LANE_REREAD_SECONDS:-2}"
+        lock_read || die "cannot read the lock: $(cat "$work/err")"
+    fi
     [[ "$lock_run" == "$run_id" ]] || return 1 # another lane claimed first: its lock
     lock_issue_open || die "the lock issue #$lock_issue was closed while the lock was taken; run again"
     mine=1

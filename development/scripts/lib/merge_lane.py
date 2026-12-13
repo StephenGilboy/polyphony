@@ -164,8 +164,11 @@ def lock_state(timeline: list, now: float, login: str) -> tuple[str, str]:
     A lane adds the label, then posts a claim comment with its run id, then
     reads the timeline. The lock is held while the label is on; its owner is
     the first claim after the label went on (the first `labeled` event after
-    the last `unlabeled` one). Comments are ordered as GitHub made them and
-    each lane reads after its own claim, so racing lanes agree on one owner.
+    the last `unlabeled` one). GitHub lists events of one second in either
+    order, so when no claim follows the label, the first claim since the last
+    release made in the label's own second owns it (FU-666). Comments are
+    ordered as GitHub made them and each lane reads after its own claim, so
+    racing lanes agree on one owner.
     Only claims by the lane's login count: anyone can comment on the issue.
     Returns ("free", ""), ("held", RUN) or ("stale", RUN); RUN is "" when no
     claim came (a lane that died between the two steps). Stale is older than
@@ -173,22 +176,34 @@ def lock_state(timeline: list, now: float, login: str) -> tuple[str, str]:
     there is no claim; a lock that can't be dated is held."""
     on_at: object = None
     run, at = "", None
+    # Claims since the last release but listed before the label (FU-666):
+    # GitHub orders events of one second either way, so a lane's own claim,
+    # made in the second its label went on, can come first.
+    early: list[tuple[str, object]] = []
     for item in timeline:
         if not isinstance(item, dict):
             continue
         ev = item.get("event")
         if ev in ("labeled", "unlabeled") and isinstance(item.get("label"), dict) and item["label"].get("name") == LOCK_LABEL:
             if ev == "unlabeled":
-                on_at, run, at = None, "", None
+                on_at, run, at, early = None, "", None, []
             elif on_at is None:
                 on_at = item.get("created_at")
-        elif ev == "commented" and on_at is not None and not run and _login(item, "user", "actor") == login:
+        elif ev == "commented" and not run and _login(item, "user", "actor") == login:
             # The first line only: a client may append a footer to every comment it posts.
             m = CLAIM.match(str(item.get("body", "")).strip().split("\n", 1)[0].strip())
             if m and _when(m.group("at")) is not None:
-                run, at = m.group("run"), item.get("created_at")
+                if on_at is not None:
+                    run, at = m.group("run"), item.get("created_at")
+                else:
+                    early.append((m.group("run"), item.get("created_at")))
     if on_at is None:
         return ("free", "")
+    if not run:
+        # No claim after the label: the first earlier claim of the label's own second.
+        same = [(r, a) for r, a in early if a is not None and a == on_at]
+        if same:
+            run, at = same[0]
     when = _when(at if run else on_at)
     stale = when is not None and now - when > STALE_AFTER_SECONDS
     return ("stale" if stale else "held", run)
