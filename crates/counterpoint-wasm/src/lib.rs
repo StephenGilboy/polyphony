@@ -76,9 +76,11 @@ struct Limits {
     max_access_keys_bytes: usize,
     contract_version: String,
     max_failed_codes: u8,
+    pending_lifetime_secs: u64,
 }
 
-/// Counterpoint's byte limits, Contract version and the Owner code limit, so TypeScript refuses
+/// Counterpoint's byte limits, Contract version, the Owner code limit and a
+/// Pending owner grant's lifetime, so TypeScript refuses
 /// an oversized string before copying it in without writing the limit twice.
 #[wasm_bindgen]
 pub fn limits() -> String {
@@ -92,5 +94,6 @@ pub fn limits() -> String {
         max_access_keys_bytes: MAX_ACCESS_KEYS_BYTES,
         contract_version: CONTRACT_VERSION.to_string(),
         max_failed_codes: counterpoint::MAX_FAILED_CODES,
+        pending_lifetime_secs: counterpoint::PENDING_LIFETIME_SECS,
     })
 }

@@ -87,7 +87,7 @@ export type Subject = { readonly subjectId: string; readonly kind: SubjectKind }
 
 export type Decision =
   | { readonly kind: "Complete"; readonly scopes: readonly string[] }
-  | { readonly kind: "Held" }
+  | { readonly kind: "Held"; readonly scopes: readonly string[] }
   | { readonly kind: "Refused"; readonly error: "invalid_scope" };
 
 /**
@@ -104,7 +104,7 @@ export function decideAuthorization(subject: Subject, requestedScope: string | u
   const granted = grantScopes(split.value.scopes.join(" "), subject.subjectId, ownerSubjectId);
   const pub = publicScopes();
   if (!granted.ok || !pub.ok || granted.value.length === 0) return Object.freeze({ kind: "Refused" as const, error: "invalid_scope" as const });
-  if (granted.value.some((s) => !pub.value.includes(s))) return Object.freeze({ kind: "Held" as const });
+  if (granted.value.some((s) => !pub.value.includes(s))) return Object.freeze({ kind: "Held" as const, scopes: Object.freeze([...granted.value]) });
   return Object.freeze({ kind: "Complete" as const, scopes: Object.freeze([...granted.value]) });
 }
 

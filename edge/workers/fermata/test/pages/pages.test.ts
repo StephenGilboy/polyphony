@@ -8,6 +8,7 @@ import { CSP, TURNSTILE_CSP, pageHeaders } from "../../src/domain/pages/headers.
 import { oauthPath } from "../../src/domain/pages/escape.ts";
 import { HTML_ROUTES, pageRegistry } from "../../src/domain/pages/registry.ts";
 import { renderGrants, renderGrantsCheckInbox, renderGrantsSignIn, renderOpenGrants } from "../../src/domain/pages/grants.ts";
+import { renderOwnerCode, renderOwnerWaiting } from "../../src/domain/pages/owner_code.ts";
 import { TURNSTILE_SCRIPT, assetsFrom, lifetimeInWords, renderCheckInbox, renderConsent, renderExpired, renderOtherBrowser, renderSignIn, renderStartAgain, renderUsed } from "../../src/domain/pages/pages.ts";
 
 const shell = { siteName: "Example Site", assets: assetsFrom(ASSET_MANIFEST) };
@@ -31,6 +32,12 @@ const ALL = [
     status: { kind: "nothing" },
     more: true,
   }),
+  // FER-0007: the Owner code pages and the consent screen that leads to one.
+  renderConsent({ ...shell, clientLabel: "Fixture Client", redirectHost: "client.example.test", scopes: ["fugue:write"], action: "/oauth/link/abc", ownerCode: true }),
+  renderOwnerCode({ ...shell, clientLabel: "Fixture Client", redirectHost: "client.example.test", scopes: ["fugue:write"], lifetime: 600 }),
+  renderOwnerCode({ ...shell, clientLabel: "Fixture Client", redirectHost: "client.example.test", scopes: ["fugue:write"], lifetime: 600, error: "refused", typed: "12" }),
+  renderOwnerCode({ ...shell, clientLabel: "Fixture Client", redirectHost: "client.example.test", scopes: ["fugue:write"], lifetime: 600, error: "locked" }),
+  renderOwnerWaiting({ ...shell, lifetime: 600 }),
 ];
 
 describe("given a client starts an authorization, when the sign-in page renders", () => {
@@ -119,7 +126,7 @@ describe("given Fermata's pages, when they render", () => {
 
   it("then the registry names every page, each at its own path, and the HTML routes are the registry's", () => {
     expect(pageRegistry.map((p) => p.path)).toEqual(HTML_ROUTES);
-    expect(new Set(HTML_ROUTES).size).toBe(11);
+    expect(new Set(HTML_ROUTES).size).toBe(13);
   });
 });
 
@@ -196,5 +203,42 @@ describe("given the sign-in form with Turnstile (FER-0003 PR 3, D-267)", () => {
     );
     expect(pageHeaders(true)["content-security-policy"]).toBe(CSP);
     expect(CSP).not.toContain("challenges.cloudflare.com");
+  });
+});
+
+describe("given the Owner approved a Private scope, when the code page renders (FER-0007)", () => {
+  const model = { ...shell, clientLabel: "Fixture Client", redirectHost: "client.example.test", scopes: ["fugue:write"], lifetime: 600 };
+  it("then it has a native, labelled one-time-code field and says how long the request waits", () => {
+    const page = renderOwnerCode(model);
+    expect(page).toContain('<label for="code">Code from your authenticator app</label>');
+    expect(page).toMatch(/<input id="code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code"[^>]*aria-describedby="code-hint"/);
+    expect(page).toContain("waits for 10 minutes");
+    expect(page).toContain('method="post" action="/oauth/owner-grant"');
+    expect(page).not.toContain("error-summary");
+  });
+
+  it("then a refused code shows a summary that takes focus and keeps what was typed, escaped", () => {
+    const page = renderOwnerCode({ ...model, error: "refused", typed: '1"><b>' });
+    expect(page).toMatch(/<div class="error-summary" tabindex="-1" autofocus[^>]*>/);
+    expect(page).toContain('<a href="#code">');
+    expect(page).toContain('value="1&quot;&gt;&lt;b&gt;"');
+    expect(page).toContain('aria-invalid="true"');
+    expect(page).toContain('aria-describedby="code-hint code-error"');
+  });
+
+  it("then the consent screen before it says a code from the authenticator app follows Approve, and only then", () => {
+    const consent = { ...shell, clientLabel: "Fixture Client", redirectHost: "client.example.test", scopes: ["fugue:write"], action: "/oauth/link/abc" };
+    expect(renderConsent({ ...consent, ownerCode: true })).toContain("After you approve, you'll be asked for a code from your authenticator app.");
+    expect(renderConsent(consent)).not.toContain("authenticator");
+  });
+
+  it("then it lists every Scope asked for", () => {
+    const page = renderOwnerCode({ ...model, scopes: ["echo:read", "fugue:write"] });
+    expect(page).toContain("<li><code>echo:read</code></li>");
+    expect(page).toContain("<li><code>fugue:write</code></li>");
+  });
+
+  it("then a waiting request says how long until another can start", () => {
+    expect(renderOwnerWaiting({ ...shell, lifetime: 600 })).toContain("wait 10 minutes, then start again");
   });
 });

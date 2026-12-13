@@ -13,7 +13,7 @@ import type { D1Database } from "../../storage/index.ts";
 /** What signing in an address would grant, decided before anything is written. */
 export type Preview =
   | { readonly kind: "Granted"; readonly scopes: readonly string[] }
-  | { readonly kind: "Held" }
+  | { readonly kind: "Held"; readonly scopes: readonly string[] }
   | { readonly kind: "Refused"; readonly error: "invalid_scope" | "address_refused" };
 
 /** What the seam answers: a signed-in address, a refusal by the person, or a response to send as it is. */

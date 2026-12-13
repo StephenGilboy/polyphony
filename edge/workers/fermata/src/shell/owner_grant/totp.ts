@@ -70,3 +70,21 @@ export async function matchStep(key: CryptoKey, code: string, steps: readonly nu
   });
   return found;
 }
+
+const keys = new WeakMap<object, Promise<CryptoKey | null>>();
+
+/**
+ * The Owner's TOTP key from this env's OWNER_TOTP_SECRET, made once per env
+ * object; null when it is absent, malformed or under 128 bits, so nothing
+ * is held and a Private scope is refused as before (D-330, fails closed).
+ */
+export function ownerTotpKeyFrom(env: Readonly<Record<string, unknown>>): Promise<CryptoKey | null> {
+  let k = keys.get(env);
+  if (k === undefined) {
+    const secret = env["OWNER_TOTP_SECRET"];
+    const bytes = typeof secret === "string" ? decodeOwnerTotpSecret(secret) : null;
+    k = bytes === null ? Promise.resolve(null) : totpKey(bytes).catch((): null => null);
+    keys.set(env, k);
+  }
+  return k;
+}

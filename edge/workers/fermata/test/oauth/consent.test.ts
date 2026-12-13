@@ -54,7 +54,7 @@ describe("given a usable Sign-in, when the consent screen asks what would be gra
     const clientId = await registered(f);
     const { challenge } = await pkce();
     await f.client.authorize({ clientId, redirectUri: TEST_REDIRECT_URI, challenge, scope: "fugue:write" });
-    expect(owner.seen).toEqual([{ kind: "Held" }]);
+    expect(owner.seen).toEqual([{ kind: "Held", scopes: ["fugue:write"] }]);
     const visitor = previewOnly(VISITOR_EMAIL);
     const g = fermataFor({ signIn: visitor });
     const other = await registered(g);

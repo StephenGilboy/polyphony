@@ -53,6 +53,8 @@ export interface ConsentPage extends Shell {
   readonly scopes: readonly string[];
   /** Where Approve and Deny post: the link's own path. */
   readonly action: string;
+  /** FER-0007: the Scopes include a Private one, so a code from the Owner's authenticator follows Approve. */
+  readonly ownerCode?: boolean;
 }
 
 /** A link that can't be used: the words say why, and the form starts again where it can. */
@@ -176,7 +178,7 @@ export function renderConsent(m: ConsentPage): string {
 <ul>
 ${scopes}
 </ul>
-<p>Didn't start this? Choose Deny. Nothing is granted.</p>
+${m.ownerCode === true ? "<p>This is private access. After you approve, you'll be asked for a code from your authenticator app.</p>\n" : ""}<p>Didn't start this? Choose Deny. Nothing is granted.</p>
 <form method="post" action="${html(action)}">
 <button class="button" type="submit" name="decision" value="approve">Approve</button>
 <button class="button" type="submit" name="decision" value="deny">Deny</button>
