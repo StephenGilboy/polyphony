@@ -27,7 +27,7 @@ new_world() {
     mkdir -p "$wd/bin" "$wd/state"
     ln -s "$HERE/stub-gh.sh" "$wd/bin/gh"
     export GH_STATE="$wd/state" GH_LOG="$wd/gh.log" GH_LOGIN=owner
-    unset GH_RIVAL
+    unset GH_RIVAL GH_FAIL_ISSUES
     : >"$GH_LOG"
     PATH="$wd/bin:$PATH"
     git init -q --bare -b main "$wd/origin.git"
@@ -119,6 +119,49 @@ scenario_carry_moves_an_in_flight_pr_s_new_rows_into_files_while_merging_main() 
     [[ -f development/backlog/followups/FU-0681-mine.md ]] || fail "FU-681 not carried"
     grep -q '^| FU-' development/backlog/followups.md && fail "old table kept"
     true
+}
+scenario_security_make_ledger_refuses_when_it_cannot_read_the_issue_list() {
+    new_world
+    export GH_FAIL_ISSUES=1
+    capture N make-ledger --floor D-340 FU-700
+    expect_rc 1; expect_out "cannot list"
+    if grep -q '^POST' "$GH_LOG"; then fail "made a ledger it could not check for"; fi
+}
+scenario_security_a_floor_below_a_live_claim_is_refused() {
+    new_world; ledger 30 670
+    capture N claim FU --for PLAT-0011
+    expect_rc 0; expect_out "FU-671"
+    capture N floor D-40 FU-670
+    expect_rc 1; expect_out "below FU-671"
+    capture N floor D-40 FU-671
+    expect_rc 0
+}
+scenario_a_ledger_made_by_another_login_or_closed_is_not_the_ledger() {
+    new_world; ledger 30 670
+    echo '[{"number":7,"title":"number ledger","user":{"login":"stranger"}},{"number":8,"title":"number ledger","user":{"login":"owner"},"state":"closed"}]' >"$GH_STATE/issues.json"
+    capture N claim FU --for PLAT-0011
+    expect_rc 1; expect_out "no open \"number ledger\" issue"
+}
+scenario_self_claims_only_one_number() {
+    new_world; ledger 30 679
+    capture N claim FU --for self --count 2
+    expect_rc 1; expect_out "--for self claims one number"
+}
+scenario_carry_leaves_an_entry_main_also_changed_for_a_hand_merge() {
+    new_world
+    g checkout -qb story
+    sed -i 's/| FU-669 | Lock. | PLAT-0012 | open |/| FU-669 | Lock. | PLAT-0012 | closed: mine |/' development/backlog/followups.md
+    g commit -qam "close FU-669"
+    g checkout -q main
+    sed -i 's/| FU-669 | Lock. | PLAT-0012 | open |/| FU-669 | Lock. | PLAT-0012 | closed: theirs |/' development/backlog/followups.md
+    python3 -I development/scripts/lib/number_ledger.py split "$W" >/dev/null
+    g add -A && g commit -qm migrate
+    g checkout -q story
+    g merge -q main >/dev/null 2>&1 || true
+    mkdir -p development/backlog/sub && cd development/backlog/sub
+    capture ../../../development/scripts/numbers.sh carry
+    expect_rc 1; expect_out "FU-669 changed on main and in this branch"
+    grep -q "closed: theirs" "$W"/development/backlog/followups/FU-0669-*.md || fail "main's entry was overwritten"
 }
 scenario_index_prints_the_decisions_in_order() {
     new_world

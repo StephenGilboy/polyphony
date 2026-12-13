@@ -3,7 +3,8 @@
 # State in $GH_STATE: issues.json and comments.json (arrays). GETs of a list
 # serve the page asked for (?page=N, 100 a page). POST comments appends one
 # by $GH_LOGIN; with $GH_RIVAL=KEY, the first POST is beaten by a claim of
-# the same number for KEY with a lower id. Every call goes to $GH_LOG.
+# the same number for KEY with a lower id. Issue lists honour state and
+# creator; $GH_FAIL_ISSUES makes them fail. Every call goes to $GH_LOG.
 set -euo pipefail
 : "${GH_STATE:?}" "${GH_LOG:?}" "${GH_LOGIN:?}"
 [[ "${1:-}" == api ]] || exit 2
@@ -48,8 +49,13 @@ if m.group(2) == "/comments":
 if m.group(2) == "/lock":
     print("{}"); sys.exit()
 iss = load("issues.json")
+if method == "GET" and os.environ.get("GH_FAIL_ISSUES"):
+    print("stub gh: HTTP 502", file=sys.stderr); sys.exit(1)
+qs = dict(kv.split("=", 1) for kv in q.split("&") if "=" in kv)
+iss_seen = [i for i in iss if i.get("state", "open") == qs.get("state", i.get("state", "open"))
+            and (i.get("user") or {}).get("login") == qs.get("creator", (i.get("user") or {}).get("login"))]
 if method == "POST":
     i = {"number": 900 + len(iss), "title": body["title"], "user": {"login": os.environ["GH_LOGIN"]}}
     iss.append(i); save("issues.json", iss); print(json.dumps(i)); sys.exit()
-print(json.dumps(iss[(page - 1) * 100 : page * 100]))
+print(json.dumps(iss_seen[(page - 1) * 100 : page * 100]))
 PY

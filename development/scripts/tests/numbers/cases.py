@@ -73,6 +73,23 @@ def _():
     assert N.claim_text("FU", 12, "PLAT-0011") == "claim FU-12 for PLAT-0011"
 
 
+@scenario("an edited comment counts for nothing, so a claim can't be moved later")
+def _():
+    edited = dict(c(2, "claim FU-11 for TON-0005"), created_at="2026-12-13T07:00:00Z", updated_at="2026-12-13T07:05:00Z")
+    same = dict(c(3, "claim FU-11 for PLAT-0011"), created_at="2026-12-13T07:01:00Z", updated_at="2026-12-13T07:01:00Z")
+    led = N.read_ledger([c(1, "floor D-1 FU-10"), edited, same], OWNER)
+    assert N.winner(led, "FU", 11).key == "PLAT-0011"
+
+
+@scenario("security: a floor below a number in use is refused, so it can't be handed out again")
+def _():
+    led = N.read_ledger([c(1, "floor D-30 FU-600"), c(2, "claim FU-601 for PLAT-0011")], OWNER)
+    main = {"D": {31}, "FU": {12}}
+    assert N.floor_problem({"D": 31, "FU": 601}, main, led) is None
+    assert "FU-601" in N.floor_problem({"D": 40, "FU": 600}, main, led)
+    assert "D-31" in N.floor_problem({"D": 30, "FU": 700}, main, led)
+
+
 @scenario("a claim is keyed by the ID in the PR title: a story, a plan, or a fix(FU-n)")
 def _():
     assert N.title_key("feat(PLAT-0011): numbers") == "PLAT-0011"
@@ -133,6 +150,7 @@ def _():
     ds = {e.name: e.text for e in entries if e.kind == "D"}
     assert list(ds) == ["D-0001-rust-everywhere.md", "D-0002-path-b.md", "D-0014-glossary.md"], list(ds)
     assert ds["D-0001-rust-everywhere.md"] == '---\ngroup: ""\n---\n\n### D-01 Rust everywhere [CARRIED]\nLogic in Rust.\n*Why:* types.\n'
+    assert ds["D-0002-path-b.md"] == '---\ngroup: ""\n---\n\n### D-02 Path B [DECIDED 2026-12-05]\nGateway.\n'
     assert 'group: "2026-12-06 fit review"' in ds["D-0014-glossary.md"]
     assert not [l for l in d.split("\n") if l.startswith("### D-")] and "- **P-1 Functional.** Pure." in d
     assert "### 2026-12-06 fit review\n\nStephen asked about fit." in d
@@ -156,6 +174,9 @@ def _():
     out = N.index("decisions", ds)
     assert out.index("- D-01 Rust") < out.index("- D-02 Path") < out.index("## 2026-12-06 fit review") < out.index("- D-14 Glossary"), out
     assert "Logic in Rust." in N.index("decisions", ds, full=True)
+    late = dict(ds, **{"D-0003-late.md": '---\ngroup: ""\n---\n\n### D-03 Late [PROPOSED]\nX.\n'})
+    out = N.index("decisions", late)
+    assert out.count("## Foundations") == 1 and out.index("- D-03 Late") < out.index("## 2026-12-06"), out
     fs = {e.name: e.text for e in entries if e.kind == "FU"}
     opened = N.index("followups", fs, open_only=True)
     assert "FU-002" in opened and "FU-001" not in opened

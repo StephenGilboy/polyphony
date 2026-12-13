@@ -8,7 +8,8 @@ run as `python3 -I`.
 
 Ledger: one open issue titled `number ledger`, made once by make-ledger. Only
 comments by the owner's login count (D-172: every agent uses that login), in
-comment id order, first line only (gh may append a footer):
+comment id order, first line only (gh may append a footer); an edited comment
+counts for nothing, so a claim can't be moved to another number later:
   floor D-<n> FU-<m>        everything up to here is taken; earlier claims no longer count
   claim FU-<n> for <KEY>    KEY: the ID in the PR title's parentheses
 The earliest claim of a number after the latest floor wins it.
@@ -17,6 +18,7 @@ Command line (ROOT is the repository root):
   number_ledger.py split ROOT                       move the old files' entries into one file each
   number_ledger.py index ROOT decisions|followups [--open] [--full]
   number_ledger.py carry ROOT KIND BASE MINE        files for entries MINE adds or changes over BASE
+  number_ledger.py floor-ok ROOT LEDGER OWNER D FU   exit 0 if that floor hides nothing taken
   number_ledger.py next ROOT KIND LEDGER OWNER      the next free number
   number_ledger.py won KIND N COMMENT_ID LEDGER OWNER   exit 0 if that comment won N
 """
@@ -78,7 +80,10 @@ def read_ledger(comments: list[dict], owner: str) -> Ledger:
     """The latest floor and the claims after it, from the owner's comments only."""
     floor = {"D": 0, "FU": 0}
     claims: list[Claim] = []
-    mine = [c for c in comments if (c.get("user") or {}).get("login") == owner]
+    mine = [
+        c for c in comments
+        if (c.get("user") or {}).get("login") == owner and c.get("updated_at", "") == c.get("created_at", "")
+    ]
     for c in sorted(mine, key=lambda c: int(c["id"])):
         first = (c.get("body") or "").strip().split("\n")[0].strip()
         f = FLOOR.match(first)
@@ -94,6 +99,15 @@ def read_ledger(comments: list[dict], owner: str) -> Ledger:
 def next_free(kind: str, on_main: set[int], ledger: Ledger) -> int:
     claimed = [c.number for c in ledger.claims if c.kind == kind]
     return max([0, ledger.floor[kind], *on_main, *claimed]) + 1
+
+
+def floor_problem(new: dict[str, int], on_main: dict[str, set[int]], ledger: Ledger) -> str | None:
+    """A floor must not hide a number in use: it is at least the highest one taken."""
+    for k in KINDS:
+        top = next_free(k, on_main[k], ledger) - 1
+        if new[k] < top:
+            return f"floor {k}-{new[k]} is below {k}-{top}, which is taken; a floor that low would hand it out again"
+    return None
 
 
 def winner(ledger: Ledger, kind: str, number: int) -> Claim | None:
@@ -248,13 +262,15 @@ def index(kind: str, files: dict[str, str], open_only: bool = False, full: bool 
     """Markdown listing every entry in number order; files maps name to text."""
     rows = sorted(((int(FILE_NAME.match(n).group(2)), t) for n, t in files.items() if FILE_NAME.match(n)), key=lambda r: r[0])
     if kind == "decisions":
-        out, group = ["# Decisions", ""], None
+        groups: dict[str, list[str]] = {}
         for _, t in rows:
-            g = front(t).get("group", "")
-            if g != group:
-                group = g
-                out += [f"## {g or 'Foundations'}", ""]
-            out += [body(t), ""] if full else [f"- {body(t).split(chr(10))[0][4:]}"]
+            groups.setdefault(front(t).get("group", ""), []).append(t)
+        out = ["# Decisions", ""]
+        for g, ts in groups.items():
+            out += [f"## {g or 'Foundations'}", ""]
+            for t in ts:
+                out += [body(t), ""] if full else [f"- {body(t).split(chr(10))[0][4:]}"]
+            out += [] if full else [""]
         return "\n".join(out).rstrip("\n") + "\n"
     out = ["# Follow-ups", "", "| Id | Follow-up | Picked up by | Status |", "| --- | --- | --- | --- |"]
     for _, t in rows:
@@ -317,15 +333,29 @@ def main(argv: list[str]) -> int:
         sys.stdout.write(index(argv[3], _files(Path(argv[2]), d), "--open" in argv, "--full" in argv))
         return 0
     if len(argv) == 6 and argv[1] == "carry" and argv[3] in KINDS:
-        entries = carry(argv[3], Path(argv[4]).read_text(encoding="utf-8"), Path(argv[5]).read_text(encoding="utf-8"))
-        _write(Path(argv[2]), entries)
+        root, kind = Path(argv[2]), argv[3]
+        base = Path(argv[4]).read_text(encoding="utf-8")
+        entries = carry(kind, base, Path(argv[5]).read_text(encoding="utf-8"))
+        before = {e.number: e.text for e in (split_decisions(base)[2] if kind == "D" else split_followups(base)[1])}
+        theirs = _files(root, DECISIONS_DIR if kind == "D" else FOLLOWUPS_DIR)
+        clash = [e for e in entries if e.number in before and any(
+            FILE_NAME.match(n) and int(FILE_NAME.match(n).group(2)) == e.number and t != before[e.number] for n, t in theirs.items())]
+        for e in clash:
+            print(f"numbers: {kind}-{e.number} changed on main and in this branch; merge it by hand into its file", file=sys.stderr)
+        _write(root, [e for e in entries if e not in clash])
         for e in entries:
             print(e.name)
-        return 0
+        return 3 if clash else 0
     if len(argv) == 6 and argv[1] == "next" and argv[3] in KINDS:
         ledger = read_ledger(json.loads(Path(argv[4]).read_text(encoding="utf-8")), argv[5])
         print(next_free(argv[3], on_main(Path(argv[2]))[argv[3]], ledger))
         return 0
+    if len(argv) == 7 and argv[1] == "floor-ok":
+        ledger = read_ledger(json.loads(Path(argv[3]).read_text(encoding="utf-8")), argv[4])
+        problem = floor_problem({"D": int(argv[5]), "FU": int(argv[6])}, on_main(Path(argv[2])), ledger)
+        if problem:
+            print(problem, file=sys.stderr)
+        return 1 if problem else 0
     if len(argv) == 7 and argv[1] == "won" and argv[2] in KINDS:
         w = winner(read_ledger(json.loads(Path(argv[5]).read_text(encoding="utf-8")), argv[6]), argv[2], int(argv[3]))
         return 0 if w is not None and w.comment_id == int(argv[4]) else 1
