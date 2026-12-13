@@ -19,7 +19,14 @@ export const TONIC_TOOLS = [
 export type TonicTool = (typeof TONIC_TOOLS)[number];
 
 /** The Owner's Tools (TON-0007): never served under tonic:read. */
-export const OWNER_TOOLS = ["tonic.draft_profile", "tonic.show_draft", "tonic.profile_versions"] as const;
+export const OWNER_TOOLS = [
+  "tonic.draft_profile",
+  "tonic.show_draft",
+  "tonic.profile_versions",
+  "tonic.publish_profile",
+  "tonic.rollback_profile",
+  "tonic.withdraw_version",
+] as const;
 export type OwnerTool = (typeof OWNER_TOOLS)[number];
 
 export function isOwnerTool(tool: unknown): tool is OwnerTool {

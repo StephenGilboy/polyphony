@@ -17,7 +17,7 @@ import { currentKey, versionKey } from "../../src/domain/storage-keys.ts";
 import { diffDocuments, formatDiff } from "../../src/domain/diff.ts";
 import { type HistoryRow, historyText, moveHistory, parseHistory, planPrune, reconcileHistory } from "../../src/domain/history.ts";
 import { type Fetch, KvCredentialError, KvError, type KvStore, isAccountId, openNamespace } from "./kv-rest.ts";
-import { type Planned, type PointerState, type PublishEnvironment, type StoredState, planPublish, planRollback, planRotateKey, planWithdraw } from "./plan.ts";
+import { type Planned, type PointerState, type PublishEnvironment, type StoredState, planPublish, planRollback, planRotateKey, planWithdraw } from "../../src/domain/plan.ts";
 import { secretFinding } from "../../src/domain/secrets.ts";
 
 export const EXIT = { ok: 0, refused: 1, usage: 2, credential: 3, storage: 4 } as const;

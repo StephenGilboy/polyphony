@@ -7,7 +7,8 @@
 // Public Grant may call; tonic.profile answers a Profile version of the
 // published shape, or, before the Owner's first publish (TON-0007),
 // Cadence's one tool error, reported as "no staging Profile published";
-// a Tool name Tonic doesn't have gets the unknown-Tool error.
+// a Tool name Tonic doesn't have gets the unknown-Tool error, and so does an
+// Owner Tool (TON-0007): a Public Grant can't tell it exists (D-196).
 // Answer bodies are registered as secrets before any line is written, and
 // the report prints a version only, never answer text.
 import { signInOnce } from "../fermata/scenarios.mjs";
@@ -22,6 +23,8 @@ const VERSION_RE = /^[A-Za-z0-9_-]{43}$/;
 const CADENCE_METADATA = "/.well-known/oauth-protected-resource/mcp";
 const FERMATA_METADATA = "/.well-known/oauth-authorization-server/oauth";
 const UNKNOWN_TOOL = "tonic.no_such_tool";
+/** An Owner Tool (tonic:write, TON-0007) that only reads: safe to call on every nightly run. */
+export const OWNER_TOOL = "tonic.profile_versions";
 
 const pass = (detail) => ({ ok: true, detail });
 const fail = (detail) => ({ ok: false, detail });
@@ -128,6 +131,17 @@ export const scenarios = Object.freeze([
       if (!r.ok) return fail(r.detail);
       const e = r.rpc?.error;
       return r.status === 200 && e?.code === -32602 && r.rpc?.result === undefined ? pass("the unknown-Tool error (-32602)") : fail(`an unknown Tool answered ${r.status}${e === undefined ? " without the unknown-Tool error" : ` with code ${e.code}`}`);
+    },
+    withSignIn,
+  ),
+  scenario(
+    "owner-tools-hidden",
+    "Given the same Public Grant, when it calls an Owner Tool (tonic:write), then Cadence answers the unknown-Tool error, as for a Tool Tonic doesn't have",
+    async (ctx) => {
+      const r = await signedCall(ctx, "tools/call", { name: OWNER_TOOL, arguments: {} }, OWNER_TOOL);
+      if (!r.ok) return fail(r.detail);
+      const e = r.rpc?.error;
+      return r.status === 200 && e?.code === -32602 && r.rpc?.result === undefined ? pass("the unknown-Tool error (-32602)") : fail(`an Owner Tool answered a Public Grant ${r.status}${e === undefined ? " without the unknown-Tool error" : ` with code ${e.code}`}`);
     },
     withSignIn,
   ),

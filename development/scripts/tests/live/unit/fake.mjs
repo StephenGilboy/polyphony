@@ -114,7 +114,7 @@ export function fakeWorld({ misbehave = null, accessShape = "redirect", producti
     // until a Profile is published, then an answer carrying its version.
     if (call?.method === "tools/list") return cj(200, { jsonrpc: "2.0", id: call.id ?? null, result: { tools: listed().map((name) => ({ name, inputSchema: { type: "object" } })) } });
     const name = call?.params?.name;
-    if (call?.method === "tools/call" && (TONIC.includes(name) || (m("unknown-tool-answered") && name?.startsWith("tonic.")))) return cj(200, { jsonrpc: "2.0", id: call.id ?? null, result: tonicResult() });
+    if (call?.method === "tools/call" && (TONIC.includes(name) || (m("unknown-tool-answered") && name === "tonic.no_such_tool") || (m("owner-tool-answered") && name === "tonic.profile_versions"))) return cj(200, { jsonrpc: "2.0", id: call.id ?? null, result: tonicResult() });
     const said = call?.params?.arguments?.text;
     const reply = m("echo-wrong-answer") ? said : said === "Marco" ? "Polo" : said;
     const rpc = { jsonrpc: "2.0", id: call?.id ?? null, result: { content: [{ type: "text", text: reply }] } };

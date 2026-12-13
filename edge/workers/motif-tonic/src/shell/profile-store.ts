@@ -140,6 +140,16 @@ export class ProfileStore {
     return this.#keys.has(kid);
   }
 
+  /** The environment every signature here is made for. */
+  get environment(): SignedEnvironment {
+    return this.#environment;
+  }
+
+  /** The publish key named `kid`, imported for verify only (the Owner's publishing Tools, TON-0007). */
+  verifyKey(kid: string): CryptoKey | undefined {
+    return this.#keys.get(kid);
+  }
+
   /** The current Profile version, its document and its search index, or why not. */
   async current(): Promise<Current> {
     let text: string | null;
