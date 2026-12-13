@@ -114,6 +114,15 @@ mod acceptance {
     }
 
     #[test]
+    fn given_a_time_when_the_failure_window_is_taken_then_it_is_the_hour_before_and_never_before_the_epoch()
+     {
+        use counterpoint::{FAILED_CODE_WINDOW_SECS, failure_window_start};
+        assert_eq!(FAILED_CODE_WINDOW_SECS, 60 * 60);
+        assert_eq!(failure_window_start(at(10_000)), at(6_400));
+        assert_eq!(failure_window_start(at(100)), at(0));
+    }
+
+    #[test]
     fn given_the_first_step_when_candidates_are_taken_then_none_is_before_step_zero() {
         assert_eq!(candidate_steps(at(5)), [step(0), step(0), step(1)]);
     }
@@ -159,6 +168,14 @@ mod security {
                 CodeDecision::Locked,
                 CodeDecision::Locked,
             ]
+        );
+    }
+
+    #[test]
+    fn given_four_failures_in_the_hour_when_a_valid_code_is_entered_then_it_still_releases() {
+        assert_eq!(
+            accept_code(Some(step(1_000)), Some(step(999)), 4),
+            CodeDecision::Release { step: step(1_000) }
         );
     }
 
