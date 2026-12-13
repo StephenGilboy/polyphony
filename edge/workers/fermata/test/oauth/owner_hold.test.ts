@@ -96,6 +96,31 @@ describe("given a Pending owner grant exists", () => {
   });
 });
 
+describe("given a Pending owner grant at its edges", () => {
+  it("when it is 599 seconds old and another is asked for, then it still blocks the new one", async () => {
+    const { f, clientId } = await asOwner();
+    await db.batch([db.prepare("DROP TRIGGER pending_owner_grants_fixed")]);
+    await db.prepare("UPDATE pending_owner_grants SET created_at = created_at - 599").run();
+    const { challenge } = await pkce();
+    const r = await f.client.authorize({ clientId, redirectUri: TEST_REDIRECT_URI, challenge, scope: "fugue:write" });
+    expect(r.status).toBe(409);
+    expect((await rows("pending_owner_grants")).map((p) => p.end_reason)).toEqual([null]);
+  });
+
+  it("security: when 10 holds race, then exactly one is held and the other nine are told one is waiting", async () => {
+    const { f, clientId } = await asOwner();
+    await db.prepare("DELETE FROM pending_owner_grants").run();
+    const challenges = await Promise.all(Array.from({ length: 10 }, () => pkce()));
+    const rs = await Promise.all(challenges.map(({ challenge }) => f.client.authorize({ clientId, redirectUri: TEST_REDIRECT_URI, challenge, scope: "fugue:write" })));
+    expect(rs.map((r) => r.status).sort()).toEqual([200, ...Array.from({ length: 9 }, () => 409)]);
+    expect((await rows("pending_owner_grants")).filter((p) => p.ended_at === null)).toHaveLength(1);
+  });
+
+  it("security: the stored hash's label is the Owner-grant cookie's own", () => {
+    expect(ownerGrantHashInput("v")).toBe("owner-grant:v");
+  });
+});
+
 describe("given no usable OWNER_TOTP_SECRET", () => {
   for (const [what, over] of [
     ["absent", {}],

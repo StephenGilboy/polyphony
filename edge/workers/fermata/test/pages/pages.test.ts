@@ -226,6 +226,18 @@ describe("given the Owner approved a Private scope, when the code page renders (
     expect(page).toContain('aria-describedby="code-hint code-error"');
   });
 
+  it("then the consent screen before it says a code from the authenticator app follows Approve, and only then", () => {
+    const consent = { ...shell, clientLabel: "Fixture Client", redirectHost: "client.example.test", scopes: ["fugue:write"], action: "/oauth/link/abc" };
+    expect(renderConsent({ ...consent, ownerCode: true })).toContain("After you approve, you'll be asked for a code from your authenticator app.");
+    expect(renderConsent(consent)).not.toContain("authenticator");
+  });
+
+  it("then it lists every Scope asked for", () => {
+    const page = renderOwnerCode({ ...model, scopes: ["echo:read", "fugue:write"] });
+    expect(page).toContain("<li><code>echo:read</code></li>");
+    expect(page).toContain("<li><code>fugue:write</code></li>");
+  });
+
   it("then a waiting request says how long until another can start", () => {
     expect(renderOwnerWaiting({ ...shell, lifetime: 600 })).toContain("wait 10 minutes, then start again");
   });
