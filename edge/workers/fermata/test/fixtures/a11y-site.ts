@@ -87,8 +87,8 @@ export const fermataSite = {
       { ...longShell, rows: [], status: null, more: true },
     ],
     "/oauth/grants/owner": [
-      { ...shell, rows: [], status: null, more: false, owner: { kind: "step" } },
-      { ...longShell, rows, status: null, more: false, owner: { kind: "all", others: [{ email: "someone@example.test", rows, more: false }, { email: "a-rather-long-address-for-wrapping@a-long-subdomain.example.test", rows: [], more: true }], more: true } },
+      { ...shell, rows: [], status: null, more: false, owner: { kind: "step" as const } },
+      { ...longShell, rows, status: null, more: false, owner: { kind: "all" as const, others: [{ email: "someone@example.test", rows, more: false }, { email: "a-rather-long-address-for-wrapping@a-long-subdomain.example.test", rows: [], more: true }], more: true } },
     ],
     "/oauth/link/open-grants": [{ ...shell, action: "/oauth/link/sample" }],
     "/oauth/owner-grant": [ownerCode, { ...longShell, clientLabel: "A Fixture Client With A Long Descriptive Name", redirectHost: "a-rather-long-subdomain.client-example-host.example.test", scopes: ["fugue:write", "tonic:write"], lifetime: 600 }],
