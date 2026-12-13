@@ -19,6 +19,7 @@ html {
   background: var(--page);
   color: var(--text);
   scroll-padding-top: 1rem;
+  scroll-padding-bottom: 1rem;
 }
 body { margin: 0; line-height: 1.5; }
 main, .site-footer { max-width: 48rem; margin: 0 auto; padding: 0 1rem; }
@@ -121,7 +122,9 @@ a { color: var(--accent); text-underline-offset: 0.2em; }
   outline-offset: 2px;
   box-shadow: 0 0 0 2px var(--page);
 }
-/* Focus scrolls a control into view with room for both rings (2.4.11, 2.4.13). */
+/* Focus scrolls a control into view with room for both rings (2.4.11, 2.4.13).
+   Firefox ignores scroll-margin when Tab scrolls down to a control; the
+   html rule's scroll-padding-bottom keeps the rings in view there. */
 a, button, [tabindex] { scroll-margin-block: 0.75rem; }
 
 /* Forced colours: system colours, and the controls' borders drawn. */

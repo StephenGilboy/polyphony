@@ -47,10 +47,14 @@ export const homeSamples = [
   ),
 ];
 
-/** The sample privacy notices: the plain sample, and one listing every component. */
+/** The sample privacy notices: the plain sample, and one listing every component under a long site name (titles must differ). */
 export const privacySamples = [
   privacyPage(config(siteVars(LOCAL_MCP_URL)), TESTKIT_ASSETS, RETENTION),
-  privacyPage(config({ ...siteVars(LOCAL_MCP_URL), LIVE_COMPONENTS: JSON.stringify(COMPONENTS) }), TESTKIT_ASSETS, RETENTION),
+  privacyPage(
+    config({ ...siteVars(LOCAL_MCP_URL), SITE_NAME: "An Example Site With A Rather Long Name", LIVE_COMPONENTS: JSON.stringify(COMPONENTS) }),
+    TESTKIT_ASSETS,
+    RETENTION,
+  ),
 ];
 
 export const overtureSite = {
