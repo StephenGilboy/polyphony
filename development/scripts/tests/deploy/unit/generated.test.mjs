@@ -370,3 +370,46 @@ test("a version message's fingerprint reads only from a trailing ` src:<11 base6
   assert.equal(sourceFromMessage("deploy 0123456789ab src:AbC_-12345x"), "AbC_-12345x");
   for (const m of ["deploy 0123456789ab", "deploy 0123456789ab (before its secrets)", "deploy src:short", "src:AbC_-12345x", "deploy src:AbC_-12345x extra", undefined, null]) assert.equal(sourceFromMessage(m), null, String(m));
 });
+
+// TON-0007 PR 1 (D-351): Tonic's own pair, `tonic-profile`. Holder and verifier
+// are both Tonic; it is generated once in every environment, staging included
+// (only `claims` is derived from the passphrase, D-328).
+const PROFILE_PAIR = () =>
+  manifest({
+    "motif-tonic": [
+      { name: "CADENCE_VERIFYING_KEYS", kind: "ed25519-public", pair: "claims" },
+      { name: "TONIC_SIGNING_KEY", kind: "ed25519-private", pair: "tonic-profile" },
+      { name: "PUBLISH_VERIFYING_KEYS", kind: "ed25519-public", pair: "tonic-profile" },
+    ],
+    cadence: [
+      { name: "CADENCE_SIGNING_KEY", kind: "ed25519-private", pair: "claims" },
+      { name: "CADENCE_VERIFYING_KEYS", kind: "ed25519-public", pair: "claims" },
+    ],
+  });
+
+test("given Tonic's tonic-profile pair, every environment generates it once: Tonic gets the private key and its own public set under one kid", () => {
+  for (const env of ["staging", "production"]) {
+    const r = planGenerated({ manifest: PROFILE_PAIR(), env, existing: {}, deployed: ["motif-tonic", "cadence"], passphrase: PASS, gen });
+    assert.deepEqual(r.problems, [], env);
+    const priv = JSON.parse(r.put["motif-tonic"].TONIC_SIGNING_KEY);
+    const set = JSON.parse(r.put["motif-tonic"].PUBLISH_VERIFYING_KEYS);
+    assert.match(priv.kid, /^tonic-profile-[0-9a-f]{8}$/, env);
+    assert.deepEqual(set, { keys: [{ kty: "OKP", crv: "Ed25519", kid: priv.kid, x: priv.x }] }, env);
+    // A signature by the private key verifies with the public set Tonic gets.
+    const msg = Buffer.from("tonic-profile");
+    const sig = sign(null, msg, createPrivateKey({ key: priv, format: "jwk" }));
+    assert.ok(verify(null, msg, createPublicKey({ key: set.keys[0], format: "jwk" }), sig), env);
+  }
+});
+
+test("security: given staging, tonic-profile is not derived from the passphrase, and once Tonic holds it, it is never written again", () => {
+  const a = planGenerated({ manifest: PROFILE_PAIR(), env: "staging", existing: {}, deployed: ["motif-tonic"], passphrase: PASS, gen });
+  const b = planGenerated({ manifest: PROFILE_PAIR(), env: "staging", existing: {}, deployed: ["motif-tonic"], passphrase: PASS, gen });
+  assert.notEqual(JSON.parse(a.put["motif-tonic"].TONIC_SIGNING_KEY).x, JSON.parse(b.put["motif-tonic"].TONIC_SIGNING_KEY).x, "two first runs make two pairs: not derived");
+  const held = { "motif-tonic": ["CADENCE_VERIFYING_KEYS", "TONIC_SIGNING_KEY", "PUBLISH_VERIFYING_KEYS"], cadence: ["CADENCE_SIGNING_KEY", "CADENCE_VERIFYING_KEYS"] };
+  for (const env of ["staging", "production"]) {
+    const r = planGenerated({ manifest: PROFILE_PAIR(), env, existing: held, deployed: ["motif-tonic"], current: ["motif-tonic", "cadence"], passphrase: PASS, gen });
+    assert.equal(r.put["motif-tonic"]?.TONIC_SIGNING_KEY, undefined, env);
+    assert.equal(r.put["motif-tonic"]?.PUBLISH_VERIFYING_KEYS, undefined, env);
+  }
+});

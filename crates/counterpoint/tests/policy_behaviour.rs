@@ -40,6 +40,7 @@ mod helpers {
         "arpeggio:write",
         "fugue:read_private",
         "fugue:write",
+        "tonic:write",
     ];
     pub(crate) const WRITES: &[&str] = &[
         "antiphon:send",
@@ -47,6 +48,7 @@ mod helpers {
         "arpeggio:write",
         "fugue:respond",
         "fugue:write",
+        "tonic:write",
     ];
 
     pub(crate) fn scope(s: &str) -> Scope {
@@ -96,7 +98,7 @@ mod acceptance {
      {
         for s in [
             "echo:write",
-            "tonic:write",
+            "tonic:admin",
             "cadence:admin",
             "arpeggio:read_all",
             "x:y",
@@ -153,14 +155,16 @@ mod acceptance {
             "arpeggio:write",
             "fugue:read",
             "tonic:write",
+            "tonic:admin",
         ]);
         assert_eq!(
             grant_scopes(&asked, &subject(VISITOR), Some(&owner())),
             scopes(&["arpeggio:read", "fugue:read"])
         );
+        // TON-0007 (D-351): tonic:write is Private, so only the Owner gets it.
         assert_eq!(
             grant_scopes(&asked, &subject(OWNER), Some(&owner())),
-            scopes(&["arpeggio:read", "arpeggio:write", "fugue:read"])
+            scopes(&["arpeggio:read", "arpeggio:write", "fugue:read", "tonic:write"])
         );
     }
 
@@ -455,8 +459,8 @@ mod acceptance {
             )))
         );
         assert_eq!(
-            check_held_scopes(&scopes(&["tonic:write"]), &subject(OWNER), Some(&owner())),
-            Err(CounterpointError::ScopesNotGrantable(scope("tonic:write")))
+            check_held_scopes(&scopes(&["tonic:admin"]), &subject(OWNER), Some(&owner())),
+            Err(CounterpointError::ScopesNotGrantable(scope("tonic:admin")))
         );
         assert_eq!(
             check_held_scopes(&ScopeSet::public(), &Subject::chat(), Some(&owner())),

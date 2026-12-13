@@ -25,7 +25,6 @@ import {
   sampleDoc,
   searchDoc,
   servedVersion,
-  signedClaims,
   tonicWith,
   versionOf,
 } from "./fixtures/world.ts";
@@ -173,29 +172,22 @@ describe("a verified, parsed document is cached per isolate by ProfileVersion", 
 });
 
 describe("each environment's own publish verifying keys, read from env", () => {
-  // TON-0005 PR 3: staging binds Tonic before TON-0007 gives it a publish key,
-  // so no key set means nothing can have been published: Unavailable, the
-  // answer for no Profile, after the claims and the Scope (never before).
-  it("until they are set, a call with good claims answers Unavailable, reads no KV, and the log says no-publish-keys", async () => {
+  // TON-0007 PR 1 (D-351): the deploy always makes Tonic's own pair, so a
+  // missing, empty or malformed key set is a misconfiguration: every call is
+  // refused, and a lost key never reads as "no Profile" (TON-0005 PR 3 had
+  // answered Unavailable while no key existed).
+  it("security: until they are set, every call is refused, reads no KV, and the log names the problem", async () => {
     await publish(sampleDoc());
     for (const tool of TOOLS) {
       const { kv, reads } = recordingKv();
       const { result, line } = await callLogged(tonicWith({ PUBLISH_VERIFYING_KEYS: undefined, PROFILE: kv }), tool);
-      expect(result).toEqual(UNAVAILABLE);
-      expect(line["outcome"]).toBe("unavailable");
-      expect(line["reason"]).toBe("config:no-publish-keys");
+      expect(result).toEqual(REFUSED);
+      expect(line["reason"]).toBe("config:publish-keys:missing-keys");
       expect(reads).toEqual([]);
     }
   });
 
-  it("security: until they are set, claims without tonic:read, or no claims, are still refused", async () => {
-    const none = tonicWith({ PUBLISH_VERIFYING_KEYS: undefined });
-    for (const signed of ["", "a.b.c", await signedClaims({ scopes: ["tonic:write"] })]) {
-      expect(JSON.parse(await none.call(signed, "tonic.profile", "{}"))).toEqual(REFUSED);
-    }
-  });
-
-  it("security: an empty or malformed set is still refused as misconfigured, never read as none", async () => {
+  it("security: an empty or malformed set is refused the same way", async () => {
     await publish(sampleDoc());
     for (const [set, reason] of [["", "config:publish-keys:missing-keys"], ["{not-json", "config:publish-keys:malformed-keys"]] as const) {
       const { result, line } = await callLogged(tonicWith({ PUBLISH_VERIFYING_KEYS: set }), "tonic.profile");

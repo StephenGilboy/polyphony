@@ -169,7 +169,7 @@ describe("the access policy", () => {
 
   it("grants the Owner every Private scope and a Visitor the Public ones", () => {
     expect(value(grantableScopes(VISITOR, OWNER))).toEqual(PUBLIC);
-    expect(value(grantableScopes(OWNER, OWNER))).toHaveLength(12);
+    expect(value(grantableScopes(OWNER, OWNER))).toHaveLength(13);
     expect(value(isOwner(OWNER, OWNER))).toBe(true);
   });
 
