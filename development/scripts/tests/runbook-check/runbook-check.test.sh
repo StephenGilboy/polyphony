@@ -323,7 +323,7 @@ security_given_staging_is_found_open_when_the_owner_reads_its_runbook_then_it_co
     given "FU-152 (each staging Worker checks the Access JWT itself)"
     # FU-152's status, from its own file (PLAT-0011).
     row="$(cat "$ROOT"/development/backlog/followups/FU-0152-*.md 2>/dev/null | grep -E '^status: ')" || fail "no FU-152 file under development/backlog/followups/"
-    if [[ "$row" != 'status: "open"' ]]; then
+    if [[ "$row" != 'status: "open'* ]]; then
         then_ "it is closed, so the Workers check the JWT; nothing to hold the page to"
         return 0
     fi
