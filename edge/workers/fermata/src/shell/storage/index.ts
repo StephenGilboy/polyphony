@@ -3,7 +3,7 @@
 // values only.
 export { type D1Database, type StoreFailure, type Stored } from "./d1.ts";
 export { recordSubject } from "./subjects.ts";
-export { GRANTS_HISTORY_MAX, appendAudit, grantEnded, grantedEntry, grantsHistory, readAudit, recordGranted } from "./audit.ts";
+export { GRANTS_HISTORY_MAX, appendAudit, grantEnded, grantedEntry, grantsHistory, ownerDenialsSince, readAudit, recordGranted } from "./audit.ts";
 export { lastUsedOf, recordLastUsed } from "./last-used.ts";
 export {
   type ConsumedLink,
@@ -31,3 +31,4 @@ export {
   readPendingOwnerGrant,
   releasePendingOwnerGrant,
 } from "./pending_owner_grants.ts";
+export { addOwnerAlertLine, openOwnerAlertWindow } from "./owner_alerts.ts";
