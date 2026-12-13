@@ -25,6 +25,7 @@ mod envelope;
 mod health;
 mod lifetime;
 mod manifest;
+mod owner_backup;
 mod owner_totp;
 mod policy;
 mod view;
@@ -44,6 +45,7 @@ pub use lifetime::{
     sign_in_link_state,
 };
 pub use manifest::{Manifest, visible_tools};
+pub use owner_backup::{accept_backup, display_backup_code, owner_code_kind};
 pub use owner_totp::{
     accept_code, alert_window_since, attempt_allowed, candidate_steps, code_well_formed,
     failure_window_start, pending_expired,
@@ -77,10 +79,12 @@ struct Limits {
     contract_version: String,
     max_failed_codes: u8,
     pending_lifetime_secs: u64,
+    backup_set_size: usize,
+    backup_code_chars: usize,
 }
 
-/// Counterpoint's byte limits, Contract version, the Owner code limit and a
-/// Pending owner grant's lifetime, so TypeScript refuses
+/// Counterpoint's byte limits, Contract version, the Owner code limit, a
+/// Pending owner grant's lifetime and a backup set's shape, so TypeScript refuses
 /// an oversized string before copying it in without writing the limit twice.
 #[wasm_bindgen]
 pub fn limits() -> String {
@@ -95,5 +99,7 @@ pub fn limits() -> String {
         contract_version: CONTRACT_VERSION.to_string(),
         max_failed_codes: counterpoint::MAX_FAILED_CODES,
         pending_lifetime_secs: counterpoint::PENDING_LIFETIME_SECS,
+        backup_set_size: counterpoint::BACKUP_SET_SIZE,
+        backup_code_chars: counterpoint::BACKUP_CODE_CHARS,
     })
 }

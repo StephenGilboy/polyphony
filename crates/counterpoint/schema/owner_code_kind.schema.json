@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "OwnerCodeKind",
+  "description": "Which kind of Owner code a typed string is. The kinds can't overlap: a\nTOTP code is six digits, a backup code sixteen base32 characters.",
+  "oneOf": [
+    {
+      "description": "Six ASCII digits: compare against the TOTP steps.",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "Totp"
+        }
+      },
+      "required": [
+        "kind"
+      ]
+    },
+    {
+      "description": "A backup code in its normal form: hash it and look it up.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/BackupCode"
+        },
+        "kind": {
+          "type": "string",
+          "const": "Backup"
+        }
+      },
+      "required": [
+        "kind",
+        "code"
+      ]
+    },
+    {
+      "description": "Neither: a failed guess, never compared.",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "Malformed"
+        }
+      },
+      "required": [
+        "kind"
+      ]
+    }
+  ],
+  "$defs": {
+    "BackupCode": {
+      "description": "A backup code in its one normal form: 16 characters from RFC 4648's\nbase32 alphabet (`A-Z`, `2-7`), upper case. JSON: that string.",
+      "type": "string"
+    }
+  }
+}
