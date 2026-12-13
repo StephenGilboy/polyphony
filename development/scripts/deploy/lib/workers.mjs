@@ -228,7 +228,7 @@ export async function deployWorkers({ components, env, sha, guard, api, manifest
       existing[c] = JSON.parse(r.stdout || "[]").map((s) => s.name);
     }
   }
-  const plan = planGenerated({ manifest, env, existing, passphrase, subjectPepper, ownerEmail });
+  const plan = planGenerated({ manifest, env, existing, deployed: components, passphrase, subjectPepper, ownerEmail });
   if (plan.problems.length) throw new Error(`generated secrets: ${plan.problems.join("; ")}`);
   const deployed = [];
   const skipped = [];

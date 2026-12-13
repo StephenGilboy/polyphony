@@ -20,10 +20,16 @@
 //                         against the pepper and the Owner SubjectId by
 //                         config.mjs's checkJob (D-206)
 // Production's TOTP secret and backup codes are random, from the bootstrap.
-import { createHash, createHmac, generateKeyPairSync, hkdfSync, randomBytes } from "node:crypto";
+// Staging's claims pair (D-328, TON-0005) is the one pair not generated once:
+// it is derived from staging's state passphrase and written on every run to
+// the holder and each verifier the run deploys, so rotating the passphrase
+// rotates it on the next deploy and a run that stopped halfway heals itself.
+import { createHash, createHmac, createPrivateKey, generateKeyPairSync, hkdfSync, randomBytes } from "node:crypto";
 import { parsePepper } from "./subject.mjs";
 
-export const LABELS = { totp: "polyphony/staging/totp/v1", backupCodes: "polyphony/staging/backup-codes/v1" };
+export const LABELS = { totp: "polyphony/staging/totp/v1", backupCodes: "polyphony/staging/backup-codes/v1", claims: "polyphony/staging/claims/v1" };
+/** The pair staging derives from its state passphrase (D-328); every other pair, and production's, is generated once. */
+export const DERIVED_STAGING_PAIR = "claims";
 export const KINDS = ["random32", "ed25519-private", "ed25519-public", "derived-totp", "derived-backup-codes", "subject-pepper", "owner-email"];
 const STAGING_ONLY = new Set(["derived-totp", "derived-backup-codes"]);
 const COMPONENT = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
@@ -94,6 +100,13 @@ export function deriveStagingBackupCodes(passphrase) {
   });
 }
 
+/** Staging's claims key pair as a private JWK: HKDF of the passphrase under LABELS.claims, as the Ed25519 seed (D-328). */
+export function deriveStagingClaimsJwk(passphrase) {
+  const seed = derive(passphrase, LABELS.claims, 32);
+  const der = Buffer.concat([Buffer.from("302e020100300506032b657004220420", "hex"), seed]);
+  return createPrivateKey({ key: der, format: "der", type: "pkcs8" }).export({ format: "jwk" });
+}
+
 export const randomTotpSecret = () => base32Encode(randomBytes(20));
 export const randomBackupCodes = () => {
   const b = randomBytes(100);
@@ -139,11 +152,13 @@ const defaultGen = {
 };
 
 /**
- * existing: { component: [secret names present] }. Returns
+ * existing: { component: [secret names present] }. deployed: the
+ * components this run deploys; on staging the claims pair (D-328) is written
+ * to each of them that holds or verifies it, every run. Returns
  * { put: { component: { NAME: value } }, problems: [..] }; nothing is put
  * when there is any problem.
  */
-export function planGenerated({ manifest, env, existing = {}, passphrase, subjectPepper, ownerEmail, gen = {} }) {
+export function planGenerated({ manifest, env, existing = {}, deployed = [], passphrase, subjectPepper, ownerEmail, gen = {} }) {
   const g = { ...defaultGen, ...gen };
   const put = {};
   const problems = [];
@@ -193,6 +208,18 @@ export function planGenerated({ manifest, env, existing = {}, passphrase, subjec
       continue;
     }
     const holder = p.priv[0];
+    if (env === "staging" && name === DERIVED_STAGING_PAIR) {
+      // D-328: the same pair every run, from staging's passphrase, so writing it again is always safe.
+      if (typeof passphrase !== "string" || passphrase === "") {
+        problems.push(`pair ${name}: staging's ${name} pair is derived from staging's state passphrase (TF_STATE_PASSPHRASE), which is not set (D-328)`);
+        continue;
+      }
+      const jwk = deriveStagingClaimsJwk(passphrase);
+      const kid = pairKid(name, jwk.x);
+      if (deployed.includes(holder.c)) add(holder.c, holder.name, JSON.stringify({ kty: "OKP", crv: "Ed25519", kid, x: jwk.x, d: jwk.d }));
+      for (const v of p.pub) if (deployed.includes(v.c)) add(v.c, v.name, JSON.stringify({ keys: [{ kty: "OKP", crv: "Ed25519", kid, x: jwk.x }] }));
+      continue;
+    }
     if (!has(holder.c, holder.name)) {
       const jwk = g.ed25519();
       const kid = pairKid(name, jwk.x);
