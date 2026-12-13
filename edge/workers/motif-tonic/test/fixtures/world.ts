@@ -33,14 +33,16 @@ export type TestKv = {
   getWithMetadata(key: string, type: "arrayBuffer"): Promise<{ value: ArrayBuffer | null; metadata: unknown }>;
   put(key: string, value: string | ArrayBuffer | Uint8Array, options?: { metadata?: unknown }): Promise<void>;
   delete(key: string): Promise<void>;
-  list(): Promise<{ keys: { name: string }[] }>;
+  list(options?: { prefix?: string; cursor?: string }): Promise<{ keys: { name: string; metadata?: unknown }[]; list_complete: boolean; cursor?: string }>;
 };
 
 export const base = env as unknown as Env & Record<string, unknown>;
 export const KV = base.PROFILE as unknown as TestKv;
 
 export const MANIFEST = tonicManifest(CONTRACT_VERSION);
-export const TOOLS = MANIFEST.tools.map((t) => t.name);
+/** The read Tools, under tonic:read; the Owner's Tools (TON-0007) are OWNER_TOOLS. */
+export const TOOLS = MANIFEST.tools.filter((t) => t.required_scope === "tonic:read").map((t) => t.name);
+export const OWNER_TOOLS = MANIFEST.tools.filter((t) => t.required_scope === "tonic:write").map((t) => t.name);
 
 /** Valid arguments for each Tool (TON-0004): tonic.search needs a query, the others take none. */
 export const VALID_ARGS: Readonly<Record<string, Record<string, unknown>>> = { "tonic.search": { query: "Rust" } };
@@ -57,6 +59,16 @@ export function tonicClaims(over: Partial<TestClaims> = {}): TestClaims {
 
 export async function signedClaims(over: Partial<TestClaims> = {}): Promise<string> {
   return sign(tonicClaims(over));
+}
+
+/** Claims for Tonic on an Owner Grant: tonic:read and tonic:write (TON-0007). */
+export async function ownerClaims(over: Partial<TestClaims> = {}): Promise<string> {
+  return sign(tonicClaims({ scopes: ["tonic:read", "tonic:write"], ...over }));
+}
+
+/** Calls `tool` with `args` through `m` on an Owner Grant; the ToolResult. */
+export async function ownerCall(m: Caller, tool: string, args: unknown = {}, signed?: string): Promise<ToolResult> {
+  return JSON.parse(await m.call(signed ?? (await ownerClaims()), tool, JSON.stringify(args))) as ToolResult;
 }
 
 /** Tonic over a real service binding (one env object for the whole file: one store, one cache). */
@@ -259,9 +271,10 @@ export async function reset(): Promise<void> {
   for (const k of listed.keys) await KV.delete(k.name);
 }
 
-/** A KV that records every read it passes on to the real one. */
-export function recordingKv(): { kv: TestKv; reads: string[] } {
+/** A KV that records every read and write it passes on to the real one. */
+export function recordingKv(): { kv: TestKv; reads: string[]; writes: string[] } {
   const reads: string[] = [];
+  const writes: string[] = [];
   const kv: TestKv = {
     get: (key, type) => {
       reads.push(key);
@@ -271,11 +284,20 @@ export function recordingKv(): { kv: TestKv; reads: string[] } {
       reads.push(key);
       return KV.getWithMetadata(key, type);
     },
-    put: (k, v, o) => KV.put(k, v, o),
-    delete: (k) => KV.delete(k),
-    list: () => KV.list(),
+    put: (k, v, o) => {
+      writes.push(k);
+      return KV.put(k, v, o);
+    },
+    delete: (k) => {
+      writes.push(`delete:${k}`);
+      return KV.delete(k);
+    },
+    list: (o) => {
+      reads.push(`list:${o?.prefix ?? ""}`);
+      return KV.list(o);
+    },
   };
-  return { kv, reads };
+  return { kv, reads, writes };
 }
 
 /** The answer's version, and the work_history names, for checking which document served. */
