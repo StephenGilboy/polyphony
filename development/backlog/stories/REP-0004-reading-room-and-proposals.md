@@ -19,6 +19,7 @@ acceptance:
   - "Given an optional review_note, when proposed, then both nets run on it and it is stored with the Proposal"
   - "Given a Sketch reference, when proposed from it, then the Proposal runs every check and the Sketch is unchanged"
   - "Given Sketches returned by any Tool, when rendered, then the answer opens with the fixed unreviewed-notes line and names the client that wrote each Sketch (D-346)"
+  - "Given a Proposal, when stored, then the answer lists up to three published Lessons the caller can see that it most likely repeats (full-text match), so the agent can link to one or withdraw its Proposal; the Proposal keeps the list for the Owner's view"
   - "repertoire.my_proposals lists only Proposals made through the calling Grant, with their state"
   - "Given a cap reached (Proposals per Grant per day, open Proposals, Shelves, Sketches per Shelf, bytes per Shelf), when another write is tried, then it is refused and nothing queues"
 security:

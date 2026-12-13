@@ -13,7 +13,7 @@ depends_on: [REP-0004, CTR-0005, CTR-0008, MUI-0001]
 decisions: [D-34, D-63, D-92, D-96, D-112, D-344, D-345, D-346, D-347, D-349, D-352]
 blocked_by_oq: []
 acceptance:
-  - "repertoire.proposals lists open Proposals by reference with Themes, Basis, Source label, client name and net warnings, never the title or any proposed text"
+  - "repertoire.proposals lists open Proposals by reference with Themes, Basis, Source label, client name, net warnings and the ids of likely duplicates, never the title or any proposed text"
   - "repertoire.proposal returns one Proposal in full, app-only where the host supports MCP Apps, with net warnings first and a flag when it touches a security control"
   - "Given up to ten Proposal references, when repertoire.approve is called, then the Owner is asked through elicitation to confirm the exact text of each, and only confirmed ones are published with new Lesson ids and the text hash recorded"
   - "Given a client without elicitation, when repertoire.approve is called, then it is refused and nothing is published"

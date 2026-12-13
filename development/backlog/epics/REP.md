@@ -78,5 +78,5 @@ B23 (the Owner's agents to Repertoire) and B24 (Repertoire to every agent that r
 ## Not in this epic
 
 - Visitors' agents proposing Lessons (FU-708) or keeping Shelves (FU-709).
-- Web pages for Lessons (FU-710), semantic search (FU-711), a feed or cursor (FU-712), an Agent Subject kind (FU-713), Shelves shared with a Group (FU-716).
+- Web pages for Lessons (FU-710), semantic search (FU-711), a feed or cursor (FU-712), an Agent Subject kind (FU-713), Shelves shared with a Group (FU-716), a Librarian agent (FU-718) and Synthesis Lessons that draw on several projects' Lessons (FU-719). v1 starts the Librarian's job: `propose` returns likely duplicates.
 - The Owner's real Lessons: they live in production D1, never this repo (D-349).

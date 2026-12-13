@@ -16,7 +16,8 @@ blocked_by_oq: []
 acceptance:
   - "Repertoire is promoted to production with the Owner's approval, with the Owner's config and an empty library"
   - "A runbook development/runbooks/repertoire-seed.md says how a seed batch is prepared outside this repo, privacy-checked and imported"
-  - "HUMAN: the Owner reviews the seed batches' privacy pass and approves Lessons by their exact text"
+  - "HUMAN: the Owner reviews this project's seed batch's privacy pass and approves Lessons by their exact text"
+  - "The seed runbook says how another of the Owner's projects seeds itself: its coordinator, with an Agent Grant, proposes that project's existing lessons, and the Owner approves them the same way"
   - "Given the seed, when imported, then every Lesson passed both nets and a separate privacy pass; none came from this repo"
 security:
   - "Given a seed Proposal that fails the shareable net, when imported, then it is refused and listed for rewriting, never loaded"
