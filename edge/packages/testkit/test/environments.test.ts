@@ -169,7 +169,7 @@ describe("Given the route table (D-44, with D-80/D-81's Overture rows)", () => {
     );
   });
 
-  it("then Overture's home page and its Markdown twin (D-260) are exact routes with no wildcard, beside its prefix and exact routes", () => {
+  it("then Overture's home page, its legal pages and their Markdown twins (D-260, OVT-0009) are exact routes with no wildcard, beside its prefix and exact routes", () => {
     assert.deepEqual(
       value(routesFor("overture", "staging", H)).map((r) => r.pattern),
       [
@@ -179,6 +179,10 @@ describe("Given the route table (D-44, with D-80/D-81's Overture rows)", () => {
         "staging.owner-fixture.net/index.md",
         "staging.owner-fixture.net/llms.txt",
         "staging.owner-fixture.net/.well-known/ai-catalog.json",
+        "staging.owner-fixture.net/privacy",
+        "staging.owner-fixture.net/privacy.md",
+        "staging.owner-fixture.net/terms",
+        "staging.owner-fixture.net/terms.md",
       ],
     );
   });
