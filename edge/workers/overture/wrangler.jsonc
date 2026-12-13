@@ -22,7 +22,11 @@
     "OWNER_DISPLAY_NAME": "Example Owner",
     "SITE_DESCRIPTION": "A personal MCP server: ask your AI agent about Example Owner's work.",
     "SITE_LINKS": "[{\"label\":\"Blog\",\"href\":\"https://example.com/blog\"}]",
-    "AGENT_EXAMPLES": "[\"What is Example Owner working on?\",\"Which talks has Example Owner given?\",\"How can I get in touch with Example Owner?\"]"
+    "AGENT_EXAMPLES": "[\"What is Example Owner working on?\",\"Which talks has Example Owner given?\",\"How can I get in touch with Example Owner?\"]",
+    "LIVE_COMPONENTS": "[\"fermata\",\"cadence\",\"overture\",\"motif-echo\"]",
+    "FERMATA_LIFETIMES": "{\"sign_in_link\":900,\"access_token\":3600,\"grant_visitor\":2592000,\"grant_owner\":604800}",
+    "OWNER_JURISDICTION": "Example Country",
+    "CONTACT_HREF": "https://example.com/contact"
   },
   "env": {
     "staging": {

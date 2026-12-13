@@ -2,6 +2,7 @@
 // links and switches. Pure. Checked whole before anything is served: a
 // refusal names every bad key, never its value, and nothing falls back to
 // sample values. Text stays text; the renderers escape it.
+import { COMPONENTS, type Component } from "./legal/facts.ts";
 
 export interface SiteLink {
   readonly label: string;
@@ -23,9 +24,25 @@ export interface SiteConfig {
   readonly examples: readonly string[];
   /** Whether responses carry HSTS (D-262). */
   readonly hsts: boolean;
+  /** The components deployed here, which the privacy page lists (OVT-0009); each has facts. */
+  readonly live: readonly Component[];
+  /** Fermata's lifetimes in seconds, the same deploy variable Fermata enforces (D-240). */
+  readonly lifetimes: Lifetimes;
+  /** Where the Owner says they are, shown as given (Q4). */
+  readonly jurisdiction: string;
+  /** How to reach the Owner: an https link, never an email address (D-143). */
+  readonly contactHref: string;
 }
 
-export const CONFIG_KEYS = ["MCP_URL", "SITE_NAME", "OWNER_DISPLAY_NAME", "SITE_DESCRIPTION", "SITE_LINKS", "AGENT_EXAMPLES", "HSTS"] as const;
+/** D-240's four lifetimes, in whole seconds; Fermata checks their bounds. */
+export interface Lifetimes {
+  readonly sign_in_link: number;
+  readonly access_token: number;
+  readonly grant_visitor: number;
+  readonly grant_owner: number;
+}
+
+export const CONFIG_KEYS = ["MCP_URL", "SITE_NAME", "OWNER_DISPLAY_NAME", "SITE_DESCRIPTION", "SITE_LINKS", "AGENT_EXAMPLES", "HSTS", "LIVE_COMPONENTS", "FERMATA_LIFETIMES", "OWNER_JURISDICTION", "CONTACT_HREF"] as const;
 export type ConfigKey = (typeof CONFIG_KEYS)[number];
 
 export type ConfigResult = { readonly ok: true; readonly config: SiteConfig } | { readonly ok: false; readonly keys: readonly ConfigKey[] };
@@ -108,6 +125,43 @@ function hsts(v: unknown): boolean | null {
   return null;
 }
 
+function live(v: unknown): Component[] | null {
+  const list = json(v);
+  if (!Array.isArray(list) || list.length === 0) return null;
+  const known: readonly string[] = COMPONENTS;
+  if (!list.every((c) => typeof c === "string" && known.includes(c)) || new Set(list).size !== list.length) return null;
+  return list as Component[];
+}
+
+const LIFETIME_KEYS = ["access_token", "grant_owner", "grant_visitor", "sign_in_link"] as const;
+
+function lifetimes(v: unknown): Lifetimes | null {
+  const o = json(v);
+  if (typeof o !== "object" || o === null || Array.isArray(o)) return null;
+  const keys = Object.keys(o).sort();
+  if (keys.length !== LIFETIME_KEYS.length || keys.some((k, i) => k !== LIFETIME_KEYS[i])) return null;
+  const values = o as Record<string, unknown>;
+  if (!LIFETIME_KEYS.every((k) => Number.isSafeInteger(values[k]) && (values[k] as number) > 0)) return null;
+  return values as unknown as Lifetimes;
+}
+
+/** The privacy page shows no email address (D-143), so a value shaped like one is refused. */
+function noAt(t: string | null): string | null {
+  return t === null || t.includes("@") ? null : t;
+}
+
+function httpsLink(v: unknown): string | null {
+  const t = text(v, MAX.href);
+  if (t === null) return null;
+  let u: URL;
+  try {
+    u = new URL(t);
+  } catch {
+    return null;
+  }
+  return u.protocol === "https:" && u.username === "" && u.password === "" && !t.includes("@") ? u.href : null;
+}
+
 export function parseSiteConfig(vars: Readonly<Record<string, unknown>>): ConfigResult {
   const bad: ConfigKey[] = [];
   const check = <T>(key: ConfigKey, value: T | null): T => {
@@ -121,9 +175,26 @@ export function parseSiteConfig(vars: Readonly<Record<string, unknown>>): Config
   const siteLinks = check("SITE_LINKS", links(vars["SITE_LINKS"]));
   const agentExamples = check("AGENT_EXAMPLES", examples(vars["AGENT_EXAMPLES"]));
   const hstsOn = check("HSTS", hsts(vars["HSTS"]));
+  const liveComponents = check("LIVE_COMPONENTS", live(vars["LIVE_COMPONENTS"]));
+  const fermataLifetimes = check("FERMATA_LIFETIMES", lifetimes(vars["FERMATA_LIFETIMES"]));
+  const jurisdiction = check("OWNER_JURISDICTION", noAt(text(vars["OWNER_JURISDICTION"], MAX.name)));
+  const contactHref = check("CONTACT_HREF", httpsLink(vars["CONTACT_HREF"]));
   if (bad.length > 0) return { ok: false, keys: bad };
   return {
     ok: true,
-    config: { mcpUrl: url.url, origin: url.origin, siteName, ownerName, description, links: siteLinks, examples: agentExamples, hsts: hstsOn },
+    config: {
+      mcpUrl: url.url,
+      origin: url.origin,
+      siteName,
+      ownerName,
+      description,
+      links: siteLinks,
+      examples: agentExamples,
+      hsts: hstsOn,
+      live: liveComponents,
+      lifetimes: fermataLifetimes,
+      jurisdiction,
+      contactHref,
+    },
   };
 }

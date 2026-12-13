@@ -78,6 +78,24 @@ export interface Section {
   readonly blocks: readonly Block[];
 }
 
+/** Any page as both renderers take it: its title, the site's name, the accent set, the shell's assets and its sections. */
+export interface PageView {
+  readonly title: string;
+  readonly siteName: string;
+  readonly accents: readonly string[];
+  readonly assets: PageAssets;
+  readonly sections: readonly Section[];
+}
+
+/** The footer every page carries, so the privacy notice is one step from anywhere (OVT-0009). */
+export function siteFooter(): Section {
+  return { id: "about-site", level: 2, heading: "About this site", place: "footer", blocks: [{ kind: "list", items: [[{ kind: "page", label: "Privacy notice", path: "/privacy" }]] }] };
+}
+
+export function homeView(model: HomePage): PageView {
+  return { title: model.title, siteName: model.siteName, accents: model.accents, assets: model.assets, sections: sections(model) };
+}
+
 const t = (text: string): Inline => ({ kind: "text", text });
 const strong = (text: string): Inline => ({ kind: "strong", text });
 
@@ -166,5 +184,6 @@ export function sections(model: HomePage): Section[] {
       blocks: [{ kind: "list", items: model.links.map((l) => [{ kind: "link", label: l.label, href: l.href }]) }],
     });
   }
+  out.push(siteFooter());
   return out;
 }

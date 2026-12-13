@@ -11,7 +11,7 @@ import { homeSamples } from "../fixtures/a11y-site.ts";
 import { FAKE_ASSETS, HOSTILE, sampleConfig } from "../fixtures/site.ts";
 import { hostileStrings } from "./generate.ts";
 
-const HEADINGS = ["Connect your agent", "Add it to your agent", "What your agent can ask", "How the lockdown works", "Elsewhere on this site"];
+const HEADINGS = ["Connect your agent", "Add it to your agent", "What your agent can ask", "How the lockdown works", "Elsewhere on this site", "About this site"];
 
 const page = (over: Partial<SiteConfig> = {}, flags?: { connectPage: boolean; chat: boolean }) => homePage(sampleConfig(over), FAKE_ASSETS, flags);
 const textOf = (h: string) => h.replace(/<[^>]*>/g, "").replace(/&amp;/g, "&").replace(/&#39;/g, "'").replace(/&quot;/g, '"').trim();

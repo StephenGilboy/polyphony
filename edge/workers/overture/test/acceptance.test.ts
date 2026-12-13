@@ -76,10 +76,43 @@ describe("given the stable asset paths (acceptance 10; D-87, D-261)", () => {
   });
 });
 
+describe("given a visitor or an agent on /privacy (OVT-0009)", () => {
+  it("then a browser gets the privacy notice as HTML listing the components live here, and the Home page links to it", async () => {
+    const r = await get("/privacy");
+    expect(r.status).toBe(200);
+    expect(r.headers.get("content-type")).toBe("text/html; charset=utf-8");
+    expect(r.headers.get("vary")).toBe("Accept");
+    const body = await r.text();
+    expect(body).toContain("<h1>Privacy notice</h1>");
+    expect(body).toContain("Sign-in and connections (Fermata)");
+    expect(body).not.toContain("(Tonic)");
+    expect(await (await get("/")).text()).toContain('<a href="/privacy">Privacy notice</a>');
+  });
+
+  it("then Accept text/markdown and /privacy.md both get the same Markdown twin", async () => {
+    const negotiated = await get("/privacy", MARKDOWN);
+    const twin = await get("/privacy.md");
+    for (const r of [negotiated, twin]) {
+      expect(r.status).toBe(200);
+      expect(r.headers.get("content-type")).toBe("text/markdown; charset=utf-8");
+    }
+    const md = await twin.text();
+    expect(await negotiated.text()).toBe(md);
+    expect(md).toMatch(/^# Privacy notice\n/);
+  });
+
+  it("then a site config without the privacy keys serves nothing, naming no value", async () => {
+    const r = await get("/privacy", { env: envWith({ LIVE_COMPONENTS: undefined, CONTACT_HREF: "http://example.com/contact" }) });
+    expect(r.status).toBe(503);
+  });
+});
+
 describe("given every response kind (acceptance 6; D-262)", () => {
   const kinds: [string, () => Promise<Response>, number][] = [
     ["page", () => get("/"), 200],
     ["twin", () => get("/index.md"), 200],
+    ["privacy page", () => get("/privacy"), 200],
+    ["privacy twin", () => get("/privacy.md"), 200],
     ["asset", () => get("/connect/assets/page.js"), 200],
     ["404", () => get("/nope"), 404],
     ["405", () => get("/", { method: "POST" }), 405],
