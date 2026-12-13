@@ -64,6 +64,8 @@ const rt = new Runtime(raw);
 
 /** The Contract version this build of Counterpoint speaks. */
 export const CONTRACT_VERSION: string = rt.limits.contract_version;
+/** Failed Owner codes in an hour that lock every release (D-34), for a storage guard that must hold the same limit. */
+export const MAX_FAILED_CODES: number = rt.limits.max_failed_codes;
 
 const encoder = new TextEncoder();
 
@@ -143,6 +145,9 @@ export function motifForBinding(name: string): Result<string> {
   const problem = rt.check(name);
   return problem ? fail(problem) : rt.call(() => raw.motif_for_binding(name));
 }
+
+/** D-09's interval in seconds: a Grant's last use is written at most this often (Counterpoint's own constant). */
+export const LAST_USED_INTERVAL_SECS: number = raw.last_used_interval_secs();
 
 /** Whether last-used is due again (at most once a minute, D-09). */
 export function lastUsedDue(lastWritten: number | undefined, now: number): Result<boolean> {
@@ -918,4 +923,10 @@ export function codeWellFormed(code: string): Result<boolean> {
 export function pendingExpired(createdAt: number, now: number): Result<boolean> {
   if (!isTime(createdAt) || !isTime(now)) return fail(MALFORMED);
   return rt.call(() => raw.pending_expired(createdAt, now));
+}
+
+/** The time (Unix seconds) after which failed Owner codes still count at `now`: the last hour (D-34). */
+export function failureWindowStart(now: number): Result<number> {
+  if (!isTime(now)) return fail(MALFORMED);
+  return rt.call(() => raw.failure_window_start(now));
 }

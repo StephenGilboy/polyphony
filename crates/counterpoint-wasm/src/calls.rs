@@ -25,6 +25,13 @@ pub fn last_used_due(last_written: Option<f64>, now: f64) -> String {
     answer(due(last_written, now))
 }
 
+/// D-09's interval in seconds: how long after a recorded use the next one is
+/// due. Fermata's write guard and Cadence's `lastUsedDue` share it.
+#[wasm_bindgen]
+pub fn last_used_interval_secs() -> f64 {
+    counterpoint::LAST_USED_INTERVAL_SECS as f64
+}
+
 fn due(last_written: Option<f64>, now: f64) -> Result<bool, CounterpointError> {
     let last = last_written.map(unix_seconds).transpose()?;
     Ok(counterpoint::last_used_due(last, unix_seconds(now)?))

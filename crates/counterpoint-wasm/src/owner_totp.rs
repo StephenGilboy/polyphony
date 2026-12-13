@@ -55,3 +55,9 @@ pub fn pending_expired(created_at: f64, now: f64) -> String {
         Ok(counterpoint::pending_expired(c, unix_seconds(now)?))
     })())
 }
+
+/// The time after which failed codes still count at `now`: the last hour.
+#[wasm_bindgen]
+pub fn failure_window_start(now: f64) -> String {
+    answer::<UnixSeconds>(unix_seconds(now).map(counterpoint::failure_window_start))
+}
