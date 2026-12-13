@@ -56,6 +56,7 @@ export const EVENTS = [
   "sign_in_address_refused",
   "sign_in_cross_site",
   "sign_in_email_limited",
+  "sign_in_owner_capped",
   "sign_in_ip_limited",
   "sign_in_mail_refused",
   "sign_in_mail_sent",

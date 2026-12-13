@@ -10,6 +10,7 @@ import {
   candidateSteps,
   codeWellFormed,
   failureWindowStart,
+  isOwner,
   pendingExpired,
 } from "@polyphony/counterpoint";
 
@@ -70,4 +71,15 @@ export function pendingTimedOut(createdAt: number, now: number): boolean | null 
 export function alertWindowStart(now: number): number | null {
   const r = alertWindowSince(now);
   return r.ok ? r.value : null;
+}
+
+/**
+ * The Owner's link cap for a Sign-in link request (D-331, FER-0007 PR 4c):
+ * for the Owner's Subject, a link's lifetime, within which the same browser
+ * gets no second link; none for a Visitor. Counterpoint decides who the
+ * Owner is; a refusal there applies the cap, so it fails toward fewer links.
+ */
+export function ownerLinkCap(subjectId: string, ownerSubjectId: string, linkLifetime: number): { readonly linkLifetime: number } | undefined {
+  const owner = isOwner(subjectId, ownerSubjectId);
+  return owner.ok && !owner.value ? undefined : { linkLifetime };
 }

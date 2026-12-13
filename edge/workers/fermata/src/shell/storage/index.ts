@@ -8,6 +8,7 @@ export { lastUsedOf, recordLastUsed } from "./last-used.ts";
 export {
   type ConsumedLink,
   type LinkLimit,
+  type LinkStored,
   type ReadLink,
   type SignInLinkRecord,
   type SignInLinkRequest,

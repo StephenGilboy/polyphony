@@ -100,24 +100,42 @@ export function consumeSignInLinkFrom(db: D1Database, tokenHash: string, browser
 // statement counts the address's links since the window began and inserts
 // only under the limit, so concurrent requests can't all slip past a count
 // read first. The request row follows only if the link went in.
+// FER-0007 PR 4c (D-331): the Owner's cap per asking browser is in the same
+// statement, and a read in the same batch says whether it held a link back.
 
-/** The per-email limit as the insert applies it: fewer than count links for the address created after since. */
-export type LinkLimit = { readonly count: number; readonly since: number };
+/**
+ * The per-email limit as the insert applies it: fewer than count links for
+ * the address created after since. With ownerCap (the address is the
+ * Owner's, D-331), also no unused link for it made within linkLifetime of
+ * this one that the same browser asked for, on either form.
+ */
+export type LinkLimit = { readonly count: number; readonly since: number; readonly ownerCap?: { readonly linkLifetime: number } };
+
+/** Whether a link went in, or why not: false for the per-email limit, "capped" for the Owner's cap. */
+export type LinkStored = boolean | "capped";
+
+/** An Owner cap, when given, has a whole positive lifetime. */
+export const capFits = (limit: LinkLimit): boolean => limit.ownerCap === undefined || (Number.isSafeInteger(limit.ownerCap.linkLifetime) && limit.ownerCap.linkLifetime > 0);
 
 /** Stores a link and its request if the address is under its limit; answers whether it did. */
-export function insertSignInLinkUnderLimit(db: D1Database, link: SignInLinkRecord, request: SignInLinkRequest, limit: LinkLimit): Promise<Stored<boolean>> {
-  if (!isTime(link.createdAt) || !isTime(limit.since) || !Number.isSafeInteger(limit.count) || limit.count < 1) return Promise.resolve(failed("invalid"));
+export function insertSignInLinkUnderLimit(db: D1Database, link: SignInLinkRecord, request: SignInLinkRequest, limit: LinkLimit): Promise<Stored<LinkStored>> {
+  if (!isTime(link.createdAt) || !isTime(limit.since) || !Number.isSafeInteger(limit.count) || limit.count < 1 || !capFits(limit)) return Promise.resolve(failed("invalid"));
   return once(async () => {
-    const [made] = (await db.batch([
+    const [made, , capped] = (await db.batch([
       db
         .prepare(
-          "INSERT INTO sign_in_links (token_hash, email, created_at) SELECT ?1, ?2, ?3 WHERE (SELECT count(*) FROM sign_in_links WHERE email = ?2 AND created_at > ?4) < ?5",
+          "INSERT INTO sign_in_links (token_hash, email, created_at) SELECT ?1, ?2, ?3 WHERE (SELECT count(*) FROM sign_in_links WHERE email = ?2 AND created_at > ?4) < ?5 AND NOT (?6 IS NOT NULL AND EXISTS (SELECT 1 FROM sign_in_links l WHERE l.email = ?2 AND l.token_hash <> ?1 AND l.used_at IS NULL AND l.created_at > ?3 - ?6 AND (EXISTS (SELECT 1 FROM sign_in_link_requests r WHERE r.token_hash = l.token_hash AND r.browser_hash = ?7) OR EXISTS (SELECT 1 FROM grants_link_requests g WHERE g.token_hash = l.token_hash AND g.browser_hash = ?7))))",
         )
-        .bind(link.tokenHash, link.email, link.createdAt, limit.since, limit.count),
+        .bind(link.tokenHash, link.email, link.createdAt, limit.since, limit.count, limit.ownerCap?.linkLifetime ?? null, request.browserHash),
       db
         .prepare("INSERT INTO sign_in_link_requests (token_hash, auth_query, browser_hash) SELECT ?1, ?2, ?3 WHERE EXISTS (SELECT 1 FROM sign_in_links WHERE token_hash = ?1)")
         .bind(link.tokenHash, request.authQuery, request.browserHash),
-    ])) as { meta?: { changes?: number } }[];
-    return stored(made?.meta?.changes === 1);
+      db
+        .prepare(
+          "SELECT (?6 IS NOT NULL AND EXISTS (SELECT 1 FROM sign_in_links l WHERE l.email = ?2 AND l.token_hash <> ?1 AND l.used_at IS NULL AND l.created_at > ?3 - ?6 AND (EXISTS (SELECT 1 FROM sign_in_link_requests r WHERE r.token_hash = l.token_hash AND r.browser_hash = ?7) OR EXISTS (SELECT 1 FROM grants_link_requests g WHERE g.token_hash = l.token_hash AND g.browser_hash = ?7)))) AS capped",
+        )
+        .bind(link.tokenHash, link.email, link.createdAt, limit.since, limit.count, limit.ownerCap?.linkLifetime ?? null, request.browserHash),
+    ])) as { meta?: { changes?: number }; results?: { capped?: unknown }[] }[];
+    return stored(made?.meta?.changes === 1 ? true : capped?.results?.[0]?.capped === 1 ? "capped" : false);
   });
 }
