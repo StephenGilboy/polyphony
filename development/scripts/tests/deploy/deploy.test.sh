@@ -242,15 +242,32 @@ workers_absent() {
     # Fermata's storage: its bound D1 and KV's real names (FU-450).
     printf '%s,%s' "$out" "$(fermata_storage)"
 }
-# workers_live <tag>: each is live on staging with that tag.
+# workers_live <tag> [sourced]: each is live on staging with that tag; with
+# "sourced", each version's message also carries the source fingerprint this
+# job's values give (FER-0007 PR 6a), as the deploy that tagged it wrote it.
 workers_live() {
-    local c out=""
+    local c out="" fps="{}"
+    [[ "${2:-}" == sourced ]] && fps="$(source_fps)"
+    [[ "${2:-}" == sourced-before-rotation ]] && fps="$(TF_STATE_PASSPHRASE="$TF_STATE_PASSPHRASE-before" source_fps)"
     for c in "${STAGING_WORKERS[@]}"; do
+        local fp msg
+        fp="$(FPS="$fps" C="$c" "$REAL_NODE" -e 'process.stdout.write(JSON.parse(process.env.FPS)[process.env.C] ?? "")')"
+        msg="deploy ${1:0:12}${fp:+ src:$fp}"
         out+="${out:+,}$(printf '{"url":"%s/polyphony-%s-staging/deployments$","body":{"success":true,"result":{"deployments":[{"versions":[{"version_id":"v-%s","percentage":100}]}]}}},
-      {"url":"%s/polyphony-%s-staging/versions/v-%s$","body":{"success":true,"result":{"metadata":{"annotations":{"workers/tag":"%s"}}}}}' "$CF_SCRIPTS" "$c" "$c" "$CF_SCRIPTS" "$c" "$c" "$1")"
+      {"url":"%s/polyphony-%s-staging/versions/v-%s$","body":{"success":true,"result":{"metadata":{"annotations":{"workers/tag":"%s","workers/message":"%s"}}}}}' "$CF_SCRIPTS" "$c" "$c" "$CF_SCRIPTS" "$c" "$c" "$1" "$msg")"
     done
     # Fermata's storage: its bound D1 and KV's real names (FU-450).
     printf '%s,%s' "$out" "$(fermata_storage)"
+}
+# source_fps: each staging Worker's source fingerprint for this job's values, as JSON.
+source_fps() {
+    "$REAL_NODE" --input-type=module -e '
+const [lib, manifestFile, ...workers] = process.argv.slice(1);
+const { planGenerated, readManifest } = await import(`${lib}/generated.mjs`);
+const { readFileSync } = await import("node:fs");
+const r = planGenerated({ manifest: readManifest(JSON.parse(readFileSync(manifestFile, "utf8"))), env: "staging", deployed: workers, passphrase: process.env.TF_STATE_PASSPHRASE, subjectPepper: process.env.POLYPHONY_SUBJECT_PEPPER, ownerEmail: process.env.POLYPHONY_OWNER_EMAIL });
+if (r.problems.length) throw new Error(r.problems.join("; "));
+process.stdout.write(JSON.stringify(r.source));' -- "$DEPLOY/lib" "$DEPLOY/secrets.json" "${STAGING_WORKERS[@]}"
 }
 # hook_routes [workers.dev status]: what the staging job's reachability step
 # reads (OPS-0003): the workers.dev subdomain, each staging Worker's live
@@ -834,7 +851,7 @@ given_nothing_changed_when_the_staging_job_runs_then_it_changes_nothing_and_says
     job_env staging
     use_fake_pnpm
     export FAKE_PNPM_SECRETS='[{"name":"CADENCE_SIGNING_KEY"},{"name":"CADENCE_VERIFYING_KEYS"},{"name":"SUBJECT_PEPPER"},{"name":"OWNER_EMAIL"},{"name":"SIGN_IN_LINK_KEY"},{"name":"OWNER_TOTP_SECRET"}]'
-    api "[$(hook_routes),$(workers_live "$SHA_NEW"),$PAGE_RULES]"
+    api "[$(hook_routes),$(workers_live "$SHA_NEW" sourced),$PAGE_RULES]"
     printf '0\n' >"$STUB_DIR/staging.plan.rc"
     plan_json "$STUB_DIR/staging.plan.json" staging "[]"
     when "staging.sh runs"
@@ -846,6 +863,28 @@ given_nothing_changed_when_the_staging_job_runs_then_it_changes_nothing_and_says
     grep -q "fermata: live version already tagged ${SHA_NEW:0:12}; skipped" <<<"$out" || { show "$out"; fail "Fermata not skipped"; }
     if grep -q '^apply ' "$STUB_LOG"; then fail "something was applied"; fi
     if grep -q ' deploy ' "$FAKE_PNPM_LOG"; then show "$(cat "$FAKE_PNPM_LOG")"; fail "a Worker was deployed"; fi
+}
+
+given_a_rotated_staging_passphrase_when_the_staging_job_runs_then_it_puts_the_sourced_secrets_again() {
+    local out
+    given "Echo, Fermata and Cadence live with this commit's tag, their secrets, and fingerprints from the passphrase before a rotation (FU-605, FER-0007 PR 6a)"
+    job_env staging
+    use_fake_pnpm
+    export FAKE_PNPM_SECRETS='[{"name":"CADENCE_SIGNING_KEY"},{"name":"CADENCE_VERIFYING_KEYS"},{"name":"SUBJECT_PEPPER"},{"name":"OWNER_EMAIL"},{"name":"SIGN_IN_LINK_KEY"},{"name":"OWNER_TOTP_SECRET"}]'
+    export FAKE_PNPM_BULK="$SCRATCH/pnpm-bulk-rotated.log"
+    : >"$FAKE_PNPM_BULK"
+    api "[$(hook_routes),$(workers_live "$SHA_NEW" sourced-before-rotation),$PAGE_RULES]"
+    printf '0\n' >"$STUB_DIR/staging.plan.rc"
+    plan_json "$STUB_DIR/staging.plan.json" staging "[]"
+    when "staging.sh runs"
+    out="$(run "$DEPLOY/staging.sh")" || { show "$out"; fail "it failed"; }
+    then_ "Fermata gets its Owner TOTP secret again, and the claims pair goes to its holder and verifiers again, with no other secret"
+    grep -q "fermata: deployed ${SHA_NEW:0:12}; generated .*OWNER_TOTP_SECRET" <<<"$out" || { show "$out"; fail "Fermata's sourced secret wasn't put again"; }
+    grep -q "cadence: deployed ${SHA_NEW:0:12}; generated CADENCE_SIGNING_KEY" <<<"$out" || { show "$out"; fail "Cadence's half of the pair wasn't put again"; }
+    if grep -q '"SIGN_IN_LINK_KEY"\|"SUBJECT_PEPPER"\|"OWNER_EMAIL"' "$FAKE_PNPM_BULK"; then fail "a secret the deploy makes itself was put again"; fi
+    then_ "no line of its output holds a fingerprint"
+    if grep -q 'src:' < <(grep -v '^::add-mask::' <<<"$out"); then show "$out"; fail "a fingerprint was printed"; fi
+    unset FAKE_PNPM_BULK
 }
 
 given_the_plan_stephen_saw_when_production_runs_then_it_applies_shared_then_production_even_with_refresh_only_drift() {
