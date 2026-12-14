@@ -146,6 +146,18 @@ describe("security: a Pending owner hold made before a Lockdown can't be release
     expect(await granted()).toEqual([]);
   });
 
+  it("given Lockdown is on, when a held request is released with a valid code, then it answers 503, the hold stays live, the code isn't spent and nothing is released", async () => {
+    const { f, cookie } = await heldOwner();
+    await press();
+    const r = await release(f, cookie);
+    expect(r.status).toBe(503);
+    expect(r.headers.get("location")).toBeNull();
+    expect(await rows("owner_totp_state")).toEqual([]);
+    expect(await rows("owner_code_failures")).toEqual([]);
+    expect((await rows("pending_owner_grants")).map((h) => h["ended_at"])).toEqual([null]);
+    expect((await rows("audit_log")).map((e) => e["event"])).toEqual(["owner_grant_requested"]);
+  });
+
   it("given a hold made after the clear, when it is released, then the Grant is made", async () => {
     await press();
     await clear();

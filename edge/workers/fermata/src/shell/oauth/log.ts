@@ -34,6 +34,7 @@ export const PROBLEMS = [
   "owner_grant_hold_failed",
   "owner_grant_read_failed",
   "owner_grant_release_failed",
+  "owner_grant_locked",
   "refresh_record_failed",
   "refresh_retire_failed",
   "refresh_reuse_check_failed",
