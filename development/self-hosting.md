@@ -84,7 +84,6 @@ Three roots under `infra/roots/` (built: INFRA-0002, INFRA-0005). Run them only 
 | `alert_emails` | staging, shared | `TF_VAR_alert_emails` (a secret; required, at least one address) |
 | `budget_alert_limit` | shared | `TF_VAR_budget_alert_limit` (a secret) |
 | `access_expiry_warning_days`, `access_agent_expiry_warning_days`, `access_disabled_tokens`, `access_secret_versions`, `access_previous_secret_expires_at`, `access_generations` | staging | `terraform.tfvars`, edited only by `access-rotate.sh` through a pull request (`development/runbooks/staging-access.md`) |
-| `tonic_publish_keys` | staging, production | `TF_VAR_tonic_publish_keys`, the public half of Tonic's publish key as a JWK Set, a variable the bootstrap writes in `staging`, `production-plan` and `production` (TON-0003, D-231); empty until then. The deploy passing it is TON-0005's (FU-421) |
 
 ## Generated secrets
 
@@ -93,6 +92,7 @@ Worker secrets the deploy makes itself and never shows, per Worker, from `develo
 - **Claim signing keys** (D-04): an Ed25519 pair per environment, the private key to Cadence and the public key to each Motif (comes with CAD-0002). Staging's pair is derived from staging's state passphrase and written to Cadence and every deployed Motif whenever a staging run changes any of them, so a Motif that joins later gets the same public key (D-328, TON-0005); production's is random, made once.
 - **The Subject pepper** (D-11, D-206): not made by the deploy. The bootstrap makes it once per environment (`POLYPHONY_SUBJECT_PEPPER`, above), and the deploy puts it into Fermata's Worker secret through the `subject-pepper` kind (comes with FER-0001, FU-367). A manifest row that would make a Subject pepper is refused.
 - **The Owner's email for Fermata** (FER-0004): not made either. The deploy puts `POLYPHONY_OWNER_EMAIL` (above, already checked against the pepper and your SubjectId) into Fermata's `OWNER_EMAIL` through the `owner-email` kind.
+- **Tonic's signing pair** (TON-0007, D-351): an Ed25519 pair per environment, random, made once, the private key as Tonic's `TONIC_SIGNING_KEY` and the public key as its `PUBLISH_VERIFYING_KEYS`. Tonic signs the Profile versions you publish through its Owner Tools with it.
 - **The backup-code pepper** (D-142): a second random pepper for the Owner's backup codes, made by the deploy (comes with FER-0007).
 - **Staging's Owner TOTP secret and backup codes**: derived from staging's state passphrase, never stored (D-170). Production's are the bootstrap's (above).
 
@@ -105,11 +105,11 @@ What your site says is yours to write; the repo holds only synthetic samples and
 | What | Sample or template in the repo | Status |
 | --- | --- | --- |
 | Antiphon's vocabulary (the categories and questions visitors are asked) | `development/samples/antiphon-vocabulary.json` | built (ANT-0001); deployed with ANT-0003 |
-| Tonic's Profile document (what agents may say about you) | a synthetic, invented person (TON-0001), and the content source template `development/templates/profile-content/` | built (TON-0003): create your private content source from the template, name it in the bootstrap's config (`content_source`), and the bootstrap writes its publish keys and KV tokens (D-231); deployed with TON-0005 |
+| Tonic's Profile document (what agents may say about you) | a synthetic, invented person (TON-0001), which Tonic refuses to store outside local runs | built (TON-0007): with an Owner Grant, write it through Tonic's Owner Tools (`tonic.draft_profile`, read the diff, then `tonic.publish_profile`); nothing to fill in here |
 | Fugue's posts and notes | `development/templates/posts-content/` | comes with FUG-0004 |
 | Arpeggio's boards | none: you make them through its Owner tools | comes with ARP-0004 |
 | Overture's site config (description, Server Card, `/llms.txt`, the chat prompt's Owner part, robots and AI-training lines) | a neutral sample | comes with OVT-0001, OVT-0002, OVT-0005 (FU-201) |
 | Each Motif's `about` text and `source` repository URL | from config, with the licence-request pointer | Fugue built (FUG-0001); Arpeggio, Antiphon and Tonic come with ARP-0003, ANT-0003, TON-0001 (FU-202) |
 | Cadence's and Fermata's Owner-facing text (server name, consent page, sign-in email, alerts) | from config | comes with CAD-0003, FER-0003, FER-0005, FER-0007 (FU-208) |
 
-Your own content (profile, posts) lives in your private storage or a private repository and is published with each Motif's publish command, never committed here.
+Your own content is never committed here: Tonic's Profile lives in Tonic's own storage, written through its Owner Tools; posts live in your private storage or a private repository and are published with Fugue's publish command.

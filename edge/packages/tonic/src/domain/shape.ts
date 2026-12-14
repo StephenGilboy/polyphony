@@ -138,7 +138,7 @@ export const PROFILE_SHAPE: ObjectShape = {
   description: `What the Owner has chosen to publish about their work (TON-0001). Closed at every depth. Rules this schema can't say: every text is plain (NFC, no surrounding white space, no controls, invisible or format characters, markup, character references or Markdown links); no email address or phone number anywhere (D-51); no duplicate keys and no __proto__, constructor or prototype key; nested at most ${MAX_DEPTH} deep; a role, project or skill group needs a public Source; a review finding's Sources are all agent reviews; a role's end is not before its start; as_of is a real date; at most ${MAX_DOCUMENT_BYTES / 1024} KiB of UTF-8.`,
   fields: {
     schema: { shape: { kind: "one", description: "The schema version: 1." } },
-    synthetic: { shape: { kind: "boolean", description: "True only for test fixtures; the publish command refuses one." } },
+    synthetic: { shape: { kind: "boolean", description: "True only for test fixtures; Tonic refuses to store one outside local runs." } },
     as_of: { shape: { kind: "date", description: "The date the Owner last reviewed the document, as YYYY-MM-DD." } },
     person: {
       shape: {

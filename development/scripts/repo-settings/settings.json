@@ -79,8 +79,7 @@
         "POLYPHONY_STAGING_HOST",
         "POLYPHONY_STAGING_MAIL_HOST",
         "POLYPHONY_STAGING_ZONE",
-        "POLYPHONY_TONIC_FRAME",
-        "TF_VAR_tonic_publish_keys"
+        "POLYPHONY_TONIC_FRAME"
       ]
     },
     "staging-live": {
@@ -125,8 +124,7 @@
         "POLYPHONY_PRODUCTION_HOST",
         "POLYPHONY_PRODUCTION_ZONE",
         "POLYPHONY_STAGING_HOST",
-        "POLYPHONY_STAGING_ZONE",
-        "TF_VAR_tonic_publish_keys"
+        "POLYPHONY_STAGING_ZONE"
       ]
     },
     "production": {
@@ -168,8 +166,7 @@
         "POLYPHONY_SITE_NAME",
         "POLYPHONY_STAGING_HOST",
         "POLYPHONY_STAGING_ZONE",
-        "POLYPHONY_TONIC_FRAME",
-        "TF_VAR_tonic_publish_keys"
+        "POLYPHONY_TONIC_FRAME"
       ]
     },
     "drift": {
@@ -202,9 +199,7 @@
         "POLYPHONY_PRODUCTION_HOST",
         "POLYPHONY_PRODUCTION_ZONE",
         "POLYPHONY_STAGING_HOST",
-        "POLYPHONY_STAGING_ZONE",
-        "PRODUCTION_TF_VAR_tonic_publish_keys",
-        "STAGING_TF_VAR_tonic_publish_keys"
+        "POLYPHONY_STAGING_ZONE"
       ]
     }
   },

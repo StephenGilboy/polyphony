@@ -129,6 +129,11 @@ export function sampleDoc(): Mutable {
   return structuredClone(fixture) as Mutable;
 }
 
+/** TON-0001's document as an Owner would draft it: not marked synthetic, which Tonic refuses to store outside local runs. */
+export function ownerDoc(): Mutable {
+  return { ...sampleDoc(), synthetic: false };
+}
+
 /** A fresh copy of TON-0004's search sample (an invented person whose Elixir is in two roles, one project and one skill group). */
 export function searchDoc(): Mutable {
   return structuredClone(searchFixture) as Mutable;
@@ -147,12 +152,24 @@ function wordsText(max: number, seed: number): string {
   }
 }
 
+let largest: Mutable | undefined;
+
 /**
- * Nearly the largest document the parser accepts: forty long roles, then
- * projects added while the canonical bytes stay within the document limit.
+ * Nearly the largest document the parser accepts (see buildLargestDoc),
+ * built once per test file: the build parses up to 40 times, which a busy CI
+ * runner can stretch past vitest's 5 s alone. Each caller gets its own copy.
  */
 export function largestDoc(): Mutable {
-  const d = sampleDoc();
+  largest ??= buildLargestDoc();
+  return structuredClone(largest);
+}
+
+/**
+ * Forty long roles, then projects added while the canonical bytes stay
+ * within the document limit.
+ */
+function buildLargestDoc(): Mutable {
+  const d = ownerDoc();
   const role0 = (d["roles"] as Mutable[])[0] as Mutable;
   const source = (role0["sources"] as unknown[])[0];
   d["roles"] = Array.from({ length: 40 }, (_, i) => ({
@@ -177,7 +194,7 @@ export function largestDoc(): Mutable {
 
 /** A distinct valid document for each `n` (its as_of moves by n days), so each has its own version. */
 export function docVariant(n: number): Mutable {
-  const d = sampleDoc();
+  const d = ownerDoc();
   d["as_of"] = new Date(Date.UTC(2020, 0, 1) + n * 86_400_000).toISOString().slice(0, 10);
   return d;
 }

@@ -1,9 +1,9 @@
 // The secret-pattern net (TON-0003), run after TON-0001's parser and before
 // any write: refuses known token and key shapes in the document's text, and
-// the writer's own key material anywhere in it (the publish command's key and
-// KV token; Tonic's signing key since TON-0007). A net, like D-51's
-// contact-detail net, not a proof; FU-420 asks whether it belongs in the
-// parser, where Tonic would apply it on read too. Pure. A finding names the
+// the writer's own key material anywhere in it (Tonic's signing key since
+// TON-0007). A net, like D-51's contact-detail net, not a proof; FU-420
+// asks whether it belongs in the parser, where Tonic would apply it on read
+// too. Pure. A finding names the
 // rule and the path, never the value.
 import type { ProfileDocument } from "./profile.ts";
 

@@ -23,7 +23,7 @@ g() { git -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false
 # new_world: an origin whose main has old-format files, a clone ($W) with the
 # scripts, and the stub gh on PATH with an empty ledger state ($GH_STATE).
 new_world() {
-    local wd="$SCRATCH/w$RANDOM"
+    local wd; wd="$(mktemp -d "$SCRATCH/w.XXXXXX")"
     mkdir -p "$wd/bin" "$wd/state"
     ln -s "$HERE/stub-gh.sh" "$wd/bin/gh"
     export GH_STATE="$wd/state" GH_LOG="$wd/gh.log" GH_LOGIN=owner

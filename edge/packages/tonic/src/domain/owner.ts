@@ -56,14 +56,19 @@ export type DraftCheck =
   | { readonly ok: true; readonly document: ProfileDocument; readonly canonical: Uint8Array<ArrayBuffer> }
   | { readonly ok: false; readonly findings: readonly Finding[] };
 
+/** Whether a document marked synthetic may be stored: only where Tonic runs locally (TON-0003's rule, kept when its command retired). */
+export type SyntheticRule = "refuse" | "allow";
+
 /**
- * The parser's verdict on `text` (it stops at its first finding), then every
+ * The parser's verdict on `text` (it stops at its first finding), then a
+ * document marked synthetic when `synthetic` is "refuse", then every
  * finding of the secret-pattern net, `credentials` being the writer's own
  * key material. Paths and rules only: the parser's sample is dropped.
  */
-export function checkDraft(text: string, credentials: readonly string[]): DraftCheck {
+export function checkDraft(text: string, credentials: readonly string[], synthetic: SyntheticRule): DraftCheck {
   const parsed = parseProfileDocument(text);
   if (!parsed.ok) return { ok: false, findings: [{ path: parsed.error.path, rule: parsed.error.rule }] };
+  if (synthetic === "refuse" && parsed.document.synthetic) return { ok: false, findings: [{ path: "synthetic", rule: "synthetic-document" }] };
   const secrets = secretFindings(parsed.document, credentials);
   if (secrets.length > 0) return { ok: false, findings: secrets.map((f) => ({ path: f.path, rule: f.rule })) };
   return { ok: true, document: parsed.document, canonical: parsed.canonical };

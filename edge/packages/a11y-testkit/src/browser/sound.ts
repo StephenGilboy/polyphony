@@ -283,13 +283,44 @@ const SUBMIT_LIMIT_MS = 10_000;
 
 type SubmitOutcome = "on-page" | "answered" | "failed";
 
+/** Where the testkit's own submit listener leaves its verdict on the page. */
+const SUBMIT_MARK = "__a11ySubmitPrevented";
+
+/**
+ * Before the submit, with JavaScript on: a listener on window, added after
+ * the page's own scripts ran, so it sees each submit after the form's and
+ * the document's handlers and records whether one of them prevented it.
+ */
+async function markSubmits(page: Page): Promise<void> {
+  await page.evaluate((mark) => {
+    window.addEventListener("submit", (e) => {
+      (window as unknown as Record<string, unknown>)[mark] = e.defaultPrevented;
+    });
+  }, SUBMIT_MARK);
+}
+
+/**
+ * Whether the page's own script took the last submit: true only when it
+ * prevented it. A page that has already gone (the post started) reads as
+ * not prevented.
+ */
+async function submitPrevented(page: Page): Promise<boolean> {
+  try {
+    return (await page.evaluate((mark) => (window as unknown as Record<string, unknown>)[mark] === true, SUBMIT_MARK)) === true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Watches the page's main frame from before the submit: whether the submit
  * starts a navigation, and whether that navigation gets an answer, so a form
  * a script answers on the page and a form the server answers are each
  * followed (D-123: the server answers the same way with or without JavaScript).
+ * `navEventDelayMs` is a test seam (FU-691): it delays this watcher's view
+ * of the navigation's start, as a busy browser does.
  */
-function watchSubmit(page: Page): { outcome: (startWithinMs: number) => Promise<SubmitOutcome>; loaded: Promise<boolean> } {
+function watchSubmit(page: Page, navEventDelayMs = 0): { outcome: (startWithinMs: number, scripts: boolean) => Promise<SubmitOutcome>; loaded: Promise<boolean> } {
   let started: () => void = () => undefined;
   const start = new Promise<void>((r) => (started = r));
   let settled: (o: "answered" | "failed") => void = () => undefined;
@@ -301,7 +332,7 @@ function watchSubmit(page: Page): { outcome: (startWithinMs: number) => Promise<
       return false;
     }
   };
-  page.on("request", (r) => (isNav(r) ? started() : undefined));
+  page.on("request", (r) => (isNav(r) ? (navEventDelayMs > 0 ? setTimeout(started, navEventDelayMs) : started()) : undefined));
   page.on("response", (r) => (isNav(r.request()) ? settled("answered") : undefined));
   page.on("requestfailed", (r) => (isNav(r) ? settled("failed") : undefined));
   // Registered before the submit: the first document is already loaded, so
@@ -313,8 +344,12 @@ function watchSubmit(page: Page): { outcome: (startWithinMs: number) => Promise<
   const within = <T,>(ms: number, p: Promise<T>, otherwise: T) => Promise.race([p, new Promise<T>((r) => setTimeout(() => r(otherwise), ms))]);
   return {
     loaded,
-    async outcome(startWithinMs) {
-      if (!(await within(startWithinMs, start.then(() => true), false))) return "on-page";
+    async outcome(startWithinMs, scripts) {
+      // FU-691: no navigation seen within the grace is "on the page" only
+      // when the page's script prevented the submit. One nobody prevented is
+      // posting, however late the browser starts it, so it is awaited.
+      const begun = (await within(startWithinMs, start.then(() => true), false)) || (scripts && !(await submitPrevented(page)) && (await within(SUBMIT_LIMIT_MS, start.then(() => true), false)));
+      if (!begun) return "on-page";
       return within(SUBMIT_LIMIT_MS, settle, "failed");
     },
   };
@@ -327,7 +362,7 @@ function watchSubmit(page: Page): { outcome: (startWithinMs: number) => Promise<
  * JavaScript. A submit that posts and isn't answered by the form case's
  * `respond` (an action that points elsewhere, say) is form:not-handled.
  */
-export async function checkFormFlow(browser: Browser, site: Site, form: FormCase, engine: Engine): Promise<Finding[]> {
+export async function checkFormFlow(browser: Browser, site: Site, form: FormCase, engine: Engine, o: { readonly navEventDelayMs?: number } = {}): Promise<Finding[]> {
   const sample = sampleOf(site, form.path);
   const findings: Finding[] = [];
   for (const scripts of [true, false]) {
@@ -342,11 +377,12 @@ export async function checkFormFlow(browser: Browser, site: Site, form: FormCase
       const page = await context.newPage();
       await page.goto(ORIGIN + sample.path, { waitUntil: "load" });
       if (scripts) await startReader(page);
-      const submit = watchSubmit(page);
+      if (scripts) await markSubmits(page);
+      const submit = watchSubmit(page, o.navEventDelayMs);
       const fields = await fillAndSubmit(page, form);
       // Without JavaScript a submit can only post; with it, a script that
       // answers on the page starts no navigation.
-      const outcome = await submit.outcome(scripts ? SUBMIT_GRACE_MS : SUBMIT_LIMIT_MS);
+      const outcome = await submit.outcome(scripts ? SUBMIT_GRACE_MS : SUBMIT_LIMIT_MS, scripts);
       if (outcome === "on-page" && scripts) {
         await page.evaluate(() => new Promise((r) => queueMicrotask(() => r(undefined))));
         const afterSubmit = await heard(page);

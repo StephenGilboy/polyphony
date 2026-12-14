@@ -9,10 +9,9 @@
   },
   "scripts": {
     "typecheck": "tsc -p .",
-    "test": "vitest run && vitest run --config test/scripts/vitest.config.ts",
+    "test": "vitest run",
     "gen": "node scripts/gen-schema.ts",
-    "gen:check": "node scripts/gen-schema.ts --check",
-    "publish-profile": "node scripts/publish-profile.ts"
+    "gen:check": "node scripts/gen-schema.ts --check"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "1.10.3",

@@ -86,21 +86,28 @@ function stateWords(r: GrantRow): string {
   }
 }
 
-/** One Grant's panel. `id` names its heading; `level` is its heading's; only the session Subject's own active Grants get a revoke form here. */
-function grantPanel(r: GrantRow, n: number, o: { readonly id?: string; readonly level?: 2 | 4; readonly revocable?: boolean } = {}): string {
+/**
+ * One Grant's panel. `id` names its heading; `level` is its heading's;
+ * `email` is another Subject's, in the verified Owner's view. Each active
+ * Grant gets a revoke form carrying only its id, named for the client and,
+ * for another Subject's, that Subject's email.
+ */
+function grantPanel(r: GrantRow, n: number, o: { readonly id?: string; readonly level?: 2 | 4; readonly email?: string } = {}): string {
   const id = o.id ?? `grant-${n}`;
   const h = `h${o.level ?? 2}`;
+  const confirm = o.id === undefined ? `confirm-${n}` : `confirm-${o.id}`;
+  const what = html(o.email === undefined ? r.client : `${r.client} for ${o.email}`);
   const scopes = r.scopes.map((s) => `<li><code>${html(s)}</code></li>`).join("\n");
   const revoke =
-    r.state !== "active" || o.revocable === false
+    r.state !== "active"
       ? ""
       : `
-<form method="post" action="${GRANTS_REVOKE_PATH}" aria-label="Revoke ${html(r.client)}">
+<form method="post" action="${GRANTS_REVOKE_PATH}" aria-label="Revoke ${what}">
 <input type="hidden" name="grant" value="${html(r.grantId)}">
 <fieldset class="field">
-<legend>Revoke ${html(r.client)}</legend>
-<input id="confirm-${n}" name="confirm" type="checkbox" value="yes" required>
-<label for="confirm-${n}">Yes, revoke ${html(r.client)} (required)</label>
+<legend>Revoke ${what}</legend>
+<input id="${confirm}" name="confirm" type="checkbox" value="yes" required>
+<label for="${confirm}">Yes, revoke ${what} (required)</label>
 </fieldset>
 <button class="button" type="submit">Revoke</button>
 </form>`;
@@ -122,7 +129,7 @@ ${r.expiresAt === null ? "" : `<dt>${r.state === "active" ? "Expires" : "Was due
 }
 
 function statusWords(s: GrantsStatus): string {
-  if (s.kind === "revoked") return `Revoked ${s.client}. It can no longer use your connection.`;
+  if (s.kind === "revoked") return s.email === undefined ? `Revoked ${s.client}. It can no longer use your connection.` : `Revoked ${s.client} for ${s.email}. It can no longer use their connection.`;
   return s.kind === "nothing" ? "Nothing was revoked." : "We couldn't revoke that. Try again.";
 }
 
@@ -185,14 +192,14 @@ ${error === undefined ? "" : `<p class="error" id="owner-code-error" data-error>
 </section>`;
 }
 
-/** Everyone else's Grants, by Subject email, after the Owner's code step. Revoking them is PR 4b's. */
+/** Everyone else's Grants, by Subject email, after the Owner's code step, each active one revocable by the Owner (PR 4b). */
 function others(list: readonly SubjectGrants[], more: boolean): string {
   const body =
     list.length === 0
       ? "<p>Nobody else has connections.</p>"
       : list
           .map((s, i) => {
-            const rows = s.rows.length === 0 ? "<p>No connections.</p>" : s.rows.map((r, j) => grantPanel(r, j + 1, { id: `subject-${i + 1}-grant-${j + 1}`, level: 4, revocable: false })).join("\n");
+            const rows = s.rows.length === 0 ? "<p>No connections.</p>" : s.rows.map((r, j) => grantPanel(r, j + 1, { id: `subject-${i + 1}-grant-${j + 1}`, level: 4, email: s.email })).join("\n");
             const more = s.more ? `\n<p>Only the first ${GRANTS_LIST_MAX} are shown.</p>` : "";
             return `<section aria-labelledby="subject-${i + 1}">
 <h3 id="subject-${i + 1}">${html(s.email)}</h3>

@@ -220,6 +220,15 @@ describe("security: given a status in the page's query (spoofed links)", () => {
     for (const q of ["revoked=live", "revoked=old", "revoked=made-up", "revoked=gone&revoked=gone", "revoked="]) expect(grantsStatus(new URLSearchParams(q), view)).toBeNull();
   });
 
+  it("then for the verified Owner, revoked= also names another Subject's Grant the Owner revoked, with that Subject's email (FER-0005 PR 4b)", () => {
+    const theirs = grantsView({ ...base, subjectId: OTHER, entries: [entry("granted", "owned", NOW - DAY, OTHER, "Their Client"), entry("revoked_by_owner", "owned", NOW - 5, OTHER, "Their Client"), entry("granted", "still", NOW - DAY, OTHER)], records: [record("still", NOW + DAY, NOW - DAY, OTHER)] });
+    const others = [{ email: "other@example.test", rows: theirs.rows, more: false }];
+    expect(grantsStatus(new URLSearchParams("revoked=owned"), view, others)).toEqual({ kind: "revoked", client: "Their Client", email: "other@example.test" });
+    expect(grantsStatus(new URLSearchParams("revoked=gone"), view, others)).toEqual({ kind: "revoked", client: "Revoked Client" });
+    for (const q of ["revoked=still", "revoked=made-up"]) expect(grantsStatus(new URLSearchParams(q), view, others)).toBeNull();
+    expect(grantsStatus(new URLSearchParams("revoked=owned"), view)).toBeNull();
+  });
+
   it("then result=nothing and result=failed show their fixed words, and nothing else does", () => {
     expect(grantsStatus(new URLSearchParams("result=nothing"), view)).toEqual({ kind: "nothing" });
     expect(grantsStatus(new URLSearchParams("result=failed"), view)).toEqual({ kind: "failed" });

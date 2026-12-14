@@ -1,9 +1,9 @@
-// TON-0003: the publish command's pure decisions, one case per outcome
+// TON-0003's publish decisions, Tonic's Owner Tools' since TON-0007, one case per outcome
 // (src/domain/plan.ts; the pointer history is test/history.test.ts). No IO: a snapshot of the
 // target goes in, a refusal or an ordered list of writes comes out.
 import { describe, expect, it } from "vitest";
 import type { ProfileVersion } from "../src/domain/profile.ts";
-import { type PointerState, type StoredState, planPublish, planRollback, planRotateKey, planWithdraw } from "../src/domain/plan.ts";
+import { type PointerState, type StoredState, planPublish, planRollback, planWithdraw } from "../src/domain/plan.ts";
 
 const V1 = `${"A".repeat(42)}A` as ProfileVersion;
 const V2 = `${"B".repeat(42)}A` as ProfileVersion;
@@ -18,55 +18,41 @@ const none: PointerState = { kind: "none" };
 
 describe("publish", () => {
   it("given nothing published, when a version is published, then the version is written and then the pointer moves to it", () => {
-    const p = planPublish({ environment: "staging", version: V1, kid: KID, current: none, stored: missing });
+    const p = planPublish({ version: V1, kid: KID, current: none, stored: missing });
     expect(p).toEqual({ ok: true, steps: [{ op: "put-version", version: V1 }, { op: "put-pointer", version: V1 }], notes: [] });
   });
 
   it("given the document already current and stored under the run's key, when it is published again, then nothing is written", () => {
-    const p = planPublish({ environment: "staging", version: V1, kid: KID, current: valid(V1), stored: stored() });
+    const p = planPublish({ version: V1, kid: KID, current: valid(V1), stored: stored() });
     expect(p).toEqual({ ok: true, steps: [], notes: [] });
   });
 
   it("given a run interrupted after the version write, when it runs again, then only the pointer is written", () => {
-    const p = planPublish({ environment: "staging", version: V2, kid: KID, current: valid(V1), stored: stored() });
+    const p = planPublish({ version: V2, kid: KID, current: valid(V1), stored: stored() });
     expect(p).toEqual({ ok: true, steps: [{ op: "put-pointer", version: V2 }], notes: [] });
   });
 
   it("given the pointer current but its version missing from storage, when published again, then the version is written back and the pointer is left alone", () => {
-    const p = planPublish({ environment: "staging", version: V1, kid: KID, current: valid(V1), stored: missing });
+    const p = planPublish({ version: V1, kid: KID, current: valid(V1), stored: missing });
     expect(p).toEqual({ ok: true, steps: [{ op: "put-version", version: V1 }], notes: [] });
   });
 
   it("given the stored version signed by a retired key, when it is published, then it is written again under the run's key", () => {
-    const p = planPublish({ environment: "staging", version: V1, kid: KID, current: valid(V1, OLD), stored: stored(OLD) });
+    const p = planPublish({ version: V1, kid: KID, current: valid(V1, OLD), stored: stored(OLD) });
     expect(p.ok && p.steps).toEqual([{ op: "put-version", version: V1 }, { op: "put-pointer", version: V1 }]);
   });
 
   it("given a current pointer that doesn't verify, when a version is published, then the plan says it replaces that pointer", () => {
-    const p = planPublish({ environment: "production", version: V1, kid: KID, current: { kind: "unverified", rule: "signature", version: V3 }, stored: missing, staging: valid(V1) });
+    const p = planPublish({ version: V1, kid: KID, current: { kind: "unverified", rule: "signature", version: V3 }, stored: missing });
     expect(p.ok).toBe(true);
     if (!p.ok) return;
     expect(p.steps).toEqual([{ op: "put-version", version: V1 }, { op: "put-pointer", version: V1 }]);
-    expect(p.notes.join("\n")).toMatch(/replacing current pointer: it doesn't verify under production's keys \(signature\)/);
+    expect(p.notes.join("\n")).toMatch(/replacing current pointer: it doesn't verify under this environment's keys \(signature\)/);
   });
 
   it("given a stored copy of the version that doesn't verify, when it is published, then the plan says it replaces it", () => {
-    const p = planPublish({ environment: "staging", version: V1, kid: KID, current: none, stored: { kind: "unverified", rule: "version:signature" } });
+    const p = planPublish({ version: V1, kid: KID, current: none, stored: { kind: "unverified", rule: "version:signature" } });
     expect(p.ok && p.notes.join("\n")).toMatch(/replacing stored version .*version:signature/);
-  });
-
-  it("given a version that is not current on staging, when it is published to production, then it is refused; the same version is accepted", () => {
-    const refused = planPublish({ environment: "production", version: V2, kid: KID, current: none, stored: missing, staging: valid(V1) });
-    expect(refused).toMatchObject({ ok: false, refusal: "not-staging-current" });
-    const accepted = planPublish({ environment: "production", version: V1, kid: KID, current: none, stored: missing, staging: valid(V1) });
-    expect(accepted.ok).toBe(true);
-  });
-
-  it("security: given a production publish, when staging's pointer is missing or doesn't verify, then it is refused", () => {
-    for (const staging of [none, { kind: "unverified", rule: "pointer:signature", version: V1 } as PointerState, undefined]) {
-      const p = planPublish({ environment: "production", version: V1, kid: KID, current: none, stored: missing, ...(staging ? { staging } : {}) });
-      expect(p).toMatchObject({ ok: false, refusal: "not-staging-current" });
-    }
   });
 });
 
@@ -110,25 +96,5 @@ describe("withdraw", () => {
 
   it("given a version that is not stored, when withdrawn, then it is refused", () => {
     expect(planWithdraw({ version: V1, current: valid(V2), stored: false })).toMatchObject({ ok: false, refusal: "not-stored" });
-  });
-});
-
-describe("rotate-key", () => {
-  it("given the current version and pointer signed with the previous key, when rotated, then both are re-signed with the run's key", () => {
-    expect(planRotateKey({ kid: KID, current: valid(V1, OLD), stored: stored(OLD) })).toEqual({
-      ok: true,
-      steps: [{ op: "put-version", version: V1 }, { op: "put-pointer", version: V1 }],
-      notes: [],
-    });
-  });
-
-  it("given both already carry the run's key id, when rotated, then nothing is written", () => {
-    expect(planRotateKey({ kid: KID, current: valid(V1), stored: stored() })).toEqual({ ok: true, steps: [], notes: [] });
-  });
-
-  it("security: given a current pointer or version that doesn't verify, when rotated, then nothing is re-signed", () => {
-    expect(planRotateKey({ kid: KID, current: { kind: "unverified", rule: "pointer:unknown-kid", version: V1 }, stored: stored(OLD) })).toMatchObject({ ok: false, refusal: "current-unverified" });
-    expect(planRotateKey({ kid: KID, current: valid(V1, OLD), stored: { kind: "unverified", rule: "version:signature" } })).toMatchObject({ ok: false, refusal: "current-unverified" });
-    expect(planRotateKey({ kid: KID, current: none, stored: missing })).toMatchObject({ ok: false, refusal: "no-current" });
   });
 });

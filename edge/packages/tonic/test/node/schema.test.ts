@@ -35,7 +35,7 @@ describe("the Glossary", () => {
   it("gains the Profile context's words", () => {
     const glossary = readFileSync(resolve(pkg, "..", "..", "..", "GLOSSARY.md"), "utf8");
     const section = /\n## Profile\n([\s\S]*?)(\n## |$)/.exec(glossary)?.[1] ?? "";
-    for (const word of ["Profile document", "Profile version", "Profile section", "Source", "Owner's statement", "Review finding", "Content source", "Publish"]) {
+    for (const word of ["Profile document", "Profile version", "Profile section", "Source", "Owner's statement", "Review finding", "Draft", "Publish"]) {
       expect(section).toContain(`**${word}**`);
     }
   });

@@ -27,7 +27,6 @@ export function deployConfigFor(
     signInLimits?: string | undefined;
     grantLimit?: string | undefined;
     tonicFrame?: string | undefined;
-    tonicPublishKeys?: string | undefined;
     storage?: { d1?: Record<string, string>; kv?: Record<string, string> } | undefined;
   },
 ): { ok: true; value: Record<string, unknown> } | { ok: false; reason: string };
