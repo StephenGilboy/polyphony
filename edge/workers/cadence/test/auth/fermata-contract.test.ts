@@ -6,7 +6,7 @@
 // A relative import of Fermata's pure domain module: no workspace dependency
 // between the two packages (it would widen affected-only planning).
 import { describe, expect, it } from "vitest";
-import { tokenAnswer } from "../../../fermata/src/domain/oauth/index.ts";
+import { LOCKED_ANSWER, tokenAnswer } from "../../../fermata/src/domain/oauth/index.ts";
 import { readAnswer } from "../../src/domain/auth/answer.ts";
 
 const VISITOR = `${"V".repeat(42)}E`;
@@ -40,5 +40,9 @@ describe("Fermata's tokenAnswer, read by Cadence's readAnswer", () => {
       expect(answer).toEqual({ ok: false });
       expect(readAnswer(answer)).toEqual({ kind: "refused" });
     }
+  });
+
+  it("Fermata's Lockdown answer reads as locked, never refused (a 401) or ill-shaped (FER-0009)", () => {
+    expect(readAnswer(LOCKED_ANSWER)).toEqual({ kind: "locked" });
   });
 });
