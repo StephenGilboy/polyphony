@@ -64,6 +64,7 @@ job_env() {
     [[ "$job" == staging ]] && export POLYPHONY_FERMATA_LIFETIMES="$FERMATA_LIFETIMES"
     [[ "$job" == staging ]] && export POLYPHONY_FERMATA_SIGN_IN_LIMITS="$FERMATA_SIGN_IN_LIMITS"
     [[ "$job" == staging ]] && export POLYPHONY_CADENCE_GRANT_LIMIT="$CADENCE_GRANT_LIMIT"
+    [[ "$job" == staging ]] && export POLYPHONY_FERMATA_OAUTH_LIMIT="$FERMATA_OAUTH_LIMIT"
     [[ "$job" == staging ]] && export POLYPHONY_TONIC_FRAME="$TONIC_FRAME"
     [[ -n "${POLYPHONY_OWNER_EMAIL:-}" ]] && export POLYPHONY_OWNER_EMAIL="owner@example.net"
     [[ -n "${POLYPHONY_ACCESS_OWNER_IDENTITY:-}" ]] && export POLYPHONY_ACCESS_OWNER_IDENTITY="owner@example.net"
@@ -313,6 +314,7 @@ FERMATA_LIFETIMES='{"sign_in_link":900,"access_token":3600,"grant_visitor":25920
 FERMATA_SIGN_IN_LIMITS='{"per_email":{"count":4,"window_seconds":1200},"per_network":{"limit":37,"period":60}}'
 # Cadence's per-Grant limit as the staging environment's variable holds it, made-up numbers (CAD-0004 PR 1; the real ones are deploy config, D-06).
 CADENCE_GRANT_LIMIT='{"limit":41,"period":60}'
+FERMATA_OAUTH_LIMIT='{"limit":43,"period":60}'
 # Tonic's frame as the staging environment's variable holds it, for an invented Owner (TON-0005 PR 3; the real one is deploy config, D-104).
 TONIC_FRAME='{"owner":"Fixture Owner","about":"Tonic answers questions about the published work of Fixture Owner.","source":"https://forge.example.net/fixture/polyphony"}'
 # fermata_storage: the stub API's answers for the real names of Fermata's bound D1 and KV, and Tonic's KV (FU-450).

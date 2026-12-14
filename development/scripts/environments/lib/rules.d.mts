@@ -26,6 +26,7 @@ export function deployConfigFor(
     lifetimes?: string | undefined;
     signInLimits?: string | undefined;
     grantLimit?: string | undefined;
+    oauthLimit?: string | undefined;
     tonicFrame?: string | undefined;
     storage?: { d1?: Record<string, string>; kv?: Record<string, string> } | undefined;
   },

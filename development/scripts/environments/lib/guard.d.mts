@@ -30,6 +30,7 @@ export function planWranglerCall(
       lifetimes: string | undefined;
       signInLimits: string | undefined;
       grantLimit: string | undefined;
+      oauthLimit: string | undefined;
       tonicFrame: string | undefined;
       storage: StorageFacts | undefined;
     }
