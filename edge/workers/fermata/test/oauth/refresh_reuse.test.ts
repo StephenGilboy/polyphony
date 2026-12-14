@@ -7,7 +7,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { captured } from "../helpers.ts";
 import { freshStorePerTest } from "../storage/fixtures.ts";
-import { auditFor, db, fermataFor, grantOf, registered } from "./harness.ts";
+import { auditFor, db, downPastTheGate, fermataFor, grantOf, registered } from "./harness.ts";
 
 freshStorePerTest();
 afterEach(() => vi.useRealTimers());
@@ -97,7 +97,7 @@ describe("security: refresh token reuse ends the Grant (FU-725, D-357)", () => {
     const second = await rotate(f, clientId, t1);
     const third = await rotate(f, clientId, second.refresh_token);
     const real = f.env["DB"];
-    f.env["DB"] = { prepare: () => { throw new Error("d1 down"); }, batch: () => Promise.reject(new Error("d1 down")) };
+    f.env["DB"] = downPastTheGate();
     expect((await f.client.refresh(clientId, t1)).status).toBe(400);
     f.env["DB"] = real;
     expect((await f.authority().validateToken(third.access_token)).ok).toBe(true);

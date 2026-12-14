@@ -6,7 +6,7 @@
 // raw SQL the panic button (PR 5) and lockdown.sh (PR 6) will run.
 import { describe, expect, it } from "vitest";
 import { freshStorePerTest } from "../storage/fixtures.ts";
-import { auditFor, db, fermataFor, grantOf, registered } from "./harness.ts";
+import { auditFor, db, fermataFor, grantOf, pressAfterTheGate, registered } from "./harness.ts";
 
 freshStorePerTest();
 
@@ -45,9 +45,19 @@ describe("security: Lockdown stops every Grant (D-360)", () => {
     expect((await f.client.refresh(clientId, refresh)).status).toBe(400);
   });
 
-  it("given Lockdown is on, when a client refreshes, then it gets 503 temporarily_unavailable and the Grant isn't ended for it", async () => {
+  it("given Lockdown is on, when a client refreshes, then the gate answers 503 locked and the Grant isn't ended for it", async () => {
     const { f, clientId, refresh, access } = await signedIn();
     await press();
+    const r = await f.client.refresh(clientId, refresh);
+    expect(r.status).toBe(503);
+    expect(await r.json()).toEqual({ error: "locked" });
+    expect((await auditFor(grantOf(access))).map((e) => e["event"])).toEqual(["granted"]);
+  });
+
+  it("given a press that lands just after the gate, when a client refreshes, then it gets 503 temporarily_unavailable and the Grant isn't ended for it", async () => {
+    const { f, clientId, refresh, access } = await signedIn();
+    await press();
+    f.env["DB"] = pressAfterTheGate();
     const r = await f.client.refresh(clientId, refresh);
     expect(r.status).toBe(503);
     expect(((await r.json()) as { error: string }).error).toBe("temporarily_unavailable");

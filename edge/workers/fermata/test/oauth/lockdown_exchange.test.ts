@@ -12,7 +12,7 @@ import { codeAt, decodeOwnerTotpSecret, totpKey } from "../../src/shell/owner_gr
 import type { D1Database, D1PreparedStatement } from "../../src/shell/storage/d1.ts";
 import { identityOf } from "../fixtures/config.ts";
 import { freshStorePerTest } from "../storage/fixtures.ts";
-import { db, fermataFor, registered, rows } from "./harness.ts";
+import { db, fermataFor, pressAfterTheGate, registered, rows } from "./harness.ts";
 
 freshStorePerTest();
 
@@ -69,7 +69,10 @@ describe("security: work begun before a Lockdown never makes a Grant (D-360)", (
     const during = await codeIssued(f, clientId);
     const after = await codeIssued(f, clientId);
     await press();
-    expect((await f.client.exchange(clientId, during.code, during.verifier)).status).toBe(400);
+    // The gate answers first; a press landing just after it leaves the exchange's own refusal.
+    expect((await f.client.exchange(clientId, during.code, during.verifier)).status).toBe(503);
+    const raced = fermataFor({ over: { DB: pressAfterTheGate() } });
+    expect((await raced.client.exchange(clientId, during.code, during.verifier)).status).toBe(400);
     await clear();
     expect((await f.client.exchange(clientId, after.code, after.verifier)).status).toBe(400);
     expect(await granted()).toEqual([]);
