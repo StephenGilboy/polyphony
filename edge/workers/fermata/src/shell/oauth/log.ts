@@ -24,6 +24,7 @@ export const PROBLEMS = [
   "link_consume_failed",
   "link_read_failed",
   "link_state_failed",
+  "oauth_network_limit_unavailable",
   "owner_alert_failed",
   "owner_alert_mail_failed",
   "owner_grant_audit_failed",
@@ -41,6 +42,7 @@ export const PROBLEMS = [
 /** Lines for what Fermata refused or did on purpose. */
 export const EVENTS = [
   "oauth_error",
+  "oauth_network_limited",
   "authorize_refused",
   "authorize_client_unresolved",
   "grants_backup_made",

@@ -8,6 +8,8 @@ import { startup } from "../startup.ts";
 import type { D1Database } from "../storage/index.ts";
 import { authorize } from "./authorize.ts";
 import { link } from "./link.ts";
+import { networkLimit } from "./network_limit.ts";
+import { isLimitedEndpoint } from "../../domain/oauth/network_limit.ts";
 import { nowSeconds } from "./clock.ts";
 import { jsonError } from "./respond.ts";
 import { routeOf } from "./routes.ts";
@@ -25,6 +27,11 @@ export function fermataApp(signIn: SignIn, grants: ReturnType<typeof grantsPage>
       if (url.protocol !== "https:") return jsonError("https_required", 400);
       const route = routeOf(url);
       if (route === "not_found") return jsonError("not_found", 404);
+      // FU-727 (D-359): the public OAuth endpoints count per network before anything is read, fetched or written.
+      if (isLimitedEndpoint(route)) {
+        const refused = await networkLimit(request, env, s.fermata.log, route);
+        if (refused !== null) return refused;
+      }
       const server = await serverFor(env);
       if (server === null) return jsonError("unavailable", 503);
       if (route === "authorize") return authorize(request, s.fermata, server.getOAuthApi(env), env["DB"] as D1Database, signIn, env, (p) => ctx.waitUntil(p));
