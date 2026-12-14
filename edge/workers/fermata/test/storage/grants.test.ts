@@ -145,7 +145,7 @@ describe("given a Grant revoked by the Owner (D-326)", () => {
   };
 
   it("then revoked_by_owner is its end: the Grant reads as ended and a second end entry is already recorded", async () => {
-    await value(recordGranted(db, entry("granted")));
+    await value(recordGranted(db, entry("granted"), 0));
     expect(await value(grantEnded(db, "grant-a"))).toBe(false);
     await value(appendAudit(db, entry("revoked_by_owner")));
     expect(await value(grantEnded(db, "grant-a"))).toBe(true);

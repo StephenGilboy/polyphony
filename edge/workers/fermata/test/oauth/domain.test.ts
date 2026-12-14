@@ -89,33 +89,33 @@ describe("decideAuthorization", () => {
 
 describe("Grant and token props", () => {
   it("hold the SubjectId, its kind, the Scopes and the client, never an email, frozen", () => {
-    const p = grantProps(visitor, ["echo:read", "fugue:read"], CLIENT);
-    expect(p).toEqual({ subjectId: visitor.subjectId, kind: "Visitor", scopes: "echo:read fugue:read", client: CLIENT });
+    const p = grantProps(visitor, ["echo:read", "fugue:read"], CLIENT, 0);
+    expect(p).toEqual({ subjectId: visitor.subjectId, kind: "Visitor", scopes: "echo:read fugue:read", client: CLIENT, lockdownMark: 0 });
     expect(Object.isFrozen(p)).toBe(true);
     expect(JSON.stringify(p)).not.toMatch(/@/);
   });
 
   it("at the code exchange fix the Grant's expiry from Counterpoint, cut the Access token to it and keep the record a grace longer", () => {
-    const p = grantProps(visitor, ["echo:read"], CLIENT);
+    const p = grantProps(visitor, ["echo:read"], CLIENT, 0);
     const r = codeExchange(p, "grant-fixture-1", NOW, LIFETIMES);
     if (!r.ok) throw new Error("refused");
     expect(r.value.expiresAt).toBe(NOW + LIFETIMES.grant_visitor);
     expect(r.value.accessTokenTTL).toBe(LIFETIMES.access_token);
     expect(r.value.refreshTokenTTL).toBe(LIFETIMES.grant_visitor + RECORD_GRACE_SECONDS);
     expect(r.value.newProps).toEqual({ ...p, grantId: "grant-fixture-1", expiresAt: NOW + LIFETIMES.grant_visitor });
-    const o = codeExchange(grantProps(ownerSubject, ["echo:read"], CLIENT), "grant-fixture-2", NOW, LIFETIMES);
+    const o = codeExchange(grantProps(ownerSubject, ["echo:read"], CLIENT, 0), "grant-fixture-2", NOW, LIFETIMES);
     expect(o.ok && o.value.expiresAt).toBe(NOW + LIFETIMES.grant_owner);
   });
 
   it("refuses props that aren't Fermata's", () => {
-    for (const bad of [null, {}, { subjectId: "x" }, { ...grantProps(visitor, ["echo:read"], CLIENT), kind: "Chat" }]) {
+    for (const bad of [null, {}, { subjectId: "x" }, { ...grantProps(visitor, ["echo:read"], CLIENT, 0), kind: "Chat" }]) {
       expect(codeExchange(bad, "grant-fixture-1", NOW, LIFETIMES).ok).toBe(false);
       expect(readTokenProps(bad)).toBeNull();
     }
   });
 
   it("at refresh give the Access token Counterpoint's life, never past the Grant, and Expired once the Grant is", () => {
-    const ex = codeExchange(grantProps(visitor, ["echo:read"], CLIENT), "grant-fixture-1", NOW, LIFETIMES);
+    const ex = codeExchange(grantProps(visitor, ["echo:read"], CLIENT, 0), "grant-fixture-1", NOW, LIFETIMES);
     if (!ex.ok) throw new Error("refused");
     const props = ex.value.newProps;
     expect(refresh(props, NOW + 10, LIFETIMES)).toEqual({ kind: "Refresh", accessTokenTTL: LIFETIMES.access_token });
@@ -137,7 +137,7 @@ describe("grantNamed", () => {
 });
 
 describe("tokenAnswer", () => {
-  const ex = codeExchange(grantProps(visitor, ["echo:read"], CLIENT), "grantFixture1", NOW, LIFETIMES);
+  const ex = codeExchange(grantProps(visitor, ["echo:read"], CLIENT, 0), "grantFixture1", NOW, LIFETIMES);
   if (!ex.ok) throw new Error("refused");
   const props = ex.value.newProps;
   const validated = { userId: visitor.subjectId, props, scope: ["echo:read"], audience: oauthOf("staging").resource, expiresAt: NOW + 1800, clientId: CLIENT.id };

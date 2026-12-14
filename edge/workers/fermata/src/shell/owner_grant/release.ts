@@ -157,7 +157,8 @@ async function complete(f: Fermata, api: OAuthHelpers, db: D1Database, p: Pages,
     const client = await api.lookupClient(ar.clientId);
     const label = clientLabel(client?.clientName);
     if (client === null || !label.ok || ar.clientId !== pending.clientId) throw new Error("client changed");
-    const props = grantProps({ subjectId: pending.ownerSubject, kind: "Owner" }, scopes, { id: ar.clientId, label: label.value });
+    // The hold's own mark, never a new read: a hold made before a press never makes a Grant after it (D-360).
+    const props = grantProps({ subjectId: pending.ownerSubject, kind: "Owner" }, scopes, { id: ar.clientId, label: label.value }, pending.lockdownMark);
     const { redirectTo: location } = await api.completeAuthorization({
       request: { ...ar, scope: [...scopes] },
       userId: pending.ownerSubject,

@@ -27,7 +27,7 @@ async function ok<T>(p: Promise<{ ok: true; value: T } | { ok: false; error: unk
 
 /** One Audit entry, written the way Fermata writes it; answers its stored row. */
 async function oneEntry(): Promise<Record<string, unknown>> {
-  await ok(recordGranted(db, entry({ event: "granted", subjectId: VISITOR, grantId: "grant-a", client: CLIENT, scopes: SCOPES })));
+  await ok(recordGranted(db, entry({ event: "granted", subjectId: VISITOR, grantId: "grant-a", client: CLIENT, scopes: SCOPES }), 0));
   const all = await rows("audit_log");
   expect(all).toHaveLength(1);
   return all[0] as Record<string, unknown>;
@@ -198,7 +198,7 @@ describe("security: an Audit entry or log line holds the SubjectId, never the em
       const s = makeSubject(address, VISITOR);
       if (!s.ok) throw new Error("fixture");
       await ok(recordSubject(db, s.value));
-      await ok(recordGranted(db, entry({ event: "granted", subjectId: VISITOR, grantId: "grant-a", client: CLIENT, scopes: SCOPES })));
+      await ok(recordGranted(db, entry({ event: "granted", subjectId: VISITOR, grantId: "grant-a", client: CLIENT, scopes: SCOPES }), 0));
       await ok(appendAudit(db, entry({ event: "revoked", subjectId: VISITOR, grantId: "grant-a", client: CLIENT, scopes: SCOPES })));
       await ok(recordLastUsed(db, "grant-a", 2_000_000_000));
       // A refused write too: a second email for the same SubjectId.
@@ -240,7 +240,7 @@ describe("security: a last-used row exists only from its Grant's granted entry (
 
   it("given no granted entry, or one for another Grant or another Subject, or only a revoked entry, when a last-used row is inserted raw, then storage refuses it", async () => {
     await ok(appendAudit(db, entry({ event: "revoked", subjectId: VISITOR, grantId: "grant-r", client: CLIENT, scopes: SCOPES })));
-    await ok(recordGranted(db, entry({ event: "granted", subjectId: VISITOR, grantId: "grant-a", client: CLIENT, scopes: SCOPES })));
+    await ok(recordGranted(db, entry({ event: "granted", subjectId: VISITOR, grantId: "grant-a", client: CLIENT, scopes: SCOPES }), 0));
     const before = await rows("last_used");
     for (const [grantId, subject] of [
       ["grant-never-made", VISITOR],
@@ -256,7 +256,7 @@ describe("security: a last-used row exists only from its Grant's granted entry (
 
   for (const setting of ["ON", "OFF"] as const) {
     it(`given recursive_triggers ${setting} and a Grant's last-used row, when it is replaced, then storage refuses it and the time is unchanged`, async () => {
-      await ok(recordGranted(db, entry({ event: "granted", subjectId: VISITOR, grantId: "grant-a", client: CLIENT, scopes: SCOPES })));
+      await ok(recordGranted(db, entry({ event: "granted", subjectId: VISITOR, grantId: "grant-a", client: CLIENT, scopes: SCOPES }), 0));
       await ok(recordLastUsed(db, "grant-a", 2_000_000_000));
       const before = await rows("last_used");
       for (const verb of ["INSERT OR REPLACE", "REPLACE"]) {
@@ -277,7 +277,7 @@ describe("security: a last-used write for a Grant that doesn't exist creates not
   });
 
   it("given a malformed time, when last-used is recorded, then it is refused without a write", async () => {
-    await ok(recordGranted(db, entry({ event: "granted", subjectId: VISITOR, grantId: "grant-a", client: CLIENT, scopes: SCOPES })));
+    await ok(recordGranted(db, entry({ event: "granted", subjectId: VISITOR, grantId: "grant-a", client: CLIENT, scopes: SCOPES }), 0));
     for (const at of [-1, 1.5, Number.NaN, Number.MAX_SAFE_INTEGER + 2]) {
       expect(await recordLastUsed(db, "grant-a", at)).toEqual({ ok: false, error: { code: "invalid" } });
     }

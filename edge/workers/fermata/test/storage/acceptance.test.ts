@@ -70,7 +70,7 @@ describe("given a Visitor signs in for the first time", () => {
 
 describe("given a Grant's tokens were accepted", () => {
   it("given a Grant is made, when it is recorded, then its granted entry and its last-used row (no time yet) are written", async () => {
-    await ok(recordGranted(db, granted(VISITOR, "grant-a")));
+    await ok(recordGranted(db, granted(VISITOR, "grant-a"), 0));
     expect(await lastUsedOf("grant-a")).toBeNull();
     const audit = await rows("audit_log");
     expect(audit).toHaveLength(1);
@@ -78,15 +78,15 @@ describe("given a Grant's tokens were accepted", () => {
   });
 
   it("given two Grants, when last-used is recorded for one, then its time is updated and the other's is not", async () => {
-    await ok(recordGranted(db, granted(VISITOR, "grant-a")));
-    await ok(recordGranted(db, granted(VISITOR, "grant-b")));
+    await ok(recordGranted(db, granted(VISITOR, "grant-a"), 0));
+    await ok(recordGranted(db, granted(VISITOR, "grant-b"), 0));
     expect(await recordLastUsed(db, "grant-a", 2_000_000_000)).toEqual({ ok: true, value: true });
     expect(await lastUsedOf("grant-a")).toBe(2_000_000_000);
     expect(await lastUsedOf("grant-b")).toBeNull();
   });
 
   it("given a later last-used time, when recorded, then it moves the time on; an earlier or equal one never moves it back", async () => {
-    await ok(recordGranted(db, granted(VISITOR, "grant-a")));
+    await ok(recordGranted(db, granted(VISITOR, "grant-a"), 0));
     await ok(recordLastUsed(db, "grant-a", 2_000_000_100));
     expect(await recordLastUsed(db, "grant-a", 2_000_000_050)).toEqual({ ok: true, value: false });
     expect(await recordLastUsed(db, "grant-a", 2_000_000_100)).toEqual({ ok: true, value: false });
@@ -96,7 +96,7 @@ describe("given a Grant's tokens were accepted", () => {
   });
 
   it("given a report inside a minute of the last one (another isolate's), when recorded, then nothing changes; a minute on, it moves (D-09)", async () => {
-    await ok(recordGranted(db, granted(VISITOR, "grant-a")));
+    await ok(recordGranted(db, granted(VISITOR, "grant-a"), 0));
     await ok(recordLastUsed(db, "grant-a", 2_000_000_000));
     expect(await recordLastUsed(db, "grant-a", 2_000_000_059)).toEqual({ ok: true, value: false });
     expect(await lastUsedOf("grant-a")).toBe(2_000_000_000);
@@ -107,16 +107,16 @@ describe("given a Grant's tokens were accepted", () => {
 
 describe("given a Grant is made", () => {
   it("given its last-used row can't be written, when it is recorded, then its granted entry isn't written either (one batch)", async () => {
-    await ok(recordGranted(db, granted(VISITOR, "grant-a")));
+    await ok(recordGranted(db, granted(VISITOR, "grant-a"), 0));
     const before = await rows("audit_log");
     // The same Grant id again: the last-used insert (second statement) fails.
-    const again = await recordGranted(db, granted(VISITOR, "grant-a", OTHER_CLIENT));
+    const again = await recordGranted(db, granted(VISITOR, "grant-a", OTHER_CLIENT), 0);
     expect(again.ok).toBe(false);
     expect(await rows("audit_log")).toEqual(before);
   });
 
   it("given an entry that is not `granted`, when recorded as a Grant made, then it is refused and nothing is written", async () => {
-    const r = await recordGranted(db, entry({ event: "refreshed", subjectId: VISITOR, grantId: "grant-a", client: CLIENT, scopes: SCOPES }));
+    const r = await recordGranted(db, entry({ event: "refreshed", subjectId: VISITOR, grantId: "grant-a", client: CLIENT, scopes: SCOPES }), 0);
     expect(r).toEqual({ ok: false, error: { code: "not_granted" } });
     expect(await rows("audit_log")).toEqual([]);
     expect(await rows("last_used")).toEqual([]);
@@ -126,9 +126,9 @@ describe("given a Grant is made", () => {
 describe("given a Grant is granted, refreshed, revoked or expires", () => {
   it("when Fermata records each, then an Audit entry holds the event, the SubjectId, the client, the Scopes and D1's time", async () => {
     const t0 = await d1Now();
-    await ok(recordGranted(db, granted(VISITOR, "grant-a", CLIENT, "public private:notes")));
+    await ok(recordGranted(db, granted(VISITOR, "grant-a", CLIENT, "public private:notes"), 0));
     // A Grant ends once (FER-0004's audit_log_one_end): revoked for one Grant, expired for another.
-    await ok(recordGranted(db, granted(VISITOR, "grant-b", CLIENT, "public private:notes")));
+    await ok(recordGranted(db, granted(VISITOR, "grant-b", CLIENT, "public private:notes"), 0));
     for (const [event, grantId] of [["refreshed", "grant-a"], ["revoked", "grant-a"], ["expired", "grant-b"]] as const) {
       await ok(appendAudit(db, entry({ event, subjectId: VISITOR, grantId, client: CLIENT, scopes: "public private:notes" })));
     }
@@ -150,7 +150,7 @@ describe("given the Owner grant events of D-34", () => {
     await ok(appendAudit(db, entry({ event: "owner_backup_code_used", subjectId: OWNER })));
     await ok(appendAudit(db, entry({ event: "owner_grant_denied", subjectId: OWNER, client: CLIENT, scopes: "private:notes" })));
     await ok(appendAudit(db, entry({ event: "owner_grant_expired", subjectId: OWNER, client: CLIENT, scopes: "private:notes" })));
-    await ok(recordGranted(db, granted(OWNER, "grant-owner", CLIENT, "private:notes")));
+    await ok(recordGranted(db, granted(OWNER, "grant-owner", CLIENT, "private:notes"), 0));
     await ok(appendAudit(db, entry({ event: "owner_grant_released", subjectId: OWNER, grantId: "grant-owner", client: CLIENT, scopes: "private:notes" })));
     const page = await ok(readAudit(db, await ok(Promise.resolve(makeAuditQuery({ subjectId: OWNER })))));
     expect(page.entries.map((e) => e.event)).toEqual([
@@ -167,9 +167,9 @@ describe("given the Owner grant events of D-34", () => {
 
 describe("given an Audit log", () => {
   async function seed(): Promise<void> {
-    await ok(recordGranted(db, granted(VISITOR, "grant-a")));
-    await ok(recordGranted(db, granted(OTHER, "grant-b")));
-    await ok(recordGranted(db, granted(VISITOR, "grant-c")));
+    await ok(recordGranted(db, granted(VISITOR, "grant-a"), 0));
+    await ok(recordGranted(db, granted(OTHER, "grant-b"), 0));
+    await ok(recordGranted(db, granted(VISITOR, "grant-c"), 0));
     await ok(appendAudit(db, entry({ event: "refreshed", subjectId: VISITOR, grantId: "grant-a", client: CLIENT, scopes: SCOPES })));
     await ok(appendAudit(db, entry({ event: "revoked", subjectId: OTHER, grantId: "grant-b", client: CLIENT, scopes: SCOPES })));
   }

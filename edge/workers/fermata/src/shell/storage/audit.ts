@@ -49,13 +49,27 @@ export function grantedEntry(db: D1Database, grantId: string): Promise<Stored<St
   });
 }
 
-/** Records a Grant made: its granted entry and its last-used row (no time yet), in one batch. FER-0004 calls it. */
-export function recordGranted(db: D1Database, entry: AuditEntry): Promise<Stored<null>> {
+/**
+ * Records a Grant made: its granted entry and its last-used row (no time yet), in one batch. FER-0004 calls it.
+ * Only while Lockdown is off and lockdownMark is still the latest Lockdown's (D-360): checked in the insert itself, so
+ * no press can land between the check and the record. Otherwise nothing is written and the answer is "locked".
+ */
+export function recordGranted(db: D1Database, entry: AuditEntry, lockdownMark: number): Promise<Stored<"recorded" | "locked">> {
   const grant = grantRowOf(entry);
-  if (grant === null) return Promise.resolve(failed("not_granted"));
+  if (grant === null || entry.event !== "granted") return Promise.resolve(failed("not_granted"));
+  if (!Number.isSafeInteger(lockdownMark) || lockdownMark < 0) return Promise.resolve(failed("invalid"));
   return once(async () => {
-    await db.batch([insert(db, entry), db.prepare("INSERT INTO last_used (grant_id, subject_id) VALUES (?1, ?2)").bind(grant.grantId, grant.subjectId)]);
-    return stored(null);
+    const [made] = (await db.batch([
+      db
+        .prepare(
+          "INSERT INTO audit_log (event, subject_id, grant_id, client_id, client_name, scopes) SELECT 'granted', ?1, ?2, ?3, ?4, ?5 WHERE coalesce((SELECT state FROM lockdown_events ORDER BY id DESC LIMIT 1), 'off') = 'off' AND coalesce((SELECT id FROM lockdown_events WHERE state = 'on' ORDER BY id DESC LIMIT 1), 0) = ?6",
+        )
+        .bind(entry.subjectId, entry.grantId, entry.client?.id ?? null, entry.client?.name ?? null, entry.scopes, lockdownMark),
+      db
+        .prepare("INSERT INTO last_used (grant_id, subject_id) SELECT ?1, ?2 WHERE EXISTS (SELECT 1 FROM audit_log WHERE grant_id = ?1 AND event = 'granted')")
+        .bind(grant.grantId, grant.subjectId),
+    ])) as [{ meta?: { changes?: number } }];
+    return stored(made.meta?.changes === 1 ? "recorded" : "locked");
   });
 }
 

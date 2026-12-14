@@ -29,6 +29,8 @@ export interface HoldRequest {
   readonly redirectUri: unknown;
   readonly scopes: readonly string[];
   readonly now: number;
+  /** The Lockdown mark the authorize read (D-360): kept with the hold, put into the Grant's props at release. */
+  readonly lockdownMark: number;
 }
 
 function randomValue(): string {
@@ -59,6 +61,7 @@ export async function holdOwnerGrant(h: HoldRequest): Promise<Response> {
       redirectHost,
       scopes,
       createdAt: h.now,
+      lockdownMark: h.lockdownMark,
     },
     PENDING_LIFETIME_SECS,
   );

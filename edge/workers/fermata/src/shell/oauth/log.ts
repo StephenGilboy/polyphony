@@ -9,6 +9,7 @@ export const PROBLEMS = [
   "pages_unconfigured",
   "sign_in_unconfigured",
   "authority_end_read_failed",
+  "authorize_locked",
   "authorize_complete_failed",
   "end_entry_failed",
   "end_entry_read_failed",

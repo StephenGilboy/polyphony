@@ -36,7 +36,9 @@ async function exchange(f: Fermata, db: D1Database, o: Options): Promise<TokenEx
   if (p.subjectId !== o.userId || p.client.id !== o.clientId) throw invalidGrant("props_mismatch");
   const entry = makeAuditEntry({ event: "granted", subjectId: p.subjectId, grantId: o.grantId, client: { id: p.client.id, name: p.client.label }, scopes: p.scopes });
   if (!entry.ok) throw invalidGrant("entry_invalid");
-  const recorded = await recordGranted(db, entry.value);
+  const recorded = await recordGranted(db, entry.value, p.lockdownMark);
+  // Lockdown is on, or began after this work did: nothing is recorded or issued, and the library revokes the Grant (D-360).
+  if (recorded.ok && recorded.value === "locked") throw invalidGrant("locked");
   if (!recorded.ok) {
     // A second redemption racing the first: its Grant is already granted, so the code was redeemed twice.
     const granted = await grantedEntry(db, o.grantId);
