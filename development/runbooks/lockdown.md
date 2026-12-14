@@ -4,16 +4,37 @@ Lockdown stops everything at once: every Grant stops working, Cadence refuses ev
 
 ## Where it stands
 
-Lockdown is being built as a chain of small PRs (FER-0009, plan `development/backlog/plans/FER-0009.md`). Fermata reads Lockdown on every token check and every refresh (a row in its D1, D-360), refuses every route that issues while it is on, and the Owner's verified Grants page has the panic button and the clear. Revoking every Grant on a press, the mail about a press or a clear, and the terminal command come in the next PRs of the chain. Each PR updates this page with what it adds.
+Lockdown is built (FER-0009, D-360). Fermata reads it on every token check and every refresh, refuses every route that issues while it is on, revokes every Grant after a press on the Grants page, and mails the Owner about every switch, web or terminal. There are two ways to switch it: the Grants page (below) and, when that page can't be reached, `lockdown.sh` from your terminal.
 
 ## Press the panic button
 
 1. Sign in to the Grants page through a Grants link and take the Owner's step with a code from your authenticator or a backup code.
 2. The verified page shows "Lockdown" first. Enter one more fresh code and press the button. The press ends every Pending owner hold and every unused OAuth Sign-in link in the same write.
-3. Until revoke-all lands, revoke each Grant that may be loose from the same page, your own included. A revoked Grant's tokens stop working on their next call.
+3. Fermata then revokes every Grant, your own included, and mails you that Lockdown is on. Reload the page: the Grants list should be empty within a minute. Revoke any that remain by hand.
 4. If a key may be loose, follow its incident page and [secret rotation](secret-rotation.md).
 
 To clear, take the Owner's step again and use the same section with a fresh code. A press when Lockdown is already on, or a clear when it is off, spends no code and says so.
+
+## From the terminal
+
+Use this when the Grants page can't be reached, or your authenticator and backup codes are gone. Holding the Cloudflare account is the factor, so no Owner code is asked (D-36). You need the repository with `pnpm install` run in `edge/`, a wrangler login (or `CLOUDFLARE_API_TOKEN`) that can write the environment's D1, and `gh` logged in so the script can read the environment's `POLYPHONY_OWNER_SUBJECT_ID` (or set that variable yourself).
+
+Owner:
+
+```sh
+development/scripts/lockdown/lockdown.sh on production
+```
+
+It refuses on CI and without a terminal, checks the SubjectId's shape before it builds any SQL, then sends one SQL text with `wrangler d1 execute polyphony-fermata-production --remote`: the Lockdown row, its Audit entry and, for `on`, the end of every Pending owner hold and unused OAuth Sign-in link. It prints the newest Lockdown row after. If wrangler refuses (for example Lockdown is already on), it says Lockdown is unchanged.
+
+A terminal press does not revoke Grants: the cutoff already refuses every one of them. Once the Grants page can be reached, revoke what it lists so each ends as a record. The hourly cron mails you about the switch.
+
+To clear, run it with `off` once the cause is fixed. Use `staging` in place of `production` to try it on staging first.
+
+## After a Lockdown
+
+- Rotate Cadence's claim signing key before you clear (D-37): see [a compromised claim or publish key](incidents/compromised-claim-or-publish-key.md). This is a step by hand until FU-729.
+- Everyone reconnects after the clear: every Grant made before the press stays refused, so each client signs in again and makes a new one.
 
 ## What people see during Lockdown
 
