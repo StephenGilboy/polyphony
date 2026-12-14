@@ -8,7 +8,8 @@
 import { AuthorizationError, authorizationErrorRedirect, type AuthRequest, type OAuthHelpers } from "@cloudflare/workers-oauth-provider";
 import { clientIdFits, clientLabel, decideAuthorization, grantProps } from "../../domain/oauth/index.ts";
 import type { Fermata } from "../startup.ts";
-import { type D1Database, recordSubject } from "../storage/index.ts";
+import { lockdownMark } from "@polyphony/counterpoint";
+import { type D1Database, lockdownRead, recordSubject } from "../storage/index.ts";
 import { holdOwnerGrant } from "../owner_grant/hold.ts";
 import { ownerTotpKeyFrom } from "../owner_grant/totp.ts";
 import { nowSeconds } from "./clock.ts";
@@ -76,6 +77,14 @@ export async function authorize(request: Request, f: Fermata, api: OAuthHelpers,
   }
 
   const decision = decideAuthorization(subject.value, requested, f.ownerSubjectId);
+  if (decision.kind === "Refused") return back(ar, decision.error);
+  // The mark comes from this read, the one that found Lockdown off: work begun now never makes a Grant after a later press (D-360).
+  const lockdown = await lockdownRead(db);
+  const mark = lockdown.ok ? lockdownMark(lockdown.value) : null;
+  if (mark === null || !mark.ok || mark.value === null) {
+    logFermata(f.log, "authorize_locked");
+    return unavailableNow();
+  }
   if (decision.kind === "Held") {
     // FER-0007: held for the Owner's code, only once the TOTP secret is configured (D-330); until then, refused as before.
     if ((await ownerTotpKeyFrom(env)) === null) return back(ar, "access_denied");
@@ -90,11 +99,11 @@ export async function authorize(request: Request, f: Fermata, api: OAuthHelpers,
       redirectUri: ar.redirectUri,
       scopes: decision.scopes,
       now: nowSeconds(),
+      lockdownMark: mark.value,
     });
   }
-  if (decision.kind === "Refused") return back(ar, decision.error);
 
-  const props = grantProps(subject.value, decision.scopes, { id: ar.clientId, label: label.value });
+  const props = grantProps(subject.value, decision.scopes, { id: ar.clientId, label: label.value }, mark.value);
   try {
     const { redirectTo: location } = await api.completeAuthorization({
       request: ar,

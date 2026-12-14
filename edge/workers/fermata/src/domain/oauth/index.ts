@@ -124,14 +124,14 @@ export function releasableScopes(storedOwner: string, storedScopes: string, owne
 
 export type Client = { readonly id: string; readonly label: string };
 
-/** A Grant's props: the SubjectId, never an email (D-11). */
-export type GrantProps = { readonly subjectId: string; readonly kind: SubjectKind; readonly scopes: string; readonly client: Client };
+/** A Grant's props: the SubjectId, never an email (D-11), and the Lockdown mark read when Lockdown was found off (D-360). */
+export type GrantProps = { readonly subjectId: string; readonly kind: SubjectKind; readonly scopes: string; readonly client: Client; readonly lockdownMark: number };
 
 /** A token's props: the Grant's, with its id and fixed expiry; every refresh carries them forward unchanged. */
 export type TokenProps = GrantProps & { readonly grantId: string; readonly expiresAt: number };
 
-export function grantProps(subject: Subject, scopes: readonly string[], client: Client): GrantProps {
-  return Object.freeze({ subjectId: subject.subjectId, kind: subject.kind, scopes: scopes.join(" "), client: Object.freeze({ id: client.id, label: client.label }) });
+export function grantProps(subject: Subject, scopes: readonly string[], client: Client, lockdownMark: number): GrantProps {
+  return Object.freeze({ subjectId: subject.subjectId, kind: subject.kind, scopes: scopes.join(" "), client: Object.freeze({ id: client.id, label: client.label }), lockdownMark });
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -145,7 +145,10 @@ export function readGrantProps(v: unknown): GrantProps | null {
   if (typeof subjectId !== "string" || !isSubjectId(subjectId)) return null;
   if (kind !== "Visitor" && kind !== "Owner") return null;
   if (typeof scopes !== "string" || typeof id !== "string" || typeof label !== "string") return null;
-  return grantProps({ subjectId, kind }, scopes === "" ? [] : scopes.split(" "), { id, label });
+  // Props written before Lockdown marks existed have none: mark 0, before any Lockdown (D-360).
+  const mark = v["lockdownMark"] === undefined ? 0 : v["lockdownMark"];
+  if (!isTime(mark)) return null;
+  return grantProps({ subjectId, kind }, scopes === "" ? [] : scopes.split(" "), { id, label }, mark);
 }
 
 /** A token's props as Fermata wrote them at the code exchange, or null. */
