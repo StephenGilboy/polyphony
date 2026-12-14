@@ -16,6 +16,8 @@ export const GRANTS_SIGN_OUT_PATH = "/oauth/grants/sign-out";
 export const GRANTS_OWNER_PATH = "/oauth/grants/owner";
 /** Where the Owner makes a new backup set (FER-0008 PR 4, D-36). */
 export const GRANTS_BACKUP_PATH = "/oauth/grants/backup-codes";
+/** The panic button and the clear (FER-0009, D-37): the verified Owner's form. */
+export const GRANTS_LOCKDOWN_PATH = "/oauth/grants/lockdown";
 /** Below this many unspent codes the page asks for a new set soon. */
 export const BACKUP_NUDGE_BELOW = 3;
 export const GRANTS_COOKIE = "__Host-fermata-grants";
@@ -143,6 +145,16 @@ export function ownerStepCodeOf(body: string): string {
   return only(form, "code") ?? "";
 }
 
+/** The Lockdown form's fields: the state asked for and the code; anything else, or a state that is neither on nor off, is no request. */
+export function lockdownFormOf(body: string): { readonly on: boolean; readonly code: string } | null {
+  if (new TextEncoder().encode(body).length > OWNER_STEP_FORM_MAX) return null;
+  const form = new URLSearchParams(body);
+  if ([...form.keys()].some((k) => k !== "code" && k !== "state")) return null;
+  const state = only(form, "state");
+  if (state !== "on" && state !== "off") return null;
+  return Object.freeze({ on: state === "on", code: only(form, "code") ?? "" });
+}
+
 /** One other Subject's Grants in the Owner's all-Grants view (D-326): the Subject's email and rows. */
 export type SubjectGrants = { readonly email: string; readonly rows: readonly GrantRow[]; readonly more: boolean };
 
@@ -186,7 +198,24 @@ export function grantsSessionHashInput(id: string): string {
 }
 
 /** A status after a revoke; `email` is set when the verified Owner revoked another Subject's Grant (FER-0005 PR 4b). */
-export type GrantsStatus = { readonly kind: "revoked"; readonly client: string; readonly email?: string } | { readonly kind: "nothing" } | { readonly kind: "failed" };
+export type GrantsStatus =
+  | { readonly kind: "revoked"; readonly client: string; readonly email?: string }
+  | { readonly kind: "nothing" }
+  | { readonly kind: "failed" }
+  | { readonly kind: "lockdown"; readonly state: "on" | "off" | "unchanged" };
+
+/**
+ * The Lockdown status a verified Owner's page shows (FER-0009): `lockdown=on`
+ * or `off` only when Lockdown is in that state now, `unchanged` always; any
+ * other query is no Lockdown status.
+ */
+export function lockdownStatus(query: URLSearchParams, on: boolean): GrantsStatus | null {
+  const keys = [...query.keys()];
+  if (keys.length !== 1 || keys[0] !== "lockdown") return null;
+  const v = only(query, "lockdown");
+  if (v === "unchanged" || (v === "on" && on) || (v === "off" && !on)) return Object.freeze({ kind: "lockdown" as const, state: v });
+  return null;
+}
 
 const ended = (r: GrantRow, id: string | null) => r.grantId === id && (r.state === "revoked" || r.state === "revoked_by_owner");
 

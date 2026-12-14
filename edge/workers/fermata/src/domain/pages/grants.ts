@@ -4,7 +4,7 @@
 // (no script), and a status takes focus on load. Fermata ships no CSS.
 // Each form is named: readers list a page's forms as landmarks, and an
 // unnamed one is a stop nobody can tell apart from the next.
-import { BACKUP_NUDGE_BELOW, GRANTS_BACKUP_PATH, GRANTS_LIST_MAX, GRANTS_OWNER_PATH, GRANTS_PATH, OWNER_VIEW_SUBJECTS_MAX, GRANTS_REVOKE_PATH, GRANTS_SIGN_OUT_PATH, type GrantRow, type GrantsStatus, type SubjectGrants } from "../grants_view/grants_view.ts";
+import { BACKUP_NUDGE_BELOW, GRANTS_BACKUP_PATH, GRANTS_LIST_MAX, GRANTS_LOCKDOWN_PATH, GRANTS_OWNER_PATH, GRANTS_PATH, OWNER_VIEW_SUBJECTS_MAX, GRANTS_REVOKE_PATH, GRANTS_SIGN_OUT_PATH, type GrantRow, type GrantsStatus, type SubjectGrants } from "../grants_view/grants_view.ts";
 import { html, oauthPath } from "./escape.ts";
 import { type Shell, type SignInPage, lifetimeInWords, page, signInForm } from "./pages.ts";
 
@@ -13,7 +13,10 @@ const FOOTER = "Signing in with your email only proves you can read it. You see 
 /** The Owner's part of the page (D-326): the code step, or everyone else's Grants once it passed. Absent for a Visitor. */
 export type OwnerSection =
   | { readonly kind: "step"; readonly error?: OwnerStepError; readonly typed?: string }
-  | { readonly kind: "all"; readonly others: readonly SubjectGrants[]; readonly more: boolean; readonly backup?: BackupPanel };
+  | { readonly kind: "all"; readonly others: readonly SubjectGrants[]; readonly more: boolean; readonly backup?: BackupPanel; readonly lockdown?: LockdownPanel };
+
+/** Lockdown on the verified view (FER-0009): whether it is on and since when, and a code step's answer. */
+export type LockdownPanel = { readonly on: boolean; readonly since: number | null; readonly error?: OwnerStepError; readonly typed?: string };
 
 /** The Owner's backup codes on the verified view (FER-0008 PR 4): whether a set was made, how many are unspent, and a code step's answer. */
 export type BackupPanel = { readonly live: boolean; readonly unspent: number; readonly error?: OwnerStepError; readonly typed?: string };
@@ -139,6 +142,10 @@ ${r.expiresAt === null ? "" : `<dt>${r.state === "active" ? "Expires" : "Was due
 }
 
 function statusWords(s: GrantsStatus): string {
+  if (s.kind === "lockdown") {
+    if (s.state === "unchanged") return "Nothing changed: Lockdown was already in that state.";
+    return s.state === "on" ? "Lockdown is on. Every connection is stopped and nothing new is granted." : "Lockdown is off. New sign-ins work again; connections from before it stay stopped.";
+  }
   if (s.kind === "revoked") return s.email === undefined ? `Revoked ${s.client}. It can no longer use your connection.` : `Revoked ${s.client} for ${s.email}. It can no longer use their connection.`;
   return s.kind === "nothing" ? "Nothing was revoked." : "We couldn't revoke that. Try again.";
 }
@@ -247,13 +254,37 @@ ${b.error === undefined ? "" : `<p class="error" id="backup-code-error" data-err
 </section>`;
 }
 
+/** The panic button, or the clear while Lockdown is on: one more Owner code, in the same field as the step (D-123). */
+function lockdownSection(l: LockdownPanel): string {
+  const message = l.error === undefined ? "" : STEP_ERROR[l.error];
+  const words = l.on
+    ? `Lockdown is on${l.since === null ? "" : ` since ${html(isoUtc(l.since))}`}. Every connection is stopped, yours too, and nothing new is granted. Ending it lets people sign in again; every connection from before stays stopped.`
+    : "If anything might be loose, lock everything down: every connection stops on its next call, yours too, and nothing new is granted until you end it.";
+  return `<section class="panel" aria-labelledby="lockdown">
+<h2 id="lockdown">${l.on ? "Lockdown is on" : "Lockdown"}</h2>
+<p>${words}</p>
+<form method="post" action="${GRANTS_LOCKDOWN_PATH}" novalidate aria-label="${l.on ? "End Lockdown" : "Lock everything down"}">
+<input type="hidden" name="state" value="${l.on ? "off" : "on"}">
+<div class="field">
+<label for="lockdown-code">Code from your authenticator app or a backup code</label>
+<p class="hint" id="lockdown-code-hint" data-hint>${l.on ? "Ending Lockdown takes a fresh code." : "Locking down takes a fresh code."}</p>
+${l.error === undefined ? "" : `<p class="error" id="lockdown-code-error" data-error>${html(message)}</p>
+`}<input id="lockdown-code" name="code" type="text" autocomplete="one-time-code" spellcheck="false"${l.typed === undefined ? "" : ` value="${html(l.typed)}"`} aria-describedby="lockdown-code-hint${l.error === undefined ? "" : " lockdown-code-error"}"${l.error === undefined ? "" : ' aria-invalid="true"'}>
+</div>
+<button class="button" type="submit">${l.on ? "End Lockdown" : "Lock everything down"}</button>
+</form>
+</section>`;
+}
+
 /**
  * The verified Owner's backup codes come first, above every list: how many
  * are left is what the Owner most needs to see, and the form's field is in
  * view without scrolling (FER-0008 PR 4).
  */
 function backupPart(o: OwnerSection | undefined): string {
-  return o?.kind === "all" && o.backup !== undefined ? `${backupSection(o.backup)}\n` : "";
+  if (o?.kind !== "all") return "";
+  // Lockdown comes first of all: in an emergency it is what the Owner came for (FER-0009).
+  return `${o.lockdown === undefined ? "" : `${lockdownSection(o.lockdown)}\n`}${o.backup === undefined ? "" : `${backupSection(o.backup)}\n`}`;
 }
 
 function ownerPart(o: OwnerSection | undefined): string {
@@ -270,8 +301,9 @@ function titleOf(o: OwnerSection | undefined): string {
 
 /** The Grants page itself: the session Subject's Grants, a status if any, the Owner's part, and sign-out. */
 export function renderGrants(m: GrantsPage): string {
-  const stepError = m.owner?.kind === "step" ? m.owner.error : m.owner?.kind === "all" ? m.owner.backup?.error : undefined;
-  const field = m.owner?.kind === "all" ? "backup-code" : "owner-code";
+  const lockdownError = m.owner?.kind === "all" ? m.owner.lockdown?.error : undefined;
+  const stepError = m.owner?.kind === "step" ? m.owner.error : m.owner?.kind === "all" ? (lockdownError ?? m.owner.backup?.error) : undefined;
+  const field = m.owner?.kind === "all" ? (lockdownError === undefined ? "backup-code" : "lockdown-code") : "owner-code";
   const status =
     stepError !== undefined
       ? `<div class="error-summary" tabindex="-1" autofocus aria-labelledby="error-summary-title">

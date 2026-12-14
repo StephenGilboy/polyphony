@@ -4,7 +4,7 @@
 // whatever D1 holds, passed on as read: anything but "on" or "off" is
 // Counterpoint's Unknown, which fails closed.
 import type { LockdownRead } from "@polyphony/counterpoint";
-import { type D1Database, type Stored, once, stored } from "./d1.ts";
+import { type D1Database, type D1PreparedStatement, type Stored, once, stored } from "./d1.ts";
 
 type LockdownRow = { newest: string | null; since: number | null; mark: number | null };
 
@@ -39,4 +39,21 @@ export function grantStanding(db: D1Database, grantId: string): Promise<Stored<G
     if (r === null) return stored(Object.freeze({ ended: false, grantedAt: null, lockdown: readOf({ newest: null, since: null, mark: null }) }));
     return stored(Object.freeze({ ended: r.ended === 1, grantedAt: r.granted_at, lockdown: readOf(r) }));
   });
+}
+
+/**
+ * The statements that turn Lockdown on or off from the web, for the caller's
+ * commitOwnerCode batch (FER-0009 PR 5a, D-360). D1 sets the row's time;
+ * the triggers refuse a row out of turn, so a racing switch rolls the
+ * whole batch back. A press also ends work begun before it: every live
+ * Pending owner hold (reason expired, the CHECK has no other) and every
+ * unused OAuth Sign-in link. Grants links are left alone (D-325).
+ */
+export function lockdownSwitch(db: D1Database, on: boolean, now: number): readonly D1PreparedStatement[] {
+  if (!on) return [db.prepare("INSERT INTO lockdown_events (state, via) VALUES ('off', 'web')")];
+  return [
+    db.prepare("INSERT INTO lockdown_events (state, via) VALUES ('on', 'web')"),
+    db.prepare("UPDATE pending_owner_grants SET ended_at = max(created_at, ?1), end_reason = 'expired' WHERE ended_at IS NULL").bind(now),
+    db.prepare("UPDATE sign_in_links SET used_at = ?1 WHERE used_at IS NULL AND token_hash IN (SELECT token_hash FROM sign_in_link_requests)").bind(now),
+  ];
 }

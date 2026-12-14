@@ -5,7 +5,7 @@ export { type D1Database, type StoreFailure, type Stored } from "./d1.ts";
 export { recordSubject } from "./subjects.ts";
 export { GRANTS_HISTORY_MAX, appendAudit, auditStatement, grantEnded, grantedEntry, grantsHistory, ownerDenialsSince, readAudit, recordGranted } from "./audit.ts";
 export { lastUsedOf, recordLastUsed } from "./last-used.ts";
-export { type GrantStanding, grantStanding, lockdownRead } from "./lockdown.ts";
+export { type GrantStanding, grantStanding, lockdownRead, lockdownSwitch } from "./lockdown.ts";
 export { refreshTokenRetired, retireRefreshToken } from "./retired_refresh_tokens.ts";
 export {
   type ConsumedLink,

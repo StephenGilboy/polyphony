@@ -9,6 +9,7 @@
 // Grants: its end entry first (what makes Cadence refuse, D-255), then the
 // library's record and tokens.
 import type { OAuthHelpers } from "@cloudflare/workers-oauth-provider";
+import { lockdownState, switchLockdown } from "@polyphony/counterpoint";
 import { makeAuditEntry } from "../../domain/audit/audit.ts";
 import {
   GRANTS_LIST_MAX,
@@ -23,11 +24,13 @@ import {
   grantsSessionHashInput,
   grantsStatus,
   grantsView,
+  lockdownFormOf,
+  lockdownStatus,
   ownerStepCodeOf,
   revokeFormOf,
 } from "../../domain/grants_view/grants_view.ts";
 import { grantsSessionIsOwner } from "../../domain/owner_grant/code.ts";
-import { type BackupPanel, type OwnerSection, type OwnerStepError, renderBackupCodes, renderGrants, renderGrantsCheckInbox, renderGrantsSignIn } from "../../domain/pages/grants.ts";
+import { type BackupPanel, type LockdownPanel, type OwnerSection, type OwnerStepError, renderBackupCodes, renderGrants, renderGrantsCheckInbox, renderGrantsSignIn } from "../../domain/pages/grants.ts";
 import { pageHeaders } from "../../domain/pages/headers.ts";
 import { sameOrigin } from "../../domain/sign_in/links.ts";
 import {
@@ -40,6 +43,8 @@ import {
   grantsHistory,
   insertGrantsLinkUnderLimit,
   lastUsedOf,
+  lockdownRead,
+  lockdownSwitch,
   ownerVerifiedSession,
   readGrantsSession,
   replaceBackupSet,
@@ -277,6 +282,80 @@ export function grantsPage(deps: EmailSignInDeps = defaultDeps()) {
       logFermata(c.fermata.log, "grants_backup_made");
       return new Response(renderBackupCodes({ ...p.shell, codes: drawn.value.shown }), { status: 200, headers: pageHeaders(p.config.hsts) });
     },
+
+    /**
+     * The panic button and the clear (FER-0009 PR 5a, D-37): the verified
+     * Owner's form, one more Owner code. Counterpoint decides first whether
+     * the switch would change anything; one that wouldn't spends no code.
+     * A code that releases commits the Lockdown row, its Audit entry and a
+     * press's ends in the batch with its own spend.
+     */
+    async lockdown(request: Request, c: GrantsContext): Promise<Response> {
+      const p = await pagesFor(c.env);
+      if (p === null) return unavailableNow();
+      if (request.method !== "POST") return new Response(null, { status: 405, headers: { allow: "POST", "cache-control": "no-store" } });
+      const url = new URL(request.url);
+      if (!sameOrigin(url.origin, request.headers.get("origin"), request.headers.get("sec-fetch-site"))) {
+        logFermata(c.fermata.log, "grants_cross_site");
+        return refusedCrossSite();
+      }
+      const now = deps.now();
+      const session = await sessionOf(request, p, c.db, now, c.fermata.lifetimes.sign_in_link);
+      if (session === "failed") {
+        logFermata(c.fermata.log, "grants_session_read_failed");
+        return unavailableNow();
+      }
+      const key = await ownerTotpKeyFrom(c.env);
+      if (session === null || !session.ownerVerified || key === null || !grantsSessionIsOwner(session.subjectId, c.fermata.ownerSubjectId)) return seeOther(GRANTS_PATH);
+      const owner = session.subjectId;
+      const form = lockdownFormOf((await formOf(request, OWNER_STEP_FORM_MAX)) ?? "");
+      if (form === null) return seeOther(GRANTS_PATH);
+      const read = await lockdownRead(c.db);
+      const decided = read.ok ? switchLockdown(read.value, form.on) : null;
+      if (decided === null || !decided.ok) {
+        logFermata(c.fermata.log, "lockdown_read_failed");
+        return unavailableNow();
+      }
+      if (decided.value === "Unchanged") return seeOther(`${GRANTS_PATH}?lockdown=unchanged`);
+      const entry = makeAuditEntry({ event: form.on ? "lockdown_on" : "lockdown_off", subjectId: owner });
+      const recorded = entry.ok ? auditStatement(c.db, entry.value) : null;
+      if (recorded === null) {
+        logFermata(c.fermata.log, "lockdown_switch_failed");
+        return unavailableNow();
+      }
+
+      const guessId = hex16();
+      const outcome = await checkOwnerCode(c.db, { key, backupKey: await ownerBackupKeyFrom(c.env), owner, code: form.code, now, guessId });
+      if (outcome.kind === "failed") return unavailableNow();
+      const again = (error: OwnerStepError) => list(request, c, p, session, now, { at: "lockdown", error, typed: form.code });
+      const alert = ownerAlert(request, c, p, owner, now);
+      if ((outcome.kind === "Refuse" || outcome.kind === "Deny") && outcome.spentReuse) alert("backup_spent_reuse");
+      if (outcome.kind === "Refuse") return again("refused");
+      if (outcome.kind === "Locked") {
+        alert("locked");
+        return again("locked");
+      }
+      if (outcome.kind === "Deny") {
+        await audit(c, "owner_view_denied", owner);
+        logFermata(c.fermata.log, "grants_owner_denied");
+        alert("denied");
+        return again("locked");
+      }
+
+      const committed = await commitOwnerCode(c.db, { owner, guessId, spend: outcome.spend }, [...lockdownSwitch(c.db, form.on, now), recorded]);
+      if (!committed.ok || !committed.value) {
+        // A racing code took this step, a racing switch got there first, or D1 refused the batch: nothing changed and this guess stays counted.
+        if (committed.ok) await audit(c, "owner_totp_failed", owner);
+        logFermata(c.fermata.log, "lockdown_switch_failed");
+        return unavailableNow();
+      }
+      if ("backup" in outcome.spend) {
+        await audit(c, "owner_backup_code_used", owner);
+        alert("backup_used");
+      }
+      logFermata(c.fermata.log, form.on ? "lockdown_pressed" : "lockdown_cleared");
+      return seeOther(`${GRANTS_PATH}?lockdown=${form.on ? "on" : "off"}`);
+    },
   });
 }
 
@@ -413,7 +492,7 @@ async function everyoneElse(c: GrantsContext, owner: string, now: number): Promi
 }
 
 /** A code's answer on the page: at the Owner step or the backup form, what went wrong and what was typed (D-123). */
-type CodeAnswer = { readonly at: "step" | "backup"; readonly error: OwnerStepError; readonly typed: string };
+type CodeAnswer = { readonly at: "step" | "backup" | "lockdown"; readonly error: OwnerStepError; readonly typed: string };
 
 /**
  * The page with a session: its Subject's own Grants, and for the Owner
@@ -425,19 +504,27 @@ async function list(request: Request, c: GrantsContext, p: Pages, session: Grant
   const view = await viewOf(c, session.subjectId, now);
   if (view === null) return unavailableNow();
   let owner: OwnerSection | undefined;
+  let lockdownOn: boolean | null = null;
   if (grantsSessionIsOwner(session.subjectId, c.fermata.ownerSubjectId)) {
     if (session.ownerVerified) {
-      const [all, codes] = await Promise.all([everyoneElse(c, session.subjectId, now), unspentBackupCodes(c.db, session.subjectId)]);
+      const [all, codes, lockdown] = await Promise.all([everyoneElse(c, session.subjectId, now), unspentBackupCodes(c.db, session.subjectId), lockdownRead(c.db)]);
       if (all === null) return unavailableNow();
-      if (!codes.ok) {
+      const state = lockdown.ok ? lockdownState(lockdown.value) : null;
+      if (!codes.ok || state === null || !state.ok) {
         logFermata(c.fermata.log, "grants_read_failed");
         return unavailableNow();
       }
       const backup: BackupPanel = { ...codes.value, ...(answer?.at === "backup" ? { error: answer.error, typed: answer.typed } : {}) };
-      owner = { kind: "all", others: all.others, more: all.more, backup };
+      // Unknown reads as on: the page offers the clear, never a second press (FER-0009).
+      const on = state.value.kind !== "Never" && state.value.kind !== "Off";
+      const since = state.value.kind === "On" ? state.value.since : null;
+      const panel: LockdownPanel = { on, since, ...(answer?.at === "lockdown" ? { error: answer.error, typed: answer.typed } : {}) };
+      lockdownOn = on;
+      owner = { kind: "all", others: all.others, more: all.more, backup, lockdown: panel };
     } else if ((await ownerTotpKeyFrom(c.env)) !== null) owner = answer?.at === "step" ? { kind: "step", error: answer.error, typed: answer.typed } : { kind: "step" };
   }
-  const status = answer === undefined ? grantsStatus(new URL(request.url).searchParams, view, owner?.kind === "all" ? owner.others : []) : null;
+  const query = new URL(request.url).searchParams;
+  const status = answer !== undefined ? null : lockdownOn === null ? grantsStatus(query, view, owner?.kind === "all" ? owner.others : []) : (lockdownStatus(query, lockdownOn) ?? grantsStatus(query, view, owner?.kind === "all" ? owner.others : []));
   const code = answer?.error === "locked" ? 429 : answer?.error === "refused" ? 400 : 200;
   return new Response(renderGrants({ ...p.shell, rows: view.rows, status, more: view.more, ...(owner === undefined ? {} : { owner }) }), { status: code, headers: pageHeaders(p.config.hsts) });
 }

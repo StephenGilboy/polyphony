@@ -25,6 +25,8 @@ export const AUDIT_EVENTS = Object.freeze([
   "owner_view_verified",
   "owner_view_denied",
   "owner_backup_set_made",
+  "lockdown_on",
+  "lockdown_off",
 ] as const);
 
 export type AuditEvent = (typeof AUDIT_EVENTS)[number];
@@ -50,6 +52,9 @@ const NEEDS: Readonly<Record<AuditEvent, { readonly grant: boolean; readonly cli
   owner_view_denied: { grant: false, client: false },
   // A new backup set replaced the live one (FER-0008 PR 4, D-36).
   owner_backup_set_made: { grant: false, client: false },
+  // The Owner turned Lockdown on or off (FER-0009, D-37).
+  lockdown_on: { grant: false, client: false },
+  lockdown_off: { grant: false, client: false },
 });
 
 /** The events that end a Grant: at most one per Grant (D-255, `audit_log_one_end`). */
