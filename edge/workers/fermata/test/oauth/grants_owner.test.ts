@@ -5,7 +5,7 @@
 // lists every other Subject's Grants with the Subject's email. The step
 // shares FER-0007's window, replay store, hourly lockout and alerts; a
 // request without an Owner session, from another site or without a TOTP
-// secret spends none of the Owner's budget. Revoking others is PR 4b's.
+// secret spends none of the Owner's budget. Revoking others: grants_owner_revoke.test.ts.
 import { describe, expect, it } from "vitest";
 import { GRANTS_COOKIE, grantsSessionHashInput } from "../../src/domain/grants_view/grants_view.ts";
 import { keyedHash, pagesFor } from "../../src/shell/oauth/link.ts";
@@ -123,8 +123,7 @@ describe("given the Owner's Grants session, when a valid code is entered", () =>
     expect(body).toContain('<h2 id="everyone">Everyone else\'s connections</h2>');
     expect(body).toContain(`<h3 id="subject-1">${VISITOR_EMAIL}</h3>`);
     expect(body).toContain("Fixture Client");
-    // Revoking another Subject's Grant is PR 4b's: no form for it yet.
-    expect(body).not.toContain("Revoke Fixture Client");
+    expect(body).toContain(`aria-label="Revoke Fixture Client for ${VISITOR_EMAIL}"`);
     expect(body).not.toContain(STEP);
   });
 

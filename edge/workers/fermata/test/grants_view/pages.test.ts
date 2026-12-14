@@ -146,13 +146,23 @@ describe("given the Owner's Grants page (FER-0005 PR 4a, D-326)", () => {
     expect(html).toContain('aria-describedby="owner-code-hint owner-code-error" aria-invalid="true"');
   });
 
-  it("after the code step, then each other Subject's Grants are under its email, with no revoke form for them and no code field", () => {
+  it("after the code step, then each other Subject's Grants are under its email, each active one with its own named revoke form, and no code field (PR 4b)", () => {
     const html = owner({ kind: "all", others: [{ email: "someone@example.test", rows: [active], more: false }], more: false });
     expect(html).toContain("<title>Your connections and everyone else&#39;s - Example Site</title>");
     expect(html).toContain('<h3 id="subject-1">someone@example.test</h3>');
     expect(html).toContain('<h4 id="subject-1-grant-1">Fixture Client</h4>');
-    expect(html.match(/action="\/oauth\/grants\/revoke"/g)).toHaveLength(1);
+    expect(html.match(/action="\/oauth\/grants\/revoke"/g)).toHaveLength(2);
+    expect(html).toContain('<form method="post" action="/oauth/grants/revoke" aria-label="Revoke Fixture Client for someone@example.test">');
+    expect(html).toContain('<input id="confirm-subject-1-grant-1" name="confirm" type="checkbox" value="yes" required>');
+    expect(html).toContain('<label for="confirm-subject-1-grant-1">Yes, revoke Fixture Client for someone@example.test (required)</label>');
+    // The form carries the Grant id only: no Subject id reaches the page.
+    expect(html.match(/<input type="hidden"[^>]*>/g)).toEqual(['<input type="hidden" name="grant" value="g1">', '<input type="hidden" name="grant" value="g1">']);
     expect(html).not.toContain("owner-code");
+  });
+
+  it("after the Owner revoked another Subject's Grant, then the status names the client and that Subject's email", () => {
+    const html = renderGrants({ ...shell, rows: [], status: { kind: "revoked", client: "Fixture Client", email: "someone@example.test" }, more: false });
+    expect(html).toContain('<p class="status" role="status" tabindex="-1" autofocus>Revoked Fixture Client for someone@example.test. It can no longer use their connection.</p>');
   });
 
   it("security: then emails and typed codes are escaped text", () => {
