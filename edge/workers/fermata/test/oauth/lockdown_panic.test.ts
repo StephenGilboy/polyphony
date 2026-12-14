@@ -114,7 +114,7 @@ describe("security: a code that doesn't release changes nothing (security 4)", (
     const f = owner();
     const r = await switchTo(f, await session(f), "on", "000000");
     expect(r.status).toBe(400);
-    expect(await r.text()).toContain("That code didn't work");
+    expect(await r.text()).toContain("That code didn&#39;t work");
     expect(await lockdownRows()).toEqual([]);
     expect(await rows("owner_code_failures")).toHaveLength(1);
   });
