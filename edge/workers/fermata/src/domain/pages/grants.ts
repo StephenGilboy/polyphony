@@ -247,10 +247,19 @@ ${b.error === undefined ? "" : `<p class="error" id="backup-code-error" data-err
 </section>`;
 }
 
+/**
+ * The verified Owner's backup codes come first, above every list: how many
+ * are left is what the Owner most needs to see, and the form's field is in
+ * view without scrolling (FER-0008 PR 4).
+ */
+function backupPart(o: OwnerSection | undefined): string {
+  return o?.kind === "all" && o.backup !== undefined ? `${backupSection(o.backup)}\n` : "";
+}
+
 function ownerPart(o: OwnerSection | undefined): string {
   if (o === undefined) return "";
   if (o.kind === "step") return `\n${ownerStep(o.error, o.typed)}`;
-  return `\n${others(o.others, o.more)}${o.backup === undefined ? "" : `\n${backupSection(o.backup)}`}`;
+  return `\n${others(o.others, o.more)}`;
 }
 
 /** Each state of the page has its own title, each naming the h1 (WCAG 2.4.2). */
@@ -279,7 +288,7 @@ export function renderGrants(m: GrantsPage): string {
     m,
     `${stepError === undefined ? "" : "Error: "}${titleOf(m.owner)}`,
     `${status}<p>Each app you connected, what it can use, and when it was last used. Revoking one stops it on its next call.</p>
-${list}${more}${ownerPart(m.owner)}
+${backupPart(m.owner)}${list}${more}${ownerPart(m.owner)}
 <form method="post" action="${GRANTS_SIGN_OUT_PATH}" aria-label="Sign out">
 <button class="button" type="submit">Sign out</button>
 </form>`,

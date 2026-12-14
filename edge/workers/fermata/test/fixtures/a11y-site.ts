@@ -95,12 +95,12 @@ export const fermataSite = {
       { ...shell, rows: [], status: null, more: false, owner: { kind: "step" as const } },
       { ...longShell, rows, status: null, more: false, owner: { kind: "all" as const, others: [{ email: "someone@example.test", rows, more: false }, { email: "a-rather-long-address-for-wrapping@a-long-subdomain.example.test", rows: [], more: true }], more: true } },
     ],
-    "/oauth/grants/everyone": [
+    "/oauth/grants/backup-codes": [
       { ...shell, rows: [], status: null, more: false, owner: { kind: "all" as const, others: [], more: false, backup: { live: false, unspent: 0 } } },
       { ...longShell, rows, status: null, more: false, owner: { kind: "all" as const, others: [{ email: "someone@example.test", rows: [], more: false }], more: false, backup: { live: true, unspent: 2 } } },
     ],
     // Synthetic codes in the backup alphabet, for the a11y run only.
-    "/oauth/grants/backup-codes": [
+    "/oauth/grants/backup-codes/shown": [
       { ...shell, codes: Array.from({ length: 10 }, (_, i) => ["ABCD", "EFGH", "JKLM", `NPQ${"ABCDEFGHJK"[i] ?? "A"}`].join("-")) },
       { ...longShell, codes: Array.from({ length: 10 }, (_, i) => ["WXYZ", "2345", "67AB", `CDE${"ABCDEFGHJK"[i] ?? "A"}`].join("-")) },
     ],
@@ -120,7 +120,7 @@ export const fermataSite = {
     { path: "/oauth/grants", form: "form", invalid: { email: "not-an-address" }, respond: respondGrants },
     { path: "/oauth/owner-grant", form: "form", invalid: { code: "12" }, respond: respondOwnerCode },
     { path: "/oauth/grants/owner", form: "form", invalid: { code: "12" }, respond: respondOwnerStep },
-    { path: "/oauth/grants/everyone", form: 'form[aria-label="Make new backup codes"]', invalid: { code: "12" }, respond: respondBackup },
+    { path: "/oauth/grants/backup-codes", form: 'form[aria-label="Make new backup codes"]', invalid: { code: "12" }, respond: respondBackup },
   ],
   chats: [],
 };

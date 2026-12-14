@@ -1,0 +1,33 @@
+- link "Skip to content":
+  - /url: "#main"
+- banner:
+  - paragraph: Example Site
+- main:
+  - heading "Your new backup codes" [level=1]
+  - paragraph: Keep these offline. Each works once. The old ones no longer work.
+  - list:
+    - listitem:
+      - code: ABCD-EFGH-JKLM-NPQA
+    - listitem:
+      - code: ABCD-EFGH-JKLM-NPQB
+    - listitem:
+      - code: ABCD-EFGH-JKLM-NPQC
+    - listitem:
+      - code: ABCD-EFGH-JKLM-NPQD
+    - listitem:
+      - code: ABCD-EFGH-JKLM-NPQE
+    - listitem:
+      - code: ABCD-EFGH-JKLM-NPQF
+    - listitem:
+      - code: ABCD-EFGH-JKLM-NPQG
+    - listitem:
+      - code: ABCD-EFGH-JKLM-NPQH
+    - listitem:
+      - code: ABCD-EFGH-JKLM-NPQJ
+    - listitem:
+      - code: ABCD-EFGH-JKLM-NPQK
+  - paragraph: "Save them in your password manager or print them now: this page won't show them again."
+  - form "Back to your connections":
+    - button "Back to your connections"
+- contentinfo:
+  - paragraph: Signing in with your email only proves you can read it. You see and revoke only your own connections.

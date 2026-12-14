@@ -121,7 +121,7 @@ test("given a held Owner grant's code page, when the Owner types a hyphenated ba
 
 // FER-0008 PR 4: the Owner's backup form takes a hyphenated backup code or a TOTP code and POSTs it with this origin.
 test("given the Owner's verified Grants page, when the Owner types a code into Make new backup codes and submits, then the POST names this origin and carries exactly what was typed", async ({ page }) => {
-  const [, everyone] = fermataSite.samples["/oauth/grants/everyone"];
+  const [, everyone] = fermataSite.samples["/oauth/grants/backup-codes"];
   if (everyone === undefined) throw new Error("the a11y samples hold no verified Grants page");
   const site = await serve((path) => (path === GRANTS ? renderGrants(everyone) : undefined));
   // A synthetic code in the backup alphabet, for this test only.
