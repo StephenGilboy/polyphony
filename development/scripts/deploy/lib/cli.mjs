@@ -78,7 +78,8 @@ function storageFacts(file) {
   return { [STORAGE_IDS_VAR]: JSON.stringify(r.value) };
 }
 
-// The storage check each prepared Worker gets (FU-440): exec runs one atomic batch through the guard.
+// The storage check each prepared Worker gets (FU-440), and each deployed one after its migrations (D-356):
+// exec runs one atomic batch through the guard.
 const STORAGE_CHECKS = { fermata: runFermataD1Check };
 
 // Staging's Access facts, from the file access-facts.sh wrote, checked as the
@@ -210,7 +211,7 @@ const commands = {
       return g.value.env[env];
     };
     const checkNames = async (c) => boundNameProblems({ config: filled(c), env, api, component: c });
-    const checkStorage = async (c) => {
+    const checkStorage = async (c, mode) => {
       const check = STORAGE_CHECKS[c];
       if (check === undefined) return [`no storage check for ${c}`];
       // deployWorkers has already checked this Worker's bound names (FU-450), before any migration.
@@ -225,13 +226,13 @@ const commands = {
         } catch {
           return { ok: false, rows: [] };
         }
-      });
+      }, { schemaOnly: mode === "schema" });
     };
     // Read here, in this process, for a subject-pepper, owner-email or owner-totp row; never in genv.
     const subjectPepper = process.env.POLYPHONY_SUBJECT_PEPPER;
     const ownerEmail = process.env.POLYPHONY_OWNER_EMAIL;
     const ownerTotpSecret = process.env.POLYPHONY_OWNER_TOTP_SECRET;
-    const r = await deployWorkers({ components, env, sha, guard, api, manifest, passphrase, subjectPepper, ownerEmail, ownerTotpSecret, checkNames, stagingOnly, held, prepare, configs, checkStorage, mask });
+    const r = await deployWorkers({ components, env, sha, guard, api, manifest, passphrase, subjectPepper, ownerEmail, ownerTotpSecret, checkNames, stagingOnly, held, prepare, configs, checkStorage, storageChecked: Object.keys(STORAGE_CHECKS), mask });
     for (const l of r.lines) console.log(`workers: ${l}`);
     writeFileSync(resultFile, JSON.stringify({ deployed: r.deployed, skipped: r.skipped }));
     return 0;
