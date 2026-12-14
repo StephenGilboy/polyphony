@@ -80,7 +80,7 @@ describe("given the Owner signed in to the Grants page, before the code step", (
     const body = await r.text();
     expect(r.status).toBe(200);
     expect(body).toContain(`<form method="post" action="${STEP}" novalidate aria-label="Confirm with your authenticator">`);
-    expect(body).toContain('<label for="owner-code">Code from your authenticator app</label>');
+    expect(body).toContain('<label for="owner-code">Code from your authenticator app or a backup code</label>');
     expect(body).toContain('autocomplete="one-time-code"');
     expect(body).not.toContain("inputmode");
     expect(body).not.toContain(VISITOR_EMAIL);

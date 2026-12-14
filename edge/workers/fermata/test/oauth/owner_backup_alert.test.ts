@@ -149,7 +149,7 @@ describe("given a spent backup code, when it is entered again", () => {
     const m = reuseMail(f);
     expect(m?.subject).toBe("A used backup code was entered on Example Site");
     expect(m?.text).toContain("It was refused");
-    expect(await events()).not.toEqual(expect.arrayContaining(["owner_backup_code_used", "owner_backup_code_used"]));
+    expect((await events()).filter((e) => e === "owner_backup_code_used")).toHaveLength(1);
   });
 
   it("as the guess that enters the lockout, then both the lockout and the reuse are emailed", async () => {

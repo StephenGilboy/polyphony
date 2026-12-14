@@ -83,7 +83,7 @@ test("given the Owner's Grants page, when the Owner pastes a code and presses th
   const site = await serve((path) => (path === GRANTS ? renderGrants(step) : undefined));
   try {
     await page.goto(`${site.origin}${GRANTS}`);
-    await page.getByLabel("Code from your authenticator app").fill("123456");
+    await page.getByLabel("Code from your authenticator app or a backup code").fill("123456");
     await page.getByRole("button", { name: "See everyone's connections" }).click();
     await expect.poll(() => site.got.filter((g) => g.method === "POST").length).toBe(1);
     const post = site.got.find((g) => g.method === "POST");
@@ -104,7 +104,7 @@ test("given a held Owner grant's code page, when the Owner types a hyphenated ba
   const typed = ["ABCD", "EFGH", "JKLM", "NPQR"].join("-");
   try {
     await page.goto(`${site.origin}/oauth/owner-grant`);
-    const field = page.getByLabel("Code from your authenticator app");
+    const field = page.getByLabel("Code from your authenticator app or a backup code");
     expect(await field.getAttribute("inputmode")).toBeNull();
     await field.pressSequentially(typed);
     await expect(field).toHaveValue(typed);

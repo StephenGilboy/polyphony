@@ -10,9 +10,9 @@
     - heading "Everyone's connections" [level=2]
     - paragraph: As the site owner you can see every connection, after a code from your authenticator app.
     - form "Confirm with your authenticator":
-      - text: Code from your authenticator app
+      - text: Code from your authenticator app or a backup code
       - paragraph: The 6-digit code from your authenticator app, or one of your backup codes.
-      - textbox "Code from your authenticator app"
+      - textbox "Code from your authenticator app or a backup code"
       - button "See everyone's connections"
   - form "Sign out":
     - button "Sign out"

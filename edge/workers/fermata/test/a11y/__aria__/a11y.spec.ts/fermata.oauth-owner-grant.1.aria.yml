@@ -16,9 +16,9 @@
       - listitem:
         - code: tonic:write
     - form "Your code":
-      - text: Code from your authenticator app
+      - text: Code from your authenticator app or a backup code
       - paragraph: The 6-digit code from your authenticator app, or one of your backup codes. This request waits for 10 minutes.
-      - textbox "Code from your authenticator app"
+      - textbox "Code from your authenticator app or a backup code"
       - button "Continue"
     - paragraph: Didn't start this? Close this page. Nothing is granted without the code.
 - contentinfo:
