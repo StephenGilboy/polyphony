@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "LockdownSwitch",
+  "description": "What turning Lockdown on or off does.",
+  "oneOf": [
+    {
+      "description": "Write the row.",
+      "type": "string",
+      "const": "Write"
+    },
+    {
+      "description": "It is already so: nothing changes.",
+      "type": "string",
+      "const": "Unchanged"
+    }
+  ]
+}

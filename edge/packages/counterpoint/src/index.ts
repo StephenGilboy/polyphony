@@ -21,6 +21,10 @@ import type { HealthEvent, ProbeOutcome } from "./generated/motif_health_event.t
 import type { HealthPolicy } from "./generated/motif_health_policy.ts";
 import type { Lifetimes } from "./generated/lifetimes.ts";
 import type { LinkState } from "./generated/link_state.ts";
+import type { LockdownRequest } from "./generated/lockdown_request.ts";
+import type { LockdownState } from "./generated/lockdown_state.ts";
+import type { LockdownSwitch } from "./generated/lockdown_switch.ts";
+import type { LockdownVerdict } from "./generated/lockdown_verdict.ts";
 import type { CodeDecision } from "./generated/owner_code_decision.ts";
 import type { OwnerAttempt } from "./generated/owner_attempt.ts";
 import type { BackupDecision } from "./generated/owner_backup_decision.ts";
@@ -55,6 +59,10 @@ export type { HealthEvent, ProbeOutcome } from "./generated/motif_health_event.t
 export type { HealthPolicy } from "./generated/motif_health_policy.ts";
 export type { Lifetimes } from "./generated/lifetimes.ts";
 export type { LinkState } from "./generated/link_state.ts";
+export type { LockdownRequest } from "./generated/lockdown_request.ts";
+export type { LockdownState } from "./generated/lockdown_state.ts";
+export type { LockdownSwitch } from "./generated/lockdown_switch.ts";
+export type { LockdownVerdict } from "./generated/lockdown_verdict.ts";
 export type { CodeDecision } from "./generated/owner_code_decision.ts";
 export type { OwnerAttempt } from "./generated/owner_attempt.ts";
 export type { BackupDecision } from "./generated/owner_backup_decision.ts";
@@ -971,4 +979,61 @@ export function displayBackupCode(code: string): Result<string | null> {
 export function acceptBackup(found: BackupFound, failedBefore: number): Result<BackupDecision> {
   if (!isTime(failedBefore)) return fail(MALFORMED);
   return rt.call(() => raw.accept_backup(found, failedBefore));
+}
+
+// ---------------------------------------------------------------- Lockdown (FER-0009)
+
+/**
+ * Lockdown's rows as Fermata read them: the newest row's state (null for no
+ * rows) and the newest `on` row's D1 time and id (null for none). Whatever
+ * isn't a reading (rows that disagree, a number that isn't a whole Unix
+ * second or id) reads as `Unknown` in WASM, which fails closed.
+ */
+export type LockdownRead = { readonly newest: "on" | "off" | null; readonly since: number | null; readonly mark: number | null };
+
+function lockdownArgs(read: LockdownRead): [string, number | undefined, number | undefined] | undefined {
+  const newest = read.newest ?? "";
+  if (typeof newest !== "string" || rt.check(newest) !== undefined) return undefined;
+  const num = (n: number | null): number | undefined => (typeof n === "number" ? n : undefined);
+  return [newest, num(read.since), num(read.mark)];
+}
+
+/** Lockdown as read from the rows: Never, Off, On (each with its latest start and mark) or Unknown. */
+export function lockdownState(read: LockdownRead): Result<LockdownState> {
+  const a = lockdownArgs(read);
+  return a === undefined ? fail(MALFORMED) : rt.call(() => raw.lockdown_state(...a));
+}
+
+/** Whether Lockdown lets `request` through: what issues, or reaches a Motif, is Locked while it is on or can't be read. */
+export function lockdownAllows(read: LockdownRead, request: LockdownRequest): Result<LockdownVerdict> {
+  const a = lockdownArgs(read);
+  if (a === undefined || typeof request !== "string" || rt.check(request) !== undefined) return fail(MALFORMED);
+  return rt.call(() => raw.lockdown_allows(...a, request));
+}
+
+/** Whether a Grant granted at `grantedAt` (D1's Unix seconds) still works: never if granted at or before the latest Lockdown's start. */
+export function grantAlive(read: LockdownRead, grantedAt: number): Result<boolean> {
+  const a = lockdownArgs(read);
+  if (a === undefined || !isTime(grantedAt)) return fail(MALFORMED);
+  return rt.call(() => raw.grant_alive(...a, grantedAt));
+}
+
+/** The mark work begun now carries (0 before the first Lockdown), or null while Lockdown is on or can't be read. */
+export function lockdownMark(read: LockdownRead): Result<number | null> {
+  const a = lockdownArgs(read);
+  return a === undefined ? fail(MALFORMED) : rt.call(() => raw.lockdown_mark(...a));
+}
+
+/** Whether work begun with mark `seen` may make a Grant now: only while off, and only if no Lockdown began since. */
+export function mayGrant(read: LockdownRead, seen: number): Result<boolean> {
+  const a = lockdownArgs(read);
+  if (a === undefined || !isTime(seen)) return fail(MALFORMED);
+  return rt.call(() => raw.may_grant(...a, seen));
+}
+
+/** Whether turning Lockdown on (`on`) or off writes a row, or changes nothing. */
+export function switchLockdown(read: LockdownRead, on: boolean): Result<LockdownSwitch> {
+  const a = lockdownArgs(read);
+  if (a === undefined || typeof on !== "boolean") return fail(MALFORMED);
+  return rt.call(() => raw.switch_lockdown(...a, on));
 }

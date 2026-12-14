@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "LockdownVerdict",
+  "description": "What Lockdown does to a request.",
+  "oneOf": [
+    {
+      "description": "Go on.",
+      "type": "string",
+      "const": "Allow"
+    },
+    {
+      "description": "Refused: Lockdown is on, or can't be read.",
+      "type": "string",
+      "const": "Locked"
+    }
+  ]
+}

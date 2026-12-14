@@ -24,6 +24,7 @@ mod claims;
 mod envelope;
 mod health;
 mod lifetime;
+mod lockdown;
 mod manifest;
 mod owner_backup;
 mod owner_totp;
@@ -43,6 +44,9 @@ pub use health::{
 pub use lifetime::{
     access_token_lifetime, check_lifetimes, grant_expires_at, grant_lifetime, may_refresh,
     sign_in_link_state,
+};
+pub use lockdown::{
+    grant_alive, lockdown_allows, lockdown_mark, lockdown_state, may_grant, switch_lockdown,
 };
 pub use manifest::{Manifest, visible_tools};
 pub use owner_backup::{accept_backup, display_backup_code, owner_code_kind};
