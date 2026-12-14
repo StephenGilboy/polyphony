@@ -1,5 +1,7 @@
 # Accessibility review
 
+> **Paused until production launch (D-354).** Don't run this pass, and don't ask for new a11y tests or snapshots, until FU-724 turns the checks back on.
+
 For the Reviewer, on any PR that changes a page, a view, the chat, a form, or words shown in someone else's client (D-125). The a11y testkit has already proven what tools can prove (D-121); this pass is for what they can't. Answer each question from the evidence, not from the code alone.
 
 **Evidence to open:** the ARIA snapshot diff; the testkit's screenshots (light, dark, 320 px, forced colours, 200% text); the real screen reader transcript from the screen-readers check if it ran; the rendered Markdown twin.

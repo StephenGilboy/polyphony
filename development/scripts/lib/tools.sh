@@ -476,6 +476,17 @@ browsers_current_plan() {
 # the pinned pnpm, or the gate's own a11y plumbing. Without GATE_A11Y_BASE (main, a laptop)
 # it always runs, and so does a PR whose base can't be read (fail safe).
 # Prints why; returns 0 when needed, 1 when not.
+# D-354: every a11y check is paused until the first production release
+# (CAD-0005): the browsers step fetches no browsers and the a11y step runs
+# nothing, on laptops and in CI alike. POLYPHONY_A11Y=1 runs them anyway (the
+# gate's own scenarios for these steps set it). FU-724 removes this.
+# Prints why; returns 0 when paused, 1 when not.
+a11y_paused() {
+    [[ "${POLYPHONY_A11Y:-}" == 1 ]] && return 1
+    echo "  a11y: paused until production launch (D-354, FU-724); POLYPHONY_A11Y=1 runs it"
+    return 0
+}
+
 A11Y_SCOPE_RE='^(edge/|\.node-version$|development/scripts/check\.sh$|development/scripts/lib/tools\.sh$|development/scripts/lib/browsers\.table$|development/scripts/lib/bootstrap/|\.github/workflows/check\.yml$)'
 a11y_needed() {
     local root="$1" base="${GATE_A11Y_BASE:-}" changed hit
@@ -495,6 +506,7 @@ a11y_needed() {
 fetch_browsers() {
     local root="$1" dl trees out
     [[ -f "$root/$A11Y_TESTKIT/package.json" ]] || { echo "  no a11y testkit: no browsers to fetch"; return 0; }
+    a11y_paused && return 0
     a11y_needed "$root" || return 0
     read -r dl trees <<<"$(browsers_dirs "$root")"
     mkdir -p "$dl" "$trees"
