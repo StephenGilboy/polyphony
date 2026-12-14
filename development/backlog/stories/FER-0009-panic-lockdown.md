@@ -30,6 +30,9 @@ paths:
   - edge/workers/fermata/src/shell/storage/**
   - edge/workers/fermata/src/shell/oauth/authority.ts
   - edge/workers/fermata/src/shell/oauth/callback.ts
+  - edge/workers/fermata/src/shell/oauth/authorize.ts
+  - edge/workers/fermata/src/shell/oauth/log.ts
+  - edge/workers/fermata/src/shell/owner_grant/**
   - edge/workers/fermata/src/domain/oauth/**
   - edge/workers/fermata/test/**
   - development/scripts/deploy/checks/fermata-d1.mjs
