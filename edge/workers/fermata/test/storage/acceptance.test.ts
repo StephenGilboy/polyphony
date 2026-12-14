@@ -286,8 +286,8 @@ describe("Fermata's D1 migrations (D-47)", () => {
     for (const table of ["subjects", "last_used", "audit_log", "sign_in_links", "sign_in_link_requests", "grants_link_requests", "grants_sessions"] as const) expect(await rows(table)).toEqual([]);
   });
 
-  it("are the planned files, in order (FER-0004 adds the one-end index, FER-0003 the links' requests, FER-0005 the Grants page's, FER-0007 the Owner grants' and their used-step guard, FER-0008 the backup codes, FU-725 the retired refresh tokens)", () => {
+  it("are the planned files, in order (FER-0004 adds the one-end index, FER-0003 the links' requests, FER-0005 the Grants page's, FER-0007 the Owner grants' and their used-step guard, FER-0008 the backup codes, FU-725 the retired refresh tokens, FER-0009 Lockdown)", () => {
     const migrations = (env as unknown as { TEST_MIGRATIONS: { name: string }[] }).TEST_MIGRATIONS;
-    expect(migrations.map((m) => m.name)).toEqual(["0001_fermata_storage.sql", "0002_sign_in_links.sql", "0003_audit_one_end.sql", "0004_sign_in_link_request.sql", "0005_grants.sql", "0006_owner_grants.sql", "0007_guard_owner_grants.sql", "0008_owner_backup_codes.sql", "0010_retired_refresh_tokens.sql"]);
+    expect(migrations.map((m) => m.name)).toEqual(["0001_fermata_storage.sql", "0002_sign_in_links.sql", "0003_audit_one_end.sql", "0004_sign_in_link_request.sql", "0005_grants.sql", "0006_owner_grants.sql", "0007_guard_owner_grants.sql", "0008_owner_backup_codes.sql", "0010_retired_refresh_tokens.sql", "0011_lockdown.sql"]);
   });
 });
