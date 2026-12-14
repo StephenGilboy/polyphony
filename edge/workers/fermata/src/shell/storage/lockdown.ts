@@ -57,3 +57,21 @@ export function lockdownSwitch(db: D1Database, on: boolean, now: number): readon
     db.prepare("UPDATE sign_in_links SET used_at = ?1 WHERE used_at IS NULL AND token_hash IN (SELECT token_hash FROM sign_in_link_requests)").bind(now),
   ];
 }
+
+type AlertRow = { readonly id: number; readonly state: "on" | "off"; readonly via: "web" | "cli"; readonly at: number };
+
+/** Lockdown rows whose Owner alert hasn't gone out, oldest first (FER-0009 PR 5b). */
+export function unalertedLockdownRows(db: D1Database): Promise<Stored<readonly AlertRow[]>> {
+  return once(async () => {
+    const { results } = await db.prepare("SELECT id, state, via, at FROM lockdown_events WHERE alerted_at IS NULL ORDER BY id LIMIT 20").all<AlertRow>();
+    return stored(Object.freeze(results.map((r) => Object.freeze({ id: r.id, state: r.state, via: r.via, at: r.at }))));
+  });
+}
+
+/** Marks a row's alert as sent, once; false when it already was (a run that overlapped got there first). */
+export function markLockdownAlerted(db: D1Database, id: number, now: number): Promise<Stored<boolean>> {
+  return once(async () => {
+    const r = await db.prepare("UPDATE lockdown_events SET alerted_at = max(at, ?2) WHERE id = ?1 AND alerted_at IS NULL").bind(id, now).run();
+    return stored(r.meta?.changes === 1);
+  });
+}
