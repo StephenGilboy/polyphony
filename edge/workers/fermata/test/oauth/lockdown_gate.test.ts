@@ -11,6 +11,7 @@ import { describe, expect, it } from "vitest";
 import { LOCKDOWN_RETRY_AFTER_SECONDS, gatedRequest, pausedAs } from "../../src/domain/lockdown/gate.ts";
 import { OAUTH_PATHS } from "../../src/domain/oauth/index.ts";
 import { BROWSER_COOKIE } from "../../src/domain/sign_in/links.ts";
+import { GRANTS_COOKIE, grantsSessionHashInput } from "../../src/domain/grants_view/grants_view.ts";
 import { grantsPage } from "../../src/shell/grants_view/page.ts";
 import { keyedHash, pagesFor } from "../../src/shell/oauth/link.ts";
 import type { EmailSignInDeps } from "../../src/shell/oauth/sign_in/email.ts";
@@ -181,6 +182,28 @@ describe("given Lockdown is on, seeing and revoking still work (story line 6)", 
     expect(path).not.toBe("");
     const opened = await post(f, path, "decision=open", { cookie: asked.headers.get("set-cookie")?.split(";")[0] ?? "" });
     expect(opened.status).toBe(303);
+  });
+
+  it("then a Grant made before the press can be revoked from the Grants page", async () => {
+    const f = setup();
+    const clientId = await registered(f);
+    await f.client.signInAndRedeem(clientId);
+    const g = (await rows("audit_log")).filter((e) => e["event"] === "granted").at(-1);
+    const grantId = String(g?.["grant_id"]);
+    const subjectId = String(g?.["subject_id"]);
+    const p = await pagesFor(f.env);
+    if (p === null) throw new Error("pages unconfigured");
+    const id = random();
+    await db
+      .prepare("INSERT INTO grants_sessions (session_hash, subject_id, created_at) VALUES (?1, ?2, ?3)")
+      .bind(await keyedHash(p.key, grantsSessionHashInput(id)), subjectId, Math.floor(Date.now() / 1000))
+      .run();
+    await press();
+    const r = await post(f, "/oauth/grants/revoke", `grant=${grantId}&confirm=yes`, { cookie: `${GRANTS_COOKIE}=${id}` });
+    expect(r.status).toBe(303);
+    expect(r.headers.get("location")).toBe(`/oauth/grants?revoked=${grantId}`);
+    expect((await rows("audit_log")).filter((e) => e["grant_id"] === grantId && e["event"] !== "granted").map((e) => e["event"])).toEqual(["revoked"]);
+    expect((await f.kv.list({ prefix: `grant:${subjectId}:${grantId}` })).keys).toEqual([]);
   });
 });
 
