@@ -10,7 +10,7 @@ An access or refresh token for one Grant (a Visitor's connection), or one of the
 
 ## First five minutes
 
-1. If the Owner's token may be loose, turn Lockdown on: it revokes every Grant and Cadence refuses every call until the Owner clears it with a fresh code (D-37). It works even if the attacker holds an Owner token, because it needs the second factor. Steps: `development/runbooks/lockdown.md` (planned: FER-0009).
+1. If the Owner's token may be loose, turn Lockdown on: it revokes every Grant and Cadence refuses every call until the Owner clears it with a fresh code (D-37). It works even if the attacker holds an Owner token, because it needs the second factor. Steps: [Lockdown](../lockdown.md).
 2. If only one Visitor's token is loose, revoking that Grant is enough; the Visitor reconnects.
 3. Write down the time and what is known.
 
