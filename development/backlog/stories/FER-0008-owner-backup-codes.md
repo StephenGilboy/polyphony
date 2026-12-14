@@ -42,19 +42,20 @@ paths:
   - development/runbooks/bootstrap.md
   - development/runbooks/deploy.md
   - development/runbooks/secret-rotation.md
+  - development/runbooks/incidents/owner-inbox-or-authenticator-compromised.md
   - requirements/decisions/**
   - GLOSSARY.md
   - development/backlog/followups/**
   - development/threat-model.md
-depends_on: [FER-0007, ACC-0002]
+depends_on: [FER-0007, ACC-0002, OPS-0006]
 decisions: [D-34, D-36, D-06, D-25, D-30, D-32, D-35, D-120, D-123, D-142]
 blocked_by_oq: []
 acceptance:
   - "Given a Pending owner grant, when an unused backup code is entered instead of a TOTP code, then the Grant is released and the code is marked spent"
   - "Given a backup code is used, when it is accepted, then the Owner is emailed at once with the number of codes left and owner_backup_code_used is in the Audit log"
-  - "Given the Owner enters a valid Owner code on his Grants page, when he makes a new backup set, then ten codes are shown once and every code from the old set stops working"
+  - "Given the Owner enters a valid Owner code on the Owner's Grants page, when the Owner makes a new backup set, then ten codes are shown once and every code from the old set stops working"
   - "Given a backup code releases, then it works anywhere a TOTP code is asked for: the Pending owner grant and the Owner's all-Grants view"
-  - "Given no backup set was ever made, when the Owner opens his Grants page, then it says so and offers to make one"
+  - "Given no backup set was ever made, when the Owner opens the Owner's Grants page, then it says so and offers to make one"
   - "Given a backup set exists, when Fermata stores it, then only keyed hashes are stored"
   - "the code form is a native labelled field with autocomplete one-time-code that accepts paste and password managers; a wrong code shows an error summary that takes focus and names the field, and the page passes the a11y testkit (D-123, 3.3.8)"
 security:
