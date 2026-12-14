@@ -3,9 +3,10 @@
 // deployed (FU-498): in full on staging, whether Fermata is deployed or held
 // (held.json's prepare_storage), and schema only on production, which never
 // gets the synthetic rows. In full it proves on real D1 what
-// FER-0002 and FER-0004 proved locally: the twenty-eight triggers and five
+// FER-0002 and FER-0004 proved locally: the thirty-six triggers and six
 // indexes exist (FER-0003 PR 2 added three, FER-0005 six and the second
-// one-end index, FER-0007 five and the one-live index, FER-0008 six and two); an Audit entry can't be updated, replaced by id (recursive
+// one-end index, FER-0007 five and the one-live index, FER-0008 six and two,
+// FER-0009 eight and one, which it lists but never writes a row for); an Audit entry can't be updated, replaced by id (recursive
 // triggers on or off), back-dated or deleted, and a Grant can't end twice;
 // a Sign-in link is consumed once and can't be set back or re-issued; a
 // last-used row needs its granted entry; a token_hash is 64 hex, never a raw
@@ -74,8 +75,17 @@ export const FERMATA_D1_CHECK = Object.freeze({
     "owner_backup_codes_no_delete",
     "owner_backup_codes_spend_live",
     "owner_backup_codes_join_live",
+    // FER-0009 (migration 0011, D-360): Lockdown's rows alternate from on, keep D1's time, move forward and are fixed but for alerted_at; a hold's mark is written once. Listed only: a synthetic row would turn staging's Lockdown on.
+    "lockdown_events_alternate",
+    "lockdown_events_time_is_now",
+    "lockdown_events_forward",
+    "lockdown_events_no_replace",
+    "lockdown_events_fixed",
+    "lockdown_events_no_delete",
+    "pending_owner_grant_marks_fixed",
+    "pending_owner_grant_marks_once",
   ]),
-  indexes: Object.freeze(["audit_log_one_end", "audit_log_one_end_v2", "pending_owner_grants_one_live", "owner_backup_sets_one_live", "owner_backup_codes_spent_by"]),
+  indexes: Object.freeze(["audit_log_one_end", "audit_log_one_end_v2", "pending_owner_grants_one_live", "owner_backup_sets_one_live", "owner_backup_codes_spent_by", "lockdown_events_on"]),
   subjectId: SUBJECT,
   linkHash: LINK,
 });

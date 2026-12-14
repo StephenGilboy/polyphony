@@ -7,7 +7,8 @@
 import { GrantType, OAuthError, type TokenExchangeCallbackOptions, type TokenExchangeCallbackResult } from "@cloudflare/workers-oauth-provider";
 import { makeAuditEntry } from "../../domain/audit/audit.ts";
 import { codeExchange, readTokenProps, refresh } from "../../domain/oauth/index.ts";
-import { type D1Database, appendAudit, grantEnded, grantedEntry, recordGranted } from "../storage/index.ts";
+import { grantStandingAnswer } from "../../domain/oauth/standing.ts";
+import { type D1Database, appendAudit, grantStanding, grantedEntry, recordGranted } from "../storage/index.ts";
 import type { Fermata } from "../startup.ts";
 import { nowSeconds } from "./clock.ts";
 import { writeEnd } from "./ends.ts";
@@ -52,9 +53,12 @@ async function exchange(f: Fermata, db: D1Database, o: Options): Promise<TokenEx
 async function refreshed(f: Fermata, db: D1Database, o: Options): Promise<TokenExchangeCallbackResult> {
   const p = readTokenProps(o.props);
   if (p === null || p.grantId !== o.grantId || p.subjectId !== o.userId) throw invalidGrant("props_invalid");
-  const ended = await grantEnded(db, o.grantId);
-  if (!ended.ok) throw unavailable("end_read_failed");
-  if (ended.value) throw invalidGrant("grant_ended");
+  const standing = await grantStanding(db, o.grantId);
+  if (!standing.ok) throw unavailable("end_read_failed");
+  // Lockdown on: nothing now, but the Grant is not ended for it (D-360); one made before the Lockdown is ended for good.
+  const answer = grantStandingAnswer(standing.value, "Token");
+  if (answer === "Locked") throw unavailable("locked");
+  if (answer === "Refused") throw invalidGrant("grant_ended");
   const rule = refresh(p, nowSeconds(), f.lifetimes);
   if (rule.kind === "Invalid") throw invalidGrant("props_invalid");
   if (rule.kind === "Expired") {
