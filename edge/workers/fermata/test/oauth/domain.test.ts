@@ -16,6 +16,7 @@ import {
   grantProps,
   readTokenProps,
   refresh,
+  retiredByRefresh,
   tokenAnswer,
 } from "../../src/domain/oauth/index.ts";
 import { MAX_CHARS } from "../../src/domain/audit/audit.ts";
@@ -194,5 +195,19 @@ describe("clients", () => {
     expect(clientIdFits("c".repeat(MAX_CHARS.client_id))).toBe(true);
     expect(clientIdFits("c".repeat(MAX_CHARS.client_id + 1))).toBe(false);
     expect(clientIdFits("")).toBe(false);
+  });
+});
+
+describe("retiredByRefresh: the refresh token id a rotation retires (FU-725, D-357)", () => {
+  const [a, b, c] = ["a".repeat(64), "b".repeat(64), "c".repeat(64)];
+  it("presenting the current token retires the previous one; presenting the previous one retires the current one", () => {
+    expect(retiredByRefresh({ current: b, previous: a }, b)).toBe(a);
+    expect(retiredByRefresh({ current: b, previous: a }, a)).toBe(b);
+  });
+  it("retires nothing for the first rotation, a token in neither slot, or one in both", () => {
+    expect(retiredByRefresh({ current: a, previous: null }, a)).toBeNull();
+    expect(retiredByRefresh({ current: b, previous: a }, c)).toBeNull();
+    expect(retiredByRefresh({ current: a, previous: a }, a)).toBeNull();
+    expect(retiredByRefresh({ current: null, previous: null }, a)).toBeNull();
   });
 });
