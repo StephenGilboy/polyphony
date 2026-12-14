@@ -9,7 +9,7 @@ import type { D1Database } from "../../src/shell/storage/d1.ts";
 export const db = (env as unknown as { DB: D1Database }).DB;
 
 const migrations = (env as unknown as { TEST_MIGRATIONS: { queries: string[] }[] }).TEST_MIGRATIONS;
-const TABLES = ["owner_backup_codes", "owner_backup_sets", "pending_owner_grants", "owner_totp_state", "owner_code_failures", "owner_alerts", "audit_log", "last_used", "subjects", "grants_sessions", "grants_link_requests", "sign_in_link_requests", "sign_in_links"];
+const TABLES = ["retired_refresh_tokens", "owner_backup_codes", "owner_backup_sets", "pending_owner_grants", "owner_totp_state", "owner_code_failures", "owner_alerts", "audit_log", "last_used", "subjects", "grants_sessions", "grants_link_requests", "sign_in_link_requests", "sign_in_links"];
 
 /**
  * Gives every test in the calling file a fresh store. The Workers pool keeps

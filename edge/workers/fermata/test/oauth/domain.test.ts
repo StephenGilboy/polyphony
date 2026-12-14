@@ -169,6 +169,7 @@ describe("endEntry: an end entry only on proof, once", () => {
     ["code_replayed", "revoked"],
     ["client_mismatch", "revoked"],
     ["refresh_revoked", "revoked"],
+    ["refresh_reused", "revoked"],
     ["expired", "expired"],
     ["subject_revoked", "revoked"],
     ["owner_revoked", "revoked_by_owner"],
