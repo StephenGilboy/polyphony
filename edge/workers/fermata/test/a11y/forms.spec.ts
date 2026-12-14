@@ -9,6 +9,7 @@ import type { AddressInfo } from "node:net";
 import { expect, test } from "@playwright/test";
 import { pageHeaders } from "../../src/domain/pages/headers.ts";
 import { renderGrants, renderGrantsSignIn, renderOpenGrants } from "../../src/domain/pages/grants.ts";
+import { renderOwnerCode } from "../../src/domain/pages/owner_code.ts";
 import { renderConsent, renderSignIn } from "../../src/domain/pages/pages.ts";
 import { fermataSite } from "../fixtures/a11y-site.ts";
 
@@ -89,6 +90,30 @@ test("given the Owner's Grants page, when the Owner pastes a code and presses th
     expect(post?.path).toBe("/oauth/grants/owner");
     expect(post?.headers.origin).toBe(site.origin);
     expect(post?.body).toBe("code=123456");
+  } finally {
+    site.server.close();
+  }
+});
+
+// FER-0008 (plan review must-do 1): the held Owner grant's field takes a backup code typed as shown, hyphens and all, with no digit-only keypad.
+test("given a held Owner grant's code page, when the Owner types a hyphenated backup code and submits, then the POST names this origin and carries exactly what was typed", async ({ page }) => {
+  const [held] = fermataSite.samples["/oauth/owner-grant"];
+  if (held === undefined) throw new Error("the a11y samples hold no Owner code page");
+  const site = await serve((path) => (path === "/oauth/owner-grant" ? renderOwnerCode(held) : undefined));
+  // A synthetic code in the backup alphabet, for this test only.
+  const typed = ["ABCD", "EFGH", "JKLM", "NPQR"].join("-");
+  try {
+    await page.goto(`${site.origin}/oauth/owner-grant`);
+    const field = page.getByLabel("Code from your authenticator app");
+    expect(await field.getAttribute("inputmode")).toBeNull();
+    await field.pressSequentially(typed);
+    await expect(field).toHaveValue(typed);
+    await field.press("Enter");
+    await expect.poll(() => site.got.filter((g) => g.method === "POST").length).toBe(1);
+    const post = site.got.find((g) => g.method === "POST");
+    expect(post?.path).toBe("/oauth/owner-grant");
+    expect(post?.headers.origin).toBe(site.origin);
+    expect(post?.body).toBe(`code=${typed}`);
   } finally {
     site.server.close();
   }

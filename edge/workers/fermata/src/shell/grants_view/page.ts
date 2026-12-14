@@ -44,6 +44,7 @@ import {
   subjectsWithEmail,
 } from "../storage/index.ts";
 import { alertOwner } from "../owner_grant/alert.ts";
+import { ownerBackupKeyFrom } from "../owner_grant/backup.ts";
 import { checkOwnerCode } from "../owner_grant/check.ts";
 import { ownerTotpKeyFrom } from "../owner_grant/totp.ts";
 import { writeEnd } from "../oauth/ends.ts";
@@ -157,7 +158,7 @@ export function grantsPage(deps: EmailSignInDeps = defaultDeps()) {
       const typed = ownerStepCodeOf((await formOf(request, OWNER_STEP_FORM_MAX)) ?? "");
       const guessId = hex16();
       const owner = session.subjectId;
-      const outcome = await checkOwnerCode(c.db, { key, owner, code: typed, now, guessId });
+      const outcome = await checkOwnerCode(c.db, { key, backupKey: await ownerBackupKeyFrom(c.env), owner, code: typed, now, guessId });
       if (outcome.kind === "failed") return unavailableNow();
       const again = (error: OwnerStepError) => list(request, c, p, session, now, { kind: "step", error, typed });
       const alert = (kind: "denied" | "locked") => alertOwner({ env: c.env, f: c.fermata, db: c.db, waitUntil: c.waitUntil, request, siteName: p.shell.siteName, kind, owner, now, pending: null });
@@ -176,7 +177,7 @@ export function grantsPage(deps: EmailSignInDeps = defaultDeps()) {
       const id = deps.random();
       const newHash = await keyedHash(p.key, grantsSessionHashInput(id));
       const replace = ownerVerifiedSession(c.db, oldHash, newHash);
-      const committed = replace === null ? null : await commitOwnerCode(c.db, { owner, step: outcome.step, guessId }, replace);
+      const committed = replace === null ? null : await commitOwnerCode(c.db, { owner, guessId, spend: outcome.spend }, replace);
       if (committed === null || !committed.ok) {
         logFermata(c.fermata.log, "grants_owner_step_failed");
         return unavailableNow();

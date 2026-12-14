@@ -48,32 +48,48 @@ export function reserveOwnerGuess(db: D1Database, a: GuessRequest): Promise<Stor
   });
 }
 
+/**
+ * What a released Owner code uses up: a TOTP step (it becomes the last
+ * used step), or a backup code by its hash (spent, by this guess, at now).
+ */
+export type Spend = { readonly step: number } | { readonly backup: string; readonly now: number };
+
 export interface Commit {
   readonly owner: string;
-  readonly step: number;
   readonly guessId: string;
+  readonly spend: Spend;
 }
 
+const HASH = /^[0-9a-f]{64}$/;
+
 /**
- * Consumes step and drops the guess's reservation in one batch, after
- * also (a caller's statements that must hold together with it, such as
- * ending a Pending owner grant). Answers false when D1 refused the batch,
- * a step that doesn't move forward included: then nothing in it happened.
+ * Uses up what the code released with and drops the guess's reservation in
+ * one batch, after also (a caller's statements that must hold together
+ * with it, such as replacing a Grants session). A step must move forward
+ * and a backup code must be unspent in a live set: migrations 0006 to 0008
+ * abort the whole batch otherwise, so a racing request that lost leaves
+ * nothing done. The backup code's UPDATE names only the hash on purpose: a
+ * guard in its WHERE would let a lost race change nothing and still run
+ * also. Answers false when D1 refused the batch: then nothing in it
+ * happened.
  */
 export function commitOwnerCode(db: D1Database, c: Commit, also: readonly D1PreparedStatement[] = []): Promise<Stored<boolean>> {
-  if (!SUBJECT.test(c.owner) || !GUESS.test(c.guessId) || !isTime(c.step)) return Promise.resolve(failed("invalid"));
+  const spendOk = "step" in c.spend ? isTime(c.spend.step) : HASH.test(c.spend.backup) && isTime(c.spend.now);
+  if (!SUBJECT.test(c.owner) || !GUESS.test(c.guessId) || !spendOk) return Promise.resolve(failed("invalid"));
   return once(async () => {
     try {
-      await db.batch([
-        ...also,
-        db
-          .prepare("INSERT INTO owner_totp_state (owner_subject, last_used_step) VALUES (?1, ?2) ON CONFLICT (owner_subject) DO UPDATE SET last_used_step = excluded.last_used_step")
-          .bind(c.owner, c.step),
-        db.prepare("DELETE FROM owner_code_failures WHERE guess_id = ?1 AND owner_subject = ?2").bind(c.guessId, c.owner),
-      ]);
+      await db.batch([...also, spendStatement(db, c.owner, c.guessId, c.spend), db.prepare("DELETE FROM owner_code_failures WHERE guess_id = ?1 AND owner_subject = ?2").bind(c.guessId, c.owner)]);
     } catch {
       return stored(false);
     }
     return stored(true);
   });
+}
+
+function spendStatement(db: D1Database, owner: string, guessId: string, spend: Spend): D1PreparedStatement {
+  if ("step" in spend)
+    return db
+      .prepare("INSERT INTO owner_totp_state (owner_subject, last_used_step) VALUES (?1, ?2) ON CONFLICT (owner_subject) DO UPDATE SET last_used_step = excluded.last_used_step")
+      .bind(owner, spend.step);
+  return db.prepare("UPDATE owner_backup_codes SET spent_at = ?2, spent_by = ?3 WHERE code_hash = ?1").bind(spend.backup, spend.now, guessId);
 }

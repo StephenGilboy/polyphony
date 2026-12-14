@@ -214,9 +214,12 @@ describe("given the Owner approved a Private scope, when the code page renders (
   it("then it has a native, labelled one-time-code field and says how long the request waits", () => {
     const page = renderOwnerCode(model);
     expect(page).toContain('<label for="code">Code from your authenticator app</label>');
-    expect(page).toMatch(/<input id="code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code"[^>]*aria-describedby="code-hint"/);
+    expect(page).toMatch(/<input id="code" name="code" type="text" autocomplete="one-time-code"[^>]*aria-describedby="code-hint"/);
     expect(page).toContain("waits for 10 minutes");
     expect(page).toContain('method="post" action="/oauth/owner-grant"');
+    // FER-0008: the field takes a backup code too, so no digit-only keypad, and the hint names both kinds.
+    expect(page).not.toContain("inputmode");
+    expect(page).toContain("The 6-digit code from your authenticator app, or one of your backup codes.");
     expect(page).not.toContain("error-summary");
   });
 

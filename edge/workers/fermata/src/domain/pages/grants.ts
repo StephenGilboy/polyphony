@@ -171,7 +171,7 @@ export function renderOpenGrants(m: OpenGrantsPage): string {
 }
 
 const STEP_ERROR: Record<OwnerStepError, string> = {
-  refused: "That code didn't work. Wait for the next code in your authenticator app and enter it.",
+  refused: "That code didn't work. Enter the next code from your authenticator app, or a backup code you haven't used.",
   locked: "Too many codes were wrong in the last hour. Try again later.",
 };
 
@@ -184,7 +184,7 @@ function ownerStep(error: OwnerStepError | undefined, typed: string | undefined)
 <form method="post" action="${GRANTS_OWNER_PATH}" novalidate aria-label="Confirm with your authenticator">
 <div class="field">
 <label for="owner-code">Code from your authenticator app</label>
-<p class="hint" id="owner-code-hint" data-hint>It changes every 30 seconds.</p>
+<p class="hint" id="owner-code-hint" data-hint>The 6-digit code from your authenticator app, or one of your backup codes.</p>
 ${error === undefined ? "" : `<p class="error" id="owner-code-error" data-error>${html(message)}</p>\n`}<input id="owner-code" name="code" type="text" autocomplete="one-time-code" spellcheck="false"${typed === undefined ? "" : ` value="${html(typed)}"`} aria-describedby="owner-code-hint${error === undefined ? "" : " owner-code-error"}"${error === undefined ? "" : ' aria-invalid="true"'}>
 </div>
 <button class="button" type="submit">See everyone's connections</button>

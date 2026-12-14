@@ -26,7 +26,7 @@ async function key() {
   return totpKey(bytes);
 }
 
-const check = async (code: string, now = NOW) => checkOwnerCode(db, { key: await key(), owner: OWNER, code, now, guessId: nextGuess() });
+const check = async (code: string, now = NOW) => checkOwnerCode(db, { key: await key(), backupKey: null, owner: OWNER, code, now, guessId: nextGuess() });
 
 describe("the TOTP code", () => {
   it("matches RFC 6238's SHA-1 vectors (6 digits, the RFC's 8 taken mod 10^6)", async () => {
@@ -64,26 +64,26 @@ describe("checking an Owner code", () => {
   it("given a valid code for the current step, then it releases that step, and once committed the same code is refused", async () => {
     const k = await key();
     const r = await check(await codeAt(k, STEP));
-    expect(r).toMatchObject({ kind: "Release", step: STEP });
+    expect(r).toMatchObject({ kind: "Release", spend: { step: STEP } });
     if (r.kind !== "Release") throw new Error("not released");
-    expect(await commitOwnerCode(db, { owner: OWNER, step: r.step, guessId: r.guessId })).toEqual({ ok: true, value: true });
-    expect(await check(await codeAt(k, STEP))).toEqual({ kind: "Refuse" });
+    expect(await commitOwnerCode(db, { owner: OWNER, guessId: r.guessId, spend: r.spend })).toEqual({ ok: true, value: true });
+    expect(await check(await codeAt(k, STEP))).toEqual({ kind: "Refuse", spentReuse: false });
   });
 
   it("given a code for the step before or after, then it releases", async () => {
     const k = await key();
-    expect(await check(await codeAt(k, STEP - 1))).toMatchObject({ kind: "Release", step: STEP - 1 });
-    expect(await check(await codeAt(k, STEP + 1))).toMatchObject({ kind: "Release", step: STEP + 1 });
+    expect(await check(await codeAt(k, STEP - 1))).toMatchObject({ kind: "Release", spend: { step: STEP - 1 } });
+    expect(await check(await codeAt(k, STEP + 1))).toMatchObject({ kind: "Release", spend: { step: STEP + 1 } });
   });
 
   it("given a code from two steps away, then it is refused and owner_totp_failed is in the Audit log", async () => {
     const k = await key();
-    expect(await check(await codeAt(k, STEP + 2))).toEqual({ kind: "Refuse" });
+    expect(await check(await codeAt(k, STEP + 2))).toEqual({ kind: "Refuse", spentReuse: false });
     expect((await rows("audit_log")).map((e) => [e.event, e.subject_id])).toEqual([["owner_totp_failed", OWNER]]);
   });
 
   it("security: given a malformed code, then it is refused and counts as a failure", async () => {
-    for (const bad of [" 123456", "12345", "１２３４５６"]) expect(await check(bad)).toEqual({ kind: "Refuse" });
+    for (const bad of [" 123456", "12345", "１２３４５６"]) expect(await check(bad)).toEqual({ kind: "Refuse", spentReuse: false });
     expect(await rows("owner_code_failures")).toHaveLength(3);
   });
 
@@ -111,7 +111,7 @@ describe("checking an Owner code", () => {
   it("security: given the same valid code twice at once, then only one commit consumes it", async () => {
     const code = await codeAt(await key(), STEP);
     const both = await Promise.all([check(code), check(code)]);
-    const commits = await Promise.all(both.map((r) => (r.kind === "Release" ? commitOwnerCode(db, { owner: OWNER, step: r.step, guessId: r.guessId }) : null)));
+    const commits = await Promise.all(both.map((r) => (r.kind === "Release" ? commitOwnerCode(db, { owner: OWNER, guessId: r.guessId, spend: r.spend }) : null)));
     expect(commits.filter((c) => c?.ok === true && c.value)).toHaveLength(1);
   });
 

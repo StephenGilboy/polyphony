@@ -2,8 +2,12 @@
 // decision is Counterpoint's. A Counterpoint refusal (a time out of range)
 // is reported as such, never turned into a release.
 import {
+  type BackupDecision,
+  type BackupFound,
   type CodeDecision,
   MAX_FAILED_CODES,
+  type OwnerCodeKind,
+  acceptBackup,
   acceptCode,
   alertWindowSince,
   attemptAllowed,
@@ -11,11 +15,12 @@ import {
   codeWellFormed,
   failureWindowStart,
   isOwner,
+  ownerCodeKind,
   pendingExpired,
 } from "@polyphony/counterpoint";
 
 export { MAX_FAILED_CODES };
-export type { CodeDecision };
+export type { BackupDecision, BackupFound, CodeDecision, OwnerCodeKind };
 
 /** What the shell knows about one attempt, before and after the compare. */
 export interface GuessFacts {
@@ -58,6 +63,23 @@ export function evaluate(facts: GuessFacts): boolean {
 export function decide(facts: GuessFacts, matched: number | undefined): CodeDecision | null {
   const failedBefore = facts.reserved ? facts.count - 1 : Math.max(facts.count, MAX_FAILED_CODES);
   const r = acceptCode(facts.reserved ? matched : undefined, facts.lastUsed, failedBefore);
+  return r.ok ? r.value : null;
+}
+
+/** What kind of Owner code was typed (FER-0008): a TOTP code, a backup code in its normal form, or neither. A Counterpoint refusal is Malformed. */
+export function codeKind(typed: string): OwnerCodeKind {
+  const r = ownerCodeKind(typed);
+  return r.ok ? r.value : { kind: "Malformed" };
+}
+
+/**
+ * What a backup code does, given what the live set holds for it (D-36).
+ * Like decide: a guess that wasn't reserved is never looked up, so it is
+ * Unknown with the limit reached, which Counterpoint answers Locked.
+ */
+export function decideBackup(facts: GuessFacts, found: BackupFound): BackupDecision | null {
+  const failedBefore = facts.reserved ? facts.count - 1 : Math.max(facts.count, MAX_FAILED_CODES);
+  const r = acceptBackup(facts.reserved ? found : "Unknown", failedBefore);
   return r.ok ? r.value : null;
 }
 

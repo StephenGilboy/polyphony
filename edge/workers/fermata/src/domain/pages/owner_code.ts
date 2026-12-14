@@ -23,7 +23,7 @@ export interface OwnerCodePage extends Shell {
 }
 
 const ERROR_TEXT: Record<OwnerCodeError, string> = {
-  refused: "That code didn't work. Wait for the next code in your authenticator app and enter it.",
+  refused: "That code didn't work. Enter the next code from your authenticator app, or a backup code you haven't used.",
   locked: "Too many codes were wrong in the last hour. Nothing was released. Try again later.",
 };
 
@@ -52,8 +52,8 @@ ${scopes}
 <form method="post" action="${OWNER_CODE_ACTION}" novalidate aria-label="Your code">
 <div class="field">
 <label for="code">Code from your authenticator app</label>
-<p class="hint" id="code-hint" data-hint>6 digits. It changes every 30 seconds. This request waits for ${lifetimeInWords(m.lifetime)}.</p>
-${m.error === undefined ? "" : `<p class="error" id="code-error" data-error>${html(error)}</p>\n`}<input id="code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" spellcheck="false"${m.typed === undefined ? "" : ` value="${html(m.typed)}"`} aria-describedby="code-hint${m.error === undefined ? "" : " code-error"}"${m.error === undefined ? "" : ' aria-invalid="true"'}>
+<p class="hint" id="code-hint" data-hint>The 6-digit code from your authenticator app, or one of your backup codes. This request waits for ${lifetimeInWords(m.lifetime)}.</p>
+${m.error === undefined ? "" : `<p class="error" id="code-error" data-error>${html(error)}</p>\n`}<input id="code" name="code" type="text" autocomplete="one-time-code" spellcheck="false"${m.typed === undefined ? "" : ` value="${html(m.typed)}"`} aria-describedby="code-hint${m.error === undefined ? "" : " code-error"}"${m.error === undefined ? "" : ' aria-invalid="true"'}>
 </div>
 <button class="button" id="release" type="submit">Continue</button>
 </form>

@@ -123,22 +123,25 @@ test("security (FU-450): given a bound D1 or KV id whose real name is another co
   assert.deepEqual(ok, []);
 });
 
-test("given Fermata's manifest rows, the deploy puts the environment's Subject pepper, the Owner's email, a random Sign-in link key and the Owner's TOTP secret, and refuses without the email", () => {
+test("given Fermata's manifest rows, the deploy puts the environment's Subject pepper, the Owner's email, a random Sign-in link key, the Owner's TOTP secret and a random backup code pepper (FER-0008), and refuses without the email", () => {
   const manifest = readManifest(JSON.parse(readFileSync(join(REPO, "development/scripts/deploy/secrets.json"), "utf8")));
   assert.deepEqual(manifest.workers.fermata, [
     { name: "SUBJECT_PEPPER", kind: "subject-pepper" },
     { name: "OWNER_EMAIL", kind: "owner-email" },
     { name: "SIGN_IN_LINK_KEY", kind: "random32" },
     { name: "OWNER_TOTP_SECRET", kind: "owner-totp" },
+    { name: "OWNER_BACKUP_PEPPER", kind: "random32" },
   ]);
   const pepper = Buffer.alloc(32, 7).toString("base64url");
   const only = readManifest({ workers: { fermata: manifest.workers.fermata } });
   const r = planGenerated({ manifest: only, env: "staging", subjectPepper: pepper, ownerEmail: "owner@example.test", passphrase: "staging-passphrase-for-tests-only" });
   assert.deepEqual(r.problems, []);
-  const { SIGN_IN_LINK_KEY: linkKey, ...rest } = r.put.fermata;
+  const { SIGN_IN_LINK_KEY: linkKey, OWNER_BACKUP_PEPPER: backupPepper, ...rest } = r.put.fermata;
   assert.deepEqual(rest, { SUBJECT_PEPPER: pepper, OWNER_EMAIL: "owner@example.test", OWNER_TOTP_SECRET: deriveStagingTotpSecret("staging-passphrase-for-tests-only") });
   assert.equal(Buffer.from(linkKey, "base64url").length, 32, "the link key is 32 random bytes");
   assert.notEqual(linkKey, pepper);
+  assert.equal(Buffer.from(backupPepper, "base64url").length, 32, "the backup code pepper is 32 random bytes");
+  assert.equal(new Set([backupPepper, linkKey, pepper]).size, 3, "three separate secrets (threat model B9)");
   const missing = planGenerated({ manifest: only, env: "staging", subjectPepper: pepper, passphrase: "staging-passphrase-for-tests-only" });
   assert.match(missing.problems.join("\n"), /OWNER_EMAIL.*POLYPHONY_OWNER_EMAIL/);
   assert.doesNotMatch(missing.problems.join("\n"), new RegExp(pepper));
@@ -192,12 +195,12 @@ test("given Fermata's migrations on SQLite, FU-440's storage check passes, and p
   const before = { audit: count("audit_log"), links: count("sign_in_links"), lastUsed: count("last_used") };
   assert.deepEqual(await runFermataD1Check(exec), []);
   assert.deepEqual({ audit: count("audit_log"), links: count("sign_in_links"), lastUsed: count("last_used") }, before);
-  assert.equal(FERMATA_D1_CHECK.triggers.length, 22);
-  assert.equal(FERMATA_D1_CHECK.indexes.length, 3);
+  assert.equal(FERMATA_D1_CHECK.triggers.length, 28);
+  assert.equal(FERMATA_D1_CHECK.indexes.length, 5);
 });
 
 test("security: given a dropped trigger or index, FU-440's storage check fails naming it", async () => {
-  for (const drop of ["DROP TRIGGER audit_log_no_update", "DROP TRIGGER sign_in_links_issued_once", "DROP INDEX audit_log_one_end", "DROP TRIGGER last_used_from_granted", "DROP INDEX audit_log_one_end_v2", "DROP TRIGGER grants_link_requests_one_purpose", "DROP TRIGGER grants_link_requests_follow_link", "DROP TRIGGER sign_in_link_requests_follow_link", "DROP TRIGGER pending_owner_grants_fixed", "DROP TRIGGER owner_totp_state_forward", "DROP TRIGGER owner_code_failures_fixed", "DROP INDEX pending_owner_grants_one_live", "DROP TRIGGER owner_totp_state_no_delete", "DROP TRIGGER owner_totp_state_no_reset"]) {
+  for (const drop of ["DROP TRIGGER audit_log_no_update", "DROP TRIGGER sign_in_links_issued_once", "DROP INDEX audit_log_one_end", "DROP TRIGGER last_used_from_granted", "DROP INDEX audit_log_one_end_v2", "DROP TRIGGER grants_link_requests_one_purpose", "DROP TRIGGER grants_link_requests_follow_link", "DROP TRIGGER sign_in_link_requests_follow_link", "DROP TRIGGER pending_owner_grants_fixed", "DROP TRIGGER owner_totp_state_forward", "DROP TRIGGER owner_code_failures_fixed", "DROP INDEX pending_owner_grants_one_live", "DROP TRIGGER owner_totp_state_no_delete", "DROP TRIGGER owner_totp_state_no_reset", "DROP TRIGGER owner_backup_sets_fixed", "DROP TRIGGER owner_backup_codes_spend_live", "DROP INDEX owner_backup_codes_spent_by"]) {
     const { db, exec } = sqliteExec();
     db.exec(drop);
     const problems = await runFermataD1Check(exec);
