@@ -10,7 +10,7 @@ The Owner's email inbox receives sign-in links and alerts; his authenticator hol
 
 ## First five minutes
 
-1. Turn Lockdown on, with a TOTP or backup code from a device you still trust: every Grant is revoked and nothing new is issued until you clear it (D-37). Steps: `development/runbooks/lockdown.md` (planned: FER-0009).
+1. Turn Lockdown on, with a TOTP or backup code from a device you still trust: every Grant is revoked and nothing new is issued until you clear it (D-37). Steps: [Lockdown](../lockdown.md).
 2. From a clean device, secure the inbox: change its password, sign out every session, and check its recovery settings and forwarding rules.
 3. If both the authenticator and every backup code are gone, recovery is only through the Cloudflare account (D-36).
 

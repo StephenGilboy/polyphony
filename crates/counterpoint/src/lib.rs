@@ -27,6 +27,7 @@ mod error;
 mod health;
 mod ids;
 mod lifetime;
+mod lockdown;
 mod manifest;
 mod owner_backup;
 mod owner_totp;
@@ -65,6 +66,10 @@ pub use lifetime::{
     MAX_ACCESS_TOKEN_SECS, MAX_GRANT_SECS, MAX_SIGN_IN_LINK_SECS, MIN_SIGN_IN_LINK_SECS,
     SubjectKind, access_token_lifetime, check_lifetimes, grant_expires_at, grant_lifetime,
     may_refresh, sign_in_link_state, subject_kind,
+};
+pub use lockdown::{
+    LockdownRequest, LockdownRow, LockdownStart, LockdownState, LockdownSwitch, LockdownVerdict,
+    grant_alive, lockdown_allows, lockdown_mark, may_grant, read_lockdown, switch_lockdown,
 };
 pub use manifest::{
     MAX_DESCRIPTION_CHARS, MAX_MANIFEST_BYTES, MAX_SCHEMA_DEPTH, ToolManifest, ToolSpec,

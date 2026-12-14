@@ -9,7 +9,7 @@ Fermata, Antiphon and Fugue keep personal data: Visitors' email addresses, Messa
 
 ## First five minutes
 
-1. Stop the exposure: if a bug serves it, turn on Lockdown or disable the Motif. Lockdown's steps: `development/runbooks/lockdown.md` (planned: FER-0009).
+1. Stop the exposure: if a bug serves it, turn on Lockdown or disable the Motif. Lockdown's steps: [Lockdown](../lockdown.md).
 2. Don't copy the data anywhere to "look at it later": note which kinds of data, whose, roughly how many people, and when, without the data itself.
 3. Agents: never repeat the data in a PR, issue, follow-up or chat; describe it.
 
