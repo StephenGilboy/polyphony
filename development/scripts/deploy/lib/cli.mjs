@@ -53,8 +53,8 @@ const gh = () => ghApi({ token: process.env.GITHUB_TOKEN, repo: process.env.GITH
 
 // The guard's environment: the job's, without the state credentials and
 // passphrases (wrangler needs only the token, the account id and D-104's config),
-// and without the held-back secrets (the Subject pepper, production's Owner
-// TOTP secret and backup codes; INFRA-0006): a Worker gets those only through
+// and without the held-back secrets (the Subject pepper and production's
+// Owner TOTP secret; INFRA-0006): a Worker gets those only through
 // the 0600 bulk file.
 function guardEnv() {
   const env = childEnv(process.env);

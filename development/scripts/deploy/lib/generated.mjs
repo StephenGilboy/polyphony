@@ -10,7 +10,6 @@
 //                         JWK Set with the same kid ({"keys":[{kty,crv,kid,x}]})
 //                         (CAD-0002, FU-331: the shapes Cadence and Motifs read)
 //   derived-totp          staging only: HKDF of staging's state passphrase (D-170)
-//   derived-backup-codes  staging only: likewise, ten codes, as a JSON list
 //   subject-pepper        the environment's Subject pepper, made by the
 //                         bootstrap (D-206), from POLYPHONY_SUBJECT_PEPPER;
 //                         the only kind a Subject pepper row may have, so no
@@ -25,7 +24,8 @@
 //                         POLYPHONY_OWNER_EMAIL (FER-0004), already checked
 //                         against the pepper and the Owner SubjectId by
 //                         config.mjs's checkJob (D-206)
-// Production's TOTP secret and backup codes are random, from the bootstrap.
+// Production's TOTP secret is random, from the bootstrap. Backup codes are
+// made only by Fermata, on the Owner's Grants page (FER-0008, D-355).
 // Staging's claims pair (D-328, TON-0005) is the one pair not generated once:
 // it is derived from staging's state passphrase and written to the holder and
 // each verifier the run deploys whenever the run changes any of them (D-332),
@@ -42,12 +42,12 @@
 import { createHash, createHmac, createPrivateKey, generateKeyPairSync, hkdfSync, randomBytes } from "node:crypto";
 import { parsePepper } from "./subject.mjs";
 
-export const LABELS = { totp: "polyphony/staging/totp/v1", backupCodes: "polyphony/staging/backup-codes/v1", claims: "polyphony/staging/claims/v1" };
+export const LABELS = { totp: "polyphony/staging/totp/v1", claims: "polyphony/staging/claims/v1" };
 /** The pair staging derives from its state passphrase (D-328); every other pair, and production's, is generated once. */
 export const DERIVED_STAGING_PAIR = "claims";
-export const KINDS = ["random32", "ed25519-private", "ed25519-public", "derived-totp", "derived-backup-codes", "subject-pepper", "owner-email", "owner-totp"];
-const STAGING_ONLY = new Set(["derived-totp", "derived-backup-codes"]);
-const SOURCED = new Set(["owner-totp", "derived-totp", "derived-backup-codes"]);
+export const KINDS = ["random32", "ed25519-private", "ed25519-public", "derived-totp", "subject-pepper", "owner-email", "owner-totp"];
+const STAGING_ONLY = new Set(["derived-totp"]);
+const SOURCED = new Set(["owner-totp", "derived-totp"]);
 /** The fingerprint's fixed label; a new version changes every fingerprint, so every sourced row is put once. */
 export const SOURCE_LABEL = "polyphony/source-fp/v1";
 const SRC = /^[A-Za-z0-9_-]{11}$/;
@@ -133,16 +133,6 @@ export function deriveStagingTotpSecret(passphrase) {
   return base32Encode(derive(passphrase, LABELS.totp, 20));
 }
 
-const codeChars = (bytes) => [...bytes].map((b) => B32[b & 31].toLowerCase()).join("");
-
-export function deriveStagingBackupCodes(passphrase) {
-  const b = derive(passphrase, LABELS.backupCodes, 100);
-  return Array.from({ length: 10 }, (_, i) => {
-    const c = codeChars(b.subarray(i * 10, i * 10 + 10));
-    return `${c.slice(0, 5)}-${c.slice(5)}`;
-  });
-}
-
 /** Staging's claims key pair as a private JWK: HKDF of the passphrase under LABELS.claims, as the Ed25519 seed (D-328). */
 export function deriveStagingClaimsJwk(passphrase) {
   const seed = derive(passphrase, LABELS.claims, 32);
@@ -151,13 +141,6 @@ export function deriveStagingClaimsJwk(passphrase) {
 }
 
 export const randomTotpSecret = () => base32Encode(randomBytes(20));
-export const randomBackupCodes = () => {
-  const b = randomBytes(100);
-  return Array.from({ length: 10 }, (_, i) => {
-    const c = codeChars(b.subarray(i * 10, i * 10 + 10));
-    return `${c.slice(0, 5)}-${c.slice(5)}`;
-  });
-};
 
 /** A pair's key id: the pair name and 8 hex of SHA-256 over the public x (CAD-0002). */
 export function pairKid(pair, x) {
@@ -311,6 +294,5 @@ function sourcedValue(r, at, env, { passphrase, ownerTotpSecret }, problems) {
     problems.push(`${at}: ${r.kind} needs staging's state passphrase (TF_STATE_PASSPHRASE)`);
     return null;
   }
-  if (r.kind === "derived-backup-codes") return JSON.stringify(deriveStagingBackupCodes(passphrase));
   return deriveStagingTotpSecret(passphrase);
 }

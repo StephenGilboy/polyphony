@@ -18,7 +18,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { bootstrap as stateBootstrap, plannedSteps } from "../../infra/lib/state-bootstrap.mjs";
 import { r2Client } from "./s3.mjs";
-import { randomBackupCodes, randomTotpSecret } from "../../deploy/lib/generated.mjs";
+import { randomTotpSecret } from "../../deploy/lib/generated.mjs";
 import { applySettings, githubName, resolveSettings } from "../../repo-settings/diff.mjs";
 import { RETIRED } from "../../deploy/lib/config.mjs";
 import { abortStagingState, realProbe, rotateStagingState, rotationGh } from "./state-rotation.mjs";
@@ -393,6 +393,14 @@ export function retiredTonicFindings(config = {}, rotate = []) {
   return { problems, notes };
 }
 
+/** The production secret that held the bootstrap's backup codes; Fermata makes every set now (FER-0008, D-355). */
+export const RETIRED_BACKUP_CODES = "POLYPHONY_OWNER_BACKUP_CODES";
+
+/** --rotate names for the retired backup codes: refusals. */
+export function retiredBackupFindings(rotate = []) {
+  return rotate.filter((r) => githubName(r) === RETIRED_BACKUP_CODES).map((r) => `--rotate ${r} is refused: backup codes are made only by Fermata, on the Owner's Grants page after an Owner code (FER-0008, D-355)`);
+}
+
 /** Removes the retired Tonic variables and tokens it finds; returns how many. */
 export async function retireTonicPublish({ gh, cf, log }) {
   let changed = 0;
@@ -472,6 +480,8 @@ export async function runBootstrap({ gh, cf, state, show, derive, confirm, rando
   // The retired Tonic step's --rotate names and config entry (TON-0007), before anything changes.
   const tc = retiredTonicFindings(inputs.config, rotate);
   if (tc.problems.length) throw new Error(`config: ${tc.problems.join("; ")}`);
+  const bc = retiredBackupFindings(rotate);
+  if (bc.length) throw new Error(`config: ${bc.join("; ")}`);
   for (const n of [...sc.notes, ...tc.notes]) log(n);
   // Every token's permission groups, read-only, before any write.
   const missingGroups = missingPermissionGroups(await cf.permissionGroups());
@@ -593,15 +603,21 @@ export async function runBootstrap({ gh, cf, state, show, derive, confirm, rando
   // What the retired Tonic step made, wherever it is found (TON-0007).
   changed += await retireTonicPublish({ gh, cf, log });
 
-  // Production's Owner TOTP secret and backup codes: random, shown once (D-170).
+  // The bootstrap's old backup codes: Fermata makes every set (FER-0008, D-355), so a copy here has no use.
+  if (have.production.has(RETIRED_BACKUP_CODES)) {
+    await gh.deleteSecret("production", RETIRED_BACKUP_CODES);
+    have.production.drop(RETIRED_BACKUP_CODES);
+    log(`production: removed the retired secret ${RETIRED_BACKUP_CODES}; Fermata makes backup codes on the Owner's Grants page (FER-0008, D-355)`);
+    changed++;
+  }
+
+  // Production's Owner TOTP secret: random, shown once (D-170). Backup codes come from Fermata (D-355).
   if (!have.production.has("POLYPHONY_OWNER_TOTP_SECRET") || rotate.includes("owner-totp")) {
     const secret = randomTotpSecret();
-    const codes = randomBackupCodes();
     await gh.setSecret("production", "POLYPHONY_OWNER_TOTP_SECRET", secret);
-    await gh.setSecret("production", "POLYPHONY_OWNER_BACKUP_CODES", JSON.stringify(codes));
     have.production.add("POLYPHONY_OWNER_TOTP_SECRET");
-    changed += 2;
-    show(`production TOTP secret (enrol it in your authenticator now; it is shown once):\n  ${secret}\nbackup codes (keep them offline; each works once):\n  ${codes.join("\n  ")}`);
+    changed++;
+    show(`production TOTP secret (enrol it in your authenticator now; it is shown once):\n  ${secret}\nbackup codes: make a set on Fermata's Grants page (/oauth/grants, under "Backup codes") once the next production deploy has put this secret, and keep them offline`);
     // FU-703: the next production deploy puts it into Fermata (its source fingerprint changes); until then Fermata takes the old one.
     if (rotate.includes("owner-totp")) log("production TOTP: Fermata takes codes from the old secret until the next production deploy is approved, and from the new one only after; keep the old authenticator entry until then (FU-703)");
   }
@@ -852,7 +868,8 @@ function dryRun() {
     ...Object.entries(tokenSpecs()).map(([n, t]) => `ensure API token ${n} (${t.permissions.length} permissions, ${t.expiresInDays} days) as ${t.env}/${t.secret}; an existing one's permissions are brought in line, its value kept`),
     "write each environment's secrets and variables (names in settings.json); keep any already there; remove a retired secret once its replacement is there (TF_VAR_access_alert_emails, OPS-0004)",
     "make staging's and production's Subject pepper once each (32 random bytes; never shown), store the Owner email in its normalised form, and set POLYPHONY_OWNER_SUBJECT_ID from them with cargo's subject-id (D-206, D-207); keep both on a re-run",
-    "generate production TOTP secret and backup codes once; show them once",
+    `delete production's retired ${RETIRED_BACKUP_CODES} if it is still there (Fermata makes backup codes, D-355)`,
+    "generate production TOTP secret once (the Owner's); show it once",
     `remove what the retired Tonic step made, where found: the variables ${[...new Set(Object.values(RETIRED_TONIC_VARIABLES).flat())].join(", ")} and the API tokens ${RETIRED_TONIC_TOKENS.join(", ")} (TON-0007)`,
     "show staging's read-only state credential and passphrase once (FU-151)",
     "--rotate staging-state, alone (OPS-0009, D-317): roll staging's read-only state token into staging-live and drift and make the next passphrase (each shown once), dispatch state-rotate.yml, check here that the new pair reads staging's state, promote the passphrase (staging-live, drift, then staging), and dispatch drift.yml and deploy.yml; a re-run resumes, --abort re-encrypts back",

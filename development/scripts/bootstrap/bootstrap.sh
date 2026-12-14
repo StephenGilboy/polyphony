@@ -3,7 +3,8 @@
 # own machine, never on CI. It creates the state buckets, their credentials
 # and passphrases (INFRA-0002), the per-environment API tokens, the agent
 # account's checks, the repo settings, every Environment secret and variable,
-# production's TOTP secret and backup codes, which it shows once, and
+# production's Owner TOTP secret, which it shows once (backup codes are
+# made in Fermata, D-355), and
 # staging's and production's Subject pepper, which it never shows (INFRA-0006).
 # Idempotent: what exists is kept unless --rotate <name> names it. See
 # development/runbooks/bootstrap.md.
