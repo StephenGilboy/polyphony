@@ -5,7 +5,7 @@
 import { makeAuditEntry } from "../../domain/audit/audit.ts";
 import { GRANTS_PATH, grantsSessionCookie, grantsSessionHashInput, grantsSessionIdOf } from "../../domain/grants_view/grants_view.ts";
 import { type D1Database, type GrantsSession, appendAudit, deleteGrantsSession, insertGrantsSession, readGrantsSession } from "../storage/index.ts";
-import { type Pages, keyedHash } from "../oauth/link.ts";
+import { type Pages, keyedHash } from "../pages.ts";
 
 /** The keyed hash of this request's session id, or null when it carries none that is well formed. */
 export async function sessionHashOf(request: Request, p: Pages): Promise<string | null> {

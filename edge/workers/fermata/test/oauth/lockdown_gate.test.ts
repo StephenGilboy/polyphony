@@ -13,7 +13,7 @@ import { OAUTH_PATHS } from "../../src/domain/oauth/index.ts";
 import { BROWSER_COOKIE } from "../../src/domain/sign_in/links.ts";
 import { GRANTS_COOKIE, grantsSessionHashInput } from "../../src/domain/grants_view/grants_view.ts";
 import { grantsPage } from "../../src/shell/grants_view/page.ts";
-import { keyedHash, pagesFor } from "../../src/shell/oauth/link.ts";
+import { keyedHash, pagesFor } from "../../src/shell/pages.ts";
 import type { EmailSignInDeps } from "../../src/shell/oauth/sign_in/email.ts";
 import { insertSignInLinkRequest } from "../../src/shell/storage/index.ts";
 import { TEST_TURNSTILE_TOKEN } from "../fixtures/config.ts";

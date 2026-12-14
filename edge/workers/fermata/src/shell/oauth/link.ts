@@ -8,59 +8,26 @@
 // Nothing here logs the token, the cookie, the email or the stored query.
 import type { OAuthHelpers } from "@cloudflare/workers-oauth-provider";
 import { signInLinkState } from "@polyphony/counterpoint";
-import { ASSET_MANIFEST } from "@polyphony/site-shell";
 import { type LinkView, browserTokenOf, decisionOf, linkTokenOf, linkView, sameOrigin } from "../../domain/sign_in/links.ts";
 import { pageHeaders } from "../../domain/pages/headers.ts";
 import { GRANTS_PATH, openDecisionOf } from "../../domain/grants_view/grants_view.ts";
 import { renderOpenGrants } from "../../domain/pages/grants.ts";
-import { type Shell, type SignInForm, assetsFrom, renderConsent, renderExpired, renderOtherBrowser, renderStartAgain, renderUsed } from "../../domain/pages/pages.ts";
-import { type PageConfig, readPageConfig } from "../../domain/pages/site.ts";
+import { type SignInForm, renderConsent, renderExpired, renderOtherBrowser, renderStartAgain, renderUsed } from "../../domain/pages/pages.ts";
 import { readSignInConfig } from "../../domain/sign_in/config.ts";
 import type { Fermata } from "../startup.ts";
+import { type Pages, keyedHash, pagesFor } from "../pages.ts";
 import { startSession } from "../grants_view/session.ts";
 import { lockdownGate } from "../lockdown/gate.ts";
 import { type D1Database, type ReadLink, consumeGrantsLinkFrom, consumeSignInLinkFrom, readSignInLink } from "../storage/index.ts";
 import { authorize } from "./authorize.ts";
 import { ownerTotpKeyFrom } from "../owner_grant/totp.ts";
 import { nowSeconds } from "./clock.ts";
-import { fermataLogFor, logFermata, logFermataSettings } from "./log.ts";
+import { logFermata } from "./log.ts";
 import { unavailableNow } from "./respond.ts";
 import { random32 } from "./sign_in/email.ts";
 import type { SignIn, WaitUntil } from "./sign_in/index.ts";
 
-/** What the link and sign-in pages need: their config, the page shell and the HMAC key links are hashed under. */
-export type Pages = { readonly config: PageConfig; readonly shell: Shell; readonly key: CryptoKey };
-
 const MAX_FORM_BYTES = 1024;
-const made = new WeakMap<object, Promise<Pages | null>>();
-
-function bytesOf(base64url: string): Uint8Array<ArrayBuffer> {
-  return Uint8Array.from(atob(base64url.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
-}
-
-/** The pages for this env object, made once; null (and one line naming the settings) when config is missing. */
-export function pagesFor(env: Readonly<Record<string, unknown>>): Promise<Pages | null> {
-  let p = made.get(env);
-  if (p === undefined) {
-    p = (async (): Promise<Pages | null> => {
-      const read = readPageConfig(env);
-      if (!read.ok) {
-        logFermataSettings(fermataLogFor(env), "pages_unconfigured", read.problems);
-        return null;
-      }
-      const key = await crypto.subtle.importKey("raw", bytesOf(read.value.linkKey), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-      return Object.freeze({ config: read.value, shell: Object.freeze({ siteName: read.value.siteName, assets: assetsFrom(ASSET_MANIFEST) }), key });
-    })().catch((): null => null);
-    made.set(env, p);
-  }
-  return p;
-}
-
-/** A token's or a cookie's keyed hash: HMAC-SHA-256 under SIGN_IN_LINK_KEY, as 64 lower-case hex characters. */
-export async function keyedHash(key: CryptoKey, value: string): Promise<string> {
-  const mac = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(value)));
-  return Array.from(mac, (b) => b.toString(16).padStart(2, "0")).join("");
-}
 
 function sameHash(a: string, b: string): boolean {
   let diff = a.length ^ b.length;

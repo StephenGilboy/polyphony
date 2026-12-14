@@ -13,7 +13,7 @@ import { CSP, TURNSTILE_CSP } from "../../src/domain/pages/headers.ts";
 import { BROWSER_COOKIE } from "../../src/domain/sign_in/links.ts";
 import { grantsPage } from "../../src/shell/grants_view/page.ts";
 import { writeEnd } from "../../src/shell/oauth/ends.ts";
-import { keyedHash, pagesFor } from "../../src/shell/oauth/link.ts";
+import { keyedHash, pagesFor } from "../../src/shell/pages.ts";
 import { fermataLog } from "../../src/shell/oauth/log.ts";
 import { type EmailSignInDeps, emailSignIn } from "../../src/shell/oauth/sign_in/email.ts";
 import { insertGrantsSession, insertSignInLinkRequest } from "../../src/shell/storage/index.ts";

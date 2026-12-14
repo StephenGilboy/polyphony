@@ -6,7 +6,7 @@
 // counts, so the answer is the same as a wrong code.
 import { BACKUP_SET_SIZE } from "@polyphony/counterpoint";
 import { backupCodeFrom } from "../../domain/owner_backup/set.ts";
-import { keyedHash } from "../oauth/link.ts";
+import { keyedHash } from "../pages.ts";
 import { type D1Database, type Stored, anyBackupHashStored } from "../storage/index.ts";
 
 const PEPPER = /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/;

@@ -11,7 +11,7 @@ import { describe, expect, it } from "vitest";
 import { type AlertFacts, digestLine, ownerAlertMail, ownerDigestMail } from "../../src/domain/owner_grant/alert.ts";
 import { GRANTS_COOKIE, grantsSessionHashInput } from "../../src/domain/grants_view/grants_view.ts";
 import { OWNER_GRANT_COOKIE } from "../../src/domain/owner_grant/pending.ts";
-import { keyedHash, pagesFor } from "../../src/shell/oauth/link.ts";
+import { keyedHash, pagesFor } from "../../src/shell/pages.ts";
 import { backupCodeHash, ownerBackupKeyFrom } from "../../src/shell/owner_grant/backup.ts";
 import { codeAt, decodeOwnerTotpSecret, totpKey } from "../../src/shell/owner_grant/totp.ts";
 import { insertGrantsSession } from "../../src/shell/storage/index.ts";

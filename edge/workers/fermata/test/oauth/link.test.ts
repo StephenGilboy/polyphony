@@ -5,7 +5,7 @@
 import { TEST_REDIRECT_URI, pkce } from "@polyphony/testkit/fermata/client";
 import { describe, expect, it } from "vitest";
 import { BROWSER_COOKIE } from "../../src/domain/sign_in/links.ts";
-import { keyedHash, pagesFor } from "../../src/shell/oauth/link.ts";
+import { keyedHash, pagesFor } from "../../src/shell/pages.ts";
 import { insertSignInLinkRequest } from "../../src/shell/storage/index.ts";
 import { CSP, TURNSTILE_CSP } from "../../src/domain/pages/headers.ts";
 import { LIFETIMES, TEST_SITEKEY, identityOf } from "../fixtures/config.ts";

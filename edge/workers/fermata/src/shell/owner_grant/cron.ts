@@ -9,7 +9,7 @@ import { makeAuditEntry } from "../../domain/audit/audit.ts";
 import { ownerDigestMail } from "../../domain/owner_grant/alert.ts";
 import { alertWindowStart } from "../../domain/owner_grant/code.ts";
 import { PENDING_LIFETIME_SECS } from "../../domain/owner_grant/pending.ts";
-import { pagesFor } from "../oauth/link.ts";
+import { pagesFor } from "../pages.ts";
 import { logFermata } from "../oauth/log.ts";
 import type { Fermata } from "../startup.ts";
 import { type D1Database, appendAudit, claimDueOwnerDigests, endStalePendingOwnerGrants, unclaimOwnerDigest } from "../storage/index.ts";

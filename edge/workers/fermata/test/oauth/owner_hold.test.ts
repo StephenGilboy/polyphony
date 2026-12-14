@@ -6,7 +6,7 @@
 import { TEST_REDIRECT_URI, pkce } from "@polyphony/testkit/fermata/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { OWNER_GRANT_COOKIE, ownerGrantHashInput } from "../../src/domain/owner_grant/pending.ts";
-import { keyedHash, pagesFor } from "../../src/shell/oauth/link.ts";
+import { keyedHash, pagesFor } from "../../src/shell/pages.ts";
 import { identityOf } from "../fixtures/config.ts";
 import { freshStorePerTest } from "../storage/fixtures.ts";
 import { db, fermataFor, registered, rows } from "./harness.ts";
