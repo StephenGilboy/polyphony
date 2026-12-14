@@ -28,9 +28,12 @@ describe("security: Lockdown stops every Grant (D-360)", () => {
     expect(await f.authority().validateToken(access)).toEqual({ ok: false, locked: true });
   });
 
-  it("given Lockdown is on, then even a forged or unknown token gets locked, never a different answer, and a malformed one is still refused", async () => {
-    const { f } = await signedIn();
+  it("given Lockdown is on, then a forged or malformed token is refused as before (401 at Cadence): it names no live Grant, so Lockdown isn't read for it", async () => {
+    const { f, access } = await signedIn();
     await press();
+    const [subject, grant] = access.split(":");
+    const forged = `${subject}:${grant}:${"x".repeat(32)}`;
+    expect(await f.authority().validateToken(forged)).toEqual({ ok: false });
     expect(await f.authority().validateToken(42)).toEqual({ ok: false });
   });
 
@@ -42,10 +45,13 @@ describe("security: Lockdown stops every Grant (D-360)", () => {
     expect((await f.client.refresh(clientId, refresh)).status).toBe(400);
   });
 
-  it("given Lockdown is on, when a client refreshes, then it gets nothing", async () => {
-    const { f, clientId, refresh } = await signedIn();
+  it("given Lockdown is on, when a client refreshes, then it gets 503 temporarily_unavailable and the Grant isn't ended for it", async () => {
+    const { f, clientId, refresh, access } = await signedIn();
     await press();
-    expect((await f.client.refresh(clientId, refresh)).status).toBeGreaterThanOrEqual(400);
+    const r = await f.client.refresh(clientId, refresh);
+    expect(r.status).toBe(503);
+    expect(((await r.json()) as { error: string }).error).toBe("temporarily_unavailable");
+    expect((await auditFor(grantOf(access))).map((e) => e["event"])).toEqual(["granted"]);
   });
 
   it("given Lockdown was cleared, when someone signs in again, then the new Grant works and refreshes", async () => {

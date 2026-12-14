@@ -4,6 +4,7 @@
 // granted time and Lockdown in one query. Raw SQL here is the SQL a stray
 // change or an attacker with D1 access would issue.
 import { describe, expect, it } from "vitest";
+import { END_EVENTS } from "../../src/domain/audit/audit.ts";
 import { grantStanding, lockdownRead } from "../../src/shell/storage/index.ts";
 import { db, freshStorePerTest, refusal, rows, subjectId } from "./fixtures.ts";
 
@@ -84,6 +85,17 @@ describe("a Grant's standing in one query (D-360)", () => {
     expect(await grantStanding(db, "g-1")).toEqual({ ok: true, value: { ended: false, grantedAt: g1, lockdown: { newest: "on", since, mark: 1 } } });
     await db.prepare("INSERT INTO audit_log (event, subject_id, grant_id) VALUES ('revoked_by_owner', ?1, 'g-1')").bind(SUBJECT).run();
     expect(await grantStanding(db, "g-1")).toMatchObject({ ok: true, value: { ended: true } });
+  });
+
+  it("counts every end event as an end, and nothing else, so its SQL list and END_EVENTS can't drift apart", async () => {
+    for (const [i, event] of END_EVENTS.entries()) {
+      await granted(`g-end-${i}`);
+      await db.prepare("INSERT INTO audit_log (event, subject_id, grant_id) VALUES (?1, ?2, ?3)").bind(event, SUBJECT, `g-end-${i}`).run();
+      expect(await grantStanding(db, `g-end-${i}`), event).toMatchObject({ ok: true, value: { ended: true } });
+    }
+    await granted("g-refreshed");
+    await db.prepare("INSERT INTO audit_log (event, subject_id, grant_id) VALUES ('refreshed', ?1, 'g-refreshed')").bind(SUBJECT).run();
+    expect(await grantStanding(db, "g-refreshed")).toMatchObject({ ok: true, value: { ended: false } });
   });
 
   it("is one D1 query", async () => {
