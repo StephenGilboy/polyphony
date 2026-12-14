@@ -207,7 +207,8 @@ export function grantNamed(text: unknown): Named | null {
 /** What the TokenAuthority answers Cadence (CAD-0003). */
 export type TokenAnswer =
   | { readonly ok: true; readonly subjectId: string; readonly grantId: string; readonly scopes: string; readonly expiresAt: number }
-  | { readonly ok: false };
+  | { readonly ok: false }
+  | { readonly ok: false; readonly locked: true };
 
 export type Validated = { readonly userId: string; readonly props: unknown; readonly scope: readonly string[]; readonly expiresAt: number };
 

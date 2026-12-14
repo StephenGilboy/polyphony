@@ -26,6 +26,17 @@ paths:
   - crates/counterpoint/schema/**
   - crates/counterpoint/tests/schema_export.rs
   - crates/counterpoint-wasm/tests/**
+  - edge/workers/fermata/migrations/0011_lockdown.sql
+  - edge/workers/fermata/src/shell/storage/**
+  - edge/workers/fermata/src/shell/oauth/authority.ts
+  - edge/workers/fermata/src/shell/oauth/callback.ts
+  - edge/workers/fermata/src/domain/oauth/**
+  - edge/workers/fermata/test/**
+  - development/scripts/deploy/checks/fermata-d1.mjs
+  - development/scripts/tests/deploy/**
+  - requirements/decisions/D-0360-*.md
+  - development/backlog/followups/FU-0728-*.md
+  - GLOSSARY.md
 depends_on: [FER-0005, FER-0007, FER-0008, CAD-0003, CTR-0007, OPS-0006]
 decisions: [D-37, D-34, D-36, D-09, D-30, D-32, D-35]
 blocked_by_oq: []
