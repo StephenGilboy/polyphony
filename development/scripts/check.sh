@@ -17,6 +17,8 @@
 # commits; CI passes it), CI (set by CI: a missing or shallow base fails),
 # GATE_A11Y_BASE (a pull request's base commit: the browsers and a11y steps
 # skip the browsers when no edge code or a11y plumbing changed, D-127),
+# POLYPHONY_A11Y (1 runs the browsers and a11y steps, paused until production
+# launch by D-354),
 # POLYPHONY_UPSTREAM_OWNER_NAMES and OWNER_NAME_CHECK_REQUIRED (the
 # owner-name step; CI passes both from check.yml), GATE_AFFECTED_PLAN (below).
 #
@@ -512,9 +514,11 @@ step_edge_test() {
 # The a11y step (ACC-0001, D-121 layer 2): every edge package's a11y script
 # (Playwright over its page registry), offline, with the browsers the tools
 # step installed and verified. Fails closed: a package with a page registry
-# and no a11y script is refused before any browser is looked at.
+# and no a11y script is refused before any browser is looked at. Paused until
+# production launch (D-354): it runs nothing unless POLYPHONY_A11Y=1.
 step_a11y() {
     local pkgs d bad=0 any=0 has dl trees
+    a11y_paused && return 0
     pkgs="$(edge_packages)"
     [[ -n "$pkgs" ]] || { echo "nothing to do (no edge packages yet)"; return 0; }
     while read -r d; do

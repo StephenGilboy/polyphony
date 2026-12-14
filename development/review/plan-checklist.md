@@ -17,7 +17,7 @@ CHANGES if any of these fail:
 11. Nothing in the plan puts a secret, an email address, a limit number or personal information in the repo.
 12. Risks and questions are honest; anything only Stephen can answer is ESCALATE, not a guess.
 13. For a security story, `## Research` cites primary, current sources with dates; nothing superseded is relied on; advisories for the pinned versions were checked; and the findings show up in the approach, abuse cases and `security:` lines (D-42). Spot-check at least two sources yourself.
-14. A story that adds or changes a page, a view, the chat, a form or the words of a form: the plan registers each page with the a11y testkit, names its contrast rows, and says how D-122 to D-124 apply; an accessibility line isn't dropped (D-120, D-121).
+14. **Paused until production launch (D-354): skip this item; plans need no a11y testkit registration or contrast rows until FU-724.** A story that adds or changes a page, a view, the chat, a form or the words of a form: the plan registers each page with the a11y testkit, names its contrast rows, and says how D-122 to D-124 apply; an accessibility line isn't dropped (D-120, D-121).
 15. The approach estimates the hand-written code plus tests; a build over about 400 lines is split into a chain of small PRs by acceptance group, each mergeable on its own, or the plan says why it can't be.
 16. A step Stephen must run by hand has a read-only pre-flight that reports every missing prerequisite at once, and the plan names where that check runs.
 17. Nothing is to be created or changed by hand in a dashboard; resources the code needs are looked up by name, not by a pasted id.
