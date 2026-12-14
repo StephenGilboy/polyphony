@@ -9,6 +9,8 @@ import type { D1Database } from "../storage/index.ts";
 import { authorize } from "./authorize.ts";
 import { link } from "./link.ts";
 import { networkLimit } from "./network_limit.ts";
+import { gatedRequest } from "../../domain/lockdown/gate.ts";
+import { lockdownGate } from "../lockdown/gate.ts";
 import { isLimitedEndpoint } from "../../domain/oauth/network_limit.ts";
 import { nowSeconds } from "./clock.ts";
 import { jsonError } from "./respond.ts";
@@ -30,6 +32,12 @@ export function fermataApp(signIn: SignIn, grants: ReturnType<typeof grantsPage>
       // FU-727 (D-359): the public OAuth endpoints count per network before anything is read, fetched or written.
       if (isLimitedEndpoint(route)) {
         const refused = await networkLimit(request, env, s.fermata.log, route);
+        if (refused !== null) return refused;
+      }
+      // FER-0009 (D-360): while Lockdown is on, or can't be read, nothing that issues runs.
+      const gated = gatedRequest(route);
+      if (gated !== null) {
+        const refused = await lockdownGate(gated, env, env["DB"] as D1Database, s.fermata.log);
         if (refused !== null) return refused;
       }
       const server = await serverFor(env);
