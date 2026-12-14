@@ -91,13 +91,22 @@ export const fermataSite = {
       { ...shell, rows, status: null, more: false },
       { ...longShell, rows: [], status: null, more: true },
     ],
-    "/oauth/grants/owner": [
-      { ...shell, rows: [], status: null, more: false, owner: { kind: "step" as const } },
-      { ...longShell, rows, status: null, more: false, owner: { kind: "all" as const, others: [{ email: "someone@example.test", rows, more: false }, { email: "a-rather-long-address-for-wrapping@a-long-subdomain.example.test", rows: [], more: true }], more: true } },
-    ],
+    "/oauth/grants/owner": [{ ...shell, rows: [], status: null, more: false, owner: { kind: "step" as const } }],
     "/oauth/grants/backup-codes": [
       { ...shell, rows: [], status: null, more: false, owner: { kind: "all" as const, others: [], more: false, backup: { live: false, unspent: 0 } } },
-      { ...longShell, rows, status: null, more: false, owner: { kind: "all" as const, others: [{ email: "someone@example.test", rows: [], more: false }], more: false, backup: { live: true, unspent: 2 } } },
+      // The verified view always carries the backup section, so the all-Grants sample lives here.
+      {
+        ...longShell,
+        rows,
+        status: null,
+        more: false,
+        owner: {
+          kind: "all" as const,
+          others: [{ email: "someone@example.test", rows, more: false }, { email: "a-rather-long-address-for-wrapping@a-long-subdomain.example.test", rows: [], more: true }],
+          more: true,
+          backup: { live: true, unspent: 2 },
+        },
+      },
     ],
     // Synthetic codes in the backup alphabet, for the a11y run only.
     "/oauth/grants/backup-codes/shown": [

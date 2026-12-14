@@ -99,7 +99,93 @@
     - heading "Everyone else's connections" [level=2]
     - region "someone@example.test":
       - heading "someone@example.test" [level=3]
+      - article "Fixture Client":
+        - heading "Fixture Client" [level=4]
+        - term: Status
+        - definition: Active
+        - term: Can use
+        - definition:
+          - list:
+            - listitem:
+              - code: echo:read
+        - term: Connected
+        - definition:
+          - time: 14 January 2027 at 08:00 UTC
+        - term: Expires
+        - definition:
+          - time: 16 January 2027 at 08:00 UTC
+        - term: Last used
+        - definition:
+          - time: 15 January 2027 at 07:59 UTC
+        - form "Revoke Fixture Client for someone@example.test":
+          - group "Revoke Fixture Client for someone@example.test":
+            - text: Revoke Fixture Client for someone@example.test
+            - checkbox "Yes, revoke Fixture Client for someone@example.test (required)"
+            - text: Yes, revoke Fixture Client for someone@example.test (required)
+          - button "Revoke"
+      - article "A Fixture Client With A Long Descriptive Name":
+        - heading "A Fixture Client With A Long Descriptive Name" [level=4]
+        - term: Status
+        - definition: Active
+        - term: Can use
+        - definition:
+          - list:
+            - listitem:
+              - code: echo:read
+            - listitem:
+              - code: tonic:read
+            - listitem:
+              - code: fugue:read
+        - term: Connected
+        - definition:
+          - time: 8 January 2027 at 08:00 UTC
+        - term: Expires
+        - definition:
+          - time: 16 January 2027 at 08:00 UTC
+        - term: Last used
+        - definition: Never
+        - form "Revoke A Fixture Client With A Long Descriptive Name for someone@example.test":
+          - group "Revoke A Fixture Client With A Long Descriptive Name for someone@example.test":
+            - text: Revoke A Fixture Client With A Long Descriptive Name for someone@example.test
+            - checkbox "Yes, revoke A Fixture Client With A Long Descriptive Name for someone@example.test (required)"
+            - text: Yes, revoke A Fixture Client With A Long Descriptive Name for someone@example.test (required)
+          - button "Revoke"
+      - article "Revoked Client":
+        - heading "Revoked Client" [level=4]
+        - term: Status
+        - definition: Revoked on 13 January 2027 at 08:00 UTC
+        - term: Can use
+        - definition:
+          - list:
+            - listitem:
+              - code: echo:read
+        - term: Connected
+        - definition:
+          - time: 6 January 2027 at 08:00 UTC
+        - term: Was due to expire
+        - definition:
+          - time: 14 January 2027 at 08:00 UTC
+        - term: Last used
+        - definition: Never
+      - article "Old Client":
+        - heading "Old Client" [level=4]
+        - term: Status
+        - definition: Ended
+        - term: Can use
+        - definition:
+          - list:
+            - listitem:
+              - code: echo:read
+        - term: Connected
+        - definition:
+          - time: 16 December 2026 at 08:00 UTC
+        - term: Last used
+        - definition: Never
+    - region "a-rather-long-address-for-wrapping@a-long-subdomain.example.test":
+      - heading "a-rather-long-address-for-wrapping@a-long-subdomain.example.test" [level=3]
       - paragraph: No connections.
+      - paragraph: Only the first 100 are shown.
+    - paragraph: Only the first 20 people are shown.
   - form "Sign out":
     - button "Sign out"
 - contentinfo:
