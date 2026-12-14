@@ -15,6 +15,11 @@ paths:
   - edge/workers/fermata/test/lockdown/**
   - edge/workers/cadence/src/shell/lockdown.ts
   - edge/workers/cadence/test/lockdown/**
+  - edge/workers/cadence/src/domain/auth/**
+  - edge/workers/cadence/src/shell/auth/**
+  - edge/workers/cadence/src/shell/authority.ts
+  - edge/workers/cadence/src/shell/mcp.ts
+  - edge/workers/cadence/test/**
   - development/runbooks/lockdown.md
   - crates/counterpoint/src/lib.rs
   - crates/counterpoint-wasm/src/**
