@@ -871,7 +871,7 @@ given_nothing_changed_when_the_staging_job_runs_then_it_changes_nothing_and_says
     given "a staging plan with no changes, and Echo, Tonic, Fermata and Cadence live on staging with this commit's tag and their secrets"
     job_env staging
     use_fake_pnpm
-    export FAKE_PNPM_SECRETS='[{"name":"CADENCE_SIGNING_KEY"},{"name":"CADENCE_VERIFYING_KEYS"},{"name":"SUBJECT_PEPPER"},{"name":"OWNER_EMAIL"},{"name":"SIGN_IN_LINK_KEY"},{"name":"OWNER_TOTP_SECRET"},{"name":"TONIC_SIGNING_KEY"},{"name":"PUBLISH_VERIFYING_KEYS"}]'
+    export FAKE_PNPM_SECRETS='[{"name":"CADENCE_SIGNING_KEY"},{"name":"CADENCE_VERIFYING_KEYS"},{"name":"SUBJECT_PEPPER"},{"name":"OWNER_EMAIL"},{"name":"SIGN_IN_LINK_KEY"},{"name":"OWNER_TOTP_SECRET"},{"name":"OWNER_BACKUP_PEPPER"},{"name":"TONIC_SIGNING_KEY"},{"name":"PUBLISH_VERIFYING_KEYS"}]'
     api "[$(hook_routes),$(workers_live "$SHA_NEW" sourced),$PAGE_RULES]"
     printf '0\n' >"$STUB_DIR/staging.plan.rc"
     plan_json "$STUB_DIR/staging.plan.json" staging "[]"
@@ -892,7 +892,7 @@ given_a_rotated_staging_passphrase_when_the_staging_job_runs_then_it_puts_the_so
     given "Echo, Fermata and Cadence live with this commit's tag, their secrets, and fingerprints from the passphrase before a rotation (FU-605, FER-0007 PR 6a)"
     job_env staging
     use_fake_pnpm
-    export FAKE_PNPM_SECRETS='[{"name":"CADENCE_SIGNING_KEY"},{"name":"CADENCE_VERIFYING_KEYS"},{"name":"SUBJECT_PEPPER"},{"name":"OWNER_EMAIL"},{"name":"SIGN_IN_LINK_KEY"},{"name":"OWNER_TOTP_SECRET"},{"name":"TONIC_SIGNING_KEY"},{"name":"PUBLISH_VERIFYING_KEYS"}]'
+    export FAKE_PNPM_SECRETS='[{"name":"CADENCE_SIGNING_KEY"},{"name":"CADENCE_VERIFYING_KEYS"},{"name":"SUBJECT_PEPPER"},{"name":"OWNER_EMAIL"},{"name":"SIGN_IN_LINK_KEY"},{"name":"OWNER_TOTP_SECRET"},{"name":"OWNER_BACKUP_PEPPER"},{"name":"TONIC_SIGNING_KEY"},{"name":"PUBLISH_VERIFYING_KEYS"}]'
     export FAKE_PNPM_BULK="$SCRATCH/pnpm-bulk-rotated.log"
     : >"$FAKE_PNPM_BULK"
     api "[$(hook_routes),$(workers_live "$SHA_NEW" sourced-before-rotation),$PAGE_RULES]"
