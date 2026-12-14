@@ -4,7 +4,7 @@ Lockdown stops everything at once: every Grant stops working, Cadence refuses ev
 
 ## Where it stands
 
-Lockdown is being built as a chain of small PRs (FER-0009, plan `development/backlog/plans/FER-0009.md`). Today the rules exist in Counterpoint, but nothing reads or sets Lockdown yet: there is no button and no terminal command. Each PR in the chain updates this page with what it adds.
+Lockdown is being built as a chain of small PRs (FER-0009, plan `development/backlog/plans/FER-0009.md`). Today Fermata reads Lockdown on every token check and every refresh (a row in its D1, D-360), but nothing sets it yet: there is no button and no terminal command. Each PR in the chain updates this page with what it adds.
 
 ## Until the button exists
 
