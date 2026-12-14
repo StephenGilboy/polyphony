@@ -5,7 +5,7 @@
 import { ASSET_MANIFEST } from "@polyphony/site-shell";
 import { describe, expect, it } from "vitest";
 import type { GrantRow } from "../../src/domain/grants_view/grants_view.ts";
-import { dateInWords, isoUtc, renderGrants, renderGrantsCheckInbox, renderGrantsSignIn, renderOpenGrants } from "../../src/domain/pages/grants.ts";
+import { dateInWords, isoUtc, renderBackupCodes, renderGrants, renderGrantsCheckInbox, renderGrantsSignIn, renderOpenGrants } from "../../src/domain/pages/grants.ts";
 import { assetsFrom } from "../../src/domain/pages/pages.ts";
 import { HTML_ROUTES, pageRegistry } from "../../src/domain/pages/registry.ts";
 
@@ -113,8 +113,8 @@ describe("security: given values from a client or the Audit log, when the page r
 describe("given the page registry (D-121)", () => {
   it("then it names the Grants pages beside the sign-in pages, each once", () => {
     expect(pageRegistry.map((p) => p.path)).toEqual(HTML_ROUTES);
-    for (const path of ["/oauth/grants", "/oauth/grants/sent", "/oauth/grants/list", "/oauth/grants/owner", "/oauth/link/open-grants"]) expect(HTML_ROUTES).toContain(path);
-    expect(new Set(HTML_ROUTES).size).toBe(15);
+    for (const path of ["/oauth/grants", "/oauth/grants/sent", "/oauth/grants/list", "/oauth/grants/owner", "/oauth/grants/everyone", "/oauth/grants/backup-codes", "/oauth/link/open-grants"]) expect(HTML_ROUTES).toContain(path);
+    expect(new Set(HTML_ROUTES).size).toBe(17);
   });
 
   it("then dates read in words in UTC, and as ISO times, the same as the platform's calendar", () => {
@@ -171,5 +171,50 @@ describe("given the Owner's Grants page (FER-0005 PR 4a, D-326)", () => {
     const all = owner({ kind: "all", others: [{ email: evil, rows: [], more: false }], more: true });
     expect(all).not.toContain("<script>x()");
     expect(all).toContain("Only the first 20 people are shown.");
+  });
+});
+
+describe("given the Owner's backup codes (FER-0008 PR 4, D-36)", () => {
+  const all = (backup: { live: boolean; unspent: number; error?: "refused" | "locked"; typed?: string }) =>
+    renderGrants({ ...shell, rows: [], status: null, more: false, owner: { kind: "all", others: [], more: false, backup } });
+
+  it("with no set, then the section says so and a named form posts one labelled code field to /oauth/grants/backup-codes", () => {
+    const html = all({ live: false, unspent: 0 });
+    expect(html).toContain('<h2 id="backup">Backup codes</h2>');
+    expect(html).toContain("You have no backup codes yet.");
+    expect(html).toContain('<form method="post" action="/oauth/grants/backup-codes" novalidate aria-label="Make new backup codes">');
+    expect(html).toContain('<input id="backup-code" name="code" type="text" autocomplete="one-time-code" spellcheck="false" aria-describedby="backup-code-hint">');
+    expect(html).toContain('<button class="button" type="submit">Make new backup codes</button>');
+  });
+
+  it("then it counts what is left, and under three asks for a new set soon", () => {
+    expect(all({ live: true, unspent: 10 })).toContain("10 backup codes left.");
+    expect(all({ live: true, unspent: 10 })).not.toContain("soon");
+    expect(all({ live: true, unspent: 1 })).toContain("1 backup code left. Make a new set soon");
+    expect(all({ live: true, unspent: 0 })).toContain("No backup codes left. Make a new set soon");
+  });
+
+  it("after a wrong code, then the error summary names the backup field, the title says Error, and what was typed stays (D-123)", () => {
+    const html = all({ live: true, unspent: 4, error: "refused", typed: "abcd" });
+    expect(html).toMatch(/<title>Error: /);
+    expect(html).toContain('<li><a href="#backup-code">');
+    expect(html).toContain('value="abcd"');
+    expect(html).toContain('aria-describedby="backup-code-hint backup-code-error" aria-invalid="true"');
+  });
+
+  it("then the new set is shown once as a list, with what to do and a way back", () => {
+    const codes = ["ABCD-EFGH-JKLM-NPQR", "BCDE-FGHJ-KLMN-PQRS"];
+    const html = renderBackupCodes({ ...shell, codes });
+    expect(html).toContain("<title>Your new backup codes - Example Site</title>");
+    expect(html).toContain("<h1>Your new backup codes</h1>");
+    expect(html).toContain('<ol class="backup-codes">\n<li><code>ABCD-EFGH-JKLM-NPQR</code></li>\n<li><code>BCDE-FGHJ-KLMN-PQRS</code></li>\n</ol>');
+    expect(html).toContain("Keep these offline. Each works once. The old ones no longer work.");
+    expect(html).toContain('href="/oauth/grants"');
+  });
+
+  it("security: then typed codes and shown codes are escaped text", () => {
+    const evil = '<script>x()</script>"onmouseover="y';
+    expect(all({ live: true, unspent: 1, error: "refused", typed: evil })).not.toContain('"onmouseover="');
+    expect(renderBackupCodes({ ...shell, codes: [evil] })).not.toContain("<script>x()");
   });
 });

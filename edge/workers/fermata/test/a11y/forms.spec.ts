@@ -119,6 +119,30 @@ test("given a held Owner grant's code page, when the Owner types a hyphenated ba
   }
 });
 
+// FER-0008 PR 4: the Owner's backup form takes a hyphenated backup code or a TOTP code and POSTs it with this origin.
+test("given the Owner's verified Grants page, when the Owner types a code into Make new backup codes and submits, then the POST names this origin and carries exactly what was typed", async ({ page }) => {
+  const [, everyone] = fermataSite.samples["/oauth/grants/everyone"];
+  if (everyone === undefined) throw new Error("the a11y samples hold no verified Grants page");
+  const site = await serve((path) => (path === GRANTS ? renderGrants(everyone) : undefined));
+  // A synthetic code in the backup alphabet, for this test only.
+  const typed = ["BCDE", "FGHJ", "KLMN", "PQRS"].join("-");
+  try {
+    await page.goto(`${site.origin}${GRANTS}`);
+    const form = page.getByRole("form", { name: "Make new backup codes" });
+    const field = form.getByLabel("Code from your authenticator app or a backup code");
+    expect(await field.getAttribute("inputmode")).toBeNull();
+    await field.pressSequentially(typed);
+    await form.getByRole("button", { name: "Make new backup codes" }).click();
+    await expect.poll(() => site.got.filter((g) => g.method === "POST").length).toBe(1);
+    const post = site.got.find((g) => g.method === "POST");
+    expect(post?.path).toBe("/oauth/grants/backup-codes");
+    expect(post?.headers.origin).toBe(site.origin);
+    expect(post?.body).toBe(`code=${typed}`);
+  } finally {
+    site.server.close();
+  }
+});
+
 // FER-0005 PR 3b: revoke needs its confirmation ticked, then POSTs with this origin and exactly the Grant and the confirmation.
 test("given the Grants page, when a person ticks a Grant's confirmation and presses Revoke, then the POST names this origin and carries only that Grant", async ({ page }) => {
   const site = await serve((path) => (path === GRANTS ? renderGrants(list) : undefined));
