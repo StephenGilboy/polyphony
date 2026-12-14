@@ -5,13 +5,16 @@
 // mail and never tells whether an alert went. A send that fails, or that
 // can't be built, becomes a digest line instead: the Owner still hears of
 // it. Only OWNER_EMAIL is ever a recipient; a failure logs its E_* code.
-import { type AlertFacts, type AlertKind, DIGEST_MAX_LINES, browserFamily, countryOf, digestLine, ownerAlertMail } from "../../domain/owner_grant/alert.ts";
+// A backup code used or entered again after it was spent (FER-0008, D-36)
+// is always mailed at once, inside a window or not, and never opens one
+// unless its send fails.
+import { type AlertFacts, type AlertKind, BACKUP_KINDS, DIGEST_MAX_LINES, browserFamily, countryOf, digestLine, ownerAlertMail } from "../../domain/owner_grant/alert.ts";
 import { alertWindowStart, windowStart } from "../../domain/owner_grant/code.ts";
 import { type SignInMail, readMailConfig } from "../../domain/sign_in/mail.ts";
 import { type FermataLog, logFermata, logFermataCode } from "../oauth/log.ts";
 import type { WaitUntil } from "../oauth/sign_in/index.ts";
 import type { Fermata } from "../startup.ts";
-import { type D1Database, addOwnerAlertLine, openOwnerAlertWindow, ownerDenialsSince } from "../storage/index.ts";
+import { type D1Database, addOwnerAlertLine, openOwnerAlertWindow, ownerDenialsSince, unspentBackupCodes } from "../storage/index.ts";
 
 type Mailer = { send(message: SignInMail): Promise<unknown> };
 
@@ -23,7 +26,7 @@ export interface OwnerAlert {
   readonly request: Request;
   readonly siteName: string;
   readonly kind: AlertKind;
-  /** The Owner's SubjectId: only to count this hour's lockouts, never in a mail. */
+  /** The Owner's SubjectId: only to count this hour's lockouts and the backup codes left, never in a mail. */
   readonly owner: string;
   readonly now: number;
   /** The Pending owner grant the code was for, or null for the Grants page's Owner step (FER-0005 PR 4a, D-326). */
@@ -73,6 +76,12 @@ async function lockedThisHourAlready(a: OwnerAlert): Promise<boolean> {
   return n.ok && n.value > 1;
 }
 
+/** Unspent codes in the Owner's live set, read after the commit that spent one; null when the read failed. */
+async function codesLeft(a: OwnerAlert): Promise<number | null> {
+  const n = await unspentBackupCodes(a.db, a.owner);
+  return n.ok ? n.value.unspent : null;
+}
+
 async function run(a: OwnerAlert): Promise<void> {
   const since = alertWindowStart(a.now);
   if (since === null) {
@@ -90,6 +99,11 @@ async function run(a: OwnerAlert): Promise<void> {
     ...(a.pending === null ? { place: "grants" as const } : {}),
   };
   if (a.kind === "locked") return addLine(a.db, a.f.log, facts, since);
+  if (BACKUP_KINDS.includes(a.kind)) {
+    const backup = a.kind === "backup_used" ? { ...facts, left: await codesLeft(a) } : facts;
+    if (!(await sendNow(a, backup))) await addLine(a.db, a.f.log, backup, since);
+    return;
+  }
   const opened = await openOwnerAlertWindow(a.db, a.now, since);
   if (!opened.ok) logFermata(a.f.log, "owner_alert_failed");
   // A hold inside an open window is only a digest line.

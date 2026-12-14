@@ -51,7 +51,7 @@ ${scopes}
 </ul>
 <form method="post" action="${OWNER_CODE_ACTION}" novalidate aria-label="Your code">
 <div class="field">
-<label for="code">Code from your authenticator app</label>
+<label for="code">Code from your authenticator app or a backup code</label>
 <p class="hint" id="code-hint" data-hint>The 6-digit code from your authenticator app, or one of your backup codes. This request waits for ${lifetimeInWords(m.lifetime)}.</p>
 ${m.error === undefined ? "" : `<p class="error" id="code-error" data-error>${html(error)}</p>\n`}<input id="code" name="code" type="text" autocomplete="one-time-code" spellcheck="false"${m.typed === undefined ? "" : ` value="${html(m.typed)}"`} aria-describedby="code-hint${m.error === undefined ? "" : " code-error"}"${m.error === undefined ? "" : ' aria-invalid="true"'}>
 </div>

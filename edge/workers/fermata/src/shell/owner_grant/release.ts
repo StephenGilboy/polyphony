@@ -45,8 +45,14 @@ function codePage(p: Pages, pending: StoredPendingOwnerGrant, error: OwnerCodeEr
   return new Response(body, { status: error === "locked" ? 429 : 400, headers: pageHeaders(p.config.hsts) });
 }
 
-async function audit(db: D1Database, log: FermataLog, event: "owner_grant_released" | "owner_grant_denied" | "owner_grant_expired" | "owner_totp_failed", pending: StoredPendingOwnerGrant, grantId?: string): Promise<void> {
-  const client = event === "owner_totp_failed" ? undefined : { id: pending.clientId, name: pending.clientName };
+async function audit(
+  db: D1Database,
+  log: FermataLog,
+  event: "owner_grant_released" | "owner_grant_denied" | "owner_grant_expired" | "owner_totp_failed" | "owner_backup_code_used",
+  pending: StoredPendingOwnerGrant,
+  grantId?: string,
+): Promise<void> {
+  const client = event === "owner_totp_failed" || event === "owner_backup_code_used" ? undefined : { id: pending.clientId, name: pending.clientName };
   const entry = makeAuditEntry({
     event,
     subjectId: pending.ownerSubject,
@@ -112,8 +118,10 @@ export async function ownerGrant(request: Request, env: Readonly<Record<string, 
   const id = guessId();
   const outcome = await checkOwnerCode(db, { key, backupKey: await ownerBackupKeyFrom(env), owner: pending.ownerSubject, code: typed, now, guessId: id });
   if (outcome.kind === "failed") return unavailableNow();
+  const alert = (kind: "denied" | "locked" | "backup_used" | "backup_spent_reuse") => alertOwner({ env, f, db, waitUntil, request, siteName: p.shell.siteName, kind, owner: pending.ownerSubject, now, pending });
+  // A spent backup code entered again is mailed at once (FER-0008, D-36), beside any lockout entry.
+  if ((outcome.kind === "Refuse" || outcome.kind === "Deny") && outcome.spentReuse) alert("backup_spent_reuse");
   if (outcome.kind === "Refuse") return codePage(p, pending, "refused", typed);
-  const alert = (kind: "denied" | "locked") => alertOwner({ env, f, db, waitUntil, request, siteName: p.shell.siteName, kind, owner: pending.ownerSubject, now, pending });
   if (outcome.kind === "Locked") {
     alert("locked");
     return codePage(p, pending, "locked", typed);
@@ -134,6 +142,10 @@ export async function ownerGrant(request: Request, env: Readonly<Record<string, 
     // A race lost, or a step already used: this guess stays counted, and the Audit log says so.
     await audit(db, f.log, "owner_totp_failed", pending);
     return ended(p, "gone");
+  }
+  if ("backup" in outcome.spend) {
+    await audit(db, f.log, "owner_backup_code_used", pending);
+    alert("backup_used");
   }
   return complete(f, api, db, p, url.origin, pending, scopes);
 }
