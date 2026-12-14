@@ -65,7 +65,8 @@ In order, each step keeping what exists:
 
    **What the Subject pepper is.** The key under which every person's email becomes their SubjectId (D-11): Fermata will derive every Visitor's SubjectId with it, so it can never be rotated without orphaning every Subject (D-142). Fermata's story puts it into Fermata's Worker secret from this GitHub secret (FU-367); no Worker makes one of its own.
 8. **What the retired Tonic step made** (TON-0003, retired by TON-0007; D-351), wherever it finds it: removes the variables `TF_VAR_tonic_publish_keys` (in `staging`, `production-plan` and `production`) and the drift environment's `STAGING_TF_VAR_tonic_publish_keys` and `PRODUCTION_TF_VAR_tonic_publish_keys`, and deletes the API tokens `polyphony-tonic-publish-staging` and `polyphony-tonic-publish-production`, naming each one it removes. A `content_source` left in the config is ignored, and the run says to remove it. Tonic's signing key is now a generated secret the deploy makes (the `tonic-profile` pair), never the bootstrap's.
-9. Generates production's Owner TOTP secret and backup codes, stores them as `production` secrets (behind the approval), and shows them once. Enrol the TOTP secret in your authenticator then and there, and keep the codes offline. Staging's are never stored: they are derived from staging's passphrase (D-170).
+9. Deletes `POLYPHONY_OWNER_BACKUP_CODES` from `production` if an older run left it there, and says so. Fermata makes every set of backup codes (FER-0008, D-355), so the bootstrap keeps none.
+10. Generates production's Owner TOTP secret, stores it as a `production` secret (behind the approval), and shows it once. Enrol it in your authenticator then and there. Once the next production deploy has put it into Fermata, make your backup codes on Fermata's Grants page (`/oauth/grants`, under "Backup codes") and keep them offline. Staging's TOTP secret is never stored: it is derived from staging's passphrase (D-170); staging's backup codes are made on staging's Grants page the same way.
 
 ## Rotating
 
@@ -73,7 +74,7 @@ In order, each step keeping what exists:
 
 - a token by its name (`polyphony-deploy-staging`, ...): rolled with a fresh expiry (its policies kept), and its secret rewritten;
 - an environment secret by its name;
-- `owner-totp`: a new production TOTP secret and backup codes, shown once. Enrol the new secret as a second authenticator entry. The next production deploy puts it into Fermata, because its source fingerprint changed (FU-703). Until you approve that deploy, Fermata takes codes only from the old secret, and after it only from the new one, so remove the old entry once the deploy is done.
+- `owner-totp`: a new production TOTP secret, shown once. Your backup codes keep working: they are Fermata's, not the bootstrap's (D-355). Enrol the new secret as a second authenticator entry. The next production deploy puts it into Fermata, because its source fingerprint changed (FU-703). Until you approve that deploy, Fermata takes codes only from the old secret, and after it only from the new one, so remove the old entry once the deploy is done.
 - `staging-state`: rotates staging's state passphrase and read-only state credential together and shows both once (OPS-0009, D-317); re-run it to resume, `--abort` to undo. The steps are in `development/runbooks/secret-rotation.md`.
 - `staging-mail`: checks staging's mail set-up again even though `POLYPHONY_STAGING_MAIL_HOST` names the host (for example after routing was turned off in the dashboard). It enables only what is missing.
 

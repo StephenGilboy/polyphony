@@ -62,7 +62,7 @@ Each deploy job's names, from `development/scripts/deploy/lib/config.mjs`:
 | `TF_VAR_alert_emails` | who hears of every alert, a JSON list: staging's Access token expiry, and the account-wide spend and Workers error alerts (OPS-0004, D-305) | `staging`, `production-plan`, `production`, `drift` |
 | `TF_VAR_budget_alert_limit` | the month's usage-based spend, in US dollars, at which the budget alert fires (OPS-0004) | `production-plan`, `production`, `drift` |
 | `GH_SETTINGS_READ_TOKEN` | a read-only GitHub token for the settings drift check, made by you (GitHub can't mint one by API) | `drift` |
-| `POLYPHONY_OWNER_TOTP_SECRET`, `POLYPHONY_OWNER_BACKUP_CODES` | production's Owner TOTP secret and backup codes, random, shown once by the bootstrap (D-34, D-170) | `production` |
+| `POLYPHONY_OWNER_TOTP_SECRET` | production's Owner TOTP secret, random, shown once by the bootstrap (D-34, D-170). Backup codes are not a secret here: you make them on Fermata's Grants page (D-355) | `production` |
 | `POLYPHONY_SUBJECT_PEPPER` | the environment's Subject pepper: 32 random bytes made once by the bootstrap and never shown; the deploy checks your Owner SubjectId against it (D-206) | `staging`, `production` |
 
 The repository also needs the variable `POLYPHONY_AGENT_LOGIN` (the agents' GitHub account, D-172) if agents work in it.
@@ -93,8 +93,8 @@ Worker secrets the deploy makes itself and never shows, per Worker, from `develo
 - **The Subject pepper** (D-11, D-206): not made by the deploy. The bootstrap makes it once per environment (`POLYPHONY_SUBJECT_PEPPER`, above), and the deploy puts it into Fermata's Worker secret through the `subject-pepper` kind (comes with FER-0001, FU-367). A manifest row that would make a Subject pepper is refused.
 - **The Owner's email for Fermata** (FER-0004): not made either. The deploy puts `POLYPHONY_OWNER_EMAIL` (above, already checked against the pepper and your SubjectId) into Fermata's `OWNER_EMAIL` through the `owner-email` kind.
 - **Tonic's signing pair** (TON-0007, D-351): an Ed25519 pair per environment, random, made once, the private key as Tonic's `TONIC_SIGNING_KEY` and the public key as its `PUBLISH_VERIFYING_KEYS`. Tonic signs the Profile versions you publish through its Owner Tools with it.
-- **The backup-code pepper** (D-142): a second random pepper for the Owner's backup codes, made by the deploy (comes with FER-0007).
-- **Staging's Owner TOTP secret and backup codes**: derived from staging's state passphrase, never stored (D-170). Production's are the bootstrap's (above).
+- **The backup-code pepper** (D-142, D-353): Fermata's `OWNER_BACKUP_PEPPER`, a second random pepper under which Fermata stores the Owner's backup codes as keyed hashes, made by the deploy (FER-0008).
+- **Staging's Owner TOTP secret**: derived from staging's state passphrase, never stored (D-170). Production's is the bootstrap's (above). In both, backup codes are made on Fermata's Grants page (D-355).
 
 A secret already present is never replaced by a deploy; rotating one is `bootstrap.sh --rotate` or OPS-0007's.
 

@@ -17,7 +17,7 @@ An access or refresh token for one Grant (a Visitor's connection), or one of the
 ## Contain
 
 - Owner: Lockdown, or revoke the one Grant, as above. A revoked Grant fails on its next call (D-09).
-- Owner: if production's Owner TOTP secret may be exposed too, replace it and its backup codes, then re-enrol in the authenticator; the next production deploy puts them.
+- Owner: if production's Owner TOTP secret may be exposed too, replace it and re-enrol in the authenticator; the next production deploy puts it. If backup codes may be exposed, make a new set on the Grants page (`/oauth/grants`, under "Backup codes"): the old set stops working at once.
 
   ```sh
   development/scripts/bootstrap/bootstrap.sh --rotate owner-totp
