@@ -242,8 +242,6 @@ describe("security: making a set", () => {
 });
 
 describe("drawing a set (PR 2 code review note 3: code_hash is the key across sets)", () => {
-  const fixed = (byte: number) => () => new Uint8Array(10).fill(byte);
-
   it("then ten distinct codes in their shown form, each hashing to its stored form", async () => {
     let n = 0;
     const drawn = await drawBackupSet(db, await key(), () => new Uint8Array(10).fill(n++));
@@ -256,16 +254,18 @@ describe("drawing a set (PR 2 code review note 3: code_hash is the key across se
 
   it("when a drawn code is already stored, then the set is drawn again", async () => {
     await liveSet(["A".repeat(16)]);
+    // The first set holds the stored code (all-zero bytes); the second doesn't.
     let calls = 0;
-    const draw = () => new Uint8Array(10).fill(calls++ < 10 ? 0 : calls);
-    const drawn = await drawBackupSet(db, await key(), draw);
+    const drawn = await drawBackupSet(db, await key(), () => new Uint8Array(10).fill(calls++));
+    expect(calls).toBe(20);
     if (!drawn.ok || drawn.value === null) throw new Error("no set drawn");
     expect(drawn.value.shown).not.toContain(["AAAA", "AAAA", "AAAA", "AAAA"].join("-"));
   });
 
   it("when every draw collides, then it gives up and answers null", async () => {
     await liveSet(["A".repeat(16)]);
-    const drawn = await drawBackupSet(db, await key(), fixed(0));
+    let calls = 0;
+    const drawn = await drawBackupSet(db, await key(), () => new Uint8Array(10).fill(calls++ % 10));
     expect(drawn).toEqual({ ok: true, value: null });
   });
 });

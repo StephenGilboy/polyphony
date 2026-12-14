@@ -11,6 +11,11 @@ function insert(db: D1Database, e: AuditEntry): D1PreparedStatement {
     .bind(e.event, e.subjectId, e.grantId, e.client?.id ?? null, e.client?.name ?? null, e.scopes);
 }
 
+/** One entry as a statement, for a caller's batch that must hold together with it (FER-0008: a new backup set). Null when the entry's event isn't one storage writes this way. */
+export function auditStatement(db: D1Database, entry: AuditEntry): D1PreparedStatement | null {
+  return (END_EVENTS as readonly string[]).includes(entry.event) ? null : insert(db, entry);
+}
+
 /** Appends one entry. A second end entry for a Grant is refused by storage and answered "already recorded" (FER-0004, audit_log_one_end_v2). */
 export async function appendAudit(db: D1Database, entry: AuditEntry): Promise<Stored<null>> {
   try {

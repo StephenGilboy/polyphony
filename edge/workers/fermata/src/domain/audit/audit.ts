@@ -7,7 +7,7 @@ import { isSubjectId } from "../subject/subject.ts";
 /**
  * The event names decided so far: D-26's Grant events, D-34's Owner grant
  * events, D-36's backup code, and the Grants page's session start and
- * Owner revoke and code step (D-325, D-326). Later stories add theirs here (FU-453).
+ * Owner revoke and code step (D-325, D-326), and a new backup set (FER-0008). Later stories add theirs here (FU-453).
  */
 export const AUDIT_EVENTS = Object.freeze([
   "granted",
@@ -24,6 +24,7 @@ export const AUDIT_EVENTS = Object.freeze([
   "revoked_by_owner",
   "owner_view_verified",
   "owner_view_denied",
+  "owner_backup_set_made",
 ] as const);
 
 export type AuditEvent = (typeof AUDIT_EVENTS)[number];
@@ -47,6 +48,8 @@ const NEEDS: Readonly<Record<AuditEvent, { readonly grant: boolean; readonly cli
   // The Owner's code step on the Grants page (D-326): its success, and the code that entered the lockout there.
   owner_view_verified: { grant: false, client: false },
   owner_view_denied: { grant: false, client: false },
+  // A new backup set replaced the live one (FER-0008 PR 4, D-36).
+  owner_backup_set_made: { grant: false, client: false },
 });
 
 /** The events that end a Grant: at most one per Grant (D-255, `audit_log_one_end`). */

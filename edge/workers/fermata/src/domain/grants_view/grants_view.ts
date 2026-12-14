@@ -14,6 +14,10 @@ export const GRANTS_SENT_PATH = "/oauth/grants/sent";
 export const GRANTS_REVOKE_PATH = "/oauth/grants/revoke";
 export const GRANTS_SIGN_OUT_PATH = "/oauth/grants/sign-out";
 export const GRANTS_OWNER_PATH = "/oauth/grants/owner";
+/** Where the Owner makes a new backup set (FER-0008 PR 4, D-36). */
+export const GRANTS_BACKUP_PATH = "/oauth/grants/backup-codes";
+/** Below this many unspent codes the page asks for a new set soon. */
+export const BACKUP_NUDGE_BELOW = 3;
 export const GRANTS_COOKIE = "__Host-fermata-grants";
 /** The library's first page of a Subject's Grants; the page says when there are more (FU-632). */
 export const GRANTS_LIST_MAX = 100;

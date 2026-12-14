@@ -22,6 +22,9 @@ The Owner's email inbox receives sign-in links and alerts; his authenticator hol
   development/scripts/bootstrap/bootstrap.sh --rotate owner-totp
   ```
 
+- Owner: make a new set of backup codes on the connections page (`/oauth/grants`, after its code step, under "Backup codes"): the old set stops working at once, and the Owner is emailed that a set was made. Keep the ten new codes offline; the page shows them once.
+- A backup code that was already used, entered again, is refused, counted and emailed at once. Two different backup codes entered within the same second for one Owner sign-in are both spent and release it once: count both as gone.
+
 - Owner: secure the Cloudflare and GitHub accounts too, since the inbox can reset them: revoke sessions, re-enrol their second factors, roll API tokens, and read their audit logs ([a leaked Cloudflare or GitHub token](leaked-cloudflare-or-github-token.md)).
 
 ## Recover

@@ -27,12 +27,13 @@ import {
   revokeFormOf,
 } from "../../domain/grants_view/grants_view.ts";
 import { grantsSessionIsOwner } from "../../domain/owner_grant/code.ts";
-import { type OwnerSection, type OwnerStepError, renderGrants, renderGrantsCheckInbox, renderGrantsSignIn } from "../../domain/pages/grants.ts";
+import { type BackupPanel, type OwnerSection, type OwnerStepError, renderBackupCodes, renderGrants, renderGrantsCheckInbox, renderGrantsSignIn } from "../../domain/pages/grants.ts";
 import { pageHeaders } from "../../domain/pages/headers.ts";
 import { sameOrigin } from "../../domain/sign_in/links.ts";
 import {
   type GrantsSession,
   appendAudit,
+  auditStatement,
   commitOwnerCode,
   deleteGrantsSession,
   grantEnded,
@@ -41,10 +42,12 @@ import {
   lastUsedOf,
   ownerVerifiedSession,
   readGrantsSession,
+  replaceBackupSet,
   subjectsWithEmail,
+  unspentBackupCodes,
 } from "../storage/index.ts";
 import { alertOwner } from "../owner_grant/alert.ts";
-import { ownerBackupKeyFrom } from "../owner_grant/backup.ts";
+import { drawBackupSet, ownerBackupKeyFrom } from "../owner_grant/backup.ts";
 import { checkOwnerCode } from "../owner_grant/check.ts";
 import { ownerTotpKeyFrom } from "../owner_grant/totp.ts";
 import { writeEnd } from "../oauth/ends.ts";
@@ -160,8 +163,8 @@ export function grantsPage(deps: EmailSignInDeps = defaultDeps()) {
       const owner = session.subjectId;
       const outcome = await checkOwnerCode(c.db, { key, backupKey: await ownerBackupKeyFrom(c.env), owner, code: typed, now, guessId });
       if (outcome.kind === "failed") return unavailableNow();
-      const again = (error: OwnerStepError) => list(request, c, p, session, now, { kind: "step", error, typed });
-      const alert = (kind: "denied" | "locked" | "backup_used" | "backup_spent_reuse") => alertOwner({ env: c.env, f: c.fermata, db: c.db, waitUntil: c.waitUntil, request, siteName: p.shell.siteName, kind, owner, now, pending: null });
+      const again = (error: OwnerStepError) => list(request, c, p, session, now, { at: "step", error, typed });
+      const alert = ownerAlert(request, c, p, owner, now);
       // A spent backup code entered again is mailed at once (FER-0008, D-36), beside any lockout entry.
       if ((outcome.kind === "Refuse" || outcome.kind === "Deny") && outcome.spentReuse) alert("backup_spent_reuse");
       if (outcome.kind === "Refuse") return again("refused");
@@ -200,7 +203,87 @@ export function grantsPage(deps: EmailSignInDeps = defaultDeps()) {
       logFermata(c.fermata.log, "grants_owner_verified");
       return seeOther(GRANTS_PATH, grantsSessionCookie(id, linkLifetime));
     },
+
+    /**
+     * A new backup set (FER-0008 PR 4, D-36): same origin, a live session
+     * whose Subject Counterpoint says is the Owner, verified at the step, and
+     * both keys; the set is drawn and its statements built before
+     * checkOwnerCode, so nothing else spends the hourly budget. A release
+     * replaces the live set in the code's own batch and shows the codes once.
+     */
+    async makeBackupSet(request: Request, c: GrantsContext): Promise<Response> {
+      const p = await pagesFor(c.env);
+      if (p === null) return unavailableNow();
+      if (request.method !== "POST") return new Response(null, { status: 405, headers: { allow: "POST", "cache-control": "no-store" } });
+      const url = new URL(request.url);
+      if (!sameOrigin(url.origin, request.headers.get("origin"), request.headers.get("sec-fetch-site"))) {
+        logFermata(c.fermata.log, "grants_cross_site");
+        return refusedCrossSite();
+      }
+      const now = deps.now();
+      const session = await sessionOf(request, p, c.db, now, c.fermata.lifetimes.sign_in_link);
+      if (session === "failed") {
+        logFermata(c.fermata.log, "grants_session_read_failed");
+        return unavailableNow();
+      }
+      const key = await ownerTotpKeyFrom(c.env);
+      if (session === null || !session.ownerVerified || key === null || !grantsSessionIsOwner(session.subjectId, c.fermata.ownerSubjectId)) return seeOther(GRANTS_PATH);
+      const owner = session.subjectId;
+      const backupKey = await ownerBackupKeyFrom(c.env);
+      if (backupKey === null) {
+        logFermata(c.fermata.log, "grants_backup_unavailable");
+        return unavailableNow();
+      }
+      const drawn = await drawBackupSet(c.db, backupKey);
+      const entry = makeAuditEntry({ event: "owner_backup_set_made", subjectId: owner });
+      const made = entry.ok ? auditStatement(c.db, entry.value) : null;
+      const replace = drawn.ok && drawn.value !== null ? replaceBackupSet(c.db, { owner, setId: hex16(), hashes: drawn.value.hashes, now }) : null;
+      if (!drawn.ok || drawn.value === null || replace === null || made === null) {
+        logFermata(c.fermata.log, "grants_backup_failed");
+        return unavailableNow();
+      }
+
+      const typed = ownerStepCodeOf((await formOf(request, OWNER_STEP_FORM_MAX)) ?? "");
+      const guessId = hex16();
+      const outcome = await checkOwnerCode(c.db, { key, backupKey, owner, code: typed, now, guessId });
+      if (outcome.kind === "failed") return unavailableNow();
+      const again = (error: OwnerStepError) => list(request, c, p, session, now, { at: "backup", error, typed });
+      const alert = ownerAlert(request, c, p, owner, now);
+      if ((outcome.kind === "Refuse" || outcome.kind === "Deny") && outcome.spentReuse) alert("backup_spent_reuse");
+      if (outcome.kind === "Refuse") return again("refused");
+      if (outcome.kind === "Locked") {
+        alert("locked");
+        return again("locked");
+      }
+      if (outcome.kind === "Deny") {
+        await audit(c, "owner_view_denied", owner);
+        logFermata(c.fermata.log, "grants_owner_denied");
+        alert("denied");
+        return again("locked");
+      }
+
+      const committed = await commitOwnerCode(c.db, { owner, guessId, spend: outcome.spend }, [...replace, made]);
+      if (!committed.ok || !committed.value) {
+        // A racing code took this step, or D1 refused the batch: nothing changed, the old set still works, and this guess stays counted.
+        if (committed.ok) await audit(c, "owner_totp_failed", owner);
+        logFermata(c.fermata.log, "grants_backup_failed");
+        return unavailableNow();
+      }
+      if ("backup" in outcome.spend) {
+        await audit(c, "owner_backup_code_used", owner);
+        alert("backup_used");
+      }
+      alert("backup_set_made");
+      logFermata(c.fermata.log, "grants_backup_made");
+      return new Response(renderBackupCodes({ ...p.shell, codes: drawn.value.shown }), { status: 200, headers: pageHeaders(p.config.hsts) });
+    },
   });
+}
+
+/** Alerts the Owner about something at the Grants page's Owner code: no Pending owner grant, so no app. */
+function ownerAlert(request: Request, c: GrantsContext, p: Pages, owner: string, now: number) {
+  return (kind: "denied" | "locked" | "backup_used" | "backup_spent_reuse" | "backup_set_made") =>
+    alertOwner({ env: c.env, f: c.fermata, db: c.db, waitUntil: c.waitUntil, request, siteName: p.shell.siteName, kind, owner, now, pending: null });
 }
 
 /** 16 random bytes as 32 lower-case hex characters: a guess's id. */
@@ -329,24 +412,32 @@ async function everyoneElse(c: GrantsContext, owner: string, now: number): Promi
   return { others, more: listed.more };
 }
 
+/** A code's answer on the page: at the Owner step or the backup form, what went wrong and what was typed (D-123). */
+type CodeAnswer = { readonly at: "step" | "backup"; readonly error: OwnerStepError; readonly typed: string };
+
 /**
  * The page with a session: its Subject's own Grants, and for the Owner
  * (Counterpoint decides) either the code step or, once the session is
- * verified, everyone else's. `step` is a code step's answer (D-123: what
- * was typed stays in the field); its status is the error's.
+ * verified, everyone else's and the backup codes (FER-0008 PR 4).
+ * `answer` is a code's answer; its status is the error's.
  */
-async function list(request: Request, c: GrantsContext, p: Pages, session: GrantsSession, now: number, step?: Extract<OwnerSection, { kind: "step" }>): Promise<Response> {
+async function list(request: Request, c: GrantsContext, p: Pages, session: GrantsSession, now: number, answer?: CodeAnswer): Promise<Response> {
   const view = await viewOf(c, session.subjectId, now);
   if (view === null) return unavailableNow();
   let owner: OwnerSection | undefined;
   if (grantsSessionIsOwner(session.subjectId, c.fermata.ownerSubjectId)) {
     if (session.ownerVerified) {
-      const all = await everyoneElse(c, session.subjectId, now);
+      const [all, codes] = await Promise.all([everyoneElse(c, session.subjectId, now), unspentBackupCodes(c.db, session.subjectId)]);
       if (all === null) return unavailableNow();
-      owner = { kind: "all", others: all.others, more: all.more };
-    } else if ((await ownerTotpKeyFrom(c.env)) !== null) owner = step ?? { kind: "step" };
+      if (!codes.ok) {
+        logFermata(c.fermata.log, "grants_read_failed");
+        return unavailableNow();
+      }
+      const backup: BackupPanel = { ...codes.value, ...(answer?.at === "backup" ? { error: answer.error, typed: answer.typed } : {}) };
+      owner = { kind: "all", others: all.others, more: all.more, backup };
+    } else if ((await ownerTotpKeyFrom(c.env)) !== null) owner = answer?.at === "step" ? { kind: "step", error: answer.error, typed: answer.typed } : { kind: "step" };
   }
-  const status = step === undefined ? grantsStatus(new URL(request.url).searchParams, view, owner?.kind === "all" ? owner.others : []) : null;
-  const code = step?.error === "locked" ? 429 : step?.error === "refused" ? 400 : 200;
+  const status = answer === undefined ? grantsStatus(new URL(request.url).searchParams, view, owner?.kind === "all" ? owner.others : []) : null;
+  const code = answer?.error === "locked" ? 429 : answer?.error === "refused" ? 400 : 200;
   return new Response(renderGrants({ ...p.shell, rows: view.rows, status, more: view.more, ...(owner === undefined ? {} : { owner }) }), { status: code, headers: pageHeaders(p.config.hsts) });
 }

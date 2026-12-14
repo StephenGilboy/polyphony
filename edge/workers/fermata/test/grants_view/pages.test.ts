@@ -209,7 +209,7 @@ describe("given the Owner's backup codes (FER-0008 PR 4, D-36)", () => {
     expect(html).toContain("<h1>Your new backup codes</h1>");
     expect(html).toContain('<ol class="backup-codes">\n<li><code>ABCD-EFGH-JKLM-NPQR</code></li>\n<li><code>BCDE-FGHJ-KLMN-PQRS</code></li>\n</ol>');
     expect(html).toContain("Keep these offline. Each works once. The old ones no longer work.");
-    expect(html).toContain('href="/oauth/grants"');
+    expect(html).toContain('<form method="get" action="/oauth/grants" aria-label="Back to your connections">');
   });
 
   it("security: then typed codes and shown codes are escaped text", () => {
