@@ -226,7 +226,7 @@ describe("the backup alert's parts", () => {
   it("keeps codes left in its digest line, and the digest reads both kinds back", () => {
     const used = JSON.parse(digestLine(facts));
     expect(used).toEqual({ kind: "backup_used", at: 1_797_000_000, client: "Laptop", host: "app.example.test", scopes: "fugue:write", left: 4 });
-    const reuse = JSON.parse(digestLine({ ...facts, kind: "backup_spent_reuse", left: undefined }));
+    const reuse = JSON.parse(digestLine({ ...facts, kind: "backup_spent_reuse", left: null }));
     expect(reuse).not.toHaveProperty("left");
     const digest = ownerDigestMail({ to: OWNER_EMAIL, from: TEST_SENDER, siteName: "Example Site", lines: [used, reuse, { ...used, left: -1 }] });
     expect(digest?.text).toContain("A backup code was used (4 left)");
