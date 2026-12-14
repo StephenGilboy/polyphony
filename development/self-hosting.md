@@ -105,7 +105,7 @@ What your site says is yours to write; the repo holds only synthetic samples and
 | What | Sample or template in the repo | Status |
 | --- | --- | --- |
 | Antiphon's vocabulary (the categories and questions visitors are asked) | `development/samples/antiphon-vocabulary.json` | built (ANT-0001); deployed with ANT-0003 |
-| Tonic's Profile document (what agents may say about you) | a synthetic, invented person (TON-0001), which Tonic refuses to store outside local runs | built (TON-0007): with an Owner Grant, write it through Tonic's Owner Tools (`tonic.draft_profile`, read the diff, then `tonic.publish_profile`); nothing to fill in here |
+| Tonic's Profile document (what agents may say about you) | a synthetic, invented person (TON-0001), which Tonic refuses to store outside local runs | built (TON-0007): with an Owner Grant that holds `tonic:write` ([signing in as the Owner](runbooks/owner-sign-in.md)), write it through Tonic's Owner Tools (`tonic.draft_profile`, read the diff, then `tonic.publish_profile`), once per environment; nothing to fill in here |
 | Fugue's posts and notes | `development/templates/posts-content/` | comes with FUG-0004 |
 | Arpeggio's boards | none: you make them through its Owner tools | comes with ARP-0004 |
 | Overture's site config (description, Server Card, `/llms.txt`, the chat prompt's Owner part, robots and AI-training lines) | a neutral sample | comes with OVT-0001, OVT-0002, OVT-0005 (FU-201) |

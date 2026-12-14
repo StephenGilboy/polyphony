@@ -1,0 +1,41 @@
+# Runbook: signing in as the Owner from an MCP client
+
+How you, the Owner, get a Grant that carries your Private scopes (D-34, D-195), for example `tonic:write` to edit the Profile through Tonic's Owner Tools (D-351). The steps are written for Claude Code on staging; production works the same way once Fermata and Cadence are released there (CAD-0005), against production's own server entry.
+
+## Before you start
+
+- **Staging only:** the server entry carries your Access headers (`development/scripts/infra/access-token.sh owner`, see [staging behind Access](staging-access.md)).
+- **Your authenticator** holds the environment's Owner TOTP secret. A Grant with a Private scope is held until you type a code from it (D-34, FER-0007).
+
+## Ask for the Private scopes by name
+
+A client that discovers scopes by itself asks only for the Public scope set: Cadence's metadata (`scopes_supported` at `/.well-known/oauth-protected-resource/mcp`) lists Public scopes only, and Fermata grants a Private scope only when the request names it (D-195). Until your Grant holds a Private scope, Cadence lists none of the Tools that need it, so they don't show at all.
+
+In Claude Code, pin the scopes on the server's entry in `~/.claude.json`: every Public scope the metadata lists, so you keep the Tools you have, plus the Private ones you want. For example, for Tonic's Owner Tools on staging today:
+
+```json
+"oauth": { "scopes": "antiphon:send arpeggio:read echo:read fugue:read fugue:respond tonic:read tonic:write" }
+```
+
+When a new Motif adds a Public scope, add it here too; a pinned list asks for nothing else.
+
+## Sign in once, then start a new session
+
+1. In a terminal, run `claude mcp login polyphony-staging` once. Use the Sign-in link from the email in the same browser that asked for it (D-266), approve, and type the authenticator code. The consent page lists every scope, Private ones included.
+2. Start a new Claude Code session. A session that was already open keeps the tool list it had, so the new Tools appear only in a new one.
+
+Prefer the terminal command to "Re-authenticate" in `/mcp`: on the Owner's first try (2026-12-14), "Re-authenticate" dropped the working sign-in before the new one finished.
+
+## When no Sign-in email arrives
+
+The sign-in page answers the same whether or not a link was sent, so it never says whether an address is known or limited (D-268, D-331). No email arrives when:
+
+- your address has had the configured number of links in the configured window (`per_email` in `POLYPHONY_FERMATA_SIGN_IN_LIMITS`);
+- your network has asked too often within the configured period (`per_network`);
+- this browser already has an unused Sign-in link for the Owner's address that hasn't expired (the `sign_in_link` lifetime in `POLYPHONY_FERMATA_LIFETIMES`). Use that link, or wait for it to expire (D-331).
+
+Asking again resends nothing in any of these cases. Wait, then ask once.
+
+## Each environment keeps its own Profile
+
+Tonic signs and stores the Profile per environment (D-351): what you publish on staging never reaches production. After Tonic is released to production, sign in there the same way, then draft and publish the Profile again with `tonic.draft_profile` and `tonic.publish_profile` (`replaces` is `null` for the first one).
