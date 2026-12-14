@@ -45,7 +45,7 @@ const NEXT_PASSPHRASE = "TF_STATE_PASSPHRASE_NEXT";
  * infra command (rootEnv drops every job secret anyway). The process that
  * needs one reads it itself and passes it on only in a 0600 file.
  */
-export const HELD_BACK = [SUBJECT_PEPPER, "POLYPHONY_OWNER_TOTP_SECRET", "POLYPHONY_OWNER_BACKUP_CODES"];
+export const HELD_BACK = [SUBJECT_PEPPER, "POLYPHONY_OWNER_TOTP_SECRET"];
 
 /** A copy of env without the held-back secrets, for a child process. */
 export function childEnv(env) {
@@ -65,11 +65,11 @@ export const JOBS = {
   staging: { token: "CLOUDFLARE_API_TOKEN", roots: { staging: RW() }, ids: true, extra: [...ACCESS_EMAILS, SUBJECT_PEPPER], vars: [...DEPLOY_CONFIG_VARS], deployConfig: true },
   "staging-live": { token: null, roots: { staging: RO() }, ids: false, extra: [], vars: ["POLYPHONY_STAGING_HOST"] },
   "production-plan": { token: "CLOUDFLARE_API_TOKEN_READONLY_PRODUCTION", roots: { production: RO(), shared: RO("SHARED_") }, ids: true, extra: [...ALERTS], vars: HOSTS },
-  // Production's Owner TOTP secret and backup codes: random, made by the
-  // bootstrap and shown once (D-170), kept here for the deploy to put into
-  // the Worker that signs the Owner in (FU-270). Its Subject pepper, likewise
-  // from the bootstrap (D-206).
-  production: { token: "CLOUDFLARE_API_TOKEN", roots: { production: RW(), shared: RW("SHARED_") }, ids: true, extra: ["POLYPHONY_OWNER_TOTP_SECRET", "POLYPHONY_OWNER_BACKUP_CODES", SUBJECT_PEPPER, ...ALERTS], vars: [...DEPLOY_CONFIG_VARS], deployConfig: true },
+  // Production's Owner TOTP secret: random, made by the bootstrap and shown
+  // once (D-170), kept here for the deploy to put into Fermata (FU-270,
+  // D-330). Backup codes are Fermata's alone (D-355). Its Subject pepper,
+  // likewise from the bootstrap (D-206).
+  production: { token: "CLOUDFLARE_API_TOKEN", roots: { production: RW(), shared: RW("SHARED_") }, ids: true, extra: ["POLYPHONY_OWNER_TOTP_SECRET", SUBJECT_PEPPER, ...ALERTS], vars: [...DEPLOY_CONFIG_VARS], deployConfig: true },
   // Staging's state rotation (OPS-0009, D-317): staging's own credentials
   // plus the next passphrase, masked first and never in a root's
   // environment; state-rotate.mjs hands it to tofu alone. The mode

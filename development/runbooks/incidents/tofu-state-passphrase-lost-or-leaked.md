@@ -1,6 +1,6 @@
 # Runbook: an OpenTofu state passphrase lost or leaked
 
-Each OpenTofu root (staging, production, shared) keeps its state in R2, encrypted with its own passphrase (INFRA-0002). Staging's passphrase also derives staging's TOTP secret and backup codes (D-170).
+Each OpenTofu root (staging, production, shared) keeps its state in R2, encrypted with its own passphrase (INFRA-0002). Staging's passphrase also derives staging's Owner TOTP secret (D-170).
 
 ## How you notice
 
@@ -16,7 +16,7 @@ Each OpenTofu root (staging, production, shared) keeps its state in R2, encrypte
 ## Contain
 
 - Owner: if the R2 credential leaked too, replace it first, so the state can't be read with the old passphrase.
-- Owner: rotate the passphrase: every state file is re-encrypted with the new one, and for staging the derived TOTP secret and backup codes are replaced too. For staging, `development/scripts/bootstrap/bootstrap.sh --rotate staging-state` does both, with the read-only state credential, and the steps are in `development/runbooks/secret-rotation.md`. Production's and the shared root's can't be rotated yet (FU-272).
+- Owner: rotate the passphrase: every state file is re-encrypted with the new one, and for staging the derived TOTP secret is replaced too. For staging, `development/scripts/bootstrap/bootstrap.sh --rotate staging-state` does both, with the read-only state credential, and the steps are in `development/runbooks/secret-rotation.md`. Production's and the shared root's can't be rotated yet (FU-272).
 
 ## Recover
 

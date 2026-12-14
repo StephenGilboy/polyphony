@@ -16,7 +16,7 @@ The Owner's email inbox receives sign-in links and alerts; his authenticator hol
 
 ## Contain
 
-- Owner: replace production's TOTP secret and backup codes, then enrol the new secret in the authenticator and keep the codes offline. The next production deploy puts them.
+- Owner: replace production's TOTP secret, then enrol the new secret in the authenticator. The next production deploy puts it.
 
   ```sh
   development/scripts/bootstrap/bootstrap.sh --rotate owner-totp

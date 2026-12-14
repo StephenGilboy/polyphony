@@ -88,7 +88,7 @@ Which processes in those two deploy steps see the pepper:
 | `node -p` reading `workers.json` in `staging.sh` (Node's own one-line evaluation; loads no module) | yes |
 | checkout, setup-node and `setup.sh`, the job's other steps | no: the secret is set only on the deploy step |
 
-Production's Owner TOTP secret and backup codes are held back from the same children.
+Production's Owner TOTP secret is held back from the same children. Backup codes never pass through the deploy: Fermata makes them (D-355).
 
 ## Building the Workers' WASM
 

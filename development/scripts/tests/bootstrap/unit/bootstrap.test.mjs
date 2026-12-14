@@ -231,7 +231,7 @@ const NORMALISED = { staging: "owner+staging@example.test", production: "owner@e
 const ownerSecrets = () => ({ staging: { POLYPHONY_OWNER_EMAIL: TYPED_EMAIL.staging }, production: { POLYPHONY_OWNER_EMAIL: TYPED_EMAIL.production } });
 const inputs = { accountId: "acct", zoneId: "zone", endpoint: "https://r2.example.test", owner: "owner-login", agent: "agent-login", config: { variables: {}, secrets: ownerSecrets() } };
 
-test("given a first run, every environment's secrets are written, and production's TOTP and backup codes are shown once", async () => {
+test("given a first run, every environment's secrets are written, and production's TOTP secret is shown once", async () => {
   const w = world();
   await runBootstrap({ ...w, inputs, rotate: [] });
   for (const env of ["staging", "staging-live", "production-plan", "production", "drift"]) assert.ok(Object.keys(w.secrets[env] ?? {}).length > 0, env);
@@ -240,6 +240,7 @@ test("given a first run, every environment's secrets are written, and production
   assert.equal(w.secrets.production.SHARED_TF_STATE_PASSPHRASE, "shared-pass");
   assert.match(w.shown.join("\n"), /production TOTP secret/);
   assert.ok(w.calls.some((c) => c[0] === "applySettings" && c[1] === true), "prevent self-review on once the agent checks pass");
+  assert.ok(!Object.keys(w.secrets.production).some((n) => /BACKUP/.test(n)), "no backup codes (D-355)");
 });
 
 test("given --rotate owner-totp, a new secret is shown once and the output says Fermata keeps the old one until the next production deploy (FU-703)", async () => {
@@ -1153,4 +1154,52 @@ test("given content_source still in the config, the bootstrap says to remove it 
   await runBootstrap({ ...w, log: (l) => lines.push(l), inputs: withConfig({ content_source: "someone/profile-content" }), rotate: [] });
   assert.ok(lines.some((l) => /content_source in the config is ignored/.test(l)));
   assert.ok(!lines.some((l) => l.includes("someone/profile-content")), "the config's value is never echoed");
+});
+
+// ------------------------------------------ FER-0008 PR 5 (D-355): Fermata makes every backup set
+
+const RETIRED_CODES = ["POLYPHONY", "OWNER", "BACKUP", "CODES"].join("_");
+
+test("given a first run or --rotate owner-totp, only the TOTP secret is made and shown, and the output says to make backup codes on the Grants page", async () => {
+  const w = world();
+  await runBootstrap({ ...w, log: () => {}, inputs, rotate: [] });
+  await runBootstrap({ ...w, log: () => {}, inputs, rotate: ["owner-totp"] });
+  assert.equal(w.shown.filter((t) => /production TOTP secret/.test(t)).length, 2);
+  for (const t of w.shown.filter((x) => /production TOTP secret/.test(x))) {
+    assert.match(t, /backup codes: make a set on Fermata's Grants page/);
+    assert.doesNotMatch(t, /keep them offline; each works once/, "no codes are shown");
+  }
+  assert.deepEqual(w.calls.filter((c) => c[0] === "setSecret" && /BACKUP/i.test(c[2])), [], "no backup codes written");
+});
+
+test("given production still holding the retired backup codes, the bootstrap deletes them once, says so without the value, and a re-run removes nothing", async () => {
+  const w = world();
+  await runBootstrap({ ...w, log: () => {}, inputs, rotate: [] });
+  w.secrets.production[RETIRED_CODES] = '["aaaaa-bbbbb"]';
+  const lines = [];
+  const before = w.calls.length;
+  await runBootstrap({ ...w, show: () => {}, log: (l) => lines.push(l), inputs, rotate: [] });
+  assert.deepEqual(w.calls.slice(before).filter((c) => c[0] === "deleteSecret"), [["deleteSecret", "production", RETIRED_CODES]]);
+  assert.ok(!(RETIRED_CODES in w.secrets.production));
+  assert.match(lines.join("\n"), new RegExp(`production: removed the retired secret ${RETIRED_CODES}; Fermata makes backup codes`));
+  assert.ok(!lines.join("\n").includes("aaaaa"), "no value logged");
+  const again = w.calls.length;
+  await runBootstrap({ ...w, show: () => {}, log: () => {}, inputs, rotate: [] });
+  assert.deepEqual(w.calls.slice(again).filter((c) => c[0] === "deleteSecret"), []);
+});
+
+test("given the retired codes as GitHub keeps them, in capitals, they are still found and deleted", async () => {
+  const w = world({ githubCase: true });
+  await runBootstrap({ ...w, log: () => {}, inputs, rotate: [] });
+  w.secrets.production[RETIRED_CODES] = "x";
+  await runBootstrap({ ...w, show: () => {}, log: () => {}, inputs, rotate: [] });
+  assert.ok(!Object.keys(w.secrets.production).some((n) => n.toUpperCase() === RETIRED_CODES));
+});
+
+test("security: given --rotate of the retired backup codes, the bootstrap refuses before anything changes", async () => {
+  for (const name of [RETIRED_CODES, RETIRED_CODES.toLowerCase()]) {
+    const w = world();
+    await assert.rejects(runBootstrap({ ...w, log: () => {}, inputs, rotate: [name] }), new RegExp(`--rotate ${name} is refused: backup codes are made only by Fermata`), name);
+    assert.deepEqual(writes(w), [], `${name}: nothing written`);
+  }
 });
