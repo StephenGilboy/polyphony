@@ -229,8 +229,8 @@ export function tokenAnswer(validated: Validated | null, named: Named | null, en
 }
 
 /** What the request in hand proved about a Grant's end (drift 8). Absence of a record proves nothing. */
-/** What the request in hand proves. `subject_revoked` and `owner_revoked` are the Grants page's revokes (D-325, D-326). */
-export type Proof = "second_redemption" | "code_replayed" | "client_mismatch" | "refresh_revoked" | "expired" | "subject_revoked" | "owner_revoked";
+/** What the request in hand proves. `refresh_reused`: a refresh token retired by a rotation came back (FU-725, D-357). `subject_revoked` and `owner_revoked` are the Grants page's revokes (D-325, D-326). */
+export type Proof = "second_redemption" | "code_replayed" | "client_mismatch" | "refresh_revoked" | "refresh_reused" | "expired" | "subject_revoked" | "owner_revoked";
 
 /** The end entry a proof allows: only for a Grant with a `granted` entry and no end entry yet. */
 export function endEntry(proof: Proof | null, state: { readonly granted: boolean; readonly ended: boolean }): EndEvent | null {
@@ -248,4 +248,20 @@ export function clientLabel(name: unknown): Made<string> {
 /** Whether the Audit log can hold this client id (drift 7). */
 export function clientIdFits(id: unknown): boolean {
   return typeof id === "string" && id.length > 0 && id.length <= MAX_CHARS.client_id;
+}
+
+/** A Grant's refresh token ids as the library holds them (SHA-256 hex), before a refresh. */
+export type RefreshIds = { readonly current: string | null; readonly previous: string | null };
+
+/**
+ * After a refresh the library answered with new tokens (FU-725, D-357): the id
+ * that left both the current and previous slots for good. Presenting the
+ * current token retires the previous one; presenting the previous one (the
+ * library's grace for a lost response) retires the current one, which its
+ * holder then can't use.
+ */
+export function retiredByRefresh(before: RefreshIds, presented: string): string | null {
+  if (before.current !== null && presented === before.current) return before.previous !== presented ? before.previous : null;
+  if (before.previous !== null && presented === before.previous) return before.current !== presented ? before.current : null;
+  return null;
 }
