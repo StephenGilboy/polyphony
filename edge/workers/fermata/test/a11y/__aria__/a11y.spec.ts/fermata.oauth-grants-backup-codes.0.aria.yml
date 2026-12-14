@@ -1,0 +1,23 @@
+- link "Skip to content":
+  - /url: "#main"
+- banner:
+  - paragraph: Example Site
+- main:
+  - heading "Your connections" [level=1]
+  - paragraph: Each app you connected, what it can use, and when it was last used. Revoking one stops it on its next call.
+  - region "Backup codes":
+    - heading "Backup codes" [level=2]
+    - paragraph: "You have no backup codes yet. Make a set and keep it offline: it lets you in if you lose your authenticator app."
+    - form "Make new backup codes":
+      - text: Code from your authenticator app or a backup code
+      - paragraph: A new set of ten replaces the old one. The codes are shown once.
+      - textbox "Code from your authenticator app or a backup code"
+      - button "Make new backup codes"
+  - paragraph: You have no connections.
+  - region "Everyone else's connections":
+    - heading "Everyone else's connections" [level=2]
+    - paragraph: Nobody else has connections.
+  - form "Sign out":
+    - button "Sign out"
+- contentinfo:
+  - paragraph: Signing in with your email only proves you can read it. You see and revoke only your own connections.

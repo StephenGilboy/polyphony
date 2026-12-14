@@ -57,6 +57,11 @@ function respondOwnerStep(_path: string, body: URLSearchParams): string {
   return renderGrants({ ...shell, rows: [], status: null, more: false, owner: { kind: "step", error: "refused", typed: body.get("code") ?? "" } });
 }
 
+/** The backup form on the Owner's verified Grants page (FER-0008 PR 4): a wrong code shows the error summary. */
+function respondBackup(_path: string, body: URLSearchParams): string {
+  return renderGrants({ ...shell, rows: [], status: null, more: false, owner: { kind: "all", others: [], more: false, backup: { live: true, unspent: 2, error: "refused", typed: body.get("code") ?? "" } } });
+}
+
 const T = 1_800_000_000;
 const rows: readonly GrantRow[] = [
   { grantId: "g1", client: "Fixture Client", scopes: ["echo:read"], grantedAt: T - 86_400, expiresAt: T + 86_400, lastUsedAt: T - 60, state: "active", endedAt: null },
@@ -86,9 +91,27 @@ export const fermataSite = {
       { ...shell, rows, status: null, more: false },
       { ...longShell, rows: [], status: null, more: true },
     ],
-    "/oauth/grants/owner": [
-      { ...shell, rows: [], status: null, more: false, owner: { kind: "step" as const } },
-      { ...longShell, rows, status: null, more: false, owner: { kind: "all" as const, others: [{ email: "someone@example.test", rows, more: false }, { email: "a-rather-long-address-for-wrapping@a-long-subdomain.example.test", rows: [], more: true }], more: true } },
+    "/oauth/grants/owner": [{ ...shell, rows: [], status: null, more: false, owner: { kind: "step" as const } }],
+    "/oauth/grants/backup-codes": [
+      { ...shell, rows: [], status: null, more: false, owner: { kind: "all" as const, others: [], more: false, backup: { live: false, unspent: 0 } } },
+      // The verified view always carries the backup section, so the all-Grants sample lives here.
+      {
+        ...longShell,
+        rows,
+        status: null,
+        more: false,
+        owner: {
+          kind: "all" as const,
+          others: [{ email: "someone@example.test", rows, more: false }, { email: "a-rather-long-address-for-wrapping@a-long-subdomain.example.test", rows: [], more: true }],
+          more: true,
+          backup: { live: true, unspent: 2 },
+        },
+      },
+    ],
+    // Synthetic codes in the backup alphabet, for the a11y run only.
+    "/oauth/grants/backup-codes/shown": [
+      { ...shell, codes: Array.from({ length: 10 }, (_, i) => ["ABCD", "EFGH", "JKLM", `NPQ${"ABCDEFGHJK"[i] ?? "A"}`].join("-")) },
+      { ...longShell, codes: Array.from({ length: 10 }, (_, i) => ["WXYZ", "2345", "67AB", `CDE${"ABCDEFGHJK"[i] ?? "A"}`].join("-")) },
     ],
     "/oauth/link/open-grants": [{ ...shell, action: "/oauth/link/sample" }],
     "/oauth/owner-grant": [ownerCode, { ...longShell, clientLabel: "A Fixture Client With A Long Descriptive Name", redirectHost: "a-rather-long-subdomain.client-example-host.example.test", scopes: ["fugue:write", "tonic:write"], lifetime: 600 }],
@@ -106,6 +129,7 @@ export const fermataSite = {
     { path: "/oauth/grants", form: "form", invalid: { email: "not-an-address" }, respond: respondGrants },
     { path: "/oauth/owner-grant", form: "form", invalid: { code: "12" }, respond: respondOwnerCode },
     { path: "/oauth/grants/owner", form: "form", invalid: { code: "12" }, respond: respondOwnerStep },
+    { path: "/oauth/grants/backup-codes", form: 'form[aria-label="Make new backup codes"]', invalid: { code: "12" }, respond: respondBackup },
   ],
   chats: [],
 };

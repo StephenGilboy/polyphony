@@ -5,6 +5,14 @@
 - main:
   - heading "Your connections" [level=1]
   - paragraph: Each app you connected, what it can use, and when it was last used. Revoking one stops it on its next call.
+  - region "Backup codes":
+    - heading "Backup codes" [level=2]
+    - paragraph: 2 backup codes left. Make a new set soon, before they run out.
+    - form "Make new backup codes":
+      - text: Code from your authenticator app or a backup code
+      - paragraph: A new set of ten replaces the old one. The codes are shown once.
+      - textbox "Code from your authenticator app or a backup code"
+      - button "Make new backup codes"
   - article "Fixture Client":
     - heading "Fixture Client" [level=2]
     - term: Status

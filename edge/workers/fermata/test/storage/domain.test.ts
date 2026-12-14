@@ -44,7 +44,7 @@ describe("given a Subject", () => {
 });
 
 describe("given the Audit log's event names", () => {
-  it("the closed list is D-26's Grant events, D-34's Owner grant events, D-36's backup code event and D-325/D-326's Grants page events", () => {
+  it("the closed list is D-26's Grant events, D-34's Owner grant events, D-36's backup code events and D-325/D-326's Grants page events", () => {
     expect([...AUDIT_EVENTS].sort()).toEqual(
       [
         "granted",
@@ -61,6 +61,7 @@ describe("given the Audit log's event names", () => {
         "revoked_by_owner",
         "owner_view_verified",
         "owner_view_denied",
+        "owner_backup_set_made",
       ].sort(),
     );
   });
@@ -94,7 +95,7 @@ describe("given the Audit log's event names", () => {
   });
 
   it("given a failed code, a used backup code or the Owner's Grants-page step, when made, then only the SubjectId is needed", () => {
-    for (const event of ["owner_totp_failed", "owner_backup_code_used", "owner_view_verified", "owner_view_denied"]) {
+    for (const event of ["owner_totp_failed", "owner_backup_code_used", "owner_view_verified", "owner_view_denied", "owner_backup_set_made"]) {
       expect(made({ event, subjectId: VISITOR })).toEqual({ event, subjectId: VISITOR, grantId: null, client: null, scopes: null });
     }
   });

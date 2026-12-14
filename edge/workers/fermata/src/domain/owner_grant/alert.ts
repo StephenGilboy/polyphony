@@ -9,12 +9,13 @@ import { type SignInMail, address, hasControl } from "../sign_in/mail.ts";
 /**
  * held: a Pending owner grant waits; denied: the code that entered the
  * lockout; locked: a code during it; backup_used: a backup code released
- * (FER-0008, D-36); backup_spent_reuse: a spent backup code entered again.
+ * (FER-0008, D-36); backup_spent_reuse: a spent backup code entered again;
+ * backup_set_made: a new backup set replaced the live one.
  */
-export type AlertKind = "held" | "denied" | "locked" | "backup_used" | "backup_spent_reuse";
+export type AlertKind = "held" | "denied" | "locked" | "backup_used" | "backup_spent_reuse" | "backup_set_made";
 
 /** The kinds that are always mailed at once, even inside an open window (D-36). */
-export const BACKUP_KINDS: readonly AlertKind[] = Object.freeze(["backup_used", "backup_spent_reuse"]);
+export const BACKUP_KINDS: readonly AlertKind[] = Object.freeze(["backup_used", "backup_spent_reuse", "backup_set_made"]);
 
 export interface AlertFacts {
   readonly kind: AlertKind;
@@ -100,6 +101,7 @@ export function ownerAlertMail(m: { readonly to: string; readonly from: string; 
   if (kind === "locked") return null;
   if (!address(m.to) || !address(m.from) || [m.siteName, m.facts.client, m.facts.host, m.facts.scopes, m.facts.browser].some(hasControl)) return null;
   if (kind === "backup_used" || kind === "backup_spent_reuse") return backupMail(m.to, m.from, m.siteName, m.facts, kind);
+  if (kind === "backup_set_made") return setMadeMail(m.to, m.from, m.siteName, m.facts);
   if (m.facts.place === "grants") {
     // Only a lockout entry comes from the Grants page: it holds nothing for an app.
     if (kind !== "denied") return null;
@@ -164,6 +166,20 @@ function backupMail(to: string, from: string, siteName: string, f: AlertFacts, k
   return Object.freeze({ to, from, subject, text });
 }
 
+/** A new backup set was made (FER-0008 PR 4): always mailed at once, with no code. */
+function setMadeMail(to: string, from: string, siteName: string, f: AlertFacts): SignInMail {
+  const text = [
+    `A new set of backup codes was just made on your connections page on ${siteName}. The old ones no longer work.`,
+    "",
+    `When: ${isoUtc(f.at)}`,
+    `From: ${f.browser}, country ${f.country ?? "unknown"}`,
+    "",
+    "If this was you, keep the new codes offline. If it wasn't, someone can read your email and had one of your codes: make a new set yourself at once, which stops theirs working.",
+    "",
+  ].join("\n");
+  return Object.freeze({ to, from, subject: `New backup codes were made on ${siteName}`, text });
+}
+
 const GRANTS_CLOSING = "If this wasn't you, someone can read your email and is guessing codes. Nothing was shown and existing connections are unchanged. Another lockout within the hour goes in the digest, not a new email.";
 
 const GRANTS_KINDS: Record<AlertKind, string> = {
@@ -172,6 +188,7 @@ const GRANTS_KINDS: Record<AlertKind, string> = {
   locked: "A code was posted on your connections page during the lockout",
   backup_used: "A backup code was used on your connections page",
   backup_spent_reuse: "A used backup code was entered again on your connections page",
+  backup_set_made: "New backup codes were made on your connections page",
 };
 
 const KINDS: Record<AlertKind, string> = {
@@ -180,6 +197,7 @@ const KINDS: Record<AlertKind, string> = {
   locked: "A code was posted during the lockout",
   backup_used: "A backup code was used",
   backup_spent_reuse: "A used backup code was entered again",
+  backup_set_made: "New backup codes were made",
 };
 
 /** A digest entry's first line: what happened and when, with codes left for a backup use. */

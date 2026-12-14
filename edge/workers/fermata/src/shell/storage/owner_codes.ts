@@ -64,8 +64,10 @@ const HASH = /^[0-9a-f]{64}$/;
 
 /**
  * Uses up what the code released with and drops the guess's reservation in
- * one batch, after also (a caller's statements that must hold together
- * with it, such as replacing a Grants session). A step must move forward
+ * one batch with also (a caller's statements that must hold together with
+ * it, such as replacing a Grants session or the backup set). The spend
+ * comes first, so a backup code is spent while its set is still live even
+ * when also replaces that set. A step must move forward
  * and a backup code must be unspent in a live set: migrations 0006 to 0008
  * abort the whole batch otherwise, so a racing request that lost leaves
  * nothing done. The backup code's UPDATE names only the hash on purpose: a
@@ -78,7 +80,7 @@ export function commitOwnerCode(db: D1Database, c: Commit, also: readonly D1Prep
   if (!SUBJECT.test(c.owner) || !GUESS.test(c.guessId) || !spendOk) return Promise.resolve(failed("invalid"));
   return once(async () => {
     try {
-      await db.batch([...also, spendStatement(db, c.owner, c.guessId, c.spend), db.prepare("DELETE FROM owner_code_failures WHERE guess_id = ?1 AND owner_subject = ?2").bind(c.guessId, c.owner)]);
+      await db.batch([spendStatement(db, c.owner, c.guessId, c.spend), ...also, db.prepare("DELETE FROM owner_code_failures WHERE guess_id = ?1 AND owner_subject = ?2").bind(c.guessId, c.owner)]);
     } catch {
       return stored(false);
     }
