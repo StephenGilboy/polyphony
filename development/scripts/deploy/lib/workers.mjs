@@ -195,11 +195,14 @@ function call(guard, component, args, what) {
  * stagingOnly and held: the Workers componentsFor left out, named in the
  * lines (held first); prepare: held Workers whose storage this run prepares
  * (FER-0004), with configs (each Worker's parsed wrangler.jsonc, for the
- * migrations) and checkStorage(component) -> problems. Returns
+ * migrations) and checkStorage(component, "full" | "schema") -> problems;
+ * storageChecked: the Workers that have a storage check, run for each one
+ * deployed with migrations too (D-356: full on staging, schema on
+ * production). Returns
  * { deployed, skipped, lines }; throws on any failure or problem, before
  * any deploy when it's a migration or a storage check.
  */
-export async function deployWorkers({ components, env, sha, guard, api, manifest, passphrase, subjectPepper, ownerEmail, ownerTotpSecret, checkNames, stagingOnly = [], held = [], prepare = [], configs = {}, checkStorage, mask = () => {} }) {
+export async function deployWorkers({ components, env, sha, guard, api, manifest, passphrase, subjectPepper, ownerEmail, ownerTotpSecret, checkNames, stagingOnly = [], held = [], prepare = [], configs = {}, checkStorage, storageChecked = [], mask = () => {} }) {
   const lines = [
     ...held.map((c) => (prepare.includes(c) ? `${c}: held; storage prepared (migrations applied, storage check passed); not deployed to ${env}` : `${c}: held (FU-360); not deployed to ${env}`)),
     ...stagingOnly.map((c) => `${c}: staging-only (FU-330); not deployed to ${env}`),
@@ -224,8 +227,16 @@ export async function deployWorkers({ components, env, sha, guard, api, manifest
   }
   for (const c of prepare) {
     if (!checkStorage) throw new Error(`storage check (FU-440): ${c}: no storage check is wired`);
-    const problems = await checkStorage(c);
+    const problems = await checkStorage(c, "full");
     if (problems.length) throw new Error(`storage check (FU-440): ${c}: ${problems.join("; ")}`);
+  }
+  // D-356 (FU-498): a deployed Worker that has a storage check runs it after its migrations and before any
+  // Worker deploys, so a migration that drops or weakens a trigger stops the run. In full on staging; schema
+  // only on production, which never gets the synthetic rows.
+  for (const c of targets.filter((t) => !prepare.includes(t) && storageChecked.includes(t))) {
+    if (!checkStorage) throw new Error(`storage check (D-356): ${c}: no storage check is wired`);
+    const problems = await checkStorage(c, env === "production" ? "schema" : "full");
+    if (problems.length) throw new Error(`storage check (D-356): ${c}: ${problems.join("; ")}`);
   }
   if (components.length === 0) {
     lines.push(stagingOnly.length || held.length ? `no other Workers: nothing to deploy to ${env}` : "no Workers under edge/workers/: nothing to deploy");

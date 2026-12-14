@@ -3,7 +3,8 @@
 // deploy; held Workers whose storage is prepared on staging only; a bound
 // id that names another component refused; Fermata's secrets generated;
 // POLYPHONY_FERMATA_LIFETIMES required exactly when a Worker in the run
-// uses it; and FU-440's real-D1 check, run here against SQLite.
+// uses it; and FU-440's real-D1 check, run here against SQLite, now for a
+// deployed Fermata too: in full on staging, schema only on production (D-356).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
@@ -85,6 +86,50 @@ test("security: given a failed migration or a failed storage check, the job stop
   const g = fakes();
   await assert.rejects(deployWorkers({ components: ["cadence"], prepare: ["fermata"], configs, env: "staging", sha: SHA, ...g, manifest: empty, checkStorage: async () => ["a trigger is missing"] }), /storage check.*a trigger is missing/);
   assert.ok(!g.calls.some((c) => c.startsWith("cadence deploy")));
+});
+
+// D-356 (FU-498): a deployed Worker with a storage check runs it after its
+// migrations and before any deploy: in full on staging, schema only on production.
+test("given Fermata deployed to staging, its storage check runs in full after its migrations and before any Worker deploys (D-356)", async () => {
+  const f = fakes();
+  const checked = [];
+  const configs = { cadence: plainConfig("staging"), fermata: d1Config("fermata", "staging") };
+  const checkStorage = async (c, mode) => (checked.push([c, mode, f.calls.length]), []);
+  const r = await deployWorkers({ components: ["fermata", "cadence"], configs, env: "staging", sha: SHA, ...f, manifest: empty, checkStorage, storageChecked: ["fermata"] });
+  assert.deepEqual(checked.map(([c, m]) => [c, m]), [["fermata", "full"]]);
+  const migrate = f.calls.findIndex((c) => c.startsWith("fermata d1 migrations apply DB --remote --env staging"));
+  const firstDeploy = f.calls.findIndex((c) => / deploy /.test(` ${c} `) && !c.includes("migrations"));
+  assert.ok(migrate >= 0 && migrate < checked[0][2], f.calls.join("\n"));
+  assert.ok(firstDeploy >= checked[0][2], f.calls.join("\n"));
+  assert.deepEqual(r.deployed.sort(), ["cadence", "fermata"]);
+});
+
+test("given Fermata deployed to production, its storage check runs schema only (D-356): production never gets the synthetic rows", async () => {
+  const f = fakes();
+  const checked = [];
+  const configs = { cadence: plainConfig("production"), fermata: d1Config("fermata", "production") };
+  await deployWorkers({ components: ["fermata", "cadence"], configs, env: "production", sha: SHA, ...f, manifest: empty, checkStorage: async (c, mode) => (checked.push([c, mode]), []), storageChecked: ["fermata"] });
+  assert.deepEqual(checked, [["fermata", "schema"]]);
+});
+
+test("security (D-356): given a deployed Fermata whose storage check fails, or no check wired, the job stops before any deploy", async () => {
+  for (const env of ["staging", "production"]) {
+    const configs = { cadence: plainConfig(env), fermata: d1Config("fermata", env) };
+    const f = fakes();
+    await assert.rejects(deployWorkers({ components: ["fermata", "cadence"], configs, env, sha: SHA, ...f, manifest: empty, checkStorage: async () => ["trigger audit_log_no_update is missing"], storageChecked: ["fermata"] }), /storage check \(D-356\): fermata: trigger audit_log_no_update is missing/);
+    assert.ok(!f.calls.some((c) => / deploy /.test(` ${c} `) && !c.includes("migrations")), f.calls.join("\n"));
+    const g = fakes();
+    await assert.rejects(deployWorkers({ components: ["fermata", "cadence"], configs, env, sha: SHA, ...g, manifest: empty, storageChecked: ["fermata"] }), /storage check \(D-356\).*no storage check is wired/);
+    assert.ok(!g.calls.some((c) => / deploy /.test(` ${c} `) && !c.includes("migrations")), g.calls.join("\n"));
+  }
+});
+
+test("given a deployed Worker with migrations but no storage check, none runs for it (D-356 covers the Workers that have one)", async () => {
+  const f = fakes();
+  const checked = [];
+  const configs = { cadence: plainConfig("staging"), "motif-fugue": d1Config("motif-fugue", "staging") };
+  await deployWorkers({ components: ["motif-fugue", "cadence"], configs, env: "staging", sha: SHA, ...f, manifest: empty, checkStorage: async (c) => (checked.push(c), []), storageChecked: ["fermata"] });
+  assert.deepEqual(checked, []);
 });
 
 test("security (FU-450): given a migration target or a prepared Worker whose bound id is wrongly named, the run stops before any d1 migrations apply", async () => {
@@ -207,6 +252,18 @@ test("security: given a dropped trigger or index, FU-440's storage check fails n
     assert.ok(problems.length > 0, drop);
     assert.match(problems.join("\n"), new RegExp(drop.split(" ").pop()));
   }
+});
+
+test("given schemaOnly (production, D-356), the storage check reads the schema in one SELECT, writes nothing, and still names a dropped trigger", async () => {
+  const { db, exec } = sqliteExec();
+  const seen = [];
+  const spy = async (statements) => (seen.push(...statements), exec(statements));
+  assert.deepEqual(await runFermataD1Check(spy, { schemaOnly: true }), []);
+  assert.equal(seen.length, 1, seen.join("\n"));
+  assert.match(seen[0], /^SELECT /);
+  for (const t of ["audit_log", "sign_in_links", "last_used"]) assert.equal(db.prepare(`SELECT count(*) AS n FROM ${t}`).get().n, 0, t);
+  db.exec("DROP TRIGGER audit_log_no_update");
+  assert.match((await runFermataD1Check(exec, { schemaOnly: true })).join("\n"), /audit_log_no_update is missing/);
 });
 
 test("security: given D1 refusing PRAGMA recursive_triggers, FU-440's storage check fails naming the PRAGMA (a refused PRAGMA never passes for a trigger refusal)", async () => {

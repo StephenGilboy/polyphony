@@ -1,6 +1,8 @@
-// FU-440's real-D1 check (FER-0004, D-245, D-255, D-256): run by the staging
-// deploy against polyphony-fermata-staging, after its migrations, while
-// Fermata is held (held.json's prepare_storage). It proves on real D1 what
+// FU-440's real-D1 check (FER-0004, D-245, D-255, D-256, D-356): run by every
+// deploy against Fermata's D1, after its migrations and before any Worker is
+// deployed (FU-498): in full on staging, whether Fermata is deployed or held
+// (held.json's prepare_storage), and schema only on production, which never
+// gets the synthetic rows. In full it proves on real D1 what
 // FER-0002 and FER-0004 proved locally: the twenty-eight triggers and five
 // indexes exist (FER-0003 PR 2 added three, FER-0005 six and the second
 // one-end index, FER-0007 five and the one-live index, FER-0008 six and two); an Audit entry can't be updated, replaced by id (recursive
@@ -81,8 +83,11 @@ export const FERMATA_D1_CHECK = Object.freeze({
 const q = (s) => `'${s}'`;
 const CONSUME = `UPDATE sign_in_links SET used_at = unixepoch() WHERE token_hash = ${q(LINK)} AND used_at IS NULL RETURNING email, created_at`;
 
-/** Runs the check; answers its problems (empty when everything holds). `now` picks the half-year's synthetic Grant. */
-export async function runFermataD1Check(exec, { now = new Date() } = {}) {
+/**
+ * Runs the check; answers its problems (empty when everything holds). `now` picks the half-year's synthetic Grant.
+ * `schemaOnly` (production, D-356) reads the schema and writes nothing: every trigger and index must exist.
+ */
+export async function runFermataD1Check(exec, { now = new Date(), schemaOnly = false } = {}) {
   const GRANT = syntheticGrantId(now);
   const ENTRY = `SELECT id, at, event, subject_id, grant_id, client_id, client_name, scopes FROM audit_log WHERE grant_id = ${q(GRANT)} AND event = 'granted' ORDER BY id LIMIT 1`;
   const problems = [];
@@ -101,6 +106,7 @@ export async function runFermataD1Check(exec, { now = new Date() } = {}) {
   const names = new Set((schema.rows ?? []).map((r) => r.name));
   for (const t of FERMATA_D1_CHECK.triggers) if (!names.has(t)) problems.push(`trigger ${t} is missing`);
   for (const i of FERMATA_D1_CHECK.indexes) if (!names.has(i)) problems.push(`index ${i} is missing`);
+  if (schemaOnly) return problems;
 
   // 2. The Audit log: one synthetic entry, made once.
   await must("seeding the synthetic Audit entry", [
