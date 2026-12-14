@@ -1,0 +1,13 @@
+---
+group: "2026-12-14 Lockdown, the panic button (FER-0009)"
+---
+
+### D-360 Lockdown is a row in Fermata's D1, read with the Grant on every token check; no Grant made before a Lockdown ever works again [PROPOSED by FER-0009 PR 2a; amends D-37's PROPOSED mechanics; D-37's DECIDED part is unchanged]
+- **Where it lives.** Lockdown is the newest row of Fermata's `lockdown_events` (append-only, `on` and `off` alternating, the first `on`), not a Durable Object. The authority reads it in the same D1 query as the Grant's end and `granted` entries, so a token check still makes one read. Cadence learns Lockdown from Fermata's answer (`{ok: false, locked: true}`) and answers 503 before any Motif. A call with no token keeps its 401: Cadence refuses it before Fermata is asked, and it reaches no Motif.
+- **The cutoff.** A Grant whose `granted` entry is at or before the latest Lockdown's start never works again, during Lockdown or after the clear, and neither does its refresh token. This holds for every Grant, including any the best-effort revoke-all never reached, so revoke-all is the visible record, not the guarantee.
+- **One clock.** D1 sets every `lockdown_events.at`, as it does every Audit entry's, for the web and the terminal alike, so the cutoff compares times from one clock.
+- **Work begun before a press never finishes after it.** A Grant's props carry the mark (the latest Lockdown's id) read when Lockdown was found off; the `granted` entry is written only while Lockdown is off and that mark is still the latest. A code issued, a token request in flight or a Pending Owner hold made before a press therefore issues nothing, before or after the clear. The press also ends Pending Owner holds and unused OAuth Sign-in links.
+- **The terminal path** is `development/scripts/lockdown/lockdown.sh`, which runs one literal `wrangler d1 execute` text; it needs no Owner code (holding the Cloudflare account is the stronger factor, D-36), and the hourly cron alerts the Owner.
+- **Panic and clear** on the web each need a fresh Owner code (D-34, D-36, D-353), from the verified Grants page.
+*Why:* Fermata already sits on every call with no cache, a D1 row is readable and writable from a terminal (a Durable Object's storage isn't), and the cutoff makes "every Grant is revoked" true without a list of every Grant, which the OAuth library doesn't keep.
+*Alternatives:* a Durable Object flag (D-37 as first written: a second round trip per call and a new authenticated route for the terminal); revoking every Grant before answering (no global Grant list, and a partial failure would leave live Grants); asking Fermata on tokenless calls too (an unauthenticated read per anonymous call for calls that reach no Motif).
