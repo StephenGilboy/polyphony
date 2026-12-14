@@ -11,6 +11,7 @@
 // Owner typed in his own field, D-123). The code that enters the lockout
 // alerts the Owner at once; a code during it joins the digest (PR 4a).
 import type { OAuthHelpers } from "@cloudflare/workers-oauth-provider";
+import { lockdownAllows } from "@polyphony/counterpoint";
 import { makeAuditEntry } from "../../domain/audit/audit.ts";
 import { clientLabel, grantProps, releasableScopes } from "../../domain/oauth/index.ts";
 import { pendingTimedOut } from "../../domain/owner_grant/code.ts";
@@ -24,7 +25,7 @@ import { type FermataLog, logFermata } from "../oauth/log.ts";
 import { redirectTo, unavailableNow } from "../oauth/respond.ts";
 import type { WaitUntil } from "../oauth/sign_in/index.ts";
 import type { Fermata } from "../startup.ts";
-import { type D1Database, type StoredPendingOwnerGrant, appendAudit, endPendingOwnerGrant, readPendingOwnerGrant, releasePendingOwnerGrant } from "../storage/index.ts";
+import { type D1Database, type StoredPendingOwnerGrant, appendAudit, endPendingOwnerGrant, lockdownRead, readPendingOwnerGrant, releasePendingOwnerGrant } from "../storage/index.ts";
 import { alertOwner } from "./alert.ts";
 import { ownerBackupKeyFrom } from "./backup.ts";
 import { checkOwnerCode } from "./check.ts";
@@ -111,6 +112,14 @@ export async function ownerGrant(request: Request, env: Readonly<Record<string, 
   if (scopes === null) {
     logFermata(f.log, "owner_grant_not_held");
     return ended(p, "gone");
+  }
+
+  // Lockdown on, or unreadable (D-360): 503 before the code is checked, so no code is spent, the hold stays live and nothing is issued.
+  const lockdown = await lockdownRead(db);
+  const verdict = lockdown.ok ? lockdownAllows(lockdown.value, "OwnerHoldRelease") : null;
+  if (verdict === null || !verdict.ok || verdict.value !== "Allow") {
+    logFermata(f.log, "owner_grant_locked");
+    return unavailableNow();
   }
 
   const code = new URLSearchParams((await formOf(request, MAX_FORM_BYTES)) ?? "").getAll("code");
