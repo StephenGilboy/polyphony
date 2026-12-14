@@ -216,6 +216,8 @@ export type TokenAnswer =
 export type Validated = { readonly userId: string; readonly props: unknown; readonly scope: readonly string[]; readonly expiresAt: number };
 
 const REFUSED: TokenAnswer = Object.freeze({ ok: false as const });
+/** Lockdown is on (FER-0009, D-360): Cadence answers 503 and reaches no Motif. Cadence's contract test reads this value. */
+export const LOCKED_ANSWER: TokenAnswer = Object.freeze({ ok: false as const, locked: true as const });
 
 /** The answer for a token the library validated: one refusal for anything that doesn't hold together, or a Grant that has ended. */
 export function tokenAnswer(validated: Validated | null, named: Named | null, ended: boolean, ownerSubjectId: string): TokenAnswer {

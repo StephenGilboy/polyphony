@@ -4,7 +4,7 @@
 // resource; a store that can't answer refuses too (fail closed). While
 // Lockdown is on, a Grant's check answers `locked` (FER-0009, D-360).
 import { WorkerEntrypoint } from "cloudflare:workers";
-import { type TokenAnswer, grantNamed, isGrantId, tokenAnswer } from "../../domain/oauth/index.ts";
+import { LOCKED_ANSWER, type TokenAnswer, grantNamed, isGrantId, tokenAnswer } from "../../domain/oauth/index.ts";
 import { grantStandingAnswer } from "../../domain/oauth/standing.ts";
 import { startup } from "../startup.ts";
 import { type D1Database, grantStanding, recordLastUsed } from "../storage/index.ts";
@@ -13,8 +13,6 @@ import { logFermata } from "./log.ts";
 import { serverFor } from "./server.ts";
 
 const REFUSED: TokenAnswer = Object.freeze({ ok: false as const });
-/** Lockdown is on (D-360): Cadence answers 503 and reaches no Motif. */
-const LOCKED: TokenAnswer = Object.freeze({ ok: false as const, locked: true as const });
 const MAX_TOKEN_CHARS = 512;
 
 export class TokenAuthority extends WorkerEntrypoint<Record<string, unknown>> {
@@ -35,7 +33,7 @@ export class TokenAuthority extends WorkerEntrypoint<Record<string, unknown>> {
         return REFUSED;
       }
       const answer = grantStandingAnswer(standing.value, "McpCall");
-      if (answer === "Locked") return LOCKED;
+      if (answer === "Locked") return LOCKED_ANSWER;
       return tokenAnswer({ userId: v.userId, props: v.props, scope: v.scope, expiresAt: v.expiresAt }, named, answer === "Refused", st.fermata.ownerSubjectId);
     } catch {
       return REFUSED;

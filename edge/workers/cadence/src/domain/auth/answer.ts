@@ -8,6 +8,7 @@ import { parseOwnerSubject } from "@polyphony/counterpoint";
 export type FermataAnswer =
   | { readonly kind: "granted"; readonly subjectId: string; readonly grantId: string; readonly scopes: string; readonly expiresAt: number }
   | { readonly kind: "refused" }
+  | { readonly kind: "locked" }
   | { readonly kind: "ill-shaped" };
 
 const SUBJECT_ID = /^[A-Za-z0-9_-]{43}$/;
@@ -17,11 +18,18 @@ const MAX_SCOPES_CHARS = 1024;
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
-/** Reads the binding's answer: Fermata's `{ ok: false }` is a refusal; a granted answer must hold together; anything else is ill-shaped. */
+/** Reads exactly Fermata's Lockdown answer, `{ ok: false, locked: true }` (FER-0009, D-360). */
+const isLocked = (v: Record<string, unknown>): boolean => Object.keys(v).length === 2 && v.locked === true;
+
+/** Reads the binding's answer: Fermata's `{ ok: false }` is a refusal, its Lockdown answer is locked; a granted answer must hold together; anything else is ill-shaped. */
 export function readAnswer(v: unknown): FermataAnswer {
   if (!isObject(v)) return { kind: "ill-shaped" };
-  if (v.ok === false) return Object.keys(v).length === 1 ? { kind: "refused" } : { kind: "ill-shaped" };
-  if (v.ok !== true) return { kind: "ill-shaped" };
+  if (v.ok === false) {
+    if (Object.keys(v).length === 1) return { kind: "refused" };
+    return isLocked(v) ? { kind: "locked" } : { kind: "ill-shaped" };
+  }
+  // A granted answer that also says locked contradicts itself (FER-0009).
+  if (v.ok !== true || Object.hasOwn(v, "locked")) return { kind: "ill-shaped" };
   const { subjectId, grantId, scopes, expiresAt } = v;
   // Counterpoint's SubjectId parse (it reads any SubjectId, not only the Owner's): a non-canonical last character is ill-shaped, not a held-Scope refusal.
   if (typeof subjectId !== "string" || !SUBJECT_ID.test(subjectId) || !parseOwnerSubject(subjectId).ok) return { kind: "ill-shaped" };

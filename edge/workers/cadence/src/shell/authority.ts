@@ -6,11 +6,11 @@
 import { parseOwnerSubject } from "@polyphony/counterpoint";
 import { fermataAuthority, isFermataBinding } from "./auth/fermata.ts";
 
-/** A token's call context, or a refusal: 401 for a token that isn't a live Grant's, 503 when Fermata can't be asked. */
+/** A token's call context, or a refusal: 401 for a token that isn't a live Grant's, 503 when Fermata can't be asked or Lockdown is on. */
 export type Authenticated =
   | { ok: true; subject: string; grant: string; scopes: string }
   | { ok: false; status: 401; reason?: "held_scope" }
-  | { ok: false; status: 503 };
+  | { ok: false; status: 503; reason?: "locked" };
 
 export interface TokenAuthority {
   /** Resolves the request's bearer token to who it acts for, its Grant and its Scopes (the OAuth scope string), or refuses. */
