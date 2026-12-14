@@ -2,7 +2,7 @@
 
 The bootstrap (`development/scripts/bootstrap/bootstrap.sh`) is the one command Stephen runs on his own machine to give the deploy pipeline everything a machine can make (D-47, INFRA-0004). It never runs on CI, and it refuses without a terminal. It is idempotent: run it again at any time, and it keeps whatever already exists and says what it changed, or that there was nothing to do. `bootstrap.sh --dry-run` lists the steps without touching anything.
 
-Stephen's human steps are exactly: create the agents' GitHub account and its token (once), create Tonic's private content source (once, TON-0003), run the bootstrap, and approve production deploys and production Profile publishes.
+Stephen's human steps are exactly: create the agents' GitHub account and its token (once), run the bootstrap, and approve production deploys. The Profile is edited through Tonic's own Owner Tools (TON-0007, D-351), so there is no content source to create and no publish to approve here.
 
 ## Before the first run
 
@@ -39,8 +39,7 @@ Stephen's human steps are exactly: create the agents' GitHub account and its tok
 
    `GH_SETTINGS_READ_TOKEN` is a fine-grained token Stephen creates for this repository only, with Administration, Environments, Secrets, Dependabot secrets and Variables: Read, and an expiry (GitHub can't mint one by API). The names each environment must end up with are in `development/scripts/repo-settings/settings.json`; the weekly drift check fails on any missing or extra name.
 8. **`cargo`**, from the workspace's pinned toolchain (`rust-toolchain.toml`; the same one the gate uses), to derive the Owner SubjectId. The bootstrap builds the small `subject-id` tool with only `PATH`, `HOME`, `CARGO_HOME` and `RUSTUP_HOME` in its environment, so no proxy variable reaches it: the first build downloads crates, so on a machine that needs a proxy, run `cargo fetch --locked` in the repo yourself first.
-9. **Tonic's content source** (TON-0003, D-231), once, before the run that should make Tonic's publish keys: create the private repository from `development/templates/profile-content` (its README says how), and add `"content_source": "<owner>/<name>"` at the top level of the config file. The content source is named only there, never in this repo. Without it, the run skips the Tonic step and says so. `gh` must have admin on the content source too.
-10. **FU-132's precondition:** remove any Bulk Redirect rule on the account that covers Polyphony's hosts, or the zone check fails the first plan.
+9. **FU-132's precondition:** remove any Bulk Redirect rule on the account that covers Polyphony's hosts, or the zone check fails the first plan.
 
 ## What a run does
 
@@ -65,14 +64,7 @@ In order, each step keeping what exists:
    The pepper is never shown, printed or logged, and it is in no argument or environment variable: it exists only in the bootstrap's memory, the tool's stdin and `gh secret set`'s stdin. The tool is built with only `PATH`, `HOME` and the Rust tool homes in its environment (no token), into the repo's `target/` whatever your own cargo config says, and runs with an empty environment.
 
    **What the Subject pepper is.** The key under which every person's email becomes their SubjectId (D-11): Fermata will derive every Visitor's SubjectId with it, so it can never be rotated without orphaning every Subject (D-142). Fermata's story puts it into Fermata's Worker secret from this GitHub secret (FU-367); no Worker makes one of its own.
-8. **Tonic's publish keys** (TON-0003, D-231), with `content_source` in the config, for `staging` and `production`:
-   - First it checks that `gh` can write the environments of both repositories (admin on each); if not, it stops before writing anything.
-   - Creates the content source's `staging` and `production` environments: `main` only; production with Stephen as its one required reviewer and prevent self-review on.
-   - **Fresh:** makes an Ed25519 key pair with kid `tonic-<env>-1` and writes the private key (a 32-byte seed) as the content source's secret `TONIC_PUBLISH_PRIVATE_KEY`, on stdin. Then the public half everywhere it is needed: the content source's variables `TONIC_PUBLISH_KID` and `TONIC_PUBLISH_VERIFYING_KEYS`, Polyphony's `TF_VAR_tonic_publish_keys` (in `staging` for the staging root; in `production-plan` and `production` for the production root; and in `drift` as `STAGING_TF_VAR_tonic_publish_keys` and `PRODUCTION_TF_VAR_tonic_publish_keys`, so the weekly drift check plans each root with its own keys, TON-0005), and for staging also the content source's production variable `TONIC_STAGING_VERIFYING_KEYS`, which production's promotion check reads. It also writes `CLOUDFLARE_ACCOUNT_ID` as a content-source variable.
-   - Mints `polyphony-tonic-publish-<env>`, a Workers KV Storage Write token that expires in 90 days, written only as the content source's secret `CLOUDFLARE_KV_TOKEN`.
-   - **Both exist:** keeps them. **Half-made** (a private key but no kid or public set, or the reverse): refuses, changing nothing; if that environment has never published, remake it with `--rotate tonic-publish-key:<env>`.
-   - It prints key ids only. The private key is never shown, printed, logged or put in an argument.
-   - The deploy wiring of the public set into Tonic is TON-0005's (FU-421); until then Tonic stays held from deploys.
+8. **What the retired Tonic step made** (TON-0003, retired by TON-0007; D-351), wherever it finds it: removes the variables `TF_VAR_tonic_publish_keys` (in `staging`, `production-plan` and `production`) and the drift environment's `STAGING_TF_VAR_tonic_publish_keys` and `PRODUCTION_TF_VAR_tonic_publish_keys`, and deletes the API tokens `polyphony-tonic-publish-staging` and `polyphony-tonic-publish-production`, naming each one it removes. A `content_source` left in the config is ignored, and the run says to remove it. Tonic's signing key is now a generated secret the deploy makes (the `tonic-profile` pair), never the bootstrap's.
 9. Generates production's Owner TOTP secret and backup codes, stores them as `production` secrets (behind the approval), and shows them once. Enrol the TOTP secret in your authenticator then and there, and keep the codes offline. Staging's are never stored: they are derived from staging's passphrase (D-170).
 
 ## Rotating
@@ -85,18 +77,11 @@ In order, each step keeping what exists:
 - `staging-state`: rotates staging's state passphrase and read-only state credential together and shows both once (OPS-0009, D-317); re-run it to resume, `--abort` to undo. The steps are in `development/runbooks/secret-rotation.md`.
 - `staging-mail`: checks staging's mail set-up again even though `POLYPHONY_STAGING_MAIL_HOST` names the host (for example after routing was turned off in the dashboard). It enables only what is missing.
 
-### Tonic's publish keys and KV tokens (TON-0003, D-232)
+### Tonic's signing key (TON-0007, D-351)
 
-- `--rotate tonic-publish:<env>` replaces the environment's publish key pair and its KV token together. `--rotate tonic-publish-key:<env>` replaces only the key pair, and `--rotate polyphony-tonic-publish-<env>` only the token (rolled with a fresh 90-day expiry, and the content source's secret rewritten).
-- **Every 90 days** (D-37's cycle, and the tokens' expiry), and at once on a suspected leak:
-  1. Owner: `bootstrap.sh --config <file> --rotate tonic-publish:staging`, then run the content source's workflow by hand with `staging` and `rotate-key`.
-  2. Owner: `bootstrap.sh --config <file> --rotate tonic-publish:production`, then run the content source's workflow with `production` and `rotate-key` (it waits for your approval).
-  3. Deploy Polyphony, so Tonic's verifying keys become the new set only. Between `rotate-key` and that deploy Tonic is Unavailable in that environment; after it, no version signed by the old key can be served again.
-- **Promotion refuses during staging's rotation window.** Rotating staging's key rewrites production's copy of staging's public set (`TONIC_STAGING_VERIFYING_KEYS`) to the new key only, in the same run. Until staging's `rotate-key` has run, staging's pointer is still signed by the retired key, so a production publish refuses with "not staging's current version (staging's pointer doesn't verify ...)". That is expected, not a fault: run staging's `rotate-key`, then promote.
-- The content source's own `TONIC_PUBLISH_VERIFYING_KEYS` keeps the previous key beside the new one, so `rotate-key` can check what it re-signs; Polyphony's `TF_VAR_tonic_publish_keys`, and so Tonic, holds the new key only.
-- A rotation that stopped part-way (a GitHub write failed) names the copies still stale. Run the same `--rotate` again: it keeps the new key and brings the copies up to date, without making another.
-- **If a Tonic publish key or KV token leaks** (or Tonic serves a version nobody published): rotate that environment's key pair and token at once (`--rotate tonic-publish:<env>`, staging first if both). Then, if the current version is one you published, run the content source's workflow with `rotate-key`; if you aren't sure what is current, run it with `publish` instead, which signs the document you intend afresh. Deploy Polyphony so Tonic verifies the new key only. Withdraw any stored version you don't want pointed back to: with the shared Cloudflare account (D-47), someone holding a KV token can repoint production at an older production-signed version until the key is rotated (D-232). The incident page `development/runbooks/incidents/compromised-claim-or-publish-key.md` should link here (FU-422).
-- **A 401 or 403 from the publish command** ("KV token expired or revoked") means the token expired or was revoked: `bootstrap.sh --config <file> --rotate polyphony-tonic-publish-<env>`, then run the workflow again.
+Tonic signs Profile versions with its own key, the deploy's generated `tonic-profile` pair (`TONIC_SIGNING_KEY`, with its public half in `PUBLISH_VERIFYING_KEYS`). The bootstrap neither makes nor rotates it, and `--rotate tonic-publish:<env>`, `--rotate tonic-publish-key:<env>` and `--rotate polyphony-tonic-publish-<env>` are refused. The deploy only makes a missing pair and never replaces one, so rotating it waits for FU-270 (and FU-714, the re-sign step).
+
+- **If Tonic's signing key may have leaked** (or Tonic serves a version nobody published): until FU-270 there is no rotation, the same gap as every generated pair (D-351). Withdraw any stored version you don't want pointed back to (`tonic.withdraw_version`), and publish the document you intend again with `tonic.publish_profile`, so the pointer names it.
 
 The Subject pepper is never rotated, and `--rotate POLYPHONY_SUBJECT_PEPPER`, `--rotate POLYPHONY_OWNER_EMAIL` and `--rotate POLYPHONY_OWNER_SUBJECT_ID` are refused: the Owner email and SubjectId can't change without the pepper (FU-367). A leaked pepper is a re-key, the Owner's decision (D-142; FU-368).
 

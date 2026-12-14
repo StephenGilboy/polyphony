@@ -2,11 +2,8 @@
 // Keeps staging's Access facts from `tofu output -json` on stdin
 // (CAD-0002): access_team_domain and access_aud, and CI's token's client id
 // from access_tokens (D-280, INFRA-0007), and the capture address from
-// mail_capture_address, and Tonic's publish verifying keys from
-// tonic_publish_keys (TON-0005, FU-421; public keys only; an empty set
-// while the bootstrap hasn't written one, or no output at all, passes
-// nothing on, so the guard refuses to fill Tonic), each checked against the shapes the guard and the Workers
-// accept. Writes {"teamDomain","aud","ciClientId","mailCaptureAddress","tonicPublishKeys"} to the
+// mail_capture_address, each checked against the shapes the guard and the
+// Workers accept. Writes {"teamDomain","aud","ciClientId","mailCaptureAddress"} to the
 // given file (0600, new) and prints nothing else; a refusal names the
 // output, never a value.
 //
@@ -16,11 +13,7 @@
 // the guard's POLYPHONY_STORAGE_IDS.
 // Usage: tofu output -json | access-facts.mjs <out-file> [<storage-out-file>]
 import { readFileSync, writeFileSync } from "node:fs";
-import { tonicPublishKeysProblem } from "../../environments/lib/tonic.mjs";
 import { ACCESS_AUD_RE, ACCESS_CLIENT_ID_RE, ACCESS_TEAM_RE, MAIL_CAPTURE_LOCAL_RE, STORAGE_ID_RE } from "../../environments/lib/rules.mjs";
-
-// The root's default before the bootstrap writes keys (infra/roots/*/tonic.tf).
-const EMPTY_KEY_SET = '{"keys":[]}';
 
 /** The facts from tofu's outputs, or the reason they can't be read. */
 export function accessFactsFromOutputs(outputs) {
@@ -36,9 +29,7 @@ export function accessFactsFromOutputs(outputs) {
   const mailCaptureAddress = value("mail_capture_address");
   const parts = typeof mailCaptureAddress === "string" ? mailCaptureAddress.split("@") : [];
   if (parts.length !== 2 || !MAIL_CAPTURE_LOCAL_RE.test(parts[0]) || !/^[a-z0-9.-]+$/.test(parts[1])) return { ok: false, reason: "staging's state has no well-formed mail_capture_address output" };
-  const tonicPublishKeys = value("tonic_publish_keys");
-  if (tonicPublishKeys !== undefined && tonicPublishKeys !== EMPTY_KEY_SET && tonicPublishKeysProblem(tonicPublishKeys) !== null) return { ok: false, reason: "staging's state has no well-formed tonic_publish_keys output (a JWK Set of Ed25519 public keys)" };
-  return { ok: true, value: { teamDomain, aud, ciClientId, mailCaptureAddress, tonicPublishKeys } };
+  return { ok: true, value: { teamDomain, aud, ciClientId, mailCaptureAddress } };
 }
 
 /** Staging's storage ids by component from tofu's outputs, or the reason they can't be read. */

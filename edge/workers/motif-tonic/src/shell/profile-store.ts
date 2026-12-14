@@ -22,8 +22,9 @@
 // Every failure is a reason for the log (fixed words, a parser's path and
 // rule, never a sample or any text) and one fixed Unavailable for the caller.
 //
-// The publish keys live only here: built from configuration, vetted by
-// Counterpoint, and never handed out, so they can never verify claims.
+// The publish keys live only here: built from configuration (the deploy's
+// generated tonic-profile pair, TON-0007), vetted by Counterpoint, and lent
+// only to the Owner's Tools, for verify, so they can never verify claims.
 import { createVerifyingKeys } from "@polyphony/counterpoint";
 import {
   MAX_DOCUMENT_BYTES,

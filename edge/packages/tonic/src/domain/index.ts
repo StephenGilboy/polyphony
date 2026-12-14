@@ -1,7 +1,7 @@
 // @polyphony/tonic (TON-0001): Tonic's domain, the only way in. TON-0002's
-// Worker (edge/workers/motif-tonic) and TON-0003's publish command import it
-// as domain code (D-30); the internal rules (text, link, net, fold, JSON
-// reader, shape) stay behind parseProfileDocument and parseFrame.
+// Worker (edge/workers/motif-tonic) imports it as domain code (D-30); the
+// internal rules (text, link, net, fold, JSON reader, shape) stay behind
+// parseProfileDocument and parseFrame.
 export * from "./profile.ts";
 export * from "./parse.ts";
 export * from "./frame.ts";

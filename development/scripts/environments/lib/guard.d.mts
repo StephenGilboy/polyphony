@@ -31,7 +31,6 @@ export function planWranglerCall(
       signInLimits: string | undefined;
       grantLimit: string | undefined;
       tonicFrame: string | undefined;
-      tonicPublishKeys: string | undefined;
       storage: StorageFacts | undefined;
     }
   | { ok: false; reason: string };

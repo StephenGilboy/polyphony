@@ -49,8 +49,6 @@ jobs:
           POLYPHONY_STAGING_ZONE: ${{ vars.POLYPHONY_STAGING_ZONE }}
           POLYPHONY_PRODUCTION_HOST: ${{ vars.POLYPHONY_PRODUCTION_HOST }}
           POLYPHONY_PRODUCTION_ZONE: ${{ vars.POLYPHONY_PRODUCTION_ZONE }}
-          STAGING_TF_VAR_tonic_publish_keys: ${{ vars.STAGING_TF_VAR_tonic_publish_keys }}
-          PRODUCTION_TF_VAR_tonic_publish_keys: ${{ vars.PRODUCTION_TF_VAR_tonic_publish_keys }}
         run: development/scripts/deploy/drift.sh
 
   settings:

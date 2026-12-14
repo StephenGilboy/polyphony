@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { EMAIL_SETUP_TOKEN, agentFindings, missingPermissionGroups, samePolicies, tokenPolicies, tonicTokenSpecs, buildEnv, emailSetupTokenSpec, makeDeriver, planSubjectPepper, probeAnswer, realCf, realGh, subjectConfigFindings, tokenSpecs, runBootstrap } from "../../../bootstrap/lib/bootstrap.mjs";
+import { EMAIL_SETUP_TOKEN, agentFindings, missingPermissionGroups, samePolicies, tokenPolicies, buildEnv, emailSetupTokenSpec, makeDeriver, planSubjectPepper, probeAnswer, realCf, realGh, subjectConfigFindings, tokenSpecs, runBootstrap } from "../../../bootstrap/lib/bootstrap.mjs";
 import { parsePepper, subjectIdOf } from "../../../deploy/lib/subject.mjs";
 import { signV4 } from "../../../bootstrap/lib/s3.mjs";
 
@@ -139,6 +139,12 @@ function world({ unoffered = [], groups: groupsOver, stale = [], secrets = {}, v
       calls.push(["setVariable", env, name]);
       (variables[env ?? "repo"] ??= {})[stored(name)] = value;
     },
+    deleteVariable: async (env, name) => {
+      calls.push(["deleteVariable", env, name]);
+      const key = Object.keys(variables[env] ?? {}).find((k) => k.toUpperCase() === name.toUpperCase());
+      if (key === undefined) throw new Error(`gh variable delete ${name} --env ${env} failed (HTTP 404)`);
+      delete variables[env][key];
+    },
     agentRole: async () => (agent ? "write" : null),
     reviewersByEnv: async () => ({}),
     agentTokenReadsSecrets: async () => false,
@@ -153,7 +159,7 @@ function world({ unoffered = [], groups: groupsOver, stale = [], secrets = {}, v
     inviteAgent: async () => calls.push(["inviteAgent"]),
   };
   // Every permission group the specs name, at its scope, less `unoffered` (OPS-0004 review, #71).
-  const pairs = new Map([...Object.values(tokenSpecs()), ...Object.values(tonicTokenSpecs()), emailSetupTokenSpec()].flatMap((t) => t.permissions.map((p) => [`${p.name}|${p.scope}`, p])));
+  const pairs = new Map([...Object.values(tokenSpecs()), emailSetupTokenSpec()].flatMap((t) => t.permissions.map((p) => [`${p.name}|${p.scope}`, p])));
   const offered = [...pairs.values()].filter((p) => !unoffered.includes(p.name)).map((p, i) => ({ id: `g${i}`, name: p.name, scopes: [SCOPE[p.scope]] }));
   const cf = {
     permissionGroups: async () => groupsOver ?? offered,
@@ -339,7 +345,7 @@ test("security: given a probe that couldn't check, the bootstrap refuses before 
 
 // ------------------------------------------- INFRA-0006: the Subject pepper (D-206, D-207)
 
-const writes = (w) => w.calls.filter((c) => ["setSecret", "deleteSecret", "setVariable", "applySettings", "inviteAgent", "createToken", "ensureTokenPermissions", "rollToken", "state", "deleteToken", "enableRoutingDns", "addSendingSubdomain"].includes(c[0]));
+const writes = (w) => w.calls.filter((c) => ["setSecret", "deleteSecret", "setVariable", "deleteVariable", "applySettings", "inviteAgent", "createToken", "ensureTokenPermissions", "rollToken", "state", "deleteToken", "enableRoutingDns", "addSendingSubdomain"].includes(c[0]));
 const PEPPER_WRITES = (w) => w.calls.filter((c) => (c[0] === "setSecret" || c[0] === "setVariable") && /SUBJECT|OWNER_EMAIL/.test(c[2]));
 const withConfig = (config) => ({ ...inputs, config: { variables: {}, secrets: ownerSecrets(), ...config } });
 const madeAlready = () => {
@@ -983,7 +989,7 @@ test("given staging still holding the retired alert secret, it is removed only o
 // #71 review round 1: the pre-check applies tokenPolicies' rule (name, scope, exactly one), so a
 // refusal never lands after the first write, and every problem is named at once.
 test("security: given only the zone-scoped twin of an account permission and a duplicated group, the bootstrap names both and writes nothing", async () => {
-  const pairs = new Map([...Object.values(tokenSpecs()), ...Object.values(tonicTokenSpecs()), emailSetupTokenSpec()].flatMap((t) => t.permissions.map((p) => [`${p.name}|${p.scope}`, p])));
+  const pairs = new Map([...Object.values(tokenSpecs()), emailSetupTokenSpec()].flatMap((t) => t.permissions.map((p) => [`${p.name}|${p.scope}`, p])));
   const groups = [...pairs.values()]
     .map((p, i) => ({ id: `g${i}`, name: p.name, scopes: [SCOPE[p.name === "Access: Apps and Policies Write" ? "zone" : p.scope]] }))
     .concat([{ id: "dup", name: "Zone Read", scopes: [SCOPE.zone] }]);
@@ -1037,7 +1043,7 @@ test("given permission groups the account doesn't offer, the bootstrap names eve
 
 test("given the account's groups, missingPermissionGroups lists each permission without exactly one group at its scope, sorted and once each", () => {
   assert.deepEqual(missingPermissionGroups([]).includes("Workers Scripts Write (account; Cloudflare offers no group by that name)"), true);
-  const pairs = new Map([...Object.values(tokenSpecs()), ...Object.values(tonicTokenSpecs()), emailSetupTokenSpec()].flatMap((t) => t.permissions.map((p) => [`${p.name}|${p.scope}`, p])));
+  const pairs = new Map([...Object.values(tokenSpecs()), emailSetupTokenSpec()].flatMap((t) => t.permissions.map((p) => [`${p.name}|${p.scope}`, p])));
   const all = [...pairs.values()].map((p, i) => ({ id: `g${i}`, name: p.name, scopes: [SCOPE[p.scope]] }));
   assert.deepEqual(missingPermissionGroups(all), []);
   const less = all.filter((g) => !["D1 Write", "Zone Settings Write"].includes(g.name));
@@ -1087,7 +1093,7 @@ test("security: given a token holding the zone-scoped twin of an account permiss
 });
 
 test("given Cloudflare's groups as they were on Dec 11, 2026 (Email Sending Write at account scope only), the pre-flight passes, and the old zone-scoped spec is refused naming where the group is offered", () => {
-  const pairs = new Map([...Object.values(tokenSpecs()), ...Object.values(tonicTokenSpecs()), emailSetupTokenSpec()].flatMap((t) => t.permissions.map((p) => [`${p.name}|${p.scope}`, p])));
+  const pairs = new Map([...Object.values(tokenSpecs()), emailSetupTokenSpec()].flatMap((t) => t.permissions.map((p) => [`${p.name}|${p.scope}`, p])));
   const groups = [...pairs.values()].map((p, i) => ({ id: `g${i}`, name: p.name, scopes: [SCOPE[p.scope]] }));
   assert.deepEqual(groups.filter((g) => g.name === "Email Sending Write").map((g) => g.scopes), [[SCOPE.account]]);
   assert.deepEqual(missingPermissionGroups(groups), []);
@@ -1097,4 +1103,54 @@ test("given Cloudflare's groups as they were on Dec 11, 2026 (Email Sending Writ
   const policies = tokenPolicies(emailSetupTokenSpec().permissions, groups, { accountId: "acct", zoneId: "zone" });
   assert.deepEqual(policies.map((p) => Object.keys(p.resources)), [[`${SCOPE.account}.acct`], [`${SCOPE.zone}.zone`]]);
   assert.deepEqual(policies.map((p) => p.permission_groups.length), [1, 1]);
+});
+
+// ------------------------------------------ TON-0007: the retired Tonic publish step
+
+const RETIRED_VARS = { staging: ["TF_VAR_tonic_publish_keys"], "production-plan": ["TF_VAR_tonic_publish_keys"], production: ["TF_VAR_tonic_publish_keys"], drift: ["STAGING_TF_VAR_tonic_publish_keys", "PRODUCTION_TF_VAR_tonic_publish_keys"] };
+const RETIRED_TOKENS = ["polyphony-tonic-publish-staging", "polyphony-tonic-publish-production"];
+const KEY_SET = JSON.stringify({ keys: [] });
+const retiredWorld = (over = {}) => {
+  const variables = Object.fromEntries(Object.entries(RETIRED_VARS).map(([env, names]) => [env, { POLYPHONY_SITE_NAME: "Example", ...Object.fromEntries(names.map((n) => [n, KEY_SET])) }]));
+  const tokens = Object.fromEntries([...RETIRED_TOKENS, "polyphony-deploy-staging"].map((n) => [n, { id: n }]));
+  return world({ variables, tokens, ...over });
+};
+
+test("given the variables and KV tokens the retired Tonic step made, the bootstrap removes each one once, says so, and a second run leaves the rest alone", async () => {
+  const w = retiredWorld();
+  const lines = [];
+  await runBootstrap({ ...w, log: (l) => lines.push(l), inputs, rotate: [] });
+  const removed = w.calls.filter((c) => c[0] === "deleteVariable").map((c) => `${c[1]}/${c[2]}`);
+  assert.deepEqual(removed.sort(), Object.entries(RETIRED_VARS).flatMap(([env, names]) => names.map((n) => `${env}/${n}`)).sort());
+  assert.deepEqual(w.calls.filter((c) => c[0] === "deleteToken").map((c) => c[1]).sort(), [...RETIRED_TOKENS].sort());
+  for (const env of Object.keys(RETIRED_VARS)) assert.equal(await w.gh.variableGet(env, "POLYPHONY_SITE_NAME"), "Example", `${env}'s other variables stay`);
+  assert.ok(await w.cf.findToken("polyphony-deploy-staging"), "the deploy token stays");
+  for (const n of [...new Set(Object.values(RETIRED_VARS).flat()), ...RETIRED_TOKENS]) assert.ok(lines.some((l) => l.includes(n)), `the run names ${n}`);
+  const before = w.calls.length;
+  await runBootstrap({ ...w, log: () => {}, inputs, rotate: [] });
+  assert.deepEqual(w.calls.slice(before).filter((c) => c[0] === "deleteVariable" || c[0] === "deleteToken"), [], "nothing left to remove");
+});
+
+test("given the retired variables as GitHub keeps them, in capitals, they are still found and removed", async () => {
+  const variables = Object.fromEntries(Object.entries(RETIRED_VARS).map(([env, names]) => [env, Object.fromEntries(names.map((n) => [n.toUpperCase(), KEY_SET]))]));
+  const w = world({ variables, githubCase: true });
+  await runBootstrap({ ...w, log: () => {}, inputs, rotate: [] });
+  assert.equal(w.calls.filter((c) => c[0] === "deleteVariable").length, 5);
+  for (const [env, names] of Object.entries(RETIRED_VARS)) assert.deepEqual((await w.gh.variableNames(env)).filter((n) => names.some((r) => r.toUpperCase() === n)), [], `${env} holds none of them`);
+});
+
+test("security: given a --rotate name of the retired Tonic step, the bootstrap refuses before anything changes", async () => {
+  for (const name of ["tonic-publish:staging", "tonic-publish-key:production", "polyphony-tonic-publish-staging"]) {
+    const w = retiredWorld();
+    await assert.rejects(runBootstrap({ ...w, log: () => {}, inputs, rotate: [name] }), new RegExp(`--rotate ${name} is refused: Tonic's publish step is retired`), name);
+    assert.deepEqual(writes(w), [], `${name}: nothing written`);
+  }
+});
+
+test("given content_source still in the config, the bootstrap says to remove it and reads nothing of it", async () => {
+  const w = world();
+  const lines = [];
+  await runBootstrap({ ...w, log: (l) => lines.push(l), inputs: withConfig({ content_source: "someone/profile-content" }), rotate: [] });
+  assert.ok(lines.some((l) => /content_source in the config is ignored/.test(l)));
+  assert.ok(!lines.some((l) => l.includes("someone/profile-content")), "the config's value is never echoed");
 });
