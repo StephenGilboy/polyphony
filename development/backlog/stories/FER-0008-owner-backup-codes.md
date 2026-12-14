@@ -43,11 +43,19 @@ paths:
   - development/runbooks/deploy.md
   - development/runbooks/secret-rotation.md
   - development/runbooks/incidents/owner-inbox-or-authenticator-compromised.md
+  - development/runbooks/incidents/leaked-grant-or-owner-token.md
+  - development/runbooks/incidents/tofu-state-passphrase-lost-or-leaked.md
+  - development/scripts/bootstrap/bootstrap.sh
+  - development/scripts/deploy/staging-live.sh
+  - development/scripts/repo-settings/settings.json
+  - development/scripts/tests/repo-settings/**
+  - .github/workflows/deploy.yml
+  - development/self-hosting.md
   - requirements/decisions/**
   - GLOSSARY.md
   - development/backlog/followups/**
   - development/threat-model.md
-depends_on: [FER-0007, ACC-0002, OPS-0006]
+depends_on: [FER-0007, ACC-0002, OPS-0006, OPS-0009]
 decisions: [D-34, D-36, D-06, D-25, D-30, D-32, D-35, D-120, D-123, D-142]
 blocked_by_oq: []
 acceptance:
