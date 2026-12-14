@@ -107,7 +107,7 @@ async function grantRecord(env: Env, subjectId: string, grantId: string): Promis
  * A refresh_token grant (FU-725, D-357). After new tokens: the id that left
  * the record is retired. After the library's refresh_token_mismatch: a token
  * retired from this Grant, presented by the Grant's own client, is reuse, so
- * the Grant is revoked and its end entry written. A forged token, another
+ * the Grant's end entry is written first (D-255), then the library revokes it. A forged token, another
  * client's request or a failed read proves nothing and ends nothing.
  */
 async function afterRefresh(log: FermataLog, db: D1Database, revoke: (grantId: string, subjectId: string) => Promise<void>, a: { refreshToken: string; clientId: string | null; before: GrantRecord | null; status: number; reasons: readonly (string | undefined)[] }): Promise<void> {
@@ -127,13 +127,15 @@ async function afterRefresh(log: FermataLog, db: D1Database, revoke: (grantId: s
   }
   if (!hit.value) return;
   logFermata(log, "refresh_reused");
+  // The end entry first: it is what makes the TokenAuthority refuse, whatever the library's KV still holds (D-255).
+  // If it can't be written, nothing is revoked: the next presentation of the retired token tries again.
+  if (!(await writeEnd(log, db, named.grantId, "refresh_reused"))) return;
   try {
     await revoke(named.grantId, named.subjectId);
   } catch {
+    // The Grant is ended for Cadence already; its record stays until a retry or its expiry.
     logFermata(log, "refresh_reuse_revoke_failed");
-    return;
   }
-  await writeEnd(log, db, named.grantId, "refresh_reused");
 }
 
 export async function token(request: Request, env: Env, ctx: ExecutionContext, f: Fermata): Promise<Response> {

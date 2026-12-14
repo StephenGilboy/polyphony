@@ -103,6 +103,30 @@ describe("security: refresh token reuse ends the Grant (FU-725, D-357)", () => {
     expect((await f.authority().validateToken(third.access_token)).ok).toBe(true);
   });
 
+  it("given the end entry can't be written, then nothing is revoked (the end entry comes first, D-255), and the next presentation of the retired token ends the Grant", async () => {
+    const f = fermataFor();
+    const clientId = await registered(f);
+    const { tokens } = await f.client.signInAndRedeem(clientId);
+    const t1 = tokens.refresh_token ?? "";
+    const second = await rotate(f, clientId, t1);
+    const third = await rotate(f, clientId, second.refresh_token);
+    const real = f.env["DB"] as { prepare(q: string): unknown; batch(s: unknown[]): Promise<unknown[]> };
+    f.env["DB"] = {
+      prepare: (q: string) => {
+        if (q.startsWith("INSERT INTO audit_log")) throw new Error("d1 refuses the end entry");
+        return real.prepare(q);
+      },
+      batch: (s: unknown[]) => real.batch(s),
+    };
+    const { lines } = await captured(() => f.client.refresh(clientId, t1));
+    expect(lines.some((l) => l.includes("end_entry_failed"))).toBe(true);
+    f.env["DB"] = real;
+    expect((await f.authority().validateToken(third.access_token)).ok).toBe(true);
+    expect((await auditFor(grantOf(t1))).map((e) => e["event"]).filter((e) => e !== "refreshed")).toEqual(["granted"]);
+    expect((await f.client.refresh(clientId, t1)).status).toBe(400);
+    await revokedForBoth(f, clientId, grantOf(t1), third);
+  });
+
   it("given a reuse, then the log names the reason and never a token", async () => {
     const f = fermataFor();
     const clientId = await registered(f);
