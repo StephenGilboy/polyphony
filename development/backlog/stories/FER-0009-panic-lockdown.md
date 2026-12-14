@@ -37,6 +37,8 @@ paths:
   - edge/workers/fermata/src/shell/oauth/callback.ts
   - edge/workers/fermata/src/shell/oauth/authorize.ts
   - edge/workers/fermata/src/shell/oauth/log.ts
+  - edge/workers/fermata/src/shell/oauth/app.ts
+  - edge/workers/fermata/src/shell/oauth/link.ts
   - edge/workers/fermata/src/shell/owner_grant/**
   - edge/workers/fermata/src/domain/oauth/**
   - edge/workers/fermata/test/**
