@@ -1219,6 +1219,25 @@ given_a_scratch_copy_of_the_repo_then_it_carries_no_browsers_and_no_test_results
     [[ -z "$(find "$ws" -name test-results -o -name playwright-report | head -1)" ]] || fail "a scratch copy carries Playwright output"
 }
 
+given_the_a11y_pause_when_the_browsers_and_a11y_steps_run_then_they_do_nothing_and_say_why() {
+    local ws="$SCRATCH/a11y-paused" out
+    given "a Worker package with a page registry and no a11y script, which the a11y step would refuse"
+    repo_copy "$ws"
+    mkdir -p "$ws/edge/workers/fx/src/domain"
+    printf '{ "name": "fx", "private": true, "scripts": { "typecheck": "tsc -p .", "test": "vitest run" } }\n' >"$ws/edge/workers/fx/package.json"
+    printf 'export const pages = [];\n' >"$ws/edge/workers/fx/src/domain/pages.ts"
+    commit_all "$ws" "pages without a11y"
+    when "the a11y step runs without POLYPHONY_A11Y (D-354: paused until production launch)"
+    then_ "it passes without looking at any package or browser, saying it is paused"
+    out="$(env -u POLYPHONY_A11Y bash -c "cd '$ws' && development/scripts/check.sh --only a11y" 2>&1)" || fail "the paused a11y step failed: $out"
+    grep -q "a11y: paused until production launch (D-354, FU-724)" <<<"$out" || fail "it did not say it is paused: $out"
+    when "the browsers step's fetch runs without POLYPHONY_A11Y"
+    then_ "it fetches nothing, saying it is paused"
+    out="$(env -u POLYPHONY_A11Y bash -c "source '$ROOT/development/scripts/lib/tools.sh'; fetch_browsers '$ws'" 2>&1)" || fail "the paused fetch failed: $out"
+    grep -q "a11y: paused until production launch" <<<"$out" || fail "it did not say it is paused: $out"
+    [[ ! -e "$ws/target/browsers" ]] || fail "the paused fetch made target/browsers"
+}
+
 given_an_edge_package_with_a_page_registry_and_no_a11y_script_when_the_gate_runs_then_it_fails() {
     local ws="$SCRATCH/a11y-script" out
     given "a Worker package with src/domain/pages.ts, typecheck and test scripts, and no a11y script"
@@ -1229,7 +1248,7 @@ given_an_edge_package_with_a_page_registry_and_no_a11y_script_when_the_gate_runs
     commit_all "$ws" "pages without a11y"
     when "the a11y step runs"
     then_ "it fails naming the package, before it looks at any browser"
-    if out="$(gate_in "$ws" --only a11y)"; then fail "a registry without an a11y script passed: $out"; fi
+    if out="$(POLYPHONY_A11Y=1 gate_in "$ws" --only a11y)"; then fail "a registry without an a11y script passed: $out"; fi
     grep -q "fx: has src/domain/pages.ts but no a11y script" <<<"$out" || fail "refused for another reason: $out"
 }
 
@@ -1243,7 +1262,7 @@ given_a_pull_request_that_changes_no_edge_code_when_a11y_runs_then_it_skips_the_
     commit_all "$ws" "docs only"
     when "the a11y step runs with GATE_A11Y_BASE set to the base"
     then_ "it passes without looking at any browser, saying why"
-    out="$(GATE_A11Y_BASE="$base" gate_in "$ws" --only a11y)" || fail "a docs-only pull request failed the a11y step: $out"
+    out="$(GATE_A11Y_BASE="$base" POLYPHONY_A11Y=1 gate_in "$ws" --only a11y)" || fail "a docs-only pull request failed the a11y step: $out"
     grep -q "a11y: skipped, no edge code or a11y plumbing changed since $base" <<<"$out" || fail "it did not say it skipped: $out"
 }
 
@@ -1257,10 +1276,10 @@ given_a_pull_request_that_changes_edge_code_or_an_unreadable_base_when_a11y_runs
     commit_all "$ws" "edge change"
     when "the a11y step runs with GATE_A11Y_BASE set to the base, and again with a base that isn't a commit"
     then_ "it goes on to the browsers both times (this copy has none, so it may fail there), naming why it runs"
-    out="$(GATE_A11Y_BASE="$base" gate_in "$ws" --only a11y)" || true
+    out="$(GATE_A11Y_BASE="$base" POLYPHONY_A11Y=1 gate_in "$ws" --only a11y)" || true
     grep -q "a11y: edge/packages/a11y-testkit/src/findings.ts changed since $base, so it runs" <<<"$out" || fail "an edge change did not run a11y: $out"
     if grep -q "a11y: skipped" <<<"$out"; then fail "an edge change was skipped: $out"; fi
-    out="$(GATE_A11Y_BASE=0123456789abcdef0123456789abcdef01234567 gate_in "$ws" --only a11y)" || true
+    out="$(GATE_A11Y_BASE=0123456789abcdef0123456789abcdef01234567 POLYPHONY_A11Y=1 gate_in "$ws" --only a11y)" || true
     grep -q "a11y: can't diff against 0123456789abcdef0123456789abcdef01234567, so it runs" <<<"$out" || fail "an unreadable base did not fail safe: $out"
 }
 
@@ -2352,6 +2371,7 @@ scenarios=(
     given_a_platform_with_no_cargo_deny_release_when_the_advisories_step_runs_then_it_says_so_first
     given_tools_table_then_the_expected_tool_count_is_computed_and_every_tool_covers_every_platform
     given_a_scratch_copy_of_the_repo_then_it_carries_no_advisory_data
+    given_the_a11y_pause_when_the_browsers_and_a11y_steps_run_then_they_do_nothing_and_say_why
     given_an_edge_package_with_a_page_registry_and_no_a11y_script_when_the_gate_runs_then_it_fails
     given_a_pull_request_that_changes_no_edge_code_when_a11y_runs_then_it_skips_the_browsers_and_passes
     given_a_pull_request_that_changes_edge_code_or_an_unreadable_base_when_a11y_runs_then_it_does_not_skip
