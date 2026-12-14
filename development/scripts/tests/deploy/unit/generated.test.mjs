@@ -7,7 +7,6 @@ import {
   LABELS,
   base32Decode,
   base32Encode,
-  deriveStagingBackupCodes,
   deriveStagingTotpSecret,
   pairKid,
   planGenerated,
@@ -53,14 +52,9 @@ test("given staging's passphrase, the TOTP secret is HKDF-SHA256 under the versi
   assert.notEqual(deriveStagingTotpSecret(PASS + "x"), want, "a new passphrase rotates it");
 });
 
-test("given staging's passphrase, the backup codes are derived under their own label, distinct and stable", () => {
-  assert.equal(LABELS.backupCodes, "polyphony/staging/backup-codes/v1");
-  const a = deriveStagingBackupCodes(PASS);
-  assert.equal(a.length, 10);
-  assert.equal(new Set(a).size, 10);
-  for (const c of a) assert.match(c, /^[a-z2-7]{5}-[a-z2-7]{5}$/);
-  assert.deepEqual(deriveStagingBackupCodes(PASS), a);
-  assert.ok(!a.includes(deriveStagingTotpSecret(PASS)));
+test("security: backup codes are never derived or generated outside Fermata (FER-0008, D-355): no label, no kind", () => {
+  assert.deepEqual(Object.keys(LABELS).sort(), ["claims", "totp"]);
+  assert.throws(() => readManifest({ workers: { fermata: [{ name: "OWNER_BACKUP_CODES", kind: "derived-backup-codes" }] } }), /unknown kind "derived-backup-codes"/);
 });
 
 const manifest = (workers) => readManifest({ workers });
@@ -90,11 +84,10 @@ test("given a first deploy, each missing secret is generated once, and two peppe
   assert.match(r.put.fermata.BACKUP_CODE_PEPPER, /^[A-Za-z0-9_-]{43}$/);
 });
 
-test("given staging, the derived TOTP and backup codes are what the live checks derive", () => {
-  const m = manifest({ fermata: [{ name: "TOTP_SECRET", kind: "derived-totp" }, { name: "OWNER_BACKUP_CODES", kind: "derived-backup-codes" }] });
+test("given staging, the derived TOTP secret is what the live checks derive", () => {
+  const m = manifest({ fermata: [{ name: "TOTP_SECRET", kind: "derived-totp" }] });
   const r = planGenerated({ manifest: m, env: "staging", existing: {}, passphrase: PASS, gen });
   assert.equal(r.put.fermata.TOTP_SECRET, deriveStagingTotpSecret(PASS));
-  assert.deepEqual(JSON.parse(r.put.fermata.OWNER_BACKUP_CODES), deriveStagingBackupCodes(PASS));
 });
 
 test("security: given production, a derived kind is refused (production's are random, from the bootstrap)", () => {
@@ -307,10 +300,10 @@ test("given the committed secrets manifest, Fermata gets its Owner TOTP secret b
 
 // FER-0007 PR 6a/6b (FU-703, FU-605): a sourced value that changed under a Worker is put again.
 const SOURCED_ROWS = manifest({
-  fermata: [{ name: "OWNER_TOTP_SECRET", kind: "owner-totp" }, { name: "TOTP_SECRET", kind: "derived-totp" }, { name: "OWNER_BACKUP_CODES", kind: "derived-backup-codes" }, { name: "LINK_PEPPER", kind: "random32" }, { name: "OWNER_EMAIL", kind: "owner-email" }],
+  fermata: [{ name: "OWNER_TOTP_SECRET", kind: "owner-totp" }, { name: "TOTP_SECRET", kind: "derived-totp" }, { name: "LINK_PEPPER", kind: "random32" }, { name: "OWNER_EMAIL", kind: "owner-email" }],
   "motif-echo": [{ name: "ECHO_PEPPER", kind: "random32" }],
 });
-const PRESENT = { fermata: ["OWNER_TOTP_SECRET", "TOTP_SECRET", "OWNER_BACKUP_CODES", "LINK_PEPPER", "OWNER_EMAIL"], "motif-echo": ["ECHO_PEPPER"] };
+const PRESENT = { fermata: ["OWNER_TOTP_SECRET", "TOTP_SECRET", "LINK_PEPPER", "OWNER_EMAIL"], "motif-echo": ["ECHO_PEPPER"] };
 const OTHER_TOTP = ["JBSWY3DPEHPK3PXP", "JBSWY3DPEHPK3PXP"].join("");
 const run = (o) => planGenerated({ manifest: SOURCED_ROWS, existing: PRESENT, deployed: ["fermata", "motif-echo"], current: ["fermata", "motif-echo"], ownerEmail: "owner@example.test", gen, ...o });
 
@@ -326,7 +319,7 @@ test("given staging's passphrase rotated (FU-605), every sourced row of the Work
   const r = run({ env: "staging", passphrase: `${PASS}-rotated`, liveSource: live });
   assert.deepEqual(r.problems, []);
   assert.deepEqual(Object.keys(r.put), ["fermata"]);
-  assert.deepEqual(Object.keys(r.put.fermata).sort(), ["OWNER_BACKUP_CODES", "OWNER_TOTP_SECRET", "TOTP_SECRET"]);
+  assert.deepEqual(Object.keys(r.put.fermata).sort(), ["OWNER_TOTP_SECRET", "TOTP_SECRET"]);
   assert.equal(r.put.fermata.OWNER_TOTP_SECRET, deriveStagingTotpSecret(`${PASS}-rotated`));
   assert.notEqual(r.source.fermata, live.fermata);
 });
@@ -343,7 +336,7 @@ test("security: given a live version with no fingerprint, or a malformed one, th
   for (const liveSource of [{}, { fermata: "" }, { fermata: "not a fingerprint" }]) {
     const r = run({ env: "staging", passphrase: PASS, liveSource });
     assert.deepEqual(Object.keys(r.put), ["fermata"]);
-    assert.deepEqual(Object.keys(r.put.fermata).sort(), ["OWNER_BACKUP_CODES", "OWNER_TOTP_SECRET", "TOTP_SECRET"]);
+    assert.deepEqual(Object.keys(r.put.fermata).sort(), ["OWNER_TOTP_SECRET", "TOTP_SECRET"]);
   }
 });
 

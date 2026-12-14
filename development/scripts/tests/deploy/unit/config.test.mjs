@@ -133,9 +133,9 @@ test("security: given settings.json, the Subject pepper is an environment secret
   assert.ok(!(settings.secrets ?? []).includes("POLYPHONY_SUBJECT_PEPPER"), "never a repository secret, which a branch workflow could read");
 });
 
-test("security: given a root's command, the Subject pepper, the Owner TOTP secret and the backup codes are never in its environment", () => {
+test("security: given a root's command, the Subject pepper and the Owner TOTP secret are never in its environment", () => {
   for (const job of ["staging", "production"]) {
-    const env = { ...agreeing(job), POLYPHONY_OWNER_TOTP_SECRET: `${SENTINEL}-totp`, POLYPHONY_OWNER_BACKUP_CODES: `${SENTINEL}-codes` };
+    const env = { ...agreeing(job), POLYPHONY_OWNER_TOTP_SECRET: `${SENTINEL}-totp` };
     for (const root of Object.keys(JOBS[job].roots)) {
       const r = rootEnv(job, root, env);
       assert.equal(r.ok, true, `${job}/${root}`);
@@ -145,14 +145,22 @@ test("security: given a root's command, the Subject pepper, the Owner TOTP secre
   }
 });
 
-test("security: given a job's environment, childEnv drops exactly the Subject pepper, the Owner TOTP secret and the backup codes", () => {
-  assert.deepEqual([...HELD_BACK].sort(), ["POLYPHONY_OWNER_BACKUP_CODES", "POLYPHONY_OWNER_TOTP_SECRET", "POLYPHONY_SUBJECT_PEPPER"]);
-  const env = { ...agreeing("production"), POLYPHONY_OWNER_TOTP_SECRET: "t", POLYPHONY_OWNER_BACKUP_CODES: "c" };
+test("security: given a job's environment, childEnv drops exactly the Subject pepper and the Owner TOTP secret", () => {
+  assert.deepEqual([...HELD_BACK].sort(), ["POLYPHONY_OWNER_TOTP_SECRET", "POLYPHONY_SUBJECT_PEPPER"]);
+  const env = { ...agreeing("production"), POLYPHONY_OWNER_TOTP_SECRET: "t" };
   const out = childEnv(env);
   for (const n of HELD_BACK) assert.equal(out[n], undefined, n);
   const kept = Object.keys(env).filter((n) => !HELD_BACK.includes(n));
   assert.deepEqual(Object.keys(out).sort(), kept.sort());
   assert.equal(env.POLYPHONY_SUBJECT_PEPPER, V.pepper, "the job's own environment is untouched");
+});
+
+// FER-0008 PR 5 (D-355): Fermata makes every backup set, so no deploy job holds codes.
+test("security: no deploy job, the deploy check or the deploy workflow names the retired POLYPHONY_OWNER_BACKUP_CODES", () => {
+  const retired = ["POLYPHONY", "OWNER", "BACKUP", "CODES"].join("_");
+  for (const [job, j] of Object.entries(JOBS)) assert.ok(![...j.extra, ...j.vars].includes(retired), job);
+  assert.ok(!HELD_BACK.includes(retired));
+  for (const f of ["development/scripts/deploy/lib/config.mjs", ".github/workflows/deploy.yml"]) assert.ok(!readFileSync(join(ROOT, f), "utf8").includes(retired), `${f} still names it`);
 });
 
 test("given a staging or production job whose pepper, Owner email and Owner SubjectId agree, the check lets the deploy go ahead", () => {

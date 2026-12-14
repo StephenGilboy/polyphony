@@ -614,19 +614,19 @@ security_given_the_staging_or_production_job_then_the_pepper_and_owner_email_are
     done
 }
 
-security_given_the_staging_and_production_deploys_then_wrangler_and_the_live_hook_never_see_the_pepper_totp_or_backup_codes() {
+security_given_the_staging_and_production_deploys_then_wrangler_and_the_live_hook_never_see_the_pepper_or_totp() {
     local out envlog repo bulk
-    given "the staging job, with production's Owner TOTP secret and backup codes also in its environment"
+    given "the staging job, with production's Owner TOTP secret also in its environment"
     job_env staging
     use_fake_pnpm
-    export FAKE_PNPM_ENV="$SCRATCH/pnpm.env" POLYPHONY_OWNER_TOTP_SECRET="$SENTINEL-totp" POLYPHONY_OWNER_BACKUP_CODES="$SENTINEL-codes"
+    export FAKE_PNPM_ENV="$SCRATCH/pnpm.env" POLYPHONY_OWNER_TOTP_SECRET="$SENTINEL-totp"
     api "[$(hook_routes),$(workers_absent),$PAGE_RULES]"
     when "staging.sh deploys Echo through the guard"
     out="$(run "$DEPLOY/staging.sh")" || { show "$out"; fail "it failed"; }
-    then_ "wrangler's environment holds none of the three, by name or by value"
+    then_ "wrangler's environment holds neither the pepper nor the TOTP secret, by name or by value"
     [[ -s "$FAKE_PNPM_ENV" ]] || fail "wrangler didn't run"
-    if grep -E '^(POLYPHONY_SUBJECT_PEPPER|POLYPHONY_OWNER_TOTP_SECRET|POLYPHONY_OWNER_BACKUP_CODES)=' "$FAKE_PNPM_ENV" >/dev/null; then fail "a held-back name reached wrangler"; fi
-    if grep -qF -e "$PEPPER" -e "$SENTINEL-totp" -e "$SENTINEL-codes" "$FAKE_PNPM_ENV"; then fail "a held-back value reached wrangler"; fi
+    if grep -E '^(POLYPHONY_SUBJECT_PEPPER|POLYPHONY_OWNER_TOTP_SECRET)=' "$FAKE_PNPM_ENV" >/dev/null; then fail "a held-back name reached wrangler"; fi
+    if grep -qF -e "$PEPPER" -e "$SENTINEL-totp" "$FAKE_PNPM_ENV"; then fail "a held-back value reached wrangler"; fi
     no_sentinel "$out"
     given "the staging job again, where Echo's secrets manifest has a subject-pepper row"
     repo="$(repo_with_pepper_row)"
@@ -656,10 +656,10 @@ security_given_the_staging_and_production_deploys_then_wrangler_and_the_live_hoo
     envlog="$SCRATCH/hook.env"
     when "cli.mjs with-workers-dev starts the live hook (here, a command that records its environment)"
     out="$(cd "$ROOT" && run node "$DEPLOY/lib/cli.mjs" with-workers-dev production -- bash -c 'env >"$1"' _ "$envlog")" || { show "$out"; fail "it failed"; }
-    then_ "the hook's environment holds none of the three"
+    then_ "the hook's environment holds neither"
     [[ -s "$envlog" ]] || fail "the hook didn't run"
-    if grep -E '^(POLYPHONY_SUBJECT_PEPPER|POLYPHONY_OWNER_TOTP_SECRET|POLYPHONY_OWNER_BACKUP_CODES)=' "$envlog" >/dev/null; then fail "a held-back name reached the hook"; fi
-    if grep -qF -e "$PEPPER" -e "$SENTINEL-POLYPHONY_OWNER_TOTP_SECRET" -e "$SENTINEL-POLYPHONY_OWNER_BACKUP_CODES" "$envlog"; then fail "a held-back value reached the hook"; fi
+    if grep -E '^(POLYPHONY_SUBJECT_PEPPER|POLYPHONY_OWNER_TOTP_SECRET)=' "$envlog" >/dev/null; then fail "a held-back name reached the hook"; fi
+    if grep -qF -e "$PEPPER" -e "$SENTINEL-POLYPHONY_OWNER_TOTP_SECRET" "$envlog"; then fail "a held-back value reached the hook"; fi
     grep -q '^CLOUDFLARE_API_TOKEN=' "$envlog" || fail "the hook lost the rest of the job's environment"
     no_sentinel "$out"
 }
@@ -1044,7 +1044,7 @@ scenarios=(
     security_given_a_multi_line_secret_then_every_line_is_masked_before_anything_else_runs
     security_given_a_pepper_owner_email_or_subject_id_that_dont_agree_then_staging_and_production_refuse_before_anything_is_applied_or_deployed
     security_given_the_staging_or_production_job_then_the_pepper_and_owner_email_are_masked_before_anything_else_runs
-    security_given_the_staging_and_production_deploys_then_wrangler_and_the_live_hook_never_see_the_pepper_totp_or_backup_codes
+    security_given_the_staging_and_production_deploys_then_wrangler_and_the_live_hook_never_see_the_pepper_or_totp
     security_given_staging_state_without_good_access_facts_when_the_staging_job_runs_then_no_worker_is_deployed
     security_given_the_staging_job_then_its_reachability_step_probes_each_worker_s_workers_dev_host_and_preview_url_with_the_subdomain_masked
     given_the_unit_checks_when_they_run_then_they_pass
