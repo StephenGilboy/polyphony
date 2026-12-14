@@ -161,7 +161,9 @@ export function grantsPage(deps: EmailSignInDeps = defaultDeps()) {
       const outcome = await checkOwnerCode(c.db, { key, backupKey: await ownerBackupKeyFrom(c.env), owner, code: typed, now, guessId });
       if (outcome.kind === "failed") return unavailableNow();
       const again = (error: OwnerStepError) => list(request, c, p, session, now, { kind: "step", error, typed });
-      const alert = (kind: "denied" | "locked") => alertOwner({ env: c.env, f: c.fermata, db: c.db, waitUntil: c.waitUntil, request, siteName: p.shell.siteName, kind, owner, now, pending: null });
+      const alert = (kind: "denied" | "locked" | "backup_used" | "backup_spent_reuse") => alertOwner({ env: c.env, f: c.fermata, db: c.db, waitUntil: c.waitUntil, request, siteName: p.shell.siteName, kind, owner, now, pending: null });
+      // A spent backup code entered again is mailed at once (FER-0008, D-36), beside any lockout entry.
+      if ((outcome.kind === "Refuse" || outcome.kind === "Deny") && outcome.spentReuse) alert("backup_spent_reuse");
       if (outcome.kind === "Refuse") return again("refused");
       if (outcome.kind === "Locked") {
         alert("locked");
@@ -187,6 +189,10 @@ export function grantsPage(deps: EmailSignInDeps = defaultDeps()) {
         await audit(c, "owner_totp_failed", owner);
         return again("refused");
       }
+      if ("backup" in outcome.spend) {
+        await audit(c, "owner_backup_code_used", owner);
+        alert("backup_used");
+      }
       const replaced = await readGrantsSession(c.db, newHash, now, linkLifetime);
       // Signed out meanwhile: the step is spent and there is no session to raise.
       if (!replaced.ok || replaced.value === null) return seeOther(GRANTS_PATH, grantsSessionClear());
@@ -202,7 +208,7 @@ function hex16(): string {
   return [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-async function audit(c: GrantsContext, event: "owner_view_verified" | "owner_view_denied" | "owner_totp_failed", subjectId: string): Promise<void> {
+async function audit(c: GrantsContext, event: "owner_view_verified" | "owner_view_denied" | "owner_totp_failed" | "owner_backup_code_used", subjectId: string): Promise<void> {
   const entry = makeAuditEntry({ event, subjectId });
   if (!entry.ok || !(await appendAudit(c.db, entry.value)).ok) logFermata(c.fermata.log, "grants_owner_step_failed");
 }
