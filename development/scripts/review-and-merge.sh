@@ -118,6 +118,155 @@ plans_changed="$(git diff --no-renames --name-only "$merge_base" "$head_sha" -- 
 [[ -z "$plans_changed" ]] || problem "the branch changes a plan other than $plan_rel ($(head -n1 <<<"$plans_changed")); exactly one plan, the story's, may change"
 [[ -n "$(git diff --no-renames --name-only "$merge_base" "$head_sha" -- "$plan_rel")" ]] || problem "the branch does not change its plan $plan_rel (the PR title names $id)"
 
+# A caught-up stacked PR (PLAT-0015, D-361): its base PR squash-merged, so
+# its branch carries commits that are not on main. It is judged by content:
+# the head must be main plus exactly the change its Code review approved,
+# measured from the base that review recorded (`base <sha>`, read from the
+# verdict commit's own notes). Then the base PRs' history is left out of the
+# commit walk below. Anything short of that is refused.
+stack_work="$work/stack"
+mkdir -p "$stack_work"
+merged_pulls="$stack_work/merged.jsonl"
+parent_owners="$stack_work/owners"
+: >"$merged_pulls"
+: >"$parent_owners"
+declare -A seen_pull=()
+walk_excl=()
+stacked=""
+
+# merged_pulls_of <commit>: the merged PRs GitHub lists for a commit, as
+# "number head squash" lines (GitHub's record, never the branch's word).
+merged_pulls_of() {
+    gh api "repos/$repo/commits/$1/pulls" >"$stack_work/p.json" 2>/dev/null || echo '[]' >"$stack_work/p.json"
+    "${PY[@]}" -c 'import json,sys
+for x in json.load(open(sys.argv[1])):
+    if x.get("merged_at") and x.get("merge_commit_sha"):
+        print(x["number"], x["head"]["sha"], x["merge_commit_sha"], sep="\t")' "$stack_work/p.json"
+}
+# record_pull <number> <head> <squash>: one merged PR for the facts.
+record_pull() {
+    [[ -z "${seen_pull[$1]:-}" ]] || return 0
+    seen_pull[$1]=1
+    local on_main=false in_head=false
+    git merge-base --is-ancestor "$3" "$base_tip" && on_main=true
+    git merge-base --is-ancestor "$3" "$head_sha" && in_head=true
+    printf '{"number": %s, "head": "%s", "squash": "%s", "squash_on_main": %s, "squash_in_head": %s}\n' \
+        "$1" "$2" "$3" "$on_main" "$in_head" >>"$merged_pulls"
+}
+
+foreign=()
+ours_merge=""
+while read -r mc first rest; do
+    for p in $rest; do
+        if ! git merge-base --is-ancestor "$p" "$base_tip"; then
+            foreign+=("$p")
+        elif [[ "$(git rev-parse "$mc^{tree}")" == "$(git rev-parse "$first^{tree}")" ]] && ! git merge-base --is-ancestor "$p" "$first"; then
+            # A merge of a main commit that took nothing from it: the
+            # `-s ours` catch-up past a base's squash. The branch carries a
+            # base PR's commits, even when it has no foreign parent.
+            ours_merge="$mc"
+        fi
+    done
+done < <(git rev-list --merges --parents "$base_tip..$head_sha")
+for p in "${foreign[@]}"; do
+    while IFS=$'\t' read -r num phead psquash; do
+        [[ -n "$num" ]] || continue
+        git cat-file -e "$phead^{commit}" 2>/dev/null || git fetch -q origin "pull/$num/head" 2>/dev/null || continue
+        git cat-file -e "$psquash^{commit}" 2>/dev/null || continue
+        git merge-base --is-ancestor "$p" "$phead" || continue
+        printf '%s\t%s\n' "$p" "$num" >>"$parent_owners"
+        record_pull "$num" "$phead" "$psquash"
+        walk_excl+=("^$phead")
+    done < <(merged_pulls_of "$p")
+done
+
+# The PR's own commits (none of the merged bases'), oldest first, and the
+# one that added the latest Code review APPROVE, with its verdict line.
+own=()
+own_notes=()
+while read -r c; do
+    own+=("$c")
+    if git cat-file -e "$c:$notes_rel" 2>/dev/null; then
+        git show "$c:$notes_rel" >"$stack_work/n-${#own[@]}"
+        own_notes+=("$stack_work/n-${#own[@]}")
+    else
+        own_notes+=("-")
+    fi
+done < <(git rev-list --reverse --topo-order "$base_tip..$head_sha" "${walk_excl[@]}")
+approved="" verdict_line=""
+if ((${#own[@]} > 0)); then
+    got="$("${PY[@]}" "$SCRIPTS/lib/stack_check.py" approved "${own_notes[@]}")"
+    if [[ -n "$got" ]]; then
+        approved="${own[${got%%$'\t'*}]}"
+        verdict_line="${got#*$'\t'}"
+    fi
+fi
+reviewed="$(grep -oE '\bbase [0-9a-f]{7,40}\b' <<<"$verdict_line" | head -n1 | cut -d' ' -f2 || true)"
+base_sha=""
+[[ -z "$reviewed" ]] || base_sha="$(git rev-parse -q --verify "$reviewed^{commit}" 2>/dev/null || true)"
+
+# Stacked: a merge brings in commits not on main, a merge took nothing from
+# main (the `-s ours` catch-up past a squash), or the review was of a change
+# against a base that is not on main. Otherwise nothing here applies.
+is_stacked=0
+((${#foreign[@]} == 0)) || is_stacked=1
+[[ -z "$ours_merge" ]] || is_stacked=1
+if [[ -n "$reviewed" ]] && { [[ -z "$base_sha" ]] || ! git merge-base --is-ancestor "$base_sha" "$base_tip"; }; then
+    is_stacked=1
+fi
+if ((is_stacked)); then
+    base_on_main=false base_in_approved=false merge_clean=false tree_expected="" differing="" base_owner=""
+    if [[ -n "$base_sha" ]]; then
+        git merge-base --is-ancestor "$base_sha" "$base_tip" && base_on_main=true
+        # The reviewed base may be a merged PR's final head, or an earlier
+        # head of it when the base pushed more after this review.
+        while IFS=$'\t' read -r num phead psquash; do
+            [[ -n "$num" ]] || continue
+            git cat-file -e "$phead^{commit}" 2>/dev/null || git fetch -q origin "pull/$num/head" 2>/dev/null || continue
+            git cat-file -e "$psquash^{commit}" 2>/dev/null || continue
+            git merge-base --is-ancestor "$base_sha" "$phead" || continue
+            record_pull "$num" "$phead" "$psquash"
+            base_owner="$num"
+        done < <(merged_pulls_of "$base_sha")
+        if [[ -n "$approved" ]] && git merge-base --is-ancestor "$base_sha" "$approved"; then
+            base_in_approved=true
+            if tree_expected="$(git merge-tree --write-tree --merge-base="$base_sha" "$merge_base" "$approved" 2>/dev/null | head -n1)"; then
+                merge_clean=true
+                differing="$(git diff --no-renames --name-only "$tree_expected" "$head_sha^{tree}" | head -n 50)"
+            else
+                tree_expected=""
+            fi
+        fi
+    fi
+    "${PY[@]}" -c 'import json,sys
+a = sys.argv
+owners = dict(l.rstrip("\n").split("\t") for l in open(a[3]) if l.strip())
+json.dump({
+    "reviewed_base": a[4] or None, "base_sha": a[5] or None,
+    "base_on_main": a[6] == "true", "base_in_approved": a[7] == "true",
+    "foreign_parents": a[8].split(), "parent_owner": owners,
+    "merged": [json.loads(l) for l in open(a[2]) if l.strip()],
+    "merge_clean": a[9] == "true", "tree_expected": a[10] or None, "tree_head": a[11],
+    "differing": [x for x in a[12].split("\n") if x],
+    "git_version": [int(x) for x in a[13].split(".")[:2]],
+    "main_base": a[14], "approved": a[15] or "0" * 40,
+    "base_owner": int(a[16]) if a[16] else None,
+}, open(a[1], "w"))' "$stack_work/facts.json" "$merged_pulls" "$parent_owners" "$reviewed" "$base_sha" \
+        "$base_on_main" "$base_in_approved" "${foreign[*]}" "$merge_clean" "$tree_expected" \
+        "$(git rev-parse "$head_sha^{tree}")" "$differing" "$(git --version | grep -oE '[0-9]+\.[0-9]+' | head -n1)" \
+        "$merge_base" "$approved" "$base_owner"
+    if judged="$("${PY[@]}" "$SCRIPTS/lib/stack_check.py" judge "$stack_work/facts.json")"; then
+        stacked="${judged#ok$'\t'}"
+        printf '%s\n' "$stacked" >"$facts/stacked"
+        walk_excl+=("^$base_sha")
+    else
+        printf '%s\n' "$judged" | sed 's/^/stacked PR: /' >>"$work/problems"
+        walk_excl=()
+    fi
+else
+    walk_excl=()
+fi
+
 # Commits oldest first. A merge commit is fine only when it brings in main,
 # and it is judged like any other commit by what it adds itself: the paths
 # whose merged content differs from every parent (`--cc`: content staged
@@ -135,7 +284,7 @@ while read -r sha parents; do
     printf '%s\n' "$sha" >"$d/sha"
     if ((${#ps[@]} > 1)); then
         for p in "${ps[@]:1}"; do
-            git merge-base --is-ancestor "$p" "$base_tip" || problem "merge commit ${sha:0:7} merges ${p:0:7}, which is not on main; the order of work can't be checked"
+            git merge-base --is-ancestor "$p" "$base_tip" || [[ -n "$stacked" ]] || problem "merge commit ${sha:0:7} merges ${p:0:7}, which is not on main; the order of work can't be checked"
         done
         git diff-tree --no-commit-id --cc --name-only -r -z --no-renames "$sha" >"$d/files"
     else
@@ -144,7 +293,7 @@ while read -r sha parents; do
     git cat-file -e "$sha:$plan_rel" 2>/dev/null && git show "$sha:$plan_rel" >"$d/plan"
     git cat-file -e "$sha:$story_rel" 2>/dev/null && git show "$sha:$story_rel" >"$d/story"
     git cat-file -e "$sha:$notes_rel" 2>/dev/null && git show "$sha:$notes_rel" >"$d/notes"
-done < <(git rev-list --reverse --topo-order --parents "$base_tip..$head_sha")
+done < <(git rev-list --reverse --topo-order --parents "$base_tip..$head_sha" "${walk_excl[@]}")
 
 git cat-file -e "$merge_base:$readiness_rel" 2>/dev/null && git show "$merge_base:$readiness_rel" >"$work/base-readiness.md"
 git cat-file -e "$head_sha:$readiness_rel" 2>/dev/null && git show "$head_sha:$readiness_rel" >"$work/head-readiness.md"

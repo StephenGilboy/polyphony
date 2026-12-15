@@ -172,6 +172,7 @@ def build(
     pr: dict,
     decisions_added: list[str],
     trailers: list[str],
+    stacked: str | None = None,
 ) -> Message | list[str]:
     refusals: list[str] = []
     parsed = R.parse_title(pr.get("title", ""))
@@ -239,7 +240,8 @@ def build(
         labelled("Decisions", ", ".join(decisions) or "none") + "\n" + labelled("Deviations from the story", deviations),
         "Security\n" + "\n".join(_wrap(s, "- ", "  ") for s in security) + "\n" + labelled("Research", research),
         f"Tests\n{render(tests)}",
-        f"Reviews\nPlan review: {plan_verdict}\nCode review: {code_verdict}" + (f"\n{labelled('Not checked', gaps)}" if gaps else ""),
+        f"Reviews\nPlan review: {plan_verdict}\nCode review: {code_verdict}" + (f"\n{labelled('Not checked', gaps)}" if gaps else "")
+        + (f"\n{stacked}" if stacked else ""),
         labelled("Follow-ups", ", ".join(followups) or "none") + "\n" + labelled("Surprises", surprises),
     ]
     links = f"Story: {story_rel}\nPlan: {plan_rel}\nNotes: {notes_rel}"
@@ -344,6 +346,7 @@ def main(argv: list[str]) -> int:
             pr=pr,
             decisions_added=[x for x in (read("decisions_added") or "").split("\n") if x],
             trailers=trailers,
+            stacked=(read("stacked") or "").strip() or None,
         )
     except (OSError, ValueError, KeyError) as e:
         print(f"cannot read the facts: {e}", file=sys.stderr)

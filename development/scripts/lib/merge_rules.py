@@ -219,15 +219,28 @@ def _code_review_at(c: Commit) -> Verdict | None:
 def approval_index(verdicts: list[Verdict | None]) -> int | None:
     """The index of the commit that added the last verdict's APPROVE: walk
     back while the verdict before is an APPROVE of the same round, so
-    rewording the line (tier, date) does not move the approval. None when
-    the last verdict is not APPROVE."""
+    rewording the line (tier, date) does not move the approval, while an
+    APPROVE of another PR of the chain does not count. None when the last
+    verdict is not APPROVE."""
     if not verdicts or verdicts[-1] is None or verdicts[-1].word != "APPROVE":
         return None
-    rnd = verdicts[-1].round
+    key = verdict_key(verdicts[-1])
     k = len(verdicts) - 1
-    while k > 0 and verdicts[k - 1] is not None and verdicts[k - 1].word == "APPROVE" and verdicts[k - 1].round == rnd:
+    while k > 0 and verdicts[k - 1] is not None and verdicts[k - 1].word == "APPROVE" and verdict_key(verdicts[k - 1]) == key:
         k -= 1
     return k
+
+
+ROUND_LABEL = re.compile(r"^\s*#*\s*Round\s+(\d+)\s*(\([^)]*\))?")
+
+
+def verdict_key(v: Verdict) -> tuple[int, str | None]:
+    """What makes two verdict lines the same verdict: the round and the
+    chain label after it (`Round 1 (PR 2)`). An APPROVE for another PR of the
+    chain, inherited from the base or from main, is a different verdict
+    (FU-704)."""
+    m = ROUND_LABEL.match(v.line)
+    return (v.round, m.group(2) if m else None)
 
 
 def check_order(
