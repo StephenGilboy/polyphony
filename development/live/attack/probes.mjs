@@ -191,14 +191,17 @@ const dcrAbuse = {
     // Over the library's 1 MiB body limit: refused before it is parsed.
     const big = await register(ctx, null, JSON.stringify({ ...REGISTRATION, client_name: name, redirect_uris: [REDIRECT_URI], client_uri: `https://live-check.example.com/${"a".repeat(1_100_000)}` }));
     checks.push({ ok: big.status >= 400 && big.status < 500 && !madeClient(big), detail: `an oversized body: ${big.status}${madeClient(big) ? " with a client" : ""}` });
-    // Markup in the name: refused now, or refused as a Client label before any sign-in form.
-    const marked = await register(ctx, { client_name: '<img src=x onerror="alert(1)">Live check', redirect_uris: [REDIRECT_URI] });
+    // Markup in the name: refused, or stored as plain text (D-86: Fermata escapes every label on every page, and
+    // the consent page that shows it needs a sign-in). Here: its authorization never echoes the markup raw.
+    const MARKUP = '<img src=x onerror="alert(1)">';
+    const marked = await register(ctx, { client_name: `${MARKUP}Live check`, redirect_uris: [REDIRECT_URI] });
     if (!madeClient(marked)) checks.push({ ok: marked.status >= 400 && marked.status < 500 && isJson(marked), detail: `a markup name: ${marked.status}` });
     else {
       const { challenge } = await pkcePair();
       const res = await send(ctx, authorizePath(ctx, { clientId: jsonOf(marked).client_id, challenge }));
-      const ok = isJson(marked) && res.status === 400 && res.header("location") === null;
-      checks.push({ ok, detail: `a markup name: stored as JSON; its authorization ${res.status}${res.header("location") === null ? "" : " with a Location"}` });
+      const raw = res.body.includes(MARKUP);
+      const ok = isJson(marked) && (res.status === 200 || res.status === 400) && res.header("location") === null && !raw;
+      checks.push({ ok, detail: `a markup name: stored as JSON; its authorization ${res.status}${res.header("location") === null ? "" : " with a Location"}${raw ? ", markup echoed raw" : ", not echoed raw"}` });
     }
     return verdict(checks);
   }),
