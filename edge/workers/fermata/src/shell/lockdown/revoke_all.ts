@@ -3,6 +3,7 @@
 // (revoked_by_owner, D-255: the entry first) and then leaves the library.
 // Best effort, in waitUntil: the cutoff already refuses every Grant, so a
 // partial run is safe, and the next press or the Grants page can finish it.
+// It follows the library's cursor, up to REVOKE_ALL_PAGES_MAX pages a Subject.
 // Logs outcomes only, never a Grant or a Subject.
 import type { OAuthHelpers } from "@cloudflare/workers-oauth-provider";
 import { GRANTS_LIST_MAX, type LibraryGrant } from "../../domain/grants_view/grants_view.ts";
@@ -25,6 +26,23 @@ async function endOne(db: D1Database, api: OAuthHelpers, log: FermataLog, subjec
   }
 }
 
+/** The most library pages read for one Subject; past it the cutoff alone stands. */
+export const REVOKE_ALL_PAGES_MAX = 20;
+
+async function endSubject(db: D1Database, api: OAuthHelpers, log: FermataLog, subjectId: string): Promise<boolean> {
+  let ok = true;
+  let cursor: string | undefined;
+  for (let page = 0; page < REVOKE_ALL_PAGES_MAX; page++) {
+    const records: { items: LibraryGrant[]; cursor?: string } = await api.listUserGrants(subjectId, cursor === undefined ? { limit: GRANTS_LIST_MAX } : { limit: GRANTS_LIST_MAX, cursor });
+    for (const g of records.items) {
+      if (g.userId === subjectId && !(await endOne(db, api, log, subjectId, g.id))) ok = false;
+    }
+    if (records.cursor === undefined || records.cursor === "") return ok;
+    cursor = records.cursor;
+  }
+  return false;
+}
+
 export async function revokeAll(db: D1Database, api: OAuthHelpers, log: FermataLog): Promise<void> {
   const subjects = await subjectsWithEmail(db, REVOKE_ALL_SUBJECTS_MAX);
   if (!subjects.ok) {
@@ -33,15 +51,10 @@ export async function revokeAll(db: D1Database, api: OAuthHelpers, log: FermataL
   }
   let failed = false;
   for (const s of subjects.value) {
-    let records: { items: LibraryGrant[] };
     try {
-      records = await api.listUserGrants(s.subjectId, { limit: GRANTS_LIST_MAX });
+      if (!(await endSubject(db, api, log, s.subjectId))) failed = true;
     } catch {
       failed = true;
-      continue;
-    }
-    for (const g of records.items) {
-      if (g.userId === s.subjectId && !(await endOne(db, api, log, s.subjectId, g.id))) failed = true;
     }
   }
   logFermata(log, failed ? "lockdown_revoke_failed" : "lockdown_revoked_all");

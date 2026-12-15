@@ -357,8 +357,9 @@ export function grantsPage(deps: EmailSignInDeps = defaultDeps()) {
         alert("backup_used");
       }
       logFermata(c.fermata.log, form.on ? "lockdown_pressed" : "lockdown_cleared");
-      // After the answer: every Grant revoked as a record (the cutoff already refuses them), then the Owner's mail.
-      c.waitUntil((form.on ? revokeAll(c.db, c.api, c.fermata.log) : Promise.resolve()).then(() => alertLockdown(c.env, c.fermata, c.db, now)));
+      // After the answer: the Owner's mail, and on a press every Grant revoked as a record (the
+      // cutoff already refuses them). The mail starts first and never waits behind revoke-all.
+      c.waitUntil(Promise.allSettled([alertLockdown(c.env, c.fermata, c.db, now), form.on ? revokeAll(c.db, c.api, c.fermata.log) : Promise.resolve()]));
       return seeOther(`${GRANTS_PATH}?lockdown=${form.on ? "on" : "off"}`);
     },
   });

@@ -6,9 +6,13 @@
 // A sent alert sets the row's alerted_at; a failed send leaves it for the
 // next run. On real local D1 and KV, with a recording send_email binding.
 import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
+import type { OAuthHelpers } from "@cloudflare/workers-oauth-provider";
 import { describe, expect, it } from "vitest";
 import { GRANTS_COOKIE, grantsSessionHashInput } from "../../src/domain/grants_view/grants_view.ts";
+import { revokeAll } from "../../src/shell/lockdown/revoke_all.ts";
+import { fermataLog } from "../../src/shell/oauth/log.ts";
 import { keyedHash, pagesFor } from "../../src/shell/pages.ts";
+import { captured } from "../helpers.ts";
 import { codeAt, decodeOwnerTotpSecret, totpKey } from "../../src/shell/owner_grant/totp.ts";
 import { identityOf } from "../fixtures/config.ts";
 import { freshStorePerTest } from "../storage/fixtures.ts";
@@ -122,5 +126,28 @@ describe("security: after a press, every Grant is revoked as a record (acceptanc
     await db.prepare("INSERT INTO audit_log (event, subject_id, grant_id, client_id, client_name, scopes) SELECT 'revoked', subject_id, grant_id, client_id, client_name, scopes FROM audit_log WHERE grant_id = ?1 AND event = 'granted'").bind(id).run();
     await switchTo(f, await session(f), "on", await totpAt(0));
     expect((await auditFor(id)).map((e) => e["event"])).toEqual(["granted", "revoked"]);
+  });
+});
+
+describe("given a Subject whose Grants fill more than one library page (PR 5b review)", () => {
+  it("then revoke-all follows the cursor and ends every Grant, and a library that throws is logged, not thrown", async () => {
+    const f = fermataFor();
+    const clientId = await registered(f);
+    const ids = [grantOf((await f.client.signInAndRedeem(clientId)).tokens.access_token), grantOf((await f.client.signInAndRedeem(clientId)).tokens.access_token)];
+    const subjectId = String((await rows("audit_log")).find((e) => e["event"] === "granted")?.["subject_id"]);
+    const revoked: string[] = [];
+    const item = (id: string) => ({ id, userId: subjectId, clientId, scope: [], metadata: {}, createdAt: 0 });
+    const paged = {
+      listUserGrants: async (_s: string, o?: { cursor?: string }) => (o?.cursor === "next" ? { items: [item(ids[1] ?? "")] } : { items: [item(ids[0] ?? "")], cursor: "next" }),
+      revokeGrant: async (id: string) => void revoked.push(id),
+    } as unknown as OAuthHelpers;
+    const { lines } = await captured(() => revokeAll(db, paged, fermataLog("staging")));
+    expect(revoked).toEqual(ids);
+    for (const id of ids) expect((await auditFor(id)).map((e) => e["event"])).toEqual(["granted", "revoked_by_owner"]);
+    expect(lines.join("\n")).toContain('"outcome":"lockdown_revoked_all"');
+
+    const broken = { listUserGrants: async () => Promise.reject(new Error("library down")) } as unknown as OAuthHelpers;
+    const after = await captured(() => revokeAll(db, broken, fermataLog("staging")));
+    expect(after.lines.join("\n")).toContain('"outcome":"lockdown_revoke_failed"');
   });
 });
