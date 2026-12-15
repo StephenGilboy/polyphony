@@ -39,6 +39,9 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | 9 | OPS-0009 Rotate staging's state passphrase and read-only state credential, so the Owner holds working ones | INFRA-0004, INFRA-0005, INFRA-0008, OPS-0006, PLAT-0010 and PLAT-0012 merged |
 | 9 | PLAT-0013 Scripts a person runs end with a result they can't miss | INFRA-0004, PLAT-0011, PLAT-0012 and OPS-0009 merged |
 | 9 | PLAT-0014 Review evidence a tool made - a risk map, weakened tests, tests that fail before and pass after, and what reviewers could not check | PLAT-0010, PLAT-0012 and OPS-0009 merged |
+| 9 | PLAT-0015 The merge lane takes a caught-up stacked PR when its content is exactly what was reviewed | PLAT-0004, PLAT-0011, PLAT-0012 and PLAT-0014 merged |
+| 9 | PLAT-0016 The local gate has a time limit and a progress signal, and logs every run | PLAT-0002, PLAT-0008, PLAT-0009, PLAT-0012, PLAT-0013 and PLAT-0014 merged |
+| 9 | PLAT-0017 Agents run the affected-only gate locally; the full run stays in CI on main | PLAT-0010, PLAT-0011, PLAT-0012 and PLAT-0016 merged |
 | unplaced | ACC-0002 Live regions, forms and ARIA snapshots in the testkit, with a virtual screen reader | ACC-0001 merged |
 | unplaced | ACC-0003 Real screen readers on hosted runners - VoiceOver and NVDA, nightly and on page changes | ACC-0002 and INFRA-0004 merged |
 | unplaced | ACC-0004 Live sweeps - the testkit against staging before promotion, and production daily | ACC-0003, OPS-0003 and OVT-0001 merged |
