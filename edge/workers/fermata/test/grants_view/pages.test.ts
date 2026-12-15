@@ -5,7 +5,7 @@
 import { ASSET_MANIFEST } from "@polyphony/site-shell";
 import { describe, expect, it } from "vitest";
 import type { GrantRow } from "../../src/domain/grants_view/grants_view.ts";
-import { dateInWords, isoUtc, renderBackupCodes, renderGrants, renderGrantsCheckInbox, renderGrantsSignIn, renderOpenGrants } from "../../src/domain/pages/grants.ts";
+import { dateInWords, isoUtc, renderBackupCodes, renderForgotten, renderGrants, renderGrantsCheckInbox, renderGrantsSignIn, renderOpenGrants } from "../../src/domain/pages/grants.ts";
 import { assetsFrom } from "../../src/domain/pages/pages.ts";
 import { HTML_ROUTES, pageRegistry } from "../../src/domain/pages/registry.ts";
 
@@ -216,5 +216,44 @@ describe("given the Owner's backup codes (FER-0008 PR 4, D-36)", () => {
     const evil = '<script>x()</script>"onmouseover="y';
     expect(all({ live: true, unspent: 1, error: "refused", typed: evil })).not.toContain('"onmouseover="');
     expect(renderBackupCodes({ ...shell, codes: [evil] })).not.toContain("<script>x()");
+  });
+});
+
+// FER-0010 PR 3: Forget me on the Grants page, and its done page.
+describe("given a Visitor's Grants page, when it renders (Forget me)", () => {
+  it("then a named Forget me section says what goes and what stays, with a required confirmation and a form posting to /oauth/grants/forget", () => {
+    const html = page([active]);
+    expect(html).toContain('<section class="panel" aria-labelledby="forget-me">');
+    expect(html).toContain('<h2 id="forget-me">Forget me</h2>');
+    expect(html).toContain('<form method="post" action="/oauth/grants/forget" aria-label="Forget me">');
+    expect(html).toContain('<input id="forget-confirm" name="confirm" type="checkbox" value="yes" required>');
+    expect(html).toContain('<label for="forget-confirm">Yes, revoke every connection and delete my email address (required)</label>');
+    expect(html).toContain("Every connection is revoked");
+    expect(html).toContain("The Audit log keeps");
+    expect(html.indexOf('id="forget-me"')).toBeLessThan(html.indexOf('aria-label="Sign out"'));
+  });
+
+  it("then the Owner's page says Forget me doesn't erase the site owner, with no form", () => {
+    const html = renderGrants({ ...shell, rows: [], status: null, more: false, forget: "owner" });
+    expect(html).toContain('<h2 id="forget-me">Forget me</h2>');
+    expect(html).toContain("Forget me doesn&#39;t erase the site owner.");
+    expect(html).not.toContain('action="/oauth/grants/forget"');
+  });
+
+  it("then its statuses take focus and say nothing was deleted", () => {
+    expect(page([], { kind: "forget", state: "unconfirmed" })).toContain('autofocus>Nothing was deleted. Tick the box to confirm Forget me.</p>');
+    expect(page([], { kind: "forget", state: "owner" })).toContain("autofocus>Nothing was deleted. Forget me doesn&#39;t erase the site owner.</p>");
+  });
+});
+
+describe("given Forget me ran, when the done page renders", () => {
+  it("then it says the connections were revoked and the address deleted, what the Audit log keeps, and offers no list or sign-out", () => {
+    const html = renderForgotten(shell);
+    expect(html).toContain("<title>You&#39;re forgotten");
+    expect(html).toContain('role="status"');
+    expect(html).toContain("Every connection you made is revoked");
+    expect(html).toContain("The Audit log keeps");
+    expect(html).not.toContain("Sign out");
+    expect(html).not.toMatch(/[A-Za-z0-9._-]+@[A-Za-z0-9-]+\.[a-z]/);
   });
 });

@@ -9,7 +9,7 @@
 // Grants: its end entry first (what makes Cadence refuse, D-255), then the
 // library's record and tokens.
 import type { OAuthHelpers } from "@cloudflare/workers-oauth-provider";
-import { lockdownState, switchLockdown } from "@polyphony/counterpoint";
+import { forgetAllowed, lockdownState, switchLockdown } from "@polyphony/counterpoint";
 import { makeAuditEntry } from "../../domain/audit/audit.ts";
 import {
   GRANTS_LIST_MAX,
@@ -25,6 +25,7 @@ import {
   grantsStatus,
   grantsView,
   lockdownFormOf,
+  forgetStatus,
   lockdownStatus,
   ownerStepCodeOf,
   revokeFormOf,
@@ -64,6 +65,7 @@ import { logFermata } from "../oauth/log.ts";
 import { unavailableNow } from "../oauth/respond.ts";
 import type { SignInContext } from "../oauth/sign_in/index.ts";
 import { type EmailSignInDeps, type LinkRequestSpec, defaultDeps, requestLink } from "../oauth/sign_in/email.ts";
+import { forgetMe } from "./forget.ts";
 import { sessionHashOf, sessionOf } from "./session.ts";
 
 export type GrantsContext = SignInContext & { readonly api: OAuthHelpers };
@@ -284,6 +286,11 @@ export function grantsPage(deps: EmailSignInDeps = defaultDeps()) {
       alert("backup_set_made");
       logFermata(c.fermata.log, "grants_backup_made");
       return new Response(renderBackupCodes({ ...p.shell, codes: drawn.value.shown }), { status: 200, headers: pageHeaders(p.config.hsts) });
+    },
+
+    /** Forget me (FER-0010): see forget.ts. */
+    forget(request: Request, c: GrantsContext): Promise<Response> {
+      return forgetMe(request, c, deps.now());
     },
 
     /**
@@ -530,7 +537,11 @@ async function list(request: Request, c: GrantsContext, p: Pages, session: Grant
     } else if ((await ownerTotpKeyFrom(c.env)) !== null) owner = answer?.at === "step" ? { kind: "step", error: answer.error, typed: answer.typed } : { kind: "step" };
   }
   const query = new URL(request.url).searchParams;
-  const status = answer !== undefined ? null : lockdownOn === null ? grantsStatus(query, view, owner?.kind === "all" ? owner.others : []) : (lockdownStatus(query, lockdownOn) ?? grantsStatus(query, view, owner?.kind === "all" ? owner.others : []));
+  // Counterpoint decides whether Forget me may erase this Subject; anything but Allowed shows the Owner's words, never the form.
+  const allowed = forgetAllowed(session.subjectId, c.fermata.ownerSubjectId);
+  const forget = allowed.ok && allowed.value === "Allowed" ? "form" : "owner";
+  const listed = grantsStatus(query, view, owner?.kind === "all" ? owner.others : []);
+  const status = answer !== undefined ? null : ((lockdownOn === null ? null : lockdownStatus(query, lockdownOn)) ?? forgetStatus(query, forget === "owner") ?? listed);
   const code = answer?.error === "locked" ? 429 : answer?.error === "refused" ? 400 : 200;
-  return new Response(renderGrants({ ...p.shell, rows: view.rows, status, more: view.more, ...(owner === undefined ? {} : { owner }) }), { status: code, headers: pageHeaders(p.config.hsts) });
+  return new Response(renderGrants({ ...p.shell, rows: view.rows, status, more: view.more, forget, ...(owner === undefined ? {} : { owner }) }), { status: code, headers: pageHeaders(p.config.hsts) });
 }

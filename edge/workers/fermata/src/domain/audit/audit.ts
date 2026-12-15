@@ -27,6 +27,7 @@ export const AUDIT_EVENTS = Object.freeze([
   "owner_backup_set_made",
   "lockdown_on",
   "lockdown_off",
+  "forgotten",
 ] as const);
 
 export type AuditEvent = (typeof AUDIT_EVENTS)[number];
@@ -55,6 +56,8 @@ const NEEDS: Readonly<Record<AuditEvent, { readonly grant: boolean; readonly cli
   // The Owner turned Lockdown on or off (FER-0009, D-37).
   lockdown_on: { grant: false, client: false },
   lockdown_off: { grant: false, client: false },
+  // A Visitor pressed Forget me (FER-0010, D-364): the SubjectId only, so the log shows it happened without the address.
+  forgotten: { grant: false, client: false },
 });
 
 /** The events that end a Grant: at most one per Grant (D-255, `audit_log_one_end`). */
