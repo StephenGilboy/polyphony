@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SubjectRetention",
+  "description": "Whether the scheduled retention run may delete a Subject's email,\n`subjects` row and last-used rows.",
+  "oneOf": [
+    {
+      "description": "Still within its period, or the configured Owner.",
+      "type": "string",
+      "const": "Keep"
+    },
+    {
+      "description": "Its last Grant ended (or, with none, it was made) long enough ago.",
+      "type": "string",
+      "const": "Forget"
+    }
+  ]
+}

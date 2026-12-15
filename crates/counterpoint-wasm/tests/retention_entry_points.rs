@@ -4,7 +4,8 @@
 #[cfg(test)]
 mod retention_entry_points {
     use counterpoint_wasm::{
-        forget_allowed, retention_cutoff, subject_candidate_cutoff, subject_forgettable,
+        forget_allowed, lapsed_grant_cutoff, retention_cutoff, subject_candidate_cutoff,
+        subject_forgettable,
     };
     use proptest::prelude::*;
     use serde_json::{Value, json};
@@ -47,6 +48,7 @@ mod retention_entry_points {
         ) {
             for answer in [
                 retention_cutoff(&s, n),
+                lapsed_grant_cutoff(&s, n),
                 subject_candidate_cutoff(n),
                 subject_forgettable(&s, o.clone(), n, g.clone(), e.clone(), n),
                 forget_allowed(&s, o.clone()),
@@ -80,6 +82,11 @@ mod retention_entry_points {
             Some(NOW - 366.0 * DAY)
         );
         assert_eq!(value(&retention_cutoff("email", NOW)), Value::Null);
+        assert_eq!(
+            value(&lapsed_grant_cutoff("retired_refresh_token", NOW)).as_f64(),
+            Some(NOW - DAY - 90.0 * DAY)
+        );
+        assert_eq!(value(&lapsed_grant_cutoff("audit_log", NOW)), Value::Null);
         assert_eq!(
             value(&subject_candidate_cutoff(NOW)).as_f64(),
             Some(NOW - 90.0 * DAY)

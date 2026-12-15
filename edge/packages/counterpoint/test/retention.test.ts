@@ -1,7 +1,7 @@
 // FER-0010 in the Workers runtime: the retention rules (D-39) reached from
 // TypeScript, every decision made in WASM. Fermata reads rows and passes
 // D1's Unix seconds; the cutoffs and the Subject verdict come back.
-import { forgetAllowed, retentionCutoff, subjectCandidateCutoff, subjectForgettable, type GrantTimes } from "@polyphony/counterpoint";
+import { forgetAllowed, lapsedGrantCutoff, retentionCutoff, subjectCandidateCutoff, subjectForgettable, type GrantTimes } from "@polyphony/counterpoint";
 import { describe, expect, it } from "vitest";
 import { errorOf, value } from "./helpers";
 
@@ -22,6 +22,8 @@ describe("Retention rules from TypeScript", () => {
     expect(value(retentionCutoff("audit_log", NOW))).toBe(NOW - 366 * DAY);
     for (const r of ["email", "subject_id", "last_used"] as const) expect(value(retentionCutoff(r, NOW))).toBeNull();
     expect(value(subjectCandidateCutoff(NOW))).toBe(NOW - 90 * DAY);
+    expect(value(lapsedGrantCutoff("retired_refresh_token", NOW))).toBe(NOW - DAY - 90 * DAY);
+    expect(value(lapsedGrantCutoff("sign_in_link", NOW))).toBeNull();
   });
 
   it("forgets a Visitor whose last Grant ended more than 90 days ago, and keeps one whose Grant ended since", () => {

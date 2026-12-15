@@ -7,8 +7,8 @@
 mod retention_rules {
     use counterpoint::{
         ForgetAllowed, GrantSpan, MAX_GRANT_SECS, OwnerSubject, RetentionRecord, SubjectId,
-        SubjectRetention, UnixSeconds, forget_allowed, retention_cutoff, subject_candidate_cutoff,
-        subject_forgettable,
+        SubjectRetention, UnixSeconds, forget_allowed, lapsed_grant_cutoff, retention_cutoff,
+        subject_candidate_cutoff, subject_forgettable,
     };
     use proptest::prelude::*;
 
@@ -68,6 +68,25 @@ mod retention_rules {
                 "{r:?}"
             );
         }
+    }
+
+    #[test]
+    fn given_a_retired_token_of_a_grant_with_no_end_entry_then_it_is_due_24_hours_after_the_grant_lapses()
+     {
+        let cutoff = lapsed_grant_cutoff(RetentionRecord::RetiredRefreshToken, t(NOW)).unwrap();
+        assert_eq!(cutoff.get(), NOW - DAY - MAX_GRANT_SECS);
+        for r in [
+            RetentionRecord::SignInLink,
+            RetentionRecord::AuditLog,
+            RetentionRecord::Email,
+            RetentionRecord::GrantsSession,
+        ] {
+            assert_eq!(lapsed_grant_cutoff(r, t(NOW)), None, "{r:?}");
+        }
+        assert_eq!(
+            lapsed_grant_cutoff(RetentionRecord::RetiredRefreshToken, t(DAY)).map(|c| c.get()),
+            Some(0)
+        );
     }
 
     #[test]

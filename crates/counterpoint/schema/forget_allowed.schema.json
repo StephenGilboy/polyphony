@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ForgetAllowed",
+  "description": "Whether Forget me may erase a Subject.",
+  "oneOf": [
+    {
+      "description": "A Visitor: Forget me goes ahead.",
+      "type": "string",
+      "const": "Allowed"
+    },
+    {
+      "description": "The configured Owner, who is not erased this way.",
+      "type": "string",
+      "const": "OwnerRefused"
+    }
+  ]
+}
