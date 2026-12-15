@@ -34,12 +34,20 @@ function fakeStaging({ bad = null, mail = true } = {}) {
   const access = new Map();
   const seen = [];
 
-  const issue = (g) => {
+  // The library's rotation: presenting the current token moves it to previous; presenting the
+  // previous one (its grace for a lost response) keeps it there. Fermata retires what is spent:
+  // the old previous, or after a grace use the current and the presented one (FU-730).
+  const issue = (g, presented = null) => {
     const at = fresh("at");
     const rt = fresh("rt");
     access.set(at, g);
-    if (g.current !== null) g.retired.add(g.previous);
-    g.previous = g.current;
+    if (presented !== null && presented === g.previous) {
+      g.retired.add(g.current);
+      if (bad !== "retired-accepted") g.retired.add(presented);
+    } else {
+      if (g.previous !== null) g.retired.add(g.previous);
+      g.previous = g.current;
+    }
     g.current = rt;
     return { access_token: at, refresh_token: rt, token_type: "bearer", expires_in: 60 };
   };
@@ -115,7 +123,7 @@ function fakeStaging({ bad = null, mail = true } = {}) {
           if (bad !== "reuse-undetected") g.ended = true;
           return json(400, { error: "invalid_grant" });
         }
-        return json(200, issue(g));
+        return json(200, issue(g, t));
       }
       return json(400, { error: "unsupported_grant_type" });
     }
@@ -125,7 +133,7 @@ function fakeStaging({ bad = null, mail = true } = {}) {
   function cadence(req) {
     const auth = req.headers.get("authorization") ?? "";
     const g = access.get(auth.replace(/^Bearer /, ""));
-    if (g === undefined || g.ended) return json(401, { error: "invalid_token" }, { "www-authenticate": 'Bearer error="invalid_token"' });
+    if (g === undefined || (g.ended && bad !== "cadence-honours-after-reuse")) return json(401, { error: "invalid_token" }, { "www-authenticate": 'Bearer error="invalid_token"' });
     return json(200, { jsonrpc: "2.0", id: 3, result: { content: [{ type: "text", text: "Polo" }] } });
   }
 
@@ -178,6 +186,7 @@ const CASES = [
   ["production-takes-staging", "attack.audience"],
   ["reuse-undetected", "attack.refresh-reuse"],
   ["retired-accepted", "attack.refresh-reuse"],
+  ["cadence-honours-after-reuse", "attack.refresh-reuse"],
 ];
 for (const [bad, id] of CASES) {
   test(`security: given a staging where ${bad}, ${id} fails`, async () => {
