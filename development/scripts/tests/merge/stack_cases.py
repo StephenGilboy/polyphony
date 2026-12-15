@@ -84,6 +84,27 @@ def _():
     assert p
 
 
+@scenario("a branch reviewed on a merged base but not caught up past its squash is refused, even with no merges")
+def _():
+    p = bad(GOOD, foreign_parents=(), parent_owner={}, merged=(dataclasses.replace(B, squash_in_head=False),))
+    assert any("caught up past #240" in x for x in p), p
+
+
+@scenario("a reviewed base that is an earlier head of a merged PR is accepted, and the line names the final head")
+def _():
+    old = sha("e")
+    v = S.judge(dataclasses.replace(GOOD, reviewed_base=old[:7], base_sha=old, base_owner=240))
+    assert v.accepted, v.problems
+    assert v.base_pr == B and BH[:7] in v.message_line(X_MAIN, A)
+
+
+@scenario("... but naming an owner PR whose squash is not on main is refused")
+def _():
+    old = sha("e")
+    p = bad(GOOD, reviewed_base=old[:7], base_sha=old, base_owner=240, merged=(dataclasses.replace(B, squash_on_main=False),))
+    assert any("never merged" in x for x in p), p
+
+
 @scenario("a branch carrying the base's commits but not its squash is refused")
 def _():
     p = bad(GOOD, merged=(dataclasses.replace(B, squash_in_head=False),))
@@ -139,7 +160,7 @@ def _():
             git_version=(2, 43) if rnd.random() < 0.95 else (2, 30),
         )
         base_ok = base is not None and f.base_in_approved and (
-            f.base_on_main or (base == BH and merged_pr.squash_on_main))
+            f.base_on_main or (base == BH and merged_pr.squash_on_main and merged_pr.squash_in_head))
         parents_ok = all(owners.get(p) == 240 and merged_pr.squash_on_main and merged_pr.squash_in_head for p in parents)
         want = base_ok and parents_ok and f.merge_clean and f.tree_head == TREE and f.git_version >= (2, 40)
         v = S.judge(f)
@@ -190,3 +211,29 @@ def _():
 def _():
     assert S.parse_git_version("git version 2.43.0") == (2, 43)
     assert S.parse_git_version("nonsense") == (0, 0)
+
+
+def notes(*lines):
+    return "# notes\n\n## Code review\n" + "\n".join(lines) + "\n"
+
+
+@scenario("the approved commit is the one that added this PR's APPROVE, not the base's inherited one")
+def _():
+    base = "### Round 1 (PR 5a): APPROVE (2026-12-15)"
+    mine = "### Round 1 (PR 5b): APPROVE (2026-12-15, base e2f0dce)"
+    got = S.approved_commit([notes(base), notes(base), notes(base, mine), notes(base, mine.replace("2026", "2026"))])
+    assert got == (2, mine), got
+
+
+@scenario("rewording the APPROVE line later doesn't move the approved commit, and the reviewer's words are kept")
+def _():
+    v1 = "### Round 2: APPROVE (mid tier, 2026-12-15, base abc1234)"
+    v2 = "### Round 2: APPROVE (top tier, 2026-12-16, base fff9999)"
+    got = S.approved_commit([None, notes(v1), notes(v2)])
+    assert got == (1, v1), got
+
+
+@scenario("no APPROVE at the head means no approved commit")
+def _():
+    assert S.approved_commit([notes("### Round 1: CHANGES (2026-12-15)")]) is None
+    assert S.approved_commit([None]) is None

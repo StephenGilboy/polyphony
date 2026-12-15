@@ -315,6 +315,28 @@ json.dump(p, open(sys.argv[1], "w"))' "$FIX/${R}_pulls.json"
     log_has 'still carries'
 }
 
+scenario_a_caught_up_stack_carrying_another_story_goes_on_to_the_script() {
+    new_world
+    add_pr 5 2026-12-10T11:00:00Z main false "" src/five.txt
+    TITLE='feat(TST-0009): never caught up' add_pr 9 2026-12-10T13:00:00Z pr5 false merge-ready src/nine.txt
+    TITLE='feat(TST-0011): caught up' add_pr 11 2026-12-10T14:00:00Z pr5 false merge-ready src/eleven.txt
+    # #11 caught up by merging (D-361): the stacked-PR check in
+    # review-and-merge.sh decides it, not the lane's rebase rule.
+    echo moved >src/main-moves.txt
+    g add -A && g commit -q -m "main moves" && g push -q origin main 2>/dev/null
+    g checkout -q pr11
+    g merge -q --no-edit main
+    g push -q origin "HEAD:refs/pull/11/head" 2>/dev/null
+    g checkout -q main
+    python3 -I -c 'import json,sys
+p = [x for x in json.load(open(sys.argv[1])) if x["number"] != 5]
+for x in p: x["base"]["ref"] = "main"
+json.dump(p, open(sys.argv[1], "w"))' "$FIX/${R}_pulls.json"
+    lane --dry-run
+    expect_rc 0
+    if ! grep -q 'rebase 9' <<<"$OUT" || ! grep -q 'merge 11' <<<"$OUT"; then show "$OUT"; fail "expected rebase 9 and merge 11"; fi
+}
+
 scenario_a_pr_that_is_not_a_story_is_left_for_the_steward() {
     new_world
     TITLE='revert: feat(TST-0001): something' add_pr 3 2026-12-10T11:00:00Z main false merge-ready src/three.txt
