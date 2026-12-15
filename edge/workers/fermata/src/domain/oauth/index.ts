@@ -260,14 +260,15 @@ export function clientIdFits(id: unknown): boolean {
 export type RefreshIds = { readonly current: string | null; readonly previous: string | null };
 
 /**
- * After a refresh the library answered with new tokens (FU-725, D-357): the id
- * that left both the current and previous slots for good. Presenting the
- * current token retires the previous one; presenting the previous one (the
- * library's grace for a lost response) retires the current one, which its
- * holder then can't use.
+ * After a refresh the library answered with new tokens (FU-725, FU-734,
+ * D-357): the ids that are spent for good. Presenting the current token
+ * retires the previous one. Presenting the previous one (the library's grace
+ * for a lost response) retires the current one, which its holder then can't
+ * use, and the presented one too: the library keeps it in the previous slot,
+ * so only its retirement makes the grace one step.
  */
-export function retiredByRefresh(before: RefreshIds, presented: string): string | null {
-  if (before.current !== null && presented === before.current) return before.previous !== presented ? before.previous : null;
-  if (before.previous !== null && presented === before.previous) return before.current !== presented ? before.current : null;
-  return null;
+export function retiredByRefresh(before: RefreshIds, presented: string): readonly string[] {
+  if (before.current !== null && presented === before.current) return before.previous !== null && before.previous !== presented ? [before.previous] : [];
+  if (before.previous !== null && presented === before.previous) return before.current !== null ? [before.current, presented] : [presented];
+  return [];
 }
