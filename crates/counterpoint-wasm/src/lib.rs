@@ -29,6 +29,7 @@ mod manifest;
 mod owner_backup;
 mod owner_totp;
 mod policy;
+mod retention;
 mod view;
 
 pub use access::{access_key_for, check_access_assertion, split_access_assertion};
@@ -58,6 +59,10 @@ pub use policy::{
     chat_model_scopes, check_held_scopes, grant_scopes, grantable_scopes, is_owner,
     normalise_email, owner_subject, public_scopes, split_scope_request, subject_id_from_digest,
     subject_kind,
+};
+pub use retention::{
+    forget_allowed, lapsed_grant_cutoff, retention_cutoff, subject_candidate_cutoff,
+    subject_forgettable,
 };
 pub use view::{check_ui_resource, resolve_view, view_digest};
 

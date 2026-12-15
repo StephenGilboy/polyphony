@@ -91,7 +91,11 @@ pub use policy::{
     subject_from_digest,
 };
 pub use result::{Content, ToolErrorCode, ToolResult};
-pub use retention::{RETENTION, RetentionFrom, RetentionRecord, RetentionRule, retention_json};
+pub use retention::{
+    ForgetAllowed, GrantSpan, RETENTION, RetentionFrom, RetentionRecord, RetentionRule,
+    SubjectRetention, forget_allowed, lapsed_grant_cutoff, retention_cutoff, retention_json,
+    subject_candidate_cutoff, subject_forgettable,
+};
 pub use scope::{Scope, ScopeSet, Verb};
 #[cfg(feature = "edge")]
 pub use signing::edge;

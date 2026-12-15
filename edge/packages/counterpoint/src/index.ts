@@ -31,6 +31,9 @@ import type { BackupDecision } from "./generated/owner_backup_decision.ts";
 import type { BackupFound } from "./generated/owner_backup_found.ts";
 import type { OwnerCodeKind } from "./generated/owner_code_kind.ts";
 import type { SubjectKind } from "./generated/subject_kind.ts";
+import type { SubjectRetention } from "./generated/subject_retention.ts";
+import type { ForgetAllowed } from "./generated/forget_allowed.ts";
+import type { RetentionRecord } from "./generated/retention_record.ts";
 import type { ProbeAnswer } from "./generated/motif_health_probe_answer.ts";
 import type { Registry, Transition } from "./generated/motif_health_registry.ts";
 import type { MotifStatus } from "./generated/motif_health_status.ts";
@@ -69,6 +72,9 @@ export type { BackupDecision } from "./generated/owner_backup_decision.ts";
 export type { BackupFound } from "./generated/owner_backup_found.ts";
 export type { OwnerCodeKind } from "./generated/owner_code_kind.ts";
 export type { SubjectKind } from "./generated/subject_kind.ts";
+export type { SubjectRetention } from "./generated/subject_retention.ts";
+export type { ForgetAllowed } from "./generated/forget_allowed.ts";
+export type { RetentionRecord } from "./generated/retention_record.ts";
 export type { ProbeAnswer } from "./generated/motif_health_probe_answer.ts";
 export type { HistoryEntry, OwnerVia, Registry, Transition } from "./generated/motif_health_registry.ts";
 export type { MotifStatus, StatusDetail } from "./generated/motif_health_status.ts";
@@ -1036,4 +1042,59 @@ export function switchLockdown(read: LockdownRead, on: boolean): Result<Lockdown
   const a = lockdownArgs(read);
   if (a === undefined || typeof on !== "boolean") return fail(MALFORMED);
   return rt.call(() => raw.switch_lockdown(...a, on));
+}
+
+// ---------------------------------------------------------------- Retention (FER-0010)
+//
+// What the scheduled retention run and Forget me may delete (D-39). Every
+// `now - period` is worked out in WASM: Fermata reads rows, asks these and
+// deletes by key, and never does time arithmetic on a retention period.
+
+/** One Grant of a Subject as its Audit entries show it: D1's Unix seconds of its `granted` entry and of its end entry (null for none). */
+export type GrantTimes = { readonly grantedAt: number; readonly endedAt: number | null };
+
+/** The newest time a record of kind `record` may have and be due at `now`; null for the records that go with their Subject (email, SubjectId, last-used). */
+export function retentionCutoff(record: RetentionRecord, now: number): Result<number | null> {
+  if (typeof record !== "string" || rt.check(record) !== undefined || !isTime(now)) return fail(MALFORMED);
+  return rt.call(() => raw.retention_cutoff(record, now));
+}
+
+/** For a record that counts from its own Grant's end (a retired refresh token, a Pending owner grant): a Grant granted at or before this time has lapsed long enough for the record to be due, even with no end entry; null for other records. */
+export function lapsedGrantCutoff(record: RetentionRecord, now: number): Result<number | null> {
+  if (typeof record !== "string" || rt.check(record) !== undefined || !isTime(now)) return fail(MALFORMED);
+  return rt.call(() => raw.lapsed_grant_cutoff(record, now));
+}
+
+/** The run's Subject candidates have no `granted` entry after this time: a Subject granted since can't be due yet. */
+export function subjectCandidateCutoff(now: number): Result<number> {
+  return isTime(now) ? rt.call(() => raw.subject_candidate_cutoff(now)) : fail(MALFORMED);
+}
+
+/**
+ * Whether the run may delete the Subject `subjectId` (made at `createdAt`,
+ * with `grants`) at `now`: Forget once 90 days have passed since its last
+ * Grant ended, where a Grant ends at the earlier of its end entry and the
+ * longest Grant lifetime. The configured Owner is always Keep, and so is
+ * any time WASM can't read.
+ */
+export function subjectForgettable(subjectId: string, owner: string | undefined, createdAt: number, grants: readonly GrantTimes[], now: number): Result<SubjectRetention> {
+  const problem = firstProblem(rt.check(subjectId), checkOwner(owner));
+  if (problem) return fail(problem);
+  if (!isTime(createdAt) || !isTime(now) || !Array.isArray(grants)) return fail(MALFORMED);
+  const granted: number[] = [];
+  const ended: number[] = [];
+  for (const g of grants) {
+    if (typeof g !== "object" || g === null || !isTime(g.grantedAt)) return fail(MALFORMED);
+    if (g.endedAt === null) ended.push(-1);
+    else if (isTime(g.endedAt) && g.endedAt >= 0) ended.push(g.endedAt);
+    else return fail(MALFORMED);
+    granted.push(g.grantedAt);
+  }
+  return rt.call(() => raw.subject_forgettable(subjectId, owner, createdAt, Float64Array.from(granted), Float64Array.from(ended), now));
+}
+
+/** Whether Forget me may erase `subjectId`: OwnerRefused for the configured Owner, who is not erased this way. */
+export function forgetAllowed(subjectId: string, owner: string | undefined): Result<ForgetAllowed> {
+  const problem = firstProblem(rt.check(subjectId), checkOwner(owner));
+  return problem ? fail(problem) : rt.call(() => raw.forget_allowed(subjectId, owner));
 }
