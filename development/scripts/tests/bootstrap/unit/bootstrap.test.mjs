@@ -35,6 +35,12 @@ test("given the token specs, both deploy tokens can write notification policies,
     for (const n of names(k)) assert.match(n, /Read$/, `${k}: ${n}`);
   }
   assert.ok(!names("polyphony-plan-readonly-production").some((n) => /^Access/.test(n)), "no Access reads in the production plan token");
+  // FU-635 (D-365): production applies the zone's rate limiting rule; its plan and the drift check read it; staging never touches it.
+  assert.ok(names("polyphony-deploy-production").includes("Zone WAF Write"));
+  assert.ok(names("polyphony-plan-readonly-production").includes("Zone WAF Read"));
+  assert.ok(names("polyphony-drift-readonly").includes("Zone WAF Read"));
+  assert.ok(!names("polyphony-drift-readonly").includes("Zone WAF Write"));
+  assert.ok(!names("polyphony-deploy-staging").some((n) => /^Zone WAF/.test(n)), "staging's token can't change the shared zone's rate limiting rule");
   for (const [k, v] of Object.entries(s)) assert.ok(v.expiresInDays > 0 && v.expiresInDays <= 90, `${k} expires`);
 });
 
