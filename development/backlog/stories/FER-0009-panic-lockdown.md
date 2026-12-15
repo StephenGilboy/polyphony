@@ -39,6 +39,11 @@ paths:
   - edge/workers/fermata/src/shell/oauth/log.ts
   - edge/workers/fermata/src/shell/oauth/app.ts
   - edge/workers/fermata/src/shell/oauth/link.ts
+  - edge/workers/fermata/src/shell/oauth/routes.ts
+  - edge/workers/fermata/src/shell/grants_view/**
+  - edge/workers/fermata/src/domain/grants_view/**
+  - edge/workers/fermata/src/domain/pages/grants.ts
+  - edge/workers/fermata/src/domain/audit/**
   - edge/workers/fermata/src/shell/owner_grant/**
   - edge/workers/fermata/src/domain/oauth/**
   - edge/workers/fermata/test/**
