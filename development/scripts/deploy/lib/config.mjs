@@ -29,6 +29,10 @@ const ALERTS = ["TF_VAR_alert_emails", "TF_VAR_budget_alert_limit"];
 // Names a job may no longer set, and what replaced each (checklist 18).
 export const RETIRED = { TF_VAR_access_alert_emails: "TF_VAR_alert_emails" };
 const HOSTS = ["POLYPHONY_STAGING_HOST", "POLYPHONY_STAGING_ZONE", "POLYPHONY_PRODUCTION_HOST", "POLYPHONY_PRODUCTION_ZONE"];
+// The production root's zone rate limiting rule's limit (FU-635, D-365): a
+// secret of every job that plans or applies that root, for it alone (a
+// limit is private, like the spend threshold).
+const MCP_RATE_LIMIT = "TF_VAR_cadence_mcp_rate_limit";
 // The Owner's identity values that are secrets (D-06), not passed to tofu.
 const IDENTITY_SECRETS = ["POLYPHONY_OWNER_EMAIL", "POLYPHONY_ACCESS_OWNER_IDENTITY"];
 // The environment's Subject pepper (INFRA-0006, D-206): made once by the
@@ -64,12 +68,12 @@ export function childEnv(env) {
 export const JOBS = {
   staging: { token: "CLOUDFLARE_API_TOKEN", roots: { staging: RW() }, ids: true, extra: [...ACCESS_EMAILS, SUBJECT_PEPPER], vars: [...DEPLOY_CONFIG_VARS], deployConfig: true },
   "staging-live": { token: null, roots: { staging: RO() }, ids: false, extra: [], vars: ["POLYPHONY_STAGING_HOST"] },
-  "production-plan": { token: "CLOUDFLARE_API_TOKEN_READONLY_PRODUCTION", roots: { production: RO(), shared: RO("SHARED_") }, ids: true, extra: [...ALERTS], vars: HOSTS },
+  "production-plan": { token: "CLOUDFLARE_API_TOKEN_READONLY_PRODUCTION", roots: { production: RO(), shared: RO("SHARED_") }, ids: true, extra: [...ALERTS, MCP_RATE_LIMIT], vars: HOSTS },
   // Production's Owner TOTP secret: random, made by the bootstrap and shown
   // once (D-170), kept here for the deploy to put into Fermata (FU-270,
   // D-330). Backup codes are Fermata's alone (D-355). Its Subject pepper,
   // likewise from the bootstrap (D-206).
-  production: { token: "CLOUDFLARE_API_TOKEN", roots: { production: RW(), shared: RW("SHARED_") }, ids: true, extra: ["POLYPHONY_OWNER_TOTP_SECRET", SUBJECT_PEPPER, ...ALERTS], vars: [...DEPLOY_CONFIG_VARS], deployConfig: true },
+  production: { token: "CLOUDFLARE_API_TOKEN", roots: { production: RW(), shared: RW("SHARED_") }, ids: true, extra: ["POLYPHONY_OWNER_TOTP_SECRET", SUBJECT_PEPPER, ...ALERTS, MCP_RATE_LIMIT], vars: [...DEPLOY_CONFIG_VARS], deployConfig: true },
   // Staging's state rotation (OPS-0009, D-317): staging's own credentials
   // plus the next passphrase, masked first and never in a root's
   // environment; state-rotate.mjs hands it to tofu alone. The mode
@@ -79,7 +83,7 @@ export const JOBS = {
     token: "CLOUDFLARE_API_TOKEN_READONLY",
     roots: { staging: RO("STAGING_"), production: RO("PRODUCTION_"), shared: RO("SHARED_") },
     ids: true,
-    extra: [...new Set([...ACCESS_EMAILS, ...ALERTS]), "GH_SETTINGS_READ_TOKEN"],
+    extra: [...new Set([...ACCESS_EMAILS, ...ALERTS]), "GH_SETTINGS_READ_TOKEN", MCP_RATE_LIMIT],
     vars: HOSTS,
   },
 };
@@ -170,6 +174,7 @@ export function rootEnv(job, root, env) {
   for (const n of Object.keys(RETIRED)) delete out[n];
   if (root === "staging") for (const n of ACCESS_EMAILS) if (set(env, n)) out[n] = env[n];
   if (root === "shared") for (const n of ALERTS) if (set(env, n)) out[n] = env[n];
+  if (root === "production" && set(env, MCP_RATE_LIMIT)) out[MCP_RATE_LIMIT] = env[MCP_RATE_LIMIT];
   return { ok: true, env: out };
 }
 

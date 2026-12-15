@@ -217,6 +217,28 @@ test("given a mail capture rule named outside the naming template, the gate fail
   expectRule(t, "naming", /cloudflare_email_routing_rule/);
 });
 
+// FU-635 (D-365): a zone has one http_ratelimit entry point, and the free
+// plan one rule; staging and production can share the zone, so only
+// production declares it (staging's Cadence is behind Access).
+test("security: given staging calling the rate limit module, the gate fails", () => {
+  const t = tree();
+  edit(t, "infra/roots/staging/main.tf", (s) => s + '\nmodule "rate_limit" {\n  source = "../../modules/rate-limit"\n}\n');
+  expectRule(t, "rate-limit-production-only", /staging/);
+});
+
+test("given production calling the rate limit module, the gate allows it: it is production's own", () => {
+  const t = tree();
+  const got = rules(t);
+  rmSync(t, { recursive: true, force: true });
+  assert.deepEqual(got.filter((g) => /rate-limit|same-modules/.test(g)), []);
+});
+
+test("given a rate limit ruleset named outside the naming template, the gate fails", () => {
+  const t = tree();
+  edit(t, "infra/modules/rate-limit/main.tf", (s) => s.replace('name        = "polyphony-${var.component}-${var.environment}"', 'name        = "default"'));
+  expectRule(t, "naming", /cloudflare_ruleset/);
+});
+
 test("given production calling a module staging doesn't, the gate fails: they share modules", () => {
   const t = tree();
   edit(t, "infra/roots/production/main.tf", (s) => s + '\nmodule "email" {\n  source = "../../modules/email"\n}\n');
