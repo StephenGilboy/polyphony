@@ -119,6 +119,7 @@
         "TF_STATE_R2_READONLY_SECRET_ACCESS_KEY",
         "TF_VAR_alert_emails",
         "TF_VAR_budget_alert_limit",
+        "TF_VAR_cadence_mcp_rate_limit",
         "TF_VAR_zone_id"
       ],
       "variables": [
@@ -163,6 +164,7 @@
         "TF_STATE_R2_SECRET_ACCESS_KEY",
         "TF_VAR_alert_emails",
         "TF_VAR_budget_alert_limit",
+        "TF_VAR_cadence_mcp_rate_limit",
         "TF_VAR_zone_id"
       ],
       "variables": [
@@ -203,6 +205,7 @@
         "TF_VAR_access_owner_emails",
         "TF_VAR_alert_emails",
         "TF_VAR_budget_alert_limit",
+        "TF_VAR_cadence_mcp_rate_limit",
         "TF_VAR_zone_id"
       ],
       "variables": [

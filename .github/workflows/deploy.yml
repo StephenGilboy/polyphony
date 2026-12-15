@@ -135,6 +135,7 @@ jobs:
           SHARED_TF_STATE_PASSPHRASE: ${{ secrets.SHARED_TF_STATE_PASSPHRASE }}
           TF_VAR_alert_emails: ${{ secrets.TF_VAR_alert_emails }}
           TF_VAR_budget_alert_limit: ${{ secrets.TF_VAR_budget_alert_limit }}
+          TF_VAR_cadence_mcp_rate_limit: ${{ secrets.TF_VAR_cadence_mcp_rate_limit }}
           POLYPHONY_STAGING_HOST: ${{ vars.POLYPHONY_STAGING_HOST }}
           POLYPHONY_STAGING_ZONE: ${{ vars.POLYPHONY_STAGING_ZONE }}
           POLYPHONY_PRODUCTION_HOST: ${{ vars.POLYPHONY_PRODUCTION_HOST }}
@@ -198,6 +199,7 @@ jobs:
           SHARED_TF_STATE_PASSPHRASE: ${{ secrets.SHARED_TF_STATE_PASSPHRASE }}
           TF_VAR_alert_emails: ${{ secrets.TF_VAR_alert_emails }}
           TF_VAR_budget_alert_limit: ${{ secrets.TF_VAR_budget_alert_limit }}
+          TF_VAR_cadence_mcp_rate_limit: ${{ secrets.TF_VAR_cadence_mcp_rate_limit }}
           POLYPHONY_OWNER_TOTP_SECRET: ${{ secrets.POLYPHONY_OWNER_TOTP_SECRET }}
           POLYPHONY_OWNER_EMAIL: ${{ secrets.POLYPHONY_OWNER_EMAIL }}
           POLYPHONY_SUBJECT_PEPPER: ${{ secrets.POLYPHONY_SUBJECT_PEPPER }}

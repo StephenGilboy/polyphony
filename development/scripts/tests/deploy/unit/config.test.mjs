@@ -96,6 +96,7 @@ test("given the production, production-plan and drift jobs, the shared root gets
 test("given the production, production-plan and drift jobs, only the production root gets the MCP rate limit", () => {
   for (const job of ["production", "production-plan", "drift"]) {
     assert.ok(missingFor(job, {}).includes("TF_VAR_cadence_mcp_rate_limit"), job);
+    assert.ok(secretNames(job).includes("TF_VAR_cadence_mcp_rate_limit"), `${job}: masked like the spend threshold`);
     assert.equal(rootEnv(job, "production", full(job)).env.TF_VAR_cadence_mcp_rate_limit, full(job).TF_VAR_cadence_mcp_rate_limit, job);
     for (const root of Object.keys(JOBS[job].roots).filter((r) => r !== "production")) {
       assert.equal(rootEnv(job, root, full(job)).env.TF_VAR_cadence_mcp_rate_limit, undefined, `${job}/${root}`);

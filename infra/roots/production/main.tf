@@ -33,6 +33,12 @@ variable "storage" {
   }))
 }
 
+variable "cadence_mcp_rate_limit" {
+  description = "Requests one address may make to Cadence's /mcp in 10 seconds at one data centre (FU-635, D-365), from the production jobs' TF_VAR_cadence_mcp_rate_limit secret."
+  type        = number
+  sensitive   = true
+}
+
 module "zone_facts" {
   source = "../../modules/zone-facts"
 
@@ -47,6 +53,18 @@ module "storage" {
   account_id  = var.account_id
   environment = var.environment
   components  = var.storage
+}
+
+# Production's own (D-365): the zone's one rate limiting rule. Staging's
+# Workers are behind Access, and a zone has one rule entry point.
+module "rate_limit" {
+  source = "../../modules/rate-limit"
+
+  zone_id             = var.zone_id
+  component           = "cadence"
+  environment         = var.environment
+  path                = "/mcp"
+  requests_per_period = var.cadence_mcp_rate_limit
 }
 
 output "zone_facts" {

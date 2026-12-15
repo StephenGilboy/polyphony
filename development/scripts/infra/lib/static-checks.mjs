@@ -33,6 +33,8 @@ export const NAME_ATTRIBUTE = {
   cloudflare_notification_policy: "name",
   // A label only, but named like everything else (INFRA-0007).
   cloudflare_email_routing_rule: "name",
+  // The zone's rate limiting entry point (FU-635, D-365).
+  cloudflare_ruleset: "name",
 };
 // Their `name` is a hostname Polyphony owns, not a resource name (reviewed).
 export const HOSTNAME_TYPES = new Set(["cloudflare_dns_record", "cloudflare_email_sending_subdomain", "cloudflare_email_routing_dns"]);
@@ -117,7 +119,7 @@ function moduleCalls(text) {
 
 const moduleName = (source) => source.replace(/\/+$/, "").split("/").pop();
 
-/** Only staging calls `access`; only shared calls `observability`; production calls nothing staging doesn't. */
+/** Only staging calls `access`; only shared calls `observability`; only production calls `rate-limit`; otherwise production calls nothing staging doesn't. */
 export function checkModuleCalls(files) {
   const out = [];
   const byRoot = {};
@@ -135,6 +137,10 @@ export function checkModuleCalls(files) {
       if ((c.label === "mail_capture" || moduleName(c.source) === "mail-capture") && place.root !== "staging") {
         out.push(finding("mail-capture-staging-only", `${f.path}:${c.line}`, "only the staging root may call the mail-capture module (D-280)"));
       }
+      // The zone's one rate limiting entry point (FU-635, D-365): production's own.
+      if ((c.label === "rate_limit" || moduleName(c.source) === "rate-limit") && place.root !== "production") {
+        out.push(finding("rate-limit-production-only", `${f.path}:${c.line}`, `only the production root may call the rate-limit module: a zone has one rate limiting entry point, and ${place.root} may share production's zone (D-365)`));
+      }
       // The account-wide alerts (OPS-0004, D-305): applied once, by the shared root.
       if ((c.label === "observability" || moduleName(c.source) === "observability") && place.root !== "shared") {
         out.push(finding("observability-shared-only", `${f.path}:${c.line}`, "only the shared root may call the observability module: its alerts are account-wide (D-305)"));
@@ -142,8 +148,9 @@ export function checkModuleCalls(files) {
     }
   }
   const staging = byRoot.staging ?? new Set();
+  const productionOnly = new Set(["rate-limit"]);
   for (const m of byRoot.production ?? []) {
-    if (!staging.has(m)) out.push(finding("same-modules", "infra/roots/production", `production calls module ${m}, which staging doesn't`));
+    if (!staging.has(m) && !productionOnly.has(m)) out.push(finding("same-modules", "infra/roots/production", `production calls module ${m}, which staging doesn't`));
   }
   const stagingOnly = new Set(["dns", "access", "mail-capture"]);
   for (const m of staging) {

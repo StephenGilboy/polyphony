@@ -37,7 +37,10 @@ const STAGING_DEPLOY = [
 const readForm = (perms) => [...new Map(perms.map((p) => [p.name.replace(/ Write$/, " Read"), { ...p, name: p.name.replace(/ Write$/, " Read") }])).values()];
 // Production keeps Notifications Write (OPS-0004): the shared root's
 // account-wide alerts are applied by production's job.
-const PRODUCTION_DEPLOY = STAGING_DEPLOY.filter((p) => !/^Access/.test(p.name));
+// Production alone applies the zone's rate limiting rule (FU-635, D-365);
+// staging's token never gets Zone WAF, since the zone may be shared.
+const ZONE_WAF = { name: "Zone WAF Write", scope: "zone" };
+const PRODUCTION_DEPLOY = [...STAGING_DEPLOY.filter((p) => !/^Access/.test(p.name)), ZONE_WAF];
 
 /**
  * Whether two token policy lists grant the same thing: per effect and
@@ -84,7 +87,7 @@ export function tokenSpecs() {
     "polyphony-deploy-staging": spec(STAGING_DEPLOY, "staging", "CLOUDFLARE_API_TOKEN"),
     "polyphony-deploy-production": spec(PRODUCTION_DEPLOY, "production", "CLOUDFLARE_API_TOKEN"),
     "polyphony-plan-readonly-production": spec(readForm(PRODUCTION_DEPLOY), "production-plan", "CLOUDFLARE_API_TOKEN_READONLY_PRODUCTION"),
-    "polyphony-drift-readonly": spec(readForm(STAGING_DEPLOY), "drift", "CLOUDFLARE_API_TOKEN_READONLY"),
+    "polyphony-drift-readonly": spec(readForm([...STAGING_DEPLOY, ZONE_WAF]), "drift", "CLOUDFLARE_API_TOKEN_READONLY"),
   };
 }
 
