@@ -242,11 +242,11 @@ test("given Fermata's migrations on SQLite, FU-440's storage check passes, and p
   assert.deepEqual({ audit: count("audit_log"), links: count("sign_in_links"), lastUsed: count("last_used") }, before);
   assert.equal(FERMATA_D1_CHECK.triggers.length, 36);
   assert.equal(db.prepare("SELECT count(*) AS n FROM lockdown_events").get().n, 0, "the check never writes a Lockdown row: one would turn staging's Lockdown on");
-  assert.equal(FERMATA_D1_CHECK.indexes.length, 6);
+  assert.equal(FERMATA_D1_CHECK.indexes.length, 11);
 });
 
 test("security: given a dropped trigger or index, FU-440's storage check fails naming it", async () => {
-  for (const drop of ["DROP TRIGGER audit_log_no_update", "DROP TRIGGER sign_in_links_issued_once", "DROP INDEX audit_log_one_end", "DROP TRIGGER last_used_from_granted", "DROP INDEX audit_log_one_end_v2", "DROP TRIGGER grants_link_requests_one_purpose", "DROP TRIGGER grants_link_requests_follow_link", "DROP TRIGGER sign_in_link_requests_follow_link", "DROP TRIGGER pending_owner_grants_fixed", "DROP TRIGGER owner_totp_state_forward", "DROP TRIGGER owner_code_failures_fixed", "DROP INDEX pending_owner_grants_one_live", "DROP TRIGGER owner_totp_state_no_delete", "DROP TRIGGER owner_totp_state_no_reset", "DROP TRIGGER owner_backup_sets_fixed", "DROP TRIGGER owner_backup_codes_spend_live", "DROP INDEX owner_backup_codes_spent_by", "DROP TRIGGER lockdown_events_alternate", "DROP TRIGGER lockdown_events_time_is_now", "DROP TRIGGER pending_owner_grant_marks_fixed", "DROP INDEX lockdown_events_on"]) {
+  for (const drop of ["DROP TRIGGER audit_log_no_update", "DROP TRIGGER sign_in_links_issued_once", "DROP INDEX audit_log_one_end", "DROP TRIGGER last_used_from_granted", "DROP INDEX audit_log_one_end_v2", "DROP TRIGGER grants_link_requests_one_purpose", "DROP TRIGGER grants_link_requests_follow_link", "DROP TRIGGER sign_in_link_requests_follow_link", "DROP TRIGGER pending_owner_grants_fixed", "DROP TRIGGER owner_totp_state_forward", "DROP TRIGGER owner_code_failures_fixed", "DROP INDEX pending_owner_grants_one_live", "DROP TRIGGER owner_totp_state_no_delete", "DROP TRIGGER owner_totp_state_no_reset", "DROP TRIGGER owner_backup_sets_fixed", "DROP TRIGGER owner_backup_codes_spend_live", "DROP INDEX owner_backup_codes_spent_by", "DROP TRIGGER lockdown_events_alternate", "DROP TRIGGER lockdown_events_time_is_now", "DROP TRIGGER pending_owner_grant_marks_fixed", "DROP INDEX lockdown_events_on", "DROP INDEX subjects_created", "DROP INDEX audit_log_at"]) {
     const { db, exec } = sqliteExec();
     db.exec(drop);
     const problems = await runFermataD1Check(exec);
