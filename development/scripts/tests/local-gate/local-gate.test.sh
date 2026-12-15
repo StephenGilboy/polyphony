@@ -70,6 +70,12 @@ world sec-custom "echo '▶ fmt'"
 gate
 expect_out "local-gate: custom "
 
+scenario "orphans that die during a run are reaped, so they don't linger as zombies"
+world reap "echo '▶ suites'; for i in 1 2 3; do bash -c 'sleep 0.2 &'; done; sleep 2; echo \"zombies=\$(ps -eo stat=,ppid= | awk -v p=\$PPID '\$1 ~ /^Z/ && \$2 == p' | wc -l)\""
+gate
+expect_rc 0
+expect_out "zombies=0"
+
 echo "acceptance"
 
 scenario "a run that prints nothing and uses no CPU for the stall limit is stopped as stalled, naming its step"

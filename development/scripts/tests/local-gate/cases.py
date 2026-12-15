@@ -71,6 +71,17 @@ def _():
     assert G.step_of("✓ clippy (3s)\n") is None
 
 
+@scenario("a step line from a gate run inside the suites doesn't move the step back")
+def _():
+    order = ["pins", "fmt", "owner-name", "suites"]
+    assert G.next_step("fmt", "suites", order) == "suites"
+    assert G.next_step("suites", "owner-name", order) == "suites"
+    assert G.next_step("suites", "not-a-step", order) == "suites"
+    assert G.next_step(None, "pins", order) == "pins"
+    assert G.next_step("x", "y", []) == "y"
+    assert G.next_step("x", None, []) == "x"
+
+
 @scenario("descendants include grandchildren, not siblings")
 def _():
     parents = {10: 1, 11: 10, 12: 11, 13: 1, 14: 12}

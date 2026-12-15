@@ -3,7 +3,7 @@
 a run past its time limit, stops it, and logs every run.
 
 Usage (through development/scripts/local-gate.sh):
-  local_gate.py run --root DIR [--mode MODE] -- <command...>
+  local_gate.py run --root DIR [--mode MODE] [--steps a,b,...] -- <command...>
   local_gate.py status --root DIR
   local_gate.py last --root DIR
 
@@ -71,6 +71,21 @@ def step_of(line: str) -> str | None:
         rest = line[len(STEP_MARK):].strip()
         return rest.split()[0] if rest else None
     return None
+
+
+def next_step(current: str | None, candidate: str | None, order: list[str]) -> str | None:
+    """The step the run is on after seeing `candidate`. With the gate's step
+    order known, only a later step counts: the suites print the step lines of
+    the gates they run inside themselves, which are earlier steps."""
+    if candidate is None:
+        return current
+    if not order:
+        return candidate
+    if candidate not in order:
+        return current
+    if current in order and order.index(candidate) <= order.index(current):
+        return current
+    return candidate
 
 
 def descendants(parents: dict[int, int], root: int) -> set[int]:
@@ -179,7 +194,7 @@ def make_subreaper() -> bool:
         return False
 
 
-def kill_all(grace_s: float) -> None:
+def kill_all(grace_s: float, keep: int) -> None:
     """TERM every process below this one, then KILL what is left."""
     me = os.getpid()
     for sig in (signal.SIGTERM, signal.SIGKILL):
@@ -190,21 +205,35 @@ def kill_all(grace_s: float) -> None:
                 pass
         deadline = time.time() + (grace_s if sig == signal.SIGTERM else 2)
         while time.time() < deadline:
-            reap()
-            if not descendants(proc_parents(), me):
+            reap(keep)
+            if not [p for p in descendants(proc_parents(), me) if p != keep or not zombie(p)]:
                 return
             time.sleep(0.1)
-    reap()
+    reap(keep)
 
 
-def reap() -> None:
-    while True:
+def zombie(pid: int) -> bool:
+    try:
+        stat = Path(f"/proc/{pid}/stat").read_text()
+        return stat[stat.rindex(")") + 2] == "Z"
+    except (OSError, ValueError, IndexError):
+        return True
+
+
+def reap(keep: int) -> None:
+    """Reap the run's orphans that died and were re-parented to this
+    sub-reaper, so they don't linger as zombies in the suites' process groups.
+    Never the gate itself (`keep`): its exit status is the result."""
+    me = os.getpid()
+    for pid, ppid in proc_parents().items():
+        if ppid != me or pid == keep:
+            continue
         try:
-            pid, _ = os.waitpid(-1, os.WNOHANG)
-        except ChildProcessError:
-            return
-        if pid == 0:
-            return
+            stat = Path(f"/proc/{pid}/stat").read_text()
+            if stat[stat.rindex(")") + 2] == "Z":
+                os.waitpid(pid, os.WNOHANG)
+        except (OSError, ValueError, ChildProcessError):
+            pass
 
 
 def write_json(path: Path, data: dict) -> None:
@@ -213,7 +242,7 @@ def write_json(path: Path, data: dict) -> None:
     tmp.replace(path)
 
 
-def run(root: Path, mode: str, cmd: list[str]) -> int:
+def run(root: Path, mode: str, cmd: list[str], order: list[str]) -> int:
     limit_s = env_float("LOCAL_GATE_LIMIT_MIN", 75) * 60
     stall_s = env_float("LOCAL_GATE_STALL_MIN", 10) * 60
     poll_s = env_float("LOCAL_GATE_POLL_S", 15)
@@ -244,9 +273,7 @@ def run(root: Path, mode: str, cmd: list[str]) -> int:
             sys.stdout.flush()
             log.write(line)
             log.flush()
-            s = step_of(line)
-            if s:
-                state["step"] = s
+            state["step"] = next_step(state["step"], step_of(line), order)
             state["lines"] += 1
 
     reader = threading.Thread(target=pump, daemon=True)
@@ -261,6 +288,7 @@ def run(root: Path, mode: str, cmd: list[str]) -> int:
         now = time.time()
         if now - last_poll < poll_s and child.poll() is None:
             continue
+        reap(child.pid)
         cpu = cpu_seconds(descendants(proc_parents(), os.getpid()))
         if suspended(now, last_poll, poll_s):
             print(f"local-gate: the session was paused for {(now - last_poll) / 60:.1f} min; the stall clock restarts", file=sys.stderr)
@@ -275,7 +303,7 @@ def run(root: Path, mode: str, cmd: list[str]) -> int:
             why = "no output and no CPU use" if verdict == STALLED else "the time limit"
             print(f"\nlocal-gate: {verdict.upper()} at {state['step'] or 'start'} ({why}); stopping every process the run started", flush=True)
             break
-    kill_all(grace_s)  # also anything a finished run left behind
+    kill_all(grace_s, child.pid)  # also anything a finished run left behind
     rc = child.wait()
     reader.join(timeout=5)
     log.close()
@@ -320,15 +348,17 @@ def main(argv: list[str]) -> int:
     action, root = argv[0], Path(argv[2])
     rest = argv[3:]
     if action == "run":
-        mode = "full"
+        mode, order = "full", []
         if rest[:1] == ["--mode"]:
             mode, rest = rest[1], rest[2:]
+        if rest[:1] == ["--steps"]:
+            order, rest = [x for x in rest[1].split(",") if x], rest[2:]
         if rest[:1] == ["--"]:
             rest = rest[1:]
         if not rest:
             print("local-gate: run needs a command", file=sys.stderr)
             return 2
-        return run(root, mode, rest)
+        return run(root, mode, rest, order)
     d = gate_dir(root)
     if action == "status":
         hb = read_json(d / "current.json")

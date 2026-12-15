@@ -44,4 +44,10 @@ if [[ -n "${LOCAL_GATE_CHECK:-}" ]]; then
 else
     check="$ROOT/development/scripts/check.sh"
 fi
-exec python3 -I "$LIB" run --root "$ROOT" --mode "$mode" -- "$check" "$@"
+# The gate's step order, so a step line printed by a gate the suites run
+# inside themselves isn't taken for this run's step. A fixture has none.
+steps=""
+if [[ "$mode" != custom ]]; then
+    steps="$("$check" "$@" --list 2>/dev/null | paste -sd, -)" || steps=""
+fi
+exec python3 -I "$LIB" run --root "$ROOT" --mode "$mode" --steps "$steps" -- "$check" "$@"
