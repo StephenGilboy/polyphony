@@ -236,6 +236,29 @@ def reap(keep: int) -> None:
             pass
 
 
+def reap_as_they_die(keep: int) -> None:
+    """Reap each orphan of the run the moment it dies. The suites fail a unit
+    whose process group still has members two seconds after it ends, and a
+    dead orphan re-parented here stays a member (a zombie) until reaped, so a
+    poll every few seconds is too slow. Runs in its own thread and stops when
+    the gate itself (`keep`) has exited; the gate is never reaped here."""
+    while True:
+        try:
+            info = os.waitid(os.P_ALL, 0, os.WEXITED | os.WNOWAIT)
+        except ChildProcessError:
+            return
+        except InterruptedError:
+            continue
+        if info is None:
+            continue
+        if info.si_pid == keep:
+            return
+        try:
+            os.waitpid(info.si_pid, 0)
+        except ChildProcessError:
+            pass
+
+
 def write_json(path: Path, data: dict) -> None:
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(data))
@@ -281,6 +304,8 @@ def run(root: Path, mode: str, cmd: list[str], order: list[str]) -> int:
     hb = {"pid": os.getpid(), "run": run_id, "mode": mode, "head": head_of(root), "started": started,
           "last_progress": started, "heartbeat": started, "step": None, "record": None}
     write_json(d / "current.json", hb)
+    if reaper:
+        threading.Thread(target=reap_as_they_die, args=(child.pid,), daemon=True).start()
     last_poll, last_lines, last_cpu = started, 0, 0.0
     verdict = RUNNING
     while child.poll() is None:

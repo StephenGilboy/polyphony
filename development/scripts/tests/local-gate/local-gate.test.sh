@@ -70,8 +70,12 @@ world sec-custom "echo '▶ fmt'"
 gate
 expect_out "local-gate: custom "
 
-scenario "orphans that die during a run are reaped, so they don't linger as zombies"
-world reap "echo '▶ suites'; for i in 1 2 3; do bash -c 'sleep 0.2 &'; done; sleep 2; echo \"zombies=\$(ps -eo stat=,ppid= | awk -v p=\$PPID '\$1 ~ /^Z/ && \$2 == p' | wc -l)\""
+scenario "orphans that die during a run are reaped at once, so they don't linger as zombies in a suite's process group"
+# The suites judge a unit's group two seconds after it ends, so the reap
+# can't wait for the watchdog's poll: the poll here is far longer than the
+# check, and only reaping as they die passes.
+world reap "echo '▶ suites'; for i in 1 2 3; do bash -c 'sleep 0.2 &'; done; sleep 0.8; echo \"zombies=\$(ps -eo stat=,ppid= | awk -v p=\$PPID '\$1 ~ /^Z/ && \$2 == p' | wc -l)\""
+export LOCAL_GATE_POLL_S=30
 gate
 expect_rc 0
 expect_out "zombies=0"
