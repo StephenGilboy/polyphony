@@ -127,3 +127,16 @@ def _():
 def _():
     kind, text = G.status_text({"record": {**R, "result": G.FAILED}}, 5000, False, 15)
     assert kind == "finished" and " failed at suites " in text, text
+
+
+@scenario("an affected plan names its crates and edge packages; docs only says so")
+def _():
+    assert G.plan_line({"mode": "affected", "crates": ["foo"], "edge": ["packages/foo"], "paths": []}) == "affected crates foo; edge packages/foo"
+    assert G.plan_line({"mode": "affected", "crates": [], "edge": [], "paths": []}).startswith("affected docs only")
+
+
+@scenario("a full plan gives its first reason and how many more; anything else is not a plan")
+def _():
+    assert G.plan_line({"mode": "full", "reasons": ["a: gate", "b: gate"]}) == "full a: gate (and 1 more)"
+    assert G.plan_line({"mode": "full", "reasons": []}) == "full the plan says so"
+    assert G.plan_line({"mode": "partial"}) is None and G.plan_line(None) is None and G.plan_line([]) is None

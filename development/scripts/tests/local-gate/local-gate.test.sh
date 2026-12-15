@@ -35,7 +35,7 @@ world() {
     export LOCAL_GATE_DIR="$W/runs" LOCAL_GATE_CHECK="$W/check.sh"
     export LOCAL_GATE_POLL_S=0.2 LOCAL_GATE_STALL_MIN=0.03 LOCAL_GATE_LIMIT_MIN=0.5 LOCAL_GATE_KILL_GRACE_S=1
 }
-gate() { OUT="$("$GATE" 2>&1)" && RC=0 || RC=$?; }
+gate() { OUT="$("$GATE" --full 2>&1)" && RC=0 || RC=$?; }
 records() { wc -l <"$LOCAL_GATE_DIR/runs.jsonl" | tr -d ' '; }
 
 scenario() { echo "  $1"; }
@@ -76,7 +76,7 @@ grep -q '"result": "timed-out", "exit": 0' "$LOCAL_GATE_DIR/runs.jsonl" || fail 
 scenario "a fixture gate's run says so, so it can't stand in for the gate"
 world sec-custom "echo '▶ fmt'"
 gate
-expect_out "local-gate: custom "
+expect_out "local-gate: custom-full "
 
 scenario "orphans that die during a run are reaped at once, so they don't linger as zombies in a suite's process group"
 # The suites judge a unit's group two seconds after it ends, so the reap
@@ -115,7 +115,7 @@ expect_out "TIMED-OUT at suites"
 scenario "a running gate's status shows its step, minutes and last progress"
 world status "echo '▶ edge-test'; while :; do echo tick; sleep 0.1; done"
 export LOCAL_GATE_LIMIT_MIN=0.1
-"$GATE" >"$W/out" 2>&1 &
+"$GATE" --full >"$W/out" 2>&1 &
 bg=$!
 sleep 1.5
 OUT="$("$GATE" --status 2>&1)" && RC=0 || RC=$?
@@ -126,7 +126,7 @@ wait "$bg" || true
 
 scenario "a gate whose watchdog was killed shows as dead, not running"
 world dead "echo '▶ infra'; while :; do echo tick; sleep 0.1; done"
-"$GATE" >"$W/out" 2>&1 &
+"$GATE" --full >"$W/out" 2>&1 &
 bg=$!
 sleep 1
 kill -KILL "$bg"
@@ -142,7 +142,7 @@ scenario "every ending writes one record and one summary line for the PR notes"
 world ends "echo '▶ fmt'; exit 0"
 gate
 expect_rc 0
-expect_out "local-gate: custom "
+expect_out "local-gate: custom-full "
 printf '#!/usr/bin/env bash\necho "▶ clippy"; exit 7\n' >"$W/check.sh"
 gate
 expect_rc 7
@@ -154,7 +154,7 @@ expect_out "failed at clippy"
 
 scenario "a second gate in the same tree refuses at once"
 world second "echo '▶ suites'; while :; do echo tick; sleep 0.1; done"
-"$GATE" >"$W/out" 2>&1 &
+"$GATE" --full >"$W/out" 2>&1 &
 bg=$!
 sleep 1
 gate

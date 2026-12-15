@@ -1,19 +1,24 @@
 # The local gate
 
-How to run the gate in your own session before you push (AGENTS.md, Build step 5), and what to do when it stalls or dies. PLAT-0016.
+How to run the gate in your own session before you push (AGENTS.md, Build step 5), and what to do when it stalls or dies. PLAT-0016, PLAT-0017.
 
 ## Run it
 
 ```sh
-development/scripts/local-gate.sh            # the full gate, under the watchdog
+development/scripts/local-gate.sh            # what the change affects, under the watchdog
+development/scripts/local-gate.sh --full     # everything
 development/scripts/local-gate.sh --fast     # any check.sh flags pass through
 ```
 
-It runs `development/scripts/check.sh` with your flags, prints its output as usual, and ends with one summary line:
+By default it plans the run the way pull request CI does (D-362): `main`'s copy of `development/scripts/affected.py` (never your branch's), against the merge base of `HEAD` with `origin/main` (fetched first). It says what it planned, for example `local-gate: affected run: crates fermata; edge workers/fermata`. A change to the gate's scripts, a lockfile, infra or a workflow plans a full run, and so does anything the plan can't be made for (no `origin/main`, a shallow clone, an `affected.py` error), with the reason. `main` still runs everything before a deploy.
+
+It runs `development/scripts/check.sh` with your flags, prints its output as usual, and ends with one summary line naming the mode (`affected`, `full`, or `partial` for `--only`/`--fast`):
 
 ```text
-local-gate: full 34.2 min passed at suites head abc1234 started 2026-12-15T01:55:00Z
+local-gate: affected 6.1 min passed at suites head abc1234 started 2026-12-15T01:55:00Z
 ```
+
+Use `--full` when the plan or a reviewer says the change is risky, or before asking for an Owner merge you want certain of.
 
 Run it in the background in a cloud session (`setsid nohup development/scripts/local-gate.sh >/dev/null 2>&1 &`) and keep the session busy: an idle container can be suspended and its processes killed.
 

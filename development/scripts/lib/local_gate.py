@@ -5,6 +5,7 @@ a run past its time limit, stops it, and logs every run.
 Usage (through development/scripts/local-gate.sh):
   local_gate.py run --root DIR [--mode MODE] [--steps a,b,...] -- <command...>
   local_gate.py status --root DIR
+  local_gate.py plan-line PLAN.json   (PLAT-0017: "<mode> <what>" for an affected.py plan)
   local_gate.py last --root DIR
 
 run: starts the command in its own session, tees its output to a log, and
@@ -114,6 +115,29 @@ def summary_line(r: dict) -> str:
     if r["result"] in (STALLED, TIMED_OUT):
         line += f" (last progress {iso(r['last_progress'])})"
     return line
+
+
+def plan_line(plan: object) -> str | None:
+    """`<mode> <what>` for an affected.py plan (PLAT-0017): `affected` with
+    the crates and edge packages it checks (or "docs only"), or `full` with
+    the plan's first reason. None when it isn't a plan."""
+    if not isinstance(plan, dict):
+        return None
+    if plan.get("mode") == "full":
+        reasons = [str(r) for r in plan.get("reasons") or []]
+        more = f" (and {len(reasons) - 1} more)" if len(reasons) > 1 else ""
+        return f"full {reasons[0] if reasons else 'the plan says so'}{more}"
+    if plan.get("mode") == "affected":
+        crates, edge = list(plan.get("crates") or []), list(plan.get("edge") or [])
+        if not crates and not edge:
+            return "affected docs only: no crate or edge package"
+        parts = []
+        if crates:
+            parts.append("crates " + ", ".join(map(str, crates)))
+        if edge:
+            parts.append("edge " + ", ".join(map(str, edge)))
+        return "affected " + "; ".join(parts)
+    return None
 
 
 def status_text(hb: dict | None, now: float, alive: bool, poll_s: float) -> tuple[str, str]:
@@ -367,6 +391,12 @@ def alive(pid: int) -> bool:
 
 
 def main(argv: list[str]) -> int:
+    if argv[:1] == ["plan-line"] and len(argv) == 2:
+        line = plan_line(read_json(Path(argv[1])))
+        if line is None:
+            return 1
+        print(line)
+        return 0
     if len(argv) < 3 or argv[1] != "--root":
         print(__doc__, file=sys.stderr)
         return 2
