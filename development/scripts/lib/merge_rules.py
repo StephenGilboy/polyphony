@@ -330,12 +330,32 @@ def check_pr_state(pr: dict, repo: str) -> list[str]:
     return problems
 
 
+def newest_runs(check_runs: list[dict]) -> list[dict]:
+    """Of several runs of one check (same name and app) on the head, only the
+    newest counts: a re-run or a run cancelled by a newer one
+    (cancel-in-progress) is superseded (FU-735). GitHub numbers check runs in
+    order, so newest is the highest id. Runs without an integer id are all
+    kept, so nothing is dropped on a guess."""
+    newest: dict[tuple, dict] = {}
+    out = []
+    for r in check_runs:
+        rid = r.get("id")
+        if not isinstance(rid, int) or isinstance(rid, bool):
+            out.append(r)
+            continue
+        key = (r.get("name"), (r.get("app") or {}).get("slug"))
+        if key not in newest or rid > newest[key]["id"]:
+            newest[key] = r
+    return out + list(newest.values())
+
+
 def check_ci(check_runs: list[dict]) -> list[str]:
     """The `check` run from github-actions must be completed and green, and
-    no other run may be pending or failed, but github-actions' review-proof."""
+    no other run may be pending or failed, but github-actions' review-proof.
+    Only the newest run of each check is judged (FU-735)."""
     problems = []
     found = False
-    for r in check_runs:
+    for r in newest_runs(check_runs):
         name = r.get("name")
         app = (r.get("app") or {}).get("slug")
         status, conclusion = r.get("status"), r.get("conclusion")
