@@ -8,6 +8,7 @@ merge-lane.sh gathered with gh and git, and prints one answer:
   merge_lane.py queue PRS.json DIR   one line per labelled PR: VERDICT NUMBER
       DIR/<n>.files    the PR's changed files, NUL-separated (git -z, its head)
       DIR/<n>.subjects its commits' subjects since main, one per line
+      DIR/<n>.merges   how many merge commits it has since main
   merge_lane.py lock-issue ISSUES.json LOGIN  the lock issue: NUMBER STATE;
                                        exit 1 if none
   merge_lane.py lock TIMELINE.json NOW LOGIN  the lock: free -, held RUN, stale RUN
@@ -93,13 +94,15 @@ def story_id(title: str) -> str | None:
 
 def carries_other_story(own: str, subjects: list[str]) -> bool:
     """A PR moved onto main after its base squash-merged still carries the
-    base's own commits, which name another story; review-and-merge.sh would
-    refuse it in confusing terms, so the lane asks for a rebase instead."""
+    base's own commits, which name another story."""
     return any(i != own for s in subjects for i in STORY_ID.findall(s.split(":", 1)[0]))
 
 
 def queue(
-    pulls: list[Pull], files: dict[int, list[str]], subjects: dict[int, list[str]]
+    pulls: list[Pull],
+    files: dict[int, list[str]],
+    subjects: dict[int, list[str]],
+    merges: dict[int, int] | None = None,
 ) -> list[tuple[str, int]]:
     """Labelled PRs, oldest first, each with its verdict. Verdicts that never
     merge come first (a stacked PR's files include its base's); after them,
@@ -113,7 +116,10 @@ def queue(
             v = DRAFT
         elif p.base != BASE_BRANCH:
             v = WAIT if p.base in open_heads else BASE_GONE
-        elif own is not None and carries_other_story(own, subjects.get(p.number, [])):
+        elif own is not None and carries_other_story(own, subjects.get(p.number, [])) and not (merges or {}).get(p.number):
+            # Never caught up: review-and-merge.sh would refuse it in
+            # confusing terms. A branch that merged its way up (D-361) goes
+            # on to the script's stacked-PR check, which accepts or says why.
             v = REBASE
         elif owner_paths(files.get(p.number, [])):
             v = NEEDS_OWNER
@@ -271,7 +277,7 @@ def comment(kind: str, detail: str = "") -> str:
         "conflict": f"The merge lane did not merge this PR: it no longer merges cleanly onto `main`. Conflicting files:\n\n{q}\n\nMerge `main` into the branch and resolve them, {again}",
         "draft": f"The merge lane does not merge a draft. Mark it ready for review, {again}",
         "base-gone": f"The merge lane did not merge this PR: it is based on a branch that is no longer an open PR. Rebase it onto `main` and point it at `main`, {again}",
-        "rebase": f"The merge lane did not merge this PR: its base has merged, but the branch still carries the base's own commits. Rebase it onto `main`, {again}",
+        "rebase": f"The merge lane did not merge this PR: its base has merged, but the branch still carries the base's own commits and has not caught up. Merge the base's final head, `git merge -s ours` its squash, then merge `main` (D-361), {again}",
         "owner": f"This PR changes paths only the Owner merges (D-20, D-313), so the merge lane will not merge it, whatever its labels:\n\n{q}\n\nIt is labelled `{OWNER}`. The Owner merges it in the GitHub UI.",
     }
     if kind == "owner" and any(line.strip().startswith(".github/workflows/") for line in detail.split("\n")):
@@ -330,7 +336,8 @@ def main(argv: list[str]) -> int:
         pulls, d = _pulls(Path(args[0])), Path(args[1])
         files = {p.number: _nul_list(d / f"{p.number}.files") for p in pulls}
         subjects = {p.number: _lines(d / f"{p.number}.subjects") for p in pulls}
-        for verdict, number in queue(pulls, files, subjects):
+        merges = {p.number: int((_lines(d / f"{p.number}.merges") or ["0"])[0]) for p in pulls}
+        for verdict, number in queue(pulls, files, subjects, merges):
             print(verdict, number)
         return 0
     if cmd == "labelled" and len(args) == 1:

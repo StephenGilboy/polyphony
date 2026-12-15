@@ -6,6 +6,7 @@ How a PR reaches `main` (PLAT-0012, D-310 to D-315), and what the steward does w
 
 - When a PR's code review returns APPROVE (and, for a plan PR, its plan review), the reviewing session adds the label `merge-ready`. It does not merge.
 - A stacked PR (based on another PR's branch) can carry the label early: the lane leaves it waiting until its base merges and GitHub moves it onto `main`.
+- After the base squash-merges, the stacked PR catches up by merging: the base's final head, then `git merge -s ours <squash>`, then `main`. It then merges through the lane with no Owner card, when its Code review APPROVE line names the base the reviewer diffed against (`base <sha>`) and the head is exactly `main` plus that reviewed change (D-361). The squash message gets a `Stacked on #<n>` line. Otherwise the merge script refuses and says which rule failed: a missing `base`, a base that never merged, a branch not caught up past the squash, or files that differ from what was reviewed (those need a new Code review round). A PR that still carries another story's commits and has no merge commits at all gets `rebase`: catch up as above.
 - A PR that changes `requirements/` or a deploy path is never merged by the lane, whatever its labels (D-313). The lane labels it `needs-owner` and it goes on Stephen's checklist; he merges it in the GitHub UI.
 
 ## Running the lane
