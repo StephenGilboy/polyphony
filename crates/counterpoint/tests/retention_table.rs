@@ -1,7 +1,7 @@
 //! The retention table (D-39, D-329, OVT-0009): what Fermata keeps and for
 //! how long, as data. The privacy page reads the committed JSON
-//! `crates/counterpoint/data/retention.json`; FER-0010's daily job will read
-//! the same table (FU-645).
+//! `crates/counterpoint/data/retention.json`; FER-0010's scheduled retention
+//! run reads the same table (FU-645).
 //!
 //! The drift test compares the rendered table with the committed file byte
 //! for byte. To refresh it after changing the table, run
@@ -61,8 +61,26 @@ mod retention_table {
                     DAY,
                     RetentionFrom::GrantEnded
                 ),
+                (RetentionRecord::GrantsSession, DAY, RetentionFrom::Created),
+                (
+                    RetentionRecord::RetiredRefreshToken,
+                    DAY,
+                    RetentionFrom::GrantEnded
+                ),
             ]
         );
+    }
+
+    #[test]
+    fn given_each_row_then_its_json_name_reads_back_as_its_kind_and_no_other_name_does() {
+        for row in RETENTION {
+            let name = serde_json::to_value(row.record).unwrap();
+            let name = name.as_str().unwrap();
+            assert_eq!(RetentionRecord::try_from(name), Ok(row.record), "{name}");
+        }
+        for name in ["", "SignInLink", "sign_in_link ", "audit"] {
+            assert!(RetentionRecord::try_from(name).is_err(), "{name:?}");
+        }
     }
 
     #[test]
