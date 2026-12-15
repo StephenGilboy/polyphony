@@ -11,6 +11,8 @@ paths:
   - .github/workflows/check.yml
   - .github/workflows/deploy.yml
   - development/scripts/deploy/require-full-check.sh
+  - development/scripts/repo-settings/settings.json
+  - development/scripts/tests/repo-settings/**
   - development/scripts/tests/deploy/full-check.test.sh
   - development/scripts/tests/gate/**
   - development/scripts/tests/workflow-policy/**
@@ -21,20 +23,20 @@ paths:
   - development/backlog/pr-notes/PLAT-0018.md
   - development/backlog/readiness.md
 depends_on: [PLAT-0010, PLAT-0011, PLAT-0012, PLAT-0016, PLAT-0017, INFRA-0004]
-decisions: [D-21, D-171, D-270]
+decisions: [D-21, D-171, D-270, D-363]
 blocked_by_oq: []
 acceptance:
   - "Given a push to main, when check.yml runs, then it plans the run with the previous main commit's affected.py against that commit, as a pull request is planned, and skips what the merge can't affect"
   - "Given a push to main that changes the gate's scripts, a lockfile, infra or a workflow, when check.yml runs, then it runs everything"
   - "Given the nightly schedule or a manual run, when check.yml runs on main, then it runs everything"
-  - "Given an approved production deploy of a commit, then production can't start until a full check.yml run on exactly that commit has passed: a full-check job uses one that already passed, or starts one and waits for it"
+  - "Given a push to main, when its deploy run reaches production, then no full run starts until the Owner approves; once approved, production can't start until a full check.yml run on exactly that commit has passed: the full-check job uses one that already passed, or starts one and waits for it"
   - "Given a full check that fails or doesn't finish in time, when the full-check job is waiting on it, then it fails and production can't start"
 security:
   - "Given a push to main that changes affected.py, when check.yml plans its run, then it uses the previous main commit's copy, so a merge can't narrow its own check"
   - "Given a full check run on a different commit than the one being deployed, when the full-check job looks for one, then it doesn't count"
   - "Given a check run that passed on an affected-only plan, when the full-check job looks for a full run, then it doesn't count"
   - "Given a pull_request run, another workflow's run, a fork's run or another branch's run at the deployed commit, when the full-run check looks, then none counts"
-  - "Given the deploy workflow, then only its full-check job, which has no environment and no secrets, holds actions: write"
+  - "Given the deploy workflow, then only its full-check job, in the secret-free production-gate environment, holds actions: write, and the production environment is used only by a job that needs full-check"
 tasks:
   - check.yml plans pushes to main from the previous main commit; schedule and workflow_dispatch run full
   - "a full-check job (no environment, actions: write) running require-full-check.sh; production needs it"
