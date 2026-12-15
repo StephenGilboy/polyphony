@@ -132,7 +132,7 @@ parent_owners="$stack_work/owners"
 : >"$parent_owners"
 declare -A seen_pull=()
 walk_excl=()
-stacked=""
+stacked="" stacked_ok=0
 
 # merged_pulls_of <commit>: the merged PRs GitHub lists for a commit, as
 # "number head squash" lines (GitHub's record, never the branch's word).
@@ -256,8 +256,11 @@ json.dump({
         "$(git rev-parse "$head_sha^{tree}")" "$differing" "$(git --version | grep -oE '[0-9]+\.[0-9]+' | head -n1)" \
         "$merge_base" "$approved" "$base_owner"
     if judged="$("${PY[@]}" "$SCRIPTS/lib/stack_check.py" judge "$stack_work/facts.json")"; then
+        stacked_ok=1
         stacked="${judged#ok$'\t'}"
-        printf '%s\n' "$stacked" >"$facts/stacked"
+        # No line when the reviewed base is already on main: the ordinary
+        # squash message says it all.
+        [[ -z "$stacked" ]] || printf '%s\n' "$stacked" >"$facts/stacked"
         walk_excl+=("^$base_sha")
     else
         printf '%s\n' "$judged" | sed 's/^/stacked PR: /' >>"$work/problems"
@@ -284,7 +287,7 @@ while read -r sha parents; do
     printf '%s\n' "$sha" >"$d/sha"
     if ((${#ps[@]} > 1)); then
         for p in "${ps[@]:1}"; do
-            git merge-base --is-ancestor "$p" "$base_tip" || [[ -n "$stacked" ]] || problem "merge commit ${sha:0:7} merges ${p:0:7}, which is not on main; the order of work can't be checked"
+            git merge-base --is-ancestor "$p" "$base_tip" || ((stacked_ok)) || problem "merge commit ${sha:0:7} merges ${p:0:7}, which is not on main; the order of work can't be checked"
         done
         git diff-tree --no-commit-id --cc --name-only -r -z --no-renames "$sha" >"$d/files"
     else

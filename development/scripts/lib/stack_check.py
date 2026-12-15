@@ -198,7 +198,7 @@ def _main(argv: list[str]) -> int:
         main_base, approved = raw.pop("main_base"), raw.pop("approved")
         v = judge(StackFacts(merged=merged, **raw))
         if v.accepted:
-            print(f"ok\t{v.message_line(main_base, approved)}")
+            print(f"ok\t{v.message_line(main_base, approved) or ''}")
             return 0
         print("\n".join(v.problems))
         return 1
