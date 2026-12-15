@@ -39,6 +39,7 @@ paths:
   - edge/workers/fermata/src/domain/audit/**
   - edge/workers/fermata/src/shell/oauth/routes.ts
   - edge/workers/fermata/test/grants_view/**
+  - development/runbooks/retention.md
 depends_on: [FER-0002, FER-0005, FER-0009]
 decisions: [D-39, D-11, D-26, D-30, D-32, D-35, D-364]
 blocked_by_oq: []
