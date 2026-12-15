@@ -198,16 +198,19 @@ describe("clients", () => {
   });
 });
 
-describe("retiredByRefresh: the refresh token id a rotation retires (FU-725, D-357)", () => {
+describe("retiredByRefresh: the refresh token ids a rotation retires (FU-725, FU-734, D-357)", () => {
   const [a, b, c] = ["a".repeat(64), "b".repeat(64), "c".repeat(64)];
-  it("presenting the current token retires the previous one; presenting the previous one retires the current one", () => {
-    expect(retiredByRefresh({ current: b, previous: a }, b)).toBe(a);
-    expect(retiredByRefresh({ current: b, previous: a }, a)).toBe(b);
+  it("presenting the current token retires the previous one", () => {
+    expect(retiredByRefresh({ current: b, previous: a }, b)).toEqual([a]);
+  });
+  it("presenting the previous one (the one-step grace) retires the current one and the presented one too, so the grace is used once", () => {
+    expect(retiredByRefresh({ current: b, previous: a }, a)).toEqual([b, a]);
+    expect(retiredByRefresh({ current: null, previous: a }, a)).toEqual([a]);
   });
   it("retires nothing for the first rotation, a token in neither slot, or one in both", () => {
-    expect(retiredByRefresh({ current: a, previous: null }, a)).toBeNull();
-    expect(retiredByRefresh({ current: b, previous: a }, c)).toBeNull();
-    expect(retiredByRefresh({ current: a, previous: a }, a)).toBeNull();
-    expect(retiredByRefresh({ current: null, previous: null }, a)).toBeNull();
+    expect(retiredByRefresh({ current: a, previous: null }, a)).toEqual([]);
+    expect(retiredByRefresh({ current: b, previous: a }, c)).toEqual([]);
+    expect(retiredByRefresh({ current: a, previous: a }, a)).toEqual([]);
+    expect(retiredByRefresh({ current: null, previous: null }, a)).toEqual([]);
   });
 });

@@ -115,8 +115,7 @@ async function afterRefresh(log: FermataLog, db: D1Database, revoke: (grantId: s
   if (named === null || a.before === null) return;
   const presented = await sha256hex(a.refreshToken);
   if (a.status === 200) {
-    const retired = retiredByRefresh(a.before.ids, presented);
-    if (retired !== null && !(await retireRefreshToken(db, named.grantId, retired)).ok) logFermata(log, "refresh_retire_failed");
+    for (const retired of retiredByRefresh(a.before.ids, presented)) if (!(await retireRefreshToken(db, named.grantId, retired)).ok) logFermata(log, "refresh_retire_failed");
     return;
   }
   if (!a.reasons.includes("refresh_token_mismatch") || a.clientId === null || a.before.clientId !== a.clientId) return;
@@ -126,6 +125,33 @@ async function afterRefresh(log: FermataLog, db: D1Database, revoke: (grantId: s
     return;
   }
   if (!hit.value) return;
+  await endReused(log, db, revoke, named);
+}
+
+/**
+ * Before the library acts (FU-734): the previous refresh token is the one
+ * the library would still accept after it was spent, so a retired one is
+ * refused here. From the Grant's own client it is reuse and ends the Grant;
+ * from another client it ends nothing (D-255). A read that fails refuses
+ * for now and issues nothing. Null lets the library answer.
+ */
+async function spentGrace(log: FermataLog, db: D1Database, revoke: (grantId: string, subjectId: string) => Promise<void>, a: { refreshToken: string; clientId: string | null; before: GrantRecord | null }): Promise<Response | null> {
+  const named = grantNamed(a.refreshToken);
+  if (named === null || a.before === null || a.before.ids.previous === null) return null;
+  const presented = await sha256hex(a.refreshToken);
+  if (presented !== a.before.ids.previous) return null;
+  const hit = await refreshTokenRetired(db, named.grantId, presented);
+  if (!hit.ok) {
+    logFermata(log, "refresh_reuse_check_failed");
+    return new Response('{"error":"unavailable"}', { status: 503, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+  }
+  if (!hit.value) return null;
+  if (a.clientId !== null && a.before.clientId === a.clientId) await endReused(log, db, revoke, named);
+  return new Response('{"error":"invalid_grant","error_description":"Invalid refresh token"}', { status: 400, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+}
+
+/** Reuse proven: the end entry first (D-255), then the library's record. */
+async function endReused(log: FermataLog, db: D1Database, revoke: (grantId: string, subjectId: string) => Promise<void>, named: { readonly grantId: string; readonly subjectId: string }): Promise<void> {
   logFermata(log, "refresh_reused");
   // The end entry first: it is what makes the TokenAuthority refuse, whatever the library's KV still holds (D-255).
   // If it can't be written, nothing is revoked: the next presentation of the retired token tries again.
@@ -155,6 +181,11 @@ export async function token(request: Request, env: Env, ctx: ExecutionContext, f
   const refreshToken = body !== null && grantType === "refresh_token" ? body.get("refresh_token") : null;
   const refreshNamed = grantNamed(refreshToken);
   const before = refreshNamed === null ? null : await grantRecord(env, refreshNamed.subjectId, refreshNamed.grantId);
+  const revokeGrant = (grantId: string, subjectId: string) => server.getOAuthApi(env).revokeGrant(grantId, subjectId);
+  if (refreshToken !== null && body !== null) {
+    const refused = await spentGrace(f.log, db, revokeGrant, { refreshToken, clientId: clientOf(request, body), before });
+    if (refused !== null) return refused;
+  }
 
   const response = await server.fetch(request, env, ctx);
 
@@ -172,8 +203,7 @@ export async function token(request: Request, env: Env, ctx: ExecutionContext, f
     }
   }
   if (refreshToken !== null && body !== null) {
-    const revoke = (grantId: string, subjectId: string) => server.getOAuthApi(env).revokeGrant(grantId, subjectId);
-    await afterRefresh(f.log, db, revoke, { refreshToken, clientId: clientOf(request, body), before, status: response.status, reasons });
+    await afterRefresh(f.log, db, revokeGrant, { refreshToken, clientId: clientOf(request, body), before, status: response.status, reasons });
   }
   if (revocation && proof && response.status === 200) {
     const named = grantNamed(body?.get("token"));
