@@ -21,6 +21,8 @@ paths:
   - edge/workers/cadence/src/shell/mcp.ts
   - edge/workers/cadence/test/**
   - development/runbooks/lockdown.md
+  - development/scripts/lockdown/**
+  - development/scripts/tests/lockdown/**
   - crates/counterpoint/src/lib.rs
   - crates/counterpoint-wasm/src/**
   - edge/packages/counterpoint/**

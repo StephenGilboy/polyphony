@@ -50,6 +50,12 @@ const agePendings = async (secs: number) => {
   await db.batch([db.prepare("DROP TRIGGER IF EXISTS pending_owner_grants_fixed")]);
   await db.prepare("UPDATE pending_owner_grants SET created_at = created_at - ?1 WHERE ended_at IS NULL").bind(secs).run();
 };
+/** Makes every live pending exactly secs old by the clock the cron reads next: set at the start of a fresh second, so the cron runs in the same one. */
+const pendingsAgedNow = async (secs: number) => {
+  await new Promise((r) => setTimeout(r, 1000 - (Date.now() % 1000)));
+  await db.batch([db.prepare("DROP TRIGGER IF EXISTS pending_owner_grants_fixed")]);
+  await db.prepare("UPDATE pending_owner_grants SET created_at = ?1 WHERE ended_at IS NULL").bind(Math.floor(Date.now() / 1000) - secs).run();
+};
 const expiredEntries = async () => (await rows("audit_log")).filter((e) => e.event === "owner_grant_expired");
 
 /** One immediate alert, then a second hold that becomes the window's digest line. */
@@ -167,7 +173,7 @@ describe("given Pending owner grants", () => {
   it("when one is a second short of its 10 minutes, then the cron leaves it live and writes nothing", async () => {
     const { f, clientId } = await owner();
     await held(f, clientId);
-    await agePendings(599);
+    await pendingsAgedNow(599);
     await cron(f);
     expect((await rows("pending_owner_grants"))[0]?.ended_at).toBeNull();
     expect(await expiredEntries()).toEqual([]);
