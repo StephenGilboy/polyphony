@@ -48,9 +48,9 @@ security_given_settings_that_drifted_then_the_drift_check_fails_naming_each() {
     for edit in \
         's.collaborators["someone-else"] = "write"' \
         's.collaborators["agent-login"] = "maintain"' \
-        's.environments.production.reviewers.push("agent-login")' \
-        's.environments.production.prevent_self_review = false' \
-        's.environments.production.can_admins_bypass = true' \
+        's.environments["production-gate"].reviewers.push("agent-login")' \
+        's.environments["production-gate"].prevent_self_review = false' \
+        's.environments["production-gate"].can_admins_bypass = true' \
         's.environments.drift.branches.push("dev")' \
         's.secrets.push("LEAKY")' \
         's.actions.can_approve_pull_request_reviews = true'; do

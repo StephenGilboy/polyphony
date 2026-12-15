@@ -31,8 +31,8 @@ export function resolveSettings(raw, { owner, agent }) {
   }
   s.collaborators = collaborators;
   if (!agent) {
-    s.environments.production.prevent_self_review = false;
-    s.notes.push("no agent identity yet (POLYPHONY_AGENT_LOGIN is empty): prevent self-review stays off on production, and D-172's fallback (an accepted risk) holds until the agent account exists");
+    s.environments["production-gate"].prevent_self_review = false;
+    s.notes.push("no agent identity yet (POLYPHONY_AGENT_LOGIN is empty): prevent self-review stays off on production-gate (the production approval, D-363), and D-172's fallback (an accepted risk) holds until the agent account exists");
   }
   return s;
 }

@@ -36,6 +36,13 @@
 //     issues: write only on a job of a schedule-only workflow, with no
 //     environment and nothing else above read, whose if: is exactly
 //     MAIN_SCHEDULE, alone or after "always() && ".
+//   - the full-run shape (PLAT-0018, D-363): check.yml alone may add schedule
+//     and workflow_dispatch (no inputs) to pull_request and push, and then
+//     names no secret, no environment and nothing above read; actions: write
+//     only on deploy.yml's full-check job (environment production-gate, main
+//     only, nothing else above read, run: require-full-check.sh alone); in
+//     any workflow, production-gate only on a job named full-check, and
+//     production only on a job whose needs: name full-check.
 // Its YAML reader accepts only the plain style our workflows use and rejects
 // everything else (tabs, anchors, aliases, merges, flow mappings, quoted keys,
 // multiple documents, block scalars outside run:), so a construct it can't
@@ -54,7 +61,7 @@ const ALLOWED_TRIGGERS = new Set(["pull_request", "push", "workflow_dispatch", "
 // and the triggers each must have (workflow_dispatch optional, never with
 // inputs).
 const DEPLOY_WORKFLOWS = {
-  "deploy.yml": { environments: ["staging", "staging-live", "production-plan", "production"], trigger: "push", say: "push to main (and workflow_dispatch)" },
+  "deploy.yml": { environments: ["staging", "staging-live", "production-plan", "production-gate", "production"], trigger: "push", say: "push to main (and workflow_dispatch)" },
   "drift.yml": { environments: ["drift"], trigger: "schedule", say: "schedule (and workflow_dispatch)" },
   "live-nightly.yml": { environments: ["staging-live"], trigger: "schedule", say: "schedule (and workflow_dispatch)" },
   // Staging's state rotation (OPS-0009, D-317): dispatched only, by the
@@ -65,6 +72,13 @@ const MAIN_ONLY = "github.ref == 'refs/heads/main'";
 // A run: line in a deploy or drift job: one of these scripts and plain words.
 const DEPLOY_RUN = /^(development\/scripts\/deploy\/[a-z0-9-]+\.sh|development\/live\/hook\/run\.sh|development\/scripts\/repo-settings\/drift\.sh)( [A-Za-z0-9_.=-]+)*$/;
 const PRODUCTION_CONCURRENCY = "deploy-production";
+// The full runs (PLAT-0018, D-363): check.yml's extra triggers, and the one
+// job that may start one (actions: write) and what it may run.
+const CHECK_WORKFLOW = "check.yml";
+const CHECK_TRIGGERS = new Set(["pull_request", "push", "schedule", "workflow_dispatch"]);
+const FULL_CHECK_JOB = "full-check";
+const FULL_CHECK_ENV = "production-gate";
+const FULL_CHECK_RUN = "development/scripts/deploy/require-full-check.sh";
 const ALLOWED_RUNNERS = new Set(["ubuntu-24.04"]);
 // The screen-reader workflows (ACC-0003, D-128): the only files that may run
 // on the hosted macOS and Windows images, each named exactly.
@@ -282,7 +296,7 @@ function checkSteps(steps, where, problems, job = null) {
   });
 }
 
-function checkPermissions(perms, where, required, problems, issuesWrite = null) {
+function checkPermissions(perms, where, required, problems, issuesWrite = null, actionsWrite = null) {
   if (perms === undefined) {
     if (required) problems.push(`${where}: missing (declare contents: read)`);
     return;
@@ -292,6 +306,11 @@ function checkPermissions(perms, where, required, problems, issuesWrite = null) 
     if (scope === "issues" && level === "write" && issuesWrite !== null) {
       // A job (never the workflow level): see issuesWriteProblem.
       if (issuesWrite) problems.push(`${where}.issues: write is allowed only on a job of a schedule-only workflow, with no environment and no other scope above read, whose if: is exactly ${MAIN_SCHEDULE} (alone or after "always() && "): ${issuesWrite}`);
+      continue;
+    }
+    if (scope === "actions" && level === "write" && actionsWrite !== null) {
+      // A job (never the workflow level): see actionsWriteProblem.
+      if (actionsWrite) problems.push(`${where}.actions: write is allowed only on deploy.yml's ${FULL_CHECK_JOB} job, in environment ${FULL_CHECK_ENV}, main only, with no other scope above read, whose run: is ${FULL_CHECK_RUN} alone: ${actionsWrite}`);
       continue;
     }
     if (level !== "read" && level !== "none") problems.push(`${where}.${scope}: ${level} is broader than read`);
@@ -305,6 +324,19 @@ function issuesWriteProblem(job, triggers) {
   const others = Object.entries(job.permissions).filter(([scope, level]) => scope !== "issues" && level !== "read" && level !== "none");
   if (others.length > 0) return `the job also holds ${others.map(([s, l]) => `${s}: ${l}`).join(", ")}`;
   if (typeof job.if !== "string" || !ISSUES_WRITE_IF.has(job.if.trim())) return `its if: is ${JSON.stringify(job.if ?? null)}`;
+  return "";
+}
+
+// Why a job may not hold actions: write, or "" when it may (D-363): it starts
+// check.yml's full run before production, and nothing else.
+function actionsWriteProblem(job, id, name) {
+  if (basename(name) !== "deploy.yml" || id !== FULL_CHECK_JOB) return `the job is not deploy.yml's ${FULL_CHECK_JOB}`;
+  if (job.environment !== FULL_CHECK_ENV) return `its environment is ${JSON.stringify(job.environment ?? null)}`;
+  if (typeof job.if !== "string" || job.if.trim() !== MAIN_ONLY) return `its if: is ${JSON.stringify(job.if ?? null)}`;
+  const others = Object.entries(job.permissions).filter(([scope, level]) => scope !== "actions" && level !== "read" && level !== "none");
+  if (others.length > 0) return `the job also holds ${others.map(([s, l]) => `${s}: ${l}`).join(", ")}`;
+  const runs = (Array.isArray(job.steps) ? job.steps : []).filter((s) => isObj(s) && s.run !== undefined).map((s) => String(s.run).trim());
+  if (runs.length !== 1 || runs[0] !== FULL_CHECK_RUN) return `its run: lines are ${JSON.stringify(runs)}`;
   return "";
 }
 
@@ -333,10 +365,14 @@ function checkDeployShape(doc, name, problems) {
   const triggers = typeof doc.on === "string" ? [doc.on] : Array.isArray(doc.on) ? doc.on.map(String) : Object.keys(on);
   // A parked screen-reader workflow (D-129) is workflow_dispatch alone; its
   // own shape check below refuses anything else.
-  if (triggers.includes("workflow_dispatch") && !shape && !SCREEN_READER_WORKFLOWS.has(base)) problems.push(`${name}: trigger workflow_dispatch is allowed only in deploy.yml and drift.yml (and live-nightly.yml, D-250; state-rotate.yml, D-317; or alone in a parked screen-reader workflow, D-129)`);
+  if (triggers.includes("workflow_dispatch") && !shape && !SCREEN_READER_WORKFLOWS.has(base) && base !== CHECK_WORKFLOW) problems.push(`${name}: trigger workflow_dispatch is allowed only in deploy.yml and drift.yml (and live-nightly.yml, D-250; state-rotate.yml, D-317; check.yml, D-363; or alone in a parked screen-reader workflow, D-129)`);
   // schedule: drift.yml (its shape below), or a workflow whose only trigger is
   // schedule, which GitHub runs on the default branch only (D-126, D-128).
-  if (triggers.includes("schedule") && !shape && triggers.length !== 1) problems.push(`${name}: schedule is allowed only in a workflow whose only trigger is schedule (or drift.yml and live-nightly.yml)`);
+  // check.yml may add the nightly full run and a manual one (D-363); its
+  // shape is checked below.
+  const checkYml = base === CHECK_WORKFLOW;
+  if (triggers.includes("schedule") && !shape && !checkYml && triggers.length !== 1) problems.push(`${name}: schedule is allowed only in a workflow whose only trigger is schedule (or drift.yml, live-nightly.yml and check.yml)`);
+  if (checkYml && (triggers.includes("schedule") || triggers.includes("workflow_dispatch"))) checkCheckShape(doc, on, triggers, name, problems);
   if (strings(doc).some((s) => /wrangler/i.test(s))) {
     problems.push(`${name}: wrangler is named in a workflow; it runs only through the guard (development/scripts/environments/wrangler.mjs), inside the deploy scripts`);
   }
@@ -362,6 +398,14 @@ function checkDeployShape(doc, name, problems) {
       if (typeof env !== "string" || !/^[a-z][a-z0-9-]*$/.test(env)) problems.push(`${at}: environment must be a plain name`);
       else if (!shape) problems.push(`${at}: environment is allowed only in deploy.yml and drift.yml (and live-nightly.yml, D-250; state-rotate.yml, D-317)`);
       else if (!shape.environments.includes(env)) problems.push(`${at}: environment ${env} is not allowed in ${base}`);
+      // The Owner's production approval sits in production-gate, and
+      // production's secrets come only after its full check (D-363).
+      if (env === FULL_CHECK_ENV && id !== FULL_CHECK_JOB) problems.push(`${at}: environment ${FULL_CHECK_ENV} is allowed only on a job named ${FULL_CHECK_JOB}`);
+      if (env === "production") {
+        const needs = typeof job.needs === "string" ? [job.needs] : Array.isArray(job.needs) ? job.needs.map(String) : [];
+        const gate = isObj(doc.jobs) ? doc.jobs[FULL_CHECK_JOB] : undefined;
+        if (!needs.includes(FULL_CHECK_JOB) || !isObj(gate) || gate.environment !== FULL_CHECK_ENV) problems.push(`${at}: environment production needs: must name ${FULL_CHECK_JOB}, a job in environment ${FULL_CHECK_ENV}`);
+      }
       if (shape?.concurrency !== undefined) {
         const c = job.concurrency;
         if (!isObj(c) || c.group !== shape.concurrency || String(c["cancel-in-progress"]) !== "false") {
@@ -412,7 +456,7 @@ export function checkWorkflow(doc, name) {
       problems.push(`${at}: a job must be a mapping`);
       continue;
     }
-    checkPermissions(job.permissions, `${at}.permissions`, false, problems, isObj(job.permissions) ? issuesWriteProblem(job, triggers.map(String)) : null);
+    checkPermissions(job.permissions, `${at}.permissions`, false, problems, isObj(job.permissions) ? issuesWriteProblem(job, triggers.map(String)) : null, isObj(job.permissions) ? actionsWriteProblem(job, id, name) : null);
     if (job.uses !== undefined) problems.push(`${at}: reusable workflows (jobs.<id>.uses) are not allowed`);
     if (job.container !== undefined) problems.push(`${at}: job containers are not allowed`);
     if (job.services !== undefined) problems.push(`${at}: services are not allowed`);
@@ -422,6 +466,25 @@ export function checkWorkflow(doc, name) {
     checkSteps(job.steps, at, problems, job);
   }
   return problems;
+}
+
+// check.yml with its full runs (D-363): the four triggers only, the manual
+// one with no inputs, and nothing a scheduled or manual run on main could use
+// beyond a pull request's: no secret, no environment, nothing above read.
+function checkCheckShape(doc, on, triggers, name, problems) {
+  for (const t of triggers) if (!CHECK_TRIGGERS.has(t)) problems.push(`${name}: check.yml: trigger ${t} is not allowed with its full runs`);
+  if (on.workflow_dispatch !== null && on.workflow_dispatch !== undefined) problems.push(`${name}: check.yml: workflow_dispatch takes no inputs`);
+  if (readsSecrets(doc)) problems.push(`${name}: check.yml names a secret; with schedule and workflow_dispatch it may name none`);
+  const perms = [["permissions", doc.permissions]];
+  for (const [id, job] of Object.entries(isObj(doc.jobs) ? doc.jobs : {})) {
+    if (!isObj(job)) continue;
+    if (job.environment !== undefined) problems.push(`${name}: jobs.${id}: check.yml may name no environment`);
+    perms.push([`jobs.${id}.permissions`, job.permissions]);
+  }
+  for (const [at, p] of perms) {
+    if (!isObj(p)) continue;
+    for (const [scope, level] of Object.entries(p)) if (level !== "read" && level !== "none") problems.push(`${name}: ${at}.${scope}: check.yml holds nothing above read`);
+  }
 }
 
 // The screen-reader shape (ACC-0003): see the header.

@@ -128,11 +128,21 @@
         "POLYPHONY_STAGING_ZONE"
       ]
     },
-    "production": {
+    "production-gate": {
       "reviewers": [
         "$owner"
       ],
       "prevent_self_review": true,
+      "can_admins_bypass": false,
+      "branches": [
+        "main"
+      ],
+      "secrets": [],
+      "variables": []
+    },
+    "production": {
+      "reviewers": [],
+      "prevent_self_review": false,
       "can_admins_bypass": false,
       "branches": [
         "main"

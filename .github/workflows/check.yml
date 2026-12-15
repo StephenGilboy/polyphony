@@ -15,8 +15,10 @@
 # Fork pull requests get no secrets under pull_request (D-15).
 # On a pull request each job plans the run with the base commit's
 # development/scripts/affected.py (PLAT-0010, D-270), so a change can't pick
-# the rules it is judged by; every step still runs and reports, and a push
-# to main plans a full run. The gate job plans with the whole graph after
+# the rules it is judged by; every step still runs and reports. A push to
+# main is planned the same way against the previous main commit (PLAT-0018,
+# D-363); the nightly schedule and a manual run plan a full run, and only
+# those count as the full run deploy.yml's full-check job needs. The gate job plans with the whole graph after
 # the network steps (cargo metadata needs the toolchain); a suites leg plans
 # with the path classes alone before them, and its suites are then either
 # all run or not affected. So a gate plan made full by the graph alone (a
@@ -28,6 +30,11 @@ on:
   pull_request:
   push:
     branches: [main]
+  # The full runs (PLAT-0018, D-363): nightly on main, and on demand, which
+  # is how deploy.yml's full-check job starts one before production.
+  schedule:
+    - cron: "0 3 * * *"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -56,14 +63,14 @@ jobs:
       - name: Plan the gate from the base commit's rules (PLAT-0010)
         env:
           EVENT: ${{ github.event_name }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
           plan="$RUNNER_TEMP/gate-plan.json"
-          if [[ "$EVENT" == pull_request ]] && git cat-file -e "$BASE_SHA:development/scripts/affected.py" 2>/dev/null; then
+          if [[ "$EVENT" == pull_request || "$EVENT" == push ]] && [[ ! "$BASE_SHA" =~ ^0*$ ]] && git cat-file -e "$BASE_SHA:development/scripts/affected.py" 2>/dev/null; then
             git show "$BASE_SHA:development/scripts/affected.py" >"$RUNNER_TEMP/affected.py"
             python3 -I "$RUNNER_TEMP/affected.py" plan --root "$PWD" --base "$BASE_SHA" --summary "$GITHUB_STEP_SUMMARY" --out "$plan"
           else
-            echo '{"mode": "full", "reasons": ["not a pull request, or the base commit has no affected.py"]}' >"$plan"
+            echo '{"mode": "full", "reasons": ["a scheduled or manual run, a first push, or a base commit with no affected.py"]}' >"$plan"
           fi
           cat "$plan"
       # The owner-name step reads the upstream Owner's name from a repository
@@ -74,7 +81,7 @@ jobs:
         env:
           GATE_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
           POLYPHONY_UPSTREAM_OWNER_NAMES: ${{ vars.POLYPHONY_UPSTREAM_OWNER_NAMES }}
-          OWNER_NAME_CHECK_REQUIRED: ${{ github.event_name == 'push' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]') }}
+          OWNER_NAME_CHECK_REQUIRED: ${{ github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]') }}
           # Of the suites, only the units that run alone; the suites jobs run
           # the rest. edge-wasm and suites run in both jobs on purpose.
           GATE_SUITES_PART: alone
@@ -108,14 +115,14 @@ jobs:
       - name: Plan the gate from the base commit's rules (PLAT-0010)
         env:
           EVENT: ${{ github.event_name }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
           plan="$RUNNER_TEMP/gate-plan.json"
-          if [[ "$EVENT" == pull_request ]] && git cat-file -e "$BASE_SHA:development/scripts/affected.py" 2>/dev/null; then
+          if [[ "$EVENT" == pull_request || "$EVENT" == push ]] && [[ ! "$BASE_SHA" =~ ^0*$ ]] && git cat-file -e "$BASE_SHA:development/scripts/affected.py" 2>/dev/null; then
             git show "$BASE_SHA:development/scripts/affected.py" >"$RUNNER_TEMP/affected.py"
             python3 -I "$RUNNER_TEMP/affected.py" plan --root "$PWD" --base "$BASE_SHA" --mode-only --out "$plan"
           else
-            echo '{"mode": "full", "reasons": ["not a pull request, or the base commit has no affected.py"]}' >"$plan"
+            echo '{"mode": "full", "reasons": ["a scheduled or manual run, a first push, or a base commit with no affected.py"]}' >"$plan"
           fi
           cat "$plan"
       - name: Gate, network steps (pins, fetch, tools)

@@ -124,7 +124,10 @@ test("security: given wrangler anywhere in a workflow, it is refused (wrangler r
 
 test("security: given the production job without its concurrency group, or one that cancels in progress, it is refused", () => {
   const prod = (c) => deployYaml({ env: "production", run: "development/scripts/deploy/production.sh", job: c });
-  assert.deepEqual(problems(prod("    concurrency:\n      group: deploy-production\n      cancel-in-progress: false\n")), []);
+  // This one-job fixture has no full-check job before production (D-363,
+  // tests/workflow-policy/full-runs.test.mjs); that refusal alone is left.
+  const others = (text) => problems(text).filter((x) => !/environment production needs: must name full-check/.test(x));
+  assert.deepEqual(others(prod("    concurrency:\n      group: deploy-production\n      cancel-in-progress: false\n")), []);
   refused(prod(""), /production needs concurrency/);
   refused(prod("    concurrency:\n      group: deploy-production\n      cancel-in-progress: true\n"), /cancel-in-progress: false/);
   refused(prod("    concurrency: other\n"), /production needs concurrency/);

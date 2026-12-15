@@ -152,7 +152,7 @@ function world({ unoffered = [], groups: groupsOver, stale = [], secrets = {}, v
     agentTokenWritesDeployments: async () => deploymentsWrite,
     workflowState: async () => drift,
     applySettings: async (d) => {
-      calls.push(["applySettings", d.environments.production.prevent_self_review]);
+      calls.push(["applySettings", d.environments["production-gate"].prevent_self_review]);
       for (const env of Object.keys(d.environments)) environments.add(env);
       afterSettings?.({ secrets, variables });
     },
