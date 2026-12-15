@@ -84,11 +84,11 @@ export function deleteDueAuditEntries(db: D1Database, cutoff: number, batch: num
 export type SubjectCandidate = { readonly subjectId: string; readonly createdAt: number };
 
 /**
- * Up to `limit` Subjects the run should judge, oldest first, after `after`
+ * Up to limit Subjects the run should judge, oldest first, after after
  * (the last one a previous page judged; null for the first page): made at
  * or before the candidate cutoff, not the configured Owner, and with no
- * Grant granted after `liveGrantCutoff` that has no end entry at or before
- * the candidate cutoff. Exactly the Subjects `subject_forgettable` would
+ * Grant granted after liveGrantCutoff that has no end entry at or before
+ * the candidate cutoff. Exactly the Subjects subject_forgettable would
  * forget (a property test pins it); Counterpoint still judges each one.
  */
 export function subjectCandidates(
