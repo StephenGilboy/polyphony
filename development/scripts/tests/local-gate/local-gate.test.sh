@@ -35,7 +35,7 @@ world() {
     export LOCAL_GATE_DIR="$W/runs" LOCAL_GATE_CHECK="$W/check.sh"
     export LOCAL_GATE_POLL_S=0.2 LOCAL_GATE_STALL_MIN=0.03 LOCAL_GATE_LIMIT_MIN=0.5 LOCAL_GATE_KILL_GRACE_S=1
 }
-gate() { OUT="$("$GATE" "$@" 2>&1)" && RC=0 || RC=$?; }
+gate() { OUT="$("$GATE" 2>&1)" && RC=0 || RC=$?; }
 records() { wc -l <"$LOCAL_GATE_DIR/runs.jsonl" | tr -d ' '; }
 
 scenario() { echo "  $1"; }
