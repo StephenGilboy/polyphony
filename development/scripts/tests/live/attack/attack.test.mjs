@@ -121,6 +121,8 @@ function fakeStaging({ bad = null, mail = true } = {}) {
         if (f.get("resource") !== null && f.get("resource") !== `${ORIGIN}/mcp` && bad !== "any-resource") return json(400, { error: "invalid_target" });
         if (g.retired.has(t) && bad !== "retired-accepted") {
           if (bad !== "reuse-undetected") g.ended = true;
+          // Ends the Grant but still answers with tokens: only the third-time check can see it.
+          if (bad === "spent-grace-issues") return json(200, { access_token: fresh("at"), refresh_token: fresh("rt"), token_type: "bearer", expires_in: 60 });
           return json(400, { error: "invalid_grant" });
         }
         return json(200, issue(g, t));
@@ -187,6 +189,7 @@ const CASES = [
   ["reuse-undetected", "attack.refresh-reuse"],
   ["retired-accepted", "attack.refresh-reuse"],
   ["cadence-honours-after-reuse", "attack.refresh-reuse"],
+  ["spent-grace-issues", "attack.refresh-reuse"],
 ];
 for (const [bad, id] of CASES) {
   test(`security: given a staging where ${bad}, ${id} fails`, async () => {
