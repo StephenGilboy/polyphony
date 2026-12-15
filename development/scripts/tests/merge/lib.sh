@@ -289,6 +289,14 @@ checks_json() {
 }
 
 checks_none() { printf '{"total_count":0,"check_runs":[]}'; }
+# checks_rerun <older conclusion> <newer conclusion>: a green check plus two
+# runs of review-map on the same head, ids in order (FU-735).
+checks_rerun() {
+    printf '{"total_count":3,"check_runs":[%s,%s,%s]}' \
+        '{"id":7,"name":"check","status":"completed","conclusion":"success","app":{"slug":"github-actions"}}' \
+        "{\"id\":10,\"name\":\"review-map\",\"status\":\"completed\",\"conclusion\":\"$1\",\"app\":{\"slug\":\"github-actions\"}}" \
+        "{\"id\":11,\"name\":\"review-map\",\"status\":\"completed\",\"conclusion\":\"$2\",\"app\":{\"slug\":\"github-actions\"}}"
+}
 checks_two_one_failing() {
     printf '{"total_count":2,"check_runs":[%s,%s]}' \
         '{"name":"check","status":"completed","conclusion":"success","app":{"slug":"github-actions"}}' \
