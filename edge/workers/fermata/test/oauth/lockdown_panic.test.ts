@@ -8,7 +8,7 @@
 import { TEST_REDIRECT_URI, pkce } from "@polyphony/testkit/fermata/client";
 import { describe, expect, it } from "vitest";
 import { GRANTS_COOKIE, grantsSessionHashInput } from "../../src/domain/grants_view/grants_view.ts";
-import { keyedHash, pagesFor } from "../../src/shell/oauth/link.ts";
+import { keyedHash, pagesFor } from "../../src/shell/pages.ts";
 import { codeAt, decodeOwnerTotpSecret, totpKey } from "../../src/shell/owner_grant/totp.ts";
 import { identityOf } from "../fixtures/config.ts";
 import { freshStorePerTest } from "../storage/fixtures.ts";

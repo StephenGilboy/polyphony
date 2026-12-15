@@ -8,7 +8,7 @@
 // secret spends none of the Owner's budget. Revoking others: grants_owner_revoke.test.ts.
 import { describe, expect, it } from "vitest";
 import { GRANTS_COOKIE, grantsSessionHashInput } from "../../src/domain/grants_view/grants_view.ts";
-import { keyedHash, pagesFor } from "../../src/shell/oauth/link.ts";
+import { keyedHash, pagesFor } from "../../src/shell/pages.ts";
 import { codeAt, decodeOwnerTotpSecret, totpKey } from "../../src/shell/owner_grant/totp.ts";
 import { insertGrantsSession } from "../../src/shell/storage/index.ts";
 import { LIFETIMES, identityOf } from "../fixtures/config.ts";

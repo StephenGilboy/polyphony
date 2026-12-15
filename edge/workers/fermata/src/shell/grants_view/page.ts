@@ -52,11 +52,14 @@ import {
   unspentBackupCodes,
 } from "../storage/index.ts";
 import { alertOwner } from "../owner_grant/alert.ts";
+import { alertLockdown } from "../lockdown/alert.ts";
+import { revokeAll } from "../lockdown/revoke_all.ts";
 import { drawBackupSet, ownerBackupKeyFrom } from "../owner_grant/backup.ts";
 import { checkOwnerCode } from "../owner_grant/check.ts";
 import { ownerTotpKeyFrom } from "../owner_grant/totp.ts";
 import { writeEnd } from "../oauth/ends.ts";
-import { type Pages, formOf, keyedHash, pagesFor } from "../oauth/link.ts";
+import { formOf } from "../oauth/link.ts";
+import { type Pages, keyedHash, pagesFor } from "../pages.ts";
 import { logFermata } from "../oauth/log.ts";
 import { unavailableNow } from "../oauth/respond.ts";
 import type { SignInContext } from "../oauth/sign_in/index.ts";
@@ -354,6 +357,8 @@ export function grantsPage(deps: EmailSignInDeps = defaultDeps()) {
         alert("backup_used");
       }
       logFermata(c.fermata.log, form.on ? "lockdown_pressed" : "lockdown_cleared");
+      // After the answer: every Grant revoked as a record (the cutoff already refuses them), then the Owner's mail.
+      c.waitUntil((form.on ? revokeAll(c.db, c.api, c.fermata.log) : Promise.resolve()).then(() => alertLockdown(c.env, c.fermata, c.db, now)));
       return seeOther(`${GRANTS_PATH}?lockdown=${form.on ? "on" : "off"}`);
     },
   });

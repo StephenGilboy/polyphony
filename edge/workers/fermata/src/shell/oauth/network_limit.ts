@@ -4,7 +4,7 @@
 // as D-268's sign-in limit keys its groups. A missing binding or key, a
 // throw or an odd answer refuses with 503: the limit never fails open.
 import { type LimitedEndpoint, NETWORK_LIMIT_RETRY_AFTER_SECONDS, type NetworkLimitDecision, networkLimitBucket, networkLimitDecision } from "../../domain/oauth/network_limit.ts";
-import { keyedHash, pagesFor } from "./link.ts";
+import { keyedHash, pagesFor } from "../pages.ts";
 import type { FermataLog } from "./log.ts";
 
 type RateLimit = { limit(options: { key: string }): Promise<unknown> };

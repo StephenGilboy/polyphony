@@ -5,7 +5,7 @@
 import { type LockdownRequest, lockdownAllows } from "@polyphony/counterpoint";
 import { LOCKDOWN_RETRY_AFTER_SECONDS, LOCKED_JSON, pausedAs, renderPaused } from "../../domain/lockdown/gate.ts";
 import { pageHeaders } from "../../domain/pages/headers.ts";
-import { pagesFor } from "../oauth/link.ts";
+import { pagesFor } from "../pages.ts";
 import type { FermataLog } from "../oauth/log.ts";
 import { unavailableNow } from "../oauth/respond.ts";
 import { type D1Database, lockdownRead } from "../storage/index.ts";

@@ -7,7 +7,7 @@
 // before the code step, or a Visitor, revokes nothing of anyone else's.
 import { describe, expect, it } from "vitest";
 import { GRANTS_COOKIE, OWNER_VIEW_SUBJECTS_MAX, grantsSessionHashInput } from "../../src/domain/grants_view/grants_view.ts";
-import { keyedHash, pagesFor } from "../../src/shell/oauth/link.ts";
+import { keyedHash, pagesFor } from "../../src/shell/pages.ts";
 import { codeAt, decodeOwnerTotpSecret, totpKey } from "../../src/shell/owner_grant/totp.ts";
 import { insertGrantsSession } from "../../src/shell/storage/index.ts";
 import { identityOf } from "../fixtures/config.ts";
