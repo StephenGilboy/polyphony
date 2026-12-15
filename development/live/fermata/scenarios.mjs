@@ -43,7 +43,7 @@ const OUTSIDE_ROUTES = Object.freeze(["/OAUTH/token"]);
 // domain, so nothing is ever sent anywhere. The library expires an unused
 // registration after 90 days (FER-0004 plan, Changes during build 3).
 const CLIENT_NAME = "Polyphony live check";
-const REDIRECT_URI = "https://live-check.example.com/callback";
+export const REDIRECT_URI = "https://live-check.example.com/callback";
 /** The dummy token Cloudflare's always-pass test secret accepts (developers.cloudflare.com/turnstile/troubleshooting/testing/). */
 export const TURNSTILE_DUMMY_TOKEN = "XXXX.DUMMY.TOKEN.XXXX";
 /** Staging's capture address: one fixed word on staging's host (infra/roots/staging/mail-capture.tf). */
@@ -52,12 +52,12 @@ export const captureAddress = (ctx) => `capture@${new URL(ctx.url("/")).host}`;
 export const MAX_CLIENT_ID_CHARS = 128;
 
 /** One request through the runner's http, always with CI's Access pair (staging only). */
-const send = (ctx, path, { method = "GET", headers = {}, body } = {}) => ctx.http.request(ctx.url(path), { method, headers, ...(body === undefined ? {} : { body }), withAccess: true });
-const pass = (detail) => ({ ok: true, detail });
-const fail = (detail) => ({ ok: false, detail });
+export const send = (ctx, path, { method = "GET", headers = {}, body } = {}) => ctx.http.request(ctx.url(path), { method, headers, ...(body === undefined ? {} : { body }), withAccess: true });
+export const pass = (detail) => ({ ok: true, detail });
+export const fail = (detail) => ({ ok: false, detail });
 
 /** Runs a scenario's body; a request that throws is a failure in fixed words (its message can carry a URL). */
-function guarded(body) {
+export function guarded(body) {
   return async (ctx) => {
     try {
       return await body(ctx);
@@ -67,7 +67,7 @@ function guarded(body) {
   };
 }
 
-function jsonOf(res) {
+export function jsonOf(res) {
   try {
     return JSON.parse(res.body);
   } catch {
@@ -75,28 +75,26 @@ function jsonOf(res) {
   }
 }
 
+/** Registers a public DCR client with these redirect URIs (reserved-domain hosts only); its client id, or null. */
+export async function registerClient(ctx, { name = CLIENT_NAME, redirectUris = [REDIRECT_URI] } = {}) {
+  const res = await send(ctx, "/oauth/register", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ client_name: name, redirect_uris: redirectUris, token_endpoint_auth_method: "none", grant_types: ["authorization_code", "refresh_token"], response_types: ["code"] }),
+  });
+  const doc = res.status === 201 ? jsonOf(res) : undefined;
+  return typeof doc?.client_id === "string" ? doc.client_id : null;
+}
+
 const registered = new WeakMap();
 /** A DCR client for this run (one per ctx), or null. */
 async function clientFor(ctx) {
-  if (!registered.has(ctx)) {
-    registered.set(
-      ctx,
-      (async () => {
-        const res = await send(ctx, "/oauth/register", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ client_name: CLIENT_NAME, redirect_uris: [REDIRECT_URI], token_endpoint_auth_method: "none", grant_types: ["authorization_code", "refresh_token"], response_types: ["code"] }),
-        });
-        const doc = res.status === 201 ? jsonOf(res) : undefined;
-        return typeof doc?.client_id === "string" ? doc.client_id : null;
-      })(),
-    );
-  }
+  if (!registered.has(ctx)) registered.set(ctx, registerClient(ctx));
   return registered.get(ctx);
 }
 
 const b64url = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-async function pkcePair() {
+export async function pkcePair() {
   const verifier = b64url(crypto.getRandomValues(new Uint8Array(32)));
   return { verifier, challenge: b64url(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)))) };
 }
@@ -105,7 +103,7 @@ async function s256() {
 }
 
 /** The path and query of an authorization request. */
-function authorizePath(ctx, { clientId, redirectUri = REDIRECT_URI, challenge = null }) {
+export function authorizePath(ctx, { clientId, redirectUri = REDIRECT_URI, challenge = null }) {
   const u = new URL(ctx.url("/oauth/authorize"));
   u.searchParams.set("response_type", "code");
   u.searchParams.set("client_id", clientId);
@@ -255,7 +253,7 @@ const grantsPage = {
 };
 
 /** The name=value part of a Set-Cookie header, or null. */
-const cookieOf = (res) => {
+export const cookieOf = (res) => {
   const v = res.header("set-cookie");
   return typeof v === "string" && /^__Host-fermata-sign-in=[A-Za-z0-9_-]{43};/.test(v) ? v.slice(0, v.indexOf(";")) : null;
 };
@@ -275,9 +273,13 @@ export function signInOnce(ctx) {
   return signedIn.get(ctx);
 }
 
-async function signInFlow(ctx) {
-    const clientId = await clientFor(ctx);
-    if (clientId === null) return fail("the live check's client could not register");
+/**
+ * Asks for a Sign-in link for `clientId` with staging's capture address
+ * through the form, and reads it from the capture store. Answers
+ * { ok, link, cookie, origin, verifier } with each secret registered
+ * first, or a fixed-words failure. Sends one Sign-in mail.
+ */
+export async function askForSignInLink(ctx, clientId, takeOptions = {}) {
     const { verifier, challenge } = await pkcePair();
     ctx.addSecret(verifier);
     const path = authorizePath(ctx, { clientId, challenge });
@@ -291,9 +293,18 @@ async function signInFlow(ctx) {
     const cookie = cookieOf(asked);
     if (asked.status !== 200 || cookie === null) return fail(`the sign-in form answered ${asked.status}${cookie === null ? " without the browser cookie" : ""}`);
     ctx.addSecret(cookie);
-    const links = await takeSignInLinks(ctx, { since });
+    const links = await takeSignInLinks(ctx, { since, ...takeOptions });
     const link = links.find((l) => l.startsWith(`${origin}/oauth/link/`));
     if (link === undefined) return fail("no Sign-in link for staging's host arrived");
+    return { ok: true, link, cookie, origin, verifier };
+}
+
+async function signInFlow(ctx) {
+    const clientId = await clientFor(ctx);
+    if (clientId === null) return fail("the live check's client could not register");
+    const asked = await askForSignInLink(ctx, clientId);
+    if (!asked.ok) return asked;
+    const { link, cookie, origin, verifier } = asked;
     const opened = await ctx.http.request(link, { headers: { cookie }, withAccess: true });
     if (opened.status !== 200 || !opened.body.includes('value="approve"')) return fail(`the link opened ${opened.status}, not the consent screen`);
     const approved = await ctx.http.request(link, { method: "POST", headers: { cookie, origin, "content-type": "application/x-www-form-urlencoded" }, body: "decision=approve", withAccess: true });
@@ -324,11 +335,12 @@ const signInReplay = {
   boundary: "B1",
   environments: ["staging"],
   needs: ["access"],
-  // The capture store must be up to read the mail. Budget: one Sign-in mail
+  // The capture store must be up to read the mail. Budget: two Sign-in mails
   // per run that may send one (ctx.signInMail: the nightly, or an agent's run
-  // that asks), against staging's 3 per address per hour; a deploy's run
-  // reports it as none deployed. Cadence's end-to-end check shares this
-  // run's sign-in (signInOnce), so the budget stays one mail a run.
+  // that asks), against staging's per-address hourly limit: this shared one
+  // and the attack chain's (development/live/attack/, FER-0006); a deploy's
+  // run reports both as none deployed. Cadence's end-to-end check shares
+  // this run's sign-in (signInOnce).
   targets: (ctx) => (ctx.signInMail === true && ctx.components?.deployed?.includes("mail-capture") ? ["fermata", "mail-capture"] : []),
   run: guarded(async (ctx) => {
     const signed = await signInOnce(ctx);

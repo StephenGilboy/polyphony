@@ -74,13 +74,13 @@ test("budget: on a deploy's run (no Sign-in mail allowed), only the no-token che
   assert.ok(!w.seen.some((q) => new URL(q.url).pathname.startsWith("/oauth/")));
 });
 
-test("budget: one Sign-in mail a run: the Tonic, Cadence and Fermata checks share one sign-in", async () => {
+test("budget: two Sign-in mails a run: the Tonic, Cadence and Fermata checks share one sign-in; the attack chain (FER-0006) asks for the other", async () => {
   const w = fakeWorld();
   const r = await run(w, { select: "without-need:workers-dev" });
   assert.equal(r.code, 0, r.text);
   for (const id of [...IDS, "cadence.echo-end-to-end", "fermata.sign-in-replay"]) assert.ok(ok(r.text, id), `${id}: ${r.text}`);
   const forms = w.seen.filter((q) => q.method === "POST" && new URL(q.url).pathname === "/oauth/authorize");
-  assert.equal(forms.length, 1, "the sign-in form was sent more than once");
+  assert.equal(forms.length, 2, "the sign-in form was sent more than twice");
 });
 
 test("given Tonic not deployed, every Tonic check has nothing to target", async () => {
