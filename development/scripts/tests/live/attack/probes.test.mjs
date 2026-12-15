@@ -88,10 +88,10 @@ function fakeFermata({ bad = null } = {}) {
     const method = q.get("code_challenge_method");
     const plainOk = bad === "pkce-plain-accepted" && method === "plain";
     if (!q.get("code_challenge") || (method !== "S256" && !plainOk)) return back(redirect, { error: "invalid_request", iss: `${ORIGIN}/oauth` });
-    const markup = /[<>]/.test(client.client_name ?? "");
-    if (markup && bad !== "dcr-markup-label-accepted") return local();
     if (req.method === "POST") return text(200, "Check your inbox", { "content-type": "text/html" });
-    return text(200, '<form method="post"><input name="email"></form>', { "content-type": "text/html" });
+    // The honest one escapes a label wherever it shows one; the bad one echoes it raw.
+    const label = bad === "dcr-markup-label-raw" ? client.client_name : String(client.client_name).replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    return text(200, `<p>${label}</p><form method="post"><input name="email"></form>`, { "content-type": "text/html" });
   }
 
   function ownerStep(req) {
@@ -148,7 +148,7 @@ const CASES = [
   ["pkce-plain-accepted", "attack.pkce-downgrade"],
   ["dcr-javascript-accepted", "attack.dcr-abuse"],
   ["dcr-oversize-accepted", "attack.dcr-abuse"],
-  ["dcr-markup-label-accepted", "attack.dcr-abuse"],
+  ["dcr-markup-label-raw", "attack.dcr-abuse"],
   ["owner-step-any-origin", "attack.owner-step-forged"],
   ["owner-step-tells-forged", "attack.owner-step-forged"],
   ["owner-step-sets-cookie", "attack.owner-step-forged"],
