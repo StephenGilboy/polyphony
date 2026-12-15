@@ -6,8 +6,8 @@
 import type { OAuthHelpers } from "@cloudflare/workers-oauth-provider";
 import { beforeEach, describe, expect, it } from "vitest";
 import { fermataLog } from "../../src/shell/oauth/log.ts";
-import { AUDIT_BATCHES_MAX, RETENTION_BATCH, SUBJECT_BATCH, retentionRun } from "../../src/shell/retention/run.ts";
-import { recordLastUsed } from "../../src/shell/storage/index.ts";
+import { AUDIT_BATCHES_MAX, RETENTION_BATCH, SUBJECT_BATCH, SUBJECT_PAGES_MAX, retentionRun } from "../../src/shell/retention/run.ts";
+import { recordLastUsed, recordSubject } from "../../src/shell/storage/index.ts";
 import { captured } from "../helpers.ts";
 import { d1Now, db, email, freshStorePerTest, rows, subjectId as fixtureId, tokenHash } from "../storage/fixtures.ts";
 
@@ -221,5 +221,55 @@ describe("given the scheduled retention run", () => {
     expect(await recordLastUsed(db, "g-ended", now)).toEqual({ ok: true, value: false });
     await grant(VISITOR, "g-live", now - 10 * DAY, null);
     expect(await recordLastUsed(db, "g-live", now)).toEqual({ ok: true, value: true });
+  });
+});
+
+// FER-0010 PR 2b (PR 2's code review): kept Subjects ahead of a due one, and a sign-in in progress.
+describe("given Subjects the run must keep ahead of a due one", () => {
+  it("then a full batch of Subjects the library still lists, and the Owner, don't starve the due Subject behind them", async () => {
+    await subject(OWNER, email("owner"), now - 600 * DAY);
+    const listed = new Set<string>();
+    for (let i = 0; i < SUBJECT_BATCH * 2; i++) {
+      const s = subjectId(`RetentionKept${i}`);
+      listed.add(s);
+      await subject(s, email(`kept${i}`), now - 500 * DAY);
+    }
+    await subject(VISITOR, email("due"), now - 300 * DAY);
+    const library = { listUserGrants: async (id: string) => ({ items: listed.has(id) ? [{ id: "g", userId: id }] : [] }) } as unknown as Api;
+    expect(counts(await run(library))["subject"]).toBe(1);
+    expect(await has("subjects", VISITOR)).toBe(false);
+    expect(await has("subjects", OWNER)).toBe(true);
+    expect((await rows("subjects")).length).toBe(SUBJECT_BATCH * 2 + 1);
+  });
+
+  it("then a run judges at most SUBJECT_PAGES_MAX pages, and a due Subject past them goes in a later run once those ahead are gone", async () => {
+    expect(SUBJECT_PAGES_MAX * SUBJECT_BATCH).toBeLessThanOrEqual(1000);
+    const listed = new Set<string>();
+    for (let i = 0; i < SUBJECT_PAGES_MAX * SUBJECT_BATCH; i++) {
+      const s = subjectId(`RetentionMany${i}`);
+      listed.add(s);
+      await subject(s, email(`many${i}`), now - 500 * DAY);
+    }
+    await subject(VISITOR, email("due"), now - 300 * DAY);
+    const library = { listUserGrants: async (id: string) => ({ items: listed.has(id) ? [{ id: "g", userId: id }] : [] }) } as unknown as Api;
+    expect(counts(await run(library))["subject"]).toBe(0);
+    expect(counts(await run(emptyLibrary))["subject"]).toBe(SUBJECT_PAGES_MAX * SUBJECT_BATCH);
+    expect(counts(await run(emptyLibrary))["subject"]).toBe(1);
+  });
+});
+
+describe("security: given an old Subject signing in again while the run judges it", () => {
+  it("then its row stays while a Sign-in link for its address exists, so its new Grant keeps its address; once the link ages out it goes", async () => {
+    const mail = email("returning");
+    await subject(VISITOR, mail, now - 300 * DAY);
+    await grant(VISITOR, "old-grant", now - 200 * DAY, now - 199 * DAY);
+    await link(7, mail, now - H);
+    expect(counts(await run())["subject"]).toBe(0);
+    expect(await has("subjects", VISITOR)).toBe(true);
+    expect(await has("last_used", VISITOR)).toBe(true);
+    expect((await recordSubject(db, { subjectId: VISITOR, email: mail })).ok).toBe(true);
+    await db.prepare("DELETE FROM sign_in_links").run();
+    expect(counts(await run())["subject"]).toBe(1);
+    expect(await has("subjects", VISITOR)).toBe(false);
   });
 });

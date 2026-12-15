@@ -16,6 +16,7 @@ import {
   deleteDueRetiredRefreshTokens,
   deleteDueSignInLinks,
   deleteDueSubject,
+  type SubjectCandidate,
   subjectCandidates,
   subjectGrantTimes,
 } from "../storage/index.ts";
@@ -24,8 +25,10 @@ import {
 export const RETENTION_BATCH = 500;
 /** The most Audit batches one run deletes; a larger backlog drains over later runs. */
 export const AUDIT_BATCHES_MAX = 10;
-/** The most Subjects one run judges. */
+/** The most Subjects one page of candidates holds. */
 export const SUBJECT_BATCH = 50;
+/** The most candidate pages one run judges: Subjects it keeps are paged past, never judged again and again at the front. */
+export const SUBJECT_PAGES_MAX = 10;
 
 /** The run's step names, as logged. */
 export type RetentionStep = "sign_in_link" | "grants_session" | "pending_owner_grant" | "retired_refresh_token" | "audit_log" | "subject";
@@ -68,34 +71,40 @@ async function libraryHolds(r: Run, subjectId: string): Promise<boolean> {
   return listed.items.length > 0;
 }
 
+/** Judges one candidate and deletes it if due: whether it went, was kept, or a read or delete failed. */
+async function judgeSubject(r: Run, s: SubjectCandidate, candidateCutoff: number): Promise<"gone" | "kept" | "failed"> {
+  try {
+    const grants = await subjectGrantTimes(r.db, s.subjectId);
+    if (!grants.ok) return "failed";
+    if (grants.value === null) return "kept";
+    const verdict = subjectForgettable(s.subjectId, r.f.ownerSubjectId, s.createdAt, grants.value, r.now);
+    if (!verdict.ok) return "failed";
+    if (verdict.value !== "Forget" || (await libraryHolds(r, s.subjectId))) return "kept";
+    const deleted = await deleteDueSubject(r.db, s.subjectId, candidateCutoff);
+    if (!deleted.ok) return "failed";
+    return deleted.value ? "gone" : "kept";
+  } catch {
+    return "failed";
+  }
+}
+
 async function subjects(r: Run): Promise<number> {
   const candidate = subjectCandidateCutoff(r.now);
   const live = subjectLiveGrantCutoff(r.now);
   if (!candidate.ok || !live.ok) throw new StepFailed();
-  const found = await subjectCandidates(r.db, candidate.value, live.value, SUBJECT_BATCH);
-  if (!found.ok) throw new StepFailed();
   let gone = 0;
   let failed = false;
-  for (const s of found.value) {
-    try {
-      const grants = await subjectGrantTimes(r.db, s.subjectId);
-      if (!grants.ok) {
-        failed = true;
-        continue;
-      }
-      if (grants.value === null) continue;
-      const verdict = subjectForgettable(s.subjectId, r.f.ownerSubjectId, s.createdAt, grants.value, r.now);
-      if (!verdict.ok) {
-        failed = true;
-        continue;
-      }
-      if (verdict.value !== "Forget" || (await libraryHolds(r, s.subjectId))) continue;
-      const deleted = await deleteDueSubject(r.db, s.subjectId, candidate.value);
-      if (!deleted.ok) failed = true;
-      else if (deleted.value) gone += 1;
-    } catch {
-      failed = true;
+  let after: SubjectCandidate | null = null;
+  for (let page = 0; page < SUBJECT_PAGES_MAX; page++) {
+    const found = await subjectCandidates(r.db, { candidateCutoff: candidate.value, liveGrantCutoff: live.value, owner: r.f.ownerSubjectId, after, limit: SUBJECT_BATCH });
+    if (!found.ok) throw new StepFailed();
+    for (const s of found.value) {
+      const judged = await judgeSubject(r, s, candidate.value);
+      if (judged === "failed") failed = true;
+      if (judged === "gone") gone += 1;
     }
+    after = found.value.at(-1) ?? null;
+    if (found.value.length < SUBJECT_BATCH) break;
   }
   if (failed) throw new StepFailed();
   return gone;
