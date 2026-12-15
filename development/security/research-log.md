@@ -19,5 +19,14 @@ Add to it when a refresh finds a better source; never remove one without saying 
 - RustSec advisory database, GitHub Advisory Database, npm advisories for every pinned dependency
 - CISA Known Exploited Vulnerabilities catalogue
 
+## 2026-12-15, triggered by FER-0006
+| Source (URL) | Published / updated | What's new since the last refresh | Action (story, FU, doc change, or none) |
+| --- | --- | --- | --- |
+| https://modelcontextprotocol.io/specification/2026-07-28/basic/security_best_practices | 2026-07-28 | DCR deprecated; state handle hijacking replaces session hijacking; SSRF against an AS fetching CIMD; CIMD trust policies; localhost redirect impersonation | FER-0006 review rows 1 to 9; FU-731, FU-733 |
+| https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization/security-considerations | 2026-07-28 | AS MUST show the redirect hostname, SHOULD warn on loopback-only redirects | FU-731 |
+| https://api.osv.dev (workers-oauth-provider 1.4.2, @modelcontextprotocol/server 2.4.0, jose 6.3.0, wrangler 4.171.0) | queried 2026-12-15 | no advisory for a pinned version | none |
+
+The MCP site's pages carry an agent-instructions front-matter block; recorded as data, not followed.
+
 ## 2026-12-06, initial
 Planning only; no refresh yet. The first refresh runs with OPS-0002 once Cadence exists.
