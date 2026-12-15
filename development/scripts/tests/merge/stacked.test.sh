@@ -225,6 +225,30 @@ scenario_a_later_base_push_is_kept_and_nothing_reverted() {
     [[ "$(git show HEAD:src/b2.txt)" == "b, later" ]] || fail "the base's later change is gone"
 }
 
+scenario_security_a_file_the_base_dropped_after_review_does_not_come_back() {
+    # PR 7 was reviewed on an earlier head of PR 5 that had src/old.txt; PR 5
+    # then dropped it and merged. Caught up, PR 7 must not bring it back.
+    chain dropped
+    g checkout -q pr5
+    git rm -q src/b.txt
+    commit_all "fix(TST-0001): drop b after all (PR 1)"
+    local reviewed="$BH"
+    BH="$(head_sha)"
+    squash_base
+    record_merged 5 "$BH" "$S" "$reviewed"
+    catch_up
+    publish7
+    run_merge --dry-run 7
+    expect_rc 0
+    if git cat-file -e HEAD:src/b.txt 2>/dev/null; then fail "the dropped file came back"; fi
+    # A builder who restores it while catching up is refused.
+    put src/b.txt "b"
+    commit_all "chore(TST-0001): keep b (PR 2)"
+    publish7
+    run_merge --dry-run 7
+    expect_refused "files that differ: src/b.txt"
+}
+
 scenario_a_later_base_push_that_conflicts_refuses() {
     chain conflict
     g checkout -q pr5
@@ -257,6 +281,7 @@ scenarios=(
     scenario_security_the_reviewed_base_comes_only_from_the_verdict_commit
     scenario_security_no_reviewed_base_is_not_accepted
     scenario_security_no_reviewed_base_is_not_accepted_linearly_either
+    scenario_security_a_file_the_base_dropped_after_review_does_not_come_back
     scenario_a_caught_up_stacked_pr_merges_with_the_check_in_its_message
     scenario_a_later_base_push_is_kept_and_nothing_reverted
     scenario_a_later_base_push_that_conflicts_refuses
