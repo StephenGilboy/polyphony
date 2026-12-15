@@ -6,7 +6,7 @@ How a new session, another model or Stephen picks up the work. `AGENTS.md` says 
 
 As of 2026-12-10, `main` at a832bf4. The PRs and their branches are the source of truth; this section says where to look.
 
-- **Who does what:** one thread plans, reviews and merges; a second builds (INFRA-0008, the INFRA-0007 chain, FER-0003, CAD-0003). Agents run the full gate in their own session and push only when it is green; PR CI becomes an affected-only check with PLAT-0010 (#90), and `main` still runs the full gate.
+- **Who does what:** one thread plans, reviews and merges; a second builds (INFRA-0008, the INFRA-0007 chain, FER-0003, CAD-0003). Agents run the local gate (`local-gate.sh`, affected-only by default, D-362) in their own session and push only when it is green; PR CI is an affected-only check (PLAT-0010), and `main` still runs the full gate.
 - **Open PRs:** FER-0004 (#85) and OVT-0001 (#86, stacked on #85) are reviewed and wait for Stephen's merge; INFRA-0007 (#89) and INFRA-0008 (#92) are planned and building; PLAT-0010 (#90) is in review; #71 (the bootstrap's permission groups) is Stephen's.
 - **Waiting for Stephen:** deploys, spend, scope, and any PR that changes `requirements/` (D-20). The merge script refuses those and says to merge in the GitHub UI, because an agent's PR is opened under Stephen's own account and so can't carry his approval (FU-029). His open steps are kept on one private checklist page outside the repo, not here.
 - **Path to signing in on staging:** FER-0004, then FER-0003 (with INFRA-0007's mail capture store), then CAD-0003.
