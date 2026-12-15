@@ -19,6 +19,7 @@ paths:
   - development/runbooks/merge-lane.md
   - development/merge-message-template.md
   - development/review/checklist.md
+  - development/review/risk-paths.toml
   - development/backlog/stories/PLAT-0015-stacked-prs-merge-by-content.md
   - development/backlog/plans/PLAT-0015.md
   - development/backlog/pr-notes/PLAT-0015.md
