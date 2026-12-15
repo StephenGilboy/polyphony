@@ -18,6 +18,7 @@ import { type PageConfig, readPageConfig } from "../../domain/pages/site.ts";
 import { readSignInConfig } from "../../domain/sign_in/config.ts";
 import type { Fermata } from "../startup.ts";
 import { startSession } from "../grants_view/session.ts";
+import { lockdownGate } from "../lockdown/gate.ts";
 import { type D1Database, type ReadLink, consumeGrantsLinkFrom, consumeSignInLinkFrom, readSignInLink } from "../storage/index.ts";
 import { authorize } from "./authorize.ts";
 import { ownerTotpKeyFrom } from "../owner_grant/totp.ts";
@@ -152,6 +153,9 @@ export async function link(request: Request, env: Readonly<Record<string, unknow
   const browserHash = browser === null ? null : await keyedHash(p.key, browser);
   const now = nowSeconds();
   if (found !== null && found.purpose === "grants") return grantsLink(request, env, f, db, p, { found, tokenHash, browserHash, now });
+  // Any other link signs in to an OAuth client: refused while Lockdown is on, before anything is consumed (FER-0009, D-360).
+  const refused = await lockdownGate("OAuthSignInLink", env, db, f.log);
+  if (refused !== null) return refused;
   let view: LinkView = "start-again";
   if (found !== null) {
     const state = signInLinkState(found.createdAt, found.used, now, f.lifetimes);

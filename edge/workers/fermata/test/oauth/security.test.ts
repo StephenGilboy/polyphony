@@ -9,7 +9,7 @@ import { MAX_TOKEN_REQUEST_BYTES } from "../../src/domain/oauth/index.ts";
 import { identityOf } from "../fixtures/config.ts";
 import { captured } from "../helpers.ts";
 import { freshStorePerTest } from "../storage/fixtures.ts";
-import { type KvLike, VISITOR_EMAIL, auditFor, db, fermataFor, grantOf, registered, rows } from "./harness.ts";
+import { type KvLike, VISITOR_EMAIL, auditFor, db, downPastTheGate, fermataFor, grantOf, registered, rows } from "./harness.ts";
 
 freshStorePerTest();
 afterEach(() => {
@@ -164,7 +164,7 @@ describe("security: authorization codes are redeemed once", () => {
     const f = fermataFor();
     const clientId = await registered(f);
     const { code, verifier } = await codeFor(f, clientId);
-    f.env["DB"] = { prepare: () => { throw new Error("d1 down"); }, batch: () => Promise.reject(new Error("d1 down")) };
+    f.env["DB"] = downPastTheGate();
     const r = await f.client.exchange(clientId, code, verifier);
     expect(r.ok).toBe(false);
     expect(((await r.json()) as { error: string }).error).toBe("temporarily_unavailable");
