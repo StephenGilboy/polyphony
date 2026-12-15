@@ -213,6 +213,18 @@ pub fn subject_candidate_cutoff(now: UnixSeconds) -> UnixSeconds {
     back(now, subject_keep_hours())
 }
 
+/// With [`subject_candidate_cutoff`] `c`, this makes the run's candidate
+/// filter exact: a Subject with a Grant granted after this time that has
+/// no end entry at or before `c` can't be due (that Grant ends after `c`).
+/// Any other Grant ended at or before `c`. So a Subject made at or before
+/// `c` with no such Grant is due, and no due Subject is left out.
+#[must_use]
+pub fn subject_live_grant_cutoff(now: UnixSeconds) -> UnixSeconds {
+    let c = subject_candidate_cutoff(now).get();
+    // Smaller than `now`, which is in range.
+    UnixSeconds::try_from(c.saturating_sub(MAX_GRANT_SECS)).unwrap_or(now)
+}
+
 /// One Grant of a Subject, as its Audit entries show it: when it was
 /// granted, and when its end entry (`revoked` or `expired`) was written, if
 /// there is one.

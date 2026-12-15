@@ -8,7 +8,7 @@ mod retention_rules {
     use counterpoint::{
         ForgetAllowed, GrantSpan, MAX_GRANT_SECS, OwnerSubject, RetentionRecord, SubjectId,
         SubjectRetention, UnixSeconds, forget_allowed, lapsed_grant_cutoff, retention_cutoff,
-        subject_candidate_cutoff, subject_forgettable,
+        subject_candidate_cutoff, subject_forgettable, subject_live_grant_cutoff,
     };
     use proptest::prelude::*;
 
@@ -182,6 +182,16 @@ mod retention_rules {
     }
 
     #[test]
+    fn given_the_live_grant_cutoff_then_it_is_the_longest_grant_lifetime_before_the_candidate_cutoff()
+     {
+        assert_eq!(
+            subject_live_grant_cutoff(t(NOW)).get(),
+            NOW - 90 * DAY - MAX_GRANT_SECS
+        );
+        assert_eq!(subject_live_grant_cutoff(t(DAY)).get(), 0);
+    }
+
+    #[test]
     fn security_given_the_owner_then_forget_me_is_refused() {
         let o = SubjectId::try_from(OWNER).unwrap();
         assert_eq!(
@@ -209,6 +219,30 @@ mod retention_rules {
             let mut grants: Vec<GrantSpan> = others.into_iter().map(|(a, b)| span(a, b)).collect();
             grants.push(g);
             prop_assert_eq!(judge(created, &grants), SubjectRetention::Keep);
+        }
+
+        #[test]
+        fn the_run_s_candidate_filter_lets_through_exactly_the_due_visitors(
+            created in (NOW - 400 * DAY)..NOW,
+            grants in proptest::collection::vec(
+                ((NOW - 400 * DAY)..NOW, proptest::option::of(0..(200 * DAY))),
+                0..4,
+            ),
+        ) {
+            // The filter as Fermata's SQL writes it (PR 2): made at or before
+            // the candidate cutoff, and no Grant granted after the live-Grant
+            // cutoff without an end entry at or before the candidate cutoff.
+            let c = subject_candidate_cutoff(t(NOW)).get();
+            let l = subject_live_grant_cutoff(t(NOW)).get();
+            let spans: Vec<GrantSpan> = grants
+                .iter()
+                .map(|&(g, e)| span(g, e.map(|e| (g + e).min(NOW))))
+                .collect();
+            let blocked = spans.iter().any(|g| {
+                g.granted_at.get() > l && g.ended_at.is_none_or(|e| e.get() > c)
+            });
+            let candidate = created <= c && !blocked;
+            prop_assert_eq!(candidate, judge(created, &spans) == SubjectRetention::Forget);
         }
 
         #[test]

@@ -94,7 +94,7 @@ pub use result::{Content, ToolErrorCode, ToolResult};
 pub use retention::{
     ForgetAllowed, GrantSpan, RETENTION, RetentionFrom, RetentionRecord, RetentionRule,
     SubjectRetention, forget_allowed, lapsed_grant_cutoff, retention_cutoff, retention_json,
-    subject_candidate_cutoff, subject_forgettable,
+    subject_candidate_cutoff, subject_forgettable, subject_live_grant_cutoff,
 };
 pub use scope::{Scope, ScopeSet, Verb};
 #[cfg(feature = "edge")]
