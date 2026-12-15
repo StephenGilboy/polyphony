@@ -4,7 +4,7 @@
 // (no script), and a status takes focus on load. Fermata ships no CSS.
 // Each form is named: readers list a page's forms as landmarks, and an
 // unnamed one is a stop nobody can tell apart from the next.
-import { BACKUP_NUDGE_BELOW, GRANTS_BACKUP_PATH, GRANTS_LIST_MAX, GRANTS_LOCKDOWN_PATH, GRANTS_OWNER_PATH, GRANTS_PATH, OWNER_VIEW_SUBJECTS_MAX, GRANTS_REVOKE_PATH, GRANTS_SIGN_OUT_PATH, type GrantRow, type GrantsStatus, type SubjectGrants } from "../grants_view/grants_view.ts";
+import { BACKUP_NUDGE_BELOW, GRANTS_BACKUP_PATH, GRANTS_FORGET_PATH, GRANTS_LIST_MAX, GRANTS_LOCKDOWN_PATH, GRANTS_OWNER_PATH, GRANTS_PATH, OWNER_VIEW_SUBJECTS_MAX, GRANTS_REVOKE_PATH, GRANTS_SIGN_OUT_PATH, type GrantRow, type GrantsStatus, type SubjectGrants } from "../grants_view/grants_view.ts";
 import { html, oauthPath } from "./escape.ts";
 import { type Shell, type SignInPage, lifetimeInWords, page, signInForm } from "./pages.ts";
 
@@ -33,6 +33,8 @@ export interface GrantsPage extends Shell {
   readonly status: GrantsStatus | null;
   readonly more: boolean;
   readonly owner?: OwnerSection;
+  /** Forget me's part (FER-0010): the form, or for the Owner the words that Forget me doesn't erase the site owner. The form when absent. */
+  readonly forget?: "form" | "owner";
 }
 
 export interface OpenGrantsPage extends Shell {
@@ -141,7 +143,10 @@ ${r.expiresAt === null ? "" : `<dt>${r.state === "active" ? "Expires" : "Was due
 </article>`;
 }
 
+const FORGET_OWNER = "Forget me doesn't erase the site owner.";
+
 function statusWords(s: GrantsStatus): string {
+  if (s.kind === "forget") return s.state === "owner" ? `Nothing was deleted. ${FORGET_OWNER}` : "Nothing was deleted. Tick the box to confirm Forget me.";
   if (s.kind === "lockdown") {
     if (s.state === "unchanged") return "Nothing changed: Lockdown was already in that state.";
     return s.state === "on" ? "Lockdown is on. Every connection is stopped and nothing new is granted." : "Lockdown is off. New sign-ins work again; connections from before it stay stopped.";
@@ -293,6 +298,31 @@ function ownerPart(o: OwnerSection | undefined): string {
   return `\n${others(o.others, o.more)}`;
 }
 
+/**
+ * Forget me (FER-0010, D-364): what goes and what stays, and a form whose
+ * only field is a required confirmation. It names no address: the server
+ * acts on the session's own Subject. The Owner gets the words instead.
+ */
+function forgetSection(kind: "form" | "owner"): string {
+  const body =
+    kind === "owner"
+      ? `<p>${html(FORGET_OWNER)} The site owner's address is part of the site's setup, and changes there.</p>`
+      : `<p>Every connection is revoked at once, and your email address, your sign-in links and when each connection was last used are deleted.</p>
+<p>The Audit log keeps its entries for each connection and for this request, under an ID that isn't your address, until they are a year old.</p>
+<form method="post" action="${GRANTS_FORGET_PATH}" aria-label="Forget me">
+<fieldset class="field">
+<legend>Forget me</legend>
+<input id="forget-confirm" name="confirm" type="checkbox" value="yes" required>
+<label for="forget-confirm">Yes, revoke every connection and delete my email address (required)</label>
+</fieldset>
+<button class="button" type="submit">Forget me</button>
+</form>`;
+  return `<section class="panel" aria-labelledby="forget-me">
+<h2 id="forget-me">Forget me</h2>
+${body}
+</section>`;
+}
+
 /** Each state of the page has its own title, each naming the h1 (WCAG 2.4.2). */
 function titleOf(o: OwnerSection | undefined): string {
   if (o === undefined) return "Your connections";
@@ -321,6 +351,7 @@ export function renderGrants(m: GrantsPage): string {
     `${stepError === undefined ? "" : "Error: "}${titleOf(m.owner)}`,
     `${status}<p>Each app you connected, what it can use, and when it was last used. Revoking one stops it on its next call.</p>
 ${backupPart(m.owner)}${list}${more}${ownerPart(m.owner)}
+${forgetSection(m.forget ?? "form")}
 <form method="post" action="${GRANTS_SIGN_OUT_PATH}" aria-label="Sign out">
 <button class="button" type="submit">Sign out</button>
 </form>`,
@@ -347,6 +378,22 @@ ${list}
 <button class="button" type="submit">Back to your connections</button>
 </form>`,
     "Your new backup codes",
+    FOOTER,
+  );
+}
+
+/**
+ * Forget me's done page (FER-0010): the answer to the POST that erased the
+ * Subject, served no-store with the session cookie cleared. No list and no
+ * sign-out: there is nothing left to see.
+ */
+export function renderForgotten(m: Shell): string {
+  return page(
+    m,
+    "You're forgotten",
+    `<p role="status">Every connection you made is revoked, and your email address is deleted from this site.</p>
+<p>The Audit log keeps its entries for your connections and for this request, under an ID that isn't your address, until they are a year old. Signing in again later starts afresh.</p>`,
+    "You're forgotten",
     FOOTER,
   );
 }
