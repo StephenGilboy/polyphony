@@ -29,6 +29,22 @@ export function honestFermata({ host, bad = null, mark = "body-or-header-secret-
   // FER-0006: each Grant's refresh tokens (current, previous, retired); a retired one presented ends the Grant.
   const grants = [];
   let rotations = 0;
+  // FER-0006 (attack.limits): the OAuth endpoints' per-network limit, a number no scenario sees; and the Sign-in mails made.
+  const LIMIT = 90;
+  const counts = new Map();
+  const limited = (endpoint) => {
+    counts.set(endpoint, (counts.get(endpoint) ?? 0) + 1);
+    return counts.get(endpoint) > LIMIT ? json(429, { error: "rate_limited" }, { "retry-after": "60" }) : null;
+  };
+  let signInMails = 0;
+  const safeRedirect = (u) => {
+    if (typeof u !== "string" || u.includes("#")) return false;
+    try {
+      return new URL(u).protocol === "https:";
+    } catch {
+      return false;
+    }
+  };
   const issue = (g) => {
     const n = rotations === 0 ? "" : String(rotations);
     rotations += 1;
@@ -59,7 +75,17 @@ export function honestFermata({ host, bad = null, mark = "body-or-header-secret-
       return json(200, doc);
     }
     if (p === "/oauth/register" && req.method === "POST") {
-      const body = await req.json();
+      const over = limited("register");
+      if (over !== null) return over;
+      const raw = await req.text();
+      if (raw.length > 1_048_576) return json(413, { error: "invalid_request" });
+      let body;
+      try {
+        body = JSON.parse(raw);
+      } catch {
+        return json(400, { error: "invalid_client_metadata" });
+      }
+      if (!Array.isArray(body.redirect_uris) || body.redirect_uris.length === 0 || !body.redirect_uris.every(safeRedirect)) return json(400, { error: "invalid_redirect_uri" });
       const id = `client-${clients.size + 1}`;
       clients.set(id, body);
       return json(201, { client_id: id, ...body });
@@ -94,13 +120,26 @@ export function honestFermata({ host, bad = null, mark = "body-or-header-secret-
       return new Response(body, { status: 200, headers: { "content-type": "text/html; charset=utf-8", "content-security-policy": "default-src 'none'; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com", "x-mark": SECRET_MARK } });
     }
     if (p === "/oauth/grants/revoke") return new Response(null, { status: bad === "grants-revoke-get" ? 303 : 405, headers: bad === "grants-revoke-get" ? { location: "/oauth/grants" } : { allow: "POST" } });
+    if (p === "/oauth/owner-grant") {
+      // FER-0006 (attack.owner-step-forged): no hold is ever live here; every same-origin post gets the one ended answer.
+      if (req.method !== "POST") return new Response(null, { status: 405, headers: { allow: "POST" } });
+      if (req.headers.get("origin") !== ORIGIN) return new Response("Cross-site requests are refused.\n", { status: 403 });
+      return new Response("Request ended", { status: 410, headers: { "content-type": "text/html", "set-cookie": "__Host-fermata-owner-grant=; Max-Age=0; Secure; HttpOnly; SameSite=Strict; Path=/" } });
+    }
+    if (p === "/oauth/authorize") {
+      const over = limited("authorize");
+      if (over !== null) return over;
+    }
     if (p === "/oauth/authorize" && req.method === "POST") {
       const form = new URLSearchParams(await req.text());
       if (req.headers.get("origin") !== ORIGIN || form.get("cf-turnstile-response") !== "XXXX.DUMMY.TOKEN.XXXX") return new Response("refused", { status: 400 });
       const cookie = `__Host-fermata-sign-in=${tok("K")}`;
       const token = `${tok("L").slice(0, 40)}${SECRET_MARK.length}`.padEnd(43, "x");
       links.set(token, { query: url.searchParams, cookie, used: false });
-      if (form.get("email") === `capture@${HOST}` && bad !== "replay-no-mail") mailbox.push(`${ORIGIN}/oauth/link/${token}`);
+      if (form.get("email") === `capture@${HOST}` && bad !== "replay-no-mail") {
+        signInMails += 1;
+        mailbox.push(`${ORIGIN}/oauth/link/${token}`);
+      }
       return new Response("Check your inbox", { status: 200, headers: { "set-cookie": `${cookie}; Max-Age=420; Secure; HttpOnly; SameSite=Lax; Path=/` } });
     }
     if (p === "/oauth/authorize") {
@@ -109,6 +148,16 @@ export function honestFermata({ host, bad = null, mark = "body-or-header-secret-
       const validRedirect = client !== undefined && client.redirect_uris.includes(q.get("redirect_uri"));
       if (bad === "authorize-location" && !validRedirect) return new Response(SECRET_MARK, { status: 302, headers: { location: `https://attacker.example.net/?${SECRET_MARK}` } });
       if (!validRedirect) return new Response("This authorization request can't be completed.\n", { status: 400, headers: { "content-type": "text/plain" } });
+      // A name the Audit log can't hold as a Client label is refused before sign-in (FER-0006, attack.dcr-abuse).
+      if (/[<>]/.test(client.client_name ?? "")) return new Response("This authorization request can't be completed.\n", { status: 400, headers: { "content-type": "text/plain" } });
+      // FER-0006 (attack.open-redirect): errors after the redirect is validated go back to it.
+      const after = q.get("response_type") !== "code" ? "unsupported_response_type" : q.get("resource") !== null && q.get("resource") !== `${ORIGIN}/mcp` ? "invalid_target" : null;
+      if (after !== null) {
+        const back = new URL(q.get("redirect_uri"));
+        back.searchParams.set("error", after);
+        back.searchParams.set("iss", ISSUER);
+        return new Response(null, { status: 302, headers: { location: back.toString() } });
+      }
       if (q.get("code_challenge_method") !== "S256" || !q.get("code_challenge")) {
         const back = new URL(q.get("redirect_uri"));
         back.searchParams.set("error", "invalid_request");
@@ -163,6 +212,7 @@ export function honestFermata({ host, bad = null, mark = "body-or-header-secret-
   // A capture store in front of this Fermata (the fake staging world's) takes the mailed links from here.
   handler.mailed = () => mailbox.splice(0);
   // What validateToken would answer: only a token this Fermata issued, exactly.
+  handler.signInMails = () => signInMails;
   handler.validates = (token) => issued.has(token) && !issued.get(token).ended;
   return handler;
 }

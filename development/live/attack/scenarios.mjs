@@ -12,8 +12,9 @@
 //      genuine code from another client ends its Grant (D-255);
 //   5. the token: works at Cadence; a refresh naming another resource is
 //      refused; the Grants page doesn't take it as a session;
-//   6. refresh twice, then the refresh token two rotations old: refused, and
-//      the newest access and refresh tokens refused on their next use (D-357);
+//   6. refresh, then the same token again (the one-step grace for a lost
+//      response), then a third time: refused, and the newest access and
+//      refresh tokens refused on their next use (D-357, FU-730);
 //   7. the code again, by its client and by another: refused.
 // Every request goes through ctx.http with CI's Access pair, staging only.
 // detail is status codes and fixed words only. Every link, cookie, code and
@@ -133,7 +134,7 @@ async function runChain(ctx, takeOptions) {
     { ok: refusedGrant(wrongVerifier) && noToken(wrongVerifier), detail: `a wrong verifier: ${wrongVerifier.status} ${grantError(wrongVerifier)}` },
   ];
   if (real.status !== 200 || typeof doc?.access_token !== "string" || typeof doc?.refresh_token !== "string") {
-    steps.codeMisuse = verdict([...codeChecks, { ok: false, detail: `the real exchange answered ${real.status}` }]);
+    steps.codeMisuse = verdict([...codeChecks, { ok: false, detail: `the real exchange answered ${real.status}${refusedGrant(real) ? ", code burned by an earlier attempt" : ""}` }]);
     return stop("the real exchange gave no tokens");
   }
 
@@ -156,23 +157,25 @@ async function runChain(ctx, takeOptions) {
   }
   steps.audience = verdict(audience);
 
-  // 6. Refresh twice, then the token two rotations old: refused, and the Grant ends for every token.
+  // 6. Refresh, then the same token again (the grace a lost response gets, once), then a third time: refused, and the Grant ends for every token.
   const refresh = (token) => tokenForm(ctx, { grant_type: "refresh_token", refresh_token: token, client_id: clientId });
   const r1 = doc.refresh_token;
   const once = jsonOf(await refresh(r1));
   for (const t of [once?.access_token, once?.refresh_token]) if (typeof t === "string") ctx.addSecret(t);
-  const twice = typeof once?.refresh_token === "string" ? jsonOf(await refresh(once.refresh_token)) : undefined;
-  for (const t of [twice?.access_token, twice?.refresh_token]) if (typeof t === "string") ctx.addSecret(t);
-  if (typeof twice?.access_token !== "string" || typeof twice?.refresh_token !== "string") {
-    steps.refreshReuse = fail("two refreshes in a row didn't both give new tokens");
+  const graced = typeof once?.refresh_token === "string" ? jsonOf(await refresh(r1)) : undefined;
+  for (const t of [graced?.access_token, graced?.refresh_token]) if (typeof t === "string") ctx.addSecret(t);
+  let newest = null;
+  if (typeof graced?.access_token !== "string" || typeof graced?.refresh_token !== "string") {
+    steps.refreshReuse = fail("a refresh and its one retry didn't both give new tokens");
   } else {
-    const reused = await refresh(r1);
-    const after = await echoCall(ctx, twice.access_token);
-    const newest = await refresh(twice.refresh_token);
+    newest = graced.refresh_token;
+    const third = await refresh(r1);
+    const after = await echoCall(ctx, graced.access_token);
+    const next = await refresh(graced.refresh_token);
     steps.refreshReuse = verdict([
-      { ok: refusedGrant(reused) && noToken(reused), detail: `the retired refresh token: ${reused.status} ${grantError(reused)}` },
+      { ok: refusedGrant(third) && noToken(third), detail: `the token a third time: ${third.status} ${grantError(third)}` },
       { ok: refusedToken(after), detail: `the newest access token at Cadence after: ${after.status}` },
-      { ok: refusedGrant(newest) && noToken(newest), detail: `the newest refresh token after: ${newest.status} ${grantError(newest)}` },
+      { ok: refusedGrant(next) && noToken(next), detail: `the newest refresh token after: ${next.status} ${grantError(next)}` },
     ]);
   }
 
@@ -187,7 +190,7 @@ async function runChain(ctx, takeOptions) {
   ]);
 
   // Last: an RFC 7009 revocation of the newest refresh token, so nothing the chain made stays live.
-  if (typeof twice?.refresh_token === "string") await send(ctx, "/oauth/token", { method: "POST", headers: FORM, body: new URLSearchParams({ token: twice.refresh_token, client_id: clientId }).toString() });
+  if (newest !== null) await send(ctx, "/oauth/token", { method: "POST", headers: FORM, body: new URLSearchParams({ token: newest, client_id: clientId }).toString() });
   return { steps };
 }
 
@@ -216,5 +219,5 @@ export const scenarios = Object.freeze([
   step("mix-up-iss", "mixUpIss", "Given an approved authorization, when the browser goes back to the client, then the redirect carries the state and iss equal to Fermata's issuer (RFC 9207)"),
   step("code-misuse", "codeMisuse", "Given a code, when it is sent with the client's other registered redirect, with a wrong verifier, again after it was exchanged, or by another client, then each is refused with invalid_grant and no token"),
   step("audience", "audience", "Given a staging access token, when it is used at Cadence it works; when a refresh names another resource it is refused with invalid_target; the Grants page doesn't take it as a session; production's /mcp refuses it"),
-  step("refresh-reuse", "refreshReuse", "Given a refresh token two rotations old, when its client presents it again, then it is refused and the Grant's newest access and refresh tokens are refused on their next use (D-357, FU-725)"),
+  step("refresh-reuse", "refreshReuse", "Given a refresh token used once and retried once (a lost response), when its client presents it a third time, then it is refused and the Grant's newest access and refresh tokens are refused on their next use (D-357, FU-725, FU-730)"),
 ]);

@@ -209,7 +209,8 @@ export function fakeWorld({ misbehave = null, accessShape = "redirect", producti
     if (m("hang")) return new Promise(() => undefined);
     throw new TypeError(`fake: unexpected ${url.href}`);
   }
-  return { fetch, seen };
+  // FER-0006: the Sign-in mails Fermata made for the capture address (the run's mail budget).
+  return { fetch, seen, signInMails: () => fermata.signInMails() };
 }
 
 /** The environment a job would give the hook, all synthetic. */
