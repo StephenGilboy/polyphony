@@ -20,7 +20,7 @@ paths:
   - development/backlog/pr-notes/PLAT-0017.md
   - development/backlog/readiness.md
 depends_on: [PLAT-0010, PLAT-0011, PLAT-0012, PLAT-0016]
-decisions: [D-21, D-270]
+decisions: [D-21, D-270, D-362]
 blocked_by_oq: []
 acceptance:
   - "Given a branch, when an agent runs the local gate, then it plans the run with main's copy of affected.py against the merge base with main, exactly as pull request CI does, and checks only what the change affects"

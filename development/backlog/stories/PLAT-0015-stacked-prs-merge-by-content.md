@@ -18,12 +18,13 @@ paths:
   - development/scripts/tests/merge-lane/**
   - development/runbooks/merge-lane.md
   - development/merge-message-template.md
+  - development/review/checklist.md
   - development/backlog/stories/PLAT-0015-stacked-prs-merge-by-content.md
   - development/backlog/plans/PLAT-0015.md
   - development/backlog/pr-notes/PLAT-0015.md
   - development/backlog/readiness.md
 depends_on: [PLAT-0004, PLAT-0011, PLAT-0012, PLAT-0014]
-decisions: [D-20, D-41, D-172, D-310, D-313]
+decisions: [D-20, D-41, D-172, D-310, D-313, D-361]
 blocked_by_oq: []
 acceptance:
   - "Given a stacked PR whose base PR squash-merged, and whose branch merged the base's final head and then main, when the lane runs, then it merges the PR without the Owner, provided its tree equals main plus exactly the change the Code review approved"
@@ -37,7 +38,10 @@ security:
   - "Given a builder who adds a line during a catch-up merge, when the lane runs, then the tree differs from main plus the approved change and the PR is refused"
   - "Given a branch that merges a commit claiming to be a base PR's head but isn't the head GitHub recorded at its merge, when the lane runs, then it refuses"
   - "Given a base PR squashed from a head other than the one the branch merged, when the lane runs, then it refuses"
-  - "Given a reviewed head that does not contain a later push to the base branch, when the PR is caught up, then the content check fails closed rather than reverting the base's later change"
+  - "Given a reviewed head that does not contain a later push to the base branch, when the PR is caught up, then the base's later change stays and nothing is reverted; if the two conflict, the PR is refused"
+  - "Given main <- B <- B2 <- C with B merged and B2 not, when C is caught up past B (linearly or by merges), then the lane refuses, because C's reviewed base B2 is not on main"
+  - "Given a stacked PR whose Code review APPROVE names no reviewed base, or a base that is not an ancestor of the approved commit, when the lane runs, then the content check does not accept it"
+  - "Given a 'base <sha>' written anywhere other than the reviewer's verdict commit, then it is ignored"
   - "Given a force-pushed branch, then nothing changes: force-push stays blocked for agents and the lane still pins the merge to the head it judged"
 tasks:
   - pure stack check (base head, squash, tree comparison) with property tests
