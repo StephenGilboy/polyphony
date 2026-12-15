@@ -64,6 +64,7 @@ describe("given the Audit log's event names", () => {
         "owner_backup_set_made",
         "lockdown_on",
         "lockdown_off",
+        "forgotten",
       ].sort(),
     );
   });

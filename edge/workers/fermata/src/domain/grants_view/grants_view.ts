@@ -18,6 +18,10 @@ export const GRANTS_OWNER_PATH = "/oauth/grants/owner";
 export const GRANTS_BACKUP_PATH = "/oauth/grants/backup-codes";
 /** The panic button and the clear (FER-0009, D-37): the verified Owner's form. */
 export const GRANTS_LOCKDOWN_PATH = "/oauth/grants/lockdown";
+/** Forget me (FER-0010): a Visitor ends every Grant and deletes their address. */
+export const GRANTS_FORGET_PATH = "/oauth/grants/forget";
+/** The largest Forget me form read: it holds one ticked box. */
+export const FORGET_FORM_MAX = 256;
 /** Below this many unspent codes the page asks for a new set soon. */
 export const BACKUP_NUDGE_BELOW = 3;
 export const GRANTS_COOKIE = "__Host-fermata-grants";
@@ -202,7 +206,32 @@ export type GrantsStatus =
   | { readonly kind: "revoked"; readonly client: string; readonly email?: string }
   | { readonly kind: "nothing" }
   | { readonly kind: "failed" }
-  | { readonly kind: "lockdown"; readonly state: "on" | "off" | "unchanged" };
+  | { readonly kind: "lockdown"; readonly state: "on" | "off" | "unchanged" }
+  | { readonly kind: "forget"; readonly state: "unconfirmed" | "owner" };
+
+/**
+ * Whether a Forget me form is confirmed: exactly one `confirm=yes` and no
+ * other field. The form names no address or SubjectId: Forget me acts only
+ * on the session's own Subject.
+ */
+export function forgetConfirmedOf(body: string): boolean {
+  if (new TextEncoder().encode(body).length > FORGET_FORM_MAX) return false;
+  const form = new URLSearchParams(body);
+  return [...form.keys()].every((k) => k === "confirm") && only(form, "confirm") === "yes";
+}
+
+/**
+ * The Forget me status the page shows (FER-0010): `forget=unconfirmed`
+ * always, `forget=owner` only on the Owner's own page, so a made-up link
+ * can't tell a Visitor something about the Owner. Anything else is none.
+ */
+export function forgetStatus(query: URLSearchParams, owner: boolean): GrantsStatus | null {
+  const keys = [...query.keys()];
+  if (keys.length !== 1 || keys[0] !== "forget") return null;
+  const v = only(query, "forget");
+  if (v === "unconfirmed" || (v === "owner" && owner)) return Object.freeze({ kind: "forget" as const, state: v });
+  return null;
+}
 
 /**
  * The Lockdown status a verified Owner's page shows (FER-0009): `lockdown=on`
