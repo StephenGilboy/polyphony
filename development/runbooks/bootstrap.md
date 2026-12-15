@@ -29,12 +29,14 @@ Stephen's human steps are exactly: create the agents' GitHub account and its tok
      },
      "secrets": {
        "staging": { "POLYPHONY_OWNER_EMAIL": "...", "POLYPHONY_ACCESS_OWNER_IDENTITY": "...", "TF_VAR_access_owner_emails": "[\"...\"]", "TF_VAR_alert_emails": "[\"...\"]" },
-       "production-plan": { "TF_VAR_alert_emails": "[\"...\"]", "TF_VAR_budget_alert_limit": "..." },
-       "production": { "POLYPHONY_OWNER_EMAIL": "...", "POLYPHONY_ACCESS_OWNER_IDENTITY": "...", "TF_VAR_alert_emails": "[\"...\"]", "TF_VAR_budget_alert_limit": "..." },
-       "drift": { "TF_VAR_access_owner_emails": "[\"...\"]", "TF_VAR_alert_emails": "[\"...\"]", "TF_VAR_budget_alert_limit": "...", "GH_SETTINGS_READ_TOKEN": "..." }
+       "production-plan": { "TF_VAR_alert_emails": "[\"...\"]", "TF_VAR_budget_alert_limit": "...", "TF_VAR_cadence_mcp_rate_limit": "..." },
+       "production": { "POLYPHONY_OWNER_EMAIL": "...", "POLYPHONY_ACCESS_OWNER_IDENTITY": "...", "TF_VAR_alert_emails": "[\"...\"]", "TF_VAR_budget_alert_limit": "...", "TF_VAR_cadence_mcp_rate_limit": "..." },
+       "drift": { "TF_VAR_access_owner_emails": "[\"...\"]", "TF_VAR_alert_emails": "[\"...\"]", "TF_VAR_budget_alert_limit": "...", "TF_VAR_cadence_mcp_rate_limit": "...", "GH_SETTINGS_READ_TOKEN": "..." }
      }
    }
    ```
+   `TF_VAR_cadence_mcp_rate_limit` is the same whole number in all three: the production root's zone rate limiting rule on Cadence's `/mcp` (requests per address per 10 seconds, D-365). The production deploy token gets Zone WAF Write for it, and the plan and drift tokens Zone WAF Read.
+
    There is no `POLYPHONY_OWNER_SUBJECT_ID` and no `POLYPHONY_SUBJECT_PEPPER`: the bootstrap makes both (INFRA-0006, D-206). A config that fills in either is refused before anything changes; an empty `POLYPHONY_OWNER_SUBJECT_ID` left in an old config is ignored, and the run says so. `POLYPHONY_OWNER_EMAIL` goes in `staging` and `production` only, as you type it: the bootstrap stores it in its normalised form (D-197).
 
    `GH_SETTINGS_READ_TOKEN` is a fine-grained token Stephen creates for this repository only, with Administration, Environments, Secrets, Dependabot secrets and Variables: Read, and an expiry (GitHub can't mint one by API). The names each environment must end up with are in `development/scripts/repo-settings/settings.json`; the weekly drift check fails on any missing or extra name.

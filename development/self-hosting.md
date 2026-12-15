@@ -62,6 +62,7 @@ Each deploy job's names, from `development/scripts/deploy/lib/config.mjs`:
 | `TF_VAR_access_owner_emails` | who staging's Access policy admits, a JSON list (INFRA-0005) | `staging`, `drift` |
 | `TF_VAR_alert_emails` | who hears of every alert, a JSON list: staging's Access token expiry, and the account-wide spend and Workers error alerts (OPS-0004, D-305) | `staging`, `production-plan`, `production`, `drift` |
 | `TF_VAR_budget_alert_limit` | the month's usage-based spend, in US dollars, at which the budget alert fires (OPS-0004) | `production-plan`, `production`, `drift` |
+| `TF_VAR_cadence_mcp_rate_limit` | how many requests one address may make to Cadence's `/mcp` in 10 seconds at one Cloudflare data centre before the zone's rate limiting rule blocks it for 10 seconds (FU-635, D-365): a whole number; leave room for hosted MCP clients that send many people's requests from one address | `production-plan`, `production`, `drift` |
 | `GH_SETTINGS_READ_TOKEN` | a read-only GitHub token for the settings drift check, made by you (GitHub can't mint one by API) | `drift` |
 | `POLYPHONY_OWNER_TOTP_SECRET` | production's Owner TOTP secret, random, shown once by the bootstrap (D-34, D-170). Backup codes are not a secret here: you make them on Fermata's Grants page (D-355) | `production` |
 | `POLYPHONY_SUBJECT_PEPPER` | the environment's Subject pepper: 32 random bytes made once by the bootstrap and never shown; the deploy checks your Owner SubjectId against it (D-206) | `staging`, `production` |
@@ -84,6 +85,7 @@ Three roots under `infra/roots/` (built: INFRA-0002, INFRA-0005). Run them only 
 | `access_owner_emails` | staging | `TF_VAR_access_owner_emails` (a secret) |
 | `alert_emails` | staging, shared | `TF_VAR_alert_emails` (a secret; required, at least one address) |
 | `budget_alert_limit` | shared | `TF_VAR_budget_alert_limit` (a secret) |
+| `cadence_mcp_rate_limit` | production | `TF_VAR_cadence_mcp_rate_limit` (a secret) |
 | `access_expiry_warning_days`, `access_agent_expiry_warning_days`, `access_disabled_tokens`, `access_secret_versions`, `access_previous_secret_expires_at`, `access_generations` | staging | `terraform.tfvars`, edited only by `access-rotate.sh` through a pull request (`development/runbooks/staging-access.md`) |
 
 ## Generated secrets
