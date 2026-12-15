@@ -308,6 +308,32 @@ security_given_a_failing_pending_missing_or_foreign_check_when_it_is_merged_then
     given "check green but another run failed"
     dry
     expect_refused 'other'
+    # FU-735: only the newest run of each check counts.
+    CHECKS_JSON="$(checks_rerun success cancelled)"
+    export CHECKS_JSON
+    given "review-map passed, then a newer run of it was cancelled"
+    dry
+    then_ "it is refused: the newest run is what counts"
+    expect_refused 'review-map'
+    CHECKS_JSON="$(checks_rerun success failure)"
+    export CHECKS_JSON
+    given "review-map passed, then a newer run of it failed"
+    dry
+    expect_refused 'review-map'
+}
+
+given_an_older_cancelled_run_superseded_by_a_newer_passing_run_of_the_same_check_when_it_is_merged_then_it_is_not_refused() {
+    new_world rerun
+    good_branch
+    local older
+    for older in cancelled failure; do
+        CHECKS_JSON="$(checks_rerun "$older" success)"
+        export CHECKS_JSON
+        given "an older review-map run that ended $older, then a newer one that passed (FU-735)"
+        dry
+        then_ "the CI rule passes"
+        expect_rc 0
+    done
 }
 
 security_given_notes_with_a_session_link_an_email_or_a_rule_line_or_a_bad_trailer_when_the_message_is_built_then_it_is_refused() {
@@ -777,6 +803,7 @@ scenarios=(
     security_given_code_after_the_code_review_approve_when_it_is_merged_then_it_is_refused
     security_given_a_change_to_requirements_without_the_owners_approval_of_the_head_when_it_is_merged_then_it_is_refused
     security_given_a_failing_pending_missing_or_foreign_check_when_it_is_merged_then_it_is_refused
+    given_an_older_cancelled_run_superseded_by_a_newer_passing_run_of_the_same_check_when_it_is_merged_then_it_is_not_refused
     security_given_notes_with_a_session_link_an_email_or_a_rule_line_or_a_bad_trailer_when_the_message_is_built_then_it_is_refused
     security_given_shell_syntax_in_the_title_or_notes_when_the_script_runs_then_it_is_only_data
     security_given_the_script_run_inside_ci_when_it_starts_then_it_refuses

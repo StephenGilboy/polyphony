@@ -51,6 +51,56 @@ describe("security: refresh token reuse ends the Grant (FU-725, D-357)", () => {
     await revokedForBoth(f, clientId, grantOf(stolen), thief);
   });
 
+  it("given a stolen token the client has already rotated, when the thief presents it a second time, then it fails and the Grant is revoked at once, without waiting for the client (FU-734)", async () => {
+    const f = fermataFor();
+    const clientId = await registered(f);
+    const { tokens } = await f.client.signInAndRedeem(clientId);
+    const stolen = tokens.refresh_token ?? "";
+    const client = await rotate(f, clientId, stolen);
+    const thief = await rotate(f, clientId, stolen);
+    expect((await f.client.refresh(clientId, stolen)).status).toBe(400);
+    expect(await f.authority().validateToken(client.access_token)).toEqual({ ok: false });
+    await revokedForBoth(f, clientId, grantOf(stolen), thief);
+  });
+
+  it("given a lost response retried once, when the same token comes a third time, then it fails and the Grant is revoked: the grace is one step (FU-734)", async () => {
+    const f = fermataFor();
+    const clientId = await registered(f);
+    const { tokens } = await f.client.signInAndRedeem(clientId);
+    const t1 = tokens.refresh_token ?? "";
+    await rotate(f, clientId, t1);
+    const retried = await rotate(f, clientId, t1);
+    expect((await f.client.refresh(clientId, t1)).status).toBe(400);
+    await revokedForBoth(f, clientId, grantOf(t1), retried);
+  });
+
+  it("given a spent grace token presented by another client, then it fails and nothing is revoked (FU-734, D-255)", async () => {
+    const f = fermataFor();
+    const clientId = await registered(f);
+    const other = await registered(f);
+    const { tokens } = await f.client.signInAndRedeem(clientId);
+    const t1 = tokens.refresh_token ?? "";
+    await rotate(f, clientId, t1);
+    const retried = await rotate(f, clientId, t1);
+    expect((await f.client.refresh(other, t1)).status).toBe(400);
+    expect((await f.authority().validateToken(retried.access_token)).ok).toBe(true);
+    expect((await auditFor(grantOf(t1))).map((e) => e["event"]).filter((e) => e !== "refreshed")).toEqual(["granted"]);
+  });
+
+  it("given storage failing while the previous token is checked, then the refresh is refused for now and nothing is revoked or issued (FU-734)", async () => {
+    const f = fermataFor();
+    const clientId = await registered(f);
+    const { tokens } = await f.client.signInAndRedeem(clientId);
+    const t1 = tokens.refresh_token ?? "";
+    const second = await rotate(f, clientId, t1);
+    const real = f.env["DB"];
+    f.env["DB"] = downPastTheGate();
+    expect((await f.client.refresh(clientId, t1)).status).toBe(503);
+    f.env["DB"] = real;
+    expect((await f.authority().validateToken(second.access_token)).ok).toBe(true);
+    expect((await rotate(f, clientId, second.refresh_token)).access_token).not.toBe("");
+  });
+
   it("given a thief who refreshes first with a stolen current token, when the thief's retired token or the client's next one is used, then the Grant is revoked", async () => {
     const f = fermataFor();
     const clientId = await registered(f);
