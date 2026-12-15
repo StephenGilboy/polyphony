@@ -3,6 +3,7 @@
 // tests can sign in synthetic addresses; src/index.ts gives the production ones.
 import { grantsPage } from "../grants_view/page.ts";
 import { ownerCron } from "../owner_grant/cron.ts";
+import { retentionRun } from "../retention/run.ts";
 import { ownerGrant } from "../owner_grant/release.ts";
 import { startup } from "../startup.ts";
 import type { D1Database } from "../storage/index.ts";
@@ -57,11 +58,15 @@ export function fermataApp(signIn: SignIn, grants: ReturnType<typeof grantsPage>
       return server.fetch(request, env, ctx);
     },
 
-    /** The hourly cron (FER-0007 PR 4b, D-331): Owner alert digests and stale Pending owner grants. */
+    /** The hourly cron (FER-0007 PR 4b, D-331): Owner alert digests and stale Pending owner grants, then the retention run (FER-0010). */
     async scheduled(_controller: { readonly scheduledTime: number; readonly cron: string }, env: Env, ctx: ExecutionContext): Promise<void> {
       const s = await startup(env);
       if (!s.ok) return;
-      ctx.waitUntil(ownerCron(env, s.fermata, env["DB"] as D1Database, nowSeconds()));
+      const db = env["DB"] as D1Database;
+      const server = await serverFor(env);
+      const now = nowSeconds();
+      // The retention run follows the Owner's cron (FER-0010, D-364); without the library it can't check a Subject, so it waits for a run that has it.
+      ctx.waitUntil(ownerCron(env, s.fermata, db, now).then(() => (server === null ? undefined : retentionRun(s.fermata, db, server.getOAuthApi(env), now))));
     },
   };
 }

@@ -22,8 +22,19 @@ paths:
   - edge/packages/counterpoint/**
   - edge/workers/overture/src/domain/legal/**
   - edge/workers/overture/test/**
+  - edge/workers/fermata/migrations/0012_retention.sql
+  - edge/workers/fermata/src/shell/storage/**
+  - edge/workers/fermata/src/shell/oauth/app.ts
+  - edge/workers/fermata/src/shell/oauth/log.ts
+  - edge/workers/fermata/test/storage/**
+  - edge/workers/fermata/test/oauth/**
+  - development/scripts/deploy/checks/fermata-d1.mjs
+  - development/scripts/tests/deploy/**
+  - requirements/decisions/**
+  - GLOSSARY.md
+  - development/backlog/followups/**
 depends_on: [FER-0002, FER-0005, FER-0009]
-decisions: [D-39, D-11, D-26, D-30, D-32, D-35]
+decisions: [D-39, D-11, D-26, D-30, D-32, D-35, D-364]
 blocked_by_oq: []
 acceptance:
   - "Given a Sign-in link record older than 24 hours, when the scheduled retention run runs, then it is deleted"
