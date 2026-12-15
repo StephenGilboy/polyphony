@@ -58,12 +58,20 @@ sleep 0.5
 [[ -z "$(leftovers)" ]] || fail "processes left behind: $(leftovers)"
 
 scenario "a stalled or timed-out run is never a pass, even when the gate would have exited 0"
-world sec-never "echo '▶ fmt'; sleep 305.$TOKEN; exit 0"
+# The fixture traps the stop and exits 0, so only the verdict can keep it
+# from reading as a pass.
+world sec-never "trap 'exit 0' TERM; echo '▶ fmt'; sleep 305.$TOKEN & wait"
 gate
 expect_rc 124
-grep -q '"result": "stalled"' "$LOCAL_GATE_DIR/runs.jsonl" || fail "record is not stalled"
+grep -q '"result": "stalled", "exit": 0' "$LOCAL_GATE_DIR/runs.jsonl" || fail "record is not a stalled run that exited 0: $(cat "$LOCAL_GATE_DIR/runs.jsonl")"
 "$GATE" --last >"$W/last" 2>&1 || true
 grep -q " passed " "$W/last" && fail "a stalled run shows as passed"
+world sec-never-limit "trap 'exit 0' TERM; echo '▶ suites'; while :; do echo tick; sleep 0.1; done"
+export LOCAL_GATE_LIMIT_MIN=0.05
+gate
+expect_rc 124
+grep -q '"exit": 0' "$LOCAL_GATE_DIR/runs.jsonl" || fail "the fixture did not exit 0: $(cat "$LOCAL_GATE_DIR/runs.jsonl")"
+grep -q '"result": "timed-out", "exit": 0' "$LOCAL_GATE_DIR/runs.jsonl" || fail "a timed-out run that exited 0 is not recorded as timed out"
 
 scenario "a fixture gate's run says so, so it can't stand in for the gate"
 world sec-custom "echo '▶ fmt'"

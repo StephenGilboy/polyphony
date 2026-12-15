@@ -30,7 +30,7 @@ development/scripts/local-gate.sh --status
 ## When it stops by itself
 
 - **Stalled:** no output and no CPU use for 10 minutes (`LOCAL_GATE_STALL_MIN`). The step it names is where it hung. Re-run that step alone (`check.sh --only <step>`) to see whether it hangs again before you look further.
-- **Timed out:** the whole run passed 75 minutes (`LOCAL_GATE_LIMIT_MIN`). Something is much slower than usual; say so under "What slowed me down".
+- **Timed out:** the whole run passed 75 minutes (`LOCAL_GATE_LIMIT_MIN`). Something is much slower than usual; say so under "What slowed me down". The limit is wall-clock time from the start, so time the session spent paused counts toward it (a pause only restarts the stall clock). After a long pause, a time-out is not a slow gate: run it again.
 - Either way every process the run started is stopped, the exit status is 124, and the result is never a pass. A second gate in the same tree refuses while one runs.
 
 ## Record it
