@@ -11,11 +11,15 @@ paths:
   - .github/workflows/check.yml
   - .github/workflows/deploy.yml
   - development/scripts/deploy/require-full-check.sh
+  - development/scripts/deploy/lib/full_check.py
+  - development/scripts/tests/deploy/full_check_cases.py
   - development/scripts/repo-settings/settings.json
   - development/scripts/tests/repo-settings/**
   - development/scripts/tests/deploy/full-check.test.sh
   - development/scripts/tests/gate/**
   - development/scripts/tests/workflow-policy/**
+  - development/scripts/tests/deploy/unit/workflow-policy.test.mjs
+  - development/scripts/tests/bootstrap/unit/bootstrap.test.mjs
   - development/scripts/lib/workflow-policy.mjs
   - development/runbooks/deploy.md
   - development/backlog/stories/PLAT-0018-affected-only-main-ci.md
