@@ -2,7 +2,8 @@
 // PR 6): what each of Fermata's live scenarios expects from staging's real
 // Fermata, behind no Access (the caller puts its own fake Access in front).
 // `bad` names one way to misbehave (development/scripts/tests/live/
-// fermata.test.mjs lists them). Every body and header carries `mark`, so a
+// fermata.test.mjs lists them); FER-0006 adds what the attack chain
+// (development/live/attack/) expects of an honest one. Every body and header carries `mark`, so a
 // test can show no scenario's detail repeats one.
 import { PUBLIC_SCOPES } from "../../../live/fermata/scenarios.mjs";
 
@@ -23,8 +24,22 @@ export function honestFermata({ host, bad = null, mark = "body-or-header-secret-
   const mailbox = [];
   const links = new Map();
   const codes = new Map();
-  // CAD-0003 PR 3: the access tokens it issued, for a fake Cadence's TokenAuthority to look up.
-  const issued = new Set();
+  // CAD-0003 PR 3: the access tokens it issued (each to its Grant), for a fake Cadence's TokenAuthority to look up.
+  const issued = new Map();
+  // FER-0006: each Grant's refresh tokens (current, previous, retired); a retired one presented ends the Grant.
+  const grants = [];
+  let rotations = 0;
+  const issue = (g) => {
+    const n = rotations === 0 ? "" : String(rotations);
+    rotations += 1;
+    const at = `${SECRET_MARK}:at${n}`;
+    const rt = `${SECRET_MARK}:rt${n}`;
+    issued.set(at, g);
+    if (g.previous !== null) g.retired.add(g.previous);
+    g.previous = g.current;
+    g.current = rt;
+    return { access_token: at, refresh_token: rt, token_type: "bearer", expires_in: 60 };
+  };
   const tok = (c) => c.repeat(43);
   const handler = async (req) => {
     const url = new URL(req.url);
@@ -55,9 +70,13 @@ export function honestFermata({ host, bad = null, mark = "body-or-header-secret-
     }
     if (p.startsWith("/oauth/link/")) {
       const l = links.get(p.slice("/oauth/link/".length));
+      // FER-0006 (attack.consent-page): an approve from another origin is refused before anything else.
+      const fromOrigin = req.headers.get("origin");
+      if (req.method === "POST" && fromOrigin !== null && fromOrigin !== ORIGIN) return new Response("Cross-site requests are refused.\n", { status: 403 });
       const sameBrowser = l !== undefined && (req.headers.get("cookie") ?? "") === l.cookie;
       if (!sameBrowser) return new Response("start again", { status: 404 });
-      if (req.method === "GET") return new Response(l.used ? "used" : '<button name="decision" value="approve">', { status: l.used ? 410 : 200, headers: { "content-type": "text/html" } });
+      const consentHeaders = { "content-type": "text/html", "cache-control": "no-store", "content-security-policy": "default-src 'none'; frame-ancestors 'none'" };
+      if (req.method === "GET") return new Response(l.used ? "used" : `<p>${new URL(l.query.get("redirect_uri")).host}</p><button name="decision" value="approve">`, { status: l.used ? 410 : 200, headers: consentHeaders });
       if (l.used && bad !== "replay-reusable") return new Response("used", { status: 410 });
       l.used = true;
       const code = `${tok("C")}:${SECRET_MARK}`;
@@ -109,6 +128,11 @@ export function honestFermata({ host, bad = null, mark = "body-or-header-secret-
     }
     if (p === "/oauth/token" && req.method === "POST") {
       const form = new URLSearchParams(await req.text());
+      // RFC 7009 revocation (FER-0006's chain ends with one): the Grant ends.
+      if (form.get("grant_type") === null && form.get("token") !== null) {
+        for (const g of grants) if (g.current === form.get("token")) g.ended = true;
+        return new Response(null, { status: 200 });
+      }
       if (!clients.has(form.get("client_id") ?? "")) return json(401, { error: "invalid_client", error_description: SECRET_MARK });
       if (bad === "token-accepted") return json(200, { access_token: `${SECRET_MARK}:a:b`, token_type: "bearer", expires_in: 60 });
       const q = codes.get(form.get("code") ?? "");
@@ -116,8 +140,18 @@ export function honestFermata({ host, bad = null, mark = "body-or-header-secret-
         const challenge = Buffer.from(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(form.get("code_verifier") ?? ""))).toString("base64url");
         if (form.get("grant_type") === "authorization_code" && challenge === q.get("code_challenge") && form.get("redirect_uri") === q.get("redirect_uri")) {
           codes.delete(form.get("code"));
-          issued.add(`${SECRET_MARK}:at`);
-          return json(200, { access_token: `${SECRET_MARK}:at`, refresh_token: `${SECRET_MARK}:rt`, token_type: "bearer", expires_in: 60 });
+          const g = { current: null, previous: null, retired: new Set(), ended: false };
+          grants.push(g);
+          return json(200, issue(g));
+        }
+      }
+      if (form.get("grant_type") === "refresh_token") {
+        const t = form.get("refresh_token") ?? "";
+        const g = grants.find((x) => x.current === t || x.previous === t || x.retired.has(t));
+        if (g !== undefined && !g.ended) {
+          if (form.get("resource") !== null && form.get("resource") !== `${ORIGIN}/mcp`) return json(400, { error: "invalid_target" });
+          if (!g.retired.has(t)) return json(200, issue(g));
+          g.ended = true;
         }
       }
       return json(400, { error: "invalid_grant", error_description: `${SECRET_MARK} not valid` });
@@ -129,6 +163,6 @@ export function honestFermata({ host, bad = null, mark = "body-or-header-secret-
   // A capture store in front of this Fermata (the fake staging world's) takes the mailed links from here.
   handler.mailed = () => mailbox.splice(0);
   // What validateToken would answer: only a token this Fermata issued, exactly.
-  handler.validates = (token) => issued.has(token);
+  handler.validates = (token) => issued.has(token) && !issued.get(token).ended;
   return handler;
 }

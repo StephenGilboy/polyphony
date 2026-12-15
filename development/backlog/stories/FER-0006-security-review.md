@@ -17,6 +17,7 @@ paths:
   - development/live/lib/runner.mjs
   - development/live/lib/main.mjs
   - development/scripts/tests/live/unit/**
+  - development/scripts/tests/live/fermata-fake.mjs
   - development/live/fermata/scenarios.mjs
   - development/live/README.md
   - development/security/research-log.md
