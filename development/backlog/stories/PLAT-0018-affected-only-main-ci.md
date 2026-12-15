@@ -13,6 +13,8 @@ paths:
   - development/scripts/deploy/require-full-check.sh
   - development/scripts/tests/deploy/full-check.test.sh
   - development/scripts/tests/gate/**
+  - development/scripts/tests/workflow-policy/**
+  - development/scripts/lib/workflow-policy.mjs
   - development/runbooks/deploy.md
   - development/backlog/stories/PLAT-0018-affected-only-main-ci.md
   - development/backlog/plans/PLAT-0018.md
@@ -29,13 +31,13 @@ acceptance:
   - "Given a full check that fails or doesn't finish in time, when the full-check job is waiting on it, then it fails and production can't start"
 security:
   - "Given a push to main that changes affected.py, when check.yml plans its run, then it uses the previous main commit's copy, so a merge can't narrow its own check"
-  - "Given a full check run on a different commit than the one being deployed, when the production job looks for one, then it doesn't count"
-  - "Given a check run that passed on an affected-only plan, when the production job looks for a full run, then it doesn't count"
+  - "Given a full check run on a different commit than the one being deployed, when the full-check job looks for one, then it doesn't count"
+  - "Given a check run that passed on an affected-only plan, when the full-check job looks for a full run, then it doesn't count"
   - "Given a pull_request run, another workflow's run, a fork's run or another branch's run at the deployed commit, when the full-run check looks, then none counts"
   - "Given the deploy workflow, then only its full-check job, which has no environment and no secrets, holds actions: write"
 tasks:
   - check.yml plans pushes to main from the previous main commit; schedule and workflow_dispatch run full
-  - a full-check job (no environment, actions: write) running require-full-check.sh; production needs it
+  - "a full-check job (no environment, actions: write) running require-full-check.sh; production needs it"
   - a decision narrowing D-270's "main runs everything" to "every production deploy has a full run"
 ---
 
