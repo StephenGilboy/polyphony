@@ -1,0 +1,44 @@
+# The local gate
+
+How to run the gate in your own session before you push (AGENTS.md, Build step 5), and what to do when it stalls or dies. PLAT-0016.
+
+## Run it
+
+```sh
+development/scripts/local-gate.sh            # the full gate, under the watchdog
+development/scripts/local-gate.sh --fast     # any check.sh flags pass through
+```
+
+It runs `development/scripts/check.sh` with your flags, prints its output as usual, and ends with one summary line:
+
+```text
+local-gate: full 34.2 min passed at suites head abc1234 started 2026-12-15T01:55:00Z
+```
+
+Run it in the background in a cloud session (`setsid nohup development/scripts/local-gate.sh >/dev/null 2>&1 &`) and keep the session busy: an idle container can be suspended and its processes killed.
+
+## Check on it
+
+```sh
+development/scripts/local-gate.sh --status
+```
+
+- `running: <step>, N min so far, last progress N min ago`: leave it.
+- `dead: the gate stopped without ending ...`: the session was suspended or killed under it. Nothing is running. Run it again.
+- the summary line: it finished.
+
+## When it stops by itself
+
+- **Stalled:** no output and no CPU use for 10 minutes (`LOCAL_GATE_STALL_MIN`). The step it names is where it hung. Re-run that step alone (`check.sh --only <step>`) to see whether it hangs again before you look further.
+- **Timed out:** the whole run passed 75 minutes (`LOCAL_GATE_LIMIT_MIN`). Something is much slower than usual; say so under "What slowed me down". The limit is wall-clock time from the start, so time the session spent paused counts toward it (a pause only restarts the stall clock). After a long pause, a time-out is not a slow gate: run it again.
+- Either way every process the run started is stopped, the exit status is 124, and the result is never a pass. A second gate in the same tree refuses while one runs.
+
+## Record it
+
+Paste every run for the head you push, passes and failures alike, under `### Local gate runs` in `## How it's tested` of the PR notes:
+
+```sh
+development/scripts/local-gate.sh --last
+```
+
+These lines are the only lasting record (the session's `target/` goes with it), and they measure the gate: minutes per PR, and how quickly a stall was seen.
