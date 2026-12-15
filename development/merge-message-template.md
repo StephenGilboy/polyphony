@@ -28,6 +28,7 @@ Reviews
 Plan review: <APPROVE in round n, by tier>
 Code review: <APPROVE in round n, by tier>
 Not checked: <what the code reviewer could not verify, or "nothing">
+Stacked on #<n>: final head <sha7>, squash <sha7>; tree = main <sha7> + reviewed change <sha7>.  (only for a caught-up stacked PR, D-361)
 
 Follow-ups: <FU-nnn, ...> or none
 Surprises: <one line each, or none>
@@ -49,7 +50,7 @@ Where each part comes from (`review-and-merge.sh` reads these; an empty or missi
 | Decisions | the story's `decisions:` plus each `### D-nn` heading the PR adds to `requirements/decisions.md`, marked "new" |
 | Security | the story's `security:` lines |
 | Research | the plan's `## Research` (a table of sources and read-on dates, or "Not a security story") |
-| Reviews | the last verdict line in the plan's `## Plan review` and in the PR notes' `## Code review`; Not checked from the `#### Not checked` list under that last code review round (required from 2026-12-13, D-324; left out for older reviews) |
+| Reviews | the last verdict line in the plan's `## Plan review` and in the PR notes' `## Code review`; Not checked from the `#### Not checked` list under that last code review round (required from 2026-12-13, D-324; left out for older reviews); Stacked from the merge script's stacked-PR check, only when it accepted a caught-up stacked PR (D-361) |
 | Follow-ups | the FU numbers in the PR notes' `## Follow-ups` |
 | Subject | the PR title's `<type>`, the story's id and title, the PR number; the title is shortened at a word with `...` to fit 72 |
 | Trailers | the `Co-Authored-By` lines of the branch's commits; never a session link |
