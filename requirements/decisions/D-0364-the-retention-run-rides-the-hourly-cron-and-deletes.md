@@ -1,0 +1,13 @@
+---
+group: "2026-12-15 Visitor data retention and Forget me (FER-0010)"
+---
+
+### D-364 The retention run rides Fermata's hourly cron and deletes by key in fixed batches; a Grant ends at the earlier of its end entry and the longest Grant lifetime; Forget me ends Grants before it deletes [PROPOSED by FER-0010 PR 2; applies D-39's PROPOSED mechanics; D-39's DECIDED part is unchanged]
+- **When.** The run is part of the existing hourly cron, after the Owner's digests and stale holds, so nothing is kept longer than D-39 says and no new Cron Trigger is added. Each record kind is its own step; a failed step is logged (`retention_failed`, naming the kind) and the others still run.
+- **How much.** Each step deletes at most a fixed batch by key (`DELETE ... WHERE key IN (SELECT key ... LIMIT n)`); Audit entries repeat while a batch comes back full, up to a fixed number of batches. A backlog drains over several runs. Every statement is keyed by a cutoff Counterpoint worked out or by a Subject Counterpoint judged due, so a run that dies part way deletes nothing still in its period, and the next run finishes.
+- **What it writes.** No Audit entry: the run would otherwise keep making records. It logs one count per kind, never an email or a SubjectId.
+- **When a Grant ended.** At the earlier of its end entry (`revoked`, `revoked_by_owner`, `expired`) and its `granted` time plus `MAX_GRANT_SECS`, never by the lifetime configured today: `expired` entries are written lazily, and a lifetime set shorter later must not make a live Grant look ended. A Subject goes 90 days after the newest of when it was made and when each of its Grants ended (`subject_forgettable`).
+- **The Owner.** The configured Owner's `subjects` row is never deleted by the run; the Owner's other records (links, sessions, Audit entries) still go by age. Forget me refuses the Owner (`forget_allowed`).
+- **Forget me** (PR 3) writes each Grant's end entry first, so every token is refused at once, then deletes the Subject's rows in one batch with a `forgotten` Audit entry, and removes the OAuth library's records last, best effort.
+*Why:* the hourly cron already runs and is where Fermata's clean-up lives; batches keep one run inside a Worker's limits; deletes keyed by Counterpoint's cutoffs make "nothing early" a property of the rules, not of the SQL.
+*Alternatives:* a separate daily Cron Trigger (keeps data up to a day longer, adds a trigger); one unbounded delete per kind (a backlog could outrun a run); judging a Grant's end by today's configured lifetime (a shorter setting would erase people whose Grants still work).
