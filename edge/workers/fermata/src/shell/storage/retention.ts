@@ -84,18 +84,24 @@ export function deleteDueAuditEntries(db: D1Database, cutoff: number, batch: num
 export type SubjectCandidate = { readonly subjectId: string; readonly createdAt: number };
 
 /**
- * Up to limit Subjects that may be due, oldest first: made at or before candidateCutoff, with no Grant granted after
- * liveGrantCutoff that hasn't ended by candidateCutoff (Counterpoint's two cutoffs make this exactly the due Visitors,
- * plus an old Owner). Counterpoint still judges each one.
+ * Up to `limit` Subjects the run should judge, oldest first, after `after`
+ * (the last one a previous page judged; null for the first page): made at
+ * or before the candidate cutoff, not the configured Owner, and with no
+ * Grant granted after `liveGrantCutoff` that has no end entry at or before
+ * the candidate cutoff. Exactly the Subjects `subject_forgettable` would
+ * forget (a property test pins it); Counterpoint still judges each one.
  */
-export function subjectCandidates(db: D1Database, candidateCutoff: number, liveGrantCutoff: number, limit: number): Promise<Stored<readonly SubjectCandidate[]>> {
-  if (!isTime(candidateCutoff) || !isTime(liveGrantCutoff) || !validBatch(limit)) return Promise.resolve(failed("invalid"));
+export function subjectCandidates(
+  db: D1Database,
+  q: { readonly candidateCutoff: number; readonly liveGrantCutoff: number; readonly owner: string; readonly after: SubjectCandidate | null; readonly limit: number },
+): Promise<Stored<readonly SubjectCandidate[]>> {
+  if (!isTime(q.candidateCutoff) || !isTime(q.liveGrantCutoff) || !validBatch(q.limit) || (q.after !== null && !isTime(q.after.createdAt))) return Promise.resolve(failed("invalid"));
   return once(async () => {
     const { results } = await db
       .prepare(
-        "SELECT s.subject_id, s.created_at FROM subjects s WHERE s.created_at <= ?1 AND NOT EXISTS (SELECT 1 FROM audit_log g WHERE g.subject_id = s.subject_id AND g.event = 'granted' AND g.at > ?2 AND NOT EXISTS (SELECT 1 FROM audit_log e WHERE e.grant_id = g.grant_id AND e.event IN ('revoked', 'revoked_by_owner', 'expired') AND e.at <= ?1)) ORDER BY s.created_at, s.subject_id LIMIT ?3",
+        "SELECT s.subject_id, s.created_at FROM subjects s WHERE s.created_at <= ?1 AND s.subject_id <> ?4 AND (?5 IS NULL OR s.created_at > ?5 OR (s.created_at = ?5 AND s.subject_id > ?6)) AND NOT EXISTS (SELECT 1 FROM audit_log g WHERE g.subject_id = s.subject_id AND g.event = 'granted' AND g.at > ?2 AND NOT EXISTS (SELECT 1 FROM audit_log e WHERE e.grant_id = g.grant_id AND e.event IN ('revoked', 'revoked_by_owner', 'expired') AND e.at <= ?1)) ORDER BY s.created_at, s.subject_id LIMIT ?3",
       )
-      .bind(candidateCutoff, liveGrantCutoff, limit)
+      .bind(q.candidateCutoff, q.liveGrantCutoff, q.limit, q.owner, q.after?.createdAt ?? null, q.after?.subjectId ?? null)
       .all<{ subject_id?: unknown; created_at?: unknown }>();
     const out: SubjectCandidate[] = [];
     for (const r of results) {
@@ -132,18 +138,24 @@ export function subjectGrantTimes(db: D1Database, subjectId: string): Promise<St
 
 /**
  * Deletes a Subject judged due: its last-used rows, then its subjects row (the email), in one batch. Each statement
- * holds only while the Subject has no granted entry after candidateCutoff, so a sign-in racing the run keeps everything.
- * Its Sign-in links and Grants sessions go by their own 24 hours. Answers whether the Subject went.
+ * holds only while the Subject has no granted entry after candidateCutoff and no Sign-in link for its address exists,
+ * so a sign-in racing the run keeps everything: the authorize step reads the Subject's row before its granted entry
+ * exists, and its link outlives both. Its Sign-in links and Grants sessions go by their own 24 hours, so a Subject held
+ * by a link goes a day later at most. Answers whether the Subject went.
  */
 export function deleteDueSubject(db: D1Database, subjectId: string, candidateCutoff: number): Promise<Stored<boolean>> {
   if (!isTime(candidateCutoff)) return Promise.resolve(failed("invalid"));
   return once(async () => {
     const [, gone] = (await db.batch([
       db
-        .prepare("DELETE FROM last_used WHERE subject_id = ?1 AND NOT EXISTS (SELECT 1 FROM audit_log WHERE subject_id = ?1 AND event = 'granted' AND at > ?2)")
+        .prepare(
+          "DELETE FROM last_used WHERE subject_id = ?1 AND NOT EXISTS (SELECT 1 FROM audit_log WHERE subject_id = ?1 AND event = 'granted' AND at > ?2) AND NOT EXISTS (SELECT 1 FROM sign_in_links l, subjects s WHERE s.subject_id = ?1 AND l.email = s.email)",
+        )
         .bind(subjectId, candidateCutoff),
       db
-        .prepare("DELETE FROM subjects WHERE subject_id = ?1 AND created_at <= ?2 AND NOT EXISTS (SELECT 1 FROM audit_log WHERE subject_id = ?1 AND event = 'granted' AND at > ?2) RETURNING 1 AS one")
+        .prepare(
+          "DELETE FROM subjects WHERE subject_id = ?1 AND created_at <= ?2 AND NOT EXISTS (SELECT 1 FROM audit_log WHERE subject_id = ?1 AND event = 'granted' AND at > ?2) AND NOT EXISTS (SELECT 1 FROM sign_in_links l WHERE l.email = subjects.email) RETURNING 1 AS one",
+        )
         .bind(subjectId, candidateCutoff),
     ])) as [unknown, { results: unknown[] }];
     return stored(taken(gone) > 0);
