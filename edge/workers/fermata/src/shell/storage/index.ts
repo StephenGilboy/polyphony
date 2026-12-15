@@ -8,6 +8,19 @@ export { lastUsedOf, recordLastUsed } from "./last-used.ts";
 export { type GrantStanding, grantStanding, lockdownRead, lockdownSwitch, markLockdownAlerted, unalertedLockdownRows } from "./lockdown.ts";
 export { refreshTokenRetired, retireRefreshToken } from "./retired_refresh_tokens.ts";
 export {
+  type GrantTimesRow,
+  SUBJECT_GRANTS_MAX,
+  type SubjectCandidate,
+  deleteDueAuditEntries,
+  deleteDueGrantsSessions,
+  deleteDuePendingOwnerGrants,
+  deleteDueRetiredRefreshTokens,
+  deleteDueSignInLinks,
+  deleteDueSubject,
+  subjectCandidates,
+  subjectGrantTimes,
+} from "./retention.ts";
+export {
   type ConsumedLink,
   type LinkLimit,
   type LinkStored,

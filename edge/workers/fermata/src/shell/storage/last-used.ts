@@ -4,16 +4,17 @@
 // earlier, so a late or replayed report can't hide a newer use. It also
 // refuses a report inside D-09's interval of the stored one, so however many
 // Cadence isolates report, a Grant's row changes at most once a minute
-// (CAD-0004).
+// (CAD-0004). Once the Grant has an end entry its row changes no more
+// (FU-666), so a report racing a revoke can't stamp a use after the end.
 import { LAST_USED_INTERVAL_SECS } from "@polyphony/counterpoint";
 import { type D1Database, type Stored, failed, isTime, once, stored } from "./d1.ts";
 
-/** Records that grantId was used at at; answers whether a row changed (false for an unknown Grant, or a time not a full interval after the stored one). */
+/** Records that grantId was used at at; answers whether a row changed (false for an unknown or ended Grant, or a time not a full interval after the stored one). */
 export function recordLastUsed(db: D1Database, grantId: string, at: number): Promise<Stored<boolean>> {
   if (!isTime(at)) return Promise.resolve(failed("invalid"));
   return once(async () => {
     const r = await db
-      .prepare("UPDATE last_used SET last_used_at = ?2 WHERE grant_id = ?1 AND (last_used_at IS NULL OR last_used_at <= ?2 - ?3)")
+      .prepare("UPDATE last_used SET last_used_at = ?2 WHERE grant_id = ?1 AND (last_used_at IS NULL OR last_used_at <= ?2 - ?3) AND NOT EXISTS (SELECT 1 FROM audit_log WHERE grant_id = ?1 AND event IN ('revoked', 'revoked_by_owner', 'expired'))")
       .bind(grantId, at, LAST_USED_INTERVAL_SECS)
       .run();
     return stored((r.meta?.changes ?? 0) > 0);

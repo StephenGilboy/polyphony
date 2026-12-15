@@ -46,6 +46,14 @@ pub fn subject_candidate_cutoff(now: f64) -> String {
     answer::<UnixSeconds>(unix_seconds(now).map(counterpoint::subject_candidate_cutoff))
 }
 
+/// With the candidate cutoff, the run's exact Subject filter: a Subject
+/// with a Grant granted after this time and not ended by the candidate
+/// cutoff is not due.
+#[wasm_bindgen]
+pub fn subject_live_grant_cutoff(now: f64) -> String {
+    answer::<UnixSeconds>(unix_seconds(now).map(counterpoint::subject_live_grant_cutoff))
+}
+
 /// The Grants as spans: `granted[i]` with `ended[i]`, where `-1` means no
 /// end entry. `None` for anything else.
 fn spans(granted: &[f64], ended: &[f64]) -> Option<Vec<GrantSpan>> {

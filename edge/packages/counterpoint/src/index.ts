@@ -1070,6 +1070,11 @@ export function subjectCandidateCutoff(now: number): Result<number> {
   return isTime(now) ? rt.call(() => raw.subject_candidate_cutoff(now)) : fail(MALFORMED);
 }
 
+/** With subjectCandidateCutoff, the run's exact Subject filter: a Subject with a Grant granted after this time and not ended by the candidate cutoff is not due. */
+export function subjectLiveGrantCutoff(now: number): Result<number> {
+  return isTime(now) ? rt.call(() => raw.subject_live_grant_cutoff(now)) : fail(MALFORMED);
+}
+
 /**
  * Whether the run may delete the Subject `subjectId` (made at `createdAt`,
  * with `grants`) at `now`: Forget once 90 days have passed since its last

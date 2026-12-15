@@ -62,7 +62,7 @@ pub use policy::{
 };
 pub use retention::{
     forget_allowed, lapsed_grant_cutoff, retention_cutoff, subject_candidate_cutoff,
-    subject_forgettable,
+    subject_forgettable, subject_live_grant_cutoff,
 };
 pub use view::{check_ui_resource, resolve_view, view_digest};
 
