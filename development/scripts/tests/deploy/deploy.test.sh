@@ -795,12 +795,12 @@ given_echo_and_cadence_on_main_when_the_staging_job_runs_then_it_deploys_echo_th
     grep -Eq "^cwd=$ROOT/edge argv=exec wrangler deploy .*--env staging .*--tag $SHA_NEW" "$FAKE_PNPM_LOG" || { show "$(cat "$FAKE_PNPM_LOG")"; fail "not the guarded, tagged staging deploy"; }
     [[ "$(grep 'argv=exec wrangler \(deploy\|secret\) ' "$FAKE_PNPM_LOG" | grep -o 'workers/[a-z-]*/wrangler.deploy' | uniq | tr '\n' ' ')" == "workers/motif-echo/wrangler.deploy workers/motif-tonic/wrangler.deploy workers/fermata/wrangler.deploy workers/cadence/wrangler.deploy workers/mail-capture/wrangler.deploy " ]] || { show "$(cat "$FAKE_PNPM_LOG")"; fail "not Echo and Tonic first, then Fermata, then Cadence, then the mail capture store"; }
     then_ "before any deploy, Fermata (released to staging, D-318) gets its D1 migrations as a deployed Worker, with its own storage ids filled, then its storage check in full on D1 before any Worker deploys (D-356, FU-498)"
-    [[ "$(grep -o 'argv=exec wrangler [a-z0-9]* [a-z]*' "$FAKE_PNPM_LOG" | head -1)" == "argv=exec wrangler d1 migrations" ]] || { show "$(cat "$FAKE_PNPM_LOG")"; fail "Fermata's migrations didn't come first"; }
+    [[ "$(grep -m1 -o 'argv=exec wrangler [a-z0-9]* [a-z]*' "$FAKE_PNPM_LOG")" == "argv=exec wrangler d1 migrations" ]] || { show "$(cat "$FAKE_PNPM_LOG")"; fail "Fermata's migrations didn't come first"; }
     grep -q "argv=exec wrangler d1 migrations apply DB --env staging --remote --config $ROOT/edge/workers/fermata/" "$FAKE_PNPM_LOG" || { show "$(cat "$FAKE_PNPM_LOG")"; fail "Fermata's migrations weren't applied"; }
     grep -q "argv=exec wrangler d1 execute" "$FAKE_PNPM_LOG" || { show "$(cat "$FAKE_PNPM_LOG")"; fail "Fermata's storage check didn't run"; }
     local first_check first_deploy
-    first_check="$(grep -n "argv=exec wrangler d1 execute" "$FAKE_PNPM_LOG" | head -1 | cut -d: -f1)"
-    first_deploy="$(grep -n "argv=exec wrangler deploy " "$FAKE_PNPM_LOG" | head -1 | cut -d: -f1)"
+    first_check="$(grep -m1 -n "argv=exec wrangler d1 execute" "$FAKE_PNPM_LOG" | cut -d: -f1)"
+    first_deploy="$(grep -m1 -n "argv=exec wrangler deploy " "$FAKE_PNPM_LOG" | cut -d: -f1)"
     (( first_check < first_deploy )) || { show "$(cat "$FAKE_PNPM_LOG")"; fail "the storage check ran after a deploy"; }
     grep -q "INSERT INTO audit_log" "$FAKE_PNPM_LOG" || { show "$(cat "$FAKE_PNPM_LOG")"; fail "the check ran schema only on staging, not in full"; }
     grep -q "argv=exec wrangler deploy .*workers/fermata/" "$FAKE_PNPM_LOG" || { show "$(cat "$FAKE_PNPM_LOG")"; fail "Fermata wasn't deployed"; }
