@@ -79,8 +79,7 @@ test("budget: two Sign-in mails a run: the Tonic, Cadence and Fermata checks sha
   const r = await run(w, { select: "without-need:workers-dev" });
   assert.equal(r.code, 0, r.text);
   for (const id of [...IDS, "cadence.echo-end-to-end", "fermata.sign-in-replay"]) assert.ok(ok(r.text, id), `${id}: ${r.text}`);
-  const forms = w.seen.filter((q) => q.method === "POST" && new URL(q.url).pathname === "/oauth/authorize");
-  assert.equal(forms.length, 2, "the sign-in form was sent more than twice");
+  assert.equal(w.signInMails(), 2, "more than two Sign-in mails were made");
 });
 
 test("given Tonic not deployed, every Tonic check has nothing to target", async () => {

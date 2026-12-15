@@ -88,7 +88,7 @@ export async function registerClient(ctx, { name = CLIENT_NAME, redirectUris = [
 
 const registered = new WeakMap();
 /** A DCR client for this run (one per ctx), or null. */
-async function clientFor(ctx) {
+export async function clientFor(ctx) {
   if (!registered.has(ctx)) registered.set(ctx, registerClient(ctx));
   return registered.get(ctx);
 }
