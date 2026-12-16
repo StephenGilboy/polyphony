@@ -141,9 +141,27 @@ fn full_width_digits_and_dots_do_not_hide_an_address_or_an_id() {
         ("host 192\u{ff0e}0\u{ff0e}2\u{ff0e}10 ran", Rule::IpAddress),
         ("try 2001\u{ff1a}db8\u{ff1a}\u{ff1a}1", Rule::IpAddress),
         ("id \u{ff10}123456789abcdef0123456789abcdef", Rule::HexId),
+        (
+            "run \u{ff11}23e4567-e89b-12d3-a456-426614174000",
+            Rule::Uuid,
+        ),
     ] {
         assert_eq!(shareable_net(s, &[]), Err(rule), "{s}");
     }
+}
+
+#[test]
+fn known_false_positives_are_pinned() {
+    // A version pinned with `@` in a link path reads as an email address,
+    // and a Rust path through a crate named with digits reads as IPv6.
+    assert_eq!(
+        shareable_link("https://github.com/a/b/tree/pkg@1.2.0", &[]),
+        Err(Rule::EmailAddress)
+    );
+    assert_eq!(
+        shareable_net("the ed25519:: prefix", &[]),
+        Err(Rule::IpAddress)
+    );
 }
 
 #[test]
@@ -245,6 +263,7 @@ fn percent_encoding_does_not_hide_a_term_an_email_or_a_token_in_a_link() {
         "https://github.com/a/Project%20Placeholder",
         "https://github.com/a/project%2Dplaceholder",
         "https://github.com/a/Pr%D0%BEject_Placeholder",
+        "https://github.com/a/Project%2520Placeholder",
     ] {
         assert_eq!(shareable_link(url, &terms), Err(Rule::PrivateTerm), "{url}");
     }

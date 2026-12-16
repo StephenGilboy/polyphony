@@ -44,10 +44,21 @@ pub fn shareable_net(text: &str, private_terms: &[&str]) -> Result<(), Rule> {
     private(&folded, private_terms)
 }
 
-/// Checks an Evidence link: the named credential shapes and the private
-/// terms only.
+/// Checks an Evidence link, percent-decoded: the named credential shapes,
+/// email addresses and the private terms only. A version pinned with `@`
+/// in a path (`pkg@1.2.0`) reads as an email address: a known false
+/// positive, rare on allowlisted hosts.
 pub fn shareable_link(url: &str, private_terms: &[&str]) -> Result<(), Rule> {
-    let decoded = percent_decoded(url);
+    // Decoding is repeated (at most four times) so `%2520` can't hide a
+    // space behind a second layer.
+    let mut decoded = url.to_owned();
+    for _ in 0..4 {
+        let next = percent_decoded(&decoded);
+        if next == decoded {
+            break;
+        }
+        decoded = next;
+    }
     for u in [url, decoded.as_str()] {
         if let Some(shape) = credentials::named_shape(u) {
             return Err(credential_rule(shape));
@@ -70,6 +81,7 @@ fn percent_decoded(url: &str) -> String {
         let hex = |c: Option<&u8>| c.and_then(|c| char::from(*c).to_digit(16));
         match (b[i], hex(b.get(i + 1)), hex(b.get(i + 2))) {
             (b'%', Some(hi), Some(lo)) => {
+                // Two hex digits are at most 255, so this never falls back.
                 out.push(u8::try_from(hi * 16 + lo).unwrap_or(b' '));
                 i += 3;
             }
