@@ -61,13 +61,14 @@ job_env() {
     export POLYPHONY_PRODUCTION_HOST=example.net POLYPHONY_PRODUCTION_ZONE=example.net
     export POLYPHONY_OWNER_DISPLAY_NAME="Fixture Owner" POLYPHONY_SITE_NAME="Fixture Site" POLYPHONY_OWNER_SUBJECT_ID=fixture-subject
     export POLYPHONY_LICENCE_HOLDER="Fixture Owner" POLYPHONY_CONTENT_LICENCE="Fixture licence" POLYPHONY_LICENCE_REQUEST_POINTER="Fixture pointer"
-    [[ "$job" == staging ]] && export POLYPHONY_FERMATA_LIFETIMES="$FERMATA_LIFETIMES"
-    [[ "$job" == staging ]] && export POLYPHONY_FERMATA_SIGN_IN_LIMITS="$FERMATA_SIGN_IN_LIMITS"
-    [[ "$job" == staging ]] && export POLYPHONY_CADENCE_GRANT_LIMIT="$CADENCE_GRANT_LIMIT"
-    [[ "$job" == staging ]] && export POLYPHONY_FERMATA_OAUTH_LIMIT="$FERMATA_OAUTH_LIMIT"
-    [[ "$job" == staging ]] && export POLYPHONY_TONIC_FRAME="$TONIC_FRAME"
+    [[ "$job" == staging || "$job" == production ]] && export POLYPHONY_FERMATA_LIFETIMES="$FERMATA_LIFETIMES"
+    [[ "$job" == staging || "$job" == production ]] && export POLYPHONY_FERMATA_SIGN_IN_LIMITS="$FERMATA_SIGN_IN_LIMITS"
+    [[ "$job" == staging || "$job" == production ]] && export POLYPHONY_CADENCE_GRANT_LIMIT="$CADENCE_GRANT_LIMIT"
+    [[ "$job" == staging || "$job" == production ]] && export POLYPHONY_FERMATA_OAUTH_LIMIT="$FERMATA_OAUTH_LIMIT"
+    [[ "$job" == staging || "$job" == production ]] && export POLYPHONY_TONIC_FRAME="$TONIC_FRAME"
     # CAD-0005 (D-367): Cadence's server name, made up.
     [[ "$job" == staging ]] && export POLYPHONY_MCP_SERVER_NAME=fixture-staging
+    [[ "$job" == production ]] && export POLYPHONY_MCP_SERVER_NAME=fixture-production
     [[ -n "${POLYPHONY_OWNER_EMAIL:-}" ]] && export POLYPHONY_OWNER_EMAIL="owner@example.net"
     [[ -n "${POLYPHONY_ACCESS_OWNER_IDENTITY:-}" ]] && export POLYPHONY_ACCESS_OWNER_IDENTITY="owner@example.net"
     if [[ -n "${POLYPHONY_SUBJECT_PEPPER:-}" ]]; then
@@ -252,8 +253,9 @@ STUB_NODE_LOG="$SCRATCH/node-argv.log"
 # live with a version tagged <sha>.
 CF_SCRIPTS='/accounts/[^/]+/workers/scripts'
 # The staging Workers the repo deploys (Motifs first, CAD-0002; then
-# Fermata, which Cadence binds, FER-0003 PR 6).
-STAGING_WORKERS=(motif-echo motif-tonic fermata cadence mail-capture)
+# Fermata, which Cadence binds, FER-0003 PR 6; Overture, released with
+# CAD-0005).
+STAGING_WORKERS=(motif-echo motif-tonic fermata cadence mail-capture overture)
 # workers_absent: none of them is on staging yet.
 workers_absent() {
     local c out=""
@@ -343,6 +345,35 @@ CADENCE_GRANT_LIMIT='{"limit":41,"period":60}'
 FERMATA_OAUTH_LIMIT='{"limit":43,"period":60}'
 # Tonic's frame as the staging environment's variable holds it, for an invented Owner (TON-0005 PR 3; the real one is deploy config, D-104).
 TONIC_FRAME='{"owner":"Fixture Owner","about":"Tonic answers questions about the published work of Fixture Owner.","source":"https://forge.example.net/fixture/polyphony"}'
+# The production Workers the launch run deploys (CAD-0005 PR 3): Motifs first, then Fermata, Cadence, Overture.
+PRODUCTION_WORKERS=(motif-tonic fermata cadence overture)
+# production_routes: what the launch run reads and checks: each production
+# Worker absent (the first deploy), production's storage names (FU-450), the
+# workers.dev subdomain and live version ids (with-workers-dev), workers.dev
+# and preview hosts not answering, and production's host answering as launched
+# (the smoke checks and production-routes). They go before gh_routes' catch-all.
+production_routes() {
+    local c n=0 out=""
+    for c in "${PRODUCTION_WORKERS[@]}"; do
+        n=$((n + 1))
+        out+="${out:+,}$(printf '{"url":"%s/polyphony-%s-production/deployments$","argv":"with-workers-dev","body":{"success":true,"result":{"deployments":[{"versions":[{"version_id":"0000000%d-0000-4000-8000-000000000000","percentage":100}]}]}}}' "$CF_SCRIPTS" "$c" "$n")"
+        out+=",$(printf '{"url":"%s/polyphony-%s-production/deployments$","status":404,"body":{"success":false}}' "$CF_SCRIPTS" "$c")"
+    done
+    out+=",$(printf '{"url":"/accounts/[^/]+/workers/subdomain$","body":{"success":true,"result":{"subdomain":"%s"}}}' "$WORKERS_DEV_SUB")"
+    out+=',{"url":"^https://[^/]+\\.workers\\.dev/","status":404,"headers":{"content-type":"text/html"}}'
+    out+=",$(printf '{"url":"/accounts/[^/]+/d1/database/%s$","body":{"success":true,"result":{"name":"polyphony-fermata-production"}}},{"url":"/accounts/[^/]+/storage/kv/namespaces/%s$","body":{"success":true,"result":{"title":"polyphony-fermata-production"}}},{"url":"/accounts/[^/]+/storage/kv/namespaces/%s$","body":{"success":true,"result":{"title":"polyphony-tonic-production"}}}' "$FERMATA_D1_ID" "$FERMATA_KV_ID" "$TONIC_KV_ID")"
+    local h='https://example\\.net'
+    out+=",{\"url\":\"^$h/\\\\.well-known/oauth-protected-resource/mcp$\",\"body\":{\"resource\":\"https://example.net/mcp\",\"authorization_servers\":[\"https://example.net/oauth\"]},\"headers\":{\"content-type\":\"application/json\"}}"
+    out+=",{\"url\":\"^$h/\\\\.well-known/oauth-authorization-server/oauth$\",\"body\":{\"issuer\":\"https://example.net/oauth\",\"token_endpoint\":\"https://example.net/oauth/token\"},\"headers\":{\"content-type\":\"application/json\"}}"
+    out+=",{\"method\":\"POST\",\"url\":\"^$h/mcp$\",\"status\":401,\"body\":{\"error\":\"no_token\"},\"headers\":{\"content-type\":\"application/json\",\"www-authenticate\":\"Bearer resource_metadata=\\\"https://example.net/.well-known/oauth-protected-resource/mcp\\\"\"}}"
+    out+=",{\"url\":\"^$h/mcp$\",\"status\":405,\"body\":{\"error\":\"method_not_allowed\"},\"headers\":{\"content-type\":\"application/json\"}}"
+    out+=",{\"url\":\"^$h/(mcpx|oauthx|oauth|\\\\.well-known/(oauth-authorization-server|openid-configuration))$\",\"status\":404,\"body\":{\"error\":\"not_found\"},\"headers\":{\"content-type\":\"application/json\"}}"
+    out+=",{\"url\":\"^$h/(privacy|terms)(\\\\.md)?$\",\"body\":\"page\",\"headers\":{\"content-type\":\"text/html\"}}"
+    out+=",{\"url\":\"^$h/connect/assets/[a-z]+\\\\.(css|js)$\",\"body\":\"asset\",\"headers\":{\"content-type\":\"text/css\"}}"
+    out+=",{\"url\":\"^$h/connect/assets$\",\"status\":404,\"headers\":{\"content-type\":\"text/html\"}}"
+    out+=",{\"url\":\"^$h/\",\"status\":522,\"headers\":{\"content-type\":\"text/html\"}}"
+    printf '%s' "$out"
+}
 # fermata_storage: the stub API's answers for the real names of Fermata's bound D1 and KV, and Tonic's KV (FU-450).
 fermata_storage() {
     printf '{"url":"/accounts/[^/]+/d1/database/%s$","body":{"success":true,"result":{"name":"polyphony-fermata-staging"}}},{"url":"/accounts/[^/]+/storage/kv/namespaces/%s$","body":{"success":true,"result":{"title":"polyphony-fermata-staging"}}},{"url":"/accounts/[^/]+/storage/kv/namespaces/%s$","body":{"success":true,"result":{"title":"polyphony-tonic-staging"}}}' "$FERMATA_D1_ID" "$FERMATA_KV_ID" "$TONIC_KV_ID"
@@ -679,8 +710,9 @@ security_given_the_staging_and_production_deploys_then_wrangler_and_the_live_hoo
     if grep -qF "$PEPPER" "$FAKE_PNPM_ENV" "$FAKE_PNPM_LOG"; then fail "the pepper reached wrangler's environment or arguments"; fi
     no_sentinel "$out"
     unset FAKE_PNPM_BULK
-    given "the production job's environment"
+    given "the production job's environment, with production's Workers live (CAD-0005)"
     job_env production
+    api "[$(production_routes)]"
     envlog="$SCRATCH/hook.env"
     when "cli.mjs with-workers-dev starts the live hook (here, a command that records its environment)"
     out="$(cd "$ROOT" && run node "$DEPLOY/lib/cli.mjs" with-workers-dev production -- bash -c 'env >"$1"' _ "$envlog")" || { show "$out"; fail "it failed"; }
@@ -814,12 +846,12 @@ given_echo_and_cadence_on_main_when_the_staging_job_runs_then_it_deploys_echo_th
     api "[$(hook_routes),$(workers_absent),$PAGE_RULES]"
     when "staging.sh runs"
     out="$(run "$DEPLOY/staging.sh")" || { show "$out"; fail "it failed"; }
-    then_ "it applies staging, reads staging's Access facts, then deploys Echo and Tonic (TON-0005), then Fermata, before Cadence, then the mail capture store (INFRA-0007, FER-0003 PR 6), through the guard (pnpm from edge/, --env staging, tagged with this commit)"
+    then_ "it applies staging, reads staging's Access facts, then deploys Echo and Tonic (TON-0005), then Fermata, before Cadence, then the mail capture store and Overture (INFRA-0007, FER-0003 PR 6, CAD-0005), through the guard (pnpm from edge/, --env staging, tagged with this commit)"
     grep -q '^apply root=staging' "$STUB_LOG" || fail "staging not applied"
     [[ "$(grep '^apply \|^output ' "$STUB_LOG" | cut -d' ' -f1 | tr '\n' ' ')" == "apply output " ]] || { show "$(cat "$STUB_LOG")"; fail "the Access facts weren't read after the apply"; }
     grep -q '^output root=staging api_token= ' "$STUB_LOG" || { show "$(cat "$STUB_LOG")"; fail "the Access facts were read with an API token"; }
     grep -Eq "^cwd=$ROOT/edge argv=exec wrangler deploy .*--env staging .*--tag $SHA_NEW" "$FAKE_PNPM_LOG" || { show "$(cat "$FAKE_PNPM_LOG")"; fail "not the guarded, tagged staging deploy"; }
-    [[ "$(grep 'argv=exec wrangler \(deploy\|secret\) ' "$FAKE_PNPM_LOG" | grep -o 'workers/[a-z-]*/wrangler.deploy' | uniq | tr '\n' ' ')" == "workers/motif-echo/wrangler.deploy workers/motif-tonic/wrangler.deploy workers/fermata/wrangler.deploy workers/cadence/wrangler.deploy workers/mail-capture/wrangler.deploy " ]] || { show "$(cat "$FAKE_PNPM_LOG")"; fail "not Echo and Tonic first, then Fermata, then Cadence, then the mail capture store"; }
+    [[ "$(grep 'argv=exec wrangler \(deploy\|secret\) ' "$FAKE_PNPM_LOG" | grep -o 'workers/[a-z-]*/wrangler.deploy' | uniq | tr '\n' ' ')" == "workers/motif-echo/wrangler.deploy workers/motif-tonic/wrangler.deploy workers/fermata/wrangler.deploy workers/cadence/wrangler.deploy workers/mail-capture/wrangler.deploy workers/overture/wrangler.deploy " ]] || { show "$(cat "$FAKE_PNPM_LOG")"; fail "not Echo and Tonic first, then Fermata, then Cadence, then the mail capture store and Overture"; }
     then_ "before any deploy, Fermata (released to staging, D-318) gets its D1 migrations as a deployed Worker, with its own storage ids filled, then its storage check in full on D1 before any Worker deploys (D-356, FU-498)"
     [[ "$(grep -m1 -o 'argv=exec wrangler [a-z0-9]* [a-z]*' "$FAKE_PNPM_LOG")" == "argv=exec wrangler d1 migrations" ]] || { show "$(cat "$FAKE_PNPM_LOG")"; fail "Fermata's migrations didn't come first"; }
     grep -q "argv=exec wrangler d1 migrations apply DB --env staging --remote --config $ROOT/edge/workers/fermata/" "$FAKE_PNPM_LOG" || { show "$(cat "$FAKE_PNPM_LOG")"; fail "Fermata's migrations weren't applied"; }
@@ -995,29 +1027,46 @@ given_the_plan_stephen_saw_when_production_runs_then_it_applies_shared_then_prod
     api "$(gh_routes)"
     run "$DEPLOY/production-plan.sh" >/dev/null || fail "production-plan failed"
     digest="$(sed -n 's/^digest=//p' "$GITHUB_OUTPUT")"
-    given "the approved production job, whose plan now also reports refresh-only drift, and the repo's edge/workers/ (Echo and Cadence, staging-only, and Fugue, held)"
+    given "the approved production job, whose plan now also reports refresh-only drift, and the repo's edge/workers/ as released (CAD-0005: Tonic, Fermata, Cadence and Overture; Echo and mail capture staging-only; Fugue held)"
     job_env production
     use_fake_pnpm
-    api "$(gh_routes)"
+    export FAKE_PNPM_CONFIGS="$SCRATCH/pnpm-configs.log"
+    : >"$FAKE_PNPM_CONFIGS"
+    # The bootstrap's TOTP secret, base32 as Fermata needs it (made up; built in two halves for gitleaks).
+    local totp="GEZDGNBVGY3TQOJQ""MFRGGZDFMZTWQ2LK"
+    export POLYPHONY_OWNER_TOTP_SECRET="$totp"
+    api "[$(production_routes),$(gh_routes | sed '1s/^\[//; $s/\]$//')]"
     plan_json "$STUB_DIR/production.plan.json" production "" '[{"address":"a.q","mode":"managed","change":{"actions":["update"],"after":{"v":5}}}]'
     export EXPECTED_DIGEST="$digest"
     production_outputs
     when "production.sh runs"
     out="$(run "$DEPLOY/production.sh")" || { show "$out"; fail "it failed"; }
     grep -q '^output root=production api_token= ' "$STUB_LOG" || { show "$(cat "$STUB_LOG")"; fail "production's facts were not read from production's state alone, without the API token (CAD-0005)"; }
-    then_ "it applies shared, then production, never deploys Echo (FU-330), Cadence (D-18, CAD-0002) or Fugue (FU-360), and runs the live checks' unauthenticated subset (without-need:access): no Workers' own hosts to check, and no staging-only or held Worker answering on production's routes"
+    then_ "it applies shared, then production, then deploys Tonic, Fermata, Cadence and Overture in that order through the guard (--env production, tagged with this commit), never Echo (D-18) or mail capture (D-280) or Fugue (FU-360)"
     [[ "$(grep '^apply ' "$STUB_LOG" | sed 's/.*root=\([a-z]*\).*/\1/' | tr '\n' ' ')" == "shared production " ]] || { show "$(cat "$STUB_LOG")"; fail "wrong apply order"; }
+    [[ "$(grep 'argv=exec wrangler deploy ' "$FAKE_PNPM_LOG" | grep -o 'workers/[a-z-]*/wrangler.deploy' | uniq | tr '\n' ' ')" == "workers/motif-tonic/wrangler.deploy workers/fermata/wrangler.deploy workers/cadence/wrangler.deploy workers/overture/wrangler.deploy " ]] || { show "$(cat "$FAKE_PNPM_LOG")"; fail "not Tonic, Fermata, Cadence, Overture"; }
+    for c in "${PRODUCTION_WORKERS[@]}"; do
+        grep -Eq -- "argv=exec wrangler deploy --env production --tag $SHA_NEW .*workers/$c/wrangler.deploy.production.json" "$FAKE_PNPM_LOG" || { show "$(cat "$FAKE_PNPM_LOG")"; fail "$c wasn't deployed to production tagged with the commit"; }
+    done
+    grep -q "argv=exec wrangler d1 migrations apply DB --env production --remote --config $ROOT/edge/workers/fermata/" "$FAKE_PNPM_LOG" || { show "$(cat "$FAKE_PNPM_LOG")"; fail "Fermata's production migrations weren't applied"; }
     grep -q 'motif-echo: staging-only (FU-330); not deployed to production' <<<"$out" || { show "$out"; fail "Echo's skip line missing"; }
-    grep -q 'cadence: staging-only (FU-330); not deployed to production' <<<"$out" || { show "$out"; fail "Cadence's skip line missing"; }
+    grep -q 'mail-capture: staging-only (FU-330); not deployed to production' <<<"$out" || { show "$out"; fail "mail capture's skip line missing"; }
     grep -q 'motif-fugue: held (FU-360); not deployed to production' <<<"$out" || { show "$out"; fail "Fugue's held line missing"; }
-    grep -q 'no other Workers: nothing to deploy to production' <<<"$out" || { show "$out"; fail "workers line missing"; }
+    if grep -q 'workers/motif-echo/\|workers/mail-capture/\|workers/motif-fugue/' "$FAKE_PNPM_LOG"; then show "$(cat "$FAKE_PNPM_LOG")"; fail "a staging-only or held Worker was touched"; fi
+    then_ "production's config is filled: Cadence names itself by production's server name, Fermata gets production's sitekey, storage ids and site name"
+    grep -q '"CADENCE_SERVER_NAME": "fixture-production"' "$FAKE_PNPM_CONFIGS" || { show "$(grep -o '"CADENCE_SERVER_NAME": "[^"]*"' "$FAKE_PNPM_CONFIGS")"; fail "Cadence's server name isn't production's"; }
+    grep -q "\"TURNSTILE_SITEKEY\": \"$TURNSTILE_SITEKEY\"" "$FAKE_PNPM_CONFIGS" || fail "Fermata's sitekey isn't production's widget's"
+    grep -q "\"database_id\": \"$FERMATA_D1_ID\"" "$FAKE_PNPM_CONFIGS" || fail "Fermata's D1 id wasn't filled from production's storage output"
+    if grep -q 'polyphony-motif-echo-production' "$FAKE_PNPM_CONFIGS"; then fail "a production config binds Echo"; fi
+    then_ "the live checks' unauthenticated subset runs: the smoke checks and production-routes pass, and no access scenario runs"
     grep -q '^live-check: production --select without-need:access: ' <<<"$out" || { show "$out"; fail "the hook didn't run production's selection"; }
-    grep -q '^live-check: ok reachability.bypass-hosts: .* - none deployed$' <<<"$out" || { show "$out"; fail "bypass-hosts didn't say none deployed"; }
-    grep -q '^live-check: ok reachability.production-routes: ' <<<"$out" || { show "$out"; fail "production-routes didn't pass"; }
+    for id in production.metadata production.mcp-challenge production.unrouted-paths production.legal-pages production.home-waits reachability.production-routes reachability.bypass-hosts; do
+        grep -q "^live-check: ok $id: " <<<"$out" || { show "$(grep '^live-check' <<<"$out")"; fail "$id didn't pass"; }
+    done
+    if grep -q "^live-check: ok production\..* - none deployed$" <<<"$out"; then show "$out"; fail "a smoke check found nothing deployed"; fi
     grep -q '^live-check: production: passed' <<<"$out" || { show "$out"; fail "the live checks didn't pass"; }
     if grep -q 'access\.' <<<"$out"; then show "$out"; fail "an access scenario ran in production"; fi
-    [[ ! -s "$FAKE_PNPM_LOG" ]] || { show "$(cat "$FAKE_PNPM_LOG")"; fail "wrangler ran in production"; }
-    if grep -q '/workers/' "$STUB_API_LOG"; then show "$(cat "$STUB_API_LOG")"; fail "production read the Workers API"; fi
+    if grep -qF "$totp" <<<"$(grep -v "^::add-mask::" <<<"$out")"; then show "$(grep -F "$totp" <<<"$out")"; fail "the TOTP secret was printed"; fi
     no_sentinel "$out"
 }
 

@@ -95,11 +95,12 @@ test("security: given the retired publish key names, no workflow passes them, no
 
 // TON-0005 PR 3: Tonic deploys to staging with its issuer and frame. Its
 // publish keys are its own generated pair, as secrets (TON-0007).
-// Production gets Tonic with CAD-0005, like Echo and Cadence.
-test("given the repo, a staging run fills Tonic's issuer and frame and no publish keys, and production fills neither", () => {
+// CAD-0005 releases Tonic to production with Cadence (Echo stays on staging).
+test("given the repo, staging and production runs fill Tonic's issuer and frame and no publish keys", () => {
   const staging = placeholdersInRun(REPO, "staging");
   for (const p of ["{{tonic-frame}}", "{{mcp-url}}"]) assert.ok(staging.has(p), p);
   assert.ok(!staging.has("{{tonic-publish-keys}}"), "the keys are secrets, never a placeholder");
   const production = placeholdersInRun(REPO, "production");
-  assert.ok(!production.has("{{tonic-frame}}"), "production deploys no Tonic yet (staging-only)");
+  for (const p of ["{{tonic-frame}}", "{{mcp-url}}"]) assert.ok(production.has(p), `production ${p}`);
+  assert.ok(!production.has("{{tonic-publish-keys}}"), "production: the keys are secrets");
 });
