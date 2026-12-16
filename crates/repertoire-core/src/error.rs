@@ -105,6 +105,22 @@ pub enum Rule {
     OneOf,
     /// The confirmed hash isn't the hash of the text being published.
     HashMismatch,
+    /// A link (`://` or `www.`) anywhere but an Evidence link.
+    LinkOutsideEvidence,
+    /// A long base64 or hex run.
+    EncodedRun,
+    /// A role marker such as `system:` at a line start.
+    RoleMarker,
+    /// A chat-template token such as `<|` or `[INST]`.
+    ChatTemplate,
+    /// Text telling a model to ignore its instructions.
+    InstructionPhrase,
+    /// Text telling a model to become something else ("you are now").
+    PersonaSwitch,
+    /// JSON shaped like a tool call.
+    ToolCallShape,
+    /// A Tool name, `mcp__`, or a `word.word(` call.
+    ToolName,
 }
 
 impl Rule {
@@ -146,6 +162,14 @@ impl Rule {
             Self::HostNotAllowed => "host_not_allowed",
             Self::OneOf => "one_of",
             Self::HashMismatch => "hash_mismatch",
+            Self::LinkOutsideEvidence => "link_outside_evidence",
+            Self::EncodedRun => "encoded_run",
+            Self::RoleMarker => "role_marker",
+            Self::ChatTemplate => "chat_template",
+            Self::InstructionPhrase => "instruction_phrase",
+            Self::PersonaSwitch => "persona_switch",
+            Self::ToolCallShape => "tool_call_shape",
+            Self::ToolName => "tool_name",
         }
     }
 }
