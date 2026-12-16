@@ -1064,7 +1064,7 @@ given_the_plan_stephen_saw_when_production_runs_then_it_applies_shared_then_prod
     if grep -q "^live-check: ok production\..* - none deployed$" <<<"$out"; then show "$out"; fail "a smoke check found nothing deployed"; fi
     grep -q '^live-check: production: passed' <<<"$out" || { show "$out"; fail "the live checks didn't pass"; }
     if grep -q 'access\.' <<<"$out"; then show "$out"; fail "an access scenario ran in production"; fi
-    if grep -v "^::add-mask::" <<<"$out" | grep -qF "$totp"; then show "$(grep -F "$totp" <<<"$out")"; fail "the TOTP secret was printed"; fi
+    if grep -qF "$totp" <<<"$(grep -v "^::add-mask::" <<<"$out")"; then show "$(grep -F "$totp" <<<"$out")"; fail "the TOTP secret was printed"; fi
     no_sentinel "$out"
 }
 
