@@ -308,6 +308,13 @@ MAIL_CAPTURE="capture$RUN_ID@staging.example.net"
 access_outputs() {
     printf '{"access_team_domain":{"sensitive":false,"value":"%s"},"access_aud":{"sensitive":false,"value":"%s"},"access_tokens":{"sensitive":false,"value":{"ci":{"id":"x","client_id":"%s","expires_at":"2027-03-01T00:00:00Z"}}},"mail_capture_address":{"sensitive":true,"value":"%s"},"storage":%s}' "$ACCESS_TEAM" "$ACCESS_AUD" "$ACCESS_CI_ID" "$MAIL_CAPTURE" "$STORAGE_OUTPUT" >"$STUB_DIR/output.json"
 }
+# Production's facts as `tofu output -json` gives them (CAD-0005): Fermata's
+# Turnstile pair (the secret a sentinel: it must never be printed) and
+# production's storage ids.
+TURNSTILE_SITEKEY="0x4AAAAAAAfixturesitekey$RUN_ID"
+production_outputs() {
+    printf '{"fermata_turnstile_sitekey":{"sensitive":false,"value":"%s"},"fermata_turnstile_secret":{"sensitive":true,"value":"%s-turnstile-secret"},"storage":%s}' "$TURNSTILE_SITEKEY" "$SENTINEL" "$STORAGE_OUTPUT" >"$STUB_DIR/output.json"
+}
 # Fermata's lifetimes as the staging environment's variable holds them (OQ-03's defaults; FER-0004).
 FERMATA_LIFETIMES='{"sign_in_link":900,"access_token":3600,"grant_visitor":2592000,"grant_owner":2592000}'
 # Fermata's sign-in limits as the staging environment's variable holds them, made-up numbers (FER-0003 PR 3b; the real ones are deploy config, D-268).
@@ -929,8 +936,10 @@ given_the_plan_stephen_saw_when_production_runs_then_it_applies_shared_then_prod
     api "$(gh_routes)"
     plan_json "$STUB_DIR/production.plan.json" production "" '[{"address":"a.q","mode":"managed","change":{"actions":["update"],"after":{"v":5}}}]'
     export EXPECTED_DIGEST="$digest"
+    production_outputs
     when "production.sh runs"
     out="$(run "$DEPLOY/production.sh")" || { show "$out"; fail "it failed"; }
+    grep -q '^output root=production api_token= ' "$STUB_LOG" || { show "$(cat "$STUB_LOG")"; fail "production's facts were not read from production's state alone, without the API token (CAD-0005)"; }
     then_ "it applies shared, then production, never deploys Echo (FU-330), Cadence (D-18, CAD-0002) or Fugue (FU-360), and runs the live checks' unauthenticated subset (without-need:access): no Workers' own hosts to check, and no staging-only or held Worker answering on production's routes"
     [[ "$(grep '^apply ' "$STUB_LOG" | sed 's/.*root=\([a-z]*\).*/\1/' | tr '\n' ' ')" == "shared production " ]] || { show "$(cat "$STUB_LOG")"; fail "wrong apply order"; }
     grep -q 'motif-echo: staging-only (FU-330); not deployed to production' <<<"$out" || { show "$out"; fail "Echo's skip line missing"; }
