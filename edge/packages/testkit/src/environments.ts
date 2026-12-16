@@ -191,6 +191,17 @@ export function readDeployConfig(vars: Vars): Result<DeployConfig> {
   return { ok: true, value: { hosts: hosts.value, identity: identity as Record<IdentityVar, string> } };
 }
 
+/** Cadence's MCP server name per environment (CAD-0005, D-367), which fills {{mcp-server-name}}. */
+export const MCP_SERVER_NAME_VAR = "POLYPHONY_MCP_SERVER_NAME";
+const MCP_SERVER_NAME_RE = /^[a-z][a-z0-9-]{1,38}[a-z0-9]$/;
+
+/** Why a server name can't be used, or null: lower-case letters, digits and hyphens, 3 to 40 characters, starting with a letter. Never echoes the value. */
+export function mcpServerNameProblem(raw: unknown): string | null {
+  if (typeof raw !== "string" || raw === "") return `${MCP_SERVER_NAME_VAR} is not set`;
+  if (!MCP_SERVER_NAME_RE.test(raw)) return `${MCP_SERVER_NAME_VAR} must be 3 to 40 lower-case letters, digits or hyphens, starting with a letter and not ending with a hyphen`;
+  return null;
+}
+
 /** A component is a Worker's directory name under edge/workers/. */
 export const COMPONENT_RE = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
 
