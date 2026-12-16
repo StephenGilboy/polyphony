@@ -55,15 +55,14 @@ test("security: the access token, its altered copy, the Sign-in link and the coo
   }
 });
 
-test("budget: one Sign-in mail a run: the replay and the end-to-end check share one sign-in", async () => {
+test("budget: two Sign-in mails a run: the replay and the end-to-end check share one sign-in; the attack chain (FER-0006) asks for the other", async () => {
   const w = fakeWorld();
   const s = sink();
   const code = await runLive({ argv: ["staging", "--select", "without-need:workers-dev"], vars: vars({ ...WORKERS_DEV, ...MAIL }), fetch: w.fetch, io: s.io, components: DEPLOYED });
   assert.equal(code, 0, s.out.stdout.join("\n"));
   const text = s.out.stdout.join("\n");
   for (const id of [ID, "fermata.sign-in-replay"]) assert.match(text, new RegExp(`^live-check: ok ${id.replace(".", "\\.")}: `, "m"));
-  const forms = w.seen.filter((q) => q.method === "POST" && new URL(q.url).pathname === "/oauth/authorize");
-  assert.equal(forms.length, 1, "the sign-in form was sent more than once");
+  assert.equal(w.signInMails(), 2, "more than two Sign-in mails were made");
 });
 
 test("budget: on a deploy's run (no Sign-in mail allowed), or without Echo, Fermata or the capture store, the check has nothing to target and sends no sign-in", async () => {

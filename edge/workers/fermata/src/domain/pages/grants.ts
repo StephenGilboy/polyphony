@@ -4,16 +4,37 @@
 // (no script), and a status takes focus on load. Fermata ships no CSS.
 // Each form is named: readers list a page's forms as landmarks, and an
 // unnamed one is a stop nobody can tell apart from the next.
-import { GRANTS_LIST_MAX, GRANTS_REVOKE_PATH, GRANTS_SIGN_OUT_PATH, type GrantRow, type GrantsStatus } from "../grants_view/grants_view.ts";
+import { BACKUP_NUDGE_BELOW, GRANTS_BACKUP_PATH, GRANTS_FORGET_PATH, GRANTS_LIST_MAX, GRANTS_LOCKDOWN_PATH, GRANTS_OWNER_PATH, GRANTS_PATH, OWNER_VIEW_SUBJECTS_MAX, GRANTS_REVOKE_PATH, GRANTS_SIGN_OUT_PATH, type GrantRow, type GrantsStatus, type SubjectGrants } from "../grants_view/grants_view.ts";
 import { html, oauthPath } from "./escape.ts";
 import { type Shell, type SignInPage, lifetimeInWords, page, signInForm } from "./pages.ts";
 
 const FOOTER = "Signing in with your email only proves you can read it. You see and revoke only your own connections.";
 
+/** The Owner's part of the page (D-326): the code step, or everyone else's Grants once it passed. Absent for a Visitor. */
+export type OwnerSection =
+  | { readonly kind: "step"; readonly error?: OwnerStepError; readonly typed?: string }
+  | { readonly kind: "all"; readonly others: readonly SubjectGrants[]; readonly more: boolean; readonly backup?: BackupPanel; readonly lockdown?: LockdownPanel };
+
+/** Lockdown on the verified view (FER-0009): whether it is on and since when, and a code step's answer. */
+export type LockdownPanel = { readonly on: boolean; readonly since: number | null; readonly error?: OwnerStepError; readonly typed?: string };
+
+/** The Owner's backup codes on the verified view (FER-0008 PR 4): whether a set was made, how many are unspent, and a code step's answer. */
+export type BackupPanel = { readonly live: boolean; readonly unspent: number; readonly error?: OwnerStepError; readonly typed?: string };
+
+/** The page that shows a new set once (FER-0008 PR 4): the codes as shown, grouped. */
+export interface BackupCodesPage extends Shell {
+  readonly codes: readonly string[];
+}
+
+export type OwnerStepError = "refused" | "locked";
+
 export interface GrantsPage extends Shell {
   readonly rows: readonly GrantRow[];
   readonly status: GrantsStatus | null;
   readonly more: boolean;
+  readonly owner?: OwnerSection;
+  /** Forget me's part (FER-0010): the form, or for the Owner the words that Forget me doesn't erase the site owner. The form when absent. */
+  readonly forget?: "form" | "owner";
 }
 
 export interface OpenGrantsPage extends Shell {
@@ -80,23 +101,33 @@ function stateWords(r: GrantRow): string {
   }
 }
 
-function grantPanel(r: GrantRow, n: number): string {
+/**
+ * One Grant's panel. `id` names its heading; `level` is its heading's;
+ * `email` is another Subject's, in the verified Owner's view. Each active
+ * Grant gets a revoke form carrying only its id, named for the client and,
+ * for another Subject's, that Subject's email.
+ */
+function grantPanel(r: GrantRow, n: number, o: { readonly id?: string; readonly level?: 2 | 4; readonly email?: string } = {}): string {
+  const id = o.id ?? `grant-${n}`;
+  const h = `h${o.level ?? 2}`;
+  const confirm = o.id === undefined ? `confirm-${n}` : `confirm-${o.id}`;
+  const what = html(o.email === undefined ? r.client : `${r.client} for ${o.email}`);
   const scopes = r.scopes.map((s) => `<li><code>${html(s)}</code></li>`).join("\n");
   const revoke =
     r.state !== "active"
       ? ""
       : `
-<form method="post" action="${GRANTS_REVOKE_PATH}" aria-label="Revoke ${html(r.client)}">
+<form method="post" action="${GRANTS_REVOKE_PATH}" aria-label="Revoke ${what}">
 <input type="hidden" name="grant" value="${html(r.grantId)}">
 <fieldset class="field">
-<legend>Revoke ${html(r.client)}</legend>
-<input id="confirm-${n}" name="confirm" type="checkbox" value="yes" required>
-<label for="confirm-${n}">Yes, revoke ${html(r.client)} (required)</label>
+<legend>Revoke ${what}</legend>
+<input id="${confirm}" name="confirm" type="checkbox" value="yes" required>
+<label for="${confirm}">Yes, revoke ${what} (required)</label>
 </fieldset>
 <button class="button" type="submit">Revoke</button>
 </form>`;
-  return `<article class="panel" aria-labelledby="grant-${n}">
-<h2 id="grant-${n}">${html(r.client)}</h2>
+  return `<article class="panel" aria-labelledby="${id}">
+<${h} id="${id}">${html(r.client)}</${h}>
 <dl>
 <dt>Status</dt>
 <dd>${html(stateWords(r))}</dd>
@@ -112,8 +143,15 @@ ${r.expiresAt === null ? "" : `<dt>${r.state === "active" ? "Expires" : "Was due
 </article>`;
 }
 
+const FORGET_OWNER = "Forget me doesn't erase the site owner.";
+
 function statusWords(s: GrantsStatus): string {
-  if (s.kind === "revoked") return `Revoked ${s.client}. It can no longer use your connection.`;
+  if (s.kind === "forget") return s.state === "owner" ? `Nothing was deleted. ${FORGET_OWNER}` : "Nothing was deleted. Tick the box to confirm Forget me.";
+  if (s.kind === "lockdown") {
+    if (s.state === "unchanged") return "Nothing changed: Lockdown was already in that state.";
+    return s.state === "on" ? "Lockdown is on. Every connection is stopped and nothing new is granted." : "Lockdown is off. New sign-ins work again; connections from before it stay stopped.";
+  }
+  if (s.kind === "revoked") return s.email === undefined ? `Revoked ${s.client}. It can no longer use your connection.` : `Revoked ${s.client} for ${s.email}. It can no longer use their connection.`;
   return s.kind === "nothing" ? "Nothing was revoked." : "We couldn't revoke that. Try again.";
 }
 
@@ -154,20 +192,208 @@ export function renderOpenGrants(m: OpenGrantsPage): string {
   );
 }
 
-/** The Grants page itself: the session Subject's Grants, a status if any, and sign-out. */
+const STEP_ERROR: Record<OwnerStepError, string> = {
+  refused: "That code didn't work. Enter the next code from your authenticator app, or a backup code you haven't used.",
+  locked: "Too many codes were wrong in the last hour. Try again later.",
+};
+
+/** The Owner's code step: a native labelled field that accepts paste and password managers, and an error that names it (D-123). */
+function ownerStep(error: OwnerStepError | undefined, typed: string | undefined): string {
+  const message = error === undefined ? "" : STEP_ERROR[error];
+  return `<section class="panel" aria-labelledby="owner-step">
+<h2 id="owner-step">Everyone's connections</h2>
+<p>As the site owner you can see every connection, after a code from your authenticator app.</p>
+<form method="post" action="${GRANTS_OWNER_PATH}" novalidate aria-label="Confirm with your authenticator">
+<div class="field">
+<label for="owner-code">Code from your authenticator app or a backup code</label>
+<p class="hint" id="owner-code-hint" data-hint>The 6-digit code from your authenticator app, or one of your backup codes.</p>
+${error === undefined ? "" : `<p class="error" id="owner-code-error" data-error>${html(message)}</p>\n`}<input id="owner-code" name="code" type="text" autocomplete="one-time-code" spellcheck="false"${typed === undefined ? "" : ` value="${html(typed)}"`} aria-describedby="owner-code-hint${error === undefined ? "" : " owner-code-error"}"${error === undefined ? "" : ' aria-invalid="true"'}>
+</div>
+<button class="button" type="submit">See everyone's connections</button>
+</form>
+</section>`;
+}
+
+/** Everyone else's Grants, by Subject email, after the Owner's code step, each active one revocable by the Owner (PR 4b). */
+function others(list: readonly SubjectGrants[], more: boolean): string {
+  const body =
+    list.length === 0
+      ? "<p>Nobody else has connections.</p>"
+      : list
+          .map((s, i) => {
+            const rows = s.rows.length === 0 ? "<p>No connections.</p>" : s.rows.map((r, j) => grantPanel(r, j + 1, { id: `subject-${i + 1}-grant-${j + 1}`, level: 4, email: s.email })).join("\n");
+            const more = s.more ? `\n<p>Only the first ${GRANTS_LIST_MAX} are shown.</p>` : "";
+            return `<section aria-labelledby="subject-${i + 1}">
+<h3 id="subject-${i + 1}">${html(s.email)}</h3>
+${rows}${more}
+</section>`;
+          })
+          .join("\n");
+  return `<section aria-labelledby="everyone">
+<h2 id="everyone">Everyone else's connections</h2>
+${body}${more ? `\n<p>Only the first ${OWNER_VIEW_SUBJECTS_MAX} people are shown.</p>` : ""}
+</section>`;
+}
+
+/** How many codes are left, in words, with a nudge when few or none are. */
+function backupCount(b: BackupPanel): string {
+  if (!b.live) return "You have no backup codes yet. Make a set and keep it offline: it lets you in if you lose your authenticator app.";
+  const n = b.unspent === 0 ? "No backup codes left." : b.unspent === 1 ? "1 backup code left." : `${b.unspent} backup codes left.`;
+  return b.unspent < BACKUP_NUDGE_BELOW ? `${n} Make a new set soon, before they run out.` : n;
+}
+
+/** The backup section: the count, and a form that takes one more Owner code to make a new set (D-123: the same field as the step). */
+function backupSection(b: BackupPanel): string {
+  const message = b.error === undefined ? "" : STEP_ERROR[b.error];
+  return `<section class="panel" aria-labelledby="backup">
+<h2 id="backup">Backup codes</h2>
+<p>${html(backupCount(b))}</p>
+<form method="post" action="${GRANTS_BACKUP_PATH}" novalidate aria-label="Make new backup codes">
+<div class="field">
+<label for="backup-code">Code from your authenticator app or a backup code</label>
+<p class="hint" id="backup-code-hint" data-hint>A new set of ten replaces the old one. The codes are shown once.</p>
+${b.error === undefined ? "" : `<p class="error" id="backup-code-error" data-error>${html(message)}</p>\n`}<input id="backup-code" name="code" type="text" autocomplete="one-time-code" spellcheck="false"${b.typed === undefined ? "" : ` value="${html(b.typed)}"`} aria-describedby="backup-code-hint${b.error === undefined ? "" : " backup-code-error"}"${b.error === undefined ? "" : ' aria-invalid="true"'}>
+</div>
+<button class="button" type="submit">Make new backup codes</button>
+</form>
+</section>`;
+}
+
+/** The panic button, or the clear while Lockdown is on: one more Owner code, in the same field as the step (D-123). */
+function lockdownSection(l: LockdownPanel): string {
+  const message = l.error === undefined ? "" : STEP_ERROR[l.error];
+  const words = l.on
+    ? `Lockdown is on${l.since === null ? "" : ` since ${html(isoUtc(l.since))}`}. Every connection is stopped, yours too, and nothing new is granted. Ending it lets people sign in again; every connection from before stays stopped.`
+    : "If anything might be loose, lock everything down: every connection stops on its next call, yours too, and nothing new is granted until you end it.";
+  return `<section class="panel" aria-labelledby="lockdown">
+<h2 id="lockdown">${l.on ? "Lockdown is on" : "Lockdown"}</h2>
+<p>${words}</p>
+<form method="post" action="${GRANTS_LOCKDOWN_PATH}" novalidate aria-label="${l.on ? "End Lockdown" : "Lock everything down"}">
+<input type="hidden" name="state" value="${l.on ? "off" : "on"}">
+<div class="field">
+<label for="lockdown-code">Code from your authenticator app or a backup code</label>
+<p class="hint" id="lockdown-code-hint" data-hint>${l.on ? "Ending Lockdown takes a fresh code." : "Locking down takes a fresh code."}</p>
+${l.error === undefined ? "" : `<p class="error" id="lockdown-code-error" data-error>${html(message)}</p>
+`}<input id="lockdown-code" name="code" type="text" autocomplete="one-time-code" spellcheck="false"${l.typed === undefined ? "" : ` value="${html(l.typed)}"`} aria-describedby="lockdown-code-hint${l.error === undefined ? "" : " lockdown-code-error"}"${l.error === undefined ? "" : ' aria-invalid="true"'}>
+</div>
+<button class="button" type="submit">${l.on ? "End Lockdown" : "Lock everything down"}</button>
+</form>
+</section>`;
+}
+
+/**
+ * The verified Owner's backup codes come first, above every list: how many
+ * are left is what the Owner most needs to see, and the form's field is in
+ * view without scrolling (FER-0008 PR 4).
+ */
+function backupPart(o: OwnerSection | undefined): string {
+  if (o?.kind !== "all") return "";
+  // Lockdown comes first of all: in an emergency it is what the Owner came for (FER-0009).
+  return `${o.lockdown === undefined ? "" : `${lockdownSection(o.lockdown)}\n`}${o.backup === undefined ? "" : `${backupSection(o.backup)}\n`}`;
+}
+
+function ownerPart(o: OwnerSection | undefined): string {
+  if (o === undefined) return "";
+  if (o.kind === "step") return `\n${ownerStep(o.error, o.typed)}`;
+  return `\n${others(o.others, o.more)}`;
+}
+
+/**
+ * Forget me (FER-0010, D-364): what goes and what stays, and a form whose
+ * only field is a required confirmation. It names no address: the server
+ * acts on the session's own Subject. The Owner gets the words instead.
+ */
+function forgetSection(kind: "form" | "owner"): string {
+  const body =
+    kind === "owner"
+      ? `<p>${html(FORGET_OWNER)} The site owner's address is part of the site's setup, and changes there.</p>`
+      : `<p>Every connection is revoked at once, and your email address, your sign-in links and when each connection was last used are deleted.</p>
+<p>The Audit log keeps its entries for each connection and for this request, under an ID that isn't your address, until they are a year old.</p>
+<form method="post" action="${GRANTS_FORGET_PATH}" aria-label="Forget me">
+<fieldset class="field">
+<legend>Forget me</legend>
+<input id="forget-confirm" name="confirm" type="checkbox" value="yes" required>
+<label for="forget-confirm">Yes, revoke every connection and delete my email address (required)</label>
+</fieldset>
+<button class="button" type="submit">Forget me</button>
+</form>`;
+  return `<section class="panel" aria-labelledby="forget-me">
+<h2 id="forget-me">Forget me</h2>
+${body}
+</section>`;
+}
+
+/** Each state of the page has its own title, each naming the h1 (WCAG 2.4.2). */
+function titleOf(o: OwnerSection | undefined): string {
+  if (o === undefined) return "Your connections";
+  return o.kind === "step" ? "Your connections, site owner" : "Your connections and everyone else's";
+}
+
+/** The Grants page itself: the session Subject's Grants, a status if any, the Owner's part, and sign-out. */
 export function renderGrants(m: GrantsPage): string {
-  const status = m.status === null ? "" : `<p class="status" role="status" tabindex="-1" autofocus>${html(statusWords(m.status))}</p>\n`;
+  const lockdownError = m.owner?.kind === "all" ? m.owner.lockdown?.error : undefined;
+  const stepError = m.owner?.kind === "step" ? m.owner.error : m.owner?.kind === "all" ? (lockdownError ?? m.owner.backup?.error) : undefined;
+  const field = m.owner?.kind === "all" ? (lockdownError === undefined ? "backup-code" : "lockdown-code") : "owner-code";
+  const status =
+    stepError !== undefined
+      ? `<div class="error-summary" tabindex="-1" autofocus aria-labelledby="error-summary-title">
+<h2 id="error-summary-title">There is a problem</h2>
+<ul><li><a href="#${field}">${html(STEP_ERROR[stepError])}</a></li></ul>
+</div>
+`
+      : m.status === null
+        ? ""
+        : `<p class="status" role="status" tabindex="-1" autofocus>${html(statusWords(m.status))}</p>\n`;
   const list = m.rows.length === 0 ? "<p>You have no connections.</p>" : m.rows.map((r, i) => grantPanel(r, i + 1)).join("\n");
   const more = m.more ? `\n<p>Only your first ${GRANTS_LIST_MAX} connections are shown.</p>` : "";
   return page(
     m,
-    "Your connections",
+    `${stepError === undefined ? "" : "Error: "}${titleOf(m.owner)}`,
     `${status}<p>Each app you connected, what it can use, and when it was last used. Revoking one stops it on its next call.</p>
-${list}${more}
+${backupPart(m.owner)}${list}${more}${ownerPart(m.owner)}
+${forgetSection(m.forget ?? "form")}
 <form method="post" action="${GRANTS_SIGN_OUT_PATH}" aria-label="Sign out">
 <button class="button" type="submit">Sign out</button>
 </form>`,
     "Your connections",
+    FOOTER,
+  );
+}
+
+/**
+ * A new backup set, shown once (FER-0008 PR 4, D-36): the answer to the
+ * POST that made it, served no-store; reloading never shows it again.
+ */
+export function renderBackupCodes(m: BackupCodesPage): string {
+  const list = m.codes.map((c) => `<li><code>${html(c)}</code></li>`).join("\n");
+  return page(
+    m,
+    "Your new backup codes",
+    `<p>Keep these offline. Each works once. The old ones no longer work.</p>
+<ol class="backup-codes">
+${list}
+</ol>
+<p>Save them in your password manager or print them now: this page won't show them again.</p>
+<form method="get" action="${GRANTS_PATH}" aria-label="Back to your connections">
+<button class="button" type="submit">Back to your connections</button>
+</form>`,
+    "Your new backup codes",
+    FOOTER,
+  );
+}
+
+/**
+ * Forget me's done page (FER-0010): the answer to the POST that erased the
+ * Subject, served no-store with the session cookie cleared. No list and no
+ * sign-out: there is nothing left to see.
+ */
+export function renderForgotten(m: Shell): string {
+  return page(
+    m,
+    "You're forgotten",
+    `<p role="status">Every connection you made is revoked, and your email address is deleted from this site.</p>
+<p>The Audit log keeps its entries for your connections and for this request, under an ID that isn't your address, until they are a year old. Signing in again later starts afresh.</p>`,
+    "You're forgotten",
     FOOTER,
   );
 }

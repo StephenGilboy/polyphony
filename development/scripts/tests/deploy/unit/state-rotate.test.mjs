@@ -68,16 +68,23 @@ test("security: given a rewrite between two forms with the same provider name, i
   assert.throws(() => rewriteHcl("B", "D", passes), /same provider name/);
 });
 
-test("security: given a derived-* row in the secrets manifest, the rotation refuses before changing anything (FU-605)", async () => {
+test("given a row derived from the passphrase in the secrets manifest, the rotation goes ahead, and the job names it for the next deploy (FU-605, FER-0007 PR 6b)", async () => {
   assert.deepEqual(derivedRows({ workers: { fermata: [{ name: "OWNER_TOTP_SECRET", kind: "derived-totp" }, { name: "SIGN_IN_LINK_KEY", kind: "random32" }] } }), ["fermata.OWNER_TOTP_SECRET"]);
-  // FER-0007 PR 5: staging's Owner TOTP secret is derived from the passphrase too, so the rotation refuses while it is in the manifest (until FU-605).
+  // Staging's Owner TOTP secret is derived from the passphrase too (FER-0007 PR 5).
   assert.deepEqual(derivedRows({ workers: { fermata: [{ name: "OWNER_TOTP_SECRET", kind: "owner-totp" }] } }), ["fermata.OWNER_TOTP_SECRET"]);
   assert.deepEqual(derivedRows({ workers: { fermata: [{ name: "SIGN_IN_LINK_KEY", kind: "random32" }] } }), []);
-  const t = fakeTofu("A");
-  const r = await run("forward", t, { derived: ["fermata.OWNER_TOTP_SECRET"] });
-  assert.match(r.line, /^refused, nothing changed: .*fermata\.OWNER_TOTP_SECRET.*FU-605/);
-  assert.equal(r.code, 1);
-  assert.deepEqual(t.calls, []);
+  assert.equal(preconditions({ mode: "forward", current: CURRENT, next: NEXT, derived: ["fermata.OWNER_TOTP_SECRET"] }), null);
+  const seen = [];
+  const r = await run("forward", fakeTofu("A"), { derived: ["fermata.OWNER_TOTP_SECRET"], log: (l) => seen.push(l) });
+  assert.equal(r.line, OUTCOME.rewritten);
+  assert.equal(r.code, 0);
+  assert.match(seen.join("\n"), /staging's next deploy puts these again.*fermata\.OWNER_TOTP_SECRET.*FU-605/);
+  const back = [];
+  await run("back", fakeTofu("C"), { derived: ["fermata.OWNER_TOTP_SECRET"], log: (l) => back.push(l) });
+  assert.match(back.join("\n"), /staging's next deploy puts these again/, "back changes the passphrase too");
+  const none = [];
+  await run("forward", fakeTofu("A"), { log: (l) => none.push(l) });
+  assert.doesNotMatch(none.join("\n"), /puts these again/);
 });
 
 test("security: given a mode other than exactly forward or back, a missing NEXT, or NEXT equal to CURRENT, it refuses before tofu runs", async () => {

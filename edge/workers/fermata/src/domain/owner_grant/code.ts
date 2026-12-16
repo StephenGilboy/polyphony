@@ -2,8 +2,12 @@
 // decision is Counterpoint's. A Counterpoint refusal (a time out of range)
 // is reported as such, never turned into a release.
 import {
+  type BackupDecision,
+  type BackupFound,
   type CodeDecision,
   MAX_FAILED_CODES,
+  type OwnerCodeKind,
+  acceptBackup,
   acceptCode,
   alertWindowSince,
   attemptAllowed,
@@ -11,11 +15,12 @@ import {
   codeWellFormed,
   failureWindowStart,
   isOwner,
+  ownerCodeKind,
   pendingExpired,
 } from "@polyphony/counterpoint";
 
 export { MAX_FAILED_CODES };
-export type { CodeDecision };
+export type { BackupDecision, BackupFound, CodeDecision, OwnerCodeKind };
 
 /** What the shell knows about one attempt, before and after the compare. */
 export interface GuessFacts {
@@ -61,6 +66,23 @@ export function decide(facts: GuessFacts, matched: number | undefined): CodeDeci
   return r.ok ? r.value : null;
 }
 
+/** What kind of Owner code was typed (FER-0008): a TOTP code, a backup code in its normal form, or neither. A Counterpoint refusal is Malformed. */
+export function codeKind(typed: string): OwnerCodeKind {
+  const r = ownerCodeKind(typed);
+  return r.ok ? r.value : { kind: "Malformed" };
+}
+
+/**
+ * What a backup code does, given what the live set holds for it (D-36).
+ * Like decide: a guess that wasn't reserved is never looked up, so it is
+ * Unknown with the limit reached, which Counterpoint answers Locked.
+ */
+export function decideBackup(facts: GuessFacts, found: BackupFound): BackupDecision | null {
+  const failedBefore = facts.reserved ? facts.count - 1 : Math.max(facts.count, MAX_FAILED_CODES);
+  const r = acceptBackup(facts.reserved ? found : "Unknown", failedBefore);
+  return r.ok ? r.value : null;
+}
+
 /** Whether a Pending owner grant made at createdAt has run out by now; null when Counterpoint refuses a time. */
 export function pendingTimedOut(createdAt: number, now: number): boolean | null {
   const r = pendingExpired(createdAt, now);
@@ -82,4 +104,14 @@ export function alertWindowStart(now: number): number | null {
 export function ownerLinkCap(subjectId: string, ownerSubjectId: string, linkLifetime: number): { readonly linkLifetime: number } | undefined {
   const owner = isOwner(subjectId, ownerSubjectId);
   return owner.ok && !owner.value ? undefined : { linkLifetime };
+}
+
+/**
+ * Whether a Grants session's Subject is the Owner (FER-0005 PR 4a, D-326):
+ * Counterpoint decides; a refusal there answers false, so the page shows
+ * only the session Subject's own Grants and offers no Owner step.
+ */
+export function grantsSessionIsOwner(subjectId: string, ownerSubjectId: string): boolean {
+  const owner = isOwner(subjectId, ownerSubjectId);
+  return owner.ok && owner.value;
 }

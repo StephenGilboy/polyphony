@@ -172,7 +172,7 @@ export function createCadence(options: CadenceOptions): Cadence {
     return mapped.result;
   }
 
-  async function serve(request: Request, env: Record<string, unknown>, log: RequestLog, started: number, used: { grant?: string }): Promise<{ response: Response; answer?: Answer; outcome?: LimitOutcome; cacheable?: true }> {
+  async function serve(request: Request, env: Record<string, unknown>, log: RequestLog, started: number, used: { grant?: string }): Promise<{ response: Response; answer?: Answer; outcome?: LimitOutcome | "lockdown"; cacheable?: true }> {
     const refuse = (answer: Answer, id?: RpcMessage["id"]) => ({ response: respond(answer, id), answer });
     const environment = env.POLYPHONY_ENVIRONMENT;
     const classified = classifyRequest(
@@ -227,6 +227,9 @@ export function createCadence(options: CadenceOptions): Cadence {
     if (bearer.kind === "malformed") return refuse(refusedToken(resourceMetadata));
     const who = await options.authority.authenticate(request);
     if (!who.ok) {
+      // Lockdown is on (FER-0009, D-360): the same 503 as below, so a token holder learns nothing more; only the log line says lockdown.
+      // It comes before the per-Grant limit, the registry and every Motif.
+      if (who.status === 503 && who.reason === "locked") return { response: respond(plain(503, "unavailable"), undefined), answer: plain(503, "lockdown"), outcome: "lockdown" };
       // Fermata couldn't answer: never a 401 (the token may be fine) and never a pass (D-291).
       if (who.status === 503) return { response: respond(plain(503, "unavailable"), undefined), answer: plain(503, "fermata_unavailable") };
       // One 401 for every refused token (D-290): a held-Scope refusal is told apart in the log line only, never in the answer.

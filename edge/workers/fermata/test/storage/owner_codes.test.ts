@@ -57,7 +57,7 @@ describe("reserving an Owner code attempt", () => {
 describe("committing a released Owner code", () => {
   it("consumes the step and drops the reservation in one batch", async () => {
     await value(reserveOwnerGuess(db, { owner: OWNER, guessId: attempt(1), now: T, since: HOUR_AGO, max: 5 }));
-    expect(await value(commitOwnerCode(db, { owner: OWNER, step: 66_666_666, guessId: attempt(1) }))).toBe(true);
+    expect(await value(commitOwnerCode(db, { owner: OWNER, spend: { step: 66_666_666 }, guessId: attempt(1) }))).toBe(true);
     expect(await rows("owner_totp_state")).toEqual([{ owner_subject: OWNER, last_used_step: 66_666_666 }]);
     expect(await rows("owner_code_failures")).toHaveLength(0);
     const again = await value(reserveOwnerGuess(db, { owner: OWNER, guessId: attempt(2), now: T, since: HOUR_AGO, max: 5 }));
@@ -65,15 +65,15 @@ describe("committing a released Owner code", () => {
   });
 
   it("security: given a step at or before the last used one, when it is committed, then the whole batch is refused and the reservation stays", async () => {
-    await value(commitOwnerCode(db, { owner: OWNER, step: 10, guessId: attempt(1) }));
+    await value(commitOwnerCode(db, { owner: OWNER, spend: { step: 10 }, guessId: attempt(1) }));
     await value(reserveOwnerGuess(db, { owner: OWNER, guessId: attempt(2), now: T, since: HOUR_AGO, max: 5 }));
-    for (const step of [10, 9]) expect(await commitOwnerCode(db, { owner: OWNER, step, guessId: attempt(2) })).toEqual({ ok: true, value: false });
+    for (const step of [10, 9]) expect(await commitOwnerCode(db, { owner: OWNER, spend: { step }, guessId: attempt(2) })).toEqual({ ok: true, value: false });
     expect(await rows("owner_totp_state")).toEqual([{ owner_subject: OWNER, last_used_step: 10 }]);
     expect(await rows("owner_code_failures")).toHaveLength(1);
   });
 
   it("security: given the same step committed twice at once, then exactly one succeeds", async () => {
-    const both = await Promise.all([1, 2].map((n) => commitOwnerCode(db, { owner: OWNER, step: 500, guessId: attempt(n) })));
+    const both = await Promise.all([1, 2].map((n) => commitOwnerCode(db, { owner: OWNER, spend: { step: 500 }, guessId: attempt(n) })));
     expect(both.filter((r) => r.ok && r.value)).toHaveLength(1);
   });
 });
@@ -106,14 +106,14 @@ describe("security: the used step can't be reset (PR 4b, migration 0007)", () =>
   };
 
   it("given a used step, when its row is deleted, then D1 refuses and the step stays", async () => {
-    await value(commitOwnerCode(db, { owner: OWNER, step: 10, guessId: attempt(1) }));
+    await value(commitOwnerCode(db, { owner: OWNER, spend: { step: 10 }, guessId: attempt(1) }));
     await refused("DELETE FROM owner_totp_state WHERE owner_subject = ?1", OWNER);
     await refused("DELETE FROM owner_totp_state");
     expect(await rows("owner_totp_state")).toEqual([{ owner_subject: OWNER, last_used_step: 10 }]);
   });
 
   it("given a used step, when INSERT OR REPLACE writes it at or below that step, then D1 refuses, with recursive triggers on or off", async () => {
-    await value(commitOwnerCode(db, { owner: OWNER, step: 10, guessId: attempt(1) }));
+    await value(commitOwnerCode(db, { owner: OWNER, spend: { step: 10 }, guessId: attempt(1) }));
     for (const mode of ["ON", "OFF"]) {
       for (const step of [10, 9, 0]) {
         await expect(db.batch([db.prepare(`PRAGMA recursive_triggers = ${mode}`), db.prepare("INSERT OR REPLACE INTO owner_totp_state (owner_subject, last_used_step) VALUES (?1, ?2)").bind(OWNER, step)])).rejects.toThrow();
@@ -123,8 +123,8 @@ describe("security: the used step can't be reset (PR 4b, migration 0007)", () =>
   });
 
   it("given a used step, when a later step is committed, then it still moves forward", async () => {
-    await value(commitOwnerCode(db, { owner: OWNER, step: 10, guessId: attempt(1) }));
-    expect(await value(commitOwnerCode(db, { owner: OWNER, step: 11, guessId: attempt(2) }))).toBe(true);
+    await value(commitOwnerCode(db, { owner: OWNER, spend: { step: 10 }, guessId: attempt(1) }));
+    expect(await value(commitOwnerCode(db, { owner: OWNER, spend: { step: 11 }, guessId: attempt(2) }))).toBe(true);
     expect(await rows("owner_totp_state")).toEqual([{ owner_subject: OWNER, last_used_step: 11 }]);
   });
 });
@@ -134,7 +134,7 @@ describe("security: releasing a Pending owner grant at its time limit (PR 3b rev
     const cookie = "b".repeat(64);
     await pending(cookie, T - 600).run();
     await value(reserveOwnerGuess(db, { owner: OWNER, guessId: attempt(1), now: T, since: HOUR_AGO, max: 5 }));
-    expect(await value(releasePendingOwnerGrant(db, { cookieHash: cookie, owner: OWNER, step: 20, guessId: attempt(1), now: T, lifetime: 600 }))).toBe(false);
+    expect(await value(releasePendingOwnerGrant(db, { cookieHash: cookie, owner: OWNER, spend: { step: 20 }, guessId: attempt(1), now: T, lifetime: 600 }))).toBe(false);
     expect((await rows("pending_owner_grants"))[0]?.ended_at).toBeNull();
     expect(await rows("owner_totp_state")).toEqual([]);
     expect(await rows("owner_code_failures")).toHaveLength(1);
@@ -144,6 +144,6 @@ describe("security: releasing a Pending owner grant at its time limit (PR 3b rev
     const cookie = "c".repeat(64);
     await pending(cookie, T - 599).run();
     await value(reserveOwnerGuess(db, { owner: OWNER, guessId: attempt(1), now: T, since: HOUR_AGO, max: 5 }));
-    expect(await value(releasePendingOwnerGrant(db, { cookieHash: cookie, owner: OWNER, step: 20, guessId: attempt(1), now: T, lifetime: 600 }))).toBe(true);
+    expect(await value(releasePendingOwnerGrant(db, { cookieHash: cookie, owner: OWNER, spend: { step: 20 }, guessId: attempt(1), now: T, lifetime: 600 }))).toBe(true);
   });
 });

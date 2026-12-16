@@ -1,0 +1,11 @@
+---
+group: "2026-12-14 Security audit launch gaps"
+---
+
+### D-357 A refresh token a rotation retired that comes back revokes its Grant [PROPOSED 2026-12-14; written by FU-725 from the Dec 14 security audit; amends D-255's end entries]
+- **Retired.** The library (workers-oauth-provider 1.4.2) holds a Grant's current and previous refresh token. After a refresh that issued new tokens, Fermata records the SHA-256 of the token that left both slots for good: the old previous one when the current one was presented, the old current one when the previous one was (the library's grace for a lost response). Only the hash and the Grant id are kept (`retired_refresh_tokens`, migration 0010).
+- **Reuse.** When the library refuses a refresh with `refresh_token_mismatch`, and the token's hash is retired from the Grant it names, and the request comes from the Grant's own client, that is reuse: Fermata revokes the Grant through the library and writes its `revoked` end entry (proof `refresh_reused`), and logs `refresh_reused`. The refused response goes back unchanged.
+- **Not reuse.** A forged token naming a live Grant (never issued, so never retired), another client presenting a retired token, or a failed read proves nothing and ends nothing (D-255's end entries only on proof). The library's one-step grace stays: a client that lost a response can present its token once more.
+- **Why it is enough.** If a thief and the client both hold a token, one of them presents a retired one at the next refresh, whoever went first; the Grant ends for both (RFC 9700 4.14.2). The cost of a false alarm is small: a client presenting a retired token can't refresh anyway and must sign in again.
+*Why:* OWASP ASVS 5 10.4.5 (Level 1) and RFC 9700 4.14.2 ask for reuse detection with refresh token rotation for public clients; the library rotates but never detects reuse. The Dec 14 security audit ranked it first among launch gaps.
+*Alternatives:* revoke on any `refresh_token_mismatch` for a live Grant (a forged token would end someone's Grant, contrary to D-255); drop the library's previous-token grace (a lost response would end a Grant, and the library offers no switch); sender-constrained tokens with DPoP (the library and MCP clients don't support it yet).

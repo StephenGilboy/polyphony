@@ -7,7 +7,6 @@ import {
   LABELS,
   base32Decode,
   base32Encode,
-  deriveStagingBackupCodes,
   deriveStagingTotpSecret,
   pairKid,
   planGenerated,
@@ -53,14 +52,9 @@ test("given staging's passphrase, the TOTP secret is HKDF-SHA256 under the versi
   assert.notEqual(deriveStagingTotpSecret(PASS + "x"), want, "a new passphrase rotates it");
 });
 
-test("given staging's passphrase, the backup codes are derived under their own label, distinct and stable", () => {
-  assert.equal(LABELS.backupCodes, "polyphony/staging/backup-codes/v1");
-  const a = deriveStagingBackupCodes(PASS);
-  assert.equal(a.length, 10);
-  assert.equal(new Set(a).size, 10);
-  for (const c of a) assert.match(c, /^[a-z2-7]{5}-[a-z2-7]{5}$/);
-  assert.deepEqual(deriveStagingBackupCodes(PASS), a);
-  assert.ok(!a.includes(deriveStagingTotpSecret(PASS)));
+test("security: backup codes are never derived or generated outside Fermata (FER-0008, D-355): no label, no kind", () => {
+  assert.deepEqual(Object.keys(LABELS).sort(), ["claims", "totp"]);
+  assert.throws(() => readManifest({ workers: { fermata: [{ name: "OWNER_BACKUP_CODES", kind: "derived-backup-codes" }] } }), /unknown kind "derived-backup-codes"/);
 });
 
 const manifest = (workers) => readManifest({ workers });
@@ -90,11 +84,10 @@ test("given a first deploy, each missing secret is generated once, and two peppe
   assert.match(r.put.fermata.BACKUP_CODE_PEPPER, /^[A-Za-z0-9_-]{43}$/);
 });
 
-test("given staging, the derived TOTP and backup codes are what the live checks derive", () => {
-  const m = manifest({ fermata: [{ name: "TOTP_SECRET", kind: "derived-totp" }, { name: "OWNER_BACKUP_CODES", kind: "derived-backup-codes" }] });
+test("given staging, the derived TOTP secret is what the live checks derive", () => {
+  const m = manifest({ fermata: [{ name: "TOTP_SECRET", kind: "derived-totp" }] });
   const r = planGenerated({ manifest: m, env: "staging", existing: {}, passphrase: PASS, gen });
   assert.equal(r.put.fermata.TOTP_SECRET, deriveStagingTotpSecret(PASS));
-  assert.deepEqual(JSON.parse(r.put.fermata.OWNER_BACKUP_CODES), deriveStagingBackupCodes(PASS));
 });
 
 test("security: given production, a derived kind is refused (production's are random, from the bootstrap)", () => {
@@ -307,10 +300,10 @@ test("given the committed secrets manifest, Fermata gets its Owner TOTP secret b
 
 // FER-0007 PR 6a/6b (FU-703, FU-605): a sourced value that changed under a Worker is put again.
 const SOURCED_ROWS = manifest({
-  fermata: [{ name: "OWNER_TOTP_SECRET", kind: "owner-totp" }, { name: "TOTP_SECRET", kind: "derived-totp" }, { name: "OWNER_BACKUP_CODES", kind: "derived-backup-codes" }, { name: "LINK_PEPPER", kind: "random32" }, { name: "OWNER_EMAIL", kind: "owner-email" }],
+  fermata: [{ name: "OWNER_TOTP_SECRET", kind: "owner-totp" }, { name: "TOTP_SECRET", kind: "derived-totp" }, { name: "LINK_PEPPER", kind: "random32" }, { name: "OWNER_EMAIL", kind: "owner-email" }],
   "motif-echo": [{ name: "ECHO_PEPPER", kind: "random32" }],
 });
-const PRESENT = { fermata: ["OWNER_TOTP_SECRET", "TOTP_SECRET", "OWNER_BACKUP_CODES", "LINK_PEPPER", "OWNER_EMAIL"], "motif-echo": ["ECHO_PEPPER"] };
+const PRESENT = { fermata: ["OWNER_TOTP_SECRET", "TOTP_SECRET", "LINK_PEPPER", "OWNER_EMAIL"], "motif-echo": ["ECHO_PEPPER"] };
 const OTHER_TOTP = ["JBSWY3DPEHPK3PXP", "JBSWY3DPEHPK3PXP"].join("");
 const run = (o) => planGenerated({ manifest: SOURCED_ROWS, existing: PRESENT, deployed: ["fermata", "motif-echo"], current: ["fermata", "motif-echo"], ownerEmail: "owner@example.test", gen, ...o });
 
@@ -326,7 +319,7 @@ test("given staging's passphrase rotated (FU-605), every sourced row of the Work
   const r = run({ env: "staging", passphrase: `${PASS}-rotated`, liveSource: live });
   assert.deepEqual(r.problems, []);
   assert.deepEqual(Object.keys(r.put), ["fermata"]);
-  assert.deepEqual(Object.keys(r.put.fermata).sort(), ["OWNER_BACKUP_CODES", "OWNER_TOTP_SECRET", "TOTP_SECRET"]);
+  assert.deepEqual(Object.keys(r.put.fermata).sort(), ["OWNER_TOTP_SECRET", "TOTP_SECRET"]);
   assert.equal(r.put.fermata.OWNER_TOTP_SECRET, deriveStagingTotpSecret(`${PASS}-rotated`));
   assert.notEqual(r.source.fermata, live.fermata);
 });
@@ -343,7 +336,7 @@ test("security: given a live version with no fingerprint, or a malformed one, th
   for (const liveSource of [{}, { fermata: "" }, { fermata: "not a fingerprint" }]) {
     const r = run({ env: "staging", passphrase: PASS, liveSource });
     assert.deepEqual(Object.keys(r.put), ["fermata"]);
-    assert.deepEqual(Object.keys(r.put.fermata).sort(), ["OWNER_BACKUP_CODES", "OWNER_TOTP_SECRET", "TOTP_SECRET"]);
+    assert.deepEqual(Object.keys(r.put.fermata).sort(), ["OWNER_TOTP_SECRET", "TOTP_SECRET"]);
   }
 });
 
@@ -369,4 +362,47 @@ test("given a staging passphrase rotation, the claims pair goes again to every h
 test("a version message's fingerprint reads only from a trailing ` src:<11 base64url>`", () => {
   assert.equal(sourceFromMessage("deploy 0123456789ab src:AbC_-12345x"), "AbC_-12345x");
   for (const m of ["deploy 0123456789ab", "deploy 0123456789ab (before its secrets)", "deploy src:short", "src:AbC_-12345x", "deploy src:AbC_-12345x extra", undefined, null]) assert.equal(sourceFromMessage(m), null, String(m));
+});
+
+// TON-0007 PR 1 (D-351): Tonic's own pair, `tonic-profile`. Holder and verifier
+// are both Tonic; it is generated once in every environment, staging included
+// (only `claims` is derived from the passphrase, D-328).
+const PROFILE_PAIR = () =>
+  manifest({
+    "motif-tonic": [
+      { name: "CADENCE_VERIFYING_KEYS", kind: "ed25519-public", pair: "claims" },
+      { name: "TONIC_SIGNING_KEY", kind: "ed25519-private", pair: "tonic-profile" },
+      { name: "PUBLISH_VERIFYING_KEYS", kind: "ed25519-public", pair: "tonic-profile" },
+    ],
+    cadence: [
+      { name: "CADENCE_SIGNING_KEY", kind: "ed25519-private", pair: "claims" },
+      { name: "CADENCE_VERIFYING_KEYS", kind: "ed25519-public", pair: "claims" },
+    ],
+  });
+
+test("given Tonic's tonic-profile pair, every environment generates it once: Tonic gets the private key and its own public set under one kid", () => {
+  for (const env of ["staging", "production"]) {
+    const r = planGenerated({ manifest: PROFILE_PAIR(), env, existing: {}, deployed: ["motif-tonic", "cadence"], passphrase: PASS, gen });
+    assert.deepEqual(r.problems, [], env);
+    const priv = JSON.parse(r.put["motif-tonic"].TONIC_SIGNING_KEY);
+    const set = JSON.parse(r.put["motif-tonic"].PUBLISH_VERIFYING_KEYS);
+    assert.match(priv.kid, /^tonic-profile-[0-9a-f]{8}$/, env);
+    assert.deepEqual(set, { keys: [{ kty: "OKP", crv: "Ed25519", kid: priv.kid, x: priv.x }] }, env);
+    // A signature by the private key verifies with the public set Tonic gets.
+    const msg = Buffer.from("tonic-profile");
+    const sig = sign(null, msg, createPrivateKey({ key: priv, format: "jwk" }));
+    assert.ok(verify(null, msg, createPublicKey({ key: set.keys[0], format: "jwk" }), sig), env);
+  }
+});
+
+test("security: given staging, tonic-profile is not derived from the passphrase, and once Tonic holds it, it is never written again", () => {
+  const a = planGenerated({ manifest: PROFILE_PAIR(), env: "staging", existing: {}, deployed: ["motif-tonic"], passphrase: PASS, gen });
+  const b = planGenerated({ manifest: PROFILE_PAIR(), env: "staging", existing: {}, deployed: ["motif-tonic"], passphrase: PASS, gen });
+  assert.notEqual(JSON.parse(a.put["motif-tonic"].TONIC_SIGNING_KEY).x, JSON.parse(b.put["motif-tonic"].TONIC_SIGNING_KEY).x, "two first runs make two pairs: not derived");
+  const held = { "motif-tonic": ["CADENCE_VERIFYING_KEYS", "TONIC_SIGNING_KEY", "PUBLISH_VERIFYING_KEYS"], cadence: ["CADENCE_SIGNING_KEY", "CADENCE_VERIFYING_KEYS"] };
+  for (const env of ["staging", "production"]) {
+    const r = planGenerated({ manifest: PROFILE_PAIR(), env, existing: held, deployed: ["motif-tonic"], current: ["motif-tonic", "cadence"], passphrase: PASS, gen });
+    assert.equal(r.put["motif-tonic"]?.TONIC_SIGNING_KEY, undefined, env);
+    assert.equal(r.put["motif-tonic"]?.PUBLISH_VERIFYING_KEYS, undefined, env);
+  }
 });

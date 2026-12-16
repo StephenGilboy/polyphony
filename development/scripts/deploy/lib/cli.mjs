@@ -33,7 +33,7 @@ import { cfApi } from "./cf-api.mjs";
 import { boundNameProblems, deployWorkers, liveComponentsFor, readConfigs, repoComponentsFor } from "./workers.mjs";
 import { deriveStagingTotpSecret, readManifest } from "./generated.mjs";
 import { childEnv } from "./config.mjs";
-import { ACCESS_VARS, GRANT_LIMIT_VAR, LIFETIMES_VAR, SIGN_IN_LIMITS_VAR, STORAGE_IDS_VAR, TONIC_FRAME_VAR, TONIC_PUBLISH_KEYS_VAR, accessFactsFrom, storageFactsFrom } from "../../environments/lib/guard.mjs";
+import { ACCESS_VARS, GRANT_LIMIT_VAR, LIFETIMES_VAR, OAUTH_LIMIT_VAR, SIGN_IN_LIMITS_VAR, STORAGE_IDS_VAR, TONIC_FRAME_VAR, accessFactsFrom, storageFactsFrom } from "../../environments/lib/guard.mjs";
 import { LIVE_COMPONENTS_VAR, deployConfigFor } from "../../environments/lib/rules.mjs";
 import { readDeployConfig, workerName } from "../../../../edge/packages/testkit/src/environments.ts";
 import { runFermataD1Check } from "../checks/fermata-d1.mjs";
@@ -53,8 +53,8 @@ const gh = () => ghApi({ token: process.env.GITHUB_TOKEN, repo: process.env.GITH
 
 // The guard's environment: the job's, without the state credentials and
 // passphrases (wrangler needs only the token, the account id and D-104's config),
-// and without the held-back secrets (the Subject pepper, production's Owner
-// TOTP secret and backup codes; INFRA-0006): a Worker gets those only through
+// and without the held-back secrets (the Subject pepper and production's
+// Owner TOTP secret; INFRA-0006): a Worker gets those only through
 // the 0600 bulk file.
 function guardEnv() {
   const env = childEnv(process.env);
@@ -62,8 +62,6 @@ function guardEnv() {
   // Staging's Access facts and storage ids come only from staging's state (accessFacts, storageFacts), never the job's environment.
   for (const k of Object.values(ACCESS_VARS)) delete env[k];
   delete env[STORAGE_IDS_VAR];
-  // Tonic's publish keys likewise come only from the root's output (FU-421).
-  delete env[TONIC_PUBLISH_KEYS_VAR];
   return env;
 }
 
@@ -80,7 +78,8 @@ function storageFacts(file) {
   return { [STORAGE_IDS_VAR]: JSON.stringify(r.value) };
 }
 
-// The storage check each prepared Worker gets (FU-440): exec runs one atomic batch through the guard.
+// The storage check each prepared Worker gets (FU-440), and each deployed one after its migrations (D-356):
+// exec runs one atomic batch through the guard.
 const STORAGE_CHECKS = { fermata: runFermataD1Check };
 
 // Staging's Access facts, from the file access-facts.sh wrote, checked as the
@@ -98,12 +97,7 @@ function accessFacts(file) {
   mask(r.value.aud);
   mask(r.value.ciClientId);
   mask(r.value.mailCaptureAddress);
-  // Tonic's publish verifying keys (TON-0005, FU-421): public, so not
-  // masked; access-facts.mjs checked them. The empty set the root holds
-  // before the bootstrap writes keys passes nothing, so the guard refuses
-  // to fill Tonic's {{tonic-publish-keys}} from it.
-  const keys = typeof doc?.tonicPublishKeys === "string" && doc.tonicPublishKeys !== '{"keys":[]}' ? { [TONIC_PUBLISH_KEYS_VAR]: doc.tonicPublishKeys } : {};
-  return { [ACCESS_VARS.teamDomain]: r.value.teamDomain, [ACCESS_VARS.aud]: r.value.aud, [ACCESS_VARS.ciClientId]: r.value.ciClientId, [ACCESS_VARS.mailCaptureAddress]: r.value.mailCaptureAddress, ...keys };
+  return { [ACCESS_VARS.teamDomain]: r.value.teamDomain, [ACCESS_VARS.aud]: r.value.aud, [ACCESS_VARS.ciClientId]: r.value.ciClientId, [ACCESS_VARS.mailCaptureAddress]: r.value.mailCaptureAddress };
 }
 
 function runWith(extra, argv) {
@@ -207,8 +201,8 @@ const commands = {
         lifetimes: process.env[LIFETIMES_VAR],
         signInLimits: process.env[SIGN_IN_LIMITS_VAR],
         grantLimit: process.env[GRANT_LIMIT_VAR],
+        oauthLimit: process.env[OAUTH_LIMIT_VAR],
         tonicFrame: process.env[TONIC_FRAME_VAR],
-        tonicPublishKeys: genv[TONIC_PUBLISH_KEYS_VAR],
         liveComponents: live,
         contentLicence: hosts.value.identity.POLYPHONY_CONTENT_LICENCE,
         licenceHolder: hosts.value.identity.POLYPHONY_LICENCE_HOLDER,
@@ -218,7 +212,7 @@ const commands = {
       return g.value.env[env];
     };
     const checkNames = async (c) => boundNameProblems({ config: filled(c), env, api, component: c });
-    const checkStorage = async (c) => {
+    const checkStorage = async (c, mode) => {
       const check = STORAGE_CHECKS[c];
       if (check === undefined) return [`no storage check for ${c}`];
       // deployWorkers has already checked this Worker's bound names (FU-450), before any migration.
@@ -233,13 +227,13 @@ const commands = {
         } catch {
           return { ok: false, rows: [] };
         }
-      });
+      }, { schemaOnly: mode === "schema" });
     };
     // Read here, in this process, for a subject-pepper, owner-email or owner-totp row; never in genv.
     const subjectPepper = process.env.POLYPHONY_SUBJECT_PEPPER;
     const ownerEmail = process.env.POLYPHONY_OWNER_EMAIL;
     const ownerTotpSecret = process.env.POLYPHONY_OWNER_TOTP_SECRET;
-    const r = await deployWorkers({ components, env, sha, guard, api, manifest, passphrase, subjectPepper, ownerEmail, ownerTotpSecret, checkNames, stagingOnly, held, prepare, configs, checkStorage, mask });
+    const r = await deployWorkers({ components, env, sha, guard, api, manifest, passphrase, subjectPepper, ownerEmail, ownerTotpSecret, checkNames, stagingOnly, held, prepare, configs, checkStorage, storageChecked: Object.keys(STORAGE_CHECKS), mask });
     for (const l of r.lines) console.log(`workers: ${l}`);
     writeFileSync(resultFile, JSON.stringify({ deployed: r.deployed, skipped: r.skipped }));
     return 0;

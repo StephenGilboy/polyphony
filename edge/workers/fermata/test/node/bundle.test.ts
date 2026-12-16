@@ -91,12 +91,18 @@ describe("Wrangler's own reading of wrangler.jsonc", () => {
             ...(env === "staging" ? { SITE_NAME: "Polyphony staging", PRIVACY_HREF: "{{privacy-href}}" } : {}),
           },
     );
-    // The per-network sign-in limit (FER-0003 PR 3b, D-268): its own namespace per environment; deployed envs carry the marker the deploy fills.
-    expect(config.ratelimits).toEqual([
+    // The per-network sign-in limit (FER-0003 PR 3b, D-268) and the OAuth endpoints' (FU-727, D-359): each its own namespace per environment; deployed envs carry the marker the deploy fills.
+    expect(config.ratelimits).toEqual(
       env === undefined
-        ? { name: "SIGN_IN_IP_LIMIT", namespace_id: "7031000", simple: { limit: 1000, period: 60 } }
-        : { name: "SIGN_IN_IP_LIMIT", namespace_id: env === "staging" ? "7031002" : "7031001", simple: { limit: 1, period: 60 } },
-    ]);
+        ? [
+            { name: "SIGN_IN_IP_LIMIT", namespace_id: "7031000", simple: { limit: 1000, period: 60 } },
+            { name: "OAUTH_NETWORK_LIMIT", namespace_id: "7031003", simple: { limit: 1000, period: 60 } },
+          ]
+        : [
+            { name: "SIGN_IN_IP_LIMIT", namespace_id: env === "staging" ? "7031002" : "7031001", simple: { limit: 1, period: 60 } },
+            { name: "OAUTH_NETWORK_LIMIT", namespace_id: env === "staging" ? "7031005" : "7031004", simple: { limit: 1, period: 60 } },
+          ],
+    );
     // The library's store (FER-0004, D-255): OAUTH_KV, a synthetic local id, a placeholder elsewhere.
     expect(config.kv_namespaces.map((k) => [k.binding, k.id])).toEqual([["OAUTH_KV", env === undefined ? "00000000000040008000000fe4000004" : `{{fermata-kv-id-${env}}}`]]);
     // CIMD fetches only public addresses; without the flag the library turns CIMD off with a warning.

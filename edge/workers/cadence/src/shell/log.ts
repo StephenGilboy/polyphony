@@ -11,7 +11,7 @@ import { type Logger, logger } from "@polyphony/logging";
 /** Lines for something Cadence can't serve past: through `problem`, so Workers Issues groups them. */
 export const PROBLEMS = ["internal", "motif_timeout", "motif_error", "motif_refused", "motif_manifest_failed", "registry_policy_unusable", "limit_unavailable", "last_used_failed"] as const;
 /** Every other outcome. */
-export const EVENTS = ["ok", "refused", "preflight", "metadata", "tool_error", "bad_answer", "registry_binding_skipped", "limited"] as const;
+export const EVENTS = ["ok", "refused", "preflight", "metadata", "tool_error", "bad_answer", "registry_binding_skipped", "limited", "lockdown"] as const;
 
 export type CadenceOutcome = (typeof PROBLEMS)[number] | (typeof EVENTS)[number];
 export type CadenceLog = Logger<CadenceOutcome>;

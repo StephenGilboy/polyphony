@@ -68,6 +68,7 @@
         "POLYPHONY_CADENCE_GRANT_LIMIT",
         "POLYPHONY_CONTENT_LICENCE",
         "POLYPHONY_FERMATA_LIFETIMES",
+        "POLYPHONY_FERMATA_OAUTH_LIMIT",
         "POLYPHONY_FERMATA_SIGN_IN_LIMITS",
         "POLYPHONY_LICENCE_HOLDER",
         "POLYPHONY_LICENCE_REQUEST_POINTER",
@@ -79,8 +80,7 @@
         "POLYPHONY_STAGING_HOST",
         "POLYPHONY_STAGING_MAIL_HOST",
         "POLYPHONY_STAGING_ZONE",
-        "POLYPHONY_TONIC_FRAME",
-        "TF_VAR_tonic_publish_keys"
+        "POLYPHONY_TONIC_FRAME"
       ]
     },
     "staging-live": {
@@ -119,21 +119,31 @@
         "TF_STATE_R2_READONLY_SECRET_ACCESS_KEY",
         "TF_VAR_alert_emails",
         "TF_VAR_budget_alert_limit",
+        "TF_VAR_cadence_mcp_rate_limit",
         "TF_VAR_zone_id"
       ],
       "variables": [
         "POLYPHONY_PRODUCTION_HOST",
         "POLYPHONY_PRODUCTION_ZONE",
         "POLYPHONY_STAGING_HOST",
-        "POLYPHONY_STAGING_ZONE",
-        "TF_VAR_tonic_publish_keys"
+        "POLYPHONY_STAGING_ZONE"
       ]
     },
-    "production": {
+    "production-gate": {
       "reviewers": [
         "$owner"
       ],
       "prevent_self_review": true,
+      "can_admins_bypass": false,
+      "branches": [
+        "main"
+      ],
+      "secrets": [],
+      "variables": []
+    },
+    "production": {
+      "reviewers": [],
+      "prevent_self_review": false,
       "can_admins_bypass": false,
       "branches": [
         "main"
@@ -143,7 +153,6 @@
         "CLOUDFLARE_ACCOUNT_ID",
         "CLOUDFLARE_API_TOKEN",
         "POLYPHONY_ACCESS_OWNER_IDENTITY",
-        "POLYPHONY_OWNER_BACKUP_CODES",
         "POLYPHONY_OWNER_EMAIL",
         "POLYPHONY_OWNER_TOTP_SECRET",
         "POLYPHONY_SUBJECT_PEPPER",
@@ -155,6 +164,7 @@
         "TF_STATE_R2_SECRET_ACCESS_KEY",
         "TF_VAR_alert_emails",
         "TF_VAR_budget_alert_limit",
+        "TF_VAR_cadence_mcp_rate_limit",
         "TF_VAR_zone_id"
       ],
       "variables": [
@@ -168,8 +178,7 @@
         "POLYPHONY_SITE_NAME",
         "POLYPHONY_STAGING_HOST",
         "POLYPHONY_STAGING_ZONE",
-        "POLYPHONY_TONIC_FRAME",
-        "TF_VAR_tonic_publish_keys"
+        "POLYPHONY_TONIC_FRAME"
       ]
     },
     "drift": {
@@ -196,15 +205,14 @@
         "TF_VAR_access_owner_emails",
         "TF_VAR_alert_emails",
         "TF_VAR_budget_alert_limit",
+        "TF_VAR_cadence_mcp_rate_limit",
         "TF_VAR_zone_id"
       ],
       "variables": [
         "POLYPHONY_PRODUCTION_HOST",
         "POLYPHONY_PRODUCTION_ZONE",
         "POLYPHONY_STAGING_HOST",
-        "POLYPHONY_STAGING_ZONE",
-        "PRODUCTION_TF_VAR_tonic_publish_keys",
-        "STAGING_TF_VAR_tonic_publish_keys"
+        "POLYPHONY_STAGING_ZONE"
       ]
     }
   },

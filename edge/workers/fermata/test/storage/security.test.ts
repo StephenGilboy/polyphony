@@ -27,7 +27,7 @@ async function ok<T>(p: Promise<{ ok: true; value: T } | { ok: false; error: unk
 
 /** One Audit entry, written the way Fermata writes it; answers its stored row. */
 async function oneEntry(): Promise<Record<string, unknown>> {
-  await ok(recordGranted(db, entry({ event: "granted", subjectId: VISITOR, grantId: "grant-a", client: CLIENT, scopes: SCOPES })));
+  await ok(recordGranted(db, entry({ event: "granted", subjectId: VISITOR, grantId: "grant-a", client: CLIENT, scopes: SCOPES }), 0));
   const all = await rows("audit_log");
   expect(all).toHaveLength(1);
   return all[0] as Record<string, unknown>;
@@ -148,7 +148,7 @@ describe("security: the Audit log refuses to rewrite history (D-245)", () => {
     expect((await db.prepare("SELECT count(*) AS n FROM sqlite_master WHERE name = 'audit_log_time_is_now'").first<{ n: number }>())?.n).toBe(1);
   });
 
-  it("all twenty-two storage triggers (four Audit log, one last-used, three Sign-in link, four link request, four Grants link request, one Grants session, one Owner code guess, three used step, one Pending owner grant) exist after the migrations", async () => {
+  it("all thirty-six storage triggers (four Audit log, one last-used, three Sign-in link, four link request, four Grants link request, one Grants session, one Owner code guess, three used step, one Pending owner grant, two backup set, four backup code, six Lockdown row, two hold mark) exist after the migrations", async () => {
     const names = (await db.prepare("SELECT name FROM sqlite_master WHERE type = 'trigger' ORDER BY name").all<{ name: string }>()).results.map((r) => r.name);
     expect(names).toEqual([
       "audit_log_no_replace",
@@ -161,10 +161,24 @@ describe("security: the Audit log refuses to rewrite history (D-245)", () => {
       "grants_link_requests_one_purpose",
       "grants_sessions_fixed",
       "last_used_from_granted",
+      "lockdown_events_alternate",
+      "lockdown_events_fixed",
+      "lockdown_events_forward",
+      "lockdown_events_no_delete",
+      "lockdown_events_no_replace",
+      "lockdown_events_time_is_now",
+      "owner_backup_codes_fixed",
+      "owner_backup_codes_join_live",
+      "owner_backup_codes_no_delete",
+      "owner_backup_codes_spend_live",
+      "owner_backup_sets_fixed",
+      "owner_backup_sets_no_delete",
       "owner_code_failures_fixed",
       "owner_totp_state_forward",
       "owner_totp_state_no_delete",
       "owner_totp_state_no_reset",
+      "pending_owner_grant_marks_fixed",
+      "pending_owner_grant_marks_once",
       "pending_owner_grants_fixed",
       "sign_in_link_requests_fixed",
       "sign_in_link_requests_follow_link",
@@ -184,7 +198,7 @@ describe("security: an Audit entry or log line holds the SubjectId, never the em
       const s = makeSubject(address, VISITOR);
       if (!s.ok) throw new Error("fixture");
       await ok(recordSubject(db, s.value));
-      await ok(recordGranted(db, entry({ event: "granted", subjectId: VISITOR, grantId: "grant-a", client: CLIENT, scopes: SCOPES })));
+      await ok(recordGranted(db, entry({ event: "granted", subjectId: VISITOR, grantId: "grant-a", client: CLIENT, scopes: SCOPES }), 0));
       await ok(appendAudit(db, entry({ event: "revoked", subjectId: VISITOR, grantId: "grant-a", client: CLIENT, scopes: SCOPES })));
       await ok(recordLastUsed(db, "grant-a", 2_000_000_000));
       // A refused write too: a second email for the same SubjectId.
@@ -226,7 +240,7 @@ describe("security: a last-used row exists only from its Grant's granted entry (
 
   it("given no granted entry, or one for another Grant or another Subject, or only a revoked entry, when a last-used row is inserted raw, then storage refuses it", async () => {
     await ok(appendAudit(db, entry({ event: "revoked", subjectId: VISITOR, grantId: "grant-r", client: CLIENT, scopes: SCOPES })));
-    await ok(recordGranted(db, entry({ event: "granted", subjectId: VISITOR, grantId: "grant-a", client: CLIENT, scopes: SCOPES })));
+    await ok(recordGranted(db, entry({ event: "granted", subjectId: VISITOR, grantId: "grant-a", client: CLIENT, scopes: SCOPES }), 0));
     const before = await rows("last_used");
     for (const [grantId, subject] of [
       ["grant-never-made", VISITOR],
@@ -242,7 +256,7 @@ describe("security: a last-used row exists only from its Grant's granted entry (
 
   for (const setting of ["ON", "OFF"] as const) {
     it(`given recursive_triggers ${setting} and a Grant's last-used row, when it is replaced, then storage refuses it and the time is unchanged`, async () => {
-      await ok(recordGranted(db, entry({ event: "granted", subjectId: VISITOR, grantId: "grant-a", client: CLIENT, scopes: SCOPES })));
+      await ok(recordGranted(db, entry({ event: "granted", subjectId: VISITOR, grantId: "grant-a", client: CLIENT, scopes: SCOPES }), 0));
       await ok(recordLastUsed(db, "grant-a", 2_000_000_000));
       const before = await rows("last_used");
       for (const verb of ["INSERT OR REPLACE", "REPLACE"]) {
@@ -263,7 +277,7 @@ describe("security: a last-used write for a Grant that doesn't exist creates not
   });
 
   it("given a malformed time, when last-used is recorded, then it is refused without a write", async () => {
-    await ok(recordGranted(db, entry({ event: "granted", subjectId: VISITOR, grantId: "grant-a", client: CLIENT, scopes: SCOPES })));
+    await ok(recordGranted(db, entry({ event: "granted", subjectId: VISITOR, grantId: "grant-a", client: CLIENT, scopes: SCOPES }), 0));
     for (const at of [-1, 1.5, Number.NaN, Number.MAX_SAFE_INTEGER + 2]) {
       expect(await recordLastUsed(db, "grant-a", at)).toEqual({ ok: false, error: { code: "invalid" } });
     }

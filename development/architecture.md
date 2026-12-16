@@ -67,7 +67,7 @@ Bounded contexts and their language are in D-31. Every Worker is a functional co
 | Counterpoint | The contract | none | none |
 | Cadence | MCP protocol surface, Tool visibility, routing, claim signing, last-used writes | none of its own; calls Fermata to record last-used | Fermata, every Motif |
 | Fermata | Grants, Sign-in links, Subjects, Owner allowlist | OAuth library's KV namespace (Grants and tokens); D1 for Subjects, last-used and the audit log | Email Service, Turnstile |
-| Tonic | Public profile answers | its own KV: signed, content-addressed Profile versions published from a private content source (D-48) | none |
+| Tonic | Public profile answers | its own KV: signed, content-addressed Profile versions the Owner drafts and publishes through Tonic's Owner Tools (D-48, D-351) | none |
 | Overture | Connection page, chat, Fugue's reading pages and feeds (D-117) | none of its own | Fermata, Cadence, Workers AI |
 | Arpeggio | Boards: Rubrics, Options, Criterion scores, Visibility | its own D1; only the Owner writes, try-your-own calls store nothing (D-71, D-72) | none; never fetches |
 | Antiphon | Messages, Triage, Vocabulary, Known and Blocked senders, Notifications | its own D1; a Queue for Triage and Notifications; a Durable Object counter for the triage cap and flood mode (D-93, D-97) | Workers AI (no Tools), Email Service bound to the Owner's address only (D-94); called by Fermata to forget a Subject (D-99) |

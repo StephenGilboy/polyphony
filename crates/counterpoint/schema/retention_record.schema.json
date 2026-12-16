@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "RetentionRecord",
+  "description": "The kinds of record Fermata keeps about a Visitor: a closed list, so the\nretention run (FER-0010) matches every one.",
+  "oneOf": [
+    {
+      "description": "A Sign-in link and the sign-in request it carries.",
+      "type": "string",
+      "const": "sign_in_link"
+    },
+    {
+      "description": "The email address a Visitor signed in with.",
+      "type": "string",
+      "const": "email"
+    },
+    {
+      "description": "The SubjectId made from that email.",
+      "type": "string",
+      "const": "subject_id"
+    },
+    {
+      "description": "When each Grant was last used.",
+      "type": "string",
+      "const": "last_used"
+    },
+    {
+      "description": "An Audit log entry.",
+      "type": "string",
+      "const": "audit_log"
+    },
+    {
+      "description": "A Pending owner grant.",
+      "type": "string",
+      "const": "pending_owner_grant"
+    },
+    {
+      "description": "A Grants session: the page a Sign-in link opens to see and revoke\nGrants (FU-701).",
+      "type": "string",
+      "const": "grants_session"
+    },
+    {
+      "description": "A refresh token the OAuth library replaced, kept to catch its reuse\n(D-357, FU-726).",
+      "type": "string",
+      "const": "retired_refresh_token"
+    }
+  ]
+}

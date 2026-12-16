@@ -14,6 +14,8 @@ Every run names what it runs with `--select`; nothing is inferred from the envir
 
 `staging-live`'s selector takes every staging scenario except those that need the workers.dev subdomain, so a new component folder's `index.mjs` joins the merge and nightly runs with no script change.
 
+Checks that need a Polyphony token (Cadence's end-to-end check, Tonic's Tool list, `tonic.profile` and unknown-Tool checks) run only on a run that may send a Sign-in mail (the nightly), and share that run's one sign-in (`signInOnce` in `fermata/scenarios.mjs`). The attack pass (FER-0006, `attack/`) signs in once more with its own clients, because it spends its codes and tokens on refusals and ends its Grant; so a run sends at most two mails. A deploy's run reports all of them as `none deployed`. When no Sign-in mail arrives (staging's hourly budget per address), the attack scenarios pass with a `WARNING: not run` detail rather than fail. The attacks that need no token (`attack/probes.mjs`) run on every staging run, except DCR abuse and the floods (`attack.limits`), which run only on the nightly and last of all, because they leave the run's network over the OAuth limit for a minute.
+
 ## Adding a component's scenarios
 
 A boundary story adds its live replay as a folder `development/live/<component>/`:
@@ -26,9 +28,10 @@ A boundary story adds its live replay as a folder `development/live/<component>/
   - `environments`: `["staging"]`, `["production"]` or both;
   - `needs`: `[]`, or `access` (CI's Access pair, staging only) and `workers-dev` (the subdomain and live version ids);
   - `targets(ctx)` (optional): what it would check. An empty list reports `none deployed` before needs are looked at;
+  - `order` (optional): `"last"` runs it after every other selected scenario (discovery order within each group), for scenarios that may trip a limit for the run's network, such as floods. No other value is allowed;
   - `run(ctx)`: resolves `{ ok, detail }`. `detail` is status codes, header names and fixed words only, never a response body or a header value.
 - A selected scenario whose need isn't available fails, naming the need; it never skips.
-- `ctx` has `env`, `host`, `hosts`, `url(path)` (the environment's host), `http`, `components` (`deployed`, `stagingOnly`, `held`) and `workersDev` (`subdomain`, `versions`; `subdomain` is null when the account has no workers.dev subdomain).
+- `ctx` has `env`, `host`, `hosts`, `url(path)` (the environment's host), `http`, `components` (`deployed`, `stagingOnly`, `held`), `workersDev` (`subdomain`, `versions`; `subdomain` is null when the account has no workers.dev subdomain) and `runKind`: `nightly` on `live-nightly.yml` (or, outside Actions, with `POLYPHONY_LIVE_SIGN_IN_MAIL=1`), otherwise `deploy`. A scenario that is costly to run every merge (a capped flood) targets nothing unless `runKind` is `nightly`.
 - Every request goes through `ctx.http.request(url, { method, headers, body, withAccess })` (`lib/http.mjs`): https only, never following a redirect, and CI's Access pair (`withAccess: true`) only to the staging host exactly. `lib/http.mjs` also says who refused (`refusedBy`: Access, a Worker's JSON reason, or other).
 - Nothing in the folder imports `@polyphony/testkit/authority`, `testToken` or any test key, and no testkit module other than its environment facts (`edge/packages/testkit/src/environments.ts`, which imports nothing) enters the process that holds CI's Access pair. A check that needs a Polyphony token mints a short-lived one on staging through the normal flow (FU-460); there is no other source.
 

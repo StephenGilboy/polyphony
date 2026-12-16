@@ -1,0 +1,91 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "LockdownState",
+  "description": "Lockdown as read from the rows. JSON: `{\"kind\": \"Never\"}`,\n`{\"kind\": \"Off\", \"since\": .., \"mark\": ..}`, `{\"kind\": \"On\", ..}` or\n`{\"kind\": \"Unknown\"}`.",
+  "oneOf": [
+    {
+      "description": "No Lockdown has ever been turned on.",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "Never"
+        }
+      },
+      "required": [
+        "kind"
+      ]
+    },
+    {
+      "description": "Off; the latest Lockdown began at `since`.",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "Off"
+        },
+        "mark": {
+          "description": "The latest Lockdown's mark.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "since": {
+          "description": "When the latest Lockdown began.",
+          "$ref": "#/$defs/UnixSeconds"
+        }
+      },
+      "required": [
+        "kind",
+        "since",
+        "mark"
+      ]
+    },
+    {
+      "description": "On since `since`.",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "On"
+        },
+        "mark": {
+          "description": "This Lockdown's mark.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "since": {
+          "description": "When this Lockdown began.",
+          "$ref": "#/$defs/UnixSeconds"
+        }
+      },
+      "required": [
+        "kind",
+        "since",
+        "mark"
+      ]
+    },
+    {
+      "description": "Rows that disagree with each other. Read fail-closed: everything a\nLockdown refuses is refused, no Grant works and no mark is given.",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "Unknown"
+        }
+      },
+      "required": [
+        "kind"
+      ]
+    }
+  ],
+  "$defs": {
+    "UnixSeconds": {
+      "description": "Whole seconds since the Unix epoch, at most 2^53 - 1.",
+      "type": "integer",
+      "maximum": 9007199254740991,
+      "minimum": 0
+    }
+  }
+}

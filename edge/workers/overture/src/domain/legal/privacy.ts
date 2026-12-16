@@ -5,7 +5,7 @@
 // processes it. Wording only the Owner can commit to (Q1 to Q4) stays neutral
 // until he answers. No limit number appears (D-06).
 import type { Lifetimes, SiteConfig } from "../config.ts";
-import { siteFooter, type Block, type Inline, type PageAssets, type PageView, type Section } from "../home.ts";
+import { grantsHref, siteFooter, type Block, type Inline, type PageAssets, type PageView, type Section } from "../home.ts";
 import { ACCENTS } from "../accents.ts";
 import { COMPONENTS, FACTS, REQUEST_LOG_DAYS, type Component, type CountsFrom, type RetentionRow } from "./facts.ts";
 
@@ -17,6 +17,8 @@ export interface PrivacyPage {
   readonly lifetimes: Lifetimes;
   readonly jurisdiction: string;
   readonly contactHref: string;
+  /** Fermata's Grants page, on the MCP URL's host (where Forget me is); null when the MCP URL doesn't parse. */
+  readonly grantsHref: string | null;
   /** Counterpoint's retention table, as the shell read it. */
   readonly retention: readonly RetentionRow[];
   readonly accents: readonly string[];
@@ -32,6 +34,7 @@ export function privacyPage(config: SiteConfig, assets: PageAssets, retention: r
     lifetimes: config.lifetimes,
     jurisdiction: config.jurisdiction,
     contactHref: config.contactHref,
+    grantsHref: grantsHref(config.mcpUrl),
     retention,
     accents: ACCENTS,
     assets,
@@ -121,6 +124,10 @@ export function privacySections(model: PrivacyPage): Section[] {
       blocks: [
         para(t("Records are deleted on the schedule above.")),
         ...(model.live.includes("fermata") ? [para(t("You can see and revoke your connections on the Grants page, where you sign in."))] : []),
+        // Forget me (FER-0010, FU-642): on the Grants page, once signed in there.
+        ...(model.live.includes("fermata") && model.grantsHref !== null
+          ? [para(t("To remove your data now, sign in to the "), { kind: "link", label: "Grants page", href: model.grantsHref }, t(" and press Forget me there: every connection is revoked and your email address is deleted at once. The Audit log keeps its entries under your SubjectId, without your address, until they age out."))]
+          : []),
       ],
     },
     {

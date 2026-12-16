@@ -501,7 +501,11 @@ check_ci_workflow() {
       const on=w.on, keys=Object.keys(on).sort().join(",");
       const fail=(m)=>{console.error(m);process.exit(1);};
       if(!network.includes("browsers")) fail("check.sh has no browsers network step: "+network);
-      if(keys!=="pull_request,push") fail("triggers: "+keys);
+      // PLAT-0018 (D-363): pull requests, pushes to main, and the full runs:
+      // one nightly schedule and a manual run with no inputs.
+      if(keys!=="pull_request,push,schedule,workflow_dispatch") fail("triggers: "+keys);
+      if(!Array.isArray(on.schedule)||on.schedule.length!==1||Object.keys(on.schedule[0]).join(",")!=="cron") fail("schedule must be one cron: "+JSON.stringify(on.schedule));
+      if(on.workflow_dispatch!==null) fail("workflow_dispatch takes no inputs: "+JSON.stringify(on.workflow_dispatch));
       const br=(on.push&&on.push.branches)||[];
       if(br.length!==1||br[0]!=="main") fail("push branches: "+JSON.stringify(br));
       if(Object.keys(w.jobs).sort().join(",")!=="check,gate,suites") fail("jobs: "+Object.keys(w.jobs)+" (a11y runs only in a11y-nightly.yml until Overture, D-129)");
@@ -535,11 +539,11 @@ check_ci_workflow() {
       const planName="Plan the gate from the base commit\x27s rules (PLAT-0010)";
       const planRun=(extra)=>[
         "plan=\"$RUNNER_TEMP/gate-plan.json\"",
-        "if [[ \"$EVENT\" == pull_request ]] && git cat-file -e \"$BASE_SHA:development/scripts/affected.py\" 2>/dev/null; then",
+        "if [[ \"$EVENT\" == pull_request || \"$EVENT\" == push ]] && [[ ! \"$BASE_SHA\" =~ ^0*$ ]] && git cat-file -e \"$BASE_SHA:development/scripts/affected.py\" 2>/dev/null; then",
         "  git show \"$BASE_SHA:development/scripts/affected.py\" >\"$RUNNER_TEMP/affected.py\"",
         "  python3 -I \"$RUNNER_TEMP/affected.py\" plan --root \"$PWD\" --base \"$BASE_SHA\""+extra+" --out \"$plan\"",
         "else",
-        "  echo \x27{\"mode\": \"full\", \"reasons\": [\"not a pull request, or the base commit has no affected.py\"]}\x27 >\"$plan\"",
+        "  echo \x27{\"mode\": \"full\", \"reasons\": [\"a scheduled or manual run, a first push, or a base commit with no affected.py\"]}\x27 >\"$plan\"",
         "fi",
         "cat \"$plan\""].join("\n");
       const planStep=(jn,j,extra,where)=>{
@@ -549,7 +553,7 @@ check_ci_workflow() {
         const [st,i]=named[0];
         if(Object.keys(st).sort().join(",")!=="env,name,run") fail(jn+": the plan step has only name, env and run: "+Object.keys(st));
         const env=st.env||{};
-        if(Object.keys(env).sort().join(",")!=="BASE_SHA,EVENT"||env.EVENT!==expr("github.event_name")||env.BASE_SHA!==expr("github.event.pull_request.base.sha")) fail(jn+": the plan step env must be exactly EVENT and BASE_SHA: "+JSON.stringify(env));
+        if(Object.keys(env).sort().join(",")!=="BASE_SHA,EVENT"||env.EVENT!==expr("github.event_name")||env.BASE_SHA!==expr("github.event.pull_request.base.sha || github.event.before")) fail(jn+": the plan step env must be exactly EVENT and BASE_SHA: "+JSON.stringify(env));
         if(runOf(st)!==planRun(extra)) fail(jn+": the plan step must run exactly:\n"+planRun(extra)+"\ngot:\n"+runOf(st));
         const fetchAt=j.steps.findIndex(x=>onlyList(runOf(x),"")!==null);
         if(where==="after-fetch"&&i!==fetchAt+1) fail(jn+": the plan step must come just after the network steps");
@@ -605,11 +609,12 @@ check_ci_workflow() {
       const want=after.filter(s=>!["pins","a11y"].includes(s));
       if(gate.join(",")!==want.join(",")) fail("the gate job must run every other offline step, in order, edge-wasm and suites included (the suites jobs run them too): want "+want+", got "+gate);
       // PLAT-0006: the gate job offline step passes the owner-name variable
-      // and when it is required (pushes to main and same-repo pull requests
-      // not opened by Dependabot); no other step or job sees either.
+      // and when it is required (every run but a pull request, and same-repo
+      // pull requests not opened by Dependabot); no other step or job sees
+      // either.
       const gs=w.jobs.gate.steps, genv=gs[gs.length-1].env||{};
       if(genv.POLYPHONY_UPSTREAM_OWNER_NAMES!==expr("vars.POLYPHONY_UPSTREAM_OWNER_NAMES")) fail("the gate step must pass POLYPHONY_UPSTREAM_OWNER_NAMES from vars: "+genv.POLYPHONY_UPSTREAM_OWNER_NAMES);
-      const req=expr("github.event_name == \x27push\x27 || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != \x27dependabot[bot]\x27)");
+      const req=expr("github.event_name != \x27pull_request\x27 || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != \x27dependabot[bot]\x27)");
       if(genv.OWNER_NAME_CHECK_REQUIRED!==req) fail("OWNER_NAME_CHECK_REQUIRED must be exactly "+req+": "+genv.OWNER_NAME_CHECK_REQUIRED);
       for(const [jn,j] of [...Object.entries(w.jobs),...Object.entries(n.jobs).map(([k,v])=>["a11y-nightly "+k,v])]) j.steps.forEach((st,i)=>{
         if(jn==="gate"&&i===gs.length-1) return;
@@ -627,7 +632,7 @@ given_the_committed_ci_workflow_then_it_runs_the_gate_on_pull_requests_and_main_
     local wf="$ROOT/.github/workflows/check.yml" out
     given "the committed .github/workflows/check.yml"
     [[ -f "$wf" ]] || fail "check.yml missing"
-    then_ "it triggers on pull_request and on push to main only; the gate job and the suites parts (PLAT-0009) each fetch, then run offline, and the required check job passes only when all succeeded"
+    then_ "it triggers on pull_request, push to main, one nightly schedule and a manual run with no inputs (PLAT-0018); the gate job and the suites parts (PLAT-0009) each fetch, then run offline, and the required check job passes only when all succeeded"
     then_ "a11y runs in its own job (FU-217) only nightly on main, from a11y-nightly.yml, never on a pull request (D-129); it fetches the browsers too (PLAT-0008), then runs offline"
     out="$(check_ci_workflow "$wf" 2>&1)" || { printf '%s\n' "$out" | sed 's/^/      | /'; fail "check.yml is not as required"; }
 }
@@ -1219,6 +1224,25 @@ given_a_scratch_copy_of_the_repo_then_it_carries_no_browsers_and_no_test_results
     [[ -z "$(find "$ws" -name test-results -o -name playwright-report | head -1)" ]] || fail "a scratch copy carries Playwright output"
 }
 
+given_the_a11y_pause_when_the_browsers_and_a11y_steps_run_then_they_do_nothing_and_say_why() {
+    local ws="$SCRATCH/a11y-paused" out
+    given "a Worker package with a page registry and no a11y script, which the a11y step would refuse"
+    repo_copy "$ws"
+    mkdir -p "$ws/edge/workers/fx/src/domain"
+    printf '{ "name": "fx", "private": true, "scripts": { "typecheck": "tsc -p .", "test": "vitest run" } }\n' >"$ws/edge/workers/fx/package.json"
+    printf 'export const pages = [];\n' >"$ws/edge/workers/fx/src/domain/pages.ts"
+    commit_all "$ws" "pages without a11y"
+    when "the a11y step runs without POLYPHONY_A11Y (D-354: paused until production launch)"
+    then_ "it passes without looking at any package or browser, saying it is paused"
+    out="$(env -u POLYPHONY_A11Y bash -c "cd '$ws' && development/scripts/check.sh --only a11y" 2>&1)" || fail "the paused a11y step failed: $out"
+    grep -q "a11y: paused until production launch (D-354, FU-724)" <<<"$out" || fail "it did not say it is paused: $out"
+    when "the browsers step's fetch runs without POLYPHONY_A11Y"
+    then_ "it fetches nothing, saying it is paused"
+    out="$(env -u POLYPHONY_A11Y bash -c "source '$ROOT/development/scripts/lib/tools.sh'; fetch_browsers '$ws'" 2>&1)" || fail "the paused fetch failed: $out"
+    grep -q "a11y: paused until production launch" <<<"$out" || fail "it did not say it is paused: $out"
+    [[ ! -e "$ws/target/browsers" ]] || fail "the paused fetch made target/browsers"
+}
+
 given_an_edge_package_with_a_page_registry_and_no_a11y_script_when_the_gate_runs_then_it_fails() {
     local ws="$SCRATCH/a11y-script" out
     given "a Worker package with src/domain/pages.ts, typecheck and test scripts, and no a11y script"
@@ -1229,7 +1253,7 @@ given_an_edge_package_with_a_page_registry_and_no_a11y_script_when_the_gate_runs
     commit_all "$ws" "pages without a11y"
     when "the a11y step runs"
     then_ "it fails naming the package, before it looks at any browser"
-    if out="$(gate_in "$ws" --only a11y)"; then fail "a registry without an a11y script passed: $out"; fi
+    if out="$(POLYPHONY_A11Y=1 gate_in "$ws" --only a11y)"; then fail "a registry without an a11y script passed: $out"; fi
     grep -q "fx: has src/domain/pages.ts but no a11y script" <<<"$out" || fail "refused for another reason: $out"
 }
 
@@ -1243,7 +1267,7 @@ given_a_pull_request_that_changes_no_edge_code_when_a11y_runs_then_it_skips_the_
     commit_all "$ws" "docs only"
     when "the a11y step runs with GATE_A11Y_BASE set to the base"
     then_ "it passes without looking at any browser, saying why"
-    out="$(GATE_A11Y_BASE="$base" gate_in "$ws" --only a11y)" || fail "a docs-only pull request failed the a11y step: $out"
+    out="$(GATE_A11Y_BASE="$base" POLYPHONY_A11Y=1 gate_in "$ws" --only a11y)" || fail "a docs-only pull request failed the a11y step: $out"
     grep -q "a11y: skipped, no edge code or a11y plumbing changed since $base" <<<"$out" || fail "it did not say it skipped: $out"
 }
 
@@ -1257,10 +1281,10 @@ given_a_pull_request_that_changes_edge_code_or_an_unreadable_base_when_a11y_runs
     commit_all "$ws" "edge change"
     when "the a11y step runs with GATE_A11Y_BASE set to the base, and again with a base that isn't a commit"
     then_ "it goes on to the browsers both times (this copy has none, so it may fail there), naming why it runs"
-    out="$(GATE_A11Y_BASE="$base" gate_in "$ws" --only a11y)" || true
+    out="$(GATE_A11Y_BASE="$base" POLYPHONY_A11Y=1 gate_in "$ws" --only a11y)" || true
     grep -q "a11y: edge/packages/a11y-testkit/src/findings.ts changed since $base, so it runs" <<<"$out" || fail "an edge change did not run a11y: $out"
     if grep -q "a11y: skipped" <<<"$out"; then fail "an edge change was skipped: $out"; fi
-    out="$(GATE_A11Y_BASE=0123456789abcdef0123456789abcdef01234567 gate_in "$ws" --only a11y)" || true
+    out="$(GATE_A11Y_BASE=0123456789abcdef0123456789abcdef01234567 POLYPHONY_A11Y=1 gate_in "$ws" --only a11y)" || true
     grep -q "a11y: can't diff against 0123456789abcdef0123456789abcdef01234567, so it runs" <<<"$out" || fail "an unreadable base did not fail safe: $out"
 }
 
@@ -2352,6 +2376,7 @@ scenarios=(
     given_a_platform_with_no_cargo_deny_release_when_the_advisories_step_runs_then_it_says_so_first
     given_tools_table_then_the_expected_tool_count_is_computed_and_every_tool_covers_every_platform
     given_a_scratch_copy_of_the_repo_then_it_carries_no_advisory_data
+    given_the_a11y_pause_when_the_browsers_and_a11y_steps_run_then_they_do_nothing_and_say_why
     given_an_edge_package_with_a_page_registry_and_no_a11y_script_when_the_gate_runs_then_it_fails
     given_a_pull_request_that_changes_no_edge_code_when_a11y_runs_then_it_skips_the_browsers_and_passes
     given_a_pull_request_that_changes_edge_code_or_an_unreadable_base_when_a11y_runs_then_it_does_not_skip

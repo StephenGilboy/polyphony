@@ -86,3 +86,25 @@ export function grantOf(token: string): string {
 }
 
 export { db, rows };
+
+/** The SQL text of Fermata's one Lockdown read (storage lockdownRead, the gate's and authorize's). */
+const LOCKDOWN_READ = "SELECT (SELECT state FROM lockdown_events ORDER BY id DESC LIMIT 1) AS newest,";
+
+/** D1 that is down for everything but the Lockdown read (FER-0009 PR 4), so a store failure past the gate is still what a test reaches. */
+export function downPastTheGate() {
+  return {
+    prepare: (q: string) => {
+      if (q.startsWith(LOCKDOWN_READ)) return db.prepare(q);
+      throw new Error("d1 down");
+    },
+    batch: () => Promise.reject(new Error("d1 down")),
+  };
+}
+
+/** The real D1, except that the Lockdown read finds Lockdown never on: a press that lands just after the gate (FER-0009 PR 4). */
+export function pressAfterTheGate() {
+  return {
+    prepare: (q: string) => db.prepare(q.startsWith(LOCKDOWN_READ) ? "SELECT NULL AS newest, NULL AS since, NULL AS mark" : q),
+    batch: (s: Parameters<typeof db.batch>[0]) => db.batch(s),
+  };
+}

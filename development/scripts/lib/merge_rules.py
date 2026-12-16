@@ -219,15 +219,28 @@ def _code_review_at(c: Commit) -> Verdict | None:
 def approval_index(verdicts: list[Verdict | None]) -> int | None:
     """The index of the commit that added the last verdict's APPROVE: walk
     back while the verdict before is an APPROVE of the same round, so
-    rewording the line (tier, date) does not move the approval. None when
-    the last verdict is not APPROVE."""
+    rewording the line (tier, date) does not move the approval, while an
+    APPROVE of another PR of the chain does not count. None when the last
+    verdict is not APPROVE."""
     if not verdicts or verdicts[-1] is None or verdicts[-1].word != "APPROVE":
         return None
-    rnd = verdicts[-1].round
+    key = verdict_key(verdicts[-1])
     k = len(verdicts) - 1
-    while k > 0 and verdicts[k - 1] is not None and verdicts[k - 1].word == "APPROVE" and verdicts[k - 1].round == rnd:
+    while k > 0 and verdicts[k - 1] is not None and verdicts[k - 1].word == "APPROVE" and verdict_key(verdicts[k - 1]) == key:
         k -= 1
     return k
+
+
+ROUND_LABEL = re.compile(r"^\s*#*\s*Round\s+(\d+)\s*(\([^)]*\))?")
+
+
+def verdict_key(v: Verdict) -> tuple[int, str | None]:
+    """What makes two verdict lines the same verdict: the round and the
+    chain label after it (`Round 1 (PR 2)`). An APPROVE for another PR of the
+    chain, inherited from the base or from main, is a different verdict
+    (FU-704)."""
+    m = ROUND_LABEL.match(v.line)
+    return (v.round, m.group(2) if m else None)
 
 
 def check_order(
@@ -317,12 +330,32 @@ def check_pr_state(pr: dict, repo: str) -> list[str]:
     return problems
 
 
+def newest_runs(check_runs: list[dict]) -> list[dict]:
+    """Of several runs of one check (same name and app) on the head, only the
+    newest counts: a re-run or a run cancelled by a newer one
+    (cancel-in-progress) is superseded (FU-735). GitHub numbers check runs in
+    order, so newest is the highest id. Runs without an integer id are all
+    kept, so nothing is dropped on a guess."""
+    newest: dict[tuple, dict] = {}
+    out = []
+    for r in check_runs:
+        rid = r.get("id")
+        if not isinstance(rid, int) or isinstance(rid, bool):
+            out.append(r)
+            continue
+        key = (r.get("name"), (r.get("app") or {}).get("slug"))
+        if key not in newest or rid > newest[key]["id"]:
+            newest[key] = r
+    return out + list(newest.values())
+
+
 def check_ci(check_runs: list[dict]) -> list[str]:
     """The `check` run from github-actions must be completed and green, and
-    no other run may be pending or failed, but github-actions' review-proof."""
+    no other run may be pending or failed, but github-actions' review-proof.
+    Only the newest run of each check is judged (FU-735)."""
     problems = []
     found = False
-    for r in check_runs:
+    for r in newest_runs(check_runs):
         name = r.get("name")
         app = (r.get("app") or {}).get("slug")
         status, conclusion = r.get("status"), r.get("conclusion")

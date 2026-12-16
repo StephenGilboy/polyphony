@@ -11,6 +11,11 @@ function insert(db: D1Database, e: AuditEntry): D1PreparedStatement {
     .bind(e.event, e.subjectId, e.grantId, e.client?.id ?? null, e.client?.name ?? null, e.scopes);
 }
 
+/** One entry as a statement, for a caller's batch that must hold together with it (FER-0008: a new backup set). Null when the entry's event isn't one storage writes this way. */
+export function auditStatement(db: D1Database, entry: AuditEntry): D1PreparedStatement | null {
+  return (END_EVENTS as readonly string[]).includes(entry.event) ? null : insert(db, entry);
+}
+
 /** Appends one entry. A second end entry for a Grant is refused by storage and answered "already recorded" (FER-0004, audit_log_one_end_v2). */
 export async function appendAudit(db: D1Database, entry: AuditEntry): Promise<Stored<null>> {
   try {
@@ -44,13 +49,27 @@ export function grantedEntry(db: D1Database, grantId: string): Promise<Stored<St
   });
 }
 
-/** Records a Grant made: its granted entry and its last-used row (no time yet), in one batch. FER-0004 calls it. */
-export function recordGranted(db: D1Database, entry: AuditEntry): Promise<Stored<null>> {
+/**
+ * Records a Grant made: its granted entry and its last-used row (no time yet), in one batch. FER-0004 calls it.
+ * Only while Lockdown is off and lockdownMark is still the latest Lockdown's (D-360): checked in the insert itself, so
+ * no press can land between the check and the record. Otherwise nothing is written and the answer is "locked".
+ */
+export function recordGranted(db: D1Database, entry: AuditEntry, lockdownMark: number): Promise<Stored<"recorded" | "locked">> {
   const grant = grantRowOf(entry);
-  if (grant === null) return Promise.resolve(failed("not_granted"));
+  if (grant === null || entry.event !== "granted") return Promise.resolve(failed("not_granted"));
+  if (!Number.isSafeInteger(lockdownMark) || lockdownMark < 0) return Promise.resolve(failed("invalid"));
   return once(async () => {
-    await db.batch([insert(db, entry), db.prepare("INSERT INTO last_used (grant_id, subject_id) VALUES (?1, ?2)").bind(grant.grantId, grant.subjectId)]);
-    return stored(null);
+    const [made] = (await db.batch([
+      db
+        .prepare(
+          "INSERT INTO audit_log (event, subject_id, grant_id, client_id, client_name, scopes) SELECT 'granted', ?1, ?2, ?3, ?4, ?5 WHERE coalesce((SELECT state FROM lockdown_events ORDER BY id DESC LIMIT 1), 'off') = 'off' AND coalesce((SELECT id FROM lockdown_events WHERE state = 'on' ORDER BY id DESC LIMIT 1), 0) = ?6",
+        )
+        .bind(entry.subjectId, entry.grantId, entry.client?.id ?? null, entry.client?.name ?? null, entry.scopes, lockdownMark),
+      db
+        .prepare("INSERT INTO last_used (grant_id, subject_id) SELECT ?1, ?2 WHERE EXISTS (SELECT 1 FROM audit_log WHERE grant_id = ?1 AND event = 'granted')")
+        .bind(grant.grantId, grant.subjectId),
+    ])) as [{ meta?: { changes?: number } }];
+    return stored(made.meta?.changes === 1 ? "recorded" : "locked");
   });
 }
 
@@ -99,11 +118,11 @@ export function grantsHistory(db: D1Database, subjectId: string): Promise<Stored
   });
 }
 
-/** How many owner_grant_denied entries the Owner has after since (FER-0007 PR 4a): whether a lockout was already mailed this hour. */
+/** How many lockout entries (owner_grant_denied, or owner_view_denied on the Grants page) the Owner has after since (FER-0007 PR 4a, FER-0005 PR 4a): whether a lockout was already mailed this hour. */
 export function ownerDenialsSince(db: D1Database, subjectId: string, since: number): Promise<Stored<number>> {
   if (!Number.isSafeInteger(since) || since < 0) return Promise.resolve(failed("invalid"));
   return once(async () => {
-    const row = await db.prepare("SELECT count(*) AS n FROM audit_log WHERE subject_id = ?1 AND event = 'owner_grant_denied' AND at > ?2").bind(subjectId, since).first<{ n: number }>();
+    const row = await db.prepare("SELECT count(*) AS n FROM audit_log WHERE subject_id = ?1 AND event IN ('owner_grant_denied', 'owner_view_denied') AND at > ?2").bind(subjectId, since).first<{ n: number }>();
     return typeof row?.n === "number" ? stored(row.n) : failed("storage_failed");
   });
 }

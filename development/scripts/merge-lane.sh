@@ -174,6 +174,7 @@ while read -r n; do
     # Judged on this head, from git (no API page limit); the merge is pinned to it.
     git diff -z --no-renames --name-only "$(git merge-base refs/merge-lane/main "refs/merge-lane/pr/$n")" "refs/merge-lane/pr/$n" >"$work/q/$n.files"
     git log --no-merges --format=%s "refs/merge-lane/main..refs/merge-lane/pr/$n" >"$work/q/$n.subjects"
+    git rev-list --count --merges "refs/merge-lane/main..refs/merge-lane/pr/$n" >"$work/q/$n.merges"
 done <"$work/labelled"
 "${LANE[@]}" queue "$work/pulls.json" "$work/q" >"$work/queue"
 

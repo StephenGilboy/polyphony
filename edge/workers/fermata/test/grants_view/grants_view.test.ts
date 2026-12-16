@@ -6,7 +6,9 @@ import { describe, expect, it } from "vitest";
 import { AUDIT_EVENTS, END_EVENTS, type StoredAuditEntry, makeAuditEntry } from "../../src/domain/audit/audit.ts";
 import { RECORD_GRACE_SECONDS } from "../../src/domain/oauth/grant.ts";
 import {
+  FORGET_FORM_MAX,
   GRANTS_COOKIE,
+  GRANTS_FORGET_PATH,
   GRANTS_LIST_MAX,
   type LibraryGrant,
   REVOKE_FORM_MAX,
@@ -17,6 +19,8 @@ import {
   grantsSessionLive,
   grantsStatus,
   grantsView,
+  forgetConfirmedOf,
+  forgetStatus,
   openDecisionOf,
   revokeFormOf,
 } from "../../src/domain/grants_view/grants_view.ts";
@@ -220,9 +224,54 @@ describe("security: given a status in the page's query (spoofed links)", () => {
     for (const q of ["revoked=live", "revoked=old", "revoked=made-up", "revoked=gone&revoked=gone", "revoked="]) expect(grantsStatus(new URLSearchParams(q), view)).toBeNull();
   });
 
+  it("then for the verified Owner, revoked= also names another Subject's Grant the Owner revoked, with that Subject's email (FER-0005 PR 4b)", () => {
+    const theirs = grantsView({ ...base, subjectId: OTHER, entries: [entry("granted", "owned", NOW - DAY, OTHER, "Their Client"), entry("revoked_by_owner", "owned", NOW - 5, OTHER, "Their Client"), entry("granted", "still", NOW - DAY, OTHER)], records: [record("still", NOW + DAY, NOW - DAY, OTHER)] });
+    const others = [{ email: "other@example.test", rows: theirs.rows, more: false }];
+    expect(grantsStatus(new URLSearchParams("revoked=owned"), view, others)).toEqual({ kind: "revoked", client: "Their Client", email: "other@example.test" });
+    expect(grantsStatus(new URLSearchParams("revoked=gone"), view, others)).toEqual({ kind: "revoked", client: "Revoked Client" });
+    for (const q of ["revoked=still", "revoked=made-up"]) expect(grantsStatus(new URLSearchParams(q), view, others)).toBeNull();
+    expect(grantsStatus(new URLSearchParams("revoked=owned"), view)).toBeNull();
+  });
+
   it("then result=nothing and result=failed show their fixed words, and nothing else does", () => {
     expect(grantsStatus(new URLSearchParams("result=nothing"), view)).toEqual({ kind: "nothing" });
     expect(grantsStatus(new URLSearchParams("result=failed"), view)).toEqual({ kind: "failed" });
     for (const q of ["", "result=other", "result=nothing&result=nothing", "revoked=gone&result=failed"]) expect(grantsStatus(new URLSearchParams(q), view)).toBeNull();
+  });
+});
+
+// FER-0010 PR 3: Forget me's form, its statuses and its Audit event.
+describe("given a Forget me form (security: only a ticked confirmation erases)", () => {
+  it("then exactly one confirm=yes is accepted, at /oauth/grants/forget", () => {
+    expect(GRANTS_FORGET_PATH).toBe("/oauth/grants/forget");
+    expect(forgetConfirmedOf("confirm=yes")).toBe(true);
+  });
+
+  it("then no confirmation, another value, a repeat, any other field (an email or a SubjectId too) or an oversized body is refused", () => {
+    for (const bad of ["", "confirm=no", "confirm=", "confirm=yes&confirm=yes", "confirm=yes&email=visitor%40example.test", `confirm=yes&subject=${VISITOR}`, `confirm=yes&pad=${"a".repeat(FORGET_FORM_MAX)}`]) {
+      expect(forgetConfirmedOf(bad), bad).toBe(false);
+    }
+    expect(FORGET_FORM_MAX).toBe(256);
+  });
+});
+
+describe("given a Forget me status in the page's query", () => {
+  it("then forget=unconfirmed says nothing was deleted, and forget=owner shows only on the Owner's page", () => {
+    expect(forgetStatus(new URLSearchParams("forget=unconfirmed"), false)).toEqual({ kind: "forget", state: "unconfirmed" });
+    expect(forgetStatus(new URLSearchParams("forget=unconfirmed"), true)).toEqual({ kind: "forget", state: "unconfirmed" });
+    expect(forgetStatus(new URLSearchParams("forget=owner"), true)).toEqual({ kind: "forget", state: "owner" });
+    expect(forgetStatus(new URLSearchParams("forget=owner"), false)).toBeNull();
+  });
+
+  it("then any other query is no Forget me status", () => {
+    for (const q of ["", "forget=", "forget=done", "forget=owner&forget=owner", "forget=unconfirmed&result=failed", "result=nothing"]) expect(forgetStatus(new URLSearchParams(q), true), q).toBeNull();
+  });
+});
+
+describe("given the forgotten Audit event (FER-0010, D-364)", () => {
+  it("then it holds the SubjectId only: no Grant, client or Scopes", () => {
+    expect(AUDIT_EVENTS).toContain("forgotten");
+    expect(makeAuditEntry({ event: "forgotten", subjectId: VISITOR })).toEqual({ ok: true, value: { event: "forgotten", subjectId: VISITOR, grantId: null, client: null, scopes: null } });
+    expect(END_EVENTS).not.toContain("forgotten");
   });
 });

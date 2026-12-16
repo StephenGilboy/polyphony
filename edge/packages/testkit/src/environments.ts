@@ -415,6 +415,35 @@ export function cadenceGrantLimitProblem(raw: string | undefined): string | null
   return r.ok ? null : r.reason;
 }
 
+/** Fermata's per-network limit on its public OAuth endpoints as the deploy holds it (FU-727, D-359): the binding's numbers. */
+export type FermataOAuthLimit = { readonly limit: number; readonly period: number };
+
+/**
+ * Reads the deploy's POLYPHONY_FERMATA_OAUTH_LIMIT: a JSON object with
+ * exactly `limit` (requests per endpoint and network, a positive whole
+ * number) and `period` (10 or 60), which become OAUTH_NETWORK_LIMIT's
+ * `simple`. The problem names the variable, never a value.
+ */
+export function readFermataOAuthLimit(raw: string | undefined): Result<FermataOAuthLimit> {
+  const bad = { ok: false as const, reason: "POLYPHONY_FERMATA_OAUTH_LIMIT must be a JSON object with exactly limit (a positive whole number) and period (10 or 60)" };
+  if (raw === undefined || raw === "") return bad;
+  let v: unknown;
+  try {
+    v = JSON.parse(raw);
+  } catch {
+    return bad;
+  }
+  if (!exactKeys(v, ["limit", "period"]) || !isPositiveInt(v["limit"])) return bad;
+  if (!(RATE_LIMIT_PERIODS as readonly unknown[]).includes(v["period"])) return bad;
+  return { ok: true, value: Object.freeze({ limit: v["limit"], period: v["period"] as number }) };
+}
+
+/** What is wrong with the deploy's POLYPHONY_FERMATA_OAUTH_LIMIT, or null. */
+export function fermataOAuthLimitProblem(raw: string | undefined): string | null {
+  const r = readFermataOAuthLimit(raw);
+  return r.ok ? null : r.reason;
+}
+
 /** The `aud` a token for this environment carries: its MCP resource URL. */
 export function audienceFor(env: string, hosts?: Hosts): Result<string> {
   return mcpResourceUrl(env, hosts);

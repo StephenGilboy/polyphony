@@ -21,9 +21,19 @@ import type { HealthEvent, ProbeOutcome } from "./generated/motif_health_event.t
 import type { HealthPolicy } from "./generated/motif_health_policy.ts";
 import type { Lifetimes } from "./generated/lifetimes.ts";
 import type { LinkState } from "./generated/link_state.ts";
+import type { LockdownRequest } from "./generated/lockdown_request.ts";
+import type { LockdownState } from "./generated/lockdown_state.ts";
+import type { LockdownSwitch } from "./generated/lockdown_switch.ts";
+import type { LockdownVerdict } from "./generated/lockdown_verdict.ts";
 import type { CodeDecision } from "./generated/owner_code_decision.ts";
 import type { OwnerAttempt } from "./generated/owner_attempt.ts";
+import type { BackupDecision } from "./generated/owner_backup_decision.ts";
+import type { BackupFound } from "./generated/owner_backup_found.ts";
+import type { OwnerCodeKind } from "./generated/owner_code_kind.ts";
 import type { SubjectKind } from "./generated/subject_kind.ts";
+import type { SubjectRetention } from "./generated/subject_retention.ts";
+import type { ForgetAllowed } from "./generated/forget_allowed.ts";
+import type { RetentionRecord } from "./generated/retention_record.ts";
 import type { ProbeAnswer } from "./generated/motif_health_probe_answer.ts";
 import type { Registry, Transition } from "./generated/motif_health_registry.ts";
 import type { MotifStatus } from "./generated/motif_health_status.ts";
@@ -52,9 +62,19 @@ export type { HealthEvent, ProbeOutcome } from "./generated/motif_health_event.t
 export type { HealthPolicy } from "./generated/motif_health_policy.ts";
 export type { Lifetimes } from "./generated/lifetimes.ts";
 export type { LinkState } from "./generated/link_state.ts";
+export type { LockdownRequest } from "./generated/lockdown_request.ts";
+export type { LockdownState } from "./generated/lockdown_state.ts";
+export type { LockdownSwitch } from "./generated/lockdown_switch.ts";
+export type { LockdownVerdict } from "./generated/lockdown_verdict.ts";
 export type { CodeDecision } from "./generated/owner_code_decision.ts";
 export type { OwnerAttempt } from "./generated/owner_attempt.ts";
+export type { BackupDecision } from "./generated/owner_backup_decision.ts";
+export type { BackupFound } from "./generated/owner_backup_found.ts";
+export type { OwnerCodeKind } from "./generated/owner_code_kind.ts";
 export type { SubjectKind } from "./generated/subject_kind.ts";
+export type { SubjectRetention } from "./generated/subject_retention.ts";
+export type { ForgetAllowed } from "./generated/forget_allowed.ts";
+export type { RetentionRecord } from "./generated/retention_record.ts";
 export type { ProbeAnswer } from "./generated/motif_health_probe_answer.ts";
 export type { HistoryEntry, OwnerVia, Registry, Transition } from "./generated/motif_health_registry.ts";
 export type { MotifStatus, StatusDetail } from "./generated/motif_health_status.ts";
@@ -68,6 +88,10 @@ export const CONTRACT_VERSION: string = rt.limits.contract_version;
 export const MAX_FAILED_CODES: number = rt.limits.max_failed_codes;
 /** How long a Pending owner grant waits for a code, in seconds (D-34): its cookie's Max-Age and the storage guard's cutoff. */
 export const PENDING_LIFETIME_SECS: number = rt.limits.pending_lifetime_secs;
+/** Codes in a backup set (D-36), for the shell that makes them. */
+export const BACKUP_SET_SIZE: number = rt.limits.backup_set_size;
+/** Characters in a backup code (D-36): 16 base32 characters, 80 bits. */
+export const BACKUP_CODE_CHARS: number = rt.limits.backup_code_chars;
 
 const encoder = new TextEncoder();
 
@@ -937,4 +961,145 @@ export function pendingExpired(createdAt: number, now: number): Result<boolean> 
 export function failureWindowStart(now: number): Result<number> {
   if (!isTime(now)) return fail(MALFORMED);
   return rt.call(() => raw.failure_window_start(now));
+}
+
+// --------------------------------------------------------- Backup codes (FER-0008)
+
+/** Which kind of Owner code `typed` is: a TOTP code, a backup code in its normal form (for the shell to hash), or malformed. */
+export function ownerCodeKind(typed: string): Result<OwnerCodeKind> {
+  const problem = rt.check(typed);
+  return problem ? fail(problem) : rt.call(() => raw.owner_code_kind(typed));
+}
+
+/** A backup code as shown once (`ABCD-EFGH-JKLM-NPQR`), or null when it isn't one. */
+export function displayBackupCode(code: string): Result<string | null> {
+  const problem = rt.check(code);
+  return problem ? fail(problem) : rt.call(() => raw.display_backup_code(code));
+}
+
+/**
+ * What a backup code does: `found` is what the shell's lookup of its keyed
+ * hash in the Owner's live set answered, `failedBefore` the failed Owner
+ * codes of any kind counted in the last hour before this one (D-34, D-36).
+ */
+export function acceptBackup(found: BackupFound, failedBefore: number): Result<BackupDecision> {
+  if (!isTime(failedBefore)) return fail(MALFORMED);
+  return rt.call(() => raw.accept_backup(found, failedBefore));
+}
+
+// ---------------------------------------------------------------- Lockdown (FER-0009)
+
+/**
+ * Lockdown's rows as Fermata read them: the newest row's state (null for no
+ * rows) and the newest `on` row's D1 time and id (null for none). Whatever
+ * isn't a reading (rows that disagree, a number that isn't a whole Unix
+ * second or id) reads as `Unknown` in WASM, which fails closed.
+ */
+export type LockdownRead = { readonly newest: "on" | "off" | null; readonly since: number | null; readonly mark: number | null };
+
+function lockdownArgs(read: LockdownRead): [string, number | undefined, number | undefined] | undefined {
+  const newest = read.newest ?? "";
+  if (typeof newest !== "string" || rt.check(newest) !== undefined) return undefined;
+  const num = (n: number | null): number | undefined => (typeof n === "number" ? n : undefined);
+  return [newest, num(read.since), num(read.mark)];
+}
+
+/** Lockdown as read from the rows: Never, Off, On (each with its latest start and mark) or Unknown. */
+export function lockdownState(read: LockdownRead): Result<LockdownState> {
+  const a = lockdownArgs(read);
+  return a === undefined ? fail(MALFORMED) : rt.call(() => raw.lockdown_state(...a));
+}
+
+/** Whether Lockdown lets `request` through: what issues, or reaches a Motif, is Locked while it is on or can't be read. */
+export function lockdownAllows(read: LockdownRead, request: LockdownRequest): Result<LockdownVerdict> {
+  const a = lockdownArgs(read);
+  if (a === undefined || typeof request !== "string" || rt.check(request) !== undefined) return fail(MALFORMED);
+  return rt.call(() => raw.lockdown_allows(...a, request));
+}
+
+/** Whether a Grant granted at `grantedAt` (D1's Unix seconds) still works: never if granted at or before the latest Lockdown's start. */
+export function grantAlive(read: LockdownRead, grantedAt: number): Result<boolean> {
+  const a = lockdownArgs(read);
+  if (a === undefined || !isTime(grantedAt)) return fail(MALFORMED);
+  return rt.call(() => raw.grant_alive(...a, grantedAt));
+}
+
+/** The mark work begun now carries (0 before the first Lockdown), or null while Lockdown is on or can't be read. */
+export function lockdownMark(read: LockdownRead): Result<number | null> {
+  const a = lockdownArgs(read);
+  return a === undefined ? fail(MALFORMED) : rt.call(() => raw.lockdown_mark(...a));
+}
+
+/** Whether work begun with mark `seen` may make a Grant now: only while off, and only if no Lockdown began since. */
+export function mayGrant(read: LockdownRead, seen: number): Result<boolean> {
+  const a = lockdownArgs(read);
+  if (a === undefined || !isTime(seen)) return fail(MALFORMED);
+  return rt.call(() => raw.may_grant(...a, seen));
+}
+
+/** Whether turning Lockdown on (`on`) or off writes a row, or changes nothing. */
+export function switchLockdown(read: LockdownRead, on: boolean): Result<LockdownSwitch> {
+  const a = lockdownArgs(read);
+  if (a === undefined || typeof on !== "boolean") return fail(MALFORMED);
+  return rt.call(() => raw.switch_lockdown(...a, on));
+}
+
+// ---------------------------------------------------------------- Retention (FER-0010)
+//
+// What the scheduled retention run and Forget me may delete (D-39). Every
+// `now - period` is worked out in WASM: Fermata reads rows, asks these and
+// deletes by key, and never does time arithmetic on a retention period.
+
+/** One Grant of a Subject as its Audit entries show it: D1's Unix seconds of its `granted` entry and of its end entry (null for none). */
+export type GrantTimes = { readonly grantedAt: number; readonly endedAt: number | null };
+
+/** The newest time a record of kind `record` may have and be due at `now`; null for the records that go with their Subject (email, SubjectId, last-used). */
+export function retentionCutoff(record: RetentionRecord, now: number): Result<number | null> {
+  if (typeof record !== "string" || rt.check(record) !== undefined || !isTime(now)) return fail(MALFORMED);
+  return rt.call(() => raw.retention_cutoff(record, now));
+}
+
+/** For a record that counts from its own Grant's end (a retired refresh token, a Pending owner grant): a Grant granted at or before this time has lapsed long enough for the record to be due, even with no end entry; null for other records. */
+export function lapsedGrantCutoff(record: RetentionRecord, now: number): Result<number | null> {
+  if (typeof record !== "string" || rt.check(record) !== undefined || !isTime(now)) return fail(MALFORMED);
+  return rt.call(() => raw.lapsed_grant_cutoff(record, now));
+}
+
+/** The run's Subject candidates have no `granted` entry after this time: a Subject granted since can't be due yet. */
+export function subjectCandidateCutoff(now: number): Result<number> {
+  return isTime(now) ? rt.call(() => raw.subject_candidate_cutoff(now)) : fail(MALFORMED);
+}
+
+/** With subjectCandidateCutoff, the run's exact Subject filter: a Subject with a Grant granted after this time and not ended by the candidate cutoff is not due. */
+export function subjectLiveGrantCutoff(now: number): Result<number> {
+  return isTime(now) ? rt.call(() => raw.subject_live_grant_cutoff(now)) : fail(MALFORMED);
+}
+
+/**
+ * Whether the run may delete the Subject `subjectId` (made at `createdAt`,
+ * with `grants`) at `now`: Forget once 90 days have passed since its last
+ * Grant ended, where a Grant ends at the earlier of its end entry and the
+ * longest Grant lifetime. The configured Owner is always Keep, and so is
+ * any time WASM can't read.
+ */
+export function subjectForgettable(subjectId: string, owner: string | undefined, createdAt: number, grants: readonly GrantTimes[], now: number): Result<SubjectRetention> {
+  const problem = firstProblem(rt.check(subjectId), checkOwner(owner));
+  if (problem) return fail(problem);
+  if (!isTime(createdAt) || !isTime(now) || !Array.isArray(grants)) return fail(MALFORMED);
+  const granted: number[] = [];
+  const ended: number[] = [];
+  for (const g of grants) {
+    if (typeof g !== "object" || g === null || !isTime(g.grantedAt)) return fail(MALFORMED);
+    if (g.endedAt === null) ended.push(-1);
+    else if (isTime(g.endedAt) && g.endedAt >= 0) ended.push(g.endedAt);
+    else return fail(MALFORMED);
+    granted.push(g.grantedAt);
+  }
+  return rt.call(() => raw.subject_forgettable(subjectId, owner, createdAt, Float64Array.from(granted), Float64Array.from(ended), now));
+}
+
+/** Whether Forget me may erase `subjectId`: OwnerRefused for the configured Owner, who is not erased this way. */
+export function forgetAllowed(subjectId: string, owner: string | undefined): Result<ForgetAllowed> {
+  const problem = firstProblem(rt.check(subjectId), checkOwner(owner));
+  return problem ? fail(problem) : rt.call(() => raw.forget_allowed(subjectId, owner));
 }

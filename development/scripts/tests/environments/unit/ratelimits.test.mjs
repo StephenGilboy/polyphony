@@ -20,7 +20,7 @@ const LIFETIMES = JSON.stringify({ sign_in_link: 420, access_token: 1800, grant_
 const STORAGE = { d1: { fermata: "11111111-2222-4333-8444-555555555555" }, kv: { fermata: "0123456789abcdef0123456789abcdef" } };
 // Staging's Access facts, for the capture address Fermata's staging vars hold (FER-0003 PR 4b).
 const ACCESS = { teamDomain: "team.cloudflareaccess.com", aud: "a".repeat(64), ciClientId: `${"b".repeat(32)}.access`, mailCaptureAddress: `capture@${SAMPLE_HOSTS.staging.host}` };
-const facts = (over = {}) => ({ ownerSubjectId: OWNER, lifetimes: LIFETIMES, storage: STORAGE, signInLimits: LIMITS, access: ACCESS, ...over });
+const facts = (over = {}) => ({ ownerSubjectId: OWNER, lifetimes: LIFETIMES, storage: STORAGE, signInLimits: LIMITS, oauthLimit: JSON.stringify({ limit: 43, period: 60 }), access: ACCESS, ...over });
 
 function fermata() {
   const parsed = readJsonc(readFileSync(join(REPO, "edge/workers/fermata/wrangler.jsonc"), "utf8"));
@@ -48,7 +48,7 @@ test("given staging, the deploy fills the binding's numbers from per_network and
     const r = deployConfigFor("fermata", env, fermata(), SAMPLE_HOSTS, facts());
     assert.ok(r.ok, r.reason);
     const l = r.value.env[env];
-    assert.deepEqual(l.ratelimits, [{ name: "SIGN_IN_IP_LIMIT", namespace_id: env === "staging" ? "7031002" : "7031001", simple: { limit: 37, period: 10 } }]);
+    assert.deepEqual(l.ratelimits.find((b) => b.name === "SIGN_IN_IP_LIMIT"), { name: "SIGN_IN_IP_LIMIT", namespace_id: env === "staging" ? "7031002" : "7031001", simple: { limit: 37, period: 10 } });
     assert.deepEqual(JSON.parse(l.vars.FERMATA_SIGN_IN_LIMITS), { per_email: { count: 4, window_seconds: 1200 } });
   }
 });

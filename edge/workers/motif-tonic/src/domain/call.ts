@@ -5,9 +5,19 @@
 // Counterpoint's (D-24); this file maps its answer to a Tool result without
 // deciding anything about access.
 import { type CounterpointError, type LoggableKid, type ToolManifest, type ToolResult, loggableKid } from "@polyphony/counterpoint";
+import { MAX_DRAFT_ARGS_BYTES } from "@polyphony/tonic";
 
 /** The largest arguments a Tonic Tool takes: 4 KiB of UTF-8, checked before anything else. */
 export const MAX_ARGS_BYTES = 4 * 1024;
+
+/**
+ * The bound for `tool`'s arguments: 260 KiB for tonic.draft_profile, which
+ * carries a whole Profile document (TON-0007), 4 KiB for every other name.
+ * Tool names are public (the manifest), so the bound reveals nothing.
+ */
+export function maxArgsBytes(tool: unknown): number {
+  return tool === "tonic.draft_profile" ? MAX_DRAFT_ARGS_BYTES : MAX_ARGS_BYTES;
+}
 
 /** The one message every refusal carries: it names no reason, so it is no oracle. */
 export const REFUSED = "refused";
@@ -49,25 +59,21 @@ export function utf8Length(s: string): number {
 
 /**
  * Whether a call's inputs can be looked at all: three strings, and arguments
- * within MAX_ARGS_BYTES. Checked before the claims, so it needs none and
+ * within the Tool's bound (maxArgsBytes). Checked before the claims, so it needs none and
  * reveals nothing but the bound.
  */
 export function callShapeOk(signedClaims: unknown, tool: unknown, argsJson: unknown): boolean {
-  return (
-    typeof signedClaims === "string" &&
-    typeof tool === "string" &&
-    typeof argsJson === "string" &&
-    argsJson.length <= MAX_ARGS_BYTES &&
-    utf8Length(argsJson) <= MAX_ARGS_BYTES
-  );
+  const max = maxArgsBytes(tool);
+  return typeof signedClaims === "string" && typeof tool === "string" && typeof argsJson === "string" && argsJson.length <= max && utf8Length(argsJson) <= max;
 }
 
 /**
- * The JSON object `argsJson` holds, or undefined: well-formed text, an
- * object (not an array or null), no __proto__ key, no lone surrogate.
+ * The JSON object `argsJson` holds, or undefined: well-formed text within
+ * `max` bytes, an object (not an array or null), no __proto__ key, no lone
+ * surrogate.
  */
-export function argsObject(argsJson: string): Readonly<Record<string, unknown>> | undefined {
-  if (!argsJson.isWellFormed() || utf8Length(argsJson) > MAX_ARGS_BYTES) return undefined;
+export function argsObject(argsJson: string, max: number = MAX_ARGS_BYTES): Readonly<Record<string, unknown>> | undefined {
+  if (!argsJson.isWellFormed() || utf8Length(argsJson) > max) return undefined;
   let value: unknown;
   try {
     value = JSON.parse(argsJson);

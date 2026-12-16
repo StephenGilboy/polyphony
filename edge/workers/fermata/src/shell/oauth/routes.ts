@@ -3,9 +3,9 @@
 import { LINK_PREFIX } from "../../domain/sign_in/links.ts";
 import { OAUTH_PATHS } from "../../domain/oauth/index.ts";
 import { OWNER_CODE_ACTION } from "../../domain/pages/owner_code.ts";
-import { GRANTS_PATH, GRANTS_REVOKE_PATH, GRANTS_SIGN_OUT_PATH } from "../../domain/grants_view/grants_view.ts";
+import { GRANTS_BACKUP_PATH, GRANTS_FORGET_PATH, GRANTS_LOCKDOWN_PATH, GRANTS_OWNER_PATH, GRANTS_PATH, GRANTS_REVOKE_PATH, GRANTS_SIGN_OUT_PATH } from "../../domain/grants_view/grants_view.ts";
 
-export type Route = "metadata" | "authorize" | "token" | "register" | "link" | "grants" | "grants_sign_out" | "grants_revoke" | "owner_grant" | "not_found";
+export type Route = "metadata" | "authorize" | "token" | "register" | "link" | "grants" | "grants_sign_out" | "grants_revoke" | "grants_owner" | "grants_backup" | "grants_lockdown" | "grants_forget" | "owner_grant" | "not_found";
 
 const BY_PATH: Readonly<Record<string, Route>> = Object.freeze({
   [OAUTH_PATHS.metadata]: "metadata",
@@ -16,6 +16,13 @@ const BY_PATH: Readonly<Record<string, Route>> = Object.freeze({
   [GRANTS_PATH]: "grants",
   [GRANTS_SIGN_OUT_PATH]: "grants_sign_out",
   [GRANTS_REVOKE_PATH]: "grants_revoke",
+  [GRANTS_OWNER_PATH]: "grants_owner",
+  // A new backup set (FER-0008 PR 4).
+  [GRANTS_BACKUP_PATH]: "grants_backup",
+  // The panic button and the clear (FER-0009).
+  [GRANTS_LOCKDOWN_PATH]: "grants_lockdown",
+  // Forget me (FER-0010): seeing and revoking, so Lockdown's gate doesn't list it.
+  [GRANTS_FORGET_PATH]: "grants_forget",
   // The Owner code (FER-0007, D-34).
   [OWNER_CODE_ACTION]: "owner_grant",
 });

@@ -341,9 +341,7 @@ def given_a_change_that_reaches_the_whole_workspace_then_everything_runs(s: Path
 
 # Quoted root-doc names in member files that read some other file of that
 # name, each with what it reads.
-NOT_THE_ROOT_DOC = {
-    ("edge/packages/tonic/test/scripts/node/template.test.ts", "README.md"): "development/templates/profile-content/README.md (full)",
-}
+NOT_THE_ROOT_DOC: dict[tuple[str, str], str] = {}
 
 
 def given_a_doc_a_members_tests_read_then_that_member_is_checked(s: Path):

@@ -15,7 +15,7 @@
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
-import { DEPLOY_CONFIG_VARS, cadenceGrantLimitProblem, fermataLifetimesProblem, fermataSignInLimitsProblem, readDeployConfig } from "../../../../edge/packages/testkit/src/environments.ts";
+import { DEPLOY_CONFIG_VARS, cadenceGrantLimitProblem, fermataLifetimesProblem, fermataOAuthLimitProblem, fermataSignInLimitsProblem, readDeployConfig } from "../../../../edge/packages/testkit/src/environments.ts";
 import { ownerSubjectProblem } from "./subject.mjs";
 import { tonicFrameProblem } from "../../environments/lib/tonic.mjs";
 
@@ -29,6 +29,10 @@ const ALERTS = ["TF_VAR_alert_emails", "TF_VAR_budget_alert_limit"];
 // Names a job may no longer set, and what replaced each (checklist 18).
 export const RETIRED = { TF_VAR_access_alert_emails: "TF_VAR_alert_emails" };
 const HOSTS = ["POLYPHONY_STAGING_HOST", "POLYPHONY_STAGING_ZONE", "POLYPHONY_PRODUCTION_HOST", "POLYPHONY_PRODUCTION_ZONE"];
+// The production root's zone rate limiting rule's limit (FU-635, D-365): a
+// secret of every job that plans or applies that root, for it alone (a
+// limit is private, like the spend threshold).
+const MCP_RATE_LIMIT = "TF_VAR_cadence_mcp_rate_limit";
 // The Owner's identity values that are secrets (D-06), not passed to tofu.
 const IDENTITY_SECRETS = ["POLYPHONY_OWNER_EMAIL", "POLYPHONY_ACCESS_OWNER_IDENTITY"];
 // The environment's Subject pepper (INFRA-0006, D-206): made once by the
@@ -39,16 +43,13 @@ const SUBJECT_PEPPER = "POLYPHONY_SUBJECT_PEPPER";
 // (OPS-0009): no root's command gets it, in any job.
 const NEXT_PASSPHRASE = "TF_STATE_PASSPHRASE_NEXT";
 
-// Each root's Tonic publish keys in the drift environment (TON-0005 PR 2b, FU-421).
-const DRIFT_TONIC_KEYS = { staging: "STAGING_TF_VAR_tonic_publish_keys", production: "PRODUCTION_TF_VAR_tonic_publish_keys" };
-
 /**
  * Secrets no child process of the deploy gets in its environment (INFRA-0006):
  * not wrangler, esbuild or the npm code they load, not the live hook, not an
  * infra command (rootEnv drops every job secret anyway). The process that
  * needs one reads it itself and passes it on only in a 0600 file.
  */
-export const HELD_BACK = [SUBJECT_PEPPER, "POLYPHONY_OWNER_TOTP_SECRET", "POLYPHONY_OWNER_BACKUP_CODES"];
+export const HELD_BACK = [SUBJECT_PEPPER, "POLYPHONY_OWNER_TOTP_SECRET"];
 
 /** A copy of env without the held-back secrets, for a child process. */
 export function childEnv(env) {
@@ -67,12 +68,12 @@ export function childEnv(env) {
 export const JOBS = {
   staging: { token: "CLOUDFLARE_API_TOKEN", roots: { staging: RW() }, ids: true, extra: [...ACCESS_EMAILS, SUBJECT_PEPPER], vars: [...DEPLOY_CONFIG_VARS], deployConfig: true },
   "staging-live": { token: null, roots: { staging: RO() }, ids: false, extra: [], vars: ["POLYPHONY_STAGING_HOST"] },
-  "production-plan": { token: "CLOUDFLARE_API_TOKEN_READONLY_PRODUCTION", roots: { production: RO(), shared: RO("SHARED_") }, ids: true, extra: [...ALERTS], vars: HOSTS },
-  // Production's Owner TOTP secret and backup codes: random, made by the
-  // bootstrap and shown once (D-170), kept here for the deploy to put into
-  // the Worker that signs the Owner in (FU-270). Its Subject pepper, likewise
-  // from the bootstrap (D-206).
-  production: { token: "CLOUDFLARE_API_TOKEN", roots: { production: RW(), shared: RW("SHARED_") }, ids: true, extra: ["POLYPHONY_OWNER_TOTP_SECRET", "POLYPHONY_OWNER_BACKUP_CODES", SUBJECT_PEPPER, ...ALERTS], vars: [...DEPLOY_CONFIG_VARS], deployConfig: true },
+  "production-plan": { token: "CLOUDFLARE_API_TOKEN_READONLY_PRODUCTION", roots: { production: RO(), shared: RO("SHARED_") }, ids: true, extra: [...ALERTS, MCP_RATE_LIMIT], vars: HOSTS },
+  // Production's Owner TOTP secret: random, made by the bootstrap and shown
+  // once (D-170), kept here for the deploy to put into Fermata (FU-270,
+  // D-330). Backup codes are Fermata's alone (D-355). Its Subject pepper,
+  // likewise from the bootstrap (D-206).
+  production: { token: "CLOUDFLARE_API_TOKEN", roots: { production: RW(), shared: RW("SHARED_") }, ids: true, extra: ["POLYPHONY_OWNER_TOTP_SECRET", SUBJECT_PEPPER, ...ALERTS, MCP_RATE_LIMIT], vars: [...DEPLOY_CONFIG_VARS], deployConfig: true },
   // Staging's state rotation (OPS-0009, D-317): staging's own credentials
   // plus the next passphrase, masked first and never in a root's
   // environment; state-rotate.mjs hands it to tofu alone. The mode
@@ -82,7 +83,7 @@ export const JOBS = {
     token: "CLOUDFLARE_API_TOKEN_READONLY",
     roots: { staging: RO("STAGING_"), production: RO("PRODUCTION_"), shared: RO("SHARED_") },
     ids: true,
-    extra: [...new Set([...ACCESS_EMAILS, ...ALERTS]), "GH_SETTINGS_READ_TOKEN"],
+    extra: [...new Set([...ACCESS_EMAILS, ...ALERTS]), "GH_SETTINGS_READ_TOKEN", MCP_RATE_LIMIT],
     vars: HOSTS,
   },
 };
@@ -99,6 +100,8 @@ export const JOBS = {
 export const CONDITIONAL_VARS = Object.freeze({
   POLYPHONY_FERMATA_LIFETIMES: ["{{fermata-lifetimes}}"],
   POLYPHONY_FERMATA_SIGN_IN_LIMITS: ["{{fermata-sign-in-limits}}", "{{fermata-sign-in-network-limit}}"],
+  // FU-727 (D-359): Fermata's OAUTH_NETWORK_LIMIT binding.
+  POLYPHONY_FERMATA_OAUTH_LIMIT: ["{{fermata-oauth-network-limit}}"],
   // CAD-0004 (D-327): Cadence's GRANT_LIMIT binding.
   POLYPHONY_CADENCE_GRANT_LIMIT: ["{{cadence-grant-limit}}"],
   // TON-0005: Tonic's frame, checked by Tonic's own parseFrame.
@@ -107,6 +110,7 @@ export const CONDITIONAL_VARS = Object.freeze({
 const SHAPE = {
   POLYPHONY_FERMATA_LIFETIMES: fermataLifetimesProblem,
   POLYPHONY_FERMATA_SIGN_IN_LIMITS: fermataSignInLimitsProblem,
+  POLYPHONY_FERMATA_OAUTH_LIMIT: fermataOAuthLimitProblem,
   POLYPHONY_CADENCE_GRANT_LIMIT: cadenceGrantLimitProblem,
   POLYPHONY_TONIC_FRAME: tonicFrameProblem,
 };
@@ -168,18 +172,9 @@ export function rootEnv(job, root, env) {
     if (root !== "shared") out.TF_VAR_zone_id = env.TF_VAR_zone_id;
   }
   for (const n of Object.keys(RETIRED)) delete out[n];
-  // An unset GitHub variable arrives as "" (`${{ vars.X }}`), which the roots'
-  // validation refuses; dropped, the root uses its default, the empty key set
-  // (TON-0005, FU-421: the bootstrap writes it only with a content source).
-  // The drift job holds each root's under the root's prefix (PR 2b) and gives a root only its own.
-  for (const n of Object.values(DRIFT_TONIC_KEYS)) delete out[n];
-  if (job === "drift") {
-    if (DRIFT_TONIC_KEYS[root] !== undefined && set(env, DRIFT_TONIC_KEYS[root])) out.TF_VAR_tonic_publish_keys = env[DRIFT_TONIC_KEYS[root]];
-    else delete out.TF_VAR_tonic_publish_keys;
-  }
-  if (out.TF_VAR_tonic_publish_keys === "") delete out.TF_VAR_tonic_publish_keys;
   if (root === "staging") for (const n of ACCESS_EMAILS) if (set(env, n)) out[n] = env[n];
   if (root === "shared") for (const n of ALERTS) if (set(env, n)) out[n] = env[n];
+  if (root === "production" && set(env, MCP_RATE_LIMIT)) out[MCP_RATE_LIMIT] = env[MCP_RATE_LIMIT];
   return { ok: true, env: out };
 }
 

@@ -3,7 +3,8 @@
 // deploy; held Workers whose storage is prepared on staging only; a bound
 // id that names another component refused; Fermata's secrets generated;
 // POLYPHONY_FERMATA_LIFETIMES required exactly when a Worker in the run
-// uses it; and FU-440's real-D1 check, run here against SQLite.
+// uses it; and FU-440's real-D1 check, run here against SQLite, now for a
+// deployed Fermata too: in full on staging, schema only on production (D-356).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
@@ -87,6 +88,50 @@ test("security: given a failed migration or a failed storage check, the job stop
   assert.ok(!g.calls.some((c) => c.startsWith("cadence deploy")));
 });
 
+// D-356 (FU-498): a deployed Worker with a storage check runs it after its
+// migrations and before any deploy: in full on staging, schema only on production.
+test("given Fermata deployed to staging, its storage check runs in full after its migrations and before any Worker deploys (D-356)", async () => {
+  const f = fakes();
+  const checked = [];
+  const configs = { cadence: plainConfig("staging"), fermata: d1Config("fermata", "staging") };
+  const checkStorage = async (c, mode) => (checked.push([c, mode, f.calls.length]), []);
+  const r = await deployWorkers({ components: ["fermata", "cadence"], configs, env: "staging", sha: SHA, ...f, manifest: empty, checkStorage, storageChecked: ["fermata"] });
+  assert.deepEqual(checked.map(([c, m]) => [c, m]), [["fermata", "full"]]);
+  const migrate = f.calls.findIndex((c) => c.startsWith("fermata d1 migrations apply DB --remote --env staging"));
+  const firstDeploy = f.calls.findIndex((c) => / deploy /.test(` ${c} `) && !c.includes("migrations"));
+  assert.ok(migrate >= 0 && migrate < checked[0][2], f.calls.join("\n"));
+  assert.ok(firstDeploy >= checked[0][2], f.calls.join("\n"));
+  assert.deepEqual(r.deployed.sort(), ["cadence", "fermata"]);
+});
+
+test("given Fermata deployed to production, its storage check runs schema only (D-356): production never gets the synthetic rows", async () => {
+  const f = fakes();
+  const checked = [];
+  const configs = { cadence: plainConfig("production"), fermata: d1Config("fermata", "production") };
+  await deployWorkers({ components: ["fermata", "cadence"], configs, env: "production", sha: SHA, ...f, manifest: empty, checkStorage: async (c, mode) => (checked.push([c, mode]), []), storageChecked: ["fermata"] });
+  assert.deepEqual(checked, [["fermata", "schema"]]);
+});
+
+test("security (D-356): given a deployed Fermata whose storage check fails, or no check wired, the job stops before any deploy", async () => {
+  for (const env of ["staging", "production"]) {
+    const configs = { cadence: plainConfig(env), fermata: d1Config("fermata", env) };
+    const f = fakes();
+    await assert.rejects(deployWorkers({ components: ["fermata", "cadence"], configs, env, sha: SHA, ...f, manifest: empty, checkStorage: async () => ["trigger audit_log_no_update is missing"], storageChecked: ["fermata"] }), /storage check \(D-356\): fermata: trigger audit_log_no_update is missing/);
+    assert.ok(!f.calls.some((c) => / deploy /.test(` ${c} `) && !c.includes("migrations")), f.calls.join("\n"));
+    const g = fakes();
+    await assert.rejects(deployWorkers({ components: ["fermata", "cadence"], configs, env, sha: SHA, ...g, manifest: empty, storageChecked: ["fermata"] }), /storage check \(D-356\).*no storage check is wired/);
+    assert.ok(!g.calls.some((c) => / deploy /.test(` ${c} `) && !c.includes("migrations")), g.calls.join("\n"));
+  }
+});
+
+test("given a deployed Worker with migrations but no storage check, none runs for it (D-356 covers the Workers that have one)", async () => {
+  const f = fakes();
+  const checked = [];
+  const configs = { cadence: plainConfig("staging"), "motif-fugue": d1Config("motif-fugue", "staging") };
+  await deployWorkers({ components: ["motif-fugue", "cadence"], configs, env: "staging", sha: SHA, ...f, manifest: empty, checkStorage: async (c) => (checked.push(c), []), storageChecked: ["fermata"] });
+  assert.deepEqual(checked, []);
+});
+
 test("security (FU-450): given a migration target or a prepared Worker whose bound id is wrongly named, the run stops before any d1 migrations apply", async () => {
   const configs = { cadence: plainConfig("staging"), fermata: d1Config("fermata", "staging"), "motif-fugue": d1Config("motif-fugue", "staging") };
   for (const [components, prepare, wrong] of [
@@ -123,22 +168,25 @@ test("security (FU-450): given a bound D1 or KV id whose real name is another co
   assert.deepEqual(ok, []);
 });
 
-test("given Fermata's manifest rows, the deploy puts the environment's Subject pepper, the Owner's email, a random Sign-in link key and the Owner's TOTP secret, and refuses without the email", () => {
+test("given Fermata's manifest rows, the deploy puts the environment's Subject pepper, the Owner's email, a random Sign-in link key, the Owner's TOTP secret and a random backup code pepper (FER-0008), and refuses without the email", () => {
   const manifest = readManifest(JSON.parse(readFileSync(join(REPO, "development/scripts/deploy/secrets.json"), "utf8")));
   assert.deepEqual(manifest.workers.fermata, [
     { name: "SUBJECT_PEPPER", kind: "subject-pepper" },
     { name: "OWNER_EMAIL", kind: "owner-email" },
     { name: "SIGN_IN_LINK_KEY", kind: "random32" },
     { name: "OWNER_TOTP_SECRET", kind: "owner-totp" },
+    { name: "OWNER_BACKUP_PEPPER", kind: "random32" },
   ]);
   const pepper = Buffer.alloc(32, 7).toString("base64url");
   const only = readManifest({ workers: { fermata: manifest.workers.fermata } });
   const r = planGenerated({ manifest: only, env: "staging", subjectPepper: pepper, ownerEmail: "owner@example.test", passphrase: "staging-passphrase-for-tests-only" });
   assert.deepEqual(r.problems, []);
-  const { SIGN_IN_LINK_KEY: linkKey, ...rest } = r.put.fermata;
+  const { SIGN_IN_LINK_KEY: linkKey, OWNER_BACKUP_PEPPER: backupPepper, ...rest } = r.put.fermata;
   assert.deepEqual(rest, { SUBJECT_PEPPER: pepper, OWNER_EMAIL: "owner@example.test", OWNER_TOTP_SECRET: deriveStagingTotpSecret("staging-passphrase-for-tests-only") });
   assert.equal(Buffer.from(linkKey, "base64url").length, 32, "the link key is 32 random bytes");
   assert.notEqual(linkKey, pepper);
+  assert.equal(Buffer.from(backupPepper, "base64url").length, 32, "the backup code pepper is 32 random bytes");
+  assert.equal(new Set([backupPepper, linkKey, pepper]).size, 3, "three separate secrets (threat model B9)");
   const missing = planGenerated({ manifest: only, env: "staging", subjectPepper: pepper, passphrase: "staging-passphrase-for-tests-only" });
   assert.match(missing.problems.join("\n"), /OWNER_EMAIL.*POLYPHONY_OWNER_EMAIL/);
   assert.doesNotMatch(missing.problems.join("\n"), new RegExp(pepper));
@@ -192,18 +240,31 @@ test("given Fermata's migrations on SQLite, FU-440's storage check passes, and p
   const before = { audit: count("audit_log"), links: count("sign_in_links"), lastUsed: count("last_used") };
   assert.deepEqual(await runFermataD1Check(exec), []);
   assert.deepEqual({ audit: count("audit_log"), links: count("sign_in_links"), lastUsed: count("last_used") }, before);
-  assert.equal(FERMATA_D1_CHECK.triggers.length, 22);
-  assert.equal(FERMATA_D1_CHECK.indexes.length, 3);
+  assert.equal(FERMATA_D1_CHECK.triggers.length, 36);
+  assert.equal(db.prepare("SELECT count(*) AS n FROM lockdown_events").get().n, 0, "the check never writes a Lockdown row: one would turn staging's Lockdown on");
+  assert.equal(FERMATA_D1_CHECK.indexes.length, 11);
 });
 
 test("security: given a dropped trigger or index, FU-440's storage check fails naming it", async () => {
-  for (const drop of ["DROP TRIGGER audit_log_no_update", "DROP TRIGGER sign_in_links_issued_once", "DROP INDEX audit_log_one_end", "DROP TRIGGER last_used_from_granted", "DROP INDEX audit_log_one_end_v2", "DROP TRIGGER grants_link_requests_one_purpose", "DROP TRIGGER grants_link_requests_follow_link", "DROP TRIGGER sign_in_link_requests_follow_link", "DROP TRIGGER pending_owner_grants_fixed", "DROP TRIGGER owner_totp_state_forward", "DROP TRIGGER owner_code_failures_fixed", "DROP INDEX pending_owner_grants_one_live", "DROP TRIGGER owner_totp_state_no_delete", "DROP TRIGGER owner_totp_state_no_reset"]) {
+  for (const drop of ["DROP TRIGGER audit_log_no_update", "DROP TRIGGER sign_in_links_issued_once", "DROP INDEX audit_log_one_end", "DROP TRIGGER last_used_from_granted", "DROP INDEX audit_log_one_end_v2", "DROP TRIGGER grants_link_requests_one_purpose", "DROP TRIGGER grants_link_requests_follow_link", "DROP TRIGGER sign_in_link_requests_follow_link", "DROP TRIGGER pending_owner_grants_fixed", "DROP TRIGGER owner_totp_state_forward", "DROP TRIGGER owner_code_failures_fixed", "DROP INDEX pending_owner_grants_one_live", "DROP TRIGGER owner_totp_state_no_delete", "DROP TRIGGER owner_totp_state_no_reset", "DROP TRIGGER owner_backup_sets_fixed", "DROP TRIGGER owner_backup_codes_spend_live", "DROP INDEX owner_backup_codes_spent_by", "DROP TRIGGER lockdown_events_alternate", "DROP TRIGGER lockdown_events_time_is_now", "DROP TRIGGER pending_owner_grant_marks_fixed", "DROP INDEX lockdown_events_on", "DROP INDEX subjects_created", "DROP INDEX audit_log_at"]) {
     const { db, exec } = sqliteExec();
     db.exec(drop);
     const problems = await runFermataD1Check(exec);
     assert.ok(problems.length > 0, drop);
     assert.match(problems.join("\n"), new RegExp(drop.split(" ").pop()));
   }
+});
+
+test("given schemaOnly (production, D-356), the storage check reads the schema in one SELECT, writes nothing, and still names a dropped trigger", async () => {
+  const { db, exec } = sqliteExec();
+  const seen = [];
+  const spy = async (statements) => (seen.push(...statements), exec(statements));
+  assert.deepEqual(await runFermataD1Check(spy, { schemaOnly: true }), []);
+  assert.equal(seen.length, 1, seen.join("\n"));
+  assert.match(seen[0], /^SELECT /);
+  for (const t of ["audit_log", "sign_in_links", "last_used"]) assert.equal(db.prepare(`SELECT count(*) AS n FROM ${t}`).get().n, 0, t);
+  db.exec("DROP TRIGGER audit_log_no_update");
+  assert.match((await runFermataD1Check(exec, { schemaOnly: true })).join("\n"), /audit_log_no_update is missing/);
 });
 
 test("security: given D1 refusing PRAGMA recursive_triggers, FU-440's storage check fails naming the PRAGMA (a refused PRAGMA never passes for a trigger refusal)", async () => {

@@ -17,6 +17,8 @@ const ANSWERS = {
   // A visitor holding a Private Scope: Fermata must never answer this; Cadence refuses it anyway.
   "fermata-held-private": () => granted("grant-held", "echo:read arpeggio:read_private"),
   "fermata-refused": () => ({ ok: false }),
+  // Lockdown is on (FER-0009, D-360): Fermata's own LOCKED_ANSWER.
+  "fermata-locked": () => ({ ok: false, locked: true }),
   "fermata-ill-shaped": () => ({ ok: true, subjectId: "short", grantId: "g", scopes: "echo:read", expiresAt: LATER }),
   "fermata-extra-key": () => ({ ok: false, why: "a reason Fermata never sends" }),
   "fermata-throws": () => {

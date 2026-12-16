@@ -10,14 +10,14 @@ An access or refresh token for one Grant (a Visitor's connection), or one of the
 
 ## First five minutes
 
-1. If the Owner's token may be loose, turn Lockdown on: it revokes every Grant and Cadence refuses every call until the Owner clears it with a fresh code (D-37). It works even if the attacker holds an Owner token, because it needs the second factor. Steps: `development/runbooks/lockdown.md` (planned: FER-0009).
+1. If the Owner's token may be loose, turn Lockdown on: it revokes every Grant and Cadence refuses every call until the Owner clears it with a fresh code (D-37). It works even if the attacker holds an Owner token, because it needs the second factor. Steps: [Lockdown](../lockdown.md).
 2. If only one Visitor's token is loose, revoking that Grant is enough; the Visitor reconnects.
 3. Write down the time and what is known.
 
 ## Contain
 
 - Owner: Lockdown, or revoke the one Grant, as above. A revoked Grant fails on its next call (D-09).
-- Owner: if production's Owner TOTP secret may be exposed too, replace it and its backup codes, then re-enrol in the authenticator; the next production deploy puts them.
+- Owner: if production's Owner TOTP secret may be exposed too, replace it and re-enrol in the authenticator; the next production deploy puts it. If backup codes may be exposed, make a new set on the Grants page (`/oauth/grants`, under "Backup codes"): the old set stops working at once.
 
   ```sh
   development/scripts/bootstrap/bootstrap.sh --rotate owner-totp

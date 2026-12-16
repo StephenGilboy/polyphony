@@ -189,21 +189,22 @@ test("security: given a held name that isn't a Worker, a malformed held list, or
   }
 });
 
-test("given the repo, Fugue, Tonic and Overture are held back from staging and production, so the deploy, with-workers-dev and the production probe never include them", () => {
+test("given the repo, Fugue and Overture are held back from staging and production, so the deploy, with-workers-dev and the production probe never include them", () => {
   const repo = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../..");
   for (const env of ["staging", "production"]) {
     const r = repoComponentsFor(repo, env);
     assert.ok(!r.components.includes("motif-fugue"), env);
-    // TON-0002: Tonic is held until FU-401 delivers its KV namespace and configuration.
-    assert.ok(!r.components.includes("motif-tonic"), env);
     // OVT-0001: Overture is held until OVT-0007 delivers its site config (FU-480).
     assert.ok(!r.components.includes("overture"), env);
-    assert.deepEqual(r.held, ["motif-fugue", "motif-tonic", "overture"], env);
+    assert.deepEqual(r.held, ["motif-fugue", "overture"], env);
   }
   // FU-470, D-318: Fermata is released to staging only (before Overture there); production gets it with CAD-0005 (FU-476).
   assert.ok(repoComponentsFor(repo, "staging").components.includes("fermata"));
   assert.ok(repoComponentsFor(repo, "production").stagingOnly.includes("fermata"));
-  // Production with only Echo, Cadence, mail capture and Fermata (staging-only), and Fugue, Tonic and Overture (held) has no components.
+  // TON-0005 PR 3: Tonic is released to staging only; production gets it with CAD-0005, like Echo and Cadence.
+  assert.ok(repoComponentsFor(repo, "staging").components.includes("motif-tonic"));
+  assert.ok(repoComponentsFor(repo, "production").stagingOnly.includes("motif-tonic"));
+  // Production with only Echo, Tonic, Cadence, mail capture and Fermata (staging-only), and Fugue and Overture (held) has no components.
   assert.deepEqual(repoComponentsFor(repo, "production").components, []);
 });
 
@@ -266,16 +267,16 @@ test("given Cadence and Motifs, every Motif deploys first, then the rest, each g
   assert.deepEqual(r.components, ["motif-echo", "cadence", "overture"]);
 });
 
-test("given the repo, staging deploys Echo before Cadence, and production gets neither (both staging-only, D-18), nor the mail capture store (D-280), nor Fermata (D-318)", () => {
+test("given the repo, staging deploys Echo and Tonic before Cadence, and production gets none of them (staging-only, D-18, TON-0005), nor the mail capture store (D-280), nor Fermata (D-318)", () => {
   const repo = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../..");
   const staging = repoComponentsFor(repo, "staging").components;
-  assert.ok(staging.indexOf("motif-echo") >= 0 && staging.indexOf("motif-echo") < staging.indexOf("cadence"), staging.join(", "));
+  for (const motif of ["motif-echo", "motif-tonic"]) assert.ok(staging.indexOf(motif) >= 0 && staging.indexOf(motif) < staging.indexOf("cadence"), staging.join(", "));
   const production = repoComponentsFor(repo, "production");
   assert.deepEqual(production.components, []);
-  assert.deepEqual(production.stagingOnly, ["motif-echo", "fermata", "cadence", "mail-capture"]);
+  assert.deepEqual(production.stagingOnly, ["motif-echo", "motif-tonic", "fermata", "cadence", "mail-capture"]);
 });
 
-test("given the repo's secrets manifest, Cadence holds the claims pair's private key and Cadence and Echo each get its key set", () => {
+test("given the repo's secrets manifest, Cadence holds the claims pair's private key and Cadence, Echo and Tonic each get its key set", () => {
   const repo = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../..");
   const m = readManifest(JSON.parse(readFileSync(join(repo, "development/scripts/deploy/secrets.json"), "utf8")));
   assert.deepEqual(m.workers.cadence, [
@@ -283,6 +284,12 @@ test("given the repo's secrets manifest, Cadence holds the claims pair's private
     { name: "CADENCE_VERIFYING_KEYS", kind: "ed25519-public", pair: "claims" },
   ]);
   assert.deepEqual(m.workers["motif-echo"], [{ name: "CADENCE_VERIFYING_KEYS", kind: "ed25519-public", pair: "claims" }]);
+  // TON-0005 PR 3: Tonic verifies Cadence's claims. TON-0007 PR 1 (D-351): Tonic holds its own signing pair, tonic-profile.
+  assert.deepEqual(m.workers["motif-tonic"], [
+    { name: "CADENCE_VERIFYING_KEYS", kind: "ed25519-public", pair: "claims" },
+    { name: "TONIC_SIGNING_KEY", kind: "ed25519-private", pair: "tonic-profile" },
+    { name: "PUBLISH_VERIFYING_KEYS", kind: "ed25519-public", pair: "tonic-profile" },
+  ]);
 });
 
 // TON-0005 (D-328): staging's claims pair stays one pair across a failed run.

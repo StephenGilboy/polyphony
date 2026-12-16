@@ -11,6 +11,7 @@
 // Owner typed in his own field, D-123). The code that enters the lockout
 // alerts the Owner at once; a code during it joins the digest (PR 4a).
 import type { OAuthHelpers } from "@cloudflare/workers-oauth-provider";
+import { lockdownAllows } from "@polyphony/counterpoint";
 import { makeAuditEntry } from "../../domain/audit/audit.ts";
 import { clientLabel, grantProps, releasableScopes } from "../../domain/oauth/index.ts";
 import { pendingTimedOut } from "../../domain/owner_grant/code.ts";
@@ -19,13 +20,15 @@ import { pageHeaders } from "../../domain/pages/headers.ts";
 import { type OwnerCodeError, type OwnerEndedReason, renderOwnerCode, renderOwnerEnded } from "../../domain/pages/owner_code.ts";
 import { sameOrigin } from "../../domain/sign_in/links.ts";
 import { nowSeconds } from "../oauth/clock.ts";
-import { type Pages, formOf, keyedHash, pagesFor } from "../oauth/link.ts";
+import { formOf } from "../oauth/link.ts";
+import { type Pages, keyedHash, pagesFor } from "../pages.ts";
 import { type FermataLog, logFermata } from "../oauth/log.ts";
 import { redirectTo, unavailableNow } from "../oauth/respond.ts";
 import type { WaitUntil } from "../oauth/sign_in/index.ts";
 import type { Fermata } from "../startup.ts";
-import { type D1Database, type StoredPendingOwnerGrant, appendAudit, endPendingOwnerGrant, readPendingOwnerGrant, releasePendingOwnerGrant } from "../storage/index.ts";
+import { type D1Database, type StoredPendingOwnerGrant, appendAudit, endPendingOwnerGrant, lockdownRead, readPendingOwnerGrant, releasePendingOwnerGrant } from "../storage/index.ts";
 import { alertOwner } from "./alert.ts";
+import { ownerBackupKeyFrom } from "./backup.ts";
 import { checkOwnerCode } from "./check.ts";
 import { ownerTotpKeyFrom } from "./totp.ts";
 
@@ -44,8 +47,14 @@ function codePage(p: Pages, pending: StoredPendingOwnerGrant, error: OwnerCodeEr
   return new Response(body, { status: error === "locked" ? 429 : 400, headers: pageHeaders(p.config.hsts) });
 }
 
-async function audit(db: D1Database, log: FermataLog, event: "owner_grant_released" | "owner_grant_denied" | "owner_grant_expired" | "owner_totp_failed", pending: StoredPendingOwnerGrant, grantId?: string): Promise<void> {
-  const client = event === "owner_totp_failed" ? undefined : { id: pending.clientId, name: pending.clientName };
+async function audit(
+  db: D1Database,
+  log: FermataLog,
+  event: "owner_grant_released" | "owner_grant_denied" | "owner_grant_expired" | "owner_totp_failed" | "owner_backup_code_used",
+  pending: StoredPendingOwnerGrant,
+  grantId?: string,
+): Promise<void> {
+  const client = event === "owner_totp_failed" || event === "owner_backup_code_used" ? undefined : { id: pending.clientId, name: pending.clientName };
   const entry = makeAuditEntry({
     event,
     subjectId: pending.ownerSubject,
@@ -106,13 +115,23 @@ export async function ownerGrant(request: Request, env: Readonly<Record<string, 
     return ended(p, "gone");
   }
 
+  // Lockdown on, or unreadable (D-360): 503 before the code is checked, so no code is spent, the hold stays live and nothing is issued.
+  const lockdown = await lockdownRead(db);
+  const verdict = lockdown.ok ? lockdownAllows(lockdown.value, "OwnerHoldRelease") : null;
+  if (verdict === null || !verdict.ok || verdict.value !== "Allow") {
+    logFermata(f.log, "owner_grant_locked");
+    return unavailableNow();
+  }
+
   const code = new URLSearchParams((await formOf(request, MAX_FORM_BYTES)) ?? "").getAll("code");
   const typed = code.length === 1 ? (code[0] ?? "") : "";
   const id = guessId();
-  const outcome = await checkOwnerCode(db, { key, owner: pending.ownerSubject, code: typed, now, guessId: id });
+  const outcome = await checkOwnerCode(db, { key, backupKey: await ownerBackupKeyFrom(env), owner: pending.ownerSubject, code: typed, now, guessId: id });
   if (outcome.kind === "failed") return unavailableNow();
+  const alert = (kind: "denied" | "locked" | "backup_used" | "backup_spent_reuse") => alertOwner({ env, f, db, waitUntil, request, siteName: p.shell.siteName, kind, owner: pending.ownerSubject, now, pending });
+  // A spent backup code entered again is mailed at once (FER-0008, D-36), beside any lockout entry.
+  if ((outcome.kind === "Refuse" || outcome.kind === "Deny") && outcome.spentReuse) alert("backup_spent_reuse");
   if (outcome.kind === "Refuse") return codePage(p, pending, "refused", typed);
-  const alert = (kind: "denied" | "locked") => alertOwner({ env, f, db, waitUntil, request, siteName: p.shell.siteName, kind, owner: pending.ownerSubject, now, pending });
   if (outcome.kind === "Locked") {
     alert("locked");
     return codePage(p, pending, "locked", typed);
@@ -124,7 +143,7 @@ export async function ownerGrant(request: Request, env: Readonly<Record<string, 
     return ended(p, "denied");
   }
 
-  const released = await releasePendingOwnerGrant(db, { cookieHash, owner: pending.ownerSubject, step: outcome.step, guessId: id, now, lifetime: PENDING_LIFETIME_SECS });
+  const released = await releasePendingOwnerGrant(db, { cookieHash, owner: pending.ownerSubject, spend: outcome.spend, guessId: id, now, lifetime: PENDING_LIFETIME_SECS });
   if (!released.ok) {
     logFermata(f.log, "owner_grant_release_failed");
     return unavailableNow();
@@ -133,6 +152,10 @@ export async function ownerGrant(request: Request, env: Readonly<Record<string, 
     // A race lost, or a step already used: this guess stays counted, and the Audit log says so.
     await audit(db, f.log, "owner_totp_failed", pending);
     return ended(p, "gone");
+  }
+  if ("backup" in outcome.spend) {
+    await audit(db, f.log, "owner_backup_code_used", pending);
+    alert("backup_used");
   }
   return complete(f, api, db, p, url.origin, pending, scopes);
 }
@@ -144,7 +167,8 @@ async function complete(f: Fermata, api: OAuthHelpers, db: D1Database, p: Pages,
     const client = await api.lookupClient(ar.clientId);
     const label = clientLabel(client?.clientName);
     if (client === null || !label.ok || ar.clientId !== pending.clientId) throw new Error("client changed");
-    const props = grantProps({ subjectId: pending.ownerSubject, kind: "Owner" }, scopes, { id: ar.clientId, label: label.value });
+    // The hold's own mark, never a new read: a hold made before a press never makes a Grant after it (D-360).
+    const props = grantProps({ subjectId: pending.ownerSubject, kind: "Owner" }, scopes, { id: ar.clientId, label: label.value }, pending.lockdownMark);
     const { redirectTo: location } = await api.completeAuthorization({
       request: { ...ar, scope: [...scopes] },
       userId: pending.ownerSubject,

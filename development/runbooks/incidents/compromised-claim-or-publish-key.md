@@ -10,7 +10,7 @@ Cadence signs every Scope claim it sends a Motif with its Ed25519 claim key (D-2
 
 ## First five minutes
 
-1. Claim key: turn Lockdown on, which stops every call before it reaches a Motif (D-37). Steps: `development/runbooks/lockdown.md` (planned: FER-0009).
+1. Claim key: turn Lockdown on, which stops every call before it reaches a Motif (D-37). Steps: [Lockdown](../lockdown.md).
 2. Publish key: nothing signed by it is trustworthy until it is rotated. Note the newest version the Owner knows he published.
 3. Don't delete the evidence (the commit, the log line); rotate first.
 

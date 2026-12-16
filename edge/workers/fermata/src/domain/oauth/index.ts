@@ -124,14 +124,14 @@ export function releasableScopes(storedOwner: string, storedScopes: string, owne
 
 export type Client = { readonly id: string; readonly label: string };
 
-/** A Grant's props: the SubjectId, never an email (D-11). */
-export type GrantProps = { readonly subjectId: string; readonly kind: SubjectKind; readonly scopes: string; readonly client: Client };
+/** A Grant's props: the SubjectId, never an email (D-11), and the Lockdown mark read when Lockdown was found off (D-360). */
+export type GrantProps = { readonly subjectId: string; readonly kind: SubjectKind; readonly scopes: string; readonly client: Client; readonly lockdownMark: number };
 
 /** A token's props: the Grant's, with its id and fixed expiry; every refresh carries them forward unchanged. */
 export type TokenProps = GrantProps & { readonly grantId: string; readonly expiresAt: number };
 
-export function grantProps(subject: Subject, scopes: readonly string[], client: Client): GrantProps {
-  return Object.freeze({ subjectId: subject.subjectId, kind: subject.kind, scopes: scopes.join(" "), client: Object.freeze({ id: client.id, label: client.label }) });
+export function grantProps(subject: Subject, scopes: readonly string[], client: Client, lockdownMark: number): GrantProps {
+  return Object.freeze({ subjectId: subject.subjectId, kind: subject.kind, scopes: scopes.join(" "), client: Object.freeze({ id: client.id, label: client.label }), lockdownMark });
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -145,7 +145,10 @@ export function readGrantProps(v: unknown): GrantProps | null {
   if (typeof subjectId !== "string" || !isSubjectId(subjectId)) return null;
   if (kind !== "Visitor" && kind !== "Owner") return null;
   if (typeof scopes !== "string" || typeof id !== "string" || typeof label !== "string") return null;
-  return grantProps({ subjectId, kind }, scopes === "" ? [] : scopes.split(" "), { id, label });
+  // Props written before Lockdown marks existed have none: mark 0, before any Lockdown (D-360).
+  const mark = v["lockdownMark"] === undefined ? 0 : v["lockdownMark"];
+  if (!isTime(mark)) return null;
+  return grantProps({ subjectId, kind }, scopes === "" ? [] : scopes.split(" "), { id, label }, mark);
 }
 
 /** A token's props as Fermata wrote them at the code exchange, or null. */
@@ -207,11 +210,14 @@ export function grantNamed(text: unknown): Named | null {
 /** What the TokenAuthority answers Cadence (CAD-0003). */
 export type TokenAnswer =
   | { readonly ok: true; readonly subjectId: string; readonly grantId: string; readonly scopes: string; readonly expiresAt: number }
-  | { readonly ok: false };
+  | { readonly ok: false }
+  | { readonly ok: false; readonly locked: true };
 
 export type Validated = { readonly userId: string; readonly props: unknown; readonly scope: readonly string[]; readonly expiresAt: number };
 
 const REFUSED: TokenAnswer = Object.freeze({ ok: false as const });
+/** Lockdown is on (FER-0009, D-360): Cadence answers 503 and reaches no Motif. Cadence's contract test reads this value. */
+export const LOCKED_ANSWER: TokenAnswer = Object.freeze({ ok: false as const, locked: true as const });
 
 /** The answer for a token the library validated: one refusal for anything that doesn't hold together, or a Grant that has ended. */
 export function tokenAnswer(validated: Validated | null, named: Named | null, ended: boolean, ownerSubjectId: string): TokenAnswer {
@@ -229,8 +235,8 @@ export function tokenAnswer(validated: Validated | null, named: Named | null, en
 }
 
 /** What the request in hand proved about a Grant's end (drift 8). Absence of a record proves nothing. */
-/** What the request in hand proves. `subject_revoked` and `owner_revoked` are the Grants page's revokes (D-325, D-326). */
-export type Proof = "second_redemption" | "code_replayed" | "client_mismatch" | "refresh_revoked" | "expired" | "subject_revoked" | "owner_revoked";
+/** What the request in hand proves. `refresh_reused`: a refresh token retired by a rotation came back (FU-725, D-357). `subject_revoked` and `owner_revoked` are the Grants page's revokes (D-325, D-326). */
+export type Proof = "second_redemption" | "code_replayed" | "client_mismatch" | "refresh_revoked" | "refresh_reused" | "expired" | "subject_revoked" | "owner_revoked";
 
 /** The end entry a proof allows: only for a Grant with a `granted` entry and no end entry yet. */
 export function endEntry(proof: Proof | null, state: { readonly granted: boolean; readonly ended: boolean }): EndEvent | null {
@@ -248,4 +254,21 @@ export function clientLabel(name: unknown): Made<string> {
 /** Whether the Audit log can hold this client id (drift 7). */
 export function clientIdFits(id: unknown): boolean {
   return typeof id === "string" && id.length > 0 && id.length <= MAX_CHARS.client_id;
+}
+
+/** A Grant's refresh token ids as the library holds them (SHA-256 hex), before a refresh. */
+export type RefreshIds = { readonly current: string | null; readonly previous: string | null };
+
+/**
+ * After a refresh the library answered with new tokens (FU-725, FU-734,
+ * D-357): the ids that are spent for good. Presenting the current token
+ * retires the previous one. Presenting the previous one (the library's grace
+ * for a lost response) retires the current one, which its holder then can't
+ * use, and the presented one too: the library keeps it in the previous slot,
+ * so only its retirement makes the grace one step.
+ */
+export function retiredByRefresh(before: RefreshIds, presented: string): readonly string[] {
+  if (before.current !== null && presented === before.current) return before.previous !== null && before.previous !== presented ? [before.previous] : [];
+  if (before.previous !== null && presented === before.previous) return before.current !== null ? [before.current, presented] : [presented];
+  return [];
 }

@@ -9,11 +9,12 @@ import { makeAuditEntry } from "../../domain/audit/audit.ts";
 import { ownerDigestMail } from "../../domain/owner_grant/alert.ts";
 import { alertWindowStart } from "../../domain/owner_grant/code.ts";
 import { PENDING_LIFETIME_SECS } from "../../domain/owner_grant/pending.ts";
-import { pagesFor } from "../oauth/link.ts";
+import { pagesFor } from "../pages.ts";
 import { logFermata } from "../oauth/log.ts";
 import type { Fermata } from "../startup.ts";
 import { type D1Database, appendAudit, claimDueOwnerDigests, endStalePendingOwnerGrants, unclaimOwnerDigest } from "../storage/index.ts";
 import { mailOwner } from "./alert.ts";
+import { alertLockdown } from "../lockdown/alert.ts";
 
 async function sendDigests(env: Readonly<Record<string, unknown>>, f: Pick<Fermata, "environment" | "log">, db: D1Database, now: number): Promise<void> {
   const since = alertWindowStart(now);
@@ -50,4 +51,6 @@ async function endStale(f: Pick<Fermata, "log">, db: D1Database, now: number): P
 export async function ownerCron(env: Readonly<Record<string, unknown>>, f: Pick<Fermata, "environment" | "log">, db: D1Database, now: number): Promise<void> {
   await sendDigests(env, f, db, now).catch(() => logFermata(f.log, "owner_alert_failed"));
   await endStale(f, db, now).catch(() => logFermata(f.log, "owner_grant_end_failed"));
+  // Any Lockdown row whose alert hasn't gone out: a terminal switch, or a web one whose mail failed (FER-0009).
+  await alertLockdown(env, f, db, now).catch(() => logFermata(f.log, "lockdown_alert_failed"));
 }

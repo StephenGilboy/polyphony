@@ -290,7 +290,9 @@ describe("the Tool manifest", () => {
   it("is built in the domain from code: seven Tools named tonic.<tool>, each requiring tonic:read, each with a closed input schema and read-only annotations", () => {
     const m = tonicManifest(CONTRACT_VERSION);
     expect(m.motif).toBe("tonic");
-    expect(m.tools.map((t) => t.name)).toEqual([
+    // TON-0007's Owner Tools follow them, under tonic:write (test/owner.test.ts).
+    const read = m.tools.filter((t) => t.required_scope !== "tonic:write");
+    expect(read.map((t) => t.name)).toEqual([
       "tonic.profile",
       "tonic.work_history",
       "tonic.skills",
@@ -299,7 +301,7 @@ describe("the Tool manifest", () => {
       "tonic.contact",
       "tonic.search",
     ]);
-    for (const t of m.tools) {
+    for (const t of read) {
       expect(t.required_scope).toBe("tonic:read");
       expect(t.input_schema["type"]).toBe("object");
       expect(t.input_schema["additionalProperties"]).toBe(false);

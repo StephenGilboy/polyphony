@@ -5,7 +5,7 @@
 import { ASSET_MANIFEST } from "@polyphony/site-shell";
 import { describe, expect, it } from "vitest";
 import type { GrantRow } from "../../src/domain/grants_view/grants_view.ts";
-import { dateInWords, isoUtc, renderGrants, renderGrantsCheckInbox, renderGrantsSignIn, renderOpenGrants } from "../../src/domain/pages/grants.ts";
+import { dateInWords, isoUtc, renderBackupCodes, renderForgotten, renderGrants, renderGrantsCheckInbox, renderGrantsSignIn, renderOpenGrants } from "../../src/domain/pages/grants.ts";
 import { assetsFrom } from "../../src/domain/pages/pages.ts";
 import { HTML_ROUTES, pageRegistry } from "../../src/domain/pages/registry.ts";
 
@@ -113,8 +113,8 @@ describe("security: given values from a client or the Audit log, when the page r
 describe("given the page registry (D-121)", () => {
   it("then it names the Grants pages beside the sign-in pages, each once", () => {
     expect(pageRegistry.map((p) => p.path)).toEqual(HTML_ROUTES);
-    for (const path of ["/oauth/grants", "/oauth/grants/sent", "/oauth/grants/list", "/oauth/link/open-grants"]) expect(HTML_ROUTES).toContain(path);
-    expect(new Set(HTML_ROUTES).size).toBe(14);
+    for (const path of ["/oauth/grants", "/oauth/grants/sent", "/oauth/grants/list", "/oauth/grants/owner", "/oauth/grants/backup-codes", "/oauth/grants/backup-codes/shown", "/oauth/link/open-grants"]) expect(HTML_ROUTES).toContain(path);
+    expect(new Set(HTML_ROUTES).size).toBe(17);
   });
 
   it("then dates read in words in UTC, and as ISO times, the same as the platform's calendar", () => {
@@ -122,5 +122,138 @@ describe("given the page registry (D-121)", () => {
     for (const t of [0, 951_782_400, 1_709_164_800, 1_800_000_000, 4_102_444_799, 1_234_567_890]) {
       expect(isoUtc(t)).toBe(new Date(t * 1000).toISOString().replace(".000Z", "Z"));
     }
+  });
+});
+
+describe("given the Owner's Grants page (FER-0005 PR 4a, D-326)", () => {
+  const owner = (o: NonNullable<Parameters<typeof renderGrants>[0]["owner"]>) => renderGrants({ ...shell, rows: [active], status: null, more: false, owner: o });
+
+  it("before the code step, then a named form posts one labelled code field to /oauth/grants/owner, with no digit-only keypad", () => {
+    const html = owner({ kind: "step" });
+    expect(html).toContain('<form method="post" action="/oauth/grants/owner" novalidate aria-label="Confirm with your authenticator">');
+    expect(html).toContain('<input id="owner-code" name="code" type="text" autocomplete="one-time-code" spellcheck="false" aria-describedby="owner-code-hint">');
+    expect(html).not.toContain("inputmode");
+    expect(html).not.toContain("error-summary");
+  });
+
+  it("after a wrong code, then an error summary takes focus and names the field, the title says Error, and what was typed stays (D-123)", () => {
+    const html = owner({ kind: "step", error: "refused", typed: "12 34" });
+    expect(html).toContain("<title>Error: Your connections, site owner - Example Site</title>");
+    expect(html).toContain("<h1>Your connections</h1>");
+    expect(html).toContain('<div class="error-summary" tabindex="-1" autofocus aria-labelledby="error-summary-title">');
+    expect(html).toContain('<li><a href="#owner-code">');
+    expect(html).toContain('value="12 34"');
+    expect(html).toContain('aria-describedby="owner-code-hint owner-code-error" aria-invalid="true"');
+  });
+
+  it("after the code step, then each other Subject's Grants are under its email, each active one with its own named revoke form, and no code field (PR 4b)", () => {
+    const html = owner({ kind: "all", others: [{ email: "someone@example.test", rows: [active], more: false }], more: false });
+    expect(html).toContain("<title>Your connections and everyone else&#39;s - Example Site</title>");
+    expect(html).toContain('<h3 id="subject-1">someone@example.test</h3>');
+    expect(html).toContain('<h4 id="subject-1-grant-1">Fixture Client</h4>');
+    expect(html.match(/action="\/oauth\/grants\/revoke"/g)).toHaveLength(2);
+    expect(html).toContain('<form method="post" action="/oauth/grants/revoke" aria-label="Revoke Fixture Client for someone@example.test">');
+    expect(html).toContain('<input id="confirm-subject-1-grant-1" name="confirm" type="checkbox" value="yes" required>');
+    expect(html).toContain('<label for="confirm-subject-1-grant-1">Yes, revoke Fixture Client for someone@example.test (required)</label>');
+    // The form carries the Grant id only: no Subject id reaches the page.
+    expect(html.match(/<input type="hidden"[^>]*>/g)).toEqual(['<input type="hidden" name="grant" value="g1">', '<input type="hidden" name="grant" value="g1">']);
+    expect(html).not.toContain("owner-code");
+  });
+
+  it("after the Owner revoked another Subject's Grant, then the status names the client and that Subject's email", () => {
+    const html = renderGrants({ ...shell, rows: [], status: { kind: "revoked", client: "Fixture Client", email: "someone@example.test" }, more: false });
+    expect(html).toContain('<p class="status" role="status" tabindex="-1" autofocus>Revoked Fixture Client for someone@example.test. It can no longer use their connection.</p>');
+  });
+
+  it("security: then emails and typed codes are escaped text", () => {
+    const evil = '<script>x()</script>"onmouseover="y';
+    expect(owner({ kind: "step", error: "refused", typed: evil })).not.toContain('"onmouseover="');
+    const all = owner({ kind: "all", others: [{ email: evil, rows: [], more: false }], more: true });
+    expect(all).not.toContain("<script>x()");
+    expect(all).toContain("Only the first 20 people are shown.");
+  });
+});
+
+describe("given the Owner's backup codes (FER-0008 PR 4, D-36)", () => {
+  const all = (backup: { live: boolean; unspent: number; error?: "refused" | "locked"; typed?: string }) =>
+    renderGrants({ ...shell, rows: [], status: null, more: false, owner: { kind: "all", others: [], more: false, backup } });
+
+  it("with no set, then the section says so and a named form posts one labelled code field to /oauth/grants/backup-codes", () => {
+    const html = all({ live: false, unspent: 0 });
+    expect(html).toContain('<h2 id="backup">Backup codes</h2>');
+    expect(html).toContain("You have no backup codes yet.");
+    expect(html).toContain('<form method="post" action="/oauth/grants/backup-codes" novalidate aria-label="Make new backup codes">');
+    expect(html).toContain('<input id="backup-code" name="code" type="text" autocomplete="one-time-code" spellcheck="false" aria-describedby="backup-code-hint">');
+    expect(html).toContain('<button class="button" type="submit">Make new backup codes</button>');
+  });
+
+  it("then it counts what is left, and under three asks for a new set soon", () => {
+    expect(all({ live: true, unspent: 10 })).toContain("10 backup codes left.");
+    expect(all({ live: true, unspent: 10 })).not.toContain("soon");
+    expect(all({ live: true, unspent: 1 })).toContain("1 backup code left. Make a new set soon");
+    expect(all({ live: true, unspent: 0 })).toContain("No backup codes left. Make a new set soon");
+  });
+
+  it("after a wrong code, then the error summary names the backup field, the title says Error, and what was typed stays (D-123)", () => {
+    const html = all({ live: true, unspent: 4, error: "refused", typed: "abcd" });
+    expect(html).toMatch(/<title>Error: /);
+    expect(html).toContain('<li><a href="#backup-code">');
+    expect(html).toContain('value="abcd"');
+    expect(html).toContain('aria-describedby="backup-code-hint backup-code-error" aria-invalid="true"');
+  });
+
+  it("then the new set is shown once as a list, with what to do and a way back", () => {
+    const codes = ["ABCD-EFGH-JKLM-NPQR", "BCDE-FGHJ-KLMN-PQRS"];
+    const html = renderBackupCodes({ ...shell, codes });
+    expect(html).toContain("<title>Your new backup codes - Example Site</title>");
+    expect(html).toContain("<h1>Your new backup codes</h1>");
+    expect(html).toContain('<ol class="backup-codes">\n<li><code>ABCD-EFGH-JKLM-NPQR</code></li>\n<li><code>BCDE-FGHJ-KLMN-PQRS</code></li>\n</ol>');
+    expect(html).toContain("Keep these offline. Each works once. The old ones no longer work.");
+    expect(html).toContain('<form method="get" action="/oauth/grants" aria-label="Back to your connections">');
+  });
+
+  it("security: then typed codes and shown codes are escaped text", () => {
+    const evil = '<script>x()</script>"onmouseover="y';
+    expect(all({ live: true, unspent: 1, error: "refused", typed: evil })).not.toContain('"onmouseover="');
+    expect(renderBackupCodes({ ...shell, codes: [evil] })).not.toContain("<script>x()");
+  });
+});
+
+// FER-0010 PR 3: Forget me on the Grants page, and its done page.
+describe("given a Visitor's Grants page, when it renders (Forget me)", () => {
+  it("then a named Forget me section says what goes and what stays, with a required confirmation and a form posting to /oauth/grants/forget", () => {
+    const html = page([active]);
+    expect(html).toContain('<section class="panel" aria-labelledby="forget-me">');
+    expect(html).toContain('<h2 id="forget-me">Forget me</h2>');
+    expect(html).toContain('<form method="post" action="/oauth/grants/forget" aria-label="Forget me">');
+    expect(html).toContain('<input id="forget-confirm" name="confirm" type="checkbox" value="yes" required>');
+    expect(html).toContain('<label for="forget-confirm">Yes, revoke every connection and delete my email address (required)</label>');
+    expect(html).toContain("Every connection is revoked");
+    expect(html).toContain("The Audit log keeps");
+    expect(html.indexOf('id="forget-me"')).toBeLessThan(html.indexOf('aria-label="Sign out"'));
+  });
+
+  it("then the Owner's page says Forget me doesn't erase the site owner, with no form", () => {
+    const html = renderGrants({ ...shell, rows: [], status: null, more: false, forget: "owner" });
+    expect(html).toContain('<h2 id="forget-me">Forget me</h2>');
+    expect(html).toContain("Forget me doesn&#39;t erase the site owner.");
+    expect(html).not.toContain('action="/oauth/grants/forget"');
+  });
+
+  it("then its statuses take focus and say nothing was deleted", () => {
+    expect(page([], { kind: "forget", state: "unconfirmed" })).toContain('autofocus>Nothing was deleted. Tick the box to confirm Forget me.</p>');
+    expect(page([], { kind: "forget", state: "owner" })).toContain("autofocus>Nothing was deleted. Forget me doesn&#39;t erase the site owner.</p>");
+  });
+});
+
+describe("given Forget me ran, when the done page renders", () => {
+  it("then it says the connections were revoked and the address deleted, what the Audit log keeps, and offers no list or sign-out", () => {
+    const html = renderForgotten(shell);
+    expect(html).toContain("<title>You&#39;re forgotten");
+    expect(html).toContain('role="status"');
+    expect(html).toContain("Every connection you made is revoked");
+    expect(html).toContain("The Audit log keeps");
+    expect(html).not.toContain("Sign out");
+    expect(html).not.toMatch(/[A-Za-z0-9._-]+@[A-Za-z0-9-]+\.[a-z]/);
   });
 });

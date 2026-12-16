@@ -2,7 +2,7 @@
 group: "2026-12-07 Accessibility"
 ---
 
-### D-129 Until Overture serves pages, the browser a11y job runs nightly on main only and the real screen readers are parked [DECIDED 2026-12-09 by Stephen; amends D-121 layer 2/3, D-127]
+### D-129 Until Overture serves pages, the browser a11y job runs nightly on main only and the real screen readers are parked [DECIDED 2026-12-09 by Stephen; amends D-121 layer 2/3, D-127; paused further by D-354 until production launch]
 - **The browser a11y step** (D-121 layer 2, `check.sh --only a11y`) leaves `check.yml`: it never runs on a pull request or a push, only every night on `main`, from `.github/workflows/a11y-nightly.yml` (schedule only, read-only token, the same fetch-then-offline shape, no pull-request base so it always runs in full). A failure there is a red run on `main`. The required `check` job now needs only the gate job and the suites parts (PLAT-0009), no longer an a11y job. Laptops are unchanged: `check.sh` still runs `a11y`, with D-127's skip only when `GATE_A11Y_BASE` is set.
 - **The real screen readers** (D-121 layer 3, ACC-0003) are parked: `screen-readers.yml` and `screen-readers-nightly.yml` are `workflow_dispatch` only, with no inputs. `screen-readers.yml` can be run by hand; the nightly's jobs still need a scheduled run on `main`, so a dispatched nightly runs nothing, and its report job holds no `issues: write`, since the policy grants that only in a schedule-only workflow. All the testkit code and both files stay. The workflow policy accepts each file in its own shape from D-126 and D-128 or parked as above; every other refusal is unchanged.
 - **New a11y stories wait:** ACC-0004 and ACC-0005 depend on OVT-0001.

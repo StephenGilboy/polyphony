@@ -44,13 +44,12 @@ jobs:
           TF_VAR_access_owner_emails: ${{ secrets.TF_VAR_access_owner_emails }}
           TF_VAR_alert_emails: ${{ secrets.TF_VAR_alert_emails }}
           TF_VAR_budget_alert_limit: ${{ secrets.TF_VAR_budget_alert_limit }}
+          TF_VAR_cadence_mcp_rate_limit: ${{ secrets.TF_VAR_cadence_mcp_rate_limit }}
           GH_SETTINGS_READ_TOKEN: ${{ secrets.GH_SETTINGS_READ_TOKEN }}
           POLYPHONY_STAGING_HOST: ${{ vars.POLYPHONY_STAGING_HOST }}
           POLYPHONY_STAGING_ZONE: ${{ vars.POLYPHONY_STAGING_ZONE }}
           POLYPHONY_PRODUCTION_HOST: ${{ vars.POLYPHONY_PRODUCTION_HOST }}
           POLYPHONY_PRODUCTION_ZONE: ${{ vars.POLYPHONY_PRODUCTION_ZONE }}
-          STAGING_TF_VAR_tonic_publish_keys: ${{ vars.STAGING_TF_VAR_tonic_publish_keys }}
-          PRODUCTION_TF_VAR_tonic_publish_keys: ${{ vars.PRODUCTION_TF_VAR_tonic_publish_keys }}
         run: development/scripts/deploy/drift.sh
 
   settings:

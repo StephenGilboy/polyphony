@@ -5,7 +5,9 @@
 #   staging          staging's deploy token and read-write state credential
 #   staging-live     staging's read-only state credential and passphrase only
 #   production-plan  read-only production and shared credentials (D-171)
-#   production       production's write credentials, behind Stephen's approval
+#   production-gate  nothing: the Owner's approval, then a full check.yml run
+#                    on this commit (full-check, D-363)
+#   production       production's write credentials, after full-check
 # Every run: line calls a reviewed script (the workflow policy allows nothing
 # else here); values go through env:, never into a run: line.
 name: deploy
@@ -62,7 +64,7 @@ jobs:
           POLYPHONY_FERMATA_LIFETIMES: ${{ vars.POLYPHONY_FERMATA_LIFETIMES }}
           POLYPHONY_FERMATA_SIGN_IN_LIMITS: ${{ vars.POLYPHONY_FERMATA_SIGN_IN_LIMITS }}
           POLYPHONY_CADENCE_GRANT_LIMIT: ${{ vars.POLYPHONY_CADENCE_GRANT_LIMIT }}
-          TF_VAR_tonic_publish_keys: ${{ vars.TF_VAR_tonic_publish_keys }}
+          POLYPHONY_FERMATA_OAUTH_LIMIT: ${{ vars.POLYPHONY_FERMATA_OAUTH_LIMIT }}
           POLYPHONY_TONIC_FRAME: ${{ vars.POLYPHONY_TONIC_FRAME }}
         run: development/scripts/deploy/staging.sh
 
@@ -133,15 +135,36 @@ jobs:
           SHARED_TF_STATE_PASSPHRASE: ${{ secrets.SHARED_TF_STATE_PASSPHRASE }}
           TF_VAR_alert_emails: ${{ secrets.TF_VAR_alert_emails }}
           TF_VAR_budget_alert_limit: ${{ secrets.TF_VAR_budget_alert_limit }}
+          TF_VAR_cadence_mcp_rate_limit: ${{ secrets.TF_VAR_cadence_mcp_rate_limit }}
           POLYPHONY_STAGING_HOST: ${{ vars.POLYPHONY_STAGING_HOST }}
           POLYPHONY_STAGING_ZONE: ${{ vars.POLYPHONY_STAGING_ZONE }}
           POLYPHONY_PRODUCTION_HOST: ${{ vars.POLYPHONY_PRODUCTION_HOST }}
           POLYPHONY_PRODUCTION_ZONE: ${{ vars.POLYPHONY_PRODUCTION_ZONE }}
-          TF_VAR_tonic_publish_keys: ${{ vars.TF_VAR_tonic_publish_keys }}
         run: development/scripts/deploy/production-plan.sh
 
-  production:
+  # The production approval (D-363): the Owner approves this job, in the
+  # production-gate environment, which holds no secrets. It then finds a
+  # passed full check.yml run on this exact commit, or starts one and waits
+  # (require-full-check.sh). The only job here that holds actions: write.
+  full-check:
     needs: production-plan
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    environment: production-gate
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: development/scripts/deploy/require-full-check.sh
+
+  production:
+    needs: [production-plan, full-check]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -176,8 +199,8 @@ jobs:
           SHARED_TF_STATE_PASSPHRASE: ${{ secrets.SHARED_TF_STATE_PASSPHRASE }}
           TF_VAR_alert_emails: ${{ secrets.TF_VAR_alert_emails }}
           TF_VAR_budget_alert_limit: ${{ secrets.TF_VAR_budget_alert_limit }}
+          TF_VAR_cadence_mcp_rate_limit: ${{ secrets.TF_VAR_cadence_mcp_rate_limit }}
           POLYPHONY_OWNER_TOTP_SECRET: ${{ secrets.POLYPHONY_OWNER_TOTP_SECRET }}
-          POLYPHONY_OWNER_BACKUP_CODES: ${{ secrets.POLYPHONY_OWNER_BACKUP_CODES }}
           POLYPHONY_OWNER_EMAIL: ${{ secrets.POLYPHONY_OWNER_EMAIL }}
           POLYPHONY_SUBJECT_PEPPER: ${{ secrets.POLYPHONY_SUBJECT_PEPPER }}
           POLYPHONY_ACCESS_OWNER_IDENTITY: ${{ secrets.POLYPHONY_ACCESS_OWNER_IDENTITY }}
@@ -191,6 +214,5 @@ jobs:
           POLYPHONY_LICENCE_HOLDER: ${{ vars.POLYPHONY_LICENCE_HOLDER }}
           POLYPHONY_CONTENT_LICENCE: ${{ vars.POLYPHONY_CONTENT_LICENCE }}
           POLYPHONY_LICENCE_REQUEST_POINTER: ${{ vars.POLYPHONY_LICENCE_REQUEST_POINTER }}
-          TF_VAR_tonic_publish_keys: ${{ vars.TF_VAR_tonic_publish_keys }}
           POLYPHONY_TONIC_FRAME: ${{ vars.POLYPHONY_TONIC_FRAME }}
         run: development/scripts/deploy/production.sh

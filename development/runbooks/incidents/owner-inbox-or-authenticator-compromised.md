@@ -10,17 +10,20 @@ The Owner's email inbox receives sign-in links and alerts; his authenticator hol
 
 ## First five minutes
 
-1. Turn Lockdown on, with a TOTP or backup code from a device you still trust: every Grant is revoked and nothing new is issued until you clear it (D-37). Steps: `development/runbooks/lockdown.md` (planned: FER-0009).
+1. Turn Lockdown on, with a TOTP or backup code from a device you still trust: every Grant is revoked and nothing new is issued until you clear it (D-37). Steps: [Lockdown](../lockdown.md).
 2. From a clean device, secure the inbox: change its password, sign out every session, and check its recovery settings and forwarding rules.
 3. If both the authenticator and every backup code are gone, recovery is only through the Cloudflare account (D-36).
 
 ## Contain
 
-- Owner: replace production's TOTP secret and backup codes, then enrol the new secret in the authenticator and keep the codes offline. The next production deploy puts them.
+- Owner: replace production's TOTP secret, then enrol the new secret in the authenticator. The next production deploy puts it.
 
   ```sh
   development/scripts/bootstrap/bootstrap.sh --rotate owner-totp
   ```
+
+- Owner: make a new set of backup codes on the connections page (`/oauth/grants`, after its code step, under "Backup codes"): the old set stops working at once, and the Owner is emailed that a set was made. Keep the ten new codes offline; the page shows them once.
+- A backup code that was already used, entered again, is refused, counted and emailed at once. Two different backup codes entered within the same second for one Owner sign-in are both spent and release it once: count both as gone.
 
 - Owner: secure the Cloudflare and GitHub accounts too, since the inbox can reset them: revoke sessions, re-enrol their second factors, roll API tokens, and read their audit logs ([a leaked Cloudflare or GitHub token](leaked-cloudflare-or-github-token.md)).
 

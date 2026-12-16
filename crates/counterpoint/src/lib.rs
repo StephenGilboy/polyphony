@@ -27,7 +27,9 @@ mod error;
 mod health;
 mod ids;
 mod lifetime;
+mod lockdown;
 mod manifest;
+mod owner_backup;
 mod owner_totp;
 mod policy;
 pub mod refused;
@@ -65,8 +67,16 @@ pub use lifetime::{
     SubjectKind, access_token_lifetime, check_lifetimes, grant_expires_at, grant_lifetime,
     may_refresh, sign_in_link_state, subject_kind,
 };
+pub use lockdown::{
+    LockdownRequest, LockdownRow, LockdownStart, LockdownState, LockdownSwitch, LockdownVerdict,
+    grant_alive, lockdown_allows, lockdown_mark, may_grant, read_lockdown, switch_lockdown,
+};
 pub use manifest::{
     MAX_DESCRIPTION_CHARS, MAX_MANIFEST_BYTES, MAX_SCHEMA_DEPTH, ToolManifest, ToolSpec,
+};
+pub use owner_backup::{
+    BACKUP_CODE_CHARS, BACKUP_SET_SIZE, BackupCode, BackupDecision, BackupFound, OwnerCodeKind,
+    accept_backup, display_backup_code, normalise_backup_code, owner_code_kind,
 };
 pub use owner_totp::{
     ALERT_WINDOW_SECS, CODE_DIGITS, CodeDecision, FAILED_CODE_WINDOW_SECS, MAX_FAILED_CODES,
@@ -81,7 +91,11 @@ pub use policy::{
     subject_from_digest,
 };
 pub use result::{Content, ToolErrorCode, ToolResult};
-pub use retention::{RETENTION, RetentionFrom, RetentionRecord, RetentionRule, retention_json};
+pub use retention::{
+    ForgetAllowed, GrantSpan, RETENTION, RetentionFrom, RetentionRecord, RetentionRule,
+    SubjectRetention, forget_allowed, lapsed_grant_cutoff, retention_cutoff, retention_json,
+    subject_candidate_cutoff, subject_forgettable, subject_live_grant_cutoff,
+};
 pub use scope::{Scope, ScopeSet, Verb};
 #[cfg(feature = "edge")]
 pub use signing::edge;

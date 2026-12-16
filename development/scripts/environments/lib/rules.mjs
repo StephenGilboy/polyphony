@@ -16,7 +16,8 @@
 //   {{oauth-issuer}} from the hosts, {{owner-subject-id}} and
 //   {{fermata-lifetimes}} and {{fermata-sign-in-limits}} from facts, each
 //   listed Rate Limiting binding's numbers from its own deploy config
-//   (facts.signInLimits for Fermata's, facts.grantLimit for Cadence's, CAD-0004)
+//   (facts.signInLimits for Fermata's sign-in, facts.oauthLimit for its OAuth
+//   endpoints (FU-727), facts.grantLimit for Cadence's, CAD-0004)
 //   (FER-0003 PR 3b, RATELIMIT_FILLS), and each D1/KV id placeholder
 //   {{<component>-<d1|kv>-id-<env>}} from facts.storage, the environment's
 //   storage ids by component (FER-0004, FU-450).
@@ -34,13 +35,14 @@ import {
   RATE_LIMIT_PERIODS,
   readFermataSignInLimits,
   readCadenceGrantLimit,
+  readFermataOAuthLimit,
   oauthIssuerUrl,
   routeTemplateFor,
   routesFor,
   storageKey,
   workerName,
 } from "../../../../edge/packages/testkit/src/environments.ts";
-import { tonicFrameProblem, tonicPublishKeysProblem } from "./tonic.mjs";
+import { tonicFrameProblem } from "./tonic.mjs";
 
 const README = "development/scripts/environments/README.md";
 
@@ -182,10 +184,9 @@ export const VAR_PLACEHOLDERS = {
   // /privacy on staging's own host. Production's comes with Overture's site
   // config (FU-480).
   "{{privacy-href}}": ["staging"],
-  // Tonic's frame (TON-0005, D-104), from POLYPHONY_TONIC_FRAME, and its
-  // publish verifying keys, from the root's tonic_publish_keys output (FU-421).
+  // Tonic's frame (TON-0005, D-104), from POLYPHONY_TONIC_FRAME. Its publish
+  // verifying keys are a generated secret since TON-0007, not a placeholder.
   "{{tonic-frame}}": ["staging", "production"],
-  "{{tonic-publish-keys}}": ["staging", "production"],
   // Overture's privacy notice (OVT-0009, D-143): the components deployed in
   // this environment, and the content licence and its holder (D-119), from
   // the identity config.
@@ -254,6 +255,8 @@ export function signInSender(env, hosts) {
 export const UNFILLED_LIMIT = Object.freeze({ limit: 1, period: 60 });
 export const RATELIMIT_FILLS = {
   "fermata:SIGN_IN_IP_LIMIT": { placeholder: "{{fermata-sign-in-network-limit}}", envs: ["staging", "production"] },
+  // FU-727 (D-359): Fermata's per-network limit on its public OAuth endpoints, from POLYPHONY_FERMATA_OAUTH_LIMIT.
+  "fermata:OAUTH_NETWORK_LIMIT": { placeholder: "{{fermata-oauth-network-limit}}", envs: ["staging", "production"] },
   // CAD-0004 (D-327): Cadence's per-Grant limit, from POLYPHONY_CADENCE_GRANT_LIMIT.
   "cadence:GRANT_LIMIT": { placeholder: "{{cadence-grant-limit}}", envs: ["staging", "production"] },
 };
@@ -264,6 +267,7 @@ const RATELIMIT_READERS = {
     const limits = readFermataSignInLimits(facts?.signInLimits);
     return limits.ok ? { ok: true, value: limits.value.perNetwork } : limits;
   },
+  "fermata:OAUTH_NETWORK_LIMIT": (facts) => readFermataOAuthLimit(facts?.oauthLimit),
   "cadence:GRANT_LIMIT": (facts) => readCadenceGrantLimit(facts?.grantLimit),
 };
 const RATELIMIT_KEYS = new Set(["name", "namespace_id", "simple"]);
@@ -967,12 +971,6 @@ function fillVars(env, vars, hosts, facts) {
       const problem = tonicFrameProblem(facts?.tonicFrame);
       if (problem !== null) return { ok: false, reason: `vars.${k}: ${v}: ${problem}` };
       out[k] = facts.tonicFrame;
-      continue;
-    }
-    if (v === "{{tonic-publish-keys}}") {
-      const problem = tonicPublishKeysProblem(facts?.tonicPublishKeys);
-      if (problem !== null) return { ok: false, reason: `vars.${k}: ${v}: ${problem} (the root's output, from TF_VAR_tonic_publish_keys)` };
-      out[k] = facts.tonicPublishKeys;
       continue;
     }
     if (v === "{{live-components}}") {

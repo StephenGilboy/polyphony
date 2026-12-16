@@ -13,11 +13,26 @@ export const GRANTS_PATH = "/oauth/grants";
 export const GRANTS_SENT_PATH = "/oauth/grants/sent";
 export const GRANTS_REVOKE_PATH = "/oauth/grants/revoke";
 export const GRANTS_SIGN_OUT_PATH = "/oauth/grants/sign-out";
+export const GRANTS_OWNER_PATH = "/oauth/grants/owner";
+/** Where the Owner makes a new backup set (FER-0008 PR 4, D-36). */
+export const GRANTS_BACKUP_PATH = "/oauth/grants/backup-codes";
+/** The panic button and the clear (FER-0009, D-37): the verified Owner's form. */
+export const GRANTS_LOCKDOWN_PATH = "/oauth/grants/lockdown";
+/** Forget me (FER-0010): a Visitor ends every Grant and deletes their address. */
+export const GRANTS_FORGET_PATH = "/oauth/grants/forget";
+/** The largest Forget me form read: it holds one ticked box. */
+export const FORGET_FORM_MAX = 256;
+/** Below this many unspent codes the page asks for a new set soon. */
+export const BACKUP_NUDGE_BELOW = 3;
 export const GRANTS_COOKIE = "__Host-fermata-grants";
 /** The library's first page of a Subject's Grants; the page says when there are more (FU-632). */
 export const GRANTS_LIST_MAX = 100;
 /** The largest revoke form read, in bytes. */
 export const REVOKE_FORM_MAX = 1024;
+/** The most other Subjects the Owner's all-Grants view lists, each with its own library and storage reads; the page says when there are more. */
+export const OWNER_VIEW_SUBJECTS_MAX = 20;
+/** The largest Owner step form read, in bytes. */
+export const OWNER_STEP_FORM_MAX = 256;
 
 /** A session id: 32 random bytes in unpadded base64url, as a Sign-in link's token. */
 const SESSION_ID = /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/;
@@ -126,6 +141,27 @@ export function revokeFormOf(body: string): { readonly grantId: string } | null 
   return Object.freeze({ grantId });
 }
 
+/** What the Owner typed in the step's form: exactly one `code` field, else "" (which no code matches). */
+export function ownerStepCodeOf(body: string): string {
+  if (new TextEncoder().encode(body).length > OWNER_STEP_FORM_MAX) return "";
+  const form = new URLSearchParams(body);
+  if ([...form.keys()].some((k) => k !== "code")) return "";
+  return only(form, "code") ?? "";
+}
+
+/** The Lockdown form's fields: the state asked for and the code; anything else, or a state that is neither on nor off, is no request. */
+export function lockdownFormOf(body: string): { readonly on: boolean; readonly code: string } | null {
+  if (new TextEncoder().encode(body).length > OWNER_STEP_FORM_MAX) return null;
+  const form = new URLSearchParams(body);
+  if ([...form.keys()].some((k) => k !== "code" && k !== "state")) return null;
+  const state = only(form, "state");
+  if (state !== "on" && state !== "off") return null;
+  return Object.freeze({ on: state === "on", code: only(form, "code") ?? "" });
+}
+
+/** One other Subject's Grants in the Owner's all-Grants view (D-326): the Subject's email and rows. */
+export type SubjectGrants = { readonly email: string; readonly rows: readonly GrantRow[]; readonly more: boolean };
+
 /** Whether a link's form is a Grants link's Open: exactly one `decision=open`. An authorize link's approve or deny never is. */
 export function openDecisionOf(body: string): boolean {
   return only(new URLSearchParams(body), "decision") === "open";
@@ -165,20 +201,72 @@ export function grantsSessionHashInput(id: string): string {
   return `grants-session:${id}`;
 }
 
-export type GrantsStatus = { readonly kind: "revoked"; readonly client: string } | { readonly kind: "nothing" } | { readonly kind: "failed" };
+/** A status after a revoke; `email` is set when the verified Owner revoked another Subject's Grant (FER-0005 PR 4b). */
+export type GrantsStatus =
+  | { readonly kind: "revoked"; readonly client: string; readonly email?: string }
+  | { readonly kind: "nothing" }
+  | { readonly kind: "failed" }
+  | { readonly kind: "lockdown"; readonly state: "on" | "off" | "unchanged" }
+  | { readonly kind: "forget"; readonly state: "unconfirmed" | "owner" };
+
+/**
+ * Whether a Forget me form is confirmed: exactly one `confirm=yes` and no
+ * other field. The form names no address or SubjectId: Forget me acts only
+ * on the session's own Subject.
+ */
+export function forgetConfirmedOf(body: string): boolean {
+  if (new TextEncoder().encode(body).length > FORGET_FORM_MAX) return false;
+  const form = new URLSearchParams(body);
+  return [...form.keys()].every((k) => k === "confirm") && only(form, "confirm") === "yes";
+}
+
+/**
+ * The Forget me status the page shows (FER-0010): `forget=unconfirmed`
+ * always, `forget=owner` only on the Owner's own page, so a made-up link
+ * can't tell a Visitor something about the Owner. Anything else is none.
+ */
+export function forgetStatus(query: URLSearchParams, owner: boolean): GrantsStatus | null {
+  const keys = [...query.keys()];
+  if (keys.length !== 1 || keys[0] !== "forget") return null;
+  const v = only(query, "forget");
+  if (v === "unconfirmed" || (v === "owner" && owner)) return Object.freeze({ kind: "forget" as const, state: v });
+  return null;
+}
+
+/**
+ * The Lockdown status a verified Owner's page shows (FER-0009): `lockdown=on`
+ * or `off` only when Lockdown is in that state now, `unchanged` always; any
+ * other query is no Lockdown status.
+ */
+export function lockdownStatus(query: URLSearchParams, on: boolean): GrantsStatus | null {
+  const keys = [...query.keys()];
+  if (keys.length !== 1 || keys[0] !== "lockdown") return null;
+  const v = only(query, "lockdown");
+  if (v === "unchanged" || (v === "on" && on) || (v === "off" && !on)) return Object.freeze({ kind: "lockdown" as const, state: v });
+  return null;
+}
+
+const ended = (r: GrantRow, id: string | null) => r.grantId === id && (r.state === "revoked" || r.state === "revoked_by_owner");
 
 /**
  * The status the page shows, from its query. `revoked=<id>` names a client
- * only for this Subject's own revoked Grant, so a made-up link can't make
- * the page say something false. Anything else shows no status.
+ * only for a revoked Grant the page itself lists: this Subject's own, or,
+ * in the verified Owner's view, `others`' with their email. So a made-up
+ * link can't make the page say something false. Anything else shows no
+ * status.
  */
-export function grantsStatus(query: URLSearchParams, view: GrantsView): GrantsStatus | null {
+export function grantsStatus(query: URLSearchParams, view: GrantsView, others: readonly SubjectGrants[] = []): GrantsStatus | null {
   const keys = [...query.keys()];
   if (keys.length !== 1) return null;
   if (keys[0] === "revoked") {
     const id = only(query, "revoked");
-    const row = view.rows.find((r) => r.grantId === id && (r.state === "revoked" || r.state === "revoked_by_owner"));
-    return row === undefined ? null : Object.freeze({ kind: "revoked" as const, client: row.client });
+    const row = view.rows.find((r) => ended(r, id));
+    if (row !== undefined) return Object.freeze({ kind: "revoked" as const, client: row.client });
+    for (const s of others) {
+      const theirs = s.rows.find((r) => ended(r, id));
+      if (theirs !== undefined) return Object.freeze({ kind: "revoked" as const, client: theirs.client, email: s.email });
+    }
+    return null;
   }
   const result = only(query, "result");
   if (result === "nothing") return Object.freeze({ kind: "nothing" as const });

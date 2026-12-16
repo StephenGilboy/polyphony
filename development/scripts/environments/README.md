@@ -72,7 +72,6 @@ A var may hold, as its whole value, one placeholder the guard fills at deploy, a
 | `{{fermata-sign-in-limits}}` | `env.staging`, `env.production` | the `per_email` part of `POLYPHONY_FERMATA_SIGN_IN_LIMITS`, as `{"per_email":{...}}` (FER-0003 PR 3b, D-268); its values are Fermata's to judge when the form is used |
 | `{{access-ci-client-id}}` | `env.staging` only | `POLYPHONY_ACCESS_CI_CLIENT_ID`: CI's Access service token's client id, the only identity staging's mail capture store answers (D-280) |
 | `{{tonic-frame}}` | `env.staging`, `env.production` | `POLYPHONY_TONIC_FRAME`: exactly `owner`, `about` and `source`, judged by Tonic's own `parseFrame` (TON-0005; `lib/tonic.mjs`) |
-| `{{tonic-publish-keys}}` | `env.staging`, `env.production` | `POLYPHONY_TONIC_PUBLISH_KEYS`, from the root's `tonic_publish_keys` output (FU-421): a JWK Set of one or more Ed25519 public keys, `kty`, `crv`, `kid` and `x` only |
 | `{{live-components}}` | `env.staging`, `env.production` | `POLYPHONY_LIVE_COMPONENTS`, which the deploy sets itself: the environment's whole deploy list minus the never-public Workers, as a JSON array of component names (OVT-0009; Overture's privacy notice lists exactly these) |
 | `{{content-licence}}` | `env.staging`, `env.production` | `POLYPHONY_CONTENT_LICENCE` from the deploy config (OVT-0009; Overture's terms of use name it) |
 | `{{licence-holder}}` | `env.staging`, `env.production` | `POLYPHONY_LICENCE_HOLDER` from the deploy config (OVT-0009) |

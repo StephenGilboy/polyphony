@@ -37,17 +37,24 @@ test("given GitHub keeps secret and variable names in capitals, names that diffe
   assert.match(d, /environments\.staging\.variables/);
 });
 
-test("security: given the production environment, the file has Stephen as its only reviewer, main only, no admin bypass and prevent self-review on", () => {
-  const p = desired().environments.production;
-  assert.deepEqual(p.reviewers, ["owner-login"]);
-  assert.deepEqual(p.branches, ["main"]);
-  assert.equal(p.can_admins_bypass, false);
-  assert.equal(p.prevent_self_review, true);
+test("security: given the production approval (D-363), production-gate has Stephen as its only reviewer, main only, no admin bypass, prevent self-review on, and no secrets or variables", () => {
+  const g = desired().environments["production-gate"];
+  assert.deepEqual(g.reviewers, ["owner-login"]);
+  assert.deepEqual(g.branches, ["main"]);
+  assert.equal(g.can_admins_bypass, false);
+  assert.equal(g.prevent_self_review, true);
+  assert.deepEqual(g.secrets, []);
+  assert.deepEqual(g.variables, []);
   for (const [name, e] of Object.entries(desired().environments)) {
     assert.deepEqual(e.branches, ["main"], `${name} is main only`);
     assert.equal(e.can_admins_bypass, false, name);
-    if (name !== "production") assert.deepEqual(e.reviewers, [], `${name} has no reviewer`);
+    if (name !== "production-gate") assert.deepEqual(e.reviewers, [], `${name} has no reviewer`);
   }
+});
+
+test("security: given the apply calls, production-gate gets its reviewer before production loses its own, so there is never a moment with no approval", () => {
+  const paths = applyCalls(desired()).filter((c) => c.method === "PUT" && /\/environments\/[^/]+$/.test(c.path)).map((c) => c.path.split("/").pop());
+  assert.ok(paths.indexOf("production-gate") >= 0 && paths.indexOf("production-gate") < paths.indexOf("production"), paths.join(","));
 });
 
 test("security: given the environments, the read-only ones hold no write credential's name", () => {
@@ -59,9 +66,9 @@ test("security: given the environments, the read-only ones hold no write credent
   assert.ok(!desired().environments["staging-live"].secrets.some((s) => /API_TOKEN/.test(s)));
   assert.ok(!Object.values(desired().environments).some((e) => e.secrets.includes("CF_ACCESS_CLIENT_SECRET")), "D-150: never a GitHub secret");
   for (const name of ["staging", "staging-live", "production-plan", "drift"]) {
-    assert.ok(!desired().environments[name].secrets.some((s) => /TOTP|BACKUP/.test(s)), `D-170: staging's are derived, never a GitHub secret (${name})`);
+    assert.ok(!desired().environments[name].secrets.some((s) => /TOTP|BACKUP/.test(s)), `D-170: staging's TOTP secret is derived, never a GitHub secret (${name})`);
   }
-  assert.deepEqual(desired().environments.production.secrets.filter((s) => /TOTP|BACKUP/.test(s)).sort(), ["POLYPHONY_OWNER_BACKUP_CODES", "POLYPHONY_OWNER_TOTP_SECRET"], "production's are random, from the bootstrap, behind the approval");
+  assert.deepEqual(desired().environments.production.secrets.filter((s) => /TOTP|BACKUP/.test(s)).sort(), ["POLYPHONY_OWNER_TOTP_SECRET"], "production's TOTP secret is random, from the bootstrap, behind the approval; backup codes are Fermata's alone (D-355)");
 });
 
 test("security: given an extra collaborator, the agent with maintain or admin, or the agent as a reviewer, drift fails naming it", () => {
@@ -74,14 +81,14 @@ test("security: given an extra collaborator, the agent with maintain or admin, o
     assert.match(diffSettings(desired(), o2).join("\n"), /collaborators\.agent-login.*write.*got.*(maintain|admin)/);
   }
   const o3 = clone(desired());
-  o3.environments.production.reviewers.push("agent-login");
-  assert.match(diffSettings(desired(), o3).join("\n"), /environments\.production\.reviewers/);
+  o3.environments["production-gate"].reviewers.push("agent-login");
+  assert.match(diffSettings(desired(), o3).join("\n"), /environments\.production-gate\.reviewers/);
 });
 
 test("security: given prevent self-review off or admin bypass on, drift fails", () => {
   const o = clone(desired());
-  o.environments.production.prevent_self_review = false;
-  o.environments.production.can_admins_bypass = true;
+  o.environments["production-gate"].prevent_self_review = false;
+  o.environments["production-gate"].can_admins_bypass = true;
   const d = diffSettings(desired(), o).join("\n");
   assert.match(d, /prevent_self_review/);
   assert.match(d, /can_admins_bypass/);
@@ -116,7 +123,7 @@ test("given PLAT-0005's checklist, the file keeps it: squash only, no auto-merge
 
 test("given no agent identity yet (fallback (c)), the file resolves with prevent self-review off and says so", () => {
   const d = resolveSettings(RAW, { owner: "owner-login", agent: "" });
-  assert.equal(d.environments.production.prevent_self_review, false);
+  assert.equal(d.environments["production-gate"].prevent_self_review, false);
   assert.deepEqual(Object.keys(d.collaborators), ["owner-login"]);
   assert.match(d.notes.join("\n"), /no agent identity.*D-172's fallback/);
 });
@@ -127,7 +134,7 @@ test("security: given the apply calls, none writes a secret value, and the agent
   assert.ok(!calls.some((c) => /\/secrets\//.test(c.path) && c.method !== "DELETE"));
   const collab = calls.filter((c) => /\/collaborators\//.test(c.path));
   assert.deepEqual(collab.map((c) => [c.path.split("/").pop(), c.body.permission]), [["agent-login", "push"]]);
-  const prod = calls.find((c) => c.path.endsWith("/environments/production"));
+  const prod = calls.find((c) => c.path.endsWith("/environments/production-gate"));
   assert.equal(prod.body.prevent_self_review, true);
   assert.equal(prod.body.can_admins_bypass, false);
   assert.deepEqual(prod.body.reviewers, [{ type: "User", login: "owner-login" }]);
@@ -139,6 +146,7 @@ test("given the deploy jobs' credential map, each environment's expected secret 
   const { secretNames } = await import("../../../deploy/lib/config.mjs");
   const identity = ["POLYPHONY_OWNER_EMAIL", "POLYPHONY_ACCESS_OWNER_IDENTITY"];
   for (const [name, e] of Object.entries(desired().environments)) {
+    if (name === "production-gate") { assert.deepEqual(e.secrets, [], name); continue; }
     const want = [...secretNames(name), ...(["staging", "production"].includes(name) ? identity : [])].sort();
     assert.deepEqual([...e.secrets].sort(), want, name);
   }

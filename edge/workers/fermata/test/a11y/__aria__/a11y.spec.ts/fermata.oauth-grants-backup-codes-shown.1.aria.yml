@@ -1,0 +1,33 @@
+- link "Skip to content":
+  - /url: "#main"
+- banner:
+  - paragraph: An Example Site With A Rather Long Name For Phone Widths
+- main:
+  - heading "Your new backup codes" [level=1]
+  - paragraph: Keep these offline. Each works once. The old ones no longer work.
+  - list:
+    - listitem:
+      - code: WXYZ-2345-67AB-CDEA
+    - listitem:
+      - code: WXYZ-2345-67AB-CDEB
+    - listitem:
+      - code: WXYZ-2345-67AB-CDEC
+    - listitem:
+      - code: WXYZ-2345-67AB-CDED
+    - listitem:
+      - code: WXYZ-2345-67AB-CDEE
+    - listitem:
+      - code: WXYZ-2345-67AB-CDEF
+    - listitem:
+      - code: WXYZ-2345-67AB-CDEG
+    - listitem:
+      - code: WXYZ-2345-67AB-CDEH
+    - listitem:
+      - code: WXYZ-2345-67AB-CDEJ
+    - listitem:
+      - code: WXYZ-2345-67AB-CDEK
+  - paragraph: "Save them in your password manager or print them now: this page won't show them again."
+  - form "Back to your connections":
+    - button "Back to your connections"
+- contentinfo:
+  - paragraph: Signing in with your email only proves you can read it. You see and revoke only your own connections.

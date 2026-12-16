@@ -34,5 +34,17 @@
     "holds": "a Pending owner grant waiting for the Owner to confirm it: the client's id and name, its redirect host, the Scopes asked for, the authorization request's query, a hash of the asking browser's cookie and the Owner's SubjectId",
     "keep_hours": 24,
     "counts_from": "grant_ended"
+  },
+  {
+    "record": "grants_session",
+    "holds": "a Grants page session, opened from a Sign-in link to see and revoke Grants: a keyed hash of the session's id, its SubjectId, when it started and whether the Owner's second step made it",
+    "keep_hours": 24,
+    "counts_from": "created"
+  },
+  {
+    "record": "retired_refresh_token",
+    "holds": "a hash of each refresh token that was replaced, with its Grant's id and when it was replaced, so an old token used again is noticed and ends the Grant",
+    "keep_hours": 24,
+    "counts_from": "grant_ended"
   }
 ]

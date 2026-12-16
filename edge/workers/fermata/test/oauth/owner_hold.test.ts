@@ -4,9 +4,9 @@
 // shown, binds it to this browser with its own Strict cookie, writes
 // owner_grant_requested and answers the code page. On real local D1 and KV.
 import { TEST_REDIRECT_URI, pkce } from "@polyphony/testkit/fermata/client";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { OWNER_GRANT_COOKIE, ownerGrantHashInput } from "../../src/domain/owner_grant/pending.ts";
-import { keyedHash, pagesFor } from "../../src/shell/oauth/link.ts";
+import { keyedHash, pagesFor } from "../../src/shell/pages.ts";
 import { identityOf } from "../fixtures/config.ts";
 import { freshStorePerTest } from "../storage/fixtures.ts";
 import { db, fermataFor, registered, rows } from "./harness.ts";
@@ -97,10 +97,17 @@ describe("given a Pending owner grant exists", () => {
 });
 
 describe("given a Pending owner grant at its edges", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it("when it is 599 seconds old and another is asked for, then it still blocks the new one", async () => {
     const { f, clientId } = await asOwner();
     await db.batch([db.prepare("DROP TRIGGER pending_owner_grants_fixed")]);
-    await db.prepare("UPDATE pending_owner_grants SET created_at = created_at - 599").run();
+    // One frozen clock for the ageing and the second request, so no second boundary falls between them.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const now = Math.floor(Date.now() / 1000);
+    await db.prepare("UPDATE pending_owner_grants SET created_at = ?1").bind(now - 599).run();
     const { challenge } = await pkce();
     const r = await f.client.authorize({ clientId, redirectUri: TEST_REDIRECT_URI, challenge, scope: "fugue:write" });
     expect(r.status).toBe(409);

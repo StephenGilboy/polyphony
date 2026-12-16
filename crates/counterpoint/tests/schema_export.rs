@@ -21,10 +21,12 @@ mod schema_export {
     use std::path::{Path, PathBuf};
 
     use counterpoint::{
-        AccessIdentity, CallFailure, CodeDecision, CounterpointError, HealthEvent, HealthPolicy,
-        IsolateBreakers, Lifetimes, LinkState, MotifHealth, MotifStatus, OwnerAttempt, ProbeAnswer,
-        Registry, Scope, ScopeClaims, ScopeRequest, ScopeSet, SubjectKind, ToolManifest, ToolName,
-        ToolResult, UiResource,
+        AccessIdentity, BackupDecision, BackupFound, CallFailure, CodeDecision, CounterpointError,
+        ForgetAllowed, HealthEvent, HealthPolicy, IsolateBreakers, Lifetimes, LinkState,
+        LockdownRequest, LockdownState, LockdownSwitch, LockdownVerdict, MotifHealth, MotifStatus,
+        OwnerAttempt, OwnerCodeKind, ProbeAnswer, Registry, RetentionRecord, Scope, ScopeClaims,
+        ScopeRequest, ScopeSet, SubjectKind, SubjectRetention, ToolManifest, ToolName, ToolResult,
+        UiResource,
     };
     use schemars::{JsonSchema, schema_for};
 
@@ -45,8 +47,13 @@ mod schema_export {
                 "counterpoint_error.schema.json",
                 render::<CounterpointError>(),
             ),
+            ("forget_allowed.schema.json", render::<ForgetAllowed>()),
             ("lifetimes.schema.json", render::<Lifetimes>()),
             ("link_state.schema.json", render::<LinkState>()),
+            ("lockdown_request.schema.json", render::<LockdownRequest>()),
+            ("lockdown_state.schema.json", render::<LockdownState>()),
+            ("lockdown_switch.schema.json", render::<LockdownSwitch>()),
+            ("lockdown_verdict.schema.json", render::<LockdownVerdict>()),
             ("motif_health.schema.json", render::<MotifHealth>()),
             (
                 "motif_health_breakers.schema.json",
@@ -68,12 +75,23 @@ mod schema_export {
                 render::<Vec<MotifStatus>>(),
             ),
             ("owner_attempt.schema.json", render::<OwnerAttempt>()),
+            (
+                "owner_backup_decision.schema.json",
+                render::<BackupDecision>(),
+            ),
+            ("owner_backup_found.schema.json", render::<BackupFound>()),
+            ("owner_code_kind.schema.json", render::<OwnerCodeKind>()),
             ("owner_code_decision.schema.json", render::<CodeDecision>()),
+            ("retention_record.schema.json", render::<RetentionRecord>()),
             ("scope.schema.json", render::<Scope>()),
             ("scope_claims.schema.json", render::<ScopeClaims>()),
             ("scope_request.schema.json", render::<ScopeRequest>()),
             ("scope_set.schema.json", render::<ScopeSet>()),
             ("subject_kind.schema.json", render::<SubjectKind>()),
+            (
+                "subject_retention.schema.json",
+                render::<SubjectRetention>(),
+            ),
             ("tool_manifest.schema.json", render::<ToolManifest>()),
             ("tool_name.schema.json", render::<ToolName>()),
             ("tool_result.schema.json", render::<ToolResult>()),
@@ -153,7 +171,7 @@ mod schema_export {
         let outcome = export(&dir, write, ci);
         assert_eq!(
             outcome,
-            Ok(Outcome { checked: 23 }),
+            Ok(Outcome { checked: 33 }),
             "{}",
             outcome.as_ref().err().map_or("", String::as_str)
         );
@@ -190,8 +208,8 @@ mod schema_export {
     #[test]
     fn given_matching_files_when_compared_then_it_passes() {
         let s = Scratch::filled("matching");
-        assert_eq!(export(&s.0, false, false), Ok(Outcome { checked: 23 }));
-        assert_eq!(export(&s.0, false, true), Ok(Outcome { checked: 23 }));
+        assert_eq!(export(&s.0, false, false), Ok(Outcome { checked: 33 }));
+        assert_eq!(export(&s.0, false, true), Ok(Outcome { checked: 33 }));
     }
 
     #[test]
@@ -251,14 +269,14 @@ mod schema_export {
         let s = Scratch::new("write");
         let error = export(&s.0, true, false).unwrap_err();
         assert!(
-            error.contains("rewrote 23 schema files; review and commit them"),
+            error.contains("rewrote 33 schema files; review and commit them"),
             "{error}"
         );
         fs::write(s.0.join("scope.schema.json"), "{}\n").unwrap();
         let error = export(&s.0, true, false).unwrap_err();
         assert!(error.contains("rewrote 1 schema files"), "{error}");
-        assert_eq!(export(&s.0, true, false), Ok(Outcome { checked: 23 }));
-        assert_eq!(export(&s.0, false, false), Ok(Outcome { checked: 23 }));
+        assert_eq!(export(&s.0, true, false), Ok(Outcome { checked: 33 }));
+        assert_eq!(export(&s.0, false, false), Ok(Outcome { checked: 33 }));
     }
 
     /// CTR-0003: errors travel to TypeScript adjacently tagged, so the

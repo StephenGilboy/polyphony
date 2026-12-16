@@ -8,7 +8,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { discover, parseSelector, runScenarios, select } from "../../../../live/lib/runner.mjs";
-import { runLive } from "../../../../live/lib/main.mjs";
+import { runKindOf, runLive } from "../../../../live/lib/main.mjs";
 import { fakeWorld, vars, sink, WORKERS_DEV, STAGING_COMPONENTS, PRODUCTION_COMPONENTS, SUBDOMAIN } from "./fake.mjs";
 
 const scenarioSrc = (id, extra = "") => `{ id: ${JSON.stringify(id)}, title: "Given x, then y", boundary: "B19", environments: ["staging"], needs: [], ${extra} run: async () => ({ ok: true, detail: "fine" }) }`;
@@ -51,11 +51,11 @@ test("security: given two scenarios with one id, or an id outside its folder's c
   }
 });
 
-test("given this repo's development/live, discovery finds the access, cadence, fermata, mail-capture and reachability scenarios, each id under its component", async () => {
+test("given this repo's development/live, discovery finds the access, attack, cadence, fermata, mail-capture, reachability and tonic scenarios, each id under its component", async () => {
   const found = await discover();
   const comps = new Set(found.map((s) => s.id.split(".")[0]));
-  assert.deepEqual([...comps].sort(), ["access", "cadence", "fermata", "mail-capture", "reachability"]);
-  for (const id of ["access.refuses-without-credentials", "access.admits-ci-pair", "cadence.smoke", "cadence.query-token", "fermata.sign-in-form", "reachability.bypass-hosts", "reachability.production-routes", "mail-capture.ci-takes-once"]) {
+  assert.deepEqual([...comps].sort(), ["access", "attack", "cadence", "fermata", "mail-capture", "reachability", "tonic"]);
+  for (const id of ["access.refuses-without-credentials", "access.admits-ci-pair", "cadence.smoke", "cadence.query-token", "fermata.sign-in-form", "reachability.bypass-hosts", "reachability.production-routes", "mail-capture.ci-takes-once", "tonic.scope-advertised", "tonic.profile-version"]) {
     assert.ok(found.some((s) => s.id === id), `missing ${id}`);
   }
 });
@@ -233,4 +233,41 @@ test("given a passing run, it prints the selected ids first and ends passed; exi
   assert.equal(code, 0, lines(s));
   assert.match(s.out.stdout[0], /^live-check: staging --select component:access: \d+ selected: access\./);
   assert.match(s.out.stdout.at(-1), /^live-check: staging: passed/);
+});
+
+// FER-0006: order "last" and the run kind.
+test("given scenarios some of which say order last, selection keeps discovery order and puts those last, still in discovery order", () => {
+  const mk = (id, order) => ({ id, title: "t", boundary: "B1", environments: ["staging"], needs: [], ...(order ? { order } : {}), run: async () => ({ ok: true, detail: "" }) });
+  const all = [mk("alpha.flood", "last"), mk("alpha.one"), mk("beta.flood", "last"), mk("beta.one"), mk("gamma.one")];
+  assert.deepEqual(select(all, parseSelector("without-need:workers-dev"), "staging").map((s) => s.id), ["alpha.one", "beta.one", "gamma.one", "alpha.flood", "beta.flood"]);
+  assert.deepEqual(select(all, parseSelector("component:beta"), "staging").map((s) => s.id), ["beta.one", "beta.flood"]);
+});
+
+test("given a scenario with an order other than last, discovery refuses it", async () => {
+  const dir = liveDir({ alpha: { "index.mjs": `export const scenarios = [${scenarioSrc("alpha.one", 'order: "first",')}];` } });
+  try {
+    await assert.rejects(discover(dir), /alpha\.one: order must be one of last/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("given order last, the runner really runs it after the others", async () => {
+  const ran = [];
+  const mk = (id, order) => ({ id, title: "t", boundary: "B1", environments: ["staging"], needs: [], ...(order ? { order } : {}), run: async () => (ran.push(id), { ok: true, detail: "" }) });
+  const chosen = select([mk("alpha.flood", "last"), mk("alpha.one"), mk("beta.one")], parseSelector("without-need:workers-dev"), "staging");
+  await runScenarios(chosen, { has: () => true, host: "staging.example.test", env: "staging" });
+  assert.deepEqual(ran, ["alpha.one", "beta.one", "alpha.flood"]);
+});
+
+test("security: only the nightly workflow, or a run outside Actions that asks, is a nightly run; a deploy's run can't become one by setting the variable", () => {
+  const nightly = "StephenGilboy/polyphony/.github/workflows/live-nightly.yml@refs/heads/main";
+  const deploy = "StephenGilboy/polyphony/.github/workflows/deploy.yml@refs/heads/main";
+  assert.equal(runKindOf({ GITHUB_WORKFLOW_REF: nightly }), "nightly");
+  assert.equal(runKindOf({ GITHUB_WORKFLOW_REF: deploy }), "deploy");
+  assert.equal(runKindOf({ GITHUB_WORKFLOW_REF: deploy, POLYPHONY_LIVE_SIGN_IN_MAIL: "1" }), "deploy");
+  assert.equal(runKindOf({ GITHUB_WORKFLOW_REF: `${deploy}?x=live-nightly.yml@` }), "deploy");
+  assert.equal(runKindOf({}), "deploy");
+  assert.equal(runKindOf({ POLYPHONY_LIVE_SIGN_IN_MAIL: "1" }), "nightly");
+  assert.equal(runKindOf({ POLYPHONY_LIVE_SIGN_IN_MAIL: "true" }), "deploy");
 });

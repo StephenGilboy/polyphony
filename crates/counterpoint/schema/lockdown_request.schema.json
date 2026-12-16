@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "LockdownRequest",
+  "description": "What a request is, for Lockdown. JSON: its name.",
+  "oneOf": [
+    {
+      "description": "A call to Cadence with a token (the authority's check).",
+      "type": "string",
+      "const": "McpCall"
+    },
+    {
+      "description": "`/oauth/authorize`, its consent included.",
+      "type": "string",
+      "const": "Authorize"
+    },
+    {
+      "description": "`/oauth/token`: a code exchange or a refresh.",
+      "type": "string",
+      "const": "Token"
+    },
+    {
+      "description": "Dynamic client registration.",
+      "type": "string",
+      "const": "Register"
+    },
+    {
+      "description": "A Sign-in link for an OAuth sign-in.",
+      "type": "string",
+      "const": "OAuthSignInLink"
+    },
+    {
+      "description": "Releasing a Pending Owner hold with a code.",
+      "type": "string",
+      "const": "OwnerHoldRelease"
+    },
+    {
+      "description": "A Grants link (D-325).",
+      "type": "string",
+      "const": "GrantsLink"
+    },
+    {
+      "description": "The Grants page.",
+      "type": "string",
+      "const": "GrantsPage"
+    },
+    {
+      "description": "Revoking a Grant from the Grants page.",
+      "type": "string",
+      "const": "GrantsRevoke"
+    },
+    {
+      "description": "The Owner's code step on the Grants page.",
+      "type": "string",
+      "const": "OwnerStep"
+    },
+    {
+      "description": "Making a backup set.",
+      "type": "string",
+      "const": "BackupSet"
+    },
+    {
+      "description": "Ending Lockdown.",
+      "type": "string",
+      "const": "Clear"
+    },
+    {
+      "description": "Pressing the panic button.",
+      "type": "string",
+      "const": "Panic"
+    }
+  ]
+}

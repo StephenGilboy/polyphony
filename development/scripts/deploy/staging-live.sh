@@ -4,8 +4,7 @@
 # with any API token or write credential in its environment.
 #   staging-live.sh token  reads CI's Access pair from staging state into
 #                          $GITHUB_ENV, masked (access-token.sh ci --github-env)
-#   staging-live.sh check  derives staging's TOTP secret (never the backup
-#                          codes) and runs the live-check hook with
+#   staging-live.sh check  derives staging's TOTP secret and runs the live-check hook with
 #                          --select without-need:workers-dev: every staging
 #                          scenario but the workers.dev probes (this job holds
 #                          no API token), so a new component folder joins

@@ -172,6 +172,7 @@ export async function rotateStagingState({ gh, cf, s3, probe, endpoint, ask, sho
       "OK: staging's state is under the new passphrase, and only the new pair reads it.",
       ...changed.map((c) => `  ${c}`),
       "  dispatched drift.yml and deploy.yml; deploy.yml waits at the production approval, which you leave waiting",
+      "  deploy.yml's staging job puts staging's passphrase-derived secrets again (FU-605); until it finishes, an Owner sign-in live check can fail",
       "Next: with the two values you stored, run access-token.sh agent and access-token.sh owner (development/runbooks/staging-access.md).",
     ],
   };

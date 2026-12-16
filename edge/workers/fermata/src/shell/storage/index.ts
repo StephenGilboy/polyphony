@@ -3,8 +3,23 @@
 // values only.
 export { type D1Database, type StoreFailure, type Stored } from "./d1.ts";
 export { recordSubject } from "./subjects.ts";
-export { GRANTS_HISTORY_MAX, appendAudit, grantEnded, grantedEntry, grantsHistory, ownerDenialsSince, readAudit, recordGranted } from "./audit.ts";
+export { GRANTS_HISTORY_MAX, appendAudit, auditStatement, grantEnded, grantedEntry, grantsHistory, ownerDenialsSince, readAudit, recordGranted } from "./audit.ts";
 export { lastUsedOf, recordLastUsed } from "./last-used.ts";
+export { type GrantStanding, grantStanding, lockdownRead, lockdownSwitch, markLockdownAlerted, unalertedLockdownRows } from "./lockdown.ts";
+export { refreshTokenRetired, retireRefreshToken } from "./retired_refresh_tokens.ts";
+export {
+  type GrantTimesRow,
+  SUBJECT_GRANTS_MAX,
+  type SubjectCandidate,
+  deleteDueAuditEntries,
+  deleteDueGrantsSessions,
+  deleteDuePendingOwnerGrants,
+  deleteDueRetiredRefreshTokens,
+  deleteDueSignInLinks,
+  deleteDueSubject,
+  subjectCandidates,
+  subjectGrantTimes,
+} from "./retention.ts";
 export {
   type ConsumedLink,
   type LinkLimit,
@@ -19,8 +34,9 @@ export {
   insertSignInLinkUnderLimit,
   readSignInLink,
 } from "./sign-in-links.ts";
-export { type GrantsSession, type GrantsSessionRecord, consumeGrantsLinkFrom, deleteGrantsSession, insertGrantsLinkUnderLimit, insertGrantsSession, readGrantsSession } from "./grants.ts";
-export { type Guess, type GuessRequest, type Commit, commitOwnerCode, reserveOwnerGuess } from "./owner_codes.ts";
+export { type GrantsSession, type GrantsSessionRecord, consumeGrantsLinkFrom, deleteGrantsSession, insertGrantsLinkUnderLimit, insertGrantsSession, ownerVerifiedSession, readGrantsSession, subjectsWithEmail } from "./grants.ts";
+export { type Guess, type GuessRequest, type Commit, type Spend, commitOwnerCode, reserveOwnerGuess } from "./owner_codes.ts";
+export { type BackupFound, anyBackupHashStored, findBackupCode, replaceBackupSet, unspentBackupCodes } from "./owner_backup.ts";
 export {
   type EndedPending,
   type Hold,
@@ -35,3 +51,4 @@ export {
   releasePendingOwnerGrant,
 } from "./pending_owner_grants.ts";
 export { type DueDigest, addOwnerAlertLine, claimDueOwnerDigests, openOwnerAlertWindow, unclaimOwnerDigest } from "./owner_alerts.ts";
+export { forgetSubject } from "./forget.ts";

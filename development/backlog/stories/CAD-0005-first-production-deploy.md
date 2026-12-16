@@ -24,6 +24,7 @@ acceptance:
   - "production's unauthenticated smoke checks pass: the protected resource metadata and Fermata's authorization-server metadata are served at their URLs with matching issuer and resource, /mcp without a token answers 401 with the metadata challenge, and paths outside the route table answer 404"
   - "the deploy refuses to start while any Owner identity or host config for production is missing (D-104), or while the production host has no proxied record (D-44)"
   - "Echo is neither deployed to nor bound in production, and a check fails if it is"
+  - "before the approval is asked for, the Dec 14 security audit's launch gaps are closed: the storage check runs on every deploy (FU-498, D-356), a reused refresh token revokes its Grant (FU-725), and the public OAuth endpoints are rate limited (FU-475, FU-635)"
   - "every FER-0006 finding marked blocking is closed, or accepted by the Owner in a decision, before the approval is asked for"
   - "the Owner's TOTP secret and backup codes for production are enrolled from the bootstrap command before the approval (HUMAN step)"
   - "after the deploy, the Owner connects a real MCP client to production, signs in, releases the Owner Grant with a TOTP code, and calls a Tonic Tool (HUMAN step recorded in PR notes)"

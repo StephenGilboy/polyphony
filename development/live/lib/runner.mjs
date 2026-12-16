@@ -31,6 +31,7 @@ export async function discover(liveDir = LIVE_DIR) {
       const id = typeof s?.id === "string" ? s.id : "(no id)";
       if (p.length) throw new Error(`${folder}/index.mjs: scenario ${id}: ${p.join("; ")}`);
       if (componentOf(s.id) !== folder) throw new Error(`${folder}/index.mjs: scenario ${s.id} must be named ${folder}.<name>`);
+      if (s.order !== undefined && !ORDERS.includes(s.order)) throw new Error(`${folder}/index.mjs: scenario ${s.id}: order must be one of ${ORDERS.join(", ")}`);
       if (ids.has(s.id)) throw new Error(`duplicate scenario id ${s.id}`);
       ids.add(s.id);
       out.push(s);
@@ -47,9 +48,17 @@ export function parseSelector(text) {
   return { kind: m[1], value: m[2] };
 }
 
-/** The scenarios a selector picks for an environment, in discovery order. */
+/**
+ * A scenario may say `order: "last"` (FER-0006): it runs after every other
+ * selected scenario, so one that trips a rate limit for the run's network
+ * can't make a later one fail. Otherwise discovery order.
+ */
+export const ORDERS = Object.freeze(["last"]);
+
+/** The scenarios a selector picks for an environment: discovery order, then those ordered last, in discovery order. */
 export function select(scenarios, selector, env) {
-  return scenarios.filter((s) => s.environments.includes(env) && (selector.kind === "component" ? componentOf(s.id) === selector.value : !s.needs.includes(selector.value)));
+  const picked = scenarios.filter((s) => s.environments.includes(env) && (selector.kind === "component" ? componentOf(s.id) === selector.value : !s.needs.includes(selector.value)));
+  return [...picked.filter((s) => s.order !== "last"), ...picked.filter((s) => s.order === "last")];
 }
 
 const WHAT = {

@@ -22,8 +22,9 @@
 // Every failure is a reason for the log (fixed words, a parser's path and
 // rule, never a sample or any text) and one fixed Unavailable for the caller.
 //
-// The publish keys live only here: built from configuration, vetted by
-// Counterpoint, and never handed out, so they can never verify claims.
+// The publish keys live only here: built from configuration (the deploy's
+// generated tonic-profile pair, TON-0007), vetted by Counterpoint, and lent
+// only to the Owner's Tools, for verify, so they can never verify claims.
 import { createVerifyingKeys } from "@polyphony/counterpoint";
 import {
   MAX_DOCUMENT_BYTES,
@@ -77,9 +78,11 @@ export type Current =
 
 export type StoreBuild = { readonly ok: true; readonly store: ProfileStore } | { readonly ok: false; readonly reason: string; readonly transient: boolean };
 
-class Timeout extends Error {}
+/** A KV read or write that missed its deadline. */
+export class Timeout extends Error {}
 
-function within<T>(promise: Promise<T>, ms: number): Promise<T> {
+/** `promise`, or a Timeout after `ms`. */
+export function within<T>(promise: Promise<T>, ms: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const deadline = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new Timeout()), ms);
@@ -131,6 +134,21 @@ export class ProfileStore {
     const keys = new Map<string, CryptoKey>();
     kids.forEach((kid, i) => keys.set(kid, cryptoKeys[i] as CryptoKey));
     return { ok: true, store: new ProfileStore(kv, environment, keys, hooks) };
+  }
+
+  /** Whether `kid` names one of Tonic's publish keys (the Owner's version list, TON-0007). */
+  knowsKid(kid: string): boolean {
+    return this.#keys.has(kid);
+  }
+
+  /** The environment every signature here is made for. */
+  get environment(): SignedEnvironment {
+    return this.#environment;
+  }
+
+  /** The publish key named `kid`, imported for verify only (the Owner's publishing Tools, TON-0007). */
+  verifyKey(kid: string): CryptoKey | undefined {
+    return this.#keys.get(kid);
   }
 
   /** The current Profile version, its document and its search index, or why not. */

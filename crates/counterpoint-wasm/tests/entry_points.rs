@@ -8,10 +8,10 @@
 #[cfg(test)]
 mod entry_points {
     use counterpoint::{
-        CONTRACT_VERSION, KeyId, LAST_USED_INTERVAL_SECS, MAX_ACCESS_ASSERTION_BYTES,
-        MAX_ACCESS_KEYS_BYTES, MAX_EMAIL_BYTES, MAX_FAILED_CODES, MAX_MANIFEST_BYTES,
-        MAX_SCOPE_REQUEST_BYTES, MAX_SIGNED_CLAIMS_BYTES, MAX_UI_RESOURCE_BYTES,
-        PENDING_LIFETIME_SECS, ScopeClaims, SigningKey, sign,
+        BACKUP_CODE_CHARS, BACKUP_SET_SIZE, CONTRACT_VERSION, KeyId, LAST_USED_INTERVAL_SECS,
+        MAX_ACCESS_ASSERTION_BYTES, MAX_ACCESS_KEYS_BYTES, MAX_EMAIL_BYTES, MAX_FAILED_CODES,
+        MAX_MANIFEST_BYTES, MAX_SCOPE_REQUEST_BYTES, MAX_SIGNED_CLAIMS_BYTES,
+        MAX_UI_RESOURCE_BYTES, PENDING_LIFETIME_SECS, ScopeClaims, SigningKey, sign,
     };
     use counterpoint_wasm::{
         Bound, Keys, Manifest, assemble, chat_model_scopes, check_held_scopes, check_ui_resource,
@@ -435,6 +435,8 @@ mod entry_points {
                 "contract_version": CONTRACT_VERSION.to_string(),
                 "max_failed_codes": MAX_FAILED_CODES,
                 "pending_lifetime_secs": PENDING_LIFETIME_SECS,
+                "backup_set_size": BACKUP_SET_SIZE,
+                "backup_code_chars": BACKUP_CODE_CHARS,
             })
         );
     }
@@ -731,7 +733,7 @@ mod entry_points {
                 .as_array()
                 .unwrap()
                 .len(),
-            12
+            13
         );
         assert_eq!(
             ok(&grant_scopes(
@@ -748,6 +750,15 @@ mod entry_points {
                 owner()
             )),
             json!(["arpeggio:read", "arpeggio:write"])
+        );
+        // TON-0007 (D-351): tonic:write is Private, the Owner's only.
+        assert_eq!(
+            ok(&grant_scopes(
+                "arpeggio:read arpeggio:write tonic:write",
+                OWNER,
+                owner()
+            )),
+            json!(["arpeggio:read", "arpeggio:write", "tonic:write"])
         );
         assert_eq!(
             ok(&check_held_scopes("arpeggio:write", OWNER, owner())),
