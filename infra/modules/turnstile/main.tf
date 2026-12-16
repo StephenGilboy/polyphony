@@ -66,6 +66,15 @@ output "name" {
 }
 
 output "sitekey" {
-  description = "The public site key. The secret stays in state and is never output here."
+  description = "The public site key."
   value       = cloudflare_turnstile_widget.this.sitekey
+}
+
+# CAD-0005 (FU-497): the deploy writes it as the Worker's secret, read from
+# the root's sensitive output; it lives only in the encrypted state and the
+# Worker's secret store.
+output "secret" {
+  description = "The widget's secret key."
+  value       = cloudflare_turnstile_widget.this.secret
+  sensitive   = true
 }

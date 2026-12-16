@@ -84,6 +84,7 @@ const generated = deployConfigFor(basename(workerDir), plan.env, parsed.value, p
   tonicFrame: plan.tonicFrame,
   serverName: plan.serverName,
   siteName: plan.siteName,
+  turnstileSitekey: plan.turnstileSitekey,
   liveComponents: plan.liveComponents,
   contentLicence: plan.contentLicence,
   licenceHolder: plan.licenceHolder,

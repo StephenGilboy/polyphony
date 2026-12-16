@@ -406,3 +406,42 @@ test("security: given staging, tonic-profile is not derived from the passphrase,
     assert.equal(r.put["motif-tonic"]?.PUBLISH_VERIFYING_KEYS, undefined, env);
   }
 });
+
+// CAD-0005 (FU-497): production's Fermata Turnstile secret is production's
+// widget's, from production's state; staging keeps the committed test pair
+// (D-267), so the row is production's only.
+const TURNSTILE_ROW = [{ name: "TURNSTILE_SECRET", kind: "turnstile-secret" }];
+// Synthetic widget secrets for these tests only, built in parts so the secrets scan never takes them for keys.
+const WIDGET_SECRET = ["0x4AAAAAAA", "FixtureWidget", "Secret0001"].join("");
+const ROTATED_SECRET = ["0x4AAAAAAA", "FixtureWidget", "Secret0002"].join("");
+
+test("given production, the Turnstile row puts the widget's secret, a later deploy puts nothing, and a new widget secret is put again", () => {
+  const m = manifest({ fermata: TURNSTILE_ROW });
+  const first = planGenerated({ manifest: m, env: "production", existing: {}, turnstileSecret: WIDGET_SECRET, gen });
+  assert.deepEqual(pp(first), { put: { fermata: { TURNSTILE_SECRET: WIDGET_SECRET } }, problems: [] });
+  const again = planGenerated({ manifest: m, env: "production", existing: { fermata: ["TURNSTILE_SECRET"] }, liveSource: first.source, turnstileSecret: WIDGET_SECRET, gen });
+  assert.deepEqual(pp(again), { put: {}, problems: [] });
+  const rotated = planGenerated({ manifest: m, env: "production", existing: { fermata: ["TURNSTILE_SECRET"] }, liveSource: first.source, turnstileSecret: ROTATED_SECRET, gen });
+  assert.deepEqual(pp(rotated), { put: { fermata: { TURNSTILE_SECRET: ROTATED_SECRET } }, problems: [] });
+});
+
+test("given staging, the Turnstile row puts nothing and needs nothing: staging's pair is the committed test pair (D-267)", () => {
+  const r = planGenerated({ manifest: manifest({ fermata: TURNSTILE_ROW }), env: "staging", existing: {}, passphrase: PASS, turnstileSecret: WIDGET_SECRET, gen });
+  assert.deepEqual(pp(r), { put: {}, problems: [] });
+});
+
+test("security: given production without the widget's secret, a malformed one or a public test key, nothing is put and the problem never quotes the value", () => {
+  const m = manifest({ fermata: [...TURNSTILE_ROW, { name: "BACKUP_CODE_PEPPER", kind: "random32" }] });
+  const testSecret = ["1x", "0".repeat(31), "AA"].join("");
+  for (const bad of [undefined, "", "short", `${WIDGET_SECRET} `, testSecret]) {
+    const r = planGenerated({ manifest: m, env: "production", existing: {}, turnstileSecret: bad, gen });
+    assert.deepEqual(r.put, {}, String(bad));
+    assert.match(r.problems.join(), /fermata\.TURNSTILE_SECRET: production's Turnstile secret/);
+    assert.ok(!r.problems.join().includes("FixtureWidget") && !r.problems.join().includes(testSecret), "a problem quotes the secret");
+  }
+});
+
+test("given the committed secrets manifest, Fermata gets its Turnstile secret by the turnstile-secret kind", () => {
+  const m = readManifest(JSON.parse(readFileSync(new URL("../../../deploy/secrets.json", import.meta.url), "utf8")));
+  assert.deepEqual(m.workers.fermata.filter((r) => r.name === "TURNSTILE_SECRET"), TURNSTILE_ROW);
+});

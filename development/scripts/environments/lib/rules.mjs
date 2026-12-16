@@ -205,7 +205,22 @@ export const VAR_PLACEHOLDERS = {
   "{{live-components}}": ["staging", "production"],
   "{{content-licence}}": ["staging", "production"],
   "{{licence-holder}}": ["staging", "production"],
+  // Fermata's production Turnstile sitekey (CAD-0005, FU-497), from
+  // production's state (the widget in the production root). Staging's is
+  // Cloudflare's committed test pair (D-267).
+  "{{fermata-turnstile-sitekey}}": ["production"],
 };
+
+/** The shape Fermata reads a Turnstile key in (edge/workers/fermata/src/domain/sign_in/config.ts). */
+export const TURNSTILE_KEY_RE = /^[0-9A-Za-z_-]{20,64}$/;
+
+/** Why a production Turnstile key can't be used, or null: Fermata's shape, and never a public test key (D-267). Never echoes the value. */
+export function turnstileKeyProblem(raw, what) {
+  if (typeof raw !== "string" || raw === "") return `${what} is missing`;
+  if (!TURNSTILE_KEY_RE.test(raw)) return `${what} is not a Turnstile key`;
+  if (isTurnstileTestKey(raw)) return `${what} is a public test key, which passes anyone (D-267)`;
+  return null;
+}
 
 /** The deploy's list of the components live in an environment (OVT-0009), which fills {{live-components}}. */
 export const LIVE_COMPONENTS_VAR = "POLYPHONY_LIVE_COMPONENTS";
@@ -996,6 +1011,12 @@ function fillVars(env, vars, hosts, facts) {
       const problem = mcpServerNameProblem(facts?.serverName);
       if (problem !== null) return { ok: false, reason: `vars.${k}: ${v}: ${problem}` };
       out[k] = facts.serverName;
+      continue;
+    }
+    if (v === "{{fermata-turnstile-sitekey}}") {
+      const problem = turnstileKeyProblem(facts?.turnstileSitekey, "production's Turnstile sitekey (the fermata_turnstile_sitekey output)");
+      if (problem !== null) return { ok: false, reason: `vars.${k}: ${v}: ${problem}` };
+      out[k] = facts.turnstileSitekey;
       continue;
     }
     if (v === "{{site-name}}") {

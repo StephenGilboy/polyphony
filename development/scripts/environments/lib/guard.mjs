@@ -131,6 +131,8 @@ export const SIGN_IN_LIMITS_VAR = "POLYPHONY_FERMATA_SIGN_IN_LIMITS";
 export const GRANT_LIMIT_VAR = "POLYPHONY_CADENCE_GRANT_LIMIT";
 /** Fermata's per-network limit on its public OAuth endpoints (FU-727, D-359), which fills OAUTH_NETWORK_LIMIT. */
 export const OAUTH_LIMIT_VAR = "POLYPHONY_FERMATA_OAUTH_LIMIT";
+/** Fermata's production Turnstile sitekey (CAD-0005), from production's state only, which fills {{fermata-turnstile-sitekey}}. */
+export const TURNSTILE_SITEKEY_VAR = "POLYPHONY_FERMATA_TURNSTILE_SITEKEY";
 /** Tonic's frame (TON-0005), which fills {{tonic-frame}}. */
 export const TONIC_FRAME_VAR = "POLYPHONY_TONIC_FRAME";
 
@@ -261,6 +263,7 @@ export function planWranglerCall(argv, processEnv, facts) {
   const oauthLimit = processEnv?.[OAUTH_LIMIT_VAR];
   const tonicFrame = processEnv?.[TONIC_FRAME_VAR];
   const serverName = processEnv?.[MCP_SERVER_NAME_VAR];
+  const turnstileSitekey = processEnv?.[TURNSTILE_SITEKEY_VAR];
   const liveComponents = processEnv?.[LIVE_COMPONENTS_VAR];
   const configPath = generatedConfigPath(facts.workerDir, env);
   const args = [
@@ -289,6 +292,7 @@ export function planWranglerCall(argv, processEnv, facts) {
     tonicFrame: typeof tonicFrame === "string" && tonicFrame !== "" ? tonicFrame : undefined,
     serverName: typeof serverName === "string" && serverName !== "" ? serverName : undefined,
     siteName: config.value.identity.POLYPHONY_SITE_NAME,
+    turnstileSitekey: typeof turnstileSitekey === "string" && turnstileSitekey !== "" ? turnstileSitekey : undefined,
     liveComponents: typeof liveComponents === "string" && liveComponents !== "" ? liveComponents : undefined,
     contentLicence: config.value.identity.POLYPHONY_CONTENT_LICENCE,
     licenceHolder: config.value.identity.POLYPHONY_LICENCE_HOLDER,

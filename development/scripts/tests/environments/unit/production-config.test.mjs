@@ -101,3 +101,23 @@ test("given Fermata's production config, its pages get the site's name and /priv
   assert.equal(none.ok, false);
   assert.match(none.reason, /POLYPHONY_SITE_NAME/);
 });
+
+test("given Fermata's production Turnstile sitekey placeholder, it is filled from production's state in production only, and never with a test key (FU-497, D-267)", () => {
+  assert.deepEqual(VAR_PLACEHOLDERS["{{fermata-turnstile-sitekey}}"], ["production"]);
+  const c = read("fermata");
+  assert.equal(c.env.production.vars.TURNSTILE_SITEKEY, "{{fermata-turnstile-sitekey}}");
+  assert.equal(Object.hasOwn(c.env.production.vars, "TURNSTILE_SECRET"), false, "the secret is a Worker secret, never a var");
+  const sitekey = ["0x4AAAAAAA", "FixtureSite", "key01"].join("");
+  const level = { ...read("cadence"), env: { production: { ...read("cadence").env.production, vars: { ...read("cadence").env.production.vars, TURNSTILE_SITEKEY: "{{fermata-turnstile-sitekey}}" } } } };
+  const r = deployConfigFor("cadence", "production", level, SAMPLE_HOSTS, facts({ turnstileSitekey: sitekey }));
+  assert.ok(r.ok, r.reason);
+  assert.equal(r.value.env.production.vars.TURNSTILE_SITEKEY, sitekey);
+  for (const bad of [undefined, "short", ["1x", "0".repeat(20), "AA"].join("")]) {
+    const no = deployConfigFor("cadence", "production", level, SAMPLE_HOSTS, facts({ turnstileSitekey: bad }));
+    assert.equal(no.ok, false, String(bad));
+    assert.match(no.reason, /fermata_turnstile_sitekey/);
+  }
+  const staging = read("fermata");
+  staging.env.staging.vars.TURNSTILE_SITEKEY = "{{fermata-turnstile-sitekey}}";
+  assert.ok(checkWorker("fermata", staging).findings.some((f) => f.path === "env.staging.vars.TURNSTILE_SITEKEY"), "staging keeps the test pair");
+});

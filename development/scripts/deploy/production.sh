@@ -3,6 +3,7 @@
 # D-47, D-171): refuses unless this commit is the newest that passed
 # staging-live; re-plans shared and production and refuses unless the digest
 # equals the one shown ($EXPECTED_DIGEST); applies shared, then production;
+# reads production's Turnstile pair and storage ids from its state (CAD-0005);
 # deploys the same commit's Workers; runs the live checks' unauthenticated
 # subset (--select without-need:access; CI's staging pair is never here).
 # GitHub Actions only.
@@ -43,5 +44,7 @@ for root in shared production; do
         echo "production: $root has no changes"
     fi
 done
-node "$DEPLOY_LIB/cli.mjs" workers production --result "$w/workers.json"
+# CAD-0005: Fermata's Turnstile pair and production's storage ids, from production's state after the apply.
+deploy_root production production "$DEPLOY_LIB/production-facts.sh" "$w/turnstile.json" "$w/storage.json"
+node "$DEPLOY_LIB/cli.mjs" workers production --result "$w/workers.json" --turnstile "$w/turnstile.json" --storage "$w/storage.json"
 node "$DEPLOY_LIB/cli.mjs" with-workers-dev production -- "$DEPLOY_REPO/development/live/hook/run.sh" production --select without-need:access
