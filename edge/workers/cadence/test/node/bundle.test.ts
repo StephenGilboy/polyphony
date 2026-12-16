@@ -80,10 +80,10 @@ describe("Wrangler's own reading of wrangler.jsonc", () => {
     expect(read(undefined).routes ?? []).toEqual([]);
   });
 
-  it("binds Echo's and Tonic's entrypoints in each environment by their full names (TON-0005)", () => {
+  it("binds Echo's and Tonic's entrypoints in each environment by their full names (TON-0005), and production binds no Echo (D-18, CAD-0005)", () => {
     for (const env of ["local", "staging", "production"] as const) {
       expect(read(env === "local" ? undefined : env).services?.filter((s) => s.binding.startsWith("MOTIF_"))).toEqual([
-        { binding: "MOTIF_ECHO", service: `polyphony-motif-echo-${env}`, entrypoint: "EchoMotif" },
+        ...(env === "production" ? [] : [{ binding: "MOTIF_ECHO", service: `polyphony-motif-echo-${env}`, entrypoint: "EchoMotif" }]),
         { binding: "MOTIF_TONIC", service: `polyphony-motif-tonic-${env}`, entrypoint: "TonicMotif" },
       ]);
     }
