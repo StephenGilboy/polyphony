@@ -99,12 +99,19 @@ fn indented(line: &str) -> bool {
     line.starts_with("    ")
 }
 
-/// A heading, quote or table row: `#`, `>` or `|` after up to three spaces.
+/// A heading, quote or table row (`#`, `>` or `|` after any leading
+/// whitespace, NBSP included), a setext heading underline (a line of only
+/// `=` or `-`), or a reference link definition (`[x]:`).
 fn block_marker(line: &str) -> bool {
-    matches!(
-        line.trim_start_matches(' ').chars().next(),
-        Some('#' | '>' | '|')
-    )
+    let t = line.trim_start();
+    let u = t.trim_end();
+    let setext = u.len() >= 2 && (u.bytes().all(|b| b == b'=') || u.bytes().all(|b| b == b'-'));
+    matches!(t.chars().next(), Some('#' | '>' | '|')) || setext || reference_definition(t)
+}
+
+/// `[label]:` at a line start.
+fn reference_definition(t: &str) -> bool {
+    t.strip_prefix('[').and_then(|r| r.find("]:")).is_some()
 }
 
 macro_rules! text_type {

@@ -115,6 +115,44 @@ mod text {
     }
 
     #[test]
+    fn nbsp_headings_setext_underlines_and_reference_definitions_are_refused() {
+        for s in [
+            "\u{a0}# System",
+            "System\n===",
+            "System\n---",
+            "[x]: https://x.test",
+            "  [a b]: y",
+        ] {
+            assert_eq!(
+                WhatHappened::check(s).err(),
+                Some(Rule::MarkdownBlock),
+                "{s}"
+            );
+        }
+        assert!(WhatHappened::check("a - b = c\n[sic] noted").is_ok());
+    }
+
+    #[test]
+    fn every_text_cap_holds_at_its_limit_and_refuses_one_more() {
+        use repertoire_core::limits::*;
+        use repertoire_core::{Described, ReviewNote, SketchTitle};
+        fn at_and_over<T>(max: usize, check: fn(&str) -> Result<T, Rule>) {
+            assert!(check(&"a".repeat(max)).is_ok(), "{max}");
+            assert_eq!(
+                check(&"a".repeat(max + 1)).err(),
+                Some(Rule::TooLong),
+                "{max}"
+            );
+        }
+        at_and_over(MAX_WHAT_HAPPENED_CHARS, WhatHappened::check);
+        at_and_over(MAX_WHAT_WE_LEARNED_CHARS, WhatWeLearned::check);
+        at_and_over(MAX_APPLIES_WHEN_CHARS, AppliesWhen::check);
+        at_and_over(MAX_DESCRIBED_CHARS, Described::check);
+        at_and_over(MAX_REVIEW_NOTE_CHARS, ReviewNote::check);
+        at_and_over(MAX_SKETCH_TITLE_CHARS, SketchTitle::check);
+    }
+
+    #[test]
     fn limits_count_characters_not_bytes() {
         assert!(WhatHappened::check(&"ж".repeat(MAX_WHAT_HAPPENED_CHARS)).is_ok());
     }
@@ -284,12 +322,29 @@ mod config {
     }
 
     #[test]
+    fn a_configs_debug_form_hides_the_private_terms() {
+        let Ok(c) = check_config(CONFIG.as_bytes()) else {
+            unreachable!("the sample is valid")
+        };
+        let shown = format!("{c:?}");
+        assert!(!shown.contains("Placeholder"), "{shown}");
+        assert!(shown.contains("1 hidden"));
+    }
+
+    #[test]
     fn slugs_and_hosts_have_their_shapes() {
         assert!(Theme::check("supply-chain").is_ok());
         assert_eq!(Theme::check("-x").err(), Some(Rule::NotASlug));
         assert!(ShelfName::check("ci-notes").is_ok());
         assert!(Host::check("docs.example.org").is_ok());
-        for h in ["localhost", "Example.org", "a..b", "-a.org", "a.org:443"] {
+        for h in [
+            "localhost",
+            "Example.org",
+            "a..b",
+            "-a.org",
+            "a.org:443",
+            "10.0.0.1",
+        ] {
             assert_eq!(Host::check(h).err(), Some(Rule::NotAHost), "{h}");
         }
     }

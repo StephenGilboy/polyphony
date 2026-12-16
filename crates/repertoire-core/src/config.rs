@@ -93,7 +93,12 @@ impl Host {
                 && l.bytes()
                     .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
         });
-        if s.len() <= MAX_HOST_BYTES && s.contains('.') && labels_ok {
+        // A last label of digits only is an IP address, not a host name.
+        let named = s
+            .rsplit('.')
+            .next()
+            .is_some_and(|l| !l.bytes().all(|b| b.is_ascii_digit()));
+        if s.len() <= MAX_HOST_BYTES && s.contains('.') && labels_ok && named {
             Ok(Self(s.to_owned()))
         } else {
             Err(Rule::NotAHost)
@@ -108,8 +113,9 @@ pub type PrivateTerm = Line<MAX_PRIVATE_TERM_CHARS>;
 /// The content licence's name (D-104).
 pub type Licence = Line<MAX_LICENCE_CHARS>;
 
-/// The Library config. Only [`check_config`] makes one.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+/// The Library config. Only [`check_config`] makes one. Its `Debug` leaves
+/// out the private terms, so a log line never holds them.
+#[derive(Clone, PartialEq, Eq, Serialize)]
 pub struct RepertoireConfig {
     themes: Vec<Theme>,
     security_themes: Vec<Theme>,
@@ -150,6 +156,24 @@ impl RepertoireConfig {
     /// Days unread before a Sketch expires (D-348).
     pub fn shelf_expiry_days(&self) -> i64 {
         self.shelf_expiry_days
+    }
+}
+
+impl std::fmt::Debug for RepertoireConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RepertoireConfig")
+            .field("themes", &self.themes)
+            .field("security_themes", &self.security_themes)
+            .field("source_labels", &self.source_labels)
+            .field("evidence_hosts", &self.evidence_hosts)
+            .field(
+                "private_terms",
+                &format_args!("[{} hidden]", self.private_terms.len()),
+            )
+            .field("content_licence", &self.content_licence)
+            .field("shelf_expiry_days", &self.shelf_expiry_days)
+            .field("synthetic", &self.synthetic)
+            .finish()
     }
 }
 
