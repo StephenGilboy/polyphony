@@ -2,6 +2,7 @@
 //! D-348): its client name when that is short plain text that passes the
 //! injection net, else its client id.
 
+use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::injection::injection_net;
@@ -17,11 +18,11 @@ const UNKNOWN: &str = "unknown client";
 
 /// Who wrote a Sketch, as readers see it. Only [`ClientLabel::from_name`]
 /// makes one.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(transparent)]
 pub struct ClientLabel(Label);
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(tag = "kind", content = "label", rename_all = "snake_case")]
 enum Label {
     /// The client's own name, checked.

@@ -1,0 +1,282 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "RepertoireError",
+  "description": "One problem with an input: where it is and which rule it breaks.",
+  "type": "object",
+  "properties": {
+    "path": {
+      "description": "Where the problem is, as a JSON path from `$`, e.g.\n`$.evidence[1].link`. A key this crate doesn't know is written by its\nposition in its object, `#3` (counted from 0), never by name.",
+      "type": "string"
+    },
+    "rule": {
+      "description": "The rule that was broken.",
+      "$ref": "#/$defs/Rule"
+    }
+  },
+  "required": [
+    "path",
+    "rule"
+  ],
+  "$defs": {
+    "Rule": {
+      "description": "Which rule an input broke.",
+      "oneOf": [
+        {
+          "description": "The input is longer than its byte cap.",
+          "type": "string",
+          "const": "too_large"
+        },
+        {
+          "description": "The input is not UTF-8.",
+          "type": "string",
+          "const": "invalid_utf8"
+        },
+        {
+          "description": "The input nests deeper than [`MAX_DEPTH`](crate::limits::MAX_DEPTH).",
+          "type": "string",
+          "const": "too_deep"
+        },
+        {
+          "description": "The input is not JSON.",
+          "type": "string",
+          "const": "malformed_json"
+        },
+        {
+          "description": "A key that reaches a JavaScript prototype (`__proto__`, `constructor`,\n`prototype`).",
+          "type": "string",
+          "const": "reserved_key"
+        },
+        {
+          "description": "The same key twice in one object.",
+          "type": "string",
+          "const": "duplicate_key"
+        },
+        {
+          "description": "A refused character (Counterpoint's table) in a key or a string.",
+          "type": "string",
+          "const": "refused_character"
+        },
+        {
+          "description": "A field the shape doesn't have.",
+          "type": "string",
+          "const": "unknown_field"
+        },
+        {
+          "description": "A required field is missing.",
+          "type": "string",
+          "const": "missing_field"
+        },
+        {
+          "description": "A value of the wrong JSON type, or a word outside its set.",
+          "type": "string",
+          "const": "wrong_type"
+        },
+        {
+          "description": "A list longer than its cap.",
+          "type": "string",
+          "const": "too_many"
+        },
+        {
+          "description": "A whole number outside its range.",
+          "type": "string",
+          "const": "out_of_range"
+        },
+        {
+          "description": "A number that isn't whole (a fraction, an exponent, `-0`, past `u64`).",
+          "type": "string",
+          "const": "not_an_integer"
+        },
+        {
+          "description": "More problems than [`MAX_PROBLEMS`](crate::limits::MAX_PROBLEMS).",
+          "type": "string",
+          "const": "too_many_problems"
+        },
+        {
+          "description": "Empty or only whitespace.",
+          "type": "string",
+          "const": "empty"
+        },
+        {
+          "description": "Longer than its limit.",
+          "type": "string",
+          "const": "too_long"
+        },
+        {
+          "description": "A list shorter than its minimum.",
+          "type": "string",
+          "const": "too_few"
+        },
+        {
+          "description": "Anything tag-shaped: `<` then a letter, `/`, `!` or `?`.",
+          "type": "string",
+          "const": "raw_html"
+        },
+        {
+          "description": "A fenced or indented code block, or a run of backticks.",
+          "type": "string",
+          "const": "code_block"
+        },
+        {
+          "description": "An inline code span outside What we learned.",
+          "type": "string",
+          "const": "inline_code"
+        },
+        {
+          "description": "An inline code span left open on its line.",
+          "type": "string",
+          "const": "unclosed_code"
+        },
+        {
+          "description": "Markdown link or image syntax.",
+          "type": "string",
+          "const": "markdown_link"
+        },
+        {
+          "description": "A heading, quote or table row at a line start.",
+          "type": "string",
+          "const": "markdown_block"
+        },
+        {
+          "description": "Not an id's canonical spelling.",
+          "type": "string",
+          "const": "invalid_id"
+        },
+        {
+          "description": "Not lowercase letters, digits and `-`.",
+          "type": "string",
+          "const": "not_a_slug"
+        },
+        {
+          "description": "Not a lowercase host name.",
+          "type": "string",
+          "const": "not_a_host"
+        },
+        {
+          "description": "A Theme outside the vocabulary.",
+          "type": "string",
+          "const": "not_in_vocabulary"
+        },
+        {
+          "description": "The same entry twice in one list.",
+          "type": "string",
+          "const": "duplicate_entry"
+        },
+        {
+          "description": "A synthetic fixture where it would be deployed.",
+          "type": "string",
+          "const": "synthetic_in_deployed"
+        },
+        {
+          "description": "Not `public`, `owner`, `group:G-…` or `person:G-…`.",
+          "type": "string",
+          "const": "invalid_audience"
+        },
+        {
+          "description": "Not a `YYYY-MM` month or a `YYYY-MM-DD` date that exists.",
+          "type": "string",
+          "const": "invalid_date"
+        },
+        {
+          "description": "Not an `https` link with a plain host, no userinfo and no port.",
+          "type": "string",
+          "const": "invalid_link"
+        },
+        {
+          "description": "An Evidence link to a host off the allowlist.",
+          "type": "string",
+          "const": "host_not_allowed"
+        },
+        {
+          "description": "An Evidence item with both or neither of `link` and `described`.",
+          "type": "string",
+          "const": "one_of"
+        },
+        {
+          "description": "The confirmed hash isn't the hash of the text being published.",
+          "type": "string",
+          "const": "hash_mismatch"
+        },
+        {
+          "description": "A link (`://` or `www.`) anywhere but an Evidence link.",
+          "type": "string",
+          "const": "link_outside_evidence"
+        },
+        {
+          "description": "A long base64 or hex run.",
+          "type": "string",
+          "const": "encoded_run"
+        },
+        {
+          "description": "A role marker such as `system:` at a line start.",
+          "type": "string",
+          "const": "role_marker"
+        },
+        {
+          "description": "A chat-template token such as `<|` or `[INST]`.",
+          "type": "string",
+          "const": "chat_template"
+        },
+        {
+          "description": "Text telling a model to ignore its instructions.",
+          "type": "string",
+          "const": "instruction_phrase"
+        },
+        {
+          "description": "Text telling a model to become something else (\"you are now\").",
+          "type": "string",
+          "const": "persona_switch"
+        },
+        {
+          "description": "JSON shaped like a tool call.",
+          "type": "string",
+          "const": "tool_call_shape"
+        },
+        {
+          "description": "A Tool name, `mcp__`, or a `word.word(` call.",
+          "type": "string",
+          "const": "tool_name"
+        },
+        {
+          "description": "An email address (D-347).",
+          "type": "string",
+          "const": "email_address"
+        },
+        {
+          "description": "A phone number (D-347).",
+          "type": "string",
+          "const": "phone_number"
+        },
+        {
+          "description": "An IPv4 or IPv6 address.",
+          "type": "string",
+          "const": "ip_address"
+        },
+        {
+          "description": "A UUID.",
+          "type": "string",
+          "const": "uuid"
+        },
+        {
+          "description": "An id of 32 or more hex digits.",
+          "type": "string",
+          "const": "hex_id"
+        },
+        {
+          "description": "A token or key shape: GitHub, AWS, a private key block or a JWK private member.",
+          "type": "string",
+          "const": "credential_shape"
+        },
+        {
+          "description": "32 or more letters, digits, `-` or `_` in a row, like most bearer secrets.",
+          "type": "string",
+          "const": "long_opaque_run"
+        },
+        {
+          "description": "One of the Owner's private terms.",
+          "type": "string",
+          "const": "private_term"
+        }
+      ]
+    }
+  }
+}

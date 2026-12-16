@@ -134,6 +134,15 @@ macro_rules! text_type {
             }
         }
 
+        impl<const MAX: usize> schemars::JsonSchema for $name<MAX> {
+            fn schema_name() -> std::borrow::Cow<'static, str> {
+                format!("{}{}", stringify!($name), MAX).into()
+            }
+            fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+                schemars::json_schema!({ "type": "string", "minLength": 1, "maxLength": MAX })
+            }
+        }
+
         impl<const MAX: usize> fmt::Debug for $name<MAX> {
             fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
                 write!(f, "{:?}", self.0)

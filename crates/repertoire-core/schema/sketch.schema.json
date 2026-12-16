@@ -1,0 +1,119 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Sketch",
+  "description": "One note on a Shelf.",
+  "type": "object",
+  "properties": {
+    "client": {
+      "$ref": "#/$defs/ClientLabel"
+    },
+    "id": {
+      "$ref": "#/$defs/SketchRef"
+    },
+    "shelf": {
+      "$ref": "#/$defs/ShelfName"
+    },
+    "synthetic": {
+      "type": "boolean"
+    },
+    "text": {
+      "$ref": "#/$defs/Prose4096"
+    },
+    "themes": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Theme"
+      }
+    },
+    "title": {
+      "$ref": "#/$defs/Line100"
+    },
+    "written": {
+      "$ref": "#/$defs/Date"
+    }
+  },
+  "required": [
+    "id",
+    "shelf",
+    "title",
+    "text",
+    "themes",
+    "written",
+    "client"
+  ],
+  "$defs": {
+    "ClientLabel": {
+      "description": "Who wrote a Sketch, as readers see it. Only [`ClientLabel::from_name`]\nmakes one.",
+      "$ref": "#/$defs/Label"
+    },
+    "Date": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+    },
+    "Label": {
+      "oneOf": [
+        {
+          "description": "The client's own name, checked.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "name"
+            },
+            "label": {
+              "$ref": "#/$defs/Line60"
+            }
+          },
+          "required": [
+            "kind",
+            "label"
+          ]
+        },
+        {
+          "description": "The client id, because the name was missing or refused.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "id"
+            },
+            "label": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "label"
+          ]
+        }
+      ]
+    },
+    "Line100": {
+      "type": "string",
+      "maxLength": 100,
+      "minLength": 1
+    },
+    "Line60": {
+      "type": "string",
+      "maxLength": 60,
+      "minLength": 1
+    },
+    "Prose4096": {
+      "type": "string",
+      "maxLength": 4096,
+      "minLength": 1
+    },
+    "ShelfName": {
+      "description": "A Shelf's name: lowercase letters, digits and `-`, at most\n[`MAX_SHELF_NAME_CHARS`].",
+      "type": "string"
+    },
+    "SketchRef": {
+      "type": "string",
+      "pattern": "^S-[0-9a-hjkmnp-tv-z]{10}$"
+    },
+    "Theme": {
+      "description": "A Theme: lowercase letters, digits and `-`, at most\n[`MAX_THEME_CHARS`].",
+      "type": "string"
+    }
+  }
+}
