@@ -16,6 +16,9 @@ use crate::lesson::{ApprovedText, Evidence, Record, SupersedeKind};
 pub const SECURITY_WORDS: &[&str] = &[
     "auth",
     "oauth",
+    "secur",
+    "cert",
+    "cred",
     "login",
     "sign-in",
     "signin",
@@ -58,12 +61,24 @@ pub const SECURITY_WORDS: &[&str] = &[
 ];
 
 /// Phrases of more than one word.
-const SECURITY_PHRASES: &[&str] = &["supply chain", "access control", "rate limit"];
+const SECURITY_PHRASES: &[&str] = &[
+    "supply chain",
+    "access control",
+    "rate limit",
+    "sign in",
+    "log in",
+    "lock file",
+    "allow list",
+    "deny list",
+    "turn off",
+    "no verify",
+];
 
 /// Whether `text` touches a security control: a security Theme from the
 /// config, a word or phrase from the fixed lists in the folded text, or a
 /// `contradicts` link to a stored Lesson whose flag is set (withdrawn or
-/// not).
+/// not). A `contradicts` link to a Lesson not in `stored` is flagged too:
+/// a caller that passes too few Lessons gets the tick, not silence.
 pub fn security_change(text: &ApprovedText, config: &RepertoireConfig, stored: &[&Record]) -> bool {
     let theme = text
         .themes
@@ -82,14 +97,17 @@ pub fn security_change(text: &ApprovedText, config: &RepertoireConfig, stored: &
     let wording = texts.iter().any(|t| touches(t));
     let contradicts = text.supersedes.iter().any(|s| {
         s.kind == SupersedeKind::Contradicts
-            && stored.iter().any(|r| r.id() == s.id && r.security_change())
+            && stored
+                .iter()
+                .find(|r| r.id() == s.id)
+                .is_none_or(|r| r.security_change())
     });
     theme || wording || contradicts
 }
 
 /// Whether one text holds a security word (at a word start) or phrase.
 pub fn touches(text: &str) -> bool {
-    let folded = fold(text);
+    let folded = fold(&camel_split(text));
     let words: Vec<&str> = folded
         .split(|c: char| !(c.is_alphanumeric() || c == '-'))
         .filter(|w| !w.is_empty())
@@ -104,4 +122,20 @@ pub fn touches(text: &str) -> bool {
         || SECURITY_PHRASES
             .iter()
             .any(|p| spaced.contains(&format!(" {p}")))
+}
+
+/// `noAuth` reads as `no Auth`: a space before an upper-case letter that
+/// follows a lower-case one, so a security word inside a camelCase name
+/// still starts a word.
+fn camel_split(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut prev_lower = false;
+    for c in text.chars() {
+        if prev_lower && c.is_uppercase() {
+            out.push(' ');
+        }
+        prev_lower = c.is_lowercase();
+        out.push(c);
+    }
+    out
 }

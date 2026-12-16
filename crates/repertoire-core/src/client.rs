@@ -15,10 +15,15 @@ pub type ClientName = Line<MAX_CLIENT_NAME_CHARS>;
 /// Shown when even the client id is not a plain id.
 const UNKNOWN: &str = "unknown client";
 
-/// Who wrote a Sketch, as readers see it.
+/// Who wrote a Sketch, as readers see it. Only [`ClientLabel::from_name`]
+/// makes one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(transparent)]
+pub struct ClientLabel(Label);
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", content = "label", rename_all = "snake_case")]
-pub enum ClientLabel {
+enum Label {
     /// The client's own name, checked.
     Name(ClientName),
     /// The client id, because the name was missing or refused.
@@ -34,20 +39,27 @@ impl ClientLabel {
         if let Some(n) = name.and_then(|n| ClientName::check(n).ok())
             && injection_net(n.as_str(), nets).is_ok()
         {
-            return Self::Name(n);
+            return Self(Label::Name(n));
         }
         let plain = (1..=128).contains(&client_id.len())
             && client_id
                 .bytes()
                 .all(|b| b.is_ascii_alphanumeric() || b"._:-".contains(&b));
-        Self::Id(if plain { client_id } else { UNKNOWN }.to_owned())
+        Self(Label::Id(
+            if plain { client_id } else { UNKNOWN }.to_owned(),
+        ))
     }
 
     /// The text shown.
     pub fn as_str(&self) -> &str {
-        match self {
-            Self::Name(n) => n.as_str(),
-            Self::Id(id) => id,
+        match &self.0 {
+            Label::Name(n) => n.as_str(),
+            Label::Id(id) => id,
         }
+    }
+
+    /// Whether the client's own name is shown (not its id).
+    pub fn is_name(&self) -> bool {
+        matches!(self.0, Label::Name(_))
     }
 }
