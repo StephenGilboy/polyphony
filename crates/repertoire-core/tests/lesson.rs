@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use proptest::prelude::*;
 use repertoire_core::{
-    Audience, Date, Environment, GroupId, LessonId, Lookup, NetInput, Proposal, Record,
+    Audience, Date, Environment, FlagInput, GroupId, LessonId, Lookup, NetInput, Proposal, Record,
     RepertoireConfig, Rule, SupersedeKind, View, Viewer, WithdrawalReason, check_config,
     check_proposal, deployable, lookup, publish, view, visible, withdraw,
 };
@@ -46,6 +46,14 @@ fn with(key: &str, value: Value) -> Value {
     v
 }
 
+fn no_flags() -> FlagInput<'static> {
+    static CONFIG_ONCE: std::sync::OnceLock<RepertoireConfig> = std::sync::OnceLock::new();
+    FlagInput {
+        config: CONFIG_ONCE.get_or_init(config),
+        published: &[],
+    }
+}
+
 fn date(s: &str) -> Date {
     Date::parse(s).unwrap_or_else(|_| unreachable!("valid date"))
 }
@@ -66,6 +74,7 @@ fn lesson(v: &Value, audience: Audience, n: u64) -> Record {
             &hash,
             LessonId::from_random(n),
             date("2026-12-16"),
+            no_flags(),
         )
         .unwrap_or_else(|_| unreachable!("confirmed")),
     )
@@ -312,7 +321,8 @@ mod publishing {
                 Audience::Public,
                 &hash,
                 LessonId::from_random(1),
-                date("2026-12-16")
+                date("2026-12-16"),
+                no_flags(),
             )
             .is_ok()
         );
@@ -322,7 +332,8 @@ mod publishing {
                 Audience::Owner,
                 &hash,
                 LessonId::from_random(1),
-                date("2026-12-16")
+                date("2026-12-16"),
+                no_flags(),
             )
             .err(),
             Some(Rule::HashMismatch)
@@ -345,7 +356,8 @@ mod publishing {
                     Audience::Public,
                     &hash,
                     LessonId::from_random(1),
-                    date("2026-12-16")
+                    date("2026-12-16"),
+                    no_flags(),
                 )
                 .err(),
                 Some(Rule::HashMismatch)
