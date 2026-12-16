@@ -19,9 +19,15 @@
 #![deny(missing_docs)]
 
 mod error;
-// The reader's walk helpers are first used by the Proposal and config checks
-// (REP-0001 PR 2 and PR 3); until then some are unused.
-#[allow(dead_code)]
+// The reader's first callers are the Proposal and config checks (REP-0001
+// PR 2 and PR 3); until then only its tests use it.
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "first called by the config check in REP-0001 PR 2"
+    )
+)]
 mod json;
 pub mod limits;
 

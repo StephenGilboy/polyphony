@@ -105,8 +105,9 @@ pub(crate) fn index(parent: &str, i: usize) -> String {
 }
 
 /// The path of the key at position `i` of an object: its name when it is one
-/// of the `known` field names, else `#i`. A caller's own key never appears.
-pub(crate) fn key(parent: &str, k: &str, i: usize, known: &[&str]) -> String {
+/// of the `known` field names, else `#i`. `known` is `'static`, so only
+/// names written in this crate's code can be named; a caller's key never is.
+pub(crate) fn key(parent: &str, k: &str, i: usize, known: &[&'static str]) -> String {
     match known.iter().find(|n| **n == k) {
         Some(name) => field(parent, name),
         None => format!("{parent}.#{i}"),

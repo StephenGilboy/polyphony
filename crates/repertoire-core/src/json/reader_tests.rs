@@ -6,7 +6,7 @@
 
 use proptest::prelude::*;
 
-use super::{J, array, int, object, read, string, word};
+use super::{J, array, int, object, parsed, read, string, word};
 use crate::error::{Problems, RepertoireError, Rule};
 use crate::limits::{MAX_DEPTH, MAX_PROBLEMS};
 
@@ -258,5 +258,81 @@ proptest! {
             let shown = format!("{err} {err:?} {}", serde_json::to_string(err).unwrap_or_default());
             prop_assert!(!shown.contains(&mark), "{}", shown);
         }
+    }
+}
+
+#[test]
+fn a_wrong_type_string_or_bool_never_echoes_the_value() {
+    let e = walk(&format!(r#"{{"title": "{MARK}"}}"#), |p, v| {
+        if let J::Obj(pairs) = v {
+            let _ = int(p, &pairs[0].1, "$.title", 0, 10);
+        }
+    });
+    assert_eq!(rules(&e), vec![Rule::WrongType]);
+    assert_no_echo(&e, MARK);
+    let e = walk(r#"{"title": true}"#, |p, v| {
+        if let J::Obj(pairs) = v {
+            let _ = string(p, &pairs[0].1, "$.title");
+        }
+    });
+    assert_eq!(rules(&e), vec![Rule::WrongType]);
+    assert_no_echo(&e, "true");
+}
+
+#[test]
+fn a_parsed_value_is_refused_by_the_parser_rule_without_echoing_it() {
+    let e = walk(&format!(r#"{{"title": "{MARK}"}}"#), |p, v| {
+        if let J::Obj(pairs) = v {
+            let got: Option<u8> = parsed(p, &pairs[0].1, "$.title", |_| Err(Rule::OutOfRange));
+            assert_eq!(got, None);
+        }
+    });
+    assert_eq!(rules(&e), vec![Rule::OutOfRange]);
+    assert_no_echo(&e, MARK);
+    let e = walk(r#"{"title": "7"}"#, |p, v| {
+        if let J::Obj(pairs) = v {
+            let got = parsed(p, &pairs[0].1, "$.title", |s| {
+                s.parse::<u8>().map_err(|_| Rule::WrongType)
+            });
+            assert_eq!(got, Some(7));
+        }
+    });
+    assert!(e.is_empty());
+}
+
+#[test]
+fn a_known_field_is_found_by_name() {
+    let v = read(br#"{"title": "a"}"#, CAP, KNOWN).unwrap_or(J::Null);
+    let mut p = Problems::new();
+    let obj = object(&mut p, &v, "$", &["title"], &[]);
+    assert_eq!(
+        obj.and_then(|o| o.get("title")),
+        Some(&J::Str("a".to_owned()))
+    );
+    assert!(p.is_empty());
+}
+
+#[test]
+fn each_rule_shows_the_same_name_it_serialises_to() {
+    for rule in [
+        Rule::TooLarge,
+        Rule::InvalidUtf8,
+        Rule::TooDeep,
+        Rule::MalformedJson,
+        Rule::ReservedKey,
+        Rule::DuplicateKey,
+        Rule::RefusedCharacter,
+        Rule::UnknownField,
+        Rule::MissingField,
+        Rule::WrongType,
+        Rule::TooMany,
+        Rule::OutOfRange,
+        Rule::NotAnInteger,
+        Rule::TooManyProblems,
+    ] {
+        assert_eq!(
+            serde_json::to_string(&rule).unwrap_or_default(),
+            format!("\"{rule}\"")
+        );
     }
 }

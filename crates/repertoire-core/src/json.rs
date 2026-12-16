@@ -146,7 +146,7 @@ pub(crate) fn too_deep(bytes: &[u8], limit: usize) -> bool {
 pub(crate) fn read(
     bytes: &[u8],
     max_bytes: usize,
-    known: &[&str],
+    known: &[&'static str],
 ) -> Result<J, Vec<RepertoireError>> {
     if bytes.len() > max_bytes {
         return Err(vec![RepertoireError::new("$", Rule::TooLarge)]);
@@ -179,7 +179,7 @@ fn refused_everywhere(c: char) -> bool {
 
 /// Refuses every key and string holding a refused character, before any
 /// other rule looks at the value. Bounded recursion, as `check_keys`.
-fn check_characters(p: &mut Problems, v: &J, path: &str, known: &[&str]) {
+fn check_characters(p: &mut Problems, v: &J, path: &str, known: &[&'static str]) {
     match v {
         J::Str(s) => {
             if s.chars().any(refused_everywhere) {
@@ -206,7 +206,7 @@ fn check_characters(p: &mut Problems, v: &J, path: &str, known: &[&str]) {
 
 /// Refuses duplicate and reserved keys at every depth. The JSON is at most
 /// `MAX_DEPTH` deep, so the recursion is bounded.
-fn check_keys(p: &mut Problems, v: &J, path: &str, known: &[&str]) {
+fn check_keys(p: &mut Problems, v: &J, path: &str, known: &[&'static str]) {
     match v {
         J::Arr(items) => {
             for (i, item) in items.iter().enumerate() {
@@ -250,8 +250,8 @@ pub(crate) fn object<'a>(
     p: &mut Problems,
     v: &'a J,
     path: &str,
-    required: &[&str],
-    optional: &[&str],
+    required: &[&'static str],
+    optional: &[&'static str],
 ) -> Option<Obj<'a>> {
     let J::Obj(pairs) = v else {
         p.push(wrong_type(v, path));
