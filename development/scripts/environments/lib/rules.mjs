@@ -31,6 +31,8 @@ import {
   NEVER_PRODUCTION,
   ZONE_PLACEHOLDER,
   fermataLifetimesProblem,
+  MCP_SERVER_NAME_VAR,
+  mcpServerNameProblem,
   mcpResourceUrl,
   RATE_LIMIT_PERIODS,
   readFermataSignInLimits,
@@ -43,6 +45,9 @@ import {
   workerName,
 } from "../../../../edge/packages/testkit/src/environments.ts";
 import { tonicFrameProblem } from "./tonic.mjs";
+
+// Cadence's MCP server name per environment (CAD-0005, D-367), which fills {{mcp-server-name}}; its check lives with the deploy config's other readers.
+export { MCP_SERVER_NAME_VAR, mcpServerNameProblem };
 
 const README = "development/scripts/environments/README.md";
 
@@ -205,17 +210,6 @@ export const VAR_PLACEHOLDERS = {
   // Cloudflare's committed test pair (D-267).
   "{{fermata-turnstile-sitekey}}": ["production"],
 };
-
-/** Cadence's MCP server name per environment (CAD-0005, D-367), which fills {{mcp-server-name}}. */
-export const MCP_SERVER_NAME_VAR = "POLYPHONY_MCP_SERVER_NAME";
-const MCP_SERVER_NAME_RE = /^[a-z][a-z0-9-]{1,38}[a-z0-9]$/;
-
-/** Why a server name can't be used, or null: lower-case letters, digits and hyphens, 3 to 40 characters, starting with a letter. Never echoes the value. */
-export function mcpServerNameProblem(raw) {
-  if (typeof raw !== "string" || raw === "") return `${MCP_SERVER_NAME_VAR} is not set`;
-  if (!MCP_SERVER_NAME_RE.test(raw)) return `${MCP_SERVER_NAME_VAR} must be 3 to 40 lower-case letters, digits or hyphens, starting with a letter and not ending with a hyphen`;
-  return null;
-}
 
 /** The shape Fermata reads a Turnstile key in (edge/workers/fermata/src/domain/sign_in/config.ts). */
 export const TURNSTILE_KEY_RE = /^[0-9A-Za-z_-]{20,64}$/;

@@ -66,6 +66,8 @@ job_env() {
     [[ "$job" == staging ]] && export POLYPHONY_CADENCE_GRANT_LIMIT="$CADENCE_GRANT_LIMIT"
     [[ "$job" == staging ]] && export POLYPHONY_FERMATA_OAUTH_LIMIT="$FERMATA_OAUTH_LIMIT"
     [[ "$job" == staging ]] && export POLYPHONY_TONIC_FRAME="$TONIC_FRAME"
+    # CAD-0005 (D-367): Cadence's server name, made up.
+    [[ "$job" == staging ]] && export POLYPHONY_MCP_SERVER_NAME=fixture-staging
     [[ -n "${POLYPHONY_OWNER_EMAIL:-}" ]] && export POLYPHONY_OWNER_EMAIL="owner@example.net"
     [[ -n "${POLYPHONY_ACCESS_OWNER_IDENTITY:-}" ]] && export POLYPHONY_ACCESS_OWNER_IDENTITY="owner@example.net"
     if [[ -n "${POLYPHONY_SUBJECT_PEPPER:-}" ]]; then
