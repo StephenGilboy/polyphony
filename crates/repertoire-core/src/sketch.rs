@@ -32,6 +32,7 @@ const KNOWN: &[&str] = &["shelf", "title", "text", "themes", "synthetic"];
 pub struct SketchDraft {
     shelf: ShelfName,
     title: SketchTitle,
+    #[schemars(description = "At most 4,096 bytes of UTF-8 (the character cap is looser).")]
     text: SketchText,
     themes: Vec<Theme>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -44,6 +45,7 @@ pub struct Sketch {
     id: SketchRef,
     shelf: ShelfName,
     title: SketchTitle,
+    #[schemars(description = "At most 4,096 bytes of UTF-8 (the character cap is looser).")]
     text: SketchText,
     themes: Vec<Theme>,
     written: Date,

@@ -17,6 +17,7 @@
       "type": "boolean"
     },
     "text": {
+      "description": "At most 4,096 bytes of UTF-8 (the character cap is looser).",
       "$ref": "#/$defs/Prose4096"
     },
     "themes": {
