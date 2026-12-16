@@ -121,6 +121,22 @@ pub enum Rule {
     ToolCallShape,
     /// A Tool name, `mcp__`, or a `word.word(` call.
     ToolName,
+    /// An email address (D-347).
+    EmailAddress,
+    /// A phone number (D-347).
+    PhoneNumber,
+    /// An IPv4 or IPv6 address.
+    IpAddress,
+    /// A UUID.
+    Uuid,
+    /// An id of 32 or more hex digits.
+    HexId,
+    /// A token or key shape: GitHub, AWS, a private key block or a JWK private member.
+    CredentialShape,
+    /// 32 or more letters, digits, `-` or `_` in a row, like most bearer secrets.
+    LongOpaqueRun,
+    /// One of the Owner's private terms.
+    PrivateTerm,
 }
 
 impl Rule {
@@ -170,6 +186,14 @@ impl Rule {
             Self::PersonaSwitch => "persona_switch",
             Self::ToolCallShape => "tool_call_shape",
             Self::ToolName => "tool_name",
+            Self::EmailAddress => "email_address",
+            Self::PhoneNumber => "phone_number",
+            Self::IpAddress => "ip_address",
+            Self::Uuid => "uuid",
+            Self::HexId => "hex_id",
+            Self::CredentialShape => "credential_shape",
+            Self::LongOpaqueRun => "long_opaque_run",
+            Self::PrivateTerm => "private_term",
         }
     }
 }

@@ -31,6 +31,7 @@
 
 mod audience;
 mod config;
+mod credentials;
 mod error;
 mod fold;
 mod ids;
@@ -38,6 +39,8 @@ mod injection;
 mod json;
 mod lesson;
 pub mod limits;
+mod pii;
+mod shareable;
 mod synthetic;
 mod text;
 mod url;
@@ -54,6 +57,7 @@ pub use lesson::{
     ApprovedText, Basis, Date, Evidence, Lesson, Month, NetInput, Proposal, Record, Supersede,
     SupersedeKind, WithdrawalReason, Withdrawn, check_proposal, publish, withdraw,
 };
+pub use shareable::{shareable_link, shareable_net};
 pub use synthetic::{Environment, Synthetic, deployable};
 pub use text::{
     AppliesWhen, CodeProse, Described, Line, Prose, ReviewNote, SketchTitle, Title, WhatHappened,
