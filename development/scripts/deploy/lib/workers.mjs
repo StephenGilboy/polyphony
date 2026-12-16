@@ -121,7 +121,11 @@ export function readConfigs(repo, components) {
 
 /** The placeholders the vars and Rate Limiting bindings of every Worker a run deploys or prepares in env hold (config.mjs's conditional variables). */
 export function placeholdersInRun(repo, env) {
-  const { components, prepare } = repoComponentsFor(repo, env);
+  return placeholdersOf(repo, env, repoComponentsFor(repo, env));
+}
+
+/** The placeholders the given components' configs use in env (CAD-0005 PR 2: a run with other release lists). */
+export function placeholdersOf(repo, env, { components, prepare }) {
   const configs = readConfigs(repo, [...components, ...prepare]);
   const out = new Set();
   for (const c of Object.keys(configs)) {

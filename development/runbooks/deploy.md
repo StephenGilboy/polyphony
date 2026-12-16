@@ -33,6 +33,15 @@ The digest is written in letters g to v (each hex digit moved up the alphabet), 
 
 If `production` refuses with "the plan changed since it was shown" on the same commit, with nothing changed in the account in between, the two jobs planned with different inputs. Both print the digest in parts (FU-665): `production-plan` in the run summary, `production` in its log. Compare them line by line. A different `key check` means the `production-plan` and `production` environments hold different `TF_STATE_PASSPHRASE` values (the digest's key); with no production state yet, nothing else would show it. A different line for one address names the change whose inputs differ: for the alert policies, the two environments' `TF_VAR_alert_emails` or `TF_VAR_budget_alert_limit`. Make the copies the same in the bootstrap config (`bootstrap.md`) and re-run the bootstrap, then a fresh deploy run. The parts are keyed fingerprints and show no value.
 
+### The pre-flight before the apply (CAD-0005 PR 2)
+
+Once the digest matches, `production` checks two things read-only before applying anything, and names every gap at once (`production: pre-flight refused (n); nothing applied or deployed:`):
+
+- **The host's record.** The production plan must keep a proxied DNS record for `POLYPHONY_PRODUCTION_HOST` (the `module.dns` record Polyphony owns, D-368). Without one, or unproxied, Polyphony's routes can't run on the host.
+- **The sign-in sender.** `sign-in@<host>` must be onboarded for Email Sending: public DNS must answer a DKIM record at `cf-bounce._domainkey.<host>` and an MX at `cf-bounce.<host>`. It asks a public DNS-over-HTTPS resolver, with no credential. If it refuses, run `bootstrap.sh --config <file> --onboard-production-mail` (`bootstrap.md`, "Production's sign-in mail"), wait a few minutes for the records, and start a fresh run. If the resolver can't be reached, it refuses rather than assume.
+
+Missing deploy config (the server name, lifetimes, sign-in, OAuth and grant limits) is refused earlier, at the job's start, for any Worker the run deploys.
+
 ## A refused promotion
 
 `production` refuses a commit without a passing `staging-live` run, or one older than the newest commit that passed. Let the newest run go through instead; one concurrency group means production never runs twice at once, and a waiting run isn't cancelled.
