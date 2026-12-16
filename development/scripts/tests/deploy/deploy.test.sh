@@ -253,8 +253,9 @@ STUB_NODE_LOG="$SCRATCH/node-argv.log"
 # live with a version tagged <sha>.
 CF_SCRIPTS='/accounts/[^/]+/workers/scripts'
 # The staging Workers the repo deploys (Motifs first, CAD-0002; then
-# Fermata, which Cadence binds, FER-0003 PR 6).
-STAGING_WORKERS=(motif-echo motif-tonic fermata cadence mail-capture)
+# Fermata, which Cadence binds, FER-0003 PR 6; Overture, released with
+# CAD-0005).
+STAGING_WORKERS=(motif-echo motif-tonic fermata cadence mail-capture overture)
 # workers_absent: none of them is on staging yet.
 workers_absent() {
     local c out=""
@@ -709,8 +710,9 @@ security_given_the_staging_and_production_deploys_then_wrangler_and_the_live_hoo
     if grep -qF "$PEPPER" "$FAKE_PNPM_ENV" "$FAKE_PNPM_LOG"; then fail "the pepper reached wrangler's environment or arguments"; fi
     no_sentinel "$out"
     unset FAKE_PNPM_BULK
-    given "the production job's environment"
+    given "the production job's environment, with production's Workers live (CAD-0005)"
     job_env production
+    api "[$(production_routes)]"
     envlog="$SCRATCH/hook.env"
     when "cli.mjs with-workers-dev starts the live hook (here, a command that records its environment)"
     out="$(cd "$ROOT" && run node "$DEPLOY/lib/cli.mjs" with-workers-dev production -- bash -c 'env >"$1"' _ "$envlog")" || { show "$out"; fail "it failed"; }
@@ -844,12 +846,12 @@ given_echo_and_cadence_on_main_when_the_staging_job_runs_then_it_deploys_echo_th
     api "[$(hook_routes),$(workers_absent),$PAGE_RULES]"
     when "staging.sh runs"
     out="$(run "$DEPLOY/staging.sh")" || { show "$out"; fail "it failed"; }
-    then_ "it applies staging, reads staging's Access facts, then deploys Echo and Tonic (TON-0005), then Fermata, before Cadence, then the mail capture store (INFRA-0007, FER-0003 PR 6), through the guard (pnpm from edge/, --env staging, tagged with this commit)"
+    then_ "it applies staging, reads staging's Access facts, then deploys Echo and Tonic (TON-0005), then Fermata, before Cadence, then the mail capture store and Overture (INFRA-0007, FER-0003 PR 6, CAD-0005), through the guard (pnpm from edge/, --env staging, tagged with this commit)"
     grep -q '^apply root=staging' "$STUB_LOG" || fail "staging not applied"
     [[ "$(grep '^apply \|^output ' "$STUB_LOG" | cut -d' ' -f1 | tr '\n' ' ')" == "apply output " ]] || { show "$(cat "$STUB_LOG")"; fail "the Access facts weren't read after the apply"; }
     grep -q '^output root=staging api_token= ' "$STUB_LOG" || { show "$(cat "$STUB_LOG")"; fail "the Access facts were read with an API token"; }
     grep -Eq "^cwd=$ROOT/edge argv=exec wrangler deploy .*--env staging .*--tag $SHA_NEW" "$FAKE_PNPM_LOG" || { show "$(cat "$FAKE_PNPM_LOG")"; fail "not the guarded, tagged staging deploy"; }
-    [[ "$(grep 'argv=exec wrangler \(deploy\|secret\) ' "$FAKE_PNPM_LOG" | grep -o 'workers/[a-z-]*/wrangler.deploy' | uniq | tr '\n' ' ')" == "workers/motif-echo/wrangler.deploy workers/motif-tonic/wrangler.deploy workers/fermata/wrangler.deploy workers/cadence/wrangler.deploy workers/mail-capture/wrangler.deploy " ]] || { show "$(cat "$FAKE_PNPM_LOG")"; fail "not Echo and Tonic first, then Fermata, then Cadence, then the mail capture store"; }
+    [[ "$(grep 'argv=exec wrangler \(deploy\|secret\) ' "$FAKE_PNPM_LOG" | grep -o 'workers/[a-z-]*/wrangler.deploy' | uniq | tr '\n' ' ')" == "workers/motif-echo/wrangler.deploy workers/motif-tonic/wrangler.deploy workers/fermata/wrangler.deploy workers/cadence/wrangler.deploy workers/mail-capture/wrangler.deploy workers/overture/wrangler.deploy " ]] || { show "$(cat "$FAKE_PNPM_LOG")"; fail "not Echo and Tonic first, then Fermata, then Cadence, then the mail capture store and Overture"; }
     then_ "before any deploy, Fermata (released to staging, D-318) gets its D1 migrations as a deployed Worker, with its own storage ids filled, then its storage check in full on D1 before any Worker deploys (D-356, FU-498)"
     [[ "$(grep -m1 -o 'argv=exec wrangler [a-z0-9]* [a-z]*' "$FAKE_PNPM_LOG")" == "argv=exec wrangler d1 migrations" ]] || { show "$(cat "$FAKE_PNPM_LOG")"; fail "Fermata's migrations didn't come first"; }
     grep -q "argv=exec wrangler d1 migrations apply DB --env staging --remote --config $ROOT/edge/workers/fermata/" "$FAKE_PNPM_LOG" || { show "$(cat "$FAKE_PNPM_LOG")"; fail "Fermata's migrations weren't applied"; }
