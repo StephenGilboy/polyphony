@@ -3,12 +3,14 @@
 //! naming the rule, never the value.
 //!
 //! On the raw text (the shapes are case-sensitive): Tonic's credential
-//! shapes, IPv4 and IPv6 addresses, UUIDs and ids of 32 hex digits. Over
-//! the look-alike fold (D-366): email addresses and phone numbers, and the
-//! Owner's private terms as whole words, whatever separates the words
-//! (space, `-`, `_`, `/`, `.`). An Evidence link runs only the
-//! named credential shapes and the private terms: its hex and opaque runs
-//! are a link's own (a commit permalink holds a 40-hex SHA).
+//! shapes. On the raw text and over the look-alike fold (D-366): IPv4 and
+//! IPv6 addresses (an IPv6 address must hold a digit, so `a::b` passes),
+//! UUIDs, ids of 32 hex digits, email addresses and phone numbers. Over the
+//! fold: the Owner's private terms as whole words, whatever separates the words
+//! (space, `-`, `_`, `/`, `.`). An Evidence link, percent-decoded, runs
+//! only the named credential shapes, email addresses and the private
+//! terms: its hex and opaque runs are a link's own (a commit permalink
+//! holds a 40-hex SHA).
 
 use crate::credentials::{self, Shape};
 use crate::error::Rule;
@@ -17,19 +19,22 @@ use crate::pii::{contains_email_address, contains_phone_number};
 
 /// Checks one text, naming the first rule it breaks.
 pub fn shareable_net(text: &str, private_terms: &[&str]) -> Result<(), Rule> {
-    if contains_uuid(text) {
+    let folded = fold(text);
+    // The id and address checks ignore case, so they run over the fold
+    // too: full-width digits and dots read as ASCII there.
+    let both = |check: fn(&str) -> bool| check(text) || check(&folded);
+    if both(contains_uuid) {
         return Err(Rule::Uuid);
     }
-    if contains_hex_id(text) {
+    if both(contains_hex_id) {
         return Err(Rule::HexId);
     }
     if let Some(shape) = credentials::shape(text) {
         return Err(credential_rule(shape));
     }
-    if contains_ipv4(text) || contains_ipv6(text) {
+    if both(contains_ipv4) || both(contains_ipv6) {
         return Err(Rule::IpAddress);
     }
-    let folded = fold(text);
     if contains_email_address(&folded) || contains_email_address(text) {
         return Err(Rule::EmailAddress);
     }
@@ -42,10 +47,39 @@ pub fn shareable_net(text: &str, private_terms: &[&str]) -> Result<(), Rule> {
 /// Checks an Evidence link: the named credential shapes and the private
 /// terms only.
 pub fn shareable_link(url: &str, private_terms: &[&str]) -> Result<(), Rule> {
-    if let Some(shape) = credentials::named_shape(url) {
-        return Err(credential_rule(shape));
+    let decoded = percent_decoded(url);
+    for u in [url, decoded.as_str()] {
+        if let Some(shape) = credentials::named_shape(u) {
+            return Err(credential_rule(shape));
+        }
     }
-    private(&fold(url), private_terms)
+    let folded = fold(&decoded);
+    if contains_email_address(&folded) || contains_email_address(&decoded) {
+        return Err(Rule::EmailAddress);
+    }
+    private(&folded, private_terms)
+}
+
+/// `%XX` escapes decoded (invalid UTF-8 becomes U+FFFD), so
+/// `Project%20Placeholder` reads as two words.
+fn percent_decoded(url: &str) -> String {
+    let b = url.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        let hex = |c: Option<&u8>| c.and_then(|c| char::from(*c).to_digit(16));
+        match (b[i], hex(b.get(i + 1)), hex(b.get(i + 2))) {
+            (b'%', Some(hi), Some(lo)) => {
+                out.push(u8::try_from(hi * 16 + lo).unwrap_or(b' '));
+                i += 3;
+            }
+            (c, _, _) => {
+                out.push(c);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
 }
 
 fn credential_rule(shape: Shape) -> Rule {
@@ -114,7 +148,7 @@ fn contains_ipv6(s: &str) -> bool {
     tokens(s, ":").any(|t| {
         let colons = t.matches(':').count();
         is_hex(&t.replace(':', ""))
-            && t.bytes().any(|b| b.is_ascii_hexdigit())
+            && t.bytes().any(|b| b.is_ascii_digit())
             && (t.contains("::") && colons >= 2 || colons >= 7)
     })
 }

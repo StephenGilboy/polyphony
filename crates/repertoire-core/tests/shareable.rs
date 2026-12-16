@@ -1,6 +1,8 @@
-//! REP-0001 PR 5: the shareable net (D-347; security 3, acceptance 4 and
-//! the look-alike line of D-366).
+//! REP-0001 PR 5: the shareable net (D-347; security 3, the shareable
+//! half of acceptance 10, the Evidence permalink line and the look-alike
+//! line of D-366).
 
+use proptest::prelude::*;
 use repertoire_core::{
     NetInput, Rule, check_config, check_proposal, shareable_link, shareable_net,
 };
@@ -130,11 +132,27 @@ fn machine_addresses_and_ids_are_refused() {
 }
 
 #[test]
+fn full_width_digits_and_dots_do_not_hide_an_address_or_an_id() {
+    for (s, rule) in [
+        (
+            "host \u{ff11}\u{ff19}\u{ff12}.\u{ff10}.\u{ff12}.\u{ff11}\u{ff10} ran",
+            Rule::IpAddress,
+        ),
+        ("host 192\u{ff0e}0\u{ff0e}2\u{ff0e}10 ran", Rule::IpAddress),
+        ("try 2001\u{ff1a}db8\u{ff1a}\u{ff1a}1", Rule::IpAddress),
+        ("id \u{ff10}123456789abcdef0123456789abcdef", Rule::HexId),
+    ] {
+        assert_eq!(shareable_net(s, &[]), Err(rule), "{s}");
+    }
+}
+
+#[test]
 fn everyday_numbers_and_paths_pass() {
     for s in [
         "version 1.2.3 then 1.2.3.4.5",
         "at 12:30 or 10:00:00",
         "call std::fmt::Display",
+        "add a::b or dead::beef",
         "31 hex digits deadbeefcafebabefeedfacedecafba",
         "Node 26.14.0 and pnpm 12.26.0",
         "port 8787 on the local host",
@@ -167,11 +185,26 @@ fn a_private_term_is_refused_as_a_whole_word_through_look_alikes() {
 
 #[test]
 fn the_configured_private_terms_are_checked_in_every_text_field() {
+    for (key, path) in [
+        ("title", "$.title"),
+        ("what_happened", "$.what_happened"),
+        ("what_we_learned", "$.what_we_learned"),
+        ("applies_when", "$.applies_when"),
+        ("review_note", "$.review_note"),
+    ] {
+        let mut v = sample();
+        v[key] = json!("when Project Placeholder ships");
+        assert_eq!(
+            refusals(&v),
+            vec![(path.into(), Rule::PrivateTerm)],
+            "{key}"
+        );
+    }
     let mut v = sample();
-    v["applies_when"] = json!("when Project Placeholder ships");
+    v["evidence"] = json!([{"described": "A log from Project Placeholder."}]);
     assert_eq!(
         refusals(&v),
-        vec![("$.applies_when".into(), Rule::PrivateTerm)]
+        vec![("$.evidence[0].described".into(), Rule::PrivateTerm)]
     );
 }
 
@@ -206,6 +239,36 @@ fn an_evidence_link_holding_a_private_term_or_a_token_is_refused() {
 }
 
 #[test]
+fn percent_encoding_does_not_hide_a_term_an_email_or_a_token_in_a_link() {
+    let terms = ["Project Placeholder"];
+    for url in [
+        "https://github.com/a/Project%20Placeholder",
+        "https://github.com/a/project%2Dplaceholder",
+        "https://github.com/a/Pr%D0%BEject_Placeholder",
+    ] {
+        assert_eq!(shareable_link(url, &terms), Err(Rule::PrivateTerm), "{url}");
+    }
+    for url in [
+        "https://github.com/a/b?author=x@y.example",
+        "https://github.com/a/b?author=x%40y.example",
+    ] {
+        assert_eq!(shareable_link(url, &[]), Err(Rule::EmailAddress), "{url}");
+    }
+    let token = ["gh", "p%5F", &"xQ7".repeat(12)].concat();
+    assert_eq!(
+        shareable_link(&format!("https://github.com/a?t={token}"), &[]),
+        Err(Rule::CredentialShape)
+    );
+    for url in [
+        "https://github.com/@someone",
+        "https://github.com/a/b/blob/main/My%20Notes.md",
+        "https://example.org/%ZZ%4",
+    ] {
+        assert_eq!(shareable_link(url, &terms), Ok(()), "{url}");
+    }
+}
+
+#[test]
 fn a_refusal_never_echoes_the_value() {
     let config = check_config(CONFIG.as_bytes()).unwrap_or_else(|e| unreachable!("{e:?}"));
     let mut v = sample();
@@ -218,5 +281,14 @@ fn a_refusal_never_echoes_the_value() {
     for e in errors {
         assert!(!format!("{e} {e:?}").contains(MARK));
         assert!(!format!("{e} {e:?}").to_lowercase().contains("placeholder"));
+    }
+}
+
+proptest! {
+    #[test]
+    fn the_nets_never_panic(s in "\\PC{0,300}", t in "\\PC{0,20}") {
+        let _ = shareable_net(&s, &[t.as_str()]);
+        let _ = shareable_link(&s, &[t.as_str()]);
+        let _ = shareable_link(&format!("https://github.com/{s}%"), &[]);
     }
 }
