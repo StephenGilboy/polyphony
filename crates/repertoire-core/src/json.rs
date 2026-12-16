@@ -327,10 +327,6 @@ pub(crate) fn string<'a>(p: &mut Problems, v: &'a J, path: &str) -> Option<&'a s
 }
 
 /// One word from a fixed set, e.g. a `kind`.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "first used by the Lesson shape in REP-0001 PR 3")
-)]
 pub(crate) fn word<'a>(p: &mut Problems, v: &'a J, path: &str, words: &[&str]) -> Option<&'a str> {
     let s = string(p, v, path)?;
     if words.contains(&s) {
@@ -342,10 +338,6 @@ pub(crate) fn word<'a>(p: &mut Problems, v: &'a J, path: &str, words: &[&str]) -
 }
 
 /// A value parsed by `parse`; a refusal names the rule `parse` returns.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "first used by the Lesson shape in REP-0001 PR 3")
-)]
 pub(crate) fn parsed<T>(
     p: &mut Problems,
     v: &J,

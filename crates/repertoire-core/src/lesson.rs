@@ -1,0 +1,685 @@
+//! Proposals, Lessons and their lifecycle (D-344, D-345, D-352).
+//!
+//! A [`Proposal`] comes only from [`check_proposal`]. The Owner confirms
+//! the exact [`ApprovedText`] (every published field, Supersede links and
+//! Audience included); [`publish`] recomputes its hash and refuses a
+//! mismatch, so nothing the Owner didn't see is published. A published
+//! [`Lesson`] has no setter: it changes only by a later Lesson that
+//! supersedes it, or by [`withdraw`], which deletes the text and keeps the
+//! id, the Audience and the Supersede links.
+
+use std::collections::BTreeSet;
+
+use counterpoint::{Sha256Digest, ToolName};
+use serde::Serialize;
+
+use crate::audience::Audience;
+use crate::config::{RepertoireConfig, SourceLabel, Theme};
+use crate::error::{Problems, RepertoireError, Rule, field, index};
+use crate::ids::{LessonId, SketchRef};
+use crate::json::{J, array, object, parsed, read, word};
+use crate::limits::{
+    MAX_APPLIES_WHEN_CHARS, MAX_DESCRIBED_CHARS, MAX_EVIDENCE, MAX_REVIEW_NOTE_CHARS,
+    MAX_SOURCE_LABEL_CHARS, MAX_SUPERSEDES, MAX_THEME_CHARS, MAX_THEMES, MAX_TITLE_CHARS,
+    MAX_URL_BYTES, MAX_WHAT_HAPPENED_CHARS, MAX_WHAT_WE_LEARNED_CHARS, MIN_THEMES,
+};
+use crate::synthetic::Synthetic;
+use crate::text::{AppliesWhen, Described, ReviewNote, Title, WhatHappened, WhatWeLearned};
+use crate::url::HttpsUrl;
+
+/// What the nets need beyond the config: the Tool names Cadence serves
+/// (`motif.tool`), filled in by the Worker. The nets arrive in PR 4 and
+/// PR 5; the signature is fixed now so callers don't change.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct NetInput<'a> {
+    /// Every Tool name Cadence serves.
+    pub tool_names: &'a [ToolName],
+}
+
+/// How much weight a Lesson carries (D-344).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Basis {
+    /// Numbers before and after.
+    Measured,
+    /// Seen, not measured.
+    Observed,
+    /// An opinion with reasons.
+    Judgement,
+}
+
+/// How a Lesson supersedes an earlier one (D-344).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SupersedeKind {
+    /// It replaces the earlier Lesson.
+    Replaces,
+    /// It narrows where the earlier Lesson applies.
+    Narrows,
+    /// It says the earlier Lesson was wrong.
+    Contradicts,
+}
+
+/// A link from a Lesson to an earlier one it supersedes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
+pub struct Supersede {
+    /// The earlier Lesson.
+    pub id: LessonId,
+    /// How.
+    pub kind: SupersedeKind,
+}
+
+/// One Evidence item: a link to an allowlisted host, or one sentence
+/// describing private evidence without identifying it (D-344).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Evidence {
+    /// An `https` link whose host is on the allowlist.
+    Link(HttpsUrl),
+    /// A description.
+    Described(Described),
+}
+
+/// A calendar month, `YYYY-MM`: when something happened.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Month {
+    year: u16,
+    month: u8,
+}
+
+/// A calendar date, `YYYY-MM-DD`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Date {
+    year: u16,
+    month: u8,
+    day: u8,
+}
+
+fn digits(s: &str) -> Option<u16> {
+    (!s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()))
+        .then(|| s.parse().ok())
+        .flatten()
+}
+
+impl Month {
+    /// Reads `YYYY-MM`, years 2000 to 9999.
+    pub fn parse(s: &str) -> Result<Self, Rule> {
+        let (y, m) = s.split_once('-').ok_or(Rule::InvalidDate)?;
+        match (y.len(), m.len(), digits(y), digits(m)) {
+            (4, 2, Some(year @ 2000..=9999), Some(month @ 1..=12)) => Ok(Self {
+                year,
+                month: month as u8,
+            }),
+            _ => Err(Rule::InvalidDate),
+        }
+    }
+}
+
+impl Date {
+    /// Reads `YYYY-MM-DD`, years 2000 to 9999, a day that exists.
+    pub fn parse(s: &str) -> Result<Self, Rule> {
+        let (ym, d) = s.rsplit_once('-').ok_or(Rule::InvalidDate)?;
+        let m = Month::parse(ym)?;
+        let leap = m.year % 4 == 0 && (m.year % 100 != 0 || m.year % 400 == 0);
+        let days = match m.month {
+            2 if leap => 29,
+            2 => 28,
+            4 | 6 | 9 | 11 => 30,
+            _ => 31,
+        };
+        match (d.len(), digits(d)) {
+            (2, Some(day)) if (1..=days).contains(&day) => Ok(Self {
+                year: m.year,
+                month: m.month,
+                day: day as u8,
+            }),
+            _ => Err(Rule::InvalidDate),
+        }
+    }
+}
+
+impl std::fmt::Display for Month {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{:04}-{:02}", self.year, self.month)
+    }
+}
+
+impl std::fmt::Display for Date {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{:04}-{:02}-{:02}", self.year, self.month, self.day)
+    }
+}
+
+macro_rules! serialize_display {
+    ($($t:ty),*) => {$(
+        impl Serialize for $t {
+            fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+                s.collect_str(self)
+            }
+        }
+    )*};
+}
+serialize_display!(Month, Date);
+
+/// Every field the Owner confirms at Approval, in a fixed order. Its hash
+/// is what the Owner's confirmation names (D-345, D-352).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ApprovedText {
+    /// Title.
+    pub title: Title,
+    /// What happened.
+    pub what_happened: WhatHappened,
+    /// What we learned.
+    pub what_we_learned: WhatWeLearned,
+    /// Applies when.
+    pub applies_when: AppliesWhen,
+    /// One to three Themes from the vocabulary.
+    pub themes: Vec<Theme>,
+    /// Basis.
+    pub basis: Basis,
+    /// Zero to five Evidence items.
+    pub evidence: Vec<Evidence>,
+    /// Source label.
+    pub source_label: SourceLabel,
+    /// The month it happened.
+    pub happened: Month,
+    /// Earlier Lessons this one supersedes.
+    pub supersedes: Vec<Supersede>,
+    /// Who may see it.
+    pub audience: Audience,
+}
+
+impl ApprovedText {
+    /// The SHA-256 of the canonical JSON of every field.
+    pub fn hash(&self) -> Sha256Digest {
+        // Serialising these types can't fail: every field is a string, an
+        // enum or a list of them.
+        Sha256Digest::of(&serde_json::to_vec(self).unwrap_or_default())
+    }
+}
+
+/// A Lesson waiting for the Owner. Only [`check_proposal`] makes one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Proposal {
+    text: ApprovedText,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    review_note: Option<ReviewNote>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    from_sketch: Option<SketchRef>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    synthetic: bool,
+}
+
+impl Proposal {
+    /// The text as proposed, with the suggested Audience.
+    pub fn text(&self) -> &ApprovedText {
+        &self.text
+    }
+    /// The proposer's note to the Owner; never published.
+    pub fn review_note(&self) -> Option<&ReviewNote> {
+        self.review_note.as_ref()
+    }
+    /// The Sketch it grew from, if any.
+    pub fn from_sketch(&self) -> Option<SketchRef> {
+        self.from_sketch
+    }
+    /// The text the Owner is asked to confirm, with the Audience the Owner
+    /// chose, and its hash.
+    pub fn approval(&self, audience: Audience) -> (ApprovedText, Sha256Digest) {
+        let text = ApprovedText {
+            audience,
+            ..self.text.clone()
+        };
+        let hash = text.hash();
+        (text, hash)
+    }
+}
+
+impl Synthetic for Proposal {
+    fn is_synthetic(&self) -> bool {
+        self.synthetic
+    }
+}
+
+/// A published Lesson. No function changes its text.
+///
+/// ```compile_fail
+/// fn edit(l: &mut repertoire_core::Lesson) { l.text.title = todo!(); }
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Lesson {
+    id: LessonId,
+    text: ApprovedText,
+    published: Date,
+    hash: Sha256Digest,
+    security_change: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    synthetic: bool,
+}
+
+impl Lesson {
+    /// The id.
+    pub fn id(&self) -> LessonId {
+        self.id
+    }
+    /// The approved text.
+    pub fn text(&self) -> &ApprovedText {
+        &self.text
+    }
+    /// When it was published.
+    pub fn published(&self) -> Date {
+        self.published
+    }
+    /// The hash of the text the Owner confirmed.
+    pub fn hash(&self) -> &Sha256Digest {
+        &self.hash
+    }
+    /// Whether the Owner's approval was marked a security change (computed
+    /// in PR 6; stored so it outlives a Withdrawal).
+    pub fn security_change(&self) -> bool {
+        self.security_change
+    }
+}
+
+impl Synthetic for Lesson {
+    fn is_synthetic(&self) -> bool {
+        self.synthetic
+    }
+}
+
+/// Why a Lesson was withdrawn: D-344's closed set.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WithdrawalReason {
+    /// It broke the shareable rule (D-347).
+    Privacy,
+    /// It causes harm.
+    Harmful,
+    /// It is wrong.
+    Mistaken,
+    /// It repeats another Lesson.
+    Duplicate,
+}
+
+/// A withdrawn Lesson's tombstone: no text. The Audience stays, so it is
+/// still missing to anyone outside it; the Supersede links stay, so
+/// earlier Lessons still show as superseded to those who may see it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Withdrawn {
+    id: LessonId,
+    audience: Audience,
+    supersedes: Vec<Supersede>,
+    published: Date,
+    withdrawn: Date,
+    reason: WithdrawalReason,
+    security_change: bool,
+}
+
+impl Withdrawn {
+    /// The id.
+    pub fn id(&self) -> LessonId {
+        self.id
+    }
+    /// When it was withdrawn.
+    pub fn withdrawn(&self) -> Date {
+        self.withdrawn
+    }
+    /// Why.
+    pub fn reason(&self) -> WithdrawalReason {
+        self.reason
+    }
+    /// The flag the Lesson had, kept for later `contradicts` checks.
+    pub fn security_change(&self) -> bool {
+        self.security_change
+    }
+}
+
+/// A stored Lesson: published or withdrawn. Superseded is never stored.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "state", rename_all = "snake_case")]
+pub enum Record {
+    /// Published.
+    Published(Lesson),
+    /// Withdrawn.
+    Withdrawn(Withdrawn),
+}
+
+impl Record {
+    /// The id.
+    pub fn id(&self) -> LessonId {
+        match self {
+            Self::Published(l) => l.id,
+            Self::Withdrawn(w) => w.id,
+        }
+    }
+    /// Who may see it.
+    pub fn audience(&self) -> &Audience {
+        match self {
+            Self::Published(l) => &l.text.audience,
+            Self::Withdrawn(w) => &w.audience,
+        }
+    }
+    /// The earlier Lessons it supersedes.
+    pub fn supersedes(&self) -> &[Supersede] {
+        match self {
+            Self::Published(l) => &l.text.supersedes,
+            Self::Withdrawn(w) => &w.supersedes,
+        }
+    }
+}
+
+/// Publishes `proposal` with the `audience` the Owner chose, if
+/// `confirmed` is the hash of exactly that text. Anything the Owner didn't
+/// see, a Supersede link or an Audience included, is a `hash_mismatch`.
+pub fn publish(
+    proposal: &Proposal,
+    audience: Audience,
+    confirmed: &Sha256Digest,
+    id: LessonId,
+    date: Date,
+) -> Result<Lesson, Rule> {
+    let (text, hash) = proposal.approval(audience);
+    if &hash != confirmed {
+        return Err(Rule::HashMismatch);
+    }
+    Ok(Lesson {
+        id,
+        text,
+        published: date,
+        hash,
+        security_change: false,
+        synthetic: proposal.synthetic,
+    })
+}
+
+/// Withdraws `lesson`: the text is gone, the id, Audience and Supersede
+/// links stay.
+pub fn withdraw(lesson: Lesson, reason: WithdrawalReason, date: Date) -> Withdrawn {
+    Withdrawn {
+        id: lesson.id,
+        audience: lesson.text.audience,
+        supersedes: lesson.text.supersedes,
+        published: lesson.published,
+        withdrawn: date,
+        reason,
+        security_change: lesson.security_change,
+    }
+}
+
+// ---------------------------------------------------------------- reading
+
+const ESCAPED: usize = 6;
+const ITEM: usize = 64;
+
+/// The most bytes of a Proposal, derived from the field limits.
+pub const MAX_PROPOSAL_BYTES: usize = ESCAPED
+    * (MAX_TITLE_CHARS
+        + MAX_WHAT_HAPPENED_CHARS
+        + MAX_WHAT_WE_LEARNED_CHARS
+        + MAX_APPLIES_WHEN_CHARS
+        + MAX_SOURCE_LABEL_CHARS
+        + MAX_REVIEW_NOTE_CHARS
+        + MAX_EVIDENCE * MAX_DESCRIBED_CHARS)
+    + MAX_EVIDENCE * MAX_URL_BYTES
+    + MAX_THEMES * (MAX_THEME_CHARS + ITEM)
+    + (MAX_EVIDENCE + MAX_SUPERSEDES) * ITEM
+    + 32 * ITEM;
+
+const REQUIRED: &[&str] = &[
+    "title",
+    "what_happened",
+    "what_we_learned",
+    "applies_when",
+    "themes",
+    "basis",
+    "evidence",
+    "source_label",
+    "happened",
+];
+const OPTIONAL: &[&str] = &[
+    "supersedes",
+    "audience",
+    "review_note",
+    "from_sketch",
+    "synthetic",
+];
+const KNOWN: &[&str] = &[
+    "title",
+    "what_happened",
+    "what_we_learned",
+    "applies_when",
+    "themes",
+    "basis",
+    "evidence",
+    "source_label",
+    "happened",
+    "supersedes",
+    "audience",
+    "review_note",
+    "from_sketch",
+    "synthetic",
+    "link",
+    "described",
+    "id",
+    "kind",
+];
+
+/// Reads a Proposal from bytes and checks every field against `config`.
+/// The Audience defaults to `owner` (D-352). The two nets join this check
+/// in PR 4 and PR 5. Every problem comes back with its path and rule.
+pub fn check_proposal(
+    bytes: &[u8],
+    config: &RepertoireConfig,
+    _nets: &NetInput<'_>,
+) -> Result<Proposal, Vec<RepertoireError>> {
+    let v = read(bytes, MAX_PROPOSAL_BYTES, KNOWN)?;
+    let mut p = Problems::new();
+    let proposal = proposal(&mut p, &v, config);
+    match proposal {
+        Some(x) if p.is_empty() => Ok(x),
+        _ => Err(p.into_vec()),
+    }
+}
+
+fn text<T>(
+    p: &mut Problems,
+    v: Option<&J>,
+    path: &str,
+    check: fn(&str) -> Result<T, Rule>,
+) -> Option<T> {
+    parsed(p, v?, path, check)
+}
+
+fn proposal(p: &mut Problems, v: &J, config: &RepertoireConfig) -> Option<Proposal> {
+    let o = object(p, v, "$", REQUIRED, OPTIONAL)?;
+    let title = text(p, o.get("title"), "$.title", Title::check);
+    let what_happened = text(
+        p,
+        o.get("what_happened"),
+        "$.what_happened",
+        WhatHappened::check,
+    );
+    let what_we_learned = text(
+        p,
+        o.get("what_we_learned"),
+        "$.what_we_learned",
+        WhatWeLearned::check,
+    );
+    let applies_when = text(
+        p,
+        o.get("applies_when"),
+        "$.applies_when",
+        AppliesWhen::check,
+    );
+    let themes = o.get("themes").and_then(|v| themes(p, v, config));
+    let basis = o.get("basis").and_then(|v| {
+        word(p, v, "$.basis", &["measured", "observed", "judgement"]).map(|w| match w {
+            "measured" => Basis::Measured,
+            "observed" => Basis::Observed,
+            _ => Basis::Judgement,
+        })
+    });
+    let evidence = o.get("evidence").and_then(|v| evidence(p, v, config));
+    let source_label = o.get("source_label").and_then(|v| {
+        let label = parsed(p, v, "$.source_label", SourceLabel::check)?;
+        if config.source_labels().contains(&label) {
+            Some(label)
+        } else {
+            p.push(RepertoireError::new(
+                "$.source_label",
+                Rule::NotInVocabulary,
+            ));
+            None
+        }
+    });
+    let happened = text(p, o.get("happened"), "$.happened", Month::parse);
+    let supersedes = match o.get("supersedes") {
+        None => Some(Vec::new()),
+        Some(v) => supersedes(p, v),
+    };
+    let audience = match o.get("audience") {
+        None => Some(Audience::Owner),
+        Some(v) => parsed(p, v, "$.audience", Audience::parse),
+    };
+    let review_note = match o.get("review_note") {
+        None => Some(None),
+        Some(v) => parsed(p, v, "$.review_note", ReviewNote::check).map(Some),
+    };
+    let from_sketch = match o.get("from_sketch") {
+        None => Some(None),
+        Some(v) => parsed(p, v, "$.from_sketch", SketchRef::parse).map(Some),
+    };
+    let synthetic = match o.get("synthetic") {
+        None => false,
+        Some(J::Bool(b)) => *b,
+        Some(_) => {
+            p.push(RepertoireError::new("$.synthetic", Rule::WrongType));
+            false
+        }
+    };
+    Some(Proposal {
+        text: ApprovedText {
+            title: title?,
+            what_happened: what_happened?,
+            what_we_learned: what_we_learned?,
+            applies_when: applies_when?,
+            themes: themes?,
+            basis: basis?,
+            evidence: evidence?,
+            source_label: source_label?,
+            happened: happened?,
+            supersedes: supersedes?,
+            audience: audience?,
+        },
+        review_note: review_note?,
+        from_sketch: from_sketch?,
+        synthetic,
+    })
+}
+
+fn themes(p: &mut Problems, v: &J, config: &RepertoireConfig) -> Option<Vec<Theme>> {
+    let items = array(p, v, "$.themes", MAX_THEMES)?;
+    if items.len() < MIN_THEMES {
+        p.push(RepertoireError::new("$.themes", Rule::TooFew));
+        return None;
+    }
+    let mut out = Vec::new();
+    let mut ok = true;
+    for (i, item) in items.iter().enumerate() {
+        let at = index("$.themes", i);
+        match parsed(p, item, &at, Theme::check) {
+            Some(t) if !config.themes().contains(&t) => {
+                p.push(RepertoireError::new(at, Rule::NotInVocabulary));
+                ok = false;
+            }
+            Some(t) if out.contains(&t) => {
+                p.push(RepertoireError::new(at, Rule::DuplicateEntry));
+                ok = false;
+            }
+            Some(t) => out.push(t),
+            None => ok = false,
+        }
+    }
+    ok.then_some(out)
+}
+
+fn evidence(p: &mut Problems, v: &J, config: &RepertoireConfig) -> Option<Vec<Evidence>> {
+    let items = array(p, v, "$.evidence", MAX_EVIDENCE)?;
+    let mut out = Vec::new();
+    let mut ok = true;
+    for (i, item) in items.iter().enumerate() {
+        let at = index("$.evidence", i);
+        let Some(o) = object(p, item, &at, &[], &["link", "described"]) else {
+            ok = false;
+            continue;
+        };
+        let got = match (o.get("link"), o.get("described")) {
+            (Some(link), None) => {
+                let path = field(&at, "link");
+                parsed(p, link, &path, HttpsUrl::check).and_then(|url| {
+                    if config
+                        .evidence_hosts()
+                        .iter()
+                        .any(|h| h.as_str() == url.host())
+                    {
+                        Some(Evidence::Link(url))
+                    } else {
+                        p.push(RepertoireError::new(path, Rule::HostNotAllowed));
+                        None
+                    }
+                })
+            }
+            (None, Some(d)) => {
+                parsed(p, d, &field(&at, "described"), Described::check).map(Evidence::Described)
+            }
+            _ => {
+                p.push(RepertoireError::new(at, Rule::OneOf));
+                None
+            }
+        };
+        match got {
+            Some(e) => out.push(e),
+            None => ok = false,
+        }
+    }
+    ok.then_some(out)
+}
+
+fn supersedes(p: &mut Problems, v: &J) -> Option<Vec<Supersede>> {
+    let items = array(p, v, "$.supersedes", MAX_SUPERSEDES)?;
+    let mut out = Vec::new();
+    let mut seen = BTreeSet::new();
+    let mut ok = true;
+    for (i, item) in items.iter().enumerate() {
+        let at = index("$.supersedes", i);
+        let Some(o) = object(p, item, &at, &["id", "kind"], &[]) else {
+            ok = false;
+            continue;
+        };
+        let id = o
+            .get("id")
+            .and_then(|v| parsed(p, v, &field(&at, "id"), LessonId::parse));
+        let kind = o.get("kind").and_then(|v| {
+            word(
+                p,
+                v,
+                &field(&at, "kind"),
+                &["replaces", "narrows", "contradicts"],
+            )
+            .map(|w| match w {
+                "replaces" => SupersedeKind::Replaces,
+                "narrows" => SupersedeKind::Narrows,
+                _ => SupersedeKind::Contradicts,
+            })
+        });
+        match (id, kind) {
+            (Some(id), Some(kind)) if seen.insert(id) => out.push(Supersede { id, kind }),
+            (Some(_), Some(_)) => {
+                p.push(RepertoireError::new(at, Rule::DuplicateEntry));
+                ok = false;
+            }
+            _ => ok = false,
+        }
+    }
+    ok.then_some(out)
+}
