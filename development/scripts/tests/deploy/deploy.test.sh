@@ -110,9 +110,13 @@ plan_json() {
       const outputs = root === "shared" ? {} : { zone_facts: { value: facts }, zone_id: { value: "zone", sensitive: true } };
       if (root === "staging") outputs.access_facts = { value: a };
       const dflt = JSON.stringify([{ address: `module.x.cloudflare_dns_record.this["${root}"]`, mode: "managed", type: "cloudflare_dns_record", change: { actions: ["update"], after: { comment: process.env.PLAN_VALUE || "v1" }, after_unknown: {} } }]);
+      // CAD-0005 PR 2: production keeps the host'"'"'s record ($PLAN_HOST_RECORD: proxied, the default; unproxied; or none).
+      const hostRecord = process.env.PLAN_HOST_RECORD || "proxied";
+      const root_module = root !== "production" || hostRecord === "none" ? { resources: [] } : { resources: [], child_modules: [{ address: "module.dns", resources: [
+        { address: `module.dns.cloudflare_dns_record.this["host"]`, mode: "managed", type: "cloudflare_dns_record", values: { name: "example.net", type: "AAAA", content: "100::", proxied: hostRecord === "proxied" } }] }] };
       require("fs").writeFileSync(file, JSON.stringify({ format_version: "1.2", timestamp: new Date().toISOString(),
         resource_changes: JSON.parse(changes || dflt), resource_drift: JSON.parse(drift || "[]"),
-        planned_values: { outputs } }));
+        planned_values: { outputs, root_module } }));
     ' "$@"
 }
 
@@ -150,8 +154,21 @@ gh_routes() {
       {"url":"/repos/example-owner/example-repo/deployments/[0-9]+/statuses","body":[{"state":"success","creator":{"login":"github-actions[bot]"}}]},
       %s,
       {"url":"/accounts/[^/]+/alerting/v3/policies$","status":%s,"body":{"success":true,"result":[]}},
-      {"url":"^https://example\\\\.net/","status":404,"headers":{"content-type":"text/html"}}]' \
-        "$drift_state" "${NIGHTLY_STATE:-active}" "$runs" "$jobs" "$SHA_NEW" "$SHA_OLD" "$SHA_NEW" "$SHA_OLD" "$PAGE_RULES" "${NOTIFY_STATUS:-200}"
+      {"url":"^https://example\\\\.net/","status":404,"headers":{"content-type":"text/html"}},
+      %s]' \
+        "$drift_state" "${NIGHTLY_STATE:-active}" "$runs" "$jobs" "$SHA_NEW" "$SHA_OLD" "$SHA_NEW" "$SHA_OLD" "$PAGE_RULES" "${NOTIFY_STATUS:-200}" "$(sender_dns)"
+}
+
+# sender_dns: the public resolver's answers for the production host's Email
+# Sending records (CAD-0005 PR 2, FU-135): onboarded unless $SENDER_ONBOARDED=no
+# (then the names don't exist), or unreadable with $SENDER_DNS_STATUS (an HTTP status).
+sender_dns() {
+    local dkim='[{"name":"cf-bounce._domainkey.example.net","type":16,"data":"\"v=DKIM1; h=sha256; k=rsa; p=MIIBfixture\""}]'
+    local mx='[{"name":"cf-bounce.example.net","type":15,"data":"10 route1.mx.cloudflare.net."}]'
+    local status=0
+    if [[ "${SENDER_ONBOARDED:-yes}" == no ]]; then dkim='[]' mx='[]' status=3; fi
+    printf '{"url":"^https://cloudflare-dns\\\\.com/dns-query\\\\?name=cf-bounce\\\\._domainkey\\\\.example\\\\.net&type=TXT$","status":%s,"headerEquals":["accept","application/dns-json"],"body":{"Status":%s,"Answer":%s}},' "${SENDER_DNS_STATUS:-200}" "$status" "$dkim"
+    printf '{"url":"^https://cloudflare-dns\\\\.com/dns-query\\\\?name=cf-bounce\\\\.example\\\\.net&type=MX$","status":%s,"headerEquals":["accept","application/dns-json"],"body":{"Status":%s,"Answer":%s}}' "${SENDER_DNS_STATUS:-200}" "$status" "$mx"
 }
 
 # no_sentinel <text...>: fails if any sentinel, or the Subject pepper,
@@ -925,6 +942,52 @@ given_a_rotated_staging_passphrase_when_the_staging_job_runs_then_it_puts_the_so
     unset FAKE_PNPM_BULK
 }
 
+security_given_no_proxied_host_record_or_an_unonboarded_sender_then_production_refuses_before_any_apply() {
+    local out digest record sender
+    for case in "none yes" "unproxied yes" "proxied no" "none no"; do
+        read -r record sender <<<"$case"
+        given "a production plan whose host record is '$record', and a sign-in sender onboarded: '$sender' (CAD-0005 PR 2; D-44, FU-135)"
+        export PLAN_HOST_RECORD="$record" SENDER_ONBOARDED="$sender"
+        job_env production-plan
+        api "$(gh_routes)"
+        run "$DEPLOY/production-plan.sh" >/dev/null || fail "production-plan failed"
+        digest="$(sed -n 's/^digest=//p' "$GITHUB_OUTPUT")"
+        job_env production
+        api "$(gh_routes)"
+        export EXPECTED_DIGEST="$digest"
+        when "the approved production job runs"
+        if out="$(run "$DEPLOY/production.sh")"; then show "$out"; fail "it ran"; fi
+        then_ "the pre-flight refuses after the digest matches, names every gap at once, and nothing is applied or deployed"
+        grep -q 'production: the plan matches the one approved' <<<"$out" || { show "$out"; fail "it refused before the digest check"; }
+        grep -q 'pre-flight refused' <<<"$out" || { show "$out"; fail "no pre-flight refusal"; }
+        if [[ "$record" == none ]]; then grep -q 'has no DNS record for example.net' <<<"$out" || { show "$out"; fail "the missing record isn't named"; }; fi
+        if [[ "$record" == unproxied ]]; then grep -q 'record for example.net is not proxied' <<<"$out" || { show "$out"; fail "the unproxied record isn't named"; }; fi
+        if [[ "$sender" == no ]]; then grep -q 'sign-in@example.net is not onboarded for Email Sending (no DKIM record at cf-bounce._domainkey.example.net, no MX record at cf-bounce.example.net): run the bootstrap with --onboard-production-mail' <<<"$out" || { show "$out"; fail "the sender gap isn't named"; }; fi
+        if [[ "$sender" == yes ]] && grep -q 'not onboarded' <<<"$out"; then show "$out"; fail "an onboarded sender refused"; fi
+        if grep -q '^apply ' "$STUB_LOG"; then show "$(cat "$STUB_LOG")"; fail "it applied"; fi
+        if grep -q '^output ' "$STUB_LOG"; then show "$(cat "$STUB_LOG")"; fail "it read production's facts"; fi
+        if grep -q 'live-check' <<<"$out"; then show "$out"; fail "the live checks ran"; fi
+        grep -q 'GET https://cloudflare-dns.com/dns-query?name=cf-bounce._domainkey.example.net&type=TXT auth=no' "$STUB_API_LOG" || { show "$(cat "$STUB_API_LOG")"; fail "the sender check sent credentials or didn't ask the public resolver"; }
+        unset PLAN_HOST_RECORD SENDER_ONBOARDED EXPECTED_DIGEST
+        find "$SCRATCH" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+    done
+    given "a resolver that can't answer"
+    export SENDER_DNS_STATUS=503
+    job_env production-plan
+    api "$(gh_routes)"
+    run "$DEPLOY/production-plan.sh" >/dev/null || fail "production-plan failed"
+    digest="$(sed -n 's/^digest=//p' "$GITHUB_OUTPUT")"
+    job_env production
+    api "$(gh_routes)"
+    export EXPECTED_DIGEST="$digest"
+    when "the approved production job runs"
+    if out="$(run "$DEPLOY/production.sh")"; then show "$out"; fail "it ran"; fi
+    then_ "it refuses rather than assume the sender is onboarded"
+    grep -q "the sign-in sender's onboarding could not be checked (the resolver answered 503); nothing was assumed" <<<"$out" || { show "$out"; fail "wrong refusal"; }
+    if grep -q '^apply ' "$STUB_LOG"; then fail "it applied"; fi
+    unset SENDER_DNS_STATUS
+}
+
 given_the_plan_stephen_saw_when_production_runs_then_it_applies_shared_then_production_even_with_refresh_only_drift() {
     local out digest
     given "the production-plan job's digest"
@@ -1071,6 +1134,7 @@ scenarios=(
     given_echo_and_cadence_on_main_when_the_staging_job_runs_then_it_deploys_echo_then_cadence_through_the_guard_tagged_with_the_commit
     given_nothing_changed_when_the_staging_job_runs_then_it_changes_nothing_and_says_so
     given_a_rotated_staging_passphrase_when_the_staging_job_runs_then_it_puts_the_sourced_secrets_again
+    security_given_no_proxied_host_record_or_an_unonboarded_sender_then_production_refuses_before_any_apply
     given_the_plan_stephen_saw_when_production_runs_then_it_applies_shared_then_production_even_with_refresh_only_drift
     given_the_live_check_hook_on_staging_when_access_admits_only_the_ci_token_then_it_passes_and_otherwise_fails
     given_the_staging_live_job_when_it_checks_then_it_runs_the_hook_with_its_selection
