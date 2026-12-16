@@ -39,17 +39,19 @@ test("security: given a job whose run uses the grant limit, a bad shape refuses 
   assert.deepEqual(checkJob("staging-live", { ...base("staging-live"), [VAR]: JSON.stringify({ limit: 41, period: 60 }) }, { placeholders: uses }), []);
 });
 
-test("given deploy.yml, the staging job passes POLYPHONY_FERMATA_OAUTH_LIMIT from the environment's variables, and the other jobs don't", () => {
+test("given deploy.yml, the staging job passes POLYPHONY_FERMATA_OAUTH_LIMIT from the environment's variables, and production's too, and no other job (CAD-0005)", () => {
   const yml = readFileSync(join(REPO, ".github/workflows/deploy.yml"), "utf8");
   const job = (name, next) => yml.slice(yml.indexOf(`\n  ${name}:\n`), next ? yml.indexOf(`\n  ${next}:\n`) : undefined);
   assert.match(job("staging", "staging-live"), /\n {10}POLYPHONY_FERMATA_OAUTH_LIMIT: \$\{\{ vars\.POLYPHONY_FERMATA_OAUTH_LIMIT \}\}\n/);
-  for (const [name, next] of [["staging-live", "production-plan"], ["production-plan", "production"], ["production", null]]) assert.doesNotMatch(job(name, next), /FERMATA_OAUTH_LIMIT/, name);
+  // CAD-0005: production's job passes it too; the jobs that deploy no Worker don't.
+  assert.match(job("production", null), /\n {10}POLYPHONY_FERMATA_OAUTH_LIMIT: \$\{\{ vars\.POLYPHONY_FERMATA_OAUTH_LIMIT \}\}\n/);
+  for (const [name, next] of [["staging-live", "production-plan"], ["production-plan", "full-check"], ["full-check", "production"]]) assert.doesNotMatch(job(name, next), /FERMATA_OAUTH_LIMIT/, name);
 });
 
-test("given the repo settings, staging's environment lists the variable and production's doesn't", () => {
+test("given the repo settings, staging's and production's environments list the variable (CAD-0005)", () => {
   const settings = JSON.parse(readFileSync(join(REPO, "development/scripts/repo-settings/settings.json"), "utf8"));
   const envs = settings.environments;
   const vars = (name) => (Array.isArray(envs) ? envs.find((e) => e.name === name) : envs[name])?.variables ?? [];
   assert.ok(vars("staging").includes(VAR));
-  assert.ok(!vars("production").includes(VAR));
+  assert.ok(vars("production").includes(VAR));
 });

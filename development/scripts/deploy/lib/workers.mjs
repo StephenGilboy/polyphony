@@ -62,7 +62,8 @@ function namesIn(file, list, all) {
  * listed name that isn't a Worker, a malformed list or a name on both lists
  * is refused, so a typo can't let a Worker through. A never-production
  * Worker (D-280, NEVER_PRODUCTION) that neither list keeps off production
- * is refused for production, so losing it from a list can't deploy it. Both lists are
+ * is refused for production, so losing it from a list can't deploy it, and
+ * so is a production run with Echo off staging-only.json (D-18). Both lists are
  * required: a caller that forgets the held list is refused, never treated
  * as holding nothing. held.json's optional prepare_storage names held
  * Workers whose storage staging prepares (D-256); a name in it that isn't
@@ -70,6 +71,8 @@ function namesIn(file, list, all) {
  * middle two: the ones skipped; prepare: staging's prepared Workers, none
  * on production), the components in deploy order (deployOrder).
  */
+const ECHO = "motif-echo";
+
 export function componentsFor(env, all, list, heldList) {
   const stagingOnly = namesIn("staging-only.json", list, all);
   const held = namesIn("held.json", heldList, all);
@@ -84,6 +87,9 @@ export function componentsFor(env, all, list, heldList) {
   if (env !== "production") return { components: deployable, stagingOnly: [], held: heldHere, prepare: [...prepareList].sort() };
   const never = deployable.filter((c) => NEVER_PRODUCTION.includes(c) && !stagingOnly.includes(c));
   if (never.length) throw new Error(`never deployed to production (D-280), but no deploy list keeps it off: ${never.join(", ")}`);
+  // D-18 (CAD-0005): Echo is local's and staging's test Motif. Held or
+  // missing from the repo is fine; deployable on production is not.
+  if (deployable.includes(ECHO) && !stagingOnly.includes(ECHO)) throw new Error(`${ECHO} serves local and staging only (D-18): staging-only.json must keep it off production`);
   return { components: deployable.filter((c) => !stagingOnly.includes(c)), stagingOnly: deployable.filter((c) => stagingOnly.includes(c)), held: heldHere, prepare: [] };
 }
 

@@ -13,14 +13,19 @@ import { checkTree } from "../../../environments/lib/tree.mjs";
 
 const GOOD = new URL("../fixtures/good/", import.meta.url).pathname;
 const ASSETS = { directory: "./public", binding: "ASSETS", run_worker_first: true, html_handling: "none", not_found_handling: "none" };
-const ROUTES = ["/connect*", "/chat*", "/", "/index.md", "/llms.txt", "/.well-known/ai-catalog.json", "/privacy", "/privacy.md", "/terms", "/terms.md"].map((p) => ({ pattern: `{{host}}${p}`, zone_name: "{{zone}}" }));
+const route = (p) => ({ pattern: `{{host}}${p}`, zone_name: "{{zone}}" });
+// Production's are only the legal pages and the page shell's assets (CAD-0005).
+const ROUTES = {
+  staging: ["/connect*", "/chat*", "/", "/index.md", "/llms.txt", "/.well-known/ai-catalog.json", "/privacy", "/privacy.md", "/terms", "/terms.md"].map(route),
+  production: ["/connect/assets*", "/privacy", "/privacy.md", "/terms", "/terms.md"].map(route),
+};
 
 function level(env, assets = ASSETS) {
   return {
     name: `polyphony-overture-${env}`,
     workers_dev: false,
     preview_urls: false,
-    ...(env === "local" ? {} : { routes: ROUTES, observability: OBSERVABILITY }),
+    ...(env === "local" ? {} : { routes: ROUTES[env], observability: OBSERVABILITY }),
     ...(assets === undefined ? {} : { assets }),
     vars: { POLYPHONY_ENVIRONMENT: env },
   };

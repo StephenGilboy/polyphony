@@ -293,11 +293,13 @@ test("given last half-year's synthetic entry is past D-39's year, FU-440's stora
   assert.match((await runFermataD1Check(exec, { now: old })).join("\n"), /DELETE of a young Audit entry/);
 });
 
-test("given deploy.yml, the staging job passes POLYPHONY_FERMATA_LIFETIMES from the environment's variables, and production's doesn't yet (FU-476)", () => {
+test("given deploy.yml, the staging job passes POLYPHONY_FERMATA_LIFETIMES from the environment's variables, production's too, and no other job (CAD-0005)", () => {
   const yml = readFileSync(join(REPO, ".github/workflows/deploy.yml"), "utf8");
   const job = (name, next) => yml.slice(yml.indexOf(`\n  ${name}:\n`), next ? yml.indexOf(`\n  ${next}:\n`) : undefined);
   assert.match(job("staging", "staging-live"), /\n {10}POLYPHONY_FERMATA_LIFETIMES: \$\{\{ vars\.POLYPHONY_FERMATA_LIFETIMES \}\}\n/);
-  for (const [name, next] of [["staging-live", "production-plan"], ["production-plan", "production"], ["production", null]]) assert.doesNotMatch(job(name, next), /FERMATA_LIFETIMES/, name);
+  // CAD-0005: production's job passes it too; the jobs that deploy no Worker don't.
+  assert.match(job("production", null), /\n {10}POLYPHONY_FERMATA_LIFETIMES: \$\{\{ vars\.POLYPHONY_FERMATA_LIFETIMES \}\}\n/);
+  for (const [name, next] of [["staging-live", "production-plan"], ["production-plan", "full-check"], ["full-check", "production"]]) assert.doesNotMatch(job(name, next), /FERMATA_LIFETIMES/, name);
 });
 
 // FER-0003 PR 3b (D-268): the sign-in limits are deploy config, needed when
@@ -326,11 +328,13 @@ test("security: given a job whose run uses the sign-in limits, a bad shape refus
   assert.deepEqual(checkJob("staging-live", { ...base, POLYPHONY_FERMATA_SIGN_IN_LIMITS: good }, { placeholders: uses }), []);
 });
 
-test("given deploy.yml, the staging job passes POLYPHONY_FERMATA_SIGN_IN_LIMITS from the environment's variables, and the other jobs don't", () => {
+test("given deploy.yml, the staging job passes POLYPHONY_FERMATA_SIGN_IN_LIMITS from the environment's variables, and production's too, and no other job (CAD-0005)", () => {
   const yml = readFileSync(join(REPO, ".github/workflows/deploy.yml"), "utf8");
   const job = (name, next) => yml.slice(yml.indexOf(`\n  ${name}:\n`), next ? yml.indexOf(`\n  ${next}:\n`) : undefined);
   assert.match(job("staging", "staging-live"), /\n {10}POLYPHONY_FERMATA_SIGN_IN_LIMITS: \$\{\{ vars\.POLYPHONY_FERMATA_SIGN_IN_LIMITS \}\}\n/);
-  for (const [name, next] of [["staging-live", "production-plan"], ["production-plan", "production"], ["production", null]]) assert.doesNotMatch(job(name, next), /SIGN_IN_LIMITS/, name);
+  // CAD-0005: production's job passes it too; the jobs that deploy no Worker don't.
+  assert.match(job("production", null), /\n {10}POLYPHONY_FERMATA_SIGN_IN_LIMITS: \$\{\{ vars\.POLYPHONY_FERMATA_SIGN_IN_LIMITS \}\}\n/);
+  for (const [name, next] of [["staging-live", "production-plan"], ["production-plan", "full-check"], ["full-check", "production"]]) assert.doesNotMatch(job(name, next), /SIGN_IN_LIMITS/, name);
 });
 
 test("given Fermata's config, staging and production run its scheduled() hourly, which sends Owner alert digests and ends stale Pending owner grants (FER-0007 PR 4b, D-331)", () => {

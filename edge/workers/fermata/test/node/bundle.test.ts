@@ -87,8 +87,9 @@ describe("Wrangler's own reading of wrangler.jsonc", () => {
             // The Sign-in mail's sender in every deployed env, and staging's capture address, filled by the deploy (FER-0003 PR 4b, D-269).
             SIGN_IN_SENDER: "{{sign-in-sender}}",
             ...(env === "staging" ? { MAIL_CAPTURE_ADDRESS: "{{mail-capture-address}}" } : {}),
-            // The pages' settings on staging (FER-0003 PR 6, D-318); production's come with Overture's site config (FU-480).
+            // The pages' settings (FER-0003 PR 6, D-318); production's from the deploy config since CAD-0005.
             ...(env === "staging" ? { SITE_NAME: "Polyphony staging", PRIVACY_HREF: "{{privacy-href}}" } : {}),
+            ...(env === "production" ? { SITE_NAME: "{{site-name}}", PRIVACY_HREF: "{{privacy-href}}" } : {}),
           },
     );
     // The per-network sign-in limit (FER-0003 PR 3b, D-268) and the OAuth endpoints' (FU-727, D-359): each its own namespace per environment; deployed envs carry the marker the deploy fills.

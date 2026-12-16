@@ -191,6 +191,17 @@ export function readDeployConfig(vars: Vars): Result<DeployConfig> {
   return { ok: true, value: { hosts: hosts.value, identity: identity as Record<IdentityVar, string> } };
 }
 
+/** Cadence's MCP server name per environment (CAD-0005, D-367), which fills {{mcp-server-name}}. */
+export const MCP_SERVER_NAME_VAR = "POLYPHONY_MCP_SERVER_NAME";
+const MCP_SERVER_NAME_RE = /^[a-z][a-z0-9-]{1,38}[a-z0-9]$/;
+
+/** Why a server name can't be used, or null: lower-case letters, digits and hyphens, 3 to 40 characters, starting with a letter. Never echoes the value. */
+export function mcpServerNameProblem(raw: unknown): string | null {
+  if (typeof raw !== "string" || raw === "") return `${MCP_SERVER_NAME_VAR} is not set`;
+  if (!MCP_SERVER_NAME_RE.test(raw)) return `${MCP_SERVER_NAME_VAR} must be 3 to 40 lower-case letters, digits or hyphens, starting with a letter and not ending with a hyphen`;
+  return null;
+}
+
 /** A component is a Worker's directory name under edge/workers/. */
 export const COMPONENT_RE = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
 
@@ -213,14 +224,18 @@ export const ROUTE_TABLE: Readonly<Record<string, readonly RoutePath[]>> = {
     { path: "/.well-known/oauth-authorization-server", match: "prefix" },
     { path: "/.well-known/openid-configuration", match: "prefix" },
   ],
+  // CAD-0005 (Owner's choice, 2026-12-16): production serves only the legal
+  // pages and the page shell's assets that Fermata's pages load (D-261);
+  // the home page, chat and connect page stay on staging until their stories.
   overture: [
-    { path: "/connect", match: "prefix" },
-    { path: "/chat", match: "prefix" },
-    { path: "/", match: "exact" },
+    { path: "/connect", match: "prefix", environments: ["staging"] },
+    { path: "/connect/assets", match: "prefix", environments: ["production"] },
+    { path: "/chat", match: "prefix", environments: ["staging"] },
+    { path: "/", match: "exact", environments: ["staging"] },
     // D-260: every exact page route has an exact .md twin route; / maps to /index.md.
-    { path: "/index.md", match: "exact" },
-    { path: "/llms.txt", match: "exact" },
-    { path: "/.well-known/ai-catalog.json", match: "exact" },
+    { path: "/index.md", match: "exact", environments: ["staging"] },
+    { path: "/llms.txt", match: "exact", environments: ["staging"] },
+    { path: "/.well-known/ai-catalog.json", match: "exact", environments: ["staging"] },
     // OVT-0009 (D-143): the privacy notice and the terms, each with its twin (D-260).
     { path: "/privacy", match: "exact" },
     { path: "/privacy.md", match: "exact" },

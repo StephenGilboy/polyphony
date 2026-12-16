@@ -31,6 +31,8 @@ import {
   NEVER_PRODUCTION,
   ZONE_PLACEHOLDER,
   fermataLifetimesProblem,
+  MCP_SERVER_NAME_VAR,
+  mcpServerNameProblem,
   mcpResourceUrl,
   RATE_LIMIT_PERIODS,
   readFermataSignInLimits,
@@ -43,6 +45,9 @@ import {
   workerName,
 } from "../../../../edge/packages/testkit/src/environments.ts";
 import { tonicFrameProblem } from "./tonic.mjs";
+
+// Cadence's MCP server name per environment (CAD-0005, D-367), which fills {{mcp-server-name}}; its check lives with the deploy config's other readers.
+export { MCP_SERVER_NAME_VAR, mcpServerNameProblem };
 
 const README = "development/scripts/environments/README.md";
 
@@ -180,10 +185,17 @@ export const VAR_PLACEHOLDERS = {
   // environment's own host. Production's sends only once its domain is
   // onboarded to Email Sending with production's Fermata (FU-135, FU-476).
   "{{sign-in-sender}}": ["staging", "production"],
-  // Fermata's pages' privacy link on staging (FER-0003 PR 6, D-318, FU-491):
-  // /privacy on staging's own host. Production's comes with Overture's site
-  // config (FU-480).
-  "{{privacy-href}}": ["staging"],
+  // Fermata's pages' privacy link (FER-0003 PR 6, D-318, FU-491): /privacy
+  // on the environment's own host. Production's since CAD-0005 (FU-644),
+  // where Overture serves /privacy.
+  "{{privacy-href}}": ["staging", "production"],
+  // Cadence's MCP serverInfo.name (CAD-0005, D-367), from
+  // POLYPHONY_MCP_SERVER_NAME: a name per environment, so the Owner's client
+  // never mixes up staging and production.
+  "{{mcp-server-name}}": ["staging", "production"],
+  // The site's name on Fermata's pages (CAD-0005), from the identity
+  // config's POLYPHONY_SITE_NAME (D-104).
+  "{{site-name}}": ["staging", "production"],
   // Tonic's frame (TON-0005, D-104), from POLYPHONY_TONIC_FRAME. Its publish
   // verifying keys are a generated secret since TON-0007, not a placeholder.
   "{{tonic-frame}}": ["staging", "production"],
@@ -425,6 +437,10 @@ function checkBindingList(component, env, list, path, spec, kind, f, refs, bindi
     // Only Cadence may call a Motif (TON-0005, security line 3): any other Worker binding a motif-* Worker is refused, at every level.
     if (kind === "services" && component !== "cadence" && typeof b.service === "string" && b.service.startsWith("polyphony-motif-")) {
       f.add(`${at}.service`, "motif-binder", `${component} binds ${b.service}: only cadence may hold a service binding to a Motif`);
+    }
+    // D-18 (CAD-0005): Echo is staging's test Motif and never serves production, so no production Worker may bind it.
+    if (kind === "services" && env === "production" && b.service === "polyphony-motif-echo-production") {
+      f.add(`${at}.service`, "no-echo-in-production", `${component} binds ${b.service}: Echo serves local and staging only (D-18), so env.production binds no Echo`);
     }
     if (kind === "services" && has(b, "entrypoint")) {
       if (typeof b.entrypoint !== "string" || !ENTRYPOINT_RE.test(b.entrypoint)) {
@@ -834,6 +850,12 @@ function checkLevel(component, env, level, f, refs, namespaces) {
   return bindingNames;
 }
 
+/** Whether a level's binding b (as `services:<NAME>`) is a service binding to Echo (D-18). */
+function isEchoBinding(level, b) {
+  const services = isObject(level) && Array.isArray(level.services) ? level.services : [];
+  return services.some((s) => isObject(s) && `services:${s.binding}` === b && typeof s.service === "string" && /^polyphony-motif-echo-[a-z]+$/.test(s.service));
+}
+
 export function checkWorker(component, config) {
   const f = new Findings();
   const refs = [];
@@ -880,8 +902,11 @@ export function checkWorker(component, config) {
   const all = new Set(levels.flatMap((l) => [...names[l]]));
   for (const b of [...all].sort()) {
     const missing = levels.filter((l) => !names[l].has(b));
+    const present = levels.filter((l) => names[l].has(b));
+    // D-18 (CAD-0005): Echo's binding is the one production leaves out, since no production Echo exists.
+    const levelConfig = (l) => (l === "local" ? config : config.env[l]);
+    if (missing.length === 1 && missing[0] === "production" && present.every((l) => isEchoBinding(levelConfig(l), b))) continue;
     if (missing.length > 0) {
-      const present = levels.filter((l) => names[l].has(b));
       f.add("", "binding-names", `binding ${b} is in ${present.join(", ")} but not in ${missing.join(", ")}; every environment declares the same bindings`);
     }
   }
@@ -965,6 +990,18 @@ function fillVars(env, vars, hosts, facts) {
       const href = privacyHref(env, hosts);
       if (!href.ok) return { ok: false, reason: `vars.${k}: ${href.reason}` };
       out[k] = href.value;
+      continue;
+    }
+    if (v === "{{mcp-server-name}}") {
+      const problem = mcpServerNameProblem(facts?.serverName);
+      if (problem !== null) return { ok: false, reason: `vars.${k}: ${v}: ${problem}` };
+      out[k] = facts.serverName;
+      continue;
+    }
+    if (v === "{{site-name}}") {
+      const name = facts?.siteName;
+      if (typeof name !== "string" || name.trim() === "") return { ok: false, reason: `vars.${k}: ${v} needs POLYPHONY_SITE_NAME in the deploy config` };
+      out[k] = name;
       continue;
     }
     if (v === "{{tonic-frame}}") {
