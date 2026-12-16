@@ -34,6 +34,7 @@ export function planWranglerCall(
       tonicFrame: string | undefined;
       serverName: string | undefined;
       siteName: string | undefined;
+      turnstileSitekey: string | undefined;
       storage: StorageFacts | undefined;
     }
   | { ok: false; reason: string };
