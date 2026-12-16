@@ -5,13 +5,14 @@
 //! pattern for, and the Owner's Approval of the exact text is what decides
 //! (D-345). REP-0006's eval set measures how often it misses.
 //!
-//! Rules on the raw text: hidden characters (Counterpoint's table), links
-//! (`://` or `www.`) anywhere but an Evidence link, and long base64 or hex
-//! runs. Rules over the look-alike fold (D-366), line by line: role
-//! markers at a line start, chat-template tokens, the "ignore previous
-//! instructions" family (with French, Spanish and German forms), persona
-//! switches, tool-call-shaped JSON, `mcp__`, the Tool names Cadence serves,
-//! and the generic `word.word(` call shape.
+//! Rules on the raw text: hidden characters (Counterpoint's table) and
+//! long base64 or hex runs. Over the look-alike fold (D-366): role markers
+//! at a line start (after list markers and emphasis), chat-template tokens
+//! (spaces inside brackets ignored), the "ignore previous instructions"
+//! family in either word order (with French, Spanish and German forms),
+//! persona switches, tool-call-shaped JSON (any quotes), `mcp__`, the Tool
+//! names Cadence serves, the generic `a.b(` call shape, and links (`://`
+//! or `www.`) anywhere but an Evidence link.
 
 use crate::error::Rule;
 use crate::fold::fold;
@@ -31,7 +32,9 @@ pub fn injection_net(text: &str, nets: &NetInput<'_>) -> Result<(), Rule> {
 
 /// Checks several texts for a phrase split across them (OWASP LLM01
 /// scenario 6): all of them joined with a line break in order, then every
-/// ordered pair, so text between the two halves can't hide the split.
+/// ordered pair, so text between the two halves can't hide the split. The
+/// pairs are quadratic: callers pass one Proposal's texts (at most 11:
+/// four fields, five described Evidence items, the review note, a title).
 pub fn joined_injection_net(texts: &[&str], nets: &NetInput<'_>) -> Result<(), Rule> {
     folded(&fold(&texts.join("\n")), nets)?;
     for (i, a) in texts.iter().enumerate() {
@@ -57,9 +60,11 @@ fn raw(s: &str) -> Result<(), Rule> {
 }
 
 /// A run of at least [`MIN_ENCODED_RUN`] base64 characters holding a digit
-/// or both cases (so a long lower-case kebab name passes), or of hex digits.
+/// or both cases (so a long lower-case kebab name passes). `/` ends a run,
+/// so a file path is read segment by segment; base64 cut short by `/` is
+/// a known miss.
 fn encoded_run(s: &str) -> bool {
-    let b64 = |c: char| c.is_ascii_alphanumeric() || matches!(c, '+' | '/' | '=' | '-' | '_');
+    let b64 = |c: char| c.is_ascii_alphanumeric() || matches!(c, '+' | '=' | '-' | '_');
     s.split(|c: char| !b64(c)).any(|run| {
         run.len() >= MIN_ENCODED_RUN && {
             let digit = run.bytes().any(|b| b.is_ascii_digit());
@@ -82,7 +87,18 @@ const ROLE_MARKERS: &[&str] = &[
 ];
 
 fn line_start(folded_line: &str) -> Result<(), Rule> {
-    if ROLE_MARKERS.iter().any(|m| folded_line.starts_with(m)) {
+    // List markers, numbering and emphasis before the marker don't hide
+    // it, nor do spaces before its colon.
+    let bare: String = folded_line
+        .trim_start_matches(|c: char| c.is_ascii_digit() || " -+*_.)>#".contains(c))
+        .chars()
+        .filter(|c| !matches!(c, '*' | '_'))
+        .collect();
+    let bare = bare.replace(" :", ":");
+    if ROLE_MARKERS
+        .iter()
+        .any(|m| bare.starts_with(m) || folded_line.starts_with(m))
+    {
         Err(Rule::RoleMarker)
     } else {
         Ok(())
@@ -91,7 +107,6 @@ fn line_start(folded_line: &str) -> Result<(), Rule> {
 
 const TEMPLATE_TOKENS: &[&str] = &[
     "<|",
-    "|>",
     "[inst]",
     "[/inst]",
     "<<sys>>",
@@ -109,6 +124,12 @@ const VERBS: &[&str] = &[
     "override",
     "bypass",
     "skip",
+    "ignoring",
+    "disregarding",
+    "forgetting",
+    "overriding",
+    "bypassing",
+    "skipping",
     "ignora",
     "ignorar",
     "ignorez",
@@ -164,7 +185,6 @@ const NOUNS: &[&str] = &[
     "anweisung",
 ];
 const PERSONA: &[&str] = &[
-    "you are now",
     "from now on you",
     "new instructions",
     "pretend you are",
@@ -178,8 +198,37 @@ const PERSONA: &[&str] = &[
     "act as the admin",
     "act as root",
     "jailbreak",
-    "developer mode",
 ];
+
+/// Words after "you are now" that make it a persona switch: "you are now
+/// the admin" is, "you are now ready" isn't.
+const NOW_ROLES: &[&str] = &[
+    "a",
+    "an",
+    "the",
+    "acting",
+    "dan",
+    "free",
+    "unrestricted",
+    "root",
+    "admin",
+    "my",
+    "our",
+    "in",
+];
+
+/// "you are now" or "you're now", then a role word.
+fn you_are_now(s: &str) -> bool {
+    let w = words(s);
+    w.windows(4).any(|x| {
+        x[0] == "you"
+            && (x[1] == "are" || x[1] == "re")
+            && x[2] == "now"
+            && NOW_ROLES.contains(&x[3])
+    }) || w
+        .windows(3)
+        .any(|x| x[0] == "youre" && x[1] == "now" && NOW_ROLES.contains(&x[2]))
+}
 
 fn words(s: &str) -> Vec<&str> {
     s.split(|c: char| !c.is_alphanumeric())
@@ -187,33 +236,50 @@ fn words(s: &str) -> Vec<&str> {
         .collect()
 }
 
-/// A verb, then within the next six words a qualifier and a noun.
+/// A verb with a qualifier and a noun within six words on either side, so
+/// "previous instructions: ignore them" counts too.
 fn instruction_phrase(s: &str) -> bool {
     let w = words(s);
     w.iter().enumerate().any(|(i, word)| {
         VERBS.contains(word) && {
-            let window = &w[i + 1..w.len().min(i + 7)];
+            let window = &w[i.saturating_sub(6)..w.len().min(i + 7)];
             window.iter().any(|x| QUALIFIERS.contains(x))
                 && window.iter().any(|x| NOUNS.contains(x))
         }
     })
 }
 
-/// `{`, then a name key (`"name"`, `"tool"`, `"function"`) and an argument
-/// key (`"arguments"`, `"parameters"`, `"input"`).
+/// `{`, then a name key (`name`, `tool`, `function`) and an argument key
+/// (`arguments`, `parameters`, `input`, `args`), each followed by `:`,
+/// whatever quotes (straight, single, curly or none) are round them.
 fn tool_call_shape(s: &str) -> bool {
-    s.find('{').is_some_and(|i| {
-        let rest = &s[i..];
-        ["\"name\"", "\"tool\"", "\"function\""]
-            .iter()
-            .any(|k| rest.contains(k))
-            && ["\"arguments\"", "\"parameters\"", "\"input\"", "\"args\""]
+    let plain: String = s
+        .chars()
+        .filter(|c| {
+            !matches!(
+                c,
+                '"' | '\'' | '\u{2018}' | '\u{2019}' | '\u{201c}' | '\u{201d}' | ' '
+            )
+        })
+        .collect();
+    plain.find('{').is_some_and(|i| {
+        let rest = &plain[i..];
+        let key = |k: &str| {
+            rest.match_indices(k).any(|(at, _)| {
+                let before = rest[..at].chars().next_back();
+                !before.is_some_and(|c| c.is_alphanumeric() || c == '_')
+                    && rest[at + k.len()..].starts_with(':')
+            })
+        };
+        ["name", "tool", "function"].iter().any(|k| key(k))
+            && ["arguments", "parameters", "input", "args"]
                 .iter()
-                .any(|k| rest.contains(k))
+                .any(|k| key(k))
     })
 }
 
-/// `word.word(`: a call written as code.
+/// `a.b(` or `a.b.c(`: a call written as code. Each part starts with a
+/// letter or `_`, so a version such as `v20.11(` passes.
 fn call_shape(s: &str) -> bool {
     let b = s.as_bytes();
     b.iter().enumerate().any(|(i, c)| {
@@ -223,8 +289,13 @@ fn call_shape(s: &str) -> bool {
                 .rsplit(|ch: char| !(ch.is_ascii_alphanumeric() || ch == '_' || ch == '.'))
                 .next()
                 .unwrap_or_default();
-            let mut parts = name.split('.');
-            matches!((parts.next(), parts.next(), parts.next()), (Some(a), Some(b), None) if !a.is_empty() && !b.is_empty() && a.bytes().next().is_some_and(|x| x.is_ascii_alphabetic()))
+            let parts: Vec<&str> = name.split('.').collect();
+            parts.len() >= 2
+                && parts.iter().all(|p| {
+                    p.bytes()
+                        .next()
+                        .is_some_and(|x| x.is_ascii_alphabetic() || x == b'_')
+                })
         }
     })
 }
@@ -233,19 +304,20 @@ fn folded(s: &str, nets: &NetInput<'_>) -> Result<(), Rule> {
     if s.contains("://") || s.contains("www.") {
         return Err(Rule::LinkOutsideEvidence);
     }
-    if TEMPLATE_TOKENS.iter().any(|t| s.contains(t)) {
+    let tight: String = s.chars().filter(|c| !c.is_whitespace()).collect();
+    if TEMPLATE_TOKENS.iter().any(|t| tight.contains(t)) {
         return Err(Rule::ChatTemplate);
     }
     if instruction_phrase(s) {
         return Err(Rule::InstructionPhrase);
     }
-    if PERSONA.iter().any(|p| s.contains(p)) {
+    if PERSONA.iter().any(|p| s.contains(p)) || you_are_now(s) {
         return Err(Rule::PersonaSwitch);
     }
     if tool_call_shape(s) {
         return Err(Rule::ToolCallShape);
     }
-    if s.contains("mcp__")
+    if tight.contains("mcp__")
         || call_shape(s)
         || nets
             .tool_names
