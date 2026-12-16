@@ -63,6 +63,36 @@ pub enum Rule {
     NotAnInteger,
     /// More problems than [`MAX_PROBLEMS`](crate::limits::MAX_PROBLEMS).
     TooManyProblems,
+    /// Empty or only whitespace.
+    Empty,
+    /// Longer than its limit.
+    TooLong,
+    /// A list shorter than its minimum.
+    TooFew,
+    /// Anything tag-shaped: `<` then a letter, `/`, `!` or `?`.
+    RawHtml,
+    /// A fenced or indented code block, or a run of backticks.
+    CodeBlock,
+    /// An inline code span outside What we learned.
+    InlineCode,
+    /// An inline code span left open on its line.
+    UnclosedCode,
+    /// Markdown link or image syntax.
+    MarkdownLink,
+    /// A heading, quote or table row at a line start.
+    MarkdownBlock,
+    /// Not an id's canonical spelling.
+    InvalidId,
+    /// Not lowercase letters, digits and `-`.
+    NotASlug,
+    /// Not a lowercase host name.
+    NotAHost,
+    /// A Theme outside the vocabulary.
+    NotInVocabulary,
+    /// The same entry twice in one list.
+    DuplicateEntry,
+    /// A synthetic fixture where it would be deployed.
+    SyntheticInDeployed,
 }
 
 impl Rule {
@@ -83,6 +113,21 @@ impl Rule {
             Self::OutOfRange => "out_of_range",
             Self::NotAnInteger => "not_an_integer",
             Self::TooManyProblems => "too_many_problems",
+            Self::Empty => "empty",
+            Self::TooLong => "too_long",
+            Self::TooFew => "too_few",
+            Self::RawHtml => "raw_html",
+            Self::CodeBlock => "code_block",
+            Self::InlineCode => "inline_code",
+            Self::UnclosedCode => "unclosed_code",
+            Self::MarkdownLink => "markdown_link",
+            Self::MarkdownBlock => "markdown_block",
+            Self::InvalidId => "invalid_id",
+            Self::NotASlug => "not_a_slug",
+            Self::NotAHost => "not_a_host",
+            Self::NotInVocabulary => "not_in_vocabulary",
+            Self::DuplicateEntry => "duplicate_entry",
+            Self::SyntheticInDeployed => "synthetic_in_deployed",
         }
     }
 }
