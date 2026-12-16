@@ -18,7 +18,7 @@ const base = (job) => Object.fromEntries(requiredNames(job).map((n) => [n, "set"
 test("given the Workers a run deploys, the OAuth limit is required when Fermata's OAUTH_NETWORK_LIMIT binding is among them", () => {
   assert.deepEqual(CONDITIONAL_VARS[VAR], ["{{fermata-oauth-network-limit}}"]);
   assert.ok(placeholdersInRun(REPO, "staging").has("{{fermata-oauth-network-limit}}"), "staging deploys Fermata");
-  assert.ok(!placeholdersInRun(REPO, "production").has("{{fermata-oauth-network-limit}}"), "production deploys no Fermata yet (staging-only)");
+  assert.ok(placeholdersInRun(REPO, "production").has("{{fermata-oauth-network-limit}}"), "production deploys Fermata (CAD-0005)");
   const uses = new Set(["{{fermata-oauth-network-limit}}"]);
   assert.ok(checkJob("staging-live", base("staging-live"), { placeholders: uses }).some((x) => x.includes(`${VAR} not set`)));
   assert.ok(!checkJob("staging-live", base("staging-live"), { placeholders: new Set() }).some((x) => x.includes(VAR)), "a run without Fermata needs none");

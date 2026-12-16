@@ -51,10 +51,10 @@ test("security: given two scenarios with one id, or an id outside its folder's c
   }
 });
 
-test("given this repo's development/live, discovery finds the access, attack, cadence, fermata, mail-capture, reachability and tonic scenarios, each id under its component", async () => {
+test("given this repo's development/live, discovery finds the access, attack, cadence, fermata, mail-capture, production, reachability and tonic scenarios, each id under its component", async () => {
   const found = await discover();
   const comps = new Set(found.map((s) => s.id.split(".")[0]));
-  assert.deepEqual([...comps].sort(), ["access", "attack", "cadence", "fermata", "mail-capture", "reachability", "tonic"]);
+  assert.deepEqual([...comps].sort(), ["access", "attack", "cadence", "fermata", "mail-capture", "production", "reachability", "tonic"]);
   for (const id of ["access.refuses-without-credentials", "access.admits-ci-pair", "cadence.smoke", "cadence.query-token", "fermata.sign-in-form", "reachability.bypass-hosts", "reachability.production-routes", "mail-capture.ci-takes-once", "tonic.scope-advertised", "tonic.profile-version"]) {
     assert.ok(found.some((s) => s.id === id), `missing ${id}`);
   }
@@ -149,14 +149,15 @@ test("given production with zero Workers (without-need:access) and no subdomain,
 });
 
 test("given production with one Worker, bypass-hosts probes its workers.dev host and preview URL with the subdomain, and fails naming the need without it", async () => {
-  const one = { components: ["cadence"], stagingOnly: ["motif-echo"], held: [] };
-  const versions = JSON.stringify({ "polyphony-cadence-production": ["0badc0de-0000-4000-8000-000000000003"] });
+  // A Motif (no routes), so production's smoke checks (CAD-0005) target nothing here.
+  const one = { components: ["motif-tonic"], stagingOnly: ["motif-echo"], held: [] };
+  const versions = JSON.stringify({ "polyphony-motif-tonic-production": ["0badc0de-0000-4000-8000-000000000003"] });
   const s = sink();
   const w = fakeWorld({ productionWorkers: true });
   const code = await runLive({ argv: ["production", "--select", "without-need:access"], vars: { POLYPHONY_PRODUCTION_HOST: "example.test", POLYPHONY_WORKERS_DEV_SUBDOMAIN: SUBDOMAIN, POLYPHONY_PREVIEW_VERSIONS: versions }, fetch: w.fetch, io: s.io, components: one });
   assert.equal(code, 0, lines(s));
-  assert.ok(w.seen.some((r) => r.host === `polyphony-cadence-production.${SUBDOMAIN}.workers.dev`));
-  assert.ok(w.seen.some((r) => r.host === `0badc0de-polyphony-cadence-production.${SUBDOMAIN}.workers.dev`));
+  assert.ok(w.seen.some((r) => r.host === `polyphony-motif-tonic-production.${SUBDOMAIN}.workers.dev`));
+  assert.ok(w.seen.some((r) => r.host === `0badc0de-polyphony-motif-tonic-production.${SUBDOMAIN}.workers.dev`));
   const s2 = sink();
   assert.equal(await runLive({ argv: ["production", "--select", "without-need:access"], vars: { POLYPHONY_PRODUCTION_HOST: "example.test" }, fetch: fakeWorld({ productionWorkers: true }).fetch, io: s2.io, components: one }), 1);
   assert.match(lines(s2), /FAIL reachability\.bypass-hosts: .* - needs workers-dev/);

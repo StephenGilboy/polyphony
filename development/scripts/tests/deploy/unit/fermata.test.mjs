@@ -47,13 +47,14 @@ test("given the held list's prepare_storage, staging prepares those held Workers
   assert.throws(() => componentsFor("staging", all, list, { workers: ["fermata"], prepare_storage: "fermata" }), /prepare_storage/);
 });
 
-test("given the repo, Fermata is released to staging only (FU-470, D-318): deployed there, so its migrations run as a deployed Worker's, and nothing is prepared", () => {
+test("given the repo, Fermata is released to staging (FU-470, D-318) and production (CAD-0005): deployed in both, so its migrations run as a deployed Worker's, and nothing is prepared", () => {
   const held = JSON.parse(readFileSync(join(REPO, "development/scripts/deploy/held.json"), "utf8"));
   const all = readdirSync(join(REPO, "edge/workers"));
   const list = JSON.parse(readFileSync(join(REPO, "development/scripts/deploy/staging-only.json"), "utf8"));
   assert.deepEqual(componentsFor("staging", all, list, held).prepare, []);
   assert.ok(componentsFor("staging", all, list, held).components.includes("fermata"));
-  assert.ok(!componentsFor("production", all, list, held).components.includes("fermata"));
+  assert.ok(componentsFor("production", all, list, held).components.includes("fermata"));
+  assert.deepEqual(componentsFor("production", all, list, held).prepare, []);
 });
 
 test("given deployed and prepared Workers, migrations run for each one binding D1 with migrations, and for no held Worker that isn't prepared", () => {
@@ -197,7 +198,7 @@ test("given Fermata's manifest rows, the deploy puts the environment's Subject p
 test("given the Workers a run deploys or prepares, the lifetimes are required exactly when one of them uses {{fermata-lifetimes}}", () => {
   assert.deepEqual(CONDITIONAL_VARS.POLYPHONY_FERMATA_LIFETIMES, ["{{fermata-lifetimes}}"]);
   assert.ok(placeholdersInRun(REPO, "staging").has("{{fermata-lifetimes}}"), "staging prepares Fermata");
-  assert.ok(!placeholdersInRun(REPO, "production").has("{{fermata-lifetimes}}"), "production deploys no Fermata");
+  assert.ok(placeholdersInRun(REPO, "production").has("{{fermata-lifetimes}}"), "production deploys Fermata (CAD-0005)");
 });
 
 test("security: given a job whose run uses the lifetimes, it refuses to start without them or with a bad shape, naming the variable only", () => {
@@ -311,7 +312,7 @@ test("given the Workers a run deploys or prepares, the sign-in limits are requir
   assert.deepEqual(CONDITIONAL_VARS.POLYPHONY_FERMATA_SIGN_IN_LIMITS, ["{{fermata-sign-in-limits}}", "{{fermata-sign-in-network-limit}}"]);
   const staging = placeholdersInRun(REPO, "staging");
   assert.ok(staging.has("{{fermata-sign-in-limits}}") && staging.has("{{fermata-sign-in-network-limit}}"), "staging prepares Fermata");
-  assert.ok(!placeholdersInRun(REPO, "production").has("{{fermata-sign-in-network-limit}}"), "production deploys no Fermata");
+  assert.ok(placeholdersInRun(REPO, "production").has("{{fermata-sign-in-network-limit}}"), "production deploys Fermata (CAD-0005)");
   const base = Object.fromEntries(requiredNames("staging-live").map((n) => [n, "set"]));
   // Either placeholder alone asks for the variable.
   for (const p of ["{{fermata-sign-in-limits}}", "{{fermata-sign-in-network-limit}}"]) {

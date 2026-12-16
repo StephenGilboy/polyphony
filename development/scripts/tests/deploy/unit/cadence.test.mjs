@@ -17,7 +17,7 @@ const base = (job) => Object.fromEntries(requiredNames(job).map((n) => [n, "set"
 test("given the Workers a run deploys, the grant limit is required when Cadence's GRANT_LIMIT binding is among them", () => {
   assert.deepEqual(CONDITIONAL_VARS[VAR], ["{{cadence-grant-limit}}"]);
   assert.ok(placeholdersInRun(REPO, "staging").has("{{cadence-grant-limit}}"), "staging deploys Cadence");
-  assert.ok(!placeholdersInRun(REPO, "production").has("{{cadence-grant-limit}}"), "production deploys no Cadence yet (staging-only)");
+  assert.ok(placeholdersInRun(REPO, "production").has("{{cadence-grant-limit}}"), "production deploys Cadence (CAD-0005)");
   const uses = new Set(["{{cadence-grant-limit}}"]);
   assert.ok(checkJob("staging-live", base("staging-live"), { placeholders: uses }).some((x) => x.includes(`${VAR} not set`)));
   assert.ok(!checkJob("staging-live", base("staging-live"), { placeholders: new Set() }).some((x) => x.includes(VAR)), "a run without Cadence needs none");
