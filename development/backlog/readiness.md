@@ -113,7 +113,7 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | unplaced | OVT-0009 Privacy notice and terms of use, generated from the same config the code enforces | OVT-0001 and ACC-0001 merged |
 | unplaced | PLAT-0006 Hosts and the Owner's identity are deploy config, and a check keeps them out of code | INFRA-0003, INFRA-0004 and INFRA-0005 merged |
 | unplaced | PLAT-0007 Dependency advisories fail the gate | ACC-0001 merged |
-| unplaced | REP-0001 Library core - Lessons, Proposals, Supersede and Withdrawal, Shelves and Sketches, the two nets and the Library framing | CTR-0001 and CAD-0005 merged |
+| unplaced | REP-0001 Library core - Lessons, Proposals, Supersede and Withdrawal, Shelves and Sketches, the two nets and the Library framing | CTR-0001 merged |
 | unplaced | REP-0002 repertoire-wasm and the TS binding the Worker uses | REP-0001, CTR-0003 and MOT-0001 merged |
 | unplaced | REP-0003 Repertoire Worker - reading Tools over published Lessons, the Scope policy rows and full-text search | REP-0002, CTR-0005 and MOT-0001 merged |
 | unplaced | REP-0004 The Reading room and Proposals - Shelves, Sketches, propose and my_proposals, with caps | REP-0003 and FER-0007 merged |

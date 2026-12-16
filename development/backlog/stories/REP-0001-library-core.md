@@ -4,7 +4,7 @@ context: Library
 epic: REP
 title: Library core - Lessons, Proposals, Supersede and Withdrawal, Shelves and Sketches, the two nets and the Library framing
 type: domain
-wave: null   # after CAD-0005 (after-launch backlog)
+wave: null   # may start before the launch (Owner, 2026-12-16); nothing in it deploys
 branch: story/REP-0001-library-core
 model_tier: top
 paths:
@@ -12,7 +12,7 @@ paths:
   - Cargo.toml
   - Cargo.lock
   - GLOSSARY.md
-depends_on: [CTR-0001, CAD-0005]
+depends_on: [CTR-0001]
 decisions: [D-24, D-38, D-51, D-104, D-343, D-344, D-345, D-346, D-347, D-348, D-349, D-352]
 blocked_by_oq: []
 acceptance:

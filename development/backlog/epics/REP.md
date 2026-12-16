@@ -4,7 +4,7 @@ The lessons library Motif (bounded context **Library**, D-343). Agents working o
 
 It is the first Motif whose public text is written to be read by other agents *before they act*, so every story is at a trust boundary (B23, B24) and the epic's central rule is that **a Lesson is data, never an instruction** (D-346).
 
-This is after-launch work: nothing here starts before CAD-0005, and no story competes with launch work for reviews or merges.
+The Owner asked on 2026-12-16 for the build to start while the first production release waits. Stories that only add code (REP-0001 to REP-0006, REP-0008, REP-0011) may start now; nothing reaches staging or production before CAD-0005 (REP-0007 and REP-0010 depend on it), and no story competes with launch work for reviews or merges.
 
 ## Shape (D-343 to D-350, D-352)
 
@@ -34,7 +34,7 @@ every Visitor's agent ──repertoire:read──▶ published Lessons + framing
 
 | Id | Title | Tier | Depends on |
 | --- | --- | --- | --- |
-| REP-0001 | Library core: Lessons, Proposals, Supersede and Withdrawal, Shelves and Sketches, the two nets and the Library framing | top | CTR-0001, CAD-0005 |
+| REP-0001 | Library core: Lessons, Proposals, Supersede and Withdrawal, Shelves and Sketches, the two nets and the Library framing | top | CTR-0001 |
 | REP-0002 | `repertoire-wasm` and the TS binding | mid | REP-0001, CTR-0003, MOT-0001 |
 | REP-0003 | Worker: reading Tools, Scope policy rows, full-text search | top | REP-0002, CTR-0005, MOT-0001 |
 | REP-0004 | The Reading room and Proposals, with caps | top | REP-0003, FER-0007 |
