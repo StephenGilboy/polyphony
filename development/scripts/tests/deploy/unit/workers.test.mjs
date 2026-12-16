@@ -146,6 +146,16 @@ test("given the repo, Echo deploys to staging and never to production (FU-330)",
   assert.ok(prod.stagingOnly.includes("motif-echo"));
 });
 
+// D-18 (CAD-0005): Echo is staging's test Motif, never public.
+test("security: given Echo off staging-only.json, the production deploy refuses; staging deploys it, and held it reaches neither", () => {
+  const all = ["cadence", "motif-echo"];
+  const none = { workers: [] };
+  assert.throws(() => componentsFor("production", all, none, none), /motif-echo serves local and staging only \(D-18\): staging-only.json must keep it off production/);
+  assert.deepEqual(componentsFor("staging", all, none, none).components, ["motif-echo", "cadence"]);
+  assert.deepEqual(componentsFor("production", all, { workers: ["motif-echo"] }, none).components, ["cadence"]);
+  assert.deepEqual(componentsFor("production", all, none, { workers: ["motif-echo"] }).components, ["cadence"]);
+});
+
 // D-280, INFRA-0007: staging's mail capture store never reaches production.
 test("security: given a never-production Worker that no deploy list keeps off production, the production deploy refuses; staging-only or held, it is skipped", () => {
   const all = ["cadence", "mail-capture"];

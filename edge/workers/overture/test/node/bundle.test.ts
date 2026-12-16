@@ -19,7 +19,11 @@ beforeAll(() => {
 });
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));
 
-const ROUTES = ["/connect*", "/chat*", "/", "/index.md", "/llms.txt", "/.well-known/ai-catalog.json", "/privacy", "/privacy.md", "/terms", "/terms.md"];
+const ROUTES = {
+  staging: ["/connect*", "/chat*", "/", "/index.md", "/llms.txt", "/.well-known/ai-catalog.json", "/privacy", "/privacy.md", "/terms", "/terms.md"],
+  // CAD-0005: production serves only the legal pages and the page shell's assets.
+  production: ["/connect/assets*", "/privacy", "/privacy.md", "/terms", "/terms.md"],
+};
 const ASSETS = { directory: "./public", binding: "ASSETS", run_worker_first: true, html_handling: "none", not_found_handling: "none" };
 
 describe("security: the production bundle", () => {
@@ -65,7 +69,7 @@ describe("Wrangler's own reading of wrangler.jsonc", () => {
     expect(config.upload_source_maps).toBe(false);
     expect(config.assets).toMatchObject({ ...ASSETS, directory: expect.stringMatching(/public$/) });
     const patterns = (config.routes ?? []).map((r) => (typeof r === "string" ? r : r.pattern));
-    expect(patterns).toEqual(env === undefined ? [] : ROUTES.map((p) => `{{host}}${p}`));
+    expect(patterns).toEqual(env === undefined ? [] : ROUTES[env].map((p) => `{{host}}${p}`));
     if (env !== undefined) {
       // Staging and production hold the values the deploy fills (OVT-0009 PR 4); the jurisdiction and contact stay FU-480's.
       expect(config.vars).toEqual({

@@ -187,6 +187,13 @@ describe("Given the route table (D-44, with D-80/D-81's Overture rows)", () => {
     );
   });
 
+  it("security: then production's Overture serves exactly the legal pages, their twins and the page shell's assets, and no home, chat or connect page (CAD-0005)", () => {
+    assert.deepEqual(
+      value(routesFor("overture", "production", H)).map((r) => r.pattern),
+      ["owner-fixture.net/connect/assets*", "owner-fixture.net/privacy", "owner-fixture.net/privacy.md", "owner-fixture.net/terms", "owner-fixture.net/terms.md"],
+    );
+  });
+
   it("then staging's routes equal production's with only the host changed, for every component with no environment-limited row", () => {
     for (const component of Object.keys(ROUTE_TABLE).filter((c) => (ROUTE_TABLE[c] ?? []).every((r) => r.environments === undefined))) {
       const staging = value(routesFor(component, "staging", H));
