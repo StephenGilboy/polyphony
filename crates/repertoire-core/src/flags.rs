@@ -17,6 +17,8 @@ pub const SECURITY_WORDS: &[&str] = &[
     "auth",
     "oauth",
     "secur",
+    // `cert` and `cred` also start "certain" and "credit": over-flagging
+    // costs a click, so they stay.
     "cert",
     "cred",
     "login",
@@ -124,18 +126,34 @@ pub fn touches(text: &str) -> bool {
             .any(|p| spaced.contains(&format!(" {p}")))
 }
 
-/// `noAuth` reads as `no Auth`: a space before an upper-case letter that
-/// follows a lower-case one, so a security word inside a camelCase name
-/// still starts a word.
+/// `noAuth` reads as `no Auth` and `useSSLCert` as `use SSL Cert`: a space
+/// before an upper-case letter that follows a lower-case letter or a
+/// digit, or that starts a capitalised word after a run of capitals, so a
+/// security word inside a camelCase name still starts a word.
 fn camel_split(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    let mut prev_lower = false;
-    for c in text.chars() {
-        if prev_lower && c.is_uppercase() {
-            out.push(' ');
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = String::with_capacity(text.len() + 8);
+    let mut prev: Option<char> = None;
+    for (i, &c) in chars.iter().enumerate() {
+        if c.is_uppercase()
+            && let Some(p) = prev
+        {
+            let after_lower = p.is_alphanumeric() && !p.is_uppercase();
+            let next_lower = chars.get(i + 1).is_some_and(|n| n.is_lowercase());
+            if after_lower || (p.is_uppercase() && next_lower) {
+                out.push(' ');
+            }
         }
-        prev_lower = c.is_lowercase();
+        // A combining mark doesn't change what the previous letter was.
+        if !is_combining(c) {
+            prev = Some(c);
+        }
         out.push(c);
     }
     out
+}
+
+/// The combining diacritical marks blocks (enough for the split above).
+fn is_combining(c: char) -> bool {
+    matches!(c, '\u{300}'..='\u{36f}' | '\u{1ab0}'..='\u{1aff}' | '\u{1dc0}'..='\u{1dff}' | '\u{20d0}'..='\u{20ff}' | '\u{fe20}'..='\u{fe2f}')
 }

@@ -114,6 +114,9 @@ mod flags {
             ("applies_when", "when a cert expires"),
             ("applies_when", "when creds are shared"),
             ("title", "Pass noAuth only in tests"),
+            ("title", "Set useSSLCert to false"),
+            ("title", "Pass v2Auth only in tests"),
+            ("title", "Turn off the check"),
             ("title", "Commit with no-verify"),
             ("title", "Update the lock file by hand"),
         ] {
