@@ -47,9 +47,8 @@ pub use config::{
 pub use error::{RepertoireError, Rule};
 pub use ids::{GroupId, ID_BITS, LessonId, ProposalRef, SketchRef};
 pub use lesson::{
-    ApprovedText, Basis, Date, Evidence, Lesson, MAX_PROPOSAL_BYTES, Month, NetInput, Proposal,
-    Record, Supersede, SupersedeKind, WithdrawalReason, Withdrawn, check_proposal, publish,
-    withdraw,
+    ApprovedText, Basis, Date, Evidence, Lesson, Month, NetInput, Proposal, Record, Supersede,
+    SupersedeKind, WithdrawalReason, Withdrawn, check_proposal, publish, withdraw,
 };
 pub use synthetic::{Environment, Synthetic, deployable};
 pub use text::{

@@ -18,11 +18,7 @@ use crate::config::{RepertoireConfig, SourceLabel, Theme};
 use crate::error::{Problems, RepertoireError, Rule, field, index};
 use crate::ids::{LessonId, SketchRef};
 use crate::json::{J, array, object, parsed, read, word};
-use crate::limits::{
-    MAX_APPLIES_WHEN_CHARS, MAX_DESCRIBED_CHARS, MAX_EVIDENCE, MAX_REVIEW_NOTE_CHARS,
-    MAX_SOURCE_LABEL_CHARS, MAX_SUPERSEDES, MAX_THEME_CHARS, MAX_THEMES, MAX_TITLE_CHARS,
-    MAX_URL_BYTES, MAX_WHAT_HAPPENED_CHARS, MAX_WHAT_WE_LEARNED_CHARS, MIN_THEMES,
-};
+use crate::limits::{MAX_EVIDENCE, MAX_PROPOSAL_BYTES, MAX_SUPERSEDES, MAX_THEMES, MIN_THEMES};
 use crate::synthetic::Synthetic;
 use crate::text::{AppliesWhen, Described, ReviewNote, Title, WhatHappened, WhatWeLearned};
 use crate::url::HttpsUrl;
@@ -407,23 +403,6 @@ pub fn withdraw(lesson: Lesson, reason: WithdrawalReason, date: Date) -> Withdra
 }
 
 // ---------------------------------------------------------------- reading
-
-const ESCAPED: usize = 6;
-const ITEM: usize = 64;
-
-/// The most bytes of a Proposal, derived from the field limits.
-pub const MAX_PROPOSAL_BYTES: usize = ESCAPED
-    * (MAX_TITLE_CHARS
-        + MAX_WHAT_HAPPENED_CHARS
-        + MAX_WHAT_WE_LEARNED_CHARS
-        + MAX_APPLIES_WHEN_CHARS
-        + MAX_SOURCE_LABEL_CHARS
-        + MAX_REVIEW_NOTE_CHARS
-        + MAX_EVIDENCE * MAX_DESCRIBED_CHARS)
-    + MAX_EVIDENCE * MAX_URL_BYTES
-    + MAX_THEMES * (MAX_THEME_CHARS + ITEM)
-    + (MAX_EVIDENCE + MAX_SUPERSEDES) * ITEM
-    + 32 * ITEM;
 
 const REQUIRED: &[&str] = &[
     "title",

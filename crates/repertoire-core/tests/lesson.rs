@@ -95,6 +95,35 @@ mod proposals {
     }
 
     #[test]
+    fn a_proposal_with_every_field_at_its_limit_in_escaped_emoji_is_read() {
+        use repertoire_core::limits::*;
+        let e = |n: usize| "\u{1F600}".repeat(n);
+        let mut v = sample();
+        v["title"] = json!(e(MAX_TITLE_CHARS));
+        v["what_happened"] = json!(e(MAX_WHAT_HAPPENED_CHARS));
+        v["what_we_learned"] = json!(e(MAX_WHAT_WE_LEARNED_CHARS));
+        v["applies_when"] = json!(e(MAX_APPLIES_WHEN_CHARS));
+        v["review_note"] = json!(e(MAX_REVIEW_NOTE_CHARS));
+        v["evidence"] = json!(
+            (0..MAX_EVIDENCE)
+                .map(|_| json!({"described": e(MAX_DESCRIBED_CHARS)}))
+                .collect::<Vec<_>>()
+        );
+        v["supersedes"] = json!(
+            (0..MAX_SUPERSEDES as u64)
+                .map(|n| json!({"id": LessonId::from_random(n).to_string(), "kind": "contradicts"}))
+                .collect::<Vec<_>>()
+        );
+        v["themes"] = json!(["ci", "merging", "testing"]);
+        // Every emoji written as an escaped surrogate pair, as Python's
+        // json.dumps does by default.
+        let escaped = v.to_string().replace('\u{1F600}', "\\ud83d\\ude00");
+        assert!(escaped.len() > 40_000);
+        let r = check_proposal(escaped.as_bytes(), &config(), &NetInput::default());
+        assert!(r.is_ok(), "{r:?}");
+    }
+
+    #[test]
     fn each_field_over_its_limit_or_missing_is_refused_by_name() {
         let r = check(&with("title", json!("a".repeat(101))))
             .err()
