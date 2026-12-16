@@ -255,7 +255,8 @@ describe("given Subjects the run must keep ahead of a due one", () => {
     expect(counts(await run(library))["subject"]).toBe(0);
     expect(counts(await run(emptyLibrary))["subject"]).toBe(SUBJECT_PAGES_MAX * SUBJECT_BATCH);
     expect(counts(await run(emptyLibrary))["subject"]).toBe(1);
-  });
+    // FU-739: about 2 s alone; the default 5 s is too short under the full gate's parallel edge tests.
+  }, 30_000);
 });
 
 describe("security: given an old Subject signing in again while the run judges it", () => {
