@@ -82,6 +82,8 @@ const generated = deployConfigFor(basename(workerDir), plan.env, parsed.value, p
   grantLimit: plan.grantLimit,
   oauthLimit: plan.oauthLimit,
   tonicFrame: plan.tonicFrame,
+  serverName: plan.serverName,
+  siteName: plan.siteName,
   liveComponents: plan.liveComponents,
   contentLicence: plan.contentLicence,
   licenceHolder: plan.licenceHolder,

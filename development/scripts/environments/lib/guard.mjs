@@ -28,7 +28,7 @@
 
 import { basename, join } from "node:path";
 import { DEPLOYED_ENVIRONMENTS, NEVER_PRODUCTION, readDeployConfig } from "../../../../edge/packages/testkit/src/environments.ts";
-import { ACCESS_AUD_RE, ACCESS_CLIENT_ID_RE, ACCESS_TEAM_RE, LIVE_COMPONENTS_VAR } from "./rules.mjs";
+import { ACCESS_AUD_RE, ACCESS_CLIENT_ID_RE, ACCESS_TEAM_RE, LIVE_COMPONENTS_VAR, MCP_SERVER_NAME_VAR } from "./rules.mjs";
 
 export const ACCESS_VARS = { teamDomain: "POLYPHONY_ACCESS_TEAM_DOMAIN", aud: "POLYPHONY_ACCESS_AUD", ciClientId: "POLYPHONY_ACCESS_CI_CLIENT_ID", mailCaptureAddress: "POLYPHONY_MAIL_CAPTURE_ADDRESS" };
 
@@ -260,6 +260,7 @@ export function planWranglerCall(argv, processEnv, facts) {
   const grantLimit = processEnv?.[GRANT_LIMIT_VAR];
   const oauthLimit = processEnv?.[OAUTH_LIMIT_VAR];
   const tonicFrame = processEnv?.[TONIC_FRAME_VAR];
+  const serverName = processEnv?.[MCP_SERVER_NAME_VAR];
   const liveComponents = processEnv?.[LIVE_COMPONENTS_VAR];
   const configPath = generatedConfigPath(facts.workerDir, env);
   const args = [
@@ -286,6 +287,8 @@ export function planWranglerCall(argv, processEnv, facts) {
     grantLimit: typeof grantLimit === "string" && grantLimit !== "" ? grantLimit : undefined,
     oauthLimit: typeof oauthLimit === "string" && oauthLimit !== "" ? oauthLimit : undefined,
     tonicFrame: typeof tonicFrame === "string" && tonicFrame !== "" ? tonicFrame : undefined,
+    serverName: typeof serverName === "string" && serverName !== "" ? serverName : undefined,
+    siteName: config.value.identity.POLYPHONY_SITE_NAME,
     liveComponents: typeof liveComponents === "string" && liveComponents !== "" ? liveComponents : undefined,
     contentLicence: config.value.identity.POLYPHONY_CONTENT_LICENCE,
     licenceHolder: config.value.identity.POLYPHONY_LICENCE_HOLDER,

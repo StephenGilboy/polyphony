@@ -34,7 +34,7 @@ import { boundNameProblems, deployWorkers, liveComponentsFor, readConfigs, repoC
 import { deriveStagingTotpSecret, readManifest } from "./generated.mjs";
 import { childEnv } from "./config.mjs";
 import { ACCESS_VARS, GRANT_LIMIT_VAR, LIFETIMES_VAR, OAUTH_LIMIT_VAR, SIGN_IN_LIMITS_VAR, STORAGE_IDS_VAR, TONIC_FRAME_VAR, accessFactsFrom, storageFactsFrom } from "../../environments/lib/guard.mjs";
-import { LIVE_COMPONENTS_VAR, deployConfigFor } from "../../environments/lib/rules.mjs";
+import { LIVE_COMPONENTS_VAR, MCP_SERVER_NAME_VAR, deployConfigFor } from "../../environments/lib/rules.mjs";
 import { readDeployConfig, workerName } from "../../../../edge/packages/testkit/src/environments.ts";
 import { runFermataD1Check } from "../checks/fermata-d1.mjs";
 
@@ -203,6 +203,8 @@ const commands = {
         grantLimit: process.env[GRANT_LIMIT_VAR],
         oauthLimit: process.env[OAUTH_LIMIT_VAR],
         tonicFrame: process.env[TONIC_FRAME_VAR],
+        serverName: process.env[MCP_SERVER_NAME_VAR],
+        siteName: hosts.value.identity.POLYPHONY_SITE_NAME,
         liveComponents: live,
         contentLicence: hosts.value.identity.POLYPHONY_CONTENT_LICENCE,
         licenceHolder: hosts.value.identity.POLYPHONY_LICENCE_HOLDER,
