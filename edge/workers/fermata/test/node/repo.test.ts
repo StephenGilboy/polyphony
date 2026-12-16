@@ -31,12 +31,12 @@ describe("the environments conventions", () => {
     expect(rules.checkWorker("fermata", read.value).findings).toEqual([]);
   });
 
-  it("Fermata is released to staging only: not held, deployed by staging alone, with no storage step of its own left (FU-470, D-318)", () => {
+  it("Fermata is released to production (CAD-0005): not held, not staging-only, with no storage step of its own left (FU-470, D-318)", () => {
     const held = JSON.parse(readFileSync(join(repo, "development", "scripts", "deploy", "held.json"), "utf8")) as { workers: string[]; prepare_storage?: string[] };
     expect(held.workers).not.toContain("fermata");
     expect(held.prepare_storage ?? []).toEqual([]);
     const stagingOnly = JSON.parse(readFileSync(join(repo, "development", "scripts", "deploy", "staging-only.json"), "utf8")) as { workers: string[] };
-    expect(stagingOnly.workers).toContain("fermata");
+    expect(stagingOnly.workers).not.toContain("fermata");
   });
 
   it("asks for global_fetch_strictly_public in every environment (CIMD needs it; the library only warns without it)", () => {
