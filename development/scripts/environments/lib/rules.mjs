@@ -1124,12 +1124,19 @@ function fillRatelimit(component, env, b, facts, at) {
   return { ok: true, value: { ...b, simple: { limit: limits.value.limit, period: limits.value.period } } };
 }
 
+/** The Worker's generated config, or its first gap: what the guard and the Workers step refuse with. */
 export function deployConfigFor(component, env, config, hosts, facts) {
-  if (!DEPLOYED_ENVIRONMENTS.includes(env)) return { ok: false, reason: `${env} is not deployed`, reasons: [`${env} is not deployed`] };
+  const r = deployConfigGaps(component, env, config, hosts, facts);
+  return r.ok ? r : { ok: false, reason: r.reasons[0] };
+}
+
+/** deployConfigFor naming every gap in the Worker (PLAT-0021): { ok: true, value } or { ok: false, reasons }. */
+export function deployConfigGaps(component, env, config, hosts, facts) {
+  if (!DEPLOYED_ENVIRONMENTS.includes(env)) return { ok: false, reasons: [`${env} is not deployed`] };
   if (!isObject(config) || !isObject(config.env) || !isObject(config.env[env])) {
-    return { ok: false, reason: `the config has no env.${env}`, reasons: [`the config has no env.${env}`] };
+    return { ok: false, reasons: [`the config has no env.${env}`] };
   }
-  // PLAT-0021: every gap in the Worker is collected; reason stays the first, as the guard and the Workers step print it.
+  // PLAT-0021: every gap in the Worker is collected.
   const reasons = [];
   const routes = routesFor(component, env, hosts);
   if (!routes.ok) reasons.push(routes.reason);
@@ -1175,10 +1182,10 @@ export function deployConfigFor(component, env, config, hosts, facts) {
     }
     level.ratelimits = filled;
   }
-  if (reasons.length) return { ok: false, reason: reasons[0], reasons };
+  if (reasons.length) return { ok: false, reasons };
   const out = { ...top, env: { [env]: level } };
   if (JSON.stringify(out).includes("{{")) {
-    return { ok: false, reason: "a placeholder is left in the generated config", reasons: ["a placeholder is left in the generated config"] };
+    return { ok: false, reasons: ["a placeholder is left in the generated config"] };
   }
   return { ok: true, value: out };
 }

@@ -55,7 +55,7 @@ export function factsBeforeApply({ turnstile, storage, plan, components }) {
 }
 
 /**
- * The production job's dry run (PR 2). fill(c) -> deployConfigFor's result
+ * The production job's dry run (PR 2). fill(c) -> deployConfigGaps's result
  * for the deployed Worker; bundle(c) -> wrangler deploy --dry-run's exit
  * status (only for a Worker that fills); existing(c) -> its secret names
  * now ([] for a new Worker; throws to name a gap); secretsFor: the inputs
@@ -69,7 +69,7 @@ export async function checkRelease({ env, components, stagingOnly = [], held = [
   for (const c of components) {
     const f = fill(c);
     if (!f.ok) {
-      for (const r of f.reasons ?? [f.reason]) problems.push(`${c}: ${r}`);
+      for (const r of f.reasons) problems.push(`${c}: ${r}`);
       continue;
     }
     if (bundle(c) !== 0) problems.push(`${c}: wrangler deploy --dry-run failed`);

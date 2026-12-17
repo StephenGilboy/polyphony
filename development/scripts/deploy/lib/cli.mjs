@@ -40,7 +40,7 @@ import { deriveStagingTotpSecret, readManifest } from "./generated.mjs";
 import { checkRelease, factsBeforeApply, releaseLines, resolveRelease } from "./dry-run.mjs";
 import { childEnv } from "./config.mjs";
 import { ACCESS_VARS, GRANT_LIMIT_VAR, LIFETIMES_VAR, OAUTH_LIMIT_VAR, SIGN_IN_LIMITS_VAR, OVERTURE_SITE_VAR, STORAGE_IDS_VAR, TONIC_FRAME_VAR, TURNSTILE_SITEKEY_VAR, accessFactsFrom, storageFactsFrom } from "../../environments/lib/guard.mjs";
-import { LIVE_COMPONENTS_VAR, MCP_SERVER_NAME_VAR, deployConfigFor, turnstileKeyProblem } from "../../environments/lib/rules.mjs";
+import { LIVE_COMPONENTS_VAR, MCP_SERVER_NAME_VAR, deployConfigGaps, turnstileKeyProblem } from "../../environments/lib/rules.mjs";
 import { readDeployConfig, workerName } from "../../../../edge/packages/testkit/src/environments.ts";
 import { runFermataD1Check } from "../checks/fermata-d1.mjs";
 
@@ -143,17 +143,17 @@ function guardFor(genv) {
 }
 
 // The env-level config the guard deploys for a Worker: ids, issuer and the
-// rest filled as the guard fills them. deployConfigFor's result, every gap
+// rest filled as the guard fills them. deployConfigGaps's result, every gap
 // in reasons; the Workers step and the dry run share it (PLAT-0021), so the
 // two can't drift.
 function fillerFor({ env, genv, configs, live }) {
   const hosts = readDeployConfig(process.env);
   return (c) => {
-    if (!hosts.ok) return { ok: false, reason: "the deploy config (D-104) doesn't read", reasons: ["the deploy config (D-104) doesn't read"] };
+    if (!hosts.ok) return { ok: false, reasons: ["the deploy config (D-104) doesn't read"] };
     const storage = storageFactsFrom(genv);
     // Every Access fact the guard fills (CAD-0002, D-280, INFRA-0007), read as the guard reads them.
     const access = env === "staging" ? accessFactsFrom(genv) : undefined;
-    return deployConfigFor(c, env, configs[c], hosts.value.hosts, {
+    return deployConfigGaps(c, env, configs[c], hosts.value.hosts, {
       access: access?.ok ? access.value : undefined,
       ownerSubjectId: process.env.POLYPHONY_OWNER_SUBJECT_ID,
       lifetimes: process.env[LIFETIMES_VAR],
@@ -258,7 +258,7 @@ const commands = {
     const fill = fillerFor({ env, genv, configs, live });
     const filled = (c) => {
       const g = fill(c);
-      if (!g.ok) throw new Error(`${c}: ${g.reason}`);
+      if (!g.ok) throw new Error(`${c}: ${g.reasons[0]}`);
       return g.value.env[env];
     };
     const checkNames = async (c) => boundNameProblems({ config: filled(c), env, api, component: c });

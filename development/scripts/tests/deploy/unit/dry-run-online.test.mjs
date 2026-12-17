@@ -75,7 +75,7 @@ test("given gaps in two Workers and a bundle that fails in a third, every gap is
   const bundled = [];
   const r = await checkRelease({
     ...lists,
-    fill: (c) => (c === "cadence" ? { ok: true } : { ok: false, reason: `${c} gap 1`, reasons: [`${c} gap 1`, `${c} gap 2`] }),
+    fill: (c) => (c === "cadence" ? { ok: true } : { ok: false, reasons: [`${c} gap 1`, `${c} gap 2`] }),
     bundle: (c) => (bundled.push(c), 1),
     existing: async () => [],
     secretsFor,
