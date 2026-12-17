@@ -158,3 +158,11 @@ The guard, in order:
 7. runs `pnpm exec wrangler` from `edge/` with the caller's command, `--env`, its allowed flags, then `--config <worker>/wrangler.deploy.<env>.json`, `--no-x-provision --no-x-auto-create`, and `--strict` for `deploy`; removes the generated file whatever happens; and passes wrangler's exit code through.
 
 A generated config is made only by the guard, never passed in with `--config`. Other placeholders (D-94's Owner address) are filled the same way by the story that adds their key.
+
+## Staging runs what production runs (PLAT-0020, D-372)
+
+`development/scripts/environments/parity.mjs [--markdown]` reads the repo (never an environment's values) and lists, for staging and production: the Workers each deploys (the deploy lists, through `componentsFor`), the routes each serves (the route table), and for each deployed Worker its vars (each with where its value comes from: the placeholder the deploy fills, or `literal`), bindings (with the environment taken out of the names they reference), generated secrets and key pairs (`secrets.json`, through `generated.mjs`'s `appliesIn`), Rate Limiting bindings (period, and which deploy var fills the limit; never the number) and crons, plus the env names each deploy job's deploy step reads in `deploy.yml`.
+
+Every difference between the two must be listed in `parity-allowed.json` as `{ kind, subject, why, ref }`, with `subject` exactly as `parity.mjs` prints it and `ref` a decision or follow-up file that exists (`D-18`, `FU-741`). The check fails on a difference with no entry, on an entry whose difference is gone (remove it), and on an entry with no reason or a ref that names no file. A difference is a choice, not an accident: when you add one, say why in the same diff, where a reviewer reads it.
+
+A production route that a staging prefix row of the same Worker covers (Overture's `/connect/assets` under staging's `/connect`) is not a difference. A gap both environments share (a var set only at a Worker's top level, which Wrangler doesn't inherit) is not a difference either; that is the `var-names` rule's (PLAT-0021). The environments unit tests run the check over the repo, so the gate's suites step runs it; `--markdown` prints the report the production-plan job shows before approval.
