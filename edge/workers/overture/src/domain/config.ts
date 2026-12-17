@@ -9,6 +9,21 @@ export interface SiteLink {
   readonly href: string;
 }
 
+/** One fact in the "Built here" section: a number, and what it counts. */
+export interface ShowcaseFact {
+  readonly value: string;
+  readonly label: string;
+}
+
+/** The Owner's "Built here" section on the Home page (FU-753): their words, facts and links. */
+export interface Showcase {
+  readonly heading: string;
+  readonly text: string;
+  readonly facts: readonly ShowcaseFact[];
+  /** The first is the main action; a link that isn't https is shown, not live. */
+  readonly links: readonly SiteLink[];
+}
+
 export interface SiteConfig {
   /** This environment's MCP URL: https, path /mcp. */
   readonly mcpUrl: string;
@@ -35,6 +50,8 @@ export interface SiteConfig {
   /** The content licence's name, and who licenses it (D-119, D-130). */
   readonly licence: string;
   readonly licenceHolder: string;
+  /** The "Built here" section, or null for none (FU-753). */
+  readonly showcase: Showcase | null;
 }
 
 /** D-240's four lifetimes, in whole seconds; Fermata checks their bounds. */
@@ -45,13 +62,13 @@ export interface Lifetimes {
   readonly grant_owner: number;
 }
 
-export const CONFIG_KEYS = ["MCP_URL", "SITE_NAME", "OWNER_DISPLAY_NAME", "SITE_DESCRIPTION", "SITE_LINKS", "AGENT_EXAMPLES", "HSTS", "LIVE_COMPONENTS", "FERMATA_LIFETIMES", "OWNER_JURISDICTION", "CONTACT_HREF", "CONTENT_LICENCE", "LICENCE_HOLDER"] as const;
+export const CONFIG_KEYS = ["MCP_URL", "SITE_NAME", "OWNER_DISPLAY_NAME", "SITE_DESCRIPTION", "SITE_LINKS", "AGENT_EXAMPLES", "HSTS", "LIVE_COMPONENTS", "FERMATA_LIFETIMES", "OWNER_JURISDICTION", "CONTACT_HREF", "CONTENT_LICENCE", "LICENCE_HOLDER", "SHOWCASE"] as const;
 export type ConfigKey = (typeof CONFIG_KEYS)[number];
 
 export type ConfigResult = { readonly ok: true; readonly config: SiteConfig } | { readonly ok: false; readonly keys: readonly ConfigKey[] };
 
 // Length bounds, so one bad value can't swamp the page.
-const MAX = { name: 80, description: 280, label: 60, example: 200, links: 12, examples: 8, href: 2048 } as const;
+const MAX = { name: 80, description: 280, label: 60, example: 200, links: 12, examples: 8, href: 2048, showcaseText: 400, factValue: 12, facts: 6, actions: 3 } as const;
 
 // C0 and C1 controls, DEL, and the bidi controls that can reorder what a reader sees.
 function unsafeChar(c: number): boolean {
@@ -91,20 +108,56 @@ function json(v: unknown): unknown {
   }
 }
 
-function links(v: unknown): SiteLink[] | null {
-  if (v === undefined) return [];
-  const list = json(v);
-  if (!Array.isArray(list) || list.length > MAX.links) return null;
+/** A plain object with exactly the required members and no others beyond the optional ones. */
+function members(v: unknown, required: readonly string[], optional: readonly string[] = []): Record<string, unknown> | null {
+  if (typeof v !== "object" || v === null || Array.isArray(v)) return null;
+  const keys = Object.keys(v);
+  if (!required.every((k) => keys.includes(k)) || !keys.every((k) => required.includes(k) || optional.includes(k))) return null;
+  return v as Record<string, unknown>;
+}
+
+function linkList(list: unknown, max: number): SiteLink[] | null {
+  if (!Array.isArray(list) || list.length > max) return null;
   const out: SiteLink[] = [];
   for (const item of list) {
-    if (typeof item !== "object" || item === null || Array.isArray(item)) return null;
-    const keys = Object.keys(item).sort();
-    if (keys.length !== 2 || keys[0] !== "href" || keys[1] !== "label") return null;
-    const { label, href } = item as { label: unknown; href: unknown };
-    const l = text(label, MAX.label);
-    const h = text(href, MAX.href);
+    const m = members(item, ["label", "href"]);
+    if (m === null) return null;
+    const l = text(m["label"], MAX.label);
+    const h = text(m["href"], MAX.href);
     if (l === null || h === null) return null;
     out.push({ label: l, href: h });
+  }
+  return out;
+}
+
+function links(v: unknown): SiteLink[] | null {
+  if (v === undefined) return [];
+  return linkList(json(v), MAX.links);
+}
+
+/** The "Built here" section (FU-753): left out or empty means none. */
+function showcase(v: unknown): Showcase | null | undefined {
+  if (v === undefined || v === "") return null;
+  const m = members(json(v), ["heading", "text"], ["facts", "links"]);
+  if (m === null) return undefined;
+  const heading = text(m["heading"], MAX.name);
+  const body = text(m["text"], MAX.showcaseText);
+  const actions = m["links"] === undefined ? [] : linkList(m["links"], MAX.actions);
+  const facts = m["facts"] === undefined ? [] : factList(m["facts"]);
+  if (heading === null || body === null || actions === null || facts === null) return undefined;
+  return { heading, text: body, facts, links: actions };
+}
+
+function factList(list: unknown): ShowcaseFact[] | null {
+  if (!Array.isArray(list) || list.length > MAX.facts) return null;
+  const out: ShowcaseFact[] = [];
+  for (const item of list) {
+    const m = members(item, ["value", "label"]);
+    if (m === null) return null;
+    const value = text(m["value"], MAX.factValue);
+    const label = text(m["label"], MAX.label);
+    if (value === null || label === null) return null;
+    out.push({ value, label });
   }
   return out;
 }
@@ -184,6 +237,9 @@ export function parseSiteConfig(vars: Readonly<Record<string, unknown>>): Config
   const contactHref = check("CONTACT_HREF", httpsLink(vars["CONTACT_HREF"]));
   const licence = check("CONTENT_LICENCE", noAt(text(vars["CONTENT_LICENCE"], MAX.name)));
   const licenceHolder = check("LICENCE_HOLDER", noAt(text(vars["LICENCE_HOLDER"], MAX.name)));
+  // null is a valid "none" here, so a refusal is undefined.
+  const builtHere = showcase(vars["SHOWCASE"]);
+  if (builtHere === undefined) bad.push("SHOWCASE");
   if (bad.length > 0) return { ok: false, keys: bad };
   return {
     ok: true,
@@ -202,6 +258,7 @@ export function parseSiteConfig(vars: Readonly<Record<string, unknown>>): Config
       contactHref,
       licence,
       licenceHolder,
+      showcase: builtHere ?? null,
     },
   };
 }

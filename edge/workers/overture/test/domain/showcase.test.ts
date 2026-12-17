@@ -28,7 +28,7 @@ describe("given the Owner's site config has a showcase", () => {
   });
 
   it("then left out, or empty as the deploy fills it, there is no showcase", () => {
-    const out = { ...siteVars(LOCAL_MCP_URL) };
+    const { SHOWCASE: _, ...out } = siteVars(LOCAL_MCP_URL);
     const none = parseSiteConfig(out);
     expect(none.ok && none.config.showcase).toBeNull();
     const empty = parseSiteConfig(vars(""));

@@ -219,6 +219,8 @@ export const VAR_PLACEHOLDERS = {
   "{{contact-href}}": ["staging", "production"],
   "{{site-links}}": ["staging", "production"],
   "{{hsts}}": ["staging", "production"],
+  // The Owner's "Built here" section on the Home page (FU-753), from the same variable; empty when left out.
+  "{{showcase}}": ["staging", "production"],
 };
 
 /** The shape Fermata reads a Turnstile key in (edge/workers/fermata/src/domain/sign_in/config.ts). */

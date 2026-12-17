@@ -65,7 +65,8 @@
         "LIVE_COMPONENTS": "{{live-components}}",
         "FERMATA_LIFETIMES": "{{fermata-lifetimes}}",
         "CONTENT_LICENCE": "{{content-licence}}",
-        "LICENCE_HOLDER": "{{licence-holder}}"
+        "LICENCE_HOLDER": "{{licence-holder}}",
+        "SHOWCASE": "{{showcase}}"
       }
     },
     "production": {
@@ -98,7 +99,8 @@
         "LIVE_COMPONENTS": "{{live-components}}",
         "FERMATA_LIFETIMES": "{{fermata-lifetimes}}",
         "CONTENT_LICENCE": "{{content-licence}}",
-        "LICENCE_HOLDER": "{{licence-holder}}"
+        "LICENCE_HOLDER": "{{licence-holder}}",
+        "SHOWCASE": "{{showcase}}"
       }
     }
   }

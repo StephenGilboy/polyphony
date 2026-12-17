@@ -87,6 +87,7 @@ describe("Wrangler's own reading of wrangler.jsonc", () => {
         FERMATA_LIFETIMES: "{{fermata-lifetimes}}",
         CONTENT_LICENCE: "{{content-licence}}",
         LICENCE_HOLDER: "{{licence-holder}}",
+        SHOWCASE: "{{showcase}}",
       });
     }
   });

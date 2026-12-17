@@ -42,6 +42,8 @@ export function siteVars(mcpUrl: string): Record<string, string> {
     CONTACT_HREF: SAMPLE_CONTACT,
     CONTENT_LICENCE: "Example licence",
     LICENCE_HOLDER: "Example Owner",
+    // FU-753: no showcase, as the deploy fills it when the Owner leaves it out.
+    SHOWCASE: "",
   };
 }
 

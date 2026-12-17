@@ -18,6 +18,7 @@ export const OVERTURE_SITE_MEMBERS = Object.freeze({
   contact: { placeholder: "{{contact-href}}", key: "CONTACT_HREF", required: true },
   links: { placeholder: "{{site-links}}", key: "SITE_LINKS", required: false },
   hsts: { placeholder: "{{hsts}}", key: "HSTS", required: false },
+  showcase: { placeholder: "{{showcase}}", key: "SHOWCASE", required: false },
 });
 
 export const OVERTURE_SITE_PLACEHOLDERS = Object.freeze(Object.values(OVERTURE_SITE_MEMBERS).map((m) => m.placeholder));
@@ -33,7 +34,7 @@ const OTHERS = {
   LICENCE_HOLDER: "Holder",
 };
 
-/** Overture's var value for each member: text as given, lists as JSON; optional members left out are defaults ([] links, HSTS on). */
+/** Overture's var value for each member: text as given, lists and objects as JSON; optional members left out are defaults ([] links, HSTS on, no showcase). */
 function varsOf(site) {
   const out = {};
   for (const [member, { key }] of Object.entries(OVERTURE_SITE_MEMBERS)) {
@@ -43,6 +44,7 @@ function varsOf(site) {
   }
   if (out.SITE_LINKS === undefined) out.SITE_LINKS = "[]";
   if (out.HSTS === undefined) out.HSTS = "on";
+  if (out.SHOWCASE === undefined) out.SHOWCASE = "";
   return out;
 }
 
@@ -67,6 +69,7 @@ export function readOvertureSite(raw) {
   for (const m of ["examples", "links"]) {
     if (v[m] !== undefined && !Array.isArray(v[m])) return { ok: false, reason: `${OVERTURE_SITE_VAR}.${m} must be a list` };
   }
+  if (v.showcase !== undefined && (v.showcase === null || typeof v.showcase !== "object" || Array.isArray(v.showcase))) return { ok: false, reason: `${OVERTURE_SITE_VAR}.showcase must be an object` };
   const vars = varsOf(v);
   if (overtureConfig === null) return { ok: false, reason: `${OVERTURE_SITE_VAR} can't be checked: Overture isn't in this repo` };
   const parsed = overtureConfig.parseSiteConfig({ ...OTHERS, ...vars });

@@ -4,7 +4,7 @@
 // Owner's name, the site's name and description, the example questions and
 // the links come from the site config (D-104).
 import { ACCENTS } from "./accents.ts";
-import type { SiteConfig, SiteLink } from "./config.ts";
+import type { Showcase, ShowcaseFact, SiteConfig, SiteLink } from "./config.ts";
 
 /** Whether /connect (OVT-0004) and /chat (OVT-0006) exist yet; each story flips its flag and registers its page (FU-482). */
 export const CONNECT_PAGE = false;
@@ -31,6 +31,8 @@ export interface HomePage {
   readonly mcpUrl: string;
   readonly examples: readonly string[];
   readonly links: readonly SiteLink[];
+  /** The Owner's "Built here" section, or null (FU-753). */
+  readonly showcase: Showcase | null;
   readonly connectPage: boolean;
   readonly chat: boolean;
   readonly accents: readonly string[];
@@ -46,6 +48,7 @@ export function homePage(config: SiteConfig, assets: PageAssets, flags: { readon
     mcpUrl: config.mcpUrl,
     examples: config.examples,
     links: config.links,
+    showcase: config.showcase,
     connectPage: flags.connectPage,
     chat: flags.chat,
     accents: ACCENTS,
@@ -70,6 +73,10 @@ export type Block =
   | { readonly kind: "mcp-url"; readonly url: string }
   /** Example questions a visitor can copy into their agent, one by one. */
   | { readonly kind: "questions"; readonly items: readonly string[] }
+  /** Facts about the work: a number, then what it counts (FU-753). */
+  | { readonly kind: "facts"; readonly items: readonly ShowcaseFact[] }
+  /** Configured links shown as actions, the first the main one (FU-753). */
+  | { readonly kind: "actions"; readonly items: readonly SiteLink[] }
   /** Links beside the intro, without a heading of their own. */
   | { readonly kind: "links"; readonly label: string; readonly items: readonly (readonly Inline[])[] };
 
@@ -77,8 +84,8 @@ export interface Section {
   readonly id: string;
   readonly level: 1 | 2;
   readonly heading: string;
-  /** Where the HTML puts it: the main flow, the raised panel, or the footer. The intro and the panel sit side by side on a wide screen. */
-  readonly place: "main" | "panel" | "footer";
+  /** Where the HTML puts it: the main flow, the raised panel, the showcase frame, or the footer. The intro and the panel sit side by side on a wide screen. */
+  readonly place: "main" | "panel" | "showcase" | "footer";
   readonly blocks: readonly Block[];
 }
 
@@ -140,7 +147,16 @@ export function sections(model: HomePage): Section[] {
         },
       ],
     },
+    ...(model.showcase === null ? [] : [showcaseSection(model.showcase)]),
     { id: "ask", level: 2, heading: "Then ask", place: "main", blocks: [{ kind: "questions", items: model.examples }] },
     siteFooter(),
   ];
+}
+
+/** What the Owner built, shown under the intro and the panel (FU-753); a list left empty adds nothing. */
+function showcaseSection(s: Showcase): Section {
+  const blocks: Block[] = [{ kind: "paragraph", inline: [t(s.text)] }];
+  if (s.facts.length > 0) blocks.push({ kind: "facts", items: s.facts });
+  if (s.links.length > 0) blocks.push({ kind: "actions", items: s.links });
+  return { id: "built-here", level: 2, heading: s.heading, place: "showcase", blocks };
 }
