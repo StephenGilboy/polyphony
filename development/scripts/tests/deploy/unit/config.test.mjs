@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { HELD_BACK, JOBS, checkJob, childEnv, missingFor, rootEnv, secretNames } from "../../../deploy/lib/config.mjs";
+import { CONDITIONAL_VARS, HELD_BACK, JOBS, PLAN_MIRRORED_VARS, checkJob, childEnv, missingFor, rootEnv, runEnvironment, secretNames } from "../../../deploy/lib/config.mjs";
 
 const SENTINEL = "sentinel-config-91c2";
 function full(job) {
@@ -31,6 +31,36 @@ test("security: given the production-plan job, every credential it maps is a rea
   }
   assert.ok(names.includes("CLOUDFLARE_API_TOKEN_READONLY_PRODUCTION"));
   assert.ok(!names.includes("CLOUDFLARE_API_TOKEN"));
+});
+
+test("security: given production's variables in settings.json, production-plan mirrors exactly them, and no secret of any environment (D-373)", () => {
+  const settings = JSON.parse(readFileSync(new URL("../../../repo-settings/settings.json", import.meta.url), "utf8"));
+  assert.deepEqual([...PLAN_MIRRORED_VARS].sort(), [...settings.environments.production.variables].sort());
+  assert.deepEqual([...settings.environments["production-plan"].variables].sort(), [...PLAN_MIRRORED_VARS].sort(), "settings.json gives production-plan the same names");
+  for (const n of Object.keys(CONDITIONAL_VARS)) assert.ok(PLAN_MIRRORED_VARS.includes(n), `${n} is mirrored`);
+  for (const env of Object.values(settings.environments)) for (const s of env.secrets ?? []) assert.ok(!PLAN_MIRRORED_VARS.includes(s), `${s} is a secret`);
+  for (const n of ["POLYPHONY_OWNER_EMAIL", "POLYPHONY_ACCESS_OWNER_IDENTITY", ...HELD_BACK]) {
+    assert.ok(!PLAN_MIRRORED_VARS.includes(n), `${n} isn't mirrored`);
+    assert.ok(!missingFor("production-plan", {}).includes(n), `production-plan doesn't read ${n}`);
+  }
+});
+
+test("security: given settings.json, production-plan's environment holds exactly the secrets its read-only job spec lists (D-373)", () => {
+  const settings = JSON.parse(readFileSync(new URL("../../../repo-settings/settings.json", import.meta.url), "utf8"));
+  assert.deepEqual([...settings.environments["production-plan"].secrets].sort(), [...secretNames("production-plan")].sort());
+});
+
+test("security: given the production-plan job, its token and every state root are read-only (D-373: no write credential before the approval)", () => {
+  assert.match(JOBS["production-plan"].token, /READONLY/);
+  for (const r of Object.values(JOBS["production-plan"].roots)) for (const k of [r.key, r.secret]) assert.match(k, /READONLY/, k);
+});
+
+test("given production-plan without a conditional variable a production Worker's placeholder needs, it refuses at its start, as production does", () => {
+  assert.equal(runEnvironment("production-plan"), "production");
+  const env = Object.fromEntries(missingFor("production-plan", {}).map((n) => [n, "x"]));
+  const [placeholder] = CONDITIONAL_VARS.POLYPHONY_MCP_SERVER_NAME;
+  const p = checkJob("production-plan", env, { placeholders: new Set([placeholder]) });
+  assert.match(p.join("\n"), /POLYPHONY_MCP_SERVER_NAME not set/);
 });
 
 test("security: given a root's environment, it holds only that root's state credential, never another root's", () => {

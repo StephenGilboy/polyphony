@@ -6,7 +6,10 @@
 // only, nothing written.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkRelease, factsBeforeApply, releaseLines } from "../../../deploy/lib/dry-run.mjs";
+import { SECRET_STAND_INS, beforeApprovalVars, checkRelease, factsBeforeApply, releaseLines } from "../../../deploy/lib/dry-run.mjs";
+import { SAMPLE_DEPLOY_CONFIG, readDeployConfig } from "../../../../../edge/packages/testkit/src/environments.ts";
+import { parsePepper } from "../../../deploy/lib/subject.mjs";
+import { totpSecretFits } from "../../../deploy/lib/generated.mjs";
 import { readManifest } from "../../../deploy/lib/generated.mjs";
 import { STORAGE_ID_RE, turnstileKeyProblem } from "../../../environments/lib/rules.mjs";
 
@@ -106,4 +109,33 @@ test("given a Worker whose secret names can't be listed, that is named, not thro
 test("given made-by-this-run stand-ins, the lines name them", () => {
   const out = releaseLines("production", { workers: [], notDeployed: [], problems: [], madeByRun: ["storage.d1.fermata"] }).join("\n");
   assert.match(out, /storage\.d1\.fermata: made by this run; a stand-in was used/);
+});
+
+test("given the dry run before approval (D-373), the four secrets get stand-ins that read as well-formed, are never a sample value, and are each named", () => {
+  const vars = Object.fromEntries(Object.entries(SAMPLE_DEPLOY_CONFIG).map(([k, v]) => [k, /HOST|ZONE/.test(k) ? `${v}`.replace(/example/g, "exampel") : `${v} (real)`]));
+  for (const n of Object.keys(SECRET_STAND_INS)) delete vars[n];
+  const b = beforeApprovalVars(vars);
+  assert.deepEqual(b.problems, []);
+  const c = readDeployConfig(b.vars);
+  assert.ok(c.ok, c.reason);
+  assert.ok(parsePepper(SECRET_STAND_INS.POLYPHONY_SUBJECT_PEPPER));
+  assert.ok(totpSecretFits(SECRET_STAND_INS.POLYPHONY_OWNER_TOTP_SECRET));
+  for (const [n, v] of Object.entries(SECRET_STAND_INS)) {
+    assert.notEqual(v, SAMPLE_DEPLOY_CONFIG[n], `${n} isn't the sample's`);
+    assert.ok(b.lines.includes(`${n}: checked after approval; a stand-in was used`), n);
+  }
+});
+
+test("security: given a real value for one of the four secrets before approval, the dry run refuses (production-plan must hold none)", () => {
+  const b = beforeApprovalVars({ POLYPHONY_OWNER_EMAIL: "someone@real.example" });
+  assert.match(b.problems.join("\n"), /POLYPHONY_OWNER_EMAIL is set before the approval/);
+  assert.ok(!b.problems.join("\n").includes("someone@real.example"));
+});
+
+test("security: given the stand-ins, no stand-in value reaches a filled config or the dry run's lines", async () => {
+  const seen = [];
+  const r = await checkRelease({ ...lists, fill: (c) => { seen.push(c); return { ok: true }; }, bundle: () => 0, existing: async () => [], secretsFor: { ...secretsFor, subjectPepper: SECRET_STAND_INS.POLYPHONY_SUBJECT_PEPPER, ownerEmail: SECRET_STAND_INS.POLYPHONY_OWNER_EMAIL, ownerTotpSecret: SECRET_STAND_INS.POLYPHONY_OWNER_TOTP_SECRET } });
+  const out = releaseLines("production", { ...r, standIns: beforeApprovalVars({}).lines }).join("\n");
+  for (const v of Object.values(SECRET_STAND_INS)) assert.ok(!out.includes(v), "no stand-in value in the lines");
+  assert.match(out, /POLYPHONY_SUBJECT_PEPPER: checked after approval; a stand-in was used/);
 });
