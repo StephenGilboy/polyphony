@@ -1001,7 +1001,8 @@ security_given_no_proxied_host_record_or_an_unonboarded_sender_then_production_r
         if [[ "$sender" == no ]]; then grep -q 'sign-in@example.net is not onboarded for Email Sending (no DKIM record at cf-bounce._domainkey.example.net, no MX record at cf-bounce.example.net): run the bootstrap with --onboard-production-mail' <<<"$out" || { show "$out"; fail "the sender gap isn't named"; }; fi
         if [[ "$sender" == yes ]] && grep -q 'not onboarded' <<<"$out"; then show "$out"; fail "an onboarded sender refused"; fi
         if grep -q '^apply ' "$STUB_LOG"; then show "$(cat "$STUB_LOG")"; fail "it applied"; fi
-        if grep -q '^output ' "$STUB_LOG"; then show "$(cat "$STUB_LOG")"; fail "it read production's facts"; fi
+        # PLAT-0021 PR 2: the dry run reads production's facts (read only) before the apply; nothing may be deployed.
+        if [[ -n "${FAKE_PNPM_LOG:-}" && -f "$FAKE_PNPM_LOG" ]] && grep 'argv=exec wrangler \(deploy\|secret bulk\|d1 migrations\) ' "$FAKE_PNPM_LOG" | grep -qv -- '--dry-run'; then fail "a Worker was deployed"; fi
         if grep -q 'live-check' <<<"$out"; then show "$out"; fail "the live checks ran"; fi
         grep -q 'GET https://cloudflare-dns.com/dns-query?name=cf-bounce._domainkey.example.net&type=TXT auth=no' "$STUB_API_LOG" || { show "$(cat "$STUB_API_LOG")"; fail "the sender check sent credentials or didn't ask the public resolver"; }
         unset PLAN_HOST_RECORD SENDER_ONBOARDED EXPECTED_DIGEST
@@ -1048,7 +1049,14 @@ given_the_plan_stephen_saw_when_production_runs_then_it_applies_shared_then_prod
     grep -q '^output root=production api_token= ' "$STUB_LOG" || { show "$(cat "$STUB_LOG")"; fail "production's facts were not read from production's state alone, without the API token (CAD-0005)"; }
     then_ "it applies shared, then production, then deploys Tonic, Fermata, Cadence and Overture in that order through the guard (--env production, tagged with this commit), never Echo (D-18) or mail capture (D-280) or Fugue (FU-360)"
     [[ "$(grep '^apply ' "$STUB_LOG" | sed 's/.*root=\([a-z]*\).*/\1/' | tr '\n' ' ')" == "shared production " ]] || { show "$(cat "$STUB_LOG")"; fail "wrong apply order"; }
-    [[ "$(grep 'argv=exec wrangler deploy ' "$FAKE_PNPM_LOG" | grep -o 'workers/[a-z-]*/wrangler.deploy' | uniq | tr '\n' ' ')" == "workers/motif-tonic/wrangler.deploy workers/fermata/wrangler.deploy workers/cadence/wrangler.deploy workers/overture/wrangler.deploy " ]] || { show "$(cat "$FAKE_PNPM_LOG")"; fail "not Tonic, Fermata, Cadence, Overture"; }
+    [[ "$(grep 'argv=exec wrangler deploy ' "$FAKE_PNPM_LOG" | grep -v -- '--dry-run' | grep -o 'workers/[a-z-]*/wrangler.deploy' | uniq | tr '\n' ' ')" == "workers/motif-tonic/wrangler.deploy workers/fermata/wrangler.deploy workers/cadence/wrangler.deploy workers/overture/wrangler.deploy " ]] || { show "$(cat "$FAKE_PNPM_LOG")"; fail "not Tonic, Fermata, Cadence, Overture"; }
+    then_ "before any apply, the dry run bundled each of them with --dry-run, and the run's summary lists, per Worker, that its config resolved and the generated secrets it would write, by name only"
+    [[ "$(grep 'argv=exec wrangler deploy ' "$FAKE_PNPM_LOG" | grep -- '--dry-run' | grep -o 'workers/[a-z-]*/wrangler.deploy' | tr '\n' ' ')" == "workers/motif-tonic/wrangler.deploy workers/fermata/wrangler.deploy workers/cadence/wrangler.deploy workers/overture/wrangler.deploy " ]] || { show "$(cat "$FAKE_PNPM_LOG")"; fail "not every production Worker was bundled with --dry-run"; }
+    grep -q '^## Production dry run' "$GITHUB_STEP_SUMMARY" || { show "$(cat "$GITHUB_STEP_SUMMARY")"; fail "no dry-run block in the summary"; }
+    grep -q '^dry-run: fermata: config resolved; would write .*SIGN_IN_LINK_KEY' "$GITHUB_STEP_SUMMARY" || { show "$(cat "$GITHUB_STEP_SUMMARY")"; fail "Fermata's line isn't in the summary"; }
+    grep -q '^dry-run: cadence: config resolved; would write CADENCE_SIGNING_KEY' "$GITHUB_STEP_SUMMARY" || { show "$(cat "$GITHUB_STEP_SUMMARY")"; fail "Cadence's line isn't in the summary"; }
+    no_sentinel "$(cat "$GITHUB_STEP_SUMMARY")"
+    if grep -qF "$totp" "$GITHUB_STEP_SUMMARY" || grep -q '::add-mask::' "$GITHUB_STEP_SUMMARY"; then fail "a value or a mask line reached the summary"; fi
     for c in "${PRODUCTION_WORKERS[@]}"; do
         grep -Eq -- "argv=exec wrangler deploy --env production --tag $SHA_NEW .*workers/$c/wrangler.deploy.production.json" "$FAKE_PNPM_LOG" || { show "$(cat "$FAKE_PNPM_LOG")"; fail "$c wasn't deployed to production tagged with the commit"; }
     done
@@ -1072,6 +1080,37 @@ given_the_plan_stephen_saw_when_production_runs_then_it_applies_shared_then_prod
     if grep -q 'access\.' <<<"$out"; then show "$out"; fail "an access scenario ran in production"; fi
     if grep -qF "$totp" <<<"$(grep -v "^::add-mask::" <<<"$out")"; then show "$(grep -F "$totp" <<<"$out")"; fail "the TOTP secret was printed"; fi
     no_sentinel "$out"
+}
+
+security_given_production_config_with_gaps_in_two_workers_then_the_approved_run_refuses_before_any_apply_or_deploy_naming_every_gap() {
+    local out digest
+    given "the production-plan job's digest"
+    job_env production-plan
+    api "$(gh_routes)"
+    run "$DEPLOY/production-plan.sh" >/dev/null || fail "production-plan failed"
+    digest="$(sed -n 's/^digest=//p' "$GITHUB_OUTPUT")"
+    given "the approved production job without Overture's site config or Cadence's server name (launch night's kind of gap, PLAT-0021)"
+    job_env production
+    use_fake_pnpm
+    unset POLYPHONY_OVERTURE_SITE POLYPHONY_MCP_SERVER_NAME
+    api "[$(production_routes),$(gh_routes | sed '1s/^\[//; $s/\]$//')]"
+    export EXPECTED_DIGEST="$digest"
+    production_outputs
+    when "production.sh runs"
+    if out="$(run "$DEPLOY/production.sh")"; then show "$out"; fail "it ran"; fi
+    then_ "the dry run refuses after the digest matches, naming every gap in both Workers at once, and the pre-flight still ran"
+    grep -q 'production: the plan matches the one approved' <<<"$out" || { show "$out"; fail "it refused before the digest check"; }
+    grep -q '^dry-run: refused: overture: vars.SITE_DESCRIPTION: ' <<<"$out" || { show "$out"; fail "Overture's site description gap isn't named"; }
+    grep -q '^dry-run: refused: overture: vars.OWNER_JURISDICTION: ' <<<"$out" || { show "$out"; fail "Overture's second gap isn't named"; }
+    grep -q '^dry-run: refused: cadence: vars.CADENCE_SERVER_NAME: .*POLYPHONY_MCP_SERVER_NAME' <<<"$out" || { show "$out"; fail "Cadence's gap isn't named"; }
+    grep -q 'production: refused before any apply or deploy' <<<"$out" || { show "$out"; fail "no refusal line"; }
+    grep -q 'pre-flight' <<<"$out" || { show "$out"; fail "the pre-flight didn't run"; }
+    then_ "nothing was applied, no Worker was deployed or given a secret, and the Workers that fill were bundled with --dry-run"
+    if grep -q '^apply ' "$STUB_LOG"; then show "$(cat "$STUB_LOG")"; fail "it applied"; fi
+    if grep 'argv=exec wrangler \(deploy\|secret bulk\|secret put\|d1 migrations\) ' "$FAKE_PNPM_LOG" | grep -qv -- '--dry-run'; then show "$(cat "$FAKE_PNPM_LOG")"; fail "a Worker was deployed, migrated or given a secret"; fi
+    grep -Eq -- 'argv=exec wrangler deploy --env production --dry-run .*workers/fermata/wrangler.deploy.production.json' "$FAKE_PNPM_LOG" || { show "$(cat "$FAKE_PNPM_LOG")"; fail "Fermata wasn't bundled with --dry-run"; }
+    no_sentinel "$out"
+    no_sentinel "$(cat "$GITHUB_STEP_SUMMARY")"
 }
 
 given_the_live_check_hook_on_staging_when_access_admits_only_the_ci_token_then_it_passes_and_otherwise_fails() {
@@ -1189,6 +1228,7 @@ scenarios=(
     given_a_rotated_staging_passphrase_when_the_staging_job_runs_then_it_puts_the_sourced_secrets_again
     security_given_no_proxied_host_record_or_an_unonboarded_sender_then_production_refuses_before_any_apply
     given_the_plan_stephen_saw_when_production_runs_then_it_applies_shared_then_production_even_with_refresh_only_drift
+    security_given_production_config_with_gaps_in_two_workers_then_the_approved_run_refuses_before_any_apply_or_deploy_naming_every_gap
     given_the_live_check_hook_on_staging_when_access_admits_only_the_ci_token_then_it_passes_and_otherwise_fails
     given_the_staging_live_job_when_it_checks_then_it_runs_the_hook_with_its_selection
 )
