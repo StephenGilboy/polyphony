@@ -1002,7 +1002,7 @@ security_given_no_proxied_host_record_or_an_unonboarded_sender_then_production_r
         if [[ "$sender" == yes ]] && grep -q 'not onboarded' <<<"$out"; then show "$out"; fail "an onboarded sender refused"; fi
         if grep -q '^apply ' "$STUB_LOG"; then show "$(cat "$STUB_LOG")"; fail "it applied"; fi
         # PLAT-0021 PR 2: the dry run reads production's facts (read only) before the apply; nothing may be deployed.
-        if [[ -n "${FAKE_PNPM_LOG:-}" && -f "$FAKE_PNPM_LOG" ]] && grep 'argv=exec wrangler \(deploy\|secret bulk\|d1 migrations\) ' "$FAKE_PNPM_LOG" | grep -qv -- '--dry-run'; then fail "a Worker was deployed"; fi
+        if [[ -n "${FAKE_PNPM_LOG:-}" && -f "$FAKE_PNPM_LOG" ]] && grep -qv -- '--dry-run' < <(grep 'argv=exec wrangler \(deploy\|secret bulk\|d1 migrations\) ' "$FAKE_PNPM_LOG"); then fail "a Worker was deployed"; fi
         if grep -q 'live-check' <<<"$out"; then show "$out"; fail "the live checks ran"; fi
         grep -q 'GET https://cloudflare-dns.com/dns-query?name=cf-bounce._domainkey.example.net&type=TXT auth=no' "$STUB_API_LOG" || { show "$(cat "$STUB_API_LOG")"; fail "the sender check sent credentials or didn't ask the public resolver"; }
         unset PLAN_HOST_RECORD SENDER_ONBOARDED EXPECTED_DIGEST
@@ -1107,7 +1107,7 @@ security_given_production_state_with_gaps_for_two_workers_then_the_approved_run_
     grep -q 'pre-flight' <<<"$out" || { show "$out"; fail "the pre-flight didn't run"; }
     then_ "nothing was applied, no Worker was deployed or given a secret, and the Workers that fill were bundled with --dry-run"
     if grep -q '^apply ' "$STUB_LOG"; then show "$(cat "$STUB_LOG")"; fail "it applied"; fi
-    if grep 'argv=exec wrangler \(deploy\|secret bulk\|secret put\|d1 migrations\) ' "$FAKE_PNPM_LOG" | grep -qv -- '--dry-run'; then show "$(cat "$FAKE_PNPM_LOG")"; fail "a Worker was deployed, migrated or given a secret"; fi
+    if grep -qv -- '--dry-run' < <(grep 'argv=exec wrangler \(deploy\|secret bulk\|secret put\|d1 migrations\) ' "$FAKE_PNPM_LOG"); then show "$(cat "$FAKE_PNPM_LOG")"; fail "a Worker was deployed, migrated or given a secret"; fi
     grep -Eq -- 'argv=exec wrangler deploy --env production --dry-run .*workers/cadence/wrangler.deploy.production.json' "$FAKE_PNPM_LOG" || { show "$(cat "$FAKE_PNPM_LOG")"; fail "Cadence wasn't bundled with --dry-run"; }
     if grep -q 'argv=exec wrangler deploy .*workers/fermata/' "$FAKE_PNPM_LOG"; then fail "Fermata, which doesn't fill, was bundled"; fi
     no_sentinel "$out"
