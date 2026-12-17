@@ -103,7 +103,7 @@ test("given a claim key pair missing everywhere, one Ed25519 pair is made: priva
     echo: [{ name: "CLAIM_VERIFY_KEY", kind: "ed25519-public", pair: "claim" }],
     tonic: [{ name: "CLAIM_VERIFY_KEY", kind: "ed25519-public", pair: "claim" }],
   });
-  const r = planGenerated({ manifest: m, env: "staging", existing: {}, passphrase: PASS, gen });
+  const r = planGenerated({ manifest: m, env: "staging", existing: {}, deployed: ["cadence", "echo", "tonic"], passphrase: PASS, gen });
   assert.deepEqual(r.problems, []);
   const set = JSON.parse(r.put.echo.CLAIM_VERIFY_KEY);
   assert.deepEqual(Object.keys(set), ["keys"], "a verifier gets a JWK Set (CAD-0002, FU-331)");
@@ -133,9 +133,28 @@ test("given a private key present but a verifier missing its public key, it is a
     cadence: [{ name: "CLAIM_SIGNING_KEY", kind: "ed25519-private", pair: "claim" }],
     echo: [{ name: "CLAIM_VERIFY_KEY", kind: "ed25519-public", pair: "claim" }],
   });
-  const r = planGenerated({ manifest: m, env: "staging", existing: { cadence: ["CLAIM_SIGNING_KEY"] }, passphrase: PASS, gen });
+  const r = planGenerated({ manifest: m, env: "staging", existing: { cadence: ["CLAIM_SIGNING_KEY"] }, deployed: ["cadence", "echo"], passphrase: PASS, gen });
   assert.deepEqual(r.put, {});
   assert.match(r.problems.join("\n"), /claim.*rotate/);
+});
+
+// FU-741: the launch run made production's claims pair and gave its public half only to the Workers it
+// deployed; Echo never deploys to production (D-280), so every later run refused on Echo's missing half.
+test("given a verifier this run doesn't deploy, it gets no half and its missing one is no problem; once deployed, it is", () => {
+  const m = manifest({
+    cadence: [{ name: "CLAIM_SIGNING_KEY", kind: "ed25519-private", pair: "claim" }, { name: "CLAIM_VERIFY_KEY", kind: "ed25519-public", pair: "claim" }],
+    echo: [{ name: "CLAIM_VERIFY_KEY", kind: "ed25519-public", pair: "claim" }],
+    tonic: [{ name: "CLAIM_VERIFY_KEY", kind: "ed25519-public", pair: "claim" }],
+  });
+  const deployed = ["cadence", "tonic"];
+  const first = planGenerated({ manifest: m, env: "production", existing: {}, deployed, gen });
+  assert.deepEqual(first.problems, []);
+  assert.deepEqual(Object.keys(first.put).sort(), ["cadence", "tonic"], "no half for Echo, which isn't deployed");
+  const existing = { cadence: ["CLAIM_SIGNING_KEY", "CLAIM_VERIFY_KEY"], tonic: ["CLAIM_VERIFY_KEY"] };
+  assert.deepEqual(pp(planGenerated({ manifest: m, env: "production", existing, deployed, gen })), { put: {}, problems: [] }, "the second run");
+  const joined = planGenerated({ manifest: m, env: "production", existing, deployed: [...deployed, "echo"], gen });
+  assert.deepEqual(joined.put, {});
+  assert.match(joined.problems.join("\n"), /echo\.CLAIM_VERIFY_KEY lacks its public key.*rotate/);
 });
 
 // INFRA-0006 (D-206): a Worker gets the environment's Subject pepper from the
