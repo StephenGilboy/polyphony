@@ -1,0 +1,10 @@
+{
+  "themes": ["ci", "merging", "security-checks", "testing"],
+  "security_themes": ["security-checks"],
+  "source_labels": ["Example project"],
+  "evidence_hosts": ["github.com", "example.org"],
+  "private_terms": ["Project Placeholder"],
+  "content_licence": "Example licence 1.0",
+  "shelf_expiry_days": 180,
+  "synthetic": true
+}

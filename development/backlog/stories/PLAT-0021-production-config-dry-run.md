@@ -42,7 +42,7 @@ paths:
   - development/scripts/deploy/setup.sh
   - development/backlog/followups/FU-0750-*.md
   - development/backlog/followups/FU-0751-*.md
-depends_on: [INFRA-0003, INFRA-0004, CAD-0005, PLAT-0011, PLAT-0018]
+depends_on: [INFRA-0003, INFRA-0004, CAD-0005, PLAT-0011, PLAT-0018, PLAT-0019]
 decisions: [D-47, D-104, D-171, D-280, D-328, D-363, D-373]
 blocked_by_oq: []
 acceptance:
