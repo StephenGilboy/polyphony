@@ -51,7 +51,7 @@ In the same step as the pre-flight (both run, so one run names every gap of both
 - It bundles each Worker that fills with `wrangler deploy --dry-run` through the guard (nothing is uploaded).
 - It plans each Worker's generated secrets against the secret names it already has (values are made and dropped at once; only names are printed).
 
-The run's summary gets a "Production dry run" block: per Worker, `config resolved` and the generated secrets it would write, by name. A gap prints `dry-run: refused: <worker>: <what>`, then `production: refused before any apply or deploy`. Fix every gap named, then start a fresh run (a fix is a commit, so it needs its own approval).
+The run's summary gets a "Production dry run" block: per Worker, `config resolved` (or `config has gaps (named below)` when it didn't fill or bundle) and the generated secrets it would write, by name (`generated secrets not planned (gaps below)` when the secrets manifest refused). The summary and the dry run's own lines are names only; `wrangler deploy --dry-run` still prints its own bindings table, var values included, to the job log, as the real deploy step does a minute later. A gap prints `dry-run: refused: <worker>: <what>`, then `production: refused before any apply or deploy`. Fix every gap named, then start a fresh run (a fix is a commit, so it needs its own approval).
 
 ### The dry run before the approval (PLAT-0021 PR 3, D-373)
 
