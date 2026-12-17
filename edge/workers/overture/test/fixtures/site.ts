@@ -21,6 +21,8 @@ export function siteVars(mcpUrl: string): Record<string, string> {
     SITE_DESCRIPTION: "A personal MCP server: ask your AI agent about Example Owner's work.",
     SITE_LINKS: JSON.stringify(SAMPLE_LINKS),
     AGENT_EXAMPLES: JSON.stringify(SAMPLE_EXAMPLES),
+    // FU-480: staging and production name the switch, as the deploy fills it.
+    HSTS: "on",
     LIVE_COMPONENTS: JSON.stringify(SAMPLE_LIVE),
     FERMATA_LIFETIMES: JSON.stringify(SAMPLE_LIFETIMES),
     OWNER_JURISDICTION: "Example Country",

@@ -27,6 +27,7 @@ import { TEST_HEALTH_POLICY_TEXT } from "./test/registry/fixtures.ts";
 
 /** The Owner's SubjectId in tests: a well-formed one that isn't the testkit's Subject, so the fake Fermata's grants are a visitor's. */
 const TEST_OWNER_SUBJECT_ID = `${"B".repeat(42)}E`;
+const TEST_SERVER_NAME = "polyphony-test";
 
 const cadence = import.meta.dirname;
 const edge = resolve(cadence, "..", "..");
@@ -103,6 +104,7 @@ function workers(name: string, environment: "staging" | "production" | undefined
     CADENCE_SIGNING_KEY: signingKey,
     CADENCE_HEALTH_POLICY: TEST_HEALTH_POLICY_TEXT,
     CADENCE_OWNER_SUBJECT_ID: TEST_OWNER_SUBJECT_ID,
+    ...(env === "local" ? {} : { CADENCE_SERVER_NAME: TEST_SERVER_NAME }),
     ...(env === "staging" ? { ACCESS_TEAM_DOMAIN: TEST_ACCESS_TEAM, ACCESS_AUD: TEST_ACCESS_AUD } : {}),
   };
   const serviceBindings = {

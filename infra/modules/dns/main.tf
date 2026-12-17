@@ -1,5 +1,6 @@
-# Polyphony's own DNS records (D-44: staging's host record is Polyphony's;
-# the apex record is not, so production calls zone-facts, not this module).
+# Polyphony's own DNS records: staging's host record (D-44) and, since
+# CAD-0005, production's host record on the apex (D-368). Mail records (MX,
+# SPF, DMARC) are never Polyphony's and this module can't make them.
 terraform {
   required_providers {
     cloudflare = {
@@ -48,6 +49,12 @@ resource "cloudflare_dns_record" "this" {
   proxied = each.value.proxied
   ttl     = 1
   comment = "polyphony-dns-${var.environment}"
+
+  # D-368: removing the host's record takes every route offline; a plan that
+  # would destroy it fails instead. Removing it on purpose is a code change.
+  lifecycle {
+    prevent_destroy = true
+  }
 }
 
 output "hostnames" {

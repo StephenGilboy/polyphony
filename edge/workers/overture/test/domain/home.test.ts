@@ -11,7 +11,7 @@ import { homeSamples } from "../fixtures/a11y-site.ts";
 import { FAKE_ASSETS, HOSTILE, sampleConfig } from "../fixtures/site.ts";
 import { hostileStrings } from "./generate.ts";
 
-const HEADINGS = ["Connect your agent", "Add it to your agent", "What your agent can ask", "How the lockdown works", "Elsewhere on this site", "About this site"];
+const HEADINGS = ["Connect your agent", "Then ask", "About this site"];
 
 const page = (over: Partial<SiteConfig> = {}, flags?: { connectPage: boolean; chat: boolean }) => homePage(sampleConfig(over), FAKE_ASSETS, flags);
 const textOf = (h: string) => h.replace(/<[^>]*>/g, "").replace(/&amp;/g, "&").replace(/&#39;/g, "'").replace(/&quot;/g, '"').trim();
@@ -27,20 +27,49 @@ const sectionOf = (h: string, heading: string) => {
 describe("given a visitor opens /", () => {
   const html = renderHtml(page());
 
-  it("then the page leads with what this is, then the MCP URL with the chat beside it, how to add it, what to ask and the lockdown, in that order (D-80)", () => {
+  it("then the page leads with what this is, then the MCP URL with how to add it and the chat beside it, then what to ask, in that order, with no lockdown section (D-80, D-369)", () => {
     expect(htmlHeadings(html)).toEqual(["1:Example Site", ...HEADINGS.map((h) => `2:${h}`)]);
     const intro = html.slice(html.indexOf("<h1"), html.indexOf("<h2"));
     expect(intro).toContain("A personal MCP server: ask your AI agent about Example Owner&#39;s work.");
-    expect(intro).toMatch(/Example Owner/);
     const connect = sectionOf(html, "Connect your agent");
     expect(connect).toContain("https://example.com/mcp");
+    expect(connect).toMatch(/<ol class="steps">/);
     expect(connect).toMatch(/No agent\?/);
     expect(connect).toMatch(/chat/i);
     expect(connect).toMatch(/install/i);
-    const lockdown = sectionOf(html, "How the lockdown works");
-    for (const w of ["Scopes", "expir", "revoke", "Last used"]) expect(lockdown).toMatch(new RegExp(w, "i"));
-    // FER-0005 PR 4b: where a person sees and revokes their own Grants, a plain link to Fermata's page (D-87).
-    expect(lockdown).toContain('<p><a href="https://example.com/oauth/grants">Your connections</a>: see each one and revoke it.</p>');
+    expect(html).not.toMatch(/lockdown/i);
+  });
+
+  it("then each thing is said once: the site's name only as the h1, the description as the only intro line, and the URL once (FU-748)", () => {
+    const body = html.slice(html.indexOf("<body"));
+    expect(body.match(/Example Site/g)).toHaveLength(1);
+    expect(body).not.toContain('class="site-header"');
+    const intro = html.slice(html.indexOf("<h1"), html.indexOf("<h2"));
+    expect(intro.match(/<p\b/g)).toHaveLength(1);
+    expect(body.match(/https:\/\/example\.com\/mcp/g)).toHaveLength(1);
+    expect(textOf(body)).not.toMatch(/Add it to your agent|What your agent can ask|Add this MCP URL/);
+  });
+
+  it("then the intro and the connect panel open the page side by side, and the configured links sit under the intro, not in the footer (FU-748)", () => {
+    const hero = html.slice(html.indexOf('<div class="hero">'), html.indexOf("Then ask"));
+    expect(hero).toContain("<h1");
+    expect(hero).toContain('class="panel"');
+    const intro = html.slice(html.indexOf('<div class="intro">'), html.indexOf('class="panel"'));
+    expect(intro).toContain('<nav class="links" aria-label="Elsewhere">');
+    expect(intro).toContain('href="https://example.com/blog"');
+    const footer = html.slice(html.indexOf("<footer"));
+    expect(footer).not.toContain("https://example.com/blog");
+  });
+
+  it("then each example question has its own Copy button, described by the question, and one polite status region says what happened", () => {
+    const ask = sectionOf(html, "Then ask");
+    const model = page();
+    model.examples.forEach((q, i) => {
+      const id = `question-${i + 1}`;
+      expect(ask).toContain(`<span id="${id}">`);
+      expect(ask).toMatch(new RegExp(`<button class="copy-question" type="button" data-copy-from="${id}" aria-describedby="${id}" hidden>Copy</button>`));
+    });
+    expect(ask.match(/role="status"/g)).toHaveLength(1);
   });
 
   it("then the title names the page and contains its h1", () => {
@@ -63,25 +92,32 @@ describe("given a visitor opens /", () => {
     expect(sectionOf(html, "Connect your agent")).toMatch(/No agent\?/);
   });
 
-  it("then once they exist, the chat offer links to /chat beside the URL and the lockdown section links to /connect", () => {
+  it("then once they exist, the chat offer links to /chat beside the URL and the steps link to /connect", () => {
     const on = renderHtml(page({}, { connectPage: true, chat: true }));
     expect(sectionOf(on, "Connect your agent")).toContain('href="/chat"');
-    expect(sectionOf(on, "How the lockdown works")).toContain('href="/connect"');
+    expect(sectionOf(on, "Connect your agent")).toContain('href="/connect"');
     const md = renderMarkdown(page({}, { connectPage: true, chat: true }));
     expect(md).toContain("](/chat)");
     expect(md).toContain("](/connect)");
   });
 
-  it("then with no links configured there is no Elsewhere section", () => {
+  it("then with no links configured there is no links list", () => {
     const none = renderHtml(page({ links: [] }));
-    expect(htmlHeadings(none)).not.toContain("2:Elsewhere on this site");
-    expect(mdHeadings(renderMarkdown(page({ links: [] })))).not.toContain("2:Elsewhere on this site");
+    expect(none).not.toContain('class="links"');
+    expect(renderMarkdown(page({ links: [] }))).not.toContain("https://example.com/blog");
   });
 
-  it("then the accent picker offers the fixed set, the default first (D-88)", () => {
+  it("then the accent picker offers the fixed set, the default first, each a dot of its colour named for readers (D-88, FU-748)", () => {
     const picks = [...html.matchAll(/data-accent-choice="([a-z]+)"/g)].map((m) => m[1]);
     expect(picks).toEqual([...ACCENTS]);
     expect(ACCENTS[0]).toBe("indigo");
+    for (const a of ACCENTS) expect(html).toContain(`<span class="swatch swatch-${a}"></span><span class="visually-hidden">${a.charAt(0).toUpperCase() + a.slice(1)}</span>`);
+  });
+
+  it("then the footer is one line: its heading is there for readers but not shown", () => {
+    const footer = html.slice(html.indexOf("<footer"));
+    expect(footer).toContain('<footer class="site-footer home">');
+    expect(footer).toContain('<h2 id="about-site" class="visually-hidden">About this site</h2>');
   });
 });
 
@@ -89,12 +125,14 @@ describe("given JavaScript is off (acceptance 4)", () => {
   const html = renderHtml(page());
   const withoutScripts = html.replace(/<script[^>]*><\/script>/g, "");
 
-  it("then the MCP URL is selectable text in a code block, and only the copy button and the accent picker are hidden", () => {
+  it("then the MCP URL and the questions are selectable text, and only the copy buttons and the accent picker are hidden", () => {
     expect(withoutScripts).toMatch(/<pre[^>]*><code[^>]*id="mcp-url"[^>]*>https:\/\/example\.com\/mcp<\/code><\/pre>/);
     expect(withoutScripts).toMatch(/<button[^>]*id="copy-url"[^>]*\bhidden\b/);
     expect(withoutScripts).toMatch(/id="accent-picker"[^>]*\bhidden\b/);
-    const hidden = [...withoutScripts.matchAll(/<[a-z]+[^>]*\bhidden\b[^>]*>/g)].map((m) => m[0]);
-    expect(hidden).toHaveLength(2);
+    const hidden = [...withoutScripts.matchAll(/<[a-z]+[^>]*\shidden[\s>][^>]*>?/g)].map((m) => m[0]);
+    const questions = page().examples.length;
+    expect(hidden).toHaveLength(2 + questions);
+    expect(hidden.filter((h) => h.includes('class="copy-question"'))).toHaveLength(questions);
   });
 
   it("then every section and the chat offer are there, and nothing sits in a noscript", () => {
@@ -134,7 +172,8 @@ describe("given the Markdown twin (acceptance 2, 16)", () => {
     expect(md).toContain("[Blog](https://example.com/blog)");
     expect(html).toContain('href="https://example.com/blog"');
     expect(md).toMatch(/```\nhttps:\/\/example\.com\/mcp\n```/);
-    for (const w of ["Scopes", "Last used", "No agent?"]) expect(md).toContain(w);
+    expect(md).toContain("No agent?");
+    expect(md).not.toMatch(/lockdown/i);
   });
 
   it("then it holds no HTML and no script", () => {

@@ -4,13 +4,13 @@ Lockdown stops everything at once: every Grant stops working, Cadence refuses ev
 
 ## Where it stands
 
-Lockdown is built (FER-0009, D-360). Fermata reads it on every token check and every refresh, refuses every route that issues while it is on, revokes every Grant after a press on the Grants page, and mails the Owner about every switch, web or terminal. There are two ways to switch it: the Grants page (below) and, when that page can't be reached, `lockdown.sh` from your terminal.
+Lockdown is built (FER-0009, D-360). Fermata reads it on every token check and every refresh, refuses every route that issues while it is on, revokes every Grant after a press on the Grants page, and mails the Owner about every switch, web or terminal. There are two ways to switch it: the Grants page (below) and, when that page can't be reached, `lockdown.sh` from your terminal. The Grants-page path was drilled on staging on 2026-12-16: on and cleared about a minute apart, both emails arrived, and the Owner's Grant showed "Revoked by the site owner".
 
 ## Press the panic button
 
 1. Sign in to the Grants page through a Grants link and take the Owner's step with a code from your authenticator or a backup code.
 2. The verified page shows "Lockdown" first. Enter one more fresh code and press the button. The press ends every Pending owner hold and every unused OAuth Sign-in link in the same write.
-3. Fermata then revokes every Grant, your own included, and mails you that Lockdown is on. Reload the page: the Grants list should be empty within a minute. Revoke any that remain by hand.
+3. Fermata then revokes every Grant, your own included, and mails you that Lockdown is on. Reload the page: within a minute every Grant shows "Revoked by the site owner". Revoked Grants stay listed, as a record; they are not removed. Revoke by hand any that still show as live.
 4. If a key may be loose, follow its incident page and [secret rotation](secret-rotation.md).
 
 To clear, take the Owner's step again and use the same section with a fresh code. A press when Lockdown is already on, or a clear when it is off, spends no code and says so.

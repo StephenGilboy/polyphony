@@ -9,7 +9,7 @@ import { ACCENTS } from "../accents.ts";
 import { siteFooter, type Block, type Inline, type PageAssets, type PageView, type Section } from "../home.ts";
 
 /** When the fixed text below last changed (YYYY-MM-DD). */
-export const TERMS_CHANGED = "2026-12-13";
+export const TERMS_CHANGED = "2026-12-17";
 
 export interface TermsPage {
   readonly title: string;
@@ -47,7 +47,7 @@ export function termsSections(model: TermsPage): Section[] {
       heading: "Terms of use",
       place: "main",
       blocks: [
-        { kind: "paragraph", role: "lead", inline: [t(`These terms cover using ${model.siteName} and its MCP server. ${model.ownerName} runs this site.`)] },
+        { kind: "paragraph", role: "lead", inline: [t(`These terms cover using this site and its MCP server. ${model.ownerName} runs this site.`)] },
         para(t(`Last changed: ${model.changed}. These terms may change; this date shows when they last did.`)),
         para(t("Back to "), { kind: "page", label: "the home page", path: "/" }, t(".")),
       ],

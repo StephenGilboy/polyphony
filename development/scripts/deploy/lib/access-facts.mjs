@@ -32,16 +32,16 @@ export function accessFactsFromOutputs(outputs) {
   return { ok: true, value: { teamDomain, aud, ciClientId, mailCaptureAddress } };
 }
 
-/** Staging's storage ids by component from tofu's outputs, or the reason they can't be read. */
-export function storageFactsFromOutputs(outputs) {
+/** An environment's storage ids by component from tofu's outputs (staging's unless named; production's since CAD-0005), or the reason they can't be read. */
+export function storageFactsFromOutputs(outputs, env = "staging") {
   const storage = outputs !== null && typeof outputs === "object" ? outputs.storage?.value : undefined;
-  if (storage === null || typeof storage !== "object") return { ok: false, reason: "staging's state has no storage output" };
+  if (storage === null || typeof storage !== "object") return { ok: false, reason: `${env}'s state has no storage output` };
   const out = { d1: {}, kv: {} };
   for (const kind of ["d1", "kv"]) {
     const map = storage[kind] ?? {};
-    if (map === null || typeof map !== "object" || Array.isArray(map)) return { ok: false, reason: `staging's storage output has no ${kind} map` };
+    if (map === null || typeof map !== "object" || Array.isArray(map)) return { ok: false, reason: `${env}'s storage output has no ${kind} map` };
     for (const [key, id] of Object.entries(map)) {
-      if (!/^[a-z][a-z0-9-]*$/.test(key) || typeof id !== "string" || !STORAGE_ID_RE[kind].test(id)) return { ok: false, reason: `staging's storage output has a malformed ${kind} id` };
+      if (!/^[a-z][a-z0-9-]*$/.test(key) || typeof id !== "string" || !STORAGE_ID_RE[kind].test(id)) return { ok: false, reason: `${env}'s storage output has a malformed ${kind} id` };
       out[kind][key] = id;
     }
   }

@@ -18,6 +18,9 @@
 # polyphony-tonic-publish-<env> KV tokens (TON-0007, D-351).
 # --rotate staging-state [--abort], alone, rotates staging's state passphrase
 # and read-only state credential (OPS-0009, D-317).
+# --onboard-production-mail [--config <file>], alone, onboards production's
+# host to Email Sending through a one-off token and records it, never
+# touching the host's MX, SPF or DMARC (CAD-0005, FU-135).
 # The Subject pepper step needs cargo (the workspace's toolchain).
 # It asks for: the short-lived Cloudflare "Create Additional Tokens" token,
 # the account id and zone id, and the agent account's fine-grained token.

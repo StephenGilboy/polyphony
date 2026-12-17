@@ -108,7 +108,7 @@ describe("parseRpc and headersDisagree", () => {
 describe("parseConfig", () => {
   const keys = JSON.stringify({ keys: [{ kty: "OKP", crv: "Ed25519", kid: TEST_KEY.kid, x: TEST_KEY.jwk.x }] });
   const signing = JSON.stringify({ ...TEST_KEY.jwk, kid: TEST_KEY.kid });
-  const base = { POLYPHONY_ENVIRONMENT: "staging", CADENCE_ISSUER: "https://h.example/mcp", CADENCE_AUTHORIZATION_SERVER: "https://h.example/oauth", CADENCE_VERIFYING_KEYS: keys, CADENCE_SIGNING_KEY: signing, ACCESS_TEAM_DOMAIN: "https://team.cloudflareaccess.com", ACCESS_AUD: "abc123" };
+  const base = { POLYPHONY_ENVIRONMENT: "staging", CADENCE_ISSUER: "https://h.example/mcp", CADENCE_AUTHORIZATION_SERVER: "https://h.example/oauth", CADENCE_VERIFYING_KEYS: keys, CADENCE_SIGNING_KEY: signing, ACCESS_TEAM_DOMAIN: "https://team.cloudflareaccess.com", ACCESS_AUD: "abc123", CADENCE_SERVER_NAME: "polyphony-staging" };
 
   it("reads a complete staging configuration", () => {
     const c = parseConfig(base);
@@ -121,6 +121,21 @@ describe("parseConfig", () => {
     expect(parseConfig({ ...base, ACCESS_AUD: "{{access-aud}}" })).toEqual({ ok: false, problem: "missing-access-aud" });
     expect(parseConfig({ ...base, ACCESS_TEAM_DOMAIN: "http://team.example" })).toEqual({ ok: false, problem: "missing-access-team" });
     expect(parseConfig({ ...base, POLYPHONY_ENVIRONMENT: "production", ACCESS_AUD: undefined }).ok).toBe(true);
+  });
+
+  it("reads the MCP server name, required in staging and production, polyphony-local when local has none (D-367)", () => {
+    const c = parseConfig(base);
+    expect(c.ok && c.value.serverName).toBe("polyphony-staging");
+    for (const environment of ["staging", "production"]) {
+      for (const missing of [undefined, "", "{{mcp-server-name}}"]) {
+        expect(parseConfig({ ...base, POLYPHONY_ENVIRONMENT: environment, CADENCE_SERVER_NAME: missing })).toEqual({ ok: false, problem: "missing-server-name" });
+      }
+    }
+    for (const bad of ["Robin", "a", "-lead", "trail-", "has space", "under_score", "x".repeat(41)]) {
+      expect(parseConfig({ ...base, CADENCE_SERVER_NAME: bad }), bad).toEqual({ ok: false, problem: "bad-server-name" });
+    }
+    const local = parseConfig({ ...base, POLYPHONY_ENVIRONMENT: "local", CADENCE_SERVER_NAME: undefined });
+    expect(local.ok && local.value.serverName).toBe("polyphony-local");
   });
 
   it("refuses a key set with a private member and a signing key with anything but kty, crv, kid, x and d", () => {

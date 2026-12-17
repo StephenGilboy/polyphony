@@ -50,8 +50,11 @@
 // The pages' settings on staging (FER-0003 PR 6, D-318, FU-491): SITE_NAME
 // is a fixed staging name, PRIVACY_HREF is /privacy on staging's host
 // (filled by the deploy; Overture serves it once it is deployed there), and
-// HSTS is unset, so on (D-262). Production's come with Overture's site
-// config (FU-480).
+// HSTS is unset, so on (D-262). Production's (CAD-0005): SITE_NAME is the
+// deploy config's POLYPHONY_SITE_NAME and PRIVACY_HREF /privacy on
+// production's host, which Overture serves there. Production's Turnstile
+// sitekey is its own widget's (FU-497), from production's state; the secret
+// is the deploy's TURNSTILE_SECRET Worker secret from the same widget.
 //
 // The hourly cron (FER-0007 PR 4b, D-331): staging and production run
 // scheduled() once an hour, at a minute off the hour, to send each Owner
@@ -141,7 +144,10 @@
         "OWNER_SUBJECT_ID": "{{owner-subject-id}}",
         "FERMATA_LIFETIMES": "{{fermata-lifetimes}}",
         "FERMATA_SIGN_IN_LIMITS": "{{fermata-sign-in-limits}}",
-        "SIGN_IN_SENDER": "{{sign-in-sender}}"
+        "SIGN_IN_SENDER": "{{sign-in-sender}}",
+        "SITE_NAME": "{{site-name}}",
+        "PRIVACY_HREF": "{{privacy-href}}",
+        "TURNSTILE_SITEKEY": "{{fermata-turnstile-sitekey}}"
       },
       "send_email": [{ "name": "SIGN_IN_MAIL", "allowed_sender_addresses": ["{{sign-in-sender}}"] }],
       "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "{{fermata-kv-id-production}}" }],

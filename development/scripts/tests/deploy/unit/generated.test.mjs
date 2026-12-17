@@ -103,7 +103,7 @@ test("given a claim key pair missing everywhere, one Ed25519 pair is made: priva
     echo: [{ name: "CLAIM_VERIFY_KEY", kind: "ed25519-public", pair: "claim" }],
     tonic: [{ name: "CLAIM_VERIFY_KEY", kind: "ed25519-public", pair: "claim" }],
   });
-  const r = planGenerated({ manifest: m, env: "staging", existing: {}, passphrase: PASS, gen });
+  const r = planGenerated({ manifest: m, env: "staging", existing: {}, deployed: ["cadence", "echo", "tonic"], passphrase: PASS, gen });
   assert.deepEqual(r.problems, []);
   const set = JSON.parse(r.put.echo.CLAIM_VERIFY_KEY);
   assert.deepEqual(Object.keys(set), ["keys"], "a verifier gets a JWK Set (CAD-0002, FU-331)");
@@ -133,9 +133,28 @@ test("given a private key present but a verifier missing its public key, it is a
     cadence: [{ name: "CLAIM_SIGNING_KEY", kind: "ed25519-private", pair: "claim" }],
     echo: [{ name: "CLAIM_VERIFY_KEY", kind: "ed25519-public", pair: "claim" }],
   });
-  const r = planGenerated({ manifest: m, env: "staging", existing: { cadence: ["CLAIM_SIGNING_KEY"] }, passphrase: PASS, gen });
+  const r = planGenerated({ manifest: m, env: "staging", existing: { cadence: ["CLAIM_SIGNING_KEY"] }, deployed: ["cadence", "echo"], passphrase: PASS, gen });
   assert.deepEqual(r.put, {});
   assert.match(r.problems.join("\n"), /claim.*rotate/);
+});
+
+// FU-741: the launch run made production's claims pair and gave its public half only to the Workers it
+// deployed; Echo never deploys to production (D-280), so every later run refused on Echo's missing half.
+test("given a verifier this run doesn't deploy, it gets no half and its missing one is no problem; once deployed, it is", () => {
+  const m = manifest({
+    cadence: [{ name: "CLAIM_SIGNING_KEY", kind: "ed25519-private", pair: "claim" }, { name: "CLAIM_VERIFY_KEY", kind: "ed25519-public", pair: "claim" }],
+    echo: [{ name: "CLAIM_VERIFY_KEY", kind: "ed25519-public", pair: "claim" }],
+    tonic: [{ name: "CLAIM_VERIFY_KEY", kind: "ed25519-public", pair: "claim" }],
+  });
+  const deployed = ["cadence", "tonic"];
+  const first = planGenerated({ manifest: m, env: "production", existing: {}, deployed, gen });
+  assert.deepEqual(first.problems, []);
+  assert.deepEqual(Object.keys(first.put).sort(), ["cadence", "tonic"], "no half for Echo, which isn't deployed");
+  const existing = { cadence: ["CLAIM_SIGNING_KEY", "CLAIM_VERIFY_KEY"], tonic: ["CLAIM_VERIFY_KEY"] };
+  assert.deepEqual(pp(planGenerated({ manifest: m, env: "production", existing, deployed, gen })), { put: {}, problems: [] }, "the second run");
+  const joined = planGenerated({ manifest: m, env: "production", existing, deployed: [...deployed, "echo"], gen });
+  assert.deepEqual(joined.put, {});
+  assert.match(joined.problems.join("\n"), /echo\.CLAIM_VERIFY_KEY lacks its public key.*rotate/);
 });
 
 // INFRA-0006 (D-206): a Worker gets the environment's Subject pepper from the
@@ -405,4 +424,43 @@ test("security: given staging, tonic-profile is not derived from the passphrase,
     assert.equal(r.put["motif-tonic"]?.TONIC_SIGNING_KEY, undefined, env);
     assert.equal(r.put["motif-tonic"]?.PUBLISH_VERIFYING_KEYS, undefined, env);
   }
+});
+
+// CAD-0005 (FU-497): production's Fermata Turnstile secret is production's
+// widget's, from production's state; staging keeps the committed test pair
+// (D-267), so the row is production's only.
+const TURNSTILE_ROW = [{ name: "TURNSTILE_SECRET", kind: "turnstile-secret" }];
+// Synthetic widget secrets for these tests only, built in parts so the secrets scan never takes them for keys.
+const WIDGET_SECRET = ["0x4AAAAAAA", "FixtureWidget", "Secret0001"].join("");
+const ROTATED_SECRET = ["0x4AAAAAAA", "FixtureWidget", "Secret0002"].join("");
+
+test("given production, the Turnstile row puts the widget's secret, a later deploy puts nothing, and a new widget secret is put again", () => {
+  const m = manifest({ fermata: TURNSTILE_ROW });
+  const first = planGenerated({ manifest: m, env: "production", existing: {}, turnstileSecret: WIDGET_SECRET, gen });
+  assert.deepEqual(pp(first), { put: { fermata: { TURNSTILE_SECRET: WIDGET_SECRET } }, problems: [] });
+  const again = planGenerated({ manifest: m, env: "production", existing: { fermata: ["TURNSTILE_SECRET"] }, liveSource: first.source, turnstileSecret: WIDGET_SECRET, gen });
+  assert.deepEqual(pp(again), { put: {}, problems: [] });
+  const rotated = planGenerated({ manifest: m, env: "production", existing: { fermata: ["TURNSTILE_SECRET"] }, liveSource: first.source, turnstileSecret: ROTATED_SECRET, gen });
+  assert.deepEqual(pp(rotated), { put: { fermata: { TURNSTILE_SECRET: ROTATED_SECRET } }, problems: [] });
+});
+
+test("given staging, the Turnstile row puts nothing and needs nothing: staging's pair is the committed test pair (D-267)", () => {
+  const r = planGenerated({ manifest: manifest({ fermata: TURNSTILE_ROW }), env: "staging", existing: {}, passphrase: PASS, turnstileSecret: WIDGET_SECRET, gen });
+  assert.deepEqual(pp(r), { put: {}, problems: [] });
+});
+
+test("security: given production without the widget's secret, a malformed one or a public test key, nothing is put and the problem never quotes the value", () => {
+  const m = manifest({ fermata: [...TURNSTILE_ROW, { name: "BACKUP_CODE_PEPPER", kind: "random32" }] });
+  const testSecret = ["1x", "0".repeat(31), "AA"].join("");
+  for (const bad of [undefined, "", "short", `${WIDGET_SECRET} `, testSecret]) {
+    const r = planGenerated({ manifest: m, env: "production", existing: {}, turnstileSecret: bad, gen });
+    assert.deepEqual(r.put, {}, String(bad));
+    assert.match(r.problems.join(), /fermata\.TURNSTILE_SECRET: production's Turnstile secret/);
+    assert.ok(!r.problems.join().includes("FixtureWidget") && !r.problems.join().includes(testSecret), "a problem quotes the secret");
+  }
+});
+
+test("given the committed secrets manifest, Fermata gets its Turnstile secret by the turnstile-secret kind", () => {
+  const m = readManifest(JSON.parse(readFileSync(new URL("../../../deploy/secrets.json", import.meta.url), "utf8")));
+  assert.deepEqual(m.workers.fermata.filter((r) => r.name === "TURNSTILE_SECRET"), TURNSTILE_ROW);
 });
