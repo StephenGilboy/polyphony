@@ -8,6 +8,7 @@
 
 use std::collections::BTreeSet;
 
+use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::error::Rule;
@@ -57,6 +58,18 @@ impl std::fmt::Display for Audience {
     }
 }
 
+impl JsonSchema for Audience {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "Audience".into()
+    }
+    fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        schemars::json_schema!({
+            "type": "string",
+            "pattern": "^(public|owner|(group|person):G-[0-9a-hjkmnp-tv-z]{10})$"
+        })
+    }
+}
+
 impl Serialize for Audience {
     fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
         s.collect_str(self)
@@ -89,7 +102,7 @@ pub fn visible(viewer: &Viewer, audience: &Audience) -> bool {
 }
 
 /// A published Lesson as one viewer may see it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct PublishedView {
     /// The Lesson's id.
     pub id: LessonId,
@@ -103,7 +116,7 @@ pub struct PublishedView {
 }
 
 /// What one viewer may see of a Lesson.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(tag = "state", rename_all = "snake_case")]
 pub enum View {
     /// A published Lesson.
@@ -167,7 +180,7 @@ pub fn view(viewer: &Viewer, record: &Record, related: &[&Record]) -> Option<Vie
 }
 
 /// The answer to "show me Lesson `id`".
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(tag = "result", rename_all = "snake_case")]
 pub enum Lookup {
     /// The Lesson, as this viewer may see it.

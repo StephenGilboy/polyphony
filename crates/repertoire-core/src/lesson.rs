@@ -11,6 +11,7 @@
 use std::collections::BTreeSet;
 
 use counterpoint::{Sha256Digest, ToolName};
+use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::audience::Audience;
@@ -35,7 +36,7 @@ pub struct NetInput<'a> {
 }
 
 /// How much weight a Lesson carries (D-344).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Basis {
     /// Numbers before and after.
@@ -47,7 +48,7 @@ pub enum Basis {
 }
 
 /// How a Lesson supersedes an earlier one (D-344).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum SupersedeKind {
     /// It replaces the earlier Lesson.
@@ -59,7 +60,7 @@ pub enum SupersedeKind {
 }
 
 /// A link from a Lesson to an earlier one it supersedes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, JsonSchema)]
 pub struct Supersede {
     /// The earlier Lesson.
     pub id: LessonId,
@@ -69,7 +70,7 @@ pub struct Supersede {
 
 /// One Evidence item: a link to an allowlisted host, or one sentence
 /// describing private evidence without identifying it (D-344).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Evidence {
     /// An `https` link whose host is on the allowlist.
@@ -179,9 +180,26 @@ macro_rules! serialize_display {
 }
 serialize_display!(Month, Date);
 
+macro_rules! string_schema {
+    ($($t:ty => $pattern:expr),*) => {$(
+        impl JsonSchema for $t {
+            fn schema_name() -> std::borrow::Cow<'static, str> {
+                stringify!($t).into()
+            }
+            fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+                schemars::json_schema!({ "type": "string", "pattern": $pattern })
+            }
+        }
+    )*};
+}
+string_schema!(
+    Month => "^[0-9]{4}-[0-9]{2}$",
+    Date => "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+);
+
 /// Every field the Owner confirms at Approval, in a fixed order. Its hash
 /// is what the Owner's confirmation names (D-345, D-352).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct ApprovedText {
     /// Title.
     pub title: Title,
@@ -217,14 +235,14 @@ impl ApprovedText {
 }
 
 /// A Lesson waiting for the Owner. Only [`check_proposal`] makes one.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct Proposal {
     text: ApprovedText,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     review_note: Option<ReviewNote>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     from_sketch: Option<SketchRef>,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     synthetic: bool,
 }
 
@@ -264,14 +282,14 @@ impl Synthetic for Proposal {
 /// ```compile_fail
 /// fn edit(l: &mut repertoire_core::Lesson) { l.text.title = todo!(); }
 /// ```
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct Lesson {
     id: LessonId,
     text: ApprovedText,
     published: Date,
     hash: Sha256Digest,
     security_change: bool,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     synthetic: bool,
 }
 
@@ -306,7 +324,7 @@ impl Synthetic for Lesson {
 }
 
 /// Why a Lesson was withdrawn: D-344's closed set.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum WithdrawalReason {
     /// It broke the shareable rule (D-347).
@@ -322,7 +340,7 @@ pub enum WithdrawalReason {
 /// A withdrawn Lesson's tombstone: no text. The Audience stays, so it is
 /// still missing to anyone outside it; the Supersede links stay, so
 /// earlier Lessons still show as superseded to those who may see it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct Withdrawn {
     id: LessonId,
     audience: Audience,
@@ -353,7 +371,7 @@ impl Withdrawn {
 }
 
 /// A stored Lesson: published or withdrawn. Superseded is never stored.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(tag = "state", rename_all = "snake_case")]
 pub enum Record {
     /// Published.

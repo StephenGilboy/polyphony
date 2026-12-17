@@ -6,6 +6,7 @@
 
 use std::collections::BTreeSet;
 
+use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::error::{Problems, RepertoireError, Rule, field, index};
@@ -20,7 +21,7 @@ use crate::text::Line;
 
 /// A Theme: lowercase letters, digits and `-`, at most
 /// [`MAX_THEME_CHARS`].
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, JsonSchema)]
 #[serde(transparent)]
 pub struct Theme(String);
 
@@ -38,7 +39,7 @@ impl Theme {
 
 /// A Shelf's name: lowercase letters, digits and `-`, at most
 /// [`MAX_SHELF_NAME_CHARS`].
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, JsonSchema)]
 #[serde(transparent)]
 pub struct ShelfName(String);
 
@@ -74,7 +75,7 @@ fn slug(s: &str, max: usize) -> Result<(), Rule> {
 
 /// A host on the Evidence allowlist: a lowercase DNS name with at least
 /// one dot, labels of letters, digits and `-`.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, JsonSchema)]
 #[serde(transparent)]
 pub struct Host(String);
 
@@ -115,7 +116,7 @@ pub type Licence = Line<MAX_LICENCE_CHARS>;
 
 /// The Library config. Only [`check_config`] makes one. Its `Debug` leaves
 /// out the private terms, so a log line never holds them.
-#[derive(Clone, PartialEq, Eq, Serialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct RepertoireConfig {
     themes: Vec<Theme>,
     security_themes: Vec<Theme>,
@@ -124,7 +125,7 @@ pub struct RepertoireConfig {
     private_terms: Vec<PrivateTerm>,
     content_licence: Licence,
     shelf_expiry_days: i64,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     synthetic: bool,
 }
 

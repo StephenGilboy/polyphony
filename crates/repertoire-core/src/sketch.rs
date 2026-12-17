@@ -3,6 +3,7 @@
 //! D-347) and every answer carrying Sketches is framed as unreviewed notes
 //! naming the client that wrote each one (`framing.rs`).
 
+use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::client::ClientLabel;
@@ -27,27 +28,29 @@ const KNOWN: &[&str] = &["shelf", "title", "text", "themes", "synthetic"];
 
 /// What an agent wrote, checked: the Worker adds the id, the date and the
 /// client label with [`Sketch::new`].
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct SketchDraft {
     shelf: ShelfName,
     title: SketchTitle,
+    #[schemars(description = "At most 4,096 bytes of UTF-8 (the character cap is looser).")]
     text: SketchText,
     themes: Vec<Theme>,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     synthetic: bool,
 }
 
 /// One note on a Shelf.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct Sketch {
     id: SketchRef,
     shelf: ShelfName,
     title: SketchTitle,
+    #[schemars(description = "At most 4,096 bytes of UTF-8 (the character cap is looser).")]
     text: SketchText,
     themes: Vec<Theme>,
     written: Date,
     client: ClientLabel,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     synthetic: bool,
 }
 
