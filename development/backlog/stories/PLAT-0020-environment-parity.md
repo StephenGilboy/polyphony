@@ -58,7 +58,7 @@ On launch night three of five faults came from staging running a different mix f
 ## Interface
 `node development/scripts/environments/parity.mjs [--markdown]`: exit 0 when every difference is allowed, 1 naming each unexplained or stale one.
 `parity-allowed.json`: `[{ "kind", "subject", "why", "ref" }]`.
-Live scenarios `routes.<env>.<component>-<path-slug>`, one per route-table row per environment (staging ones need `access`, production ones nothing).
+Live scenarios `routes.<env>-<component>-<path-slug>`, one per route-table row per environment (staging ones need `access`, production ones nothing).
 
 ## Notes
 From the Dec 17 launch retrospective (rollout story B, recommendations 8 and 11; Stephen approved all on Dec 17). Deploy paths: Stephen merges.
