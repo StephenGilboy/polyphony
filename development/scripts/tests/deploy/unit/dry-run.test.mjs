@@ -90,3 +90,20 @@ test("security: the dry run's result holds secret names and components, never a 
   const r = resolveRelease({ env: "production", ...repoComponentsFor(REPO, "production"), manifest: repoManifest() });
   for (const w of r.workers) for (const s of w.secrets) assert.match(s, /^[A-Z][A-Z0-9_]*$/);
 });
+
+test("given main, the offline dry run command passes for both environments and prints names only", async () => {
+  const { spawnSync } = await import("node:child_process");
+  for (const env of ["staging", "production"]) {
+    const r = spawnSync(process.execPath, [join(REPO, "development/scripts/deploy/lib/cli.mjs"), "dry-run", "--offline", env], { encoding: "utf8", env: { PATH: process.env.PATH } });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.match(r.stdout, new RegExp(`dry-run: fermata: deploys to ${env}`));
+    if (env === "staging") assert.doesNotMatch(r.stdout, /TURNSTILE_SECRET/);
+  }
+});
+
+test("given a bad call, the dry run command says how to call it", async () => {
+  const { spawnSync } = await import("node:child_process");
+  const r = spawnSync(process.execPath, [join(REPO, "development/scripts/deploy/lib/cli.mjs"), "dry-run", "production"], { encoding: "utf8" });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /usage: dry-run --offline/);
+});
