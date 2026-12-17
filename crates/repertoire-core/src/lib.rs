@@ -13,22 +13,32 @@
 //! built only from field names this crate knows and list positions, so a
 //! refused credential or private term is never logged or returned.
 //!
-//! This first part holds the strict JSON reader and the error type; the
-//! checked Library types arrive with REP-0001's later parts.
+//! # Ways in
+//!
+//! A [`RepertoireConfig`] comes only from [`check_config`], which takes
+//! bytes; checked types have no `Deserialize`.
+//!
+//! ```compile_fail
+//! let c: repertoire_core::RepertoireConfig = serde_json::from_str("{}").unwrap();
+//! ```
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
+mod config;
 mod error;
-// The reader's first callers are the Proposal and config checks (REP-0001
-// PR 2 and PR 3); until then only its tests use it.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "first called by the config check in REP-0001 PR 2"
-    )
-)]
+mod ids;
 mod json;
 pub mod limits;
+mod synthetic;
+mod text;
 
+pub use config::{
+    Host, Licence, PrivateTerm, RepertoireConfig, ShelfName, SourceLabel, Theme, check_config,
+};
 pub use error::{RepertoireError, Rule};
+pub use ids::{ID_BITS, LessonId, ProposalRef, SketchRef};
+pub use synthetic::{Environment, Synthetic, deployable};
+pub use text::{
+    AppliesWhen, CodeProse, Described, Line, Prose, ReviewNote, SketchTitle, Title, WhatHappened,
+    WhatWeLearned,
+};

@@ -1,5 +1,5 @@
 // Progressive enhancement for Overture's pages (D-80): without it nothing is
-// missing but the copy button and the accent picker, which start hidden.
+// missing but the copy buttons and the accent picker, which start hidden.
 // Text goes in with textContent only; the one localStorage key is written
 // only when the visitor picks an accent.
 (() => {
@@ -23,6 +23,27 @@
         },
       );
     });
+  }
+
+  // Each example question's Copy button copies the question beside it.
+  const questionStatus = document.getElementById("question-status");
+  if (questionStatus && clipboard && typeof clipboard.writeText === "function") {
+    for (const b of Array.from(document.querySelectorAll("[data-copy-from]"))) {
+      const from = document.getElementById(b.dataset.copyFrom ?? "");
+      if (!from) continue;
+      b.hidden = false;
+      b.addEventListener("click", () => {
+        questionStatus.textContent = "";
+        clipboard.writeText(from.textContent ?? "").then(
+          () => {
+            questionStatus.textContent = "Copied the question.";
+          },
+          () => {
+            questionStatus.textContent = "Couldn't copy. Select the question and copy it by hand.";
+          },
+        );
+      });
+    }
   }
 
   const picker = document.getElementById("accent-picker");
