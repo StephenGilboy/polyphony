@@ -20,7 +20,7 @@ import { bootstrap as stateBootstrap, plannedSteps } from "../../infra/lib/state
 import { r2Client } from "./s3.mjs";
 import { randomTotpSecret } from "../../deploy/lib/generated.mjs";
 import { applySettings, githubName, resolveSettings } from "../../repo-settings/diff.mjs";
-import { RETIRED } from "../../deploy/lib/config.mjs";
+import { PLAN_MIRRORED_VARS, RETIRED } from "../../deploy/lib/config.mjs";
 import { abortStagingState, realProbe, rotateStagingState, rotationGh } from "./state-rotation.mjs";
 import { PRODUCTION_MAIL_HOST, productionEmailTokenSpec, productionHost, runProductionMail } from "./production-mail.mjs";
 
@@ -590,6 +590,8 @@ export async function runBootstrap({ gh, cf, state, show, derive, confirm, rando
     const existing = new Set((await gh.variableNames(env === "repo" ? null : env)).map(githubName));
     for (const [n, v] of Object.entries(vars[env] ?? {})) {
       if (githubName(n) === OWNER_SUBJECT || existing.has(githubName(n)) || v === undefined || v === "") continue;
+      // D-373: production-plan's copy of production's variables comes only from production (the mirror step, below).
+      if (env === "production-plan" && PLAN_MIRRORED_VARS.includes(githubName(n))) continue;
       await gh.setVariable(env === "repo" ? null : env, n, v);
       changed++;
     }
@@ -625,7 +627,39 @@ export async function runBootstrap({ gh, cf, state, show, derive, confirm, rando
     // FU-703: the next production deploy puts it into Fermata (its source fingerprint changes); until then Fermata takes the old one.
     if (rotate.includes("owner-totp")) log("production TOTP: Fermata takes codes from the old secret until the next production deploy is approved, and from the new one only after; keep the old authenticator entry until then (FU-703)");
   }
+  // Last, after every production write (the variables, the mail host, the pepper step's SubjectId).
+  changed += await mirrorProductionVariables({ gh, log });
   log(changed ? `bootstrap: ${changed} change(s) made` : "bootstrap: nothing to do; everything was already in place");
+}
+
+/**
+ * D-373: production-plan's copy of production's variables, for the release
+ * dry run before the approval. Source: production's live values (never the
+ * config); each name is set when missing, overwritten when it differs and
+ * deleted when production doesn't have it, so the copy matches and no stale
+ * name lingers. The one exception to "the bootstrap never overwrites an
+ * existing variable", and only for production-plan. Logs names, never a
+ * value. Touches no other environment. -> the number of changes.
+ */
+export async function mirrorProductionVariables({ gh, log, names = PLAN_MIRRORED_VARS }) {
+  const inProduction = new Set((await gh.variableNames("production")).map(githubName));
+  const inPlan = new Set((await gh.variableNames("production-plan")).map(githubName));
+  let changed = 0;
+  for (const n of names) {
+    if (!inProduction.has(n)) {
+      if (!inPlan.has(n)) continue;
+      await gh.deleteVariable("production-plan", n);
+      log(`production-plan: removed ${n}; production doesn't have it (D-373)`);
+      changed++;
+      continue;
+    }
+    const v = await gh.variableGet("production", n);
+    if (inPlan.has(n) && (await gh.variableGet("production-plan", n)) === v) continue;
+    await gh.setVariable("production-plan", n, v);
+    log(`production-plan: ${inPlan.has(n) ? "updated" : "set"} ${n} from production's value (D-373)`);
+    changed++;
+  }
+  return changed;
 }
 
 // ------------------------------------------------------------ real adapters

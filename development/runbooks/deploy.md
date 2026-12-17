@@ -53,6 +53,12 @@ In the same step as the pre-flight (both run, so one run names every gap of both
 
 The run's summary gets a "Production dry run" block: per Worker, `config resolved` and the generated secrets it would write, by name. A gap prints `dry-run: refused: <worker>: <what>`, then `production: refused before any apply or deploy`. Fix every gap named, then start a fresh run (a fix is a commit, so it needs its own approval).
 
+### The dry run before the approval (PLAT-0021 PR 3, D-373)
+
+`production-plan` runs the same dry run before you are asked to approve, with production's own variables (the bootstrap copies them to `production-plan`; `bootstrap.md`, step 11) and its read-only token. It holds none of the four secrets the dry run reads, so it uses named stand-ins for them (`<NAME>: checked after approval; a stand-in was used`); `production` checks the real ones after your approval. A gap fails `production-plan`, so there is nothing to approve: fix it and re-run the deploy workflow.
+
+Its summary shows the dry-run block and a **config fingerprint** with keyed per-variable parts (no value can be read from them). `production`, right after its plan digest check, recomputes the fingerprint from its own variables and refuses before any apply if it differs, naming each variable whose part differs: run the bootstrap (it copies production's variables to `production-plan` again), then start a fresh deploy. A missing fingerprint refuses the same way. Before this PR's first run, run the bootstrap from its branch so `production-plan` has the variables.
+
 ## A refused promotion
 
 `production` refuses a commit without a passing `staging-live` run, or one older than the newest commit that passed. Let the newest run go through instead; one concurrency group means production never runs twice at once, and a waiting run isn't cancelled.

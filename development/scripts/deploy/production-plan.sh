@@ -39,4 +39,38 @@ digest="$(deploy_root production-plan production node "$DEPLOY_LIB/cli.mjs" dige
     deploy_root production-plan production node "$DEPLOY_LIB/cli.mjs" digest-parts "$w/production.json" "$w/shared.json"
     echo '```'
 } | tee -a "$GITHUB_STEP_SUMMARY"
+# PLAT-0021 PR 3 (D-373): the release dry run before the approval, with production's variables (mirrored by
+# the bootstrap) and named stand-ins for the four secrets this job doesn't hold. Read only, through the read-only
+# token. A gap fails this job, so the approval is never asked for a run that would refuse.
+set +e
+deploy_root production-plan production "$DEPLOY_LIB/production-facts.sh" "$w/dry-turnstile.json" "$w/dry-storage.json" ||
+    echo "production-plan: dry run: production's state facts were not read; the dry run says which it needs" >&2
+deploy_root production-plan production node "$DEPLOY_LIB/cli.mjs" dry-run production --plan "$w/production.json" --turnstile "$w/dry-turnstile.json" --storage "$w/dry-storage.json" --before-approval | tee "$w/dry-run.txt"
+dry=${PIPESTATUS[0]}
+set -e
+rm -f "$w/dry-turnstile.json" "$w/dry-storage.json"
+config="$(deploy_root production-plan production node "$DEPLOY_LIB/cli.mjs" config-fingerprint)"
+[[ "$config" =~ ^[g-v]{64}$ ]] || { echo "production-plan: no config fingerprint" >&2; exit 1; }
+parts="$(deploy_root production-plan production node "$DEPLOY_LIB/cli.mjs" config-fingerprint --parts)"
+# Names only: the summary gets the dry run's own lines and the keyed parts, never a value.
+{
+    echo
+    echo "## Production dry run before the approval"
+    echo
+    echo '```'
+    grep '^dry-run: ' "$w/dry-run.txt" || true
+    echo '```'
+    echo
+    echo "Config fingerprint: \`$config\`. Production deploys only with variables that give this fingerprint (D-373). Its parts:"
+    echo
+    echo '```'
+    printf '%s\n' "$parts"
+    echo '```'
+} | tee -a "$GITHUB_STEP_SUMMARY"
+if ((dry != 0)); then
+    echo "production-plan: refused: the dry run found the gaps named above; fix every one, then re-run the deploy workflow. Nothing to approve." >&2
+    exit 1
+fi
 echo "digest=$digest" >>"$GITHUB_OUTPUT"
+echo "config=$config" >>"$GITHUB_OUTPUT"
+echo "config_parts=$(paste -sd';' <<<"$parts")" >>"$GITHUB_OUTPUT"

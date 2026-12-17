@@ -16,6 +16,35 @@ const STAND_IN = {
   d1: "00000000-0000-4000-8000-000000000000",
   kv: "0".repeat(32),
 };
+/**
+ * Stand-ins for production's four secrets the dry run reads, before the
+ * approval (D-373): production-plan holds none of them, so the dry run reads
+ * these in their place. Well-formed (readDeployConfig and planGenerated read
+ * them), never a sample value (SAMPLE_DEPLOY_CONFIG's are refused), never in a
+ * filled config (the fill takes none of the four) and never written: their
+ * generated values are dropped with the rest. Each is named in the run's
+ * lines; the real ones are checked after the approval, in production.
+ */
+export const SECRET_STAND_INS = Object.freeze({
+  POLYPHONY_SUBJECT_PEPPER: Buffer.alloc(32, 0x5a).toString("base64url"),
+  POLYPHONY_OWNER_TOTP_SECRET: "DRYRUNSTANDINDRYRUNSTANDINDRYRUN",
+  POLYPHONY_OWNER_EMAIL: "stand-in.owner@dry-run.invalid",
+  POLYPHONY_ACCESS_OWNER_IDENTITY: "stand-in.access@dry-run.invalid",
+});
+
+/**
+ * env with SECRET_STAND_INS in place of the four secrets, for the dry run
+ * before approval -> { vars, lines, problems }. A real value already set is a
+ * problem: production-plan must hold none of them.
+ */
+export function beforeApprovalVars(env) {
+  const problems = Object.keys(SECRET_STAND_INS)
+    .filter((n) => typeof env[n] === "string" && env[n] !== "")
+    .map((n) => `${n} is set before the approval; production-plan must not hold it (D-373)`);
+  const lines = Object.keys(SECRET_STAND_INS).map((n) => `${n}: checked after approval; a stand-in was used`);
+  return { vars: { ...env, ...SECRET_STAND_INS }, lines, problems };
+}
+
 const TURNSTILE_OUTPUTS = ["fermata_turnstile_sitekey", "fermata_turnstile_secret"];
 
 /**
@@ -122,6 +151,7 @@ export function releaseLines(env, r) {
   );
   for (const n of r.notDeployed) lines.push(`${n}: not deployed to ${env}; nothing generated`);
   for (const n of r.madeByRun ?? []) lines.push(`${n}: made by this run; a stand-in was used`);
+  for (const l of r.standIns ?? []) lines.push(l);
   for (const p of r.problems) lines.push(`refused: ${p}`);
   return lines;
 }

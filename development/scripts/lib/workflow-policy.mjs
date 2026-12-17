@@ -77,6 +77,13 @@ const PRODUCTION_CONCURRENCY = "deploy-production";
 const CHECK_WORKFLOW = "check.yml";
 const CHECK_TRIGGERS = new Set(["pull_request", "push", "schedule", "workflow_dispatch"]);
 const FULL_CHECK_JOB = "full-check";
+// D-373: deploy.yml's production-plan job runs before the approval, so it may
+// read no credential that can write to production (a write token or a state
+// write key) and none of the four secrets its dry run uses stand-ins for; and
+// the production job must check the config fingerprint it emits.
+const BEFORE_APPROVAL_JOB = "production-plan";
+const WRITE_OR_HELD = /^(CLOUDFLARE_API_TOKEN|([A-Z]+_)?TF_STATE_R2_(ACCESS_KEY_ID|SECRET_ACCESS_KEY)|POLYPHONY_(SUBJECT_PEPPER|OWNER_TOTP_SECRET|OWNER_EMAIL|ACCESS_OWNER_IDENTITY))$/;
+const CONFIG_OUTPUT = "needs.production-plan.outputs.config";
 const FULL_CHECK_ENV = "production-gate";
 const FULL_CHECK_RUN = "development/scripts/deploy/require-full-check.sh";
 const ALLOWED_RUNNERS = new Set(["ubuntu-24.04"]);
@@ -406,6 +413,11 @@ function checkDeployShape(doc, name, problems) {
         const gate = isObj(doc.jobs) ? doc.jobs[FULL_CHECK_JOB] : undefined;
         if (!needs.includes(FULL_CHECK_JOB) || !isObj(gate) || gate.environment !== FULL_CHECK_ENV) problems.push(`${at}: environment production needs: must name ${FULL_CHECK_JOB}, a job in environment ${FULL_CHECK_ENV}`);
       }
+      if (base === "deploy.yml" && env === BEFORE_APPROVAL_JOB) {
+        const read = [...JSON.stringify(job).matchAll(/secrets\.([A-Za-z0-9_]+)/g)].map((m) => m[1]);
+        for (const n of [...new Set(read)].filter((n) => WRITE_OR_HELD.test(n))) problems.push(`${at}: ${n} can't be read before the approval (D-373: ${BEFORE_APPROVAL_JOB} holds only read-only credentials and no Owner secret)`);
+      }
+      if (base === "deploy.yml" && env === "production" && !/needs\.production-plan\.outputs\.config(?![A-Za-z0-9_])/.test(JSON.stringify(job))) problems.push(`${at}: production must read ${CONFIG_OUTPUT} (D-373: it deploys only the config checked before the approval)`);
       if (shape?.concurrency !== undefined) {
         const c = job.concurrency;
         if (!isObj(c) || c.group !== shape.concurrency || String(c["cancel-in-progress"]) !== "false") {
