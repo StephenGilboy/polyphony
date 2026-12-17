@@ -161,9 +161,9 @@ test("given no Owner display name in the deploy config, the deploy refuses namin
   assert.match(r.reason, /POLYPHONY_OWNER_DISPLAY_NAME/);
 });
 
-test("given deploy.yml and the repo settings, staging and production pass and list the site config", () => {
+test("given deploy.yml and the repo settings, staging and production pass and list the site config (and production-plan, for its dry run: D-373)", () => {
   const yml = readFileSync(join(REPO, ".github/workflows/deploy.yml"), "utf8");
-  assert.equal(yml.split("POLYPHONY_OVERTURE_SITE: ${{ vars.POLYPHONY_OVERTURE_SITE }}").length - 1, 2);
+  assert.equal(yml.split("POLYPHONY_OVERTURE_SITE: ${{ vars.POLYPHONY_OVERTURE_SITE }}").length - 1, 3);
   const settings = JSON.parse(readFileSync(join(REPO, "development/scripts/repo-settings/settings.json"), "utf8"));
   for (const env of ["staging", "production"]) assert.ok(settings.environments[env].variables.includes("POLYPHONY_OVERTURE_SITE"), env);
 });
