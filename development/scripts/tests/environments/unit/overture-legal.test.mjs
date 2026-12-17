@@ -18,7 +18,9 @@ const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../..");
 const LIFETIMES = JSON.stringify({ sign_in_link: 900, access_token: 3600, grant_visitor: 2592000, grant_owner: 604800 });
 const LIVE = JSON.stringify(["cadence", "fermata", "motif-echo"]);
 const ACCESS = { teamDomain: "https://team.cloudflareaccess.com", aud: "a".repeat(64), ciClientId: `${"b".repeat(32)}.access`, mailCaptureAddress: `capture@${SAMPLE_HOSTS.staging.host}` };
-const facts = (over = {}) => ({ access: ACCESS, lifetimes: LIFETIMES, liveComponents: LIVE, contentLicence: "CC BY-NC-SA 4.0", licenceHolder: "Robin Fixture", ...over });
+// FU-480: Overture's site config, as POLYPHONY_OVERTURE_SITE carries it (fixture copy).
+const SITE = { description: "A fixture site for the deploy's tests.", examples: ["What does Robin build?", "How do I reach Robin?"], jurisdiction: "Fixture County, Nowhere", contact: "https://contact.example.net/robin", links: [{ label: "Code", href: "https://code.example.net/robin" }], hsts: "on" };
+const facts = (over = {}) => ({ access: ACCESS, lifetimes: LIFETIMES, liveComponents: LIVE, contentLicence: "CC BY-NC-SA 4.0", licenceHolder: "Robin Fixture", siteName: "Fixture Site", ownerDisplayName: "Robin Fixture", overtureSite: JSON.stringify(SITE), ...over });
 const overture = () => {
   const parsed = readJsonc(readFileSync(join(REPO, "edge/workers/overture/wrangler.jsonc"), "utf8"));
   assert.ok(parsed.ok);
@@ -99,4 +101,69 @@ test("given the guard, it carries the live list from its environment and the lic
   assert.ok(none.ok, none.reason);
   assert.equal(none.liveComponents, undefined);
   assert.equal(LIVE_COMPONENTS_VAR, "POLYPHONY_LIVE_COMPONENTS");
+});
+
+// FU-480: Overture's site config reaches staging and production through the
+// deploy config, so Overture stops answering 503 there.
+test("given the deploy's facts, staging's and production's Overture get the whole site config as vars, and Overture accepts it", async () => {
+  const { parseSiteConfig } = await import("../../../../../edge/workers/overture/src/domain/config.ts");
+  for (const env of ["staging", "production"]) {
+    const r = deployConfigFor("overture", env, overture(), SAMPLE_HOSTS, facts());
+    assert.ok(r.ok, r.reason);
+    const vars = r.value.env[env].vars;
+    assert.equal(vars.SITE_NAME, "Fixture Site");
+    assert.equal(vars.OWNER_DISPLAY_NAME, "Robin Fixture");
+    assert.equal(vars.SITE_DESCRIPTION, SITE.description);
+    assert.deepEqual(JSON.parse(vars.AGENT_EXAMPLES), SITE.examples);
+    assert.deepEqual(JSON.parse(vars.SITE_LINKS), SITE.links);
+    assert.equal(vars.HSTS, "on");
+    assert.equal(vars.OWNER_JURISDICTION, SITE.jurisdiction);
+    assert.equal(vars.CONTACT_HREF, SITE.contact);
+    assert.ok(!Object.values(vars).some((v) => typeof v === "string" && v.includes("{{")), env);
+    const parsed = parseSiteConfig(vars);
+    assert.ok(parsed.ok, `${env}: ${parsed.ok ? "" : parsed.keys.join(", ")}`);
+  }
+});
+
+test("given the optional members left out, links default to none and HSTS to on", () => {
+  const { links, hsts, ...rest } = SITE;
+  const r = deployConfigFor("overture", "production", overture(), SAMPLE_HOSTS, facts({ overtureSite: JSON.stringify(rest) }));
+  assert.ok(r.ok, r.reason);
+  assert.equal(r.value.env.production.vars.SITE_LINKS, "[]");
+  assert.equal(r.value.env.production.vars.HSTS, "on");
+});
+
+test("security: given a missing or bad site config, the deploy refuses naming the variable and the member, never the value", () => {
+  const cases = [
+    [undefined, /POLYPHONY_OVERTURE_SITE is not set/],
+    ["not json", /must be a JSON object/],
+    [JSON.stringify({ ...SITE, colour: "secret-value" }), /doesn't read: colour/],
+    [JSON.stringify({ ...SITE, description: undefined }), /missing: description/],
+    [JSON.stringify({ ...SITE, contact: "mailto:secret-value@example.net" }), /refuses contact/],
+    [JSON.stringify({ ...SITE, contact: "http://secret-value.example.net" }), /refuses contact/],
+    [JSON.stringify({ ...SITE, jurisdiction: "secret-value@example.net" }), /refuses jurisdiction/],
+    [JSON.stringify({ ...SITE, examples: [] }), /refuses examples/],
+    [JSON.stringify({ ...SITE, hsts: "secret-value" }), /refuses hsts/],
+    [JSON.stringify({ ...SITE, links: [{ label: "x" }] }), /refuses links/],
+    [JSON.stringify({ ...SITE, description: "x".repeat(281) }), /refuses description/],
+  ];
+  for (const [raw, re] of cases) {
+    const r = deployConfigFor("overture", "staging", overture(), SAMPLE_HOSTS, facts({ overtureSite: raw }));
+    assert.equal(r.ok, false, String(raw));
+    assert.match(r.reason, re);
+    assert.ok(!r.reason.includes("secret-value"), r.reason);
+  }
+});
+
+test("given no Owner display name in the deploy config, the deploy refuses naming the identity variable", () => {
+  const r = deployConfigFor("overture", "production", overture(), SAMPLE_HOSTS, facts({ ownerDisplayName: undefined }));
+  assert.equal(r.ok, false);
+  assert.match(r.reason, /POLYPHONY_OWNER_DISPLAY_NAME/);
+});
+
+test("given deploy.yml and the repo settings, staging and production pass and list the site config", () => {
+  const yml = readFileSync(join(REPO, ".github/workflows/deploy.yml"), "utf8");
+  assert.equal(yml.split("POLYPHONY_OVERTURE_SITE: ${{ vars.POLYPHONY_OVERTURE_SITE }}").length - 1, 2);
+  const settings = JSON.parse(readFileSync(join(REPO, "development/scripts/repo-settings/settings.json"), "utf8"));
+  for (const env of ["staging", "production"]) assert.ok(settings.environments[env].variables.includes("POLYPHONY_OVERTURE_SITE"), env);
 });

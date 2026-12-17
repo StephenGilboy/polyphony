@@ -66,6 +66,8 @@ job_env() {
     [[ "$job" == staging || "$job" == production ]] && export POLYPHONY_CADENCE_GRANT_LIMIT="$CADENCE_GRANT_LIMIT"
     [[ "$job" == staging || "$job" == production ]] && export POLYPHONY_FERMATA_OAUTH_LIMIT="$FERMATA_OAUTH_LIMIT"
     [[ "$job" == staging || "$job" == production ]] && export POLYPHONY_TONIC_FRAME="$TONIC_FRAME"
+    # FU-480: Overture's site config, made up.
+    [[ "$job" == staging || "$job" == production ]] && export POLYPHONY_OVERTURE_SITE="$OVERTURE_SITE"
     # CAD-0005 (D-367): Cadence's server name, made up.
     [[ "$job" == staging ]] && export POLYPHONY_MCP_SERVER_NAME=fixture-staging
     [[ "$job" == production ]] && export POLYPHONY_MCP_SERVER_NAME=fixture-production
@@ -345,6 +347,7 @@ CADENCE_GRANT_LIMIT='{"limit":41,"period":60}'
 FERMATA_OAUTH_LIMIT='{"limit":43,"period":60}'
 # Tonic's frame as the staging environment's variable holds it, for an invented Owner (TON-0005 PR 3; the real one is deploy config, D-104).
 TONIC_FRAME='{"owner":"Fixture Owner","about":"Tonic answers questions about the published work of Fixture Owner.","source":"https://forge.example.net/fixture/polyphony"}'
+OVERTURE_SITE='{"description":"A fixture site.","examples":["What does Fixture Owner build?"],"jurisdiction":"Fixture County","contact":"https://forge.example.net/fixture","links":[{"label":"Forge","href":"https://forge.example.net/fixture"}],"hsts":"on"}'
 # The production Workers the launch run deploys (CAD-0005 PR 3): Motifs first, then Fermata, Cadence, Overture.
 PRODUCTION_WORKERS=(motif-tonic fermata cadence overture)
 # production_routes: what the launch run reads and checks: each production

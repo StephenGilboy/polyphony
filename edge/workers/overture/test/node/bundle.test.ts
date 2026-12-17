@@ -71,10 +71,18 @@ describe("Wrangler's own reading of wrangler.jsonc", () => {
     const patterns = (config.routes ?? []).map((r) => (typeof r === "string" ? r : r.pattern));
     expect(patterns).toEqual(env === undefined ? [] : ROUTES[env].map((p) => `{{host}}${p}`));
     if (env !== undefined) {
-      // Staging and production hold the values the deploy fills (OVT-0009 PR 4); the jurisdiction and contact stay FU-480's.
+      // Staging and production hold only placeholders the deploy fills (OVT-0009 PR 4; the site config, FU-480).
       expect(config.vars).toEqual({
         POLYPHONY_ENVIRONMENT: env,
         MCP_URL: "{{mcp-url}}",
+        SITE_NAME: "{{site-name}}",
+        OWNER_DISPLAY_NAME: "{{owner-display-name}}",
+        SITE_DESCRIPTION: "{{site-description}}",
+        SITE_LINKS: "{{site-links}}",
+        AGENT_EXAMPLES: "{{agent-examples}}",
+        HSTS: "{{hsts}}",
+        OWNER_JURISDICTION: "{{owner-jurisdiction}}",
+        CONTACT_HREF: "{{contact-href}}",
         LIVE_COMPONENTS: "{{live-components}}",
         FERMATA_LIFETIMES: "{{fermata-lifetimes}}",
         CONTENT_LICENCE: "{{content-licence}}",
