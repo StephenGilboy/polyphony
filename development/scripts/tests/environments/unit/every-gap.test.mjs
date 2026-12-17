@@ -19,7 +19,7 @@ test("given Overture's production config with no site config and no site name, e
   assert.equal(r.reason, r.reasons[0]);
   assert.ok(r.reasons.some((x) => /POLYPHONY_SITE_NAME/.test(x)), "the site name gap");
   assert.ok(r.reasons.some((x) => /\{\{site-description\}\}/.test(x)), "a site var gap");
-  assert.ok(r.reasons.some((x) => /\{\{site-jurisdiction\}\}/.test(x)), "another site var gap");
+  assert.ok(r.reasons.some((x) => /\{\{owner-jurisdiction\}\}/.test(x)), "another site var gap");
 });
 
 test("given Fermata's production config missing a var's fact and its storage ids, both kinds of gap are named", () => {
