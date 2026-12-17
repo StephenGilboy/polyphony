@@ -366,7 +366,7 @@ PRODUCTION_WORKERS=(motif-tonic fermata cadence overture)
 # (the smoke checks and production-routes). They go before gh_routes' catch-all.
 # production-plan's routes (D-373): production's Workers for its dry run, then GitHub's.
 plan_routes() {
-    printf '[%s,%s]' "$(production_routes)" "$(gh_routes "$@" | sed '1s/^\[//; $s/\]$//')"
+    printf '[%s,%s]' "$(production_routes)" "$(gh_routes | sed '1s/^\[//; $s/\]$//')"
 }
 
 production_routes() {
@@ -518,7 +518,7 @@ security_given_the_production_plan_job_then_it_plans_read_only_without_a_lock_an
     for n in POLYPHONY_SUBJECT_PEPPER POLYPHONY_OWNER_TOTP_SECRET POLYPHONY_OWNER_EMAIL POLYPHONY_ACCESS_OWNER_IDENTITY; do
         grep -q "^dry-run: $n: checked after approval; a stand-in was used" "$GITHUB_STEP_SUMMARY" || { show "$(cat "$GITHUB_STEP_SUMMARY")"; fail "$n's stand-in isn't named"; }
     done
-    if grep -v -- '--dry-run' < <(grep 'argv=exec wrangler deploy ' "$FAKE_PNPM_LOG") | grep -q .; then show "$(cat "$FAKE_PNPM_LOG")"; fail "a Worker was deployed before the approval"; fi
+    if grep -v -- '--dry-run' "$FAKE_PNPM_LOG" | grep 'argv=exec wrangler deploy ' >/dev/null; then show "$(cat "$FAKE_PNPM_LOG")"; fail "a Worker was deployed before the approval"; fi
     if grep -q 'argv=exec wrangler \(secret bulk\|secret put\|d1 migrations\) ' "$FAKE_PNPM_LOG"; then show "$(cat "$FAKE_PNPM_LOG")"; fail "a secret or migration was written before the approval"; fi
     grep -q 'argv=exec wrangler deploy --env production --dry-run .*workers/fermata/' "$FAKE_PNPM_LOG" || { show "$(cat "$FAKE_PNPM_LOG")"; fail "Fermata wasn't bundled"; }
     grep -Eq '^config=[g-v]{64}$' "$GITHUB_OUTPUT" || { show "$(cat "$GITHUB_OUTPUT")"; fail "no config fingerprint output"; }

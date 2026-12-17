@@ -71,6 +71,8 @@ if ((dry != 0)); then
     echo "production-plan: refused: the dry run found the gaps named above; fix every one, then re-run the deploy workflow. Nothing to approve." >&2
     exit 1
 fi
-echo "digest=$digest" >>"$GITHUB_OUTPUT"
-echo "config=$config" >>"$GITHUB_OUTPUT"
-echo "config_parts=$(paste -sd';' <<<"$parts")" >>"$GITHUB_OUTPUT"
+{
+    echo "digest=$digest"
+    echo "config=$config"
+    echo "config_parts=$(paste -sd';' <<<"$parts")"
+} >>"$GITHUB_OUTPUT"
