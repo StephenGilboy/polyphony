@@ -4,11 +4,11 @@ Stephen Gilboy's personal MCP server, source-available. Any AI client can connec
 
 It is also a worked example: a small, secure, multi-service system on Cloudflare, planned in stories and built by coding agents under review gates, with a Rust core for every rule.
 
-> **Status: live in production. 🎉** Since Dec 17, 2026, `https://stephengilboy.com/mcp` answers any MCP client as `stephen-gilboy`. Sign in by email, and Tonic answers questions about Stephen from the profile Stephen publishes. The home page, privacy notice and terms are up at [stephengilboy.com](https://stephengilboy.com). Echo, the chat page and the other Motifs stay on staging until their stories land. New here? Start with `requirements/product.md`, then `requirements/decisions.md`.
+> **Status: live in production. 🎉** Since Dec 17, 2026, `https://stephengilboy.com/mcp` answers any MCP client as `stephen-gilboy`. Sign in by email, and Tonic answers questions about Stephen from the profile Stephen publishes. The home page, privacy notice and terms are up at [stephengilboy.com](https://stephengilboy.com). Echo and the chat page stay on staging, and the other Motifs aren't deployed yet. New here? Start with `requirements/product.md`, then `requirements/decisions.md`.
 
 ## We launched
 
-On Dec 16 at 23:35 UTC Stephen approved the launch run, with the release message **"Just Be Simple"**. Cadence, Fermata, Tonic and Overture went to production through the same pipeline that had deployed staging every day, and the MCP endpoint worked on the first try. A few hours of fixes later, at 04:33 UTC on Dec 17, the home page and legal pages were up and every production live check was green.
+On Dec 16 at about 23:20 UTC Stephen approved the launch run, with the release message **"Just Be Simple"**. Cadence, Fermata, Tonic and Overture went to production through the same pipeline that had deployed staging every day, and the MCP endpoint answered its first challenge on the first run. Its metadata and the legal pages took four fixes (#282 to #285) and two more approved runs: at about 04:25 UTC on Dec 17 the home page and legal pages were up and every production live check was green.
 
 That is **eleven days from the first commit**: a planning set on Dec 6, a real MCP client getting "Polo" back from staging on Dec 12, and a public, locked-down MCP server on Dec 17.
 
@@ -59,7 +59,7 @@ The second week was about everything a public server needs before strangers can 
 | Dec 13 | Privacy notice and terms of use, generated from what is actually deployed and kept | #187, #196, #200, #202 |
 | Dec 13 | One file per decision and follow-up, with numbers claimed so parallel agents never clash | #193, #197, #205 |
 | Dec 13–14 | The Owner edits the profile through Tonic's own Tools: draft, publish, roll back | #215, #216, #218, #221 |
-| Dec 14 | Offline backup codes for the Owner, each use mailed at once | #220, #224, #225, #228, #229 |
+| Dec 13–14 | Offline backup codes for the Owner, each use mailed at once | #220, #224, #225, #228, #229 |
 | Dec 14 | Security audit fixes: a reused refresh token revokes its Grant, rate limits on the public OAuth endpoints | #231, #232 |
 | Dec 14–15 | **Lockdown**, the panic button: one press revokes every Grant and stops all issuing | #235 to #242 |
 | Dec 15 | Visitor data retention, and "Forget me" | #244, #253, #254, #257 |
@@ -107,7 +107,7 @@ sequenceDiagram
     Cadence-->>Client: 401, sign in at Fermata
     You->>Fermata: email, Turnstile, link, consent
     Fermata-->>Client: token (scoped, expires, revocable)
-    Client->>Cadence: tonic.ask "What has Stephen built?"
+    Client->>Cadence: tonic.projects "What has Stephen built?"
     Cadence->>Fermata: is this token good?
     Fermata-->>Cadence: yes, with these Scopes
     Cadence->>Tonic: call + Ed25519-signed scope claims
@@ -124,9 +124,9 @@ Showing that a public MCP server can be open to anyone and still tightly control
 
 - **Every token is a Grant you can see and revoke.** Scoped, short-lived, with its last use shown on the Grants page.
 - **The Owner's Grants wait for a second factor.** A TOTP code releases them; offline backup codes cover a lost phone, and every use is mailed at once.
-- **Lockdown is one press.** It revokes every Grant, stops all new ones and makes Cadence refuse calls until the Owner clears it, from the Grants page or the terminal.
+- **Lockdown is one press.** It cuts off every Grant, stops all new ones and makes Cadence refuse calls until the Owner clears it, from the Grants page or the terminal.
 - **Motifs trust only signed claims.** No Motif has a public route; each checks Cadence's Ed25519 signature and the Tool's Scope itself.
-- **Limits at every door.** Turnstile and per-browser limits on sign-in, per-network limits on the OAuth endpoints and `/mcp`, and per-Grant limits on calls.
+- **Limits at every door.** Turnstile with per-address and per-email limits on sign-in, per-network limits on the OAuth endpoints and `/mcp`, and per-Grant limits on calls.
 - **Visitors' data has an end date.** Retention runs on a schedule, and "Forget me" removes a visitor's records.
 
 ## What we learned
