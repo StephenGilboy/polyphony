@@ -152,6 +152,18 @@ export function pairKid(pair, x) {
   return `${pair}-${createHash("sha256").update(String(x)).digest("hex").slice(0, 8)}`;
 }
 
+/**
+ * Whether a manifest row's secret exists in an environment: a staging-only
+ * kind (derived-totp) only on staging, a production-only kind
+ * (turnstile-secret: staging keeps the committed test pair, D-267) only on
+ * production. planGenerated skips by rowIn and manifestProblems refuses a
+ * staging-only kind off staging; the parity report (PLAT-0020) reads both
+ * through this.
+ */
+export function appliesIn(row, env) {
+  return rowIn(row, env) && !(STAGING_ONLY.has(row.kind) && env !== "staging");
+}
+
 export function readManifest(doc) {
   if (doc === null || typeof doc !== "object" || typeof doc.workers !== "object" || doc.workers === null || Array.isArray(doc.workers)) {
     throw new Error("secrets manifest: expected { \"workers\": { <component>: [rows] } }");
