@@ -2,8 +2,8 @@
 // Its TokenAuthority is production's Fermata over the FERMATA binding
 // (CAD-0003 PR 2, D-291; here the pool's stand-in), so a token Fermata
 // refuses, or none, is the one 401, and the testkit's tokens mean nothing.
-// The deploy still never sends Cadence to production before CAD-0005
-// (development/scripts/deploy/staging-only.json, tested in the deploy suite).
+// CAD-0005 releases Cadence to production: it left
+// development/scripts/deploy/staging-only.json (tested in the deploy suite).
 import { exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 

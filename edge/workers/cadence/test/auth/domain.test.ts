@@ -140,7 +140,7 @@ describe("classifyRequest: the metadata's route (D-290)", () => {
 describe("parseConfig: the authorization server (CAD-0003)", () => {
   const keys = JSON.stringify({ keys: [{ kty: "OKP", crv: "Ed25519", kid: TEST_KEY.kid, x: TEST_KEY.jwk.x }] });
   const signing = JSON.stringify({ ...TEST_KEY.jwk, kid: TEST_KEY.kid });
-  const base = { POLYPHONY_ENVIRONMENT: "production", CADENCE_ISSUER: "https://h.example/mcp", CADENCE_AUTHORIZATION_SERVER: "https://h.example/oauth", CADENCE_VERIFYING_KEYS: keys, CADENCE_SIGNING_KEY: signing };
+  const base = { POLYPHONY_ENVIRONMENT: "production", CADENCE_ISSUER: "https://h.example/mcp", CADENCE_AUTHORIZATION_SERVER: "https://h.example/oauth", CADENCE_VERIFYING_KEYS: keys, CADENCE_SIGNING_KEY: signing, CADENCE_SERVER_NAME: "fixture-server" };
 
   it("reads this environment's Fermata issuer", () => {
     const c = parseConfig(base);

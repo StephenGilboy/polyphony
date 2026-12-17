@@ -22,6 +22,7 @@ import { randomTotpSecret } from "../../deploy/lib/generated.mjs";
 import { applySettings, githubName, resolveSettings } from "../../repo-settings/diff.mjs";
 import { RETIRED } from "../../deploy/lib/config.mjs";
 import { abortStagingState, realProbe, rotateStagingState, rotationGh } from "./state-rotation.mjs";
+import { PRODUCTION_MAIL_HOST, productionEmailTokenSpec, productionHost, runProductionMail } from "./production-mail.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(HERE, "../../../..");
@@ -875,6 +876,7 @@ function dryRun() {
     "generate production TOTP secret once (the Owner's); show it once",
     `remove what the retired Tonic step made, where found: the variables ${[...new Set(Object.values(RETIRED_TONIC_VARIABLES).flat())].join(", ")} and the API tokens ${RETIRED_TONIC_TOKENS.join(", ")} (TON-0007)`,
     "show staging's read-only state credential and passphrase once (FU-151)",
+    `--onboard-production-mail, alone (CAD-0005, FU-135): read production's host's MX, SPF and DMARC from public DNS and refuse without a DMARC record; unless its Email Sending records are already in public DNS, onboard it through a one-off token (${productionEmailTokenSpec().permissions.map((p) => p.name).join(", ")}; deleted in the same run); read the three again and stop if any changed; record the host as production's ${PRODUCTION_MAIL_HOST}`,
     "--rotate staging-state, alone (OPS-0009, D-317): roll staging's read-only state token into staging-live and drift and make the next passphrase (each shown once), dispatch state-rotate.yml, check here that the new pair reads staging's state, promote the passphrase (staging-live, drift, then staging), and dispatch drift.yml and deploy.yml; a re-run resumes, --abort re-encrypts back",
   ];
   for (const l of lines) console.log(l);
@@ -888,12 +890,15 @@ async function main(argv) {
   const rotate = [];
   let configFile = "";
   let abort = false;
+  let productionMail = false;
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--rotate") rotate.push(argv[++i]);
     else if (argv[i] === "--config") configFile = argv[++i];
     else if (argv[i] === "--abort") abort = true;
+    else if (argv[i] === "--onboard-production-mail") productionMail = true;
     else throw new Error(`unknown argument ${argv[i]}`);
   }
+  if (productionMail && (rotate.length || abort)) throw new Error("--onboard-production-mail runs alone (with --config at most); run the other steps separately");
   const stagingState = stagingStateRun(rotate, abort);
   const e = process.env;
   for (const n of ["BOOTSTRAP_CF_TOKEN", "BOOTSTRAP_ACCOUNT_ID", "BOOTSTRAP_ZONE_ID", "GITHUB_REPOSITORY", "POLYPHONY_REPO_OWNER"]) if (!e[n]) throw new Error(`${n} is not set`);
@@ -911,6 +916,14 @@ async function main(argv) {
       rl.close();
     }
   };
+  if (productionMail) {
+    // CAD-0005 (FU-135): production's mail onboarding runs alone, not the whole bootstrap.
+    const variableOf = (env, name) => varOf(gh, env, name);
+    const host = await productionHost({ config, variableOf });
+    const r = await runProductionMail({ cf, host, variableOf, setVariable: (env, name, value) => gh.setVariable(env, name, value) });
+    console.log(`production mail: done (${r.changed} change${r.changed === 1 ? "" : "s"})`);
+    return 0;
+  }
   if (stagingState) {
     // OPS-0009: the staging state rotation runs alone, not the whole bootstrap.
     const g = { ...gh, ...rotationGh({ repo: e.GITHUB_REPOSITORY }) };

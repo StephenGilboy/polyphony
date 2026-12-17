@@ -28,7 +28,7 @@
 
 import { basename, join } from "node:path";
 import { DEPLOYED_ENVIRONMENTS, NEVER_PRODUCTION, readDeployConfig } from "../../../../edge/packages/testkit/src/environments.ts";
-import { ACCESS_AUD_RE, ACCESS_CLIENT_ID_RE, ACCESS_TEAM_RE, LIVE_COMPONENTS_VAR } from "./rules.mjs";
+import { ACCESS_AUD_RE, ACCESS_CLIENT_ID_RE, ACCESS_TEAM_RE, LIVE_COMPONENTS_VAR, MCP_SERVER_NAME_VAR } from "./rules.mjs";
 
 export const ACCESS_VARS = { teamDomain: "POLYPHONY_ACCESS_TEAM_DOMAIN", aud: "POLYPHONY_ACCESS_AUD", ciClientId: "POLYPHONY_ACCESS_CI_CLIENT_ID", mailCaptureAddress: "POLYPHONY_MAIL_CAPTURE_ADDRESS" };
 
@@ -131,8 +131,12 @@ export const SIGN_IN_LIMITS_VAR = "POLYPHONY_FERMATA_SIGN_IN_LIMITS";
 export const GRANT_LIMIT_VAR = "POLYPHONY_CADENCE_GRANT_LIMIT";
 /** Fermata's per-network limit on its public OAuth endpoints (FU-727, D-359), which fills OAUTH_NETWORK_LIMIT. */
 export const OAUTH_LIMIT_VAR = "POLYPHONY_FERMATA_OAUTH_LIMIT";
+/** Fermata's production Turnstile sitekey (CAD-0005), from production's state only, which fills {{fermata-turnstile-sitekey}}. */
+export const TURNSTILE_SITEKEY_VAR = "POLYPHONY_FERMATA_TURNSTILE_SITEKEY";
 /** Tonic's frame (TON-0005), which fills {{tonic-frame}}. */
 export const TONIC_FRAME_VAR = "POLYPHONY_TONIC_FRAME";
+/** Overture's site config (FU-480): one JSON object per environment (environments/lib/overture.mjs). */
+export const OVERTURE_SITE_VAR = "POLYPHONY_OVERTURE_SITE";
 
 /** The environment's storage ids by component ({ d1: {...}, kv: {...} }), undefined when unset. Never echoes a value. */
 export function storageFactsFrom(processEnv) {
@@ -260,6 +264,9 @@ export function planWranglerCall(argv, processEnv, facts) {
   const grantLimit = processEnv?.[GRANT_LIMIT_VAR];
   const oauthLimit = processEnv?.[OAUTH_LIMIT_VAR];
   const tonicFrame = processEnv?.[TONIC_FRAME_VAR];
+  const overtureSite = processEnv?.[OVERTURE_SITE_VAR];
+  const serverName = processEnv?.[MCP_SERVER_NAME_VAR];
+  const turnstileSitekey = processEnv?.[TURNSTILE_SITEKEY_VAR];
   const liveComponents = processEnv?.[LIVE_COMPONENTS_VAR];
   const configPath = generatedConfigPath(facts.workerDir, env);
   const args = [
@@ -286,6 +293,11 @@ export function planWranglerCall(argv, processEnv, facts) {
     grantLimit: typeof grantLimit === "string" && grantLimit !== "" ? grantLimit : undefined,
     oauthLimit: typeof oauthLimit === "string" && oauthLimit !== "" ? oauthLimit : undefined,
     tonicFrame: typeof tonicFrame === "string" && tonicFrame !== "" ? tonicFrame : undefined,
+    serverName: typeof serverName === "string" && serverName !== "" ? serverName : undefined,
+    siteName: config.value.identity.POLYPHONY_SITE_NAME,
+    ownerDisplayName: config.value.identity.POLYPHONY_OWNER_DISPLAY_NAME,
+    overtureSite: typeof overtureSite === "string" && overtureSite !== "" ? overtureSite : undefined,
+    turnstileSitekey: typeof turnstileSitekey === "string" && turnstileSitekey !== "" ? turnstileSitekey : undefined,
     liveComponents: typeof liveComponents === "string" && liveComponents !== "" ? liveComponents : undefined,
     contentLicence: config.value.identity.POLYPHONY_CONTENT_LICENCE,
     licenceHolder: config.value.identity.POLYPHONY_LICENCE_HOLDER,

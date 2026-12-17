@@ -216,3 +216,21 @@ test("security: given the state-rotate job, the next passphrase is a secret it r
   assert.equal(r.env.TF_VAR_state_passphrase, `${SENTINEL}-TF_STATE_PASSPHRASE`, "tofu's own variable is the current passphrase");
   assert.equal(r.env.AWS_ACCESS_KEY_ID, `${SENTINEL}-TF_STATE_R2_ACCESS_KEY_ID`, "the read-write state credential");
 });
+
+// CAD-0005 PR 2 (FU-135): the launch run's release lists (Echo and mail capture staging-only, Fugue held)
+// deploy Fermata, Tonic, Overture and Cadence to production; its job refuses at the start, naming each,
+// while any of their deploy config is missing. The committed production fills are placeholders, never a limit of one.
+test("security: given production's launch release lists, the production job refuses at the start while the server name or any limit variable is missing, naming each", async () => {
+  const { componentsFor, listComponents, placeholdersOf } = await import("../../../deploy/lib/workers.mjs");
+  const { CONDITIONAL_VARS } = await import("../../../deploy/lib/config.mjs");
+  const run = componentsFor("production", listComponents(join(ROOT, "edge/workers")), { workers: ["motif-echo", "mail-capture"] }, { workers: ["motif-fugue"] });
+  const placeholders = placeholdersOf(ROOT, "production", run);
+  const needed = Object.entries(CONDITIONAL_VARS).filter(([, ps]) => ps.some((p) => placeholders.has(p))).map(([n]) => n);
+  for (const n of ["POLYPHONY_MCP_SERVER_NAME", "POLYPHONY_FERMATA_LIFETIMES", "POLYPHONY_FERMATA_SIGN_IN_LIMITS", "POLYPHONY_FERMATA_OAUTH_LIMIT", "POLYPHONY_CADENCE_GRANT_LIMIT"]) {
+    assert.ok(needed.includes(n), `${n} is not asked for by the launch run`);
+    const env = agreeing("production");
+    for (const m of needed) delete env[m];
+    const p = checkJob("production", env, { placeholders });
+    assert.match(p[0], new RegExp(`^refusing to run: .*\\b${n}\\b.* not set`), n);
+  }
+});

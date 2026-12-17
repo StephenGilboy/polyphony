@@ -43,3 +43,11 @@ run "refuses_a_shortened_environment" {
   }
   expect_failures = [var.environment]
 }
+
+run "outputs_the_secret_as_sensitive_only" {
+  command = plan
+  assert {
+    condition     = issensitive(output.secret)
+    error_message = "the widget's secret is a sensitive output (CAD-0005)"
+  }
+}

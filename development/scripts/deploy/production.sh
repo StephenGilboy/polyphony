@@ -2,7 +2,10 @@
 # The deploy workflow's production job, after Stephen's approval (INFRA-0004;
 # D-47, D-171): refuses unless this commit is the newest that passed
 # staging-live; re-plans shared and production and refuses unless the digest
-# equals the one shown ($EXPECTED_DIGEST); applies shared, then production;
+# equals the one shown ($EXPECTED_DIGEST); refuses unless the host keeps a
+# proxied record and its sign-in sender is onboarded for Email Sending
+# (production-preflight.mjs, CAD-0005); applies shared, then production;
+# reads production's Turnstile pair and storage ids from its state (CAD-0005);
 # deploys the same commit's Workers; runs the live checks' unauthenticated
 # subset (--select without-need:access; CI's staging pair is never here).
 # GitHub Actions only.
@@ -36,6 +39,8 @@ if [[ "$digest" != "$EXPECTED_DIGEST" ]]; then
     exit 1
 fi
 echo "production: the plan matches the one approved (${digest:0:12})"
+# CAD-0005 PR 2: the host keeps a proxied record (D-44, D-368) and its sign-in sender is onboarded for Email Sending (FU-135); read only, before any apply.
+node "$DEPLOY_LIB/production-preflight.mjs" "$w/production.json"
 for root in shared production; do
     if ((rc[$root] == 2)); then
         deploy_root production "$root" "$INFRA_SCRIPTS/infra-apply.sh" "$root" "$w/$root.tfplan"
@@ -43,5 +48,7 @@ for root in shared production; do
         echo "production: $root has no changes"
     fi
 done
-node "$DEPLOY_LIB/cli.mjs" workers production --result "$w/workers.json"
+# CAD-0005: Fermata's Turnstile pair and production's storage ids, from production's state after the apply.
+deploy_root production production "$DEPLOY_LIB/production-facts.sh" "$w/turnstile.json" "$w/storage.json"
+node "$DEPLOY_LIB/cli.mjs" workers production --result "$w/workers.json" --turnstile "$w/turnstile.json" --storage "$w/storage.json"
 node "$DEPLOY_LIB/cli.mjs" with-workers-dev production -- "$DEPLOY_REPO/development/live/hook/run.sh" production --select without-need:access

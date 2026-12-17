@@ -17,7 +17,7 @@ const LIMIT = JSON.stringify({ limit: 41, period: 10 });
 const OWNER = "FixtureOwnerSubject".padEnd(43, "_");
 const STORAGE = { d1: {}, kv: {} };
 const ACCESS = { teamDomain: "https://team.cloudflareaccess.com", aud: "a".repeat(64), ciClientId: `${"b".repeat(32)}.access`, mailCaptureAddress: `capture@${SAMPLE_HOSTS.staging.host}` };
-const facts = (over = {}) => ({ ownerSubjectId: OWNER, storage: STORAGE, access: ACCESS, grantLimit: LIMIT, ...over });
+const facts = (over = {}) => ({ ownerSubjectId: OWNER, storage: STORAGE, access: ACCESS, grantLimit: LIMIT, serverName: "fixture-server", ...over });
 
 function cadence() {
   const parsed = readJsonc(readFileSync(join(REPO, "edge/workers/cadence/wrangler.jsonc"), "utf8"));

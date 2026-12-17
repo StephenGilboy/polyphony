@@ -177,6 +177,8 @@ export function fakeWorld({ misbehave = null, accessShape = "redirect", producti
     if (url.pathname.startsWith("/mcp")) return cadence(url, init, h);
     if (url.pathname.startsWith("/_mail-capture")) return mailCapture(url, init, h);
     if (url.pathname.startsWith(METADATA_PATH)) return metadata(url, init);
+    // FU-480: Overture, released to staging by CAD-0005, serves its legal pages and the page shell.
+    if (["/privacy", "/privacy.md", "/terms", "/terms.md"].includes(url.pathname) || url.pathname.startsWith("/connect/assets/")) return m("overture-unconfigured") ? html(503) : html(200);
     if (url.pathname.startsWith("/oauth") || url.pathname.startsWith("/.well-known/oauth-authorization-server") || url.pathname.startsWith("/.well-known/openid-configuration")) {
       return fermata(new Request(url.href, { method: init.method ?? "GET", headers: h, ...(init.body === undefined ? {} : { body: init.body }) }));
     }

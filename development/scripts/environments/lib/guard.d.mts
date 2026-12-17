@@ -32,6 +32,9 @@ export function planWranglerCall(
       grantLimit: string | undefined;
       oauthLimit: string | undefined;
       tonicFrame: string | undefined;
+      serverName: string | undefined;
+      siteName: string | undefined;
+      turnstileSitekey: string | undefined;
       storage: StorageFacts | undefined;
     }
   | { ok: false; reason: string };

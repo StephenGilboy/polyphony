@@ -30,6 +30,14 @@ const sectionOf = (h: string, heading: string) => {
 };
 const EVERY: Component[] = [...COMPONENTS];
 
+describe("given a site named after its Owner", () => {
+  it("then the opening sentence says what this site collects, not what the Owner's name collects (FU-745)", () => {
+    const text = textOf(html({ siteName: "Example Owner" }));
+    expect(text).toContain("What this site collects about you, why, how long it is kept, who processes it and how it is deleted. Example Owner runs this site.");
+    expect(text).not.toContain("What Example Owner collects");
+  });
+});
+
 describe("given the facts each component holds", () => {
   it("then every Worker under edge/workers/ has facts, or is one the deploy never sends to production", () => {
     // A Worker is a directory with a component's name and a wrangler.jsonc; other tests make scratch directories (.motif-template-check-*) beside them while they run.
