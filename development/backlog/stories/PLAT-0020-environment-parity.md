@@ -17,20 +17,21 @@ paths:
   - development/scripts/deploy/production-plan.sh
   - development/scripts/deploy/lib/generated.mjs
   - edge/workers/fermata/wrangler.jsonc
+  - edge/workers/fermata/test/node/bundle.test.ts
   - development/scripts/tests/deploy/**
   - development/live/routes/**
   - development/live/README.md
   - development/live/reachability/index.mjs
   - development/scripts/tests/live/**
   - development/runbooks/deploy.md
-  - requirements/decisions/D-*-staging-runs-what-production-runs*.md
+  - requirements/decisions/D-0372-staging-runs-what-production-runs.md
   - development/backlog/stories/PLAT-0020-environment-parity.md
   - development/backlog/plans/PLAT-0020.md
   - development/backlog/pr-notes/PLAT-0020.md
   - development/backlog/epics/PLAT.md
   - development/backlog/readiness.md
 depends_on: [INFRA-0003, INFRA-0004, OPS-0003, CAD-0005, PLAT-0014, PLAT-0018]
-decisions: [D-18, D-44, D-46, D-104, D-280, D-369]
+decisions: [D-18, D-44, D-46, D-104, D-280, D-369, D-372]
 blocked_by_oq: []
 acceptance:
   - "Given the repo, when the parity report runs, then it lists for staging and production the Workers each deploys, the routes each serves, and each deployed Worker's vars, bindings, generated secrets and key pairs, limits (period and what fills them) and schedules, and the deploy config names each deploy job reads"
@@ -47,7 +48,8 @@ tasks:
   - pure parity model and diff over deploy lists, route table, wrangler env levels and deploy job env names
   - allowed-differences file, each entry with a reason and a decision or follow-up reference
   - parity check in the environments suite; report in the production-plan job's summary
-  - live route scenarios generated from ROUTE_TABLE for both environments
+  - live route scenarios generated from ROUTE_TABLE, one per row per environment
+  - trim reachability.production-routes to its staging-only/held half
 ---
 
 ## Intent
@@ -56,7 +58,7 @@ On launch night three of five faults came from staging running a different mix f
 ## Interface
 `node development/scripts/environments/parity.mjs [--markdown]`: exit 0 when every difference is allowed, 1 naming each unexplained or stale one.
 `parity-allowed.json`: `[{ "kind", "subject", "why", "ref" }]`.
-Live scenarios `routes.<component>-<path-slug>`, one per route-table row.
+Live scenarios `routes.<env>.<component>-<path-slug>`, one per route-table row per environment (staging ones need `access`, production ones nothing).
 
 ## Notes
 From the Dec 17 launch retrospective (rollout story B, recommendations 8 and 11; Stephen approved all on Dec 17). Deploy paths: Stephen merges.
