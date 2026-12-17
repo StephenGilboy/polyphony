@@ -1,7 +1,7 @@
 // Run by the "production" project: the Worker as wrangler.jsonc's
-// env.production configures it, called over a real service binding. Like
-// Fugue, Tonic serves production: it is held from the deploy by held.json
-// (FU-401), not by a refusal here.
+// env.production configures it, called over a real service binding. Tonic
+// serves production: CAD-0005 releases it, and a release list, never a
+// refusal here, is what keeps a Worker out (FU-401).
 import { describe, expect, it } from "vitest";
 import { UNAVAILABLE, call, motif, publish, putPointer, putVersion, canonical, docVariant, sampleDoc, servedVersion } from "../fixtures/world.ts";
 import { REFUSED, claimsNow, sign } from "../helpers.ts";

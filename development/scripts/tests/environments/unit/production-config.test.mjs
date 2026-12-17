@@ -1,0 +1,123 @@
+// CAD-0005 PR 1: production's config before the launch. Cadence's MCP
+// server name is deploy config per environment (D-367); Echo is never bound
+// on production (D-18); Fermata's production pages get the site's name and
+// /privacy on production's host (FU-644).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { SAMPLE_HOSTS } from "../../../../../edge/packages/testkit/src/environments.ts";
+import { MCP_SERVER_NAME_VAR, VAR_PLACEHOLDERS, checkWorker, deployConfigFor, mcpServerNameProblem } from "../../../environments/lib/rules.mjs";
+import { readJsonc } from "../../../environments/lib/jsonc.mjs";
+import { CONDITIONAL_VARS, checkJob, requiredNames } from "../../../deploy/lib/config.mjs";
+
+const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../..");
+const OWNER = "FixtureOwnerSubject".padEnd(43, "_");
+const GRANT = JSON.stringify({ limit: 41, period: 10 });
+const facts = (over = {}) => ({ ownerSubjectId: OWNER, grantLimit: GRANT, serverName: "fixture-server", siteName: "Fixture Site", ...over });
+const read = (component) => {
+  const parsed = readJsonc(readFileSync(join(REPO, `edge/workers/${component}/wrangler.jsonc`), "utf8"));
+  assert.ok(parsed.ok);
+  return structuredClone(parsed.value);
+};
+const rules = (findings) => findings.map((f) => f.rule);
+
+test("given the server name placeholder, it is filled in staging and production only, from the variable", () => {
+  assert.equal(MCP_SERVER_NAME_VAR, "POLYPHONY_MCP_SERVER_NAME");
+  assert.deepEqual(VAR_PLACEHOLDERS["{{mcp-server-name}}"], ["staging", "production"]);
+  const r = deployConfigFor("cadence", "production", read("cadence"), SAMPLE_HOSTS, facts());
+  assert.ok(r.ok, r.reason);
+  assert.equal(r.value.env.production.vars.CADENCE_SERVER_NAME, "fixture-server");
+});
+
+test("security: given no server name or a bad one, the deploy refuses naming the variable, never the value", () => {
+  for (const bad of [undefined, "", "Robin", "ab", "-x-y", "x-y-", "has space", "x".repeat(41), "{{mcp-server-name}}"]) {
+    const r = deployConfigFor("cadence", "production", read("cadence"), SAMPLE_HOSTS, facts({ serverName: bad }));
+    assert.equal(r.ok, false, String(bad));
+    assert.match(r.reason, /POLYPHONY_MCP_SERVER_NAME/);
+    if (typeof bad === "string" && bad.length > 3 && !bad.includes("{{")) assert.ok(!r.reason.includes(bad), r.reason);
+  }
+  for (const good of ["stephen-gilboy", "polyphony-staging", "abc"]) assert.equal(mcpServerNameProblem(good), null, good);
+});
+
+test("given a run that deploys Cadence, the job needs the server name and refuses a bad one by name", () => {
+  assert.deepEqual(CONDITIONAL_VARS[MCP_SERVER_NAME_VAR], ["{{mcp-server-name}}"]);
+  const uses = new Set(["{{mcp-server-name}}"]);
+  for (const job of ["staging", "production"]) {
+    const base = Object.fromEntries(requiredNames(job).map((n) => [n, "set"]));
+    assert.ok(checkJob(job, base, { placeholders: uses }).some((x) => x.includes(`${MCP_SERVER_NAME_VAR} not set`)), job);
+    assert.ok(!checkJob(job, base, { placeholders: new Set() }).some((x) => x.includes(MCP_SERVER_NAME_VAR)), job);
+    const bad = checkJob(job, { ...base, [MCP_SERVER_NAME_VAR]: "Not A Name" }, { placeholders: uses });
+    assert.ok(bad.some((x) => x.includes(MCP_SERVER_NAME_VAR)) && !bad.join(" ").includes("Not A Name"), bad.join("; "));
+  }
+});
+
+test("given deploy.yml and the repo settings, staging and production pass and list the server name, and production its limit variables", () => {
+  const yml = readFileSync(join(REPO, ".github/workflows/deploy.yml"), "utf8");
+  const job = (name, next) => yml.slice(yml.indexOf(`\n  ${name}:\n`), next ? yml.indexOf(`\n  ${next}:\n`) : undefined);
+  const settings = JSON.parse(readFileSync(join(REPO, "development/scripts/repo-settings/settings.json"), "utf8"));
+  const production = ["POLYPHONY_MCP_SERVER_NAME", "POLYPHONY_FERMATA_LIFETIMES", "POLYPHONY_FERMATA_SIGN_IN_LIMITS", "POLYPHONY_FERMATA_OAUTH_LIMIT", "POLYPHONY_CADENCE_GRANT_LIMIT"];
+  for (const [name, next, names] of [["staging", "staging-live", ["POLYPHONY_MCP_SERVER_NAME"]], ["production", null, production]]) {
+    for (const n of names) {
+      assert.match(job(name, next), new RegExp(`\\n {10}${n}: \\$\\{\\{ vars\\.${n} \\}\\}\\n`), `${name}: ${n}`);
+      assert.ok(settings.environments[name].variables.includes(n), `${name} settings: ${n}`);
+    }
+  }
+});
+
+test("security: given a production service binding to Echo, the check refuses it (D-18); the repo's Cadence binds none", () => {
+  assert.deepEqual(checkWorker("cadence", read("cadence")).findings, []);
+  const c = read("cadence");
+  c.env.production.services.push({ binding: "MOTIF_ECHO", service: "polyphony-motif-echo-production", entrypoint: "EchoMotif" });
+  assert.ok(rules(checkWorker("cadence", c).findings).includes("no-echo-in-production"));
+});
+
+test("given Echo's binding missing from production only, the binding check allows it; missing from staging, it still refuses", () => {
+  const c = read("cadence");
+  assert.ok(!c.env.production.services.some((s) => s.binding === "MOTIF_ECHO"));
+  assert.ok(!rules(checkWorker("cadence", c).findings).includes("binding-names"));
+  c.env.staging.services = c.env.staging.services.filter((s) => s.binding !== "MOTIF_ECHO");
+  c.env.production.services.push({ binding: "MOTIF_ECHO", service: "polyphony-motif-echo-production", entrypoint: "EchoMotif" });
+  assert.ok(rules(checkWorker("cadence", c).findings).includes("binding-names"));
+  const d = read("cadence");
+  d.env.production.services = d.env.production.services.filter((s) => s.binding !== "MOTIF_TONIC");
+  assert.ok(rules(checkWorker("cadence", d).findings).includes("binding-names"), "only Echo's binding may be left out");
+});
+
+test("given Fermata's production config, its pages get the site's name and /privacy on production's host", () => {
+  assert.deepEqual(VAR_PLACEHOLDERS["{{privacy-href}}"], ["staging", "production"]);
+  assert.deepEqual(VAR_PLACEHOLDERS["{{site-name}}"], ["staging", "production"]);
+  const c = read("fermata");
+  assert.equal(c.env.production.vars.SITE_NAME, "{{site-name}}");
+  assert.equal(c.env.production.vars.PRIVACY_HREF, "{{privacy-href}}");
+  const vars = { SITE_NAME: "{{site-name}}", PRIVACY_HREF: "{{privacy-href}}" };
+  const level = { ...read("cadence"), env: { production: { ...read("cadence").env.production, vars: { ...read("cadence").env.production.vars, ...vars } } } };
+  const r = deployConfigFor("cadence", "production", level, SAMPLE_HOSTS, facts());
+  assert.ok(r.ok, r.reason);
+  assert.equal(r.value.env.production.vars.SITE_NAME, "Fixture Site");
+  assert.equal(r.value.env.production.vars.PRIVACY_HREF, `https://${SAMPLE_HOSTS.production.host}/privacy`);
+  const none = deployConfigFor("cadence", "production", level, SAMPLE_HOSTS, facts({ siteName: "" }));
+  assert.equal(none.ok, false);
+  assert.match(none.reason, /POLYPHONY_SITE_NAME/);
+});
+
+test("given Fermata's production Turnstile sitekey placeholder, it is filled from production's state in production only, and never with a test key (FU-497, D-267)", () => {
+  assert.deepEqual(VAR_PLACEHOLDERS["{{fermata-turnstile-sitekey}}"], ["production"]);
+  const c = read("fermata");
+  assert.equal(c.env.production.vars.TURNSTILE_SITEKEY, "{{fermata-turnstile-sitekey}}");
+  assert.equal(Object.hasOwn(c.env.production.vars, "TURNSTILE_SECRET"), false, "the secret is a Worker secret, never a var");
+  const sitekey = ["0x4AAAAAAA", "FixtureSite", "key01"].join("");
+  const level = { ...read("cadence"), env: { production: { ...read("cadence").env.production, vars: { ...read("cadence").env.production.vars, TURNSTILE_SITEKEY: "{{fermata-turnstile-sitekey}}" } } } };
+  const r = deployConfigFor("cadence", "production", level, SAMPLE_HOSTS, facts({ turnstileSitekey: sitekey }));
+  assert.ok(r.ok, r.reason);
+  assert.equal(r.value.env.production.vars.TURNSTILE_SITEKEY, sitekey);
+  for (const bad of [undefined, "short", ["1x", "0".repeat(20), "AA"].join("")]) {
+    const no = deployConfigFor("cadence", "production", level, SAMPLE_HOSTS, facts({ turnstileSitekey: bad }));
+    assert.equal(no.ok, false, String(bad));
+    assert.match(no.reason, /fermata_turnstile_sitekey/);
+  }
+  const staging = read("fermata");
+  staging.env.staging.vars.TURNSTILE_SITEKEY = "{{fermata-turnstile-sitekey}}";
+  assert.ok(checkWorker("fermata", staging).findings.some((f) => f.path === "env.staging.vars.TURNSTILE_SITEKEY"), "staging keeps the test pair");
+});

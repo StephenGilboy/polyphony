@@ -1,8 +1,8 @@
 // Cadence's configuration (CAD-0002; D-104, FU-331). Pure. Every value is
 // deploy config or a generated secret, never committed: the environment,
 // Cadence's issuer (its MCP URL in this environment), the claims key set
-// every Motif also holds, Cadence's signing key, and on staging the Access
-// team and application. Problems are named, never valued. Counterpoint
+// every Motif also holds, Cadence's signing key, on staging the Access
+// team and application, and its MCP server name (D-367). Problems are named, never valued. Counterpoint
 // still judges the keys themselves when the shell builds them.
 
 export type Environment = "local" | "staging" | "production";
@@ -23,6 +23,8 @@ export type CadenceConfig = {
   readonly signingKey: SigningJwk;
   /** Set on staging only, where Access is in front. */
   readonly access: AccessFacts | null;
+  /** The MCP serverInfo.name (D-367): deploy config in staging and production, polyphony-local locally. */
+  readonly serverName: string;
 };
 
 export type ConfigProblem =
@@ -43,7 +45,9 @@ export type ConfigProblem =
   | "missing-signing-key"
   | "malformed-signing-key"
   | "missing-access-team"
-  | "missing-access-aud";
+  | "missing-access-aud"
+  | "missing-server-name"
+  | "bad-server-name";
 
 export type Parsed<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly problem: ConfigProblem };
 
@@ -52,6 +56,10 @@ const KEY_MEMBERS = new Set(["kty", "crv", "kid", "x"]);
 const SIGNING_MEMBERS = ["crv", "d", "kid", "kty", "x"];
 const TEAM_RE = /^https:\/\/[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
 const AUD_RE = /^[A-Za-z0-9._-]{1,128}$/;
+/** The name the deploy's check allows (development/scripts/environments/lib/rules.mjs, mcpServerNameProblem). */
+const SERVER_NAME_RE = /^[a-z][a-z0-9-]{1,38}[a-z0-9]$/;
+/** Local has no deploy config; its name says so. */
+export const LOCAL_SERVER_NAME = "polyphony-local";
 const B64URL = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 
 /**
@@ -184,6 +192,7 @@ export type ConfigVars = {
   readonly CADENCE_SIGNING_KEY?: unknown;
   readonly ACCESS_TEAM_DOMAIN?: unknown;
   readonly ACCESS_AUD?: unknown;
+  readonly CADENCE_SERVER_NAME?: unknown;
 };
 
 /** Cadence's whole configuration, or the first problem with it. Staging needs the Access facts. */
@@ -208,5 +217,9 @@ export function parseConfig(vars: ConfigVars): Parsed<CadenceConfig> {
     if (!a.ok) return a;
     access = a.value;
   }
-  return { ok: true, value: { environment: environment.value, issuer, authorizationServer, keys: keys.value, signingKey: signingKey.value, access } };
+  const name = setting(vars.CADENCE_SERVER_NAME);
+  if (name === undefined && environment.value !== "local") return { ok: false, problem: "missing-server-name" };
+  const serverName = name ?? LOCAL_SERVER_NAME;
+  if (!SERVER_NAME_RE.test(serverName)) return { ok: false, problem: "bad-server-name" };
+  return { ok: true, value: { environment: environment.value, issuer, authorizationServer, keys: keys.value, signingKey: signingKey.value, access, serverName } };
 }

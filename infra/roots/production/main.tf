@@ -1,7 +1,9 @@
 # Staging and production call the same modules and differ only in
-# terraform.tfvars, apart from what only staging has (its own host record
-# here, and its Access application from INFRA-0005). The infra gate step
-# checks that production calls no module staging doesn't.
+# terraform.tfvars, apart from what only staging has (its Access application
+# from INFRA-0005) and what only production has (the zone's rate limiting
+# rule, D-365, and Fermata's Turnstile widget, FU-497; staging uses
+# Cloudflare's test pair). The infra gate step checks that production calls
+# no other module staging doesn't.
 
 variable "zone_id" {
   description = "The zone's id, from an environment secret (D-06)."
@@ -65,6 +67,39 @@ module "rate_limit" {
   environment         = var.environment
   path                = "/mcp"
   requests_per_period = var.cadence_mcp_rate_limit
+}
+
+# D-368 (CAD-0005): production's host record, the apex. Proxied to 100::, so
+# only the Workers' routes answer; nothing else serves the host.
+module "dns" {
+  source = "../../modules/dns"
+
+  zone_id     = var.zone_id
+  environment = var.environment
+  records = {
+    host = { name = var.host, type = "AAAA", content = "100::", proxied = true }
+  }
+}
+
+# FU-497 (CAD-0005): Fermata's production widget, on production's host only.
+module "fermata_turnstile" {
+  source = "../../modules/turnstile"
+
+  account_id  = var.account_id
+  component   = "fermata"
+  environment = var.environment
+  domains     = [var.host]
+}
+
+output "fermata_turnstile_sitekey" {
+  description = "Fermata's public site key, read by the deploy (production-facts.mjs)."
+  value       = module.fermata_turnstile.sitekey
+}
+
+output "fermata_turnstile_secret" {
+  description = "Fermata's widget secret, written by the deploy as Fermata's TURNSTILE_SECRET."
+  value       = module.fermata_turnstile.secret
+  sensitive   = true
 }
 
 output "zone_facts" {

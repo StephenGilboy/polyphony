@@ -4,7 +4,7 @@
   - paragraph: Example Site
 - main:
   - heading "Terms of use" [level=1]
-  - paragraph: These terms cover using Example Site and its MCP server. Example Owner runs this site.
+  - paragraph: These terms cover using this site and its MCP server. Example Owner runs this site.
   - paragraph: "Last changed: 2026-12-13. These terms may change; this date shows when they last did."
   - paragraph:
     - text: Back to

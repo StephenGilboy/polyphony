@@ -15,18 +15,49 @@ paths:
   - development/scripts/tests/deploy/**
   - development/live/production/**
   - development/runbooks/production-launch.md
+  - edge/workers/cadence/src/shell/mcp.ts
+  - edge/workers/cadence/src/domain/config.ts
+  - edge/workers/cadence/test/**
+  - edge/workers/fermata/src/domain/config.ts
+  - edge/workers/fermata/test/**
+  - edge/workers/overture/wrangler.jsonc
+  - infra/roots/production/**
+  - infra/modules/turnstile/**
+  - development/scripts/environments/**
+  - development/scripts/bootstrap/**
+  - development/scripts/lib/bootstrap/**
+  - development/scripts/tests/environments/**
+  - development/scripts/tests/bootstrap/**
+  - development/scripts/tests/live/**
+  - development/scripts/tests/infra/**
+  - development/scripts/repo-settings/settings.json
+  - development/runbooks/bootstrap.md
+  - development/runbooks/deploy.md
+  - requirements/decisions/**
+  - development/backlog/followups/**
+  - .github/workflows/deploy.yml
+  - edge/packages/testkit/src/environments.ts
+  - edge/packages/testkit/test/**
+  - edge/workers/overture/test/**
+  - development/self-hosting.md
+  - infra/modules/dns/**
+  - development/scripts/infra/lib/static-checks.mjs
+  - development/live/reachability/**
 depends_on: [CAD-0003, CAD-0004, FER-0006, FER-0007, FER-0008, FER-0009, FER-0010, TON-0005, OPS-0003, INFRA-0004, OVT-0009]
-decisions: [D-18, D-20, D-46, D-47, D-44, D-104, D-08, D-09, D-34, D-36, D-37, D-39, D-06, D-35, D-42]
+decisions: [D-18, D-20, D-46, D-47, D-44, D-104, D-08, D-09, D-34, D-36, D-37, D-39, D-06, D-35, D-42, D-143, D-269, D-367, D-368]
 blocked_by_oq: []
 acceptance:
   - "until this story, the deploy pipeline leaves Cadence and Fermata out of production, and a test fails if either is in production's deploy list (D-18)"
-  - "Given the commit passed staging's live checks, including FER-0006's attack pass, when the Owner approves the production environment, then Fermata, Tonic and Cadence deploy to production through the pipeline, Motifs before Cadence, with the routes from D-44's table on the production host"
+  - "Given the commit passed staging's live checks, including FER-0006's attack pass, when the Owner approves the production environment, then Fermata, Tonic, Overture's legal pages and Cadence deploy to production through the pipeline, Motifs before Cadence, with the routes from D-44's table on the production host"
   - "production's unauthenticated smoke checks pass: the protected resource metadata and Fermata's authorization-server metadata are served at their URLs with matching issuer and resource, /mcp without a token answers 401 with the metadata challenge, and paths outside the route table answer 404"
   - "the deploy refuses to start while any Owner identity or host config for production is missing (D-104), or while the production host has no proxied record (D-44)"
   - "Echo is neither deployed to nor bound in production, and a check fails if it is"
   - "before the approval is asked for, the Dec 14 security audit's launch gaps are closed: the storage check runs on every deploy (FU-498, D-356), a reused refresh token revokes its Grant (FU-725), and the public OAuth endpoints are rate limited (FU-475, FU-635)"
   - "every FER-0006 finding marked blocking is closed, or accepted by the Owner in a decision, before the approval is asked for"
-  - "the Owner's TOTP secret and backup codes for production are enrolled from the bootstrap command before the approval (HUMAN step)"
+  - "the Owner's TOTP secret for production is enrolled from the bootstrap command before the approval, and backup codes are made on production's Grants page after the deploy (HUMAN step, D-355)"
+  - "Given production, when an MCP client connects, then the server names itself by the deploy config's server name (stephen-gilboy), and staging by its own (D-367)"
+  - "the deploy refuses while the sign-in sender isn't verified for Email Sending, or while any of production's limit variables is missing (FU-135)"
+  - "Overture serves only /privacy, /privacy.md, /terms, /terms.md and /connect/assets/* in production; its home and connect pages wait for OVT-0007"
   - "after the deploy, the Owner connects a real MCP client to production, signs in, releases the Owner Grant with a TOTP code, and calls a Tonic Tool (HUMAN step recorded in PR notes)"
   - "the Owner sets Lockdown on production and clears it again before anyone else connects, proving the panic path works there (HUMAN step recorded in PR notes)"
   - "a production-launch runbook says what to check before approving, what the smoke checks prove, and how to roll back: Lockdown first, then the last good commit through the pipeline"
@@ -38,6 +69,7 @@ security:
   - "Given the production smoke checks, then they use no Owner credential and write nothing to production storage"
   - "Given a workers.dev or preview URL for any production Worker, when it is requested, then nothing answers"
   - "Given a request over plain HTTP to any production MCP or OAuth URL, then it gets an error and never a redirect (D-44)"
+  - "Given the production mail onboarding, then no MX, SPF or DMARC record on the apex changes (FU-135)"
   - "Given the repo, the workflow log and the PR, then the production host, the Owner's identity and every limit number appear only as config names, never as values (D-06, D-104)"
 tasks:
   - "before approval: FER-0006's report and blocking findings checked; production email onboarding confirmed (human-gated, FU-135); Owner factors enrolled"
