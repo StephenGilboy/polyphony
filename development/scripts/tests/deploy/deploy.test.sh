@@ -255,6 +255,14 @@ trap 'rm -rf "$SCRATCH" "$FAKEBIN" "$STUBNODE"' EXIT
     printf '#!/usr/bin/env bash\n'
     printf 'printf "%%s\\n" "$*" >>%q\n' "$SCRATCH/node-argv.log"
     printf 'export STUB_API=%q STUB_API_LOG=%q\n' "$SCRATCH/api.json" "$SCRATCH/api.log"
+    # PLAT-0020: STUB_PARITY_FAIL makes the parity check fail as a broken main would.
+    cat <<'SH'
+if [[ -n "${STUB_PARITY_FAIL:-}" && "${1:-}" == */parity.mjs ]]; then
+    echo "# Staging and production (stub: 1 problem)"
+    echo 'parity: worker "x: staging only" differs' >&2
+    exit 1
+fi
+SH
     printf 'exec %q --import=%q "$@"\n' "$REAL_NODE" "$HERE/stub/fetch.mjs"
 } >"$STUBNODE/node"
 chmod +x "$STUBNODE/node"
@@ -529,6 +537,35 @@ security_given_the_production_plan_job_then_it_plans_read_only_without_a_lock_an
     done
     no_sentinel "$out"
     no_sentinel_in_files
+}
+
+given_the_production_plan_job_then_the_summary_shows_the_parity_report_before_the_plan() {
+    local out
+    given "the production-plan job on the repo as it is"
+    job_env production-plan
+    api "$(plan_routes)"
+    when "production-plan.sh runs"
+    out="$(run "$DEPLOY/production-plan.sh")" || { show "$out"; fail "it failed"; }
+    then_ "the summary has the parity report (PLAT-0020, D-372), every difference explained, ahead of the plan"
+    grep -q '^# Staging and production (PLAT-0020, D-372)$' "$GITHUB_STEP_SUMMARY" || { show "$(head -20 "$GITHUB_STEP_SUMMARY")"; fail "no parity report"; }
+    grep -q '^Every difference is explained ([0-9]*)\.$' "$GITHUB_STEP_SUMMARY" || fail "the report doesn't say every difference is explained"
+    (($(grep -n '^# Staging and production' "$GITHUB_STEP_SUMMARY" | cut -d: -f1) < $(grep -n '^## Production plan for' "$GITHUB_STEP_SUMMARY" | cut -d: -f1))) || fail "the report isn't ahead of the plan"
+    no_sentinel "$out"
+    no_sentinel_in_files
+}
+
+given_a_parity_check_that_fails_then_production_plan_fails_before_planning() {
+    local out
+    given "the production-plan job on a main whose parity check fails"
+    job_env production-plan
+    api "$(plan_routes)"
+    when "production-plan.sh runs"
+    if out="$(STUB_PARITY_FAIL=1 run "$DEPLOY/production-plan.sh")"; then show "$out"; fail "it passed"; fi
+    then_ "it fails naming D-372 and the summary, the report is in the summary, nothing was planned and no digest was output"
+    grep -q 'the parity check failed (D-372)' <<<"$out" || { show "$out"; fail "not named"; }
+    grep -q '^# Staging and production' "$GITHUB_STEP_SUMMARY" || fail "the report isn't in the summary"
+    if grep -q '^plan ' "$STUB_LOG"; then fail "it planned"; fi
+    if grep -q '^digest=' "$GITHUB_OUTPUT"; then fail "a digest was output"; fi
 }
 
 security_given_a_config_gap_before_the_approval_then_production_plan_fails_naming_it_and_passes_nothing_on() {
@@ -1297,6 +1334,8 @@ scenarios=(
     security_given_an_api_token_or_write_credential_in_staging_live_then_it_refuses
     security_given_a_missing_secret_then_each_job_refuses_naming_it_and_runs_nothing
     security_given_the_production_plan_job_then_it_plans_read_only_without_a_lock_and_shows_no_value
+    given_the_production_plan_job_then_the_summary_shows_the_parity_report_before_the_plan
+    given_a_parity_check_that_fails_then_production_plan_fails_before_planning
     security_given_drift_yml_disabled_then_production_plan_fails
     security_given_a_config_gap_before_the_approval_then_production_plan_fails_naming_it_and_passes_nothing_on
     security_given_a_production_variable_changed_after_the_plan_then_production_refuses_before_any_apply_naming_it
