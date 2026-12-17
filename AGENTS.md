@@ -11,6 +11,18 @@ A story says what we want and why (its `## Intent`). Everything else in it is th
 3. **Plan review**: a Plan reviewer checks the plan for gaps, improvements and drift from intent. No tests or code before APPROVE.
 4. **Build and review**: tests first, then code, then the implementation review.
 
+## Sessions (PLAT-0019)
+
+Each role runs in an agent session (a thread). A session re-reads its whole context on every step, so a long session that collects jobs costs more per step and holds everyone who waits on it. These rules keep sessions small.
+
+1. **One job per session.** A session builds one story or chain, reviews one PR round, runs the merge lane, or tracks one list. Asked to take a second standing job (reviewing, labelling, tracking), it says so and asks for a new session instead.
+2. **One builder per story or chain.** The builder starts from the story, writes the plan and builds every PR of the chain, and ends when the last PR merges. Its handoff is the repo: the plan, the PR notes and `development/orchestrator.md` State.
+3. **A fresh session per review.** Every plan review and every code review round is a new, short session that reads only what `development/review/reviewer-brief.md` lists, writes its verdict, labels and ends. No review is sent to a session that builds, steers or reviewed something else.
+4. **Hand off before it gets big.** Past about 150,000 tokens of context, or 3 days, whichever comes first, a session writes a handoff note from `development/templates/handoff.md`, asks for a fresh session to carry on, and ends.
+5. **Wait outside the turn.** Never sleep in a loop inside a turn to watch a gate, CI or a deploy. A wait that fits in one blocking command runs as one command; a longer one is started in the background, the session schedules a wake-up and ends its turn, and on waking reads the result (`local-gate.sh --status` for the gate, runbook `development/runbooks/local-gate.md`).
+
+Mechanical jobs (the merge lane, labelling, status lists) run on a smaller model; building, reviewing and security work stay on the tiers below.
+
 ## Implementer
 
 You get one story id.
@@ -42,7 +54,7 @@ Never invent product behaviour: if the intent can't be met without a product cho
 
 ## Plan reviewer
 
-A separate agent, at least the Implementer's tier, that did not write the plan. Do your own quick survey (the same reading list, including a spot-check of the plan's outside sources for a security story) so you can tell whether the plan's picture of the world is right; don't take its word. Check it against `development/review/plan-checklist.md`. Write your verdict under `## Plan review` at the end of the plan file, end it with a `#### Not checked` list (see Reviewer), and return exactly one of:
+A separate agent, at least the Implementer's tier, that did not write the plan, in a fresh session that starts from `development/review/reviewer-brief.md`. Do your own quick survey (the same reading list, including a spot-check of the plan's outside sources for a security story) so you can tell whether the plan's picture of the world is right; don't take its word. Check it against `development/review/plan-checklist.md`. Write your verdict under `## Plan review` at the end of the plan file, end it with a `#### Not checked` list (see Reviewer), and return exactly one of:
 
 - `APPROVE`: optional non-blocking suggestions.
 - `CHANGES`: a numbered list of gaps or problems, each with what would fix it.
@@ -52,7 +64,7 @@ At most two CHANGES rounds, then ESCALATE.
 
 ## Reviewer
 
-A higher-tier model that did not see the code being written. Read the story, its approved plan, its decisions, the diff and `development/review/checklist.md`. Return exactly one of, and append it to the PR notes under `## Code review` as a line `### Round <n>: <VERDICT> (<top|mid> tier, <date>)` (the merge script reads the last one):
+A higher-tier model that did not see the code being written, in a fresh session per round that starts from `development/review/reviewer-brief.md`. Read the story, its approved plan, its decisions, the diff and `development/review/checklist.md`. Return exactly one of, and append it to the PR notes under `## Code review` as a line `### Round <n>: <VERDICT> (<top|mid> tier, <date>)` (the merge script reads the last one):
 
 - `APPROVE`
 - `CHANGES`: a numbered list of BLOCKING findings, each with `file:line` and what would make it pass; optional non-blocking notes after.
@@ -62,7 +74,7 @@ Under the verdict, end every round with `#### Not checked`: one line for each th
 
 ## Orchestrator
 
-Runs waves from `development/backlog/readiness.md`: at most two stories in flight at once. For each: spawn the Implementer to survey and plan, then a Plan reviewer, then the Implementer to build, then the Reviewer; at most two fix rounds at each review, then ESCALATE. A story whose plan changes another waiting story's assumptions gets a note in that story's follow-ups so its own survey picks it up. Doesn't merge PRs one by one: after an APPROVE it labels the PR `merge-ready`, and the steward runs `development/scripts/merge-lane.sh`, which merges labelled PRs one at a time, oldest first, through `development/scripts/review-and-merge.sh` and never merges a PR that changes `requirements/` or a deploy path (D-310 to D-314, runbook `development/runbooks/merge-lane.md`). Each merge is a squash with the message from `development/merge-message-template.md` (D-43); the merge script refuses a PR whose tests or code come before the plan's APPROVE, whose files fall outside the story's `paths:`, whose `check` is not green, or whose message would have an empty section. Keeps `development/orchestrator.md` current (State section rewritten on every change) so a new session, another model or Stephen can pick up. Records process decisions as files in `requirements/decisions/`. Files follow-ups as `FU-nnn`, one file each in `development/backlog/followups/`. Once a week, rolls up the `What slowed me down` lines of the stories merged that week into one list with counts, and files a follow-up for anything that shows up in two or more stories. For a chain of PRs under one plan, the plan review covers the chain and each PR gets its own code review.
+Runs waves from `development/backlog/readiness.md`: at most two stories in flight at once. For each: start one builder session (the Implementer) to survey, plan and build, and a fresh reviewer session for every plan review and code review round (Sessions, above); at most two fix rounds at each review, then ESCALATE. A story whose plan changes another waiting story's assumptions gets a note in that story's follow-ups so its own survey picks it up. Doesn't merge PRs one by one: after a code review APPROVE the reviewer labels the PR `merge-ready` (`development/review/reviewer-brief.md`), and the steward runs `development/scripts/merge-lane.sh`, which merges labelled PRs one at a time, oldest first, through `development/scripts/review-and-merge.sh` and never merges a PR that changes `requirements/` or a deploy path (D-310 to D-314, runbook `development/runbooks/merge-lane.md`). Each merge is a squash with the message from `development/merge-message-template.md` (D-43); the merge script refuses a PR whose tests or code come before the plan's APPROVE, whose files fall outside the story's `paths:`, whose `check` is not green, or whose message would have an empty section. Keeps `development/orchestrator.md` current (State section rewritten on every change) so a new session, another model or Stephen can pick up. Records process decisions as files in `requirements/decisions/`. Files follow-ups as `FU-nnn`, one file each in `development/backlog/followups/`. Once a week, rolls up the `What slowed me down` lines of the stories merged that week into one list with counts, and files a follow-up for anything that shows up in two or more stories. For a chain of PRs under one plan, the plan review covers the chain and each PR gets its own code review.
 
 ## Decision and follow-up numbers (PLAT-0011)
 
@@ -84,6 +96,8 @@ These apply to every role. Each one exists because skipping it cost a person's t
 | security, auth, signing, edge wiring, infra (CTR-0002, FER-*, CAD-*, INFRA-*) | top tier | top tier | top tier |
 | well-specified pure domain (CTR-0001, TON-0001 core) | mid tier | top tier | top tier |
 | platform scripts, docs | mid tier | mid tier | mid tier |
+
+The merge lane steward, labelling and status lists: mid tier (Sessions, above).
 
 ## Human-gated
 
