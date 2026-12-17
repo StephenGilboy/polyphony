@@ -16,6 +16,7 @@ use serde::Serialize;
 use crate::audience::Audience;
 use crate::config::{RepertoireConfig, SourceLabel, Theme};
 use crate::error::{Problems, RepertoireError, Rule, field, index};
+use crate::flags::security_change;
 use crate::ids::{LessonId, SketchRef};
 use crate::injection::{injection_net, joined_injection_net};
 use crate::json::{J, array, object, parsed, read, word};
@@ -132,6 +133,26 @@ impl Date {
             }),
             _ => Err(Rule::InvalidDate),
         }
+    }
+}
+
+impl Date {
+    /// Days since 1970-01-01 (Howard Hinnant's `days_from_civil`).
+    pub(crate) fn day_number(self) -> i64 {
+        let y = i64::from(self.year) - i64::from(self.month <= 2);
+        let era = y.div_euclid(400);
+        let yoe = y - era * 400;
+        let m = i64::from(self.month);
+        let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + i64::from(self.day) - 1;
+        let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+        era * 146_097 + doe - 719_468
+    }
+
+    /// Whole calendar months from `month` to this date's month (never
+    /// below zero).
+    pub(crate) fn months_since(self, month: Month) -> u32 {
+        let at = |y: u16, m: u8| i64::from(y) * 12 + i64::from(m);
+        u32::try_from(at(self.year, self.month) - at(month.year, month.month)).unwrap_or(0)
     }
 }
 
@@ -271,8 +292,8 @@ impl Lesson {
     pub fn hash(&self) -> &Sha256Digest {
         &self.hash
     }
-    /// Whether the Owner's approval was marked a security change (computed
-    /// in PR 6; stored so it outlives a Withdrawal).
+    /// Whether the approved text touches a security control (D-346 item 3),
+    /// set at publishing; stored so it outlives a Withdrawal.
     pub fn security_change(&self) -> bool {
         self.security_change
     }
@@ -363,28 +384,48 @@ impl Record {
             Self::Withdrawn(w) => &w.supersedes,
         }
     }
+    /// The stored security-change flag, kept after a Withdrawal.
+    pub fn security_change(&self) -> bool {
+        match self {
+            Self::Published(l) => l.security_change,
+            Self::Withdrawn(w) => w.security_change,
+        }
+    }
+}
+
+/// What [`publish`] needs to set the security-change flag: the config's
+/// security Themes and the stored Lessons a `contradicts` link may name.
+#[derive(Debug, Clone, Copy)]
+pub struct FlagInput<'a> {
+    /// The config.
+    pub config: &'a RepertoireConfig,
+    /// Stored Lessons (more is harmless).
+    pub published: &'a [&'a Record],
 }
 
 /// Publishes `proposal` with the `audience` the Owner chose, if
 /// `confirmed` is the hash of exactly that text. Anything the Owner didn't
 /// see, a Supersede link or an Audience included, is a `hash_mismatch`.
+/// The security-change flag is computed from the approved text and stored.
 pub fn publish(
     proposal: &Proposal,
     audience: Audience,
     confirmed: &Sha256Digest,
     id: LessonId,
     date: Date,
+    flags: FlagInput<'_>,
 ) -> Result<Lesson, Rule> {
     let (text, hash) = proposal.approval(audience);
     if &hash != confirmed {
         return Err(Rule::HashMismatch);
     }
+    let security_change = security_change(&text, flags.config, flags.published);
     Ok(Lesson {
         id,
         text,
         published: date,
         hash,
-        security_change: false,
+        security_change,
         synthetic: proposal.synthetic,
     })
 }
@@ -497,7 +538,9 @@ fn proposal(p: &mut Problems, v: &J, config: &RepertoireConfig) -> Option<Propos
         "$.applies_when",
         AppliesWhen::check,
     );
-    let themes = o.get("themes").and_then(|v| themes(p, v, config));
+    let themes = o
+        .get("themes")
+        .and_then(|v| themes(p, v, config, MIN_THEMES));
     let basis = o.get("basis").and_then(|v| {
         word(p, v, "$.basis", &["measured", "observed", "judgement"]).map(|w| match w {
             "measured" => Basis::Measured,
@@ -563,9 +606,15 @@ fn proposal(p: &mut Problems, v: &J, config: &RepertoireConfig) -> Option<Propos
     })
 }
 
-fn themes(p: &mut Problems, v: &J, config: &RepertoireConfig) -> Option<Vec<Theme>> {
+/// Reads `min` to [`MAX_THEMES`] distinct Themes from the vocabulary.
+pub(crate) fn themes(
+    p: &mut Problems,
+    v: &J,
+    config: &RepertoireConfig,
+    min: usize,
+) -> Option<Vec<Theme>> {
     let items = array(p, v, "$.themes", MAX_THEMES)?;
-    if items.len() < MIN_THEMES {
+    if items.len() < min {
         p.push(RepertoireError::new("$.themes", Rule::TooFew));
         return None;
     }

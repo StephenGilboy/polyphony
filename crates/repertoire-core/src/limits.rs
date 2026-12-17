@@ -92,7 +92,14 @@ pub const MAX_PROPOSAL_BYTES: usize = ESCAPED
     + (MAX_EVIDENCE + MAX_SUPERSEDES) * ITEM
     + 32 * ITEM;
 
+/// The most bytes of a Sketch input, derived from the limits.
+pub const MAX_SKETCH_INPUT_BYTES: usize = ESCAPED * (MAX_SKETCH_BYTES + MAX_SKETCH_TITLE_CHARS)
+    + MAX_SHELF_NAME_CHARS
+    + MAX_THEMES * (MAX_THEME_CHARS + ITEM)
+    + 8 * ITEM;
+
 const _: () = assert!(MAX_DEPTH >= 4);
+const _: () = assert!(MAX_SKETCH_INPUT_BYTES < 1 << 20);
 const _: () = assert!(MAX_PROPOSAL_BYTES < 1 << 20);
 const _: () = assert!(MAX_PROBLEMS >= 2);
 const _: () = assert!(MIN_THEMES <= MAX_THEMES);

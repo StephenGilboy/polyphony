@@ -15,9 +15,11 @@
 //!
 //! # Ways in
 //!
-//! A [`RepertoireConfig`] comes only from [`check_config`] and a
-//! [`Proposal`] only from [`check_proposal`]; both take bytes, and checked
-//! types have no `Deserialize`.
+//! A [`RepertoireConfig`] comes only from [`check_config`], a [`Proposal`]
+//! only from [`check_proposal`] and a [`SketchDraft`] only from
+//! [`check_sketch`]; all take bytes, and checked types have no
+//! `Deserialize`. A [`ClientLabel`] comes only from
+//! [`ClientLabel::from_name`].
 //!
 //! ```compile_fail
 //! let c: repertoire_core::RepertoireConfig = serde_json::from_str("{}").unwrap();
@@ -26,14 +28,26 @@
 //! ```compile_fail
 //! let p: repertoire_core::Proposal = serde_json::from_str("{}").unwrap();
 //! ```
+//!
+//! ```compile_fail
+//! let s: repertoire_core::SketchDraft = serde_json::from_str("{}").unwrap();
+//! ```
+//!
+//! # Framing
+//!
+//! [`render_lessons`] and [`render_sketches`] open every answer with
+//! [`LIBRARY_FRAMING`] or [`SKETCH_FRAMING`] (D-346).
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
 mod audience;
+mod client;
 mod config;
 mod credentials;
 mod error;
+mod flags;
 mod fold;
+mod framing;
 mod ids;
 mod injection;
 mod json;
@@ -41,23 +55,28 @@ mod lesson;
 pub mod limits;
 mod pii;
 mod shareable;
+mod sketch;
 mod synthetic;
 mod text;
 mod url;
 
 pub use audience::{Audience, Lookup, PublishedView, View, Viewer, lookup, view, visible};
+pub use client::{ClientLabel, ClientName};
 pub use config::{
     Host, Licence, PrivateTerm, RepertoireConfig, ShelfName, SourceLabel, Theme, check_config,
 };
 pub use error::{RepertoireError, Rule};
+pub use flags::{SECURITY_WORDS, security_change, touches};
 pub use fold::fold;
+pub use framing::{LIBRARY_FRAMING, SKETCH_FRAMING, render_lessons, render_sketches};
 pub use ids::{GroupId, ID_BITS, LessonId, ProposalRef, SketchRef};
 pub use injection::{injection_net, joined_injection_net};
 pub use lesson::{
-    ApprovedText, Basis, Date, Evidence, Lesson, Month, NetInput, Proposal, Record, Supersede,
-    SupersedeKind, WithdrawalReason, Withdrawn, check_proposal, publish, withdraw,
+    ApprovedText, Basis, Date, Evidence, FlagInput, Lesson, Month, NetInput, Proposal, Record,
+    Supersede, SupersedeKind, WithdrawalReason, Withdrawn, check_proposal, publish, withdraw,
 };
 pub use shareable::{shareable_link, shareable_net};
+pub use sketch::{Sketch, SketchDraft, SketchText, check_sketch, sketch_expired};
 pub use synthetic::{Environment, Synthetic, deployable};
 pub use text::{
     AppliesWhen, CodeProse, Described, Line, Prose, ReviewNote, SketchTitle, Title, WhatHappened,
