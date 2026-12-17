@@ -115,3 +115,9 @@ random_id!(
     SketchRef,
     "S-"
 );
+random_id!(
+    /// A Group's or person Audience's id (D-352): `G-` and ten base32
+    /// characters.
+    GroupId,
+    "G-"
+);
