@@ -5,9 +5,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { dirname, resolve } from "node:path";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { differences, judge, parityFacts, readRepoFacts, renderMarkdown } from "../../../environments/lib/parity.mjs";
+import { KNOWN_KEYS, deployJobEnv, differences, judge, parityFacts, readRepoFacts, refExistsIn, renderMarkdown } from "../../../environments/lib/parity.mjs";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../..");
 const CLI = resolve(REPO, "development/scripts/environments/parity.mjs");
@@ -187,6 +189,91 @@ test("given an allowed entry with no reason, or a reference that names no decisi
   const d = { kind: "worker", subject: "motif-echo: staging only" };
   const j = judge([d], [{ ...d, why: "", ref: "D-18" }, { ...d, subject: "x", why: "y", ref: "D-99999" }, { ...d, subject: "z", why: "y", ref: "nope" }], (ref) => ref === "D-18");
   assert.equal(j.invalid.length, 3);
+});
+
+// Code review round 1: an env-level key the model doesn't know fails, never passes silently.
+const withLevel = (component, env, extra) => {
+  const i = inputs();
+  i.configs[component].env[env] = { ...i.configs[component].env[env], ...extra };
+  return i;
+};
+
+test("given a staging-only binding kind the check doesn't know (ai), when the check runs, then it fails naming the Worker and the key, and no allowed entry can excuse it", () => {
+  const ds = differences(parityFacts(withLevel("cadence", "staging", { ai: { binding: "AI" } })));
+  const d = ds.find((x) => x.kind === "unknown");
+  assert.match(d.subject, /^cadence ai: a staging setting the parity check doesn't know/);
+  const j = judge(ds, [{ ...d, why: "try to excuse it", ref: "D-18" }], () => true);
+  assert.equal(j.invalid.length, 1);
+  assert.ok(j.unexplained.some((x) => x.kind === "unknown"));
+  assert.match(renderMarkdown(parityFacts(withLevel("cadence", "staging", { ai: { binding: "AI" } })), j), /## Settings the check doesn't know/);
+});
+
+test("given workers_dev on production only, or compatibility_flags that differ, when the check runs, then each is a setting difference and no value appears", () => {
+  const a = differences(parityFacts(withLevel("cadence", "production", { workers_dev: true })));
+  assert.deepEqual(subjects(a, "setting"), ["cadence workers_dev: production only"]);
+  const i = withLevel("cadence", "staging", { compatibility_flags: ["nodejs_compat", "secret_flag_value"] });
+  i.configs.cadence.env.production.compatibility_flags = ["nodejs_compat"];
+  const b = differences(parityFacts(i));
+  assert.deepEqual(subjects(b, "setting"), ["cadence compatibility_flags: differs"]);
+  assert.doesNotMatch(JSON.stringify(b) + renderMarkdown(parityFacts(i), judge(b, [], () => true)), /secret_flag_value/);
+});
+
+test("given settings that differ only by the environment in a name, then they are not a difference", () => {
+  const i = withLevel("cadence", "staging", { observability: { enabled: true, logs: { destination: "polyphony-cadence-staging" } } });
+  i.configs.cadence.env.production.observability = { logs: { destination: "polyphony-cadence-production" }, enabled: true };
+  assert.deepEqual(subjects(differences(parityFacts(i)), "setting"), []);
+});
+
+test("given every env-level key the repo's Workers use, then each is known: compared, or ignored with a reason", () => {
+  const f = parityFacts(readRepoFacts(REPO));
+  for (const env of ["staging", "production"]) for (const c of f[env].workers) assert.deepEqual(f[env].config[c].unknown, [], `${env} ${c}`);
+  for (const [k, why] of Object.entries(KNOWN_KEYS)) assert.ok(why.trim() !== "", k);
+});
+
+test("given two different committed literals for the same var, then it is a difference that names neither value", () => {
+  const i = withLevel("fermata", "staging", { vars: { POLYPHONY_ENVIRONMENT: "staging", SITE_NAME: "{{site-name}}", HSTS: "max-age=1-staging-literal" } });
+  i.configs.fermata.env.production.vars = { POLYPHONY_ENVIRONMENT: "production", SITE_NAME: "{{site-name}}", HSTS: "max-age=2-production-literal" };
+  const ds = differences(parityFacts(i));
+  assert.ok(subjects(ds, "var").includes("fermata HSTS: committed literals differ"));
+  assert.doesNotMatch(JSON.stringify(ds), /literal"|max-age/);
+});
+
+test("given a limit whose committed period differs, then it is a limit difference", () => {
+  const i = inputs();
+  i.configs.cadence.env.production.ratelimits = [{ name: "GRANT_LIMIT", namespace_id: "1002", simple: { ...MARKER, period: 10 } }];
+  assert.ok(subjects(differences(parityFacts(i)), "limit").includes("cadence GRANT_LIMIT: committed period differs"));
+});
+
+test("given a well-formed reference whose file doesn't exist, then the entry is refused", () => {
+  const d = { kind: "worker", subject: "motif-echo: staging only" };
+  const j = judge([d], [{ ...d, why: "a reason", ref: "FU-9999" }], (ref) => ref !== "FU-9999");
+  assert.deepEqual(j.invalid.map((e) => e.problems), [["ref names no decision or follow-up file"]]);
+  assert.equal(j.unexplained.length, 1);
+});
+
+test("given a repo tree, refExistsIn pads the number to four digits, needs a .md file, and is false for a missing directory", () => {
+  const dir = mkdtempSync(join(tmpdir(), "parity-refs-"));
+  try {
+    assert.equal(refExistsIn(dir)("D-18"), false, "no decisions directory");
+    mkdirSync(join(dir, "requirements/decisions"), { recursive: true });
+    writeFileSync(join(dir, "requirements/decisions/D-0018-echo.md"), "");
+    writeFileSync(join(dir, "requirements/decisions/D-0019-notes.txt"), "");
+    const has = refExistsIn(dir);
+    assert.equal(has("D-18"), true);
+    assert.equal(has("D-0018"), true);
+    assert.equal(has("D-180"), false);
+    assert.equal(has("D-19"), false, "not a .md file");
+    assert.equal(has("FU-18"), false, "no follow-ups directory");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("given env at the workflow, the job and the deploy step, then the deploy config names include all three", () => {
+  const yml = `env:\n  WF_LEVEL: x\njobs:\n  staging:\n    env:\n      JOB_LEVEL: x\n    steps:\n      - run: development/scripts/deploy/staging.sh\n        env:\n          STEP_LEVEL: x\n  production:\n    steps:\n      - run: development/scripts/deploy/production.sh\n`;
+  const e = deployJobEnv(yml);
+  assert.deepEqual(e.staging, ["JOB_LEVEL", "STEP_LEVEL", "WF_LEVEL"]);
+  assert.deepEqual(e.production, ["WF_LEVEL"]);
 });
 
 test("given the repo as it is, when the parity check runs, then every difference is explained by parity-allowed.json", () => {

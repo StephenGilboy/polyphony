@@ -48,7 +48,8 @@
 // Sending with production's Fermata (FU-135, FU-476).
 //
 // The pages' settings on staging (FER-0003 PR 6, D-318, FU-491): SITE_NAME
-// is a fixed staging name, PRIVACY_HREF is /privacy on staging's host
+// is the deploy config's POLYPHONY_SITE_NAME, as production's is (PLAT-0020),
+// PRIVACY_HREF is /privacy on staging's host
 // (filled by the deploy; Overture serves it once it is deployed there), and
 // HSTS is unset, so on (D-262). Production's (CAD-0005): SITE_NAME is the
 // deploy config's POLYPHONY_SITE_NAME and PRIVACY_HREF /privacy on

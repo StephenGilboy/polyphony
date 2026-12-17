@@ -11,6 +11,7 @@
 // The deploy's own rules decide what each environment gets, so the report and
 // the deploy can't disagree: componentsFor (deploy lists), ratelimitFill and
 // CONDITIONAL_VARS (who fills a limit), appliesIn (which generated secrets).
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { ROUTE_TABLE } from "../../../../edge/packages/testkit/src/environments.ts";
@@ -21,8 +22,20 @@ import { RATELIMIT_FILLS } from "./rules.mjs";
 import { readYaml } from "../../lib/workflow-policy.mjs";
 
 export const ENVS = ["staging", "production"];
-export const KINDS = ["worker", "route", "var", "binding", "secret", "pair", "limit", "schedule", "deploy-config"];
+export const KINDS = ["worker", "route", "var", "binding", "secret", "pair", "limit", "schedule", "setting", "deploy-config"];
 const BINDING_KINDS = ["kv_namespaces", "d1_databases", "r2_buckets", "services", "durable_objects", "queues", "send_email", "assets"];
+/** Env-level settings compared whole (committed, value-free in the report: only "differs" is printed). */
+export const SETTING_KEYS = ["compatibility_date", "compatibility_flags", "workers_dev", "preview_urls", "observability", "migrations", "exports", "upload_source_maps", "placement", "limits", "tail_consumers", "logpush"];
+/** Env-level keys read elsewhere in the model, or ignored with a reason. Any other key is "unknown" and fails the check: it can't be excused. */
+export const KNOWN_KEYS = {
+  vars: "compared as var names and sources",
+  ratelimits: "compared as limits",
+  triggers: "compared as schedules",
+  name: "ignored: the Worker name carries the environment (polyphony-<x>-<env>)",
+  routes: "ignored: routes are compared through the route table, which generates them",
+  ...Object.fromEntries(BINDING_KINDS.map((k) => [k, "compared as bindings"])),
+  ...Object.fromEntries(SETTING_KEYS.map((k) => [k, "compared whole as a setting"])),
+};
 const DEPLOY_SCRIPT = { staging: "development/scripts/deploy/staging.sh", production: "development/scripts/deploy/production.sh" };
 
 const sorted = (xs) => [...xs].sort();
@@ -31,6 +44,14 @@ const PLACEHOLDER = /^\{\{[a-z0-9-]+\}\}$/;
 const sourceOf = (v) => (typeof v === "string" && PLACEHOLDER.test(v) ? v : "literal");
 /** A binding's target with the environment taken out (polyphony-fermata-staging -> polyphony-fermata-ENV); ids are never targets. */
 const normalise = (name, env) => (typeof name === "string" ? name.replace(new RegExp(`-${env}$`), "-ENV") : "");
+/** A digest of a committed value, so two literals can be compared without the report carrying either. */
+const digest = (v) => createHash("sha256").update(JSON.stringify(v)).digest("hex");
+/** A setting's value as stable JSON, with environment-named strings normalised and object keys sorted. */
+function canonical(v, env) {
+  if (Array.isArray(v)) return v.map((x) => canonical(x, env));
+  if (v !== null && typeof v === "object") return Object.fromEntries(Object.keys(v).sort().map((k) => [k, canonical(v[k], env)]));
+  return typeof v === "string" ? normalise(v, env) : v;
+}
 
 function bindingsOf(level, env) {
   const out = {};
@@ -84,9 +105,17 @@ export function parityFacts({ all, lists, configs, routeTable, manifest, jobEnv,
     for (const c of workers) {
       const level = configs[c]?.env?.[env] ?? {};
       const vars = {};
-      for (const [k, v] of Object.entries(level.vars ?? {})) if (k !== "POLYPHONY_ENVIRONMENT") vars[k] = sourceOf(v);
+      const literals = {};
+      for (const [k, v] of Object.entries(level.vars ?? {})) {
+        if (k === "POLYPHONY_ENVIRONMENT") continue;
+        vars[k] = sourceOf(v);
+        if (vars[k] === "literal") literals[k] = digest(v);
+      }
+      const settings = {};
+      for (const k of SETTING_KEYS) if (level[k] !== undefined) settings[k] = digest(canonical(level[k], env));
+      const unknown = sorted(Object.keys(level).filter((k) => !Object.hasOwn(KNOWN_KEYS, k)));
       const secrets = sorted((manifest.workers[c] ?? []).filter((r) => !r.pair && appliesIn(r, env)).map((r) => r.name));
-      config[c] = { vars, bindings: bindingsOf(level, env), limits: limitsOf(c, level, env, fills), crons: sorted(level.triggers?.crons ?? []), secrets };
+      config[c] = { vars, literals, settings, unknown, bindings: bindingsOf(level, env), limits: limitsOf(c, level, env, fills), crons: sorted(level.triggers?.crons ?? []), secrets };
     }
     const pairs = {};
     for (const [c, rows] of Object.entries(manifest.workers)) {
@@ -139,6 +168,12 @@ export function differences(facts) {
       const side = sideOnly(n in s.vars, n in p.vars);
       if (side) add("var", `${c} ${n}: ${side}`);
       else if (s.vars[n] !== p.vars[n]) add("var", `${c} ${n}: staging ${s.vars[n]}, production ${p.vars[n]}`);
+      else if (s.vars[n] === "literal" && s.literals[n] !== p.literals[n]) add("var", `${c} ${n}: committed literals differ`);
+    }
+    for (const k of keysOf(s.settings, p.settings)) {
+      const side = sideOnly(k in s.settings, k in p.settings);
+      if (side) add("setting", `${c} ${k}: ${side}`);
+      else if (s.settings[k] !== p.settings[k]) add("setting", `${c} ${k}: differs`);
     }
     for (const kind of keysOf(s.bindings, p.bindings)) {
       const sb = s.bindings[kind] ?? {};
@@ -161,6 +196,9 @@ export function differences(facts) {
       const side = sideOnly(s.crons.includes(cron), p.crons.includes(cron));
       if (side) add("schedule", `${c} ${cron}: ${side}`);
     }
+  }
+  for (const [env, F] of [["staging", S], ["production", P]]) {
+    for (const c of F.workers) for (const k of F.config[c].unknown) add("unknown", `${c} ${k}: a ${env} setting the parity check doesn't know; compare it or ignore it with a reason in KNOWN_KEYS`);
   }
   for (const name of keysOf(S.pairs, P.pairs)) {
     const a = S.pairs[name] ?? { holder: null, verifiers: [] };
@@ -237,8 +275,8 @@ export function renderMarkdown(facts, judged) {
   section("Workers", "worker", ["| Staging | Production |", "| --- | --- |", row(S.workers.join(", "), P.workers.join(", "))]);
   const routeRows = (rs) => rs.map((r) => `${r.component} ${r.path}${r.match === "prefix" ? "*" : ""}`).join(", ");
   section("Routes", "route", ["| Staging | Production |", "| --- | --- |", row(routeRows(S.routes), routeRows(P.routes))]);
-  const perWorker = (fn) => {
-    const lines = ["| Worker | Top level (local) | Staging | Production |", "| --- | --- | --- | --- |"];
+  const perWorker = (fn, top = true) => {
+    const lines = top ? ["| Worker | Top level (local) | Staging | Production |", "| --- | --- | --- | --- |"] : ["| Worker | Staging | Production |", "| --- | --- | --- |"];
     for (const c of sorted(new Set([...S.workers, ...P.workers]))) lines.push(row(c, ...fn(c)));
     return lines;
   };
@@ -247,7 +285,7 @@ export function renderMarkdown(facts, judged) {
   const binds = (cfg) => (cfg ? Object.entries(cfg.bindings).flatMap(([k, m]) => Object.entries(m).map(([n, t]) => `${n} (${k}${t && t !== k ? ` ${t}` : ""})`)).join(", ") || "none" : "not deployed");
   section("Bindings", "binding", perWorker((c) => [facts.top[c]?.bindings.join(", ") || "none", binds(S.config[c]), binds(P.config[c])]));
   const secrets = (cfg) => (cfg ? cfg.secrets.join(", ") || "none" : "not deployed");
-  section("Secrets and key pairs", "secret", perWorker((c) => ["", secrets(S.config[c]), secrets(P.config[c])]));
+  section("Secrets and key pairs", "secret", perWorker((c) => [secrets(S.config[c]), secrets(P.config[c])], false));
   const pairLines = ["| Pair | Staging | Production |", "| --- | --- | --- |"];
   for (const name of keysOf(S.pairs, P.pairs)) {
     const f = (p) => (p ? `holder ${p.holder ?? "none"}; verifiers ${p.verifiers.join(", ") || "none"}` : "none");
@@ -255,10 +293,14 @@ export function renderMarkdown(facts, judged) {
   }
   section("Key pairs", "pair", pairLines);
   const limits = (cfg) => (cfg ? Object.entries(cfg.limits).map(([n, l]) => `${n} (period ${l.period ?? "?"}, ${l.filledBy})`).join(", ") || "none" : "not deployed");
-  section("Limits", "limit", perWorker((c) => ["", limits(S.config[c]), limits(P.config[c])]));
+  section("Limits", "limit", perWorker((c) => [limits(S.config[c]), limits(P.config[c])], false));
   const crons = (cfg) => (cfg ? cfg.crons.join(", ") || "none" : "not deployed");
-  section("Schedules", "schedule", perWorker((c) => ["", crons(S.config[c]), crons(P.config[c])]));
+  section("Schedules", "schedule", perWorker((c) => [crons(S.config[c]), crons(P.config[c])], false));
+  const settings = (cfg) => (cfg ? Object.keys(cfg.settings).join(", ") || "none" : "not deployed");
+  section("Settings", "setting", perWorker((c) => [settings(S.config[c]), settings(P.config[c])], false));
   section("Deploy config names", "deploy-config", ["| Staging job | Production job |", "| --- | --- |", row(S.deployConfig.join(", "), P.deployConfig.join(", "))]);
+  const unknown = judged.unexplained.filter((d) => d.kind === "unknown");
+  if (unknown.length) L.push("## Settings the check doesn't know", "", ...unknown.map((d) => `- ${d.subject}`), "");
   if (judged.stale.length || judged.invalid.length) {
     L.push("## Problems in parity-allowed.json", "");
     for (const e of judged.stale) L.push(`- stale: ${e.kind} "${e.subject}" no longer differs; remove it`);
@@ -268,7 +310,7 @@ export function renderMarkdown(facts, judged) {
   return L.join("\n");
 }
 
-/** The deploy step's env names in deploy.yml's staging and production jobs: the step that runs the environment's deploy script. */
+/** The env names the deploy script sees in deploy.yml's staging and production jobs: workflow-level, job-level and its own step's. */
 export function deployJobEnv(workflowText) {
   const doc = readYaml(workflowText, "deploy.yml");
   const out = {};
@@ -276,7 +318,7 @@ export function deployJobEnv(workflowText) {
     const steps = doc?.jobs?.[env]?.steps ?? [];
     const step = steps.find((s) => typeof s?.run === "string" && s.run.trim() === DEPLOY_SCRIPT[env]);
     if (!step) throw new Error(`deploy.yml: the ${env} job has no step that runs ${DEPLOY_SCRIPT[env]}`);
-    out[env] = Object.keys(step.env ?? {});
+    out[env] = sorted(new Set([...Object.keys(doc?.env ?? {}), ...Object.keys(doc.jobs[env].env ?? {}), ...Object.keys(step.env ?? {})]));
   }
   return out;
 }
