@@ -142,8 +142,8 @@
       - listitem:
         - link "Terms of use":
           - /url: /terms
-  - group "Accent colour":
-    - paragraph: Accent colour
+  - group "Accent":
+    - paragraph: Accent
     - button "Indigo" [pressed]
     - button "Blue"
     - button "Sky"
