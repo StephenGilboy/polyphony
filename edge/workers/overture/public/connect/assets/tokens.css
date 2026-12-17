@@ -2,6 +2,7 @@
    testkit's contrast table reads: light in :root, dark in the
    prefers-color-scheme block, one block per accent and scheme. Light is
    IntelliJ Light, dark is Darcula; indigo is the default accent; no green.
+   The swatches are each accent's own colour, for the accent picker's dots.
    Every pairing is in test/domain/contrast.test.ts. Fermata's pages link this
    file too (D-87, D-261). */
 :root {
@@ -12,6 +13,11 @@
   --border: #767676;
   --accent: #3f3fb8;
   --on-accent: #ffffff;
+  --swatch-indigo: #3f3fb8;
+  --swatch-blue: #1f5fbf;
+  --swatch-sky: #0b6385;
+  --swatch-violet: #6b3fb8;
+  --swatch-orange: #a34700;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -22,6 +28,11 @@
     --border: #8c8c8c;
     --accent: #a5a5ff;
     --on-accent: #1e1e1e;
+    --swatch-indigo: #a5a5ff;
+    --swatch-blue: #82b4ff;
+    --swatch-sky: #6cc8ee;
+    --swatch-violet: #c8a5ff;
+    --swatch-orange: #ffa64d;
   }
 }
 :root[data-accent="blue"] { --accent: #1f5fbf; }

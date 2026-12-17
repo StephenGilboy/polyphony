@@ -61,16 +61,19 @@ job_env() {
     export POLYPHONY_PRODUCTION_HOST=example.net POLYPHONY_PRODUCTION_ZONE=example.net
     export POLYPHONY_OWNER_DISPLAY_NAME="Fixture Owner" POLYPHONY_SITE_NAME="Fixture Site" POLYPHONY_OWNER_SUBJECT_ID=fixture-subject
     export POLYPHONY_LICENCE_HOLDER="Fixture Owner" POLYPHONY_CONTENT_LICENCE="Fixture licence" POLYPHONY_LICENCE_REQUEST_POINTER="Fixture pointer"
-    [[ "$job" == staging || "$job" == production ]] && export POLYPHONY_FERMATA_LIFETIMES="$FERMATA_LIFETIMES"
-    [[ "$job" == staging || "$job" == production ]] && export POLYPHONY_FERMATA_SIGN_IN_LIMITS="$FERMATA_SIGN_IN_LIMITS"
-    [[ "$job" == staging || "$job" == production ]] && export POLYPHONY_CADENCE_GRANT_LIMIT="$CADENCE_GRANT_LIMIT"
-    [[ "$job" == staging || "$job" == production ]] && export POLYPHONY_FERMATA_OAUTH_LIMIT="$FERMATA_OAUTH_LIMIT"
-    [[ "$job" == staging || "$job" == production ]] && export POLYPHONY_TONIC_FRAME="$TONIC_FRAME"
+    [[ "$job" == staging || "$job" == production || "$job" == production-plan ]] && export POLYPHONY_FERMATA_LIFETIMES="$FERMATA_LIFETIMES"
+    [[ "$job" == staging || "$job" == production || "$job" == production-plan ]] && export POLYPHONY_FERMATA_SIGN_IN_LIMITS="$FERMATA_SIGN_IN_LIMITS"
+    [[ "$job" == staging || "$job" == production || "$job" == production-plan ]] && export POLYPHONY_CADENCE_GRANT_LIMIT="$CADENCE_GRANT_LIMIT"
+    [[ "$job" == staging || "$job" == production || "$job" == production-plan ]] && export POLYPHONY_FERMATA_OAUTH_LIMIT="$FERMATA_OAUTH_LIMIT"
+    [[ "$job" == staging || "$job" == production || "$job" == production-plan ]] && export POLYPHONY_TONIC_FRAME="$TONIC_FRAME"
     # FU-480: Overture's site config, made up.
-    [[ "$job" == staging || "$job" == production ]] && export POLYPHONY_OVERTURE_SITE="$OVERTURE_SITE"
+    [[ "$job" == staging || "$job" == production || "$job" == production-plan ]] && export POLYPHONY_OVERTURE_SITE="$OVERTURE_SITE"
     # CAD-0005 (D-367): Cadence's server name, made up.
     [[ "$job" == staging ]] && export POLYPHONY_MCP_SERVER_NAME=fixture-staging
-    [[ "$job" == production ]] && export POLYPHONY_MCP_SERVER_NAME=fixture-production
+    [[ "$job" == production || "$job" == production-plan ]] && export POLYPHONY_MCP_SERVER_NAME=fixture-production
+    # D-373: production-plan holds production's variables (the bootstrap's mirror), so both give one config fingerprint.
+    [[ "$job" == production || "$job" == production-plan ]] && export POLYPHONY_PRODUCTION_MAIL_HOST="mail.example.net"
+    [[ "$job" == production-plan ]] && export POLYPHONY_OWNER_SUBJECT_ID="$OWNER_SUBJECT"
     [[ -n "${POLYPHONY_OWNER_EMAIL:-}" ]] && export POLYPHONY_OWNER_EMAIL="owner@example.net"
     [[ -n "${POLYPHONY_ACCESS_OWNER_IDENTITY:-}" ]] && export POLYPHONY_ACCESS_OWNER_IDENTITY="owner@example.net"
     if [[ -n "${POLYPHONY_SUBJECT_PEPPER:-}" ]]; then
@@ -92,6 +95,12 @@ job_env() {
     for r in staging production shared; do plan_json "$STUB_DIR/$r.plan.json" "$r"; done
     access_outputs
     unset FAKE_PNPM_SECRETS FAKE_PNPM_CONFIGS
+    # D-373: production-plan's dry run before the approval reads production's state facts and bundles each Worker.
+    if [[ "$job" == production-plan ]]; then
+        use_fake_pnpm
+        mkdir -p "$STUB_DIR"
+        production_outputs
+    fi
 }
 
 # plan_json <file> <root> [resource_changes-json] [resource_drift-json]: a plan
@@ -357,6 +366,11 @@ PRODUCTION_WORKERS=(motif-tonic fermata cadence overture)
 # (the smoke checks, production-routes and the route checks; Workers set
 # X-Content-Type-Options or a JSON reason, the origin's 522 neither, PLAT-0020).
 # They go before gh_routes' catch-all.
+# production-plan's routes (D-373): production's Workers for its dry run, then GitHub's.
+plan_routes() {
+    printf '[%s,%s]' "$(production_routes)" "$(gh_routes | sed '1s/^\[//; $s/\]$//')"
+}
+
 production_routes() {
     local c n=0 out=""
     for c in "${PRODUCTION_WORKERS[@]}"; do
@@ -490,7 +504,7 @@ security_given_the_production_plan_job_then_it_plans_read_only_without_a_lock_an
     local out
     given "the production-plan job with a plan whose change holds a secret value"
     job_env production-plan
-    api "$(gh_routes)"
+    api "$(plan_routes)"
     PLAN_VALUE="$SENTINEL-in-plan" plan_json "$STUB_DIR/production.plan.json" production
     when "production-plan.sh runs"
     out="$(run "$DEPLOY/production-plan.sh")" || { show "$out"; fail "it failed"; }
@@ -501,8 +515,70 @@ security_given_the_production_plan_job_then_it_plans_read_only_without_a_lock_an
     grep -Eq '^digest=[g-v]{64}$' "$GITHUB_OUTPUT" || { show "$(cat "$GITHUB_OUTPUT")"; fail "no digest output, or one a numeric or hex secret could mask (FU-638)"; }
     grep -Fq "Digest: \`$(sed -n 's/^digest=//p' "$GITHUB_OUTPUT")\`" "$GITHUB_STEP_SUMMARY" || { show "$(cat "$GITHUB_STEP_SUMMARY")"; fail "the summary doesn't show the digest the job passes on"; }
     grep -Eq '^key check: [g-v]{12}$' "$GITHUB_STEP_SUMMARY" || { show "$(cat "$GITHUB_STEP_SUMMARY")"; fail "the summary has no key check (FU-665)"; }
+    then_ "before the approval the dry run filled and bundled production's Workers with --dry-run through the read-only token, named the four secrets' stand-ins, and the config fingerprint and its parts are job outputs the summary shows (D-373)"
+    grep -q '^dry-run: fermata: config resolved' "$GITHUB_STEP_SUMMARY" || { show "$(cat "$GITHUB_STEP_SUMMARY")"; fail "no dry-run block"; }
+    for n in POLYPHONY_SUBJECT_PEPPER POLYPHONY_OWNER_TOTP_SECRET POLYPHONY_OWNER_EMAIL POLYPHONY_ACCESS_OWNER_IDENTITY; do
+        grep -q "^dry-run: $n: checked after approval; a stand-in was used" "$GITHUB_STEP_SUMMARY" || { show "$(cat "$GITHUB_STEP_SUMMARY")"; fail "$n's stand-in isn't named"; }
+    done
+    if grep -v -- '--dry-run' "$FAKE_PNPM_LOG" | grep 'argv=exec wrangler deploy ' >/dev/null; then show "$(cat "$FAKE_PNPM_LOG")"; fail "a Worker was deployed before the approval"; fi
+    if grep -q 'argv=exec wrangler \(secret bulk\|secret put\|d1 migrations\) ' "$FAKE_PNPM_LOG"; then show "$(cat "$FAKE_PNPM_LOG")"; fail "a secret or migration was written before the approval"; fi
+    grep -q 'argv=exec wrangler deploy --env production --dry-run .*workers/fermata/' "$FAKE_PNPM_LOG" || { show "$(cat "$FAKE_PNPM_LOG")"; fail "Fermata wasn't bundled"; }
+    grep -Eq '^config=[g-v]{64}$' "$GITHUB_OUTPUT" || { show "$(cat "$GITHUB_OUTPUT")"; fail "no config fingerprint output"; }
+    grep -Eq '^config_parts=key check: [g-v]{12};POLYPHONY_' "$GITHUB_OUTPUT" || { show "$(cat "$GITHUB_OUTPUT")"; fail "no config parts output"; }
+    grep -Fq "Config fingerprint: \`$(sed -n 's/^config=//p' "$GITHUB_OUTPUT")\`" "$GITHUB_STEP_SUMMARY" || { show "$(cat "$GITHUB_STEP_SUMMARY")"; fail "the summary doesn't show the fingerprint"; }
+    for v in "Fixture Site" "fixture-production" "mail.example.net" "$OWNER_SUBJECT"; do
+        if grep -Fq -- "$v" "$GITHUB_STEP_SUMMARY" "$GITHUB_OUTPUT"; then fail "a variable's value is in the summary or outputs"; fi
+    done
     no_sentinel "$out"
     no_sentinel_in_files
+}
+
+security_given_a_config_gap_before_the_approval_then_production_plan_fails_naming_it_and_passes_nothing_on() {
+    local out
+    given "the production-plan job with production's Overture site variable missing from its mirror (D-373)"
+    job_env production-plan
+    unset POLYPHONY_OVERTURE_SITE
+    api "$(plan_routes)"
+    when "production-plan.sh runs"
+    if out="$(run "$DEPLOY/production-plan.sh")"; then show "$out"; fail "it passed"; fi
+    then_ "it fails before any approval could be asked, naming the variable, and writes no digest or fingerprint output"
+    grep -q 'POLYPHONY_OVERTURE_SITE' <<<"$out" || { show "$out"; fail "the gap isn't named"; }
+    if grep -q '^\(digest\|config\)=' "$GITHUB_OUTPUT"; then show "$(cat "$GITHUB_OUTPUT")"; fail "it passed something on to approve"; fi
+    no_sentinel "$out"
+}
+
+security_given_a_production_variable_changed_after_the_plan_then_production_refuses_before_any_apply_naming_it() {
+    local out digest plan_config plan_parts
+    given "the production-plan job's digest and config fingerprint"
+    job_env production-plan
+    api "$(plan_routes)"
+    run "$DEPLOY/production-plan.sh" >/dev/null || fail "production-plan failed"
+    digest="$(sed -n 's/^digest=//p' "$GITHUB_OUTPUT")"
+    plan_config="$(sed -n 's/^config=//p' "$GITHUB_OUTPUT")" plan_parts="$(sed -n 's/^config_parts=//p' "$GITHUB_OUTPUT")"
+    given "the approved production job whose Cadence server name differs from the one production-plan checked"
+    job_env production
+    use_fake_pnpm
+    api "[$(production_routes),$(gh_routes | sed '1s/^\[//; $s/\]$//')]"
+    export EXPECTED_DIGEST="$digest" EXPECTED_CONFIG="$plan_config" EXPECTED_CONFIG_PARTS="$plan_parts"
+    export POLYPHONY_MCP_SERVER_NAME=fixture-changed
+    production_outputs
+    when "production.sh runs"
+    if out="$(run "$DEPLOY/production.sh")"; then show "$out"; fail "it ran"; fi
+    then_ "it refuses after the digest check and before any apply or Worker deploy, naming only that variable and saying to run the bootstrap"
+    grep -q 'production: the plan matches the one approved' <<<"$out" || { show "$out"; fail "it refused before the digest check"; }
+    grep -q "refused: production's variables differ from the ones production-plan checked before the approval: POLYPHONY_MCP_SERVER_NAME$" <<<"$out" || { show "$out"; fail "the variable isn't named alone"; }
+    grep -q 'run the bootstrap' <<<"$out" || { show "$out"; fail "the fix isn't said"; }
+    if grep -q '^apply ' "$STUB_LOG"; then fail "it applied"; fi
+    if grep -q 'argv=exec wrangler ' "$FAKE_PNPM_LOG"; then show "$(cat "$FAKE_PNPM_LOG")"; fail "wrangler ran"; fi
+    if grep -q 'fixture-changed\|fixture-production' <<<"$out"; then fail "a value is shown"; fi
+    given "the same job with no config fingerprint from production-plan"
+    export POLYPHONY_MCP_SERVER_NAME=fixture-production EXPECTED_CONFIG=""
+    when "production.sh runs"
+    if out="$(run "$DEPLOY/production.sh")"; then show "$out"; fail "it ran"; fi
+    then_ "it refuses before any apply"
+    grep -q "production-plan's config fingerprint is missing" <<<"$out" || { show "$out"; fail "not refused for the missing fingerprint"; }
+    if grep -q '^apply ' "$STUB_LOG"; then fail "it applied"; fi
+    no_sentinel "$out"
 }
 
 security_given_drift_yml_disabled_then_production_plan_fails() {
@@ -538,13 +614,15 @@ security_given_a_plan_that_changed_after_approval_then_production_refuses_and_ap
     local out digest
     given "the digest Stephen saw, and a production plan that changed since"
     job_env production-plan
-    api "$(gh_routes)"
+    api "$(plan_routes)"
     run "$DEPLOY/production-plan.sh" >/dev/null || fail "production-plan failed"
     digest="$(sed -n 's/^digest=//p' "$GITHUB_OUTPUT")"
+    plan_config="$(sed -n 's/^config=//p' "$GITHUB_OUTPUT")" plan_parts="$(sed -n 's/^config_parts=//p' "$GITHUB_OUTPUT")"
     job_env production
     api "$(gh_routes)"
     PLAN_VALUE=v2 plan_json "$STUB_DIR/production.plan.json" production
     export EXPECTED_DIGEST="$digest"
+    export EXPECTED_CONFIG="$plan_config" EXPECTED_CONFIG_PARTS="$plan_parts"
     when "production.sh runs"
     if out="$(run "$DEPLOY/production.sh")"; then show "$out"; fail "it applied"; fi
     then_ "it refuses, asks for a re-run, prints the keyed digest parts to compare with the plan job's (FU-665), and nothing is applied"
@@ -987,12 +1065,14 @@ security_given_no_proxied_host_record_or_an_unonboarded_sender_then_production_r
         given "a production plan whose host record is '$record', and a sign-in sender onboarded: '$sender' (CAD-0005 PR 2; D-44, FU-135)"
         export PLAN_HOST_RECORD="$record" SENDER_ONBOARDED="$sender"
         job_env production-plan
-        api "$(gh_routes)"
+        api "$(plan_routes)"
         run "$DEPLOY/production-plan.sh" >/dev/null || fail "production-plan failed"
         digest="$(sed -n 's/^digest=//p' "$GITHUB_OUTPUT")"
+        plan_config="$(sed -n 's/^config=//p' "$GITHUB_OUTPUT")" plan_parts="$(sed -n 's/^config_parts=//p' "$GITHUB_OUTPUT")"
         job_env production
         api "$(gh_routes)"
         export EXPECTED_DIGEST="$digest"
+        export EXPECTED_CONFIG="$plan_config" EXPECTED_CONFIG_PARTS="$plan_parts"
         when "the approved production job runs"
         if out="$(run "$DEPLOY/production.sh")"; then show "$out"; fail "it ran"; fi
         then_ "the pre-flight refuses after the digest matches, names every gap at once, and nothing is applied or deployed"
@@ -1003,7 +1083,8 @@ security_given_no_proxied_host_record_or_an_unonboarded_sender_then_production_r
         if [[ "$sender" == no ]]; then grep -q 'sign-in@example.net is not onboarded for Email Sending (no DKIM record at cf-bounce._domainkey.example.net, no MX record at cf-bounce.example.net): run the bootstrap with --onboard-production-mail' <<<"$out" || { show "$out"; fail "the sender gap isn't named"; }; fi
         if [[ "$sender" == yes ]] && grep -q 'not onboarded' <<<"$out"; then show "$out"; fail "an onboarded sender refused"; fi
         if grep -q '^apply ' "$STUB_LOG"; then show "$(cat "$STUB_LOG")"; fail "it applied"; fi
-        if grep -q '^output ' "$STUB_LOG"; then show "$(cat "$STUB_LOG")"; fail "it read production's facts"; fi
+        # PLAT-0021 PR 2: the dry run reads production's facts (read only) before the apply; nothing may be deployed.
+        if [[ -n "${FAKE_PNPM_LOG:-}" && -f "$FAKE_PNPM_LOG" ]] && grep -qv -- '--dry-run' < <(grep 'argv=exec wrangler \(deploy\|secret bulk\|d1 migrations\) ' "$FAKE_PNPM_LOG"); then fail "a Worker was deployed"; fi
         if grep -q 'live-check' <<<"$out"; then show "$out"; fail "the live checks ran"; fi
         grep -q 'GET https://cloudflare-dns.com/dns-query?name=cf-bounce._domainkey.example.net&type=TXT auth=no' "$STUB_API_LOG" || { show "$(cat "$STUB_API_LOG")"; fail "the sender check sent credentials or didn't ask the public resolver"; }
         unset PLAN_HOST_RECORD SENDER_ONBOARDED EXPECTED_DIGEST
@@ -1012,12 +1093,14 @@ security_given_no_proxied_host_record_or_an_unonboarded_sender_then_production_r
     given "a resolver that can't answer"
     export SENDER_DNS_STATUS=503
     job_env production-plan
-    api "$(gh_routes)"
+    api "$(plan_routes)"
     run "$DEPLOY/production-plan.sh" >/dev/null || fail "production-plan failed"
     digest="$(sed -n 's/^digest=//p' "$GITHUB_OUTPUT")"
+    plan_config="$(sed -n 's/^config=//p' "$GITHUB_OUTPUT")" plan_parts="$(sed -n 's/^config_parts=//p' "$GITHUB_OUTPUT")"
     job_env production
     api "$(gh_routes)"
     export EXPECTED_DIGEST="$digest"
+    export EXPECTED_CONFIG="$plan_config" EXPECTED_CONFIG_PARTS="$plan_parts"
     when "the approved production job runs"
     if out="$(run "$DEPLOY/production.sh")"; then show "$out"; fail "it ran"; fi
     then_ "it refuses rather than assume the sender is onboarded"
@@ -1030,9 +1113,10 @@ given_the_plan_stephen_saw_when_production_runs_then_it_applies_shared_then_prod
     local out digest
     given "the production-plan job's digest"
     job_env production-plan
-    api "$(gh_routes)"
+    api "$(plan_routes)"
     run "$DEPLOY/production-plan.sh" >/dev/null || fail "production-plan failed"
     digest="$(sed -n 's/^digest=//p' "$GITHUB_OUTPUT")"
+    plan_config="$(sed -n 's/^config=//p' "$GITHUB_OUTPUT")" plan_parts="$(sed -n 's/^config_parts=//p' "$GITHUB_OUTPUT")"
     given "the approved production job, whose plan now also reports refresh-only drift, and the repo's edge/workers/ as released (CAD-0005: Tonic, Fermata, Cadence and Overture; Echo and mail capture staging-only; Fugue held)"
     job_env production
     use_fake_pnpm
@@ -1044,13 +1128,21 @@ given_the_plan_stephen_saw_when_production_runs_then_it_applies_shared_then_prod
     api "[$(production_routes),$(gh_routes | sed '1s/^\[//; $s/\]$//')]"
     plan_json "$STUB_DIR/production.plan.json" production "" '[{"address":"a.q","mode":"managed","change":{"actions":["update"],"after":{"v":5}}}]'
     export EXPECTED_DIGEST="$digest"
+    export EXPECTED_CONFIG="$plan_config" EXPECTED_CONFIG_PARTS="$plan_parts"
     production_outputs
     when "production.sh runs"
     out="$(run "$DEPLOY/production.sh")" || { show "$out"; fail "it failed"; }
     grep -q '^output root=production api_token= ' "$STUB_LOG" || { show "$(cat "$STUB_LOG")"; fail "production's facts were not read from production's state alone, without the API token (CAD-0005)"; }
     then_ "it applies shared, then production, then deploys Tonic, Fermata, Cadence and Overture in that order through the guard (--env production, tagged with this commit), never Echo (D-18) or mail capture (D-280) or Fugue (FU-360)"
     [[ "$(grep '^apply ' "$STUB_LOG" | sed 's/.*root=\([a-z]*\).*/\1/' | tr '\n' ' ')" == "shared production " ]] || { show "$(cat "$STUB_LOG")"; fail "wrong apply order"; }
-    [[ "$(grep 'argv=exec wrangler deploy ' "$FAKE_PNPM_LOG" | grep -o 'workers/[a-z-]*/wrangler.deploy' | uniq | tr '\n' ' ')" == "workers/motif-tonic/wrangler.deploy workers/fermata/wrangler.deploy workers/cadence/wrangler.deploy workers/overture/wrangler.deploy " ]] || { show "$(cat "$FAKE_PNPM_LOG")"; fail "not Tonic, Fermata, Cadence, Overture"; }
+    [[ "$(grep 'argv=exec wrangler deploy ' "$FAKE_PNPM_LOG" | grep -v -- '--dry-run' | grep -o 'workers/[a-z-]*/wrangler.deploy' | uniq | tr '\n' ' ')" == "workers/motif-tonic/wrangler.deploy workers/fermata/wrangler.deploy workers/cadence/wrangler.deploy workers/overture/wrangler.deploy " ]] || { show "$(cat "$FAKE_PNPM_LOG")"; fail "not Tonic, Fermata, Cadence, Overture"; }
+    then_ "before any apply, the dry run bundled each of them with --dry-run, and the run's summary lists, per Worker, that its config resolved and the generated secrets it would write, by name only"
+    [[ "$(grep 'argv=exec wrangler deploy ' "$FAKE_PNPM_LOG" | grep -- '--dry-run' | grep -o 'workers/[a-z-]*/wrangler.deploy' | tr '\n' ' ')" == "workers/motif-tonic/wrangler.deploy workers/fermata/wrangler.deploy workers/cadence/wrangler.deploy workers/overture/wrangler.deploy " ]] || { show "$(cat "$FAKE_PNPM_LOG")"; fail "not every production Worker was bundled with --dry-run"; }
+    grep -q '^## Production dry run' "$GITHUB_STEP_SUMMARY" || { show "$(cat "$GITHUB_STEP_SUMMARY")"; fail "no dry-run block in the summary"; }
+    grep -q '^dry-run: fermata: config resolved; would write .*SIGN_IN_LINK_KEY' "$GITHUB_STEP_SUMMARY" || { show "$(cat "$GITHUB_STEP_SUMMARY")"; fail "Fermata's line isn't in the summary"; }
+    grep -q '^dry-run: cadence: config resolved; would write CADENCE_SIGNING_KEY' "$GITHUB_STEP_SUMMARY" || { show "$(cat "$GITHUB_STEP_SUMMARY")"; fail "Cadence's line isn't in the summary"; }
+    no_sentinel "$(cat "$GITHUB_STEP_SUMMARY")"
+    if grep -qF "$totp" "$GITHUB_STEP_SUMMARY" || grep -q '::add-mask::' "$GITHUB_STEP_SUMMARY"; then fail "a value or a mask line reached the summary"; fi
     for c in "${PRODUCTION_WORKERS[@]}"; do
         grep -Eq -- "argv=exec wrangler deploy --env production --tag $SHA_NEW .*workers/$c/wrangler.deploy.production.json" "$FAKE_PNPM_LOG" || { show "$(cat "$FAKE_PNPM_LOG")"; fail "$c wasn't deployed to production tagged with the commit"; }
     done
@@ -1074,6 +1166,43 @@ given_the_plan_stephen_saw_when_production_runs_then_it_applies_shared_then_prod
     if grep -q 'access\.' <<<"$out"; then show "$out"; fail "an access scenario ran in production"; fi
     if grep -qF "$totp" <<<"$(grep -v "^::add-mask::" <<<"$out")"; then show "$(grep -F "$totp" <<<"$out")"; fail "the TOTP secret was printed"; fi
     no_sentinel "$out"
+}
+
+security_given_production_state_with_gaps_for_two_workers_then_the_approved_run_refuses_before_any_apply_or_deploy_naming_every_gap() {
+    local out digest
+    given "the production-plan job's digest"
+    job_env production-plan
+    api "$(plan_routes)"
+    run "$DEPLOY/production-plan.sh" >/dev/null || fail "production-plan failed"
+    digest="$(sed -n 's/^digest=//p' "$GITHUB_OUTPUT")"
+    plan_config="$(sed -n 's/^config=//p' "$GITHUB_OUTPUT")" plan_parts="$(sed -n 's/^config_parts=//p' "$GITHUB_OUTPUT")"
+    given "the approved production job whose state has no storage ids for Fermata's D1 and KV or Tonic's KV, which this run's plan doesn't make (a gap only production's values show, PLAT-0021)"
+    job_env production
+    use_fake_pnpm
+    api "[$(production_routes),$(gh_routes | sed '1s/^\[//; $s/\]$//')]"
+    export EXPECTED_DIGEST="$digest"
+    export EXPECTED_CONFIG="$plan_config" EXPECTED_CONFIG_PARTS="$plan_parts"
+    STORAGE_OUTPUT='{"sensitive":false,"value":{"d1":{},"kv":{},"r2":{},"queues":{}}}' production_outputs
+    when "production.sh runs"
+    if out="$(run "$DEPLOY/production.sh")"; then show "$out"; fail "it ran"; fi
+    then_ "the dry run refuses after the digest matches, naming every gap in both Workers at once, and the pre-flight still ran"
+    grep -q 'production: the plan matches the one approved' <<<"$out" || { show "$out"; fail "it refused before the digest check"; }
+    grep -q '^dry-run: refused: fermata: env.production.d1_databases\[0\].database_id: ' <<<"$out" || { show "$out"; fail "Fermata's D1 gap isn't named"; }
+    grep -q '^dry-run: refused: fermata: env.production.kv_namespaces\[0\].id: ' <<<"$out" || { show "$out"; fail "Fermata's KV gap isn't named"; }
+    grep -q '^dry-run: refused: motif-tonic: env.production.kv_namespaces\[0\].id: ' <<<"$out" || { show "$out"; fail "Tonic's gap isn't named"; }
+    grep -q '^dry-run: cadence: config resolved' <<<"$out" || { show "$out"; fail "Cadence, which fills, isn't listed"; }
+    grep -q '^dry-run: fermata: config has gaps (named below)' <<<"$out" || { show "$out"; fail "Fermata isn't listed as having gaps"; }
+    grep -q '^dry-run: motif-tonic: config has gaps (named below)' <<<"$out" || { show "$out"; fail "Tonic isn't listed as having gaps"; }
+    if grep -q '^dry-run: \(fermata\|motif-tonic\): config resolved' <<<"$out"; then show "$out"; fail "a Worker that didn't fill is listed as resolved"; fi
+    grep -q 'production: refused before any apply or deploy' <<<"$out" || { show "$out"; fail "no refusal line"; }
+    grep -q 'pre-flight' <<<"$out" || { show "$out"; fail "the pre-flight didn't run"; }
+    then_ "nothing was applied, no Worker was deployed or given a secret, and the Workers that fill were bundled with --dry-run"
+    if grep -q '^apply ' "$STUB_LOG"; then show "$(cat "$STUB_LOG")"; fail "it applied"; fi
+    if grep -qv -- '--dry-run' < <(grep 'argv=exec wrangler \(deploy\|secret bulk\|secret put\|d1 migrations\) ' "$FAKE_PNPM_LOG"); then show "$(cat "$FAKE_PNPM_LOG")"; fail "a Worker was deployed, migrated or given a secret"; fi
+    grep -Eq -- 'argv=exec wrangler deploy --env production --dry-run .*workers/cadence/wrangler.deploy.production.json' "$FAKE_PNPM_LOG" || { show "$(cat "$FAKE_PNPM_LOG")"; fail "Cadence wasn't bundled with --dry-run"; }
+    if grep -q 'argv=exec wrangler deploy .*workers/fermata/' "$FAKE_PNPM_LOG"; then fail "Fermata, which doesn't fill, was bundled"; fi
+    no_sentinel "$out"
+    no_sentinel "$(cat "$GITHUB_STEP_SUMMARY")"
 }
 
 given_the_live_check_hook_on_staging_when_access_admits_only_the_ci_token_then_it_passes_and_otherwise_fails() {
@@ -1171,6 +1300,8 @@ scenarios=(
     security_given_a_missing_secret_then_each_job_refuses_naming_it_and_runs_nothing
     security_given_the_production_plan_job_then_it_plans_read_only_without_a_lock_and_shows_no_value
     security_given_drift_yml_disabled_then_production_plan_fails
+    security_given_a_config_gap_before_the_approval_then_production_plan_fails_naming_it_and_passes_nothing_on
+    security_given_a_production_variable_changed_after_the_plan_then_production_refuses_before_any_apply_naming_it
     security_given_a_token_that_cant_read_notification_policies_then_both_production_jobs_refuse_before_tofu
     security_given_live_nightly_yml_disabled_then_production_plan_fails
     security_given_a_plan_that_changed_after_approval_then_production_refuses_and_applies_nothing
@@ -1191,6 +1322,7 @@ scenarios=(
     given_a_rotated_staging_passphrase_when_the_staging_job_runs_then_it_puts_the_sourced_secrets_again
     security_given_no_proxied_host_record_or_an_unonboarded_sender_then_production_refuses_before_any_apply
     given_the_plan_stephen_saw_when_production_runs_then_it_applies_shared_then_production_even_with_refresh_only_drift
+    security_given_production_state_with_gaps_for_two_workers_then_the_approved_run_refuses_before_any_apply_or_deploy_naming_every_gap
     given_the_live_check_hook_on_staging_when_access_admits_only_the_ci_token_then_it_passes_and_otherwise_fails
     given_the_staging_live_job_when_it_checks_then_it_runs_the_hook_with_its_selection
 )
