@@ -182,6 +182,52 @@ def _():
     assert "FU-002" in opened and "FU-001" not in opened
 
 
+def _fu(n, status, release=None):
+    rel = f"release: {release}\n" if release else ""
+    return f'---\nid: FU-{n}\npicked_up_by: "X"\nstatus: "{status}"\n{rel}---\n\nFollow-up {n}.\n'
+
+
+TIED = {
+    "FU-0001-a.md": _fu(1, "open", "CAD-0005"),
+    "FU-0002-b.md": _fu(2, "done: PR #9", "CAD-0005"),
+    "FU-0003-c.md": _fu(3, "waived: Stephen 2026-12-17, not needed", "CAD-0005"),
+    "FU-0004-d.md": _fu(4, "open", "REP-0007"),
+    "FU-0005-e.md": _fu(5, "open"),
+}
+
+
+@scenario("PLAT-0022: --open --release X prints only the open follow-ups tied to X; done and waived ones are left out")
+def _():
+    out = N.index("followups", TIED, open_only=True, release="CAD-0005")
+    rows = [l for l in out.split("\n") if l.startswith("| FU-")]
+    assert [r.split(" | ")[0] for r in rows] == ["| FU-1"], rows
+    assert "| FU-4" not in out and "| FU-5" not in out
+
+
+@scenario("PLAT-0022: --release with no id prints every tied follow-up with its release, grouped by release")
+def _():
+    out = N.index("followups", TIED, open_only=True, release="")
+    rows = [l for l in out.split("\n") if l.startswith("| ")][2:]
+    assert [r.split(" | ")[:2] for r in rows] == [["| CAD-0005", "FU-1"], ["| REP-0007", "FU-4"]], rows
+    allrows = [l for l in N.index("followups", TIED, release="").split("\n") if l.startswith("| ")][2:]
+    assert [r.split(" | ")[1] for r in allrows] == ["FU-1", "FU-2", "FU-3", "FU-4"], allrows
+
+
+@scenario("PLAT-0022: without --release the listing is unchanged, release field or not")
+def _():
+    plain = {k: v.replace("release: CAD-0005\n", "").replace("release: REP-0007\n", "") for k, v in TIED.items()}
+    assert N.index("followups", TIED) == N.index("followups", plain)
+    assert N.index("followups", TIED, open_only=True) == N.index("followups", plain, open_only=True)
+
+
+@scenario("PLAT-0022: the command line reads --release with or without an id, in any order with --open")
+def _():
+    assert N.index_flags(["--open", "--release", "CAD-0005"]) == (True, False, "CAD-0005")
+    assert N.index_flags(["--release", "--open"]) == (True, False, "")
+    assert N.index_flags(["--release"]) == (False, False, "")
+    assert N.index_flags(["--full"]) == (False, True, None)
+
+
 @scenario("carry turns the rows an in-flight PR added or changed into files with the same numbers")
 def _():
     mine = FOLLOWUPS.replace("| closed: INFRA-0002 (PR #20) |", "| closed: INFRA-0002 (PR #20) |\n| FU-681 | New one. | Next story | open |")
