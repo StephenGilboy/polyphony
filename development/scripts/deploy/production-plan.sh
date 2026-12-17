@@ -4,13 +4,22 @@
 # (addresses and actions, never values) to the run's summary, and the digest
 # to the job's outputs, for Stephen to approve. The digest is in its job-output
 # form (g..v, FU-638), which no numeric or hex secret can mask. Also fails
-# unless drift.yml is enabled (D-172). GitHub Actions only.
+# unless drift.yml is enabled (D-172). First it writes the parity report
+# (PLAT-0020, D-372: every difference between staging and production, with
+# its reason) to the summary, and fails before planning when the check does.
+# GitHub Actions only.
 set -euo pipefail
 # shellcheck source=development/scripts/deploy/lib/common.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 deploy_init production-plan
 node "$DEPLOY_LIB/cli.mjs" drift-enabled
 deploy_root production-plan shared node "$DEPLOY_LIB/cli.mjs" notifications-readable
+
+# The gate runs the parity check on every change; this catches a main that
+# broke since, and shows the Owner the differences before he approves.
+parity=0
+node "$DEPLOY_REPO/development/scripts/environments/parity.mjs" --markdown >>"$GITHUB_STEP_SUMMARY" || parity=$?
+((parity == 0)) || { echo "production-plan: the parity check failed (D-372): a difference between staging and production has no reason, or parity-allowed.json is out of date; see the run's summary" >&2; exit 1; }
 
 w="$(deploy_workdir)"
 trap 'rm -rf "$w"' EXIT
