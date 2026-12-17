@@ -448,14 +448,16 @@ def check_release_followups(followups: list[tuple[str, str]] | None, story_ids: 
         if not lines or lines[0] != "---" or "---" not in lines[1:]:
             continue
         for line in lines[1 : lines.index("---", 1)]:
-            if not line.startswith("release:"):
+            if not re.match(r"\s*release\s*:", line):
                 continue
-            value = line[len("release:") :].strip().strip('"').strip("'")
+            # Exactly the spellings number_ledger.front() reads back as the
+            # bare id, so a tag the lint accepts can't drop out of the listing.
+            m = re.fullmatch(r'release: ("?)([A-Z]{2,5}-\d{4})\1', line)
             rel = f"{FOLLOWUPS_DIR}/{name}"
-            if not STORY_ID.match(value):
-                out.append(Finding(rel, "release-followup", f"release: {value!r} must be one story id, the story this follow-up must land before"))
-            elif value not in story_ids:
-                out.append(Finding(rel, "release-followup", f"release: {value} has no story file"))
+            if not m:
+                out.append(Finding(rel, "release-followup", f"{line!r}: write release: <one story id>, the story this follow-up must land before"))
+            elif m.group(2) not in story_ids:
+                out.append(Finding(rel, "release-followup", f"release: {m.group(2)} has no story file"))
     return out
 
 

@@ -228,6 +228,13 @@ def _():
     assert N.index_flags(["--full"]) == (False, True, None)
 
 
+@scenario("PLAT-0022: the production approval step reads the release listing (D-371)")
+def _():
+    deploy = (ROOT / "development/runbooks/deploy.md").read_text(encoding="utf-8")
+    step = deploy.split("## Approving production", 1)[1].split("\n## ", 1)[0]
+    assert "numbers.sh index followups --open --release" in step and "D-371" in step, step[:200]
+
+
 @scenario("carry turns the rows an in-flight PR added or changed into files with the same numbers")
 def _():
     mine = FOLLOWUPS.replace("| closed: INFRA-0002 (PR #20) |", "| closed: INFRA-0002 (PR #20) |\n| FU-681 | New one. | Next story | open |")
