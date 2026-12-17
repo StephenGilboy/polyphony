@@ -34,10 +34,13 @@ export function digestInput(plan) {
   return { resources, outputs };
 }
 
-function digestKey(passphrase) {
-  if (typeof passphrase !== "string" || passphrase === "") throw new Error("the plan digest needs production's state passphrase");
-  return Buffer.from(hkdfSync("sha256", passphrase, Buffer.alloc(0), DIGEST_LABEL, 32));
+/** An HMAC key from production's state passphrase, one label per use (the plan digest, the config fingerprint of D-373). */
+export function hkdfKey(passphrase, label, what) {
+  if (typeof passphrase !== "string" || passphrase === "") throw new Error(`${what} needs production's state passphrase`);
+  return Buffer.from(hkdfSync("sha256", passphrase, Buffer.alloc(0), label, 32));
 }
+
+const digestKey = (passphrase) => hkdfKey(passphrase, DIGEST_LABEL, "the plan digest");
 
 export function planDigest(plans, passphrase) {
   const key = digestKey(passphrase);
@@ -65,7 +68,8 @@ export function jobOutputDigest(hex) {
 // and each change's address with a 12-letter keyed fingerprint of what the
 // digest covers for it. Comparing the two jobs' lines names what differs;
 // nothing here can be read back to a value.
-const PART = (key, v) => jobOutputDigest(createHmac("sha256", key).update(canonicalJson(v)).digest("hex")).slice(0, 12);
+export const keyedPart = (key, v) => jobOutputDigest(createHmac("sha256", key).update(canonicalJson(v)).digest("hex")).slice(0, 12);
+const PART = keyedPart;
 
 export function digestParts(plans, passphrase) {
   const key = digestKey(passphrase);

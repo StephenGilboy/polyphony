@@ -126,7 +126,8 @@ test("security: given the production job without its concurrency group, or one t
   const prod = (c) => deployYaml({ env: "production", run: "development/scripts/deploy/production.sh", job: c });
   // This one-job fixture has no full-check job before production (D-363,
   // tests/workflow-policy/full-runs.test.mjs); that refusal alone is left.
-  const others = (text) => problems(text).filter((x) => !/environment production needs: must name full-check/.test(x));
+  // Nor a production-plan job whose config fingerprint it reads (D-373, tests/workflow-policy/before-approval.test.mjs).
+  const others = (text) => problems(text).filter((x) => !/environment production needs: must name full-check|production must read needs\.production-plan\.outputs\.config/.test(x));
   assert.deepEqual(others(prod("    concurrency:\n      group: deploy-production\n      cancel-in-progress: false\n")), []);
   refused(prod(""), /production needs concurrency/);
   refused(prod("    concurrency:\n      group: deploy-production\n      cancel-in-progress: true\n"), /cancel-in-progress: false/);
@@ -144,7 +145,7 @@ test("given the committed deploy, drift and check workflows, the policy accepts 
   }
 });
 
-test("given the committed deploy and drift workflows, only the staging and production jobs build Workers' WASM in setup, and no setup step holds a secret (INFRA-0006)", () => {
+test("given the committed deploy and drift workflows, only the staging, production-plan (D-373) and production jobs build Workers' WASM in setup, and no setup step holds a secret (INFRA-0006)", () => {
   const setupSteps = (f) => {
     const doc = readYaml(readFileSync(join(ROOT, ".github/workflows", f), "utf8"), f);
     return Object.entries(doc.jobs).map(([job, j]) => [job, j.steps.filter((s) => typeof s.run === "string" && s.run.startsWith("development/scripts/deploy/setup.sh"))]);
@@ -158,7 +159,7 @@ test("given the committed deploy and drift workflows, only the staging and produ
       seen[`${f}:${job}`] = steps[0].run;
     }
   }
-  const wants = { "deploy.yml:staging": "--workers", "deploy.yml:production": "--workers" };
+  const wants = { "deploy.yml:staging": "--workers", "deploy.yml:production-plan": "--workers", "deploy.yml:production": "--workers" };
   for (const [k, run] of Object.entries(seen)) {
     assert.equal(run, `development/scripts/deploy/setup.sh${wants[k] ? ` ${wants[k]}` : ""}`, k);
   }
