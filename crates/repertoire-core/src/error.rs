@@ -1,0 +1,148 @@
+//! Why an input was refused: a path and a rule, and nothing of the input.
+//!
+//! Unlike `fugue-core`'s error, there is no sample: a value the shareable or
+//! injection net refuses is exactly what must not reach a log or a model.
+//! Paths are built from names this crate passes in (field names it knows)
+//! and positions, never from a key the caller wrote.
+
+use schemars::JsonSchema;
+use serde::Serialize;
+
+/// One problem with an input: where it is and which rule it breaks.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema, thiserror::Error)]
+#[error("{rule} at {path}")]
+pub struct RepertoireError {
+    /// Where the problem is, as a JSON path from `$`, e.g.
+    /// `$.evidence[1].link`. A key this crate doesn't know is written by its
+    /// position in its object, `#3` (counted from 0), never by name.
+    pub path: String,
+    /// The rule that was broken.
+    pub rule: Rule,
+}
+
+impl RepertoireError {
+    pub(crate) fn new(path: impl Into<String>, rule: Rule) -> Self {
+        Self {
+            path: path.into(),
+            rule,
+        }
+    }
+}
+
+/// Which rule an input broke.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum Rule {
+    /// The input is longer than its byte cap.
+    TooLarge,
+    /// The input is not UTF-8.
+    InvalidUtf8,
+    /// The input nests deeper than [`MAX_DEPTH`](crate::limits::MAX_DEPTH).
+    TooDeep,
+    /// The input is not JSON.
+    MalformedJson,
+    /// A key that reaches a JavaScript prototype (`__proto__`, `constructor`,
+    /// `prototype`).
+    ReservedKey,
+    /// The same key twice in one object.
+    DuplicateKey,
+    /// A refused character (Counterpoint's table) in a key or a string.
+    RefusedCharacter,
+    /// A field the shape doesn't have.
+    UnknownField,
+    /// A required field is missing.
+    MissingField,
+    /// A value of the wrong JSON type, or a word outside its set.
+    WrongType,
+    /// A list longer than its cap.
+    TooMany,
+    /// A whole number outside its range.
+    OutOfRange,
+    /// A number that isn't whole (a fraction, an exponent, `-0`, past `u64`).
+    NotAnInteger,
+    /// More problems than [`MAX_PROBLEMS`](crate::limits::MAX_PROBLEMS).
+    TooManyProblems,
+}
+
+impl Rule {
+    /// The rule's wire name, as serialised.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::TooLarge => "too_large",
+            Self::InvalidUtf8 => "invalid_utf8",
+            Self::TooDeep => "too_deep",
+            Self::MalformedJson => "malformed_json",
+            Self::ReservedKey => "reserved_key",
+            Self::DuplicateKey => "duplicate_key",
+            Self::RefusedCharacter => "refused_character",
+            Self::UnknownField => "unknown_field",
+            Self::MissingField => "missing_field",
+            Self::WrongType => "wrong_type",
+            Self::TooMany => "too_many",
+            Self::OutOfRange => "out_of_range",
+            Self::NotAnInteger => "not_an_integer",
+            Self::TooManyProblems => "too_many_problems",
+        }
+    }
+}
+
+impl std::fmt::Display for Rule {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+/// The path of a field this crate names: `parent.name`. `name` is always a
+/// field name from this crate's code, never input.
+pub(crate) fn field(parent: &str, name: &str) -> String {
+    format!("{parent}.{name}")
+}
+
+/// The path of a list item: `parent[i]`.
+pub(crate) fn index(parent: &str, i: usize) -> String {
+    format!("{parent}[{i}]")
+}
+
+/// The path of the key at position `i` of an object: its name when it is one
+/// of the `known` field names, else `#i`. `known` is `'static`, so only
+/// names written in this crate's code can be named; a caller's key never is.
+pub(crate) fn key(parent: &str, k: &str, i: usize, known: &[&'static str]) -> String {
+    match known.iter().find(|n| **n == k) {
+        Some(name) => field(parent, name),
+        None => format!("{parent}.#{i}"),
+    }
+}
+
+/// Problems found so far, at most [`MAX_PROBLEMS`](crate::limits::MAX_PROBLEMS):
+/// once full, the last is `too_many_problems` and later ones are dropped.
+#[derive(Debug, Default)]
+pub(crate) struct Problems {
+    list: Vec<RepertoireError>,
+    seen: usize,
+}
+
+impl Problems {
+    pub(crate) fn new() -> Self {
+        Self::default()
+    }
+
+    pub(crate) fn push(&mut self, e: RepertoireError) {
+        use crate::limits::MAX_PROBLEMS;
+        self.seen += 1;
+        if self.list.len() + 1 < MAX_PROBLEMS {
+            self.list.push(e);
+        } else if self.list.len() + 1 == MAX_PROBLEMS {
+            self.list
+                .push(RepertoireError::new("$", Rule::TooManyProblems));
+        }
+    }
+
+    pub(crate) fn is_empty(&self) -> bool {
+        self.seen == 0
+    }
+
+    pub(crate) fn into_vec(self) -> Vec<RepertoireError> {
+        self.list
+    }
+}
