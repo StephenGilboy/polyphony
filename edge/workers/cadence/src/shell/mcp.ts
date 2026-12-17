@@ -266,7 +266,8 @@ export function createCadence(options: CadenceOptions): Cadence {
 
     const signer = keys.signer;
     const factory = () => {
-      const server = new Server({ name: "cadence", version: "0.0.0" }, { capabilities: { tools: {} }, cacheHints: { "tools/list": TOOLS_LIST_CACHE } });
+      // D-367: the name the Owner's MCP client shows, per environment.
+      const server = new Server({ name: config.value.serverName, version: "0.0.0" }, { capabilities: { tools: {} }, cacheHints: { "tools/list": TOOLS_LIST_CACHE } });
       server.setRequestHandler("tools/list", async () => ({ tools: mcpTools(prepared.tools ?? []) }));
       server.setRequestHandler("tools/call", async (req) => {
         const call = prepared.call;

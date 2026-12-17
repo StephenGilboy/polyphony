@@ -24,6 +24,9 @@ export const PAIRINGS: readonly Pairing[] = [
   // D-124's two rings: the accent ring outside a ring of the page colour.
   { fg: "--accent", bg: "--page", kind: "focus" },
   { fg: "--accent", bg: "--raised", kind: "focus" },
+  // The accent picker's dots (FU-748), each its accent's colour, on the page; the chosen one's ring is --text.
+  ...ACCENTS.map((a): Pairing => ({ fg: `--swatch-${a}`, bg: "--page", kind: "non-text" })),
+  { fg: "--text", bg: "--page", kind: "non-text" },
 ];
 
 describe("given the token stylesheet", () => {
@@ -41,6 +44,14 @@ describe("given the token stylesheet", () => {
     expect(sheet.base.dark.get("--page")).toBe("#2b2b2b");
     expect(sheet.base.dark.get("--text")).toBe("#a9b7c6");
     expect([...sheet.accents.keys()]).toEqual(ACCENTS.slice(1));
+  });
+
+  it("then each accent picker dot is its accent's own colour, in light and dark (FU-748)", () => {
+    const sheet = parseTokens(TOKENS);
+    for (const scheme of ["light", "dark"] as const) {
+      expect(sheet.base[scheme].get("--swatch-indigo")).toBe(sheet.base[scheme].get("--accent"));
+      for (const a of ACCENTS.slice(1)) expect(sheet.base[scheme].get(`--swatch-${a}`)).toBe(sheet.accents.get(a)?.[scheme]?.get("--accent"));
+    }
   });
 
   it("then no colour is green (D-88)", () => {

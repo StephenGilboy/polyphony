@@ -88,6 +88,18 @@ Tonic signs Profile versions with its own key, the deploy's generated `tonic-pro
 
 The Subject pepper is never rotated, and `--rotate POLYPHONY_SUBJECT_PEPPER`, `--rotate POLYPHONY_OWNER_EMAIL` and `--rotate POLYPHONY_OWNER_SUBJECT_ID` are refused: the Owner email and SubjectId can't change without the pepper (FU-367). A leaked pepper is a re-key, the Owner's decision (D-142; FU-368).
 
+## Production's sign-in mail (CAD-0005, FU-135)
+
+`bootstrap.sh --config <file> --onboard-production-mail` runs on its own, not the whole bootstrap. It onboards production's host (`POLYPHONY_PRODUCTION_HOST`, from the config or the `production` environment) to Email Sending, so Fermata can send sign-in links from `sign-in@<host>`. Run it once, before the release. The host is your zone's apex, which carries your own mail, so it:
+
+- reads the host's MX, SPF and `_dmarc` records from public DNS first, and refuses, changing nothing, when there is no DMARC record (Cloudflare would add one with `p=reject`);
+- skips Cloudflare entirely when the host's Email Sending records (`cf-bounce._domainkey.<host>` DKIM, `cf-bounce.<host>` MX) are already in public DNS;
+- otherwise mints a one-off token, `polyphony-bootstrap-email-production` (Email Sending Write on the account only, for a day), onboards the host, and deletes the token on every path. It never asks for routing DNS and writes no DNS record itself; Cloudflare's onboarding adds only the `cf-bounce` records;
+- reads MX, SPF and DMARC again and stops with "STOP" if any changed; check your mail at once if it ever does;
+- records the host as `production`'s variable `POLYPHONY_PRODUCTION_MAIL_HOST`.
+
+If Cloudflare refuses the host, the run says what it answered and changes nothing else. The `cf-bounce` records can take some minutes to appear; the production deploy's pre-flight refuses until they do, and a fresh run after that goes ahead. A re-run is safe.
+
 ## A half-made environment
 
 If an environment has a Subject pepper but no `POLYPHONY_OWNER_SUBJECT_ID`, or the variable but no pepper, the bootstrap refuses and changes nothing. This happens when a run stopped between writing the pepper and the variable. Every deploy refuses without both, so no deploy can have used that pepper, and it is safe to remake: run `bootstrap.sh --config <file> --rotate subject-pepper:staging` (or `:production`) and type the environment's name when asked. The flag is refused for an environment that has both. If the variable was deleted by hand after Fermata had run, don't remake: Fermata's Worker still holds the old pepper, and its startup check refuses (FU-323); that is a re-key (FU-368).

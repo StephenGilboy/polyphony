@@ -1,6 +1,6 @@
 # The merge lane
 
-How a PR reaches `main` (PLAT-0012, D-310 to D-315), and what the steward does when `main` goes red. The steward is whichever agent session runs the lane; for the trial, the thread that plans and reviews.
+How a PR reaches `main` (PLAT-0012, D-310 to D-315), and what the steward does when `main` goes red. The steward is an agent session whose only job is the lane (AGENTS.md, Sessions), on a smaller model; it doesn't build or review. It hands off with a note in `development/orchestrator.md` State (`development/templates/handoff.md`).
 
 ## How a PR gets in line
 
