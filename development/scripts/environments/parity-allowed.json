@@ -87,9 +87,27 @@
     },
     {
       "kind": "deploy-config",
+      "subject": "EXPECTED_CONFIG: production only",
+      "why": "Production deploys only the config the Owner approved, checked by the fingerprint production-plan showed.",
+      "ref": "D-373"
+    },
+    {
+      "kind": "deploy-config",
+      "subject": "EXPECTED_CONFIG_PARTS: production only",
+      "why": "The config fingerprint's parts, so a refusal can be compared line by line with production-plan's.",
+      "ref": "D-373"
+    },
+    {
+      "kind": "deploy-config",
       "subject": "GITHUB_TOKEN: production only",
       "why": "Production checks that a full check passed on the commit before it deploys.",
       "ref": "D-363"
+    },
+    {
+      "kind": "deploy-config",
+      "subject": "POLYPHONY_PRODUCTION_MAIL_HOST: production only",
+      "why": "Production's Sign-in mail is sent from the host the bootstrap onboarded to Email Sending; staging's mail goes to its capture store. Production reads it so its config fingerprint covers every production variable (D-373).",
+      "ref": "FU-135"
     },
     {
       "kind": "deploy-config",

@@ -1,9 +1,9 @@
 {
   "path": "/connect/assets/",
   "files": {
-    "tokens.css": "sha384-oEVYSk0XS+bsSftr7Ey7CQDlosgk+Xhaf4UjDOK3PbXE7M2BRIRGD5uHsDr3lLhg",
-    "overture.css": "sha384-eaaAnpnmrJLJq2UhAQ5lrY7jxT3f2kxy0VhDpX1z3zILTJdrOrwk1MHVdm0IBjq8",
+    "tokens.css": "sha384-x6RNuPIO7Jrn0Nix4wH5Gu4bx4xqi0Yw1q4RbV3Y+zAqoWJbF13NepNCQ1vgXMxj",
+    "overture.css": "sha384-jAu4BwgWpGmLDxosgnf+vu62zoGODAFvBr18xGkgtgPO+fQjsL/iUwLArBwrK522",
     "accent.js": "sha384-c6DWsw3TWjEMRONGprths7RR3gZ0rs42lZG3WFO34hUAJBxEXOcR7mAMtRiOcvy4",
-    "page.js": "sha384-nEMjTouaMRxmVbGHT/nQjYsL3o2h5lhyexdPFMVSzW67Fp5N07XM0hz6EFMsDal2"
+    "page.js": "sha384-SBM/a+7xultfCgFz1jOsnn9Sd9kbTi6XB9qKAGY2JJyEIGUgMQ9zmUv+7xoLSrNj"
   }
 }
