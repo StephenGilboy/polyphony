@@ -71,11 +71,11 @@ for (const [misbehave, id, selector, env] of CASES) {
   });
 }
 
-test("security: given a production Worker whose route answers 5xx, production-routes fails naming the component and path", async () => {
+test("security: given a production Worker whose route answers 5xx, its route scenario fails naming the path", async () => {
   const one = { components: ["cadence"], stagingOnly: ["motif-echo"], held: [] };
-  const r = await run("production", "component:reachability", fakeWorld({ productionWorkers: true, misbehave: "production-5xx" }), { POLYPHONY_WORKERS_DEV_SUBDOMAIN: "sentinel-sub-7c1", POLYPHONY_PREVIEW_VERSIONS: "{}" }, one);
+  const r = await run("production", "component:routes", fakeWorld({ productionWorkers: true, misbehave: "production-5xx" }), {}, one);
   assert.equal(r.code, 1);
-  assert.match(r.text, /FAIL reachability\.production-routes: .*cadence: \/mcp answered 502/);
+  assert.match(r.text, /FAIL routes\.production-cadence-mcp: .* - \/mcp answered 502: no Worker answered/);
 });
 
 test("security: the smoke sends an MCP initialize POST through Access with CI's pair and gets Cadence's own 401 Bearer challenge naming the metadata", async () => {
@@ -124,9 +124,9 @@ test("given a production host that doesn't resolve and no production Worker, pro
   assert.match(r.text, /^live-check: ok reachability\.production-routes: .*not answering on/m);
 });
 
-test("security: given a production Worker whose host doesn't resolve, production-routes fails naming the component and path", async () => {
+test("security: given a production Worker whose host doesn't resolve, its route scenarios fail", async () => {
   const one = { components: ["cadence"], stagingOnly: ["motif-echo"], held: [] };
-  const r = await run("production", "component:reachability", fakeWorld({ productionUnresolved: true }), { POLYPHONY_WORKERS_DEV_SUBDOMAIN: "sentinel-sub-7c1", POLYPHONY_PREVIEW_VERSIONS: "{}" }, one);
+  const r = await run("production", "component:routes", fakeWorld({ productionUnresolved: true }), {}, one);
   assert.equal(r.code, 1, r.text);
-  assert.match(r.text, /FAIL reachability\.production-routes: .*cadence: \/mcp didn't answer/);
+  assert.match(r.text, /FAIL routes\.production-cadence-mcp: .* - a request failed/);
 });
