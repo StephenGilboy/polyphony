@@ -59,6 +59,18 @@ test("FU-743: the deploy's own secret plan refuses it too, even when the held ho
   assert.match(r.problems.join("\n"), /pair claims: .*motif-tonic\.CADENCE_VERIFYING_KEYS.*cadence\.CADENCE_SIGNING_KEY.*not deployed/);
 });
 
+test("given a pair with no private row or two, the manifest rules and the secret plan refuse it by name, and nothing is made", () => {
+  const none = manifest({ "motif-tonic": CLAIMS["motif-tonic"] });
+  const two = manifest({ ...CLAIMS, "motif-tonic": [{ name: "CADENCE_SIGNING_KEY", kind: "ed25519-private", pair: "claims" }] });
+  for (const [m, n] of [[none, 0], [two, 2]]) {
+    const want = `pair claims: needs exactly one ed25519-private row, has ${n}`;
+    assert.deepEqual(manifestProblems({ manifest: m, env: "production", deployed: ["cadence", "motif-tonic"] }), [want]);
+    const r = planGenerated({ manifest: m, env: "production", existing: {}, deployed: ["cadence", "motif-tonic"] });
+    assert.deepEqual(r.put, {});
+    assert.deepEqual(r.problems, [want]);
+  }
+});
+
 test("given a verifier not deployed while the holder is, nothing is refused (Echo off production)", () => {
   assert.deepEqual(manifestProblems({ manifest: manifest(CLAIMS), env: "production", deployed: ["cadence", "motif-tonic"] }), []);
 });

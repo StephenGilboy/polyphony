@@ -213,7 +213,10 @@ export function manifestProblems({ manifest, env, deployed, absent = {} }) {
     }
   }
   for (const [name, p] of Object.entries(pairs)) {
-    // manifestProblems has checked each pair has one holder, and that a deployed verifier's holder is deployed (FU-743).
+    if (p.priv.length !== 1) {
+      problems.push(`pair ${name}: needs exactly one ed25519-private row, has ${p.priv.length}`);
+      continue;
+    }
     const holder = p.priv[0];
     const pubs = p.pub.filter((v) => deployed.includes(v.c));
     if (pubs.length === 0 || deployed.includes(holder.c) || (env === "staging" && name === DERIVED_STAGING_PAIR)) continue;
