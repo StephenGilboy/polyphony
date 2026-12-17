@@ -40,7 +40,9 @@ const DEPLOY_CONFIG = {
 };
 // Made-up per-Grant limit numbers (CAD-0004 PR 1; the real ones are deploy config, D-06).
 const GRANT_LIMIT = { limit: 41, period: 10 };
-const processEnv = { ...DEPLOY_CONFIG, ...ACCESS, POLYPHONY_CADENCE_GRANT_LIMIT: JSON.stringify(GRANT_LIMIT) };
+// A made-up server name (CAD-0005, D-367; the real ones are deploy config).
+const SERVER_NAME = "fixture-server";
+const processEnv = { ...DEPLOY_CONFIG, ...ACCESS, POLYPHONY_CADENCE_GRANT_LIMIT: JSON.stringify(GRANT_LIMIT), POLYPHONY_MCP_SERVER_NAME: SERVER_NAME };
 const hosts = readHosts(DEPLOY_CONFIG);
 
 type Env = "staging" | "production";
@@ -55,7 +57,7 @@ function raw(): Record<string, unknown> {
 function dryRun(env: Env, extra: string[] = []) {
   const plan = planWranglerCall(["deploy", "--env", env, "--dry-run"], processEnv, { workerDir: worker });
   if (!plan.ok) throw new Error(plan.reason);
-  const generated = deployConfigFor("cadence", env, raw(), plan.hosts, { access: plan.access, ownerSubjectId: plan.ownerSubjectId, grantLimit: plan.grantLimit });
+  const generated = deployConfigFor("cadence", env, raw(), plan.hosts, { access: plan.access, ownerSubjectId: plan.ownerSubjectId, grantLimit: plan.grantLimit, serverName: plan.serverName });
   if (!generated.ok) throw new Error(generated.reason);
   writeFileSync(plan.configPath, JSON.stringify(generated.value), { flag: "wx", mode: 0o600 });
   try {
@@ -100,8 +102,14 @@ describe.each(["staging", "production"] as const)("the guard's %s deploy, as a w
   it("reports exactly the bindings the checker sees (FU-103)", () => {
     const level = r.config.env[env];
     expect(reportedBindings(r.out)).toEqual(checkedBindings(level));
-    expect(reportedBindings(r.out)).toContain("MOTIF_ECHO");
-    expect(r.out).toContain(`polyphony-motif-echo-${env}#EchoMotif`);
+    // D-18 (CAD-0005): Echo is bound on staging only.
+    if (env === "staging") {
+      expect(reportedBindings(r.out)).toContain("MOTIF_ECHO");
+      expect(r.out).toContain("polyphony-motif-echo-staging#EchoMotif");
+    } else {
+      expect(reportedBindings(r.out)).not.toContain("MOTIF_ECHO");
+      expect(r.out).not.toContain("motif-echo");
+    }
     expect(reportedBindings(r.out)).toContain("MOTIF_TONIC");
     expect(r.out).toContain(`polyphony-motif-tonic-${env}#TonicMotif`);
     expect(reportedBindings(r.out)).toContain("FERMATA");
@@ -115,11 +123,12 @@ describe.each(["staging", "production"] as const)("the guard's %s deploy, as a w
     const as = oauthIssuerUrl(env, hosts.ok ? hosts.value : undefined);
     expect(as.ok && vars.CADENCE_AUTHORIZATION_SERVER).toBe(as.ok ? as.value : "");
     expect(vars.CADENCE_OWNER_SUBJECT_ID).toBe(DEPLOY_CONFIG.POLYPHONY_OWNER_SUBJECT_ID);
+    expect(vars.CADENCE_SERVER_NAME).toBe(SERVER_NAME);
     if (env === "staging") {
       expect(vars.ACCESS_TEAM_DOMAIN).toBe(ACCESS.POLYPHONY_ACCESS_TEAM_DOMAIN);
       expect(vars.ACCESS_AUD).toBe(ACCESS.POLYPHONY_ACCESS_AUD);
     } else {
-      expect(Object.keys(vars).sort()).toEqual(["CADENCE_AUTHORIZATION_SERVER", "CADENCE_ISSUER", "CADENCE_OWNER_SUBJECT_ID", "POLYPHONY_ENVIRONMENT"]);
+      expect(Object.keys(vars).sort()).toEqual(["CADENCE_AUTHORIZATION_SERVER", "CADENCE_ISSUER", "CADENCE_OWNER_SUBJECT_ID", "CADENCE_SERVER_NAME", "POLYPHONY_ENVIRONMENT"]);
     }
     expect(JSON.stringify(r.config)).not.toContain("{{");
   });
@@ -144,7 +153,7 @@ describe("security: staging without its Access facts", () => {
     const plan = planWranglerCall(["deploy", "--env", "staging", "--dry-run"], DEPLOY_CONFIG, { workerDir: worker });
     expect(plan.ok).toBe(true);
     if (!plan.ok) return;
-    const generated = deployConfigFor("cadence", "staging", raw(), plan.hosts, { access: plan.access, ownerSubjectId: plan.ownerSubjectId });
+    const generated = deployConfigFor("cadence", "staging", raw(), plan.hosts, { access: plan.access, ownerSubjectId: plan.ownerSubjectId, serverName: SERVER_NAME });
     expect(generated).toEqual({ ok: false, reason: expect.stringMatching(/POLYPHONY_ACCESS_TEAM_DOMAIN and POLYPHONY_ACCESS_AUD/) });
   });
 });

@@ -41,13 +41,18 @@
 // and a fingerprint of it would confirm a guess.
 import { createHash, createHmac, createPrivateKey, generateKeyPairSync, hkdfSync, randomBytes } from "node:crypto";
 import { parsePepper } from "./subject.mjs";
+import { turnstileKeyProblem } from "../../environments/lib/rules.mjs";
 
 export const LABELS = { totp: "polyphony/staging/totp/v1", claims: "polyphony/staging/claims/v1" };
 /** The pair staging derives from its state passphrase (D-328); every other pair, and production's, is generated once. */
 export const DERIVED_STAGING_PAIR = "claims";
-export const KINDS = ["random32", "ed25519-private", "ed25519-public", "derived-totp", "subject-pepper", "owner-email", "owner-totp"];
+export const KINDS = ["random32", "ed25519-private", "ed25519-public", "derived-totp", "subject-pepper", "owner-email", "owner-totp", "turnstile-secret"];
 const STAGING_ONLY = new Set(["derived-totp"]);
-const SOURCED = new Set(["owner-totp", "derived-totp"]);
+// turnstile-secret (CAD-0005, FU-497): production's widget secret from production's state; staging uses the committed test pair (D-267), so the row is production's only.
+const SOURCED = new Set(["owner-totp", "derived-totp", "turnstile-secret"]);
+const PRODUCTION_ONLY = new Set(["turnstile-secret"]);
+/** Whether a manifest row is made in env at all (turnstile-secret: production only). */
+export const rowIn = (r, env) => !(PRODUCTION_ONLY.has(r.kind) && env !== "production");
 /** The fingerprint's fixed label; a new version changes every fingerprint, so every sourced row is put once. */
 export const SOURCE_LABEL = "polyphony/source-fp/v1";
 const SRC = /^[A-Za-z0-9_-]{11}$/;
@@ -181,10 +186,52 @@ const defaultGen = {
 };
 
 /**
+ * The manifest's rules for a run, shared by planGenerated and the dry run
+ * (PLAT-0021): every problem, none of them a value. deployed: the components
+ * this run deploys (required). absent: why a component isn't deployed
+ * ("held", "staging-only"), for the message.
+ *   - a staging-only kind (derived-*) on production is refused (D-170);
+ *   - a pair needs exactly one ed25519-private row;
+ *   - FU-743: a pair whose verifier this run deploys while its holder isn't
+ *     deployed is refused, whatever the holder already holds. Secrets are
+ *     listed only for deployed Workers, so the run can't see a held
+ *     holder's private half and would make a new pair no one signs with.
+ *     Staging's derived claims pair (D-328) is the same every run, so it is
+ *     exempt.
+ */
+export function manifestProblems({ manifest, env, deployed, absent = {} }) {
+  if (!Array.isArray(deployed)) throw new Error("manifestProblems: deployed (the components this run deploys) is required");
+  const problems = [];
+  const pairs = {};
+  for (const [c, rows] of Object.entries(manifest.workers)) {
+    for (const r of rows) {
+      if (STAGING_ONLY.has(r.kind) && env !== "staging") problems.push(`${c}.${r.name}: ${r.kind} is staging only (D-170); production's comes from the bootstrap`);
+      if (r.pair) {
+        const p = (pairs[r.pair] ??= { priv: [], pub: [] });
+        (r.kind === "ed25519-private" ? p.priv : p.pub).push({ c, name: r.name });
+      }
+    }
+  }
+  for (const [name, p] of Object.entries(pairs)) {
+    if (p.priv.length !== 1) {
+      problems.push(`pair ${name}: needs exactly one ed25519-private row, has ${p.priv.length}`);
+      continue;
+    }
+    const holder = p.priv[0];
+    const pubs = p.pub.filter((v) => deployed.includes(v.c));
+    if (pubs.length === 0 || deployed.includes(holder.c) || (env === "staging" && name === DERIVED_STAGING_PAIR)) continue;
+    const list = pubs.map((v) => `${v.c}.${v.name}`).join(", ");
+    problems.push(`pair ${name}: ${list} ${pubs.length > 1 ? "are" : "is"} deployed to ${env}, but its holder ${holder.c}.${holder.name} is not deployed (${absent[holder.c] ?? "not in this run"}); a new pair would have no signer, so deploy the holder in the same run (FU-743)`);
+  }
+  return problems;
+}
+
+/**
  * existing: { component: [secret names present] }. deployed: the
  * components this run deploys; on staging the claims pair (D-328) is written
  * to each of them that holds or verifies it, whenever the run changes any of
- * them. current: the deployed components whose live version already carries
+ * them; required, and a Worker it doesn't name gets nothing planned
+ * (PLAT-0021). current: the deployed components whose live version already carries
  * this run's tag. When every holder and verifier among them is current and
  * already has its secret, the pair is not written again, so a run that
  * changes nothing deploys nothing; the pair can only differ after a
@@ -192,10 +239,11 @@ const defaultGen = {
  * { put: { component: { NAME: value } }, problems: [..] }; nothing is put
  * when there is any problem.
  */
-export function planGenerated({ manifest, env, existing = {}, deployed = [], current = [], liveSource = {}, passphrase, subjectPepper, ownerEmail, ownerTotpSecret, gen = {} }) {
+export function planGenerated({ manifest, env, existing = {}, deployed, current = [], liveSource = {}, passphrase, subjectPepper, ownerEmail, ownerTotpSecret, turnstileSecret, gen = {} }) {
   const g = { ...defaultGen, ...gen };
   const put = {};
-  const problems = [];
+  const problems = manifestProblems({ manifest, env, deployed });
+  if (problems.length) return { put: {}, problems, source: {} };
   const sourced = {};
   const has = (c, n) => (existing[c] ?? []).includes(n);
   const add = (c, n, v) => ((put[c] ??= {})[n] = v);
@@ -205,17 +253,16 @@ export function planGenerated({ manifest, env, existing = {}, deployed = [], cur
   for (const [c, rows] of Object.entries(manifest.workers)) {
     for (const r of rows) {
       const at = `${c}.${r.name}`;
-      if (STAGING_ONLY.has(r.kind) && env !== "staging") {
-        problems.push(`${at}: ${r.kind} is staging only (D-170); production's comes from the bootstrap`);
-        continue;
-      }
+      if (PRODUCTION_ONLY.has(r.kind) && env !== "production") continue;
       if (r.pair) {
         const p = (pairs[r.pair] ??= { priv: [], pub: [] });
         (r.kind === "ed25519-private" ? p.priv : p.pub).push({ c, name: r.name });
         continue;
       }
+      // PLAT-0021: a Worker this run doesn't deploy gets nothing planned (its rows wait for the run that deploys it).
+      if (!deployed.includes(c)) continue;
       if (SOURCED.has(r.kind)) {
-        const v = sourcedValue(r, at, env, { passphrase, ownerTotpSecret }, problems);
+        const v = sourcedValue(r, at, env, { passphrase, ownerTotpSecret, turnstileSecret }, problems);
         if (v !== null) source(c, r.name, v);
         continue;
       }
@@ -238,11 +285,11 @@ export function planGenerated({ manifest, env, existing = {}, deployed = [], cur
     }
   }
   for (const [name, p] of Object.entries(pairs)) {
-    if (p.priv.length !== 1) {
-      problems.push(`pair ${name}: needs exactly one ed25519-private row, has ${p.priv.length}`);
-      continue;
-    }
+    // manifestProblems has checked each pair has one holder, and that a deployed verifier's holder is deployed (FU-743).
     const holder = p.priv[0];
+    // FU-741: a verifier this run doesn't deploy (Echo off production, D-280; a held Worker) gets no half
+    // now, and its absence is no problem; it would be the day it joins this environment's deploy.
+    const pubs = p.pub.filter((v) => deployed.includes(v.c));
     if (env === "staging" && name === DERIVED_STAGING_PAIR) {
       // D-328, D-332: the same pair every run, from staging's passphrase, so writing it again is always safe.
       if (typeof passphrase !== "string" || passphrase === "") {
@@ -259,13 +306,15 @@ export function planGenerated({ manifest, env, existing = {}, deployed = [], cur
       claims.push({ users, ok: (stale) => users.every(([u]) => current.includes(u.c) && has(u.c, u.name) && !stale(u.c)) });
       continue;
     }
+    // A holder this run doesn't deploy: none of its verifiers are deployed either (manifestProblems), so nothing to write.
+    if (!deployed.includes(holder.c)) continue;
     if (!has(holder.c, holder.name)) {
       const jwk = g.ed25519();
       const kid = pairKid(name, jwk.x);
       add(holder.c, holder.name, JSON.stringify({ kty: "OKP", crv: "Ed25519", kid, x: jwk.x, d: jwk.d }));
-      for (const v of p.pub) add(v.c, v.name, JSON.stringify({ keys: [{ kty: "OKP", crv: "Ed25519", kid, x: jwk.x }] }));
+      for (const v of pubs) add(v.c, v.name, JSON.stringify({ keys: [{ kty: "OKP", crv: "Ed25519", kid, x: jwk.x }] }));
     } else {
-      const missing = p.pub.filter((v) => !has(v.c, v.name)).map((v) => `${v.c}.${v.name}`);
+      const missing = pubs.filter((v) => !has(v.c, v.name)).map((v) => `${v.c}.${v.name}`);
       if (missing.length) problems.push(`pair ${name}: ${missing.join(", ")} lacks its public key, but the private key exists and can't be read back; rotate the pair (FU-270)`);
     }
   }
@@ -283,8 +332,14 @@ export function planGenerated({ manifest, env, existing = {}, deployed = [], cur
 }
 
 // A sourced row's value, or null with a problem.
-function sourcedValue(r, at, env, { passphrase, ownerTotpSecret }, problems) {
+function sourcedValue(r, at, env, { passphrase, ownerTotpSecret, turnstileSecret }, problems) {
   const pass = typeof passphrase === "string" && passphrase !== "";
+  if (r.kind === "turnstile-secret") {
+    const problem = turnstileKeyProblem(turnstileSecret, "production's Turnstile secret (the fermata_turnstile_secret output)");
+    if (problem === null) return turnstileSecret;
+    problems.push(`${at}: ${problem}`);
+    return null;
+  }
   if (r.kind === "owner-totp" && env !== "staging") {
     if (totpSecretFits(ownerTotpSecret)) return ownerTotpSecret;
     problems.push(`${at}: owner-totp needs the deploy's POLYPHONY_OWNER_TOTP_SECRET, base32 of at least 128 bits from the bootstrap (D-330)`);

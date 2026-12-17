@@ -382,6 +382,8 @@ test("given a fresh staging and production, the bootstrap makes each Subject pep
   assert.notEqual(w.secrets.staging.POLYPHONY_SUBJECT_PEPPER, w.secrets.production.POLYPHONY_SUBJECT_PEPPER, "each environment's own pepper");
   for (const env of ["staging-live", "production-plan", "drift"]) assert.equal(w.secrets[env]?.POLYPHONY_SUBJECT_PEPPER, undefined, env);
   assert.match(lines.join("\n"), /staging: Subject pepper made/);
+  assert.equal(w.variables["production-plan"].POLYPHONY_OWNER_SUBJECT_ID, w.variables.production.POLYPHONY_OWNER_SUBJECT_ID, "D-373: the SubjectId made in this run is mirrored in the same run");
+  assert.ok(!lines.some((l) => l.includes(w.variables.production.POLYPHONY_OWNER_SUBJECT_ID)), "the mirror logs names, never a value");
 });
 
 test("security: given a fresh run, the Owner email is written only once per environment and only in its normalised form, never as typed", async () => {

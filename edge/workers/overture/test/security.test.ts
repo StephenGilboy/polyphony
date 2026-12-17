@@ -61,7 +61,7 @@ describe("security: given site config that is missing or invalid", () => {
     ["HSTS", { HSTS: "secret-value" }],
   ] as const)("then every path answers 503 with the security headers but no HSTS, and the log names %s, never its value", async (key, over) => {
     const env = envWith(over);
-    const { result, lines } = await captured(async () => Promise.all(["/", "/index.md", "/connect/assets/tokens.css", "/nope"].map((p) => get(p, { env }))));
+    const { result, lines } = await captured(async () => Promise.all(["/", "/index.md", "/privacy", "/nope"].map((p) => get(p, { env }))));
     for (const r of result) {
       expect(r.status).toBe(503);
       expect(await r.text()).toBe("This site is not configured yet.\n");
@@ -71,6 +71,24 @@ describe("security: given site config that is missing or invalid", () => {
     }
     expect(lines.some((l) => l.includes(key))).toBe(true);
     expect(lines.join("\n")).not.toMatch(/secret-value|mcp-url/);
+  });
+
+  // FU-740: Fermata's pages load the page shell from here (D-261), so the
+  // assets don't wait for the site config.
+  it("then the page shell's assets are still served, with the security headers but no HSTS", async () => {
+    const env = envWith({ SITE_NAME: undefined });
+    for (const p of ["/connect/assets/tokens.css", "/connect/assets/accent.js"]) {
+      const r = await get(p, { env });
+      expect(r.status, p).toBe(200);
+      expect((await r.text()).length, p).toBeGreaterThan(0);
+      for (const h of SECURITY_HEADERS) expect(r.headers.get(h), `${p} ${h}`).not.toBeNull();
+      expect(r.headers.get("strict-transport-security"), p).toBeNull();
+    }
+    // Only the named assets: anything else still waits for the config.
+    const missing = await get("/connect/assets/nope.css", { env });
+    expect(missing.status).toBe(503);
+    const http = await get("/connect/assets/tokens.css", { env, base: "http://x.example" });
+    expect(http.status).toBe(503);
   });
 
   it("then the config line goes through console.error, so Workers Issues groups it", async () => {

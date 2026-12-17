@@ -28,6 +28,9 @@ export function deployConfigFor(
     grantLimit?: string | undefined;
     oauthLimit?: string | undefined;
     tonicFrame?: string | undefined;
+    serverName?: string | undefined;
+    siteName?: string | undefined;
+    turnstileSitekey?: string | undefined;
     storage?: { d1?: Record<string, string>; kv?: Record<string, string> } | undefined;
   },
 ): { ok: true; value: Record<string, unknown> } | { ok: false; reason: string };

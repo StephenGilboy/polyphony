@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { HELD_BACK, JOBS, checkJob, childEnv, missingFor, rootEnv, secretNames } from "../../../deploy/lib/config.mjs";
+import { CONDITIONAL_VARS, HELD_BACK, JOBS, PLAN_MIRRORED_VARS, checkJob, childEnv, missingFor, rootEnv, runEnvironment, secretNames } from "../../../deploy/lib/config.mjs";
 
 const SENTINEL = "sentinel-config-91c2";
 function full(job) {
@@ -31,6 +31,36 @@ test("security: given the production-plan job, every credential it maps is a rea
   }
   assert.ok(names.includes("CLOUDFLARE_API_TOKEN_READONLY_PRODUCTION"));
   assert.ok(!names.includes("CLOUDFLARE_API_TOKEN"));
+});
+
+test("security: given production's variables in settings.json, production-plan mirrors exactly them, and no secret of any environment (D-373)", () => {
+  const settings = JSON.parse(readFileSync(new URL("../../../repo-settings/settings.json", import.meta.url), "utf8"));
+  assert.deepEqual([...PLAN_MIRRORED_VARS].sort(), [...settings.environments.production.variables].sort());
+  assert.deepEqual([...settings.environments["production-plan"].variables].sort(), [...PLAN_MIRRORED_VARS].sort(), "settings.json gives production-plan the same names");
+  for (const n of Object.keys(CONDITIONAL_VARS)) assert.ok(PLAN_MIRRORED_VARS.includes(n), `${n} is mirrored`);
+  for (const env of Object.values(settings.environments)) for (const s of env.secrets ?? []) assert.ok(!PLAN_MIRRORED_VARS.includes(s), `${s} is a secret`);
+  for (const n of ["POLYPHONY_OWNER_EMAIL", "POLYPHONY_ACCESS_OWNER_IDENTITY", ...HELD_BACK]) {
+    assert.ok(!PLAN_MIRRORED_VARS.includes(n), `${n} isn't mirrored`);
+    assert.ok(!missingFor("production-plan", {}).includes(n), `production-plan doesn't read ${n}`);
+  }
+});
+
+test("security: given settings.json, production-plan's environment holds exactly the secrets its read-only job spec lists (D-373)", () => {
+  const settings = JSON.parse(readFileSync(new URL("../../../repo-settings/settings.json", import.meta.url), "utf8"));
+  assert.deepEqual([...settings.environments["production-plan"].secrets].sort(), [...secretNames("production-plan")].sort());
+});
+
+test("security: given the production-plan job, its token and every state root are read-only (D-373: no write credential before the approval)", () => {
+  assert.match(JOBS["production-plan"].token, /READONLY/);
+  for (const r of Object.values(JOBS["production-plan"].roots)) for (const k of [r.key, r.secret]) assert.match(k, /READONLY/, k);
+});
+
+test("given production-plan without a conditional variable a production Worker's placeholder needs, it refuses at its start, as production does", () => {
+  assert.equal(runEnvironment("production-plan"), "production");
+  const env = Object.fromEntries(missingFor("production-plan", {}).map((n) => [n, "x"]));
+  const [placeholder] = CONDITIONAL_VARS.POLYPHONY_MCP_SERVER_NAME;
+  const p = checkJob("production-plan", env, { placeholders: new Set([placeholder]) });
+  assert.match(p.join("\n"), /POLYPHONY_MCP_SERVER_NAME not set/);
 });
 
 test("security: given a root's environment, it holds only that root's state credential, never another root's", () => {
@@ -215,4 +245,22 @@ test("security: given the state-rotate job, the next passphrase is a secret it r
   const r = rootEnv("state-rotate", "staging", full("state-rotate"));
   assert.equal(r.env.TF_VAR_state_passphrase, `${SENTINEL}-TF_STATE_PASSPHRASE`, "tofu's own variable is the current passphrase");
   assert.equal(r.env.AWS_ACCESS_KEY_ID, `${SENTINEL}-TF_STATE_R2_ACCESS_KEY_ID`, "the read-write state credential");
+});
+
+// CAD-0005 PR 2 (FU-135): the launch run's release lists (Echo and mail capture staging-only, Fugue held)
+// deploy Fermata, Tonic, Overture and Cadence to production; its job refuses at the start, naming each,
+// while any of their deploy config is missing. The committed production fills are placeholders, never a limit of one.
+test("security: given production's launch release lists, the production job refuses at the start while the server name or any limit variable is missing, naming each", async () => {
+  const { componentsFor, listComponents, placeholdersOf } = await import("../../../deploy/lib/workers.mjs");
+  const { CONDITIONAL_VARS } = await import("../../../deploy/lib/config.mjs");
+  const run = componentsFor("production", listComponents(join(ROOT, "edge/workers")), { workers: ["motif-echo", "mail-capture"] }, { workers: ["motif-fugue"] });
+  const placeholders = placeholdersOf(ROOT, "production", run);
+  const needed = Object.entries(CONDITIONAL_VARS).filter(([, ps]) => ps.some((p) => placeholders.has(p))).map(([n]) => n);
+  for (const n of ["POLYPHONY_MCP_SERVER_NAME", "POLYPHONY_FERMATA_LIFETIMES", "POLYPHONY_FERMATA_SIGN_IN_LIMITS", "POLYPHONY_FERMATA_OAUTH_LIMIT", "POLYPHONY_CADENCE_GRANT_LIMIT"]) {
+    assert.ok(needed.includes(n), `${n} is not asked for by the launch run`);
+    const env = agreeing("production");
+    for (const m of needed) delete env[m];
+    const p = checkJob("production", env, { placeholders });
+    assert.match(p[0], new RegExp(`^refusing to run: .*\\b${n}\\b.* not set`), n);
+  }
 });

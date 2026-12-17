@@ -20,8 +20,9 @@ import { bootstrap as stateBootstrap, plannedSteps } from "../../infra/lib/state
 import { r2Client } from "./s3.mjs";
 import { randomTotpSecret } from "../../deploy/lib/generated.mjs";
 import { applySettings, githubName, resolveSettings } from "../../repo-settings/diff.mjs";
-import { RETIRED } from "../../deploy/lib/config.mjs";
+import { PLAN_MIRRORED_VARS, RETIRED } from "../../deploy/lib/config.mjs";
 import { abortStagingState, realProbe, rotateStagingState, rotationGh } from "./state-rotation.mjs";
+import { PRODUCTION_MAIL_HOST, productionEmailTokenSpec, productionHost, runProductionMail } from "./production-mail.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(HERE, "../../../..");
@@ -589,6 +590,8 @@ export async function runBootstrap({ gh, cf, state, show, derive, confirm, rando
     const existing = new Set((await gh.variableNames(env === "repo" ? null : env)).map(githubName));
     for (const [n, v] of Object.entries(vars[env] ?? {})) {
       if (githubName(n) === OWNER_SUBJECT || existing.has(githubName(n)) || v === undefined || v === "") continue;
+      // D-373: production-plan's copy of production's variables comes only from production (the mirror step, below).
+      if (env === "production-plan" && PLAN_MIRRORED_VARS.includes(githubName(n))) continue;
       await gh.setVariable(env === "repo" ? null : env, n, v);
       changed++;
     }
@@ -624,7 +627,39 @@ export async function runBootstrap({ gh, cf, state, show, derive, confirm, rando
     // FU-703: the next production deploy puts it into Fermata (its source fingerprint changes); until then Fermata takes the old one.
     if (rotate.includes("owner-totp")) log("production TOTP: Fermata takes codes from the old secret until the next production deploy is approved, and from the new one only after; keep the old authenticator entry until then (FU-703)");
   }
+  // Last, after every production write (the variables, the mail host, the pepper step's SubjectId).
+  changed += await mirrorProductionVariables({ gh, log });
   log(changed ? `bootstrap: ${changed} change(s) made` : "bootstrap: nothing to do; everything was already in place");
+}
+
+/**
+ * D-373: production-plan's copy of production's variables, for the release
+ * dry run before the approval. Source: production's live values (never the
+ * config); each name is set when missing, overwritten when it differs and
+ * deleted when production doesn't have it, so the copy matches and no stale
+ * name lingers. The one exception to "the bootstrap never overwrites an
+ * existing variable", and only for production-plan. Logs names, never a
+ * value. Touches no other environment. -> the number of changes.
+ */
+export async function mirrorProductionVariables({ gh, log, names = PLAN_MIRRORED_VARS }) {
+  const inProduction = new Set((await gh.variableNames("production")).map(githubName));
+  const inPlan = new Set((await gh.variableNames("production-plan")).map(githubName));
+  let changed = 0;
+  for (const n of names) {
+    if (!inProduction.has(n)) {
+      if (!inPlan.has(n)) continue;
+      await gh.deleteVariable("production-plan", n);
+      log(`production-plan: removed ${n}; production doesn't have it (D-373)`);
+      changed++;
+      continue;
+    }
+    const v = await gh.variableGet("production", n);
+    if (inPlan.has(n) && (await gh.variableGet("production-plan", n)) === v) continue;
+    await gh.setVariable("production-plan", n, v);
+    log(`production-plan: ${inPlan.has(n) ? "updated" : "set"} ${n} from production's value (D-373)`);
+    changed++;
+  }
+  return changed;
 }
 
 // ------------------------------------------------------------ real adapters
@@ -730,7 +765,8 @@ export function realGh({ repo, agent, agentToken, owner, run = ghCli }) {
     variableGet: async (env, name) => {
       const r = run(["variable", "get", name, "--repo", repo, "--env", env]);
       if (r.status !== 0) throw new Error(`gh variable get ${name} --env ${env} failed`);
-      return r.out.trim();
+      // gh adds one newline; anything else is the value's own (D-373: the mirror copies it exactly, so both jobs fingerprint alike).
+      return r.out.replace(/\n$/, "");
     },
     setVariable: async (env, name, value) => {
       const r = run(["variable", "set", name, "--repo", repo, ...(env ? ["--env", env] : []), "--body", value]);
@@ -875,6 +911,7 @@ function dryRun() {
     "generate production TOTP secret once (the Owner's); show it once",
     `remove what the retired Tonic step made, where found: the variables ${[...new Set(Object.values(RETIRED_TONIC_VARIABLES).flat())].join(", ")} and the API tokens ${RETIRED_TONIC_TOKENS.join(", ")} (TON-0007)`,
     "show staging's read-only state credential and passphrase once (FU-151)",
+    `--onboard-production-mail, alone (CAD-0005, FU-135): read production's host's MX, SPF and DMARC from public DNS and refuse without a DMARC record; unless its Email Sending records are already in public DNS, onboard it through a one-off token (${productionEmailTokenSpec().permissions.map((p) => p.name).join(", ")}; deleted in the same run); read the three again and stop if any changed; record the host as production's ${PRODUCTION_MAIL_HOST}`,
     "--rotate staging-state, alone (OPS-0009, D-317): roll staging's read-only state token into staging-live and drift and make the next passphrase (each shown once), dispatch state-rotate.yml, check here that the new pair reads staging's state, promote the passphrase (staging-live, drift, then staging), and dispatch drift.yml and deploy.yml; a re-run resumes, --abort re-encrypts back",
   ];
   for (const l of lines) console.log(l);
@@ -888,12 +925,15 @@ async function main(argv) {
   const rotate = [];
   let configFile = "";
   let abort = false;
+  let productionMail = false;
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--rotate") rotate.push(argv[++i]);
     else if (argv[i] === "--config") configFile = argv[++i];
     else if (argv[i] === "--abort") abort = true;
+    else if (argv[i] === "--onboard-production-mail") productionMail = true;
     else throw new Error(`unknown argument ${argv[i]}`);
   }
+  if (productionMail && (rotate.length || abort)) throw new Error("--onboard-production-mail runs alone (with --config at most); run the other steps separately");
   const stagingState = stagingStateRun(rotate, abort);
   const e = process.env;
   for (const n of ["BOOTSTRAP_CF_TOKEN", "BOOTSTRAP_ACCOUNT_ID", "BOOTSTRAP_ZONE_ID", "GITHUB_REPOSITORY", "POLYPHONY_REPO_OWNER"]) if (!e[n]) throw new Error(`${n} is not set`);
@@ -911,6 +951,14 @@ async function main(argv) {
       rl.close();
     }
   };
+  if (productionMail) {
+    // CAD-0005 (FU-135): production's mail onboarding runs alone, not the whole bootstrap.
+    const variableOf = (env, name) => varOf(gh, env, name);
+    const host = await productionHost({ config, variableOf });
+    const r = await runProductionMail({ cf, host, variableOf, setVariable: (env, name, value) => gh.setVariable(env, name, value) });
+    console.log(`production mail: done (${r.changed} change${r.changed === 1 ? "" : "s"})`);
+    return 0;
+  }
   if (stagingState) {
     // OPS-0009: the staging state rotation runs alone, not the whole bootstrap.
     const g = { ...gh, ...rotationGh({ repo: e.GITHUB_REPOSITORY }) };

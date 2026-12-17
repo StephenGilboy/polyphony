@@ -7,8 +7,8 @@
 //                     version ids, which only a job holding an API token can
 //                     read (the staging job, production). An account with no
 //                     workers.dev subdomain has nothing to probe.
-//   production-routes on production: each production Worker's routes answer
-//                     below 500, and a staging-only or held Worker never
+//   production-routes on production: each production Worker's production
+//                     routes answer below 500, and a staging-only or held Worker never
 //                     answers there (no Worker's refusal body on its routes;
 //                     a host that doesn't answer at all counts as not
 //                     answering, FU-680).
@@ -82,8 +82,10 @@ export const scenarios = [
           return null;
         }
       };
+      // A deployed Worker's rows for this environment only (Overture's chat, connect and discovery rows are staging's: CAD-0005, D-369).
+      const here = (r) => !Array.isArray(r.environments) || r.environments.includes(ctx.env);
       for (const c of ctx.components.deployed.filter(routed)) {
-        for (const r of ROUTE_TABLE[c]) {
+        for (const r of ROUTE_TABLE[c].filter(here)) {
           const res = await reach(r.path);
           if (res === null) bad.push(`${c}: ${r.path} didn't answer`);
           else if (res.status >= 500) bad.push(`${c}: ${r.path} answered ${res.status}`);

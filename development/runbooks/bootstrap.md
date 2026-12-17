@@ -69,6 +69,7 @@ In order, each step keeping what exists:
 8. **What the retired Tonic step made** (TON-0003, retired by TON-0007; D-351), wherever it finds it: removes the variables `TF_VAR_tonic_publish_keys` (in `staging`, `production-plan` and `production`) and the drift environment's `STAGING_TF_VAR_tonic_publish_keys` and `PRODUCTION_TF_VAR_tonic_publish_keys`, and deletes the API tokens `polyphony-tonic-publish-staging` and `polyphony-tonic-publish-production`, naming each one it removes. A `content_source` left in the config is ignored, and the run says to remove it. Tonic's signing key is now a generated secret the deploy makes (the `tonic-profile` pair), never the bootstrap's.
 9. Deletes `POLYPHONY_OWNER_BACKUP_CODES` from `production` if an older run left it there, and says so. Fermata makes every set of backup codes (FER-0008, D-355), so the bootstrap keeps none.
 10. Generates production's Owner TOTP secret, stores it as a `production` secret (behind the approval), and shows it once. Enrol it in your authenticator then and there. Once the next production deploy has put it into Fermata, make your backup codes on Fermata's Grants page (`/oauth/grants`, under "Backup codes") and keep them offline. Staging's TOTP secret is never stored: it is derived from staging's passphrase (D-170); staging's backup codes are made on staging's Grants page the same way.
+11. **Copies production's variables to `production-plan`** (PLAT-0021, D-373), last, after every production write above. For each of production's variables in `settings.json`, it reads `production`'s live value (never the config file) and makes `production-plan`'s copy match: set when missing, overwritten when it differs, deleted when `production` doesn't have it. It logs each name it changes, never a value, and touches no other environment. This is the one place the bootstrap overwrites an existing variable. `production-plan` runs the release dry run with these before your approval, and `production` refuses a run whose variables don't give the fingerprint `production-plan` showed you. **After changing a production variable, run the bootstrap before the next release**; otherwise that release refuses after your approval, naming the variable.
 
 ## Rotating
 
@@ -87,6 +88,18 @@ Tonic signs Profile versions with its own key, the deploy's generated `tonic-pro
 - **If Tonic's signing key may have leaked** (or Tonic serves a version nobody published): until FU-270 there is no rotation, the same gap as every generated pair (D-351). Withdraw any stored version you don't want pointed back to (`tonic.withdraw_version`), and publish the document you intend again with `tonic.publish_profile`, so the pointer names it.
 
 The Subject pepper is never rotated, and `--rotate POLYPHONY_SUBJECT_PEPPER`, `--rotate POLYPHONY_OWNER_EMAIL` and `--rotate POLYPHONY_OWNER_SUBJECT_ID` are refused: the Owner email and SubjectId can't change without the pepper (FU-367). A leaked pepper is a re-key, the Owner's decision (D-142; FU-368).
+
+## Production's sign-in mail (CAD-0005, FU-135)
+
+`bootstrap.sh --config <file> --onboard-production-mail` runs on its own, not the whole bootstrap. It onboards production's host (`POLYPHONY_PRODUCTION_HOST`, from the config or the `production` environment) to Email Sending, so Fermata can send sign-in links from `sign-in@<host>`. Run it once, before the release. The host is your zone's apex, which carries your own mail, so it:
+
+- reads the host's MX, SPF and `_dmarc` records from public DNS first, and refuses, changing nothing, when there is no DMARC record (Cloudflare would add one with `p=reject`);
+- skips Cloudflare entirely when the host's Email Sending records (`cf-bounce._domainkey.<host>` DKIM, `cf-bounce.<host>` MX) are already in public DNS;
+- otherwise mints a one-off token, `polyphony-bootstrap-email-production` (Email Sending Write on the account only, for a day), onboards the host, and deletes the token on every path. It never asks for routing DNS and writes no DNS record itself; Cloudflare's onboarding adds only the `cf-bounce` records;
+- reads MX, SPF and DMARC again and stops with "STOP" if any changed; check your mail at once if it ever does;
+- records the host as `production`'s variable `POLYPHONY_PRODUCTION_MAIL_HOST`.
+
+If Cloudflare refuses the host, the run says what it answered and changes nothing else. The `cf-bounce` records can take some minutes to appear; the production deploy's pre-flight refuses until they do, and a fresh run after that goes ahead. A re-run is safe.
 
 ## A half-made environment
 

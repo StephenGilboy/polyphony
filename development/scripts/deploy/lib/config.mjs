@@ -13,11 +13,13 @@
 //        config.mjs check <job>             exit 1 naming what is missing
 //        config.mjs exec <job> <root> -- <command> [args...]
 import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
-import { DEPLOY_CONFIG_VARS, cadenceGrantLimitProblem, fermataLifetimesProblem, fermataOAuthLimitProblem, fermataSignInLimitsProblem, readDeployConfig } from "../../../../edge/packages/testkit/src/environments.ts";
+import { DEPLOY_CONFIG_VARS, MCP_SERVER_NAME_VAR, mcpServerNameProblem, cadenceGrantLimitProblem, fermataLifetimesProblem, fermataOAuthLimitProblem, fermataSignInLimitsProblem, readDeployConfig } from "../../../../edge/packages/testkit/src/environments.ts";
 import { ownerSubjectProblem } from "./subject.mjs";
 import { tonicFrameProblem } from "../../environments/lib/tonic.mjs";
+import { OVERTURE_SITE_PLACEHOLDERS, OVERTURE_SITE_VAR, overtureSiteProblem } from "../../environments/lib/overture.mjs";
 
 const RW = (p = "") => ({ key: `${p}TF_STATE_R2_ACCESS_KEY_ID`, secret: `${p}TF_STATE_R2_SECRET_ACCESS_KEY`, pass: `${p}TF_STATE_PASSPHRASE` });
 const RO = (p = "") => ({ key: `${p}TF_STATE_R2_READONLY_ACCESS_KEY_ID`, secret: `${p}TF_STATE_R2_READONLY_SECRET_ACCESS_KEY`, pass: `${p}TF_STATE_PASSPHRASE` });
@@ -44,6 +46,18 @@ const SUBJECT_PEPPER = "POLYPHONY_SUBJECT_PEPPER";
 const NEXT_PASSPHRASE = "TF_STATE_PASSPHRASE_NEXT";
 
 /**
+ * production-plan's copy of production's variables (PLAT-0021, D-373):
+ * exactly settings.json's production variables, read from there so a new
+ * one can't be forgotten. The bootstrap copies their live values from
+ * production; no secret is ever in this list (config.test.mjs).
+ */
+export const PLAN_MIRRORED_VARS = Object.freeze([...JSON.parse(readFileSync(new URL("../../repo-settings/settings.json", import.meta.url), "utf8")).environments.production.variables]);
+// The mirrored names production-plan can't run without: the hosts and every
+// deploy config variable that isn't a secret; CONDITIONAL_VARS are checked
+// as for production, from the run's placeholders.
+const PLAN_REQUIRED_VARS = [...new Set([...HOSTS, ...DEPLOY_CONFIG_VARS.filter((n) => !IDENTITY_SECRETS.includes(n))])];
+
+/**
  * Secrets no child process of the deploy gets in its environment (INFRA-0006):
  * not wrangler, esbuild or the npm code they load, not the live hook, not an
  * infra command (rootEnv drops every job secret anyway). The process that
@@ -68,7 +82,7 @@ export function childEnv(env) {
 export const JOBS = {
   staging: { token: "CLOUDFLARE_API_TOKEN", roots: { staging: RW() }, ids: true, extra: [...ACCESS_EMAILS, SUBJECT_PEPPER], vars: [...DEPLOY_CONFIG_VARS], deployConfig: true },
   "staging-live": { token: null, roots: { staging: RO() }, ids: false, extra: [], vars: ["POLYPHONY_STAGING_HOST"] },
-  "production-plan": { token: "CLOUDFLARE_API_TOKEN_READONLY_PRODUCTION", roots: { production: RO(), shared: RO("SHARED_") }, ids: true, extra: [...ALERTS, MCP_RATE_LIMIT], vars: HOSTS },
+  "production-plan": { token: "CLOUDFLARE_API_TOKEN_READONLY_PRODUCTION", roots: { production: RO(), shared: RO("SHARED_") }, ids: true, extra: [...ALERTS, MCP_RATE_LIMIT], vars: PLAN_REQUIRED_VARS },
   // Production's Owner TOTP secret: random, made by the bootstrap and shown
   // once (D-170), kept here for the deploy to put into Fermata (FU-270,
   // D-330). Backup codes are Fermata's alone (D-355). Its Subject pepper,
@@ -106,6 +120,10 @@ export const CONDITIONAL_VARS = Object.freeze({
   POLYPHONY_CADENCE_GRANT_LIMIT: ["{{cadence-grant-limit}}"],
   // TON-0005: Tonic's frame, checked by Tonic's own parseFrame.
   POLYPHONY_TONIC_FRAME: ["{{tonic-frame}}"],
+  // CAD-0005 (D-367): Cadence's MCP server name in this environment.
+  [MCP_SERVER_NAME_VAR]: ["{{mcp-server-name}}"],
+  // FU-480: Overture's site config.
+  [OVERTURE_SITE_VAR]: OVERTURE_SITE_PLACEHOLDERS,
 });
 const SHAPE = {
   POLYPHONY_FERMATA_LIFETIMES: fermataLifetimesProblem,
@@ -113,10 +131,14 @@ const SHAPE = {
   POLYPHONY_FERMATA_OAUTH_LIMIT: fermataOAuthLimitProblem,
   POLYPHONY_CADENCE_GRANT_LIMIT: cadenceGrantLimitProblem,
   POLYPHONY_TONIC_FRAME: tonicFrameProblem,
+  [MCP_SERVER_NAME_VAR]: mcpServerNameProblem,
+  [OVERTURE_SITE_VAR]: overtureSiteProblem,
 };
 
 /** The environment a deploying job's run deploys or prepares Workers in, or null. */
 export function runEnvironment(job) {
+  // production-plan's dry run fills production's Workers before the approval (D-373).
+  if (job === "production-plan") return "production";
   return job === "staging" || job === "production" ? job : null;
 }
 

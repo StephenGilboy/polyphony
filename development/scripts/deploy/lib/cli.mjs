@@ -8,10 +8,17 @@
 //   cli.mjs summary <root> <plan.json>         addresses and actions
 //   cli.mjs digest <production.json> <shared.json>   D-171 (TF_VAR_state_passphrase: production's)
 //   cli.mjs digest-parts <production.json> <shared.json> [indent]   the digest's keyed parts (FU-665)
+//   cli.mjs config-fingerprint [--parts [indent]]   D-373: the mirrored variables' keyed fingerprint (TF_VAR_state_passphrase: production's)
+//   cli.mjs config-check                        D-373: refuses unless the variables give EXPECTED_CONFIG (and names those differing from EXPECTED_CONFIG_PARTS)
 //   cli.mjs may-promote                         the promotion rule (GITHUB_TOKEN, GITHUB_REPOSITORY, GITHUB_SHA)
 //   cli.mjs notifications-readable              fails unless the job's token can list notification
 //                                               policies (OPS-0004; run through deploy_root <job> shared)
 //   cli.mjs drift-enabled                       fails unless drift.yml and live-nightly.yml are enabled (D-172, D-250)
+//   cli.mjs dry-run --offline <staging|production>   the release dry run from the repo (PLAT-0021)
+//   cli.mjs dry-run production --plan <production.json> --turnstile <file> --storage <file>
+//                                               the production job's dry run before its first apply,
+//                                               with production's values (PLAT-0021 PR 2); the facts
+//                                               files may be missing (production-facts.sh failed)
 //   cli.mjs workers staging --result <file> --access <file> --storage <file>
 //                                               deploy Workers through the guard, with staging's
 //                                               Access facts and storage ids (access-facts.sh); apply
@@ -23,7 +30,7 @@
 //                                               POLYPHONY_PREVIEW_VERSIONS (each Worker's live version
 //                                               ids), when the environment has Workers (OPS-0003)
 import { spawnSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { digestParts, jobOutputDigest, planDigest, summaryLines } from "./plan-digest.mjs";
@@ -32,11 +39,17 @@ import { ghApi } from "./github.mjs";
 import { cfApi } from "./cf-api.mjs";
 import { boundNameProblems, deployWorkers, liveComponentsFor, readConfigs, repoComponentsFor } from "./workers.mjs";
 import { deriveStagingTotpSecret, readManifest } from "./generated.mjs";
-import { childEnv } from "./config.mjs";
-import { ACCESS_VARS, GRANT_LIMIT_VAR, LIFETIMES_VAR, OAUTH_LIMIT_VAR, SIGN_IN_LIMITS_VAR, STORAGE_IDS_VAR, TONIC_FRAME_VAR, accessFactsFrom, storageFactsFrom } from "../../environments/lib/guard.mjs";
-import { LIVE_COMPONENTS_VAR, deployConfigFor } from "../../environments/lib/rules.mjs";
+import { beforeApprovalVars, checkRelease, factsBeforeApply, releaseLines, resolveRelease } from "./dry-run.mjs";
+import { configFingerprint, fingerprintParts, fingerprintProblem } from "./config-fingerprint.mjs";
+
+import { HELD_BACK, PLAN_MIRRORED_VARS, childEnv } from "./config.mjs";
+import { ACCESS_VARS, GRANT_LIMIT_VAR, LIFETIMES_VAR, OAUTH_LIMIT_VAR, SIGN_IN_LIMITS_VAR, OVERTURE_SITE_VAR, STORAGE_IDS_VAR, TONIC_FRAME_VAR, TURNSTILE_SITEKEY_VAR, accessFactsFrom, storageFactsFrom } from "../../environments/lib/guard.mjs";
+import { LIVE_COMPONENTS_VAR, MCP_SERVER_NAME_VAR, deployConfigGaps, turnstileKeyProblem } from "../../environments/lib/rules.mjs";
 import { readDeployConfig, workerName } from "../../../../edge/packages/testkit/src/environments.ts";
 import { runFermataD1Check } from "../checks/fermata-d1.mjs";
+
+// The guard reads the D-104 config itself, so before the approval it gets the identity stand-ins (never the held-back ones, as ever).
+const identityStandIns = (vars) => Object.fromEntries(["POLYPHONY_OWNER_EMAIL", "POLYPHONY_ACCESS_OWNER_IDENTITY"].filter((n) => !HELD_BACK.includes(n)).map((n) => [n, vars[n]]));
 
 // What development/live/lib/main.mjs reads as "the account has no workers.dev
 // subdomain" (deploy.test.sh's reachability scenario pins the pair).
@@ -62,19 +75,39 @@ function guardEnv() {
   // Staging's Access facts and storage ids come only from staging's state (accessFacts, storageFacts), never the job's environment.
   for (const k of Object.values(ACCESS_VARS)) delete env[k];
   delete env[STORAGE_IDS_VAR];
+  // Production's Turnstile sitekey comes only from production's state (turnstileFacts, CAD-0005).
+  delete env[TURNSTILE_SITEKEY_VAR];
   return env;
 }
 
-// Staging's storage ids by component, from the file access-facts.sh wrote, checked as the guard checks them (FER-0004).
-function storageFacts(file) {
+// Production's Fermata Turnstile pair, from the file production-facts.sh wrote
+// (CAD-0005, FU-497), checked as the guard and Fermata check them. The secret
+// is masked before anything runs; a refusal names no value.
+function turnstileFacts(file) {
+  let doc;
+  try {
+    doc = JSON.parse(readFileSync(file, "utf8"));
+  } catch {
+    throw new Error("production's Turnstile pair can't be read (production-facts.sh writes it)");
+  }
+  for (const [v, what] of [[doc?.sitekey, "sitekey"], [doc?.secret, "secret"]]) {
+    const problem = turnstileKeyProblem(v, `production's Turnstile ${what}`);
+    if (problem !== null) throw new Error(problem);
+  }
+  mask(doc.secret);
+  return { sitekey: doc.sitekey, secret: doc.secret };
+}
+
+// The environment's storage ids by component, from the file access-facts.sh (staging) or production-facts.sh wrote, checked as the guard checks them (FER-0004, CAD-0005).
+function storageFacts(file, env = "staging") {
   let raw;
   try {
     raw = readFileSync(file, "utf8");
   } catch {
-    throw new Error("staging's storage ids can't be read (access-facts.sh writes them)");
+    throw new Error(`${env}'s storage ids can't be read (${env === "staging" ? "access-facts.sh" : "production-facts.sh"} writes them)`);
   }
   const r = storageFactsFrom({ [STORAGE_IDS_VAR]: raw });
-  if (!r.ok || r.value === undefined) throw new Error(`staging's storage ids: ${r.ok ? "missing" : r.reason}`);
+  if (!r.ok || r.value === undefined) throw new Error(`${env}'s storage ids: ${r.ok ? "missing" : r.reason}`);
   return { [STORAGE_IDS_VAR]: JSON.stringify(r.value) };
 }
 
@@ -107,6 +140,47 @@ function runWith(extra, argv) {
   return r.status ?? 1;
 }
 
+// Runs wrangler through the guard for one Worker, in genv; `secret list` and `d1 execute` are piped back.
+function guardFor(genv) {
+  return (component, args) => {
+    const piped = (args[0] === "secret" && args[1] === "list") || (args[0] === "d1" && args[1] === "execute");
+    const r = spawnSync(process.execPath, ["--", GUARD, join(WORKERS, component), ...args], { env: genv, cwd: REPO, stdio: ["ignore", piped ? "pipe" : "inherit", "inherit"], encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
+    return { status: r.status ?? 1, stdout: piped ? r.stdout : "" };
+  };
+}
+
+// The env-level config the guard deploys for a Worker: ids, issuer and the
+// rest filled as the guard fills them. deployConfigGaps's result, every gap
+// in reasons; the Workers step and the dry run share it (PLAT-0021), so the
+// two can't drift.
+function fillerFor({ env, genv, configs, live, vars = process.env }) {
+  const hosts = readDeployConfig(vars);
+  return (c) => {
+    if (!hosts.ok) return { ok: false, reasons: ["the deploy config (D-104) doesn't read"] };
+    const storage = storageFactsFrom(genv);
+    // Every Access fact the guard fills (CAD-0002, D-280, INFRA-0007), read as the guard reads them.
+    const access = env === "staging" ? accessFactsFrom(genv) : undefined;
+    return deployConfigGaps(c, env, configs[c], hosts.value.hosts, {
+      access: access?.ok ? access.value : undefined,
+      ownerSubjectId: vars.POLYPHONY_OWNER_SUBJECT_ID,
+      lifetimes: vars[LIFETIMES_VAR],
+      signInLimits: vars[SIGN_IN_LIMITS_VAR],
+      grantLimit: vars[GRANT_LIMIT_VAR],
+      oauthLimit: vars[OAUTH_LIMIT_VAR],
+      tonicFrame: vars[TONIC_FRAME_VAR],
+      serverName: vars[MCP_SERVER_NAME_VAR],
+      siteName: hosts.value.identity.POLYPHONY_SITE_NAME,
+      ownerDisplayName: hosts.value.identity.POLYPHONY_OWNER_DISPLAY_NAME,
+      overtureSite: vars[OVERTURE_SITE_VAR],
+      turnstileSitekey: genv[TURNSTILE_SITEKEY_VAR],
+      liveComponents: live,
+      contentLicence: hosts.value.identity.POLYPHONY_CONTENT_LICENCE,
+      licenceHolder: hosts.value.identity.POLYPHONY_LICENCE_HOLDER,
+      storage: storage.ok ? storage.value : undefined,
+    });
+  };
+}
+
 const commands = {
   summary([root, file]) {
     for (const l of summaryLines(root, readJson(file))) console.log(l);
@@ -119,6 +193,25 @@ const commands = {
   "digest-parts"([production, shared, indent = ""]) {
     for (const l of digestParts({ production: readJson(production), shared: readJson(shared) }, process.env.TF_VAR_state_passphrase)) console.log(`${indent}${l}`);
     return 0;
+  },
+  "config-fingerprint"([flag, indent = ""]) {
+    if (flag === "--parts") {
+      for (const l of fingerprintParts(PLAN_MIRRORED_VARS, process.env, process.env.TF_VAR_state_passphrase)) console.log(`${indent}${l}`);
+      return 0;
+    }
+    if (flag !== undefined) throw new Error("usage: config-fingerprint [--parts [indent]]");
+    console.log(configFingerprint(PLAN_MIRRORED_VARS, process.env, process.env.TF_VAR_state_passphrase));
+    return 0;
+  },
+  "config-check"() {
+    const approvedParts = (process.env.EXPECTED_CONFIG_PARTS ?? "").split(";").map((l) => l.trim()).filter(Boolean);
+    const p = fingerprintProblem({ names: PLAN_MIRRORED_VARS, env: process.env, passphrase: process.env.TF_VAR_state_passphrase, approved: process.env.EXPECTED_CONFIG, approvedParts });
+    if (p === null) {
+      console.log("production: its variables match the ones checked before the approval (D-373)");
+      return 0;
+    }
+    for (const l of p) console.error(`production: refused: ${l}`);
+    return 1;
   },
   async "may-promote"() {
     const api = gh();
@@ -169,10 +262,13 @@ const commands = {
     }
     return 0;
   },
-  async workers([env, flag, resultFile, accessFlag, accessFile, storageFlag, storageFile, ...extra]) {
-    const usage = "usage: workers staging --result <file> --access <file> --storage <file> | workers production --result <file>";
+  async workers([env, flag, resultFile, factsFlag, factsFile, storageFlag, storageFile, ...extra]) {
+    const usage = "usage: workers staging --result <file> --access <file> --storage <file> | workers production --result <file> --turnstile <file> --storage <file>";
     if (!["staging", "production"].includes(env) || flag !== "--result" || !resultFile || extra.length) throw new Error(usage);
-    if (env === "staging" ? accessFlag !== "--access" || !accessFile || storageFlag !== "--storage" || !storageFile : accessFlag !== undefined) throw new Error(usage);
+    // Staging's Access facts, or production's Turnstile pair (CAD-0005), then the environment's storage ids.
+    if (factsFlag !== (env === "staging" ? "--access" : "--turnstile") || !factsFile || storageFlag !== "--storage" || !storageFile) throw new Error(usage);
+    const accessFile = env === "staging" ? factsFile : undefined;
+    const turnstile = env === "production" ? turnstileFacts(factsFile) : undefined;
     const sha = String(process.env.GITHUB_SHA ?? "");
     if (!/^[0-9a-f]{40}$/.test(sha)) throw new Error("GITHUB_SHA is not a full commit SHA");
     const { components, stagingOnly, held, prepare } = repoComponentsFor(REPO, env);
@@ -180,35 +276,15 @@ const commands = {
     const passphrase = env === "staging" ? process.env.TF_STATE_PASSPHRASE : undefined;
     // The environment's whole deploy list, not this run's changes: what Overture's privacy notice lists (OVT-0009).
     const live = JSON.stringify(liveComponentsFor(components));
-    const genv = { ...guardEnv(), [LIVE_COMPONENTS_VAR]: live, ...(env === "staging" ? { ...accessFacts(accessFile), ...storageFacts(storageFile) } : {}) };
-    const guard = (component, args) => {
-      const piped = (args[0] === "secret" && args[1] === "list") || (args[0] === "d1" && args[1] === "execute");
-      const r = spawnSync(process.execPath, ["--", GUARD, join(WORKERS, component), ...args], { env: genv, cwd: REPO, stdio: ["ignore", piped ? "pipe" : "inherit", "inherit"], encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
-      return { status: r.status ?? 1, stdout: piped ? r.stdout : "" };
-    };
+    const genv = { ...guardEnv(), [LIVE_COMPONENTS_VAR]: live, ...storageFacts(storageFile, env), ...(env === "staging" ? accessFacts(accessFile) : { [TURNSTILE_SITEKEY_VAR]: turnstile.sitekey }) };
+    const guard = guardFor(genv);
     const configs = readConfigs(REPO, [...components, ...prepare]);
     const api = components.length || prepare.length ? cfApi({ token: process.env.CLOUDFLARE_API_TOKEN, accountId: process.env.CLOUDFLARE_ACCOUNT_ID }) : null;
-    // The env-level config the guard deploys: ids, issuer and the rest filled as the guard fills them, so FU-450 reads real ids.
-    const hosts = readDeployConfig(process.env);
+    // The env-level config the guard deploys, so FU-450 reads real ids; any gap stops the run, naming the first.
+    const fill = fillerFor({ env, genv, configs, live });
     const filled = (c) => {
-      if (!hosts.ok) throw new Error("the deploy config (D-104) doesn't read");
-      const storage = storageFactsFrom(genv);
-      // Every Access fact the guard fills (CAD-0002, D-280, INFRA-0007), read as the guard reads them.
-      const access = env === "staging" ? accessFactsFrom(genv) : undefined;
-      const g = deployConfigFor(c, env, configs[c], hosts.value.hosts, {
-        access: access?.ok ? access.value : undefined,
-        ownerSubjectId: process.env.POLYPHONY_OWNER_SUBJECT_ID,
-        lifetimes: process.env[LIFETIMES_VAR],
-        signInLimits: process.env[SIGN_IN_LIMITS_VAR],
-        grantLimit: process.env[GRANT_LIMIT_VAR],
-        oauthLimit: process.env[OAUTH_LIMIT_VAR],
-        tonicFrame: process.env[TONIC_FRAME_VAR],
-        liveComponents: live,
-        contentLicence: hosts.value.identity.POLYPHONY_CONTENT_LICENCE,
-        licenceHolder: hosts.value.identity.POLYPHONY_LICENCE_HOLDER,
-        storage: storage.ok ? storage.value : undefined,
-      });
-      if (!g.ok) throw new Error(`${c}: ${g.reason}`);
+      const g = fill(c);
+      if (!g.ok) throw new Error(`${c}: ${g.reasons[0]}`);
       return g.value.env[env];
     };
     const checkNames = async (c) => boundNameProblems({ config: filled(c), env, api, component: c });
@@ -233,10 +309,59 @@ const commands = {
     const subjectPepper = process.env.POLYPHONY_SUBJECT_PEPPER;
     const ownerEmail = process.env.POLYPHONY_OWNER_EMAIL;
     const ownerTotpSecret = process.env.POLYPHONY_OWNER_TOTP_SECRET;
-    const r = await deployWorkers({ components, env, sha, guard, api, manifest, passphrase, subjectPepper, ownerEmail, ownerTotpSecret, checkNames, stagingOnly, held, prepare, configs, checkStorage, storageChecked: Object.keys(STORAGE_CHECKS), mask });
+    const r = await deployWorkers({ components, env, sha, guard, api, manifest, passphrase, subjectPepper, ownerEmail, ownerTotpSecret, turnstileSecret: turnstile?.secret, checkNames, stagingOnly, held, prepare, configs, checkStorage, storageChecked: Object.keys(STORAGE_CHECKS), mask });
     for (const l of r.lines) console.log(`workers: ${l}`);
     writeFileSync(resultFile, JSON.stringify({ deployed: r.deployed, skipped: r.skipped }));
     return 0;
+  },
+  // PLAT-0021: the release dry run from the repo alone (deploy lists, secrets manifest); names only.
+  // PR 2: production's, before the job's first apply, with its real values; reads only (state facts, secret names, a bundle).
+  async "dry-run"([mode, env, ...extra]) {
+    const usage = "usage: dry-run --offline <staging|production> | dry-run production --plan <production.json> --turnstile <file> --storage <file> [--before-approval]";
+    const manifest = readManifest(readJson(join(REPO, "development/scripts/deploy/secrets.json")));
+    if (mode === "--offline") {
+      if (!["staging", "production"].includes(env) || extra.length) throw new Error(usage);
+      const r = resolveRelease({ env, ...repoComponentsFor(REPO, env), manifest });
+      for (const l of releaseLines(env, r)) console.log(`dry-run: ${l}`);
+      return r.problems.length ? 1 : 0;
+    }
+    const [planFile, turnstileFlag, turnstileFile, storageFlag, storageFile, ...more] = extra;
+    const beforeApproval = more.length === 1 && more[0] === "--before-approval";
+    if (mode !== "production" || env !== "--plan" || !planFile || turnstileFlag !== "--turnstile" || !turnstileFile || storageFlag !== "--storage" || !storageFile || (more.length && !beforeApproval)) throw new Error(usage);
+    // D-373: before the approval, production-plan's run goes through rootEnv (its read-only token as
+    // CLOUDFLARE_API_TOKEN, the account id as TF_VAR_account_id, no identity or held-back secret), and the
+    // four secrets the dry run reads are named stand-ins.
+    const before = beforeApproval ? beforeApprovalVars(process.env) : { vars: process.env, lines: [], problems: [] };
+    const vars = before.vars;
+    const accountId = process.env.CLOUDFLARE_ACCOUNT_ID ?? (beforeApproval ? process.env.TF_VAR_account_id : undefined);
+    const { components, stagingOnly, held } = repoComponentsFor(REPO, "production");
+    // production-facts.sh leaves no file when it can't read a fact (a new one this run's plan makes, or a real gap).
+    const turnstile = existsSync(turnstileFile) ? turnstileFacts(turnstileFile) : null;
+    const storage = existsSync(storageFile) ? JSON.parse(storageFacts(storageFile, "production")[STORAGE_IDS_VAR]) : null;
+    const facts = factsBeforeApply({ turnstile, storage, plan: readJson(planFile), components });
+    const live = JSON.stringify(liveComponentsFor(components));
+    const genv = { ...guardEnv(), [LIVE_COMPONENTS_VAR]: live, [STORAGE_IDS_VAR]: JSON.stringify(facts.storage), ...(facts.turnstile ? { [TURNSTILE_SITEKEY_VAR]: facts.turnstile.sitekey } : {}), ...(accountId ? { CLOUDFLARE_ACCOUNT_ID: accountId } : {}), ...(beforeApproval ? identityStandIns(vars) : {}) };
+    const guard = guardFor(genv);
+    const fill = fillerFor({ env: "production", genv, configs: readConfigs(REPO, components), live, vars });
+    const api = components.length ? cfApi({ token: process.env.CLOUDFLARE_API_TOKEN, accountId }) : null;
+    const existing = async (c) => {
+      let tag;
+      try {
+        tag = await api.liveTag(`polyphony-${c}-production`);
+      } catch {
+        throw new Error(`${c}: its live version can't be read`);
+      }
+      if (tag === null) return [];
+      const r = guard(c, ["secret", "list", "--format", "json", "--env", "production"]);
+      if (r.status !== 0) throw new Error(`${c}: wrangler secret list failed`);
+      return JSON.parse(r.stdout || "[]").map((s) => s.name);
+    };
+    // Read here for planGenerated alone, as the Workers step reads them; never in genv, and only names leave.
+    const secretsFor = { subjectPepper: vars.POLYPHONY_SUBJECT_PEPPER, ownerEmail: vars.POLYPHONY_OWNER_EMAIL, ownerTotpSecret: vars.POLYPHONY_OWNER_TOTP_SECRET, turnstileSecret: facts.turnstile?.secret };
+    const r = await checkRelease({ env: "production", components, stagingOnly, held, manifest, fill, bundle: (c) => guard(c, ["deploy", "--env", "production", "--dry-run"]).status, existing, secretsFor });
+    const problems = [...before.problems, ...facts.problems, ...r.problems];
+    for (const l of releaseLines("production", { ...r, madeByRun: facts.madeByRun, standIns: before.lines, problems })) console.log(`dry-run: ${l}`);
+    return problems.length ? 1 : 0;
   },
   "with-staging-totp"(argv) {
     const secret = deriveStagingTotpSecret(process.env.TF_STATE_PASSPHRASE);
@@ -275,7 +400,7 @@ const commands = {
 
 const [cmd, ...rest] = process.argv.slice(2);
 if (!Object.hasOwn(commands, cmd)) {
-  console.error("usage: cli.mjs summary|digest|may-promote|drift-enabled|workers|with-staging-totp|with-workers-dev ...");
+  console.error("usage: cli.mjs summary|digest|may-promote|drift-enabled|dry-run|workers|with-staging-totp|with-workers-dev ...");
   process.exit(2);
 }
 try {

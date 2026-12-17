@@ -62,7 +62,8 @@ function namesIn(file, list, all) {
  * listed name that isn't a Worker, a malformed list or a name on both lists
  * is refused, so a typo can't let a Worker through. A never-production
  * Worker (D-280, NEVER_PRODUCTION) that neither list keeps off production
- * is refused for production, so losing it from a list can't deploy it. Both lists are
+ * is refused for production, so losing it from a list can't deploy it, and
+ * so is a production run with Echo off staging-only.json (D-18). Both lists are
  * required: a caller that forgets the held list is refused, never treated
  * as holding nothing. held.json's optional prepare_storage names held
  * Workers whose storage staging prepares (D-256); a name in it that isn't
@@ -70,6 +71,8 @@ function namesIn(file, list, all) {
  * middle two: the ones skipped; prepare: staging's prepared Workers, none
  * on production), the components in deploy order (deployOrder).
  */
+const ECHO = "motif-echo";
+
 export function componentsFor(env, all, list, heldList) {
   const stagingOnly = namesIn("staging-only.json", list, all);
   const held = namesIn("held.json", heldList, all);
@@ -84,6 +87,9 @@ export function componentsFor(env, all, list, heldList) {
   if (env !== "production") return { components: deployable, stagingOnly: [], held: heldHere, prepare: [...prepareList].sort() };
   const never = deployable.filter((c) => NEVER_PRODUCTION.includes(c) && !stagingOnly.includes(c));
   if (never.length) throw new Error(`never deployed to production (D-280), but no deploy list keeps it off: ${never.join(", ")}`);
+  // D-18 (CAD-0005): Echo is local's and staging's test Motif. Held or
+  // missing from the repo is fine; deployable on production is not.
+  if (deployable.includes(ECHO) && !stagingOnly.includes(ECHO)) throw new Error(`${ECHO} serves local and staging only (D-18): staging-only.json must keep it off production`);
   return { components: deployable.filter((c) => !stagingOnly.includes(c)), stagingOnly: deployable.filter((c) => stagingOnly.includes(c)), held: heldHere, prepare: [] };
 }
 
@@ -115,7 +121,11 @@ export function readConfigs(repo, components) {
 
 /** The placeholders the vars and Rate Limiting bindings of every Worker a run deploys or prepares in env hold (config.mjs's conditional variables). */
 export function placeholdersInRun(repo, env) {
-  const { components, prepare } = repoComponentsFor(repo, env);
+  return placeholdersOf(repo, env, repoComponentsFor(repo, env));
+}
+
+/** The placeholders the given components' configs use in env (CAD-0005 PR 2: a run with other release lists). */
+export function placeholdersOf(repo, env, { components, prepare }) {
   const configs = readConfigs(repo, [...components, ...prepare]);
   const out = new Set();
   for (const c of Object.keys(configs)) {
@@ -202,7 +212,7 @@ function call(guard, component, args, what) {
  * { deployed, skipped, lines }; throws on any failure or problem, before
  * any deploy when it's a migration or a storage check.
  */
-export async function deployWorkers({ components, env, sha, guard, api, manifest, passphrase, subjectPepper, ownerEmail, ownerTotpSecret, checkNames, stagingOnly = [], held = [], prepare = [], configs = {}, checkStorage, storageChecked = [], mask = () => {} }) {
+export async function deployWorkers({ components, env, sha, guard, api, manifest, passphrase, subjectPepper, ownerEmail, ownerTotpSecret, turnstileSecret, checkNames, stagingOnly = [], held = [], prepare = [], configs = {}, checkStorage, storageChecked = [], mask = () => {} }) {
   const lines = [
     ...held.map((c) => (prepare.includes(c) ? `${c}: held; storage prepared (migrations applied, storage check passed); not deployed to ${env}` : `${c}: held (FU-360); not deployed to ${env}`)),
     ...stagingOnly.map((c) => `${c}: staging-only (FU-330); not deployed to ${env}`),
@@ -255,7 +265,7 @@ export async function deployWorkers({ components, env, sha, guard, api, manifest
       existing[c] = JSON.parse(r.stdout || "[]").map((s) => s.name);
     }
   }
-  const plan = planGenerated({ manifest, env, existing, deployed: components, current: components.filter((c) => tags[c] === sha), liveSource, passphrase, subjectPepper, ownerEmail, ownerTotpSecret });
+  const plan = planGenerated({ manifest, env, existing, deployed: components, current: components.filter((c) => tags[c] === sha), liveSource, passphrase, subjectPepper, ownerEmail, ownerTotpSecret, turnstileSecret });
   if (plan.problems.length) throw new Error(`generated secrets: ${plan.problems.join("; ")}`);
   // Never in a log line: Actions logs are public, so each fingerprint is masked before any deploy runs.
   for (const fp of Object.values(plan.source)) mask(fp);

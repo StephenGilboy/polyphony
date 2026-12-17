@@ -1,12 +1,12 @@
 // Overture, the public site (D-80). Its routes are the route table's, on
-// the deploy's host and zone (D-44, D-260). Every request runs the Worker
+// the deploy's host and zone (D-44, D-260); production's are the home page,
+// the legal pages and /connect/assets (CAD-0005, D-369). Every request runs the Worker
 // first, so its one headers module answers everything, and the assets
 // binding serves only what the Worker asks for (FU-100's assets rule).
 // The site config is deploy config (D-104): local holds a neutral sample;
-// staging and production hold what the deploy fills (the MCP URL, the live
-// components, Fermata's lifetimes, the content licence and its holder), so
-// they answer 503 until OVT-0007 adds the rest (FU-480). Held from deploys
-// (development/scripts/deploy/held.json) until then.
+// staging and production hold what the deploy fills from the site config
+// variable (FU-480) and the deploy's own facts (the MCP URL, the live
+// components, Fermata's lifetimes, the content licence and its holder).
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "polyphony-overture-local",
@@ -54,6 +54,14 @@
       "vars": {
         "POLYPHONY_ENVIRONMENT": "staging",
         "MCP_URL": "{{mcp-url}}",
+        "SITE_NAME": "{{site-name}}",
+        "OWNER_DISPLAY_NAME": "{{owner-display-name}}",
+        "SITE_DESCRIPTION": "{{site-description}}",
+        "SITE_LINKS": "{{site-links}}",
+        "AGENT_EXAMPLES": "{{agent-examples}}",
+        "HSTS": "{{hsts}}",
+        "OWNER_JURISDICTION": "{{owner-jurisdiction}}",
+        "CONTACT_HREF": "{{contact-href}}",
         "LIVE_COMPONENTS": "{{live-components}}",
         "FERMATA_LIFETIMES": "{{fermata-lifetimes}}",
         "CONTENT_LICENCE": "{{content-licence}}",
@@ -67,12 +75,9 @@
       "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false, "head_sampling_rate": 1 }, "issues": { "enabled": true } },
       "upload_source_maps": false,
       "routes": [
-        { "pattern": "{{host}}/connect*", "zone_name": "{{zone}}" },
-        { "pattern": "{{host}}/chat*", "zone_name": "{{zone}}" },
+        { "pattern": "{{host}}/connect/assets*", "zone_name": "{{zone}}" },
         { "pattern": "{{host}}/", "zone_name": "{{zone}}" },
         { "pattern": "{{host}}/index.md", "zone_name": "{{zone}}" },
-        { "pattern": "{{host}}/llms.txt", "zone_name": "{{zone}}" },
-        { "pattern": "{{host}}/.well-known/ai-catalog.json", "zone_name": "{{zone}}" },
         { "pattern": "{{host}}/privacy", "zone_name": "{{zone}}" },
         { "pattern": "{{host}}/privacy.md", "zone_name": "{{zone}}" },
         { "pattern": "{{host}}/terms", "zone_name": "{{zone}}" },
@@ -82,6 +87,14 @@
       "vars": {
         "POLYPHONY_ENVIRONMENT": "production",
         "MCP_URL": "{{mcp-url}}",
+        "SITE_NAME": "{{site-name}}",
+        "OWNER_DISPLAY_NAME": "{{owner-display-name}}",
+        "SITE_DESCRIPTION": "{{site-description}}",
+        "SITE_LINKS": "{{site-links}}",
+        "AGENT_EXAMPLES": "{{agent-examples}}",
+        "HSTS": "{{hsts}}",
+        "OWNER_JURISDICTION": "{{owner-jurisdiction}}",
+        "CONTACT_HREF": "{{contact-href}}",
         "LIVE_COMPONENTS": "{{live-components}}",
         "FERMATA_LIFETIMES": "{{fermata-lifetimes}}",
         "CONTENT_LICENCE": "{{content-licence}}",
