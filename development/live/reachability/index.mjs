@@ -82,7 +82,7 @@ export const scenarios = [
           return null;
         }
       };
-      // A deployed Worker's rows for this environment only (CAD-0005: Overture's home, chat and connect rows are staging's).
+      // A deployed Worker's rows for this environment only (Overture's chat, connect and discovery rows are staging's: CAD-0005, D-369).
       const here = (r) => !Array.isArray(r.environments) || r.environments.includes(ctx.env);
       for (const c of ctx.components.deployed.filter(routed)) {
         for (const r of ROUTE_TABLE[c].filter(here)) {

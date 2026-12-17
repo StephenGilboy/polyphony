@@ -13,7 +13,7 @@ const U = (p) => `https://${HOST}${p}`;
 const json = (status, body, headers = {}) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } });
 const text = (status, type = "text/html") => new Response("<html>page</html>", { status, headers: { "content-type": type } });
 
-/** Production as launched: Cadence, Fermata, Overture's legal pages and assets; anything else is the origin's error. */
+/** Production as launched: Cadence, Fermata, Overture's home page, legal pages and assets; anything else is the origin's error. */
 function production(wrong = null) {
   const seen = [];
   const fetch = async (url, init) => {
@@ -30,7 +30,9 @@ function production(wrong = null) {
     if (["/privacy", "/terms"].includes(p)) return wrong === "no-privacy" && p === "/privacy" ? text(522) : text(200);
     if (["/privacy.md", "/terms.md"].includes(p)) return text(200, "text/markdown");
     if (p.startsWith("/connect/assets/")) return wrong === "no-assets" ? text(522) : text(200, "text/css");
-    if (p === "/" && wrong === "home-served") return text(200);
+    if (p === "/") return wrong === "no-home" ? text(522) : text(200);
+    if (p === "/index.md") return wrong === "no-home-twin" ? text(404) : text(200, "text/markdown");
+    if (p === "/chat" && wrong === "chat-served") return text(200);
     return text(522); // the proxied record's discard origin
   };
   return { fetch, seen };
@@ -67,7 +69,9 @@ test("given each wrong production, exactly the check for it fails", async () => 
     ["oauthx-redirect", "production.unrouted-paths", /\/oauthx answered 302/],
     ["no-privacy", "production.legal-pages", /\/privacy answered 522/],
     ["no-assets", "production.legal-pages", /\/connect\/assets\/\S+ answered 522/],
-    ["home-served", "production.home-waits", /\/ answered 200/],
+    ["no-home", "production.home-page", /\/ answered 522/],
+    ["no-home-twin", "production.home-page", /\/index\.md answered 404/],
+    ["chat-served", "production.home-page", /\/chat answered 200/],
   ]) {
     const r = await run(id, production(wrong));
     assert.equal(r.ok, false, `${wrong}: ${r.detail}`);
@@ -87,12 +91,13 @@ test("given a host that doesn't answer, a check fails in fixed words rather than
   }
 });
 
-test("given production as launched, production-routes checks each deployed Worker's production rows only: Overture's staging rows (/, /chat, /connect) are not asked to answer", async () => {
+test("given production as launched, production-routes checks each deployed Worker's production rows only: Overture's staging rows (/chat, /connect) are not asked to answer, and its home page is", async () => {
   const w = production();
   const s = reachability.find((x) => x.id === "reachability.production-routes");
   const r = await s.run({ ...ctxOf(w), components: { deployed: ALL, stagingOnly: ["motif-echo", "mail-capture"], held: ["motif-fugue"] } });
   assert.equal(r.ok, true, r.detail);
-  for (const path of ["/privacy", "/connect/assets", "/mcp", "/oauth"]) assert.ok(w.seen.some((x) => x.path === path), path);
+  for (const path of ["/", "/index.md", "/privacy", "/connect/assets", "/mcp", "/oauth"]) assert.ok(w.seen.some((x) => x.path === path), path);
   assert.match(r.detail, /overture: \/privacy answered 200/);
+  assert.match(r.detail, /overture: \/ answered 200/);
   assert.doesNotMatch(r.detail, /overture: \/chat answered/);
 });

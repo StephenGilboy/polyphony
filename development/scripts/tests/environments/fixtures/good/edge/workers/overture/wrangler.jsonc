@@ -41,6 +41,8 @@
       "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false, "head_sampling_rate": 1 }, "issues": { "enabled": true } },
       "routes": [
         { "pattern": "{{host}}/connect/assets*", "zone_name": "{{zone}}" },
+        { "pattern": "{{host}}/", "zone_name": "{{zone}}" },
+        { "pattern": "{{host}}/index.md", "zone_name": "{{zone}}" },
         { "pattern": "{{host}}/privacy", "zone_name": "{{zone}}" },
         { "pattern": "{{host}}/privacy.md", "zone_name": "{{zone}}" },
         { "pattern": "{{host}}/terms", "zone_name": "{{zone}}" },

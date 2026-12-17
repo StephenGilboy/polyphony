@@ -224,16 +224,17 @@ export const ROUTE_TABLE: Readonly<Record<string, readonly RoutePath[]>> = {
     { path: "/.well-known/oauth-authorization-server", match: "prefix" },
     { path: "/.well-known/openid-configuration", match: "prefix" },
   ],
-  // CAD-0005 (Owner's choice, 2026-12-16): production serves only the legal
-  // pages and the page shell's assets that Fermata's pages load (D-261);
-  // the home page, chat and connect page stay on staging until their stories.
+  // Production serves the home page and its twin (D-369), the legal pages
+  // and the page shell's assets that Fermata's pages load (D-261); the
+  // chat, the connect page and the discovery files stay on staging until
+  // their stories (CAD-0005, OVT-0007).
   overture: [
     { path: "/connect", match: "prefix", environments: ["staging"] },
     { path: "/connect/assets", match: "prefix", environments: ["production"] },
     { path: "/chat", match: "prefix", environments: ["staging"] },
-    { path: "/", match: "exact", environments: ["staging"] },
+    { path: "/", match: "exact" },
     // D-260: every exact page route has an exact .md twin route; / maps to /index.md.
-    { path: "/index.md", match: "exact", environments: ["staging"] },
+    { path: "/index.md", match: "exact" },
     { path: "/llms.txt", match: "exact", environments: ["staging"] },
     { path: "/.well-known/ai-catalog.json", match: "exact", environments: ["staging"] },
     // OVT-0009 (D-143): the privacy notice and the terms, each with its twin (D-260).

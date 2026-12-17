@@ -11,8 +11,9 @@
 //   legal-pages     /privacy, /terms and their .md twins answer 200, and so
 //                   does a file of the page shell's SRI manifest under
 //                   /connect/assets/ (Fermata's pages load them)
-//   home-waits      / and /connect are not served (the Owner's choice: the
-//                   home and connect pages wait for OVT-0007)
+//   home-page       / and its twin /index.md answer 200 (D-369), and
+//                   /connect and /chat are not served (they wait for
+//                   OVT-0007)
 // Each targets the Workers it needs, so before they deploy it reports
 // "none deployed". http:// isn't probed: the live checks request https only.
 import ASSETS from "../../../edge/packages/site-shell/asset-manifest.json" with { type: "json" };
@@ -82,10 +83,14 @@ export const scenarios = [
     }
     return report(bad, good);
   }),
-  scenario("home-waits", "Given production, when / or /connect is requested, then neither is served (the home and connect pages wait for OVT-0007)", "B19", deployed("overture"), async (ctx) => {
+  scenario("home-page", "Given production, when the home page and its Markdown twin are requested, then each answers 200, and /connect and /chat are not served (they wait for OVT-0007)", "B19", deployed("overture"), async (ctx) => {
     const bad = [];
     const good = [];
-    for (const path of ["/", "/connect"]) {
+    for (const path of ["/", "/index.md"]) {
+      const res = await ctx.http.request(ctx.url(path));
+      (res.status === 200 ? good : bad).push(`${path} answered ${res.status}`);
+    }
+    for (const path of ["/connect", "/chat"]) {
       const res = await ctx.http.request(ctx.url(path));
       (res.status < 300 ? bad : good).push(`${path} answered ${res.status}`);
     }
