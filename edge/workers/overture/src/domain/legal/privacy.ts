@@ -97,7 +97,7 @@ export function privacySections(model: PrivacyPage): Section[] {
       heading: "Privacy notice",
       place: "main",
       blocks: [
-        { kind: "paragraph", role: "lead", inline: [t(`What ${model.siteName} collects about you, why, how long it is kept, who processes it and how it is deleted. ${model.ownerName} runs this site.`)] },
+        { kind: "paragraph", role: "lead", inline: [t(`What this site collects about you, why, how long it is kept, who processes it and how it is deleted. ${model.ownerName} runs this site.`)] },
         para(t("Nothing is sold, and nothing is used for advertising.")),
         para(t("Back to "), { kind: "page", label: "the home page", path: "/" }, t(".")),
       ],
