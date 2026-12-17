@@ -42,6 +42,17 @@ Once the digest matches, `production` checks two things read-only before applyin
 
 Missing deploy config (the server name, lifetimes, sign-in, OAuth and grant limits) is refused earlier, at the job's start, for any Worker the run deploys.
 
+### The release dry run before the apply (PLAT-0021 PR 2)
+
+In the same step as the pre-flight (both run, so one run names every gap of both), `production` resolves the release it is about to make, changing nothing:
+
+- It reads production's Turnstile pair and storage ids from production's state as they are now. A fact this run's plan makes (an output it creates or changes) has no value yet: the dry run uses a well-formed stand-in and says so (`<fact>: made by this run; a stand-in was used`). A Turnstile pair missing from state that the plan doesn't make is a gap; so is a storage id a Worker binds that state doesn't have.
+- It fills every deployed Worker's config exactly as the Workers step will (the two share one helper), and names every gap in every Worker, not just the first.
+- It bundles each Worker that fills with `wrangler deploy --dry-run` through the guard (nothing is uploaded).
+- It plans each Worker's generated secrets against the secret names it already has (values are made and dropped at once; only names are printed).
+
+The run's summary gets a "Production dry run" block: per Worker, `config resolved` (or `config has gaps (named below)` when it didn't fill or bundle) and the generated secrets it would write, by name (`generated secrets not planned (gaps below)` when the secrets manifest refused). The summary and the dry run's own lines are names only; `wrangler deploy --dry-run` still prints its own bindings table, var values included, to the job log, as the real deploy step does a minute later. A gap prints `dry-run: refused: <worker>: <what>`, then `production: refused before any apply or deploy`. Fix every gap named, then start a fresh run (a fix is a commit, so it needs its own approval).
+
 ## A refused promotion
 
 `production` refuses a commit without a passing `staging-live` run, or one older than the newest commit that passed. Let the newest run go through instead; one concurrency group means production never runs twice at once, and a waiting run isn't cancelled.
