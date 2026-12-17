@@ -17,6 +17,7 @@ paths:
   - development/scripts/tests/backlog-lint/**
   - development/scripts/tests/numbers/**
   - development/runbooks/deploy.md
+  - requirements/decisions/**
   - AGENTS.md
   - GLOSSARY.md
   - development/backlog/stories/PLAT-0022-release-checks-in-plans.md
@@ -25,18 +26,18 @@ paths:
   - development/backlog/readiness.md
   - development/backlog/epics/PLAT.md
 depends_on: [PLAT-0003, PLAT-0011, PLAT-0013, PLAT-0016, PLAT-0017, PLAT-0018]
-decisions: [D-41]
+decisions: [D-41, D-371]
 blocked_by_oq: []
 acceptance:
   - "Given a plan that adds a check, test suite or guard, when plan-reviewed, then the checklist asks what it protects today, and one that protects only something not yet built waits for it"
   - "Given a story that adds or changes something a visitor or the Owner reads, when plan-reviewed, then the checklist asks for an acceptance line for its first-run, empty state with the exact answer"
   - "Given a follow-up with a release field, when the backlog lint runs, then the field must name a story that exists"
-  - "Given an open follow-up tied to a release whose plan exists, when the backlog lint runs, then it fails unless the plan's Release gate section lists that follow-up"
-  - "Given a release story, when numbers.sh index followups --open --release <ID> runs, then it prints exactly the open follow-ups tied to it"
+  - "Given a release story's plan, when plan-reviewed, then its Release gate section names the generated listing of follow-ups tied to it, and the reviewer asks for any missing tag in that plan PR"
+  - "Given a release story, when numbers.sh index followups --open --release <ID> runs, then it prints exactly the open follow-ups tied to it, and --release with no id prints every tied follow-up grouped by release"
   - "Given a release story's production approval, when the release step is reached, then the runbook stops it while any follow-up tied to the release is still open (closed or waived by Stephen passes)"
 tasks:
   - plan checklist lines for proportion, empty states and the release gate
-  - optional release field on follow-ups; backlog lint checks it and the plan's Release gate list
+  - optional release field on follow-ups (D-371); backlog lint checks it names one story
   - numbers.sh index --release filter
   - release step in the production runbook
 ---
