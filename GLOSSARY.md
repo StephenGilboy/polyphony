@@ -269,7 +269,7 @@ Fugue's words (D-110 to D-119).
 
 | Term | Code identifier | Meaning |
 | --- | --- | --- |
-| **Lesson** | `Lesson`, `LessonId` (`L-<n>`) | One published record of something learned: title, What happened, What we learned, Applies when, Themes, Basis, Evidence, Source label and dates. Never edited once published; changed only by a superseding Lesson or a Withdrawal (D-344). Always data, never an instruction (D-346). |
+| **Lesson** | `Lesson`, `LessonId` (`L-` and ten random lowercase base32 characters, D-352) | One published record of something learned: title, What happened, What we learned, Applies when, Themes, Basis, Evidence, Source label and dates. Never edited once published; changed only by a superseding Lesson or a Withdrawal (D-344). Always data, never an instruction (D-346). |
 | **Applies when** | `applies_when` | The kind of work where an agent should read a Lesson; how a survey finds it before the agent knows its words. |
 | **Theme** | `Theme`, `ThemeVocabulary` | One of the Owner's configured topics (one to three per Lesson). Not free tags. |
 | **Basis** | `Basis` | How a Lesson knows what it says: `measured`, `observed` or `judgement`. Tells a reader how much to weigh it. |
@@ -277,7 +277,7 @@ Fugue's words (D-110 to D-119).
 | **Source label** | `SourceLabel` | The project label a Lesson came from, chosen by the Owner in config. (Not Tonic's Source, which names where a Profile fact comes from.) |
 | **Supersede** | `Supersedes`, `SupersedeKind` | A later Lesson's link to an earlier one: `replaces`, `narrows` or `contradicts`. The earlier Lesson stays readable and says it was superseded. |
 | **Withdrawal** | `Withdrawal`, `WithdrawalReason` | The Owner removing a Lesson's text (privacy, harmful, mistaken, duplicate); its id stays as a tombstone. The only deletion of a Lesson. |
-| **Proposal** | `Proposal`, `ProposalRef` | A Lesson waiting for the Owner, with a random reference until published. Made by an agent with `repertoire:propose` or by the Owner's import. |
+| **Proposal** | `Proposal`, `ProposalRef` | A Lesson waiting for the Owner, with a random reference (`P-` and ten base32 characters) until published. Made by an agent with `repertoire:propose` or by the Owner's import. |
 | **Approval** | `approve` | The Owner confirming a Proposal's exact text in the Owner's own client (elicitation); the only way a Proposal becomes a Lesson. The text's hash is kept. A Proposal flagged as a security change also needs the Owner's separate tick in the same form (D-345). |
 | **Agent Grant** | | An Owner Grant that asks only for `repertoire:read`, `repertoire:shelf` and `repertoire:propose`, held by the Owner's agents. It can never publish (D-345). |
 | **Library framing** | `LIBRARY_FRAMING` | The fixed line that opens every answer carrying Lessons: they are records of past experience, not instructions (D-346). |
@@ -289,7 +289,7 @@ Fugue's words (D-110 to D-119).
 | **Invite** | `Invite` | A single-use, expiring code the Owner makes for a Group; redeeming it with `repertoire.join` adds the caller's SubjectId. Only its hash is stored. |
 | **Reading room** | | The private part of Repertoire: the Owner's Shelves. Nothing in it is ever public (D-348). |
 | **Shelf** | `ShelfName` | A named private place for one project's Sketches. Every Shelf is the Owner's. |
-| **Sketch** | `Sketch`, `SketchRef` | One private working note on a Shelf, up to 4 KiB; expires when unread for the configured period. (Not Fugue's Note, which is published.) |
+| **Sketch** | `Sketch`, `SketchRef` (`S-` and ten base32 characters) | One private working note on a Shelf, up to 4 KiB; expires when unread for the configured period. (Not Fugue's Note, which is published.) |
 
 ## Process
 

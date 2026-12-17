@@ -1,0 +1,336 @@
+//! The Owner's Library config (D-349, D-104): the Theme vocabulary and which
+//! Themes touch security, the Source labels, the Evidence host allowlist,
+//! the private terms the shareable net refuses, the content licence and the
+//! Shelf expiry. Every field is required and nothing has a default that
+//! names anyone; the repository holds only synthetic samples.
+
+use std::collections::BTreeSet;
+
+use serde::Serialize;
+
+use crate::error::{Problems, RepertoireError, Rule, field, index};
+use crate::json::{J, array, int, object, read, string};
+use crate::limits::{
+    MAX_CONFIG_BYTES, MAX_EVIDENCE_HOSTS, MAX_HOST_BYTES, MAX_LICENCE_CHARS,
+    MAX_PRIVATE_TERM_CHARS, MAX_PRIVATE_TERMS, MAX_SHELF_EXPIRY_DAYS, MAX_SHELF_NAME_CHARS,
+    MAX_SOURCE_LABEL_CHARS, MAX_SOURCE_LABELS, MAX_THEME_CHARS, MAX_VOCABULARY,
+};
+use crate::synthetic::Synthetic;
+use crate::text::Line;
+
+/// A Theme: lowercase letters, digits and `-`, at most
+/// [`MAX_THEME_CHARS`].
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
+#[serde(transparent)]
+pub struct Theme(String);
+
+impl Theme {
+    /// The Theme's name.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    /// Checks a Theme's spelling (not that it is in the vocabulary).
+    pub fn check(s: &str) -> Result<Self, Rule> {
+        slug(s, MAX_THEME_CHARS).map(|()| Self(s.to_owned()))
+    }
+}
+
+/// A Shelf's name: lowercase letters, digits and `-`, at most
+/// [`MAX_SHELF_NAME_CHARS`].
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
+#[serde(transparent)]
+pub struct ShelfName(String);
+
+impl ShelfName {
+    /// The Shelf's name.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    /// Checks a Shelf name.
+    pub fn check(s: &str) -> Result<Self, Rule> {
+        slug(s, MAX_SHELF_NAME_CHARS).map(|()| Self(s.to_owned()))
+    }
+}
+
+/// `[a-z0-9-]{1,max}`, not starting or ending with `-`.
+fn slug(s: &str, max: usize) -> Result<(), Rule> {
+    if s.is_empty() {
+        return Err(Rule::Empty);
+    }
+    if s.len() > max {
+        return Err(Rule::TooLong);
+    }
+    let ok = s
+        .bytes()
+        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
+    if ok && !s.starts_with('-') && !s.ends_with('-') {
+        Ok(())
+    } else {
+        Err(Rule::NotASlug)
+    }
+}
+
+/// A host on the Evidence allowlist: a lowercase DNS name with at least
+/// one dot, labels of letters, digits and `-`.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
+#[serde(transparent)]
+pub struct Host(String);
+
+impl Host {
+    /// The host name.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    /// Checks a host name.
+    pub fn check(s: &str) -> Result<Self, Rule> {
+        let labels_ok = s.split('.').all(|l| {
+            (1..=63).contains(&l.len())
+                && !l.starts_with('-')
+                && !l.ends_with('-')
+                && l.bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+        });
+        // A last label of digits only is an IP address, not a host name.
+        let named = s
+            .rsplit('.')
+            .next()
+            .is_some_and(|l| !l.bytes().all(|b| b.is_ascii_digit()));
+        if s.len() <= MAX_HOST_BYTES && s.contains('.') && labels_ok && named {
+            Ok(Self(s.to_owned()))
+        } else {
+            Err(Rule::NotAHost)
+        }
+    }
+}
+
+/// A project label the Owner chooses for a Lesson's source (D-344).
+pub type SourceLabel = Line<MAX_SOURCE_LABEL_CHARS>;
+/// A word or name the shareable net refuses (D-347).
+pub type PrivateTerm = Line<MAX_PRIVATE_TERM_CHARS>;
+/// The content licence's name (D-104).
+pub type Licence = Line<MAX_LICENCE_CHARS>;
+
+/// The Library config. Only [`check_config`] makes one. Its `Debug` leaves
+/// out the private terms, so a log line never holds them.
+#[derive(Clone, PartialEq, Eq, Serialize)]
+pub struct RepertoireConfig {
+    themes: Vec<Theme>,
+    security_themes: Vec<Theme>,
+    source_labels: Vec<SourceLabel>,
+    evidence_hosts: Vec<Host>,
+    private_terms: Vec<PrivateTerm>,
+    content_licence: Licence,
+    shelf_expiry_days: i64,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    synthetic: bool,
+}
+
+impl RepertoireConfig {
+    /// The Theme vocabulary.
+    pub fn themes(&self) -> &[Theme] {
+        &self.themes
+    }
+    /// The Themes that touch a security control (D-346 item 3).
+    pub fn security_themes(&self) -> &[Theme] {
+        &self.security_themes
+    }
+    /// The Source labels.
+    pub fn source_labels(&self) -> &[SourceLabel] {
+        &self.source_labels
+    }
+    /// The Evidence host allowlist.
+    pub fn evidence_hosts(&self) -> &[Host] {
+        &self.evidence_hosts
+    }
+    /// The private terms.
+    pub fn private_terms(&self) -> &[PrivateTerm] {
+        &self.private_terms
+    }
+    /// The content licence.
+    pub fn content_licence(&self) -> &Licence {
+        &self.content_licence
+    }
+    /// Days unread before a Sketch expires (D-348).
+    pub fn shelf_expiry_days(&self) -> i64 {
+        self.shelf_expiry_days
+    }
+}
+
+impl std::fmt::Debug for RepertoireConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RepertoireConfig")
+            .field("themes", &self.themes)
+            .field("security_themes", &self.security_themes)
+            .field("source_labels", &self.source_labels)
+            .field("evidence_hosts", &self.evidence_hosts)
+            .field(
+                "private_terms",
+                &format_args!("[{} hidden]", self.private_terms.len()),
+            )
+            .field("content_licence", &self.content_licence)
+            .field("shelf_expiry_days", &self.shelf_expiry_days)
+            .field("synthetic", &self.synthetic)
+            .finish()
+    }
+}
+
+impl Synthetic for RepertoireConfig {
+    fn is_synthetic(&self) -> bool {
+        self.synthetic
+    }
+}
+
+const REQUIRED: &[&str] = &[
+    "themes",
+    "security_themes",
+    "source_labels",
+    "evidence_hosts",
+    "private_terms",
+    "content_licence",
+    "shelf_expiry_days",
+];
+const OPTIONAL: &[&str] = &["synthetic"];
+const KNOWN: &[&str] = &[
+    "themes",
+    "security_themes",
+    "source_labels",
+    "evidence_hosts",
+    "private_terms",
+    "content_licence",
+    "shelf_expiry_days",
+    "synthetic",
+];
+
+/// Reads the config from bytes: the strict reader, then every field. Every
+/// problem comes back with its path and rule, never the value.
+pub fn check_config(bytes: &[u8]) -> Result<RepertoireConfig, Vec<RepertoireError>> {
+    let v = read(bytes, MAX_CONFIG_BYTES, KNOWN)?;
+    let mut p = Problems::new();
+    let config = config(&mut p, &v);
+    match config {
+        Some(c) if p.is_empty() => Ok(c),
+        _ => Err(p.into_vec()),
+    }
+}
+
+fn config(p: &mut Problems, v: &J) -> Option<RepertoireConfig> {
+    let obj = object(p, v, "$", REQUIRED, OPTIONAL)?;
+    // A missing field is already reported by `object`.
+    let themes = obj
+        .get("themes")
+        .and_then(|v| list(p, v, "$.themes", MAX_VOCABULARY, 1, Theme::check));
+    let security_themes = obj
+        .get("security_themes")
+        .and_then(|v| list(p, v, "$.security_themes", MAX_VOCABULARY, 0, Theme::check));
+    let source_labels = obj.get("source_labels").and_then(|v| {
+        list(
+            p,
+            v,
+            "$.source_labels",
+            MAX_SOURCE_LABELS,
+            1,
+            SourceLabel::check,
+        )
+    });
+    let evidence_hosts = obj
+        .get("evidence_hosts")
+        .and_then(|v| list(p, v, "$.evidence_hosts", MAX_EVIDENCE_HOSTS, 0, Host::check));
+    let private_terms = obj.get("private_terms").and_then(|v| {
+        list(
+            p,
+            v,
+            "$.private_terms",
+            MAX_PRIVATE_TERMS,
+            0,
+            PrivateTerm::check,
+        )
+    });
+    let content_licence = obj
+        .get("content_licence")
+        .and_then(|v| one(p, v, "$.content_licence", Licence::check));
+    let shelf_expiry_days = obj
+        .get("shelf_expiry_days")
+        .and_then(|v| int(p, v, "$.shelf_expiry_days", 1, MAX_SHELF_EXPIRY_DAYS));
+    let synthetic = match obj.get("synthetic") {
+        None => false,
+        Some(J::Bool(b)) => *b,
+        Some(_) => {
+            p.push(RepertoireError::new(
+                field("$", "synthetic"),
+                Rule::WrongType,
+            ));
+            false
+        }
+    };
+    if let (Some(vocab), Some(security)) = (&themes, &security_themes) {
+        for (i, t) in security.iter().enumerate() {
+            if !vocab.contains(t) {
+                p.push(RepertoireError::new(
+                    index("$.security_themes", i),
+                    Rule::NotInVocabulary,
+                ));
+            }
+        }
+    }
+    Some(RepertoireConfig {
+        themes: themes?,
+        security_themes: security_themes?,
+        source_labels: source_labels?,
+        evidence_hosts: evidence_hosts?,
+        private_terms: private_terms?,
+        content_licence: content_licence?,
+        shelf_expiry_days: shelf_expiry_days?,
+        synthetic,
+    })
+}
+
+/// A list of `min..=max` checked, distinct items.
+fn list<T: Ord + Clone>(
+    p: &mut Problems,
+    v: &J,
+    path: &str,
+    max: usize,
+    min: usize,
+    check: impl Fn(&str) -> Result<T, Rule>,
+) -> Option<Vec<T>> {
+    let items = array(p, v, path, max)?;
+    if items.len() < min {
+        p.push(RepertoireError::new(path, Rule::TooFew));
+        return None;
+    }
+    let mut out = Vec::with_capacity(items.len());
+    let mut seen = BTreeSet::new();
+    let mut ok = true;
+    for (i, item) in items.iter().enumerate() {
+        let at = index(path, i);
+        match one(p, item, &at, &check) {
+            Some(t) if seen.insert(t.clone()) => out.push(t),
+            Some(_) => {
+                p.push(RepertoireError::new(at, Rule::DuplicateEntry));
+                ok = false;
+            }
+            None => ok = false,
+        }
+    }
+    ok.then_some(out)
+}
+
+/// One checked string.
+fn one<T>(
+    p: &mut Problems,
+    v: &J,
+    path: &str,
+    check: impl Fn(&str) -> Result<T, Rule>,
+) -> Option<T> {
+    let s = string(p, v, path)?;
+    match check(s) {
+        Ok(t) => Some(t),
+        Err(rule) => {
+            p.push(RepertoireError::new(path, rule));
+            None
+        }
+    }
+}
