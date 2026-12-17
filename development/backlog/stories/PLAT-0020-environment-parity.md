@@ -30,7 +30,7 @@ paths:
   - development/backlog/pr-notes/PLAT-0020.md
   - development/backlog/epics/PLAT.md
   - development/backlog/readiness.md
-depends_on: [INFRA-0003, INFRA-0004, OPS-0003, CAD-0005, PLAT-0014, PLAT-0018]
+depends_on: [INFRA-0003, INFRA-0004, OPS-0003, CAD-0005, PLAT-0014, PLAT-0018, PLAT-0019]
 decisions: [D-18, D-44, D-46, D-104, D-280, D-369, D-372]
 blocked_by_oq: []
 acceptance:
