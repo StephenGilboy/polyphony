@@ -36,16 +36,18 @@ depends_on: [INFRA-0003, INFRA-0004, CAD-0005, PLAT-0011, PLAT-0018]
 decisions: [D-47, D-104, D-171, D-280, D-328, D-363]
 blocked_by_oq: []
 acceptance:
-  - "Given a Worker whose local level sets a var, when the environments check runs, then each deployed environment that deploys it sets the same var at its own level, or the check names the Worker, the var and the environment (vars aren't inherited)"
-  - "Given the repo, when the dry run resolves production, then for each Worker production deploys it fills every placeholder from the deploy config, and names each one that has no source"
-  - "Given a key pair whose verifier production deploys while its holder is held or staging-only, when the dry run resolves production, then it refuses, naming the pair, the holder and the verifier (FU-743)"
+  - "Given a Worker whose local level sets a var, when the environments check runs, then every deployed level (staging and production) sets the same var, or the check names the Worker, the var and the level (vars aren't inherited)"
+  - "Given a complete deploy config, when each Worker production deploys is filled, then no placeholder is left; and given gaps, every gap in every Worker is named in one run"
+  - "Given a key pair whose verifier production deploys while its holder is held or staging-only, when the dry run resolves production, then it refuses, naming the pair, the holder and the verifier (FU-743, whether or not the holder already has its private key)"
   - "Given an approved production run, when its config, filled vars or generated-secret plan has a gap, then it refuses before any infra apply or Worker deploy, naming every gap at once"
   - "Given a production run, when the dry run passes, then the run's summary lists, per Worker, that its config resolved and which generated secrets it will write, by name only"
 security:
   - "Given a dry run, then it prints names and Worker components only, never a variable's or secret's value, and a value it must read is masked first"
   - "Given a dry run before approval, then it holds no credential that can write to production"
 tasks:
-  - environments rule var-names (local vars present at each deployed level), with the README row
+  - environments rule var-names (local vars present at every deployed level), with the README row
+  - "manifestProblems shared by planGenerated and the dry run: FU-743 and undeployed Workers' rows"
+  - deployConfigFor collects every gap in a Worker
   - "dry-run.mjs, pure: resolve production's components, filled configs and the generated-secret plan; every gap in one list"
   - the production job runs the dry run with production's real values after the digest check and before the first apply
   - "optional (Owner's choice in the plan): the same dry run in production-plan, before the approval"
