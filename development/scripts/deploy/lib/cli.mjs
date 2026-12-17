@@ -33,7 +33,7 @@ import { cfApi } from "./cf-api.mjs";
 import { boundNameProblems, deployWorkers, liveComponentsFor, readConfigs, repoComponentsFor } from "./workers.mjs";
 import { deriveStagingTotpSecret, readManifest } from "./generated.mjs";
 import { childEnv } from "./config.mjs";
-import { ACCESS_VARS, GRANT_LIMIT_VAR, LIFETIMES_VAR, OAUTH_LIMIT_VAR, SIGN_IN_LIMITS_VAR, STORAGE_IDS_VAR, TONIC_FRAME_VAR, TURNSTILE_SITEKEY_VAR, accessFactsFrom, storageFactsFrom } from "../../environments/lib/guard.mjs";
+import { ACCESS_VARS, GRANT_LIMIT_VAR, LIFETIMES_VAR, OAUTH_LIMIT_VAR, SIGN_IN_LIMITS_VAR, OVERTURE_SITE_VAR, STORAGE_IDS_VAR, TONIC_FRAME_VAR, TURNSTILE_SITEKEY_VAR, accessFactsFrom, storageFactsFrom } from "../../environments/lib/guard.mjs";
 import { LIVE_COMPONENTS_VAR, MCP_SERVER_NAME_VAR, deployConfigFor, turnstileKeyProblem } from "../../environments/lib/rules.mjs";
 import { readDeployConfig, workerName } from "../../../../edge/packages/testkit/src/environments.ts";
 import { runFermataD1Check } from "../checks/fermata-d1.mjs";
@@ -228,6 +228,8 @@ const commands = {
         tonicFrame: process.env[TONIC_FRAME_VAR],
         serverName: process.env[MCP_SERVER_NAME_VAR],
         siteName: hosts.value.identity.POLYPHONY_SITE_NAME,
+        ownerDisplayName: hosts.value.identity.POLYPHONY_OWNER_DISPLAY_NAME,
+        overtureSite: process.env[OVERTURE_SITE_VAR],
         turnstileSitekey: genv[TURNSTILE_SITEKEY_VAR],
         liveComponents: live,
         contentLicence: hosts.value.identity.POLYPHONY_CONTENT_LICENCE,

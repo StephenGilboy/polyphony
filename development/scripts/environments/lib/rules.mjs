@@ -45,6 +45,7 @@ import {
   workerName,
 } from "../../../../edge/packages/testkit/src/environments.ts";
 import { tonicFrameProblem } from "./tonic.mjs";
+import { OVERTURE_SITE_PLACEHOLDERS, overtureSiteValue, readOvertureSite } from "./overture.mjs";
 
 // Cadence's MCP server name per environment (CAD-0005, D-367), which fills {{mcp-server-name}}; its check lives with the deploy config's other readers.
 export { MCP_SERVER_NAME_VAR, mcpServerNameProblem };
@@ -209,6 +210,15 @@ export const VAR_PLACEHOLDERS = {
   // production's state (the widget in the production root). Staging's is
   // Cloudflare's committed test pair (D-267).
   "{{fermata-turnstile-sitekey}}": ["production"],
+  // Overture's site config (FU-480, D-104): the Owner's display name from the
+  // identity config, and the copy and links from POLYPHONY_OVERTURE_SITE.
+  "{{owner-display-name}}": ["staging", "production"],
+  "{{site-description}}": ["staging", "production"],
+  "{{agent-examples}}": ["staging", "production"],
+  "{{owner-jurisdiction}}": ["staging", "production"],
+  "{{contact-href}}": ["staging", "production"],
+  "{{site-links}}": ["staging", "production"],
+  "{{hsts}}": ["staging", "production"],
 };
 
 /** The shape Fermata reads a Turnstile key in (edge/workers/fermata/src/domain/sign_in/config.ts). */
@@ -1023,6 +1033,18 @@ function fillVars(env, vars, hosts, facts) {
       const name = facts?.siteName;
       if (typeof name !== "string" || name.trim() === "") return { ok: false, reason: `vars.${k}: ${v} needs POLYPHONY_SITE_NAME in the deploy config` };
       out[k] = name;
+      continue;
+    }
+    if (v === "{{owner-display-name}}") {
+      const name = facts?.ownerDisplayName;
+      if (typeof name !== "string" || name.trim() === "") return { ok: false, reason: `vars.${k}: ${v} needs POLYPHONY_OWNER_DISPLAY_NAME in the deploy config` };
+      out[k] = name;
+      continue;
+    }
+    if (OVERTURE_SITE_PLACEHOLDERS.includes(v)) {
+      const site = readOvertureSite(facts?.overtureSite);
+      if (!site.ok) return { ok: false, reason: `vars.${k}: ${v}: ${site.reason}` };
+      out[k] = overtureSiteValue(site.vars, v);
       continue;
     }
     if (v === "{{tonic-frame}}") {
