@@ -150,6 +150,18 @@ export function pairKid(pair, x) {
   return `${pair}-${createHash("sha256").update(String(x)).digest("hex").slice(0, 8)}`;
 }
 
+/**
+ * Whether a manifest row's secret exists in an environment: a staging-only
+ * kind (derived-totp) only on staging, a production-only kind
+ * (turnstile-secret: staging keeps the committed test pair, D-267) only on
+ * production. The parity report (PLAT-0020) reads the same rule.
+ */
+export function appliesIn(row, env) {
+  if (STAGING_ONLY.has(row.kind) && env !== "staging") return false;
+  if (PRODUCTION_ONLY.has(row.kind) && env !== "production") return false;
+  return true;
+}
+
 export function readManifest(doc) {
   if (doc === null || typeof doc !== "object" || typeof doc.workers !== "object" || doc.workers === null || Array.isArray(doc.workers)) {
     throw new Error("secrets manifest: expected { \"workers\": { <component>: [rows] } }");
@@ -212,7 +224,7 @@ export function planGenerated({ manifest, env, existing = {}, deployed = [], cur
         problems.push(`${at}: ${r.kind} is staging only (D-170); production's comes from the bootstrap`);
         continue;
       }
-      if (PRODUCTION_ONLY.has(r.kind) && env !== "production") continue;
+      if (!appliesIn(r, env)) continue;
       if (r.pair) {
         const p = (pairs[r.pair] ??= { priv: [], pub: [] });
         (r.kind === "ed25519-private" ? p.priv : p.pub).push({ c, name: r.name });
