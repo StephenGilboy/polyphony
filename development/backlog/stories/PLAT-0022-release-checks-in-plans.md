@@ -17,15 +17,14 @@ paths:
   - development/scripts/tests/backlog-lint/**
   - development/scripts/tests/numbers/**
   - development/runbooks/deploy.md
-  - requirements/decisions/**
+  - requirements/decisions/D-0371-a-follow-up-can-block-a-release.md
   - AGENTS.md
   - GLOSSARY.md
   - development/backlog/stories/PLAT-0022-release-checks-in-plans.md
   - development/backlog/plans/PLAT-0022.md
   - development/backlog/pr-notes/PLAT-0022.md
   - development/backlog/readiness.md
-  - development/backlog/epics/PLAT.md
-depends_on: [PLAT-0003, PLAT-0011, PLAT-0013, PLAT-0016, PLAT-0017, PLAT-0018, PLAT-0019]
+depends_on: [PLAT-0003, PLAT-0011, PLAT-0013, PLAT-0016, PLAT-0017, PLAT-0018, PLAT-0019, PLAT-0020, PLAT-0021]
 decisions: [D-41, D-371]
 blocked_by_oq: []
 acceptance:

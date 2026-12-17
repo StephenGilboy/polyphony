@@ -1,0 +1,155 @@
+{
+  "_comment": "PLAT-0020 (D-372): every difference between staging and production, with why. parity.mjs refuses one not listed here and an entry whose difference is gone. Subjects are exactly what parity.mjs prints.",
+  "differences": [
+    {
+      "kind": "worker",
+      "subject": "mail-capture: staging only",
+      "why": "Staging's Sign-in mail capture store; it must never have a way in on production.",
+      "ref": "D-280"
+    },
+    {
+      "kind": "worker",
+      "subject": "motif-echo: staging only",
+      "why": "Echo is the test Motif for local and staging, never public.",
+      "ref": "D-18"
+    },
+    {
+      "kind": "route",
+      "subject": "overture /connect (prefix): staging only",
+      "why": "The connection page waits for OVT-0004/OVT-0007; production serves only its assets under /connect/assets.",
+      "ref": "D-369"
+    },
+    {
+      "kind": "route",
+      "subject": "overture /chat (prefix): staging only",
+      "why": "The public chat waits for OVT-0007 and its own production approval.",
+      "ref": "D-369"
+    },
+    {
+      "kind": "route",
+      "subject": "overture /llms.txt (exact): staging only",
+      "why": "The discovery files stay on staging until their stories.",
+      "ref": "D-369"
+    },
+    {
+      "kind": "route",
+      "subject": "overture /.well-known/ai-catalog.json (exact): staging only",
+      "why": "The discovery files stay on staging until their stories.",
+      "ref": "D-369"
+    },
+    {
+      "kind": "var",
+      "subject": "cadence ACCESS_AUD: staging only",
+      "why": "Staging sits behind Cloudflare Access, so Cadence checks the Access assertion there; production has no Access.",
+      "ref": "D-46"
+    },
+    {
+      "kind": "var",
+      "subject": "cadence ACCESS_TEAM_DOMAIN: staging only",
+      "why": "Staging sits behind Cloudflare Access; production has no Access.",
+      "ref": "D-46"
+    },
+    {
+      "kind": "binding",
+      "subject": "cadence services MOTIF_ECHO: staging only",
+      "why": "Echo is not deployed to production, so Cadence has no binding to it there.",
+      "ref": "D-18"
+    },
+    {
+      "kind": "secret",
+      "subject": "fermata TURNSTILE_SECRET: var on staging, secret on production",
+      "why": "Staging uses Cloudflare's public Turnstile test pair, committed; production's real widget secret is generated and put as a secret.",
+      "ref": "D-267"
+    },
+    {
+      "kind": "var",
+      "subject": "fermata TURNSTILE_SITEKEY: staging literal, production {{fermata-turnstile-sitekey}}",
+      "why": "Staging's sitekey is the committed test key; production's is its own widget's, read from production's state.",
+      "ref": "D-267"
+    },
+    {
+      "kind": "var",
+      "subject": "fermata MAIL_CAPTURE_ADDRESS: staging only",
+      "why": "Staging's Sign-in mail goes to the capture store; production mails people.",
+      "ref": "D-280"
+    },
+    {
+      "kind": "pair",
+      "subject": "claims verifiers: staging cadence, motif-echo, motif-tonic; production cadence, motif-tonic",
+      "why": "Echo verifies Cadence's claims on staging only; a verifier not deployed gets no key half.",
+      "ref": "FU-741"
+    },
+    {
+      "kind": "deploy-config",
+      "subject": "EXPECTED_DIGEST: production only",
+      "why": "Production applies only the plan the Owner approved, checked by its digest.",
+      "ref": "D-171"
+    },
+    {
+      "kind": "deploy-config",
+      "subject": "EXPECTED_CONFIG: production only",
+      "why": "Production deploys only the config the Owner approved, checked by the fingerprint production-plan showed.",
+      "ref": "D-373"
+    },
+    {
+      "kind": "deploy-config",
+      "subject": "EXPECTED_CONFIG_PARTS: production only",
+      "why": "The config fingerprint's parts, so a refusal can be compared line by line with production-plan's.",
+      "ref": "D-373"
+    },
+    {
+      "kind": "deploy-config",
+      "subject": "GITHUB_TOKEN: production only",
+      "why": "Production checks that a full check passed on the commit before it deploys.",
+      "ref": "D-363"
+    },
+    {
+      "kind": "deploy-config",
+      "subject": "POLYPHONY_PRODUCTION_MAIL_HOST: production only",
+      "why": "Production's Sign-in mail is sent from the host the bootstrap onboarded to Email Sending; staging's mail goes to its capture store. Production reads it so its config fingerprint covers every production variable (D-373).",
+      "ref": "FU-135"
+    },
+    {
+      "kind": "deploy-config",
+      "subject": "POLYPHONY_OWNER_TOTP_SECRET: production only",
+      "why": "Production's Owner TOTP secret comes from the bootstrap; staging's is derived from its passphrase.",
+      "ref": "D-330"
+    },
+    {
+      "kind": "deploy-config",
+      "subject": "SHARED_TF_STATE_PASSPHRASE: production only",
+      "why": "The production job also applies the shared root (account-wide alerts); staging's job applies only staging.",
+      "ref": "D-305"
+    },
+    {
+      "kind": "deploy-config",
+      "subject": "SHARED_TF_STATE_R2_ACCESS_KEY_ID: production only",
+      "why": "The production job also applies the shared root; staging's job applies only staging.",
+      "ref": "D-305"
+    },
+    {
+      "kind": "deploy-config",
+      "subject": "SHARED_TF_STATE_R2_SECRET_ACCESS_KEY: production only",
+      "why": "The production job also applies the shared root; staging's job applies only staging.",
+      "ref": "D-305"
+    },
+    {
+      "kind": "deploy-config",
+      "subject": "TF_VAR_budget_alert_limit: production only",
+      "why": "The shared root's spend alert, applied by the production job.",
+      "ref": "D-305"
+    },
+    {
+      "kind": "deploy-config",
+      "subject": "TF_VAR_cadence_mcp_rate_limit: production only",
+      "why": "The zone rate limiting rule on /mcp is the production root's; staging is behind Access.",
+      "ref": "D-365"
+    },
+    {
+      "kind": "deploy-config",
+      "subject": "TF_VAR_access_owner_emails: staging only",
+      "why": "Who staging's Access admits; production has no Access.",
+      "ref": "D-46"
+    }
+  ]
+}

@@ -1,0 +1,107 @@
+//! Limits (D-344, D-348): how long each text, how many of each list, how
+//! deep any input. These are ceilings, the same for every Owner. Byte caps
+//! are derived from the count and length limits (never typed in), so
+//! anything built within the limits can always be read back; the `const`
+//! assertions at the end check the arithmetic.
+
+/// The deepest nesting of `[` and `{` in any input. A Proposal is an object
+/// holding lists of objects (Evidence, Supersede links), three levels deep.
+pub const MAX_DEPTH: usize = 6;
+/// The most problems reported for one input. Once reached, the last problem
+/// is `too_many_problems` and later ones are dropped.
+pub const MAX_PROBLEMS: usize = 64;
+
+/// A Lesson's Title (D-344).
+pub const MAX_TITLE_CHARS: usize = 100;
+/// A Lesson's What happened (D-344).
+pub const MAX_WHAT_HAPPENED_CHARS: usize = 1_200;
+/// A Lesson's What we learned (D-344).
+pub const MAX_WHAT_WE_LEARNED_CHARS: usize = 800;
+/// A Lesson's Applies when (D-344).
+pub const MAX_APPLIES_WHEN_CHARS: usize = 300;
+/// One described Evidence item: one sentence (D-344).
+pub const MAX_DESCRIBED_CHARS: usize = 300;
+/// The fewest Themes on a Lesson (D-344).
+pub const MIN_THEMES: usize = 1;
+/// The most Themes on a Lesson (D-344).
+pub const MAX_THEMES: usize = 3;
+/// The most Evidence items on a Lesson (D-344).
+pub const MAX_EVIDENCE: usize = 5;
+/// The most Lessons one Lesson supersedes.
+pub const MAX_SUPERSEDES: usize = 5;
+/// A Proposal's review note.
+pub const MAX_REVIEW_NOTE_CHARS: usize = 600;
+/// A client name shown beside a Sketch or a Proposal.
+pub const MAX_CLIENT_NAME_CHARS: usize = 60;
+/// A Sketch's text, in bytes of UTF-8 (D-348: 4 KiB).
+pub const MAX_SKETCH_BYTES: usize = 4_096;
+/// A Sketch's title.
+pub const MAX_SKETCH_TITLE_CHARS: usize = 100;
+/// A Shelf's name.
+pub const MAX_SHELF_NAME_CHARS: usize = 40;
+/// An Evidence link, in bytes.
+pub const MAX_URL_BYTES: usize = 2_048;
+
+/// Themes in the Owner's vocabulary (config).
+pub const MAX_VOCABULARY: usize = 64;
+/// One Theme's name.
+pub const MAX_THEME_CHARS: usize = 40;
+/// Source labels in config.
+pub const MAX_SOURCE_LABELS: usize = 32;
+/// One Source label.
+pub const MAX_SOURCE_LABEL_CHARS: usize = 60;
+/// Hosts on the Evidence allowlist (config).
+pub const MAX_EVIDENCE_HOSTS: usize = 64;
+/// One host name, in bytes (DNS).
+pub const MAX_HOST_BYTES: usize = 253;
+/// Private terms the shareable net refuses (config).
+pub const MAX_PRIVATE_TERMS: usize = 256;
+/// One private term.
+pub const MAX_PRIVATE_TERM_CHARS: usize = 80;
+/// The content licence's name (config, D-104).
+pub const MAX_LICENCE_CHARS: usize = 200;
+/// The longest Shelf expiry, in days.
+pub const MAX_SHELF_EXPIRY_DAYS: i64 = 3_650;
+
+/// The most bytes one character of a JSON string can take: a character
+/// outside the Basic Multilingual Plane written as an escaped surrogate
+/// pair, `\uXXXX\uXXXX`.
+const ESCAPED: usize = 12;
+/// Quotes, a comma and room for a key, per item.
+const ITEM: usize = 64;
+
+/// The most bytes of a config input, derived from the limits above.
+pub const MAX_CONFIG_BYTES: usize = 2 * MAX_VOCABULARY * (MAX_THEME_CHARS + ITEM)
+    + MAX_SOURCE_LABELS * (MAX_SOURCE_LABEL_CHARS * ESCAPED + ITEM)
+    + MAX_EVIDENCE_HOSTS * (MAX_HOST_BYTES + ITEM)
+    + MAX_PRIVATE_TERMS * (MAX_PRIVATE_TERM_CHARS * ESCAPED + ITEM)
+    + MAX_LICENCE_CHARS * ESCAPED
+    + 16 * ITEM;
+
+/// The most bytes of a Proposal, derived from the field limits.
+pub const MAX_PROPOSAL_BYTES: usize = ESCAPED
+    * (MAX_TITLE_CHARS
+        + MAX_WHAT_HAPPENED_CHARS
+        + MAX_WHAT_WE_LEARNED_CHARS
+        + MAX_APPLIES_WHEN_CHARS
+        + MAX_SOURCE_LABEL_CHARS
+        + MAX_REVIEW_NOTE_CHARS
+        + MAX_EVIDENCE * MAX_DESCRIBED_CHARS)
+    + MAX_EVIDENCE * MAX_URL_BYTES
+    + MAX_THEMES * (MAX_THEME_CHARS + ITEM)
+    + (MAX_EVIDENCE + MAX_SUPERSEDES) * ITEM
+    + 32 * ITEM;
+
+/// The most bytes of a Sketch input, derived from the limits.
+pub const MAX_SKETCH_INPUT_BYTES: usize = ESCAPED * (MAX_SKETCH_BYTES + MAX_SKETCH_TITLE_CHARS)
+    + MAX_SHELF_NAME_CHARS
+    + MAX_THEMES * (MAX_THEME_CHARS + ITEM)
+    + 8 * ITEM;
+
+const _: () = assert!(MAX_DEPTH >= 4);
+const _: () = assert!(MAX_SKETCH_INPUT_BYTES < 1 << 20);
+const _: () = assert!(MAX_PROPOSAL_BYTES < 1 << 20);
+const _: () = assert!(MAX_PROBLEMS >= 2);
+const _: () = assert!(MIN_THEMES <= MAX_THEMES);
+const _: () = assert!(MAX_SKETCH_BYTES >= 4 * MAX_SKETCH_TITLE_CHARS);
+const _: () = assert!(MAX_CONFIG_BYTES < 1 << 20);
