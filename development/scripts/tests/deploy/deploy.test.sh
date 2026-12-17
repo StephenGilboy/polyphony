@@ -1103,6 +1103,9 @@ security_given_production_state_with_gaps_for_two_workers_then_the_approved_run_
     grep -q '^dry-run: refused: fermata: env.production.kv_namespaces\[0\].id: ' <<<"$out" || { show "$out"; fail "Fermata's KV gap isn't named"; }
     grep -q '^dry-run: refused: motif-tonic: env.production.kv_namespaces\[0\].id: ' <<<"$out" || { show "$out"; fail "Tonic's gap isn't named"; }
     grep -q '^dry-run: cadence: config resolved' <<<"$out" || { show "$out"; fail "Cadence, which fills, isn't listed"; }
+    grep -q '^dry-run: fermata: config has gaps (named below)' <<<"$out" || { show "$out"; fail "Fermata isn't listed as having gaps"; }
+    grep -q '^dry-run: motif-tonic: config has gaps (named below)' <<<"$out" || { show "$out"; fail "Tonic isn't listed as having gaps"; }
+    if grep -q '^dry-run: \(fermata\|motif-tonic\): config resolved' <<<"$out"; then show "$out"; fail "a Worker that didn't fill is listed as resolved"; fi
     grep -q 'production: refused before any apply or deploy' <<<"$out" || { show "$out"; fail "no refusal line"; }
     grep -q 'pre-flight' <<<"$out" || { show "$out"; fail "the pre-flight didn't run"; }
     then_ "nothing was applied, no Worker was deployed or given a secret, and the Workers that fill were bundled with --dry-run"

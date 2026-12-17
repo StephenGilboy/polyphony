@@ -84,12 +84,18 @@ test("given gaps in two Workers and a bundle that fails in a third, every gap is
   for (const want of ["motif-tonic: motif-tonic gap 1", "motif-tonic: motif-tonic gap 2", "fermata: fermata gap 1", "fermata: fermata gap 2", "cadence: wrangler deploy --dry-run failed"]) {
     assert.ok(r.problems.includes(want), `${want} not in ${JSON.stringify(r.problems)}`);
   }
+  const out = releaseLines("production", r).join("\n");
+  assert.doesNotMatch(out, /config resolved/, out);
+  for (const c of ["motif-tonic", "fermata", "cadence"]) assert.match(out, new RegExp(`^${c}: config has gaps \\(named below\\)`, "m"), out);
 });
 
 test("given a manifest gap (FU-743), it is named with the Workers' gaps", async () => {
   const m = readManifest({ workers: { ...manifest.workers, fermata: [{ name: "OWNER_EMAIL", kind: "owner-email" }] } });
   const r = await checkRelease({ ...lists, components: ["motif-tonic", "fermata"], manifest: m, fill: () => ({ ok: true }), bundle: () => 0, existing: async () => [], secretsFor });
   assert.ok(r.problems.some((p) => /pair claims/.test(p)), JSON.stringify(r.problems));
+  const out = releaseLines("production", r).join("\n");
+  assert.doesNotMatch(out, /writes no generated secret/, out);
+  assert.match(out, /^fermata: config resolved; generated secrets not planned \(gaps below\)$/m, out);
 });
 
 test("given a Worker whose secret names can't be listed, that is named, not thrown", async () => {

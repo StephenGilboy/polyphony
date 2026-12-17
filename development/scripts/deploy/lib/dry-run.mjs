@@ -60,19 +60,25 @@ export function factsBeforeApply({ turnstile, storage, plan, components }) {
  * status (only for a Worker that fills); existing(c) -> its secret names
  * now ([] for a new Worker; throws to name a gap); secretsFor: the inputs
  * planGenerated reads. Values planGenerated makes are dropped at once: only
- * names leave. -> { workers: [{ component, generated }], notDeployed,
- * problems }, every gap in one list.
+ * names leave. -> { workers: [{ component, config, generated }],
+ * notDeployed, problems }, every gap in one list. config: true only when
+ * the Worker filled and bundled; generated: null when the secrets weren't
+ * planned (the manifest refused), so the lines never claim what the
+ * refusal beside them denies.
  */
 export async function checkRelease({ env, components, stagingOnly = [], held = [], manifest, fill, bundle, existing, secretsFor = {} }) {
   const base = resolveRelease({ env, components, stagingOnly, held, manifest });
   const problems = [...base.problems];
+  const config = {};
   for (const c of components) {
     const f = fill(c);
     if (!f.ok) {
       for (const r of f.reasons) problems.push(`${c}: ${r}`);
+      config[c] = false;
       continue;
     }
-    if (bundle(c) !== 0) problems.push(`${c}: wrangler deploy --dry-run failed`);
+    config[c] = bundle(c) === 0;
+    if (!config[c]) problems.push(`${c}: wrangler deploy --dry-run failed`);
   }
   const names = {};
   for (const c of components) {
@@ -83,7 +89,7 @@ export async function checkRelease({ env, components, stagingOnly = [], held = [
       names[c] = [];
     }
   }
-  const workers = components.map((component) => ({ component, generated: [] }));
+  const workers = components.map((component) => ({ component, config: config[component], generated: null }));
   if (!base.problems.length) {
     const plan = planGenerated({ manifest, env, existing: names, deployed: components, ...secretsFor });
     problems.push(...plan.problems);
@@ -113,11 +119,16 @@ export function resolveRelease({ env, components, stagingOnly = [], held = [], m
   return { workers, notDeployed, problems };
 }
 
+function generatedPart(generated) {
+  if (generated === null) return "generated secrets not planned (gaps below)";
+  return generated.length ? `would write ${generated.join(", ")}` : "writes no generated secret";
+}
+
 /** The dry run's lines: one per Worker (names only), then each left-out row, each stand-in, then each problem. */
 export function releaseLines(env, r) {
   const lines = r.workers.map((w) =>
-    w.generated !== undefined
-      ? `${w.component}: config resolved; ${w.generated.length ? `would write ${w.generated.join(", ")}` : "writes no generated secret"}`
+    w.config !== undefined
+      ? `${w.component}: ${w.config ? "config resolved" : "config has gaps (named below)"}; ${generatedPart(w.generated)}`
       : `${w.component}: deploys to ${env}${w.secrets.length ? `; its secrets, each made only if missing: ${w.secrets.join(", ")}` : ""}`,
   );
   for (const n of r.notDeployed) lines.push(`${n}: not deployed to ${env}; nothing generated`);
