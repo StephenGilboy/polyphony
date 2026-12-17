@@ -17,6 +17,7 @@ use crate::audience::Audience;
 use crate::config::{RepertoireConfig, SourceLabel, Theme};
 use crate::error::{Problems, RepertoireError, Rule, field, index};
 use crate::ids::{LessonId, SketchRef};
+use crate::injection::{injection_net, joined_injection_net};
 use crate::json::{J, array, object, parsed, read, word};
 use crate::limits::{MAX_EVIDENCE, MAX_PROPOSAL_BYTES, MAX_SUPERSEDES, MAX_THEMES, MIN_THEMES};
 use crate::synthetic::Synthetic;
@@ -24,8 +25,7 @@ use crate::text::{AppliesWhen, Described, ReviewNote, Title, WhatHappened, WhatW
 use crate::url::HttpsUrl;
 
 /// What the nets need beyond the config: the Tool names Cadence serves
-/// (`motif.tool`), filled in by the Worker. The nets arrive in PR 4 and
-/// PR 5; the signature is fixed now so callers don't change.
+/// (`motif.tool`), filled in by the Worker.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct NetInput<'a> {
     /// Every Tool name Cadence serves.
@@ -444,16 +444,20 @@ const KNOWN: &[&str] = &[
 ];
 
 /// Reads a Proposal from bytes and checks every field against `config`.
-/// The Audience defaults to `owner` (D-352). The two nets join this check
-/// in PR 4 and PR 5. Every problem comes back with its path and rule.
+/// The Audience defaults to `owner` (D-352). The injection net runs over
+/// every text field and over them joined; the shareable net joins in PR 5.
+/// Every problem comes back with its path and rule.
 pub fn check_proposal(
     bytes: &[u8],
     config: &RepertoireConfig,
-    _nets: &NetInput<'_>,
+    nets: &NetInput<'_>,
 ) -> Result<Proposal, Vec<RepertoireError>> {
     let v = read(bytes, MAX_PROPOSAL_BYTES, KNOWN)?;
     let mut p = Problems::new();
     let proposal = proposal(&mut p, &v, config);
+    if let Some(x) = &proposal {
+        injection(&mut p, x, nets);
+    }
     match proposal {
         Some(x) if p.is_empty() => Ok(x),
         _ => Err(p.into_vec()),
@@ -661,4 +665,44 @@ fn supersedes(p: &mut Problems, v: &J) -> Option<Vec<Supersede>> {
         }
     }
     ok.then_some(out)
+}
+
+/// The proposal's texts with their paths: every field a reader sees, in
+/// the order the joined check reads them.
+fn texts(x: &Proposal) -> Vec<(String, &str)> {
+    let t = &x.text;
+    let mut out = vec![
+        ("$.title".to_owned(), t.title.as_str()),
+        ("$.what_happened".to_owned(), t.what_happened.as_str()),
+        ("$.what_we_learned".to_owned(), t.what_we_learned.as_str()),
+        ("$.applies_when".to_owned(), t.applies_when.as_str()),
+    ];
+    for (i, e) in t.evidence.iter().enumerate() {
+        if let Evidence::Described(d) = e {
+            out.push((field(&index("$.evidence", i), "described"), d.as_str()));
+        }
+    }
+    if let Some(n) = &x.review_note {
+        out.push(("$.review_note".to_owned(), n.as_str()));
+    }
+    out
+}
+
+/// The injection net over each text, then over all of them joined, so a
+/// phrase split across fields is refused at `$`.
+fn injection(p: &mut Problems, x: &Proposal, nets: &NetInput<'_>) {
+    let texts = texts(x);
+    let mut each_ok = true;
+    for (path, text) in &texts {
+        if let Err(rule) = injection_net(text, nets) {
+            p.push(RepertoireError::new(path.as_str(), rule));
+            each_ok = false;
+        }
+    }
+    if each_ok {
+        let all: Vec<&str> = texts.iter().map(|(_, t)| *t).collect();
+        if let Err(rule) = joined_injection_net(&all, nets) {
+            p.push(RepertoireError::new("$", rule));
+        }
+    }
 }

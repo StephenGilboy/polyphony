@@ -32,7 +32,9 @@
 mod audience;
 mod config;
 mod error;
+mod fold;
 mod ids;
+mod injection;
 mod json;
 mod lesson;
 pub mod limits;
@@ -45,7 +47,9 @@ pub use config::{
     Host, Licence, PrivateTerm, RepertoireConfig, ShelfName, SourceLabel, Theme, check_config,
 };
 pub use error::{RepertoireError, Rule};
+pub use fold::fold;
 pub use ids::{GroupId, ID_BITS, LessonId, ProposalRef, SketchRef};
+pub use injection::{injection_net, joined_injection_net};
 pub use lesson::{
     ApprovedText, Basis, Date, Evidence, Lesson, Month, NetInput, Proposal, Record, Supersede,
     SupersedeKind, WithdrawalReason, Withdrawn, check_proposal, publish, withdraw,
