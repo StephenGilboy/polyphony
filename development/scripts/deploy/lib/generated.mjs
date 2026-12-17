@@ -247,6 +247,9 @@ export function planGenerated({ manifest, env, existing = {}, deployed = [], cur
       continue;
     }
     const holder = p.priv[0];
+    // FU-741: a verifier this run doesn't deploy (Echo off production, D-280; a held Worker) gets no half
+    // now, and its absence is no problem; it would be the day it joins this environment's deploy.
+    const pubs = p.pub.filter((v) => deployed.includes(v.c));
     if (env === "staging" && name === DERIVED_STAGING_PAIR) {
       // D-328, D-332: the same pair every run, from staging's passphrase, so writing it again is always safe.
       if (typeof passphrase !== "string" || passphrase === "") {
@@ -267,9 +270,9 @@ export function planGenerated({ manifest, env, existing = {}, deployed = [], cur
       const jwk = g.ed25519();
       const kid = pairKid(name, jwk.x);
       add(holder.c, holder.name, JSON.stringify({ kty: "OKP", crv: "Ed25519", kid, x: jwk.x, d: jwk.d }));
-      for (const v of p.pub) add(v.c, v.name, JSON.stringify({ keys: [{ kty: "OKP", crv: "Ed25519", kid, x: jwk.x }] }));
+      for (const v of pubs) add(v.c, v.name, JSON.stringify({ keys: [{ kty: "OKP", crv: "Ed25519", kid, x: jwk.x }] }));
     } else {
-      const missing = p.pub.filter((v) => !has(v.c, v.name)).map((v) => `${v.c}.${v.name}`);
+      const missing = pubs.filter((v) => !has(v.c, v.name)).map((v) => `${v.c}.${v.name}`);
       if (missing.length) problems.push(`pair ${name}: ${missing.join(", ")} lacks its public key, but the private key exists and can't be read back; rotate the pair (FU-270)`);
     }
   }
