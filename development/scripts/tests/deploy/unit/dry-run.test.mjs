@@ -1,0 +1,92 @@
+// PLAT-0021 PR 1: the offline dry run. What a release would deploy and the
+// generated secrets each Worker would get, from the repo alone, with every
+// gap in one list. FU-743: a pair whose verifier is deployed while its
+// holder isn't is refused, deliberately whatever the holder already holds
+// (the deploy lists secrets only for Workers it deploys, so it can't see a
+// held holder's private key, and would make a new pair no one signs with).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { manifestProblems, planGenerated, readManifest } from "../../../deploy/lib/generated.mjs";
+import { resolveRelease } from "../../../deploy/lib/dry-run.mjs";
+import { componentsFor, listComponents, repoComponentsFor } from "../../../deploy/lib/workers.mjs";
+
+const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../..");
+const repoManifest = () => readManifest(JSON.parse(readFileSync(join(REPO, "development/scripts/deploy/secrets.json"), "utf8")));
+const manifest = (workers) => readManifest({ workers });
+const CLAIMS = {
+  cadence: [{ name: "CADENCE_SIGNING_KEY", kind: "ed25519-private", pair: "claims" }],
+  "motif-tonic": [{ name: "CADENCE_VERIFYING_KEYS", kind: "ed25519-public", pair: "claims" }],
+  "motif-echo": [{ name: "CADENCE_VERIFYING_KEYS", kind: "ed25519-public", pair: "claims" }],
+};
+const ALL = listComponents(join(REPO, "edge/workers"));
+
+test("given main's deploy lists and secrets manifest, production resolves with no problem, and Echo's row is not deployed there", () => {
+  const r = resolveRelease({ env: "production", ...repoComponentsFor(REPO, "production"), manifest: repoManifest() });
+  assert.deepEqual(r.problems, []);
+  assert.ok(r.workers.some((w) => w.component === "cadence" && w.secrets.includes("CADENCE_SIGNING_KEY")));
+  assert.ok(r.notDeployed.includes("motif-echo.CADENCE_VERIFYING_KEYS"));
+  assert.ok(!r.workers.some((w) => w.component === "motif-echo"));
+});
+
+test("given main, staging resolves with no problem too", () => {
+  assert.deepEqual(resolveRelease({ env: "staging", ...repoComponentsFor(REPO, "staging"), manifest: repoManifest() }).problems, []);
+});
+
+test("FU-743: given the claims holder held while a verifier is deployed, the release is refused, naming the pair, holder and verifier", () => {
+  const lists = componentsFor("production", ALL, { workers: ["mail-capture", "motif-echo"] }, { workers: ["motif-fugue", "cadence"] });
+  const r = resolveRelease({ env: "production", ...lists, manifest: manifest(CLAIMS) });
+  assert.equal(r.problems.length, 1);
+  assert.match(r.problems[0], /pair claims/);
+  assert.match(r.problems[0], /cadence\.CADENCE_SIGNING_KEY/);
+  assert.match(r.problems[0], /motif-tonic\.CADENCE_VERIFYING_KEYS/);
+  assert.match(r.problems[0], /held/);
+});
+
+test("FU-743: given the holder staging-only while a verifier is deployed to production, the release is refused", () => {
+  const lists = componentsFor("production", ALL, { workers: ["mail-capture", "motif-echo", "cadence"] }, { workers: ["motif-fugue"] });
+  const r = resolveRelease({ env: "production", ...lists, manifest: manifest(CLAIMS) });
+  assert.equal(r.problems.length, 1);
+  assert.match(r.problems[0], /staging-only/);
+});
+
+test("FU-743: the deploy's own secret plan refuses it too, even when the held holder already has its private key", () => {
+  const m = manifest(CLAIMS);
+  const r = planGenerated({ manifest: m, env: "production", existing: { cadence: ["CADENCE_SIGNING_KEY"] }, deployed: ["motif-tonic"] });
+  assert.deepEqual(r.put, {});
+  assert.match(r.problems.join("\n"), /pair claims: .*motif-tonic\.CADENCE_VERIFYING_KEYS.*cadence\.CADENCE_SIGNING_KEY.*not deployed/);
+});
+
+test("given a verifier not deployed while the holder is, nothing is refused (Echo off production)", () => {
+  assert.deepEqual(manifestProblems({ manifest: manifest(CLAIMS), env: "production", deployed: ["cadence", "motif-tonic"] }), []);
+});
+
+test("given a Worker this run doesn't deploy, its non-pair rows are not planned", () => {
+  const m = manifest({ fermata: [{ name: "SIGN_IN_LINK_KEY", kind: "random32" }, { name: "OWNER_EMAIL", kind: "owner-email" }] });
+  const r = planGenerated({ manifest: m, env: "production", existing: {}, deployed: ["cadence"] });
+  assert.deepEqual(r.put, {});
+  assert.deepEqual(r.problems, []);
+  const d = resolveRelease({ env: "production", components: ["cadence"], stagingOnly: [], held: ["fermata"], prepare: [], manifest: m });
+  assert.deepEqual(d.notDeployed, ["fermata.OWNER_EMAIL", "fermata.SIGN_IN_LINK_KEY"]);
+});
+
+test("security: given production, a staging-only derived row is still refused, and every gap is listed together", () => {
+  const m = manifest({ ...CLAIMS, fermata: [{ name: "TOTP_SECRET", kind: "derived-totp" }] });
+  const lists = componentsFor("production", ALL, { workers: ["mail-capture", "motif-echo"] }, { workers: ["motif-fugue", "cadence"] });
+  const r = resolveRelease({ env: "production", ...lists, manifest: m });
+  assert.equal(r.problems.length, 2);
+  assert.ok(r.problems.some((p) => /derived-totp.*staging only/.test(p)));
+  assert.ok(r.problems.some((p) => /pair claims/.test(p)));
+});
+
+test("given no deploy list, the secret plan and the manifest rules refuse to guess", () => {
+  assert.throws(() => planGenerated({ manifest: manifest(CLAIMS), env: "production", existing: {} }), /deployed/);
+  assert.throws(() => manifestProblems({ manifest: manifest(CLAIMS), env: "production" }), /deployed/);
+});
+
+test("security: the dry run's result holds secret names and components, never a value", () => {
+  const r = resolveRelease({ env: "production", ...repoComponentsFor(REPO, "production"), manifest: repoManifest() });
+  for (const w of r.workers) for (const s of w.secrets) assert.match(s, /^[A-Z][A-Z0-9_]*$/);
+});
