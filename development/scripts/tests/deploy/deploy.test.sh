@@ -372,6 +372,7 @@ production_routes() {
     out+=",{\"url\":\"^$h/mcp$\",\"status\":405,\"body\":{\"error\":\"method_not_allowed\"},\"headers\":{\"content-type\":\"application/json\"}}"
     out+=",{\"url\":\"^$h/(mcpx|oauthx|oauth|\\\\.well-known/(oauth-authorization-server|openid-configuration))$\",\"status\":404,\"body\":{\"error\":\"not_found\"},\"headers\":{\"content-type\":\"application/json\"}}"
     out+=",{\"url\":\"^$h/(privacy|terms)(\\\\.md)?$\",\"body\":\"page\",\"headers\":{\"content-type\":\"text/html\"}}"
+    out+=",{\"url\":\"^$h/(index\\\\.md)?$\",\"body\":\"home\",\"headers\":{\"content-type\":\"text/html\"}}"
     out+=",{\"url\":\"^$h/connect/assets/[a-z]+\\\\.(css|js)$\",\"body\":\"asset\",\"headers\":{\"content-type\":\"text/css\"}}"
     out+=",{\"url\":\"^$h/connect/assets$\",\"status\":404,\"headers\":{\"content-type\":\"text/html\"}}"
     out+=",{\"url\":\"^$h/\",\"status\":522,\"headers\":{\"content-type\":\"text/html\"}}"
