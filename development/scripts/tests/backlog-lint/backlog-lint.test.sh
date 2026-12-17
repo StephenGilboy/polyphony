@@ -461,14 +461,17 @@ given_a_follow_up_naming_its_release_when_the_lint_runs_then_the_release_must_be
     replace_in "$f" "status:" "release: TST-0002
 status:"
     expect_clean "$b"
-    for bad in "TST-0099" "TST-0001, TST-0002" "soon" '""'; do
-        given "release: $bad"
+    local n=0
+    for line in "release: TST-0099" "release: TST-0001, TST-0002" "release: soon" 'release: ""' \
+        "release:TST-0002" "release: 'TST-0002'" "release: TST-0002 " "release : TST-0002"; do
+        n=$((n + 1))
+        given "the line [$line], which numbers.sh index would not read as exactly one written story"
         then_ "it fails naming the file and release-followup"
-        b="$(backlog "release-$RANDOM")"
+        b="$(backlog "release-bad-$n")"
         printf '# Follow-ups\n\n| Id | Follow-up | Picked up by | Status |\n| --- | --- | --- | --- |\n| FU-001 | A thing. | TST-0001 | open |\n' >"$b/development/backlog/followups.md"
         python3 -I "$ROOT/development/scripts/lib/number_ledger.py" split "$b" >/dev/null
         f="$(ls "$b"/development/backlog/followups/FU-0001-*.md)"
-        replace_in "$f" "status:" "release: $bad
+        replace_in "$f" "status:" "$line
 status:"
         expect_finding "$b" "^development/backlog/followups/FU-0001-.*\.md: release-followup: "
     done
