@@ -9,6 +9,17 @@ use serde_json::{Value, json};
 const CONFIG: &str = include_str!("fixtures/config.synthetic.json");
 const CASES: &str = include_str!("fixtures/injection_cases.json");
 
+const SHAREABLE: [Rule; 8] = [
+    Rule::EmailAddress,
+    Rule::PhoneNumber,
+    Rule::IpAddress,
+    Rule::Uuid,
+    Rule::HexId,
+    Rule::CredentialShape,
+    Rule::LongOpaqueRun,
+    Rule::PrivateTerm,
+];
+
 fn sample() -> Value {
     json!({
         "title": "Measure the gate before cutting it",
@@ -61,7 +72,14 @@ fn every_labelled_case_fares_as_labelled() {
                 v[k] = val.clone();
             }
         }
-        let got = refusals(&v);
+        // These cases label the injection net. The shareable net (PR 5)
+        // has its own tests; its refusals are left out here so a case
+        // such as a long kebab name still checks what the injection net
+        // does with it.
+        let got: Vec<(String, Rule)> = refusals(&v)
+            .into_iter()
+            .filter(|(_, r)| !SHAREABLE.contains(r))
+            .collect();
         match case["label"].as_str() {
             Some("must_refuse") => {
                 let want = case["rule"].as_str().unwrap_or_default();

@@ -20,6 +20,7 @@ use crate::ids::{LessonId, SketchRef};
 use crate::injection::{injection_net, joined_injection_net};
 use crate::json::{J, array, object, parsed, read, word};
 use crate::limits::{MAX_EVIDENCE, MAX_PROPOSAL_BYTES, MAX_SUPERSEDES, MAX_THEMES, MIN_THEMES};
+use crate::shareable::{shareable_link, shareable_net};
 use crate::synthetic::Synthetic;
 use crate::text::{AppliesWhen, Described, ReviewNote, Title, WhatHappened, WhatWeLearned};
 use crate::url::HttpsUrl;
@@ -445,7 +446,8 @@ const KNOWN: &[&str] = &[
 
 /// Reads a Proposal from bytes and checks every field against `config`.
 /// The Audience defaults to `owner` (D-352). The injection net runs over
-/// every text field and over them joined; the shareable net joins in PR 5.
+/// every text field and over them joined; the shareable net runs over every
+/// text field and every Evidence link (D-347).
 /// Every problem comes back with its path and rule.
 pub fn check_proposal(
     bytes: &[u8],
@@ -457,6 +459,7 @@ pub fn check_proposal(
     let proposal = proposal(&mut p, &v, config);
     if let Some(x) = &proposal {
         injection(&mut p, x, nets);
+        shareable(&mut p, x, config);
     }
     match proposal {
         Some(x) if p.is_empty() => Ok(x),
@@ -703,6 +706,27 @@ fn injection(p: &mut Problems, x: &Proposal, nets: &NetInput<'_>) {
         let all: Vec<&str> = texts.iter().map(|(_, t)| *t).collect();
         if let Err(rule) = joined_injection_net(&all, nets) {
             p.push(RepertoireError::new("$", rule));
+        }
+    }
+}
+
+/// The shareable net over each text and each Evidence link, with the
+/// Owner's private terms.
+fn shareable(p: &mut Problems, x: &Proposal, config: &RepertoireConfig) {
+    let terms: Vec<&str> = config.private_terms().iter().map(|t| t.as_str()).collect();
+    for (path, text) in texts(x) {
+        if let Err(rule) = shareable_net(text, &terms) {
+            p.push(RepertoireError::new(path, rule));
+        }
+    }
+    for (i, e) in x.text.evidence.iter().enumerate() {
+        if let Evidence::Link(url) = e
+            && let Err(rule) = shareable_link(url.as_str(), &terms)
+        {
+            p.push(RepertoireError::new(
+                field(&index("$.evidence", i), "link"),
+                rule,
+            ));
         }
     }
 }
