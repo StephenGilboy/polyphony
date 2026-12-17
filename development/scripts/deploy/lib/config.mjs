@@ -15,9 +15,10 @@
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
-import { DEPLOY_CONFIG_VARS, cadenceGrantLimitProblem, fermataLifetimesProblem, fermataOAuthLimitProblem, fermataSignInLimitsProblem, readDeployConfig } from "../../../../edge/packages/testkit/src/environments.ts";
+import { DEPLOY_CONFIG_VARS, MCP_SERVER_NAME_VAR, mcpServerNameProblem, cadenceGrantLimitProblem, fermataLifetimesProblem, fermataOAuthLimitProblem, fermataSignInLimitsProblem, readDeployConfig } from "../../../../edge/packages/testkit/src/environments.ts";
 import { ownerSubjectProblem } from "./subject.mjs";
 import { tonicFrameProblem } from "../../environments/lib/tonic.mjs";
+import { OVERTURE_SITE_PLACEHOLDERS, OVERTURE_SITE_VAR, overtureSiteProblem } from "../../environments/lib/overture.mjs";
 
 const RW = (p = "") => ({ key: `${p}TF_STATE_R2_ACCESS_KEY_ID`, secret: `${p}TF_STATE_R2_SECRET_ACCESS_KEY`, pass: `${p}TF_STATE_PASSPHRASE` });
 const RO = (p = "") => ({ key: `${p}TF_STATE_R2_READONLY_ACCESS_KEY_ID`, secret: `${p}TF_STATE_R2_READONLY_SECRET_ACCESS_KEY`, pass: `${p}TF_STATE_PASSPHRASE` });
@@ -106,6 +107,10 @@ export const CONDITIONAL_VARS = Object.freeze({
   POLYPHONY_CADENCE_GRANT_LIMIT: ["{{cadence-grant-limit}}"],
   // TON-0005: Tonic's frame, checked by Tonic's own parseFrame.
   POLYPHONY_TONIC_FRAME: ["{{tonic-frame}}"],
+  // CAD-0005 (D-367): Cadence's MCP server name in this environment.
+  [MCP_SERVER_NAME_VAR]: ["{{mcp-server-name}}"],
+  // FU-480: Overture's site config.
+  [OVERTURE_SITE_VAR]: OVERTURE_SITE_PLACEHOLDERS,
 });
 const SHAPE = {
   POLYPHONY_FERMATA_LIFETIMES: fermataLifetimesProblem,
@@ -113,6 +118,8 @@ const SHAPE = {
   POLYPHONY_FERMATA_OAUTH_LIMIT: fermataOAuthLimitProblem,
   POLYPHONY_CADENCE_GRANT_LIMIT: cadenceGrantLimitProblem,
   POLYPHONY_TONIC_FRAME: tonicFrameProblem,
+  [MCP_SERVER_NAME_VAR]: mcpServerNameProblem,
+  [OVERTURE_SITE_VAR]: overtureSiteProblem,
 };
 
 /** The environment a deploying job's run deploys or prepares Workers in, or null. */

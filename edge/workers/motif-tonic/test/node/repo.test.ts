@@ -1,6 +1,6 @@
 // TON-0002, in Node: the Worker against the repo's own rules. The
 // environments checker's conventions, the deploy guard refusing a config
-// with Tonic's placeholders left in, Tonic on the staging-only list, and a scan
+// with Tonic's placeholders left in, Tonic on neither release list, and a scan
 // of src/ for anything that writes, lists, fetches or judges claims itself.
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -49,11 +49,11 @@ describe("the environments conventions and the deploy guard", () => {
     expect(new Set(ids).size).toBe(3);
   });
 
-  // TON-0005 PR 3: released to staging only; production with CAD-0005.
-  it("Tonic is not held, and is staging-only", () => {
+  // CAD-0005: released to production with Cadence (TON-0005 PR 3 released it to staging only).
+  it("Tonic is not held, and not staging-only", () => {
     const list = (f: string) => (JSON.parse(readFileSync(join(repo, "development", "scripts", "deploy", f), "utf8")) as { workers: string[] }).workers;
     expect(list("held.json")).not.toContain("motif-tonic");
-    expect(list("staging-only.json")).toContain("motif-tonic");
+    expect(list("staging-only.json")).not.toContain("motif-tonic");
   });
 });
 

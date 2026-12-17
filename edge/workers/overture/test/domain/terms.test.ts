@@ -20,7 +20,7 @@ const mdHeadings = (m: string) => [...m.matchAll(/^(#{1,2}) (.*)$/gm)].map((x) =
 
 // The words of the terms, pinned with the date they last changed. Changing
 // any fixed sentence changes this hash: update TERMS_CHANGED with it.
-const PINNED = { changed: "2026-12-13", sha256: "80beb3dd2103067523d14315bd1a7eaab30f526677e7c583610365b3afe752e2" };
+const PINNED = { changed: "2026-12-17", sha256: "ce9b0a2a581768e789c3c171a016412158ff19245a9b85fea79e3a6ea8d9167c" };
 
 describe("given a visitor opens /terms", () => {
   it("then it states what this is, acceptable use, no warranty, the content licence and the date it last changed", () => {
@@ -34,6 +34,12 @@ describe("given a visitor opens /terms", () => {
     expect(text).toContain("What you send stays yours, and the site's code has its own licence, stated with its source.");
     expect(h).toContain('<a href="/privacy">Privacy notice</a>');
     expect(h).toContain("<title>Terms of use - Example Site</title>");
+  });
+
+  it("then the opening sentence calls it this site, so a site named after its Owner still reads well (FU-745)", () => {
+    const text = textOf(html({ siteName: "Example Owner" }));
+    expect(text).toContain("These terms cover using this site and its MCP server. Example Owner runs this site.");
+    expect(text).not.toContain("using Example Owner");
   });
 
   it("then the licence and its holder come from config", () => {

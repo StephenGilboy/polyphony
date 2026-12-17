@@ -67,13 +67,17 @@ export type Block =
   | { readonly kind: "paragraph"; readonly inline: readonly Inline[]; readonly role?: "lead" | "chat-offer" }
   | { readonly kind: "list"; readonly items: readonly (readonly Inline[])[] }
   | { readonly kind: "steps"; readonly items: readonly (readonly Inline[])[] }
-  | { readonly kind: "mcp-url"; readonly url: string };
+  | { readonly kind: "mcp-url"; readonly url: string }
+  /** Example questions a visitor can copy into their agent, one by one. */
+  | { readonly kind: "questions"; readonly items: readonly string[] }
+  /** Links beside the intro, without a heading of their own. */
+  | { readonly kind: "links"; readonly label: string; readonly items: readonly (readonly Inline[])[] };
 
 export interface Section {
   readonly id: string;
   readonly level: 1 | 2;
   readonly heading: string;
-  /** Where the HTML puts it: the main flow, the raised panel, or the footer. */
+  /** Where the HTML puts it: the main flow, the raised panel, or the footer. The intro and the panel sit side by side on a wide screen. */
   readonly place: "main" | "panel" | "footer";
   readonly blocks: readonly Block[];
 }
@@ -85,6 +89,8 @@ export interface PageView {
   readonly accents: readonly string[];
   readonly assets: PageAssets;
   readonly sections: readonly Section[];
+  /** The Home page's h1 is the site's name, so it leaves out the header that repeats it and uses the wide layout. */
+  readonly layout?: "home";
 }
 
 /** The footer every page carries, so the privacy notice and the terms are one step from anywhere (OVT-0009). */
@@ -93,7 +99,7 @@ export function siteFooter(): Section {
 }
 
 export function homeView(model: HomePage): PageView {
-  return { title: model.title, siteName: model.siteName, accents: model.accents, assets: model.assets, sections: sections(model) };
+  return { title: model.title, siteName: model.siteName, accents: model.accents, assets: model.assets, sections: sections(model), layout: "home" };
 }
 
 /** Where a person sees and revokes their Grants: Fermata's page on the MCP URL's host; null if that URL doesn't parse. */
@@ -102,96 +108,39 @@ export function grantsHref(mcpUrl: string): string | null {
 }
 
 const t = (text: string): Inline => ({ kind: "text", text });
-const strong = (text: string): Inline => ({ kind: "strong", text });
 
-/** The Home page's sections, in D-80's order. */
+/** The Home page's sections, in D-80's order, without the lockdown section (D-369) and each thing said once (FU-748). */
 export function sections(model: HomePage): Section[] {
-  const grants = grantsHref(model.mcpUrl);
-  const out: Section[] = [
-    {
-      id: "intro",
-      level: 1,
-      heading: model.siteName,
-      place: "main",
-      blocks: [
-        { kind: "paragraph", role: "lead", inline: [t(model.description)] },
-        { kind: "paragraph", inline: [t(`This is ${model.ownerName}'s personal MCP server. Connect your own AI agent to it, then ask your agent about ${model.ownerName}.`)] },
-      ],
-    },
+  const intro: Block[] = [{ kind: "paragraph", role: "lead", inline: [t(model.description)] }];
+  if (model.links.length > 0) intro.push({ kind: "links", label: "Elsewhere", items: model.links.map((l) => [{ kind: "link", label: l.label, href: l.href }]) });
+  return [
+    { id: "intro", level: 1, heading: model.siteName, place: "main", blocks: intro },
     {
       id: "connect",
       level: 2,
       heading: "Connect your agent",
       place: "panel",
       blocks: [
-        { kind: "paragraph", inline: [t("Add this MCP URL to your agent:")] },
         { kind: "mcp-url", url: model.mcpUrl },
+        {
+          kind: "steps",
+          items: [
+            [t("Open your agent's MCP settings. Some agents call them connectors.")],
+            [t("Add a remote MCP server with the URL above.")],
+            [t("Sign in with your email when your agent asks. There is no password.")],
+          ],
+        },
+        ...(model.connectPage ? [{ kind: "paragraph", inline: [t("More help is on "), { kind: "page", label: "the connection page", path: "/connect" }, t(".")] } as const] : []),
         {
           kind: "paragraph",
           role: "chat-offer",
           inline: model.chat
             ? [t("No agent? "), { kind: "page", label: "Ask in the chat", path: "/chat" }, t(": the same questions in your browser, with nothing to install.")]
-            : [t("No agent? A chat in your browser, with nothing to install, is coming here soon.")],
+            : [t("No agent? A chat in your browser, with nothing to install, is coming soon.")],
         },
       ],
     },
-    {
-      id: "add",
-      level: 2,
-      heading: "Add it to your agent",
-      place: "main",
-      blocks: [
-        {
-          kind: "steps",
-          items: [
-            [t("Open your agent's settings for MCP servers. Some agents call them connectors or integrations.")],
-            [t("Add a remote MCP server and paste the URL above.")],
-            [t("When your agent opens a sign-in page, enter your email address and follow the link you are sent. There is no password.")],
-            [t("Ask your agent a question, like the ones below.")],
-          ],
-        },
-      ],
-    },
-    {
-      id: "ask",
-      level: 2,
-      heading: "What your agent can ask",
-      place: "main",
-      blocks: [
-        { kind: "paragraph", inline: [t("Once it is connected, your agent can ask things like:")] },
-        { kind: "list", items: model.examples.map((e) => [t(e)]) },
-      ],
-    },
-    {
-      id: "lockdown",
-      level: 2,
-      heading: "How the lockdown works",
-      place: "main",
-      blocks: [
-        {
-          kind: "list",
-          items: [
-            [strong("Scopes:"), t(" your agent gets only the Scopes you approve. A Visitor can hold Public scopes only; Private scopes are the Owner's alone.")],
-            [strong("Expiry:"), t(" every connection, called a Grant, ends by itself after a set time. Your agent then asks you to sign in again.")],
-            [strong("Revocation:"), t(" a revoked Grant stops working from its next call.")],
-            [strong("Last used:"), t(" each Grant records when it was last used, for you and the Owner to see.")],
-          ],
-        },
-        // Fermata's Grants page, on the MCP URL's host (D-87: a plain link, nothing shared). The link leads its line, short, so it never wraps and its focus ring stays whole.
-        ...(grants === null ? [] : [{ kind: "paragraph", inline: [{ kind: "link", label: "Your connections", href: grants }, t(": see each one and revoke it.")] } as const]),
-        ...(model.connectPage ? [{ kind: "paragraph", inline: [t("The full story is on "), { kind: "page", label: "the connection page", path: "/connect" }, t(".")] } as const] : []),
-      ],
-    },
+    { id: "ask", level: 2, heading: "Then ask", place: "main", blocks: [{ kind: "questions", items: model.examples }] },
+    siteFooter(),
   ];
-  if (model.links.length > 0) {
-    out.push({
-      id: "elsewhere",
-      level: 2,
-      heading: "Elsewhere on this site",
-      place: "footer",
-      blocks: [{ kind: "list", items: model.links.map((l) => [{ kind: "link", label: l.label, href: l.href }]) }],
-    });
-  }
-  out.push(siteFooter());
-  return out;
 }

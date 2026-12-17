@@ -31,6 +31,8 @@ import {
   NEVER_PRODUCTION,
   ZONE_PLACEHOLDER,
   fermataLifetimesProblem,
+  MCP_SERVER_NAME_VAR,
+  mcpServerNameProblem,
   mcpResourceUrl,
   RATE_LIMIT_PERIODS,
   readFermataSignInLimits,
@@ -43,6 +45,10 @@ import {
   workerName,
 } from "../../../../edge/packages/testkit/src/environments.ts";
 import { tonicFrameProblem } from "./tonic.mjs";
+import { OVERTURE_SITE_PLACEHOLDERS, overtureSiteValue, readOvertureSite } from "./overture.mjs";
+
+// Cadence's MCP server name per environment (CAD-0005, D-367), which fills {{mcp-server-name}}; its check lives with the deploy config's other readers.
+export { MCP_SERVER_NAME_VAR, mcpServerNameProblem };
 
 const README = "development/scripts/environments/README.md";
 
@@ -180,10 +186,17 @@ export const VAR_PLACEHOLDERS = {
   // environment's own host. Production's sends only once its domain is
   // onboarded to Email Sending with production's Fermata (FU-135, FU-476).
   "{{sign-in-sender}}": ["staging", "production"],
-  // Fermata's pages' privacy link on staging (FER-0003 PR 6, D-318, FU-491):
-  // /privacy on staging's own host. Production's comes with Overture's site
-  // config (FU-480).
-  "{{privacy-href}}": ["staging"],
+  // Fermata's pages' privacy link (FER-0003 PR 6, D-318, FU-491): /privacy
+  // on the environment's own host. Production's since CAD-0005 (FU-644),
+  // where Overture serves /privacy.
+  "{{privacy-href}}": ["staging", "production"],
+  // Cadence's MCP serverInfo.name (CAD-0005, D-367), from
+  // POLYPHONY_MCP_SERVER_NAME: a name per environment, so the Owner's client
+  // never mixes up staging and production.
+  "{{mcp-server-name}}": ["staging", "production"],
+  // The site's name on Fermata's pages (CAD-0005), from the identity
+  // config's POLYPHONY_SITE_NAME (D-104).
+  "{{site-name}}": ["staging", "production"],
   // Tonic's frame (TON-0005, D-104), from POLYPHONY_TONIC_FRAME. Its publish
   // verifying keys are a generated secret since TON-0007, not a placeholder.
   "{{tonic-frame}}": ["staging", "production"],
@@ -193,7 +206,31 @@ export const VAR_PLACEHOLDERS = {
   "{{live-components}}": ["staging", "production"],
   "{{content-licence}}": ["staging", "production"],
   "{{licence-holder}}": ["staging", "production"],
+  // Fermata's production Turnstile sitekey (CAD-0005, FU-497), from
+  // production's state (the widget in the production root). Staging's is
+  // Cloudflare's committed test pair (D-267).
+  "{{fermata-turnstile-sitekey}}": ["production"],
+  // Overture's site config (FU-480, D-104): the Owner's display name from the
+  // identity config, and the copy and links from POLYPHONY_OVERTURE_SITE.
+  "{{owner-display-name}}": ["staging", "production"],
+  "{{site-description}}": ["staging", "production"],
+  "{{agent-examples}}": ["staging", "production"],
+  "{{owner-jurisdiction}}": ["staging", "production"],
+  "{{contact-href}}": ["staging", "production"],
+  "{{site-links}}": ["staging", "production"],
+  "{{hsts}}": ["staging", "production"],
 };
+
+/** The shape Fermata reads a Turnstile key in (edge/workers/fermata/src/domain/sign_in/config.ts). */
+export const TURNSTILE_KEY_RE = /^[0-9A-Za-z_-]{20,64}$/;
+
+/** Why a production Turnstile key can't be used, or null: Fermata's shape, and never a public test key (D-267). Never echoes the value. */
+export function turnstileKeyProblem(raw, what) {
+  if (typeof raw !== "string" || raw === "") return `${what} is missing`;
+  if (!TURNSTILE_KEY_RE.test(raw)) return `${what} is not a Turnstile key`;
+  if (isTurnstileTestKey(raw)) return `${what} is a public test key, which passes anyone (D-267)`;
+  return null;
+}
 
 /** The deploy's list of the components live in an environment (OVT-0009), which fills {{live-components}}. */
 export const LIVE_COMPONENTS_VAR = "POLYPHONY_LIVE_COMPONENTS";
@@ -425,6 +462,10 @@ function checkBindingList(component, env, list, path, spec, kind, f, refs, bindi
     // Only Cadence may call a Motif (TON-0005, security line 3): any other Worker binding a motif-* Worker is refused, at every level.
     if (kind === "services" && component !== "cadence" && typeof b.service === "string" && b.service.startsWith("polyphony-motif-")) {
       f.add(`${at}.service`, "motif-binder", `${component} binds ${b.service}: only cadence may hold a service binding to a Motif`);
+    }
+    // D-18 (CAD-0005): Echo is staging's test Motif and never serves production, so no production Worker may bind it.
+    if (kind === "services" && env === "production" && b.service === "polyphony-motif-echo-production") {
+      f.add(`${at}.service`, "no-echo-in-production", `${component} binds ${b.service}: Echo serves local and staging only (D-18), so env.production binds no Echo`);
     }
     if (kind === "services" && has(b, "entrypoint")) {
       if (typeof b.entrypoint !== "string" || !ENTRYPOINT_RE.test(b.entrypoint)) {
@@ -834,6 +875,12 @@ function checkLevel(component, env, level, f, refs, namespaces) {
   return bindingNames;
 }
 
+/** Whether a level's binding b (as `services:<NAME>`) is a service binding to Echo (D-18). */
+function isEchoBinding(level, b) {
+  const services = isObject(level) && Array.isArray(level.services) ? level.services : [];
+  return services.some((s) => isObject(s) && `services:${s.binding}` === b && typeof s.service === "string" && /^polyphony-motif-echo-[a-z]+$/.test(s.service));
+}
+
 export function checkWorker(component, config) {
   const f = new Findings();
   const refs = [];
@@ -875,13 +922,30 @@ export function checkWorker(component, config) {
     checkExportsAcrossLevels(levels, f);
   }
 
+  // Vars aren't inherited either (PLAT-0021): a var set only at local reaches
+  // no deployed Worker (launch night, Overture's site vars before FU-480).
+  // Deployed levels may add their own (deploy facts); each local one must be there.
+  const localVars = isObject(config.vars) ? Object.keys(config.vars) : [];
+  if (isObject(env)) {
+    for (const e of DEPLOYED_ENVIRONMENTS) {
+      if (!isObject(env[e])) continue;
+      const here = isObject(env[e].vars) ? env[e].vars : {};
+      for (const v of localVars) {
+        if (!has(here, v)) f.add(`env.${e}.vars`, "var-names", `vars.${v} is set at local but not in env.${e}.vars; vars aren't inherited, so the ${e} Worker would have none`);
+      }
+    }
+  }
+
   // Bindings aren't inherited, so every level declares the same ones.
   const levels = Object.keys(names);
   const all = new Set(levels.flatMap((l) => [...names[l]]));
   for (const b of [...all].sort()) {
     const missing = levels.filter((l) => !names[l].has(b));
+    const present = levels.filter((l) => names[l].has(b));
+    // D-18 (CAD-0005): Echo's binding is the one production leaves out, since no production Echo exists.
+    const levelConfig = (l) => (l === "local" ? config : config.env[l]);
+    if (missing.length === 1 && missing[0] === "production" && present.every((l) => isEchoBinding(levelConfig(l), b))) continue;
     if (missing.length > 0) {
-      const present = levels.filter((l) => names[l].has(b));
       f.add("", "binding-names", `binding ${b} is in ${present.join(", ")} but not in ${missing.join(", ")}; every environment declares the same bindings`);
     }
   }
@@ -928,84 +992,104 @@ export function checkAll(workers) {
   return out;
 }
 
-/** A level's vars with each placeholder filled, or the reason it can't be. */
+/** One var with its placeholder filled ({ ok, value }), or the reason it can't be. */
+function fillVar(env, k, v, hosts, facts) {
+  if (typeof v !== "string" || !has(VAR_PLACEHOLDERS, v)) return { ok: true, value: v };
+  if (!VAR_PLACEHOLDERS[v].includes(env)) return { ok: false, reason: `vars.${k}: ${v} is filled only in ${VAR_PLACEHOLDERS[v].join(" and ")}, not ${env}` };
+  if (v === "{{mcp-url}}" || v === "{{oauth-issuer}}") {
+    const url = v === "{{mcp-url}}" ? mcpResourceUrl(env, hosts) : oauthIssuerUrl(env, hosts);
+    if (!url.ok) return url;
+    return { ok: true, value: url.value };
+  }
+  if (v === "{{owner-subject-id}}") {
+    const id = facts?.ownerSubjectId;
+    if (typeof id !== "string" || !SUBJECT_ID_RE.test(id)) return { ok: false, reason: `vars.${k}: ${v} needs POLYPHONY_OWNER_SUBJECT_ID, 43 base64url characters` };
+    return { ok: true, value: id };
+  }
+  if (v === "{{fermata-lifetimes}}") {
+    const problem = lifetimesProblem(facts?.lifetimes);
+    if (problem !== null) return { ok: false, reason: `vars.${k}: ${v}: ${problem}` };
+    return { ok: true, value: facts?.lifetimes };
+  }
+  if (v === SIGN_IN_SENDER_PLACEHOLDER) {
+    const sender = signInSender(env, hosts);
+    if (!sender.ok) return { ok: false, reason: `vars.${k}: ${sender.reason}` };
+    return { ok: true, value: sender.value };
+  }
+  if (v === PRIVACY_HREF_PLACEHOLDER) {
+    const href = privacyHref(env, hosts);
+    if (!href.ok) return { ok: false, reason: `vars.${k}: ${href.reason}` };
+    return { ok: true, value: href.value };
+  }
+  if (v === "{{mcp-server-name}}") {
+    const problem = mcpServerNameProblem(facts?.serverName);
+    if (problem !== null) return { ok: false, reason: `vars.${k}: ${v}: ${problem}` };
+    return { ok: true, value: facts.serverName };
+  }
+  if (v === "{{fermata-turnstile-sitekey}}") {
+    const problem = turnstileKeyProblem(facts?.turnstileSitekey, "production's Turnstile sitekey (the fermata_turnstile_sitekey output)");
+    if (problem !== null) return { ok: false, reason: `vars.${k}: ${v}: ${problem}` };
+    return { ok: true, value: facts.turnstileSitekey };
+  }
+  if (v === "{{site-name}}") {
+    const name = facts?.siteName;
+    if (typeof name !== "string" || name.trim() === "") return { ok: false, reason: `vars.${k}: ${v} needs POLYPHONY_SITE_NAME in the deploy config` };
+    return { ok: true, value: name };
+  }
+  if (v === "{{owner-display-name}}") {
+    const name = facts?.ownerDisplayName;
+    if (typeof name !== "string" || name.trim() === "") return { ok: false, reason: `vars.${k}: ${v} needs POLYPHONY_OWNER_DISPLAY_NAME in the deploy config` };
+    return { ok: true, value: name };
+  }
+  if (OVERTURE_SITE_PLACEHOLDERS.includes(v)) {
+    const site = readOvertureSite(facts?.overtureSite);
+    if (!site.ok) return { ok: false, reason: `vars.${k}: ${v}: ${site.reason}` };
+    return { ok: true, value: overtureSiteValue(site.vars, v) };
+  }
+  if (v === "{{tonic-frame}}") {
+    const problem = tonicFrameProblem(facts?.tonicFrame);
+    if (problem !== null) return { ok: false, reason: `vars.${k}: ${v}: ${problem}` };
+    return { ok: true, value: facts.tonicFrame };
+  }
+  if (v === "{{live-components}}") {
+    const problem = liveComponentsProblem(facts?.liveComponents);
+    if (problem !== null) return { ok: false, reason: `vars.${k}: ${v}: ${problem}` };
+    return { ok: true, value: facts.liveComponents };
+  }
+  if (v === "{{content-licence}}" || v === "{{licence-holder}}") {
+    const [name, value] = v === "{{content-licence}}" ? ["POLYPHONY_CONTENT_LICENCE", facts?.contentLicence] : ["POLYPHONY_LICENCE_HOLDER", facts?.licenceHolder];
+    if (typeof value !== "string" || value.trim() === "") return { ok: false, reason: `vars.${k}: ${v} needs ${name} in the deploy config` };
+    return { ok: true, value: value };
+  }
+  if (v === "{{fermata-sign-in-limits}}") {
+    const limits = readFermataSignInLimits(facts?.signInLimits);
+    if (!limits.ok) return { ok: false, reason: `vars.${k}: ${v}: ${limits.reason}` };
+    return { ok: true, value: JSON.stringify({ per_email: limits.value.perEmail }) };
+  }
+  const access = facts?.access;
+  if (v === "{{mail-capture-address}}") {
+    if (!isCaptureAddress(access?.mailCaptureAddress, hosts?.staging?.host)) return { ok: false, reason: `vars.${k}: the fact for ${v} is missing or malformed` };
+    return { ok: true, value: access.mailCaptureAddress };
+  }
+  if (!isObject(access)) {
+    return { ok: false, reason: `vars.${k}: ${v} needs staging's Access facts (POLYPHONY_ACCESS_TEAM_DOMAIN and POLYPHONY_ACCESS_AUD, from staging's state)` };
+  }
+  const [value, re] =
+    v === "{{access-team-domain}}" ? [access.teamDomain, ACCESS_TEAM_RE] : v === "{{access-ci-client-id}}" ? [access.ciClientId, ACCESS_CLIENT_ID_RE] : [access.aud, ACCESS_AUD_RE];
+  if (typeof value !== "string" || !re.test(value)) return { ok: false, reason: `vars.${k}: the Access fact for ${v} is malformed` };
+  return { ok: true, value };
+}
+
+/** A level's vars with each placeholder filled, or every reason one can't be (PLAT-0021: reason is the first). */
 function fillVars(env, vars, hosts, facts) {
   const out = {};
+  const reasons = [];
   for (const [k, v] of Object.entries(vars)) {
-    if (typeof v !== "string" || !has(VAR_PLACEHOLDERS, v)) {
-      out[k] = v;
-      continue;
-    }
-    if (!VAR_PLACEHOLDERS[v].includes(env)) return { ok: false, reason: `vars.${k}: ${v} is filled only in ${VAR_PLACEHOLDERS[v].join(" and ")}, not ${env}` };
-    if (v === "{{mcp-url}}" || v === "{{oauth-issuer}}") {
-      const url = v === "{{mcp-url}}" ? mcpResourceUrl(env, hosts) : oauthIssuerUrl(env, hosts);
-      if (!url.ok) return url;
-      out[k] = url.value;
-      continue;
-    }
-    if (v === "{{owner-subject-id}}") {
-      const id = facts?.ownerSubjectId;
-      if (typeof id !== "string" || !SUBJECT_ID_RE.test(id)) return { ok: false, reason: `vars.${k}: ${v} needs POLYPHONY_OWNER_SUBJECT_ID, 43 base64url characters` };
-      out[k] = id;
-      continue;
-    }
-    if (v === "{{fermata-lifetimes}}") {
-      const problem = lifetimesProblem(facts?.lifetimes);
-      if (problem !== null) return { ok: false, reason: `vars.${k}: ${v}: ${problem}` };
-      out[k] = facts?.lifetimes;
-      continue;
-    }
-    if (v === SIGN_IN_SENDER_PLACEHOLDER) {
-      const sender = signInSender(env, hosts);
-      if (!sender.ok) return { ok: false, reason: `vars.${k}: ${sender.reason}` };
-      out[k] = sender.value;
-      continue;
-    }
-    if (v === PRIVACY_HREF_PLACEHOLDER) {
-      const href = privacyHref(env, hosts);
-      if (!href.ok) return { ok: false, reason: `vars.${k}: ${href.reason}` };
-      out[k] = href.value;
-      continue;
-    }
-    if (v === "{{tonic-frame}}") {
-      const problem = tonicFrameProblem(facts?.tonicFrame);
-      if (problem !== null) return { ok: false, reason: `vars.${k}: ${v}: ${problem}` };
-      out[k] = facts.tonicFrame;
-      continue;
-    }
-    if (v === "{{live-components}}") {
-      const problem = liveComponentsProblem(facts?.liveComponents);
-      if (problem !== null) return { ok: false, reason: `vars.${k}: ${v}: ${problem}` };
-      out[k] = facts.liveComponents;
-      continue;
-    }
-    if (v === "{{content-licence}}" || v === "{{licence-holder}}") {
-      const [name, value] = v === "{{content-licence}}" ? ["POLYPHONY_CONTENT_LICENCE", facts?.contentLicence] : ["POLYPHONY_LICENCE_HOLDER", facts?.licenceHolder];
-      if (typeof value !== "string" || value.trim() === "") return { ok: false, reason: `vars.${k}: ${v} needs ${name} in the deploy config` };
-      out[k] = value;
-      continue;
-    }
-    if (v === "{{fermata-sign-in-limits}}") {
-      const limits = readFermataSignInLimits(facts?.signInLimits);
-      if (!limits.ok) return { ok: false, reason: `vars.${k}: ${v}: ${limits.reason}` };
-      out[k] = JSON.stringify({ per_email: limits.value.perEmail });
-      continue;
-    }
-    const access = facts?.access;
-    if (v === "{{mail-capture-address}}") {
-      if (!isCaptureAddress(access?.mailCaptureAddress, hosts?.staging?.host)) return { ok: false, reason: `vars.${k}: the fact for ${v} is missing or malformed` };
-      out[k] = access.mailCaptureAddress;
-      continue;
-    }
-    if (!isObject(access)) {
-      return { ok: false, reason: `vars.${k}: ${v} needs staging's Access facts (POLYPHONY_ACCESS_TEAM_DOMAIN and POLYPHONY_ACCESS_AUD, from staging's state)` };
-    }
-    const [value, re] =
-      v === "{{access-team-domain}}" ? [access.teamDomain, ACCESS_TEAM_RE] : v === "{{access-ci-client-id}}" ? [access.ciClientId, ACCESS_CLIENT_ID_RE] : [access.aud, ACCESS_AUD_RE];
-    if (typeof value !== "string" || !re.test(value)) return { ok: false, reason: `vars.${k}: the Access fact for ${v} is malformed` };
-    out[k] = value;
+    const r = fillVar(env, k, v, hosts, facts);
+    if (r.ok) out[k] = r.value;
+    else reasons.push(r.reason);
   }
-  return { ok: true, value: out };
+  return reasons.length ? { ok: false, reason: reasons[0], reasons } : { ok: true, value: out };
 }
 
 /** A D1 or KV binding with its id placeholder filled from facts.storage, or the reason it can't be. */
@@ -1040,29 +1124,38 @@ function fillRatelimit(component, env, b, facts, at) {
   return { ok: true, value: { ...b, simple: { limit: limits.value.limit, period: limits.value.period } } };
 }
 
+/** The Worker's generated config, or its first gap: what the guard and the Workers step refuse with. */
 export function deployConfigFor(component, env, config, hosts, facts) {
-  if (!DEPLOYED_ENVIRONMENTS.includes(env)) return { ok: false, reason: `${env} is not deployed` };
+  const r = deployConfigGaps(component, env, config, hosts, facts);
+  return r.ok ? r : { ok: false, reason: r.reasons[0] };
+}
+
+/** deployConfigFor naming every gap in the Worker (PLAT-0021): { ok: true, value } or { ok: false, reasons }. */
+export function deployConfigGaps(component, env, config, hosts, facts) {
+  if (!DEPLOYED_ENVIRONMENTS.includes(env)) return { ok: false, reasons: [`${env} is not deployed`] };
   if (!isObject(config) || !isObject(config.env) || !isObject(config.env[env])) {
-    return { ok: false, reason: `the config has no env.${env}` };
+    return { ok: false, reasons: [`the config has no env.${env}`] };
   }
+  // PLAT-0021: every gap in the Worker is collected.
+  const reasons = [];
   const routes = routesFor(component, env, hosts);
-  if (!routes.ok) return routes;
+  if (!routes.ok) reasons.push(routes.reason);
   const top = { ...config };
   delete top.env;
   const level = { ...config.env[env] };
-  if (routes.value.length > 0 || has(level, "routes")) level.routes = routes.value;
+  if (routes.ok && (routes.value.length > 0 || has(level, "routes"))) level.routes = routes.value;
   if (isObject(level.vars)) {
     const vars = fillVars(env, level.vars, hosts, facts);
-    if (!vars.ok) return vars;
-    level.vars = vars.value;
+    if (vars.ok) level.vars = vars.value;
+    else reasons.push(...vars.reasons);
   }
   for (const [kind, short] of Object.entries(ID_KINDS)) {
     if (!Array.isArray(level[kind])) continue;
     const filled = [];
     for (const [i, b] of level[kind].entries()) {
       const id = fillId(component, env, kind, short, b, facts, `env.${env}.${kind}[${i}]`);
-      if (!id.ok) return id;
-      filled.push(id.value);
+      if (!id.ok) reasons.push(id.reason);
+      filled.push(id.ok ? id.value : b);
     }
     level[kind] = filled;
   }
@@ -1071,7 +1164,11 @@ export function deployConfigFor(component, env, config, hosts, facts) {
     const filled = [];
     for (const b of level.send_email) {
       const uses = isObject(b) && Array.isArray(b.allowed_sender_addresses) && b.allowed_sender_addresses.includes(SIGN_IN_SENDER_PLACEHOLDER);
-      if (uses && !sender.ok) return { ok: false, reason: `env.${env}.send_email: ${sender.reason}` };
+      if (uses && !sender.ok) {
+        reasons.push(`env.${env}.send_email: ${sender.reason}`);
+        filled.push(b);
+        continue;
+      }
       filled.push(uses ? { ...b, allowed_sender_addresses: b.allowed_sender_addresses.map((a) => (a === SIGN_IN_SENDER_PLACEHOLDER ? sender.value : a)) } : b);
     }
     level.send_email = filled;
@@ -1080,14 +1177,15 @@ export function deployConfigFor(component, env, config, hosts, facts) {
     const filled = [];
     for (const [i, b] of level.ratelimits.entries()) {
       const r = fillRatelimit(component, env, b, facts, `env.${env}.ratelimits[${i}]`);
-      if (!r.ok) return r;
-      filled.push(r.value);
+      if (!r.ok) reasons.push(r.reason);
+      filled.push(r.ok ? r.value : b);
     }
     level.ratelimits = filled;
   }
+  if (reasons.length) return { ok: false, reasons };
   const out = { ...top, env: { [env]: level } };
   if (JSON.stringify(out).includes("{{")) {
-    return { ok: false, reason: "a placeholder is left in the generated config" };
+    return { ok: false, reasons: ["a placeholder is left in the generated config"] };
   }
   return { ok: true, value: out };
 }

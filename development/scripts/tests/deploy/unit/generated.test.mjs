@@ -73,26 +73,26 @@ const pp = (r) => ({ put: r.put, problems: r.problems });
 
 test("given secrets already present, a later run puts nothing again", () => {
   const m = manifest({ fermata: [{ name: "DUPLICATE_KEY_PEPPER", kind: "random32" }, { name: "BACKUP_CODE_PEPPER", kind: "random32" }] });
-  const r = planGenerated({ manifest: m, env: "staging", existing: { fermata: ["DUPLICATE_KEY_PEPPER", "BACKUP_CODE_PEPPER"] }, passphrase: PASS, gen });
+  const r = planGenerated({ manifest: m, env: "staging", deployed: ["fermata"], existing: { fermata: ["DUPLICATE_KEY_PEPPER", "BACKUP_CODE_PEPPER"] }, passphrase: PASS, gen });
   assert.deepEqual(pp(r), { put: {}, problems: [] });
 });
 
 test("given a first deploy, each missing secret is generated once, and two peppers differ", () => {
   const m = manifest({ fermata: [{ name: "DUPLICATE_KEY_PEPPER", kind: "random32" }, { name: "BACKUP_CODE_PEPPER", kind: "random32" }] });
-  const r = planGenerated({ manifest: m, env: "production", existing: { fermata: ["DUPLICATE_KEY_PEPPER"] }, passphrase: undefined, gen });
+  const r = planGenerated({ manifest: m, env: "production", deployed: ["fermata"], existing: { fermata: ["DUPLICATE_KEY_PEPPER"] }, passphrase: undefined, gen });
   assert.deepEqual(Object.keys(r.put.fermata), ["BACKUP_CODE_PEPPER"]);
   assert.match(r.put.fermata.BACKUP_CODE_PEPPER, /^[A-Za-z0-9_-]{43}$/);
 });
 
 test("given staging, the derived TOTP secret is what the live checks derive", () => {
   const m = manifest({ fermata: [{ name: "TOTP_SECRET", kind: "derived-totp" }] });
-  const r = planGenerated({ manifest: m, env: "staging", existing: {}, passphrase: PASS, gen });
+  const r = planGenerated({ manifest: m, env: "staging", deployed: ["fermata"], existing: {}, passphrase: PASS, gen });
   assert.equal(r.put.fermata.TOTP_SECRET, deriveStagingTotpSecret(PASS));
 });
 
 test("security: given production, a derived kind is refused (production's are random, from the bootstrap)", () => {
   const m = manifest({ fermata: [{ name: "TOTP_SECRET", kind: "derived-totp" }] });
-  const r = planGenerated({ manifest: m, env: "production", existing: {}, passphrase: PASS, gen });
+  const r = planGenerated({ manifest: m, env: "production", deployed: ["fermata"], existing: {}, passphrase: PASS, gen });
   assert.deepEqual(r.put, {});
   assert.match(r.problems.join("\n"), /derived-totp.*staging only/);
 });
@@ -103,7 +103,7 @@ test("given a claim key pair missing everywhere, one Ed25519 pair is made: priva
     echo: [{ name: "CLAIM_VERIFY_KEY", kind: "ed25519-public", pair: "claim" }],
     tonic: [{ name: "CLAIM_VERIFY_KEY", kind: "ed25519-public", pair: "claim" }],
   });
-  const r = planGenerated({ manifest: m, env: "staging", existing: {}, passphrase: PASS, gen });
+  const r = planGenerated({ manifest: m, env: "staging", existing: {}, deployed: ["cadence", "echo", "tonic"], passphrase: PASS, gen });
   assert.deepEqual(r.problems, []);
   const set = JSON.parse(r.put.echo.CLAIM_VERIFY_KEY);
   assert.deepEqual(Object.keys(set), ["keys"], "a verifier gets a JWK Set (CAD-0002, FU-331)");
@@ -133,9 +133,28 @@ test("given a private key present but a verifier missing its public key, it is a
     cadence: [{ name: "CLAIM_SIGNING_KEY", kind: "ed25519-private", pair: "claim" }],
     echo: [{ name: "CLAIM_VERIFY_KEY", kind: "ed25519-public", pair: "claim" }],
   });
-  const r = planGenerated({ manifest: m, env: "staging", existing: { cadence: ["CLAIM_SIGNING_KEY"] }, passphrase: PASS, gen });
+  const r = planGenerated({ manifest: m, env: "staging", existing: { cadence: ["CLAIM_SIGNING_KEY"] }, deployed: ["cadence", "echo"], passphrase: PASS, gen });
   assert.deepEqual(r.put, {});
   assert.match(r.problems.join("\n"), /claim.*rotate/);
+});
+
+// FU-741: the launch run made production's claims pair and gave its public half only to the Workers it
+// deployed; Echo never deploys to production (D-280), so every later run refused on Echo's missing half.
+test("given a verifier this run doesn't deploy, it gets no half and its missing one is no problem; once deployed, it is", () => {
+  const m = manifest({
+    cadence: [{ name: "CLAIM_SIGNING_KEY", kind: "ed25519-private", pair: "claim" }, { name: "CLAIM_VERIFY_KEY", kind: "ed25519-public", pair: "claim" }],
+    echo: [{ name: "CLAIM_VERIFY_KEY", kind: "ed25519-public", pair: "claim" }],
+    tonic: [{ name: "CLAIM_VERIFY_KEY", kind: "ed25519-public", pair: "claim" }],
+  });
+  const deployed = ["cadence", "tonic"];
+  const first = planGenerated({ manifest: m, env: "production", existing: {}, deployed, gen });
+  assert.deepEqual(first.problems, []);
+  assert.deepEqual(Object.keys(first.put).sort(), ["cadence", "tonic"], "no half for Echo, which isn't deployed");
+  const existing = { cadence: ["CLAIM_SIGNING_KEY", "CLAIM_VERIFY_KEY"], tonic: ["CLAIM_VERIFY_KEY"] };
+  assert.deepEqual(pp(planGenerated({ manifest: m, env: "production", existing, deployed, gen })), { put: {}, problems: [] }, "the second run");
+  const joined = planGenerated({ manifest: m, env: "production", existing, deployed: [...deployed, "echo"], gen });
+  assert.deepEqual(joined.put, {});
+  assert.match(joined.problems.join("\n"), /echo\.CLAIM_VERIFY_KEY lacks its public key.*rotate/);
 });
 
 // INFRA-0006 (D-206): a Worker gets the environment's Subject pepper from the
@@ -145,15 +164,15 @@ const PEPPER = JSON.parse(readFileSync(new URL("../../../../../crates/subject-id
 test("given a Worker whose row asks for the Subject pepper, the first deploy puts the environment's pepper, and a later one puts nothing", () => {
   const m = manifest({ fermata: [{ name: "SUBJECT_PEPPER", kind: "subject-pepper" }] });
   for (const env of ["staging", "production"]) {
-    assert.deepEqual(pp(planGenerated({ manifest: m, env, existing: {}, subjectPepper: PEPPER, gen })), { put: { fermata: { SUBJECT_PEPPER: PEPPER } }, problems: [] }, env);
-    assert.deepEqual(pp(planGenerated({ manifest: m, env, existing: { fermata: ["SUBJECT_PEPPER"] }, subjectPepper: PEPPER, gen })), { put: {}, problems: [] }, env);
+    assert.deepEqual(pp(planGenerated({ manifest: m, env, deployed: ["fermata"], existing: {}, subjectPepper: PEPPER, gen })), { put: { fermata: { SUBJECT_PEPPER: PEPPER } }, problems: [] }, env);
+    assert.deepEqual(pp(planGenerated({ manifest: m, env, deployed: ["fermata"], existing: { fermata: ["SUBJECT_PEPPER"] }, subjectPepper: PEPPER, gen })), { put: {}, problems: [] }, env);
   }
 });
 
 test("security: given a subject-pepper row and no pepper, or a malformed one, nothing is put and the problem names the variable, never the value", () => {
   const m = manifest({ fermata: [{ name: "SUBJECT_PEPPER", kind: "subject-pepper" }, { name: "BACKUP_CODE_PEPPER", kind: "random32" }] });
   for (const bad of [undefined, "", `${PEPPER}=`, PEPPER.slice(0, 42), ` ${PEPPER}`]) {
-    const r = planGenerated({ manifest: m, env: "staging", existing: {}, subjectPepper: bad, gen });
+    const r = planGenerated({ manifest: m, env: "staging", deployed: ["fermata"], existing: {}, subjectPepper: bad, gen });
     assert.deepEqual(r.put, {});
     assert.match(r.problems.join(), /fermata\.SUBJECT_PEPPER: subject-pepper needs the environment's POLYPHONY_SUBJECT_PEPPER/);
     assert.ok(!r.problems.join().includes(PEPPER.slice(0, 20)), "a problem quotes the pepper");
@@ -260,21 +279,21 @@ const TOTP_ROW = [{ name: "OWNER_TOTP_SECRET", kind: "owner-totp" }];
 const PRODUCTION_TOTP = ["GEZDGNBVGY3TQOJQ", "GEZDGNBVGY3TQOJQ"].join("");
 
 test("given staging, the Owner TOTP row puts the derived secret the live checks compute codes from", () => {
-  const r = planGenerated({ manifest: manifest({ fermata: TOTP_ROW }), env: "staging", existing: {}, passphrase: PASS, gen });
+  const r = planGenerated({ manifest: manifest({ fermata: TOTP_ROW }), env: "staging", deployed: ["fermata"], existing: {}, passphrase: PASS, gen });
   assert.deepEqual(pp(r), { put: { fermata: { OWNER_TOTP_SECRET: deriveStagingTotpSecret(PASS) } }, problems: [] });
 });
 
 test("given production, the Owner TOTP row puts the bootstrap's secret, and a later deploy puts nothing", () => {
   const m = manifest({ fermata: TOTP_ROW });
-  const first = planGenerated({ manifest: m, env: "production", existing: {}, passphrase: PASS, ownerTotpSecret: PRODUCTION_TOTP, gen });
+  const first = planGenerated({ manifest: m, env: "production", deployed: ["fermata"], existing: {}, passphrase: PASS, ownerTotpSecret: PRODUCTION_TOTP, gen });
   assert.deepEqual(pp(first), { put: { fermata: { OWNER_TOTP_SECRET: PRODUCTION_TOTP } }, problems: [] });
-  assert.deepEqual(pp(planGenerated({ manifest: m, env: "production", existing: { fermata: ["OWNER_TOTP_SECRET"] }, liveSource: first.source, ownerTotpSecret: PRODUCTION_TOTP, gen })), { put: {}, problems: [] });
+  assert.deepEqual(pp(planGenerated({ manifest: m, env: "production", deployed: ["fermata"], existing: { fermata: ["OWNER_TOTP_SECRET"] }, liveSource: first.source, ownerTotpSecret: PRODUCTION_TOTP, gen })), { put: {}, problems: [] });
 });
 
 test("security: given production without the bootstrap's secret, or one that isn't base32 of at least 128 bits, nothing is put and the problem names the variable, never the value", () => {
   const m = manifest({ fermata: [...TOTP_ROW, { name: "BACKUP_CODE_PEPPER", kind: "random32" }] });
   for (const bad of [undefined, "", PRODUCTION_TOTP.slice(0, 25), `${PRODUCTION_TOTP}1`, ` ${PRODUCTION_TOTP}`, PRODUCTION_TOTP.toLowerCase()]) {
-    const r = planGenerated({ manifest: m, env: "production", existing: {}, passphrase: PASS, ownerTotpSecret: bad, gen });
+    const r = planGenerated({ manifest: m, env: "production", deployed: ["fermata"], existing: {}, passphrase: PASS, ownerTotpSecret: bad, gen });
     assert.deepEqual(r.put, {}, String(bad));
     assert.match(r.problems.join(), /fermata\.OWNER_TOTP_SECRET: owner-totp needs the deploy's POLYPHONY_OWNER_TOTP_SECRET/);
     assert.ok(!r.problems.join().includes(PRODUCTION_TOTP.slice(0, 12)), "a problem quotes the secret");
@@ -282,7 +301,7 @@ test("security: given production without the bootstrap's secret, or one that isn
 });
 
 test("security: given staging without its passphrase, nothing is put; production's secret is never used on staging", () => {
-  const r = planGenerated({ manifest: manifest({ fermata: TOTP_ROW }), env: "staging", existing: {}, passphrase: undefined, ownerTotpSecret: PRODUCTION_TOTP, gen });
+  const r = planGenerated({ manifest: manifest({ fermata: TOTP_ROW }), env: "staging", deployed: ["fermata"], existing: {}, passphrase: undefined, ownerTotpSecret: PRODUCTION_TOTP, gen });
   assert.deepEqual(r.put, {});
   assert.match(r.problems.join(), /fermata\.OWNER_TOTP_SECRET: owner-totp needs staging's state passphrase/);
 });
@@ -405,4 +424,43 @@ test("security: given staging, tonic-profile is not derived from the passphrase,
     assert.equal(r.put["motif-tonic"]?.TONIC_SIGNING_KEY, undefined, env);
     assert.equal(r.put["motif-tonic"]?.PUBLISH_VERIFYING_KEYS, undefined, env);
   }
+});
+
+// CAD-0005 (FU-497): production's Fermata Turnstile secret is production's
+// widget's, from production's state; staging keeps the committed test pair
+// (D-267), so the row is production's only.
+const TURNSTILE_ROW = [{ name: "TURNSTILE_SECRET", kind: "turnstile-secret" }];
+// Synthetic widget secrets for these tests only, built in parts so the secrets scan never takes them for keys.
+const WIDGET_SECRET = ["0x4AAAAAAA", "FixtureWidget", "Secret0001"].join("");
+const ROTATED_SECRET = ["0x4AAAAAAA", "FixtureWidget", "Secret0002"].join("");
+
+test("given production, the Turnstile row puts the widget's secret, a later deploy puts nothing, and a new widget secret is put again", () => {
+  const m = manifest({ fermata: TURNSTILE_ROW });
+  const first = planGenerated({ manifest: m, env: "production", deployed: ["fermata"], existing: {}, turnstileSecret: WIDGET_SECRET, gen });
+  assert.deepEqual(pp(first), { put: { fermata: { TURNSTILE_SECRET: WIDGET_SECRET } }, problems: [] });
+  const again = planGenerated({ manifest: m, env: "production", deployed: ["fermata"], existing: { fermata: ["TURNSTILE_SECRET"] }, liveSource: first.source, turnstileSecret: WIDGET_SECRET, gen });
+  assert.deepEqual(pp(again), { put: {}, problems: [] });
+  const rotated = planGenerated({ manifest: m, env: "production", deployed: ["fermata"], existing: { fermata: ["TURNSTILE_SECRET"] }, liveSource: first.source, turnstileSecret: ROTATED_SECRET, gen });
+  assert.deepEqual(pp(rotated), { put: { fermata: { TURNSTILE_SECRET: ROTATED_SECRET } }, problems: [] });
+});
+
+test("given staging, the Turnstile row puts nothing and needs nothing: staging's pair is the committed test pair (D-267)", () => {
+  const r = planGenerated({ manifest: manifest({ fermata: TURNSTILE_ROW }), env: "staging", deployed: ["fermata"], existing: {}, passphrase: PASS, turnstileSecret: WIDGET_SECRET, gen });
+  assert.deepEqual(pp(r), { put: {}, problems: [] });
+});
+
+test("security: given production without the widget's secret, a malformed one or a public test key, nothing is put and the problem never quotes the value", () => {
+  const m = manifest({ fermata: [...TURNSTILE_ROW, { name: "BACKUP_CODE_PEPPER", kind: "random32" }] });
+  const testSecret = ["1x", "0".repeat(31), "AA"].join("");
+  for (const bad of [undefined, "", "short", `${WIDGET_SECRET} `, testSecret]) {
+    const r = planGenerated({ manifest: m, env: "production", deployed: ["fermata"], existing: {}, turnstileSecret: bad, gen });
+    assert.deepEqual(r.put, {}, String(bad));
+    assert.match(r.problems.join(), /fermata\.TURNSTILE_SECRET: production's Turnstile secret/);
+    assert.ok(!r.problems.join().includes("FixtureWidget") && !r.problems.join().includes(testSecret), "a problem quotes the secret");
+  }
+});
+
+test("given the committed secrets manifest, Fermata gets its Turnstile secret by the turnstile-secret kind", () => {
+  const m = readManifest(JSON.parse(readFileSync(new URL("../../../deploy/secrets.json", import.meta.url), "utf8")));
+  assert.deepEqual(m.workers.fermata.filter((r) => r.name === "TURNSTILE_SECRET"), TURNSTILE_ROW);
 });
