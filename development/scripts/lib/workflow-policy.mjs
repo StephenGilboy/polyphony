@@ -54,6 +54,7 @@
 import { readFileSync } from "node:fs";
 import { basename, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { secretNames } from "../deploy/lib/config.mjs";
 
 const ALLOWED_TRIGGERS = new Set(["pull_request", "push", "workflow_dispatch", "schedule"]);
 // The deploy, drift and nightly live-check workflows (INFRA-0004, D-250): the
@@ -77,12 +78,26 @@ const PRODUCTION_CONCURRENCY = "deploy-production";
 const CHECK_WORKFLOW = "check.yml";
 const CHECK_TRIGGERS = new Set(["pull_request", "push", "schedule", "workflow_dispatch"]);
 const FULL_CHECK_JOB = "full-check";
-// D-373: deploy.yml's production-plan job runs before the approval, so it may
-// read no credential that can write to production (a write token or a state
-// write key) and none of the four secrets its dry run uses stand-ins for; and
-// the production job must check the config fingerprint it emits.
+// D-373: deploy.yml's production-plan job runs before the approval, so it
+// reads only the secrets its job spec lists (config.mjs JOBS, all read-only,
+// config.test.mjs), each by name: an allow-list, so a write credential, an
+// Owner secret or any name added later is refused, as is a reference that
+// names no secret (secrets['X'], toJSON(secrets)). The production job must
+// check the config fingerprint production-plan emits.
 const BEFORE_APPROVAL_JOB = "production-plan";
-const WRITE_OR_HELD = /^(CLOUDFLARE_API_TOKEN|([A-Z]+_)?TF_STATE_R2_(ACCESS_KEY_ID|SECRET_ACCESS_KEY)|POLYPHONY_(SUBJECT_PEPPER|OWNER_TOTP_SECRET|OWNER_EMAIL|ACCESS_OWNER_IDENTITY))$/;
+
+/** Each secret the job's expressions read: { named: [names], unnamed: [refs that name none] }. */
+function secretsRead(job) {
+  const named = [];
+  const unnamed = [];
+  for (const [, expr] of JSON.stringify(job).matchAll(/\$\{\{(.*?)\}\}/g)) {
+    for (const m of expr.matchAll(/\bsecrets\b(\.([A-Za-z_][A-Za-z0-9_]*))?/g)) {
+      if (m[2]) named.push(m[2]);
+      else unnamed.push(m[0] + expr.slice(m.index + m[0].length).slice(0, 20));
+    }
+  }
+  return { named: [...new Set(named)], unnamed };
+}
 const CONFIG_OUTPUT = "needs.production-plan.outputs.config";
 const FULL_CHECK_ENV = "production-gate";
 const FULL_CHECK_RUN = "development/scripts/deploy/require-full-check.sh";
@@ -414,8 +429,10 @@ function checkDeployShape(doc, name, problems) {
         if (!needs.includes(FULL_CHECK_JOB) || !isObj(gate) || gate.environment !== FULL_CHECK_ENV) problems.push(`${at}: environment production needs: must name ${FULL_CHECK_JOB}, a job in environment ${FULL_CHECK_ENV}`);
       }
       if (base === "deploy.yml" && env === BEFORE_APPROVAL_JOB) {
-        const read = [...JSON.stringify(job).matchAll(/secrets\.([A-Za-z0-9_]+)/g)].map((m) => m[1]);
-        for (const n of [...new Set(read)].filter((n) => WRITE_OR_HELD.test(n))) problems.push(`${at}: ${n} can't be read before the approval (D-373: ${BEFORE_APPROVAL_JOB} holds only read-only credentials and no Owner secret)`);
+        const allowed = new Set(secretNames(BEFORE_APPROVAL_JOB));
+        const { named, unnamed } = secretsRead(job);
+        for (const n of named.filter((n) => !allowed.has(n))) problems.push(`${at}: ${n} can't be read before the approval (D-373: ${BEFORE_APPROVAL_JOB} reads only the read-only secrets its job spec lists)`);
+        for (const r of unnamed) problems.push(`${at}: a secrets reference that names no secret (${r.trim()}) can't be read before the approval (D-373: read each listed secret as secrets.NAME)`);
       }
       if (base === "deploy.yml" && env === "production" && !/needs\.production-plan\.outputs\.config(?![A-Za-z0-9_])/.test(JSON.stringify(job))) problems.push(`${at}: production must read ${CONFIG_OUTPUT} (D-373: it deploys only the config checked before the approval)`);
       if (shape?.concurrency !== undefined) {

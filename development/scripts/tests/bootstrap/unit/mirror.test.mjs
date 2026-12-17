@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { mirrorProductionVariables } from "../../../bootstrap/lib/bootstrap.mjs";
+import { mirrorProductionVariables, realGh } from "../../../bootstrap/lib/bootstrap.mjs";
 import { PLAN_MIRRORED_VARS } from "../../../deploy/lib/config.mjs";
 
 function fakeGh(variables) {
@@ -64,4 +64,9 @@ test("security: by default it mirrors exactly production's variables in settings
   await mirrorProductionVariables({ gh, log: () => {} });
   assert.deepEqual(Object.keys(gh.variables["production-plan"]).sort(), [...settings.environments.production.variables].sort());
   for (const env of Object.values(settings.environments)) for (const s of env.secrets ?? []) assert.ok(!PLAN_MIRRORED_VARS.includes(s), `${s} is a secret`);
+});
+
+test("given a variable whose value has its own spaces, the real gh adapter reads it exactly, dropping only the newline gh adds, so both jobs fingerprint alike", async () => {
+  const gh = realGh({ repo: "o/r", run: () => ({ status: 0, out: " spaced value \n" }) });
+  assert.equal(await gh.variableGet("production", "POLYPHONY_SITE_NAME"), " spaced value ");
 });

@@ -42,13 +42,14 @@ import { deriveStagingTotpSecret, readManifest } from "./generated.mjs";
 import { beforeApprovalVars, checkRelease, factsBeforeApply, releaseLines, resolveRelease } from "./dry-run.mjs";
 import { configFingerprint, fingerprintParts, fingerprintProblem } from "./config-fingerprint.mjs";
 
-// The guard reads the D-104 config itself, so before the approval it gets the identity stand-ins (never the held-back ones, as ever).
-const identityStandIns = (vars) => Object.fromEntries(["POLYPHONY_OWNER_EMAIL", "POLYPHONY_ACCESS_OWNER_IDENTITY"].filter((n) => !HELD_BACK.includes(n)).map((n) => [n, vars[n]]));
 import { HELD_BACK, PLAN_MIRRORED_VARS, childEnv } from "./config.mjs";
 import { ACCESS_VARS, GRANT_LIMIT_VAR, LIFETIMES_VAR, OAUTH_LIMIT_VAR, SIGN_IN_LIMITS_VAR, OVERTURE_SITE_VAR, STORAGE_IDS_VAR, TONIC_FRAME_VAR, TURNSTILE_SITEKEY_VAR, accessFactsFrom, storageFactsFrom } from "../../environments/lib/guard.mjs";
 import { LIVE_COMPONENTS_VAR, MCP_SERVER_NAME_VAR, deployConfigGaps, turnstileKeyProblem } from "../../environments/lib/rules.mjs";
 import { readDeployConfig, workerName } from "../../../../edge/packages/testkit/src/environments.ts";
 import { runFermataD1Check } from "../checks/fermata-d1.mjs";
+
+// The guard reads the D-104 config itself, so before the approval it gets the identity stand-ins (never the held-back ones, as ever).
+const identityStandIns = (vars) => Object.fromEntries(["POLYPHONY_OWNER_EMAIL", "POLYPHONY_ACCESS_OWNER_IDENTITY"].filter((n) => !HELD_BACK.includes(n)).map((n) => [n, vars[n]]));
 
 // What development/live/lib/main.mjs reads as "the account has no workers.dev
 // subdomain" (deploy.test.sh's reachability scenario pins the pair).

@@ -45,6 +45,11 @@ test("security: given production's variables in settings.json, production-plan m
   }
 });
 
+test("security: given settings.json, production-plan's environment holds exactly the secrets its read-only job spec lists (D-373)", () => {
+  const settings = JSON.parse(readFileSync(new URL("../../../repo-settings/settings.json", import.meta.url), "utf8"));
+  assert.deepEqual([...settings.environments["production-plan"].secrets].sort(), [...secretNames("production-plan")].sort());
+});
+
 test("security: given the production-plan job, its token and every state root are read-only (D-373: no write credential before the approval)", () => {
   assert.match(JOBS["production-plan"].token, /READONLY/);
   for (const r of Object.values(JOBS["production-plan"].roots)) for (const k of [r.key, r.secret]) assert.match(k, /READONLY/, k);

@@ -20,9 +20,16 @@ test("given deploy.yml as written, the policy accepts it", () => {
 
 test("security: given a write credential or an Owner secret in production-plan, the policy refuses it", () => {
   assert.ok(TEXT.includes(PLAN_ENV));
-  for (const n of ["CLOUDFLARE_API_TOKEN", "TF_STATE_R2_ACCESS_KEY_ID", "SHARED_TF_STATE_R2_SECRET_ACCESS_KEY", "POLYPHONY_OWNER_EMAIL", "POLYPHONY_SUBJECT_PEPPER"]) {
+  for (const n of ["CLOUDFLARE_API_TOKEN", "TF_STATE_R2_ACCESS_KEY_ID", "SHARED_TF_STATE_R2_SECRET_ACCESS_KEY", "POLYPHONY_OWNER_EMAIL", "POLYPHONY_SUBJECT_PEPPER", "GH_SETTINGS_READ_TOKEN", "CLOUDFLARE_API_TOKEN_SOMETHING_NEW"]) {
     const p = problems(TEXT.replace(PLAN_ENV, `${PLAN_ENV}          ${n}: \${{ secrets.${n} }}\n`));
     assert.ok(p.some((x) => x.includes(`${n} can't be read before the approval`)), `${n}: ${p.join("\n")}`);
+  }
+});
+
+test("security: given a secrets reference in production-plan that names no secret (bracket form, the whole secrets object), the policy refuses it", () => {
+  for (const ref of ["secrets['CLOUDFLARE_API_TOKEN']", "toJSON(secrets)", 'secrets["TF_STATE_R2_ACCESS_KEY_ID"]']) {
+    const p = problems(TEXT.replace(PLAN_ENV, `${PLAN_ENV}          X: \${{ ${ref} }}\n`));
+    assert.ok(p.some((x) => x.includes("a secrets reference that names no secret")), `${ref}: ${p.join("\n") || "(no problems)"}`);
   }
 });
 

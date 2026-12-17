@@ -765,7 +765,8 @@ export function realGh({ repo, agent, agentToken, owner, run = ghCli }) {
     variableGet: async (env, name) => {
       const r = run(["variable", "get", name, "--repo", repo, "--env", env]);
       if (r.status !== 0) throw new Error(`gh variable get ${name} --env ${env} failed`);
-      return r.out.trim();
+      // gh adds one newline; anything else is the value's own (D-373: the mirror copies it exactly, so both jobs fingerprint alike).
+      return r.out.replace(/\n$/, "");
     },
     setVariable: async (env, name, value) => {
       const r = run(["variable", "set", name, "--repo", repo, ...(env ? ["--env", env] : []), "--body", value]);
