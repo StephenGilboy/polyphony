@@ -36,7 +36,7 @@ Then approve the run at `production-gate`, with "Just Be Simple" as the approval
 
 1. Connect an MCP client to `https://<host>/mcp`. It should show the server as `stephen-gilboy`.
 2. Sign in through the emailed link, then release the Owner Grant with a TOTP code (`owner-sign-in.md`).
-3. Call a Tonic Tool. With an empty Profile (the Owner's choice at launch), Tonic answers that nothing is published yet; publish the first Profile through Tonic's Owner Tools when ready (TON-0007).
+3. Call a Tonic Tool. With an empty Profile (the Owner's choice at launch), Tonic answers Unavailable and the agent shows Cadence's "The tool failed." until the first Profile is published through Tonic's Owner Tools (TON-0007; a clear "nothing published yet" answer is FU-747).
 4. Make backup codes on the Grants page (`/oauth/grants`, "Backup codes") and keep them offline.
 5. Turn Lockdown on and off once from the Grants page (`lockdown.md`), and check both alert emails arrive.
 
