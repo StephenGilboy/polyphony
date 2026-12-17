@@ -58,7 +58,14 @@ async function asset(env: Env, name: AssetName, request: Request, hsts: boolean,
 export async function handle(request: Request, env: Env): Promise<Response> {
   const head = request.method === "HEAD";
   const config = configOf(env);
-  if (!config.ok) return answer(503, "This site is not configured yet.\n", errorHeaders(false), head);
+  if (!config.ok) {
+    // FU-740: the page shell's assets need no site config, and Fermata's
+    // pages load them from here (D-261), so they are served before it is
+    // delivered; without it there is no HSTS, as on the refusal below.
+    const r = route(request.method, new URL(request.url), "");
+    if (r.kind === "asset") return asset(env, r.name, request, false, head);
+    return answer(503, "This site is not configured yet.\n", errorHeaders(false), head);
+  }
   const { hsts } = config.config;
   const r = route(request.method, new URL(request.url), config.config.origin);
   switch (r.kind) {
