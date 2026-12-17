@@ -93,6 +93,18 @@ pub enum Rule {
     DuplicateEntry,
     /// A synthetic fixture where it would be deployed.
     SyntheticInDeployed,
+    /// Not `public`, `owner`, `group:G-…` or `person:G-…`.
+    InvalidAudience,
+    /// Not a `YYYY-MM` month or a `YYYY-MM-DD` date that exists.
+    InvalidDate,
+    /// Not an `https` link with a plain host, no userinfo and no port.
+    InvalidLink,
+    /// An Evidence link to a host off the allowlist.
+    HostNotAllowed,
+    /// An Evidence item with both or neither of `link` and `described`.
+    OneOf,
+    /// The confirmed hash isn't the hash of the text being published.
+    HashMismatch,
 }
 
 impl Rule {
@@ -128,6 +140,12 @@ impl Rule {
             Self::NotInVocabulary => "not_in_vocabulary",
             Self::DuplicateEntry => "duplicate_entry",
             Self::SyntheticInDeployed => "synthetic_in_deployed",
+            Self::InvalidAudience => "invalid_audience",
+            Self::InvalidDate => "invalid_date",
+            Self::InvalidLink => "invalid_link",
+            Self::HostNotAllowed => "host_not_allowed",
+            Self::OneOf => "one_of",
+            Self::HashMismatch => "hash_mismatch",
         }
     }
 }

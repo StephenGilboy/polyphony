@@ -63,8 +63,10 @@ pub const MAX_LICENCE_CHARS: usize = 200;
 /// The longest Shelf expiry, in days.
 pub const MAX_SHELF_EXPIRY_DAYS: i64 = 3_650;
 
-/// The most bytes one character of a JSON string can take: `\uXXXX`.
-const ESCAPED: usize = 6;
+/// The most bytes one character of a JSON string can take: a character
+/// outside the Basic Multilingual Plane written as an escaped surrogate
+/// pair, `\uXXXX\uXXXX`.
+const ESCAPED: usize = 12;
 /// Quotes, a comma and room for a key, per item.
 const ITEM: usize = 64;
 
@@ -76,7 +78,22 @@ pub const MAX_CONFIG_BYTES: usize = 2 * MAX_VOCABULARY * (MAX_THEME_CHARS + ITEM
     + MAX_LICENCE_CHARS * ESCAPED
     + 16 * ITEM;
 
+/// The most bytes of a Proposal, derived from the field limits.
+pub const MAX_PROPOSAL_BYTES: usize = ESCAPED
+    * (MAX_TITLE_CHARS
+        + MAX_WHAT_HAPPENED_CHARS
+        + MAX_WHAT_WE_LEARNED_CHARS
+        + MAX_APPLIES_WHEN_CHARS
+        + MAX_SOURCE_LABEL_CHARS
+        + MAX_REVIEW_NOTE_CHARS
+        + MAX_EVIDENCE * MAX_DESCRIBED_CHARS)
+    + MAX_EVIDENCE * MAX_URL_BYTES
+    + MAX_THEMES * (MAX_THEME_CHARS + ITEM)
+    + (MAX_EVIDENCE + MAX_SUPERSEDES) * ITEM
+    + 32 * ITEM;
+
 const _: () = assert!(MAX_DEPTH >= 4);
+const _: () = assert!(MAX_PROPOSAL_BYTES < 1 << 20);
 const _: () = assert!(MAX_PROBLEMS >= 2);
 const _: () = assert!(MIN_THEMES <= MAX_THEMES);
 const _: () = assert!(MAX_SKETCH_BYTES >= 4 * MAX_SKETCH_TITLE_CHARS);
