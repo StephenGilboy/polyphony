@@ -107,7 +107,7 @@
         "TURNSTILE_SECRET": "1x0000000000000000000000000000000AA",
         "SIGN_IN_SENDER": "{{sign-in-sender}}",
         "MAIL_CAPTURE_ADDRESS": "{{mail-capture-address}}",
-        "SITE_NAME": "Polyphony staging",
+        "SITE_NAME": "{{site-name}}",
         "PRIVACY_HREF": "{{privacy-href}}"
       },
       "send_email": [{ "name": "SIGN_IN_MAIL", "allowed_sender_addresses": ["{{sign-in-sender}}"] }],
