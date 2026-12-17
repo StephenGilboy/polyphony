@@ -42,6 +42,8 @@ if [[ "$digest" != "$EXPECTED_DIGEST" ]]; then
     exit 1
 fi
 echo "production: the plan matches the one approved (${digest:0:12})"
+# D-373: the variables here are the ones production-plan's dry run checked before the approval.
+deploy_root production production node "$DEPLOY_LIB/cli.mjs" config-check || exit 1
 # PLAT-0021 PR 2: the dry run, read only, before any apply: production's state facts as they are now (a fact this
 # run's plan makes gets a named stand-in), each Worker filled, bundled with --dry-run and its generated secrets
 # planned against its secret names. Then CAD-0005 PR 2's pre-flight: the host keeps a proxied record (D-44, D-368)
