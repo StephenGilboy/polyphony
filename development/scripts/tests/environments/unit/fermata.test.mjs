@@ -247,8 +247,8 @@ test("given staging's PRIVACY_HREF placeholder, the deploy fills it with /privac
   assert.equal(r.value.env.staging.vars.PRIVACY_HREF, `https://${SAMPLE_HOSTS.staging.host}/privacy`);
 });
 
-test("given the privacy-href placeholder in production, the conventions refuse it: production's link comes with Overture's site config (FU-480)", () => {
+test("given the privacy-href placeholder in production, the deploy fills /privacy on production's host, which Overture serves there (CAD-0005, FU-644)", () => {
   const c = mailing();
   c.env.production.vars.PRIVACY_HREF = "{{privacy-href}}";
-  assert.ok(checkWorker("fermata", c).findings.some((f) => f.rule === "var-placeholder" && f.path === "env.production.vars.PRIVACY_HREF"));
+  assert.ok(!checkWorker("fermata", c).findings.some((f) => f.path === "env.production.vars.PRIVACY_HREF"));
 });

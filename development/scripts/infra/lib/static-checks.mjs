@@ -119,7 +119,7 @@ function moduleCalls(text) {
 
 const moduleName = (source) => source.replace(/\/+$/, "").split("/").pop();
 
-/** Only staging calls `access`; only shared calls `observability`; only production calls `rate-limit`; otherwise production calls nothing staging doesn't. */
+/** Only staging calls `access`; only shared calls `observability`; only production calls `rate-limit` and `turnstile` (Fermata's widget; staging uses the test pair, D-267); otherwise production calls nothing staging doesn't. */
 export function checkModuleCalls(files) {
   const out = [];
   const byRoot = {};
@@ -148,7 +148,7 @@ export function checkModuleCalls(files) {
     }
   }
   const staging = byRoot.staging ?? new Set();
-  const productionOnly = new Set(["rate-limit"]);
+  const productionOnly = new Set(["rate-limit", "turnstile"]);
   for (const m of byRoot.production ?? []) {
     if (!staging.has(m) && !productionOnly.has(m)) out.push(finding("same-modules", "infra/roots/production", `production calls module ${m}, which staging doesn't`));
   }

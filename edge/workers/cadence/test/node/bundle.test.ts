@@ -80,10 +80,10 @@ describe("Wrangler's own reading of wrangler.jsonc", () => {
     expect(read(undefined).routes ?? []).toEqual([]);
   });
 
-  it("binds Echo's and Tonic's entrypoints in each environment by their full names (TON-0005)", () => {
+  it("binds Echo's and Tonic's entrypoints in each environment by their full names (TON-0005), and production binds no Echo (D-18, CAD-0005)", () => {
     for (const env of ["local", "staging", "production"] as const) {
       expect(read(env === "local" ? undefined : env).services?.filter((s) => s.binding.startsWith("MOTIF_"))).toEqual([
-        { binding: "MOTIF_ECHO", service: `polyphony-motif-echo-${env}`, entrypoint: "EchoMotif" },
+        ...(env === "production" ? [] : [{ binding: "MOTIF_ECHO", service: `polyphony-motif-echo-${env}`, entrypoint: "EchoMotif" }]),
         { binding: "MOTIF_TONIC", service: `polyphony-motif-tonic-${env}`, entrypoint: "TonicMotif" },
       ]);
     }
@@ -104,13 +104,14 @@ describe("Wrangler's own reading of wrangler.jsonc", () => {
     for (const env of [undefined, "staging", "production"] as const) expect(raw(env)).toEqual({ MotifRegistry: { type: "durable-object", storage: "sqlite" } });
   });
 
-  it("leaves the issuer, the authorization server, the Owner's SubjectId and the Access facts to the deploy: placeholders in staging and production, none locally", () => {
+  it("leaves the issuer, the authorization server, the Owner's SubjectId, the server name and the Access facts to the deploy: placeholders in staging and production, none locally", () => {
     expect(read(undefined).vars).toEqual({ POLYPHONY_ENVIRONMENT: "local" });
     expect(read("staging").vars).toEqual({
       POLYPHONY_ENVIRONMENT: "staging",
       CADENCE_ISSUER: "{{mcp-url}}",
       CADENCE_AUTHORIZATION_SERVER: "{{oauth-issuer}}",
       CADENCE_OWNER_SUBJECT_ID: "{{owner-subject-id}}",
+      CADENCE_SERVER_NAME: "{{mcp-server-name}}",
       ACCESS_TEAM_DOMAIN: "{{access-team-domain}}",
       ACCESS_AUD: "{{access-aud}}",
     });
@@ -119,6 +120,7 @@ describe("Wrangler's own reading of wrangler.jsonc", () => {
       CADENCE_ISSUER: "{{mcp-url}}",
       CADENCE_AUTHORIZATION_SERVER: "{{oauth-issuer}}",
       CADENCE_OWNER_SUBJECT_ID: "{{owner-subject-id}}",
+      CADENCE_SERVER_NAME: "{{mcp-server-name}}",
     });
   });
 

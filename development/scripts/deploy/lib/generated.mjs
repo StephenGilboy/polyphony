@@ -41,13 +41,16 @@
 // and a fingerprint of it would confirm a guess.
 import { createHash, createHmac, createPrivateKey, generateKeyPairSync, hkdfSync, randomBytes } from "node:crypto";
 import { parsePepper } from "./subject.mjs";
+import { turnstileKeyProblem } from "../../environments/lib/rules.mjs";
 
 export const LABELS = { totp: "polyphony/staging/totp/v1", claims: "polyphony/staging/claims/v1" };
 /** The pair staging derives from its state passphrase (D-328); every other pair, and production's, is generated once. */
 export const DERIVED_STAGING_PAIR = "claims";
-export const KINDS = ["random32", "ed25519-private", "ed25519-public", "derived-totp", "subject-pepper", "owner-email", "owner-totp"];
+export const KINDS = ["random32", "ed25519-private", "ed25519-public", "derived-totp", "subject-pepper", "owner-email", "owner-totp", "turnstile-secret"];
 const STAGING_ONLY = new Set(["derived-totp"]);
-const SOURCED = new Set(["owner-totp", "derived-totp"]);
+// turnstile-secret (CAD-0005, FU-497): production's widget secret from production's state; staging uses the committed test pair (D-267), so the row is production's only.
+const SOURCED = new Set(["owner-totp", "derived-totp", "turnstile-secret"]);
+const PRODUCTION_ONLY = new Set(["turnstile-secret"]);
 /** The fingerprint's fixed label; a new version changes every fingerprint, so every sourced row is put once. */
 export const SOURCE_LABEL = "polyphony/source-fp/v1";
 const SRC = /^[A-Za-z0-9_-]{11}$/;
@@ -192,7 +195,7 @@ const defaultGen = {
  * { put: { component: { NAME: value } }, problems: [..] }; nothing is put
  * when there is any problem.
  */
-export function planGenerated({ manifest, env, existing = {}, deployed = [], current = [], liveSource = {}, passphrase, subjectPepper, ownerEmail, ownerTotpSecret, gen = {} }) {
+export function planGenerated({ manifest, env, existing = {}, deployed = [], current = [], liveSource = {}, passphrase, subjectPepper, ownerEmail, ownerTotpSecret, turnstileSecret, gen = {} }) {
   const g = { ...defaultGen, ...gen };
   const put = {};
   const problems = [];
@@ -209,13 +212,14 @@ export function planGenerated({ manifest, env, existing = {}, deployed = [], cur
         problems.push(`${at}: ${r.kind} is staging only (D-170); production's comes from the bootstrap`);
         continue;
       }
+      if (PRODUCTION_ONLY.has(r.kind) && env !== "production") continue;
       if (r.pair) {
         const p = (pairs[r.pair] ??= { priv: [], pub: [] });
         (r.kind === "ed25519-private" ? p.priv : p.pub).push({ c, name: r.name });
         continue;
       }
       if (SOURCED.has(r.kind)) {
-        const v = sourcedValue(r, at, env, { passphrase, ownerTotpSecret }, problems);
+        const v = sourcedValue(r, at, env, { passphrase, ownerTotpSecret, turnstileSecret }, problems);
         if (v !== null) source(c, r.name, v);
         continue;
       }
@@ -243,6 +247,9 @@ export function planGenerated({ manifest, env, existing = {}, deployed = [], cur
       continue;
     }
     const holder = p.priv[0];
+    // FU-741: a verifier this run doesn't deploy (Echo off production, D-280; a held Worker) gets no half
+    // now, and its absence is no problem; it would be the day it joins this environment's deploy.
+    const pubs = p.pub.filter((v) => deployed.includes(v.c));
     if (env === "staging" && name === DERIVED_STAGING_PAIR) {
       // D-328, D-332: the same pair every run, from staging's passphrase, so writing it again is always safe.
       if (typeof passphrase !== "string" || passphrase === "") {
@@ -263,9 +270,9 @@ export function planGenerated({ manifest, env, existing = {}, deployed = [], cur
       const jwk = g.ed25519();
       const kid = pairKid(name, jwk.x);
       add(holder.c, holder.name, JSON.stringify({ kty: "OKP", crv: "Ed25519", kid, x: jwk.x, d: jwk.d }));
-      for (const v of p.pub) add(v.c, v.name, JSON.stringify({ keys: [{ kty: "OKP", crv: "Ed25519", kid, x: jwk.x }] }));
+      for (const v of pubs) add(v.c, v.name, JSON.stringify({ keys: [{ kty: "OKP", crv: "Ed25519", kid, x: jwk.x }] }));
     } else {
-      const missing = p.pub.filter((v) => !has(v.c, v.name)).map((v) => `${v.c}.${v.name}`);
+      const missing = pubs.filter((v) => !has(v.c, v.name)).map((v) => `${v.c}.${v.name}`);
       if (missing.length) problems.push(`pair ${name}: ${missing.join(", ")} lacks its public key, but the private key exists and can't be read back; rotate the pair (FU-270)`);
     }
   }
@@ -283,8 +290,14 @@ export function planGenerated({ manifest, env, existing = {}, deployed = [], cur
 }
 
 // A sourced row's value, or null with a problem.
-function sourcedValue(r, at, env, { passphrase, ownerTotpSecret }, problems) {
+function sourcedValue(r, at, env, { passphrase, ownerTotpSecret, turnstileSecret }, problems) {
   const pass = typeof passphrase === "string" && passphrase !== "";
+  if (r.kind === "turnstile-secret") {
+    const problem = turnstileKeyProblem(turnstileSecret, "production's Turnstile secret (the fermata_turnstile_secret output)");
+    if (problem === null) return turnstileSecret;
+    problems.push(`${at}: ${problem}`);
+    return null;
+  }
   if (r.kind === "owner-totp" && env !== "staging") {
     if (totpSecretFits(ownerTotpSecret)) return ownerTotpSecret;
     problems.push(`${at}: owner-totp needs the deploy's POLYPHONY_OWNER_TOTP_SECRET, base32 of at least 128 bits from the bootstrap (D-330)`);

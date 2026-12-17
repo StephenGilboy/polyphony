@@ -102,11 +102,9 @@ export function grantsHref(mcpUrl: string): string | null {
 }
 
 const t = (text: string): Inline => ({ kind: "text", text });
-const strong = (text: string): Inline => ({ kind: "strong", text });
 
-/** The Home page's sections, in D-80's order. */
+/** The Home page's sections, in D-80's order, without the lockdown section (D-369). */
 export function sections(model: HomePage): Section[] {
-  const grants = grantsHref(model.mcpUrl);
   const out: Section[] = [
     {
       id: "intro",
@@ -150,6 +148,7 @@ export function sections(model: HomePage): Section[] {
             [t("Ask your agent a question, like the ones below.")],
           ],
         },
+        ...(model.connectPage ? [{ kind: "paragraph", inline: [t("More help is on "), { kind: "page", label: "the connection page", path: "/connect" }, t(".")] } as const] : []),
       ],
     },
     {
@@ -160,26 +159,6 @@ export function sections(model: HomePage): Section[] {
       blocks: [
         { kind: "paragraph", inline: [t("Once it is connected, your agent can ask things like:")] },
         { kind: "list", items: model.examples.map((e) => [t(e)]) },
-      ],
-    },
-    {
-      id: "lockdown",
-      level: 2,
-      heading: "How the lockdown works",
-      place: "main",
-      blocks: [
-        {
-          kind: "list",
-          items: [
-            [strong("Scopes:"), t(" your agent gets only the Scopes you approve. A Visitor can hold Public scopes only; Private scopes are the Owner's alone.")],
-            [strong("Expiry:"), t(" every connection, called a Grant, ends by itself after a set time. Your agent then asks you to sign in again.")],
-            [strong("Revocation:"), t(" a revoked Grant stops working from its next call.")],
-            [strong("Last used:"), t(" each Grant records when it was last used, for you and the Owner to see.")],
-          ],
-        },
-        // Fermata's Grants page, on the MCP URL's host (D-87: a plain link, nothing shared). The link leads its line, short, so it never wraps and its focus ring stays whole.
-        ...(grants === null ? [] : [{ kind: "paragraph", inline: [{ kind: "link", label: "Your connections", href: grants }, t(": see each one and revoke it.")] } as const]),
-        ...(model.connectPage ? [{ kind: "paragraph", inline: [t("The full story is on "), { kind: "page", label: "the connection page", path: "/connect" }, t(".")] } as const] : []),
       ],
     },
   ];

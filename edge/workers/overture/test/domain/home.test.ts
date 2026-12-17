@@ -11,7 +11,7 @@ import { homeSamples } from "../fixtures/a11y-site.ts";
 import { FAKE_ASSETS, HOSTILE, sampleConfig } from "../fixtures/site.ts";
 import { hostileStrings } from "./generate.ts";
 
-const HEADINGS = ["Connect your agent", "Add it to your agent", "What your agent can ask", "How the lockdown works", "Elsewhere on this site", "About this site"];
+const HEADINGS = ["Connect your agent", "Add it to your agent", "What your agent can ask", "Elsewhere on this site", "About this site"];
 
 const page = (over: Partial<SiteConfig> = {}, flags?: { connectPage: boolean; chat: boolean }) => homePage(sampleConfig(over), FAKE_ASSETS, flags);
 const textOf = (h: string) => h.replace(/<[^>]*>/g, "").replace(/&amp;/g, "&").replace(/&#39;/g, "'").replace(/&quot;/g, '"').trim();
@@ -27,7 +27,7 @@ const sectionOf = (h: string, heading: string) => {
 describe("given a visitor opens /", () => {
   const html = renderHtml(page());
 
-  it("then the page leads with what this is, then the MCP URL with the chat beside it, how to add it, what to ask and the lockdown, in that order (D-80)", () => {
+  it("then the page leads with what this is, then the MCP URL with the chat beside it, how to add it and what to ask, in that order, with no lockdown section (D-80, D-369)", () => {
     expect(htmlHeadings(html)).toEqual(["1:Example Site", ...HEADINGS.map((h) => `2:${h}`)]);
     const intro = html.slice(html.indexOf("<h1"), html.indexOf("<h2"));
     expect(intro).toContain("A personal MCP server: ask your AI agent about Example Owner&#39;s work.");
@@ -37,10 +37,7 @@ describe("given a visitor opens /", () => {
     expect(connect).toMatch(/No agent\?/);
     expect(connect).toMatch(/chat/i);
     expect(connect).toMatch(/install/i);
-    const lockdown = sectionOf(html, "How the lockdown works");
-    for (const w of ["Scopes", "expir", "revoke", "Last used"]) expect(lockdown).toMatch(new RegExp(w, "i"));
-    // FER-0005 PR 4b: where a person sees and revokes their own Grants, a plain link to Fermata's page (D-87).
-    expect(lockdown).toContain('<p><a href="https://example.com/oauth/grants">Your connections</a>: see each one and revoke it.</p>');
+    expect(html).not.toMatch(/lockdown/i);
   });
 
   it("then the title names the page and contains its h1", () => {
@@ -63,10 +60,10 @@ describe("given a visitor opens /", () => {
     expect(sectionOf(html, "Connect your agent")).toMatch(/No agent\?/);
   });
 
-  it("then once they exist, the chat offer links to /chat beside the URL and the lockdown section links to /connect", () => {
+  it("then once they exist, the chat offer links to /chat beside the URL and the steps link to /connect", () => {
     const on = renderHtml(page({}, { connectPage: true, chat: true }));
     expect(sectionOf(on, "Connect your agent")).toContain('href="/chat"');
-    expect(sectionOf(on, "How the lockdown works")).toContain('href="/connect"');
+    expect(sectionOf(on, "Add it to your agent")).toContain('href="/connect"');
     const md = renderMarkdown(page({}, { connectPage: true, chat: true }));
     expect(md).toContain("](/chat)");
     expect(md).toContain("](/connect)");
@@ -134,7 +131,8 @@ describe("given the Markdown twin (acceptance 2, 16)", () => {
     expect(md).toContain("[Blog](https://example.com/blog)");
     expect(html).toContain('href="https://example.com/blog"');
     expect(md).toMatch(/```\nhttps:\/\/example\.com\/mcp\n```/);
-    for (const w of ["Scopes", "Last used", "No agent?"]) expect(md).toContain(w);
+    expect(md).toContain("No agent?");
+    expect(md).not.toMatch(/lockdown/i);
   });
 
   it("then it holds no HTML and no script", () => {
