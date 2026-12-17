@@ -1082,33 +1082,34 @@ given_the_plan_stephen_saw_when_production_runs_then_it_applies_shared_then_prod
     no_sentinel "$out"
 }
 
-security_given_production_config_with_gaps_in_two_workers_then_the_approved_run_refuses_before_any_apply_or_deploy_naming_every_gap() {
+security_given_production_state_with_gaps_for_two_workers_then_the_approved_run_refuses_before_any_apply_or_deploy_naming_every_gap() {
     local out digest
     given "the production-plan job's digest"
     job_env production-plan
     api "$(gh_routes)"
     run "$DEPLOY/production-plan.sh" >/dev/null || fail "production-plan failed"
     digest="$(sed -n 's/^digest=//p' "$GITHUB_OUTPUT")"
-    given "the approved production job without Overture's site config or Cadence's server name (launch night's kind of gap, PLAT-0021)"
+    given "the approved production job whose state has no storage ids for Fermata's D1 and KV or Tonic's KV, which this run's plan doesn't make (a gap only production's values show, PLAT-0021)"
     job_env production
     use_fake_pnpm
-    unset POLYPHONY_OVERTURE_SITE POLYPHONY_MCP_SERVER_NAME
     api "[$(production_routes),$(gh_routes | sed '1s/^\[//; $s/\]$//')]"
     export EXPECTED_DIGEST="$digest"
-    production_outputs
+    STORAGE_OUTPUT='{"sensitive":false,"value":{"d1":{},"kv":{},"r2":{},"queues":{}}}' production_outputs
     when "production.sh runs"
     if out="$(run "$DEPLOY/production.sh")"; then show "$out"; fail "it ran"; fi
     then_ "the dry run refuses after the digest matches, naming every gap in both Workers at once, and the pre-flight still ran"
     grep -q 'production: the plan matches the one approved' <<<"$out" || { show "$out"; fail "it refused before the digest check"; }
-    grep -q '^dry-run: refused: overture: vars.SITE_DESCRIPTION: ' <<<"$out" || { show "$out"; fail "Overture's site description gap isn't named"; }
-    grep -q '^dry-run: refused: overture: vars.OWNER_JURISDICTION: ' <<<"$out" || { show "$out"; fail "Overture's second gap isn't named"; }
-    grep -q '^dry-run: refused: cadence: vars.CADENCE_SERVER_NAME: .*POLYPHONY_MCP_SERVER_NAME' <<<"$out" || { show "$out"; fail "Cadence's gap isn't named"; }
+    grep -q '^dry-run: refused: fermata: env.production.d1_databases\[0\].database_id: ' <<<"$out" || { show "$out"; fail "Fermata's D1 gap isn't named"; }
+    grep -q '^dry-run: refused: fermata: env.production.kv_namespaces\[0\].id: ' <<<"$out" || { show "$out"; fail "Fermata's KV gap isn't named"; }
+    grep -q '^dry-run: refused: motif-tonic: env.production.kv_namespaces\[0\].id: ' <<<"$out" || { show "$out"; fail "Tonic's gap isn't named"; }
+    grep -q '^dry-run: cadence: config resolved' <<<"$out" || { show "$out"; fail "Cadence, which fills, isn't listed"; }
     grep -q 'production: refused before any apply or deploy' <<<"$out" || { show "$out"; fail "no refusal line"; }
     grep -q 'pre-flight' <<<"$out" || { show "$out"; fail "the pre-flight didn't run"; }
     then_ "nothing was applied, no Worker was deployed or given a secret, and the Workers that fill were bundled with --dry-run"
     if grep -q '^apply ' "$STUB_LOG"; then show "$(cat "$STUB_LOG")"; fail "it applied"; fi
     if grep 'argv=exec wrangler \(deploy\|secret bulk\|secret put\|d1 migrations\) ' "$FAKE_PNPM_LOG" | grep -qv -- '--dry-run'; then show "$(cat "$FAKE_PNPM_LOG")"; fail "a Worker was deployed, migrated or given a secret"; fi
-    grep -Eq -- 'argv=exec wrangler deploy --env production --dry-run .*workers/fermata/wrangler.deploy.production.json' "$FAKE_PNPM_LOG" || { show "$(cat "$FAKE_PNPM_LOG")"; fail "Fermata wasn't bundled with --dry-run"; }
+    grep -Eq -- 'argv=exec wrangler deploy --env production --dry-run .*workers/cadence/wrangler.deploy.production.json' "$FAKE_PNPM_LOG" || { show "$(cat "$FAKE_PNPM_LOG")"; fail "Cadence wasn't bundled with --dry-run"; }
+    if grep -q 'argv=exec wrangler deploy .*workers/fermata/' "$FAKE_PNPM_LOG"; then fail "Fermata, which doesn't fill, was bundled"; fi
     no_sentinel "$out"
     no_sentinel "$(cat "$GITHUB_STEP_SUMMARY")"
 }
@@ -1228,7 +1229,7 @@ scenarios=(
     given_a_rotated_staging_passphrase_when_the_staging_job_runs_then_it_puts_the_sourced_secrets_again
     security_given_no_proxied_host_record_or_an_unonboarded_sender_then_production_refuses_before_any_apply
     given_the_plan_stephen_saw_when_production_runs_then_it_applies_shared_then_production_even_with_refresh_only_drift
-    security_given_production_config_with_gaps_in_two_workers_then_the_approved_run_refuses_before_any_apply_or_deploy_naming_every_gap
+    security_given_production_state_with_gaps_for_two_workers_then_the_approved_run_refuses_before_any_apply_or_deploy_naming_every_gap
     given_the_live_check_hook_on_staging_when_access_admits_only_the_ci_token_then_it_passes_and_otherwise_fails
     given_the_staging_live_job_when_it_checks_then_it_runs_the_hook_with_its_selection
 )
