@@ -12,6 +12,7 @@
 //   cli.mjs notifications-readable              fails unless the job's token can list notification
 //                                               policies (OPS-0004; run through deploy_root <job> shared)
 //   cli.mjs drift-enabled                       fails unless drift.yml and live-nightly.yml are enabled (D-172, D-250)
+//   cli.mjs dry-run --offline <staging|production>   the release dry run from the repo (PLAT-0021)
 //   cli.mjs workers staging --result <file> --access <file> --storage <file>
 //                                               deploy Workers through the guard, with staging's
 //                                               Access facts and storage ids (access-facts.sh); apply
@@ -32,6 +33,7 @@ import { ghApi } from "./github.mjs";
 import { cfApi } from "./cf-api.mjs";
 import { boundNameProblems, deployWorkers, liveComponentsFor, readConfigs, repoComponentsFor } from "./workers.mjs";
 import { deriveStagingTotpSecret, readManifest } from "./generated.mjs";
+import { releaseLines, resolveRelease } from "./dry-run.mjs";
 import { childEnv } from "./config.mjs";
 import { ACCESS_VARS, GRANT_LIMIT_VAR, LIFETIMES_VAR, OAUTH_LIMIT_VAR, SIGN_IN_LIMITS_VAR, OVERTURE_SITE_VAR, STORAGE_IDS_VAR, TONIC_FRAME_VAR, TURNSTILE_SITEKEY_VAR, accessFactsFrom, storageFactsFrom } from "../../environments/lib/guard.mjs";
 import { LIVE_COMPONENTS_VAR, MCP_SERVER_NAME_VAR, deployConfigFor, turnstileKeyProblem } from "../../environments/lib/rules.mjs";
@@ -266,6 +268,15 @@ const commands = {
     writeFileSync(resultFile, JSON.stringify({ deployed: r.deployed, skipped: r.skipped }));
     return 0;
   },
+  // PLAT-0021: the release dry run from the repo alone (deploy lists, secrets manifest); names only.
+  "dry-run"([mode, env, ...extra]) {
+    if (mode !== "--offline" || !["staging", "production"].includes(env) || extra.length) throw new Error("usage: dry-run --offline <staging|production>");
+    const lists = repoComponentsFor(REPO, env);
+    const manifest = readManifest(readJson(join(REPO, "development/scripts/deploy/secrets.json")));
+    const r = resolveRelease({ env, ...lists, manifest });
+    for (const l of releaseLines(env, r)) console.log(`dry-run: ${l}`);
+    return r.problems.length ? 1 : 0;
+  },
   "with-staging-totp"(argv) {
     const secret = deriveStagingTotpSecret(process.env.TF_STATE_PASSPHRASE);
     mask(secret);
@@ -303,7 +314,7 @@ const commands = {
 
 const [cmd, ...rest] = process.argv.slice(2);
 if (!Object.hasOwn(commands, cmd)) {
-  console.error("usage: cli.mjs summary|digest|may-promote|drift-enabled|workers|with-staging-totp|with-workers-dev ...");
+  console.error("usage: cli.mjs summary|digest|may-promote|drift-enabled|dry-run|workers|with-staging-totp|with-workers-dev ...");
   process.exit(2);
 }
 try {

@@ -922,6 +922,20 @@ export function checkWorker(component, config) {
     checkExportsAcrossLevels(levels, f);
   }
 
+  // Vars aren't inherited either (PLAT-0021): a var set only at local reaches
+  // no deployed Worker (launch night, Overture's site vars before FU-480).
+  // Deployed levels may add their own (deploy facts); each local one must be there.
+  const localVars = isObject(config.vars) ? Object.keys(config.vars) : [];
+  if (isObject(env)) {
+    for (const e of DEPLOYED_ENVIRONMENTS) {
+      if (!isObject(env[e])) continue;
+      const here = isObject(env[e].vars) ? env[e].vars : {};
+      for (const v of localVars) {
+        if (!has(here, v)) f.add(`env.${e}.vars`, "var-names", `vars.${v} is set at local but not in env.${e}.vars; vars aren't inherited, so the ${e} Worker would have none`);
+      }
+    }
+  }
+
   // Bindings aren't inherited, so every level declares the same ones.
   const levels = Object.keys(names);
   const all = new Set(levels.flatMap((l) => [...names[l]]));
