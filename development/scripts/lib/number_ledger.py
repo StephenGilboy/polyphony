@@ -16,7 +16,7 @@ The earliest claim of a number after the latest floor wins it.
 
 Command line (ROOT is the repository root):
   number_ledger.py split ROOT                       move the old files' entries into one file each
-  number_ledger.py index ROOT decisions|followups [--open] [--full]
+  number_ledger.py index ROOT decisions|followups [--open] [--full] [--release [ID]]
   number_ledger.py carry ROOT KIND BASE MINE        files for entries MINE adds or changes over BASE
   number_ledger.py floor-ok ROOT LEDGER OWNER D FU   exit 0 if that floor hides nothing taken
   number_ledger.py next ROOT KIND LEDGER OWNER      the next free number
@@ -251,7 +251,7 @@ Each decision is its own file in `requirements/decisions/`, named `D-<number>-<s
 
 FOLLOWUPS_WHERE = """## Where the follow-ups are
 
-Each follow-up is its own file in `development/backlog/followups/`, named `FU-<number>-<slug>.md` with the number padded to four digits. Its front matter holds `id`, `picked_up_by` and `status`; its body is the follow-up. Close one by editing its `status`. Print them with `development/scripts/numbers.sh index followups` (`--open` for open ones). A new follow-up gets its number from the ledger (`numbers.sh claim FU --for <ID>`); the backlog lint refuses a table row in this file (PLAT-0011).
+Each follow-up is its own file in `development/backlog/followups/`, named `FU-<number>-<slug>.md` with the number padded to four digits. Its front matter holds `id`, `picked_up_by` and `status`; its body is the follow-up. Close one by editing its `status`. A follow-up a release needs names it with `release: <story id>`; it must be closed, or waived by Stephen (`status: "waived: Stephen <date>, <reason>"`), before that story's production approval (D-371). Print them with `development/scripts/numbers.sh index followups` (`--open` for open ones, `--release [<ID>]` for those tied to a release). A new follow-up gets its number from the ledger (`numbers.sh claim FU --for <ID>`); the backlog lint refuses a table row in this file (PLAT-0011).
 """
 
 
@@ -286,7 +286,7 @@ def body(text: str) -> str:
     return "\n".join(_trim(lines[lines.index("---", 1) + 1 :])) if lines[0] == "---" else text.strip()
 
 
-def index(kind: str, files: dict[str, str], open_only: bool = False, full: bool = False) -> str:
+def index(kind: str, files: dict[str, str], open_only: bool = False, full: bool = False, release: str | None = None) -> str:
     """Markdown listing every entry in number order; files maps name to text."""
     rows = sorted(((int(FILE_NAME.match(n).group(2)), t) for n, t in files.items() if FILE_NAME.match(n)), key=lambda r: r[0])
     if kind == "decisions":
@@ -300,13 +300,36 @@ def index(kind: str, files: dict[str, str], open_only: bool = False, full: bool 
                 out += [body(t), ""] if full else [f"- {body(t).split(chr(10))[0][4:]}"]
             out += [] if full else [""]
         return "\n".join(out).rstrip("\n") + "\n"
-    out = ["# Follow-ups", "", "| Id | Follow-up | Picked up by | Status |", "| --- | --- | --- | --- |"]
+    tied = release is not None
+    picked = []
     for _, t in rows:
         f = front(t)
         if open_only and not f.get("status", "").startswith("open"):
             continue
-        out.append(f"| {f.get('id', '')} | {body(t).replace(chr(10), ' ')} | {f.get('picked_up_by', '')} | {f.get('status', '')} |")
+        if tied and (not f.get("release") or (release and f.get("release") != release)):
+            continue
+        picked.append(f)
+        picked[-1]["_body"] = body(t).replace(chr(10), " ")
+    if release == "":
+        # Every tied follow-up, grouped by the release it blocks (D-371).
+        picked.sort(key=lambda f: f["release"])  # stable: number order inside a release
+        out = ["# Follow-ups", "", "| Release | Id | Follow-up | Picked up by | Status |", "| --- | --- | --- | --- | --- |"]
+        out += [f"| {f['release']} | {f.get('id', '')} | {f['_body']} | {f.get('picked_up_by', '')} | {f.get('status', '')} |" for f in picked]
+        return "\n".join(out) + "\n"
+    out = ["# Follow-ups", "", "| Id | Follow-up | Picked up by | Status |", "| --- | --- | --- | --- |"]
+    out += [f"| {f.get('id', '')} | {f['_body']} | {f.get('picked_up_by', '')} | {f.get('status', '')} |" for f in picked]
     return "\n".join(out) + "\n"
+
+
+def index_flags(args: list[str]) -> tuple[bool, bool, str | None]:
+    """--open, --full and --release [ID] in any order. --release without an
+    id (end of args, or another flag next) means every release."""
+    release = None
+    for i, a in enumerate(args):
+        if a == "--release":
+            nxt = args[i + 1] if i + 1 < len(args) else ""
+            release = "" if nxt.startswith("--") else nxt
+    return "--open" in args, "--full" in args, release
 
 
 def carry(kind: str, base: str, mine: str) -> list[Entry]:
@@ -358,7 +381,8 @@ def main(argv: list[str]) -> int:
         return 0
     if len(argv) >= 4 and argv[1] == "index" and argv[3] in ("decisions", "followups"):
         d = DECISIONS_DIR if argv[3] == "decisions" else FOLLOWUPS_DIR
-        sys.stdout.write(index(argv[3], _files(Path(argv[2]), d), "--open" in argv, "--full" in argv))
+        open_only, full, release = index_flags(argv[4:])
+        sys.stdout.write(index(argv[3], _files(Path(argv[2]), d), open_only, full, release))
         return 0
     if len(argv) == 6 and argv[1] == "carry" and argv[3] in KINDS:
         root, kind = Path(argv[2]), argv[3]
