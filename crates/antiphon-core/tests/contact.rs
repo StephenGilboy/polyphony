@@ -588,6 +588,20 @@ mod security {
         assert_eq!(plan.reason, PlanReason::FloodMode);
     }
 
+    /// An output the shell left out as too large (ANT-0002 PR 2) is a
+    /// schema miss with nothing of it, and a Known sender is Normal.
+    #[test]
+    fn given_an_output_left_out_as_too_large_when_decided_then_untriaged_without_problems_at_normal()
+     {
+        let t = Triage::too_large();
+        assert!(matches!(
+            &t,
+            Triage::Untriaged { why: UntriagedWhy::SchemaMiss, problems } if problems.is_empty()
+        ));
+        let d = decide(&t, &hint(None), verified(Standing::Known));
+        assert_eq!(d.priority(), Priority::Normal);
+    }
+
     #[test]
     fn given_a_blocked_sender_when_their_message_is_decided_then_it_is_spam_and_the_acknowledgement_is_identical()
      {

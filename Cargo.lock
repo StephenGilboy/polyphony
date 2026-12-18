@@ -16,6 +16,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "antiphon-wasm"
+version = "0.1.0"
+dependencies = [
+ "antiphon-core",
+ "counterpoint",
+ "proptest",
+ "schemars",
+ "serde",
+ "serde_json",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "arpeggio-core"
 version = "0.1.0"
 dependencies = [

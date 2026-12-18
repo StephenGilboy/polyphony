@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "FloodWire",
+  "description": "Flood mode as the Worker last stored it (`flood_step`'s `state`).",
+  "type": "object",
+  "properties": {
+    "alert_sent": {
+      "description": "The flood alert went out for this flood.",
+      "type": "boolean"
+    },
+    "on": {
+      "description": "Flood mode is on.",
+      "type": "boolean"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "on",
+    "alert_sent"
+  ]
+}
