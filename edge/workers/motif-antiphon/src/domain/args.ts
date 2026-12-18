@@ -7,7 +7,7 @@ import { type ParsedArgs, argsObject } from "./call.ts";
 
 export type MessageTool = "antiphon.intake" | "antiphon.send";
 export type Args =
-  | { readonly tool: MessageTool; readonly text: string; readonly category: string | undefined }
+  | { readonly tool: MessageTool; readonly text: string; readonly category: string | undefined; readonly keys: number }
   | { readonly tool: "antiphon.my_messages" };
 
 const isPrimitive = (v: unknown): boolean => typeof v === "string" || typeof v === "number" || typeof v === "boolean";
@@ -21,5 +21,5 @@ export function parseArgs(tool: string, argsJson: string): ParsedArgs<Args> {
   if (tool !== "antiphon.intake" && tool !== "antiphon.send") return { ok: false };
   if (!Object.values(args).every(isAnswer)) return { ok: false };
   const category = typeof args.category === "string" ? args.category : undefined;
-  return { ok: true, value: { tool, text: argsJson, category } };
+  return { ok: true, value: { tool, text: argsJson, category, keys: Object.keys(args).length } };
 }
