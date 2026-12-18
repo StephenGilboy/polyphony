@@ -14,7 +14,7 @@
 import { makeAuditEntry } from "../../domain/audit/audit.ts";
 import { confirmCodeOf, ownerStepCodeOf, OWNER_STEP_FORM_MAX } from "../../domain/grants_view/grants_view.ts";
 import { base32 } from "../../domain/owner_grant/enrolment.ts";
-import { grantsSessionIsOwner, pendingTimedOut, stepsFor } from "../../domain/owner_grant/code.ts";
+import { grantsSessionIsOwner, mustWaitForNextStep, pendingTimedOut } from "../../domain/owner_grant/code.ts";
 import { type OwnerStepError, renderAuthenticatorDone, renderAuthenticatorSetup } from "../../domain/pages/grants.ts";
 import { pageHeaders } from "../../domain/pages/headers.ts";
 import { sameOrigin } from "../../domain/sign_in/links.ts";
@@ -164,10 +164,10 @@ export async function confirmEnrolmentRoute(request: Request, c: GrantsContext, 
   }
 
   // The code that started this spent the current step, so the app's code for it can't pass yet: say wait, and count nothing.
-  const [used, steps] = [await lastUsedStep(c.db, owner), stepsFor(now)];
-  if (!used.ok || steps === null) return unavailableNow();
-  const current = steps[Math.floor(steps.length / 2)];
-  if (used.value !== null && current !== undefined && current <= used.value) return new Response(renderAuthenticatorSetup({ ...p.shell, wait: true }), { status: 409, headers: pageHeaders(p.config.hsts) });
+  const used = await lastUsedStep(c.db, owner);
+  const wait = used.ok ? mustWaitForNextStep(used.value, now) : null;
+  if (wait === null) return unavailableNow();
+  if (wait) return new Response(renderAuthenticatorSetup({ ...p.shell, wait: true }), { status: 409, headers: pageHeaders(p.config.hsts) });
 
   const typed = confirmCodeOf((await formOf(request, OWNER_STEP_FORM_MAX)) ?? "");
   const guessId = k.guessId();
