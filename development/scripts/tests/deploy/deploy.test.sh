@@ -371,7 +371,9 @@ PRODUCTION_WORKERS=(motif-tonic fermata cadence overture)
 # Worker absent (the first deploy), production's storage names (FU-450), the
 # workers.dev subdomain and live version ids (with-workers-dev), workers.dev
 # and preview hosts not answering, and production's host answering as launched
-# (the smoke checks and production-routes). They go before gh_routes' catch-all.
+# (the smoke checks, production-routes and the route checks; Workers set
+# X-Content-Type-Options or a JSON reason, the origin's 522 neither, PLAT-0020).
+# They go before gh_routes' catch-all.
 # production-plan's routes (D-373): production's Workers for its dry run, then GitHub's.
 plan_routes() {
     printf '[%s,%s]' "$(production_routes)" "$(gh_routes | sed '1s/^\[//; $s/\]$//')"
@@ -388,15 +390,15 @@ production_routes() {
     out+=',{"url":"^https://[^/]+\\.workers\\.dev/","status":404,"headers":{"content-type":"text/html"}}'
     out+=",$(printf '{"url":"/accounts/[^/]+/d1/database/%s$","body":{"success":true,"result":{"name":"polyphony-fermata-production"}}},{"url":"/accounts/[^/]+/storage/kv/namespaces/%s$","body":{"success":true,"result":{"title":"polyphony-fermata-production"}}},{"url":"/accounts/[^/]+/storage/kv/namespaces/%s$","body":{"success":true,"result":{"title":"polyphony-tonic-production"}}}' "$FERMATA_D1_ID" "$FERMATA_KV_ID" "$TONIC_KV_ID")"
     local h='https://example\\.net'
-    out+=",{\"url\":\"^$h/\\\\.well-known/oauth-protected-resource/mcp$\",\"body\":{\"resource\":\"https://example.net/mcp\",\"authorization_servers\":[\"https://example.net/oauth\"]},\"headers\":{\"content-type\":\"application/json\"}}"
+    out+=",{\"url\":\"^$h/\\\\.well-known/oauth-protected-resource/mcp$\",\"body\":{\"resource\":\"https://example.net/mcp\",\"authorization_servers\":[\"https://example.net/oauth\"]},\"headers\":{\"content-type\":\"application/json\",\"x-content-type-options\":\"nosniff\"}}"
     out+=",{\"url\":\"^$h/\\\\.well-known/oauth-authorization-server/oauth$\",\"body\":{\"issuer\":\"https://example.net/oauth\",\"token_endpoint\":\"https://example.net/oauth/token\"},\"headers\":{\"content-type\":\"application/json\"}}"
     out+=",{\"method\":\"POST\",\"url\":\"^$h/mcp$\",\"status\":401,\"body\":{\"error\":\"no_token\"},\"headers\":{\"content-type\":\"application/json\",\"www-authenticate\":\"Bearer resource_metadata=\\\"https://example.net/.well-known/oauth-protected-resource/mcp\\\"\"}}"
     out+=",{\"url\":\"^$h/mcp$\",\"status\":405,\"body\":{\"error\":\"method_not_allowed\"},\"headers\":{\"content-type\":\"application/json\"}}"
     out+=",{\"url\":\"^$h/(mcpx|oauthx|oauth|\\\\.well-known/(oauth-authorization-server|openid-configuration))$\",\"status\":404,\"body\":{\"error\":\"not_found\"},\"headers\":{\"content-type\":\"application/json\"}}"
-    out+=",{\"url\":\"^$h/(privacy|terms)(\\\\.md)?$\",\"body\":\"page\",\"headers\":{\"content-type\":\"text/html\"}}"
-    out+=",{\"url\":\"^$h/(index\\\\.md)?$\",\"body\":\"home\",\"headers\":{\"content-type\":\"text/html\"}}"
-    out+=",{\"url\":\"^$h/connect/assets/[a-z]+\\\\.(css|js)$\",\"body\":\"asset\",\"headers\":{\"content-type\":\"text/css\"}}"
-    out+=",{\"url\":\"^$h/connect/assets$\",\"status\":404,\"headers\":{\"content-type\":\"text/html\"}}"
+    out+=",{\"url\":\"^$h/(privacy|terms)(\\\\.md)?$\",\"body\":\"page\",\"headers\":{\"content-type\":\"text/html\",\"x-content-type-options\":\"nosniff\"}}"
+    out+=",{\"url\":\"^$h/(index\\\\.md)?$\",\"body\":\"home\",\"headers\":{\"content-type\":\"text/html\",\"x-content-type-options\":\"nosniff\"}}"
+    out+=",{\"url\":\"^$h/connect/assets/[a-z]+\\\\.(css|js)$\",\"body\":\"asset\",\"headers\":{\"content-type\":\"text/css\",\"x-content-type-options\":\"nosniff\"}}"
+    out+=",{\"url\":\"^$h/connect/assets$\",\"status\":404,\"headers\":{\"content-type\":\"text/html\",\"x-content-type-options\":\"nosniff\"}}"
     out+=",{\"url\":\"^$h/\",\"status\":522,\"headers\":{\"content-type\":\"text/html\"}}"
     printf '%s' "$out"
 }

@@ -7,11 +7,12 @@
 //                     version ids, which only a job holding an API token can
 //                     read (the staging job, production). An account with no
 //                     workers.dev subdomain has nothing to probe.
-//   production-routes on production: each production Worker's production
-//                     routes answer below 500, and a staging-only or held Worker never
+//   production-routes on production: a staging-only or held Worker never
 //                     answers there (no Worker's refusal body on its routes;
 //                     a host that doesn't answer at all counts as not
-//                     answering, FU-680).
+//                     answering, FU-680). That each production Worker answers
+//                     its production rows is routes/ (PLAT-0020), one
+//                     scenario per row.
 // Never sends CI's Access pair (http.mjs refuses it off the staging host).
 import { ROUTE_TABLE, workerName } from "../../../edge/packages/testkit/src/environments.ts";
 import { workerReason } from "../lib/http.mjs";
@@ -62,18 +63,16 @@ export const scenarios = [
   },
   {
     id: "reachability.production-routes",
-    title: "Given production, when each route is requested without credentials, then production's Workers answer below 500 and no staging-only or held Worker answers",
+    title: "Given production, when a staging-only or held Worker's routes are requested without credentials, then no staging-only or held Worker answers",
     boundary: "B19",
     environments: ["production"],
     needs: [],
-    targets: (ctx) => [...ctx.components.deployed, ...ctx.components.stagingOnly, ...ctx.components.held].filter(routed),
+    targets: (ctx) => [...ctx.components.stagingOnly, ...ctx.components.held].filter(routed),
     async run(ctx) {
       const bad = [];
       const good = [];
       // No answer at all (no DNS record for the host yet, no connection) is
-      // a failure for a deployed Worker, and exactly right for one that
-      // isn't deployed there (FU-680: the first production run, with no
-      // Worker and no record, failed here).
+      // exactly right for a Worker that isn't deployed there (FU-680).
       const reach = async (path) => {
         try {
           return await ctx.http.request(ctx.url(path));
@@ -82,16 +81,6 @@ export const scenarios = [
           return null;
         }
       };
-      // A deployed Worker's rows for this environment only (Overture's chat, connect and discovery rows are staging's: CAD-0005, D-369).
-      const here = (r) => !Array.isArray(r.environments) || r.environments.includes(ctx.env);
-      for (const c of ctx.components.deployed.filter(routed)) {
-        for (const r of ROUTE_TABLE[c].filter(here)) {
-          const res = await reach(r.path);
-          if (res === null) bad.push(`${c}: ${r.path} didn't answer`);
-          else if (res.status >= 500) bad.push(`${c}: ${r.path} answered ${res.status}`);
-          else good.push(`${c}: ${r.path} answered ${res.status}`);
-        }
-      }
       for (const c of [...ctx.components.stagingOnly, ...ctx.components.held].filter(routed)) {
         for (const r of ROUTE_TABLE[c]) {
           const res = await reach(r.path);
