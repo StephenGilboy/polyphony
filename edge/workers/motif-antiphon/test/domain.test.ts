@@ -31,7 +31,7 @@ describe("the Tool manifest is built in the domain from code", () => {
 describe("arguments", () => {
   it("pass a Message's text to the core unchanged, with its Category", () => {
     const text = '{"category":"speaking", "request":"1e3"}';
-    expect(parseArgs("antiphon.intake", text)).toEqual({ ok: true, value: { tool: "antiphon.intake", text, category: "speaking" } });
+    expect(parseArgs("antiphon.intake", text)).toEqual({ ok: true, value: { tool: "antiphon.intake", text, category: "speaking", keys: 2 } });
   });
 
   it("refuse a nested object, a non-object and any key to my_messages", () => {
