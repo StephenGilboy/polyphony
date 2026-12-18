@@ -4,6 +4,7 @@
 import { OTHER_TEST_KEY, TEST_KEY, TEST_SUBJECT } from "@polyphony/testkit/claims";
 import { beforeEach, describe, expect, it } from "vitest";
 import { REFUSED, logsOf, nowSeconds, result, sign } from "./helpers.ts";
+import { TEST_SEND_LIMITS } from "./fixtures/config.ts";
 import { FakeQueue, direct, envWith } from "./fixtures/direct.ts";
 import { DB, antiphonClaims, body, reset, written } from "./fixtures/world.ts";
 import { antiphonDomain } from "../src/shell/domain.ts";
@@ -52,7 +53,7 @@ describe("antiphon.my_messages", () => {
   it("answers Messages sent in the same minute newest first", async () => {
     const e = envWith();
     const sent: string[] = [];
-    for (let i = 0; i < 4; i++) sent.push(body<Ack>(await direct(e, "antiphon.send", message(i))).reference);
+    for (let i = 0; i < TEST_SEND_LIMITS.per_hour; i++) sent.push(body<Ack>(await direct(e, "antiphon.send", message(i))).reference);
     await DB.prepare("UPDATE messages SET arrived_minute = 1000").bind().run();
     expect(body<Mine>(await direct(e, "antiphon.my_messages", {})).messages.map((m) => m.reference)).toEqual(sent.reverse());
   });
