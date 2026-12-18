@@ -26,7 +26,7 @@ acceptance:
   - "Given the cap for a model is reached, then the turn is refused without calling the model, and the reply points to /connect"
   - "the cap is a Durable Object counter of requests and tokens per model per day (D-29): before every model call a reservation of the input estimate plus the output limit is checked and counted atomically, and settled to the reported usage after (the full reservation when none is reported); tests at, below and past the cap"
   - "chat responses carry Cache-Control: no-store"
-  - "nothing of the message text, Tool arguments or answers is stored; one log line per turn through the shared logger has request id, model, token counts, the number of Tool calls, outcome and duration, and one line per Tool call names the Tool (D-84, D-305)"
+  - "nothing of the message text, Tool arguments or answers is stored; one log line per turn through the shared logger has request id, model, the number of Tool calls, outcome and duration (each model's tokens are counted per day in Chat guard, PR 4), and one line per Tool call names the Tool (D-84, D-305)"
   - "Workers AI and Turnstile are faked in tests (D-27); spending needs an explicit live setting (D-13)"
   - "B17 and B20 in development/threat-model.md are updated to what was built"
   - "every refusal answers its exact code and message (the plan's table) and points to connecting an agent: the home page while there is no /connect page, /connect once there is"
