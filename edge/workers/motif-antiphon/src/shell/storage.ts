@@ -99,10 +99,10 @@ export class AntiphonStore {
     await this.db.prepare("UPDATE messages SET queued_at = ? WHERE reference = ? AND queued_at IS NULL").bind(minute, reference).run();
   }
 
-  /** The most recent Messages whose sender key is `senderKey` (at most MY_MESSAGES_LIMIT), newest first. Each is checked again by antiphon-core. */
+  /** The most recent Messages whose sender key is `senderKey` (at most MY_MESSAGES_LIMIT), newest first (by minute, then by the order they were stored). Each is checked again by antiphon-core. */
   async messagesOf(senderKey: string): Promise<MineRow[]> {
     const { results } = await this.db
-      .prepare("SELECT reference, stored, state, arrived_minute FROM messages WHERE sender_key = ? ORDER BY arrived_minute DESC, reference LIMIT ?")
+      .prepare("SELECT reference, stored, state, arrived_minute FROM messages WHERE sender_key = ? ORDER BY arrived_minute DESC, rowid DESC LIMIT ?")
       .bind(senderKey, MY_MESSAGES_LIMIT)
       .all<MineRow>();
     return results;
