@@ -31,12 +31,14 @@ mod after_send;
 mod caps;
 mod envelope;
 mod send;
+mod triage;
 mod wire;
 
 pub use after_send::{ConfirmRequest, MyMessage};
 pub use caps::{Limits, limits, oversized};
 pub use envelope::BindingError;
 pub use send::Accepted;
+pub use triage::{NotifyAnswer, TriageAnswer};
 
 use envelope::answer;
 use wasm_bindgen::prelude::wasm_bindgen;
@@ -128,4 +130,56 @@ pub fn retention(
     answer(after_send::retention(
         stored, triage, arrived, handled, today,
     ))
+}
+
+/// The closed JSON Schema the Triage model is held to, over this Vocabulary.
+#[wasm_bindgen]
+pub fn triage_schema(vocabulary: &str) -> String {
+    answer(triage::triage_schema(vocabulary))
+}
+
+/// Decides a Stored Message's Priority from the model's answer, once ([`TriageAnswer`]).
+#[wasm_bindgen]
+pub fn triage(vocabulary: &str, stored: &str, model: &str, facts: &str, policy: &str) -> String {
+    answer(triage::triage(vocabulary, stored, model, facts, policy))
+}
+
+/// One step of flood mode for the arrivals in the window (`FloodStep`).
+#[wasm_bindgen]
+pub fn flood_step(state: &str, arrivals: f64, notify: &str) -> String {
+    answer(triage::flood_step(state, arrivals, notify))
+}
+
+/// The notification plan for a stored record, and the email when Immediate ([`NotifyAnswer`]).
+#[wasm_bindgen]
+pub fn notify(
+    vocabulary: &str,
+    stored: &str,
+    triage: &str,
+    reference: &str,
+    state: &str,
+    notify: &str,
+    now: f64,
+) -> String {
+    answer(triage::notify(
+        vocabulary, stored, triage, reference, state, notify, now,
+    ))
+}
+
+/// The Owner's email about one stored record (`OwnerEmail`), e.g. for the Digest.
+#[wasm_bindgen]
+pub fn owner_email(vocabulary: &str, stored: &str, triage: &str, reference: &str) -> String {
+    answer(triage::owner_email(vocabulary, stored, triage, reference))
+}
+
+/// Checks the priority policy config (`PolicyConfig`).
+#[wasm_bindgen]
+pub fn check_policy_config(policy: &str) -> String {
+    answer(triage::check_policy_config(policy))
+}
+
+/// Checks the notification config (`NotifyConfig`).
+#[wasm_bindgen]
+pub fn check_notify_config(notify: &str) -> String {
+    answer(triage::check_notify_config(notify))
 }

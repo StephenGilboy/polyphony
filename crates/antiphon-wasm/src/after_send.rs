@@ -13,7 +13,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::caps::fit;
-use crate::envelope::{BindingError, stored_invalid, whole};
+use crate::envelope::{BindingError, stored_invalid, whole, written};
 use crate::send::{Accepted, accepted, vocabulary};
 use crate::wire;
 
@@ -125,8 +125,7 @@ pub(crate) fn confirm_request(
         .map(|c| elicitation_schema(c, Some(&m)))
         .unwrap_or(Value::Null);
     Ok(ConfirmRequest {
-        // The core writes JSON text, so the bytes are UTF-8.
-        claim: String::from_utf8(claim.to_bytes()).unwrap_or_default(),
+        claim: written(claim.to_bytes())?,
         schema,
     })
 }
@@ -178,7 +177,7 @@ pub(crate) fn accept_confirmed(
     .map_err(|why| BindingError::ClaimRefused { why })?;
     let edited = check_elicited_reply(&vocabulary, &claim.category, reply)
         .map_err(|p| BindingError::refused("reply", p))?;
-    Ok(accepted(&sender, Confirmation::Confirmed, &edited))
+    accepted(&sender, Confirmation::Confirmed, &edited)
 }
 
 pub(crate) fn my_message(text: &str, caller: &str) -> Result<MyMessage, BindingError> {

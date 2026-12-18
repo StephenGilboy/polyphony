@@ -129,6 +129,45 @@
       ]
     },
     {
+      "description": "A wire input the Worker built (the model's answer, the facts, a\nnotification or flood state) has the wrong shape: not JSON, an\nunknown, missing or repeated field, a word outside its set, a number\nthat isn't whole or in range. Nothing from it is shown.",
+      "type": "object",
+      "properties": {
+        "detail": {
+          "type": "object",
+          "properties": {
+            "argument": {
+              "description": "Which argument.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "argument"
+          ]
+        },
+        "type": {
+          "type": "string",
+          "const": "InvalidWire"
+        }
+      },
+      "required": [
+        "type",
+        "detail"
+      ]
+    },
+    {
+      "description": "The facts don't fit the Stored Message's sender: a standing for a\nchat sender, or none for a verified one.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "InvalidStanding"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
       "description": "A nonce that isn't 32 lower-case hex characters.",
       "type": "object",
       "properties": {
@@ -161,6 +200,19 @@
         "type": {
           "type": "string",
           "const": "InvalidReference"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "description": "The core wrote bytes that aren't text, or nothing. Can't happen for\na checked value; never an empty value in its place.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "Internal"
         }
       },
       "required": [

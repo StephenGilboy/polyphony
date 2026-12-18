@@ -17,7 +17,9 @@ mod schema_export {
     use std::fs;
     use std::path::Path;
 
-    use antiphon_wasm::{Accepted, BindingError, ConfirmRequest, Limits, MyMessage};
+    use antiphon_wasm::{
+        Accepted, BindingError, ConfirmRequest, Limits, MyMessage, NotifyAnswer, TriageAnswer,
+    };
     use schemars::{JsonSchema, schema_for};
 
     fn render<T: JsonSchema>() -> String {
@@ -35,6 +37,8 @@ mod schema_export {
             ("confirm_request.schema.json", render::<ConfirmRequest>()),
             ("limits.schema.json", render::<Limits>()),
             ("my_message.schema.json", render::<MyMessage>()),
+            ("notify_answer.schema.json", render::<NotifyAnswer>()),
+            ("triage_answer.schema.json", render::<TriageAnswer>()),
         ];
         let write = std::env::var("ANTIPHON_WASM_WRITE_SCHEMA").is_ok_and(|v| !v.is_empty());
         let ci = std::env::var("CI").is_ok_and(|v| !v.is_empty());
