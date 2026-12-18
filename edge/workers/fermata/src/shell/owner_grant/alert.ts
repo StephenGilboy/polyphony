@@ -31,6 +31,8 @@ export interface OwnerAlert {
   readonly now: number;
   /** The Pending owner grant the code was for, or null for the Grants page's Owner step (FER-0005 PR 4a, D-326). */
   readonly pending: { readonly clientName: string; readonly redirectHost: string; readonly scopes: string } | null;
+  /** totp_enrolled only: the backup set was replaced in the same commit. */
+  readonly backupReplaced?: boolean;
 }
 
 function mailerOf(env: Readonly<Record<string, unknown>>): Mailer | null {
@@ -97,6 +99,7 @@ async function run(a: OwnerAlert): Promise<void> {
     country: countryOf((a.request as { cf?: unknown }).cf),
     browser: browserFamily(a.request.headers.get("user-agent")),
     ...(a.pending === null ? { place: "grants" as const } : {}),
+    ...(a.backupReplaced === true ? { backupReplaced: true } : {}),
   };
   if (a.kind === "locked") return addLine(a.db, a.f.log, facts, since);
   if (BACKUP_KINDS.includes(a.kind)) {
