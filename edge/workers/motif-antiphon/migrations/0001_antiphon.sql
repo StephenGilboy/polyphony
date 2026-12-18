@@ -19,7 +19,7 @@ CREATE TABLE messages (
   hash TEXT NOT NULL,
   duplicate_key TEXT NOT NULL,
   category TEXT NOT NULL,
-  form_revision INTEGER NOT NULL,
+  form_revision TEXT NOT NULL,
   state TEXT NOT NULL DEFAULT 'received' CHECK (state IN ('received', 'read', 'handled')),
   arrived_minute INTEGER NOT NULL,
   count INTEGER NOT NULL DEFAULT 1 CHECK (count >= 1),
