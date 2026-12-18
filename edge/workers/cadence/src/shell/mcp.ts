@@ -66,7 +66,7 @@ export type Cadence = { fetch(request: Request, env: Record<string, unknown>, ct
 
 const configs = new WeakMap<object, Parsed<CadenceConfig>>();
 
-function configFor(env: Record<string, unknown>): Parsed<CadenceConfig> {
+export function configFor(env: Record<string, unknown>): Parsed<CadenceConfig> {
   let c = configs.get(env);
   if (c === undefined) {
     c = parseConfig(env);

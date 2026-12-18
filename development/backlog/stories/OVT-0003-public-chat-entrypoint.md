@@ -58,8 +58,8 @@ Give Overture's chat the same read-only view of public Tools that any verified V
 ```ts
 export class PublicChat extends WorkerEntrypoint<Env> {
   async status(): Promise<string>;                          // {"open": boolean}; open only when Lockdown is off
-  async listTools(): Promise<string>;                       // {"tools": ToolSpec[]}, chat model Scope set only
-  async callTool(tool: string, argsJson: string, requestId: string): Promise<string>; // ToolResult JSON
+  async listTools(): Promise<string>;                       // {"tools": McpTool[]} (name, description, inputSchema: exactly what /mcp lists), chat model Scope set only; {"error":"Unavailable."} when closed or refused
+  async callTool(tool: string, argsJson: string, requestId: string): Promise<string>; // MCP call result JSON ({"content":[{type:"text",text}], isError?}); requestId: a fresh lowercase UUID per call, or Cadence mints one
 }
 ```
 
