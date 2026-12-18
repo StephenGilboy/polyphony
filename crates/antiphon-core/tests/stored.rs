@@ -77,12 +77,20 @@ mod support {
     }
 
     pub fn stored() -> String {
-        let bytes = store_message(&Sender::Verified(subject("a")), Confirmation::Unconfirmed, &message(&vocabulary()));
+        let bytes = store_message(
+            &Sender::Verified(subject("a")),
+            Confirmation::Unconfirmed,
+            &message(&vocabulary()),
+        );
         String::from_utf8(bytes).unwrap()
     }
 
     pub fn rules(r: Result<StoredMessage, Vec<ContactError>>) -> Vec<Rule> {
-        r.err().unwrap_or_default().into_iter().map(|e| e.rule).collect()
+        r.err()
+            .unwrap_or_default()
+            .into_iter()
+            .map(|e| e.rule)
+            .collect()
     }
 }
 
@@ -91,7 +99,8 @@ mod acceptance {
     use super::support::*;
 
     #[test]
-    fn given_a_message_the_core_accepted_when_its_stored_bytes_are_read_back_then_the_same_message_and_sender_come_back() {
+    fn given_a_message_the_core_accepted_when_its_stored_bytes_are_read_back_then_the_same_message_and_sender_come_back()
+     {
         let m = message(&vocabulary());
         for (sender, confirmation) in [
             (Sender::Verified(subject("a")), Confirmation::Unconfirmed),
@@ -105,7 +114,10 @@ mod acceptance {
             assert!(back.message() == &m);
             assert_eq!(back.message().hash(), m.hash());
             assert_eq!(back.message().canonical_bytes(), m.canonical_bytes());
-            assert_eq!(store_message(back.sender(), back.confirmation(), back.message()), bytes);
+            assert_eq!(
+                store_message(back.sender(), back.confirmation(), back.message()),
+                bytes
+            );
         }
     }
 
@@ -114,12 +126,16 @@ mod acceptance {
         let back = read_stored_message(stored().as_bytes()).unwrap();
         let date = FieldId::try_from("date").unwrap();
         let fresh = message(&vocabulary());
-        assert_eq!(back.message().answers().get(&date), fresh.answers().get(&date));
+        assert_eq!(
+            back.message().answers().get(&date),
+            fresh.answers().get(&date)
+        );
         assert_eq!(back.message().category().as_str(), "speaking");
     }
 
     #[test]
-    fn given_the_worst_case_message_at_every_cap_when_stored_then_it_fits_the_stored_cap_and_reads_back() {
+    fn given_the_worst_case_message_at_every_cap_when_stored_then_it_fits_the_stored_cap_and_reads_back()
+     {
         let wide = "\u{1F600}";
         let mut form = Vec::new();
         let mut m = serde_json::Map::new();
@@ -140,11 +156,21 @@ mod acceptance {
         for k in ["name", "organisation", "role"] {
             m.insert(k.into(), json!(wide.repeat(MAX_SHORT_CHARS)));
         }
-        let link = format!("https://example.org/{}", "p".repeat(MAX_LINK_BYTES - "https://example.org/".len()));
+        let link = format!(
+            "https://example.org/{}",
+            "p".repeat(MAX_LINK_BYTES - "https://example.org/".len())
+        );
         m.insert("reply_to".into(), json!(link));
         let msg = check_message(&v, &Value::Object(m).to_string()).unwrap();
-        let bytes = store_message(&Sender::Verified(subject("z")), Confirmation::Confirmed, &msg);
-        assert!(bytes.len() > MAX_MESSAGE_BYTES, "the stored form is larger than the sent form");
+        let bytes = store_message(
+            &Sender::Verified(subject("z")),
+            Confirmation::Confirmed,
+            &msg,
+        );
+        assert!(
+            bytes.len() > MAX_MESSAGE_BYTES,
+            "the stored form is larger than the sent form"
+        );
         assert!(bytes.len() <= MAX_STORED_MESSAGE_BYTES);
         let back = read_stored_message(&bytes).unwrap();
         assert!(back.message() == &msg);
@@ -158,15 +184,23 @@ mod security {
     #[test]
     fn given_another_spelling_of_a_stored_message_when_read_then_it_is_refused() {
         let s = stored();
-        let pretty = serde_json::to_string_pretty(&serde_json::from_str::<Value>(&s).unwrap()).unwrap();
+        let pretty =
+            serde_json::to_string_pretty(&serde_json::from_str::<Value>(&s).unwrap()).unwrap();
         let spaced = s.replacen(':', ": ", 1);
         let escaped = s.replacen("speaking", "\\u0073peaking", 1);
         let reordered = {
             let v: Value = serde_json::from_str(&s).unwrap();
-            format!(r#"{{"sender":{},"message":{},"confirmation":{}}}"#, v["sender"], v["message"], v["confirmation"])
+            format!(
+                r#"{{"sender":{},"message":{},"confirmation":{}}}"#,
+                v["sender"], v["message"], v["confirmation"]
+            )
         };
         for text in [pretty, spaced, escaped, reordered] {
-            assert_eq!(rules(read_stored_message(text.as_bytes())), vec![Rule::NotCanonical], "{text}");
+            assert_eq!(
+                rules(read_stored_message(text.as_bytes())),
+                vec![Rule::NotCanonical],
+                "{text}"
+            );
         }
     }
 
@@ -175,7 +209,11 @@ mod security {
         let s = stored();
         let unknown = s.replacen("{\"confirmation\"", "{\"extra\":1,\"confirmation\"", 1);
         assert!(rules(read_stored_message(unknown.as_bytes())).contains(&Rule::UnknownField));
-        let dup = s.replacen("{\"confirmation\":\"unconfirmed\"", "{\"confirmation\":\"unconfirmed\",\"confirmation\":\"confirmed\"", 1);
+        let dup = s.replacen(
+            "{\"confirmation\":\"unconfirmed\"",
+            "{\"confirmation\":\"unconfirmed\",\"confirmation\":\"confirmed\"",
+            1,
+        );
         assert!(rules(read_stored_message(dup.as_bytes())).contains(&Rule::DuplicateKey));
         let proto = s.replacen("{\"confirmation\"", "{\"__proto__\":1,\"confirmation\"", 1);
         assert!(rules(read_stored_message(proto.as_bytes())).contains(&Rule::ReservedKey));
@@ -186,15 +224,40 @@ mod security {
         let s = stored();
         let cases = [
             (s.replacen("2027-02-01", "2027-02-30", 1), Rule::InvalidDate),
-            (s.replacen("Ada Example", &"a".repeat(MAX_SHORT_CHARS + 1), 1), Rule::TooLong),
-            (s.replacen("Ada Example", "Ada\\u0007Example", 1), Rule::RefusedCharacter),
-            (s.replacen("\"speaking\"", "\"Speaking\"", 1), Rule::InvalidId),
-            (s.replacen("\"from\":0", "\"from\":30", 1), Rule::MinAboveMax),
-            (s.replacen("\"unconfirmed\"", "\"maybe\"", 1), Rule::WrongType),
-            (s.replacen("https://example.org/sorting-night", "http://example.org/x", 1), Rule::InvalidLink),
+            (
+                s.replacen("Ada Example", &"a".repeat(MAX_SHORT_CHARS + 1), 1),
+                Rule::TooLong,
+            ),
+            (
+                s.replacen("Ada Example", "Ada\\u0007Example", 1),
+                Rule::RefusedCharacter,
+            ),
+            (
+                s.replacen("\"speaking\"", "\"Speaking\"", 1),
+                Rule::InvalidId,
+            ),
+            (
+                s.replacen("\"from\":0", "\"from\":30", 1),
+                Rule::MinAboveMax,
+            ),
+            (
+                s.replacen("\"unconfirmed\"", "\"maybe\"", 1),
+                Rule::WrongType,
+            ),
+            (
+                s.replacen(
+                    "https://example.org/sorting-night",
+                    "http://example.org/x",
+                    1,
+                ),
+                Rule::InvalidLink,
+            ),
         ];
         for (text, rule) in cases {
-            assert!(rules(read_stored_message(text.as_bytes())).contains(&rule), "{rule:?}: {text}");
+            assert!(
+                rules(read_stored_message(text.as_bytes())).contains(&rule),
+                "{rule:?}: {text}"
+            );
         }
     }
 
@@ -206,17 +269,25 @@ mod security {
         for bad in [
             s.replacen(&id, "short", 1),
             s.replacen("\"verified\"", "\"owner\"", 1),
-            s.replacen(&format!("{{\"verified\":\"{id}\"}}"), &format!("{{\"verified\":\"{id}\",\"chat\":\"{id}\"}}"), 1),
+            s.replacen(
+                &format!("{{\"verified\":\"{id}\"}}"),
+                &format!("{{\"verified\":\"{id}\",\"chat\":\"{id}\"}}"),
+                1,
+            ),
         ] {
             assert!(read_stored_message(bad.as_bytes()).is_err(), "{bad}");
         }
     }
 
     #[test]
-    fn given_bytes_over_the_stored_cap_or_not_utf8_when_read_then_they_are_refused_before_parsing() {
+    fn given_bytes_over_the_stored_cap_or_not_utf8_when_read_then_they_are_refused_before_parsing()
+    {
         let big = vec![b' '; MAX_STORED_MESSAGE_BYTES + 1];
         assert_eq!(rules(read_stored_message(&big)), vec![Rule::TooLarge]);
-        assert_eq!(rules(read_stored_message(&[0xff, 0xfe])), vec![Rule::MalformedJson]);
+        assert_eq!(
+            rules(read_stored_message(&[0xff, 0xfe])),
+            vec![Rule::MalformedJson]
+        );
     }
 
     #[test]
@@ -224,14 +295,25 @@ mod security {
         let back = read_stored_message(stored().as_bytes()).unwrap();
         let shown = format!("{back:?}");
         let id = subject("a");
-        for secret in [id.as_str(), "Ada", "ada@example.org", "sorting", "Example Meetup"] {
+        for secret in [
+            id.as_str(),
+            "Ada",
+            "ada@example.org",
+            "sorting",
+            "Example Meetup",
+        ] {
             assert!(!shown.contains(secret), "{secret} in {shown}");
         }
     }
 
     #[test]
-    fn given_a_refused_stored_message_when_the_error_is_shown_then_it_echoes_none_of_the_stored_words() {
-        let s = stored().replacen("2027-02-01", "2027-02-30", 1).replacen("\"from\":0", "\"from\":30", 1);
+    fn given_a_refused_stored_message_when_the_error_is_shown_then_it_echoes_none_of_the_stored_words()
+     {
+        let s = stored().replacen("2027-02-01", "2027-02-30", 1).replacen(
+            "\"from\":0",
+            "\"from\":30",
+            1,
+        );
         let errors = read_stored_message(s.as_bytes()).err().unwrap();
         assert!(errors.iter().all(|e| e.sample.is_none()), "{errors:?}");
     }
