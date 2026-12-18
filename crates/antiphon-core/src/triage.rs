@@ -172,6 +172,16 @@ impl Triage {
             problems: Vec::new(),
         }
     }
+
+    /// An output the shell didn't pass in because it was over
+    /// `MAX_SUGGESTION_BYTES`: Untriaged as a schema miss, with nothing of
+    /// the output.
+    pub fn too_large() -> Self {
+        Self::Untriaged {
+            why: UntriagedWhy::SchemaMiss,
+            problems: Vec::new(),
+        }
+    }
 }
 
 /// Checks a Triage suggestion's JSON against the Vocabulary. Any problem (a

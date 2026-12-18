@@ -343,6 +343,48 @@ mod security {
         }
     }
 
+    /// The security line "a model output over its cap ... is Untriaged at
+    /// Normal and the output is never copied into WASM": the Worker sends
+    /// `{"too_large": true}` for an output over `limits().model_output`.
+    #[test]
+    fn given_an_output_over_its_cap_when_the_worker_says_too_large_then_untriaged_at_normal() {
+        let s = stored(&verified_sender(), "Sorting night");
+        let got = value(&triage(
+            VOCABULARY,
+            &s,
+            r#"{"too_large":true}"#,
+            &facts(Some("known")),
+            POLICY,
+        ));
+        let untriaged = json!({"state": "untriaged", "why": "schema_miss", "problems": []});
+        assert_eq!(got["triage"], untriaged);
+        assert_eq!(got["decision"]["priority"], "normal");
+        let m = read_stored_message(s.as_bytes()).unwrap();
+        let record =
+            read_stored_triage(got["stored_triage"].as_str().unwrap().as_bytes(), &m).unwrap();
+        assert_eq!(serde_json::to_value(record.triage()).unwrap(), untriaged);
+    }
+
+    /// The raw output's cap is the core's, and an output at that cap fits
+    /// the model wire however JSON escapes it (six bytes for a control
+    /// character), so only a too-long output is ever left out.
+    #[test]
+    fn the_model_output_cap_is_the_cores_and_an_at_cap_output_fits_the_wire_escaped() {
+        let max = antiphon_core::limits::MAX_SUGGESTION_BYTES;
+        assert_eq!(parse(&antiphon_wasm::limits())["model_output"], json!(max));
+        let worst = json!({"output": "\u{1}".repeat(max)}).to_string();
+        assert!(worst.len() <= cap("triage", "model"), "{}", worst.len());
+        let s = stored(&verified_sender(), "Sorting night");
+        let got = value(&triage(
+            VOCABULARY,
+            &s,
+            &worst,
+            &facts(Some("known")),
+            POLICY,
+        ));
+        assert_eq!(got["decision"]["priority"], "normal");
+    }
+
     #[test]
     fn given_a_model_wire_in_any_other_form_then_invalid_wire_naming_nothing() {
         let s = stored(&verified_sender(), "Sorting night");
@@ -353,6 +395,9 @@ mod security {
             json!({"output": "x", "not_run": true}).to_string(),
             format!(r#"{{"output":"{MARKER}","output":"x"}}"#),
             json!({"output": "x", "extra": MARKER}).to_string(),
+            r#"{"too_large":false}"#.to_owned(),
+            json!({"output": "x", "too_large": true}).to_string(),
+            json!({"not_run": true, "too_large": true}).to_string(),
         ] {
             let out = triage(VOCABULARY, &s, &bad, &facts(Some("known")), POLICY);
             assert_eq!(

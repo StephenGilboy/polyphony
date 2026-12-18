@@ -34,10 +34,11 @@ const SENDER_BYTES: usize = r#"{"verified":""}"#.len() + ID_43;
 const REFERENCE_CHARS: usize = 16;
 
 /// The model's answer as the Worker wraps it: `{"output": ...}` with the
-/// output JSON-escaped. Room for an output well past the core's own cap, so
-/// an oversized output still reaches the core, is refused there as too
-/// large and leaves the Message Untriaged.
-const MODEL_BYTES: usize = 8 * MAX_SUGGESTION_BYTES;
+/// output JSON-escaped. Its reason: an output at the core's cap
+/// (`MAX_SUGGESTION_BYTES`, `limits().model_output`) must fit however JSON
+/// escapes it, at most six bytes (`\u0001`) per byte. A longer output is
+/// never copied in: the Worker sends `{"too_large": true}`.
+const MODEL_BYTES: usize = r#"{"output":""}"#.len() + 6 * MAX_SUGGESTION_BYTES;
 
 /// The facts wire: `{"standing":"first_time","today":<u32>}`.
 const FACTS_BYTES: usize = 64;
@@ -254,6 +255,10 @@ pub struct Limits {
     /// The most UTF-8 bytes each string argument may hold, by entry point
     /// and argument.
     pub bytes: BTreeMap<String, BTreeMap<String, usize>>,
+    /// The most UTF-8 bytes of model output the Worker copies into
+    /// `triage`'s model wire; for a longer output it sends
+    /// `{"too_large": true}` instead.
+    pub model_output: usize,
 }
 
 /// Every cap by entry point and argument, so TypeScript refuses an
@@ -268,7 +273,10 @@ pub fn limits() -> String {
             .or_default()
             .insert((*a).to_owned(), *n);
     }
-    plain(&Limits { bytes })
+    plain(&Limits {
+        bytes,
+        model_output: MAX_SUGGESTION_BYTES,
+    })
 }
 
 /// What `entry` answers when its `argument` is over its cap, without the

@@ -43,12 +43,15 @@ pub struct NotifyAnswer {
     pub email: Option<OwnerEmail>,
 }
 
-/// The model's answer: `{"output": text}` or `{"not_run": true}`.
+/// The model's answer: `{"output": text}`, `{"not_run": true}`, or
+/// `{"too_large": true}` for an output over `limits().model_output`, which
+/// the Worker doesn't copy in.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ModelWire {
     output: Option<String>,
     not_run: Option<bool>,
+    too_large: Option<bool>,
 }
 
 /// The facts the Worker counted: the sender's standing (verified senders
@@ -185,16 +188,18 @@ pub(crate) fn triage(
         (Sender::Verified(_), Some(standing)) => Facts::Verified { standing },
         _ => return Err(BindingError::InvalidStanding),
     };
-    let result = match (model.output, model.not_run) {
-        // An output over the core's cap is refused by check_suggestion as
-        // too large: Untriaged, and nothing of it is kept.
-        (Some(output), None) => check_suggestion(&vocabulary, &output),
-        (None, Some(true)) => Triage::not_run(),
+    let result = match (model.output, model.not_run, model.too_large) {
+        // An output over the core's cap that reaches here anyway is refused
+        // by check_suggestion as too large: Untriaged, nothing of it kept.
+        (Some(output), None, None) => check_suggestion(&vocabulary, &output),
+        (None, Some(true), None) => Triage::not_run(),
+        (None, None, Some(true)) => Triage::too_large(),
         _ => return Err(invalid_wire("model")),
     };
     let hints = evaluate_hints(&vocabulary, s.message(), antiphon_core::Day(facts.today));
     let (record, bytes) = store_triage(&s, &result, &hints, facts_now, &policy)
-        .map_err(|_| BindingError::InvalidStanding)?;
+        // Unreachable: the facts were matched to the sender above.
+        .map_err(|_| BindingError::Internal)?;
     Ok(TriageAnswer {
         // The record's own Triage: problems (model text) were dropped.
         triage: record.triage().clone(),
