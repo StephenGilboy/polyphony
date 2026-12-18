@@ -6,7 +6,7 @@
 // plain status with no detail.
 import { type ChatCode, refusal } from "../../domain/chat/answers.ts";
 import { type ChatConfig, type ChatConfigResult, parseChatConfig } from "../../domain/chat/config.ts";
-import { gate } from "../../domain/chat/request.ts";
+import { type GateRefusal, gate } from "../../domain/chat/request.ts";
 import { SESSION_BODY_MAX } from "../../domain/chat/request.ts";
 import { errorHeaders, securityHeaders } from "../../domain/headers.ts";
 import type { Verify } from "./siteverify.ts";
@@ -25,7 +25,7 @@ export interface ChatContext {
 
 export type ChatAnswer =
   | { readonly kind: "json"; readonly status: number; readonly body: unknown; readonly cookie?: string; readonly code?: ChatCode; readonly problem?: string }
-  | { readonly kind: "plain"; readonly status: number; readonly text: string; readonly allow?: string };
+  | { readonly kind: "plain"; readonly status: number; readonly text: string; readonly gate: GateRefusal; readonly allow?: string };
 
 /** The refusal for `code`; `problem` names (never with a value) what failed inside, for a problem log line. */
 export function refused(code: ChatCode, problem?: string): ChatAnswer {
@@ -83,11 +83,11 @@ export function gateAnswer(request: Request, siteOrigin: string, max: number): C
   if (g.ok) return null;
   switch (g.refusal) {
     case "method":
-      return { kind: "plain", status: 405, text: "Method not allowed.\n", allow: "POST" };
+      return { kind: "plain", status: 405, text: "Method not allowed.\n", gate: g.refusal, allow: "POST" };
     case "origin":
-      return { kind: "plain", status: 403, text: "Forbidden.\n" };
+      return { kind: "plain", status: 403, text: "Forbidden.\n", gate: g.refusal };
     case "content-type":
-      return { kind: "plain", status: 415, text: "Unsupported media type.\n" };
+      return { kind: "plain", status: 415, text: "Unsupported media type.\n", gate: g.refusal };
     case "too-large":
       return refused("too_long");
   }

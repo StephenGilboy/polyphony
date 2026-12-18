@@ -198,9 +198,11 @@ describe("security: given a request the page would never send (security 1)", () 
     ["text", { headers: { "content-type": "text/plain" } }, 415],
     ["only a charset", { headers: { "content-type": "charset=utf-8" } }, 415],
     ["GET", { method: "GET" }, 405],
-  ] as const)("then %s is refused with no detail before any check", async (_label, init, status) => {
-    const r = await post("/chat/session", deps(verify), { body: JSON.stringify({ turnstile: uniqueToken() }), ...init });
+  ] as const)("then %s is refused with no detail before any check, logged as the gate's code word", async (_label, init, status) => {
+    const { result: r, lines } = await captured(() => post("/chat/session", deps(verify), { body: JSON.stringify({ turnstile: uniqueToken() }), ...init }));
     expect(r.status).toBe(status);
+    const word = status === 405 ? "gate:method" : status === 415 ? "gate:content-type" : "gate:origin";
+    expect(lines.map((l) => JSON.parse(l) as { reason: unknown })).toEqual([expect.objectContaining({ outcome: "chat_session", reason: word, status })]);
     expect(r.headers.get("set-cookie")).toBeNull();
     expect(r.headers.get("cache-control")).toBe("no-store");
     if (status === 405) expect(r.headers.get("allow")).toBe("POST");
@@ -229,6 +231,8 @@ describe("given the chat's config is missing or its stores fail (fail closed)", 
     await refusedAs(result, "unavailable");
     expect(calls).toHaveLength(0);
     expect(lines.join("\n")).toContain(key);
+    // Logged as an event, not a problem: an unconfigured chat is expected on staging until OVT-0007.
+    expect(lines.map((l) => (JSON.parse(l) as { outcome: unknown }).outcome)).toEqual(["chat_unavailable"]);
     expect((await get("/", { env })).status).toBe(200);
   });
 
