@@ -218,6 +218,17 @@ describe("the backup alert's parts", () => {
     expect(mail({ left: null })?.text).toContain("couldn't count");
   });
 
+  it("Given a backup code was used, when the Owner is emailed, then the email says how many are left and where to make a new set", () => {
+    for (const left of [4, 1, 0, null]) {
+      const text = mail({ left })?.text ?? "";
+      expect(text).toContain('To make a new set, sign in to your connections page on Example Site (/oauth/grants), then use "Make new backup codes" under Backup codes.');
+      expect(text).toContain("A new set replaces every old code, used or not.");
+      expect(text).not.toMatch(/https?:\/\//);
+    }
+    expect(mail({ place: "grants", client: "", host: "", scopes: "" })?.text).toContain("under Backup codes");
+    expect(mail({ kind: "backup_spent_reuse" })?.text).not.toContain("To make a new set");
+  });
+
   it("is built for a reuse at the hold or on the Grants page", () => {
     expect(mail({ kind: "backup_spent_reuse" })?.subject).toBe("A used backup code was entered on Example Site");
     expect(mail({ kind: "backup_spent_reuse", client: "", host: "", scopes: "", place: "grants" })?.text).toContain("on your connections page");
