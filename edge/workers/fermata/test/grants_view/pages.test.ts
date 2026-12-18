@@ -177,7 +177,7 @@ describe("given the Owner's Grants page (FER-0005 PR 4a, D-326)", () => {
 });
 
 describe("given the Owner's backup codes (FER-0008 PR 4, D-36)", () => {
-  const all = (backup: { live: boolean; unspent: number; error?: "refused" | "locked"; typed?: string }) =>
+  const all = (backup: { live: boolean; unspent: number; size?: number; error?: "refused" | "locked"; typed?: string }) =>
     renderGrants({ ...shell, rows: [], status: null, more: false, owner: { kind: "all", others: [], more: false, backup } });
 
   it("with no set, then the section says so and a named form posts one labelled code field to /oauth/grants/backup-codes", () => {
@@ -194,6 +194,14 @@ describe("given the Owner's backup codes (FER-0008 PR 4, D-36)", () => {
     expect(all({ live: true, unspent: 10 })).not.toContain("soon");
     expect(all({ live: true, unspent: 1 })).toContain("1 backup code left. Make a new set soon");
     expect(all({ live: true, unspent: 0 })).toContain("No backup codes left. Make a new set soon");
+  });
+
+  it("Given a backup code was used, when the Owner next opens the Grants page, then it says how many are left and offers a new set (FER-0012 PR 3)", () => {
+    expect(all({ live: true, unspent: 9, size: 10 })).toContain("9 backup codes left. You have used 1 since this set was made: make a new set below to replace it.");
+    expect(all({ live: true, unspent: 4, size: 10 })).toContain("4 backup codes left. You have used 6 since this set was made: make a new set below to replace them.");
+    expect(all({ live: true, unspent: 2 })).toContain("2 backup codes left. Make a new set soon, before they run out.");
+    expect(all({ live: true, unspent: 10, size: 10 })).not.toContain("You have used");
+    expect(all({ live: true, unspent: 9 })).not.toContain("You have used");
   });
 
   it("after a wrong code, then the error summary names the backup field, the title says Error, and what was typed stays (D-123)", () => {

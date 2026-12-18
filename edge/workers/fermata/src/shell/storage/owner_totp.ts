@@ -39,6 +39,8 @@ export interface PendingEnrolment {
   readonly sealed: string;
   readonly iv: string;
   readonly beganWith: "totp" | "backup";
+  /** The fingerprint of the deploy secret in force when it started. */
+  readonly replacesFp: string;
   readonly createdAt: number;
 }
 
@@ -73,13 +75,13 @@ export function readPendingEnrolment(db: D1Database, owner: string, sessionRef: 
   return once(async () => {
     const row = await db
       .prepare(
-        "SELECT enrolment_id AS id, sealed, iv, began_with AS began, created_at AS at FROM owner_totp_enrolments WHERE owner_subject = ?1 AND session_ref = ?2 AND confirmed_at IS NULL ORDER BY created_at DESC, rowid DESC LIMIT 1",
+        "SELECT enrolment_id AS id, sealed, iv, began_with AS began, replaces_fp AS fp, created_at AS at FROM owner_totp_enrolments WHERE owner_subject = ?1 AND session_ref = ?2 AND confirmed_at IS NULL ORDER BY created_at DESC, rowid DESC LIMIT 1",
       )
       .bind(owner, sessionRef)
-      .first<{ id: string; sealed: string; iv: string; began: string; at: number }>();
+      .first<{ id: string; sealed: string; iv: string; began: string; fp: string; at: number }>();
     if (row === null) return stored(null);
     if (row.began !== "totp" && row.began !== "backup") return failed("storage_failed");
-    return stored(Object.freeze({ enrolmentId: row.id, sealed: row.sealed, iv: row.iv, beganWith: row.began, createdAt: row.at }));
+    return stored(Object.freeze({ enrolmentId: row.id, sealed: row.sealed, iv: row.iv, beganWith: row.began, replacesFp: row.fp, createdAt: row.at }));
   });
 }
 
