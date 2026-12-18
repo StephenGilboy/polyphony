@@ -8,8 +8,7 @@
 #[cfg(test)]
 mod support {
     pub use antiphon_core::{
-        Confirmation, ContactError, Rule, Sender, check_message, check_vocabulary, duplicate_key,
-        read_stored_message,
+        Confirmation, ContactError, Rule, Sender, check_message, duplicate_key, read_stored_message,
     };
     pub use counterpoint::SubjectId;
     pub use serde_json::{Value, json};
@@ -72,22 +71,47 @@ mod support {
 #[cfg(test)]
 mod acceptance {
     use super::support::*;
-    use antiphon_wasm::{accept_message, acknowledgement, check_vocabulary, intake, public_categories};
+    use antiphon_wasm::{
+        accept_message, acknowledgement, check_vocabulary, intake, public_categories,
+    };
 
     #[test]
     fn given_the_owners_vocabulary_when_checked_then_the_cores_vocabulary_comes_back() {
         let core = antiphon_core::check_vocabulary(VOCABULARY).unwrap();
-        assert_eq!(value(&check_vocabulary(VOCABULARY)), serde_json::to_value(core).unwrap());
+        assert_eq!(
+            value(&check_vocabulary(VOCABULARY)),
+            serde_json::to_value(core).unwrap()
+        );
     }
 
     #[test]
-    fn given_an_invalid_vocabulary_when_checked_then_the_cores_problems_come_back_naming_the_argument() {
-        for bad in ["{", r#"{"categories": [], "tags": [], "x": 1}"#, r#"{"categories": 1, "categories": 2}"#] {
+    fn given_an_invalid_vocabulary_when_checked_then_the_cores_problems_come_back_naming_the_argument()
+     {
+        for bad in [
+            "{",
+            r#"{"categories": [], "tags": [], "x": 1}"#,
+            r#"{"categories": 1, "categories": 2}"#,
+        ] {
             let core = antiphon_core::check_vocabulary(bad).unwrap_err();
-            assert_eq!(error(&check_vocabulary(bad)), refused("vocabulary", &core), "{bad}");
-            assert_eq!(error(&public_categories(bad)), refused("vocabulary", &core), "{bad}");
-            assert_eq!(error(&intake(bad, "{}")), refused("vocabulary", &core), "{bad}");
-            assert_eq!(error(&accept_message(bad, &message(), &verified("a"))), refused("vocabulary", &core));
+            assert_eq!(
+                error(&check_vocabulary(bad)),
+                refused("vocabulary", &core),
+                "{bad}"
+            );
+            assert_eq!(
+                error(&public_categories(bad)),
+                refused("vocabulary", &core),
+                "{bad}"
+            );
+            assert_eq!(
+                error(&intake(bad, "{}")),
+                refused("vocabulary", &core),
+                "{bad}"
+            );
+            assert_eq!(
+                error(&accept_message(bad, &message(), &verified("a"))),
+                refused("vocabulary", &core)
+            );
         }
     }
 
@@ -95,15 +119,26 @@ mod acceptance {
     fn given_a_vocabulary_when_a_visitor_asks_then_the_public_categories_are_the_cores() {
         let v = antiphon_core::check_vocabulary(VOCABULARY).unwrap();
         let core = antiphon_core::public_categories(&v);
-        assert_eq!(value(&public_categories(VOCABULARY)), serde_json::to_value(core).unwrap());
+        assert_eq!(
+            value(&public_categories(VOCABULARY)),
+            serde_json::to_value(core).unwrap()
+        );
     }
 
     #[test]
     fn given_a_partial_message_when_intake_runs_then_the_cores_step_comes_back() {
         let v = antiphon_core::check_vocabulary(VOCABULARY).unwrap();
-        for partial in ["{}", r#"{"category": "speaking"}"#, r#"{"category": "speaking", "request": "Hi"}"#] {
+        for partial in [
+            "{}",
+            r#"{"category": "speaking"}"#,
+            r#"{"category": "speaking", "request": "Hi"}"#,
+        ] {
             let core = antiphon_core::intake(&v, partial).unwrap();
-            assert_eq!(value(&intake(VOCABULARY, partial)), serde_json::to_value(core).unwrap(), "{partial}");
+            assert_eq!(
+                value(&intake(VOCABULARY, partial)),
+                serde_json::to_value(core).unwrap(),
+                "{partial}"
+            );
         }
         let bad = r#"{"category": "nope"}"#;
         let core = antiphon_core::intake(&v, bad).unwrap_err();
@@ -115,8 +150,14 @@ mod acceptance {
         let v = antiphon_core::check_vocabulary(VOCABULARY).unwrap();
         let m = check_message(&v, &message()).unwrap();
         for (wire, sender) in [
-            (verified("a"), Sender::Verified(SubjectId::try_from(subject_id("a").as_str()).unwrap())),
-            (chat("c"), Sender::Chat(antiphon_core::ChatSession::try_from(chat_id("c").as_str()).unwrap())),
+            (
+                verified("a"),
+                Sender::Verified(SubjectId::try_from(subject_id("a").as_str()).unwrap()),
+            ),
+            (
+                chat("c"),
+                Sender::Chat(antiphon_core::ChatSession::try_from(chat_id("c").as_str()).unwrap()),
+            ),
         ] {
             let got = value(&accept_message(VOCABULARY, &message(), &wire));
             let stored = read_stored_message(got["stored"].as_str().unwrap().as_bytes()).unwrap();
@@ -131,7 +172,8 @@ mod acceptance {
     }
 
     #[test]
-    fn given_an_incomplete_message_when_sent_then_the_cores_problems_come_back_and_nothing_is_stored() {
+    fn given_an_incomplete_message_when_sent_then_the_cores_problems_come_back_and_nothing_is_stored()
+     {
         let v = antiphon_core::check_vocabulary(VOCABULARY).unwrap();
         let bad = json!({"category": "speaking", "request": "Hi"}).to_string();
         let core = check_message(&v, &bad).unwrap_err();
@@ -141,7 +183,8 @@ mod acceptance {
     }
 
     #[test]
-    fn given_a_sent_message_when_acknowledged_then_the_answer_is_the_cores_and_the_same_for_every_sender() {
+    fn given_a_sent_message_when_acknowledged_then_the_answer_is_the_cores_and_the_same_for_every_sender()
+     {
         let v = antiphon_core::check_vocabulary(VOCABULARY).unwrap();
         let category = v.category("speaking").unwrap();
         let reference = antiphon_core::MessageRef::try_from(REFERENCE).unwrap();
@@ -160,7 +203,11 @@ mod acceptance {
                    "problems": [{"path": "$", "rule": "unknown_category"}]}})
         );
         for bad in ["AN-1", "an-0000000000000", "", "AN-0000000000000 "] {
-            assert_eq!(error(&acknowledgement(VOCABULARY, "speaking", bad)), json!({"type": "InvalidReference"}), "{bad}");
+            assert_eq!(
+                error(&acknowledgement(VOCABULARY, "speaking", bad)),
+                json!({"type": "InvalidReference"}),
+                "{bad}"
+            );
         }
     }
 }
@@ -170,7 +217,8 @@ mod security {
     use super::support::*;
     use antiphon_core::limits::{MAX_ID_CHARS, MAX_MESSAGE_BYTES, MAX_VOCABULARY_BYTES};
     use antiphon_wasm::{
-        accept_message, acknowledgement, check_vocabulary, intake, limits, oversized, public_categories,
+        accept_message, acknowledgement, check_vocabulary, intake, limits, oversized,
+        public_categories,
     };
     use proptest::prelude::*;
 
@@ -195,8 +243,16 @@ mod security {
             json!({"verified": format!("{secret}!")}).to_string(),
             json!({"chat": format!("{secret}!")}).to_string(),
             json!({"subject": subject_id("q")}).to_string(),
-            format!(r#"{{"verified":"{}","chat":"{}"}}"#, subject_id("q"), chat_id("q")),
-            format!(r#"{{"verified":"{}","verified":"{}"}}"#, subject_id("q"), subject_id("q")),
+            format!(
+                r#"{{"verified":"{}","chat":"{}"}}"#,
+                subject_id("q"),
+                chat_id("q")
+            ),
+            format!(
+                r#"{{"verified":"{}","verified":"{}"}}"#,
+                subject_id("q"),
+                subject_id("q")
+            ),
             json!({"verified": [subject_id("q")]}).to_string(),
             json!(["verified", subject_id("q")]).to_string(),
             json!({"Verified": subject_id("q")}).to_string(),
@@ -224,37 +280,116 @@ mod security {
         let over_v = padded(VOCABULARY, MAX_VOCABULARY_BYTES + 1);
         let core = antiphon_core::check_vocabulary(&over_v).unwrap_err();
         assert_eq!(core[0].rule, Rule::TooLarge);
-        assert_eq!(error(&check_vocabulary(&over_v)), refused("vocabulary", &core));
+        assert_eq!(
+            error(&check_vocabulary(&over_v)),
+            refused("vocabulary", &core)
+        );
         let at_v = padded(VOCABULARY, MAX_VOCABULARY_BYTES);
         let m = message();
         let s = verified("a");
         for (entry, argument, at, over) in [
-            ("check_vocabulary", "vocabulary", check_vocabulary(&at_v), check_vocabulary(&over_v)),
-            ("public_categories", "vocabulary", public_categories(&at_v), public_categories(&over_v)),
-            ("intake", "vocabulary", intake(&at_v, "{}"), intake(&over_v, "{}")),
-            ("intake", "partial", intake(VOCABULARY, &padded("{}", MAX_MESSAGE_BYTES)), intake(VOCABULARY, &padded("{}", MAX_MESSAGE_BYTES + 1))),
-            ("accept_message", "vocabulary", accept_message(&at_v, &m, &s), accept_message(&over_v, &m, &s)),
-            ("accept_message", "message", accept_message(VOCABULARY, &padded(&m, MAX_MESSAGE_BYTES), &s), accept_message(VOCABULARY, &padded(&m, MAX_MESSAGE_BYTES + 1), &s)),
-            ("accept_message", "sender", accept_message(VOCABULARY, &m, &padded(&s, cap("accept_message", "sender"))), accept_message(VOCABULARY, &m, &padded(&s, cap("accept_message", "sender") + 1))),
-            ("acknowledgement", "vocabulary", acknowledgement(&at_v, "speaking", REFERENCE), acknowledgement(&over_v, "speaking", REFERENCE)),
-            ("acknowledgement", "category", acknowledgement(VOCABULARY, "speaking", REFERENCE), acknowledgement(VOCABULARY, &"a".repeat(MAX_ID_CHARS + 1), REFERENCE)),
-            ("acknowledgement", "reference", acknowledgement(VOCABULARY, "speaking", REFERENCE), acknowledgement(VOCABULARY, "speaking", &format!("{REFERENCE} "))),
+            (
+                "check_vocabulary",
+                "vocabulary",
+                check_vocabulary(&at_v),
+                check_vocabulary(&over_v),
+            ),
+            (
+                "public_categories",
+                "vocabulary",
+                public_categories(&at_v),
+                public_categories(&over_v),
+            ),
+            (
+                "intake",
+                "vocabulary",
+                intake(&at_v, "{}"),
+                intake(&over_v, "{}"),
+            ),
+            (
+                "intake",
+                "partial",
+                intake(VOCABULARY, &padded("{}", MAX_MESSAGE_BYTES)),
+                intake(VOCABULARY, &padded("{}", MAX_MESSAGE_BYTES + 1)),
+            ),
+            (
+                "accept_message",
+                "vocabulary",
+                accept_message(&at_v, &m, &s),
+                accept_message(&over_v, &m, &s),
+            ),
+            (
+                "accept_message",
+                "message",
+                accept_message(VOCABULARY, &padded(&m, MAX_MESSAGE_BYTES), &s),
+                accept_message(VOCABULARY, &padded(&m, MAX_MESSAGE_BYTES + 1), &s),
+            ),
+            (
+                "accept_message",
+                "sender",
+                accept_message(VOCABULARY, &m, &padded(&s, cap("accept_message", "sender"))),
+                accept_message(
+                    VOCABULARY,
+                    &m,
+                    &padded(&s, cap("accept_message", "sender") + 1),
+                ),
+            ),
+            (
+                "acknowledgement",
+                "vocabulary",
+                acknowledgement(&at_v, "speaking", REFERENCE),
+                acknowledgement(&over_v, "speaking", REFERENCE),
+            ),
+            (
+                "acknowledgement",
+                "category",
+                acknowledgement(VOCABULARY, "speaking", REFERENCE),
+                acknowledgement(VOCABULARY, &"a".repeat(MAX_ID_CHARS + 1), REFERENCE),
+            ),
+            (
+                "acknowledgement",
+                "reference",
+                acknowledgement(VOCABULARY, "speaking", REFERENCE),
+                acknowledgement(VOCABULARY, "speaking", &format!("{REFERENCE} ")),
+            ),
         ] {
-            assert_eq!(parse(&at)["ok"], true, "{entry}.{argument} at its cap: {at}");
-            assert_eq!(over, oversized(entry, argument), "{entry}.{argument} over its cap");
+            assert_eq!(
+                parse(&at)["ok"],
+                true,
+                "{entry}.{argument} at its cap: {at}"
+            );
+            assert_eq!(
+                over,
+                oversized(entry, argument),
+                "{entry}.{argument} over its cap"
+            );
         }
         assert_eq!(cap("acknowledgement", "reference"), REFERENCE.len());
-        assert_eq!(error(&oversized("accept_message", "sender")), json!({"type": "InvalidSender"}));
-        assert_eq!(error(&oversized("acknowledgement", "reference")), json!({"type": "InvalidReference"}));
+        assert_eq!(
+            error(&oversized("accept_message", "sender")),
+            json!({"type": "InvalidSender"})
+        );
+        assert_eq!(
+            error(&oversized("acknowledgement", "reference")),
+            json!({"type": "InvalidReference"})
+        );
     }
 
     #[test]
     fn given_an_unknown_entry_or_argument_then_oversized_answers_unknown_entry() {
-        for (e, a) in [("intake", "message"), ("", ""), ("limits", "x"), ("intake", "intake")] {
+        for (e, a) in [
+            ("intake", "message"),
+            ("", ""),
+            ("limits", "x"),
+            ("intake", "intake"),
+        ] {
             assert_eq!(error(&oversized(e, a)), json!({"type": "UnknownEntry"}));
         }
         let long = "x".repeat(cap("oversized", "entry") + 1);
-        assert_eq!(error(&oversized(&long, "partial")), json!({"type": "UnknownEntry"}));
+        assert_eq!(
+            error(&oversized(&long, "partial")),
+            json!({"type": "UnknownEntry"})
+        );
     }
 
     /// The committed export list equals the `#[wasm_bindgen]` items in the
@@ -273,12 +408,18 @@ mod security {
             .iter()
             .map(|(e, a)| format!("{e}: {}", a.join(" ")).trim_end().to_owned())
             .collect();
-        assert_eq!(lines, committed, "exports.txt must list every export and its string arguments");
+        assert_eq!(
+            lines, committed,
+            "exports.txt must list every export and its string arguments"
+        );
         let caps = parse(&limits());
         let mut counted = 0;
         for (entry, args) in &found {
             for a in args {
-                assert!(caps["bytes"][entry][a].is_u64(), "{entry}.{a} has no cap in limits()");
+                assert!(
+                    caps["bytes"][entry][a].is_u64(),
+                    "{entry}.{a} has no cap in limits()"
+                );
                 counted += 1;
             }
         }
@@ -288,7 +429,10 @@ mod security {
             .values()
             .map(|m| m.as_object().unwrap().len())
             .sum();
-        assert_eq!(listed, counted, "limits() lists a cap for an argument that isn't exported");
+        assert_eq!(
+            listed, counted,
+            "limits() lists a cap for an argument that isn't exported"
+        );
     }
 
     fn exported_from_source() -> Vec<(String, Vec<String>)> {
@@ -350,19 +494,39 @@ mod security {
 
     fn tree(invert: &str) -> String {
         let out = std::process::Command::new(env!("CARGO"))
-            .args(["tree", "--offline", "--locked", "-p", "antiphon-wasm", "-e", "features,normal", "-i", invert])
+            .args([
+                "tree",
+                "--offline",
+                "--locked",
+                "-p",
+                "antiphon-wasm",
+                "-e",
+                "features,normal",
+                "-i",
+                invert,
+            ])
             .current_dir(env!("CARGO_MANIFEST_DIR"))
             .output()
             .unwrap();
-        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
         String::from_utf8(out.stdout).unwrap()
     }
 
     #[test]
     fn the_wasm_crate_never_turns_on_serde_jsons_raw_value_or_counterpoints_edge_feature() {
         let serde = tree("serde_json");
-        assert!(serde.contains("serde_json") && !serde.contains("raw_value"), "{serde}");
+        assert!(
+            serde.contains("serde_json") && !serde.contains("raw_value"),
+            "{serde}"
+        );
         let cp = tree("counterpoint");
-        assert!(cp.contains("counterpoint") && !cp.contains("\"edge\""), "{cp}");
+        assert!(
+            cp.contains("counterpoint") && !cp.contains("\"edge\""),
+            "{cp}"
+        );
     }
 }
