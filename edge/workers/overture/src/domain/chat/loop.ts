@@ -64,15 +64,16 @@ export function opening(system: string, history: readonly { role: "user" | "assi
 
 const sound = (v: unknown): number | null => (typeof v === "number" && Number.isSafeInteger(v) && v >= 0 ? v : null);
 
-/** The usage a Workers AI answer reports: total_tokens, else prompt plus completion tokens, else null. */
+/** The usage a Workers AI answer reports: the larger of total_tokens and prompt plus completion tokens, whichever are reported, else null. */
 export function usageOf(usage: unknown): number | null {
   if (usage === null || typeof usage !== "object") return null;
   const u = usage as Record<string, unknown>;
   const total = sound(u["total_tokens"]);
-  if (total !== null) return total;
   const p = sound(u["prompt_tokens"]);
   const c = sound(u["completion_tokens"]);
-  return p !== null && c !== null ? p + c : null;
+  const sum = p !== null && c !== null ? p + c : null;
+  // Both reported: settle the larger, so a short total never undercounts.
+  return total === null ? sum : sum === null ? total : Math.max(total, sum);
 }
 
 function callOf(v: unknown, i: number): ToolCall | null {
@@ -95,7 +96,16 @@ export function answerOf(raw: unknown): ModelAnswer {
   const message = (choice?.["message"] ?? {}) as Record<string, unknown>;
   const text = typeof message["content"] === "string" ? message["content"] : typeof o["response"] === "string" ? o["response"] : "";
   const rawCalls = Array.isArray(message["tool_calls"]) ? message["tool_calls"] : Array.isArray(o["tool_calls"]) ? o["tool_calls"] : [];
-  const toolCalls = rawCalls.map(callOf).filter((c): c is ToolCall => c !== null);
+  // A repeated id would pair two results with one call: each id after the first use is replaced.
+  const seen = new Set<string>();
+  const toolCalls = rawCalls
+    .map(callOf)
+    .filter((c): c is ToolCall => c !== null)
+    .map((c, i) => {
+      const id = seen.has(c.id) ? `call_${i}` : c.id;
+      seen.add(id);
+      return id === c.id ? c : { ...c, id };
+    });
   return { text, toolCalls, usage: usageOf(o["usage"]) };
 }
 
@@ -117,19 +127,24 @@ export function decide(answer: ModelAnswer, made: number, limit: number, final: 
   return text === "" ? { kind: "failed" } : { kind: "answer", text };
 }
 
+/** A call's arguments as compact JSON when they are a JSON object within ARGS_MAX_BYTES, else null. */
+export function soundArgs(args: string): string | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(args);
+  } catch {
+    return null;
+  }
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+  const json = JSON.stringify(parsed);
+  return new TextEncoder().encode(json).byteLength > ARGS_MAX_BYTES ? null : json;
+}
+
 /** How one model-made call should run: a known Tool with sound arguments, or the fixed text the model gets back instead. */
 export function vetCall(call: ToolCall, known: ReadonlySet<string>): { readonly run: true; readonly tool: string; readonly argsJson: string } | { readonly run: false; readonly result: string } {
   if (!known.has(call.name)) return { run: false, result: UNKNOWN_TOOL };
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(call.arguments);
-  } catch {
-    return { run: false, result: TOOL_FAILED };
-  }
-  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return { run: false, result: TOOL_FAILED };
-  const argsJson = JSON.stringify(parsed);
-  if (new TextEncoder().encode(argsJson).byteLength > ARGS_MAX_BYTES) return { run: false, result: TOOL_FAILED };
-  return { run: true, tool: call.name, argsJson };
+  const argsJson = soundArgs(call.arguments);
+  return argsJson === null ? { run: false, result: TOOL_FAILED } : { run: true, tool: call.name, argsJson };
 }
 
 /** The text of an MCP call result PublicChat answered (JSON), cut to `maxChars` code points. Anything unreadable is the fixed failure text. */
@@ -155,9 +170,14 @@ export function toolResultText(resultJson: string, maxChars: number): string {
   return Array.from(text).slice(0, maxChars).join("") + CUT;
 }
 
-/** The messages after a model answer that asked for `calls`, with each call's result (in order) under the tool role. */
+/**
+ * The messages after a model answer that asked for `calls`, with each call's
+ * result (in order) under the tool role. Each call's arguments go back
+ * normalized: compact JSON when sound, else "{}", so arguments the model
+ * mangled never reach the next call (its result already says the Tool failed).
+ */
 export function withToolResults(messages: readonly Message[], answer: ModelAnswer, calls: readonly ToolCall[], results: readonly string[]): Message[] {
-  const asked: Message = { role: "assistant", content: answer.text, tool_calls: calls.map((c) => ({ id: c.id, type: "function" as const, function: { name: c.name, arguments: c.arguments } })) };
+  const asked: Message = { role: "assistant", content: answer.text, tool_calls: calls.map((c) => ({ id: c.id, type: "function" as const, function: { name: c.name, arguments: soundArgs(c.arguments) ?? "{}" } })) };
   return [...messages, asked, ...calls.map((c, i): Message => ({ role: "tool", tool_call_id: c.id, content: results[i] ?? TOOL_FAILED }))];
 }
 
@@ -166,12 +186,22 @@ export function boundParts(messages: readonly Message[], tools: readonly McpTool
   const texts: string[] = [];
   for (const m of messages) {
     texts.push(m.content);
-    if (m.role === "assistant" && m.tool_calls !== undefined) for (const c of m.tool_calls) texts.push(c.function.name, c.function.arguments, c.id);
+    // Arguments count in their longest form too: a template may re-render them with spaces (tojson).
+    if (m.role === "assistant" && m.tool_calls !== undefined) for (const c of m.tool_calls) texts.push(c.function.name, argsBound(c.function.arguments), c.id);
     if (m.role === "tool") texts.push(m.tool_call_id);
   }
   // Tools are sent as JSON; ASCII-escaped and indented is the longest form a template renders, so count that.
   if (tools !== null && tools.length > 0) texts.push(asciiJson(modelTools(tools)));
   return { texts, messages: messages.length };
+}
+
+/** Arguments in their longest rendered form (asciiJson); text that isn't JSON counts as it is, escaped. */
+function argsBound(args: string): string {
+  try {
+    return asciiJson(JSON.parse(args));
+  } catch {
+    return asciiJson(args);
+  }
 }
 
 /** `v` as indented JSON with every non-ASCII character escaped: never shorter than any JSON rendering a template makes with an indent of up to 4. */
