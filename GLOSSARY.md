@@ -196,17 +196,21 @@ Overture's words (D-31, D-80 to D-89).
 | Term | Code identifier | Meaning |
 | --- | --- | --- |
 | **Message** | `Message`, `MessageRef` | What a sender wants Stephen to know: free text, their stated name and optional organisation and role, a Category they picked, any timing, and an optional Reply contact. Owned by the sender's Subject. Its reference is random and is what the sender and the Owner use to name it. |
-| **Sender** | `SubjectId` | The Subject that sent a Message: a verified Visitor, or the reserved chat Subject for chat sends. |
+| **Sender** | `Sender` (`Verified`, `Chat`) | Who sent a Message: a verified Visitor's SubjectId, or a chat visitor keyed by their hashed chat session (chat sends arrive with FU-764). |
 | **Stored Message** | `StoredMessage`, `store_message`, `read_stored_message` | A Message with its Sender and Confirmation, as the canonical bytes Antiphon keeps. Read back exactly, without the Vocabulary, so a later change to the Vocabulary never changes or breaks a Message already sent (ANT-0002). |
 | **Stored triage record** | `StoredTriage`, `store_triage`, `read_stored_triage` | What Triage decided for one Stored Message (the Triage result without model text, the Fit hint result, the sender facts, the policy and the Decision), as canonical bytes. Read back only bound to that Message and only if the core would write exactly those bytes again, so the Priority can't be edited outside the core (ANT-0002). |
 | **Stated** | `Stated<T>` | A value the sender typed about themselves (name, organisation, role). Always shown labelled as stated, never as fact. |
-| **Intake** | `antiphon.intake`, `IntakeGaps` | Checking a partial Message and returning what is still missing: first the Categories to choose from, then the chosen Category's Intake form and its open Fields. Stores nothing. |
+| **Intake** | `antiphon.intake`, `Intake` | Checking a partial Message and returning what is still missing: first the Categories to choose from, then the chosen Category's Intake form and its open Fields. Stores nothing. |
+| **Gap** | `Gap` | One open question Intake answers: a Message key or a Field still to fill, and why (missing, or not a Reply contact). |
 | **Confirmed** | `Confirmation` | A Message the sender accepted (and may have edited) in their own client's elicitation form before it was stored (D-92). Otherwise `unconfirmed`. Shown to the Owner; never raises a Priority cap. |
 | **Unverified** | | A Message sent through the chat, whose sender gave no email (D-97). |
-| **Acknowledgement** | `ACK` | The fixed answer to a send: delivered, its reference, a person reads every Message, no reply time promised (D-104). |
+| **Acknowledgement** | `Acknowledgement` | The fixed answer to a send: delivered, its reference, a person reads every Message, no reply time promised (D-104). |
+| **Claim** | `ConfirmClaim` | What a confirmation's signed `requestState` binds: the Sender, the Category and form revision, the Message hash asked about, a nonce and an expiry. Accepted once (FU-765). |
+| **Duplicate key** | `DuplicateKey` | The sender and the Message's normalised text, hashed: a second send with the same key inside the duplicate window raises the first Message's count instead of storing another. |
+| **Plain text** | `PlainText` | Text the core accepts from a sender or the Owner: no refused characters (Counterpoint's table), within its length cap. |
 | **Reply contact** | `ReplyContact` | How the sender asks to be answered: an email address or an https link they chose to share. Unverified. Antiphon never sends to it (D-95). |
-| **Triage** | `Triage`, `TriageSuggestion` | Working out a Message's Category, Tags, suggested Priority, spam likelihood and machine summary. The model suggests; `antiphon-core` decides (D-93). |
-| **Untriaged** | `TriageState::Untriaged` | A Message whose Triage failed or wasn't run (cap reached, schema miss). Starts at Normal; a met Fit hint can raise it, never above the cap. |
+| **Triage** | `Triage`, `Suggestion` | Working out a Message's Category, Tags, suggested Priority, spam likelihood and machine summary. The model suggests; `antiphon-core` decides (D-93). |
+| **Untriaged** | `Triage::Untriaged` | A Message whose Triage failed or wasn't run (cap reached, schema miss). Starts at Normal; a met Fit hint can raise it, never above the cap. |
 | **Category** | `Category` | What kind of Message it is, from the Owner's Vocabulary. One per Message. Each has its own Intake form and Closing line (D-100). |
 | **Intake form** | `IntakeForm` | A Category's Fields: what Antiphon asks for once it knows the reason. Defined by the Owner, checked in Rust, never in the repo (D-100). |
 | **Field** | `Field`, `FieldId` | One question on an Intake form: label, Field kind, required or not, one line of help text. |
@@ -218,13 +222,13 @@ Overture's words (D-31, D-80 to D-89).
 | **Vocabulary** | `Vocabulary` | The Owner's Categories (each with a default Priority suggestion, an Intake form, a Closing line and Fit hints) and Tags; set through his Tools, never in the repo (D-98, D-100). |
 | **Priority** | `Priority` | Urgent, High, Normal or Low, plus Spam. Decides how soon the Owner hears. The Priority in effect is the suggestion after the caps (D-93). |
 | **Priority cap** | `priority_cap` | The highest Priority a Message can have given facts Triage can't change: a Known, Recognised, first-time or Blocked sender, or a chat sender (D-102). Nothing lifts a Priority above it. |
-| **Known sender** | `KnownSender` | A Subject the Owner has marked as someone he knows; only their Messages can be Urgent. |
-| **Recognised sender** | `RecognisedSender` | A verified Subject one of whose earlier Messages the Owner marked handled. Their Messages can be High. |
+| **Known sender** | `Standing::Known` | A Subject the Owner has marked as someone he knows; only their Messages can be Urgent. |
+| **Recognised sender** | `Standing::Recognised` | A verified Subject one of whose earlier Messages the Owner marked handled. Their Messages can be High. |
 | **Chat model Scope set** | `ScopeSet::chat_model()` | The Public scope set minus every Scope that allows a write; what Overture's chat model can list and call (D-91). |
-| **Blocked sender** | `BlockedSender` | A Subject the Owner has blocked. Their Messages are accepted with the same answer and stored as Spam. |
-| **Notification** | `Notification` | One email to the Owner about one Message, or a Digest. Recorded so it is sent at most once. |
+| **Blocked sender** | `Standing::Blocked` | A Subject the Owner has blocked. Their Messages are accepted with the same answer and stored as Spam. |
+| **Notification** | `Plan`, `Planned` | One email to the Owner about one Message, or a Digest. Recorded so it is sent at most once. |
 | **Digest** | `Digest` | One daily email listing the Normal Messages since the last one, and in flood mode or past the Urgent daily cap the High and Urgent ones too. Never Low or Spam. |
-| **Flood mode** | `FloodMode` | The state when Messages arrive faster than a threshold: no per-Message emails, one flood alert, Digests only (D-97). |
+| **Flood mode** | `FloodState` | The state when Messages arrive faster than a threshold: no per-Message emails, one flood alert, Digests only (D-97). |
 | **Handled** | `MessageState::Handled` | The Owner has dealt with a Message. Starts its retention clock (D-99). A sender sees received, read or handled. |
 
 ## Publishing
