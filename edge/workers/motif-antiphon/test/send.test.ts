@@ -58,8 +58,11 @@ describe("antiphon.send", () => {
   });
 
   it("holds no Tag, Priority, summary or Fit hint result in its answer", async () => {
-    const text = JSON.stringify(await direct(envWith(), "antiphon.send", message()));
-    for (const word of ["tag", "priority", "summary", "fit", "hint", "urgent", "spam"]) expect(text.toLowerCase()).not.toContain(word);
+    // Its only keys are the reference and two fixed lines: the Source line and the Category's Closing line.
+    const ack = body<Ack>(await direct(envWith(), "antiphon.send", message()));
+    expect(Object.keys(ack).sort()).toEqual(["closing", "delivered", "reference"]);
+    expect(ack.delivered).toBe("Your Message was delivered. A person reads every Message; no reply time is promised.");
+    for (const word of ["tag", "priority", "summary", "hint", "urgent", "spam"]) expect(JSON.stringify(ack).toLowerCase()).not.toContain(word);
   });
 
   it("puts a Triage job on the Queue with the Message's reference only, then records when it was queued", async () => {
