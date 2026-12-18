@@ -115,11 +115,15 @@ describe("given a plain-HTTP request (D-44)", () => {
 });
 
 describe("given a chat path (OVT-0005)", () => {
+  it("then /chat/turn is the chat's turn route for any method, which its own gate then checks (OVT-0005 PR 2)", () => {
+    for (const m of ["POST", "GET"]) expect(at("/chat/turn", m, "https:")).toEqual({ kind: "chat", name: "turn" });
+  });
+
   it("then /chat/session is the chat's session route for any method or scheme, which its own gate then checks", () => {
     for (const m of ["POST", "GET", "PUT"]) for (const scheme of ["https:", "http:"]) expect(at("/chat/session", m, scheme)).toEqual({ kind: "chat", name: "session" });
   });
 
-  it.each(["/chat", "/chat/", "/chat/session/", "/chat/Session", "/chat/sessions", "/chat/turn", "/chat/toString", "/chat/__proto__"])("security: then %s isn't a chat route", (path) => {
+  it.each(["/chat", "/chat/", "/chat/session/", "/chat/Session", "/chat/sessions", "/chat/turn/", "/chat/Turn", "/chat/toString", "/chat/__proto__"])("security: then %s isn't a chat route", (path) => {
     expect(at(path, "POST")).toEqual({ kind: "not-found" });
   });
 });
