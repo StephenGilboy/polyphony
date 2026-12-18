@@ -1,7 +1,7 @@
 // FER-0007 in the Workers runtime: Counterpoint's Owner code rules (D-34)
 // reached from TypeScript, every decision made in WASM. The HMAC is the
 // shell's (Fermata), so a "valid code" here is the step the shell matched.
-import { acceptCode, alertWindowSince, attemptAllowed, candidateSteps, codeWellFormed, failureWindowStart, pendingExpired } from "@polyphony/counterpoint";
+import { acceptCode, alertWindowSince, attemptAllowed, candidateSteps, codeWellFormed, failureWindowStart, ownerTotpSource, pendingExpired } from "@polyphony/counterpoint";
 import { describe, expect, it } from "vitest";
 import { errorOf, value } from "./helpers";
 
@@ -60,5 +60,21 @@ describe("Owner code rules from TypeScript", () => {
     expect(errorOf(pendingExpired(NOW, 2 ** 53))).toEqual({ type: "TimeOutOfRange" });
     expect(errorOf(attemptAllowed("4" as unknown as number))).toEqual({ type: "MalformedInput" });
     expect(errorOf(codeWellFormed(123456 as unknown as string))).toEqual({ type: "MalformedInput" });
+  });
+});
+
+describe("which secret checks Owner codes (FER-0012, D-374)", () => {
+  const CURRENT = "0123456789abcdef".repeat(4);
+  const OLDER = "fedcba9876543210".repeat(4);
+
+  it("the deploy secret with no Live enrolment, the stored one over the same deploy secret, the deploy one over another", () => {
+    expect(value(ownerTotpSource(CURRENT, undefined))).toBe("Deploy");
+    expect(value(ownerTotpSource(CURRENT, CURRENT))).toBe("Stored");
+    expect(value(ownerTotpSource(CURRENT, OLDER))).toBe("Deploy");
+  });
+
+  it("security: no deploy secret, or a malformed one, is no secret at all", () => {
+    expect(value(ownerTotpSource(undefined, CURRENT))).toBe("Absent");
+    expect(value(ownerTotpSource(CURRENT.toUpperCase(), CURRENT.toUpperCase()))).toBe("Absent");
   });
 });

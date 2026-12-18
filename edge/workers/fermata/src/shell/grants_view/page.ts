@@ -57,7 +57,7 @@ import { alertLockdown } from "../lockdown/alert.ts";
 import { revokeAll } from "../lockdown/revoke_all.ts";
 import { drawBackupSet, ownerBackupKeyFrom } from "../owner_grant/backup.ts";
 import { checkOwnerCode } from "../owner_grant/check.ts";
-import { ownerTotpKeyFrom } from "../owner_grant/totp.ts";
+import { ownerTotpKeyFor } from "../owner_grant/totp.ts";
 import { writeEnd } from "../oauth/ends.ts";
 import { formOf } from "../oauth/link.ts";
 import { type Pages, keyedHash, pagesFor } from "../pages.ts";
@@ -165,7 +165,7 @@ export function grantsPage(deps: EmailSignInDeps = defaultDeps()) {
         return unavailableNow();
       }
       const session = read?.value ?? null;
-      const key = await ownerTotpKeyFrom(c.env);
+      const key = await ownerTotpKeyFor(c.env, c.db, c.fermata.ownerSubjectId);
       if (oldHash === null || session === null || session.ownerVerified || key === null || !grantsSessionIsOwner(session.subjectId, c.fermata.ownerSubjectId)) return seeOther(GRANTS_PATH);
 
       const typed = ownerStepCodeOf((await formOf(request, OWNER_STEP_FORM_MAX)) ?? "");
@@ -236,7 +236,7 @@ export function grantsPage(deps: EmailSignInDeps = defaultDeps()) {
         logFermata(c.fermata.log, "grants_session_read_failed");
         return unavailableNow();
       }
-      const key = await ownerTotpKeyFrom(c.env);
+      const key = await ownerTotpKeyFor(c.env, c.db, c.fermata.ownerSubjectId);
       if (session === null || !session.ownerVerified || key === null || !grantsSessionIsOwner(session.subjectId, c.fermata.ownerSubjectId)) return seeOther(GRANTS_PATH);
       const owner = session.subjectId;
       const backupKey = await ownerBackupKeyFrom(c.env);
@@ -315,7 +315,7 @@ export function grantsPage(deps: EmailSignInDeps = defaultDeps()) {
         logFermata(c.fermata.log, "grants_session_read_failed");
         return unavailableNow();
       }
-      const key = await ownerTotpKeyFrom(c.env);
+      const key = await ownerTotpKeyFor(c.env, c.db, c.fermata.ownerSubjectId);
       if (session === null || !session.ownerVerified || key === null || !grantsSessionIsOwner(session.subjectId, c.fermata.ownerSubjectId)) return seeOther(GRANTS_PATH);
       const owner = session.subjectId;
       const form = lockdownFormOf((await formOf(request, OWNER_STEP_FORM_MAX)) ?? "");
@@ -534,7 +534,7 @@ async function list(request: Request, c: GrantsContext, p: Pages, session: Grant
       const panel: LockdownPanel = { on, since, ...(answer?.at === "lockdown" ? { error: answer.error, typed: answer.typed } : {}) };
       lockdownOn = on;
       owner = { kind: "all", others: all.others, more: all.more, backup, lockdown: panel };
-    } else if ((await ownerTotpKeyFrom(c.env)) !== null) owner = answer?.at === "step" ? { kind: "step", error: answer.error, typed: answer.typed } : { kind: "step" };
+    } else if ((await ownerTotpKeyFor(c.env, c.db, c.fermata.ownerSubjectId)) !== null) owner = answer?.at === "step" ? { kind: "step", error: answer.error, typed: answer.typed } : { kind: "step" };
   }
   const query = new URL(request.url).searchParams;
   // Counterpoint decides whether Forget me may erase this Subject; anything but Allowed shows the Owner's words, never the form.
