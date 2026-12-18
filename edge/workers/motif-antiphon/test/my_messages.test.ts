@@ -3,7 +3,7 @@
 // (test/fixtures/direct.ts for chosen bindings).
 import { OTHER_TEST_KEY, TEST_KEY, TEST_SUBJECT } from "@polyphony/testkit/claims";
 import { beforeEach, describe, expect, it } from "vitest";
-import { REFUSED, nowSeconds, result, sign } from "./helpers.ts";
+import { REFUSED, logsOf, nowSeconds, result, sign } from "./helpers.ts";
 import { FakeQueue, direct, envWith } from "./fixtures/direct.ts";
 import { DB, antiphonClaims, body, reset, written } from "./fixtures/world.ts";
 import { antiphonDomain } from "../src/shell/domain.ts";
@@ -47,6 +47,41 @@ describe("antiphon.my_messages", () => {
     const theirs = body<Ack>(await direct(e, "antiphon.send", message(1), { subject: OTHER })).reference;
     await DB.prepare("UPDATE messages SET sender_key = ? WHERE reference = ?").bind(TEST_SUBJECT, theirs).run();
     expect(body<Mine>(await direct(e, "antiphon.my_messages", {}))).toEqual({ messages: [] });
+  });
+
+  it("answers Messages sent in the same minute newest first", async () => {
+    const e = envWith();
+    const sent: string[] = [];
+    for (let i = 0; i < 4; i++) sent.push(body<Ack>(await direct(e, "antiphon.send", message(i))).reference);
+    await DB.prepare("UPDATE messages SET arrived_minute = 1000").bind().run();
+    expect(body<Mine>(await direct(e, "antiphon.my_messages", {})).messages.map((m) => m.reference)).toEqual(sent.reverse());
+  });
+
+  it("answers at most 100 Messages, the newest", async () => {
+    const e = envWith();
+    await direct(e, "antiphon.send", message(0));
+    const row = await DB.prepare("SELECT * FROM messages LIMIT 1").first<Record<string, unknown>>();
+    for (let i = 1; i <= 100; i++) {
+      await DB.prepare(
+        "INSERT INTO messages (reference, sender_key, stored, hash, duplicate_key, category, form_revision, arrived_minute) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+      )
+        .bind(`AN-0000000000${String(i).padStart(3, "0")}`, TEST_SUBJECT, row?.stored, row?.hash, `dup-${i}`, row?.category, row?.form_revision, (row?.arrived_minute as number) + i)
+        .run();
+    }
+    const mine = body<Mine>(await direct(e, "antiphon.my_messages", {})).messages;
+    expect(mine).toHaveLength(100);
+    expect(mine[0]?.reference).toBe("AN-0000000000100");
+    expect(mine.map((m) => m.reference)).not.toContain(row?.reference);
+  });
+
+  it("logs how many Messages it answered, and not_yours when antiphon-core left a row out", async () => {
+    const e = envWith();
+    await direct(e, "antiphon.send", message(1));
+    const theirs = body<Ack>(await direct(e, "antiphon.send", message(2), { subject: OTHER })).reference;
+    await DB.prepare("UPDATE messages SET sender_key = ? WHERE reference = ?").bind(TEST_SUBJECT, theirs).run();
+    const lines = await logsOf(() => direct(e, "antiphon.my_messages", {}));
+    expect(lines).toHaveLength(1);
+    expect(JSON.parse(lines[0] as string)).toMatchObject({ outcome: "ok", tool: "antiphon.my_messages", count: 1, reason: "not_yours" });
   });
 
   it("security: given Message text that tells a model to act, it is stored as given and never returned as anything but data", async () => {
