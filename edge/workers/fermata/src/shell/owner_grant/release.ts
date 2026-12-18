@@ -30,7 +30,7 @@ import { type D1Database, type StoredPendingOwnerGrant, appendAudit, endPendingO
 import { alertOwner } from "./alert.ts";
 import { ownerBackupKeyFrom } from "./backup.ts";
 import { checkOwnerCode } from "./check.ts";
-import { ownerTotpKeyFrom } from "./totp.ts";
+import { ownerTotpKeyFor } from "./totp.ts";
 
 const MAX_FORM_BYTES = 1024;
 
@@ -88,7 +88,7 @@ export async function ownerGrant(request: Request, env: Readonly<Record<string, 
     logFermata(f.log, "owner_grant_cross_site");
     return new Response("Cross-site requests are refused.\n", { status: 403, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
   }
-  const key = await ownerTotpKeyFrom(env);
+  const key = await ownerTotpKeyFor(env, db, f.ownerSubjectId);
   const value = ownerGrantCookieOf(request.headers.get("cookie"));
   if (key === null || value === null) return ended(p, "gone");
   const cookieHash = await keyedHash(p.key, ownerGrantHashInput(value));

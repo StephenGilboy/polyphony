@@ -3,7 +3,9 @@
 //! grant's expiry. Times, steps and counts travel as whole, non-negative
 //! numbers no larger than 2^53 - 1; anything else is refused, never rounded.
 
-use counterpoint::{CodeDecision, CounterpointError, OwnerAttempt, TotpStep, UnixSeconds};
+use counterpoint::{
+    CodeDecision, CounterpointError, OwnerAttempt, OwnerTotpSource, TotpStep, UnixSeconds,
+};
 use wasm_bindgen::prelude::wasm_bindgen;
 
 use crate::envelope::{answer, unix_seconds};
@@ -66,4 +68,18 @@ pub fn failure_window_start(now: f64) -> String {
 #[wasm_bindgen]
 pub fn alert_window_since(now: f64) -> String {
     answer::<UnixSeconds>(unix_seconds(now).map(counterpoint::alert_window_since))
+}
+
+/// Which secret checks Owner codes (FER-0012, D-374): the deploy secret's
+/// fingerprint (absent when it is absent) and the Live enrolment's recorded
+/// one (absent for none).
+#[wasm_bindgen]
+pub fn owner_totp_source(
+    deploy_fingerprint: Option<String>,
+    live_replaces: Option<String>,
+) -> String {
+    answer::<OwnerTotpSource>(Ok(counterpoint::owner_totp_source(
+        deploy_fingerprint.as_deref(),
+        live_replaces.as_deref(),
+    )))
 }
