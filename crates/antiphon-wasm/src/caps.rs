@@ -3,21 +3,26 @@
 //! input before copying it into WASM, with Rust's own answer.
 //!
 //! Text the core reads has the core's own cap (`limits::MAX_*_BYTES`, and
-//! `MAX_ID_CHARS` for a Category id). A sender and a Message reference are
-//! formats rather than limits: the longest sender wire and the reference's
-//! one length. Every argument is held to its cap before any is read, in
+//! `MAX_ID_CHARS` for a Category id). A stored value has the core's stored
+//! caps, and a verified claim the core's `MAX_CLAIM_BYTES`. A sender, a
+//! Message reference and a nonce are formats rather than limits: the
+//! longest sender wire, the reference's and the nonce's one length. Every argument is held to its cap before any is read, in
 //! argument order, so an answer never depends on whether TypeScript or Rust
 //! saw the size first.
 
 use std::collections::BTreeMap;
 
+use antiphon_core::ClaimRefusal;
 use antiphon_core::Rule;
-use antiphon_core::limits::{MAX_ID_CHARS, MAX_MESSAGE_BYTES, MAX_VOCABULARY_BYTES};
+use antiphon_core::limits::{
+    MAX_CLAIM_BYTES, MAX_ID_CHARS, MAX_MESSAGE_BYTES, MAX_STORED_MESSAGE_BYTES,
+    MAX_STORED_TRIAGE_BYTES, MAX_VOCABULARY_BYTES,
+};
 use schemars::JsonSchema;
 use serde::Serialize;
 use wasm_bindgen::prelude::wasm_bindgen;
 
-use crate::envelope::{BindingError, answer, plain};
+use crate::envelope::{BindingError, answer, plain, stored_invalid};
 
 /// A SubjectId or chat session: 43 characters of unpadded base64url.
 const ID_43: usize = 43;
@@ -28,6 +33,9 @@ const SENDER_BYTES: usize = r#"{"verified":""}"#.len() + ID_43;
 /// A Message reference: `AN-` and 13 Crockford characters.
 const REFERENCE_CHARS: usize = 16;
 
+/// A nonce: 16 bytes in lower-case hex.
+const NONCE_CHARS: usize = 32;
+
 /// What an argument over its cap answers.
 #[derive(Clone, Copy)]
 enum Over {
@@ -37,13 +45,19 @@ enum Over {
     Sender,
     /// `InvalidReference`.
     Reference,
+    /// `StoredInvalid` for this argument.
+    Stored,
+    /// `ClaimRefused` as `malformed`.
+    Claim,
+    /// `InvalidNonce`.
+    Nonce,
     /// `UnknownEntry` (`oversized`'s own arguments).
     Entry,
 }
 
 type Cap = (&'static str, &'static str, usize, Over);
 
-const CAPS: [Cap; 11] = [
+const CAPS: [Cap; 25] = [
     (
         "check_vocabulary",
         "vocabulary",
@@ -79,14 +93,50 @@ const CAPS: [Cap; 11] = [
         REFERENCE_CHARS,
         Over::Reference,
     ),
-    // `limits` takes nothing; listed so the table names every export.
+    (
+        "confirm_request",
+        "vocabulary",
+        MAX_VOCABULARY_BYTES,
+        Over::Core,
+    ),
+    ("confirm_request", "message", MAX_MESSAGE_BYTES, Over::Core),
+    ("confirm_request", "sender", SENDER_BYTES, Over::Sender),
+    ("confirm_request", "nonce", NONCE_CHARS, Over::Nonce),
+    (
+        "accept_confirmed",
+        "vocabulary",
+        MAX_VOCABULARY_BYTES,
+        Over::Core,
+    ),
+    (
+        "accept_confirmed",
+        "verified_claim",
+        MAX_CLAIM_BYTES,
+        Over::Claim,
+    ),
+    ("accept_confirmed", "message", MAX_MESSAGE_BYTES, Over::Core),
+    ("accept_confirmed", "reply", MAX_MESSAGE_BYTES, Over::Core),
+    ("accept_confirmed", "sender", SENDER_BYTES, Over::Sender),
+    (
+        "my_message",
+        "stored",
+        MAX_STORED_MESSAGE_BYTES,
+        Over::Stored,
+    ),
+    ("my_message", "caller", SENDER_BYTES, Over::Sender),
+    (
+        "retention",
+        "stored",
+        MAX_STORED_MESSAGE_BYTES,
+        Over::Stored,
+    ),
+    ("retention", "triage", MAX_STORED_TRIAGE_BYTES, Over::Stored),
     ("oversized", "entry", NAME_BYTES, Over::Entry),
+    ("oversized", "argument", NAME_BYTES, Over::Entry),
 ];
 
 /// The longest entry point or argument name, `oversized`'s own cap.
 const NAME_BYTES: usize = "public_categories".len();
-
-const OVERSIZED_ARGUMENT: Cap = ("oversized", "argument", NAME_BYTES, Over::Entry);
 
 const _: () = {
     let mut i = 0;
@@ -98,7 +148,6 @@ const _: () = {
 
 fn find(entry: &str, argument: &str) -> Option<&'static Cap> {
     CAPS.iter()
-        .chain(std::iter::once(&OVERSIZED_ARGUMENT))
         .find(|(e, a, _, _)| *e == entry && *a == argument)
 }
 
@@ -107,6 +156,11 @@ fn refusal(&(_, argument, _, over): &Cap) -> BindingError {
         Over::Core => BindingError::rule(argument, Rule::TooLarge),
         Over::Sender => BindingError::InvalidSender,
         Over::Reference => BindingError::InvalidReference,
+        Over::Stored => stored_invalid(argument),
+        Over::Claim => BindingError::ClaimRefused {
+            why: ClaimRefusal::Malformed,
+        },
+        Over::Nonce => BindingError::InvalidNonce,
         Over::Entry => BindingError::UnknownEntry,
     }
 }
@@ -139,7 +193,7 @@ pub struct Limits {
 #[wasm_bindgen]
 pub fn limits() -> String {
     let mut bytes: BTreeMap<String, BTreeMap<String, usize>> = BTreeMap::new();
-    for (e, a, n, _) in CAPS.iter().chain(std::iter::once(&OVERSIZED_ARGUMENT)) {
+    for (e, a, n, _) in CAPS.iter() {
         bytes
             .entry((*e).to_owned())
             .or_default()

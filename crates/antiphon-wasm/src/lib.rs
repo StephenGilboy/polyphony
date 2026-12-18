@@ -27,11 +27,13 @@
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
+mod after_send;
 mod caps;
 mod envelope;
 mod send;
 mod wire;
 
+pub use after_send::{ConfirmRequest, MyMessage};
 pub use caps::{Limits, limits, oversized};
 pub use envelope::BindingError;
 pub use send::Accepted;
@@ -68,4 +70,62 @@ pub fn accept_message(vocabulary: &str, message: &str, sender: &str) -> String {
 #[wasm_bindgen]
 pub fn acknowledgement(vocabulary: &str, category: &str, reference: &str) -> String {
     answer(send::acknowledgement(vocabulary, category, reference))
+}
+
+/// A claim to sign and the prefilled form for confirming a Message
+/// ([`ConfirmRequest`]). The Worker draws `nonce` (16 random bytes, hex).
+#[wasm_bindgen]
+pub fn confirm_request(
+    vocabulary: &str,
+    message: &str,
+    sender: &str,
+    nonce: &str,
+    now: f64,
+    lifetime: f64,
+) -> String {
+    answer(after_send::confirm_request(
+        vocabulary, message, sender, nonce, now, lifetime,
+    ))
+}
+
+/// Checks a verified claim against the retried call and stores the reply, Confirmed ([`Accepted`]).
+#[wasm_bindgen]
+pub fn accept_confirmed(
+    vocabulary: &str,
+    verified_claim: &str,
+    message: &str,
+    reply: &str,
+    sender: &str,
+    now: f64,
+    nonce_used: bool,
+) -> String {
+    answer(after_send::accept_confirmed(
+        vocabulary,
+        verified_claim,
+        message,
+        reply,
+        sender,
+        now,
+        nonce_used,
+    ))
+}
+
+/// The sender's own view of their Stored Message ([`MyMessage`]), or `NotYours`.
+#[wasm_bindgen]
+pub fn my_message(stored: &str, caller: &str) -> String {
+    answer(after_send::my_message(stored, caller))
+}
+
+/// Keep or delete a Stored Message on `today`, with Spam from its Stored triage record.
+#[wasm_bindgen]
+pub fn retention(
+    stored: &str,
+    triage: &str,
+    arrived: f64,
+    handled: Option<f64>,
+    today: f64,
+) -> String {
+    answer(after_send::retention(
+        stored, triage, arrived, handled, today,
+    ))
 }

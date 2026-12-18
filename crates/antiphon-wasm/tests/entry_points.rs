@@ -441,7 +441,21 @@ mod security {
         for f in std::fs::read_dir(dir).unwrap() {
             let text = std::fs::read_to_string(f.unwrap().path()).unwrap();
             let mut pending = false;
+            // A signature rustfmt wraps is joined back into one line.
+            let mut joined: Vec<String> = Vec::new();
             for line in text.lines().map(str::trim) {
+                match joined.last_mut() {
+                    Some(last) if last.starts_with("pub fn ") && !last.ends_with('{') => {
+                        if !last.ends_with('(') {
+                            last.push(' ');
+                        }
+                        last.push_str(line);
+                    }
+                    _ => joined.push(line.to_owned()),
+                }
+            }
+            for line in joined.iter().map(|l| l.replace(", )", ")")) {
+                let line = line.as_str();
                 if line.starts_with("#[wasm_bindgen") {
                     pending = true;
                 } else if pending && line.starts_with("pub fn ") {
@@ -457,7 +471,7 @@ mod security {
                     out.push((name.to_owned(), strings));
                     pending = false;
                 } else if pending && !line.starts_with("///") && !line.starts_with("#[") {
-                    panic!("#[wasm_bindgen] on something other than a one-line pub fn: {line}");
+                    panic!("#[wasm_bindgen] on something other than a pub fn: {line}");
                 }
             }
         }

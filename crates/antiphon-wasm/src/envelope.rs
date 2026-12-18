@@ -1,6 +1,6 @@
 //! The one answer shape every entry point gives, and the binding's error.
 
-use antiphon_core::{ContactError, Rule};
+use antiphon_core::{ClaimRefusal, ContactError, Rule};
 use schemars::JsonSchema;
 use serde::Serialize;
 use serde::ser::{SerializeStruct, Serializer};
@@ -20,11 +20,34 @@ pub enum BindingError {
     /// antiphon-core refused one argument: its own problems, with paths from
     /// that argument's `$`, rules and samples.
     Refused {
-        /// Which argument: `vocabulary`, `partial`, `message` or `category`.
+        /// Which argument: `vocabulary`, `partial`, `message`, `reply` or
+        /// `category`.
         argument: String,
         /// The core's problems.
         problems: Vec<ContactError>,
     },
+    /// A stored value (a Stored Message or Stored triage record) failed
+    /// its reader or is over its cap. Nothing from it is shown: stored
+    /// bytes are the sender's words.
+    StoredInvalid {
+        /// Which argument: `stored` or `triage`.
+        argument: String,
+    },
+    /// The caller is not the Stored Message's sender.
+    NotYours,
+    /// A confirmation claim the core refused, and why.
+    ClaimRefused {
+        /// The core's reason.
+        why: ClaimRefusal,
+    },
+    /// A day, minute or lifetime that isn't a whole number from 0 to
+    /// 2^53 - 1 in its range.
+    InvalidNumber {
+        /// Which argument.
+        argument: String,
+    },
+    /// A nonce that isn't 32 lower-case hex characters.
+    InvalidNonce,
     /// The sender is neither `{"verified": SubjectId}` nor
     /// `{"chat": chat session}`, exactly. Nothing from it is shown.
     InvalidSender,
@@ -55,6 +78,31 @@ impl BindingError {
             }],
         )
     }
+}
+
+/// `StoredInvalid` for `argument`.
+pub(crate) fn stored_invalid(argument: &str) -> BindingError {
+    BindingError::StoredInvalid {
+        argument: argument.to_owned(),
+    }
+}
+
+/// The largest whole number a JavaScript number holds exactly: 2^53 - 1.
+const MAX_SAFE: f64 = 9_007_199_254_740_991.0;
+
+/// A JavaScript number as a whole number from 0 to `max`, or
+/// `InvalidNumber` naming `argument`. Never rounded.
+pub(crate) fn whole(n: f64, max: u64, argument: &str) -> Result<u64, BindingError> {
+    if (0.0..=MAX_SAFE).contains(&n) && n.fract() == 0.0 {
+        // In range and whole, so the cast is exact.
+        let n = n as u64;
+        if n <= max {
+            return Ok(n);
+        }
+    }
+    Err(BindingError::InvalidNumber {
+        argument: argument.to_owned(),
+    })
 }
 
 /// `{"ok": true, "value": T}` or `{"ok": false, "error": BindingError}`.

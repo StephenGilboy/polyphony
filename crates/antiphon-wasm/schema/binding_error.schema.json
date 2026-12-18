@@ -11,7 +11,7 @@
           "type": "object",
           "properties": {
             "argument": {
-              "description": "Which argument: `vocabulary`, `partial`, `message` or `category`.",
+              "description": "Which argument: `vocabulary`, `partial`, `message`, `reply` or\n`category`.",
               "type": "string"
             },
             "problems": {
@@ -35,6 +35,110 @@
       "required": [
         "type",
         "detail"
+      ]
+    },
+    {
+      "description": "A stored value (a Stored Message or Stored triage record) failed\nits reader or is over its cap. Nothing from it is shown: stored\nbytes are the sender's words.",
+      "type": "object",
+      "properties": {
+        "detail": {
+          "type": "object",
+          "properties": {
+            "argument": {
+              "description": "Which argument: `stored` or `triage`.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "argument"
+          ]
+        },
+        "type": {
+          "type": "string",
+          "const": "StoredInvalid"
+        }
+      },
+      "required": [
+        "type",
+        "detail"
+      ]
+    },
+    {
+      "description": "The caller is not the Stored Message's sender.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "NotYours"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "description": "A confirmation claim the core refused, and why.",
+      "type": "object",
+      "properties": {
+        "detail": {
+          "type": "object",
+          "properties": {
+            "why": {
+              "description": "The core's reason.",
+              "$ref": "#/$defs/ClaimRefusal"
+            }
+          },
+          "required": [
+            "why"
+          ]
+        },
+        "type": {
+          "type": "string",
+          "const": "ClaimRefused"
+        }
+      },
+      "required": [
+        "type",
+        "detail"
+      ]
+    },
+    {
+      "description": "A day, minute or lifetime that isn't a whole number from 0 to\n2^53 - 1 in its range.",
+      "type": "object",
+      "properties": {
+        "detail": {
+          "type": "object",
+          "properties": {
+            "argument": {
+              "description": "Which argument.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "argument"
+          ]
+        },
+        "type": {
+          "type": "string",
+          "const": "InvalidNumber"
+        }
+      },
+      "required": [
+        "type",
+        "detail"
+      ]
+    },
+    {
+      "description": "A nonce that isn't 32 lower-case hex characters.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "InvalidNonce"
+        }
+      },
+      "required": [
+        "type"
       ]
     },
     {
@@ -78,6 +182,56 @@
     }
   ],
   "$defs": {
+    "ClaimRefusal": {
+      "description": "Why a claim was refused.",
+      "oneOf": [
+        {
+          "description": "Not a claim this core wrote.",
+          "type": "string",
+          "const": "malformed"
+        },
+        {
+          "description": "The nonce was used before.",
+          "type": "string",
+          "const": "used_nonce"
+        },
+        {
+          "description": "Issued after now.",
+          "type": "string",
+          "const": "issued_in_future"
+        },
+        {
+          "description": "Past its expiry.",
+          "type": "string",
+          "const": "expired"
+        },
+        {
+          "description": "Lives longer than the configured maximum.",
+          "type": "string",
+          "const": "lifetime_too_long"
+        },
+        {
+          "description": "For another sender.",
+          "type": "string",
+          "const": "other_sender"
+        },
+        {
+          "description": "For another Category.",
+          "type": "string",
+          "const": "other_category"
+        },
+        {
+          "description": "The form changed since; the reply is refused, never reinterpreted.",
+          "type": "string",
+          "const": "form_changed"
+        },
+        {
+          "description": "For another Message.",
+          "type": "string",
+          "const": "other_message"
+        }
+      ]
+    },
     "ContactError": {
       "description": "One problem with an input: where it is (`path`), which rule it breaks\n(`rule`) and, for most scalar values, the first [`MAX_SAMPLE_CHARS`]\ncharacters of the offending value (`sample`).\n\nA sample is escaped to printable ASCII (`\\\"`, `\\\\` and `\\uXXXX` for\neverything else), so a newline, a bidi override or a terminal escape in the\ninput can't reach a log or a model as itself. There is no sample for\nstructure problems, for the opaque ids (a SubjectId,\na chat session, a requestState's nonce) or for a reply contact.",
       "type": "object",
