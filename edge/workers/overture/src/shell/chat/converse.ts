@@ -32,6 +32,8 @@ export interface TurnEnd {
   readonly tools: readonly string[];
   /** Problems to log as problem lines (code words only): `over` (usage past a reservation), `guard`. */
   readonly problems: readonly string[];
+  /** The tokens ChatGuard counted for each model call, in order: the usage reported, or the reservation kept whole. */
+  readonly tokens: readonly number[];
 }
 
 export interface Run {
@@ -44,8 +46,9 @@ export interface Run {
   readonly now: number;
   readonly messages: readonly Message[];
   readonly tools: readonly McpTool[];
-  /** The first call's reservation, made by the handler. */
+  /** The first call's reservation, made by the handler, and its size in tokens. */
   readonly reservation: string;
+  readonly reserved: number;
   readonly signal: AbortSignal;
 }
 
@@ -62,13 +65,18 @@ export function converse(run: Run): { readonly body: ReadableStream<Uint8Array>;
   let gone = run.signal.aborted;
   let inFlight: string | null = run.reservation;
   const problems: string[] = [];
+  const tokens: number[] = [];
+  const sizes = new Map<string, number>([[run.reservation, run.reserved]]);
 
-  /** Settles reservation `id` with `used` (null keeps it whole); a second settle does nothing. */
+  /** Settles reservation `id` with `used` (null keeps it whole) and notes what was counted; a second settle does nothing. */
   async function settle(id: string, used: number | null): Promise<void> {
     if (inFlight === id) inFlight = null;
+    const size = sizes.get(id);
+    sizes.delete(id);
     try {
       const s = await run.guard.settle(id, used);
       if (s.over === true) problems.push("over");
+      if (s.ok && size !== undefined) tokens.push(used ?? size);
     } catch {
       problems.push("guard");
     }
@@ -159,8 +167,9 @@ export function converse(run: Run): { readonly body: ReadableStream<Uint8Array>;
       }
       if (gone) return "aborted";
       let r: Awaited<ReturnType<CapStub["reserve"]>>;
+      const bound = callBound(messages, final ? null : run.tools, run.limits);
       try {
-        r = await run.guard.reserve(run.model.code, capDay(run.now), callBound(messages, final ? null : run.tools, run.limits), run.cap);
+        r = await run.guard.reserve(run.model.code, capDay(run.now), bound, run.cap);
       } catch {
         problems.push("guard");
         return "unavailable";
@@ -171,6 +180,7 @@ export function converse(run: Run): { readonly body: ReadableStream<Uint8Array>;
       }
       reservation = r.id;
       inFlight = r.id;
+      sizes.set(r.id, bound);
     }
   }
 
@@ -192,7 +202,7 @@ export function converse(run: Run): { readonly body: ReadableStream<Uint8Array>;
       }
     }
     run.signal.removeEventListener("abort", leave);
-    return { reason, tools, problems };
+    return { reason, tools, problems, tokens };
   })();
   return { body, ended };
 }

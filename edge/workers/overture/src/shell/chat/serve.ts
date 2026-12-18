@@ -3,15 +3,16 @@
 // only a request id, a fixed outcome and a refusal code or the name of what
 // failed (a gate refusal as its code word, such as gate:origin): never a
 // token, a cookie, an address or anything typed (D-84). A streamed turn
-// logs when its run ends: one line per Tool call (a listed name, or
-// unknown), then the turn's line with the number of Tool calls.
+// logs when its run ends: one line per model call (the model's code word
+// and the tokens counted for it, D-84), one per Tool call (a listed name,
+// or unknown), then the turn's line with the number of Tool calls.
 import type { Logger } from "@polyphony/logging";
 import { refusal } from "../../domain/chat/answers.ts";
 import { type ChatAnswer, type ChatDeps, type ChatRoute, CHAT_ROUTES, chatConfigOf, gateAnswer, refused, toResponse } from "./respond.ts";
 import { startSession } from "./session.ts";
 import { type TurnSite, takeTurn } from "./turn.ts";
 
-export type ChatOutcome = "chat_session" | "chat_turn" | "chat_tool" | "chat_unavailable";
+export type ChatOutcome = "chat_session" | "chat_turn" | "chat_model" | "chat_tool" | "chat_unavailable";
 export type ChatLog = (names?: readonly string[]) => Logger<ChatOutcome | "unconfigured">;
 
 const OUTCOMES: Readonly<Record<ChatRoute, ChatOutcome>> = { session: "chat_session", turn: "chat_turn" };
@@ -41,6 +42,7 @@ export async function serveChat(request: Request, name: ChatRoute, env: Readonly
     const { model, names } = answer;
     const logged = answer.ended.then((end) => {
       const tools = logs(names ?? []);
+      for (const count of end.tokens) log.event("chat_model", { request_id, reason: model, count });
       for (const tool of end.tools) tools.event("chat_tool", { request_id, tool });
       for (const p of end.problems) log.problem("chat_unavailable", { request_id, reason: p });
       log.event("chat_turn", { request_id, reason: [end.reason, model].filter((p) => p !== null).join(":"), status: 200, count: end.tools.length, duration_ms: Date.now() - started });

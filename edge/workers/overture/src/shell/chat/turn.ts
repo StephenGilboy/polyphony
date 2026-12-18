@@ -92,17 +92,18 @@ export async function takeTurn(request: Request, ctx: ChatContext, site: TurnSit
     tools = null;
   }
   if (tools === null) return refused("unavailable", undefined, model.code);
-  if (tools.length === 0) return { kind: "stream", body: fixedStream(emptyStateText(connectHint(CONNECT_PAGE))), model: model.code, ended: Promise.resolve({ reason: null, tools: [], problems: [] }) };
+  if (tools.length === 0) return { kind: "stream", body: fixedStream(emptyStateText(connectHint(CONNECT_PAGE))), model: model.code, ended: Promise.resolve({ reason: null, tools: [], problems: [], tokens: [] }) };
   const messages = opening(systemPrompt(site), history, turn.message);
   const guard = (env["CHAT_GUARD"] as { getByName(name: string): CapStub }).getByName(GUARD_OBJECT);
   let reserved: Reserved;
+  const bound = callBound(messages, tools, config.limits);
   try {
-    reserved = await guard.reserve(model.code, capDay(now), callBound(messages, tools, config.limits), cap);
+    reserved = await guard.reserve(model.code, capDay(now), bound, cap);
   } catch {
     return refused("unavailable", "guard");
   }
   if (!reserved.ok) return reserved.full ? refused("cap", undefined, model.code) : refused("unavailable", "guard_input", model.code);
-  const run = converse({ ai, publicChat, guard, model, cap, limits: config.limits, now, messages, tools, reservation: reserved.id, signal: request.signal });
+  const run = converse({ ai, publicChat, guard, model, cap, limits: config.limits, now, messages, tools, reservation: reserved.id, reserved: bound, signal: request.signal });
   return { kind: "stream", body: run.body, model: model.code, ended: run.ended, names: tools.map((t) => t.name) };
 }
 

@@ -24,10 +24,11 @@ const freshDay = () => NOW + 86_400 * (500 + days++);
 const envWith = (over: Record<string, unknown> = {}) => baseEnv({ PUBLIC_CHAT: fakePublicChat(), AI: answeringAi(), ...over });
 const settled = () => new Promise((r) => setTimeout(r, 20));
 
-async function turn(env: Record<string, unknown>, now = freshDay(), body: Record<string, unknown> = {}): Promise<Response> {
+async function turn(env: Record<string, unknown>, now = freshDay(), body: Record<string, unknown> = {}, signal?: AbortSignal): Promise<Response> {
   const s = await startWith(uniqueToken(), deps(fakeVerify(true).verify, now), { env });
   const cookie = /^(__Host-overture-chat=[^;]+);/.exec(s.headers.get("set-cookie") ?? "")?.[1] ?? "";
-  return post("/chat/turn", deps(fakeVerify(true).verify, now), { env, body: JSON.stringify({ model: DEFAULT_MODEL, message: "What does the Owner work on?", history: [], ...body }), headers: { cookie } });
+  const init = { env, body: JSON.stringify({ model: DEFAULT_MODEL, message: "What does the Owner work on?", history: [], ...body }), headers: { cookie } };
+  return post("/chat/turn", deps(fakeVerify(true).verify, now), signal === undefined ? init : { ...init, signal });
 }
 
 /** The events of a finished stream, as [kind, data]. */
@@ -112,6 +113,8 @@ describe("given a turn that calls Tools (acceptance: the turn streams as it goes
     expect(ai.calls[0]?.input["tools"]).toHaveLength(2);
     expect(((ai.calls[1]?.input["messages"] ?? []) as unknown[]).at(-1)).toMatchObject({ role: "tool", content: "tonic_work result" });
     const all = logged(lines);
+    // D-84: one line per model call with the model and the tokens counted for it, adding up to what the cap counted.
+    expect(all.filter((l) => l["outcome"] === "chat_model")).toEqual([expect.objectContaining({ reason: "glm-flash", count: 300 }), expect.objectContaining({ reason: "glm-flash", count: 400 })]);
     expect(all.filter((l) => l["outcome"] === "chat_tool")).toEqual([expect.objectContaining({ tool: "tonic_work" })]);
     expect(all.at(-1)).toMatchObject({ outcome: "chat_turn", reason: "glm-flash", status: 200, count: 1 });
     expect(typeof all.at(-1)?.["duration_ms"]).toBe("number");
@@ -160,11 +163,16 @@ describe("given a turn that calls Tools (acceptance: the turn streams as it goes
 });
 
 describe("security: given the cap inside the loop (security 22)", () => {
-  it("then a model answer with no usage keeps the full reservation", async () => {
+  it("then a model answer with no usage keeps the full reservation, and the turn's model line counts it", async () => {
     const env = envWith({ AI: answeringAi("ok", null) });
     const now = freshDay();
-    await events(await turn(env, now));
-    expect((await guardOf(env).usedOn("glm-flash", capDay(now))).tokens).toBeGreaterThan(SAMPLE_LIMITS.output_tokens + 1024);
+    const { lines } = await captured(async () => {
+      await events(await turn(env, now));
+      await settled();
+    });
+    const counted = (await guardOf(env).usedOn("glm-flash", capDay(now))).tokens;
+    expect(counted).toBeGreaterThan(SAMPLE_LIMITS.output_tokens + 1024);
+    expect(logged(lines).filter((l) => l["outcome"] === "chat_model").map((l) => l["count"])).toEqual([counted]);
   });
 
   it("then usage past the reservation is counted in full and logged as a problem", async () => {
@@ -214,6 +222,43 @@ describe("security: given a visitor who leaves mid-answer (security: disconnect)
     expect(inner.calls).toHaveLength(1);
     expect(pc.calls).toHaveLength(0);
     expect(await guardOf(env).usedOn("glm-flash", capDay(now))).toEqual(kept);
+  });
+
+  it("then once the request aborts during a model call, its reservation is kept at once and no Tool or model call follows", async () => {
+    let release: () => void = () => undefined;
+    const waiting = new Promise<void>((r) => (release = r));
+    const inner = scriptedAi([{ ...call("tonic_profile"), usage: 50 }, { text: "too late" }]);
+    const ai = { calls: inner.calls, run: async (m: string, i: Record<string, unknown>) => (inner.calls.length === 0 ? (await waiting, inner.run(m, i)) : inner.run(m, i)) };
+    const pc = fakePublicChat();
+    const env = envWith({ AI: ai, PUBLIC_CHAT: pc });
+    const now = freshDay();
+    const visitor = new AbortController();
+    await turn(env, now, {}, visitor.signal);
+    visitor.abort();
+    await settled();
+    const kept = await guardOf(env).usedOn("glm-flash", capDay(now));
+    expect(kept.requests).toBe(1);
+    expect(kept.tokens).toBeGreaterThan(SAMPLE_LIMITS.output_tokens);
+    release();
+    await settled();
+    expect(inner.calls).toHaveLength(1);
+    expect(pc.calls).toHaveLength(0);
+    expect(await guardOf(env).usedOn("glm-flash", capDay(now))).toEqual(kept);
+  });
+
+  it("then once the stream is cancelled during the first of two Tool calls in one answer, the second never starts", async () => {
+    let release: () => void = () => undefined;
+    const waiting = new Promise<void>((r) => (release = r));
+    const ai = scriptedAi([{ toolCalls: [{ name: "tonic_profile", arguments: {} }, { name: "tonic_work", arguments: {} }], usage: 50 }, { text: "too late" }]);
+    const pc = fakePublicChat({ answer: async () => (await waiting, "late") });
+    const r = await turn(envWith({ AI: ai, PUBLIC_CHAT: pc }));
+    const reader = r.body?.getReader();
+    await reader?.read();
+    await reader?.cancel();
+    release();
+    await settled();
+    expect(pc.calls.map((c) => c.tool)).toEqual(["tonic_profile"]);
+    expect(ai.calls).toHaveLength(1);
   });
 
   it("then once the stream is cancelled during a Tool call, no model call follows and the used tokens stay counted", async () => {

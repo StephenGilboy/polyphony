@@ -29,6 +29,8 @@ export interface PostInit {
   readonly method?: string;
   readonly env?: Record<string, unknown>;
   readonly base?: string;
+  /** The request's own signal, which aborts as a visitor's leaving does. */
+  readonly signal?: AbortSignal;
 }
 
 /** A request to a chat path, same-origin JSON unless `init` says otherwise. */
@@ -37,7 +39,7 @@ export function chatRequest(path: string, init: PostInit = {}): Request {
   for (const [k, v] of Object.entries(headers)) if (v === "") delete (headers as Record<string, string>)[k];
   const method = init.method ?? "POST";
   const body = method === "GET" || method === "HEAD" ? null : (init.body ?? null);
-  return new Request(`${init.base ?? ORIGIN}${path}`, { method, headers, body, ...(body instanceof ReadableStream ? { duplex: "half" } : {}) } as RequestInit);
+  return new Request(`${init.base ?? ORIGIN}${path}`, { method, headers, body, ...(body instanceof ReadableStream ? { duplex: "half" } : {}), ...(init.signal === undefined ? {} : { signal: init.signal }) } as RequestInit);
 }
 
 export async function post(path: string, chatDeps: ChatDeps, init: PostInit = {}): Promise<Response> {
