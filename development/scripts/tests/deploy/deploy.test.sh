@@ -49,6 +49,7 @@ owner_subject "-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" owner@example.net >/
 
 # A clean environment for one job: every name the job reads holds a sentinel
 # (hosts and the Owner's identity hold usable, non-secret fixture values).
+STAGING_TOTP="JBSWY3DPEHPK3PXP""KRUGS4ZANFZSAYJA"
 job_env() {
     local job="$1" n
     for n in $(compgen -e); do
@@ -57,6 +58,8 @@ job_env() {
         esac
     done
     while IFS= read -r n; do export "$n=$SENTINEL-$n"; done < <(node "$DEPLOY/lib/config.mjs" names "$job")
+    # FER-0012 (D-374): staging's Owner TOTP secret is the bootstrap's, base32 as Fermata needs it (made up; two halves for gitleaks).
+    [[ "$job" == staging ]] && export POLYPHONY_OWNER_TOTP_SECRET="$STAGING_TOTP"
     export POLYPHONY_STAGING_HOST=staging.example.net POLYPHONY_STAGING_ZONE=example.net
     export POLYPHONY_PRODUCTION_HOST=example.net POLYPHONY_PRODUCTION_ZONE=example.net
     export POLYPHONY_OWNER_DISPLAY_NAME="Fixture Owner" POLYPHONY_SITE_NAME="Fixture Site" POLYPHONY_OWNER_SUBJECT_ID=fixture-subject
@@ -308,7 +311,7 @@ source_fps() {
 const [lib, manifestFile, ...workers] = process.argv.slice(1);
 const { planGenerated, readManifest } = await import(`${lib}/generated.mjs`);
 const { readFileSync } = await import("node:fs");
-const r = planGenerated({ manifest: readManifest(JSON.parse(readFileSync(manifestFile, "utf8"))), env: "staging", deployed: workers, passphrase: process.env.TF_STATE_PASSPHRASE, subjectPepper: process.env.POLYPHONY_SUBJECT_PEPPER, ownerEmail: process.env.POLYPHONY_OWNER_EMAIL });
+const r = planGenerated({ manifest: readManifest(JSON.parse(readFileSync(manifestFile, "utf8"))), env: "staging", deployed: workers, passphrase: process.env.TF_STATE_PASSPHRASE, subjectPepper: process.env.POLYPHONY_SUBJECT_PEPPER, ownerEmail: process.env.POLYPHONY_OWNER_EMAIL, ownerTotpSecret: process.env.POLYPHONY_OWNER_TOTP_SECRET });
 if (r.problems.length) throw new Error(r.problems.join("; "));
 process.stdout.write(JSON.stringify(r.source));' -- "$DEPLOY/lib" "$DEPLOY/secrets.json" "${STAGING_WORKERS[@]}"
 }
@@ -796,17 +799,17 @@ security_given_the_staging_or_production_job_then_the_pepper_and_owner_email_are
 
 security_given_the_staging_and_production_deploys_then_wrangler_and_the_live_hook_never_see_the_pepper_or_totp() {
     local out envlog repo bulk
-    given "the staging job, with production's Owner TOTP secret also in its environment"
+    given "the staging job, with its Owner TOTP secret in its environment (D-374)"
     job_env staging
     use_fake_pnpm
-    export FAKE_PNPM_ENV="$SCRATCH/pnpm.env" POLYPHONY_OWNER_TOTP_SECRET="$SENTINEL-totp"
+    export FAKE_PNPM_ENV="$SCRATCH/pnpm.env"
     api "[$(hook_routes),$(workers_absent),$PAGE_RULES]"
     when "staging.sh deploys Echo through the guard"
     out="$(run "$DEPLOY/staging.sh")" || { show "$out"; fail "it failed"; }
     then_ "wrangler's environment holds neither the pepper nor the TOTP secret, by name or by value"
     [[ -s "$FAKE_PNPM_ENV" ]] || fail "wrangler didn't run"
     if grep -E '^(POLYPHONY_SUBJECT_PEPPER|POLYPHONY_OWNER_TOTP_SECRET)=' "$FAKE_PNPM_ENV" >/dev/null; then fail "a held-back name reached wrangler"; fi
-    if grep -qF -e "$PEPPER" -e "$SENTINEL-totp" "$FAKE_PNPM_ENV"; then fail "a held-back value reached wrangler"; fi
+    if grep -qF -e "$PEPPER" -e "$STAGING_TOTP" "$FAKE_PNPM_ENV"; then fail "a held-back value reached wrangler"; fi
     no_sentinel "$out"
     given "the staging job again, where Echo's secrets manifest has a subject-pepper row"
     repo="$(repo_with_pepper_row)"
@@ -1057,7 +1060,7 @@ given_nothing_changed_when_the_staging_job_runs_then_it_changes_nothing_and_says
     given "a staging plan with no changes, and Echo, Tonic, Fermata and Cadence live on staging with this commit's tag and their secrets"
     job_env staging
     use_fake_pnpm
-    export FAKE_PNPM_SECRETS='[{"name":"CADENCE_SIGNING_KEY"},{"name":"CADENCE_VERIFYING_KEYS"},{"name":"SUBJECT_PEPPER"},{"name":"OWNER_EMAIL"},{"name":"SIGN_IN_LINK_KEY"},{"name":"OWNER_TOTP_SECRET"},{"name":"OWNER_BACKUP_PEPPER"},{"name":"TONIC_SIGNING_KEY"},{"name":"PUBLISH_VERIFYING_KEYS"}]'
+    export FAKE_PNPM_SECRETS='[{"name":"CADENCE_SIGNING_KEY"},{"name":"CADENCE_VERIFYING_KEYS"},{"name":"SUBJECT_PEPPER"},{"name":"OWNER_EMAIL"},{"name":"SIGN_IN_LINK_KEY"},{"name":"OWNER_TOTP_SECRET"},{"name":"OWNER_BACKUP_PEPPER"},{"name":"OWNER_TOTP_KEY"},{"name":"TONIC_SIGNING_KEY"},{"name":"PUBLISH_VERIFYING_KEYS"}]'
     api "[$(hook_routes),$(workers_live "$SHA_NEW" sourced),$PAGE_RULES]"
     printf '0\n' >"$STUB_DIR/staging.plan.rc"
     plan_json "$STUB_DIR/staging.plan.json" staging "[]"
@@ -1073,12 +1076,12 @@ given_nothing_changed_when_the_staging_job_runs_then_it_changes_nothing_and_says
     if grep -q ' deploy ' "$FAKE_PNPM_LOG"; then show "$(cat "$FAKE_PNPM_LOG")"; fail "a Worker was deployed"; fi
 }
 
-given_a_rotated_staging_passphrase_when_the_staging_job_runs_then_it_puts_the_sourced_secrets_again() {
+given_a_rotated_staging_passphrase_when_the_staging_job_runs_then_it_puts_the_claims_pair_again_and_keeps_the_owner_totp_secret() {
     local out
     given "Echo, Fermata and Cadence live with this commit's tag, their secrets, and fingerprints from the passphrase before a rotation (FU-605, FER-0007 PR 6a)"
     job_env staging
     use_fake_pnpm
-    export FAKE_PNPM_SECRETS='[{"name":"CADENCE_SIGNING_KEY"},{"name":"CADENCE_VERIFYING_KEYS"},{"name":"SUBJECT_PEPPER"},{"name":"OWNER_EMAIL"},{"name":"SIGN_IN_LINK_KEY"},{"name":"OWNER_TOTP_SECRET"},{"name":"OWNER_BACKUP_PEPPER"},{"name":"TONIC_SIGNING_KEY"},{"name":"PUBLISH_VERIFYING_KEYS"}]'
+    export FAKE_PNPM_SECRETS='[{"name":"CADENCE_SIGNING_KEY"},{"name":"CADENCE_VERIFYING_KEYS"},{"name":"SUBJECT_PEPPER"},{"name":"OWNER_EMAIL"},{"name":"SIGN_IN_LINK_KEY"},{"name":"OWNER_TOTP_SECRET"},{"name":"OWNER_BACKUP_PEPPER"},{"name":"OWNER_TOTP_KEY"},{"name":"TONIC_SIGNING_KEY"},{"name":"PUBLISH_VERIFYING_KEYS"}]'
     export FAKE_PNPM_BULK="$SCRATCH/pnpm-bulk-rotated.log"
     : >"$FAKE_PNPM_BULK"
     api "[$(hook_routes),$(workers_live "$SHA_NEW" sourced-before-rotation),$PAGE_RULES]"
@@ -1086,10 +1089,11 @@ given_a_rotated_staging_passphrase_when_the_staging_job_runs_then_it_puts_the_so
     plan_json "$STUB_DIR/staging.plan.json" staging "[]"
     when "staging.sh runs"
     out="$(run "$DEPLOY/staging.sh")" || { show "$out"; fail "it failed"; }
-    then_ "Fermata gets its Owner TOTP secret again, and the claims pair goes to its holder and verifiers again, with no other secret"
-    grep -q "fermata: deployed ${SHA_NEW:0:12}; generated .*OWNER_TOTP_SECRET" <<<"$out" || { show "$out"; fail "Fermata's sourced secret wasn't put again"; }
+    then_ "the claims pair goes to its holder and verifiers again, and Fermata keeps the Owner's TOTP secret: a state rotation no longer changes it (FER-0012, D-374)"
+    grep -q "fermata: live version already tagged ${SHA_NEW:0:12}; skipped" <<<"$out" || { show "$out"; fail "Fermata was deployed again"; }
+    if grep -q '"OWNER_TOTP_SECRET"' "$FAKE_PNPM_BULK"; then fail "the Owner TOTP secret was put again"; fi
     grep -q "cadence: deployed ${SHA_NEW:0:12}; generated CADENCE_SIGNING_KEY" <<<"$out" || { show "$out"; fail "Cadence's half of the pair wasn't put again"; }
-    if grep -q '"SIGN_IN_LINK_KEY"\|"SUBJECT_PEPPER"\|"OWNER_EMAIL"' "$FAKE_PNPM_BULK"; then fail "a secret the deploy makes itself was put again"; fi
+    if grep -q '"SIGN_IN_LINK_KEY"\|"SUBJECT_PEPPER"\|"OWNER_EMAIL"\|"OWNER_TOTP_KEY"' "$FAKE_PNPM_BULK"; then fail "a secret the deploy makes itself was put again"; fi
     then_ "no line of its output holds a fingerprint"
     if grep -q 'src:' < <(grep -v '^::add-mask::' <<<"$out"); then show "$out"; fail "a fingerprint was printed"; fi
     unset FAKE_PNPM_BULK
@@ -1358,7 +1362,7 @@ scenarios=(
     given_a_merge_to_main_when_the_staging_job_runs_then_it_applies_staging_and_says_there_are_no_workers
     given_echo_and_cadence_on_main_when_the_staging_job_runs_then_it_deploys_echo_then_cadence_through_the_guard_tagged_with_the_commit
     given_nothing_changed_when_the_staging_job_runs_then_it_changes_nothing_and_says_so
-    given_a_rotated_staging_passphrase_when_the_staging_job_runs_then_it_puts_the_sourced_secrets_again
+    given_a_rotated_staging_passphrase_when_the_staging_job_runs_then_it_puts_the_claims_pair_again_and_keeps_the_owner_totp_secret
     security_given_no_proxied_host_record_or_an_unonboarded_sender_then_production_refuses_before_any_apply
     given_the_plan_stephen_saw_when_production_runs_then_it_applies_shared_then_production_even_with_refresh_only_drift
     security_given_production_state_with_gaps_for_two_workers_then_the_approved_run_refuses_before_any_apply_or_deploy_naming_every_gap
