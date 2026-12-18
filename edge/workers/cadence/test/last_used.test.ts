@@ -6,7 +6,8 @@ import { LAST_USED_INTERVAL_SECS, lastUsedDue } from "@polyphony/counterpoint";
 import { testAuthority, testToken } from "@polyphony/testkit/authority";
 import { describe, expect, it } from "vitest";
 import { MAX_TRACKED_GRANTS, reportDue } from "../src/domain/last_used.ts";
-import { fermataAuthority } from "../src/shell/auth/fermata.ts";
+import { type FermataBinding, fermataAuthority } from "../src/shell/auth/fermata.ts";
+import { authorityFor } from "../src/shell/authority.ts";
 import { GRANTS, freshEnv, harness, logsOf, modernCall, post } from "./helpers.ts";
 
 const T0 = 2_000_000_000;
@@ -153,5 +154,37 @@ describe("Fermata's recordUse over the binding", () => {
     await expect(fermataAuthority(binding(async () => Promise.reject(new Error("x"))), owner).recordUse("g")).rejects.toBeDefined();
     await expect(fermataAuthority(binding(never), owner, 20).recordUse("g")).rejects.toBeDefined();
     await expect(fermataAuthority(binding(undefined), owner).recordUse("g")).rejects.toBeDefined();
+  });
+});
+
+/** The pool's stand-in Fermata as the FERMATA binding: a real workerd RPC stub, not a plain object. */
+type StandInFermata = FermataBinding & { lastUsedReports(): Promise<string[]> };
+
+describe("FU-759: a report crosses the real FERMATA binding", () => {
+  const owner = "0".repeat(64);
+
+  it("resolves through a real RPC stub and reaches Fermata's recordLastUsed with the Grant id", async () => {
+    const fermata = freshEnv()["FERMATA"] as StandInFermata;
+    const before = (await fermata.lastUsedReports()).length;
+    await expect(fermataAuthority(fermata, owner).recordUse("grant-over-rpc")).resolves.toBeUndefined();
+    expect((await fermata.lastUsedReports()).slice(before)).toEqual(["grant-over-rpc"]);
+  });
+
+  it("given Cadence with Fermata's authority, an accepted call's Grant reaches Fermata and nothing logs last_used_failed", async () => {
+    const env = freshEnv({ MOTIF_ECHO: "TEST_RECORDING_ECHO" });
+    const fermata = env["FERMATA"] as StandInFermata;
+    const before = (await fermata.lastUsedReports()).length;
+    const h = await harness(env, { authority: authorityFor(env), nowSeconds: clock().nowSeconds });
+    const call = SAY();
+    const { result, records } = await logsOf(async () => {
+      const r = await post(h, call.body, { ...call.headers, authorization: "Bearer fermata-reader" });
+      await r.text();
+      await Promise.allSettled(h.waits);
+      return r.status;
+    });
+    expect(result).toBe(200);
+    expect(h.waits).toHaveLength(1);
+    expect(records.some((r) => r["outcome"] === "last_used_failed")).toBe(false);
+    expect((await fermata.lastUsedReports()).slice(before)).toEqual(["grant-reader"]);
   });
 });

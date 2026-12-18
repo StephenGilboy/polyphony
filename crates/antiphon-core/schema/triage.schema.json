@@ -237,6 +237,11 @@
           "description": "There were more problems than `MAX_PROBLEMS`.",
           "type": "string",
           "const": "too_many_problems"
+        },
+        {
+          "description": "Stored bytes that aren't exactly what the writer makes.",
+          "type": "string",
+          "const": "not_canonical"
         }
       ]
     },
