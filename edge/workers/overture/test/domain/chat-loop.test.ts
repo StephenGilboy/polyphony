@@ -141,7 +141,11 @@ describe("given Workers AI's answers", () => {
 
   it("then a repeated call id is replaced, so each result pairs with one call", () => {
     const calls = answerOf({ tool_calls: [{ id: "a", name: "x", arguments: "{}" }, { id: "a", name: "y", arguments: "{}" }] }).toolCalls;
-    expect(calls.map((c) => c.id)).toEqual(["a", "call_1"]);
+    expect(calls.map((c) => c.id)).toEqual(["a", "call_0"]);
+    // A replacement never collides: with the model's own call_0 and call_1 repeated, or a bad id beside them.
+    const tricky = answerOf({ tool_calls: [{ id: "call_1", name: "x" }, { id: "call_1", name: "y" }, { id: "call_0", name: "z" }, { id: "<bad>", name: "w" }] }).toolCalls.map((c) => c.id);
+    expect(new Set(tricky).size).toBe(4);
+    expect(tricky.slice(0, 1)).toEqual(["call_1"]);
   });
 
   it("then a call id that isn't a plain word is replaced", () => {
@@ -159,9 +163,11 @@ describe("given the cap's input bound for a call (security 22)", () => {
   });
 
   it("then the longest form is never shorter than compact or pretty JSON, whatever the text", () => {
-    const tools = modelTools([{ name: "t", description: "Ünïcödé 漢字 😀", inputSchema: { type: "object" } }]);
+    const tools = modelTools([{ name: "t", description: "Ünïcödé 漢字 😀 <b>&'", inputSchema: { type: "object" } }]);
     const bytes = (s: string) => new TextEncoder().encode(s).byteLength;
-    for (const s of [JSON.stringify(tools), JSON.stringify(tools, null, 2), JSON.stringify(tools, null, 4)]) expect(bytes(asciiJson(tools))).toBeGreaterThanOrEqual(bytes(s));
+    // Jinja's own tojson escapes <, >, & and ' to six bytes each.
+    const jinja = (j: string) => j.replace(/[<>&']/g, (c) => `\\u00${c.charCodeAt(0).toString(16)}`);
+    for (const s of [JSON.stringify(tools), JSON.stringify(tools, null, 2), JSON.stringify(tools, null, 4), jinja(JSON.stringify(tools, null, 4))]) expect(bytes(asciiJson(tools))).toBeGreaterThanOrEqual(bytes(s));
   });
 });
 
