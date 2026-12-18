@@ -1,0 +1,45 @@
+// A Motif: no routes and no workers.dev at any level (D-02, D-44); reached
+// only over a service binding from Cadence. The issuer and the verifying
+// keys are deploy config, never committed (D-104): on staging the guard
+// fills CADENCE_ISSUER's {{mcp-url}} with Cadence's MCP URL, and the deploy
+// puts CADENCE_VERIFYING_KEYS from the claims pair (deploy/secrets.json;
+// CAD-0002). Until both are set, every call is refused. It serves only
+// local and staging, and is held from every deploy
+// (development/scripts/deploy/held.json) until ANT-0008.
+//
+// Storage (ANT-0003): D1 `DB` (migrations/) and the Queue producer
+// `TRIAGE`. Local uses a synthetic id; staging and production name
+// placeholders ANT-0008 fills. The send limits (the `SEND_BURST_LIMIT`
+// binding and the `ANTIPHON_SEND_LIMITS` var) are at no level yet: ANT-0008
+// adds both with their fill (D-06). Without them every send is refused.
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "polyphony-motif-antiphon-local",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "vars": { "POLYPHONY_ENVIRONMENT": "local" },
+  "d1_databases": [{ "binding": "DB", "database_name": "polyphony-antiphon-local", "database_id": "00000000-0000-4000-8000-0000000a0003", "migrations_dir": "migrations" }],
+  "queues": { "producers": [{ "binding": "TRIAGE", "queue": "polyphony-antiphon-triage-local" }] },
+  "env": {
+    "staging": {
+      "name": "polyphony-motif-antiphon-staging",
+      "workers_dev": false,
+      "preview_urls": false,
+      "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false, "head_sampling_rate": 1 }, "issues": { "enabled": true } },
+      "vars": { "POLYPHONY_ENVIRONMENT": "staging", "CADENCE_ISSUER": "{{mcp-url}}" },
+      "d1_databases": [{ "binding": "DB", "database_name": "polyphony-antiphon-staging", "database_id": "{{antiphon-d1-id-staging}}", "migrations_dir": "migrations" }],
+      "queues": { "producers": [{ "binding": "TRIAGE", "queue": "polyphony-antiphon-triage-staging" }] }
+    },
+    "production": {
+      "name": "polyphony-motif-antiphon-production",
+      "workers_dev": false,
+      "preview_urls": false,
+      "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false, "head_sampling_rate": 1 }, "issues": { "enabled": true } },
+      "vars": { "POLYPHONY_ENVIRONMENT": "production" },
+      "d1_databases": [{ "binding": "DB", "database_name": "polyphony-antiphon-production", "database_id": "{{antiphon-d1-id-production}}", "migrations_dir": "migrations" }],
+      "queues": { "producers": [{ "binding": "TRIAGE", "queue": "polyphony-antiphon-triage-production" }] }
+    }
+  }
+}
