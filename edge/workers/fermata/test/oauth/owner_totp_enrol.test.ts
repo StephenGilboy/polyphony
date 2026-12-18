@@ -237,6 +237,36 @@ describe("setting up a new authenticator", () => {
     expect(await events()).not.toContain("owner_totp_enrolled");
   });
 
+  it("when the bootstrap reset changes the deploy secret between start and confirm, then nothing goes Live and the page says the expired text", async () => {
+    const f = owner();
+    const { cookie } = await session(f);
+    const { secret } = await started(f, cookie);
+    // The reset's deploy: a new isolate with the new secret, the same D1 and Grants session.
+    const after = owner({ OWNER_TOTP_SECRET: ["MFRGGZDFMZTWQ2LK", "MFRGGZDFMZTWQ2LK"].join("") }, f.clock.now + 30);
+    const r = await confirm(after, cookie, await codeNow(after, secret));
+    expect(r.status).toBe(400);
+    expect(await r.text()).toContain(EXPIRED);
+    expect(await enrolments()).toEqual([expect.objectContaining({ confirmed: false })]);
+    expect(await failures()).toBe(0);
+    expect(await events()).not.toContain("owner_totp_enrolled");
+  });
+
+  it("when the deploy secret is gone between start and confirm, then nothing goes Live and the page says it is unavailable", async () => {
+    const f = owner();
+    const { cookie } = await session(f);
+    const { secret } = await started(f, cookie);
+    // A deploy without OWNER_TOTP_SECRET: a new isolate, the same D1 and Grants session.
+    const after = owner({ OWNER_TOTP_SECRET: undefined }, f.clock.now + 30);
+    const r = await confirm(after, cookie, await codeNow(after, secret));
+    expect(r.status).toBe(503);
+    const html = await r.text();
+    expect(html).toContain("Setting up a new authenticator isn&#39;t available right now.");
+    expect(html).not.toContain(EXPIRED);
+    expect(await enrolments()).toEqual([expect.objectContaining({ confirmed: false })]);
+    expect(await failures()).toBe(0);
+    expect(await events()).not.toContain("owner_totp_enrolled");
+  });
+
   it("at 599 seconds it still confirms", async () => {
     const f = owner(LONG_SESSIONS);
     const { cookie } = await session(f);

@@ -43,7 +43,7 @@ export interface AuthenticatorDonePage extends Shell {
 export type LockdownPanel = { readonly on: boolean; readonly since: number | null; readonly error?: OwnerStepError; readonly typed?: string };
 
 /** The Owner's backup codes on the verified view (FER-0008 PR 4): whether a set was made, how many are unspent, and a code step's answer. */
-export type BackupPanel = { readonly live: boolean; readonly unspent: number; readonly error?: OwnerStepError; readonly typed?: string };
+export type BackupPanel = { readonly live: boolean; readonly unspent: number; /** Codes in the live set, spent or not (FER-0012 PR 3); absent, nothing is said about codes used. */ readonly size?: number; readonly error?: OwnerStepError; readonly typed?: string };
 
 /** The page that shows a new set once (FER-0008 PR 4): the codes as shown, grouped. */
 export interface BackupCodesPage extends Shell {
@@ -263,7 +263,10 @@ ${body}${more ? `\n<p>Only the first ${OWNER_VIEW_SUBJECTS_MAX} people are shown
 function backupCount(b: BackupPanel): string {
   if (!b.live) return "You have no backup codes yet. Make a set and keep it offline: it lets you in if you lose your authenticator app.";
   const n = b.unspent === 0 ? "No backup codes left." : b.unspent === 1 ? "1 backup code left." : `${b.unspent} backup codes left.`;
-  return b.unspent < BACKUP_NUDGE_BELOW ? `${n} Make a new set soon, before they run out.` : n;
+  if (b.unspent < BACKUP_NUDGE_BELOW) return `${n} Make a new set soon, before they run out.`;
+  // A code was used since this set was made (FER-0012 PR 3): offer the replacement the panel's own form makes.
+  const used = (b.size ?? b.unspent) - b.unspent;
+  return used > 0 ? `${n} You have used ${used} since this set was made: make a new set below to replace ${used === 1 ? "it" : "them"}.` : n;
 }
 
 /** The backup section: the count, and a form that takes one more Owner code to make a new set (D-123: the same field as the step). */
