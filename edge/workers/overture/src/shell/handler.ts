@@ -27,7 +27,7 @@ export interface Env {
 const configs = new WeakMap<object, ConfigResult>();
 
 /** Overture's lines through the shared logger (OPS-0004): a config problem names its keys, never their values. */
-export const logFor = (env: Env) => logger({ worker: "overture", environment: env["POLYPHONY_ENVIRONMENT"], outcomes: ["unconfigured", "chat_session", "chat_unavailable"] as const });
+export const logFor = (env: Env) => logger({ worker: "overture", environment: env["POLYPHONY_ENVIRONMENT"], outcomes: ["unconfigured", "chat_session", "chat_turn", "chat_unavailable"] as const });
 
 /** The chat's outside world in a deploy: Cloudflare's siteverify and the clock. */
 export const LIVE_CHAT_DEPS: ChatDeps = { verify: siteverifyWith((r) => fetch(r)), now: () => Math.floor(Date.now() / 1000) };

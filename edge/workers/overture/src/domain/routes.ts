@@ -23,7 +23,7 @@ export type Route =
   | { readonly kind: "not-found" };
 
 /** The chat's routes (OVT-0005), each answered only to a same-origin POST of JSON (domain/chat/request.ts). */
-export const CHAT_PATHS = { "/chat/session": "session" } as const;
+export const CHAT_PATHS = { "/chat/session": "session", "/chat/turn": "turn" } as const;
 export type ChatRouteName = (typeof CHAT_PATHS)[keyof typeof CHAT_PATHS];
 
 type Owned =

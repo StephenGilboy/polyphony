@@ -7,7 +7,7 @@
 import { type ChatCode, refusal } from "../../domain/chat/answers.ts";
 import { type ChatConfig, type ChatConfigResult, parseChatConfig } from "../../domain/chat/config.ts";
 import { type GateRefusal, gate } from "../../domain/chat/request.ts";
-import { SESSION_BODY_MAX } from "../../domain/chat/request.ts";
+import { SESSION_BODY_MAX, TURN_BODY_MAX } from "../../domain/chat/request.ts";
 import { errorHeaders, securityHeaders } from "../../domain/headers.ts";
 import type { Verify } from "./siteverify.ts";
 
@@ -24,17 +24,17 @@ export interface ChatContext {
 }
 
 export type ChatAnswer =
-  | { readonly kind: "json"; readonly status: number; readonly body: unknown; readonly cookie?: string; readonly code?: ChatCode; readonly problem?: string }
-  | { readonly kind: "plain"; readonly status: number; readonly text: string; readonly gate: GateRefusal; readonly allow?: string };
+  | { readonly kind: "json"; readonly status: number; readonly body: unknown; readonly cookie?: string; readonly code?: ChatCode; readonly problem?: string; readonly model?: string }
+  | { readonly kind: "plain"; readonly status: number; readonly text: string; readonly gate: GateRefusal | "shape"; readonly allow?: string };
 
-/** The refusal for `code`; `problem` names (never with a value) what failed inside, for a problem log line. */
-export function refused(code: ChatCode, problem?: string): ChatAnswer {
+/** The refusal for `code`; `problem` names (never with a value) what failed inside, for a problem log line; `model` is the chosen model's code word, for the log's reason. */
+export function refused(code: ChatCode, problem?: string, model?: string): ChatAnswer {
   const r = refusal(code);
-  return { kind: "json", status: r.status, body: r.body, code, ...(problem === undefined ? {} : { problem }) };
+  return { kind: "json", status: r.status, body: r.body, code, ...(problem === undefined ? {} : { problem }), ...(model === undefined ? {} : { model }) };
 }
 
 /** The chat routes, and the body each may carry. */
-export const CHAT_ROUTES = { session: SESSION_BODY_MAX } as const;
+export const CHAT_ROUTES = { session: SESSION_BODY_MAX, turn: TURN_BODY_MAX } as const;
 export type ChatRoute = keyof typeof CHAT_ROUTES;
 
 const configs = new WeakMap<object, ChatConfigResult>();
