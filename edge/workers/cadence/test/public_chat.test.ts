@@ -3,7 +3,8 @@
 // inside Cadence; its Subject and Grant are both `chat` (D-198); Lockdown is
 // asked of Fermata on every call (D-360, FU-728) and anything but "off"
 // closes it. No method takes Scopes, a token or a Subject.
-import { chatModelScopes } from "@polyphony/counterpoint";
+import { chatModelScopes, createVerifyingKeys, verifyClaims } from "@polyphony/counterpoint";
+import { TEST_ISSUER, TEST_KEY, bytesOfHex } from "@polyphony/testkit/claims";
 import { testAuthority, testToken } from "@polyphony/testkit/authority";
 import { createExecutionContext } from "cloudflare:test";
 import { env as workerEnv } from "cloudflare:workers";
@@ -89,11 +90,11 @@ describe("security: PublicChat (OVT-0003)", () => {
   );
 
   it.each([
-    ["on", async () => "on"],
-    ["unknown", async () => "unknown"],
-    ["an odd answer", async () => ({ state: "off" })],
-    ["a throw", async () => Promise.reject(new Error("fermata is down"))],
-    ["no answer in time", () => new Promise(() => {})],
+    ["on", async (): Promise<unknown> => "on"],
+    ["unknown", async (): Promise<unknown> => "unknown"],
+    ["an odd answer", async (): Promise<unknown> => ({ state: "off" })],
+    ["a throw", async (): Promise<unknown> => Promise.reject(new Error("fermata is down"))],
+    ["no answer in time", (): Promise<unknown> => new Promise(() => {})],
   ] as const)("given Lockdown answers %s, then status() is closed, every call is refused and no Motif is contacted (D-37)", async (_, answer) => {
     const env = recordingEnv(fermata(answer));
     const c = chat();
@@ -147,8 +148,8 @@ describe("security: PublicChat (OVT-0003)", () => {
     const [signed, tool, argsJson] = JSON.parse(answer.content[0]?.text ?? "[]") as [string, string, string];
     expect(tool).toBe("echo.say");
     expect(JSON.parse(argsJson)).toEqual(sneaky);
-    const claims = claimsOf(signed);
-    expect(claims).toMatchObject({ sub: "chat", grant: "chat", aud: "echo" });
+    const claims = await claimsOf(signed);
+    expect(claims).toMatchObject({ subject: "chat", grant: "chat", audience: "echo" });
     expect(JSON.stringify(claims)).not.toContain("vault");
   });
 
@@ -236,7 +237,8 @@ describe("PublicChat (OVT-0003)", () => {
     const env = freshEnv({ MOTIF_ECHO: "TEST_INSPECTING_ECHO" }, { MOTIF_TONIC: undefined });
     const answer = parse(await chat().callTool(env, "echo.say", "{}", RID)) as { content: { text: string }[] };
     const [signed] = JSON.parse(answer.content[0]?.text ?? "[]") as [string];
-    expect(claimsOf(signed)).toMatchObject({ sub: "chat", grant: "chat", aud: "echo", request: RID });
+    expect(await claimsOf(signed)).toMatchObject({ subject: "chat", grant: "chat", audience: "echo", request: RID, issuer: TEST_ISSUER });
+    expect((await claimsOf(signed))["scopes"]).toEqual(["echo:read"]);
   });
 
   it("writes no last-used for the chat Grant", async () => {
@@ -267,9 +269,11 @@ describe("PublicChat (OVT-0003)", () => {
   });
 });
 
-/** A signed claims token's payload (compact JWS: header.payload.signature). */
-function claimsOf(signed: string): Record<string, unknown> {
-  const part = signed.split(".")[1] ?? "";
-  const b64 = part.replace(/-/g, "+").replace(/_/g, "/");
-  return JSON.parse(atob(b64 + "=".repeat((4 - (b64.length % 4)) % 4))) as Record<string, unknown>;
+/** Signed claims as the Motif `audience` verifies them with the testkit's key (as Echo does). */
+async function claimsOf(signed: string, audience = "echo"): Promise<Record<string, unknown>> {
+  const keys = await createVerifyingKeys(TEST_ISSUER, [{ kid: TEST_KEY.kid, publicKey: bytesOfHex(TEST_KEY.publicKeyHex) }]);
+  if (!keys.ok) throw new Error("keys");
+  const v = await verifyClaims(signed, keys.value, audience, Math.floor(Date.now() / 1000));
+  if (!v.ok) throw new Error(`claims refused: ${v.error.type}`);
+  return v.value.claims as unknown as Record<string, unknown>;
 }

@@ -1,0 +1,179 @@
+// PublicChat (OVT-0003, D-82): the door Overture's chat calls Motifs
+// through. Its Scopes are Counterpoint's chat model set (D-91), computed
+// here; its Subject is Counterpoint's chat Subject and its Grant is
+// CHAT_GRANT (D-198). No method takes Scopes, a token or a Subject, so no
+// chat bug or injected prompt can widen what it reaches.
+//
+// For every call, in order (each refusal wins over every later step):
+//   1. the arguments' types, then (callTool) the Tool arguments: a JSON
+//      object within MAX_REQUEST_BYTES, else the generic failure;
+//   2. the environment and Cadence's config (and, for a call, the claim
+//      keys): Unavailable;
+//   3. Lockdown, asked of Fermata's lockdownState() every time (D-360,
+//      FU-728): anything but "off", a throw or no answer in time is
+//      Unavailable (fail closed);
+//   4. the per-Grant limit for the chat Grant (CAD-0004): Unavailable when
+//      it refuses or can't answer;
+//   5. Counterpoint's chat claims for the Tool name: a Tool the chat may
+//      not call is Unknown tool. whether it exists or not, and no Motif is
+//      contacted;
+//   6. the shared callMotif, exactly as /mcp calls a Motif.
+// No last-used is written (the chat Grant is no one's). Each call writes
+// one request line, marked as chat by code (log.ts door).
+import { WorkerEntrypoint } from "cloudflare:workers";
+import { chatModelScopes } from "@polyphony/counterpoint";
+import { CHAT_GRANT, UNAVAILABLE, UNKNOWN_TOOL, chatArgs, chatOpen, chatRequestId } from "../domain/chat.ts";
+import { MOTIF_TIMEOUT_MS } from "../domain/limits.ts";
+import { mcpTools } from "../domain/listing.ts";
+import { GENERIC_FAILURE, type McpCallResult } from "../domain/result.ts";
+import { callMotif } from "./call_motif.ts";
+import { checkGrantLimit } from "./grant_limit.ts";
+import { keysFor } from "./keys.ts";
+import { type CadenceOutcome, type RequestLog, newRequestLog, writeRequestLog } from "./log.ts";
+import { configFor } from "./mcp.ts";
+import { motifsFor, within } from "./motifs.ts";
+
+export type PublicChatOptions = {
+  /** The Motif (and Lockdown) timeout; MOTIF_TIMEOUT_MS otherwise. Tests shorten it. */
+  readonly motifTimeoutMs?: number;
+};
+
+/** PublicChat's methods over an explicit env (the entrypoint passes its own). */
+export type PublicChatCore = {
+  status(env: Record<string, unknown>): Promise<string>;
+  listTools(env: Record<string, unknown>): Promise<string>;
+  callTool(env: Record<string, unknown>, tool: string, argsJson: string, requestId: string): Promise<string>;
+};
+
+type Refusal = { readonly outcome: CadenceOutcome; readonly reason: string };
+type Gate = { readonly ok: true } | ({ readonly ok: false } & Refusal);
+
+const CLOSED = JSON.stringify({ open: false });
+const OPEN = JSON.stringify({ open: true });
+const LIST_UNAVAILABLE = JSON.stringify({ error: "Unavailable." });
+
+/** The chat's OAuth scope string, or null when Counterpoint can't give it. */
+function chatScopes(): string | null {
+  const s = chatModelScopes();
+  return s.ok ? s.value.join(" ") : null;
+}
+
+export function createPublicChat(options: PublicChatOptions = {}): PublicChatCore {
+  const timeoutMs = options.motifTimeoutMs ?? MOTIF_TIMEOUT_MS;
+
+  /** Whether Lockdown is off, by Fermata's answer; anything else (no binding, a throw, a timeout, an odd answer) is closed. */
+  async function lockdownOff(env: Record<string, unknown>): Promise<boolean> {
+    const fermata = env["FERMATA"] as { lockdownState?: unknown } | null | undefined;
+    if (fermata === null || fermata === undefined || typeof fermata.lockdownState !== "function") return false;
+    // Called as a method on the binding: an RPC stub turns any other property access (such as `.call`) into a remote path.
+    const binding = fermata as { lockdownState(): Promise<unknown> };
+    try {
+      return chatOpen(await within(Promise.resolve().then(() => binding.lockdownState()), timeoutMs, "lockdown"));
+    } catch {
+      return false;
+    }
+  }
+
+  /** Steps 2 to 4: environment and config, Lockdown, the chat Grant's limit. */
+  async function gate(env: Record<string, unknown>): Promise<Gate> {
+    const environment = env["POLYPHONY_ENVIRONMENT"];
+    if (environment !== "local" && environment !== "staging" && environment !== "production") return { ok: false, outcome: "refused", reason: "unavailable" };
+    if (!configFor(env).ok) return { ok: false, outcome: "refused", reason: "config" };
+    if (!(await lockdownOff(env))) return { ok: false, outcome: "lockdown", reason: "lockdown" };
+    const limit = await checkGrantLimit(env, CHAT_GRANT);
+    if ("unavailable" in limit) return { ok: false, outcome: "limit_unavailable", reason: "grant_limit" };
+    if (!limit.allowed) return { ok: false, outcome: "limited", reason: "grant_limit" };
+    return { ok: true };
+  }
+
+  /** Runs `body` with one request line for it, written however it ends. */
+  async function logged<T>(env: Record<string, unknown>, method: string, requestId: unknown, failed: T, body: (log: RequestLog, started: number) => Promise<T>): Promise<T> {
+    const started = Date.now();
+    const log = newRequestLog(chatRequestId(requestId, () => crypto.randomUUID()), "chat");
+    log.method = method;
+    let out: T;
+    try {
+      out = await body(log, started);
+      if (log.outcome === null) log.outcome = "ok";
+    } catch (e) {
+      log.outcome = "internal";
+      log.reason = "exception";
+      log.error = e;
+      out = failed;
+    }
+    log.duration_ms = Date.now() - started;
+    writeRequestLog(env, log);
+    return out;
+  }
+
+  const refuse = (log: RequestLog, r: Refusal) => {
+    log.outcome = r.outcome;
+    log.reason = r.reason;
+  };
+
+  return {
+    status(env) {
+      return logged(env, "status", undefined, CLOSED, async (log) => {
+        const open = await lockdownOff(env);
+        if (!open) refuse(log, { outcome: "lockdown", reason: "lockdown" });
+        return open ? OPEN : CLOSED;
+      });
+    },
+
+    listTools(env) {
+      return logged(env, "tools/list", undefined, LIST_UNAVAILABLE, async (log, started) => {
+        const g = await gate(env);
+        if (!g.ok) return refuse(log, g), LIST_UNAVAILABLE;
+        const scopes = chatScopes();
+        if (scopes === null) return refuse(log, { outcome: "internal", reason: "scopes" }), LIST_UNAVAILABLE;
+        const motifs = await motifsFor(env, started);
+        const visible = motifs.bound.visibleTools(scopes);
+        if (!visible.ok) return refuse(log, { outcome: "internal", reason: `visible:${visible.error.type}` }), LIST_UNAVAILABLE;
+        return JSON.stringify({ tools: mcpTools(visible.value) });
+      });
+    },
+
+    async callTool(env, tool, argsJson, requestId) {
+      const result = await logged<McpCallResult>(env, "tools/call", requestId, GENERIC_FAILURE, async (log, started) => {
+        log.toolSent = true;
+        if (typeof tool !== "string") return refuse(log, { outcome: "refused", reason: "tool_type" }), UNKNOWN_TOOL;
+        const args = chatArgs(argsJson);
+        if (!args.ok) return refuse(log, { outcome: "refused", reason: "args" }), GENERIC_FAILURE;
+        const g = await gate(env);
+        if (!g.ok) return refuse(log, g), UNAVAILABLE;
+        const config = configFor(env);
+        if (!config.ok) return refuse(log, { outcome: "refused", reason: "config" }), UNAVAILABLE;
+        const keys = await keysFor(env, config.value);
+        if (!keys.ok) return refuse(log, { outcome: "refused", reason: keys.reason }), UNAVAILABLE;
+        const scopes = chatScopes();
+        if (scopes === null) return refuse(log, { outcome: "internal", reason: "scopes" }), UNAVAILABLE;
+        const motifs = await motifsFor(env, started);
+        const ctx = { issuer: config.value.issuer, grant: CHAT_GRANT, request: log.request_id, token_scopes: scopes };
+        const claims = motifs.bound.chatClaimsForCall(ctx, tool, Math.floor(started / 1000));
+        if (!claims.ok) return refuse(log, { outcome: "refused", reason: `claims:${claims.error.type}` }), UNKNOWN_TOOL;
+        // Counterpoint matched the Tool to a bound Motif, so both may be named now.
+        log.motif = claims.value.audience;
+        log.tool = tool;
+        const binding = motifs.bindingOf.get(claims.value.audience);
+        if (binding === undefined) return refuse(log, { outcome: "internal", reason: "binding" }), GENERIC_FAILURE;
+        return callMotif(env, binding, { name: tool, motif: claims.value.audience, claims: claims.value }, args.args, log, keys.signer, timeoutMs);
+      });
+      return JSON.stringify(result);
+    },
+  };
+}
+
+const core = createPublicChat();
+
+/** The entrypoint Overture binds (only Overture: test/node/public_chat_binding.test.ts). */
+export class PublicChat extends WorkerEntrypoint<Record<string, unknown>> {
+  async status(): Promise<string> {
+    return core.status(this.env);
+  }
+  async listTools(): Promise<string> {
+    return core.listTools(this.env);
+  }
+  async callTool(tool: string, argsJson: string, requestId: string): Promise<string> {
+    return core.callTool(this.env, tool, argsJson, requestId);
+  }
+}
