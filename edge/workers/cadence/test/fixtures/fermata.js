@@ -43,6 +43,10 @@ export class TokenAuthority extends WorkerEntrypoint {
     const answer = Object.hasOwn(ANSWERS, token) ? ANSWERS[token] : () => ({ ok: false });
     return answer(n);
   }
+  // OVT-0003: Lockdown was never pressed. Tests that need it on or unknown pass their own FERMATA.
+  async lockdownState() {
+    return "off";
+  }
   async callCount(token) {
     return token === undefined ? calls : (perToken.get(token) ?? 0);
   }
