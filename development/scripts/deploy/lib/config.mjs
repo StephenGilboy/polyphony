@@ -80,7 +80,9 @@ export function childEnv(env) {
  * deployConfig: the job deploys Workers, so the full D-104 config must read.
  */
 export const JOBS = {
-  staging: { token: "CLOUDFLARE_API_TOKEN", roots: { staging: RW() }, ids: true, extra: [...ACCESS_EMAILS, SUBJECT_PEPPER], vars: [...DEPLOY_CONFIG_VARS], deployConfig: true },
+  // Staging's Owner TOTP secret, like production's: random, from the
+  // bootstrap, shown once, never derived (FER-0012, D-374).
+  staging: { token: "CLOUDFLARE_API_TOKEN", roots: { staging: RW() }, ids: true, extra: [...ACCESS_EMAILS, SUBJECT_PEPPER, "POLYPHONY_OWNER_TOTP_SECRET"], vars: [...DEPLOY_CONFIG_VARS], deployConfig: true },
   "staging-live": { token: null, roots: { staging: RO() }, ids: false, extra: [], vars: ["POLYPHONY_STAGING_HOST"] },
   "production-plan": { token: "CLOUDFLARE_API_TOKEN_READONLY_PRODUCTION", roots: { production: RO(), shared: RO("SHARED_") }, ids: true, extra: [...ALERTS, MCP_RATE_LIMIT], vars: PLAN_REQUIRED_VARS },
   // Production's Owner TOTP secret: random, made by the bootstrap and shown
