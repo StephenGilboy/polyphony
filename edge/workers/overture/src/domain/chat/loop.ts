@@ -1,0 +1,180 @@
+// The chat turn's Tool loop (OVT-0005 PR 3). Pure: no binding, no clock.
+// The shell (PR 4) asks `decide` what to do with each model answer, and
+// this module builds every message the model sees. Tools come from
+// PublicChat's list only; a name the model invents is never passed on
+// (B5). Tool results go back under the `tool` role as data, cut to their
+// limit before the model sees them. Past the per-turn Tool limit the model
+// is asked once more with no Tools, so it answers with what it has.
+import { codePoints } from "./limits.ts";
+
+/** An MCP Tool as PublicChat lists it (OVT-0003). */
+export interface McpTool {
+  readonly name: string;
+  readonly description?: string;
+  readonly inputSchema: Readonly<Record<string, unknown>>;
+}
+
+export interface ToolCall {
+  readonly id: string;
+  readonly name: string;
+  /** The arguments as the model wrote them: JSON text. */
+  readonly arguments: string;
+}
+
+export type Message =
+  | { readonly role: "system" | "user"; readonly content: string }
+  | { readonly role: "assistant"; readonly content: string; readonly tool_calls?: readonly { id: string; type: "function"; function: { name: string; arguments: string } }[] }
+  | { readonly role: "tool"; readonly tool_call_id: string; readonly content: string };
+
+/** What one model call answered, read from Workers AI's output. */
+export interface ModelAnswer {
+  readonly text: string;
+  readonly toolCalls: readonly ToolCall[];
+  /** Tokens the call reported using, or null when it reported none soundly. */
+  readonly usage: number | null;
+}
+
+export type Next =
+  /** Call these Tools (already within the per-turn limit), then ask the model again. */
+  | { readonly kind: "tools"; readonly calls: readonly ToolCall[] }
+  /** The Tool limit is reached: ask the model once more, offering no Tools. */
+  | { readonly kind: "final" }
+  /** Stream this text and end the turn. */
+  | { readonly kind: "answer"; readonly text: string }
+  /** The model answered nothing usable: end the turn with the generic error. */
+  | { readonly kind: "failed" };
+
+/** The most bytes of arguments passed to a Tool (PublicChat's own limit, OVT-0003). */
+export const ARGS_MAX_BYTES = 256 * 1024;
+/** What the model is told when a call it made can't run. PublicChat's own fixed texts. */
+export const UNKNOWN_TOOL = "Unknown tool.";
+export const TOOL_FAILED = "The tool failed.";
+/** Marks a Tool result cut to its limit, so the model knows it saw only part. */
+export const CUT = " [cut]";
+
+/** Workers AI's form of the Tools offered to the model. */
+export function modelTools(tools: readonly McpTool[]): { type: "function"; function: { name: string; description: string; parameters: Readonly<Record<string, unknown>> } }[] {
+  return tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description ?? "", parameters: t.inputSchema } }));
+}
+
+/** The first messages of a turn: the system prompt, the kept history and the visitor's message. */
+export function opening(system: string, history: readonly { role: "user" | "assistant"; content: string }[], message: string): Message[] {
+  return [{ role: "system", content: system }, ...history.map((h) => ({ role: h.role, content: h.content })), { role: "user", content: message }];
+}
+
+const sound = (v: unknown): number | null => (typeof v === "number" && Number.isSafeInteger(v) && v >= 0 ? v : null);
+
+/** The usage a Workers AI answer reports: total_tokens, else prompt plus completion tokens, else null. */
+export function usageOf(usage: unknown): number | null {
+  if (usage === null || typeof usage !== "object") return null;
+  const u = usage as Record<string, unknown>;
+  const total = sound(u["total_tokens"]);
+  if (total !== null) return total;
+  const p = sound(u["prompt_tokens"]);
+  const c = sound(u["completion_tokens"]);
+  return p !== null && c !== null ? p + c : null;
+}
+
+function callOf(v: unknown, i: number): ToolCall | null {
+  if (v === null || typeof v !== "object") return null;
+  const c = v as Record<string, unknown>;
+  // Two shapes: OpenAI's {id, function: {name, arguments}} and Workers AI's older {name, arguments}.
+  const f = (c["function"] !== null && typeof c["function"] === "object" ? c["function"] : c) as Record<string, unknown>;
+  const name = f["name"];
+  const args = f["arguments"];
+  if (typeof name !== "string") return null;
+  const argText = typeof args === "string" ? args : args === undefined ? "{}" : JSON.stringify(args);
+  const id = typeof c["id"] === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(c["id"]) ? c["id"] : `call_${i}`;
+  return { id, name, arguments: argText };
+}
+
+/** A model answer from Workers AI's raw output, in either the chat-completions shape or the plain {response, tool_calls} one. */
+export function answerOf(raw: unknown): ModelAnswer {
+  const o = (raw !== null && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const choice = Array.isArray(o["choices"]) ? (o["choices"][0] as Record<string, unknown> | undefined) : undefined;
+  const message = (choice?.["message"] ?? {}) as Record<string, unknown>;
+  const text = typeof message["content"] === "string" ? message["content"] : typeof o["response"] === "string" ? o["response"] : "";
+  const rawCalls = Array.isArray(message["tool_calls"]) ? message["tool_calls"] : Array.isArray(o["tool_calls"]) ? o["tool_calls"] : [];
+  const toolCalls = rawCalls.map(callOf).filter((c): c is ToolCall => c !== null);
+  return { text, toolCalls, usage: usageOf(o["usage"]) };
+}
+
+/**
+ * What to do with `answer`, given `made` Tool calls so far this turn and
+ * the per-turn `limit`. Tool calls past the limit are dropped; once the
+ * limit is reached, the text that came with the calls is the answer, or
+ * else the model is asked once more without Tools. `final` is
+ * true for that last answer, whose Tool calls are ignored.
+ */
+export function decide(answer: ModelAnswer, made: number, limit: number, final: boolean): Next {
+  if (!final && answer.toolCalls.length > 0) {
+    const room = limit - made;
+    // At the limit: the text that came with the calls is the answer, if there is any; else one more call with no Tools.
+    if (room <= 0) return answer.text.trim() === "" ? { kind: "final" } : { kind: "answer", text: answer.text.trim() };
+    return { kind: "tools", calls: answer.toolCalls.slice(0, room) };
+  }
+  const text = answer.text.trim();
+  return text === "" ? { kind: "failed" } : { kind: "answer", text };
+}
+
+/** How one model-made call should run: a known Tool with sound arguments, or the fixed text the model gets back instead. */
+export function vetCall(call: ToolCall, known: ReadonlySet<string>): { readonly run: true; readonly tool: string; readonly argsJson: string } | { readonly run: false; readonly result: string } {
+  if (!known.has(call.name)) return { run: false, result: UNKNOWN_TOOL };
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(call.arguments);
+  } catch {
+    return { run: false, result: TOOL_FAILED };
+  }
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return { run: false, result: TOOL_FAILED };
+  const argsJson = JSON.stringify(parsed);
+  if (new TextEncoder().encode(argsJson).byteLength > ARGS_MAX_BYTES) return { run: false, result: TOOL_FAILED };
+  return { run: true, tool: call.name, argsJson };
+}
+
+/** The text of an MCP call result PublicChat answered (JSON), cut to `maxChars` code points. Anything unreadable is the fixed failure text. */
+export function toolResultText(resultJson: string, maxChars: number): string {
+  let r: unknown;
+  try {
+    r = JSON.parse(resultJson);
+  } catch {
+    return TOOL_FAILED;
+  }
+  if (r === null || typeof r !== "object") return TOOL_FAILED;
+  const o = r as Record<string, unknown>;
+  let text: string;
+  if (Array.isArray(o["content"])) {
+    text = o["content"]
+      .filter((c): c is { type: "text"; text: string } => c !== null && typeof c === "object" && (c as Record<string, unknown>)["type"] === "text" && typeof (c as Record<string, unknown>)["text"] === "string")
+      .map((c) => c.text)
+      .join("\n");
+  } else if (typeof o["error"] === "string") text = o["error"];
+  else return TOOL_FAILED;
+  text = text.normalize("NFC");
+  if (codePoints(text) <= maxChars) return text;
+  return Array.from(text).slice(0, maxChars).join("") + CUT;
+}
+
+/** The messages after a model answer that asked for `calls`, with each call's result (in order) under the tool role. */
+export function withToolResults(messages: readonly Message[], answer: ModelAnswer, calls: readonly ToolCall[], results: readonly string[]): Message[] {
+  const asked: Message = { role: "assistant", content: answer.text, tool_calls: calls.map((c) => ({ id: c.id, type: "function" as const, function: { name: c.name, arguments: c.arguments } })) };
+  return [...messages, asked, ...calls.map((c, i): Message => ({ role: "tool", tool_call_id: c.id, content: results[i] ?? TOOL_FAILED }))];
+}
+
+/** Every text in `messages` and the Tools' JSON, for the cap's input bound, and how many messages there are. */
+export function boundParts(messages: readonly Message[], tools: readonly McpTool[] | null): { texts: string[]; messages: number } {
+  const texts: string[] = [];
+  for (const m of messages) {
+    texts.push(m.content);
+    if (m.role === "assistant" && m.tool_calls !== undefined) for (const c of m.tool_calls) texts.push(c.function.name, c.function.arguments, c.id);
+    if (m.role === "tool") texts.push(m.tool_call_id);
+  }
+  // Tools are sent as JSON; ASCII-escaped and indented is the longest form a template renders, so count that.
+  if (tools !== null && tools.length > 0) texts.push(asciiJson(modelTools(tools)));
+  return { texts, messages: messages.length };
+}
+
+/** `v` as indented JSON with every non-ASCII character escaped: never shorter than any JSON rendering a template makes with an indent of up to 4. */
+export function asciiJson(v: unknown): string {
+  return JSON.stringify(v, null, 4).replace(/[\u0080-\uffff]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+}
