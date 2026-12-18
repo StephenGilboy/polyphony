@@ -117,6 +117,8 @@ function workers(name: string, environment: "staging" | "production" | undefined
     TEST_RECORDING_ECHO: { name: "test-motifs", entrypoint: "RecordingEchoMotif" },
     TEST_RECORDING_PRIVATE: { name: "test-motifs", entrypoint: "RecordingPrivateMotif" },
     TEST_INSPECTING: { name: "test-motifs", entrypoint: "InspectingMotif" },
+    TEST_INSPECTING_ECHO: { name: "test-motifs", entrypoint: "InspectingEchoMotif" },
+    TEST_THROWING_ECHO: { name: "test-motifs", entrypoint: "ThrowingEchoMotif" },
   };
   return {
     plugins: [cloudflareTest({ wrangler, miniflare: { bindings, serviceBindings, workers: auxiliaries(env), outboundService: accessCertsOutbound } })],
