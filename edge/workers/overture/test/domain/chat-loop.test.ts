@@ -131,10 +131,17 @@ describe("given Workers AI's answers", () => {
     expect(answerOf(null)).toEqual({ text: "", toolCalls: [], usage: null });
   });
 
-  it("then usage is total tokens, else prompt plus completion, else not reported", () => {
+  it("then usage is the larger of total tokens and prompt plus completion, either alone, else not reported", () => {
     expect(usageOf({ total_tokens: 9, prompt_tokens: 1, completion_tokens: 1 })).toBe(9);
+    expect(usageOf({ total_tokens: 3, prompt_tokens: 4, completion_tokens: 5 })).toBe(9);
+    expect(usageOf({ total_tokens: 3 })).toBe(3);
     expect(usageOf({ prompt_tokens: 4, completion_tokens: 5 })).toBe(9);
     for (const u of [undefined, {}, { total_tokens: -1 }, { prompt_tokens: 4 }, { total_tokens: "9" }]) expect(usageOf(u)).toBeNull();
+  });
+
+  it("then a repeated call id is replaced, so each result pairs with one call", () => {
+    const calls = answerOf({ tool_calls: [{ id: "a", name: "x", arguments: "{}" }, { id: "a", name: "y", arguments: "{}" }] }).toolCalls;
+    expect(calls.map((c) => c.id)).toEqual(["a", "call_1"]);
   });
 
   it("then a call id that isn't a plain word is replaced", () => {
@@ -147,7 +154,7 @@ describe("given the cap's input bound for a call (security 22)", () => {
     const messages = withToolResults(opening("sys", [{ role: "user", content: "q" }], "m"), { text: "", toolCalls: [], usage: null }, [{ id: "c1", name: "tonic_work", arguments: '{"year":1}' }], ["r"]);
     const parts = boundParts(messages, TOOLS);
     expect(parts.messages).toBe(5);
-    expect(parts.texts).toEqual(["sys", "q", "m", "", "tonic_work", '{"year":1}', "c1", "r", "c1", asciiJson(modelTools(TOOLS))]);
+    expect(parts.texts).toEqual(["sys", "q", "m", "", "tonic_work", asciiJson({ year: 1 }), "c1", "r", "c1", asciiJson(modelTools(TOOLS))]);
     expect(boundParts(messages, null).texts).not.toContain(asciiJson(modelTools(TOOLS)));
   });
 
@@ -155,5 +162,27 @@ describe("given the cap's input bound for a call (security 22)", () => {
     const tools = modelTools([{ name: "t", description: "Ünïcödé 漢字 😀", inputSchema: { type: "object" } }]);
     const bytes = (s: string) => new TextEncoder().encode(s).byteLength;
     for (const s of [JSON.stringify(tools), JSON.stringify(tools, null, 2), JSON.stringify(tools, null, 4)]) expect(bytes(asciiJson(tools))).toBeGreaterThanOrEqual(bytes(s));
+  });
+});
+
+describe("given Tool calls the model wrote (security 22, B5)", () => {
+  const ask = (args: string) => withToolResults(opening("sys", [], "m"), { text: "", toolCalls: [], usage: null }, [{ id: "c1", name: "tonic_work", arguments: args }], [TOOL_FAILED]);
+  const sent = (ms: Message[]) => ms.flatMap((m) => (m.role === "assistant" && m.tool_calls !== undefined ? m.tool_calls.map((c) => c.function.arguments) : []));
+
+  it.each(["{not json", "[1,2]", "null", '"text"', `{"a":"${"x".repeat(300 * 1024)}"}`])("then malformed arguments (%#) never reach the next call: it gets {} and the Tool's failure", (args) => {
+    expect(sent(ask(args))).toEqual(["{}"]);
+  });
+
+  it("then sound arguments go back compact", () => {
+    expect(sent(ask('{ "year" : 1 }'))).toEqual(['{"year":1}']);
+  });
+
+  it("then the counted form of arguments is never shorter than a compact, spaced (tojson) or indented rendering", () => {
+    const bytes = (s: string) => new TextEncoder().encode(s).byteLength;
+    for (const v of [{ a: Array.from({ length: 2000 }, () => 1) }, { q: "Ünïcödé 漢字 😀", n: { m: [true, null, 1.5] } }, {}]) {
+      const counted = boundParts(ask(JSON.stringify(v)), null).texts[4] ?? "";
+      const spaced = JSON.stringify(v).replace(/,/g, ", ").replace(/":/g, '": ');
+      for (const s of [JSON.stringify(v), spaced, JSON.stringify(v, null, 2), JSON.stringify(v, null, 4)]) expect(bytes(counted)).toBeGreaterThanOrEqual(bytes(s));
+    }
   });
 });
