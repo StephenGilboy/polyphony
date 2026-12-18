@@ -99,6 +99,14 @@ describe("duplicates", () => {
     expect(queue.sent).toHaveLength(1);
   });
 
+  it("given the same Message well inside the window, still a duplicate", async () => {
+    const e = envWith();
+    const first = await direct(e, "antiphon.send", message());
+    await DB.prepare("UPDATE messages SET arrived_minute = arrived_minute - ?").bind(Math.floor(TEST_SEND_LIMITS.duplicate_window_minutes / 2)).run();
+    expect(await direct(e, "antiphon.send", message())).toEqual(first);
+    expect((await rows()).map((r) => r.count)).toEqual([2]);
+  });
+
   it("given the same Message after the window, stores a new Message", async () => {
     const e = envWith();
     const first = body<Ack>(await direct(e, "antiphon.send", message()));
