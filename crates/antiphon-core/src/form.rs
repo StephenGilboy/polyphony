@@ -314,6 +314,18 @@ impl Answers {
         self.values.get(id)
     }
 
+    /// Answers read back from a Stored Message, whose form may since have
+    /// changed (ANT-0002).
+    pub(crate) fn from_parts(
+        form_revision: FormRevision,
+        values: BTreeMap<FieldId, AnswerValue>,
+    ) -> Self {
+        Self {
+            form_revision,
+            values,
+        }
+    }
+
     pub(crate) fn new(form: &IntakeForm, values: BTreeMap<FieldId, AnswerValue>) -> Self {
         Self {
             form_revision: form.revision(),

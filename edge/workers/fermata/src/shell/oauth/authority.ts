@@ -3,11 +3,14 @@
 // refusal for every token that isn't a live Grant's for this environment's
 // resource; a store that can't answer refuses too (fail closed). While
 // Lockdown is on, a Grant's check answers `locked` (FER-0009, D-360).
+// lockdownState() answers Lockdown for Cadence's PublicChat, which holds no
+// token (OVT-0003, FU-728): Counterpoint decides from the read, and anything
+// that can't be read is unknown.
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { LOCKED_ANSWER, type TokenAnswer, grantNamed, isGrantId, tokenAnswer } from "../../domain/oauth/index.ts";
-import { grantStandingAnswer } from "../../domain/oauth/standing.ts";
+import { type LockdownStateAnswer, grantStandingAnswer, lockdownStateAnswer } from "../../domain/oauth/standing.ts";
 import { startup } from "../startup.ts";
-import { type D1Database, grantStanding, recordLastUsed } from "../storage/index.ts";
+import { type D1Database, grantStanding, lockdownRead, recordLastUsed } from "../storage/index.ts";
 import { nowSeconds } from "./clock.ts";
 import { logFermata } from "./log.ts";
 import { serverFor } from "./server.ts";
@@ -37,6 +40,18 @@ export class TokenAuthority extends WorkerEntrypoint<Record<string, unknown>> {
       return tokenAnswer({ userId: v.userId, props: v.props, scope: v.scope, expiresAt: v.expiresAt }, named, answer === "Refused", st.fermata.ownerSubjectId);
     } catch {
       return REFUSED;
+    }
+  }
+
+  /** Lockdown's state for a call with no token: on, off, or unknown when it can't be read. Reads nothing a caller chose and writes nothing. */
+  async lockdownState(): Promise<LockdownStateAnswer> {
+    try {
+      const st = await startup(this.env);
+      if (!st.ok) return "unknown";
+      const read = await lockdownRead(this.env["DB"] as D1Database);
+      return read.ok ? lockdownStateAnswer(read.value) : "unknown";
+    } catch {
+      return "unknown";
     }
   }
 

@@ -134,3 +134,44 @@ pub fn code_well_formed(code: &str) -> bool {
 pub fn pending_expired(created_at: UnixSeconds, now: UnixSeconds) -> bool {
     now.get().saturating_sub(created_at.get()) >= PENDING_LIFETIME_SECS
 }
+
+/// Which TOTP secret checks Owner codes (FER-0012, D-374).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+pub enum OwnerTotpSource {
+    /// The deploy's `OWNER_TOTP_SECRET`: no Live enrolment, or one a newer
+    /// deploy secret outranks (the bootstrap reset).
+    Deploy,
+    /// The Live enrolment Fermata holds: it was made over the deploy secret
+    /// in force now. If the shell can't unseal it, no code is checked (fail
+    /// closed); it never falls back to the deploy secret.
+    Stored,
+    /// No deploy secret: Private scopes are refused (D-330), whatever is
+    /// stored.
+    Absent,
+}
+
+/// A SHA-256 fingerprint as the shell writes it: 64 lower-case hex.
+fn fingerprint_well_formed(fp: &str) -> bool {
+    fp.len() == 64
+        && fp
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+/// Which secret checks Owner codes: `deploy_fingerprint` is the fingerprint
+/// of the deploy secret in force (None when it is absent or malformed),
+/// `live_replaces` the fingerprint the Live enrolment recorded when it was
+/// made (None for no Live enrolment). The stored secret is used only when
+/// the two are exactly the same; any other deploy secret outranks it.
+pub fn owner_totp_source(
+    deploy_fingerprint: Option<&str>,
+    live_replaces: Option<&str>,
+) -> OwnerTotpSource {
+    let Some(deploy) = deploy_fingerprint.filter(|d| fingerprint_well_formed(d)) else {
+        return OwnerTotpSource::Absent;
+    };
+    match live_replaces {
+        Some(live) if live == deploy => OwnerTotpSource::Stored,
+        _ => OwnerTotpSource::Deploy,
+    }
+}

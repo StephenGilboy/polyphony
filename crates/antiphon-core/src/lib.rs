@@ -52,6 +52,8 @@ pub mod limits;
 mod message;
 mod notify;
 mod retention;
+mod stored;
+mod stored_triage;
 mod text;
 mod triage;
 mod vocabulary;
@@ -75,6 +77,8 @@ pub use notify::{
     render_owner_email,
 };
 pub use retention::{HANDLED_KEEP_DAYS, Retention, SPAM_KEEP_DAYS, UNHANDLED_KEEP_DAYS, retention};
+pub use stored::{StoredMessage, read_stored_message, store_message};
+pub use stored_triage::{StoredTriage, read_stored_triage, store_triage};
 pub use text::{
     ClosingLine, EmailAddress, Help, Label, Link, LongText, PlainText, ReplyContact, RequestText,
     ShortText, Summary, Text, contains_email_address, contains_link, defang,

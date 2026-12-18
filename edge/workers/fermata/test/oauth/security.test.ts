@@ -337,10 +337,12 @@ describe("security: Scopes", () => {
 });
 
 describe("security: the TokenAuthority has no route", () => {
-  it("given any HTTP request naming validateToken or recordLastUsed, then it is 404 or an OAuth error, never an answer", async () => {
+  it("given any HTTP request naming validateToken, recordLastUsed or lockdownState, then it is 404 or an OAuth error, never an answer", async () => {
     const f = fermataFor();
     const attempts = [
       new Request(`${f.origin}/validateToken`),
+      new Request(`${f.origin}/lockdownState`),
+      new Request(`${f.origin}/oauth/lockdownState`, { method: "POST", body: "{}" }),
       new Request(`${f.origin}/oauth/validateToken`, { method: "POST", body: "token=x" }),
       new Request(`${f.origin}/oauth/recordLastUsed`, { method: "POST", body: JSON.stringify({ grantId: "g" }) }),
       new Request(`${f.origin}/oauth/token`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ method: "validateToken", token: "x" }) }),
