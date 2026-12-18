@@ -263,8 +263,11 @@ export function triageSchema(vocabulary: string): Result<TriageSchema> {
 function modelWire(model: ModelWire): unknown {
   if (model === null || typeof model !== "object" || typeof model.output !== "string") return model;
   const output = model.output.toWellFormed();
-  if (utf8Length(output) > rt.limits.model_output) return { too_large: true };
-  return { ...model, output };
+  const over = utf8Length(output) > rt.limits.model_output;
+  // Any key beside the output makes the wire Rust's InvalidWire {model},
+  // over the cap or under it; an over-cap output is still never copied in.
+  if (Object.keys(model).length !== 1) return { ...model, output: over ? "" : output };
+  return over ? { too_large: true } : { output };
 }
 
 /**

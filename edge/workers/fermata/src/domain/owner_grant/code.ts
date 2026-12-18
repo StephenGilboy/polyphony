@@ -42,6 +42,20 @@ export function stepsFor(now: number): readonly number[] | null {
   return r.ok ? r.value : null;
 }
 
+/**
+ * Whether a confirm must wait for the authenticator's next code (FER-0012):
+ * a step moves forward only, so while the current step is at or before the
+ * Owner's last used one, no code the app shows now can pass. `lastUsed`
+ * null is no step used yet. Null when Counterpoint refuses `now`. Asked
+ * before any guess is reserved, so waiting counts nothing.
+ */
+export function mustWaitForNextStep(lastUsed: number | null, now: number): boolean | null {
+  const r = candidateSteps(now);
+  if (!r.ok) return null;
+  const [, current] = r.value; // Counterpoint's tuple is (before, current, after).
+  return lastUsed !== null && current <= lastUsed;
+}
+
 /** Whether the code is exactly six ASCII digits; anything Counterpoint can't read is not. */
 export function wellFormed(code: unknown): boolean {
   if (typeof code !== "string") return false;
