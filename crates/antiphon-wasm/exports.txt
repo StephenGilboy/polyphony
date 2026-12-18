@@ -1,0 +1,11 @@
+# The committed list of antiphon-wasm's entry points and the string arguments
+# each copies into WASM (ANT-0002). tests/entry_points.rs checks it equals the
+# #[wasm_bindgen] items in src/ and that every string argument has a cap in
+# limits(). Nothing else is exported: no handle, no allocator, no test hook.
+accept_message: vocabulary message sender
+acknowledgement: vocabulary category reference
+check_vocabulary: vocabulary
+intake: vocabulary partial
+limits:
+oversized: entry argument
+public_categories: vocabulary
