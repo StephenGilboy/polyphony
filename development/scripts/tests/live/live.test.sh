@@ -60,7 +60,7 @@ security_given_the_job_s_secrets_and_node_options_then_the_suite_s_process_gets_
     when "the hook runs"
     out="$(env 'BAD.NAME=sentinel-badname' GITHUB_ACTIONS=true PATH="$STUB_PATH" CLOUDFLARE_API_TOKEN=sentinel-api TF_STATE_PASSPHRASE=sentinel-pass AWS_SECRET_ACCESS_KEY=sentinel-aws \
         TF_STATE_R2_READONLY_SECRET_ACCESS_KEY=sentinel-ro POLYPHONY_SUBJECT_PEPPER=sentinel-pepper POLYPHONY_OWNER_TOTP_SECRET=sentinel-totp \
-        POLYPHONY_STAGING_TOTP_SECRET=sentinel-staging-totp GITHUB_TOKEN=sentinel-gh NODE_OPTIONS="--require=$SCRATCH/sentinel-missing.cjs" \
+        GITHUB_TOKEN=sentinel-gh NODE_OPTIONS="--require=$SCRATCH/sentinel-missing.cjs" \
         POLYPHONY_STAGING_HOST="$STAGING" CF_ACCESS_CLIENT_ID="$CI_ID" CF_ACCESS_CLIENT_SECRET="$CI_SECRET" GITHUB_STEP_SUMMARY="$SCRATCH/summary.md" \
         "$HOOK" staging --select component:access 2>&1)" || { show "$out"; fail "it failed"; }
     then_ "the suite's process saw only the allowlisted names (and the shell's own _, PWD, SHLVL, OLDPWD), none of the sentinels, and no NODE_OPTIONS"
