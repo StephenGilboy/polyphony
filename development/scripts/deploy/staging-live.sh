@@ -4,12 +4,12 @@
 # with any API token or write credential in its environment.
 #   staging-live.sh token  reads CI's Access pair from staging state into
 #                          $GITHUB_ENV, masked (access-token.sh ci --github-env)
-#   staging-live.sh check  derives staging's TOTP secret and runs the live-check hook with
+#   staging-live.sh check  runs the live-check hook with
 #                          --select without-need:workers-dev: every staging
 #                          scenario but the workers.dev probes (this job holds
 #                          no API token), so a new component folder joins
-#                          without a change here (OPS-0003). The hook drops
-#                          the TOTP secret until a scenario needs it (FU-465).
+#                          without a change here (OPS-0003). The live checks
+#                          hold no Owner TOTP secret (FER-0012, D-374).
 # Also the nightly's (live-nightly.yml, D-250).
 # GitHub Actions only.
 set -euo pipefail
@@ -29,5 +29,5 @@ deploy_init staging-live
 if [[ "$mode" == token ]]; then
     deploy_root staging-live staging "$INFRA_SCRIPTS/access-token.sh" ci --github-env
 else
-    node "$DEPLOY_LIB/cli.mjs" with-staging-totp -- "$DEPLOY_REPO/development/live/hook/run.sh" staging --select without-need:workers-dev
+    "$DEPLOY_REPO/development/live/hook/run.sh" staging --select without-need:workers-dev
 fi
