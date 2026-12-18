@@ -11,7 +11,7 @@ import type { Fermata } from "../startup.ts";
 import { lockdownMark } from "@polyphony/counterpoint";
 import { type D1Database, lockdownRead, recordSubject } from "../storage/index.ts";
 import { holdOwnerGrant } from "../owner_grant/hold.ts";
-import { ownerTotpKeyFrom } from "../owner_grant/totp.ts";
+import { ownerTotpKeyFor } from "../owner_grant/totp.ts";
 import { nowSeconds } from "./clock.ts";
 import { type FermataLog, logFermata } from "./log.ts";
 import { redirectTo, refusedLocally, unavailableNow } from "./respond.ts";
@@ -87,7 +87,7 @@ export async function authorize(request: Request, f: Fermata, api: OAuthHelpers,
   }
   if (decision.kind === "Held") {
     // FER-0007: held for the Owner's code, only once the TOTP secret is configured (D-330); until then, refused as before.
-    if ((await ownerTotpKeyFrom(env)) === null) return back(ar, "access_denied");
+    if ((await ownerTotpKeyFor(env, db, f.ownerSubjectId)) === null) return back(ar, "access_denied");
     return holdOwnerGrant({
       request,
       env,
