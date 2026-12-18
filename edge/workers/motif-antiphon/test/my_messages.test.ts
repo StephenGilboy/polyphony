@@ -90,9 +90,9 @@ describe("security: claims (B3)", () => {
     const good = await sign(antiphonClaims());
     const tampered = `${good.slice(0, -4)}${good.slice(-4) === "AAAA" ? "BBBB" : "AAAA"}`;
     const cases = [
-      await sign(antiphonClaims({ audience: "tonic" })),
+      await sign(antiphonClaims({ audience: "tonic", scopes: ["tonic:read"] })),
       "",
-      await sign(antiphonClaims({ issued_at: now - 120, expires_at: now - 60 })),
+      await sign(antiphonClaims({ issued_at: now - 60, expires_at: now - 30 })),
       tampered,
       await sign(antiphonClaims(), OTHER_TEST_KEY, "unknown-kid"),
       await sign(antiphonClaims(), TEST_KEY, OTHER_TEST_KEY.kid),
