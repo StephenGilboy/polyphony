@@ -33,7 +33,6 @@ export function callerOf(subject: string): Caller {
 }
 
 export const INTERNAL: ToolResult = Object.freeze({ kind: "err", code: "internal", message: "internal" });
-const UNAVAILABLE: ToolResult = Object.freeze({ kind: "err", code: "unavailable", message: "unavailable" });
 
 /** An ok answer: antiphon-core's public answer as JSON text. */
 export function okAnswer(value: unknown): ToolOutcome {
