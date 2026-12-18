@@ -1,0 +1,31 @@
+[package]
+name = "antiphon-wasm"
+version = "0.1.0"
+description = "Antiphon for Workers: antiphon-core's rules in one WASM build, so no switchboard rule is written in TypeScript (D-24, D-93)."
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+# An rlib only until its edge package, edge/packages/antiphon, exists (PR 3
+# of ANT-0002): the affected-only gate (PLAT-0010) refuses a cdylib with no
+# [package.metadata.polyphony] edge-package, and an edge-package that names
+# a directory that isn't there yet. PR 3 adds "cdylib" and both lines.
+[lib]
+crate-type = ["rlib"]
+
+[dependencies]
+antiphon-core = { path = "../antiphon-core" }
+# Only the SubjectId parser; never the edge feature (FU-111; the gate's
+# edge-wasm step refuses any crate but counterpoint-wasm turning it on).
+counterpoint = { path = "../counterpoint" }
+schemars = { workspace = true, features = ["std", "derive"] }
+serde = { workspace = true, features = ["std", "derive"] }
+serde_json = { workspace = true, features = ["std"] }
+wasm-bindgen = { workspace = true, features = ["std"] }
+
+[dev-dependencies]
+proptest = { workspace = true }
+
+[lints]
+workspace = true
