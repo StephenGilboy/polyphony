@@ -167,8 +167,12 @@ describe("security: the sealed secret", () => {
     const b = await sealOwnerTotp(key, Uint8Array.from(STORED_SECRET), aad);
     expect(a.sealed).not.toBe(b.sealed);
     expect(a.iv).not.toBe(b.iv);
-    const hex = Array.from(STORED_SECRET, (x) => x.toString(16).padStart(2, "0")).join("");
-    expect(a.sealed.toLowerCase()).not.toContain(hex.slice(0, 16));
+    // The stored text never holds the secret's base64url, and its bytes never hold the secret's bytes.
+    const b64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    expect(a.sealed).not.toContain(b64url(Uint8Array.from(STORED_SECRET)).slice(0, 16));
+    const raw = Uint8Array.from(atob(a.sealed.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+    const needle = Array.from(STORED_SECRET.slice(0, 8)).join(",");
+    expect(Array.from(raw).join(",")).not.toContain(needle);
   });
 
   it("a key that is absent or not 32 bytes of base64url is no key", async () => {
