@@ -2,10 +2,14 @@
 # each copies into WASM (ANT-0002). tests/entry_points.rs checks it equals the
 # #[wasm_bindgen] items in src/ and that every string argument has a cap in
 # limits(). Nothing else is exported: no handle, no allocator, no test hook.
+accept_confirmed: vocabulary verified_claim message reply sender
 accept_message: vocabulary message sender
 acknowledgement: vocabulary category reference
 check_vocabulary: vocabulary
+confirm_request: vocabulary message sender nonce
 intake: vocabulary partial
 limits:
+my_message: stored caller
 oversized: entry argument
 public_categories: vocabulary
+retention: stored triage
