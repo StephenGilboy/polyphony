@@ -5,6 +5,10 @@
 // time taken says nothing about which step, if any, matched. Which steps
 // are candidates, and what a match does, are Counterpoint's rules.
 
+import { totpSource } from "../../domain/owner_grant/code.ts";
+import { type D1Database, readLiveEnrolment } from "../storage/index.ts";
+import { deployFingerprint, ownerTotpSealKeyFrom, unsealOwnerTotp } from "./sealed.ts";
+
 const BASE32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 /** RFC 4226 R6: at least 128 bits. */
 const MIN_SECRET_BYTES = 16;
@@ -71,20 +75,45 @@ export async function matchStep(key: CryptoKey, code: string, steps: readonly nu
   return found;
 }
 
-const keys = new WeakMap<object, Promise<CryptoKey | null>>();
+/** The deploy's secret: its key and its fingerprint (D-374). */
+interface DeploySecret {
+  readonly key: CryptoKey;
+  readonly fingerprint: string;
+}
 
-/**
- * The Owner's TOTP key from this env's OWNER_TOTP_SECRET, made once per env
- * object; null when it is absent, malformed or under 128 bits, so nothing
- * is held and a Private scope is refused as before (D-330, fails closed).
- */
-export function ownerTotpKeyFrom(env: Readonly<Record<string, unknown>>): Promise<CryptoKey | null> {
-  let k = keys.get(env);
-  if (k === undefined) {
+const deploys = new WeakMap<object, Promise<DeploySecret | null>>();
+
+/** This env's OWNER_TOTP_SECRET, made once per env object; null when it is absent, malformed or under 128 bits (D-330, fails closed). */
+function deploySecretFrom(env: Readonly<Record<string, unknown>>): Promise<DeploySecret | null> {
+  let d = deploys.get(env);
+  if (d === undefined) {
     const secret = env["OWNER_TOTP_SECRET"];
     const bytes = typeof secret === "string" ? decodeOwnerTotpSecret(secret) : null;
-    k = bytes === null ? Promise.resolve(null) : totpKey(bytes).catch((): null => null);
-    keys.set(env, k);
+    d = bytes === null ? Promise.resolve(null) : Promise.all([totpKey(bytes), deployFingerprint(bytes)]).then(([key, fingerprint]) => Object.freeze({ key, fingerprint })).catch((): null => null);
+    deploys.set(env, d);
   }
-  return k;
+  return d;
+}
+
+/**
+ * The key that checks the Owner's codes now (FER-0012, D-374), or null for
+ * none, so nothing is held and a Private scope is refused as before. With
+ * no Live Authenticator enrolment it is the deploy's OWNER_TOTP_SECRET; a
+ * Live one made over the deploy secret in force takes over; any other
+ * deploy secret (the bootstrap reset) outranks it. Which one is
+ * Counterpoint's decision. A stored secret that doesn't open, or a failed
+ * read, is null: it never falls back to the deploy secret. `owner` is the
+ * configured Owner's SubjectId.
+ */
+export async function ownerTotpKeyFor(env: Readonly<Record<string, unknown>>, db: D1Database, owner: string): Promise<CryptoKey | null> {
+  const [deploy, live] = await Promise.all([deploySecretFrom(env), readLiveEnrolment(db, owner)]);
+  if (!live.ok) return null;
+  const source = totpSource(deploy?.fingerprint, live.value?.replacesFp);
+  if (source === "Deploy") return deploy?.key ?? null;
+  if (source !== "Stored" || live.value === null) return null;
+  const seal = await ownerTotpSealKeyFrom(env);
+  if (seal === null) return null;
+  const bytes = await unsealOwnerTotp(seal, live.value, { owner, enrolmentId: live.value.enrolmentId });
+  if (bytes === null || bytes.length < MIN_SECRET_BYTES) return null;
+  return totpKey(bytes).catch((): null => null);
 }
