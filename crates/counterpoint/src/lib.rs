@@ -80,9 +80,9 @@ pub use owner_backup::{
 };
 pub use owner_totp::{
     ALERT_WINDOW_SECS, CODE_DIGITS, CodeDecision, FAILED_CODE_WINDOW_SECS, MAX_FAILED_CODES,
-    OwnerAttempt, PENDING_LIFETIME_SECS, STEP_SECS, TotpStep, WINDOW, accept_code,
+    OwnerAttempt, OwnerTotpSource, PENDING_LIFETIME_SECS, STEP_SECS, TotpStep, WINDOW, accept_code,
     alert_window_since, attempt_allowed, candidate_steps, code_well_formed, failure_window_start,
-    pending_expired,
+    owner_totp_source, pending_expired,
 };
 pub use policy::{
     Effect, MAX_EMAIL_BYTES, MAX_SCOPE_REQUEST_BYTES, NormalisedEmail, OAUTH_LEVEL_TOKENS,

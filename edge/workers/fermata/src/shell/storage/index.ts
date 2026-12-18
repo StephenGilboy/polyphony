@@ -37,6 +37,7 @@ export {
 export { type GrantsSession, type GrantsSessionRecord, consumeGrantsLinkFrom, deleteGrantsSession, insertGrantsLinkUnderLimit, insertGrantsSession, ownerVerifiedSession, readGrantsSession, subjectsWithEmail } from "./grants.ts";
 export { type Guess, type GuessRequest, type Commit, type Spend, commitOwnerCode, reserveOwnerGuess } from "./owner_codes.ts";
 export { type BackupFound, anyBackupHashStored, findBackupCode, replaceBackupSet, unspentBackupCodes } from "./owner_backup.ts";
+export { type LiveEnrolment, readLiveEnrolment } from "./owner_totp.ts";
 export {
   type EndedPending,
   type Hold,
