@@ -48,5 +48,7 @@ The behaviours you'll pin down first, in domain words, and anything that needs a
 ## Risks and questions
 What could go wrong, what you're unsure of, and anything only Stephen can answer.
 
+A story that first puts a part in production adds a `## Release gate` section here: the listing `development/scripts/numbers.sh index followups --open --release <ID>`, which must be empty before the production approval (D-371).
+
 ## Plan review
 <!-- The Plan reviewer writes here: round, verdict (APPROVE / CHANGES / ESCALATE), numbered findings, date. Keep earlier rounds. -->

@@ -22,6 +22,9 @@ CHANGES if any of these fail:
 16. A step Stephen must run by hand has a read-only pre-flight that reports every missing prerequisite at once, and the plan names where that check runs.
 17. Nothing is to be created or changed by hand in a dashboard; resources the code needs are looked up by name, not by a pasted id.
 18. A story that puts a new name, host, route, token or path beside an old one says how the old one is removed: in this story, or as a follow-up with a check that fails while it remains.
-19. Your verdict ends with a `#### Not checked` list: what you took on trust from the plan or couldn't verify yourself, or `nothing` (D-324).
+19. **Proportion.** Each new check, test suite, guard, CI step or nightly job says what it protects today. One that protects only something not yet built waits for it, or the plan says why it can't (LRN-0005, LRN-0006).
+20. **Empty states.** A story that adds or changes something a visitor or the Owner reads (a Tool answer, a page, a list) has an acceptance line for its first-run, empty state (nothing published, no Grants yet) with the exact answer, and a live check where it is served.
+21. **Release gate.** A story that first puts a part in production has a `## Release gate` section naming `development/scripts/numbers.sh index followups --open --release <ID>` as its gate (D-371). Skim the open follow-ups touching the released parts and ask for `release: <ID>` on any the release needs; the plan PR adds those tags itself.
+22. Your verdict ends with a `#### Not checked` list: what you took on trust from the plan or couldn't verify yourself, or `nothing` (D-324).
 
 Also suggest improvements even when you APPROVE: a better name, a test you'd add, a follow-up worth filing.

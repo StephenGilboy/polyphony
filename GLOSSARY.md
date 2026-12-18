@@ -305,6 +305,7 @@ Fugue's words (D-110 to D-119).
 | **Weakened test** | A test deleted or loosened in a diff: a new skip, ignore or only marker (fails the map), fewer assertions or test functions, a new lint allow. |
 | **Before-and-after proof** | The `review-proof` check: each changed test file that can run alone, run on the merge base with the head's tests and then on the head. Proved means it failed before and passes now. It runs the PR's code, so the PR could forge it; it never fails and the merge lane ignores it (D-322, D-323). |
 | **Not checked list** | The `#### Not checked` list that ends every review round: what the reviewer could not verify, or `nothing`. The squash commit carries the code review's (D-324). |
+| **Release gate** | The open follow-ups tied to a release with `release: <story id>`, listed by `numbers.sh index followups --open --release`. Each is closed, or waived by Stephen, before that release's production approval (D-371). |
 | **Squash commit** | The one commit a PR becomes on `main`, with a message from `development/merge-message-template.md` (D-43). |
 | **Wave** | Stories with no unmet dependencies, built in parallel. |
 | **Gate** | `development/scripts/check.sh`. Green gate or no merge. |

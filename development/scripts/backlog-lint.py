@@ -437,6 +437,30 @@ def check_entries(
     return out
 
 
+def check_release_followups(followups: list[tuple[str, str]] | None, story_ids: frozenset[str]) -> list[Finding]:
+    """A follow-up may name the release it blocks (D-371, PLAT-0022):
+    `release:` is one story id that has a story file. The release's list is
+    generated from these tags (numbers.sh index followups --open --release),
+    so nothing else has to keep it."""
+    out = []
+    for name, text in followups or []:
+        lines = text.split("\n")
+        if not lines or lines[0] != "---" or "---" not in lines[1:]:
+            continue
+        for line in lines[1 : lines.index("---", 1)]:
+            if not re.match(r"\s*release\s*:", line):
+                continue
+            # Exactly the spellings number_ledger.front() reads back as the
+            # bare id, so a tag the lint accepts can't drop out of the listing.
+            m = re.fullmatch(r'release: ("?)([A-Z]{2,5}-\d{4})\1', line)
+            rel = f"{FOLLOWUPS_DIR}/{name}"
+            if not m:
+                out.append(Finding(rel, "release-followup", f"{line!r}: write release: <one story id>, the story this follow-up must land before"))
+            elif m.group(2) not in story_ids:
+                out.append(Finding(rel, "release-followup", f"release: {m.group(2)} has no story file"))
+    return out
+
+
 def joined_decisions(decisions_md: str, decisions: list[tuple[str, str]] | None) -> str:
     """The old file's text plus every decision file, so readers of ### D- headings still work."""
     return "\n".join([decisions_md] + [t for _, t in decisions or []])
@@ -896,6 +920,7 @@ def main(argv: list[str]) -> int:
     headings = template_headings(texts[PLAN_TEMPLATE])
     findings.extend(check_plan_template(headings))
     story_ids = frozenset(written(stories))
+    findings.extend(check_release_followups(entries[FOLLOWUPS_DIR], story_ids))
     for rel, fm in parse_files(plan_files, findings):
         findings.extend(check_plan(rel, fm, headings, story_ids))
 

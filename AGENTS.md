@@ -78,7 +78,7 @@ Runs waves from `development/backlog/readiness.md`: at most two stories in fligh
 
 ## Decision and follow-up numbers (PLAT-0011)
 
-Each decision and follow-up is its own file: `requirements/decisions/D-<nnnn>-<slug>.md` and `development/backlog/followups/FU-<nnnn>-<slug>.md`. Take a number when you write the file, never by hand: `development/scripts/numbers.sh claim D|FU --for <ID>`, where `<ID>` is the one in your PR title's parentheses (`--for self` for a `fix(FU-n)` PR filing FU-n). It claims the next number on the `number ledger` issue; never edit or delete a comment there. No thread reserves blocks any more. Print them in order with `numbers.sh index decisions|followups`. A PR that still adds to the old `decisions.md` or `followups.md` runs `numbers.sh carry` once while merging `main` in.
+Each decision and follow-up is its own file: `requirements/decisions/D-<nnnn>-<slug>.md` and `development/backlog/followups/FU-<nnnn>-<slug>.md`. Take a number when you write the file, never by hand: `development/scripts/numbers.sh claim D|FU --for <ID>`, where `<ID>` is the one in your PR title's parentheses (`--for self` for a `fix(FU-n)` PR filing FU-n). It claims the next number on the `number ledger` issue; never edit or delete a comment there. No thread reserves blocks any more. A follow-up that must land before a story's production release carries `release: <that story's id>` (D-371); `numbers.sh index followups --open --release` lists the open ones by release. Print them in order with `numbers.sh index decisions|followups`. A PR that still adds to the old `decisions.md` or `followups.md` runs `numbers.sh carry` once while merging `main` in.
 
 ## Habits that save a round trip
 
