@@ -415,6 +415,24 @@ describe("security: re-enrolment", () => {
     expect(await stepPasses(f, code)).toBe(false);
   });
 
+  it("when a stale confirm of a row replaced since is replayed at its own time, then the batch rolls back and the newer row stays Live", async () => {
+    const f = owner();
+    const { cookie } = await session(f);
+    const first = (await started(f, cookie)).secret;
+    expect((await confirmed(f, cookie, first)).status).toBe(200);
+    const [x] = await rows("owner_totp_enrolments");
+    f.clock.now += 30;
+    const second = keyOn(await (await start(f, cookie, await codeNow(f, first))).text()) ?? "";
+    expect((await confirmed(f, cookie, second)).status).toBe(200);
+    // X's own statements again, at the very time X was confirmed: only the guard refuses them.
+    const stale = confirmEnrolment(db, { owner: OWNER, enrolmentId: String(x?.["enrolment_id"]), now: Number(x?.["confirmed_at"]) });
+    if (stale === null) throw new Error("statements");
+    await expect(db.batch([...stale])).rejects.toThrow();
+    const live = (await rows("owner_totp_enrolments")).filter((r) => r["confirmed_at"] !== null && r["replaced_at"] === null);
+    expect(live.map((r) => r["enrolment_id"])).toHaveLength(1);
+    expect(live[0]?.["enrolment_id"]).not.toBe(x?.["enrolment_id"]);
+  });
+
   it("when a confirm races one that already won, then the batch rolls back and the Owner keeps one Live enrolment", async () => {
     const f = owner();
     const { cookie } = await session(f);
