@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "FactsWire",
+  "description": "The facts the Worker counted: the sender's standing (verified senders\nonly) and today's day.",
+  "type": "object",
+  "properties": {
+    "standing": {
+      "description": "The standing: required for a verified sender, refused for a chat one.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/StandingWire"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "today": {
+      "description": "Today, in days since the Unix epoch.",
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "today"
+  ],
+  "$defs": {
+    "StandingWire": {
+      "description": "A verified sender's standing, from the Owner's Known and Blocked rows\nand their handled Messages.",
+      "oneOf": [
+        {
+          "description": "No earlier Message handled, not Known, not Blocked.",
+          "type": "string",
+          "const": "first_time"
+        },
+        {
+          "description": "One of their earlier Messages was marked handled.",
+          "type": "string",
+          "const": "recognised"
+        },
+        {
+          "description": "The Owner marked them as someone he knows.",
+          "type": "string",
+          "const": "known"
+        },
+        {
+          "description": "The Owner blocked them.",
+          "type": "string",
+          "const": "blocked"
+        }
+      ]
+    }
+  }
+}

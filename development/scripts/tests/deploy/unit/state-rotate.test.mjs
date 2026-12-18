@@ -4,6 +4,7 @@
 // first (D-35).
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { FORMS, OUTCOME, TARGET, derivedRows, hclString, planChanges, preconditions, readHcl, redact, rewriteHcl, rotate, route } from "../../../deploy/lib/state-rotate.mjs";
 
 // Made at run time, never a real value (gitleaks: no token-like literals).
@@ -68,19 +69,24 @@ test("security: given a rewrite between two forms with the same provider name, i
   assert.throws(() => rewriteHcl("B", "D", passes), /same provider name/);
 });
 
+// FER-0012 acceptance (D-374): a staging state rotation leaves the Owner's TOTP secret alone.
+test("given a staging state rotation, the Owner's staging TOTP secret is not among the rows it names: owner-totp is not derived, and the committed manifest has no derived row", () => {
+  assert.deepEqual(derivedRows({ workers: { fermata: [{ name: "OWNER_TOTP_SECRET", kind: "owner-totp" }] } }), []);
+  const committed = JSON.parse(readFileSync(new URL("../../../deploy/secrets.json", import.meta.url), "utf8"));
+  assert.deepEqual(derivedRows(committed), []);
+});
+
 test("given a row derived from the passphrase in the secrets manifest, the rotation goes ahead, and the job names it for the next deploy (FU-605, FER-0007 PR 6b)", async () => {
-  assert.deepEqual(derivedRows({ workers: { fermata: [{ name: "OWNER_TOTP_SECRET", kind: "derived-totp" }, { name: "SIGN_IN_LINK_KEY", kind: "random32" }] } }), ["fermata.OWNER_TOTP_SECRET"]);
-  // Staging's Owner TOTP secret is derived from the passphrase too (FER-0007 PR 5).
-  assert.deepEqual(derivedRows({ workers: { fermata: [{ name: "OWNER_TOTP_SECRET", kind: "owner-totp" }] } }), ["fermata.OWNER_TOTP_SECRET"]);
+  assert.deepEqual(derivedRows({ workers: { fermata: [{ name: "SOME_KEY", kind: "derived-other" }, { name: "SIGN_IN_LINK_KEY", kind: "random32" }] } }), ["fermata.SOME_KEY"]);
   assert.deepEqual(derivedRows({ workers: { fermata: [{ name: "SIGN_IN_LINK_KEY", kind: "random32" }] } }), []);
-  assert.equal(preconditions({ mode: "forward", current: CURRENT, next: NEXT, derived: ["fermata.OWNER_TOTP_SECRET"] }), null);
+  assert.equal(preconditions({ mode: "forward", current: CURRENT, next: NEXT, derived: ["fermata.SOME_KEY"] }), null);
   const seen = [];
-  const r = await run("forward", fakeTofu("A"), { derived: ["fermata.OWNER_TOTP_SECRET"], log: (l) => seen.push(l) });
+  const r = await run("forward", fakeTofu("A"), { derived: ["fermata.SOME_KEY"], log: (l) => seen.push(l) });
   assert.equal(r.line, OUTCOME.rewritten);
   assert.equal(r.code, 0);
-  assert.match(seen.join("\n"), /staging's next deploy puts these again.*fermata\.OWNER_TOTP_SECRET.*FU-605/);
+  assert.match(seen.join("\n"), /staging's next deploy puts these again.*fermata\.SOME_KEY.*FU-605/);
   const back = [];
-  await run("back", fakeTofu("C"), { derived: ["fermata.OWNER_TOTP_SECRET"], log: (l) => back.push(l) });
+  await run("back", fakeTofu("C"), { derived: ["fermata.SOME_KEY"], log: (l) => back.push(l) });
   assert.match(back.join("\n"), /staging's next deploy puts these again/, "back changes the passphrase too");
   const none = [];
   await run("forward", fakeTofu("A"), { log: (l) => none.push(l) });

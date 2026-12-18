@@ -264,6 +264,50 @@ test("given --rotate owner-totp, a new secret is shown once and the output says 
   assert.doesNotMatch(first.join("\n"), /FU-703/, "a first run makes the secret; nothing old to keep");
 });
 
+// FER-0012 PR 4 (D-374): staging's Owner TOTP secret comes from the bootstrap too, never derived.
+test("given the bootstrap runs without staging's TOTP secret, it makes one in the staging environment and shows it once; a re-run keeps it", async () => {
+  const w = world();
+  await runBootstrap({ ...w, log: () => {}, inputs, rotate: [] });
+  const secret = w.secrets.staging.POLYPHONY_OWNER_TOTP_SECRET;
+  assert.match(secret, /^[A-Z2-7]{32}$/, "20 random bytes, unpadded base32");
+  assert.notEqual(secret, w.secrets.production.POLYPHONY_OWNER_TOTP_SECRET, "staging and production have their own");
+  const shown = w.shown.filter((t) => /staging TOTP secret/.test(t));
+  assert.equal(shown.length, 1);
+  assert.ok(shown[0].includes(secret));
+  assert.ok(!w.shown.filter((t) => /production TOTP secret/.test(t)).some((t) => t.includes(secret)), "staging's secret is shown only in its own block");
+  w.shown.length = 0;
+  await runBootstrap({ ...w, log: () => {}, inputs, rotate: [] });
+  assert.equal(w.secrets.staging.POLYPHONY_OWNER_TOTP_SECRET, secret);
+  assert.deepEqual(w.shown.filter((t) => /TOTP secret/.test(t)), []);
+});
+
+test("given --rotate owner-totp-staging, only staging's TOTP secret is replaced and shown, and production's is untouched; --rotate owner-totp leaves staging's", async () => {
+  const w = world();
+  await runBootstrap({ ...w, log: () => {}, inputs, rotate: [] });
+  const staging = w.secrets.staging.POLYPHONY_OWNER_TOTP_SECRET;
+  const production = w.secrets.production.POLYPHONY_OWNER_TOTP_SECRET;
+  w.shown.length = 0;
+  const lines = [];
+  await runBootstrap({ ...w, log: (l) => lines.push(l), inputs, rotate: ["owner-totp-staging"] });
+  assert.notEqual(w.secrets.staging.POLYPHONY_OWNER_TOTP_SECRET, staging);
+  assert.equal(w.secrets.production.POLYPHONY_OWNER_TOTP_SECRET, production);
+  assert.equal(w.shown.filter((t) => /TOTP secret/.test(t)).length, 1);
+  assert.match(w.shown.join("\n"), /staging TOTP secret/);
+  assert.match(lines.join("\n"), /staging TOTP: Fermata takes codes from the old secret until the next staging deploy runs.*FU-703/);
+  const rotatedStaging = w.secrets.staging.POLYPHONY_OWNER_TOTP_SECRET;
+  await runBootstrap({ ...w, log: () => {}, inputs, rotate: ["owner-totp"] });
+  assert.equal(w.secrets.staging.POLYPHONY_OWNER_TOTP_SECRET, rotatedStaging);
+  assert.notEqual(w.secrets.production.POLYPHONY_OWNER_TOTP_SECRET, production);
+});
+
+test("security: staging's TOTP secret is random, not derived from staging's state passphrase (D-374): two fresh worlds make two different secrets", async () => {
+  const a = world();
+  const b = world();
+  await runBootstrap({ ...a, log: () => {}, inputs, rotate: [] });
+  await runBootstrap({ ...b, log: () => {}, inputs, rotate: [] });
+  assert.notEqual(a.secrets.staging.POLYPHONY_OWNER_TOTP_SECRET, b.secrets.staging.POLYPHONY_OWNER_TOTP_SECRET);
+});
+
 test("given a second run, nothing is created or written again and it says so", async () => {
   const w = world();
   await runBootstrap({ ...w, inputs, rotate: [] });

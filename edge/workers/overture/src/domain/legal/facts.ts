@@ -21,7 +21,7 @@ export interface RetentionRow {
 export const NEVER_LISTED = ["mail-capture"] as const;
 
 /** The components the page can list: every Worker under edge/workers/ but NEVER_LISTED (a test keeps this true). */
-export const COMPONENTS = ["fermata", "cadence", "overture", "motif-echo", "motif-tonic", "motif-fugue"] as const;
+export const COMPONENTS = ["fermata", "cadence", "overture", "motif-echo", "motif-tonic", "motif-fugue", "motif-antiphon"] as const;
 export type Component = (typeof COMPONENTS)[number];
 
 export interface ComponentFacts {
@@ -99,6 +99,20 @@ export const FACTS: Readonly<Record<Component, ComponentFacts>> = {
     why: "To serve the Owner's posts.",
     retention: [],
     kept: [NOTHING],
+    processors: CLOUDFLARE,
+  },
+  "motif-antiphon": {
+    name: "Messages to the Owner (Antiphon)",
+    collects: [
+      "the Messages you send: what you wrote, and the name, organisation, role and way to reply that you gave",
+      "your SubjectId, so you can see the Messages you sent and so too many Messages can be slowed down",
+    ],
+    why: "To pass your Message to the Owner, who reads every one, and to keep the service from being flooded.",
+    retention: [],
+    kept: [
+      "A Message is kept only as long as its retention schedule allows, then deleted.",
+      "Counters used to slow down too many Messages, keyed by your SubjectId, are kept only for a short window.",
+    ],
     processors: CLOUDFLARE,
   },
 };

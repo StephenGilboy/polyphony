@@ -1,6 +1,6 @@
 ---
 id: FU-190
-picked_up_by: "ANT-0003's or ANT-0006's plan, whichever first touches the Vocabulary check after ANT-0001 merges"
+picked_up_by: "ANT-0003 (a refused direct send names the Field by its label and says what is accepted); FU-765 (the elicitation form's wording)"
 status: "open"
 ---
 

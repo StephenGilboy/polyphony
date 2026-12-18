@@ -24,15 +24,15 @@ export function findBackupCode(db: D1Database, owner: string, codeHash: string):
   });
 }
 
-/** How many of the Owner's live set are unspent, and whether a set was ever made (FER-0008 PR 3 and 4 show it). */
-export function unspentBackupCodes(db: D1Database, owner: string): Promise<Stored<{ readonly live: boolean; readonly unspent: number }>> {
+/** How many of the Owner's live set are unspent, out of how many, and whether a set was ever made (FER-0008 PR 3 and 4, FER-0012 PR 3 show it). */
+export function unspentBackupCodes(db: D1Database, owner: string): Promise<Stored<{ readonly live: boolean; readonly unspent: number; readonly size: number }>> {
   if (!SUBJECT.test(owner)) return Promise.resolve(failed("invalid"));
   return once(async () => {
     const row = await db
-      .prepare("SELECT s.set_id AS id, (SELECT count(*) FROM owner_backup_codes c WHERE c.set_id = s.set_id AND c.spent_at IS NULL) AS n FROM owner_backup_sets s WHERE s.owner_subject = ?1 AND s.replaced_at IS NULL")
+      .prepare("SELECT s.set_id AS id, (SELECT count(*) FROM owner_backup_codes c WHERE c.set_id = s.set_id AND c.spent_at IS NULL) AS n, (SELECT count(*) FROM owner_backup_codes c WHERE c.set_id = s.set_id) AS size FROM owner_backup_sets s WHERE s.owner_subject = ?1 AND s.replaced_at IS NULL")
       .bind(owner)
-      .first<{ id: string; n: number }>();
-    return stored(Object.freeze(row === null ? { live: false, unspent: 0 } : { live: true, unspent: row.n }));
+      .first<{ id: string; n: number; size: number }>();
+    return stored(Object.freeze(row === null ? { live: false, unspent: 0, size: 0 } : { live: true, unspent: row.n, size: row.size }));
   });
 }
 
