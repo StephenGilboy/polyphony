@@ -43,6 +43,10 @@ The wave number is an ordering hint for reading the backlog. What binds is *Can 
 | 9 | PLAT-0016 The local gate has a time limit and a progress signal, and logs every run | PLAT-0002, PLAT-0008, PLAT-0009, PLAT-0012, PLAT-0013 and PLAT-0014 merged |
 | 9 | PLAT-0017 Agents run the affected-only gate locally; the full run stays in CI on main | PLAT-0010, PLAT-0011, PLAT-0012 and PLAT-0016 merged |
 | 9 | PLAT-0018 main's CI checks what each merge affects; a full run nightly and before every production deploy | PLAT-0010, PLAT-0011, PLAT-0012, PLAT-0016, PLAT-0017 and INFRA-0004 merged |
+| 9 | PLAT-0019 Agent sessions have one job, reviews run fresh, and long sessions hand off | PLAT-0012, PLAT-0014, PLAT-0015, PLAT-0016 and PLAT-0017 merged |
+| 9 | PLAT-0020 Staging runs what production runs - a parity report and live checks from the route table | INFRA-0003, INFRA-0004, OPS-0003, CAD-0005, PLAT-0014, PLAT-0018, PLAT-0019 and PLAT-0021 merged |
+| 9 | PLAT-0022 Plans check proportion and empty states, and a release lists every follow-up tied to it | PLAT-0003, PLAT-0011, PLAT-0013, PLAT-0016, PLAT-0017, PLAT-0018, PLAT-0019, PLAT-0020 and PLAT-0021 merged |
+| 10 | PLAT-0021 Production's config is resolved and checked, changing nothing, before any production release | INFRA-0003, INFRA-0004, CAD-0005, PLAT-0011, PLAT-0018 and PLAT-0019 merged |
 | unplaced | ACC-0002 Live regions, forms and ARIA snapshots in the testkit, with a virtual screen reader | ACC-0001 merged |
 | unplaced | ACC-0003 Real screen readers on hosted runners - VoiceOver and NVDA, nightly and on page changes | ACC-0002 and INFRA-0004 merged |
 | unplaced | ACC-0004 Live sweeps - the testkit against staging before promotion, and production daily | ACC-0003, OPS-0003 and OVT-0001 merged |

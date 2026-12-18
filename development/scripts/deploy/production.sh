@@ -4,7 +4,10 @@
 # staging-live; re-plans shared and production and refuses unless the digest
 # equals the one shown ($EXPECTED_DIGEST); refuses unless the host keeps a
 # proxied record and its sign-in sender is onboarded for Email Sending
-# (production-preflight.mjs, CAD-0005); applies shared, then production;
+# (production-preflight.mjs, CAD-0005) and the release dry run passes
+# (cli.mjs dry-run production, PLAT-0021: every Worker's config filled and
+# bundled, its generated secrets planned, nothing written); applies shared,
+# then production;
 # reads production's Turnstile pair and storage ids from its state (CAD-0005);
 # deploys the same commit's Workers; runs the live checks' unauthenticated
 # subset (--select without-need:access; CI's staging pair is never here).
@@ -39,8 +42,33 @@ if [[ "$digest" != "$EXPECTED_DIGEST" ]]; then
     exit 1
 fi
 echo "production: the plan matches the one approved (${digest:0:12})"
-# CAD-0005 PR 2: the host keeps a proxied record (D-44, D-368) and its sign-in sender is onboarded for Email Sending (FU-135); read only, before any apply.
+# D-373: the variables here are the ones production-plan's dry run checked before the approval.
+deploy_root production production node "$DEPLOY_LIB/cli.mjs" config-check || exit 1
+# PLAT-0021 PR 2: the dry run, read only, before any apply: production's state facts as they are now (a fact this
+# run's plan makes gets a named stand-in), each Worker filled, bundled with --dry-run and its generated secrets
+# planned against its secret names. Then CAD-0005 PR 2's pre-flight: the host keeps a proxied record (D-44, D-368)
+# and its sign-in sender is onboarded for Email Sending (FU-135). Both run, so every gap is named in one run.
+set +e
+deploy_root production production "$DEPLOY_LIB/production-facts.sh" "$w/dry-turnstile.json" "$w/dry-storage.json" ||
+    echo "production: dry run: production's state facts were not read before the apply; the dry run says which it needs" >&2
+node "$DEPLOY_LIB/cli.mjs" dry-run production --plan "$w/production.json" --turnstile "$w/dry-turnstile.json" --storage "$w/dry-storage.json" | tee "$w/dry-run.txt"
+dry=${PIPESTATUS[0]}
+rm -f "$w/dry-turnstile.json" "$w/dry-storage.json"
 node "$DEPLOY_LIB/production-preflight.mjs" "$w/production.json"
+pre=$?
+set -e
+# Names only: the summary gets the dry run's own lines, never a mask command.
+{
+    echo "## Production dry run for ${GITHUB_SHA:0:12}"
+    echo
+    echo '```'
+    grep '^dry-run: ' "$w/dry-run.txt" || true
+    echo '```'
+} >>"$GITHUB_STEP_SUMMARY"
+if ((dry != 0 || pre != 0)); then
+    echo "production: refused before any apply or deploy: fix every gap named above (the dry run's and the pre-flight's), then re-run the deploy workflow. Nothing applied." >&2
+    exit 1
+fi
 for root in shared production; do
     if ((rc[$root] == 2)); then
         deploy_root production "$root" "$INFRA_SCRIPTS/infra-apply.sh" "$root" "$w/$root.tfplan"

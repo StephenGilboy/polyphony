@@ -4,14 +4,15 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { scenarios } from "../../../../live/production/index.mjs";
-import { scenarios as reachability } from "../../../../live/reachability/index.mjs";
+import { scenarios as routes } from "../../../../live/routes/index.mjs";
 import { createHttp } from "../../../../live/lib/http.mjs";
 import { METADATA_PATH } from "../../../../../edge/workers/cadence/src/domain/auth/metadata.ts";
 
 const HOST = "example.test";
 const U = (p) => `https://${HOST}${p}`;
 const json = (status, body, headers = {}) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } });
-const text = (status, type = "text/html") => new Response("<html>page</html>", { status, headers: { "content-type": type } });
+// Overture sets X-Content-Type-Options on its pages and its 404s (a staging probe, PLAT-0020); the origin's 522 page doesn't.
+const text = (status, type = "text/html") => new Response("<html>page</html>", { status, headers: { "content-type": type, ...(status === 522 ? {} : { "x-content-type-options": "nosniff" }) } });
 
 /** Production as launched: Cadence, Fermata, Overture's home page, legal pages and assets; anything else is the origin's error. */
 function production(wrong = null) {
@@ -20,7 +21,7 @@ function production(wrong = null) {
     const u = new URL(url);
     seen.push({ path: u.pathname, headers: init.headers });
     const p = u.pathname;
-    if (p === METADATA_PATH) return json(200, { resource: wrong === "resource" ? U("/mcpx") : U("/mcp"), authorization_servers: [U("/oauth")] });
+    if (p === METADATA_PATH) return json(200, { resource: wrong === "resource" ? U("/mcpx") : U("/mcp"), authorization_servers: [U("/oauth")] }, { "x-content-type-options": "nosniff" });
     if (p === "/.well-known/oauth-authorization-server/oauth") return json(200, { issuer: wrong === "issuer" ? "https://elsewhere.test/oauth" : U("/oauth"), token_endpoint: wrong === "http-url" ? `http://${HOST}/oauth/token` : U("/oauth/token") });
     if (p === "/mcp") return wrong === "no-challenge" ? json(200, { jsonrpc: "2.0", id: 1, result: {} }) : json(401, { error: "no_token" }, { "www-authenticate": `Bearer resource_metadata="${U(METADATA_PATH)}"` });
     if (p.startsWith("/mcp")) return wrong === "mcpx-served" ? json(200, {}) : json(404, { error: "not_found" });
@@ -91,13 +92,14 @@ test("given a host that doesn't answer, a check fails in fixed words rather than
   }
 });
 
-test("given production as launched, production-routes checks each deployed Worker's production rows only: Overture's staging rows (/chat, /connect) are not asked to answer, and its home page is", async () => {
+test("given production as launched, every production route scenario passes: each deployed Worker's production rows answer, and Overture's staging rows (/chat, /connect) are not asked", async () => {
   const w = production();
-  const s = reachability.find((x) => x.id === "reachability.production-routes");
-  const r = await s.run({ ...ctxOf(w), components: { deployed: ALL, stagingOnly: ["motif-echo", "mail-capture"], held: ["motif-fugue"] } });
-  assert.equal(r.ok, true, r.detail);
+  const ctx = { ...ctxOf(w), components: { deployed: ALL, stagingOnly: ["motif-echo", "mail-capture"], held: ["motif-fugue"] } };
+  for (const s of routes.filter((x) => x.environments.includes("production"))) {
+    const r = await s.run(ctx);
+    assert.equal(r.ok, true, `${s.id}: ${r.detail}`);
+  }
   for (const path of ["/", "/index.md", "/privacy", "/connect/assets", "/mcp", "/oauth"]) assert.ok(w.seen.some((x) => x.path === path), path);
-  assert.match(r.detail, /overture: \/privacy answered 200/);
-  assert.match(r.detail, /overture: \/ answered 200/);
-  assert.doesNotMatch(r.detail, /overture: \/chat answered/);
+  for (const path of ["/chat", "/connect"]) assert.ok(!w.seen.some((x) => x.path === path), path);
+  for (const s of w.seen) assert.ok(!Object.keys(s.headers ?? {}).some((h) => /^cf-access/i.test(h)), s.path);
 });

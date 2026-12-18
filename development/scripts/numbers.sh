@@ -6,7 +6,7 @@
 #   claim D|FU --for <ID>|self [--count N]   claim the next number(s); <ID> is the
 #                                            one in the PR title's parentheses,
 #                                            self for a fix(FU-n) PR filing FU-n
-#   index decisions|followups [--open] [--full]   print every entry in order
+#   index decisions|followups [--open] [--full] [--release [ID]]   print every entry in order (--release: follow-ups tied to a release, D-371)
 #   carry                                    while merging main into a PR that added
 #                                            to the old decisions.md/followups.md:
 #                                            move its entries into files

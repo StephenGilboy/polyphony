@@ -36,6 +36,14 @@ function block(b: Block): string {
       return b.items.map((i, n) => `${n + 1}. ${inline(i)}`).join("\n");
     case "mcp-url":
       return `\`\`\`\n${b.url}\n\`\`\``;
+    case "questions":
+      return b.items.map((q) => `- ${markdownText(q)}`).join("\n");
+    case "facts":
+      return b.items.map((f) => `- **${markdownText(f.value)}** ${markdownText(f.label)}`).join("\n");
+    case "actions":
+      return b.items.map((l) => `- ${inline([{ kind: "link", label: l.label, href: l.href }])}`).join("\n");
+    case "links":
+      return b.items.map((i) => `- ${inline(i)}`).join("\n");
   }
 }
 

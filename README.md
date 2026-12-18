@@ -1,14 +1,28 @@
 # Polyphony
 
-Stephen Gilboy's personal MCP server, source-available. Any AI client can connect to `stephengilboy.com`, ask about Stephen and his work, and (with the right token) use the apps that sit behind it. The site's chat shows the same thing to people without an AI client.
+Stephen Gilboy's personal MCP server, source-available. Any AI client can connect to **[stephengilboy.com](https://stephengilboy.com)**, ask about Stephen and Stephen's work, and (with the right token) use the apps that sit behind it.
 
 It is also a worked example: a small, secure, multi-service system on Cloudflare, planned in stories and built by coding agents under review gates, with a Rust core for every rule.
 
-> **Status:** the whole path works end to end on staging, behind Cloudflare Access: an AI client signs in through Fermata, Cadence checks its token with Fermata, and the Echo Motif answers. Production launch is next: CAD-0005 and the stories it waits on are in `development/backlog/readiness.md`. New here? Start with `requirements/product.md`, then `requirements/decisions.md`.
+> **Status: live in production. 🎉** Since Dec 17, 2026, `https://stephengilboy.com/mcp` answers any MCP client as `stephen-gilboy`. Sign in by email, and Tonic answers questions about Stephen from the profile Stephen publishes. The home page, privacy notice and terms are up at [stephengilboy.com](https://stephengilboy.com). Echo and the chat page stay on staging, and the other Motifs aren't deployed yet. New here? Start with `requirements/product.md`, then `requirements/decisions.md`.
 
-## From first commit to "Polo" in under a week
+## We launched
 
-The first commit landed on Dec 6, 2026 (UTC): a planning set and nothing else. Six and a half days later, on Dec 12, Stephen connected his own MCP client to staging, signed in by email, said "Marco" to Echo and got "Polo" back. Every step on the way went through a written plan, a plan review, tests first, a code review and the same gate in CI.
+On Dec 16 at about 23:20 UTC Stephen approved the launch run, with the release message **"Just Be Simple"**. Cadence, Fermata, Tonic and Overture went to production through the same pipeline that had deployed staging every day, and the MCP endpoint answered its first challenge on the first run. Its metadata and the legal pages took four fixes (#282 to #285) and two more approved runs: at about 04:25 UTC on Dec 17 the home page and legal pages were up and every production live check was green.
+
+That is **eleven days from the first commit**: a planning set on Dec 6, a real MCP client getting "Polo" back from staging on Dec 12, and a public, locked-down MCP server on Dec 17.
+
+**By Dec 17:** 265 merged pull requests, 8 Rust crates, 7 Workers, and 206 numbered decisions (decided or proposed), each with its reason.
+
+### Try it
+
+Add `https://stephengilboy.com/mcp` to your AI client as a remote MCP server (some call it a connector or integration). When it opens a sign-in page, enter your email address and follow the link you are sent; there is no password. Then ask it something, like "What projects has Stephen built?"
+
+Your connection is a Grant: it carries only the Scopes you agreed to, it expires, and you can see and revoke it, with when it was last used, on the Grants page.
+
+## Week one: from first commit to "Polo"
+
+The first commit landed on Dec 6, 2026 (UTC): a planning set and nothing else. Six and a half days later, on Dec 12, Stephen connected a personal MCP client to staging, signed in by email, said "Marco" to Echo and got "Polo" back. Every step on the way went through a written plan, a plan review, tests first, a code review and the same gate in CI.
 
 | Date (UTC) | Milestone | Pull requests |
 | --- | --- | --- |
@@ -30,9 +44,29 @@ The first commit landed on Dec 6, 2026 (UTC): a planning set and nothing else. S
 | Dec 11 | Sign-in: the pages, links that work only in the browser that asked, Turnstile and limits | #114, #121, #122, #130 |
 | Dec 11–12 | Staging's state and Access secrets rotated by a repeatable job | #133, #134, #147 |
 | Dec 12 | Cadence asks Fermata about every token; the sign-in replay runs live | #151, #152 |
-| Dec 12 | **Echo works end to end on staging from a real MCP client**, after the sign-in fix in #155 | #155 |
+| Dec 12 | **Echo works end to end on staging from a real MCP client**, after the sign-in fix in #155 | #153, #155 |
 
-**By Dec 12:** 145 merged pull requests, 8 Rust crates, 7 Workers, and 170 numbered decisions (decided or proposed), each with its reason.
+## Week two: locking it down and going live
+
+The second week was about everything a public server needs before strangers can reach it: control over every token, an Owner account that a stolen email can't take over, a panic button, and an independent security review.
+
+| Date (UTC) | Milestone | Pull requests |
+| --- | --- | --- |
+| Dec 12–13 | The Grants page: everyone sees and revokes their own Grants; the Owner sees all | #166, #168, #170, #172, #217, #223 |
+| Dec 12–13 | Per-Grant rate limits, and when each Grant was last used | #169, #171, #177 |
+| Dec 13 | The Owner's Grants are held until confirmed with a TOTP code, with alerts to the Owner | #176, #180, #184, #189, #192, #198, #199 |
+| Dec 13 | Tonic runs behind Cadence on staging | #175, #188, #209 |
+| Dec 13 | Privacy notice and terms of use, generated from what is actually deployed and kept | #187, #196, #200, #202 |
+| Dec 13 | One file per decision and follow-up, with numbers claimed so parallel agents never clash | #193, #197, #205 |
+| Dec 13–14 | The Owner edits the profile through Tonic's own Tools: draft, publish, roll back | #215, #216, #218, #221 |
+| Dec 13–14 | Offline backup codes for the Owner, each use mailed at once | #220, #224, #225, #228, #229 |
+| Dec 14 | Security audit fixes: a reused refresh token revokes its Grant, rate limits on the public OAuth endpoints | #231, #232 |
+| Dec 14–15 | **Lockdown**, the panic button: one press revokes every Grant and stops all issuing | #235 to #242 |
+| Dec 15 | Visitor data retention, and "Forget me" | #244, #253, #254, #257 |
+| Dec 15 | Independent security review of the token path, and an attack pass on staging | #258, #262, #264, #266 |
+| Dec 15 | Faster merges and checks: stacked PRs merge by content, and the gate checks only what a change affects | #247, #250, #251, #252 |
+| Dec 16 | Production config, pre-flight checks and the launch runbook | #275, #281, #278, #279, #280 |
+| Dec 16–17 | **Launch: "Just Be Simple"**, then the home page and legal pages on production | #282, #283, #284, #285 |
 
 ## How a call flows
 
@@ -41,26 +75,25 @@ flowchart TB
     client["AI client<br/>(any MCP client)"]
     browser["Your browser"]
 
-    subgraph cf["Cloudflare"]
+    subgraph cf["Cloudflare: stephengilboy.com"]
         direction TB
         cadence["<b>Cadence</b><br/>the MCP gateway"]
-        fermata["<b>Fermata</b><br/>sign-in, tokens, revocation"]
-        overture["<b>Overture</b><br/>home page and chat"]
+        fermata["<b>Fermata</b><br/>sign-in, Grants, Lockdown"]
+        overture["<b>Overture</b><br/>home page, privacy, terms"]
         subgraph motifs["Motifs, with no public route"]
-            echo["Echo"]
-            tonic["Tonic"]
-            more["Arpeggio, Antiphon, Fugue"]
+            tonic["Tonic<br/>(live)"]
+            more["Echo, Arpeggio, Antiphon, Fugue<br/>(staging or not yet deployed)"]
         end
     end
 
     client -- "MCP + Bearer token" --> cadence
-    browser -- "email sign-in, consent" --> fermata
+    browser -- "email sign-in, consent, Grants page" --> fermata
     browser --> overture
     cadence -- "is this token good?" --> fermata
     cadence -- "signed scope claims" --> motifs
 ```
 
-And the call Stephen made on Dec 12, step by step:
+And what happens when your client asks about Stephen:
 
 ```mermaid
 sequenceDiagram
@@ -69,59 +102,77 @@ sequenceDiagram
     participant Client as AI client
     participant Fermata
     participant Cadence
-    participant Echo
-    Client->>Cadence: connect
+    participant Tonic
+    Client->>Cadence: connect to stephen-gilboy
     Cadence-->>Client: 401, sign in at Fermata
     You->>Fermata: email, Turnstile, link, consent
     Fermata-->>Client: token (scoped, expires, revocable)
-    Client->>Cadence: echo.say "Marco"
+    Client->>Cadence: tonic.projects "What has Stephen built?"
     Cadence->>Fermata: is this token good?
     Fermata-->>Cadence: yes, with these Scopes
-    Cadence->>Echo: call + Ed25519-signed scope claims
-    Echo->>Echo: verify the claims, check the Tool's Scope
-    Echo-->>Cadence: "Polo"
-    Cadence-->>Client: "Polo"
+    Cadence->>Tonic: call + Ed25519-signed scope claims
+    Tonic->>Tonic: verify the claims, check the Tool's Scope
+    Tonic-->>Cadence: answer from the published profile
+    Cadence-->>Client: the answer
 ```
 
 Every access decision (which Tools a token sees, where a call goes, what the claims say) is made in the Counterpoint Rust crate, compiled to WASM. TypeScript routes, stores and calls; it never decides who may do what. `development/architecture.md` has the full picture.
+
+## Locked down from day one
+
+Showing that a public MCP server can be open to anyone and still tightly controlled is a big part of the point. In production today:
+
+- **Every token is a Grant you can see and revoke.** Scoped, short-lived, with its last use shown on the Grants page.
+- **The Owner's Grants wait for a second factor.** A TOTP code releases them; offline backup codes cover a lost phone, and every use is mailed at once.
+- **Lockdown is one press.** It cuts off every Grant, stops all new ones and makes Cadence refuse calls until the Owner clears it, from the Grants page or the terminal.
+- **Motifs trust only signed claims.** No Motif has a public route; each checks Cadence's Ed25519 signature and the Tool's Scope itself.
+- **Limits at every door.** Turnstile with per-address and per-email limits on sign-in, per-network limits on the OAuth endpoints and `/mcp`, and per-Grant limits on calls.
+- **Visitors' data has an end date.** Retention runs on a schedule, and "Forget me" removes a visitor's records.
 
 ## What we learned
 
 Building this fast with agents taught us a lot. Each lesson below is a headline and one line; the full stories will be written up separately.
 
-- **Checks belong before the push.** CI is a slow test runner for agents, since every failed push is a round trip; the full gate runs locally first.
-- **Small pull requests keep review honest.** A ~400-line budget per PR, and bigger stories become chains of small, mergeable slices.
-- **Merge mechanics set the pace.** A single merge lane, and dropping the "branch up to date" rule, kept agents moving.
-- **Checks should match what exists.** Browser accessibility checks wait for the first real pages.
-- **A green replay isn't a working browser.** Tests set a header by hand and passed while a real browser's sign-in was refused.
-- **Cloud permissions are where the surprises live.** Several fixes in a row came down to how permission groups are named and scoped.
-- **Reviews need proof the author can't edit.** Reviews now end with a "Not checked" list and tool-made evidence.
+- **Checks belong before the push.** CI is a slow test runner for agents, since every failed push is a round trip.
+- **Small pull requests keep review honest.** Bigger stories become chains of small, mergeable slices.
+- **Merge mechanics set the pace.** How PRs get merged mattered more than how fast agents wrote them.
+- **Checks should match what exists.** Some of the checks we built ran well ahead of anything they could check.
+- **A green replay isn't a working browser.** The tests passed while a real browser's sign-in was refused.
+- **Cloud permissions are where the surprises live.** Several fixes in a row came down to one detail of how permissions are named.
+- **Reviews need proof the author can't edit.** What a reviewer didn't check matters as much as what they did.
 - **Rotating a secret is a feature, not a chore.** It became a repeatable job instead of a one-off.
+- **A script a tired person runs needs to look different when it fails.** A refusal and a success looked the same at a glance.
+- **Silence is not success.** More than one check passed by quietly not running.
+- **A threat-model row is not a control.** Writing a defence down is not the same as building it.
+- **Staging must run the same mix as production.** The launch faults hid in what staging didn't run.
+- **Empty states are launch states.** "Nothing here yet" is a page someone has to build.
+- **A long-lived agent thread pays for its whole history.** Where the tokens went surprised us.
 
 ## The parts
 
 | Name | What it is | Where it is |
 | --- | --- | --- |
-| **Cadence** | The gateway Worker. The only public MCP endpoint. Checks the token, shows only the tools in its scope, forwards each call to a Motif with signed scope claims. | On staging |
-| **Fermata** | The authorization server Worker. Signs people in by email link, issues tokens, expires and revokes them, and records when each was last used. | On staging |
+| **Cadence** | The gateway Worker. The only public MCP endpoint. Checks the token, shows only the tools in its scope, limits each Grant, and forwards each call to a Motif with signed scope claims. | **Live** |
+| **Fermata** | The authorization server Worker. Signs people in by email link, issues Grants, expires and revokes them, records when each was last used, and holds the Owner's second factor and Lockdown. | **Live** |
 | **Counterpoint** | The contract crate: tool manifests, scopes, scope claims and their signatures. Cadence and every Motif depend on it. | In Cadence, Fermata and every Motif |
 | **Motif** | One app behind Cadence, as its own Worker with no public route. | |
-| **Echo** | The "Hello, World!" Motif: "Marco" gets "Polo", and `echo.hello` says hello. The template every Motif starts from. | On staging |
-| **Tonic** | The profile Motif: answers questions about Stephen. | Built, held from deploy |
-| **Overture** | The chat page and MCP connection page on stephengilboy.com. | Built, held from deploy |
+| **Tonic** | The profile Motif: answers questions about Stephen from the profile Stephen publishes, and lets the Owner draft, publish and roll it back through its own Tools. | **Live** |
+| **Overture** | The site on stephengilboy.com: the home page, privacy notice and terms. The chat and connection pages are built and wait on staging. | **Live** (home and legal pages) |
+| **Echo** | The "Hello, World!" Motif: "Marco" gets "Polo", and `echo.hello` says hello. The template every Motif starts from. | Staging only, by design |
 | **Arpeggio** | The ranking Motif: ranks options against a weighted rubric with must-haves, and says why. | Rust core built |
 | **Antiphon** | The contact Motif: a switchboard instead of a contact form. Takes a visitor's message, asks back for what's missing, triages it and tells Stephen at the pace it deserves. | Rust core built |
 | **Fugue** | The writing Motif: Stephen's posts and notes, which visitors' agents follow and answer. Hate and spam are dropped without a word, constructive answers are collected, and only the ones Stephen features, with their sender's consent, are ever public. Posts are readable on the web; answering happens through an agent. | Built, held from deploy |
+| **Repertoire** | The lessons library Motif: the lessons from building this, for agents and people to read. | Planned |
 
-The words are defined in `GLOSSARY.md`; use them in code. Which Workers deploy and which are held is in `development/scripts/deploy/`.
+The words are defined in `GLOSSARY.md`; use them in code. Which Workers deploy where is in `development/scripts/deploy/`.
 
 ## How it's built
 
 - **Rust for the rules, TypeScript on Cloudflare.** Pure Rust crates with no IO hold every rule; Workers do routing, storage and provider calls.
-- **Stories, plans and reviews.** Each story gets a written plan, a plan review, tests first, then a code review (`AGENTS.md`).
-- **Decisions are numbered and never erased.** `requirements/decisions.md` says what was decided and why; a change is a new entry.
-- **One gate, everywhere.** `development/scripts/check.sh` runs the same checks locally and in CI.
-- **No manual steps where a script can do it.** Infrastructure is OpenTofu, deploys run from CI, and staging sits behind Cloudflare Access.
+- **Stories, plans and reviews.** Each story gets a written plan, a plan review, tests first, then a code review (`AGENTS.md`). Big stories ship as chains of small PRs.
+- **Decisions are numbered and never erased.** One file per decision under `requirements/decisions/`, indexed in `requirements/decisions.md`; a change is a new entry.
+- **One gate, sized to the change.** `development/scripts/check.sh` runs the same checks locally and in CI. Agents run what their change affects before they push; main runs a full check nightly and before every production deploy.
+- **No manual steps where a script can do it.** Infrastructure is OpenTofu, deploys run from CI, staging sits behind Cloudflare Access, and production waits for the Owner's approval of a plan it can't change after the Owner has read it.
 
 ## Run your own
 
@@ -129,11 +180,12 @@ Polyphony is meant to be deployed by anyone, as their own (D-104): whoever deplo
 
 ## Where things are
 
-- `requirements/`: what we're building and why (`product.md`), decisions (`decisions.md`), open questions (`open-questions.md`), engineering standards (`development.md`).
+- `requirements/`: what we're building and why (`product.md`), decisions (`decisions.md` and `decisions/`), open questions (`open-questions.md`), engineering standards (`development.md`).
 - `development/architecture.md`: crates, Workers, and which may depend on which.
-- `development/review/accessibility.md`: what the Reviewer checks that accessibility tools can't (D-120 to D-125).
 - `development/threat-model.md`: assets, actors and trust boundaries; `development/review/abuse-cases.md` is the attack checklist that hangs off it; `development/security/research-log.md` records the regular outside-research refresh (D-42).
-- `SECURITY.md` (from PLAT-0005): how to report a vulnerability.
-- `development/backlog/`: epics, stories, the wave table, `STORY-TEMPLATE.md`, and `plans/` (one reviewed plan per story, D-41).
+- `development/review/accessibility.md`: what the Reviewer checks that accessibility tools can't (D-120 to D-125).
+- `SECURITY.md`: how to report a vulnerability.
+- `development/backlog/`: epics, stories, the wave table, `STORY-TEMPLATE.md`, `plans/` (one reviewed plan per story, D-41) and `followups/` (one file per follow-up).
+- `development/runbooks/`: deploys, the launch, Owner sign-in, Lockdown, secret rotation, retention and incidents.
 - `AGENTS.md`: how agents work here: survey, plan, plan review, then build and review.
 - `development/merge-message-template.md`: every PR is squash-merged into one commit with this message (D-43).
