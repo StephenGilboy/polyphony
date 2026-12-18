@@ -10,11 +10,14 @@ import { type GateRefusal, gate } from "../../domain/chat/request.ts";
 import { SESSION_BODY_MAX, TURN_BODY_MAX } from "../../domain/chat/request.ts";
 import { errorHeaders, securityHeaders } from "../../domain/headers.ts";
 import type { Verify } from "./siteverify.ts";
+import type { TurnEnd } from "./converse.ts";
 
-/** What the chat routes take from outside: siteverify and the clock (Unix seconds). Fakes in tests. */
+/** What the chat routes take from outside: siteverify, the clock (Unix seconds) and, in a deploy, the request's waitUntil. Fakes in tests. */
 export interface ChatDeps {
   readonly verify: Verify;
   readonly now: () => number;
+  /** Keeps a turn's last settle and log lines running after the visitor leaves. */
+  readonly waitUntil?: (p: Promise<unknown>) => void;
 }
 
 export interface ChatContext {
@@ -25,7 +28,9 @@ export interface ChatContext {
 
 export type ChatAnswer =
   | { readonly kind: "json"; readonly status: number; readonly body: unknown; readonly cookie?: string; readonly code?: ChatCode; readonly problem?: string; readonly model?: string }
-  | { readonly kind: "plain"; readonly status: number; readonly text: string; readonly gate: GateRefusal | "shape"; readonly allow?: string };
+  | { readonly kind: "plain"; readonly status: number; readonly text: string; readonly gate: GateRefusal | "shape"; readonly allow?: string }
+  /** A turn's Server-Sent Events; `ended` says how the run ended, `names` the Tools listed for it (the log's closed list). */
+  | { readonly kind: "stream"; readonly body: ReadableStream<Uint8Array>; readonly model: string; readonly ended: Promise<TurnEnd>; readonly names?: readonly string[] };
 
 /** The refusal for `code`; `problem` names (never with a value) what failed inside, for a problem log line; `model` is the chosen model's code word, for the log's reason. */
 export function refused(code: ChatCode, problem?: string, model?: string): ChatAnswer {
@@ -94,6 +99,7 @@ export function gateAnswer(request: Request, siteOrigin: string, max: number): C
 }
 
 export function toResponse(a: ChatAnswer, hsts: boolean): Response {
+  if (a.kind === "stream") return new Response(a.body, { status: 200, headers: { ...securityHeaders(hsts), "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-store" } });
   if (a.kind === "plain") return new Response(a.text, { status: a.status, headers: { ...errorHeaders(hsts), ...(a.allow === undefined ? {} : { allow: a.allow }) } });
   const headers: Record<string, string> = { ...securityHeaders(hsts), "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
   if (a.cookie !== undefined) headers["set-cookie"] = a.cookie;
