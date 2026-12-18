@@ -124,6 +124,10 @@ pub enum Rule {
     TooManyProblems,
     /// Stored bytes that aren't exactly what the writer makes.
     NotCanonical,
+    /// A Stored triage record for another Message.
+    OtherMessage,
+    /// Sender facts that don't match the Stored Message's sender.
+    OtherSender,
 }
 
 impl Rule {
@@ -162,6 +166,8 @@ impl Rule {
             Self::Unwritable => "unwritable",
             Self::TooManyProblems => "too_many_problems",
             Self::NotCanonical => "not_canonical",
+            Self::OtherMessage => "other_message",
+            Self::OtherSender => "other_sender",
         }
     }
 }
