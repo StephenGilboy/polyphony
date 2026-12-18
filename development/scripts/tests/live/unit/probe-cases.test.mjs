@@ -65,7 +65,7 @@ test("given no Workers, the production check of Workers' own hosts does nothing 
   assert.ok(f.seen.every((q) => !q.url.includes("workers.dev")));
 });
 
-test("given a production Worker, each route must answer below 500 and its workers.dev host must not answer", async () => {
+test("given a production Worker, its workers.dev host must not answer (its routes: routes.test.mjs)", async () => {
   const one = { components: ["cadence"], stagingOnly: [], held: [] };
   const v = { POLYPHONY_PRODUCTION_HOST: "example.com", POLYPHONY_WORKERS_DEV_SUBDOMAIN: "acct", POLYPHONY_PREVIEW_VERSIONS: JSON.stringify({ "polyphony-cadence-production": ["0badc0de-1"] }) };
   const ok = fakeFetch((url) => (url.includes("workers.dev") ? res(404) : res(200)));
@@ -75,6 +75,5 @@ test("given a production Worker, each route must answer below 500 and its worker
   const bad = fakeFetch((url) => (url.includes("workers.dev") ? res(200) : res(502)));
   const s2 = sink();
   assert.equal(await runLive({ argv: ["production", "--select", "component:reachability"], vars: v, fetch: bad.fetch, io: s2.io, components: one }), 1);
-  assert.match(s2.all(), /cadence: \/mcp answered 502/);
   assert.match(s2.all(), /cadence: its workers\.dev host answers/);
 });

@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "RepertoireConfig",
+  "description": "The Library config. Only [`check_config`] makes one. Its `Debug` leaves\nout the private terms, so a log line never holds them.",
+  "type": "object",
+  "properties": {
+    "content_licence": {
+      "$ref": "#/$defs/Line200"
+    },
+    "evidence_hosts": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Host"
+      }
+    },
+    "private_terms": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Line80"
+      }
+    },
+    "security_themes": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Theme"
+      }
+    },
+    "shelf_expiry_days": {
+      "type": "integer",
+      "format": "int64"
+    },
+    "source_labels": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Line60"
+      }
+    },
+    "synthetic": {
+      "type": "boolean"
+    },
+    "themes": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Theme"
+      }
+    }
+  },
+  "required": [
+    "themes",
+    "security_themes",
+    "source_labels",
+    "evidence_hosts",
+    "private_terms",
+    "content_licence",
+    "shelf_expiry_days"
+  ],
+  "$defs": {
+    "Host": {
+      "description": "A host on the Evidence allowlist: a lowercase DNS name with at least\none dot, labels of letters, digits and `-`.",
+      "type": "string"
+    },
+    "Line200": {
+      "type": "string",
+      "maxLength": 200,
+      "minLength": 1
+    },
+    "Line60": {
+      "type": "string",
+      "maxLength": 60,
+      "minLength": 1
+    },
+    "Line80": {
+      "type": "string",
+      "maxLength": 80,
+      "minLength": 1
+    },
+    "Theme": {
+      "description": "A Theme: lowercase letters, digits and `-`, at most\n[`MAX_THEME_CHARS`].",
+      "type": "string"
+    }
+  }
+}

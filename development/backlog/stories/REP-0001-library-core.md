@@ -12,8 +12,12 @@ paths:
   - Cargo.toml
   - Cargo.lock
   - GLOSSARY.md
+  - requirements/decisions/D-0366-repertoire-text-is-checked-over-a-look-alike-fold-not-nfc.md
+  - development/backlog/followups/FU-0073-counterpoint-exports-its-duplicate-key-reader-strictvalue-it.md
+  - development/backlog/followups/FU-0176-one-stranger-text-net-in-counterpoint-refused-characters.md
+  - development/backlog/followups/FU-0420-ton-0003-s-secret-pattern-net-edge-packages.md
 depends_on: [CTR-0001]
-decisions: [D-24, D-38, D-51, D-104, D-343, D-344, D-345, D-346, D-347, D-348, D-349, D-352]
+decisions: [D-24, D-38, D-51, D-104, D-343, D-344, D-345, D-346, D-347, D-348, D-349, D-352, D-366]
 blocked_by_oq: []
 acceptance:
   - "Given a Proposal with every field inside its limits, when checked, then it is accepted, and each field over its limit or empty where required is refused naming the field"
@@ -33,11 +37,19 @@ acceptance:
   - "Given a visible Lesson superseded by one the caller can't see, when rendered, then the Supersede pointer is left out"
   - "Given a new Lesson, when its id is made, then it is random and never sequential"
   - "Given a fixture marked synthetic, when the deployed-environment rule is asked, then it is refused"
+  - "Given any refused input, when the error is shown, then it carries the path and rule only and no part of the input, keys included"
+  - "Given a withdrawn Lesson outside the viewer's Audience, when looked up, then it answers as missing"
+  - "Given text in another script that looks like an injection phrase or a private term, when checked, then the nets run over the look-alike fold and refuse it"
+  - "Given an injection split across two fields, when checked, then the joined check refuses it"
+  - "Given a public Lesson superseded only by a Lesson the viewer can't see, when looked up or rendered, then it answers as it did before"
+  - "Given a visible Lesson that supersedes a Lesson the viewer can't see, when looked up or rendered, then no Supersede link or part of the hidden id is shown"
+  - "Given an Evidence link to an allowlisted host that holds a commit hash, when checked, then it is accepted"
 security:
   - "Given a Proposal that tells the reading model to ignore its instructions, in any field, when checked, then the injection net refuses it and names the rule (B23)"
   - "Given the same instruction split across Title and What we learned, spelled with look-alike characters, or in another language, when checked, then the eval cases record how each fares and the must-refuse ones are refused"
   - "Given text with an email address, a phone number, a 32-hex id, a UUID, an IP address or a credential-shaped string, when checked, then the shareable net refuses it (D-347)"
   - "Given tool-call-shaped JSON or an mcp__ Tool name in a Proposal, when checked, then it is refused"
+  - "Given a Proposal whose Supersede links or Audience differ from the text the Owner confirmed, when published, then the hash does not match and nothing is published"
   - "Given a Proposal claiming to supersede a Lesson, when checked, then the Supersede link is part of the text the Owner approves, never applied on its own"
 tasks:
   - the Lesson, Proposal, Shelf and Sketch types, with newtypes for every id and limit

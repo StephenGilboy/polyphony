@@ -20,7 +20,16 @@ local-gate: affected 6.1 min passed at suites head abc1234 started 2026-12-15T01
 
 Use `--full` when the plan or a reviewer says the change is risky, or before asking for an Owner merge you want certain of.
 
-Run it in the background in a cloud session (`setsid nohup development/scripts/local-gate.sh >/dev/null 2>&1 &`) and keep the session busy: an idle container can be suspended and its processes killed.
+## Wait for it in the turn
+
+The gate runs in your container, so stay in the turn until it ends (AGENTS.md, Sessions, rule 5). An idle cloud container is suspended, and that kills the gate: never end the turn, or schedule a wake-up, while it runs.
+
+- **A run that fits in one blocking command** (most affected-only runs, a few minutes): run it in the foreground as one command, with a timeout long enough for it.
+- **A longer run** (a full run takes 30 to 40 minutes): start it in the background (`setsid nohup development/scripts/local-gate.sh >/dev/null 2>&1 &`), then wait with the longest sleep a call allows (about 9.5 minutes) followed by `--status` (below), and repeat until it ends. Each check-in re-reads the session's whole context, so make few of them and keep their output to the status line or the last lines of a log.
+
+If `--status` still says `dead`, the container was suspended anyway: run it again, and note it under "What slowed me down".
+
+Waits that don't need the container (CI on GitHub, a review in another session, the Owner) are different: end the turn and schedule a wake-up.
 
 ## Check on it
 

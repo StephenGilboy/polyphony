@@ -125,12 +125,36 @@ test("given the deploy's facts, staging's and production's Overture get the whol
   }
 });
 
+// FU-753: the Owner's "Built here" section rides in the same variable.
+test("given a showcase in the site config, staging's and production's Overture get it as one JSON var, and Overture reads it back", async () => {
+  const { parseSiteConfig } = await import("../../../../../edge/workers/overture/src/domain/config.ts");
+  const showcase = { heading: "Built here", text: "Robin built this.", facts: [{ value: "7", label: "days" }], links: [{ label: "Source", href: "https://code.example.net/robin" }] };
+  for (const env of ["staging", "production"]) {
+    const r = deployConfigFor("overture", env, overture(), SAMPLE_HOSTS, facts({ overtureSite: JSON.stringify({ ...SITE, showcase }) }));
+    assert.ok(r.ok, r.reason);
+    const vars = r.value.env[env].vars;
+    assert.deepEqual(JSON.parse(vars.SHOWCASE), showcase);
+    const parsed = parseSiteConfig(vars);
+    assert.ok(parsed.ok && parsed.config.showcase !== null, env);
+  }
+});
+
+test("security: given a showcase Overture refuses, the deploy refuses naming the member, never the value", () => {
+  for (const showcase of [[], "secret-value", { heading: "secret-value" }, { heading: "x", text: "x", links: [{ label: "x" }] }]) {
+    const r = deployConfigFor("overture", "production", overture(), SAMPLE_HOSTS, facts({ overtureSite: JSON.stringify({ ...SITE, showcase }) }));
+    assert.equal(r.ok, false, JSON.stringify(showcase));
+    assert.match(r.reason, /showcase/);
+    assert.doesNotMatch(r.reason, /secret-value/);
+  }
+});
+
 test("given the optional members left out, links default to none and HSTS to on", () => {
   const { links, hsts, ...rest } = SITE;
   const r = deployConfigFor("overture", "production", overture(), SAMPLE_HOSTS, facts({ overtureSite: JSON.stringify(rest) }));
   assert.ok(r.ok, r.reason);
   assert.equal(r.value.env.production.vars.SITE_LINKS, "[]");
   assert.equal(r.value.env.production.vars.HSTS, "on");
+  assert.equal(r.value.env.production.vars.SHOWCASE, "");
 });
 
 test("security: given a missing or bad site config, the deploy refuses naming the variable and the member, never the value", () => {
@@ -161,9 +185,9 @@ test("given no Owner display name in the deploy config, the deploy refuses namin
   assert.match(r.reason, /POLYPHONY_OWNER_DISPLAY_NAME/);
 });
 
-test("given deploy.yml and the repo settings, staging and production pass and list the site config", () => {
+test("given deploy.yml and the repo settings, staging and production pass and list the site config (and production-plan, for its dry run: D-373)", () => {
   const yml = readFileSync(join(REPO, ".github/workflows/deploy.yml"), "utf8");
-  assert.equal(yml.split("POLYPHONY_OVERTURE_SITE: ${{ vars.POLYPHONY_OVERTURE_SITE }}").length - 1, 2);
+  assert.equal(yml.split("POLYPHONY_OVERTURE_SITE: ${{ vars.POLYPHONY_OVERTURE_SITE }}").length - 1, 3);
   const settings = JSON.parse(readFileSync(join(REPO, "development/scripts/repo-settings/settings.json"), "utf8"));
   for (const env of ["staging", "production"]) assert.ok(settings.environments[env].variables.includes("POLYPHONY_OVERTURE_SITE"), env);
 });

@@ -33,6 +33,7 @@ describe("given the sample site config", () => {
         contactHref: SAMPLE_CONTACT,
         licence: "Example licence",
         licenceHolder: "Example Owner",
+        showcase: null,
       },
     });
   });

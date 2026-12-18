@@ -4,15 +4,19 @@ How a new session, another model or Stephen picks up the work. `AGENTS.md` says 
 
 ## State
 
-As of 2026-12-10, `main` at a832bf4. The PRs and their branches are the source of truth; this section says where to look.
+As of 2026-12-17, `main` at e2cef63. Production is live (CAD-0005). The PRs and their branches are the source of truth; this section says where to look and who does what.
 
-- **Who does what:** one thread plans, reviews and merges; a second builds (INFRA-0008, the INFRA-0007 chain, FER-0003, CAD-0003). Agents run the local gate (`local-gate.sh`, affected-only by default, D-362) in their own session and push only when it is green; PR CI is an affected-only check (PLAT-0010), and `main` still runs the full gate.
-- **Open PRs:** FER-0004 (#85) and OVT-0001 (#86, stacked on #85) are reviewed and wait for Stephen's merge; INFRA-0007 (#89) and INFRA-0008 (#92) are planned and building; PLAT-0010 (#90) is in review; #71 (the bootstrap's permission groups) is Stephen's.
-- **Waiting for Stephen:** deploys, spend, scope, and any PR that changes `requirements/` (D-20). The merge script refuses those and says to merge in the GitHub UI, because an agent's PR is opened under Stephen's own account and so can't carry his approval (FU-029). His open steps are kept on one private checklist page outside the repo, not here.
-- **Path to signing in on staging:** FER-0004, then FER-0003 (with INFRA-0007's mail capture store), then CAD-0003.
-- **Ways of working (Dec 10):** a PR stays near 400 lines of code and tests (a closer look past 1,000); a larger story becomes a chain of small PRs under one plan; every PR note has a "What slowed me down" line.
-- **Merging (Dec 10):** "branch up to date" is off on both `main` rulesets; `check` is still required. PLAT-0012 adds one merge lane: reviewers label `merge-ready`, the steward runs `development/scripts/merge-lane.sh`, and owns a red `main` (runbook `development/runbooks/merge-lane.md`). The planning thread is the steward for the trial.
-- **Numbers (PLAT-0011):** one file per decision and follow-up; numbers are claimed from the `number ledger` issue with `development/scripts/numbers.sh claim`, no more blocks.
+- **Who does what (PLAT-0019):** one job per session (AGENTS.md, Sessions).
+  - **Builders:** one session per story or PR chain. It plans, builds and answers reviews, and ends when its last PR merges.
+  - **Reviewers:** a fresh, short session for every plan review and every code review round, started from `development/review/reviewer-brief.md`. It writes its verdict, labels `merge-ready` on a code APPROVE, and ends.
+  - **Merge lane steward:** one session whose only job is the lane (`development/scripts/merge-lane.sh`, runbook `development/runbooks/merge-lane.md`), on a smaller model. It owns a red `main`.
+  - **Stephen:** PRs that need him (`needs-owner`: anything under the lane's `OWNER_PATHS`, such as `requirements/`, workflows and deploy paths) reach him as one daily list with a short reading guide for each, except during a release, when they go to him as they come. His open steps are kept on one private checklist page outside the repo, not here.
+  - **Handoffs:** a session past about 150,000 tokens of context or 3 days writes a note from `development/templates/handoff.md` and ends; a fresh session carries on from the repo and the note.
+- **Open PRs:** `gh api 'repos/StephenGilboy/polyphony/pulls?state=open'`; each PR's notes say where it stands.
+- **Gates:** agents run the local gate (`local-gate.sh`, affected-only by default, D-362) in their own session and push only when it is green, waiting for it inside the turn so the container isn't suspended (AGENTS.md, Sessions, rule 5). PR CI is an affected-only check (PLAT-0010); `main` checks what each merge affects, with a full run nightly and before every production deploy (PLAT-0018).
+- **Ways of working:** a PR stays near 400 lines of code and tests (a closer look past 1,000); a larger story becomes a chain of small PRs under one plan; every PR note has a "What slowed me down" line.
+- **Merging:** reviewers label `merge-ready`, the steward runs the lane, and the lane never merges `requirements/` or a deploy path (D-313). Stacked PRs merge by content once their base has squashed (D-361).
+- **Numbers (PLAT-0011):** one file per decision and follow-up; numbers are claimed from the `number ledger` issue with `development/scripts/numbers.sh claim`. Story ids are not on the ledger: check open PRs and `development/backlog/stories/` before taking one.
 
 ## Where state lives
 
