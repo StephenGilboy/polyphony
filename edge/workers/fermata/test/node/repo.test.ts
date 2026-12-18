@@ -74,7 +74,7 @@ describe("security: the TokenAuthority entrypoint (security line 7)", () => {
   it("given Fermata's default export, then it is a plain fetch handler with no RPC method", () => {
     const index = text(join(worker, "src", "index.ts"));
     expect(index).toMatch(/export \{ TokenAuthority \}/);
-    expect(index).not.toMatch(/validateToken|recordLastUsed/);
+    expect(index).not.toMatch(/validateToken|recordLastUsed|lockdownState/);
     const authority = text(join(worker, "src", "shell", "oauth", "authority.ts"));
     expect(authority).toMatch(/export class TokenAuthority extends WorkerEntrypoint/);
   });

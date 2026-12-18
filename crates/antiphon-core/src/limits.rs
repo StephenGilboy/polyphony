@@ -167,6 +167,53 @@ pub const MAX_MESSAGE_BYTES: usize = object(
         + MAX_FIELDS * ANSWER,
 );
 
+/// One Answer as a Stored Message writes it: `{"kind":..,"value":..}`, or a
+/// money range's four keys.
+const STORED_ANSWER: usize = object(
+    field(4, WORD)
+        + max(
+            field(
+                5,
+                max(
+                    text(max(MAX_LONG_CHARS, MAX_SHORT_CHARS)),
+                    max(array(MAX_OPTIONS, ID), 2 + MAX_LINK_BYTES),
+                ),
+            ),
+            2 * field(4, INT) + field(8, WORD),
+        ),
+);
+
+/// A stated value as a Stored Message writes it: `{"stated":..}`.
+const STATED: usize = object(field(6, text(MAX_SHORT_CHARS)));
+
+/// The most bytes in a Stored Message (ANT-0002): the sender, the
+/// confirmation and the Message in its canonical, nested form, derived from
+/// the limits above. Larger than [`MAX_MESSAGE_BYTES`] (the `stated` and
+/// `kind` wrappers).
+pub const MAX_STORED_MESSAGE_BYTES: usize = object(
+    field(12, WORD)
+        + field(6, object(field(8, 2 + 43)))
+        + field(
+            7,
+            object(
+                field(8, ID)
+                    + field(7, text(MAX_REQUEST_CHARS))
+                    + 3 * field(12, STATED)
+                    + field(
+                        8,
+                        object(field(8, 2 + max(MAX_LINK_BYTES, MAX_EMAIL_BYTES))),
+                    )
+                    + field(
+                        7,
+                        object(
+                            field(13, 2 + 16)
+                                + field(6, object(MAX_FIELDS * field(ID, STORED_ANSWER))),
+                        ),
+                    ),
+            ),
+        ),
+);
+
 /// The most bytes in a Triage suggestion's JSON, derived from the limits
 /// above.
 pub const MAX_SUGGESTION_BYTES: usize = object(
@@ -201,5 +248,7 @@ const _: () = assert!(MAX_NUMBER < (1_i64 << 53));
 const _: () = assert!(MAX_SUGGESTED_TAGS <= MAX_TAGS);
 const _: () = assert!(MAX_VOCABULARY_BYTES < 2 * 1024 * 1024);
 const _: () = assert!(MAX_MESSAGE_BYTES < 256 * 1024);
+const _: () = assert!(MAX_STORED_MESSAGE_BYTES >= MAX_MESSAGE_BYTES + 3 * 12 + MAX_FIELDS * 16);
+const _: () = assert!(MAX_STORED_MESSAGE_BYTES < 256 * 1024);
 const _: () = assert!(MAX_EMAIL_REQUEST_CHARS < MAX_EMAIL_BODY_CHARS);
 const _: () = assert!(MAX_CLAIM_LIFETIME.0 <= MINUTES_PER_DAY);

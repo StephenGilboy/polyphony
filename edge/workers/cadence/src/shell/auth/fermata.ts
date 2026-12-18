@@ -42,10 +42,12 @@ export function fermataAuthority(fermata: FermataBinding, ownerSubjectId: string
       return { ok: true, subject: answer.subjectId, grant: answer.grantId, scopes: answer.scopes };
     },
     // Last used (D-09): any answer means Fermata handled it (false: no row changed); only a throw, a timeout or a missing method rejects.
+    // Called as a method on the binding itself: on a workerd RPC stub every property is a remote method,
+    // so `fermata.recordLastUsed.call(...)` would ask Fermata for a method named "call" (FU-759).
     async recordUse(grant: string): Promise<void> {
-      const record = fermata.recordLastUsed;
-      if (typeof record !== "function") throw new Error("recordLastUsed missing");
-      await within(Promise.resolve().then(() => record.call(fermata, grant)), timeoutMs, "last_used");
+      if (typeof fermata.recordLastUsed !== "function") throw new Error("recordLastUsed missing");
+      const binding = fermata as FermataBinding & { recordLastUsed(grant: string): Promise<unknown> };
+      await within(Promise.resolve().then(() => binding.recordLastUsed(grant)), timeoutMs, "last_used");
     },
   });
 }

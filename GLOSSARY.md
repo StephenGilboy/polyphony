@@ -195,6 +195,7 @@ Overture's words (D-31, D-80 to D-89).
 | --- | --- | --- |
 | **Message** | `Message`, `MessageRef` | What a sender wants Stephen to know: free text, their stated name and optional organisation and role, a Category they picked, any timing, and an optional Reply contact. Owned by the sender's Subject. Its reference is random and is what the sender and the Owner use to name it. |
 | **Sender** | `SubjectId` | The Subject that sent a Message: a verified Visitor, or the reserved chat Subject for chat sends. |
+| **Stored Message** | `StoredMessage`, `store_message`, `read_stored_message` | A Message with its Sender and Confirmation, as the canonical bytes Antiphon keeps. Read back exactly, without the Vocabulary, so a later change to the Vocabulary never changes or breaks a Message already sent (ANT-0002). |
 | **Stated** | `Stated<T>` | A value the sender typed about themselves (name, organisation, role). Always shown labelled as stated, never as fact. |
 | **Intake** | `antiphon.intake`, `IntakeGaps` | Checking a partial Message and returning what is still missing: first the Categories to choose from, then the chosen Category's Intake form and its open Fields. Stores nothing. |
 | **Confirmed** | `Confirmation` | A Message the sender accepted (and may have edited) in their own client's elicitation form before it was stored (D-92). Otherwise `unconfirmed`. Shown to the Owner; never raises a Priority cap. |

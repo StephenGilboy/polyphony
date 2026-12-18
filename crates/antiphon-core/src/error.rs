@@ -122,6 +122,8 @@ pub enum Rule {
     Unwritable,
     /// There were more problems than `MAX_PROBLEMS`.
     TooManyProblems,
+    /// Stored bytes that aren't exactly what the writer makes.
+    NotCanonical,
 }
 
 impl Rule {
@@ -159,6 +161,7 @@ impl Rule {
             Self::SpamIsNotASuggestedPriority => "spam_is_not_a_suggested_priority",
             Self::Unwritable => "unwritable",
             Self::TooManyProblems => "too_many_problems",
+            Self::NotCanonical => "not_canonical",
         }
     }
 }
