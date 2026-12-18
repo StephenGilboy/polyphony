@@ -6,6 +6,7 @@ import { ASSET_MANIFEST } from "@polyphony/site-shell";
 import { describe, expect, it } from "vitest";
 import type { GrantRow } from "../../src/domain/grants_view/grants_view.ts";
 import { base32, otpauthUri } from "../../src/domain/owner_grant/enrolment.ts";
+import { setupQr } from "../../src/shell/grants_view/qr.ts";
 import { type AuthenticatorPanel, dateInWords, isoUtc, renderAuthenticatorDone, renderAuthenticatorSetup, renderBackupCodes, renderForgotten, renderGrants, renderGrantsCheckInbox, renderGrantsSignIn, renderOpenGrants } from "../../src/domain/pages/grants.ts";
 import { assetsFrom } from "../../src/domain/pages/pages.ts";
 import { HTML_ROUTES, pageRegistry } from "../../src/domain/pages/registry.ts";
@@ -285,7 +286,7 @@ describe("given the Owner's authenticator (FER-0012, D-374)", () => {
 
   it("then the setup page shows the key grouped, its QR and otpauth link, and the confirm form; without the key, only the form", () => {
     const secret = "A".repeat(32);
-    const html = renderAuthenticatorSetup({ ...shell, secret });
+    const html = renderAuthenticatorSetup({ ...shell, secret, qr: setupQr("Example Site", secret) });
     expect(html).toContain("Setup key: <code>AAAA AAAA AAAA AAAA AAAA AAAA AAAA AAAA</code>");
     expect(html).toContain(`otpauth://totp/Example%20Site:Owner?secret=${secret}&amp;issuer=Example%20Site`);
     expect(html).toContain('<svg role="img" aria-label="QR code for your authenticator app"');

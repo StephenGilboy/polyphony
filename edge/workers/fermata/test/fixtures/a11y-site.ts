@@ -13,6 +13,7 @@ import { type PageAssets, type SignInForm, renderSignIn } from "../../src/domain
 import { HTML_ROUTES, pageRegistry } from "../../src/domain/pages/registry.ts";
 import { renderOwnerCode } from "../../src/domain/pages/owner_code.ts";
 import { renderGrants, renderGrantsSignIn } from "../../src/domain/pages/grants.ts";
+import { setupQr } from "../../src/shell/grants_view/qr.ts";
 import type { GrantRow } from "../../src/domain/grants_view/grants_view.ts";
 
 export const ASSETS_DIR = fileURLToPath(new URL("../../../overture/public/connect/assets/", import.meta.url));
@@ -114,7 +115,7 @@ export const fermataSite = {
       { ...longShell, codes: Array.from({ length: 10 }, (_, i) => ["WXYZ", "2345", "67AB", `CDE${"ABCDEFGHJK"[i] ?? "A"}`].join("-")) },
     ],
     // A synthetic setup key, for the a11y run only (FER-0012).
-    "/oauth/grants/authenticator": [{ ...shell, secret: "A".repeat(32) }, { ...longShell, error: "refused" as const }, { ...shell, wait: true as const }],
+    "/oauth/grants/authenticator": [{ ...shell, secret: "A".repeat(32), qr: setupQr("Example Site", "A".repeat(32)) }, { ...longShell, error: "refused" as const }, { ...shell, wait: true as const }],
     "/oauth/grants/authenticator/confirm": [{ ...shell }, { ...longShell, codes: Array.from({ length: 10 }, (_, i) => ["WXYZ", "2345", "67AB", `CDE${"ABCDEFGHJK"[i] ?? "A"}`].join("-")) }],
     "/oauth/link/open-grants": [{ ...shell, action: "/oauth/link/sample" }],
     "/oauth/owner-grant": [ownerCode, { ...longShell, clientLabel: "A Fixture Client With A Long Descriptive Name", redirectHost: "a-rather-long-subdomain.client-example-host.example.test", scopes: ["fugue:write", "tonic:write"], lifetime: 600 }],

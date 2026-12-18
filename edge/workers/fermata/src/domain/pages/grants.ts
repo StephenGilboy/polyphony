@@ -4,7 +4,6 @@
 // (no script), and a status takes focus on load. Fermata ships no CSS.
 // Each form is named: readers list a page's forms as landmarks, and an
 // unnamed one is a stop nobody can tell apart from the next.
-import { renderSVG } from "uqr";
 import { BACKUP_NUDGE_BELOW, GRANTS_AUTHENTICATOR_CONFIRM_PATH, GRANTS_AUTHENTICATOR_PATH, GRANTS_BACKUP_PATH, GRANTS_FORGET_PATH, GRANTS_LIST_MAX, GRANTS_LOCKDOWN_PATH, GRANTS_OWNER_PATH, GRANTS_PATH, OWNER_VIEW_SUBJECTS_MAX, GRANTS_REVOKE_PATH, GRANTS_SIGN_OUT_PATH, type GrantRow, type GrantsStatus, type SubjectGrants } from "../grants_view/grants_view.ts";
 import { grouped, otpauthUri } from "../owner_grant/enrolment.ts";
 import { html, oauthPath } from "./escape.ts";
@@ -27,8 +26,9 @@ export type AuthenticatorPanel = { readonly source: "deploy" | "stored"; readonl
 
 /** The enrol page (FER-0012): the new secret, shown once, and the confirm form; without `secret`, the confirm form alone after a wrong code. */
 export interface AuthenticatorSetupPage extends Shell {
-  /** The secret as base32 text, ungrouped. */
+  /** The secret as base32 text, ungrouped, and its otpauth URI's QR code as inline SVG (the shell draws it; no image request). */
   readonly secret?: string;
+  readonly qr?: string;
   readonly error?: OwnerStepError;
   /** The app's code can't pass yet: the code that started this used the same 30 seconds. */
   readonly wait?: true;
@@ -446,11 +446,6 @@ export function renderForgotten(m: Shell): string {
   );
 }
 
-/** The QR code of an otpauth URI as inline SVG: no image request, nothing the CSP has to allow. */
-function qrOf(uri: string): string {
-  return renderSVG(uri, { ecc: "M", pixelSize: 6, border: 4 }).replace("<svg ", '<svg role="img" aria-label="QR code for your authenticator app" ');
-}
-
 /**
  * A new authenticator (FER-0012, D-374): the answer to the POST that made
  * it, served no-store, with the secret as a QR code, as text and as an
@@ -465,7 +460,7 @@ export function renderAuthenticatorSetup(m: AuthenticatorSetupPage): string {
       ? "<p>Enter the code your authenticator app shows now for this site. The setup key isn't shown again: to see it, start again from your connections page.</p>"
       : `<p>Add this site to your authenticator app: scan the QR code, or type the setup key in. Then enter the code it shows to confirm.</p>
 <figure class="qr">
-${qrOf(otpauthUri(m.siteName, m.secret))}
+${m.qr ?? ""}
 <figcaption>Setup key: <code>${html(grouped(m.secret))}</code></figcaption>
 </figure>
 <p><a href="${html(otpauthUri(m.siteName, m.secret))}">Open in your authenticator app</a> (on this device).</p>

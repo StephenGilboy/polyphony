@@ -28,6 +28,7 @@ import { logFermata } from "../oauth/log.ts";
 import { unavailableNow } from "../oauth/respond.ts";
 import type { Pages } from "../pages.ts";
 import type { GrantsContext } from "./page.ts";
+import { setupQr } from "./qr.ts";
 import { sessionHashOf, sessionOf } from "./session.ts";
 
 /** RFC 4226 R6 asks for at least 128 bits; 160, as the bootstrap draws. */
@@ -120,7 +121,8 @@ export async function startEnrolment(request: Request, c: GrantsContext, p: Page
     alert("backup_used");
   }
   logFermata(c.fermata.log, "grants_authenticator_started");
-  return new Response(renderAuthenticatorSetup({ ...p.shell, secret: base32(secret) }), { status: 200, headers: pageHeaders(p.config.hsts) });
+  const text = base32(secret);
+  return new Response(renderAuthenticatorSetup({ ...p.shell, secret: text, qr: setupQr(p.shell.siteName, text) }), { status: 200, headers: pageHeaders(p.config.hsts) });
 }
 
 /** POST /oauth/grants/authenticator/confirm: a code from the Pending secret makes it Live. */
