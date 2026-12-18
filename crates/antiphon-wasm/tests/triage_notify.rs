@@ -7,8 +7,8 @@
 #[cfg(test)]
 mod support {
     pub use antiphon_core::{
-        Confirmation, Facts, HintResult, MessageRef, PolicyConfig, Sender, Standing, Triage,
-        check_message, read_stored_message, read_stored_triage, store_message, store_triage,
+        Confirmation, MessageRef, Sender, Triage, check_message, read_stored_message,
+        read_stored_triage, store_message,
     };
     pub use counterpoint::SubjectId;
     pub use serde_json::{Value, json};
@@ -48,7 +48,9 @@ mod support {
     }
 
     pub fn chat_sender() -> Sender {
-        Sender::Chat(antiphon_core::ChatSession::try_from(format!("{}A", "c".repeat(42)).as_str()).unwrap())
+        Sender::Chat(
+            antiphon_core::ChatSession::try_from(format!("{}A", "c".repeat(42)).as_str()).unwrap(),
+        )
     }
 
     pub fn stored(sender: &Sender, event: &str) -> String {
@@ -94,29 +96,59 @@ mod acceptance {
     fn given_a_vocabulary_when_the_triage_schema_is_asked_for_then_it_is_closed_over_its_ids() {
         let schema = value(&triage_schema(VOCABULARY));
         assert_eq!(schema["additionalProperties"], false);
-        let cats: Vec<&str> = vocabulary().categories().iter().map(|c| c.id().as_str()).collect();
+        let vocab = vocabulary();
+        let cats: Vec<&str> = vocab.categories().iter().map(|c| c.id().as_str()).collect();
         assert_eq!(schema["properties"]["category"]["enum"], json!(cats));
-        assert_eq!(schema["properties"]["tags"]["items"]["enum"], json!(["redistribution"]));
-        assert_eq!(schema["properties"]["tags"]["maxItems"], antiphon_core::limits::MAX_SUGGESTED_TAGS);
-        assert_eq!(schema["properties"]["priority"]["enum"], json!(["low", "normal", "high", "urgent"]));
-        assert_eq!(schema["properties"]["summary"]["maxLength"], antiphon_core::limits::MAX_SUMMARY_CHARS);
+        assert_eq!(
+            schema["properties"]["tags"]["items"]["enum"],
+            json!(["redistribution"])
+        );
+        assert_eq!(
+            schema["properties"]["tags"]["maxItems"],
+            antiphon_core::limits::MAX_SUGGESTED_TAGS
+        );
+        assert_eq!(
+            schema["properties"]["priority"]["enum"],
+            json!(["low", "normal", "high", "urgent"])
+        );
+        assert_eq!(
+            schema["properties"]["summary"]["maxLength"],
+            antiphon_core::limits::MAX_SUMMARY_CHARS
+        );
         let no_tags = r#"{"categories":[{"id":"question","label":"A question","default_suggestion":"low","closing":"Thanks.","form":[],"hints":[]}],"tags":[]}"#;
         let schema = value(&triage_schema(no_tags));
         assert_eq!(schema["properties"]["tags"]["items"]["enum"], json!([]));
         let empty = json!({"category": "question", "tags": [], "priority": "low", "spam": false, "summary": "Hi"});
         let v = antiphon_core::check_vocabulary(no_tags).unwrap();
-        assert!(matches!(antiphon_core::check_suggestion(&v, &empty.to_string()), Triage::Suggested { .. }));
+        assert!(matches!(
+            antiphon_core::check_suggestion(&v, &empty.to_string()),
+            Triage::Suggested { .. }
+        ));
     }
 
     #[test]
-    fn given_a_model_output_when_triaged_then_the_record_reads_back_and_its_decision_is_the_answer() {
+    fn given_a_model_output_when_triaged_then_the_record_reads_back_and_its_decision_is_the_answer()
+    {
         let s = stored(&verified_sender(), "Sorting night");
-        let got = value(&triage(VOCABULARY, &s, &output("urgent", false), &facts(Some("known")), POLICY));
+        let got = value(&triage(
+            VOCABULARY,
+            &s,
+            &output("urgent", false),
+            &facts(Some("known")),
+            POLICY,
+        ));
         assert_eq!(got["decision"]["priority"], "urgent");
         let sm = read_stored_message(s.as_bytes()).unwrap();
-        let record = read_stored_triage(got["stored_triage"].as_str().unwrap().as_bytes(), &sm).unwrap();
-        assert_eq!(serde_json::to_value(record.decision()).unwrap(), got["decision"]);
-        assert_eq!(serde_json::to_value(record.triage()).unwrap(), got["triage"]);
+        let record =
+            read_stored_triage(got["stored_triage"].as_str().unwrap().as_bytes(), &sm).unwrap();
+        assert_eq!(
+            serde_json::to_value(record.decision()).unwrap(),
+            got["decision"]
+        );
+        assert_eq!(
+            serde_json::to_value(record.triage()).unwrap(),
+            got["triage"]
+        );
     }
 
     #[test]
@@ -124,43 +156,111 @@ mod acceptance {
         let chat = stored(&chat_sender(), "Sorting night");
         let verified = stored(&verified_sender(), "Sorting night");
         for p in ["urgent", "high"] {
-            let got = value(&triage(VOCABULARY, &chat, &output(p, false), &facts(None), POLICY));
+            let got = value(&triage(
+                VOCABULARY,
+                &chat,
+                &output(p, false),
+                &facts(None),
+                POLICY,
+            ));
             assert_eq!(got["decision"]["priority"], "normal");
-            let got = value(&triage(VOCABULARY, &verified, &output(p, false), &facts(Some("first_time")), POLICY));
+            let got = value(&triage(
+                VOCABULARY,
+                &verified,
+                &output(p, false),
+                &facts(Some("first_time")),
+                POLICY,
+            ));
             assert_eq!(got["decision"]["priority"], "normal");
         }
-        let got = value(&triage(VOCABULARY, &verified, &output("urgent", true), &facts(Some("known")), POLICY));
+        let got = value(&triage(
+            VOCABULARY,
+            &verified,
+            &output("urgent", true),
+            &facts(Some("known")),
+            POLICY,
+        ));
         assert_eq!(got["decision"]["priority"], "spam");
     }
 
     #[test]
     fn given_triage_not_run_then_the_message_is_normal_and_untriaged() {
         let s = stored(&verified_sender(), "Sorting night");
-        let got = value(&triage(VOCABULARY, &s, r#"{"not_run":true}"#, &facts(Some("known")), POLICY));
+        let got = value(&triage(
+            VOCABULARY,
+            &s,
+            r#"{"not_run":true}"#,
+            &facts(Some("known")),
+            POLICY,
+        ));
         assert_eq!(got["decision"]["priority"], "normal");
-        assert_eq!(got["triage"], json!({"state": "untriaged", "why": "not_run", "problems": []}));
+        assert_eq!(
+            got["triage"],
+            json!({"state": "untriaged", "why": "not_run", "problems": []})
+        );
     }
 
     #[test]
     fn given_a_stored_record_when_notified_then_the_plan_follows_its_priority_and_flood_mode() {
         let s = stored(&verified_sender(), "Sorting night");
-        let high = value(&triage(VOCABULARY, &s, &output("high", false), &facts(Some("known")), POLICY));
+        let high = value(&triage(
+            VOCABULARY,
+            &s,
+            &output("high", false),
+            &facts(Some("known")),
+            POLICY,
+        ));
         let t = high["stored_triage"].as_str().unwrap();
-        let got = value(&notify(VOCABULARY, &s, t, REFERENCE, &state(false, Value::Null, 0), NOTIFY, NOW));
+        let got = value(&notify(
+            VOCABULARY,
+            &s,
+            t,
+            REFERENCE,
+            &state(false, Value::Null, 0),
+            NOTIFY,
+            NOW,
+        ));
         assert_eq!(got["plan"]["kind"], json!({"kind": "immediate"}));
-        assert!(got["email"]["subject"].as_str().unwrap().starts_with("New High Message"));
-        let flood = value(&notify(VOCABULARY, &s, t, REFERENCE, &state(true, Value::Null, 0), NOTIFY, NOW));
+        assert!(
+            got["email"]["subject"]
+                .as_str()
+                .unwrap()
+                .starts_with("New High Message")
+        );
+        let flood = value(&notify(
+            VOCABULARY,
+            &s,
+            t,
+            REFERENCE,
+            &state(true, Value::Null, 0),
+            NOTIFY,
+            NOW,
+        ));
         assert_eq!(flood["plan"]["reason"], "flood_mode");
         assert_eq!(flood["plan"]["kind"]["kind"], "digest");
         assert!(flood.get("email").is_none());
-        let again = value(&notify(VOCABULARY, &s, t, REFERENCE, &state(false, json!({"kind": "immediate"}), 0), NOTIFY, NOW));
+        let again = value(&notify(
+            VOCABULARY,
+            &s,
+            t,
+            REFERENCE,
+            &state(false, json!({"kind": "immediate"}), 0),
+            NOTIFY,
+            NOW,
+        ));
         assert_eq!(again["plan"]["kind"], json!({"kind": "nothing"}));
     }
 
     #[test]
     fn given_a_stored_record_when_the_owner_email_is_rendered_then_it_is_the_cores() {
         let s = stored(&verified_sender(), "Sorting night");
-        let got = value(&triage(VOCABULARY, &s, &output("high", false), &facts(Some("known")), POLICY));
+        let got = value(&triage(
+            VOCABULARY,
+            &s,
+            &output("high", false),
+            &facts(Some("known")),
+            POLICY,
+        ));
         let t = got["stored_triage"].as_str().unwrap();
         let sm = read_stored_message(s.as_bytes()).unwrap();
         let record = read_stored_triage(t.as_bytes(), &sm).unwrap();
@@ -174,7 +274,10 @@ mod acceptance {
             triage: record.triage(),
             confirmation: sm.confirmation(),
         });
-        assert_eq!(value(&owner_email(VOCABULARY, &s, t, REFERENCE)), serde_json::to_value(core).unwrap());
+        assert_eq!(
+            value(&owner_email(VOCABULARY, &s, t, REFERENCE)),
+            serde_json::to_value(core).unwrap()
+        );
     }
 
     #[test]
@@ -188,9 +291,15 @@ mod acceptance {
 
     #[test]
     fn given_configs_when_checked_then_the_cores_answers_come_back() {
-        assert_eq!(value(&check_policy_config(POLICY)), json!({"first_time_cap": "normal"}));
+        assert_eq!(
+            value(&check_policy_config(POLICY)),
+            json!({"first_time_cap": "normal"})
+        );
         let core = antiphon_core::check_notify_config(NOTIFY).unwrap();
-        assert_eq!(value(&check_notify_config(NOTIFY)), serde_json::to_value(core).unwrap());
+        assert_eq!(
+            value(&check_notify_config(NOTIFY)),
+            serde_json::to_value(core).unwrap()
+        );
         let bad = r#"{"flood_on":1,"flood_off":5,"urgent_daily_cap":3,"digest_minute":480}"#;
         let core = antiphon_core::check_notify_config(bad).unwrap_err();
         assert_eq!(
@@ -203,7 +312,9 @@ mod acceptance {
 #[cfg(test)]
 mod security {
     use super::support::*;
-    use antiphon_wasm::{flood_step, limits, notify, oversized, owner_email, triage, triage_schema};
+    use antiphon_wasm::{
+        flood_step, limits, notify, oversized, owner_email, triage, triage_schema,
+    };
     use proptest::prelude::*;
 
     fn cap(entry: &str, argument: &str) -> usize {
@@ -219,7 +330,11 @@ mod security {
         let huge = json!({"category": "speaking", "tags": [], "priority": "high", "spam": false,
                           "summary": MARKER.repeat(antiphon_core::limits::MAX_SUGGESTION_BYTES / MARKER.len() + 1)});
         let wrapped = |o: &Value| json!({"output": o.to_string()}).to_string();
-        for model in [wrapped(&off), wrapped(&huge), json!({"output": MARKER}).to_string()] {
+        for model in [
+            wrapped(&off),
+            wrapped(&huge),
+            json!({"output": MARKER}).to_string(),
+        ] {
             let out = triage(VOCABULARY, &s, &model, &facts(Some("known")), POLICY);
             let got = value(&out);
             assert!(!out.contains(MARKER), "{out}");
@@ -240,7 +355,11 @@ mod security {
             json!({"output": "x", "extra": MARKER}).to_string(),
         ] {
             let out = triage(VOCABULARY, &s, &bad, &facts(Some("known")), POLICY);
-            assert_eq!(error(&out), json!({"type": "InvalidWire", "detail": {"argument": "model"}}), "{bad}");
+            assert_eq!(
+                error(&out),
+                json!({"type": "InvalidWire", "detail": {"argument": "model"}}),
+                "{bad}"
+            );
             assert!(!out.contains(MARKER));
         }
     }
@@ -251,8 +370,26 @@ mod security {
     fn given_facts_that_dont_fit_the_stored_sender_then_invalid_standing() {
         let chat = stored(&chat_sender(), "Sorting night");
         let verified = stored(&verified_sender(), "Sorting night");
-        assert_eq!(error(&triage(VOCABULARY, &chat, &output("high", false), &facts(Some("known")), POLICY)), json!({"type": "InvalidStanding"}));
-        assert_eq!(error(&triage(VOCABULARY, &verified, &output("high", false), &facts(None), POLICY)), json!({"type": "InvalidStanding"}));
+        assert_eq!(
+            error(&triage(
+                VOCABULARY,
+                &chat,
+                &output("high", false),
+                &facts(Some("known")),
+                POLICY
+            )),
+            json!({"type": "InvalidStanding"})
+        );
+        assert_eq!(
+            error(&triage(
+                VOCABULARY,
+                &verified,
+                &output("high", false),
+                &facts(None),
+                POLICY
+            )),
+            json!({"type": "InvalidStanding"})
+        );
         for bad in [
             json!({"standing": "boss", "today": TODAY}),
             json!({"standing": "known"}),
@@ -261,7 +398,13 @@ mod security {
             json!({"standing": "known", "today": TODAY, "x": 1}),
         ] {
             assert_eq!(
-                error(&triage(VOCABULARY, &verified, &output("high", false), &bad.to_string(), POLICY)),
+                error(&triage(
+                    VOCABULARY,
+                    &verified,
+                    &output("high", false),
+                    &bad.to_string(),
+                    POLICY
+                )),
                 json!({"type": "InvalidWire", "detail": {"argument": "facts"}}),
                 "{bad}"
             );
@@ -272,7 +415,13 @@ mod security {
     fn given_a_record_for_another_message_or_hand_edited_then_stored_invalid() {
         let a = stored(&verified_sender(), "Sorting night");
         let b = stored(&verified_sender(), "Another night");
-        let got = value(&triage(VOCABULARY, &a, &output("low", false), &facts(Some("known")), POLICY));
+        let got = value(&triage(
+            VOCABULARY,
+            &a,
+            &output("low", false),
+            &facts(Some("known")),
+            POLICY,
+        ));
         let t = got["stored_triage"].as_str().unwrap();
         let mut e = parse(t);
         e["decision"]["priority"] = json!("urgent");
@@ -280,9 +429,31 @@ mod security {
         assert_ne!(edited, t);
         let invalid = json!({"type": "StoredInvalid", "detail": {"argument": "triage"}});
         for (out, what) in [
-            (notify(VOCABULARY, &b, t, REFERENCE, &state(false, Value::Null, 0), NOTIFY, NOW), "other message"),
+            (
+                notify(
+                    VOCABULARY,
+                    &b,
+                    t,
+                    REFERENCE,
+                    &state(false, Value::Null, 0),
+                    NOTIFY,
+                    NOW,
+                ),
+                "other message",
+            ),
             (owner_email(VOCABULARY, &b, t, REFERENCE), "other message"),
-            (notify(VOCABULARY, &a, &edited, REFERENCE, &state(false, Value::Null, 0), NOTIFY, NOW), "edited"),
+            (
+                notify(
+                    VOCABULARY,
+                    &a,
+                    &edited,
+                    REFERENCE,
+                    &state(false, Value::Null, 0),
+                    NOTIFY,
+                    NOW,
+                ),
+                "edited",
+            ),
         ] {
             assert_eq!(error(&out), invalid, "{what}");
         }
@@ -291,7 +462,13 @@ mod security {
     #[test]
     fn given_a_notify_state_or_flood_state_in_any_other_form_then_invalid_wire() {
         let a = stored(&verified_sender(), "Sorting night");
-        let got = value(&triage(VOCABULARY, &a, &output("low", false), &facts(Some("known")), POLICY));
+        let got = value(&triage(
+            VOCABULARY,
+            &a,
+            &output("low", false),
+            &facts(Some("known")),
+            POLICY,
+        ));
         let t = got["stored_triage"].as_str().unwrap();
         for bad in [
             "{}".to_owned(),
@@ -321,11 +498,55 @@ mod security {
         let pad = |t: &str, n: usize| format!("{t}{}", " ".repeat(n - t.len()));
         let model = output("high", false);
         for (entry, argument, over) in [
-            ("triage", "model", triage(VOCABULARY, &s, &pad(&model, cap("triage", "model") + 1), &facts(Some("known")), POLICY)),
-            ("triage", "facts", triage(VOCABULARY, &s, &model, &pad(&facts(Some("known")), cap("triage", "facts") + 1), POLICY)),
-            ("triage", "policy", triage(VOCABULARY, &s, &model, &facts(Some("known")), &pad(POLICY, cap("triage", "policy") + 1))),
-            ("triage", "stored", triage(VOCABULARY, &pad(&s, cap("triage", "stored") + 1), &model, &facts(Some("known")), POLICY)),
-            ("triage_schema", "vocabulary", triage_schema(&pad(VOCABULARY, cap("triage_schema", "vocabulary") + 1))),
+            (
+                "triage",
+                "model",
+                triage(
+                    VOCABULARY,
+                    &s,
+                    &pad(&model, cap("triage", "model") + 1),
+                    &facts(Some("known")),
+                    POLICY,
+                ),
+            ),
+            (
+                "triage",
+                "facts",
+                triage(
+                    VOCABULARY,
+                    &s,
+                    &model,
+                    &pad(&facts(Some("known")), cap("triage", "facts") + 1),
+                    POLICY,
+                ),
+            ),
+            (
+                "triage",
+                "policy",
+                triage(
+                    VOCABULARY,
+                    &s,
+                    &model,
+                    &facts(Some("known")),
+                    &pad(POLICY, cap("triage", "policy") + 1),
+                ),
+            ),
+            (
+                "triage",
+                "stored",
+                triage(
+                    VOCABULARY,
+                    &pad(&s, cap("triage", "stored") + 1),
+                    &model,
+                    &facts(Some("known")),
+                    POLICY,
+                ),
+            ),
+            (
+                "triage_schema",
+                "vocabulary",
+                triage_schema(&pad(VOCABULARY, cap("triage_schema", "vocabulary") + 1)),
+            ),
         ] {
             assert_eq!(over, oversized(entry, argument), "{entry}.{argument}");
         }

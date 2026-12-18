@@ -46,6 +46,17 @@ pub enum BindingError {
         /// Which argument.
         argument: String,
     },
+    /// A wire input the Worker built (the model's answer, the facts, a
+    /// notification or flood state) has the wrong shape: not JSON, an
+    /// unknown, missing or repeated field, a word outside its set, a number
+    /// that isn't whole or in range. Nothing from it is shown.
+    InvalidWire {
+        /// Which argument.
+        argument: String,
+    },
+    /// The facts don't fit the Stored Message's sender: a standing for a
+    /// chat sender, or none for a verified one.
+    InvalidStanding,
     /// A nonce that isn't 32 lower-case hex characters.
     InvalidNonce,
     /// The sender is neither `{"verified": SubjectId}` nor
@@ -83,6 +94,13 @@ impl BindingError {
 /// `StoredInvalid` for `argument`.
 pub(crate) fn stored_invalid(argument: &str) -> BindingError {
     BindingError::StoredInvalid {
+        argument: argument.to_owned(),
+    }
+}
+
+/// `InvalidWire` for `argument`.
+pub(crate) fn invalid_wire(argument: &str) -> BindingError {
+    BindingError::InvalidWire {
         argument: argument.to_owned(),
     }
 }

@@ -15,14 +15,14 @@ use std::collections::BTreeMap;
 use antiphon_core::ClaimRefusal;
 use antiphon_core::Rule;
 use antiphon_core::limits::{
-    MAX_CLAIM_BYTES, MAX_ID_CHARS, MAX_MESSAGE_BYTES, MAX_STORED_MESSAGE_BYTES,
-    MAX_STORED_TRIAGE_BYTES, MAX_VOCABULARY_BYTES,
+    MAX_CLAIM_BYTES, MAX_CONFIG_BYTES, MAX_ID_CHARS, MAX_MESSAGE_BYTES, MAX_STORED_MESSAGE_BYTES,
+    MAX_STORED_TRIAGE_BYTES, MAX_SUGGESTION_BYTES, MAX_VOCABULARY_BYTES,
 };
 use schemars::JsonSchema;
 use serde::Serialize;
 use wasm_bindgen::prelude::wasm_bindgen;
 
-use crate::envelope::{BindingError, answer, plain, stored_invalid};
+use crate::envelope::{BindingError, answer, invalid_wire, plain, stored_invalid};
 
 /// A SubjectId or chat session: 43 characters of unpadded base64url.
 const ID_43: usize = 43;
@@ -32,6 +32,22 @@ const SENDER_BYTES: usize = r#"{"verified":""}"#.len() + ID_43;
 
 /// A Message reference: `AN-` and 13 Crockford characters.
 const REFERENCE_CHARS: usize = 16;
+
+/// The model's answer as the Worker wraps it: `{"output": ...}` with the
+/// output JSON-escaped. Room for an output well past the core's own cap, so
+/// an oversized output still reaches the core, is refused there as too
+/// large and leaves the Message Untriaged.
+const MODEL_BYTES: usize = 8 * MAX_SUGGESTION_BYTES;
+
+/// The facts wire: `{"standing":"first_time","today":<u32>}`.
+const FACTS_BYTES: usize = 64;
+
+/// A flood state: `{"on":false,"alert_sent":false}`.
+const FLOOD_BYTES: usize = 64;
+
+/// A notification state: the flood state, what was already planned (a
+/// Digest minute) and a count.
+const STATE_BYTES: usize = 192;
 
 /// A nonce: 16 bytes in lower-case hex.
 const NONCE_CHARS: usize = 32;
@@ -51,13 +67,15 @@ enum Over {
     Claim,
     /// `InvalidNonce`.
     Nonce,
+    /// `InvalidWire` for this argument.
+    Wire,
     /// `UnknownEntry` (`oversized`'s own arguments).
     Entry,
 }
 
 type Cap = (&'static str, &'static str, usize, Over);
 
-const CAPS: [Cap; 25] = [
+const CAPS: [Cap; 45] = [
     (
         "check_vocabulary",
         "vocabulary",
@@ -131,12 +149,62 @@ const CAPS: [Cap; 25] = [
         Over::Stored,
     ),
     ("retention", "triage", MAX_STORED_TRIAGE_BYTES, Over::Stored),
+    (
+        "triage_schema",
+        "vocabulary",
+        MAX_VOCABULARY_BYTES,
+        Over::Core,
+    ),
+    ("triage", "vocabulary", MAX_VOCABULARY_BYTES, Over::Core),
+    ("triage", "stored", MAX_STORED_MESSAGE_BYTES, Over::Stored),
+    ("triage", "model", MODEL_BYTES, Over::Wire),
+    ("triage", "facts", FACTS_BYTES, Over::Wire),
+    ("triage", "policy", MAX_CONFIG_BYTES, Over::Core),
+    ("flood_step", "state", FLOOD_BYTES, Over::Wire),
+    ("flood_step", "notify", MAX_CONFIG_BYTES, Over::Core),
+    ("notify", "vocabulary", MAX_VOCABULARY_BYTES, Over::Core),
+    ("notify", "stored", MAX_STORED_MESSAGE_BYTES, Over::Stored),
+    ("notify", "triage", MAX_STORED_TRIAGE_BYTES, Over::Stored),
+    ("notify", "reference", REFERENCE_CHARS, Over::Reference),
+    ("notify", "state", STATE_BYTES, Over::Wire),
+    ("notify", "notify", MAX_CONFIG_BYTES, Over::Core),
+    (
+        "owner_email",
+        "vocabulary",
+        MAX_VOCABULARY_BYTES,
+        Over::Core,
+    ),
+    (
+        "owner_email",
+        "stored",
+        MAX_STORED_MESSAGE_BYTES,
+        Over::Stored,
+    ),
+    (
+        "owner_email",
+        "triage",
+        MAX_STORED_TRIAGE_BYTES,
+        Over::Stored,
+    ),
+    ("owner_email", "reference", REFERENCE_CHARS, Over::Reference),
+    (
+        "check_policy_config",
+        "policy",
+        MAX_CONFIG_BYTES,
+        Over::Core,
+    ),
+    (
+        "check_notify_config",
+        "notify",
+        MAX_CONFIG_BYTES,
+        Over::Core,
+    ),
     ("oversized", "entry", NAME_BYTES, Over::Entry),
     ("oversized", "argument", NAME_BYTES, Over::Entry),
 ];
 
 /// The longest entry point or argument name, `oversized`'s own cap.
-const NAME_BYTES: usize = "public_categories".len();
+const NAME_BYTES: usize = "check_notify_config".len();
 
 const _: () = {
     let mut i = 0;
@@ -161,6 +229,7 @@ fn refusal(&(_, argument, _, over): &Cap) -> BindingError {
             why: ClaimRefusal::Malformed,
         },
         Over::Nonce => BindingError::InvalidNonce,
+        Over::Wire => invalid_wire(argument),
         Over::Entry => BindingError::UnknownEntry,
     }
 }
