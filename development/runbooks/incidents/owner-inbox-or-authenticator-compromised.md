@@ -19,7 +19,7 @@ The Owner's email inbox receives sign-in links and alerts; his authenticator hol
 - Owner, first choice: **re-enrol the authenticator** on the connections page (`/oauth/grants`, after its code step, under "Authenticator"). Press "Set up a new authenticator" with a code from a device you still trust, or a backup code; scan the QR (or type the text) into the new app; then enter the app's next code within 10 minutes. The old secret stops working at once and you are emailed at once (D-374, FER-0012). If you started with a backup code, the same step replaces your backup set and shows the ten new codes once: the old codes stop working. This works during Lockdown and issues no Grant or token (D-374). Do it once per environment that is affected.
   - If the page says setting up is unavailable, Fermata has no seal key (`OWNER_TOTP_KEY`): nothing changed; use the bootstrap reset below.
   - If you didn't start a re-enrolment and get the email "A new authenticator was set up", someone holds your inbox and a code: turn Lockdown on (if it isn't), then use the bootstrap reset below, because it outranks what they set up.
-- Owner, last resort: **the bootstrap reset**, when no trusted code is left, the page is unavailable, or an attacker re-enrolled. Replace the environment's TOTP secret and enrol the new one in your authenticator; the next deploy of that environment puts it, and it outranks any authenticator set up on the Grants page, without touching D1 (D-374). Production's deploy waits for your approval; staging's doesn't.
+- Owner, last resort: **the bootstrap reset**, when no trusted code is left, the page is unavailable, or an attacker re-enrolled. Replace the environment's TOTP secret and enrol the new one in your authenticator; the next deploy of that environment puts it, and it outranks any authenticator set up on the Grants page, without touching D1 (D-374). Production's deploy waits for your approval; staging's doesn't. It leaves backup codes alone: once the deploy is done, make a new backup set (below), because a setup someone else began with a backup code replaced your set with one they saw.
 
   ```sh
   development/scripts/bootstrap/bootstrap.sh --rotate owner-totp          # production
@@ -38,7 +38,7 @@ The Owner's email inbox receives sign-in links and alerts; his authenticator hol
 
 - After Lockdown, Cadence's claim key rotates ([a compromised claim or publish key](compromised-claim-or-publish-key.md)).
 - Owner: clear Lockdown with a fresh code from the new authenticator; reconnect your own clients.
-- Read the Audit log for `owner_totp_enrolled` and `owner_backup_set_made` entries you didn't make.
+- Read the Audit log for `owner_totp_enrolled` and `owner_backup_set_made` entries you didn't make. If there is one, and you haven't made a new backup set since the reset, make one now.
 
 ## Tell people
 

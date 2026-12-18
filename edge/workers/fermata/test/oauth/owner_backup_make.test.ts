@@ -124,7 +124,7 @@ describe("given the Owner makes a new backup set", () => {
     expect(await releases(f, OLD)).toBe(false);
     expect(await releases(f, shown[0] ?? "")).toBe(true);
     const again = await (await page(f, await session(f))).text();
-    expect(again).toContain("9 backup codes left. You've used 1 since this set was made: make a new set below to replace it.");
+    expect(again).toContain("9 backup codes left. You have used 1 since this set was made: make a new set below to replace it.");
     expect(again.match(SHOWN)).toBeNull();
     expect(await events()).toContain("owner_backup_set_made");
   });

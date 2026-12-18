@@ -266,7 +266,7 @@ function backupCount(b: BackupPanel): string {
   if (b.unspent < BACKUP_NUDGE_BELOW) return `${n} Make a new set soon, before they run out.`;
   // A code was used since this set was made (FER-0012 PR 3): offer the replacement the panel's own form makes.
   const used = (b.size ?? b.unspent) - b.unspent;
-  return used > 0 ? `${n} You've used ${used} since this set was made: make a new set below to replace ${used === 1 ? "it" : "them"}.` : n;
+  return used > 0 ? `${n} You have used ${used} since this set was made: make a new set below to replace ${used === 1 ? "it" : "them"}.` : n;
 }
 
 /** The backup section: the count, and a form that takes one more Owner code to make a new set (D-123: the same field as the step). */
