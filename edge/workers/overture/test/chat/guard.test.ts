@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import { TOKEN_LIFE_SECONDS } from "../../src/shell/chat/guard.ts";
 import { sha256Hex } from "../../src/shell/chat/keys.ts";
 
-type Reserved = { ok: true; id: string } | { ok: false };
+type Reserved = { ok: true; id: string } | { ok: false; full: boolean };
 type Stub = {
   redeem(hash: unknown, now: unknown): Promise<{ ok: boolean }>;
   redeemedCount(): Promise<number>;
@@ -77,14 +77,14 @@ describe("given ChatGuard's daily cap (acceptance 7)", () => {
     await reserveOk(g, 400);
     await reserveOk(g, 600);
     expect(await g.usedOn("glm-flash", DAY)).toEqual({ requests: 2, tokens: 1000 });
-    expect(await g.reserve("glm-flash", DAY, 1, cap)).toEqual({ ok: false });
+    expect(await g.reserve("glm-flash", DAY, 1, cap)).toEqual({ ok: false, full: true });
     expect(await g.usedOn("glm-flash", DAY)).toEqual({ requests: 2, tokens: 1000 });
   });
 
   it("then the request cap refuses too, and each model and day has its own count", async () => {
     const g = fresh();
     for (let i = 0; i < 3; i++) await reserveOk(g, 1);
-    expect(await g.reserve("glm-flash", DAY, 1, cap)).toEqual({ ok: false });
+    expect(await g.reserve("glm-flash", DAY, 1, cap)).toEqual({ ok: false, full: true });
     expect((await g.reserve("qwen-27b", DAY, 1, cap)).ok).toBe(true);
     expect((await g.reserve("glm-flash", "2026-12-19", 1, cap)).ok).toBe(true);
   });
@@ -124,7 +124,7 @@ describe("given ChatGuard's daily cap (acceptance 7)", () => {
     ["a cap as text", "glm-flash", DAY, 1, { requests: "3", tokens: 1000 }],
   ])("security: then %s is refused and counts nothing", async (_label, model, day, tokens, c) => {
     const g = fresh();
-    expect(await g.reserve(model, day, tokens, c)).toEqual({ ok: false });
+    expect(await g.reserve(model, day, tokens, c)).toEqual({ ok: false, full: false });
     expect(await g.usedOn("glm-flash", DAY)).toEqual({ requests: 0, tokens: 0 });
   });
 

@@ -17,7 +17,7 @@ export function envWith(over: Record<string, unknown> = {}): Record<string, unkn
 
 export async function get(path: string, init: RequestInit & { env?: Record<string, unknown>; base?: string } = {}): Promise<Response> {
   const { env, base, ...rest } = init;
-  return worker.fetch(new Request(`${base ?? "https://crafted-host.example"}${path}`, rest), (env ?? envWith()) as never);
+  return worker.fetch(new Request(`${base ?? "https://crafted-host.example"}${path}`, rest), (env ?? envWith()) as never, { waitUntil: () => undefined });
 }
 
 /** Runs `f` with every console method captured; answers what was logged, one string per call (and the console.error ones again in `errors`). */

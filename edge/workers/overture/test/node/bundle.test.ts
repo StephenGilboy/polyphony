@@ -37,6 +37,8 @@ describe("security: the production bundle", () => {
     }
     expect(bundle.text.length).toBeGreaterThan(0);
     expect(bundle.text).not.toContain("Example Owner");
+    // OVT-0005: the fake Workers AI and PublicChat are test fixtures; their marker strings never reach a deploy.
+    for (const marker of ["fake AI: no step left", "Hello from the fake.", "lockdown unreachable"]) expect(bundle.text).not.toContain(marker);
   });
 
   it("never uploads a source map, and nothing it serves points to one or carries a preview banner", () => {
