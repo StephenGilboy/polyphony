@@ -38,7 +38,11 @@ pub use after_send::{ConfirmRequest, MyMessage};
 pub use caps::{Limits, limits, oversized};
 pub use envelope::BindingError;
 pub use send::Accepted;
-pub use triage::{NotifyAnswer, TriageAnswer};
+pub use triage::{
+    FactsWire, FloodWire, ModelWire, NotifyAnswer, PlannedWire, StandingWire, StateWire,
+    TriageAnswer,
+};
+pub use wire::SenderWire;
 
 use envelope::answer;
 use wasm_bindgen::prelude::wasm_bindgen;

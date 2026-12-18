@@ -1,4 +1,6 @@
-//! The JSON Schemas of the binding's own types: its error,
+//! The JSON Schemas of the binding's own types: its error, the wires the
+//! Worker builds (sender, model, facts, flood and notification state),
+//! `flood_step`'s answer,
 //! `accept_message`'s, `confirm_request`'s and
 //! `my_message`'s answers, and `limits()`. Committed under
 //! `crates/antiphon-wasm/schema/` for the TypeScript generator (ANT-0002 PR 3),
@@ -17,8 +19,10 @@ mod schema_export {
     use std::fs;
     use std::path::Path;
 
+    use antiphon_core::FloodStep;
     use antiphon_wasm::{
-        Accepted, BindingError, ConfirmRequest, Limits, MyMessage, NotifyAnswer, TriageAnswer,
+        Accepted, BindingError, ConfirmRequest, FactsWire, FloodWire, Limits, ModelWire, MyMessage,
+        NotifyAnswer, SenderWire, StateWire, TriageAnswer,
     };
     use schemars::{JsonSchema, schema_for};
 
@@ -39,6 +43,12 @@ mod schema_export {
             ("my_message.schema.json", render::<MyMessage>()),
             ("notify_answer.schema.json", render::<NotifyAnswer>()),
             ("triage_answer.schema.json", render::<TriageAnswer>()),
+            ("flood_step.schema.json", render::<FloodStep>()),
+            ("sender_wire.schema.json", render::<SenderWire>()),
+            ("model_wire.schema.json", render::<ModelWire>()),
+            ("facts_wire.schema.json", render::<FactsWire>()),
+            ("flood_wire.schema.json", render::<FloodWire>()),
+            ("state_wire.schema.json", render::<StateWire>()),
         ];
         let write = std::env::var("ANTIPHON_WASM_WRITE_SCHEMA").is_ok_and(|v| !v.is_empty());
         let ci = std::env::var("CI").is_ok_and(|v| !v.is_empty());

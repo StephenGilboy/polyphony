@@ -45,45 +45,81 @@ pub struct NotifyAnswer {
 
 /// The model's answer: `{"output": text}`, `{"not_run": true}`, or
 /// `{"too_large": true}` for an output over `limits().model_output`, which
-/// the Worker doesn't copy in.
-#[derive(Deserialize)]
+/// the Worker doesn't copy in. Exactly one key.
+#[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-struct ModelWire {
-    output: Option<String>,
-    not_run: Option<bool>,
-    too_large: Option<bool>,
+pub struct ModelWire {
+    /// The model's output, as it gave it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub output: Option<String>,
+    /// Triage wasn't run (cap reached, model error, refusal).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub not_run: Option<bool>,
+    /// The output was over `limits().model_output` and wasn't copied in.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub too_large: Option<bool>,
+}
+
+/// A verified sender's standing, from the Owner's Known and Blocked rows
+/// and their handled Messages.
+#[derive(Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum StandingWire {
+    /// No earlier Message handled, not Known, not Blocked.
+    FirstTime,
+    /// One of their earlier Messages was marked handled.
+    Recognised,
+    /// The Owner marked them as someone he knows.
+    Known,
+    /// The Owner blocked them.
+    Blocked,
 }
 
 /// The facts the Worker counted: the sender's standing (verified senders
 /// only) and today's day.
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-struct FactsWire {
-    standing: Option<String>,
-    today: u32,
+pub struct FactsWire {
+    /// The standing: required for a verified sender, refused for a chat one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub standing: Option<StandingWire>,
+    /// Today, in days since the Unix epoch.
+    pub today: u32,
 }
 
-#[derive(Deserialize)]
+/// Flood mode as the Worker last stored it (`flood_step`'s `state`).
+#[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-struct FloodWire {
-    on: bool,
-    alert_sent: bool,
+pub struct FloodWire {
+    /// Flood mode is on.
+    pub on: bool,
+    /// The flood alert went out for this flood.
+    pub alert_sent: bool,
 }
 
-#[derive(Deserialize)]
+/// What was already planned for this Message.
+#[derive(Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
-enum PlannedWire {
+pub enum PlannedWire {
+    /// Already sent at once.
     Immediate,
-    Digest { at: u64 },
+    /// Already in the Digest at this minute.
+    Digest {
+        /// The Digest's minute since the Unix epoch.
+        at: u64,
+    },
 }
 
 /// What the Worker counted for one notification.
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-struct StateWire {
-    flood: FloodWire,
-    already: Option<PlannedWire>,
-    urgent_sent_today: u32,
+pub struct StateWire {
+    /// Flood mode now.
+    pub flood: FloodWire,
+    /// What was already planned for this Message, or null.
+    pub already: Option<PlannedWire>,
+    /// Urgent emails sent today.
+    pub urgent_sent_today: u32,
 }
 
 fn wire<T: for<'de> Deserialize<'de>>(text: &str, argument: &str) -> Result<T, BindingError> {
@@ -97,13 +133,12 @@ fn flood(w: &FloodWire) -> FloodState {
     }
 }
 
-fn standing(word: &str) -> Option<Standing> {
-    match word {
-        "first_time" => Some(Standing::FirstTime),
-        "recognised" => Some(Standing::Recognised),
-        "known" => Some(Standing::Known),
-        "blocked" => Some(Standing::Blocked),
-        _ => None,
+fn standing(w: StandingWire) -> Standing {
+    match w {
+        StandingWire::FirstTime => Standing::FirstTime,
+        StandingWire::Recognised => Standing::Recognised,
+        StandingWire::Known => Standing::Known,
+        StandingWire::Blocked => Standing::Blocked,
     }
 }
 
@@ -176,10 +211,7 @@ pub(crate) fn triage(
     )?;
     let model: ModelWire = wire(model, "model")?;
     let facts: FactsWire = wire(facts, "facts")?;
-    let standing = match facts.standing.as_deref() {
-        None => None,
-        Some(word) => Some(standing(word).ok_or_else(|| invalid_wire("facts"))?),
-    };
+    let standing = facts.standing.map(standing);
     let vocabulary = vocabulary(v)?;
     let policy = policy(policy_text)?;
     let s = stored(stored_text)?;

@@ -374,6 +374,9 @@ mod security {
         assert_eq!(parse(&antiphon_wasm::limits())["model_output"], json!(max));
         let worst = json!({"output": "\u{1}".repeat(max)}).to_string();
         assert!(worst.len() <= cap("triage", "model"), "{}", worst.len());
+        // And no more room than that: past an escaped at-cap output, the
+        // wire would copy in outputs the Worker should send as too_large.
+        assert!(cap("triage", "model") < r#"{"output":""}"#.len() + 7 * max);
         let s = stored(&verified_sender(), "Sorting night");
         let got = value(&triage(
             VOCABULARY,
