@@ -183,6 +183,7 @@ Overture's words (D-31, D-80 to D-89).
 | **Site config** | `SiteConfig` | The deploy's values for Overture's copy and links: site name, the Owner's display name, the one-line description, links to the rest of the host, example questions, the MCP URL and the HSTS switch; never in the repo but as neutral samples (D-104, D-262). |
 | **Chat** | | `/chat`. A browser conversation with a Workers AI model that reads Public Tools through PublicChat (D-82). |
 | **Chat session** | `ChatSession` | What passing Turnstile once gives a chat visitor: a short-lived signed `__Host-overture-chat` cookie. Not a Grant, and carries no Scopes (D-83). |
+| **Chat guard** | `ChatGuard` | Overture's Durable Object where the chat counts exactly: each redeemed Turnstile token's hash for its 300-second life, so a token starts one Chat session (OVT-0005), and the Daily cap. |
 | **PublicChat** | `PublicChat` | Cadence's RPC entrypoint for Overture, whose Scope set is always the Public scope (D-82). |
 | **Model list** | `MODEL_LIST` | The models the chat offers: callable Workers AI models and disabled entries for other providers (D-85). |
 | **Daily cap** | `DailyCap` | The per-model limit on chat requests and tokens per day, held in a Durable Object counter (D-29, D-83). |
@@ -197,6 +198,7 @@ Overture's words (D-31, D-80 to D-89).
 | **Message** | `Message`, `MessageRef` | What a sender wants Stephen to know: free text, their stated name and optional organisation and role, a Category they picked, any timing, and an optional Reply contact. Owned by the sender's Subject. Its reference is random and is what the sender and the Owner use to name it. |
 | **Sender** | `SubjectId` | The Subject that sent a Message: a verified Visitor, or the reserved chat Subject for chat sends. |
 | **Stored Message** | `StoredMessage`, `store_message`, `read_stored_message` | A Message with its Sender and Confirmation, as the canonical bytes Antiphon keeps. Read back exactly, without the Vocabulary, so a later change to the Vocabulary never changes or breaks a Message already sent (ANT-0002). |
+| **Stored triage record** | `StoredTriage`, `store_triage`, `read_stored_triage` | What Triage decided for one Stored Message (the Triage result without model text, the Fit hint result, the sender facts, the policy and the Decision), as canonical bytes. Read back only bound to that Message and only if the core would write exactly those bytes again, so the Priority can't be edited outside the core (ANT-0002). |
 | **Stated** | `Stated<T>` | A value the sender typed about themselves (name, organisation, role). Always shown labelled as stated, never as fact. |
 | **Intake** | `antiphon.intake`, `IntakeGaps` | Checking a partial Message and returning what is still missing: first the Categories to choose from, then the chosen Category's Intake form and its open Fields. Stores nothing. |
 | **Confirmed** | `Confirmation` | A Message the sender accepted (and may have edited) in their own client's elicitation form before it was stored (D-92). Otherwise `unconfirmed`. Shown to the Owner; never raises a Priority cap. |

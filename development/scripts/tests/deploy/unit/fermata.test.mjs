@@ -12,7 +12,7 @@ import { dirname, join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { boundNameProblems, componentsFor, deployWorkers, migrationTargets, placeholdersInRun } from "../../../deploy/lib/workers.mjs";
-import { deriveStagingTotpSecret, planGenerated, readManifest } from "../../../deploy/lib/generated.mjs";
+import { planGenerated, readManifest } from "../../../deploy/lib/generated.mjs";
 import { CONDITIONAL_VARS, checkJob, requiredNames } from "../../../deploy/lib/config.mjs";
 import { FERMATA_D1_CHECK, runFermataD1Check, syntheticGrantId } from "../../../deploy/checks/fermata-d1.mjs";
 import { readJsonc } from "../../../environments/lib/jsonc.mjs";
@@ -184,10 +184,13 @@ test("given Fermata's manifest rows, the deploy puts the environment's Subject p
   ]);
   const pepper = Buffer.alloc(32, 7).toString("base64url");
   const only = readManifest({ workers: { fermata: manifest.workers.fermata } });
-  const r = planGenerated({ manifest: only, env: "staging", deployed: ["fermata"], subjectPepper: pepper, ownerEmail: "owner@example.test", passphrase: "staging-passphrase-for-tests-only" });
+  // A synthetic 160-bit base32 secret, built in parts so the secrets scan never takes it for a key.
+  const ownerTotpSecret = ["GEZDGNBVGY3TQOJQ", "GEZDGNBVGY3TQOJQ"].join("");
+  const r = planGenerated({ manifest: only, env: "staging", deployed: ["fermata"], subjectPepper: pepper, ownerEmail: "owner@example.test", ownerTotpSecret, passphrase: "staging-passphrase-for-tests-only" });
   assert.deepEqual(r.problems, []);
   const { SIGN_IN_LINK_KEY: linkKey, OWNER_BACKUP_PEPPER: backupPepper, OWNER_TOTP_KEY: sealKey, ...rest } = r.put.fermata;
-  assert.deepEqual(rest, { SUBJECT_PEPPER: pepper, OWNER_EMAIL: "owner@example.test", OWNER_TOTP_SECRET: deriveStagingTotpSecret("staging-passphrase-for-tests-only") });
+  // FER-0012 (D-374): staging's is the bootstrap's too, never derived from the passphrase.
+  assert.deepEqual(rest, { SUBJECT_PEPPER: pepper, OWNER_EMAIL: "owner@example.test", OWNER_TOTP_SECRET: ownerTotpSecret });
   assert.equal(Buffer.from(linkKey, "base64url").length, 32, "the link key is 32 random bytes");
   assert.notEqual(linkKey, pepper);
   assert.equal(Buffer.from(backupPepper, "base64url").length, 32, "the backup code pepper is 32 random bytes");

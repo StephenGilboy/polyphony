@@ -46,7 +46,7 @@ The abort deletes nothing unless its job finished. If it says the rotation had a
 
 ### Staging's TOTP
 
-Staging's Owner TOTP secret is derived from staging's passphrase (D-170), so a rotation changes it; staging's backup codes are Fermata's and stay (D-355). Fermata holds the TOTP secret (FER-0007): the `deploy.yml` run the rotation dispatches puts it again in its staging job, because its source fingerprint changed (FU-605). Until that job finishes, Fermata still takes codes from the old secret, so an Owner sign-in live check in that gap fails, and the next run passes. The rotation job's log names every secret that deploy puts again. If you enrolled staging's TOTP secret in an authenticator, re-enrol it after every rotation.
+A state rotation leaves staging's Owner TOTP secret alone: it is the bootstrap's, random and shown once, and no longer derived from staging's passphrase (FER-0012, D-374). Your staging authenticator entry and staging's backup codes (Fermata's, D-355) keep working. To replace staging's TOTP secret on purpose, run `bootstrap.sh --rotate owner-totp-staging` ([bootstrap runbook](bootstrap.md)). The rotation job's log names every secret the next deploy puts again (staging's claims pair, FU-605).
 
 ## Production's and the shared root's passphrases
 

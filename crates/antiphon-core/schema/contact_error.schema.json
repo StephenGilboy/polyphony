@@ -187,6 +187,16 @@
           "description": "Stored bytes that aren't exactly what the writer makes.",
           "type": "string",
           "const": "not_canonical"
+        },
+        {
+          "description": "A Stored triage record for another Message.",
+          "type": "string",
+          "const": "other_message"
+        },
+        {
+          "description": "Sender facts that don't match the Stored Message's sender.",
+          "type": "string",
+          "const": "other_sender"
         }
       ]
     }

@@ -59,7 +59,7 @@ test("security: given an annotation whose text carries a newline or a percent si
 test("security: given a deployed system whose answers carry the secrets, an email and a JWT, nothing the suite writes carries them", async () => {
   for (const [env, sel] of [["staging", "without-need:workers-dev"], ["staging", "component:reachability"]]) {
     const s = sink();
-    await runLive({ argv: [env, "--select", sel], vars: vars({ ...WORKERS_DEV, POLYPHONY_STAGING_TOTP_SECRET: TOTP }), fetch: fakeWorld({ misbehave: "leaky-401" }).fetch, io: s.io, components: STAGING_COMPONENTS });
+    await runLive({ argv: [env, "--select", sel], vars: vars(WORKERS_DEV), fetch: fakeWorld({ misbehave: "leaky-401" }).fetch, io: s.io, components: STAGING_COMPONENTS });
     clean(s.all());
   }
 });

@@ -416,19 +416,48 @@ pub enum Reason {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct Decision {
     /// The Priority in effect.
-    pub priority: Priority,
+    pub(crate) priority: Priority,
     /// The cap that held.
-    pub cap: Cap,
+    pub(crate) cap: Cap,
     /// The suggestion's Tags and the met Fit hints' Tags, sorted, each once.
-    pub tags: Vec<TagId>,
+    pub(crate) tags: Vec<TagId>,
     /// Each step that changed the Priority, in order.
-    pub reasons: Vec<Reason>,
+    pub(crate) reasons: Vec<Reason>,
     /// The Category the visitor chose: the one recorded, whose form the
     /// Answers were checked against and whose Fit hints applied.
-    pub category: CategoryId,
+    pub(crate) category: CategoryId,
     /// The model's Category, when it differs from the visitor's.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub model_category: Option<CategoryId>,
+    pub(crate) model_category: Option<CategoryId>,
+}
+
+/// Read-only: a Decision comes only from [`decide_priority`] (or a Stored
+/// triage record, which recomputes it), so the shell can't build one.
+impl Decision {
+    /// The Priority in effect.
+    pub fn priority(&self) -> Priority {
+        self.priority
+    }
+    /// The cap that held.
+    pub fn cap(&self) -> Cap {
+        self.cap
+    }
+    /// The suggestion's and the met Fit hints' Tags, sorted, each once.
+    pub fn tags(&self) -> &[TagId] {
+        &self.tags
+    }
+    /// Each step that changed the Priority, in order.
+    pub fn reasons(&self) -> &[Reason] {
+        &self.reasons
+    }
+    /// The Category the visitor chose.
+    pub fn category(&self) -> &CategoryId {
+        &self.category
+    }
+    /// The model's Category, when it differs from the visitor's.
+    pub fn model_category(&self) -> Option<&CategoryId> {
+        self.model_category.as_ref()
+    }
 }
 
 /// The Priority in effect, by one rule in order (D-102): the valid

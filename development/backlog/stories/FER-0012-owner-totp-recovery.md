@@ -34,6 +34,11 @@ paths:
   - development/scripts/tests/bootstrap/**
   - development/scripts/tests/live/**
   - development/live/lib/main.mjs
+  - .github/workflows/deploy.yml
+  - development/scripts/repo-settings/settings.json
+  - development/scripts/environments/parity-allowed.json
+  - development/scripts/tests/repo-settings/**
+  - development/self-hosting.md
   - development/runbooks/bootstrap.md
   - development/runbooks/secret-rotation.md
   - development/runbooks/owner-sign-in.md
