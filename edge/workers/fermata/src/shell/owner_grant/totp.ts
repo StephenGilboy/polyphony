@@ -95,6 +95,23 @@ function deploySecretFrom(env: Readonly<Record<string, unknown>>): Promise<Deplo
   return d;
 }
 
+/** The fingerprint of this env's deploy secret, or null when it is absent: what a new enrolment records it replaces (D-374 rule 4). */
+export async function deployFingerprintFor(env: Readonly<Record<string, unknown>>): Promise<string | null> {
+  return (await deploySecretFrom(env))?.fingerprint ?? null;
+}
+
+/**
+ * Whether the Owner's codes are checked by an enrolment made on the Grants
+ * page, and since when, or by the deploy secret: the Authenticator panel's
+ * words. Counterpoint decides, as for the key; null when a read failed.
+ */
+export async function authenticatorSource(env: Readonly<Record<string, unknown>>, db: D1Database, owner: string): Promise<{ readonly kind: "deploy" } | { readonly kind: "stored"; readonly since: number } | null> {
+  const [deploy, live] = await Promise.all([deploySecretFrom(env), readLiveEnrolment(db, owner)]);
+  if (!live.ok) return null;
+  const source = totpSource(deploy?.fingerprint, live.value?.replacesFp);
+  return source === "Stored" && live.value !== null ? { kind: "stored", since: live.value.confirmedAt } : { kind: "deploy" };
+}
+
 /**
  * The key that checks the Owner's codes now (FER-0012, D-374), or null for
  * none, so nothing is held and a Private scope is refused as before. With

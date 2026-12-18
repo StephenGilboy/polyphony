@@ -51,7 +51,7 @@ export async function d1Now(): Promise<number> {
 }
 
 /** Every row of `table`, raw. */
-export async function rows(table: "subjects" | "last_used" | "audit_log" | "sign_in_links" | "sign_in_link_requests" | "grants_link_requests" | "grants_sessions" | "pending_owner_grants" | "owner_totp_state" | "owner_code_failures" | "owner_alerts" | "owner_backup_sets" | "owner_backup_codes" | "retired_refresh_tokens" | "lockdown_events" | "pending_owner_grant_marks"): Promise<Record<string, unknown>[]> {
+export async function rows(table: "subjects" | "last_used" | "audit_log" | "sign_in_links" | "sign_in_link_requests" | "grants_link_requests" | "grants_sessions" | "pending_owner_grants" | "owner_totp_state" | "owner_code_failures" | "owner_alerts" | "owner_backup_sets" | "owner_backup_codes" | "retired_refresh_tokens" | "lockdown_events" | "pending_owner_grant_marks" | "owner_totp_enrolments"): Promise<Record<string, unknown>[]> {
   const sql = {
     subjects: "SELECT * FROM subjects",
     last_used: "SELECT * FROM last_used",
@@ -69,6 +69,7 @@ export async function rows(table: "subjects" | "last_used" | "audit_log" | "sign
     retired_refresh_tokens: "SELECT * FROM retired_refresh_tokens ORDER BY token_hash",
     lockdown_events: "SELECT * FROM lockdown_events ORDER BY id",
     pending_owner_grant_marks: "SELECT * FROM pending_owner_grant_marks ORDER BY cookie_hash",
+    owner_totp_enrolments: "SELECT * FROM owner_totp_enrolments ORDER BY created_at, rowid",
   }[table];
   return (await db.prepare(sql).all()).results;
 }

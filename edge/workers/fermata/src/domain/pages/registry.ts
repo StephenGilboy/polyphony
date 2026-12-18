@@ -5,9 +5,10 @@
 // and all-Grants view (D-326) are that page too, checked at their own path,
 // the verified view at the path its backup form posts to (FER-0008: the
 // a11y run answers a form's POST at the page that holds it), and a new
-// backup set, shown once, below it.
+// backup set, shown once, below it. A new authenticator's setup page and
+// its done page (FER-0012) are answered at the paths their forms post to.
 import { renderOwnerCode, renderOwnerEnded, renderOwnerWaiting } from "./owner_code.ts";
-import { renderBackupCodes, renderGrants, renderGrantsCheckInbox, renderGrantsSignIn, renderOpenGrants } from "./grants.ts";
+import { renderAuthenticatorDone, renderAuthenticatorSetup, renderBackupCodes, renderGrants, renderGrantsCheckInbox, renderGrantsSignIn, renderOpenGrants } from "./grants.ts";
 import { renderCheckInbox, renderConsent, renderExpired, renderOtherBrowser, renderSignIn, renderStartAgain, renderUsed } from "./pages.ts";
 
 export const pageRegistry = [
@@ -24,6 +25,8 @@ export const pageRegistry = [
   { path: "/oauth/grants/owner", kind: "page", title: "Your connections, site owner", render: renderGrants },
   { path: "/oauth/grants/backup-codes", kind: "page", title: "Your connections and everyone else's", render: renderGrants },
   { path: "/oauth/grants/backup-codes/shown", kind: "page", title: "Your new backup codes", render: renderBackupCodes },
+  { path: "/oauth/grants/authenticator", kind: "page", title: "Set up your new authenticator", render: renderAuthenticatorSetup },
+  { path: "/oauth/grants/authenticator/confirm", kind: "page", title: "Your new authenticator is set up", render: renderAuthenticatorDone },
   { path: "/oauth/link/open-grants", kind: "page", title: "Open your connections", render: renderOpenGrants },
   { path: "/oauth/owner-grant", kind: "page", title: "Enter your code", render: renderOwnerCode },
   { path: "/oauth/owner-grant/waiting", kind: "page", title: "A request is already waiting", render: renderOwnerWaiting },
