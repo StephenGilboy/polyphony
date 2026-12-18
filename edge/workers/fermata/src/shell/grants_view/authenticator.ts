@@ -14,7 +14,7 @@
 import { makeAuditEntry } from "../../domain/audit/audit.ts";
 import { confirmCodeOf, ownerStepCodeOf, OWNER_STEP_FORM_MAX } from "../../domain/grants_view/grants_view.ts";
 import { base32 } from "../../domain/owner_grant/enrolment.ts";
-import { grantsSessionIsOwner, mustWaitForNextStep, pendingTimedOut } from "../../domain/owner_grant/code.ts";
+import { grantsSessionIsOwner, mustWaitForNextStep, pendingTimedOut, totpSource } from "../../domain/owner_grant/code.ts";
 import { type OwnerStepError, renderAuthenticatorDone, renderAuthenticatorSetup } from "../../domain/pages/grants.ts";
 import { pageHeaders } from "../../domain/pages/headers.ts";
 import { sameOrigin } from "../../domain/sign_in/links.ts";
@@ -142,6 +142,10 @@ export async function confirmEnrolmentRoute(request: Request, c: GrantsContext, 
   const expired = pendingTimedOut(row.createdAt, now);
   // An expired setup spends no code: the Owner starts again.
   if (expired !== false) return expired === null ? unavailableNow() : k.again(request, c, p, session, now, { at: "authenticator", notice: "expired" });
+  // A bootstrap reset since the start would outrank this setup the moment it went Live (D-374 rule 4): cancel it, as expired, rather than say it took over.
+  const source = totpSource((await deployFingerprintFor(c.env)) ?? undefined, row.replacesFp);
+  if (source === null) return unavailableNow();
+  if (source !== "Stored") return k.again(request, c, p, session, now, { at: "authenticator", notice: source === "Deploy" ? "expired" : "unavailable" });
   const sealKey = await ownerTotpSealKeyFrom(c.env);
   const bytes = sealKey === null ? null : await unsealOwnerTotp(sealKey, row, { owner, enrolmentId: row.enrolmentId });
   const key = bytes === null ? null : await totpKey(bytes).catch((): null => null);
