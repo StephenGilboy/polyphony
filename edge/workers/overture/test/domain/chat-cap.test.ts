@@ -12,7 +12,7 @@ function rng(seed: number): () => number {
 }
 
 /** Text from every hard corner: ASCII, CJK, emoji with joiners, combining marks, and characters NFC grows (U+FB2C, U+0344). */
-const PIECES = ["a", " ", "Stephen", "漢字", "日本語", "한국어", "😀", "👩‍👩‍👧", "🇺🇸", "e\u0301", "\uFB2C", "\u0344", "\u0958", "\u{1D15E}", "\u0000", "\uFFFD", "\n"];
+const PIECES = ["a", " ", "Owner", "漢字", "日本語", "한국어", "😀", "👩‍👩‍👧", "🇺🇸", "e\u0301", "\uFB2C", "\u0344", "\u0958", "\u{1D15E}", "\u0000", "\uFFFD", "\n"];
 
 function texts(next: () => number, count: number): string[] {
   return Array.from({ length: count }, () => Array.from({ length: next() % 40 }, () => PIECES[next() % PIECES.length]).join(""));
