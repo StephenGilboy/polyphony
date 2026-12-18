@@ -1,8 +1,8 @@
 //! The Vocabulary, intake and the send (ANT-0003's Tools).
 
 use antiphon_core::{
-    Acknowledgement, CategoryId, Confirmation, FormRevision, Intake, MessageRef, PublicCategory,
-    Rule, Vocabulary, check_message, duplicate_key, store_message,
+    Acknowledgement, CategoryId, Confirmation, FormRevision, Intake, Message, MessageRef,
+    PublicCategory, Rule, Sender, Vocabulary, check_message, duplicate_key, store_message,
 };
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -28,7 +28,7 @@ pub struct Accepted {
     pub form_revision: FormRevision,
 }
 
-fn vocabulary(text: &str) -> Result<Vocabulary, BindingError> {
+pub(crate) fn vocabulary(text: &str) -> Result<Vocabulary, BindingError> {
     antiphon_core::check_vocabulary(text).map_err(|p| BindingError::refused("vocabulary", p))
 }
 
@@ -60,15 +60,20 @@ pub(crate) fn accept_message(
     let sender = wire::sender(sender)?;
     let vocabulary = vocabulary(v)?;
     let m = check_message(&vocabulary, message).map_err(|p| BindingError::refused("message", p))?;
-    let stored = store_message(&sender, Confirmation::Unconfirmed, &m);
-    Ok(Accepted {
+    Ok(accepted(&sender, Confirmation::Unconfirmed, &m))
+}
+
+/// The Stored Message for `m` and the keys stored beside it.
+pub(crate) fn accepted(sender: &Sender, confirmation: Confirmation, m: &Message) -> Accepted {
+    let stored = store_message(sender, confirmation, m);
+    Accepted {
         // The core writes JSON text, so the bytes are UTF-8.
         stored: String::from_utf8(stored).unwrap_or_default(),
         hash: m.hash().as_str().to_owned(),
-        duplicate_key: duplicate_key(&sender, &m).as_str().to_owned(),
+        duplicate_key: duplicate_key(sender, m).as_str().to_owned(),
         category: m.category().clone(),
         form_revision: m.answers().form_revision().clone(),
-    })
+    }
 }
 
 pub(crate) fn acknowledgement(

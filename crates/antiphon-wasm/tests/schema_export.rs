@@ -1,5 +1,6 @@
 //! The JSON Schemas of the binding's own types: its error,
-//! `accept_message`'s answer, and `limits()`. Committed under
+//! `accept_message`'s, `confirm_request`'s and
+//! `my_message`'s answers, and `limits()`. Committed under
 //! `crates/antiphon-wasm/schema/` for the TypeScript generator (ANT-0002 PR 3),
 //! checked byte for byte like the core's. Every other answer's schema is the
 //! core's own (`crates/antiphon-core/schema/`). To refresh:
@@ -16,7 +17,7 @@ mod schema_export {
     use std::fs;
     use std::path::Path;
 
-    use antiphon_wasm::{Accepted, BindingError, Limits};
+    use antiphon_wasm::{Accepted, BindingError, ConfirmRequest, Limits, MyMessage};
     use schemars::{JsonSchema, schema_for};
 
     fn render<T: JsonSchema>() -> String {
@@ -31,7 +32,9 @@ mod schema_export {
         let files = [
             ("binding_error.schema.json", render::<BindingError>()),
             ("accepted.schema.json", render::<Accepted>()),
+            ("confirm_request.schema.json", render::<ConfirmRequest>()),
             ("limits.schema.json", render::<Limits>()),
+            ("my_message.schema.json", render::<MyMessage>()),
         ];
         let write = std::env::var("ANTIPHON_WASM_WRITE_SCHEMA").is_ok_and(|v| !v.is_empty());
         let ci = std::env::var("CI").is_ok_and(|v| !v.is_empty());
