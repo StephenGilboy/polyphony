@@ -65,6 +65,9 @@ pub enum BindingError {
     /// The Message reference is not one the core makes. Nothing from it is
     /// shown.
     InvalidReference,
+    /// The core wrote bytes that aren't text, or nothing. Can't happen for
+    /// a checked value; never an empty value in its place.
+    Internal,
     /// `oversized` was asked about an entry point or argument the binding
     /// doesn't have.
     UnknownEntry,
@@ -95,6 +98,15 @@ impl BindingError {
 pub(crate) fn stored_invalid(argument: &str) -> BindingError {
     BindingError::StoredInvalid {
         argument: argument.to_owned(),
+    }
+}
+
+/// Bytes the core wrote, as text: `Internal` for bytes that aren't UTF-8
+/// or for none, never an empty string in their place.
+pub(crate) fn written(bytes: Vec<u8>) -> Result<String, BindingError> {
+    match String::from_utf8(bytes) {
+        Ok(text) if !text.is_empty() => Ok(text),
+        _ => Err(BindingError::Internal),
     }
 }
 

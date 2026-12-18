@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::caps::fit;
-use crate::envelope::{BindingError, invalid_wire, stored_invalid, whole};
+use crate::envelope::{BindingError, invalid_wire, stored_invalid, whole, written};
 use crate::send::vocabulary;
 
 /// What `triage` answers: the record's own Triage result (an Untriaged one
@@ -199,8 +199,7 @@ pub(crate) fn triage(
         // The record's own Triage: problems (model text) were dropped.
         triage: record.triage().clone(),
         decision: record.decision().clone(),
-        // The core writes JSON text, so the bytes are UTF-8.
-        stored_triage: String::from_utf8(bytes).unwrap_or_default(),
+        stored_triage: written(bytes)?,
     })
 }
 

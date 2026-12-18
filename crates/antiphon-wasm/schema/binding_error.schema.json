@@ -207,6 +207,19 @@
       ]
     },
     {
+      "description": "The core wrote bytes that aren't text, or nothing. Can't happen for\na checked value; never an empty value in its place.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "Internal"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
       "description": "`oversized` was asked about an entry point or argument the binding\ndoesn't have.",
       "type": "object",
       "properties": {
