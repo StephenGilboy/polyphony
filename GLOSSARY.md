@@ -33,12 +33,13 @@ Each term belongs to a bounded context (D-31): Contract (Counterpoint), Gateway 
 | **Subject pepper** | `importSubjectPepper`, `deriveSubjectId` | The secret key of the HMAC that turns a Normalised email into a SubjectId. Held only by Fermata as a non-extractable Web Crypto key, imported from its one spelling, never rotated (D-142); Counterpoint sees only the digest (`subject_from_digest`), never the pepper (D-241). |
 | **Subject kind** | `SubjectKind`, `subject_kind` | Whether a Grant is for a Visitor or the Owner: Owner only when the SubjectId is the configured Owner's. Decides which Grant lifetime applies. |
 | **Pending owner grant** | `PendingOwnerGrant` | An Owner Grant with Private scopes that exists but is not released: the client has no code or token until the Owner enters a valid TOTP code (D-34). Expires after 10 minutes. |
-| **Owner code** | `CodeDecision`, `checkOwnerCode` | A code that releases a Pending owner grant or opens the Owner's all-Grants view: a 6-digit TOTP code from the Owner's authenticator (later also a backup code). Five failed Owner codes in an hour lock every release for the rest of the hour (D-34). |
+| **Owner code** | `CodeDecision`, `checkOwnerCode` | A code that releases a Pending owner grant or opens the Owner's all-Grants view: a 6-digit TOTP code from the Owner's authenticator or a backup code (D-353). Five failed Owner codes in an hour lock every release for the rest of the hour (D-34). |
 | **Owner alert** | `OwnerAlert` | The email Fermata sends the Owner when a Pending owner grant is created or denied. |
 | **Owner alert digest** | `owner_alerts` | One mail per 24-hour Owner alert window, listing the holds and locked codes that came after the alert sent at once. |
 | **TOTP code** | `TotpStep` | The 6-digit code from the Owner's authenticator app, one per 30-second step. |
 | **Backup code** | `BackupCode` | One of ten single-use offline codes that can stand in for a TOTP code (D-36). |
 | **Backup set** | `owner_backup_sets` | The ten backup codes Fermata made at once; only the Owner's live set works, and a new set replaces it whole (D-353). |
+| **Authenticator enrolment** | `owner_totp_enrolments`, `LiveEnrolment`, `OwnerTotpSource` | A TOTP secret Fermata holds for the Owner, sealed under a key only Fermata has. It is Pending when made, Live once the Owner confirms a code from it, and Replaced when a newer one goes Live. A Live enrolment made over the current deploy secret checks Owner codes in its place; a newer deploy secret from the bootstrap outranks it (D-374). |
 | **Lockdown** | `LockdownState`, `lockdown_events` | The state the panic button sets: Cadence refuses every call with a token, Fermata issues nothing, and no Grant made at or before its start ever works again, until the Owner clears it with a code (D-37). It is the newest row of Fermata's `lockdown_events` in D1 (D-360). |
 | **Lockdown mark** | `lockdown_mark`, `lockdownMark` | The id of the latest Lockdown's `on` row, read when Lockdown was found off. Work that carries a mark makes a Grant only while that mark is still the latest, so work begun before a press never finishes after it (D-360). |
 | **Forget me** | | A Visitor's one-step erasure of their email and Subject records (D-39). |
@@ -182,6 +183,7 @@ Overture's words (D-31, D-80 to D-89).
 | **Site config** | `SiteConfig` | The deploy's values for Overture's copy and links: site name, the Owner's display name, the one-line description, links to the rest of the host, example questions, the MCP URL and the HSTS switch; never in the repo but as neutral samples (D-104, D-262). |
 | **Chat** | | `/chat`. A browser conversation with a Workers AI model that reads Public Tools through PublicChat (D-82). |
 | **Chat session** | `ChatSession` | What passing Turnstile once gives a chat visitor: a short-lived signed `__Host-overture-chat` cookie. Not a Grant, and carries no Scopes (D-83). |
+| **Chat guard** | `ChatGuard` | Overture's Durable Object where the chat counts exactly: each redeemed Turnstile token's hash for its 300-second life, so a token starts one Chat session (OVT-0005), and the Daily cap. |
 | **PublicChat** | `PublicChat` | Cadence's RPC entrypoint for Overture, whose Scope set is always the Public scope (D-82). |
 | **Model list** | `MODEL_LIST` | The models the chat offers: callable Workers AI models and disabled entries for other providers (D-85). |
 | **Daily cap** | `DailyCap` | The per-model limit on chat requests and tokens per day, held in a Durable Object counter (D-29, D-83). |

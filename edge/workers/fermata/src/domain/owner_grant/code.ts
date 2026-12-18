@@ -16,6 +16,7 @@ import {
   failureWindowStart,
   isOwner,
   ownerCodeKind,
+  ownerTotpSource,
   pendingExpired,
 } from "@polyphony/counterpoint";
 
@@ -80,6 +81,12 @@ export function codeKind(typed: string): OwnerCodeKind {
 export function decideBackup(facts: GuessFacts, found: BackupFound): BackupDecision | null {
   const failedBefore = facts.reserved ? facts.count - 1 : Math.max(facts.count, MAX_FAILED_CODES);
   const r = acceptBackup(facts.reserved ? found : "Unknown", failedBefore);
+  return r.ok ? r.value : null;
+}
+
+/** Which secret checks Owner codes (FER-0012, D-374): Counterpoint's answer, or null when it refuses an input. */
+export function totpSource(deployFingerprint: string | undefined, liveReplaces: string | undefined): "Deploy" | "Stored" | "Absent" | null {
+  const r = ownerTotpSource(deployFingerprint, liveReplaces);
   return r.ok ? r.value : null;
 }
 

@@ -65,10 +65,12 @@ test("security: given the environments, the read-only ones hold no write credent
   }
   assert.ok(!desired().environments["staging-live"].secrets.some((s) => /API_TOKEN/.test(s)));
   assert.ok(!Object.values(desired().environments).some((e) => e.secrets.includes("CF_ACCESS_CLIENT_SECRET")), "D-150: never a GitHub secret");
-  for (const name of ["staging", "staging-live", "production-plan", "drift"]) {
-    assert.ok(!desired().environments[name].secrets.some((s) => /TOTP|BACKUP/.test(s)), `D-170: staging's TOTP secret is derived, never a GitHub secret (${name})`);
+  for (const name of ["staging-live", "production-plan", "drift"]) {
+    assert.ok(!desired().environments[name].secrets.some((s) => /TOTP|BACKUP/.test(s)), `the live checks, the plan and drift hold no Owner TOTP secret (${name}; D-374)`);
   }
-  assert.deepEqual(desired().environments.production.secrets.filter((s) => /TOTP|BACKUP/.test(s)).sort(), ["POLYPHONY_OWNER_TOTP_SECRET"], "production's TOTP secret is random, from the bootstrap, behind the approval; backup codes are Fermata's alone (D-355)");
+  for (const name of ["staging", "production"]) {
+    assert.deepEqual(desired().environments[name].secrets.filter((s) => /TOTP|BACKUP/.test(s)).sort(), ["POLYPHONY_OWNER_TOTP_SECRET"], `${name}'s TOTP secret is random, from the bootstrap (D-374); backup codes are Fermata's alone (D-355)`);
+  }
 });
 
 test("security: given an extra collaborator, the agent with maintain or admin, or the agent as a reviewer, drift fails naming it", () => {

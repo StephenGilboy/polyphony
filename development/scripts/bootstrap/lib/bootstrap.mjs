@@ -468,6 +468,11 @@ export function makeDeriver({ repo = REPO, env = process.env, run = spawnSync } 
   };
 }
 
+/** The Owner's starting TOTP secret, one per environment, and the --rotate name that replaces each (D-330, D-374). */
+export const OWNER_TOTP_SECRET = "POLYPHONY_OWNER_TOTP_SECRET";
+export const OWNER_TOTP_ENVIRONMENTS = ["staging", "production"];
+export const OWNER_TOTP_ROTATE = Object.freeze({ staging: "owner-totp-staging", production: "owner-totp" });
+
 /**
  * gh, cf: adapters (see the fakes in the bootstrap suite; gh.environmentExists(name)
  * says whether an environment exists yet, since the settings create them later); state(): runs
@@ -617,15 +622,18 @@ export async function runBootstrap({ gh, cf, state, show, derive, confirm, rando
     changed++;
   }
 
-  // Production's Owner TOTP secret: random, shown once (D-170). Backup codes come from Fermata (D-355).
-  if (!have.production.has("POLYPHONY_OWNER_TOTP_SECRET") || rotate.includes("owner-totp")) {
+  // Each environment's Owner TOTP secret: random, shown once (D-170, D-374), never derived.
+  // Backup codes come from Fermata (D-355).
+  for (const env of OWNER_TOTP_ENVIRONMENTS) {
+    const name = OWNER_TOTP_ROTATE[env];
+    if (have[env].has(OWNER_TOTP_SECRET) && !rotate.includes(name)) continue;
     const secret = randomTotpSecret();
-    await gh.setSecret("production", "POLYPHONY_OWNER_TOTP_SECRET", secret);
-    have.production.add("POLYPHONY_OWNER_TOTP_SECRET");
+    await gh.setSecret(env, OWNER_TOTP_SECRET, secret);
+    have[env].add(OWNER_TOTP_SECRET);
     changed++;
-    show(`production TOTP secret (enrol it in your authenticator now; it is shown once):\n  ${secret}\nbackup codes: make a set on Fermata's Grants page (/oauth/grants, under "Backup codes") once the next production deploy has put this secret, and keep them offline`);
-    // FU-703: the next production deploy puts it into Fermata (its source fingerprint changes); until then Fermata takes the old one.
-    if (rotate.includes("owner-totp")) log("production TOTP: Fermata takes codes from the old secret until the next production deploy is approved, and from the new one only after; keep the old authenticator entry until then (FU-703)");
+    show(`${env} TOTP secret (enrol it in your authenticator now, named for ${env}; it is shown once):\n  ${secret}\nbackup codes: make a set on Fermata's Grants page (${env}'s /oauth/grants, under "Backup codes") once the next ${env} deploy has put this secret, and keep them offline`);
+    // FU-703: the next deploy puts it into Fermata (its source fingerprint changes); until then Fermata takes the old one.
+    if (rotate.includes(name)) log(`${env} TOTP: Fermata takes codes from the old secret until the next ${env} deploy${env === "production" ? " is approved" : " runs"}, and from the new one only after; keep the old authenticator entry until then (FU-703)`);
   }
   // Last, after every production write (the variables, the mail host, the pepper step's SubjectId).
   changed += await mirrorProductionVariables({ gh, log });
@@ -908,7 +916,7 @@ function dryRun() {
     "write each environment's secrets and variables (names in settings.json); keep any already there; remove a retired secret once its replacement is there (TF_VAR_access_alert_emails, OPS-0004)",
     "make staging's and production's Subject pepper once each (32 random bytes; never shown), store the Owner email in its normalised form, and set POLYPHONY_OWNER_SUBJECT_ID from them with cargo's subject-id (D-206, D-207); keep both on a re-run",
     `delete production's retired ${RETIRED_BACKUP_CODES} if it is still there (Fermata makes backup codes, D-355)`,
-    "generate production TOTP secret once (the Owner's); show it once",
+    "generate staging's and production's Owner TOTP secret once each (random; never derived); show each once; --rotate owner-totp-staging or owner-totp replaces one (D-374)",
     `remove what the retired Tonic step made, where found: the variables ${[...new Set(Object.values(RETIRED_TONIC_VARIABLES).flat())].join(", ")} and the API tokens ${RETIRED_TONIC_TOKENS.join(", ")} (TON-0007)`,
     "show staging's read-only state credential and passphrase once (FU-151)",
     `--onboard-production-mail, alone (CAD-0005, FU-135): read production's host's MX, SPF and DMARC from public DNS and refuse without a DMARC record; unless its Email Sending records are already in public DNS, onboard it through a one-off token (${productionEmailTokenSpec().permissions.map((p) => p.name).join(", ")}; deleted in the same run); read the three again and stop if any changed; record the host as production's ${PRODUCTION_MAIL_HOST}`,

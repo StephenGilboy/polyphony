@@ -14,6 +14,9 @@ import { renderHtml, renderPage } from "../domain/render-html.ts";
 import { renderMarkdown, renderMarkdownPage } from "../domain/render-markdown.ts";
 import { route, type AssetName } from "../domain/routes.ts";
 import { ASSET_TYPES, PAGE_ASSETS } from "./assets.ts";
+import type { ChatDeps } from "./chat/respond.ts";
+import { serveChat } from "./chat/serve.ts";
+import { siteverifyWith } from "./chat/siteverify.ts";
 import { RETENTION } from "./retention.ts";
 
 export interface Env {
@@ -24,7 +27,10 @@ export interface Env {
 const configs = new WeakMap<object, ConfigResult>();
 
 /** Overture's lines through the shared logger (OPS-0004): a config problem names its keys, never their values. */
-export const logFor = (env: Env) => logger({ worker: "overture", environment: env["POLYPHONY_ENVIRONMENT"], outcomes: ["unconfigured"] as const });
+export const logFor = (env: Env) => logger({ worker: "overture", environment: env["POLYPHONY_ENVIRONMENT"], outcomes: ["unconfigured", "chat_session", "chat_unavailable"] as const });
+
+/** The chat's outside world in a deploy: Cloudflare's siteverify and the clock. */
+export const LIVE_CHAT_DEPS: ChatDeps = { verify: siteverifyWith((r) => fetch(r)), now: () => Math.floor(Date.now() / 1000) };
 
 function configOf(env: Env): ConfigResult {
   const known = configs.get(env);
@@ -55,7 +61,7 @@ async function asset(env: Env, name: AssetName, request: Request, hsts: boolean,
   return new Response(got.body, { status: 200, headers });
 }
 
-export async function handle(request: Request, env: Env): Promise<Response> {
+export async function handle(request: Request, env: Env, chatDeps: ChatDeps = LIVE_CHAT_DEPS): Promise<Response> {
   const head = request.method === "HEAD";
   const config = configOf(env);
   if (!config.ok) {
@@ -77,6 +83,8 @@ export async function handle(request: Request, env: Env): Promise<Response> {
       return answer(301, null, { ...errorHeaders(hsts), location: r.location }, true);
     case "asset":
       return asset(env, r.name, request, hsts, head);
+    case "chat":
+      return serveChat(request, r.name, env, chatDeps, { origin: config.config.origin, hsts }, logFor(env));
     case "home":
     case "home-twin": {
       const format = r.kind === "home-twin" ? "markdown" : preferredFormat(request.headers.get("accept"));

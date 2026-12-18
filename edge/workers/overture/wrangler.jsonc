@@ -7,6 +7,11 @@
 // staging and production hold what the deploy fills from the site config
 // variable (FU-480) and the deploy's own facts (the MCP URL, the live
 // components, Fermata's lifetimes, the content licence and its holder).
+// The chat (OVT-0005) is wired at no level yet: every level must declare the
+// same bindings and exports, and staging's and production's (the ChatGuard
+// Durable Object, CHAT_IP_LIMIT, CHAT and its secrets) come with OVT-0007.
+// Until then every chat route answers unavailable; the chat's tests give the
+// Workers pool its own wiring (vitest.config.ts).
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "polyphony-overture-local",

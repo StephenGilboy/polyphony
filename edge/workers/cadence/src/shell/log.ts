@@ -28,9 +28,16 @@ const METHODS: Readonly<Record<string, string>> = Object.freeze({
   "notifications/initialized": "notifications-initialized",
 });
 
-export function methodWord(method: string | null): string | null {
+/** The chat's own word (OVT-0003): status() has no MCP method, so only a chat line may carry it. */
+const CHAT_METHODS: Readonly<Record<string, string>> = Object.freeze({ ...METHODS, status: "status" });
+
+/** Which door a request came through (OVT-0003): set only by code, never from a request. */
+export type Door = "mcp" | "chat";
+
+export function methodWord(method: string | null, door: Door = "mcp"): string | null {
   if (method === null) return null;
-  return Object.hasOwn(METHODS, method) ? (METHODS[method] as string) : "other";
+  const words = door === "chat" ? CHAT_METHODS : METHODS;
+  return Object.hasOwn(words, method) ? (words[method] as string) : "other";
 }
 
 /** Cadence's logger for an env object; `names` are the Motif and Tool this request may name. */
@@ -48,6 +55,8 @@ export function logCadence(log: CadenceLog, outcome: CadenceOutcome, reason?: st
 /** What a request found out, written as one line when it ends. */
 export type RequestLog = {
   readonly request_id: string;
+  /** /mcp or the chat's PublicChat; a chat line's reason starts with "chat". */
+  readonly door: Door;
   /** The JSON-RPC method the body named (mapped to a code word when written). */
   method: string | null;
   /** Whether the body named a Tool at all. */
@@ -63,15 +72,15 @@ export type RequestLog = {
   duration_ms: number;
 };
 
-export function newRequestLog(requestId: string): RequestLog {
-  return { request_id: requestId, method: null, toolSent: false, motif: null, tool: null, status: null, outcome: null, reason: null, error: undefined, duration_ms: 0 };
+export function newRequestLog(requestId: string, door: Door = "mcp"): RequestLog {
+  return { request_id: requestId, door, method: null, toolSent: false, motif: null, tool: null, status: null, outcome: null, reason: null, error: undefined, duration_ms: 0 };
 }
 
 /** The request's one line. */
 export function writeRequestLog(env: Readonly<Record<string, unknown>>, r: RequestLog): void {
   const names = [r.motif, r.tool].filter((n): n is string => n !== null);
   const log = cadenceLog(env, names);
-  const reason = [methodWord(r.method), r.reason].filter((s): s is string => s !== null && s !== "").join(":");
+  const reason = [r.door === "chat" ? "chat" : null, methodWord(r.method, r.door), r.reason].filter((s): s is string => s !== null && s !== "").join(":");
   const fields = {
     request_id: r.request_id,
     motif: r.motif,
