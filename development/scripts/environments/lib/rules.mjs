@@ -219,6 +219,8 @@ export const VAR_PLACEHOLDERS = {
   "{{contact-href}}": ["staging", "production"],
   "{{site-links}}": ["staging", "production"],
   "{{hsts}}": ["staging", "production"],
+  // The Owner's "Built here" section on the Home page (FU-753), from the same variable; empty when left out.
+  "{{showcase}}": ["staging", "production"],
 };
 
 /** The shape Fermata reads a Turnstile key in (edge/workers/fermata/src/domain/sign_in/config.ts). */
@@ -1042,7 +1044,7 @@ function fillVar(env, k, v, hosts, facts) {
     return { ok: true, value: name };
   }
   if (OVERTURE_SITE_PLACEHOLDERS.includes(v)) {
-    const site = readOvertureSite(facts?.overtureSite);
+    const site = readOvertureSite(facts?.overtureSite, facts?.repoCounts);
     if (!site.ok) return { ok: false, reason: `vars.${k}: ${v}: ${site.reason}` };
     return { ok: true, value: overtureSiteValue(site.vars, v) };
   }

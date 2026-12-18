@@ -25,6 +25,12 @@ function inline(parts: readonly Inline[]): string {
     .join("");
 }
 
+/** A configured link shown as a button-like action; only an https link is live (security 2). */
+function action(label: string, href: string, primary: boolean): string {
+  const safe = safeHref(href);
+  return safe === null ? html(label) : `<a class="action${primary ? " primary" : ""}" href="${attr(safe)}">${html(label)}</a>`;
+}
+
 function block(b: Block): string {
   switch (b.kind) {
     case "paragraph":
@@ -48,6 +54,10 @@ function block(b: Block): string {
         "</ul>",
         '<p class="status" id="question-status" role="status"></p>',
       ].join("\n");
+    case "facts":
+      return `<ul class="facts">\n${b.items.map((f) => `<li><span class="fact-value">${html(f.value)}</span> <span class="fact-label">${html(f.label)}</span></li>`).join("\n")}\n</ul>`;
+    case "actions":
+      return `<ul class="actions">\n${b.items.map((l, i) => `<li>${action(l.label, l.href, i === 0)}</li>`).join("\n")}\n</ul>`;
     case "links":
       return `<nav class="links" aria-label="${attr(b.label)}">\n<ul>\n${b.items.map((i) => `<li>${inline(i)}</li>`).join("\n")}\n</ul>\n</nav>`;
   }
@@ -59,7 +69,8 @@ function section(s: Section): string {
   const heading = `<h2 id="${attr(s.id)}">${html(s.heading)}</h2>`;
   // The footer's links are one line; its heading is for readers and the Markdown twin, not shown.
   if (s.place === "footer") return `<nav aria-labelledby="${attr(s.id)}">\n<h2 id="${attr(s.id)}" class="visually-hidden">${html(s.heading)}</h2>\n${body}\n</nav>`;
-  return `<section${s.place === "panel" ? ' class="panel"' : ""} aria-labelledby="${attr(s.id)}">\n${heading}\n${body}\n</section>`;
+  const cls = s.place === "panel" ? ' class="panel"' : s.place === "showcase" ? ' class="showcase"' : "";
+  return `<section${cls} aria-labelledby="${attr(s.id)}">\n${heading}\n${body}\n</section>`;
 }
 
 function picker(model: PageView): string {

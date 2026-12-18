@@ -136,6 +136,19 @@ main.home h1 { font-size: 2.5rem; line-height: 1.15; margin: 0 0 1.25rem; }
 .questions { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr)); gap: 0.75rem; margin: 0; padding: 0; list-style: none; }
 .questions li { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin: 0; padding: 0.25rem 0.25rem 0.25rem 0.875rem; border: 1px solid var(--border); }
 .copy-question { flex: none; min-height: 2.75rem; min-width: 2.75rem; padding: 0 0.5rem; font: inherit; color: var(--accent); background: transparent; border: 1px solid transparent; }
+/* The "Built here" section (FU-753): a frame in the accent colour around the
+   Owner's words, the facts as tiles (number above what it counts), and the
+   links as actions, the first filled. */
+.showcase { margin-top: 3rem; padding: 0.25rem clamp(1rem, 3vw, 2rem) 1.5rem; border: 2px solid var(--accent); }
+.showcase > p { max-width: 56rem; font-size: 1.125rem; }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); gap: 1rem; margin: 1.5rem 0; padding: 0; list-style: none; }
+.facts li { display: flex; flex-direction: column; gap: 0.25rem; margin: 0; padding: 1rem 1.25rem; background: var(--raised); }
+.fact-value { font-size: 2.25rem; line-height: 1.1; color: var(--accent); }
+.fact-label { color: var(--muted); }
+.actions { display: flex; flex-wrap: wrap; gap: 0.75rem 1rem; margin: 0; padding: 0; list-style: none; }
+.actions li { margin: 0; }
+.action { display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0 1.125rem; text-decoration: none; border: 1px solid var(--accent); }
+.action.primary { color: var(--on-accent); background: var(--accent); }
 .site-footer.home { box-sizing: border-box; width: calc(100% - 3rem); max-width: 72rem; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1.5rem; margin-top: 3rem; padding: 0.5rem 0 2rem; }
 .site-footer.home .accent-picker { margin-top: 0; }
 
@@ -171,6 +184,7 @@ a, button, [tabindex] { scroll-margin-block: 0.75rem; }
   .button, .accent-choice, .copy-question { border-color: ButtonText; }
   .accent-choice[aria-pressed="true"] { border-width: 3px; }
   .swatch { forced-color-adjust: none; }
-  .panel, .prompt { border-color: CanvasText; }
+  .panel, .prompt, .showcase { border-color: CanvasText; }
+  .action { border-color: LinkText; }
   :focus-visible { outline-color: Highlight; }
 }
