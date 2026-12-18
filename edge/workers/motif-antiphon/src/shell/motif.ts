@@ -41,6 +41,7 @@ import {
 } from "../domain/call.ts";
 import { parseIssuer, parseKeyConfig, serves } from "../domain/config.ts";
 import { type ToolOutcome, callerOf } from "../domain/tools.ts";
+import { type SendLimits, parseSendLimits } from "../domain/limits.ts";
 import { AntiphonStore, type D1Database, type Queue } from "./storage.ts";
 import type { ToolContext } from "./tools.ts";
 
@@ -56,6 +57,15 @@ export interface Env {
   readonly CADENCE_VERIFYING_KEYS?: string;
   readonly DB: D1Database;
   readonly TRIAGE: Queue;
+  /** The send limits (D-97), filled at deploy by ANT-0008; until then only the tests supply it, and every send is refused. */
+  readonly ANTIPHON_SEND_LIMITS?: string;
+  /** The burst guard (a Rate Limiting binding), added at every level by ANT-0008; the tests fake it. */
+  readonly SEND_BURST_LIMIT?: BurstLimiter;
+}
+
+/** The part of a Rate Limiting binding Antiphon uses: the port the tests fake. */
+export interface BurstLimiter {
+  limit(options: { key: string }): Promise<{ success: boolean }>;
 }
 
 /** A Motif's own domain: its id, its manifest, its argument check and its Tools. */
@@ -66,7 +76,14 @@ export interface MotifDomain<A> {
   runTool(args: A, ctx: ToolContext): Promise<ToolOutcome>;
 }
 
-type Ready = { readonly ok: true; readonly manifest: ParsedManifest; readonly keys: VerifyingKeys; readonly store: AntiphonStore };
+type Ready = {
+  readonly ok: true;
+  readonly manifest: ParsedManifest;
+  readonly keys: VerifyingKeys;
+  readonly store: AntiphonStore;
+  /** Null when not configured or invalid: every send is refused (limits_unset). */
+  readonly limits: SendLimits | null;
+};
 type Config = Ready | { readonly ok: false; readonly reason: string };
 
 // Built once per isolate for each env object; a failure is kept too, since
@@ -82,7 +99,7 @@ async function buildConfig<A>(domain: MotifDomain<A>, env: Env): Promise<Config>
   if (!entries.ok) return { ok: false, reason: `config:${entries.problem}` };
   const keys = await createVerifyingKeys(issuer.value, entries.value);
   if (!keys.ok) return { ok: false, reason: `config:${keys.error.type}` };
-  return { ok: true, manifest: manifest.value, keys: keys.value, store: new AntiphonStore(env.DB) };
+  return { ok: true, manifest: manifest.value, keys: keys.value, store: new AntiphonStore(env.DB), limits: parseSendLimits(env.ANTIPHON_SEND_LIMITS) };
 }
 
 function configFor<A>(domain: MotifDomain<A>, env: Env): Promise<Config> {
@@ -117,7 +134,14 @@ async function answer<A>(domain: MotifDomain<A>, env: Env, signed: unknown, tool
   if (!allowed.ok) return authorizationRefusal(allowed.error);
   const args = domain.parseArgs(t, argsJson as string);
   if (!args.ok) return INVALID;
-  const ran = await domain.runTool(args.value, { now, caller: callerOf(verified.value.claims.subject), store: config.store });
+  const ran = await domain.runTool(args.value, {
+    now,
+    caller: callerOf(verified.value.claims.subject),
+    store: config.store,
+    limits: config.limits,
+    burst: env.SEND_BURST_LIMIT ?? null,
+    queue: env.TRIAGE,
+  });
   return { ...toolAnswer(ran.result), reason: ran.reason, count: ran.count, refusedChat: ran.refusedChat };
 }
 

@@ -9,7 +9,7 @@
 //   - anything else is `internal`, with a fixed message.
 import type { ToolResult } from "@polyphony/counterpoint";
 import { REFUSAL } from "./call.ts";
-import { type Form, NOT_TAKING_MESSAGES, type Problem, explainProblems } from "./words.ts";
+import { type Form, LIMIT_REFUSAL, NOT_TAKING_MESSAGES, type Problem, explainProblems } from "./words.ts";
 
 /**
  * A Tool's answer, and for the log only: why it isn't ok (a fixed word),
@@ -56,6 +56,11 @@ export function refusedMessage(problems: readonly Problem[], form: Form | undefi
 /** Any other failure: a fixed answer, the reason only in the log. */
 export function internal(reason: string): ToolOutcome {
   return { result: INTERNAL, reason };
+}
+
+/** A send limit reached, or no limits configured: one refusal for all (D-97); which one only in the log. */
+export function limitRefusal(reason: "limits_unset" | "limit:burst" | "limit:reached"): ToolOutcome {
+  return { result: { kind: "err", code: "unavailable", message: LIMIT_REFUSAL }, reason };
 }
 
 /**
