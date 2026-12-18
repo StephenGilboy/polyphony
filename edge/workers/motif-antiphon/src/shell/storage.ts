@@ -43,6 +43,12 @@ export type Counted = { readonly key: string; readonly start: number; readonly m
 /** What a send stored: a new Message, or a raised count on the duplicate it matched. */
 export type Stored = { readonly kind: "new" | "duplicate"; readonly reference: string };
 
+/** The most Messages antiphon.my_messages answers: a structural bound on one read, not a send limit. */
+export const MY_MESSAGES_LIMIT = 100;
+
+/** One of a sender's Messages as stored. */
+export type MineRow = { readonly reference: unknown; readonly stored: unknown; readonly state: unknown; readonly arrived_minute: unknown };
+
 /** One AntiphonStore per env object, never a module-level variable. */
 export class AntiphonStore {
   constructor(private readonly db: D1Database) {}
@@ -91,5 +97,14 @@ export class AntiphonStore {
   /** Records that the Message `reference` was put on the Triage Queue at `minute` (ANT-0004's sweep queues the rest). */
   async markQueued(reference: string, minute: number): Promise<void> {
     await this.db.prepare("UPDATE messages SET queued_at = ? WHERE reference = ? AND queued_at IS NULL").bind(minute, reference).run();
+  }
+
+  /** The most recent Messages whose sender key is `senderKey` (at most MY_MESSAGES_LIMIT), newest first. Each is checked again by antiphon-core. */
+  async messagesOf(senderKey: string): Promise<MineRow[]> {
+    const { results } = await this.db
+      .prepare("SELECT reference, stored, state, arrived_minute FROM messages WHERE sender_key = ? ORDER BY arrived_minute DESC, reference LIMIT ?")
+      .bind(senderKey, MY_MESSAGES_LIMIT)
+      .all<MineRow>();
+    return results;
   }
 }

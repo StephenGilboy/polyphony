@@ -149,8 +149,9 @@ async function answer<A>(domain: MotifDomain<A>, env: Env, signed: unknown, tool
  * Answers one call with a ToolResult as JSON text, and logs exactly one JSON
  * line through the shared logger (OPS-0004): request_id, worker,
  * environment, outcome (refused_chat for the chat Subject turned away),
- * subject, grant_id, motif, tool, reason, kid, duration_ms and, for a
- * Message Tool, count: how many keys the caller sent. Never the claims,
+ * subject, grant_id, motif, tool, reason, kid, duration_ms and count: for
+ * intake and send, how many keys the caller sent; for my_messages, how
+ * many Messages it answered. Never the claims,
  * the arguments, a key, or an antiphon-core sample (FU-098). An exception is
  * a refusal to the caller and an "error" line with only its class.
  */

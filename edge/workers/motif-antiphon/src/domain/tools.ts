@@ -72,7 +72,15 @@ export function refusedChat(): ToolOutcome {
   return { result: REFUSAL, reason: "chat", refusedChat: true };
 }
 
-/** A Tool listed in the manifest whose PR in the chain hasn't landed (send: PR 3; my_messages: PR 4). */
-export function notBuilt(): ToolOutcome {
-  return { result: UNAVAILABLE, reason: "not_built" };
+
+/** One of a sender's own Messages as antiphon.my_messages answers it: never its text, a Tag, a Priority or a summary. */
+export type MineEntry = { readonly reference: string; readonly sent: string; readonly state: "received" | "read" | "handled" };
+
+const STATES = new Set(["received", "read", "handled"]);
+
+/** The entry for a row antiphon-core accepted as the caller's, or null when a column isn't what the schema holds. */
+export function mineEntry(reference: unknown, state: unknown, arrivedMinute: unknown): MineEntry | null {
+  if (typeof reference !== "string" || typeof state !== "string" || !STATES.has(state)) return null;
+  if (!Number.isSafeInteger(arrivedMinute) || (arrivedMinute as number) < 0) return null;
+  return { reference, sent: new Date((arrivedMinute as number) * 60_000).toISOString(), state: state as MineEntry["state"] };
 }

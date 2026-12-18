@@ -1,10 +1,10 @@
 // The Antiphon Tools' flows (ANT-0003): what each reads, in what order, and
 // which package call judges it. No rule lives here: every decision is
 // antiphon-core's, and every answer is mapped by domain/tools.ts.
-import { acceptMessage, acknowledgement, intake } from "@polyphony/antiphon";
+import { acceptMessage, acknowledgement, intake, myMessage } from "@polyphony/antiphon";
 import type { Args } from "../domain/args.ts";
 import { type SendLimits, countWindows, isLimitReached, referenceFrom } from "../domain/limits.ts";
-import { type Caller, type ToolOutcome, internal, limitRefusal, notBuilt, notTakingMessages, okAnswer, refusedChat, refusedMessage } from "../domain/tools.ts";
+import { type Caller, type MineEntry, type ToolOutcome, internal, limitRefusal, mineEntry, notTakingMessages, okAnswer, refusedChat, refusedMessage } from "../domain/tools.ts";
 import type { Form } from "../domain/words.ts";
 import type { BurstLimiter } from "./motif.ts";
 import type { AntiphonStore, Queue, Stored } from "./storage.ts";
@@ -32,7 +32,7 @@ export async function runTool(args: Args, ctx: ToolContext): Promise<ToolOutcome
       return { ...(await sendTool(args.text, args.category, ctx.caller.subject, ctx)), count: args.keys };
     case "antiphon.my_messages":
       if (ctx.caller.kind === "chat") return refusedChat();
-      return notBuilt();
+      return myMessagesTool(ctx.caller.subject, ctx);
   }
 }
 
@@ -111,4 +111,30 @@ async function sendTool(text: string, category: string | undefined, subject: str
   const ack = acknowledgement(vocabulary, a.category, stored.reference);
   if (!ack.ok) return internal(`acknowledgement:${ack.error.type}`);
   return { ...okAnswer(ack.value), reason };
+}
+
+/**
+ * antiphon.my_messages, for a verified caller: the rows keyed by the claims'
+ * Subject, each passed through antiphon-core's my_message, which decides
+ * ownership from the Stored Message's own sender; a row it refuses as not
+ * the caller's is left out (and counted in the log). Never a Message's text.
+ */
+async function myMessagesTool(subject: string, ctx: ToolContext): Promise<ToolOutcome> {
+  const rows = await ctx.store.messagesOf(subject);
+  const messages: MineEntry[] = [];
+  let notYours = 0;
+  for (const row of rows) {
+    const mine = myMessage(typeof row.stored === "string" ? row.stored : "", { verified: subject });
+    if (!mine.ok) {
+      if (mine.error.type === "NotYours") {
+        notYours++;
+        continue;
+      }
+      return internal(`my_message:${mine.error.type}`);
+    }
+    const entry = mineEntry(row.reference, row.state, row.arrived_minute);
+    if (entry === null) return internal("my_message:row");
+    messages.push(entry);
+  }
+  return { ...okAnswer({ messages }), reason: notYours > 0 ? "not_yours" : null, count: messages.length };
 }
