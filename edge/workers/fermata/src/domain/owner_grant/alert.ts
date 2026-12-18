@@ -145,10 +145,15 @@ function leftLine(left: number | null | undefined): string {
 
 const BACKUP_CLOSINGS: Record<"backup_used" | "backup_spent_reuse", string> = {
   backup_used:
-    "If this was you, keep the rest offline and make a new set before they run out. If it wasn't, someone has one of your backup codes and can read your email: make a new set of backup codes at once, which stops every old one working.",
+    "If this was you, keep the rest offline and make a new set to replace the one you used. If it wasn't, someone has one of your backup codes and can read your email: make a new set of backup codes at once, which stops every old one working.",
   backup_spent_reuse:
     "It was refused and counted as a wrong code; nothing was granted. If this wasn't you, someone has seen one of your used backup codes and can read your email: make a new set of backup codes, which stops every old one working.",
 };
+
+/** Where a new backup set is made (FER-0012 PR 3), in words and a path: Owner alerts carry no link. */
+function newSetWhere(siteName: string): string {
+  return `To make a new set, sign in to your connections page on ${siteName} (/oauth/grants), then use "Make new backup codes" under Backup codes. A new set replaces every old code, used or not.`;
+}
 
 /** A backup code used or reused (FER-0008, D-36): always mailed at once, never naming the code. */
 function backupMail(to: string, from: string, siteName: string, f: AlertFacts, kind: "backup_used" | "backup_spent_reuse"): SignInMail {
@@ -165,6 +170,7 @@ function backupMail(to: string, from: string, siteName: string, f: AlertFacts, k
     `From: ${f.browser}, country ${f.country ?? "unknown"}`,
     "",
     BACKUP_CLOSINGS[kind],
+    ...(kind === "backup_used" ? ["", newSetWhere(siteName)] : []),
     "",
   ].join("\n");
   const subject = kind === "backup_used" ? `A backup code was used on ${siteName}` : `A used backup code was entered on ${siteName}`;
