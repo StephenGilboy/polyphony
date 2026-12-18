@@ -4,7 +4,6 @@
 // (no script), and a status takes focus on load. Fermata ships no CSS.
 // Each form is named: readers list a page's forms as landmarks, and an
 // unnamed one is a stop nobody can tell apart from the next.
-import { BACKUP_SET_SIZE } from "@polyphony/counterpoint";
 import { BACKUP_NUDGE_BELOW, GRANTS_AUTHENTICATOR_CONFIRM_PATH, GRANTS_AUTHENTICATOR_PATH, GRANTS_BACKUP_PATH, GRANTS_FORGET_PATH, GRANTS_LIST_MAX, GRANTS_LOCKDOWN_PATH, GRANTS_OWNER_PATH, GRANTS_PATH, OWNER_VIEW_SUBJECTS_MAX, GRANTS_REVOKE_PATH, GRANTS_SIGN_OUT_PATH, type GrantRow, type GrantsStatus, type SubjectGrants } from "../grants_view/grants_view.ts";
 import { grouped, otpauthUri } from "../owner_grant/enrolment.ts";
 import { html, oauthPath } from "./escape.ts";
@@ -44,7 +43,7 @@ export interface AuthenticatorDonePage extends Shell {
 export type LockdownPanel = { readonly on: boolean; readonly since: number | null; readonly error?: OwnerStepError; readonly typed?: string };
 
 /** The Owner's backup codes on the verified view (FER-0008 PR 4): whether a set was made, how many are unspent, and a code step's answer. */
-export type BackupPanel = { readonly live: boolean; readonly unspent: number; readonly error?: OwnerStepError; readonly typed?: string };
+export type BackupPanel = { readonly live: boolean; readonly unspent: number; /** Codes in the live set, spent or not (FER-0012 PR 3); absent, nothing is said about codes used. */ readonly size?: number; readonly error?: OwnerStepError; readonly typed?: string };
 
 /** The page that shows a new set once (FER-0008 PR 4): the codes as shown, grouped. */
 export interface BackupCodesPage extends Shell {
@@ -266,7 +265,7 @@ function backupCount(b: BackupPanel): string {
   const n = b.unspent === 0 ? "No backup codes left." : b.unspent === 1 ? "1 backup code left." : `${b.unspent} backup codes left.`;
   if (b.unspent < BACKUP_NUDGE_BELOW) return `${n} Make a new set soon, before they run out.`;
   // A code was used since this set was made (FER-0012 PR 3): offer the replacement the panel's own form makes.
-  const used = BACKUP_SET_SIZE - b.unspent;
+  const used = (b.size ?? b.unspent) - b.unspent;
   return used > 0 ? `${n} You've used ${used} since this set was made: make a new set below to replace ${used === 1 ? "it" : "them"}.` : n;
 }
 
