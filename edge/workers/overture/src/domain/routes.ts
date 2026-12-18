@@ -1,4 +1,4 @@
-// Overture's routing (D-44, D-80, D-260). Pure. Exact, case-sensitive
+// Overture's routing (D-44, D-80, D-260; the chat's routes, OVT-0005). Pure. Exact, case-sensitive
 // matches on its own paths; everything else is 404, so a route that reaches
 // Overture by mistake serves nothing. Plain HTTP is redirected for GET and
 // HEAD on an owned path, to the configured origin, never the request's host.
@@ -17,9 +17,14 @@ export type Route =
   | { readonly kind: "terms" }
   | { readonly kind: "terms-twin" }
   | { readonly kind: "asset"; readonly name: AssetName }
+  | { readonly kind: "chat"; readonly name: ChatRouteName }
   | { readonly kind: "redirect"; readonly location: string }
   | { readonly kind: "method-not-allowed" }
   | { readonly kind: "not-found" };
+
+/** The chat's routes (OVT-0005), each answered only to a same-origin POST of JSON (domain/chat/request.ts). */
+export const CHAT_PATHS = { "/chat/session": "session" } as const;
+export type ChatRouteName = (typeof CHAT_PATHS)[keyof typeof CHAT_PATHS];
 
 type Owned =
   | { readonly kind: "home" }
@@ -49,6 +54,8 @@ function owned(path: string): Owned | null {
  * URL parser); `origin` the configured https origin.
  */
 export function route(method: string, url: { readonly protocol: string; readonly pathname: string; readonly search: string }, origin: string): Route {
+  // The chat's routes take POST, which the page routes refuse; their own gate checks the method, the scheme and the origin.
+  if (Object.hasOwn(CHAT_PATHS, url.pathname)) return { kind: "chat", name: CHAT_PATHS[url.pathname as keyof typeof CHAT_PATHS] };
   const target = owned(url.pathname);
   if (target === null) return { kind: "not-found" };
   const readOnly = method === "GET" || method === "HEAD";

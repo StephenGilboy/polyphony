@@ -182,16 +182,16 @@ security_given_any_run_then_neither_passphrase_appears_in_its_output_or_tofus_er
 }
 
 given_a_derived_secret_row_when_forward_runs_then_it_rewrites_and_names_the_row_the_next_deploy_puts_again() {
-    given "state under P1 (form A), a clean plan, and a secrets manifest with a derived-totp row (FU-605, FER-0007 PR 6b)"
+    given "state under P1 (form A), a clean plan, and a secrets manifest with a derived-* row (FU-605, FER-0007 PR 6b)"
     fixture
-    printf '{ "workers": { "fermata": [{ "name": "OWNER_TOTP_SECRET", "kind": "derived-totp" }] } }\n' >"$SCRATCH/secrets.json"
+    printf '{ "workers": { "fermata": [{ "name": "DERIVED_KEY", "kind": "derived-example" }] } }\n' >"$SCRATCH/secrets.json"
     job_env forward
     when "the job runs"
     local out
     out="$(rotate)" || { show "$out"; fail "it failed"; }
     then_ "it rewrites, and names the row staging's next deploy puts again"
     [[ "$(last "$out")" == "state-rotate: rewritten" ]] || { show "$out"; fail "the outcome"; }
-    grep -q "staging's next deploy puts these again.*fermata.OWNER_TOTP_SECRET" <<<"$out" || { show "$out"; fail "the row isn't named"; }
+    grep -q "staging's next deploy puts these again.*fermata.DERIVED_KEY" <<<"$out" || { show "$out"; fail "the row isn't named"; }
     at C
     no_secret "$out"
 }

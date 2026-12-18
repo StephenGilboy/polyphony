@@ -84,12 +84,11 @@ test("given a Worker this run doesn't deploy, its non-pair rows are not planned"
   assert.deepEqual(d.notDeployed, ["fermata.OWNER_EMAIL", "fermata.SIGN_IN_LINK_KEY"]);
 });
 
-test("security: given production, a staging-only derived row is still refused, and every gap is listed together", () => {
-  const m = manifest({ ...CLAIMS, fermata: [{ name: "TOTP_SECRET", kind: "derived-totp" }] });
+test("security: given production, a staging-only derived kind is unknown to the manifest (FER-0012, D-374), and a pair gap is still listed", () => {
+  assert.throws(() => manifest({ ...CLAIMS, fermata: [{ name: "TOTP_SECRET", kind: "derived-totp" }] }), /unknown kind "derived-totp"/);
   const lists = componentsFor("production", ALL, { workers: ["mail-capture", "motif-echo"] }, { workers: ["motif-fugue", "cadence"] });
-  const r = resolveRelease({ env: "production", ...lists, manifest: m });
-  assert.equal(r.problems.length, 2);
-  assert.ok(r.problems.some((p) => /derived-totp.*staging only/.test(p)));
+  const r = resolveRelease({ env: "production", ...lists, manifest: manifest({ ...CLAIMS }) });
+  assert.equal(r.problems.length, 1);
   assert.ok(r.problems.some((p) => /pair claims/.test(p)));
 });
 
