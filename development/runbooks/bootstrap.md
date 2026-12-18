@@ -97,6 +97,14 @@ Tonic signs Profile versions with its own key, the deploy's generated `tonic-pro
 
 The Subject pepper is never rotated, and `--rotate POLYPHONY_SUBJECT_PEPPER`, `--rotate POLYPHONY_OWNER_EMAIL` and `--rotate POLYPHONY_OWNER_SUBJECT_ID` are refused: the Owner email and SubjectId can't change without the pepper (FU-367). A leaked pepper is a re-key, the Owner's decision (D-142; FU-368).
 
+### The Owner's authenticator: re-enrol first, reset last (FER-0012, D-374)
+
+The bootstrap's TOTP secret is each environment's *starting* authenticator. After that, change your authenticator on that environment's Grants page (`/oauth/grants`, under "Authenticator", "Set up a new authenticator"): it takes a code from your current authenticator or a backup code, works during Lockdown, and needs no deploy. Fermata then checks codes against the secret it holds, sealed under its `OWNER_TOTP_KEY`, and the bootstrap's secret stops working. Steps: [the Owner's inbox or authenticator compromised](incidents/owner-inbox-or-authenticator-compromised.md#contain).
+
+`--rotate owner-totp` (or `owner-totp-staging`) is the last resort: a new bootstrap secret, once its deploy has put it, outranks whatever was set up on the Grants page (D-374 rule 4), with nothing in D1 to clear. Use it when no code you trust is left, when the page says setting up is unavailable, or when an authenticator was set up that you didn't set up. Enrol the new secret, then remove the entries for the old ones.
+
+`OWNER_TOTP_KEY` is not a bootstrap secret and has no `--rotate`. **Don't replace it like other random secrets**; see [secret rotation](secret-rotation.md#fermatas-owner-totp-seal-key).
+
 ## Production's sign-in mail (CAD-0005, FU-135)
 
 `bootstrap.sh --config <file> --onboard-production-mail` runs on its own, not the whole bootstrap. It onboards production's host (`POLYPHONY_PRODUCTION_HOST`, from the config or the `production` environment) to Email Sending, so Fermata can send sign-in links from `sign-in@<host>`. Run it once, before the release. The host is your zone's apex, which carries your own mail, so it:
