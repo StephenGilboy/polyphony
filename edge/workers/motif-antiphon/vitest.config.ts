@@ -3,18 +3,22 @@
 // testkit's keys as its configuration (test config only: no key or issuer
 // is committed in wrangler.jsonc). The migrations are applied by
 // test/setup.ts; the shipped sample Vocabulary is read here and bound as
-// TEST_SAMPLE_VOCABULARY, since workerd reads no files. A Node project runs
+// TEST_SAMPLE_VOCABULARY, since workerd reads no files. The send limits come
+// from test/fixtures/config.ts (ANTIPHON_SEND_LIMITS); the burst limiter is
+// faked by the tests that call the Worker directly (test/fixtures/direct.ts). A Node project runs
 // the production bundle and config checks, which spawn wrangler.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin";
 import { TEST_ISSUER, TEST_KEY } from "@polyphony/testkit/claims";
 import { defineConfig } from "vitest/config";
+import { antiphonTestBindings } from "./test/fixtures/config.ts";
 
 const migrations = await readD1Migrations(join(import.meta.dirname, "migrations"));
 const sample = readFileSync(join(import.meta.dirname, "../../../development/samples/antiphon-vocabulary.json"), "utf8");
 
 const bindings = {
+  ...antiphonTestBindings,
   TEST_MIGRATIONS: migrations,
   TEST_SAMPLE_VOCABULARY: sample,
   CADENCE_ISSUER: TEST_ISSUER,

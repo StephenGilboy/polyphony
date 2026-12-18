@@ -26,6 +26,13 @@ export type Form = { readonly fields: readonly Field[] };
 /** No Vocabulary yet (D-104): intake and send answer this, and nothing is stored. */
 export const NOT_TAKING_MESSAGES = "This switchboard is not taking Messages yet. Nothing was stored.";
 
+/**
+ * Every send limit's one refusal (D-97, drift 3): the burst, hourly, daily
+ * and global daily limits, and limits not configured, all answer this, so
+ * it never says which.
+ */
+export const LIMIT_REFUSAL = "This switchboard can't take your Message right now. Nothing was stored. Try again later.";
+
 // The Message's own keys, as a person reads them.
 const MESSAGE_LABELS: Readonly<Record<string, string>> = {
   category: "Category",

@@ -1,14 +1,27 @@
 // The Antiphon Tools' flows (ANT-0003): what each reads, in what order, and
 // which package call judges it. No rule lives here: every decision is
 // antiphon-core's, and every answer is mapped by domain/tools.ts.
-import { intake } from "@polyphony/antiphon";
+import { acceptMessage, acknowledgement, intake } from "@polyphony/antiphon";
 import type { Args } from "../domain/args.ts";
-import { type Caller, type ToolOutcome, internal, notBuilt, notTakingMessages, okAnswer, refusedChat, refusedMessage } from "../domain/tools.ts";
+import { type SendLimits, countWindows, isLimitReached, referenceFrom } from "../domain/limits.ts";
+import { type Caller, type ToolOutcome, internal, limitRefusal, notBuilt, notTakingMessages, okAnswer, refusedChat, refusedMessage } from "../domain/tools.ts";
 import type { Form } from "../domain/words.ts";
-import type { AntiphonStore } from "./storage.ts";
+import type { BurstLimiter } from "./motif.ts";
+import type { AntiphonStore, Queue, Stored } from "./storage.ts";
 
-/** What a Tool may use: the clock (read once per call), the caller from the verified claims and the store. */
-export type ToolContext = { readonly now: number; readonly caller: Caller; readonly store: AntiphonStore };
+/**
+ * What a Tool may use: the clock (seconds, read once per call), the caller
+ * from the verified claims, the store, the send limits (null: not
+ * configured), the burst guard (null: none bound) and the Triage Queue.
+ */
+export type ToolContext = {
+  readonly now: number;
+  readonly caller: Caller;
+  readonly store: AntiphonStore;
+  readonly limits: SendLimits | null;
+  readonly burst: BurstLimiter | null;
+  readonly queue: Queue;
+};
 
 export async function runTool(args: Args, ctx: ToolContext): Promise<ToolOutcome> {
   switch (args.tool) {
@@ -16,7 +29,7 @@ export async function runTool(args: Args, ctx: ToolContext): Promise<ToolOutcome
       return { ...(await intakeTool(args.text, args.category, ctx)), count: args.keys };
     case "antiphon.send":
       if (ctx.caller.kind === "chat") return { ...refusedChat(), count: args.keys };
-      return { ...notBuilt(), count: args.keys };
+      return { ...(await sendTool(args.text, args.category, ctx.caller.subject, ctx)), count: args.keys };
     case "antiphon.my_messages":
       if (ctx.caller.kind === "chat") return refusedChat();
       return notBuilt();
@@ -40,4 +53,62 @@ function formOf(vocabulary: string, category: string | undefined): Form | undefi
   if (category === undefined) return undefined;
   const answer = intake(vocabulary, JSON.stringify({ category }));
   return answer.ok && answer.value.step === "form" ? answer.value.form : undefined;
+}
+
+/**
+ * antiphon.send, for a verified caller (FU-320; the chat Subject never gets
+ * here). Every limit is checked before any write or Queue message, and a
+ * Message's text goes to antiphon-core unchanged (FU-075).
+ */
+async function sendTool(text: string, category: string | undefined, subject: string, ctx: ToolContext): Promise<ToolOutcome> {
+  if (ctx.limits === null || ctx.burst === null) return limitRefusal("limits_unset");
+  const limits = ctx.limits;
+  const vocabulary = await ctx.store.vocabulary();
+  if (vocabulary === null) return notTakingMessages();
+  const accepted = acceptMessage(vocabulary, text, { verified: subject });
+  if (!accepted.ok) {
+    if (accepted.error.type === "Refused" && accepted.error.detail.argument === "message") {
+      return refusedMessage(accepted.error.detail.problems, formOf(vocabulary, category));
+    }
+    return internal(accepted.error.type === "Refused" ? `refused:${accepted.error.detail.argument}` : accepted.error.type);
+  }
+  const burst = await ctx.burst.limit({ key: subject });
+  if (!burst.success) return limitRefusal("limit:burst");
+
+  const minute = Math.floor(ctx.now / 60);
+  const a = accepted.value;
+  const counts = countWindows(subject, ctx.now).map((w) => ({ key: w.key, start: w.start, max: limits[w.limit] }));
+  let stored: Stored;
+  try {
+    stored = await ctx.store.storeSend(
+      {
+        reference: referenceFrom(crypto.getRandomValues(new Uint8Array(8))),
+        senderKey: subject,
+        stored: a.stored,
+        hash: a.hash,
+        duplicateKey: a.duplicate_key,
+        category: a.category,
+        formRevision: a.form_revision,
+        minute,
+      },
+      counts,
+      minute - limits.duplicate_window_minutes,
+    );
+  } catch (e) {
+    return isLimitReached(e) ? limitRefusal("limit:reached") : internal("store");
+  }
+
+  let reason: string | null = stored.kind === "duplicate" ? "duplicate" : null;
+  if (stored.kind === "new") {
+    try {
+      await ctx.queue.send({ reference: stored.reference });
+      await ctx.store.markQueued(stored.reference, minute);
+    } catch {
+      // Stored and answered; ANT-0004's sweep queues a Message never queued (drift 7).
+      reason = "not_queued";
+    }
+  }
+  const ack = acknowledgement(vocabulary, a.category, stored.reference);
+  if (!ack.ok) return internal(`acknowledgement:${ack.error.type}`);
+  return { ...okAnswer(ack.value), reason };
 }
