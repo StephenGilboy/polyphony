@@ -29,15 +29,21 @@ describe("Fermata answers Lockdown's state with no token (OVT-0003)", () => {
 });
 
 describe("security: lockdownState() fails closed (OVT-0003)", () => {
-  it("given Lockdown rows that disagree (a newest row that is neither on nor off), then lockdownState() is not off", async () => {
+  // D1 refuses rows that would disagree (a CHECK on state, a trigger that
+  // keeps on and off in turn), so a disagreeing read can only reach
+  // Counterpoint from a broken store. Both layers are pinned: the store
+  // refuses the row and the answer stays as it was; the domain mapping of
+  // such a read is never off (below).
+  it("given a newest row that is neither on nor off, then the store refuses it and lockdownState() stays on", async () => {
     await row("on");
-    await row("sideways");
-    expect(await fermataFor().authority().lockdownState()).not.toBe("off");
+    await expect(row("sideways")).rejects.toThrow();
+    expect(await fermataFor().authority().lockdownState()).toBe("on");
   });
 
-  it("given an off row with no Lockdown ever started, then lockdownState() is not off", async () => {
-    await row("off");
-    expect(await fermataFor().authority().lockdownState()).not.toBe("off");
+  it("given an off row with no Lockdown ever started, then the store refuses it and a read that had one is not off", async () => {
+    await expect(row("off")).rejects.toThrow();
+    const { lockdownStateAnswer } = await import("../../src/domain/oauth/standing.ts");
+    expect(lockdownStateAnswer({ newest: "off", since: null, mark: null })).not.toBe("off");
   });
 
   it("given D1 can't answer, then lockdownState() answers unknown", async () => {
