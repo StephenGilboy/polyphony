@@ -83,10 +83,10 @@ test("given a failing wrangler call, the deploy fails and stops", async () => {
   await assert.rejects(deployWorkers({ components: ["echo", "tonic"], env: "staging", sha: SHA, guard, api: f.api, manifest: empty }), /echo: wrangler deploy failed/);
 });
 
-test("given a manifest problem (a derived kind in production), the deploy refuses before any wrangler write", async () => {
+test("given a manifest problem (a pair with no private row), the deploy refuses before any wrangler write", async () => {
   const f = fakes();
-  const m = readManifest({ workers: { fermata: [{ name: "TOTP_SECRET", kind: "derived-totp" }] } });
-  await assert.rejects(deployWorkers({ components: ["fermata"], env: "production", sha: SHA, ...f, manifest: m, passphrase: SENTINEL_PASS }), /staging only/);
+  const m = readManifest({ workers: { fermata: [{ name: "VERIFYING_KEYS", kind: "ed25519-public", pair: "orphan" }] } });
+  await assert.rejects(deployWorkers({ components: ["fermata"], env: "production", sha: SHA, ...f, manifest: m, passphrase: SENTINEL_PASS }), /pair orphan: needs exactly one ed25519-private row/);
   assert.ok(f.calls.every((c) => c[1] === "secret" && c[2] === "list"));
 });
 
@@ -363,6 +363,9 @@ test("given a deploy that writes secrets, the version before the write carries n
 });
 
 // FER-0007 PR 6a/6b (FU-703, FU-605): the source fingerprint in the tagged version's message.
+// Synthetic 160-bit base32 secrets, built in parts so the secrets scan never takes them for keys.
+const TOTP_A = ["GEZDGNBVGY3TQOJQ", "GEZDGNBVGY3TQOJQ"].join("");
+const TOTP_B = ["JBSWY3DPEHPK3PXP", "JBSWY3DPEHPK3PXP"].join("");
 const SOURCED_MANIFEST = readManifest({
   workers: {
     fermata: [{ name: "OWNER_TOTP_SECRET", kind: "owner-totp" }, { name: "LINK_PEPPER", kind: "random32" }],
@@ -370,11 +373,11 @@ const SOURCED_MANIFEST = readManifest({
   },
 });
 
-test("given a sourced row, only the tagged deploy after the secrets carries `src:`, a same-commit re-run deploys nothing, and a rotated passphrase puts only the sourced rows again", async () => {
+test("given a sourced row, only the tagged deploy after the secrets carries `src:`, a same-commit re-run or a rotated passphrase deploys nothing, and a rotated Owner TOTP secret puts only the sourced rows again", async () => {
   const f = liveFakes();
   const masked = [];
-  const go = (passphrase) => deployWorkers({ components: ["fermata", "motif-echo"], env: "staging", sha: SHA, guard: f.guard, api: f.api, manifest: SOURCED_MANIFEST, passphrase, mask: (v) => masked.push(v) });
-  const first = await go(SENTINEL_PASS);
+  const go = (ownerTotpSecret, passphrase = SENTINEL_PASS) => deployWorkers({ components: ["fermata", "motif-echo"], env: "staging", sha: SHA, guard: f.guard, api: f.api, manifest: SOURCED_MANIFEST, passphrase, ownerTotpSecret, mask: (v) => masked.push(v) });
+  const first = await go(TOTP_A);
   assert.deepEqual(first.deployed, ["fermata", "motif-echo"]);
   const fermataDeploys = f.deploys.filter(([c]) => c === "fermata");
   assert.deepEqual(fermataDeploys.map(([, tagged, m]) => [tagged, / src:/.test(m)]), [[false, false], [true, true]]);
@@ -386,11 +389,15 @@ test("given a sourced row, only the tagged deploy after the secrets carries `src
 
   f.puts.length = 0;
   f.deploys.length = 0;
-  const again = await go(SENTINEL_PASS);
+  const again = await go(TOTP_A);
   assert.deepEqual(again.deployed, []);
   assert.deepEqual(f.puts, []);
+  // FER-0012 (D-374): a staging passphrase rotation leaves the Owner's TOTP secret alone.
+  const newPass = await go(TOTP_A, `${SENTINEL_PASS}-rotated`);
+  assert.deepEqual(newPass.deployed, []);
+  assert.deepEqual(f.puts, []);
 
-  const rotated = await go(`${SENTINEL_PASS}-rotated`);
+  const rotated = await go(TOTP_B);
   assert.deepEqual(rotated.deployed, ["fermata"]);
   assert.deepEqual(f.puts.map(([c, put]) => [c, Object.keys(put)]), [["fermata", ["OWNER_TOTP_SECRET"]]]);
   assert.notEqual(sourceFromMessage(f.messages["polyphony-fermata-staging"]), fp);
@@ -398,7 +405,7 @@ test("given a sourced row, only the tagged deploy after the secrets carries `src
 
 test("security: given a run that fails between the untagged deploy and the tagged one, the Worker is left with no fingerprint and a same-commit re-run puts its sourced rows again, and only its", async () => {
   const f = liveFakes();
-  const go = () => deployWorkers({ components: ["fermata", "motif-echo"], env: "staging", sha: SHA, guard: f.guard, api: f.api, manifest: SOURCED_MANIFEST, passphrase: SENTINEL_PASS });
+  const go = () => deployWorkers({ components: ["fermata", "motif-echo"], env: "staging", sha: SHA, guard: f.guard, api: f.api, manifest: SOURCED_MANIFEST, passphrase: SENTINEL_PASS, ownerTotpSecret: TOTP_A });
   await go();
   f.puts.length = 0;
   // The Owner TOTP secret changes, and the next run's secret write fails on Fermata.
@@ -406,14 +413,14 @@ test("security: given a run that fails between the untagged deploy and the tagge
   Object.assign(failing.tags, f.tags);
   Object.assign(failing.messages, f.messages);
   Object.assign(failing.secrets, f.secrets);
-  const rotated = () => deployWorkers({ components: ["fermata", "motif-echo"], env: "staging", sha: SHA, guard: failing.guard, api: failing.api, manifest: SOURCED_MANIFEST, passphrase: `${SENTINEL_PASS}-rotated` });
+  const rotated = () => deployWorkers({ components: ["fermata", "motif-echo"], env: "staging", sha: SHA, guard: failing.guard, api: failing.api, manifest: SOURCED_MANIFEST, passphrase: SENTINEL_PASS, ownerTotpSecret: TOTP_B });
   await assert.rejects(rotated(), /fermata: wrangler secret bulk failed/);
   assert.equal(sourceFromMessage(failing.messages["polyphony-fermata-staging"]), null, "the untagged deploy left no fingerprint");
   const g = liveFakes();
   Object.assign(g.tags, failing.tags);
   Object.assign(g.messages, failing.messages);
   Object.assign(g.secrets, failing.secrets);
-  const rerun = await deployWorkers({ components: ["fermata", "motif-echo"], env: "staging", sha: SHA, guard: g.guard, api: g.api, manifest: SOURCED_MANIFEST, passphrase: `${SENTINEL_PASS}-rotated` });
+  const rerun = await deployWorkers({ components: ["fermata", "motif-echo"], env: "staging", sha: SHA, guard: g.guard, api: g.api, manifest: SOURCED_MANIFEST, passphrase: SENTINEL_PASS, ownerTotpSecret: TOTP_B });
   assert.deepEqual(rerun.deployed, ["fermata"]);
   assert.deepEqual(g.puts.map(([c, put]) => [c, Object.keys(put)]), [["fermata", ["OWNER_TOTP_SECRET"]]]);
 });

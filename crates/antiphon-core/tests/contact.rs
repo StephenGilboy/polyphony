@@ -525,9 +525,9 @@ mod security {
             .to_string(),
         );
         let d = decide(&triage, &hint(None), verified(Standing::FirstTime));
-        assert_eq!(d.priority, Priority::Normal);
+        assert_eq!(d.priority(), Priority::Normal);
         assert!(
-            d.reasons
+            d.reasons()
                 .iter()
                 .any(|r| matches!(r, Reason::Capped { cap } if cap.by == CapBy::FirstTimeSender))
         );
@@ -552,9 +552,9 @@ mod security {
                 &hints,
                 verified(Standing::FirstTime),
             );
-            assert!(d.priority <= Priority::Normal);
+            assert!(d.priority() <= Priority::Normal);
             let plan = plan_notification(
-                d.priority,
+                d.priority(),
                 NOW,
                 &FloodState::default(),
                 &NotifyState::default(),
@@ -588,6 +588,20 @@ mod security {
         assert_eq!(plan.reason, PlanReason::FloodMode);
     }
 
+    /// An output the shell left out as too large (ANT-0002 PR 2) is a
+    /// schema miss with nothing of it, and a Known sender is Normal.
+    #[test]
+    fn given_an_output_left_out_as_too_large_when_decided_then_untriaged_without_problems_at_normal()
+     {
+        let t = Triage::too_large();
+        assert!(matches!(
+            &t,
+            Triage::Untriaged { why: UntriagedWhy::SchemaMiss, problems } if problems.is_empty()
+        ));
+        let d = decide(&t, &hint(None), verified(Standing::Known));
+        assert_eq!(d.priority(), Priority::Normal);
+    }
+
     #[test]
     fn given_a_blocked_sender_when_their_message_is_decided_then_it_is_spam_and_the_acknowledgement_is_identical()
      {
@@ -598,7 +612,7 @@ mod security {
                 &hint(Some(SuggestedPriority::Urgent)),
                 verified(Standing::Blocked),
             );
-            assert_eq!(d.priority, Priority::Spam);
+            assert_eq!(d.priority(), Priority::Spam);
         }
         let reference = MessageRef::from_random([9; 8]);
         assert_eq!(
@@ -1005,8 +1019,8 @@ mod security {
             &high_config(),
             &chosen(),
         );
-        assert_eq!(d.priority, Priority::Normal);
-        assert_eq!(d.cap.by, CapBy::ChatSender);
+        assert_eq!(d.priority(), Priority::Normal);
+        assert_eq!(d.cap().by, CapBy::ChatSender);
     }
 
     #[test]
@@ -1017,8 +1031,8 @@ mod security {
             &hint(Some(SuggestedPriority::High)),
             verified(Standing::Known),
         );
-        assert_eq!(d.priority, Priority::Spam);
-        assert!(d.reasons.contains(&Reason::SpamFlag));
+        assert_eq!(d.priority(), Priority::Spam);
+        assert!(d.reasons().contains(&Reason::SpamFlag));
     }
 
     #[test]
@@ -1032,8 +1046,8 @@ mod security {
             &hints,
             verified(Standing::Blocked),
         );
-        assert_eq!(d.priority, Priority::Spam);
-        assert_eq!(d.cap.by, CapBy::BlockedSender);
+        assert_eq!(d.priority(), Priority::Spam);
+        assert_eq!(d.cap().by, CapBy::BlockedSender);
     }
 
     #[test]
@@ -1053,16 +1067,16 @@ mod security {
         // cap, and Spam only for a Blocked sender.
         let high = hint(Some(SuggestedPriority::High));
         let d = decide(&t, &high, verified(Standing::Recognised));
-        assert_eq!(d.priority, Priority::High);
-        assert!(d.reasons.contains(&Reason::Untriaged {
+        assert_eq!(d.priority(), Priority::High);
+        assert!(d.reasons().contains(&Reason::Untriaged {
             why: UntriagedWhy::SpamSuggested
         }));
         assert_eq!(
-            decide(&t, &high, verified(Standing::FirstTime)).priority,
+            decide(&t, &high, verified(Standing::FirstTime)).priority(),
             Priority::Normal
         );
         assert_eq!(
-            decide(&t, &high, verified(Standing::Blocked)).priority,
+            decide(&t, &high, verified(Standing::Blocked)).priority(),
             Priority::Spam
         );
     }
@@ -1123,7 +1137,7 @@ mod security {
             verified(Standing::Blocked),
         );
         let met = decide(&Triage::not_run(), &hints, verified(Standing::Recognised));
-        assert_ne!(blocked.priority, met.priority);
+        assert_ne!(blocked.priority(), met.priority());
         let a = serde_json::to_string(&acknowledgement(speaking(&v), &reference)).unwrap();
         let b = serde_json::to_string(&acknowledgement(speaking(&v), &reference)).unwrap();
         assert_eq!(a, b);
@@ -1782,23 +1796,20 @@ mod acceptance {
         let hints = evaluate_hints(&v, &m, TODAY);
         let other = check_suggestion(&v, &suggestion_json("question", &["curious"], "low", false));
         let d = decide(&other, &hints, verified(Standing::Recognised));
-        assert_eq!(d.priority, Priority::High);
-        assert_eq!(d.category.as_str(), "speaking");
-        assert_eq!(
-            d.model_category.as_ref().map(CategoryId::as_str),
-            Some("question")
-        );
-        assert!(d.tags.iter().any(|t| t.as_str() == "curious"));
-        assert!(d.tags.iter().any(|t| t.as_str() == "large_audience"));
+        assert_eq!(d.priority(), Priority::High);
+        assert_eq!(d.category().as_str(), "speaking");
+        assert_eq!(d.model_category().map(CategoryId::as_str), Some("question"));
+        assert!(d.tags().iter().any(|t| t.as_str() == "curious"));
+        assert!(d.tags().iter().any(|t| t.as_str() == "large_audience"));
         let untriaged = decide(&Triage::not_run(), &hints, verified(Standing::Recognised));
-        assert_eq!(untriaged.priority, Priority::High);
-        assert_eq!(untriaged.model_category, None);
+        assert_eq!(untriaged.priority(), Priority::High);
+        assert_eq!(untriaged.model_category(), None);
         let same = decide(
             &suggested(&v, "low", false),
             &hints,
             verified(Standing::Recognised),
         );
-        assert_eq!(same.model_category, None);
+        assert_eq!(same.model_category(), None);
     }
 
     #[test]
@@ -1959,13 +1970,13 @@ mod acceptance {
             &hint(None),
             verified(Standing::Known),
         );
-        assert_eq!(d.priority, Priority::Low);
-        assert!(d.reasons.is_empty(), "{:?}", d.reasons);
+        assert_eq!(d.priority(), Priority::Low);
+        assert!(d.reasons().is_empty(), "{:?}", d.reasons());
         // 1. base: Normal when Untriaged.
         let d = decide(&Triage::not_run(), &hint(None), verified(Standing::Known));
-        assert_eq!(d.priority, Priority::Normal);
+        assert_eq!(d.priority(), Priority::Normal);
         assert_eq!(
-            d.reasons,
+            d.reasons(),
             vec![Reason::Untriaged {
                 why: UntriagedWhy::NotRun
             }]
@@ -1976,9 +1987,9 @@ mod acceptance {
             &hint(Some(SuggestedPriority::High)),
             verified(Standing::Known),
         );
-        assert_eq!(d.priority, Priority::High);
+        assert_eq!(d.priority(), Priority::High);
         assert_eq!(
-            d.reasons,
+            d.reasons(),
             vec![Reason::RaisedByFitHint { to: Priority::High }]
         );
         // A lower hint never lowers.
@@ -1987,16 +1998,16 @@ mod acceptance {
             &hint(Some(SuggestedPriority::Low)),
             verified(Standing::Known),
         );
-        assert_eq!(d.priority, Priority::High);
+        assert_eq!(d.priority(), Priority::High);
         // 3. lowered to the cap, and the reason names the cap.
         let d = decide(
             &suggested(&v, "low", false),
             &hint(Some(SuggestedPriority::Urgent)),
             verified(Standing::Recognised),
         );
-        assert_eq!(d.priority, Priority::High);
+        assert_eq!(d.priority(), Priority::High);
         assert_eq!(
-            d.reasons,
+            d.reasons(),
             vec![
                 Reason::RaisedByFitHint {
                     to: Priority::Urgent
@@ -2015,17 +2026,17 @@ mod acceptance {
             &hint(None),
             verified(Standing::Known),
         );
-        assert_eq!(d.priority, Priority::Spam);
-        assert_eq!(d.reasons, vec![Reason::SpamFlag]);
+        assert_eq!(d.priority(), Priority::Spam);
+        assert_eq!(d.reasons(), vec![Reason::SpamFlag]);
         // 5. Blocked.
         let d = decide(
             &suggested(&v, "low", false),
             &hint(None),
             verified(Standing::Blocked),
         );
-        assert_eq!(d.priority, Priority::Spam);
+        assert_eq!(d.priority(), Priority::Spam);
         assert_eq!(
-            d.reasons,
+            d.reasons(),
             vec![Reason::Capped {
                 cap: Cap {
                     priority: Priority::Spam,
@@ -2042,7 +2053,7 @@ mod acceptance {
             },
             verified(Standing::Known),
         );
-        let tags: Vec<&str> = d.tags.iter().map(TagId::as_str).collect();
+        let tags: Vec<&str> = d.tags().iter().map(TagId::as_str).collect();
         assert_eq!(tags, ["fits", "remote"]);
     }
 
@@ -2106,7 +2117,7 @@ mod acceptance {
             assert_eq!(a, b);
             assert_eq!(
                 priority_cap(verified(standing), &PolicyConfig::default()),
-                a.cap
+                a.cap()
             );
         }
     }
@@ -2124,7 +2135,7 @@ mod acceptance {
             &PolicyConfig::default(),
             collab.id(),
         );
-        assert_eq!(d.priority, Priority::Normal);
+        assert_eq!(d.priority(), Priority::Normal);
     }
 
     #[test]
@@ -2139,8 +2150,8 @@ mod acceptance {
             ] {
                 let without = decide(&suggested(&v, p, false), &hint(None), verified(standing));
                 let with = decide(&suggested(&v, p, true), &hint(None), verified(standing));
-                assert_eq!(with.priority, Priority::Spam);
-                assert!(with.priority <= without.priority);
+                assert_eq!(with.priority(), Priority::Spam);
+                assert!(with.priority() <= without.priority());
             }
         }
     }
@@ -2150,7 +2161,7 @@ mod acceptance {
      {
         let none = Triage::not_run();
         assert_eq!(
-            decide(&none, &hint(None), verified(Standing::Known)).priority,
+            decide(&none, &hint(None), verified(Standing::Known)).priority(),
             Priority::Normal
         );
         assert_eq!(
@@ -2159,7 +2170,7 @@ mod acceptance {
                 &hint(Some(SuggestedPriority::Low)),
                 verified(Standing::Known)
             )
-            .priority,
+            .priority(),
             Priority::Normal
         );
         assert_eq!(
@@ -2168,7 +2179,7 @@ mod acceptance {
                 &hint(Some(SuggestedPriority::High)),
                 verified(Standing::Recognised)
             )
-            .priority,
+            .priority(),
             Priority::High
         );
         assert_eq!(
@@ -2177,7 +2188,7 @@ mod acceptance {
                 &hint(Some(SuggestedPriority::Urgent)),
                 verified(Standing::Recognised)
             )
-            .priority,
+            .priority(),
             Priority::High
         );
         assert_eq!(
@@ -2186,11 +2197,11 @@ mod acceptance {
                 &hint(Some(SuggestedPriority::High)),
                 verified(Standing::FirstTime)
             )
-            .priority,
+            .priority(),
             Priority::Normal
         );
         assert_eq!(
-            decide(&none, &hint(Some(SuggestedPriority::High)), Facts::Chat).priority,
+            decide(&none, &hint(Some(SuggestedPriority::High)), Facts::Chat).priority(),
             Priority::Normal
         );
     }
@@ -2863,15 +2874,15 @@ mod properties {
             let triage = check_suggestion(&v, &json);
             let d = decide_priority(&triage, &hint(hint_level), facts, &config, &chosen());
             let cap = priority_cap(facts, &config);
-            prop_assert!(d.priority <= cap.priority);
-            prop_assert_eq!(d.cap, cap);
+            prop_assert!(d.priority() <= cap.priority);
+            prop_assert_eq!(d.cap(), cap);
             if facts == Facts::Chat {
-                prop_assert!(d.priority <= Priority::Normal);
+                prop_assert!(d.priority() <= Priority::Normal);
             }
             if facts == verified(Standing::Blocked) {
-                prop_assert_eq!(d.priority, Priority::Spam);
+                prop_assert_eq!(d.priority(), Priority::Spam);
             }
-            if d.priority == Priority::Spam {
+            if d.priority() == Priority::Spam {
                 let flagged = matches!(&triage, Triage::Suggested { suggestion } if suggestion.spam());
                 prop_assert!(flagged || facts == verified(Standing::Blocked));
             }
@@ -2921,11 +2932,11 @@ mod properties {
             let mut sent = 0;
             for (json, h) in jsons.iter().zip(hints.iter().cycle()) {
                 let d = decide_priority(&check_suggestion(&v, json), &hint(*h), facts, &config, &chosen());
-                prop_assert!(d.priority < Priority::Urgent);
+                prop_assert!(d.priority() < Priority::Urgent);
                 let state = NotifyState { already: None, urgent_sent_today: sent };
-                let plan = plan_notification(d.priority, NOW, &FloodState::default(), &state, &c);
-                prop_assert!(!(plan.kind == PlanKind::Immediate && d.priority == Priority::Urgent));
-                if plan.kind == PlanKind::Immediate && d.priority == Priority::Urgent {
+                let plan = plan_notification(d.priority(), NOW, &FloodState::default(), &state, &c);
+                prop_assert!(!(plan.kind == PlanKind::Immediate && d.priority() == Priority::Urgent));
+                if plan.kind == PlanKind::Immediate && d.priority() == Priority::Urgent {
                     sent += 1;
                 }
             }

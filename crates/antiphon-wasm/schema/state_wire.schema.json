@@ -1,0 +1,95 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "StateWire",
+  "description": "What the Worker counted for one notification.",
+  "type": "object",
+  "properties": {
+    "already": {
+      "description": "What was already planned for this Message, or null.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PlannedWire"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "flood": {
+      "description": "Flood mode now.",
+      "$ref": "#/$defs/FloodWire"
+    },
+    "urgent_sent_today": {
+      "description": "Urgent emails sent today.",
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "flood",
+    "urgent_sent_today"
+  ],
+  "$defs": {
+    "FloodWire": {
+      "description": "Flood mode as the Worker last stored it (`flood_step`'s `state`).",
+      "type": "object",
+      "properties": {
+        "alert_sent": {
+          "description": "The flood alert went out for this flood.",
+          "type": "boolean"
+        },
+        "on": {
+          "description": "Flood mode is on.",
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "on",
+        "alert_sent"
+      ]
+    },
+    "PlannedWire": {
+      "description": "What was already planned for this Message.",
+      "oneOf": [
+        {
+          "description": "Already sent at once.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "immediate"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "description": "Already in the Digest at this minute.",
+          "type": "object",
+          "properties": {
+            "at": {
+              "description": "The Digest's minute since the Unix epoch.",
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "kind": {
+              "type": "string",
+              "const": "digest"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "at"
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -333,6 +333,9 @@ mod properties {
             request in "[a-zA-Z0-9 .,\n\u{e9}\u{1F600}]{1,300}",
             recording in any::<bool>(),
             chat_sender in any::<bool>(),
+            confirmed in any::<bool>(),
+            dropped in 0u8..8,
+            link_reply in any::<bool>(),
         ) {
             prop_assume!(!event.trim().is_empty() && !request.trim().is_empty());
             let mut j = message_json();
@@ -341,12 +344,26 @@ mod properties {
             j["event"] = json!(event.trim());
             j["request"] = json!(request.trim());
             j["recording"] = json!(recording);
+            // Each optional stated field present or absent; the reply contact
+            // an email address or a link.
+            for (bit, key) in ["organisation", "role", "reply_to"].into_iter().enumerate() {
+                if dropped & (1 << bit) != 0 {
+                    j.as_object_mut().unwrap().remove(key);
+                }
+            }
+            if link_reply && j.get("reply_to").is_some() {
+                j["reply_to"] = json!("https://example.org/ada");
+            }
             let v = vocabulary();
-            let Ok(m) = check_message(&v, &j.to_string()) else { return Ok(()) };
+            let m = check_message(&v, &j.to_string());
+            prop_assert!(m.is_ok(), "{:?}", m.err());
+            let m = m.unwrap();
             let sender = if chat_sender { Sender::Chat(chat("q")) } else { Sender::Verified(subject("q")) };
-            let bytes = store_message(&sender, Confirmation::Unconfirmed, &m);
+            let confirmation = if confirmed { Confirmation::Confirmed } else { Confirmation::Unconfirmed };
+            let bytes = store_message(&sender, confirmation, &m);
             let back = read_stored_message(&bytes).unwrap();
             prop_assert!(back.message() == &m);
+            prop_assert_eq!(back.confirmation(), confirmation);
             prop_assert_eq!(store_message(back.sender(), back.confirmation(), back.message()), bytes);
         }
     }
